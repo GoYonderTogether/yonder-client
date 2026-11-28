@@ -183,8 +183,10 @@ test.describe("phone draft limit", () => {
 		const scroller = page.locator("[data-conversation-scroll]");
 		const distanceFromLatest = () =>
 			scroller.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop);
+		const readerPosition = () => scroller.evaluate((node) => node.scrollTop);
 
 		await expect.poll(distanceFromLatest).toBeLessThanOrEqual(1);
+		const initialPosition = await readerPosition();
 		await input.fill(draft(1));
 		const one = await geometry();
 		await input.fill(draft(5));
@@ -192,14 +194,14 @@ test.describe("phone draft limit", () => {
 		expect(five.height - one.height).toBeCloseTo(4 * one.lineHeight, 1);
 		expect(five.scrollRange).toBe(0);
 		await expect(expand).toHaveCount(0);
-		await expect.poll(distanceFromLatest).toBeLessThanOrEqual(1);
+		await expect.poll(readerPosition).toBe(initialPosition);
 
 		await input.fill(draft(6));
 		const six = await geometry();
 		expect(six.height).toBe(five.height);
 		expect(six.scrollRange).toBeGreaterThan(0);
 		await expect(expand).toBeVisible();
-		await expect.poll(distanceFromLatest).toBeLessThanOrEqual(1);
+		await expect.poll(readerPosition).toBe(initialPosition);
 
 		const share = await page.evaluate(() => {
 			const dock = document.querySelector("[data-mobile-dock]");
