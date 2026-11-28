@@ -185,6 +185,25 @@ export type {
 } from "./meetings/meetings.ts";
 export { meetingProgress } from "./meetings/progress.ts";
 export type {
+	InRecordingMessageRef,
+	JoinLiveMeetingSourceRequest,
+	JoinLiveMeetingSourceResponse,
+	MeetingLiveCaptureState,
+	MeetingLiveClip,
+	MeetingLiveCurrent,
+	MeetingLiveCurrentResponse,
+	MeetingLiveItem,
+	MeetingLiveItemAdded,
+	MeetingLiveSource,
+	MeetingLiveSourcesChanged,
+	MeetingLiveStateChanged,
+	MeetingSourceRole,
+	SetLiveMeetingStateRequest,
+	SetLiveMeetingStateResponse,
+	UpdateLiveMeetingSourceRequest,
+	UpdateLiveMeetingSourceResponse,
+} from "./meetings/live-sources.ts";
+export type {
 	MeetingTranscriptLookup,
 	MeetingTranscriptParagraph,
 	MeetingTranscriptSentence,

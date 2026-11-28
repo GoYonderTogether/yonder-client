@@ -1,3 +1,4 @@
+import type { InRecordingMessageRef } from "../meetings/live-sources.ts";
 import type { MemberKind } from "../member/member.ts";
 
 export interface ConversationMember {
@@ -274,6 +275,11 @@ export interface Message {
 		durationMs?: number;
 		photoCount?: number;
 	};
+	/**
+	 * Set on a message sent while a recording runs (DESIGN 3.5): its server time places it on that
+	 * recording's timeline without the sender choosing anything. Absent on ordinary messages.
+	 */
+	inRecording?: InRecordingMessageRef;
 	/** Server-owned entry to an existing private item conversation. */
 	taskSession?: { id: string; title: string };
 	/**
