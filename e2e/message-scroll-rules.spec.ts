@@ -132,6 +132,105 @@ test("someone else's message follows at the end and never moves a reader above i
 	await expect(jump(page)).toHaveCount(0);
 });
 
+test("clicking chat history clears only the current unread badge and preserves scrolling and actions", async ({
+	page,
+}, info) => {
+	await page.setViewportSize({ width: 1440, height: 860 });
+	await page.addInitScript(() => {
+		Object.defineProperty(navigator, "clipboard", {
+			value: { writeText: async (value: string) => document.body.setAttribute("data-copied-text", value) },
+		});
+	});
+	const olderText = "这一条旧消息可以选择文字和复制代码。";
+	const codeText = "const older = true;";
+	const items = [...history];
+	items[53] = message("message-53", `${olderText}\n\n\`\`\`js\n${codeText}\n\`\`\``);
+	const api = await isolateChat(page, { items });
+	let unreadCount = 0;
+	const other = {
+		...conversation,
+		id: "other-unread",
+		kind: "group",
+		isPrimary: false,
+		pinned: false,
+		muted: true,
+		title: "另一个未读会话",
+		unreadCount: 2,
+	};
+	const reads: { conversationId: string; messageId: string }[] = [];
+	await page.route("**/v1/conversations", (route) =>
+		route.fulfill({ json: { items: [{ ...conversation, unreadCount, muted: true }, other] } }),
+	);
+	await page.route("**/v1/conversations/*/read", (route) => {
+		const conversationId = new URL(route.request().url()).pathname.split("/").at(-2) ?? "";
+		reads.push({ conversationId, messageId: route.request().postDataJSON().messageId });
+		if (conversationId === conversation.id) unreadCount = 0;
+		return route.fulfill({ json: { ok: true } });
+	});
+	const nav = page.getByRole("list", { name: "消息", exact: true });
+	const badge = nav.getByRole("button", { name: /界面验收 BOT/ }).getByRole("img", { name: /未读消息/ });
+	const otherBadge = nav.getByRole("button", { name: /另一个未读会话/ }).getByRole("img", { name: /未读消息/ });
+	const incoming = (id: string, text: string) => {
+		unreadCount = 1;
+		api.create({ ...message(id, text), createdAt: new Date().toISOString() });
+		api.reloadConversation();
+	};
+	await openChat(page);
+	await expectAtEnd(page);
+	await expect.poll(api.connected).toBe(true);
+	await leaveTheEnd(page, 800);
+	const older = page.getByText(olderText, { exact: true });
+	await older.scrollIntoViewIfNeeded();
+	incoming("message-70", "在翻旧消息时收到的消息");
+	await expect(badge).toBeVisible();
+	await expect(otherBadge).toBeVisible();
+	await expect.poll(() => gap(page)).toBeGreaterThan(48);
+	await page.getByRole("textbox", { name: /^对 界面验收/ }).click();
+	await older.dispatchEvent("click", { button: 0, detail: 1 });
+	await older.click({ button: "right" });
+	await page.getByRole("menu", { name: "消息菜单" }).getByRole("menuitem", { name: "复制" }).click();
+	await expect(page.locator("body")).toHaveAttribute("data-copied-text", new RegExp(olderText));
+	const text = await older.boundingBox();
+	if (!text) throw new Error("Expected an older message paragraph");
+	await page.mouse.move(text.x + 2, text.y + text.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(text.x + 140, text.y + text.height / 2, { steps: 5 });
+	await page.mouse.up();
+	expect(await page.evaluate(() => document.getSelection()?.toString())).toContain("这一条旧消息");
+	await page.evaluate(() => document.getSelection()?.removeAllRanges());
+	const viewport = await scroller(page).boundingBox();
+	if (!viewport) throw new Error("Expected the active chat viewport");
+	const x = viewport.x + 12;
+	const y = viewport.y + viewport.height / 2;
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x + 40, y, { steps: 3 });
+	await page.mouse.up();
+	expect(reads).toEqual([]);
+	await expect(badge).toBeVisible();
+	await page.screenshot({ path: info.outputPath("chat-unread-before.png"), animations: "disabled" });
+
+	const held = await scrollTop(page);
+	await page.getByRole("button", { name: "复制", exact: true }).click();
+	await expect(page.getByRole("button", { name: "已复制", exact: true })).toBeVisible();
+	await expect(page.locator("body")).toHaveAttribute("data-copied-text", codeText);
+	await expect(badge).toHaveCount(0);
+	await expect(otherBadge).toBeVisible();
+	expect(await scrollTop(page)).toBeCloseTo(held, 0);
+	expect(reads).toEqual([{ conversationId: conversation.id, messageId: "message-70" }]);
+	await page.screenshot({ path: info.outputPath("chat-unread-after.png"), animations: "disabled" });
+
+	incoming("message-71", "点击后才到的下一条消息");
+	await expect(badge).toBeVisible();
+	expect(reads).toHaveLength(1);
+	await page.mouse.click(x, y);
+	await expect(badge).toHaveCount(0);
+	await expect(otherBadge).toBeVisible();
+	expect(reads).toEqual(
+		["message-70", "message-71"].map((messageId) => ({ conversationId: conversation.id, messageId })),
+	);
+});
+
 test("a streaming reply is followed at the end, stops when the reader scrolls up, and resumes at the end", async ({
 	page,
 }) => {

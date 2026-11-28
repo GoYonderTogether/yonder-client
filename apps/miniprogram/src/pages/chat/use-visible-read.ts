@@ -1,7 +1,7 @@
 import Taro, { useDidHide, useDidShow } from "@tarojs/taro";
 import { newestReadableMessage } from "@yonder/chat-model";
 import type { Message } from "@yonder/protocol";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../lib/runtime";
 
 export function useVisibleRead(
@@ -13,7 +13,7 @@ export function useVisibleRead(
 	const [visible, setVisible] = useState(false);
 	const showing = useRef(false);
 	const [scrollRevision, setScrollRevision] = useState(0);
-	const ack = useRef<string>();
+	const sent = useRef<{ latest?: string; pending: Set<string> }>({ pending: new Set() });
 	useDidShow(() => {
 		showing.current = true;
 		setVisible(true);
@@ -22,13 +22,27 @@ export function useVisibleRead(
 		showing.current = false;
 		setVisible(false);
 	});
-	const messageId =
-		visible && readingLatest && personId ? newestReadableMessage(items, personId, { agentCards: true }) : undefined;
+	const messageId = useMemo(
+		() => (visible && personId ? newestReadableMessage(items, personId, { agentCards: true }) : undefined),
+		[visible, personId, items],
+	);
+	const scope = conversationId && personId && messageId ? `${personId}:${conversationId}:${messageId}` : undefined;
+	const markRead = useCallback(() => {
+		if (!showing.current || !scope || !messageId) return;
+		const state = sent.current;
+		if (state.latest === scope || state.pending.has(scope)) return;
+		state.latest = scope;
+		state.pending.add(scope);
+		void api
+			.markConversationRead(conversationId, messageId)
+			.catch(() => {
+				if (state.latest === scope) state.latest = undefined;
+			})
+			.finally(() => state.pending.delete(scope));
+	}, [conversationId, messageId, scope]);
 	useEffect(() => {
 		void scrollRevision;
-		if (!conversationId || !personId || !messageId) return;
-		const scope = `${personId}:${conversationId}:${messageId}`;
-		if (scope === ack.current) return;
+		if (!readingLatest || !scope || sent.current.latest === scope) return;
 		let active = true;
 		Taro.nextTick(() => {
 			const query = Taro.createSelectorQuery();
@@ -44,17 +58,12 @@ export function useVisibleRead(
 					end.bottom > viewport.bottom + 2
 				)
 					return;
-				void api
-					.markConversationRead(conversationId, messageId)
-					.then(() => {
-						if (active) ack.current = scope;
-					})
-					.catch(() => {});
+				markRead();
 			});
 		});
 		return () => {
 			active = false;
 		};
-	}, [conversationId, personId, messageId, scrollRevision]);
-	return () => setScrollRevision((revision) => revision + 1);
+	}, [markRead, readingLatest, scope, scrollRevision]);
+	return { markRead, reportEnd: () => setScrollRevision((revision) => revision + 1) };
 }

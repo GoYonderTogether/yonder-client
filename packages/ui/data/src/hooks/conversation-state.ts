@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { MeResponse } from "@yonder/protocol";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { keys } from "../query/keys.ts";
 import { useApi } from "../query/provider.tsx";
 import { applyChatHistoryClear } from "../realtime/message-cache.ts";
@@ -45,18 +45,20 @@ export function useResetBotConversation(conversationId: string) {
 	});
 }
 
-/** A history fetch is side-effect free. Only a foreground view that reached the latest message calls this. */
+/** Automatic and intentional reads share the same request for a given message. */
 export function useMarkConversationRead(
 	personId: string | undefined,
 	conversationId: string | null,
 	messageId: string | undefined,
-	canRead: () => boolean,
+	canReadAutomatically: () => boolean,
 ) {
 	const api = useApi();
 	const client = useQueryClient();
 	const latestRead = useRef<{ scope: string } | undefined>(undefined);
-	useEffect(() => {
-		if (!personId || !conversationId || !messageId || !canRead()) return;
+	const markRead = useCallback(() => {
+		if (!personId || !conversationId || !messageId) return;
+		const isCurrentAccount = () => client.getQueryData<MeResponse>(keys.me())?.member.id === personId;
+		if (!isCurrentAccount()) return;
 		const scope = `${personId}:${conversationId}:${messageId}`;
 		if (latestRead.current?.scope === scope) return;
 		// Keep the request across focus and pane changes until the latest message advances or it fails.
@@ -65,11 +67,14 @@ export function useMarkConversationRead(
 		void api
 			.markConversationRead(conversationId, messageId)
 			.then(() => {
-				if (client.getQueryData<MeResponse>(keys.me())?.member.id === personId)
-					void client.invalidateQueries({ queryKey: keys.conversations.list() });
+				if (isCurrentAccount()) void client.invalidateQueries({ queryKey: keys.conversations.list() });
 			})
 			.catch(() => {
 				if (latestRead.current === request) latestRead.current = undefined;
 			});
-	}, [api, canRead, client, conversationId, messageId, personId]);
+	}, [api, client, conversationId, messageId, personId]);
+	useEffect(() => {
+		if (messageId && canReadAutomatically()) markRead();
+	}, [canReadAutomatically, markRead, messageId]);
+	return markRead;
 }

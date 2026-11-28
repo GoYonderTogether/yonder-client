@@ -184,6 +184,7 @@ export function useMessageScroll(
 
 	return {
 		bottom,
+		viewport,
 		showLatest: away || newCount > 0,
 		newCount,
 		atBottom: atLatest,

@@ -19,8 +19,8 @@ test("pane and focus changes preserve a pending and acknowledged read; a failed 
 		.mockReturnValueOnce(new Promise((resolve) => (acknowledge = () => resolve({ ok: true }))))
 		.mockReturnValueOnce(new Promise((_resolve, reject) => (fail = () => reject(new Error("offline")))));
 	api.markConversationRead.mockResolvedValue({ ok: true });
-	const { rerender } = renderHook<void, { messageId: string | undefined }>(
-		({ messageId }) => useMarkConversationRead("owner", "conversation", messageId, () => true),
+	const { result, rerender } = renderHook<() => void, { messageId: string | undefined; auto?: boolean }>(
+		({ messageId, auto = true }) => useMarkConversationRead("owner", "conversation", messageId, () => auto),
 		{
 			initialProps: { messageId: "card" },
 			wrapper: ({ children }: { children: ReactNode }) => (
@@ -37,7 +37,11 @@ test("pane and focus changes preserve a pending and acknowledged read; a failed 
 	rerender({ messageId: "card" });
 	expect(api.markConversationRead).toHaveBeenCalledTimes(1);
 
+	rerender({ messageId: "later", auto: false });
+	expect(api.markConversationRead).toHaveBeenCalledTimes(1);
+	act(() => result.current());
 	rerender({ messageId: "later" });
+	expect(api.markConversationRead).toHaveBeenCalledTimes(2);
 	await act(async () => fail());
 	await act(async () => rerender({ messageId: "later" }));
 	expect(api.markConversationRead.mock.calls).toEqual([

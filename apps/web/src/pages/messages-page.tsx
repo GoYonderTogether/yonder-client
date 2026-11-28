@@ -48,6 +48,7 @@ import { ConversationEntry } from "./conversation-row.tsx";
 import { InteractiveConversationMessages } from "./message-action-dialogs.tsx";
 import { useMessageQuoteJump } from "./use-message-quote-jump.ts";
 import { useMessageScroll } from "./use-message-scroll.ts";
+import { useReadOnChatClick } from "./use-read-on-chat-click.ts";
 import { VisitBar } from "./visit-bar.tsx";
 
 export function MessagesList({
@@ -243,7 +244,7 @@ export function ConversationPage({
 				| undefined,
 		[messages.data],
 	);
-	const { bottom, showLatest, newCount, atBottom, atLatest, canReadLatest, jumpToLatest } = useMessageScroll(
+	const { bottom, viewport, showLatest, newCount, atBottom, atLatest, canReadLatest, jumpToLatest } = useMessageScroll(
 		conversationId,
 		items,
 		readActive && messages.hasNextPage && !messages.isFetching && !messages.isFetchNextPageError
@@ -253,27 +254,24 @@ export function ConversationPage({
 	);
 	const jumpToQuote = useMessageQuoteJump(bottom, messages);
 	const foreground = useForeground();
-	const canRead = useCallback(() => isForeground() && canReadLatest(), [canReadLatest]);
-	useMarkConversationRead(
+	const autoRead = foreground && atLatest && messages.isFetchedAfterMount && !messages.isFetching;
+	const canReadAutomatically = useCallback(
+		() => autoRead && isForeground() && canReadLatest(),
+		[autoRead, canReadLatest],
+	);
+	const markRead = useMarkConversationRead(
 		person?.id,
 		conversationId,
-		readActive &&
-			foreground &&
-			atLatest &&
-			!disconnected &&
-			messages.isFetchedAfterMount &&
-			!messages.isFetching &&
-			person &&
-			items?.length &&
-			(item || conversation?.unreadCount)
+		readActive && !disconnected && person && items?.length && (item || conversation?.unreadCount)
 			? newestReadableMessage(items, person.id, {
 					agentCards: true,
 					recordingNotes: Boolean(openItem),
 					taskSessions: Boolean(openItem),
 				})
 			: undefined,
-		canRead,
+		canReadAutomatically,
 	);
+	useReadOnChatClick(viewport, items?.length ? conversationId : null, markRead);
 	// The 「我」 sections are a detail layer over the tab: leaving them returns to this chat, so the
 	// tab's location travels with the push, as the frame does for its own 「我」 entries.
 	const openSection = (target: string) => navigate(target, { state: { tabLocation: location.pathname } });
