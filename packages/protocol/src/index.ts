@@ -194,6 +194,7 @@ export type {
 	MeetingLiveCurrentResponse,
 	MeetingLiveItem,
 	MeetingLiveItemAdded,
+	MeetingLivePhotoItem,
 	MeetingLiveSource,
 	MeetingLiveSourcesChanged,
 	MeetingLiveStateChanged,

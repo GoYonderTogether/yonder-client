@@ -1,16 +1,46 @@
 import type {
 	CreateMeetingRequest,
 	FinalizeLiveMeetingRequest,
+	JoinLiveMeetingSourceRequest,
+	JoinLiveMeetingSourceResponse,
 	LiveMeetingCaptureState,
 	LiveMeetingProgress,
+	MeetingLiveCurrentResponse,
 	MeetingRecord,
 	RetryMeetingRequest,
+	SetLiveMeetingStateRequest,
+	SetLiveMeetingStateResponse,
 	StartLiveMeetingRequest,
+	UpdateLiveMeetingSourceRequest,
+	UpdateLiveMeetingSourceResponse,
 } from "@yonder/protocol";
 import type { ApiClient } from "./client.ts";
 
 export function meetingEndpoints(client: ApiClient) {
 	return {
+		/** The account's recording in progress, so any other device can offer to join it (DESIGN 4.2). */
+		currentLiveMeeting(signal?: AbortSignal): Promise<MeetingLiveCurrentResponse> {
+			return client.request("/v1/meetings/live/current", { ...(signal ? { signal } : {}) });
+		},
+		joinLiveMeetingSource(
+			id: string,
+			body: JoinLiveMeetingSourceRequest,
+		): Promise<JoinLiveMeetingSourceResponse> {
+			return client.request(`/v1/meetings/${encodeURIComponent(id)}/live/sources`, { body });
+		},
+		updateLiveMeetingSource(
+			id: string,
+			sourceId: string,
+			body: UpdateLiveMeetingSourceRequest,
+		): Promise<UpdateLiveMeetingSourceResponse> {
+			return client.request(`/v1/meetings/${encodeURIComponent(id)}/live/sources/${encodeURIComponent(sourceId)}`, {
+				method: "PATCH",
+				body,
+			});
+		},
+		setLiveMeetingState(id: string, body: SetLiveMeetingStateRequest): Promise<SetLiveMeetingStateResponse> {
+			return client.request(`/v1/meetings/${encodeURIComponent(id)}/live/state`, { body });
+		},
 		startLiveMeeting(body: StartLiveMeetingRequest, signal: AbortSignal): Promise<LiveMeetingProgress> {
 			return client.request("/v1/meetings/live", { body, signal, idempotencyKey: body.clientRecordingId });
 		},

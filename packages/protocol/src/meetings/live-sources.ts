@@ -30,6 +30,15 @@ export interface MeetingLiveClip {
 	byteLength: number;
 }
 
+/** A photo taken during the recording, placed by server time whatever device took it. */
+export interface MeetingLivePhotoItem {
+	id: string;
+	sourceId: string;
+	/** Server time the shutter fired, epoch ms. */
+	serverAtMs: number;
+	byteLength: number;
+}
+
 export type MeetingLiveCaptureState = "recording" | "paused" | "ended";
 
 /** Everything the joining device and the panel need about a recording in progress. */
@@ -44,7 +53,10 @@ export interface MeetingLiveCurrent {
 	pausedBy: string | null;
 	endedBy: string | null;
 	sources: MeetingLiveSource[];
+	photos: MeetingLivePhotoItem[];
 	clips: MeetingLiveClip[];
+	/** The stored transcript format, all sources in time order; read through `parseMeetingTranscript`. */
+	transcript: string;
 }
 
 /** `GET /v1/meetings/live/current`: the account's recording in progress, for any device. */
@@ -114,7 +126,7 @@ export interface MeetingLiveSourcesChanged {
 
 /** A new photo, video clip or transcript segment on a running recording. */
 export type MeetingLiveItem =
-	| { kind: "photo"; sourceId: string; serverAtMs: number; photoId: string }
+	| ({ kind: "photo" } & MeetingLivePhotoItem)
 	| { kind: "clip"; clip: MeetingLiveClip }
 	| { kind: "transcript"; sourceId: string; startMs: number; endMs: number; text: string };
 
