@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
-import { Rail } from "./rail.tsx";
+import { TABS } from "../navigation/routes.ts";
+import { Rail, type RailProps } from "./rail.tsx";
 
 test("the macOS inset reserves a draggable 52px row above the avatar", () => {
 	const { container } = render(
@@ -52,4 +53,34 @@ test("the Contacts tab is selected while Messages keeps its accessible unread co
 	expect(select).toHaveBeenCalledWith("contacts");
 	expect(screen.getByRole("button", { name: "Messages" })).toHaveAccessibleDescription("3 unread messages");
 	expect(screen.getByRole("img", { name: "3 unread messages" }).firstElementChild).toHaveClass("sr-only");
+});
+
+test("every tab changes from a hollow outline to the filled glyph when selected", () => {
+	const props: Omit<RailProps, "current"> = {
+		onSelect: vi.fn(),
+		labels: { messages: "Messages", tasks: "Tasks", memory: "Memory", contacts: "Contacts" },
+		ariaLabel: "Tabs",
+		renderAvatar: () => null,
+		onOpenMe: vi.fn(),
+		meOpen: false,
+		meLabel: "Me",
+		settingsLabel: "Settings",
+		titlebarInset: false,
+	};
+	const { rerender } = render(<Rail {...props} current="messages" meOpen />);
+	const outline = 'svg g[fill="none"][stroke="currentColor"]';
+	const fill = 'svg g[mask][fill="currentColor"]';
+
+	for (const name of Object.values(props.labels)) {
+		const button = screen.getByRole("button", { name });
+		expect(button.querySelector(outline)).toBeInTheDocument();
+		expect(button.querySelector(fill)).not.toBeInTheDocument();
+	}
+
+	for (const current of TABS) {
+		rerender(<Rail {...props} current={current} />);
+		const button = screen.getByRole("button", { name: props.labels[current], current: "page" });
+		expect(button.querySelector(outline)).not.toBeInTheDocument();
+		expect(button.querySelector(fill)).toBeInTheDocument();
+	}
 });

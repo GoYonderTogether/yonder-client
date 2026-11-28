@@ -1,3 +1,4 @@
+import { ICON_STROKE } from "@yonder/ui-tokens";
 import type { ReactNode } from "react";
 import { useId } from "react";
 import type { TabId } from "../navigation/routes.ts";
@@ -9,11 +10,9 @@ export interface TabIconProps {
 }
 
 /**
- * Flat two-layer glyphs on a 48 × 48 canvas, one ink for every tab: they take the text colour of the
- * button around them (primary when current, tertiary otherwise), so the set reads as one family.
- * The back layer is the same ink at 40%. Details are cut out with a mask, never painted in a
- * background colour, because the dock behind them is translucent. `nudge` moves the drawing so its
- * visual centre sits on the middle of the canvas, horizontally and vertically.
+ * Glyphs on a 48 × 48 canvas take the accent when current and inherit the button colour otherwise.
+ * The two-layer fills use the same ink at 40% for the back layer. Details are cut out with a mask
+ * so the translucent dock shows through. `nudge` centres the drawing on the canvas.
  * The size is computed here instead of leaning on CSS `zoom`, which WebKit does not apply to masks.
  */
 function TabGlyph({
@@ -24,7 +23,14 @@ function TabGlyph({
 	back,
 	front,
 	holes,
-}: TabIconProps & { nudge: [number, number]; back: ReactNode; front: ReactNode; holes?: ReactNode }) {
+	outline,
+}: TabIconProps & {
+	nudge: [number, number];
+	back: ReactNode;
+	front: ReactNode;
+	holes?: ReactNode;
+	outline: ReactNode;
+}) {
 	const mask = useId().replace(/[^a-zA-Z0-9_-]/g, "");
 	const box = `calc(${size}px * var(--ui-scale, 1))`;
 	return (
@@ -36,33 +42,60 @@ function TabGlyph({
 			data-selected={selected || undefined}
 		>
 			<g transform={`translate(${nudge[0]} ${nudge[1]})`}>
-				<mask id={mask} maskUnits="userSpaceOnUse" x="-8" y="-8" width="64" height="64">
-					<rect x="-8" y="-8" width="64" height="64" fill="white" />
-					<g fill="black" stroke="black" strokeWidth={0}>
-						{holes}
+				{selected ? (
+					<>
+						<mask id={mask} maskUnits="userSpaceOnUse" x="-8" y="-8" width="64" height="64">
+							<rect x="-8" y="-8" width="64" height="64" fill="white" />
+							<g fill="black" stroke="black" strokeWidth={0}>
+								{holes}
+							</g>
+						</mask>
+						<g mask={`url(#${mask})`} fill="currentColor">
+							<g opacity={0.4}>{back}</g>
+							{front}
+						</g>
+					</>
+				) : (
+					<g
+						fill="none"
+						stroke="currentColor"
+						strokeWidth={ICON_STROKE.normal * 2}
+						strokeLinecap="round"
+						strokeLinejoin="round"
+					>
+						{outline}
 					</g>
-				</mask>
-				<g mask={`url(#${mask})`} fill="currentColor">
-					<g opacity={0.4}>{back}</g>
-					{front}
-				</g>
+				)}
 			</g>
 		</svg>
 	);
 }
 
 function MessagesIcon(props: TabIconProps) {
+	const front = (
+		<path d="M13 6H27A9 9 0 0 1 36 15V23A9 9 0 0 1 27 32H21L12 40V31.6A9 9 0 0 1 4 23V15A9 9 0 0 1 13 6Z" />
+	);
+	const dots = (
+		<>
+			<circle cx="13" cy="19" r="2.4" />
+			<circle cx="20" cy="19" r="2.4" />
+			<circle cx="27" cy="19" r="2.4" />
+		</>
+	);
 	return (
 		<TabGlyph
 			{...props}
 			nudge={[1, 2]}
 			back={<rect x="22" y="17" width="23" height="19" rx="8" />}
-			front={<path d="M13 6H27A9 9 0 0 1 36 15V23A9 9 0 0 1 27 32H21L12 40V31.6A9 9 0 0 1 4 23V15A9 9 0 0 1 13 6Z" />}
-			holes={
+			front={front}
+			holes={dots}
+			outline={
 				<>
-					<circle cx="13" cy="19" r="2.4" />
-					<circle cx="20" cy="19" r="2.4" />
-					<circle cx="27" cy="19" r="2.4" />
+					<path d="M36 17H37A8 8 0 0 1 45 25V28A8 8 0 0 1 37 36H30A8 8 0 0 1 23.1 32" />
+					{front}
+					<g fill="currentColor" stroke="none">
+						{dots}
+					</g>
 				</>
 			}
 		/>
@@ -70,6 +103,15 @@ function MessagesIcon(props: TabIconProps) {
 }
 
 function TasksIcon(props: TabIconProps) {
+	const clip = <rect x="13" y="3" width="16" height="12" rx="5" />;
+	const checklist = (
+		<>
+			<path d="M12.5 24l2.8 2.8 5-5.6" fill="none" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
+			<rect x="24" y="23" width="8" height="3.2" rx="1.6" />
+			<circle cx="15.5" cy="35" r="2.6" />
+			<rect x="24" y="33.4" width="8" height="3.2" rx="1.6" />
+		</>
+	);
 	return (
 		<TabGlyph
 			{...props}
@@ -78,23 +120,25 @@ function TasksIcon(props: TabIconProps) {
 			front={
 				<>
 					<rect x="6" y="10" width="30" height="34" rx="8" />
-					<rect x="13" y="3" width="16" height="12" rx="5" />
+					{clip}
 				</>
 			}
 			holes={
 				<>
-					<rect x="13" y="3" width="16" height="12" rx="5" fill="none" stroke="black" strokeWidth={3} />
-					<path
-						d="M12.5 24l2.8 2.8 5-5.6"
-						fill="none"
-						stroke="black"
-						strokeWidth={2.6}
-						strokeLinecap="round"
-						strokeLinejoin="round"
-					/>
-					<rect x="24" y="23" width="8" height="3.2" rx="1.6" />
-					<circle cx="15.5" cy="35" r="2.6" />
-					<rect x="24" y="33.4" width="8" height="3.2" rx="1.6" />
+					<g fill="none" strokeWidth={3}>
+						{clip}
+					</g>
+					{checklist}
+				</>
+			}
+			outline={
+				<>
+					<path d="M28.6 6H34A8 8 0 0 1 42 14V32A8 8 0 0 1 35 39.9" />
+					<path d="M13 10A8 8 0 0 0 6 18V36A8 8 0 0 0 14 44H28A8 8 0 0 0 36 36V18A8 8 0 0 0 29 10" />
+					{clip}
+					<g fill="currentColor" strokeWidth={0}>
+						{checklist}
+					</g>
 				</>
 			}
 		/>
@@ -102,16 +146,28 @@ function TasksIcon(props: TabIconProps) {
 }
 
 function MemoryIcon(props: TabIconProps) {
+	const cloud = <path d="M16 38A9 9 0 0 1 14.4 20.2A11 11 0 0 1 35.6 18.4A10 10 0 0 1 34 38Z" />;
+	const outerSparkle = <path d="M40 5Q41.2 9.8 46 11Q41.2 12.2 40 17Q38.8 12.2 34 11Q38.8 9.8 40 5Z" />;
+	const innerSparkles = (
+		<>
+			<path d="M25 17Q26.4 23.6 33 25Q26.4 26.4 25 33Q23.6 26.4 17 25Q23.6 23.6 25 17Z" />
+			<path d="M13.5 28Q14.1 30.4 16.5 31Q14.1 31.6 13.5 34Q12.9 31.6 10.5 31Q12.9 30.4 13.5 28Z" />
+		</>
+	);
 	return (
 		<TabGlyph
 			{...props}
 			nudge={[-2, 0]}
-			back={<path d="M40 5Q41.2 9.8 46 11Q41.2 12.2 40 17Q38.8 12.2 34 11Q38.8 9.8 40 5Z" />}
-			front={<path d="M16 38A9 9 0 0 1 14.4 20.2A11 11 0 0 1 35.6 18.4A10 10 0 0 1 34 38Z" />}
-			holes={
+			back={outerSparkle}
+			front={cloud}
+			holes={innerSparkles}
+			outline={
 				<>
-					<path d="M25 17Q26.4 23.6 33 25Q26.4 26.4 25 33Q23.6 26.4 17 25Q23.6 23.6 25 17Z" />
-					<path d="M13.5 28Q14.1 30.4 16.5 31Q14.1 31.6 13.5 34Q12.9 31.6 10.5 31Q12.9 30.4 13.5 28Z" />
+					{cloud}
+					<g fill="currentColor" stroke="none">
+						{outerSparkle}
+						{innerSparkles}
+					</g>
 				</>
 			}
 		/>
@@ -119,6 +175,7 @@ function MemoryIcon(props: TabIconProps) {
 }
 
 function ContactsIcon(props: TabIconProps) {
+	const shoulders = <path d="M4 41A15 15 0 0 1 34 41Z" />;
 	return (
 		<TabGlyph
 			{...props}
@@ -132,7 +189,15 @@ function ContactsIcon(props: TabIconProps) {
 			front={
 				<>
 					<circle cx="19" cy="15" r="7.5" />
-					<path d="M4 41A15 15 0 0 1 34 41Z" />
+					{shoulders}
+				</>
+			}
+			outline={
+				<>
+					<circle cx="36" cy="17" r="5" />
+					<path d="M28.3 29.3A10.5 10.5 0 0 1 45.5 38H33.7" />
+					<circle cx="19" cy="14.5" r="6.5" />
+					{shoulders}
 				</>
 			}
 		/>
