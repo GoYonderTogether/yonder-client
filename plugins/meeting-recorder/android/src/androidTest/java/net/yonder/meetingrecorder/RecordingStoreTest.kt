@@ -79,5 +79,10 @@ class RecordingStoreTest : Instrumentation() {
         check(MeetingRecorderService.startArguments(explicit) == MeetingRecorderService.StartArguments("owner-one", "Meeting", "bot-chat"))
         explicit.putExtra("separateSpeakers", true)
         check(MeetingRecorderService.startArguments(explicit) == MeetingRecorderService.StartArguments("owner-one", "Meeting", "bot-chat", true))
+        explicit.putExtra("inputId", "7")
+        check(MeetingRecorderService.startArguments(explicit)?.inputId == null)
+        explicit.setAction("resume").putExtra("recordingId", "saved-note")
+        val resumed = MeetingRecorderService.startArguments(explicit)
+        check(resumed?.resumeId == "saved-note" && resumed.inputId == "7")
     }
 }

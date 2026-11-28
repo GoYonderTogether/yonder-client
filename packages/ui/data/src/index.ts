@@ -47,6 +47,7 @@ export {
 } from "./hooks/channels.ts";
 export type { CachedMessage } from "./hooks/chat.ts";
 export { useConversations, useMessages, useRunActions, useSendMessage } from "./hooks/chat.ts";
+export type { OutgoingFile } from "./hooks/chat-outbox.ts";
 export { useBillingActions, useBillingCatalog, useWechatWebActions, useWechatWebEnabled } from "./hooks/commerce.ts";
 export { useCompactConversation } from "./hooks/compact.ts";
 export {
@@ -78,7 +79,7 @@ export {
 	useItems,
 	useRenameItemSession,
 } from "./hooks/items.ts";
-export { useMeeting, useMeetingActions, useMeetings } from "./hooks/meetings.ts";
+export { meetingAccessLost, useMeeting, useMeetingActions, useMeetings } from "./hooks/meetings.ts";
 export { useMemberProfile, usePublicMemberProfile } from "./hooks/members.ts";
 export {
 	deviceTimeZone,
@@ -166,3 +167,5 @@ export {
 export type { Storage } from "./storage/index.ts";
 export { createBrowserStorage, createDefaultStorage, createMemoryStorage } from "./storage/index.ts";
 export { clearInvite, readInvite, saveInvite } from "./storage/invite.ts";
+export type { MediaDownload, MediaResource, MediaVariant } from "./storage/media-cache.ts";
+export { discardMedia, loadMedia, onMediaInvalidated } from "./storage/media-cache.ts";

@@ -16,6 +16,7 @@ import {
 } from "../lib/meeting-photos.ts";
 import { liveTranscriptEntries } from "./live-transcript.ts";
 import { MeetingCamera } from "./meeting-camera.tsx";
+import { MeetingMicrophonePicker } from "./meeting-microphone-picker.tsx";
 import { MeetingPhotoGallery } from "./meeting-photo-gallery.tsx";
 import { MeetingTimeline } from "./meeting-timeline.tsx";
 import { MeetingTranscriptScroll } from "./meeting-transcript-scroll.tsx";
@@ -176,6 +177,7 @@ export function useMeetingRecordingSurface(
 			<MeetingRecordingDialog
 				key={id}
 				active={active}
+				recorder={recorder}
 				busy={recorder.busy}
 				paused={paused}
 				onTogglePause={togglePause ? () => togglePause(id) : undefined}
@@ -218,13 +220,17 @@ function MeetingRecovery({
 	recording: MeetingRecording;
 }) {
 	const { t } = useTranslation();
+	let help = "recoverHelp";
+	if (recording.error === "input_disconnected")
+		help = recorder.state.inputSelectionSupported ? "microphoneDisconnected" : "microphoneInterrupted";
 	return (
 		<section className="meeting-recovery" aria-label={t("meetingRecorder.interrupted")}>
 			<strong>
 				{t("meetingRecorder.interrupted")} · {recordingDuration(recording.savedDurationMs)}
 			</strong>
-			<p>{t("meetingRecorder.recoverHelp")}</p>
+			<p>{t(`meetingRecorder.${help}`)}</p>
 			<div>
+				<MeetingMicrophonePicker recorder={recorder} recordingId={recording.id} />
 				{recorder.resume ? (
 					<button
 						type="button"
@@ -268,6 +274,7 @@ function animateDialog(dialog: HTMLDialogElement, capsule: HTMLElement | null, o
 
 function MeetingRecordingDialog({
 	active,
+	recorder,
 	busy,
 	paused,
 	onTogglePause,
@@ -284,6 +291,7 @@ function MeetingRecordingDialog({
 	onPhoto,
 }: {
 	active: MeetingRecording;
+	recorder: MeetingRecorderController;
 	busy: boolean;
 	paused: boolean;
 	onTogglePause?: (() => Promise<void>) | undefined;
@@ -393,35 +401,38 @@ function MeetingRecordingDialog({
 				</MeetingTranscriptScroll>
 				<footer className="meeting-recording-toolbar">
 					<MeetingWaveform elapsedMs={active.durationMs} level={audioLevel} />
-					{cameraAvailable ? (
-						<button
-							ref={cameraButton}
-							type="button"
-							className="meeting-recording-button meeting-recording-icon"
-							aria-label={t("meetingRecorder.camera")}
-							disabled={photos.length >= MEETING_PHOTO_LIMIT}
-							onClick={() => {
-								setPhotoNotice(false);
-								setCamera(true);
-							}}
-						>
-							<Camera size={20} aria-hidden="true" />
-						</button>
-					) : (
-						<span />
-					)}
+					<div className="meeting-recording-source">
+						<MeetingMicrophonePicker recorder={recorder} recordingId={active.id} />
+					</div>
 					<output aria-live="off" aria-label={t("meetingRecorder.elapsed")} className="meeting-recording-clock">
 						{recordingDuration(active.durationMs)}
 					</output>
-					<button
-						type="button"
-						className="meeting-recording-button meeting-recording-icon meeting-recording-end"
-						aria-label={t("meetingRecorder.stop")}
-						disabled={busy}
-						onClick={() => void onStop()}
-					>
-						<Square size={16} fill="currentColor" aria-hidden="true" />
-					</button>
+					<div className="meeting-recording-actions">
+						{cameraAvailable ? (
+							<button
+								ref={cameraButton}
+								type="button"
+								className="meeting-recording-button meeting-recording-icon"
+								aria-label={t("meetingRecorder.camera")}
+								disabled={photos.length >= MEETING_PHOTO_LIMIT}
+								onClick={() => {
+									setPhotoNotice(false);
+									setCamera(true);
+								}}
+							>
+								<Camera size={20} aria-hidden="true" />
+							</button>
+						) : null}
+						<button
+							type="button"
+							className="meeting-recording-button meeting-recording-icon meeting-recording-end"
+							aria-label={t("meetingRecorder.stop")}
+							disabled={busy}
+							onClick={() => void onStop()}
+						>
+							<Square size={16} fill="currentColor" aria-hidden="true" />
+						</button>
+					</div>
 				</footer>
 			</div>
 			{camera ? (

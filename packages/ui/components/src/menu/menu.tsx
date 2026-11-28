@@ -51,6 +51,7 @@ export interface MenuItem {
 	icon?: ReactNode;
 	tone?: "default" | "danger";
 	disabled?: boolean;
+	checked?: boolean;
 }
 
 export interface MenuTriggerProps {
@@ -67,6 +68,7 @@ export interface MenuProps {
 	label: string;
 	items: readonly MenuItem[];
 	onSelect: (id: string) => void;
+	onOpenChange?: (open: boolean) => void;
 	/** Render the button that opens the menu, usually an `IconButton`, spreading these props. */
 	trigger: (props: MenuTriggerProps) => ReactNode;
 	side?: "bottom" | "top";
@@ -78,7 +80,16 @@ export interface MenuProps {
  * An action menu anchored to a button: the 「+」 menu, a row's 「更多」. Arrow keys, Home and End
  * move; Enter or a click picks; Escape and a click outside close and return focus to the trigger.
  */
-export function Menu({ label, items, onSelect, trigger, side = "bottom", align = "end", className }: MenuProps) {
+export function Menu({
+	label,
+	items,
+	onSelect,
+	onOpenChange,
+	trigger,
+	side = "bottom",
+	align = "end",
+	className,
+}: MenuProps) {
 	const [open, setOpen] = useState(false);
 	const [active, setActive] = useState(0);
 	const root = useRef<HTMLDivElement>(null);
@@ -86,6 +97,9 @@ export function Menu({ label, items, onSelect, trigger, side = "bottom", align =
 	const nodes = useRef<(HTMLButtonElement | null)[]>([]);
 	const id = useId();
 	const enabled = items.flatMap((item, index) => (item.disabled ? [] : [index]));
+	const activeItem = items[active]?.disabled ? undefined : items[active]?.id;
+
+	useEffect(() => onOpenChange?.(open), [open, onOpenChange]);
 
 	useEffect(() => {
 		if (!open) return;
@@ -101,8 +115,8 @@ export function Menu({ label, items, onSelect, trigger, side = "bottom", align =
 	}, [open]);
 
 	useEffect(() => {
-		if (open) nodes.current[active]?.focus();
-	}, [open, active]);
+		if (open && activeItem) nodes.current[active]?.focus();
+	}, [open, active, activeItem]);
 
 	const show = () => {
 		setActive(enabled[0] ?? 0);
@@ -118,7 +132,7 @@ export function Menu({ label, items, onSelect, trigger, side = "bottom", align =
 		setActive(enabled[(position + step + enabled.length) % enabled.length] ?? 0);
 	};
 
-	const onMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+	const onMenuKeyDown = (event: KeyboardEvent<HTMLElement>) => {
 		if (event.key === "Escape") {
 			event.preventDefault();
 			event.stopPropagation();
@@ -143,7 +157,8 @@ export function Menu({ label, items, onSelect, trigger, side = "bottom", align =
 				"aria-controls": open ? id : undefined,
 				onClick: () => (open ? close() : show()),
 				onKeyDown: (event) => {
-					if (event.key === "ArrowDown" && !open) {
+					if (open) onMenuKeyDown(event);
+					else if (event.key === "ArrowDown") {
 						event.preventDefault();
 						show();
 					}
@@ -158,7 +173,9 @@ export function Menu({ label, items, onSelect, trigger, side = "bottom", align =
 								nodes.current[index] = node;
 							}}
 							type="button"
-							role="menuitem"
+							{...(item.checked === undefined
+								? { role: "menuitem" }
+								: { role: "menuitemradio", "aria-checked": item.checked })}
 							disabled={item.disabled}
 							tabIndex={index === active ? 0 : -1}
 							onFocus={() => setActive(index)}

@@ -1,4 +1,11 @@
 import { type MeetingRecorderState, type MeetingRecording, resumeDeadline } from "@yonder/feature-meetings";
+import {
+	isPhysicalInput,
+	listMeetingInputs,
+	openMeetingMicrophone,
+	startMeetingMicrophone,
+	stopMeetingMicrophone,
+} from "./browser-meeting-inputs.ts";
 import { listBrowserMeetings, readBrowserMeeting, saveBrowserMeeting } from "./browser-meeting-store.ts";
 import { MEETING_PART_MS, MEETING_RATE, meetingWav } from "./browser-meeting-wav.ts";
 
@@ -17,6 +24,8 @@ let active:
 			duration(): number;
 			pause(): Promise<void>;
 			resume(): void;
+			inputs(): ReturnType<typeof listMeetingInputs>;
+			setInput(inputId: string): Promise<void>;
 			stop(reason?: string): Promise<void>;
 	  }
 	| undefined;
@@ -40,6 +49,7 @@ async function state(requested: string | null): Promise<MeetingRecorderState> {
 	const result: MeetingRecorderState = {
 		supported: browserMeetingSupported(),
 		pauseSupported: true,
+		inputSelectionSupported: typeof navigator.mediaDevices?.enumerateDevices === "function",
 		activeId: null,
 		audioLevel: 0,
 		recordings: [],
@@ -80,7 +90,7 @@ async function state(requested: string | null): Promise<MeetingRecorderState> {
 
 async function capture(record: MeetingRecording, stream: MediaStream, context: AudioContext, release: () => void) {
 	const decoder = new OfflineAudioContext(1, 1, MEETING_RATE);
-	const source = context.createMediaStreamSource(stream);
+	let source = context.createMediaStreamSource(stream);
 	const analyser = context.createAnalyser();
 	source.connect(analyser);
 	const samples = new Float32Array(analyser.fftSize);
@@ -90,15 +100,18 @@ async function capture(record: MeetingRecording, stream: MediaStream, context: A
 	let failure: string | undefined;
 	let finishing: Promise<void> | undefined;
 	let partStarted = 0;
-	let shortTail: MediaRecorder | undefined;
-	const track = stream.getAudioTracks()[0];
-	if (track?.readyState !== "live") throw "audio_unavailable";
+	const shortTails = new WeakSet<MediaRecorder>();
+	const initialTrack = stream.getAudioTracks()[0];
+	if (initialTrack?.readyState !== "live") throw "audio_unavailable";
+	let track: MediaStreamTrack = initialTrack;
+	let inputId = record.inputId;
+	let switching = false;
 
 	async function persist(chunks: Blob[]) {
 		if (!chunks.length || failure === "storage_failed") return;
 		const decoded = await decoder.decodeAudioData(await new Blob(chunks).arrayBuffer());
 		const parts: Uint8Array<ArrayBuffer>[] = [];
-		const next = { ...record, segments: [...record.segments] };
+		const next = { ...record, ...(inputId ? { inputId } : {}), segments: [...record.segments] };
 		const maxFrames = Math.min(decoded.length, ((MAX_MS - next.savedDurationMs) * MEETING_RATE) / 1000);
 		for (let start = 0; start < maxFrames && next.segments.length < MAX_PARTS; ) {
 			const frames = Math.min((MEETING_RATE * MAX_PART_MS) / 1000, maxFrames - start);
@@ -123,19 +136,20 @@ async function capture(record: MeetingRecording, stream: MediaStream, context: A
 		void stop(reason).catch(() => {});
 	}
 	const ended = () => interrupt("audio_interrupted");
+	const inputEnded = () => interrupt(inputId ? "input_disconnected" : "audio_interrupted");
 	const pageHidden = () => interrupt("page_closed");
 	const suspended = () => interrupt("page_suspended");
 
-	function closePart(part: MediaRecorder, userAction = false) {
+	function closePart(part: MediaRecorder, userAction = false, startedAt = partStarted) {
 		if (part.state === "inactive") return;
-		if (userAction && performance.now() - partStarted < EMPTY_TAIL_WINDOW_MS) shortTail = part;
+		if (userAction && performance.now() - startedAt < EMPTY_TAIL_WINDOW_MS) shortTails.add(part);
 		part.stop();
 	}
 
-	function openPart() {
+	function openPart(input = stream) {
 		// Each stopped recorder produces a complete container. Timeslice blobs from one
 		// continuous MediaRecorder cannot in general be decoded independently.
-		const part = new MediaRecorder(stream);
+		const part = new MediaRecorder(input);
 		const chunks: Blob[] = [];
 		let completed: () => void;
 		const stopped = new Promise<void>((resolve) => {
@@ -148,8 +162,11 @@ async function capture(record: MeetingRecording, stream: MediaStream, context: A
 			completed();
 			if (part === recorder && !finishing && !active?.paused) ended();
 		};
-		part.onerror = ended;
+		part.onerror = () => {
+			if (part === recorder) ended();
+		};
 		part.start();
+		clearTimeout(timer);
 		recorder = part;
 		partStarted = performance.now();
 		writes = writes
@@ -158,7 +175,7 @@ async function capture(record: MeetingRecording, stream: MediaStream, context: A
 			.catch((cause) => {
 				// Immediately after a rollover, Chromium can stop before the new container holds any samples.
 				if (
-					part === shortTail &&
+					shortTails.has(part) &&
 					record.segments.length &&
 					cause instanceof DOMException &&
 					cause.name === "EncodingError"
@@ -181,21 +198,31 @@ async function capture(record: MeetingRecording, stream: MediaStream, context: A
 		}, MEETING_PART_MS);
 	}
 
+	function watchInput(watch: boolean) {
+		if (watch) {
+			track?.addEventListener("ended", inputEnded);
+			track?.addEventListener("mute", inputEnded);
+		} else {
+			track?.removeEventListener("ended", inputEnded);
+			track?.removeEventListener("mute", inputEnded);
+		}
+	}
+
 	function stop(reason?: string) {
 		if (finishing) return finishing;
 		const endedAt = Math.max(record.startedAt, Date.now());
 		clearTimeout(timer);
 		document.removeEventListener("freeze", suspended);
 		window.removeEventListener("pagehide", pageHidden);
-		track?.removeEventListener("ended", ended);
-		track?.removeEventListener("mute", ended);
+		watchInput(false);
 		closePart(recorder, !reason);
-		for (const item of stream.getTracks()) item.stop();
+		stopMeetingMicrophone(stream);
 		void context.close().catch(() => {});
 		finishing = writes
 			.then(() =>
 				saveBrowserMeeting({
 					...record,
+					...(inputId ? { inputId } : {}),
 					state: reason || failure || !record.segments.length ? "interrupted" : "ended",
 					endedAt,
 					error: failure ?? reason ?? (record.segments.length ? null : "audio_unavailable"),
@@ -208,6 +235,43 @@ async function capture(record: MeetingRecording, stream: MediaStream, context: A
 		return finishing;
 	}
 
+	async function setInput(nextId: string) {
+		if (finishing || switching) throw "recording_busy";
+		if (inputId === nextId) return;
+		switching = true;
+		let next: Awaited<ReturnType<typeof openMeetingMicrophone>> | undefined;
+		let nextSource: MediaStreamAudioSourceNode | undefined;
+		try {
+			next = await openMeetingMicrophone(nextId);
+			requireOwner(record.ownerId);
+			if (finishing || !active) throw "recording_busy";
+			if (next.track.muted) throw "input_unavailable";
+			nextSource = context.createMediaStreamSource(next.stream);
+			nextSource.connect(analyser);
+			if (active.paused) next.track.enabled = false;
+			else {
+				const previous = recorder;
+				const previousStarted = partStarted;
+				// Keep capturing the old source until the new recorder has started successfully.
+				openPart(next.stream);
+				closePart(previous, true, previousStarted);
+			}
+			watchInput(false);
+			source.disconnect();
+			stopMeetingMicrophone(stream);
+			({ stream, track } = next);
+			source = nextSource;
+			inputId = nextId;
+			watchInput(true);
+		} catch (cause) {
+			nextSource?.disconnect();
+			if (next) stopMeetingMicrophone(next.stream);
+			throw cause;
+		} finally {
+			switching = false;
+		}
+	}
+
 	await saveBrowserMeeting(record);
 	requireOwner(record.ownerId);
 	openPart();
@@ -217,6 +281,8 @@ async function capture(record: MeetingRecording, stream: MediaStream, context: A
 		record,
 		paused: false,
 		stop,
+		inputs: () => listMeetingInputs(inputId),
+		setInput,
 		async pause() {
 			if (!active || active.paused) throw "recording_busy";
 			elapsedBeforePause += performance.now() - resumedAt;
@@ -247,12 +313,16 @@ async function capture(record: MeetingRecording, stream: MediaStream, context: A
 	};
 	document.addEventListener("freeze", suspended);
 	window.addEventListener("pagehide", pageHidden);
-	track.addEventListener("ended", ended);
-	track.addEventListener("mute", ended);
-	if (track.readyState !== "live" || track.muted) ended();
+	watchInput(true);
+	if (track.readyState !== "live" || track.muted) inputEnded();
 }
 
-async function start(ownerId: string, args: Record<string, unknown>, resumed?: MeetingRecording) {
+async function start(
+	ownerId: string,
+	args: Record<string, unknown>,
+	resumed?: MeetingRecording,
+	requestedId = resumed?.inputId,
+) {
 	if (active || starting) throw "recording_busy";
 	starting = true;
 	let context: AudioContext | undefined;
@@ -265,9 +335,7 @@ async function start(ownerId: string, args: Record<string, unknown>, resumed?: M
 				.request(LOCK, { ifAvailable: true }, async (lock) => {
 					if (!lock) throw "recording_busy";
 					requireOwner(ownerId);
-					const stream = await navigator.mediaDevices.getUserMedia({ audio: true }).catch((cause) => {
-						throw cause?.name === "NotAllowedError" ? "permission_denied" : "audio_unavailable";
-					});
+					const { stream, inputId } = await startMeetingMicrophone(requestedId);
 					await new Promise<void>((release, fail) => {
 						const record: MeetingRecording = resumed ?? {
 							id: crypto.randomUUID(),
@@ -290,13 +358,14 @@ async function start(ownerId: string, args: Record<string, unknown>, resumed?: M
 							segments: [],
 							error: null,
 						};
+						if (inputId) record.inputId = inputId;
 						Promise.resolve()
 							.then(() => {
 								requireOwner(ownerId);
 								return capture(record, stream, audio, release);
 							})
 							.then(resolve, (cause) => {
-								for (const track of stream.getTracks()) track.stop();
+								stopMeetingMicrophone(stream);
 								fail(cause);
 							});
 					});
@@ -338,13 +407,14 @@ export async function browserMeetingCommand(command: string, args: Record<string
 		return await state(next);
 	}
 	const requested = requireOwner(args.ownerId);
+	const recordingId = String(args.recordingId);
 	switch (command) {
 		case "start":
 			await start(requested, args);
 			break;
 		case "stop":
 			if (active?.record.id === args.recordingId && active?.record.ownerId === requested) await active.stop();
-			else if (!active) await finalizeInterrupted(requested, String(args.recordingId));
+			else if (!active) await finalizeInterrupted(requested, recordingId);
 			break;
 		case "pause":
 			if (!active || active.record.id !== args.recordingId || active.record.ownerId !== requested)
@@ -353,14 +423,33 @@ export async function browserMeetingCommand(command: string, args: Record<string
 			break;
 		case "resume":
 			if (!active) {
-				await start(requested, {}, await interruptedRecording(requested, String(args.recordingId)));
+				await start(requested, {}, await interruptedRecording(requested, recordingId));
 				break;
 			}
 			if (active.record.id !== args.recordingId || active.record.ownerId !== requested) throw "recording_busy";
 			active.resume();
 			break;
+		case "list_inputs": {
+			const current = active;
+			if (current && (current.record.id !== recordingId || current.record.ownerId !== requested))
+				throw "recording_busy";
+			if (!current) await interruptedRecording(requested, recordingId);
+			const result = await (current ? current.inputs() : listMeetingInputs());
+			requireOwner(requested);
+			return result;
+		}
+		case "set_input": {
+			if (!isPhysicalInput(args.inputId)) throw "input_unavailable";
+			if (!active) {
+				await start(requested, {}, await interruptedRecording(requested, recordingId), args.inputId);
+				break;
+			}
+			if (active.record.id !== recordingId || active.record.ownerId !== requested) throw "recording_busy";
+			await active.setInput(args.inputId);
+			break;
+		}
 		case "read_audio": {
-			const bytes = await readBrowserMeeting(requested, String(args.recordingId), Number(args.segmentIndex));
+			const bytes = await readBrowserMeeting(requested, recordingId, Number(args.segmentIndex));
 			requireOwner(requested);
 			return bytes;
 		}

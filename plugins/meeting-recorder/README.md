@@ -1,6 +1,6 @@
 # Meeting recorder (M1)
 
-独立的原生录音插件，与聊天短语音按钮分开。桌面使用 CPAL 采集设备默认麦克风，原生线程保存 4 秒 PCM16 WAV；没有 WebView 内存录音或无麦克风时的合成回退。移动端由 Swift/Kotlin 持有原生采集与后台生命周期。
+独立的原生录音插件，与聊天短语音按钮分开。桌面通过 CPAL 打开系统默认麦克风并固定到该物理设备，原生线程保存 4 秒 PCM16 WAV；没有 WebView 内存录音或无麦克风时的合成回退。移动端由 Swift/Kotlin 持有原生采集与后台生命周期。
 
 `ownerId` 是当前 `person.id` 对应的本机归属键，**不是服务端鉴权凭据**。只有主窗口可以调用，先 `set_owner` 再操作；命令的 owner 必须匹配已激活账号。账号变更先停止旧录音；磁盘中的旧文件不转移到新账号。
 
@@ -10,12 +10,13 @@
 
 - `set_owner({ownerId: string | null})`、`get_state({ownerId})`。
 - `start({ownerId,title,conversationId?})`、`stop({ownerId,recordingId})`。
+- 当录音状态的 `inputSelectionSupported` 为 `true` 时，`list_inputs({ownerId,recordingId})` 查询可选麦克风 `inputs`（每项含 `id` 和 `label`）及 `currentId`。`set_input({ownerId,recordingId,inputId})` 为同一条录音选择麦克风，返回更新后的录音状态。设备 ID 由当前宿主提供。
 - `read_audio({ownerId,recordingId,segmentIndex})` 返回单段 WAV 的二进制 `ArrayBuffer`。
 - `start` 可附 `conversationId`，在桌面、iOS 和 Android 开始录制时持久绑定 Bot 会话。缺少此字段的旧录音仍可读取，保持原有绑定状态。
 - 桌面 `configure_upload({ownerId,baseUrl,accessToken})` 仅在内存提供当前访问凭据；只允许 HTTPS 或 loopback HTTP，不接受 URL 凭据、查询或 fragment。
 - `get_upload_jobs({ownerId})` 查看本机队列；`queue_upload({ownerId,recordingId,conversationId})` 显式整理旧记录/中断记录或重排失败上传。移动端本轮不调用这三个桌面上传命令。
 
-录音控制还提供 `pause({ownerId,recordingId})` 和 `resume({ownerId,recordingId})`。暂停只作用于当前活跃录音，保存当前片段，继续沿用同一录音；重启后恢复为中断的旧录音不能继续。状态返回 `{supported,activeId,audioLevel,paused,pauseSupported,recordings}`。`audioLevel` 是最近采集缓冲区的峰值振幅，范围 0–1，空闲或暂停时为 0。记录包含 `id,ownerId,title,state,startedAt,endedAt,durationMs,savedDurationMs,sampleRate,channels,segments,error`；时间戳是 Unix 毫秒，`state` 为 `recording|ended|interrupted`，片段为 `{index,durationMs,byteLength}`。
+录音控制还提供 `pause({ownerId,recordingId})` 和 `resume({ownerId,recordingId})`。暂停保存当前片段，继续沿用同一录音。录音中断后，符合续录条件的笔记也可继续。状态返回 `{supported,activeId,audioLevel,paused,pauseSupported,inputSelectionSupported,recordings}`。`audioLevel` 是最近采集缓冲区的峰值振幅，范围 0–1，空闲或暂停时为 0。记录包含 `id,ownerId,title,state,startedAt,endedAt,durationMs,savedDurationMs,sampleRate,channels,segments,error`；时间戳是 Unix 毫秒，`state` 为 `recording|ended|interrupted`，片段为 `{index,durationMs,byteLength}`。
 
 原生采集、保存与队列不依赖页面存活。录音中关闭桌面窗口会隐藏而非退出，录音时出现最小托盘入口可打开、结束或退出。明确退出先保存尾段；强杀/异常重启后读取记录将其标为 `interrupted`，不会重新打开麦克风或续录。
 

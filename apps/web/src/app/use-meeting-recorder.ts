@@ -1,4 +1,4 @@
-import type { MeetingRecorderController, MeetingRecorderState } from "@yonder/feature-meetings";
+import type { MeetingRecorderController, MeetingRecorderInputs, MeetingRecorderState } from "@yonder/feature-meetings";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { macPermissionStatus, requestMacMicrophone } from "../lib/mac-permissions.ts";
 import {
@@ -18,6 +18,7 @@ function recorderState(value: unknown): MeetingRecorderState {
 				activeId: candidate.activeId ?? null,
 				paused: Boolean(candidate.activeId && candidate.paused),
 				pauseSupported: Boolean(candidate.pauseSupported),
+				inputSelectionSupported: Boolean(candidate.inputSelectionSupported),
 				...(candidate.activeId && typeof candidate.audioLevel === "number" && Number.isFinite(candidate.audioLevel)
 					? { audioLevel: Math.max(0, Math.min(1, candidate.audioLevel)) }
 					: {}),
@@ -33,6 +34,7 @@ const ERROR_CODES = new Set([
 	"owner_mismatch",
 	"storage_failed",
 	"audio_unavailable",
+	"input_unavailable",
 ]);
 function errorCode(error: unknown): string {
 	const code = (error instanceof Error ? error.message : String(error)).split(":")[0] ?? "";
@@ -57,6 +59,7 @@ export function useMeetingRecorder(
 	const [busy, setBusy] = useState(false);
 	const owner = useRef(ownerId);
 	const actionVersion = useRef(0);
+	const actionPending = useRef(false);
 	owner.current = ownerId;
 	const supported = meetingRecorderSupported();
 	const reload = useCallback(async () => {
@@ -73,6 +76,7 @@ export function useMeetingRecorder(
 	}, [ownerId, supported]);
 	useEffect(() => {
 		actionVersion.current++;
+		actionPending.current = false;
 		setState(EMPTY_RECORDER);
 		setStateOwner(ownerId);
 		setReady(!supported);
@@ -109,35 +113,56 @@ export function useMeetingRecorder(
 			clearTimeout(timer);
 		};
 	}, [ownerId, supported]);
+	const listInputs = useCallback(
+		async (recordingId: string) => {
+			if (!ownerId || owner.current !== ownerId) throw new Error("owner_mismatch");
+			const inputs = await invokeMeetingRecorder<MeetingRecorderInputs>("list_inputs", { ownerId, recordingId });
+			if (owner.current !== ownerId) throw new Error("owner_mismatch");
+			return inputs;
+		},
+		[ownerId],
+	);
+	async function performAction(
+		command: "start" | "stop" | "pause" | "resume" | "set_input",
+		args: Record<string, unknown>,
+		mayRequestPermission = true,
+	) {
+		if (!supported || !ownerId || actionPending.current) return false;
+		const version = ++actionVersion.current;
+		const isCurrent = () => owner.current === ownerId && actionVersion.current === version;
+		actionPending.current = true;
+		setBusy(true);
+		try {
+			if ((command === "start" || command === "resume") && isMacDesktopShell()) {
+				const { microphone } = await macPermissionStatus();
+				if (!isCurrent()) return false;
+				const granted =
+					microphone === "granted" ||
+					(microphone === "default" && mayRequestPermission && (await requestMacMicrophone()));
+				if (!isCurrent()) return false;
+				if (!granted) throw new Error("permission_denied");
+			}
+			const next = recorderState(await invokeMeetingRecorder<unknown>(command, { ownerId, ...args }));
+			if (!isCurrent()) return false;
+			setState(next);
+			return true;
+		} catch (cause) {
+			if (isCurrent() && command !== "set_input") onActionError?.(errorCode(cause));
+			return false;
+		} finally {
+			if (isCurrent()) {
+				actionVersion.current++;
+				actionPending.current = false;
+				setBusy(false);
+			}
+		}
+	}
 	async function action(
 		command: "start" | "stop" | "pause" | "resume",
 		args: Record<string, unknown>,
 		mayRequestPermission = true,
 	) {
-		if (!supported || !ownerId || busy) return;
-		const version = ++actionVersion.current;
-		const isCurrent = () => owner.current === ownerId && actionVersion.current === version;
-		setBusy(true);
-		try {
-			if ((command === "start" || command === "resume") && isMacDesktopShell()) {
-				const { microphone } = await macPermissionStatus();
-				if (!isCurrent()) return;
-				const granted =
-					microphone === "granted" ||
-					(microphone === "default" && mayRequestPermission && (await requestMacMicrophone()));
-				if (!isCurrent()) return;
-				if (!granted) throw new Error("permission_denied");
-			}
-			const next = recorderState(await invokeMeetingRecorder<unknown>(command, { ownerId, ...args }));
-			if (isCurrent()) setState(next);
-		} catch (cause) {
-			if (isCurrent()) onActionError?.(errorCode(cause));
-		} finally {
-			if (isCurrent()) {
-				actionVersion.current++;
-				setBusy(false);
-			}
-		}
+		await performAction(command, args, mayRequestPermission);
 	}
 	return {
 		state: stateOwner === ownerId ? state : EMPTY_RECORDER,
@@ -154,6 +179,8 @@ export function useMeetingRecorder(
 		pause: (recordingId) => action("pause", { recordingId }),
 		resume: (recordingId) => action("resume", { recordingId }),
 		recover: (recordingId) => action("resume", { recordingId }, false),
+		listInputs,
+		setInput: (recordingId, inputId) => performAction("set_input", { recordingId, inputId }),
 		reload,
 		readAudio: async (recordingId, segmentIndex) => {
 			if (!ownerId || owner.current !== ownerId) throw new Error("owner_mismatch");

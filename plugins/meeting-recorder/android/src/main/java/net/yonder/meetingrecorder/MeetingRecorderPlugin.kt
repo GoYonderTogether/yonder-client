@@ -15,6 +15,7 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import kotlin.concurrent.thread
 
 @InvokeArg
 class MeetingArgs {
@@ -24,6 +25,7 @@ class MeetingArgs {
     var separateSpeakers: Boolean = false
     var transportMode: String? = null
     var recordingId: String = ""
+    var inputId: String = ""
     var segmentIndex: Int = -1
 }
 
@@ -42,6 +44,29 @@ class MeetingRecorderPlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun getState(invoke: Invoke) = respond(invoke) { args -> JSObject(MeetingRecorderRuntime.state(activity, args.ownerId).toString()) }
+
+    @Command
+    fun listInputs(invoke: Invoke) = respond(invoke) { args ->
+        val owner = requireNotNull(args.ownerId) { "invalid_owner" }
+        JSObject(MeetingRecorderRuntime.listInputs(activity, owner, args.recordingId).toString())
+    }
+
+    @Command
+    fun setInput(invoke: Invoke) {
+        try {
+            val args = invoke.parseArgs(MeetingArgs::class.java)
+            val owner = requireNotNull(args.ownerId) { "invalid_owner" }
+            if (MeetingRecorderRuntime.state(activity, owner).isNull("activeId")) {
+                resumeInterrupted(invoke, args, owner, args.inputId)
+            } else {
+                thread(name = "meeting-audio-route") {
+                    respond(invoke) { JSObject(MeetingRecorderRuntime.setInput(activity, owner, args.recordingId, args.inputId).toString()) }
+                }
+            }
+        } catch (error: Exception) {
+            invoke.reject(error.message ?: "meeting_recorder_failed")
+        }
+    }
 
     @Command
     fun start(invoke: Invoke) {
@@ -126,8 +151,11 @@ class MeetingRecorderPlugin(private val activity: Activity) : Plugin(activity) {
             }
             return
         }
-        // An interrupted recording is continued like a new start: through the foreground service, so the
-        // microphone keeps running when the app goes to the background.
+        resumeInterrupted(invoke, args, owner)
+    }
+
+    // Use the foreground service so a continued recording runs when the UI goes to the background.
+    private fun resumeInterrupted(invoke: Invoke, args: MeetingArgs, owner: String, inputId: String? = null) {
         try {
             if (getPermissionState("microphone") != PermissionState.GRANTED) { invoke.reject("microphone_denied"); return }
             require(MeetingRecorderService.startResult == null) { "recording_busy" }
@@ -136,7 +164,7 @@ class MeetingRecorderPlugin(private val activity: Activity) : Plugin(activity) {
                     { error -> invoke.reject(error.message ?: "meeting_recorder_resume_failed") })
             }
             val intent = Intent(activity, MeetingRecorderService::class.java).setAction("resume")
-                .putExtra("ownerId", owner).putExtra("recordingId", args.recordingId)
+                .putExtra("ownerId", owner).putExtra("recordingId", args.recordingId).putExtra("inputId", inputId)
             if (Build.VERSION.SDK_INT >= 26) activity.startForegroundService(intent) else activity.startService(intent)
         } catch (error: Exception) {
             MeetingRecorderService.startResult = null

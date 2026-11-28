@@ -24,10 +24,85 @@ const newBody = "# 发布安排\n\n已确认交付范围，开始跑手机端回
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const evidence = process.env.YONDER_E2E_EVIDENCE_DIR ?? "test-results/evidence/device-file-preview";
 
+function longSubtitles() {
+	const size = 66_718;
+	const cue = (number: number, text: string) => `${number}\r\n00:00:01,000 --> 00:00:03,000\r\n${text}\r\n\r\n`;
+	const first = "首段字幕：项目开场。";
+	const last = "末段字幕：验收完成。";
+	let text = cue(1, first);
+	let number = 2;
+	const sample = "同步核对发布窗口，整理手机和桌面端的验收记录。";
+	while (text.length + cue(number, sample).length + cue(number + 1, last).length + 90 <= size) {
+		text += cue(number, sample);
+		number += 1;
+	}
+	const remainder = size - text.length - cue(number, "").length - cue(number + 1, last).length;
+	return (
+		text + cue(number, sample.repeat(Math.ceil(remainder / sample.length)).slice(0, remainder)) + cue(number + 1, last)
+	);
+}
+
 const { defaultBrowserType: _browser, ...phone } = devices["iPhone 13"];
 for (const layout of ["desktop", "phone"]) {
 	test.describe(layout, () => {
 		test.use({ ...(layout === "phone" ? phone : { viewport: { width: 1440, height: 850 } }), reducedMotion: "reduce" });
+		test("scrolls a 66,718-character subtitle to its last cue without paging controls", async ({ page }) => {
+			const name = "发布安排.srt";
+			const path = `~/Documents/字幕/${name}`;
+			await isolateChat(page, { items: [message("device-file-02", `字幕在 '${path}'。`)] });
+			await page.route("**/v1/connectors", (route) => route.fulfill({ json: { items: [device] } }));
+			const subtitles = longSubtitles();
+			const sha256 = hash(subtitles);
+			expect(subtitles).toHaveLength(66_718);
+			await page.route(`**/v1/connectors/${device.id}/file-preview`, (route) => {
+				const request = route.request().postDataJSON();
+				expect(request.path).toBe(path);
+				if (request.knownSha256 === sha256) return route.fulfill({ json: { kind: "unchanged", sha256 } });
+				return route.fulfill({
+					body: subtitles,
+					headers: {
+						"content-type": "application/octet-stream",
+						"x-yonder-file-sha256": sha256,
+						"content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}`,
+					},
+				});
+			});
+			await page.goto("/messages/main");
+			await page.getByRole("button", { name, exact: true }).click();
+			const reader = page.locator("[data-attachment-pane-reader]:visible");
+			const scroll = reader.locator(".attachment-document-scroll");
+			const body = scroll.locator("pre");
+			await expect(body).toContainText("首段字幕：项目开场。");
+			await expect(body).not.toContainText("末段字幕：验收完成。");
+			await expect(reader.locator(".attachment-reader-toolbar")).toHaveCount(0);
+			await page.screenshot({ path: `${evidence}/subtitle-start-${layout}.png`, animations: "disabled" });
+			for (let pageIndex = 0; pageIndex < 2; pageIndex += 1) {
+				const before = (await body.textContent())?.length ?? 0;
+				await scroll.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+				await expect.poll(async () => (await body.textContent())?.length ?? 0).toBeGreaterThan(before);
+			}
+			await expect(body).toContainText("末段字幕：验收完成。");
+			expect(await body.evaluate((element, text) => element.textContent === text, subtitles)).toBe(true);
+			await scroll.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+			await expect
+				.poll(() =>
+					body.evaluate((element) => {
+						const lastPage = element.lastChild;
+						const scroll = element.parentElement;
+						if (!lastPage?.textContent || !scroll) return false;
+						const cue = lastPage.textContent.lastIndexOf("末段字幕：验收完成。");
+						if (cue < 0) return false;
+						const range = document.createRange();
+						range.setStart(lastPage, cue);
+						range.setEnd(lastPage, cue + "末段字幕：验收完成。".length);
+						const line = range.getBoundingClientRect();
+						const bounds = scroll.getBoundingClientRect();
+						return line.top >= bounds.top && line.bottom <= bounds.bottom;
+					}),
+				)
+				.toBe(true);
+			await page.screenshot({ path: `${evidence}/subtitle-end-${layout}.png`, animations: "disabled" });
+		});
 		test("opens source-aware files and directories, verifies versions and clears revoked copies", async ({ page }) => {
 			const fixture = await isolateChat(page, {
 				items: [message("device-file-01", `这里是口播稿：'\\${plainPath}'。\n\n${markdownLink}`)],

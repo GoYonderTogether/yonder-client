@@ -12,11 +12,13 @@ pub mod desktop;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod lifecycle;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod pcm;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod upload;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod upload_http;
 
-pub use model::{RecorderState, Recording, Segment};
+pub use model::{RecorderInput, RecorderInputs, RecorderState, Recording, Segment};
 use tauri::{
     plugin::{Builder, TauriPlugin},
     AppHandle, Manager, Runtime, WebviewWindow,
@@ -87,7 +89,9 @@ async fn start<R: Runtime>(
 ) -> Result<RecorderState, String> {
     main_window(&window)?;
     let separate_speakers = separate_speakers.unwrap_or_default();
-    if transport_mode.as_deref().is_some_and(|mode| !matches!(mode, "live" | "record"))
+    if transport_mode
+        .as_deref()
+        .is_some_and(|mode| !matches!(mode, "live" | "record"))
         || (transport_mode.is_some() && conversation_id.is_none())
     {
         return Err("meeting_invalid_transport".into());
@@ -113,7 +117,13 @@ async fn start<R: Runtime>(
     {
         let state = app
             .state::<desktop::DesktopRecorder>()
-            .start_for_conversation(owner_id, title, conversation_id, separate_speakers, transport_mode)?;
+            .start_for_conversation(
+                owner_id,
+                title,
+                conversation_id,
+                separate_speakers,
+                transport_mode,
+            )?;
         lifecycle::sync_tray(&app, true);
         Ok(state)
     }
@@ -179,6 +189,45 @@ async fn resume<R: Runtime>(
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     app.state::<desktop::DesktopRecorder>()
         .resume(owner_id, recording_id)
+}
+
+#[tauri::command]
+async fn list_inputs<R: Runtime>(
+    app: AppHandle<R>,
+    window: WebviewWindow<R>,
+    owner_id: String,
+    recording_id: String,
+) -> Result<model::RecorderInputs, String> {
+    main_window(&window)?;
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    return mobile(
+        &app,
+        "listInputs",
+        serde_json::json!({ "ownerId": owner_id, "recordingId": recording_id }),
+    );
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    app.state::<desktop::DesktopRecorder>()
+        .list_inputs(owner_id, recording_id)
+}
+
+#[tauri::command]
+async fn set_input<R: Runtime>(
+    app: AppHandle<R>,
+    window: WebviewWindow<R>,
+    owner_id: String,
+    recording_id: String,
+    input_id: String,
+) -> Result<RecorderState, String> {
+    main_window(&window)?;
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    return mobile(
+        &app,
+        "setInput",
+        serde_json::json!({ "ownerId": owner_id, "recordingId": recording_id, "inputId": input_id }),
+    );
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    app.state::<desktop::DesktopRecorder>()
+        .set_input(owner_id, recording_id, input_id)
 }
 
 /// Called by the updater before relaunching, so the user can continue their saved recording.
@@ -317,6 +366,8 @@ fn build<R: Runtime>(directory: Option<std::path::PathBuf>) -> TauriPlugin<R> {
             stop,
             pause,
             resume,
+            list_inputs,
+            set_input,
             interrupt_for_restart,
             read_audio,
             configure_upload,

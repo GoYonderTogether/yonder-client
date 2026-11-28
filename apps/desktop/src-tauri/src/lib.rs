@@ -30,6 +30,9 @@ mod contact_window;
 #[cfg(desktop)]
 mod desktop_tray;
 
+#[cfg(any(target_os = "macos", windows))]
+mod external_preview;
+
 #[cfg(desktop)]
 mod connector_tools;
 #[cfg(desktop)]
@@ -126,8 +129,22 @@ pub fn run() {
     let builder = builder
         .on_window_event(contact_window::on_window_event)
         .on_window_event(desktop_tray::on_window_event)
+        .on_window_event(|window, event| {
+            #[cfg(any(target_os = "macos", windows))]
+            external_preview::on_window_event(window, event);
+            #[cfg(not(any(target_os = "macos", windows)))]
+            let _ = (window, event);
+        })
         .manage(desktop_tray::TrayState::default())
         .invoke_handler(tauri::generate_handler![
+            #[cfg(any(target_os = "macos", windows))]
+            external_preview::open_external_preview,
+            #[cfg(any(target_os = "macos", windows))]
+            external_preview::set_external_preview_bounds,
+            #[cfg(any(target_os = "macos", windows))]
+            external_preview::close_external_preview,
+            #[cfg(any(target_os = "macos", windows))]
+            external_preview::open_external_preview_in_browser,
             desktop_tray::get_desktop_close_behavior,
             desktop_tray::set_desktop_close_behavior,
             desktop_tray::tray_get_activity,
@@ -165,6 +182,10 @@ pub fn run() {
         .plugin(provider_relay::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_process::init());
+    #[allow(unused_mut)]
+    let mut context = tauri::generate_context!();
+    #[cfg(any(target_os = "macos", windows))]
+    external_preview::defer_main_window(&mut context);
     let app = builder
         .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -181,6 +202,9 @@ pub fn run() {
             {
                 app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
             }
+            #[cfg(any(target_os = "macos", windows))]
+            let window = external_preview::build_main(app)?;
+            #[cfg(not(any(target_os = "macos", windows)))]
             let window = app
                 .get_webview_window("main")
                 .ok_or("tauri.conf.json declares no window labelled \"main\"")?;
@@ -200,7 +224,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("failed to run Yonder");
     #[cfg(target_os = "ios")]
     notifications::install_ios_delegate();

@@ -1,12 +1,41 @@
 import type { InfiniteData, Query, QueryClient } from "@tanstack/react-query";
 import { chatHistoryTimeOffset, isNewChatHistoryCutoff, mergeMessage } from "@yonder/chat-model";
-import type { ChatHistoryCutoff, Conversation, Message, MessagePage, Run } from "@yonder/protocol";
+import type {
+	ChatHistoryCutoff,
+	Conversation,
+	MeetingRecord,
+	MeResponse,
+	Message,
+	MessagePage,
+	Run,
+} from "@yonder/protocol";
 import { keys } from "../query/keys.ts";
+import { discardOutgoingDraftRecords } from "../storage/chat-cache.ts";
+import { discardMedia, type MediaResource } from "../storage/media-cache.ts";
 import type { CachedMessage } from "./cached-message.ts";
 
 type ConversationList = { items: Conversation[] };
 // Scope deleted ids to the cached history's lifetime so delayed events cannot restore the row.
 const deletedMessages = new WeakMap<Query, Set<string>>();
+
+export function discardMessageMedia(
+	client: QueryClient,
+	messages: readonly Pick<Message, "attachments" | "meeting">[],
+) {
+	const owner = client.getQueryData<MeResponse>(keys.me())?.member.id;
+	if (!owner) return;
+	const resources: MediaResource[] = [];
+	for (const message of messages) {
+		for (const attachment of message.attachments) resources.push({ attachmentId: attachment.id });
+		if (message.meeting) {
+			const meetingId = message.meeting.id;
+			const meeting = client.getQueryData<MeetingRecord>(keys.meetings.detail(meetingId));
+			for (const photo of meeting?.photos ?? []) resources.push({ meetingId, photoId: photo.clientPhotoId });
+			for (const part of meeting?.segments ?? []) resources.push({ meetingId, segmentIndex: part.index });
+		}
+	}
+	discardMedia(owner, resources);
+}
 
 export function withFeedback(message: Message, value: Message["feedback"] | null): Message {
 	const { feedback: _feedback, ...rest } = message;
@@ -71,6 +100,7 @@ export function removeMessage(client: QueryClient, conversationId: string, messa
 	});
 
 	const removedAt = removed?.createdAt;
+	if (removed) discardMessageMedia(client, [removed]);
 	client.setQueryData<ConversationList>(
 		keys.conversations.list(),
 		(current) =>
@@ -87,6 +117,19 @@ export function removeMessage(client: QueryClient, conversationId: string, messa
 
 function cachedConversation(client: QueryClient, id: string) {
 	return client.getQueryData<ConversationList>(keys.conversations.list())?.items.find((item) => item.id === id);
+}
+
+export function discardQueuedOutgoingMessages(client: QueryClient, conversation: string, through?: string) {
+	const owner = client.getQueryData<MeResponse>(keys.me())?.member.id;
+	if (!owner) return;
+	void discardOutgoingDraftRecords(owner, conversation, through).catch(() => {});
+	const history = client.getQueryData<InfiniteData<MessagePage>>(keys.messages.latest(conversation));
+	for (const page of history?.pages ?? []) {
+		for (const message of page.items as CachedMessage[]) {
+			if (message.queuedLocally && (!through || message.createdAt <= through))
+				removeMessage(client, conversation, message.id);
+		}
+	}
 }
 
 export function applyChatHistoryClear(client: QueryClient, id: string, cutoff: ChatHistoryCutoff): void {
@@ -115,15 +158,21 @@ export function applyChatHistoryClear(client: QueryClient, id: string, cutoff: C
 	}
 	const current = client.getQueryData<InfiniteData<MessagePage>>(historyKey);
 	if (!isNewChatHistoryCutoff(cutoff, current?.pages[0]?.historyClearedThrough)) return;
+	const owner = client.getQueryData<MeResponse>(keys.me())?.member.id;
+	const beforeCutoff = (message: CachedMessage) => chatHistoryTimeOffset(message.createdAt, cutoff) <= 0;
+	const shouldKeep = (message: CachedMessage) =>
+		(!message.queuedLocally && (message.pending || message.sendFailed)) || !beforeCutoff(message);
+	if (owner) void discardOutgoingDraftRecords(owner, id, cutoff.createdAt).catch(() => {});
+	discardMessageMedia(
+		client,
+		(current?.pages ?? []).flatMap((page) => page.items.filter((message) => !shouldKeep(message))),
+	);
 	void client.cancelQueries({ queryKey: historyKey });
 	// TanStack cancellation restores the fetch-start snapshot; clear the latest realtime state instead.
 	client.setQueryData<InfiniteData<MessagePage>>(historyKey, () => {
 		if (!current) return current;
 		const pages = current.pages.map((page) => {
-			const items = page.items.filter(
-				(message: CachedMessage) =>
-					message.pending || message.sendFailed || chatHistoryTimeOffset(message.createdAt, cutoff) > 0,
-			);
+			const items = page.items.filter(shouldKeep);
 			return {
 				...page,
 				items,
@@ -149,6 +198,7 @@ export function updateMessage(client: QueryClient, message: CachedMessage): void
 		.find((page) => page.items.some((item) => item.id === message.id))
 		?.items.find((item) => item.id === message.id);
 	if (previous && (previous.version > message.version || (previous.recalled && !message.recalled))) return;
+	if (previous && message.recalled && !previous.recalled) discardMessageMedia(client, [previous]);
 	const cutoff = history?.pages[0]?.historyClearedThrough;
 	const listedCutoff = cachedConversation(client, message.conversationId)?.historyClearedThrough;
 	const latest = listedCutoff && isNewChatHistoryCutoff(listedCutoff, cutoff) ? listedCutoff : cutoff;

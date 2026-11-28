@@ -16,6 +16,8 @@ export interface MeetingRecording {
 	savedDurationMs: number;
 	sampleRate: number;
 	channels: number;
+	/** Local microphone selection needed to resume capture in the same recording. */
+	inputId?: string;
 	segments: { index: number; durationMs: number; byteLength: number }[];
 	error: string | null;
 }
@@ -25,9 +27,15 @@ export interface MeetingRecorderState {
 	activeId: string | null;
 	paused?: boolean;
 	pauseSupported?: boolean;
+	inputSelectionSupported?: boolean;
 	/** Peak absolute microphone amplitude, normalized to 0–1. */
 	audioLevel?: number;
 	recordings: MeetingRecording[];
+}
+
+export interface MeetingRecorderInputs {
+	currentId: string | null;
+	inputs: { id: string; label: string }[];
 }
 
 export interface MeetingRecorderController {
@@ -43,6 +51,8 @@ export interface MeetingRecorderController {
 	stop(recordingId: string): Promise<void>;
 	pause?(recordingId: string): Promise<void>;
 	resume?(recordingId: string): Promise<void>;
+	listInputs?(recordingId: string): Promise<MeetingRecorderInputs>;
+	setInput?(recordingId: string, inputId: string): Promise<boolean>;
 	reload(): Promise<void>;
 	readAudio(recordingId: string, segmentIndex: number): Promise<Uint8Array>;
 }

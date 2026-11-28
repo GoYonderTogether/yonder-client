@@ -27,6 +27,8 @@ pub struct Recording {
     pub saved_duration_ms: u64,
     pub sample_rate: u32,
     pub channels: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) input_id: Option<String>,
     pub segments: Vec<Segment>,
     pub error: Option<String>,
 }
@@ -41,7 +43,22 @@ pub struct RecorderState {
     pub paused: bool,
     #[serde(default)]
     pub pause_supported: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub input_selection_supported: bool,
     pub recordings: Vec<Recording>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecorderInputs {
+    pub current_id: Option<String>,
+    pub inputs: Vec<RecorderInput>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct RecorderInput {
+    pub id: String,
+    pub label: String,
 }
 
 pub fn now_ms() -> u64 {
@@ -68,9 +85,15 @@ pub const RESUME_WINDOW_MS: u64 = 10 * 60 * 1000;
 
 /// Storage and ownership failures leave nothing safe to append to.
 fn unrecoverable(error: &str) -> bool {
-    ["storage", "damaged", "corrupt", "owner_changed", "capture_start_failed"]
-        .iter()
-        .any(|word| error.contains(word))
+    [
+        "storage",
+        "damaged",
+        "corrupt",
+        "owner_changed",
+        "capture_start_failed",
+    ]
+    .iter()
+    .any(|word| error.contains(word))
 }
 
 /// When continuing stops being possible; `None` when the recording can never be continued.

@@ -41,19 +41,42 @@
 	font-weight: var(--font-weight-semibold);
 	text-align: center;
 }
-.meeting-recording-header :where(.meeting-recording-button),
-.meeting-recording-toolbar > :nth-child(2) {
+.meeting-recording-header :where(.meeting-recording-button) {
 	justify-self: start;
 }
 .meeting-recording-toolbar {
-	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-	width: min(100%, var(--width-form));
-	justify-self: center;
+	grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr);
 	box-sizing: border-box;
 	padding-bottom: max(var(--spacing-4), env(safe-area-inset-bottom));
 }
-.meeting-recording-toolbar > :last-child {
+.meeting-recording-actions {
+	display: flex;
+	align-items: center;
 	justify-self: end;
+}
+.meeting-microphone-picker {
+	position: relative;
+	width: fit-content;
+	min-width: 0;
+	max-width: min(100%, calc(var(--width-form) / 2));
+}
+.meeting-microphone-menu {
+	max-width: 100%;
+}
+.meeting-microphone-menu > [role="menu"],
+.meeting-microphone-error {
+	width: max-content;
+	min-width: 0;
+	max-width: min(var(--width-form), calc(100vw - var(--spacing-16)));
+}
+.meeting-microphone-menu > [role="menu"] {
+	max-height: var(--width-form);
+	overflow: auto;
+}
+.meeting-microphone-error {
+	padding: var(--spacing-2) var(--spacing-3);
+	font-size: var(--text-caption);
+	color: var(--color-text-secondary);
 }
 .meeting-recording-button {
 	display: inline-flex;
@@ -69,6 +92,25 @@
 }
 .meeting-recording-button:enabled:hover {
 	background: var(--color-bg-subtle);
+}
+.meeting-microphone-button {
+	min-width: 0;
+	max-width: 100%;
+	justify-content: space-between;
+	background: var(--color-bg-subtle);
+}
+.meeting-microphone-button:enabled:hover,
+.meeting-microphone-button[aria-expanded="true"] {
+	background: var(--color-bg-hover);
+}
+.meeting-microphone-button > span {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.meeting-microphone-button > svg {
+	flex-shrink: 0;
 }
 .meeting-recording-button:disabled,
 .meeting-camera-shutter:disabled {
@@ -166,10 +208,21 @@
 		padding-inline: var(--spacing-1);
 	}
 }
+@media (max-width: 360px) {
+	.meeting-recording-toolbar {
+		column-gap: var(--spacing-1);
+	}
+	.meeting-recording-actions .meeting-recording-icon {
+		width: var(--control-md);
+		min-height: var(--control-md);
+	}
+}
 
 .meeting-level-bars {
 	display: flex;
 	grid-column: 1 / -1;
+	width: min(100%, var(--width-form));
+	justify-self: center;
 	justify-content: flex-end;
 	align-items: center;
 	height: var(--spacing-16);
@@ -203,6 +256,9 @@
 .meeting-recovery > div {
 	display: flex;
 	justify-content: flex-end;
+}
+.meeting-recovery .meeting-microphone-picker {
+	margin-inline-end: auto;
 }
 
 .meeting-transcript-panel {

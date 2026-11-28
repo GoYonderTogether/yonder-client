@@ -32,3 +32,44 @@ fn manifest_failure_does_not_duplicate_audio_when_finishing() {
     assert_eq!(recording.state, "interrupted");
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn a_missing_pinned_microphone_never_reopens_on_the_system_default() {
+    let root = std::env::temp_dir().join(format!("yonder-recorder-input-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let store = Store::new(root.clone()).unwrap();
+    let mut recording = store.create("owner", "Fixture", 8000, 1).unwrap();
+    recording.input_id = Some("missing-host:missing-device".into());
+    store.append(&mut recording, &[123; 800]).unwrap();
+    store
+        .finish(&mut recording, Some("input_disconnected".into()))
+        .unwrap();
+    let id = recording.id.clone();
+
+    let recorder = DesktopRecorder::new(root.clone()).unwrap();
+    let state = recorder.set_owner(Some("owner".into())).unwrap();
+    assert!(state.input_selection_supported);
+    assert_eq!(
+        recorder.resume("owner".into(), id.clone()).unwrap_err(),
+        "input_unavailable"
+    );
+    assert_eq!(
+        recorder
+            .set_input(
+                "owner".into(),
+                id.clone(),
+                "missing-host:other-device".into()
+            )
+            .unwrap_err(),
+        "input_unavailable",
+    );
+    assert_eq!(
+        store.list("owner", None).unwrap()[0].ended_at,
+        recording.ended_at
+    );
+    assert_eq!(
+        recorder.read_audio("owner".into(), id, 0).unwrap().len(),
+        1_644
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}

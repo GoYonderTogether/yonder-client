@@ -9,9 +9,10 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import kotlin.concurrent.thread
 
 class MeetingRecorderService : Service() {
-    internal data class StartArguments(val ownerId: String, val title: String, val conversationId: String?, val separateSpeakers: Boolean = false, val resumeId: String? = null, val transportMode: String? = null)
+    internal data class StartArguments(val ownerId: String, val title: String, val conversationId: String?, val separateSpeakers: Boolean = false, val resumeId: String? = null, val transportMode: String? = null, val inputId: String? = null)
 
     companion object {
         internal var startResult: ((Result<Unit>) -> Unit)? = null
@@ -25,7 +26,8 @@ class MeetingRecorderService : Service() {
                 owner, intent.getStringExtra("title") ?: "", intent.getStringExtra("conversationId"),
                 intent.getBooleanExtra("separateSpeakers", false),
                 if (intent.action == "resume") intent.getStringExtra("recordingId") else null,
-                intent.getStringExtra("transportMode")
+                intent.getStringExtra("transportMode"),
+                if (intent.action == "resume") intent.getStringExtra("inputId") else null
             )
         }
     }
@@ -67,9 +69,20 @@ class MeetingRecorderService : Service() {
         try {
             if (Build.VERSION.SDK_INT >= 30) startForeground(NOTIFICATION, builder.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
             else startForeground(NOTIFICATION, builder.build())
-            if (arguments.resumeId != null) MeetingRecorderRuntime.resumeInterrupted(this, arguments.ownerId, arguments.resumeId)
-            else MeetingRecorderRuntime.start(this, arguments.ownerId, arguments.title, arguments.conversationId, arguments.separateSpeakers, arguments.transportMode)
-            callback?.invoke(Result.success(Unit))
+            if (arguments.resumeId != null && arguments.inputId != null) {
+                thread(name = "meeting-audio-route") {
+                    val result = runCatching {
+                        MeetingRecorderRuntime.resumeInterrupted(this, arguments.ownerId, arguments.resumeId, arguments.inputId)
+                        Unit
+                    }
+                    callback?.invoke(result)
+                    if (result.isFailure) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
+                }
+            } else {
+                if (arguments.resumeId != null) MeetingRecorderRuntime.resumeInterrupted(this, arguments.ownerId, arguments.resumeId)
+                else MeetingRecorderRuntime.start(this, arguments.ownerId, arguments.title, arguments.conversationId, arguments.separateSpeakers, arguments.transportMode)
+                callback?.invoke(Result.success(Unit))
+            }
         } catch (error: Exception) {
             callback?.invoke(Result.failure(error))
             stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()

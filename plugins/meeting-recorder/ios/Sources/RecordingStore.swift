@@ -41,7 +41,7 @@ struct MeetingRecording: Codable {
   }
 }
 
-enum RecorderFailure: String, Error { case invalidOwner, wrongOwner, missingRecording, invalidAudio, storageFailed, notResumable, resumeExpired }
+enum RecorderFailure: String, Error { case invalidOwner, wrongOwner, missingRecording, invalidAudio, storageFailed, notResumable, resumeExpired, inputUnavailable }
 
 final class RecordingStore {
   let root: URL

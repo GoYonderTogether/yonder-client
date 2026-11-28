@@ -124,6 +124,7 @@ fn retry_after_process_restart_skips_server_confirmed_segments() {
             Some("conversation_original".into()),
             true,
             None,
+            None,
         )
         .unwrap();
     for _ in 0..2 {

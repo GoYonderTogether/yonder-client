@@ -6,6 +6,8 @@ fn main() {
         "stop",
         "pause",
         "resume",
+        "list_inputs",
+        "set_input",
         "interrupt_for_restart",
         "read_audio",
         "configure_upload",

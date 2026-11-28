@@ -222,7 +222,6 @@ export function ConversationPage({
 	const agent = peer?.kind === "bot" ? peer : undefined;
 	const ownedAgent = agent && ownedBotFor(agent.memberId, person?.id, bot, contacts);
 	const mainBotHeader = mainBotHome && (!conversation || Boolean(agent));
-	const mobileBotHome = mainBotHeader && mode === "mobile";
 	const mobileBotHeader = mode === "mobile" && Boolean(agent && !item);
 	const floatingHeader = mainBotHeader || Boolean(agent && !item);
 	const showAgentIdentity = Boolean(agent && (!item || mode !== "mobile"));
@@ -230,7 +229,7 @@ export function ConversationPage({
 		item || conversation?.visit?.role === "visitor" ? undefined : agent?.memberId,
 	);
 	const quota = useQuota();
-	const messages = useMessages(conversationId, mobileBotHome || Boolean(item || conversation?.unreadCount));
+	const messages = useMessages(conversationId);
 	const { fetchNextPage } = messages;
 	const loadEarlier = useCallback(() => void fetchNextPage({ cancelRefetch: false }), [fetchNextPage]);
 	const actions = useRunActions();
@@ -404,7 +403,10 @@ export function ConversationPage({
 								onMention={onMention}
 								onJumpToQuote={jumpToQuote}
 								{...(openItem ? { onOpenMeeting: openItem } : {})}
-								onResend={(message) =>
+								onResend={async (message) => {
+									const nonce = message.clientNonce;
+									if (nonce && (await send.retryQueued(nonce).catch(() => true))) return;
+									if (message.queuedLocally) return;
 									send.mutate({
 										type: message.sendType ?? "text",
 										body: message.body ?? "",
@@ -416,8 +418,8 @@ export function ConversationPage({
 										...(message.voice ? { voice: message.voice } : {}),
 										...(message.skillIds ? { skillIds: message.skillIds } : {}),
 										...(message.mentionedMemberIds ? { mentionedMemberIds: message.mentionedMemberIds } : {}),
-									})
-								}
+									});
+								}}
 								onRetry={(id) => actions.retry.mutate(id)}
 								onChooseOption={
 									send.isPending

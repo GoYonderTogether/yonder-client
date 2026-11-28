@@ -1,6 +1,6 @@
 use crate::{
     capture::Capture,
-    model::{valid_key, RecorderState, Recording},
+    model::{now_ms, resume_deadline, valid_key, RecorderInputs, RecorderState, Recording},
     persistence::Store,
 };
 use std::path::PathBuf;
@@ -14,6 +14,8 @@ enum Action {
     Stop(String, String),
     Pause(String, String),
     Resume(String, String),
+    ListInputs(String, String),
+    SetInput(String, String, String),
     Audio(String, String, usize),
     Finish,
     Interrupt(String),
@@ -22,6 +24,7 @@ enum Action {
 enum Reply {
     State(RecorderState),
     Audio(Vec<u8>),
+    Inputs(RecorderInputs),
     Active(bool),
 }
 struct Request {
@@ -139,7 +142,13 @@ impl DesktopRecorder {
         if let Some(id) = &conversation {
             valid_key(id)?;
         }
-        self.state_request(Action::Start(owner, title, conversation, separate_speakers, transport_mode))
+        self.state_request(Action::Start(
+            owner,
+            title,
+            conversation,
+            separate_speakers,
+            transport_mode,
+        ))
     }
     pub fn stop(&self, owner: String, id: String) -> Result<RecorderState, String> {
         self.state_request(Action::Stop(owner, id))
@@ -149,6 +158,20 @@ impl DesktopRecorder {
     }
     pub fn resume(&self, owner: String, id: String) -> Result<RecorderState, String> {
         self.state_request(Action::Resume(owner, id))
+    }
+    pub fn list_inputs(&self, owner: String, id: String) -> Result<RecorderInputs, String> {
+        match self.request(Action::ListInputs(owner, id))? {
+            Reply::Inputs(inputs) => Ok(inputs),
+            _ => unreachable!(),
+        }
+    }
+    pub fn set_input(
+        &self,
+        owner: String,
+        id: String,
+        input_id: String,
+    ) -> Result<RecorderState, String> {
+        self.state_request(Action::SetInput(owner, id, input_id))
     }
     pub fn finish(&self) {
         let _ = self.request(Action::Finish);
@@ -199,11 +222,17 @@ impl Worker {
                     / item.channels as u64;
             }
         }
+        let now = now_ms();
+        let input_selection_supported = active_id.is_some()
+            || recordings
+                .iter()
+                .any(|recording| resume_deadline(recording).is_some_and(|end| now < end));
         Ok(RecorderState {
             supported: true,
             active_id,
             paused: self.active.as_ref().is_some_and(|active| active.paused),
             pause_supported: true,
+            input_selection_supported,
             audio_level: self
                 .active
                 .as_ref()
@@ -229,7 +258,7 @@ impl Worker {
                 if self.active.is_some() {
                     return Err("meeting_already_recording".into());
                 }
-                let capture = Capture::new()?;
+                let capture = Capture::new(None, None)?;
                 let mut recording = self.store.create_bound(
                     &owner,
                     &title,
@@ -238,6 +267,7 @@ impl Worker {
                     conversation,
                     separate_speakers,
                     transport_mode,
+                    Some(capture.input_id.clone()),
                 )?;
                 if let Err(error) = capture.play() {
                     self.store.finish(&mut recording, Some(error.clone()))?;
@@ -290,26 +320,7 @@ impl Worker {
                 active.audio_level = 0.0;
             }
             Action::Resume(owner, id) if self.active.is_none() => {
-                self.authorize(&owner)?;
-                // Nothing is written until the microphone is really running: a failed attempt
-                // must not move the end time and quietly extend the resume window.
-                let recorded = self.store.resumable(&owner, &id)?;
-                let capture = Capture::new()?;
-                if capture.sample_rate != recorded.sample_rate || capture.channels != recorded.channels {
-                    // The device changed: appended audio would play at the wrong speed.
-                    return Err("meeting_audio_format_changed".into());
-                }
-                capture.play()?;
-                let recording = self.store.reopen(&owner, &id)?;
-                self.active = Some(Active {
-                    capture,
-                    recording,
-                    pending: Vec::new(),
-                    last_audio: crate::capture_clock::now(),
-                    audio_level: 0.0,
-                    paused: false,
-                });
-                (self.on_active)(true);
+                self.resume_interrupted(&owner, &id, None)?;
             }
             Action::Resume(owner, id) => {
                 self.authorize(&owner)?;
@@ -322,6 +333,27 @@ impl Worker {
                 active.last_audio = crate::capture_clock::now();
                 active.paused = false;
             }
+            Action::ListInputs(owner, id) => {
+                self.authorize(&owner)?;
+                let input_id = match &self.active {
+                    Some(active) if active.recording.id == id => {
+                        Some(active.capture.input_id.clone())
+                    }
+                    Some(_) => return Err("meeting_not_recording".into()),
+                    None => {
+                        self.store.resumable(&owner, &id)?;
+                        None
+                    }
+                };
+                return Capture::inputs(input_id).map(Reply::Inputs);
+            }
+            Action::SetInput(owner, id, input_id) if self.active.is_none() => {
+                self.resume_interrupted(&owner, &id, Some(&input_id))?;
+            }
+            Action::SetInput(owner, id, input_id) => {
+                self.authorize(&owner)?;
+                self.set_input(&id, &input_id)?;
+            }
             Action::Audio(owner, id, index) => {
                 self.authorize(&owner)?;
                 return self.store.read_audio(&owner, &id, index).map(Reply::Audio);
@@ -333,19 +365,93 @@ impl Worker {
         self.state().map(Reply::State)
     }
 
+    fn resume_interrupted(
+        &mut self,
+        owner: &str,
+        id: &str,
+        selected: Option<&str>,
+    ) -> Result<(), String> {
+        self.authorize(owner)?;
+        let recorded = self.store.resumable(owner, id)?;
+        let pinned = selected.or(recorded.input_id.as_deref());
+        let format = (recorded.sample_rate, recorded.channels);
+        let input_error = |error| {
+            if pinned.is_some() {
+                "input_unavailable".into()
+            } else {
+                error
+            }
+        };
+        let capture = Capture::new(pinned, Some(format)).map_err(input_error)?;
+        capture.prepare().map_err(input_error)?;
+        // Only reopen the manifest after the backend starts the chosen device.
+        let recording = self
+            .store
+            .reopen_with_input(owner, id, Some(capture.input_id.clone()))?;
+        capture.accept_samples();
+        self.active = Some(Active {
+            capture,
+            recording,
+            pending: Vec::new(),
+            last_audio: crate::capture_clock::now(),
+            audio_level: 0.0,
+            paused: false,
+        });
+        (self.on_active)(true);
+        Ok(())
+    }
+
+    fn set_input(&mut self, id: &str, input_id: &str) -> Result<(), String> {
+        let active = self
+            .active
+            .as_mut()
+            .filter(|active| active.recording.id == id)
+            .ok_or("meeting_not_recording")?;
+        if active.capture.input_id == input_id {
+            return Ok(());
+        }
+        let format = (active.recording.sample_rate, active.recording.channels);
+        let replacement =
+            Capture::new(Some(input_id), Some(format)).map_err(|_| "input_unavailable")?;
+        if active.paused {
+            replacement.pause()
+        } else {
+            replacement.prepare()
+        }
+        .map_err(|_| "input_unavailable")?;
+
+        let mut updated = active.recording.clone();
+        updated.input_id = Some(replacement.input_id.clone());
+        self.store.save(&updated)?;
+        let Capture {
+            stream, receiver, ..
+        } = std::mem::replace(&mut active.capture, replacement);
+        drop(stream);
+        while let Ok((samples, _)) = receiver.try_recv() {
+            active.pending.extend(samples);
+        }
+        active.recording = updated;
+        active.audio_level = 0.0;
+        active.last_audio = crate::capture_clock::now();
+        if !active.paused {
+            active.capture.accept_samples();
+        }
+        Ok(())
+    }
+
     fn drain(&mut self) -> Result<(), String> {
         let Some(active) = self.active.as_mut() else {
             return Ok(());
         };
+        if active.capture.failed.load(Ordering::Acquire) {
+            return Err(active.capture.interruption());
+        }
         if active.paused {
             return Ok(());
         }
-        if active.capture.failed.load(Ordering::Acquire) {
-            return Err("meeting_audio_capture_interrupted".into());
-        }
         while let Ok((samples, received_at)) = active.capture.receiver.try_recv() {
             if received_at.saturating_sub(active.last_audio) > Duration::from_secs(5) {
-                return Err("meeting_audio_capture_interrupted".into());
+                return Err(active.capture.interruption());
             }
             active.audio_level = samples
                 .iter()
@@ -357,7 +463,7 @@ impl Worker {
             active.last_audio = received_at;
         }
         if crate::capture_clock::now().saturating_sub(active.last_audio) > Duration::from_secs(5) {
-            return Err("meeting_audio_capture_interrupted".into());
+            return Err(active.capture.interruption());
         }
         flush_pending(
             &self.store,

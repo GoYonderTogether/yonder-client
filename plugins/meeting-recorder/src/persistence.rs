@@ -33,7 +33,7 @@ impl Store {
         sample_rate: u32,
         channels: u16,
     ) -> Result<Recording, String> {
-        self.create_bound(owner, title, sample_rate, channels, None, false, None)
+        self.create_bound(owner, title, sample_rate, channels, None, false, None, None)
     }
 
     pub(crate) fn create_bound(
@@ -45,6 +45,7 @@ impl Store {
         conversation_id: Option<String>,
         separate_speakers: bool,
         transport_mode: Option<String>,
+        input_id: Option<String>,
     ) -> Result<Recording, String> {
         if title.chars().count() > 200 || sample_rate == 0 || channels == 0 {
             return Err("meeting_invalid_recording".into());
@@ -71,6 +72,7 @@ impl Store {
             saved_duration_ms: 0,
             sample_rate,
             channels,
+            input_id,
             segments: Vec::new(),
             error: None,
         };
@@ -159,7 +161,19 @@ impl Store {
 
     /// Reopens it for appending. Audio already saved is kept; a failure leaves the record as it was.
     pub fn reopen(&self, owner: &str, id: &str) -> Result<Recording, String> {
+        self.reopen_with_input(owner, id, None)
+    }
+
+    pub(crate) fn reopen_with_input(
+        &self,
+        owner: &str,
+        id: &str,
+        input_id: Option<String>,
+    ) -> Result<Recording, String> {
         let mut recording = self.resumable(owner, id)?;
+        if input_id.is_some() {
+            recording.input_id = input_id;
+        }
         recording.state = "recording".into();
         recording.ended_at = None;
         recording.error = None;

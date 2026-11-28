@@ -3,12 +3,14 @@ package net.yonder.meetingrecorder
 import android.content.Context
 import android.Manifest
 import android.content.pm.PackageManager
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.AudioManager
 import android.media.AudioRecordingConfiguration
 import android.media.MediaRecorder
 import android.os.Build
+import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -17,12 +19,15 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 internal object MeetingRecorderRuntime {
+    private const val ROUTE_TIMEOUT_MS = 2000L
     private val lock = Any()
     private var store: RecordingStore? = null
     private var owner: String? = null
     private var active: JSONObject? = null
     private var audio: AudioRecord? = null
     private var worker: Thread? = null
+    private var inputId: Int? = null
+    private var switchingInputId: Int? = null
     private val running = AtomicBoolean(false)
     @Volatile private var pendingBytes = 0
     @Volatile private var audioLevel = 0.0
@@ -57,7 +62,69 @@ internal object MeetingRecorderRuntime {
             }
         }
         JSONObject().put("supported", true).put("activeId", current?.getString("id") ?: JSONObject.NULL)
-            .put("audioLevel", if (current == null) 0.0 else audioLevel).put("paused", paused).put("pauseSupported", true).put("recordings", records)
+            .put("audioLevel", if (current == null) 0.0 else audioLevel).put("paused", paused).put("pauseSupported", true)
+            .put("inputSelectionSupported", requested != null && (current == null || paused || inputId != null)).put("recordings", records)
+    }
+
+    private fun inputs(context: Context): Array<AudioDeviceInfo> =
+        context.getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_INPUTS)
+
+    private fun requireRecording(requested: String, id: String) {
+        require(owner == requested) { "wrong_owner" }
+        require(active?.optString("id") == id) { "wrong_recording" }
+    }
+
+    fun listInputs(context: Context, requested: String, id: String): JSONObject = synchronized(lock) {
+        require(owner == requested) { "wrong_owner" }
+        if (active == null) storage(context).resumable(requested, id) else requireRecording(requested, id)
+        val devices = inputs(context)
+        val current = if (paused) inputId else audio?.routedDevice?.id
+        JSONObject().put("currentId", devices.firstOrNull { it.id == current }?.id?.toString() ?: JSONObject.NULL).put("inputs", JSONArray().apply {
+            for (device in devices) put(JSONObject().put("id", device.id.toString()).put("label", device.productName.toString()))
+        })
+    }
+
+    fun setInput(context: Context, requested: String, id: String, selectedId: String): JSONObject {
+        var selected: AudioDeviceInfo
+        val recorder = synchronized(lock) {
+            requireRecording(requested, id)
+            selected = inputs(context).firstOrNull { it.id.toString() == selectedId } ?: error("input_unavailable")
+            if (paused) {
+                inputId = selected.id
+                return state(context, requested)
+            }
+            check(running.get() && switchingInputId == null) { "recording_busy" }
+            val capture = checkNotNull(audio) { "input_unavailable" }
+            if (inputId == selected.id && capture.routedDevice?.id == selected.id) return state(context, requested)
+            check(inputId != null && capture.setPreferredDevice(selected)) { "input_unavailable" }
+            switchingInputId = selected.id
+            capture
+        }
+        try {
+            val deadline = SystemClock.elapsedRealtime() + ROUTE_TIMEOUT_MS
+            do {
+                synchronized(lock) {
+                    requireRecording(requested, id)
+                    check(audio === recorder && running.get()) { "input_unavailable" }
+                    if (recorder.routedDevice?.id == selected.id) {
+                        inputId = selected.id
+                        return state(context, requested)
+                    }
+                }
+                Thread.sleep(25)
+            } while (SystemClock.elapsedRealtime() < deadline)
+            error("input_unavailable")
+        } finally {
+            synchronized(lock) {
+                if (audio === recorder) {
+                    if (inputId != selected.id) {
+                        val previous = inputs(context).firstOrNull { it.id == inputId }
+                        if (previous != null) recorder.setPreferredDevice(previous)
+                    }
+                    switchingInputId = null
+                }
+            }
+        }
     }
 
     fun read(context: Context, requested: String, id: String, index: Int): ByteArray = synchronized(lock) {
@@ -69,12 +136,37 @@ internal object MeetingRecorderRuntime {
         if (Build.VERSION.SDK_INT >= 29) {
             recorder.registerAudioRecordingCallback(context.mainExecutor, object : AudioManager.AudioRecordingCallback() {
                 override fun onRecordingConfigChanged(configurations: MutableList<AudioRecordingConfiguration>) {
-                    if (running.get() && audio === recorder && configurations.any { it.clientAudioSessionId == recorder.audioSessionId && it.isClientSilenced }) {
-                        thread(name = "meeting-audio-interruption") { stop("audio_interrupted") }
+                    if (synchronized(lock) { audio === recorder && running.get() } &&
+                        configurations.any { it.clientAudioSessionId == recorder.audioSessionId && it.isClientSilenced }) {
+                        thread(name = "meeting-audio-interruption") { stop("audio_interrupted", expectedAudio = recorder) }
                     }
                 }
             })
         }
+    }
+
+    private fun openRecorder(context: Context, rate: Int, preferredId: Int? = inputId): AudioRecord {
+        val preferred = preferredId?.let { id -> inputs(context).firstOrNull { it.id == id } ?: error("input_unavailable") }
+        val minimum = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        check(minimum > 0) { "microphone_unavailable" }
+        val recorder = AudioRecord(MediaRecorder.AudioSource.MIC, rate, AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum * 2, 8192))
+        try {
+            check(recorder.state == AudioRecord.STATE_INITIALIZED) { "microphone_unavailable" }
+            if (preferred != null) check(recorder.setPreferredDevice(preferred)) { "input_unavailable" }
+            recorder.startRecording()
+            check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "microphone_unavailable" }
+            if (preferredId == null) pinInput(recorder)
+            return recorder
+        } catch (error: Exception) {
+            recorder.release()
+            throw error
+        }
+    }
+
+    private fun pinInput(recorder: AudioRecord) {
+        val current = recorder.routedDevice ?: return
+        if (recorder.setPreferredDevice(current)) inputId = current.id
     }
 
     fun start(context: Context, requested: String, title: String, conversationId: String?, separateSpeakers: Boolean, transportMode: String?): JSONObject = synchronized(lock) {
@@ -84,14 +176,8 @@ internal object MeetingRecorderRuntime {
             throw SecurityException("microphone_denied")
         }
         val rate = 16000
-        val minimum = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        check(minimum > 0) { "microphone_unavailable" }
-        val recorder = AudioRecord(MediaRecorder.AudioSource.MIC, rate, AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum * 2, 8192))
+        val recorder = openRecorder(context, rate)
         try {
-            check(recorder.state == AudioRecord.STATE_INITIALIZED) { "microphone_unavailable" }
-            recorder.startRecording()
-            check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "microphone_unavailable" }
             val record = storage(context).create(requested, title, rate, conversationId, separateSpeakers, transportMode)
             active = record; audio = recorder; pendingBytes = 0; stopReason = null; running.set(true)
             watchSilencing(context, recorder)
@@ -102,15 +188,16 @@ internal object MeetingRecorderRuntime {
                 record.put("state", "interrupted").put("endedAt", System.currentTimeMillis()).put("error", "capture_start_failed")
                 try { storage(context).save(record) } catch (_: Exception) { }
             }
-            active = null; audio = null; worker = null
+            active = null; audio = null; worker = null; inputId = null
             recorder.release()
             throw error
         }
         state(context, requested)
     }
 
-    fun stop(reason: String?, requested: String? = null, id: String? = null) {
+    fun stop(reason: String?, requested: String? = null, id: String? = null, expectedAudio: AudioRecord? = null) {
         val capture = synchronized(lock) {
+            if (expectedAudio != null && (audio !== expectedAudio || !running.get())) return
             if (requested != null) require(owner == requested) { "wrong_owner" }
             if (id != null && active != null) require(active!!.getString("id") == id) { "wrong_recording" }
             if (paused) {
@@ -119,7 +206,7 @@ internal object MeetingRecorderRuntime {
                     record.put("state", if (reason == null) "ended" else "interrupted").put("endedAt", System.currentTimeMillis()).put("error", reason ?: JSONObject.NULL)
                     store!!.save(record)
                 }
-                active = null; paused = false
+                active = null; paused = false; inputId = null; switchingInputId = null
                 didStop?.invoke()
                 return
             }
@@ -144,27 +231,31 @@ internal object MeetingRecorderRuntime {
     }
 
     /** Continues an interrupted recording into the same record. Nothing is written until the microphone runs. */
-    fun resumeInterrupted(context: Context, requested: String, id: String): JSONObject = synchronized(lock) {
+    fun resumeInterrupted(context: Context, requested: String, id: String, selectedId: String? = null): JSONObject = synchronized(lock) {
         require(owner == requested) { "wrong_owner" }
         check(active == null && worker == null) { "recording_busy" }
         val record = storage(context).resumable(requested, id)
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) throw SecurityException("microphone_denied")
         val rate = record.getInt("sampleRate")
-        val minimum = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        check(minimum > 0) { "microphone_unavailable" }
-        val recorder = AudioRecord(MediaRecorder.AudioSource.MIC, rate, AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum * 2, 8192))
+        val selected = selectedId?.toIntOrNull()
+        check(selectedId == null || selected != null) { "input_unavailable" }
+        val recorder = openRecorder(context, rate, selected)
         try {
-            check(recorder.state == AudioRecord.STATE_INITIALIZED) { "microphone_unavailable" }
-            recorder.startRecording()
-            check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "microphone_unavailable" }
+            if (selected != null) {
+                val deadline = SystemClock.elapsedRealtime() + ROUTE_TIMEOUT_MS
+                while (recorder.routedDevice?.id != selected) {
+                    check(SystemClock.elapsedRealtime() < deadline) { "input_unavailable" }
+                    Thread.sleep(25)
+                }
+                inputId = selected
+            }
             record.put("state", "recording").put("endedAt", JSONObject.NULL).put("error", JSONObject.NULL)
             storage(context).save(record)
             active = record; audio = recorder; pendingBytes = 0; stopReason = null; running.set(true)
             watchSilencing(context, recorder)
             worker = thread(name = "meeting-audio-writer") { capture(context, recorder, record) }
         } catch (error: Exception) {
-            running.set(false); active = null; audio = null; worker = null
+            running.set(false); active = null; audio = null; worker = null; inputId = null
             recorder.release()
             throw error
         }
@@ -181,15 +272,9 @@ internal object MeetingRecorderRuntime {
     fun resume(context: Context, requested: String, id: String) = synchronized(lock) {
         require(owner == requested && active?.optString("id") == id && paused) { "wrong_recording" }
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) throw SecurityException("microphone_denied")
-        val minimum = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        check(minimum > 0) { "microphone_unavailable" }
-        val recorder = AudioRecord(MediaRecorder.AudioSource.MIC, 16000, AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum * 2, 8192))
+        val record = active!!
+        val recorder = openRecorder(context, record.getInt("sampleRate"))
         try {
-            check(recorder.state == AudioRecord.STATE_INITIALIZED) { "microphone_unavailable" }
-            recorder.startRecording()
-            check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "microphone_unavailable" }
-            val record = active!!
             audio = recorder; paused = false; pausing = false; stopReason = null; running.set(true)
             watchSilencing(context, recorder)
             worker = thread(name = "meeting-audio-writer") { capture(context, recorder, record) }
@@ -199,11 +284,29 @@ internal object MeetingRecorderRuntime {
     private fun capture(context: Context, recorder: AudioRecord, record: JSONObject) {
         val pending = ByteArrayOutputStream()
         val buffer = ByteArray(8192)
+        var missingInputSince: Long? = null
         try {
             while (running.get()) {
                 val count = recorder.read(buffer, 0, buffer.size)
                 if (!running.get()) break
-                check(count > 0 && count % 2 == 0) { "audio_capture_failed" }
+                if (count <= 0 || count % 2 != 0) {
+                    val lostInput = synchronized(lock) { inputId != null && recorder.routedDevice?.id != inputId }
+                    stopReason = if (lostInput) "input_disconnected" else "audio_capture_or_storage_failed"
+                    break
+                }
+                val matchingInput = synchronized(lock) {
+                    if (inputId == null && switchingInputId == null) pinInput(recorder)
+                    val routed = recorder.routedDevice?.id
+                    if (switchingInputId != null) missingInputSince = null
+                    inputId == null || routed == inputId || (routed != null && routed == switchingInputId)
+                }
+                if (!matchingInput) {
+                    val now = SystemClock.elapsedRealtime()
+                    val since = missingInputSince ?: now.also { missingInputSince = it }
+                    if (now - since >= ROUTE_TIMEOUT_MS) { stopReason = "input_disconnected"; break }
+                    continue
+                }
+                missingInputSince = null
                 var peak = 0
                 for (index in 0 until count step 2) {
                     val sample = (buffer[index + 1].toInt() shl 8) or (buffer[index].toInt() and 255)
@@ -226,8 +329,9 @@ internal object MeetingRecorderRuntime {
         } finally {
             running.set(false)
             try { recorder.stop() } catch (_: IllegalStateException) { }
-            recorder.release()
             synchronized(lock) {
+                recorder.release()
+                switchingInputId = null
                 if (pausing && stopReason == null) {
                     try { storage(context).save(record); paused = true } catch (_: Exception) { stopReason = "audio_capture_or_storage_failed" }
                 }
@@ -239,6 +343,7 @@ internal object MeetingRecorderRuntime {
                     .put("endedAt", System.currentTimeMillis()).put("error", stopReason ?: JSONObject.NULL)
                 try { storage(context).save(record) } catch (_: Exception) { }
                 active = null; audio = null; worker = null; pendingBytes = 0; audioLevel = 0.0
+                inputId = null
                 pausing = false
             }
             didStop?.invoke()

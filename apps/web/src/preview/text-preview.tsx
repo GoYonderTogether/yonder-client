@@ -1,33 +1,29 @@
-import { useApi } from "@yonder/ui-data";
-import { useEffect, useState } from "react";
+import { splitTextAttachment } from "@yonder/chat-model";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { decodeAttachmentText } from "../lib/attachment-text.ts";
 import { MessageContent } from "../pages/message-content.tsx";
 import type { PreviewFile } from "./file-kind.ts";
+import { readLegacyWord } from "./legacy-word.ts";
 import { usePreviewTranslation } from "./preview-i18n.ts";
 
 export function TextPreview({ file, kind }: { file: PreviewFile; kind: "text" | "markdown" | "doc" }) {
-	const api = useApi();
 	const t = usePreviewTranslation();
 	const [text, setText] = useState<string>();
 	const [partial, setPartial] = useState(false);
 	const [error, setError] = useState(false);
-	const [offset, setOffset] = useState(0);
-	const chunk = 32_000;
+	const [visiblePages, setVisiblePages] = useState(1);
+	const scroll = useRef<HTMLDivElement>(null);
+	const nextPage = useRef<HTMLDivElement>(null);
 	useEffect(() => {
 		let active = true;
 		const controller = new AbortController();
 		setText(undefined);
 		setError(false);
-		setOffset(0);
+		setVisiblePages(1);
 		setPartial(false);
 		void (async () => {
 			if (kind === "doc") {
-				const result = file.id
-					? await api.attachmentPreviewText(file.id, controller.signal)
-					: await api.previewAttachmentText(
-							new File([file.blob], file.name, { type: file.mimeType }),
-							controller.signal,
-						);
+				const result = await readLegacyWord(file.blob, controller.signal);
 				if (active) {
 					setText(result.text);
 					setPartial(result.truncated);
@@ -44,32 +40,26 @@ export function TextPreview({ file, kind }: { file: PreviewFile; kind: "text" | 
 			active = false;
 			controller.abort();
 		};
-	}, [file, kind, api]);
-	const shown = text?.slice(offset, offset + chunk);
+	}, [file.blob, kind]);
+	const pages = useMemo(() => (text && kind !== "markdown" ? splitTextAttachment(text) : []), [kind, text]);
+	useEffect(() => {
+		const root = scroll.current;
+		const target = nextPage.current;
+		if (!root || !target || visiblePages >= pages.length) return;
+		const observer = new IntersectionObserver(
+			(entries) => {
+				if (entries.some((entry) => entry.isIntersecting)) {
+					setVisiblePages((count) => Math.min(count + 1, pages.length));
+				}
+			},
+			{ root, rootMargin: "512px 0px" },
+		);
+		observer.observe(target);
+		return () => observer.disconnect();
+	}, [pages, visiblePages]);
 	return (
 		<div className="attachment-text-reader">
-			{(text?.length ?? 0) > chunk ? (
-				<div className="attachment-reader-toolbar">
-					<button type="button" disabled={!offset} onClick={() => setOffset((value) => Math.max(0, value - chunk))}>
-						{t("textPrevious")}
-					</button>
-					<span>
-						{t("textRange", {
-							start: offset + 1,
-							end: Math.min(text?.length ?? 0, offset + chunk),
-							count: text?.length ?? 0,
-						})}
-					</span>
-					<button
-						type="button"
-						disabled={offset + chunk >= (text?.length ?? 0)}
-						onClick={() => setOffset((value) => value + chunk)}
-					>
-						{t("textNext")}
-					</button>
-				</div>
-			) : null}
-			<div className="attachment-document-scroll">
+			<div ref={scroll} className="attachment-document-scroll">
 				{partial ? <p role="status">{t("partial")}</p> : null}
 				{error ? (
 					<p className="attachment-reader-notice" role="status">
@@ -81,11 +71,12 @@ export function TextPreview({ file, kind }: { file: PreviewFile; kind: "text" | 
 					</p>
 				) : kind === "markdown" ? (
 					<article className="attachment-document-content">
-						<MessageContent body={shown ?? ""} />
+						<MessageContent body={text} />
 					</article>
 				) : (
-					<pre className="attachment-text-content">{shown}</pre>
+					<pre className="attachment-text-content">{pages.slice(0, visiblePages)}</pre>
 				)}
+				{visiblePages < pages.length ? <div ref={nextPage} aria-hidden="true" /> : null}
 			</div>
 		</div>
 	);

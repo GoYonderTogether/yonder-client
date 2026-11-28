@@ -52,6 +52,7 @@ import { PresenceReporter } from "./presence-reporter.tsx";
 import { settingsPagePaths } from "./settings-navigation.ts";
 import { DetailDiscardDialog, memberDetail, useSideStack } from "./side-panel.tsx";
 import { BotPresetOverlay } from "./task-bot-drawer.tsx";
+import { useDesktopLinkPreview } from "./use-desktop-link-preview.tsx";
 import { useDetailTabs } from "./use-detail-tabs.ts";
 import { useFrameBack } from "./use-frame-back.ts";
 import { useFrameChat } from "./use-frame-chat.ts";
@@ -160,6 +161,7 @@ export function AppFrame() {
 	);
 	useMeetingLink();
 	const layers = useDetailTabs(desktop, person?.id, path, meOpen);
+	useDesktopLinkPreview(layers.open);
 	const {
 		modelDirty,
 		setBotDirty,
@@ -355,10 +357,9 @@ export function AppFrame() {
 			onAttachmentPanelChange={mobileBot && !preset.drawerOpen ? setComposerAttachmentOpen : undefined}
 			onMeeting={recordingConversation ? () => recordingSurface.start(recordingConversation) : undefined}
 			error={draft.error || chat.directAttachments.error}
-			disabled={chat.blocked || disconnected}
+			disabled={chat.blocked || (taskSelection === "new" && disconnected)}
 			disconnected={disconnected}
 			sendOnEnter={desktop}
-			streaming={chat.streaming}
 			completionItems={completionItems(
 				chat.hasBot ? (skills.data?.items ?? []) : [],
 				contacts.data?.items ?? [],

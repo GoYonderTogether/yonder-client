@@ -50,6 +50,11 @@ regex = "=1.13.1"
 [target.'cfg(windows)'.dependencies]
 cap-primitives = "=4.0.3"
 cap-fs-ext = "=4.0.3"
+webview2-com = "=0.39.1"
+
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+# Same Wry version as Tauri. A standalone child has no Tauri IPC or asset protocol.
+wry = { version = "=0.57.1", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSWindow", "NSButton", "NSView"] }

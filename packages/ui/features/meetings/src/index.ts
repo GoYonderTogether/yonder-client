@@ -9,6 +9,7 @@ export {
 } from "./meeting-resume.ts";
 export type {
 	MeetingRecorderController,
+	MeetingRecorderInputs,
 	MeetingRecorderState,
 	MeetingRecording,
 	MeetingUploadJob,

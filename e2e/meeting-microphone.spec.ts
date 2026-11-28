@@ -1,0 +1,233 @@
+import { devices, expect, type Locator, type Page, test } from "@playwright/test";
+import type { MeetingRecording } from "@yonder/feature-meetings";
+import { isolateChat } from "./chat-fixture.ts";
+
+const { defaultBrowserType: _browser, ...iphone } = devices["iPhone 13"];
+
+test.use({
+	reducedMotion: "reduce",
+	launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
+});
+
+const headsetName = "蓝牙耳机麦克风 · 无线降噪头戴式耳机（会议室备用设备）";
+
+async function installMicrophones(page: Page, internalName: string, headsetName: string) {
+	await page.addInitScript(
+		({ internalName, headsetName }) => {
+			const internal = { kind: "audioinput", deviceId: "internal", groupId: "internal", label: internalName };
+			const headset = { kind: "audioinput", deviceId: "headset", groupId: "headset", label: headsetName };
+			const media = navigator.mediaDevices;
+			const getUserMedia = media.getUserMedia.bind(media);
+			const opened: string[] = [];
+			const tracks = new Map<string, MediaStreamTrack>();
+			let connected = false;
+			let headsetFails = false;
+			Object.defineProperty(media, "enumerateDevices", {
+				value: async () => [
+					{ ...(connected ? headset : internal), deviceId: "default" },
+					internal,
+					...(connected ? [headset] : []),
+				],
+			});
+			Object.defineProperty(media, "getUserMedia", {
+				value: async ({ audio }: MediaStreamConstraints) => {
+					const constraint = typeof audio === "object" ? audio.deviceId : undefined;
+					const id =
+						typeof constraint === "object" && typeof constraint.exact === "string" ? constraint.exact : "default";
+					if (id === "headset" && (!connected || headsetFails))
+						throw new DOMException("Unavailable", "NotReadableError");
+					const stream = await getUserMedia({ audio: { echoCancellation: true } });
+					const track = stream.getAudioTracks()[0];
+					const groupId = id === "default" ? (connected ? "headset" : "internal") : id;
+					Object.defineProperty(track, "getSettings", { value: () => ({ deviceId: id, groupId }) });
+					tracks.set(id, track);
+					opened.push(id);
+					sessionStorage.setItem("meeting-opened-inputs", opened.join(","));
+					return stream;
+				},
+			});
+			window.addEventListener("connect-test-headset", () => {
+				connected = true;
+			});
+			window.addEventListener("block-test-headset", () => {
+				headsetFails = true;
+			});
+			window.addEventListener("allow-test-headset", () => {
+				headsetFails = false;
+			});
+			window.addEventListener("disconnect-test-headset", () => {
+				connected = false;
+				const track = tracks.get("headset");
+				track?.stop();
+				track?.dispatchEvent(new Event("ended"));
+			});
+		},
+		{ internalName, headsetName },
+	);
+}
+
+async function expectLowerLeft(dialog: Locator, dropdown: Locator) {
+	const panel = await dialog.boundingBox();
+	const source = await dropdown.boundingBox();
+	const timer = await dialog.locator(".meeting-recording-clock").boundingBox();
+	const actions = await dialog.locator(".meeting-recording-actions").boundingBox();
+	if (!panel || !source || !timer || !actions) throw new Error("Missing recording controls");
+	expect(source.x - panel.x).toBeLessThan(32);
+	expect(panel.y + panel.height - source.y - source.height).toBeLessThan(40);
+	expect(source.width).toBeLessThanOrEqual(200);
+	expect(Math.abs(timer.x + timer.width / 2 - panel.x - panel.width / 2)).toBeLessThan(2);
+	expect(source.x + source.width).toBeLessThan(timer.x);
+	expect(timer.x + timer.width).toBeLessThan(actions.x);
+}
+
+async function expectEllipsis(dropdown: Locator, name: string) {
+	const label = dropdown.locator("span");
+	await expect(label).toHaveText(name);
+	await expect(dropdown).toHaveAttribute("title", name);
+	expect((await dropdown.boundingBox())?.width).toBeGreaterThanOrEqual(80);
+	expect(
+		await label.evaluate((node) => {
+			const style = getComputedStyle(node);
+			return {
+				singleLine: node.clientHeight <= Number.parseFloat(style.lineHeight) + 1 && style.whiteSpace === "nowrap",
+				clips: node.scrollWidth > node.clientWidth,
+				textOverflow: style.textOverflow,
+			};
+		}),
+	).toEqual({ singleLine: true, clips: true, textOverflow: "ellipsis" });
+}
+
+for (const mobile of [false, true]) {
+	test.describe(mobile ? "iPhone-sized recording" : "desktop recording", () => {
+		test.use(mobile ? iphone : { viewport: { width: 1180, height: 820 } });
+
+		test("pins the starting microphone and can switch or reconnect on the same note", async ({ page }, info) => {
+			await isolateChat(page, { items: [] });
+			await installMicrophones(page, "内置麦克风", headsetName);
+			const noteIds = new Set<string>();
+			let parts = 0;
+			const speech = "这段录音先用电脑的内置麦克风。";
+			await page.route("**/v1/meetings/**", (route) => {
+				const path = new URL(route.request().url()).pathname;
+				const segment = /\/segments\/(\d+)$/.exec(path);
+				if (path === "/v1/meetings/live" && route.request().method() === "POST")
+					noteIds.add(route.request().postDataJSON().clientRecordingId);
+				if (segment) parts = Math.max(parts, Number(segment[1]) + 1);
+				return route.fulfill({
+					json: path.endsWith("/finalize")
+						? { id: "mic-switch-note", status: "queued" }
+						: {
+								meetingId: "mic-switch-note",
+								nextSegmentIndex: parts,
+								committedThroughSegmentIndex: parts - 1,
+								transcript: parts ? `00:00:00.100–00:00:01.500 第1段说话人1：${speech}` : "",
+								errorCode: null,
+								captureState: "recording",
+								lastClientSeenAt: Date.now(),
+								recording: true,
+							},
+				});
+			});
+			const opened = () => page.evaluate(() => sessionStorage.getItem("meeting-opened-inputs"));
+			const signal = (event: string) => page.evaluate((name) => window.dispatchEvent(new Event(name)), event);
+			const recording = () =>
+				page.evaluate(
+					() =>
+						new Promise<MeetingRecording>((resolve, reject) => {
+							const open = indexedDB.open("yonder-meeting-recorder", 1);
+							open.onerror = () => reject(open.error);
+							open.onsuccess = () => {
+								const db = open.result;
+								const read = db.transaction("records").objectStore("records").getAll();
+								read.onerror = () => reject(read.error);
+								read.onsuccess = () => {
+									db.close();
+									resolve(read.result[0]);
+								};
+							};
+						}),
+				);
+			await page.goto("/messages/main");
+			await page.getByRole("button", { name: "添加附件" }).click();
+			await page.getByRole("button", { name: "录音笔记", exact: true }).click();
+			const dialog = page.getByRole("dialog", { name: "实时转写" });
+			const microphone = dialog.getByRole("button", { name: /^麦克风：/ });
+			const menu = dialog.getByRole("menu", { name: "麦克风" });
+			const internal = menu.getByRole("menuitemradio", { name: "内置麦克风" });
+			const headset = menu.getByRole("menuitemradio", { name: headsetName, exact: true });
+			await expect(microphone).toHaveText("内置麦克风");
+			await expect(dialog.getByText(speech)).toBeVisible({ timeout: 15_000 });
+			const original = await recording();
+			await microphone.click();
+			await expect(internal).toHaveAttribute("aria-checked", "true");
+			await expect(headset).toHaveCount(0);
+			await signal("connect-test-headset");
+			await expect(headset).toBeVisible();
+			await expect(internal).toHaveAttribute("aria-checked", "true");
+			expect(await opened()).toBe("default,internal");
+			await expectLowerLeft(dialog, microphone);
+			await page.screenshot({ path: info.outputPath("microphone-picker.png"), animations: "disabled", scale: "css" });
+			if (!mobile) {
+				await page.keyboard.press("Escape");
+				await expect(menu).toHaveCount(0);
+				await expect(microphone).toBeFocused();
+				await microphone.click();
+				await signal("block-test-headset");
+				await headset.click();
+				await expect(dialog.getByRole("alert").filter({ hasText: "无法切换麦克风" })).toBeVisible();
+				await signal("allow-test-headset");
+				await microphone.click();
+				await expect(internal).toHaveAttribute("aria-checked", "true");
+			}
+			await headset.click();
+			await expect.poll(opened).toBe("default,internal,headset");
+			await expect(microphone).toHaveAccessibleName(`麦克风：${headsetName}`);
+			await expectEllipsis(microphone, headsetName);
+			await expectLowerLeft(dialog, microphone);
+			await expect(menu).toHaveCount(0);
+			await page.screenshot({ path: info.outputPath("microphone-switched.png"), animations: "disabled", scale: "css" });
+			await microphone.click();
+			await expect(headset).toHaveAttribute("aria-checked", "true");
+			await expect
+				.poll(async () => (await recording()).segments.length, { timeout: 15_000 })
+				.toBeGreaterThan(original.segments.length);
+			expect((await recording()).id).toBe(original.id);
+			expect(noteIds).toEqual(new Set([original.id]));
+			if (!mobile) {
+				await signal("disconnect-test-headset");
+				const recovery = page.getByRole("region", { name: "已中断" });
+				await expect(recovery).toContainText("已录音频已保存，选择其他麦克风可继续");
+				await recovery.getByRole("button", { name: "选择麦克风", exact: true }).click();
+				await recovery.getByRole("menuitemradio", { name: "内置麦克风" }).click();
+				await expect(dialog).toBeVisible();
+				expect((await recording()).id).toBe(original.id);
+				await page.setViewportSize({ width: 720, height: 700 });
+				await expect(microphone).toHaveText("内置麦克风");
+				await expectLowerLeft(dialog, microphone);
+			}
+			await dialog.getByRole("button", { name: "结束录音", exact: true }).click();
+			await expect(dialog).toHaveCount(0);
+		});
+	});
+}
+
+test("keeps the English microphone control clear of the timer at 320px", async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 700 });
+	await isolateChat(page, { items: [], locale: "en" });
+	const internalName = "Studio conference microphone with a very long device name";
+	await installMicrophones(page, internalName, "Headset Microphone");
+	await page.goto("/messages/main");
+	await page.getByRole("button", { name: "Attach", exact: true }).click();
+	await page.getByRole("button", { name: "Recording notes", exact: true }).click();
+	const dialog = page.getByRole("dialog", { name: "Live transcript" });
+	const toggle = dialog.getByRole("button", { name: `Microphone: ${internalName}`, exact: true });
+	await expectEllipsis(toggle, internalName);
+	await expectLowerLeft(dialog, toggle);
+	await toggle.press("ArrowDown");
+	const menu = dialog.getByRole("menu", { name: "Microphone" });
+	await expect(menu).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(menu).toHaveCount(0);
+	await expect(toggle).toBeFocused();
+	await dialog.getByRole("button", { name: "End recording", exact: true }).click();
+});

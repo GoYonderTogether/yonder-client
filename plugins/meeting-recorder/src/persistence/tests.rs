@@ -15,7 +15,16 @@ fn recover_committed_audio_even_if_manifest_was_not_updated() {
     let root = directory();
     let store = Store::new(root.clone()).unwrap();
     let mut recording = store
-        .create_bound("owner_a", "Meeting", 8000, 1, None, true, Some("live".into()))
+        .create_bound(
+            "owner_a",
+            "Meeting",
+            8000,
+            1,
+            None,
+            true,
+            Some("live".into()),
+            None,
+        )
         .unwrap();
     store.append(&mut recording, &vec![1200; 32_000]).unwrap();
     // Second WAV was durably renamed, but the process died before saving its manifest entry.
@@ -101,17 +110,32 @@ fn interrupted_recording_continues_into_the_same_recording_inside_the_window() {
     let mut recording = store.create("owner_a", "Meeting", 8000, 1).unwrap();
     store.append(&mut recording, &vec![9; 32_000]).unwrap();
     store
-        .finish(&mut recording, Some("meeting_audio_capture_interrupted".into()))
+        .finish(
+            &mut recording,
+            Some("meeting_audio_capture_interrupted".into()),
+        )
         .unwrap();
-    let mut reopened = store.reopen("owner_a", &recording.id).unwrap();
+    let mut reopened = store
+        .reopen_with_input(
+            "owner_a",
+            &recording.id,
+            Some("coreaudio:replacement".into()),
+        )
+        .unwrap();
     assert_eq!(
-        (reopened.state.as_str(), reopened.ended_at, reopened.segments.len()),
+        (
+            reopened.state.as_str(),
+            reopened.ended_at,
+            reopened.segments.len()
+        ),
         ("recording", None, 1)
     );
     store.append(&mut reopened, &vec![9; 16_000]).unwrap();
     assert_eq!(reopened.segments.len(), 2);
     assert_eq!(reopened.segments[1].index, 1);
     assert_eq!(reopened.saved_duration_ms, 6000);
+    let saved = store.list("owner_a", Some(&recording.id)).unwrap();
+    assert_eq!(saved[0].input_id.as_deref(), Some("coreaudio:replacement"));
     fs::remove_dir_all(root).unwrap();
 }
 

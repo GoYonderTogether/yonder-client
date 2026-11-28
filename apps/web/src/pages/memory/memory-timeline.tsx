@@ -124,6 +124,7 @@ export function MemoryTimeline() {
 				<MemoryThumb
 					key={media.attachment.id}
 					media={media}
+					persistent={!step.secretMedia}
 					onOpen={(file) => {
 						if (!openAttachment(file)) setPreview(file);
 					}}
