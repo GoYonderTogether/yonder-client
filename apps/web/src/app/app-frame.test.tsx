@@ -11,7 +11,13 @@ const { listenForContactAdded, invalidateQueries, queryClient, capturedShell } =
 	return {
 		listenForContactAdded: vi.fn<(callback: (id: string) => void) => Promise<() => void>>().mockResolvedValue(() => {}),
 		invalidateQueries,
-		queryClient: { invalidateQueries },
+		queryClient: {
+			invalidateQueries,
+			getQueryData: () => undefined,
+			setQueryData: () => undefined,
+			getQueryState: () => undefined,
+			getQueryCache: () => ({ subscribe: () => () => {} }),
+		},
 		capturedShell: { back: undefined as AppShellProps["onBack"] | undefined },
 	};
 });
@@ -35,7 +41,11 @@ vi.mock("@yonder/ui-data", () => {
 		useData: () => ({ realtime, storage }),
 		usePresenceReport: () => {},
 		useDataQueryClient: () => queryClient,
-		keys: { contacts: () => ["contacts"], conversations: { list: () => ["conversations", "list"] } },
+		keys: {
+			contacts: () => ["contacts"],
+			conversations: { list: () => ["conversations", "list"] },
+			meetings: { liveScene: () => ["meetings", "live-scene"] },
+		},
 		usePerson: () => ({ id: "person", displayName: "Person" }),
 		useBot: () => ({ id: "bot", displayName: "Bot" }),
 		useConversations: () => ({

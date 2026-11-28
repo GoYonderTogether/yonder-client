@@ -13,6 +13,7 @@ import { MeetingSourceDots } from "./meeting-sources.tsx";
 import { MeetingTimeline } from "./meeting-timeline.tsx";
 import { MeetingTranscriptScroll } from "./meeting-transcript-scroll.tsx";
 import { MeetingWaveform } from "./meeting-waveform.tsx";
+import { StorageQuotaNotice } from "./storage-quota-notice.tsx";
 
 /**
  * The recording panel shared by all three presentations (DESIGN 3.2): a side page on a desktop, a
@@ -23,6 +24,7 @@ import { MeetingWaveform } from "./meeting-waveform.tsx";
  */
 export function MeetingRecordingPanel({
 	title,
+	ownerId,
 	durationMs,
 	paused,
 	audioLevel,
@@ -49,8 +51,10 @@ export function MeetingRecordingPanel({
 	cameraAvailable = true,
 	ticking = false,
 	headerExtra,
+	micPicker,
 }: {
 	title: string;
+	ownerId?: string | undefined;
 	durationMs: number;
 	paused: boolean;
 	audioLevel?: number | undefined;
@@ -81,6 +85,8 @@ export function MeetingRecordingPanel({
 	/** A joined device is not the recorder, so its clock comes from the server start, not the local one. */
 	ticking?: boolean;
 	headerExtra?: ReactNode;
+	/** The recording device's input picker (main's microphone switcher); absent on a joined device. */
+	micPicker?: ReactNode;
 }) {
 	const { t } = useTranslation();
 	const cameraButton = useRef<HTMLButtonElement>(null);
@@ -108,6 +114,7 @@ export function MeetingRecordingPanel({
 	return (
 		<section
 			className="meeting-recording-body"
+			role="dialog"
 			aria-label={title}
 			data-recording-panel
 			data-camera={camera || undefined}
@@ -172,12 +179,18 @@ export function MeetingRecordingPanel({
 				</div>
 			</MeetingTranscriptScroll>
 			<footer className="meeting-recording-toolbar">
+				{ownerId ? (
+					<StorageQuotaNotice ownerId={ownerId} bucket="meetings" className="meeting-storage-remaining" />
+				) : null}
 				<MeetingWaveform elapsedMs={durationMs} level={audioLevel} />
 				{recordsAudio ? (
-					<span className="meeting-recording-mic" role="status" aria-label={t("meetingRecorder.recording")}>
-						<span className="meeting-recording-mic-dot" aria-hidden="true" />
-						<Mic size={16} aria-hidden="true" />
-					</span>
+					<>
+						<span className="meeting-recording-mic" role="status" aria-label={t("meetingRecorder.recording")}>
+							<span className="meeting-recording-mic-dot" aria-hidden="true" />
+							<Mic size={16} aria-hidden="true" />
+						</span>
+						{micPicker ? <div className="meeting-recording-source">{micPicker}</div> : null}
+					</>
 				) : onRecordHere ? (
 					<Button
 						variant="secondary"

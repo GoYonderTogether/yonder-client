@@ -264,6 +264,7 @@ export function useMeetingRecordingSurface(
 			joinable && expanded === JOIN_SCOPE ? (
 				<MeetingJoinPanel
 					scene={joinable}
+					ownerId={ownerId ?? undefined}
 					offline={offline}
 					onCollapse={collapse}
 					onEndRequest={() => setConfirmingJoinEnd(true)}
@@ -297,6 +298,7 @@ export function useMeetingRecordingSurface(
 	const panel =
 		foreground && expanded === scope ? (
 			<MeetingRecordingPanel
+				ownerId={ownerId}
 				title={active.title?.trim() || t(isLive ? "meetingRecorder.liveTitle" : "meetingRecorder.name")}
 				durationMs={active.durationMs}
 				micPicker={recorder ? <MeetingMicrophonePicker recorder={recorder} recordingId={active.id} /> : null}

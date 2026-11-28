@@ -72,6 +72,7 @@ export function FrameComposer({
 			onDraftChange={draft.setText}
 			readOnly={!draft.loaded}
 			files={draft.files}
+			quotaOwnerId={personId}
 			onFiles={draft.addFiles}
 			pickedFiles={chat.directAttachments.enabled ? chat.directAttachments : undefined}
 			onRemoveFile={draft.removeFile}
@@ -82,10 +83,9 @@ export function FrameComposer({
 			onAttachmentPanelChange={mobileBot && drawerOpen ? onAttachmentPanelChange : undefined}
 			onMeeting={onMeeting}
 			error={draft.error || chat.directAttachments.error}
-			disabled={chat.blocked || disconnected}
+			disabled={chat.blocked || (taskSelection === "new" && disconnected)}
 			disconnected={disconnected}
 			sendOnEnter={sendOnEnter}
-			streaming={chat.streaming}
 			completionItems={completionItems(
 				chat.hasBot ? (skills ?? []) : [],
 				contacts ?? [],
