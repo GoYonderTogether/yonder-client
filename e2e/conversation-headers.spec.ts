@@ -136,6 +136,18 @@ for (const viewport of ["desktop", "phone"] as const) {
 				await more.click();
 				await expect(panel.getByText(`@${secondaryBot.handle}`, { exact: true })).toBeVisible();
 				await expect(panel.getByRole("button", { name: /^基本资料/ })).toBeVisible();
+				const dock = page.locator("[data-detail-dock]");
+				await page
+					.getByRole("list", { name: "消息", exact: true })
+					.getByRole("button", { name: accountBot.displayName })
+					.click();
+				await more.click();
+				await expect(dock.getByRole("tab")).toHaveCount(2);
+				await more.click();
+				await expect(more).toHaveText("2");
+				await expect(header.getByRole("button", { name: "展开详情", exact: true })).toHaveCount(0);
+				await more.click();
+				await expect(dock.getByRole("tab")).toHaveCount(2);
 				return;
 			}
 			for (const entry of [
@@ -300,7 +312,8 @@ test("desktop main Bot opens on the latest messages under its floating heading",
 	await page.goto("/messages");
 	const detail = page.locator('[data-page-layer="detail"]');
 	const header = detail.locator("[data-floating-frame-header]");
-	await expect(header.getByRole("button", { name: "聊天设置", exact: true })).toBeVisible();
+	const more = header.getByRole("button", { name: "聊天设置", exact: true });
+	await expect(more).toBeVisible();
 	await expect(detail.getByText(history.at(-1)?.body ?? "", { exact: true })).toBeInViewport();
 	const avatar = header.locator("[data-chat-agent-avatar]");
 	const name = header.locator("[data-chat-agent-name]");
@@ -335,6 +348,25 @@ test("desktop main Bot opens on the latest messages under its floating heading",
 		)
 		.toBe(true);
 	await page.screenshot({ path: info.outputPath("desktop-primary-scrolled.png"), animations: "disabled" });
+	const dock = page.locator("[data-detail-dock]");
+	const settings = dock.getByRole("tabpanel", { name: accountBot.displayName, exact: true });
+	const collapse = dock.getByRole("button", { name: "收起详情", exact: true });
+	const handle = settings.getByText(`@${accountBot.handle}`, { exact: true });
+	await more.click();
+	await expect(handle).toBeVisible();
+	await more.click();
+	await expect(dock).toHaveAttribute("aria-hidden", "true");
+	await expect(more).toHaveAttribute("aria-expanded", "false");
+	await expect(header.getByRole("button", { name: "展开详情", exact: true })).toHaveCount(0);
+	await more.press("Enter");
+	await expect(handle).toBeVisible();
+	await expect(more).toHaveAttribute("aria-expanded", "true");
+	await page.screenshot({ path: info.outputPath("desktop-primary-bot-settings.png"), animations: "disabled" });
+	await collapse.click();
+	await expect(dock).toHaveAttribute("aria-hidden", "true");
+	await expect(more).toBeFocused();
+	await more.press("Enter");
+	await expect(handle).toBeVisible();
 });
 
 test("The empty Agent conversation retains its label and one avatar", async ({ page }) => {

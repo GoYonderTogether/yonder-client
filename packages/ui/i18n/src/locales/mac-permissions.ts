@@ -1,5 +1,5 @@
 export const macPermissionsEn = {
-	manage: "Manage permissions",
+	manage: "System access and environment",
 	openSettings: "Open System Settings",
 	failed: "Could not open this permission. Try again.",
 	status: {
@@ -10,6 +10,26 @@ export const macPermissionsEn = {
 	},
 	microphone: { description: "Allow microphone access for voice input and recording.", authorize: "Allow microphone" },
 	notifications: { description: "Allow system notifications for new messages.", authorize: "Allow notifications" },
+	terminal: {
+		description: "Terminal: Bot can run commands on this computer",
+		on: "On. Bot runs commands on this computer as your system account.",
+		off: "Off. Turn it on under Me > Connectors so Bot can run commands.",
+	},
+	disk: {
+		description: "Full Disk Access: needed when Bot reads protected folders such as Documents and Desktop",
+		status: "Unknown",
+		open: "Open disk access settings",
+	},
+	env: {
+		description: "Runtime environment: the components Bot needs to make documents and web pages",
+		ready: "Ready",
+		preparing: "Preparing",
+		preparingPercent: "Preparing {{percent}}%",
+		needsRepair: "Needs repair",
+		unavailable: "Not supported on this system",
+		repair: "Repair",
+		failed: "Could not start the repair. Try again.",
+	},
 	startup: {
 		title: "Startup and background",
 		login: "Open at login",
@@ -21,7 +41,7 @@ export const macPermissionsEn = {
 };
 
 export const macPermissionsZhCN: typeof macPermissionsEn = {
-	manage: "管理权限",
+	manage: "系统授权与环境",
 	openSettings: "打开系统设置",
 	failed: "无法打开此权限，请重试。",
 	status: {
@@ -32,6 +52,26 @@ export const macPermissionsZhCN: typeof macPermissionsEn = {
 	},
 	microphone: { description: "允许使用麦克风进行语音输入和录音", authorize: "允许麦克风" },
 	notifications: { description: "允许通过系统通知接收新消息提醒", authorize: "允许通知" },
+	terminal: {
+		description: "终端：Bot 可以在这台电脑运行命令",
+		on: "已开启。Bot 以你的系统账号在这台电脑运行命令。",
+		off: "已关闭。到「我 > 连接器」打开后，Bot 才能运行命令。",
+	},
+	disk: {
+		description: "完全磁盘访问：Bot 读取「文稿」「桌面」等受保护目录时需要",
+		status: "未知",
+		open: "打开磁盘访问设置",
+	},
+	env: {
+		description: "运行环境：Bot 生成文档和网页所需的组件",
+		ready: "就绪",
+		preparing: "准备中",
+		preparingPercent: "准备中 {{percent}}%",
+		needsRepair: "需要修复",
+		unavailable: "这台电脑的系统暂不支持",
+		repair: "修复",
+		failed: "无法开始修复，请重试。",
+	},
 	startup: {
 		title: "启动与后台运行",
 		login: "登录时启动",

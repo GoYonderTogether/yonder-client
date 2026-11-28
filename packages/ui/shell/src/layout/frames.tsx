@@ -101,6 +101,7 @@ export function PageFrame({
 	hideHeader = false,
 	floatingHeader = false,
 	conversationHeader = false,
+	showDetailAction = true,
 }: {
 	title?: ReactNode;
 	titleAlign?: "start" | "center";
@@ -112,8 +113,10 @@ export function PageFrame({
 	hideHeader?: boolean;
 	floatingHeader?: boolean;
 	conversationHeader?: boolean;
+	showDetailAction?: boolean;
 }) {
-	const { mode, left, detailAction } = useShellChrome();
+	const { mode, left, detailAction: shellDetailAction } = useShellChrome();
+	const detailAction = showDetailAction ? shellDetailAction : null;
 	const phone = mode === "mobile";
 	const header = useChromeSize("--frame-header-height", !hideHeader, undefined, floatingHeader);
 	return (

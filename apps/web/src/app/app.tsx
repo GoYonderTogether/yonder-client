@@ -25,6 +25,7 @@ import { useDeviceFileCacheMaintenance } from "../lib/device-file-cache.ts";
 import { loadSystemDeviceName, SystemDeviceName, useDeviceInfo } from "../lib/device-info.ts";
 import { DeviceModelRuntime } from "../lib/device-model-runtime.tsx";
 import { DeviceModelWireRuntime } from "../lib/device-model-wire-runtime.tsx";
+import { DeviceSetupRuntime } from "../lib/device-setup-runtime.tsx";
 import type { KeychainStorage } from "../lib/keychain.ts";
 import { createKeychainStorage, isTauri } from "../lib/keychain.ts";
 import { appleResourcesSupported, localFilesSupported, resetLocalFiles } from "../lib/local-files.ts";
@@ -125,6 +126,7 @@ function Localised() {
 				{registration.isSuccess && signedIn && !isNativeMobileNotifications() ? <WebPushRegistration /> : null}
 				{localFilesSupported() ? <DeviceModelRuntime /> : null}
 				{localFilesSupported() ? <DeviceModelWireRuntime /> : null}
+				{localFilesSupported() ? <DeviceSetupRuntime /> : null}
 				{localFilesSupported() || appleResourcesSupported() ? (
 					<LocalFilesRuntime files={localFilesSupported()} apple={appleResourcesSupported()} />
 				) : null}

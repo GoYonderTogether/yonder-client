@@ -1,8 +1,9 @@
 import type { DeviceSummary } from "@yonder/protocol";
-import { Button, Card } from "@yonder/ui-components";
+import { Button } from "@yonder/ui-components";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { isContactWindow } from "../lib/contact-window.ts";
 import { subscribeForeground } from "../lib/foreground.ts";
 import {
 	type MacPermission,
@@ -13,19 +14,25 @@ import {
 	supportsMacPermissions,
 } from "../lib/mac-permissions.ts";
 import { nativeNotificationPermission, requestNativeNotificationPermission } from "../lib/native-notifications.ts";
+import { isDesktopShell } from "../lib/platform.ts";
 import { NATIVE_NOTIFICATION_PERMISSION_CHANGED } from "./native-push-registration.tsx";
+import { AuthorizationCard, DiskAccessCard, EnvironmentCard, TerminalCard } from "./system-authorization-cards.tsx";
 
-const management = ["microphone", "notifications"] as const;
 const unknown = {
 	microphone: "unknown",
 	notifications: "unknown",
 } satisfies Record<MacPermission, MacPermissionStatus>;
 
-export function renderMacPermissionManagement(device: DeviceSummary) {
-	return device.current && device.platform === "macos" && supportsMacPermissions() ? <MacPermissionManagement /> : null;
+const DESKTOP_PLATFORMS: readonly DeviceSummary["platform"][] = ["macos", "windows", "linux"];
+
+/** The form is on every desktop platform; the microphone and disk rows are macOS's own. */
+export function renderSystemAuthorization(device: DeviceSummary) {
+	return device.current && DESKTOP_PLATFORMS.includes(device.platform) && isDesktopShell() && !isContactWindow() ? (
+		<SystemAuthorization device={device} />
+	) : null;
 }
 
-function MacPermissionManagement() {
+function SystemAuthorization({ device }: { device: DeviceSummary }) {
 	const { t } = useTranslation();
 	const { mode } = useShellChrome();
 	const [open, setOpen] = useState(false);
@@ -44,7 +51,7 @@ function MacPermissionManagement() {
 			>
 				{open && (
 					<div className="p-[var(--spacing-5)]">
-						<PermissionCards />
+						<AuthorizationCards device={device} />
 					</div>
 				)}
 			</Overlay>
@@ -52,22 +59,26 @@ function MacPermissionManagement() {
 	);
 }
 
-function PermissionCards() {
+function AuthorizationCards({ device }: { device: DeviceSummary }) {
 	const { t } = useTranslation();
-	const descriptionId = useId();
+	const mac = supportsMacPermissions();
+	const management: readonly MacPermission[] = mac ? ["microphone", "notifications"] : ["notifications"];
 	const [statuses, setStatuses] = useState<Record<MacPermission, MacPermissionStatus>>(unknown);
 	const [busy, setBusy] = useState<MacPermission | null>(null);
-	const [error, setError] = useState(false);
+	const [error, setError] = useState<string | null>(null);
 	const revision = useRef(0);
 	const refresh = useCallback(async () => {
 		const current = ++revision.current;
-		const [mac, notifications] = await Promise.allSettled([macPermissionStatus(), nativeNotificationPermission()]);
+		const [microphone, notifications] = await Promise.allSettled([
+			mac ? macPermissionStatus() : Promise.reject(new Error("microphone_not_applicable")),
+			nativeNotificationPermission(),
+		]);
 		if (current !== revision.current) return;
 		setStatuses({
-			microphone: mac.status === "fulfilled" ? mac.value.microphone : "unknown",
+			microphone: microphone.status === "fulfilled" ? microphone.value.microphone : "unknown",
 			notifications: notifications.status === "fulfilled" ? notifications.value : "unknown",
 		});
-	}, []);
+	}, [mac]);
 	useEffect(() => {
 		const update = () => {
 			if (document.hasFocus() && document.visibilityState === "visible") void refresh();
@@ -93,7 +104,7 @@ function PermissionCards() {
 	async function authorize(permission: MacPermission) {
 		if (busy) return;
 		setBusy(permission);
-		setError(false);
+		setError(null);
 		try {
 			if (permission === "microphone" && statuses.microphone === "default") {
 				await requestMacMicrophone();
@@ -105,7 +116,7 @@ function PermissionCards() {
 			}
 			await refresh();
 		} catch {
-			setError(true);
+			setError("me.macPermissions.failed");
 		} finally {
 			setBusy(null);
 		}
@@ -117,31 +128,31 @@ function PermissionCards() {
 				const status = statuses[permission];
 				const systemAction = status !== "default";
 				return (
-					<Card key={permission} className="flex flex-wrap items-center justify-between gap-[var(--spacing-3)]">
-						<div className="min-w-0 flex-1 basis-1/2">
-							<p id={`${descriptionId}-${permission}`} className="text-body text-[var(--color-text-primary)]">
-								{t(`me.macPermissions.${permission}.description`)}
-							</p>
-							<p className="text-caption text-[var(--color-text-tertiary)]">
-								{t(`me.macPermissions.status.${status}`)}
-							</p>
-						</div>
-						<Button
-							variant="secondary"
-							size="sm"
-							aria-describedby={`${descriptionId}-${permission}`}
-							onClick={() => void authorize(permission)}
-							disabled={busy !== null}
-							loading={busy === permission}
-						>
-							{t(systemAction ? "me.macPermissions.openSettings" : `me.macPermissions.${permission}.authorize`)}
-						</Button>
-					</Card>
+					<AuthorizationCard
+						key={permission}
+						description={t(`me.macPermissions.${permission}.description`)}
+						status={t(`me.macPermissions.status.${status}`)}
+						action={(describedBy) => (
+							<Button
+								variant="secondary"
+								size="sm"
+								aria-describedby={describedBy}
+								onClick={() => void authorize(permission)}
+								disabled={busy !== null}
+								loading={busy === permission}
+							>
+								{t(systemAction ? "me.macPermissions.openSettings" : `me.macPermissions.${permission}.authorize`)}
+							</Button>
+						)}
+					/>
 				);
 			})}
+			<TerminalCard device={device} />
+			{mac && <DiskAccessCard onError={setError} />}
+			<EnvironmentCard onError={setError} />
 			{error && (
 				<p role="alert" className="text-caption text-[var(--color-danger)]">
-					{t("me.macPermissions.failed")}
+					{t(error)}
 				</p>
 			)}
 		</div>
