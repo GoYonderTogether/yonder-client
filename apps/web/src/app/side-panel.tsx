@@ -11,7 +11,7 @@ import {
 	useOptionalSidePanel,
 } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { Bot, UserRound, Users } from "lucide-react";
+import { Bot, Mic, UserRound, Users } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
@@ -19,6 +19,7 @@ import { conversationTitle } from "../pages/conversation-presentation.tsx";
 import { MemberCardView } from "../pages/member-card.tsx";
 import { CHAT_BOT_PAGE_TITLE, type ChatBotPage, ChatBotSettings, ChatBotSettingsChild } from "./chat-bot-settings.tsx";
 import { ConversationNotificationSettings } from "./conversation-notification-settings.tsx";
+import { MeetingPanelSlot } from "./meeting-recording-host.tsx";
 import type { DetailTabs, SideEntry } from "./use-detail-tabs.ts";
 
 export function memberDetail(
@@ -44,6 +45,7 @@ export function useSideStack({
 	personId,
 	defaultBot,
 	contacts,
+	recordingCover,
 	onBotDeleted,
 	onLeftGroup,
 }: {
@@ -53,6 +55,8 @@ export function useSideStack({
 	personId: string | undefined;
 	defaultBot: Member | undefined;
 	contacts: readonly Member[] | undefined;
+	/** Whether an open recording panel covers the chat (below 960 px) or shares the window. */
+	recordingCover: boolean;
 	onBotDeleted: (chatId: string | undefined) => void;
 	onLeftGroup: (conversationId: string) => void;
 }): SideStack {
@@ -195,6 +199,14 @@ export function useSideStack({
 							}}
 						/>
 					),
+				};
+			case "recording":
+				return {
+					key,
+					title: t("meetingRecorder.liveTitle"),
+					icon: <Mic size={ICON_SIZE.sm} aria-hidden="true" />,
+					cover: recordingCover,
+					content: <MeetingPanelSlot />,
 				};
 			case "page":
 				return entry.page;

@@ -145,7 +145,7 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 	await page.getByRole("button", { name: "添加附件" }).click();
 	await page.getByRole("button", { name: "录音笔记", exact: true }).click();
 
-	const recorder = page.getByRole("dialog", { name: "实时转写" });
+	const recorder = page.locator("[data-recording-panel]");
 	await expect(recorder).toBeVisible();
 	await expect(recorder.getByText("等待上传第一段录音…")).toHaveCount(0);
 	await page.screenshot({ path: info.outputPath("00-waiting-upload.png"), animations: "disabled", scale: "css" });
@@ -227,6 +227,7 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 	await page.screenshot({ path: info.outputPath("05-collapsed.png"), animations: "disabled", scale: "css" });
 	await page.getByRole("button", { name: "展开录音" }).click();
 	await recorder.getByRole("button", { name: "结束录音" }).click();
+	await page.getByRole("button", { name: "所有设备一起结束", exact: true }).click();
 	await expect(page.getByRole("button", { name: "查看录音笔记 · 录音笔记" })).toHaveCount(1, { timeout: 20_000 });
 	expect(finalizations).toBe(1);
 	expect(await page.evaluate(() => (window as unknown as { locationRequests: number }).locationRequests)).toBe(0);

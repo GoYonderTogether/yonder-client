@@ -57,18 +57,18 @@ test("matching labels do not bridge long pauses or become huge combined paragrap
 });
 
 describe("multi-source rows", () => {
-	const shot = (id: string, serverAtMs: number) => ({ kind: "photo" as const, id, serverAtMs, photo: photo(id, serverAtMs) });
-	const clip = (id: string, serverAtMs: number) => ({
+	const shot = (id: string, atMs: number) => ({ kind: "photo" as const, id, atMs, photo: photo(id, atMs) });
+	const clip = (id: string, atMs: number) => ({
 		kind: "clip" as const,
 		id,
-		serverAtMs,
+		atMs,
 		durationMs: 12_000,
 		sourceId: "source-phone",
 	});
-	const line = (id: string, serverAtMs: number, text: string) => ({
+	const line = (id: string, atMs: number, text: string) => ({
 		kind: "message" as const,
 		id,
-		serverAtMs,
+		atMs,
 		sender: "owner" as const,
 		text,
 		messageId: `m-${id}`,
@@ -76,10 +76,9 @@ describe("multi-source rows", () => {
 
 	test("photos, clips and chat interleave with speech by server time", () => {
 		const transcript = liveTranscriptEntries(
-			[
-				"00:00:01.000–00:00:03.000 第1段说话人1：第一段。",
-				"00:00:09.000–00:00:11.000 第1段说话人1：第二段。",
-			].join("\n"),
+			["00:00:01.000–00:00:03.000 第1段说话人1：第一段。", "00:00:09.000–00:00:11.000 第1段说话人1：第二段。"].join(
+				"\n",
+			),
 		);
 		const rows = liveRecordingRows(transcript, [
 			// Deliberately out of order; the function sorts by server time.
@@ -97,21 +96,12 @@ describe("multi-source rows", () => {
 							? `clip:${row.item.id}`
 							: `message:${row.item.text}`,
 			),
-		).toEqual([
-			"speech:第一段。",
-			"photo:photo-1",
-			"clip:clip-1",
-			"speech:第二段。",
-			"message:这个数字记下",
-		]);
+		).toEqual(["speech:第一段。", "photo:photo-1", "clip:clip-1", "speech:第二段。", "message:这个数字记下"]);
 	});
 
 	test("a photo with no blob is dropped but keeps the rest of the timeline stable", () => {
 		const transcript = liveTranscriptEntries("00:00:01.000–00:00:02.000 第1段说话人1：A.");
-		const rows = liveRecordingRows(transcript, [
-			{ kind: "photo", id: "missing", serverAtMs: 1_500 },
-			shot("shown", 2_500),
-		]);
+		const rows = liveRecordingRows(transcript, [{ kind: "photo", id: "missing", atMs: 1_500 }, shot("shown", 2_500)]);
 		expect(rows.map((row) => (row.kind === "speech" ? row.text : row.kind === "photo" ? row.item.id : "?"))).toEqual([
 			"A.",
 			"shown",

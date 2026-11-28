@@ -36,7 +36,7 @@ for (const mobile of [false, true]) {
 			await page.goto("/messages/main");
 			await page.getByRole("button", { name: "添加附件" }).click();
 			await page.getByRole("button", { name: "录音笔记", exact: true }).click();
-			const recording = page.getByRole("dialog", { name: "实时转写" });
+			const recording = page.locator("[data-recording-panel]");
 			await recording.getByRole("button", { name: "拍照", exact: true }).click();
 			const shutter = recording.getByRole("button", { name: "拍摄照片" });
 			await expect(shutter).toBeEnabled();

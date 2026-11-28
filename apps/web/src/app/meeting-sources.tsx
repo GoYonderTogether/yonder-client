@@ -1,5 +1,5 @@
-import { MenuSurface } from "@yonder/ui-components";
 import type { MeetingLiveSource, MeetingSourceRole } from "@yonder/protocol";
+import { MenuSurface } from "@yonder/ui-components";
 import { Camera, MessageSquare, Mic } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -49,14 +49,14 @@ export function MeetingSourceDots({
 		const close = (event: PointerEvent) => {
 			if (!root.current?.contains(event.target as Node)) setOpenId(undefined);
 		};
-		const escape = (event: KeyboardEvent) => {
+		const onEscape = (event: KeyboardEvent) => {
 			if (event.key === "Escape") setOpenId(undefined);
 		};
 		document.addEventListener("pointerdown", close);
-		document.addEventListener("keydown", escape);
+		document.addEventListener("keydown", onEscape);
 		return () => {
 			document.removeEventListener("pointerdown", close);
-			document.removeEventListener("keydown", escape);
+			document.removeEventListener("keydown", onEscape);
 		};
 	}, [openId]);
 	const present = sources.filter((source) => !source.leftAt);
@@ -83,7 +83,9 @@ export function MeetingSourceDots({
 						{expanded ? (
 							<MenuSurface align="start" className="meeting-source-popover">
 								<span className="meeting-source-name">{source.deviceName}</span>
-								<span className="meeting-source-role">{t(meetingSourceRoleKey(source.role), { device: source.deviceName })}</span>
+								<span className="meeting-source-role">
+									{t(meetingSourceRoleKey(source.role), { device: source.deviceName })}
+								</span>
 							</MenuSurface>
 						) : null}
 					</li>

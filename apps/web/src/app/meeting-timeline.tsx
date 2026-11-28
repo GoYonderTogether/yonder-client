@@ -3,51 +3,123 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { MeetingPhoto } from "../lib/meeting-photos.ts";
 import { useObjectUrl } from "../lib/use-object-url.ts";
-import { liveRecordingTimeline, type liveTranscriptEntries } from "./live-transcript.ts";
+import {
+	type LiveTimelineItem,
+	liveRecordingRows,
+	liveRecordingTimeline,
+	type liveTranscriptEntries,
+	type RecordingRow,
+} from "./live-transcript.ts";
 
+/**
+ * The recording timeline. In the single-source case it is the plain transcript-plus-photos list it
+ * has always been; when photos, clips and chat lines from several sources are present, everything
+ * is ordered by server time (DESIGN 3.2). Chat lines are drawn in the chat's own bubble shape,
+ * smaller, and open the message in the conversation.
+ */
 export function MeetingTimeline({
 	transcript,
 	photos,
+	items,
 	onPhotoOpen,
+	onSendToBot,
+	onMessageOpen,
 }: {
 	transcript: ReturnType<typeof liveTranscriptEntries>;
 	photos: MeetingPhoto[];
+	items?: readonly LiveTimelineItem[] | undefined;
 	onPhotoOpen: (id: string, button: HTMLButtonElement) => void;
+	onSendToBot?: ((photoId: string) => void) | undefined;
+	onMessageOpen?: ((messageId: string) => void) | undefined;
 }) {
-	const { t } = useTranslation();
-	const items = useMemo(() => liveRecordingTimeline(transcript, photos), [transcript, photos]);
-	const latest = items.findLast((entry) => entry.kind === "speech");
-	return items.map((entry) =>
-		entry.kind === "photo" ? (
-			<Photo key={entry.photo.id} photo={entry.photo} onOpen={onPhotoOpen} />
-		) : (
-			<div className="meeting-transcript-entry" key={entry.index} data-current={entry === latest || undefined}>
-				{entry.timing ? (
-					<div className="meeting-transcript-meta">
-						{/* The same `[mm:ss]` and 说话人 N the write-up and the reader use. */}
-						<time>[{formatMeetingTime(entry.timing.startMs)}]</time>
-						{entry.timing.speaker ? (
-							<span>{t("meetingRecorder.liveSpeaker", { number: entry.timing.speaker.number })}</span>
-						) : null}
-					</div>
-				) : null}
-				<p>
-					{(entry.turns ?? [entry]).map((turn, index) => (
-						<span key={turn.index} data-transcript-start-ms={turn.timing?.startMs}>
-							{index ? " " : ""}
-							{turn.text}
-						</span>
-					))}
-				</p>
-			</div>
-		),
+	const rows = useMemo(
+		() => (items?.length ? liveRecordingRows(transcript, items) : legacyRows(transcript, photos)),
+		[transcript, photos, items],
+	);
+	const latest = rows.findLast((entry) => entry.kind === "speech");
+	return rows.map((row, index) => (
+		<Row
+			key={rowKey(row, index)}
+			row={row}
+			current={row === latest}
+			onPhotoOpen={onPhotoOpen}
+			onSendToBot={onSendToBot}
+			onMessageOpen={onMessageOpen}
+		/>
+	));
+}
+
+function rowKey(row: RecordingRow, index: number) {
+	if (row.kind === "speech") return `speech:${row.index}`;
+	return `${row.kind}:${row.item.id}:${index}`;
+}
+
+function legacyRows(transcript: ReturnType<typeof liveTranscriptEntries>, photos: MeetingPhoto[]): RecordingRow[] {
+	return liveRecordingTimeline(transcript, photos).map((entry) =>
+		entry.kind === "photo"
+			? { kind: "photo", item: { kind: "photo", id: entry.photo.id, atMs: entry.photo.elapsedMs, photo: entry.photo } }
+			: entry,
 	);
 }
 
-function Photo({ photo, onOpen }: { photo: MeetingPhoto; onOpen: (id: string, button: HTMLButtonElement) => void }) {
+function Row({
+	row,
+	current,
+	onPhotoOpen,
+	onSendToBot,
+	onMessageOpen,
+}: {
+	row: RecordingRow;
+	current: boolean;
+	onPhotoOpen: (id: string, button: HTMLButtonElement) => void;
+	onSendToBot?: ((photoId: string) => void) | undefined;
+	onMessageOpen?: ((messageId: string) => void) | undefined;
+}) {
+	if (row.kind === "photo") return <PhotoRow item={row.item} onOpen={onPhotoOpen} onSendToBot={onSendToBot} />;
+	if (row.kind === "clip") return <ClipRow item={row.item} />;
+	if (row.kind === "message") return <MessageRow item={row.item} onOpen={onMessageOpen} />;
+	return <SpeechRow entry={row} current={current} />;
+}
+
+function SpeechRow({ entry, current }: { entry: Extract<RecordingRow, { kind: "speech" }>; current: boolean }) {
 	const { t } = useTranslation();
-	const url = useObjectUrl(photo.image);
-	const time = `[${formatMeetingTime(photo.elapsedMs)}]`;
+	return (
+		<div className="meeting-transcript-entry" data-current={current || undefined}>
+			{entry.timing ? (
+				<div className="meeting-transcript-meta">
+					{/* The same `[mm:ss]` and 说话人 N the write-up and the reader use. */}
+					<time>[{formatMeetingTime(entry.timing.startMs)}]</time>
+					{entry.timing.speaker ? (
+						<span>{t("meetingRecorder.liveSpeaker", { number: entry.timing.speaker.number })}</span>
+					) : null}
+				</div>
+			) : null}
+			<p>
+				{(entry.turns ?? [entry]).map((turn, index) => (
+					<span key={turn.index} data-transcript-start-ms={turn.timing?.startMs}>
+						{index ? " " : ""}
+						{turn.text}
+					</span>
+				))}
+			</p>
+		</div>
+	);
+}
+
+function PhotoRow({
+	item,
+	onOpen,
+	onSendToBot,
+}: {
+	item: Extract<LiveTimelineItem, { kind: "photo" }>;
+	onOpen: (id: string, button: HTMLButtonElement) => void;
+	onSendToBot?: ((photoId: string) => void) | undefined;
+}) {
+	const { t } = useTranslation();
+	const url = useObjectUrl(item.photo?.image);
+	const photo = item.photo;
+	if (!photo) return null;
+	const time = `[${formatMeetingTime(item.atMs)}]`;
 	return (
 		<figure className="meeting-transcript-entry">
 			<time>{time}</time>
@@ -60,6 +132,65 @@ function Photo({ photo, onOpen }: { photo: MeetingPhoto; onOpen: (id: string, bu
 					<img src={url} alt={t("meetingRecorder.cameraPhoto", { time })} />
 				</button>
 			) : null}
+			{/* A photo is not sent to the Bot by taking it; only this explicit action spends image understanding. */}
+			{onSendToBot ? (
+				<button
+					type="button"
+					className="meeting-transcript-send"
+					disabled={item.sentToBot}
+					onClick={() => onSendToBot(photo.id)}
+				>
+					{t(item.sentToBot ? "meetingRecorder.sentToBot" : "meetingRecorder.sendToBot")}
+				</button>
+			) : null}
 		</figure>
+	);
+}
+
+function ClipRow({ item }: { item: Extract<LiveTimelineItem, { kind: "clip" }> }) {
+	const { t } = useTranslation();
+	return (
+		<figure className="meeting-transcript-entry">
+			<time>[{formatMeetingTime(item.atMs)}]</time>
+			<span className="meeting-transcript-clip">
+				<span className="meeting-transcript-clip-cover" aria-hidden="true" />
+				{t("meetingRecorder.videoClip", {
+					duration: t("meetingRecorder.cardSeconds", { seconds: Math.round(item.durationMs / 1000) }),
+				})}
+			</span>
+		</figure>
+	);
+}
+
+function MessageRow({
+	item,
+	onOpen,
+}: {
+	item: Extract<LiveTimelineItem, { kind: "message" }>;
+	onOpen?: ((messageId: string) => void) | undefined;
+}) {
+	const { t } = useTranslation();
+	const self = item.sender === "owner";
+	const body = (
+		<>
+			<span className="meeting-transcript-message-text">{item.text}</span>
+		</>
+	);
+	return (
+		<div className="meeting-transcript-entry meeting-transcript-message-row" data-self={self || undefined}>
+			<time>[{formatMeetingTime(item.atMs)}]</time>
+			{onOpen ? (
+				<button
+					type="button"
+					className="meeting-transcript-message"
+					aria-label={t("meetingRecorder.jumpToChat")}
+					onClick={() => onOpen(item.messageId)}
+				>
+					{body}
+				</button>
+			) : (
+				<span className="meeting-transcript-message">{body}</span>
+			)}
+		</div>
 	);
 }

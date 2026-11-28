@@ -4,22 +4,15 @@ import {
 	type MeetingRecording,
 	recordingDuration,
 } from "@yonder/feature-meetings";
-import type { Conversation } from "@yonder/protocol";
-import { Camera, ChevronDown, Square } from "lucide-react";
-import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { Conversation, MeetingLiveCurrent } from "@yonder/protocol";
+import { useMessages } from "@yonder/ui-data";
+import { Mic } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-	archiveMeetingPhoto,
-	listMeetingPhotos,
-	MEETING_PHOTO_LIMIT,
-	type MeetingPhoto,
-} from "../lib/meeting-photos.ts";
+import { archiveMeetingPhoto, listMeetingPhotos, type MeetingPhoto } from "../lib/meeting-photos.ts";
 import { liveTranscriptEntries } from "./live-transcript.ts";
-import { MeetingCamera } from "./meeting-camera.tsx";
-import { MeetingPhotoGallery } from "./meeting-photo-gallery.tsx";
-import { MeetingTimeline } from "./meeting-timeline.tsx";
-import { MeetingTranscriptScroll } from "./meeting-transcript-scroll.tsx";
-import { MeetingWaveform } from "./meeting-waveform.tsx";
+import { sceneTimelineItems, useMeetingLiveScene, useScenePhotos } from "./meeting-live-scene.ts";
+import { MeetingRecordingPanel } from "./meeting-recording-panel.tsx";
 import { MAIN_BOT_PATH } from "./use-phone-tabs.ts";
 import "./meeting-recording-surface.css";
 
@@ -39,6 +32,8 @@ interface LiveMeetingView {
 	syncFailed?: boolean;
 }
 const NO_PHOTOS: MeetingPhoto[] = [];
+/** The key this panel uses when a device opens it without a recording of its own. */
+const JOIN_SCOPE = "join";
 
 type Session = {
 	recorder: MeetingRecorderController;
@@ -79,12 +74,32 @@ export function openMeetingSource(
 	if (current !== target) go(target === primary ? MAIN_BOT_PATH : `/messages/${encodeURIComponent(target)}`);
 }
 
+import type { ReactNode } from "react";
+
+export interface RecordingSurface {
+	status: ReactNode;
+	/** The panel's body when it is open; the host places it in a side page or a full-screen dialog. */
+	panel: ReactNode;
+	/** The key the panel is open under — the recording scope, or the join scope. */
+	openKey: string | undefined;
+	start: (target: Conversation | undefined) => void;
+}
+
+/**
+ * The recording surface has three homes (DESIGN 3.1): a right side page at ≥ 960 px with the chat
+ * still usable on the left, a covering side page between 640 and 960, and a full-screen page on a
+ * phone under 640. The panel is one component; this hook owns its data and decides when it is
+ * open, and the host puts `panel` into whichever frame the stylesheet chooses.
+ */
 export function useMeetingRecordingSurface(
 	ownerId: string | null,
 	foregroundConversationId: string | undefined,
 	{ active, interrupted, recorder, live, start }: Session,
 	showSource: (target: Conversation) => void,
-) {
+	options: { fullScreen: boolean; onSendMessage?: (text: string) => Promise<void> },
+): RecordingSurface {
+	const { t } = useTranslation();
+	const { fullScreen, onSendMessage } = options;
 	const id = active?.ownerId === ownerId ? active?.id : undefined;
 	const source = active?.conversationId;
 	const scope = id ? JSON.stringify([ownerId, id]) : undefined;
@@ -101,6 +116,11 @@ export function useMeetingRecordingSurface(
 	const original = latest ? (live?.transcript ?? "") : "";
 	const transcript = useMemo(() => liveTranscriptEntries(original), [original]);
 	const asrUnavailable = isLive && Boolean(live?.asrErrorCode || live?.syncFailed);
+
+	// The account's recording in progress, so a device that did not start it can join (DESIGN 3.3).
+	const joinScene = useMeetingLiveScene(!id ? foregroundConversationId : undefined);
+	const joinable = !id && joinScene && joinScene.conversationId === foregroundConversationId ? joinScene : null;
+
 	function startNew(target: Conversation | undefined) {
 		if (!ownerId || !target || active || interrupted || recorder.busy) return;
 		showSource(target);
@@ -116,6 +136,9 @@ export function useMeetingRecordingSurface(
 		seen.current = scope;
 		setExpanded(scope);
 	}, [id, foreground, scope]);
+	useEffect(() => {
+		if (!joinable) setExpanded((previous) => (previous === JOIN_SCOPE ? undefined : previous));
+	}, [joinable]);
 
 	useEffect(() => {
 		if (!ownerId || !id || !scope) return;
@@ -141,6 +164,11 @@ export function useMeetingRecordingSurface(
 		};
 	}, [id, ownerId, scope]);
 
+	const collapse = () => {
+		setExpanded(undefined);
+		requestAnimationFrame(() => capsule.current?.querySelector("button")?.focus({ preventScroll: true }));
+	};
+
 	if (!id || !scope || !active || !ownerId) {
 		const recovery =
 			!id &&
@@ -150,16 +178,28 @@ export function useMeetingRecordingSurface(
 			interrupted.conversationId === foregroundConversationId ? (
 				<MeetingRecovery recorder={recorder} recording={interrupted} />
 			) : null;
-		return { status: recovery, dialog: null, start: startNew };
+		const joinStatus = joinable ? (
+			<MeetingJoinCapsule scene={joinable} onOpen={() => setExpanded(JOIN_SCOPE)} hidden={expanded === JOIN_SCOPE} />
+		) : null;
+		const joinPanel =
+			joinable && expanded === JOIN_SCOPE ? (
+				<MeetingJoinPanel
+					scene={joinable}
+					offline={offline}
+					onCollapse={collapse}
+					onSendMessage={onSendMessage}
+					showComposer={fullScreen}
+				/>
+			) : null;
+		return {
+			status: recovery ?? joinStatus,
+			panel: joinPanel,
+			openKey: joinable && expanded === JOIN_SCOPE ? JOIN_SCOPE : undefined,
+			start: startNew,
+		};
 	}
 	const photos = photoArchive?.id === scope ? photoArchive.photos : NO_PHOTOS;
 	const paused = Boolean(recorder.state.paused);
-	const togglePause =
-		recorder.state.pauseSupported && recorder.pause && recorder.resume
-			? paused
-				? recorder.resume
-				: recorder.pause
-			: undefined;
 	const status = (
 		<MeetingRecorderCapsule
 			recorder={recorder}
@@ -171,27 +211,35 @@ export function useMeetingRecordingSurface(
 			capsuleRef={capsule}
 		/>
 	);
-	const dialog =
+	const panel =
 		foreground && expanded === scope ? (
-			<MeetingRecordingDialog
-				key={id}
-				active={active}
-				busy={recorder.busy}
+			<MeetingRecordingPanel
+				title={active.title?.trim() || t(isLive ? "meetingRecorder.liveTitle" : "meetingRecorder.name")}
+				durationMs={active.durationMs}
 				paused={paused}
-				onTogglePause={togglePause ? () => togglePause(id) : undefined}
 				audioLevel={recorder.state.audioLevel}
-				isLive={isLive}
-				capsule={capsule}
+				sources={[
+					{
+						id: `${id}:audio`,
+						deviceId: id,
+						deviceName: deviceShortName(),
+						role: "primary_audio",
+						joinedAt: active.startedAt,
+						leftAt: null,
+						clockOffsetMs: 0,
+					},
+				]}
+				currentSourceId={`${id}:audio`}
 				transcript={transcript}
 				photos={photos}
-				photoArchiveError={photoArchive?.id === scope && photoArchive.error}
-				asrUnavailable={asrUnavailable}
 				offline={offline}
-				onCollapse={() => {
-					setExpanded(undefined);
-					requestAnimationFrame(() => capsule.current?.querySelector("button")?.focus({ preventScroll: true }));
+				asrUnavailable={asrUnavailable}
+				photoArchiveError={photoArchive?.id === scope && photoArchive.error}
+				collapseLabel={t("meetingRecorder.collapse")}
+				onCollapse={collapse}
+				onStop={async () => {
+					await recorder.stop(id);
 				}}
-				onStop={() => recorder.stop(id)}
 				onPhoto={async (image, elapsedMs) => {
 					const photo = await archiveMeetingPhoto(ownerId, id, elapsedMs, image);
 					setPhotoArchive((previous) => ({
@@ -199,15 +247,30 @@ export function useMeetingRecordingSurface(
 						photos: [...(previous?.id === scope ? previous.photos : []), photo],
 					}));
 				}}
+				onSendMessage={onSendMessage}
+				showComposer={fullScreen}
 			/>
 		) : null;
 	return {
 		status,
-		dialog,
+		panel,
+		openKey: foreground && expanded === scope ? scope : undefined,
 		start: (target: Conversation | undefined) => {
 			if (foreground && target?.id === source) setExpanded(scope);
 		},
 	};
+}
+
+/** The short name a device shows on its own dots: the platform family, never an invented person. */
+function deviceShortName() {
+	if (typeof navigator === "undefined") return "网页";
+	return /iPhone|iPad|iPod/i.test(navigator.userAgent)
+		? "iPhone"
+		: /Android/i.test(navigator.userAgent)
+			? "Android"
+			: /Macintosh|Mac OS X/i.test(navigator.userAgent)
+				? "Mac"
+				: "网页";
 }
 
 function MeetingRecovery({
@@ -248,207 +311,96 @@ function MeetingRecovery({
 	);
 }
 
-function animateDialog(dialog: HTMLDialogElement, capsule: HTMLElement | null, open: boolean) {
-	if (!capsule || !dialog.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-	const small = capsule.getBoundingClientRect();
-	const large = dialog.getBoundingClientRect();
-	if (!small.width || !large.width) return;
-	const collapsed = `inset(${small.top - large.top}px ${large.right - small.right}px ${large.bottom - small.bottom}px ${small.left - large.left}px round ${small.height / 2}px)`;
-	const full = "inset(0px 0px 0px 0px round 0px)";
-	const frames = [
-		{ clipPath: collapsed, opacity: 0.25 },
-		{ clipPath: full, opacity: 1 },
-	];
-	return dialog.animate(open ? frames : frames.reverse(), {
-		duration: open ? 360 : 280,
-		easing: open ? "cubic-bezier(.21,.85,.24,1)" : "cubic-bezier(.42,0,.25,1)",
-		fill: open ? "none" : "forwards",
-	});
-}
-
-function MeetingRecordingDialog({
-	active,
-	busy,
-	paused,
-	onTogglePause,
-	audioLevel,
-	isLive,
-	capsule,
-	transcript,
-	photos,
-	photoArchiveError,
-	asrUnavailable,
+/**
+ * The panel a joined device sees: the same body, with the recording's transcript, the photos and
+ * clips other devices added, and the chat lines sent while it ran, all on the server clock. This
+ * device's own role is viewer until the person taps to record or to take photos.
+ */
+function MeetingJoinPanel({
+	scene,
 	offline,
 	onCollapse,
-	onStop,
-	onPhoto,
+	onSendMessage,
+	showComposer,
 }: {
-	active: MeetingRecording;
-	busy: boolean;
-	paused: boolean;
-	onTogglePause?: (() => Promise<void>) | undefined;
-	audioLevel?: number | undefined;
-	isLive: boolean;
-	capsule: RefObject<HTMLElement | null>;
-	transcript: ReturnType<typeof liveTranscriptEntries>;
-	photos: MeetingPhoto[];
-	photoArchiveError?: boolean | undefined;
-	asrUnavailable: boolean;
+	scene: MeetingLiveCurrent;
 	offline: boolean;
 	onCollapse: () => void;
-	onStop: () => Promise<void>;
-	onPhoto: (image: Promise<Blob>, elapsedMs: number) => Promise<void>;
+	onSendMessage?: ((text: string) => Promise<void>) | undefined;
+	showComposer: boolean;
 }) {
 	const { t } = useTranslation();
-	const dialog = useRef<HTMLDialogElement>(null);
-	const cameraButton = useRef<HTMLButtonElement>(null);
-	const closeButton = useRef<HTMLButtonElement>(null);
-	const closing = useRef(false);
-	const [camera, setCamera] = useState(false);
-	const [photoPreview, setPhotoPreview] = useState<string>();
-	const photoPreviewButton = useRef<HTMLButtonElement>(null);
-	const [photoNotice, setPhotoNotice] = useState(false);
-	const title = t(isLive ? "meetingRecorder.liveTitle" : "meetingRecorder.name");
-	const cameraAvailable = !photoArchiveError;
-	useLayoutEffect(() => {
-		const node = dialog.current;
-		if (!node) return;
-		if (typeof node.showModal === "function") node.showModal();
-		else node.setAttribute("open", "");
-		closeButton.current?.focus({ preventScroll: true });
-		const enter = animateDialog(node, capsule.current, true);
-		return () => enter?.cancel();
-	}, [capsule]);
-
-	function closeCamera() {
-		setCamera(false);
-		requestAnimationFrame(() => cameraButton.current?.focus({ preventScroll: true }));
-	}
-	function collapse() {
-		if (closing.current) return;
-		closing.current = true;
-		const node = dialog.current;
-		if (!node) return onCollapse();
-		for (const animation of node.getAnimations?.() ?? []) animation.cancel();
-		const leave = animateDialog(node, capsule.current, false);
-		const done = () => {
-			if (node.open && typeof node.close === "function") node.close();
-			onCollapse();
-		};
-		if (leave) void leave.finished.then(done, done);
-		else done();
-	}
-
+	const photos = useScenePhotos(scene.meetingId, scene.photos);
+	const messages = useMessages(scene.conversationId);
+	const items = useMemo(
+		() => sceneTimelineItems(scene, photos, messages.data?.pages.flatMap((page) => page.items) ?? []),
+		[scene, photos, messages.data],
+	);
+	const transcript = useMemo(() => liveTranscriptEntries(scene.transcript ?? ""), [scene.transcript]);
 	return (
-		<dialog
-			ref={dialog}
-			aria-label={title}
-			className="meeting-recording-dialog"
-			onCancel={(event) => {
-				event.preventDefault();
-				if (camera) closeCamera();
-				else collapse();
-			}}
+		<MeetingRecordingPanel
+			title={scene.title?.trim() || t("meetingRecorder.liveTitle")}
+			durationMs={Math.max(0, Date.now() - scene.startedAtMs)}
+			paused={scene.captureState === "paused"}
+			sources={scene.sources}
+			currentSourceId={scene.sources.find((item) => item.role === "viewer")?.id ?? null}
+			transcript={transcript}
+			photos={NO_PHOTOS}
+			items={items}
+			offline={offline}
+			asrUnavailable={false}
+			collapseLabel={t("meetingRecorder.collapse")}
+			onCollapse={onCollapse}
+			onStop={async () => undefined}
+			onPhoto={async () => undefined}
+			onSendMessage={onSendMessage}
+			ticking
+			showComposer={showComposer}
+		/>
+	);
+}
+
+/**
+ * A device that is not recording joins the recording another device started (DESIGN 3.3): the
+ * capsule sits where this device's own capsule would, names the recorder and its duration, and
+ * opens the same panel with the default role of watching and chatting. Nothing here turns on this
+ * device's microphone.
+ */
+export function MeetingJoinCapsule({
+	scene,
+	onOpen,
+	hidden,
+}: {
+	scene: MeetingLiveCurrent;
+	onOpen: () => void;
+	hidden?: boolean;
+}) {
+	const { t } = useTranslation();
+	const audio = scene.sources.find((source) => source.role === "primary_audio");
+	const device = audio?.deviceName || t("meetingRecorder.name");
+	const [now, setNow] = useState(() => Date.now());
+	useEffect(() => {
+		const timer = setInterval(() => setNow(Date.now()), 1000);
+		return () => clearInterval(timer);
+	}, []);
+	const duration = recordingDuration(Math.max(0, now - scene.startedAtMs));
+	return (
+		<section
+			className="meeting-capsule meeting-capsule-join"
+			aria-label={t("meetingRecorder.recording")}
+			data-measure-only={hidden || undefined}
+			aria-hidden={hidden || undefined}
+			inert={hidden}
 		>
-			<div className="meeting-recording-body" hidden={camera}>
-				<header className="meeting-recording-header">
-					<button ref={closeButton} type="button" className="meeting-recording-button" onClick={collapse}>
-						<ChevronDown size={18} aria-hidden="true" />
-						{t("meetingRecorder.collapse")}
-					</button>
-					<h2>{title}</h2>
-					<span />
-				</header>
-				<MeetingTranscriptScroll transcript={transcript} photos={photos}>
-					{offline ? (
-						<p className="meeting-recording-notice" role="status">
-							{t("meetingRecorder.offlineLive")}
-						</p>
-					) : null}
-					{!offline && asrUnavailable ? (
-						<p className="meeting-recording-notice" role="status">
-							{t("meetingRecorder.liveUnavailable")}
-						</p>
-					) : null}
-					{photoArchiveError ? (
-						<p className="meeting-recording-notice" role="status">
-							{t("meetingRecorder.photoArchiveFailed")}
-						</p>
-					) : null}
-					{photoNotice ? (
-						<span className="sr-only" role="status">
-							{t("meetingRecorder.photoSaved")}
-						</span>
-					) : null}
-					<div className="meeting-transcript-log" role="log" aria-live="off">
-						<MeetingTimeline
-							transcript={transcript}
-							photos={photos}
-							onPhotoOpen={(photoId, button) => {
-								photoPreviewButton.current = button;
-								setPhotoPreview(photoId);
-							}}
-						/>
-					</div>
-				</MeetingTranscriptScroll>
-				<footer className="meeting-recording-toolbar">
-					<MeetingWaveform elapsedMs={active.durationMs} level={audioLevel} />
-					{cameraAvailable ? (
-						<button
-							ref={cameraButton}
-							type="button"
-							className="meeting-recording-button meeting-recording-icon"
-							aria-label={t("meetingRecorder.camera")}
-							disabled={photos.length >= MEETING_PHOTO_LIMIT}
-							onClick={() => {
-								setPhotoNotice(false);
-								setCamera(true);
-							}}
-						>
-							<Camera size={20} aria-hidden="true" />
-						</button>
-					) : (
-						<span />
-					)}
-					<output aria-live="off" aria-label={t("meetingRecorder.elapsed")} className="meeting-recording-clock">
-						{recordingDuration(active.durationMs)}
-					</output>
-					<button
-						type="button"
-						className="meeting-recording-button meeting-recording-icon meeting-recording-end"
-						aria-label={t("meetingRecorder.stop")}
-						disabled={busy}
-						onClick={() => void onStop()}
-					>
-						<Square size={16} fill="currentColor" aria-hidden="true" />
-					</button>
-				</footer>
-			</div>
-			{camera ? (
-				<MeetingCamera
-					elapsedMs={active.durationMs}
-					photoLimitReached={photos.length >= MEETING_PHOTO_LIMIT}
-					photos={photos}
-					paused={paused}
-					pauseBusy={busy}
-					onTogglePause={onTogglePause}
-					onClose={closeCamera}
-					onPhoto={async (image, elapsedMs) => {
-						await onPhoto(image, elapsedMs);
-						setPhotoNotice(true);
-					}}
-				/>
-			) : null}
-			{photoPreview ? (
-				<MeetingPhotoGallery
-					photos={photos}
-					initialPhotoId={photoPreview}
-					onClose={() => {
-						setPhotoPreview(undefined);
-						requestAnimationFrame(() => photoPreviewButton.current?.focus({ preventScroll: true }));
-					}}
-				/>
-			) : null}
-		</dialog>
+			<button
+				type="button"
+				className="meeting-capsule-expand"
+				onClick={onOpen}
+				aria-label={t("meetingRecorder.expand")}
+			>
+				<Mic size={14} aria-hidden="true" />
+				<span className="meeting-capsule-caption">{t("meetingRecorder.joinRecording", { device, duration })}</span>
+			</button>
+		</section>
 	);
 }

@@ -21,7 +21,11 @@
 .meeting-recording-body:not([hidden]) {
 	display: grid;
 	height: 100%;
-	grid-template-rows: auto minmax(0, 1fr) auto;
+	grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+/* With its own composer (only on a phone), the panel adds one more row under the toolbar. */
+.meeting-recording-body:not([hidden]):has(> .meeting-chat-input) {
+	grid-template-rows: auto auto minmax(0, 1fr) auto auto;
 }
 .meeting-recording-header,
 .meeting-recording-toolbar {
@@ -231,4 +235,164 @@
 	border-radius: var(--radius-control);
 	background: var(--color-accent-subtle);
 	content: "";
+}
+
+/* The source dots row: one per joined device, under the header (DESIGN 3.2). */
+.meeting-recording-headmeta {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-2);
+	min-height: var(--control-sm);
+	padding: 0 var(--spacing-4) var(--spacing-2);
+	background: var(--color-bg-base);
+}
+.meeting-sources {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-1);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.meeting-source-dot {
+	display: grid;
+	place-items: center;
+	width: var(--control-sm);
+	min-height: var(--control-sm);
+	border: 1px solid transparent;
+	border-radius: var(--radius-full);
+	background: var(--color-bg-subtle);
+	color: var(--color-text-secondary);
+}
+.meeting-source-dot[data-current] {
+	border-color: var(--color-text-secondary);
+	color: var(--color-text-primary);
+}
+.meeting-source-dot:hover {
+	background: var(--color-bg-hover);
+}
+.meeting-source-popover {
+	display: grid;
+	gap: var(--spacing-hair);
+	min-width: max-content;
+}
+.meeting-source-name {
+	font-size: var(--text-caption);
+	font-weight: var(--font-weight-medium);
+	color: var(--color-text-primary);
+}
+.meeting-source-role {
+	font-size: var(--text-micro);
+	color: var(--color-text-tertiary);
+}
+
+/* A banner inside the timeline column keeps the same reading width as the rows. */
+.meeting-recording-banner {
+	width: min(100%, var(--width-reading));
+	box-sizing: border-box;
+	margin-inline: auto;
+	padding: var(--spacing-2) var(--spacing-6) 0;
+}
+
+/* The mic indicator on a recording device, where the button row does not need a control. */
+.meeting-recording-mic {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--spacing-1);
+	justify-self: start;
+	color: var(--color-danger);
+}
+
+/* Photo rows: the thumbnail and the explicit send-to-Bot action (DESIGN 3.5). */
+.meeting-transcript-send {
+	margin-top: var(--spacing-1);
+	padding-inline: 0;
+	font-size: var(--text-caption);
+	color: var(--color-accent-text);
+}
+.meeting-transcript-send:disabled {
+	color: var(--color-text-tertiary);
+}
+
+/* A video clip renders as a cover and its duration; the archive plays it, the timeline locates it. */
+.meeting-transcript-clip {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--spacing-2);
+	margin-top: var(--spacing-2);
+	padding: var(--spacing-2) var(--spacing-3);
+	border-radius: var(--radius-card);
+	background: var(--color-bg-subtle);
+	font-size: var(--text-caption);
+	color: var(--color-text-secondary);
+}
+.meeting-transcript-clip-cover {
+	display: inline-block;
+	width: var(--spacing-10);
+	height: var(--spacing-8);
+	border-radius: var(--radius-control-sm);
+	background: var(--color-bg-active);
+}
+
+/* A chat line sent while recording: the chat's bubble shape, smaller, openable in the chat. */
+.meeting-transcript-message-row[data-self] {
+	text-align: end;
+}
+.meeting-transcript-message {
+	display: inline-block;
+	max-width: min(80%, var(--message-bubble-width, calc(var(--width-reading) / 2)));
+	margin-top: var(--spacing-1);
+	padding: var(--spacing-2) var(--spacing-3);
+	border-radius: var(--radius-card);
+	background: var(--color-bg-subtle);
+	font-size: var(--text-caption);
+	color: var(--color-text-primary);
+	text-align: start;
+	overflow-wrap: anywhere;
+}
+.meeting-transcript-message-row[data-self] .meeting-transcript-message {
+	background: var(--color-accent-subtle);
+}
+button.meeting-transcript-message:hover {
+	background: var(--color-bg-hover);
+}
+
+/* The phone's composer while the panel is full screen (DESIGN 3.2 / A6). */
+.meeting-chat-input {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: end;
+	gap: var(--spacing-2);
+	padding: var(--spacing-2) var(--spacing-4) max(var(--spacing-3), env(safe-area-inset-bottom));
+	background: var(--color-bg-base);
+}
+.meeting-chat-input textarea {
+	min-height: var(--control-md);
+	max-height: calc(var(--control-md) * 3);
+	padding: var(--spacing-2) var(--spacing-3);
+	border: 1px solid var(--color-border-subtle);
+	border-radius: var(--radius-control);
+	background: var(--color-bg-subtle);
+	font-size: var(--text-body);
+	resize: none;
+}
+.meeting-chat-input-error {
+	grid-column: 1 / -1;
+	margin: 0;
+	font-size: var(--text-caption);
+	color: var(--color-danger);
+}
+
+/* A joined device's capsule names the recorder and its duration (DESIGN 3.3). */
+.meeting-capsule-join .meeting-capsule-expand {
+	flex: 1;
+	color: var(--color-text-primary);
+}
+
+/*
+ * When the panel is a side page rather than the full-screen dialog, the tab body gives it the full
+ * height and the page background; the body then fills it instead of being a dialog card.
+ */
+[data-recording-panel] {
+	height: 100%;
 }

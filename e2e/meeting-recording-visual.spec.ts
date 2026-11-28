@@ -76,7 +76,7 @@ for (const mobile of [false, true]) {
 			await page.goto("/messages/main");
 			await page.getByRole("button", { name: "添加附件" }).click();
 			await page.getByRole("button", { name: "录音笔记", exact: true }).click();
-			const dialog = page.getByRole("dialog", { name: "实时转写" });
+			const dialog = page.locator("[data-recording-panel]");
 			await expect(dialog).toBeVisible();
 			await expect(dialog.getByText("正在录音", { exact: true })).toHaveCount(0);
 			await expect(dialog.locator(".meeting-recording-dot")).toHaveCount(0);
@@ -147,6 +147,7 @@ for (const mobile of [false, true]) {
 			await expect(gallery).toHaveCount(0);
 			await expect(photoButton).toBeFocused();
 			await stop.click();
+			await page.getByRole("button", { name: "所有设备一起结束", exact: true }).click();
 			await expect(dialog).toHaveCount(0);
 		});
 	});

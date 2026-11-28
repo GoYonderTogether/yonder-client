@@ -42,7 +42,7 @@ for (const mobile of [false, true])
 					{ timeout: 15000 },
 				)
 				.toBeGreaterThan(5);
-			const dialog = page.getByRole("dialog", { name: "实时转写", exact: true });
+			const dialog = page.locator("[data-recording-panel]");
 			await expect(dialog).toBeVisible();
 			await expect(dialog.getByRole("button", { name: "暂停录音", exact: true })).toHaveCount(0);
 			await page.screenshot({ path: testInfo.outputPath("recording.png") });
@@ -87,6 +87,7 @@ for (const mobile of [false, true])
 			expect(expanded.id).toBe(collapsed.id);
 			expect(expanded.count).toBeGreaterThan(collapsed.count);
 			await dialog.getByRole("button", { name: "结束录音", exact: true }).click();
+			await page.getByRole("button", { name: "所有设备一起结束", exact: true }).click();
 			await expect(meter).toHaveCount(0);
 			const ended = await page.evaluate(async (id) => {
 				const db = await new Promise<IDBDatabase>((resolve, reject) => {

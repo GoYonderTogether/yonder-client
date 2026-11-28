@@ -116,7 +116,10 @@ export function AppShell({
 	const nativeComposer = useChromeSize("--native-dock-height", !phone && Boolean(composer), setDockHeight);
 	const covering = !wide && detailOpen;
 	const sideOpen = Boolean(side?.expanded);
-	const inlineSide = desktop && pane.available >= DETAIL_MIN + WORKSPACE_MIN && (!meOpen || wide);
+	const activePage = side?.tabs.find((tab) => tab.key === side.active)?.pages.at(-1);
+	const sideCoverRequested = Boolean(activePage?.cover);
+	const inlineSide =
+		desktop && !sideCoverRequested && pane.available >= DETAIL_MIN + WORKSPACE_MIN && (!meOpen || wide);
 	const sideCover = sideOpen && !inlineSide;
 	const [preferredSideWidth, setSideWidth] = useState(DETAIL_WIDTH);
 	const [sideDragging, setSideDragging] = useState(false);

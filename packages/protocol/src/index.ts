@@ -167,24 +167,6 @@ export type {
 } from "./connectors/connectors.ts";
 export type { DeviceListResponse, DeviceSummary, UpdateDeviceRemarkRequest } from "./devices/devices.ts";
 export type {
-	CreateMeetingRequest,
-	FinalizeLiveMeetingRequest,
-	LiveMeetingCaptureState,
-	LiveMeetingProgress,
-	MeetingBatchState,
-	MeetingPhoto,
-	MeetingProgress,
-	MeetingRecord,
-	MeetingSegment,
-	MeetingSegmentManifest,
-	MeetingStage,
-	MeetingStatus,
-	MeetingTranscriptBatch,
-	RetryMeetingRequest,
-	StartLiveMeetingRequest,
-} from "./meetings/meetings.ts";
-export { meetingProgress } from "./meetings/progress.ts";
-export type {
 	InRecordingMessageRef,
 	JoinLiveMeetingSourceRequest,
 	JoinLiveMeetingSourceResponse,
@@ -204,6 +186,24 @@ export type {
 	UpdateLiveMeetingSourceRequest,
 	UpdateLiveMeetingSourceResponse,
 } from "./meetings/live-sources.ts";
+export type {
+	CreateMeetingRequest,
+	FinalizeLiveMeetingRequest,
+	LiveMeetingCaptureState,
+	LiveMeetingProgress,
+	MeetingBatchState,
+	MeetingPhoto,
+	MeetingProgress,
+	MeetingRecord,
+	MeetingSegment,
+	MeetingSegmentManifest,
+	MeetingStage,
+	MeetingStatus,
+	MeetingTranscriptBatch,
+	RetryMeetingRequest,
+	StartLiveMeetingRequest,
+} from "./meetings/meetings.ts";
+export { meetingProgress } from "./meetings/progress.ts";
 export type {
 	MeetingTranscriptLookup,
 	MeetingTranscriptParagraph,

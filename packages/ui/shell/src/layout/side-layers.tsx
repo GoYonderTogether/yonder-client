@@ -17,6 +17,12 @@ export interface SidePage {
 	title: string;
 	/** A 16px lucide icon that says what kind of thing the tab holds. */
 	icon?: ReactNode;
+	/**
+	 * Present this page over the workspace instead of beside it, even where there is room. A page
+	 * whose own breakpoints say "covering" (the recording panel between 40rem and 60rem) declares it;
+	 * other pages leave it out and share the workspace when there is room.
+	 */
+	cover?: boolean;
 	content: ReactNode;
 }
 

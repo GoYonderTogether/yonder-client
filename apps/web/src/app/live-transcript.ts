@@ -5,18 +5,22 @@ type TurnTiming = { startMs: number; endMs: number; speaker?: { batch: string; n
 type LiveTranscriptEntry = { kind: "speech"; index: number; text: string; timing?: TurnTiming };
 type TimelineEntry = (LiveTranscriptEntry & { turns?: LiveTranscriptEntry[] }) | { kind: "photo"; photo: MeetingPhoto };
 
-/** A photo, video clip or chat line placed on the recording by its server time, whatever produced it. */
+/**
+ * A photo, video clip or chat line placed on the recording by server time, whatever device produced
+ * it. `atMs` is milliseconds from the recording's server start, the same axis the transcript times
+ * use, so one sort orders everything.
+ */
 export type LiveTimelineItem =
-	| { kind: "photo"; id: string; serverAtMs: number; sourceId?: string; photo?: MeetingPhoto; sentToBot?: boolean }
-	| { kind: "clip"; id: string; serverAtMs: number; durationMs: number; sourceId: string }
+	| { kind: "photo"; id: string; atMs: number; sourceId?: string; photo?: MeetingPhoto; sentToBot?: boolean }
+	| { kind: "clip"; id: string; atMs: number; durationMs: number; sourceId: string }
 	| {
 			kind: "message";
 			id: string;
-			serverAtMs: number;
+			atMs: number;
 			sender: "owner" | "bot";
 			text: string;
 			messageId: string;
-		};
+	  };
 
 /** A merged timeline row: one paragraph of speech, or one item from another source. */
 export type RecordingRow =
@@ -108,17 +112,20 @@ export function liveRecordingTimeline(transcript: LiveTranscriptEntry[], photos:
  * stable order — speech first, then photos, clips, and chat — so a fixed rehearsal always draws the
  * same picture.
  */
-export function liveRecordingRows(transcript: LiveTranscriptEntry[], items: readonly LiveTimelineItem[]): RecordingRow[] {
+export function liveRecordingRows(
+	transcript: LiveTranscriptEntry[],
+	items: readonly LiveTimelineItem[],
+): RecordingRow[] {
 	const rows: RecordingRow[] = [];
 	const ordered = [...items]
 		.filter((item) => (item.kind === "photo" && item.photo) || item.kind !== "photo")
-		.sort((a, b) => a.serverAtMs - b.serverAtMs || kindRank(a.kind) - kindRank(b.kind));
+		.sort((a, b) => a.atMs - b.atMs || kindRank(a.kind) - kindRank(b.kind));
 	let index = 0;
 	let previous: RecordingRow | undefined;
 	const flushUntil = (time: number) => {
 		// Strictly before the sentence: an item stamped at the same millisecond reads as following the
 		// speech it accompanies, so a fixed rehearsal draws one picture.
-		while (ordered[index] && ordered[index].serverAtMs < time) {
+		while (ordered[index] && (ordered[index] as LiveTimelineItem).atMs < time) {
 			rows.push(itemRow(ordered[index] as LiveTimelineItem));
 			index++;
 			previous = undefined;

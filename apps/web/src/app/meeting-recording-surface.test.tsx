@@ -76,11 +76,12 @@ function Harness({
 			},
 		},
 		vi.fn(),
+		{ fullScreen: false },
 	);
 	return (
 		<>
 			{surface.status}
-			{surface.dialog}
+			{surface.panel}
 		</>
 	);
 }
@@ -95,7 +96,7 @@ test("transcript expands from its source only; elsewhere the live timer and end 
 		</I18nextProvider>
 	);
 	const screenView = render(view("source"));
-	const reading = await screen.findByRole("dialog", { name: "Live transcript" });
+	const reading = await screen.findByRole("region", { name: "Meeting" });
 	const log = within(reading).getByRole("log");
 	expect([...log.querySelectorAll("p")].map((entry) => entry.textContent)).toEqual([
 		"First line.",
@@ -118,9 +119,9 @@ test("transcript expands from its source only; elsewhere the live timer and end 
 	expect(log.querySelector("[data-current]")).toHaveTextContent("Last line.");
 	expect(log).not.toHaveTextContent("第1段说话人1");
 	expect(log).not.toHaveTextContent("说话人归属待确认");
-	expect(within(reading).queryByRole("button", { name: "Pause recording" })).not.toBeInTheDocument();
+	expect(within(reading).queryByRole("button", { name: /Pause recording/i })).not.toBeInTheDocument();
 	fireEvent.click(within(reading).getByRole("button", { name: "Collapse recording" }));
-	expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+	expect(screen.queryByRole("region", { name: "Meeting" })).not.toBeInTheDocument();
 	const compact = screen.getByRole("region", { name: "Recording" });
 	expect(compact).toHaveTextContent("Last line.");
 	expect(compact).not.toHaveTextContent("归属待确认");
@@ -132,7 +133,7 @@ test("transcript expands from its source only; elsewhere the live timer and end 
 	expect(recorder.stop).toHaveBeenCalledWith("recording");
 	screenView.rerender(view("source"));
 	expect(screen.getByRole("button", { name: "Expand recording" })).toBeVisible();
-	expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+	expect(screen.queryByRole("region", { name: "Meeting" })).not.toBeInTheDocument();
 });
 
 test("network loss keeps recording, but interrupted recovery offers saved duration and no live meter", async () => {
@@ -142,7 +143,7 @@ test("network loss keeps recording, but interrupted recovery offers saved durati
 			<Harness source="source" recorder={recorder} offline />
 		</I18nextProvider>,
 	);
-	const dialog = await screen.findByRole("dialog");
+	const dialog = await screen.findByRole("region", { name: "Meeting" });
 	expect(within(dialog).getByText("Recording continues. Transcription is paused offline.")).toBeVisible();
 	const ended = controller(undefined);
 	view.rerender(

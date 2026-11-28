@@ -8,13 +8,13 @@ import type { Conversation, Message, Run } from "../chat/chat.ts";
 import type { Schedule } from "../chat/schedule.ts";
 import type { SubtaskSummary } from "../chat/subtask.ts";
 import type { ConnectorCommand, ConnectorGrant, ConnectorRequestView } from "../connectors/connectors.ts";
-import type { FriendRequest } from "../member/friend-request.ts";
-import type { Member } from "../member/member.ts";
 import type {
 	MeetingLiveItemAdded,
 	MeetingLiveSourcesChanged,
 	MeetingLiveStateChanged,
 } from "../meetings/live-sources.ts";
+import type { FriendRequest } from "../member/friend-request.ts";
+import type { Member } from "../member/member.ts";
 import type {
 	DeviceLocalRelayRequest,
 	DeviceModelEndpoint,

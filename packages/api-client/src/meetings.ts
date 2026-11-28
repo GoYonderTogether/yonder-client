@@ -22,10 +22,7 @@ export function meetingEndpoints(client: ApiClient) {
 		currentLiveMeeting(signal?: AbortSignal): Promise<MeetingLiveCurrentResponse> {
 			return client.request("/v1/meetings/live/current", { ...(signal ? { signal } : {}) });
 		},
-		joinLiveMeetingSource(
-			id: string,
-			body: JoinLiveMeetingSourceRequest,
-		): Promise<JoinLiveMeetingSourceResponse> {
+		joinLiveMeetingSource(id: string, body: JoinLiveMeetingSourceRequest): Promise<JoinLiveMeetingSourceResponse> {
 			return client.request(`/v1/meetings/${encodeURIComponent(id)}/live/sources`, { body });
 		},
 		updateLiveMeetingSource(
