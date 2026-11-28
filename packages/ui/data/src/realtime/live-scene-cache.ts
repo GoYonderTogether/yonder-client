@@ -1,0 +1,101 @@
+/**
+ * The account's recording in progress is one object the live scene panel reads
+ * (`GET /v1/meetings/live/current`). The realtime events of DESIGN 4.2 carry partial views of it —
+ * a state change, the new source list, or one new item — so they patch the cached scene in place
+ * instead of invalidating it and waiting for a poll: a pause on one device has to show on another
+ * within a second. These are the only writers of that shape; the reader hook fetches it once and
+ * relies on the events from then on.
+ */
+import type { QueryClient } from "@tanstack/react-query";
+import { formatMeetingTime, type MeetingLiveCurrent, type MeetingLiveItem } from "@yonder/protocol";
+import { keys } from "../query/keys.ts";
+
+const TIMESTAMP = String.raw`\d{2}:[0-5]\d:[0-5]\d\.\d{3}`;
+const SENTENCE = new RegExp(String.raw`^(${TIMESTAMP})–(${TIMESTAMP}) (?:归属待确认|第([1-9]\d*)段说话人(\d{1,3}))：(.*)$`, "u");
+
+/** The stored transcript form: one line per recognized sentence with millisecond times. */
+function formatTranscriptSentence(startMs: number, endMs: number, text: string) {
+	const end = Math.max(startMs, endMs);
+	return `${formatMeetingTime(startMs)}.000–${formatMeetingTime(end)}.000 归属待确认：${text}`;
+}
+
+/** `mm:ss` / `h:mm:ss` back to elapsed milliseconds, for a line that has no end time. */
+function elapsedMs(value: string) {
+	const [hours, minutes, seconds, milliseconds] = value.split(/[:.]/).map(Number) as [number, number, number, number];
+	return ((hours * 60 + minutes) * 60 + seconds) * 1000 + milliseconds;
+}
+
+/** The last timed sentence's end, so a segment that arrives without an end time still gets one. */
+function lastSentenceEnd(transcript: string): number {
+	let end = 0;
+	for (const line of transcript.split(/\r?\n/)) {
+		const match = SENTENCE.exec(line);
+		if (match?.[2]) end = Math.max(end, elapsedMs(match[2]));
+	}
+	return end;
+}
+
+/** Append one transcript segment to the stored form, timed from the recording's server start. */
+function appendTranscript(transcript: string, startMs: number, endMs: number, text: string) {
+	const sentence = formatTranscriptSentence(startMs, endMs || startMs, text);
+	return transcript ? `${transcript}\n${sentence}` : sentence;
+}
+
+/** Merge a new photo or clip into a list by id, keeping server order; a repeat replaces in place. */
+function upsertById<T extends { id: string; serverAtMs: number }>(items: T[], item: T): T[] {
+	if (items.some((existing) => existing.id === item.id)) return items.map((existing) => (existing.id === item.id ? item : existing));
+	return [...items, item].sort((a, b) => a.serverAtMs - b.serverAtMs);
+}
+
+/**
+ * Apply one `meeting.live.item` to a scene. The event carries the same item shape for photos, clips
+ * and transcript segments, so a photo or clip lands on the timeline and a transcript segment is
+ * appended to the stored transcript the panel reads.
+ */
+export function applyLiveItem(scene: MeetingLiveCurrent, item: MeetingLiveItem): MeetingLiveCurrent {
+	switch (item.kind) {
+		case "photo": {
+			const { kind: _kind, ...photo } = item;
+			return { ...scene, photos: upsertById(scene.photos, photo) };
+		}
+		case "clip":
+			return { ...scene, clips: upsertById(scene.clips, item.clip) };
+		case "transcript": {
+			const { startMs, endMs, text } = item;
+			const end = endMs || startMs || lastSentenceEnd(scene.transcript);
+			return { ...scene, transcript: appendTranscript(scene.transcript, startMs, end, text) };
+		}
+	}
+}
+
+function patchScene(client: QueryClient, meetingId: string, patch: (scene: MeetingLiveCurrent) => MeetingLiveCurrent) {
+	client.setQueryData<MeetingLiveCurrent | null>(keys.meetings.liveScene(), (scene) =>
+		scene && scene.meetingId === meetingId ? patch(scene) : (scene ?? null),
+	);
+}
+
+/** `meeting.live.state`: the capture state and the device that paused or ended it. */
+export function applyLiveState(
+	client: QueryClient,
+	update: { meetingId: string; captureState: MeetingLiveCurrent["captureState"]; pausedBy: string | null; endedBy: string | null },
+) {
+	patchScene(client, update.meetingId, (scene) => ({
+		...scene,
+		captureState: update.captureState,
+		pausedBy: update.pausedBy,
+		endedBy: update.endedBy,
+	}));
+}
+
+/** `meeting.live.source`: the whole source list, so devices that joined, changed role or left align. */
+export function applyLiveSources(
+	client: QueryClient,
+	update: { meetingId: string; sources: MeetingLiveCurrent["sources"] },
+) {
+	patchScene(client, update.meetingId, (scene) => ({ ...scene, sources: update.sources }));
+}
+
+/** `meeting.live.item`: one new photo, clip or transcript segment on a running recording. */
+export function applyLiveItemAdded(client: QueryClient, update: { meetingId: string; item: MeetingLiveItem }) {
+	patchScene(client, update.meetingId, (scene) => applyLiveItem(scene, update.item));
+}

@@ -54,7 +54,7 @@ for (const mobile of [false, true]) {
 			await page.goto("/messages/main");
 			await page.getByRole("button", { name: "添加附件" }).click();
 			await page.getByRole("button", { name: "录音笔记", exact: true }).click();
-			const dialog = page.getByRole("dialog", { name: "实时转写" });
+			const dialog = page.locator("[data-recording-panel]");
 			const scroll = dialog.locator(".meeting-transcript");
 			const log = dialog.getByRole("log");
 			const jump = dialog.getByRole("button", { name: "跳至最新" });

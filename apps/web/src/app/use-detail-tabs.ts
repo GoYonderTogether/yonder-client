@@ -14,6 +14,7 @@ export type SideEntry =
 			onReturn?: (() => void) | undefined;
 	  }
 	| { kind: "group"; conversationId: string }
+	| { kind: "recording" }
 	| { kind: "page"; page: SidePage };
 
 function entryKey(entry: SideEntry): string {
@@ -26,6 +27,8 @@ function entryKey(entry: SideEntry): string {
 			return `member:${entry.handle.trim().toLowerCase()}`;
 		case "group":
 			return `group:${entry.conversationId}`;
+		case "recording":
+			return "recording:live";
 		case "page":
 			return entry.page.key;
 	}

@@ -8,6 +8,12 @@ import { expect, test, vi } from "vitest";
 import { useMeetingRecordingSurface } from "./meeting-recording-surface.tsx";
 
 vi.mock("../lib/meeting-photos.ts", () => ({ listMeetingPhotos: async () => [], MEETING_PHOTO_LIMIT: 20 }));
+// This suite covers the recording device itself, not a joined scene, so the live-scene read (which
+// needs the data provider this harness does not mount) is stubbed to "no other device recording".
+vi.mock("./meeting-live-scene.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("./meeting-live-scene.ts")>();
+	return { ...actual, useMeetingLiveScene: () => null };
+});
 
 const active: MeetingRecording & { transportMode: "live" } = {
 	id: "recording",
@@ -76,11 +82,13 @@ function Harness({
 			},
 		},
 		vi.fn(),
+		{ fullScreen: false },
 	);
 	return (
 		<>
 			{surface.status}
-			{surface.dialog}
+			{surface.panel}
+			{surface.endConfirm}
 		</>
 	);
 }
@@ -95,7 +103,7 @@ test("transcript expands from its source only; elsewhere the live timer and end 
 		</I18nextProvider>
 	);
 	const screenView = render(view("source"));
-	const reading = await screen.findByRole("dialog", { name: "Live transcript" });
+	const reading = await screen.findByRole("region", { name: "Meeting" });
 	const log = within(reading).getByRole("log");
 	expect([...log.querySelectorAll("p")].map((entry) => entry.textContent)).toEqual([
 		"First line.",
@@ -118,9 +126,9 @@ test("transcript expands from its source only; elsewhere the live timer and end 
 	expect(log.querySelector("[data-current]")).toHaveTextContent("Last line.");
 	expect(log).not.toHaveTextContent("第1段说话人1");
 	expect(log).not.toHaveTextContent("说话人归属待确认");
-	expect(within(reading).queryByRole("button", { name: "Pause recording" })).not.toBeInTheDocument();
+	expect(within(reading).queryByRole("button", { name: /Pause recording/i })).not.toBeInTheDocument();
 	fireEvent.click(within(reading).getByRole("button", { name: "Collapse recording" }));
-	expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+	expect(screen.queryByRole("region", { name: "Meeting" })).not.toBeInTheDocument();
 	const compact = screen.getByRole("region", { name: "Recording" });
 	expect(compact).toHaveTextContent("Last line.");
 	expect(compact).not.toHaveTextContent("归属待确认");
@@ -128,11 +136,14 @@ test("transcript expands from its source only; elsewhere the live timer and end 
 	expect(screen.queryByText("Last line.")).not.toBeInTheDocument();
 	expect(screen.queryByRole("button", { name: "Expand recording" })).not.toBeInTheDocument();
 	expect(screen.getByRole("status", { name: "Recording duration" })).toHaveTextContent("00:00:12");
+	// Ending asks first (DESIGN 3.4): the capsule's end raises the same confirmation the panel does.
 	fireEvent.click(screen.getByRole("button", { name: "End recording" }));
+	expect(recorder.stop).not.toHaveBeenCalled();
+	fireEvent.click(await screen.findByRole("button", { name: "End for all devices" }));
 	expect(recorder.stop).toHaveBeenCalledWith("recording");
 	screenView.rerender(view("source"));
 	expect(screen.getByRole("button", { name: "Expand recording" })).toBeVisible();
-	expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+	expect(screen.queryByRole("region", { name: "Meeting" })).not.toBeInTheDocument();
 });
 
 test("network loss keeps recording, but interrupted recovery offers saved duration and no live meter", async () => {
@@ -142,7 +153,7 @@ test("network loss keeps recording, but interrupted recovery offers saved durati
 			<Harness source="source" recorder={recorder} offline />
 		</I18nextProvider>,
 	);
-	const dialog = await screen.findByRole("dialog");
+	const dialog = await screen.findByRole("region", { name: "Meeting" });
 	expect(within(dialog).getByText("Recording continues. Transcription is paused offline.")).toBeVisible();
 	const ended = controller(undefined);
 	view.rerender(

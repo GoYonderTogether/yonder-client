@@ -10,6 +10,7 @@ import { keys } from "../query/keys.ts";
 import { invalidateMemoryFiles } from "../query/memory-files.ts";
 import { timelineSnapshot } from "../query/timeline-snapshot.ts";
 import { writeFriendRequest } from "./friend-request-cache.ts";
+import { applyLiveItemAdded, applyLiveSources, applyLiveState } from "./live-scene-cache.ts";
 import { removeConversation, removeMember, writeConversation, writeMember } from "./member-cache.ts";
 import { applyChatHistoryClear, updateMessage, updateRun } from "./message-cache.ts";
 
@@ -194,6 +195,21 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 			if (event.dates?.some((date) => !oldest || date >= oldest)) void queryClient.invalidateQueries({ queryKey });
 			if (event.paths?.length) void invalidateMemoryFiles(queryClient, event.paths);
 			void queryClient.invalidateQueries({ queryKey: keys.memory.organization() });
+			break;
+		}
+		case "meeting.live.state": {
+			// A pause, resume or end from any device: patch the open scene so every panel follows at once.
+			applyLiveState(queryClient, event);
+			break;
+		}
+		case "meeting.live.source": {
+			// A device joined, changed role or left: the payload is the whole source list.
+			applyLiveSources(queryClient, event);
+			break;
+		}
+		case "meeting.live.item": {
+			// A new photo, clip or transcript segment: place it on the timeline without a poll.
+			applyLiveItemAdded(queryClient, event);
 			break;
 		}
 	}

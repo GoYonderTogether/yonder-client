@@ -109,7 +109,7 @@ test("browser recording starts live immediately, resumes a saved upload and skip
 				}),
 		);
 	await start();
-	await expect(page.getByRole("dialog", { name: "实时转写" })).toBeVisible();
+	await expect(page.locator("[data-recording-panel]")).toBeVisible();
 	await page.screenshot({ path: info.outputPath("default-live-recording.png"), animations: "disabled", scale: "css" });
 	await page.getByRole("button", { name: "收起录音", exact: true }).click();
 	await expect(page.getByRole("button", { name: "展开录音", exact: true })).toBeVisible();
@@ -119,6 +119,7 @@ test("browser recording starts live immediately, resumes a saved upload and skip
 	await expect.poll(() => uploadedByteLengths.size).toBeGreaterThan(0);
 	expect(creates).toBe(1);
 	await page.getByRole("button", { name: "结束录音", exact: true }).click();
+	await page.getByRole("button", { name: "所有设备一起结束", exact: true }).click();
 	await expect(page.locator(".meeting-capsule")).toHaveCount(0);
 	await expect.poll(() => processingAttempts).toBe(1);
 	await page.reload();

@@ -167,6 +167,30 @@ export type {
 } from "./connectors/connectors.ts";
 export type { DeviceListResponse, DeviceSummary, UpdateDeviceRemarkRequest } from "./devices/devices.ts";
 export type {
+	CommitLiveMeetingClipRequest,
+	CommitLiveMeetingClipResponse,
+	InRecordingMessageRef,
+	JoinLiveMeetingSourceRequest,
+	JoinLiveMeetingSourceResponse,
+	MeetingLiveCaptureState,
+	MeetingLiveClip,
+	MeetingLiveCurrent,
+	MeetingLiveCurrentResponse,
+	MeetingLiveItem,
+	MeetingLiveItemAdded,
+	MeetingLivePhotoItem,
+	MeetingLiveSource,
+	MeetingLiveSourcesChanged,
+	MeetingLiveStateChanged,
+	MeetingSourceRole,
+	SetLiveMeetingStateRequest,
+	SetLiveMeetingStateResponse,
+	SignLiveMeetingClipRequest,
+	SignLiveMeetingClipResponse,
+	UpdateLiveMeetingSourceRequest,
+	UpdateLiveMeetingSourceResponse,
+} from "./meetings/live-sources.ts";
+export type {
 	CreateMeetingRequest,
 	FinalizeLiveMeetingRequest,
 	LiveMeetingCaptureState,

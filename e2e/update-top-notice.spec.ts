@@ -383,7 +383,7 @@ test.describe("Web", () => {
 		await expect(notice).toBeVisible();
 		await page.getByRole("button", { name: "添加附件" }).click();
 		await page.getByRole("button", { name: "录音笔记", exact: true }).click();
-		const dialog = page.getByRole("dialog", { name: "实时转写" });
+		const dialog = page.locator("[data-recording-panel]");
 		await expect(dialog).toBeVisible();
 		await dialog.getByRole("button", { name: "收起录音" }).click();
 		await expect(dialog).toHaveCount(0);

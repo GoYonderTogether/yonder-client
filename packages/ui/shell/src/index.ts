@@ -51,6 +51,7 @@ export {
 	LIST_PANE_MIN,
 	layoutMode,
 	MOBILE_MAX_WIDTH,
+	useElementWidth,
 	useLayoutMode,
 	WIDE_MIN_WIDTH,
 } from "./responsive/index.ts";

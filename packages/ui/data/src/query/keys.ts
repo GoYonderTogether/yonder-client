@@ -14,6 +14,8 @@ export const keys = {
 		all: () => ["meetings"] as const,
 		list: (conversationId: string) => ["meetings", "list", conversationId] as const,
 		detail: (id: string) => ["meetings", "detail", id] as const,
+		/** The account's recording in progress, as the live scene panel reads it (`GET /live/current`). */
+		liveScene: () => ["meetings", "live-scene"] as const,
 	},
 	memory: {
 		all: () => ["memory"] as const,

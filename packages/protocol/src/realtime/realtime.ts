@@ -8,6 +8,11 @@ import type { Conversation, Message, Run } from "../chat/chat.ts";
 import type { Schedule } from "../chat/schedule.ts";
 import type { SubtaskSummary } from "../chat/subtask.ts";
 import type { ConnectorCommand, ConnectorGrant, ConnectorRequestView } from "../connectors/connectors.ts";
+import type {
+	MeetingLiveItemAdded,
+	MeetingLiveSourcesChanged,
+	MeetingLiveStateChanged,
+} from "../meetings/live-sources.ts";
 import type { FriendRequest } from "../member/friend-request.ts";
 import type { Member } from "../member/member.ts";
 import type {
@@ -112,7 +117,13 @@ export type ServerEvent =
 			body: string;
 	  }
 	| ({ type: "provider.relay.request"; eventId: string; at: string; relayId: string } & DeviceLocalRelayRequest)
-	| { type: "provider.relay.cancel"; eventId: string; at: string; relayId: string; mode?: "device-local" };
+	| { type: "provider.relay.cancel"; eventId: string; at: string; relayId: string; mode?: "device-local" }
+	/** A recording in progress changed state anywhere; every device's panel follows it (DESIGN 4.2). */
+	| ({ type: "meeting.live.state"; eventId: string; at: string } & MeetingLiveStateChanged)
+	/** A device joined, changed role or left. */
+	| ({ type: "meeting.live.source"; eventId: string; at: string } & MeetingLiveSourcesChanged)
+	/** A photo, video clip or transcript segment reached the recording. */
+	| ({ type: "meeting.live.item"; eventId: string; at: string } & MeetingLiveItemAdded);
 
 export type ServerEventType = ServerEvent["type"];
 

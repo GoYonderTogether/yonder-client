@@ -136,7 +136,7 @@ for (const mobile of [false, true]) {
 			const stop = page.getByRole("button", { name: "结束录音", exact: true });
 			await expect(stop).toBeVisible();
 			await expect(page.getByRole("status", { name: "录制时长" })).toHaveText("00:00:12");
-			await expect(page.getByRole("dialog", { name: "实时转写" })).toBeVisible();
+			await expect(page.locator("[data-recording-panel]")).toBeVisible();
 			await expect(page.getByRole("textbox", { name: "录音标题" })).toHaveCount(0);
 			await expect(page.getByRole("button", { name: "暂停录音", exact: true })).toHaveCount(0);
 			await page.getByRole("button", { name: "收起录音", exact: true }).click();
@@ -161,6 +161,7 @@ for (const mobile of [false, true]) {
 				),
 			).toEqual(["start"]);
 			await stop.click();
+			await page.getByRole("button", { name: "所有设备一起结束", exact: true }).click();
 			await expect(page.locator(".meeting-capsule")).toHaveCount(0);
 			await expect.poll(() => submitted).toBe(true);
 			expect(manifest).toMatchObject({

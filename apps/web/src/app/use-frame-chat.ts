@@ -87,7 +87,15 @@ export function useFrameChat({
 		if (draft.quote) draft.setQuote(undefined, draft.quote.replyTo.id);
 	}
 
+	/** A plain text line into the same conversation, used by the recording panel's phone composer. */
+	async function sendText(text: string) {
+		const trimmed = text.trim();
+		if (!trimmed || (!target && !creating)) return;
+		await sendToTarget({ type: "text", body: trimmed, clientNonce: crypto.randomUUID(), attachments: [] });
+	}
+
 	return {
+		sendText,
 		draft,
 		quote: {
 			conversationId: draft.loaded && !target?.closedReason && target?.visit?.role !== "host" ? target?.id : undefined,

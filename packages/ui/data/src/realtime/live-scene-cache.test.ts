@@ -1,0 +1,86 @@
+import { QueryClient } from "@tanstack/react-query";
+import type { MeetingLiveCurrent } from "@yonder/protocol";
+import { describe, expect, test } from "vitest";
+import { keys } from "../query/keys.ts";
+import { applyLiveItemAdded, applyLiveSources, applyLiveState } from "./live-scene-cache.ts";
+
+function scene(overrides: Partial<MeetingLiveCurrent> = {}): MeetingLiveCurrent {
+	return {
+		meetingId: "mtg",
+		conversationId: "c",
+		title: "Talk",
+		startedAtMs: 0,
+		captureState: "recording",
+		pausedBy: null,
+		endedBy: null,
+		sources: [],
+		photos: [],
+		clips: [],
+		transcript: "00:00:01.000–00:00:02.000 第1段说话人1：第一句。",
+		...overrides,
+	};
+}
+
+describe("meeting.live.* cache writers", () => {
+	test("a state event pauses the cached scene it names and leaves another recording alone", () => {
+		const client = new QueryClient();
+		client.setQueryData(keys.meetings.liveScene(), scene());
+		applyLiveState(client, { meetingId: "mtg", captureState: "paused", pausedBy: "src-mac", endedBy: null });
+		expect(client.getQueryData<MeetingLiveCurrent>(keys.meetings.liveScene())).toMatchObject({
+			captureState: "paused",
+			pausedBy: "src-mac",
+		});
+		applyLiveState(client, { meetingId: "other", captureState: "ended", pausedBy: null, endedBy: "src-x" });
+		expect(client.getQueryData<MeetingLiveCurrent>(keys.meetings.liveScene())?.captureState).toBe("paused");
+		client.clear();
+	});
+
+	test("a source event replaces the whole list, so a join or a leave is reflected in one write", () => {
+		const client = new QueryClient();
+		client.setQueryData(keys.meetings.liveScene(), scene());
+		const sources = [
+			{
+				id: "src-1",
+				deviceId: "d1",
+				deviceName: "Mac",
+				role: "primary_audio" as const,
+				joinedAt: 0,
+				leftAt: null,
+				clockOffsetMs: 0,
+			},
+		];
+		applyLiveSources(client, { meetingId: "mtg", sources });
+		expect(client.getQueryData<MeetingLiveCurrent>(keys.meetings.liveScene())?.sources).toEqual(sources);
+		client.clear();
+	});
+
+	test("a photo and a clip land on the timeline in server order; a transcript segment joins the stored text", () => {
+		const client = new QueryClient();
+		client.setQueryData(keys.meetings.liveScene(), scene());
+		applyLiveItemAdded(client, {
+			meetingId: "mtg",
+			item: { kind: "photo", id: "p2", sourceId: "s", serverAtMs: 9_000, byteLength: 10 },
+		});
+		applyLiveItemAdded(client, {
+			meetingId: "mtg",
+			item: { kind: "photo", id: "p1", sourceId: "s", serverAtMs: 5_000, byteLength: 10 },
+		});
+		applyLiveItemAdded(client, {
+			meetingId: "mtg",
+			item: {
+				kind: "clip",
+				clip: { id: "c1", sourceId: "s", serverAtMs: 7_000, durationMs: 4_000, objectKey: "k", byteLength: 1 },
+			},
+		});
+		applyLiveItemAdded(client, {
+			meetingId: "mtg",
+			item: { kind: "transcript", sourceId: "s", startMs: 3_000, endMs: 4_000, text: "第二句。" },
+		});
+		const live = client.getQueryData<MeetingLiveCurrent>(keys.meetings.liveScene());
+		expect(live?.photos.map((photo) => photo.id)).toEqual(["p1", "p2"]);
+		expect(live?.clips.map((clip) => clip.id)).toEqual(["c1"]);
+		// Appended in the stored sentence form the reader parses, not a raw line.
+		expect(live?.transcript.split("\n").at(-1)).toBe("00:03.000–00:04.000 归属待确认：第二句。");
+		client.clear();
+	});
+});
