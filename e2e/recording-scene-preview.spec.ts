@@ -169,6 +169,19 @@ for (const size of sizes) {
 			await expect(confirm).toBeVisible();
 			await page.screenshot({ path: `${OUT}/${size.name}-end-confirm.png`, animations: "disabled", scale: "css" });
 		});
+
+		test("recording device disconnected", async ({ page }) => {
+			// The primary audio device dropped: the others see the banner naming it and where the audio is.
+			await stageScene(
+				page,
+				scene({
+					sources: sources.map((item) => (item.role === "primary_audio" ? { ...item, leftAt: start + 121_000 } : item)),
+				}),
+			);
+			const panel = await joinedPanel(page);
+			await expect(panel.getByText("Mac 断开，录音保存在 Mac 上。")).toBeVisible();
+			await page.screenshot({ path: `${OUT}/${size.name}-device-left.png`, animations: "disabled", scale: "css" });
+		});
 	});
 }
 test.describe("iPhone 13 preview", () => {

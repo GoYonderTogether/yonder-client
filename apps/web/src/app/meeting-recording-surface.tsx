@@ -15,6 +15,7 @@ import { deviceShortName, useMeetingLiveScene } from "./meeting-live-scene.ts";
 import { MeetingRecordingPanel } from "./meeting-recording-panel.tsx";
 import { MAIN_BOT_PATH } from "./use-phone-tabs.ts";
 import "./meeting-recording-surface.css";
+import "./meeting-recording-rows.css";
 
 export interface LiveMeetingCaption {
 	recordingId: string;

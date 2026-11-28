@@ -86,6 +86,9 @@ export function MeetingJoinPanel({
 		[scene, photos, messages.data],
 	);
 	const transcript = useMemo(() => liveTranscriptEntries(scene.transcript ?? ""), [scene.transcript]);
+	// The primary audio device left: the others keep the panel and say where the audio is (DESIGN 3.4).
+	const primary = scene.sources.find((source) => source.role === "primary_audio");
+	const deviceLeftName = primary?.leftAt ? primary.deviceName : undefined;
 	return (
 		<MeetingRecordingPanel
 			title={scene.title?.trim() || t("meetingRecorder.liveTitle")}
@@ -113,6 +116,7 @@ export function MeetingJoinPanel({
 			items={items.map((item) => (item.kind === "photo" ? { ...item, sentToBot: sent.has(item.id) } : item))}
 			offline={offline || Boolean(source.error)}
 			asrUnavailable={false}
+			deviceLeftName={deviceLeftName}
 			collapseLabel={t("meetingRecorder.collapse")}
 			onCollapse={onCollapse}
 			onEndRequest={onEndRequest}
