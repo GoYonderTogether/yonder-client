@@ -217,4 +217,6 @@ const backgroundModes =
 	JSON.parse(execFileSync("/usr/bin/plutil", ["-convert", "json", "-o", "-", infoPlist], { encoding: "utf8" }))
 		.UIBackgroundModes ?? [];
 if (!backgroundModes.includes("audio")) backgroundModes.push("audio");
+// The silent push that follows a read removes the delivered notification and sets the badge.
+if (!backgroundModes.includes("remote-notification")) backgroundModes.push("remote-notification");
 execFileSync("/usr/bin/plutil", ["-replace", "UIBackgroundModes", "-json", JSON.stringify(backgroundModes), infoPlist]);

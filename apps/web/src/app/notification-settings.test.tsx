@@ -9,15 +9,29 @@ const native = vi.hoisted(() => ({
 	request: vi.fn(async () => false),
 	openSettings: vi.fn(async () => true),
 	unregister: vi.fn(),
+	soundAvailable: false,
+	stored: new Map<string, string>(),
 }));
 
 vi.mock("@yonder/ui-data", () => ({
-	useData: () => ({ api: { unregisterPushToken: native.unregister } }),
+	useData: () => ({
+		api: { unregisterPushToken: native.unregister },
+		storage: {
+			get: (key: string) => native.stored.get(key) ?? null,
+			set: (key: string, value: string) => void native.stored.set(key, value),
+			remove: (key: string) => void native.stored.delete(key),
+			clear: () => native.stored.clear(),
+		},
+	}),
 	usePerson: () => ({ id: "member" }),
 	useNotificationPreferences: () => ({ data: native.preferences }),
 	useUpdateNotificationPreferences: () => ({}),
 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock("../lib/message-sound.ts", async (original) => ({
+	...(await original<typeof import("../lib/message-sound.ts")>()),
+	messageSoundAvailable: () => native.soundAvailable,
+}));
 vi.mock("../lib/keychain.ts", () => ({ isTauri: () => true }));
 vi.mock("../lib/native-notifications.ts", () => ({
 	isNativeIosNotifications: () => true,
@@ -49,7 +63,24 @@ test("iOS requests once and uses Settings for later permission changes", async (
 	native.preferences = { content: "full", version: 1 };
 	view.rerender(<NotificationSettings />);
 	expect(screen.getByRole("switch", { name: /notifications\.showContent/ })).toBeDefined();
+	// A phone has no sound of its own to configure.
+	expect(screen.queryByRole("switch", { name: /^notifications\.sound(?!Description)/ })).toBeNull();
 	await act(async () => fireEvent.click(settings));
 	expect(native.openSettings).toHaveBeenCalledTimes(2);
 	expect(native.unregister).not.toHaveBeenCalled();
+});
+
+test("a computer offers the sound switch and keeps the choice on this device", async () => {
+	native.permission = "granted";
+	native.soundAvailable = true;
+	native.stored.clear();
+	render(<NotificationSettings />);
+	await act(async () => window.dispatchEvent(new Event("focus")));
+	const sound = await screen.findByRole<HTMLInputElement>("switch", { name: /^notifications\.sound(?!Description)/ });
+	expect(sound.checked).toBe(true);
+	await act(async () => fireEvent.click(sound));
+	expect(native.stored.get("notification-sound")).toBe("off");
+	expect(sound.checked).toBe(false);
+	await act(async () => fireEvent.click(sound));
+	expect(native.stored.has("notification-sound")).toBe(false);
 });
