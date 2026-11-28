@@ -69,12 +69,10 @@ export default function Chat() {
 		setAnchor("");
 		Taro.nextTick(() => setAnchor("message-end"));
 	}, []);
-	const { reportEnd, markRead } = useVisibleRead(
-		id,
-		chat.loading ? undefined : chat.me?.member.id,
-		chat.messages,
-		follow && Boolean(chat.conversation?.unreadCount),
-	);
+	useVisibleRead(id, chat.me?.member.id, chat.messages, {
+		loaded: chat.synced && !chat.loading,
+		unread: Boolean(chat.conversation?.unreadCount),
+	});
 	const lastMessage = chat.messages.at(-1);
 	const isGroup = chat.conversation?.kind === "group";
 	// A closed group keeps its history and loses the composer; the reason is the server's.
@@ -273,7 +271,6 @@ export default function Chat() {
 					scrollWithAnimation={false}
 					upperThreshold={2}
 					lowerThreshold={2}
-					onClick={markRead}
 					onTouchMove={() => setFollow(false)}
 					onScroll={(event) => {
 						const scrollTop = event.detail.scrollTop;
@@ -286,7 +283,6 @@ export default function Chat() {
 					onScrollToLower={() => {
 						setScrollTop(undefined);
 						setFollow(true);
-						reportEnd();
 					}}
 				>
 					{chat.cursor ? (

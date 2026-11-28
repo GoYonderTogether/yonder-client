@@ -31,7 +31,6 @@ export function ConversationEntry({
 	bot,
 	primary,
 	contacts,
-	mobile,
 	locale,
 	actions,
 	onOpen,
@@ -46,7 +45,6 @@ export function ConversationEntry({
 	/** The main Bot's conversation id: the row opens it as `/messages/main`. */
 	primary: string | undefined;
 	contacts: readonly Member[] | undefined;
-	mobile: boolean;
 	locale: string;
 	actions: readonly RowAction[];
 	t: Translate;
@@ -82,7 +80,11 @@ export function ConversationEntry({
 				)
 			}
 			preview={
-				inbound ? (
+				conversation.unreadMention && unread > 0 && !inbound ? (
+					<>
+						<span className="text-[var(--color-danger)]">{t("messages.mentioned")}</span> {preview}
+					</>
+				) : inbound ? (
 					<>
 						{t("visits.incomingFor", { name: visitBot(conversation)?.displayName ?? "Bot" })}
 						{conversation.lastMessage && preview ? <> · {preview}</> : null}
@@ -107,7 +109,7 @@ export function ConversationEntry({
 							</span>
 						) : null}
 						{muted && !inbound ? <BellOff size={13} aria-label={t("messages.muted")} /> : null}
-						<UnreadBadge count={unread} dot={mobile && muted} muted={inbound || (!mobile && muted)} />
+						<UnreadBadge count={unread} dot={muted && !inbound} muted={inbound} />
 					</span>
 				) : undefined
 			}

@@ -150,13 +150,42 @@ async fn show_desktop<R: Runtime>(
     {
         return Ok(false);
     }
-    app.notification()
-        .builder()
+    let id = target
+        .get("conversationId")
+        .and_then(Value::as_str)
+        .map(notification_id);
+    let builder = app.notification().builder();
+    let builder = match id {
+        Some(id) => builder.id(id),
+        None => builder,
+    };
+    builder
         .title(title)
         .body(body)
         .extra("yonderTarget", target)
         .show()
         .map(|_| true)
+        .map_err(|error| error.to_string())
+}
+
+/// A stable id per conversation, so a later read can take the notification down and a newer
+/// message replaces the older one instead of stacking.
+#[cfg(desktop)]
+fn notification_id(conversation_id: &str) -> i32 {
+    let hash = conversation_id
+        .bytes()
+        .fold(5381u32, |hash, byte| hash.wrapping_mul(33) ^ u32::from(byte));
+    (hash & 0x7fff_ffff) as i32
+}
+
+/// Closes the notification shown for a conversation. The plugin can only do this on Linux; on
+/// macOS and Windows it does nothing.
+#[cfg(desktop)]
+#[tauri::command]
+async fn dismiss_desktop<R: Runtime>(app: AppHandle<R>, conversation_id: String) -> Result<(), String> {
+    use tauri_plugin_notification::NotificationExt;
+    app.notification()
+        .remove_active(vec![notification_id(&conversation_id)])
         .map_err(|error| error.to_string())
 }
 
@@ -193,7 +222,8 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         permission_status,
         push_registration,
         take_open,
-        show_desktop
+        show_desktop,
+        dismiss_desktop
     ]);
     #[cfg(target_os = "android")]
     let builder = builder.invoke_handler(tauri::generate_handler![

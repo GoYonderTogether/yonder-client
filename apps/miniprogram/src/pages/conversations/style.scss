@@ -60,3 +60,12 @@
 	border-radius: var(--radius-full);
 	background: var(--color-text-tertiary);
 }
+
+/* A muted chat's dot is red like any unread, only smaller than a count. */
+.mini-muted-unread {
+	background: var(--color-accent);
+}
+
+.mini-mention {
+	color: var(--color-danger);
+}

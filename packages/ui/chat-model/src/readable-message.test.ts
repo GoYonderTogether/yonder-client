@@ -1,6 +1,6 @@
 import type { Message } from "@yonder/protocol";
 import { expect, test } from "vitest";
-import { groupMessages, newestReadableMessage } from "./index.ts";
+import { groupMessages, messageToMarkRead, newestReadableMessage } from "./index.ts";
 
 test("a Bot reply becomes readable when it finishes, after later messages have been read", () => {
 	const human: Message = {
@@ -200,4 +200,47 @@ test("a different reason, a message between, or a reply that said something brea
 	expect(runs[0]?.repeats?.get("msg_3")).toBe(2);
 	expect(runs[0]?.repeats?.get("msg_1")).toBeUndefined();
 	expect(runs[2]?.repeats).toBeUndefined();
+});
+
+test("an open foreground chat is read up to its newest message even while the reader is in history", () => {
+	const items: Message[] = [
+		{
+			id: "msg_old",
+			conversationId: "cnv_test",
+			senderId: "mem_friend",
+			senderKind: "person",
+			type: "text",
+			body: "Earlier",
+			attachments: [],
+			replyToId: null,
+			createdAt: "2026-11-19T01:00:00.000Z",
+			editedAt: null,
+			streaming: false,
+			version: 1,
+		},
+		{
+			id: "msg_new",
+			conversationId: "cnv_test",
+			senderId: "mem_friend",
+			senderKind: "person",
+			type: "text",
+			body: "Just arrived",
+			attachments: [],
+			replyToId: null,
+			createdAt: "2026-11-19T01:00:05.000Z",
+			editedAt: null,
+			streaming: false,
+			version: 1,
+		},
+	];
+	const open = { active: true, foreground: true, loaded: true, unread: true, personId: "mem_reader", items };
+	expect(messageToMarkRead(open)).toBe("msg_new");
+	expect(messageToMarkRead({ ...open, foreground: false })).toBeUndefined();
+	expect(messageToMarkRead({ ...open, active: false })).toBeUndefined();
+	expect(messageToMarkRead({ ...open, loaded: false })).toBeUndefined();
+	expect(messageToMarkRead({ ...open, unread: false })).toBeUndefined();
+	expect(messageToMarkRead({ ...open, personId: undefined })).toBeUndefined();
+	expect(messageToMarkRead({ ...open, items: undefined })).toBeUndefined();
+	expect(messageToMarkRead({ ...open, items: [] })).toBeUndefined();
+	expect(messageToMarkRead({ ...open, items: items.map((item) => ({ ...item, streaming: true })) })).toBeUndefined();
 });

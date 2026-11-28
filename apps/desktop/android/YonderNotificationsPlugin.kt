@@ -18,10 +18,13 @@ import app.tauri.plugin.Plugin
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
 import java.lang.ref.WeakReference
 import java.util.Locale
 
 private const val CHANNEL = "messages"
+// The silent push after a read: { type: "read", conversationId }. Kept in one place.
+private const val READ_TYPE = "read"
 private val targetKeys = listOf("notificationId", "conversationId", "messageId", "recipientMemberId")
 
 @TauriPlugin(permissions = [
@@ -139,5 +142,19 @@ class YonderNotificationsPlugin(private val host: Activity) : Plugin(host) {
 class YonderFirebaseMessagingService : FirebaseMessagingService() {
   override fun onNewToken(token: String) {
     YonderNotificationsPlugin.tokenChanged(token)
+  }
+
+  // The background alert is displayed by the SDK, so this class never sees it and cannot keep a map
+  // from notification to conversation. The server therefore tags each alert with its conversationId
+  // (`android.notification.tag`), and the data-only read push takes that conversation's banner down
+  // by the same tag. An alert tagged with a notification id is simply left in place.
+  override fun onMessageReceived(message: RemoteMessage) {
+    val data = message.data
+    if (data["type"] != READ_TYPE) return
+    val conversationId = data["conversationId"]?.takeIf(String::isNotBlank) ?: return
+    val manager = getSystemService(NotificationManager::class.java) ?: return
+    manager.activeNotifications
+      .filter { it.tag == conversationId }
+      .forEach { manager.cancel(it.tag, it.id) }
   }
 }

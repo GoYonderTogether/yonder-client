@@ -3,6 +3,7 @@ import { useData, useNotificationPreferences, usePerson, useUpdateNotificationPr
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isTauri } from "../lib/keychain.ts";
+import { messageSoundAvailable, messageSoundEnabled, setMessageSoundEnabled } from "../lib/message-sound.ts";
 import { isNativeIosNotifications, openIosNotificationSettings } from "../lib/native-notifications.ts";
 import {
 	disableNotifications,
@@ -21,7 +22,8 @@ import { NATIVE_NOTIFICATION_PERMISSION_CHANGED } from "./native-push-registrati
  */
 export function NotificationSettings() {
 	const { t } = useTranslation();
-	const { api } = useData();
+	const { api, storage } = useData();
+	const [soundOn, setSoundOn] = useState(() => messageSoundEnabled(storage));
 	const personId = usePerson()?.id;
 	const { data: preferences } = useNotificationPreferences();
 	const update = useUpdateNotificationPreferences();
@@ -123,6 +125,19 @@ export function NotificationSettings() {
 					/>
 				)}
 			</ListGroup>
+			{on && messageSoundAvailable() ? (
+				<ListGroup title={t("notifications.soundTitle")} footer={t("notifications.soundFooter")}>
+					<ListSwitch
+						title={t("notifications.sound")}
+						subtitle={t("notifications.soundDescription")}
+						checked={soundOn}
+						onChange={(next) => {
+							setMessageSoundEnabled(storage, next);
+							setSoundOn(next);
+						}}
+					/>
+				</ListGroup>
+			) : null}
 			{on && preferences ? (
 				<ListGroup title={t("notifications.contentTitle")} footer={t("notifications.contentFooter")}>
 					<ListSwitch

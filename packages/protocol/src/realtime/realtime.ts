@@ -30,8 +30,11 @@ export type ClientEvent =
 	| { type: "ack"; lastEventId: string }
 	/**
 	 * Where this device is: whether its window is in front of the person, and which conversation it
-	 * shows. The server uses it to skip a push for a message this device is already displaying
-	 * (`yonder/docs/notifications.md` 第二节). A socket that never reports is treated as background.
+	 * shows. A socket that never reports is treated as background, and the server forgets every report
+	 * when it restarts. The server decides from the reports of all the account's sockets:
+	 * - any web or desktop socket in front: no device is notified (no push, no `notification.created`);
+	 * - otherwise a phone is skipped for its own push only while it is in front on that conversation.
+	 * Send one when the window gains or loses focus and when the open conversation changes.
 	 */
 	| { type: "presence"; foreground: boolean; conversationId?: string }
 	/** A device advertising the device-model wire reports its endpoints here. */

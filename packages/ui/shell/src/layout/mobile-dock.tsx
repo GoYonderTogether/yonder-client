@@ -20,7 +20,8 @@ export interface MobileDockProps {
 	labels: Record<TabId, string>;
 	ariaLabel: string;
 	botTab?: { label: string; active: boolean; icon: ReactNode; onSelect(): void } | undefined;
-	messagesUnread?: { count: number; label: string } | undefined;
+	/** `count` is shown as a number; with no count, `dot` shows a plain dot. */
+	messagesUnread?: { count: number; dot?: boolean; label: string } | undefined;
 	onHeightChange?: (height: number) => void;
 }
 
@@ -84,7 +85,8 @@ export function MobileDock({
 								};
 							}),
 						].map(({ id, label, displayLabel, active, icon, onSelect }) => {
-							const unread = id === "messages" && messagesUnread?.count ? messagesUnread : undefined;
+							const unread =
+								id === "messages" && (messagesUnread?.count || messagesUnread?.dot) ? messagesUnread : undefined;
 							return (
 								<li
 									key={id}
@@ -113,12 +115,17 @@ export function MobileDock({
 										<span data-press-target className="relative inline-flex items-center justify-center">
 											{icon}
 											{unread ? (
-												<UnreadBadge
-													{...unread}
-													id={badgeId}
-													dot
-													className="absolute -end-[var(--spacing-2)] -top-[var(--spacing-1)]"
-												/>
+												<>
+													<span id={badgeId} className="sr-only">
+														{unread.label}
+													</span>
+													<UnreadBadge
+														count={unread.count || 1}
+														label={unread.label}
+														dot={!unread.count}
+														className="absolute -end-[var(--spacing-2)] -top-[var(--spacing-1)]"
+													/>
+												</>
 											) : null}
 										</span>
 										<span className="max-w-full truncate px-[var(--spacing-1)]">{displayLabel}</span>

@@ -84,3 +84,18 @@ export function listenWebPushOpen(onOpen: (conversationId: string) => void): () 
 	navigator.serviceWorker.addEventListener("message", listener);
 	return () => navigator.serviceWorker.removeEventListener("message", listener);
 }
+
+/**
+ * Whether this browser holds a Web Push subscription, i.e. whether the service worker will
+ * present pushed messages. Without one the page has to present them itself while it is in the
+ * background, so this is the test that decides who shows a notification.
+ */
+export async function hasWebPushSubscription(): Promise<boolean> {
+	if (!webPushSupported() || !navigator.serviceWorker?.controller) return false;
+	try {
+		const registration = await navigator.serviceWorker.getRegistration(SCOPE);
+		return Boolean(await registration?.pushManager.getSubscription());
+	} catch {
+		return false;
+	}
+}

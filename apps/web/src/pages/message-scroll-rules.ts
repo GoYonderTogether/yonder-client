@@ -14,9 +14,6 @@ export function distanceToEnd({ scrollHeight, clientHeight, scrollTop }: ScrollM
 	return scrollHeight - clientHeight - scrollTop;
 }
 
-/** Reading the newest message means the very end, not merely the stick area around it. */
-export const READ_END_DISTANCE = 2;
-
 /**
  * The end counts as reached within about one line of it. Images that load late, fractional layout
  * and the overscroll of a phone move the end by a few pixels without the reader leaving it.

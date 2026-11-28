@@ -2,7 +2,7 @@ import {
 	agentChatStatus,
 	findPendingBotReply,
 	isTwoPartyAgentChat,
-	newestReadableMessage,
+	messageToMarkRead,
 	ownedBotFor,
 } from "@yonder/chat-model";
 import { exhaustedPools, QuotaLowBanner } from "@yonder/feature-me";
@@ -30,7 +30,7 @@ import {
 	useSendMessage,
 } from "@yonder/ui-data";
 import { ConfirmDialog, ListFrame, MAIN_CONVERSATION, PageFrame, useShellChrome } from "@yonder/ui-shell";
-import { ArrowDown, Ellipsis, Pin, PinOff, Trash2 } from "lucide-react";
+import { ArrowDown, Ellipsis, Mail, MailOpen, Pin, PinOff, Trash2 } from "lucide-react";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
@@ -48,7 +48,6 @@ import { ConversationEntry } from "./conversation-row.tsx";
 import { InteractiveConversationMessages } from "./message-action-dialogs.tsx";
 import { useMessageQuoteJump } from "./use-message-quote-jump.ts";
 import { useMessageScroll } from "./use-message-scroll.ts";
-import { useReadOnChatClick } from "./use-read-on-chat-click.ts";
 import { VisitBar } from "./visit-bar.tsx";
 
 export function MessagesList({
@@ -86,9 +85,9 @@ export function MessagesList({
 		[items, mode, primary?.id],
 	);
 	const person = usePerson();
-	const { pin, remove } = useConversationListActions();
+	const { pin, remove, markRead, markUnread } = useConversationListActions();
 	const [deleting, setDeleting] = useState<{ id: string; title: string } | null>(null);
-	const busy = pin.isPending || remove.isPending;
+	const busy = pin.isPending || remove.isPending || markRead.isPending || markUnread.isPending;
 	const visits = visible?.filter((conversation) => conversation.visit?.role === "host");
 	const visitUnread = visits?.some((visit) => visit.unreadCount > 0) ? 1 : 0;
 	const label = t(incoming ? "visits.incoming" : "nav.messages");
@@ -106,7 +105,6 @@ export function MessagesList({
 			bot={bot}
 			primary={primary?.id}
 			contacts={contacts}
-			mobile={mode === "mobile"}
 			locale={i18n.resolvedLanguage ?? i18n.language}
 			t={t}
 			actions={[
@@ -116,6 +114,20 @@ export function MessagesList({
 					onSelect: () => pin.mutate({ id: conversation.id, pinned: !conversation.pinned }),
 					disabled: busy,
 				},
+				conversation.unreadCount > 0
+					? {
+							label: t("messages.markRead"),
+							icon: <MailOpen />,
+							onSelect: () => markRead.mutate(conversation.id),
+							disabled: busy,
+						}
+					: {
+							label: t("messages.markUnread"),
+							icon: <Mail />,
+							onSelect: () => markUnread.mutate(conversation.id),
+							// Nothing to step back from in a chat without messages.
+							disabled: busy || !conversation.lastMessage,
+						},
 				{
 					label: t("messages.delete"),
 					icon: <Trash2 />,
@@ -155,6 +167,11 @@ export function MessagesList({
 			{pin.isError ? (
 				<p role="alert" className="px-[var(--spacing-3)] text-caption text-[var(--color-danger)]">
 					{t("messages.pinFailed")}
+				</p>
+			) : null}
+			{markRead.isError || markUnread.isError ? (
+				<p role="alert" className="px-[var(--spacing-3)] text-caption text-[var(--color-danger)]">
+					{t("messages.markFailed")}
 				</p>
 			) : null}
 			<ConversationList label={label}>
@@ -259,7 +276,7 @@ export function ConversationPage({
 				| undefined,
 		[messages.data],
 	);
-	const { bottom, viewport, showLatest, newCount, atBottom, atLatest, canReadLatest, jumpToLatest } = useMessageScroll(
+	const { bottom, showLatest, newCount, atBottom, viewUncovered, jumpToLatest } = useMessageScroll(
 		conversationId,
 		items,
 		readActive && messages.hasNextPage && !messages.isFetching && !messages.isFetchNextPageError
@@ -269,24 +286,22 @@ export function ConversationPage({
 	);
 	const jumpToQuote = useMessageQuoteJump(bottom, messages);
 	const foreground = useForeground();
-	const autoRead = foreground && atLatest && messages.isFetchedAfterMount && !messages.isFetching;
-	const canReadAutomatically = useCallback(
-		() => autoRead && isForeground() && canReadLatest(),
-		[autoRead, canReadLatest],
-	);
-	const markRead = useMarkConversationRead(
+	const canRead = useCallback(() => isForeground() && viewUncovered(), [viewUncovered]);
+	useMarkConversationRead(
 		person?.id,
 		conversationId,
-		readActive && !disconnected && person && items?.length && (item || conversation?.unreadCount)
-			? newestReadableMessage(items, person.id, {
-					agentCards: true,
-					recordingNotes: Boolean(openItem),
-					taskSessions: Boolean(openItem),
-				})
-			: undefined,
-		canReadAutomatically,
+		messageToMarkRead({
+			active: readActive && !disconnected,
+			foreground,
+			// A fetch in flight may not have the newest messages yet; marking now could read unseen ones.
+			loaded: messages.isFetchedAfterMount && !messages.isFetching,
+			unread: Boolean(item || conversation?.unreadCount),
+			personId: person?.id,
+			items,
+			support: { agentCards: true, recordingNotes: Boolean(openItem), taskSessions: Boolean(openItem) },
+		}),
+		canRead,
 	);
-	useReadOnChatClick(viewport, items?.length ? conversationId : null, markRead);
 	// The 「我」 sections are a detail layer over the tab: leaving them returns to this chat, so the
 	// tab's location travels with the push, as the frame does for its own 「我」 entries.
 	const openSection = (target: string) => navigate(target, { state: { tabLocation: location.pathname } });

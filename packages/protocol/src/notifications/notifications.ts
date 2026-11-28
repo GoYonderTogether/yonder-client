@@ -41,6 +41,23 @@ export interface MessageNotification {
 	itemId?: string;
 }
 
+/**
+ * The data of the silent push the server sends to every registered device of an account when one of
+ * its devices read a conversation (`POST /v1/conversations/:id/read`, or opening it). It shows
+ * nothing: the app takes that conversation's delivered notifications down. It arrives as the push
+ * `data` (FCM) or at the top level of the payload (APNs), next to `aps.badge`.
+ *
+ * `aps.badge` is the app icon's number and only iOS uses it: the unread of every conversation that
+ * is not muted, not the main Bot's chat and not a visit the account hosts. The alert push that
+ * carries a message has the same `aps.badge`. Android counts its own notifications.
+ */
+export interface ConversationReadPush {
+	type: typeof CONVERSATION_READ_PUSH_TYPE;
+	conversationId: string;
+}
+
+export const CONVERSATION_READ_PUSH_TYPE = "read";
+
 /** The longest body a notification carries; the client truncates what it displays to this. */
 export const NOTIFICATION_BODY_MAX = 120;
 

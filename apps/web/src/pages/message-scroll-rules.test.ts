@@ -5,7 +5,6 @@ import {
 	isAtEnd,
 	isLatestAway,
 	isOwnMessage,
-	READ_END_DISTANCE,
 	STICK_DISTANCE,
 } from "./message-scroll-rules.ts";
 
@@ -30,11 +29,6 @@ describe("stick to the end", () => {
 
 	test("an empty viewport is never at the end", () => {
 		expect(isAtEnd({ scrollHeight: 0, clientHeight: 0, scrollTop: 0 })).toBe(false);
-	});
-
-	test("reading the latest still needs the very end", () => {
-		expect(isAtEnd(metrics(800), READ_END_DISTANCE)).toBe(true);
-		expect(isAtEnd(metrics(770), READ_END_DISTANCE)).toBe(false);
 	});
 
 	test("the return button appears only after 120px away", () => {

@@ -396,6 +396,7 @@ export type {
 	SaveProviderRequest,
 } from "./models/provider.ts";
 export type {
+	ConversationReadPush,
 	MessageNotification,
 	NotificationContent,
 	NotificationKind,
@@ -403,7 +404,7 @@ export type {
 	NotificationPreferences,
 	UpdateNotificationPreferencesRequest,
 } from "./notifications/notifications.ts";
-export { NOTIFICATION_BODY_MAX } from "./notifications/notifications.ts";
+export { CONVERSATION_READ_PUSH_TYPE, NOTIFICATION_BODY_MAX } from "./notifications/notifications.ts";
 export type {
 	InviteResponse,
 	LedgerEntry,
