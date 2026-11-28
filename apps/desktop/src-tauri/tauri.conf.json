@@ -33,6 +33,7 @@
 				"android-update",
 				"apple-resources",
 				"commerce-browser",
+				"disk-access-settings",
 				"update-testflight"
 			]
 		}
