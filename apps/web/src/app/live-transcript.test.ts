@@ -1,6 +1,6 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import type { MeetingPhoto } from "../lib/meeting-photos.ts";
-import { liveRecordingTimeline, liveTranscriptEntries } from "./live-transcript.ts";
+import { liveRecordingRows, liveRecordingTimeline, liveTranscriptEntries } from "./live-transcript.ts";
 
 const photo = (id: string, elapsedMs: number): MeetingPhoto => ({
 	id,
@@ -54,4 +54,86 @@ test("matching labels do not bridge long pauses or become huge combined paragrap
 		].join("\n"),
 	);
 	expect(liveRecordingTimeline(turns, [])).toEqual(turns);
+});
+
+describe("multi-source rows", () => {
+	const shot = (id: string, serverAtMs: number) => ({ kind: "photo" as const, id, serverAtMs, photo: photo(id, serverAtMs) });
+	const clip = (id: string, serverAtMs: number) => ({
+		kind: "clip" as const,
+		id,
+		serverAtMs,
+		durationMs: 12_000,
+		sourceId: "source-phone",
+	});
+	const line = (id: string, serverAtMs: number, text: string) => ({
+		kind: "message" as const,
+		id,
+		serverAtMs,
+		sender: "owner" as const,
+		text,
+		messageId: `m-${id}`,
+	});
+
+	test("photos, clips and chat interleave with speech by server time", () => {
+		const transcript = liveTranscriptEntries(
+			[
+				"00:00:01.000–00:00:03.000 第1段说话人1：第一段。",
+				"00:00:09.000–00:00:11.000 第1段说话人1：第二段。",
+			].join("\n"),
+		);
+		const rows = liveRecordingRows(transcript, [
+			// Deliberately out of order; the function sorts by server time.
+			line("chat-b", 9_500, "这个数字记下"),
+			shot("photo-1", 4_000),
+			clip("clip-1", 6_000),
+		]);
+		expect(
+			rows.map((row) =>
+				row.kind === "speech"
+					? `speech:${row.text}`
+					: row.kind === "photo"
+						? `photo:${row.item.id}`
+						: row.kind === "clip"
+							? `clip:${row.item.id}`
+							: `message:${row.item.text}`,
+			),
+		).toEqual([
+			"speech:第一段。",
+			"photo:photo-1",
+			"clip:clip-1",
+			"speech:第二段。",
+			"message:这个数字记下",
+		]);
+	});
+
+	test("a photo with no blob is dropped but keeps the rest of the timeline stable", () => {
+		const transcript = liveTranscriptEntries("00:00:01.000–00:00:02.000 第1段说话人1：A.");
+		const rows = liveRecordingRows(transcript, [
+			{ kind: "photo", id: "missing", serverAtMs: 1_500 },
+			shot("shown", 2_500),
+		]);
+		expect(rows.map((row) => (row.kind === "speech" ? row.text : row.kind === "photo" ? row.item.id : "?"))).toEqual([
+			"A.",
+			"shown",
+		]);
+	});
+
+	test("an item before the first sentence comes first; ties keep speech ahead of items", () => {
+		const transcript = liveTranscriptEntries("00:00:05.000–00:00:06.000 第1段说话人1：A.");
+		const rows = liveRecordingRows(transcript, [shot("early", 1_000), shot("tie", 5_000)]);
+		expect(rows.map((row) => (row.kind === "speech" ? "speech" : `photo:${row.item.id}`))).toEqual([
+			"photo:early",
+			"speech",
+			"photo:tie",
+		]);
+	});
+
+	test("speech still merges across same-speaker speech when no item sits between them", () => {
+		const transcript = liveTranscriptEntries(
+			["00:00:01.000–00:00:02.000 第1段说话人1：A.", "00:00:02.100–00:00:03.000 第1段说话人1：B."].join("\n"),
+		);
+		const rows = liveRecordingRows(transcript, []);
+		expect(rows).toHaveLength(1);
+		expect(rows[0]).toMatchObject({ kind: "speech", text: "A. B." });
+	});
 });
