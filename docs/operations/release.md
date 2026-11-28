@@ -50,6 +50,7 @@ process separately.
 | `ios-release.yml`           | Beta release dispatch or dedicated iOS dispatch | TestFlight delivery                                       |
 | `web-deploy.yml`            | Beta release dispatch                           | Beta Web snapshot                                         |
 | `promote-stable.yml`        | Manual dispatch for a verified candidate        | Stable Web, OSS and GitHub Latest                         |
+| `retain-native.yml`         | Successful native publication, beta Web deployment or stable promotion | Prune superseded native release files from OSS |
 | `windows-install-check.yml` | Manual dispatch for a tag                       | Authenticode and clean Windows install/launch             |
 | `auto-release.yml`          | Manual dispatch                                 | No publication                                            |
 
@@ -241,6 +242,16 @@ For the Windows check, the installed executable is named after the Cargo package
   reviewer can instead verify the exact version/build is offered for installation in
   TestFlight as a member of that group. Until one of those checks succeeds, leave the iOS
   update unannounced. Never use a public Release IPA as the fallback install path.
+
+OSS keeps the three newest published stable versions and the two newest native beta versions.
+Stable history comes from published GitHub Releases with the three native installer assets. Beta
+history comes from versioned update manifests for all three targets, including candidates later
+promoted to stable. A platform-only beta stays available while its update manifest points to it.
+Versions in either group share the same package objects. The cleanup also preserves currently
+served update and Web versions, fixed download URLs, and packages whose platform release is still
+publishing. To preview a cleanup, run `retain-native.yml` manually with `apply` left off. Its OSS
+credentials need read, list, and delete access scoped to `yonder-release`. GitHub Release assets are
+available separately for older installers.
 
 Apple references: [build status](https://developer.apple.com/help/app-store-connect/test-a-beta-version/view-build-status-and-metrics/),
 [internal groups](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/),

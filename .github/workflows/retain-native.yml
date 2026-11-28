@@ -1,0 +1,48 @@
+name: Retain native OSS releases
+
+on:
+  workflow_run:
+    workflows: [Desktop Release, Android beta release, Promote stable release, Web beta deploy]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: 实际删除旧版本，留空只预览
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  prune:
+    if: >-
+      github.repository == 'GoYonderTogether/yonder-client' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+        (github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.event == 'workflow_dispatch' &&
+         github.event.workflow_run.head_repository.full_name == github.repository))
+    # Share promotion's group so a candidate cannot be removed while it becomes stable.
+    concurrency:
+      group: stable-release
+      queue: max
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Apply OSS retention
+        env:
+          ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_ID }}
+          ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_SECRET }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLY_RETENTION: ${{ github.event_name == 'workflow_run' || inputs.apply }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [ "$APPLY_RETENTION" = true ]; then args=(--apply); fi
+          node scripts/release/retain-native.mjs "${args[@]}"
