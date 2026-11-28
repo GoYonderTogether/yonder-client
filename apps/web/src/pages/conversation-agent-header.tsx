@@ -1,7 +1,8 @@
 import { conversationBotOwner } from "@yonder/chat-model";
 import { BotName } from "@yonder/feature-members";
 import type { Conversation, ConversationMember, Member } from "@yonder/protocol";
-import { Avatar, cn } from "@yonder/ui-components";
+import { Avatar, cn, IconButton } from "@yonder/ui-components";
+import { Ellipsis } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 export function ConversationAgentHeader({
@@ -89,5 +90,39 @@ export function ConversationAgentStatus({ text }: { text: string }) {
 		<div role="status" className="max-w-full text-center text-caption text-[var(--color-text-secondary)]" title={text}>
 			<span className="line-clamp-2 wrap-anywhere">{text}</span>
 		</div>
+	);
+}
+
+export type ConversationBotSettings = {
+	active: boolean;
+	expanded: boolean;
+	collapsedTabCount: number | undefined;
+	toggle: () => void;
+};
+
+export function ConversationSettingsButton({
+	onOpen,
+	botSettings,
+}: {
+	onOpen: () => void;
+	botSettings: ConversationBotSettings | undefined;
+}) {
+	const { t } = useTranslation();
+	const collapsedTabCount = botSettings?.collapsedTabCount;
+	return (
+		<IconButton
+			aria-label={t("chat.settings")}
+			aria-expanded={botSettings?.expanded}
+			aria-haspopup={botSettings ? undefined : "dialog"}
+			data-detail-reveal={botSettings?.active && !botSettings.expanded ? "" : undefined}
+			className={collapsedTabCount ? "w-auto!" : undefined}
+			title={t("chat.settings")}
+			onClick={onOpen}
+		>
+			<Ellipsis size={20} aria-hidden="true" className={collapsedTabCount ? "ms-[var(--spacing-2)]" : undefined} />
+			{collapsedTabCount ? (
+				<span className="me-[var(--spacing-2)] font-medium text-micro tabular-nums">{collapsedTabCount}</span>
+			) : null}
+		</IconButton>
 	);
 }

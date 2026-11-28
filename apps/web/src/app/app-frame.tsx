@@ -41,7 +41,7 @@ import { eligibleMeetingTarget, openMeetingSource, useMeetingRecordingSurface } 
 import { MessageNotifications } from "./message-notifications.tsx";
 import { PresenceReporter } from "./presence-reporter.tsx";
 import { settingsPagePaths } from "./settings-navigation.ts";
-import { DetailDiscardDialog, memberDetail, useSideStack } from "./side-panel.tsx";
+import { DetailDiscardDialog, useSideStack } from "./side-panel.tsx";
 import { BotPresetOverlay } from "./task-bot-drawer.tsx";
 import { useContactAdded } from "./use-contact-added.ts";
 import { useDetailTabs } from "./use-detail-tabs.ts";
@@ -149,13 +149,6 @@ export function AppFrame() {
 		isDirty,
 		dialog: discardDialog,
 	} = useModelDirtyGuard(layoutMode ?? "mobile", desktop, layers);
-	const openMember = useEffectEvent((memberId: string) => {
-		const member =
-			(memberId === bot?.id ? bot : contacts.data?.items.find((item) => item.id === memberId)) ??
-			conversation?.members.find((item) => item.memberId === memberId);
-		const entry = member ? memberDetail(member, person?.id, bot, contacts.data?.items, conversation?.id) : null;
-		if (entry) layers.open(entry);
-	});
 	/** A deleted Bot's chat leaves the list over the socket; if it is on screen, go back to the list (17 3.1). */
 	const removedConversation = useEffectEvent((conversationId: string) => {
 		layers.removeConversation(conversationId);
@@ -170,9 +163,10 @@ export function AppFrame() {
 			}),
 		[realtime],
 	);
-	const side = useSideStack({
+	const { side, openMember, botSettings } = useSideStack({
 		layers,
 		settings: meOpen,
+		currentConversation: conversation,
 		conversations: conversations.data?.items,
 		personId: person?.id,
 		defaultBot: bot,
@@ -280,6 +274,7 @@ export function AppFrame() {
 							readActive={!meOpen && !sideCover && !preset.drawerOpen}
 							onOpenMeeting={(id) => navigation.open(`/tasks/${encodeURIComponent(id)}`)}
 							onOpenMember={openMember}
+							botSettings={botSettings}
 							onMention={draft.loaded ? (id, name) => mentionInDraft(draft, id, name) : undefined}
 							onOpenGroup={() => {
 								if (conversation?.kind === "group") layers.open({ kind: "group", conversationId: conversation.id });
@@ -327,6 +322,7 @@ export function AppFrame() {
 								contacts={contacts.data?.items}
 								readActive={!meOpen && !sideCover && !preset.drawerOpen}
 								onOpenMember={openMember}
+								botSettings={botSettings}
 								onMention={draft.loaded ? (id, name) => mentionInDraft(draft, id, name) : undefined}
 							/>
 						),

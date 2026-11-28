@@ -7,15 +7,7 @@ import {
 } from "@yonder/chat-model";
 import { exhaustedPools, QuotaLowBanner } from "@yonder/feature-me";
 import type { Conversation, Member } from "@yonder/protocol";
-import {
-	Button,
-	ConversationList,
-	ConversationRow,
-	EmptyState,
-	IconButton,
-	Spinner,
-	UnreadBadge,
-} from "@yonder/ui-components";
+import { Button, ConversationList, ConversationRow, EmptyState, Spinner, UnreadBadge } from "@yonder/ui-components";
 import {
 	type CachedMessage,
 	useActiveBotSubtasks,
@@ -30,14 +22,19 @@ import {
 	useSendMessage,
 } from "@yonder/ui-data";
 import { ConfirmDialog, ListFrame, MAIN_CONVERSATION, PageFrame, useShellChrome } from "@yonder/ui-shell";
-import { ArrowDown, Ellipsis, Mail, MailOpen, Pin, PinOff, Trash2 } from "lucide-react";
+import { ArrowDown, Mail, MailOpen, Pin, PinOff, Trash2 } from "lucide-react";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { isForeground, useForeground } from "../lib/foreground.ts";
 import { BotWaitingBubble } from "./bot-waiting-bubble.tsx";
 import { ChatActions } from "./chat-actions/index.tsx";
-import { ConversationAgentHeader, ConversationAgentStatus } from "./conversation-agent-header.tsx";
+import {
+	ConversationAgentHeader,
+	ConversationAgentStatus,
+	type ConversationBotSettings,
+	ConversationSettingsButton,
+} from "./conversation-agent-header.tsx";
 import {
 	ConversationAvatar,
 	conversationPeer,
@@ -221,6 +218,7 @@ export function ConversationPage({
 	contacts,
 	onOpenMeeting,
 	onOpenMember,
+	botSettings,
 	onOpenGroup,
 	onMention,
 	item,
@@ -232,6 +230,7 @@ export function ConversationPage({
 	contacts?: readonly Member[] | undefined;
 	onOpenMeeting?: (id: string) => void;
 	onOpenMember?: (memberId: string) => void;
+	botSettings?: ConversationBotSettings | undefined;
 	onOpenGroup?: () => void;
 	onMention?: ((memberId: string, displayName: string) => void) | undefined;
 	item?: {
@@ -244,7 +243,7 @@ export function ConversationPage({
 	const { t } = useTranslation();
 	const navigate = useNavigate();
 	const location = useLocation();
-	const { mode } = useShellChrome();
+	const { mode, desktop } = useShellChrome();
 	const openItem = onOpenMeeting ?? (item ? (id: string) => navigate(`/tasks/${encodeURIComponent(id)}`) : undefined);
 	const person = usePerson();
 	const bot = useBot();
@@ -331,7 +330,8 @@ export function ConversationPage({
 				? t("chat.agentStatus.typing")
 				: undefined;
 	const openPeer = peer && onOpenMember ? () => onOpenMember(peer.memberId) : undefined;
-	const openSettings = conversation.kind === "group" ? onOpenGroup : openPeer;
+	const desktopBotSettings = desktop && agent ? botSettings : undefined;
+	const openSettings = conversation.kind === "group" ? onOpenGroup : (desktopBotSettings?.toggle ?? openPeer);
 	const agentHeader =
 		agent && showAgentIdentity ? (
 			<ConversationAgentHeader
@@ -351,6 +351,7 @@ export function ConversationPage({
 			<PageFrame
 				floatingHeader={floatingHeader}
 				conversationHeader
+				showDetailAction={!desktopBotSettings?.active}
 				title={
 					item ? (
 						<div className="flex min-w-0 items-center gap-[var(--spacing-2)]">
@@ -371,14 +372,7 @@ export function ConversationPage({
 					item ? (
 						item.action
 					) : openSettings ? (
-						<IconButton
-							aria-label={t("chat.settings")}
-							aria-haspopup="dialog"
-							title={t("chat.settings")}
-							onClick={openSettings}
-						>
-							<Ellipsis size={20} aria-hidden="true" />
-						</IconButton>
+						<ConversationSettingsButton onOpen={openSettings} botSettings={desktopBotSettings} />
 					) : undefined
 				}
 				width="full"

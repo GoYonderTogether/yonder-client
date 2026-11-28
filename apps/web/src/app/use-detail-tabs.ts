@@ -16,7 +16,7 @@ export type SideEntry =
 	| { kind: "group"; conversationId: string }
 	| { kind: "page"; page: SidePage };
 
-function entryKey(entry: SideEntry): string {
+export function entryKey(entry: SideEntry): string {
 	switch (entry.kind) {
 		case "bot":
 			return `bot:${entry.id}`;
