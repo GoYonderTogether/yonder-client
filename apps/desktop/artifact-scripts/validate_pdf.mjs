@@ -392,4 +392,15 @@ function main() {
 
 import { fileURLToPath } from "node:url";
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+// Compare real paths: a runtime under a symlinked directory (macOS /tmp is /private/tmp) would
+// otherwise never match, and the script would exit 0 without checking anything.
+function isEntry() {
+	if (!process.argv[1]) return false;
+	try {
+		return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+	} catch {
+		return false;
+	}
+}
+
+if (isEntry()) main();
