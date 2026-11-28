@@ -8,6 +8,25 @@ import {
 	type ScrollItem,
 } from "./message-scroll-rules.ts";
 
+function dockSize(scroll: HTMLElement) {
+	const preset = scroll.closest("[data-shell-frame]")?.parentElement?.nextElementSibling;
+	if (preset?.hasAttribute("data-preset-composer"))
+		return { height: preset.getBoundingClientRect().height, overlay: false };
+	const panel = scroll.closest("main");
+	const dock = panel?.hasAttribute("data-mobile-root-surface")
+		? panel.closest(".yonder-chrome")?.querySelector(":scope > [data-mobile-dock-root]")
+		: panel?.querySelector(":scope > :is([data-mobile-dock], [data-native-composer])");
+	const overlay = document.documentElement.dataset.nativeMobile === "true";
+	// On native phones the padding is applied by the dock's own observer. Read the applied inset
+	// so we see the range change on the same frame, even if the dock already changed size earlier.
+	const height = dock
+		? overlay
+			? parseFloat(getComputedStyle(scroll).paddingBottom)
+			: dock.getBoundingClientRect().height
+		: 0;
+	return { height, overlay };
+}
+
 /** Follow the reader's position, never the arrival rate of the response. */
 export function useMessageScroll(
 	conversationId: string | null,
@@ -17,7 +36,8 @@ export function useMessageScroll(
 ) {
 	const bottom = useRef<HTMLDivElement>(null);
 	const follow = useRef(true);
-	const pendingScrollTop = useRef<number | null>(null);
+	const scrollPosition = useRef(0);
+	const retainedSpace = useRef(0);
 	const previous = useRef<{
 		conversationId: string | null;
 		first: string;
@@ -47,20 +67,32 @@ export function useMessageScroll(
 	}, [viewport]);
 	const measure = useCallback((scroll: HTMLElement) => {
 		setAtLatest(isAtEnd(scroll));
-		setAway(isLatestAway(scroll));
+		setAway(isLatestAway(scroll) || (follow.current && !isAtEnd(scroll)));
 	}, []);
-	const scrollToEnd = useCallback((scroll: HTMLElement) => {
-		scroll.scrollTop = scroll.scrollHeight;
-		// WebKit applies a scrollTop against the range it had, so a jump made in the same frame as a
-		// layout change can land short. The next frame settles it, unless the reader took over first.
-		const top = scroll.scrollTop;
-		pendingScrollTop.current = top;
-		requestAnimationFrame(() => {
-			if (!follow.current) return;
-			if (!isAtEnd(scroll)) scroll.scrollTop = scroll.scrollHeight;
-			pendingScrollTop.current = scroll.scrollTop;
-		});
+	const retainSpace = useCallback((scroll: HTMLElement, pixels: number) => {
+		if (retainedSpace.current === pixels) return;
+		retainedSpace.current = pixels;
+		if (pixels) scroll.style.setProperty("--message-scroll-retained-space", `${pixels}px`);
+		else scroll.style.removeProperty("--message-scroll-retained-space");
 	}, []);
+	const writePosition = useCallback((scroll: HTMLElement, top: number) => {
+		scroll.scrollTop = top;
+		scrollPosition.current = scroll.scrollTop;
+	}, []);
+	const scrollToEnd = useCallback(
+		(scroll: HTMLElement) => {
+			retainSpace(scroll, 0);
+			writePosition(scroll, scroll.scrollHeight);
+			// WebKit applies a scrollTop against the range it had, so a jump made in the same frame as a
+			// layout change can land short. The next frame settles it, unless the reader took over first.
+			const { height } = dockSize(scroll);
+			requestAnimationFrame(() => {
+				if (!follow.current || viewport() !== scroll || dockSize(scroll).height !== height) return;
+				if (!isAtEnd(scroll)) writePosition(scroll, scroll.scrollHeight);
+			});
+		},
+		[retainSpace, viewport, writePosition],
+	);
 	const jumpToLatest = useCallback(() => {
 		const scroll = viewport();
 		if (!scroll) return;
@@ -75,20 +107,49 @@ export function useMessageScroll(
 		const scroll = viewport();
 		if (!scroll) return;
 		follow.current = true;
-		pendingScrollTop.current = null;
+		scrollPosition.current = scroll.scrollTop;
 		previous.current = null;
 		setAway(false);
 		setNewCount(0);
+		const log = bottom.current?.parentElement;
+		let dock = dockSize(scroll);
+		let layout: { windowHeight: number; logWidth: number; logHeight: number } | undefined;
+		const naturalEnd = () => Math.max(0, scroll.scrollHeight - scroll.clientHeight - retainedSpace.current);
+		const syncDock = () => {
+			const next = dockSize(scroll);
+			if (next.height === dock.height && next.overlay === dock.overlay) return false;
+			dock = next;
+			const top = scrollPosition.current;
+			// A growing dock can clip the end until the reader scrolls down. When it shrinks, keep
+			// just enough scroll range for the current position to survive the browser's clamp.
+			const range = scroll.scrollHeight - scroll.clientHeight;
+			let reserve = top > 0 ? top - range + retainedSpace.current : 0;
+			if (top > 0 && range <= 0 && log?.parentElement) {
+				// If all messages fit, some of the reserve first fills the flex column's existing gap.
+				const padding =
+					parseFloat(getComputedStyle(scroll).paddingBottom) +
+					parseFloat(getComputedStyle(log.parentElement).paddingBottom);
+				reserve =
+					top + Math.max(0, scroll.getBoundingClientRect().bottom - log.getBoundingClientRect().bottom - padding);
+			}
+			retainSpace(scroll, Math.max(0, Math.ceil(reserve)));
+			if (retainedSpace.current && scroll.scrollTop !== top) writePosition(scroll, top);
+			return true;
+		};
 		const onScroll = () => {
+			// A clamp can dispatch a scroll event before the resize observer runs.
+			const dockChanged = syncDock();
 			const top = scroll.scrollTop;
+			const moved = top !== scrollPosition.current;
+			scrollPosition.current = top;
 			if (previous.current) previous.current.scrollTop = top;
-			// A jump's event can arrive after the dock has already changed the scroll range.
-			if (top !== pendingScrollTop.current) {
+			if (top <= naturalEnd()) retainSpace(scroll, 0);
+			// Both a clamp and its correction may emit events for the same preserved position.
+			if (!dockChanged && moved) {
 				follow.current = isAtEnd(scroll);
 				// Coming back to the end by hand reads everything that arrived while away.
 				if (follow.current) setNewCount(0);
 			}
-			pendingScrollTop.current = null;
 			measure(scroll);
 		};
 		const interrupt = () => {
@@ -102,17 +163,29 @@ export function useMessageScroll(
 		scroll.addEventListener("touchmove", interrupt, { passive: true });
 		scroll.addEventListener("pointerdown", interrupt, { passive: true });
 		scroll.addEventListener("keydown", onKeyDown);
-		// The native dock changes the scroller's padding even when its outer size stays fixed.
 		const observer = new ResizeObserver(() => {
+			syncDock();
+			const next = {
+				windowHeight: scroll.clientHeight + (dock.overlay ? 0 : dock.height),
+				logWidth: log?.offsetWidth ?? 0,
+				logHeight: log?.offsetHeight ?? 0,
+			};
+			const contentResized =
+				!layout ||
+				Math.abs(next.windowHeight - layout.windowHeight) > 1 ||
+				next.logWidth !== layout.logWidth ||
+				next.logHeight !== layout.logHeight;
+			layout = next;
+			if (contentResized && follow.current) scrollToEnd(scroll);
+			else if (scroll.scrollTop <= naturalEnd()) retainSpace(scroll, 0);
 			if (previous.current) {
-				previous.current.height = scroll.scrollHeight;
+				previous.current.height = scroll.scrollHeight - retainedSpace.current;
 				previous.current.firstOffset = offsetOfMessage(scroll, previous.current.first);
 			}
-			if (follow.current) scrollToEnd(scroll);
 			measure(scroll);
 		});
 		observer.observe(scroll);
-		if (bottom.current?.parentElement) observer.observe(bottom.current.parentElement);
+		if (log) observer.observe(log);
 		const intersection =
 			typeof IntersectionObserver === "undefined"
 				? null
@@ -123,13 +196,14 @@ export function useMessageScroll(
 		return () => {
 			observer.disconnect();
 			intersection?.disconnect();
+			retainSpace(scroll, 0);
 			scroll.removeEventListener("scroll", onScroll);
 			scroll.removeEventListener("wheel", interrupt);
 			scroll.removeEventListener("touchmove", interrupt);
 			scroll.removeEventListener("pointerdown", interrupt);
 			scroll.removeEventListener("keydown", onKeyDown);
 		};
-	}, [conversationId, hasItems, measure, offsetOfMessage, scrollToEnd, viewport]);
+	}, [conversationId, hasItems, measure, offsetOfMessage, retainSpace, scrollToEnd, viewport, writePosition]);
 
 	useLayoutEffect(() => {
 		const scroll = viewport();
@@ -150,9 +224,9 @@ export function useMessageScroll(
 			// Anchor to the old first message so a simultaneous live reply below it doesn't count.
 			const currentOffset = offsetOfMessage(scroll, old.first);
 			if (old.firstOffset !== undefined && currentOffset !== undefined) {
-				scroll.scrollTop = old.scrollTop + currentOffset - old.firstOffset;
+				writePosition(scroll, old.scrollTop + currentOffset - old.firstOffset);
 			} else if (old.last === last) {
-				scroll.scrollTop += scroll.scrollHeight - old.height;
+				writePosition(scroll, scroll.scrollTop + scroll.scrollHeight - retainedSpace.current - old.height);
 			}
 			if (old.last !== last) setNewCount((count) => count + appendedSince(items, old.last));
 		} else if (old?.conversationId === conversationId && old.last !== last) {
@@ -163,11 +237,11 @@ export function useMessageScroll(
 			conversationId,
 			first,
 			last,
-			height: scroll.scrollHeight,
+			height: scroll.scrollHeight - retainedSpace.current,
 			scrollTop: scroll.scrollTop,
 			firstOffset: offsetOfMessage(scroll, first),
 		};
-	}, [conversationId, items, measure, offsetOfMessage, scrollToEnd, selfId, viewport]);
+	}, [conversationId, items, measure, offsetOfMessage, scrollToEnd, selfId, viewport, writePosition]);
 
 	useLayoutEffect(() => {
 		const scroll = viewport();

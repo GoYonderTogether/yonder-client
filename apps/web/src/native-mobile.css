@@ -140,6 +140,15 @@ html[data-native-mobile="true"] [data-floating-frame-header]::before {
 	display: none;
 }
 
+[data-layout-mode]:not([data-layout-mode="mobile"]) [data-conversation-scroll] {
+	scrollbar-gutter: stable;
+}
+
+[data-conversation-scroll] > :first-child::after {
+	content: "";
+	flex: 0 0 var(--message-scroll-retained-space, 0px);
+}
+
 html[data-native-mobile="true"] [data-frame-scroll] {
 	padding-top: var(--frame-header-height, calc(var(--safe-area-top) + var(--titlebar-height)));
 	padding-bottom: calc(var(--native-dock-height, var(--safe-area-bottom)) + var(--spacing-6));
