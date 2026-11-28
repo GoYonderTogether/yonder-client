@@ -97,6 +97,22 @@ fn preview_hash(value: &Value) -> Result<&str, &'static str> {
         .ok_or("path_invalid")
 }
 
+/// Who may have a file's bytes: a read-only `local-files` grant for both operations, and a whole-
+/// device `computer-control` grant for `asset_original` only. That is how a file the Bot made on this
+/// computer comes back into the chat (`computer_files_send`); it needs a grant that already lets the
+/// Bot read or run things here, and the preview browser stays a `local-files` feature.
+fn original_allowed(grant: &Grant, operation: &str) -> bool {
+    match grant.connector_id.as_str() {
+        "local-files" => !grant.capabilities.file_tools,
+        "computer-control" => {
+            operation == "asset_original"
+                && grant.scope == "device"
+                && (grant.capabilities.file_tools || grant.capabilities.terminal)
+        }
+        _ => false,
+    }
+}
+
 pub(super) fn execute(
     grant: &Grant,
     operation: &str,
@@ -106,7 +122,7 @@ pub(super) fn execute(
     expires: u64,
 ) -> Result<Vec<u8>, &'static str> {
     check(cancelled, expires)?;
-    if grant.connector_id != "local-files" || grant.capabilities.file_tools {
+    if !original_allowed(grant, operation) {
         return Err("permission_denied");
     }
     let preview = operation == "file_preview";
@@ -240,6 +256,61 @@ mod tests {
             serde_json::from_slice(&packet[4..4 + length]).unwrap(),
             &packet[4 + length..],
         )
+    }
+
+    fn device_grant(connector: &str, scope: &str, file_tools: bool, terminal: bool) -> Grant {
+        Grant {
+            root: std::path::PathBuf::from("/"),
+            owner_id: "owner".into(),
+            device_id: "device".into(),
+            connection_id: "connection".into(),
+            connector_id: connector.into(),
+            scope: scope.into(),
+            capabilities: Capabilities {
+                file_tools,
+                terminal,
+                ..Capabilities::default()
+            },
+            revision: 1,
+        }
+    }
+
+    #[test]
+    fn computer_control_hands_back_an_original_but_does_not_serve_the_preview_browser() {
+        let file = std::env::temp_dir().join(format!(
+            "yonder-send-original-{}-{}.txt",
+            std::process::id(),
+            now_ms()
+        ));
+        fs::write(&file, b"made on this computer").unwrap();
+        let path = file.canonicalize().unwrap();
+        let path = path.to_str().unwrap();
+        let ask = |grant: &Grant, operation: &str| {
+            execute(
+                grant,
+                operation,
+                path,
+                &json!({}),
+                &AtomicBool::new(false),
+                now_ms() + 5000,
+            )
+        };
+        for (file_tools, terminal) in [(true, false), (false, true), (true, true)] {
+            let grant = device_grant("computer-control", "device", file_tools, terminal);
+            let raw = ask(&grant, "asset_original").unwrap();
+            assert_eq!(unpack(&raw).1, b"made on this computer");
+            assert_eq!(ask(&grant, "file_preview"), Err("permission_denied"));
+        }
+        // A grant that can neither change files nor run commands is not a reason to hand bytes out.
+        let idle = device_grant("computer-control", "device", false, false);
+        assert_eq!(ask(&idle, "asset_original"), Err("permission_denied"));
+        // A folder grant of `computer-control` does not exist, and would not be served either.
+        let folder = device_grant("computer-control", "folder", true, false);
+        assert_eq!(ask(&folder, "asset_original"), Err("permission_denied"));
+        // Another connector never gets here.
+        let other = device_grant("apple-notes", "device", false, false);
+        assert_eq!(ask(&other, "asset_original"), Err("permission_denied"));
+        fs::remove_file(file).unwrap();
     }
 
     #[test]
