@@ -58,6 +58,17 @@ test("shell wrapper is POSIX sh, follows symlinks and forwards the exit code", (
 	assert.match(r.stdout, /FAIL pdf readable/);
 });
 
+test("it runs, and fails, when started through a symlinked directory (macOS /tmp is /private/tmp)", () => {
+	const real = tmpdir("real-");
+	const link = path.join(tmpdir("links-"), "scripts");
+	fs.symlinkSync(ROOT, link);
+	assert.notEqual(fs.realpathSync(link), link);
+	// A missing PDF must fail (exit 1) and say so; a script that never reached main() would exit 0 silently.
+	const r = run(NODE, [path.join(link, "validate_pdf.mjs"), path.join(real, "missing.pdf")], {});
+	assert.equal(r.status, 1);
+	assert.match(r.stdout, /FAIL pdf readable/);
+});
+
 test("real PDF + html: all checks pass, one valid PNG per page, non-blank", real, () => {
 	const p = buildPdf();
 	const out = path.join(p.dir, ".src", "validate");
