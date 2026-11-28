@@ -11,6 +11,11 @@ export const notificationsEn = {
 	showContent: "Show message content",
 	showContentDescription: "Off shows only that something arrived.",
 	contentFailed: "Could not save this setting. Try again.",
+	soundTitle: "Sound",
+	soundFooter:
+		"Plays with a notification shown while Yonder is not in front. A notification that is not shown makes no sound.",
+	sound: "Play a sound",
+	soundDescription: "This computer only.",
 };
 
 export const notificationsZhCN = {
@@ -26,4 +31,8 @@ export const notificationsZhCN = {
 	showContent: "显示消息内容",
 	showContentDescription: "关闭后只提示收到消息，不显示内容。",
 	contentFailed: "无法保存这个设置，请重试。",
+	soundTitle: "提示音",
+	soundFooter: "只在 Yonder 不在前台、弹出系统通知时播放；没有弹出的通知不会响。",
+	sound: "播放提示音",
+	soundDescription: "仅这台电脑。",
 };
