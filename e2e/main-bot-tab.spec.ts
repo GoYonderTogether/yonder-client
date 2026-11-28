@@ -54,7 +54,11 @@ test("the first phone tab opens the existing primary chat and truncates only the
 	await expect(primaryBadge).toHaveText("1");
 	await expect(mutedBadge).toBeVisible();
 	await expect(mutedBadge.locator(".sr-only")).toHaveText("3 条未读消息");
-	await expect(messagesTab.getByRole("img", { name: /未读消息/ })).toHaveCount(0);
+	// Only a muted chat has unread messages (the main Bot has its own tab): the Messages tab shows a dot, no number.
+	const mutedDot = messagesTab.getByRole("img", { name: "免打扰会话中有未读消息" });
+	await expect(mutedDot).toBeVisible();
+	await expect(mutedDot).toHaveText("免打扰会话中有未读消息");
+	await expect(mutedDot).toHaveClass(/size-\[var\(--spacing-2\)\]/);
 	await page.screenshot({ path: testInfo.outputPath("phone-unread-dots.png") });
 
 	const read = page.waitForRequest((request) => request.url().endsWith(`/conversations/${conversation.id}/read`));

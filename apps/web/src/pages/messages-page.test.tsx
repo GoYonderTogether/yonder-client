@@ -12,6 +12,8 @@ const data = vi.hoisted(() => ({
 	mode: "desktop" as const as "desktop" | "mobile",
 	pin: vi.fn(),
 	remove: vi.fn(),
+	markRead: vi.fn(),
+	markUnread: vi.fn(),
 }));
 vi.mock("@yonder/ui-shell", async (original) => ({
 	...(await original<typeof import("@yonder/ui-shell")>()),
@@ -25,6 +27,8 @@ vi.mock("@yonder/ui-data", async (original) => ({
 	useConversationListActions: () => ({
 		pin: { mutate: data.pin },
 		remove: { mutate: data.remove, reset: vi.fn() },
+		markRead: { mutate: data.markRead, isPending: false, isError: false },
+		markUnread: { mutate: data.markUnread, isPending: false, isError: false },
 	}),
 	useMessages: () => ({ data: { pages: [] } }),
 	useQuota: () => ({ data: undefined }),
@@ -131,4 +135,52 @@ test("mobile Messages omits only the primary Bot row; desktop retains it", () =>
 	data.mode = "desktop";
 	view.rerender(localised(<MessagesList {...props} />));
 	expect(screen.getByRole("button", { name: /Primary Bot/u })).toBeInTheDocument();
+});
+
+test("the row menu marks an unread chat read and a read chat unread; a muted chat shows a dot, not a number", () => {
+	data.items = [
+		{ ...visitRow("open"), id: "unread", title: "Unread chat", visit: null, unreadCount: 3 },
+		{
+			...visitRow("open"),
+			id: "read",
+			title: "Read chat",
+			visit: null,
+			lastMessage: { body: "hi", senderKind: "person", createdAt: "2026-11-29T01:00:00.000Z" },
+		},
+		{ ...visitRow("open"), id: "quiet", title: "Quiet chat", visit: null, unreadCount: 5, muted: true },
+	];
+	render(localised(<MessagesList current={null} onOpen={vi.fn()} />));
+	fireEvent.contextMenu(screen.getByRole("button", { name: /Unread chat/ }));
+	expect(screen.queryByRole("menuitem", { name: "Mark as unread" })).not.toBeInTheDocument();
+	fireEvent.click(screen.getByRole("menuitem", { name: "Mark as read" }));
+	expect(data.markRead).toHaveBeenCalledWith("unread");
+	fireEvent.contextMenu(screen.getByRole("button", { name: /Read chat/ }));
+	fireEvent.click(screen.getByRole("menuitem", { name: "Mark as unread" }));
+	expect(data.markUnread).toHaveBeenCalledWith("read");
+	expect(screen.getByRole("button", { name: /Unread chat/ })).toHaveTextContent("3");
+	const quiet = within(screen.getByRole("button", { name: /Quiet chat/ })).getByRole("img", { name: /5 unread/ });
+	expect(quiet).toHaveClass("size-[var(--spacing-2)]");
+	expect(quiet.firstElementChild).toHaveClass("sr-only");
+});
+
+test("an unread mention marks the row, muted or not, and stops once nothing is unread", () => {
+	const chat = (id: string, extra: Partial<Conversation>): Conversation => ({
+		...visitRow("open"),
+		id,
+		title: id,
+		visit: null,
+		lastMessage: { body: "ping", senderKind: "person", createdAt: "2026-11-29T01:00:00.000Z" },
+		...extra,
+	});
+	data.items = [
+		chat("Loud", { unreadCount: 2, unreadMention: true }),
+		chat("Quiet", { unreadCount: 2, unreadMention: true, muted: true }),
+		chat("Plain", { unreadCount: 2 }),
+		chat("Stale", { unreadCount: 0, unreadMention: true }),
+	];
+	render(localised(<MessagesList current={null} onOpen={vi.fn()} />));
+	for (const name of ["Loud", "Quiet"])
+		expect(screen.getByRole("button", { name: new RegExp(name) })).toHaveTextContent("[Mentioned you]");
+	for (const name of ["Plain", "Stale"])
+		expect(screen.getByRole("button", { name: new RegExp(name) })).not.toHaveTextContent("[Mentioned you]");
 });

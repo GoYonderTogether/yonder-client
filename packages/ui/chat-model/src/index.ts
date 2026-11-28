@@ -117,6 +117,30 @@ export function newestReadableMessage(
 }
 
 /**
+ * The one read rule of the web and the mini program: an open chat that is in front, with its list
+ * fully fetched, is read up to its newest readable message wherever the reader has scrolled. Messages
+ * that arrive while the reader is up in history are announced by the chat's own 「N 条新消息」 control,
+ * not by a red dot. Returns the message to mark read, or undefined when nothing should be sent.
+ */
+export function messageToMarkRead(input: {
+	/** The chat is open and not covered by another view. */
+	active: boolean;
+	/** The window has focus (desktop and web) or the app is in front (phone). */
+	foreground: boolean;
+	/** The list was fetched after this view opened and no fetch is running, so the newest message is known. */
+	loaded: boolean;
+	/** The conversation has something unread for this viewer. */
+	unread: boolean;
+	personId: string | undefined;
+	items: readonly Message[] | undefined;
+	support?: MessageCapabilities;
+}): string | undefined {
+	const { active, foreground, loaded, unread, personId, items, support } = input;
+	if (!active || !foreground || !loaded || !unread || !personId || !items?.length) return undefined;
+	return newestReadableMessage(items, personId, support);
+}
+
+/**
  * `repeats` maps a failed reply's id to how many identical failures in a row it stands for (2 or
  * more). The server folds the Bot's own history by the same rule (server docs/architecture.md「系统行」).
  */

@@ -20,7 +20,8 @@ export interface RailProps {
 	/** Sits right above the settings button. */
 	inviteAction?: ReactNode;
 	titlebarInset: boolean;
-	messagesUnread?: { count: number; label: string } | undefined;
+	/** `count` is shown as a number; with no count, `dot` shows a plain dot. */
+	messagesUnread?: { count: number; dot?: boolean; label: string } | undefined;
 }
 
 /** The 52px traffic-light row belongs to the rail; the avatar is above the tabs. */
@@ -73,7 +74,8 @@ export function Rail({
 				{TABS.map((tab) => {
 					const Icon = TAB_ICONS[tab];
 					const selected = tab === current && !meOpen;
-					const unread = tab === "messages" && messagesUnread?.count ? messagesUnread : undefined;
+					const unread =
+						tab === "messages" && (messagesUnread?.count || messagesUnread?.dot) ? messagesUnread : undefined;
 					return (
 						<li key={tab}>
 							<button
@@ -93,12 +95,17 @@ export function Rail({
 								<span className="relative">
 									<Icon className="icon-scaled" size={22} selected={selected} />
 									{unread ? (
-										<UnreadBadge
-											{...unread}
-											id={badgeId}
-											dot
-											className="absolute -end-[var(--spacing-2)] -top-[var(--spacing-1)]"
-										/>
+										<>
+											<span id={badgeId} className="sr-only">
+												{unread.label}
+											</span>
+											<UnreadBadge
+												count={unread.count || 1}
+												label={unread.label}
+												dot={!unread.count}
+												className="absolute -end-[var(--spacing-2)] -top-[var(--spacing-1)]"
+											/>
+										</>
 									) : null}
 								</span>
 								<span className="text-[length:var(--text-tab)] font-medium leading-[var(--text-tab--line-height)]">
