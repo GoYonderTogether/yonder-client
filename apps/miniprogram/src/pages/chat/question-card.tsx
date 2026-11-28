@@ -223,7 +223,6 @@ export function QuestionMessageCard({
 			label={question.question}
 			title={question.question}
 			detail={pending ? question.description : undefined}
-			glyph={<Text ariaHidden>?</Text>}
 			marker={marker ? <Text ariaRole={seconds ? "timer" : undefined}>{marker}</Text> : undefined}
 		>
 			{pending ? (

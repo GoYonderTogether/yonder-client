@@ -3,8 +3,6 @@ import { InteractionCard, InteractionCardActions, useQuestionCountdown } from "@
 import type { Attachment, QuestionCard as QuestionCardView } from "@yonder/protocol";
 import { Button, InlineError, LoadingRow } from "@yonder/ui-components";
 import { useQuestionCardAction } from "@yonder/ui-data";
-import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
-import { ListChecks, MessageCircleQuestionMark } from "lucide-react";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { QuestionCardAnswers, QuestionCardFields } from "./question-card-fields.tsx";
@@ -42,7 +40,6 @@ export function QuestionCard({
 	const multiple = card.questions.length > 1;
 	const last = page === card.questions.length - 1;
 	const late = Boolean(card.deadlineAt && (card.state === "open" || remaining === 0));
-	const Glyph = multiple ? ListChecks : MessageCircleQuestionMark;
 	const disabled = mutation.isPending || !personId;
 	const selected = draft?.answers[question.id] ?? emptyQuestionDraftAnswer;
 	const outgoing = draft ? questionDraftAnswers(card.questions, draft) : [];
@@ -84,7 +81,6 @@ export function QuestionCard({
 			label={question.question}
 			title={question.question}
 			detail={settled ? undefined : question.description}
-			glyph={<Glyph aria-hidden size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} />}
 			marker={(multiple && !settled) || time ? marker : undefined}
 		>
 			{settled ? (

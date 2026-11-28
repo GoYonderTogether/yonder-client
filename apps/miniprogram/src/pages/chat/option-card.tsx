@@ -76,7 +76,6 @@ export function MessageOptions({
 			as={ChatView}
 			label={question ?? undefined}
 			title={question?.trim() ? <MessageBody body={question} /> : null}
-			glyph={<Text ariaHidden>?</Text>}
 		>
 			{preview ? (
 				previewLines ? (

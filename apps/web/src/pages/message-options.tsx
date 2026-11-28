@@ -1,7 +1,7 @@
 import { InteractionCard } from "@yonder/chat-presentation";
 import type { Attachment } from "@yonder/protocol";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
-import { Check, ChevronRight, MessageCircleQuestionMark } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ensureDisplayBlob } from "../lib/image-display.ts";
@@ -76,11 +76,7 @@ export function MessageOptions({
 			className="w-full max-w-[var(--width-form)]"
 			aria-label={hasQuestion ? (question ?? undefined) : undefined}
 		>
-			<InteractionCard
-				as="div"
-				title={hasQuestion && question ? <MessageContent body={question} /> : null}
-				glyph={<MessageCircleQuestionMark aria-hidden size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} />}
-			>
+			<InteractionCard as="div" title={hasQuestion && question ? <MessageContent body={question} /> : null}>
 				{preview ? (
 					<div className="message-option-card-preview">
 						<MessageContent body={preview} />

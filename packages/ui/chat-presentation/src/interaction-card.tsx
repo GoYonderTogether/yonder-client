@@ -13,7 +13,7 @@ export function InteractionCard({
 	as: ChatHost;
 	title: ReactNode;
 	detail?: ReactNode;
-	glyph: ReactNode;
+	glyph?: ReactNode;
 	marker?: ReactNode;
 	label?: string;
 	children: ReactNode;
@@ -23,7 +23,7 @@ export function InteractionCard({
 	return (
 		<Element className="interaction-card" data-interaction-card {...accessibility}>
 			<Element className="interaction-card-header">
-				<Element className="interaction-card-glyph">{glyph}</Element>
+				{glyph ? <Element className="interaction-card-glyph">{glyph}</Element> : null}
 				<Element className="interaction-card-heading">
 					<Element className="interaction-card-title-row">
 						<Element className="interaction-card-title">{title}</Element>
