@@ -1,4 +1,6 @@
 import { createContext, type ReactNode, useContext, useEffect } from "react";
+import { isDesktopShell } from "../lib/platform.ts";
+import { publishTrayRecording } from "../lib/tray-bridge.ts";
 import { useMeetingRecordingSurface } from "./meeting-recording-surface.tsx";
 import type { DetailTabs } from "./use-detail-tabs.ts";
 import { useMediaQuery } from "./use-media-query.ts";
@@ -73,5 +75,57 @@ export function useRecordingInFrame({
 		onSendMessage,
 	});
 	useRecordingSidePage(layers, Boolean(surface.panel));
+	useRecordingSystemStatus(session);
 	return { surface };
+}
+
+/**
+ * Mirrors the active recording into the two system entry points a browser or the desktop shell can
+ * offer: the page title's `● mm:ss` prefix and the macOS menu-bar title / tray panel card. Both read
+ * the same seconds so they never disagree, and both clear when the recording ends, pauses, or the
+ * frame goes away. iOS Live Activities and Android Live Updates are the native apps' job.
+ */
+// Kept beside the hook so the page title and the tray read the same `mm:ss` / `h:mm:ss` text as the
+// menu bar; the panel uses the fuller `recordingDuration` from the meetings package.
+function shortDuration(ms: number): string {
+	const total = Math.floor(Math.max(0, ms) / 1000);
+	const hours = Math.floor(total / 3600);
+	const minutes = Math.floor((total % 3600) / 60);
+	const seconds = total % 60;
+	const pad = (value: number) => String(value).padStart(2, "0");
+	return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${pad(minutes)}:${pad(seconds)}`;
+}
+
+function useRecordingSystemStatus(session: Parameters<typeof useMeetingRecordingSurface>[2]) {
+	const { recorder } = session;
+	const active = recorder.state.recordings.find((recording) => recording.id === recorder.state.activeId);
+	const activeId = active?.id;
+	const elapsedMs = active?.durationMs;
+	const paused = Boolean(recorder.state.paused);
+	const running = Boolean(activeId) && !paused;
+
+	// One effect owns the title. It restores the page's own title on pause, end, or unmount.
+	useEffect(() => {
+		if (!activeId || elapsedMs === undefined || !running) return;
+		const original = document.title;
+		const update = () => {
+			document.title = `● ${shortDuration(elapsedMs)} ${original}`;
+		};
+		update();
+		return () => {
+			document.title = original;
+		};
+	}, [activeId, elapsedMs, running]);
+
+	// The tray only exists in the desktop shell; elsewhere the publish is a no-op.
+	useEffect(() => {
+		if (!isDesktopShell()) return;
+		if (!activeId || elapsedMs === undefined) {
+			publishTrayRecording(null);
+			return;
+		}
+		publishTrayRecording({ active: true, paused, elapsedMs });
+	}, [activeId, elapsedMs, paused]);
+
+	useEffect(() => () => publishTrayRecording(null), []);
 }

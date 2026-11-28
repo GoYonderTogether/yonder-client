@@ -17,6 +17,62 @@ const PANEL_SIZE: (f64, f64) = (360.0, 300.0);
 #[derive(Default)]
 pub struct TrayState {
     activity: Mutex<serde_json::Value>,
+    /// The title currently written to the tray, so a per-second elapsed update only calls the
+    /// platform when the visible text actually changes.
+    recording_title: Mutex<Option<String>>,
+}
+
+/// `● mm:ss`, or `● h:mm:ss` past an hour — the menu bar shows whatever the platform allows.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn short_duration(ms: u64) -> String {
+    let total = ms / 1000;
+    let (hours, minutes, seconds) = (total / 3600, (total % 3600) / 60, total % 60);
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{seconds:02}")
+    } else {
+        format!("{minutes:02}:{seconds:02}")
+    }
+}
+
+/// The recording title the tray should show now, or `None` when nothing is recording or it is paused.
+/// A missing or explicitly null `recording` field — the default from older publishers — means no recording.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn recording_title(activity: &serde_json::Value) -> Option<String> {
+    let recording = activity.get("recording")?;
+    if recording.get("active").and_then(serde_json::Value::as_bool) != Some(true) {
+        return None;
+    }
+    // A paused recording keeps its card in the panel but leaves the menu bar, matching the page title.
+    if recording.get("paused").and_then(serde_json::Value::as_bool) == Some(true) {
+        return None;
+    }
+    let elapsed = recording
+        .get("elapsedMs")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(0);
+    Some(format!("● {}", short_duration(elapsed)))
+}
+
+/// macOS shows the title beside the icon; Windows has no tray title, so the same text goes in the
+/// tooltip. Only call the platform when the text changed — the elapsed time ticks every second.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn apply_recording_title(state: &TrayState, app: &AppHandle, title: Option<String>) {
+    let Ok(mut current) = state.recording_title.lock() else {
+        return;
+    };
+    if *current == title {
+        return;
+    }
+    let Some(tray) = app.tray_by_id(TRAY) else {
+        return;
+    };
+    #[cfg(target_os = "macos")]
+    let result = tray.set_title(title.as_deref());
+    #[cfg(target_os = "windows")]
+    let result = tray.set_tooltip(title.clone().or_else(|| Some("Yonder".to_string())));
+    if result.is_ok() {
+        *current = title;
+    }
 }
 
 fn allowed(window: &WebviewWindow, label: &str) -> Result<(), String> {
@@ -61,6 +117,23 @@ fn windows_requires_explicit_close_to_tray() {
     assert_eq!(resolve_close_behavior(Some("quit"), true), "quit");
 }
 
+#[cfg(all(test, any(target_os = "macos", target_os = "windows")))]
+#[test]
+fn recording_title_is_short_and_clears_when_not_active() {
+    assert_eq!(short_duration(0), "00:00");
+    assert_eq!(short_duration(63_000), "01:03");
+    assert_eq!(short_duration(3_600_000), "1:00:00");
+    assert_eq!(short_duration(3_723_000), "1:02:03");
+    let active = serde_json::json!({ "recording": { "active": true, "paused": false, "elapsedMs": 183_000 } });
+    assert_eq!(recording_title(&active).as_deref(), Some("● 03:03"));
+    let paused = serde_json::json!({ "recording": { "active": true, "paused": true, "elapsedMs": 5_000 } });
+    assert_eq!(recording_title(&paused), None);
+    let ended = serde_json::json!({ "recording": { "active": false, "paused": false, "elapsedMs": 5_000 } });
+    assert_eq!(recording_title(&ended), None);
+    assert_eq!(recording_title(&serde_json::json!({ "groups": [] })), None);
+    assert_eq!(recording_title(&serde_json::json!({ "recording": null })), None);
+}
+
 #[tauri::command]
 pub fn get_desktop_close_behavior(window: WebviewWindow) -> Result<&'static str, String> {
     allowed(&window, MAIN)?;
@@ -94,7 +167,11 @@ pub fn tray_publish_activity(
     allowed(&window, MAIN)?;
     let app = window.app_handle();
     let state = app.state::<TrayState>();
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    let title = recording_title(&activity);
     *state.activity.lock().map_err(error)? = activity;
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    apply_recording_title(&state, app, title);
     // Notify only this webview without exposing other windows' events or interpolating data.
     if let Some(panel) = app.get_webview_window(PANEL) {
         panel.eval("window.dispatchEvent(new Event('yonder-tray-activity'))").map_err(error)?;

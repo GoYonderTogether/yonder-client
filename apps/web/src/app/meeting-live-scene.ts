@@ -7,28 +7,21 @@ import type {
 	Message,
 } from "@yonder/protocol";
 import { type Endpoints, keys, useApi, useData, useDataQueryClient } from "@yonder/ui-data";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { type LiveTimelineItem, liveTranscriptEntries } from "./live-transcript.ts";
 
 /** Polling cadence, used only as a fallback while the realtime socket is down (DESIGN 4.2). */
 const REFRESH_MS = 2000;
 
 /**
- * One stable cache key for the live scene. It is a module constant, not a fresh `keys...()` per
- * render, so the effects below do not re-run every time this hook renders; the realtime writers
- * patch this same key.
- */
-const LIVE_SCENE_KEY = keys.meetings.liveScene();
-
-/**
- * The account's recording in progress for one conversation, read from
+ * The account's recording in progress, wherever it started, read from
  * `GET /v1/meetings/live/current` (DESIGN 4.2). The cache is the source of truth: this hook reads it
  * once, and the realtime events (`meeting.live.state/source/item`) patch it in place, so a pause on
  * one device shows on another within a second. While the socket is down, a 2 s poll keeps the
  * reader current until it returns. A failed read stays silent: the capsule simply does not appear
  * (real failure text is Phase C's job).
  */
-export function useMeetingLiveScene(conversationId: string | undefined) {
+export function useMeetingLiveScene(accountId: string | undefined) {
 	const api = useApi();
 	const queryClient = useDataQueryClient();
 	const { realtime } = useData();
@@ -39,12 +32,15 @@ export function useMeetingLiveScene(conversationId: string | undefined) {
 	);
 	const [scene, setScene] = useState<MeetingLiveCurrent | null>(null);
 	const active = useRef(true);
-	const cacheKey = LIVE_SCENE_KEY;
+	// One stable key for the account, which the realtime writers patch; memoized so the effects below
+	// do not re-run on every render.
+	const cacheKey = useMemo(() => keys.meetings.liveScene(), []);
 
-	// One read on open (and whenever the conversation changes); the events carry the rest.
+	// One read when the account is known; the events carry the rest. The recording belongs to the
+	// account, so every tab and every conversation shows it (FLOATING-LAYER 2.1).
 	useEffect(() => {
 		active.current = true;
-		if (!conversationId) {
+		if (!accountId) {
 			queryClient.setQueryData<MeetingLiveCurrent | null>(cacheKey, null);
 			return;
 		}
@@ -53,7 +49,7 @@ export function useMeetingLiveScene(conversationId: string | undefined) {
 			try {
 				const body = await api.currentLiveMeeting(controller.signal);
 				if (!active.current || controller.signal.aborted) return;
-				const next = body?.live && body.live.conversationId === conversationId ? body.live : null;
+				const next = body?.live ?? null;
 				queryClient.setQueryData<MeetingLiveCurrent | null>(cacheKey, next);
 			} catch {
 				// Offline or the server has no live endpoint yet: no scene, and the local recorder's own
@@ -64,19 +60,19 @@ export function useMeetingLiveScene(conversationId: string | undefined) {
 			active.current = false;
 			controller.abort();
 		};
-	}, [conversationId, api, queryClient, cacheKey]);
+	}, [accountId, api, queryClient, cacheKey]);
 
 	// Socket down: poll so a missed event still reaches the reader. The socket, when up, is the only
 	// source, so the panel is never behind a poll it does not need.
 	useEffect(() => {
-		if (!conversationId || socketStatus === "open") return;
+		if (!accountId || socketStatus === "open") return;
 		const controller = new AbortController();
 		const timer = setInterval(() => {
 			void (async () => {
 				try {
 					const body = await api.currentLiveMeeting(controller.signal);
 					if (!active.current || controller.signal.aborted) return;
-					const next = body?.live && body.live.conversationId === conversationId ? body.live : null;
+					const next = body?.live ?? null;
 					queryClient.setQueryData<MeetingLiveCurrent | null>(cacheKey, next);
 				} catch {
 					// Keep the last scene; the next tick tries again.
@@ -87,7 +83,7 @@ export function useMeetingLiveScene(conversationId: string | undefined) {
 			controller.abort();
 			clearInterval(timer);
 		};
-	}, [conversationId, socketStatus, api, queryClient, cacheKey]);
+	}, [accountId, socketStatus, api, queryClient, cacheKey]);
 
 	// Mirror the cache into render state; the realtime writers update this key directly.
 	useEffect(() => {
@@ -99,11 +95,9 @@ export function useMeetingLiveScene(conversationId: string | undefined) {
 		read();
 		const sameKey = (value: readonly unknown[]) =>
 			value.length === cacheKey.length && value.every((part, index) => part === cacheKey[index]);
-		return queryClient
-			.getQueryCache()
-			.subscribe((event) => {
-				if (sameKey(event.query.queryKey)) read();
-			});
+		return queryClient.getQueryCache().subscribe((event) => {
+			if (sameKey(event.query.queryKey)) read();
+		});
 	}, [queryClient, cacheKey]);
 
 	return scene;

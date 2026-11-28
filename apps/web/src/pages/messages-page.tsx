@@ -432,7 +432,7 @@ export function ConversationPage({
 				) : null}
 			</PageFrame>
 			{showLatest || (items?.length && conversation.unreadCount > 0 && !atBottom) ? (
-				<div className="absolute inset-x-0 bottom-[calc(var(--native-dock-height,0px)_+_var(--spacing-4))] flex justify-center pointer-events-none">
+				<div className="absolute inset-x-0 bottom-[calc(var(--native-dock-height,0px)_+_var(--floating-status-height,0px)_+_var(--spacing-4))] flex justify-center pointer-events-none">
 					<Button
 						data-chat-jump-latest
 						{...(newCount > 0 ? {} : { "aria-label": t("chat.jumpToLatest") })}

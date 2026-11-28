@@ -131,6 +131,12 @@ html[data-native-mobile="true"] [data-floating-frame-header]::before {
 	padding-top: var(--spacing-2);
 }
 
+/* The desktop conversation scroller leaves room for the floating layer so the newest message stays
+   above it. The variable defaults to 0, so nothing moves when no layer is showing. */
+[data-conversation-scroll] {
+	scroll-padding-bottom: var(--floating-status-height, 0px);
+}
+
 /* A classic vertical scrollbar would add a one-sided gutter to phone conversations. */
 [data-layout-mode="mobile"] [data-conversation-scroll] {
 	scrollbar-width: none;
@@ -142,9 +148,13 @@ html[data-native-mobile="true"] [data-floating-frame-header]::before {
 
 html[data-native-mobile="true"] [data-frame-scroll] {
 	padding-top: var(--frame-header-height, calc(var(--safe-area-top) + var(--titlebar-height)));
-	padding-bottom: calc(var(--native-dock-height, var(--safe-area-bottom)) + var(--spacing-6));
+	padding-bottom: calc(
+		var(--native-dock-height, var(--safe-area-bottom)) +
+		var(--spacing-6) +
+		var(--floating-status-height, 0px)
+	);
 	scroll-padding-top: var(--frame-header-height);
-	scroll-padding-bottom: var(--native-dock-height, var(--safe-area-bottom));
+	scroll-padding-bottom: calc(var(--native-dock-height, var(--safe-area-bottom)) + var(--floating-status-height, 0px));
 }
 
 html[data-native-mobile="true"] :is([data-mobile-dock], [data-native-composer]) {

@@ -9,7 +9,8 @@ export type TrayActivity = {
 	entries: { id: string; conversationTitle: string; activity: string }[];
 }[];
 
-export type TraySnapshot = { groups: TrayActivity; unattributed: boolean };
+export type TrayRecording = { active: boolean; paused: boolean; elapsedMs: number };
+export type TraySnapshot = { groups: TrayActivity; unattributed: boolean; recording?: TrayRecording | null };
 
 export function isTrayPanel() {
 	return (
@@ -22,6 +23,21 @@ export function isTrayPanel() {
 async function publishTrayActivity(activity: TraySnapshot) {
 	const { invoke } = await import("@tauri-apps/api/core");
 	await invoke("tray_publish_activity", { activity });
+}
+
+// The most recent recording state, merged into every publish so a connector-work update does not
+// drop the menu-bar title. `null` means no recording.
+let recordingState: TrayRecording | null = null;
+
+/**
+ * Report the recording in progress so the menu bar can show `● mm:ss`. Merges into the same serial
+ * queue as connector work, so one `tray_publish_activity` call carries both and the channels cannot
+ * disagree. Pass `null` when the recording ends or pauses.
+ */
+export function publishTrayRecording(state: TrayRecording | null) {
+	if (!isDesktopShell()) return;
+	recordingState = state;
+	reportConnectorWork();
 }
 
 type LocalActivity = {
@@ -85,6 +101,7 @@ function reportConnectorWork() {
 				entries: group.entries.sort((a, b) => a.id.localeCompare(b.id)),
 			})),
 		unattributed,
+		recording: recordingState,
 	};
 	pendingReport = pendingReport.then(() => publishTrayActivity(snapshot)).catch(() => {});
 }

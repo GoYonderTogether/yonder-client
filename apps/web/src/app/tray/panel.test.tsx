@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
-import type { TraySnapshot } from "../../lib/tray-bridge.ts";
+import type { TrayRecording, TraySnapshot } from "../../lib/tray-bridge.ts";
 import { TrayPanel, TrayPanelView } from "./panel.tsx";
 
 const bridge = vi.hoisted(() => ({ observe: vi.fn() }));
@@ -60,10 +60,33 @@ test("a changing activity keeps its existing conversation row in the Bot group",
 	const row = screen.getByRole("listitem");
 	const title = within(row).getByTitle("A work session with a very long title");
 	expect(title).toHaveClass("truncate");
-	expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Bot A");
+	expect(screen.getByRole("heading", { level: 3 })).toHaveTextContent("Bot A");
 	rerender(renderPanel("Searching local files"));
 	expect(screen.getByRole("listitem")).toBe(row);
 	expect(within(row).getByTitle("Searching local files")).toHaveClass("truncate");
+});
+
+test("a recording snapshot adds the recording card; none hides it", () => {
+	const i18n = createI18n("en");
+	const onAction = vi.fn();
+	const renderPanel = (recording: TrayRecording | null) => (
+		<I18nextProvider i18n={i18n}>
+			<TrayPanelView activity={[]} onAction={onAction} recording={recording} />
+		</I18nextProvider>
+	);
+	const { rerender } = render(renderPanel(null));
+	expect(screen.queryByLabelText("Recording")).not.toBeInTheDocument();
+	expect(screen.getByText("No active tasks on this device")).toBeInTheDocument();
+	rerender(renderPanel({ active: true, paused: false, elapsedMs: 63_000 }));
+	expect(screen.getByLabelText("Recording")).toBeInTheDocument();
+	expect(screen.getByText("00:01:03")).toBeInTheDocument();
+	expect(screen.getByText("Recording")).toBeInTheDocument();
+	rerender(renderPanel({ active: true, paused: true, elapsedMs: 5_000 }));
+	expect(screen.getByText("Recording paused")).toBeInTheDocument();
+	fireEvent.click(screen.getByRole("button", { name: "Recording" }));
+	expect(onAction).toHaveBeenCalledWith("open-main");
+	rerender(renderPanel(null));
+	expect(screen.queryByLabelText("Recording")).not.toBeInTheDocument();
 });
 
 test("a successful snapshot clears a previous native read failure", async () => {

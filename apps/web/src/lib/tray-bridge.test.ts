@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import { waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
-import { beginTrayConnectorWork, isTrayPanel, observeTrayActivity, type TraySnapshot } from "./tray-bridge.ts";
+import {
+	beginTrayConnectorWork,
+	isTrayPanel,
+	observeTrayActivity,
+	publishTrayRecording,
+	type TraySnapshot,
+} from "./tray-bridge.ts";
 
 const native = vi.hoisted(() => ({ invoke: vi.fn(), window: { label: "main" } }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: native.invoke }));
@@ -33,6 +39,7 @@ test("publish combines concurrent local work and clears only resolved commands",
 					{ botId: "bot", botName: "Bot", entries: [{ id: "chat", conversationTitle: "Chat", activity: "Report" }] },
 				],
 				unattributed: true,
+				recording: null,
 			},
 		}),
 	);
@@ -44,19 +51,39 @@ test("publish combines concurrent local work and clears only resolved commands",
 					{ botId: "bot", botName: "Bot", entries: [{ id: "chat", conversationTitle: "Chat", activity: "Edit" }] },
 				],
 				unattributed: true,
+				recording: null,
 			},
 		}),
 	);
 	edit.finish();
 	await waitFor(() =>
 		expect(native.invoke).toHaveBeenLastCalledWith("tray_publish_activity", {
-			activity: { groups: [], unattributed: true },
+			activity: { groups: [], unattributed: true, recording: null },
 		}),
 	);
 	other.finish();
 	await waitFor(() =>
 		expect(native.invoke).toHaveBeenLastCalledWith("tray_publish_activity", {
-			activity: { groups: [], unattributed: false },
+			activity: { groups: [], unattributed: false, recording: null },
+		}),
+	);
+});
+
+test("the recording rides the same publish as local work, so neither drops the other", async () => {
+	native.invoke.mockReset();
+	native.invoke.mockResolvedValue(null);
+	publishTrayRecording({ active: true, paused: false, elapsedMs: 63_000 });
+	const work = beginTrayConnectorWork(null);
+	await waitFor(() =>
+		expect(native.invoke).toHaveBeenLastCalledWith("tray_publish_activity", {
+			activity: { groups: [], unattributed: true, recording: { active: true, paused: false, elapsedMs: 63_000 } },
+		}),
+	);
+	work.finish();
+	publishTrayRecording(null);
+	await waitFor(() =>
+		expect(native.invoke).toHaveBeenLastCalledWith("tray_publish_activity", {
+			activity: { groups: [], unattributed: false, recording: null },
 		}),
 	);
 });
