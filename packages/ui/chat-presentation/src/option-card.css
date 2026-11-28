@@ -23,7 +23,7 @@
 }
 
 .message-option-list > * + * {
-	border-top: 1px solid var(--color-border-subtle);
+	margin-block-start: var(--spacing-1);
 }
 
 .message-option-row {
@@ -98,6 +98,11 @@
 
 .message-option-row-chosen .message-option-indicator {
 	color: var(--color-accent-text);
+}
+
+/* Only the chosen answer carries a mark; an unchosen row is just its words. */
+.message-option-row:not(.message-option-row-chosen) .message-option-indicator {
+	display: none;
 }
 
 .message-option-image {
