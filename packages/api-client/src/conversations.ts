@@ -17,6 +17,13 @@ import type {
 } from "@yonder/protocol";
 import type { ApiClient, RequestOptions } from "./client.ts";
 
+/**
+ * The mark-unread route belongs to the server lane (REPORT-A.md was not available when this was
+ * written, so this is the path the task brief fixed). If the server lands on another shape, change it here only.
+ */
+export const conversationUnreadPath = (conversationId: string) =>
+	`/v1/conversations/${encodeURIComponent(conversationId)}/unread`;
+
 /** Conversations, messages, attachments and voice: what the chat view reads and sends. */
 export function conversationEndpoints(client: ApiClient) {
 	return {
@@ -42,6 +49,11 @@ export function conversationEndpoints(client: ApiClient) {
 
 		markConversationRead(conversationId: string, messageId: string): Promise<{ ok: true }> {
 			return client.request(`/v1/conversations/${encodeURIComponent(conversationId)}/read`, { body: { messageId } });
+		},
+
+		/** Moves the read position back one message so the row shows 1. Route shape: conversationUnreadPath. */
+		markConversationUnread(conversationId: string): Promise<{ ok: true; changed: boolean }> {
+			return client.request(conversationUnreadPath(conversationId), { body: {} });
 		},
 
 		setConversationMuted(conversationId: string, muted: boolean): Promise<{ ok: true }> {

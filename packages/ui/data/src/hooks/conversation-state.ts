@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { newestReadableMessage } from "@yonder/chat-model";
 import type { MeResponse } from "@yonder/protocol";
 import { useEffect, useRef } from "react";
 import { keys } from "../query/keys.ts";
@@ -21,6 +22,21 @@ export function useConversationListActions() {
 	return {
 		pin: useMutation({
 			mutationFn: ({ id, pinned }: { id: string; pinned: boolean }) => api.setConversationPinned(id, pinned),
+			onSuccess: refresh,
+		}),
+		markRead: useMutation({
+			// The row carries no message id, so read the newest page without side effects and mark up to its newest message.
+			mutationFn: async (id: string) => {
+				const personId = client.getQueryData<MeResponse>(keys.me())?.member.id;
+				if (!personId) return;
+				const page = await api.messages(id, undefined, { markRead: false });
+				const newest = newestReadableMessage(page.items, personId, { agentCards: true });
+				if (newest) await api.markConversationRead(id, newest);
+			},
+			onSuccess: refresh,
+		}),
+		markUnread: useMutation({
+			mutationFn: (id: string) => api.markConversationUnread(id),
 			onSuccess: refresh,
 		}),
 		remove: useMutation({

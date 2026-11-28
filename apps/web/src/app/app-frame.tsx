@@ -130,7 +130,7 @@ export function AppFrame() {
 	});
 	const { draft, compact } = chat;
 	const primary = primaryConversation(conversations.data?.items, bot?.id);
-	const unreadCount = messageListUnread(conversations.data?.items, primary?.id, phone);
+	const messagesUnread = messageListUnread(conversations.data?.items, primary?.id, phone);
 	const mainBot = tab === "messages" && !visitsRoute && (selection === MAIN_CONVERSATION || selection === primary?.id);
 	const mobileBot = phone && mainBot;
 	const tabs = usePhoneTabs(navigation, phone, mobileBot);
@@ -417,7 +417,12 @@ export function AppFrame() {
 							onSelect: (id) => (meOpen && id === tab ? navigation.back(tabLocation) : tabs.go(tabPath(id))),
 							labels,
 							ariaLabel: t("nav.tabs"),
-							messagesUnread: { count: unreadCount, label: t("messages.unread", { count: unreadCount }) },
+							messagesUnread: {
+								...messagesUnread,
+								label: messagesUnread.count
+									? t("messages.unread", { count: messagesUnread.count })
+									: t("messages.unreadMuted"),
+							},
 							mobileBot: {
 								label: bot?.selectedNickname || bot?.displayName || t("nav.mainBot"),
 								active: mobileBot,

@@ -1,60 +1,44 @@
-import Taro, { useDidHide, useDidShow } from "@tarojs/taro";
-import { newestReadableMessage } from "@yonder/chat-model";
+import { useDidHide, useDidShow } from "@tarojs/taro";
+import { messageToMarkRead } from "@yonder/chat-model";
 import type { Message } from "@yonder/protocol";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../lib/runtime";
 
+/**
+ * A chat page that is in front reads its conversation up to the newest message wherever the reader
+ * has scrolled: the same rule as the web (`messageToMarkRead`). A page still loading never reads.
+ */
 export function useVisibleRead(
 	conversationId: string,
 	personId: string | undefined,
 	items: readonly Message[],
-	readingLatest: boolean,
+	state: { loaded: boolean; unread: boolean },
 ) {
-	const [visible, setVisible] = useState(false);
-	const showing = useRef(false);
-	const [scrollRevision, setScrollRevision] = useState(0);
+	const [foreground, setForeground] = useState(false);
 	const ack = useRef<string>();
-	useDidShow(() => {
-		showing.current = true;
-		setVisible(true);
+	useDidShow(() => setForeground(true));
+	useDidHide(() => setForeground(false));
+	const messageId = messageToMarkRead({
+		active: true,
+		foreground,
+		...state,
+		personId,
+		items,
+		support: { agentCards: true },
 	});
-	useDidHide(() => {
-		showing.current = false;
-		setVisible(false);
-	});
-	const messageId =
-		visible && readingLatest && personId ? newestReadableMessage(items, personId, { agentCards: true }) : undefined;
 	useEffect(() => {
-		void scrollRevision;
 		if (!conversationId || !personId || !messageId) return;
 		const scope = `${personId}:${conversationId}:${messageId}`;
 		if (scope === ack.current) return;
 		let active = true;
-		Taro.nextTick(() => {
-			const query = Taro.createSelectorQuery();
-			query.select(".mini-message-list").boundingClientRect();
-			query.select("#message-end").boundingClientRect();
-			query.exec(([viewport, end]) => {
-				if (
-					!active ||
-					!showing.current ||
-					!viewport?.height ||
-					!end ||
-					end.top < viewport.top ||
-					end.bottom > viewport.bottom + 2
-				)
-					return;
-				void api
-					.markConversationRead(conversationId, messageId)
-					.then(() => {
-						if (active) ack.current = scope;
-					})
-					.catch(() => {});
-			});
-		});
+		void api
+			.markConversationRead(conversationId, messageId)
+			.then(() => {
+				if (active) ack.current = scope;
+			})
+			.catch(() => {});
 		return () => {
 			active = false;
 		};
-	}, [conversationId, personId, messageId, scrollRevision]);
-	return () => setScrollRevision((revision) => revision + 1);
+	}, [conversationId, personId, messageId]);
 }

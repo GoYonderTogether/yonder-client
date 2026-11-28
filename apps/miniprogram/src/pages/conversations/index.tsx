@@ -1,6 +1,12 @@
 import { Input, Text, View } from "@tarojs/components";
 import Taro, { useDidShow, usePullDownRefresh } from "@tarojs/taro";
-import { conversationBotOwner, ownedBotFor, visitAvatarOverlay, visitBot } from "@yonder/chat-model";
+import {
+	conversationBotOwner,
+	newestReadableMessage,
+	ownedBotFor,
+	visitAvatarOverlay,
+	visitBot,
+} from "@yonder/chat-model";
 import type { Conversation } from "@yonder/protocol";
 import { useCallback, useEffect, useState } from "react";
 import { MiniBotName } from "../../components/bot-name";
@@ -79,6 +85,29 @@ export default function Conversations({ visitsOnly = false }: { visitsOnly?: boo
 		.sort(
 			(a, b) => Number(b.pinned) - Number(a.pinned) || (b.lastMessageAt ?? "").localeCompare(a.lastMessageAt ?? ""),
 		);
+	// Long-press menu: 标为已读 reads up to the newest message now; 标为未读 steps the read position back one.
+	const changeRead = async (item: Conversation) => {
+		const markRead = item.unreadCount > 0;
+		// Dismissing the sheet rejects; that is not a failure, so only the request below reports errors.
+		const chosen = await Taro.showActionSheet({
+			itemList: [markRead ? t("标为已读", "Mark as read") : t("标为未读", "Mark as unread")],
+		}).then(
+			({ tapIndex }) => tapIndex === 0,
+			() => false,
+		);
+		if (!chosen) return;
+		try {
+			if (markRead) {
+				const personId = me?.member.id;
+				const page = await api.messages(item.id, undefined, { markRead: false });
+				const newest = personId ? newestReadableMessage(page.items, personId, { agentCards: true }) : undefined;
+				if (newest) await api.markConversationRead(item.id, newest);
+			} else await api.markConversationUnread(item.id);
+			await load();
+		} catch {
+			void Taro.showToast({ title: t("无法更改已读状态", "Could not change the read state"), icon: "none" });
+		}
+	};
 	const rows = visible.filter((item) => (item.visit?.role === "host") === visitsOnly);
 	const visits = visitsOnly ? [] : visible.filter((item) => item.visit?.role === "host");
 	const folderTitle = t("Bot 来访", "Bot visits");
@@ -97,6 +126,7 @@ export default function Conversations({ visitsOnly = false }: { visitsOnly?: boo
 				className={item?.pinned ? "card row mini-conversation-pinned" : "card row"}
 				ariaRole={item ? undefined : "button"}
 				onClick={() => void Taro.navigateTo({ url })}
+				{...(item && !inbound ? { onLongPress: () => void changeRead(item) } : {})}
 			>
 				<View className="mini-conversation-avatar">
 					{item?.visit && other ? (
@@ -135,6 +165,9 @@ export default function Conversations({ visitsOnly = false }: { visitsOnly?: boo
 					</View>
 					<View className="mini-conversation-line">
 						<Text className="muted mini-preview">
+							{item?.unreadMention && unreadCount > 0 && !inbound ? (
+								<Text className="mini-mention">{t("[有人@我]", "[Mentioned you]")} </Text>
+							) : null}
 							{!item
 								? t("免打扰", "Muted")
 								: inbound
@@ -145,8 +178,15 @@ export default function Conversations({ visitsOnly = false }: { visitsOnly?: boo
 										})}
 						</Text>
 						{unreadCount > 0 ? (
-							!item || inbound ? (
-								<View className="mini-visit-unread" ariaLabel={t("未读来访", "Unread visit")} />
+							!item || inbound || item.muted ? (
+								<View
+									className={item?.muted && !inbound ? "mini-visit-unread mini-muted-unread" : "mini-visit-unread"}
+									ariaLabel={
+										item?.muted && !inbound
+											? t("免打扰会话有未读", "Unread in a muted chat")
+											: t("未读来访", "Unread visit")
+									}
+								/>
 							) : (
 								<Text className="mini-badge">{unreadCount}</Text>
 							)

@@ -16,12 +16,27 @@ export function primaryConversation(items: Conversation[] | undefined, botId: st
 	);
 }
 
-export function messageListUnread(items: Conversation[] | undefined, primaryId: string | undefined, phone: boolean) {
-	return (items ?? []).reduce((total, item) => {
-		if (item.hiddenFromMessages || item.visit?.role === "host" || (phone && (item.id === primaryId || item.muted)))
-			return total;
-		return total + (item.unreadCount ?? 0);
-	}, 0);
+export type MessageListUnread = { count: number; dot: boolean };
+
+/**
+ * The 「消息」 entry's red mark (SPEC 4). `count` sums unread of normal conversations only: muted ones,
+ * the visit folder (`visit.role === "host"`) and, on a phone, the main Bot (it has its own tab) stay out.
+ * `dot` is set when the count is 0 but a muted conversation still has unread messages.
+ */
+export function messageListUnread(
+	items: Conversation[] | undefined,
+	primaryId: string | undefined,
+	phone: boolean,
+): MessageListUnread {
+	let count = 0;
+	let mutedUnread = false;
+	for (const item of items ?? []) {
+		if (item.hiddenFromMessages || item.visit?.role === "host" || (phone && item.id === primaryId)) continue;
+		const unread = item.unreadCount ?? 0;
+		if (item.muted) mutedUnread ||= unread > 0;
+		else count += unread;
+	}
+	return { count, dot: count === 0 && mutedUnread };
 }
 
 export function selectedConversation(
