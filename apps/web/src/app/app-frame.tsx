@@ -39,18 +39,12 @@ import { useReconnectNotice } from "./app-notice.tsx";
 import { AskMainBotProvider } from "./ask-main-bot.tsx";
 import { ChunkBoundary } from "./chunk-boundary.tsx";
 import { mentionInDraft } from "./completion/mention-in-draft.ts";
-import { Composer } from "./composer.tsx";
 import { ComposerQuoteContext } from "./composer-quote.tsx";
 import { useContactScreens } from "./contact-screens.tsx";
 import { FileDropZone } from "./file-drop-zone.tsx";
 import { FrameComposer } from "./frame-composer.tsx";
 import { MemoryList, MemoryPage, SettingsRoutePage, TaskPage, TasksList } from "./lazy-tabs.ts";
-import {
-	MeetingPanelProvider,
-	RecordingDialog,
-	useRecordingCover,
-	useRecordingInFrame,
-} from "./meeting-recording-host.tsx";
+import { MeetingPanelProvider, useRecordingCover, useRecordingInFrame } from "./meeting-recording-host.tsx";
 import { eligibleMeetingTarget, openMeetingSource } from "./meeting-recording-surface.tsx";
 import { MessageNotifications } from "./message-notifications.tsx";
 import { PresenceReporter } from "./presence-reporter.tsx";
@@ -231,7 +225,7 @@ export function AppFrame() {
 	const memoryTimeline = memoryView.kind === "timeline" || (memoryView.kind === "home" && layoutMode === "wide");
 	const segmentRoot = tab === "tasks" && selection === "scheduled";
 	const detailOpen = selection !== null && !segmentRoot;
-	const { surface: recordingSurface, fullScreen: recordingFullScreen } = useRecordingInFrame({
+	const { surface: recordingSurface } = useRecordingInFrame({
 		layers,
 		ownerId: person?.id ?? null,
 		foregroundConversationId:
@@ -477,9 +471,7 @@ export function AppFrame() {
 							busy={() => !meeting.recorder.ready || meeting.recorder.busy || draft.sending || isDirty()}
 							persist={draft.preserveBeforeReload}
 						/>
-						{recordingFullScreen && recordingSurface.panel ? (
-							<RecordingDialog>{recordingSurface.panel}</RecordingDialog>
-						) : null}
+						{recordingSurface.endConfirm}
 						{discardDialog}
 						<DetailDiscardDialog layers={layers} mode={layoutMode ?? "mobile"} desktop={desktop} />
 						<PresenceReporter conversationId={tab === "messages" && conversation ? conversation.id : null} />

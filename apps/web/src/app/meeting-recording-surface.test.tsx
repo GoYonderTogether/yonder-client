@@ -82,6 +82,7 @@ function Harness({
 		<>
 			{surface.status}
 			{surface.panel}
+			{surface.endConfirm}
 		</>
 	);
 }
@@ -129,7 +130,10 @@ test("transcript expands from its source only; elsewhere the live timer and end 
 	expect(screen.queryByText("Last line.")).not.toBeInTheDocument();
 	expect(screen.queryByRole("button", { name: "Expand recording" })).not.toBeInTheDocument();
 	expect(screen.getByRole("status", { name: "Recording duration" })).toHaveTextContent("00:00:12");
+	// Ending asks first (DESIGN 3.4): the capsule's end raises the same confirmation the panel does.
 	fireEvent.click(screen.getByRole("button", { name: "End recording" }));
+	expect(recorder.stop).not.toHaveBeenCalled();
+	fireEvent.click(await screen.findByRole("button", { name: "End for all devices" }));
 	expect(recorder.stop).toHaveBeenCalledWith("recording");
 	screenView.rerender(view("source"));
 	expect(screen.getByRole("button", { name: "Expand recording" })).toBeVisible();

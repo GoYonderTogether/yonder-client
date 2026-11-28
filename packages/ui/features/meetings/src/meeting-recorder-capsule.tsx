@@ -19,6 +19,7 @@ export function MeetingRecorderCapsule({
 	live,
 	hiddenWhileExpanded,
 	onExpand,
+	onEndRequest,
 	capsuleRef,
 }: {
 	recorder: MeetingRecorderController;
@@ -27,6 +28,8 @@ export function MeetingRecorderCapsule({
 	live?: boolean;
 	hiddenWhileExpanded?: boolean;
 	onExpand?: (() => void) | undefined;
+	/** When the panel asks to confirm before ending, the capsule's own end button asks the same way. */
+	onEndRequest?: (() => void) | undefined;
 	capsuleRef?: Ref<HTMLElement>;
 }) {
 	const { t } = useTranslation();
@@ -112,7 +115,7 @@ export function MeetingRecorderCapsule({
 					className="meeting-capsule-control"
 					aria-label={t("meetingRecorder.stop")}
 					disabled={recorder.busy}
-					onClick={() => void recorder.stop(active.id)}
+					onClick={onEndRequest ? () => onEndRequest() : () => void recorder.stop(active.id)}
 				>
 					<Square size={12} fill="currentColor" aria-hidden="true" />
 				</button>

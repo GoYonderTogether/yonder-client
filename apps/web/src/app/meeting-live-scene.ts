@@ -1,4 +1,11 @@
-import type { MeetingLiveCurrent, MeetingLiveItem, MeetingLivePhotoItem, Message } from "@yonder/protocol";
+import type {
+	JoinLiveMeetingSourceResponse,
+	MeetingLiveCurrent,
+	MeetingLiveItem,
+	MeetingLivePhotoItem,
+	MeetingSourceRole,
+	Message,
+} from "@yonder/protocol";
 import { useEffect, useRef, useState } from "react";
 import { type LiveTimelineItem, liveTranscriptEntries } from "./live-transcript.ts";
 
@@ -47,6 +54,98 @@ export function useMeetingLiveScene(conversationId: string | undefined) {
 		};
 	}, [conversationId]);
 	return scene;
+}
+
+/**
+ * Join, change role or leave a running recording (DESIGN 4.2). The device measures its offset with
+ * three round trips and keeps the closest; role changes are the person's own taps only, never
+ * automatic, so no microphone is opened without one.
+ */
+export function useLiveSource(meetingId: string | undefined) {
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState<string>();
+	const [sourceId, setSourceId] = useState<string>();
+	const joined = useRef<string | undefined>(undefined);
+
+	async function join(role: MeetingSourceRole) {
+		if (!meetingId || busy) return undefined;
+		setBusy(true);
+		setError(undefined);
+		try {
+			const deviceId = deviceIdentity();
+			let best = { sourceId: "", serverAtMs: 0, roundTrip: Number.POSITIVE_INFINITY };
+			for (let attempt = 0; attempt < 3; attempt++) {
+				const clientAtMs = Date.now();
+				const response = await fetch(`/v1/meetings/${encodeURIComponent(meetingId)}/live/sources`, {
+					method: "POST",
+					credentials: "include",
+					headers: { "content-type": "application/json", accept: "application/json" },
+					body: JSON.stringify({ deviceId, deviceName: deviceShortName(), role, clientAtMs }),
+				});
+				const roundTrip = Date.now() - clientAtMs;
+				if (!response.ok) throw new Error(await failureText(response));
+				const body = (await response.json()) as JoinLiveMeetingSourceResponse;
+				joined.current = body.sourceId;
+				setSourceId(body.sourceId);
+				if (roundTrip < best.roundTrip) best = { sourceId: body.sourceId, serverAtMs: body.serverAtMs, roundTrip };
+			}
+			return best;
+		} catch (cause) {
+			setError(cause instanceof Error ? cause.message : String(cause));
+			return undefined;
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	async function setRole(role: MeetingSourceRole) {
+		if (!meetingId || !joined.current || busy) return;
+		setBusy(true);
+		setError(undefined);
+		try {
+			const response = await fetch(
+				`/v1/meetings/${encodeURIComponent(meetingId)}/live/sources/${encodeURIComponent(joined.current)}`,
+				{
+					method: "PATCH",
+					credentials: "include",
+					headers: { "content-type": "application/json", accept: "application/json" },
+					body: JSON.stringify({ role }),
+				},
+			);
+			if (!response.ok) throw new Error(await failureText(response));
+		} catch (cause) {
+			setError(cause instanceof Error ? cause.message : String(cause));
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	return { join, setRole, busy, error, sourceId };
+}
+
+async function failureText(response: Response) {
+	const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
+	return body?.error?.message || `${response.status} ${response.statusText}`;
+}
+
+/** The same installation id the account already binds this device to, an honest "device identity". */
+function deviceIdentity() {
+	if (typeof localStorage === "undefined") return "web";
+	// The data layer stores preferences under `yonder.` (packages/ui/data/src/storage); the installation
+	// id is one of them and is the same identity the account already bound this device to.
+	return localStorage.getItem("yonder.installation-id") || "web";
+}
+
+/** The name a device shows on its own dots: the platform family, never an invented person. */
+export function deviceShortName() {
+	if (typeof navigator === "undefined") return "网页";
+	return /iPhone|iPad|iPod/i.test(navigator.userAgent)
+		? "iPhone"
+		: /Android/i.test(navigator.userAgent)
+			? "Android"
+			: /Macintosh|Mac OS X/i.test(navigator.userAgent)
+				? "Mac"
+				: "网页";
 }
 
 /** A scene photo's bytes, fetched once per id; a photo shows when its bytes are here. */

@@ -15,17 +15,34 @@
 	height: min(var(--settings-window-height), calc(100dvh - var(--spacing-8)));
 	overflow: hidden;
 }
+/* A side page or a dialog gives the panel one column; the body fills it instead of a fixed size. */
+[data-recording-panel] {
+	height: 100%;
+	min-height: 0;
+}
 .meeting-recording-dialog::backdrop {
 	background: var(--color-bg-overlay);
+}
+.meeting-recording-body {
+	position: relative;
 }
 .meeting-recording-body:not([hidden]) {
 	display: grid;
 	height: 100%;
-	grid-template-rows: auto auto minmax(0, 1fr) auto;
+	grid-template-rows: auto minmax(0, 1fr) auto;
 }
 /* With its own composer (only on a phone), the panel adds one more row under the toolbar. */
 .meeting-recording-body:not([hidden]):has(> .meeting-chat-input) {
-	grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+	grid-template-rows: auto minmax(0, 1fr) auto auto;
+}
+/* While the camera is open it covers the whole panel as its own layer. */
+.meeting-recording-camera {
+	position: absolute;
+	inset: 0;
+	z-index: var(--z-sticky);
+}
+.meeting-recording-body[data-camera] > :not(.meeting-recording-camera) {
+	visibility: hidden;
 }
 .meeting-recording-header,
 .meeting-recording-toolbar {
@@ -36,18 +53,41 @@
 	background: var(--color-bg-base);
 }
 .meeting-recording-header {
-	grid-template-columns: 1fr minmax(0, auto) 1fr;
+	grid-template-columns: auto minmax(0, 1fr) auto;
 	padding-top: max(var(--spacing-3), env(safe-area-inset-top));
 }
+.meeting-recording-header-title {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-2);
+	min-width: 0;
+}
+/* The title takes the room the trailing group leaves, and ellipsises rather than pushing it out. */
+.meeting-recording-header-title {
+	display: contents;
+}
+.meeting-recording-header-title > h2 {
+	justify-self: center;
+}
 .meeting-recording-header h2 {
+	min-width: 0;
 	margin: 0;
 	font-size: var(--text-h3);
 	font-weight: var(--font-weight-semibold);
 	text-align: center;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 .meeting-recording-header :where(.meeting-recording-button),
 .meeting-recording-toolbar > :nth-child(2) {
 	justify-self: start;
+}
+/* The header is one line in a 400px page: a small gap, and the label keeps its word (DESIGN 3.2). */
+.meeting-recording-header :where(.meeting-recording-button) {
+	flex: none;
+	gap: var(--spacing-hair);
+	padding-inline: 0;
 }
 .meeting-recording-toolbar {
 	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -97,7 +137,7 @@
 	color: var(--color-danger-inverse);
 }
 .meeting-recording-clock {
-	font-size: var(--text-h2);
+	font-size: var(--text-caption);
 	font-weight: var(--font-weight-medium);
 	font-variant-numeric: tabular-nums;
 }
@@ -126,6 +166,22 @@
 .meeting-transcript-entry {
 	margin: 0;
 }
+/* The panel is one column 400 px wide, not the reading page; its photo and end padding are smaller
+   so a short window still shows several kinds of row at once. */
+[data-recording-panel] .meeting-transcript-inner {
+	padding: var(--spacing-2) var(--spacing-5) var(--spacing-6);
+}
+
+/* One side page is narrower than the reading column; rows keep a tighter rhythm there. */
+[data-recording-panel] .meeting-transcript-log {
+	gap: var(--spacing-2);
+}
+/* The send action sits under the thumbnail at the same width, so it never jumps to the far edge. */
+.meeting-transcript-entry:has(.meeting-transcript-photo) {
+	display: grid;
+	justify-items: start;
+	gap: var(--spacing-1);
+}
 .meeting-transcript-meta,
 .meeting-transcript-entry time {
 	display: block;
@@ -150,6 +206,7 @@
 	display: block;
 	max-width: min(64%, calc(var(--width-form) / 2));
 	margin-top: var(--spacing-2);
+	margin-bottom: var(--spacing-1);
 	border-radius: var(--radius-card);
 	overflow: hidden;
 }
@@ -158,6 +215,10 @@
 	max-width: 100%;
 	max-height: calc(var(--settings-window-height) / 5);
 	object-fit: contain;
+}
+/* A 400px side page shows more rows when the thumbnail is smaller (DESIGN 3.2). */
+[data-recording-panel] .meeting-transcript-photo img {
+	max-height: calc(var(--settings-window-height) / 12);
 }
 @media (max-width: 640px) {
 	.meeting-recording-dialog {
@@ -218,8 +279,7 @@
 .meeting-transcript-jump {
 	position: absolute;
 	inset-block-end: var(--spacing-2);
-	inset-inline-start: 50%;
-	transform: translateX(-50%);
+	inset-inline-end: var(--spacing-4);
 	border-radius: var(--radius-full);
 	background: var(--color-bg-raised);
 	box-shadow: var(--shadow-app-icon);
@@ -237,14 +297,24 @@
 	content: "";
 }
 
-/* The source dots row: one per joined device, under the header (DESIGN 3.2). */
-.meeting-recording-headmeta {
+/* On a phone the shell's page bar already names the panel; the panel's own header then carries only
+   the collapse control and the readout, so the same title is not drawn twice. */
+@media (max-width: 40rem) {
+	[data-recording-panel] .meeting-recording-header h2 {
+		display: none;
+	}
+	[data-recording-panel] .meeting-recording-header {
+		padding-block: var(--spacing-2);
+	}
+}
+
+/* The header's trailing group: duration, then the source dots (DESIGN 3.2). */
+.meeting-recording-header-end {
 	display: flex;
 	align-items: center;
+	justify-content: flex-end;
 	gap: var(--spacing-2);
-	min-height: var(--control-sm);
-	padding: 0 var(--spacing-4) var(--spacing-2);
-	background: var(--color-bg-base);
+	white-space: nowrap;
 }
 .meeting-sources {
 	display: flex;
@@ -257,8 +327,8 @@
 .meeting-source-dot {
 	display: grid;
 	place-items: center;
-	width: var(--control-sm);
-	min-height: var(--control-sm);
+	width: var(--spacing-5);
+	min-height: var(--spacing-5);
 	border: 1px solid transparent;
 	border-radius: var(--radius-full);
 	background: var(--color-bg-subtle);
@@ -302,9 +372,16 @@
 	justify-self: start;
 	color: var(--color-danger);
 }
+.meeting-recording-mic-dot {
+	width: var(--spacing-2);
+	height: var(--spacing-2);
+	border-radius: var(--radius-full);
+	background: var(--color-danger);
+}
 
 /* Photo rows: the thumbnail and the explicit send-to-Bot action (DESIGN 3.5). */
 .meeting-transcript-send {
+	justify-self: start;
 	margin-top: var(--spacing-1);
 	padding-inline: 0;
 	font-size: var(--text-caption);
@@ -387,6 +464,9 @@ button.meeting-transcript-message:hover {
 .meeting-capsule-join .meeting-capsule-expand {
 	flex: 1;
 	color: var(--color-text-primary);
+}
+.meeting-capsule[data-measure-only] {
+	visibility: hidden;
 }
 
 /*

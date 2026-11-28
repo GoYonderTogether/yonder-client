@@ -1,7 +1,6 @@
 import { recordingDuration } from "@yonder/feature-meetings";
 import type { MeetingLiveSource } from "@yonder/protocol";
 import { Banner, Button } from "@yonder/ui-components";
-import { ConfirmDialog } from "@yonder/ui-shell";
 import { Camera, ChevronDown, Mic, Square, TriangleAlert } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -38,9 +37,10 @@ export function MeetingRecordingPanel({
 	deviceLeftName,
 	collapseLabel,
 	onCollapse,
-	onStop,
+	onEndRequest,
 	onPhoto,
 	onRecordHere,
+	onCamera,
 	onSendToBot,
 	onMessageOpen,
 	onSendMessage,
@@ -64,9 +64,12 @@ export function MeetingRecordingPanel({
 	deviceLeftName?: string | undefined;
 	collapseLabel: string;
 	onCollapse: () => void;
-	onStop: () => Promise<void>;
+	/** Ending a recording asks first (DESIGN 3.4), so the panel only raises the request. */
+	onEndRequest: () => void;
 	onPhoto: (image: Promise<Blob>, elapsedMs: number) => Promise<void>;
 	onRecordHere?: (() => Promise<void>) | undefined;
+	/** Called when the person opens the camera: the device becomes this recording's photo source. */
+	onCamera?: (() => void) | undefined;
 	onSendToBot?: ((photoId: string) => void) | undefined;
 	onMessageOpen?: ((messageId: string) => void) | undefined;
 	onSendMessage?: ((text: string) => Promise<void>) | undefined;
@@ -82,9 +85,7 @@ export function MeetingRecordingPanel({
 	const [photoPreview, setPhotoPreview] = useState<string>();
 	const photoPreviewButton = useRef<HTMLButtonElement>(null);
 	const [photoNotice, setPhotoNotice] = useState(false);
-	const [confirmEnd, setConfirmEnd] = useState(false);
-	const [busy, setBusy] = useState(false);
-	const [error, setError] = useState<string>();
+	const busy = false;
 	const [recordHereBusy, setRecordHereBusy] = useState(false);
 	const [, tick] = useState(0);
 	useEffect(() => {
@@ -101,35 +102,30 @@ export function MeetingRecordingPanel({
 		requestAnimationFrame(() => cameraButton.current?.focus({ preventScroll: true }));
 	}
 
-	async function end() {
-		setBusy(true);
-		setError(undefined);
-		try {
-			await onStop();
-			setConfirmEnd(false);
-		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : t("meetingRecorder.errors.failed"));
-		} finally {
-			setBusy(false);
-		}
-	}
-
 	return (
-		<section className="meeting-recording-body" aria-label={title} data-recording-panel hidden={camera}>
+		<section
+			className="meeting-recording-body"
+			aria-label={title}
+			data-recording-panel
+			data-camera={camera || undefined}
+		>
 			<header className="meeting-recording-header">
-				<button type="button" className="meeting-recording-button" onClick={onCollapse}>
-					<ChevronDown size={18} aria-hidden="true" />
-					{collapseLabel}
-				</button>
-				<h2>{title}</h2>
-				<output aria-live="off" aria-label={t("meetingRecorder.elapsed")} className="meeting-recording-clock">
-					{recordingDuration(durationMs)}
-				</output>
+				<div className="meeting-recording-header-title">
+					<button type="button" className="meeting-recording-button" onClick={onCollapse}>
+						<ChevronDown size={18} aria-hidden="true" />
+						{collapseLabel}
+					</button>
+					<h2>{title}</h2>
+				</div>
+				{/* DESIGN 3.2: the duration, and beside it one dot per joined device. */}
+				<div className="meeting-recording-header-end">
+					<output aria-live="off" aria-label={t("meetingRecorder.elapsed")} className="meeting-recording-clock">
+						{recordingDuration(durationMs)}
+					</output>
+					<MeetingSourceDots sources={sources} currentSourceId={currentSourceId} />
+					{headerExtra}
+				</div>
 			</header>
-			<div className="meeting-recording-headmeta">
-				<MeetingSourceDots sources={sources} currentSourceId={currentSourceId} />
-				{headerExtra}
-			</div>
 			<MeetingTranscriptScroll transcript={transcript} photos={photos}>
 				{deviceLeftName ? (
 					<div className="meeting-recording-banner">
@@ -176,7 +172,7 @@ export function MeetingRecordingPanel({
 				<MeetingWaveform elapsedMs={durationMs} level={audioLevel} />
 				{recordsAudio ? (
 					<span className="meeting-recording-mic" role="status" aria-label={t("meetingRecorder.recording")}>
-						<span className="meeting-recording-dot" aria-hidden="true" />
+						<span className="meeting-recording-mic-dot" aria-hidden="true" />
 						<Mic size={16} aria-hidden="true" />
 					</span>
 				) : onRecordHere ? (
@@ -204,6 +200,7 @@ export function MeetingRecordingPanel({
 						disabled={photos.length >= MEETING_PHOTO_LIMIT}
 						onClick={() => {
 							setPhotoNotice(false);
+							onCamera?.();
 							setCamera(true);
 						}}
 					>
@@ -217,26 +214,29 @@ export function MeetingRecordingPanel({
 					className="meeting-recording-button meeting-recording-icon meeting-recording-end"
 					aria-label={t("meetingRecorder.stop")}
 					disabled={busy}
-					onClick={() => setConfirmEnd(true)}
+					onClick={onEndRequest}
 				>
 					<Square size={16} fill="currentColor" aria-hidden="true" />
 				</button>
 			</footer>
 			{showComposer && onSendMessage ? <MeetingChatInput onSend={onSendMessage} /> : null}
+
 			{camera ? (
-				<MeetingCamera
-					elapsedMs={durationMs}
-					photoLimitReached={photos.length >= MEETING_PHOTO_LIMIT}
-					photos={photos}
-					paused={paused}
-					pauseBusy={busy}
-					onTogglePause={undefined}
-					onClose={closeCamera}
-					onPhoto={async (image, elapsedMs) => {
-						await onPhoto(image, elapsedMs);
-						setPhotoNotice(true);
-					}}
-				/>
+				<div className="meeting-recording-camera">
+					<MeetingCamera
+						elapsedMs={durationMs}
+						photoLimitReached={photos.length >= MEETING_PHOTO_LIMIT}
+						photos={photos}
+						paused={paused}
+						pauseBusy={busy}
+						onTogglePause={undefined}
+						onClose={closeCamera}
+						onPhoto={async (image, elapsedMs) => {
+							await onPhoto(image, elapsedMs);
+							setPhotoNotice(true);
+						}}
+					/>
+				</div>
 			) : null}
 			{photoPreview ? (
 				<MeetingPhotoGallery
@@ -248,19 +248,6 @@ export function MeetingRecordingPanel({
 					}}
 				/>
 			) : null}
-			<ConfirmDialog
-				open={confirmEnd}
-				title={t("meetingRecorder.confirmEndTitle")}
-				body={t("meetingRecorder.confirmEndBody")}
-				confirmLabel={t("meetingRecorder.confirmEnd")}
-				cancelLabel={t("app.cancel")}
-				closeLabel={t("app.close")}
-				backLabel={t("app.back")}
-				busy={busy}
-				error={error}
-				onConfirm={() => void end()}
-				onCancel={() => setConfirmEnd(false)}
-			/>
 		</section>
 	);
 }

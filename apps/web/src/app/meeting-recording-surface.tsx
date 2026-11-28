@@ -5,13 +5,13 @@ import {
 	recordingDuration,
 } from "@yonder/feature-meetings";
 import type { Conversation, MeetingLiveCurrent } from "@yonder/protocol";
-import { useMessages } from "@yonder/ui-data";
-import { Mic } from "lucide-react";
+import { ConfirmDialog } from "@yonder/ui-shell";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { archiveMeetingPhoto, listMeetingPhotos, type MeetingPhoto } from "../lib/meeting-photos.ts";
 import { liveTranscriptEntries } from "./live-transcript.ts";
-import { sceneTimelineItems, useMeetingLiveScene, useScenePhotos } from "./meeting-live-scene.ts";
+import { MeetingJoinCapsule, MeetingJoinPanel } from "./meeting-join-panel.tsx";
+import { deviceShortName, useMeetingLiveScene } from "./meeting-live-scene.ts";
 import { MeetingRecordingPanel } from "./meeting-recording-panel.tsx";
 import { MAIN_BOT_PATH } from "./use-phone-tabs.ts";
 import "./meeting-recording-surface.css";
@@ -80,6 +80,10 @@ export interface RecordingSurface {
 	status: ReactNode;
 	/** The panel's body when it is open; the host places it in a side page or a full-screen dialog. */
 	panel: ReactNode;
+	/** The 「所有设备一起结束」 confirmation, when ending was requested; the host draws it. */
+	endConfirm: ReactNode;
+	/** Below 960 the panel covers the chat as another side page does; at ≥960 it shares the window. */
+	cover: boolean;
 	/** The key the panel is open under — the recording scope, or the join scope. */
 	openKey: string | undefined;
 	start: (target: Conversation | undefined) => void;
@@ -110,6 +114,11 @@ export function useMeetingRecordingSurface(
 	const capsule = useRef<HTMLElement>(null);
 	const seen = useRef<string | undefined>(undefined);
 	const [expanded, setExpanded] = useState<string>();
+	// Ending asks once, from the panel's end button and from the capsule's, on any device (DESIGN 3.4).
+	const [confirmingEnd, setConfirmingEnd] = useState(false);
+	const [ending, setEnding] = useState(false);
+	const [confirmingJoinEnd, setConfirmingJoinEnd] = useState(false);
+	const [endError, setEndError] = useState<string>();
 	const [photoArchive, setPhotoArchive] = useState<{ id: string; photos: MeetingPhoto[]; error?: boolean }>();
 	const caption = live?.caption;
 	const latest = isLive && caption && caption.recordingId === id && caption.conversationId === source ? caption : null;
@@ -168,6 +177,74 @@ export function useMeetingRecordingSurface(
 		setExpanded(undefined);
 		requestAnimationFrame(() => capsule.current?.querySelector("button")?.focus({ preventScroll: true }));
 	};
+	function joinEndConfirm(scene: MeetingLiveCurrent) {
+		// A joined device asks the same question; the state call is what every device follows (DESIGN 3.4).
+		return (
+			<ConfirmDialog
+				open={confirmingJoinEnd}
+				title={t("meetingRecorder.confirmEndTitle")}
+				body={t("meetingRecorder.confirmEndBody")}
+				confirmLabel={t("meetingRecorder.confirmEnd")}
+				cancelLabel={t("app.cancel")}
+				closeLabel={t("app.close")}
+				backLabel={t("app.back")}
+				busy={ending}
+				error={endError}
+				onCancel={() => setConfirmingJoinEnd(false)}
+				onConfirm={() => {
+					setEnding(true);
+					void fetch(`/v1/meetings/${encodeURIComponent(scene.meetingId)}/live/state`, {
+						method: "POST",
+						credentials: "include",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify({ state: "ended" }),
+					})
+						.then((response) => {
+							if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+							setConfirmingJoinEnd(false);
+						})
+						.catch((cause: unknown) => setEndError(cause instanceof Error ? cause.message : String(cause)))
+						.finally(() => setEnding(false));
+				}}
+			/>
+		);
+	}
+
+	function recorderEndConfirm() {
+		return (
+			<ConfirmDialog
+				open={confirmingEnd}
+				title={t("meetingRecorder.confirmEndTitle")}
+				body={t("meetingRecorder.confirmEndBody")}
+				confirmLabel={t("meetingRecorder.confirmEnd")}
+				cancelLabel={t("app.cancel")}
+				closeLabel={t("app.close")}
+				backLabel={t("app.back")}
+				busy={ending}
+				error={endError}
+				onCancel={() => setConfirmingEnd(false)}
+				onConfirm={() => void endRecording()}
+			/>
+		);
+	}
+
+	const requestEnd = () => {
+		setEndError(undefined);
+		setConfirmingEnd(true);
+	};
+	const endRecording = async () => {
+		if (!id) return;
+		setEnding(true);
+		setEndError(undefined);
+		try {
+			await recorder.stop(id);
+			setConfirmingEnd(false);
+		} catch (cause) {
+			setEndError(cause instanceof Error ? cause.message : String(cause));
+		} finally {
+			setEnding(false);
+		}
+	};
 
 	if (!id || !scope || !active || !ownerId) {
 		const recovery =
@@ -187,6 +264,7 @@ export function useMeetingRecordingSurface(
 					scene={joinable}
 					offline={offline}
 					onCollapse={collapse}
+					onEndRequest={() => setConfirmingJoinEnd(true)}
 					onSendMessage={onSendMessage}
 					showComposer={fullScreen}
 				/>
@@ -194,6 +272,8 @@ export function useMeetingRecordingSurface(
 		return {
 			status: recovery ?? joinStatus,
 			panel: joinPanel,
+			endConfirm: joinable ? joinEndConfirm(joinable) : null,
+			cover: !fullScreen,
 			openKey: joinable && expanded === JOIN_SCOPE ? JOIN_SCOPE : undefined,
 			start: startNew,
 		};
@@ -208,6 +288,7 @@ export function useMeetingRecordingSurface(
 			live={foreground && isLive}
 			hiddenWhileExpanded={foreground && expanded === scope}
 			onExpand={foreground ? () => setExpanded(scope) : undefined}
+			onEndRequest={requestEnd}
 			capsuleRef={capsule}
 		/>
 	);
@@ -237,9 +318,7 @@ export function useMeetingRecordingSurface(
 				photoArchiveError={photoArchive?.id === scope && photoArchive.error}
 				collapseLabel={t("meetingRecorder.collapse")}
 				onCollapse={collapse}
-				onStop={async () => {
-					await recorder.stop(id);
-				}}
+				onEndRequest={requestEnd}
 				onPhoto={async (image, elapsedMs) => {
 					const photo = await archiveMeetingPhoto(ownerId, id, elapsedMs, image);
 					setPhotoArchive((previous) => ({
@@ -254,23 +333,13 @@ export function useMeetingRecordingSurface(
 	return {
 		status,
 		panel,
+		endConfirm: recorderEndConfirm(),
+		cover: !fullScreen,
 		openKey: foreground && expanded === scope ? scope : undefined,
 		start: (target: Conversation | undefined) => {
 			if (foreground && target?.id === source) setExpanded(scope);
 		},
 	};
-}
-
-/** The short name a device shows on its own dots: the platform family, never an invented person. */
-function deviceShortName() {
-	if (typeof navigator === "undefined") return "网页";
-	return /iPhone|iPad|iPod/i.test(navigator.userAgent)
-		? "iPhone"
-		: /Android/i.test(navigator.userAgent)
-			? "Android"
-			: /Macintosh|Mac OS X/i.test(navigator.userAgent)
-				? "Mac"
-				: "网页";
 }
 
 function MeetingRecovery({
@@ -307,100 +376,6 @@ function MeetingRecovery({
 					{t("meetingRecorder.stop")}
 				</button>
 			</div>
-		</section>
-	);
-}
-
-/**
- * The panel a joined device sees: the same body, with the recording's transcript, the photos and
- * clips other devices added, and the chat lines sent while it ran, all on the server clock. This
- * device's own role is viewer until the person taps to record or to take photos.
- */
-function MeetingJoinPanel({
-	scene,
-	offline,
-	onCollapse,
-	onSendMessage,
-	showComposer,
-}: {
-	scene: MeetingLiveCurrent;
-	offline: boolean;
-	onCollapse: () => void;
-	onSendMessage?: ((text: string) => Promise<void>) | undefined;
-	showComposer: boolean;
-}) {
-	const { t } = useTranslation();
-	const photos = useScenePhotos(scene.meetingId, scene.photos);
-	const messages = useMessages(scene.conversationId);
-	const items = useMemo(
-		() => sceneTimelineItems(scene, photos, messages.data?.pages.flatMap((page) => page.items) ?? []),
-		[scene, photos, messages.data],
-	);
-	const transcript = useMemo(() => liveTranscriptEntries(scene.transcript ?? ""), [scene.transcript]);
-	return (
-		<MeetingRecordingPanel
-			title={scene.title?.trim() || t("meetingRecorder.liveTitle")}
-			durationMs={Math.max(0, Date.now() - scene.startedAtMs)}
-			paused={scene.captureState === "paused"}
-			sources={scene.sources}
-			currentSourceId={scene.sources.find((item) => item.role === "viewer")?.id ?? null}
-			transcript={transcript}
-			photos={NO_PHOTOS}
-			items={items}
-			offline={offline}
-			asrUnavailable={false}
-			collapseLabel={t("meetingRecorder.collapse")}
-			onCollapse={onCollapse}
-			onStop={async () => undefined}
-			onPhoto={async () => undefined}
-			onSendMessage={onSendMessage}
-			ticking
-			showComposer={showComposer}
-		/>
-	);
-}
-
-/**
- * A device that is not recording joins the recording another device started (DESIGN 3.3): the
- * capsule sits where this device's own capsule would, names the recorder and its duration, and
- * opens the same panel with the default role of watching and chatting. Nothing here turns on this
- * device's microphone.
- */
-export function MeetingJoinCapsule({
-	scene,
-	onOpen,
-	hidden,
-}: {
-	scene: MeetingLiveCurrent;
-	onOpen: () => void;
-	hidden?: boolean;
-}) {
-	const { t } = useTranslation();
-	const audio = scene.sources.find((source) => source.role === "primary_audio");
-	const device = audio?.deviceName || t("meetingRecorder.name");
-	const [now, setNow] = useState(() => Date.now());
-	useEffect(() => {
-		const timer = setInterval(() => setNow(Date.now()), 1000);
-		return () => clearInterval(timer);
-	}, []);
-	const duration = recordingDuration(Math.max(0, now - scene.startedAtMs));
-	return (
-		<section
-			className="meeting-capsule meeting-capsule-join"
-			aria-label={t("meetingRecorder.recording")}
-			data-measure-only={hidden || undefined}
-			aria-hidden={hidden || undefined}
-			inert={hidden}
-		>
-			<button
-				type="button"
-				className="meeting-capsule-expand"
-				onClick={onOpen}
-				aria-label={t("meetingRecorder.expand")}
-			>
-				<Mic size={14} aria-hidden="true" />
-				<span className="meeting-capsule-caption">{t("meetingRecorder.joinRecording", { device, duration })}</span>
-			</button>
 		</section>
 	);
 }

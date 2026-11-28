@@ -1,5 +1,4 @@
-import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useRef } from "react";
-import { useTranslation } from "react-i18next";
+import { createContext, type ReactNode, useContext, useEffect } from "react";
 import { useMeetingRecordingSurface } from "./meeting-recording-surface.tsx";
 import type { DetailTabs } from "./use-detail-tabs.ts";
 import { useMediaQuery } from "./use-media-query.ts";
@@ -18,20 +17,14 @@ export function MeetingPanelSlot() {
 	return <>{useContext(MeetingPanelContext)}</>;
 }
 
-export interface RecordingPanel {
-	content: ReactNode;
-	/** Below 960 px the panel covers the chat like another side page; at ≥960 it shares the window. */
-	cover: boolean;
-}
-
 /**
  * Puts the live recording panel into the shell's side page while it is open (DESIGN 3.1) and takes
  * it out when it closes. The panel is the same body a desktop shows beside the chat and a mid-size
- * window shows over it; on a phone the surface keeps its own full-screen dialog instead, because a
- * side page would leave the chat underneath reachable by gesture.
+ * window shows over it. On a phone the shell's own side page is already the full-screen page, so
+ * the same mechanism covers all three without a second layer type.
  */
-export function useRecordingSidePage(layers: DetailTabs, open: boolean, phone: boolean) {
-	const visible = open && !phone;
+export function useRecordingSidePage(layers: DetailTabs, open: boolean) {
+	const visible = open;
 	// The tab is opened and closed through the layers' own refs so the effect depends only on
 	// whether the panel is open, not on a fresh function identity each render.
 	const { open: openLayer, remove } = layers;
@@ -40,37 +33,10 @@ export function useRecordingSidePage(layers: DetailTabs, open: boolean, phone: b
 			remove([RECORDING_PAGE_KEY], false);
 			return;
 		}
+		// The tab's cover flag is read from the frame on every render, so a width change that flips it
+		// takes effect without closing and reopening the panel; only a real open/close reruns this.
 		openLayer({ kind: "recording" });
 	}, [visible, openLayer, remove]);
-}
-/**
- * The phone's home for the recording panel (DESIGN 3.1): the full-screen `<dialog>` the panel has
- * always been, so dismissal goes through the system Back and the page beneath is inert. The panel
- * closes itself through its own collapse, which removes the children; this shell only draws the
- * layer.
- */
-export function RecordingDialog({ children }: { children: ReactNode }) {
-	const dialog = useRef<HTMLDialogElement>(null);
-	const { t } = useTranslation();
-	useLayoutEffect(() => {
-		const node = dialog.current;
-		if (!node) return;
-		if (typeof node.showModal === "function") node.showModal();
-		else node.setAttribute("open", "");
-		return () => {
-			if (node.open && typeof node.close === "function") node.close();
-		};
-	}, []);
-	return (
-		<dialog ref={dialog} aria-label={t("meetingRecorder.liveTitle")} className="meeting-recording-dialog">
-			{children}
-		</dialog>
-	);
-}
-
-/** Below 60rem the recording side page covers the chat, like any other side page there. */
-export function useRecordingCover(): boolean {
-	return !useMediaQuery("(min-width: 60rem)");
 }
 
 /**
@@ -78,6 +44,14 @@ export function useRecordingCover(): boolean {
  * side page, and reports whether the phone's full-screen layer is the current home. Keeping it here
  * leaves the frame itself about layout rather than about recording.
  */
+/**
+ * Whether the recording side page covers the chat instead of sharing the window: DESIGN 3.1 puts
+ * the shared side page at ≥ 960 px (60rem) and the covering side page between 640 and 960.
+ */
+export function useRecordingCover(): boolean {
+	return !useMediaQuery("(min-width: 60rem)");
+}
+
 export function useRecordingInFrame({
 	layers,
 	ownerId,
@@ -98,6 +72,6 @@ export function useRecordingInFrame({
 		fullScreen,
 		onSendMessage,
 	});
-	useRecordingSidePage(layers, Boolean(surface.panel), fullScreen);
-	return { surface, fullScreen };
+	useRecordingSidePage(layers, Boolean(surface.panel));
+	return { surface };
 }
