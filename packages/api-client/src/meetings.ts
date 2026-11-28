@@ -1,4 +1,6 @@
 import type {
+	CommitLiveMeetingClipRequest,
+	CommitLiveMeetingClipResponse,
 	CreateMeetingRequest,
 	FinalizeLiveMeetingRequest,
 	JoinLiveMeetingSourceRequest,
@@ -10,6 +12,8 @@ import type {
 	RetryMeetingRequest,
 	SetLiveMeetingStateRequest,
 	SetLiveMeetingStateResponse,
+	SignLiveMeetingClipRequest,
+	SignLiveMeetingClipResponse,
 	StartLiveMeetingRequest,
 	UpdateLiveMeetingSourceRequest,
 	UpdateLiveMeetingSourceResponse,
@@ -37,6 +41,21 @@ export function meetingEndpoints(client: ApiClient) {
 		},
 		setLiveMeetingState(id: string, body: SetLiveMeetingStateRequest): Promise<SetLiveMeetingStateResponse> {
 			return client.request(`/v1/meetings/${encodeURIComponent(id)}/live/state`, { body });
+		},
+		/** Sign a direct-to-object-storage upload for one clip of this source (DESIGN 4.3). */
+		signLiveMeetingClip(id: string, body: SignLiveMeetingClipRequest): Promise<SignLiveMeetingClipResponse> {
+			return client.request(`/v1/meetings/${encodeURIComponent(id)}/live/clips`, { body });
+		},
+		/** Confirm an uploaded clip so it lands on the recording's timeline. */
+		commitLiveMeetingClip(
+			id: string,
+			clipId: string,
+			body: CommitLiveMeetingClipRequest,
+		): Promise<CommitLiveMeetingClipResponse> {
+			return client.request(
+				`/v1/meetings/${encodeURIComponent(id)}/live/clips/${encodeURIComponent(clipId)}/commit`,
+				{ body },
+			);
 		},
 		startLiveMeeting(body: StartLiveMeetingRequest, signal: AbortSignal): Promise<LiveMeetingProgress> {
 			return client.request("/v1/meetings/live", { body, signal, idempotencyKey: body.clientRecordingId });

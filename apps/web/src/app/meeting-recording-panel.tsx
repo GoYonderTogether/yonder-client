@@ -39,6 +39,7 @@ export function MeetingRecordingPanel({
 	onCollapse,
 	onEndRequest,
 	onPhoto,
+	onClip,
 	onRecordHere,
 	onCamera,
 	onSendToBot,
@@ -67,6 +68,8 @@ export function MeetingRecordingPanel({
 	/** Ending a recording asks first (DESIGN 3.4), so the panel only raises the request. */
 	onEndRequest: () => void;
 	onPhoto: (image: Promise<Blob>, elapsedMs: number) => Promise<void>;
+	/** A recorded video clip from the camera, where the recording can take one (DESIGN 4.3). */
+	onClip?: ((clip: Blob, info: { startedAtMs: number; durationMs: number; contentType: string }) => Promise<void>) | undefined;
 	onRecordHere?: (() => Promise<void>) | undefined;
 	/** Called when the person opens the camera: the device becomes this recording's photo source. */
 	onCamera?: (() => void) | undefined;
@@ -235,6 +238,7 @@ export function MeetingRecordingPanel({
 							await onPhoto(image, elapsedMs);
 							setPhotoNotice(true);
 						}}
+						{...(onClip ? { onClip } : {})}
 					/>
 				</div>
 			) : null}

@@ -167,6 +167,8 @@ export type {
 } from "./connectors/connectors.ts";
 export type { DeviceListResponse, DeviceSummary, UpdateDeviceRemarkRequest } from "./devices/devices.ts";
 export type {
+	CommitLiveMeetingClipRequest,
+	CommitLiveMeetingClipResponse,
 	InRecordingMessageRef,
 	JoinLiveMeetingSourceRequest,
 	JoinLiveMeetingSourceResponse,
@@ -183,6 +185,8 @@ export type {
 	MeetingSourceRole,
 	SetLiveMeetingStateRequest,
 	SetLiveMeetingStateResponse,
+	SignLiveMeetingClipRequest,
+	SignLiveMeetingClipResponse,
 	UpdateLiveMeetingSourceRequest,
 	UpdateLiveMeetingSourceResponse,
 } from "./meetings/live-sources.ts";

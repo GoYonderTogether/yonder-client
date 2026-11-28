@@ -8,6 +8,12 @@ import { expect, test, vi } from "vitest";
 import { useMeetingRecordingSurface } from "./meeting-recording-surface.tsx";
 
 vi.mock("../lib/meeting-photos.ts", () => ({ listMeetingPhotos: async () => [], MEETING_PHOTO_LIMIT: 20 }));
+// This suite covers the recording device itself, not a joined scene, so the live-scene read (which
+// needs the data provider this harness does not mount) is stubbed to "no other device recording".
+vi.mock("./meeting-live-scene.ts", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("./meeting-live-scene.ts")>();
+	return { ...actual, useMeetingLiveScene: () => null };
+});
 
 const active: MeetingRecording & { transportMode: "live" } = {
 	id: "recording",

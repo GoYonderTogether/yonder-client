@@ -84,6 +84,8 @@ export interface JoinLiveMeetingSourceResponse {
 export interface UpdateLiveMeetingSourceRequest {
 	role?: MeetingSourceRole;
 	leave?: boolean;
+	/** Device clock minus server clock, measured on join; the server keeps it for timeline placement. */
+	clockOffsetMs?: number;
 }
 
 export interface UpdateLiveMeetingSourceResponse {
@@ -134,3 +136,25 @@ export interface MeetingLiveItemAdded {
 	meetingId: string;
 	item: MeetingLiveItem;
 }
+
+/** `POST /v1/meetings/:id/live/clips`: sign a direct upload for this source. */
+export interface SignLiveMeetingClipRequest {
+	sourceId: string;
+	contentType: string;
+}
+
+export interface SignLiveMeetingClipResponse {
+	clipId: string;
+	uploadUrl: string;
+	objectKey: string;
+	headers: Record<string, string>;
+}
+
+/** `POST /v1/meetings/:id/live/clips/:clipId/commit`: confirm the uploaded clip. */
+export interface CommitLiveMeetingClipRequest {
+	serverAtMs: number;
+	durationMs: number;
+	byteLength: number;
+}
+
+export type CommitLiveMeetingClipResponse = MeetingLiveClip;

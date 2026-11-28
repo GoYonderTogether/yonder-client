@@ -5,7 +5,7 @@ import { Mic } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { liveTranscriptEntries } from "./live-transcript.ts";
-import { deviceShortName, sceneTimelineItems, useLiveSource, useScenePhotos } from "./meeting-live-scene.ts";
+import { deviceShortName, sceneTimelineItems, uploadLiveClip, useLiveSource, useScenePhotos } from "./meeting-live-scene.ts";
 import { MeetingRecordingPanel } from "./meeting-recording-panel.tsx";
 
 const NO_PHOTOS: never[] = [];
@@ -62,6 +62,22 @@ export function MeetingJoinPanel({
 			if (!joined) return;
 		} else await source.setRole("camera");
 		setRole("camera");
+	}
+	// A video clip recorded on this device goes straight to object storage (DESIGN 4.3), placed on the
+	// recording by server time: the camera reports a device-clock start, and the clock offset measured
+	// on join turns it into the server's clock. It shows on the timeline when its commit returns.
+	async function uploadClip(clip: Blob, info: { startedAtMs: number; durationMs: number; contentType: string }) {
+		if (!source.sourceId) return;
+		await uploadLiveClip({
+			api,
+			meetingId: scene.meetingId,
+			sourceId: source.sourceId,
+			blob: clip,
+			contentType: info.contentType,
+			serverAtMs: info.startedAtMs + source.clockOffsetMs,
+			durationMs: info.durationMs,
+		});
+		void queryClient.invalidateQueries({ queryKey: keys.meetings.liveScene() });
 	}
 	// A photo reaches the Bot only when the person sends it (DESIGN 3.5): it goes into the recording's
 	// conversation as an attachment, so the Bot sees the same picture the timeline shows.
@@ -121,6 +137,7 @@ export function MeetingJoinPanel({
 			onCollapse={onCollapse}
 			onEndRequest={onEndRequest}
 			onPhoto={uploadPhoto}
+			onClip={source.sourceId ? uploadClip : undefined}
 			onRecordHere={role === "viewer" ? recordHere : undefined}
 			cameraAvailable
 			onCamera={() => void takePhotos()}

@@ -1,58 +1,111 @@
 import type {
-	JoinLiveMeetingSourceResponse,
+	MeetingLiveClip,
 	MeetingLiveCurrent,
 	MeetingLiveItem,
 	MeetingLivePhotoItem,
 	MeetingSourceRole,
 	Message,
 } from "@yonder/protocol";
-import { useEffect, useRef, useState } from "react";
+import { type Endpoints, keys, useApi, useData, useDataQueryClient } from "@yonder/ui-data";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type LiveTimelineItem, liveTranscriptEntries } from "./live-transcript.ts";
 
-/** Polling cadence while a recording runs; the realtime events of Phase B will replace it. */
+/** Polling cadence, used only as a fallback while the realtime socket is down (DESIGN 4.2). */
 const REFRESH_MS = 2000;
 
 /**
+ * One stable cache key for the live scene. It is a module constant, not a fresh `keys...()` per
+ * render, so the effects below do not re-run every time this hook renders; the realtime writers
+ * patch this same key.
+ */
+const LIVE_SCENE_KEY = keys.meetings.liveScene();
+
+/**
  * The account's recording in progress for one conversation, read from
- * `GET /v1/meetings/live/current` (DESIGN 4.2). Phase A renders components against this shape with
- * fixture responses; Phase B swaps the transport, not the components. A failed read stays silent:
- * the capsule simply does not appear (real failure text is Phase C's job).
+ * `GET /v1/meetings/live/current` (DESIGN 4.2). The cache is the source of truth: this hook reads it
+ * once, and the realtime events (`meeting.live.state/source/item`) patch it in place, so a pause on
+ * one device shows on another within a second. While the socket is down, a 2 s poll keeps the
+ * reader current until it returns. A failed read stays silent: the capsule simply does not appear
+ * (real failure text is Phase C's job).
  */
 export function useMeetingLiveScene(conversationId: string | undefined) {
+	const api = useApi();
+	const queryClient = useDataQueryClient();
+	const { realtime } = useData();
+	const socketStatus = useSyncExternalStore(
+		realtime.subscribe,
+		() => realtime.status,
+		() => "idle",
+	);
 	const [scene, setScene] = useState<MeetingLiveCurrent | null>(null);
 	const active = useRef(true);
+	const cacheKey = LIVE_SCENE_KEY;
+
+	// One read on open (and whenever the conversation changes); the events carry the rest.
 	useEffect(() => {
 		active.current = true;
 		if (!conversationId) {
-			setScene(null);
+			queryClient.setQueryData<MeetingLiveCurrent | null>(cacheKey, null);
 			return;
 		}
 		const controller = new AbortController();
-		const read = async () => {
+		void (async () => {
 			try {
-				const response = await fetch("/v1/meetings/live/current", {
-					credentials: "include",
-					signal: controller.signal,
-					headers: { accept: "application/json" },
-				});
-				if (!response.ok) return;
-				const body = (await response.json()) as { live?: MeetingLiveCurrent | null };
+				const body = await api.currentLiveMeeting(controller.signal);
 				if (!active.current || controller.signal.aborted) return;
 				const next = body?.live && body.live.conversationId === conversationId ? body.live : null;
-				setScene((previous) => (JSON.stringify(previous) === JSON.stringify(next) ? previous : next));
+				queryClient.setQueryData<MeetingLiveCurrent | null>(cacheKey, next);
 			} catch {
 				// Offline or the server has no live endpoint yet: no scene, and the local recorder's own
 				// capsule keeps working.
 			}
-		};
-		void read();
-		const timer = setInterval(() => void read(), REFRESH_MS);
+		})();
 		return () => {
 			active.current = false;
 			controller.abort();
+		};
+	}, [conversationId, api, queryClient, cacheKey]);
+
+	// Socket down: poll so a missed event still reaches the reader. The socket, when up, is the only
+	// source, so the panel is never behind a poll it does not need.
+	useEffect(() => {
+		if (!conversationId || socketStatus === "open") return;
+		const controller = new AbortController();
+		const timer = setInterval(() => {
+			void (async () => {
+				try {
+					const body = await api.currentLiveMeeting(controller.signal);
+					if (!active.current || controller.signal.aborted) return;
+					const next = body?.live && body.live.conversationId === conversationId ? body.live : null;
+					queryClient.setQueryData<MeetingLiveCurrent | null>(cacheKey, next);
+				} catch {
+					// Keep the last scene; the next tick tries again.
+				}
+			})();
+		}, REFRESH_MS);
+		return () => {
+			controller.abort();
 			clearInterval(timer);
 		};
-	}, [conversationId]);
+	}, [conversationId, socketStatus, api, queryClient, cacheKey]);
+
+	// Mirror the cache into render state; the realtime writers update this key directly.
+	useEffect(() => {
+		const read = () => {
+			if (!active.current) return;
+			const current = queryClient.getQueryData<MeetingLiveCurrent | null>(cacheKey) ?? null;
+			setScene((previous) => (previous === current ? previous : current));
+		};
+		read();
+		const sameKey = (value: readonly unknown[]) =>
+			value.length === cacheKey.length && value.every((part, index) => part === cacheKey[index]);
+		return queryClient
+			.getQueryCache()
+			.subscribe((event) => {
+				if (sameKey(event.query.queryKey)) read();
+			});
+	}, [queryClient, cacheKey]);
+
 	return scene;
 }
 
@@ -62,9 +115,12 @@ export function useMeetingLiveScene(conversationId: string | undefined) {
  * automatic, so no microphone is opened without one.
  */
 export function useLiveSource(meetingId: string | undefined) {
+	const api = useApi();
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string>();
 	const [sourceId, setSourceId] = useState<string>();
+	/** Device clock minus server clock from the fastest of the three join round trips; 0 until joined. */
+	const [clockOffsetMs, setClockOffsetMs] = useState(0);
 	const joined = useRef<string | undefined>(undefined);
 
 	async function join(role: MeetingSourceRole) {
@@ -73,23 +129,34 @@ export function useLiveSource(meetingId: string | undefined) {
 		setError(undefined);
 		try {
 			const deviceId = deviceIdentity();
-			let best = { sourceId: "", serverAtMs: 0, roundTrip: Number.POSITIVE_INFINITY };
+			// Three round trips; the fastest one is least skewed by network delay, so its offset is the
+			// one the recording is placed by (DESIGN 4.1). Each reply's server time is taken halfway
+			// through its round trip.
+			let best = { sourceId: "", serverAtMs: 0, clientMid: 0, roundTrip: Number.POSITIVE_INFINITY };
 			for (let attempt = 0; attempt < 3; attempt++) {
 				const clientAtMs = Date.now();
-				const response = await fetch(`/v1/meetings/${encodeURIComponent(meetingId)}/live/sources`, {
-					method: "POST",
-					credentials: "include",
-					headers: { "content-type": "application/json", accept: "application/json" },
-					body: JSON.stringify({ deviceId, deviceName: deviceShortName(), role, clientAtMs }),
+				const body = await api.joinLiveMeetingSource(meetingId, {
+					deviceId,
+					deviceName: deviceShortName(),
+					role,
+					clientAtMs,
 				});
 				const roundTrip = Date.now() - clientAtMs;
-				if (!response.ok) throw new Error(await failureText(response));
-				const body = (await response.json()) as JoinLiveMeetingSourceResponse;
 				joined.current = body.sourceId;
 				setSourceId(body.sourceId);
-				if (roundTrip < best.roundTrip) best = { sourceId: body.sourceId, serverAtMs: body.serverAtMs, roundTrip };
+				if (roundTrip < best.roundTrip)
+					best = {
+						sourceId: body.sourceId,
+						serverAtMs: body.serverAtMs,
+						clientMid: clientAtMs + roundTrip / 2,
+						roundTrip,
+					};
 			}
-			return best;
+			// Device clock minus server clock. Stored nowhere by this hook: it is sent on the source PATCH.
+			const offset = Math.round(best.clientMid - best.serverAtMs);
+			setClockOffsetMs(offset);
+			if (joined.current) await api.updateLiveMeetingSource(meetingId, joined.current, { clockOffsetMs: offset });
+			return { ...best, clockOffsetMs: offset };
 		} catch (cause) {
 			setError(cause instanceof Error ? cause.message : String(cause));
 			return undefined;
@@ -103,16 +170,7 @@ export function useLiveSource(meetingId: string | undefined) {
 		setBusy(true);
 		setError(undefined);
 		try {
-			const response = await fetch(
-				`/v1/meetings/${encodeURIComponent(meetingId)}/live/sources/${encodeURIComponent(joined.current)}`,
-				{
-					method: "PATCH",
-					credentials: "include",
-					headers: { "content-type": "application/json", accept: "application/json" },
-					body: JSON.stringify({ role }),
-				},
-			);
-			if (!response.ok) throw new Error(await failureText(response));
+			await api.updateLiveMeetingSource(meetingId, joined.current, { role });
 		} catch (cause) {
 			setError(cause instanceof Error ? cause.message : String(cause));
 		} finally {
@@ -120,12 +178,46 @@ export function useLiveSource(meetingId: string | undefined) {
 		}
 	}
 
-	return { join, setRole, busy, error, sourceId };
+	return { join, setRole, busy, error, sourceId, clockOffsetMs };
 }
 
-async function failureText(response: Response) {
-	const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
-	return body?.error?.message || `${response.status} ${response.statusText}`;
+/**
+ * Upload one camera clip to a running recording (DESIGN 4.3): sign a direct object-storage upload,
+ * PUT the bytes straight to it with the signed headers, then commit so it lands on the timeline by
+ * server time. The bytes go to the storage host, never the server's own uplink. `serverAtMs` is the
+ * clip's start on the recording's server clock (the device clock plus the offset measured on join);
+ * no application-level duration cap — the size is bounded only by the single PUT the storage accepts.
+ */
+export async function uploadLiveClip({
+	api,
+	meetingId,
+	sourceId,
+	blob,
+	contentType,
+	serverAtMs,
+	durationMs,
+}: {
+	api: Endpoints;
+	meetingId: string;
+	sourceId: string;
+	blob: Blob;
+	contentType: string;
+	/** The clip's start on the recording's server clock, epoch ms. */
+	serverAtMs: number;
+	durationMs: number;
+}): Promise<MeetingLiveClip> {
+	const sign = await api.signLiveMeetingClip(meetingId, { sourceId, contentType });
+	const upload = await fetch(sign.uploadUrl, {
+		method: "PUT",
+		headers: sign.headers,
+		body: blob,
+	});
+	if (!upload.ok) throw new Error(`clip upload failed: ${upload.status} ${upload.statusText}`);
+	return api.commitLiveMeetingClip(meetingId, sign.clipId, {
+		serverAtMs: Math.round(serverAtMs),
+		durationMs,
+		byteLength: blob.size,
+	});
 }
 
 /** The same installation id the account already binds this device to, an honest "device identity". */

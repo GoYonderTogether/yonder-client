@@ -22,6 +22,7 @@ export function MeetingCamera({
 	onTogglePause,
 	onClose,
 	onPhoto,
+	onClip,
 }: {
 	elapsedMs: number;
 	photoLimitReached: boolean;
@@ -31,6 +32,12 @@ export function MeetingCamera({
 	onTogglePause?: (() => Promise<void>) | undefined;
 	onClose: () => void;
 	onPhoto: (image: Promise<Blob>, elapsedMs: number) => Promise<void>;
+	/**
+	 * A recorded video clip, offered only while a joined recording can take one (DESIGN 4.3). The
+	 * bytes go straight to object storage; `startedAtMs` is the clip's start on the recording's
+	 * server clock. Absent on a device that only takes photos.
+	 */
+	onClip?: (clip: Blob, info: { startedAtMs: number; durationMs: number; contentType: string }) => Promise<void>;
 }) {
 	const { t } = useTranslation();
 	const video = useRef<HTMLVideoElement>(null);
@@ -223,6 +230,62 @@ export function MeetingCamera({
 		}
 	}
 
+	// A video clip is recorded from the same camera stream when the recording can take one (DESIGN
+	// 4.3). The clip starts at the shutter's server time and is handed off whole; there is no
+	// application-level duration cap, only the single object-storage PUT it will become.
+	const clipRecorder = useRef<{ recorder: MediaRecorder; chunks: Blob[]; startedAtMs: number; contentType: string } | null>(
+		null,
+	);
+	const clipRecording = useRef(false);
+	/** Set while a hold is recording a clip, so the click that ends the hold is not also a photo. */
+	const clipGesture = useRef(false);
+	const [recordingClip, setRecordingClip] = useState(false);
+
+	function startClip() {
+		const stream = video.current?.srcObject as MediaStream | undefined;
+		if (saving || clipRecording.current || !onClip || !stream || typeof MediaRecorder === "undefined") return false;
+		const contentType = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"].find(
+			(type) => MediaRecorder.isTypeSupported?.(type) ?? false,
+		);
+		if (!contentType) return false;
+		try {
+			const recorder = new MediaRecorder(stream, { mimeType: contentType });
+			const chunks: Blob[] = [];
+			recorder.ondataavailable = (event) => {
+				if (event.data.size) chunks.push(event.data);
+			};
+			// Device clock at the shutter; the caller converts it to server time with its measured offset.
+			clipRecorder.current = { recorder, chunks, startedAtMs: Date.now(), contentType };
+			recorder.start();
+			clipRecording.current = true;
+			clipGesture.current = true;
+			setRecordingClip(true);
+			return true;
+		} catch {
+			clipRecorder.current = null;
+			return false;
+		}
+	}
+
+	async function stopClip() {
+		const current = clipRecorder.current;
+		if (!current) return;
+		clipRecorder.current = null;
+		clipRecording.current = false;
+		setRecordingClip(false);
+		const durationMs = Math.max(0, Date.now() - current.startedAtMs);
+		const blob = await new Promise<Blob>((resolve) => {
+			current.recorder.onstop = () => resolve(new Blob(current.chunks, { type: current.contentType }));
+			current.recorder.stop();
+		});
+		if (!blob.size || !onClip) return;
+		try {
+			await onClip(blob, { startedAtMs: current.startedAtMs, durationMs, contentType: blob.type });
+		} catch {
+			if (active.current) setError("photoFailed");
+		}
+	}
+
 	return (
 		<section className="meeting-camera" data-theme="dark" aria-label={t("meetingRecorder.camera")}>
 			<video ref={video} autoPlay muted playsInline aria-label={t("meetingRecorder.camera")} />
@@ -294,9 +357,21 @@ export function MeetingCamera({
 					<button
 						type="button"
 						className="meeting-camera-shutter"
+						data-recording-clip={recordingClip || undefined}
 						disabled={!ready || saving || photoLimitReached}
 						aria-label={t("meetingRecorder.cameraCapture")}
-						onClick={() => void capture()}
+						// Tap takes a photo (unchanged). Where the recording can take a video clip, holding the
+						// same shutter records one: the click that ends a hold is suppressed so it is not also a
+						// photo. The event wiring adds no markup, no text and no style.
+						onPointerDown={() => {
+							if (onClip) startClip();
+						}}
+						onPointerUp={() => void stopClip()}
+						onPointerLeave={() => void stopClip()}
+						onClick={() => {
+							if (clipGesture.current) clipGesture.current = false;
+							else void capture();
+						}}
 					>
 						<Camera size={23} aria-hidden="true" />
 					</button>
