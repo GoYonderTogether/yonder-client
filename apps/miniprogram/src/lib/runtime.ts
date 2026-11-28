@@ -1,11 +1,22 @@
 import Taro from "@tarojs/taro";
-import { ApiClient, ApiError, createEndpoints, NetworkError } from "@yonder/api-client";
-import type { Attachment, ConnectorFilePreviewStatus, DeviceInfo, Member, MeResponse } from "@yonder/protocol";
+import { ApiClient, createEndpoints } from "@yonder/api-client";
+import { chatHistoryTimeOffset, mergeMessage } from "@yonder/chat-model";
+import type { Attachment, ConnectorInstance, DeviceInfo, Member, MeResponse, MessagePage } from "@yonder/protocol";
 import { useSyncExternalStore } from "react";
-import { type DeviceFile, verifyDeviceFile } from "./device-file-bytes";
+import { createChatOutbox } from "./chat-outbox";
+import { clearDeviceFileTransfers, type DeviceFilePosition, readDeviceFile } from "./device-file-transfer";
 import { setLocale } from "./i18n";
+import { downloadMedia, mediaCache, removeMediaFile } from "./image-cache";
 import { type ChosenImage, readAvatar } from "./local-image";
 import { upsertOwnedBot } from "./member-cache";
+import {
+	MINI_CACHE_PREFIX,
+	metadataKey,
+	purgeSecretTimelineSnapshots,
+	readSnapshot,
+	updateMetadataForEvent,
+	writeSnapshot,
+} from "./metadata-cache";
 import {
 	configureRealtime,
 	resumeRealtime as connectRealtime,
@@ -13,7 +24,7 @@ import {
 	subscribeEvents,
 	suspendRealtime,
 } from "./realtime";
-import { localFile, type MiniResponse, miniFetch } from "./transport";
+import { localFile, miniFetch } from "./transport";
 
 export { subscribeEvents, suspendRealtime, useRealtimeRevision } from "./realtime";
 
@@ -33,8 +44,7 @@ let session: { status: "booting" | "signed-out" | "signed-in"; me: MeResponse | 
 	status: hasSavedSession ? "signed-in" : "booting",
 	me: null,
 };
-const downloaded = new Map<string, string>();
-let lastDeviceFile: { key: string; file: DeviceFile } | undefined;
+let media: { owner: string; cache: ReturnType<typeof mediaCache> } | undefined;
 let deviceFileGeneration = 0;
 let generation = 0;
 
@@ -56,6 +66,7 @@ function publish(next: typeof session): void {
 function publishMe(me: MeResponse): void {
 	if (savedMemberId !== me.member.id) {
 		savedMemberId = me.member.id;
+		purgeSecretTimelineSnapshots(savedMemberId, invalidateAttachmentMedia);
 		try {
 			Taro.setStorageSync(memberIdStorageKey, savedMemberId);
 		} catch {
@@ -64,23 +75,28 @@ function publishMe(me: MeResponse): void {
 	}
 	setLocale(me.settings.locale);
 	publish({ status: "signed-in", me });
-}
-
-function removeDownloaded(filePath: string): void {
-	if (process.env.TARO_ENV === "h5") URL.revokeObjectURL(filePath);
-	else Taro.getFileSystemManager().unlink({ filePath, fail() {} });
+	chatOutbox.resume();
 }
 
 function clearLocal(): void {
 	generation += 1;
 	suspendRealtime();
-	client.clearTokens();
-	for (const filePath of downloaded.values()) removeDownloaded(filePath);
-	downloaded.clear();
+	chatOutbox.clear();
+	if (savedMemberId) memberMedia(savedMemberId).remove(() => true);
+	media = undefined;
 	clearDeviceFileCache();
-	const storage = Taro.getStorageInfoSync();
-	for (const key of storage.keys)
-		if (key.startsWith("yonder.mini.draft.") || key.startsWith("yonder.mini.outbox.")) Taro.removeStorageSync(key);
+	client.clearTokens();
+	try {
+		for (const key of Taro.getStorageInfoSync().keys)
+			if (
+				key.startsWith("yonder.mini.draft.") ||
+				key.startsWith("yonder.mini.outbox.") ||
+				key.startsWith(MINI_CACHE_PREFIX)
+			)
+				Taro.removeStorageSync(key);
+	} catch {
+		// The local session is already cleared even if private storage is unavailable.
+	}
 	publish({ status: "signed-out", me: null });
 }
 
@@ -128,6 +144,35 @@ export const api = {
 	},
 };
 
+export const chatOutbox = createChatOutbox({
+	source: baseUrl,
+	owner: () => (session.status === "signed-in" ? savedMemberId : null),
+	ready: () => Boolean(client.accessToken),
+	send: api.sendMessage,
+	upload: uploadAttachment,
+	cache: (owner, message) => {
+		const key = metadataKey(owner, "messages", message.conversationId);
+		const page = readSnapshot<MessagePage>(key)?.data;
+		if (
+			!page ||
+			(page.historyClearedThrough && chatHistoryTimeOffset(message.createdAt, page.historyClearedThrough) <= 0)
+		)
+			return;
+		const previous = page.items.find(({ id }) => id === message.id);
+		const items = previous
+			? page.items.map((row) => (row === previous ? mergeMessage(row, message) : row))
+			: [...page.items, message];
+		writeSnapshot(key, { ...page, items });
+	},
+});
+
+Taro.onNetworkStatusChange?.(({ isConnected }) => {
+	if (isConnected) {
+		chatOutbox.resume();
+		void resumeRealtime();
+	}
+});
+
 configureRealtime({
 	baseUrl,
 	token: () => client.accessToken,
@@ -136,7 +181,9 @@ configureRealtime({
 });
 
 subscribeEvents((event) => {
-	if (event.type === "connectors.changed") clearDeviceFileCache();
+	if (event.type === "message.created" || event.type === "message.updated") chatOutbox.confirm(event.message);
+	if (event.type === "connectors.changed" || event.type === "devices.changed") clearDeviceFileCache();
+	if (savedMemberId) updateMetadataForEvent(savedMemberId, event, invalidateAttachmentMedia, clearConversationMedia);
 	const me = session.me;
 	if (!me) return;
 	if (event.type === "member.removed" && cachedBots.some((bot) => bot.id === event.memberId)) {
@@ -275,8 +322,8 @@ export function uploadAttachment(
 	});
 }
 
-export function transcribeAudio(filePath: string): Promise<{ text: string }> {
-	return client.request("/v1/audio/transcriptions", { raw: { bytes: localFile(filePath) } });
+export function transcribeAudio(filePath: string, signal: AbortSignal): Promise<{ text: string }> {
+	return client.request("/v1/audio/transcriptions", { raw: { bytes: localFile(filePath) }, signal });
 }
 
 export async function uploadAvatar(file: ChosenImage): Promise<MeResponse> {
@@ -300,78 +347,100 @@ export async function uploadBotAvatar(id: string, file: ChosenImage): Promise<Me
 	return bot;
 }
 
-export async function downloadAttachment(id: string): Promise<string> {
+const attachmentMediaKey = (id: string) => `attachment:${encodeURIComponent(id)}:`;
+
+function memberMedia(owner: string) {
+	if (media?.owner !== owner) media = { owner, cache: mediaCache(`${baseUrl}:${owner}`) };
+	return media.cache;
+}
+
+export function invalidateAttachmentMedia(ids: Iterable<string>): void {
+	if (!savedMemberId) return;
+	const prefixes = Array.from(ids, attachmentMediaKey);
+	if (prefixes.length) memberMedia(savedMemberId).remove((key) => prefixes.some((prefix) => key.startsWith(prefix)));
+}
+
+if (savedMemberId) purgeSecretTimelineSnapshots(savedMemberId, invalidateAttachmentMedia);
+
+function clearConversationMedia(): void {
+	if (savedMemberId) memberMedia(savedMemberId).remove((key) => key.startsWith("attachment:"));
+}
+
+export function downloadAttachment(
+	file: Pick<Attachment, "id" | "kind" | "name">,
+	variant: "thumb" | "original" = "original",
+	persistent = true,
+): Promise<string> {
+	if (!savedMemberId || (variant === "thumb" && file.kind !== "image"))
+		return Promise.reject(new Error("attachment unavailable"));
 	const expected = generation;
-	const key = `${expected}:${id}`;
-	const cached = downloaded.get(key);
-	if (cached) return cached;
-	const get = () =>
-		Taro.downloadFile({
-			url: `${baseUrl}/v1/attachments/${encodeURIComponent(id)}/content`,
-			header: { authorization: `Bearer ${client.accessToken}` },
+	return memberMedia(savedMemberId)
+		.get(
+			`${attachmentMediaKey(file.id)}${variant === "thumb" ? "thumb-v1" : variant}${persistent ? "" : ":session"}`,
+			async () => {
+				assertCurrent(expected);
+				const { url } = await api.attachmentDownload(file.id, variant);
+				assertCurrent(expected);
+				if (url === null) {
+					// Local object storage returns no direct URL. Keep this temp file private to this loader.
+					const contentUrl = `${baseUrl}/v1/attachments/${encodeURIComponent(file.id)}/content`;
+					const get = () =>
+						Taro.downloadFile({ url: contentUrl, header: { authorization: `Bearer ${client.accessToken}` } });
+					let result = await get();
+					if (result.statusCode === 401 && (await client.refreshSession())) {
+						assertCurrent(expected);
+						result = await get();
+					}
+					if (result.statusCode === 200 && result.tempFilePath) return result.tempFilePath;
+					if (result.tempFilePath) removeMediaFile(result.tempFilePath);
+					throw new Error(`HTTP ${result.statusCode}`);
+				}
+				if (typeof url !== "string" || !url.startsWith("https://")) throw new Error("invalid attachment URL");
+				return downloadMedia(url);
+			},
+			variant === "thumb" ? undefined : /\.([a-z0-9]{1,5})$/i.exec(file.name)?.[1],
+			persistent,
+		)
+		.then((path) => {
+			assertCurrent(expected);
+			return path;
 		});
-	let result = await get();
-	if (result.statusCode === 401 && (await client.refreshSession())) result = await get();
-	if (result.statusCode < 200 || result.statusCode >= 300) throw new Error(`HTTP ${result.statusCode}`);
-	if (expected !== generation) {
-		removeDownloaded(result.tempFilePath);
-		assertCurrent(expected);
-	}
-	downloaded.set(key, result.tempFilePath);
-	return result.tempFilePath;
+}
+
+export function downloadAvatarImage(src: string): Promise<string> {
+	if (!savedMemberId) return Promise.reject(new Error("image unavailable"));
+	const url = src.startsWith("/") && !src.startsWith("//") ? `${baseUrl}${src}` : src;
+	if (!url.startsWith("https://") && !(baseUrl?.startsWith("http://") && url.startsWith(`${baseUrl}/files/`)))
+		return Promise.reject(new Error("invalid image URL"));
+	return memberMedia(savedMemberId).get(`avatar:${url}`, () => downloadMedia(url));
 }
 
 export function clearDeviceFileCache() {
 	deviceFileGeneration += 1;
-	lastDeviceFile = undefined;
+	clearDeviceFileTransfers(savedMemberId, baseUrl);
 }
 
 export async function downloadDeviceFile(
-	connectionId: string,
+	source: ConnectorInstance,
 	path: string,
 	signal?: AbortSignal,
-): Promise<Extract<ConnectorFilePreviewStatus, { kind: "directory" }> | (DeviceFile & { stale?: boolean })> {
+	position?: DeviceFilePosition,
+) {
+	const owner = savedMemberId;
+	if (!owner || source.connectorId !== "local-files") throw new Error("permission_denied");
 	const expected = generation;
 	const expectedFiles = deviceFileGeneration;
-	const key = JSON.stringify([connectionId, path]);
-	const cached = lastDeviceFile?.key === key ? lastDeviceFile.file : undefined;
-	try {
-		const response = await client.request<MiniResponse>(
-			`/v1/connectors/${encodeURIComponent(connectionId)}/file-preview`,
-			{
-				body: { path, ...(cached ? { knownSha256: cached.sha256 } : {}) },
-				responseType: "response",
-				signal,
-			},
-		);
-		assertCurrent(expected);
-		if (signal?.aborted || expectedFiles !== deviceFileGeneration) throw new Error("file read superseded");
-		const hash = response.headers?.get("x-yonder-file-sha256");
-		if (!hash) {
-			const status = (await response.json()) as ConnectorFilePreviewStatus;
-			if (status?.kind === "unchanged" && cached && status.sha256 === cached.sha256) return cached;
-			if (status?.kind === "directory" && Array.isArray(status.entries)) return status;
-			throw new Error("invalid device file response");
-		}
-		const encodedName = /filename\*=UTF-8''([^;]+)/i.exec(response.headers?.get("content-disposition") ?? "")?.[1];
-		if (!response.bytes || !encodedName || !verifyDeviceFile(response.bytes, hash))
-			throw new Error("file checksum failed");
-		const file = {
-			kind: "file" as const,
-			name: decodeURIComponent(encodedName),
-			mime: response.headers?.get("content-type")?.split(";")[0] ?? "application/octet-stream",
-			bytes: response.bytes,
-			sha256: hash,
-		};
-		// ponytail: keep at most one small verified file in memory until app restart or sign-out.
-		lastDeviceFile = file.bytes.byteLength <= 8 * 1024 * 1024 ? { key, file } : undefined;
-		return file;
-	} catch (error) {
-		assertCurrent(expected);
-		if (signal?.aborted || expectedFiles !== deviceFileGeneration) throw error;
-		if (cached && (error instanceof NetworkError || (error instanceof ApiError && error.status === 503)))
-			return { ...cached, stale: true };
-		if (lastDeviceFile?.key === key) lastDeviceFile = undefined;
-		throw error;
-	}
+	return readDeviceFile({
+		client,
+		owner,
+		baseUrl,
+		source,
+		path,
+		signal,
+		position,
+		current: () => {
+			assertCurrent(expected);
+			if (signal?.aborted || expectedFiles !== deviceFileGeneration) throw new Error("file read superseded");
+		},
+	});
 }

@@ -77,8 +77,19 @@ const DETAIL_WIDTH = 400;
 const DETAIL_MIN = 300;
 const WORKSPACE_MIN = 360;
 
-/** Host chrome stays stable while the same list and detail surfaces reflow into covering layers. */
-export function AppShell({
+/**
+ * Host chrome stays stable while the same list and detail surfaces reflow into covering layers.
+ * The floating-layer registry wraps the body from outside so the body's layout code is untouched.
+ */
+export function AppShell(props: AppShellProps) {
+	return (
+		<FloatingLayerProvider>
+			<AppShellBody {...props} />
+		</FloatingLayerProvider>
+	);
+}
+
+function AppShellBody({
 	tab,
 	renderAvatar,
 	personName,
@@ -117,15 +128,12 @@ export function AppShell({
 	const nativeComposer = useChromeSize("--native-dock-height", !phone && Boolean(composer), setDockHeight);
 	// The floating layer is measured into a variable so the message list and the jump-to-latest
 	// button can leave room for it. `useChromeSize` writes to the measured element's parent, the
-	// content row that holds every page. On a wide window the layer sits at the top-right, so nothing
-	// at the bottom needs to make room and the variable is left unset.
+	// content row that holds every page. On a wide window the layer sits in the header row, so
+	// nothing at the bottom needs to make room and the variable is left unset.
 	const floatingLayer = useChromeSize("--floating-status-height", !wide, undefined, true);
 	const covering = !wide && detailOpen;
 	const sideOpen = Boolean(side?.expanded);
-	const activePage = side?.tabs.find((tab) => tab.key === side.active)?.pages.at(-1);
-	const sideCoverRequested = Boolean(activePage?.cover);
-	const inlineSide =
-		desktop && !sideCoverRequested && pane.available >= DETAIL_MIN + WORKSPACE_MIN && (!meOpen || wide);
+	const inlineSide = desktop && pane.available >= DETAIL_MIN + WORKSPACE_MIN && (!meOpen || wide);
 	const sideCover = sideOpen && !inlineSide;
 	const [preferredSideWidth, setSideWidth] = useState(DETAIL_WIDTH);
 	const [sideDragging, setSideDragging] = useState(false);
@@ -248,216 +256,214 @@ export function AppShell({
 		meOpen: false,
 	};
 	return (
-		<FloatingLayerProvider>
+		<div
+			ref={container}
+			data-layout-mode={mode}
+			data-keyboard={keyboard || undefined}
+			className="relative h-[var(--app-height,100dvh)] w-full overflow-hidden"
+			style={{ top: "var(--app-offset-top, 0px)" }}
+		>
 			{status ? <FloatingLayerSlot id="status" priority={0} content={status} collapsed={null} /> : null}
-			<div
-				ref={container}
-				data-layout-mode={mode}
-				data-keyboard={keyboard || undefined}
-				className="relative h-[var(--app-height,100dvh)] w-full overflow-hidden"
-				style={{ top: "var(--app-offset-top, 0px)" }}
-			>
-				<div className={cn("yonder-chrome relative flex h-full w-full", phone && "flex-col")}>
-					{!phone ? (
-						<div
-							inert={desktopSettingsOpen || sideCover}
-							aria-hidden={desktopSettingsOpen || sideCover || undefined}
-							className={cn("shrink-0", desktopSettingsOpen && !wide && "invisible")}
-						>
-							<Rail
-								current={tab.current}
-								onSelect={tab.onSelect}
-								labels={tab.labels}
-								ariaLabel={tab.ariaLabel}
-								messagesUnread={tab.messagesUnread}
-								renderAvatar={renderAvatar}
-								onOpenMe={(event) => {
-									if (desktop) meTrigger.current = event.currentTarget;
-									toggleMe();
-								}}
-								meOpen={meOpen}
-								meLabel={meLabel}
-								settingsLabel={settingsLabel}
-								updateAction={updateAction}
-								inviteAction={inviteAction}
-								titlebarInset={titlebarInset}
-							/>
-						</div>
-					) : null}
-					<div ref={pane.panes} className="flex min-h-0 min-w-0 flex-1">
-						<div className="relative flex min-w-0 flex-1">
-							{list ? (
-								<aside
-									inert={meOpen || covering || sideCover}
-									aria-hidden={meOpen || covering || sideCover || undefined}
-									data-surface="chrome"
-									data-mobile-root-surface={(rootDock && !mainBotOpen) || undefined}
-									className={cn(
-										"relative flex h-full shrink-0 flex-col",
-										foldedList &&
-											(showFoldedList
-												? "!absolute inset-y-0 start-0 z-20 bg-[var(--color-bg-page)] shadow-[var(--shadow-lg)]"
-												: "hidden"),
-									)}
-									style={{ width: wide && !listCollapsed ? pane.width : "100%" }}
-								>
-									<ShellProvider value={listChrome}>{list}</ShellProvider>
-									{wide && !foldedList ? (
-										<PaneSplitter
-											width={pane.width}
-											min={LIST_PANE_MIN}
-											max={pane.available}
-											onResize={pane.resize}
-											onDragChange={pane.setDragging}
-											onReset={() => pane.resize(pane.available / 2)}
-											label={labels.resizeList}
-										/>
-									) : null}
-								</aside>
-							) : null}
-							{/* The main Bot tab is a root, not the pushed detail that animates on exit. */}
-							<GesturePanel
-								key={mainBotOpen ? "main-bot-tab" : "detail"}
-								open={detailOpen || !list}
-								inline={wide || mainBotOpen}
-								instantBack={phone}
-								active={!meOpen && !sideCover && (wide ? !listCollapsed : detailOpen || !list)}
-								layerKey="detail"
-								onBack={onBack}
-								label={backLabel}
-								className={cn("z-10", listCollapsed && "hidden", !phone && workspaceCardInset)}
-							>
-								<main
-									data-mobile-root-surface={(rootDock && mainBotOpen) || undefined}
-									className={cn(
-										"relative flex min-h-0 flex-1 flex-col",
-										phone ? "bg-[var(--color-bg-base)]" : workspaceCardSurface,
-									)}
-								>
-									<ShellProvider value={contentChrome}>{content}</ShellProvider>
-									{!phone && composer ? (
-										<div
-											ref={nativeComposer}
-											data-native-composer
-											className="relative shrink-0 px-[var(--spacing-4)] pb-[var(--spacing-4)]"
-										>
-											<div className="mx-auto w-full max-w-[760px]">{composer}</div>
-										</div>
-									) : null}
-									{phone && !mainBotOpen && !meOpen && (detailOpen || !list) ? (
-										<MobileDock
-											composer={composer}
-											onHeightChange={setDockHeight}
-											showTabs={false}
-											current={tab.current}
-											onSelect={tab.onSelect}
-											labels={tab.labels}
-											ariaLabel={tab.ariaLabel}
-											botTab={tab.mobileBot}
-											messagesUnread={tab.messagesUnread}
-										/>
-									) : null}
-								</main>
-							</GesturePanel>
-							{pane.dragging && wide ? (
-								<div
-									aria-hidden="true"
-									data-pane-drag-shield
-									className="absolute inset-0 z-30 cursor-col-resize bg-transparent"
-								/>
-							) : null}
-							<FloatingLayerHost wide={wide} bottom={floatingBottom} containerRef={floatingLayer} />
-						</div>
-						{side ? (
-							<div
-								data-detail-dock
-								inert={desktop && !sideOpen}
-								aria-hidden={(desktop && !sideOpen) || undefined}
-								className={cn(
-									desktop
-										? inlineSide
-											? "relative z-30 flex h-full shrink-0"
-											: "absolute inset-0 z-40 flex"
-										: "contents",
-									desktop && !sideOpen && !inlineSide && "hidden",
-									inlineSide && !sideDragging && "motion-safe:transition-[width] duration-[var(--duration-fast)]",
-								)}
-								style={inlineSide ? { width: sideOpen ? sideWidth : 0 } : undefined}
-							>
-								{inlineSide && sideOpen ? (
-									<PaneSplitter
-										width={sideWidth}
-										min={DETAIL_MIN}
-										max={pane.available - WORKSPACE_MIN}
-										edge="start"
-										onResize={setSideWidth}
-										onDragChange={setSideDragging}
-										onReset={() => setSideWidth(DETAIL_WIDTH)}
-										label={side.labels.resize}
-									/>
-								) : null}
-								<div className={desktop ? "flex min-w-0 flex-1 overflow-hidden" : "contents"}>
-									<div
-										className={desktop ? cn("flex shrink-0", !inlineSide && "w-full", workspaceCardInset) : "contents"}
-										style={inlineSide ? { width: sideWidth } : undefined}
-									>
-										<SideLayers
-											side={{
-												...side,
-												onCollapse: () => {
-													setShowFoldedList(false);
-													side.onCollapse();
-													requestAnimationFrame(() =>
-														container.current
-															?.querySelector<HTMLButtonElement>("[data-detail-reveal]")
-															?.focus({ preventScroll: true }),
-													);
-												},
-											}}
-											mode={mode}
-											desktop={desktop}
-										/>
-									</div>
-								</div>
-							</div>
-						) : null}
-					</div>
-					{rootDock ? (
-						<MobileDock
-							root
-							inert={sideCover}
-							composer={mainBotOpen ? composer : null}
-							onHeightChange={setDockHeight}
-							showTabs={!sideCover && !keyboard && !composerAttachmentOpen}
+			<div className={cn("yonder-chrome relative flex h-full w-full", phone && "flex-col")}>
+				{!phone ? (
+					<div
+						inert={desktopSettingsOpen || sideCover}
+						aria-hidden={desktopSettingsOpen || sideCover || undefined}
+						className={cn("shrink-0", desktopSettingsOpen && !wide && "invisible")}
+					>
+						<Rail
 							current={tab.current}
 							onSelect={tab.onSelect}
 							labels={tab.labels}
 							ariaLabel={tab.ariaLabel}
-							botTab={tab.mobileBot}
 							messagesUnread={tab.messagesUnread}
+							renderAvatar={renderAvatar}
+							onOpenMe={(event) => {
+								if (desktop) meTrigger.current = event.currentTarget;
+								toggleMe();
+							}}
+							meOpen={meOpen}
+							meLabel={meLabel}
+							settingsLabel={settingsLabel}
+							updateAction={updateAction}
+							inviteAction={inviteAction}
+							titlebarInset={titlebarInset}
 						/>
-					) : null}
-					<AnimatePresence>
-						{meOpen && me ? (
-							<MeLayers
-								key="me"
-								me={me}
-								mode={mode}
-								desktop={desktop}
-								titlebarInset={titlebarInset}
-								statusVisible={Boolean(status)}
-								onBack={onBack}
-								backButton={backButton}
-								label={meLabel}
-								scrollPositions={scrollPositions}
-								covered={sideCover}
-								sideWidth={inlineSide && sideOpen ? sideWidth : 0}
-								detailAction={meOpen ? revealSide : null}
+					</div>
+				) : null}
+				<div ref={pane.panes} className="flex min-h-0 min-w-0 flex-1">
+					<div className="relative flex min-w-0 flex-1">
+						{list ? (
+							<aside
+								inert={meOpen || covering || sideCover}
+								aria-hidden={meOpen || covering || sideCover || undefined}
+								data-surface="chrome"
+								data-mobile-root-surface={(rootDock && !mainBotOpen) || undefined}
+								className={cn(
+									"relative flex h-full shrink-0 flex-col",
+									foldedList &&
+										(showFoldedList
+											? "!absolute inset-y-0 start-0 z-20 bg-[var(--color-bg-page)] shadow-[var(--shadow-lg)]"
+											: "hidden"),
+								)}
+								style={{ width: wide && !listCollapsed ? pane.width : "100%" }}
+							>
+								<ShellProvider value={listChrome}>{list}</ShellProvider>
+								{wide && !foldedList ? (
+									<PaneSplitter
+										width={pane.width}
+										min={LIST_PANE_MIN}
+										max={pane.available}
+										onResize={pane.resize}
+										onDragChange={pane.setDragging}
+										onReset={() => pane.resize(pane.available / 2)}
+										label={labels.resizeList}
+									/>
+								) : null}
+							</aside>
+						) : null}
+						{/* The main Bot tab is a root, not the pushed detail that animates on exit. */}
+						<GesturePanel
+							key={mainBotOpen ? "main-bot-tab" : "detail"}
+							open={detailOpen || !list}
+							inline={wide || mainBotOpen}
+							instantBack={phone}
+							active={!meOpen && !sideCover && (wide ? !listCollapsed : detailOpen || !list)}
+							layerKey="detail"
+							onBack={onBack}
+							label={backLabel}
+							className={cn("z-10", listCollapsed && "hidden", !phone && workspaceCardInset)}
+						>
+							<main
+								data-mobile-root-surface={(rootDock && mainBotOpen) || undefined}
+								className={cn(
+									"relative flex min-h-0 flex-1 flex-col",
+									phone ? "bg-[var(--color-bg-base)]" : workspaceCardSurface,
+								)}
+							>
+								<ShellProvider value={contentChrome}>{content}</ShellProvider>
+								{!phone && composer ? (
+									<div
+										ref={nativeComposer}
+										data-native-composer
+										className="relative shrink-0 px-[var(--spacing-4)] pb-[var(--spacing-4)]"
+									>
+										<div className="mx-auto w-full max-w-[760px]">{composer}</div>
+									</div>
+								) : null}
+								{phone && !mainBotOpen && !meOpen && (detailOpen || !list) ? (
+									<MobileDock
+										composer={composer}
+										onHeightChange={setDockHeight}
+										showTabs={false}
+										current={tab.current}
+										onSelect={tab.onSelect}
+										labels={tab.labels}
+										ariaLabel={tab.ariaLabel}
+										botTab={tab.mobileBot}
+										messagesUnread={tab.messagesUnread}
+									/>
+								) : null}
+							</main>
+						</GesturePanel>
+						{pane.dragging && wide ? (
+							<div
+								aria-hidden="true"
+								data-pane-drag-shield
+								className="absolute inset-0 z-30 cursor-col-resize bg-transparent"
 							/>
 						) : null}
-					</AnimatePresence>
+						<FloatingLayerHost wide={wide} bottom={floatingBottom} containerRef={floatingLayer} />
+					</div>
+					{side ? (
+						<div
+							data-detail-dock
+							inert={desktop && !sideOpen}
+							aria-hidden={(desktop && !sideOpen) || undefined}
+							className={cn(
+								desktop
+									? inlineSide
+										? "relative z-30 flex h-full shrink-0"
+										: "absolute inset-0 z-40 flex"
+									: "contents",
+								desktop && !sideOpen && !inlineSide && "hidden",
+								inlineSide && !sideDragging && "motion-safe:transition-[width] duration-[var(--duration-fast)]",
+							)}
+							style={inlineSide ? { width: sideOpen ? sideWidth : 0 } : undefined}
+						>
+							{inlineSide && sideOpen ? (
+								<PaneSplitter
+									width={sideWidth}
+									min={DETAIL_MIN}
+									max={pane.available - WORKSPACE_MIN}
+									edge="start"
+									onResize={setSideWidth}
+									onDragChange={setSideDragging}
+									onReset={() => setSideWidth(DETAIL_WIDTH)}
+									label={side.labels.resize}
+								/>
+							) : null}
+							<div className={desktop ? "flex min-w-0 flex-1 overflow-hidden" : "contents"}>
+								<div
+									className={desktop ? cn("flex shrink-0", !inlineSide && "w-full", workspaceCardInset) : "contents"}
+									style={inlineSide ? { width: sideWidth } : undefined}
+								>
+									<SideLayers
+										side={{
+											...side,
+											onCollapse: () => {
+												setShowFoldedList(false);
+												side.onCollapse();
+												requestAnimationFrame(() =>
+													container.current
+														?.querySelector<HTMLButtonElement>("[data-detail-reveal]")
+														?.focus({ preventScroll: true }),
+												);
+											},
+										}}
+										mode={mode}
+										desktop={desktop}
+									/>
+								</div>
+							</div>
+						</div>
+					) : null}
 				</div>
+				{rootDock ? (
+					<MobileDock
+						root
+						inert={sideCover}
+						composer={mainBotOpen ? composer : null}
+						onHeightChange={setDockHeight}
+						showTabs={!sideCover && !keyboard && !composerAttachmentOpen}
+						current={tab.current}
+						onSelect={tab.onSelect}
+						labels={tab.labels}
+						ariaLabel={tab.ariaLabel}
+						botTab={tab.mobileBot}
+						messagesUnread={tab.messagesUnread}
+					/>
+				) : null}
+				<AnimatePresence>
+					{meOpen && me ? (
+						<MeLayers
+							key="me"
+							me={me}
+							mode={mode}
+							desktop={desktop}
+							titlebarInset={titlebarInset}
+							statusVisible={Boolean(status)}
+							onBack={onBack}
+							backButton={backButton}
+							label={meLabel}
+							scrollPositions={scrollPositions}
+							covered={sideCover}
+							sideWidth={inlineSide && sideOpen ? sideWidth : 0}
+							detailAction={meOpen ? revealSide : null}
+						/>
+					) : null}
+				</AnimatePresence>
 			</div>
-		</FloatingLayerProvider>
+		</div>
 	);
 }

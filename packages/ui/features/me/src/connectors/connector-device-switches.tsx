@@ -1,13 +1,25 @@
 import type { ConnectorId, ConnectorInstance, DeviceSummary } from "@yonder/protocol";
-import { ListSwitch } from "@yonder/ui-components";
+import { Button, ListSwitch } from "@yonder/ui-components";
 import { useConnectorActions } from "@yonder/ui-data";
 import { ChevronDown } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { deviceDisplayName } from "../components/device-display-name.ts";
-import { connectorPresentation, terminalPresentation } from "./connector-card.tsx";
-import { type MemberDefinition, masterState, TERMINAL_MEMBER } from "./connector-groups.ts";
-import { canConfigureConnector, type LocalFilesAdapter } from "./local-files-adapter.ts";
+import {
+	browserPresentation,
+	connectorPresentation,
+	desktopPresentation,
+	terminalPresentation,
+} from "./connector-card.tsx";
+import {
+	type CatalogConnectorId,
+	DESKTOP_MEMBER,
+	type MemberDefinition,
+	masterState,
+	TERMINAL_MEMBER,
+} from "./connector-groups.ts";
+import type { BrowserStatus } from "./local-files-adapter.ts";
+import { BROWSER_MEMBER, canConfigureConnector, type LocalFilesAdapter } from "./local-files-adapter.ts";
 
 export interface DeviceSwitchesProps {
 	/** The catalog entries drawn as one connector; one entry means no expansion. */
@@ -16,56 +28,114 @@ export interface DeviceSwitchesProps {
 	/** What this device has granted, folder grants included. */
 	instances: readonly ConnectorInstance[];
 	localFiles?: LocalFilesAdapter | undefined;
+	/** Refetch devices and grants; the retry mark on a dropped device calls it. */
+	onRetry?: (() => void) | undefined;
+	/** Draw the "连接" button when this device has nothing granted yet (the device the panel was opened from). */
+	connectButton?: boolean | undefined;
 }
+
+/** How long a grant may sit unready on an online device before the row says it is taking long. */
+export const WAITING_TIMEOUT_MS = 60_000;
 
 const SWITCH =
 	"relative h-[var(--spacing-6)] w-[var(--spacing-10)] shrink-0 cursor-pointer appearance-none rounded-[var(--radius-full)] bg-[var(--color-border-strong)] transition-colors duration-[var(--duration-fast)] checked:bg-[var(--color-accent)] indeterminate:bg-[var(--color-accent)] indeterminate:opacity-60 disabled:cursor-not-allowed disabled:opacity-60 before:absolute before:top-[var(--spacing-1)] before:left-[var(--spacing-1)] before:size-[var(--spacing-4)] before:rounded-[var(--radius-full)] before:bg-[var(--color-switch-thumb)] before:transition-transform before:duration-[var(--duration-fast)] before:content-[''] checked:before:translate-x-[var(--spacing-4)] indeterminate:before:translate-x-[var(--spacing-2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]";
+
+/** A capability of `computer-control` rather than a connector of its own: it widens the one grant. */
+type CapabilityMember = "terminal" | "desktop" | "browser";
+
+function capabilityOf(member: MemberDefinition): CapabilityMember | null {
+	if (member.id === TERMINAL_MEMBER) return "terminal";
+	if (member.id === DESKTOP_MEMBER) return "desktop";
+	if (member.id === BROWSER_MEMBER) return "browser";
+	return null;
+}
 
 /**
  * One device inside a connector: a master switch that grants or revokes every member at once, and
  * under it, opened by tapping the row anywhere but the switch, one switch per member. A connector
  * with a single member is just that switch.
  */
-export function DeviceSwitches({ members, device, instances, localFiles }: DeviceSwitchesProps) {
+export function DeviceSwitches({
+	members,
+	device,
+	instances,
+	localFiles,
+	onRetry,
+	connectButton,
+}: DeviceSwitchesProps) {
 	const { t } = useTranslation();
 	const actions = useConnectorActions();
 	const panel = useId();
 	const [open, setOpen] = useState(false);
 	const [busy, setBusy] = useState<string | null>(null);
 	const [error, setError] = useState<{ id: string; key: string } | null>(null);
+	/** The device's own `bsk` state, read once the browser row is opened. `null` until it answers. */
+	const [browser, setBrowser] = useState<BrowserStatus | null>(null);
+	const [installing, setInstalling] = useState(false);
 	const state = masterState(members, instances);
 	/**
-	 * The grant behind one member. The terminal is not a connector: it is `computer-control`'s
-	 * `terminal` capability, so its switch reads that connection's grant and leaves `terminal` on
-	 * when it turns the same grant off — turning one capability off must not revoke the other.
+	 * The grant behind one member. The terminal, desktop control and browser control are not
+	 * connectors: each is a capability of `computer-control`, so its switch reads that connection's
+	 * grant and leaves the others on when it turns its own capability off — turning one capability
+	 * off must not revoke another.
 	 */
 	const grantOf = (member: MemberDefinition) => {
-		if (member.id === TERMINAL_MEMBER)
+		const capability = capabilityOf(member);
+		if (capability)
 			return instances.find(
-				(item) => item.connectorId === "computer-control" && item.scope === "device" && item.capabilities.terminal,
+				(item) => item.connectorId === "computer-control" && item.scope === "device" && item.capabilities[capability],
 			);
 		return instances.find((item) => item.connectorId === member.id && item.scope === "device");
 	};
 	const canGrant = (member: MemberDefinition) =>
 		device.status === "online" && canConfigureConnector(device, member, localFiles);
 	const addable = members.filter((member) => !grantOf(member) && canGrant(member));
-	// The master switch never touches the terminal (see `masterState`): it is granted or revoked only
-	// by the row that explains what it allows.
-	const sweepable = (member: MemberDefinition) => member.id !== TERMINAL_MEMBER;
+	// The master switch never touches the terminal, desktop control or browser control (see
+	// `masterState`): each is granted or revoked only by the row that explains what it allows.
+	const sweepable = (member: MemberDefinition) => capabilityOf(member) === null;
+	/** Read the device's bsk state again, after an install, so the row flips to its new step. */
+	async function readBrowser() {
+		if (!localFiles?.browserStatus) return;
+		try {
+			setBrowser(await localFiles.browserStatus());
+		} catch {
+			setBrowser(null);
+		}
+	}
+	const browserStatus = localFiles?.browserStatus;
+	// The browser row's hint and install button come from the device; read them as soon as the panel
+	// that holds the row exists, so the row is never a switch with no explanation under it. `browserStatus`
+	// is the adapter's stable function, so the read runs once per adapter rather than per render.
+	const hasBrowser = members.some((member) => member.id === BROWSER_MEMBER);
+	useEffect(() => {
+		if (!hasBrowser || !browserStatus) return;
+		let active = true;
+		void browserStatus()
+			.then((next) => {
+				if (active) setBrowser(next);
+			})
+			.catch(() => {
+				if (active) setBrowser(null);
+			});
+		return () => {
+			active = false;
+		};
+	}, [hasBrowser, browserStatus]);
 
 	async function enable(member: MemberDefinition) {
 		if (!localFiles) throw new Error("permission_denied");
 		// The system's own permission prompt comes first; a refusal never creates a grant.
 		if (member.id.startsWith("apple-") && localFiles.prepare) await localFiles.prepare(member.id as ConnectorId);
-		if (member.id === TERMINAL_MEMBER) {
-			// An existing `computer-control` grant (whatever its file tools) is widened in place; there
-			// is no second connection for a capability of the same connector.
+		const capability = capabilityOf(member);
+		if (capability) {
+			// An existing `computer-control` grant (whatever its other capabilities) is widened in place;
+			// there is no second connection for a capability of the same connector.
 			const existing = instances.find((item) => item.connectorId === "computer-control" && item.scope === "device");
 			if (existing) {
 				const saved = await actions.update.mutateAsync({
 					id: existing.id,
 					expectedRevision: existing.revision,
-					capabilities: { ...existing.capabilities, terminal: true },
+					capabilities: { ...existing.capabilities, [capability]: true },
 				});
 				try {
 					await localFiles.authorize(saved);
@@ -88,7 +158,12 @@ export function DeviceSwitches({ members, device, instances, localFiles }: Devic
 				deviceId: device.id,
 				name: device.name,
 				scope: "device",
-				capabilities: { fileTools: false, terminal: true },
+				capabilities: {
+					fileTools: false,
+					terminal: capability === "terminal",
+					desktop: capability === "desktop",
+					browser: capability === "browser",
+				},
 			});
 			try {
 				await localFiles.authorize(saved);
@@ -101,17 +176,19 @@ export function DeviceSwitches({ members, device, instances, localFiles }: Devic
 			}
 			return;
 		}
+		// Past the capability branch, a member is a catalog connector and its id is a ConnectorId.
+		const connectorId = member.id as ConnectorId;
 		const saved = await actions.create.mutateAsync({
-			connectorId: member.id,
+			connectorId,
 			deviceId: device.id,
 			name: device.name,
 			scope: "device",
-			capabilities: { fileTools: member.id === "computer-control", terminal: false },
+			capabilities: { fileTools: connectorId === "computer-control", terminal: false, desktop: false, browser: false },
 		});
 		try {
 			await localFiles.authorize(saved);
 		} catch (failure) {
-			await Promise.allSettled([actions.remove.mutateAsync(saved.id), localFiles.revoke(saved.id, member.id)]);
+			await Promise.allSettled([actions.remove.mutateAsync(saved.id), localFiles.revoke(saved.id, connectorId)]);
 			throw failure;
 		}
 	}
@@ -119,13 +196,14 @@ export function DeviceSwitches({ members, device, instances, localFiles }: Devic
 	function disable(member: MemberDefinition) {
 		const grant = grantOf(member);
 		if (!grant) return;
-		if (member.id === TERMINAL_MEMBER) {
-			// Only `terminal` goes off; the same grant's file tools and the rest of the connection stay.
+		const capability = capabilityOf(member);
+		if (capability) {
+			// Only this capability goes off; the same grant's file tools and the other capabilities stay.
 			return actions.update
 				.mutateAsync({
 					id: grant.id,
 					expectedRevision: grant.revision,
-					capabilities: { ...grant.capabilities, terminal: false },
+					capabilities: { ...grant.capabilities, [capability]: false },
 				})
 				.then(async (saved) => {
 					if (device.current && localFiles) await localFiles.authorize(saved);
@@ -137,6 +215,39 @@ export function DeviceSwitches({ members, device, instances, localFiles }: Devic
 			const results = await Promise.allSettled([local, actions.remove.mutateAsync(grant.id)]);
 			if (results.some((result) => result.status === "rejected")) throw new Error("disconnect_failed");
 		})();
+	}
+
+	const granted = instances.filter((item) => members.some((member) => member.id === item.connectorId));
+	const waiting = device.status === "online" && granted.some((item) => item.status === "offline");
+	const [slow, setSlow] = useState(false);
+	useEffect(() => {
+		setSlow(false);
+		if (!waiting) return;
+		const timer = setTimeout(() => setSlow(true), WAITING_TIMEOUT_MS);
+		return () => clearTimeout(timer);
+	}, [waiting]);
+
+	/** Remove this device's grants of the connector outright, the one close that is not a single switch. */
+	async function cancelAll() {
+		if (busy) return;
+		setBusy("cancel");
+		setError(null);
+		try {
+			const results = await Promise.allSettled(
+				granted.map(async (grant) => {
+					const local =
+						device.current && localFiles
+							? localFiles.revoke(grant.id, grant.connectorId).catch(() => {})
+							: Promise.resolve();
+					await Promise.all([local, actions.remove.mutateAsync(grant.id)]);
+				}),
+			);
+			if (results.some((result) => result.status === "rejected")) throw new Error("disconnect_failed");
+		} catch {
+			setError({ id: "cancel", key: "connectors.disconnectFailed" });
+		} finally {
+			setBusy(null);
+		}
 	}
 
 	async function run(id: string, targets: readonly MemberDefinition[], on: boolean) {
@@ -193,20 +304,28 @@ export function DeviceSwitches({ members, device, instances, localFiles }: Devic
 
 	/** One capability's switch. Alone in its connector, the row stands for the device and carries its name. */
 	function memberSwitch(member: MemberDefinition, alone = false) {
-		const terminal = member.id === TERMINAL_MEMBER;
-		const key = terminal ? terminalPresentation.key : connectorPresentation[member.id as ConnectorId].key;
+		const key =
+			member.id === TERMINAL_MEMBER
+				? terminalPresentation.key
+				: member.id === DESKTOP_MEMBER
+					? desktopPresentation.key
+					: member.id === BROWSER_MEMBER
+						? browserPresentation.key
+						: (connectorPresentation[member.id as CatalogConnectorId]?.key ?? "custom");
 		const granted = Boolean(grantOf(member));
-		const hint =
+		const onDevice =
 			!granted && !canGrant(member) && device.status === "online"
 				? t("connectors.onDevice", { device: deviceDisplayName(device) })
 				: undefined;
+		const hint = member.id === BROWSER_MEMBER ? browserHint() : undefined;
 		return (
 			<ListSwitch
 				key={member.id}
 				title={alone ? deviceDisplayName(device) : t(`connectors.${key}.name`)}
-				// The terminal's row carries the full consequence all the time, not only while it is
-				// off: it is the one grant that runs any command without asking again (TOOLS-V3 §4).
-				subtitle={hint ?? (alone ? deviceLine : t(`connectors.${key}.description`))}
+				// The terminal's, desktop control's and browser rows carry the full consequence all the time, not
+				// only while off: each is a capability that lets the Bot act on the device without asking again
+				// (TOOLS-V3 §4, desktop control design §5, browser.md §2).
+				subtitle={hint ?? onDevice ?? (alone ? deviceLine : t(`connectors.${key}.description`))}
 				checked={granted}
 				busy={busy === member.id}
 				disabled={busy !== null || (!granted && !canGrant(member))}
@@ -216,55 +335,158 @@ export function DeviceSwitches({ members, device, instances, localFiles }: Devic
 		);
 	}
 
+	/**
+	 * What the browser row says near its switch: the consequence all the time, then — when bsk is not
+	 * yet usable — the device's own next step, and, when bsk is missing, a single install button. No
+	 * other UI.
+	 */
+	function browserHint() {
+		const description = t("connectors.browser.description");
+		if (!browser) return description;
+		const installable = !browser.installed && Boolean(browser.install) && device.current;
+		return (
+			<>
+				{description} {browser.hint}
+				{installable ? (
+					<button
+						type="button"
+						className="ms-[var(--spacing-2)] text-[var(--color-accent-text)] underline"
+						disabled={installing}
+						// It sits inside the row's `<label>`: without this, clicking install would also flip the switch.
+						onClick={(event) => {
+							event.preventDefault();
+							event.stopPropagation();
+							void installBrowser();
+						}}
+					>
+						{installing ? t("connectors.browser.installing") : t("connectors.browser.install")}
+					</button>
+				) : null}
+			</>
+		);
+	}
+
+	async function installBrowser() {
+		if (!localFiles?.installBrowser || installing) return;
+		setInstalling(true);
+		setError(null);
+		try {
+			await localFiles.installBrowser();
+			await readBrowser();
+		} catch {
+			setError({ id: BROWSER_MEMBER, key: "connectors.browser.installFailed" });
+		} finally {
+			setInstalling(false);
+		}
+	}
+
+	const noteClass =
+		"flex items-center gap-[var(--spacing-3)] px-[var(--spacing-4)] py-[var(--spacing-2)] text-caption text-[var(--color-text-tertiary)]";
+	const extras = (
+		<>
+			{device.status === "offline" && granted.length > 0 ? (
+				<li className={noteClass}>
+					<span className="min-w-0 flex-1">{t("connectors.sheet.deviceOffline")}</span>
+					{onRetry ? (
+						<Button size="sm" onClick={onRetry}>
+							{t("connectors.sheet.retry")}
+						</Button>
+					) : null}
+				</li>
+			) : null}
+			{waiting ? (
+				<li className={noteClass}>
+					<span className="min-w-0 flex-1">
+						{slow ? t("connectors.sheet.waitingTimeout") : t("connectors.sheet.waitingAuth")}
+					</span>
+					<Button size="sm" disabled={busy !== null} onClick={() => void cancelAll()}>
+						{t("connectors.sheet.cancelWaiting")}
+					</Button>
+				</li>
+			) : null}
+			{error?.id === "cancel" ? (
+				<li
+					role="alert"
+					className="px-[var(--spacing-4)] pb-[var(--spacing-2)] text-caption text-[var(--color-danger)]"
+				>
+					{t(error.key)}
+				</li>
+			) : null}
+			{connectButton && !granted.length && addable.some(sweepable) ? (
+				<li className="px-[var(--spacing-4)] py-[var(--spacing-3)]">
+					<Button
+						variant="primary"
+						loading={busy === "master"}
+						disabled={busy !== null}
+						onClick={() => void run("master", addable.filter(sweepable), true)}
+					>
+						{t("connectors.sheet.connectNow")}
+					</Button>
+				</li>
+			) : null}
+		</>
+	);
 	const only = members.length === 1 ? members[0] : undefined;
-	if (only) return memberSwitch(only, true);
+	if (only)
+		return (
+			<>
+				{memberSwitch(only, true)}
+				{extras}
+			</>
+		);
 
 	const on = state !== "on" && addable.some(sweepable);
 	const targets = on ? addable.filter(sweepable) : members.filter((member) => grantOf(member) && sweepable(member));
 	return (
-		<li className="border-b border-dashed border-[var(--color-border)] last:border-b-0">
-			<div className="flex min-h-[var(--row-height)] items-center gap-[var(--spacing-3)] pe-[var(--spacing-4)]">
-				<button
-					type="button"
-					aria-expanded={open}
-					aria-controls={panel}
-					className="flex min-w-0 flex-1 items-center gap-[var(--spacing-3)] self-stretch px-[var(--spacing-4)] py-[var(--spacing-2)] text-start hover:bg-[var(--color-bg-hover)]"
-					onClick={() => setOpen((value) => !value)}
-				>
-					<span className="flex min-w-0 flex-1 flex-col">
-						<span className="truncate text-body text-[var(--color-text-primary)]">{deviceDisplayName(device)}</span>
-						<span className="truncate text-caption text-[var(--color-text-tertiary)]">{deviceLine}</span>
-					</span>
-					<ChevronDown
-						size={16}
-						aria-hidden
-						className={`shrink-0 text-[var(--color-text-tertiary)] transition-transform ${open ? "rotate-180" : ""}`}
+		<>
+			<li className="border-b border-dashed border-[var(--color-border)] last:border-b-0">
+				<div className="flex min-h-[var(--row-height)] items-center gap-[var(--spacing-3)] pe-[var(--spacing-4)]">
+					<button
+						type="button"
+						aria-expanded={open}
+						aria-controls={panel}
+						className="flex min-w-0 flex-1 items-center gap-[var(--spacing-3)] self-stretch px-[var(--spacing-4)] py-[var(--spacing-2)] text-start hover:bg-[var(--color-bg-hover)]"
+						onClick={() => setOpen((value) => !value)}
+					>
+						<span className="flex min-w-0 flex-1 flex-col">
+							<span className="truncate text-body text-[var(--color-text-primary)]">{deviceDisplayName(device)}</span>
+							<span className="truncate text-caption text-[var(--color-text-tertiary)]">{deviceLine}</span>
+						</span>
+						<ChevronDown
+							size={16}
+							aria-hidden
+							className={`shrink-0 text-[var(--color-text-tertiary)] transition-transform ${open ? "rotate-180" : ""}`}
+						/>
+					</button>
+					<input
+						type="checkbox"
+						role="switch"
+						aria-label={deviceDisplayName(device)}
+						aria-checked={state === "mixed" ? "mixed" : state === "on"}
+						checked={state === "on"}
+						ref={(element) => {
+							if (element) element.indeterminate = state === "mixed";
+						}}
+						disabled={busy !== null || (state === "off" && !addable.some(sweepable))}
+						onChange={() => void run("master", targets, on)}
+						className={SWITCH}
 					/>
-				</button>
-				<input
-					type="checkbox"
-					role="switch"
-					aria-label={deviceDisplayName(device)}
-					aria-checked={state === "mixed" ? "mixed" : state === "on"}
-					checked={state === "on"}
-					ref={(element) => {
-						if (element) element.indeterminate = state === "mixed";
-					}}
-					disabled={busy !== null || (state === "off" && !addable.some(sweepable))}
-					onChange={() => void run("master", targets, on)}
-					className={SWITCH}
-				/>
-			</div>
-			{error?.id === "master" ? (
-				<p role="alert" className="px-[var(--spacing-4)] pb-[var(--spacing-2)] text-caption text-[var(--color-danger)]">
-					{errorOf("master")}
-				</p>
-			) : null}
-			{open ? (
-				<ul id={panel} className="ms-[var(--spacing-4)] border-t border-dashed border-[var(--color-border)]">
-					{members.map((member) => memberSwitch(member))}
-				</ul>
-			) : null}
-		</li>
+				</div>
+				{error?.id === "master" ? (
+					<p
+						role="alert"
+						className="px-[var(--spacing-4)] pb-[var(--spacing-2)] text-caption text-[var(--color-danger)]"
+					>
+						{errorOf("master")}
+					</p>
+				) : null}
+				{open ? (
+					<ul id={panel} className="ms-[var(--spacing-4)] border-t border-dashed border-[var(--color-border)]">
+						{members.map((member) => memberSwitch(member))}
+					</ul>
+				) : null}
+			</li>
+			{extras}
+		</>
 	);
 }

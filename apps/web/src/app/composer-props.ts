@@ -1,5 +1,5 @@
 import type { Endpoints } from "@yonder/api-client";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import type { ChatVoice } from "../lib/chat-voice.ts";
 import type { CompletionBinding, CompletionMarker, TextEditRange } from "./completion/bindings.ts";
 import type { CompletionItem } from "./completion/tokens.ts";
@@ -18,7 +18,6 @@ export interface ComposerProps {
 		transcription?: Pick<Endpoints, "openVoiceSocket" | "transcribeAudio"> | undefined;
 		knownNonce?: ((nonce: string) => boolean) | undefined;
 	};
-	streaming: boolean;
 	/** A send (upload included) is in flight; the button becomes a working cancel. */
 	sending?: boolean;
 	onCancelSend?: () => void;
@@ -34,9 +33,7 @@ export interface ComposerProps {
 	visitRelay?: { conversationId: string; messageId: string | undefined; pending: boolean } | undefined;
 	files?: DraftFile[];
 	onFiles?: (files: File[]) => void;
-	pickedFiles?:
-		| Pick<ReturnType<typeof useDirectAttachmentSend>, "send" | "retry" | "discard" | "sending" | "failed">
-		| undefined;
+	pickedFiles?: Pick<ReturnType<typeof useDirectAttachmentSend>, "send" | "retry" | "discard" | "failed"> | undefined;
 	onRemoveFile?: (id: string) => void;
 	onRetryFile?: (id: string) => void;
 	onOriginalFileChange?: (id: string, original: boolean) => void;
@@ -46,6 +43,7 @@ export interface ComposerProps {
 	scope?: string;
 	error?: string;
 	readOnly?: boolean;
+	editorRef?: RefObject<HTMLTextAreaElement | null>;
 	microphoneOccupied?: boolean;
 	onVoiceActivityChange?: (active: boolean) => void;
 }

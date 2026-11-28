@@ -5,7 +5,13 @@ import { Mic } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { liveTranscriptEntries } from "./live-transcript.ts";
-import { deviceShortName, sceneTimelineItems, uploadLiveClip, useLiveSource, useScenePhotos } from "./meeting-live-scene.ts";
+import {
+	deviceShortName,
+	sceneTimelineItems,
+	uploadLiveClip,
+	useLiveSource,
+	useScenePhotos,
+} from "./meeting-live-scene.ts";
 import { MeetingRecordingPanel } from "./meeting-recording-panel.tsx";
 
 const NO_PHOTOS: never[] = [];

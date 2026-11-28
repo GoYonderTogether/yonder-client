@@ -9,6 +9,7 @@ import { MediaPreview } from "./media-preview.tsx";
 import { PreviewBoundary } from "./preview-boundary.tsx";
 import { usePreviewTranslation } from "./preview-i18n.ts";
 import { TextPreview } from "./text-preview.tsx";
+import { useAttachmentRevoked } from "./use-media-blob.ts";
 import { usePreviewHistory } from "./use-preview-history.ts";
 import "./preview.css";
 
@@ -83,8 +84,16 @@ export function AttachmentReader({
 	const pane = useRef<HTMLElement>(null);
 	useImageKeys(pane, imageNavigation?.move);
 	const kind = previewKind(file);
+	const revoked = useAttachmentRevoked(file.id);
+	if (revoked)
+		return (
+			<p role="status" className="attachment-reader-notice">
+				{t("failed")}
+			</p>
+		);
 	let viewer: React.ReactNode;
-	if (kind === "image") viewer = <ImagePreview file={file} onClose={onClose} onSwipe={imageNavigation?.move} />;
+	if (kind === "image")
+		viewer = <ImagePreview file={file} onClose={onClose} onSwipe={imageNavigation?.move} canRotate />;
 	else if (kind === "pdf") viewer = <PdfPreview file={file} />;
 	else if (kind === "docx") viewer = <DocxPreview file={file} />;
 	else if (kind === "text" || kind === "markdown" || kind === "doc") viewer = <TextPreview file={file} kind={kind} />;
@@ -142,6 +151,11 @@ export function AttachmentPreview({
 	usePreviewHistory(onClose);
 	const layer = useRef<HTMLDivElement>(null);
 	useImageKeys(layer, imageNavigation?.move);
+	const revoked = useAttachmentRevoked(file.id);
+	useEffect(() => {
+		if (revoked) onClose();
+	}, [revoked, onClose]);
+	if (revoked) return null;
 	return createPortal(
 		<div ref={layer} className="attachment-preview-layer">
 			<GesturePanel

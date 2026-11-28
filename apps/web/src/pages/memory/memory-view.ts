@@ -54,14 +54,20 @@ export function fileGroup(path: string): string | null {
 	return source ? `sources:${source}` : null;
 }
 
+/**
+ * On a wide window every live group (notes, recordings and other connectors, summaries, public)
+ * expands in the list column, so a file opens on the page beside it rather than under a list that
+ * would otherwise sit in the middle. The archived group keeps its own page: its files are read-only
+ * and folded apart from the live ones.
+ */
 export function isInlineMemoryGroup(group: string): boolean {
-	return group === "notes" || group === "sources:recordings";
+	return !group.startsWith("archived");
 }
 
 export function showsMemoryBack(view: MemoryView): boolean {
 	if (view.kind === "group" && !view.directory) return false;
 	const group = view.kind === "group" ? view.group : view.kind === "file" ? fileGroup(view.path) : null;
-	return group !== null && (isInlineMemoryGroup(group) || group === "digests");
+	return group !== null && isInlineMemoryGroup(group);
 }
 
 export function groupPrefix(group: string): string | null {

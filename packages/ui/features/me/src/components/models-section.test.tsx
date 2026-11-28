@@ -7,6 +7,7 @@ import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
 
 const setDefault = vi.hoisted(() => vi.fn());
+const chooseModel = vi.hoisted(() => vi.fn());
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
 	useProviders: () => ({
@@ -33,7 +34,8 @@ vi.mock("@yonder/ui-data", async (importOriginal) => ({
 					name: "Personal provider",
 					baseUrl: "https://personal.example.net",
 					protocol: "openai-chat",
-					models: ["personal-model"],
+					models: ["personal-model", "personal-model-cheap"],
+					defaultModel: "personal-model-cheap",
 					enabled: true,
 					keyConfigured: true,
 					isDefault: false,
@@ -55,6 +57,7 @@ vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	useDevices: () => ({ data: { items: [] } }),
 	useProviderActions: () => ({
 		setDefault: { mutate: setDefault, isPending: false, isError: false, isSuccess: false },
+		chooseProviderModel: { mutate: chooseModel, isPending: false, isError: false, isSuccess: false },
 		remove: {},
 		test: {},
 	}),
@@ -71,8 +74,8 @@ function show(locale: Locale = "en", page: string | null = null, onOpenPage = vi
 }
 
 test.each([
-	["zh-CN", "编辑供应商", "搜索模型或供应商", "主模型"],
-	["en", "Edit provider", "Search models or providers", "Main model"],
+	["zh-CN", "编辑供应商", "搜索模型或供应商", "官方模型"],
+	["en", "Edit provider", "Search models or providers", "Official models"],
 ] as const)(
 	"lists platform models without vendor metadata and keeps custom management in %s",
 	(locale, edit, searchLabel, mainTitle) => {
@@ -90,8 +93,10 @@ test.each([
 				/RightCode|upstream\.example|vendor\.example|private platform|another-model|平台供应商|Platform provider/,
 			),
 		).toBeNull();
-		expect(within(userRow).getByText("https://personal.example.net")).toBeVisible();
-		expect(within(userRow).getByText(/personal-model/)).toBeVisible();
+		// The row is only what the person named it; the address and the device are never shown there.
+		expect(within(userRow).queryByText("https://personal.example.net")).toBeNull();
+		// Its models are the choices inside the row, one per model.
+		expect(within(userRow).getByRole("radio", { name: "personal-model" })).toBeVisible();
 		expect(within(userRow).getByRole("button", { name: edit })).toBeVisible();
 	},
 );
@@ -141,16 +146,26 @@ test("provider actions open outside the clipped list and return focus on Escape"
 	expect(onOpenPage).toHaveBeenCalledWith("duplicate-user");
 });
 
-test("the main model is one list of platform models and own providers, and picking one saves its provider", async () => {
+test("picking a model row chooses that model, never the provider or its first model", async () => {
 	show("en");
-	const group = screen.getByText("Main model").closest("section") ?? document.body;
-	const radios = within(group as HTMLElement).getAllByRole("radio");
+	const row = screen.getByText("Personal provider", { selector: "p, p *" }).closest("li");
+	if (!row) throw new Error("provider row missing");
+	// The provider name is a sentence, not a switch: no radio carries the provider's name.
+	expect(within(row as HTMLElement).queryByRole("radio", { name: "Personal provider" })).toBeNull();
+	// Ticking one model names that model, not the provider's first in the list.
+	await userEvent.click(within(row as HTMLElement).getByRole("radio", { name: "personal-model-cheap" }));
+	expect(chooseModel).toHaveBeenCalledWith({ id: "user", model: "personal-model-cheap" });
+});
+
+test("the official list holds only platform models; a provider's own model is chosen in its own block", async () => {
+	show("en");
+	const official = screen.getByText("Official models").closest("section") ?? document.body;
+	const radios = within(official as HTMLElement).getAllByRole("radio");
 	expect(radios.map((radio) => radio.getAttribute("aria-label"))).toEqual([
 		"glm-5.3-flash",
 		"DeepSeek-V4.1-Flash-1017",
-		"Personal provider",
 	]);
 	expect(radios[0]).toBeChecked();
-	await userEvent.click(radios[2] as HTMLElement);
-	expect(setDefault).toHaveBeenCalledWith("user");
+	// A provider of the person's own never appears in the official list.
+	expect(radios.some((radio) => radio.getAttribute("aria-label") === "Personal provider")).toBe(false);
 });

@@ -20,6 +20,7 @@ import {
 	requestMainAccessToken,
 	serveContactWindowSession,
 } from "../lib/contact-window.ts";
+import { CustomConnectorsRuntime, customConnectorsSupported } from "../lib/custom-connectors-runtime.tsx";
 import { useDeviceFileCacheMaintenance } from "../lib/device-file-cache.ts";
 import { loadSystemDeviceName, SystemDeviceName, useDeviceInfo } from "../lib/device-info.ts";
 import { DeviceModelRuntime } from "../lib/device-model-runtime.tsx";
@@ -32,9 +33,12 @@ import { resetMeetingRecorder } from "../lib/meeting-recorder.ts";
 import { isNativeMobileNotifications } from "../lib/native-notifications.ts";
 import { isIosHomeScreenWebApp } from "../lib/platform.ts";
 import { ProviderRelayRuntime, providerRelaySupported } from "../lib/provider-relay-runtime.tsx";
+import { BetaWebAccess } from "../updates/beta-web-access.tsx";
+import { browserBeta } from "../updates/channel-path.ts";
 import { UpdateOfferProvider, UpdateProvider } from "../updates/provider.tsx";
 import { AppNoticeProvider } from "./app-notice.tsx";
 import { ConnectorContinuationNotices } from "./connector-continuation-notices.tsx";
+import { prepareOutgoingFile } from "./draft-file.ts";
 import { NativePushRegistration } from "./native-push-registration.tsx";
 import { AppRouter } from "./router.tsx";
 import { WebPushRegistration } from "./web-push-registration.tsx";
@@ -94,7 +98,7 @@ function Localised() {
 	const { locale } = useLocalePreference();
 	useTheme();
 	const i18n = useMemo(() => createI18n(locale as Locale), [locale]);
-	useRealtimeSync();
+	useRealtimeSync(prepareOutgoingFile);
 	useDeviceFileCacheMaintenance(signedIn && !isContactWindow() ? personId : undefined);
 	useEffect(() => {
 		let stop: (() => void) | undefined;
@@ -125,14 +129,19 @@ function Localised() {
 					<LocalFilesRuntime files={localFilesSupported()} apple={appleResourcesSupported()} />
 				) : null}
 				{providerRelaySupported() ? <ProviderRelayRuntime /> : null}
-				<UpdateProvider>
-					<UpdateOfferProvider
-						owner={signedIn && registration.isSuccess && !isContactWindow() ? personId : undefined}
-						devicePlatform={device.platform}
-					>
-						<AppRouter />
-					</UpdateOfferProvider>
-				</UpdateProvider>
+				{customConnectorsSupported() ? <CustomConnectorsRuntime /> : null}
+				<UpdateOfferProvider
+					owner={signedIn && !isContactWindow() ? personId : undefined}
+					offersEnabled={registration.isSuccess}
+					devicePlatform={device.platform}
+					activePreview={!isTauri() && browserBeta(window.location.pathname)}
+				>
+					<UpdateProvider>
+						<BetaWebAccess owner={signedIn ? personId : undefined}>
+							<AppRouter />
+						</BetaWebAccess>
+					</UpdateProvider>
+				</UpdateOfferProvider>
 			</AppNoticeProvider>
 		</I18nextProvider>
 	);

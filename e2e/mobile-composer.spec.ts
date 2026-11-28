@@ -114,19 +114,30 @@ async function wav(request: Request) {
 	return { bytes, name: file.name };
 }
 
-async function mockVoicePreview(page: Page) {
+async function mockVoicePreview(page: Page, finalText?: string) {
+	let pcmBytes = 0;
 	await page.routeWebSocket(
 		(url) => url.pathname === "/v1/audio/transcriptions/realtime",
 		(socket) => {
+			let sessionId: string;
 			socket.onMessage((message) => {
-				if (typeof message !== "string") return;
-				const start = JSON.parse(message);
-				if (start.type !== "start") return;
-				socket.send(JSON.stringify({ type: "ready", sessionId: start.sessionId }));
+				if (typeof message !== "string") {
+					pcmBytes += message.length;
+					return;
+				}
+				const event = JSON.parse(message);
+				if (event.type === "finish" && finalText) {
+					socket.send(JSON.stringify({ type: "transcript", sessionId, sentenceId: 1, text: finalText, final: true }));
+					socket.send(JSON.stringify({ type: "done", sessionId }));
+					return;
+				}
+				if (event.type !== "start") return;
+				sessionId = event.sessionId;
+				socket.send(JSON.stringify({ type: "ready", sessionId }));
 				socket.send(
 					JSON.stringify({
 						type: "transcript",
-						sessionId: start.sessionId,
+						sessionId,
 						sentenceId: 1,
 						text: words,
 					}),
@@ -134,6 +145,7 @@ async function mockVoicePreview(page: Page) {
 			});
 		},
 	);
+	return () => pcmBytes;
 }
 
 async function pressToTalk(page: Page, button: Locator, hint = "松手发语音") {
@@ -177,6 +189,7 @@ test("a slow microphone shows the pressed effect immediately and late capture ca
 		};
 	});
 	const wire = await speechWire(page);
+	const capturedBytes = await mockVoicePreview(page);
 	await page.goto("/messages/main");
 	await page.getByRole("button", { name: "语音输入", exact: true }).tap();
 	const hold = page.getByRole("button", { name: "按住说话", exact: true });
@@ -205,11 +218,13 @@ test("a slow microphone shows the pressed effect immediately and late capture ca
 	expect(wire.sent).toEqual([]);
 	expect(wire.uploaded.size).toBe(0);
 	expect(wire.recognized).toEqual([]);
+	expect(capturedBytes()).toBe(0);
 	const press = await pressToTalk(page, hold, "正在启动录音…");
 	await expect(body).toHaveAttribute("data-pending-microphone", "3");
 	await page.evaluate(() => window.dispatchEvent(new Event("test:microphone-ready")));
 	await expect(overlay.locator(".composer-recording-label")).toHaveText("松手发语音");
-	await page.waitForTimeout(700); // Leave enough real audio to pass the minimum-duration guard on release.
+	// The recording label appears before the audio thread delivers samples.
+	await expect.poll(capturedBytes).toBeGreaterThan(16_000 * 2 * 0.15);
 	expect(wire.sent).toEqual([]);
 	await press.release();
 	await expect
@@ -589,7 +604,8 @@ test("a right swipe edits the transcript and leaves sending up to the user", asy
 
 test("a tap still focuses the empty editor, while a hold dictates without sending", async ({ page }, info) => {
 	const wire = await speechWire(page);
-	await mockVoicePreview(page);
+	const finalText = `${words}，不要遗漏尾句。`;
+	await mockVoicePreview(page, finalText);
 	await page.goto("/messages/main");
 	const composer = page.locator(".composer-box");
 	const input = composer.getByRole("textbox");
@@ -610,9 +626,9 @@ test("a tap still focuses the empty editor, while a hold dictates without sendin
 	await expect(page.locator(".composer-recording-transcript")).toHaveText(words);
 	await page.screenshot({ path: info.outputPath("03-text-recording.png"), scale: "css" });
 	await held.release();
-	await expect(input).toHaveValue(words);
+	await expect(input).toHaveValue(finalText);
 	await page.screenshot({ path: info.outputPath("04-text-draft.png"), scale: "css" });
-	expect(wire.recognized).toHaveLength(1);
+	expect(wire.recognized).toHaveLength(0);
 	expect(wire.sent).toHaveLength(0);
 });
 

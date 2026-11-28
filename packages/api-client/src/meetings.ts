@@ -52,10 +52,9 @@ export function meetingEndpoints(client: ApiClient) {
 			clipId: string,
 			body: CommitLiveMeetingClipRequest,
 		): Promise<CommitLiveMeetingClipResponse> {
-			return client.request(
-				`/v1/meetings/${encodeURIComponent(id)}/live/clips/${encodeURIComponent(clipId)}/commit`,
-				{ body },
-			);
+			return client.request(`/v1/meetings/${encodeURIComponent(id)}/live/clips/${encodeURIComponent(clipId)}/commit`, {
+				body,
+			});
 		},
 		startLiveMeeting(body: StartLiveMeetingRequest, signal: AbortSignal): Promise<LiveMeetingProgress> {
 			return client.request("/v1/meetings/live", { body, signal, idempotencyKey: body.clientRecordingId });
@@ -126,10 +125,18 @@ export function meetingEndpoints(client: ApiClient) {
 				...(signal ? { signal } : {}),
 			});
 		},
-		meetingPhoto(id: string, photoId: string, signal: AbortSignal): Promise<Blob> {
+		meetingAudioDownload(id: string, index: number, signal: AbortSignal): Promise<{ url: string | null }> {
+			return client.request(`/v1/meetings/${encodeURIComponent(id)}/segments/${index}/download`, { signal });
+		},
+		meetingPhoto(id: string, photoId: string, signal?: AbortSignal): Promise<Blob> {
 			return client.request(
 				`/v1/meetings/${encodeURIComponent(id)}/live/photos/${encodeURIComponent(photoId)}/content`,
-				{ responseType: "blob", signal },
+				{ responseType: "blob", ...(signal ? { signal } : {}) },
+			);
+		},
+		meetingPhotoDownload(id: string, photoId: string, variant: "thumb" | "original"): Promise<{ url: string | null }> {
+			return client.request(
+				`/v1/meetings/${encodeURIComponent(id)}/live/photos/${encodeURIComponent(photoId)}/download?variant=${variant}`,
 			);
 		},
 		deleteMeeting(id: string): Promise<{ ok: true }> {

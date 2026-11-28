@@ -80,7 +80,7 @@ test("sending from the top of the history lands on the new bubble in the same co
 	});
 	await expect.poll(() => scrollTop(page)).toBe(0);
 	const input = page.getByRole("textbox", { name: /^对 界面验收/ });
-	await input.fill("翻上去以后我自己发的这一条");
+	await input.fill("翻上去以后我自己发的这一条\n第二行\n第三行\n第四行\n第五行");
 	// Read the gap as soon as the outgoing bubble exists, before any later scroll event or frame.
 	await page.evaluate(() => {
 		const log = document.querySelector('[role="log"]');
@@ -102,6 +102,9 @@ test("sending from the top of the history lands on the new bubble in the same co
 	const sameCommit = await page.evaluate(() => (window as unknown as { scrollGap?: number }).scrollGap);
 	expect(sameCommit).toBeDefined();
 	expect(sameCommit ?? 99).toBeLessThanOrEqual(2);
+	await expect
+		.poll(() => scroller(page).evaluate((node) => node.style.getPropertyValue("--message-scroll-retained-space")))
+		.toBe("");
 	// Following continued, so the next arrival is still pinned to the end.
 	api.create(message("message-90", "我发完以后对方来的"));
 	await expect(page.getByRole("log").getByText("我发完以后对方来的")).toBeAttached();
@@ -281,18 +284,24 @@ test("a message arriving while the reader is 40px above the end is still followe
 	await expectAtEnd(page);
 });
 
-test("a taller composer keeps the end at the end for a reader who was already there", async ({ page }) => {
-	await isolateChat(page, { items: history });
+test("a taller composer leaves the reader's position and preserves their choice to follow incoming messages", async ({
+	page,
+}) => {
+	const api = await isolateChat(page, { items: history });
 	await openChat(page);
 	await expectAtEnd(page);
 	const input = page.getByRole("textbox", { name: /^对 界面验收/ });
+	const atEnd = await scrollTop(page);
 	await input.fill("第一行\n第二行\n第三行");
-	await expect.poll(() => gap(page)).toBeLessThanOrEqual(2);
+	await expect.poll(() => gap(page)).toBeGreaterThan(2);
+	expect(await scrollTop(page)).toBe(atEnd);
+	api.create(message("message-60", "展开输入框后收到真实的新消息"));
+	await expect(page.getByRole("log").getByText("展开输入框后收到真实的新消息")).toBeAttached();
+	await expectAtEnd(page);
 	await leaveTheEnd(page);
 	const held = await scrollTop(page);
 	await input.fill("第一行\n第二行\n第三行\n第四行\n第五行");
-	await page.waitForTimeout(150);
-	expect(await scrollTop(page)).toBeCloseTo(held, 0);
+	await expect.poll(() => scrollTop(page)).toBeCloseTo(held, 0);
 	await jump(page).click();
 	await expectAtEnd(page);
 });

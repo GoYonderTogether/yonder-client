@@ -69,7 +69,9 @@ export function MeetingRecordingPanel({
 	onEndRequest: () => void;
 	onPhoto: (image: Promise<Blob>, elapsedMs: number) => Promise<void>;
 	/** A recorded video clip from the camera, where the recording can take one (DESIGN 4.3). */
-	onClip?: ((clip: Blob, info: { startedAtMs: number; durationMs: number; contentType: string }) => Promise<void>) | undefined;
+	onClip?:
+		| ((clip: Blob, info: { startedAtMs: number; durationMs: number; contentType: string }) => Promise<void>)
+		| undefined;
 	onRecordHere?: (() => Promise<void>) | undefined;
 	/** Called when the person opens the camera: the device becomes this recording's photo source. */
 	onCamera?: (() => void) | undefined;

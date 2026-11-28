@@ -37,7 +37,7 @@ import { useLocation, useNavigate } from "react-router";
 import { isForeground, useForeground } from "../lib/foreground.ts";
 import { BotWaitingBubble } from "./bot-waiting-bubble.tsx";
 import { ChatActions } from "./chat-actions/index.tsx";
-import { ConversationAgentHeader } from "./conversation-agent-header.tsx";
+import { ConversationAgentHeader, ConversationAgentStatus } from "./conversation-agent-header.tsx";
 import {
 	ConversationAvatar,
 	conversationPeer,
@@ -55,6 +55,7 @@ export function MessagesList({
 	current,
 	contacts,
 	onOpen,
+	acceptImageDrop = false,
 	onOpenVisits,
 	incoming = false,
 	visitsSelected = false,
@@ -62,7 +63,8 @@ export function MessagesList({
 }: {
 	current: string | null;
 	contacts?: readonly Member[] | undefined;
-	onOpen: (id: string) => void;
+	onOpen: (id: string, drop?: { conversationId: string; files: File[] }) => void;
+	acceptImageDrop?: boolean;
 	onOpenVisits?: () => void;
 	incoming?: boolean;
 	visitsSelected?: boolean;
@@ -90,6 +92,11 @@ export function MessagesList({
 	const visits = visible?.filter((conversation) => conversation.visit?.role === "host");
 	const visitUnread = visits?.some((visit) => visit.unreadCount > 0) ? 1 : 0;
 	const label = t(incoming ? "visits.incoming" : "nav.messages");
+	const openEntry = (conversation: Conversation, files?: File[]) =>
+		onOpen(
+			conversation.id === primary?.id ? MAIN_CONVERSATION : conversation.id,
+			files ? { conversationId: conversation.id, files } : undefined,
+		);
 	const showEntry = (conversation: Conversation) => (
 		<ConversationEntry
 			key={conversation.id}
@@ -124,7 +131,15 @@ export function MessagesList({
 					disabled: busy,
 				},
 			]}
-			onOpen={() => onOpen(conversation.id === primary?.id ? MAIN_CONVERSATION : conversation.id)}
+			onOpen={() => openEntry(conversation)}
+			onDropImages={
+				acceptImageDrop &&
+				conversation.kind !== "system" &&
+				!conversation.closedReason &&
+				conversation.visit?.role !== "host"
+					? (files) => openEntry(conversation, files)
+					: undefined
+			}
 		/>
 	);
 	return (
@@ -222,7 +237,6 @@ export function ConversationPage({
 	const agent = peer?.kind === "bot" ? peer : undefined;
 	const ownedAgent = agent && ownedBotFor(agent.memberId, person?.id, bot, contacts);
 	const mainBotHeader = mainBotHome && (!conversation || Boolean(agent));
-	const mobileBotHome = mainBotHeader && mode === "mobile";
 	const mobileBotHeader = mode === "mobile" && Boolean(agent && !item);
 	const floatingHeader = mainBotHeader || Boolean(agent && !item);
 	const showAgentIdentity = Boolean(agent && (!item || mode !== "mobile"));
@@ -230,7 +244,8 @@ export function ConversationPage({
 		item || conversation?.visit?.role === "visitor" ? undefined : agent?.memberId,
 	);
 	const quota = useQuota();
-	const messages = useMessages(conversationId, mobileBotHome || Boolean(item || conversation?.unreadCount));
+	// The frame can prefetch history before this view opens. Verify the latest history when opening an unread chat.
+	const messages = useMessages(conversationId, Boolean(item || conversation?.unreadCount));
 	const { fetchNextPage } = messages;
 	const loadEarlier = useCallback(() => void fetchNextPage({ cancelRefetch: false }), [fetchNextPage]);
 	const actions = useRunActions();
@@ -302,25 +317,40 @@ export function ConversationPage({
 				: undefined;
 	const openPeer = peer && onOpenMember ? () => onOpenMember(peer.memberId) : undefined;
 	const openSettings = conversation.kind === "group" ? onOpenGroup : openPeer;
+	const agentHeader =
+		agent && showAgentIdentity ? (
+			<ConversationAgentHeader
+				agent={agent}
+				conversation={conversation}
+				ownedAgent={ownedAgent}
+				title={title}
+				statusText={item ? undefined : statusText}
+				working={showReplyDots}
+				onOpen={mobileBotHeader ? openPeer : undefined}
+				inline={Boolean(item)}
+			/>
+		) : null;
 
 	return (
 		<div className="relative flex min-h-0 flex-1 flex-col">
 			<PageFrame
 				floatingHeader={floatingHeader}
 				conversationHeader
-				title={item ? item.title : agent ? null : title}
+				title={
+					item ? (
+						<div className="flex min-w-0 items-center gap-[var(--spacing-2)]">
+							{agentHeader}
+							{item.title}
+						</div>
+					) : agent ? null : (
+						title
+					)
+				}
 				titleAlign={agent && !item ? "center" : "start"}
 				afterTopBar={
-					agent && showAgentIdentity ? (
-						<ConversationAgentHeader
-							agent={agent}
-							conversation={conversation}
-							ownedAgent={ownedAgent}
-							title={title}
-							statusText={statusText}
-							onOpen={mobileBotHeader ? openPeer : undefined}
-						/>
-					) : null
+					item
+						? agentHeader && !showReplyDots && statusText && <ConversationAgentStatus text={statusText} />
+						: agentHeader
 				}
 				action={
 					item ? (
@@ -404,7 +434,10 @@ export function ConversationPage({
 								onMention={onMention}
 								onJumpToQuote={jumpToQuote}
 								{...(openItem ? { onOpenMeeting: openItem } : {})}
-								onResend={(message) =>
+								onResend={async (message) => {
+									const nonce = message.clientNonce;
+									if (nonce && (await send.retryQueued(nonce).catch(() => true))) return;
+									if (message.queuedLocally) return;
 									send.mutate({
 										type: message.sendType ?? "text",
 										body: message.body ?? "",
@@ -416,8 +449,8 @@ export function ConversationPage({
 										...(message.voice ? { voice: message.voice } : {}),
 										...(message.skillIds ? { skillIds: message.skillIds } : {}),
 										...(message.mentionedMemberIds ? { mentionedMemberIds: message.mentionedMemberIds } : {}),
-									})
-								}
+									});
+								}}
 								onRetry={(id) => actions.retry.mutate(id)}
 								onChooseOption={
 									send.isPending

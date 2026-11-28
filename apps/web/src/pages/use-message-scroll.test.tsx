@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { useMessageScroll } from "./use-message-scroll.ts";
 
@@ -30,53 +30,68 @@ function Harness({
 	conversationId = "a",
 	items,
 	offset,
+	dockHeight,
 	selfId = me,
 }: {
 	conversationId?: string;
 	items: { id: string; senderId?: string }[];
 	offset?: (id: string) => number;
+	dockHeight?: () => number;
 	selfId?: string;
 }) {
 	const { bottom, showLatest, newCount, jumpToLatest } = useMessageScroll(conversationId, items, undefined, selfId);
 	return (
-		<div className="overflow-y-auto" data-testid="scroll">
-			{offset &&
-				items.map(({ id }) => (
-					<div
-						key={id}
-						data-message-id={id}
-						ref={(node) => {
-							if (node)
-								node.getBoundingClientRect = () => new DOMRect(0, offset(id) - (node.parentElement?.scrollTop ?? 0));
-						}}
-					/>
-				))}
-			<div ref={bottom} />
-			{showLatest ? (
-				<button type="button" onClick={jumpToLatest}>
-					{newCount > 0 ? `${newCount} new` : "Latest"}
-				</button>
+		<main>
+			<div className="overflow-y-auto" data-testid="scroll">
+				{offset &&
+					items.map(({ id }) => (
+						<div
+							key={id}
+							data-message-id={id}
+							ref={(node) => {
+								if (node)
+									node.getBoundingClientRect = () => new DOMRect(0, offset(id) - (node.parentElement?.scrollTop ?? 0));
+							}}
+						/>
+					))}
+				<div ref={bottom} />
+				{showLatest ? (
+					<button type="button" onClick={jumpToLatest}>
+						{newCount > 0 ? `${newCount} new` : "Latest"}
+					</button>
+				) : null}
+			</div>
+			{dockHeight ? (
+				<div
+					data-native-composer
+					ref={(node) => {
+						if (node) node.getBoundingClientRect = () => new DOMRect(0, 0, 0, dockHeight());
+					}}
+				/>
 			) : null}
-		</div>
+		</main>
 	);
 }
 
 function scrollBox(scroll: HTMLElement, initialHeight = 1000) {
 	let height = initialHeight;
+	let viewportHeight = 200;
 	let top = 0;
+	const retained = () => parseFloat(scroll.style.getPropertyValue("--message-scroll-retained-space")) || 0;
+	const max = () => Math.max(0, height + retained() - viewportHeight);
 	Object.defineProperties(scroll, {
-		scrollHeight: { get: () => height },
-		clientHeight: { value: 200 },
+		scrollHeight: { get: () => height + retained() },
+		clientHeight: { get: () => viewportHeight },
 		scrollTop: {
-			get: () => top,
+			get: () => (top = Math.min(top, max())),
 			set: (value: number) => {
-				top = Math.max(0, Math.min(value, height - 200));
+				top = Math.max(0, Math.min(value, max()));
 			},
 		},
 	});
 	return {
 		get top() {
-			return top;
+			return scroll.scrollTop;
 		},
 		set top(value: number) {
 			top = value;
@@ -86,6 +101,9 @@ function scrollBox(scroll: HTMLElement, initialHeight = 1000) {
 		},
 		set height(value: number) {
 			height = value;
+		},
+		set viewportHeight(value: number) {
+			viewportHeight = value;
 		},
 	};
 }
@@ -150,26 +168,36 @@ test("preserves the reading position if an older page and a live reply render to
 	expect(box.top).toBe(700);
 });
 
-test("growing the dock keeps the latest message in view until the reader scrolls up", () => {
-	const view = render(<Harness items={[]} />);
+test("changing the draft preserves the reading position even if the browser clamps before resize", () => {
+	let dockSize = 0;
+	const dockHeight = () => dockSize;
+	const view = render(<Harness items={[]} dockHeight={dockHeight} />);
 	const scroll = screen.getByTestId("scroll");
 	const box = scrollBox(scroll);
-	view.rerender(<Harness items={[theirs("1")]} />);
+	view.rerender(<Harness items={[theirs("1")]} dockHeight={dockHeight} />);
+	act(() => resize?.());
 	expect(box.top).toBe(800);
-	box.height = 1108;
-	// The first jump's scroll event can arrive after the padding has already changed.
+	dockSize = 108;
+	box.viewportHeight = 92;
 	fireEvent.scroll(scroll);
-	resize?.();
-	expect(box.top).toBe(908);
+	act(() => resize?.());
+	expect(box.top).toBe(800);
+	expect(screen.getByRole("button", { name: "Latest" })).toBeTruthy();
 	fireEvent.wheel(scroll, { deltaY: -1 });
-	box.top = 500;
+	box.top = 848;
 	fireEvent.scroll(scroll);
-	box.height = 1188;
-	resize?.();
-	expect(box.top).toBe(500);
-	box.height = 1388;
-	view.rerender(<Harness items={[theirs("0"), theirs("1")]} />);
-	expect(box.top).toBe(700);
+	dockSize = 0;
+	box.viewportHeight = 200;
+	expect(box.top).toBe(800);
+	fireEvent.scroll(scroll);
+	act(() => resize?.());
+	expect(box.top).toBe(848);
+	fireEvent.scroll(scroll);
+	box.height = 1060;
+	view.rerender(<Harness items={[theirs("1"), theirs("2")]} dockHeight={dockHeight} />);
+	expect(box.top).toBe(848);
+	fireEvent.click(screen.getByRole("button", { name: "1 new" }));
+	expect(box.top).toBe(860);
 });
 
 test("the reader's own message always reaches the end, from anywhere in the history", () => {

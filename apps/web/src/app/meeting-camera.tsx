@@ -233,9 +233,12 @@ export function MeetingCamera({
 	// A video clip is recorded from the same camera stream when the recording can take one (DESIGN
 	// 4.3). The clip starts at the shutter's server time and is handed off whole; there is no
 	// application-level duration cap, only the single object-storage PUT it will become.
-	const clipRecorder = useRef<{ recorder: MediaRecorder; chunks: Blob[]; startedAtMs: number; contentType: string } | null>(
-		null,
-	);
+	const clipRecorder = useRef<{
+		recorder: MediaRecorder;
+		chunks: Blob[];
+		startedAtMs: number;
+		contentType: string;
+	} | null>(null);
 	const clipRecording = useRef(false);
 	/** Set while a hold is recording a clip, so the click that ends the hold is not also a photo. */
 	const clipGesture = useRef(false);

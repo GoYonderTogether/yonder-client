@@ -108,8 +108,8 @@ for (const mobile of [false, true]) {
 		await expect(accepted).toHaveCount(0);
 		await expect(contacts.getByText("Charlie")).toHaveCount(0);
 		await alice.click();
-		const pane = mobile ? page.locator('[data-page-layer="side"]') : page.locator("[data-detail-pane]");
-		await expect(page).toHaveURL(mobile ? /\/messages$/ : /\/contacts$/);
+		const pane = mobile ? page.locator('[data-page-layer="side"]') : page.getByRole("main");
+		await expect(page).toHaveURL(mobile ? /\/messages$/ : /\/contacts\/profile\/alice$/);
 		await expect(pane.getByRole("heading", { name: "Alice", exact: true })).toBeVisible();
 
 		await page.goto("/messages/notifications");
@@ -133,6 +133,42 @@ async function isolateContact(page: Page, earlierRows = 0) {
 			json: { card: { ...contact, owner: null }, relation: "contact", memberId: contact.id, conversationId: null },
 		}),
 	);
+}
+
+for (const hasChat of [false, true]) {
+	test(`a private card reuses the friend row avatar (existing chat: ${hasChat})`, async ({ page }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		const avatarUrl = "/files/private-contact-avatar.png";
+		const contact = { ...person, id: "private-contact", handle: "privatefriend", displayName: "林晓", avatarUrl };
+		await isolateChat(page, {
+			...(hasChat && {
+				members: [
+					...conversation.members.filter((member) => member.memberId === person.id),
+					{ ...contact, memberId: contact.id },
+				],
+				items: [],
+			}),
+		});
+		await page.route("**/v1/contacts", (route) => route.fulfill({ json: { items: [contact] } }));
+		await page.route("**/v1/members/privatefriend", (route) =>
+			route.fulfill({
+				status: 404,
+				json: { error: { code: "not_found", details: { reason: "member_card_private" } } },
+			}),
+		);
+		await page.route(`**${avatarUrl}`, (route) => route.fulfill({ path: "apps/web/public/icon-192.png" }));
+		await page.goto("/contacts");
+		const row = page.getByRole("complementary").getByRole("button", { name: /林晓/ });
+		await expect(row.locator("img")).toHaveAttribute("src", avatarUrl);
+		await row.click();
+
+		if (hasChat) await page.getByRole("button", { name: "聊天设置", exact: true }).click();
+		const pane = hasChat ? page.locator("[data-detail-pane]") : page.getByRole("main");
+		await expect(pane.getByRole("heading", { name: "名片暂不可见" })).toBeVisible();
+		await expect(pane.locator(".grayscale img")).toHaveAttribute("src", avatarUrl);
+		await expect(pane.getByText("这个页面不存在")).toHaveCount(0);
+		await expect(pane.getByRole("button", { name: "回到应用" })).toHaveCount(0);
+	});
 }
 
 test("desktop Contacts keeps its selected tab across widths and navigation", async ({ page }, info) => {
@@ -162,24 +198,26 @@ test("desktop Contacts keeps its selected tab across widths and navigation", asy
 	await expect(page.getByText("选择联系人查看名片")).toBeVisible();
 	await row.click();
 	const pane = page.locator("[data-detail-pane]");
-	await expect(pane.getByRole("tab", { name: "林晓" })).toBeVisible();
-	await expect(pane.getByRole("heading", { name: "林晓" })).toBeVisible();
-	await expect(page).toHaveURL(/\/contacts$/);
+	const profile = page.getByRole("main").getByRole("heading", { name: "林晓" });
+	await expect(profile).toBeVisible();
+	await expect(pane.getByRole("tab", { name: "林晓" })).toHaveCount(0);
+	await expect(page).toHaveURL(/\/contacts\/profile\/alice$/);
 	await page.screenshot({ path: info.outputPath("desktop-contact-detail.png"), animations: "disabled" });
 
 	await list.getByRole("radio", { name: "好友申请", exact: true }).click();
 	await expect(page).toHaveURL(/\/contacts$/);
 	await expect(page.getByText("选择联系人查看名片")).toHaveCount(0);
 	await expect(list.getByText("暂无好友申请")).toBeVisible();
-	await expect(pane.getByRole("heading", { name: "林晓" })).toBeVisible();
-	await pane.getByRole("button", { name: "关闭全部", exact: true }).click();
+	await expect(profile).toHaveCount(0);
+	await expect(list.getByRole("radio", { name: "好友申请", exact: true })).toBeChecked();
 
 	await list.getByRole("radio", { name: "联系人", exact: true }).click();
 	await page.setViewportSize({ width: 500, height: 900 });
 	await row.click();
-	await expect(pane.getByRole("heading", { name: "林晓" })).toBeVisible();
+	await expect(profile).toBeVisible();
+	await expect(page).toHaveURL(/\/contacts\/profile\/alice$/);
+	await page.getByRole("button", { name: "返回", exact: true }).click();
 	await expect(page).toHaveURL(/\/contacts$/);
-	await pane.getByRole("button", { name: "关闭全部", exact: true }).click();
 	await expect(contacts).toHaveAttribute("aria-current", "page");
 	await page.reload();
 	await expect(row).toBeVisible();
@@ -187,8 +225,8 @@ test("desktop Contacts keeps its selected tab across widths and navigation", asy
 	await expect(page).toHaveURL(/\/tasks$/);
 	await expect(rail.getByRole("button", { name: "任务", exact: true })).toHaveAttribute("aria-current", "page");
 	await page.goto("/contacts/profile/alice");
-	await expect(page.getByRole("main").getByRole("heading", { name: "林晓" })).toBeVisible();
-	await expect(pane).toHaveCount(0);
+	await expect(profile).toBeVisible();
+	await expect(pane.getByRole("tab", { name: "林晓" })).toHaveCount(0);
 	await page.goto("/@alice");
 	await expect(page.getByRole("heading", { name: "林晓" })).toBeVisible();
 	await expect(pane).toHaveCount(0);

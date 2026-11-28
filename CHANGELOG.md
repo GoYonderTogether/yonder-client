@@ -2,6 +2,156 @@
 
 ## [Unreleased]
 
+## [0.3.26112821] - 2026-11-28
+
+### Added
+
+- connectors：stream reader pages and verify private original downloads
+
+## [0.3.26112820] - 2026-11-28
+
+### Added
+
+- protocol：face match types and the question card kind, as the server has them
+- connectors：confirm a custom connector at the proposal's own revision
+- connectors：run a Bot-written connector package on the device (pa-cc-desktop)
+- memory：entity links open a person's page with their own picture (pa-link)
+- icons：a brand registry, and BrandIcon draws by registry id
+
+### Fixed
+
+- release：select the intended TestFlight internal group
+
+## [0.3.26112819] - 2026-11-28
+
+### Fixed
+
+- chat：show outgoing messages before background delivery
+- miniprogram：queue messages locally before delivery
+
+## [0.3.26112818] - 2026-11-28
+
+### Fixed
+
+- chat：allow sending while a Bot replies
+
+## [0.3.26112817] - 2026-11-28
+
+### Fixed
+
+- connectors：补齐 browser 能力字段并适配桌面控制合入后的类型
+
+### Added
+
+- connectors：browser control on computer-control through BrowserSkill
+
+## [0.3.26112816] - 2026-11-28
+
+### Added
+
+- connectors：browser control on `computer-control` through Tencent's BrowserSkill `bsk` CLI — status, Agent Window sessions, navigate, observe and act; its own `browser` capability and a connector-page switch with the install entry
+
+### Fixed
+
+- speech：reuse finalized live transcripts
+
+## [0.3.26112815] - 2026-11-28
+
+### Added
+
+- media：cache signed files and recording segments
+
+## [0.3.26112814] - 2026-11-28
+
+### Added
+
+- connectors：connect button, offline mark with retry, cancel while waiting, close on all devices
+
+### Fixed
+
+- memory：open public, other connector and archived files in the main pane
+- web：show private friend cards and align task headers
+- release：isolate Android beta concurrency
+- memory：open notes, recordings and summaries in the main pane instead of the side panel
+
+## [0.3.26112813] - 2026-11-28
+
+### Added
+
+- release：publish beta by default and promote verified stable builds
+- updates：select account release channels
+
+### Fixed
+
+- updates：acknowledge only stable Android notifications
+- updates：keep channel switches on the same origin
+- web：restore the selected item highlight, the working status, image drops on conversation rows and image rotation
+
+## [0.3.26112812] - 2026-11-28
+
+### Fixed
+
+- mobile：stabilize navigation and the bottom dock
+- contacts：open a contact chat in the full right pane instead of the bot profile side panel
+
+### Added
+
+- media：cache images locally and load thumbnails directly from OSS
+
+## [0.3.26112811] - 2026-11-28
+
+### Added
+
+- memory：photo cards in a feed-style grid, and no seam under the top bar
+
+## [0.3.26112810] - 2026-11-28
+
+### Changed
+
+- protocol：name the desktop delivery and permission types, as the server does
+
+### Added
+
+- connectors：desktop control (computer use) device side
+
+## [0.3.26112809] - 2026-11-28
+
+### Fixed
+
+- connectors：the elevated terminal's output reaches the log, and kill reaches the tree
+
+## [0.3.26112808] - 2026-11-28
+
+### Added
+
+- memory：a small dashed arrow to the next node of a thing when it is on another day
+
+## [0.3.26112807] - 2026-11-28
+
+### Fixed
+
+- models：a provider shows and answers with its chosen model, and only that model row is marked
+
+## [0.3.26112806] - 2026-11-28
+
+### Added
+
+- chat：a member's namecard shown as a message card
+- protocol：namecard fields, two audiences and a member card message
+
+## [0.3.26112805] - 2026-11-28
+
+### Added
+
+- models：official models and own providers are separate lists; a provider picks its own model
+- memory：part-of-day group heads with flat coloured animated icons
+
+## [0.3.26112804] - 2026-11-28
+
+### Added
+
+- connectors：administrator execution as computer_shell's elevated argument
+
 ## [0.3.26112803] - 2026-11-28
 
 ### Fixed
