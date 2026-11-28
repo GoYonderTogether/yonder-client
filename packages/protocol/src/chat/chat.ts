@@ -185,8 +185,11 @@ export interface Conversation {
 		recordingNote?: true;
 	} | null;
 	unreadCount: number;
-	/** Something unread in this chat mentions the viewer; the row marks it even when the chat is muted. */
-	unreadMention?: boolean;
+	/**
+	 * True while the viewer has an unread message that names them (`mentionedMemberIds`). A muted
+	 * conversation shows this instead of a number; it is absent, not false, when there is none.
+	 */
+	unreadMention?: true;
 	muted?: boolean;
 	pinned: boolean;
 	/** A viewer removed this row from Messages, while the conversation remains accessible. */

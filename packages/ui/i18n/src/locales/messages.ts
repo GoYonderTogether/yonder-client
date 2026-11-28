@@ -24,6 +24,9 @@ export const messagesEn = {
 	muteFailed: "Could not change notifications. Try again.",
 	newMessage: "New message",
 	botReply: "Bot reply ready",
+	itemCompleted: "Task finished",
+	itemFailed: "Task did not finish",
+	itemWaiting: "A task needs you",
 	newConversation: "New conversation",
 	myBot: "My Bot",
 };
@@ -53,6 +56,9 @@ export const messagesZhCN = {
 	muteFailed: "无法更改免打扰设置，请重试。",
 	newMessage: "新消息",
 	botReply: "Bot 已回复",
+	itemCompleted: "任务已完成",
+	itemFailed: "任务未能完成",
+	itemWaiting: "有任务在等你",
 	newConversation: "新对话",
 	myBot: "我的 Bot",
 };
