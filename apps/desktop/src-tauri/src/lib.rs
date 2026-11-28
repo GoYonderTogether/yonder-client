@@ -127,6 +127,40 @@ mod shell_runner;
 #[cfg(test)]
 mod shell_test_support;
 
+// yonder-env: the runtime (Python, Node, Playwright, LibreOffice, scripts) for document artifacts.
+#[cfg(desktop)]
+mod env_archive;
+#[cfg(desktop)]
+pub mod env_cli;
+#[cfg(desktop)]
+mod env_commands;
+#[cfg(windows)]
+mod env_console;
+#[cfg(desktop)]
+mod env_deb;
+#[cfg(desktop)]
+mod env_doctor;
+#[cfg(desktop)]
+mod env_download;
+#[cfg(desktop)]
+mod env_install;
+#[cfg(desktop)]
+mod env_manifest;
+#[cfg(desktop)]
+mod env_paths;
+#[cfg(desktop)]
+mod env_progress;
+#[cfg(desktop)]
+mod env_scripts;
+#[cfg(desktop)]
+mod env_shell;
+#[cfg(desktop)]
+mod env_shims;
+#[cfg(desktop)]
+mod env_store;
+#[cfg(all(desktop, test))]
+mod env_test_support;
+
 #[cfg(target_os = "macos")]
 mod selected_note;
 
@@ -197,6 +231,9 @@ pub fn run() {
             custom_connector_commands::custom_connector_ack,
                         shell::shell_execute,
             shell::shell_cancel,
+            env_commands::env_status,
+            env_commands::env_ensure,
+            env_commands::env_repair,
             desktop_command::desktop_execute,
             browser_commands::browser_execute,
             browser_commands::browser_cancel,
@@ -254,6 +291,7 @@ pub fn run() {
                 app.manage(shell::ShellState(std::sync::Arc::new(runner)));
                 shell::resume(app.handle());
                 shell::watch(app.handle().clone());
+                env_commands::setup(app.handle());
             }
             Ok(())
         })

@@ -168,6 +168,8 @@ pub fn spawn(launch: &Launch, workdir: &Path, log: &Path, stdin: bool) -> io::Re
         .stdin(if stdin { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::from(output))
         .stderr(Stdio::from(errors));
+    // The runtime's `bin` first on PATH, plus YONDER_RUNTIME and friends (env_shell.rs).
+    crate::env_shell::apply(&mut command);
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
