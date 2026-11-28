@@ -22,7 +22,7 @@ export interface MemberRowProps {
 	 * card did not give an owner — a Bot whose owner's card this viewer may not see.
 	 */
 	ownerName?: string | null | undefined;
-	/** An extra line under the name, e.g. the subtitle of a search result. */
+	/** Defaults to the handle. Pass null to omit the line when no owner name is shown. */
 	subtitle?: ReactNode;
 	/** A small mark on the row, such as 「我的 Bot」. */
 	badge?: ReactNode;
@@ -37,11 +37,16 @@ export interface MemberRowProps {
  * person's public handle. Used by the member list, the add-members picker and the group page.
  * Lives inside a `ListGroup` (`<ul>`): it renders the `<li>`.
  */
-export function MemberRow({ member, ownerName, subtitle, badge, onOpen, actions }: MemberRowProps) {
+export function MemberRow({
+	member,
+	ownerName,
+	subtitle = <span className="tabular-nums">@{member.handle}</span>,
+	badge,
+	onOpen,
+	actions,
+}: MemberRowProps) {
 	const { t } = useTranslation();
-	const line = ownerName
-		? t("members.botOf", { name: ownerName })
-		: (subtitle ?? <span className="tabular-nums">@{member.handle}</span>);
+	const line = ownerName ? t("members.botOf", { name: ownerName }) : subtitle;
 	const body = (
 		<>
 			<Avatar
@@ -60,7 +65,7 @@ export function MemberRow({ member, ownerName, subtitle, badge, onOpen, actions 
 						</span>
 					) : null}
 				</span>
-				<span className="truncate text-caption text-[var(--color-text-tertiary)]">{line}</span>
+				{line != null ? <span className="truncate text-caption text-[var(--color-text-tertiary)]">{line}</span> : null}
 			</span>
 		</>
 	);

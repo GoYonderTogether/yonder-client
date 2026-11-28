@@ -69,6 +69,7 @@ export function ContactsList({ onOpen, overlay, onOpenGroup, inline = false }: C
 								<MemberRow
 									key={member.id}
 									member={member}
+									subtitle={member.kind === "bot" ? null : undefined}
 									onOpen={() => {
 										if (!openMember || inline) return onOpen(member.handle);
 										const scrollTop = rows.current?.closest<HTMLElement>("[data-overlay-body]")?.scrollTop ?? 0;
