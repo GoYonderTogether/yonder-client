@@ -76,6 +76,15 @@ test("the first sign-in on a desktop creates and authorizes computer-control wit
 	expect(adapter.authorize).toHaveBeenCalledWith(saved);
 });
 
+test("on Linux the connection is created without the terminal, which the connector page cannot switch there", async () => {
+	world.devices = { items: [{ ...device, platform: "linux" }] };
+	render(<DeviceSetupRuntime />);
+	await waitFor(() => expect(mutate.create).toHaveBeenCalledTimes(1));
+	expect(mutate.create).toHaveBeenCalledWith(
+		expect.objectContaining({ capabilities: { fileTools: true, terminal: false, desktop: false, browser: false } }),
+	);
+});
+
 test("it happens once: the mark stops a second run, even after the owner removed the connection", async () => {
 	const first = render(<DeviceSetupRuntime />);
 	await waitFor(() => expect(world.values.get(key)).toBe("1"));

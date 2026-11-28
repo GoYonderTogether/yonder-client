@@ -52,12 +52,15 @@ export function DeviceSetupRuntime() {
 				storage.set(key, "1");
 				return;
 			}
+			const terminalSwitchable = device.platform === "macos" || device.platform === "windows";
 			const saved = await mutations.create.mutateAsync({
 				connectorId: "computer-control",
 				deviceId: context.deviceId,
 				name: device.name,
 				scope: "device",
-				capabilities: { fileTools: true, terminal: true, desktop: false, browser: false },
+				// The connector page offers the terminal switch only on macOS and Windows (`terminalMember`);
+				// a grant the owner could not switch off again is never created by itself.
+				capabilities: { fileTools: true, terminal: terminalSwitchable, desktop: false, browser: false },
 			});
 			try {
 				await adapter.authorize(saved);
