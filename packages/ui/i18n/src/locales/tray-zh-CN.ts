@@ -26,8 +26,6 @@ export const trayZhCN = {
 	unattributed: "本机任务正在运行，暂无法识别 Bot 和会话",
 	unavailable: "任务状态暂不可用",
 	failure: "托盘操作暂不可用",
-	recording: "正在录音",
-	recordingPaused: "录音已暂停",
-	open: "打开 Yonder",
+	openMain: "打开主窗口",
 	quit: "退出 Yonder",
 };

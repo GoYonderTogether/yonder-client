@@ -58,6 +58,7 @@ export function useRecordingInFrame({
 	layers,
 	ownerId,
 	foregroundConversationId,
+	target,
 	session,
 	showSource,
 	onSendMessage,
@@ -65,6 +66,8 @@ export function useRecordingInFrame({
 	layers: DetailTabs;
 	ownerId: string | null;
 	foregroundConversationId: string | undefined;
+	/** The main Bot conversation the tray's 「开始录音」 records into. */
+	target: string | undefined;
 	session: Parameters<typeof useMeetingRecordingSurface>[2];
 	showSource: Parameters<typeof useMeetingRecordingSurface>[3];
 	onSendMessage: (text: string) => Promise<void>;
@@ -75,7 +78,7 @@ export function useRecordingInFrame({
 		onSendMessage,
 	});
 	useRecordingSidePage(layers, Boolean(surface.panel));
-	useRecordingSystemStatus(session);
+	useRecordingSystemStatus(session, ownerId, target);
 	return { surface };
 }
 
@@ -96,13 +99,18 @@ function shortDuration(ms: number): string {
 	return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${pad(minutes)}:${pad(seconds)}`;
 }
 
-function useRecordingSystemStatus(session: Parameters<typeof useMeetingRecordingSurface>[2]) {
-	const { recorder } = session;
+function useRecordingSystemStatus(
+	session: Parameters<typeof useMeetingRecordingSurface>[2],
+	ownerId: string | null,
+	target: string | undefined,
+) {
+	const { recorder, interrupted } = session;
 	const active = recorder.state.recordings.find((recording) => recording.id === recorder.state.activeId);
 	const activeId = active?.id;
 	const elapsedMs = active?.durationMs;
 	const paused = Boolean(recorder.state.paused);
 	const running = Boolean(activeId) && !paused;
+	const canPause = Boolean(recorder.state.pauseSupported);
 
 	// One effect owns the title. It restores the page's own title on pause, end, or unmount.
 	useEffect(() => {
@@ -117,15 +125,35 @@ function useRecordingSystemStatus(session: Parameters<typeof useMeetingRecording
 		};
 	}, [activeId, elapsedMs, running]);
 
-	// The tray only exists in the desktop shell; elsewhere the publish is a no-op.
+	// The tray only exists in the desktop shell; elsewhere the publish is a no-op. An inactive state is
+	// published too so the panel can offer 「开始录音」; without an owner there is no card at all. The
+	// start conditions are part of the same effect so the card cannot lag the recorder by a render.
 	useEffect(() => {
 		if (!isDesktopShell()) return;
-		if (!activeId || elapsedMs === undefined) {
+		const canStart = Boolean(
+			ownerId && target && !activeId && !interrupted && recorder.ready && recorder.state.supported && !recorder.busy,
+		);
+		if (!ownerId) {
 			publishTrayRecording(null);
 			return;
 		}
-		publishTrayRecording({ active: true, paused, elapsedMs });
-	}, [activeId, elapsedMs, paused]);
+		publishTrayRecording(
+			activeId && elapsedMs !== undefined
+				? { active: true, paused, elapsedMs, canStart, canPause }
+				: { active: false, paused: false, elapsedMs: 0, canStart, canPause },
+		);
+	}, [
+		ownerId,
+		target,
+		activeId,
+		interrupted,
+		elapsedMs,
+		paused,
+		canPause,
+		recorder.ready,
+		recorder.busy,
+		recorder.state.supported,
+	]);
 
 	useEffect(() => () => publishTrayRecording(null), []);
 }

@@ -95,7 +95,7 @@
 
 | 场景         | 组件                                       | 包         | 主要 props                                                                                                                                     |
 | ------------ | ------------------------------------------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| 按钮         | `Button`                                   | components | `variant` primary/secondary/ghost/danger/destructive/link（`destructive` 只给确认弹窗的提交键），`size` sm/md/lg，`loading`，`block`           |
+| 按钮         | `Button`                                   | components | `variant` primary/secondary/ghost/danger/destructive/link（`destructive` 只给确认弹窗的提交键），`size` sm/md/lg，`loading`，`block`，`pill`   |
 | 图标按钮     | `IconButton`                               | components | `aria-label` 必填，`size` sm/md                                                                                                                |
 | 文字链接按钮 | `Button variant="link" size="sm"`          | components | 不再手写 `text-accent-text hover:underline`                                                                                                    |
 | 卡片面       | `Card` + `CardHeader/Body/Footer`          | components | `variant` plain/raised/interactive                                                                                                             |
@@ -113,7 +113,7 @@
 | 空状态       | `EmptyState`                               | components | `variant` page（整屏）/ inline（列表里一行），`as="li"`，`action`                                                                              |
 | 页面骨架     | `PageFrame`、`ListFrame`                   | shell      | `PageFrame width` form/sheet/reading/wide/full                                                                                                 |
 | 页头         | `TopBar`                                   | shell      | 只经 `PageFrame`/`ListFrame` 用，页面不自己画                                                                                                  |
-| 弹层         | `Overlay`                                  | shell      | `wide`，`mobilePresentation` page/sheet，`footer`，`padded`                                                                                    |
+| 弹层         | `Overlay`                                  | shell      | `wide`，`size` small/wide/alert，`mobilePresentation` page/sheet，`footer` 按钮胶囊、无分隔线                                                  |
 | 确认         | `ConfirmDialog`                            | shell      | `title`（问句，带对象）`body`（一句后果）`confirmLabel` `cancelLabel` `closeLabel` `onConfirm` `onCancel` `tone` danger/primary `busy` `error` |
 
 组件不带文案：所有可见文字由调用方 `t()` 传入，`zh-CN` 和 `en` 都要有。
@@ -142,7 +142,8 @@
 ## 五、对话框
 
 - 桌面居中，`sheet` 560 或 `wide` 880，圆角 panel，阴影 lg。手机上对话框（确认、短表单）用 `mobilePresentation="sheet"` 从底部升起；内容多的弹层可以整页。
-- 内容区新弹层一律 `padded`（20）；操作放 `footer`：靠右，间距 12，取消在左，主要或危险操作在右。
+- 一张完整的卡片：标题、内容、按钮之间不画线，靠间距分层；表单类弹窗保留标题和右上角 X（`size` small/wide）。内容区新弹层一律 `padded`（20）；操作放 `footer`：靠右，间距 12，取消在左，主要或危险操作在右。
+- `footer` 里的按钮一律胶囊（`--radius-full`，`Button pill`）：靠右的弹窗由 `Overlay` 的 footer 容器统一兜住旧调用点，新代码直接写 `pill`。
 - 危险操作一律经 `ConfirmDialog`：不用 `window.confirm`，不用行内展开确认，不直接执行。失败原因用 `error` 显示在按钮上方。
 - `ConfirmDialog` 是一个问题，不是表单：`Overlay size="alert"`，宽 `--dialog-width-alert` 360，高随内容，**不走桌面弹窗的方形最小高**，没有页头条、没有右上角 X、没有分隔线。自上而下居中：图标圆（danger 用 `TriangleAlert` + danger-subtle，primary 用 `Info`）、标题、后果一句、两个等宽按钮。
 - 标题写成带对象的问句（`删除「周报」？`），不要和按钮同字（`删除` / `删除`）；正文只说后果（`删除后无法恢复。`）。取消在左，确认在右；不可撤销的确认用 `Button variant="destructive"`（实心 danger），普通确认（重启、继续）用 `tone="primary"`。

@@ -112,6 +112,7 @@ test("only accepted local commands appear in the tray, using their exact Bot and
 	expect(setup.beginTrayWork).toHaveBeenCalledWith({
 		botId: "bot_a",
 		botName: "Bot A",
+		botAvatarUrl: null,
 		conversationId: "chat_a",
 		conversationTitle: "Work chat",
 		activity: expect.any(String),

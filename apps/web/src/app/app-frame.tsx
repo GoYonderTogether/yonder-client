@@ -53,6 +53,7 @@ import { useModelDirtyGuard } from "./use-model-dirty-guard.tsx";
 import { type PageNavigationState, usePageNavigation } from "./use-page-navigation.ts";
 import { MAIN_BOT_PATH, usePhoneTabs } from "./use-phone-tabs.ts";
 import { useTaskPreset } from "./use-task-preset.ts";
+import { useTrayRecordingActions } from "./use-tray-recording-actions.ts";
 export function AppFrame() {
 	const localFiles = useLocalFilesAdapter();
 	const { t } = useTranslation();
@@ -139,6 +140,9 @@ export function AppFrame() {
 			id === bot?.id ||
 			Boolean(contacts.data?.items.some((member) => member.id === id && person && member.ownerId === person.id)),
 	);
+	// The tray records into the main Bot's chat (DESIGN: recordings belong to the account's main Bot).
+	const primaryRecordingTarget = primary ? eligibleMeetingTarget(primary, (id) => id === bot?.id) : undefined;
+	useTrayRecordingActions(primaryRecordingTarget, meeting);
 	useMeetingLink();
 	const layers = useDetailTabs(desktop, person?.id, path, meOpen);
 	const {
@@ -210,6 +214,7 @@ export function AppFrame() {
 		ownerId: person?.id ?? null,
 		foregroundConversationId:
 			!meOpen && detailOpen && !preset.drawerOpen && tab === "messages" ? conversation?.id : undefined,
+		target: primaryRecordingTarget?.id,
 		session: meeting,
 		showSource: (target) =>
 			openMeetingSource(detailOpen ? conversation?.id : undefined, target.id, primary?.id, tabs.go),

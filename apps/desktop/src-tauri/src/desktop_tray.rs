@@ -179,17 +179,53 @@ pub fn tray_publish_activity(
     Ok(())
 }
 
+/// Actions the panel handles by forwarding to the main window. The main window is not raised:
+/// the user is working in the panel and must not be interrupted (FLOATING-LAYER 7.3).
+fn forwards_to_main(action: &str) -> bool {
+    matches!(
+        action,
+        "settings"
+            | "check-updates"
+            | "recording-start"
+            | "recording-pause"
+            | "recording-resume"
+            | "recording-stop"
+    )
+}
+
+#[cfg(test)]
+#[test]
+fn recording_actions_forward_to_main_without_raising_it() {
+    assert!(forwards_to_main("recording-start"));
+    assert!(forwards_to_main("recording-pause"));
+    assert!(forwards_to_main("recording-resume"));
+    assert!(forwards_to_main("recording-stop"));
+    assert!(forwards_to_main("settings"));
+    assert!(forwards_to_main("check-updates"));
+    assert!(!forwards_to_main("open-main"));
+    assert!(!forwards_to_main("quit"));
+    assert!(!forwards_to_main("dismiss"));
+    assert!(!forwards_to_main("unrecognized"));
+}
+
 #[tauri::command]
 pub fn tray_panel_action(window: WebviewWindow, action: String) -> Result<(), String> {
     allowed(&window, PANEL)?;
     let app = window.app_handle();
     match action.as_str() {
         "dismiss" => window.hide().map_err(error),
-        "open-main" | "settings" | "check-updates" => {
+        "open-main" => {
             show_main(app)?;
-            if action != "open-main" {
-                app.emit_to(MAIN, "tray-main-action", action).map_err(error)?;
+            window.hide().map_err(error)
+        }
+        _ if forwards_to_main(&action) => {
+            // Settings and updates open the main window and close the panel; recording actions leave the
+            // window where it is and keep the panel open, so its card shows the new state right away.
+            if action.starts_with("recording-") {
+                return app.emit_to(MAIN, "tray-main-action", action).map_err(error);
             }
+            show_main(app)?;
+            app.emit_to(MAIN, "tray-main-action", action).map_err(error)?;
             window.hide().map_err(error)
         }
         "quit" => {

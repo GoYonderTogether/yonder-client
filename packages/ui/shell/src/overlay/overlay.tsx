@@ -19,7 +19,8 @@ export interface OverlayProps {
 	mode: LayoutMode;
 	children: ReactNode;
 	footer?: ReactNode;
-	size?: "small" | "wide";
+	/** `alert` is a confirmation: 360 wide, as tall as its content, no page header or close control. */
+	size?: "small" | "wide" | "alert";
 	closeLabel?: string;
 	mobileBackLabel?: string;
 	mobilePresentation?: "page" | "sheet" | "tall-sheet" | "large-sheet";
@@ -48,9 +49,13 @@ export function Overlay({
 	expandLabel,
 }: OverlayProps) {
 	const { desktop } = useShellChrome();
-	const centered = mode === "wide" || (mode !== "mobile" && mobilePresentation !== "page");
-	const square = desktop && centered;
-	const sheet = !centered && mobilePresentation !== "page";
+	const alert = size === "alert";
+	// A confirmation has no header to leave from, so it is an alert card on every desktop width
+	// and a bottom sheet on a phone; it is never a full page.
+	const centered = alert ? mode !== "mobile" : mode === "wide" || (mode !== "mobile" && mobilePresentation !== "page");
+	const square = desktop && centered && !alert;
+	// A confirmation is never a full page on a phone: without a header it would have no exit.
+	const sheet = !centered && (mobilePresentation !== "page" || alert);
 	const tallSheet = sheet && mobilePresentation === "tall-sheet";
 	const expandable = tallSheet && Boolean(onExpand);
 	const viewport = useRef<HTMLDivElement>(null);
@@ -92,15 +97,17 @@ export function Overlay({
 							centered
 								? cn(
 										"m-auto !flex-none max-h-[var(--dialog-max-height)] overflow-hidden rounded-[var(--radius-xl)] shadow-[var(--shadow-lg)]",
-										square
-											? cn(
-													"w-[var(--dialog-size)] min-h-[min(var(--dialog-size),var(--dialog-max-height))] [--dialog-size:min(var(--dialog-width),90vw,max(var(--dialog-width-min),var(--dialog-max-height)))]",
-													size === "small" && "[--dialog-width:var(--dialog-width-min)]",
-													size === "wide" && "[--dialog-width:var(--dialog-width-wide)]",
-												)
-											: size === "wide"
-												? "w-[min(880px,90vw)]"
-												: "w-[min(560px,90vw)]",
+										alert
+											? "w-[min(var(--dialog-width-alert),90vw)]"
+											: square
+												? cn(
+														"w-[var(--dialog-size)] min-h-[min(var(--dialog-size),var(--dialog-max-height))] [--dialog-size:min(var(--dialog-width),90vw,max(var(--dialog-width-min),var(--dialog-max-height)))]",
+														size === "small" && "[--dialog-width:var(--dialog-width-min)]",
+														size === "wide" && "[--dialog-width:var(--dialog-width-wide)]",
+													)
+												: size === "wide"
+													? "w-[min(880px,90vw)]"
+													: "w-[min(560px,90vw)]",
 									)
 								: sheet
 									? cn(
@@ -158,15 +165,13 @@ export function Overlay({
 							data-shell-frame={nativeFrame || undefined}
 							className="relative flex min-h-0 flex-1 flex-col"
 						>
-							{!expandable ? (
+							{!expandable && !alert ? (
 								<div
 									ref={header}
 									data-frame-header={nativeFrame || undefined}
 									className={cn(
 										"relative flex shrink-0 items-center justify-between px-[var(--spacing-5)]",
-										hideTitle
-											? "py-[var(--spacing-2)]"
-											: "border-b border-[var(--color-border-subtle)] py-[var(--spacing-4)]",
+										hideTitle ? "py-[var(--spacing-2)]" : "py-[var(--spacing-4)]",
 									)}
 									style={
 										centered || sheet
@@ -202,6 +207,10 @@ export function Overlay({
 										)}
 									</button>
 								</div>
+							) : alert ? (
+								/* An alert has no visible header row: the accessible name comes from a hidden heading,
+								   and the visible title is part of the centred content. */
+								<h2 className="sr-only">{title}</h2>
 							) : null}
 							<div
 								data-overlay-body
@@ -218,7 +227,8 @@ export function Overlay({
 								<div
 									data-overlay-footer
 									className={cn(
-										"flex shrink-0 flex-wrap justify-end gap-[var(--spacing-3)] border-t border-[var(--color-border-subtle)] px-[var(--spacing-5)] py-[var(--spacing-4)]",
+										"flex shrink-0 flex-wrap justify-end gap-[var(--spacing-3)] px-[var(--spacing-5)] py-[var(--spacing-4)]",
+										"[&_button]:rounded-[var(--radius-full)]",
 										!centered &&
 											"ps-[max(var(--spacing-5),var(--safe-area-left,0px))] pe-[max(var(--spacing-5),var(--safe-area-right,0px))]",
 										nativeFrame && "pb-[calc(var(--spacing-4)+var(--safe-area-bottom,env(safe-area-inset-bottom)))]",

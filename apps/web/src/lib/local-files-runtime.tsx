@@ -276,6 +276,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 							? {
 									botId: bot.memberId,
 									botName: bot.displayName,
+									botAvatarUrl: bot.avatarUrl ?? null,
 									conversationId: conversation.id,
 									conversationTitle: title,
 									activity,

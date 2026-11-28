@@ -26,8 +26,6 @@ export const trayEn = {
 	unattributed: "Local task running · Bot and chat unavailable",
 	unavailable: "Task status unavailable",
 	failure: "Tray action unavailable",
-	recording: "Recording",
-	recordingPaused: "Recording paused",
-	open: "Open Yonder",
+	openMain: "Open main window",
 	quit: "Quit Yonder",
 };
