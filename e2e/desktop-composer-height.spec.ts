@@ -32,7 +32,9 @@ test("desktop composer grows upward, then scrolls at the line or panel limit", a
 
 	const scroller = page.locator("main [data-conversation-scroll]");
 	const distanceFromLatest = () => scroller.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop);
+	const readerPosition = () => scroller.evaluate((node) => node.scrollTop);
 	await expect.poll(distanceFromLatest).toBeLessThanOrEqual(1);
+	const initialPosition = await readerPosition();
 	await input.fill(draft(1));
 	const one = await geometry();
 	await input.fill(draft(2));
@@ -50,7 +52,8 @@ test("desktop composer grows upward, then scrolls at the line or panel limit", a
 	const eleven = await geometry();
 	expect(eleven.height - one.height).toBeCloseTo(10 * one.lineHeight, 1);
 	expect(eleven.scrollRange).toBe(0);
-	await expect.poll(distanceFromLatest).toBeLessThanOrEqual(1);
+	await expect.poll(readerPosition).toBe(initialPosition);
+	await expect.poll(distanceFromLatest).toBeGreaterThan(200);
 	await input.fill(draft(12));
 	expect((await geometry()).height).toBe(eleven.height);
 	expect((await geometry()).scrollRange).toBeGreaterThan(0);
@@ -64,7 +67,6 @@ test("desktop composer grows upward, then scrolls at the line or panel limit", a
 		node.scrollTop -= 300;
 	});
 	await expect.poll(distanceFromLatest).toBeGreaterThan(200);
-	const readerPosition = () => scroller.evaluate((node) => node.scrollTop);
 	const before = await readerPosition();
 	await input.fill(draft(8));
 	await expect.poll(readerPosition).toBe(before);
