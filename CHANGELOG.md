@@ -2,6 +2,41 @@
 
 ## [Unreleased]
 
+## [0.3.26112901] - 2026-11-29
+
+### Added
+
+- android：custom message sound on a fresh messages-v2 channel
+- chat：show compact scrollable Bot sources
+- ui：one card style for dialogs and the tray panel, recording controls in the tray
+- desktop：yonder-env runtime installer for document artifacts
+- desktop：hand a computer-control file back as an original
+- desktop：document artifact gate scripts
+- desktop：system access and environment form, auto computer-control, env_ensure at sign-in
+- notifications：open from a tap, present in a background tab, take read ones down, desktop sound
+- notifications：use Google's Material notification_simple-01 as the message sound
+- notifications：open from a tap, present in a background tab, and take read ones down
+- shell：floating layer host so the recording capsule never covers content
+- chat：read on open regardless of scroll, tiered unread dots, mark read/unread
+- meetings：wire the live scene to the real API and realtime events
+- meetings：show a detached recording device's banner and split the timeline row styles
+- meetings：join a running recording, confirm its end, and cover the panel by width
+- meetings：host the recording panel as a side page with a phone full-screen layer
+- meetings：order the live timeline by server time and add device dots
+- meetings：expose live photo items and live recording endpoints in the api client
+- meetings：add live recording source, clip and in-recording message types
+- chat：mark the conversation read on content click
+
+### Fixed
+
+- desktop：validate_pdf ran nothing when started through a symlinked directory
+- chat：toggle Bot details from the conversation header
+- desktop：do not auto-enable the terminal where the connector page has no switch for it
+- chat：keep message position while editing drafts
+- chat：render streamed text as it arrives
+- meetings：give the device-left banner a clear break above the first timeline row
+- mobile：stabilize navigation and the bottom dock
+
 ## [0.3.26112821] - 2026-11-28
 
 ### Added
