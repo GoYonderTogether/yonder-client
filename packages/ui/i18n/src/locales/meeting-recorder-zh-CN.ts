@@ -106,6 +106,8 @@ export const meetingRecorderZhCN: typeof meetingRecorderEn = {
 	archiveRenameFailed: "事项重命名失败。",
 	archivePhoto: "{{time}} 的照片",
 	archivePhotoFailed: "无法打开录音照片。",
+	scopedSpeaker: "第 {{batch}} 段 · 说话人 {{number}}",
+	seekToTranscript: "跳到录音的 {{time}}",
 	prepare: "交给 {{name}} 整理已保存音频",
 	retryUpload: "重试音频上传",
 	uploadAfterEnd: "结束后上传音频，由 {{name}} 转写、整理并回传。",

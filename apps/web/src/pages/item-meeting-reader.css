@@ -68,9 +68,17 @@
 .recording-reader-entry > :first-child {
 	margin-block-end: var(--spacing-1);
 }
-/* A batch now holds several paragraphs; they read as one block with clear breathing room. */
-.recording-reader-entry > p + p {
-	margin-block-start: var(--spacing-2);
+.recording-reader-paragraph + .recording-reader-paragraph {
+	margin-block-start: var(--spacing-3);
+}
+.recording-reader-paragraph-meta {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: var(--spacing-2);
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+	font-variant-numeric: tabular-nums;
 }
 @media (max-width: 600px) {
 	.recording-reader {

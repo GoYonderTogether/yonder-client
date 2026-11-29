@@ -301,8 +301,23 @@ for (const layout of ["desktop", "mobile"] as const) {
 				byteLength: header.length + 128_000,
 				uploaded: true,
 			}));
+			const batches = [
+				[
+					"00:00:01.150–00:00:02.650 第1段说话人1：今天先过一遍登录流程。",
+					"00:00:02.900–00:00:04.400 第1段说话人1：周五之前交。",
+					"00:00:05.100–00:00:06.200 第1段说话人2：好，我记一下。",
+				].join("\n"),
+				"00:00:09.250–00:00:10.500 第2段说话人1：移动端的验证我来做。",
+			].map((text, index) => ({
+				index,
+				firstSegment: index * 2,
+				lastSegment: index * 2 + 1,
+				state: "completed" as const,
+				text,
+				errorCode: null,
+			}));
 			await page.route(`**/v1/meetings/${meetingId}`, (route) =>
-				route.fulfill({ json: { ...recording, segments, durationMs: 16_000, uploadedDurationMs: 16_000 } }),
+				route.fulfill({ json: { ...recording, segments, batches, durationMs: 16_000, uploadedDurationMs: 16_000 } }),
 			);
 			const cloudParts: number[] = [];
 			const segmentUrl = "https://recording-media.example.test/meeting-part-2.wav";
@@ -388,9 +403,22 @@ for (const layout of ["desktop", "mobile"] as const) {
 			await original.click();
 			await expect(original).toBeChecked();
 			await expect(slider).toHaveValue(pausedAt);
+			await expect(reader.locator(".recording-reader-paragraph")).toHaveCount(3);
+			await expect(reader.getByText("第 1 段 · 说话人 1", { exact: true })).toBeVisible();
+			await expect(reader.getByText("第 2 段 · 说话人 1", { exact: true })).toBeVisible();
+			const partsBeforeSeek = cloudParts.length;
+			await reader.getByRole("button", { name: "跳到录音的 00:01" }).click();
+			await expect(slider).toHaveValue("1150");
+			await expect(start).toBeVisible();
+			expect(cloudParts).toHaveLength(partsBeforeSeek);
+			await reader.screenshot({
+				path: paneEvidence ? `${paneEvidence}/recording-transcript-${layout}.png` : info.outputPath("transcript.png"),
+				animations: "disabled",
+				scale: "css",
+			});
 			await notes.click();
 			await expect(notes).toBeChecked();
-			await expect(slider).toHaveValue(pausedAt);
+			await expect(slider).toHaveValue("1150");
 			await reader.screenshot({
 				path: paneEvidence ? `${paneEvidence}/recording-player-${layout}.png` : info.outputPath("recording-player.png"),
 				animations: "disabled",

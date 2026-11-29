@@ -21,10 +21,10 @@ test("paragraphs merge one speaker's nearby sentences and keep every other bound
 	].join("\n");
 	expect(formatMeetingTranscript(stored)).toBe(
 		[
-			"[00:01] 说话人 1：先看一下进度。 然后说结论。",
-			"[00:05] 说话人 2：我来补充。",
-			"[00:10] 说话人 2：另外一件事。",
-			"[00:11] 说话人 2：新的批次。",
+			"[00:01] 第 1 段 · 说话人 1：先看一下进度。 然后说结论。",
+			"[00:05] 第 1 段 · 说话人 2：我来补充。",
+			"[00:10] 第 1 段 · 说话人 2：另外一件事。",
+			"[00:11] 第 2 段 · 说话人 2：新的批次。",
 		].join("\n"),
 	);
 });

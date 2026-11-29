@@ -122,15 +122,18 @@ export function formatMeetingTime(ms: number): string {
 }
 
 /** One paragraph as a reader sees it: `[12:04] 说话人 1：…`, with no speaker when none is known. */
-export function formatMeetingParagraph(paragraph: MeetingTranscriptParagraph): string {
-	const speaker = paragraph.speaker ? `说话人 ${paragraph.speaker.number}：` : "";
-	if (paragraph.startMs === null) return `${speaker}${paragraph.text}`;
-	return `[${formatMeetingTime(paragraph.startMs)}] ${speaker}${paragraph.text}`;
+export function formatMeetingParagraph(paragraph: MeetingTranscriptParagraph, showBatch = false): string {
+	const speaker = paragraph.speaker;
+	const label = speaker ? `${showBatch ? `第 ${speaker.batch} 段 · ` : ""}说话人 ${speaker.number}：` : "";
+	if (paragraph.startMs === null) return `${label}${paragraph.text}`;
+	return `[${formatMeetingTime(paragraph.startMs)}] ${label}${paragraph.text}`;
 }
 
 /** The reading format of a whole stored transcript, one paragraph per line. */
-export function formatMeetingTranscript(transcript: string): string {
-	return meetingTranscriptParagraphs(parseMeetingTranscript(transcript)).map(formatMeetingParagraph).join("\n");
+export function formatMeetingTranscript(transcript: string, separator = "\n"): string {
+	const paragraphs = meetingTranscriptParagraphs(parseMeetingTranscript(transcript));
+	const batches = new Set(paragraphs.flatMap(({ speaker }) => (speaker ? [speaker.batch] : [])));
+	return paragraphs.map((paragraph) => formatMeetingParagraph(paragraph, batches.size > 1)).join(separator);
 }
 
 export interface MeetingTranscriptLookup {

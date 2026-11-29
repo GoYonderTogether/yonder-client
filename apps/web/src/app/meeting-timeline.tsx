@@ -36,12 +36,14 @@ export function MeetingTimeline({
 		() => (items?.length ? liveRecordingRows(transcript, items) : legacyRows(transcript, photos)),
 		[transcript, photos, items],
 	);
+	const batches = new Set(transcript.flatMap(({ timing }) => (timing?.speaker ? [timing.speaker.batch] : [])));
 	const latest = rows.findLast((entry) => entry.kind === "speech");
 	return rows.map((row) => (
 		<Row
 			key={rowKey(row)}
 			row={row}
 			current={row === latest}
+			showBatch={batches.size > 1}
 			onPhotoOpen={onPhotoOpen}
 			onSendToBot={onSendToBot}
 			onMessageOpen={onMessageOpen}
@@ -66,12 +68,14 @@ function legacyRows(transcript: ReturnType<typeof liveTranscriptEntries>, photos
 function Row({
 	row,
 	current,
+	showBatch,
 	onPhotoOpen,
 	onSendToBot,
 	onMessageOpen,
 }: {
 	row: RecordingRow;
 	current: boolean;
+	showBatch: boolean;
 	onPhotoOpen: (id: string, button: HTMLButtonElement) => void;
 	onSendToBot?: ((photoId: string) => void) | undefined;
 	onMessageOpen?: ((messageId: string) => void) | undefined;
@@ -79,19 +83,28 @@ function Row({
 	if (row.kind === "photo") return <PhotoRow item={row.item} onOpen={onPhotoOpen} onSendToBot={onSendToBot} />;
 	if (row.kind === "clip") return <ClipRow item={row.item} />;
 	if (row.kind === "message") return <MessageRow item={row.item} onOpen={onMessageOpen} />;
-	return <SpeechRow entry={row} current={current} />;
+	return <SpeechRow entry={row} current={current} showBatch={showBatch} />;
 }
 
-function SpeechRow({ entry, current }: { entry: Extract<RecordingRow, { kind: "speech" }>; current: boolean }) {
+function SpeechRow({
+	entry,
+	current,
+	showBatch,
+}: {
+	entry: Extract<RecordingRow, { kind: "speech" }>;
+	current: boolean;
+	showBatch: boolean;
+}) {
 	const { t } = useTranslation();
 	return (
 		<div className="meeting-transcript-entry" data-current={current || undefined}>
 			{entry.timing ? (
 				<div className="meeting-transcript-meta">
-					{/* The same `[mm:ss]` and 说话人 N the write-up and the reader use. */}
 					<time>[{formatMeetingTime(entry.timing.startMs)}]</time>
 					{entry.timing.speaker ? (
-						<span>{t("meetingRecorder.liveSpeaker", { number: entry.timing.speaker.number })}</span>
+						<span>
+							{t(showBatch ? "meetingRecorder.scopedSpeaker" : "meetingRecorder.liveSpeaker", entry.timing.speaker)}
+						</span>
 					) : null}
 				</div>
 			) : null}

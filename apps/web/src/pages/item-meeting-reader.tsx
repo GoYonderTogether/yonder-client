@@ -1,16 +1,19 @@
 import { recordingDuration } from "@yonder/feature-meetings";
 import {
-	formatMeetingTranscript,
+	formatMeetingTime,
 	type MeetingPhoto,
 	type MeetingRecord,
 	type MeetingTranscriptBatch,
+	type MeetingTranscriptParagraph,
+	meetingTranscriptParagraphs,
+	parseMeetingTranscript,
 } from "@yonder/protocol";
 import { Button, Segmented } from "@yonder/ui-components";
 import { usePerson } from "@yonder/ui-data";
 import { X } from "lucide-react";
-import { type ReactNode, useId, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useId, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { MeetingAudio } from "./item-meeting-audio.tsx";
+import { MeetingAudio, type MeetingAudioControls } from "./item-meeting-audio.tsx";
 import { MeetingArchiveImage } from "./item-meeting-photos.tsx";
 import { renderMeetingArchiveSvg } from "./meeting-archive-svg.tsx";
 import { MessageContent } from "./message-content.tsx";
@@ -21,19 +24,17 @@ export function orderedPhotos(photos: MeetingRecord["photos"]): MeetingPhoto[] {
 }
 
 type Entry = { elapsedMs: number } & (
-	| { kind: "batch"; batch: MeetingTranscriptBatch; endMs?: number | undefined }
+	| { kind: "batch"; batch: MeetingTranscriptBatch; paragraphs: MeetingTranscriptParagraph[] }
 	| { kind: "photo"; photo: MeetingPhoto }
 );
 
 /** Source IDs derive from recorded segment indices, never a mutable transcript offset. */
-export function recordingEntries(meeting: MeetingRecord): Entry[] {
+function recordingEntries(meeting: MeetingRecord): Entry[] {
 	const starts = new Map<number, number>();
 	let elapsed = 0;
-	const ends = new Map<number, number>();
 	for (const segment of [...meeting.segments].sort((a, b) => a.index - b.index)) {
 		starts.set(segment.index, elapsed);
 		elapsed += segment.durationMs;
-		ends.set(segment.index, elapsed);
 	}
 	const batches: Entry[] = meeting.batches
 		.filter((batch) => batch.state === "completed" && batch.text?.trim())
@@ -41,7 +42,7 @@ export function recordingEntries(meeting: MeetingRecord): Entry[] {
 			kind: "batch",
 			batch,
 			elapsedMs: batch.startMs ?? starts.get(batch.firstSegment) ?? 0,
-			endMs: batch.endMs ?? ends.get(batch.lastSegment),
+			paragraphs: meetingTranscriptParagraphs(parseMeetingTranscript(batch.text ?? "")),
 		}));
 	return [
 		...batches,
@@ -53,35 +54,43 @@ function entryId(entry: Entry) {
 	return entry.kind === "batch" ? `batch-${entry.batch.firstSegment}` : `photo-${entry.photo.clientPhotoId}`;
 }
 
-type Paragraph = { id: string; time: string; speaker: string | null; text: string };
-
-/**
- * One batch's stored transcript, read as the shared paragraphs. A batch is one ASR request, and its
- * speaker labels are local to it, so paragraphs never merge across batches — the same boundary the
- * live page keeps. `[mm:ss]` comes from the sentence itself, and an uncertain speaker shows nothing.
- */
-export function batchParagraphs(batch: MeetingTranscriptBatch): Paragraph[] {
-	const id = `batch-${batch.firstSegment}`;
-	return formatMeetingTranscript(batch.text ?? "")
-		.split("\n")
-		.filter(Boolean)
-		.map((line, index) => {
-			const match = /^\[([0-9:]+)\] (?:说话人 (\d{1,3})：)?([\s\S]*)$/u.exec(line);
-			return {
-				id: `${id}-${index}`,
-				time: match?.[1] ?? "",
-				speaker: match?.[2] ? `说话人 ${match[2]}` : null,
-				text: match?.[3] ?? line,
-			};
-		});
-}
-
-/** The paragraphs of every completed batch, in recording order. */
-export function recordingParagraphs(
-	meeting: MeetingRecord,
-): { batch: MeetingTranscriptBatch; paragraphs: Paragraph[] }[] {
-	return recordingEntries(meeting).flatMap((entry) =>
-		entry.kind === "batch" ? [{ batch: entry.batch, paragraphs: batchParagraphs(entry.batch) }] : [],
+function TranscriptParagraph({
+	paragraph: { startMs, speaker, text },
+	showBatch,
+	onSeek,
+}: {
+	paragraph: MeetingTranscriptParagraph;
+	showBatch: boolean;
+	onSeek?: ((ms: number) => void) | undefined;
+}) {
+	const { t } = useTranslation();
+	const time = startMs === null ? null : formatMeetingTime(startMs);
+	return (
+		<div className="recording-reader-paragraph">
+			{time !== null && startMs !== null ? (
+				<div className="recording-reader-paragraph-meta">
+					{onSeek ? (
+						<Button
+							variant="link"
+							size="sm"
+							className="tabular-nums underline"
+							aria-label={t("meetingRecorder.seekToTranscript", { time })}
+							onClick={() => onSeek(startMs)}
+						>
+							<time>{time}</time>
+						</Button>
+					) : (
+						<time>{time}</time>
+					)}
+					{speaker ? (
+						<strong>
+							{t(showBatch ? "meetingRecorder.scopedSpeaker" : "meetingRecorder.liveSpeaker", { ...speaker })}
+						</strong>
+					) : null}
+				</div>
+			) : null}
+			<p className="whitespace-pre-wrap wrap-anywhere">{text}</p>
+		</div>
 	);
 }
 
@@ -170,10 +179,16 @@ export function MeetingReading({
 	const { t } = useTranslation();
 	const ownerId = usePerson()?.id;
 	const body = useRef<HTMLDivElement>(null);
-	const entries = recordingEntries(meeting);
+	const audio = useRef<MeetingAudioControls>(null);
+	const hasAudio = ownerId && meeting.segments.some((segment) => segment.durationMs > 0);
+	const seekTo = hasAudio ? (ms: number) => audio.current?.seekTo(ms) : undefined;
+	const entries = useMemo(() => recordingEntries(meeting), [meeting]);
 	const photos = orderedPhotos(meeting.photos);
-	// The raw view shares the stored paragraphs with the Bot and puts pictures at their batch boundaries.
-	const paragraphs = recordingParagraphs(meeting);
+	const batches = new Set(
+		entries.flatMap((entry) =>
+			entry.kind === "batch" ? entry.paragraphs.flatMap(({ speaker }) => (speaker ? [speaker.batch] : [])) : [],
+		),
+	);
 	const summary = meeting.summary?.trim();
 	const shown = mode === "notes" && summary ? "notes" : "original";
 	const available = entries.some((entry) => entryId(entry) === source);
@@ -193,8 +208,8 @@ export function MeetingReading({
 		<>
 			<header className="recording-reader-header">
 				{header}
-				{ownerId && meeting.segments.some((segment) => segment.durationMs > 0) ? (
-					<MeetingAudio key={`${ownerId}:${meeting.id}`} meeting={meeting} ownerId={ownerId} />
+				{hasAudio ? (
+					<MeetingAudio key={`${ownerId}:${meeting.id}`} meeting={meeting} ownerId={ownerId} ref={audio} />
 				) : null}
 				<div className="col-span-full flex items-center gap-[var(--spacing-2)]">
 					<Segmented
@@ -233,7 +248,6 @@ export function MeetingReading({
 							const time = recordingDuration(entry.elapsedMs);
 							if (entry.kind === "batch") {
 								const id = entryId(entry);
-								const shown = paragraphs.find((group) => group.batch === entry.batch)?.paragraphs ?? [];
 								return (
 									<section
 										key={id}
@@ -242,14 +256,14 @@ export function MeetingReading({
 										tabIndex={-1}
 										className="recording-reader-entry"
 									>
-										{shown.map((paragraph) => (
-											<p key={paragraph.id} className="whitespace-pre-wrap wrap-anywhere">
-												{paragraph.time ? (
-													<time className="tabular-nums text-[var(--color-text-secondary)]">{paragraph.time} </time>
-												) : null}
-												{paragraph.speaker ? `${paragraph.speaker}：` : null}
-												{paragraph.text}
-											</p>
+										{entry.paragraphs.map((paragraph, index) => (
+											<TranscriptParagraph
+												// biome-ignore lint/suspicious/noArrayIndexKey: stored turns can repeat a timestamp or omit it
+												key={`${paragraph.startMs}-${index}`}
+												paragraph={paragraph}
+												showBatch={batches.size > 1}
+												onSeek={seekTo}
+											/>
 										))}
 									</section>
 								);

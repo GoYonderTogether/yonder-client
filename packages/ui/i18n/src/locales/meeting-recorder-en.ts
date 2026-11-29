@@ -106,6 +106,8 @@ export const meetingRecorderEn = {
 	archiveRenameFailed: "Could not rename the task.",
 	archivePhoto: "Photo at {{time}}",
 	archivePhotoFailed: "Could not open the recording photo.",
+	scopedSpeaker: "Part {{batch}} · Speaker {{number}}",
+	seekToTranscript: "Go to {{time}} in the recording",
 	prepare: "Send saved audio to {{name}} for notes",
 	retryUpload: "Retry audio upload",
 	uploadAfterEnd: "After recording, upload the audio for {{name}} to transcribe, summarize and send back.",

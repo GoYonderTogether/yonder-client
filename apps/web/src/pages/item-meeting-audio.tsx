@@ -3,7 +3,7 @@ import type { MeetingRecord } from "@yonder/protocol";
 import { IconButton } from "@yonder/ui-components";
 import { ApiError, chatCacheGeneration, loadMedia, useApi } from "@yonder/ui-data";
 import { LoaderCircle, Pause, Play } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type Ref, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { meetingAudioTimeline, playMeetingAudio } from "../lib/meeting-audio-playback.ts";
 import { readMeetingAudio } from "../lib/meeting-recorder.ts";
@@ -15,7 +15,19 @@ function time(ms: number) {
 	return recordingDuration(ms).replace(/^00:/, "");
 }
 
-export function MeetingAudio({ meeting, ownerId }: { meeting: MeetingRecord; ownerId: string }) {
+export interface MeetingAudioControls {
+	seekTo: (ms: number) => void;
+}
+
+export function MeetingAudio({
+	meeting,
+	ownerId,
+	ref,
+}: {
+	meeting: MeetingRecord;
+	ownerId: string;
+	ref: Ref<MeetingAudioControls>;
+}) {
 	const { t } = useTranslation();
 	const api = useApi();
 	const player = useRef<HTMLElement>(null);
@@ -140,6 +152,7 @@ export function MeetingAudio({ meeting, ownerId }: { meeting: MeetingRecord; own
 			setPosition(to);
 		}
 	}
+	useImperativeHandle(ref, () => ({ seekTo: (ms) => seek(Math.min(ms, duration)) }));
 
 	function finishScrub(to: number) {
 		const resume = scrub.current;

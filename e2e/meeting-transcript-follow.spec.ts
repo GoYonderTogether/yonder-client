@@ -73,6 +73,7 @@ for (const mobile of [false, true]) {
 			await expect.poll(distance).toBeLessThanOrEqual(2);
 			await expect(log.locator("[data-current]")).toHaveCount(1);
 			await expect(log.locator("[data-current]")).toContainText(firstNew);
+			await expect(log.locator("[data-current]")).toContainText("第 2 段 · 说话人 1");
 			await expect(jump).toHaveCount(0);
 
 			await scroll.evaluate((node) => {
