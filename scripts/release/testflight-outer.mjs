@@ -50,19 +50,44 @@ export function isExactBuildNumber(value) {
 	return typeof value === "string" && value.length <= 18 && /^\d+(?:\.\d+){0,2}$/.test(value);
 }
 
-export async function testFlightStatus(get, { bundleId, buildNumber }) {
+async function findAppId(get, bundleId) {
 	if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(bundleId ?? "")) throw new StatusError("Expected an app bundle ID");
-	if (!isExactBuildNumber(buildNumber)) {
-		throw new StatusError("Expected an exact CFBundleVersion");
-	}
 	const { data: apps } = await get(
 		"Find app",
 		`/v1/apps?filter[bundleId]=${encodeURIComponent(bundleId)}&fields[apps]=bundleId&limit=2`,
 	);
-	if (apps.length !== 1 || apps[0].attributes.bundleId !== bundleId) {
+	if (apps?.length !== 1 || !apps[0].id || apps[0].attributes?.bundleId !== bundleId) {
 		throw new StatusError("Bundle ID did not match exactly one app");
 	}
-	const appId = encodeURIComponent(apps[0].id);
+	return encodeURIComponent(apps[0].id);
+}
+
+export async function assertNoAutomaticInternalTesting(get, bundleId) {
+	const appId = await findAppId(get, bundleId);
+	let path =
+		`/v1/betaGroups?filter[app]=${appId}&filter[isInternalGroup]=true` +
+		"&fields[betaGroups]=isInternalGroup,hasAccessToAllBuilds&limit=200";
+	while (path) {
+		const { data, links } = await get("Check automatic internal TestFlight distribution", path);
+		if (
+			!Array.isArray(data) ||
+			data.some(
+				({ attributes }) =>
+					attributes?.isInternalGroup !== true || typeof attributes.hasAccessToAllBuilds !== "boolean",
+			)
+		) {
+			throw new StatusError("App Store Connect did not return complete internal TestFlight group settings");
+		}
+		if (data.some(({ attributes }) => attributes.hasAccessToAllBuilds)) {
+			throw new StatusError("App Store upload blocked: an internal TestFlight group automatically receives all builds");
+		}
+		path = links?.next ? `/v1/betaGroups${new URL(links.next).search}` : "";
+	}
+}
+
+export async function testFlightStatus(get, { bundleId, buildNumber }) {
+	if (!isExactBuildNumber(buildNumber)) throw new StatusError("Expected an exact CFBundleVersion");
+	const appId = await findAppId(get, bundleId);
 	const groupQuery =
 		`/v1/betaGroups?filter[app]=${appId}&filter[name]=${encodeURIComponent(groupName)}&filter[isInternalGroup]=false` +
 		"&fields[betaGroups]=name,isInternalGroup,publicLinkEnabled,publicLinkLimitEnabled,publicLinkLimit&limit=2";
@@ -140,13 +165,16 @@ function tokenFromEnvironment({ KEY_ID, ISSUER_ID, KEY_PATH }) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
 	try {
 		const { BUNDLE_ID: bundleId, BUILD_NUMBER: buildNumber } = process.env;
-		const status = await testFlightStatus(appStoreConnectApi(tokenFromEnvironment(process.env)), {
-			bundleId,
-			buildNumber,
-		});
-		console.log(JSON.stringify(status, null, 2));
+		const get = appStoreConnectApi(tokenFromEnvironment(process.env));
+		if (process.argv[2] === "--verify-no-automatic-internal-testflight") {
+			await assertNoAutomaticInternalTesting(get, bundleId);
+			console.log("Verified no automatic internal TestFlight distribution for the App Store upload");
+		} else {
+			const status = await testFlightStatus(get, { bundleId, buildNumber });
+			console.log(JSON.stringify(status, null, 2));
+		}
 	} catch (error) {
-		console.error(error instanceof StatusError ? error.message : "TestFlight status check failed before completion");
+		console.error(error instanceof StatusError ? error.message : "App Store Connect check failed before completion");
 		process.exitCode = 1;
 	}
 }

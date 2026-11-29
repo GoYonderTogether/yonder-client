@@ -309,6 +309,7 @@ jobs:
           KEY_BASE64: ${{ secrets[inputs.ios_app == 'next' && 'ASC_IOS_NEXT_API_PRIVATE_KEY_BASE64' || 'ASC_API_PRIVATE_KEY_BASE64'] }}
           KEY_ID: ${{ secrets[inputs.ios_app == 'next' && 'ASC_IOS_NEXT_API_KEY_ID' || 'ASC_API_KEY_ID'] }}
           ISSUER_ID: ${{ secrets[inputs.ios_app == 'next' && 'ASC_IOS_NEXT_API_ISSUER_ID' || 'ASC_API_ISSUER_ID'] }}
+          INPUT_MARKETING_VERSION: ${{ inputs.marketing_version }}
         run: |
           set -eu
           [ -n "${KEY_BASE64:-}" ] || { echo "::error::missing App Store Connect private key for $BUNDLE_ID"; exit 1; }
@@ -320,6 +321,11 @@ jobs:
           mkdir -p "$keydir"
           printf '%s' "$KEY_BASE64" | base64 --decode > "$keydir/AuthKey_$KEY_ID.p8"
           chmod 600 "$keydir/AuthKey_$KEY_ID.p8"
+          unset KEY_BASE64
+          if [ -n "${INPUT_MARKETING_VERSION:-}" ]; then
+            KEY_PATH="$keydir/AuthKey_$KEY_ID.p8" \
+              node scripts/release/testflight-outer.mjs --verify-no-automatic-internal-testflight
+          fi
           xcrun altool --upload-app -f dist-ios/yonder-ios.ipa -t ios \
             --api-key "$KEY_ID" --api-issuer "$ISSUER_ID"
 

@@ -51,6 +51,10 @@ function fixture(t) {
 	stub("xcodebuild", 'cp "$FAKE_IPA" dist-ios/exported.ipa');
 	stub("codesign", 'cat "$5/fake-signed-entitlements.plist"');
 	stub("xcrun", 'test "$1" = altool && echo uploaded > "$RUNNER_TEMP/uploaded"');
+	stub(
+		"node",
+		'test "$1" = scripts/release/testflight-outer.mjs && test "$2" = --verify-no-automatic-internal-testflight && test -s "$KEY_PATH"\nexit "$APP_STORE_PREFLIGHT_EXIT"',
+	);
 	stub("git", 'test "$1" = rev-parse && printf "%s\\n" "$HEAD_SHA"');
 	const env = {
 		PATH: `${bin}:/usr/bin:/bin`,
@@ -73,6 +77,7 @@ function fixture(t) {
 		KEY_BASE64: Buffer.from("synthetic upload key placeholder").toString("base64"),
 		KEY_ID: "synthetic",
 		ISSUER_ID: "synthetic",
+		APP_STORE_PREFLIGHT_EXIT: "0",
 		FAKE_IPA: join(root, "fixture.ipa"),
 	};
 	function step(name, overrides) {
@@ -247,7 +252,11 @@ test(
 		const candidate = fixture(t);
 		candidate.ipa({ version: "1.0.0" });
 		assertOk(candidate.step("导出 IPA", { MARKETING_VERSION: "1.0.0" }));
-		assertOk(candidate.step("上传 TestFlight"));
+		const formal = { INPUT_MARKETING_VERSION: "1.0.0" };
+		assert.notEqual(candidate.step("上传 TestFlight", { ...formal, APP_STORE_PREFLIGHT_EXIT: "1" }).status, 0);
+		assert.throws(() => readFileSync(join(candidate.run, "uploaded")), { code: "ENOENT" });
+		assertOk(candidate.step("上传 TestFlight", formal));
+		assert.equal(readFileSync(join(candidate.run, "uploaded"), "utf8"), "uploaded\n");
 		assert.match(workflow, /交给内部测试组并确认可以测试\n +if: \$\{\{ !inputs\.marketing_version \}\}/);
 		for (const invalid of [
 			{ INPUT_MARKETING_VERSION: "1.0" },
