@@ -292,7 +292,6 @@ export const en = {
 		settings: "Chat settings",
 		agentStatus: { working: "Working hard", typing: "Typing", processing: "Working on: {{titles}}", separator: ", " },
 		activityMore: "{{count}} activities",
-		sources: "Sources",
 		uploadFiles: "Upload files",
 		uploadImages: "Upload images",
 		removeFile: "Remove {{name}}",
