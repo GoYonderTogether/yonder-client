@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export function prepareAndroidNotifications(android, source) {
@@ -33,7 +33,7 @@ export function prepareAndroidNotifications(android, source) {
 		xml = xml.replace(
 			"</application>",
 			`    <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
-        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="messages" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="messages-v2" />
         <service android:name=".YonderFirebaseMessagingService" android:exported="false">
             <intent-filter>
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
@@ -47,4 +47,12 @@ export function prepareAndroidNotifications(android, source) {
 		join(source, "YonderNotificationsPlugin.kt"),
 		join(app, "src/main/java/net/yonderbot/app/YonderNotificationsPlugin.kt"),
 	);
+	// The channel's custom sound is the same file the web and desktop apps play. A build without it
+	// keeps the system default sound.
+	const sound = join(source, "../../web/public/sounds/message.wav");
+	if (existsSync(sound)) {
+		const raw = join(app, "src/main/res/raw");
+		mkdirSync(raw, { recursive: true });
+		copyFileSync(sound, join(raw, "message.wav"));
+	}
 }

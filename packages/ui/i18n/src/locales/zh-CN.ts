@@ -298,7 +298,6 @@ export const zhCN: Messages = {
 		settings: "聊天设置",
 		agentStatus: { working: "努力工作中", typing: "正在输入", processing: "正在处理：{{titles}}", separator: "、" },
 		activityMore: "等 {{count}} 项",
-		sources: "来源",
 		uploadFiles: "上传文件",
 		uploadImages: "上传图片",
 		removeFile: "移除 {{name}}",
