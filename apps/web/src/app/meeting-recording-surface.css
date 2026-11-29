@@ -89,7 +89,7 @@
 	padding-inline: 0;
 }
 .meeting-recording-toolbar {
-	grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr);
+	grid-template-columns: minmax(0, 1fr) auto;
 	box-sizing: border-box;
 	padding-bottom: max(var(--spacing-4), env(safe-area-inset-bottom));
 }
@@ -102,6 +102,9 @@
 	display: flex;
 	align-items: center;
 	justify-self: end;
+}
+.meeting-recording-source {
+	min-width: 0;
 }
 .meeting-microphone-picker {
 	position: relative;

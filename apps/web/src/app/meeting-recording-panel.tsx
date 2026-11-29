@@ -186,13 +186,17 @@ export function MeetingRecordingPanel({
 				) : null}
 				<MeetingWaveform elapsedMs={durationMs} level={audioLevel} />
 				{recordsAudio ? (
-					<>
-						<span className="meeting-recording-mic" role="status" aria-label={t("meetingRecorder.recording")}>
+					<div className="meeting-recording-source">
+						<span
+							className={micPicker ? "sr-only" : "meeting-recording-mic"}
+							role="status"
+							aria-label={t("meetingRecorder.recording")}
+						>
 							<span className="meeting-recording-mic-dot" aria-hidden="true" />
 							<Mic size={16} aria-hidden="true" />
 						</span>
-						{micPicker ? <div className="meeting-recording-source">{micPicker}</div> : null}
-					</>
+						{micPicker}
+					</div>
 				) : onRecordHere ? (
 					<Button
 						variant="secondary"
@@ -208,34 +212,34 @@ export function MeetingRecordingPanel({
 				) : (
 					<span />
 				)}
-				{cameraAvailable ? (
+				<div className="meeting-recording-actions">
+					{cameraAvailable ? (
+						<button
+							ref={cameraButton}
+							type="button"
+							className="meeting-recording-button meeting-recording-icon"
+							aria-label={t("meetingRecorder.camera")}
+							data-active={cameraSource || undefined}
+							disabled={photos.length >= MEETING_PHOTO_LIMIT}
+							onClick={() => {
+								setPhotoNotice(false);
+								onCamera?.();
+								setCamera(true);
+							}}
+						>
+							<Camera size={20} aria-hidden="true" />
+						</button>
+					) : null}
 					<button
-						ref={cameraButton}
 						type="button"
-						className="meeting-recording-button meeting-recording-icon"
-						aria-label={t("meetingRecorder.camera")}
-						data-active={cameraSource || undefined}
-						disabled={photos.length >= MEETING_PHOTO_LIMIT}
-						onClick={() => {
-							setPhotoNotice(false);
-							onCamera?.();
-							setCamera(true);
-						}}
+						className="meeting-recording-button meeting-recording-icon meeting-recording-end"
+						aria-label={t("meetingRecorder.stop")}
+						disabled={busy}
+						onClick={onEndRequest}
 					>
-						<Camera size={20} aria-hidden="true" />
+						<Square size={16} fill="currentColor" aria-hidden="true" />
 					</button>
-				) : (
-					<span />
-				)}
-				<button
-					type="button"
-					className="meeting-recording-button meeting-recording-icon meeting-recording-end"
-					aria-label={t("meetingRecorder.stop")}
-					disabled={busy}
-					onClick={onEndRequest}
-				>
-					<Square size={16} fill="currentColor" aria-hidden="true" />
-				</button>
+				</div>
 			</footer>
 			{showComposer && onSendMessage ? <MeetingChatInput onSend={onSendMessage} /> : null}
 

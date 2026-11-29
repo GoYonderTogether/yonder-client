@@ -67,17 +67,16 @@ async function installMicrophones(page: Page, internalName: string, headsetName:
 }
 
 async function expectLowerLeft(dialog: Locator, dropdown: Locator) {
-	const panel = await dialog.boundingBox();
+	const toolbar = await dialog.locator(".meeting-recording-toolbar").boundingBox();
 	const source = await dropdown.boundingBox();
 	const timer = await dialog.locator(".meeting-recording-clock").boundingBox();
 	const actions = await dialog.locator(".meeting-recording-actions").boundingBox();
-	if (!panel || !source || !timer || !actions) throw new Error("Missing recording controls");
-	expect(source.x - panel.x).toBeLessThan(32);
-	expect(panel.y + panel.height - source.y - source.height).toBeLessThan(40);
+	if (!toolbar || !source || !timer || !actions) throw new Error("Missing recording controls");
+	expect(source.x - toolbar.x).toBeLessThan(32);
+	expect(toolbar.y + toolbar.height - source.y - source.height).toBeLessThan(40);
 	expect(source.width).toBeLessThanOrEqual(200);
-	expect(Math.abs(timer.x + timer.width / 2 - panel.x - panel.width / 2)).toBeLessThan(2);
-	expect(source.x + source.width).toBeLessThan(timer.x);
-	expect(timer.x + timer.width).toBeLessThan(actions.x);
+	expect(timer.y + timer.height).toBeLessThan(source.y);
+	expect(source.x + source.width).toBeLessThan(actions.x);
 }
 
 async function expectEllipsis(dropdown: Locator, name: string) {
@@ -150,7 +149,7 @@ for (const mobile of [false, true]) {
 			await page.goto("/messages/main");
 			await page.getByRole("button", { name: "添加附件" }).click();
 			await page.getByRole("button", { name: "录音笔记", exact: true }).click();
-			const dialog = page.getByRole("dialog", { name: "实时转写" });
+			const dialog = page.getByRole("dialog", { name: "录音笔记", exact: true });
 			const microphone = dialog.getByRole("button", { name: /^麦克风：/ });
 			const menu = dialog.getByRole("menu", { name: "麦克风" });
 			const internal = menu.getByRole("menuitemradio", { name: "内置麦克风" });
@@ -206,6 +205,16 @@ for (const mobile of [false, true]) {
 				await expectLowerLeft(dialog, microphone);
 			}
 			await dialog.getByRole("button", { name: "结束录音", exact: true }).click();
+			const finalize = page.waitForRequest(
+				(request) =>
+					request.method() === "POST" &&
+					new URL(request.url()).pathname === "/v1/meetings/mic-switch-note/live/finalize",
+			);
+			await page
+				.getByRole("dialog", { name: "所有设备一起结束这场录音？", exact: true })
+				.getByRole("button", { name: "所有设备一起结束", exact: true })
+				.click();
+			await finalize;
 			await expect(dialog).toHaveCount(0);
 		});
 	});
@@ -219,7 +228,7 @@ test("keeps the English microphone control clear of the timer at 320px", async (
 	await page.goto("/messages/main");
 	await page.getByRole("button", { name: "Attach", exact: true }).click();
 	await page.getByRole("button", { name: "Recording notes", exact: true }).click();
-	const dialog = page.getByRole("dialog", { name: "Live transcript" });
+	const dialog = page.getByRole("dialog", { name: "Recording notes", exact: true });
 	const toggle = dialog.getByRole("button", { name: `Microphone: ${internalName}`, exact: true });
 	await expectEllipsis(toggle, internalName);
 	await expectLowerLeft(dialog, toggle);
@@ -230,4 +239,6 @@ test("keeps the English microphone control clear of the timer at 320px", async (
 	await expect(menu).toHaveCount(0);
 	await expect(toggle).toBeFocused();
 	await dialog.getByRole("button", { name: "End recording", exact: true }).click();
+	await page.getByRole("button", { name: "End for all devices", exact: true }).click();
+	await expect(dialog).toHaveCount(0);
 });
