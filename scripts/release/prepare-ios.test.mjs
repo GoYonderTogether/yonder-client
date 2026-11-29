@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 
-test("iOS preparation writes export compliance to the project's plist", { skip: process.platform !== "darwin" }, () => {
+test("iOS preparation writes export compliance and background modes", { skip: process.platform !== "darwin" }, () => {
 	const root = mkdtempSync(join(tmpdir(), "yonder-ios-"));
 	try {
 		const desktop = join(root, "apps/desktop");
@@ -46,7 +46,7 @@ test("iOS preparation writes export compliance to the project's plist", { skip: 
 					encoding: "utf8",
 				}),
 			);
-		assert.deepEqual(backgroundModes(), ["audio"]);
+		assert.deepEqual(backgroundModes(), ["audio", "remote-notification"]);
 		execFileSync("/usr/bin/plutil", [
 			"-replace",
 			"UIBackgroundModes",
