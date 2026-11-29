@@ -247,6 +247,8 @@ test(
 		const candidate = fixture(t);
 		candidate.ipa({ version: "1.0.0" });
 		assertOk(candidate.step("导出 IPA", { MARKETING_VERSION: "1.0.0" }));
+		assertOk(candidate.step("上传 TestFlight"));
+		assert.match(workflow, /交给内部测试组并确认可以测试\n +if: \$\{\{ !inputs\.marketing_version \}\}/);
 		for (const invalid of [
 			{ INPUT_MARKETING_VERSION: "1.0" },
 			{ INPUT_MARKETING_VERSION: "1.0.0", TESTFLIGHT_INTERNAL: "true" },

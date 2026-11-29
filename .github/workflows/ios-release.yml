@@ -323,8 +323,9 @@ jobs:
           xcrun altool --upload-app -f dist-ios/yonder-ios.ipa -t ios \
             --api-key "$KEY_ID" --api-issuer "$ISSUER_ID"
 
-      # Apple 处理完成后，核对内部测试组和构建的实际内测状态。
+      # 商店提审构建上传后留在 App Store Connect，供正式版本选择。
       - name: 交给内部测试组并确认可以测试
+        if: ${{ !inputs.marketing_version }}
         env:
           KEY_BASE64: ${{ secrets[inputs.ios_app == 'next' && 'ASC_IOS_NEXT_API_PRIVATE_KEY_BASE64' || 'ASC_API_PRIVATE_KEY_BASE64'] }}
           KEY_ID: ${{ secrets[inputs.ios_app == 'next' && 'ASC_IOS_NEXT_API_KEY_ID' || 'ASC_API_KEY_ID'] }}
