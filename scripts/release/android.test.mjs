@@ -213,6 +213,50 @@ test("测试 APK 只推进测试清单，保留正式清单和下载地址", asy
 	]);
 });
 
+test("正式暂存只写入不可覆盖的版本化 APK 和候选清单，支持校验后重试", async (t) => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "yonder-android-stage-"));
+	t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+	const apkPath = path.join(dir, "yonder-android.apk");
+	fs.writeFileSync(apkPath, APK);
+	const version = "0.3.26110205";
+	const versionedKey = versionedApkPath(version);
+	const candidateKey = `beta/android/${version}/latest.json`;
+	const objects = new Map();
+	const writes = [];
+	let publicApk = Buffer.alloc(APK.length);
+	const options = {
+		version,
+		versionCode: 26110205,
+		apkPath,
+		stageOnly: true,
+		log: () => {},
+		transport: {
+			getObject: async ({ key }) => objects.get(key) ?? null,
+			getPublicReleaseObject: async (key) => {
+				assert.equal(key, versionedKey);
+				return publicApk;
+			},
+			putObject: async ({ key, body, ossHeaders }) => {
+				assert.equal(ossHeaders["x-oss-forbid-overwrite"], "true");
+				assert.equal(objects.has(key), false);
+				objects.set(key, body);
+				writes.push(key);
+			},
+		},
+	};
+	await assert.rejects(uploadAndroidRelease(options), /公开下载与待发布 APK 不一致/);
+	assert.deepEqual(writes, [versionedKey]);
+	objects.set(versionedKey, Buffer.alloc(APK.length));
+	await assert.rejects(uploadAndroidRelease(options), /已存在不同摘要的 APK/);
+	assert.deepEqual(writes, [versionedKey]);
+	objects.set(versionedKey, APK);
+	publicApk = APK;
+	await uploadAndroidRelease(options);
+	await uploadAndroidRelease(options);
+	assert.deepEqual(writes, [versionedKey, candidateKey]);
+	assert.equal(JSON.parse(objects.get(candidateKey)).sha256, sha256(APK));
+});
+
 test("补传拒绝覆盖同版异摘要，公开下载不匹配时不更新清单", async (t) => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "yonder-android-reuse-"));
 	t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

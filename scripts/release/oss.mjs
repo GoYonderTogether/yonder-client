@@ -244,7 +244,9 @@ export async function putObject({
 			parts.push(`<Part><PartNumber>${number}</PartNumber><ETag>${etag}</ETag></Part>`);
 		}
 		const xml = Buffer.from(`<CompleteMultipartUpload>${parts.join("")}</CompleteMultipartUpload>`);
-		const result = await write("POST", `?${query}`, xml, "application/xml");
+		const forbidOverwrite = ossHeaders?.["x-oss-forbid-overwrite"];
+		const completeHeaders = forbidOverwrite ? { "x-oss-forbid-overwrite": forbidOverwrite } : undefined;
+		const result = await write("POST", `?${query}`, xml, "application/xml", completeHeaders);
 		if (!/<CompleteMultipartUploadResult[\s>]/.test(result.body.toString())) {
 			throw new Error(`OSS 未确认 ${key} 分片上传完成`);
 		}

@@ -1,5 +1,4 @@
-# 构建签名 APK，附加到 GitHub 预发布，并推进 OSS 测试清单。
-# release.yml 创建预发布后显式派发。手工重试可从 main 派发，构建仍锁定版本 tag。
+# 构建签名 APK，锁定版本 tag；正式草稿只暂存产物，测试版推进 OSS 测试清单。
 name: Android beta release
 
 on:
@@ -23,6 +22,10 @@ on:
         description: 从已有 GitHub Release 取签名 APK，仅补发 OSS
         type: boolean
         default: false
+      stage_only:
+        description: 为正式发布草稿暂存签名产物，无渠道更新
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -37,7 +40,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      VITE_YONDER_BUILD_CHANNEL: beta
+      VITE_YONDER_BUILD_CHANNEL: ${{ inputs.stage_only && 'stable' || 'beta' }}
+      ANDROID_PUBLICATION: ${{ inputs.stage_only && '--stage-only' || '--beta' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -49,16 +53,22 @@ jobs:
         env:
           INPUT_VERSION: ${{ inputs.version }}
           EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+          STAGE_ONLY: ${{ inputs.stage_only }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eu
           tag="v${INPUT_VERSION#v}"
           version="${tag#v}"
-          [[ "$version" =~ ^0\.[0-9]+\.[0-9]{8}$ ]] || {
-            echo "::error::版本不是 0.<minor>.<YYMMDDNN>：$version"
+          [[ "$version" =~ ^0[.][0-9]+[.][0-9]{8}$ ]] || {
+            echo "::error::版本不是 0.<minor>.<YYMMDDNN>：${version}"
             exit 1
           }
           head_sha="$(git rev-parse HEAD)"
+          expected_state=beta
+          if [ "$STAGE_ONLY" = true ]; then
+            [ -n "$EXPECTED_COMMIT" ] || { echo "::error::正式产物需要明确的 expected_commit"; exit 1; }
+            expected_state=stable-draft
+          fi
           if [ -n "$EXPECTED_COMMIT" ]; then
             [[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::expected_commit 不是 40 位 SHA"; exit 1; }
             [ "$head_sha" = "$EXPECTED_COMMIT" ] || {
@@ -67,11 +77,11 @@ jobs:
             }
           fi
           state="$(gh release view "$tag" --json isDraft,isPrerelease --jq \
-            'if (.isDraft | not) and .isPrerelease then "beta" else "other" end')"
-          [ "$state" = "beta" ] || { echo "Release $tag is not a published beta"; exit 1; }
+            'if .isDraft and (.isPrerelease | not) then "stable-draft" elif (.isDraft | not) and .isPrerelease then "beta" else "other" end')"
+          [ "$state" = "$expected_state" ] || { echo "::error::$tag 的发布状态为 $state，要求 $expected_state"; exit 1; }
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "TAG=$tag" >> "$GITHUB_ENV"
-          echo "版本 $version，tag $tag，提交 $head_sha"
+          echo "版本 ${version}，tag ${tag}，提交 $head_sha"
 
       # AGP 需要 JDK 17+；runner 自带的 Android SDK/NDK 版本决定 C 编译器路径。
       - uses: actions/setup-java@v4
@@ -208,7 +218,7 @@ jobs:
           "$apksigner" verify --print-certs dist-android/yonder-android.apk
           aapt="$(dirname "$apksigner")/aapt"
           [ -x "$aapt" ] || { echo "::error::build-tools 里没有 aapt，无法读取 APK 版本"; exit 1; }
-          node scripts/release/android.mjs --beta --version "$VERSION" --apk dist-android/yonder-android.apk --aapt "$aapt" --dry-run
+          node scripts/release/android.mjs "$ANDROID_PUBLICATION" --version "$VERSION" --apk dist-android/yonder-android.apk --aapt "$aapt" --dry-run
           sha256sum dist-android/yonder-android.apk
           ls -l dist-android/yonder-android.apk
 
@@ -240,7 +250,7 @@ jobs:
           [ -n "$aapt" ] || { echo "::error::build-tools 里没有 aapt，无法读取 APK 版本"; exit 1; }
           minimum=()
           [ -z "$MIN_SUPPORTED_VERSION" ] || minimum=(--min-supported-version "$MIN_SUPPORTED_VERSION")
-          node scripts/release/android.mjs --beta --version "$VERSION" \
+          node scripts/release/android.mjs "$ANDROID_PUBLICATION" --version "$VERSION" \
             --apk dist-android/yonder-android.apk --aapt "$aapt" --notes "$notes" "${minimum[@]}" "${publication[@]}"
 
       - name: 清理签名材料

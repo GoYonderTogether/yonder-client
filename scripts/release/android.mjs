@@ -20,6 +20,7 @@ import { compareVersions, parseVersion } from "./version.mjs";
 
 export const APK_OBJECT = "android/yonder-android.apk";
 export const LATEST_OBJECT = "android/latest.json";
+const NO_OVERWRITE = { "x-oss-forbid-overwrite": "true" };
 
 /**
  * `0.<minor>.<YYMMDDNN>` → Android versionCode `YYMMDDNN`。
@@ -124,6 +125,7 @@ export async function uploadAndroidRelease({
 	rebuild = false,
 	reuse = false,
 	beta = false,
+	stageOnly = false,
 	bucket = BUCKET,
 	endpoint = REGION_ENDPOINT,
 	now = new Date(),
@@ -131,6 +133,7 @@ export async function uploadAndroidRelease({
 	// 测试注入用的传输层；生产路径直接用 oss.mjs 的实现。
 	transport = { putObject, getObject, getPublicReleaseObject },
 }) {
+	if (stageOnly && (beta || repair || rebuild)) throw new Error("正式产物暂存只接受不可变的版本化 APK");
 	const apk = readFileSync(apkPath);
 	const manifest = buildManifest({
 		version,
@@ -142,12 +145,16 @@ export async function uploadAndroidRelease({
 	});
 	const manifestKey = `${beta ? "beta/" : ""}${LATEST_OBJECT}`;
 	const candidateKey = `beta/android/${version}/latest.json`;
+	const writeCandidate = beta || stageOnly;
+	const versionedKey = versionedApkPath(version);
 	if (dryRun) {
+		const objects = [versionedKey, writeCandidate ? candidateKey : APK_OBJECT];
+		if (!stageOnly) objects.push(manifestKey);
 		log(
 			JSON.stringify(
 				{
 					apk: basename(apkPath),
-					objects: [versionedApkPath(version), beta ? candidateKey : APK_OBJECT, manifestKey],
+					objects,
 					manifest,
 				},
 				null,
@@ -168,12 +175,14 @@ export async function uploadAndroidRelease({
 		if (repair && !same) throw new Error("repair 只允许修正同一 versionCode 与同一 APK 摘要的清单");
 		if (!repair && !((reuse || beta) && same)) assertNewerManifest(manifest, parsed, { rebuild });
 	}
-	const versionedKey = versionedApkPath(version);
 	const writeTarget = { credentials, bucket, endpoint };
-	const candidate = beta && (await transport.getObject({ ...writeTarget, key: candidateKey }));
+	const candidate = writeCandidate && (await transport.getObject({ ...writeTarget, key: candidateKey }));
+	const stagedApk = stageOnly && !candidate && (await transport.getObject({ ...writeTarget, key: versionedKey }));
 	if (candidate) {
 		const prior = JSON.parse(candidate.toString("utf8"));
 		if (prior.sha256 !== manifest.sha256) throw new Error(`${candidateKey} 已锁定不同摘要的 APK`);
+	} else if (stagedApk) {
+		if (sha256(stagedApk) !== manifest.sha256) throw new Error(`${versionedKey} 已存在不同摘要的 APK`);
 	} else {
 		const started = Date.now();
 		await transport.putObject({
@@ -182,6 +191,7 @@ export async function uploadAndroidRelease({
 			body: apk,
 			contentType: "application/vnd.android.package-archive",
 			multipart: true,
+			...(stageOnly ? { ossHeaders: NO_OVERWRITE } : {}),
 		});
 		log(`已上传 ${versionedKey}（${Date.now() - started} ms）`);
 	}
@@ -194,7 +204,7 @@ export async function uploadAndroidRelease({
 		log(`公开下载校验通过：${key} SHA-256 ${manifest.sha256}（${Date.now() - readStarted} ms）`);
 	}
 	await verifyPublic(versionedKey);
-	if (!beta) {
+	if (!writeCandidate) {
 		const copyStarted = Date.now();
 		await transport.putObject({ ...writeTarget, key: APK_OBJECT, copyFrom: versionedKey });
 		log(`已桶内复制 ${APK_OBJECT}（${Date.now() - copyStarted} ms）`);
@@ -204,11 +214,13 @@ export async function uploadAndroidRelease({
 		...writeTarget,
 		body: candidate || Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`),
 		contentType: "application/json; charset=utf-8",
-		...(beta ? { ossHeaders: { "Cache-Control": "no-cache" } } : {}),
+		...(writeCandidate ? { ossHeaders: { "Cache-Control": "no-cache", ...(stageOnly ? NO_OVERWRITE : {}) } } : {}),
 	};
-	if (beta && !candidate) await transport.putObject({ ...publication, key: candidateKey });
-	await transport.putObject({ ...publication, key: manifestKey });
-	log(`已上传 ${manifestKey}（versionCode ${manifest.versionCode}）`);
+	if (writeCandidate && !candidate) await transport.putObject({ ...publication, key: candidateKey });
+	if (!stageOnly) {
+		await transport.putObject({ ...publication, key: manifestKey });
+		log(`已上传 ${manifestKey}（versionCode ${manifest.versionCode}）`);
+	}
 	return { manifest, uploaded: true };
 }
 
@@ -224,7 +236,7 @@ function main(argv) {
 	try {
 		if (!version || !apkPath) {
 			console.error(
-				"用法：android.mjs --version <版本> --apk <apk 路径> [--aapt <路径>] [--min-supported-version <版本>] [--notes <文件>] [--rebuild] [--repair] [--reuse] [--dry-run]",
+				"用法：android.mjs --version <版本> --apk <apk 路径> [--aapt <路径>] [--min-supported-version <版本>] [--notes <文件>] [--stage-only] [--rebuild] [--repair] [--reuse] [--dry-run]",
 			);
 			return 2;
 		}
@@ -242,6 +254,7 @@ function main(argv) {
 			rebuild,
 			reuse: argv.includes("--reuse"),
 			beta: argv.includes("--beta"),
+			stageOnly: argv.includes("--stage-only"),
 			credentials,
 			dryRun,
 		}).then(

@@ -241,10 +241,12 @@ test("APK multipart retries only the interrupted part and completes in order", a
 		key: "android/test.apk",
 		body: Buffer.alloc(size + 7, 42),
 		multipart: true,
+		ossHeaders: { "x-oss-forbid-overwrite": "true" },
 		credentials: { accessKeyId: "id", accessKeySecret: "test" },
 		sleepImpl: async () => {},
 		sendImpl: async (request) => {
 			const query = new URL(request.url).search;
+			assert.equal(request.headers["x-oss-forbid-overwrite"], query.startsWith("?partNumber=") ? undefined : "true");
 			calls.push([request.method, query]);
 			if (query === "?uploads") {
 				return { status: 200, body: Buffer.from("<UploadId>test-id</UploadId>") };
