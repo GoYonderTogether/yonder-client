@@ -144,6 +144,11 @@ export interface UsageEntry {
 	costSource: "reported" | "computed" | "unknown";
 	ok: boolean;
 	failReason: string | null;
+	/**
+	 * What the upstream said when the call failed, redacted and at most 4 KB. Only a call on the
+	 * account's own provider returns it; a platform supplier's text is admin-only.
+	 */
+	failDetail: string | null;
 }
 
 export interface UsagePage {
@@ -214,6 +219,11 @@ export interface UsageRun {
 	title: string | null;
 	/** Display names of the models used, catalog names only, never a vendor or model id. */
 	models: string[];
+	/**
+	 * The scene this run belongs to (chat/task/schedule/memory/proactive), so the client can name it;
+	 * null for a run not open to a scene choice (a meeting, a group, a recording).
+	 */
+	scene: "chat" | "task" | "schedule" | "memory" | "proactive" | null;
 	calls: number;
 	cost: number;
 	inputTokens: number;

@@ -4,8 +4,10 @@ import { Button, EmptyState, TaskGlyph } from "@yonder/ui-components";
 import { ApiError, useItem, useItemActions, type useItemSession } from "@yonder/ui-data";
 import { PageFrame, useShellChrome } from "@yonder/ui-shell";
 import { CircleCheck, CircleX, Clock3, Ellipsis } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ItemMeetingCard } from "./item-meeting-card.tsx";
+import { ItemModelDialog } from "./item-model-dialog.tsx";
 import { ItemSessionTitle } from "./item-session-title.tsx";
 import { itemActions, itemFailure, itemGroup, itemTimeLabel, itemTrailingKey, localDay } from "./items-format.ts";
 import { MessageContent } from "./message-content.tsx";
@@ -30,6 +32,7 @@ export function ItemDetailPage({
 	const { mode } = useShellChrome();
 	const query = useItem(itemId);
 	const actions = useItemActions();
+	const [modelOpen, setModelOpen] = useState(false);
 	const item = query.data;
 	const locale = i18n.resolvedLanguage ?? i18n.language;
 	if (!item)
@@ -68,29 +71,40 @@ export function ItemDetailPage({
 	);
 	const allowed = itemActions(item);
 	const busy = actions.cancel.isPending;
+	const hasSession = Boolean(session.data);
 	/**
 	 * Meta Muse is the reference (2026-11-24): a running item can be stopped; pausing, resuming and
-	 * handing off are the Bot's own tools, told in chat.
+	 * handing off are the Bot's own tools, told in chat. A task session also names its own model here
+	 * (2026-11-29), above its Bot and the account's scene choice.
 	 */
-	const cancel = allowed.cancel ? (
-		<details className="relative z-10">
-			<summary
-				aria-label={t("tasks.itemActions")}
-				className="flex size-[var(--control-md)] cursor-pointer list-none items-center justify-center rounded-[var(--radius-full)] text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] [&::-webkit-details-marker]:hidden"
-			>
-				<Ellipsis size={20} aria-hidden="true" />
-			</summary>
-			<div className="absolute end-0 top-full flex min-w-max flex-col gap-[var(--spacing-2)] rounded-[var(--radius-card)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-raised)] p-[var(--spacing-3)] shadow-[var(--shadow-lg)]">
-				<Button variant="danger" size="sm" disabled={busy} onClick={() => actions.cancel.mutate(item.id)}>
-					{t("tasks.itemCancel")}
-				</Button>
-			</div>
-		</details>
-	) : null;
+	const menu =
+		allowed.cancel || hasSession ? (
+			<details className="relative z-10">
+				<summary
+					aria-label={t("tasks.itemActions")}
+					className="flex size-[var(--control-md)] cursor-pointer list-none items-center justify-center rounded-[var(--radius-full)] text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] [&::-webkit-details-marker]:hidden"
+				>
+					<Ellipsis size={20} aria-hidden="true" />
+				</summary>
+				<div className="absolute end-0 top-full flex min-w-max flex-col gap-[var(--spacing-2)] rounded-[var(--radius-card)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-raised)] p-[var(--spacing-3)] shadow-[var(--shadow-lg)]">
+					{hasSession ? (
+						<Button variant="secondary" size="sm" onClick={() => setModelOpen(true)}>
+							{t("models.taskModel")}
+						</Button>
+					) : null}
+					{allowed.cancel ? (
+						<Button variant="danger" size="sm" disabled={busy} onClick={() => actions.cancel.mutate(item.id)}>
+							{t("tasks.itemCancel")}
+						</Button>
+					) : null}
+				</div>
+			</details>
+		) : null;
 	const action = (
 		<>
 			{mobile ? null : <div className="min-w-0 max-w-[30vi]">{timing}</div>}
-			{cancel}
+			{menu}
+			{modelOpen ? <ItemModelDialog item={item} onClose={() => setModelOpen(false)} /> : null}
 		</>
 	);
 	const actionError = actions.cancel.isError ? "tasks.itemCancelFailed" : null;

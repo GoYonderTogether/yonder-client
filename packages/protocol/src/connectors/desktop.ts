@@ -41,6 +41,20 @@ export interface DesktopAxNode {
 	actions: string[];
 }
 
+/**
+ * The accessibility node's older name, kept for servers and clients built before the rename. Same
+ * shape as `DesktopAxNode`; new code uses `DesktopAxNode`.
+ */
+export type DesktopAccessibilityNode = DesktopAxNode;
+
+/** A capture `desktop_shot` returns: the encoded picture and its pixel size. */
+export interface DesktopScreenshot {
+	base64: string;
+	mimeType: string;
+	width: number;
+	height: number;
+}
+
 /** The accessibility tree of one window or the whole app, as `desktop_ax` reports it. */
 export type DesktopConnectorResult =
 	| { kind: "desktop_windows"; windows: DesktopWindow[] }

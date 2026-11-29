@@ -63,6 +63,8 @@ export interface SaveProviderRequest {
 	/** The four wire names, plus the two pre-release names a device-model client may still send. */
 	protocol: Provider["protocol"] | "openai" | "anthropic";
 	models: string[];
+	/** Which of `models` this provider answers with; defaults to the first when omitted. */
+	defaultModel?: string | null;
 	apiKey?: string;
 	metadata?: Record<string, ProviderModelMetadata>;
 	/** Default is cloud. Device requires deviceId and lets baseUrl be a local address. */
@@ -104,4 +106,83 @@ export interface DiscoverModelsRequest {
 	protocol: Provider["protocol"];
 	providerId?: string;
 	apiKey?: string;
+}
+
+// --- Scene models (reviews/20261129-scene-models DESIGN §二; docs/design/27-场景模型.md) ---------------
+
+/**
+ * The five scenes an owner picks a model for (DESIGN 2026-11-29 第二节). They are the user-facing
+ * groupings, not run purposes. Only `memory` and `proactive` may be paid from the owner's quota.
+ */
+export type Scene = "chat" | "task" | "schedule" | "memory" | "proactive";
+
+/** Who pays for a scene that runs on a platform model; only legal (`quota`) for memory/proactive. */
+export type ScenePayer = "platform" | "quota";
+
+/** What one scene actually resolves to right now: the provider and model a call would use. */
+export interface SceneEffective {
+	/** The provider that would serve the call. */
+	providerId: string;
+	model: string;
+	/** Who would be charged: the platform, or the owner's quota (only for a quota-paid memory/proactive scene). */
+	payer: ScenePayer;
+}
+
+/** One scene's setting and what it resolves to right now. */
+export interface SceneModel {
+	scene: Scene;
+	/** The model choice id (own provider or platform model), or null to follow the fallback model. */
+	choice: string | null;
+	/** The stored payer. */
+	payer: ScenePayer;
+	/** The provider and model the scene resolves to at this moment, and who pays. */
+	effective: SceneEffective;
+}
+
+/** `GET /v1/models/scenes`: every scene, in settings order. */
+export interface SceneList {
+	scenes: SceneModel[];
+}
+
+/** What still points at one of the account's own providers, for the delete-impact list and 409 details. */
+export interface ProviderReferences {
+	scenes: Scene[];
+	bots: { id: string; name: string }[];
+	taskSessions: { id: string; title: string | null }[];
+}
+
+/** `GET /v1/models/providers/:id/references` */
+export interface ProviderReferencesResponse {
+	references: ProviderReferences;
+}
+
+/**
+ * One task session's own model choice and what it resolves to right now (`GET`/`PUT
+ * /v1/models/task-sessions/:id`). A task session is the `task` scene; its choice is the first layer
+ * of the five-layer chain, above the Bot, the scene and the fallback model.
+ */
+export interface TaskSessionModel {
+	/** The conversation's own choice id, or null (follow the Bot, scene and fallback model). */
+	choice: string | null;
+	effective: SceneEffective;
+}
+
+/** `PUT /v1/models/scenes/:scene`: absent fields keep their current value; `choice: null` follows the fallback. */
+export interface SaveSceneRequest {
+	choice?: string | null;
+	payer?: ScenePayer;
+}
+
+/**
+ * `POST /v1/models/providers/:id/test`: one real sentence sent through a provider's adapter. On
+ * success `ok` is true with the model and the time to the first token. On an upstream rejection the
+ * call returns `ok: false` with the upstream status and the first 1 KB of its (secret-scrubbed) body;
+ * a device provider that is offline reports through the normal error shape instead.
+ */
+export interface ProviderTestResult {
+	ok: boolean;
+	model: string;
+	/** Milliseconds from the request to the first streamed token; null when nothing arrived. */
+	firstTokenMs: number | null;
+	error?: { status: number | null; body: string };
 }

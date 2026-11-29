@@ -17,6 +17,7 @@ import { memberEndpoints } from "./members.ts";
 import { memoryEndpoints } from "./memory.ts";
 import { providerEndpoints } from "./providers.ts";
 import { quotaEndpoints } from "./quota.ts";
+import { sceneEndpoints } from "./scenes.ts";
 import { scheduleEndpoints } from "./schedules.ts";
 import { skillEndpoints } from "./skills.ts";
 
@@ -35,6 +36,7 @@ export function createEndpoints(client: ApiClient) {
 		...skillEndpoints(client),
 		...memberEndpoints(client),
 		...providerEndpoints(client),
+		...sceneEndpoints(client),
 		...authEndpoints(client),
 		...quotaEndpoints(client),
 		...accountEndpoints(client),

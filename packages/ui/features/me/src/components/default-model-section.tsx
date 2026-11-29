@@ -1,46 +1,57 @@
 import { ListGroup, ListOption } from "@yonder/ui-components";
-import { defaultChoiceId, useProviderActions, useProviders } from "@yonder/ui-data";
+import { defaultChoiceId, modelChoices, useProviderActions, useProviders } from "@yonder/ui-data";
 import { useTranslation } from "react-i18next";
 
 /**
- * 「官方模型」: the platform's own models, and the one the account falls back to when no provider of
- * its own is chosen. It never lists a provider: a provider's own models are chosen in its own block
- * below, so the two never compete for the same single choice.
+ * The account's fallback model: what every scene answers with unless that scene (or a Bot, or a
+ * task session) names its own. The sentence above the list says the current state in one line, so
+ * an account that has configured nothing reads as "every scene uses the official model" rather
+ * than as a setting left to fill in.
+ *
+ * The list holds the platform's models and the person's own providers, in that order; picking one
+ * saves at once. It never shows a vendor or a model id for a platform model — the server's display
+ * name is the name.
  */
-export function DefaultModelSection() {
+export function FallbackModelSection() {
 	const { t } = useTranslation();
 	const providers = useProviders();
 	const actions = useProviderActions();
-	const choices = (providers.data?.platformModels ?? []).filter((model) => model.enabled);
-	if (choices.length === 0) return null;
+	const choices = modelChoices(providers.data);
 	const current = defaultChoiceId(providers.data);
+	const chosen = choices.find((choice) => choice.id === current);
 	const saved = actions.setDefault.isSuccess && !actions.setDefault.isPending;
+	const status =
+		chosen && chosen.source !== "platform"
+			? t("models.fallbackIs", { name: chosen.name })
+			: t("models.fallbackAllOfficial");
 	return (
-		<ListGroup
-			title={t("models.officialTitle")}
-			footer={
-				actions.setDefault.isError ? (
-					<span role="alert" className="text-[var(--color-danger)]">
-						{t("models.saveFailed")}
-					</span>
-				) : saved ? (
-					<span role="status">{t("models.saved")}</span>
-				) : (
-					t("models.officialHint")
-				)
-			}
-		>
-			{choices.map((model) => (
-				<ListOption
-					key={model.id}
-					name="default-model"
-					value={model.id}
-					title={model.name}
-					checked={current === model.id}
-					disabled={actions.setDefault.isPending}
-					onSelect={() => actions.setDefault.mutate(model.id)}
-				/>
-			))}
-		</ListGroup>
+		<div className="flex flex-col gap-[var(--spacing-2)]">
+			<p className="text-caption text-[var(--color-text-secondary)]">{status}</p>
+			<ListGroup
+				title={t("models.fallbackTitle")}
+				footer={
+					actions.setDefault.isError ? (
+						<span role="alert" className="text-[var(--color-danger)]">
+							{t("models.saveFailed")}
+						</span>
+					) : saved ? (
+						<span role="status">{t("models.saved")}</span>
+					) : undefined
+				}
+			>
+				{choices.map((choice) => (
+					<ListOption
+						key={choice.id}
+						name="fallback-model"
+						value={choice.id}
+						title={choice.name}
+						subtitle={choice.deviceName ? t("models.viaDevice", { device: choice.deviceName }) : undefined}
+						checked={current === choice.id}
+						disabled={!choice.usable || actions.setDefault.isPending}
+						onSelect={() => actions.setDefault.mutate(choice.id)}
+					/>
+				))}
+			</ListGroup>
+		</div>
 	);
 }

@@ -1,9 +1,14 @@
 import type { MemberCard } from "../member/member.ts";
 
 export type AgentCardKind =
+	| "import_progress"
+	| "understanding"
 	| "card_draft"
 	| "confirm"
 	| "digest"
+	| "watch_suggestion"
+	| "nudge"
+	| "connect"
 	// A question asked by a server tool that must run its answer itself (a face-match question),
 	// rather than the `options` tool's chat message. Same choices body as any question card.
 	| "question";
@@ -69,6 +74,8 @@ export interface AgentCard {
 	kind: AgentCardKind;
 	state: AgentCardState;
 	title: string;
+	/** One line under the title; the server bounds it to 40–100 characters. */
+	summary?: string;
 	body?: CardBody;
 	preview?: CardPreview;
 	/** Exact prospective visitor card from a private, server-verified owner review. */

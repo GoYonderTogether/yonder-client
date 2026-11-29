@@ -112,6 +112,15 @@ export {
 	useUsageRunCalls,
 	useUsageRuns,
 } from "./hooks/quota.ts";
+export {
+	sceneOf,
+	useProviderReferences,
+	useProviderTest,
+	useSceneActions,
+	useSceneModels,
+	useTaskSessionModel,
+	useTaskSessionModelActions,
+} from "./hooks/scenes.ts";
 export { useScheduleActions, useSchedules } from "./hooks/schedules.ts";
 export { useSkill, useSkillActions, useSkillFile, useSkills } from "./hooks/skills.ts";
 export {

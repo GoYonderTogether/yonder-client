@@ -1,0 +1,82 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import { render, screen } from "@testing-library/react";
+import { userEvent } from "@testing-library/user-event";
+import { createI18n } from "@yonder/ui-i18n";
+import { I18nextProvider } from "react-i18next";
+import { expect, test, vi } from "vitest";
+
+const state = vi.hoisted(() => ({
+	defaultId: "mdl_standard" as string | null,
+	setDefault: vi.fn(),
+	isPending: false,
+}));
+vi.mock("@yonder/ui-data", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@yonder/ui-data")>()),
+	useProviders: () => ({
+		data: {
+			platformModels: [
+				{ id: "mdl_standard", name: "标准", enabled: true, isDefault: state.defaultId === "mdl_standard" },
+				{ id: "mdl_light", name: "轻量", enabled: true, isDefault: false },
+			],
+			items: [
+				{
+					id: "prv_mine",
+					scope: "user",
+					name: "Mine",
+					baseUrl: "https://x.example",
+					protocol: "openai-chat",
+					models: ["m"],
+					enabled: true,
+					keyConfigured: true,
+					isDefault: state.defaultId === "prv_mine",
+					origin: "cloud",
+				},
+			],
+		},
+	}),
+	useProviderActions: () => ({ setDefault: { mutate: state.setDefault, isPending: state.isPending, isError: false } }),
+}));
+
+import { FallbackModelSection } from "./default-model-section.tsx";
+
+function show(locale: "en" | "zh-CN" = "en") {
+	return render(
+		<I18nextProvider i18n={createI18n(locale)}>
+			<FallbackModelSection />
+		</I18nextProvider>,
+	);
+}
+
+test("an account that configured nothing reads as every scene using the official model", () => {
+	state.defaultId = "mdl_standard";
+	show("en");
+	expect(screen.getByText("Every scene uses the official recommended model. Nothing to set up.")).toBeVisible();
+	expect(screen.getByText("Fallback model")).toBeVisible();
+	expect(screen.getByRole("radio", { name: "标准" })).toBeChecked();
+});
+
+test("a fallback of the person's own provider says so in one line", () => {
+	state.defaultId = "prv_mine";
+	show("en");
+	expect(screen.getByText("The fallback model is Mine.")).toBeVisible();
+	expect(screen.getByRole("radio", { name: "Mine" })).toBeChecked();
+});
+
+test("picking a row saves that choice at once", async () => {
+	state.defaultId = "mdl_standard";
+	show("en");
+	await userEvent.click(screen.getByRole("radio", { name: "轻量" }));
+	expect(state.setDefault).toHaveBeenCalledWith("mdl_light");
+});
+
+test("the list holds official models and own providers, and no vendor or model id", () => {
+	state.defaultId = "mdl_standard";
+	show("zh-CN");
+	expect(screen.getAllByRole("radio").map((radio) => radio.getAttribute("aria-label"))).toEqual([
+		"标准",
+		"轻量",
+		"Mine",
+	]);
+	expect(screen.getByText("兜底模型")).toBeVisible();
+});

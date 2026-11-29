@@ -33,7 +33,7 @@ const providerList = {
 
 test.use({ viewport: { width: 1280, height: 900 } });
 
-test("the account chooses a provider model, and a Bot can pick a provider or follow the main model", async ({
+test("the account sets its fallback and one scene's model, and a Bot can pick a provider or follow", async ({
 	page,
 }, testInfo) => {
 	await isolateChat(page, { items: [] });
@@ -73,26 +73,58 @@ test("the account chooses a provider model, and a Bot can pick a provider or fol
 		current = { modelChoice: body.modelChoice };
 		return route.fulfill({ json: { ...helper, ...current, version: 2 } });
 	});
+	// Five scenes, each following the fallback until the test changes one.
+	let scenes = ["chat", "task", "schedule", "memory", "proactive"].map((scene) => ({
+		scene,
+		choice: null as string | null,
+		payer: "platform" as "platform" | "quota",
+		effective: { providerId: "mdl_plat", model: "DeepSeek-V4.1-Flash-1017", payer: "platform" as const },
+	}));
+	const sceneWrites: Array<{ scene: string; body: unknown }> = [];
+	await page.route("**/v1/models/scenes", (route) => route.fulfill({ json: { scenes } }));
+	await page.route("**/v1/models/providers/*/references", (route) =>
+		route.fulfill({ json: { references: { scenes: [], bots: [], taskSessions: [] } } }),
+	);
+	await page.route("**/v1/models/scenes/**", (route) => {
+		expect(route.request().method()).toBe("PUT");
+		const scene = new URL(route.request().url()).pathname.split("/").at(-1) ?? "";
+		const body = route.request().postDataJSON() as { choice: string | null; payer?: "platform" | "quota" };
+		sceneWrites.push({ scene, body });
+		scenes = scenes.map((entry) =>
+			entry.scene === scene ? { ...entry, ...(body.payer ? { payer: body.payer } : {}), choice: body.choice } : entry,
+		);
+		return route.fulfill({ json: { scenes } });
+	});
 
 	await page.goto("/me/models");
-	const official = page.getByRole("heading", { name: "官方模型", exact: true }).locator("..");
-	const custom = page.getByRole("heading", { name: "自定义供应商", exact: true }).locator("..");
-	const platform = official.getByRole("radio", { name: "DeepSeek-V4.1-Flash-1017", exact: true });
-	const local = custom.getByRole("radio", { name: "local-model", exact: true });
+	const fallback = page.getByRole("heading", { name: "兜底模型", exact: true }).locator("..");
+	const platform = fallback.getByRole("radio", { name: "DeepSeek-V4.1-Flash-1017", exact: true });
+	const own = fallback.getByRole("radio", { name: "我的网关", exact: true });
 	await expect(platform).toBeChecked();
-	await expect(custom.getByText("我的网关", { exact: true })).toBeVisible();
-	await expect(local).not.toBeChecked();
-	await page.screenshot({ path: testInfo.outputPath("main-model.png") });
-	await local.click();
-	await expect
-		.poll(() => defaults)
-		.toEqual([
-			{ action: "default-model", id: "prv_mine", body: { model: "local-model" } },
-			{ action: "default", id: "prv_mine", body: {} },
-		]);
-	await expect(local).toBeChecked();
-	await expect(custom.getByRole("radio", { name: "local-older", exact: true })).not.toBeChecked();
+	await expect(page.getByText("所有场景都用官方推荐模型，不需要设置。")).toBeVisible();
+	await page.screenshot({ path: testInfo.outputPath("fallback-model.png") });
+	await own.click();
+	await expect.poll(() => defaults).toEqual([{ action: "default", id: "prv_mine", body: {} }]);
+	await expect(own).toBeChecked();
 	await expect(platform).not.toBeChecked();
+	await expect(page.getByText("兜底模型是 我的网关。")).toBeVisible();
+
+	// One scene's own page: follow, official, own provider, and the payer for memory.
+	await expect(page.getByText("记忆整理", { exact: true }).locator("..")).toContainText("官方承担");
+	await page.getByText("记忆整理", { exact: true }).click();
+	await expect(page.getByRole("radio", { name: "跟随兜底模型" })).toBeChecked();
+	await page.getByRole("radio", { name: "我的网关" }).click();
+	await expect.poll(() => sceneWrites.at(-1)).toEqual({ scene: "memory", body: { choice: "prv_mine" } });
+	// An own provider pays with the key, so the payer control is not shown.
+	await expect(page.getByRole("radiogroup", { name: "费用" })).toHaveCount(0);
+	await expect(page.getByText("我的密钥")).toBeVisible();
+	await page.getByRole("radio", { name: "DeepSeek-V4.1-Flash-1017" }).click();
+	await expect.poll(() => sceneWrites.at(-1)).toEqual({ scene: "memory", body: { choice: "mdl_plat" } });
+	await page.getByRole("radiogroup", { name: "费用" }).getByRole("radio", { name: "扣我的额度" }).click();
+	await expect
+		.poll(() => sceneWrites.at(-1))
+		.toEqual({ scene: "memory", body: { choice: "mdl_plat", payer: "quota" } });
+	await page.screenshot({ path: testInfo.outputPath("scene-memory.png") });
 
 	// One Bot's own model: follow the main model, pick one, clear it again.
 	await page.goto(`/me/bots/${helper.id}/model`);

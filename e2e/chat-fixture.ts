@@ -103,7 +103,26 @@ export async function isolateChat(
 			await route.fulfill({ json: { message: saved, clientNonce: payload.clientNonce } });
 			return;
 		}
-		if (path === "/v1/providers") return route.fulfill({ json: { items: [], platformModels: [] } });
+		if (path === "/v1/providers") {
+			// An empty fallback list, so no model can be picked on a page whose test is not about models.
+			return route.fulfill({ json: { items: [], platformModels: [] } });
+		}
+		// Scenes are read by the model page; a test that set its own answers here first.
+		if (path === "/v1/models/scenes")
+			return route.fulfill({
+				json: {
+					scenes: [
+						{
+							scene: "chat",
+							choice: null,
+							payer: "platform",
+							effective: { providerId: "prv_platform", model: "m", payer: "platform" },
+						},
+					],
+				},
+			});
+		if (/^\/v1\/models\/providers\/[^/]+\/references$/.test(path))
+			return route.fulfill({ json: { references: { scenes: [], bots: [], taskSessions: [] } } });
 		if (path === "/v1/invite")
 			return route.fulfill({
 				json: {

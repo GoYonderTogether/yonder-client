@@ -12,6 +12,7 @@ import { InviteSection } from "../components/invite-section.tsx";
 import { ProfileEditor } from "../components/profile-editor.tsx";
 import type { ProviderAddFailure, RegisterLocalProviderEndpoint } from "../components/provider-location.ts";
 import { parseQuotaPage, QuotaSection, quotaPageTitle } from "../components/quota-section.tsx";
+import { parseScenePage } from "../components/scene-model.ts";
 import { ConnectorsSection } from "../connectors/connectors-section.tsx";
 import type { LocalFilesAdapter } from "../connectors/local-files-adapter.ts";
 import type { MeSectionId } from "./sections.tsx";
@@ -132,14 +133,17 @@ export function MeSectionPage({
 		);
 	}
 
+	const scene = section === "models" ? parseScenePage(page) : null;
 	const title =
 		section === "profile"
 			? t("me.editProfile")
 			: section === "invite"
 				? t("inviteExperience.title")
-				: section === "models" && page
-					? t(page === "add" || page.startsWith("duplicate-") ? "models.add" : "models.edit")
-					: t(`me.sections.${section}`);
+				: scene
+					? t(`models.scene.${scene}`)
+					: section === "models" && page
+						? t(page === "add" || page.startsWith("duplicate-") ? "models.add" : "models.edit")
+						: t(`me.sections.${section}`);
 	return (
 		<PageFrame title={title} width={section === "connectors" ? "full" : "reading"}>
 			{body(section)}

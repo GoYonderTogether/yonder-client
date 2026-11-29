@@ -59,15 +59,26 @@ for (const locale of ["zh-CN", "en"] as const) {
 										{ id: "mdl-deepseek", name: "DeepSeek-V4.1-Flash-1017", enabled: true, isDefault: false },
 									],
 								}
-							: path === "/v1/health"
-								? { ok: true, version: "isolated-catalog-test" }
-								: { items: [] };
+							: path === "/v1/models/scenes"
+								? {
+										scenes: [
+											{
+												scene: "chat",
+												choice: null,
+												payer: "platform",
+												effective: { providerId: "prv_platform", model: "m", payer: "platform" },
+											},
+										],
+									}
+								: path === "/v1/health"
+									? { ok: true, version: "isolated-catalog-test" }
+									: { items: [] };
 			await route.fulfill({ json });
 		});
 		await page.routeWebSocket("**/v1/realtime*", (socket) => socket.onMessage(() => undefined));
 		await page.goto("/me/models");
 		const defaults = page
-			.getByRole("heading", { name: locale === "zh-CN" ? "官方模型" : "Official models", exact: true })
+			.getByRole("heading", { name: locale === "zh-CN" ? "兜底模型" : "Fallback model", exact: true })
 			.locator("..");
 		const custom = page
 			.getByRole("heading", { name: locale === "zh-CN" ? "自定义供应商" : "Custom provider", exact: true })

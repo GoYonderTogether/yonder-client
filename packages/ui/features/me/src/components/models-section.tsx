@@ -1,9 +1,11 @@
 import { Button, ListGroup, ListRow, SearchInput } from "@yonder/ui-components";
 import { useDevices, useProviderActions, useProviders } from "@yonder/ui-data";
+import { ConfirmDialog } from "@yonder/ui-shell";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { DefaultModelSection } from "./default-model-section.tsx";
+import { FallbackModelSection } from "./default-model-section.tsx";
+import { conflictLines, deleteErrorMessage, ProviderDeleteConflict } from "./provider-detail-sections.tsx";
 import { ProviderEditor } from "./provider-editor.tsx";
 import {
 	isLegacyDeviceProvider,
@@ -13,6 +15,9 @@ import {
 	type RegisterLocalProviderEndpoint,
 } from "./provider-location.ts";
 import { ProviderRow } from "./provider-row.tsx";
+import { parseScenePage } from "./scene-model.ts";
+import { SceneModelPage } from "./scene-model-page.tsx";
+import { ScenesSection } from "./scenes-section.tsx";
 
 const PRESETS: ProviderPreset[] = [
 	{ id: "custom", name: "", baseUrl: "", models: "", keyUrl: null },
@@ -46,8 +51,12 @@ export function ModelsSection({
 	const actions = useProviderActions();
 	const [preset, setPreset] = useState<ProviderPreset | null>(null);
 	const [notice, setNotice] = useState<{ id: string; ok: boolean } | null>(null);
+	const [deleting, setDeleting] = useState<string | null>(null);
+	const [deleteConflict, setDeleteConflict] = useState<{ id: string; lines: string[] } | null>(null);
 	const [search, setSearch] = useState("");
 	const userProviders = providers.data?.items.filter((provider) => provider.scope === "user") ?? [];
+	const scene = parseScenePage(page);
+	if (scene) return <SceneModelPage key={scene} scene={scene} />;
 	if (page === "add") {
 		if (preset)
 			return (
@@ -136,7 +145,8 @@ export function ModelsSection({
 	const total = userProviders.length;
 	return (
 		<div className="flex flex-col gap-[var(--spacing-4)]">
-			<DefaultModelSection />
+			<FallbackModelSection />
+			<ScenesSection onOpenPage={onOpenPage} />
 			<div className="flex justify-end">
 				<Button
 					variant="primary"
@@ -191,17 +201,50 @@ export function ModelsSection({
 								);
 							}}
 							onDelete={() => {
-								if (window.confirm(t("models.deleteConfirm", { name: provider.name })))
-									actions.remove.mutate(provider.id);
+								setDeleteConflict(null);
+								setDeleting(provider.id);
 							}}
 						/>
 					))}
 				</ListGroup>
 			) : null}
-			{actions.remove.isError || actions.setDefault.isError ? (
+			{actions.setDefault.isError ? (
 				<p role="alert" className="text-caption text-[var(--color-danger)]">
 					{t("models.saveFailed")}
 				</p>
+			) : null}
+			{deleting ? (
+				<ConfirmDialog
+					open
+					title={t("models.deleteConfirm", { name: userProviders.find((item) => item.id === deleting)?.name ?? "" })}
+					body={t("models.deleteBody")}
+					confirmLabel={t("models.delete")}
+					cancelLabel={t("app.cancel")}
+					closeLabel={t("app.close")}
+					busy={actions.remove.isPending}
+					{...(actions.remove.isError ? { error: deleteErrorMessage(actions.remove.error, t) } : {})}
+					onCancel={() => setDeleting(null)}
+					onConfirm={() => {
+						actions.remove.mutate(deleting, {
+							onSuccess: () => setDeleting(null),
+							onError: (cause) => {
+								// A refused delete lists where the provider is still used, as the server said. Any
+								// other failure stays in the dialog with its own sentence, so nothing is swallowed.
+								if (deleteErrorMessage(cause, t) === t("models.deleteBlocked")) {
+									setDeleteConflict({ id: deleting, lines: conflictLines(cause, t) });
+									setDeleting(null);
+								}
+							},
+						});
+					}}
+				/>
+			) : null}
+			{deleteConflict ? (
+				<ProviderDeleteConflict
+					provider={userProviders.find((item) => item.id === deleteConflict.id) as (typeof userProviders)[number]}
+					lines={deleteConflict.lines}
+					onClose={() => setDeleteConflict(null)}
+				/>
 			) : null}
 		</div>
 	);

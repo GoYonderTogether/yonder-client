@@ -4,6 +4,7 @@ import { DiscardChangesDialog } from "@yonder/ui-shell";
 import { ExternalLink } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ProviderReferences, ProviderTryOut } from "./provider-detail-sections.tsx";
 import { useDeviceBinding } from "./provider-device-binding.ts";
 import {
 	CLOUD_PROVIDER,
@@ -456,6 +457,8 @@ export function ProviderEditor({
 					{error}
 				</p>
 			) : null}
+			{provider ? <ProviderTryOut provider={provider} /> : null}
+			{provider ? <ProviderReferences provider={provider} /> : null}
 			<FormFooter>
 				<Button type="submit" variant="primary" disabled={fetching} loading={saving}>
 					{t("app.save")}

@@ -14,6 +14,14 @@ const actions = vi.hoisted(() => ({
 vi.mock("@yonder/ui-data", () => ({
 	useProviderActions: () => actions,
 	useDevices: () => ({ data: { items: [] }, isLoading: false, isError: false }),
+	// The editor's lower sections: the try-out and the read-only reference list.
+	useProviderTest: () => ({ mutate: vi.fn(), isPending: false }),
+	useProviderReferences: () => ({
+		data: { references: { scenes: [], bots: [], taskSessions: [] } },
+		isLoading: false,
+		isError: false,
+		refetch: vi.fn(),
+	}),
 }));
 
 import { ProviderEditor } from "./provider-editor.tsx";

@@ -2,32 +2,39 @@
 import "@testing-library/jest-dom/vitest";
 import { render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
+import { ApiError } from "@yonder/ui-data";
 import { createI18n, type Locale } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
 
 const setDefault = vi.hoisted(() => vi.fn());
 const chooseModel = vi.hoisted(() => vi.fn());
+const remove = vi.hoisted(() => vi.fn());
+const providerData = vi.hoisted(() => ({
+	items: [
+		{
+			id: "platform",
+			scope: "platform",
+			name: "RightCode",
+			baseUrl: "https://upstream.example.org",
+			protocol: "openai-chat",
+			note: "private platform note",
+			website: "https://vendor.example.org",
+			models: ["glm-5.3-flash", "another-model"],
+			enabled: true,
+			keyConfigured: true,
+			isDefault: true,
+			origin: "cloud",
+		},
+	],
+}));
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
 	useProviders: () => ({
 		data: {
 			// A stale response from an older server must not expose platform details either.
 			items: [
-				{
-					id: "platform",
-					scope: "platform",
-					name: "RightCode",
-					baseUrl: "https://upstream.example.org",
-					protocol: "openai-chat",
-					note: "private platform note",
-					website: "https://vendor.example.org",
-					models: ["glm-5.3-flash", "another-model"],
-					enabled: true,
-					keyConfigured: true,
-					isDefault: true,
-					origin: "cloud",
-				},
+				...providerData.items,
 				{
 					id: "user",
 					scope: "user",
@@ -58,8 +65,51 @@ vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	useProviderActions: () => ({
 		setDefault: { mutate: setDefault, isPending: false, isError: false, isSuccess: false },
 		chooseProviderModel: { mutate: chooseModel, isPending: false, isError: false, isSuccess: false },
-		remove: {},
+		remove: { mutate: remove, isPending: false, isError: false, error: null },
 		test: {},
+	}),
+	useProviderReferences: () => ({
+		data: { references: { scenes: [], bots: [], taskSessions: [] } },
+		isLoading: false,
+		isError: false,
+		refetch: vi.fn(),
+	}),
+	useSceneModels: () => ({
+		data: {
+			scenes: [
+				{
+					scene: "chat",
+					choice: null,
+					payer: "platform",
+					effective: { providerId: "p", model: "标准", payer: "platform" },
+				},
+				{
+					scene: "task",
+					choice: null,
+					payer: "platform",
+					effective: { providerId: "p", model: "标准", payer: "platform" },
+				},
+				{
+					scene: "schedule",
+					choice: null,
+					payer: "platform",
+					effective: { providerId: "p", model: "标准", payer: "platform" },
+				},
+				{
+					scene: "memory",
+					choice: null,
+					payer: "platform",
+					effective: { providerId: "p", model: "标准", payer: "platform" },
+				},
+				{
+					scene: "proactive",
+					choice: null,
+					payer: "platform",
+					effective: { providerId: "p", model: "标准", payer: "platform" },
+				},
+			],
+		},
+		isError: false,
 	}),
 }));
 
@@ -74,28 +124,26 @@ function show(locale: Locale = "en", page: string | null = null, onOpenPage = vi
 }
 
 test.each([
-	["zh-CN", "编辑供应商", "搜索模型或供应商", "官方模型"],
-	["en", "Edit provider", "Search models or providers", "Official models"],
+	["zh-CN", "编辑供应商", "搜索模型或供应商", "兜底模型", "按场景选择"],
+	["en", "Edit provider", "Search models or providers", "Fallback model", "By scene"],
 ] as const)(
-	"lists platform models without vendor metadata and keeps custom management in %s",
-	(locale, edit, searchLabel, mainTitle) => {
+	"leads with the fallback and the five scenes, without vendor metadata, in %s",
+	(locale, edit, searchLabel, fallbackTitle, scenesTitle) => {
 		show(locale);
 		const search = screen.getByRole("searchbox", { name: searchLabel });
 		expect(search).toBeVisible();
 		expect(search).toHaveAttribute("placeholder", searchLabel);
-		expect(screen.getByText(mainTitle)).toBeVisible();
+		expect(screen.getByText(fallbackTitle)).toBeVisible();
+		expect(screen.getByText(scenesTitle)).toBeVisible();
 		const userRow = screen.getByText("Personal provider", { selector: "p, p *" }).closest("li");
 		if (!userRow) throw new Error("provider row missing");
-		// Platform models are choices in the main-model list; nothing about the vendor is shown.
 		expect(screen.getByRole("radio", { name: "DeepSeek-V4.1-Flash-1017" })).toBeVisible();
 		expect(
 			screen.queryByText(
 				/RightCode|upstream\.example|vendor\.example|private platform|another-model|平台供应商|Platform provider/,
 			),
 		).toBeNull();
-		// The row is only what the person named it; the address and the device are never shown there.
 		expect(within(userRow).queryByText("https://personal.example.net")).toBeNull();
-		// Its models are the choices inside the row, one per model.
 		expect(within(userRow).getByRole("radio", { name: "personal-model" })).toBeVisible();
 		expect(within(userRow).getByRole("button", { name: edit })).toBeVisible();
 	},
@@ -126,6 +174,13 @@ test("retains the custom provider editing action", async () => {
 	expect(onOpenPage).toHaveBeenCalledWith("edit-user");
 });
 
+test("a scene row opens that scene's own page", async () => {
+	const onOpenPage = vi.fn();
+	show("en", null, onOpenPage);
+	await userEvent.click(screen.getByText("Memory"));
+	expect(onOpenPage).toHaveBeenCalledWith("scene-memory");
+});
+
 test("provider actions open outside the clipped list and return focus on Escape", async () => {
 	const onOpenPage = vi.fn();
 	const user = userEvent.setup();
@@ -150,22 +205,48 @@ test("picking a model row chooses that model, never the provider or its first mo
 	show("en");
 	const row = screen.getByText("Personal provider", { selector: "p, p *" }).closest("li");
 	if (!row) throw new Error("provider row missing");
-	// The provider name is a sentence, not a switch: no radio carries the provider's name.
-	expect(within(row as HTMLElement).queryByRole("radio", { name: "Personal provider" })).toBeNull();
-	// Ticking one model names that model, not the provider's first in the list.
 	await userEvent.click(within(row as HTMLElement).getByRole("radio", { name: "personal-model-cheap" }));
 	expect(chooseModel).toHaveBeenCalledWith({ id: "user", model: "personal-model-cheap" });
 });
 
-test("the official list holds only platform models; a provider's own model is chosen in its own block", async () => {
+test("the fallback list names platform models by their display name, then the person's providers", () => {
 	show("en");
-	const official = screen.getByText("Official models").closest("section") ?? document.body;
-	const radios = within(official as HTMLElement).getAllByRole("radio");
+	const fallback = screen.getByText("Fallback model").closest("section") ?? document.body;
+	const radios = within(fallback as HTMLElement).getAllByRole("radio");
 	expect(radios.map((radio) => radio.getAttribute("aria-label"))).toEqual([
 		"glm-5.3-flash",
 		"DeepSeek-V4.1-Flash-1017",
+		"Personal provider",
 	]);
 	expect(radios[0]).toBeChecked();
-	// A provider of the person's own never appears in the official list.
-	expect(radios.some((radio) => radio.getAttribute("aria-label") === "Personal provider")).toBe(false);
+});
+
+test("deleting asks first, then a 409 lists the places still using the provider", async () => {
+	remove.mockReset();
+	remove.mockImplementation((_id: string, { onError }: { onError: (cause: unknown) => void }) =>
+		onError(
+			new ApiError({
+				code: "conflict_version",
+				status: 409,
+				message: "in use",
+				details: {
+					reason: JSON.stringify({ scenes: [], bots: [{ id: "bot_1", name: "Alpha" }], taskSessions: [] }),
+				},
+			}),
+		),
+	);
+	const user = userEvent.setup();
+	show("en");
+	await user.click(screen.getByRole("button", { name: "More actions" }));
+	await user.click(
+		within(screen.getByRole("dialog", { name: "Personal provider" })).getByRole("button", {
+			name: "Delete provider",
+		}),
+	);
+	const confirm = screen.getByRole("dialog", { name: "Delete provider Personal provider? This cannot be undone." });
+	expect(remove).not.toHaveBeenCalled();
+	await user.click(within(confirm).getByRole("button", { name: "Delete provider" }));
+	expect(remove).toHaveBeenCalledWith("user", expect.anything());
+	expect(await screen.findByText("Cannot delete: these still use it.")).toBeVisible();
+	expect(screen.getByText("Bot · Alpha")).toBeVisible();
 });
