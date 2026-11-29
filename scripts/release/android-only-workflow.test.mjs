@@ -15,8 +15,12 @@ const step = (name) => {
 
 test("an ordinary release stays a prerelease, and Android-only skips Web publication", () => {
 	assert.match(workflow, / {6}android_only:\n[^\n]+\n {8}required: false\n {8}default: false\n {8}type: boolean/);
-	assert.match(step("Dispatch beta web deployment"), / {8}if: \$\{\{ !inputs\.android_only \}\}/);
+	assert.match(
+		step("Dispatch beta web deployment"),
+		/ {8}if: \$\{\{ !inputs\.stable_only && !inputs\.android_only \}\}/,
+	);
 	const publish = step("公开 Release");
+	assert.match(publish, / {8}if: \$\{\{ !inputs\.stable_only \}\}/);
 	assert.match(publish, /gh release edit "v\$VERSION" --draft=false --prerelease --latest=false/);
 	assert.match(publish, /GH_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
 });
@@ -47,3 +51,28 @@ for (const androidOnly of ["true", "false"]) {
 		);
 	});
 }
+
+test("stable-only dispatch stages the three platforms without invoking their beta paths", {
+	skip: process.platform === "win32",
+}, () => {
+	assert.match(step("派发安卓 APK、iOS TestFlight 与桌面安装包构建"), / {8}if: \$\{\{ !inputs\.stable_only \}\}/);
+	const stage = step("派发正式候选的桌面、Android 和 Web 构建");
+	assert.match(stage, / {8}if: \$\{\{ inputs\.stable_only \}\}/);
+	const run = stage.split("        run: |\n")[1]?.split("\n        env:")[0];
+	assert.ok(run);
+	const calls = execFileSync(
+		"/bin/bash",
+		["-e", "-c", `gh() { printf '%s\\n' "$*"; }\ngit() { echo "${sha}"; }\n${run}`],
+		{
+			encoding: "utf8",
+			env: { VERSION: version, GITHUB_STEP_SUMMARY: devNull },
+		},
+	)
+		.trim()
+		.split("\n");
+	assert.deepEqual(calls, [
+		`workflow run desktop-release.yml --ref main -f version=${version} -f expected_commit=${sha} -f stage_only=true`,
+		`workflow run android-release.yml --ref v${version} -f version=${version} -f expected_commit=${sha} -f stage_only=true`,
+		`workflow run web-deploy.yml --ref v${version} -f tag=v${version} -f stage_only=true`,
+	]);
+});

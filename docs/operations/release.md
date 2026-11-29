@@ -14,6 +14,15 @@ exist, and the matching Web snapshot must still be on the server. Promotion reus
 candidate bytes, advances stable updates and the public Web root, then changes GitHub's Latest.
 Stable promotion can be retried with the same tag if a later step fails.
 
+To prepare a release for the stable channel while preserving the current beta versions, pass
+the verified full main SHA. The workflow creates a GitHub draft, stages the signed packages and
+Web snapshot, and starts CI on the exact release tag. Once those runs pass, promote that tag.
+
+```sh
+gh workflow run release.yml --ref main -f stable_only=true -f expected_sha="$VERIFIED_MAIN_SHA"
+gh workflow run promote-stable.yml --ref main -f tag="$RELEASE_TAG"
+```
+
 Operators grant **启用测试版** from the user's account detail with the dedicated beta operation
 credential. The user can then choose the latest beta in **检查更新**. Turning off eligibility
 also clears the account's beta selection. This affects release access on the existing account and
@@ -44,11 +53,11 @@ process separately.
 | Workflow                    | Trigger                                                                | Result                                                    |
 | --------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------- |
 | `ci.yml`                    | Push, pull request, or dispatch                                        | Aggregate `CI` check                                      |
-| `release.yml`               | Manual dispatch                                                        | Tag, changelog, GitHub prerelease and beta build dispatch |
-| `desktop-release.yml`       | Beta release dispatch                                                  | Signed macOS and Windows packages and beta updates        |
-| `android-release.yml`       | Beta release dispatch                                                  | Signed APK and beta update manifest                       |
+| `release.yml`               | Manual dispatch                                                        | Tag, changelog, beta prerelease or stable candidate draft |
+| `desktop-release.yml`       | Release dispatch                                                       | Signed macOS and Windows packages, with beta updates for beta releases |
+| `android-release.yml`       | Release dispatch                                                       | Signed APK, with beta updates for beta releases          |
 | `ios-release.yml`           | Beta release dispatch or dedicated iOS dispatch                        | TestFlight delivery                                       |
-| `web-deploy.yml`            | Beta release dispatch                                                  | Beta Web snapshot                                         |
+| `web-deploy.yml`            | Release dispatch                                                       | Web snapshot staged for stable or deployed to beta       |
 | `promote-stable.yml`        | Manual dispatch for a verified candidate                               | Stable Web, OSS and GitHub Latest                         |
 | `retain-native.yml`         | Successful native publication, beta Web deployment or stable promotion | Prune superseded native release files from OSS            |
 | `windows-install-check.yml` | Manual dispatch for a tag                                              | Authenticode and clean Windows install/launch             |
@@ -92,8 +101,8 @@ read from the root `package.json`; the date and sequence come from `scripts/rele
 | `TAURI_UPDATER_PRIVATE_KEY`, `TAURI_UPDATER_KEY_PASSWORD`                              | desktop-release (Tauri updater artifact signatures)                  |
 | `DEPLOY_SSH_KEY`                                                                       | web-deploy (restricted key, see `docs/operations/web-deploy.md`)     |
 
-`DEPLOY_SSH_KEY` is used by `web-deploy.yml`, which `release.yml` dispatches after the Release is
-public. See `docs/operations/web-deploy.md`.
+`DEPLOY_SSH_KEY` is used by `web-deploy.yml`, which `release.yml` dispatches after creating a stable
+draft or publishing a beta Release. See `docs/operations/web-deploy.md`.
 
 ## Desktop operating system signing
 

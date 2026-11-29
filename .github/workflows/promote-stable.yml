@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 已通过验收的完整测试版 tag，例如 v0.3.26112812
+        description: 已通过验收的正式候选或测试版 tag，例如 v0.3.26112812
         required: true
         type: string
 
@@ -39,11 +39,15 @@ jobs:
           relationship=$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...main" --jq .status)
           case "$relationship" in identical|ahead) ;; *) echo '::error::发布提交不在 main 上'; exit 1 ;; esac
           release=$(gh release view "$TAG" --json isDraft,isPrerelease,assets)
-          jq -e '.isDraft | not' <<< "$release" >/dev/null
+          is_draft=$(jq -r .isDraft <<< "$release")
           is_beta=$(jq -r .isPrerelease <<< "$release")
-          if [ "$is_beta" != true ]; then
+          if [ "$is_draft" = true ] && [ "$is_beta" = true ]; then
+            echo '::error::测试版草稿还未发布'
+            exit 1
+          fi
+          if [ "$is_draft" = false ] && [ "$is_beta" = false ]; then
             latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
-            [ "$latest" = "$TAG" ] || { echo '::error::只能晋升测试版'; exit 1; }
+            [ "$latest" = "$TAG" ] || { echo '::error::只能晋升正式候选或已发布的测试版'; exit 1; }
           fi
           version=${TAG#v}
           for asset in "Yonder_${version}_aarch64.dmg" "Yonder_${version}_x64-setup.exe" yonder-android.apk; do
@@ -53,7 +57,7 @@ jobs:
           node scripts/release/ci-status.mjs --sha "$sha"
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "WEB_RELEASE=$version-${sha:0:12}" >> "$GITHUB_ENV"
-      - name: 确认服务器保有该测试版 Web 构建
+      - name: 确认服务器保有该 Web 候选构建
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
@@ -83,4 +87,4 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release edit "$TAG" --prerelease=false --latest
+        run: gh release edit "$TAG" --draft=false --prerelease=false --latest
