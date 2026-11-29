@@ -167,13 +167,9 @@ static NSString *recordingFilename(NSString *path, NSString *directory) {
     return [file isEqualToString:path] ? file : nil;
 }
 
-/**
- * One window of a recording, as 16 kHz mono PCM WAV. `startSeconds` positions the window: a memo longer
- * than the provider's two-minute request is converted in windows, so the whole recording is transcribed
- * instead of its opening (PLAN.md 4.2-G). The server requests one window per call; the device never
- * refuses a long memo for its length alone.
- */
-static NSData *transcriptionWave(NSData *contents, NSString *extension, double startSeconds, int32_t *status) {
+// A bounded PCM transfer packet. The server sends every packet into the same recognition session.
+static NSData *transcriptionWave(NSData *contents, NSString *extension, double startSeconds,
+                                 int64_t *totalFrames, int32_t *status) {
     *status = AppleReadFailed;
     YonderTemporaryAttachmentDirectory temporary;
     if (!temporary.url) return nil;
@@ -185,39 +181,33 @@ static NSData *transcriptionWave(NSData *contents, NSString *extension, double s
     if (!file || !std::isfinite(rate) || rate <= 0 || file.length <= 0) return nil;
     if (!std::isfinite(startSeconds) || startSeconds < 0) return nil;
     constexpr AVAudioFrameCount maximumFrames = 16000 * 120;
-    AVAudioFramePosition firstFrame = (AVAudioFramePosition)llround(startSeconds * rate);
-    if (firstFrame >= file.length) { *status = AppleInvalidInput; return nil; }
-    // The window is the request: start at its first frame and convert at most two minutes of it.
-    // AVAudioFile has no seek; reading the skipped frames into a discarded buffer positions the file.
-    AVAudioFramePosition skipped = firstFrame;
-    while (skipped > 0) {
-        AVAudioFrameCount count = (AVAudioFrameCount)MIN(skipped, (AVAudioFramePosition)4096);
-        AVAudioPCMBuffer *scratch = [[AVAudioPCMBuffer alloc] initWithPCMFormat:file.processingFormat frameCapacity:count];
-        if (!scratch || ![file readIntoBuffer:scratch frameCount:count error:nil]) return nil;
-        skipped -= count;
-    }
+    AVAudioFramePosition firstFrame = llround(startSeconds * rate);
+    int64_t firstOutputFrame = llround(startSeconds * 16000);
+    *totalFrames = llround((double)file.length * 16000 / rate);
+    if (firstFrame >= file.length || firstOutputFrame >= *totalFrames) { *status = AppleInvalidInput; return nil; }
+    file.framePosition = firstFrame;
+    AVAudioFrameCount wanted = (AVAudioFrameCount)MIN(*totalFrames - firstOutputFrame, maximumFrames);
 
     AVAudioFormat *target = [[AVAudioFormat alloc] initWithCommonFormat:AVAudioPCMFormatInt16
         sampleRate:16000 channels:1 interleaved:YES];
     AVAudioConverter *converter = [[AVAudioConverter alloc] initFromFormat:file.processingFormat toFormat:target];
     AVAudioPCMBuffer *block = [[AVAudioPCMBuffer alloc] initWithPCMFormat:file.processingFormat frameCapacity:4096];
-    AVAudioPCMBuffer *output = [[AVAudioPCMBuffer alloc] initWithPCMFormat:target frameCapacity:maximumFrames + 1];
+    AVAudioPCMBuffer *output = [[AVAudioPCMBuffer alloc] initWithPCMFormat:target frameCapacity:wanted];
     if (!converter || !block || !output) return nil;
+    converter.primeMethod = AVAudioConverterPrimeMethod_None;
 
     __block bool failed = false;
     AVAudioConverterOutputStatus result = [converter convertToBuffer:output error:nil
         withInputFromBlock:^AVAudioBuffer *(AVAudioPacketCount requested, AVAudioConverterInputStatus *next) {
             AVAudioFramePosition remaining = file.length - file.framePosition;
             if (remaining <= 0) { *next = AVAudioConverterInputStatus_EndOfStream; return nil; }
-            // The request asks for at most a two-minute window; the seek above is where it starts.
             AVAudioFrameCount count = (AVAudioFrameCount)MIN(remaining, MIN(requested, block.frameCapacity));
             if (![file readIntoBuffer:block frameCount:count error:nil]) failed = true;
             if (failed || block.frameLength == 0) { *next = AVAudioConverterInputStatus_EndOfStream; return nil; }
             *next = AVAudioConverterInputStatus_HaveData;
             return block;
         }];
-    if (failed || result == AVAudioConverterOutputStatus_Error || output.frameLength == 0) return nil;
-    if (output.frameLength > maximumFrames) { *status = AppleTooLarge; return nil; }
+    if (failed || result == AVAudioConverterOutputStatus_Error || output.frameLength != wanted) return nil;
 
     uint32_t bytes = output.frameLength * sizeof(int16_t);
     struct WaveHeader {
@@ -245,7 +235,7 @@ static NSString *activeRecordingFilename(sqlite3 *database, NSString *directory,
 }
 
 static void readRecording(sqlite3 *database, NSString *directory, NSString *identifier,
-                          bool transcribe, double startSeconds, void *context, YonderAppleReply reply) {
+                          bool transcribe, bool streaming, double startSeconds, void *context, YonderAppleReply reply) {
     NSString *name = activeRecordingFilename(database, directory, identifier);
     if (!name) {
         reply(context, AppleNotFound, nullptr, 0);
@@ -260,13 +250,22 @@ static void readRecording(sqlite3 *database, NSString *directory, NSString *iden
     NSData *contents = YonderReadAttachment(fd, name, &status);
     close(fd);
     NSString *extension = name.pathExtension.lowercaseString;
-    if (contents && transcribe) contents = transcriptionWave(contents, extension, startSeconds, &status);
+    NSString *outName = transcribe ? @"recording.wav" : name;
+    if (contents && transcribe) {
+        uint8_t digest[CC_SHA256_DIGEST_LENGTH];
+        if (streaming) CC_SHA256(contents.bytes, (CC_LONG)contents.length, digest);
+        int64_t totalFrames = 0;
+        contents = transcriptionWave(contents, extension, startSeconds, &totalFrames, &status);
+        if (contents && streaming) {
+            outName = [NSString stringWithFormat:@"recording-%@-%lld.wav", YonderHashHex(digest), (long long)totalFrames];
+        }
+    }
     if (contents && ![name isEqualToString:activeRecordingFilename(database, directory, identifier)]) {
         contents = nil;
         status = AppleNotFound;
     }
     NSString *mime = [extension isEqualToString:@"qta"] ? @"audio/quicktime" : @"audio/mp4";
-    if (contents) YonderReplyAttachment(context, reply, transcribe ? @"recording.wav" : name,
+    if (contents) YonderReplyAttachment(context, reply, outName,
         transcribe ? @"audio/wav" : mime, contents);
     else reply(context, status, nullptr, 0);
 }
@@ -283,7 +282,7 @@ extern "C" void yonder_voice_memos_execute(int32_t operation, const char *argume
             if (database.status == ApplePermissionDenied) permission.store(AppleDenied);
             reply(context, database.status, nullptr, 0);
         } else if (operation == 1 || operation == 2) {
-            readRecording(database.connection, directory, args[@"id"], operation == 2,
+            readRecording(database.connection, directory, args[@"id"], operation == 2, [args[@"streamingPcm"] boolValue],
                           [args[@"startMs"] doubleValue] / 1000.0, context, reply);
         } else if (operation == 0) listRecordings(database.connection, directory, args, context, reply);
         else reply(context, AppleInvalidInput, nullptr, 0);

@@ -4,9 +4,23 @@ export const voiceMicrophone = { echoCancellation: true, noiseSuppression: true,
 // The worklet averages each source interval into 16 kHz samples and emits 100 ms PCM frames.
 export const voiceWorklet = `
 class VoiceProcessor extends AudioWorkletProcessor {
-  constructor() { super(); this.sum = 0; this.weight = 0; this.frame = new Int16Array(1600); this.index = 0; this.stopped = false; this.port.onmessage = () => { if (this.stopped) return; this.stopped = true; if (this.index) this.port.postMessage(this.frame.buffer.slice(0, this.index * 2)); this.port.postMessage("flushed"); }; }
+  constructor() {
+    super();
+    this.sum = 0; this.weight = 0; this.frame = new Int16Array(1600); this.index = 0;
+    this.stopped = false; this.paused = false;
+    this.port.onmessage = ({ data } = {}) => {
+      if (this.stopped) return;
+      if (data === "resume") { this.paused = false; return; }
+      if (this.index) this.port.postMessage(this.frame.buffer.slice(0, this.index * 2));
+      this.index = 0; this.sum = 0; this.weight = 0;
+      if (data === "pause") this.paused = true;
+      else this.stopped = true;
+      this.port.postMessage("flushed");
+    };
+  }
   process(inputs) {
     if (this.stopped) return false;
+    if (this.paused) return true;
     const channels = inputs[0];
     if (!channels || !channels.length) return true;
     for (let i = 0; i < channels[0].length; i++) {

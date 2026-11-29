@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { devices, expect, type Page, test } from "@playwright/test";
-import type { MeetingLiveCurrent, MeetingLiveSource } from "@yonder/protocol";
+import type { MeetingLiveCurrent, MeetingLiveSource, Message } from "@yonder/protocol";
 import { conversation, isolateChat, message } from "./chat-fixture.ts";
 
 /**
@@ -83,8 +83,8 @@ const chatLines = [
 ];
 
 /** Serve the live protocol endpoints, the scene photo bytes and the fixture chat. */
-async function stageScene(page: Page, live: MeetingLiveCurrent | null) {
-	await isolateChat(page, { items: chatLines });
+async function stageScene(page: Page, live: MeetingLiveCurrent | null, items: Message[] = chatLines) {
+	await isolateChat(page, { items });
 	// Playwright matches the most recently registered route first, so the generic one is registered before it.
 	await page.route("**/v1/meetings/**", (route) => route.fulfill({ json: { items: [] } }));
 	await page.route("**/v1/meetings/live/current", (route) => route.fulfill({ json: { live } }));
@@ -202,6 +202,33 @@ for (const size of sizes) {
 			});
 		});
 
+		test("long capsule label truncates clear of the Bot header", async ({ page }, info) => {
+			// Exercise the narrow end of the wide layout, where the list still occupies a separate column.
+			if (size.name === "1280") await page.setViewportSize({ width: 1024, height: size.viewport.height });
+			const deviceName = "一台名字特别特别长的录音设备".repeat(12);
+			await stageScene(
+				page,
+				scene({
+					sources: sources.map((source) => (source.role === "primary_audio" ? { ...source, deviceName } : source)),
+				}),
+			);
+			await page.goto(`/messages/${conversation.id}`);
+			const capsule = page.locator(".meeting-capsule");
+			const caption = capsule.locator(".meeting-capsule-caption");
+			const avatar = page.locator("[data-chat-agent-avatar]");
+			const name = page.locator("[data-chat-agent-name]");
+			const action = page.locator("[data-floating-frame-trailing]");
+			await expect(caption).toContainText(deviceName);
+			await expect(caption).toHaveCSS("text-overflow", "ellipsis");
+			expect(await caption.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+			const capsuleBox = await capsule.boundingBox();
+			for (const reserved of [avatar, name, action]) {
+				await expect(reserved).toBeVisible();
+				expect(apart(capsuleBox, await reserved.boundingBox())).toBe(true);
+			}
+			await page.screenshot({ path: info.outputPath("long-label.png"), animations: "disabled", scale: "css" });
+		});
+
 		test("capsule follows to the tasks tab", async ({ page }, info) => {
 			await stageScene(page, scene());
 			await page.goto(`/messages/${conversation.id}`);
@@ -236,6 +263,94 @@ for (const size of sizes) {
 		});
 	});
 }
+
+test("desktop live capsule clips a long caption while the layout resizes", async ({ page }, info) => {
+	await stageScene(page, null, [
+		...Array.from({ length: 16 }, (_, index) => ({
+			...message(`history-${index}`, "调整窗口大小时保持最新消息可见。", index % 2 === 0),
+			createdAt: new Date(start - (16 - index) * 60_000).toISOString(),
+		})),
+		...chatLines,
+	]);
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await page.setViewportSize({ width: 1280, height: 820 });
+	await page.addInitScript(
+		({ ownerId, conversationId }) => {
+			// Display an active recorder without starting capture, loading audio, or asking for ASR.
+			const id = "capsule-layout";
+			const recording = {
+				id,
+				ownerId,
+				conversationId,
+				state: "recording",
+				durationMs: 12000,
+				segments: [],
+			};
+			Object.assign(window, {
+				__TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
+				__TAURI_INTERNALS__: {
+					metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
+					transformCallback: () => 1,
+					unregisterCallback() {},
+					invoke: async (command: string) => {
+						if (command === "get_desktop_refresh_token") return id;
+						if (command === "plugin:meeting-recorder|set_owner" || command === "plugin:meeting-recorder|get_state")
+							return { supported: true, activeId: id, recordings: [recording] };
+						return null;
+					},
+				},
+			});
+		},
+		{ ownerId: conversation.members[0].memberId, conversationId: conversation.id },
+	);
+	await page.goto(`/messages/${conversation.id}`);
+	await page.getByRole("button", { name: "收起录音" }).click();
+	const capsule = page.locator(".meeting-capsule");
+	const caption = capsule.locator(".meeting-capsule-caption");
+	const avatar = page.locator("[data-chat-agent-avatar]");
+	const action = page.locator("[data-floating-frame-trailing]");
+	const inHeader = async () => {
+		const [status, identity] = await Promise.all([capsule.boundingBox(), avatar.boundingBox()]);
+		return Boolean(status && identity && Math.abs(status.y - identity.y) < identity.height);
+	};
+	const longLabel = "长文本省略号检查".repeat(30);
+	for (const width of [1280, 1100, 1024, 800, 520, 1024]) {
+		await page.setViewportSize({ width, height: 820 });
+		await expect.poll(inHeader).toBe(width >= 1024);
+		await caption.evaluate((element, text) => {
+			element.textContent = text;
+		}, longLabel);
+		await expect(caption).toHaveCSS("text-overflow", "ellipsis");
+		await expect
+			.poll(() => caption.evaluate((element) => element.scrollWidth > element.clientWidth && element.clientWidth > 0), {
+				message: `caption width at ${width}px`,
+			})
+			.toBe(true);
+		await expect(capsule.getByRole("status", { name: "录制时长" })).toHaveText("00:00:12");
+		await expect(capsule.getByRole("button", { name: "结束录音" })).toBeVisible();
+		const capsuleBox = await capsule.boundingBox();
+		for (const reserved of [avatar, action]) {
+			await expect(reserved).toBeVisible();
+			expect(apart(capsuleBox, await reserved.boundingBox())).toBe(true);
+		}
+		if (width === 1024 || width === 520)
+			await page.screenshot({ path: info.outputPath(`active-desktop-${width}.png`), animations: "disabled" });
+	}
+	const splitter = page.getByRole("separator", { name: "拖动调整列表宽度" });
+	for (let step = 0; step < 4; step++) await splitter.press("Shift+ArrowRight");
+	await expect.poll(inHeader).toBe(false);
+	const capsuleBox = await capsule.boundingBox();
+	const composerBox = await page.locator(".composer-box").boundingBox();
+	const scroll = page.locator("[data-conversation-scroll]");
+	await scroll.evaluate((element) => {
+		element.scrollTop = element.scrollHeight;
+	});
+	const newestBox = await page.locator(".message-bubble").filter({ hasText: "已记，第 3 页" }).boundingBox();
+	expect(apart(capsuleBox, composerBox)).toBe(true);
+	expect(apart(capsuleBox, newestBox)).toBe(true);
+	await page.screenshot({ path: info.outputPath("active-desktop-narrow-pane.png"), animations: "disabled" });
+});
+
 test.describe("iPhone 13 preview", () => {
 	test.use({ ...iphone, reducedMotion: "reduce" });
 

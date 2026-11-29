@@ -78,6 +78,7 @@ export interface AppShellProps {
 const DETAIL_WIDTH = 400;
 const DETAIL_MIN = 300;
 const WORKSPACE_MIN = 360;
+const FLOATING_STATUS_HEADER_MIN = 560;
 
 /**
  * Host chrome stays stable while the same list and detail surfaces reflow into covering layers.
@@ -129,11 +130,6 @@ function AppShellBody({
 	const mainBotOpen = phone && Boolean(tab.mobileBot?.active);
 	const [dockHeight, setDockHeight] = useState(0);
 	const nativeComposer = useChromeSize("--native-dock-height", !phone && Boolean(composer), setDockHeight);
-	// The floating layer is measured into a variable so the message list and the jump-to-latest
-	// button can leave room for it. `useChromeSize` writes to the measured element's parent, the
-	// content row that holds every page. On a wide window the layer sits in the header row, so
-	// nothing at the bottom needs to make room and the variable is left unset.
-	const floatingLayer = useChromeSize("--floating-status-height", !wide, undefined, true);
 	const covering = !wide && detailOpen;
 	const sideOpen = Boolean(side?.expanded);
 	const inlineSide = desktop && pane.available >= DETAIL_MIN + WORKSPACE_MIN && (!meOpen || wide);
@@ -144,6 +140,11 @@ function AppShellBody({
 	const sideWidth = Math.min(preferredSideWidth, pane.available - WORKSPACE_MIN);
 	const foldedList = wide && sideOpen && inlineSide && pane.available - sideWidth - pane.width < WORKSPACE_MIN;
 	const listCollapsed = wide && pane.collapsed && !(inlineSide && sideOpen);
+	const statusStartInset = wide && list && !foldedList && !listCollapsed ? pane.width : 0;
+	const statusWidth = pane.available - statusStartInset - (sideOpen && inlineSide ? sideWidth : 0);
+	const statusInHeader = wide && statusWidth >= FLOATING_STATUS_HEADER_MIN;
+	// A capsule above the composer reserves space for the newest message and jump-to-latest button.
+	const floatingLayer = useChromeSize("--floating-status-height", !statusInHeader, undefined, true);
 	const desktopSettingsOpen = desktop && meOpen && Boolean(me);
 	const overDock =
 		!meOpen && !sideCover && (phone || (Boolean(composer) && (wide ? !listCollapsed : detailOpen || !list)));
@@ -378,7 +379,12 @@ function AppShellBody({
 								className="absolute inset-0 z-30 cursor-col-resize bg-transparent"
 							/>
 						) : null}
-						<FloatingLayerHost wide={wide} bottom={floatingBottom} containerRef={floatingLayer} />
+						<FloatingLayerHost
+							inHeader={statusInHeader}
+							startInset={statusStartInset}
+							bottom={floatingBottom}
+							containerRef={floatingLayer}
+						/>
 					</div>
 					{side ? (
 						<div

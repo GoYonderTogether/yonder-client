@@ -2,6 +2,7 @@ use crate::{
     capture::Capture,
     model::{now_ms, resume_deadline, valid_key, RecorderInputs, RecorderState, Recording},
     persistence::Store,
+    preview_pcm::PreviewPcm,
 };
 use std::path::PathBuf;
 use std::sync::{atomic::Ordering, mpsc};
@@ -17,6 +18,7 @@ enum Action {
     ListInputs(String, String),
     SetInput(String, String, String),
     Audio(String, String, usize),
+    PreviewAudio(String, String, String, bool),
     Finish,
     InterruptForRestart(bool),
     Active,
@@ -44,11 +46,13 @@ struct Active {
     last_audio: Duration,
     audio_level: f32,
     paused: bool,
+    preview: Option<PreviewPcm>,
 }
 struct Worker {
     store: Store,
     owner: Option<String>,
     active: Option<Active>,
+    preview_tail: Option<(String, PreviewPcm)>,
     restart: Option<Restart>,
     on_active: Box<dyn Fn(bool) + Send>,
 }
@@ -59,19 +63,45 @@ enum Restart {
 }
 
 impl Active {
+    fn append_samples(&mut self, samples: Vec<i16>) {
+        push_preview(
+            &self.recording,
+            self.pending.len(),
+            &mut self.preview,
+            &samples,
+        );
+        self.pending.extend(samples);
+    }
+
     fn replace_capture(&mut self, replacement: Capture) {
         let Capture {
             stream, receiver, ..
         } = std::mem::replace(&mut self.capture, replacement);
         drop(stream);
         while let Ok((samples, _)) = receiver.try_recv() {
-            self.pending.extend(samples);
+            self.append_samples(samples);
         }
         self.audio_level = 0.0;
         self.last_audio = crate::capture_clock::now();
         if !self.paused {
             self.capture.accept_samples();
         }
+    }
+}
+
+fn push_preview(
+    recording: &Recording,
+    pending: usize,
+    preview: &mut Option<PreviewPcm>,
+    samples: &[i16],
+) {
+    if let Some(preview) = preview {
+        let rate = recording.sample_rate as usize;
+        let channels = recording.channels as usize;
+        let remaining = (rate * recording.remaining_ms() as usize).div_ceil(1000) * channels;
+        let count = samples.len().min(remaining.saturating_sub(pending));
+        let start_ms = recording.saved_duration_ms + (pending * 1000 / rate / channels) as u64;
+        preview.push(start_ms as u32, &samples[..count]);
     }
 }
 
@@ -115,6 +145,7 @@ impl DesktopRecorder {
                     store,
                     owner: None,
                     active: None,
+                    preview_tail: None,
                     restart: None,
                     on_active: Box::new(listener),
                 };
@@ -220,6 +251,18 @@ impl DesktopRecorder {
             _ => unreachable!(),
         }
     }
+    pub fn read_preview_audio(
+        &self,
+        owner: String,
+        id: String,
+        reader: String,
+        release: bool,
+    ) -> Result<Vec<u8>, String> {
+        match self.request(Action::PreviewAudio(owner, id, reader, release))? {
+            Reply::Audio(bytes) => Ok(bytes),
+            _ => unreachable!(),
+        }
+    }
 }
 
 impl Worker {
@@ -280,6 +323,7 @@ impl Worker {
                 }
                 if self.owner != owner {
                     self.finish(None)?;
+                    self.preview_tail = None;
                     self.owner = owner;
                 }
             }
@@ -304,6 +348,9 @@ impl Worker {
                     self.store.finish(&mut recording, Some(error.clone()))?;
                     return Err(error);
                 }
+                let preview = (recording.transport_mode.as_deref() == Some("live")).then(|| {
+                    PreviewPcm::new(String::new(), (recording.sample_rate, recording.channels))
+                });
                 self.active = Some(Active {
                     capture,
                     recording,
@@ -311,6 +358,7 @@ impl Worker {
                     last_audio: crate::capture_clock::now(),
                     audio_level: 0.0,
                     paused: false,
+                    preview,
                 });
                 (self.on_active)(true);
             }
@@ -339,7 +387,7 @@ impl Worker {
                     .ok_or("meeting_not_recording")?;
                 active.capture.pause()?;
                 while let Ok((samples, _)) = active.capture.receiver.try_recv() {
-                    active.pending.extend(samples);
+                    active.append_samples(samples);
                 }
                 flush_pending(
                     &self.store,
@@ -392,6 +440,54 @@ impl Worker {
             Action::Audio(owner, id, index) => {
                 self.authorize(&owner)?;
                 return self.store.read_audio(&owner, &id, index).map(Reply::Audio);
+            }
+            Action::PreviewAudio(owner, id, reader, release) => {
+                self.authorize(&owner)?;
+                if let Some((recording, preview)) = &mut self.preview_tail {
+                    if recording == &id && preview.reader() == reader {
+                        if !release {
+                            return Ok(Reply::Audio(preview.take()));
+                        }
+                        self.preview_tail = None;
+                        return Ok(Reply::Audio(Vec::new()));
+                    }
+                }
+                let active = self.active.as_mut().filter(|item| {
+                    item.recording.id == id
+                        && item.recording.transport_mode.as_deref() == Some("live")
+                });
+                let Some(active) = active else {
+                    return Ok(Reply::Audio(Vec::new()));
+                };
+                if release {
+                    if active
+                        .preview
+                        .as_ref()
+                        .is_some_and(|preview| preview.reader() == reader)
+                    {
+                        active.preview = None;
+                    }
+                    return Ok(Reply::Audio(Vec::new()));
+                }
+                match &mut active.preview {
+                    Some(preview) if preview.reader() == reader => {
+                        return Ok(Reply::Audio(preview.take()))
+                    }
+                    _ if active.paused => return Ok(Reply::Audio(Vec::new())),
+                    Some(preview) if preview.reader().is_empty() => preview.bind(reader),
+                    _ => {
+                        active.preview = Some(PreviewPcm::new(
+                            reader,
+                            (active.recording.sample_rate, active.recording.channels),
+                        ));
+                    }
+                }
+                return Ok(Reply::Audio(
+                    active
+                        .preview
+                        .as_mut()
+                        .map_or_else(Vec::new, PreviewPcm::take),
+                ));
             }
             Action::Finish => self.finish(None)?,
             Action::InterruptForRestart(restore) => {
@@ -458,6 +554,8 @@ impl Worker {
         let recording = self
             .store
             .reopen_with_input(owner, id, Some(capture.input_id.clone()))?;
+        let preview = (recording.transport_mode.as_deref() == Some("live"))
+            .then(|| PreviewPcm::new(String::new(), format));
         capture.accept_samples();
         self.active = Some(Active {
             capture,
@@ -466,6 +564,7 @@ impl Worker {
             last_audio: crate::capture_clock::now(),
             audio_level: 0.0,
             paused: false,
+            preview,
         });
         (self.on_active)(true);
         Ok(())
@@ -522,7 +621,7 @@ impl Worker {
                 .max()
                 .unwrap_or(0) as f32
                 / 32768.0;
-            active.pending.extend(samples);
+            active.append_samples(samples);
             active.last_audio = received_at;
         }
         if crate::capture_clock::now().saturating_sub(active.last_audio) > Duration::from_secs(5) {
@@ -551,9 +650,19 @@ impl Worker {
         (self.on_active)(false);
         if error.as_deref() != Some("meeting_audio_capture_interrupted") {
             while let Ok((samples, _)) = receiver.try_recv() {
+                push_preview(
+                    &active.recording,
+                    active.pending.len(),
+                    &mut active.preview,
+                    &samples,
+                );
                 active.pending.extend(samples);
             }
         }
+        self.preview_tail = active
+            .preview
+            .filter(|reader| !reader.reader().is_empty())
+            .map(|reader| (active.recording.id.clone(), reader));
         if !active.pending.is_empty() {
             if let Err(failure) = flush_pending(
                 &self.store,

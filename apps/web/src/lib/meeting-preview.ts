@@ -1,0 +1,221 @@
+import { startVoiceTranscript, type VoiceSentence } from "./voice-transcript.ts";
+
+const POLL_MS = 80;
+const RETRY_MS = 1_000;
+const CLOCK_TOLERANCE_MS = 5;
+const PCM_BYTES_PER_MS = 32;
+const RETAINED_BYTES = PCM_BYTES_PER_MS * 30_000;
+const UNACKNOWLEDGED_MS = 5_000;
+const STOP_DRAIN_MS = 1_800;
+
+type Frame = { startMs: number; pcm: ArrayBuffer };
+type Connection = {
+	stream: ReturnType<typeof startVoiceTranscript>;
+	nextMs: number;
+	throughMs: number;
+	ready: boolean;
+};
+
+const endMs = (frame: Frame) => frame.startMs + frame.pcm.byteLength / PCM_BYTES_PER_MS;
+
+function audioPacket(packet: Uint8Array): Frame | undefined {
+	if (packet.byteLength <= 4 || packet.byteLength % 2 || packet.byteLength > 64 * 1024 + 4) return;
+	const startMs = new DataView(packet.buffer, packet.byteOffset, 4).getUint32(0, true);
+	return { startMs, pcm: packet.slice(4).buffer };
+}
+
+/** Moves live microphone data only. Closing this reader never touches the durable audio queue. */
+export function readMeetingPreview({
+	read,
+	release,
+	meetingId,
+	open,
+	onSentence,
+	onError,
+}: {
+	read: () => Promise<Uint8Array>;
+	release: () => Promise<unknown>;
+	meetingId: () => string | undefined;
+	open: (id: string) => WebSocket;
+	onSentence: (session: number, sentence: VoiceSentence) => void;
+	onError: (failed: boolean) => void;
+}) {
+	let stopped = false;
+	let timer: ReturnType<typeof setTimeout>;
+	let connection: Connection | undefined;
+	let pending: Promise<Uint8Array> | undefined;
+	let lastEnd: number | undefined;
+	let firstStart: number | undefined;
+	let boundMeeting: string | undefined;
+	let durableThroughMs = 0;
+	let retryAt = 0;
+	let session = 0;
+	let gap = false;
+	let retainedBytes = 0;
+	const retained: Frame[] = [];
+
+	function forgetOldFrames() {
+		while (retained[0] && (endMs(retained[0]) <= durableThroughMs || retainedBytes > RETAINED_BYTES)) {
+			retainedBytes -= retained.shift()?.pcm.byteLength ?? 0;
+		}
+	}
+
+	function connectionLost() {
+		const peer = connection;
+		connection = undefined;
+		peer?.stream.stop();
+		retryAt = performance.now() + RETRY_MS;
+		if (!stopped) onError(true);
+	}
+
+	function retain(frame: Frame) {
+		if (lastEnd !== undefined && Math.abs(frame.startMs - lastEnd) <= CLOCK_TOLERANCE_MS) frame.startMs = lastEnd;
+		else if (lastEnd !== undefined) {
+			gap = true;
+			connectionLost();
+			retained.length = 0;
+			retainedBytes = 0;
+		}
+		firstStart ??= frame.startMs;
+		lastEnd = endMs(frame);
+		retained.push(frame);
+		retainedBytes += frame.pcm.byteLength;
+		forgetOldFrames();
+	}
+
+	function sendAvailable(peer: Connection) {
+		if (!peer.ready) return false;
+		for (const frame of retained) {
+			const end = endMs(frame);
+			if (end <= peer.nextMs) continue;
+			if (frame.startMs - peer.nextMs > CLOCK_TOLERANCE_MS) {
+				connectionLost();
+				return false;
+			}
+			if (end - peer.throughMs > UNACKNOWLEDGED_MS) return false;
+			const skip = Math.max(0, Math.round(((peer.nextMs - frame.startMs) * PCM_BYTES_PER_MS) / 2) * 2);
+			if (skip >= frame.pcm.byteLength) continue;
+			peer.stream.frame(skip ? frame.pcm.slice(skip) : frame.pcm);
+			peer.nextMs = end;
+		}
+		return true;
+	}
+
+	function connect(id: string, startMs: number) {
+		const generation = ++session;
+		const stream = startVoiceTranscript(
+			() => open(id),
+			() => {},
+			{
+				startMs,
+				onPosition(kind, position) {
+					if (connection !== peer) return;
+					if (position.durableThroughMs !== undefined) {
+						durableThroughMs = Math.max(durableThroughMs, position.durableThroughMs);
+						forgetOldFrames();
+					}
+					if (kind === "ready") {
+						peer.ready = true;
+						peer.nextMs = position.startMs ?? startMs;
+						peer.throughMs = peer.nextMs;
+					}
+					if (position.throughMs !== undefined) peer.throughMs = Math.max(peer.throughMs, position.throughMs);
+				},
+				onSentence(sentence) {
+					if (connection !== peer || (stopped && !sentence.final)) return;
+					if (!stopped) onError(gap);
+					onSentence(generation, sentence);
+				},
+			},
+		);
+		const peer = { stream, nextMs: startMs, throughMs: startMs, ready: false };
+		connection = peer;
+		void stream.result.then(() => {
+			if (connection === peer) connectionLost();
+		});
+	}
+
+	function connectFromRetained(id: string) {
+		const first = retained[0];
+		if (!first) return;
+		if (first.startMs > Math.max(durableThroughMs, firstStart ?? 0) + CLOCK_TOLERANCE_MS) {
+			gap = true;
+			if (!stopped) onError(true);
+		}
+		connect(id, Math.floor(Math.max(durableThroughMs, first.startMs)));
+	}
+
+	async function tick() {
+		if (stopped) return;
+		try {
+			pending = read();
+			const packet = await pending;
+			if (stopped) return;
+			pending = undefined;
+			const frame = audioPacket(packet);
+			if (frame) retain(frame);
+			const id = meetingId();
+			if (id) boundMeeting = id;
+			if (!connection && id && performance.now() >= retryAt) connectFromRetained(id);
+			if (connection) sendAvailable(connection);
+		} catch {
+			if (stopped) return;
+			connectionLost();
+		}
+		if (!stopped) timer = setTimeout(tick, POLL_MS);
+	}
+
+	void tick();
+	return async (finish: boolean, drain = false) => {
+		stopped = true;
+		clearTimeout(timer);
+		try {
+			if (!finish) return;
+			const stopBy = performance.now() + STOP_DRAIN_MS;
+			const id = meetingId() ?? boundMeeting;
+			if (drain) {
+				const inFlight = pending && audioPacket(await pending);
+				if (inFlight) retain(inFlight);
+				for (let count = 0; count < 40; count++) {
+					const frame = audioPacket(await read());
+					if (!frame) break;
+					retain(frame);
+				}
+			}
+			if (!connection && drain && id) connectFromRetained(id);
+			while (connection) {
+				const peer = connection;
+				if (sendAvailable(peer)) {
+					await peer.stream.finish();
+					if (connection === peer) connection = undefined;
+					break;
+				}
+				if (performance.now() >= stopBy) break;
+				await new Promise<void>((resolve) => setTimeout(resolve, POLL_MS));
+			}
+		} catch {
+			// The original recording can still be finalized if the preview reader failed.
+		} finally {
+			connection?.stream.stop();
+			connection = undefined;
+			retained.length = 0;
+			await release().catch(() => {});
+		}
+	};
+}
+
+export function mergeMeetingPreview(durable: string, sentences: readonly VoiceSentence[]): string {
+	const formatTime = (ms: number) => new Date(ms).toISOString().slice(11, 23);
+	const lines = new Set(durable.split("\n").filter(Boolean));
+	for (const sentence of sentences) {
+		const text = sentence.text.trim();
+		if (!text) continue;
+		const { startMs, endMs } = sentence;
+		const line =
+			startMs !== undefined && endMs !== undefined && startMs >= 0 && endMs >= startMs && endMs <= 7_200_000
+				? `${formatTime(startMs)}–${formatTime(endMs)} 归属待确认：${text}`
+				: text;
+		lines.add(line);
+	}
+	return [...lines].join("\n");
+}

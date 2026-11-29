@@ -12,6 +12,7 @@ import {
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { pcm16WavDurationMs } from "../lib/browser-meeting-wav.ts";
 import { isImageFile, type PreparedImage, prepareImage } from "../lib/prepare-image.ts";
+import { replayVoice, savedVoicePcm } from "../lib/replay-voice.ts";
 import {
 	boundMemberIds,
 	boundSkillIds,
@@ -303,10 +304,9 @@ export function useChatDraft(
 				if (interrupted()) return;
 				let transcript = file.voiceTranscript;
 				if (transcript === null) {
-					const audio = new File([file.blob], file.name, { type: file.mimeType });
-					const result = await api.transcribeAudio(audio, controller.signal);
+					const pcm = await savedVoicePcm(file.blob);
+					const recognized = await replayVoice(pcm, api.openVoiceSocket, controller.signal);
 					if (cacheGeneration !== chatCacheGeneration()) return;
-					const recognized = result.text.trim();
 					transcript = recognized;
 					const saveTranscript = (value = empty()): Draft => ({
 						...value,

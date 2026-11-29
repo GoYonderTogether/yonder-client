@@ -31,3 +31,18 @@ export async function readMeetingAudio(
 	});
 	return bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
 }
+
+export async function readMeetingPreviewAudio(
+	ownerId: string,
+	recordingId: string,
+	readerId: string,
+	release = false,
+): Promise<Uint8Array> {
+	const bytes = await invokeMeetingRecorder<ArrayBuffer | number[] | Uint8Array>("read_preview_audio", {
+		ownerId,
+		recordingId,
+		readerId,
+		release,
+	});
+	return bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+}

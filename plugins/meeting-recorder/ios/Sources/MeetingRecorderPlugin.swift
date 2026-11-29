@@ -14,6 +14,12 @@ private struct StartArgs: Decodable {
 private struct StopArgs: Decodable { let ownerId: String; let recordingId: String }
 private struct InputArgs: Decodable { let ownerId: String; let recordingId: String; let inputId: String }
 private struct ReadArgs: Decodable { let ownerId: String; let recordingId: String; let segmentIndex: Int }
+private struct PreviewArgs: Decodable {
+  let ownerId: String
+  let recordingId: String
+  let readerId: String
+  let release: Bool
+}
 
 final class MeetingRecorderPlugin: Plugin {
   private let queue = DispatchQueue(label: "net.yonder.meeting-recorder")
@@ -22,6 +28,8 @@ final class MeetingRecorderPlugin: Plugin {
   private var engine: AVAudioEngine?
   private var active: MeetingRecording?
   private var pending = Data()
+  private var preview: PreviewPcm?
+  private var previewTail: (recordingId: String, pcm: PreviewPcm)?
   private var audioLevel: Float = 0
   private var paused = false
   private var inputId: String?
@@ -90,6 +98,7 @@ final class MeetingRecorderPlugin: Plugin {
     respond(invoke) {
       if args.ownerId != self.owner {
         try self.finish(state: "ended", reason: nil)
+        self.previewTail = nil
         if let next = args.ownerId { _ = try self.storage().list(owner: next, recover: true) }
         self.owner = args.ownerId
       }
@@ -246,6 +255,7 @@ final class MeetingRecorderPlugin: Plugin {
           owner: args.ownerId, title: args.title, rate: rate,
           conversationId: args.conversationId, separateSpeakers: args.separateSpeakers == true, transportMode: args.transportMode)
         self.active = record
+        self.preview = record.transportMode == "live" ? PreviewPcm(readerId: "") : nil
         self.audioLevel = 0
         try self.installCapture(engine, record: record, start: true)
         let result = try self.state(args.ownerId)
@@ -265,9 +275,12 @@ final class MeetingRecorderPlugin: Plugin {
     let format = node.outputFormat(forBus: 0)
     guard format.sampleRate > 0, format.channelCount > 0 else { throw RecorderFailure.invalidAudio }
     let pcm = try CapturePCM(format: format, rate: record.sampleRate)
+    let live = record.transportMode == "live"
+    let previewPcm = live && record.sampleRate != 16_000 ? try? CapturePCM(format: format, rate: 16_000) : nil
     self.engine = engine
     node.installTap(onBus: 0, bufferSize: 2048, format: format) { [weak recorder = self, weak engine] buffer, _ in
       let result = try? pcm.encode(buffer)
+      let liveBytes = live ? (record.sampleRate == 16_000 ? result?.bytes : (try? previewPcm?.encode(buffer))?.bytes) : nil
       recorder?.queue.async {
         guard let recorder = recorder, let engine = engine, recorder.engine === engine, !recorder.paused else { return }
         if let inputId = recorder.inputId, AVAudioSession.sharedInstance().currentRoute.inputs.first?.uid != inputId {
@@ -278,7 +291,7 @@ final class MeetingRecorderPlugin: Plugin {
           try? recorder.finish(state: "interrupted", reason: "unsupported_audio_format")
           return
         }
-        recorder.received(result.bytes, level: result.peak, id: record.id)
+        recorder.received(result.bytes, liveBytes: liveBytes, level: result.peak, id: record.id)
       }
     }
     if start {
@@ -300,10 +313,16 @@ final class MeetingRecorderPlugin: Plugin {
     try? session.setActive(false, options: .notifyOthersOnDeactivation)
   }
 
-  private func received(_ bytes: Data, level: Float, id: String) {
+  private func received(_ bytes: Data, liveBytes: Data?, level: Float, id: String) {
     guard var record = active, record.id == id, !paused else { return }
     audioLevel = level
-    pending.append(bytes.prefix(max(0, record.bytesFor(ms: record.remainingMs) - pending.count)))
+    let accepted = bytes.prefix(max(0, record.bytesFor(ms: record.remainingMs) - pending.count))
+    if let liveBytes = liveBytes, preview != nil {
+      let at = record.savedDurationMs + pending.count * 1000 / (record.sampleRate * 2)
+      let previewBytes = accepted.count == bytes.count ? liveBytes.count : accepted.count / 2 * 16_000 / record.sampleRate * 2
+      preview?.append(liveBytes.prefix(previewBytes), at: at)
+    }
+    pending.append(accepted)
     do {
       while record.remainingMs > 0 {
         let size = record.bytesFor(ms: min(4_000, record.remainingMs))
@@ -331,6 +350,8 @@ final class MeetingRecorderPlugin: Plugin {
     defer { deactivateAudio() }
     discardEngine()
     active = nil
+    if let preview = preview, !preview.readerId.isEmpty { previewTail = (record.id, preview) }
+    preview = nil
     paused = false
     let remaining = pending
     pending.removeAll()
@@ -412,6 +433,7 @@ final class MeetingRecorderPlugin: Plugin {
     record.endedAt = nil
     record.error = nil
     self.active = record
+    self.preview = record.transportMode == "live" ? PreviewPcm(readerId: "") : nil
     self.audioLevel = 0
     do {
       try installCapture(AVAudioEngine(), record: record, start: true)
@@ -422,6 +444,7 @@ final class MeetingRecorderPlugin: Plugin {
     } catch {
       discardEngine()
       active = nil
+      preview = nil
       throw error
     }
   }
@@ -463,6 +486,31 @@ final class MeetingRecorderPlugin: Plugin {
       _ = try self.requireOwner(args.ownerId)
       let bytes = try self.storage().read(owner: args.ownerId, id: args.recordingId, index: args.segmentIndex)
       return ["bytes": bytes.map { Int($0) }]
+    }
+  }
+
+  @objc func readPreviewAudio(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(PreviewArgs.self)
+    respond(invoke) {
+      _ = try self.requireOwner(args.ownerId)
+      if self.previewTail?.recordingId == args.recordingId, self.previewTail?.pcm.readerId == args.readerId {
+        if !args.release { return ["bytes": Array(self.previewTail?.pcm.take() ?? Data()).map(Int.init)] }
+        self.previewTail = nil
+        return ["bytes": []]
+      }
+      if args.release {
+        if self.preview?.readerId == args.readerId { self.preview = nil }
+        return ["bytes": []]
+      }
+      guard let active = self.active, active.id == args.recordingId, active.transportMode == "live" else {
+        return ["bytes": []]
+      }
+      if self.preview?.readerId != args.readerId {
+        if self.paused { return ["bytes": []] }
+        if self.preview?.readerId.isEmpty == true { self.preview?.readerId = args.readerId }
+        else { self.preview = PreviewPcm(readerId: args.readerId) }
+      }
+      return ["bytes": Array(self.preview?.take() ?? Data()).map(Int.init)]
     }
   }
 }

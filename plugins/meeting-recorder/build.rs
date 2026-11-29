@@ -10,6 +10,7 @@ fn main() {
         "set_input",
         "interrupt_for_restart",
         "read_audio",
+        "read_preview_audio",
         "configure_upload",
         "get_upload_jobs",
         "queue_upload",

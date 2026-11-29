@@ -71,6 +71,14 @@ test("resuming a persisted recording joins its idempotent cloud task and sends o
 	expect(f.api.finalizeLiveMeeting).not.toHaveBeenCalled();
 });
 
+test("live metadata can bind at the first captured samples before a durable WAV exists", async () => {
+	const f = setup({ segments: [], durationMs: 80, savedDurationMs: 0 });
+	f.api.startLiveMeeting.mockResolvedValueOnce(f.status(0));
+	expect(await syncMeetingLive(f)).toBe(false);
+	expect(f.api.startLiveMeeting).toHaveBeenCalledOnce();
+	expect(f.readAudio).not.toHaveBeenCalled();
+});
+
 test("normal recording sends no data before stop, then catches up and waits for local photos before sealing", async () => {
 	const f = setup({ transportMode: "record" });
 	expect(shouldSyncMeeting(f.recording, Date.now())).toBe(false);
@@ -233,7 +241,10 @@ test("turning off preview syncs the preference before the next audio upload and 
 		enabled = false;
 		return new Uint8Array([1, 2, 3]);
 	});
-	expect(await syncMeetingLive({ ...f, previewChoice: () => enabled })).toBe(true);
+	const awaitPreviewClose = vi.fn().mockResolvedValue(undefined);
+	expect(await syncMeetingLive({ ...f, awaitPreviewClose, previewChoice: () => enabled })).toBe(true);
+	expect(awaitPreviewClose).toHaveBeenCalledBefore(f.api.checkpointLiveMeeting);
+	expect(awaitPreviewClose).toHaveBeenCalledBefore(f.api.finalizeLiveMeeting);
 	expect(f.api.checkpointLiveMeeting).toHaveBeenCalledWith("cloud-meeting", "recording", f.signal, false);
 	expect(f.api.checkpointLiveMeeting).toHaveBeenCalledBefore(f.api.uploadLiveMeetingSegment);
 	expect(f.api.finalizeLiveMeeting).toHaveBeenCalledWith(

@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import type { MeetingLiveCurrent } from "@yonder/protocol";
 import { describe, expect, test } from "vitest";
 import { keys } from "../query/keys.ts";
-import { applyLiveItemAdded, applyLiveSources, applyLiveState } from "./live-scene-cache.ts";
+import { applyLiveCaption, applyLiveItemAdded, applyLiveSources, applyLiveState } from "./live-scene-cache.ts";
 
 function scene(overrides: Partial<MeetingLiveCurrent> = {}): MeetingLiveCurrent {
 	return {
@@ -82,7 +82,32 @@ describe("meeting.live.* cache writers", () => {
 		expect(live?.photos.map((photo) => photo.id)).toEqual(["p1", "p2"]);
 		expect(live?.clips.map((clip) => clip.id)).toEqual(["c1"]);
 		// Appended in the stored sentence form the reader parses, not a raw line.
-		expect(live?.transcript.split("\n").at(-1)).toBe("00:03.000–00:04.000 归属待确认：第二句。");
+		expect(live?.transcript.split("\n").at(-1)).toBe("00:00:03.000–00:00:04.000 归属待确认：第二句。");
+		client.clear();
+	});
+
+	test("a closing caption removes only its own connection and leaves other live sources intact", () => {
+		const client = new QueryClient();
+		const key = keys.meetings.liveScene();
+		client.setQueryData(key, scene());
+		const partial = {
+			meetingId: "mtg",
+			sourceId: "one",
+			streamId: "old",
+			sentenceId: 1,
+			text: "partial",
+			final: false,
+		};
+		applyLiveCaption(client, partial);
+		applyLiveCaption(client, { ...partial, sourceId: "two" });
+		applyLiveCaption(client, { ...partial, streamId: "new" });
+		applyLiveCaption(client, { ...partial, final: true, text: "" });
+		expect(client.getQueryData<MeetingLiveCurrent>(key)?.captions?.map((caption) => caption.streamId)).toEqual([
+			"old",
+			"new",
+		]);
+		applyLiveCaption(client, { ...partial, streamId: "new", final: true, text: "" });
+		expect(client.getQueryData<MeetingLiveCurrent>(key)?.captions?.map((caption) => caption.sourceId)).toEqual(["two"]);
 		client.clear();
 	});
 });

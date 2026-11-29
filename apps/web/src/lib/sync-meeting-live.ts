@@ -32,7 +32,9 @@ export function shouldSyncMeeting(recording: MeetingRecording, now: number, phot
 	return Boolean(
 		recording.conversationId &&
 			recording.transportMode &&
-			((recording.transportMode === "live" && recording.segments.length) || readyToSeal(recording, now, photoCount)),
+			((recording.transportMode === "live" &&
+				(recording.segments.length || (recording.state === "recording" && recording.durationMs > 0))) ||
+				readyToSeal(recording, now, photoCount)),
 	);
 }
 
@@ -56,6 +58,7 @@ export async function syncMeetingLive({
 	localPhotoCount = 0,
 	locality,
 	readAudio,
+	awaitPreviewClose,
 	drainPhotos,
 	signal,
 	assertOwner,
@@ -70,6 +73,7 @@ export async function syncMeetingLive({
 	localPhotoCount?: number;
 	locality?: string;
 	readAudio: (recordingId: string, index: number) => Promise<Uint8Array>;
+	awaitPreviewClose?: () => Promise<unknown> | undefined;
 	drainPhotos: (meetingId: string) => Promise<number>;
 	signal: AbortSignal;
 	assertOwner: () => void;
@@ -119,6 +123,9 @@ export async function syncMeetingLive({
 		const keepAlive =
 			syncCaptureState && recording.state === "recording" && Date.now() - status.lastClientSeenAt >= HEARTBEAT_MS;
 		if (nextState === status.captureState && updatePreview === undefined && !keepAlive) return;
+		if ((nextState !== status.captureState && nextState !== "recording") || updatePreview === false) {
+			await awaitPreviewClose?.();
+		}
 		assertCurrent();
 		status = await api.checkpointLiveMeeting(verifiedId, nextState, signal, updatePreview);
 		observe();
@@ -133,6 +140,8 @@ export async function syncMeetingLive({
 	if (!status.recording) return readyToSeal(recording, Date.now(), localPhotoCount);
 	if (recording.transportMode === "live") {
 		if (notifyInterruption && status.captureState !== "interrupted") {
+			await awaitPreviewClose?.();
+			assertCurrent();
 			status = await api.checkpointLiveMeeting(verifiedId, "interrupted", signal);
 			observe();
 		}
@@ -158,6 +167,7 @@ export async function syncMeetingLive({
 	assertCurrent();
 	const photoCount = await drainPhotos(verifiedId);
 	if (!segmentCount && !photoCount) return false;
+	await awaitPreviewClose?.();
 	assertCurrent();
 	const label = normalizeRecordingLocality(locality);
 	await api.finalizeLiveMeeting(

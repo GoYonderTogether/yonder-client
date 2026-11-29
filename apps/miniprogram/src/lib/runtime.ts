@@ -322,10 +322,6 @@ export function uploadAttachment(
 	});
 }
 
-export function transcribeAudio(filePath: string, signal: AbortSignal): Promise<{ text: string }> {
-	return client.request("/v1/audio/transcriptions", { raw: { bytes: localFile(filePath) }, signal });
-}
-
 export async function uploadAvatar(file: ChosenImage): Promise<MeResponse> {
 	const expected = generation;
 	const { bytes, contentType } = await readAvatar(file);

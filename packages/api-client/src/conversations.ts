@@ -27,11 +27,15 @@ export const conversationUnreadPath = (conversationId: string) =>
 /** Conversations, messages, attachments and voice: what the chat view reads and sends. */
 export function conversationEndpoints(client: ApiClient) {
 	return {
-		openVoiceSocket(): WebSocket {
+		openVoiceSocket(meeting?: { meetingId: string; sourceId?: string }): WebSocket {
 			if (!client.accessToken) throw new Error("Missing access token");
 			const url = new URL("/v1/audio/transcriptions/realtime", client.baseUrl || globalThis.location.origin);
 			url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
 			url.searchParams.set("token", client.accessToken);
+			if (meeting) {
+				url.searchParams.set("meetingId", meeting.meetingId);
+				if (meeting.sourceId) url.searchParams.set("sourceId", meeting.sourceId);
+			}
 			return new WebSocket(url);
 		},
 

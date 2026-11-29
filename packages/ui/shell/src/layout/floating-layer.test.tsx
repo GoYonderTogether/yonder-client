@@ -20,7 +20,7 @@ function Harness({ entries }: { entries: { id: string; priority: number }[] }) {
 					collapsed={<span data-dot-inner={id} />}
 				/>
 			))}
-			<FloatingLayerHost wide={wide} bottom="0px" />
+			<FloatingLayerHost inHeader={wide} startInset={320} bottom="0px" />
 		</FloatingLayerProvider>
 	);
 }
@@ -66,5 +66,5 @@ test("the container is anchored top-right wide and bottom-centre narrow", async 
 	expect(host()?.style.top).toBe("");
 	fireEvent.click(screen.getByRole("button", { name: "toggle" }));
 	expect(host()?.style.top).toBe("var(--spacing-3)");
-	expect(host()?.style.insetInlineEnd).toBe("calc(var(--control-md) + var(--spacing-3) * 2)");
+	expect(host()?.style.maxWidth).toContain("(100% - 320px) / 2");
 });
