@@ -32,7 +32,7 @@ export function onLocalFilesChanged(listener: (revokedConnectionId?: string) => 
 		grantListeners.delete(listener);
 	};
 }
-function changed(revokedConnectionId?: string) {
+export function notifyLocalFilesChanged(revokedConnectionId?: string) {
 	for (const listener of grantListeners) listener(revokedConnectionId);
 }
 
@@ -73,7 +73,7 @@ export async function resetLocalFiles(): Promise<void> {
 		localFilesSupported() ? invokeLocalFiles("local_files_reset") : Promise.resolve(),
 		...Array.from(appleContexts.values(), (context) => resetAppleConnectors(context).catch(() => {})),
 	]);
-	changed();
+	notifyLocalFilesChanged();
 }
 
 export function createLocalFilesAdapter(
@@ -113,12 +113,12 @@ export function createLocalFilesAdapter(
 				await invokeLocalFiles("local_files_activate", { context });
 				await invokeLocalFiles("local_files_authorize", { context, config });
 			}
-			changed();
+			notifyLocalFilesChanged();
 		},
 		async revoke(connectionId, connectorId) {
 			if (connectorId && isAppleConnector(connectorId)) await revokeAppleResourceGrant(context, connectionId);
 			else await invokeLocalFiles("local_files_revoke", { context, connectionId });
-			changed(connectionId);
+			notifyLocalFilesChanged(connectionId);
 		},
 		// Browser control's state comes from the device's own `bsk`, read for the connector page: the
 		// device is what knows whether it is installed, running and connected (browser.md §2).

@@ -140,6 +140,8 @@ export type {
 } from "./connectors/apple.ts";
 export type {
 	BrowserActAction,
+	BrowserAdditionalOperation,
+	BrowserCommandArgs,
 	BrowserConnectorOperation,
 	BrowserConnectorResult,
 	BrowserElement,
@@ -148,6 +150,17 @@ export type {
 	BrowserSessionAction,
 	BrowserSessionSummary,
 	BrowserSummary,
+	BrowserTabAction,
+} from "./connectors/browser.ts";
+export {
+	BROWSER_ADDITIONAL_OPERATIONS,
+	BROWSER_DIRECTIONS,
+	BROWSER_FEATURES,
+	BROWSER_TARGET_ACTIONS,
+	type BrowserDirection,
+	type BrowserFeature,
+	browserCommandFeature,
+	type ConnectorBrowserCapabilities,
 } from "./connectors/browser.ts";
 export type {
 	ConnectorCapabilities,

@@ -1,13 +1,14 @@
-import type { LocalFilesContext } from "./local-files.ts";
+import type { ConnectorCommand, ConnectorGrant, ConnectorInstance } from "@yonder/protocol";
+import { invokeLocalFiles, type LocalFilesContext } from "./local-files.ts";
+import { browserGrantMatches } from "./task-browser-connector.ts";
 
 /**
- * Browser control's native side, as the runtime sees it: commands go to `browser_execute`, and the
- * device runs them through `bsk` (specs/connectors/browser.md §4). A thin wrapper so the runtime
+ * Browser control's native side, as the runtime sees it: commands go to `task_browser_execute`, and the
+ * device runs them through the authorized task engine (specs/connectors/browser.md §4). A thin wrapper so the runtime
  * never imports Tauri directly (it must also load in a browser and in tests).
  */
 export async function executeBrowser<T>(context: LocalFilesContext, command: unknown): Promise<T> {
-	const { invoke } = await import("@tauri-apps/api/core");
-	return invoke<T>("browser_execute", { context, command });
+	return invokeLocalFiles<T>("task_browser_execute", { context, command });
 }
 
 /**
@@ -15,11 +16,10 @@ export async function executeBrowser<T>(context: LocalFilesContext, command: unk
  * child it started is killed at its own deadline. Safe to repeat and a no-op once the call answered.
  */
 export async function cancelBrowser(commandId: string): Promise<void> {
-	const { invoke } = await import("@tauri-apps/api/core");
-	await invoke("browser_cancel", { commandId });
+	await invokeLocalFiles("task_browser_cancel", { commandId });
 }
 
-/** The five browser operations; the runtime routes them to `executeBrowser` and nothing else. */
+/** Browser operations; the runtime routes them to `executeBrowser` and nothing else. */
 export function isBrowserCommand(operation: string): boolean {
 	return operation.startsWith("browser_");
 }
@@ -32,39 +32,22 @@ export function browserActivityKey(operation: string): string {
 /**
  * Whether a dispatched browser command may run here: it names a `computer-control` device grant that
  * still carries `browser`, for this device, holding the current revision, not revoked, and — when the
- * grant was written by this runtime — already recorded. A second look in front of `browser_execute`,
+ * grant was written by this runtime — already recorded. A second look in front of `task_browser_execute`,
  * which re-checks the stored grant (browser.md §3).
  */
 export function browserEligible(
-	command: {
-		connectionId: string;
-		deviceId: string;
-		connectorId: string;
-		scope: string;
-		capabilities: { browser?: boolean };
-		revision: number;
-	},
+	command: ConnectorCommand,
 	state: {
 		deviceId: string;
 		revoked: ReadonlySet<string>;
-		written: ReadonlySet<string>;
-		granted: readonly { id: string; revision: number; connectorId: string; capabilities: { browser?: boolean } }[];
+		written: ReadonlyMap<string, ConnectorGrant>;
+		granted: readonly ConnectorInstance[];
 	},
 ): boolean {
 	const id = command.connectionId;
 	return (
 		command.deviceId === state.deviceId &&
-		command.connectorId === "computer-control" &&
-		command.scope === "device" &&
-		command.capabilities.browser === true &&
 		!state.revoked.has(id) &&
-		(state.written.has(id) ||
-			state.granted.some(
-				(item) =>
-					item.id === id &&
-					item.revision === command.revision &&
-					item.connectorId === "computer-control" &&
-					item.capabilities.browser === true,
-			))
+		browserGrantMatches(command, state.written.get(id) ?? state.granted.find((item) => item.id === id))
 	);
 }

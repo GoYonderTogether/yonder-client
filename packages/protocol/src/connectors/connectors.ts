@@ -5,8 +5,10 @@ import type {
 	BrowserActAction,
 	BrowserConnectorOperation,
 	BrowserConnectorResult,
+	BrowserDirection,
 	BrowserExecutionError,
 	BrowserSessionAction,
+	BrowserTabAction,
 } from "./browser.ts";
 import type { CustomConnectorProposal } from "./custom.ts";
 import type { DesktopConnectorResult, DesktopInputAction, DesktopPermission } from "./desktop.ts";
@@ -249,7 +251,7 @@ export interface ConnectorCommandArgs {
 	/** `shell`: the question the owner answers in the elevation dialog. Present exactly when `elevated` is true. */
 	justification?: string;
 	/** `shell_job`: list | status | log | wait | write | kill. `desktop_input`: what the operation does. `browser_session`: start | stop | list. `browser_act`: click | fill | press | select | hover | scroll | screenshot. */
-	action?: ShellJobAction | DesktopInputAction | BrowserSessionAction | BrowserActAction;
+	action?: ShellJobAction | DesktopInputAction | BrowserSessionAction | BrowserActAction | BrowserTabAction;
 	/** `shell_job`: which job, by full id or an unambiguous prefix. */
 	jobId?: string;
 	/**
@@ -291,6 +293,9 @@ export interface ConnectorCommandArgs {
 	sessionId?: string;
 	/** `browser_navigate`: the http(s) URL, or `about:blank`. Never file: or javascript:. */
 	url?: string;
+	direction?: BrowserDirection;
+	reason?: string;
+	tabId?: number;
 	/** `browser_navigate`: wait until the document loads, or only until the DOM is ready. Default load. */
 	waitUntil?: "load" | "domcontentloaded";
 	/** `browser_observe`: `text` (default) for readable text, `snapshot` for ref-addressable elements. */
@@ -303,7 +308,7 @@ export interface ConnectorCommandArgs {
 
 export interface ConnectorCommand {
 	/** The server-authenticated Bot and conversation that issued this device command, when known. */
-	origin?: { botId: string; conversationId: string };
+	origin?: { botId: string; conversationId: string; taskId?: string };
 	id: string;
 	connectionId: string;
 	deviceId: string;

@@ -1,4 +1,5 @@
 import type {
+	ConnectorBrowserCapabilities,
 	ConnectorCommand,
 	ConnectorCommandResult,
 	ConnectorGrant,
@@ -79,7 +80,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 		const pending = new Map<string, PendingCommand>();
 		// Grants this runtime stored that the server's list has not shown yet. The list arrives a moment
 		// later; a grant written now is reported ready without waiting for it.
-		const written = new Map<string, number>();
+		const written = new Map<string, ConnectorGrant>();
 		const revoked = new Set<string>();
 		let appleReady = new Set<string>();
 		let readyAttempt = 0;
@@ -90,7 +91,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 					...(connectionsRef.current ?? [])
 						.filter((item) => !apple || !isAppleConnector(item.connectorId))
 						.map((item) => [item.id, item.revision] as const),
-					...written,
+					...Array.from(written, ([id, grant]) => [id, grant.revision] as const),
 				]),
 			]
 				.filter(([id]) => !revoked.has(id))
@@ -147,7 +148,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			browserEligible(command, {
 				deviceId: context.deviceId,
 				revoked,
-				written: new Set(written.keys()),
+				written,
 				granted: connectionsRef.current ?? [],
 			});
 		const failRequest = (requestId: string, error: string, dispatchSeq?: number) =>
@@ -167,7 +168,9 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 				if (!files) return [];
 				await invokeLocalFiles("local_files_activate", { context });
 				if (!active) return [];
-				return invokeLocalFiles<{ id: string; revision: number; toolsVersion: number }[]>("local_files_ready", {
+				return invokeLocalFiles<
+					(ConnectorBrowserCapabilities & { id: string; revision: number; toolsVersion: number })[]
+				>("local_files_ready", {
 					context,
 					connections: knownConnections(),
 				});
@@ -223,7 +226,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 							revision: item.revision,
 						},
 					});
-					written.set(item.connectionId, item.revision);
+					written.set(item.connectionId, item);
 				}
 			} catch (error) {
 				if (active) await failRequest(requestId, grantError(error), dispatchSeq);
@@ -326,9 +329,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 							} else if (operation === "file_preview") result = { ok: true, result: file };
 							else throw new Error("unsupported_file");
 						} else if (!appleCommand && browserCommand) {
-							// Browser control runs through the device's `bsk` (browser.md §4); the native
-							// command is what the server dispatched, with the expiry as a number.
-							result = await executeBrowser<ConnectorCommandResult>(context, native);
+							result = await executeBrowser<ConnectorCommandResult>(context, { ...native, origin });
 						} else if (!appleCommand && terminalCommand) {
 							// `shell` and `shell_job` run in the native runner, which owns the process and
 							// its job record; `shell_job` `wait` can take longer than a command's own
@@ -468,11 +469,12 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			// The server's list is authoritative once it arrives: a written grant it no longer names was
 			// cancelled or rolled back, and one it names with another revision was replaced.
 			const current = new Map(listed.map((connection) => [connection.id, connection.revision]));
-			for (const [id, revision] of [...written]) {
-				if (current.get(id) !== revision) written.delete(id);
+			for (const [id, grant] of written) {
+				if (current.get(id) !== grant.revision) written.delete(id);
 			}
 			for (const [id, state] of pending) {
-				if ((written.get(state.connectionId) ?? current.get(state.connectionId)) !== state.revision) cancel(id, state);
+				if ((written.get(state.connectionId)?.revision ?? current.get(state.connectionId)) !== state.revision)
+					cancel(id, state);
 			}
 			void refreshReady();
 		};

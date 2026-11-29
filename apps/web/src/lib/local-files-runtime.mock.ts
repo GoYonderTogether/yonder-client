@@ -117,6 +117,7 @@ vi.mock("./local-files.ts", () => ({
 	activateAppleConnectors: async () => undefined,
 	isAppleConnector: (id: string | undefined) => id?.startsWith("apple-") === true,
 	invokeLocalFiles: setup.invoke,
+	notifyLocalFilesChanged: () => onGrantChange?.(),
 	onLocalFilesChanged: (listener: (revokedConnectionId?: string) => void) => {
 		onGrantChange = listener;
 		return () => {

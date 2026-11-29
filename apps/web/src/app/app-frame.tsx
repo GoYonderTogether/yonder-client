@@ -26,6 +26,7 @@ import { BotTabAvatar } from "../pages/unread-badge.tsx";
 import { UpdateReadyButton } from "../updates/ready-button.tsx";
 import { UpdateTopNotice } from "../updates/top-notice.tsx";
 import { useReconnectNotice } from "./app-notice.tsx";
+import { AppWorkViews } from "./app-work-views.tsx";
 import { AskMainBotProvider } from "./ask-main-bot.tsx";
 import { ChunkBoundary } from "./chunk-boundary.tsx";
 import { mentionInDraft } from "./completion/mention-in-draft.ts";
@@ -394,6 +395,7 @@ export function AppFrame() {
 	);
 	const chatVisible = !meOpen && dock === composer && Boolean(chat.target || taskSelection === "new");
 	useReconnectNotice(disconnected, chatVisible, person?.id);
+	const workViewsContext = { ownerId: person?.id, conversationId: meOpen ? undefined : chat.target?.id };
 	return (
 		<ComposerQuoteContext value={chat.quote}>
 			<AskMainBotProvider value={preset.ask}>
@@ -455,6 +457,7 @@ export function AppFrame() {
 							composer={preset.drawerOpen ? null : dock}
 							composerAttachmentOpen={composerAttachmentOpen}
 							status={preset.drawerOpen ? null : recordingSurface.status}
+							workViews={<AppWorkViews {...workViewsContext} open={layers.open} />}
 							titlebarInset={isMacDesktopShell()}
 							brand={<Logo size={32} title="Yonder" />}
 							labels={{ showList: t("nav.showList"), hideList: t("nav.hideList"), resizeList: t("nav.resizeList") }}

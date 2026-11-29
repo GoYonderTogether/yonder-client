@@ -28,6 +28,8 @@ export { SideLayers, SidePageActions } from "./layout/side-layers.tsx";
 export type { SidePanelControls } from "./layout/side-panel-context.tsx";
 export { SidePanelProvider, useOptionalSidePanel, useSidePanel } from "./layout/side-panel-context.tsx";
 export { TopBar } from "./layout/top-bar.tsx";
+export type { WorkView, WorkViewLabels } from "./layout/work-views.tsx";
+export { WorkViews } from "./layout/work-views.tsx";
 export type { ShellHaptic } from "./navigation/feedback.ts";
 export { setShellHaptics, shellHaptic } from "./navigation/feedback.ts";
 export type { GesturePanelProps } from "./navigation/gesture-panel.tsx";

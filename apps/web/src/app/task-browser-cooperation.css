@@ -1,0 +1,236 @@
+/* Adapted from Tencent BrowserSkill ext-v0.4.2 overlay.css (MIT).
+   Attribution and license: /licenses/BrowserSkill.txt */
+.task-browser-cooperation-region {
+	display: flex;
+	flex: none;
+	justify-content: flex-end;
+	max-height: 100%;
+	padding: var(--spacing-2) var(--spacing-4) var(--spacing-4);
+}
+
+.task-browser-cooperation {
+	display: flex;
+	flex-direction: column;
+	width: min(100%, calc(var(--spacing-12) * 6.25));
+	max-height: 100%;
+	box-sizing: border-box;
+	overflow: hidden;
+	padding: var(--spacing-4);
+	border: 1px solid color-mix(in srgb, var(--color-accent) 24%, var(--color-border-subtle));
+	border-radius: var(--radius-panel);
+	background: var(--color-bg-raised);
+	color: var(--color-text-primary);
+	box-shadow: var(--shadow-md);
+	font-size: var(--text-caption);
+}
+
+.task-browser-cooperation-details {
+	min-height: 0;
+	overflow: auto;
+}
+
+.task-browser-cooperation-header,
+.task-browser-cooperation-brand,
+.task-browser-cooperation-body,
+.task-browser-cooperation-status,
+.task-browser-cooperation-actions {
+	display: flex;
+	align-items: center;
+}
+
+.task-browser-cooperation-header {
+	justify-content: space-between;
+	gap: var(--spacing-3);
+	margin-bottom: var(--spacing-3);
+	font-size: var(--text-micro);
+}
+
+.task-browser-cooperation-brand {
+	gap: var(--spacing-2);
+	min-width: 0;
+	color: var(--color-text-secondary);
+	font-weight: var(--font-weight-medium);
+}
+
+.task-browser-cooperation-brand svg,
+.task-browser-controller-color {
+	flex-shrink: 0;
+}
+
+.task-browser-controller-color {
+	width: var(--spacing-2);
+	height: var(--spacing-2);
+	border-radius: var(--radius-full);
+	outline: 1px solid var(--color-text-secondary);
+	outline-offset: 2px;
+	background: var(--color-accent);
+}
+
+.task-browser-controller-name,
+.task-browser-controller-action {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.task-browser-controller-name {
+	color: var(--color-text-primary);
+}
+
+.task-browser-controller-details {
+	display: grid;
+	gap: var(--spacing-1);
+	margin: 0 0 var(--spacing-3);
+	font-size: var(--text-micro);
+}
+
+.task-browser-controller-details > div {
+	display: flex;
+	gap: var(--spacing-2);
+}
+
+.task-browser-controller-details dt {
+	flex-shrink: 0;
+	color: var(--color-text-secondary);
+}
+
+.task-browser-controller-details dd {
+	min-width: 0;
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.task-browser-cooperation-badge {
+	flex-shrink: 0;
+	padding: calc(var(--spacing-1) / 2) calc(var(--spacing-1) * 1.5);
+	border-radius: var(--radius-control-sm);
+	background: var(--color-accent-subtle);
+	color: var(--color-accent-text);
+	text-align: center;
+	overflow-wrap: anywhere;
+}
+
+.task-browser-cooperation-body {
+	gap: var(--spacing-3);
+}
+
+.task-browser-cooperation-icon {
+	display: flex;
+	flex: 0 0 var(--control-md);
+	align-items: center;
+	justify-content: center;
+	height: var(--control-md);
+	border: 1px solid var(--color-border-subtle);
+	border-radius: var(--radius-control);
+	background: var(--color-accent-subtle);
+	color: var(--color-accent-text);
+}
+
+.task-browser-cooperation-copy {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.task-browser-cooperation-status {
+	gap: var(--spacing-2);
+	font-size: var(--text-body);
+	font-weight: var(--font-weight-medium);
+}
+
+.task-browser-cooperation-dot {
+	width: var(--spacing-1);
+	height: var(--spacing-1);
+	flex: 0 0 auto;
+	border-radius: var(--radius-full);
+	background: var(--color-accent);
+}
+
+.task-browser-cooperation-hint {
+	display: block;
+	margin-top: calc(var(--spacing-1) / 2);
+	color: var(--color-text-secondary);
+	font-size: var(--text-micro);
+}
+
+[data-task-browser-feedback] {
+	color: var(--color-accent-text);
+}
+
+.task-browser-cooperation-actions {
+	flex-shrink: 0;
+	gap: var(--spacing-2);
+	margin-top: var(--spacing-4);
+	padding-top: var(--spacing-3);
+	border-top: 1px solid var(--color-border-subtle);
+}
+
+.task-browser-cooperation button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: calc(var(--spacing-1) * 1.5);
+	min-width: 0;
+	min-height: var(--control-sm);
+	padding: var(--spacing-2) var(--spacing-3);
+	border: 0;
+	border-radius: var(--radius-control);
+	font: inherit;
+	overflow-wrap: anywhere;
+	cursor: pointer;
+}
+
+.task-browser-cooperation button svg {
+	flex-shrink: 0;
+}
+
+.task-browser-cooperation-primary {
+	flex: 1;
+	background: var(--color-accent-subtle);
+	color: var(--color-accent-text);
+}
+
+.task-browser-cooperation-stop {
+	flex: 0 1 auto;
+	background: transparent;
+	color: var(--color-text-secondary);
+}
+
+.task-browser-cooperation-stop:hover {
+	background: var(--color-bg-hover);
+	color: var(--color-text-primary);
+}
+
+.task-browser-cooperation button:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+}
+
+.task-browser-cooperation button:disabled {
+	cursor: default;
+	opacity: var(--opacity-disabled);
+}
+
+.task-browser-cooperation button:hover:not(:disabled) {
+	box-shadow: inset 0 0 0 1px var(--color-border-default);
+}
+
+.task-browser-cooperation[data-mode="held"] .task-browser-cooperation-primary {
+	background: var(--color-accent);
+	color: var(--color-on-accent);
+}
+
+.task-browser-cooperation:is([data-mode="held"], [data-mode="yielding"], [data-mode="unavailable"])
+	.task-browser-cooperation-dot {
+	background: var(--color-text-tertiary);
+}
+
+.task-browser-cooperation[data-mode="held"] .task-browser-cooperation-icon {
+	background: transparent;
+}
+
+@media (pointer: coarse) {
+	.task-browser-cooperation button {
+		min-height: var(--control-lg);
+	}
+}
