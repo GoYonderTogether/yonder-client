@@ -145,7 +145,7 @@ export function AppFrame() {
 	const primaryRecordingTarget = primary ? eligibleMeetingTarget(primary, (id) => id === bot?.id) : undefined;
 	useTrayRecordingActions(primaryRecordingTarget, meeting);
 	useMeetingLink();
-	const layers = useDetailTabs(desktop, person?.id, path, meOpen);
+	const layers = useDetailTabs(desktop, person?.id, path, meOpen, [primary?.id, layoutMode === "wide"]);
 	const {
 		modelDirty,
 		setBotDirty,

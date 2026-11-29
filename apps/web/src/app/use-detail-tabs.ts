@@ -1,43 +1,20 @@
-import type { SidePage, SidePanelControls } from "@yonder/ui-shell";
+import { useData } from "@yonder/ui-data";
+import type { SidePanelControls } from "@yonder/ui-shell";
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router";
-import type { ChatBotPage } from "./chat-bot-settings.tsx";
+import {
+	detailScope,
+	emptyDetail,
+	entryKey,
+	loadDetailTabs,
+	type SideEntry,
+	type DetailState as State,
+	saveDetailTabs,
+	type DetailTab as Tab,
+	withoutDetailTabs,
+} from "./detail-tab-state.ts";
 
-export type SideEntry =
-	| { kind: "bot"; id: string; conversationId?: string | undefined }
-	| { kind: "bot-page"; id: string; page: ChatBotPage }
-	| {
-			kind: "member";
-			handle: string;
-			title?: string | undefined;
-			conversationId?: string | undefined;
-			onReturn?: (() => void) | undefined;
-	  }
-	| { kind: "group"; conversationId: string }
-	| { kind: "recording" }
-	| { kind: "page"; page: SidePage };
-
-export function entryKey(entry: SideEntry): string {
-	switch (entry.kind) {
-		case "bot":
-			return `bot:${entry.id}`;
-		case "bot-page":
-			return `bot:${entry.id}:${entry.page}`;
-		case "member":
-			return `member:${entry.handle.trim().toLowerCase()}`;
-		case "group":
-			return `group:${entry.conversationId}`;
-		case "recording":
-			return "recording:live";
-		case "page":
-			return entry.page.key;
-	}
-}
-
-type Entry = { key: string; value: SideEntry; opener: HTMLElement | null };
-type Tab = { key: string; entries: readonly Entry[]; settings: boolean; onReturn: (() => void) | undefined };
-type State = { tabs: readonly Tab[]; active: string | null; expanded: boolean };
-const empty: State = { tabs: [], active: null, expanded: false };
+export { entryKey, type SideEntry } from "./detail-tab-state.ts";
 
 function depthOf(state: unknown, id: string) {
 	const detail = (state as { detailHistory?: { id: string; depth: number } } | null)?.detailHistory;
@@ -61,24 +38,38 @@ function focusSelectedTab() {
 	);
 }
 
-export function useDetailTabs(multiple: boolean, account: string | undefined, path: string, settings: boolean) {
+export function useDetailTabs(
+	multiple: boolean,
+	account: string | undefined,
+	path: string,
+	settings: boolean,
+	[primary, wide]: readonly [string | undefined, boolean],
+) {
+	const { storage } = useData();
 	const navigate = useNavigate();
 	const location = useLocation();
 	const navigationType = useNavigationType();
 	const historyId = useId();
-	const [stored, setStored] = useState(() => ({ account, path, ...empty }));
+	const scope = multiple ? detailScope(path, primary, wide) : null;
+	const scopeKey = account && scope ? `detail-tabs.v1.${account}.${scope}` : null;
+	const snapshots = useRef(new Map<string, State>());
+	const restore = () =>
+		scopeKey ? (snapshots.current.get(scopeKey) ?? loadDetailTabs(storage, scopeKey)) : emptyDetail;
+	const [stored, setStored] = useState(() => ({ account, path, scopeKey, ...restore() }));
 	const [confirm, setConfirm] = useState<(() => void) | null>(null);
 	const dirty = useRef(new Map<string, Set<string>>());
-	const stale = stored.account !== account || (!multiple && stored.path !== path);
-	// Reset before rendering another account's detail or walking away from a phone detail.
+	const stale = stored.account !== account || stored.scopeKey !== scopeKey || (!multiple && stored.path !== path);
+	let state: State = stored;
 	if (stale) {
-		setStored({ account, path, ...empty });
+		if (stored.account !== account) snapshots.current.clear();
+		state = restore();
+		setStored({ account, path, scopeKey, ...state });
 		if (confirm) setConfirm(null);
 		dirty.current.clear();
 	}
-	const state: State = stale ? empty : stored;
-	const latest = useRef({ state, account, path, multiple, settings, routerState: location.state });
-	latest.current = { state, account, path, multiple, settings, routerState: location.state };
+	const live = { state, account, path, scope, scopeKey, multiple, settings, routerState: location.state };
+	const latest = useRef(live);
+	latest.current = live;
 
 	const writeHistory = useCallback(
 		(depth: number) => {
@@ -93,10 +84,18 @@ export function useDetailTabs(multiple: boolean, account: string | undefined, pa
 		[historyId, navigate],
 	);
 
-	const update = useCallback((next: State) => {
-		latest.current.state = next;
-		setStored({ ...next, account: latest.current.account, path: latest.current.path });
-	}, []);
+	const update = useCallback(
+		(next: State) => {
+			const { account, path, scopeKey } = latest.current;
+			latest.current.state = next;
+			if (scopeKey) {
+				snapshots.current.set(scopeKey, next);
+				saveDetailTabs(storage, scopeKey, next);
+			}
+			setStored({ ...next, account, path, scopeKey });
+		},
+		[storage],
+	);
 	const guard = useCallback((keys: readonly string[], execute: () => void, page?: string) => {
 		const changed = keys.some((key) => (page ? dirty.current.get(key)?.has(page) : dirty.current.has(key)));
 		if (changed) setConfirm(() => execute);
@@ -105,21 +104,34 @@ export function useDetailTabs(multiple: boolean, account: string | undefined, pa
 	const remove = useCallback(
 		(keys: readonly string[], write = true) => {
 			const current = latest.current.state;
+			const next = withoutDetailTabs(current, keys);
+			if (next === current) return;
 			const paneHadFocus = opener()?.closest("[data-detail-pane]");
-			const tabs = current.tabs.filter((tab) => !keys.includes(tab.key));
 			const activeIndex = current.tabs.findIndex((tab) => tab.key === current.active);
 			const activeRemoved = current.active !== null && keys.includes(current.active);
-			const next = activeRemoved ? tabs[Math.min(activeIndex, tabs.length - 1)]?.key : current.active;
 			for (const key of keys) dirty.current.delete(key);
-			update({ tabs, active: next ?? null, expanded: tabs.length > 0 && current.expanded });
+			update(next);
 			if (activeRemoved && write) writeHistory(0);
-			if (activeRemoved && !tabs.length) {
+			if (activeRemoved && !next.tabs.length) {
 				const previous = current.tabs[activeIndex];
 				if (!latest.current.multiple) previous?.onReturn?.();
 				focusAfterRemoval(previous?.entries[0]?.opener);
 			} else if (activeRemoved && paneHadFocus) focusSelectedTab();
 		},
 		[update, writeHistory],
+	);
+	const removeEverywhere = useCallback(
+		(keys: readonly string[], write = false) => {
+			for (const [key, state] of snapshots.current) {
+				if (key === latest.current.scopeKey) continue;
+				const next = withoutDetailTabs(state, keys);
+				if (next === state) continue;
+				snapshots.current.set(key, next);
+				saveDetailTabs(storage, key, next);
+			}
+			remove(keys, write);
+		},
+		[remove, storage],
 	);
 	const trim = useCallback(
 		(tab: Tab, depth: number) => {
@@ -246,6 +258,7 @@ export function useDetailTabs(multiple: boolean, account: string | undefined, pa
 			...(tabKey && pageKey
 				? {
 						setDirty: (changed: boolean) => {
+							if (latest.current.scopeKey !== scopeKey) return;
 							const pages = dirty.current.get(tabKey) ?? new Set<string>();
 							if (changed) {
 								pages.add(pageKey);
@@ -258,7 +271,7 @@ export function useDetailTabs(multiple: boolean, account: string | undefined, pa
 					}
 				: {}),
 		}),
-		[back, close, open, push],
+		[back, close, open, push, scopeKey],
 	);
 	const closeAll = () => {
 		const keys = latest.current.state.tabs.map((tab) => tab.key);
@@ -290,8 +303,11 @@ export function useDetailTabs(multiple: boolean, account: string | undefined, pa
 		},
 		[historyId],
 	);
+	const blocksScope = (nextPath: string) =>
+		latest.current.multiple && dirty.current.size > 0 && detailScope(nextPath, primary, wide) !== latest.current.scope;
 	return {
 		...state,
+		scopeKey,
 		open,
 		push,
 		back,
@@ -300,13 +316,14 @@ export function useDetailTabs(multiple: boolean, account: string | undefined, pa
 		activate,
 		move,
 		collapse: () => update({ ...latest.current.state, expanded: false }),
-		removeConversation: (id: string) =>
-			remove(latest.current.state.tabs.filter((tab) => tab.key === `group:${id}`).map((tab) => tab.key)),
+		removeConversation: (id: string) => removeEverywhere([`group:${id}`], true),
 		remove,
+		removeEverywhere,
 		controlsFor,
 		controls: useMemo(() => controlsFor(), [controlsFor]),
 		dirty: () => dirty.current.size > 0,
 		blocksPop,
+		blocksScope,
 		confirm,
 		clearConfirmation: () => setConfirm(null),
 	};

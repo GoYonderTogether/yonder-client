@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useContext, useEffect } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useRef } from "react";
 import { isDesktopShell } from "../lib/platform.ts";
 import { publishTrayRecording } from "../lib/tray-bridge.ts";
 import { useMeetingRecordingSurface } from "./meeting-recording-surface.tsx";
@@ -25,20 +25,21 @@ export function MeetingPanelSlot() {
  * window shows over it. On a phone the shell's own side page is already the full-screen page, so
  * the same mechanism covers all three without a second layer type.
  */
-export function useRecordingSidePage(layers: DetailTabs, open: boolean) {
-	const visible = open;
-	// The tab is opened and closed through the layers' own refs so the effect depends only on
-	// whether the panel is open, not on a fresh function identity each render.
-	const { open: openLayer, remove } = layers;
-	useEffect(() => {
-		if (!visible) {
+export function useRecordingSidePage(layers: DetailTabs, open: boolean, recordingPresent: boolean) {
+	const { open: openLayer, remove, removeEverywhere, scopeKey } = layers;
+	const openScope = useRef<string | null | undefined>(undefined);
+	openScope.current = layers.tabs.some((tab) => tab.key === RECORDING_PAGE_KEY) ? scopeKey : undefined;
+	useLayoutEffect(() => {
+		if (!recordingPresent) {
+			removeEverywhere([RECORDING_PAGE_KEY]);
+			return;
+		}
+		if (!open) {
 			remove([RECORDING_PAGE_KEY], false);
 			return;
 		}
-		// The tab's cover flag is read from the frame on every render, so a width change that flips it
-		// takes effect without closing and reopening the panel; only a real open/close reruns this.
-		openLayer({ kind: "recording" });
-	}, [visible, openLayer, remove]);
+		if (openScope.current !== scopeKey) openLayer({ kind: "recording" });
+	}, [open, openLayer, recordingPresent, remove, removeEverywhere, scopeKey]);
 }
 
 /**
@@ -77,7 +78,7 @@ export function useRecordingInFrame({
 		fullScreen,
 		onSendMessage,
 	});
-	useRecordingSidePage(layers, Boolean(surface.panel));
+	useRecordingSidePage(layers, Boolean(surface.panel), surface.recordingPresent);
 	useRecordingSystemStatus(session, ownerId, target);
 	return { surface };
 }

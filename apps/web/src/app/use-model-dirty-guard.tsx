@@ -12,6 +12,7 @@ export function useModelDirtyGuard(
 	detail: {
 		dirty: () => boolean;
 		blocksPop: (next: unknown) => boolean;
+		blocksScope: (nextPath: string) => boolean;
 	},
 ) {
 	const { t } = useTranslation();
@@ -35,6 +36,7 @@ export function useModelDirtyGuard(
 			modelDirty.current ||
 			botDirty.current ||
 			memoryDirty.current ||
+			current.current.blocksScope(nextLocation.pathname) ||
 			(historyAction === "POP" && current.current.blocksPop(nextLocation.state)),
 		[],
 	);
@@ -53,7 +55,8 @@ export function useModelDirtyGuard(
 				body={t(
 					botDirty.current ||
 						memoryDirty.current ||
-						(blocker.state === "blocked" && detail.blocksPop(blocker.location.state))
+						(blocker.state === "blocked" &&
+							(detail.blocksScope(blocker.location.pathname) || detail.blocksPop(blocker.location.state)))
 						? "bots.discardChanges"
 						: "models.discard",
 				)}

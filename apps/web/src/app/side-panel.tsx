@@ -37,7 +37,7 @@ function memberDetail(
 	return handle ? { kind: "member", handle, title: member.displayName, conversationId } : null;
 }
 
-/** Resolves live profiles and conversations for each tab, including ones opened in an earlier chat. */
+/** Resolves the active sidebar stack's saved descriptors against the account's current resources. */
 export function useSideStack({
 	layers,
 	settings,
@@ -72,7 +72,7 @@ export function useSideStack({
 						{
 							...resolved,
 							content: (
-								<ScopedPage layers={layers} tab={tab.key} page={key}>
+								<ScopedPage key={layers.scopeKey} layers={layers} tab={tab.key} page={key}>
 									{resolved.content}
 								</ScopedPage>
 							),
