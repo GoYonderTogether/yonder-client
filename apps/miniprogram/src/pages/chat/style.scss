@@ -479,6 +479,10 @@ textarea.mini-chat-input:focus,
 	background: var(--color-bg-subtle);
 }
 
+.mini-chat-storage {
+	padding: var(--spacing-1) var(--spacing-2);
+}
+
 .mini-chat-send {
 	display: flex;
 	width: var(--composer-button-size);

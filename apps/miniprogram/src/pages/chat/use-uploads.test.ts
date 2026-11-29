@@ -6,6 +6,10 @@ import { expect, test, vi } from "vitest";
 const mock = vi.hoisted(() => ({
 	choose: vi.fn(),
 	chooseFile: vi.fn(),
+	quota: vi.fn<() => Promise<unknown>>(async () => {
+		throw new Error("quota endpoint unavailable");
+	}),
+	subscribe: vi.fn(() => () => {}),
 	header: vi.fn(),
 	stat: vi.fn(),
 	compress: vi.fn(),
@@ -20,8 +24,12 @@ vi.mock("@tarojs/taro", () => ({
 		compressImage: mock.compress,
 	},
 }));
-vi.mock("../../lib/i18n", () => ({ t: (zh: string) => zh }));
-vi.mock("../../lib/runtime", () => ({ newNonce: () => `n${++mock.next}` }));
+vi.mock("../../lib/i18n", () => ({ currentLocale: () => "zh-CN", t: (zh: string) => zh }));
+vi.mock("../../lib/runtime", () => ({
+	api: { getStorageQuota: mock.quota },
+	chatOutbox: { subscribe: mock.subscribe },
+	newNonce: () => `n${++mock.next}`,
+}));
 
 import { useChatUploads } from "./use-uploads";
 
@@ -31,6 +39,7 @@ function Probe({ owner }: { owner: string }) {
 	return null;
 }
 const file = (n: number, size = 1) => ({ tempFilePath: `/tmp/${n}`, size });
+const maxBytes = 50 * 1024 * 1024;
 test("limits batches, removes selected files and clears selections on an account change", async () => {
 	(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 	mock.choose
@@ -59,7 +68,7 @@ test("limits batches, removes selected files and clears selections on an account
 
 test("compresses only oversized still photos and prepares only files that fit", async () => {
 	mock.choose.mockReset().mockResolvedValueOnce({
-		tempFiles: [file(1, 21 * 1024 * 1024), file(2), file(3, 21 * 1024 * 1024), file(4, 21 * 1024 * 1024)],
+		tempFiles: [file(1, maxBytes + 1), file(2, maxBytes), file(3, maxBytes + 1), file(4, maxBytes + 1)],
 	});
 	mock.header
 		.mockReset()
@@ -73,7 +82,7 @@ test("compresses only oversized still photos and prepares only files that fit", 
 	mock.stat
 		.mockReset()
 		.mockReturnValueOnce({ size: 1000 })
-		.mockReturnValueOnce({ size: 20 * 1024 * 1024 + 1 });
+		.mockReturnValueOnce({ size: maxBytes + 1 });
 	const root = createRoot(document.createElement("div"));
 	await act(async () => root.render(createElement(Probe, { owner: "a" })));
 	await act(async () => state.addImages());
@@ -82,21 +91,33 @@ test("compresses only oversized still photos and prepares only files that fit", 
 		{ src: "/tmp/3", quality: 75, compressedHeight: 2048 },
 	]);
 	expect(state.uploads.map(({ path }) => path)).toEqual(["/tmp/fit.jpg", "/tmp/2"]);
-	expect(state.uploads.map(({ size }) => size)).toEqual([1000, 1]);
-	expect(state.error).toContain("20 MiB");
+	expect(state.uploads.map(({ size }) => size)).toEqual([1000, maxBytes]);
+	expect(state.error).toContain("50 MiB");
 
 	mock.compress.mockClear();
 	mock.chooseFile.mockResolvedValueOnce({
-		tempFiles: [{ path: "/tmp/document.png", name: "document.png", size: 21 * 1024 * 1024 }],
+		tempFiles: [
+			{ path: "/tmp/document.pdf", name: "document.pdf", size: maxBytes },
+			{ path: "/tmp/audio.m4a", name: "audio.m4a", size: maxBytes },
+			{ path: "/tmp/video.mp4", name: "video.mp4", size: maxBytes },
+			{ path: "/tmp/document.png", name: "document.png", size: maxBytes + 1 },
+		],
 	});
 	await act(async () => state.addFiles());
+	expect(mock.chooseFile).toHaveBeenLastCalledWith({ count: 8, type: "all" });
 	expect(mock.compress).not.toHaveBeenCalled();
-	expect(state.uploads).toHaveLength(2);
+	expect(state.uploads.map(({ path }) => path)).toEqual([
+		"/tmp/fit.jpg",
+		"/tmp/2",
+		"/tmp/document.pdf",
+		"/tmp/audio.m4a",
+		"/tmp/video.mp4",
+	]);
 	await act(async () => root.unmount());
 });
 
 test("does not queue a previously opened image when the owner changes during local compression", async () => {
-	mock.choose.mockReset().mockResolvedValueOnce({ tempFiles: [file(1, 21 * 1024 * 1024)] });
+	mock.choose.mockReset().mockResolvedValueOnce({ tempFiles: [file(1, maxBytes + 1)] });
 	mock.header.mockReset().mockReturnValue(new Uint8Array([0xff, 0xd8, 0xff]).buffer);
 	mock.stat.mockReset().mockReturnValue({ size: 1000 });
 	let finish: (value: { tempFilePath: string }) => void = () => {};
@@ -119,5 +140,41 @@ test("does not queue a previously opened image when the owner changes during loc
 		await pending;
 	});
 	expect(state.uploads).toEqual([]);
+	await act(async () => root.unmount());
+});
+
+test("refreshes remaining storage after delivery and drops older-account responses", async () => {
+	const gib = 1024 * 1024 * 1024;
+	const quota = (usedBytes: number) => ({
+		attachments: { limitBytes: 3 * gib, usedBytes },
+		meetings: { limitBytes: 7 * gib, usedBytes: 0 },
+		maxAttachmentBytes: maxBytes,
+	});
+	type Deliver = (key: string, update: { message: { senderId: string; attachments: unknown[] } }) => void;
+	let deliver: Deliver = () => {};
+	mock.subscribe.mockImplementationOnce((listener?: Deliver) => {
+		if (listener) deliver = listener;
+		return () => {};
+	});
+	const root = createRoot(document.createElement("div"));
+	await act(async () => root.render(createElement(Probe, { owner: "a" })));
+	mock.quota.mockResolvedValueOnce(quota(gib));
+	await act(async () => state.refreshQuota());
+	expect(state.remainingBytes).toBe(2 * gib);
+	mock.quota.mockResolvedValueOnce(quota(gib + maxBytes));
+	await act(async () => deliver("", { message: { senderId: "a", attachments: [{}] } }));
+	expect(state.remainingBytes).toBe(2 * gib - maxBytes);
+	let finish: (result: ReturnType<typeof quota>) => void = () => {};
+	mock.quota.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+	let pending: Promise<void> | undefined;
+	await act(async () => {
+		pending = state.refreshQuota();
+	});
+	await act(async () => root.render(createElement(Probe, { owner: "b" })));
+	await act(async () => {
+		finish(quota(0));
+		await pending;
+	});
+	expect(state.remainingBytes).toBeUndefined();
 	await act(async () => root.unmount());
 });
