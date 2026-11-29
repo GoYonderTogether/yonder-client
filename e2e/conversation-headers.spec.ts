@@ -137,17 +137,37 @@ for (const viewport of ["desktop", "phone"] as const) {
 				await expect(panel.getByText(`@${secondaryBot.handle}`, { exact: true })).toBeVisible();
 				await expect(panel.getByRole("button", { name: /^基本资料/ })).toBeVisible();
 				const dock = page.locator("[data-detail-dock]");
-				await page
-					.getByRole("list", { name: "消息", exact: true })
-					.getByRole("button", { name: accountBot.displayName })
-					.click();
+				const list = page.getByRole("list", { name: "消息", exact: true });
+				const mainChat = list.getByRole("button", { name: accountBot.displayName });
+				const secondaryChat = list.getByRole("button", { name: secondaryBot.displayName });
+				const mainPanel = page.getByRole("tabpanel", { name: accountBot.displayName, exact: true });
+				await expect(dock.getByRole("tab", { name: secondaryBot.displayName })).toHaveAttribute(
+					"aria-selected",
+					"true",
+				);
+				await mainChat.click();
+				await expect(dock.getByRole("tab")).toHaveCount(0);
+				await expect(panel).toHaveCount(0);
 				await more.click();
-				await expect(dock.getByRole("tab")).toHaveCount(2);
+				await expect(mainPanel.getByText(`@${accountBot.handle}`, { exact: true })).toBeVisible();
+				await expect(dock.getByRole("tab")).toHaveCount(1);
 				await more.click();
-				await expect(more).toHaveText("2");
+				await expect(mainPanel).not.toBeVisible();
+				await expect(more).toHaveText("");
 				await expect(header.getByRole("button", { name: "展开详情", exact: true })).toHaveCount(0);
 				await more.click();
-				await expect(dock.getByRole("tab")).toHaveCount(2);
+				await expect(mainPanel).toBeVisible();
+				await expect(dock.getByRole("tab")).toHaveCount(1);
+				await secondaryChat.click();
+				await expect(panel.getByText(`@${secondaryBot.handle}`, { exact: true })).toBeVisible();
+				await expect(mainPanel).toHaveCount(0);
+				await page.reload();
+				await expect(panel.getByText(`@${secondaryBot.handle}`, { exact: true })).toBeVisible();
+				await expect(dock.getByRole("tab")).toHaveCount(1);
+				await page.screenshot({ path: info.outputPath("desktop-secondary-bot-restored.png"), animations: "disabled" });
+				await mainChat.click();
+				await expect(mainPanel.getByText(`@${accountBot.handle}`, { exact: true })).toBeVisible();
+				await expect(dock.getByRole("tab")).toHaveCount(1);
 				return;
 			}
 			for (const entry of [
