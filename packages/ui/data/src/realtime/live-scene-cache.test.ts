@@ -22,7 +22,7 @@ function scene(overrides: Partial<MeetingLiveCurrent> = {}): MeetingLiveCurrent 
 }
 
 describe("meeting.live.* cache writers", () => {
-	test("a state event pauses the cached scene it names and leaves another recording alone", () => {
+	test("state events pause or remove only the live scene they name", () => {
 		const client = new QueryClient();
 		client.setQueryData(keys.meetings.liveScene(), scene());
 		applyLiveState(client, { meetingId: "mtg", captureState: "paused", pausedBy: "src-mac", endedBy: null });
@@ -32,6 +32,8 @@ describe("meeting.live.* cache writers", () => {
 		});
 		applyLiveState(client, { meetingId: "other", captureState: "ended", pausedBy: null, endedBy: "src-x" });
 		expect(client.getQueryData<MeetingLiveCurrent>(keys.meetings.liveScene())?.captureState).toBe("paused");
+		applyLiveState(client, { meetingId: "mtg", captureState: "ended", pausedBy: null, endedBy: "src-x" });
+		expect(client.getQueryData(keys.meetings.liveScene())).toBeNull();
 		client.clear();
 	});
 

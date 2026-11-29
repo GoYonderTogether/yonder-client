@@ -2,24 +2,22 @@
 import "@testing-library/jest-dom/vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { MeetingRecorderController, MeetingRecording } from "@yonder/feature-meetings";
+import type { MeetingLiveCurrent } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
 import { useMeetingRecordingSurface } from "./meeting-recording-surface.tsx";
 
 vi.mock("../lib/meeting-photos.ts", () => ({ listMeetingPhotos: async () => [], MEETING_PHOTO_LIMIT: 20 }));
-// This suite covers the recording device itself, not a joined scene, so the live-scene read (which
-// needs the data provider this harness does not mount) is stubbed to "no other device recording".
+const { liveScene } = vi.hoisted(() => ({ liveScene: { value: null as MeetingLiveCurrent | null } }));
 vi.mock("./meeting-live-scene.ts", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("./meeting-live-scene.ts")>();
-	return { ...actual, useMeetingLiveScene: () => null };
+	return { ...actual, useMeetingLiveScene: () => liveScene.value };
 });
 
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
-	useStorageQuota: () => ({
-		data: { meetings: { limitBytes: 7 * 1024 ** 3, usedBytes: 1024 ** 3 } },
-	}),
+	useApi: () => ({}),
 }));
 
 const active: MeetingRecording & { transportMode: "live" } = {
@@ -67,7 +65,7 @@ function Harness({
 		source,
 		{
 			recorder,
-			active: recovery ? undefined : active,
+			active: !recovery && recorder.state.activeId ? active : undefined,
 			interrupted: recovery ? { ...active, state: "interrupted" } : undefined,
 			start: vi.fn(),
 			live: {
@@ -112,7 +110,7 @@ test("transcript reads in its source; elsewhere the capsule returns there to ope
 	);
 	const screenView = render(view("source"));
 	const reading = await screen.findByRole("dialog", { name: "Meeting" });
-	expect(within(reading).getByText("Meeting media storage remaining: 6 GiB of 7 GiB")).toBeVisible();
+	expect(within(reading).queryByText(/meeting media storage/i)).not.toBeInTheDocument();
 	const log = within(reading).getByRole("log");
 	expect([...log.querySelectorAll("p")].map((entry) => entry.textContent)).toEqual([
 		"First line.",
@@ -158,6 +156,36 @@ test("transcript reads in its source; elsewhere the capsule returns there to ope
 	// Back in the recording's chat, the panel the capsule asked for is open.
 	screenView.rerender(view("source"));
 	expect(await screen.findByRole("dialog", { name: "Meeting" })).toBeInTheDocument();
+});
+
+test("a locally stopped recording cannot reappear as a live scene while its last chunks are uploading", () => {
+	const recorder = controller({ ...active, state: "ended", endedAt: 13_000 });
+	recorder.state.activeId = null;
+	liveScene.value = {
+		clientRecordingId: active.id,
+		meetingId: "cloud-recording",
+		conversationId: "source",
+		title: "Stopped",
+		startedAtMs: 1,
+		captureState: "recording",
+		pausedBy: null,
+		endedBy: null,
+		sources: [],
+		photos: [],
+		clips: [],
+		transcript: "Saved text",
+	};
+	try {
+		render(
+			<I18nextProvider i18n={i18n}>
+				<Harness source="another-bot" recorder={recorder} />
+			</I18nextProvider>,
+		);
+		expect(screen.queryByRole("button", { name: "Expand recording" })).not.toBeInTheDocument();
+		expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+	} finally {
+		liveScene.value = null;
+	}
 });
 
 test("network loss keeps recording, but interrupted recovery offers saved duration and no live meter", async () => {

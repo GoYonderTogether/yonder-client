@@ -33,6 +33,17 @@ pub struct Recording {
     pub error: Option<String>,
 }
 
+impl Recording {
+    pub(crate) fn remaining_ms(&self) -> u64 {
+        const MAX_DURATION_MS: u64 = 2 * 60 * 60 * 1000;
+        const MAX_SEGMENTS: usize = 1801;
+        if self.segments.len() >= MAX_SEGMENTS {
+            return 0;
+        }
+        MAX_DURATION_MS.saturating_sub(self.saved_duration_ms)
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecorderState {
@@ -98,7 +109,10 @@ fn unrecoverable(error: &str) -> bool {
 
 /// When continuing stops being possible; `None` when the recording can never be continued.
 pub fn resume_deadline(recording: &Recording) -> Option<u64> {
-    if recording.state != "interrupted" || recording.segments.is_empty() {
+    if recording.state != "interrupted"
+        || recording.segments.is_empty()
+        || recording.remaining_ms() == 0
+    {
         return None;
     }
     if recording.error.as_deref().is_some_and(unrecoverable) {

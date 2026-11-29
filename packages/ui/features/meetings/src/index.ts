@@ -1,6 +1,8 @@
 export { MeetingRecorderCapsule, recordingDuration } from "./meeting-recorder-capsule.tsx";
 export {
 	automaticResume,
+	MEETING_MAX_DURATION_MS,
+	MEETING_MAX_SEGMENTS,
 	MEETING_RESUME_WINDOW_MS,
 	meetingUploadReady,
 	resumableMeeting,

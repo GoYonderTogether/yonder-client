@@ -240,8 +240,10 @@ final class MeetingRecorderPlugin: Plugin {
         let node = engine.inputNode
         let format = node.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw RecorderFailure.invalidAudio }
+        let inputRate = Int(format.sampleRate)
+        let rate = [8_000, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000].contains(inputRate) ? inputRate : 48_000
         let record = try self.storage().create(
-          owner: args.ownerId, title: args.title, rate: Int(format.sampleRate),
+          owner: args.ownerId, title: args.title, rate: rate,
           conversationId: args.conversationId, separateSpeakers: args.separateSpeakers == true, transportMode: args.transportMode)
         self.active = record
         self.audioLevel = 0
@@ -301,19 +303,23 @@ final class MeetingRecorderPlugin: Plugin {
   private func received(_ bytes: Data, level: Float, id: String) {
     guard var record = active, record.id == id, !paused else { return }
     audioLevel = level
-    pending.append(bytes)
-    let size = record.sampleRate * 2 * 4
+    pending.append(bytes.prefix(max(0, record.bytesFor(ms: record.remainingMs) - pending.count)))
     do {
-      while pending.count >= size {
+      while record.remainingMs > 0 {
+        let size = record.bytesFor(ms: min(4_000, record.remainingMs))
+        guard pending.count >= size else { break }
         let chunk = Data(pending.prefix(size))
         // Consume once: the WAV may be durable even if the following manifest update fails.
         pending.removeFirst(size)
         try storage().append(chunk, to: &record)
         active = record
       }
+      if record.remainingMs == 0 { try finish(state: "ended", reason: nil) }
     } catch {
-      active = record
-      try? finish(state: "interrupted", reason: "audio_storage_failed")
+      if active != nil {
+        active = record
+        try? finish(state: "interrupted", reason: "audio_storage_failed")
+      }
     }
   }
 
@@ -329,7 +335,9 @@ final class MeetingRecorderPlugin: Plugin {
     let remaining = pending
     pending.removeAll()
     do {
-      if !remaining.isEmpty { try storage().append(remaining, to: &record) }
+      if record.remainingMs > 0 && remaining.count >= record.bytesFor(ms: 1) {
+        try storage().append(remaining, to: &record)
+      }
       record.state = state
       record.endedAt = RecordingStore.now
       record.error = reason
@@ -354,12 +362,13 @@ final class MeetingRecorderPlugin: Plugin {
       engine.pause()
       self.paused = true
       self.audioLevel = 0
-      if !self.pending.isEmpty {
+      if self.pending.count >= record.bytesFor(ms: 1) {
         let remaining = self.pending
         self.pending.removeAll()
         do { try self.storage().append(remaining, to: &record); self.active = record }
         catch { try? self.finish(state: "interrupted", reason: "audio_storage_failed"); throw error }
       }
+      if record.remainingMs == 0 { try self.finish(state: "ended", reason: nil) }
       return try self.state(args.ownerId)
     }
   }

@@ -45,6 +45,7 @@ function setup(patch: Partial<MeetingRecording> = {}) {
 	return {
 		api,
 		recording,
+		status,
 		controller,
 		signal: controller.signal,
 		readAudio,
@@ -204,6 +205,42 @@ test("a missing local index does not skip audio or seal a partial meeting", asyn
 	await expect(syncMeetingLive(f)).rejects.toThrow("missing_local_recording_segment");
 	expect(f.readAudio).not.toHaveBeenCalled();
 	expect(f.api.finalizeLiveMeeting).not.toHaveBeenCalled();
+});
+
+test("a legacy native recording seals at two hours without retrying a rejected local tail", async () => {
+	const endedAt = Date.now();
+	const segments = Array.from({ length: 1914 }, (_, index) => ({ index, durationMs: 4000, byteLength: 192044 }));
+	const f = setup({ state: "ended", endedAt, segments });
+	f.api.startLiveMeeting.mockResolvedValueOnce(f.status(1800));
+	expect(await syncMeetingLive(f)).toBe(true);
+	expect(f.readAudio).not.toHaveBeenCalled();
+	expect(f.api.finalizeLiveMeeting).toHaveBeenCalledWith(
+		"cloud-meeting",
+		{ endedAt, state: "ended", segmentCount: 1800, photoCount: 2 },
+		f.signal,
+	);
+	expect(f.recording.segments).toHaveLength(1914);
+});
+
+test("turning off preview syncs the preference before the next audio upload and still seals full audio", async () => {
+	const endedAt = Date.now();
+	const f = setup({ state: "ended", endedAt });
+	let enabled: boolean | undefined;
+	f.api.startLiveMeeting.mockResolvedValueOnce({ ...f.status(1), previewEnabled: true });
+	f.api.checkpointLiveMeeting.mockResolvedValueOnce({ ...f.status(1), previewEnabled: false });
+	f.api.uploadLiveMeetingSegment.mockResolvedValueOnce({ ...f.status(2), previewEnabled: false });
+	f.readAudio.mockImplementationOnce(async () => {
+		enabled = false;
+		return new Uint8Array([1, 2, 3]);
+	});
+	expect(await syncMeetingLive({ ...f, previewChoice: () => enabled })).toBe(true);
+	expect(f.api.checkpointLiveMeeting).toHaveBeenCalledWith("cloud-meeting", "recording", f.signal, false);
+	expect(f.api.checkpointLiveMeeting).toHaveBeenCalledBefore(f.api.uploadLiveMeetingSegment);
+	expect(f.api.finalizeLiveMeeting).toHaveBeenCalledWith(
+		"cloud-meeting",
+		{ endedAt, state: "ended", segmentCount: 2, photoCount: 2 },
+		f.signal,
+	);
 });
 
 test.each([

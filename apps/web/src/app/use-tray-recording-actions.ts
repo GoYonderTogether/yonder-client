@@ -5,7 +5,7 @@ import { listenForTrayMainAction, type TrayMainAction } from "../lib/tray-bridge
 type Session = {
 	recorder: {
 		state: { activeId: string | null; paused?: boolean };
-		stop: (recordingId: string) => Promise<void>;
+		stop: (recordingId: string) => Promise<boolean>;
 		pause?: ((recordingId: string) => Promise<void>) | undefined;
 		resume?: ((recordingId: string) => Promise<void>) | undefined;
 	};

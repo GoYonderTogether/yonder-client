@@ -44,6 +44,7 @@ export type MeetingLiveCaptureState = "recording" | "paused" | "ended";
 /** Everything the joining device and the panel need about a recording in progress. */
 export interface MeetingLiveCurrent {
 	meetingId: string;
+	clientRecordingId?: string;
 	conversationId: string;
 	title: string;
 	/** Server time the recording started, epoch ms; every other time is measured from it. */

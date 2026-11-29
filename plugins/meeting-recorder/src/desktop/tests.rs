@@ -1,4 +1,26 @@
 use super::*;
+
+#[test]
+fn capture_trims_the_last_wav_to_the_server_duration_limit() {
+    let root = std::env::temp_dir().join(format!("yonder-recorder-limit-{}", std::process::id()));
+    let store = Store::new(root.clone()).unwrap();
+    let mut recording = store.create("owner", "Fixture", 44_100, 2).unwrap();
+    recording.saved_duration_ms = 7_200_000 - 3;
+    recording.segments.push(crate::Segment {
+        index: 0,
+        duration_ms: recording.saved_duration_ms,
+        byte_length: 0,
+    });
+    let mut pending = vec![1; 1000];
+    flush_pending(&store, &mut recording, &mut pending, false).unwrap();
+    flush_pending(&store, &mut recording, &mut pending, true).unwrap();
+    assert_eq!(recording.saved_duration_ms, 7_200_000);
+    assert_eq!(recording.segments.len(), 2);
+    assert_eq!(recording.segments[1].duration_ms, 3);
+    assert_eq!(recording.segments[1].byte_length, 44 + 133 * 2 * 2);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
 #[test]
 fn manifest_failure_does_not_duplicate_audio_when_finishing() {
     let root = std::env::temp_dir().join(format!("yonder-recorder-flush-{}", std::process::id()));

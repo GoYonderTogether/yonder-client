@@ -14,7 +14,7 @@ export const meetingRecorderEn = {
 	expand: "Expand recording",
 	collapse: "Collapse recording",
 	offlineLive: "Recording continues. Transcription is paused offline.",
-	liveUnavailable: "Live transcription is unavailable for now. Recording continues.",
+	liveUnavailable: "Some audio has not been transcribed yet. Recording continues.",
 	liveSpeaker: "Speaker {{number}}",
 	camera: "Take a photo",
 	cameraUnavailable: "Camera is unavailable here. Your audio recording is still running.",

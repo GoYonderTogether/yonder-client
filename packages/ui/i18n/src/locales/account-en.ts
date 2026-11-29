@@ -254,7 +254,7 @@ export const accountMessagesEn = {
 		},
 		update: {
 			restartConfirm:
-				"Restart to install the update? This closes the client. A recording in progress is saved first and continues after restart; uploads resume afterwards. Other local tasks may be interrupted, so finish or save your work first. Local changes may already have taken effect without a receipt; do not automatically retry them. Task recovery is not guaranteed.",
+				"Active recording is saved before the restart and resumes automatically afterwards. Uploads resume too. Other local tasks may be interrupted.",
 			check: "Check for updates",
 			channelTitle: "Update channel",
 			channelFailed: "Couldn’t change the update channel. Try again.",
@@ -281,6 +281,7 @@ export const accountMessagesEn = {
 				"Could not open Yonder’s install permission page. In Android settings, search for Install unknown apps, select Yonder, and then try again.",
 			notice: "New version",
 			noticeDownload: "Download & update",
+			noticeStage: "Download update",
 			noticeRestart: "Restart to update",
 			noticeReload: "Refresh now",
 			noticeTestFlight: "Open TestFlight",

@@ -13,6 +13,7 @@ export interface MeetingLiveStatus {
 	syncFailed: boolean;
 	offline: boolean;
 	meetingId: string | null;
+	previewEnabled: boolean | undefined;
 }
 
 const EMPTY: MeetingLiveStatus = {
@@ -23,15 +24,26 @@ const EMPTY: MeetingLiveStatus = {
 	syncFailed: false,
 	offline: false,
 	meetingId: null,
+	previewEnabled: undefined,
 };
 
-export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorderController): MeetingLiveStatus {
+function previewKey(ownerId: string, recordingId: string) {
+	return `meeting-preview.${ownerId}.${recordingId}`;
+}
+
+export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorderController) {
 	const { api, storage } = useData();
 	const query = useDataQueryClient();
 	const owner = useRef(ownerId);
 	owner.current = ownerId;
 	const latest = useRef(recorder);
 	latest.current = recorder;
+	const previewChoices = useRef(new Map<string, boolean>());
+	function chosenPreview(id: string, recordingId: string) {
+		const key = previewKey(id, recordingId);
+		const stored = storage.get(key);
+		return previewChoices.current.get(key) ?? (stored === null ? undefined : stored === "1");
+	}
 	const interruptions = useRef(new Map<string, { endedAt: number; acknowledged: boolean }>());
 	const interruptionOwner = useRef(ownerId);
 	useLayoutEffect(() => {
@@ -128,6 +140,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 						recording,
 						meetingId: ids.get(recording.id),
 						localPhotoCount,
+						...(recording.transportMode === "live" ? { previewChoice: () => chosenPreview(id, recording.id) } : {}),
 						captureState:
 							recording.state === "ended"
 								? undefined
@@ -150,6 +163,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 							const interrupted = interruptions.current.get(recording.id);
 							if (interrupted && progress.captureState === "interrupted") interrupted.acknowledged = true;
 							if (!current()) return;
+							if (!progress.recording) void latest.current.stop(recording.id);
 							const transcript = progress.transcript.trim();
 							const text = transcript.split(/\n+/).at(-1) ?? "";
 							updateStatus((previous) => ({
@@ -157,6 +171,10 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 								meetingId: progress.meetingId,
 								transcript,
 								asrErrorCode: progress.errorCode,
+								previewEnabled:
+									typeof progress.previewEnabled === "boolean"
+										? (chosenPreview(id, recording.id) ?? progress.previewEnabled)
+										: undefined,
 								audioAccepted: progress.nextSegmentIndex > 0,
 								caption: text
 									? {
@@ -175,6 +193,9 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 					);
 					if (done) {
 						storage.set(submittedKey(recording.id), "1");
+						const preference = previewKey(id, recording.id);
+						previewChoices.current.delete(preference);
+						storage.remove(preference);
 						ids.delete(recording.id);
 						retry.delete(recording.id);
 						interruptions.current.delete(recording.id);
@@ -218,5 +239,20 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 			window.removeEventListener("online", reconnect);
 		};
 	}, [ownerId]);
-	return snapshot?.ownerId === ownerId && snapshot?.recordingId === recorder.state.activeId ? snapshot.status : EMPTY;
+	const active =
+		snapshot?.ownerId === ownerId && snapshot?.recordingId === recorder.state.activeId ? snapshot : undefined;
+	return {
+		...(active?.status ?? EMPTY),
+		setPreviewEnabled(enabled: boolean) {
+			if (!ownerId || !active || active.status.previewEnabled === undefined) return;
+			const key = previewKey(ownerId, active.recordingId);
+			previewChoices.current.set(key, enabled);
+			storage.set(key, enabled ? "1" : "0");
+			setSnapshot((previous) =>
+				previous?.recordingId === active.recordingId && previous.ownerId === ownerId
+					? { ...previous, status: { ...previous.status, previewEnabled: enabled } }
+					: previous,
+			);
+		},
+	};
 }

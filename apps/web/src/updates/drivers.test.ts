@@ -9,6 +9,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 vi.mock("@tauri-apps/plugin-updater", () => ({ check: vi.fn() }));
 vi.mock("@tauri-apps/plugin-process", () => ({ relaunch: vi.fn() }));
+vi.mock("../lib/meeting-recorder.ts", () => ({ invokeMeetingRecorder: vi.fn() }));
 
 test("Android uses the installed versionCode and passes the verified manifest to its native downloader", async () => {
 	const { invoke } = await import("@tauri-apps/api/core");
@@ -43,6 +44,8 @@ test("Android uses the installed versionCode and passes the verified manifest to
 test("desktop uses Tauri download then user-initiated install and relaunch", async () => {
 	const { check } = await import("@tauri-apps/plugin-updater");
 	const { relaunch } = await import("@tauri-apps/plugin-process");
+	const { invokeMeetingRecorder } = await import("../lib/meeting-recorder.ts");
+	vi.mocked(invokeMeetingRecorder).mockResolvedValue(undefined);
 	const update = {
 		version: "0.3.12",
 		download: vi.fn(async () => {}),
@@ -53,8 +56,14 @@ test("desktop uses Tauri download then user-initiated install and relaunch", asy
 	const candidate = await updateDriver("desktop").check();
 	await candidate?.download(() => {});
 	expect(update.install).not.toHaveBeenCalled();
+	vi.mocked(invokeMeetingRecorder).mockRejectedValueOnce(new Error("local storage failed"));
+	await expect(candidate?.install?.()).rejects.toThrow("local storage failed");
+	expect(update.install).not.toHaveBeenCalled();
+	update.install.mockRejectedValueOnce(new Error("installer failed"));
+	await expect(candidate?.install?.()).rejects.toThrow("installer failed");
+	expect(invokeMeetingRecorder).toHaveBeenCalledWith("interrupt_for_restart", { restore: true });
 	await candidate?.install?.();
-	expect(update.install).toHaveBeenCalledOnce();
+	expect(update.install).toHaveBeenCalledTimes(2);
 	expect(relaunch).toHaveBeenCalledOnce();
 });
 

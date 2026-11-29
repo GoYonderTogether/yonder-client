@@ -79,6 +79,7 @@ for (const mobile of [false, true]) {
 								lastClientSeenAt: Date.now(),
 								errorCode: null,
 								recording: true,
+								previewEnabled: true,
 							},
 				});
 			});
@@ -87,7 +88,13 @@ for (const mobile of [false, true]) {
 			await page.getByRole("button", { name: "录音笔记", exact: true }).click();
 			const dialog = page.locator("[data-recording-panel]");
 			await expect(dialog).toBeVisible();
-			await expect(dialog.getByText("会议媒体剩余 6 GiB / 7 GiB", { exact: true })).toBeVisible();
+			await expect(dialog.getByText("会议媒体剩余 6 GiB / 7 GiB", { exact: true })).toHaveCount(0);
+			await expect(dialog.getByRole("button", { name: "实时转写", exact: true })).toHaveAttribute(
+				"aria-pressed",
+				"true",
+				{ timeout: 12_000 },
+			);
+			await expect(dialog.getByRole("textbox")).toHaveCount(0);
 			await expect(dialog.getByText("正在录音", { exact: true })).toHaveCount(0);
 			await expect(dialog.locator(".meeting-recording-dot")).toHaveCount(0);
 			const samples = dialog.locator(".meeting-level-bars > span");

@@ -66,8 +66,12 @@ export function meetingEndpoints(client: ApiClient) {
 			id: string,
 			captureState: LiveMeetingCaptureState,
 			signal: AbortSignal,
+			previewEnabled?: boolean,
 		): Promise<LiveMeetingProgress> {
-			return client.request(`/v1/meetings/${encodeURIComponent(id)}/live/cursor`, { body: { captureState }, signal });
+			return client.request(`/v1/meetings/${encodeURIComponent(id)}/live/cursor`, {
+				body: { captureState, ...(previewEnabled !== undefined ? { previewEnabled } : {}) },
+				signal,
+			});
 		},
 		uploadLiveMeetingSegment(
 			id: string,

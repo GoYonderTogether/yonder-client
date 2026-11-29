@@ -72,7 +72,11 @@ export function applyLiveItem(scene: MeetingLiveCurrent, item: MeetingLiveItem):
 	}
 }
 
-function patchScene(client: QueryClient, meetingId: string, patch: (scene: MeetingLiveCurrent) => MeetingLiveCurrent) {
+function patchScene(
+	client: QueryClient,
+	meetingId: string,
+	patch: (scene: MeetingLiveCurrent) => MeetingLiveCurrent | null,
+) {
 	client.setQueryData<MeetingLiveCurrent | null>(keys.meetings.liveScene(), (scene) =>
 		scene && scene.meetingId === meetingId ? patch(scene) : (scene ?? null),
 	);
@@ -88,12 +92,11 @@ export function applyLiveState(
 		endedBy: string | null;
 	},
 ) {
-	patchScene(client, update.meetingId, (scene) => ({
-		...scene,
-		captureState: update.captureState,
-		pausedBy: update.pausedBy,
-		endedBy: update.endedBy,
-	}));
+	patchScene(client, update.meetingId, (scene) =>
+		update.captureState === "ended"
+			? null
+			: { ...scene, captureState: update.captureState, pausedBy: update.pausedBy, endedBy: update.endedBy },
+	);
 }
 
 /** `meeting.live.source`: the whole source list, so devices that joined, changed role or left align. */

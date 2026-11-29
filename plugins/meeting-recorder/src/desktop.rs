@@ -18,7 +18,7 @@ enum Action {
     SetInput(String, String, String),
     Audio(String, String, usize),
     Finish,
-    Interrupt(String),
+    InterruptForRestart(bool),
     Active,
 }
 enum Reply {
@@ -49,7 +49,30 @@ struct Worker {
     store: Store,
     owner: Option<String>,
     active: Option<Active>,
+    restart: Option<Restart>,
     on_active: Box<dyn Fn(bool) + Send>,
+}
+
+enum Restart {
+    Idle,
+    Recording { owner: String, id: String },
+}
+
+impl Active {
+    fn replace_capture(&mut self, replacement: Capture) {
+        let Capture {
+            stream, receiver, ..
+        } = std::mem::replace(&mut self.capture, replacement);
+        drop(stream);
+        while let Ok((samples, _)) = receiver.try_recv() {
+            self.pending.extend(samples);
+        }
+        self.audio_level = 0.0;
+        self.last_audio = crate::capture_clock::now();
+        if !self.paused {
+            self.capture.accept_samples();
+        }
+    }
 }
 
 fn flush_pending(
@@ -58,9 +81,15 @@ fn flush_pending(
     pending: &mut Vec<i16>,
     partial: bool,
 ) -> Result<(), String> {
-    let size = recording.sample_rate as usize * recording.channels as usize * 4;
-    while pending.len() >= size || (partial && !pending.is_empty()) {
-        let rest = pending.split_off(size.min(pending.len()));
+    let rate = recording.sample_rate as usize;
+    let channels = recording.channels as usize;
+    while recording.remaining_ms() > 0 {
+        let size = (rate * recording.remaining_ms().min(4000) as usize).div_ceil(1000) * channels;
+        let available = size.min(pending.len());
+        if available < rate.div_ceil(1000) * channels || (available < size && !partial) {
+            break;
+        }
+        let rest = pending.split_off(available);
         // Consume before writing: WAV rename may succeed even if its manifest update fails.
         let samples = std::mem::replace(pending, rest);
         store.append(recording, &samples)?;
@@ -86,6 +115,7 @@ impl DesktopRecorder {
                     store,
                     owner: None,
                     active: None,
+                    restart: None,
                     on_active: Box::new(listener),
                 };
                 loop {
@@ -177,8 +207,9 @@ impl DesktopRecorder {
         let _ = self.request(Action::Finish);
     }
     /// The app is about to restart: keep the audio and mark it continuable instead of ended.
-    pub fn interrupt(&self, reason: &str) {
-        let _ = self.request(Action::Interrupt(reason.into()));
+    pub fn interrupt_for_restart(&self, restore: bool) -> Result<(), String> {
+        self.request(Action::InterruptForRestart(restore))
+            .map(|_| ())
     }
     pub fn is_recording(&self) -> bool {
         matches!(self.request(Action::Active), Ok(Reply::Active(true)))
@@ -255,7 +286,7 @@ impl Worker {
             Action::State(owner) => self.authorize(&owner)?,
             Action::Start(owner, title, conversation, separate_speakers, transport_mode) => {
                 self.authorize(&owner)?;
-                if self.active.is_some() {
+                if self.active.is_some() || self.restart.is_some() {
                     return Err("meeting_already_recording".into());
                 }
                 let capture = Capture::new(None, None)?;
@@ -316,8 +347,12 @@ impl Worker {
                     &mut active.pending,
                     true,
                 )?;
-                active.paused = true;
-                active.audio_level = 0.0;
+                if active.recording.remaining_ms() == 0 {
+                    self.finish(None)?;
+                } else {
+                    active.paused = true;
+                    active.audio_level = 0.0;
+                }
             }
             Action::Resume(owner, id) if self.active.is_none() => {
                 self.resume_interrupted(&owner, &id, None)?;
@@ -359,10 +394,42 @@ impl Worker {
                 return self.store.read_audio(&owner, &id, index).map(Reply::Audio);
             }
             Action::Finish => self.finish(None)?,
-            Action::Interrupt(reason) => self.finish(Some(reason))?,
+            Action::InterruptForRestart(restore) => {
+                if restore {
+                    self.restore_after_restart_failure()?;
+                } else if self.restart.is_none() {
+                    let running = self.active.as_ref().filter(|active| !active.paused);
+                    let (restart, reason) = match running {
+                        Some(active) => (
+                            Restart::Recording {
+                                owner: active.recording.owner_id.clone(),
+                                id: active.recording.id.clone(),
+                            },
+                            "meeting_app_restarting_live",
+                        ),
+                        None => (Restart::Idle, "meeting_app_restarting"),
+                    };
+                    self.finish(Some(reason.into()))?;
+                    self.restart = Some(restart);
+                }
+                return Ok(Reply::Active(self.active.is_some()));
+            }
             Action::Active => return Ok(Reply::Active(self.active.is_some())),
         }
         self.state().map(Reply::State)
+    }
+
+    fn restore_after_restart_failure(&mut self) -> Result<(), String> {
+        let Some(Restart::Recording { owner, id }) = self.restart.take() else {
+            return Ok(());
+        };
+        let mut recording = self.store.resumable(&owner, &id)?;
+        recording.error = Some("meeting_app_restart_failed".into());
+        self.store.save(&recording)?;
+        if self.owner.as_deref() == Some(&owner) {
+            self.resume_interrupted(&owner, &id, None)?;
+        }
+        Ok(())
     }
 
     fn resume_interrupted(
@@ -372,6 +439,9 @@ impl Worker {
         selected: Option<&str>,
     ) -> Result<(), String> {
         self.authorize(owner)?;
+        if self.restart.is_some() {
+            return Err("meeting_already_recording".into());
+        }
         let recorded = self.store.resumable(owner, id)?;
         let pinned = selected.or(recorded.input_id.as_deref());
         let format = (recorded.sample_rate, recorded.channels);
@@ -423,19 +493,8 @@ impl Worker {
         let mut updated = active.recording.clone();
         updated.input_id = Some(replacement.input_id.clone());
         self.store.save(&updated)?;
-        let Capture {
-            stream, receiver, ..
-        } = std::mem::replace(&mut active.capture, replacement);
-        drop(stream);
-        while let Ok((samples, _)) = receiver.try_recv() {
-            active.pending.extend(samples);
-        }
         active.recording = updated;
-        active.audio_level = 0.0;
-        active.last_audio = crate::capture_clock::now();
-        if !active.paused {
-            active.capture.accept_samples();
-        }
+        active.replace_capture(replacement);
         Ok(())
     }
 
@@ -448,6 +507,10 @@ impl Worker {
         }
         if active.paused {
             return Ok(());
+        }
+        #[cfg(target_os = "macos")]
+        if let Some(replacement) = active.capture.reconfigure(active.last_audio)? {
+            active.replace_capture(replacement);
         }
         while let Ok((samples, received_at)) = active.capture.receiver.try_recv() {
             if received_at.saturating_sub(active.last_audio) > Duration::from_secs(5) {
@@ -470,7 +533,11 @@ impl Worker {
             &mut active.recording,
             &mut active.pending,
             false,
-        )
+        )?;
+        if active.recording.remaining_ms() == 0 {
+            self.finish(None)?;
+        }
+        Ok(())
     }
 
     fn finish(&mut self, error: Option<String>) -> Result<(), String> {

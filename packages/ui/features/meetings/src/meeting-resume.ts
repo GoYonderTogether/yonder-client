@@ -3,6 +3,8 @@ import type { MeetingRecording } from "./types.ts";
 
 /** An interrupted recording can be continued for this long. After that the saved audio is processed as it is. */
 export const MEETING_RESUME_WINDOW_MS = 10 * 60 * 1000;
+export const MEETING_MAX_DURATION_MS = 2 * 60 * 60 * 1000;
+export const MEETING_MAX_SEGMENTS = 1801;
 
 /** Storage and ownership failures leave nothing safe to append to. */
 const UNRECOVERABLE = /storage|damaged|corrupt|owner_changed|capture_start_failed/;
@@ -13,6 +15,8 @@ const AUTOMATIC = new Set(["audio_interrupted", "audio_configuration_changed", "
 /** When continuing stops being possible; null when the recording was never or is no longer continuable. */
 export function resumeDeadline(recording: MeetingRecording): number | null {
 	if (recording.state !== "interrupted" || recording.endedAt === null || !recording.segments.length) return null;
+	if (recording.savedDurationMs >= MEETING_MAX_DURATION_MS || recording.segments.length >= MEETING_MAX_SEGMENTS)
+		return null;
 	if (recording.error && UNRECOVERABLE.test(recording.error)) return null;
 	return recording.endedAt + MEETING_RESUME_WINDOW_MS;
 }

@@ -10,15 +10,15 @@ import { type Endpoints, keys, useApi, useData, useDataQueryClient } from "@yond
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { type LiveTimelineItem, liveTranscriptEntries } from "./live-transcript.ts";
 
-/** Polling cadence, used only as a fallback while the realtime socket is down (DESIGN 4.2). */
 const REFRESH_MS = 2000;
+const SCENE_CHECK_MS = 60_000;
 
 /**
  * The account's recording in progress, wherever it started, read from
  * `GET /v1/meetings/live/current` (DESIGN 4.2). The cache is the source of truth: this hook reads it
  * once, and the realtime events (`meeting.live.state/source/item`) patch it in place, so a pause on
  * one device shows on another within a second. While the socket is down, a 2 s poll keeps the
- * reader current until it returns. A failed read stays silent: the capsule simply does not appear
+ * reader current until it returns. An occasional read also expires abandoned scenes. A failed read stays silent: the capsule simply does not appear
  * (real failure text is Phase C's job).
  */
 export function useMeetingLiveScene(accountId: string | undefined) {
@@ -62,23 +62,25 @@ export function useMeetingLiveScene(accountId: string | undefined) {
 		};
 	}, [accountId, api, queryClient, cacheKey]);
 
-	// Socket down: poll so a missed event still reaches the reader. The socket, when up, is the only
-	// source, so the panel is never behind a poll it does not need.
+	// Abandoned scenes have no live source to send an end event.
 	useEffect(() => {
-		if (!accountId || socketStatus === "open") return;
+		if (!accountId) return;
 		const controller = new AbortController();
-		const timer = setInterval(() => {
-			void (async () => {
-				try {
-					const body = await api.currentLiveMeeting(controller.signal);
-					if (!active.current || controller.signal.aborted) return;
-					const next = body?.live ?? null;
-					queryClient.setQueryData<MeetingLiveCurrent | null>(cacheKey, next);
-				} catch {
-					// Keep the last scene; the next tick tries again.
-				}
-			})();
-		}, REFRESH_MS);
+		const timer = setInterval(
+			() => {
+				void (async () => {
+					try {
+						const body = await api.currentLiveMeeting(controller.signal);
+						if (!active.current || controller.signal.aborted) return;
+						const next = body?.live ?? null;
+						queryClient.setQueryData<MeetingLiveCurrent | null>(cacheKey, next);
+					} catch {
+						// Keep the last scene; the next tick tries again.
+					}
+				})();
+			},
+			socketStatus === "open" ? SCENE_CHECK_MS : REFRESH_MS,
+		);
 		return () => {
 			controller.abort();
 			clearInterval(timer);

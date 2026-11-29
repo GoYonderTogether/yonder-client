@@ -93,15 +93,16 @@
 	box-sizing: border-box;
 	padding-bottom: max(var(--spacing-4), env(safe-area-inset-bottom));
 }
-.meeting-storage-remaining {
-	grid-column: 1 / -1;
-	color: var(--color-text-secondary);
-	font-size: var(--text-caption);
-}
 .meeting-recording-actions {
 	display: flex;
 	align-items: center;
 	justify-self: end;
+}
+.meeting-preview-toggle {
+	white-space: nowrap;
+}
+.meeting-preview-toggle[aria-pressed="true"] {
+	color: var(--color-accent-text);
 }
 .meeting-recording-source {
 	min-width: 0;

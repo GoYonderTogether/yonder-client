@@ -1,4 +1,10 @@
-import { type MeetingRecorderState, type MeetingRecording, resumeDeadline } from "@yonder/feature-meetings";
+import {
+	MEETING_MAX_DURATION_MS,
+	MEETING_MAX_SEGMENTS,
+	type MeetingRecorderState,
+	type MeetingRecording,
+	resumeDeadline,
+} from "@yonder/feature-meetings";
 import {
 	isPhysicalInput,
 	listMeetingInputs,
@@ -10,9 +16,7 @@ import { listBrowserMeetings, readBrowserMeeting, saveBrowserMeeting } from "./b
 import { MEETING_PART_MS, MEETING_RATE, meetingWav } from "./browser-meeting-wav.ts";
 
 const LOCK = "yonder-meeting-microphone";
-const MAX_MS = 2 * 60 * 60 * 1000;
 const MAX_PART_MS = 5000;
-const MAX_PARTS = 1801;
 const EMPTY_TAIL_WINDOW_MS = 250;
 let owner: string | null = null;
 let starting = false;
@@ -112,8 +116,11 @@ async function capture(record: MeetingRecording, stream: MediaStream, context: A
 		const decoded = await decoder.decodeAudioData(await new Blob(chunks).arrayBuffer());
 		const parts: Uint8Array<ArrayBuffer>[] = [];
 		const next = { ...record, ...(inputId ? { inputId } : {}), segments: [...record.segments] };
-		const maxFrames = Math.min(decoded.length, ((MAX_MS - next.savedDurationMs) * MEETING_RATE) / 1000);
-		for (let start = 0; start < maxFrames && next.segments.length < MAX_PARTS; ) {
+		const maxFrames = Math.min(
+			decoded.length,
+			((MEETING_MAX_DURATION_MS - next.savedDurationMs) * MEETING_RATE) / 1000,
+		);
+		for (let start = 0; start < maxFrames && next.segments.length < MEETING_MAX_SEGMENTS; ) {
 			const frames = Math.min((MEETING_RATE * MAX_PART_MS) / 1000, maxFrames - start);
 			const durationMs = Math.floor((frames * 1000) / MEETING_RATE);
 			if (!durationMs) break;
@@ -129,7 +136,8 @@ async function capture(record: MeetingRecording, stream: MediaStream, context: A
 			await saveBrowserMeeting(next, parts);
 			Object.assign(record, next);
 		}
-		if (next.segments.length >= MAX_PARTS || next.savedDurationMs >= MAX_MS) void stop().catch(() => {});
+		if (next.segments.length >= MEETING_MAX_SEGMENTS || next.savedDurationMs >= MEETING_MAX_DURATION_MS)
+			void stop().catch(() => {});
 	}
 
 	function interrupt(reason: string) {

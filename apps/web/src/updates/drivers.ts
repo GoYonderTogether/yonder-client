@@ -68,13 +68,18 @@ async function checkDesktop(offer: UpdateOffer | null): Promise<UpdateCandidate 
 		async install() {
 			// Save the recording so the user can continue it after restarting.
 			const { invokeMeetingRecorder } = await import("../lib/meeting-recorder.ts");
-			await invokeMeetingRecorder("interrupt_for_restart", {}).catch(() => undefined);
-			if (!installed) {
-				await update.install();
-				installed = true;
+			await invokeMeetingRecorder("interrupt_for_restart", {});
+			try {
+				if (!installed) {
+					await update.install();
+					installed = true;
+				}
+				const { relaunch } = await import("@tauri-apps/plugin-process");
+				await relaunch();
+			} catch (error) {
+				await invokeMeetingRecorder("interrupt_for_restart", { restore: true }).catch(() => undefined);
+				throw error;
 			}
-			const { relaunch } = await import("@tauri-apps/plugin-process");
-			await relaunch();
 		},
 		close: () => update.close(),
 	};

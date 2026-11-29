@@ -1,5 +1,11 @@
 import type { createEndpoints } from "@yonder/api-client";
-import { MEETING_RESUME_WINDOW_MS, type MeetingRecording, meetingUploadReady } from "@yonder/feature-meetings";
+import {
+	MEETING_MAX_DURATION_MS,
+	MEETING_MAX_SEGMENTS,
+	MEETING_RESUME_WINDOW_MS,
+	type MeetingRecording,
+	meetingUploadReady,
+} from "@yonder/feature-meetings";
 import type { LiveMeetingCaptureState, LiveMeetingProgress } from "@yonder/protocol";
 
 import { normalizeRecordingLocality } from "./recording-locality.ts";
@@ -8,6 +14,8 @@ type LiveApi = Pick<
 	ReturnType<typeof createEndpoints>,
 	"startLiveMeeting" | "liveMeeting" | "checkpointLiveMeeting" | "uploadLiveMeetingSegment" | "finalizeLiveMeeting"
 >;
+
+const HEARTBEAT_MS = 60_000;
 
 function readyToSeal(recording: MeetingRecording, now: number, photoCount: number) {
 	return (
@@ -28,11 +36,22 @@ export function shouldSyncMeeting(recording: MeetingRecording, now: number, phot
 	);
 }
 
+/** Old native recorders could save more audio than this meeting can accept. Keep those files locally. */
+function uploadableSegmentCount(segments: MeetingRecording["segments"]): number {
+	let duration = 0;
+	for (const [index, segment] of segments.entries()) {
+		duration += segment.durationMs;
+		if (index === MEETING_MAX_SEGMENTS || duration > MEETING_MAX_DURATION_MS) return index;
+	}
+	return segments.length;
+}
+
 export async function syncMeetingLive({
 	api,
 	recording,
 	meetingId,
 	captureState,
+	previewChoice,
 	notifyInterruption,
 	localPhotoCount = 0,
 	locality,
@@ -46,6 +65,7 @@ export async function syncMeetingLive({
 	recording: MeetingRecording;
 	meetingId?: string | undefined;
 	captureState?: LiveMeetingCaptureState | undefined;
+	previewChoice?: () => boolean | undefined;
 	notifyInterruption?: boolean;
 	localPhotoCount?: number;
 	locality?: string;
@@ -62,9 +82,20 @@ export async function syncMeetingLive({
 	const { id, conversationId, segments, startedAt, title, transportMode } = recording;
 	if (!conversationId || !transportMode || !shouldSyncMeeting(recording, Date.now(), localPhotoCount)) return false;
 	assertCurrent();
+	const initialPreview = previewChoice?.();
 	let status = meetingId
 		? await api.liveMeeting(meetingId, signal)
-		: await api.startLiveMeeting({ clientRecordingId: id, conversationId, startedAt, title, transportMode }, signal);
+		: await api.startLiveMeeting(
+				{
+					clientRecordingId: id,
+					conversationId,
+					startedAt,
+					title,
+					transportMode,
+					...(initialPreview !== undefined ? { previewEnabled: initialPreview } : {}),
+				},
+				signal,
+			);
 	const verifiedId = meetingId ?? status.meetingId;
 	function observe() {
 		assertCurrent();
@@ -77,44 +108,61 @@ export async function syncMeetingLive({
 			throw new Error("invalid_live_cursor");
 		onProgress(status);
 	}
+	async function reconcileCapture(syncCaptureState: boolean) {
+		if (recording.transportMode !== "live" || !status.recording || status.captureState === "ended") return;
+		const nextState = (syncCaptureState ? captureState : undefined) ?? status.captureState;
+		const desiredPreview = previewChoice?.();
+		const updatePreview =
+			typeof status.previewEnabled === "boolean" && desiredPreview !== status.previewEnabled
+				? desiredPreview
+				: undefined;
+		const keepAlive =
+			syncCaptureState && recording.state === "recording" && Date.now() - status.lastClientSeenAt >= HEARTBEAT_MS;
+		if (nextState === status.captureState && updatePreview === undefined && !keepAlive) return;
+		assertCurrent();
+		status = await api.checkpointLiveMeeting(verifiedId, nextState, signal, updatePreview);
+		observe();
+	}
 	observe();
+	const segmentCount = Math.max(uploadableSegmentCount(segments), status.nextSegmentIndex);
 	const endReady = () =>
-		readyToSeal(recording, Date.now(), localPhotoCount) && status.nextSegmentIndex === segments.length;
-	// A previous seal may have succeeded even if its response was lost.
-	if (!status.recording) return endReady();
+		readyToSeal(recording, Date.now(), localPhotoCount) &&
+		status.nextSegmentIndex === segmentCount &&
+		segmentCount <= segments.length;
+	// A previous seal may have succeeded even if its response was lost or another device ended it.
+	if (!status.recording) return readyToSeal(recording, Date.now(), localPhotoCount);
 	if (recording.transportMode === "live") {
 		if (notifyInterruption && status.captureState !== "interrupted") {
 			status = await api.checkpointLiveMeeting(verifiedId, "interrupted", signal);
 			observe();
 		}
-		if (captureState && status.captureState !== captureState) {
-			status = await api.checkpointLiveMeeting(verifiedId, captureState, signal);
-			observe();
-		}
+		await reconcileCapture(true);
 	}
 
 	// Bound each pass so a long offline backlog cannot monopolize a running recording.
-	for (let sent = 0; sent < 4 && status.nextSegmentIndex < segments.length; sent++) {
+	for (let sent = 0; sent < 4 && status.nextSegmentIndex < segmentCount; sent++) {
 		const index = status.nextSegmentIndex;
 		if (segments[index]?.index !== index) throw new Error("missing_local_recording_segment");
 		assertCurrent();
 		const bytes = await readAudio(id, index);
+		await reconcileCapture(false);
+		if (!status.recording) return readyToSeal(recording, Date.now(), localPhotoCount);
 		assertCurrent();
 		status = await api.uploadLiveMeetingSegment(verifiedId, index, new Blob([new Uint8Array(bytes)]), signal);
 		observe();
 		if (status.nextSegmentIndex <= index) throw new Error("unacknowledged_live_segment");
-		if (!status.recording) return endReady();
+		if (!status.recording) return readyToSeal(recording, Date.now(), localPhotoCount);
 	}
 	const { endedAt, state } = recording;
 	if (!endReady() || endedAt === null || state === "recording") return false;
 	assertCurrent();
 	const photoCount = await drainPhotos(verifiedId);
-	if (!segments.length && !photoCount) return false;
+	if (!segmentCount && !photoCount) return false;
 	assertCurrent();
 	const label = normalizeRecordingLocality(locality);
 	await api.finalizeLiveMeeting(
 		verifiedId,
-		{ endedAt, state, segmentCount: segments.length, photoCount, ...(label ? { locality: label } : {}) },
+		{ endedAt, state, segmentCount, photoCount, ...(label ? { locality: label } : {}) },
 		signal,
 	);
 	assertCurrent();

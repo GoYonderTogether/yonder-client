@@ -5,11 +5,12 @@ import { useTopNoticeTarget } from "../app/app-notice.tsx";
 import { useForeground } from "../lib/foreground.ts";
 import { browserBeta, releasePath } from "./channel-path.ts";
 import { useOfferedUpdate, useUpdater, useUpdateSettings } from "./provider.tsx";
+import { RestartUpdateDialog } from "./restart-dialog.tsx";
 import type { Updater, UpdateState } from "./state.ts";
 import type { UpdateOffer } from "./update-offer.ts";
 import "./top-notice.css";
 
-type Guard = { recording: boolean; busy: () => boolean; persist: () => Promise<boolean> };
+type Guard = { recording: boolean; shortVoice: boolean; busy: () => boolean; persist: () => Promise<boolean> };
 
 const IDLE: UpdateState = { status: "idle" };
 const readIdle = () => IDLE;
@@ -78,7 +79,9 @@ export function UpdateTopNotice(guard: Guard) {
 			? offer.platform === "android"
 				? "androidInstall"
 				: "noticeRestart"
-			: "noticeDownload"
+			: offer.platform === "android"
+				? "noticeDownload"
+				: "noticeStage"
 		: offer.platform === "web"
 			? offer.channel === webChannel
 				? "noticeReload"
@@ -115,6 +118,7 @@ function TopNotice({
 		| "noticeRestart"
 		| "androidInstall"
 		| "noticeDownload"
+		| "noticeStage"
 		| "noticeReload"
 		| "noticeBeta"
 		| "noticeStable"
@@ -132,6 +136,9 @@ function TopNotice({
 	const element = useRef<HTMLElement>(null);
 	const start = useRef<{ pointer: number; x: number; y: number } | undefined>(undefined);
 	const [working, setWorking] = useState(false);
+	const [confirming, setConfirming] = useState(false);
+	const desktop = offer.platform === "macos" || offer.platform === "windows";
+	const blocked = (current: Guard) => (desktop ? current.shortVoice : current.recording) || current.busy();
 
 	useLayoutEffect(() => {
 		mounted.current = true;
@@ -173,16 +180,16 @@ function TopNotice({
 		};
 	}, [dismiss, offer.id]);
 
-	async function update() {
-		const blocked = () => latest.current.recording || latest.current.busy();
-		if (inFlight.current || blocked()) return;
+	async function update(restartDesktop = false) {
+		if (inFlight.current || blocked(latest.current)) return;
 		inFlight.current = true;
 		setWorking(true);
 		try {
 			if (updater && !(await updater.prepare(offer.version))) return;
-			if (!mounted.current || blocked()) return;
+			if (desktop && !restartDesktop) return;
+			if (!mounted.current || blocked(latest.current)) return;
 			if (offer.platform === "web" || offer.platform === "macos" || offer.platform === "windows") {
-				if (!(await latest.current.persist()) || !mounted.current || blocked()) return;
+				if (!(await latest.current.persist()) || !mounted.current || blocked(latest.current)) return;
 			}
 			if (offer.platform === "web") {
 				dismiss(offer.id);
@@ -204,30 +211,49 @@ function TopNotice({
 	}
 
 	return (
-		<aside
-			className="update-top-notice app-notice-surface"
-			ref={element}
-			aria-label={t("me.update.notice")}
-			onPointerDown={(event) => {
-				if (!event.isPrimary || event.button !== 0 || (event.target as Element).closest("button")) return;
-				start.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY };
-				event.preventDefault();
-			}}
-		>
-			<h2>{t("me.update.notice")}</h2>
-			<div className="update-top-notice__actions">
-				<button
-					type="button"
-					className="update-top-notice__primary"
-					disabled={working || guard.recording || guard.busy()}
-					onClick={() => void update()}
-				>
-					{t(`me.update.${action}`)}
-				</button>
-				<button type="button" className="update-top-notice__later" disabled={working} onClick={() => dismiss(offer.id)}>
-					{t("me.update.noticeLater")}
-				</button>
-			</div>
-		</aside>
+		<>
+			<aside
+				className="update-top-notice app-notice-surface"
+				ref={element}
+				aria-label={t("me.update.notice")}
+				onPointerDown={(event) => {
+					if (!event.isPrimary || event.button !== 0 || (event.target as Element).closest("button")) return;
+					start.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY };
+					event.preventDefault();
+				}}
+			>
+				<h2>{t("me.update.notice")}</h2>
+				<div className="update-top-notice__actions">
+					<button
+						type="button"
+						className="update-top-notice__primary"
+						disabled={working || blocked(guard)}
+						onClick={() => {
+							if (action === "noticeRestart") setConfirming(true);
+							else void update();
+						}}
+					>
+						{t(`me.update.${action}`)}
+					</button>
+					<button
+						type="button"
+						className="update-top-notice__later"
+						disabled={working}
+						onClick={() => dismiss(offer.id)}
+					>
+						{t("me.update.noticeLater")}
+					</button>
+				</div>
+			</aside>
+			{desktop && updater ? (
+				<RestartUpdateDialog
+					updater={updater}
+					open={confirming}
+					preparing={working}
+					onCancel={() => setConfirming(false)}
+					onConfirm={() => void update(true)}
+				/>
+			) : null}
+		</>
 	);
 }

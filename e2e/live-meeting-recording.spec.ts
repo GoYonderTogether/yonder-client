@@ -44,6 +44,7 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 	let acceptedButLost = false;
 	let firstRequestRejected = false;
 	let releaseTranscript = false;
+	let previewEnabled = true;
 	let finalizations = 0;
 	let finalResponse: MeetingRecord | null = null;
 	const caption = "先验证断网恢复，再检查手机端的录音体验。";
@@ -62,6 +63,7 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 			captureState: "recording",
 			lastClientSeenAt: Date.now(),
 			recording: finalResponse === null,
+			previewEnabled,
 		};
 	}
 	await page.route("**/v1/meetings/**", async (route) => {
@@ -74,6 +76,10 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 			if (clientId) expect(input.clientRecordingId).toBe(clientId);
 			clientId = input.clientRecordingId;
 			startedAt = input.startedAt;
+		}
+		if (url.pathname.endsWith("/cursor")) {
+			const input = request.postDataJSON();
+			if (typeof input.previewEnabled === "boolean") previewEnabled = input.previewEnabled;
 		}
 		const segment = /\/segments\/(\d+)$/.exec(url.pathname);
 		if (segment) {
@@ -149,7 +155,7 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 	await expect(recorder).toBeVisible();
 	await expect(recorder.getByText("等待上传第一段录音…")).toHaveCount(0);
 	await page.screenshot({ path: info.outputPath("00-waiting-upload.png"), animations: "disabled", scale: "css" });
-	await expect(recorder.getByText("暂时无法实时转写，录音仍在继续。")).toBeVisible({ timeout: 15000 });
+	await expect(recorder.getByText("部分语音尚未转写，录音仍在继续。")).toBeVisible({ timeout: 15000 });
 	await expect.poll(() => recorded.size, { timeout: 15000 }).toBeGreaterThan(0);
 	await expect(recorder.getByText("音频已送达，等待转写…")).toHaveCount(0);
 	await page.screenshot({
@@ -160,6 +166,14 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 	releaseTranscript = true;
 	await expect(recorder.getByRole("button", { name: "暂停录音" })).toHaveCount(0);
 	await expect(recorder.getByText(caption)).toBeVisible({ timeout: 20_000 });
+	const preview = recorder.getByRole("button", { name: "实时转写" });
+	await expect(preview).toHaveAttribute("aria-pressed", "true");
+	await preview.click();
+	await expect(preview).toHaveAttribute("aria-pressed", "false");
+	await expect.poll(() => previewEnabled).toBe(false);
+	await expect(recorder.getByText(caption)).toBeVisible();
+	const beforeExtraAudio = recorded.size;
+	await expect.poll(() => recorded.size).toBeGreaterThan(beforeExtraAudio);
 	await page.screenshot({ path: info.outputPath("01-live.png"), animations: "disabled", scale: "css" });
 
 	offline = true;

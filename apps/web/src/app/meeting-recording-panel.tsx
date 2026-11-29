@@ -1,7 +1,7 @@
 import { recordingDuration } from "@yonder/feature-meetings";
 import type { MeetingLiveSource } from "@yonder/protocol";
 import { Banner, Button } from "@yonder/ui-components";
-import { Camera, ChevronDown, Mic, Square, TriangleAlert } from "lucide-react";
+import { Camera, Captions, CaptionsOff, ChevronDown, Mic, Square, TriangleAlert } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MEETING_PHOTO_LIMIT, type MeetingPhoto } from "../lib/meeting-photos.ts";
@@ -13,7 +13,6 @@ import { MeetingSourceDots } from "./meeting-sources.tsx";
 import { MeetingTimeline } from "./meeting-timeline.tsx";
 import { MeetingTranscriptScroll } from "./meeting-transcript-scroll.tsx";
 import { MeetingWaveform } from "./meeting-waveform.tsx";
-import { StorageQuotaNotice } from "./storage-quota-notice.tsx";
 
 /**
  * The recording panel shared by all three presentations (DESIGN 3.2): a side page on a desktop, a
@@ -24,9 +23,9 @@ import { StorageQuotaNotice } from "./storage-quota-notice.tsx";
  */
 export function MeetingRecordingPanel({
 	title,
-	ownerId,
 	durationMs,
 	paused,
+	busy = false,
 	audioLevel,
 	sources,
 	currentSourceId,
@@ -40,6 +39,8 @@ export function MeetingRecordingPanel({
 	collapseLabel,
 	onCollapse,
 	onEndRequest,
+	previewEnabled,
+	onPreviewChange,
 	onPhoto,
 	onClip,
 	onRecordHere,
@@ -47,16 +48,16 @@ export function MeetingRecordingPanel({
 	onSendToBot,
 	onMessageOpen,
 	onSendMessage,
-	showComposer,
+	showComposer = false,
 	cameraAvailable = true,
 	ticking = false,
 	headerExtra,
 	micPicker,
 }: {
 	title: string;
-	ownerId?: string | undefined;
 	durationMs: number;
 	paused: boolean;
+	busy?: boolean;
 	audioLevel?: number | undefined;
 	sources: readonly MeetingLiveSource[];
 	currentSourceId?: string | null | undefined;
@@ -71,6 +72,8 @@ export function MeetingRecordingPanel({
 	onCollapse: () => void;
 	/** Ending a recording asks first (DESIGN 3.4), so the panel only raises the request. */
 	onEndRequest: () => void;
+	previewEnabled?: boolean | undefined;
+	onPreviewChange?: ((enabled: boolean) => void) | undefined;
 	onPhoto: (image: Promise<Blob>, elapsedMs: number) => Promise<void>;
 	/** A recorded video clip from the camera, where the recording can take one (DESIGN 4.3). */
 	onClip?:
@@ -82,7 +85,7 @@ export function MeetingRecordingPanel({
 	onSendToBot?: ((photoId: string) => void) | undefined;
 	onMessageOpen?: ((messageId: string) => void) | undefined;
 	onSendMessage?: ((text: string) => Promise<void>) | undefined;
-	showComposer: boolean;
+	showComposer?: boolean;
 	cameraAvailable?: boolean;
 	/** A joined device is not the recorder, so its clock comes from the server start, not the local one. */
 	ticking?: boolean;
@@ -96,7 +99,6 @@ export function MeetingRecordingPanel({
 	const [photoPreview, setPhotoPreview] = useState<string>();
 	const photoPreviewButton = useRef<HTMLButtonElement>(null);
 	const [photoNotice, setPhotoNotice] = useState(false);
-	const busy = false;
 	const [recordHereBusy, setRecordHereBusy] = useState(false);
 	const [, tick] = useState(0);
 	useEffect(() => {
@@ -105,7 +107,7 @@ export function MeetingRecordingPanel({
 		return () => clearInterval(timer);
 	}, [ticking]);
 	const current = sources.find((source) => source.id === currentSourceId);
-	const recordsAudio = current?.role === "primary_audio" || current?.role === "separate_audio";
+	const recordsAudio = Boolean(micPicker) || current?.role === "primary_audio" || current?.role === "separate_audio";
 	const cameraSource = current?.role === "camera";
 
 	function closeCamera() {
@@ -134,7 +136,7 @@ export function MeetingRecordingPanel({
 					<output aria-live="off" aria-label={t("meetingRecorder.elapsed")} className="meeting-recording-clock">
 						{recordingDuration(durationMs)}
 					</output>
-					<MeetingSourceDots sources={sources} currentSourceId={currentSourceId} />
+					{sources.length ? <MeetingSourceDots sources={sources} currentSourceId={currentSourceId} /> : null}
 					{headerExtra}
 				</div>
 			</header>
@@ -181,9 +183,6 @@ export function MeetingRecordingPanel({
 				</div>
 			</MeetingTranscriptScroll>
 			<footer className="meeting-recording-toolbar">
-				{ownerId ? (
-					<StorageQuotaNotice ownerId={ownerId} bucket="meetings" className="meeting-storage-remaining" />
-				) : null}
 				<MeetingWaveform elapsedMs={durationMs} level={audioLevel} />
 				{recordsAudio ? (
 					<div className="meeting-recording-source">
@@ -213,6 +212,21 @@ export function MeetingRecordingPanel({
 					<span />
 				)}
 				<div className="meeting-recording-actions">
+					{previewEnabled !== undefined && onPreviewChange ? (
+						<button
+							type="button"
+							className="meeting-recording-button meeting-preview-toggle"
+							aria-pressed={previewEnabled}
+							onClick={() => onPreviewChange(!previewEnabled)}
+						>
+							{previewEnabled ? (
+								<Captions size={18} aria-hidden="true" />
+							) : (
+								<CaptionsOff size={18} aria-hidden="true" />
+							)}
+							{t("meetingRecorder.liveTitle")}
+						</button>
+					) : null}
 					{cameraAvailable ? (
 						<button
 							ref={cameraButton}

@@ -118,7 +118,6 @@ export function MeetingJoinPanel({
 	const deviceLeftName = primary?.leftAt ? primary.deviceName : undefined;
 	return (
 		<MeetingRecordingPanel
-			ownerId={ownerId}
 			title={scene.title?.trim() || t("meetingRecorder.liveTitle")}
 			durationMs={Math.max(0, Date.now() - scene.startedAtMs)}
 			paused={scene.captureState === "paused"}

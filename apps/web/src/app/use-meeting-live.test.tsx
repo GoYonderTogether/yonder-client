@@ -16,7 +16,7 @@ const { api, submitted } = vi.hoisted(() => ({
 }));
 vi.mock("@yonder/ui-data", () => ({
 	keys: { items: { all: () => ["items"] }, meetings: { all: () => ["meetings"] } },
-	useData: () => ({ api, storage: { get: () => null, set: submitted } }),
+	useData: () => ({ api, storage: { get: () => null, set: submitted, remove: vi.fn() } }),
 	useDataQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
 

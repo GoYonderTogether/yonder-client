@@ -235,18 +235,19 @@ async fn set_input<R: Runtime>(
 async fn interrupt_for_restart<R: Runtime>(
     app: AppHandle<R>,
     window: WebviewWindow<R>,
+    restore: Option<bool>,
 ) -> Result<(), String> {
     main_window(&window)?;
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {
-        let _ = &app;
+        let _ = (&app, restore);
         return Ok(());
     }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
-        app.state::<desktop::DesktopRecorder>()
-            .interrupt("meeting_app_restarting");
-        lifecycle::sync_tray(&app, false);
+        let recorder = app.state::<desktop::DesktopRecorder>();
+        recorder.interrupt_for_restart(restore.unwrap_or_default())?;
+        lifecycle::sync_tray(&app, recorder.is_recording());
         Ok(())
     }
 }

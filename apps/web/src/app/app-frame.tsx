@@ -476,6 +476,7 @@ export function AppFrame() {
 						</BotPresetOverlay>
 						<UpdateTopNotice
 							recording={Boolean(meeting.active || meeting.shortVoiceActive)}
+							shortVoice={meeting.shortVoiceActive}
 							busy={() => !meeting.recorder.ready || meeting.recorder.busy || draft.sending || isDirty()}
 							persist={draft.preserveBeforeReload}
 						/>

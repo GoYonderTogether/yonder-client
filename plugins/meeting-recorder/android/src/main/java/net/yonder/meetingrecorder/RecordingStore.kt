@@ -95,7 +95,7 @@ internal class RecordingStore(private val root: File) {
             .firstOrNull { it.getString("id") == id } ?: throw IllegalArgumentException("meeting_audio_not_found")
         val error = record.optString("error", "")
         val unrecoverable = Regex("storage|damaged|corrupt|owner_changed|capture_start_failed").containsMatchIn(error)
-        require(record.getString("state") == "interrupted" && record.getJSONArray("segments").length() > 0 && !unrecoverable && !record.isNull("endedAt")) { "meeting_not_resumable" }
+        require(record.getString("state") == "interrupted" && record.getJSONArray("segments").length() > 0 && remainingMs(record) > 0 && !unrecoverable && !record.isNull("endedAt")) { "meeting_not_resumable" }
         require(System.currentTimeMillis() < record.getLong("endedAt") + RESUME_WINDOW_MS) { "meeting_resume_expired" }
         return record
     }
@@ -134,6 +134,9 @@ internal class RecordingStore(private val root: File) {
 
     companion object {
         const val RESUME_WINDOW_MS = 10 * 60 * 1000L
+
+        fun remainingMs(record: JSONObject): Long = if (record.getJSONArray("segments").length() >= 1801) 0
+            else (2 * 60 * 60 * 1000L - record.getLong("savedDurationMs")).coerceAtLeast(0)
 
         private fun validWave(bytes: ByteArray, rate: Int): Boolean {
             if (bytes.size < 44 || bytes.size % 2 != 0) return false

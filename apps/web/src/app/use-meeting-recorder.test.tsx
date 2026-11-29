@@ -226,6 +226,22 @@ test.each(["audio_interrupted", "meeting_app_restarting"])(
 	},
 );
 
+test("a confirmed update resumes the recorded session on relaunch without requesting permission", async () => {
+	mac.enabled = true;
+	microphoneStatus.mockResolvedValue({ microphone: "granted" });
+	invoke.mockResolvedValue({
+		...saved,
+		recordings: saved.recordings.map((recording) => ({
+			...recording,
+			error: "meeting_app_restarting_live",
+			endedAt: Date.now(),
+		})),
+	});
+	renderHook(() => useFrameMeeting("person"), { wrapper: NoticeContext });
+	await waitFor(() => expect(invoke).toHaveBeenCalledWith("resume", { ownerId: "person", recordingId: "saved" }));
+	expect(requestMicrophone).not.toHaveBeenCalled();
+});
+
 test("a live Mac recording can recover from a brief audio interruption in the same session", async () => {
 	mac.enabled = true;
 	microphoneStatus.mockResolvedValue({ microphone: "granted" });

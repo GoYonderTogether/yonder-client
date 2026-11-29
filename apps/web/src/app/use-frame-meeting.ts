@@ -24,13 +24,19 @@ export function useFrameMeeting(ownerId: string | null) {
 	const previous = useRef<{ ownerId: string | null; recordingId: string | null; paused: boolean }>(null);
 	const attempted = useRef(new Set<string>());
 	useEffect(() => {
+		if (!ownerId || !recorder.ready || !recorder.state.supported) return;
 		const last = previous.current;
 		const { activeId, paused, recordings } = recorder.state;
 		previous.current = { ownerId, recordingId: activeId, paused: Boolean(paused) };
+		if (!last && desktop && !activeId && interrupted?.error === "meeting_app_restarting_live") {
+			attempted.current.add(interrupted.id);
+			void recorder.recover(interrupted.id);
+			return;
+		}
 		if (last?.ownerId !== ownerId || !last.recordingId || last.recordingId === activeId) return;
 		if (recordings.find((recording) => recording.id === last.recordingId)?.state !== "interrupted") return;
 		notify({ key: `meeting:${last.recordingId}:interrupted`, text: t("meetingRecorder.interrupted"), tone: "warning" });
-		// Only recover a live desktop capture observed under this owner. Relaunches and paused captures need a new tap.
+		// Unexpected interruptions can only recover a live desktop capture observed under this owner.
 		if (!desktop || activeId || last.paused || recorder.busy || interrupted?.id !== last.recordingId) return;
 		if (!automaticResume(interrupted) || attempted.current.has(interrupted.id)) return;
 		attempted.current.add(interrupted.id);

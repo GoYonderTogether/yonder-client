@@ -16,7 +16,7 @@ export const meetingRecorderZhCN: typeof meetingRecorderEn = {
 	expand: "展开录音",
 	collapse: "收起录音",
 	offlineLive: "录音继续，转写暂缓。",
-	liveUnavailable: "暂时无法实时转写，录音仍在继续。",
+	liveUnavailable: "部分语音尚未转写，录音仍在继续。",
 	liveSpeaker: "说话人 {{number}}",
 	camera: "拍照",
 	cameraUnavailable: "当前无法使用相机，录音仍在继续。",

@@ -284,9 +284,11 @@ internal object MeetingRecorderRuntime {
     private fun capture(context: Context, recorder: AudioRecord, record: JSONObject) {
         val pending = ByteArrayOutputStream()
         val buffer = ByteArray(8192)
+        val rate = record.getInt("sampleRate")
+        fun bytesFor(ms: Long): Int = ((rate * ms + 999) / 1000).toInt() * 2
         var missingInputSince: Long? = null
         try {
-            while (running.get()) {
+            captureLoop@ while (running.get() && RecordingStore.remainingMs(record) > 0) {
                 val count = recorder.read(buffer, 0, buffer.size)
                 if (!running.get()) break
                 if (count <= 0 || count % 2 != 0) {
@@ -315,15 +317,18 @@ internal object MeetingRecorderRuntime {
                 audioLevel = peak / 32768.0
                 var offset = 0
                 while (offset < count) {
-                    val available = minOf(count - offset, 16000 * 2 * 4 - pending.size())
+                    val remainingMs = RecordingStore.remainingMs(record)
+                    if (remainingMs == 0L) break@captureLoop
+                    val chunkSize = bytesFor(minOf(4000, remainingMs))
+                    val available = minOf(count - offset, chunkSize - pending.size())
                     pending.write(buffer, offset, available); offset += available; pendingBytes = pending.size()
-                    if (pending.size() == 16000 * 2 * 4) {
+                    if (pending.size() == chunkSize) {
                         synchronized(lock) { storage(context).append(record, pending.toByteArray()) }
                         pending.reset(); pendingBytes = 0
                     }
                 }
             }
-            if (pending.size() > 0) synchronized(lock) { storage(context).append(record, pending.toByteArray()) }
+            if (pending.size() >= bytesFor(1)) synchronized(lock) { storage(context).append(record, pending.toByteArray()) }
         } catch (_: Exception) {
             stopReason = "audio_capture_or_storage_failed"
         } finally {
@@ -332,7 +337,7 @@ internal object MeetingRecorderRuntime {
             synchronized(lock) {
                 recorder.release()
                 switchingInputId = null
-                if (pausing && stopReason == null) {
+                if (pausing && stopReason == null && RecordingStore.remainingMs(record) > 0) {
                     try { storage(context).save(record); paused = true } catch (_: Exception) { stopReason = "audio_capture_or_storage_failed" }
                 }
                 if (paused) {

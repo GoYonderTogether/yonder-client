@@ -8,14 +8,18 @@ export function RestartUpdateDialog({
 	updater,
 	open,
 	onCancel,
+	onConfirm,
+	preparing = false,
 }: {
 	updater: Updater;
 	open: boolean;
 	onCancel: () => void;
+	onConfirm?: () => void;
+	preparing?: boolean;
 }) {
 	const { t } = useTranslation();
 	const state = useSyncExternalStore(updater.subscribe, updater.getSnapshot, updater.getSnapshot);
-	const busy = state.status === "installing";
+	const busy = preparing || state.status === "installing";
 	return (
 		<ConfirmDialog
 			open={open}
@@ -32,7 +36,9 @@ export function RestartUpdateDialog({
 				if (!busy) onCancel();
 			}}
 			onConfirm={() => {
-				if (!busy) void updater.install();
+				if (busy) return;
+				if (onConfirm) onConfirm();
+				else void updater.install();
 			}}
 		/>
 	);

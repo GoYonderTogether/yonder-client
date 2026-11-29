@@ -99,6 +99,7 @@ export interface RetryMeetingRequest {
 
 export interface StartLiveMeetingRequest {
 	transportMode?: "live" | "record";
+	previewEnabled?: boolean;
 	clientRecordingId: string;
 	conversationId: string;
 	title: string;
@@ -113,6 +114,7 @@ export interface LiveMeetingProgress {
 	committedThroughSegmentIndex: number;
 	transcript: string;
 	recording: boolean;
+	previewEnabled?: boolean;
 	captureState: LiveMeetingCaptureState | "ended";
 	lastClientSeenAt: number;
 	errorCode: string | null;

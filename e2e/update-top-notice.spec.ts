@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
 import type { ConnectorRequestView } from "@yonder/protocol";
-import { isolateChat, message } from "./chat-fixture.ts";
+import { conversation, isolateChat, message, person } from "./chat-fixture.ts";
 
 type Shell = "web" | "windows" | "android" | "ios";
 const { version: currentVersion } = JSON.parse(
@@ -54,7 +54,14 @@ async function assertSingleLine(notice: Locator, primary: string) {
 	).toBeLessThan(3);
 }
 
-async function prepare(page: Page, platform: Shell, absent = false, holdStage = false, dark = false) {
+async function prepare(
+	page: Page,
+	platform: Shell,
+	absent = false,
+	holdStage = false,
+	dark = false,
+	nativeCapture = false,
+) {
 	await page.route("**/*", (route) =>
 		new URL(route.request().url()).hostname === "127.0.0.1" ? route.fallback() : route.abort("blockedbyclient"),
 	);
@@ -67,8 +74,9 @@ async function prepare(page: Page, platform: Shell, absent = false, holdStage = 
 	});
 	if (platform !== "web")
 		await page.addInitScript(
-			({ platform, currentVersion, version, versionCode, sha, holdStage }) => {
+			({ platform, currentVersion, version, versionCode, sha, holdStage, nativeCapture, ownerId, conversationId }) => {
 				const updateCommands: string[] = [];
+				let recording = nativeCapture;
 				let releaseUpdateStage: () => void = () => {};
 				const staging = holdStage
 					? new Promise<void>((done) => {
@@ -109,7 +117,35 @@ async function prepare(page: Page, platform: Shell, absent = false, holdStage = 
 									return platform === "android" ? { provider: "fcm", token: "fixture-token" } : null;
 								case "plugin:meeting-recorder|set_owner":
 								case "plugin:meeting-recorder|get_state":
+									if (recording) {
+										const id = "active-native-meeting";
+										return {
+											supported: true,
+											activeId: id,
+											recordings: [
+												{
+													id,
+													ownerId,
+													conversationId,
+													title: "录音笔记",
+													state: "recording",
+													startedAt: Date.now() - 1_000,
+													durationMs: 1_000,
+													savedDurationMs: 0,
+													endedAt: null,
+													sampleRate: 16_000,
+													channels: 1,
+													segments: [],
+													error: null,
+													transportMode: "live",
+												},
+											],
+										};
+									}
 									return { supported: false, recordings: [], activeId: null };
+								case "plugin:meeting-recorder|interrupt_for_restart":
+									recording = false;
+									return null;
 								default:
 									return null;
 							}
@@ -120,7 +156,17 @@ async function prepare(page: Page, platform: Shell, absent = false, holdStage = 
 					},
 				});
 			},
-			{ platform, currentVersion, version, versionCode, sha, holdStage },
+			{
+				platform,
+				currentVersion,
+				version,
+				versionCode,
+				sha,
+				holdStage,
+				nativeCapture,
+				ownerId: person.id,
+				conversationId: conversation.id,
+			},
 		);
 	if (platform === "ios" && !absent)
 		await page.route("**/v1/me/update-channel", (route) =>
@@ -258,9 +304,12 @@ test.describe("desktop", () => {
 		await page.screenshot({ path: info.outputPath("desktop-passive-only.png"), animations: "disabled" });
 		await expect(status).toBeEmpty({ timeout: 7_000 });
 	});
-	test("signed desktop candidate stages before a single actionable top notice", async ({ page }, info) => {
-		const { notice } = await prepare(page, "windows", false, true);
-		await assertSingleLine(notice, "下载并更新");
+	test("signed desktop candidate stages during capture and checkpoints only after restart consent", async ({
+		page,
+	}, info) => {
+		const { notice } = await prepare(page, "windows", false, true, false, true);
+		await expect(page.locator("[data-recording-panel]")).toBeVisible();
+		await assertSingleLine(notice, "下载更新");
 		await expect.poll(() => calls(page)).toContain("plugin:updater|download");
 		await page.screenshot({
 			path: info.outputPath("01-desktop-downloading.png"),
@@ -275,7 +324,15 @@ test.describe("desktop", () => {
 		await expect(notice).toBeVisible();
 		await page.screenshot({ path: info.outputPath("02-desktop-ready.png"), animations: "disabled", scale: "css" });
 		await notice.getByRole("button", { name: "重启后更新" }).click();
+		expect(await calls(page)).not.toContain("plugin:updater|install");
+		const restart = page.getByRole("dialog", { name: "重启并安装" });
+		await restart.getByRole("button", { name: "重启并安装" }).click();
+		await expect.poll(() => calls(page)).toContain("plugin:meeting-recorder|interrupt_for_restart");
 		await expect.poll(() => calls(page)).toContain("plugin:updater|install");
+		const commands = await calls(page);
+		expect(commands.indexOf("plugin:meeting-recorder|interrupt_for_restart")).toBeLessThan(
+			commands.indexOf("plugin:updater|install"),
+		);
 	});
 
 	test("old API is silent; a later foreground does not turn it into a toast", async ({ page }) => {

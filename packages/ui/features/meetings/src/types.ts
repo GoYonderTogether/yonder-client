@@ -48,7 +48,7 @@ export interface MeetingRecorderController {
 		separateSpeakers?: boolean,
 		transportMode?: MeetingTransportMode,
 	): Promise<void>;
-	stop(recordingId: string): Promise<void>;
+	stop(recordingId: string): Promise<boolean>;
 	pause?(recordingId: string): Promise<void>;
 	resume?(recordingId: string): Promise<void>;
 	listInputs?(recordingId: string): Promise<MeetingRecorderInputs>;

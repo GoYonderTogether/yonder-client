@@ -251,8 +251,7 @@ export const accountMessagesZhCN = {
 			privacy: "隐私政策",
 		},
 		update: {
-			restartConfirm:
-				"现在重启安装更新？这会关闭客户端。正在录音会先保存，重启后自动接着录；上传会在重启后继续。其他本地任务可能被中断，请先完成或保存工作。本地操作可能已生效但未回执，请勿自动重试；不能保证任务自动恢复。",
+			restartConfirm: "正在录音会先保存，重启后自动接着录。上传也会继续，其他本机任务可能中断。",
 			check: "检查更新",
 			channelTitle: "更新渠道",
 			channelFailed: "更新渠道切换失败，请重试",
@@ -279,6 +278,7 @@ export const accountMessagesZhCN = {
 				"无法打开 Yonder 的安装权限页。请在系统设置中搜索「安装未知应用」，选择 Yonder，授权后重试。",
 			notice: "有新版本",
 			noticeDownload: "下载并更新",
+			noticeStage: "下载更新",
 			noticeRestart: "重启后更新",
 			noticeReload: "立即刷新",
 			noticeTestFlight: "打开 TestFlight",

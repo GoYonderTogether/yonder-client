@@ -175,7 +175,7 @@ export function useMeetingRecorder(
 				...(separateSpeakers ? { separateSpeakers } : {}),
 				...(transportMode ? { transportMode } : {}),
 			}),
-		stop: (recordingId) => action("stop", { recordingId }),
+		stop: (recordingId) => performAction("stop", { recordingId }),
 		pause: (recordingId) => action("pause", { recordingId }),
 		resume: (recordingId) => action("resume", { recordingId }),
 		recover: (recordingId) => action("resume", { recordingId }, false),

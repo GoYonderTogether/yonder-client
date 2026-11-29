@@ -24,6 +24,12 @@ struct MeetingRecording: Codable {
   var segments: [RecordingSegment]
   var error: String?
 
+  var remainingMs: Int {
+    segments.count >= 1801 ? 0 : max(0, 2 * 60 * 60 * 1000 - savedDurationMs)
+  }
+
+  func bytesFor(ms: Int) -> Int { (sampleRate * ms + 999) / 1000 * 2 }
+
   enum CodingKeys: String, CodingKey {
     case id, ownerId, title, conversationId, separateSpeakers, transportMode, state, startedAt, endedAt, durationMs, savedDurationMs, sampleRate, channels, segments, error
   }
@@ -105,7 +111,8 @@ final class RecordingStore {
     guard let record = try list(owner: owner, recover: true).first(where: { $0.id == id }) else { throw RecorderFailure.missingRecording }
     let error = record.error ?? ""
     let unrecoverable = ["storage", "damaged", "corrupt", "owner_changed", "capture_start_failed"].contains { error.contains($0) }
-    guard record.state == "interrupted", !record.segments.isEmpty, !unrecoverable, let ended = record.endedAt else { throw RecorderFailure.notResumable }
+    guard record.state == "interrupted", !record.segments.isEmpty, record.remainingMs > 0,
+      !unrecoverable, let ended = record.endedAt else { throw RecorderFailure.notResumable }
     guard Self.now < ended + Self.resumeWindowMs else { throw RecorderFailure.resumeExpired }
     return record
   }
