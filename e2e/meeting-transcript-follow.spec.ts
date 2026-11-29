@@ -90,7 +90,10 @@ for (const mobile of [false, true]) {
 			await shutter.click();
 			await expect(shutter).toBeEnabled();
 			await dialog.getByRole("button", { name: "关闭", exact: true }).click();
-			await expect(log.getByRole("img", { name: /录音照片/ })).toBeAttached();
+			const photo = log.getByRole("img", { name: /录音照片/ });
+			await expect(photo).toBeAttached();
+			const photoUrl = await photo.getAttribute("src");
+			if (!photoUrl) throw new Error("Expected a resolved recording photo");
 			await expect(jump).toBeVisible();
 			expect(await scroll.evaluate((node) => node.scrollTop)).toBe(readingTop);
 			await page.screenshot({
@@ -105,8 +108,10 @@ for (const mobile of [false, true]) {
 			await expect(jump).toHaveCount(0);
 
 			await expect.poll(() => recorded, { timeout: 12_000 }).toBeGreaterThan(1);
-			transcript += `\n00:00:07.200–00:00:07.700 第4段说话人1：${resumedNew}`;
+			// A late ASR turn sorts before the existing photo even though it arrives after Jump.
+			transcript += `\n00:00:04.000–00:00:04.150 第4段说话人1：${resumedNew}`;
 			await expect(log.getByText(resumedNew, { exact: true })).toBeVisible();
+			await expect(log.locator(".meeting-transcript-entry").last().getByRole("img")).toHaveAttribute("src", photoUrl);
 			await expect.poll(distance).toBeLessThanOrEqual(2);
 			await expect(jump).toHaveCount(0);
 			await expect(log.locator("[data-current]")).toContainText(resumedNew);

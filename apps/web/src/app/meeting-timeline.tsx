@@ -37,9 +37,9 @@ export function MeetingTimeline({
 		[transcript, photos, items],
 	);
 	const latest = rows.findLast((entry) => entry.kind === "speech");
-	return rows.map((row, index) => (
+	return rows.map((row) => (
 		<Row
-			key={rowKey(row, index)}
+			key={rowKey(row)}
 			row={row}
 			current={row === latest}
 			onPhotoOpen={onPhotoOpen}
@@ -49,9 +49,10 @@ export function MeetingTimeline({
 	));
 }
 
-function rowKey(row: RecordingRow, index: number) {
+function rowKey(row: RecordingRow) {
 	if (row.kind === "speech") return `speech:${row.index}`;
-	return `${row.kind}:${row.item.id}:${index}`;
+	// Late speech can move a photo without changing it. Keep the existing image and focus mounted.
+	return `${row.kind}:${row.item.id}`;
 }
 
 function legacyRows(transcript: ReturnType<typeof liveTranscriptEntries>, photos: MeetingPhoto[]): RecordingRow[] {
