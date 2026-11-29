@@ -2,8 +2,8 @@ import type { LegalDocument } from "./types.ts";
 
 export const enTerms: LegalDocument = {
 	title: "Terms of Service",
-	version: "1.1",
-	effectiveDate: "2026-11-21",
+	version: "1.2",
+	effectiveDate: "To be announced",
 	intro: [
 		"The Chinese version of this document is authoritative.",
 		"Yonder is operated by 未至之境（武汉）科技有限公司 (Weizhizhijing (Wuhan) Technology Co., Ltd., “we” or “us”) at https://yonder.zethai.cn. These terms set out your and our rights and obligations when you use Yonder. Please read these terms and the Privacy Policy before use. Together with the rules we show you in specific features, they form the complete agreement.",
@@ -44,6 +44,14 @@ export const enTerms: LegalDocument = {
 			paragraphs: [
 				"Every account receives free token quota. You may receive invite rewards under the invitation rules. Grants and consumption are recorded in a ledger. There is no payment feature today; if paid features are introduced, they will have separate terms.",
 				"**Quota has no cash value and cannot be withdrawn, transferred or resold. Quota may expire, and we may adjust the relevant quota if it is abused.**",
+			],
+		},
+		{
+			heading: "Cloud storage quotas and retention",
+			paragraphs: [
+				"Each account starts with **10 GiB of cloud storage**, with separate quotas of 3 GiB for chat attachments and 7 GiB for recordings and meeting media. Standard chat attachments, including PDFs, other documents, images, audio, and video, can be up to 50 MiB each. You can see your remaining storage when uploading. If you reach either quota, you may be unable to upload more content of that type.",
+				"**Temporary cloud copies are deleted automatically.** Standard attachments that you upload and leave unsent and unsaved are usually removed after about 24 hours. Temporary audio used for transcription is removed after transcription succeeds. Cloud audio tracks kept solely as backups for recording notes are usually removed about 7 days after transcription succeeds. Uploaded meeting videos that you leave unconfirmed are usually removed about 7 days after we generate the upload link. Audio still needed for processing or for a retry after a failure may be kept longer.",
+				"**Saved content remains available.** Sent or saved chat attachments (including voice messages), saved files, and saved recording content (including recording entries, transcripts, meeting photos, and saved meeting videos) are retained under the Privacy Policy until you delete them or another condition in that policy applies. Removing temporary cloud copies does not delete the original files on your device.",
 			],
 		},
 		{

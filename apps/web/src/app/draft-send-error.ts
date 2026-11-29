@@ -20,5 +20,6 @@ export function sendErrorMessageKey(error: unknown): string {
 	if (error instanceof AttachmentTooLargeError) return "chat.fileTooLarge";
 	if (!(error instanceof ApiError)) return "chat.sendPreserved";
 	if (error.code === "conversation_closed") return CONVERSATION_CLOSED_KEY;
+	if (error.details?.reason === "attachment_storage_limit") return "composerAttachments.storageFull";
 	return SEND_REFUSAL_KEYS.has(error.code) ? `errors.${error.code}` : "chat.sendPreserved";
 }

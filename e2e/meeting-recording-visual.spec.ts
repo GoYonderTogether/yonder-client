@@ -24,6 +24,15 @@ for (const mobile of [false, true]) {
 			page,
 		}, info) => {
 			await isolateChat(page, { items: [] });
+			await page.route("**/v1/storage/quota", (route) =>
+				route.fulfill({
+					json: {
+						attachments: { limitBytes: 3 * 1024 ** 3, usedBytes: 0 },
+						meetings: { limitBytes: 7 * 1024 ** 3, usedBytes: 1024 ** 3 },
+						maxAttachmentBytes: 50 * 1024 ** 2,
+					},
+				}),
+			);
 			await page.addInitScript(() => {
 				// Fixture input to the real recorder's level reader, not a UI mock that supplies bars.
 				const readings = [0, 0.035, 0.14, 0.46, 0.28, 0.64, 0.33, 0.19, 0.045, 0, 0.07, 0.31, 0.16, 0.08, 0.02];
@@ -78,6 +87,7 @@ for (const mobile of [false, true]) {
 			await page.getByRole("button", { name: "录音笔记", exact: true }).click();
 			const dialog = page.locator("[data-recording-panel]");
 			await expect(dialog).toBeVisible();
+			await expect(dialog.getByText("会议媒体剩余 6 GiB / 7 GiB", { exact: true })).toBeVisible();
 			await expect(dialog.getByText("正在录音", { exact: true })).toHaveCount(0);
 			await expect(dialog.locator(".meeting-recording-dot")).toHaveCount(0);
 			const samples = dialog.locator(".meeting-level-bars > span");

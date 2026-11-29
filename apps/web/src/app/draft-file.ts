@@ -1,3 +1,4 @@
+import { ATTACHMENT_MAX_BYTES } from "@yonder/api-client";
 import type { Attachment } from "@yonder/protocol";
 import type { OutgoingFile } from "@yonder/ui-data";
 import { canPrepareLargeImage, isImageFile, type PreparedImage, prepareImage } from "../lib/prepare-image.ts";
@@ -18,7 +19,7 @@ export interface DraftFile {
 	voiceTranscript?: string | null;
 }
 
-export const CHAT_ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024;
+export const CHAT_ATTACHMENT_MAX_BYTES = ATTACHMENT_MAX_BYTES;
 export const CHAT_ATTACHMENT_LIMIT = 10;
 
 export function canAttachFile(file: File, sendOriginal = false) {

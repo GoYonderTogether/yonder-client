@@ -12,7 +12,7 @@ using DataCallback = void (*)(void *, const void *, size_t);
 typedef void (^PickCompletion)(NSDictionary *);
 static char pickerKey;
 static char photoObserverKey;
-static const NSUInteger maxFileBytes = 20 * 1024 * 1024;
+static const NSUInteger maxFileBytes = 50 * 1024 * 1024;
 static const NSUInteger maxFitSourceBytes = 64 * 1024 * 1024;
 // The Tauri Channel evaluates JavaScript using the WebView. Leave with_webview's dispatcher
 // before sending any events, including the immediate import and cancellation notifications.

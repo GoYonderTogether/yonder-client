@@ -6,6 +6,67 @@ import { conversation, isolateChat, message } from "./chat-fixture.ts";
 const path = `/messages/${conversation.id}`;
 const image = resolve("brand/assets/png/yonder-tile-ink-1024.png");
 
+for (const width of [1180, 900, 390]) {
+	test(`attachment picker shows server quota at ${width}px`, async ({ browser }, testInfo) => {
+		const context = await browser.newContext({
+			viewport: { width, height: 820 },
+			...(width < 640 ? { isMobile: true, hasTouch: true } : {}),
+		});
+		try {
+			const page = await context.newPage();
+			await isolateChat(page);
+			const mib = 1024 ** 2;
+			const limit = 3 * 1024 ** 3;
+			const attachment = {
+				id: "att_storage_quota",
+				kind: "file",
+				name: "扫描.pdf",
+				mimeType: "application/pdf",
+				size: 25 * mib,
+			};
+			let used = limit - 75 * mib;
+			await page.route("**/v1/storage/quota", (route) =>
+				route.fulfill({
+					json: {
+						attachments: { limitBytes: limit, usedBytes: used },
+						meetings: { limitBytes: 7 * 1024 ** 3, usedBytes: 0 },
+						maxAttachmentBytes: 50 * mib,
+					},
+				}),
+			);
+			await page.goto(path);
+			const add = page.getByRole("button", { name: "添加附件", exact: true });
+			await add.click();
+			const balance = page.getByText("附件剩余 75 MiB", { exact: true });
+			await expect(balance).toBeVisible();
+			await page.screenshot({ path: testInfo.outputPath("attachment-quota.png"), animations: "disabled" });
+			if (width !== 1180) return;
+			await add.click();
+			await page.route("**/v1/attachments", (route) => {
+				used += attachment.size;
+				return route.fulfill({ json: attachment });
+			});
+			await page.getByLabel("上传文件", { exact: true }).setInputFiles({
+				name: attachment.name,
+				mimeType: attachment.mimeType,
+				buffer: Buffer.alloc(attachment.size),
+			});
+			await expect(page.locator(".composer-file")).toHaveCount(1);
+			await expect(balance).toBeVisible();
+			const sent = page.waitForResponse(
+				(response) => response.url().endsWith("/messages") && response.request().method() === "POST",
+			);
+			await page.getByRole("button", { name: "发送", exact: true }).click();
+			await sent;
+			await add.click();
+			await expect(page.getByText("附件剩余 50 MiB", { exact: true })).toBeVisible();
+			await page.screenshot({ path: testInfo.outputPath("attachment-quota-after-upload.png"), animations: "disabled" });
+		} finally {
+			await context.close();
+		}
+	});
+}
+
 test("a reloaded attachment draft enters the conversation before upload and preserves later typing", async ({
 	page,
 }, testInfo) => {

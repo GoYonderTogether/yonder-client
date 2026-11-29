@@ -15,6 +15,13 @@ vi.mock("./meeting-live-scene.ts", async (importOriginal) => {
 	return { ...actual, useMeetingLiveScene: () => null };
 });
 
+vi.mock("@yonder/ui-data", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@yonder/ui-data")>()),
+	useStorageQuota: () => ({
+		data: { meetings: { limitBytes: 7 * 1024 ** 3, usedBytes: 1024 ** 3 } },
+	}),
+}));
+
 const active: MeetingRecording & { transportMode: "live" } = {
 	id: "recording",
 	ownerId: "owner",
@@ -104,7 +111,8 @@ test("transcript reads in its source; elsewhere the capsule returns there to ope
 		</I18nextProvider>
 	);
 	const screenView = render(view("source"));
-	const reading = await screen.findByRole("region", { name: "Meeting" });
+	const reading = await screen.findByRole("dialog", { name: "Meeting" });
+	expect(within(reading).getByText("Meeting media storage remaining: 6 GiB of 7 GiB")).toBeVisible();
 	const log = within(reading).getByRole("log");
 	expect([...log.querySelectorAll("p")].map((entry) => entry.textContent)).toEqual([
 		"First line.",
@@ -129,7 +137,7 @@ test("transcript reads in its source; elsewhere the capsule returns there to ope
 	expect(log).not.toHaveTextContent("说话人归属待确认");
 	expect(within(reading).queryByRole("button", { name: /Pause recording/i })).not.toBeInTheDocument();
 	fireEvent.click(within(reading).getByRole("button", { name: "Collapse recording" }));
-	expect(screen.queryByRole("region", { name: "Meeting" })).not.toBeInTheDocument();
+	expect(screen.queryByRole("dialog", { name: "Meeting" })).not.toBeInTheDocument();
 	const compact = screen.getByRole("region", { name: "Recording" });
 	expect(compact).toHaveTextContent("Last line.");
 	expect(compact).not.toHaveTextContent("归属待确认");
@@ -140,7 +148,7 @@ test("transcript reads in its source; elsewhere the capsule returns there to ope
 	showSource.mockClear();
 	fireEvent.click(screen.getByRole("button", { name: "Expand recording" }));
 	expect(showSource).toHaveBeenCalledWith({ id: "source" });
-	expect(screen.queryByRole("region", { name: "Meeting" })).not.toBeInTheDocument();
+	expect(screen.queryByRole("dialog", { name: "Meeting" })).not.toBeInTheDocument();
 	expect(screen.getByRole("status", { name: "Recording duration" })).toHaveTextContent("00:00:12");
 	// Ending asks first (DESIGN 3.4): the capsule's end raises the same confirmation the panel does.
 	fireEvent.click(screen.getByRole("button", { name: "End recording" }));
@@ -149,7 +157,7 @@ test("transcript reads in its source; elsewhere the capsule returns there to ope
 	expect(recorder.stop).toHaveBeenCalledWith("recording");
 	// Back in the recording's chat, the panel the capsule asked for is open.
 	screenView.rerender(view("source"));
-	expect(await screen.findByRole("region", { name: "Meeting" })).toBeInTheDocument();
+	expect(await screen.findByRole("dialog", { name: "Meeting" })).toBeInTheDocument();
 });
 
 test("network loss keeps recording, but interrupted recovery offers saved duration and no live meter", async () => {
@@ -159,7 +167,7 @@ test("network loss keeps recording, but interrupted recovery offers saved durati
 			<Harness source="source" recorder={recorder} offline />
 		</I18nextProvider>,
 	);
-	const dialog = await screen.findByRole("region", { name: "Meeting" });
+	const dialog = await screen.findByRole("dialog", { name: "Meeting" });
 	expect(within(dialog).getByText("Recording continues. Transcription is paused offline.")).toBeVisible();
 	const ended = controller(undefined);
 	view.rerender(

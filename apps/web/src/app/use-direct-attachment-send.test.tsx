@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
-import { useChatDraft } from "./use-chat-draft.ts";
+import { canAttachFile, useChatDraft } from "./use-chat-draft.ts";
 import { useDirectAttachmentSend } from "./use-direct-attachment-send.ts";
 
 const cache = vi.hoisted(() => new Map<string, unknown>());
@@ -86,7 +86,8 @@ test("a direct send hands off the original Blob to its conversation even if the 
 });
 
 test("oversized compressible images can be queued; oversized documents and original images cannot", async () => {
-	const bytes = new Uint8Array(20 * 1024 * 1024 + 1);
+	const bytes = new Uint8Array(50 * 1024 * 1024 + 1);
+	expect(canAttachFile(new File([bytes.subarray(0, -1)], "video.mp4", { type: "video/mp4" }))).toBe(true);
 	const large = new File([bytes], "large.png", { type: "image/png" });
 	const send = vi.fn().mockResolvedValue(undefined);
 	const { result } = chat(send);

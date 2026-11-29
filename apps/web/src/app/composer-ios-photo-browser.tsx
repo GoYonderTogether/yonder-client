@@ -1,7 +1,7 @@
 import { Button } from "@yonder/ui-components";
 import { Overlay } from "@yonder/ui-shell";
 import { ChevronDown, ChevronLeft, ChevronRight, Image } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
 	getIphonePhotoAccess,
@@ -24,6 +24,7 @@ export function IosComposerPhotoBrowser({
 	busy,
 	limit,
 	issue,
+	quota,
 	onClose,
 	onSend,
 }: {
@@ -31,6 +32,7 @@ export function IosComposerPhotoBrowser({
 	busy: boolean;
 	limit: number;
 	issue: IosAttachmentIssue | undefined;
+	quota?: ReactNode;
 	onClose: () => void;
 	onSend: (ids: string[], original: boolean) => void;
 }) {
@@ -215,6 +217,7 @@ export function IosComposerPhotoBrowser({
 			}}
 			footer={
 				<div className="composer-ios-album-footer">
+					{quota}
 					<Button
 						type="button"
 						size="sm"

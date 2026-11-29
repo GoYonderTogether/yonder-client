@@ -14,7 +14,7 @@ use tauri::{
 };
 
 const MAX_FILES: u32 = 10;
-const MAX_BYTES: u64 = 20 * 1024 * 1024;
+const MAX_BYTES: u64 = 50 * 1024 * 1024;
 
 #[derive(Default)]
 struct Picks(Mutex<HashMap<String, PathBuf>>);

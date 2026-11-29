@@ -49,6 +49,24 @@ beforeEach(() => {
 		.mockResolvedValue({ id: "att_uploaded", kind: "file", name: "notes.txt", mimeType: "text/plain", size: 4 });
 });
 
+test("an attachment quota refusal names storage rather than the file-size limit", async () => {
+	const { ApiError } = await import("@yonder/api-client");
+	const result = renderHook(() => useChatDraft("alice", "attachment-quota"));
+	await waitFor(() => expect(result.result.current.loaded).toBe(true));
+	act(() => result.result.current.addFiles([new File(["notes"], "report.txt", { type: "text/plain" })]));
+	local.upload.mockRejectedValueOnce(
+		new ApiError({
+			code: "upload_invalid",
+			status: 413,
+			message: "upload_invalid",
+			details: { reason: "attachment_storage_limit" },
+		}),
+	);
+	await act(() => result.result.current.submit(vi.fn()));
+	expect(result.result.current.error).toBe("composerAttachments.storageFull");
+	expect(result.result.current.files).toHaveLength(1);
+});
+
 test("a refused send keeps the draft and shows the server's own reason instead of the generic line", async () => {
 	const { ApiError } = await import("@yonder/api-client");
 	const cases = [

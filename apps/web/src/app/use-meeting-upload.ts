@@ -29,6 +29,7 @@ export function useMeetingUpload(ownerId: string | null, recorder: MeetingRecord
 
 	useEffect(() => {
 		if (!desktop || !ready || !state.supported || !ownerId) return;
+		const quotaKey = keys.storageQuota(ownerId);
 		let disposed = false;
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		let configured: string | null = null;
@@ -61,6 +62,7 @@ export function useMeetingUpload(ownerId: string | null, recorder: MeetingRecord
 				if (signature !== previous) {
 					previous = signature;
 					void query.invalidateQueries({ queryKey: keys.items.all() });
+					void query.invalidateQueries({ queryKey: quotaKey });
 				}
 			} catch {
 				// The native queue keeps saved audio while its session or network is unavailable.
@@ -100,6 +102,7 @@ export function useMeetingUpload(ownerId: string | null, recorder: MeetingRecord
 					await uploadMeetingAudio(api, recording, conversationId, recorder.readAudio, assertOwner);
 					assertOwner();
 					storage.set(key, "submitted");
+					void query.invalidateQueries({ queryKey: keys.storageQuota(ownerId) });
 					void query.invalidateQueries({ queryKey: keys.items.all() });
 				} catch {
 					attempts.current.set(key, Date.now() + RETRY_MS);

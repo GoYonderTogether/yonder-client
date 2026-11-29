@@ -17,6 +17,8 @@ export const composerAttachmentsZhCN = {
 	sendPhotos: "发送照片",
 	sendPhotosCount: "发送（{{count}}）",
 	sendFile: "发送文件",
+	storageRemaining: "附件剩余 {{remaining}}",
+	storageFull: "聊天附件空间不足，腾出空间后再试。",
 	directUploadFailed: "附件上传失败。",
 	discardSend: "放弃发送",
 	selectPhoto: "选择第 {{number}} 张照片",

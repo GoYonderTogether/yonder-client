@@ -18,6 +18,7 @@ import {
 } from "./composer-ios-attachments.tsx";
 import { isFileDrag } from "./file-drop-zone.tsx";
 import { HoldToTalk } from "./hold-to-talk.tsx";
+import { StorageQuotaNotice } from "./storage-quota-notice.tsx";
 import { CHAT_ATTACHMENT_LIMIT } from "./use-chat-draft.ts";
 import { useComposerVoice } from "./use-composer-voice.ts";
 import { VoiceControl } from "./voice-control.tsx";
@@ -53,6 +54,7 @@ export function Composer({
 	commandStatus,
 	visitRelay,
 	files = [],
+	quotaOwnerId,
 	onFiles,
 	pickedFiles,
 	onRemoveFile,
@@ -210,10 +212,14 @@ export function Composer({
 		setVoiceScope(null);
 	}
 
+	const attachmentQuota = quotaOwnerId ? (
+		<StorageQuotaNotice ownerId={quotaOwnerId} bucket="attachments" className="composer-storage-remaining" />
+	) : null;
 	const attachmentMenu =
 		!iosAttachments.iphone && menu ? (
 			<ComposerAttachmentMenu
 				panel={menuPanel}
+				quota={attachmentQuota}
 				mobile={mobilePicker}
 				direct={Boolean(mobilePicker && pickedFiles)}
 				onImages={mobilePicker ? () => filePicker.open(imagePicker.current) : undefined}
@@ -317,6 +323,7 @@ export function Composer({
 							}}
 						/>
 					) : null}
+					{files.length > 0 && !voiceSending && !menu && !iosAttachments.open ? attachmentQuota : null}
 					{dragging ? (
 						<div className="composer-drop-hint" role="status">
 							<Plus size={24} aria-hidden="true" />
@@ -480,7 +487,7 @@ export function Composer({
 			</fieldset>
 			{showAttachmentGrid ? attachmentMenu : null}
 			{iosAttachments.open ? (
-				<IosComposerAttachmentPanel key={scope} picker={iosAttachments} onMeeting={onMeeting} />
+				<IosComposerAttachmentPanel key={scope} picker={iosAttachments} onMeeting={onMeeting} quota={attachmentQuota} />
 			) : null}
 			{commandStatus}
 		</div>

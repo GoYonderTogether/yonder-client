@@ -304,7 +304,7 @@ export const zhCN: Messages = {
 		uploading: "上传中…",
 		uploadFailed: "上传失败，文件仍保留在这里。",
 		dropFiles: "松开以添加文件",
-		fileTooLarge: "单个文件不能超过 20 MiB。",
+		fileTooLarge: "单个文件不能超过 50 MiB。",
 		tooManyFiles: "每条消息最多添加 10 个文件。",
 		cacheFailed: "本地存储不可用或空间已满，请保持窗口打开以保留草稿。",
 		sendPreserved: "尚未确认发送，草稿和文件已保留；重试不会重复发送这条消息。",

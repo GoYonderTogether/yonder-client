@@ -1,6 +1,14 @@
 import { conversationPeer, visitRelayTarget } from "@yonder/chat-model";
 import type { Attachment, Conversation, SendMessageRequest } from "@yonder/protocol";
-import { useCompactConversation, useCreateItem, useItemSession, useMessages, useSendMessage } from "@yonder/ui-data";
+import {
+	keys,
+	useCompactConversation,
+	useCreateItem,
+	useDataQueryClient,
+	useItemSession,
+	useMessages,
+	useSendMessage,
+} from "@yonder/ui-data";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { type ChatVoice, voiceDuration, voiceFiles } from "../lib/chat-voice.ts";
 import { isDesktopExperience } from "../lib/platform.ts";
@@ -25,7 +33,10 @@ export function useFrameChat({
 	const itemSession = useItemSession(task && !creating ? task : null);
 	const target = task ? itemSession.data?.conversation : conversation;
 	const scope = creating ? "new-item" : target?.id;
-	const draft = useChatDraft(personId, scope);
+	const queryClient = useDataQueryClient();
+	const draft = useChatDraft(personId, scope, () => {
+		if (personId) void queryClient.invalidateQueries({ queryKey: keys.storageQuota(personId) });
+	});
 	const editorRef = useRef<HTMLTextAreaElement>(null);
 	const [imageDrop, setImageDrop] = useState<{ personId: string; conversationId: string; files: File[] }>();
 	const addDroppedImages = useEffectEvent((files: File[]) => {

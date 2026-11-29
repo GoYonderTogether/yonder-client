@@ -1,10 +1,11 @@
 import { Camera, FileText, Image } from "lucide-react";
-import type { ChangeEvent, RefObject } from "react";
+import type { ChangeEvent, ReactNode, RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { RecordingNoteIcon } from "./recording-note-icon.tsx";
 
 export function ComposerAttachmentMenu({
 	panel,
+	quota,
 	mobile,
 	direct,
 	onImages,
@@ -14,6 +15,7 @@ export function ComposerAttachmentMenu({
 	onClose,
 }: {
 	panel: RefObject<HTMLFieldSetElement | null>;
+	quota?: ReactNode;
 	mobile: boolean;
 	direct: boolean;
 	onImages?: (() => void) | undefined;
@@ -63,6 +65,7 @@ export function ComposerAttachmentMenu({
 			}}
 		>
 			{mobile ? <div className="composer-attachment-icons">{actions}</div> : actions}
+			{quota}
 		</fieldset>
 	);
 }

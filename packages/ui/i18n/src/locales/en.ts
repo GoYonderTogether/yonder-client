@@ -298,7 +298,7 @@ export const en = {
 		uploading: "Uploading…",
 		uploadFailed: "Upload failed. Your file is still here.",
 		dropFiles: "Drop files to attach",
-		fileTooLarge: "Each file must be 20 MiB or smaller.",
+		fileTooLarge: "Each file must be 50 MiB or smaller.",
 		tooManyFiles: "You can attach up to 10 files.",
 		cacheFailed: "Local storage is unavailable or full. Keep this window open to preserve your draft.",
 		sendPreserved:
