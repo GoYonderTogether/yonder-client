@@ -50,18 +50,18 @@ process separately.
 
 ## Workflows
 
-| Workflow                    | Trigger                                                                | Result                                                    |
-| --------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------- |
-| `ci.yml`                    | Push, pull request, or dispatch                                        | Aggregate `CI` check                                      |
-| `release.yml`               | Manual dispatch                                                        | Tag, changelog, beta prerelease or stable candidate draft |
+| Workflow                    | Trigger                                                                | Result                                                                 |
+| --------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `ci.yml`                    | Push, pull request, or dispatch                                        | Aggregate `CI` check                                                   |
+| `release.yml`               | Manual dispatch                                                        | Tag, changelog, beta prerelease or stable candidate draft              |
 | `desktop-release.yml`       | Release dispatch                                                       | Signed macOS and Windows packages, with beta updates for beta releases |
-| `android-release.yml`       | Release dispatch                                                       | Signed APK, with beta updates for beta releases          |
-| `ios-release.yml`           | Beta release dispatch or dedicated iOS dispatch                        | TestFlight delivery                                       |
-| `web-deploy.yml`            | Release dispatch                                                       | Web snapshot staged for stable or deployed to beta       |
-| `promote-stable.yml`        | Manual dispatch for a verified candidate                               | Stable Web, OSS and GitHub Latest                         |
-| `retain-native.yml`         | Successful native publication, beta Web deployment or stable promotion | Prune superseded native release files from OSS            |
-| `windows-install-check.yml` | Manual dispatch for a tag                                              | Authenticode and clean Windows install/launch             |
-| `auto-release.yml`          | Manual dispatch                                                        | No publication                                            |
+| `android-release.yml`       | Release dispatch                                                       | Signed APK, with beta updates for beta releases                        |
+| `ios-release.yml`           | Beta release dispatch or dedicated iOS dispatch                        | TestFlight delivery                                                    |
+| `web-deploy.yml`            | Release dispatch                                                       | Web snapshot staged for stable or deployed to beta                     |
+| `promote-stable.yml`        | Manual dispatch for a verified candidate                               | Stable Web, OSS and GitHub Latest                                      |
+| `retain-native.yml`         | Successful native publication, beta Web deployment or stable promotion | Prune superseded native release files from OSS                         |
+| `windows-install-check.yml` | Manual dispatch for a tag                                              | Authenticode and clean Windows install/launch                          |
+| `auto-release.yml`          | Manual dispatch                                                        | No publication                                                         |
 
 ### Removed
 
