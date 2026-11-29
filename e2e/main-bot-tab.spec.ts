@@ -89,7 +89,7 @@ test("the first phone tab opens the existing primary chat and truncates only the
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
-test("only normal chats contribute to the phone Messages tab dot", async ({ page }) => {
+test("the phone Messages badge counts regular chats separately from the main Bot", async ({ page }) => {
 	await isolateChat(page);
 	await page.route("**/v1/conversations", (route) =>
 		route.fulfill({
@@ -114,7 +114,7 @@ test("only normal chats contribute to the phone Messages tab dot", async ({ page
 		.getByRole("button", { name: "消息", exact: true });
 	const messagesDot = messagesTab.getByRole("img", { name: /4 条未读消息/ });
 	await expect(messagesDot).toBeVisible();
-	await expect(messagesDot.locator(".sr-only")).toHaveText("4 条未读消息");
+	await expect(messagesDot).toHaveText("4");
 });
 
 test("iPhone conversation notifications only show the mute switch", async ({ page }) => {

@@ -194,6 +194,8 @@
 .meeting-transcript {
 	overflow: auto;
 	overscroll-behavior: contain;
+	/* The transcript preserves the reader's anchor or follows the end after rows move. */
+	overflow-anchor: none;
 }
 .meeting-transcript-inner {
 	width: min(100%, var(--width-reading));

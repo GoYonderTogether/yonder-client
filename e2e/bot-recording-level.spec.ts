@@ -54,11 +54,12 @@ for (const mobile of [false, true])
 				.poll(async () => {
 					const box = await capsule.boundingBox();
 					const composer = await page.locator(".composer-box").boundingBox();
-					return !box || !composer
-						? Number.POSITIVE_INFINITY
-						: Math.abs(box.x + box.width / 2 - (composer.x + composer.width / 2));
+					if (!box || !composer) return false;
+					if (!mobile)
+						return box.x + box.width / 2 > composer.x + composer.width / 2 && box.y + box.height < composer.y;
+					return Math.abs(box.x + box.width / 2 - (composer.x + composer.width / 2)) < 3;
 				})
-				.toBeLessThan(3);
+				.toBe(true);
 			await page.screenshot({ path: testInfo.outputPath("collapsed.png") });
 			const recording = () =>
 				page.evaluate(

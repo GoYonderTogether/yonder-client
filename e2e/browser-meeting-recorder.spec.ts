@@ -114,7 +114,8 @@ test("browser recording starts live immediately, resumes a saved upload and skip
 	await page.getByRole("button", { name: "收起录音", exact: true }).click();
 	await expect(page.getByRole("button", { name: "展开录音", exact: true })).toBeVisible();
 	await page.getByRole("button", { name: "任务", exact: true }).click();
-	await expect(page.getByRole("button", { name: "展开录音", exact: true })).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "展开录音", exact: true })).toBeVisible();
+	await expect(page.locator("[data-recording-panel]")).toHaveCount(0);
 	await expect.poll(savedDuration, { timeout: 10_000 }).toBeGreaterThan(3000);
 	await expect.poll(() => uploadedByteLengths.size).toBeGreaterThan(0);
 	expect(creates).toBe(1);

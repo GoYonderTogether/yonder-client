@@ -184,6 +184,8 @@ for (const platform of ["macos", "ios"] as const) {
 					: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
 			});
 			localStorage.setItem("dev.yonder.desktop.refresh-token", "apple-connector-browser-fixture");
+			// This flow exercises Apple system permission after initial device setup.
+			localStorage.setItem("yonder.auto-connect:chat-person:dev_apple", "1");
 			let finishPermission: ((allowed: boolean) => void) | undefined;
 			let system = "undetermined";
 			let authorized = false;

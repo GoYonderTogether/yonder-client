@@ -1,4 +1,6 @@
+import { rm, writeFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
+import { ATTACHMENT_MAX_BYTES } from "@yonder/api-client";
 import { bot, conversation, isolateChat, person } from "./chat-fixture.ts";
 
 interface Upload {
@@ -234,16 +236,17 @@ test("oversized still photos are compressed before actual avatar and chat upload
 
 	await page.goto(`/messages/${conversation.id}`);
 	const uploads = await captureUploads(page);
-	const photo = Buffer.concat([prepared, Buffer.alloc(20 * 1024 * 1024)]);
-	await page
-		.getByLabel("上传文件", { exact: true })
-		.setInputFiles({ name: "large.jpg", mimeType: "image/jpeg", buffer: photo });
+	const photo = Buffer.concat([prepared, Buffer.alloc(ATTACHMENT_MAX_BYTES)]);
+	const photoPath = testInfo.outputPath("large.jpg");
+	await writeFile(photoPath, photo);
+	await page.getByLabel("上传文件", { exact: true }).setInputFiles(photoPath);
 	const tile = page.locator('[data-attachment-name="large.jpg"]');
 	await expect(tile.getByText("已压缩", { exact: true })).toBeVisible();
 	await expect(tile.getByRole("checkbox", { name: /原图/ })).toHaveCount(0);
+	await rm(photoPath);
 	await page.screenshot({ path: testInfo.outputPath("oversized-photo-ready.png"), animations: "disabled" });
 	await page.getByRole("button", { name: "发送", exact: true }).click();
 	await expect.poll(() => uploads.length).toBe(1);
 	expect(uploads[0]?.bytes.length).toBeGreaterThan(0);
-	expect(uploads[0]?.bytes.length).toBeLessThanOrEqual(20 * 1024 * 1024);
+	expect(uploads[0]?.bytes.length).toBeLessThanOrEqual(ATTACHMENT_MAX_BYTES);
 });

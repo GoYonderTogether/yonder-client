@@ -65,6 +65,8 @@ test("computer access only changes the selected device and permission", async ({
 	await page.addInitScript(() => {
 		Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0)" });
 		localStorage.setItem("dev.yonder.desktop.refresh-token", "computer-access-browser-fixture");
+		// This test isolates manual permission changes after first-time setup.
+		localStorage.setItem("yonder.auto-connect:chat-person:mac", "1");
 
 		const fileCalls: string[] = [];
 		Object.assign(window, {

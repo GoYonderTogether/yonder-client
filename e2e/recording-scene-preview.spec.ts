@@ -5,11 +5,9 @@ import { conversation, isolateChat, message } from "./chat-fixture.ts";
 
 /**
  * Phase A previews of the recording scene (TASKS A9): the real components against fixture JSON that
- * matches the new live protocol. Screenshots go to the review folder, named by size and state, so
- * the design can be looked at before the architecture lands.
+ * matches the live protocol. Playwright stores the screenshots with each test result.
  */
 
-const OUT = "/Users/zoran/Documents/yonder/reviews/20261128-recording-scene/previews";
 const photo = readFileSync("e2e/fixtures/meeting-check-photo.jpg");
 // A few minutes before the run, so the duration reads like a real meeting rather than a fixed clock.
 const start = Date.now() - 3 * 60_000;
@@ -156,7 +154,7 @@ for (const size of sizes) {
 	test.describe(`${size.name} preview`, () => {
 		test.use({ viewport: size.viewport, reducedMotion: "reduce" });
 
-		test("in progress with three sources", async ({ page }) => {
+		test("in progress with three sources", async ({ page }, info) => {
 			await stageScene(page, scene());
 			const panel = await joinedPanel(page);
 			await expect(panel.getByRole("log")).toContainText("先把手机端录音流程走一遍");
@@ -165,19 +163,27 @@ for (const size of sizes) {
 			await expect(panel.getByRole("log")).toContainText("已记，第 3 页");
 			await expect(panel.getByRole("log")).toContainText("视频 · 14秒");
 			await expect(panel.locator(".meeting-source-dot")).toHaveCount(3);
-			await page.screenshot({ path: `${OUT}/${size.name}-in-progress.png`, animations: "disabled", scale: "css" });
+			await page.screenshot({
+				path: info.outputPath(`${size.name}-in-progress.png`),
+				animations: "disabled",
+				scale: "css",
+			});
 		});
 
-		test("end confirmation", async ({ page }) => {
+		test("end confirmation", async ({ page }, info) => {
 			await stageScene(page, scene());
 			const panel = await joinedPanel(page);
 			await panel.getByRole("button", { name: "结束录音" }).click();
 			const confirm = page.getByRole("dialog", { name: "所有设备一起结束这场录音？" });
 			await expect(confirm).toBeVisible();
-			await page.screenshot({ path: `${OUT}/${size.name}-end-confirm.png`, animations: "disabled", scale: "css" });
+			await page.screenshot({
+				path: info.outputPath(`${size.name}-end-confirm.png`),
+				animations: "disabled",
+				scale: "css",
+			});
 		});
 
-		test("capsule clears the newest message", async ({ page }) => {
+		test("capsule clears the newest message", async ({ page }, info) => {
 			await stageScene(page, scene());
 			await page.goto(`/messages/${conversation.id}`);
 			const capsule = page.getByRole("button", { name: "展开录音" });
@@ -190,13 +196,13 @@ for (const size of sizes) {
 			const newestBox = await newest.boundingBox();
 			expect(apart(capsuleBox, newestBox)).toBe(true);
 			await page.screenshot({
-				path: `${OUT}/${size.name}-capsule-clearance.png`,
+				path: info.outputPath(`${size.name}-capsule-clearance.png`),
 				animations: "disabled",
 				scale: "css",
 			});
 		});
 
-		test("capsule follows to the tasks tab", async ({ page }) => {
+		test("capsule follows to the tasks tab", async ({ page }, info) => {
 			await stageScene(page, scene());
 			await page.goto(`/messages/${conversation.id}`);
 			await expect(page.getByRole("button", { name: "展开录音" })).toBeVisible();
@@ -205,10 +211,14 @@ for (const size of sizes) {
 			await expect(page).toHaveURL(/\/tasks/);
 			await expect(page.getByRole("heading", { name: "任务", exact: true }).first()).toBeVisible();
 			await expect(page.getByRole("button", { name: "展开录音" })).toBeVisible();
-			await page.screenshot({ path: `${OUT}/${size.name}-tasks-tab.png`, animations: "disabled", scale: "css" });
+			await page.screenshot({
+				path: info.outputPath(`${size.name}-tasks-tab.png`),
+				animations: "disabled",
+				scale: "css",
+			});
 		});
 
-		test("recording device disconnected", async ({ page }) => {
+		test("recording device disconnected", async ({ page }, info) => {
 			// The primary audio device dropped: the others see the banner naming it and where the audio is.
 			await stageScene(
 				page,
@@ -218,14 +228,18 @@ for (const size of sizes) {
 			);
 			const panel = await joinedPanel(page);
 			await expect(panel.getByText("Mac 断开，录音保存在 Mac 上。")).toBeVisible();
-			await page.screenshot({ path: `${OUT}/${size.name}-device-left.png`, animations: "disabled", scale: "css" });
+			await page.screenshot({
+				path: info.outputPath(`${size.name}-device-left.png`),
+				animations: "disabled",
+				scale: "css",
+			});
 		});
 	});
 }
 test.describe("iPhone 13 preview", () => {
 	test.use({ ...iphone, reducedMotion: "reduce" });
 
-	test("join entry in the capsule", async ({ page }) => {
+	test("join entry in the capsule", async ({ page }, info) => {
 		await stageScene(page, scene());
 		await page.goto(`/messages/${conversation.id}`);
 		const capsule = page.getByRole("button", { name: "展开录音" });
@@ -237,24 +251,24 @@ test.describe("iPhone 13 preview", () => {
 		const capsuleBox = await capsule.boundingBox();
 		const newestBox = await newest.boundingBox();
 		expect(apart(capsuleBox, newestBox)).toBe(true);
-		await page.screenshot({ path: `${OUT}/iphone-join-capsule.png`, animations: "disabled", scale: "css" });
+		await page.screenshot({ path: info.outputPath("iphone-join-capsule.png"), animations: "disabled", scale: "css" });
 	});
 
-	test("in progress with three sources and the composer", async ({ page }) => {
+	test("in progress with three sources and the composer", async ({ page }, info) => {
 		await stageScene(page, scene());
 		const panel = await joinedPanel(page);
 		await expect(panel.getByRole("log")).toContainText("先把手机端录音流程走一遍");
 		await expect(panel.getByRole("button", { name: "发给 Bot" }).first()).toBeVisible();
 		await expect(panel.getByRole("textbox")).toBeVisible();
 		await expect(panel.locator(".meeting-source-dot")).toHaveCount(3);
-		await page.screenshot({ path: `${OUT}/iphone-in-progress.png`, animations: "disabled", scale: "css" });
+		await page.screenshot({ path: info.outputPath("iphone-in-progress.png"), animations: "disabled", scale: "css" });
 	});
 
-	test("end confirmation", async ({ page }) => {
+	test("end confirmation", async ({ page }, info) => {
 		await stageScene(page, scene());
 		const panel = await joinedPanel(page);
 		await panel.getByRole("button", { name: "结束录音" }).click();
 		await expect(page.getByRole("dialog", { name: "所有设备一起结束这场录音？" })).toBeVisible();
-		await page.screenshot({ path: `${OUT}/iphone-end-confirm.png`, animations: "disabled", scale: "css" });
+		await page.screenshot({ path: info.outputPath("iphone-end-confirm.png"), animations: "disabled", scale: "css" });
 	});
 });
