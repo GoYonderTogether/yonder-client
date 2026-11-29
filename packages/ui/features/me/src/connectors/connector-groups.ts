@@ -123,6 +123,35 @@ export function groupKey(group: ConnectorGroup): string {
 
 export type SwitchState = "on" | "off" | "mixed";
 
+export function computerCapability(member: MemberDefinition) {
+	switch (member.id) {
+		case "computer-control":
+			return "fileTools";
+		case TERMINAL_MEMBER:
+			return "terminal";
+		case DESKTOP_MEMBER:
+			return "desktop";
+		case BROWSER_MEMBER:
+			return "browser";
+		default:
+			return undefined;
+	}
+}
+
+export function memberGrant(member: MemberDefinition, instances: readonly ConnectorInstance[]) {
+	const capability = computerCapability(member);
+	const connectorId = capability ? "computer-control" : member.id;
+	return instances.find(
+		(item) =>
+			item.connectorId === connectorId && item.scope === "device" && (!capability || item.capabilities[capability]),
+	);
+}
+
+export function masterMember(member: MemberDefinition) {
+	const capability = computerCapability(member);
+	return !capability || capability === "fileTools";
+}
+
 /**
  * The master switch of one device: every member granted, none, or some of them.
  *
@@ -136,12 +165,8 @@ export function masterState(
 	members: readonly MemberDefinition[],
 	instances: readonly ConnectorInstance[],
 ): SwitchState {
-	const covered = members.filter(
-		(member) => member.id !== TERMINAL_MEMBER && member.id !== DESKTOP_MEMBER && member.id !== BROWSER_MEMBER,
-	);
-	const granted = covered.filter((member) =>
-		instances.some((item) => item.connectorId === member.id && item.scope === "device"),
-	);
+	const covered = members.filter(masterMember);
+	const granted = covered.filter((member) => memberGrant(member, instances));
 	if (!granted.length) return "off";
 	return granted.length === covered.length ? "on" : "mixed";
 }

@@ -48,6 +48,29 @@ test("tapping the row opens its switches and one switch grants one capability", 
 	);
 });
 
+test.each([false, true])("changing file tools from %s preserves the three other capabilities", async (fileTools) => {
+	const grant: ConnectorInstance = {
+		...base,
+		id: "con_b",
+		connectorId: "computer-control",
+		capabilities: { fileTools, terminal: true, desktop: true, browser: true },
+	};
+	const capabilities = { ...grant.capabilities, fileTools: !fileTools };
+	state.instances = [base, grant];
+	state.update.mockResolvedValue({ ...grant, capabilities, revision: 2 });
+	const native = adapter();
+	show(native);
+	const dialog = openCard("Connected · Computer access");
+	fireEvent.click(within(dialog).getByRole("button", { name: /Windows PC/ }));
+	const files = within(dialog).getByRole("switch", { name: /Modify files/ });
+	expect(files).toHaveProperty("checked", fileTools);
+	fireEvent.click(files);
+	await waitFor(() => expect(state.update).toHaveBeenCalledWith({ id: grant.id, expectedRevision: 1, capabilities }));
+	expect(state.create).not.toHaveBeenCalled();
+	expect(state.remove).not.toHaveBeenCalled();
+	expect(native.authorize).toHaveBeenCalledWith(expect.objectContaining({ capabilities }));
+});
+
 test("turning the master switch off revokes locally and removes every grant", async () => {
 	state.instances = both;
 	const native = adapter();

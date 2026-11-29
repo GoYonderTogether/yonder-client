@@ -13,9 +13,12 @@ import {
 } from "./connector-card.tsx";
 import {
 	type CatalogConnectorId,
+	computerCapability,
 	DESKTOP_MEMBER,
 	type MemberDefinition,
+	masterMember,
 	masterState,
+	memberGrant,
 	TERMINAL_MEMBER,
 } from "./connector-groups.ts";
 import type { BrowserStatus } from "./local-files-adapter.ts";
@@ -41,16 +44,6 @@ export const WAITING_TIMEOUT_MS = 60_000;
 const SWITCH =
 	"relative h-[var(--spacing-6)] w-[var(--spacing-10)] shrink-0 cursor-pointer appearance-none rounded-[var(--radius-full)] bg-[var(--color-border-strong)] transition-colors duration-[var(--duration-fast)] checked:bg-[var(--color-accent)] indeterminate:bg-[var(--color-accent)] indeterminate:opacity-60 disabled:cursor-not-allowed disabled:opacity-60 before:absolute before:top-[var(--spacing-1)] before:left-[var(--spacing-1)] before:size-[var(--spacing-4)] before:rounded-[var(--radius-full)] before:bg-[var(--color-switch-thumb)] before:transition-transform before:duration-[var(--duration-fast)] before:content-[''] checked:before:translate-x-[var(--spacing-4)] indeterminate:before:translate-x-[var(--spacing-2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]";
 
-/** A capability of `computer-control` rather than a connector of its own: it widens the one grant. */
-type CapabilityMember = "terminal" | "desktop" | "browser";
-
-function capabilityOf(member: MemberDefinition): CapabilityMember | null {
-	if (member.id === TERMINAL_MEMBER) return "terminal";
-	if (member.id === DESKTOP_MEMBER) return "desktop";
-	if (member.id === BROWSER_MEMBER) return "browser";
-	return null;
-}
-
 /**
  * One device inside a connector: a master switch that grants or revokes every member at once, and
  * under it, opened by tapping the row anywhere but the switch, one switch per member. A connector
@@ -75,26 +68,10 @@ export function DeviceSwitches({
 	const [browser, setBrowser] = useState<BrowserStatus | null>(null);
 	const [installing, setInstalling] = useState(false);
 	const state = masterState(members, instances);
-	/**
-	 * The grant behind one member. The terminal, desktop control and browser control are not
-	 * connectors: each is a capability of `computer-control`, so its switch reads that connection's
-	 * grant and leaves the others on when it turns its own capability off — turning one capability
-	 * off must not revoke another.
-	 */
-	const grantOf = (member: MemberDefinition) => {
-		const capability = capabilityOf(member);
-		if (capability)
-			return instances.find(
-				(item) => item.connectorId === "computer-control" && item.scope === "device" && item.capabilities[capability],
-			);
-		return instances.find((item) => item.connectorId === member.id && item.scope === "device");
-	};
+	const grantOf = (member: MemberDefinition) => memberGrant(member, instances);
 	const canGrant = (member: MemberDefinition) =>
 		device.status === "online" && canConfigureConnector(device, member, localFiles);
 	const addable = members.filter((member) => !grantOf(member) && canGrant(member));
-	// The master switch never touches the terminal, desktop control or browser control (see
-	// `masterState`): each is granted or revoked only by the row that explains what it allows.
-	const sweepable = (member: MemberDefinition) => capabilityOf(member) === null;
 	/** Read the device's bsk state again, after an install, so the row flips to its new step. */
 	async function readBrowser() {
 		if (!localFiles?.browserStatus) return;
@@ -128,7 +105,7 @@ export function DeviceSwitches({
 		if (!localFiles) throw new Error("permission_denied");
 		// The system's own permission prompt comes first; a refusal never creates a grant.
 		if (member.id.startsWith("apple-") && localFiles.prepare) await localFiles.prepare(member.id as ConnectorId);
-		const capability = capabilityOf(member);
+		const capability = computerCapability(member);
 		if (capability) {
 			// An existing `computer-control` grant (whatever its other capabilities) is widened in place;
 			// there is no second connection for a capability of the same connector.
@@ -161,7 +138,7 @@ export function DeviceSwitches({
 				name: device.name,
 				scope: "device",
 				capabilities: {
-					fileTools: false,
+					fileTools: capability === "fileTools",
 					terminal: capability === "terminal",
 					desktop: capability === "desktop",
 					browser: capability === "browser",
@@ -185,7 +162,7 @@ export function DeviceSwitches({
 			deviceId: device.id,
 			name: device.name,
 			scope: "device",
-			capabilities: { fileTools: connectorId === "computer-control", terminal: false, desktop: false, browser: false },
+			capabilities: { fileTools: false, terminal: false, desktop: false, browser: false },
 		});
 		try {
 			await localFiles.authorize(saved);
@@ -198,22 +175,21 @@ export function DeviceSwitches({
 	function disable(member: MemberDefinition) {
 		const grant = grantOf(member);
 		if (!grant) return;
-		const capability = capabilityOf(member);
-		if (capability) {
-			// Only this capability goes off; the same grant's file tools and the other capabilities stay.
+		const capability = computerCapability(member);
+		const remaining = capability ? { ...grant.capabilities, [capability]: false } : undefined;
+		if (remaining && Object.values(remaining).some(Boolean)) {
 			return actions.update
 				.mutateAsync({
 					id: grant.id,
 					expectedRevision: grant.revision,
-					capabilities: { ...grant.capabilities, [capability]: false },
+					capabilities: remaining,
 				})
 				.then(async (saved) => {
 					if (device.current && localFiles) await localFiles.authorize(saved);
 				});
 		}
 		return (async () => {
-			const local =
-				device.current && localFiles ? localFiles.revoke(grant.id, member.id as ConnectorId) : Promise.resolve();
+			const local = device.current && localFiles ? localFiles.revoke(grant.id, grant.connectorId) : Promise.resolve();
 			const results = await Promise.allSettled([local, actions.remove.mutateAsync(grant.id)]);
 			if (results.some((result) => result.status === "rejected")) throw new Error("disconnect_failed");
 		})();
@@ -414,13 +390,13 @@ export function DeviceSwitches({
 					{t(error.key)}
 				</li>
 			) : null}
-			{connectButton && !granted.length && addable.some(sweepable) ? (
+			{connectButton && !granted.length && addable.some(masterMember) ? (
 				<li className="px-[var(--spacing-4)] py-[var(--spacing-3)]">
 					<Button
 						variant="primary"
 						loading={busy === "master"}
 						disabled={busy !== null}
-						onClick={() => void run("master", addable.filter(sweepable), true)}
+						onClick={() => void run("master", addable.filter(masterMember), true)}
 					>
 						{t("connectors.sheet.connectNow")}
 					</Button>
@@ -437,8 +413,10 @@ export function DeviceSwitches({
 			</>
 		);
 
-	const on = state !== "on" && addable.some(sweepable);
-	const targets = on ? addable.filter(sweepable) : members.filter((member) => grantOf(member) && sweepable(member));
+	const on = state !== "on" && addable.some(masterMember);
+	const targets = on
+		? addable.filter(masterMember)
+		: members.filter((member) => grantOf(member) && masterMember(member));
 	return (
 		<>
 			<li className="border-b border-dashed border-[var(--color-border)] last:border-b-0">
@@ -469,7 +447,7 @@ export function DeviceSwitches({
 						ref={(element) => {
 							if (element) element.indeterminate = state === "mixed";
 						}}
-						disabled={busy !== null || (state === "off" && !addable.some(sweepable))}
+						disabled={busy !== null || (state === "off" && !addable.some(masterMember))}
 						onChange={() => void run("master", targets, on)}
 						className={SWITCH}
 					/>
