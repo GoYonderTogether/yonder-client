@@ -1,0 +1,289 @@
+//! Version-pinned BrowserSkill CLI for the scoped task-browser sessions.
+
+use serde_json::Value;
+use std::io::Read;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Manager};
+
+const PIN: &str = "0.5.0";
+const LIMIT: usize = 1024 * 1024;
+
+pub struct Bsk {
+    program: PathBuf,
+    home: PathBuf,
+}
+
+#[derive(Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct Daemon {
+    pid: u32,
+    started_at_epoch_secs: u64,
+    pub version: String,
+}
+
+impl Daemon {
+    pub fn compatible(&self) -> bool {
+        self.version == PIN
+    }
+}
+
+impl Bsk {
+    pub fn installed(app: &AppHandle) -> Result<Self, &'static str> {
+        let home = app.path().home_dir().map_err(|_| "browser_not_installed")?;
+        let resource = app
+            .path()
+            .resource_dir()
+            .ok()
+            .map(|directory| directory.join("browser-skill").join(binary_name()));
+        let sidecar = std::env::current_exe().ok().and_then(|executable| {
+            executable
+                .parent()
+                .map(|directory| directory.join(binary_name()))
+        });
+        let install = Some(home.join(".local").join("bin").join(binary_name()));
+        let mut found = false;
+        for program in [resource, sidecar, install]
+            .into_iter()
+            .flatten()
+            .filter(|program| program.is_file())
+        {
+            found = true;
+            let cli = Self {
+                program,
+                home: home.join(".bsk"),
+            };
+            if cli
+                .run(&["--version"], Duration::from_secs(3), None)
+                .is_ok_and(|value| value.trim() == format!("bsk {PIN}"))
+            {
+                return Ok(cli);
+            }
+        }
+        Err(if found {
+            "unavailable"
+        } else {
+            "browser_not_installed"
+        })
+    }
+
+    pub fn start_daemon(&self) -> Result<(), &'static str> {
+        if let Some(service) = self.daemon() {
+            return if service.compatible() {
+                Ok(())
+            } else {
+                Err("unavailable")
+            };
+        }
+        self.run(
+            &["daemon", "start", "--mode", "local"],
+            Duration::from_secs(15),
+            None,
+        )
+        .map(|_| ())
+    }
+
+    pub fn daemon(&self) -> Option<Daemon> {
+        let mut file = std::fs::File::open(self.home.join("daemon.json"))
+            .ok()?
+            .take(4096);
+        let service: Daemon = serde_json::from_reader(&mut file).ok()?;
+        (service.pid > 0 && alive(service.pid)).then_some(service)
+    }
+
+    pub fn ready_daemon(&self) -> Result<Daemon, &'static str> {
+        let service = self.daemon().ok_or("browser_disconnected")?;
+        if service.compatible() {
+            Ok(service)
+        } else {
+            Err("unavailable")
+        }
+    }
+
+    pub fn json(
+        &self,
+        argv: &[&str],
+        timeout: Duration,
+        cancel: Option<&AtomicBool>,
+    ) -> Result<Value, &'static str> {
+        self.ready_daemon()?;
+        let args = std::iter::once("--json")
+            .chain(argv.iter().copied())
+            .collect::<Vec<_>>();
+        let stdout = self.run(&args, timeout, cancel)?;
+        serde_json::from_str(&stdout).map_err(|_| "operation_failed")
+    }
+
+    fn run(
+        &self,
+        args: &[&str],
+        timeout: Duration,
+        cancel: Option<&AtomicBool>,
+    ) -> Result<String, &'static str> {
+        if cancel.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
+            return Err("cancelled");
+        }
+        let mut command = Command::new(&self.program);
+        for (key, _) in std::env::vars_os() {
+            if key
+                .to_string_lossy()
+                .to_ascii_uppercase()
+                .starts_with("BSK_")
+            {
+                command.env_remove(key);
+            }
+        }
+        command
+            .args(args)
+            .env("BSK_HOME", &self.home)
+            .env("BSK_AUTO_START", "0")
+            .env("BSK_AUTO_UPDATE", "off")
+            .env("BSK_CANCEL_ON_STDIN_CLOSE", "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x0800_0000);
+        }
+        let mut child = command.spawn().map_err(|_| "browser_not_installed")?;
+        let input = child.stdin.take();
+        let stdout = child.stdout.take().ok_or("operation_failed")?;
+        let stderr = child.stderr.take().ok_or("operation_failed")?;
+        let out = std::thread::spawn(move || drain(stdout));
+        let err = std::thread::spawn(move || drain(stderr));
+        let deadline = Instant::now() + timeout;
+        let result = loop {
+            if let Some(status) = child.try_wait().map_err(|_| "operation_failed")? {
+                break Ok(status);
+            }
+            if cancel.is_some_and(|flag| flag.load(Ordering::SeqCst)) {
+                break Err("cancelled");
+            }
+            if Instant::now() >= deadline {
+                break Err("operation_failed");
+            }
+            std::thread::sleep(Duration::from_millis(30));
+        };
+        drop(input);
+        let status = match result {
+            Ok(status) => status,
+            Err(error) => {
+                // The upstream CLI closes its mutation request when stdin closes. If it does not
+                // finish promptly, terminate only our CLI child, never the daemon or the browser.
+                for _ in 0..10 {
+                    if child.try_wait().ok().flatten().is_some() {
+                        return Err(error);
+                    }
+                    std::thread::sleep(Duration::from_millis(30));
+                }
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(error);
+            }
+        };
+        let stdout = out.join().map_err(|_| "operation_failed")??;
+        let stderr = err.join().map_err(|_| "operation_failed")??;
+        if status.success() {
+            return Ok(stdout);
+        }
+        let value = serde_json::from_str::<Value>(&stderr)
+            .or_else(|_| serde_json::from_str(&stdout))
+            .unwrap_or(Value::Null);
+        let code = value["code"]
+            .as_str()
+            .or_else(|| value["error"]["code"].as_str());
+        Err(match code {
+            Some("no_browser_connected" | "browser_disconnected" | "daemon_unavailable") => {
+                "browser_disconnected"
+            }
+            Some("not_found" | "session_not_found" | "user_interrupted") => {
+                "browser_session_not_found"
+            }
+            Some("permission_denied") => "permission_denied",
+            Some("cancelled") => "cancelled",
+            _ if status.code() == Some(2) => "browser_disconnected",
+            _ => "operation_failed",
+        })
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn alive(pid: u32) -> bool {
+    let Ok(pid) = libc::pid_t::try_from(pid) else {
+        return false;
+    };
+    // Signal zero is a lookup only. Never signal or replace another daemon.
+    let running = unsafe { libc::kill(pid, 0) == 0 };
+    running || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+}
+
+#[cfg(windows)]
+fn alive(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, STILL_ACTIVE};
+    use windows_sys::Win32::System::Threading::{
+        GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if process.is_null() {
+            return false;
+        }
+        let mut code = 0;
+        let alive = GetExitCodeProcess(process, &mut code) != 0 && code == STILL_ACTIVE as u32;
+        CloseHandle(process);
+        alive
+    }
+}
+
+fn drain(mut pipe: impl Read) -> Result<String, &'static str> {
+    let mut bounded = pipe.by_ref().take((LIMIT + 1) as u64);
+    let mut bytes = Vec::new();
+    bounded
+        .read_to_end(&mut bytes)
+        .map_err(|_| "operation_failed")?;
+    std::io::copy(&mut pipe, &mut std::io::sink()).map_err(|_| "operation_failed")?;
+    if bytes.len() > LIMIT {
+        return Err("operation_failed");
+    }
+    String::from_utf8(bytes).map_err(|_| "operation_failed")
+}
+
+fn binary_name() -> &'static str {
+    if cfg!(windows) {
+        "bsk.exe"
+    } else {
+        "bsk"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn incompatible_running_daemon_blocks_start_and_commands() {
+        let home = std::env::temp_dir().join(format!("yonder-bsk-test-{}", std::process::id()));
+        std::fs::create_dir(&home).unwrap();
+        std::fs::write(
+            home.join("daemon.json"),
+            serde_json::json!({
+                "pid": std::process::id(), "started_at_epoch_secs": 1, "version": "0.3.3",
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let cli = Bsk {
+            program: home.join("unused"),
+            home,
+        };
+        assert_eq!(cli.start_daemon(), Err("unavailable"));
+        assert_eq!(
+            cli.json(&["browsers"], Duration::from_secs(1), None),
+            Err("unavailable")
+        );
+        std::fs::remove_dir_all(&cli.home).unwrap();
+    }
+}

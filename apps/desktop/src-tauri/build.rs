@@ -1,6 +1,7 @@
 fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         println!("cargo:rerun-if-changed=../apple/MacPermissions.mm");
+        println!("cargo:rerun-if-changed=../apple/ExternalPreview.mm");
         println!("cargo:rerun-if-changed=../apple/SelectedNote.mm");
         println!("cargo:rerun-if-changed=../apple/AppleVoiceMemos.mm");
         println!("cargo:rerun-if-changed=../apple/AppleResourceAttachment.h");
@@ -17,6 +18,7 @@ fn main() {
             .cpp(true)
             .flag("-fobjc-arc")
             .file("../apple/MacPermissions.mm")
+            .file("../apple/ExternalPreview.mm")
             .file("../apple/SelectedNote.mm")
             .file("../apple/AppleVoiceMemos.mm")
             .file("../apple/DesktopControl.mm")

@@ -1,4 +1,5 @@
 import type {
+	ConnectorBrowserCapabilities,
 	ConnectorCommand,
 	ConnectorCommandResult,
 	ConnectorGrant,
@@ -147,7 +148,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			browserEligible(command, {
 				deviceId: context.deviceId,
 				revoked,
-				written: new Set(written.keys()),
+				written,
 				granted: connectionsRef.current ?? [],
 			});
 		const failRequest = (requestId: string, error: string, dispatchSeq?: number) =>
@@ -167,7 +168,9 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 				if (!files) return [];
 				await invokeLocalFiles("local_files_activate", { context });
 				if (!active) return [];
-				return invokeLocalFiles<{ id: string; revision: number; toolsVersion: number }[]>("local_files_ready", {
+				return invokeLocalFiles<
+					(ConnectorBrowserCapabilities & { id: string; revision: number; toolsVersion: number })[]
+				>("local_files_ready", {
 					context,
 					connections: knownConnections(),
 				});
@@ -326,9 +329,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 							} else if (operation === "file_preview") result = { ok: true, result: file };
 							else throw new Error("unsupported_file");
 						} else if (!appleCommand && browserCommand) {
-							// Browser control runs through the device's `bsk` (browser.md §4); the native
-							// command is what the server dispatched, with the expiry as a number.
-							result = await executeBrowser<ConnectorCommandResult>(context, native);
+							result = await executeBrowser<ConnectorCommandResult>(context, { ...native, origin });
 						} else if (!appleCommand && terminalCommand) {
 							// `shell` and `shell_job` run in the native runner, which owns the process and
 							// its job record; `shell_job` `wait` can take longer than a command's own

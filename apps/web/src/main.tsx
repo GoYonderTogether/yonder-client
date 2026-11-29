@@ -6,6 +6,7 @@ import { TrayPanel } from "./app/tray/panel.tsx";
 import "./index.css";
 import "./native-mobile.css";
 import { setShellHaptics } from "@yonder/ui-shell";
+import { preventUnhandledDropNavigation } from "./lib/document-navigation.ts";
 import { haptic } from "./lib/haptics.ts";
 import { isTauri } from "./lib/keychain.ts";
 import { initializeNativeMobile } from "./lib/platform.ts";
@@ -14,6 +15,7 @@ import { registerWebAppWorker } from "./lib/web-push.ts";
 import { browserBeta } from "./updates/channel-path.ts";
 
 initializeNativeMobile();
+preventUnhandledDropNavigation();
 setShellHaptics(haptic);
 
 const root = document.getElementById("root");

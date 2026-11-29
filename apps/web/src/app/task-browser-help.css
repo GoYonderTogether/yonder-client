@@ -1,0 +1,91 @@
+/* Adapted from Tencent BrowserSkill ext-v0.4.2 HelpRequestOverlay.tsx (MIT).
+   Attribution and license: /licenses/BrowserSkill.txt */
+.task-browser-help {
+	position: absolute;
+	bottom: var(--spacing-6);
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: var(--z-sticky);
+	display: flex;
+	flex-direction: column;
+	gap: var(--spacing-3);
+	width: min(calc(var(--spacing-12) * 8.75), calc(100% - var(--spacing-8)));
+	max-height: calc(100% - var(--spacing-8));
+	box-sizing: border-box;
+	overflow: auto;
+	padding: var(--spacing-4);
+	border: 1px solid var(--color-border-subtle);
+	border-radius: var(--radius-card);
+	background: var(--color-bg-raised);
+	box-shadow: var(--shadow-md);
+}
+
+.task-browser-help[data-dragged] {
+	bottom: auto;
+	transform: none;
+}
+
+.task-browser-help-drag-strip {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: var(--spacing-5);
+	flex-shrink: 0;
+	margin: calc(-1 * var(--spacing-4)) calc(-1 * var(--spacing-4)) calc(-1 * var(--spacing-2));
+	cursor: grab;
+	touch-action: none;
+}
+
+.task-browser-help[data-dragging] .task-browser-help-drag-strip {
+	cursor: grabbing;
+}
+
+.task-browser-help-drag-strip span {
+	width: var(--spacing-6);
+	height: var(--spacing-1);
+	border-radius: var(--radius-full);
+	background: var(--color-border-default);
+}
+
+.task-browser-help-header {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-2);
+}
+
+.task-browser-help-header svg {
+	flex-shrink: 0;
+}
+
+.task-browser-help-title {
+	min-width: 0;
+	flex: 1 1 auto;
+	color: var(--color-text-primary);
+	font-size: var(--text-body);
+	font-weight: var(--font-weight-semibold);
+}
+
+.task-browser-help[data-collapsed] .task-browser-help-header button svg {
+	transform: rotate(180deg);
+}
+
+.task-browser-help-body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--spacing-3);
+}
+
+.task-browser-help-body p {
+	margin: 0;
+	color: var(--color-text-secondary);
+	font-size: var(--text-body);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.task-browser-help-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--spacing-2);
+}

@@ -24,6 +24,7 @@ import type { SideStack } from "./side-layers.tsx";
 import { SideLayers } from "./side-layers.tsx";
 import { useChromeSize } from "./use-chrome-size.ts";
 import { usePaneLayout } from "./use-pane-layout.ts";
+import { WorkViewsHost } from "./work-views.tsx";
 
 export interface ShellTab {
 	current: TabId;
@@ -65,6 +66,7 @@ export interface AppShellProps {
 	composer: ReactNode | null;
 	composerAttachmentOpen?: boolean;
 	status?: ReactNode;
+	workViews?: ReactNode;
 	titlebarInset: boolean;
 	brand: ReactNode;
 	labels: { showList: string; hideList: string; resizeList: string };
@@ -111,6 +113,7 @@ function AppShellBody({
 	composer,
 	composerAttachmentOpen = false,
 	status,
+	workViews,
 	titlebarInset,
 	labels,
 	onModeChange,
@@ -298,6 +301,7 @@ function AppShellBody({
 								inert={meOpen || covering || sideCover}
 								aria-hidden={meOpen || covering || sideCover || undefined}
 								data-surface="chrome"
+								data-work-views-area="list"
 								data-mobile-root-surface={(rootDock && !mainBotOpen) || undefined}
 								className={cn(
 									"relative flex h-full shrink-0 flex-col",
@@ -335,6 +339,7 @@ function AppShellBody({
 							className={cn("z-10", listCollapsed && "hidden", !phone && workspaceCardInset)}
 						>
 							<main
+								data-work-views-area="content"
 								data-mobile-root-surface={(rootDock && mainBotOpen) || undefined}
 								className={cn(
 									"relative flex min-h-0 flex-1 flex-col",
@@ -464,6 +469,11 @@ function AppShellBody({
 					) : null}
 				</AnimatePresence>
 			</div>
+			{workViews ? (
+				<WorkViewsHost phone={phone} blocked={meOpen || sideCover || pane.dragging || sideDragging}>
+					{workViews}
+				</WorkViewsHost>
+			) : null}
 		</div>
 	);
 }

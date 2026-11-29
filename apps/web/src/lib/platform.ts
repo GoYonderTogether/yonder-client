@@ -4,6 +4,10 @@ export function isDesktopShell(): boolean {
 	return isTauri() && typeof navigator !== "undefined" && !/iPhone|iPad|Android/i.test(navigator.userAgent);
 }
 
+export function supportsDesktopBrowser(): boolean {
+	return isDesktopShell() && isDesktopExperience() && /Macintosh|Mac OS X|Windows/i.test(navigator.userAgent);
+}
+
 function isIosDevice(): boolean {
 	const { userAgent, maxTouchPoints } = navigator;
 	return /iPhone|iPad/i.test(userAgent) || (/Macintosh/i.test(userAgent) && maxTouchPoints > 1);

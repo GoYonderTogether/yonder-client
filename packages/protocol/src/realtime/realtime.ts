@@ -7,6 +7,7 @@ import type { AgentCard } from "../cards/agent-card.ts";
 import type { Conversation, Message, Run } from "../chat/chat.ts";
 import type { Schedule } from "../chat/schedule.ts";
 import type { SubtaskSummary } from "../chat/subtask.ts";
+import type { ConnectorBrowserCapabilities } from "../connectors/browser.ts";
 import type { ConnectorCommand, ConnectorGrant, ConnectorRequestView } from "../connectors/connectors.ts";
 import type { CustomCallRequest, CustomCallResult, CustomEventBatch } from "../connectors/custom.ts";
 import type {
@@ -41,7 +42,14 @@ export type ClientEvent =
 	| { type: "device_model.ready"; endpoints: DeviceModelEndpoint[] }
 	| { type: "connector.ready"; connectionIds: string[] }
 	/** `toolsVersion` is the device's connector command version; a device that omits it is V1. */
-	| { type: "connector.ready"; connections: { id: string; revision: number; toolsVersion?: number }[] }
+	| {
+			type: "connector.ready";
+			connections: (ConnectorBrowserCapabilities & {
+				id: string;
+				revision: number;
+				toolsVersion?: number;
+			})[];
+	  }
 	/** A custom connector's device reports it stored the package and confirmed the entry hash (03 §3). */
 	| {
 			type: "connector.custom.ready";

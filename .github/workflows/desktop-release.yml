@@ -135,6 +135,10 @@ jobs:
         env:
           TAURI_UPDATER_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
         run: node scripts/release/tauri-updater-config.mjs --version "$VERSION" --output "$RUNNER_TEMP/yonder-updater-config.json"
+      - name: Stage BrowserSkill CLI
+        run: >-
+          node scripts/release/stage-browser-skill.mjs macos-arm64
+          "$RUNNER_TEMP/yonder-browser-skill" "$RUNNER_TEMP/yonder-browser-skill-config.json"
       - name: Configure macOS signing
         id: signing
         env:
@@ -190,6 +194,7 @@ jobs:
           npx --no-install tauri build
           --target aarch64-apple-darwin
           --config "$RUNNER_TEMP/yonder-updater-config.json"
+          --config "$RUNNER_TEMP/yonder-browser-skill-config.json"
           --bundles app,dmg
       - name: Notarize dmg
         if: ${{ steps.signing.outputs.enabled == 'true' }}
@@ -211,6 +216,8 @@ jobs:
           name="Yonder_${VERSION}_aarch64.dmg"
           bundle="apps/desktop/src-tauri/target/aarch64-apple-darwin/release/bundle"
           test -f "$bundle/dmg/$name"
+          test -x "$bundle/macos/Yonder.app/Contents/Resources/browser-skill/bsk"
+          test -f "$bundle/macos/Yonder.app/Contents/Resources/browser-skill/LICENSE"
           codesign --verify --deep --strict "$bundle/macos/Yonder.app"
           if [ "${{ steps.signing.outputs.enabled }}" = true ]; then
             dmg="$bundle/dmg/$name"
@@ -327,11 +334,19 @@ jobs:
         run: npm run build
       - name: Install Tauri CLI
         run: npm ci --prefix apps/desktop --no-audit --no-fund
+      - name: Stage BrowserSkill CLI
+        shell: pwsh
+        run: >-
+          node scripts/release/stage-browser-skill.mjs windows-x64
+          "$env:RUNNER_TEMP/yonder-browser-skill" "$env:RUNNER_TEMP/yonder-browser-skill-config.json"
       - name: Build nsis installer
         working-directory: apps/desktop
         shell: pwsh
-        run: |
-          npx --no-install tauri build --config "$env:RUNNER_TEMP/yonder-updater-config.json" --bundles nsis
+        run: >-
+          npx --no-install tauri build
+          --config "$env:RUNNER_TEMP/yonder-updater-config.json"
+          --config "$env:RUNNER_TEMP/yonder-browser-skill-config.json"
+          --bundles nsis
       - name: Collect artifact
         id: artifact
         shell: pwsh
@@ -342,6 +357,9 @@ jobs:
           $release = "apps/desktop/src-tauri/target/release"
           $src = "$release/bundle/nsis/$name"
           if (-not (Test-Path $src)) { throw "missing $src" }
+          if (-not (Test-Path "$release/browser-skill/bsk.exe") -or -not (Test-Path "$release/browser-skill/LICENSE")) {
+            throw 'BrowserSkill CLI resources are missing'
+          }
           if ($env:SIGNING_THUMBPRINT) {
             $signature = Get-AuthenticodeSignature -LiteralPath $src
             if ($signature.Status -ne 'Valid' -or $signature.SignatureType -ne 'Authenticode' -or
