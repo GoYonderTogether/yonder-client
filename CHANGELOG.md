@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.3.26112905] - 2026-11-29
+
+### Fixed
+
+- shell：scope desktop details to the selected workspace
+- macOS：reuse the task tray while recording
+- meetings：preserve capture through preview, stop and updates
+- recordings：make transcript speaker turns readable and seekable
+
 ## [0.3.26112904] - 2026-11-29
 
 ## [0.3.26112903] - 2026-11-29
