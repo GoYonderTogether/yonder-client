@@ -24,10 +24,11 @@ gh workflow run promote-stable.yml --ref main -f tag="$RELEASE_TAG"
 ```
 
 Operators grant **启用测试版** from the user's account detail with the dedicated beta operation
-credential. The user can then choose the latest beta in **检查更新**. Turning off eligibility
-also clears the account's beta selection. This affects release access on the existing account and
-leaves stored product data available. Backend migrations must keep both supported clients and the
-rollback backend compatible with the production database.
+credential. The **接收测试版** switch in **检查更新** opts the account in to the newest available
+stable or beta release. Turning off eligibility also clears the account's beta selection. This
+affects release access on the existing account and leaves stored product data available. Backend
+migrations must keep both supported clients and the rollback backend compatible with the production
+database.
 
 An installed stable build from before the channel setting needs the first-use Web entry
 `/beta/me/about?beta-setup=1` or the signed beta installer. Once a build with the setting has been
