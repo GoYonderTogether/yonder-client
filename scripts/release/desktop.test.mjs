@@ -171,3 +171,51 @@ test("publishing validates signature, rejects rollback, and uploads artifact bef
 	await assert.rejects(uploadDesktopRelease(options), /签名验证失败/);
 	assert.deepEqual(calls, []);
 });
+
+test("a stable desktop draft stages immutable signed artifacts and leaves both channel manifests untouched", async (t) => {
+	const dir = mkdtempSync(join(tmpdir(), "yonder-stage-desktop-"));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const artifact = Buffer.from("archive");
+	const { pubkey, signature } = signedArtifact(artifact);
+	const artifactPath = join(dir, "Yonder.app.tar.gz");
+	const signaturePath = `${artifactPath}.sig`;
+	const installerPath = join(dir, `Yonder_${version}_aarch64.dmg`);
+	writeFileSync(artifactPath, artifact);
+	writeFileSync(signaturePath, signature);
+	writeFileSync(installerPath, "installer");
+	const objects = new Map();
+	const writes = [];
+	const transport = {
+		getObject: async ({ key }) => objects.get(key),
+		async putObject({ key, body, ossHeaders }) {
+			assert.equal(ossHeaders["x-oss-forbid-overwrite"], "true");
+			assert.equal(objects.has(key), false);
+			objects.set(key, body);
+			writes.push(key);
+		},
+		getPublicReleaseObject: async (key) => objects.get(key),
+	};
+	const options = {
+		version,
+		target: "darwin-aarch64",
+		artifactPath,
+		signaturePath,
+		installerPath,
+		pubkey,
+		stageOnly: true,
+		transport,
+		log: () => {},
+	};
+	await uploadDesktopRelease(options);
+	const expected = [
+		`desktop/${version}/Yonder.app.tar.gz`,
+		`desktop/${version}/Yonder_${version}_aarch64.dmg`,
+		`beta/desktop/${version}/darwin.json`,
+	];
+	assert.deepEqual(writes, expected);
+	await uploadDesktopRelease(options);
+	assert.deepEqual(writes, expected);
+	writeFileSync(installerPath, "different installer");
+	await assert.rejects(uploadDesktopRelease(options), /已锁定制品内容/);
+	assert.deepEqual(writes, expected);
+});

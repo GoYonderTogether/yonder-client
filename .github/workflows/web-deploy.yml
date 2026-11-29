@@ -1,13 +1,17 @@
-# 只部署测试版 Web。正式晋升使用服务器已有的同一份 Web 构建。
+# 发布测试版 Web，或为正式草稿预置版本化快照。
 name: Web beta deploy
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 测试版 tag，例如 v0.3.26111301
+        description: Release tag，例如 v0.3.26111301
         required: true
         type: string
+      stage_only:
+        description: 为正式草稿预置快照
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -22,10 +26,15 @@ env:
   DEPLOY_HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
 
 jobs:
-  deploy:
-    name: Build and publish the web bundle
+  resolve:
+    name: Resolve release tag
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.args.outputs.version }}
+      sha: ${{ steps.args.outputs.sha }}
+      short: ${{ steps.args.outputs.short }}
     steps:
       - name: 解析 tag
         id: args
@@ -33,9 +42,15 @@ jobs:
           set -eu
           [[ "$TAG" =~ ^v0\.[0-9]+\.[0-9]{8}$ ]] || { echo "::error::无效的 release tag：'$TAG'"; exit 1; }
           state=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease --jq \
-            'if (.isDraft | not) and .isPrerelease then "beta" else "other" end')
-          [ "$state" = beta ] || { echo "::error::$TAG 不是已发布的测试版"; exit 1; }
+            'if .isDraft and (.isPrerelease | not) then "stable-draft"
+             elif (.isDraft | not) and .isPrerelease then "beta" else "other" end')
+          case "$STAGE_ONLY:$state" in
+            true:stable-draft|false:beta) ;;
+            true:*) echo "::error::$TAG 不是正式发布草稿"; exit 1 ;;
+            *) echo "::error::$TAG 不是已发布的测试版"; exit 1 ;;
+          esac
           sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
+          [[ "$sha" =~ ^[a-f0-9]{40}$ ]] || { echo "::error::无法解析 $TAG 的完整提交"; exit 1; }
           {
             echo "tag=$TAG"
             echo "sha=$sha"
@@ -44,8 +59,15 @@ jobs:
           } >> "$GITHUB_OUTPUT"
         env:
           TAG: ${{ inputs.tag }}
+          STAGE_ONLY: ${{ inputs.stage_only }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  deploy:
+    name: Build and upload the web bundle
+    needs: resolve
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
       - name: 配置部署 key
         run: |
           set -eu
@@ -60,6 +82,10 @@ jobs:
         id: live
         run: |
           set -eu
+          if [ "$STAGE_ONLY" = true ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           current=$(printf 'beta-status\n' | ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o BatchMode=yes \
             -o StrictHostKeyChecking=yes -o ConnectTimeout=20 "root@$DEPLOY_HOST" | head -1) || current=""
           echo "线上：${current:-（无法读取）}"
@@ -70,13 +96,14 @@ jobs:
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           fi
         env:
-          V: ${{ steps.args.outputs.version }}
-          SHORT: ${{ steps.args.outputs.short }}
+          V: ${{ needs.resolve.outputs.version }}
+          SHORT: ${{ needs.resolve.outputs.short }}
+          STAGE_ONLY: ${{ inputs.stage_only }}
 
       - uses: actions/checkout@v4
         if: steps.live.outputs.deploy == 'true'
         with:
-          ref: ${{ steps.args.outputs.sha }}
+          ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 1
           persist-credentials: false
 
@@ -87,8 +114,8 @@ jobs:
           test "$(node -p "require('./apps/web/package.json').version")" = "$V" ||
             { echo "::error::apps/web 版本与 tag 不一致"; exit 1; }
         env:
-          SHA: ${{ steps.args.outputs.sha }}
-          V: ${{ steps.args.outputs.version }}
+          SHA: ${{ needs.resolve.outputs.sha }}
+          V: ${{ needs.resolve.outputs.version }}
 
       - uses: actions/setup-node@v4
         if: steps.live.outputs.deploy == 'true'
@@ -99,8 +126,11 @@ jobs:
       - name: 构建
         if: steps.live.outputs.deploy == 'true'
         run: |
+          if [ "$STAGE_ONLY" = true ]; then export VITE_YONDER_BUILD_CHANNEL=stable; fi
           npm ci
           npm run build
+        env:
+          STAGE_ONLY: ${{ inputs.stage_only }}
 
       # 执行器要求包里有 index.html、version.json、yonder-sw.js；build-version.json 是它部署后在服务器本地核对的文件。
       - name: 写版本文件
@@ -117,8 +147,8 @@ jobs:
           }
           JS
         env:
-          V: ${{ steps.args.outputs.version }}
-          SHA: ${{ steps.args.outputs.sha }}
+          V: ${{ needs.resolve.outputs.version }}
+          SHA: ${{ needs.resolve.outputs.sha }}
 
       - name: 打包
         id: bundle
@@ -134,15 +164,21 @@ jobs:
       - name: 发布到服务器
         if: steps.live.outputs.deploy == 'true'
         run: |
-          { printf 'beta %s %s\n' "$V-$SHORT" "$BUNDLE_SHA"; cat "$RUNNER_TEMP/web.tar.gz"; } |
+          send() {
             ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o BatchMode=yes \
               -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
               -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
               "root@$DEPLOY_HOST"
+          }
+          command=beta
+          if [ "$STAGE_ONLY" = true ]; then command=stage; fi
+          { printf '%s %s %s\n' "$command" "$V-$SHORT" "$BUNDLE_SHA"; cat "$RUNNER_TEMP/web.tar.gz"; } | send
+          if [ "$STAGE_ONLY" = true ]; then printf 'check %s\n' "$V-$SHORT" | send; fi
         env:
-          V: ${{ steps.args.outputs.version }}
-          SHORT: ${{ steps.args.outputs.short }}
+          V: ${{ needs.resolve.outputs.version }}
+          SHORT: ${{ needs.resolve.outputs.short }}
           BUNDLE_SHA: ${{ steps.bundle.outputs.sha }}
+          STAGE_ONLY: ${{ inputs.stage_only }}
 
       - name: 结果
         if: always()
@@ -152,12 +188,19 @@ jobs:
             echo "- 版本：$V"
             echo "- 提交：$SHA"
             case "$DEPLOY" in
-              true) echo "- 结果：见上一步；成功表示执行器已在服务器本地核对 build-version.json" ;;
+              true)
+                if [ "$STAGE_ONLY" = true ]; then
+                  echo "- 结果：见上一步；成功表示已预置并核对正式快照"
+                else
+                  echo "- 结果：见上一步；成功表示执行器已在服务器本地核对 build-version.json"
+                fi
+                ;;
               false) echo "- 结果：线上已是该版本，未重复发布" ;;
               *) echo "- 结果：没有走到部署步骤" ;;
             esac
           } >> "$GITHUB_STEP_SUMMARY"
         env:
-          V: ${{ steps.args.outputs.version }}
-          SHA: ${{ steps.args.outputs.sha }}
+          V: ${{ needs.resolve.outputs.version }}
+          SHA: ${{ needs.resolve.outputs.sha }}
           DEPLOY: ${{ steps.live.outputs.deploy }}
+          STAGE_ONLY: ${{ inputs.stage_only }}
