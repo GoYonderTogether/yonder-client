@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use serde::Deserialize;
 use tauri::{
@@ -15,14 +15,26 @@ const MAIN: &str = "main";
 const OPEN_EVENT: &str = "desktop:external-url";
 const STATUS_EVENT: &str = "desktop:external-preview-status";
 
+#[cfg(target_os = "macos")]
+#[path = "external_preview_macos.rs"]
+mod macos;
+
 thread_local! {
     // Wry owns platform UI objects that must be used and dropped on the event loop.
     static PREVIEW: RefCell<Option<Preview>> = const { RefCell::new(None) };
+    static LATEST_REQUEST: Cell<(u64, bool)> = const { Cell::new((0, false)) };
 }
 
 struct Preview {
     request_id: u64,
     view: WebView,
+}
+
+#[cfg(target_os = "macos")]
+impl Drop for Preview {
+    fn drop(&mut self) {
+        macos::detach_child(&self.view);
+    }
 }
 
 #[derive(Deserialize)]
@@ -34,7 +46,7 @@ pub struct Bounds {
 }
 
 impl Bounds {
-    fn rect(&self) -> Result<Rect, String> {
+    pub(crate) fn rect(&self) -> Result<Rect, String> {
         if ![self.x, self.y, self.width, self.height]
             .into_iter()
             .all(|value| value.is_finite() && (0.0..=i32::MAX as f64).contains(&value))
@@ -50,15 +62,21 @@ impl Bounds {
     }
 }
 
-fn app_url(url: &Url, dev_url: Option<&Url>) -> bool {
-    if url.username() != "" || url.password().is_some() {
+fn app_url(url: &Url, scheme: &str, dev_url: Option<&Url>) -> bool {
+    if !url.username().is_empty() || url.password().is_some() {
         return false;
     }
-    let bundled = matches!(
-        (url.scheme(), url.host_str(), url.port()),
-        ("tauri", Some("localhost"), None) | ("http" | "https", Some("tauri.localhost"), None)
-    );
-    bundled || dev_url.is_some_and(|dev| url.origin() == dev.origin())
+    let host = if scheme == "tauri" {
+        "localhost"
+    } else {
+        "tauri.localhost"
+    };
+    (url.scheme() == scheme && url.host_str() == Some(host) && url.port().is_none())
+        || is_dev_url(url, dev_url)
+}
+
+fn is_dev_url(url: &Url, dev_url: Option<&Url>) -> bool {
+    dev_url.is_some_and(|dev| url.origin() == dev.origin())
 }
 
 fn website(url: &Url, dev_url: Option<&Url>) -> bool {
@@ -69,7 +87,7 @@ fn website(url: &Url, dev_url: Option<&Url>) -> bool {
             let host = host.trim_end_matches('.');
             !host.ends_with(".localhost")
         })
-        && !app_url(url, dev_url)
+        && !is_dev_url(url, dev_url)
 }
 
 fn app_dev_url(app: &AppHandle) -> Option<Url> {
@@ -114,51 +132,53 @@ pub fn build_main(app: &tauri::App) -> tauri::Result<WebviewWindow> {
         .ok_or_else(|| tauri::Error::WebviewNotFound)?;
     let dev_url = app_dev_url(app.handle());
     let popup_dev = dev_url.clone();
-    let navigation_app = app.handle().clone();
     let popup_app = app.handle().clone();
-    WebviewWindowBuilder::from_config(app, config)?
-        .on_navigation(move |url| {
-            if app_url(url, dev_url.as_ref()) || trusted_auth_frame(url) {
-                return true;
+    let builder = WebviewWindowBuilder::from_config(app, config)?
+        .on_page_load(|window, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                let _ = window.run_on_main_thread(reset_preview);
             }
-            if website(url, dev_url.as_ref()) {
-                emit_open(&navigation_app, url);
-            }
-            false
         })
         .on_new_window(move |url, _| {
             if website(&url, popup_dev.as_ref()) {
                 emit_open(&popup_app, &url);
             }
             NewWindowResponse::Deny
-        })
-        .build()
+        });
+    #[cfg(windows)]
+    let builder = {
+        let app = app.handle().clone();
+        let scheme = if config.use_https_scheme {
+            "https"
+        } else {
+            "http"
+        };
+        builder.on_navigation(move |url| main_navigation(&app, url, scheme, dev_url.as_ref()))
+    };
+    let window = builder.build()?;
+    #[cfg(target_os = "macos")]
+    macos::attach_primary(&window, dev_url)?;
+    Ok(window)
 }
 
-fn trusted_auth_frame(url: &Url) -> bool {
-    // WKWebView runs the navigation callback for subframes as well as the main page.
-    #[cfg(target_os = "macos")]
-    if url.scheme() == "https"
-        && url.port().is_none()
-        && url.username().is_empty()
-        && url.password().is_none()
-    {
-        return matches!(
-            (url.host_str(), url.path()),
-            (Some("open.weixin.qq.com"), "/connect/qrconnect")
-                | (
-                    Some("yonderbot.net" | "yonder.zethai.cn"),
-                    "/v1/auth/wechat/web/callback"
-                )
-        );
+fn main_navigation(app: &AppHandle, url: &Url, scheme: &str, dev_url: Option<&Url>) -> bool {
+    if app_url(url, scheme, dev_url) {
+        return true;
     }
-    let _ = url;
+    if website(url, dev_url) {
+        emit_open(app, url);
+    }
     false
+}
+
+fn reset_preview() {
+    PREVIEW.with(|preview| preview.take());
+    LATEST_REQUEST.set((0, false));
 }
 
 pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     if window.label() == MAIN && matches!(event, tauri::WindowEvent::Destroyed) {
-        PREVIEW.with(|preview| preview.take());
+        reset_preview();
     }
 }
 
@@ -196,12 +216,26 @@ pub async fn open_external_preview(
     let url = parse_website(window.app_handle(), &url)?;
     let bounds = bounds.rect()?;
     on_main_thread(window, move |window| {
+        if request_id <= LATEST_REQUEST.get().0 {
+            return Ok(());
+        }
+        LATEST_REQUEST.set((request_id, true));
         PREVIEW.with(|preview| preview.take());
-        let view = make_view(&window, request_id, &url, bounds)?;
+        let preview = Preview {
+            request_id,
+            view: make_view(&window, request_id, &url, bounds)?,
+        };
+        if (request_id, true) != LATEST_REQUEST.get() {
+            return Ok(());
+        }
         emit_status(window.app_handle(), request_id, url.as_str(), "loading");
-        view.load_url(url.as_str())
+        preview
+            .view
+            .load_url(url.as_str())
             .map_err(|error| error.to_string())?;
-        PREVIEW.with(|preview| preview.replace(Some(Preview { request_id, view })));
+        if (request_id, true) == LATEST_REQUEST.get() {
+            PREVIEW.with(|current| current.replace(Some(preview)));
+        }
         Ok(())
     })
     .await
@@ -277,6 +311,8 @@ fn make_view(
     let view = builder
         .build_as_child(window)
         .map_err(|error| error.to_string())?;
+    #[cfg(target_os = "macos")]
+    macos::observe_child(&view, app.clone(), request_id, url.to_string());
     #[cfg(windows)]
     attach_windows_load_handler(&view, app.clone(), request_id, url.to_string())?;
     Ok(view)
@@ -349,15 +385,10 @@ pub async fn set_external_preview_bounds(
 #[tauri::command]
 pub async fn close_external_preview(window: WebviewWindow, request_id: u64) -> Result<(), String> {
     on_main_thread(window, move |_| {
-        PREVIEW.with(|preview| {
-            if preview
-                .borrow()
-                .as_ref()
-                .is_some_and(|preview| preview.request_id == request_id)
-            {
-                preview.take();
-            }
-        });
+        if request_id >= LATEST_REQUEST.get().0 {
+            LATEST_REQUEST.set((request_id, false));
+            PREVIEW.with(|preview| preview.take());
+        }
         Ok(())
     })
     .await
@@ -382,19 +413,29 @@ mod tests {
     #[test]
     fn external_webviews_and_the_app_have_disjoint_navigation() {
         let dev: Url = "http://127.0.0.1:5173/".parse().unwrap();
-        for target in [
-            "tauri://localhost/messages/main",
-            "http://tauri.localhost/",
-            "http://127.0.0.1:5173/messages/main",
+        for (target, scheme) in [
+            ("tauri://localhost/messages/main", "tauri"),
+            ("http://tauri.localhost/", "http"),
+            ("http://127.0.0.1:5173/messages/main", "tauri"),
         ] {
             let url = target.parse().unwrap();
-            assert!(app_url(&url, Some(&dev)), "{target}");
+            assert!(app_url(&url, scheme, Some(&dev)), "{target}");
             assert!(!website(&url, Some(&dev)), "{target}");
         }
+        assert!(!app_url(
+            &"http://tauri.localhost/".parse().unwrap(),
+            "tauri",
+            None
+        ));
+        assert!(!app_url(
+            &"http://tauri.localhost/".parse().unwrap(),
+            "https",
+            None
+        ));
         for target in ["https://github.com/", "http://127.0.0.1:5174/"] {
             let url = target.parse().unwrap();
             assert!(website(&url, Some(&dev)), "{target}");
-            assert!(!app_url(&url, Some(&dev)), "{target}");
+            assert!(!app_url(&url, "tauri", Some(&dev)), "{target}");
         }
         for target in [
             "file:///tmp/a.png",

@@ -1,0 +1,50 @@
+/* Glow adapted from Tencent BrowserSkill ext-v0.4.2 ControlGlow.tsx (MIT).
+   Attribution and license: /licenses/BrowserSkill.txt */
+[data-task-browser-view] {
+	position: relative;
+	isolation: isolate;
+	padding: var(--spacing-1);
+	border: 1px solid var(--color-border-subtle);
+	border-radius: var(--radius-card);
+	background: var(--color-bg-base);
+}
+
+[data-task-browser-view][data-control="bot"][data-bot-owned]::after {
+	position: absolute;
+	inset: 0;
+	border: 1px solid color-mix(in srgb, var(--color-accent) 28%, var(--color-border-subtle));
+	border-radius: inherit;
+	pointer-events: none;
+	content: "";
+}
+
+[data-task-browser-view][data-control="bot"][data-bot-active]::after {
+	border-color: var(--color-accent);
+	box-shadow:
+		0 0 var(--spacing-4) color-mix(in srgb, var(--color-accent) 28%, transparent),
+		inset 0 0 var(--spacing-2) color-mix(in srgb, var(--color-accent) 20%, transparent);
+	opacity: 0.72;
+	animation: task-browser-breathe 3s ease-in-out 2;
+}
+
+@keyframes task-browser-breathe {
+	0%,
+	100% {
+		opacity: 0.42;
+	}
+
+	50% {
+		opacity: 1;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	[data-task-browser-view][data-control="bot"][data-bot-active]::after {
+		animation: none;
+	}
+}
+
+[data-task-browser-viewport][data-browser-clip] {
+	position: absolute;
+	inset-inline: var(--spacing-1);
+}

@@ -1,44 +1,36 @@
 import { Button, IconButton, Spinner } from "@yonder/ui-components";
 import { Overlay, SidePageActions } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { ExternalLink, Maximize2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { Maximize2 } from "lucide-react";
+import { type RefObject, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useAppNotice } from "./app-notice.tsx";
+import { BrowserToolbar } from "./browser-toolbar.tsx";
 import { useExternalWebview } from "./use-external-webview.ts";
 
 export function ExternalWebPreview({ url }: { url: string }) {
 	const { t } = useTranslation();
-	const showNotice = useAppNotice();
-	const slot = useRef<HTMLDivElement>(null);
+	const inlineSlot = useRef<HTMLDivElement>(null);
+	const dialogSlot = useRef<HTMLDivElement>(null);
 	const [expanded, setExpanded] = useState(false);
 	const [attempt, setAttempt] = useState(0);
-	const view = useExternalWebview(slot, url, attempt);
-	const openInBrowser = async () => {
-		try {
-			const { invoke } = await import("@tauri-apps/api/core");
-			await invoke("open_external_preview_in_browser", { url: view.url });
-		} catch {
-			showNotice({ key: "web-preview-browser", text: t("nav.openInBrowserFailed"), tone: "error" });
-		}
-	};
-	const arrow = (
-		<IconButton size="sm" aria-label={t("nav.openInBrowser")} title={t("nav.openInBrowser")} onClick={openInBrowser}>
-			<ExternalLink size={ICON_SIZE.sm} aria-hidden="true" />
-		</IconButton>
+	const [destination, setDestination] = useState(url);
+	const view = useExternalWebview(inlineSlot, dialogSlot, destination, attempt);
+	const toolbar = (
+		<BrowserToolbar
+			url={view.url}
+			navigate={(next) => {
+				setDestination(next);
+				setAttempt((current) => current + 1);
+			}}
+		/>
 	);
-	const reader = (
+	const reader = (slot: RefObject<HTMLDivElement | null>) => (
 		<div className="flex h-full min-h-0 flex-1 flex-col">
-			<div className="flex shrink-0 items-center gap-[var(--spacing-2)] border-b border-[var(--color-border-subtle)] px-[var(--spacing-3)] py-[var(--spacing-1)]">
-				<span
-					className="min-w-0 flex-1 truncate text-caption text-[var(--color-text-secondary)]"
-					dir="ltr"
-					title={view.url}
-				>
-					{view.url}
-				</span>
-				{expanded ? arrow : null}
-			</div>
+			{expanded ? (
+				<div className="shrink-0 border-b border-[var(--color-border-subtle)] px-[var(--spacing-4)] py-[var(--spacing-2)]">
+					{toolbar}
+				</div>
+			) : null}
 			<div
 				ref={slot}
 				data-external-webview
@@ -61,18 +53,22 @@ export function ExternalWebPreview({ url }: { url: string }) {
 	);
 	return (
 		<>
-			<SidePageActions placement="title">
-				{arrow}
-				<IconButton
-					size="sm"
-					aria-label={t("nav.expandWebPreview")}
-					title={t("nav.expandWebPreview")}
-					onClick={() => setExpanded(true)}
-				>
-					<Maximize2 size={ICON_SIZE.sm} aria-hidden="true" />
-				</IconButton>
-			</SidePageActions>
-			{expanded ? null : reader}
+			{!expanded ? (
+				<>
+					<SidePageActions placement="title">
+						<IconButton
+							size="sm"
+							aria-label={t("nav.expandWebPreview")}
+							title={t("nav.expandWebPreview")}
+							onClick={() => setExpanded(true)}
+						>
+							<Maximize2 size={ICON_SIZE.sm} aria-hidden="true" />
+						</IconButton>
+					</SidePageActions>
+					<SidePageActions>{toolbar}</SidePageActions>
+				</>
+			) : null}
+			{expanded ? null : reader(inlineSlot)}
 			<Overlay
 				open={expanded}
 				onClose={() => setExpanded(false)}
@@ -81,7 +77,7 @@ export function ExternalWebPreview({ url }: { url: string }) {
 				size="wide"
 				closeLabel={t("app.close")}
 			>
-				{expanded ? reader : null}
+				{expanded ? reader(dialogSlot) : null}
 			</Overlay>
 		</>
 	);

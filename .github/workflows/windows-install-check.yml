@@ -1,11 +1,6 @@
-# Windows 安装验证：安装正式版或指定的草稿候选包，启动、截图，再卸载。
-#
-# 本仓没有 Windows 机器，`desktop-release.yml` 只证明「能构建出安装包」，不证明「装得上、起得来」。
+# Windows 安装验证：验证正式版、草稿候选包或指定源码提交的未签名构建。
 # 在 x64 或 ARM64 runner 上静默安装 x64 包，确认主窗口和进程存活 20 秒，再截图卸载。
-#
 # 候选模式需要同时提供草稿附件 ID 和 SHA256。
-# 产物名与 desktop-release.yml 的 Collect artifact 步骤一致：Yonder_<version>_x64-setup.exe。
-#
 # 签名包安装前验证安装器，安装后验证主程序和卸载器；SmartScreen 仍需单独验证。
 name: Windows install check
 
@@ -14,7 +9,9 @@ on:
     inputs:
       tag:
         description: 要验证的 Release tag，例如 v0.3.26111301
-        required: true
+        type: string
+      source_sha:
+        description: 当前 main 或 qa-browser-skill-* 验证标签的完整提交 SHA
         type: string
       runner:
         description: Windows runner
@@ -38,14 +35,105 @@ on:
         type: string
 
 permissions:
-  contents: write # 仅用于下载非公开 Release 草稿附件
+  contents: read
 
 concurrency:
-  group: windows-install-check-${{ inputs.tag }}-${{ inputs.runner }}
+  group: windows-install-check-${{ inputs.source_sha || inputs.tag }}-${{ inputs.runner }}
   cancel-in-progress: false
 
 jobs:
+  build_source:
+    name: Build the exact unsigned Windows candidate
+    if: ${{ inputs.source_sha != '' }}
+    runs-on: windows-2025
+    timeout-minutes: 55
+    outputs:
+      version: ${{ steps.bundle.outputs.version }}
+      name: ${{ steps.bundle.outputs.name }}
+      sha256: ${{ steps.bundle.outputs.sha256 }}
+      bsk_version: ${{ steps.bundle.outputs.bsk_version }}
+    steps:
+      - name: 验证源码候选参数
+        shell: pwsh
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          RELEASE_INPUTS: ${{ inputs.tag != '' || inputs.candidate_asset_id != '' || inputs.candidate_sha256 != '' || inputs.require_authenticode || inputs.expected_signer_thumbprint != '' }}
+        run: |
+          if ($env:SOURCE_SHA -cnotmatch '\A[0-9a-f]{40}\z') { throw 'source_sha 必须是完整的小写提交 SHA' }
+          if ($env:GITHUB_REF -cnotmatch '\A(?:refs/heads/main|refs/tags/qa-browser-skill-[0-9A-Za-z._-]+)\z' -or $env:SOURCE_SHA -cne $env:GITHUB_SHA) {
+            throw '源码候选必须与本次派发的 main 或 qa-browser-skill-* 验证标签指向同一提交'
+          }
+          if ($env:RELEASE_INPUTS -eq 'true') { throw '源码候选为未签名构建，不能与 Release 或签名选项同时使用' }
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+      - name: 核对候选提交
+        shell: pwsh
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          $actual = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $actual -cne $env:SOURCE_SHA) { throw '检出的源码与候选提交不符' }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.99.0"
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+      - name: 构建桌面内嵌前端
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --prefix apps/desktop --no-audit --no-fund
+      - name: 准备 BrowserSkill CLI
+        shell: pwsh
+        run: >-
+          node scripts/release/stage-browser-skill.mjs windows-x64
+          "$env:RUNNER_TEMP/yonder-browser-skill" "$env:RUNNER_TEMP/yonder-browser-skill-config.json"
+      - name: 构建未签名安装包
+        working-directory: apps/desktop
+        shell: pwsh
+        run: >-
+          npx --no-install tauri build --target x86_64-pc-windows-msvc
+          --config "$env:RUNNER_TEMP/yonder-browser-skill-config.json" --bundles nsis
+      - name: 记录安装包与随附 CLI
+        id: bundle
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw apps/desktop/src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          if ($version -cnotmatch '\A0\.[0-9]+\.[0-9]{8}\z') { throw '桌面版本格式无效' }
+          $name = "Yonder_${version}_x64-setup.exe"
+          $release = 'apps/desktop/src-tauri/target/x86_64-pc-windows-msvc/release'
+          $binary = Join-Path $release 'browser-skill/bsk.exe'
+          $bskVersion = & $binary --version
+          if ($LASTEXITCODE -ne 0 -or $bskVersion -cnotmatch '\Absk [0-9]+\.[0-9]+\.[0-9]+\z') { throw 'BrowserSkill CLI 未构建或版本不正确' }
+          $installer = Join-Path $release "bundle/nsis/$name"
+          $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          New-Item -ItemType Directory -Force -Path source-candidate | Out-Null
+          Copy-Item -LiteralPath $installer -Destination source-candidate
+          "name=$name" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "sha256=$hash" >> $env:GITHUB_OUTPUT
+          "bsk_version=$bskVersion" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-source-installer-${{ inputs.source_sha }}
+          path: source-candidate
+          if-no-files-found: error
+          retention-days: 14
+
   install:
+    needs: build_source
+    if: ${{ always() && !cancelled() && (needs.build_source.result == 'success' || needs.build_source.result == 'skipped') }}
+    permissions:
+      contents: write # 仅下载非公开 Release 草稿附件时使用
     name: Install, launch and uninstall on ${{ inputs.runner }}
     runs-on: ${{ inputs.runner == 'windows-11-arm' && 'windows-11-arm' || 'windows-2025' }}
     timeout-minutes: 20
@@ -62,12 +150,22 @@ jobs:
           $expected = if ($env:RUNNER_LABEL -eq 'windows-11-arm') { 'Arm64' } else { 'X64' }
           if ($architecture -ne $expected) { throw "系统架构应为 $expected，实际为 $architecture" }
 
-      - name: 解析并下载安装包
+      - uses: actions/download-artifact@v4
+        if: ${{ inputs.source_sha != '' }}
+        with:
+          name: windows-source-installer-${{ inputs.source_sha }}
+          path: dist
+
+      - name: 解析并校验安装包
         id: download
         shell: pwsh
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ inputs.source_sha == '' && secrets.GITHUB_TOKEN || '' }}
           GH_REPO: ${{ github.repository }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          SOURCE_NAME: ${{ needs.build_source.outputs.name }}
+          SOURCE_VERSION: ${{ needs.build_source.outputs.version }}
+          SOURCE_HASH: ${{ needs.build_source.outputs.sha256 }}
           TAG: ${{ inputs.tag }}
           CANDIDATE_ASSET_ID: ${{ inputs.candidate_asset_id }}
           CANDIDATE_SHA256: ${{ inputs.candidate_sha256 }}
@@ -75,6 +173,15 @@ jobs:
           EXPECTED_SIGNER_THUMBPRINT: ${{ inputs.expected_signer_thumbprint || vars.WINDOWS_SIGNING_CERTIFICATE_THUMBPRINT }}
         run: |
           $ErrorActionPreference = 'Stop'
+          if ($env:SOURCE_SHA) {
+            $hash = (Get-FileHash -LiteralPath "dist/$env:SOURCE_NAME" -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($hash -cne $env:SOURCE_HASH) { throw '本次构建的安装包 SHA256 与上传前不符' }
+            "tag=source-$env:SOURCE_SHA" >> $env:GITHUB_OUTPUT
+            "name=$env:SOURCE_NAME" >> $env:GITHUB_OUTPUT
+            "version=$env:SOURCE_VERSION" >> $env:GITHUB_OUTPUT
+            "sha256=$hash" >> $env:GITHUB_OUTPUT
+            return
+          }
           if ($env:TAG -cnotmatch '\Av0\.[0-9]+\.[0-9]{8}\z') {
             throw 'tag 必须是 v0.<minor>.<YYMMDDNN>，且只使用 ASCII 数字'
           }
@@ -135,7 +242,6 @@ jobs:
             Write-Host "安装包签名已验证 ($($signature.SignerCertificate.Subject))"
           }
 
-      # Tauri 的 nsis 安装包默认 installMode=currentUser，`/S` 是它的静默开关。
       - name: 静默安装
         shell: pwsh
         run: |
@@ -159,8 +265,6 @@ jobs:
               Where-Object { Test-Path -LiteralPath $_ -PathType Container }
           )
           if ($roots.Count -eq 0) { throw '安装后找不到 Yonder 目录（找过 LOCALAPPDATA / ProgramFiles / ProgramFiles(x86)）' }
-          # 可执行文件名来自 Cargo 包名（apps/desktop/src-tauri/Cargo.toml 的 name），
-          # 不是 productName；先按 tauri.conf.json 的 mainBinaryName 找，找不到再退回目录里唯一的 exe。
           $candidates = @('Yonder.exe', 'yonder-desktop.exe', 'yonder_desktop.exe')
           $exe = $null
           foreach ($name in $candidates) {
@@ -207,7 +311,6 @@ jobs:
           }
           $fileVersion = $exe.VersionInfo.FileVersion
           Write-Host "exe=$($exe.FullName) FileVersion=$fileVersion Machine=$machine"
-          # Tauri 把版本写进 FileVersion；有的工具链会补成四段（0.3.x.0），所以只比前缀。
           if ($fileVersion -and -not $fileVersion.StartsWith($env:VERSION)) {
             throw "安装出来的 exe 版本是 $fileVersion，Release 是 $env:VERSION"
           }
@@ -216,7 +319,20 @@ jobs:
           VERSION: ${{ steps.download.outputs.version }}
           SIGNER_THUMBPRINT: ${{ steps.download.outputs.signer_thumbprint }}
 
-      # 进程能起来并且 20 秒不退出，才算安装成功；启动即崩的包在这个检查里会掉出来。
+      - name: 核对已安装的 BrowserSkill CLI
+        if: ${{ inputs.source_sha != '' }}
+        shell: pwsh
+        env:
+          APP_DIR: ${{ steps.app.outputs.dir }}
+          EXPECTED_BSK_VERSION: ${{ needs.build_source.outputs.bsk_version }}
+        run: |
+          $binary = Join-Path $env:APP_DIR 'browser-skill/bsk.exe'
+          $license = Join-Path $env:APP_DIR 'browser-skill/LICENSE'
+          if (-not (Test-Path -LiteralPath $license -PathType Leaf)) { throw '安装包缺少 BrowserSkill LICENSE' }
+          $actual = & $binary --version
+          if ($LASTEXITCODE -ne 0 -or $actual -cne $env:EXPECTED_BSK_VERSION) { throw '已安装的 BrowserSkill CLI 版本与构建不符' }
+          "BrowserSkill CLI: $actual" >> $env:GITHUB_STEP_SUMMARY
+
       - name: 启动并确认进程存活 20 秒
         id: launch
         shell: pwsh
@@ -302,7 +418,6 @@ jobs:
           APP_PID: ${{ steps.launch.outputs.pid }}
           VERSION: ${{ steps.download.outputs.version }}
 
-      # 截图即使在前面失败也要留下，失败时那张图就是现场。
       - name: 上传截图
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
@@ -341,7 +456,6 @@ jobs:
           Write-Host "运行 $uninstaller /S"
           $process = Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "卸载程序退出码 $($process.ExitCode)" }
-          # nsis 卸载是异步的：给进程退出和目录清理留出时间，再确认目录已经消失。
           for ($i = 0; $i -lt 30; $i++) {
             if (-not (Test-Path -LiteralPath $dir)) { break }
             Start-Sleep -Seconds 1

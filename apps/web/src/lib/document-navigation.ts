@@ -1,17 +1,11 @@
-const navigationDropTypes = new Set(["Files", "text/uri-list", "text/html", "URL"]);
-
 export function preventUnhandledDropNavigation() {
 	function onDrop(event: DragEvent) {
 		const transfer = event.dataTransfer;
 		if (event.defaultPrevented || !transfer) return;
-		const types = Array.from(transfer.types);
-		if (!types.some((type) => navigationDropTypes.has(type))) return;
-		if (
-			!types.includes("Files") &&
-			event.target instanceof Element &&
-			event.target.closest("textarea, input, [contenteditable=true], [contenteditable=plaintext-only]")
-		)
-			return;
+		const input = Array.from(transfer.types).includes("Files")
+			? "input[type=file]:enabled"
+			: "textarea, input, [contenteditable=true], [contenteditable=plaintext-only]";
+		if (event.target instanceof Element && event.target.closest(input)) return;
 		event.preventDefault();
 		if (event.type === "dragover") transfer.dropEffect = "none";
 	}

@@ -1,0 +1,424 @@
+import { expect, type Page, test } from "@playwright/test";
+import type { TaskBrowserSession } from "../apps/web/src/lib/task-browser.ts";
+import { conversation, isolateChat, message } from "./chat-fixture.ts";
+
+const source = "https://example.org/report";
+const redirected = "https://www.example.org/report";
+type Bounds = { x: number; y: number; width: number; height: number };
+type Call = {
+	command: string;
+	requestId?: number | string;
+	bounds?: Bounds | null;
+	url?: string;
+	sessionId?: string;
+	origin?: string;
+	approved?: boolean;
+	userControlled?: boolean;
+	direction?: number;
+	action?: "approve" | "decline" | "return";
+	note?: string;
+	engine?: "builtin" | "chrome" | "edge";
+	browserId?: string;
+	privateMode?: boolean;
+	openStore?: boolean;
+};
+type PreviewTestBridge = {
+	calls: Call[];
+	emit: (event: string, payload: unknown) => void;
+	updateTaskSessions: (sessions: TaskBrowserSession[]) => void;
+};
+
+async function desktopBrowserBridge(page: Page) {
+	await page.addInitScript((redirected) => {
+		const calls: Call[] = [];
+		const callbacks = new Map<number, (event: unknown) => void>();
+		const events = new Map<number, string>();
+		let callbackId = 0;
+		let opens = 0;
+		let sessions: TaskBrowserSession[] = [];
+		const emit = (type: string, payload: unknown) => {
+			for (const [id, event] of events) if (type === event) callbacks.get(id)?.({ id, event, payload });
+		};
+		const updateTaskSessions = (next: TaskBrowserSession[]) => {
+			sessions = next;
+			emit("desktop:task-browser-state", { sessions });
+		};
+		Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" });
+		Object.assign(window, {
+			externalPreviewTest: { calls, emit, updateTaskSessions },
+			__TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: (_event: string, id: number) => events.delete(id) },
+			__TAURI_INTERNALS__: {
+				metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
+				transformCallback: (handler: (event: unknown) => void) => {
+					callbacks.set(++callbackId, handler);
+					return callbackId;
+				},
+				unregisterCallback: (id: number) => callbacks.delete(id),
+				invoke: async (command: string, args: Omit<Call, "command"> & { handler: number; event: string }) => {
+					if (command === "get_desktop_refresh_token") return "isolated-chat-ui";
+					if (command === "plugin:event|listen") {
+						events.set(args.handler, args.event);
+						return args.handler;
+					}
+					if (command.startsWith("task_browser_")) {
+						calls.push({ command, ...args });
+						if (command === "task_browser_state") return { sessions };
+						if (command === "task_browser_engines") {
+							return {
+								selected: "builtin",
+								cliStatus: "ready",
+								daemonRunning: true,
+								profiles: [
+									{ engine: "chrome", id: "profile-1", label: "Work Chrome", version: "1", extensionVersion: "0.4.2" },
+									{
+										engine: "chrome",
+										id: "profile-2",
+										label: "Personal Chrome",
+										version: "1",
+										extensionVersion: "0.4.2",
+									},
+								],
+							};
+						}
+						if (command === "task_browser_stop") {
+							updateTaskSessions(sessions.filter((session) => session.id !== args.sessionId));
+							return null;
+						}
+						updateTaskSessions(
+							sessions.map((session) => {
+								if (session.id !== args.sessionId) return session;
+								if (command === "task_browser_approve_origin" && session.pendingOrigin === args.origin) {
+									return { ...session, pendingOrigin: null, status: "failed" };
+								}
+								if (command === "task_browser_set_control") {
+									return { ...session, userControlled: Boolean(args.userControlled) };
+								}
+								if (command === "task_browser_handoff" && session.handoff?.requestId === args.requestId) {
+									return args.action === "approve"
+										? { ...session, userControlled: true, handoff: { ...session.handoff, status: "user" } }
+										: { ...session, userControlled: false, handoff: null };
+								}
+								if (command === "task_browser_navigate") return { ...session, url: args.url ?? session.url };
+								return session;
+							}),
+						);
+					}
+					if (command.includes("external_preview")) {
+						calls.push({ command, ...args });
+						if (command === "open_external_preview" && ++opens > 1) {
+							emit("desktop:external-preview-status", {
+								requestId: args.requestId,
+								url: redirected,
+								status: "ready",
+							});
+						}
+					}
+					return null;
+				},
+			},
+		});
+	}, redirected);
+	const calls = () =>
+		page.evaluate(() => (window as unknown as { externalPreviewTest: PreviewTestBridge }).externalPreviewTest.calls);
+	const commands = async (name: string) => (await calls()).filter((call) => call.command === name);
+	return { commands };
+}
+
+test("desktop links preview in the detail pane and an unmatched file or URL drop leaves the chat intact", async ({
+	page,
+}, testInfo) => {
+	await page.setViewportSize({ width: 1280, height: 820 });
+	await isolateChat(page, { locale: "en", items: [message("message-01", `[Read report](${source})`)] });
+	const { commands } = await desktopBrowserBridge(page);
+	const currentBounds = async () => (await commands("set_external_preview_bounds")).at(-1)?.bounds;
+
+	await page.goto(`/messages/${conversation.id}`);
+	const link = page.getByRole("link", { name: "Read report" });
+	await link.click();
+	await expect(page).toHaveURL(new RegExp(`/messages/${conversation.id}$`));
+	const pane = page.getByRole("complementary", { name: "Details" });
+	await expect(pane.getByRole("tab", { name: "example.org" })).toBeVisible();
+	await expect.poll(() => commands("open_external_preview")).toHaveLength(1);
+	await expect(pane.getByRole("status", { name: "Loading webpage…" })).toBeVisible();
+	expect(await currentBounds()).toBeUndefined();
+	await page.screenshot({ path: testInfo.outputPath("external-preview-loading.png"), animations: "disabled" });
+	await page.evaluate(
+		([open]) => {
+			(window as unknown as { externalPreviewTest: PreviewTestBridge }).externalPreviewTest.emit(
+				"desktop:external-preview-status",
+				{ requestId: open?.requestId, url: open?.url, status: "failed" },
+			);
+		},
+		await commands("open_external_preview"),
+	);
+	await expect(pane.getByText("This webpage couldn’t be loaded.")).toBeVisible();
+	await expect(link).toBeVisible();
+	await page.screenshot({ path: testInfo.outputPath("external-preview-sidebar.png"), animations: "disabled" });
+
+	await pane.getByRole("button", { name: "Expand web preview" }).click();
+	const dialog = page.getByRole("dialog", { name: "example.org" });
+	await expect(dialog.getByText("This webpage couldn’t be loaded.")).toBeVisible();
+	await page.screenshot({ path: testInfo.outputPath("external-preview-expanded.png"), animations: "disabled" });
+	await dialog.getByRole("button", { name: "Try again" }).click();
+	await expect.poll(currentBounds).toMatchObject({ width: expect.any(Number), height: expect.any(Number) });
+	const expandedBounds = await currentBounds();
+	const redirectedDialog = page.getByRole("dialog", { name: "www.example.org" });
+	await redirectedDialog.getByRole("button", { name: "More", exact: true }).click();
+	const menu = redirectedDialog.getByRole("menu");
+	await expect(menu.getByRole("menuitem")).toHaveCount(2);
+	await expect(menu.getByRole("menuitem", { name: "Use signed-in Chrome (unavailable)" })).toBeDisabled();
+	await menu.getByRole("menuitem", { name: "Open in default browser" }).click();
+	await expect
+		.poll(() => commands("open_external_preview_in_browser"))
+		.toEqual([{ command: "open_external_preview_in_browser", url: redirected }]);
+	await redirectedDialog.getByRole("button", { name: "Close" }).click();
+	await expect
+		.poll(async () => {
+			const bounds = await currentBounds();
+			return Boolean(bounds && expandedBounds && bounds.width < expandedBounds.width);
+		})
+		.toBe(true);
+	await expect(pane.getByRole("textbox", { name: "Web address" })).toHaveValue(redirected);
+	await pane.getByRole("button", { name: "Collapse details" }).click();
+	await expect.poll(currentBounds).toBeNull();
+	await page.getByRole("button", { name: "Expand details" }).click();
+	await expect.poll(currentBounds).toMatchObject({ width: expect.any(Number), height: expect.any(Number) });
+	await page.getByRole("button", { name: "Chat settings" }).click();
+	await expect.poll(currentBounds).toBeNull();
+	await pane.getByRole("tab", { name: "example.org" }).click();
+	await expect.poll(currentBounds).toMatchObject({ width: expect.any(Number), height: expect.any(Number) });
+
+	// A modal takes precedence over the native child, which would otherwise paint above the DOM.
+	await page.evaluate(() => {
+		const modal = document.createElement("dialog");
+		modal.dataset.externalPreviewTestModal = "";
+		document.body.append(modal);
+		modal.showModal();
+	});
+	await expect.poll(currentBounds).toBeNull();
+	await page.locator("[data-external-preview-test-modal]").evaluate((modal) => modal.remove());
+	await expect.poll(currentBounds).toMatchObject({ width: expect.any(Number), height: expect.any(Number) });
+
+	await pane.getByRole("button", { name: "Close example.org" }).click();
+	await expect.poll(() => commands("close_external_preview")).toHaveLength(2);
+	await expect(pane.getByRole("tab", { name: "example.org" })).toHaveCount(0);
+	await pane.getByRole("button", { name: "Close 界面验收 BOT" }).click();
+	const dropsCancelled = await page.evaluate(() =>
+		["Files", "text/uri-list"].map((type) => {
+			const transfer = new DataTransfer();
+			if (type === "Files") transfer.items.add(new File(["image"], "photo.png", { type: "image/png" }));
+			else transfer.setData(type, "https://example.org/photo.png");
+			return !document.body.dispatchEvent(
+				new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: transfer }),
+			);
+		}),
+	);
+	expect(dropsCancelled).toEqual([true, true]);
+	await expect(link).toBeVisible();
+
+	const narrow = { width: 680, height: 640 };
+	await page.setViewportSize(narrow);
+	const imageUrl = "https://example.net/photo.png";
+	await page.evaluate((url) => {
+		(window as unknown as { externalPreviewTest: PreviewTestBridge }).externalPreviewTest.emit(
+			"desktop:external-url",
+			url,
+		);
+	}, imageUrl);
+	await expect(pane.getByRole("tab", { name: "example.net" })).toBeVisible();
+	await expect.poll(async () => (await commands("open_external_preview")).at(-1)?.url).toBe(imageUrl);
+	await expect
+		.poll(async () => {
+			const bounds = await currentBounds();
+			return Boolean(bounds && bounds.x + bounds.width <= narrow.width && bounds.y + bounds.height <= narrow.height);
+		})
+		.toBe(true);
+	await pane.getByRole("button", { name: "Close example.net" }).click();
+	await expect(link).toBeVisible();
+	await expect(page).toHaveURL(new RegExp(`/messages/${conversation.id}$`));
+	expect(page.context().pages()).toHaveLength(1);
+});
+
+test("task browser asks only in its own conversation and keeps the same local session through handoff", async ({
+	page,
+}, testInfo) => {
+	await page.setViewportSize({ width: 1280, height: 820 });
+	await isolateChat(page, { locale: "en" });
+	const { commands } = await desktopBrowserBridge(page);
+	await page.goto(`/messages/${conversation.id}`);
+	await expect.poll(async () => (await commands("task_browser_state")).length).toBeGreaterThan(0);
+	const session: TaskBrowserSession = {
+		id: "native-browser-session",
+		conversationId: conversation.id,
+		botId: "chat-bot",
+		url: null,
+		title: null,
+		userControlled: false,
+		status: "loading",
+		canGoBack: true,
+		canGoForward: false,
+		pendingOrigin: "https://example.org",
+	};
+	const setSessions = (sessions: TaskBrowserSession[]) =>
+		page.evaluate((sessions) => {
+			(window as unknown as { externalPreviewTest: PreviewTestBridge }).externalPreviewTest.updateTaskSessions(
+				sessions,
+			);
+		}, sessions);
+	const pane = page.getByRole("complementary", { name: "Details" });
+	await setSessions([{ ...session, conversationId: "another-conversation" }]);
+	await expect(pane.getByRole("tab", { name: "Task browser" })).toHaveCount(0);
+	await setSessions([session]);
+	await expect(pane.getByText("https://example.org", { exact: true })).toBeVisible();
+	expect(await commands("task_browser_approve_origin")).toHaveLength(0);
+	await page.screenshot({ path: testInfo.outputPath("task-browser-authorization.png"), animations: "disabled" });
+	await pane.getByRole("button", { name: "Collapse details" }).click();
+	await setSessions([{ ...session }]);
+	await expect(page.getByRole("button", { name: "Expand details" })).toBeVisible();
+	await page.getByRole("button", { name: "Expand details" }).click();
+	await pane.getByRole("button", { name: "Allow for this task" }).click();
+	await expect
+		.poll(() => commands("task_browser_approve_origin"))
+		.toEqual([
+			{ command: "task_browser_approve_origin", sessionId: session.id, origin: session.pendingOrigin, approved: true },
+		]);
+	await expect(pane.getByText("Site allowed for this task. Return to the conversation to continue.")).toBeVisible();
+	await setSessions([{ ...session, pendingOrigin: null, status: "ready", url: "https://example.org/guide" }]);
+	const address = pane.getByRole("textbox", { name: "Web address" });
+	await expect(address).toHaveValue("https://example.org/guide");
+	await expect(address).toHaveAttribute("readonly");
+	const currentPlacement = async () => (await commands("task_browser_present")).at(-1);
+	await expect.poll(currentPlacement).toMatchObject({ sessionId: session.id, bounds: { width: expect.any(Number) } });
+	const cooperation = pane.getByRole("toolbar", { name: "Shared browser control" });
+	await expect(cooperation).toHaveAttribute("data-mode", "ready");
+	await expect(cooperation.getByText(session.id)).toBeVisible();
+	await page.screenshot({ path: testInfo.outputPath("browser-skill-cooperation.png"), animations: "disabled" });
+	await cooperation.getByRole("button", { name: "Pause Bot", exact: true }).click();
+	await expect(address).toBeEditable();
+	await pane.getByRole("button", { name: "Go back" }).click();
+	await expect
+		.poll(() => commands("task_browser_history"))
+		.toEqual([{ command: "task_browser_history", sessionId: session.id, direction: -1 }]);
+	await address.fill("example.org/help");
+	await address.press("Enter");
+	await expect(address).toHaveValue("https://example.org/help");
+
+	await pane.getByRole("button", { name: "Collapse details" }).click();
+	await expect.poll(currentPlacement).toMatchObject({ sessionId: session.id, bounds: null });
+	expect(await commands("task_browser_set_control")).toEqual([
+		{ command: "task_browser_set_control", sessionId: session.id, userControlled: true },
+	]);
+	await page.getByRole("button", { name: "Expand details" }).click();
+	await expect.poll(currentPlacement).toMatchObject({ sessionId: session.id, bounds: { width: expect.any(Number) } });
+	await expect(address).toHaveValue("https://example.org/help");
+	await cooperation.getByRole("button", { name: "Resume Bot" }).click();
+	await expect(address).toHaveAttribute("readonly");
+	await expect
+		.poll(async () => (await commands("task_browser_set_control")).at(-1))
+		.toMatchObject({
+			sessionId: session.id,
+			userControlled: false,
+		});
+	await pane.getByRole("button", { name: "More", exact: true }).click();
+	await page.screenshot({ path: testInfo.outputPath("task-browser-menu.png"), animations: "disabled" });
+	await pane.getByRole("menuitem", { name: "Open in default browser" }).click();
+	await expect
+		.poll(async () => (await commands("task_browser_open_in_browser")).at(-1))
+		.toEqual({
+			command: "task_browser_open_in_browser",
+			sessionId: session.id,
+		});
+	await pane.getByRole("button", { name: "Close Task browser" }).click();
+	await page.evaluate(
+		(id) => window.dispatchEvent(new CustomEvent("yonder:open-task-browser", { detail: id })),
+		session.id,
+	);
+	await expect(address).toHaveValue("https://example.org/help");
+	await expect(address).toHaveAttribute("readonly");
+
+	const request = {
+		requestId: "confirmation-step",
+		reason: "Confirm the account is ready on this page.",
+		status: "requested" as const,
+	};
+	await setSessions([
+		{ ...session, pendingOrigin: null, status: "ready", url: "https://example.org/help", handoff: request },
+	]);
+	const help = pane.getByRole("region", { name: "Bot needs your help" });
+	await expect(help.getByText(request.reason)).toBeVisible();
+	await expect(cooperation).toHaveCount(0);
+	await page.screenshot({ path: testInfo.outputPath("browser-skill-help.png"), animations: "disabled" });
+	const drag = await help.getByRole("img", { name: "Drag to move" }).boundingBox();
+	if (!drag) throw new Error("Missing help request drag handle");
+	await page.mouse.move(drag.x + drag.width / 2, drag.y + drag.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(drag.x + drag.width / 2 + 10, drag.y + drag.height / 2 - 128, { steps: 8 });
+	await page.mouse.up();
+	await expect(help).toHaveAttribute("data-dragged", "true");
+	await expect
+		.poll(async () => {
+			const bounds = (await currentPlacement())?.bounds;
+			const panel = await help.boundingBox();
+			return bounds && panel ? bounds.y + bounds.height <= panel.y || bounds.y >= panel.y + panel.height : false;
+		})
+		.toBe(true);
+	await page.screenshot({ path: testInfo.outputPath("browser-skill-help-dragged.png"), animations: "disabled" });
+	await help.getByRole("button", { name: "Collapse request" }).click();
+	await expect(help.getByText(request.reason)).toHaveCount(0);
+	await help.getByRole("button", { name: "Expand request" }).click();
+	await help.getByRole("button", { name: "Take over", exact: true }).click();
+	await expect(address).toBeEditable();
+	await help.getByRole("textbox", { name: "Optional note back to Bot" }).fill("The account is ready.");
+	await page.screenshot({ path: testInfo.outputPath("browser-skill-help-held.png"), animations: "disabled" });
+	await help.getByRole("button", { name: "Done, return control" }).click();
+	await expect
+		.poll(() => commands("task_browser_handoff"))
+		.toEqual([
+			{ command: "task_browser_handoff", sessionId: session.id, requestId: request.requestId, action: "approve" },
+			{
+				command: "task_browser_handoff",
+				sessionId: session.id,
+				requestId: request.requestId,
+				action: "return",
+				note: "The account is ready.",
+			},
+		]);
+	await expect(cooperation).toBeVisible();
+
+	await pane.getByRole("button", { name: "More", exact: true }).click();
+	await pane.getByRole("menuitem", { name: "Use Chrome for task browsing" }).click();
+	const chooser = page.getByRole("dialog", { name: "Use Chrome for task browsing" });
+	await expect(chooser.getByRole("radio", { name: "Private window" })).toBeChecked();
+	expect(await commands("task_browser_connect")).toHaveLength(0);
+	expect(await commands("task_browser_select_engine")).toHaveLength(0);
+	await chooser.getByRole("combobox", { name: "Chrome profile" }).selectOption("profile-2");
+	await chooser.getByRole("radio", { name: "Regular window with this profile’s existing sign-in" }).check();
+	await page.screenshot({ path: testInfo.outputPath("browser-skill-chrome-choice.png"), animations: "disabled" });
+	await chooser.getByRole("button", { name: "Use Chrome for task browsing" }).click();
+	await expect
+		.poll(() => commands("task_browser_select_engine"))
+		.toEqual([{ command: "task_browser_select_engine", engine: "chrome", browserId: "profile-2", privateMode: false }]);
+
+	await pane.getByRole("button", { name: "More", exact: true }).click();
+	await pane.getByRole("menuitem", { name: "Use Edge for task browsing" }).click();
+	const edge = page.getByRole("dialog", { name: "Use Edge for task browsing" });
+	await expect(edge.getByText("Open the official BrowserSkill extension in Edge.")).toBeVisible();
+	expect(await commands("task_browser_connect")).toHaveLength(0);
+	await edge.getByRole("button", { name: "Open the official extension store" }).click();
+	await expect
+		.poll(() => commands("task_browser_connect"))
+		.toEqual([{ command: "task_browser_connect", engine: "edge", openStore: true }]);
+	await edge.getByRole("button", { name: "Close", exact: true }).click();
+	await setSessions([
+		{ ...session, engine: "edge", pendingOrigin: null, status: "ready", url: "https://example.org/help" },
+	]);
+	await expect(pane.getByText("This session is open in Edge.")).toBeVisible();
+	await expect(cooperation.getByRole("button", { name: "Pause Bot" })).toHaveCount(0);
+	await expect.poll(currentPlacement).toMatchObject({ sessionId: session.id, bounds: null });
+
+	await cooperation.getByRole("button", { name: "Stop browsing" }).click();
+	await expect
+		.poll(() => commands("task_browser_stop"))
+		.toEqual([{ command: "task_browser_stop", sessionId: session.id }]);
+	await expect(pane.getByText("This browser session is no longer available.")).toBeVisible();
+});

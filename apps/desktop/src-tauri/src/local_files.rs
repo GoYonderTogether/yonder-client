@@ -28,6 +28,11 @@ fn grant_file(app: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|_| "read_failed".into())
 }
 
+#[cfg(any(target_os = "macos", windows))]
+fn browser_grants_changed(app: &AppHandle) {
+    crate::task_browser::grants_changed(app);
+}
+
 /// The grant file touches the disk (`read`, `create_dir_all`, `sync_all`, `rename`), so every
 /// command that reaches it runs its work off the IPC thread. `spawn_blocking` keeps a slow disk
 /// from stalling the webview's message loop; the label check stays on the IPC thread because it is
@@ -53,7 +58,11 @@ pub async fn local_files_activate(
         let file = grant_file(&app)?;
         let state = app.state::<LocalFilesState>();
         let mut store = state.lock().map_err(|_| "read_failed".to_string())?;
-        store.activate(&file, context)
+        let result = store.activate(&file, context);
+        drop(store);
+        #[cfg(any(target_os = "macos", windows))]
+        browser_grants_changed(&app);
+        result
     })
     .await
 }
@@ -66,6 +75,8 @@ pub async fn local_files_reset(app: AppHandle, window: WebviewWindow) -> Result<
             .lock()
             .map_err(|_| "read_failed".to_string())?
             .reset();
+        #[cfg(any(target_os = "macos", windows))]
+        browser_grants_changed(&app);
         Ok(())
     })
     .await
@@ -149,6 +160,9 @@ pub async fn local_files_authorize(
             store.grants = previous;
             return Err(e);
         }
+        drop(store);
+        #[cfg(any(target_os = "macos", windows))]
+        browser_grants_changed(&app);
         Ok(())
     })
     .await
@@ -194,7 +208,11 @@ pub async fn local_files_revoke(
         store
             .grants
             .retain(|g| !(g.matches(&context) && g.connection_id == connection_id));
-        store.persist(&file)
+        let result = store.persist(&file);
+        drop(store);
+        #[cfg(any(target_os = "macos", windows))]
+        browser_grants_changed(&app);
+        result
     })
     .await
 }
@@ -221,7 +239,16 @@ pub async fn local_files_ready(
                         c["id"] == g.connection_id && c["revision"].as_u64() == Some(g.revision)
                     })
             })
-            .map(|g| json!({"id":g.connection_id,"revision":g.revision,"toolsVersion":local_files_operations::TOOLS_VERSION}))
+            .map(|g| {
+                #[allow(unused_mut)]
+                let mut ready = json!({"id":g.connection_id,"revision":g.revision,"toolsVersion":local_files_operations::TOOLS_VERSION});
+                #[cfg(any(target_os = "macos", windows))]
+                if g.capabilities.browser {
+                    ready["browserOperations"] = json!(crate::browser_skill::operations(&app, &context));
+                    ready["browserFeatures"] = json!(crate::browser_skill::features(&app, &context));
+                }
+                ready
+            })
             .collect();
         let allowed = ready
             .iter()
@@ -231,6 +258,9 @@ pub async fn local_files_ready(
             store.cancel_connection(Some(old));
         }
         store.allowed = allowed;
+        drop(store);
+        #[cfg(any(target_os = "macos", windows))]
+        browser_grants_changed(&app);
         Ok(ready)
     })
     .await

@@ -34,6 +34,16 @@ mod desktop_update;
 
 #[cfg(any(target_os = "macos", windows))]
 mod external_preview;
+#[cfg(any(target_os = "macos", windows))]
+mod browser_skill;
+#[cfg(any(target_os = "macos", windows))]
+mod task_browser;
+#[cfg(any(target_os = "macos", windows))]
+mod task_browser_bsk;
+#[cfg(any(target_os = "macos", windows))]
+mod task_browser_commands;
+#[cfg(any(target_os = "macos", windows))]
+mod task_browser_platform;
 
 #[cfg(desktop)]
 mod connector_tools;
@@ -208,7 +218,12 @@ pub fn run() {
         .on_window_event(desktop_tray::on_window_event)
         .on_window_event(|window, event| {
             #[cfg(any(target_os = "macos", windows))]
-            external_preview::on_window_event(window, event);
+            {
+                external_preview::on_window_event(window, event);
+                if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                    task_browser::clear();
+                }
+            }
             #[cfg(not(any(target_os = "macos", windows)))]
             let _ = (window, event);
         })
@@ -222,6 +237,34 @@ pub fn run() {
             external_preview::close_external_preview,
             #[cfg(any(target_os = "macos", windows))]
             external_preview::open_external_preview_in_browser,
+            #[cfg(any(target_os = "macos", windows))]
+            task_browser_commands::task_browser_execute,
+            #[cfg(any(target_os = "macos", windows))]
+            task_browser_commands::task_browser_cancel,
+            #[cfg(any(target_os = "macos", windows))]
+            task_browser_commands::task_browser_state,
+            #[cfg(any(target_os = "macos", windows))]
+            task_browser_commands::task_browser_present,
+            #[cfg(any(target_os = "macos", windows))]
+            task_browser_commands::task_browser_set_control,
+            #[cfg(any(target_os = "macos", windows))]
+            task_browser_commands::task_browser_approve_origin,
+            #[cfg(any(target_os = "macos", windows))]
+            task_browser_commands::task_browser_navigate,
+            #[cfg(any(target_os = "macos", windows))]
+            task_browser_commands::task_browser_history,
+            #[cfg(any(target_os = "macos", windows))]
+            task_browser_commands::task_browser_open_in_browser,
+            #[cfg(any(target_os = "macos", windows))]
+            task_browser_commands::task_browser_stop,
+            #[cfg(any(target_os = "macos", windows))]
+            task_browser::assist::task_browser_handoff,
+            #[cfg(any(target_os = "macos", windows))]
+            browser_skill::setup::task_browser_engines,
+            #[cfg(any(target_os = "macos", windows))]
+            browser_skill::setup::task_browser_connect,
+            #[cfg(any(target_os = "macos", windows))]
+            browser_skill::setup::task_browser_select_engine,
             desktop_tray::get_desktop_close_behavior,
             desktop_tray::set_desktop_close_behavior,
             desktop_tray::tray_get_activity,
@@ -276,6 +319,8 @@ pub fn run() {
         .plugin(provider_relay::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_process::init());
+    #[cfg(any(target_os = "macos", windows))]
+    let builder = builder.manage(browser_skill::BrowserSkillState::default());
     #[allow(unused_mut)]
     let mut context = tauri::generate_context!();
     #[cfg(any(target_os = "macos", windows))]

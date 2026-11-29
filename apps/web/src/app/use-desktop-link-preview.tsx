@@ -2,13 +2,13 @@ import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Globe } from "lucide-react";
 import { useEffect } from "react";
 import { interceptDesktopLinks, webPreviewUrl } from "../lib/document-navigation.ts";
-import { isDesktopExperience, isDesktopShell } from "../lib/platform.ts";
+import { supportsDesktopBrowser } from "../lib/platform.ts";
 import { ExternalWebPreview } from "./external-web-preview.tsx";
 import type { DetailTabs } from "./use-detail-tabs.ts";
 
 export function useDesktopLinkPreview(open: DetailTabs["open"]) {
 	useEffect(() => {
-		if (!isDesktopShell() || !isDesktopExperience() || !/Macintosh|Mac OS X|Windows/i.test(navigator.userAgent)) return;
+		if (!supportsDesktopBrowser()) return;
 		const openUrl = (value: string) => {
 			const url = webPreviewUrl(value);
 			if (!url) return;

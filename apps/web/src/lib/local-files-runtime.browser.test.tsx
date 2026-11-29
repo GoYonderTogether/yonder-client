@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 import { act, render, waitFor } from "@testing-library/react";
-import type { ConnectorCommand } from "@yonder/protocol";
-import { afterEach, expect, test } from "vitest";
+import type { ConnectorBrowserCapabilities, ConnectorCommand, ConnectorCommandResult } from "@yonder/protocol";
+import { afterEach, beforeEach, expect, test } from "vitest";
 import { setup } from "./local-files-runtime.mock.ts";
 
 import { LocalFilesRuntime } from "./local-files-runtime.tsx";
+import { selectTaskBrowserEngine } from "./task-browser-engines.ts";
+
+beforeEach(() => setup.conversations.mockResolvedValue({ items: [] }));
 
 afterEach(() => {
 	setup.submit.mockClear();
@@ -39,6 +42,7 @@ function command(overrides: Partial<ConnectorCommand> = {}): ConnectorCommand {
 		scope: browser.scope,
 		capabilities: browser.capabilities,
 		revision: browser.revision,
+		origin: { conversationId: "cnv_task", botId: "bot_task" },
 		operation: "browser_status",
 		path: "",
 		args: {},
@@ -70,9 +74,13 @@ test("a browser command runs on the device and its result goes back unchanged", 
 	expect(id).toBe("cmd_browser");
 	expect(result).toMatchObject({ ok: true, result: { kind: "browser_status" } });
 	// The native call carries the command the server dispatched, with the expiry as a number.
-	const [context, sent] = setup.executeBrowser.mock.calls[0] as [unknown, { operation: string; expiresAtMs: number }];
+	const [context, sent] = setup.executeBrowser.mock.calls[0] as [
+		unknown,
+		{ operation: string; expiresAtMs: number; origin: ConnectorCommand["origin"] },
+	];
 	expect(context).toEqual(setup.context);
 	expect(sent.operation).toBe("browser_status");
+	expect(sent.origin).toEqual(command().origin);
 	expect(typeof sent.expiresAtMs).toBe("number");
 	expect(setup.invoke).not.toHaveBeenCalledWith("local_files_execute", expect.anything());
 	unmount();
@@ -121,6 +129,35 @@ test("the browser errors the device reports reach the server as themselves", asy
 	unmount();
 });
 
+test("a freshly stored browser grant requires the exact revision before the list refreshes", async () => {
+	setup.connections.set([]);
+	const reply: ConnectorCommandResult = { ok: false, error: "browser_disconnected" };
+	setup.executeBrowser.mockResolvedValue(reply);
+	const { unmount } = render(<LocalFilesRuntime />);
+	const { id, connectorId, scope, revision, capabilities } = browser;
+	act(() =>
+		setup.event({
+			type: "connector.grant.request",
+			eventId: "evt_grant",
+			at: new Date().toISOString(),
+			requestId: "req_browser",
+			grants: [{ connectionId: id, connectorId, scope, revision, capabilities }],
+		}),
+	);
+	await waitFor(() =>
+		expect(setup.invoke).toHaveBeenCalledWith("local_files_ready", {
+			context: setup.context,
+			connections: [{ id, revision }],
+		}),
+	);
+	dispatch(command({ id: "stale", revision: revision - 1 }));
+	await waitFor(() => expect(setup.submit).toHaveBeenCalledWith("stale", { ok: false, error: "permission_denied" }));
+	expect(setup.executeBrowser).not.toHaveBeenCalled();
+	dispatch(command());
+	await waitFor(() => expect(setup.submit).toHaveBeenCalledWith("cmd_browser", reply));
+	unmount();
+});
+
 test("stopping the round marks the browser command, not a shell or file job", async () => {
 	setup.connections.set([browser]);
 	setup.invoke.mockImplementation(async (name: string) =>
@@ -141,5 +178,58 @@ test("stopping the round marks the browser command, not a shell or file job", as
 	);
 	expect(setup.cancelBrowser).toHaveBeenCalledWith("cmd_browser");
 	expect(setup.cancelShell).not.toHaveBeenCalled();
+	unmount();
+});
+
+test("engine selection reports scoped features and only a task-bound command can use them", async () => {
+	setup.connections.set([browser]);
+	let external = false;
+	setup.invoke.mockImplementation(async (name: string) => {
+		if (name === "task_browser_select_engine") external = true;
+		if (name === "local_files_ready") {
+			const capabilities: ConnectorBrowserCapabilities = external
+				? {
+						browserOperations: ["browser_assist", "browser_tabs", "browser_wait"],
+						browserFeatures: ["history", "target_actions", "element_read"],
+					}
+				: { browserOperations: ["browser_assist"] };
+			return [{ id: browser.id, revision: browser.revision, toolsVersion: 10, ...capabilities }];
+		}
+	});
+	const reply: ConnectorCommandResult = {
+		ok: true,
+		result: { kind: "browser_assist", sessionId: "window", status: "timed_out" },
+	};
+	setup.executeBrowser.mockResolvedValue(reply);
+	const { unmount } = render(<LocalFilesRuntime />);
+	await waitFor(() => expect(setup.realtime.send).toHaveBeenCalled());
+	await act(() => selectTaskBrowserEngine({ engine: "chrome", browserId: "profile", privateMode: true }));
+	await waitFor(() =>
+		expect(setup.realtime.send).toHaveBeenLastCalledWith({
+			type: "connector.ready",
+			connections: [
+				{
+					id: browser.id,
+					revision: browser.revision,
+					toolsVersion: 10,
+					browserOperations: ["browser_assist", "browser_tabs", "browser_wait"],
+					browserFeatures: ["history", "target_actions", "element_read"],
+				},
+			],
+		}),
+	);
+	dispatch(
+		command({ id: "missing-task", operation: "browser_navigate", args: { sessionId: "window", direction: "back" } }),
+	);
+	await waitFor(() =>
+		expect(setup.submit).toHaveBeenCalledWith("missing-task", { ok: false, error: "permission_denied" }),
+	);
+	expect(setup.executeBrowser).not.toHaveBeenCalled();
+	const origin = { conversationId: "cnv_task", botId: "bot_task", taskId: "run_task" };
+	dispatch(
+		command({ id: "assist", origin, operation: "browser_assist", args: { sessionId: "window", reason: "Sign in" } }),
+	);
+	await waitFor(() => expect(setup.submit).toHaveBeenCalledWith("assist", reply));
+	expect(setup.executeBrowser).toHaveBeenCalledWith(setup.context, expect.objectContaining({ origin }));
 	unmount();
 });
