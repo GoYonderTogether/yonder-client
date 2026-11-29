@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+## [0.3.26112902] - 2026-11-29
+
+### Fixed
+
+- meetings：keep the microphone dropdown at the lower left
+- web：register desktop external preview once
+- connectors：keep file tools independent of other computer capabilities
+- chat：keep moved Bot replies and their quotes in mini program history
+- protocol：mirror the server memory file kind "lessons"
+- meetings：give the recording panel a dialog role and its microphone slot
+- ui：use outline icons for inactive navigation tabs
+- chat：keep message position while editing drafts
+
+### Added
+
+- mac：show Screen Recording permission for desktop control
+- client：show and refresh chat and meeting storage balances
+- miniprogram：show storage remaining when choosing chat files
+- desktop：integrate BrowserSkill and trusted task browser controls
+
 ## [0.3.26112901] - 2026-11-29
 
 ### Added
