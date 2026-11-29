@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26113001] - 2026-11-29
+
+### Added
+
+- recordings：stream meeting captions and constrain the capsule
+
 ## [0.3.26112907] - 2026-11-29
 
 ## [0.3.26112906] - 2026-11-29
