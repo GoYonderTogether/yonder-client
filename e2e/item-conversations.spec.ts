@@ -649,11 +649,13 @@ for (const layout of ["desktop", "mobile"] as const) {
 			});
 			await reader.getByRole("button", { name: "查看依据" }).click();
 			await expect(page).toHaveURL(/\/messages\/main$/);
+			await expect(reader.getByRole("radio", { name: "原文" })).toBeChecked();
 			await expect(reader.locator('[data-recording-source="batch-2"]')).toBeFocused();
 			await expect(reader.locator('[data-recording-source="batch-2"]')).toContainText(api.evidence);
 			expect(externalRequests).toEqual([]);
 			await page.getByRole("link", { name: "打开完整任务" }).click();
 			await expect(page).toHaveURL(new RegExp(`/tasks/${meetingId}$`));
+			if (layout !== "mobile") await expect(reader).toHaveCount(0);
 			const card = page.locator("[data-item-recording]");
 			await expect(card).toContainText("登录页先交付");
 			await expect(card.getByText(recording.title, { exact: true })).toBeVisible();
@@ -664,9 +666,16 @@ for (const layout of ["desktop", "mobile"] as const) {
 			await expect(card.locator("[data-recording-photos] img")).toHaveCount(2);
 			await page.screenshot({ path: info.outputPath("archive-card.png"), animations: "disabled", scale: "css" });
 			await card.getByRole("button", { name: `查看录音笔记 · ${recording.title}` }).click();
+			await expect(reader.getByRole("radio", { name: "整理稿" })).toBeChecked();
 			if (layout !== "mobile") {
 				await expect(page.getByRole("tab", { name: recording.title })).toHaveCount(1);
-				await expect(reader.getByRole("radio", { name: "原文" })).toBeChecked();
+				await page.goBack();
+				await expect(page).toHaveURL(/\/messages\/main$/);
+				await expect(reader).toBeVisible();
+				await expect(page.getByRole("tab", { name: recording.title })).toHaveCount(1);
+				await page.goForward();
+				await expect(page).toHaveURL(new RegExp(`/tasks/${meetingId}$`));
+				await expect(reader.getByRole("radio", { name: "整理稿" })).toBeChecked();
 			}
 			await closeMeetingPane(page);
 			await page.goto(`/tasks/${meetingId}?recording=original&source=batch-2`);
