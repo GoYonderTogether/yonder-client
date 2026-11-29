@@ -1,7 +1,15 @@
 import { conversationPeer, mergeMessage } from "@yonder/chat-model";
-import type { Conversation, Run } from "@yonder/protocol";
+import type { Conversation, Message, Run } from "@yonder/protocol";
 import type { OutboxMessage } from "../../lib/chat-outbox";
+import type { Locale } from "../../lib/i18n";
 export type ChatMessage = OutboxMessage;
+
+export function replyQuoteText(reply: NonNullable<Message["replyTo"]>, sender: string, locale: Locale) {
+	if (reply.recalled) return locale === "zh-CN" ? "该消息已撤回" : "This message was recalled";
+	if (reply.missing) return locale === "zh-CN" ? "该消息不可用" : "This message is unavailable";
+	return reply.snippet ? `${sender}: ${reply.snippet}` : sender;
+}
+
 export function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]): ChatMessage[] {
 	const rows = [...current];
 	for (const item of incoming) {

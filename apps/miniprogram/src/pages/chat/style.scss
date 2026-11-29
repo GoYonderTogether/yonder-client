@@ -327,6 +327,11 @@
 	align-items: flex-end;
 }
 
+.mini-chat-entry > .mini-question-quote {
+	max-inline-size: 100%;
+	margin-block-end: 0;
+}
+
 .mini-chat-entry > .mini-voice-button {
 	width: auto;
 	margin: 0;

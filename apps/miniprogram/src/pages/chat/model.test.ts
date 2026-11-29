@@ -1,7 +1,7 @@
 import { groupMessages } from "@yonder/chat-model";
 import type { Message } from "@yonder/protocol";
 import { describe, expect, it } from "vitest";
-import { conversationTitle, directPartner, mergeMessages, updateRun } from "./model";
+import { conversationTitle, directPartner, mergeMessages, replyQuoteText, updateRun } from "./model";
 
 const message = (id: string, version = 1, clientNonce?: string): Message => ({
 	id,
@@ -28,6 +28,31 @@ describe("mini chat reconciliation", () => {
 		const current = message("current");
 		const older = { ...message("older"), createdAt: "2026-11-14T00:00:00Z" };
 		expect(mergeMessages([current], [older]).map((row) => row.id)).toEqual(["older", "current"]);
+	});
+	it("moves the finalized reply below a newer turn and keeps its own quoted source", () => {
+		const first = { ...message("u1"), body: "第一条消息" };
+		const partial: Message = {
+			...message("b1"),
+			senderKind: "bot",
+			senderId: "bot",
+			createdAt: "2026-11-15T00:00:01Z",
+			streaming: true,
+		};
+		const second = { ...message("u2"), createdAt: "2026-11-15T00:00:02Z" };
+		const replyTo = { id: first.id, senderId: first.senderId, snippet: first.body };
+		const final = {
+			...partial,
+			version: 2,
+			createdAt: "2026-11-15T00:00:03Z",
+			streaming: false,
+			replyToId: first.id,
+			replyTo,
+		};
+		const rows = mergeMessages([first, partial, second], [final, partial]);
+		expect(rows).toEqual([first, second, final]);
+		expect(replyQuoteText(replyTo, "用户", "zh-CN")).toBe("用户: 第一条消息");
+		expect(replyQuoteText({ ...replyTo, recalled: true }, "用户", "zh-CN")).toBe("该消息已撤回");
+		expect(replyQuoteText({ ...replyTo, missing: true }, "User", "en")).toBe("This message is unavailable");
 	});
 	it("updates only the message that owns a run", () => {
 		const run = { id: "r", conversationId: "c", messageId: "real", userMessageId: "u", status: "completed" as const };

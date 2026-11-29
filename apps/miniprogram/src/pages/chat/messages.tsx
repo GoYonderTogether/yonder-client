@@ -30,6 +30,7 @@ import { ConnectorRequestCard } from "./connector-request-card";
 import { ChatView } from "./host";
 import { MessageBody } from "./markdown";
 import { MessageSources } from "./message-sources";
+import { replyQuoteText } from "./model";
 import { MessageOptions } from "./option-card";
 import { QuestionMessageCard } from "./question-card";
 import { runFailure, scheduleFailure, systemText } from "./sentences";
@@ -161,6 +162,15 @@ export function renderMessageBlock(
 	const self = first.senderId === chat.memberId;
 	const sender = chat.conversation?.members.find((member) => member.memberId === first.senderId);
 	const name = sender?.displayName || t("成员", "Member");
+	const quotedSenderName = (id: string) =>
+		chat.conversation?.members.find((member) => member.memberId === id)?.displayName ||
+		(id === chat.me?.member.id
+			? chat.me.member.displayName
+			: id === chat.me?.bot?.id
+				? chat.me.bot.displayName
+				: undefined) ||
+		contacts.find((member) => member.id === id)?.displayName ||
+		t("成员", "Member");
 	const owner = first.senderKind === "person" && first.senderId === chat.conversation?.ownerId;
 	const avatarUrl = sender?.avatarUrl;
 	const botId = senderBotId(chat.conversation, first.senderId);
@@ -297,6 +307,11 @@ export function renderMessageBlock(
 										/>
 									))}
 								</MessageAttachmentsFrame>
+							) : null}
+							{message.replyTo ? (
+								<Text className="mini-question-quote">
+									{replyQuoteText(message.replyTo, quotedSenderName(message.replyTo.senderId), locale)}
+								</Text>
 							) : null}
 							{voice?.transcription === "pending" ? (
 								<Text className="mini-muted">{t("正在转录…", "Transcribing…")}</Text>

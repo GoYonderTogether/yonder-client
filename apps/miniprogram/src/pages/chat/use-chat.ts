@@ -167,7 +167,9 @@ export function useChat(id: string) {
 					if (cached && writeKey === pageKey) {
 						const currentIds = new Set(page.items.map((message) => message.id));
 						const oldest = page.items[0];
-						const removed = cached.data.items.filter(
+						// Realtime may have moved a reply out of the cached page while this request was in flight.
+						const previous = readSnapshot<MessagePage>(pageKey)?.data ?? cached.data;
+						const removed = previous.items.filter(
 							(message) =>
 								!currentIds.has(message.id) &&
 								(older ||
@@ -177,8 +179,9 @@ export function useChat(id: string) {
 											(message.createdAt === oldest.createdAt && message.id >= oldest.id)))),
 						);
 						if (removed.length) {
-							const missing = new Set(removed.map((message) => message.id));
-							setMessages((current) => current.filter((message) => !missing.has(message.id)));
+							const missing = new Map(removed.map(({ id, version }) => [id, version]));
+							const survives = (message: Message) => message.version > (missing.get(message.id) ?? -1);
+							setMessages((current) => current.filter(survives));
 							invalidateAttachmentMedia(removed.flatMap((message) => message.attachments.map(({ id }) => id)));
 						}
 					}

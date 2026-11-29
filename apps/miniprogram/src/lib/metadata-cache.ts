@@ -112,13 +112,13 @@ export function purgeSecretTimelineSnapshots(owner: string, invalidate: (ids: It
 	invalidate([...secret].filter((id) => !retained.has(id)));
 }
 
-export function updateSnapshots<T>(prefix: string, update: (value: T) => T | undefined) {
+export function updateSnapshots<T>(prefix: string, update: (value: T, key: string) => T | undefined) {
 	try {
 		for (const key of Taro.getStorageInfoSync().keys) {
 			if (!key.startsWith(prefix)) continue;
 			const snapshot = readSnapshot<T>(key);
 			if (!snapshot) continue;
-			const data = update(snapshot.data);
+			const data = update(snapshot.data, key);
 			if (data === undefined) Taro.removeStorageSync(key);
 			else if (data !== snapshot.data) Taro.setStorageSync(key, { ...snapshot, data });
 		}
@@ -171,19 +171,36 @@ export function updateMetadataForEvent(
 ): void {
 	if (event.type === "message.created" || event.type === "message.updated") {
 		const message = event.message;
+		const latest = metadataKey(owner, "messages", message.conversationId);
+		const movedFrom = new Set<string>();
+		let newest = message;
 		let hadMessage = false;
-		updateSnapshots<MessagePage>(metadataKey(owner, "messages", message.conversationId), (page) => {
+		updateSnapshots<MessagePage>(latest, (page, key) => {
 			const previous = page.items.find(({ id }) => id === message.id);
 			if (!previous) return page;
 			hadMessage = true;
+			if (previous.version > newest.version) newest = previous;
 			if (previous.version > message.version) return page;
 			const kept = new Set(message.recalled ? [] : message.attachments.map(({ id }) => id));
 			invalidateAttachmentMedia(previous.attachments.filter(({ id }) => !kept.has(id)).map(({ id }) => id));
-			return { ...page, items: page.items.map((row) => (row.id === message.id ? mergeMessage(row, message) : row)) };
+			const merged = mergeMessage(previous, message);
+			if (message.senderKind === "bot" && merged.createdAt > previous.createdAt) {
+				movedFrom.add(key);
+				if (merged.version >= newest.version) newest = merged;
+				if (key !== latest) return { ...page, items: page.items.filter((row) => row.id !== message.id) };
+			}
+			return { ...page, items: page.items.map((row) => (row.id === message.id ? merged : row)) };
 		});
 		if (!hadMessage) {
 			if (event.type === "message.updated" && message.recalled) clearConversationMedia();
-			expireSnapshots<MessagePage>(metadataKey(owner, "messages", message.conversationId), () => true);
+			expireSnapshots<MessagePage>(latest, () => true);
+		} else if (movedFrom.size) {
+			updateSnapshots<MessagePage>(latest, (page, key) =>
+				key === latest && !page.items.some(({ id }) => id === message.id)
+					? { ...page, items: [...page.items, newest] }
+					: page,
+			);
+			expireSnapshots<MessagePage>(latest, (_page, key) => key === latest || movedFrom.has(key));
 		}
 	}
 	if (event.type === "conversation.removed" || event.type === "conversation.updated") {
