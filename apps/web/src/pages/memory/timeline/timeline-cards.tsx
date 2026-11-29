@@ -1,15 +1,19 @@
+import { BRANDS } from "@yonder/protocol";
 import { BrandIcon, cn } from "@yonder/ui-components";
 import { Footprints, Images, MapPin } from "lucide-react";
 import type { ReactNode } from "react";
-import { createContext, useContext } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DaySummary } from "../memory-day-summary.tsx";
+import { EntityText } from "../memory-entity-link.tsx";
 import { dayName, daysAgo, memoryFormat } from "../memory-format.ts";
 import { isoWeek } from "./timeline-bands.tsx";
 import { KindIcon } from "./timeline-kinds.tsx";
 import { skyOfPart } from "./timeline-model.ts";
+import { NextArrow, type NextTarget } from "./timeline-next.tsx";
+import { PartIcon, partOfSky } from "./timeline-part-icons.tsx";
 import type { Sky } from "./timeline-sky.tsx";
-import type { TimelineDay, TimelineEvent, TimelineStep } from "./timeline-types.ts";
+import type { DayPart, TimelineDay, TimelineEvent, TimelineStep } from "./timeline-types.ts";
 
 /** What the page around the cards supplies: how a step's pictures are drawn, and what a message or a card opens. */
 export interface TimelineHost {
@@ -23,6 +27,8 @@ export interface TimelineHost {
 	state?: ((event: TimelineEvent) => { open: boolean; flash: boolean }) | undefined;
 	/** False when an event has nothing behind it: its title is plain text, not a button. */
 	openable?: ((event: TimelineEvent) => boolean) | undefined;
+	/** The node this event leads to, when it is one of a chain. */
+	next?: ((event: TimelineEvent) => NextTarget | null) | undefined;
 }
 
 const HostContext = createContext<TimelineHost>({ photos: () => ({ nodes: [], total: 0 }), onMessage: () => {} });
@@ -48,12 +54,18 @@ const isMajor = (event: TimelineEvent) =>
 				step.photos?.length || step.media?.length || step.from || step.kind === "decision" || step.kind === "recording",
 		));
 
-type Block = { card: TimelineEvent } | { quiet: TimelineEvent[] };
+type Block = { card: TimelineEvent } | { quiet: TimelineEvent[] } | { part: string };
 
 /** Time order is kept: neighbouring small things share one quiet list, big things break it. */
 export const blocksOf = (events: TimelineEvent[]): Block[] => {
 	const out: Block[] = [];
+	let part = "";
 	for (const event of events) {
+		const next = event.marker ?? event.part ?? "";
+		if (next && next !== part) {
+			part = next;
+			out.push({ part: next });
+		}
 		if (isMajor(event)) {
 			out.push({ card: event });
 			continue;
@@ -143,6 +155,10 @@ export function TimelineDaySection({ day, now, after }: { day: TimelineDay; now?
 				{blocksOf(past).map((block, index) =>
 					"card" in block ? (
 						<Card key={eventKey(block.card, index)} event={block.card} />
+					) : "part" in block ? (
+						<li key={`part-${block.part}`} className="tl-part">
+							<PartHead part={block.part} />
+						</li>
 					) : (
 						<Quiet key={eventKey(block.quiet[0] as TimelineEvent, index)} events={block.quiet} />
 					),
@@ -158,6 +174,10 @@ export function TimelineDaySection({ day, now, after }: { day: TimelineDay; now?
 					{blocksOf(ahead).map((block, index) =>
 						"card" in block ? (
 							<Card key={eventKey(block.card, index)} event={block.card} />
+						) : "part" in block ? (
+							<li key={`part-${block.part}`} className="tl-part">
+								<PartHead part={block.part} />
+							</li>
 						) : (
 							<Quiet key={eventKey(block.quiet[0] as TimelineEvent, index)} events={block.quiet} />
 						),
@@ -173,6 +193,7 @@ function Card({ event }: { event: TimelineEvent }) {
 	const { t } = useTranslation();
 	const host = useContext(HostContext);
 	const state = host.state?.(event) ?? { open: false, flash: false };
+	const next = host.next?.(event);
 	const sky = skyOf(event);
 	const from = event.part ? t(`memory.part_${event.part}`) : "";
 	const to = event.endPart ? t(`memory.part_${event.endPart}`) : "";
@@ -193,7 +214,8 @@ function Card({ event }: { event: TimelineEvent }) {
 			id={event.entry ? `memory-entry-${event.entry.id}` : undefined}
 		>
 			<time className="tl-at" title={label}>
-				{event.entry ? memoryFormat.time(event.entry.at, "en-GB") : (event.steps[0]?.at ?? "")}
+				<b>{event.entry ? memoryFormat.time(event.entry.at, "en-GB") : (event.steps[0]?.at ?? "")}</b>
+				{from ? <small>{label}</small> : null}
 			</time>
 			<div className="tl-body">
 				<h3 className="tl-card-title">
@@ -238,6 +260,7 @@ function Card({ event }: { event: TimelineEvent }) {
 					</ol>
 				) : null}
 			</div>
+			{next ? <NextArrow target={next} /> : null}
 		</li>
 	);
 }
@@ -250,6 +273,7 @@ function Quiet({ events }: { events: TimelineEvent[] }) {
 			<ul>
 				{events.map((event, index) => {
 					const at = event.entry ? memoryFormat.time(event.entry.at, "en-GB") : (event.steps[0]?.at ?? "");
+					const next = host.next?.(event);
 					return (
 						<li
 							key={eventKey(event, index)}
@@ -274,6 +298,7 @@ function Quiet({ events }: { events: TimelineEvent[] }) {
 							) : (
 								<span>{event.headline}</span>
 							)}
+							{next ? <NextArrow target={next} /> : null}
 						</li>
 					);
 				})}
@@ -283,35 +308,42 @@ function Quiet({ events }: { events: TimelineEvent[] }) {
 }
 
 function Step({ step }: { step: TimelineStep }) {
-	const { t } = useTranslation();
+	const { i18n } = useTranslation();
 	const host = useContext(HostContext);
 	if (step.kind === "photo") {
-		const { nodes, total } = host.photos(step);
+		const { nodes } = host.photos(step);
 		if (nodes.length) {
 			return (
 				<li className="tl-step tl-step-photo">
-					<div className={`tl-strip tl-strip-${Math.min(nodes.length, 4)}`}>
-						{nodes}
-						{total > nodes.length ? (
-							<span className="tl-strip-more" title={t("memory.photoCount", { count: total })}>
-								+{total - nodes.length}
-							</span>
-						) : null}
-					</div>
+					<div className={`tl-strip tl-strip-${Math.min(nodes.length, 4)}`}>{nodes}</div>
 				</li>
 			);
 		}
 	}
 	if (step.from) {
+		// A source draws its brand's official icon and one quoted line; without one the message keeps
+		// the plain drawing it always had (04 图标登记表 展示).
+		const brand = step.source?.brand;
+		const brandName = brand ? BRANDS.find((item) => item.id === brand)?.name : undefined;
+		const brandTitle = brand ? (i18n.language.startsWith("zh") ? brandName?.zh : brandName?.en) : undefined;
 		return (
 			<li className="tl-step tl-step-message">
 				<time className="tl-time">{step.at}</time>
 				<button type="button" className="tl-msg" onClick={() => host.onMessage(step)}>
-					<BrandIcon name="wechat" size={28} title={t("memory.brandWechat")} className="tl-msg-icon" />
+					{brand ? (
+						<BrandIcon name={brand} size={28} {...(brandTitle ? { title: brandTitle } : {})} className="tl-msg-icon" />
+					) : null}
 					<div>
+						{step.source ? <p className="tl-msg-source">{step.source.label}</p> : null}
 						<p className="tl-msg-from">{step.from.name}</p>
-						<p className="tl-msg-text">{step.text}</p>
-						{step.detail ? <p className="tl-msg-detail">{step.detail}</p> : null}
+						<p className="tl-msg-text">
+							<EntityText text={step.text} />
+						</p>
+						{step.detail ? (
+							<p className="tl-msg-detail">
+								<EntityText text={step.detail} />
+							</p>
+						) : null}
 					</div>
 				</button>
 			</li>
@@ -324,10 +356,50 @@ function Step({ step }: { step: TimelineStep }) {
 			<div className="tl-step-body">
 				<p className="tl-step-text">
 					{kind ? <KindIcon kind={kind} size={14} /> : null}
-					{step.text}
+					<EntityText text={step.text} />
 				</p>
-				{step.detail ? <p className="tl-step-detail">{step.detail}</p> : null}
+				{step.detail ? (
+					<p className="tl-step-detail">
+						<EntityText text={step.detail} />
+					</p>
+				) : null}
 			</div>
 		</li>
+	);
+}
+
+const PART_NAMES = ["predawn", "dawn", "morning", "noon", "afternoon", "dusk", "evening", "night"];
+
+/** The head of a part-of-day group: a small coloured scene for that part, moving only while it is on screen, then its name. */
+function PartHead({ part }: { part: string }) {
+	const { t } = useTranslation();
+	const named = PART_NAMES.includes(part);
+	const kind = named ? (part as DayPart) : partOfSky[skyOfMarker(part)];
+	const mark = useRef<HTMLSpanElement>(null);
+	const [live, setLive] = useState(false);
+	useEffect(() => {
+		const element = mark.current;
+		if (!element || typeof IntersectionObserver === "undefined") return;
+		const observer = new IntersectionObserver((entries) => setLive(entries.some((entry) => entry.isIntersecting)));
+		observer.observe(element);
+		return () => observer.disconnect();
+	}, []);
+	return (
+		<>
+			<span
+				ref={mark}
+				className="tl-part-mark"
+				data-live={live || undefined}
+				style={
+					{
+						"--part-top": `var(--color-sky-part-${kind}-top)`,
+						"--part-bottom": `var(--color-sky-part-${kind}-bottom)`,
+					} as React.CSSProperties
+				}
+			>
+				<PartIcon part={kind} size={22} />
+			</span>
+			{named ? t(`memory.part_${part}`) : part}
+		</>
 	);
 }

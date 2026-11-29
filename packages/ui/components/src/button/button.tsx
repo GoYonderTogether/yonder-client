@@ -12,6 +12,8 @@ export interface ButtonProps extends ComponentPropsWithRef<"button"> {
 	loading?: boolean;
 	/** Fills the container. */
 	block?: boolean;
+	/** Capsule corners, for the action row of a dialog or a small window (FLOATING-LAYER 7.2). */
+	pill?: boolean;
 	children?: ReactNode;
 }
 
@@ -47,6 +49,7 @@ export function Button({
 	size = "md",
 	loading = false,
 	block = false,
+	pill = false,
 	className,
 	disabled,
 	children,
@@ -67,6 +70,7 @@ export function Button({
 				VARIANTS[variant],
 				"aria-pressed:bg-[var(--color-bg-selected)] aria-pressed:text-[var(--color-text-primary)] aria-pressed:enabled:hover:bg-[var(--color-bg-selected)]",
 				SIZES[size],
+				pill && "rounded-[var(--radius-full)]!",
 				variant === "link" && "px-0!",
 				block && "w-full",
 				className,

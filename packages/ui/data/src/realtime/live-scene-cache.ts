@@ -11,7 +11,10 @@ import { formatMeetingTime, type MeetingLiveCurrent, type MeetingLiveItem } from
 import { keys } from "../query/keys.ts";
 
 const TIMESTAMP = String.raw`\d{2}:[0-5]\d:[0-5]\d\.\d{3}`;
-const SENTENCE = new RegExp(String.raw`^(${TIMESTAMP})–(${TIMESTAMP}) (?:归属待确认|第([1-9]\d*)段说话人(\d{1,3}))：(.*)$`, "u");
+const SENTENCE = new RegExp(
+	String.raw`^(${TIMESTAMP})–(${TIMESTAMP}) (?:归属待确认|第([1-9]\d*)段说话人(\d{1,3}))：(.*)$`,
+	"u",
+);
 
 /** The stored transcript form: one line per recognized sentence with millisecond times. */
 function formatTranscriptSentence(startMs: number, endMs: number, text: string) {
@@ -43,7 +46,8 @@ function appendTranscript(transcript: string, startMs: number, endMs: number, te
 
 /** Merge a new photo or clip into a list by id, keeping server order; a repeat replaces in place. */
 function upsertById<T extends { id: string; serverAtMs: number }>(items: T[], item: T): T[] {
-	if (items.some((existing) => existing.id === item.id)) return items.map((existing) => (existing.id === item.id ? item : existing));
+	if (items.some((existing) => existing.id === item.id))
+		return items.map((existing) => (existing.id === item.id ? item : existing));
 	return [...items, item].sort((a, b) => a.serverAtMs - b.serverAtMs);
 }
 
@@ -77,7 +81,12 @@ function patchScene(client: QueryClient, meetingId: string, patch: (scene: Meeti
 /** `meeting.live.state`: the capture state and the device that paused or ended it. */
 export function applyLiveState(
 	client: QueryClient,
-	update: { meetingId: string; captureState: MeetingLiveCurrent["captureState"]; pausedBy: string | null; endedBy: string | null },
+	update: {
+		meetingId: string;
+		captureState: MeetingLiveCurrent["captureState"];
+		pausedBy: string | null;
+		endedBy: string | null;
+	},
 ) {
 	patchScene(client, update.meetingId, (scene) => ({
 		...scene,

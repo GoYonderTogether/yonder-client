@@ -25,11 +25,11 @@ import { useConnectDevice } from "./connect-device.tsx";
 import { ConnectDeviceDownloads } from "./connect-device-downloads.tsx";
 import { DesktopCloseBehavior } from "./desktop-close-behavior.tsx";
 import { InternalErrorConsent } from "./internal-error-consent.tsx";
-import { renderMacPermissionManagement } from "./mac-permissions.tsx";
 import { NotificationSettings } from "./notification-settings.tsx";
 import { ReceptionLibraryPage } from "./reception-library.tsx";
 import { botSettingsPath, channelsSettingsPath } from "./settings-navigation.ts";
 import { SocialPersona } from "./social-settings.tsx";
+import { renderSystemAuthorization } from "./system-authorization.tsx";
 import { useHasPassword } from "./use-has-password.ts";
 import type { PageNavigationState } from "./use-page-navigation.ts";
 import { WechatWebEntry } from "./wechat-web.tsx";
@@ -140,7 +140,7 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 				}
 				wechatLink={<WechatWebEntry mode="link" />}
 				checkoutEntry={<CheckoutEntry />}
-				renderDeviceAction={renderMacPermissionManagement}
+				renderDeviceAction={renderSystemAuthorization}
 				registerProviderEndpoint={registerProviderEndpoint}
 				onProviderAddFailure={internalErrorPilot() ? reportProviderAddFailure : undefined}
 				renderChangePassword={(onDone) => (

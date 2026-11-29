@@ -107,11 +107,11 @@ export function CreateGroup({ onCreated, onCancel }: { onCreated: (id: string) =
 					<ActionError error={createGroup.error} />
 				</div>
 			</div>
-			<div className="flex justify-end gap-[var(--spacing-3)] border-t border-[var(--color-border-subtle)] p-[var(--spacing-5)]">
-				<Button onClick={onCancel} disabled={createGroup.isPending}>
+			<div className="flex justify-end gap-[var(--spacing-3)] p-[var(--spacing-5)]">
+				<Button onClick={onCancel} disabled={createGroup.isPending} pill>
 					{t("app.cancel")}
 				</Button>
-				<Button type="submit" variant="primary" loading={createGroup.isPending} disabled={selected.length < 2}>
+				<Button type="submit" variant="primary" loading={createGroup.isPending} disabled={selected.length < 2} pill>
 					{t("app.done")}
 				</Button>
 			</div>

@@ -101,7 +101,7 @@ export function useMeetingRecordingSurface(
 	ownerId: string | null,
 	foregroundConversationId: string | undefined,
 	{ active, interrupted, recorder, live, start }: Session,
-	showSource: (target: Conversation) => void,
+	showSource: (target: Pick<Conversation, "id">) => void,
 	options: { fullScreen: boolean; onSendMessage?: (text: string) => Promise<void> },
 ): RecordingSurface {
 	const { t } = useTranslation();
@@ -128,9 +128,10 @@ export function useMeetingRecordingSurface(
 	const transcript = useMemo(() => liveTranscriptEntries(original), [original]);
 	const asrUnavailable = isLive && Boolean(live?.asrErrorCode || live?.syncFailed);
 
-	// The account's recording in progress, so a device that did not start it can join (DESIGN 3.3).
-	const joinScene = useMeetingLiveScene(!id ? foregroundConversationId : undefined);
-	const joinable = !id && joinScene && joinScene.conversationId === foregroundConversationId ? joinScene : null;
+	// The account's recording in progress, so a device that did not start it can join (DESIGN 3.3). It
+	// belongs to the account, not to the open chat, so it shows on every tab (FLOATING-LAYER 2.1).
+	const joinScene = useMeetingLiveScene(!id ? (ownerId ?? undefined) : undefined);
+	const joinable = !id && joinScene ? joinScene : null;
 
 	function startNew(target: Conversation | undefined) {
 		if (!ownerId || !target || active || interrupted || recorder.busy) return;
@@ -258,7 +259,16 @@ export function useMeetingRecordingSurface(
 				<MeetingRecovery recorder={recorder} recording={interrupted} />
 			) : null;
 		const joinStatus = joinable ? (
-			<MeetingJoinCapsule scene={joinable} onOpen={() => setExpanded(JOIN_SCOPE)} hidden={expanded === JOIN_SCOPE} />
+			<MeetingJoinCapsule
+				scene={joinable}
+				onOpen={() => {
+					// Opening from another tab or chat goes back to the recording's chat first, so a message
+					// typed in the panel lands in the conversation the Bot is reading.
+					showSource({ id: joinable.conversationId });
+					setExpanded(JOIN_SCOPE);
+				}}
+				hidden={expanded === JOIN_SCOPE}
+			/>
 		) : null;
 		const joinPanel =
 			joinable && expanded === JOIN_SCOPE ? (
@@ -290,7 +300,11 @@ export function useMeetingRecordingSurface(
 			offline={foreground && offline}
 			live={foreground && isLive}
 			hiddenWhileExpanded={foreground && expanded === scope}
-			onExpand={foreground ? () => setExpanded(scope) : undefined}
+			onExpand={() => {
+				// Away from the recording's chat, the capsule first returns to it; the panel then opens there.
+				if (!foreground && source) showSource({ id: source });
+				setExpanded(scope);
+			}}
 			onEndRequest={requestEnd}
 			capsuleRef={capsule}
 		/>

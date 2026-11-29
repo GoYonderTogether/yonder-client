@@ -20,9 +20,9 @@ import { MemberCardView } from "../pages/member-card.tsx";
 import { CHAT_BOT_PAGE_TITLE, type ChatBotPage, ChatBotSettings, ChatBotSettingsChild } from "./chat-bot-settings.tsx";
 import { ConversationNotificationSettings } from "./conversation-notification-settings.tsx";
 import { MeetingPanelSlot } from "./meeting-recording-host.tsx";
-import type { DetailTabs, SideEntry } from "./use-detail-tabs.ts";
+import { type DetailTabs, entryKey, type SideEntry } from "./use-detail-tabs.ts";
 
-export function memberDetail(
+function memberDetail(
 	member: ConversationMember | Member,
 	personId: string | undefined,
 	defaultBot: Member | undefined,
@@ -41,6 +41,7 @@ export function memberDetail(
 export function useSideStack({
 	layers,
 	settings,
+	currentConversation,
 	conversations,
 	personId,
 	defaultBot,
@@ -51,6 +52,7 @@ export function useSideStack({
 }: {
 	layers: DetailTabs;
 	settings: boolean;
+	currentConversation: Conversation | undefined;
 	conversations: readonly Conversation[] | undefined;
 	personId: string | undefined;
 	defaultBot: Member | undefined;
@@ -59,7 +61,7 @@ export function useSideStack({
 	recordingCover: boolean;
 	onBotDeleted: (chatId: string | undefined) => void;
 	onLeftGroup: (conversationId: string) => void;
-}): SideStack {
+}) {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
 	const tabs = layers.tabs.flatMap((tab) => {
@@ -82,7 +84,7 @@ export function useSideStack({
 	});
 	const active = tabs.find((tab) => tab.key === layers.active);
 	const settingsTab = layers.tabs.find((tab) => tab.key === layers.active)?.settings;
-	return {
+	const side: SideStack = {
 		tabs,
 		active: active?.key ?? null,
 		expanded: Boolean(active && layers.expanded && (!settings || settingsTab)),
@@ -104,6 +106,31 @@ export function useSideStack({
 			resize: t("nav.resizeDetails"),
 		},
 	};
+	const peer = currentConversation?.kind === "direct" ? conversationPeer(currentConversation, personId) : undefined;
+	const botDetail = peer?.kind === "bot" ? chatMemberDetail(peer.memberId) : null;
+	const activeBot = botDetail !== null && side.active === entryKey(botDetail);
+	return {
+		side,
+		openMember: (memberId: string) => {
+			const detail = chatMemberDetail(memberId);
+			if (detail) layers.open(detail);
+		},
+		botSettings: botDetail
+			? {
+					active: activeBot,
+					expanded: activeBot && side.expanded,
+					collapsedTabCount: activeBot && !side.expanded && side.tabs.length > 1 ? side.tabs.length : undefined,
+					toggle: () => (activeBot && side.expanded ? layers.collapse() : layers.open(botDetail)),
+				}
+			: undefined,
+	};
+
+	function chatMemberDetail(memberId: string) {
+		const member =
+			(memberId === defaultBot?.id ? defaultBot : contacts?.find((item) => item.id === memberId)) ??
+			currentConversation?.members.find((item) => item.memberId === memberId);
+		return member ? memberDetail(member, personId, defaultBot, contacts, currentConversation?.id) : null;
+	}
 
 	function render(tab: string, key: string, entry: SideEntry): SidePage | null {
 		const conversation =

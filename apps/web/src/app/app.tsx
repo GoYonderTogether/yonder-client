@@ -20,10 +20,12 @@ import {
 	requestMainAccessToken,
 	serveContactWindowSession,
 } from "../lib/contact-window.ts";
+import { CustomConnectorsRuntime, customConnectorsSupported } from "../lib/custom-connectors-runtime.tsx";
 import { useDeviceFileCacheMaintenance } from "../lib/device-file-cache.ts";
 import { loadSystemDeviceName, SystemDeviceName, useDeviceInfo } from "../lib/device-info.ts";
 import { DeviceModelRuntime } from "../lib/device-model-runtime.tsx";
 import { DeviceModelWireRuntime } from "../lib/device-model-wire-runtime.tsx";
+import { DeviceSetupRuntime } from "../lib/device-setup-runtime.tsx";
 import type { KeychainStorage } from "../lib/keychain.ts";
 import { createKeychainStorage, isTauri } from "../lib/keychain.ts";
 import { appleResourcesSupported, localFilesSupported, resetLocalFiles } from "../lib/local-files.ts";
@@ -32,6 +34,8 @@ import { resetMeetingRecorder } from "../lib/meeting-recorder.ts";
 import { isNativeMobileNotifications } from "../lib/native-notifications.ts";
 import { isIosHomeScreenWebApp } from "../lib/platform.ts";
 import { ProviderRelayRuntime, providerRelaySupported } from "../lib/provider-relay-runtime.tsx";
+import { BetaWebAccess } from "../updates/beta-web-access.tsx";
+import { browserBeta } from "../updates/channel-path.ts";
 import { UpdateOfferProvider, UpdateProvider } from "../updates/provider.tsx";
 import { AppNoticeProvider } from "./app-notice.tsx";
 import { ConnectorContinuationNotices } from "./connector-continuation-notices.tsx";
@@ -122,18 +126,24 @@ function Localised() {
 				{registration.isSuccess && signedIn && !isNativeMobileNotifications() ? <WebPushRegistration /> : null}
 				{localFilesSupported() ? <DeviceModelRuntime /> : null}
 				{localFilesSupported() ? <DeviceModelWireRuntime /> : null}
+				{localFilesSupported() ? <DeviceSetupRuntime /> : null}
 				{localFilesSupported() || appleResourcesSupported() ? (
 					<LocalFilesRuntime files={localFilesSupported()} apple={appleResourcesSupported()} />
 				) : null}
 				{providerRelaySupported() ? <ProviderRelayRuntime /> : null}
-				<UpdateProvider>
-					<UpdateOfferProvider
-						owner={signedIn && registration.isSuccess && !isContactWindow() ? personId : undefined}
-						devicePlatform={device.platform}
-					>
-						<AppRouter />
-					</UpdateOfferProvider>
-				</UpdateProvider>
+				{customConnectorsSupported() ? <CustomConnectorsRuntime /> : null}
+				<UpdateOfferProvider
+					owner={signedIn && !isContactWindow() ? personId : undefined}
+					offersEnabled={registration.isSuccess}
+					devicePlatform={device.platform}
+					activePreview={!isTauri() && browserBeta(window.location.pathname)}
+				>
+					<UpdateProvider>
+						<BetaWebAccess owner={signedIn ? personId : undefined}>
+							<AppRouter />
+						</BetaWebAccess>
+					</UpdateProvider>
+				</UpdateOfferProvider>
 			</AppNoticeProvider>
 		</I18nextProvider>
 	);

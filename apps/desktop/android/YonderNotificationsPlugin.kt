@@ -4,7 +4,10 @@ import android.Manifest
 import android.app.Activity
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.ContentResolver
 import android.content.Intent
+import android.media.AudioAttributes
+import android.net.Uri
 import android.os.Build
 import android.webkit.WebView
 import androidx.core.app.NotificationManagerCompat
@@ -18,10 +21,17 @@ import app.tauri.plugin.Plugin
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
 import java.lang.ref.WeakReference
 import java.util.Locale
 
-private const val CHANNEL = "messages"
+// A channel's sound is fixed when the channel is created, so the old `messages` channel that existing
+// installs already have can never learn the custom sound. A new id gives every install the new one.
+// The server's FCM `channel_id` (apps/cloud/src/push-transport.ts) must name the same channel.
+private const val CHANNEL = "messages-v2"
+private const val SOUND_RESOURCE = "message"
+// The silent push after a read: { type: "read", conversationId }. Kept in one place.
+private const val READ_TYPE = "read"
 private val targetKeys = listOf("notificationId", "conversationId", "messageId", "recipientMemberId")
 
 @TauriPlugin(permissions = [
@@ -36,9 +46,20 @@ class YonderNotificationsPlugin(private val host: Activity) : Plugin(host) {
     active = WeakReference(this)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       val name = if (Locale.getDefault().language == "zh") "消息" else "Messages"
-      manager.createNotificationChannel(
-        NotificationChannel(CHANNEL, name, NotificationManager.IMPORTANCE_HIGH)
-      )
+      val channel = NotificationChannel(CHANNEL, name, NotificationManager.IMPORTANCE_HIGH)
+      // res/raw/message.wav is copied from apps/web/public/sounds by prepare-notifications.mjs. Without
+      // it the channel keeps the system default sound.
+      val sound = host.resources.getIdentifier(SOUND_RESOURCE, "raw", host.packageName)
+      if (sound != 0) {
+        channel.setSound(
+          Uri.parse("${ContentResolver.SCHEME_ANDROID_RESOURCE}://${host.packageName}/$sound"),
+          AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        )
+      }
+      manager.createNotificationChannel(channel)
     }
     readTap(host.intent)
   }
@@ -139,5 +160,19 @@ class YonderNotificationsPlugin(private val host: Activity) : Plugin(host) {
 class YonderFirebaseMessagingService : FirebaseMessagingService() {
   override fun onNewToken(token: String) {
     YonderNotificationsPlugin.tokenChanged(token)
+  }
+
+  // The background alert is displayed by the SDK, so this class never sees it and cannot keep a map
+  // from notification to conversation. The server therefore tags each alert with its conversationId
+  // (`android.notification.tag`), and the data-only read push takes that conversation's banner down
+  // by the same tag. An alert tagged with a notification id is simply left in place.
+  override fun onMessageReceived(message: RemoteMessage) {
+    val data = message.data
+    if (data["type"] != READ_TYPE) return
+    val conversationId = data["conversationId"]?.takeIf(String::isNotBlank) ?: return
+    val manager = getSystemService(NotificationManager::class.java) ?: return
+    manager.activeNotifications
+      .filter { it.tag == conversationId }
+      .forEach { manager.cancel(it.tag, it.id) }
   }
 }

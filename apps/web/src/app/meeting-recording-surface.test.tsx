@@ -81,7 +81,7 @@ function Harness({
 				offline: Boolean(offline),
 			},
 		},
-		vi.fn(),
+		showSource,
 		{ fullScreen: false },
 	);
 	return (
@@ -94,8 +94,9 @@ function Harness({
 }
 
 const i18n = createI18n("en");
+const showSource = vi.fn();
 
-test("transcript expands from its source only; elsewhere the live timer and end remain", async () => {
+test("transcript reads in its source; elsewhere the capsule returns there to open it", async () => {
 	const recorder = controller(active);
 	const view = (source: string) => (
 		<I18nextProvider i18n={i18n}>
@@ -134,16 +135,21 @@ test("transcript expands from its source only; elsewhere the live timer and end 
 	expect(compact).not.toHaveTextContent("归属待确认");
 	screenView.rerender(view("another-bot"));
 	expect(screen.queryByText("Last line.")).not.toBeInTheDocument();
-	expect(screen.queryByRole("button", { name: "Expand recording" })).not.toBeInTheDocument();
+	// The recording belongs to the account: elsewhere the capsule still opens it, by first going back
+	// to the chat the recording started in (FLOATING-LAYER 2.1).
+	showSource.mockClear();
+	fireEvent.click(screen.getByRole("button", { name: "Expand recording" }));
+	expect(showSource).toHaveBeenCalledWith({ id: "source" });
+	expect(screen.queryByRole("region", { name: "Meeting" })).not.toBeInTheDocument();
 	expect(screen.getByRole("status", { name: "Recording duration" })).toHaveTextContent("00:00:12");
 	// Ending asks first (DESIGN 3.4): the capsule's end raises the same confirmation the panel does.
 	fireEvent.click(screen.getByRole("button", { name: "End recording" }));
 	expect(recorder.stop).not.toHaveBeenCalled();
 	fireEvent.click(await screen.findByRole("button", { name: "End for all devices" }));
 	expect(recorder.stop).toHaveBeenCalledWith("recording");
+	// Back in the recording's chat, the panel the capsule asked for is open.
 	screenView.rerender(view("source"));
-	expect(screen.getByRole("button", { name: "Expand recording" })).toBeVisible();
-	expect(screen.queryByRole("region", { name: "Meeting" })).not.toBeInTheDocument();
+	expect(await screen.findByRole("region", { name: "Meeting" })).toBeInTheDocument();
 });
 
 test("network loss keeps recording, but interrupted recovery offers saved duration and no live meter", async () => {

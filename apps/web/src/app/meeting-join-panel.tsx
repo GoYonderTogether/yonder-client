@@ -5,7 +5,13 @@ import { Mic } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { liveTranscriptEntries } from "./live-transcript.ts";
-import { deviceShortName, sceneTimelineItems, uploadLiveClip, useLiveSource, useScenePhotos } from "./meeting-live-scene.ts";
+import {
+	deviceShortName,
+	sceneTimelineItems,
+	uploadLiveClip,
+	useLiveSource,
+	useScenePhotos,
+} from "./meeting-live-scene.ts";
 import { MeetingRecordingPanel } from "./meeting-recording-panel.tsx";
 
 const NO_PHOTOS: never[] = [];
@@ -17,6 +23,7 @@ const NO_PHOTOS: never[] = [];
  */
 export function MeetingJoinPanel({
 	scene,
+	ownerId,
 	offline,
 	onCollapse,
 	onSendMessage,
@@ -24,6 +31,7 @@ export function MeetingJoinPanel({
 	showComposer,
 }: {
 	scene: MeetingLiveCurrent;
+	ownerId?: string | undefined;
 	offline: boolean;
 	onCollapse: () => void;
 	onEndRequest: () => void;
@@ -55,6 +63,7 @@ export function MeetingJoinPanel({
 			{ method: "POST", credentials: "include", body: blob, headers: { "content-type": "image/jpeg" } },
 		);
 		if (!response.ok) throw new Error(await response.text());
+		if (ownerId) void queryClient.invalidateQueries({ queryKey: keys.storageQuota(ownerId) });
 	}
 	async function takePhotos() {
 		if (!source.sourceId) {
@@ -78,6 +87,7 @@ export function MeetingJoinPanel({
 			durationMs: info.durationMs,
 		});
 		void queryClient.invalidateQueries({ queryKey: keys.meetings.liveScene() });
+		if (ownerId) void queryClient.invalidateQueries({ queryKey: keys.storageQuota(ownerId) });
 	}
 	// A photo reaches the Bot only when the person sends it (DESIGN 3.5): it goes into the recording's
 	// conversation as an attachment, so the Bot sees the same picture the timeline shows.
@@ -96,6 +106,7 @@ export function MeetingJoinPanel({
 		});
 		setSent((previous) => new Set(previous).add(photoId));
 		void queryClient.invalidateQueries({ queryKey: keys.messages.latest(scene.conversationId) });
+		if (ownerId) void queryClient.invalidateQueries({ queryKey: keys.storageQuota(ownerId) });
 	}
 	const items = useMemo(
 		() => sceneTimelineItems(scene, photos, messages.data?.pages.flatMap((page) => page.items) ?? []),
@@ -107,6 +118,7 @@ export function MeetingJoinPanel({
 	const deviceLeftName = primary?.leftAt ? primary.deviceName : undefined;
 	return (
 		<MeetingRecordingPanel
+			ownerId={ownerId}
 			title={scene.title?.trim() || t("meetingRecorder.liveTitle")}
 			durationMs={Math.max(0, Date.now() - scene.startedAtMs)}
 			paused={scene.captureState === "paused"}

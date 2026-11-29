@@ -83,6 +83,7 @@ export { meetingAccessLost, useMeeting, useMeetingActions, useMeetings } from ".
 export { useMemberProfile, usePublicMemberProfile } from "./hooks/members.ts";
 export {
 	deviceTimeZone,
+	useEntityProfile,
 	useMemoryActions,
 	useMemoryDays,
 	useMemoryFile,
@@ -105,6 +106,7 @@ export {
 	useQuotaLedger,
 	useQuotaRates,
 	useResolvedInvite,
+	useStorageQuota,
 	useUsage,
 	useUsageOverview,
 	useUsageRunCalls,
@@ -120,6 +122,7 @@ export {
 	useSocialLibrary,
 	useSocialPersona,
 } from "./hooks/social.ts";
+export { type ReleaseChannel, type UpdateChannel, useUpdateChannel } from "./hooks/update-channel.ts";
 export { useOutwardActions, useStartBotChat, useVisitActions } from "./hooks/visits.ts";
 export {
 	AvatarImageTooLargeError,

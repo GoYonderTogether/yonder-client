@@ -11,6 +11,8 @@ export function TrayMainActions() {
 	const updater = useUpdater();
 	const signedIn = useSessionStore((state) => state.status === "signed-in");
 	const handle = useEffectEvent((action: TrayMainAction) => {
+		// The four recording actions are handled in the frame, next to the recorder (useTrayRecordingActions).
+		if (action.startsWith("recording-")) return;
 		if (action === "check-updates") {
 			void updater?.check();
 			if (!signedIn) return;

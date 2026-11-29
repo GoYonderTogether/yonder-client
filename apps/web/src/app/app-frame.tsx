@@ -1,16 +1,7 @@
 import { InviteRailButton, isMeSection, MeList } from "@yonder/feature-me";
 import { ClosedGroupNotice } from "@yonder/feature-members";
 import { Avatar, Logo } from "@yonder/ui-components";
-import {
-	keys,
-	useBot,
-	useContacts,
-	useConversations,
-	useData,
-	useDataQueryClient,
-	usePerson,
-	useSkills,
-} from "@yonder/ui-data";
+import { useBot, useContacts, useConversations, useData, usePerson, useSkills } from "@yonder/ui-data";
 import type { LayoutMode, TabId } from "@yonder/ui-shell";
 import {
 	AppShell,
@@ -25,7 +16,6 @@ import type { ReactNode } from "react";
 import { Suspense, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
-import { listenForContactAdded } from "../lib/contact-window.ts";
 import { useLocalFilesAdapter } from "../lib/local-files.ts";
 import { isDesktopExperience, isMacDesktopShell } from "../lib/platform.ts";
 import { messageListUnread, primaryConversation, selectedConversation } from "../pages/conversation-presentation.tsx";
@@ -40,6 +30,7 @@ import { AskMainBotProvider } from "./ask-main-bot.tsx";
 import { ChunkBoundary } from "./chunk-boundary.tsx";
 import { mentionInDraft } from "./completion/mention-in-draft.ts";
 import { ComposerQuoteContext } from "./composer-quote.tsx";
+import { directConversationFor } from "./contact-conversation.ts";
 import { useContactScreens } from "./contact-screens.tsx";
 import { FileDropZone } from "./file-drop-zone.tsx";
 import { FrameComposer } from "./frame-composer.tsx";
@@ -49,8 +40,9 @@ import { eligibleMeetingTarget, openMeetingSource } from "./meeting-recording-su
 import { MessageNotifications } from "./message-notifications.tsx";
 import { PresenceReporter } from "./presence-reporter.tsx";
 import { settingsPagePaths } from "./settings-navigation.ts";
-import { DetailDiscardDialog, memberDetail, useSideStack } from "./side-panel.tsx";
+import { DetailDiscardDialog, useSideStack } from "./side-panel.tsx";
 import { BotPresetOverlay } from "./task-bot-drawer.tsx";
+import { useContactAdded } from "./use-contact-added.ts";
 import { useDesktopLinkPreview } from "./use-desktop-link-preview.tsx";
 import { useDetailTabs } from "./use-detail-tabs.ts";
 import { useFrameBack } from "./use-frame-back.ts";
@@ -62,7 +54,7 @@ import { useModelDirtyGuard } from "./use-model-dirty-guard.tsx";
 import { type PageNavigationState, usePageNavigation } from "./use-page-navigation.ts";
 import { MAIN_BOT_PATH, usePhoneTabs } from "./use-phone-tabs.ts";
 import { useTaskPreset } from "./use-task-preset.ts";
-/** Assembles the active list and detail; the shell owns their responsive layout. */
+import { useTrayRecordingActions } from "./use-tray-recording-actions.ts";
 export function AppFrame() {
 	const localFiles = useLocalFilesAdapter();
 	const { t } = useTranslation();
@@ -116,26 +108,17 @@ export function AppFrame() {
 		}
 	}, [splitMe, meOpen, first, person, meEntry, navigate, location.state]);
 	const navigation = usePageNavigation(tabLocation);
-	const queryClient = useDataQueryClient();
-	const contactAdded = useEffectEvent((id: string) => {
-		void queryClient.invalidateQueries({ queryKey: keys.conversations.list() });
-		void queryClient.invalidateQueries({ queryKey: keys.contacts() });
-		navigation.open(`/messages/${encodeURIComponent(id)}`);
-	});
-	useEffect(() => {
-		let disposed = false;
-		let cleanup: (() => void) | undefined;
-		void listenForContactAdded((id) => contactAdded(id)).then((unlisten) => {
-			if (disposed) unlisten();
-			else cleanup = unlisten;
-		});
-		return () => {
-			disposed = true;
-			cleanup?.();
-		};
-	}, []);
+	useContactAdded(navigation);
 	const messageSelection = tab === "messages" ? selection : null;
-	const conversation = selectedConversation(conversations.data?.items, messageSelection, bot?.id, visitsRoute);
+	const contactConversation = directConversationFor(
+		tab === "contacts" ? selection : null,
+		contacts.data?.items,
+		conversations.data?.items,
+	);
+	const conversation =
+		tab === "contacts"
+			? contactConversation
+			: selectedConversation(conversations.data?.items, messageSelection, bot?.id, visitsRoute);
 	const watchingVisit = conversation?.visit?.role === "host";
 	const taskSelection = tab === "tasks" && selection !== "scheduled" ? selection : null;
 	const chat = useFrameChat({
@@ -148,7 +131,7 @@ export function AppFrame() {
 	});
 	const { draft, compact } = chat;
 	const primary = primaryConversation(conversations.data?.items, bot?.id);
-	const unreadCount = messageListUnread(conversations.data?.items, primary?.id, phone);
+	const messagesUnread = messageListUnread(conversations.data?.items, primary?.id, phone);
 	const mainBot = tab === "messages" && !visitsRoute && (selection === MAIN_CONVERSATION || selection === primary?.id);
 	const mobileBot = phone && mainBot;
 	const tabs = usePhoneTabs(navigation, phone, mobileBot);
@@ -158,26 +141,20 @@ export function AppFrame() {
 			id === bot?.id ||
 			Boolean(contacts.data?.items.some((member) => member.id === id && person && member.ownerId === person.id)),
 	);
+	// The tray records into the main Bot's chat (DESIGN: recordings belong to the account's main Bot).
+	const primaryRecordingTarget = primary ? eligibleMeetingTarget(primary, (id) => id === bot?.id) : undefined;
+	useTrayRecordingActions(primaryRecordingTarget, meeting);
 	useMeetingLink();
 	const layers = useDetailTabs(desktop, person?.id, path, meOpen);
 	useDesktopLinkPreview(layers.open);
 	const {
 		modelDirty,
 		setBotDirty,
+		setMemoryDirty,
 		isDirty,
 		dialog: discardDialog,
 	} = useModelDirtyGuard(layoutMode ?? "mobile", desktop, layers);
-	const openMember = useEffectEvent((memberId: string) => {
-		const member =
-			(memberId === bot?.id ? bot : contacts.data?.items.find((item) => item.id === memberId)) ??
-			conversation?.members.find((item) => item.memberId === memberId);
-		const entry = member ? memberDetail(member, person?.id, bot, contacts.data?.items, conversation?.id) : null;
-		if (entry) layers.open(entry);
-	});
-	/**
-	 * A deleted Bot's chat leaves the list over the socket; if it is the one on screen, the frame
-	 * goes back to the message list rather than showing an empty page (17 3.1).
-	 */
+	/** A deleted Bot's chat leaves the list over the socket; if it is on screen, go back to the list (17 3.1). */
 	const removedConversation = useEffectEvent((conversationId: string) => {
 		layers.removeConversation(conversationId);
 		const open = locate(navigation.current());
@@ -192,9 +169,10 @@ export function AppFrame() {
 		[realtime],
 	);
 	const recordingCover = useRecordingCover();
-	const side = useSideStack({
+	const { side, openMember, botSettings } = useSideStack({
 		layers,
 		settings: meOpen,
+		currentConversation: conversation,
 		conversations: conversations.data?.items,
 		personId: person?.id,
 		defaultBot: bot,
@@ -232,6 +210,7 @@ export function AppFrame() {
 		ownerId: person?.id ?? null,
 		foregroundConversationId:
 			!meOpen && detailOpen && !preset.drawerOpen && tab === "messages" ? conversation?.id : undefined,
+		target: primaryRecordingTarget?.id,
 		session: meeting,
 		showSource: (target) =>
 			openMeetingSource(detailOpen ? conversation?.id : undefined, target.id, primary?.id, tabs.go),
@@ -287,8 +266,10 @@ export function AppFrame() {
 						contacts={contacts.data?.items}
 						incoming={incoming}
 						visitsSelected={visitsRoute || watchingVisit}
+						acceptImageDrop={desktop && !incoming && !meOpen}
 						onOpenVisits={() => (visitsRoute ? !visitFolder && back() : tabs.go(BOT_VISITS_PATH))}
-						onOpen={(id) => {
+						onOpen={(id, drop) => {
+							if (drop) chat.queueImageDrop(drop);
 							setChatOpen((previous) => previous + 1);
 							tabs.go(`${incoming ? BOT_VISITS_PATH : "/messages"}/${encodeURIComponent(id)}`);
 						}}
@@ -311,6 +292,7 @@ export function AppFrame() {
 							readActive={!meOpen && !sideCover && !preset.drawerOpen}
 							onOpenMeeting={(id) => navigation.open(`/tasks/${encodeURIComponent(id)}`)}
 							onOpenMember={openMember}
+							botSettings={botSettings}
 							onMention={draft.loaded ? (id, name) => mentionInDraft(draft, id, name) : undefined}
 							onOpenGroup={() => {
 								if (conversation?.kind === "group") layers.open({ kind: "group", conversationId: conversation.id });
@@ -324,6 +306,7 @@ export function AppFrame() {
 					list: (
 						<TasksList
 							scheduled={selection === "scheduled"}
+							selectedItemId={desktop ? taskSelection : null}
 							onChange={(value) => navigation.open(value ? "/tasks/scheduled" : "/tasks")}
 							onOpenItem={(id) => navigation.open(`/tasks/${encodeURIComponent(id)}`)}
 							onAddItem={preset.addItem}
@@ -343,9 +326,25 @@ export function AppFrame() {
 			case "memory":
 				return {
 					list: <MemoryList view={memoryView} />,
-					content: <MemoryPage view={memoryView} />,
+					content: <MemoryPage view={memoryView} onFileDirtyChange={setMemoryDirty} />,
 				};
 			case "contacts":
+				if (contactConversation)
+					return {
+						...contactScreens,
+						content: (
+							<ConversationPage
+								key={contactConversation.id}
+								conversationId={contactConversation.id}
+								disconnected={disconnected}
+								contacts={contacts.data?.items}
+								readActive={!meOpen && !sideCover && !preset.drawerOpen}
+								onOpenMember={openMember}
+								botSettings={botSettings}
+								onMention={draft.loaded ? (id, name) => mentionInDraft(draft, id, name) : undefined}
+							/>
+						),
+					};
 				return side.expanded && selection === null ? { ...contactScreens, content: null } : contactScreens;
 		}
 	}
@@ -356,23 +355,26 @@ export function AppFrame() {
 			compact={compact}
 			microphoneOccupied={Boolean(meeting.active || meeting.interrupted || meeting.recorder.busy)}
 			onVoiceActivityChange={meeting.setShortVoiceActive}
-			recipientName={(taskSelection || tab === "messages" ? chat.recipientName : undefined) ?? bot?.displayName ?? null}
+			recipientName={
+				(taskSelection || tab === "messages" || contactConversation ? chat.recipientName : undefined) ??
+				bot?.displayName ??
+				null
+			}
 			mobilePicker={!desktop}
-			onAttachmentPanelChange={setComposerAttachmentOpen}
-			drawerOpen={preset.drawerOpen}
+			onAttachmentPanelChange={mobileBot && !preset.drawerOpen ? setComposerAttachmentOpen : undefined}
 			onMeeting={recordingConversation ? () => recordingSurface.start(recordingConversation) : undefined}
 			disconnected={disconnected}
 			sendOnEnter={desktop}
 			skills={skills.data?.items}
 			contacts={contacts.data?.items}
 			bot={bot}
-			mobileBot={mobileBot}
 			tab={tab}
 			personId={person?.id}
 			taskSelection={taskSelection}
 			conversation={conversation}
 			selection={selection}
 			api={api}
+			drawerOpen={preset.drawerOpen}
 			onNavigate={tabs.go}
 		/>
 	);
@@ -382,20 +384,18 @@ export function AppFrame() {
 		memory: t("nav.memory"),
 		contacts: t("chatActions.contacts"),
 	};
-	const closed = Boolean(conversation?.closedReason);
 	const dock = taskSelection ? (
 		composer
-	) : (tab !== "messages" && !memoryTimeline) ||
+	) : (tab !== "messages" && !memoryTimeline && !contactConversation) ||
 		visitsRoute ||
 		watchingVisit ||
-		conversation?.kind === "system" ? null : closed && conversation ? (
+		conversation?.kind === "system" ? null : conversation?.closedReason && conversation ? (
 		<ClosedGroupNotice conversation={conversation} />
 	) : (
 		composer
 	);
 	const chatVisible = !meOpen && dock === composer && Boolean(chat.target || taskSelection === "new");
 	useReconnectNotice(disconnected, chatVisible, person?.id);
-
 	return (
 		<ComposerQuoteContext value={chat.quote}>
 			<AskMainBotProvider value={preset.ask}>
@@ -407,7 +407,12 @@ export function AppFrame() {
 								onSelect: (id) => (meOpen && id === tab ? navigation.back(tabLocation) : tabs.go(tabPath(id))),
 								labels,
 								ariaLabel: t("nav.tabs"),
-								messagesUnread: { count: unreadCount, label: t("messages.unread", { count: unreadCount }) },
+								messagesUnread: {
+									...messagesUnread,
+									label: messagesUnread.count
+										? t("messages.unread", { count: messagesUnread.count })
+										: t("messages.unreadMuted"),
+								},
 								mobileBot: {
 									label: bot?.selectedNickname || bot?.displayName || t("nav.mainBot"),
 									active: mobileBot,

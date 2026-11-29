@@ -21,6 +21,17 @@ export function useResolvedInvite(code: string | null, enabled = true) {
 	});
 }
 
+export function useStorageQuota(ownerId: string, refreshWhileRecording = false) {
+	const api = useApi();
+	return useQuery({
+		queryKey: keys.storageQuota(ownerId),
+		queryFn: ({ signal }) => api.getStorageQuota(signal),
+		staleTime: 15_000,
+		retry: false,
+		refetchInterval: refreshWhileRecording ? (query) => (query.state.status === "error" ? false : 30_000) : false,
+	});
+}
+
 export function useQuota() {
 	const api = useApi();
 	return useQuery({ queryKey: keys.quota(), queryFn: () => api.quota(), staleTime: 30_000 });

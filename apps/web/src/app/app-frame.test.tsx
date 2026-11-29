@@ -6,6 +6,12 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import { AppFrame } from "./app-frame.tsx";
 
+// The account's live scene is read over the network; these frame tests have no recording in progress.
+vi.mock("./meeting-live-scene.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("./meeting-live-scene.ts")>()),
+	useMeetingLiveScene: () => null,
+}));
+
 const { listenForContactAdded, invalidateQueries, queryClient, capturedShell } = vi.hoisted(() => {
 	const invalidateQueries = vi.fn();
 	return {

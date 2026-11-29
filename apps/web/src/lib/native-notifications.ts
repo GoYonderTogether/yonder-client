@@ -92,3 +92,12 @@ export async function showDesktopNotification({
 	if (!isTauri() || isNativeMobileNotifications()) return false;
 	return command("show_desktop", { title, body, target });
 }
+
+/**
+ * Takes down the desktop notification shown for a conversation once it has been read. Linux can
+ * close it; macOS and Windows cannot remove a shown notification, so there it is a no-op.
+ */
+export async function dismissDesktopNotification(conversationId: string): Promise<void> {
+	if (!isTauri() || isNativeMobileNotifications()) return;
+	await command("dismiss_desktop", { conversationId });
+}

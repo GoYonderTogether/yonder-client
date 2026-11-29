@@ -11,6 +11,7 @@ export type {
 	CardSource,
 	CardTarget,
 } from "./cards/agent-card.ts";
+
 /**
  * `@yonder/protocol` — the shared vocabulary. Format definitions only: no logic, no runtime
  * dependencies, no import from any other workspace package.
@@ -43,6 +44,8 @@ export type {
 } from "./auth/auth.ts";
 export type { WechatWebAttempt, WechatWebStatus } from "./auth/wechat-web.ts";
 export type { BillingOrder, BillingProduct, BillingProvider, CheckoutOrder } from "./billing/billing.ts";
+export type { Brand, BrandId, BrandKind } from "./brands.ts";
+export { BRANDS } from "./brands.ts";
 export type {
 	ChannelAttempt,
 	ChannelConnection,
@@ -134,6 +137,19 @@ export type {
 	AppleConnectorResult,
 	AppleNoteAttachment,
 	AppleSourceIdentity,
+} from "./connectors/apple.ts";
+export type {
+	BrowserActAction,
+	BrowserConnectorOperation,
+	BrowserConnectorResult,
+	BrowserElement,
+	BrowserExecutionError,
+	BrowserScreenshot,
+	BrowserSessionAction,
+	BrowserSessionSummary,
+	BrowserSummary,
+} from "./connectors/browser.ts";
+export type {
 	ConnectorCapabilities,
 	ConnectorCatalogResponse,
 	ConnectorCommand,
@@ -141,8 +157,12 @@ export type {
 	ConnectorCommandResult,
 	ConnectorDefinition,
 	ConnectorExecutionError,
+	ConnectorFileDownload,
+	ConnectorFilePreviewRequest,
 	ConnectorFilePreviewResult,
 	ConnectorFilePreviewStatus,
+	ConnectorFileTextPage,
+	ConnectorFileTextPageRequest,
 	ConnectorGrant,
 	ConnectorId,
 	ConnectorInstance,
@@ -156,6 +176,13 @@ export type {
 	ConnectorScope,
 	ConnectorStopReason,
 	CreateConnectorRequest,
+	CustomConnectorId,
+	DesktopAxNode,
+	DesktopBounds,
+	DesktopConnectorOperation,
+	DesktopConnectorResult,
+	DesktopInputAction,
+	DesktopWindow,
 	FileConnectorId,
 	FileConnectorOperation,
 	LocalFilesResult,
@@ -165,6 +192,25 @@ export type {
 	TerminalConnectorResult,
 	UpdateConnectorRequest,
 } from "./connectors/connectors.ts";
+export type {
+	CustomCallRequest,
+	CustomCallResult,
+	CustomConnectorEventInput,
+	CustomConnectorEventSpec,
+	CustomConnectorManifest,
+	CustomConnectorPollSpec,
+	CustomConnectorProposal,
+	CustomConnectorStatus,
+	CustomConnectorToolSpec,
+	CustomConnectorView,
+	CustomEventBatch,
+	CustomToolMode,
+} from "./connectors/custom.ts";
+export {
+	CUSTOM_CALL_RESULT_MAX_BYTES,
+	CUSTOM_EVENT_BODY_MAX,
+	CUSTOM_POLL_MIN_SECONDS,
+} from "./connectors/custom.ts";
 export type { DeviceListResponse, DeviceSummary, UpdateDeviceRemarkRequest } from "./devices/devices.ts";
 export type {
 	CommitLiveMeetingClipRequest,
@@ -237,9 +283,12 @@ export type {
 	MemberProfileResponse,
 	MemberSettings,
 	MeResponse,
+	NamecardAudience,
 	NamecardFields,
+	NamecardTiers,
 	PrivacySettings,
 	ReceptionSetting,
+	ShareMemberCardRequest,
 	SignInMethodSummary,
 	ThemePreference,
 	UpdateMeRequest,
@@ -253,6 +302,24 @@ export type {
 	SocialLibraryDraft,
 	SocialLibraryFolder,
 } from "./member/social.ts";
+export type {
+	EntityAlias,
+	EntityAliasKind,
+	EntityAvatar,
+	EntityContact,
+	EntityContactKind,
+	EntityDetail,
+	EntityFrontMatter,
+	EntityProfile,
+	EntityReference,
+	EntityReferenceKind,
+	EntityReferenceRole,
+	EntityReferenceState,
+	EntityRelation,
+	EntitySummary,
+	EntityType,
+} from "./memory/entities.ts";
+export type { FaceMatchOwnerResult, FaceMatchResult, FaceMatchVerdict } from "./memory/face.ts";
 export type {
 	MemoryFileAuthor,
 	MemoryFileContent,
@@ -329,6 +396,7 @@ export type {
 	SaveProviderRequest,
 } from "./models/provider.ts";
 export type {
+	ConversationReadPush,
 	MessageNotification,
 	NotificationContent,
 	NotificationKind,
@@ -336,7 +404,7 @@ export type {
 	NotificationPreferences,
 	UpdateNotificationPreferencesRequest,
 } from "./notifications/notifications.ts";
-export { NOTIFICATION_BODY_MAX } from "./notifications/notifications.ts";
+export { CONVERSATION_READ_PUSH_TYPE, NOTIFICATION_BODY_MAX } from "./notifications/notifications.ts";
 export type {
 	InviteResponse,
 	LedgerEntry,

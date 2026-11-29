@@ -1,15 +1,42 @@
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { isDesktopShell } from "./platform.ts";
 
-export type TrayAction = "open-main" | "settings" | "check-updates" | "quit" | "dismiss";
-export type TrayMainAction = Extract<TrayAction, "settings" | "check-updates">;
+export type TrayAction =
+	| "open-main"
+	| "settings"
+	| "check-updates"
+	| "recording-start"
+	| "recording-pause"
+	| "recording-resume"
+	| "recording-stop"
+	| "quit"
+	| "dismiss";
+/** Actions the panel forwards to the main window instead of handling in the shell (FLOATING-LAYER 7.3). */
+export type TrayMainAction = Extract<
+	TrayAction,
+	"settings" | "check-updates" | "recording-start" | "recording-pause" | "recording-resume" | "recording-stop"
+>;
 export type TrayActivity = {
 	botId: string;
 	botName: string;
+	botAvatarUrl?: string | null;
 	entries: { id: string; conversationTitle: string; activity: string }[];
 }[];
 
-export type TraySnapshot = { groups: TrayActivity; unattributed: boolean };
+/**
+ * What the panel's recording card shows. `active:false` is published too, so the card can offer
+ * 「开始录音」; `null` means the window has no signed-in owner and the card is not drawn.
+ */
+export type TrayRecording = {
+	active: boolean;
+	paused: boolean;
+	elapsedMs: number;
+	/** The recorder can start now: ready, supported, no active or interrupted recording, a main Bot chat. */
+	canStart?: boolean;
+	/** The recorder supports pausing. */
+	canPause?: boolean;
+};
+export type TraySnapshot = { groups: TrayActivity; unattributed: boolean; recording?: TrayRecording | null };
 
 export function isTrayPanel() {
 	return (
@@ -24,9 +51,26 @@ async function publishTrayActivity(activity: TraySnapshot) {
 	await invoke("tray_publish_activity", { activity });
 }
 
+// The most recent recording state, merged into every publish so a connector-work update does not
+// drop the menu-bar title. `null` means no recording.
+let recordingState: TrayRecording | null = null;
+
+/**
+ * Report the recording so the menu-bar title and the panel's recording card agree. Merges into the
+ * same serial queue as connector work, so one `tray_publish_activity` call carries both. Pass an
+ * inactive state to keep the card (it then offers 「开始录音」); pass `null` when there is no owner
+ * to record for, or the frame goes away.
+ */
+export function publishTrayRecording(state: TrayRecording | null) {
+	if (!isDesktopShell()) return;
+	recordingState = state;
+	reportConnectorWork();
+}
+
 type LocalActivity = {
 	botId: string;
 	botName: string;
+	botAvatarUrl?: string | null;
 	conversationId: string;
 	conversationTitle: string;
 	activity: string;
@@ -70,7 +114,12 @@ function reportConnectorWork() {
 		}
 		let group = groups.get(row.botId);
 		if (!group) {
-			group = { botId: row.botId, botName: row.botName, entries: [] };
+			group = {
+				botId: row.botId,
+				botName: row.botName,
+				botAvatarUrl: row.botAvatarUrl ?? null,
+				entries: [],
+			};
 			groups.set(row.botId, group);
 		}
 		if (!group.entries.some((entry) => entry.id === row.conversationId)) {
@@ -85,6 +134,7 @@ function reportConnectorWork() {
 				entries: group.entries.sort((a, b) => a.id.localeCompare(b.id)),
 			})),
 		unattributed,
+		recording: recordingState,
 	};
 	pendingReport = pendingReport.then(() => publishTrayActivity(snapshot)).catch(() => {});
 }

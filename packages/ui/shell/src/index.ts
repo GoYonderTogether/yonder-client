@@ -7,6 +7,13 @@
 
 export type { AppShellProps, MeStack, ShellTab } from "./layout/app-shell.tsx";
 export { AppShell } from "./layout/app-shell.tsx";
+export type { FloatingLayerEntry } from "./layout/floating-layer.tsx";
+export {
+	FloatingLayerHost,
+	FloatingLayerProvider,
+	FloatingLayerSlot,
+	useFloatingLayer,
+} from "./layout/floating-layer.tsx";
 export { ListFrame, PageFrame } from "./layout/frames.tsx";
 export type { MobileDockProps } from "./layout/mobile-dock.tsx";
 export { MobileDock } from "./layout/mobile-dock.tsx";

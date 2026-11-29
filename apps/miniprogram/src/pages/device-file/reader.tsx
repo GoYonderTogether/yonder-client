@@ -93,6 +93,10 @@ function DeviceMedia({ file, extension }: { file: DeviceFile; extension: string 
 	useEffect(() => () => audioContext.current?.destroy(), []);
 	useEffect(() => {
 		if (!supported) return;
+		if (file.localPath) {
+			setPath(file.localPath);
+			return;
+		}
 		if (h5) {
 			const url = URL.createObjectURL(new Blob([file.bytes], { type: file.mime }));
 			setPath(url);

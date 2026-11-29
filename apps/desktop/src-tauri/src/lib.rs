@@ -29,12 +29,51 @@ mod contact_window;
 
 #[cfg(desktop)]
 mod desktop_tray;
+#[cfg(desktop)]
+mod desktop_update;
 
 #[cfg(any(target_os = "macos", windows))]
 mod external_preview;
 
 #[cfg(desktop)]
 mod connector_tools;
+/// A connector package the owner's Bot wrote for this device (20261128-people-archive 03, 03b).
+#[cfg(desktop)]
+mod custom_connector_commands;
+#[cfg(desktop)]
+mod custom_connector_paths;
+#[cfg(desktop)]
+mod custom_connector_runner;
+#[cfg(desktop)]
+mod custom_connector_store;
+#[cfg(desktop)]
+mod custom_connector_support;
+#[cfg(desktop)]
+mod custom_connectors;
+#[cfg(desktop)]
+mod desktop;
+#[cfg(desktop)]
+mod desktop_command;
+#[cfg(target_os = "macos")]
+mod desktop_macos;
+#[cfg(desktop)]
+mod desktop_time;
+#[cfg(windows)]
+mod desktop_windows;
+#[cfg(desktop)]
+mod browser;
+#[cfg(desktop)]
+mod browser_bsk;
+#[cfg(desktop)]
+mod browser_commands;
+#[cfg(desktop)]
+mod browser_limits;
+#[cfg(desktop)]
+mod browser_ops;
+#[cfg(desktop)]
+mod browser_png;
+#[cfg(windows)]
+mod browser_windows;
 #[cfg(desktop)]
 mod local_files;
 #[cfg(desktop)]
@@ -71,6 +110,10 @@ mod local_files_text;
 #[cfg(desktop)]
 mod shell;
 #[cfg(desktop)]
+mod shell_elevation;
+#[cfg(windows)]
+mod shell_elevation_windows;
+#[cfg(desktop)]
 mod shell_job;
 #[cfg(desktop)]
 mod shell_jobs;
@@ -86,6 +129,40 @@ mod shell_process_windows;
 mod shell_runner;
 #[cfg(test)]
 mod shell_test_support;
+
+// yonder-env: the runtime (Python, Node, Playwright, LibreOffice, scripts) for document artifacts.
+#[cfg(desktop)]
+mod env_archive;
+#[cfg(desktop)]
+pub mod env_cli;
+#[cfg(desktop)]
+mod env_commands;
+#[cfg(windows)]
+mod env_console;
+#[cfg(desktop)]
+mod env_deb;
+#[cfg(desktop)]
+mod env_doctor;
+#[cfg(desktop)]
+mod env_download;
+#[cfg(desktop)]
+mod env_install;
+#[cfg(desktop)]
+mod env_manifest;
+#[cfg(desktop)]
+mod env_paths;
+#[cfg(desktop)]
+mod env_progress;
+#[cfg(desktop)]
+mod env_scripts;
+#[cfg(desktop)]
+mod env_shell;
+#[cfg(desktop)]
+mod env_shims;
+#[cfg(desktop)]
+mod env_store;
+#[cfg(all(desktop, test))]
+mod env_test_support;
 
 #[cfg(target_os = "macos")]
 mod selected_note;
@@ -150,6 +227,7 @@ pub fn run() {
             desktop_tray::tray_get_activity,
             desktop_tray::tray_publish_activity,
             desktop_tray::tray_panel_action,
+            desktop_update::restore_channel_update,
             contact_window::open_add_contacts,
             contact_window::request_main_session,
             contact_window::provide_contacts_session,
@@ -162,8 +240,22 @@ pub fn run() {
             local_files::local_files_revoke,
             local_files::local_files_ready,
             local_files::local_files_execute,
-            shell::shell_execute,
+            custom_connector_commands::custom_connector_confirm,
+            custom_connector_commands::custom_connector_execute,
+            custom_connector_commands::custom_connector_cancel,
+            custom_connector_commands::custom_connector_poll,
+            custom_connector_commands::custom_connector_collect,
+            custom_connector_commands::custom_connector_ack,
+                        shell::shell_execute,
             shell::shell_cancel,
+            env_commands::env_status,
+            env_commands::env_ensure,
+            env_commands::env_repair,
+            desktop_command::desktop_execute,
+            browser_commands::browser_execute,
+            browser_commands::browser_cancel,
+            browser_commands::browser_status,
+            browser_commands::browser_install,
             provider_relay::provider_relay_bind,
             provider_relay::provider_relay_cancel,
             provider_relay::provider_relay_execute,
@@ -178,6 +270,8 @@ pub fn run() {
             device_model::device_model_cancel
         ])
         .manage(local_files_store::LocalFilesState::default())
+        .manage(custom_connector_support::CustomConnectorState::default())
+        .manage(browser_commands::BrowserState::local())
         .manage(device_model::DeviceModelState::default())
         .plugin(provider_relay::init())
         .plugin(tauri_plugin_notification::init())
@@ -221,6 +315,7 @@ pub fn run() {
                 app.manage(shell::ShellState(std::sync::Arc::new(runner)));
                 shell::resume(app.handle());
                 shell::watch(app.handle().clone());
+                env_commands::setup(app.handle());
             }
             Ok(())
         })

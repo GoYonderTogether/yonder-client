@@ -138,6 +138,13 @@ async function joinedPanel(page: Page) {
 	return panel;
 }
 
+/** Two boxes share no pixels: the capsule may sit above, below or beside the line, never on it. */
+function apart(a: Box | null, b: Box | null) {
+	if (!a || !b) return false;
+	return a.x + a.width <= b.x + 1 || b.x + b.width <= a.x + 1 || a.y + a.height <= b.y + 1 || b.y + b.height <= a.y + 1;
+}
+type Box = { x: number; y: number; width: number; height: number };
+
 const sizes = [
 	{ name: "1280", viewport: { width: 1280, height: 820 } },
 	{ name: "800", viewport: { width: 800, height: 900 } },
@@ -170,6 +177,37 @@ for (const size of sizes) {
 			await page.screenshot({ path: `${OUT}/${size.name}-end-confirm.png`, animations: "disabled", scale: "css" });
 		});
 
+		test("capsule clears the newest message", async ({ page }) => {
+			await stageScene(page, scene());
+			await page.goto(`/messages/${conversation.id}`);
+			const capsule = page.getByRole("button", { name: "展开录音" });
+			await expect(capsule).toBeVisible();
+			// The list follows the newest line while it is open; the capsule (top-right when wide, above the
+			// composer otherwise) must never cover it.
+			const newest = page.getByText("已记，第 3 页");
+			await expect(newest).toBeVisible();
+			const capsuleBox = await capsule.boundingBox();
+			const newestBox = await newest.boundingBox();
+			expect(apart(capsuleBox, newestBox)).toBe(true);
+			await page.screenshot({
+				path: `${OUT}/${size.name}-capsule-clearance.png`,
+				animations: "disabled",
+				scale: "css",
+			});
+		});
+
+		test("capsule follows to the tasks tab", async ({ page }) => {
+			await stageScene(page, scene());
+			await page.goto(`/messages/${conversation.id}`);
+			await expect(page.getByRole("button", { name: "展开录音" })).toBeVisible();
+			// The recording belongs to the account, not to the chat: another tab keeps it on screen.
+			await page.getByRole("button", { name: "任务" }).first().click();
+			await expect(page).toHaveURL(/\/tasks/);
+			await expect(page.getByRole("heading", { name: "任务", exact: true }).first()).toBeVisible();
+			await expect(page.getByRole("button", { name: "展开录音" })).toBeVisible();
+			await page.screenshot({ path: `${OUT}/${size.name}-tasks-tab.png`, animations: "disabled", scale: "css" });
+		});
+
 		test("recording device disconnected", async ({ page }) => {
 			// The primary audio device dropped: the others see the banner naming it and where the audio is.
 			await stageScene(
@@ -193,6 +231,12 @@ test.describe("iPhone 13 preview", () => {
 		const capsule = page.getByRole("button", { name: "展开录音" });
 		await expect(capsule).toBeVisible();
 		await expect(page.getByText(/Mac 正在录音/)).toBeVisible();
+		// The capsule floats above the tab bar; the newest line must stay fully above it.
+		const newest = page.getByText("已记，第 3 页");
+		await expect(newest).toBeVisible();
+		const capsuleBox = await capsule.boundingBox();
+		const newestBox = await newest.boundingBox();
+		expect(apart(capsuleBox, newestBox)).toBe(true);
 		await page.screenshot({ path: `${OUT}/iphone-join-capsule.png`, animations: "disabled", scale: "css" });
 	});
 

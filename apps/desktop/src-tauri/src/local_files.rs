@@ -100,10 +100,16 @@ pub async fn local_files_authorize(
         .ok_or("permission_denied")?;
     let caps: Capabilities =
         serde_json::from_value(config["capabilities"].clone()).map_err(|_| "permission_denied")?;
-    // `terminal` is its own capability on `computer-control` and never arrives through another
-    // connector's file tools (TOOLS-V3 §4). Anything else asking for it is refused, because no
-    // other connector has a shell and a grant must not name a capability nothing implements.
-    if caps.terminal && connector != "computer-control" {
+    // `terminal` and `browser` are their own capabilities on `computer-control` and never arrive
+    // through another connector's file tools (TOOLS-V3 §4, specs/connectors/browser.md §2). Anything
+    // else asking for them is refused, because no other connector has a shell or a browser window and
+    // a grant must not name a capability nothing implements.
+    if (caps.terminal || caps.browser) && connector != "computer-control" {
+        return Err("permission_denied".into());
+    }
+    // Desktop control is likewise its own capability on `computer-control`, never carried by another
+    // connector (desktop control design §5).
+    if caps.desktop && connector != "computer-control" {
         return Err("permission_denied".into());
     }
     if connector == "local-files" && caps.file_tools {

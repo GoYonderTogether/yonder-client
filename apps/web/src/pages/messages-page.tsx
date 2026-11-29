@@ -2,20 +2,12 @@ import {
 	agentChatStatus,
 	findPendingBotReply,
 	isTwoPartyAgentChat,
-	newestReadableMessage,
+	messageToMarkRead,
 	ownedBotFor,
 } from "@yonder/chat-model";
 import { exhaustedPools, QuotaLowBanner } from "@yonder/feature-me";
 import type { Conversation, Member } from "@yonder/protocol";
-import {
-	Button,
-	ConversationList,
-	ConversationRow,
-	EmptyState,
-	IconButton,
-	Spinner,
-	UnreadBadge,
-} from "@yonder/ui-components";
+import { Button, ConversationList, ConversationRow, EmptyState, Spinner, UnreadBadge } from "@yonder/ui-components";
 import {
 	type CachedMessage,
 	useActiveBotSubtasks,
@@ -30,14 +22,19 @@ import {
 	useSendMessage,
 } from "@yonder/ui-data";
 import { ConfirmDialog, ListFrame, MAIN_CONVERSATION, PageFrame, useShellChrome } from "@yonder/ui-shell";
-import { ArrowDown, Ellipsis, Pin, PinOff, Trash2 } from "lucide-react";
+import { ArrowDown, Mail, MailOpen, Pin, PinOff, Trash2 } from "lucide-react";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { isForeground, useForeground } from "../lib/foreground.ts";
 import { BotWaitingBubble } from "./bot-waiting-bubble.tsx";
 import { ChatActions } from "./chat-actions/index.tsx";
-import { ConversationAgentHeader } from "./conversation-agent-header.tsx";
+import {
+	ConversationAgentHeader,
+	ConversationAgentStatus,
+	type ConversationBotSettings,
+	ConversationSettingsButton,
+} from "./conversation-agent-header.tsx";
 import {
 	ConversationAvatar,
 	conversationPeer,
@@ -48,13 +45,13 @@ import { ConversationEntry } from "./conversation-row.tsx";
 import { InteractiveConversationMessages } from "./message-action-dialogs.tsx";
 import { useMessageQuoteJump } from "./use-message-quote-jump.ts";
 import { useMessageScroll } from "./use-message-scroll.ts";
-import { useReadOnChatClick } from "./use-read-on-chat-click.ts";
 import { VisitBar } from "./visit-bar.tsx";
 
 export function MessagesList({
 	current,
 	contacts,
 	onOpen,
+	acceptImageDrop = false,
 	onOpenVisits,
 	incoming = false,
 	visitsSelected = false,
@@ -62,7 +59,8 @@ export function MessagesList({
 }: {
 	current: string | null;
 	contacts?: readonly Member[] | undefined;
-	onOpen: (id: string) => void;
+	onOpen: (id: string, drop?: { conversationId: string; files: File[] }) => void;
+	acceptImageDrop?: boolean;
 	onOpenVisits?: () => void;
 	incoming?: boolean;
 	visitsSelected?: boolean;
@@ -84,12 +82,17 @@ export function MessagesList({
 		[items, mode, primary?.id],
 	);
 	const person = usePerson();
-	const { pin, remove } = useConversationListActions();
+	const { pin, remove, markRead, markUnread } = useConversationListActions();
 	const [deleting, setDeleting] = useState<{ id: string; title: string } | null>(null);
-	const busy = pin.isPending || remove.isPending;
+	const busy = pin.isPending || remove.isPending || markRead.isPending || markUnread.isPending;
 	const visits = visible?.filter((conversation) => conversation.visit?.role === "host");
 	const visitUnread = visits?.some((visit) => visit.unreadCount > 0) ? 1 : 0;
 	const label = t(incoming ? "visits.incoming" : "nav.messages");
+	const openEntry = (conversation: Conversation, files?: File[]) =>
+		onOpen(
+			conversation.id === primary?.id ? MAIN_CONVERSATION : conversation.id,
+			files ? { conversationId: conversation.id, files } : undefined,
+		);
 	const showEntry = (conversation: Conversation) => (
 		<ConversationEntry
 			key={conversation.id}
@@ -99,7 +102,6 @@ export function MessagesList({
 			bot={bot}
 			primary={primary?.id}
 			contacts={contacts}
-			mobile={mode === "mobile"}
 			locale={i18n.resolvedLanguage ?? i18n.language}
 			t={t}
 			actions={[
@@ -109,6 +111,20 @@ export function MessagesList({
 					onSelect: () => pin.mutate({ id: conversation.id, pinned: !conversation.pinned }),
 					disabled: busy,
 				},
+				conversation.unreadCount > 0
+					? {
+							label: t("messages.markRead"),
+							icon: <MailOpen />,
+							onSelect: () => markRead.mutate(conversation.id),
+							disabled: busy,
+						}
+					: {
+							label: t("messages.markUnread"),
+							icon: <Mail />,
+							onSelect: () => markUnread.mutate(conversation.id),
+							// Nothing to step back from in a chat without messages.
+							disabled: busy || !conversation.lastMessage,
+						},
 				{
 					label: t("messages.delete"),
 					icon: <Trash2 />,
@@ -124,7 +140,15 @@ export function MessagesList({
 					disabled: busy,
 				},
 			]}
-			onOpen={() => onOpen(conversation.id === primary?.id ? MAIN_CONVERSATION : conversation.id)}
+			onOpen={() => openEntry(conversation)}
+			onDropImages={
+				acceptImageDrop &&
+				conversation.kind !== "system" &&
+				!conversation.closedReason &&
+				conversation.visit?.role !== "host"
+					? (files) => openEntry(conversation, files)
+					: undefined
+			}
 		/>
 	);
 	return (
@@ -140,6 +164,11 @@ export function MessagesList({
 			{pin.isError ? (
 				<p role="alert" className="px-[var(--spacing-3)] text-caption text-[var(--color-danger)]">
 					{t("messages.pinFailed")}
+				</p>
+			) : null}
+			{markRead.isError || markUnread.isError ? (
+				<p role="alert" className="px-[var(--spacing-3)] text-caption text-[var(--color-danger)]">
+					{t("messages.markFailed")}
 				</p>
 			) : null}
 			<ConversationList label={label}>
@@ -189,6 +218,7 @@ export function ConversationPage({
 	contacts,
 	onOpenMeeting,
 	onOpenMember,
+	botSettings,
 	onOpenGroup,
 	onMention,
 	item,
@@ -200,6 +230,7 @@ export function ConversationPage({
 	contacts?: readonly Member[] | undefined;
 	onOpenMeeting?: (id: string) => void;
 	onOpenMember?: (memberId: string) => void;
+	botSettings?: ConversationBotSettings | undefined;
 	onOpenGroup?: () => void;
 	onMention?: ((memberId: string, displayName: string) => void) | undefined;
 	item?: {
@@ -212,7 +243,7 @@ export function ConversationPage({
 	const { t } = useTranslation();
 	const navigate = useNavigate();
 	const location = useLocation();
-	const { mode } = useShellChrome();
+	const { mode, desktop } = useShellChrome();
 	const openItem = onOpenMeeting ?? (item ? (id: string) => navigate(`/tasks/${encodeURIComponent(id)}`) : undefined);
 	const person = usePerson();
 	const bot = useBot();
@@ -229,7 +260,8 @@ export function ConversationPage({
 		item || conversation?.visit?.role === "visitor" ? undefined : agent?.memberId,
 	);
 	const quota = useQuota();
-	const messages = useMessages(conversationId);
+	// The frame can prefetch history before this view opens. Verify the latest history when opening an unread chat.
+	const messages = useMessages(conversationId, Boolean(item || conversation?.unreadCount));
 	const { fetchNextPage } = messages;
 	const loadEarlier = useCallback(() => void fetchNextPage({ cancelRefetch: false }), [fetchNextPage]);
 	const actions = useRunActions();
@@ -243,7 +275,7 @@ export function ConversationPage({
 				| undefined,
 		[messages.data],
 	);
-	const { bottom, viewport, showLatest, newCount, atBottom, atLatest, canReadLatest, jumpToLatest } = useMessageScroll(
+	const { bottom, showLatest, newCount, atBottom, viewUncovered, jumpToLatest } = useMessageScroll(
 		conversationId,
 		items,
 		readActive && messages.hasNextPage && !messages.isFetching && !messages.isFetchNextPageError
@@ -253,24 +285,22 @@ export function ConversationPage({
 	);
 	const jumpToQuote = useMessageQuoteJump(bottom, messages);
 	const foreground = useForeground();
-	const autoRead = foreground && atLatest && messages.isFetchedAfterMount && !messages.isFetching;
-	const canReadAutomatically = useCallback(
-		() => autoRead && isForeground() && canReadLatest(),
-		[autoRead, canReadLatest],
-	);
-	const markRead = useMarkConversationRead(
+	const canRead = useCallback(() => isForeground() && viewUncovered(), [viewUncovered]);
+	useMarkConversationRead(
 		person?.id,
 		conversationId,
-		readActive && !disconnected && person && items?.length && (item || conversation?.unreadCount)
-			? newestReadableMessage(items, person.id, {
-					agentCards: true,
-					recordingNotes: Boolean(openItem),
-					taskSessions: Boolean(openItem),
-				})
-			: undefined,
-		canReadAutomatically,
+		messageToMarkRead({
+			active: readActive && !disconnected,
+			foreground,
+			// A fetch in flight may not have the newest messages yet; marking now could read unseen ones.
+			loaded: messages.isFetchedAfterMount && !messages.isFetching,
+			unread: Boolean(item || conversation?.unreadCount),
+			personId: person?.id,
+			items,
+			support: { agentCards: true, recordingNotes: Boolean(openItem), taskSessions: Boolean(openItem) },
+		}),
+		canRead,
 	);
-	useReadOnChatClick(viewport, items?.length ? conversationId : null, markRead);
 	// The 「我」 sections are a detail layer over the tab: leaving them returns to this chat, so the
 	// tab's location travels with the push, as the frame does for its own 「我」 entries.
 	const openSection = (target: string) => navigate(target, { state: { tabLocation: location.pathname } });
@@ -300,39 +330,49 @@ export function ConversationPage({
 				? t("chat.agentStatus.typing")
 				: undefined;
 	const openPeer = peer && onOpenMember ? () => onOpenMember(peer.memberId) : undefined;
-	const openSettings = conversation.kind === "group" ? onOpenGroup : openPeer;
+	const desktopBotSettings = desktop && agent ? botSettings : undefined;
+	const openSettings = conversation.kind === "group" ? onOpenGroup : (desktopBotSettings?.toggle ?? openPeer);
+	const agentHeader =
+		agent && showAgentIdentity ? (
+			<ConversationAgentHeader
+				agent={agent}
+				conversation={conversation}
+				ownedAgent={ownedAgent}
+				title={title}
+				statusText={item ? undefined : statusText}
+				working={showReplyDots}
+				onOpen={mobileBotHeader ? openPeer : undefined}
+				inline={Boolean(item)}
+			/>
+		) : null;
 
 	return (
 		<div className="relative flex min-h-0 flex-1 flex-col">
 			<PageFrame
 				floatingHeader={floatingHeader}
 				conversationHeader
-				title={item ? item.title : agent ? null : title}
+				showDetailAction={!desktopBotSettings?.active}
+				title={
+					item ? (
+						<div className="flex min-w-0 items-center gap-[var(--spacing-2)]">
+							{agentHeader}
+							{item.title}
+						</div>
+					) : agent ? null : (
+						title
+					)
+				}
 				titleAlign={agent && !item ? "center" : "start"}
 				afterTopBar={
-					agent && showAgentIdentity ? (
-						<ConversationAgentHeader
-							agent={agent}
-							conversation={conversation}
-							ownedAgent={ownedAgent}
-							title={title}
-							statusText={statusText}
-							onOpen={mobileBotHeader ? openPeer : undefined}
-						/>
-					) : null
+					item
+						? agentHeader && !showReplyDots && statusText && <ConversationAgentStatus text={statusText} />
+						: agentHeader
 				}
 				action={
 					item ? (
 						item.action
 					) : openSettings ? (
-						<IconButton
-							aria-label={t("chat.settings")}
-							aria-haspopup="dialog"
-							title={t("chat.settings")}
-							onClick={openSettings}
-						>
-							<Ellipsis size={20} aria-hidden="true" />
-						</IconButton>
+						<ConversationSettingsButton onOpen={openSettings} botSettings={desktopBotSettings} />
 					) : undefined
 				}
 				width="full"
@@ -434,7 +474,7 @@ export function ConversationPage({
 				) : null}
 			</PageFrame>
 			{showLatest || (items?.length && conversation.unreadCount > 0 && !atBottom) ? (
-				<div className="absolute inset-x-0 bottom-[calc(var(--native-dock-height,0px)_+_var(--spacing-4))] flex justify-center pointer-events-none">
+				<div className="absolute inset-x-0 bottom-[calc(var(--native-dock-height,0px)_+_var(--floating-status-height,0px)_+_var(--spacing-4))] flex justify-center pointer-events-none">
 					<Button
 						data-chat-jump-latest
 						{...(newCount > 0 ? {} : { "aria-label": t("chat.jumpToLatest") })}

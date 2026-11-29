@@ -1,5 +1,5 @@
 import { splitTextAttachment } from "@yonder/chat-model";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { decodeAttachmentText } from "../lib/attachment-text.ts";
 import { MessageContent } from "../pages/message-content.tsx";
 import type { PreviewFile } from "./file-kind.ts";
@@ -12,8 +12,6 @@ export function TextPreview({ file, kind }: { file: PreviewFile; kind: "text" | 
 	const [partial, setPartial] = useState(false);
 	const [error, setError] = useState(false);
 	const [visiblePages, setVisiblePages] = useState(1);
-	const scroll = useRef<HTMLDivElement>(null);
-	const nextPage = useRef<HTMLDivElement>(null);
 	useEffect(() => {
 		let active = true;
 		const controller = new AbortController();
@@ -42,41 +40,58 @@ export function TextPreview({ file, kind }: { file: PreviewFile; kind: "text" | 
 		};
 	}, [file.blob, kind]);
 	const pages = useMemo(() => (text && kind !== "markdown" ? splitTextAttachment(text) : []), [kind, text]);
+	return (
+		<TextPreviewViewport
+			onReachEnd={visiblePages < pages.length ? () => setVisiblePages((count) => count + 1) : undefined}
+		>
+			{partial ? <p role="status">{t("partial")}</p> : null}
+			{error ? (
+				<p className="attachment-reader-notice" role="status">
+					{t("failed")}
+				</p>
+			) : text === undefined ? (
+				<p role="status" className="attachment-reader-notice">
+					{t("loading")}
+				</p>
+			) : kind === "markdown" ? (
+				<article className="attachment-document-content">
+					<MessageContent body={text} />
+				</article>
+			) : (
+				<pre className="attachment-text-content">{pages.slice(0, visiblePages)}</pre>
+			)}
+		</TextPreviewViewport>
+	);
+}
+
+/** The text reader requests more only when pending content nears its scroll viewport. */
+export function TextPreviewViewport({
+	children,
+	onReachEnd,
+}: {
+	children: ReactNode;
+	onReachEnd?: (() => void) | undefined;
+}) {
+	const scroll = useRef<HTMLDivElement>(null);
+	const nextPage = useRef<HTMLDivElement>(null);
 	useEffect(() => {
 		const root = scroll.current;
 		const target = nextPage.current;
-		if (!root || !target || visiblePages >= pages.length) return;
+		if (!root || !target || !onReachEnd) return;
 		const observer = new IntersectionObserver(
 			(entries) => {
-				if (entries.some((entry) => entry.isIntersecting)) {
-					setVisiblePages((count) => Math.min(count + 1, pages.length));
-				}
+				if (entries.some((entry) => entry.isIntersecting)) onReachEnd();
 			},
 			{ root, rootMargin: "512px 0px" },
 		);
 		observer.observe(target);
 		return () => observer.disconnect();
-	}, [pages, visiblePages]);
+	}, [onReachEnd]);
 	return (
 		<div className="attachment-text-reader">
 			<div ref={scroll} className="attachment-document-scroll">
-				{partial ? <p role="status">{t("partial")}</p> : null}
-				{error ? (
-					<p className="attachment-reader-notice" role="status">
-						{t("failed")}
-					</p>
-				) : text === undefined ? (
-					<p role="status" className="attachment-reader-notice">
-						{t("loading")}
-					</p>
-				) : kind === "markdown" ? (
-					<article className="attachment-document-content">
-						<MessageContent body={text} />
-					</article>
-				) : (
-					<pre className="attachment-text-content">{pages.slice(0, visiblePages)}</pre>
-				)}
-				{visiblePages < pages.length ? <div ref={nextPage} aria-hidden="true" /> : null}
+				{children}
+				{onReachEnd ? <div ref={nextPage} aria-hidden="true" /> : null}
 			</div>
 		</div>
 	);

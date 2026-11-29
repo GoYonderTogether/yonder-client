@@ -1,4 +1,5 @@
 import { Button } from "@yonder/ui-components";
+import { Info, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useShellChrome } from "../layout/shell-context.tsx";
@@ -12,16 +13,20 @@ export interface ConfirmDialogProps {
 	confirmLabel: string;
 	cancelLabel: string;
 	closeLabel: string;
-	backLabel: string;
+	/** Kept in the props so every caller has one shape; an alert has no header row, so there is no back control. */
+	backLabel?: string;
 	onConfirm: () => void;
 	onCancel: () => void;
+	/** `danger` commits something that cannot be undone; `primary` is an ordinary yes (restart, continue). */
+	tone?: "danger" | "primary";
 	busy?: boolean | undefined;
 	error?: string | null | undefined;
 }
 
 /**
- * Every destructive or hard-to-undo action asks here first (docs/settings-forms.md): a centred
- * dialog on a desktop and a page on a phone, from the shell's own overlay, never an inline card.
+ * Every destructive or hard-to-undo action asks here first (docs/settings-forms.md): one question,
+ * not a form. A centred alert card on a desktop and a bottom sheet on a phone: an icon circle, the
+ * question, one line of consequence, then two equal buttons; no header row, no X, no lines.
  */
 export function ConfirmDialog({
 	open,
@@ -30,37 +35,50 @@ export function ConfirmDialog({
 	confirmLabel,
 	cancelLabel,
 	closeLabel,
-	backLabel,
 	onConfirm,
 	onCancel,
+	tone = "danger",
 	busy = false,
 	error,
 }: ConfirmDialogProps) {
 	const { mode } = useShellChrome();
+	const danger = tone === "danger";
+	const Icon = danger ? TriangleAlert : Info;
 	return (
 		<Overlay
 			open={open}
 			onClose={onCancel}
 			title={title}
 			mode={mode}
-			size="small"
+			size="alert"
 			closeLabel={closeLabel}
-			mobileBackLabel={backLabel}
+			mobilePresentation="sheet"
 			footer={
-				<>
-					<Button onClick={onCancel} disabled={busy}>
+				<div className="grid w-full grid-cols-2 gap-[var(--spacing-3)]">
+					<Button variant="secondary" pill onClick={onCancel} disabled={busy}>
 						{cancelLabel}
 					</Button>
-					<Button variant="danger" onClick={onConfirm} loading={busy}>
+					<Button variant={danger ? "destructive" : "primary"} pill onClick={onConfirm} loading={busy}>
 						{confirmLabel}
 					</Button>
-				</>
+				</div>
 			}
 		>
-			<div className="flex flex-col gap-[var(--spacing-5)] p-[var(--spacing-5)] [overflow-wrap:anywhere]">
-				<div className="text-body text-[var(--color-text-secondary)]">{body}</div>
+			<div className="flex flex-col items-center p-[var(--spacing-5)] text-center [overflow-wrap:anywhere]">
+				<span
+					aria-hidden="true"
+					className={
+						danger
+							? "flex size-[var(--control-lg)] shrink-0 items-center justify-center rounded-[var(--radius-full)] bg-[var(--color-danger-subtle)] text-[var(--color-danger)]"
+							: "flex size-[var(--control-lg)] shrink-0 items-center justify-center rounded-[var(--radius-full)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]"
+					}
+				>
+					<Icon className="size-[var(--icon-lg)]" />
+				</span>
+				<p className="mt-[var(--spacing-4)] text-h3 font-semibold text-[var(--color-text-primary)]">{title}</p>
+				<p className="mt-[var(--spacing-1)] text-body text-[var(--color-text-secondary)]">{body}</p>
 				{error ? (
-					<p role="alert" className="text-caption text-[var(--color-danger)]">
+					<p role="alert" className="mt-[var(--spacing-3)] text-caption text-[var(--color-danger)]">
 						{error}
 					</p>
 				) : null}

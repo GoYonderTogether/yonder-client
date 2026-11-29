@@ -198,6 +198,54 @@ test("drag shields the right pane, collapses past 82%, and can restore without r
 	expect(screen.getByRole("textbox", { name: "Draft" })).toBe(input);
 });
 
+test("the floating status container is the one measured into --floating-status-height", () => {
+	vi.stubGlobal(
+		"ResizeObserver",
+		class {
+			observe() {}
+			disconnect() {}
+		},
+	);
+	vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 1280, height: 0 } as DOMRect);
+	const props = {
+		tab: {
+			current: "messages" as const,
+			onSelect: vi.fn(),
+			labels: { messages: "Messages", tasks: "Tasks", memory: "Memory", contacts: "Contacts" },
+			ariaLabel: "Tabs",
+		},
+		renderAvatar: () => null,
+		personName: "Name",
+		meLabel: "Me",
+		settingsLabel: "Settings",
+		onOpenMe: vi.fn(),
+		meOpen: false,
+		onBack: vi.fn(),
+		backLabel: "Back",
+		detailOpen: true,
+		composer: null,
+		titlebarInset: false,
+		brand: null,
+		labels: { showList: "Show list", hideList: "Hide list", resizeList: "Resize list" },
+		locationKey: "/messages",
+		list: <span>list</span>,
+		content: <span data-testid="page-content">content</span>,
+	};
+	const { rerender } = render(<AppShell {...props} status={<span>Recording</span>} />);
+	const modeRoot = document.querySelector<HTMLElement>("[data-layout-mode]");
+	const floating = document.querySelector<HTMLElement>("[data-floating-status]");
+	expect(floating).not.toBeNull();
+	// `useChromeSize` writes the variable to the measured element's parent. That parent must be an
+	// ancestor of the page content the message list lives in, so `messages-page` inherits the height
+	// and its jump-to-latest button and scroll padding can read `--floating-status-height`.
+	const floatingParent = floating?.parentElement;
+	expect(modeRoot?.contains(floatingParent ?? null)).toBe(true);
+	expect(floatingParent?.contains(screen.getByTestId("page-content"))).toBe(true);
+	expect(screen.getByText("Recording")).toBeInTheDocument();
+	rerender(<AppShell {...props} status={null} />);
+	expect(document.querySelector("[data-floating-status]")).toBeNull();
+});
+
 test("a departing Me child stops consuming Escape before its animation finishes", () => {
 	vi.stubGlobal(
 		"ResizeObserver",

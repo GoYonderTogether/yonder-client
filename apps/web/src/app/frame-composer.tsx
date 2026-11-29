@@ -29,7 +29,6 @@ export function FrameComposer({
 	skills,
 	contacts,
 	bot,
-	mobileBot,
 	tab,
 	personId,
 	taskSelection,
@@ -53,7 +52,6 @@ export function FrameComposer({
 	skills: readonly SkillSummary[] | undefined;
 	contacts: readonly Member[] | undefined;
 	bot: Member | undefined;
-	mobileBot: boolean;
 	tab: string;
 	personId: string | undefined;
 	taskSelection: string | null;
@@ -71,6 +69,7 @@ export function FrameComposer({
 			draft={draft.text}
 			onDraftChange={draft.setText}
 			readOnly={!draft.loaded}
+			editorRef={chat.editorRef}
 			files={draft.files}
 			quotaOwnerId={personId}
 			onFiles={draft.addFiles}
@@ -80,7 +79,7 @@ export function FrameComposer({
 			onOriginalFileChange={draft.toggleOriginal}
 			scope={`${personId}:${chat.scope}`}
 			mobilePicker={mobilePicker}
-			onAttachmentPanelChange={mobileBot && drawerOpen ? onAttachmentPanelChange : undefined}
+			onAttachmentPanelChange={onAttachmentPanelChange}
 			onMeeting={onMeeting}
 			error={draft.error || chat.directAttachments.error}
 			disabled={chat.blocked || (taskSelection === "new" && disconnected)}

@@ -94,7 +94,7 @@ async function prepareMacPermissions(page: Page) {
 test("Mac first login reaches the app without requesting broad permissions", async ({ page }) => {
 	await prepareMacPermissions(page);
 	await page.goto("/me/devices");
-	await expect(page.getByRole("button", { name: "管理权限" })).toBeVisible();
+	await expect(page.getByRole("button", { name: "系统授权与环境" })).toBeVisible();
 	await expect(page.getByRole("heading", { name: "设置这台电脑" })).toHaveCount(0);
 	expect(await page.evaluate(() => (window as unknown as { permissionCommands: string[] }).permissionCommands)).toEqual(
 		[],
@@ -104,14 +104,15 @@ test("Mac first login reaches the app without requesting broad permissions", asy
 test("Mac device management uses OS settings and asks for microphone access on demand", async ({ page }, info) => {
 	await prepareMacPermissions(page);
 	await page.goto("/me/devices");
-	const manage = page.getByRole("button", { name: "管理权限" });
+	const manage = page.getByRole("button", { name: "系统授权与环境" });
 	await expect(manage).toHaveCount(1);
 	await manage.click();
-	const modal = page.getByRole("dialog", { name: "管理权限" });
-	await expect(modal.getByText(/完全磁盘访问|辅助功能/)).toHaveCount(0);
+	const modal = page.getByRole("dialog", { name: "系统授权与环境" });
+	await expect(modal.getByText(/辅助功能/)).toHaveCount(0);
+	await expect(modal.getByText(/完全磁盘访问/)).toBeVisible();
 	await expect(modal.getByRole("button", { name: "允许麦克风" })).toBeVisible();
 	await expect(modal.getByText("未允许")).toBeVisible();
-	await modal.getByRole("button", { name: "打开系统设置" }).click();
+	await modal.getByRole("button", { name: "打开系统设置", exact: true }).click();
 	await expect
 		.poll(() => page.evaluate(() => (window as unknown as { settingsOpened: unknown[] }).settingsOpened))
 		.toEqual(["notifications"]);

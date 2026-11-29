@@ -37,6 +37,15 @@ export const connectorMessagesEn = {
 	requestDevicesTitle: "Choose a device",
 	requestDevice: "Device: {{device}}",
 	requestDeviceOffline: "The target device is offline. Open Yonder on that computer and try again.",
+	requestCustomTitle: "{{name}} on {{device}}",
+	requestCustomDetail: "{{reason}} — a connector the Bot wrote for this device. Confirm it on that computer.",
+	requestCustomTools: "What it can do",
+	requestCustomToolQuery: "Reads {{name}}",
+	requestCustomToolAct: "Changes {{name}}",
+	requestCustomEvents: "It also reports events the Owner can find in the timeline.",
+	requestCustomConfirmOnDevice: "On {{device}}",
+	requestCustomChanged: "The connector's files changed since this card was written. Ask the Bot to propose it again.",
+	requestCustomEntry: "Entry file hash",
 	connect: "Connect",
 	sheet: {
 		authorize: "Authorize",
@@ -50,6 +59,20 @@ export const connectorMessagesEn = {
 		deviceConnected: "Connected",
 		deviceUnconnected: "Not connected",
 		deviceWaiting: "Not ready",
+		connectNow: "Connect",
+		retry: "Retry",
+		cancelWaiting: "Cancel",
+		waitingAuth: "Waiting for authorization…",
+		waitingTimeout: "Still not authorized. Confirm on that device, or cancel and try again.",
+		deviceOffline: "This device dropped offline, so the connection is unavailable.",
+		closeAll: "Close on all devices",
+		closeAllTitle: "Close the connection on all devices",
+		closeAllBody:
+			"This revokes the connector on every device and your Bot can no longer use it. You will need to connect each device again.",
+		closeAllConfirm: "Close all",
+		closeAllFailed: "Could not close everywhere. Try again.",
+		tryOffline: "No connected device is online, so you cannot try it yet.",
+		tryOn: "Try it · {{device}}",
 	},
 	connected: "Connected",
 	connectedOffline: "Connected · Device offline",
@@ -111,6 +134,21 @@ export const connectorMessagesEn = {
 		trial: "Tell me what you can help with through the terminal on “{{device}}” only. Do not run any commands.",
 		scope:
 			"Your Bot can run any command on this device as your system user, including deleting files and using the network. After you allow it, no command asks again until you revoke it.",
+	},
+	desktop: {
+		name: "Desktop control",
+		description: "Your Bot can see the screen and operate the mouse and keyboard.",
+		trial:
+			"Tell me what you can help with through desktop control on “{{device}}” only. Do not touch the screen, mouse, or keyboard.",
+		scope:
+			"Your Bot can see this device's screen and operate the mouse and keyboard. It works in the background by default without taking window focus; it only uses the foreground (moving the real cursor) when needed, and each run's steps note when it did. After you allow it, no action asks again until you revoke it.",
+	},
+	browser: {
+		name: "Browser control",
+		description: "Your Bot can open pages, click and type in your browser.",
+		install: "Install browser control",
+		installing: "Installing…",
+		installFailed: "Could not install browser control. Try again, or install it from a terminal.",
 	},
 	appleCalendar: {
 		iosPermissionDenied:

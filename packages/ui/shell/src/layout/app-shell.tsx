@@ -12,6 +12,7 @@ import { LIST_PANE_MIN } from "../responsive/layout-mode.ts";
 import { useKeyboardDismiss } from "../responsive/use-keyboard-dismiss.ts";
 import { useLayoutMode } from "../responsive/use-layout-mode.ts";
 import { useVisualViewport } from "../responsive/use-visual-viewport.ts";
+import { FloatingLayerHost, FloatingLayerProvider, FloatingLayerSlot } from "./floating-layer.tsx";
 import { workspaceCardInset, workspaceCardSurface } from "./frames.tsx";
 import { MeLayers } from "./me-layers.tsx";
 import type { MobileDockProps } from "./mobile-dock.tsx";
@@ -76,8 +77,19 @@ const DETAIL_WIDTH = 400;
 const DETAIL_MIN = 300;
 const WORKSPACE_MIN = 360;
 
-/** Host chrome stays stable while the same list and detail surfaces reflow into covering layers. */
-export function AppShell({
+/**
+ * Host chrome stays stable while the same list and detail surfaces reflow into covering layers.
+ * The floating-layer registry wraps the body from outside so the body's layout code is untouched.
+ */
+export function AppShell(props: AppShellProps) {
+	return (
+		<FloatingLayerProvider>
+			<AppShellBody {...props} />
+		</FloatingLayerProvider>
+	);
+}
+
+function AppShellBody({
 	tab,
 	renderAvatar,
 	personName,
@@ -114,12 +126,14 @@ export function AppShell({
 	const mainBotOpen = phone && Boolean(tab.mobileBot?.active);
 	const [dockHeight, setDockHeight] = useState(0);
 	const nativeComposer = useChromeSize("--native-dock-height", !phone && Boolean(composer), setDockHeight);
+	// The floating layer is measured into a variable so the message list and the jump-to-latest
+	// button can leave room for it. `useChromeSize` writes to the measured element's parent, the
+	// content row that holds every page. On a wide window the layer sits in the header row, so
+	// nothing at the bottom needs to make room and the variable is left unset.
+	const floatingLayer = useChromeSize("--floating-status-height", !wide, undefined, true);
 	const covering = !wide && detailOpen;
 	const sideOpen = Boolean(side?.expanded);
-	const activePage = side?.tabs.find((tab) => tab.key === side.active)?.pages.at(-1);
-	const sideCoverRequested = Boolean(activePage?.cover);
-	const inlineSide =
-		desktop && !sideCoverRequested && pane.available >= DETAIL_MIN + WORKSPACE_MIN && (!meOpen || wide);
+	const inlineSide = desktop && pane.available >= DETAIL_MIN + WORKSPACE_MIN && (!meOpen || wide);
 	const sideCover = sideOpen && !inlineSide;
 	const [preferredSideWidth, setSideWidth] = useState(DETAIL_WIDTH);
 	const [sideDragging, setSideDragging] = useState(false);
@@ -137,6 +151,9 @@ export function AppShell({
 			? "var(--native-root-dock-height, 0px)"
 			: dockHeight
 		: `calc(${dockHeight}px + var(--spacing-4))`;
+	const floatingBottom = overDock
+		? String(statusBottom)
+		: "calc(var(--dock-bottom-inset, var(--safe-area-bottom, env(safe-area-inset-bottom))) + var(--spacing-2))";
 	useKeyboardDismiss(container, keyboard);
 	useEffect(() => onModeChange?.(mode), [mode, onModeChange]);
 	useEffect(() => onSideCoverChange?.(sideCover), [onSideCoverChange, sideCover]);
@@ -246,6 +263,7 @@ export function AppShell({
 			className="relative h-[var(--app-height,100dvh)] w-full overflow-hidden"
 			style={{ top: "var(--app-offset-top, 0px)" }}
 		>
+			{status ? <FloatingLayerSlot id="status" priority={0} content={status} collapsed={null} /> : null}
 			<div className={cn("yonder-chrome relative flex h-full w-full", phone && "flex-col")}>
 				{!phone ? (
 					<div
@@ -355,20 +373,7 @@ export function AppShell({
 								className="absolute inset-0 z-30 cursor-col-resize bg-transparent"
 							/>
 						) : null}
-						{status ? (
-							<div
-								data-floating-status
-								className="pointer-events-none absolute inset-x-0 z-40 px-[var(--spacing-3)]"
-								style={{
-									insetInlineStart: overDock && wide && list && !foldedList ? pane.width : 0,
-									bottom: overDock
-										? statusBottom
-										: "calc(var(--dock-bottom-inset, var(--safe-area-bottom, env(safe-area-inset-bottom))) + var(--spacing-2))",
-								}}
-							>
-								{status}
-							</div>
-						) : null}
+						<FloatingLayerHost wide={wide} bottom={floatingBottom} containerRef={floatingLayer} />
 					</div>
 					{side ? (
 						<div

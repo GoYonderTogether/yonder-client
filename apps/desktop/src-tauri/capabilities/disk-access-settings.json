@@ -1,0 +1,13 @@
+{
+	"$schema": "../gen/schemas/desktop-schema.json",
+	"identifier": "disk-access-settings",
+	"description": "The main macOS window opens the Full Disk Access pane of System Settings from the system access form.",
+	"windows": ["main"],
+	"platforms": ["macOS"],
+	"permissions": [
+		{
+			"identifier": "opener:allow-open-url",
+			"allow": [{ "url": "x-apple.systempreferences:com.apple.preference.security[?]Privacy_AllFiles" }]
+		}
+	]
+}

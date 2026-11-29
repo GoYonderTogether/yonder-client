@@ -1,12 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import {
-	appendedSince,
-	isAtEnd,
-	isLatestAway,
-	isOwnMessage,
-	READ_END_DISTANCE,
-	type ScrollItem,
-} from "./message-scroll-rules.ts";
+import { appendedSince, isAtEnd, isLatestAway, isOwnMessage, type ScrollItem } from "./message-scroll-rules.ts";
 
 function dockSize(scroll: HTMLElement) {
 	const preset = scroll.closest("[data-shell-frame]")?.parentElement?.nextElementSibling;
@@ -59,11 +52,10 @@ export function useMessageScroll(
 			? message.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop
 			: undefined;
 	}, []);
-	const canReadLatest = useCallback(() => {
+	/** Reading no longer depends on the scroll position, only on the chat not being covered by another view. */
+	const viewUncovered = useCallback(() => {
 		const scroll = viewport();
-		return Boolean(
-			scroll && isAtEnd(scroll, READ_END_DISTANCE) && !scroll.closest("[inert], [hidden], [aria-hidden=true]"),
-		);
+		return Boolean(scroll && !scroll.closest("[inert], [hidden], [aria-hidden=true]"));
 	}, [viewport]);
 	const measure = useCallback((scroll: HTMLElement) => {
 		setAtLatest(isAtEnd(scroll));
@@ -263,7 +255,7 @@ export function useMessageScroll(
 		newCount,
 		atBottom: atLatest,
 		atLatest: atLatest && endVisible,
-		canReadLatest,
+		viewUncovered,
 		jumpToLatest,
 	};
 }

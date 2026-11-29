@@ -3,10 +3,12 @@
  * The overlay is layer three, so its test lives here: it is a modal on a wide viewport, a sheet on
  * a narrow one, and every exit (Esc, the close button, a click outside) goes through one callback.
  */
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { ShellProvider } from "../layout/shell-context.tsx";
 import { useDismiss } from "../navigation/use-dismiss.ts";
+import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { Overlay } from "./overlay.tsx";
 
 const motionPreference = vi.hoisted(() => ({ reduced: false }));
@@ -106,11 +108,44 @@ test("footer stays outside the modal's scroll body and participates in its focus
 	const body = screen.getByRole("textbox", { name: "Name" }).closest("[data-overlay-body]");
 	const footer = last.closest("[data-overlay-footer]");
 	expect(body?.nextElementSibling).toBe(footer);
+	expect(footer).not.toHaveClass("border-t");
 	last.focus();
 	fireEvent.keyDown(last, { key: "Tab" });
 	expect(first).toHaveFocus();
 	fireEvent.keyDown(first, { key: "Tab", shiftKey: true });
 	expect(last).toHaveFocus();
+});
+
+describe("alert overlay", () => {
+	test("has no header row and no close button, but keeps its accessible name", () => {
+		const onClose = vi.fn();
+		render(
+			<Overlay open onClose={onClose} title="Delete the report?" mode="wide" size="alert">
+				<p>content</p>
+			</Overlay>,
+		);
+		const dialog = screen.getByRole("dialog", { name: "Delete the report?" });
+		expect(dialog.querySelector("[data-frame-header]")).toBeNull();
+		expect(within(dialog).queryByRole("button", { name: "close" })).not.toBeInTheDocument();
+		const heading = dialog.querySelector("h2");
+		expect(heading).toHaveClass("sr-only");
+		expect(heading).toHaveTextContent("Delete the report?");
+	});
+
+	test("keeps every exit: Escape, the backdrop, the system back", () => {
+		const onClose = vi.fn();
+		render(
+			<Overlay open onClose={onClose} title="Delete the report?" mode="wide" size="alert">
+				<p>content</p>
+			</Overlay>,
+		);
+		act(() => {
+			fireEvent.keyDown(window, { key: "Escape" });
+		});
+		expect(onClose).toHaveBeenCalledTimes(1);
+		fireEvent.click(document.body.querySelector("[data-overlay-backdrop]") as HTMLElement);
+		expect(onClose).toHaveBeenCalledTimes(2);
+	});
 });
 
 test("mobile contact navigation exposes a back control without changing desktop close", () => {
@@ -207,4 +242,66 @@ test("the scrim leaves the instant the overlay is asked to close, before the pan
 	fireEvent.keyDown(window, { key: "Escape" });
 	expect(document.querySelector("[data-overlay-backdrop]")).not.toBeInTheDocument();
 	await waitFor(() => expect(document.querySelector('[role="dialog"]')).not.toBeInTheDocument());
+});
+
+describe("ConfirmDialog", () => {
+	const base = {
+		open: true,
+		title: "Delete the report?",
+		body: "Deleted reports cannot be recovered.",
+		confirmLabel: "Delete",
+		cancelLabel: "Cancel",
+		closeLabel: "close",
+		backLabel: "Back",
+		onConfirm: () => {},
+		onCancel: () => {},
+	};
+
+	test("danger is the default: alert icon circle and a solid destructive confirm", () => {
+		render(<ConfirmDialog {...base} />);
+		const dialog = screen.getByRole("dialog", { name: "Delete the report?" });
+		expect(dialog.querySelector(".lucide-triangle-exclamation-point")).not.toBeNull();
+		expect(dialog.querySelector("[data-overlay-footer] button:last-child")).toHaveClass("bg-[var(--color-danger)]");
+		expect(screen.getByRole("button", { name: "Cancel" })).toHaveClass("bg-[var(--color-bg-subtle)]");
+	});
+
+	test("primary tone swaps the icon and the confirm to the accent", () => {
+		render(<ConfirmDialog {...base} tone="primary" confirmLabel="Restart" />);
+		const dialog = screen.getByRole("dialog", { name: "Delete the report?" });
+		expect(dialog.querySelector(".lucide-info")).not.toBeNull();
+		expect(dialog.querySelector("[data-overlay-footer] button:last-child")).toHaveClass("bg-[var(--color-accent)]");
+	});
+
+	test("has two equal buttons, cancel on the left, and no header or X", () => {
+		render(<ConfirmDialog {...base} />);
+		const dialog = screen.getByRole("dialog", { name: "Delete the report?" });
+		const footer = dialog.querySelector("[data-overlay-footer]") as HTMLElement;
+		expect(footer.querySelector("[class*='grid-cols-2']")).not.toBeNull();
+		expect(dialog.querySelector("[data-frame-header]")).toBeNull();
+		expect(within(dialog).queryByRole("button", { name: "close" })).not.toBeInTheDocument();
+	});
+
+	test("a phone opens it as a bottom sheet", () => {
+		render(
+			<ShellProvider value={{ mode: "mobile", left: null, meOpen: false }}>
+				<ConfirmDialog {...base} />
+			</ShellProvider>,
+		);
+		const dialog = screen.getByRole("dialog", { name: "Delete the report?" });
+		expect(dialog).toHaveAttribute("data-page-side", "bottom");
+		expect(dialog.querySelector("[data-sheet-handle]")).not.toBeNull();
+	});
+
+	test("Escape still closes the phone sheet", () => {
+		const onCancel = vi.fn();
+		render(
+			<ShellProvider value={{ mode: "mobile", left: null, meOpen: false }}>
+				<ConfirmDialog {...base} onCancel={onCancel} />
+			</ShellProvider>,
+		);
+		act(() => {
+			fireEvent.keyDown(window, { key: "Escape" });
+		});
+		expect(onCancel).toHaveBeenCalledTimes(1);
+	});
 });

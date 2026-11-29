@@ -11,6 +11,27 @@ import type {
 } from "@yonder/protocol";
 import type { ApiClient } from "./client.ts";
 
+export const ATTACHMENT_MAX_BYTES = 50 * 1024 * 1024;
+
+export interface StorageQuota {
+	attachments: { limitBytes: number; usedBytes: number };
+	meetings: { limitBytes: number; usedBytes: number };
+	maxAttachmentBytes: number;
+}
+
+export function fetchStorageQuota(client: ApiClient, signal?: AbortSignal): Promise<StorageQuota> {
+	return client.request("/v1/storage/quota", signal ? { signal } : undefined);
+}
+
+export function formatStorageBytes(bytes: number, locale: string): string {
+	const whole = Math.max(0, bytes);
+	const mib = 1024 * 1024;
+	const value = whole / mib;
+	const measure = value >= 1024 ? { amount: value / 1024, unit: "GiB" } : { amount: value, unit: "MiB" };
+	const formatted = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(measure.amount);
+	return `${formatted} ${measure.unit}`;
+}
+
 export interface UsageRunFilter {
 	pool?: QuotaPool;
 	purpose?: UsagePurpose;
@@ -29,6 +50,8 @@ function query(params: Record<string, string | undefined>): string {
 /** Quota, the published catalog, the ledger and usage. */
 export function quotaEndpoints(client: ApiClient) {
 	return {
+		getStorageQuota: (signal?: AbortSignal) => fetchStorageQuota(client, signal),
+
 		quota(): Promise<QuotaResponse> {
 			return client.request("/v1/quota");
 		},

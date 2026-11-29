@@ -36,6 +36,8 @@ export function useChat(id: string) {
 	});
 	const [conversation, setConversation] = useState<Conversation>();
 	const [loading, setLoading] = useState(true);
+	/** The latest page came from the server since this chat opened; a cached page may lack newer messages. */
+	const [synced, setSynced] = useState(false);
 	const [error, setError] = useState("");
 	/** A send refused because the group is closed; a real error, never a Bot line. */
 	const [closedError, setClosedError] = useState("");
@@ -95,6 +97,7 @@ export function useChat(id: string) {
 		setOlderError(false);
 		setConversation(undefined);
 		setLoading(true);
+		setSynced(false);
 		setError("");
 		setClosedError("");
 		setVisitError("");
@@ -186,6 +189,7 @@ export function useChat(id: string) {
 						}
 					}
 					applyPage(page);
+					if (!older) setSynced(true);
 					if (writeKey) writeSnapshot(writeKey, page);
 					return true;
 				} catch (cause) {
@@ -399,6 +403,7 @@ export function useChat(id: string) {
 		messages: status === "signed-in" && messagesOwner.current === outboxKey ? messages : [],
 		conversation: messagesOwner.current === outboxKey ? conversation : undefined,
 		loading: messagesOwner.current === outboxKey ? loading : true,
+		synced: messagesOwner.current === outboxKey && synced,
 		error: messagesOwner.current === outboxKey ? error : "",
 		closedError: messagesOwner.current === outboxKey ? closedError : "",
 		visitError: messagesOwner.current === outboxKey ? visitError : "",

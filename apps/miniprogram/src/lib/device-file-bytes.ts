@@ -1,5 +1,11 @@
 import sha256 from "node-forge/lib/sha256.js";
 
+export function deviceTextDigest(text: string) {
+	const hash = sha256.create();
+	hash.update(text, "utf8");
+	return hash.digest().toHex();
+}
+
 export function verifyDeviceFile(bytes: ArrayBuffer, expected: string): boolean {
 	if (!/^[a-f0-9]{64}$/.test(expected)) return false;
 	const view = new Uint8Array(bytes);
@@ -37,4 +43,5 @@ export interface DeviceFile {
 	mime: string;
 	sha256: string;
 	bytes: ArrayBuffer;
+	localPath?: string;
 }

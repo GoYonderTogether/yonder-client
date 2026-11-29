@@ -186,6 +186,11 @@ export interface Conversation {
 		recordingNote?: true;
 	} | null;
 	unreadCount: number;
+	/**
+	 * True while the viewer has an unread message that names them (`mentionedMemberIds`). A muted
+	 * conversation shows this instead of a number; it is absent, not false, when there is none.
+	 */
+	unreadMention?: true;
 	muted?: boolean;
 	pinned: boolean;
 	/** A viewer removed this row from Messages, while the conversation remains accessible. */
@@ -225,6 +230,11 @@ export interface Message {
 	connectorRequestId?: string;
 	/** An owner-only Agent card, loaded separately. */
 	cardId?: string;
+	/**
+	 * A member's namecard shared into this chat. Only the handle is stored: the card is read again
+	 * for each viewer, so a closed switch or an edited card applies to messages already sent.
+	 */
+	memberCard?: { handle: string };
 	reaction?: string;
 	outwardRequest?: import("./outward.ts").OutwardRequestCard;
 	channelAttemptId?: string;

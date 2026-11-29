@@ -52,10 +52,9 @@ export function meetingEndpoints(client: ApiClient) {
 			clipId: string,
 			body: CommitLiveMeetingClipRequest,
 		): Promise<CommitLiveMeetingClipResponse> {
-			return client.request(
-				`/v1/meetings/${encodeURIComponent(id)}/live/clips/${encodeURIComponent(clipId)}/commit`,
-				{ body },
-			);
+			return client.request(`/v1/meetings/${encodeURIComponent(id)}/live/clips/${encodeURIComponent(clipId)}/commit`, {
+				body,
+			});
 		},
 		startLiveMeeting(body: StartLiveMeetingRequest, signal: AbortSignal): Promise<LiveMeetingProgress> {
 			return client.request("/v1/meetings/live", { body, signal, idempotencyKey: body.clientRecordingId });

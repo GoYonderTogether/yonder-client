@@ -1,0 +1,1720 @@
+{
+	"schema": 1,
+	"generatedAt": "2026-11-29",
+	"components": [
+		{
+			"name": "python",
+			"version": "3.12.16+20261124",
+			"origin": "download",
+			"selftest": {
+				"argv": ["python3", "-c", "import sys"]
+			},
+			"platforms": {
+				"darwin-arm64": {
+					"artifacts": [
+						{
+							"id": "cpython-3.12.16+20261124-aarch64-apple-darwin-install_only.tar.gz",
+							"archive": "tar.gz",
+							"sources": [
+								{
+									"url": "https://registry.npmmirror.com/-/binary/python-build-standalone/20261124/cpython-3.12.16+20261124-aarch64-apple-darwin-install_only.tar.gz",
+									"sha256": "431b99a9c2cdd37ad9b06e425be0e520d2dbce0552abe454257abef592fe3634",
+									"size": 25399370,
+									"probe": 200
+								},
+								{
+									"url": "https://cdn.npmmirror.com/binaries/python-build-standalone/20261124/cpython-3.12.16%2B20261124-aarch64-apple-darwin-install_only.tar.gz",
+									"sha256": "431b99a9c2cdd37ad9b06e425be0e520d2dbce0552abe454257abef592fe3634",
+									"size": 25399370,
+									"probe": 200
+								},
+								{
+									"url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261124/cpython-3.12.16%2B20261124-aarch64-apple-darwin-install_only.tar.gz",
+									"sha256": "431b99a9c2cdd37ad9b06e425be0e520d2dbce0552abe454257abef592fe3634",
+									"size": 25399370,
+									"probe": 200
+								}
+							],
+							"stripComponents": 1
+						}
+					],
+					"shims": [
+						{
+							"name": "python3",
+							"path": "bin/python3"
+						},
+						{
+							"name": "python",
+							"path": "bin/python3"
+						}
+					]
+				},
+				"darwin-x64": {
+					"artifacts": [
+						{
+							"id": "cpython-3.12.16+20261124-x86_64-apple-darwin-install_only.tar.gz",
+							"archive": "tar.gz",
+							"sources": [
+								{
+									"url": "https://registry.npmmirror.com/-/binary/python-build-standalone/20261124/cpython-3.12.16+20261124-x86_64-apple-darwin-install_only.tar.gz",
+									"sha256": "ccce24cfd3f56f62561d2c9480fcc567ca3a9bac68450cd73e11aeb631befa1f",
+									"size": 25113881,
+									"probe": 200
+								},
+								{
+									"url": "https://cdn.npmmirror.com/binaries/python-build-standalone/20261124/cpython-3.12.16%2B20261124-x86_64-apple-darwin-install_only.tar.gz",
+									"sha256": "ccce24cfd3f56f62561d2c9480fcc567ca3a9bac68450cd73e11aeb631befa1f",
+									"size": 25113881,
+									"probe": 200
+								},
+								{
+									"url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261124/cpython-3.12.16%2B20261124-x86_64-apple-darwin-install_only.tar.gz",
+									"sha256": "ccce24cfd3f56f62561d2c9480fcc567ca3a9bac68450cd73e11aeb631befa1f",
+									"size": 25113881,
+									"probe": 200
+								}
+							],
+							"stripComponents": 1
+						}
+					],
+					"shims": [
+						{
+							"name": "python3",
+							"path": "bin/python3"
+						},
+						{
+							"name": "python",
+							"path": "bin/python3"
+						}
+					]
+				},
+				"windows-x64": {
+					"artifacts": [
+						{
+							"id": "cpython-3.12.16+20261124-x86_64-pc-windows-msvc-install_only.tar.gz",
+							"archive": "tar.gz",
+							"sources": [
+								{
+									"url": "https://registry.npmmirror.com/-/binary/python-build-standalone/20261124/cpython-3.12.16+20261124-x86_64-pc-windows-msvc-install_only.tar.gz",
+									"sha256": "8152ff5b6c6c044ddbbaa3531dda59cb9ce5bd6cb670d4c9ac2e3ab91afa8778",
+									"size": 47497711,
+									"probe": 200
+								},
+								{
+									"url": "https://cdn.npmmirror.com/binaries/python-build-standalone/20261124/cpython-3.12.16%2B20261124-x86_64-pc-windows-msvc-install_only.tar.gz",
+									"sha256": "8152ff5b6c6c044ddbbaa3531dda59cb9ce5bd6cb670d4c9ac2e3ab91afa8778",
+									"size": 47497711,
+									"probe": 200
+								},
+								{
+									"url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261124/cpython-3.12.16%2B20261124-x86_64-pc-windows-msvc-install_only.tar.gz",
+									"sha256": "8152ff5b6c6c044ddbbaa3531dda59cb9ce5bd6cb670d4c9ac2e3ab91afa8778",
+									"size": 47497711,
+									"probe": 200
+								}
+							],
+							"stripComponents": 1
+						}
+					],
+					"shims": [
+						{
+							"name": "python3",
+							"path": "python.exe"
+						},
+						{
+							"name": "python",
+							"path": "python.exe"
+						}
+					]
+				},
+				"linux-x64": {
+					"artifacts": [
+						{
+							"id": "cpython-3.12.16+20261124-x86_64-unknown-linux-gnu-install_only.tar.gz",
+							"archive": "tar.gz",
+							"sources": [
+								{
+									"url": "https://registry.npmmirror.com/-/binary/python-build-standalone/20261124/cpython-3.12.16+20261124-x86_64-unknown-linux-gnu-install_only.tar.gz",
+									"sha256": "6774c7f49ee21c1723f7ac91961a5bf9f3ee3ae6e4d82ff58bd358958b546461",
+									"size": 68209387,
+									"probe": 200
+								},
+								{
+									"url": "https://cdn.npmmirror.com/binaries/python-build-standalone/20261124/cpython-3.12.16%2B20261124-x86_64-unknown-linux-gnu-install_only.tar.gz",
+									"sha256": "6774c7f49ee21c1723f7ac91961a5bf9f3ee3ae6e4d82ff58bd358958b546461",
+									"size": 68209387,
+									"probe": 200
+								},
+								{
+									"url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261124/cpython-3.12.16%2B20261124-x86_64-unknown-linux-gnu-install_only.tar.gz",
+									"sha256": "6774c7f49ee21c1723f7ac91961a5bf9f3ee3ae6e4d82ff58bd358958b546461",
+									"size": 68209387,
+									"probe": 200
+								}
+							],
+							"stripComponents": 1
+						}
+					],
+					"shims": [
+						{
+							"name": "python3",
+							"path": "bin/python3"
+						},
+						{
+							"name": "python",
+							"path": "bin/python3"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "pywheels",
+			"version": "1.0.0",
+			"origin": "download",
+			"dependsOn": ["python"],
+			"extends": "python",
+			"shimEnv": {
+				"PYTHONPATH": "{component}/site-packages"
+			},
+			"selftest": {
+				"argv": ["python3", "-c", "import docx, openpyxl, pypdf, pypdfium2, lxml, PIL"]
+			},
+			"platforms": {
+				"darwin-arm64": {
+					"artifacts": [
+						{
+							"id": "python_docx-1.2.0-py3-none-any.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/d0/00/1e03a4989fa5795da308cd774f05b704ace555a70f9bf9d3be057b680bcf/python_docx-1.2.0-py3-none-any.whl",
+									"sha256": "3fd478f3250fbbbfd3b94fe1e985955737c145627498896a8a6bf81f4baf66c7",
+									"size": 252987,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/d0/00/1e03a4989fa5795da308cd774f05b704ace555a70f9bf9d3be057b680bcf/python_docx-1.2.0-py3-none-any.whl",
+									"sha256": "3fd478f3250fbbbfd3b94fe1e985955737c145627498896a8a6bf81f4baf66c7",
+									"size": 252987,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/d0/00/1e03a4989fa5795da308cd774f05b704ace555a70f9bf9d3be057b680bcf/python_docx-1.2.0-py3-none-any.whl",
+									"sha256": "3fd478f3250fbbbfd3b94fe1e985955737c145627498896a8a6bf81f4baf66c7",
+									"size": 252987,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "openpyxl-3.1.5-py2.py3-none-any.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl",
+									"sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2",
+									"size": 250910,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl",
+									"sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2",
+									"size": 250910,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl",
+									"sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2",
+									"size": 250910,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "pypdf-7.2.0-py3-none-any.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/9d/b5/36b52010264f40f35fcd469f62586c0d88753c16682f2e156c42347f884b/pypdf-7.2.0-py3-none-any.whl",
+									"sha256": "5edb9b033dd55cecead9303370e6854c1a3b979669bde1c46024cde0228405b1",
+									"size": 428449,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/9d/b5/36b52010264f40f35fcd469f62586c0d88753c16682f2e156c42347f884b/pypdf-7.2.0-py3-none-any.whl",
+									"sha256": "5edb9b033dd55cecead9303370e6854c1a3b979669bde1c46024cde0228405b1",
+									"size": 428449,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/9d/b5/36b52010264f40f35fcd469f62586c0d88753c16682f2e156c42347f884b/pypdf-7.2.0-py3-none-any.whl",
+									"sha256": "5edb9b033dd55cecead9303370e6854c1a3b979669bde1c46024cde0228405b1",
+									"size": 428449,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "pypdfium2-5.15.2-py3-none-macosx_13_0_arm64.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/e7/bb/bf88a781a53c905022b25b2d1fb742c908f86b8076403471f626cc41a508/pypdfium2-5.15.2-py3-none-macosx_13_0_arm64.whl",
+									"sha256": "e71fe832e94421ac3c28d6a6ed4a9e61f22417089652d339f391c4ffc2a44c35",
+									"size": 3710813,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/e7/bb/bf88a781a53c905022b25b2d1fb742c908f86b8076403471f626cc41a508/pypdfium2-5.15.2-py3-none-macosx_13_0_arm64.whl",
+									"sha256": "e71fe832e94421ac3c28d6a6ed4a9e61f22417089652d339f391c4ffc2a44c35",
+									"size": 3710813,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/e7/bb/bf88a781a53c905022b25b2d1fb742c908f86b8076403471f626cc41a508/pypdfium2-5.15.2-py3-none-macosx_13_0_arm64.whl",
+									"sha256": "e71fe832e94421ac3c28d6a6ed4a9e61f22417089652d339f391c4ffc2a44c35",
+									"size": 3710813,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "lxml-6.2.0-cp312-cp312-macosx_10_13_universal2.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/02/d7/989d5c9bc447dc1599a2df2239834b23c4d68407fdcb79897dbc82f281a1/lxml-6.2.0-cp312-cp312-macosx_10_13_universal2.whl",
+									"sha256": "d8dd8d00d86b1c1054fd2c8aea30b3bfe8fa00c64e8add8300d39fe5642fd693",
+									"size": 8806342,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/02/d7/989d5c9bc447dc1599a2df2239834b23c4d68407fdcb79897dbc82f281a1/lxml-6.2.0-cp312-cp312-macosx_10_13_universal2.whl",
+									"sha256": "d8dd8d00d86b1c1054fd2c8aea30b3bfe8fa00c64e8add8300d39fe5642fd693",
+									"size": 8806342,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/02/d7/989d5c9bc447dc1599a2df2239834b23c4d68407fdcb79897dbc82f281a1/lxml-6.2.0-cp312-cp312-macosx_10_13_universal2.whl",
+									"sha256": "d8dd8d00d86b1c1054fd2c8aea30b3bfe8fa00c64e8add8300d39fe5642fd693",
+									"size": 8806342,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "pillow-13.0.0-cp312-cp312-macosx_11_0_arm64.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/39/4b/f2ed53d83aa44ac19599ac0a54897f867fafb95f406980d1e24083f8cbe3/pillow-13.0.0-cp312-cp312-macosx_11_0_arm64.whl",
+									"sha256": "fc481f742ccda20e9ed760b8f978dff50f2a4e9bc253ac167fb0a05b0783ef52",
+									"size": 4852329,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/39/4b/f2ed53d83aa44ac19599ac0a54897f867fafb95f406980d1e24083f8cbe3/pillow-13.0.0-cp312-cp312-macosx_11_0_arm64.whl",
+									"sha256": "fc481f742ccda20e9ed760b8f978dff50f2a4e9bc253ac167fb0a05b0783ef52",
+									"size": 4852329,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/39/4b/f2ed53d83aa44ac19599ac0a54897f867fafb95f406980d1e24083f8cbe3/pillow-13.0.0-cp312-cp312-macosx_11_0_arm64.whl",
+									"sha256": "fc481f742ccda20e9ed760b8f978dff50f2a4e9bc253ac167fb0a05b0783ef52",
+									"size": 4852329,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "et_xmlfile-2.0.0-py3-none-any.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl",
+									"sha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa",
+									"size": 18059,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl",
+									"sha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa",
+									"size": 18059,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl",
+									"sha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa",
+									"size": 18059,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "typing_extensions-4.16.0-py3-none-any.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+									"sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+									"size": 45571,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+									"sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+									"size": 45571,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+									"sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+									"size": 45571,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						}
+					],
+					"requiredFiles": [
+						"site-packages/docx/__init__.py",
+						"site-packages/openpyxl/__init__.py",
+						"site-packages/pypdfium2/__init__.py"
+					]
+				},
+				"darwin-x64": {
+					"artifacts": [
+						{
+							"id": "python_docx-1.2.0-py3-none-any.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/d0/00/1e03a4989fa5795da308cd774f05b704ace555a70f9bf9d3be057b680bcf/python_docx-1.2.0-py3-none-any.whl",
+									"sha256": "3fd478f3250fbbbfd3b94fe1e985955737c145627498896a8a6bf81f4baf66c7",
+									"size": 252987,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/d0/00/1e03a4989fa5795da308cd774f05b704ace555a70f9bf9d3be057b680bcf/python_docx-1.2.0-py3-none-any.whl",
+									"sha256": "3fd478f3250fbbbfd3b94fe1e985955737c145627498896a8a6bf81f4baf66c7",
+									"size": 252987,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/d0/00/1e03a4989fa5795da308cd774f05b704ace555a70f9bf9d3be057b680bcf/python_docx-1.2.0-py3-none-any.whl",
+									"sha256": "3fd478f3250fbbbfd3b94fe1e985955737c145627498896a8a6bf81f4baf66c7",
+									"size": 252987,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "openpyxl-3.1.5-py2.py3-none-any.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl",
+									"sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2",
+									"size": 250910,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl",
+									"sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2",
+									"size": 250910,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl",
+									"sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2",
+									"size": 250910,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "pypdf-7.2.0-py3-none-any.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/9d/b5/36b52010264f40f35fcd469f62586c0d88753c16682f2e156c42347f884b/pypdf-7.2.0-py3-none-any.whl",
+									"sha256": "5edb9b033dd55cecead9303370e6854c1a3b979669bde1c46024cde0228405b1",
+									"size": 428449,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/9d/b5/36b52010264f40f35fcd469f62586c0d88753c16682f2e156c42347f884b/pypdf-7.2.0-py3-none-any.whl",
+									"sha256": "5edb9b033dd55cecead9303370e6854c1a3b979669bde1c46024cde0228405b1",
+									"size": 428449,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/9d/b5/36b52010264f40f35fcd469f62586c0d88753c16682f2e156c42347f884b/pypdf-7.2.0-py3-none-any.whl",
+									"sha256": "5edb9b033dd55cecead9303370e6854c1a3b979669bde1c46024cde0228405b1",
+									"size": 428449,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "pypdfium2-5.15.2-py3-none-macosx_13_0_x86_64.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/09/de/9e7eda3ee1c00228d72f7fc53a370d76eed51fe5fea25debc428ac684e35/pypdfium2-5.15.2-py3-none-macosx_13_0_x86_64.whl",
+									"sha256": "7f296a298074d76fb7c3d1ecb80d7097a96778bf0ad9c5c48a0170e56e2c6821",
+									"size": 3940099,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/09/de/9e7eda3ee1c00228d72f7fc53a370d76eed51fe5fea25debc428ac684e35/pypdfium2-5.15.2-py3-none-macosx_13_0_x86_64.whl",
+									"sha256": "7f296a298074d76fb7c3d1ecb80d7097a96778bf0ad9c5c48a0170e56e2c6821",
+									"size": 3940099,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/09/de/9e7eda3ee1c00228d72f7fc53a370d76eed51fe5fea25debc428ac684e35/pypdfium2-5.15.2-py3-none-macosx_13_0_x86_64.whl",
+									"sha256": "7f296a298074d76fb7c3d1ecb80d7097a96778bf0ad9c5c48a0170e56e2c6821",
+									"size": 3940099,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "lxml-6.2.0-cp312-cp312-macosx_10_13_x86_64.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/4f/53/f72060267d49968b261cfbf5ebbf536a3ef74403d3b6596b0a0dc0d1f40e/lxml-6.2.0-cp312-cp312-macosx_10_13_x86_64.whl",
+									"sha256": "a7233ef2058c949b9e8f0ce6faceb10909bd5733d30b0ee99d2bf73a32624c76",
+									"size": 4741570,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/4f/53/f72060267d49968b261cfbf5ebbf536a3ef74403d3b6596b0a0dc0d1f40e/lxml-6.2.0-cp312-cp312-macosx_10_13_x86_64.whl",
+									"sha256": "a7233ef2058c949b9e8f0ce6faceb10909bd5733d30b0ee99d2bf73a32624c76",
+									"size": 4741570,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/4f/53/f72060267d49968b261cfbf5ebbf536a3ef74403d3b6596b0a0dc0d1f40e/lxml-6.2.0-cp312-cp312-macosx_10_13_x86_64.whl",
+									"sha256": "a7233ef2058c949b9e8f0ce6faceb10909bd5733d30b0ee99d2bf73a32624c76",
+									"size": 4741570,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "pillow-13.0.0-cp312-cp312-macosx_10_13_x86_64.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/7a/b8/58d79332229482eb0d27c82973850808c19d37e5bdc14443d3417bd373f5/pillow-13.0.0-cp312-cp312-macosx_10_13_x86_64.whl",
+									"sha256": "67c8d44ad89fa7eb88de5d6ef6199b1e03dd24974f85a67639fc8badb801fe79",
+									"size": 5568643,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/7a/b8/58d79332229482eb0d27c82973850808c19d37e5bdc14443d3417bd373f5/pillow-13.0.0-cp312-cp312-macosx_10_13_x86_64.whl",
+									"sha256": "67c8d44ad89fa7eb88de5d6ef6199b1e03dd24974f85a67639fc8badb801fe79",
+									"size": 5568643,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/7a/b8/58d79332229482eb0d27c82973850808c19d37e5bdc14443d3417bd373f5/pillow-13.0.0-cp312-cp312-macosx_10_13_x86_64.whl",
+									"sha256": "67c8d44ad89fa7eb88de5d6ef6199b1e03dd24974f85a67639fc8badb801fe79",
+									"size": 5568643,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "et_xmlfile-2.0.0-py3-none-any.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl",
+									"sha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa",
+									"size": 18059,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl",
+									"sha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa",
+									"size": 18059,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl",
+									"sha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa",
+									"size": 18059,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "typing_extensions-4.16.0-py3-none-any.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+									"sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+									"size": 45571,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+									"sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+									"size": 45571,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+									"sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+									"size": 45571,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						}
+					],
+					"requiredFiles": [
+						"site-packages/docx/__init__.py",
+						"site-packages/openpyxl/__init__.py",
+						"site-packages/pypdfium2/__init__.py"
+					]
+				},
+				"windows-x64": {
+					"artifacts": [
+						{
+							"id": "python_docx-1.2.0-py3-none-any.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/d0/00/1e03a4989fa5795da308cd774f05b704ace555a70f9bf9d3be057b680bcf/python_docx-1.2.0-py3-none-any.whl",
+									"sha256": "3fd478f3250fbbbfd3b94fe1e985955737c145627498896a8a6bf81f4baf66c7",
+									"size": 252987,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/d0/00/1e03a4989fa5795da308cd774f05b704ace555a70f9bf9d3be057b680bcf/python_docx-1.2.0-py3-none-any.whl",
+									"sha256": "3fd478f3250fbbbfd3b94fe1e985955737c145627498896a8a6bf81f4baf66c7",
+									"size": 252987,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/d0/00/1e03a4989fa5795da308cd774f05b704ace555a70f9bf9d3be057b680bcf/python_docx-1.2.0-py3-none-any.whl",
+									"sha256": "3fd478f3250fbbbfd3b94fe1e985955737c145627498896a8a6bf81f4baf66c7",
+									"size": 252987,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "openpyxl-3.1.5-py2.py3-none-any.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl",
+									"sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2",
+									"size": 250910,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl",
+									"sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2",
+									"size": 250910,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl",
+									"sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2",
+									"size": 250910,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "pypdf-7.2.0-py3-none-any.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/9d/b5/36b52010264f40f35fcd469f62586c0d88753c16682f2e156c42347f884b/pypdf-7.2.0-py3-none-any.whl",
+									"sha256": "5edb9b033dd55cecead9303370e6854c1a3b979669bde1c46024cde0228405b1",
+									"size": 428449,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/9d/b5/36b52010264f40f35fcd469f62586c0d88753c16682f2e156c42347f884b/pypdf-7.2.0-py3-none-any.whl",
+									"sha256": "5edb9b033dd55cecead9303370e6854c1a3b979669bde1c46024cde0228405b1",
+									"size": 428449,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/9d/b5/36b52010264f40f35fcd469f62586c0d88753c16682f2e156c42347f884b/pypdf-7.2.0-py3-none-any.whl",
+									"sha256": "5edb9b033dd55cecead9303370e6854c1a3b979669bde1c46024cde0228405b1",
+									"size": 428449,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "pypdfium2-5.15.2-py3-none-win_amd64.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/fe/7f/8aa446529fa14523e5c18f89e823afc95526689f76a75efe68a82a10d850/pypdfium2-5.15.2-py3-none-win_amd64.whl",
+									"sha256": "74d1bace34fb01c660d0b64344d5a4b7d276942b7c6623c88ab59ea21c5acfbd",
+									"size": 4187589,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/fe/7f/8aa446529fa14523e5c18f89e823afc95526689f76a75efe68a82a10d850/pypdfium2-5.15.2-py3-none-win_amd64.whl",
+									"sha256": "74d1bace34fb01c660d0b64344d5a4b7d276942b7c6623c88ab59ea21c5acfbd",
+									"size": 4187589,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/fe/7f/8aa446529fa14523e5c18f89e823afc95526689f76a75efe68a82a10d850/pypdfium2-5.15.2-py3-none-win_amd64.whl",
+									"sha256": "74d1bace34fb01c660d0b64344d5a4b7d276942b7c6623c88ab59ea21c5acfbd",
+									"size": 4187589,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "lxml-6.2.0-cp312-cp312-win_amd64.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/52/92/7d8652a393ef8f82de89d23ae4c2725e0691b91a5004ef59c7984876417c/lxml-6.2.0-cp312-cp312-win_amd64.whl",
+									"sha256": "e6fd285ad4b8b60a395110edfb676a423fdeaaa9ef27bbc068d37844099f6566",
+									"size": 4066875,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/52/92/7d8652a393ef8f82de89d23ae4c2725e0691b91a5004ef59c7984876417c/lxml-6.2.0-cp312-cp312-win_amd64.whl",
+									"sha256": "e6fd285ad4b8b60a395110edfb676a423fdeaaa9ef27bbc068d37844099f6566",
+									"size": 4066875,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/52/92/7d8652a393ef8f82de89d23ae4c2725e0691b91a5004ef59c7984876417c/lxml-6.2.0-cp312-cp312-win_amd64.whl",
+									"sha256": "e6fd285ad4b8b60a395110edfb676a423fdeaaa9ef27bbc068d37844099f6566",
+									"size": 4066875,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "pillow-13.0.0-cp312-cp312-win_amd64.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/ff/cd/73a79ecdc822076002eb24b5e1e4a530b0bb5310fcb6d239abbec877110b/pillow-13.0.0-cp312-cp312-win_amd64.whl",
+									"sha256": "ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b",
+									"size": 7272166,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/ff/cd/73a79ecdc822076002eb24b5e1e4a530b0bb5310fcb6d239abbec877110b/pillow-13.0.0-cp312-cp312-win_amd64.whl",
+									"sha256": "ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b",
+									"size": 7272166,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/ff/cd/73a79ecdc822076002eb24b5e1e4a530b0bb5310fcb6d239abbec877110b/pillow-13.0.0-cp312-cp312-win_amd64.whl",
+									"sha256": "ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b",
+									"size": 7272166,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "et_xmlfile-2.0.0-py3-none-any.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl",
+									"sha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa",
+									"size": 18059,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl",
+									"sha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa",
+									"size": 18059,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl",
+									"sha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa",
+									"size": 18059,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "typing_extensions-4.16.0-py3-none-any.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+									"sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+									"size": 45571,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+									"sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+									"size": 45571,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+									"sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+									"size": 45571,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						}
+					],
+					"requiredFiles": [
+						"site-packages/docx/__init__.py",
+						"site-packages/openpyxl/__init__.py",
+						"site-packages/pypdfium2/__init__.py"
+					]
+				},
+				"linux-x64": {
+					"artifacts": [
+						{
+							"id": "python_docx-1.2.0-py3-none-any.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/d0/00/1e03a4989fa5795da308cd774f05b704ace555a70f9bf9d3be057b680bcf/python_docx-1.2.0-py3-none-any.whl",
+									"sha256": "3fd478f3250fbbbfd3b94fe1e985955737c145627498896a8a6bf81f4baf66c7",
+									"size": 252987,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/d0/00/1e03a4989fa5795da308cd774f05b704ace555a70f9bf9d3be057b680bcf/python_docx-1.2.0-py3-none-any.whl",
+									"sha256": "3fd478f3250fbbbfd3b94fe1e985955737c145627498896a8a6bf81f4baf66c7",
+									"size": 252987,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/d0/00/1e03a4989fa5795da308cd774f05b704ace555a70f9bf9d3be057b680bcf/python_docx-1.2.0-py3-none-any.whl",
+									"sha256": "3fd478f3250fbbbfd3b94fe1e985955737c145627498896a8a6bf81f4baf66c7",
+									"size": 252987,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "openpyxl-3.1.5-py2.py3-none-any.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl",
+									"sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2",
+									"size": 250910,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl",
+									"sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2",
+									"size": 250910,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/c0/da/977ded879c29cbd04de313843e76868e6e13408a94ed6b987245dc7c8506/openpyxl-3.1.5-py2.py3-none-any.whl",
+									"sha256": "5282c12b107bffeef825f4617dc029afaf41d0ea60823bbb665ef3079dc79de2",
+									"size": 250910,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "pypdf-7.2.0-py3-none-any.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/9d/b5/36b52010264f40f35fcd469f62586c0d88753c16682f2e156c42347f884b/pypdf-7.2.0-py3-none-any.whl",
+									"sha256": "5edb9b033dd55cecead9303370e6854c1a3b979669bde1c46024cde0228405b1",
+									"size": 428449,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/9d/b5/36b52010264f40f35fcd469f62586c0d88753c16682f2e156c42347f884b/pypdf-7.2.0-py3-none-any.whl",
+									"sha256": "5edb9b033dd55cecead9303370e6854c1a3b979669bde1c46024cde0228405b1",
+									"size": 428449,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/9d/b5/36b52010264f40f35fcd469f62586c0d88753c16682f2e156c42347f884b/pypdf-7.2.0-py3-none-any.whl",
+									"sha256": "5edb9b033dd55cecead9303370e6854c1a3b979669bde1c46024cde0228405b1",
+									"size": 428449,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "pypdfium2-5.15.2-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/c8/e5/2e668bc1bc6fe22f9006694b5571a2dd2c9b874d6a21d16ee839c8f7f6ea/pypdfium2-5.15.2-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+									"sha256": "dc31aea5b0fb9fefc9b537a65f4113980b2c40798445736a7e6565bc85161e37",
+									"size": 4020833,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/c8/e5/2e668bc1bc6fe22f9006694b5571a2dd2c9b874d6a21d16ee839c8f7f6ea/pypdfium2-5.15.2-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+									"sha256": "dc31aea5b0fb9fefc9b537a65f4113980b2c40798445736a7e6565bc85161e37",
+									"size": 4020833,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/c8/e5/2e668bc1bc6fe22f9006694b5571a2dd2c9b874d6a21d16ee839c8f7f6ea/pypdfium2-5.15.2-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+									"sha256": "dc31aea5b0fb9fefc9b537a65f4113980b2c40798445736a7e6565bc85161e37",
+									"size": 4020833,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "lxml-6.2.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/b3/ef/d34f4dd3a6814711730e62c1f30a7b305811917831e0144ead206843af42/lxml-6.2.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+									"sha256": "51d08c097b52b2dc5868d770ec8b3a54d1003e47d7ab0d22409c6133f905a250",
+									"size": 5113903,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/b3/ef/d34f4dd3a6814711730e62c1f30a7b305811917831e0144ead206843af42/lxml-6.2.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+									"sha256": "51d08c097b52b2dc5868d770ec8b3a54d1003e47d7ab0d22409c6133f905a250",
+									"size": 5113903,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/b3/ef/d34f4dd3a6814711730e62c1f30a7b305811917831e0144ead206843af42/lxml-6.2.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+									"sha256": "51d08c097b52b2dc5868d770ec8b3a54d1003e47d7ab0d22409c6133f905a250",
+									"size": 5113903,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "pillow-13.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/e6/99/fdf65cc539e266ab93546c261bdf98411fe165c6e4e13f9dbf597097192b/pillow-13.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+									"sha256": "42d63be3af4f9b951b199b0a9d23365d37ab14687e6d77b74940432c8515c4ca",
+									"size": 7144542,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/e6/99/fdf65cc539e266ab93546c261bdf98411fe165c6e4e13f9dbf597097192b/pillow-13.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+									"sha256": "42d63be3af4f9b951b199b0a9d23365d37ab14687e6d77b74940432c8515c4ca",
+									"size": 7144542,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/e6/99/fdf65cc539e266ab93546c261bdf98411fe165c6e4e13f9dbf597097192b/pillow-13.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+									"sha256": "42d63be3af4f9b951b199b0a9d23365d37ab14687e6d77b74940432c8515c4ca",
+									"size": 7144542,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "et_xmlfile-2.0.0-py3-none-any.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl",
+									"sha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa",
+									"size": 18059,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl",
+									"sha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa",
+									"size": 18059,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/c1/8b/5fe2cc11fee489817272089c4203e679c63b570a5aaeb18d852ae3cbba6a/et_xmlfile-2.0.0-py3-none-any.whl",
+									"sha256": "7a91720bc756843502c3b7504c77b8fe44217c85c537d85037f0f536151b2caa",
+									"size": 18059,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						},
+						{
+							"id": "typing_extensions-4.16.0-py3-none-any.whl",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://pypi.tuna.tsinghua.edu.cn/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+									"sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+									"size": 45571,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/pypi/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+									"sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+									"size": 45571,
+									"probe": 200
+								},
+								{
+									"url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+									"sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+									"size": 45571,
+									"probe": 200
+								}
+							],
+							"extractTo": "site-packages"
+						}
+					],
+					"requiredFiles": [
+						"site-packages/docx/__init__.py",
+						"site-packages/openpyxl/__init__.py",
+						"site-packages/pypdfium2/__init__.py"
+					]
+				}
+			},
+			"pins": {
+				"python-docx": "1.2.0",
+				"openpyxl": "3.1.5",
+				"pypdf": "7.2.0",
+				"pypdfium2": "5.15.2",
+				"lxml": "6.2.0",
+				"pillow": "13.0.0",
+				"et-xmlfile": "2.0.0",
+				"typing-extensions": "4.16.0"
+			},
+			"versionNote": "Bump when any pinned wheel in `pins` changes."
+		},
+		{
+			"name": "node",
+			"version": "22.23.5",
+			"origin": "download",
+			"selftest": {
+				"argv": ["node", "-v"]
+			},
+			"platforms": {
+				"darwin-arm64": {
+					"artifacts": [
+						{
+							"id": "node-v22.23.5-darwin-arm64.tar.gz",
+							"archive": "tar.gz",
+							"sources": [
+								{
+									"url": "https://cdn.npmmirror.com/binaries/node/v22.23.5/node-v22.23.5-darwin-arm64.tar.gz",
+									"sha256": "e7131995759b61a0170b646010d2ad35a5d37b4cb0d471f3e8317eac6f742f3d",
+									"size": 50004868,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/nodejs-release/v22.23.5/node-v22.23.5-darwin-arm64.tar.gz",
+									"sha256": "e7131995759b61a0170b646010d2ad35a5d37b4cb0d471f3e8317eac6f742f3d",
+									"size": 50004868,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.tuna.tsinghua.edu.cn/nodejs-release/v22.23.5/node-v22.23.5-darwin-arm64.tar.gz",
+									"sha256": "e7131995759b61a0170b646010d2ad35a5d37b4cb0d471f3e8317eac6f742f3d",
+									"size": 50004868,
+									"probe": 200
+								},
+								{
+									"url": "https://nodejs.org/dist/v22.23.5/node-v22.23.5-darwin-arm64.tar.gz",
+									"sha256": "e7131995759b61a0170b646010d2ad35a5d37b4cb0d471f3e8317eac6f742f3d",
+									"size": 50004868,
+									"probe": 200
+								}
+							],
+							"stripComponents": 1
+						}
+					],
+					"shims": [
+						{
+							"name": "node",
+							"path": "bin/node"
+						}
+					]
+				},
+				"darwin-x64": {
+					"artifacts": [
+						{
+							"id": "node-v22.23.5-darwin-x64.tar.gz",
+							"archive": "tar.gz",
+							"sources": [
+								{
+									"url": "https://cdn.npmmirror.com/binaries/node/v22.23.5/node-v22.23.5-darwin-x64.tar.gz",
+									"sha256": "c53383238206b9ae4db23c5d8a63645e2e753bec8ab51a49cc81939aa64e9422",
+									"size": 51197448,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/nodejs-release/v22.23.5/node-v22.23.5-darwin-x64.tar.gz",
+									"sha256": "c53383238206b9ae4db23c5d8a63645e2e753bec8ab51a49cc81939aa64e9422",
+									"size": 51197448,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.tuna.tsinghua.edu.cn/nodejs-release/v22.23.5/node-v22.23.5-darwin-x64.tar.gz",
+									"sha256": "c53383238206b9ae4db23c5d8a63645e2e753bec8ab51a49cc81939aa64e9422",
+									"size": 51197448,
+									"probe": 200
+								},
+								{
+									"url": "https://nodejs.org/dist/v22.23.5/node-v22.23.5-darwin-x64.tar.gz",
+									"sha256": "c53383238206b9ae4db23c5d8a63645e2e753bec8ab51a49cc81939aa64e9422",
+									"size": 51197448,
+									"probe": 200
+								}
+							],
+							"stripComponents": 1
+						}
+					],
+					"shims": [
+						{
+							"name": "node",
+							"path": "bin/node"
+						}
+					]
+				},
+				"windows-x64": {
+					"artifacts": [
+						{
+							"id": "node-v22.23.5-win-x64.zip",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://cdn.npmmirror.com/binaries/node/v22.23.5/node-v22.23.5-win-x64.zip",
+									"sha256": "4a191082e9706866830379d577d2cc8a50c776fcd9436a8d061b063ed0d9a0e3",
+									"size": 35630346,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/nodejs-release/v22.23.5/node-v22.23.5-win-x64.zip",
+									"sha256": "4a191082e9706866830379d577d2cc8a50c776fcd9436a8d061b063ed0d9a0e3",
+									"size": 35630346,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.tuna.tsinghua.edu.cn/nodejs-release/v22.23.5/node-v22.23.5-win-x64.zip",
+									"sha256": "4a191082e9706866830379d577d2cc8a50c776fcd9436a8d061b063ed0d9a0e3",
+									"size": 35630346,
+									"probe": 200
+								},
+								{
+									"url": "https://nodejs.org/dist/v22.23.5/node-v22.23.5-win-x64.zip",
+									"sha256": "4a191082e9706866830379d577d2cc8a50c776fcd9436a8d061b063ed0d9a0e3",
+									"size": 35630346,
+									"probe": 200
+								}
+							],
+							"stripComponents": 1
+						}
+					],
+					"shims": [
+						{
+							"name": "node",
+							"path": "node.exe"
+						}
+					]
+				},
+				"linux-x64": {
+					"artifacts": [
+						{
+							"id": "node-v22.23.5-linux-x64.tar.gz",
+							"archive": "tar.gz",
+							"sources": [
+								{
+									"url": "https://cdn.npmmirror.com/binaries/node/v22.23.5/node-v22.23.5-linux-x64.tar.gz",
+									"sha256": "c54118104acc524633b5abe106bbf44a53126ec8b4e5fa105cb92b5d7de8a1a1",
+									"size": 56856114,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.aliyun.com/nodejs-release/v22.23.5/node-v22.23.5-linux-x64.tar.gz",
+									"sha256": "c54118104acc524633b5abe106bbf44a53126ec8b4e5fa105cb92b5d7de8a1a1",
+									"size": 56856114,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.tuna.tsinghua.edu.cn/nodejs-release/v22.23.5/node-v22.23.5-linux-x64.tar.gz",
+									"sha256": "c54118104acc524633b5abe106bbf44a53126ec8b4e5fa105cb92b5d7de8a1a1",
+									"size": 56856114,
+									"probe": 200
+								},
+								{
+									"url": "https://nodejs.org/dist/v22.23.5/node-v22.23.5-linux-x64.tar.gz",
+									"sha256": "c54118104acc524633b5abe106bbf44a53126ec8b4e5fa105cb92b5d7de8a1a1",
+									"size": 56856114,
+									"probe": 200
+								}
+							],
+							"stripComponents": 1
+						}
+					],
+					"shims": [
+						{
+							"name": "node",
+							"path": "bin/node"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "playwright",
+			"version": "1.65.1",
+			"origin": "download",
+			"dependsOn": ["node"],
+			"extends": "node",
+			"shimEnv": {
+				"NODE_PATH": "{runtime}/node_modules"
+			},
+			"selftest": {
+				"argv": [
+					"node",
+					"-e",
+					"const {chromium}=require('playwright');(async()=>{const b=await chromium.launch({headless:true});const p=await b.newPage();await p.goto('about:blank');const s=await p.screenshot();await b.close();if(!s||s.length<100)process.exit(2);console.log('screenshot '+s.length+' bytes')})().catch(e=>{console.error(String(e.message||e).split('\\n')[0]);process.exit(1)})"
+				],
+				"timeoutSec": 90
+			},
+			"platforms": {
+				"darwin-arm64": {
+					"artifacts": [
+						{
+							"id": "playwright-1.65.1.tgz",
+							"archive": "tar.gz",
+							"sources": [
+								{
+									"url": "https://registry.npmmirror.com/playwright/-/playwright-1.65.1.tgz",
+									"sha256": "e2ebec5abb40f511c7a4442e83042fd8a4e654c3367e120b76e94a61a8f91e01",
+									"size": 909830,
+									"probe": 200
+								},
+								{
+									"url": "https://registry.npmjs.org/playwright/-/playwright-1.65.1.tgz",
+									"sha256": "e2ebec5abb40f511c7a4442e83042fd8a4e654c3367e120b76e94a61a8f91e01",
+									"size": 909830,
+									"probe": 200
+								}
+							],
+							"extractTo": "@runtime/node_modules/playwright",
+							"stripComponents": 1
+						},
+						{
+							"id": "playwright-core-1.65.1.tgz",
+							"archive": "tar.gz",
+							"sources": [
+								{
+									"url": "https://registry.npmmirror.com/playwright-core/-/playwright-core-1.65.1.tgz",
+									"sha256": "6f5a60be62a4fddfbe7d10c448d8fbd54547da3358f2f8a04211440471ee863e",
+									"size": 3232772,
+									"probe": 200
+								},
+								{
+									"url": "https://registry.npmjs.org/playwright-core/-/playwright-core-1.65.1.tgz",
+									"sha256": "6f5a60be62a4fddfbe7d10c448d8fbd54547da3358f2f8a04211440471ee863e",
+									"size": 3232772,
+									"probe": 200
+								}
+							],
+							"extractTo": "@runtime/node_modules/playwright-core",
+							"stripComponents": 1
+						},
+						{
+							"id": "chrome-headless-shell-darwin-arm64.zip",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://cdn.npmmirror.com/binaries/playwright/builds/cft/159.0.8154.6/mac-arm64/chrome-headless-shell-mac-arm64.zip",
+									"sha256": "b08e7beaf02a19e2ee5ed6955f9c3853ab9176cd5bb57ba87afbb82e9f81cc29",
+									"size": 105717002,
+									"probe": 200
+								},
+								{
+									"url": "https://cdn.npmmirror.com/binaries/chrome-for-testing/159.0.8154.6/mac-arm64/chrome-headless-shell-mac-arm64.zip",
+									"sha256": "b08e7beaf02a19e2ee5ed6955f9c3853ab9176cd5bb57ba87afbb82e9f81cc29",
+									"size": 105717002,
+									"probe": 200
+								},
+								{
+									"url": "https://cdn.playwright.dev/builds/cft/159.0.8154.6/mac-arm64/chrome-headless-shell-mac-arm64.zip",
+									"sha256": "b08e7beaf02a19e2ee5ed6955f9c3853ab9176cd5bb57ba87afbb82e9f81cc29",
+									"size": 105717002,
+									"probe": 200
+								},
+								{
+									"url": "https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.6/mac-arm64/chrome-headless-shell-mac-arm64.zip",
+									"sha256": "b08e7beaf02a19e2ee5ed6955f9c3853ab9176cd5bb57ba87afbb82e9f81cc29",
+									"size": 105717002,
+									"probe": 200
+								}
+							],
+							"extractTo": "@browsers/chromium_headless_shell-1255",
+							"marker": "INSTALLATION_COMPLETE"
+						}
+					],
+					"requiredFiles": [
+						"@runtime/node_modules/playwright/package.json",
+						"@browsers/chromium_headless_shell-1255/chrome-headless-shell-mac-arm64/chrome-headless-shell"
+					]
+				},
+				"darwin-x64": {
+					"artifacts": [
+						{
+							"id": "playwright-1.65.1.tgz",
+							"archive": "tar.gz",
+							"sources": [
+								{
+									"url": "https://registry.npmmirror.com/playwright/-/playwright-1.65.1.tgz",
+									"sha256": "e2ebec5abb40f511c7a4442e83042fd8a4e654c3367e120b76e94a61a8f91e01",
+									"size": 909830,
+									"probe": 200
+								},
+								{
+									"url": "https://registry.npmjs.org/playwright/-/playwright-1.65.1.tgz",
+									"sha256": "e2ebec5abb40f511c7a4442e83042fd8a4e654c3367e120b76e94a61a8f91e01",
+									"size": 909830,
+									"probe": 200
+								}
+							],
+							"extractTo": "@runtime/node_modules/playwright",
+							"stripComponents": 1
+						},
+						{
+							"id": "playwright-core-1.65.1.tgz",
+							"archive": "tar.gz",
+							"sources": [
+								{
+									"url": "https://registry.npmmirror.com/playwright-core/-/playwright-core-1.65.1.tgz",
+									"sha256": "6f5a60be62a4fddfbe7d10c448d8fbd54547da3358f2f8a04211440471ee863e",
+									"size": 3232772,
+									"probe": 200
+								},
+								{
+									"url": "https://registry.npmjs.org/playwright-core/-/playwright-core-1.65.1.tgz",
+									"sha256": "6f5a60be62a4fddfbe7d10c448d8fbd54547da3358f2f8a04211440471ee863e",
+									"size": 3232772,
+									"probe": 200
+								}
+							],
+							"extractTo": "@runtime/node_modules/playwright-core",
+							"stripComponents": 1
+						},
+						{
+							"id": "chrome-headless-shell-darwin-x64.zip",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://cdn.npmmirror.com/binaries/playwright/builds/cft/159.0.8154.6/mac-x64/chrome-headless-shell-mac-x64.zip",
+									"sha256": "89c56fb080ab4e9ba76656d5669af2b2dfc313c11434871e8f4e351c08a5ffca",
+									"size": 111689718,
+									"probe": 200
+								},
+								{
+									"url": "https://cdn.npmmirror.com/binaries/chrome-for-testing/159.0.8154.6/mac-x64/chrome-headless-shell-mac-x64.zip",
+									"sha256": "89c56fb080ab4e9ba76656d5669af2b2dfc313c11434871e8f4e351c08a5ffca",
+									"size": 111689718,
+									"probe": 200
+								},
+								{
+									"url": "https://cdn.playwright.dev/builds/cft/159.0.8154.6/mac-x64/chrome-headless-shell-mac-x64.zip",
+									"sha256": "89c56fb080ab4e9ba76656d5669af2b2dfc313c11434871e8f4e351c08a5ffca",
+									"size": 111689718,
+									"probe": 200
+								},
+								{
+									"url": "https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.6/mac-x64/chrome-headless-shell-mac-x64.zip",
+									"sha256": "89c56fb080ab4e9ba76656d5669af2b2dfc313c11434871e8f4e351c08a5ffca",
+									"size": 111689718,
+									"probe": 200
+								}
+							],
+							"extractTo": "@browsers/chromium_headless_shell-1255",
+							"marker": "INSTALLATION_COMPLETE"
+						}
+					],
+					"requiredFiles": [
+						"@runtime/node_modules/playwright/package.json",
+						"@browsers/chromium_headless_shell-1255/chrome-headless-shell-mac-x64/chrome-headless-shell"
+					]
+				},
+				"windows-x64": {
+					"artifacts": [
+						{
+							"id": "playwright-1.65.1.tgz",
+							"archive": "tar.gz",
+							"sources": [
+								{
+									"url": "https://registry.npmmirror.com/playwright/-/playwright-1.65.1.tgz",
+									"sha256": "e2ebec5abb40f511c7a4442e83042fd8a4e654c3367e120b76e94a61a8f91e01",
+									"size": 909830,
+									"probe": 200
+								},
+								{
+									"url": "https://registry.npmjs.org/playwright/-/playwright-1.65.1.tgz",
+									"sha256": "e2ebec5abb40f511c7a4442e83042fd8a4e654c3367e120b76e94a61a8f91e01",
+									"size": 909830,
+									"probe": 200
+								}
+							],
+							"extractTo": "@runtime/node_modules/playwright",
+							"stripComponents": 1
+						},
+						{
+							"id": "playwright-core-1.65.1.tgz",
+							"archive": "tar.gz",
+							"sources": [
+								{
+									"url": "https://registry.npmmirror.com/playwright-core/-/playwright-core-1.65.1.tgz",
+									"sha256": "6f5a60be62a4fddfbe7d10c448d8fbd54547da3358f2f8a04211440471ee863e",
+									"size": 3232772,
+									"probe": 200
+								},
+								{
+									"url": "https://registry.npmjs.org/playwright-core/-/playwright-core-1.65.1.tgz",
+									"sha256": "6f5a60be62a4fddfbe7d10c448d8fbd54547da3358f2f8a04211440471ee863e",
+									"size": 3232772,
+									"probe": 200
+								}
+							],
+							"extractTo": "@runtime/node_modules/playwright-core",
+							"stripComponents": 1
+						},
+						{
+							"id": "chrome-headless-shell-windows-x64.zip",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://cdn.npmmirror.com/binaries/playwright/builds/cft/159.0.8154.6/win64/chrome-headless-shell-win64.zip",
+									"sha256": "5db6a6948e6d1299ea3bc87c420d467bf343feae186a316921c930ce02056af5",
+									"size": 129830431,
+									"probe": 200
+								},
+								{
+									"url": "https://cdn.npmmirror.com/binaries/chrome-for-testing/159.0.8154.6/win64/chrome-headless-shell-win64.zip",
+									"sha256": "5db6a6948e6d1299ea3bc87c420d467bf343feae186a316921c930ce02056af5",
+									"size": 129830431,
+									"probe": 200
+								},
+								{
+									"url": "https://cdn.playwright.dev/builds/cft/159.0.8154.6/win64/chrome-headless-shell-win64.zip",
+									"sha256": "5db6a6948e6d1299ea3bc87c420d467bf343feae186a316921c930ce02056af5",
+									"size": 129830431,
+									"probe": 200
+								},
+								{
+									"url": "https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.6/win64/chrome-headless-shell-win64.zip",
+									"sha256": "5db6a6948e6d1299ea3bc87c420d467bf343feae186a316921c930ce02056af5",
+									"size": 129830431,
+									"probe": 200
+								}
+							],
+							"extractTo": "@browsers/chromium_headless_shell-1255",
+							"marker": "INSTALLATION_COMPLETE"
+						}
+					],
+					"requiredFiles": [
+						"@runtime/node_modules/playwright/package.json",
+						"@browsers/chromium_headless_shell-1255/chrome-headless-shell-win64/chrome-headless-shell.exe"
+					]
+				},
+				"linux-x64": {
+					"artifacts": [
+						{
+							"id": "playwright-1.65.1.tgz",
+							"archive": "tar.gz",
+							"sources": [
+								{
+									"url": "https://registry.npmmirror.com/playwright/-/playwright-1.65.1.tgz",
+									"sha256": "e2ebec5abb40f511c7a4442e83042fd8a4e654c3367e120b76e94a61a8f91e01",
+									"size": 909830,
+									"probe": 200
+								},
+								{
+									"url": "https://registry.npmjs.org/playwright/-/playwright-1.65.1.tgz",
+									"sha256": "e2ebec5abb40f511c7a4442e83042fd8a4e654c3367e120b76e94a61a8f91e01",
+									"size": 909830,
+									"probe": 200
+								}
+							],
+							"extractTo": "@runtime/node_modules/playwright",
+							"stripComponents": 1
+						},
+						{
+							"id": "playwright-core-1.65.1.tgz",
+							"archive": "tar.gz",
+							"sources": [
+								{
+									"url": "https://registry.npmmirror.com/playwright-core/-/playwright-core-1.65.1.tgz",
+									"sha256": "6f5a60be62a4fddfbe7d10c448d8fbd54547da3358f2f8a04211440471ee863e",
+									"size": 3232772,
+									"probe": 200
+								},
+								{
+									"url": "https://registry.npmjs.org/playwright-core/-/playwright-core-1.65.1.tgz",
+									"sha256": "6f5a60be62a4fddfbe7d10c448d8fbd54547da3358f2f8a04211440471ee863e",
+									"size": 3232772,
+									"probe": 200
+								}
+							],
+							"extractTo": "@runtime/node_modules/playwright-core",
+							"stripComponents": 1
+						},
+						{
+							"id": "chrome-headless-shell-linux-x64.zip",
+							"archive": "zip",
+							"sources": [
+								{
+									"url": "https://cdn.npmmirror.com/binaries/playwright/builds/cft/159.0.8154.6/linux64/chrome-headless-shell-linux64.zip",
+									"sha256": "77a6442fd3c8acd3bef9e1067fc26f5ef464277d22f0e8cb58dc3e4077a3e458",
+									"size": 131851262,
+									"probe": 200
+								},
+								{
+									"url": "https://cdn.npmmirror.com/binaries/chrome-for-testing/159.0.8154.6/linux64/chrome-headless-shell-linux64.zip",
+									"sha256": "77a6442fd3c8acd3bef9e1067fc26f5ef464277d22f0e8cb58dc3e4077a3e458",
+									"size": 131851262,
+									"probe": 200
+								},
+								{
+									"url": "https://cdn.playwright.dev/builds/cft/159.0.8154.6/linux64/chrome-headless-shell-linux64.zip",
+									"sha256": "77a6442fd3c8acd3bef9e1067fc26f5ef464277d22f0e8cb58dc3e4077a3e458",
+									"size": 131851262,
+									"probe": 200
+								},
+								{
+									"url": "https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.6/linux64/chrome-headless-shell-linux64.zip",
+									"sha256": "77a6442fd3c8acd3bef9e1067fc26f5ef464277d22f0e8cb58dc3e4077a3e458",
+									"size": 131851262,
+									"probe": 200
+								}
+							],
+							"extractTo": "@browsers/chromium_headless_shell-1255",
+							"marker": "INSTALLATION_COMPLETE"
+						}
+					],
+					"requiredFiles": [
+						"@runtime/node_modules/playwright/package.json",
+						"@browsers/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell"
+					]
+				}
+			},
+			"chromiumRevision": "1255",
+			"chromiumVersion": "159.0.8154.6"
+		},
+		{
+			"name": "libreoffice",
+			"version": "26.8.3",
+			"origin": "download",
+			"selftest": {
+				"argv": ["soffice", "--headless", "--version"],
+				"timeoutSec": 120
+			},
+			"platforms": {
+				"darwin-arm64": {
+					"artifacts": [
+						{
+							"id": "LibreOffice_26.8.3_MacOS_aarch64.dmg",
+							"archive": "dmg",
+							"sources": [
+								{
+									"url": "https://mirrors.aliyun.com/libreoffice/stable/26.8.3/mac/aarch64/LibreOffice_26.8.3_MacOS_aarch64.dmg",
+									"sha256": "de943203795e5057785f65515063e2db5eb60b0bb6d8e2534fec59e5cc5fb988",
+									"size": 299927705,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.ustc.edu.cn/tdf/libreoffice/stable/26.8.3/mac/aarch64/LibreOffice_26.8.3_MacOS_aarch64.dmg",
+									"sha256": "de943203795e5057785f65515063e2db5eb60b0bb6d8e2534fec59e5cc5fb988",
+									"size": 299927705,
+									"probe": 200
+								},
+								{
+									"url": "https://ftp.gwdg.de/pub/tdf/libreoffice/stable/26.8.3/mac/aarch64/LibreOffice_26.8.3_MacOS_aarch64.dmg",
+									"sha256": "de943203795e5057785f65515063e2db5eb60b0bb6d8e2534fec59e5cc5fb988",
+									"size": 299927705,
+									"probe": 200
+								}
+							]
+						}
+					],
+					"shims": [
+						{
+							"name": "soffice",
+							"path": "LibreOffice.app/Contents/MacOS/soffice"
+						}
+					]
+				},
+				"darwin-x64": {
+					"artifacts": [
+						{
+							"id": "LibreOffice_26.8.3_MacOS_x86-64.dmg",
+							"archive": "dmg",
+							"sources": [
+								{
+									"url": "https://mirrors.aliyun.com/libreoffice/stable/26.8.3/mac/x86_64/LibreOffice_26.8.3_MacOS_x86-64.dmg",
+									"sha256": "bb3c35d628780510915ad9e759d7ed898094d7985d01b2181bd1d4ecd94fd159",
+									"size": 309939485,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.ustc.edu.cn/tdf/libreoffice/stable/26.8.3/mac/x86_64/LibreOffice_26.8.3_MacOS_x86-64.dmg",
+									"sha256": "bb3c35d628780510915ad9e759d7ed898094d7985d01b2181bd1d4ecd94fd159",
+									"size": 309939485,
+									"probe": 200
+								},
+								{
+									"url": "https://ftp.gwdg.de/pub/tdf/libreoffice/stable/26.8.3/mac/x86_64/LibreOffice_26.8.3_MacOS_x86-64.dmg",
+									"sha256": "bb3c35d628780510915ad9e759d7ed898094d7985d01b2181bd1d4ecd94fd159",
+									"size": 309939485,
+									"probe": 200
+								}
+							]
+						}
+					],
+					"shims": [
+						{
+							"name": "soffice",
+							"path": "LibreOffice.app/Contents/MacOS/soffice"
+						}
+					]
+				},
+				"windows-x64": {
+					"artifacts": [
+						{
+							"id": "LibreOffice_26.8.3_Win_x86-64.msi",
+							"archive": "msi",
+							"sources": [
+								{
+									"url": "https://mirrors.aliyun.com/libreoffice/stable/26.8.3/win/x86_64/LibreOffice_26.8.3_Win_x86-64.msi",
+									"sha256": "0e6918c273eabbdbbd800ee0dacbbf130a14c13c2e4cec861b06dd59e015bf94",
+									"size": 376311808,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.ustc.edu.cn/tdf/libreoffice/stable/26.8.3/win/x86_64/LibreOffice_26.8.3_Win_x86-64.msi",
+									"sha256": "0e6918c273eabbdbbd800ee0dacbbf130a14c13c2e4cec861b06dd59e015bf94",
+									"size": 376311808,
+									"probe": 200
+								},
+								{
+									"url": "https://ftp.gwdg.de/pub/tdf/libreoffice/stable/26.8.3/win/x86_64/LibreOffice_26.8.3_Win_x86-64.msi",
+									"sha256": "0e6918c273eabbdbbd800ee0dacbbf130a14c13c2e4cec861b06dd59e015bf94",
+									"size": 376311808,
+									"probe": 200
+								}
+							]
+						}
+					],
+					"shims": [
+						{
+							"name": "soffice",
+							"find": "soffice.exe",
+							"parent": "program"
+						}
+					]
+				},
+				"linux-x64": {
+					"artifacts": [
+						{
+							"id": "LibreOffice_26.8.3_Linux_x86-64_deb.tar.gz",
+							"archive": "deb-tar.gz",
+							"sources": [
+								{
+									"url": "https://mirrors.aliyun.com/libreoffice/stable/26.8.3/deb/x86_64/LibreOffice_26.8.3_Linux_x86-64_deb.tar.gz",
+									"sha256": "e7cd3538e85818ff9dd9bb65386769fde927011242aace5a144989f4000dcabf",
+									"size": 221377373,
+									"probe": 200
+								},
+								{
+									"url": "https://mirrors.ustc.edu.cn/tdf/libreoffice/stable/26.8.3/deb/x86_64/LibreOffice_26.8.3_Linux_x86-64_deb.tar.gz",
+									"sha256": "e7cd3538e85818ff9dd9bb65386769fde927011242aace5a144989f4000dcabf",
+									"size": 221377373,
+									"probe": 200
+								},
+								{
+									"url": "https://ftp.gwdg.de/pub/tdf/libreoffice/stable/26.8.3/deb/x86_64/LibreOffice_26.8.3_Linux_x86-64_deb.tar.gz",
+									"sha256": "e7cd3538e85818ff9dd9bb65386769fde927011242aace5a144989f4000dcabf",
+									"size": 221377373,
+									"probe": 200
+								}
+							]
+						}
+					],
+					"shims": [
+						{
+							"name": "soffice",
+							"find": "soffice",
+							"parent": "program"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "artifact-scripts",
+			"version": "app",
+			"origin": "bundled",
+			"selftest": {
+				"argv": [],
+				"scriptsHelp": true
+			},
+			"platforms": {
+				"any": {
+					"artifacts": [],
+					"shims": [
+						{
+							"name": "pdftoppm",
+							"runner": "python3",
+							"script": "{scripts}/pdftoppm_shim.py"
+						}
+					]
+				}
+			}
+		}
+	]
+}

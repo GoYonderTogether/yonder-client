@@ -77,6 +77,12 @@ vi.mock("@yonder/ui-shell", async (original) => ({
 
 import { AppFrame } from "./app-frame.tsx";
 
+// The account's live scene is read over the network; these frame tests have no recording in progress.
+vi.mock("./meeting-live-scene.ts", async (importOriginal) => ({
+	...(await importOriginal<typeof import("./meeting-live-scene.ts")>()),
+	useMeetingLiveScene: () => null,
+}));
+
 const visitConversation = (role: "host" | "visitor"): Conversation => ({
 	id: "visit-conversation",
 	kind: "direct",

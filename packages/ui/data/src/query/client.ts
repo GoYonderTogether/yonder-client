@@ -38,6 +38,8 @@ export const dehydrateOptions: DehydrateOptions = {
 			"member-profile",
 			"agent-card",
 			"provider-device-endpoints",
+			"storage-quota",
+			"update-channel",
 		].includes(String(query.queryKey[0])) &&
 		(defaultShouldDehydrateQuery(query) ||
 			(isMessageHistory(query.queryKey) &&

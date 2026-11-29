@@ -1,0 +1,13 @@
+{
+	"name": "yonder-artifact-scripts",
+	"private": true,
+	"version": "0.0.0",
+	"type": "module",
+	"description": "Document-artifact gate scripts shipped with the desktop app. Standalone: not part of the repo npm workspace.",
+	"scripts": {
+		"test": "node --test --test-concurrency=1 tests/*.test.mjs"
+	},
+	"dependencies": {
+		"playwright": "^1.50.0"
+	}
+}

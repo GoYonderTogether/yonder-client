@@ -15,3 +15,20 @@ export function runSources(run: Run | null | undefined): Source[] {
 	}
 	return [...sources.values()];
 }
+
+/** Fetch the website's conventional icon without sending the cited page URL. */
+export function sourceFaviconUrl(url: string): string | null {
+	const match = /^(https?):\/\/([a-z0-9.-]+)(?::(\d+))?(?:[/?#][^\s\\]*)?$/i.exec(url);
+	if (!match?.[1] || !match[2]) return null;
+	const [, scheme, rawHost, port] = match;
+	if (port && port !== (scheme.toLowerCase() === "https" ? "443" : "80")) return null;
+	const host = rawHost.toLowerCase();
+	if (
+		host.length > 253 ||
+		!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host) ||
+		/\.(?:local|localhost|internal|test|example|invalid|onion|home|lan|arpa)$/.test(host)
+	) {
+		return null;
+	}
+	return `https://${host}/favicon.ico`;
+}

@@ -1,6 +1,6 @@
 [package]
 name = "yonder-desktop"
-version = "0.3.26112803"
+version = "0.3.26112901"
 edition = "2021"
 
 # Desktop builds the binary from src/main.rs; mobile builds only the library.
@@ -47,6 +47,15 @@ libc = "0.2"
 ignore = "=0.4.33"
 regex = "=1.13.1"
 
+# yonder-env (runtime installer, env_*.rs) unpacks its own downloads without shell tools, so every
+# platform extracts the same way. `flate2`/`tar`/`zip` are the crates the updater already pulls
+# into the tree (same pinned versions); `lzma-rs` is pure Rust and only reads the `data.tar.xz` of
+# the LibreOffice .deb packages on Linux.
+flate2 = "=1.1.10"
+tar = { version = "=0.4.46", default-features = false }
+zip = { version = "=9.6.0", default-features = false, features = ["deflate"] }
+lzma-rs = "=0.3.0"
+
 [target.'cfg(windows)'.dependencies]
 cap-primitives = "=4.0.3"
 cap-fs-ext = "=4.0.3"
@@ -62,8 +71,46 @@ objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std
 [target.'cfg(target_os = "ios")'.dependencies]
 sha2 = "=0.10.9"
 
-# Windows job objects: a command's whole tree is terminated with `kill` (TOOLS-V3 §4). The crate is
-# the one Tauri already pulls in through `tauri-utils`/WebView2, pinned to the same major version.
+# Windows job objects: a command's whole tree is terminated with `kill` (TOOLS-V3 §4). `Win32_UI_Shell`
+# / `Win32_UI_WindowsAndMessaging` give administrator execution its `ShellExecuteExW` + `runas` UAC
+# prompt (supplement §2); `Win32_System_Registry` and `Win32_Security` are the features those symbols
+# are gated behind in windows-sys 0.61. The crate is the one Tauri already pulls in through
+# `tauri-utils`/WebView2, pinned to the same major version.
 [target.'cfg(windows)'.dependencies.windows-sys]
 version = "=0.61.2"
-features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading"]
+features = [
+	"Win32_Foundation",
+	"Win32_System_JobObjects",
+	"Win32_System_Threading",
+	"Win32_System_Console",
+	"Win32_System_Registry",
+	"Win32_Security",
+	"Win32_UI_Shell",
+	"Win32_UI_WindowsAndMessaging",
+]
+
+# Desktop control on Windows (design 2026-11-28 §5): UI Automation reads and acts on the control
+# tree, GDI + PrintWindow captures a window, SendInput is the last-resort foreground path. The
+# `windows` crate (same major Tauri already pulls in) gives typed UIA interfaces; `png` is already in
+# the tree for encoding a capture, so it is pinned here the same way.
+[target.'cfg(windows)'.dependencies.windows]
+version = "=0.61.3"
+features = [
+	"Win32_Foundation",
+	"Win32_Graphics_Gdi",
+	"Win32_Storage_Xps",
+	"Win32_System_Com",
+	"Win32_System_Threading",
+	"Win32_UI_Accessibility",
+	"Win32_UI_Input_KeyboardAndMouse",
+	"Win32_UI_WindowsAndMessaging",
+]
+
+# Retina/scale-correct window capture on macOS (desktop control design §5): AXUIElement for reading
+# and acting on controls, CoreGraphics for window listing, screenshots and synthesized input. All of
+# it is Objective-C++ in `apple/DesktopControl.mm` behind a C ABI, so no extra Rust crate is needed —
+# the frameworks are linked in build.rs.
+
+# PNG encode for a Windows capture; already in the tree (objc/tray), pinned the same way.
+[target.'cfg(windows)'.dependencies.png]
+version = "=0.18.1"

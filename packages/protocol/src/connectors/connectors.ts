@@ -1,9 +1,33 @@
 import type { DeviceInfo } from "../auth/auth.ts";
 import type { Attachment } from "../chat/chat.ts";
+import type { AppleConnectorId, AppleConnectorOperation, AppleConnectorResult } from "./apple.ts";
+import type {
+	BrowserActAction,
+	BrowserConnectorOperation,
+	BrowserConnectorResult,
+	BrowserExecutionError,
+	BrowserSessionAction,
+} from "./browser.ts";
+import type { CustomConnectorProposal } from "./custom.ts";
+import type { DesktopConnectorResult, DesktopInputAction, DesktopPermission } from "./desktop.ts";
+import type { ConnectorFilePreviewResult, ConnectorFileTextPageRequest } from "./preview.ts";
+import type { ShellJobAction, TerminalConnectorResult } from "./terminal.ts";
+
+// Desktop, terminal and browser shapes live in their own modules, re-exported here for one entry point.
+export * from "./apple.ts";
+export * from "./browser.ts";
+export * from "./desktop.ts";
+export * from "./preview.ts";
+export * from "./terminal.ts";
 
 export type FileConnectorId = "local-files" | "computer-control";
-export type AppleConnectorId = "apple-calendar" | "apple-photos" | "apple-notes" | "apple-voice-memos";
-export type ConnectorId = FileConnectorId | AppleConnectorId;
+/**
+ * A connector the Bot wrote for one device (20261128-people-archive 03). The `custom:` prefix is
+ * part of the id everywhere it appears — the connection row, the request card, the event source —
+ * so a built-in id and a Bot-written one can never collide.
+ */
+export type CustomConnectorId = `custom:${string}`;
+export type ConnectorId = FileConnectorId | AppleConnectorId | CustomConnectorId;
 
 export interface ConnectorDefinition {
 	id: ConnectorId;
@@ -11,6 +35,7 @@ export interface ConnectorDefinition {
 	name: string;
 	description: string;
 	platforms: DeviceInfo["platform"][];
+	brand?: import("../brands.ts").BrandId;
 }
 
 export type ConnectorScope = "folder" | "device";
@@ -22,6 +47,20 @@ export interface ConnectorCapabilities {
 	 * (TOOLS-V3 §4). Off by default.
 	 */
 	terminal: boolean;
+	/**
+	 * `computer-control` only: computer use — the Bot may see the screen and operate the mouse and
+	 * keyboard on this device (desktop control design §5). Its own capability, never implied by
+	 * `fileTools` or `terminal`; an existing grant does not gain it. Off by default. Carried only by
+	 * `computer-control`, and only on macOS and Windows builds.
+	 */
+	desktop: boolean;
+	/**
+	 * `computer-control` only: the Bot may drive a Chrome or Edge window on this device through the
+	 * browser-control connector. Its own capability, never implied by `terminal` or `fileTools`; an
+	 * existing grant does not gain it, and only a device that reports version 10 executes it. Off by
+	 * default.
+	 */
+	browser: boolean;
 }
 
 export interface ConnectorInstance {
@@ -67,6 +106,12 @@ export interface ConnectorRequestView {
 	continuation?: "pending" | "started" | "failed";
 	/** A permanent continuation failure; keep the grant and show the reason in the card. */
 	continuationFailure?: "grant_changed" | "target_unavailable";
+	/**
+	 * A custom connector the Bot proposed: the card shows what it will do on the device. Its
+	 * confirmation happens on the target device, not by the in-app allow, so the screen renders the
+	 * manifest instead of a device picker.
+	 */
+	proposal?: CustomConnectorProposal;
 }
 
 /** One grant a device session is asked to store; the device reports readiness through `connector.ready`. */
@@ -123,23 +168,15 @@ export type FileConnectorOperation =
 	| "edit"
 	| "delete"
 	| "restore";
-export type AppleConnectorOperation =
-	| "apple_calendar_list"
-	| "apple_calendar_read"
-	| "apple_photos_list"
-	| "apple_photos_read"
-	| "apple_photos_image"
-	| "apple_notes_list"
-	| "apple_notes_read"
-	| "apple_notes_attachment_read"
-	| "apple_voice_memos_list"
-	| "apple_voice_memos_read"
-	| "apple_voice_memos_transcribe";
 /** Shell on `computer-control` with `terminal`: start a command, or manage jobs it left running. */
 export type TerminalConnectorOperation = "shell" | "shell_job";
+/** Computer use on `computer-control` with `desktop` (design §5): windows, AX tree, shot, input. */
+export type DesktopConnectorOperation = "desktop_windows" | "desktop_ax" | "desktop_shot" | "desktop_input";
 export type ConnectorOperation =
 	| FileConnectorOperation
 	| TerminalConnectorOperation
+	| DesktopConnectorOperation
+	| BrowserConnectorOperation
 	| AppleConnectorOperation
 	| "asset_original"
 	| "file_preview";
@@ -152,6 +189,8 @@ export interface ConnectorCommandArgs {
 	expectedHash?: string;
 	/** `file_preview`: the exact version the requesting client already verified. */
 	knownSha256?: string;
+	/** V11: an opt-in page anchored to the original file's byte offset and version. */
+	textPage?: ConnectorFileTextPageRequest;
 	recoveryId?: string;
 	/** OS-local resource id, never a filesystem path or a script. */
 	id?: string;
@@ -205,8 +244,12 @@ export interface ConnectorCommandArgs {
 	notify?: boolean;
 	/** `shell`: open a standard-input pipe the Bot can write to. Default false: no TTY, no stdin. */
 	stdin?: boolean;
-	/** `shell_job`: list | status | log | wait | write | kill. */
-	action?: ShellJobAction;
+	/** `shell`: run this one command with administrator rights, approved by the owner at that computer. */
+	elevated?: boolean;
+	/** `shell`: the question the owner answers in the elevation dialog. Present exactly when `elevated` is true. */
+	justification?: string;
+	/** `shell_job`: list | status | log | wait | write | kill. `desktop_input`: what the operation does. `browser_session`: start | stop | list. `browser_act`: click | fill | press | select | hover | scroll | screenshot. */
+	action?: ShellJobAction | DesktopInputAction | BrowserSessionAction | BrowserActAction;
 	/** `shell_job`: which job, by full id or an unambiguous prefix. */
 	jobId?: string;
 	/**
@@ -214,7 +257,7 @@ export interface ConnectorCommandArgs {
 	 * file `read`'s first line, interpreted per operation.
 	 */
 	// `offset` above is shared with file reads; shell_job reuses it as a byte offset.
-	/** `shell_job` `write`: text for the job's standard input. */
+	/** `shell_job` `write`: text for the job's standard input. `desktop_input` `type`: the text to type. */
 	text?: string;
 	/** `shell_job` `write`: close standard input after writing. */
 	eof?: boolean;
@@ -222,6 +265,40 @@ export interface ConnectorCommandArgs {
 	byteOffset?: number;
 	/** `grep`: `matches` (default) returns matching lines; `files` returns each matching file with its match count. */
 	output?: "matches" | "files";
+	/** `desktop_ax` / `desktop_input` / `desktop_shot`: which window, by id from `desktop_windows`. */
+	windowId?: string;
+	/** `desktop_ax`: how many levels of the accessibility tree to read (default 6, max 12). */
+	depth?: number;
+	/** `desktop_ax`: cap on returned nodes (default 400, max 2000). */
+	maxNodes?: number;
+	/** `desktop_input`: the opaque ref of an accessibility element, from a `desktop_ax` read in the same run. */
+	ref?: string;
+	/** `desktop_input`: window-relative x for a point action (click/drag). */
+	x?: number;
+	/** `desktop_input`: window-relative y for a point action. */
+	y?: number;
+	/** `desktop_input`: key or chord for `key`, e.g. `Return`, `cmd+s`. */
+	key?: string;
+	/** `desktop_input`: scroll amount for `scroll`; positive scrolls down. */
+	deltaY?: number;
+	/** `desktop_input`: window-relative drag target x. */
+	toX?: number;
+	/** `desktop_input`: window-relative drag target y. */
+	toY?: number;
+	/** `desktop_input`: `background` (default, does not take focus) or `foreground` (may take focus and move the cursor). */
+	delivery?: "background" | "foreground";
+	/** `browser_session` `start`/`stop`, `browser_observe`, `browser_act`: which Agent Window session. */
+	sessionId?: string;
+	/** `browser_navigate`: the http(s) URL, or `about:blank`. Never file: or javascript:. */
+	url?: string;
+	/** `browser_navigate`: wait until the document loads, or only until the DOM is ready. Default load. */
+	waitUntil?: "load" | "domcontentloaded";
+	/** `browser_observe`: `text` (default) for readable text, `snapshot` for ref-addressable elements. */
+	mode?: "text" | "snapshot";
+	/** `browser_act` `fill`: the text to type. `select`: the option value or label. */
+	value?: string;
+	/** `browser_act` `screenshot`: capture the whole scrollable page instead of the viewport. Default false. */
+	fullPage?: boolean;
 }
 
 export interface ConnectorCommand {
@@ -302,140 +379,11 @@ export type LocalFilesResult =
 	  }
 	| { kind: "delete"; path: string; recoveryId: string };
 
-/** What `computer_shell_job` asks of one background job (TOOLS-V3 §4). */
-export type ShellJobAction = "list" | "status" | "log" | "wait" | "write" | "kill";
-
-/** One background job as `list`, `status` and `wait` report it. */
-export interface ShellJobSummary {
-	jobId: string;
-	/** The first few words of the command, for a human scanning the list. */
-	name: string;
-	status: "running" | "done" | "killed" | "lost";
-	/** Milliseconds since the process started. */
-	elapsedMs: number;
-	/** Present once the process has exited with a known code. */
-	exitCode?: number | null;
-	logPath: string;
-}
-
-export type TerminalConnectorResult =
-	| {
-			kind: "shell";
-			/** `running` means the foreground window ran out: the process continues as `jobId`. */
-			status: "done" | "running";
-			/** Exited: its exit code, or null when a signal ended it. Absent while running. */
-			exitCode?: number | null;
-			/** At most 65536 bytes: the first 16 KiB and the last 48 KiB, cut at a character boundary. */
-			output: string;
-			/** True when the log holds more than `output`. Read it through `outputPath`. */
-			truncated: boolean;
-			/** The full log; `read` pages through it. */
-			outputPath: string;
-			/** Present when `status` is `running`. */
-			jobId?: string;
-	  }
-	| {
-			kind: "shell_job";
-			jobs?: ShellJobSummary[];
-			output?: string;
-			/** The absolute offset `output` starts at. */
-			offset?: number;
-			/** The offset to pass next; below `offset` means that start was already discarded. */
-			next?: number;
-			truncated?: boolean;
-			running?: boolean;
-			exitCode?: number | null;
-	  };
-
-export interface AppleSourceIdentity {
-	globalId?: string;
-	contentSha256?: string;
-}
-
-export interface AppleNoteAttachment {
-	id: string;
-	name: string;
-	mimeType: string;
-	size?: number;
-}
-
-export interface AppleCalendarEvent {
-	id: string;
-	title: string;
-	startsAt: string;
-	endsAt: string;
-	allDay: boolean;
-	calendar: string;
-	sourceIdentity?: AppleSourceIdentity;
-}
-
-export type AppleConnectorResult =
-	| { kind: "apple_calendar_list"; events: AppleCalendarEvent[]; more: boolean }
-	| {
-			kind: "apple_calendar_read";
-			event: AppleCalendarEvent & { notes?: string; location?: string; url?: string };
-	  }
-	| {
-			kind: "apple_photos_list";
-			photos: {
-				id: string;
-				createdAt: string | null;
-				width: number;
-				height: number;
-				sourceIdentity?: AppleSourceIdentity;
-			}[];
-			more: boolean;
-	  }
-	| {
-			kind: "apple_photos_read";
-			id: string;
-			text: string;
-			truncated?: boolean;
-			labels?: string[];
-			/** Which local copy the text came from: the original on the device, or the system thumbnail. */
-			source?: "local" | "thumbnail";
-	  }
-	/** `view` asked for one photo's picture; carries the normalized copy, never the original. */
-	| { kind: "apple_photos_image"; id: string; attachment: Attachment }
-	| {
-			kind: "apple_notes_list";
-			notes: { id: string; title: string; modifiedAt: string | null; sourceIdentity?: AppleSourceIdentity }[];
-			more: boolean;
-	  }
-	| {
-			kind: "apple_notes_read";
-			id: string;
-			text: string;
-			truncated?: boolean;
-			attachments?: AppleNoteAttachment[];
-			moreAttachments?: boolean;
-	  }
-	| { kind: "apple_notes_attachment_read"; id: string; attachmentId: string; attachment: Attachment }
-	| {
-			kind: "apple_voice_memos_list";
-			recordings: {
-				id: string;
-				title: string;
-				createdAt: string | null;
-				durationMs: number | null;
-				sourceIdentity?: AppleSourceIdentity;
-			}[];
-			more: boolean;
-	  }
-	| { kind: "apple_voice_memos_read"; id: string; attachment: Attachment }
-	| { kind: "apple_voice_memos_transcribe"; id: string; text: string };
-
-export type ConnectorFilePreviewStatus =
-	| { kind: "directory"; entries: { name: string; type: "file" | "directory" }[]; truncated: boolean }
-	| { kind: "unchanged"; sha256: string };
-
-export type ConnectorFilePreviewResult =
-	| ConnectorFilePreviewStatus
-	| { kind: "file"; sha256: string; attachment: Attachment };
-
 export type ConnectorResult =
 	| LocalFilesResult
 	| TerminalConnectorResult
+	| DesktopConnectorResult
+	| BrowserConnectorResult
 	| AppleConnectorResult
 	| ConnectorFilePreviewResult
 	| { kind: "asset_original"; attachment: Attachment };
@@ -470,9 +418,23 @@ export type ConnectorExecutionError =
 	| "job_not_found"
 	/** The job's process is gone with no `.exit` record: it died across a client restart. */
 	| "job_lost"
+	/** The owner refused an elevated command's administrator prompt; stop and ask, never retry another way. */
+	| "elevation_denied"
+	/** The administrator prompt went unanswered for too long; the command did not run. */
+	| "elevation_timeout"
+	/** The device cannot raise an administrator prompt (platform, permissions or session). */
+	| "elevation_unavailable"
+	/** Desktop control: a required system permission is missing; the failure carries `permission`. */
+	| "desktop_permission_required"
+	/** Desktop control: no window with that `windowId` exists now (it closed, or belongs to another read). */
+	| "window_not_found"
+	/** Desktop control: the `ref` names no element in this read (stale or from an earlier read). */
+	| "element_not_found"
 	| "operation_failed"
 	/** `read` met a binary file (a NUL byte or a known binary header); the failure carries `size` and `fileType`. */
-	| "binary_file";
+	| "binary_file"
+	/** Browser control's own states: not installed, no attached browser, or the session is gone (browser.md §5). */
+	| BrowserExecutionError;
 export type ConnectorCommandResult =
 	| { ok: true; result: ConnectorResult }
 	| {
@@ -483,4 +445,6 @@ export type ConnectorCommandResult =
 			size?: number;
 			/** `binary_file` only: the recognised kind (`sqlite`, `pdf`, `zip`, `gzip`, `png`, `jpeg`, `gif`) or `unknown`. */
 			fileType?: string;
+			/** `desktop_permission_required` only: which macOS permission is missing. */
+			permission?: DesktopPermission;
 	  };
