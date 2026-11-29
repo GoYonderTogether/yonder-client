@@ -20,6 +20,7 @@ import {
 } from "./connector-groups.ts";
 import type { BrowserStatus } from "./local-files-adapter.ts";
 import { BROWSER_MEMBER, canConfigureConnector, type LocalFilesAdapter } from "./local-files-adapter.ts";
+import { ScreenRecordingPermission } from "./screen-recording-permission.tsx";
 
 export interface DeviceSwitchesProps {
 	/** The catalog entries drawn as one connector; one entry means no expansion. */
@@ -66,6 +67,7 @@ export function DeviceSwitches({
 	const { t } = useTranslation();
 	const actions = useConnectorActions();
 	const panel = useId();
+	const screenRecording = device.current && device.platform === "macos" && localFiles?.screenRecording;
 	const [open, setOpen] = useState(false);
 	const [busy, setBusy] = useState<string | null>(null);
 	const [error, setError] = useState<{ id: string; key: string } | null>(null);
@@ -482,7 +484,12 @@ export function DeviceSwitches({
 				) : null}
 				{open ? (
 					<ul id={panel} className="ms-[var(--spacing-4)] border-t border-dashed border-[var(--color-border)]">
-						{members.map((member) => memberSwitch(member))}
+						{members.flatMap((member) => {
+							const row = memberSwitch(member);
+							return member.id === DESKTOP_MEMBER && screenRecording
+								? [row, <ScreenRecordingPermission key="screenRecording" access={screenRecording} />]
+								: row;
+						})}
 					</ul>
 				) : null}
 			</li>

@@ -15,6 +15,7 @@ import {
 import { isContactWindow } from "./contact-window.ts";
 import { isForeground, subscribeForeground } from "./foreground.ts";
 import { isTauri } from "./keychain.ts";
+import { macPermissionStatus, openMacPermissionSettings, supportsMacPermissions } from "./mac-permissions.ts";
 
 export interface LocalFilesContext {
 	ownerId: string;
@@ -76,12 +77,34 @@ export async function resetLocalFiles(): Promise<void> {
 	notifyLocalFilesChanged();
 }
 
+const screenRecording: NonNullable<LocalFilesAdapter["screenRecording"]> = {
+	async status() {
+		return (await macPermissionStatus()).screenRecording ?? "unknown";
+	},
+	openSettings: () => openMacPermissionSettings("screenRecording"),
+	subscribeFocus(change) {
+		let active = true;
+		const listening = import("@tauri-apps/api/window")
+			.then(({ getCurrentWindow }) =>
+				getCurrentWindow().listen("tauri://focus", () => {
+					if (active) change();
+				}),
+			)
+			.catch(() => undefined);
+		return () => {
+			active = false;
+			void listening.then((unlisten) => unlisten?.());
+		};
+	},
+};
+
 export function createLocalFilesAdapter(
 	context: LocalFilesContext,
 	statuses: Partial<Record<AppleConnectorId, AppleResourcePermission>> = {},
 ): LocalFilesAdapter {
 	return {
 		supported: localFilesSupported(),
+		...(supportsMacPermissions() ? { screenRecording } : {}),
 		supports(connectorId) {
 			return isAppleConnector(connectorId)
 				? statuses[connectorId] !== undefined && statuses[connectorId] !== "unsupported"

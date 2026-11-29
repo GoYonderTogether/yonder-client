@@ -163,6 +163,54 @@ test("desktop control is one more member of the computer card, granted by its ow
 	expect(within(dialog).getByText("Your Bot can see the screen and operate the mouse and keyboard.")).toBeVisible();
 });
 
+test("only this Mac shows Screen Recording and refreshes it after opening settings", async () => {
+	const mac = { ...firstDevice, name: "This Mac", platform: "macos" as const };
+	state.devices = [mac, { ...mac, id: "dev_other", name: "Other Mac", current: false }];
+	state.catalog = (["local-files", "computer-control"] as const).map((id) => ({
+		id,
+		name: id,
+		description: id,
+		kind: "device",
+		platforms: ["macos"],
+	}));
+	const status = vi.fn<() => Promise<"off" | "granted">>().mockResolvedValueOnce("off").mockResolvedValue("granted");
+	const openSettings = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+	const stop = vi.fn();
+	let focus = () => {};
+	show({
+		...adapter(),
+		screenRecording: {
+			status,
+			openSettings,
+			subscribeFocus(change) {
+				focus = change;
+				return stop;
+			},
+		},
+	});
+	const dialog = openCard("Connect · Computer access");
+	fireEvent.click(within(dialog).getByRole("button", { name: /Other Mac/ }));
+	expect(within(dialog).queryByText("Screen Recording")).not.toBeInTheDocument();
+	expect(status).not.toHaveBeenCalled();
+	expect(openSettings).not.toHaveBeenCalled();
+	const local = within(dialog).getByRole("button", { name: /This Mac/ });
+	fireEvent.click(local);
+	const settings = await within(dialog).findByRole("button", { name: /Screen Recording.*Open System Settings/ });
+	expect(settings).toHaveTextContent("Off for Yonder");
+	expect(openSettings).not.toHaveBeenCalled();
+	fireEvent.click(settings);
+	expect(openSettings).toHaveBeenCalledOnce();
+	expect(state.create).not.toHaveBeenCalled();
+	expect(state.update).not.toHaveBeenCalled();
+	await act(async () => focus());
+	expect(within(dialog).getByText("Allowed")).toBeVisible();
+	expect(
+		within(dialog).queryByRole("button", { name: /Screen Recording.*Open System Settings/ }),
+	).not.toBeInTheDocument();
+	fireEvent.click(local);
+	expect(stop).toHaveBeenCalledOnce();
+});
+
 test("turning desktop control off keeps the same grant's file tools and terminal", async () => {
 	state.instances = [
 		base,

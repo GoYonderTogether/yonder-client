@@ -133,6 +133,12 @@ export const connectorMessagesZhCN = {
 	desktop: {
 		name: "桌面控制",
 		description: "Bot 可以看到屏幕并操作鼠标键盘。",
+		screenRecording: {
+			title: "屏幕录制",
+			off: "Yonder 未开启权限",
+			granted: "已允许",
+			unknown: "无法确认",
+		},
 		trial: "请只针对「{{device}}」说明你能用桌面控制协助哪些事情，先不要操作屏幕、鼠标或键盘。",
 		scope:
 			"Bot 可以看到这台设备的屏幕，并操作鼠标和键盘。默认在后台操作、不抢窗口焦点；需要真实光标或前台窗口时才改为前台，运行步骤会注明。授权后每次操作都不再询问，直至你撤回。",

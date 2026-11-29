@@ -4,6 +4,7 @@ use tauri::{async_runtime::channel, plugin::TauriPlugin, Runtime, WebviewWindow}
 
 extern "C" {
     fn yonder_mac_open_permissions(permission: i32) -> bool;
+    fn yonder_mac_desktop_screen_recording_status() -> i32;
     fn yonder_mac_microphone_status() -> i32;
     fn yonder_mac_request_microphone(
         context: *mut c_void,
@@ -18,12 +19,14 @@ extern "C" {
 enum Permission {
     Microphone,
     Notifications,
+    ScreenRecording,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct PermissionStatus {
     microphone: &'static str,
+    screen_recording: &'static str,
 }
 
 async fn on_main<R: Runtime, T: Send + 'static>(
@@ -55,6 +58,11 @@ async fn permission_status<R: Runtime>(
                 2 => "denied",
                 _ => "unknown",
             },
+            screen_recording: match yonder_mac_desktop_screen_recording_status() {
+                1 => "granted",
+                0 => "off",
+                _ => "unknown",
+            },
         }
     })
     .await
@@ -65,14 +73,23 @@ async fn open_settings<R: Runtime>(
     window: WebviewWindow<R>,
     permission: Permission,
 ) -> Result<(), &'static str> {
-    let pane = match permission {
-        Permission::Microphone => 0,
-        Permission::Notifications => 1,
-    };
-    on_main(window, move || unsafe { yonder_mac_open_permissions(pane) })
-        .await?
-        .then_some(())
-        .ok_or("system_settings_unavailable")
+    let settings_window = window.clone();
+    on_main(window, move || {
+        let pane = match permission {
+            Permission::Microphone => 0,
+            Permission::Notifications => 1,
+            Permission::ScreenRecording => {
+                if !settings_window.is_focused().unwrap_or(false) {
+                    return Err("foreground_yonder_window_required");
+                }
+                2
+            }
+        };
+        unsafe { yonder_mac_open_permissions(pane) }
+            .then_some(())
+            .ok_or("system_settings_unavailable")
+    })
+    .await?
 }
 
 #[tauri::command]

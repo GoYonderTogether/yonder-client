@@ -2,6 +2,8 @@
 #import <AVFoundation/AVFoundation.h>
 #import <ServiceManagement/ServiceManagement.h>
 
+extern "C" bool yonder_desktop_screen_capture_allowed(void);
+
 @interface YonderPermissionGuide : NSPanel
 @property(nonatomic, strong) NSURL *settingsURL;
 - (void)openSettings:(id)sender;
@@ -24,6 +26,10 @@ bool openSystemSettings(NSString *pane) {
 
 BOOL isAppBundle() {
     return [NSBundle.mainBundle.bundleURL.pathExtension isEqualToString:@"app"];
+}
+
+BOOL isYonderDesktopBundle() {
+    return isAppBundle() && [NSBundle.mainBundle.bundleIdentifier isEqualToString:@"dev.yonder.desktop"];
 }
 
 bool openPermissionGuide(NSString *pane, NSString *title, NSString *instruction) {
@@ -83,6 +89,8 @@ extern "C" bool yonder_mac_open_permissions(int permission) {
         case 1:
             if (@available(macOS 13.0, *)) return openSystemSettings(@"com.apple.Notifications-Settings.extension");
             return openSystemSettings(@"com.apple.preference.notifications");
+        case 2:
+            return isYonderDesktopBundle() && openSystemSettings(@"com.apple.preference.security?Privacy_ScreenCapture");
         default:
             return false;
     }
@@ -115,6 +123,11 @@ extern "C" bool yonder_apple_open_resource_settings(int resource) {
         default:
             return false;
     }
+}
+
+extern "C" int yonder_mac_desktop_screen_recording_status() {
+    if (!isYonderDesktopBundle()) return -1;
+    return yonder_desktop_screen_capture_allowed() ? 1 : 0;
 }
 
 extern "C" int yonder_mac_microphone_status() {

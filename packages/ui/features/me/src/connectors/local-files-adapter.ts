@@ -18,8 +18,16 @@ export interface MemberDefinition {
 	brand?: BrandId;
 }
 
+export interface ScreenRecordingAccess {
+	status(): Promise<"granted" | "off" | "unknown">;
+	openSettings(): Promise<void>;
+	subscribeFocus(change: () => void): () => void;
+}
+
 export interface LocalFilesAdapter {
 	supported: boolean;
+	/** Present only inside the local macOS app. This status is separate from connector grants. */
+	screenRecording?: ScreenRecordingAccess;
 	/** OS availability. A denied native permission is still a supported connector. */
 	supports?(connectorId: ConnectorId): boolean;
 	permissionStatus?(

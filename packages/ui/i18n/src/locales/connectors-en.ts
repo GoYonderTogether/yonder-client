@@ -138,6 +138,12 @@ export const connectorMessagesEn = {
 	desktop: {
 		name: "Desktop control",
 		description: "Your Bot can see the screen and operate the mouse and keyboard.",
+		screenRecording: {
+			title: "Screen Recording",
+			off: "Off for Yonder",
+			granted: "Allowed",
+			unknown: "Could not check",
+		},
 		trial:
 			"Tell me what you can help with through desktop control on “{{device}}” only. Do not touch the screen, mouse, or keyboard.",
 		scope:

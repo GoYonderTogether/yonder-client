@@ -14,8 +14,10 @@ async function command<T>(name: string, args?: Record<string, unknown>): Promise
 	return invoke<T>(`plugin:yonder-mac-permissions|${name}`, args);
 }
 
-export const macPermissionStatus = () => command<{ microphone: MacPermissionStatus }>("permission_status");
-export const openMacPermissionSettings = (permission: MacPermission) => command<void>("open_settings", { permission });
+export const macPermissionStatus = () =>
+	command<{ microphone: MacPermissionStatus; screenRecording?: "granted" | "off" | "unknown" }>("permission_status");
+export const openMacPermissionSettings = (permission: MacPermission | "screenRecording") =>
+	command<void>("open_settings", { permission });
 export const requestMacMicrophone = () => command<boolean>("request_microphone");
 export const macLoginItemStatus = () => command<MacLoginItemStatus>("login_item_status");
 export const setMacLoginItem = (enabled: boolean) => command<MacLoginItemStatus>("set_login_item", { enabled });
