@@ -195,8 +195,12 @@ mod keyboard_ios;
 /// apps/web/src/lib/keychain.ts for what the mobile shells do instead.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "macos")]
+    let meeting_recorder = tauri_plugin_meeting_recorder::init_with_host_tray(desktop_tray::TRAY);
+    #[cfg(not(target_os = "macos"))]
+    let meeting_recorder = tauri_plugin_meeting_recorder::init();
     let builder = tauri::Builder::default()
-        .plugin(tauri_plugin_meeting_recorder::init())
+        .plugin(meeting_recorder)
         .plugin(device_info::init());
     #[cfg(any(target_os = "ios", target_os = "macos"))]
     let builder = builder.plugin(apple_resources::init());

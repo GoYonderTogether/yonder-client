@@ -344,7 +344,13 @@ async fn queue_upload<R: Runtime>(
 }
 
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
-    build(None)
+    build(None, None)
+}
+
+/// Let the macOS host own the recording menu when its shared tray has been created.
+#[cfg(target_os = "macos")]
+pub fn init_with_host_tray<R: Runtime>(tray_id: &'static str) -> TauriPlugin<R> {
+    build(None, Some(tray_id))
 }
 
 /// Reads the actual native end-recording control state for host integration checks.
@@ -355,10 +361,13 @@ pub fn recording_indicator<R: Runtime>(app: &AppHandle<R>) -> Option<bool> {
 
 /// Host-selected private storage, used by the isolated native acceptance app.
 pub fn init_with_directory<R: Runtime>(directory: std::path::PathBuf) -> TauriPlugin<R> {
-    build(Some(directory))
+    build(Some(directory), None)
 }
 
-fn build<R: Runtime>(directory: Option<std::path::PathBuf>) -> TauriPlugin<R> {
+fn build<R: Runtime>(
+    directory: Option<std::path::PathBuf>,
+    host_tray: Option<&'static str>,
+) -> TauriPlugin<R> {
     Builder::new("meeting-recorder")
         .invoke_handler(tauri::generate_handler![
             set_owner,
@@ -412,13 +421,26 @@ fn build<R: Runtime>(directory: Option<std::path::PathBuf>) -> TauriPlugin<R> {
                     },
                 )?);
                 app.manage(recorder);
-                lifecycle::setup_tray(app)?;
+                if host_tray.is_none() {
+                    lifecycle::setup_tray(app)?;
+                }
             }
             Ok(())
         })
-        .on_event(|_app, _event| {
+        .on_event(move |_app, _event| {
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
-            lifecycle::on_event(_app, _event);
+            {
+                // The host's setup runs before Ready. Create a recovery menu only if it failed.
+                if let (Some(tray_id), tauri::RunEvent::Ready) = (host_tray, _event) {
+                    if _app.tray_by_id(tray_id).is_none() && lifecycle::setup_tray(_app).is_ok() {
+                        lifecycle::sync_tray(
+                            _app,
+                            _app.state::<desktop::DesktopRecorder>().is_recording(),
+                        );
+                    }
+                }
+                lifecycle::on_event(_app, _event);
+            }
         })
         .build()
 }

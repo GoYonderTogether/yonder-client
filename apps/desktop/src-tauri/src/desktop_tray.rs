@@ -10,7 +10,7 @@ use tauri::{
 const MAIN: &str = "main";
 const PANEL: &str = "tray-panel";
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-const TRAY: &str = "yonder-tasks";
+pub(crate) const TRAY: &str = "yonder-tasks";
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 const PANEL_SIZE: (f64, f64) = (360.0, 300.0);
 
