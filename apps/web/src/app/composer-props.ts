@@ -15,7 +15,7 @@ export interface ComposerProps {
 	onSend: () => void;
 	onSendVoice?: (recording: ChatVoice, signal: AbortSignal) => Promise<unknown>;
 	speech?: {
-		transcription?: Pick<Endpoints, "openVoiceSocket" | "transcribeAudio"> | undefined;
+		transcription?: Pick<Endpoints, "openVoiceSocket"> | undefined;
 		knownNonce?: ((nonce: string) => boolean) | undefined;
 	};
 	/** A send (upload included) is in flight; the button becomes a working cancel. */

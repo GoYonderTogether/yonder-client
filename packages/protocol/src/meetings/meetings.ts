@@ -115,6 +115,7 @@ export interface LiveMeetingProgress {
 	transcript: string;
 	recording: boolean;
 	previewEnabled?: boolean;
+	previewTransport?: "stream";
 	captureState: LiveMeetingCaptureState | "ended";
 	lastClientSeenAt: number;
 	errorCode: string | null;

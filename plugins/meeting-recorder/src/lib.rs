@@ -14,6 +14,8 @@ mod lifecycle;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod pcm;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod preview_pcm;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod upload;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod upload_http;
@@ -280,6 +282,44 @@ async fn read_audio<R: Runtime>(
         .map(tauri::ipc::Response::new)
 }
 
+#[tauri::command]
+async fn read_preview_audio<R: Runtime>(
+    app: AppHandle<R>,
+    window: WebviewWindow<R>,
+    owner_id: String,
+    recording_id: String,
+    reader_id: String,
+    release: Option<bool>,
+) -> Result<tauri::ipc::Response, String> {
+    main_window(&window)?;
+    model::valid_key(&reader_id)?;
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        #[derive(serde::Deserialize)]
+        struct Audio {
+            bytes: Vec<u8>,
+        }
+        let audio: Audio = mobile(
+            &app,
+            "readPreviewAudio",
+            serde_json::json!({
+                "ownerId": owner_id, "recordingId": recording_id, "readerId": reader_id,
+                "release": release.unwrap_or_default(),
+            }),
+        )?;
+        Ok(tauri::ipc::Response::new(audio.bytes))
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    app.state::<desktop::DesktopRecorder>()
+        .read_preview_audio(
+            owner_id,
+            recording_id,
+            reader_id,
+            release.unwrap_or_default(),
+        )
+        .map(tauri::ipc::Response::new)
+}
+
 #[cfg(any(target_os = "android", target_os = "ios"))]
 fn mobile<R: Runtime, T: serde::de::DeserializeOwned>(
     app: &AppHandle<R>,
@@ -380,6 +420,7 @@ fn build<R: Runtime>(
             set_input,
             interrupt_for_restart,
             read_audio,
+            read_preview_audio,
             configure_upload,
             get_upload_jobs,
             queue_upload

@@ -13,6 +13,12 @@ import { type LiveTimelineItem, liveTranscriptEntries } from "./live-transcript.
 const REFRESH_MS = 2000;
 const SCENE_CHECK_MS = 60_000;
 
+function refreshScene(previous: MeetingLiveCurrent | null | undefined, next: MeetingLiveCurrent | null) {
+	return next && previous?.meetingId === next.meetingId && previous.captions && next.captureState === "recording"
+		? { ...next, captions: previous.captions }
+		: next;
+}
+
 /**
  * The account's recording in progress, wherever it started, read from
  * `GET /v1/meetings/live/current` (DESIGN 4.2). The cache is the source of truth: this hook reads it
@@ -50,7 +56,7 @@ export function useMeetingLiveScene(accountId: string | undefined) {
 				const body = await api.currentLiveMeeting(controller.signal);
 				if (!active.current || controller.signal.aborted) return;
 				const next = body?.live ?? null;
-				queryClient.setQueryData<MeetingLiveCurrent | null>(cacheKey, next);
+				queryClient.setQueryData<MeetingLiveCurrent | null>(cacheKey, (previous) => refreshScene(previous, next));
 			} catch {
 				// Offline or the server has no live endpoint yet: no scene, and the local recorder's own
 				// capsule keeps working.
@@ -65,6 +71,11 @@ export function useMeetingLiveScene(accountId: string | undefined) {
 	// Abandoned scenes have no live source to send an end event.
 	useEffect(() => {
 		if (!accountId) return;
+		if (socketStatus !== "open") {
+			queryClient.setQueryData<MeetingLiveCurrent | null>(cacheKey, (previous) =>
+				previous?.captions?.length ? { ...previous, captions: [] } : previous,
+			);
+		}
 		const controller = new AbortController();
 		const timer = setInterval(
 			() => {
@@ -73,7 +84,7 @@ export function useMeetingLiveScene(accountId: string | undefined) {
 						const body = await api.currentLiveMeeting(controller.signal);
 						if (!active.current || controller.signal.aborted) return;
 						const next = body?.live ?? null;
-						queryClient.setQueryData<MeetingLiveCurrent | null>(cacheKey, next);
+						queryClient.setQueryData<MeetingLiveCurrent | null>(cacheKey, (previous) => refreshScene(previous, next));
 					} catch {
 						// Keep the last scene; the next tick tries again.
 					}

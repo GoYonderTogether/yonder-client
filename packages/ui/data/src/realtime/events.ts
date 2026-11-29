@@ -10,7 +10,7 @@ import { keys } from "../query/keys.ts";
 import { invalidateMemoryFiles } from "../query/memory-files.ts";
 import { timelineSnapshot } from "../query/timeline-snapshot.ts";
 import { writeFriendRequest } from "./friend-request-cache.ts";
-import { applyLiveItemAdded, applyLiveSources, applyLiveState } from "./live-scene-cache.ts";
+import { applyLiveCaption, applyLiveItemAdded, applyLiveSources, applyLiveState } from "./live-scene-cache.ts";
 import { removeConversation, removeMember, writeConversation, writeMember } from "./member-cache.ts";
 import { applyChatHistoryClear, updateMessage, updateRun } from "./message-cache.ts";
 
@@ -210,6 +210,10 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 		case "meeting.live.item": {
 			// A new photo, clip or transcript segment: place it on the timeline without a poll.
 			applyLiveItemAdded(queryClient, event);
+			break;
+		}
+		case "meeting.live.caption": {
+			applyLiveCaption(queryClient, event);
 			break;
 		}
 	}

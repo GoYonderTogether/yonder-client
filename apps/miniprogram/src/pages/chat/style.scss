@@ -511,6 +511,16 @@ textarea.mini-chat-input:focus,
 	color: var(--color-text-secondary);
 }
 
+.mini-chat-voice-preview {
+	display: block;
+	padding: var(--spacing-2) var(--spacing-3) 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--text-caption);
+	color: var(--color-text-secondary);
+}
+
 .mini-chat-recording-icon {
 	display: block;
 	width: 13px;

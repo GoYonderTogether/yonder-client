@@ -24,6 +24,8 @@ internal object MeetingRecorderRuntime {
     private var store: RecordingStore? = null
     private var owner: String? = null
     private var active: JSONObject? = null
+    private var preview: PreviewPcm? = null
+    private var previewTail: Pair<String, PreviewPcm>? = null
     private var audio: AudioRecord? = null
     private var worker: Thread? = null
     private var inputId: Int? = null
@@ -45,6 +47,7 @@ internal object MeetingRecorderRuntime {
             stop(null)
             synchronized(lock) {
                 if (next != null) storage(context).list(next, true)
+                previewTail = null
                 owner = next
             }
         }
@@ -72,6 +75,29 @@ internal object MeetingRecorderRuntime {
     private fun requireRecording(requested: String, id: String) {
         require(owner == requested) { "wrong_owner" }
         require(active?.optString("id") == id) { "wrong_recording" }
+    }
+
+    fun readPreview(requested: String, id: String, reader: String, release: Boolean): ByteArray = synchronized(lock) {
+        require(owner == requested) { "wrong_owner" }
+        val tail = previewTail
+        if (tail?.first == id && tail.second.readerId == reader) {
+            if (!release) return@synchronized tail.second.take()
+            previewTail = null
+            return@synchronized ByteArray(0)
+        }
+        if (release) {
+            if (preview?.readerId == reader) preview = null
+            return@synchronized ByteArray(0)
+        }
+        val record = active
+        if (record?.optString("id") != id || record.optString("transportMode") != "live") {
+            return@synchronized ByteArray(0)
+        }
+        if (preview?.readerId == reader) return@synchronized preview!!.take()
+        if (!running.get()) return@synchronized ByteArray(0)
+        if (preview?.readerId == "") preview?.readerId = reader
+        else preview = PreviewPcm(reader)
+        preview!!.take()
     }
 
     fun listInputs(context: Context, requested: String, id: String): JSONObject = synchronized(lock) {
@@ -180,6 +206,7 @@ internal object MeetingRecorderRuntime {
         try {
             val record = storage(context).create(requested, title, rate, conversationId, separateSpeakers, transportMode)
             active = record; audio = recorder; pendingBytes = 0; stopReason = null; running.set(true)
+            preview = if (transportMode == "live") PreviewPcm("") else null
             watchSilencing(context, recorder)
             worker = thread(name = "meeting-audio-writer") { capture(context, recorder, record) }
         } catch (error: Exception) {
@@ -205,7 +232,9 @@ internal object MeetingRecorderRuntime {
                 if (record != null) {
                     record.put("state", if (reason == null) "ended" else "interrupted").put("endedAt", System.currentTimeMillis()).put("error", reason ?: JSONObject.NULL)
                     store!!.save(record)
+                    preview?.takeIf { it.readerId.isNotEmpty() }?.let { previewTail = record.getString("id") to it }
                 }
+                preview = null
                 active = null; paused = false; inputId = null; switchingInputId = null
                 didStop?.invoke()
                 return
@@ -252,10 +281,12 @@ internal object MeetingRecorderRuntime {
             record.put("state", "recording").put("endedAt", JSONObject.NULL).put("error", JSONObject.NULL)
             storage(context).save(record)
             active = record; audio = recorder; pendingBytes = 0; stopReason = null; running.set(true)
+            preview = if (record.optString("transportMode") == "live") PreviewPcm("") else null
             watchSilencing(context, recorder)
             worker = thread(name = "meeting-audio-writer") { capture(context, recorder, record) }
         } catch (error: Exception) {
             running.set(false); active = null; audio = null; worker = null; inputId = null
+            preview = null
             recorder.release()
             throw error
         }
@@ -283,7 +314,7 @@ internal object MeetingRecorderRuntime {
 
     private fun capture(context: Context, recorder: AudioRecord, record: JSONObject) {
         val pending = ByteArrayOutputStream()
-        val buffer = ByteArray(8192)
+        val buffer = ByteArray(3200)
         val rate = record.getInt("sampleRate")
         fun bytesFor(ms: Long): Int = ((rate * ms + 999) / 1000).toInt() * 2
         var missingInputSince: Long? = null
@@ -321,6 +352,12 @@ internal object MeetingRecorderRuntime {
                     if (remainingMs == 0L) break@captureLoop
                     val chunkSize = bytesFor(minOf(4000, remainingMs))
                     val available = minOf(count - offset, chunkSize - pending.size())
+                    synchronized(lock) {
+                        if (preview != null && rate == 16_000) {
+                            val atMs = record.getInt("savedDurationMs") + pending.size() / 32
+                            preview?.append(buffer, offset, available, atMs)
+                        }
+                    }
                     pending.write(buffer, offset, available); offset += available; pendingBytes = pending.size()
                     if (pending.size() == chunkSize) {
                         synchronized(lock) { storage(context).append(record, pending.toByteArray()) }
@@ -344,6 +381,8 @@ internal object MeetingRecorderRuntime {
                     audio = null; worker = null; pendingBytes = 0; audioLevel = 0.0; pausing = false
                     return
                 }
+                preview?.takeIf { it.readerId.isNotEmpty() }?.let { previewTail = record.getString("id") to it }
+                preview = null
                 record.put("state", if (stopReason == null) "ended" else "interrupted")
                     .put("endedAt", System.currentTimeMillis()).put("error", stopReason ?: JSONObject.NULL)
                 try { storage(context).save(record) } catch (_: Exception) { }

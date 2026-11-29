@@ -58,6 +58,8 @@ export interface MeetingLiveCurrent {
 	clips: MeetingLiveClip[];
 	/** The stored transcript format, all sources in time order; read through `parseMeetingTranscript`. */
 	transcript: string;
+	/** Recent in-flight hypotheses, held in the joined device's realtime cache. */
+	captions?: MeetingLiveCaptionChanged[];
 }
 
 /** `GET /v1/meetings/live/current`: the account's recording in progress, for any device. */
@@ -136,6 +138,17 @@ export type MeetingLiveItem =
 export interface MeetingLiveItemAdded {
 	meetingId: string;
 	item: MeetingLiveItem;
+}
+
+export interface MeetingLiveCaptionChanged {
+	meetingId: string;
+	sourceId: string;
+	streamId: string;
+	sentenceId: number;
+	text: string;
+	startMs?: number;
+	endMs?: number;
+	final: boolean;
 }
 
 /** `POST /v1/meetings/:id/live/clips`: sign a direct upload for this source. */

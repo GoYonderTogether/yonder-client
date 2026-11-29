@@ -11,6 +11,7 @@ import type { ConnectorBrowserCapabilities } from "../connectors/browser.ts";
 import type { ConnectorCommand, ConnectorGrant, ConnectorRequestView } from "../connectors/connectors.ts";
 import type { CustomCallRequest, CustomCallResult, CustomEventBatch } from "../connectors/custom.ts";
 import type {
+	MeetingLiveCaptionChanged,
 	MeetingLiveItemAdded,
 	MeetingLiveSourcesChanged,
 	MeetingLiveStateChanged,
@@ -160,7 +161,8 @@ export type ServerEvent =
 	/** A device joined, changed role or left. */
 	| ({ type: "meeting.live.source"; eventId: string; at: string } & MeetingLiveSourcesChanged)
 	/** A photo, video clip or transcript segment reached the recording. */
-	| ({ type: "meeting.live.item"; eventId: string; at: string } & MeetingLiveItemAdded);
+	| ({ type: "meeting.live.item"; eventId: string; at: string } & MeetingLiveItemAdded)
+	| ({ type: "meeting.live.caption"; eventId: string; at: string } & MeetingLiveCaptionChanged);
 
 export type ServerEventType = ServerEvent["type"];
 

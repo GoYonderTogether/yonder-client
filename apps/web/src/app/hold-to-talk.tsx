@@ -3,8 +3,9 @@ import { ArrowLeft, ArrowRight, AudioLines } from "lucide-react";
 import { type ReactNode, type RefObject, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { type ChatVoice, voiceFiles } from "../lib/chat-voice.ts";
+import type { ChatVoice } from "../lib/chat-voice.ts";
 import { haptic } from "../lib/haptics.ts";
+import { replayVoice } from "../lib/replay-voice.ts";
 import { useChatVoiceCapture } from "./use-chat-voice-capture.ts";
 import { useTextHold } from "./use-text-hold.ts";
 
@@ -78,7 +79,7 @@ export function HoldToTalk({
 	onText: (text: string) => void;
 	onError: (error: string) => void;
 	onActivityChange?: ((active: boolean) => void) | undefined;
-	transcription?: Pick<Endpoints, "openVoiceSocket" | "transcribeAudio"> | undefined;
+	transcription?: Pick<Endpoints, "openVoiceSocket"> | undefined;
 	knownNonce?: ((nonce: string) => boolean) | undefined;
 	textEditor: RefObject<HTMLTextAreaElement | null>;
 	onRestore: () => void;
@@ -94,6 +95,7 @@ export function HoldToTalk({
 	});
 	const press = useRef<Press | null>(null);
 	const [direction, setDirection] = useState<Gesture>("send");
+	const [replayPreview, setReplayPreview] = useState("");
 	const held = voice.phase === "starting" || voice.phase === "held";
 	const recording = voice.phase === "held";
 	const cancelling = held && direction === "cancel";
@@ -120,20 +122,17 @@ export function HoldToTalk({
 	}, [saved]);
 
 	async function transcribe(recording: ChatVoice, signal: AbortSignal, liveText?: string) {
-		if (liveText) {
-			onText(liveText);
-			return;
-		}
-		if (!transcription) throw new Error("voice_text_unavailable");
-		const parts: string[] = [];
-		for (const file of voiceFiles(recording, 60_000)) {
+		try {
+			if (!transcription) throw new Error("voice_text_unavailable");
+			const text =
+				liveText ??
+				(await replayVoice(new Blob(recording.parts), transcription.openVoiceSocket, signal, setReplayPreview));
 			signal.throwIfAborted();
-			const part = (await transcription.transcribeAudio(file, signal)).text.trim();
-			if (part) parts.push(part);
+			if (!text) throw new Error("voice_text_empty");
+			onText(text);
+		} finally {
+			setReplayPreview("");
 		}
-		signal.throwIfAborted();
-		if (!parts.length) throw new Error("voice_text_empty");
-		onText(parts.join("\n"));
 	}
 
 	function cancelPress() {
@@ -198,7 +197,7 @@ export function HoldToTalk({
 			<span role="status" className="sr-only">
 				{held ? hint : locked ? t("chat.voiceLocked") : transcribing ? t("chat.transcribing") : ""}
 			</span>
-			{(held || locked) &&
+			{(held || locked || (transcribing && replayPreview)) &&
 				createPortal(
 					<div
 						className={held ? "composer-recording" : "composer-recording composer-recording-locked"}
@@ -207,9 +206,9 @@ export function HoldToTalk({
 						aria-hidden="true"
 					>
 						<div className="composer-recording-hint">
-							{voice.preview ? (
+							{voice.preview || replayPreview ? (
 								<div className="composer-recording-transcript">
-									<span>{voice.preview}</span>
+									<span>{voice.preview || replayPreview}</span>
 								</div>
 							) : held ? (
 								<div className="composer-recording-wave">

@@ -231,6 +231,7 @@ export type {
 	InRecordingMessageRef,
 	JoinLiveMeetingSourceRequest,
 	JoinLiveMeetingSourceResponse,
+	MeetingLiveCaptionChanged,
 	MeetingLiveCaptureState,
 	MeetingLiveClip,
 	MeetingLiveCurrent,

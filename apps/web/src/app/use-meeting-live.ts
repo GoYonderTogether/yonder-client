@@ -3,7 +3,9 @@ import type { MeetingRecorderController, MeetingRecording } from "@yonder/featur
 import { keys, useData, useDataQueryClient } from "@yonder/ui-data";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { drainMeetingPhotos, listMeetingPhotos } from "../lib/meeting-photos.ts";
+import { mergeMeetingPreview } from "../lib/meeting-preview.ts";
 import { shouldSyncMeeting, syncMeetingLive } from "../lib/sync-meeting-live.ts";
+import { useMeetingPreview } from "./use-meeting-preview.ts";
 
 export interface MeetingLiveStatus {
 	caption: { recordingId: string; conversationId: string; text: string; isFinal: boolean; segmentIndex: number } | null;
@@ -14,6 +16,8 @@ export interface MeetingLiveStatus {
 	offline: boolean;
 	meetingId: string | null;
 	previewEnabled: boolean | undefined;
+	previewServerReady?: boolean;
+	previewTransport?: "stream" | undefined;
 }
 
 const EMPTY: MeetingLiveStatus = {
@@ -39,6 +43,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 	const latest = useRef(recorder);
 	latest.current = recorder;
 	const previewChoices = useRef(new Map<string, boolean>());
+	const previewClosing = useRef(new Map<string, Promise<unknown>>()).current;
 	function chosenPreview(id: string, recordingId: string) {
 		const key = previewKey(id, recordingId);
 		const stored = storage.get(key);
@@ -65,6 +70,9 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 		}
 	}, [ownerId, recorder.state.recordings]);
 	const [snapshot, setSnapshot] = useState<{ ownerId: string; recordingId: string; status: MeetingLiveStatus }>();
+	const kick = useRef<() => void>(() => {});
+	const activeRecord = recorder.state.recordings.find((recording) => recording.id === recorder.state.activeId);
+	const activeAudioId = activeRecord?.durationMs ? activeRecord.id : undefined;
 	const run = useEffectEvent(
 		(
 			id: string,
@@ -151,6 +159,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 										: "recording",
 						notifyInterruption: interruptions.current.get(recording.id)?.acknowledged === false,
 						readAudio: latest.current.readAudio,
+						awaitPreviewClose: () => previewClosing.get(JSON.stringify([id, recording.id])),
 						signal,
 						assertOwner,
 						drainPhotos: (meetingId) =>
@@ -175,6 +184,8 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 									typeof progress.previewEnabled === "boolean"
 										? (chosenPreview(id, recording.id) ?? progress.previewEnabled)
 										: undefined,
+								previewServerReady: progress.previewEnabled === true && progress.captureState === "recording",
+								previewTransport: progress.previewTransport,
 								audioAccepted: progress.nextSegmentIndex > 0,
 								caption: text
 									? {
@@ -231,18 +242,55 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 			retry.clear();
 			tick();
 		};
+		kick.current = tick;
 		tick();
 		window.addEventListener("online", reconnect);
 		return () => {
+			kick.current = () => {};
 			controller.abort();
 			clearTimeout(timer);
 			window.removeEventListener("online", reconnect);
 		};
 	}, [ownerId]);
+	useEffect(() => {
+		if (activeAudioId) kick.current();
+	}, [activeAudioId]);
 	const active =
 		snapshot?.ownerId === ownerId && snapshot?.recordingId === recorder.state.activeId ? snapshot : undefined;
+	const live = active?.status ?? EMPTY;
+	const wantsPreview = Boolean(
+		ownerId &&
+			activeRecord?.transportMode === "live" &&
+			!recorder.state.paused &&
+			chosenPreview(ownerId, activeRecord.id) !== false &&
+			(!active || (live.previewTransport === "stream" && live.previewEnabled !== false)),
+	);
+	const preview = useMeetingPreview(
+		ownerId,
+		activeRecord?.id,
+		wantsPreview,
+		live.previewTransport === "stream" && live.previewServerReady ? (live.meetingId ?? undefined) : undefined,
+		Boolean(recorder.state.paused),
+		previewClosing,
+	);
+	const transcript = preview.sentences.length
+		? mergeMeetingPreview(live.transcript, preview.sentences)
+		: live.transcript;
+	const latestText = transcript.split("\n").at(-1);
 	return {
-		...(active?.status ?? EMPTY),
+		...live,
+		transcript,
+		asrErrorCode: live.asrErrorCode ?? (preview.failed ? "speech_stream_unavailable" : null),
+		caption:
+			activeRecord?.conversationId && latestText && transcript !== live.transcript
+				? {
+						recordingId: activeRecord.id,
+						conversationId: activeRecord.conversationId,
+						text: latestText,
+						isFinal: false,
+						segmentIndex: live.caption?.segmentIndex ?? -1,
+					}
+				: live.caption,
 		setPreviewEnabled(enabled: boolean) {
 			if (!ownerId || !active || active.status.previewEnabled === undefined) return;
 			const key = previewKey(ownerId, active.recordingId);

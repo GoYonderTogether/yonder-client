@@ -12,12 +12,14 @@ import {
 	startMeetingMicrophone,
 	stopMeetingMicrophone,
 } from "./browser-meeting-inputs.ts";
+import { openBrowserMeetingPcm } from "./browser-meeting-pcm.ts";
+import { browserMeetingPreview, readStoppedBrowserMeetingPreview } from "./browser-meeting-preview.ts";
 import { listBrowserMeetings, readBrowserMeeting, saveBrowserMeeting } from "./browser-meeting-store.ts";
-import { MEETING_PART_MS, MEETING_RATE, meetingWav } from "./browser-meeting-wav.ts";
+import { MEETING_PART_MS, MEETING_RATE, pcm16WavHeader } from "./browser-meeting-wav.ts";
 
 const LOCK = "yonder-meeting-microphone";
-const MAX_PART_MS = 5000;
-const EMPTY_TAIL_WINDOW_MS = 250;
+const PCM_BYTES_PER_MS = (MEETING_RATE * 2) / 1000;
+const PART_BYTES = MEETING_PART_MS * PCM_BYTES_PER_MS;
 let owner: string | null = null;
 let starting = false;
 let active:
@@ -25,6 +27,7 @@ let active:
 			record: MeetingRecording;
 			paused: boolean;
 			level(): number;
+			readPreview(readerId: string, release: boolean): Promise<Uint8Array>;
 			duration(): number;
 			pause(): Promise<void>;
 			resume(): void;
@@ -36,9 +39,8 @@ let active:
 
 export function browserMeetingSupported() {
 	return (
-		typeof MediaRecorder !== "undefined" &&
 		typeof AudioContext !== "undefined" &&
-		typeof OfflineAudioContext !== "undefined" &&
+		typeof AudioWorkletNode !== "undefined" &&
 		typeof navigator.mediaDevices?.getUserMedia === "function" &&
 		Boolean(navigator.locks && globalThis.indexedDB)
 	);
@@ -93,51 +95,71 @@ async function state(requested: string | null): Promise<MeetingRecorderState> {
 }
 
 async function capture(record: MeetingRecording, stream: MediaStream, context: AudioContext, release: () => void) {
-	const decoder = new OfflineAudioContext(1, 1, MEETING_RATE);
-	let source = context.createMediaStreamSource(stream);
-	const analyser = context.createAnalyser();
-	source.connect(analyser);
-	const samples = new Float32Array(analyser.fftSize);
-	let recorder: MediaRecorder;
-	let writes = Promise.resolve();
-	let timer: ReturnType<typeof setTimeout>;
-	let failure: string | undefined;
-	let finishing: Promise<void> | undefined;
-	let partStarted = 0;
-	const shortTails = new WeakSet<MediaRecorder>();
 	const initialTrack = stream.getAudioTracks()[0];
 	if (initialTrack?.readyState !== "live") throw "audio_unavailable";
 	let track: MediaStreamTrack = initialTrack;
+	let source = context.createMediaStreamSource(stream);
+	const analyser = context.createAnalyser();
+	source.connect(analyser);
+	const preview = browserMeetingPreview(record, record.transportMode === "live");
+	const samples = new Float32Array(analyser.fftSize);
+	const pending = new Uint8Array(PART_BYTES);
+	const baseDuration = record.savedDurationMs;
+	const maximumBytes = (MEETING_MAX_DURATION_MS - baseDuration) * PCM_BYTES_PER_MS;
+	let pendingBytes = 0;
+	let capturedBytes = 0;
+	let reservedSegments = record.segments.length;
+	let writes = Promise.resolve();
+	let failure: string | undefined;
+	let finishing: Promise<void> | undefined;
+	let graph: Awaited<ReturnType<typeof openBrowserMeetingPcm>> | undefined;
 	let inputId = record.inputId;
 	let switching = false;
 
-	async function persist(chunks: Blob[]) {
-		if (!chunks.length || failure === "storage_failed") return;
-		const decoded = await decoder.decodeAudioData(await new Blob(chunks).arrayBuffer());
-		const parts: Uint8Array<ArrayBuffer>[] = [];
-		const next = { ...record, ...(inputId ? { inputId } : {}), segments: [...record.segments] };
-		const maxFrames = Math.min(
-			decoded.length,
-			((MEETING_MAX_DURATION_MS - next.savedDurationMs) * MEETING_RATE) / 1000,
-		);
-		for (let start = 0; start < maxFrames && next.segments.length < MEETING_MAX_SEGMENTS; ) {
-			const frames = Math.min((MEETING_RATE * MAX_PART_MS) / 1000, maxFrames - start);
-			const durationMs = Math.floor((frames * 1000) / MEETING_RATE);
-			if (!durationMs) break;
-			const bytes = meetingWav(decoded, start, frames);
-			parts.push(bytes);
-			next.segments.push({ index: next.segments.length, durationMs, byteLength: bytes.length });
-			next.savedDurationMs += durationMs;
-			start += frames;
+	function checkpoint() {
+		const durationMs = Math.floor(pendingBytes / PCM_BYTES_PER_MS);
+		if (!durationMs || reservedSegments >= MEETING_MAX_SEGMENTS || failure) return;
+		const header = pcm16WavHeader(pendingBytes);
+		const wav = new Uint8Array(header.length + pendingBytes);
+		wav.set(header);
+		wav.set(pending.subarray(0, pendingBytes), header.length);
+		pendingBytes = 0;
+		reservedSegments++;
+		writes = writes
+			.then(async () => {
+				if (failure === "storage_failed") return;
+				const savedDurationMs = record.savedDurationMs + durationMs;
+				const next = {
+					...record,
+					...(inputId ? { inputId } : {}),
+					durationMs: savedDurationMs,
+					savedDurationMs,
+					savedAt: Date.now(),
+					segments: [...record.segments, { index: record.segments.length, durationMs, byteLength: wav.length }],
+				};
+				await saveBrowserMeeting(next, [wav]);
+				Object.assign(record, next);
+			})
+			.catch(() => {
+				failure = "storage_failed";
+				interrupt(failure);
+			});
+	}
+
+	function captured(bytes: ArrayBuffer) {
+		const input = new Uint8Array(bytes, 0, Math.min(bytes.byteLength, maximumBytes - capturedBytes));
+		let offset = 0;
+		while (offset < input.byteLength && reservedSegments < MEETING_MAX_SEGMENTS && !failure) {
+			const size = Math.min(input.byteLength - offset, PART_BYTES - pendingBytes);
+			const part = input.subarray(offset, offset + size);
+			if (record.transportMode === "live") preview.append(part, baseDuration + capturedBytes / PCM_BYTES_PER_MS);
+			pending.set(part, pendingBytes);
+			pendingBytes += size;
+			capturedBytes += size;
+			offset += size;
+			if (pendingBytes === PART_BYTES) checkpoint();
 		}
-		next.durationMs = next.savedDurationMs;
-		next.savedAt = Date.now();
-		if (parts.length) {
-			await saveBrowserMeeting(next, parts);
-			Object.assign(record, next);
-		}
-		if (next.segments.length >= MEETING_MAX_SEGMENTS || next.savedDurationMs >= MEETING_MAX_DURATION_MS)
-			void stop().catch(() => {});
+		if (reservedSegments >= MEETING_MAX_SEGMENTS || capturedBytes >= maximumBytes) void stop().catch(() => {});
 	}
 
 	function interrupt(reason: string) {
@@ -147,96 +169,45 @@ async function capture(record: MeetingRecording, stream: MediaStream, context: A
 	const inputEnded = () => interrupt(inputId ? "input_disconnected" : "audio_interrupted");
 	const pageHidden = () => interrupt("page_closed");
 	const suspended = () => interrupt("page_suspended");
-
-	function closePart(part: MediaRecorder, userAction = false, startedAt = partStarted) {
-		if (part.state === "inactive") return;
-		if (userAction && performance.now() - startedAt < EMPTY_TAIL_WINDOW_MS) shortTails.add(part);
-		part.stop();
-	}
-
-	function openPart(input = stream) {
-		// Each stopped recorder produces a complete container. Timeslice blobs from one
-		// continuous MediaRecorder cannot in general be decoded independently.
-		const part = new MediaRecorder(input);
-		const chunks: Blob[] = [];
-		let completed: () => void;
-		const stopped = new Promise<void>((resolve) => {
-			completed = resolve;
-		});
-		part.ondataavailable = (event) => {
-			if (event.data.size) chunks.push(event.data);
-		};
-		part.onstop = () => {
-			completed();
-			if (part === recorder && !finishing && !active?.paused) ended();
-		};
-		part.onerror = () => {
-			if (part === recorder) ended();
-		};
-		part.start();
-		clearTimeout(timer);
-		recorder = part;
-		partStarted = performance.now();
-		writes = writes
-			.then(() => stopped)
-			.then(() => persist(chunks))
-			.catch((cause) => {
-				// Immediately after a rollover, Chromium can stop before the new container holds any samples.
-				if (
-					shortTails.has(part) &&
-					record.segments.length &&
-					cause instanceof DOMException &&
-					cause.name === "EncodingError"
-				)
-					return;
-				failure = cause === "storage_failed" ? "storage_failed" : "audio_interrupted";
-				interrupt(failure);
-			});
-		timer = setTimeout(() => {
-			if (performance.now() - partStarted > MEETING_PART_MS + 5000) {
-				suspended();
-				return;
-			}
-			try {
-				closePart(part);
-				openPart();
-			} catch {
-				ended();
-			}
-		}, MEETING_PART_MS);
-	}
+	const audioState = () => {
+		if (context.state !== "running") suspended();
+	};
 
 	function watchInput(watch: boolean) {
 		if (watch) {
-			track?.addEventListener("ended", inputEnded);
-			track?.addEventListener("mute", inputEnded);
+			track.addEventListener("ended", inputEnded);
+			track.addEventListener("mute", inputEnded);
 		} else {
-			track?.removeEventListener("ended", inputEnded);
-			track?.removeEventListener("mute", inputEnded);
+			track.removeEventListener("ended", inputEnded);
+			track.removeEventListener("mute", inputEnded);
 		}
 	}
 
 	function stop(reason?: string) {
 		if (finishing) return finishing;
 		const endedAt = Math.max(record.startedAt, Date.now());
-		clearTimeout(timer);
 		document.removeEventListener("freeze", suspended);
 		window.removeEventListener("pagehide", pageHidden);
+		context.removeEventListener("statechange", audioState);
 		watchInput(false);
-		closePart(recorder, !reason);
+		const drained = graph?.flush("flush");
 		stopMeetingMicrophone(stream);
-		void context.close().catch(() => {});
-		finishing = writes
-			.then(() =>
-				saveBrowserMeeting({
+		finishing = Promise.resolve(drained)
+			.then(async (success) => {
+				checkpoint();
+				preview.finish();
+				await writes;
+				const error = failure ?? reason ?? (success && record.segments.length ? null : "audio_interrupted");
+				await saveBrowserMeeting({
 					...record,
 					...(inputId ? { inputId } : {}),
-					state: reason || failure || !record.segments.length ? "interrupted" : "ended",
+					state: error ? "interrupted" : "ended",
 					endedAt,
-					error: failure ?? reason ?? (record.segments.length ? null : "audio_unavailable"),
-				}),
-			)
+					error,
+				});
+			})
 			.finally(() => {
+				void context.close().catch(() => {});
 				active = undefined;
 				release();
 			});
@@ -255,15 +226,8 @@ async function capture(record: MeetingRecording, stream: MediaStream, context: A
 			if (finishing || !active) throw "recording_busy";
 			if (next.track.muted) throw "input_unavailable";
 			nextSource = context.createMediaStreamSource(next.stream);
-			nextSource.connect(analyser);
 			if (active.paused) next.track.enabled = false;
-			else {
-				const previous = recorder;
-				const previousStarted = partStarted;
-				// Keep capturing the old source until the new recorder has started successfully.
-				openPart(next.stream);
-				closePart(previous, true, previousStarted);
-			}
+			nextSource.connect(analyser);
 			watchInput(false);
 			source.disconnect();
 			stopMeetingMicrophone(stream);
@@ -282,35 +246,32 @@ async function capture(record: MeetingRecording, stream: MediaStream, context: A
 
 	await saveBrowserMeeting(record);
 	requireOwner(record.ownerId);
-	openPart();
-	let resumedAt = performance.now();
-	let elapsedBeforePause = record.savedDurationMs;
+	graph = await openBrowserMeetingPcm(context, analyser, captured, ended);
+	requireOwner(record.ownerId);
 	active = {
 		record,
+		readPreview: preview.read,
 		paused: false,
 		stop,
 		inputs: () => listMeetingInputs(inputId),
 		setInput,
 		async pause() {
-			if (!active || active.paused) throw "recording_busy";
-			elapsedBeforePause += performance.now() - resumedAt;
+			if (!active || active.paused || !graph) throw "recording_busy";
 			active.paused = true;
-			clearTimeout(timer);
+			const flushed = await graph.flush("pause");
 			track.enabled = false;
-			closePart(recorder, true);
+			checkpoint();
 			await writes;
+			if (!flushed) ended();
 			if (failure) throw failure;
 		},
 		resume() {
-			if (!active?.paused || track.readyState !== "live") throw "audio_unavailable";
+			if (!active?.paused || track.readyState !== "live" || !graph) throw "audio_unavailable";
 			track.enabled = true;
 			active.paused = false;
-			resumedAt = performance.now();
-			openPart();
+			graph.resume();
 		},
-		duration() {
-			return elapsedBeforePause + (active?.paused ? 0 : performance.now() - resumedAt);
-		},
+		duration: () => baseDuration + Math.floor(capturedBytes / PCM_BYTES_PER_MS),
 		level() {
 			if (finishing || active?.paused || context.state !== "running") return 0;
 			analyser.getFloatTimeDomainData(samples);
@@ -321,6 +282,7 @@ async function capture(record: MeetingRecording, stream: MediaStream, context: A
 	};
 	document.addEventListener("freeze", suspended);
 	window.addEventListener("pagehide", pageHidden);
+	context.addEventListener("statechange", audioState);
 	watchInput(true);
 	if (track.readyState !== "live" || track.muted) inputEnded();
 }
@@ -337,7 +299,7 @@ async function start(
 	try {
 		context = new AudioContext();
 		const audio = context;
-		void audio.resume().catch(() => {});
+		await audio.resume();
 		await new Promise<void>((resolve, reject) => {
 			void navigator.locks
 				.request(LOCK, { ifAvailable: true }, async (lock) => {
@@ -458,6 +420,15 @@ export async function browserMeetingCommand(command: string, args: Record<string
 		}
 		case "read_audio": {
 			const bytes = await readBrowserMeeting(requested, recordingId, Number(args.segmentIndex));
+			requireOwner(requested);
+			return bytes;
+		}
+		case "read_preview_audio": {
+			const reader = String(args.readerId);
+			const release = args.release === true;
+			const tail = readStoppedBrowserMeetingPreview(requested, recordingId, reader, release);
+			const current = active?.record.id === recordingId && active.record.transportMode === "live" ? active : undefined;
+			const bytes = await (tail ?? current?.readPreview(reader, release) ?? new Uint8Array());
 			requireOwner(requested);
 			return bytes;
 		}

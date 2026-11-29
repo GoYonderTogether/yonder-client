@@ -16,10 +16,9 @@ mod commands;
 /**
  * The Apple-resource argument set this build executes. The server reads it from each `connector.ready`
  * entry to decide whether to offer operations this build does not have; a build that names none is
- * read as the first version. 2 added nothing to the wire; 3 added `apple_photos_image`, the picture
- * side of a photo the server shows a model.
+ * read as the first version. 3 added `apple_photos_image`; 4 carries PCM packet identity and length.
  */
-const TOOLS_VERSION: u64 = 3;
+const TOOLS_VERSION: u64 = 4;
 
 #[derive(Default)]
 struct AppleResources {

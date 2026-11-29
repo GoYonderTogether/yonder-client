@@ -114,11 +114,13 @@ async function wav(request: Request) {
 	return { bytes, name: file.name };
 }
 
-async function mockVoicePreview(page: Page, finalText?: string) {
+async function mockVoicePreview(page: Page, finalText?: string, replayAfterDisconnect = false) {
 	let pcmBytes = 0;
+	let sessions = 0;
 	await page.routeWebSocket(
 		(url) => url.pathname === "/v1/audio/transcriptions/realtime",
 		(socket) => {
+			const attempt = ++sessions;
 			let sessionId: string;
 			socket.onMessage((message) => {
 				if (typeof message !== "string") {
@@ -127,6 +129,10 @@ async function mockVoicePreview(page: Page, finalText?: string) {
 				}
 				const event = JSON.parse(message);
 				if (event.type === "finish" && finalText) {
+					if (replayAfterDisconnect && attempt === 1) {
+						socket.close({ code: 1011 });
+						return;
+					}
 					socket.send(JSON.stringify({ type: "transcript", sessionId, sentenceId: 1, text: finalText, final: true }));
 					socket.send(JSON.stringify({ type: "done", sessionId }));
 					return;
@@ -580,6 +586,7 @@ test("reaching 60 seconds locks one recording, restores it in the same chat, and
 
 test("a right swipe edits the transcript and leaves sending up to the user", async ({ page }, info) => {
 	const wire = await speechWire(page);
+	await mockVoicePreview(page, words, true);
 	await page.goto("/messages/main");
 	const composer = page.locator(".composer-box");
 	await composer.getByRole("textbox").fill("原有草稿");
@@ -597,7 +604,7 @@ test("a right swipe edits the transcript and leaves sending up to the user", asy
 	await press.release();
 	await expect(composer.getByRole("textbox")).toHaveValue(`原有草稿\n${words}`);
 	await page.screenshot({ path: info.outputPath("14-voice-edited-draft.png"), scale: "css" });
-	expect(wire.recognized).toHaveLength(1);
+	expect(wire.recognized).toHaveLength(0);
 	expect(wire.uploaded.size).toBe(0);
 	expect(wire.sent).toHaveLength(0);
 });

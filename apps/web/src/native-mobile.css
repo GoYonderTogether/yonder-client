@@ -137,6 +137,10 @@ html[data-native-mobile="true"] [data-floating-frame-header]::before {
 	scroll-padding-bottom: var(--floating-status-height, 0px);
 }
 
+:where(html:not([data-native-mobile="true"])) [data-conversation-scroll] {
+	padding-bottom: var(--floating-status-height, 0px);
+}
+
 /* A classic vertical scrollbar would add a one-sided gutter to phone conversations. */
 [data-layout-mode="mobile"] [data-conversation-scroll] {
 	scrollbar-width: none;

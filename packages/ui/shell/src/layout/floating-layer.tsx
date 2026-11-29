@@ -115,16 +115,18 @@ export function FloatingLayerSlot({
 
 /**
  * Places every registered activity. Only one is expanded at a time — the highest priority that has
- * not been collapsed — and the rest render their dot. The host anchors the stack at the content
- * area's header row, before its action button, on a wide window, and bottom-centre otherwise. The container is always
- * present so `useChromeSize` can measure it (it reports 0 when empty).
+ * not been collapsed — and the rest render their dot. The stack sits before the header controls
+ * when the content pane has room for it, or above the composer when the pane is narrow.
  */
 export function FloatingLayerHost({
-	wide,
+	inHeader,
+	startInset,
 	bottom,
 	containerRef,
 }: {
-	wide: boolean;
+	inHeader: boolean;
+	/** Width of the visible list column outside the content pane. */
+	startInset: number;
 	/** The dock/composer offset under the stack on narrow widths; the caller knows the dock height. */
 	bottom: string;
 	containerRef?: Ref<HTMLDivElement>;
@@ -147,22 +149,23 @@ export function FloatingLayerHost({
 	);
 	const expanded = ordered.find(([id]) => id === expandedId) ?? ordered[0];
 	const collapsed = ordered.filter(([id]) => id !== expanded?.[0]);
+	const headerControls = "calc(var(--control-md) + var(--spacing-3) * 2 + var(--spacing-2))";
 	return (
 		<div
 			ref={containerRef}
 			data-floating-status={ordered.length > 0 ? "" : undefined}
 			className="pointer-events-none absolute z-40 flex items-center gap-[var(--spacing-2)]"
 			style={
-				wide
+				inHeader
 					? {
-							// In the header's action row, just before its one action button: it covers no
-							// message (right-aligned bubbles start below the row) and leaves the menu reachable.
+							// Measure from the content pane's center so the centered Bot avatar stays clear.
 							top: "var(--spacing-3)",
-							insetInlineEnd: "calc(var(--control-md) + var(--spacing-3) * 2)",
-							maxWidth: "calc(50% - var(--control-md) - var(--spacing-3) * 2)",
+							insetInlineEnd: headerControls,
+							maxWidth: `calc((100% - ${startInset}px) / 2 - var(--control-md) - ${headerControls})`,
 						}
 					: {
-							insetInline: "0",
+							insetInlineStart: startInset,
+							insetInlineEnd: 0,
 							bottom,
 							justifyContent: "center",
 							paddingInline: "var(--spacing-3)",

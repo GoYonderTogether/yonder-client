@@ -119,8 +119,12 @@ fn valid_args(source: Source, operation: Operation, args: &Value) -> bool {
                     .get("edge")
                     .and_then(Value::as_u64)
                     .is_some_and(|edge| (512..=1280).contains(&edge)),
-                // A voice memo's transcription window: the start of the window in milliseconds, so a
-                // memo longer than the provider's request is read piece by piece (PLAN.md 4.2-G).
+                // V4 transfers PCM for one recognizer; the old two-argument form is still readable.
+                (Source::AppleVoiceMemos, Operation::Transcribe) if args.len() == 3 => args
+                    .get("startMs")
+                    .and_then(Value::as_u64)
+                    .is_some_and(|start| start <= 2 * 60 * 60 * 1000 && start % 120_000 == 0)
+                    && args.get("streamingPcm").and_then(Value::as_bool) == Some(true),
                 (Source::AppleVoiceMemos, Operation::Transcribe) if args.len() == 2 => args
                     .get("startMs")
                     .and_then(Value::as_u64)

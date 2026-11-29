@@ -1,6 +1,7 @@
 const SAMPLE_RATE = 16_000;
 const STARTUP_MS = 5_000;
 const FINISH_MS = 3_000;
+const MEETING_FINISH_MS = 9_000;
 const MAX_BACKLOG_BYTES = (SAMPLE_RATE * 2 * STARTUP_MS) / 1000;
 
 type TranscriptEvent = {
@@ -9,13 +10,43 @@ type TranscriptEvent = {
 	sentenceId?: unknown;
 	text?: unknown;
 	final?: unknown;
+	startMs?: unknown;
+	endMs?: unknown;
+	throughMs?: unknown;
+	durableThroughMs?: unknown;
+};
+
+export type VoiceSentence = {
+	sentenceId: number;
+	text: string;
+	final: boolean;
+	startMs?: number;
+	endMs?: number;
+};
+
+export type VoiceStreamPosition = {
+	startMs?: number;
+	throughMs?: number;
+	durableThroughMs?: number;
 };
 
 /** The recorder retains its audio until a complete transcript is acknowledged. */
-export function startVoiceTranscript(openSocket: () => WebSocket, onText: (text: string) => void) {
+export function startVoiceTranscript(
+	openSocket: () => WebSocket,
+	onText: (text: string) => void,
+	options?: {
+		startMs: number;
+		onSentence: (sentence: VoiceSentence) => void;
+		onPosition?: (kind: "ready" | "ack", position: VoiceStreamPosition) => void;
+	},
+) {
 	let resolve: (text: string | undefined) => void = () => {};
 	const result = new Promise<string | undefined>((settle) => {
 		resolve = settle;
+	});
+	let resolveReady: (ready: boolean) => void = () => {};
+	const readiness = new Promise<boolean>((settle) => {
+		resolveReady = settle;
 	});
 	let socket: WebSocket;
 	let sessionId: string;
@@ -24,7 +55,8 @@ export function startVoiceTranscript(openSocket: () => WebSocket, onText: (text:
 		socket = openSocket();
 	} catch {
 		resolve(undefined);
-		return { frame: (_data: ArrayBuffer) => {}, stop: () => {}, finish: () => result, result };
+		resolveReady(false);
+		return { frame: (_data: ArrayBuffer) => {}, stop: () => {}, finish: () => result, ready: readiness, result };
 	}
 
 	let closed = false;
@@ -37,6 +69,13 @@ export function startVoiceTranscript(openSocket: () => WebSocket, onText: (text:
 	let timeout = setTimeout(stop, STARTUP_MS);
 
 	function stop() {
+		if (options && !closed && socket.readyState === WebSocket.OPEN) {
+			try {
+				socket.send(JSON.stringify({ type: "cancel" }));
+			} catch {
+				/* Closing also cancels the stream. */
+			}
+		}
 		complete(undefined);
 	}
 
@@ -49,6 +88,7 @@ export function startVoiceTranscript(openSocket: () => WebSocket, onText: (text:
 		socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null;
 		if (socket.readyState < WebSocket.CLOSING) socket.close();
 		resolve(finalText);
+		resolveReady(false);
 	}
 
 	function send(data: string | ArrayBuffer) {
@@ -65,7 +105,16 @@ export function startVoiceTranscript(openSocket: () => WebSocket, onText: (text:
 		}
 	}
 
-	socket.onopen = () => send(JSON.stringify({ type: "start", sessionId, format: "pcm", sampleRate: SAMPLE_RATE }));
+	socket.onopen = () =>
+		send(
+			JSON.stringify({
+				type: "start",
+				sessionId,
+				format: "pcm",
+				sampleRate: SAMPLE_RATE,
+				...(options ? { startMs: options.startMs } : {}),
+			}),
+		);
 	socket.onclose = socket.onerror = stop;
 	socket.onmessage = (event) => {
 		if (closed) return;
@@ -76,8 +125,18 @@ export function startVoiceTranscript(openSocket: () => WebSocket, onText: (text:
 				return;
 			}
 			if (message?.sessionId !== sessionId) return;
+			if (options?.onPosition && (message.type === "ready" || message.type === "ack")) {
+				const numeric = (value: unknown): value is number =>
+					typeof value === "number" && Number.isFinite(value) && value >= 0;
+				options.onPosition(message.type, {
+					...(numeric(message.startMs) ? { startMs: message.startMs } : {}),
+					...(numeric(message.throughMs) ? { throughMs: message.throughMs } : {}),
+					...(numeric(message.durableThroughMs) ? { durableThroughMs: message.durableThroughMs } : {}),
+				});
+			}
 			if (message.type === "ready" && !ready) {
 				ready = true;
+				resolveReady(true);
 				if (!finishing) clearTimeout(timeout);
 				for (const data of pending) send(data);
 				pending.length = 0;
@@ -98,11 +157,23 @@ export function startVoiceTranscript(openSocket: () => WebSocket, onText: (text:
 			)
 				return;
 			sentences.set(message.sentenceId, { text: message.text, final: message.final === true });
-			text = [...sentences]
-				.sort(([left], [right]) => left - right)
-				.map(([, sentence]) => sentence.text)
-				.join("");
-			onText(text);
+			if (options) {
+				options.onSentence({
+					sentenceId: message.sentenceId,
+					text: message.text,
+					final: message.final === true,
+					...(typeof message.startMs === "number" && Number.isFinite(message.startMs)
+						? { startMs: message.startMs }
+						: {}),
+					...(typeof message.endMs === "number" && Number.isFinite(message.endMs) ? { endMs: message.endMs } : {}),
+				});
+			} else {
+				text = [...sentences]
+					.sort(([left], [right]) => left - right)
+					.map(([, sentence]) => sentence.text)
+					.join("");
+				onText(text);
+			}
 		} catch {
 			stop();
 		}
@@ -121,14 +192,19 @@ export function startVoiceTranscript(openSocket: () => WebSocket, onText: (text:
 		},
 		finish() {
 			if (!finishing && !closed) {
+				if (options && !ready) {
+					stop();
+					return result;
+				}
 				finishing = true;
 				clearTimeout(timeout);
-				timeout = setTimeout(stop, FINISH_MS);
+				timeout = setTimeout(stop, options ? MEETING_FINISH_MS : FINISH_MS);
 				if (ready) send(JSON.stringify({ type: "finish" }));
 			}
 			return result;
 		},
 		stop,
+		ready: readiness,
 		result,
 	};
 }

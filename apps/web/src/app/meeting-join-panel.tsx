@@ -4,6 +4,7 @@ import { keys, useApi, useDataQueryClient, useMessages } from "@yonder/ui-data";
 import { Mic } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { mergeMeetingPreview } from "../lib/meeting-preview.ts";
 import { liveTranscriptEntries } from "./live-transcript.ts";
 import {
 	deviceShortName,
@@ -112,7 +113,10 @@ export function MeetingJoinPanel({
 		() => sceneTimelineItems(scene, photos, messages.data?.pages.flatMap((page) => page.items) ?? []),
 		[scene, photos, messages.data],
 	);
-	const transcript = useMemo(() => liveTranscriptEntries(scene.transcript ?? ""), [scene.transcript]);
+	const transcript = useMemo(
+		() => liveTranscriptEntries(mergeMeetingPreview(scene.transcript ?? "", scene.captions ?? [])),
+		[scene.captions, scene.transcript],
+	);
 	// The primary audio device left: the others keep the panel and say where the audio is (DESIGN 3.4).
 	const primary = scene.sources.find((source) => source.role === "primary_audio");
 	const deviceLeftName = primary?.leftAt ? primary.deviceName : undefined;

@@ -5,13 +5,14 @@ import type { LiveMeetingProgress } from "@yonder/protocol";
 import { expect, test, vi } from "vitest";
 import { useMeetingLive } from "./use-meeting-live.ts";
 
-const { api, submitted } = vi.hoisted(() => ({
+const { api, preview, submitted } = vi.hoisted(() => ({
 	api: {
 		startLiveMeeting: vi.fn(),
 		liveMeeting: vi.fn(),
 		uploadLiveMeetingSegment: vi.fn(),
 		finalizeLiveMeeting: vi.fn(),
 	},
+	preview: vi.fn(() => ({ sentences: [], failed: false })),
 	submitted: vi.fn(),
 }));
 vi.mock("@yonder/ui-data", () => ({
@@ -21,6 +22,7 @@ vi.mock("@yonder/ui-data", () => ({
 }));
 
 vi.mock("../lib/meeting-photos.ts", () => ({ drainMeetingPhotos: async () => 0, listMeetingPhotos: async () => [] }));
+vi.mock("./use-meeting-preview.ts", () => ({ useMeetingPreview: preview }));
 
 function progress(localId: string, transcript: string, nextSegmentIndex = 1): LiveMeetingProgress {
 	return {
@@ -63,6 +65,27 @@ function recorder(id: string): MeetingRecorderController {
 	};
 }
 
+test("a legacy server never receives a meeting preview socket and a negotiated server does", async () => {
+	vi.useFakeTimers();
+	const local = recorder("local");
+	const status = { ...progress("local", ""), previewEnabled: true };
+	api.startLiveMeeting.mockResolvedValueOnce(status);
+	api.liveMeeting.mockResolvedValueOnce({ ...status, previewTransport: "stream" });
+	const { unmount } = renderHook(() => useMeetingLive("owner", local));
+	try {
+		await act(async () => undefined);
+		expect(preview).toHaveBeenLastCalledWith("owner", "local", false, undefined, false, expect.any(Map));
+		await act(async () => vi.advanceTimersByTimeAsync(1000));
+		expect(preview).toHaveBeenLastCalledWith("owner", "local", true, "cloud-local", false, expect.any(Map));
+	} finally {
+		unmount();
+		vi.useRealTimers();
+		api.startLiveMeeting.mockReset();
+		api.liveMeeting.mockReset();
+		preview.mockClear();
+	}
+});
+
 test("successive recordings isolate late status and transcripts by local recording ID", async () => {
 	vi.useFakeTimers();
 	api.startLiveMeeting.mockImplementation(async ({ clientRecordingId }: { clientRecordingId: string }) =>
@@ -87,7 +110,7 @@ test("successive recordings isolate late status and transcripts by local recordi
 		expect(result.current.caption).toBeNull();
 		expect(result.current.audioAccepted).toBe(false);
 		await act(async () => finishOld(progress("first", "Late first transcript")));
-		expect(result.current.caption).toBeNull();
+		expect(result.current.caption?.recordingId).not.toBe("first");
 		await act(async () => vi.advanceTimersByTimeAsync(1000));
 		expect(result.current.caption).toMatchObject({ recordingId: "second", text: "Text for second" });
 		expect(api.startLiveMeeting.mock.calls.map(([input]) => input.clientRecordingId)).toEqual(["first", "second"]);

@@ -16,10 +16,14 @@ vi.mock("../lib/prepare-image.ts", () => ({
 	isImageFile: (_name: string, mime: string) => mime.startsWith("image/"),
 	prepareImage: local.prepare,
 }));
+vi.mock("../lib/replay-voice.ts", () => ({
+	savedVoicePcm: async (blob: Blob) => blob,
+	replayVoice: (blob: Blob, _openSocket: () => WebSocket, signal: AbortSignal) => local.transcribe(blob, signal),
+}));
 vi.mock("@yonder/ui-data", async () => ({
 	// The real error class, so a refusal the hook recognises is the same one the API client throws.
 	ApiError: (await import("@yonder/api-client")).ApiError,
-	useApi: () => ({ uploadAttachment: local.upload, transcribeAudio: local.transcribe }),
+	useApi: () => ({ uploadAttachment: local.upload, openVoiceSocket: vi.fn() }),
 	attachmentCacheKey: (owner: string, id: string) => `blob:${owner}:${id}`,
 	chatCacheGeneration: () => local.generation,
 	readChatCache: async (key: string) => local.values.get(key),
@@ -52,7 +56,7 @@ test("keeps Bot recordings on failure or a chat switch and reuses the transcript
 	const { result, rerender } = renderHook(({ id }) => useChatDraft("alice", id), { initialProps: { id: "bot" } });
 	await waitFor(() => expect(result.current.loaded).toBe(true));
 	const file = new File([new Uint8Array(32_044)], "voice.wav", { type: "audio/wav" });
-	local.transcribe.mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ text: "听见了" });
+	local.transcribe.mockRejectedValueOnce(new Error("offline")).mockResolvedValue("听见了");
 	local.upload.mockResolvedValue({ id: "voice", kind: "audio", name: file.name, mimeType: file.type, size: file.size });
 	const send = vi.fn().mockRejectedValueOnce(new Error("network")).mockResolvedValue({});
 	await act(() => result.current.submit(send, { file, transcribe: true }));

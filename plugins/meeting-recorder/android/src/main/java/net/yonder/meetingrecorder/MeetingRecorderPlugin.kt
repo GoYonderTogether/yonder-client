@@ -27,6 +27,8 @@ class MeetingArgs {
     var recordingId: String = ""
     var inputId: String = ""
     var segmentIndex: Int = -1
+    var readerId: String = ""
+    var release: Boolean = false
 }
 
 @TauriPlugin(permissions = [
@@ -176,6 +178,13 @@ class MeetingRecorderPlugin(private val activity: Activity) : Plugin(activity) {
     fun readAudio(invoke: Invoke) = respond(invoke) { args ->
         val owner = requireNotNull(args.ownerId) { "invalid_owner" }
         val audio = MeetingRecorderRuntime.read(activity, owner, args.recordingId, args.segmentIndex)
+        JSObject().put("bytes", JSArray.from(audio.map { it.toInt() and 255 }.toTypedArray()))
+    }
+
+    @Command
+    fun readPreviewAudio(invoke: Invoke) = respond(invoke) { args ->
+        val owner = requireNotNull(args.ownerId) { "invalid_owner" }
+        val audio = MeetingRecorderRuntime.readPreview(owner, args.recordingId, args.readerId, args.release)
         JSObject().put("bytes", JSArray.from(audio.map { it.toInt() and 255 }.toTypedArray()))
     }
 }

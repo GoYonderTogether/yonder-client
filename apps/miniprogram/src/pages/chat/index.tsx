@@ -50,6 +50,7 @@ export default function Chat() {
 	const [showSkills, setShowSkills] = useState(false);
 	const [showAttachMenu, setShowAttachMenu] = useState(false);
 	const [uploadNotice, setUploadNotice] = useState("");
+	const [voicePreview, setVoicePreview] = useState("");
 	const [follow, setFollow] = useState(true);
 	const [anchor, setAnchor] = useState("");
 	const pendingOlderAnchor = useRef<{
@@ -346,6 +347,7 @@ export default function Chat() {
 				) : watching ? null : (
 					<ComposerFrame as={ChatView}>
 						{visit?.role === "visitor" && visit.state !== "denied" ? <VisitRelay key={id} chat={chat} /> : null}
+						{voicePreview ? <Text className="mini-chat-voice-preview">{voicePreview}</Text> : null}
 						{uploads.uploads.length ? (
 							<View className="composer-files">
 								{uploads.uploads.map((file) => (
@@ -444,7 +446,9 @@ export default function Chat() {
 								/>
 							</View>
 							<VoiceInput
+								key={draftKey}
 								compact
+								onPreview={setVoicePreview}
 								onText={(value) => updateText((current) => current + value)}
 								onError={(value) => setUploadNotice(value)}
 							/>

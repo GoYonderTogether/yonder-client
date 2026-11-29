@@ -198,10 +198,12 @@ export interface ConnectorCommandArgs {
 	id?: string;
 	attachmentId?: string;
 	/**
-	 * `apple_voice_memos_transcribe`: where the two-minute transcription window starts, in
-	 * milliseconds from the recording's beginning. Absent is 0; a longer memo is read window by window.
+	 * `apple_voice_memos_transcribe`: start of the next PCM transfer packet in milliseconds.
+	 * The server sends all packets to one continuous recognition session.
 	 */
 	startMs?: number;
+	/** Apple resource v4: this command transfers PCM only and binds packets to the full original. */
+	streamingPcm?: true;
 	/** YYYY-MM-DD in the device's local calendar, inclusive. */
 	dateFrom?: string;
 	dateTo?: string;

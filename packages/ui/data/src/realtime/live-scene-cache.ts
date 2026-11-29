@@ -7,7 +7,7 @@
  * relies on the events from then on.
  */
 import type { QueryClient } from "@tanstack/react-query";
-import { formatMeetingTime, type MeetingLiveCurrent, type MeetingLiveItem } from "@yonder/protocol";
+import type { MeetingLiveCaptionChanged, MeetingLiveCurrent, MeetingLiveItem } from "@yonder/protocol";
 import { keys } from "../query/keys.ts";
 
 const TIMESTAMP = String.raw`\d{2}:[0-5]\d:[0-5]\d\.\d{3}`;
@@ -18,11 +18,12 @@ const SENTENCE = new RegExp(
 
 /** The stored transcript form: one line per recognized sentence with millisecond times. */
 function formatTranscriptSentence(startMs: number, endMs: number, text: string) {
+	const stamp = (ms: number) => new Date(Math.max(0, ms)).toISOString().slice(11, 23);
 	const end = Math.max(startMs, endMs);
-	return `${formatMeetingTime(startMs)}.000–${formatMeetingTime(end)}.000 归属待确认：${text}`;
+	return `${stamp(startMs)}–${stamp(end)} 归属待确认：${text}`;
 }
 
-/** `mm:ss` / `h:mm:ss` back to elapsed milliseconds, for a line that has no end time. */
+/** Parse the persisted timestamp to recover an omitted end time. */
 function elapsedMs(value: string) {
 	const [hours, minutes, seconds, milliseconds] = value.split(/[:.]/).map(Number) as [number, number, number, number];
 	return ((hours * 60 + minutes) * 60 + seconds) * 1000 + milliseconds;
@@ -41,6 +42,7 @@ function lastSentenceEnd(transcript: string): number {
 /** Append one transcript segment to the stored form, timed from the recording's server start. */
 function appendTranscript(transcript: string, startMs: number, endMs: number, text: string) {
 	const sentence = formatTranscriptSentence(startMs, endMs || startMs, text);
+	if (transcript.split("\n").includes(sentence)) return transcript;
 	return transcript ? `${transcript}\n${sentence}` : sentence;
 }
 
@@ -110,4 +112,14 @@ export function applyLiveSources(
 /** `meeting.live.item`: one new photo, clip or transcript segment on a running recording. */
 export function applyLiveItemAdded(client: QueryClient, update: { meetingId: string; item: MeetingLiveItem }) {
 	patchScene(client, update.meetingId, (scene) => applyLiveItem(scene, update.item));
+}
+
+export function applyLiveCaption(client: QueryClient, update: MeetingLiveCaptionChanged) {
+	patchScene(client, update.meetingId, (scene) => {
+		const previous = scene.captions ?? [];
+		const source = previous.find((caption) => caption.sourceId === update.sourceId);
+		if (update.final && (source?.streamId !== update.streamId || source.sentenceId !== update.sentenceId)) return scene;
+		const remaining = previous.filter((caption) => caption.sourceId !== update.sourceId);
+		return { ...scene, captions: update.final ? remaining : [...remaining, update] };
+	});
 }
