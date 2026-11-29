@@ -72,6 +72,7 @@ export function UpdateTopNotice(guard: Guard) {
 	const ready =
 		snapshot.version === offer.version &&
 		(snapshot.status === "ready" || snapshot.status === "installing" || snapshot.error === "install");
+	const webChannel = browserBeta(window.location.pathname) ? "beta" : "stable";
 	const action = native
 		? ready
 			? offer.platform === "android"
@@ -79,9 +80,11 @@ export function UpdateTopNotice(guard: Guard) {
 				: "noticeRestart"
 			: "noticeDownload"
 		: offer.platform === "web"
-			? offer.channel === "beta" && !browserBeta(window.location.pathname)
-				? "noticeBeta"
-				: "noticeReload"
+			? offer.channel === webChannel
+				? "noticeReload"
+				: offer.channel === "beta"
+					? "noticeBeta"
+					: "noticeStable"
 			: "noticeTestFlight";
 	if (!target) return null;
 	return createPortal(
@@ -108,7 +111,14 @@ function TopNotice({
 }: {
 	offer: UpdateOffer;
 	guard: Guard;
-	action: "noticeRestart" | "androidInstall" | "noticeDownload" | "noticeReload" | "noticeBeta" | "noticeTestFlight";
+	action:
+		| "noticeRestart"
+		| "androidInstall"
+		| "noticeDownload"
+		| "noticeReload"
+		| "noticeBeta"
+		| "noticeStable"
+		| "noticeTestFlight";
 	acknowledge: (offer: UpdateOffer) => void;
 	dismiss: (id: string) => void;
 	updater: Updater | null;

@@ -57,7 +57,7 @@ export function readUpdateOffer(
 		const order = compareVersions(data.version, current);
 		const returning =
 			installedChannel === "beta" &&
-			data.channel === "stable" &&
+			channel === "stable" &&
 			(platform === "web" || platform === "macos" || platform === "windows");
 		if (order === 0 || (order < 0 && !returning)) return null;
 	} catch {
@@ -100,7 +100,7 @@ export function useUpdateOffer(owner: string | undefined, platform: string, choi
 		[client, scope, channel, installedChannel, platform],
 	);
 	const dismissal = scope ? `update-notice.dismissed.${scope}` : null;
-	const [result, setResult] = useState<{ scope: string; offer: UpdateOffer | null }>();
+	const [result, setResult] = useState<{ scope: string; offer: UpdateOffer | null; failed?: true }>();
 	const [dismissed, setDismissed] = useState<{ scope: string; id: string }>();
 	const acknowledged = useRef(new Set<string>());
 	useEffect(() => {
@@ -121,7 +121,7 @@ export function useUpdateOffer(owner: string | undefined, platform: string, choi
 				if (!controller.signal.aborted) setResult({ scope, offer });
 			} catch {
 				if (!controller.signal.aborted && (channel !== "stable" || installedChannel === "beta"))
-					setResult({ scope, offer: null });
+					setResult({ scope, offer: null, failed: true });
 			} finally {
 				running = false;
 				if (pending) {
@@ -162,7 +162,8 @@ export function useUpdateOffer(owner: string | undefined, platform: string, choi
 		return offer;
 	}, [readOffer, scope]);
 
-	const offer = result && result.scope === scope ? result.offer : null;
+	const selection = result?.scope === scope ? result : undefined;
+	const offer = selection?.offer ?? null;
 	const dismissalId =
 		(dismissed?.scope === dismissal ? dismissed?.id : undefined) ?? (dismissal ? storage.get(dismissal) : null);
 	const visible = offer?.id === dismissalId ? null : offer;
@@ -186,5 +187,5 @@ export function useUpdateOffer(owner: string | undefined, platform: string, choi
 		},
 		[dismissal, storage],
 	);
-	return { offer: visible, dismiss, acknowledge, readOffer, refresh };
+	return { offer: visible, selection, dismiss, acknowledge, readOffer, refresh };
 }

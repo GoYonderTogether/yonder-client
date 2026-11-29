@@ -468,6 +468,7 @@ test("a granted account can enter and leave the beta with its chat intact, while
 	const history = "正式版和测试版都能打开这条原有消息。";
 	let channel: "stable" | "beta" = "stable";
 	let betaEnabled = true;
+	let newestStable = false;
 	await isolateChat(page, { items: [message("shared-preview-history", history, true)] });
 	await page.route("**/v1/me/update-channel", async (route) => {
 		if (route.request().method() === "PUT") {
@@ -476,8 +477,19 @@ test("a granted account can enter and leave the beta with its chat intact, while
 		}
 		await route.fulfill({ json: { betaEnabled, channel } });
 	});
+	await page.route("**/v1/devices/update?*", (route) => {
+		const query = new URL(route.request().url()).searchParams;
+		return route.fulfill({
+			json: {
+				release:
+					newestStable && query.get("channel") === "beta"
+						? { id: "newest-stable", platform: "web", channel: "stable", version }
+						: null,
+			},
+		});
+	});
 	await page.goto("/beta/me/about?beta-setup=1");
-	const selectBeta = () => page.getByRole("switch", { name: "更新到最新测试版" });
+	const selectBeta = () => page.getByRole("switch", { name: "接收测试版" });
 	await expect(selectBeta()).toBeVisible();
 	await expect(selectBeta()).not.toBeChecked();
 	await selectBeta().click();
@@ -486,6 +498,17 @@ test("a granted account can enter and leave the beta with its chat intact, while
 	await page.screenshot({ path: info.outputPath("beta-update-settings.png"), animations: "disabled" });
 	await page.goto("/beta/messages/main");
 	await expect(page.getByText(history)).toBeVisible();
+	newestStable = true;
+	await page.reload();
+	const offer = page.getByRole("button", { name: "打开正式版" });
+	await expect(offer).toBeVisible();
+	await page.screenshot({ path: info.outputPath("beta-offered-newer-stable.png"), animations: "disabled" });
+	await offer.click();
+	await expect(page).toHaveURL(/\/messages\/main$/);
+	await expect(page).not.toHaveURL(/\/beta\//);
+	await expect(page.getByText(history)).toBeVisible();
+	await page.goto("/me/about");
+	await expect(selectBeta()).toBeChecked();
 
 	await page.goto("/beta/me/about");
 	await selectBeta().click();
@@ -495,7 +518,12 @@ test("a granted account can enter and leave the beta with its chat intact, while
 	await page.goto("/messages/main");
 	await expect(page.getByText(history)).toBeVisible();
 
-	channel = "beta";
+	await page.goto("/beta/me/about?beta-setup=1");
+	await selectBeta().click();
+	await expect(page).toHaveURL(/\/me\/about$/);
+	await expect(page).not.toHaveURL(/\/beta\//);
+	await expect(selectBeta()).toBeChecked();
+
 	await page.goto("/beta/messages/main");
 	await expect(page.getByText(history)).toBeVisible();
 	betaEnabled = false;
@@ -514,7 +542,7 @@ test("a granted account can enter and leave the beta with its chat intact, while
 		);
 		await ordinary.goto("/beta/me/about?beta-setup=1");
 		await expect(ordinary).not.toHaveURL(/\/beta\//);
-		await expect(ordinary.getByRole("switch", { name: "更新到最新测试版" })).toHaveCount(0);
+		await expect(ordinary.getByRole("switch", { name: "接收测试版" })).toHaveCount(0);
 	} finally {
 		await ordinaryContext.close();
 	}
