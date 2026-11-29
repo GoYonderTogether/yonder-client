@@ -44,7 +44,6 @@ import { settingsPagePaths } from "./settings-navigation.ts";
 import { DetailDiscardDialog, useSideStack } from "./side-panel.tsx";
 import { BotPresetOverlay } from "./task-bot-drawer.tsx";
 import { useContactAdded } from "./use-contact-added.ts";
-import { useDesktopLinkPreview } from "./use-desktop-link-preview.tsx";
 import { useDetailTabs } from "./use-detail-tabs.ts";
 import { useFrameBack } from "./use-frame-back.ts";
 import { useFrameChat } from "./use-frame-chat.ts";
@@ -147,7 +146,6 @@ export function AppFrame() {
 	useTrayRecordingActions(primaryRecordingTarget, meeting);
 	useMeetingLink();
 	const layers = useDetailTabs(desktop, person?.id, path, meOpen);
-	useDesktopLinkPreview(layers.open);
 	const {
 		modelDirty,
 		setBotDirty,
