@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.3.26113002] - 2026-11-30
+
+### Fixed
+
+- recordings：allow late final captions after stopping
+
+### Added
+
+- models：三层模型设置、按场景选择与任务会话模型
+
 ## [0.3.26113001] - 2026-11-29
 
 ### Added
