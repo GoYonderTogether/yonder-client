@@ -526,7 +526,8 @@ for (const width of [1280, 390]) {
 		await expect(discoveredModel(page)).toHaveValue("fixture-model");
 		await page.getByRole("button", { name: "保存", exact: true }).click();
 		await expect(page).toHaveURL(/\/me\/models$/);
-		await expect(page.getByText("浏览器测试", { exact: true })).toBeVisible();
+		const saved = page.getByRole("listitem").filter({ has: page.getByText("浏览器测试", { exact: true }) });
+		await expect(saved.getByRole("button", { name: "编辑供应商", exact: true })).toBeVisible();
 		expect(requests.saves).toHaveLength(1);
 		if (width === 390) {
 			await back("/me/models").click();
