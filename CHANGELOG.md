@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26113003] - 2026-11-30
+
+### Added
+
+- desktop：add local Yonder Bot MCP
+
 ## [0.3.26113002] - 2026-11-30
 
 ### Fixed
