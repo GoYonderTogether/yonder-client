@@ -23,6 +23,7 @@ import { useAskMainBot } from "./ask-main-bot.tsx";
 import { CheckoutEntry } from "./checkout.tsx";
 import { useConnectDevice } from "./connect-device.tsx";
 import { ConnectDeviceDownloads } from "./connect-device-downloads.tsx";
+import { DesktopBotMcpSetting } from "./desktop-bot-mcp-setting.tsx";
 import { DesktopCloseBehavior } from "./desktop-close-behavior.tsx";
 import { InternalErrorConsent } from "./internal-error-consent.tsx";
 import { NotificationSettings } from "./notification-settings.tsx";
@@ -135,6 +136,7 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 					<>
 						<NotificationSettings />
 						<DesktopCloseBehavior />
+						<DesktopBotMcpSetting />
 						<InternalErrorConsent />
 					</>
 				}

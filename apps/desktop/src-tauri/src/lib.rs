@@ -14,6 +14,10 @@ mod device_model_sse;
 
 #[cfg(desktop)]
 mod desktop_credentials;
+#[cfg(desktop)]
+mod desktop_bot_mcp;
+#[cfg(desktop)]
+mod desktop_bot_mcp_http;
 
 #[cfg(target_os = "ios")]
 mod ios_chat_attachments;
@@ -219,6 +223,7 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder
         .on_window_event(contact_window::on_window_event)
+        .on_window_event(desktop_bot_mcp::on_window_event)
         .on_window_event(desktop_tray::on_window_event)
         .on_window_event(|window, event| {
             #[cfg(any(target_os = "macos", windows))]
@@ -310,6 +315,12 @@ pub fn run() {
             device_model::device_model_reset,
             desktop_credentials::get_desktop_refresh_token,
             desktop_credentials::set_desktop_refresh_token,
+            desktop_bot_mcp::desktop_bot_mcp_start,
+            desktop_bot_mcp::desktop_bot_mcp_status,
+            desktop_bot_mcp::desktop_bot_mcp_copy,
+            desktop_bot_mcp::desktop_bot_mcp_stop,
+            desktop_bot_mcp::desktop_bot_mcp_begin_send,
+            desktop_bot_mcp::desktop_bot_mcp_finish,
             device_model::device_model_register,
             device_model::device_model_set_key,
             device_model::device_model_ready,
@@ -320,6 +331,7 @@ pub fn run() {
         .manage(custom_connector_support::CustomConnectorState::default())
         .manage(browser_commands::BrowserState::local())
         .manage(device_model::DeviceModelState::default())
+        .manage(desktop_bot_mcp::McpState::default())
         .plugin(provider_relay::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_process::init());

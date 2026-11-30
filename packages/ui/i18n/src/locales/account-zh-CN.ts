@@ -239,6 +239,13 @@ export const accountMessagesZhCN = {
 			closeBehaviorRecording:
 				"录音或上传期间关闭窗口，Yonder 会继续运行。要结束运行，请在菜单栏或系统托盘中选择「退出 Yonder」。",
 			closeBehaviorError: "无法读取或保存此设置。",
+			botMcp: {
+				title: "本地 Bot MCP",
+				description: "允许这台电脑上的 AI 应用给 Yonder Bot 发消息。",
+				copy: "复制 MCP 配置",
+				copied: "已复制 MCP 配置",
+				error: "无法更新或复制本地 MCP 配置。",
+			},
 			internalErrorTitle: "共享内测错误计数",
 			internalErrorDescription:
 				"仅将添加模型供应商和页面加载的汇总错误发送到内部测试服务，不含账号信息或内容，可随时关闭。",

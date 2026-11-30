@@ -21,6 +21,7 @@ import {
 	serveContactWindowSession,
 } from "../lib/contact-window.ts";
 import { CustomConnectorsRuntime, customConnectorsSupported } from "../lib/custom-connectors-runtime.tsx";
+import { stopDesktopBotMcp } from "../lib/desktop-bot-mcp.ts";
 import { useDeviceFileCacheMaintenance } from "../lib/device-file-cache.ts";
 import { loadSystemDeviceName, SystemDeviceName, useDeviceInfo } from "../lib/device-info.ts";
 import { DeviceModelRuntime } from "../lib/device-model-runtime.tsx";
@@ -57,10 +58,12 @@ export function App() {
 	useEffect(() => {
 		if (!needsShellBoot) return;
 		let cancelled = false;
-		void Promise.all([createKeychainStorage(), loadSystemDeviceName()]).then(async ([keychain, name]) => {
-			await keychain.ready;
-			if (!cancelled) setShell({ keychain, name });
-		});
+		void Promise.all([createKeychainStorage(), loadSystemDeviceName(), stopDesktopBotMcp().catch(() => {})]).then(
+			async ([keychain, name]) => {
+				await keychain.ready;
+				if (!cancelled) setShell({ keychain, name });
+			},
+		);
 		return () => {
 			cancelled = true;
 		};
@@ -150,7 +153,12 @@ function Localised() {
 }
 
 async function changeSession() {
-	await Promise.all([closeContactWindow(), resetLocalFiles(), resetMeetingRecorder()]);
+	await Promise.all([
+		closeContactWindow(),
+		resetLocalFiles(),
+		resetMeetingRecorder(),
+		stopDesktopBotMcp().catch(() => {}),
+	]);
 }
 
 function BootSplash() {

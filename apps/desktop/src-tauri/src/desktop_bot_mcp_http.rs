@@ -1,0 +1,338 @@
+use http_body_util::{BodyExt, Full, Limited};
+use hyper::{
+    body::{Bytes, Incoming},
+    header::{AUTHORIZATION, CONTENT_TYPE, HOST, ORIGIN},
+    server::conn::http1,
+    service::service_fn,
+    Method, Request, Response, StatusCode,
+};
+use hyper_util::rt::{TokioIo, TokioTimer};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{future::Future, sync::Arc, time::Duration};
+use subtle::ConstantTimeEq;
+use tokio::{net::TcpListener, task::JoinSet, time::timeout};
+
+const PROTOCOL_VERSION: &str = "2025-06-18";
+const MAX_CONNECTIONS: usize = 32;
+const MAX_REQUEST_BYTES: usize = 128 * 1024;
+type Reply = Response<Full<Bytes>>;
+
+#[derive(Deserialize, Serialize)]
+#[serde(
+    tag = "name",
+    content = "arguments",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+pub enum Tool {
+    ListBots(Empty),
+    SendMessage(SendMessage),
+    GetReply(GetReply),
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Empty {}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SendMessage {
+    pub bot_id: String,
+    pub message: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GetReply {
+    pub message_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub enum ToolOutcome {
+    Success { result: Value },
+    Failure { error: String },
+}
+
+impl ToolOutcome {
+    pub fn failure(message: &str) -> Self {
+        Self::Failure {
+            error: message.into(),
+        }
+    }
+
+    fn into_result(self) -> Value {
+        match self {
+            Self::Success { result } => json!({
+                "content": [{ "type": "text", "text": result.to_string() }],
+                "structuredContent": result,
+            }),
+            Self::Failure { error } => json!({
+                "content": [{ "type": "text", "text": error }],
+                "isError": true,
+            }),
+        }
+    }
+}
+
+pub async fn serve<F, Fut>(listener: TcpListener, token: String, call: F)
+where
+    F: Fn(Tool) -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = ToolOutcome> + Send + 'static,
+{
+    let Ok(address) = listener.local_addr() else {
+        return;
+    };
+    let host = Arc::new(address.to_string());
+    let auth = Arc::new(format!("Bearer {token}"));
+    let call = Arc::new(call);
+    let mut connections = JoinSet::new();
+    loop {
+        while connections.try_join_next().is_some() {}
+        if connections.len() == MAX_CONNECTIONS {
+            let _ = connections.join_next().await;
+        }
+        let Ok((stream, _)) = listener.accept().await else {
+            return;
+        };
+        let (host, auth, call) = (host.clone(), auth.clone(), call.clone());
+        connections.spawn(async move {
+            let service = service_fn(move |req| {
+                let (host, auth, call) = (host.clone(), auth.clone(), call.clone());
+                async move { Ok::<_, std::convert::Infallible>(route(req, &host, &auth, &*call).await) }
+            });
+            let _ = http1::Builder::new()
+                .keep_alive(false)
+                .timer(TokioTimer::new())
+                .header_read_timeout(Duration::from_secs(5))
+                .serve_connection(TokioIo::new(stream), service)
+                .await;
+        });
+    }
+}
+
+async fn route<F, Fut>(request: Request<Incoming>, host: &str, auth: &str, call: &F) -> Reply
+where
+    F: Fn(Tool) -> Fut,
+    Fut: Future<Output = ToolOutcome>,
+{
+    // Native MCP clients don't send Origin. Reject browser origins and alternate Host headers
+    // before parsing a body, including requests from a DNS-rebound hostname.
+    let headers = request.headers();
+    if headers.contains_key(ORIGIN)
+        || headers
+            .get(HOST)
+            .is_none_or(|value| value.as_bytes() != host.as_bytes())
+        || headers.get_all(HOST).iter().count() != 1
+    {
+        return empty(StatusCode::FORBIDDEN);
+    }
+    if headers
+        .get(AUTHORIZATION)
+        .is_none_or(|value| !bool::from(value.as_bytes().ct_eq(auth.as_bytes())))
+        || headers.get_all(AUTHORIZATION).iter().count() != 1
+    {
+        return Response::builder()
+            .status(StatusCode::UNAUTHORIZED)
+            .header("www-authenticate", "Bearer")
+            .body(Full::default())
+            .expect("static response headers");
+    }
+    if request
+        .uri()
+        .path_and_query()
+        .is_none_or(|path| path.as_str() != "/mcp")
+    {
+        return empty(StatusCode::NOT_FOUND);
+    }
+    if request.method() != Method::POST {
+        return Response::builder()
+            .status(StatusCode::METHOD_NOT_ALLOWED)
+            .header("allow", "POST")
+            .body(Full::default())
+            .expect("static response headers");
+    }
+    if headers.get("mcp-protocol-version").is_some_and(|version| {
+        !matches!(
+            version.as_bytes(),
+            b"2025-03-26" | b"2025-06-18" | b"2025-11-25"
+        )
+    }) {
+        return rpc_error(
+            StatusCode::BAD_REQUEST,
+            Value::Null,
+            -32600,
+            "Unsupported MCP protocol version",
+        );
+    }
+    if headers
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(';').next())
+        .is_none_or(|value| !value.trim().eq_ignore_ascii_case("application/json"))
+    {
+        return empty(StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    }
+    let body = timeout(
+        Duration::from_secs(5),
+        Limited::new(request.into_body(), MAX_REQUEST_BYTES).collect(),
+    )
+    .await;
+    let body = match body {
+        Ok(Ok(body)) => body.to_bytes(),
+        Ok(Err(_)) => return empty(StatusCode::PAYLOAD_TOO_LARGE),
+        Err(_) => return empty(StatusCode::REQUEST_TIMEOUT),
+    };
+    let message: Value = match serde_json::from_slice(&body) {
+        Ok(message) => message,
+        Err(_) => return rpc_error(StatusCode::BAD_REQUEST, Value::Null, -32700, "Invalid JSON"),
+    };
+    rpc(message, call).await
+}
+
+async fn rpc<F, Fut>(message: Value, call: &F) -> Reply
+where
+    F: Fn(Tool) -> Fut,
+    Fut: Future<Output = ToolOutcome>,
+{
+    let id = message.get("id").cloned();
+    let method = message.get("method").and_then(Value::as_str);
+    if message.get("jsonrpc").and_then(Value::as_str) != Some("2.0")
+        || method.is_none()
+        || id
+            .as_ref()
+            .is_some_and(|id| !(id.is_string() || id.is_i64() || id.is_u64()))
+    {
+        return rpc_error(
+            StatusCode::BAD_REQUEST,
+            Value::Null,
+            -32600,
+            "Invalid JSON-RPC request",
+        );
+    }
+    let Some(id) = id else {
+        return empty(StatusCode::ACCEPTED);
+    };
+    let result = match method {
+        Some("initialize") => {
+            let requested = message
+                .pointer("/params/protocolVersion")
+                .and_then(Value::as_str);
+            let protocol = match requested {
+                Some(version @ ("2025-03-26" | "2025-11-25")) => version,
+                _ => PROTOCOL_VERSION,
+            };
+            json!({
+                "protocolVersion": protocol,
+                "capabilities": { "tools": {} },
+                "serverInfo": { "name": "yonder-bot", "version": env!("CARGO_PKG_VERSION") },
+            })
+        }
+        Some("ping") => json!({}),
+        Some("tools/list") => json!({ "tools": tools() }),
+        Some("tools/call") => {
+            let mut params = message.get("params").cloned().unwrap_or_default();
+            if let Some(params) = params.as_object_mut() {
+                params.entry("arguments").or_insert_with(|| json!({}));
+                // MCP clients can attach request metadata independently of the tool arguments.
+                params.remove("_meta");
+            }
+            let Ok(tool) = serde_json::from_value::<Tool>(params) else {
+                return rpc_error(
+                    StatusCode::OK,
+                    id,
+                    -32602,
+                    "Unknown tool or invalid arguments",
+                );
+            };
+            match &tool {
+                Tool::SendMessage(input)
+                    if !valid_id(&input.bot_id)
+                        || !(1..=32_000).contains(&input.message.len())
+                        || input.message.trim().is_empty()
+                        || input.message.contains('\0') =>
+                {
+                    return rpc_error(StatusCode::OK, id, -32602, "Invalid Bot ID or message");
+                }
+                Tool::GetReply(input) if !valid_id(&input.message_id) => {
+                    return rpc_error(StatusCode::OK, id, -32602, "Invalid message ID");
+                }
+                _ => {}
+            }
+            call(tool).await.into_result()
+        }
+        _ => return rpc_error(StatusCode::OK, id, -32601, "Method not found"),
+    };
+    json_reply(
+        StatusCode::OK,
+        json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+    )
+}
+
+fn valid_id(value: &str) -> bool {
+    (1..=180).contains(&value.len())
+        && value
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | '@' | '.'))
+}
+
+fn tools() -> Value {
+    json!([
+        {
+            "name": "list_bots",
+            "description": "List Yonder Bots with a direct chat available to the signed-in user.",
+            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+        },
+        {
+            "name": "send_message",
+            "description": "Send text to a Yonder Bot in a direct chat. Returns a message ID. Use get_reply to check for its reply.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "botId": { "type": "string", "description": "Bot ID from list_bots or a public Bot @handle." },
+                    "message": { "type": "string" },
+                },
+                "required": ["botId", "message"],
+                "additionalProperties": false,
+            },
+        },
+        {
+            "name": "get_reply",
+            "description": "Check for the reply to one message sent by this MCP service. Poll the same ID while pending.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "messageId": { "type": "string" } },
+                "required": ["messageId"],
+                "additionalProperties": false,
+            },
+        }
+    ])
+}
+
+fn empty(status: StatusCode) -> Reply {
+    Response::builder()
+        .status(status)
+        .body(Full::default())
+        .expect("valid status")
+}
+
+fn rpc_error(status: StatusCode, id: Value, code: i32, message: &str) -> Reply {
+    json_reply(
+        status,
+        json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }),
+    )
+}
+
+fn json_reply(status: StatusCode, body: Value) -> Reply {
+    Response::builder()
+        .status(status)
+        .header(CONTENT_TYPE, "application/json")
+        .header("cache-control", "no-store")
+        .body(Full::new(Bytes::from(body.to_string())))
+        .expect("static response headers")
+}
+
+#[cfg(test)]
+#[path = "desktop_bot_mcp_http_test.rs"]
+mod tests;

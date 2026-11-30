@@ -14,6 +14,8 @@ Yonder 名称、标志、官方托管服务及官方签名安装包不由本许�
 
 iPhone 使用 [TestFlight 公测](https://testflight.apple.com/join/8C5Y9KHQ)。
 
+桌面端可让本机 AI 通过 [Yonder Bot MCP](docs/contracts/desktop-bot-mcp.md) 发送 Bot 私聊并查询回复。
+
 ## 从源码构建
 
 需要 Node.js 22.19 或更高版本。

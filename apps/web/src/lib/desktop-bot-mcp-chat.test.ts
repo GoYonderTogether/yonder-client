@@ -1,0 +1,235 @@
+import type { Endpoints, RequestOptions } from "@yonder/api-client";
+import { ApiError } from "@yonder/api-client";
+import type { Conversation, ConversationMember, Message, MessagePage, Run } from "@yonder/protocol";
+import { describe, expect, test, vi } from "vitest";
+import { createBotMcpChat, createBotMcpRateLimit } from "./desktop-bot-mcp-chat.ts";
+
+function member(memberId: string, kind: ConversationMember["kind"]): ConversationMember {
+	return { memberId, kind, handle: memberId, displayName: memberId, avatarUrl: null };
+}
+
+const me = member("mem_me", "person");
+const person = member("mem_friend", "person");
+const work = { ...member("bot_work", "bot"), handle: "work" };
+const second = { ...member("bot_second", "bot"), handle: "second" };
+const visitor = { ...member("bot_public", "bot"), handle: "public", botOwner: null };
+
+function conversation(
+	id: string,
+	kind: Conversation["kind"],
+	members: ConversationMember[],
+	visit?: Conversation["visit"],
+): Conversation {
+	return {
+		id,
+		kind,
+		members,
+		visit: visit ?? null,
+		title: null,
+		lastMessageAt: null,
+		unreadCount: 0,
+		pinned: false,
+		version: 1,
+	};
+}
+
+function message(id: string, sender: ConversationMember, run?: Run, body: string | null = null): Message {
+	return {
+		id,
+		conversationId: "cnv_work",
+		senderId: sender.memberId,
+		senderKind: sender.kind,
+		type: "text",
+		body,
+		attachments: [],
+		replyToId: null,
+		createdAt: "2026-11-29T00:00:00Z",
+		editedAt: null,
+		streaming: run?.status === "running",
+		version: 1,
+		...(run ? { run } : {}),
+	};
+}
+
+function page(...items: Message[]): MessagePage {
+	return { items, hasMore: false, nextCursor: null };
+}
+
+function fixture() {
+	const owned = conversation("cnv_work", "direct", [me, work]);
+	const ownSecond = conversation("cnv_second", "direct", [me, second]);
+	const visit = {
+		id: "vis_v",
+		botId: visitor.memberId,
+		role: "visitor",
+		state: "trial",
+		trialSent: 0,
+		trialLimit: 3,
+	} as const;
+	const outward = conversation("cnv_visit", "direct", [me, person, visitor], visit);
+	const conversations = vi.fn<Endpoints["conversations"]>().mockResolvedValue({
+		items: [
+			owned,
+			ownSecond,
+			conversation("cnv_friend", "direct", [me, person]),
+			conversation("cnv_group", "group", [me, person, member("bot_in_group", "bot")]),
+			conversation("cnv_other_member", "direct", [person, visitor]),
+			conversation("cnv_wrong_private", "direct", [me, member("bot_mixed", "bot"), person]),
+			{ ...outward, id: "cnv_observer", visit: { ...visit, role: "host" } },
+		],
+	});
+	const sendMessage = vi.fn<Endpoints["sendMessage"]>().mockImplementation(async (_id, body) => ({
+		message: message(`msg_${body.body}`, me),
+		clientNonce: body.clientNonce,
+	}));
+	const startVisit = vi
+		.fn<Endpoints["startVisit"]>()
+		.mockRejectedValue(new ApiError({ code: "not_found", status: 404, message: "bot not found" }));
+	const request = vi.fn<(path: string, options: RequestOptions) => Promise<MessagePage>>().mockResolvedValue(page());
+	const beginSend = vi.fn<(id: number) => Promise<void>>().mockResolvedValue(undefined);
+	const controller = new AbortController();
+	let now = 0;
+	const handle = createBotMcpChat({
+		api: { conversations, sendMessage, startVisit },
+		client: { request },
+		personId: me.memberId,
+		signal: controller.signal,
+		isSignedIn: () => true,
+		beginSend,
+		rateLimit: createBotMcpRateLimit(() => now),
+	});
+	let requestId = 0;
+	return {
+		conversations,
+		sendMessage,
+		startVisit,
+		request,
+		beginSend,
+		controller,
+		outward,
+		advance: (milliseconds: number) => {
+			now += milliseconds;
+		},
+		list: () => handle(++requestId, { name: "list_bots", arguments: {} }),
+		send: (botId: string, body: string) =>
+			handle(++requestId, { name: "send_message", arguments: { botId, message: body } }),
+		reply: (messageId: string) => handle(++requestId, { name: "get_reply", arguments: { messageId } }),
+	};
+}
+
+describe("desktop Bot MCP chat", () => {
+	test("allows owned Bot direct chats and refuses person, group, observer and unrelated IDs", async () => {
+		const mcp = fixture();
+		expect(await mcp.list()).toEqual({
+			result: {
+				bots: [work, second].map(({ memberId, handle, displayName }) => ({
+					botId: memberId,
+					handle,
+					displayName,
+				})),
+			},
+		});
+		for (const id of [person.memberId, "cnv_friend", "cnv_group", "bot_in_group", "bot_mixed", visitor.memberId])
+			expect(await mcp.send(id, "refused")).toHaveProperty("error");
+		expect(await mcp.send("@mem_friend", "refused")).toEqual({ error: expect.stringContaining("not_found") });
+		expect(mcp.sendMessage).not.toHaveBeenCalled();
+		expect(mcp.beginSend).not.toHaveBeenCalled();
+	});
+
+	test("concurrent ID and handle calls share one rolling second, separately for each Bot", async () => {
+		const mcp = fixture();
+		const results = await Promise.all([
+			mcp.send(work.memberId, "one"),
+			mcp.send("@WORK", "two"),
+			mcp.send(second.memberId, "other"),
+		]);
+		expect(results.filter((value) => "result" in value)).toHaveLength(2);
+		expect(results.find((value) => "error" in value)).toEqual({
+			error: "Rate limited for this Bot. Retry in 1000 ms.",
+		});
+		expect(mcp.sendMessage.mock.calls.map(([id]) => id).sort()).toEqual(["cnv_second", "cnv_work"]);
+		mcp.advance(999);
+		expect(await mcp.send(work.memberId, "limited")).toEqual({ error: "Rate limited for this Bot. Retry in 1 ms." });
+		mcp.advance(1);
+		expect(await mcp.send(work.memberId, "three")).toEqual({ result: { messageId: "msg_three", status: "sent" } });
+	});
+
+	test("opens a public Bot visit through the normal API and limits the canonical Bot across aliases", async () => {
+		const mcp = fixture();
+		const { items } = await mcp.conversations();
+		mcp.startVisit.mockImplementation(async () => {
+			mcp.conversations.mockResolvedValue({ items: [...items, mcp.outward] });
+			return {
+				conversation: mcp.outward,
+				bot: {
+					id: visitor.memberId,
+					kind: "bot",
+					handle: visitor.handle,
+					displayName: visitor.displayName,
+					avatarUrl: null,
+					bio: null,
+					ownerId: person.memberId,
+					isDefault: false,
+					createdAt: "2026-11-29T00:00:00Z",
+					version: 1,
+				},
+			};
+		});
+		expect(await mcp.send("@PUBLIC", "visit")).toEqual({ result: { messageId: "msg_visit", status: "sent" } });
+		expect(mcp.startVisit).toHaveBeenCalledExactlyOnceWith({ handle: "public" });
+		expect(mcp.sendMessage).toHaveBeenCalledExactlyOnceWith("cnv_visit", expect.objectContaining({ body: "visit" }));
+		expect(await mcp.send(visitor.memberId, "again")).toHaveProperty("error", expect.stringContaining("Rate limited"));
+	});
+
+	test("returns only the chosen Bot’s exact reply to an MCP receipt, including a later result", async () => {
+		const mcp = fixture();
+		expect(await mcp.reply("msg_arbitrary")).toHaveProperty("error");
+		expect(mcp.request).not.toHaveBeenCalled();
+		await mcp.send(work.memberId, "one");
+		const run: Run = {
+			id: "run_a",
+			userMessageId: "msg_one",
+			messageId: "msg_reply",
+			status: "completed",
+			conversationId: "cnv_work",
+		};
+		mcp.request.mockResolvedValueOnce(
+			page(
+				message("msg_wrong_bot", second, run, "wrong bot"),
+				message("msg_unrelated", work, { ...run, userMessageId: "msg_other" }, "different input"),
+				message("msg_reply", work, { ...run, status: "running" }, "partial"),
+			),
+		);
+		expect(await mcp.reply("msg_one")).toEqual({ result: { messageId: "msg_one", status: "pending" } });
+		mcp.request.mockResolvedValueOnce(page(message("msg_reply", work, run, "the reply")));
+		expect(await mcp.reply("msg_one")).toEqual({
+			result: { messageId: "msg_one", status: "completed", reply: "the reply" },
+		});
+		expect(mcp.request).toHaveBeenCalledWith(
+			"/v1/conversations/cnv_work/messages?after=msg_one&markRead=false&limit=100",
+			{ signal: mcp.controller.signal },
+		);
+	});
+
+	test("stopping while resolving a target prevents that request from sending", async () => {
+		const mcp = fixture();
+		const result = mcp.send(work.memberId, "stale");
+		mcp.controller.abort();
+		expect(await result).toHaveProperty("error");
+		expect(mcp.sendMessage).not.toHaveBeenCalled();
+	});
+
+	test("a later poll resumes a bounded scan of a busy Bot conversation", async () => {
+		const mcp = fixture();
+		await mcp.send(work.memberId, "one");
+		for (let index = 1; index <= 5; index++) {
+			mcp.request.mockResolvedValueOnce({ ...page(message(`msg_${index}`, me)), hasMore: true });
+		}
+		expect(await mcp.reply("msg_one")).toEqual({ result: { messageId: "msg_one", status: "pending" } });
+		await mcp.reply("msg_one");
+		expect(mcp.request).toHaveBeenLastCalledWith(
+			"/v1/conversations/cnv_work/messages?after=msg_5&markRead=false&limit=100",
+			{ signal: mcp.controller.signal },
+		);
+	});
+});

@@ -241,6 +241,13 @@ export const accountMessagesEn = {
 			closeBehaviorRecording:
 				"If you close the window during recording or upload, Yonder keeps running. To exit, choose Quit Yonder from the menu bar or system tray.",
 			closeBehaviorError: "Could not access this setting.",
+			botMcp: {
+				title: "Local Bot MCP",
+				description: "Let AI apps on this computer message Yonder Bots.",
+				copy: "Copy MCP configuration",
+				copied: "MCP configuration copied",
+				error: "Could not update or copy the local MCP configuration.",
+			},
 			internalErrorTitle: "Share pilot error counts",
 			internalErrorDescription:
 				"Send only grouped errors from Add Provider and page loading to the internal test server. No account info or content. Turn off any time.",
