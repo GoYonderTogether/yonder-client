@@ -12,18 +12,18 @@
 
 ## 工具
 
-| 工具 | 参数 | 结果 |
-| --- | --- | --- |
-| `list_bots` | `{}` | 当前账号的 Bot 私聊目标及各自的 `botId`、`handle`、`displayName`。发送时仍按 Yonder 聊天权限检查。 |
+| 工具           | 参数               | 结果                                                                                                                                          |
+| -------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_bots`    | `{}`               | 当前账号的 Bot 私聊目标及各自的 `botId`、`handle`、`displayName`。发送时仍按 Yonder 聊天权限检查。                                            |
 | `send_message` | `botId`、`message` | 向一个 Bot 发送纯文本，成功返回 `messageId` 和 `status: "sent"`。`botId` 接受列表中的 ID 或带 `@` 的 Bot 公开号。文本最多 32,000 UTF-8 字节。 |
-| `get_reply` | `messageId` | 查询本次开启期间由 MCP 发出的消息。返回 `pending`、`completed`、`failed` 或 `cancelled`。对应运行的主回复文本在 `reply` 中返回。 |
+| `get_reply`    | `messageId`        | 查询本次开启期间由 MCP 发出的消息。返回 `pending`、`completed`、`failed` 或 `cancelled`。对应运行的主回复文本在 `reply` 中返回。              |
 
 例如先调用 `send_message`。
 
 ```json
 {
-  "botId": "@examplebot",
-  "message": "请简要说明你能帮我做哪些事。"
+	"botId": "@examplebot",
+	"message": "请简要说明你能帮我做哪些事。"
 }
 ```
 
