@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { MODEL_SCENES, type SceneModel } from "@yonder/protocol";
 import { bot, isolateChat, person } from "./chat-fixture.ts";
 
 const defaultBot = { ...bot, ownerId: person.id, isDefault: true };
@@ -74,14 +75,26 @@ test("the account sets its fallback and one scene's model, and a Bot can pick a 
 		return route.fulfill({ json: { ...helper, ...current, version: 2 } });
 	});
 	// Five scenes, each following the fallback until the test changes one.
-	let scenes = ["chat", "task", "schedule", "memory", "proactive"].map((scene) => ({
+	const selections = MODEL_SCENES.map((scene) => ({
 		scene,
 		choice: null as string | null,
 		payer: "platform" as "platform" | "quota",
-		effective: { providerId: "mdl_plat", model: "DeepSeek-V4.1-Flash-1017", payer: "platform" as const },
 	}));
+	const sceneList = (): SceneModel[] =>
+		selections.map((entry) => {
+			const providerId = entry.choice ?? defaultId;
+			const own = providerId === "prv_mine";
+			return {
+				...entry,
+				effective: {
+					providerId,
+					model: own ? providerModel : "DeepSeek-V4.1-Flash-1017",
+					payer: own ? "platform" : entry.payer,
+				},
+			};
+		});
 	const sceneWrites: Array<{ scene: string; body: unknown }> = [];
-	await page.route("**/v1/models/scenes", (route) => route.fulfill({ json: { scenes } }));
+	await page.route("**/v1/models/scenes", (route) => route.fulfill({ json: { scenes: sceneList() } }));
 	await page.route("**/v1/models/providers/*/references", (route) =>
 		route.fulfill({ json: { references: { scenes: [], bots: [], taskSessions: [] } } }),
 	);
@@ -90,10 +103,11 @@ test("the account sets its fallback and one scene's model, and a Bot can pick a 
 		const scene = new URL(route.request().url()).pathname.split("/").at(-1) ?? "";
 		const body = route.request().postDataJSON() as { choice: string | null; payer?: "platform" | "quota" };
 		sceneWrites.push({ scene, body });
-		scenes = scenes.map((entry) =>
-			entry.scene === scene ? { ...entry, ...(body.payer ? { payer: body.payer } : {}), choice: body.choice } : entry,
-		);
-		return route.fulfill({ json: { scenes } });
+		const entry = selections.find((item) => item.scene === scene);
+		if (!entry) throw new Error(`Unexpected scene ${scene}`);
+		entry.choice = body.choice;
+		if (body.payer) entry.payer = body.payer;
+		return route.fulfill({ json: sceneList().find((item) => item.scene === scene) });
 	});
 
 	await page.goto("/me/models");
@@ -102,6 +116,7 @@ test("the account sets its fallback and one scene's model, and a Bot can pick a 
 	const own = fallback.getByRole("radio", { name: "我的网关", exact: true });
 	await expect(platform).toBeChecked();
 	await expect(page.getByText("所有场景都用官方推荐模型，不需要设置。")).toBeVisible();
+	await expect(page.getByText("记忆整理", { exact: true }).locator("..")).toContainText("官方承担");
 	await page.screenshot({ path: testInfo.outputPath("fallback-model.png") });
 	await own.click();
 	await expect.poll(() => defaults).toEqual([{ action: "default", id: "prv_mine", body: {} }]);
@@ -110,14 +125,13 @@ test("the account sets its fallback and one scene's model, and a Bot can pick a 
 	await expect(page.getByText("兜底模型是 我的网关。")).toBeVisible();
 
 	// One scene's own page: follow, official, own provider, and the payer for memory.
-	await expect(page.getByText("记忆整理", { exact: true }).locator("..")).toContainText("官方承担");
 	await page.getByText("记忆整理", { exact: true }).click();
 	await expect(page.getByRole("radio", { name: "跟随兜底模型" })).toBeChecked();
 	await page.getByRole("radio", { name: "我的网关" }).click();
 	await expect.poll(() => sceneWrites.at(-1)).toEqual({ scene: "memory", body: { choice: "prv_mine" } });
 	// An own provider pays with the key, so the payer control is not shown.
 	await expect(page.getByRole("radiogroup", { name: "费用" })).toHaveCount(0);
-	await expect(page.getByText("我的密钥")).toBeVisible();
+	await expect(page.getByText("我的密钥", { exact: true })).toBeVisible();
 	await page.getByRole("radio", { name: "DeepSeek-V4.1-Flash-1017" }).click();
 	await expect.poll(() => sceneWrites.at(-1)).toEqual({ scene: "memory", body: { choice: "mdl_plat" } });
 	await page.getByRole("radiogroup", { name: "费用" }).getByRole("radio", { name: "扣我的额度" }).click();
