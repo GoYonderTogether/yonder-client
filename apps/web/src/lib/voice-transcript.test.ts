@@ -98,6 +98,28 @@ test("finish flushes startup PCM before sending finish and requires a complete m
 	expect(socket.close).toHaveBeenCalledOnce();
 });
 
+test("closing a meeting preview still accepts its late final sentence", async () => {
+	vi.useFakeTimers();
+	const socket = new TestSocket();
+	const onSentence = vi.fn();
+	const stream = startVoiceTranscript(() => socket as unknown as WebSocket, vi.fn(), {
+		startMs: 0,
+		onSentence,
+	});
+	socket.open();
+	const { sessionId } = JSON.parse(socket.send.mock.calls[0]?.[0] as string);
+	socket.receive({ type: "ready", sessionId });
+	const final = stream.finish();
+
+	vi.advanceTimersByTime(31_139);
+	expect(socket.close).not.toHaveBeenCalled();
+	socket.receive({ type: "transcript", sessionId, sentenceId: 1, text: "末句", final: true });
+	socket.receive({ type: "done", sessionId });
+	await final;
+	expect(onSentence).toHaveBeenCalledWith(expect.objectContaining({ text: "末句", final: true }));
+	expect(socket.close).toHaveBeenCalledOnce();
+});
+
 test.each(["partial", "timeout", "closed"] as const)("finish falls back after a %s result", async (failure) => {
 	vi.useFakeTimers();
 	const socket = new TestSocket();

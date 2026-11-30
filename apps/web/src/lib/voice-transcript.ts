@@ -1,7 +1,7 @@
 const SAMPLE_RATE = 16_000;
 const STARTUP_MS = 5_000;
 const FINISH_MS = 3_000;
-const MEETING_FINISH_MS = 9_000;
+export const MEETING_FINISH_MS = 41_000;
 const MAX_BACKLOG_BYTES = (SAMPLE_RATE * 2 * STARTUP_MS) / 1000;
 
 type TranscriptEvent = {

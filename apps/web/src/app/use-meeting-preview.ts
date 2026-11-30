@@ -2,7 +2,7 @@ import { useApi } from "@yonder/ui-data";
 import { useLayoutEffect, useRef, useState } from "react";
 import { readMeetingPreview } from "../lib/meeting-preview.ts";
 import { readMeetingPreviewAudio } from "../lib/meeting-recorder.ts";
-import type { VoiceSentence } from "../lib/voice-transcript.ts";
+import { MEETING_FINISH_MS, type VoiceSentence } from "../lib/voice-transcript.ts";
 
 const EMPTY: { sentences: VoiceSentence[]; failed: boolean } = { sentences: [], failed: false };
 type Observation = { scope: string; failed: boolean; sentences: { key: string; value: VoiceSentence }[] };
@@ -78,7 +78,7 @@ export function useMeetingPreview(
 			const end = Promise.race([
 				Promise.all([closing.get(scope), pending]),
 				new Promise<void>((resolve) => {
-					timeout = setTimeout(resolve, 11_000);
+					timeout = setTimeout(resolve, MEETING_FINISH_MS + 3_000);
 				}),
 			]).finally(() => {
 				clearTimeout(timeout);
