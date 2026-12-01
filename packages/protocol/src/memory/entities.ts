@@ -9,7 +9,7 @@
 
 import type { BrandId } from "../brands.ts";
 
-export type EntityType = "person" | "org" | "project" | "place";
+export type EntityType = "person" | "org" | "project" | "place" | "pet" | "event";
 
 /** The six fixed relations a person can have to the owner; anything else is `其他`. */
 export type EntityRelation = "家人" | "朋友" | "同事" | "投资人或客户" | "合作伙伴" | "其他";

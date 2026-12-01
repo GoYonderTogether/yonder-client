@@ -1,6 +1,8 @@
 import type { Attachment } from "../chat/chat.ts";
 import type { Timestamp } from "../common/error.ts";
 
+import type { EntityType } from "./entities.ts";
+
 /**
  * The memory timeline. The server records raw events (chat messages, meeting recordings, finished
  * tasks; later device signals and outside group chats), an AI pass organizes each day's events into
@@ -128,6 +130,8 @@ export interface MemoryEntry {
 	materials: MemoryMaterial[];
 	tags: string[];
 	people: MemoryPerson[];
+	/** Live entity links visible on the owner’s timeline. */
+	entities?: { id: string; name: string; type: EntityType }[];
 	quote: { text: string; source: string } | null;
 	/** The Bot's open question about this entry; absent on older entries, which show nothing extra. */
 	question?: MemoryQuestion;
