@@ -126,6 +126,10 @@ fn main() {
                 tauri_build::InlinedPlugin::new().commands(&["open", "share", "copy"]),
             )
             .plugin(
+                "yonder-image-preview-download",
+                tauri_build::InlinedPlugin::new().commands(&["save", "check"]),
+            )
+            .plugin(
                 "yonder-ios-chat-attachments",
                 tauri_build::InlinedPlugin::new()
                     .commands(&[
