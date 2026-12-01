@@ -47,15 +47,17 @@ npm ci
 env -u VITE_API_BASE -u VITE_INTERNAL_ERROR_BUILD -u VITE_INTERNAL_ERROR_ORIGIN npm run build
 ```
 
-For Web, run the existing preview server on loopback and use a separate browser profile:
+For frontend edits, start Vite on loopback in a separate browser profile. Changes to Web source are
+reloaded as you work. Choose the production backend or a locally running backend when starting Vite.
 
 ```sh
-YONDER_API_PROXY=https://yonderbot.net npm run preview -w @yonder/web -- --host 127.0.0.1 --port 4173 --strictPort
+YONDER_API_PROXY=https://yonderbot.net npm run dev -w @yonder/web -- --host 127.0.0.1 --port 4173 --strictPort
 ```
 
 Open `http://127.0.0.1:4173/sign-in` and sign in with the product account. API and realtime use the
-local preview proxy. For a check before signing in, `/v1/health` should return 200 and `/v1/me` should
-return 401 on that loopback origin.
+local Vite proxy. Before signing in, `/v1/health` should return 200 and `/v1/me` should return 401 on
+that loopback origin. Use `YONDER_API_PROXY=http://127.0.0.1:8090` to debug with a local backend and
+an isolated database. Use `npm run preview` in place of `npm run dev` to check the built Web assets.
 
 For macOS, use a separate bundle and credential namespace. Build the same Web assets first and run
 this without release signing or updater keys:
