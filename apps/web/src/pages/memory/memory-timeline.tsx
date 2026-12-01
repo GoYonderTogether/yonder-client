@@ -80,6 +80,24 @@ export function MemoryTimeline() {
 		return () => observer.disconnect();
 	}, [scroller, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
+	// A weekly link may point into an older page. Fetch only until its date range has been reached.
+	const linkedWeek = /^#memory-week-(\d{4}-\d{2}-\d{2}--\d{4}-\d{2}-\d{2})$/u.exec(window.location.hash)?.[1];
+	const missingWeek = linkedWeek && !days.some((d) => d.weekDigestPath === `/digests/week/${linkedWeek}.md`);
+	const oldestLoaded = query.data?.pages.at(-1)?.items.at(-1)?.date;
+	useEffect(() => {
+		if (
+			missingWeek &&
+			linkedWeek &&
+			oldestLoaded &&
+			oldestLoaded > linkedWeek.slice(0, 10) &&
+			hasNextPage &&
+			!isFetchingNextPage &&
+			!isFetchNextPageError
+		) {
+			void fetchNextPage();
+		}
+	}, [missingWeek, linkedWeek, oldestLoaded, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
+
 	// Following a link scrolls to that entry once it is on the page, opens it and flashes it.
 	useEffect(() => {
 		if (!pending) return;

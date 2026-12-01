@@ -245,3 +245,14 @@ test("a Saturday-to-Friday digest shows the dates in its path", () => {
 	expect(summaryRange("/digests/week/2026-11-14--2026-11-20.md", "2026-11-20")).toBe("11.14–11.20");
 	expect(summaryRange("/digests/week/2026-11-21--2026-11-27.md", "2026-11-27")).toBe("11.21–11.27");
 });
+
+test("an older weekly link loads the preceding timeline page", () => {
+	window.history.replaceState(null, "", "/memory/timeline#memory-week-2026-09-01--2026-09-04");
+	try {
+		data.query = pages([today, yesterday], { hasNextPage: true });
+		show();
+		expect(data.next).toHaveBeenCalled();
+	} finally {
+		window.history.replaceState(null, "", "/");
+	}
+});

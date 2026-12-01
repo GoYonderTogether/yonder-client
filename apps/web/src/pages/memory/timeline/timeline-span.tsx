@@ -2,6 +2,7 @@ import { Button, cn } from "@yonder/ui-components";
 import { MapPin } from "lucide-react";
 import { useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { EntryEntities } from "../memory-entity-link.tsx";
 import { memoryFormat } from "../memory-format.ts";
 import { HostContext, Step } from "./timeline-cards.tsx";
 import { QuestionRow } from "./timeline-question.tsx";
@@ -69,6 +70,7 @@ export function SpanCard({ event }: { event: TimelineEvent }) {
 						</span>
 					) : null}
 				</div>
+				<EntryEntities entities={event.entry?.entities} />
 				{event.summary ? <p className="tl-span-summary">{event.summary}</p> : null}
 				{photos.length ? <div className={`tl-strip tl-strip-${Math.min(photos.length, 4)}`}>{photos}</div> : null}
 				{host.detail?.(event)}
@@ -90,6 +92,7 @@ export function SpanCard({ event }: { event: TimelineEvent }) {
 										>
 											{step.text}
 										</button>
+										<EntryEntities entities={step.entry?.entities} />
 										{step.media?.length ? <div className="tl-strip">{host.photos(step).nodes}</div> : null}
 										{step.entry?.quote ? <QuoteBlock quote={step.entry.quote} /> : null}
 										{step.entry?.question ? (

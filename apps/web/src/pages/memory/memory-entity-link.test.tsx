@@ -5,7 +5,7 @@ import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
-import { EntityLink, entityIdOf } from "./memory-entity-link.tsx";
+import { EntityLink, EntryEntities, entityIdOf } from "./memory-entity-link.tsx";
 
 /**
  * `entity:<id>` links (02 链接): the id is read from the link target, the profile decides the name and
@@ -47,6 +47,19 @@ beforeEach(() => {
 	data.profile = undefined;
 	data.error = null;
 	path = "";
+});
+
+test("a timeline card opens the native entity profile from its reference", () => {
+	data.profile = {
+		id: "ent_0123456789ABCDEFGHJKMNPQRS",
+		type: "person",
+		name: "Avery",
+		path: "/people/Avery.md",
+		avatar: { kind: "initial" },
+	};
+	show(<EntryEntities entities={[{ id: data.profile.id, name: "Avery", type: "person" }]} />);
+	fireEvent.click(screen.getByRole("button", { name: "Open Avery" }));
+	expect(path).toBe(`/memory/files/${encodeURIComponent("/people/Avery.md")}`);
 });
 
 test("only a well-formed entity target is an entity link", () => {

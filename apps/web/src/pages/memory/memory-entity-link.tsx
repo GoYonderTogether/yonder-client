@@ -1,4 +1,4 @@
-import type { EntityAvatar } from "@yonder/protocol";
+import type { EntityAvatar, MemoryEntry } from "@yonder/protocol";
 import { Avatar, BrandIcon } from "@yonder/ui-components";
 import { useEntityProfile } from "@yonder/ui-data";
 import { useEffect } from "react";
@@ -83,6 +83,18 @@ export function EntityLink({ id, text }: { id: string; text: string }) {
 			<EntityAvatarMark avatar={profile.avatar} name={name} size={16} />
 			{name}
 		</button>
+	);
+}
+
+/** The people and subjects actually cited by this card. */
+export function EntryEntities({ entities }: { entities: MemoryEntry["entities"] }) {
+	if (!entities?.length) return null;
+	return (
+		<div className="tl-facts">
+			{entities.map(({ id, name }) => (
+				<EntityLink key={id} id={id} text={name} />
+			))}
+		</div>
 	);
 }
 

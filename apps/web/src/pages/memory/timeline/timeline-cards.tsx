@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DaySummary } from "../memory-day-summary.tsx";
-import { EntityText } from "../memory-entity-link.tsx";
+import { EntityText, EntryEntities } from "../memory-entity-link.tsx";
 import { dayName, daysAgo, memoryFormat } from "../memory-format.ts";
 import { isoWeek, summaryRange } from "./timeline-bands.tsx";
 import { KindIcon } from "./timeline-kinds.tsx";
@@ -274,6 +274,7 @@ function Card({ event }: { event: TimelineEvent }) {
 								))}
 							</div>
 						) : null}
+						<EntryEntities entities={entry?.entities} />
 						{entry?.quote ? <QuoteBlock quote={entry.quote} /> : null}
 						{host.detail?.(event)}
 						{steps.length ? (
@@ -325,6 +326,7 @@ function Quiet({ events }: { events: TimelineEvent[] }) {
 							) : (
 								<span>{event.headline}</span>
 							)}
+							<EntryEntities entities={event.entry?.entities} />
 							{next ? <NextArrow target={next} /> : null}
 						</li>
 					);
