@@ -29,7 +29,7 @@ export default function GroupChatPreview() {
 	const [role, setRole] = useState("0");
 	const [submitting, setSubmitting] = useState(false);
 	const [error, setError] = useState("");
-	const { startSession } = useData();
+	const { startSession, realtime } = useData();
 	const booting = useSessionStore((state) => state.booting);
 	const scene = catalog?.find(({ id }) => id === sceneId) ?? catalog?.[0];
 
@@ -69,6 +69,8 @@ export default function GroupChatPreview() {
 			});
 			if (!response.ok) throw new Error("无法登入这个演练身份。");
 			await startSession((await response.json()) as { accessToken: string });
+			// Switching rehearsal roles stays signed in, so the session-status effect won't reconnect.
+			realtime.connect();
 			window.sessionStorage.setItem(ACTIVE_SCENE, scene.id);
 			navigate(`/messages/${scene.conversationId}`);
 		} catch (failure) {
