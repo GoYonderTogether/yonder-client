@@ -31,10 +31,11 @@ export function memoryEndpoints(client: ApiClient) {
 		 * Newest days first; pass the previous page's `nextCursor` for older days. `timeZone` is the
 		 * device's IANA zone, which decides which calendar day an event belongs to.
 		 */
-		memoryDays(cursor?: string, timeZone?: string): Promise<MemoryDayPage> {
+		memoryDays(cursor?: string, timeZone?: string, options?: { spans?: boolean }): Promise<MemoryDayPage> {
 			const query: string[] = [];
 			if (cursor) query.push(`cursor=${encodeURIComponent(cursor)}`);
 			if (timeZone) query.push(`tz=${encodeURIComponent(timeZone)}`);
+			if (options?.spans) query.push("spans=1");
 			const search = query.join("&");
 			return client.request(`/v1/memory/days${search ? `?${search}` : ""}`);
 		},

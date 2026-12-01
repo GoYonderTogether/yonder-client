@@ -152,6 +152,7 @@ test("memory routes use the specified HTTP methods, query parameters and bodies"
 	await Promise.all([
 		api.answerMemoryQuestion(card, answer),
 		api.memoryDays("2026-11-18", "Asia/Singapore"),
+		api.memoryDays("2026-11-18", "Asia/Singapore", { spans: true }),
 		api.memoryFiles(),
 		api.memoryFiles(prefix),
 		api.memoryFile(path),
@@ -175,6 +176,7 @@ test("memory routes use the specified HTTP methods, query parameters and bodies"
 	).toEqual([
 		["POST", `/v1/memory/entries/${card}/answer`, {}, answer],
 		["GET", "/v1/memory/days", { cursor: "2026-11-18", tz: "Asia/Singapore" }, null],
+		["GET", "/v1/memory/days", { cursor: "2026-11-18", tz: "Asia/Singapore", spans: "1" }, null],
 		["GET", "/v1/memory/files", {}, null],
 		["GET", "/v1/memory/files", { prefix }, null],
 		["GET", "/v1/memory/files/content", { path }, null],
