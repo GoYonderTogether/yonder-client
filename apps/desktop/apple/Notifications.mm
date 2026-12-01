@@ -139,6 +139,93 @@ extern "C" void yonder_ios_install_notifications() {
 }
 #endif
 
+#if TARGET_OS_OSX
+
+// A bare development binary has no application identity for UserNotifications.
+static bool isNotificationApp() {
+    return [NSBundle.mainBundle.bundleURL.pathExtension isEqualToString:@"app"];
+}
+
+extern "C" void yonder_macos_notification_open(const char *payload);
+
+API_AVAILABLE(macos(10.14))
+@interface YonderMacNotificationDelegate : NSObject <UNUserNotificationCenterDelegate>
+@end
+
+@implementation YonderMacNotificationDelegate
+
+- (void)userNotificationCenter:(UNUserNotificationCenter *)center
+       willPresentNotification:(UNNotification *)notification
+         withCompletionHandler:(void (^)(UNNotificationPresentationOptions))completion {
+    // These requests are already filtered by desktop window focus. AppKit can still consider
+    // Yonder active while none of its windows are showing, for example after hiding to the tray.
+#if __MAC_OS_X_VERSION_MIN_REQUIRED < 110000
+    if (@available(macOS 11.0, *)) {
+        completion(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList);
+    } else {
+        completion(UNNotificationPresentationOptionAlert);
+    }
+#else
+    completion(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList);
+#endif
+}
+
+- (void)userNotificationCenter:(UNUserNotificationCenter *)center
+ didReceiveNotificationResponse:(UNNotificationResponse *)response
+          withCompletionHandler:(void (^)(void))completion {
+    id target = response.notification.request.content.userInfo[@"yonderTarget"];
+    if ([response.actionIdentifier isEqualToString:UNNotificationDefaultActionIdentifier] &&
+        [target isKindOfClass:NSString.class]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            yonder_macos_notification_open([target UTF8String]);
+            completion();
+        });
+    } else {
+        completion();
+    }
+}
+
+@end
+
+extern "C" void yonder_macos_install_notifications() {
+    if (@available(macOS 10.14, *)) {
+        if (!isNotificationApp()) return;
+        static YonderMacNotificationDelegate *delegate = [YonderMacNotificationDelegate new];
+        UNUserNotificationCenter.currentNotificationCenter.delegate = delegate;
+    }
+}
+
+extern "C" void yonder_macos_show_notification(const uint8_t *payload, size_t length, void *context,
+                                              void (*callback)(void *, bool)) {
+    if (@available(macOS 10.14, *)) {
+        if (!isNotificationApp()) {
+            callback(context, false);
+            return;
+        }
+        NSData *data = [NSData dataWithBytes:payload length:length];
+        NSDictionary *request = [NSJSONSerialization JSONObjectWithData:data options:0 error:nullptr];
+        if (![request isKindOfClass:NSDictionary.class]) {
+            callback(context, false);
+            return;
+        }
+        UNMutableNotificationContent *content = [UNMutableNotificationContent new];
+        content.title = request[@"title"];
+        content.body = request[@"body"];
+        content.userInfo = @{@"yonderTarget": request[@"target"]};
+        UNNotificationRequest *notification = [UNNotificationRequest requestWithIdentifier:request[@"identifier"]
+                                                                                  content:content trigger:nil];
+        [UNUserNotificationCenter.currentNotificationCenter addNotificationRequest:notification
+                                                             withCompletionHandler:^(NSError *error) {
+            if (error) NSLog(@"Yonder notification delivery failed (%@ %ld)", error.domain, (long)error.code);
+            callback(context, error == nil);
+        }];
+    } else {
+        callback(context, false);
+    }
+}
+
+#endif
+
 API_AVAILABLE(macos(10.14))
 static void notificationPermission(bool request, void *context, void (*callback)(void *, int32_t)) {
     UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
@@ -155,11 +242,20 @@ static void notificationPermission(bool request, void *context, void (*callback)
     [center getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *settings) {
         if (settings.authorizationStatus == UNAuthorizationStatusNotDetermined) {
             if (request) {
-                [center requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound |
-                                                          UNAuthorizationOptionBadge)
-                                      completionHandler:^(BOOL granted, NSError *error) {
-                    complete(granted ? 2 : 1);
-                }];
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    [center requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound |
+                                                              UNAuthorizationOptionBadge)
+                                          completionHandler:^(BOOL granted, NSError *error) {
+#if TARGET_OS_OSX
+                        if (error) {
+                            NSLog(@"Yonder notification authorization failed (%@ %ld)", error.domain, (long)error.code);
+                            complete(0);
+                            return;
+                        }
+#endif
+                        complete(granted ? 2 : 1);
+                    }];
+                });
             } else {
                 complete(0);
             }
@@ -171,6 +267,12 @@ static void notificationPermission(bool request, void *context, void (*callback)
 
 extern "C" void yonder_apple_notification_permission(bool request, void *context,
                                                      void (*callback)(void *, int32_t)) {
+#if TARGET_OS_OSX
+    if (!isNotificationApp()) {
+        callback(context, 0);
+        return;
+    }
+#endif
     if (@available(macOS 10.14, *)) {
         notificationPermission(request, context, callback);
     } else {
