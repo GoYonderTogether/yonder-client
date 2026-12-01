@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.3.26120106] - 2026-12-01
+
+### Fixed
+
+- chat：drop a message row when the server removes it by id
+- preview：render images at their zoomed size
+- tasks：move detail timing below the title row
+- chat：stop the phone composer loop and draw no divider for empty rows
+
 ## [0.3.26120105] - 2026-12-01
 
 ### Added
