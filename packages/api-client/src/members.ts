@@ -181,6 +181,14 @@ export function memberEndpoints(client: ApiClient) {
 				approve ? { body: {} } : { method: "DELETE" },
 			);
 		},
+		botSoul(id: string): Promise<{ content: string | null }> {
+			return client.request(`/v1/bots/${encodeURIComponent(id)}/soul`);
+		},
+
+		updateBotSoul(id: string, content: string): Promise<{ content: string }> {
+			return client.request(`/v1/bots/${encodeURIComponent(id)}/soul`, { method: "PUT", body: { content } });
+		},
+
 		botSocial(id: string): Promise<{ content: string }> {
 			return client.request(`/v1/bots/${encodeURIComponent(id)}/social`);
 		},

@@ -23,18 +23,27 @@ export function ListGroup({
 	footer,
 	children,
 	className,
+	separate = false,
 }: {
 	title?: ReactNode;
 	footer?: ReactNode;
 	children: ReactNode;
 	className?: string;
+	separate?: boolean;
 	/** @deprecated Ignored: every section is a card. Kept until the last caller drops it. */
 	variant?: "settings" | "card";
 }) {
 	return (
 		<section className={cn(SECTION, className)}>
 			{title ? <h2 className={SECTION_TITLE}>{title}</h2> : null}
-			<ul className="flex flex-col overflow-hidden rounded-[var(--radius-card)] bg-[var(--color-bg-card)]">
+			<ul
+				className={cn(
+					"flex flex-col overflow-hidden rounded-[var(--radius-card)]",
+					separate
+						? "gap-[var(--spacing-hair)] [&>li]:rounded-[var(--radius-card)] [&>li]:border-0 [&>li]:bg-[var(--color-bg-card)]"
+						: "bg-[var(--color-bg-card)]",
+				)}
+			>
 				{children}
 			</ul>
 			{footer ? <p className={SECTION_FOOTER}>{footer}</p> : null}

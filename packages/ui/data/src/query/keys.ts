@@ -82,9 +82,15 @@ export const keys = {
 		files: (id: string) => ["skills", "file", id] as const,
 		file: (id: string, revision: string, path: string) => ["skills", "file", id, revision, path] as const,
 	},
+	botStatus: {
+		all: () => ["bot-status"] as const,
+		view: (id: string, scope: string | null, since: string) => ["bot-status", id, scope, since] as const,
+	},
+	botSoul: (id: string) => ["bot-soul", id] as const,
 	schedules: {
 		all: () => ["schedules"] as const,
 		list: () => ["schedules", "list"] as const,
+		detail: (id: string) => ["schedules", "detail", id] as const,
 	},
 	memberProfile: (handle: string) => ["member-profile", handle] as const,
 	publicMemberProfile: (handle: string) => ["member-profile", "public", handle] as const,

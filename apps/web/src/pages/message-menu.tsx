@@ -6,6 +6,9 @@ import { useTranslation } from "react-i18next";
 import type { MenuPoint } from "./use-long-press.ts";
 
 const ROW_ORDER = [
+	"stop",
+	"stop-task",
+	"status",
 	"profile",
 	"download",
 	"copy",
@@ -22,6 +25,7 @@ export type MessageMenuRowId = (typeof ROW_ORDER)[number];
 
 export interface MessageMenuItem {
 	id: MessageMenuRowId;
+	key?: string;
 	label: string;
 	icon: ReactNode;
 	run: () => void;
@@ -122,7 +126,7 @@ export function MessageMenu({ target, onClose }: { target: MessageMenuTarget; on
 		>
 			{items.map((item) => (
 				<button
-					key={item.id}
+					key={item.key ?? item.id}
 					type="button"
 					role="menuitem"
 					tabIndex={-1}

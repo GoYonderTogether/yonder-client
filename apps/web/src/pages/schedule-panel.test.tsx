@@ -4,6 +4,7 @@ import { ApiError } from "@yonder/api-client";
 import type { Schedule } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
+import { MemoryRouter } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
 import { AskMainBotProvider } from "../app/ask-main-bot.tsx";
 import { SchedulePanel } from "./schedule-panel.tsx";
@@ -17,7 +18,8 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
-	useSchedules: () => ({ data: { items: state.schedules }, isError: false }),
+	useSchedule: (id: string) => ({ data: state.schedules.find((plan) => plan.id === id), isError: false }),
+	useGoals: () => ({ data: { items: [] } }),
 	useScheduleActions: () => ({
 		remove: {
 			mutate: (id: string) => void state.remove(id),
@@ -65,7 +67,9 @@ function show() {
 	return render(
 		<I18nextProvider i18n={createI18n("en")}>
 			<AskMainBotProvider value={state.ask}>
-				<SchedulePanel scheduleId={plan.id} />
+				<MemoryRouter>
+					<SchedulePanel scheduleId={plan.id} />
+				</MemoryRouter>
 			</AskMainBotProvider>
 		</I18nextProvider>,
 	);

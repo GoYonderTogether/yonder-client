@@ -1,13 +1,15 @@
 import { memberFailureText } from "@yonder/feature-members";
 import { Button, Field, FormFooter, TextArea } from "@yonder/ui-components";
-import { useSaveSocialPersona, useSocialPersona } from "@yonder/ui-data";
+import { useBotSoul, useSaveBotSoul, useSaveSocialPersona, useSocialPersona } from "@yonder/ui-data";
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 interface EditorProps {
 	label: string;
 	value: string;
-	hint?: string;
+	hint?: string | undefined;
+	maxLength?: number;
+	requireContent?: boolean;
 	onSaved?: (() => void) | undefined;
 	onDirtyChange?: ((dirty: boolean) => void) | undefined;
 	onSave: (value: string, onSaved: () => void) => void;
@@ -21,6 +23,8 @@ function SocialEditor({
 	label,
 	value,
 	hint,
+	maxLength = 20_000,
+	requireContent = false,
 	onSaved,
 	onDirtyChange,
 	onSave,
@@ -33,6 +37,7 @@ function SocialEditor({
 	const id = useId();
 	const [edit, setEdit] = useState<string | null>(null);
 	const changed = edit !== null && edit !== value;
+	const valid = !requireContent || Boolean(edit?.trim());
 	useEffect(() => {
 		onDirtyChange?.(changed);
 	}, [changed, onDirtyChange]);
@@ -41,7 +46,7 @@ function SocialEditor({
 			className="flex flex-col gap-[var(--spacing-6)]"
 			onSubmit={(event) => {
 				event.preventDefault();
-				if (changed && !busy)
+				if (changed && valid && !busy)
 					onSave(edit, () => {
 						setEdit(null);
 						onDirtyChange?.(false);
@@ -55,7 +60,7 @@ function SocialEditor({
 					aria-describedby={hint || error ? `${id}-hint` : undefined}
 					invalid={Boolean(error)}
 					rows={6}
-					maxLength={20000}
+					maxLength={maxLength}
 					value={edit ?? value}
 					onChange={(event) => setEdit(event.target.value)}
 					disabled={pending}
@@ -67,7 +72,7 @@ function SocialEditor({
 				</p>
 			) : null}
 			<FormFooter>
-				<Button variant="primary" type="submit" loading={pending} disabled={!changed || busy}>
+				<Button variant="primary" type="submit" loading={pending} disabled={!changed || !valid || busy}>
 					{t("app.save")}
 				</Button>
 			</FormFooter>
@@ -113,6 +118,34 @@ export function SocialPersona({
 			onSaved={onSaved}
 			onDirtyChange={onDirtyChange}
 			onSave={(content, onSuccess) => save.mutate(content, { onSuccess })}
+			busy={save.isPending}
+			pending={save.isPending}
+			saved={save.isSuccess}
+			error={memberFailureText(save.error, t)}
+		/>
+	);
+}
+
+export function BotSoulEditor({
+	botId,
+	onSaved,
+	onDirtyChange,
+}: EditNavigation & { botId: string; onDirtyChange?: ((dirty: boolean) => void) | undefined }) {
+	const { t } = useTranslation();
+	const query = useBotSoul(botId);
+	const save = useSaveBotSoul(botId);
+	if (query.isLoading) return <p role="status">{t("app.loading")}</p>;
+	if (!query.data) return <SocialLoadFailure error={query.error} retry={() => void query.refetch()} />;
+	return (
+		<SocialEditor
+			key={botId}
+			label={t("botStatus.soul")}
+			value={query.data.content ?? ""}
+			maxLength={8_000}
+			requireContent
+			onSaved={onSaved}
+			onDirtyChange={onDirtyChange}
+			onSave={(value, onSuccess) => save.mutate(value, { onSuccess })}
 			busy={save.isPending}
 			pending={save.isPending}
 			saved={save.isSuccess}

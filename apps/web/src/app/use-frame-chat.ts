@@ -8,6 +8,7 @@ import {
 	useItemSession,
 	useMessages,
 	useSendMessage,
+	useStopReply,
 } from "@yonder/ui-data";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { type ChatVoice, voiceDuration, voiceFiles } from "../lib/chat-voice.ts";
@@ -58,6 +59,17 @@ export function useFrameChat({
 		}
 	}, [imageDrop, personId, scope, draft.loaded]);
 	const history = useMessages(target?.id ?? null);
+	const stopReply = useStopReply();
+	const historyMessages = history.data?.pages.flatMap((page) => page.items) ?? [];
+	const activeReply =
+		target && !target.closedReason
+			? historyMessages.find(
+					(message) =>
+						message.run?.messageId === message.id &&
+						(message.run.status === "queued" || message.run.status === "running") &&
+						historyMessages.some((input) => input.id === message.run?.userMessageId && input.senderId === personId),
+				)
+			: undefined;
 	const send = useSendMessage(target?.id ?? null, personId);
 	const directAttachments = useDirectAttachmentSend({
 		owner: isDesktopExperience() ? undefined : personId,
@@ -152,6 +164,16 @@ export function useFrameChat({
 		submit,
 		submitVoice,
 		knownVoiceNonce,
+		stopReply:
+			activeReply && target
+				? () =>
+						stopReply.mutate({
+							conversationId: target.id,
+							messageId: target.kind === "group" ? (activeReply.run?.userMessageId ?? activeReply.id) : activeReply.id,
+						})
+				: undefined,
+		stopping: stopReply.isPending,
+		stopFailed: stopReply.isError,
 		compact,
 		directAttachments,
 		visitRelay:

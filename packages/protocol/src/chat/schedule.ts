@@ -15,6 +15,8 @@ export type ScheduleAction = "task" | "reminder";
 
 export interface ScheduleRun {
 	id: string;
+	outputMessageId?: string;
+	itemId?: string;
 	/** The due time this firing was for. */
 	scheduledFor: string;
 	/** When the work actually began; the gap to `scheduledFor` is how long it waited in the queue. */
@@ -27,6 +29,7 @@ export interface ScheduleRun {
 
 export interface Schedule {
 	id: string;
+	botId?: string;
 	conversationId: string;
 	/** The goal this plan belongs to, or `null` for a plan of its own. */
 	goalId: string | null;
@@ -46,6 +49,9 @@ export interface Schedule {
 	nextRunAt: string | null;
 	lastRunAt: string | null;
 	lastResult: ScheduleRunResult | null;
+	lastReason?: string | null;
+	blockedReason?: string | null;
+	blockedAt?: string | null;
 	createdBy: "user" | "bot";
 	/** The last few firings, newest first. */
 	recentRuns: ScheduleRun[];

@@ -2,6 +2,7 @@ import type {
 	AnswerQuestionCardRequest,
 	Attachment,
 	AttachmentTextPreview,
+	BotStatusHistory,
 	CompactConversationRequest,
 	CompactConversationResponse,
 	Conversation,
@@ -37,6 +38,12 @@ export function conversationEndpoints(client: ApiClient) {
 				if (meeting.sourceId) url.searchParams.set("sourceId", meeting.sourceId);
 			}
 			return new WebSocket(url);
+		},
+
+		botStatus(botId: string, conversationId: string | undefined, since: string): Promise<BotStatusHistory> {
+			const search = new URLSearchParams({ since });
+			if (conversationId) search.set("conversationId", conversationId);
+			return client.request(`/v1/bots/${encodeURIComponent(botId)}/status?${search}`);
 		},
 
 		conversations(): Promise<{ items: Conversation[] }> {

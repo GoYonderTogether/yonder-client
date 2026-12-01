@@ -80,6 +80,8 @@ vi.mock("@yonder/ui-data", () => {
 		useContacts: () => ({ data: { items: [] } }),
 		useCreateItem: () => ({}),
 		useItemSession: () => ({}),
+		useItemActions: () => ({ cancel: { isPending: false, mutate: vi.fn() } }),
+		useStopReply: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
 		useSendMessage: () => ({ mutate: () => {} }),
 	};
 });

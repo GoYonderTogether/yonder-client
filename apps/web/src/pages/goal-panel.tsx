@@ -1,11 +1,13 @@
-import type { GoalAction } from "@yonder/protocol";
-import { Button, IconButton, ListGroup, ListValue, Menu } from "@yonder/ui-components";
+import type { Goal, GoalAction } from "@yonder/protocol";
+import { Button, IconButton, ListGroup, ListRow, ListValue, Menu } from "@yonder/ui-components";
 import { ApiError, useChangeGoal, useGoals, useRemoveGoal, useSchedules } from "@yonder/ui-data";
 import { ConfirmDialog, useSidePanel } from "@yonder/ui-shell";
 import { Ellipsis } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAskMainBot } from "../app/ask-main-bot.tsx";
+import { ItemActionDialog } from "./item-action-dialog.tsx";
+import { useOpenMemoryFile } from "./memory/memory-file-detail.tsx";
 import { describePlan, formatInstant, resultWord } from "./schedule-format.ts";
 
 /**
@@ -24,6 +26,7 @@ export function GoalPanel({ goalId }: { goalId: string }) {
 	const change = useChangeGoal();
 	const remove = useRemoveGoal();
 	const [deleting, setDeleting] = useState(false);
+	const [renaming, setRenaming] = useState(false);
 	const goal = goals.data?.items.find((item) => item.id === goalId);
 	if (!goal)
 		return (
@@ -42,6 +45,8 @@ export function GoalPanel({ goalId }: { goalId: string }) {
 	const busy = change.isPending || remove.isPending;
 	const items = [
 		...(active ? [{ id: "complete", label: t("tasks.goalAction.complete") }] : []),
+		...(goal.state === "achieved" ? [{ id: "reopen", label: t("botStatus.reopenGoal") }] : []),
+		{ id: "rename", label: t("tasks.itemRename") },
 		{ id: "edit", label: t("app.edit") },
 		{ id: "delete", label: t("tasks.delete"), tone: "danger" as const },
 	];
@@ -56,6 +61,8 @@ export function GoalPanel({ goalId }: { goalId: string }) {
 						items={items}
 						onSelect={(id) => {
 							if (id === "delete") return setDeleting(true);
+							if (id === "rename") return setRenaming(true);
+							if (id === "reopen") return act("reopen");
 							if (id === "edit") return ask(t("tasks.presetGoalEdit", { title: goal.title }));
 							if (id === "complete") act("complete");
 						}}
@@ -95,6 +102,9 @@ export function GoalPanel({ goalId }: { goalId: string }) {
 					) : null}
 				</section>
 			) : null}
+			{goal.briefings?.length ? (
+				<GoalBriefingList title={goal.title} briefings={goal.briefings} locale={locale} />
+			) : null}
 			{goal.transfers?.map((transfer) => (
 				<p key={transfer.at} className="text-caption text-[var(--color-text-secondary)]">
 					{t("tasks.handoffHistory", transfer)} · {new Date(transfer.at).toLocaleString(locale)}
@@ -115,6 +125,26 @@ export function GoalPanel({ goalId }: { goalId: string }) {
 					</Button>
 				</div>
 			) : null}
+			{renaming ? (
+				<ItemActionDialog
+					initialTitle={goal.title}
+					action="rename"
+					upcoming={false}
+					busy={busy}
+					error={failure}
+					onClose={() => {
+						change.reset();
+						setRenaming(false);
+					}}
+					onConfirm={async (title) => {
+						if (title)
+							await change
+								.mutateAsync({ id: goal.id, action: "rename", title })
+								.then(() => setRenaming(false))
+								.catch(() => undefined);
+					}}
+				/>
+			) : null}
 			<ConfirmDialog
 				open={deleting}
 				title={t("tasks.delete")}
@@ -131,5 +161,30 @@ export function GoalPanel({ goalId }: { goalId: string }) {
 				}}
 			/>
 		</div>
+	);
+}
+
+function GoalBriefingList({
+	title,
+	briefings,
+	locale,
+}: {
+	title: string;
+	briefings: NonNullable<Goal["briefings"]>;
+	locale: string;
+}) {
+	const { t } = useTranslation();
+	const openMemory = useOpenMemoryFile();
+	return (
+		<ListGroup title={t("botStatus.briefings")}>
+			{briefings.map((briefing) => (
+				<ListRow
+					key={briefing.path}
+					title={new Date(briefing.at).toLocaleDateString(locale)}
+					chevron
+					onClick={() => void openMemory(briefing.path, title)}
+				/>
+			))}
+		</ListGroup>
 	);
 }

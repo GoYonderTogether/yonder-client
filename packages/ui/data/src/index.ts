@@ -30,6 +30,8 @@ export {
 	useUploadAvatar,
 } from "./hooks/account.ts";
 export { useAgentCard, useAgentCardActions } from "./hooks/agent-cards.ts";
+export { useBotSoul, useSaveBotSoul } from "./hooks/bot-soul.ts";
+export { useBotStatus } from "./hooks/bot-status.ts";
 export {
 	ownedBots,
 	useDeleteBot,
@@ -46,7 +48,7 @@ export {
 	useChannels,
 } from "./hooks/channels.ts";
 export type { CachedMessage } from "./hooks/chat.ts";
-export { useConversations, useMessages, useRunActions, useSendMessage } from "./hooks/chat.ts";
+export { useConversations, useMessages, useRunActions, useSendMessage, useStopReply } from "./hooks/chat.ts";
 export type { OutgoingFile } from "./hooks/chat-outbox.ts";
 export { useBillingActions, useBillingCatalog, useWechatWebActions, useWechatWebEnabled } from "./hooks/commerce.ts";
 export { useCompactConversation } from "./hooks/compact.ts";
@@ -121,7 +123,7 @@ export {
 	useTaskSessionModel,
 	useTaskSessionModelActions,
 } from "./hooks/scenes.ts";
-export { useScheduleActions, useSchedules } from "./hooks/schedules.ts";
+export { useSchedule, useScheduleActions, useSchedules } from "./hooks/schedules.ts";
 export { useSkill, useSkillActions, useSkillFile, useSkills } from "./hooks/skills.ts";
 export {
 	useEditSocialLibrary,

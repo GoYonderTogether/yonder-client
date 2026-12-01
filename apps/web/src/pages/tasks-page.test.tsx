@@ -68,11 +68,11 @@ function show(scheduled: boolean, onAddItem: () => void, onAddGoal: () => void) 
 	);
 }
 
-test("the goals tab lists a recurring plan under Schedules and keeps a one-off out of it", () => {
+test("the goals tab lists recurring and one-off plans under Schedules", () => {
 	state.schedules = [plan, { ...plan, id: "sch_2", title: "一次性提醒", kind: "once" }];
 	show(true, vi.fn(), vi.fn());
 	expect(screen.getByText("每日摘要")).toBeVisible();
-	expect(screen.queryByText("一次性提醒")).toBeNull();
+	expect(screen.getByText("一次性提醒")).toBeVisible();
 	expect(screen.getByRole("heading", { name: "Schedules" })).toBeVisible();
 });
 

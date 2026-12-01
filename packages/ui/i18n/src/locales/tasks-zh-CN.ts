@@ -61,7 +61,7 @@ export const tasksMessagesZhCN = {
 	itemUpcoming: "即将执行",
 	itemStateRunning: "进行中",
 	itemRuntime: "已运行 {{minutes}}m{{seconds}}s",
-	itemStateWaitingUser: "等你",
+	itemStateWaitingUser: "待办",
 	itemStatePaused: "已暂停",
 	itemStateFailed: "失败",
 	itemStateCancelled: "已取消",
