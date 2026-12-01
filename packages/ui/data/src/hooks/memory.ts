@@ -70,9 +70,12 @@ export function useMemoryActions() {
 			mutationFn: ({ id, answer }: { id: string; answer: AnswerMemoryQuestionRequest }) =>
 				api.answerMemoryQuestion(id, answer),
 			onMutate: chatCacheGeneration,
-			onSuccess: async (_entry, _input, generation) => {
+			onSuccess: async (entry, _input, generation) => {
 				if (generation !== chatCacheGeneration()) return;
-				await client.invalidateQueries({ queryKey: keys.memory.days() });
+				const refresh = [client.invalidateQueries({ queryKey: keys.memory.days() })];
+				if (entry.question?.entityId)
+					refresh.push(client.invalidateQueries({ queryKey: keys.memory.entity(entry.question.entityId) }));
+				await Promise.all(refresh);
 				if (generation === chatCacheGeneration()) flushQueryCache();
 			},
 		}),

@@ -79,6 +79,7 @@ export const memoryMessagesZhCN: { [K in keyof typeof memoryMessagesEn]: string 
 	places: "{{count}} 个地点",
 	photoCount: "{{count}} 张照片",
 	people: "和 {{count}} 个人",
+	profileAnswers: "主人补充",
 	addToProfile: "补充档案",
 	openEntity: "打开 {{name}}",
 	smallThings: "还有 {{count}} 件小事",

@@ -77,6 +77,7 @@ export const memoryMessagesEn = {
 	places: "Places: {{count}}",
 	photoCount: "Photos: {{count}}",
 	people: "People: {{count}}",
+	profileAnswers: "Your answers",
 	addToProfile: "Add to profile",
 	openEntity: "Open {{name}}",
 	smallThings: "Small things: {{count}}",

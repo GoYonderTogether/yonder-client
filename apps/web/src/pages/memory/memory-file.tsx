@@ -1,6 +1,6 @@
 import type { MemoryFileContent } from "@yonder/protocol";
 import { Button, ChatGlyph, InlineError, MEMORY_KIND_GLYPHS, TaskGlyph } from "@yonder/ui-components";
-import { ApiError, useMemoryFile, useMemoryFileActions } from "@yonder/ui-data";
+import { ApiError, useEntityProfile, useMemoryFile, useMemoryFileActions } from "@yonder/ui-data";
 import { useOptionalSidePanel } from "@yonder/ui-shell";
 import { ArchiveRestore, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -9,7 +9,7 @@ import { UserEditedBadge } from "./memory-edited.tsx";
 import { MemoryEditor } from "./memory-editor.tsx";
 import { useOpenMemoryFile } from "./memory-file-detail.tsx";
 import { useMinute } from "./memory-format.ts";
-import { entityHeaderLength, MemoryMarkdown } from "./memory-markdown.tsx";
+import { entityFileHeader, MemoryMarkdown } from "./memory-markdown.tsx";
 import { useSourceNavigation } from "./memory-navigation.ts";
 import { MemoryError, MemoryLoading, useErrorText } from "./memory-status.tsx";
 import { archivedOriginalPath, isAboutMemoryFile, isArchivedMemoryFile } from "./memory-view.ts";
@@ -91,7 +91,7 @@ function FileBody({
 	const originalPath = archivedOriginalPath(file.path);
 	const deletable = !archived && !file.path.startsWith("/me/");
 	const privateProfile = isAboutMemoryFile(file.path);
-	const entityPage = entityHeaderLength(file.content) > 0;
+	const entityPage = entityFileHeader(file.content);
 	const error = actions.setVisibility.error ?? actions.remove.error;
 	const restoreError = actions.move.error;
 	const errorText = useErrorText();
@@ -152,6 +152,7 @@ function FileBody({
 			) : (
 				<p className="text-body text-[var(--color-text-tertiary)]">{t("memory.noContent")}</p>
 			)}
+			{entityPage && !editing ? <EntityAnswers id={entityPage.id} /> : null}
 			{file.sources.length ? <FileSources file={file} /> : null}
 			{archived ? (
 				originalPath ? (
@@ -216,6 +217,26 @@ function FileBody({
 			) : null}
 			{error ? <MemoryError error={error} /> : null}
 		</article>
+	);
+}
+
+function EntityAnswers({ id }: { id: string }) {
+	const { t, i18n } = useTranslation();
+	const answers = useEntityProfile(id).data?.answers;
+	if (!answers?.length) return null;
+	const stamp = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" });
+	return (
+		<section className="flex flex-col gap-[var(--spacing-2)]">
+			<h3 className="text-caption font-medium text-[var(--color-text-tertiary)]">{t("memory.profileAnswers")}</h3>
+			{answers.map((item) => (
+				<div key={item.entryId}>
+					<p className="text-caption text-[var(--color-text-secondary)]">
+						<time dateTime={item.answeredAt}>{stamp.format(new Date(item.answeredAt))}</time> · {item.prompt}
+					</p>
+					<p className="text-body">{item.answer}</p>
+				</div>
+			))}
+		</section>
 	);
 }
 

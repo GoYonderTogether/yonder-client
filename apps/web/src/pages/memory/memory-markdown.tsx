@@ -62,9 +62,10 @@ export function MemoryMarkdown({
 }
 
 /** The standard entity-file header. Notes that merely begin with a horizontal rule have none. */
-export function entityHeaderLength(content: string): number {
+export function entityFileHeader(content: string) {
 	const head = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/u.exec(content);
-	return head?.[1] && /^id:\s*ent_[0-9A-HJKMNP-TV-Z]{26}\s*$/mu.test(head[1]) ? head[0].length : 0;
+	const id = head?.[1] && /^id:\s*(ent_[0-9A-HJKMNP-TV-Z]{26})\s*$/mu.exec(head[1])?.[1];
+	return head && id ? { id, length: head[0].length } : null;
 }
 
 /**
@@ -74,7 +75,7 @@ export function entityHeaderLength(content: string): number {
  * reach block and material index the server adds at read time are Markdown like the rest.
  */
 export function memoryBody(content: string): string {
-	const body = content.slice(entityHeaderLength(content)).replace(/\r\n/gu, "\n");
+	const body = content.slice(entityFileHeader(content)?.length ?? 0).replace(/\r\n/gu, "\n");
 	return body
 		.split("\n")
 		.filter((line) => !/^<!--\s*contact-member:\s*[A-Za-z0-9_-]+\s*-->$/u.test(line.trim()))

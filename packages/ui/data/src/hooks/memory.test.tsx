@@ -59,11 +59,13 @@ test("deleting and organizing refresh the timeline", async () => {
 });
 
 test("a confirmed timeline answer flushes the refreshed days before reload", async () => {
-	api.answerMemoryQuestion.mockResolvedValue({ ok: true });
+	api.answerMemoryQuestion.mockResolvedValue({ question: { entityId: "ent-a" } });
 	const client = new QueryClient();
+	client.setQueryData(keys.memory.entity("ent-a"), { name: "Avery" });
 	const wrapper = ({ children }: { children: ReactNode }) => <Client client={client}>{children}</Client>;
 	const hook = renderHook(() => useMemoryActions(), { wrapper });
 	await act(() => hook.result.current.answer.mutateAsync({ id: "entry-1", answer: { text: "Owner answer" } }));
+	expect(client.getQueryState(keys.memory.entity("ent-a"))?.isInvalidated).toBe(true);
 	expect(api.flushQueryCache).toHaveBeenCalledOnce();
 	client.clear();
 });
