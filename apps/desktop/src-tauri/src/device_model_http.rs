@@ -87,7 +87,7 @@ fn public_https_host(host: &str) -> bool {
     lower.contains('.')
 }
 
-fn client(timeout: Duration) -> Result<Client, Error> {
+pub(crate) fn client(timeout: Duration) -> Result<Client, Error> {
     // Reqwest's locked desktop features also serve the recorder and updater's TLS transports.
     let _ = rustls::crypto::ring::default_provider().install_default();
     Client::builder()
@@ -119,7 +119,7 @@ fn model_id(value: &str) -> bool {
 
 /// Which answer shape a call returns; the SSE module reads it as it parses one stream.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Wire { OpenAi, Anthropic }
+pub enum Wire { OpenAi, OpenAiResponses, Anthropic }
 
 pub fn validate_key(key: &str) -> Result<(), Error> {
     if !(1..=2048).contains(&key.len()) || !key.bytes().all(|c| c.is_ascii_graphic()) {

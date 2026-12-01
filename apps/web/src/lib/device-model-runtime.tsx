@@ -33,12 +33,9 @@ function nativeLifetime(name: "activate" | "reset", context: NonNullable<ReturnT
 	return next;
 }
 
-/** Both wires run in this window; the bridge is activated once, whichever runtime starts first. */
-function activate(context: NonNullable<ReturnType<typeof useLocalFilesContext>>) {
-	return nativeLifetime("activate", context).then(
-		() => true,
-		() => false,
-	);
+/** Settings wait for the application's session without activating a stale session themselves. */
+export function waitForDeviceModelScope() {
+	return nativeLifecycle;
 }
 
 const byteLength = (value: string) => new TextEncoder().encode(value).length;
@@ -89,6 +86,14 @@ export function DeviceModelRuntime() {
 	const boundKey = bound.map(([endpointId, protocol]) => `${endpointId}:${protocol}`).join("\n");
 	const protocols = useRef(new Map<string, DeviceModelProtocol>());
 
+	useEffect(() => {
+		if (!context) return;
+		void nativeLifetime("activate", context).catch(() => {});
+		return () => {
+			void nativeLifetime("reset", context).catch(() => {});
+		};
+	}, [context]);
+
 	// `bound` is compared through `boundKey`; its array identity changes on every render.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: see above
 	useEffect(() => {
@@ -104,7 +109,9 @@ export function DeviceModelRuntime() {
 		/** Announce the endpoints a provider of this account points at, and only those. */
 		const refresh = async () => {
 			const version = ++readiness;
-			if (!active || realtime.status !== "open" || !(await activate(context))) return;
+			if (!active || realtime.status !== "open") return;
+			await waitForDeviceModelScope();
+			if (!active || version !== readiness) return;
 			const known = await invokeDeviceModel<DeviceModelEndpoint[]>("ready", { context }).catch(() => []);
 			if (!active || version !== readiness) return;
 			const endpoints = readyEndpoints(known).filter(({ endpointId }) => protocols.current.has(endpointId));

@@ -13,7 +13,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tauri::{ipc::Channel, AppHandle, Manager, State, WebviewWindow};
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, watch};
 
 const MAX_ENDPOINTS: usize = 8;
 const MAX_PENDING: usize = 4;
@@ -21,8 +21,8 @@ const MAX_PENDING: usize = 4;
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Context {
-    owner_id: String,
-    device_id: String,
+    pub(crate) owner_id: String,
+    pub(crate) device_id: String,
     session_id: String,
 }
 
@@ -79,6 +79,29 @@ struct Active {
     context: Option<Context>,
     pending: HashMap<String, Option<oneshot::Sender<()>>>,
     generation: u64,
+    scope_change: Option<watch::Sender<()>>,
+}
+
+impl DeviceModelState {
+    pub(crate) fn watch_scope(
+        &self, window: &WebviewWindow, context: &Context,
+    ) -> Result<(u64, watch::Receiver<()>), Error> {
+        main_window(window).map_err(|_| "device_unavailable")?;
+        let active = self.0.lock().map_err(|_| "device_unavailable")?;
+        scope(&active, context).map_err(|_| "device_unavailable")?;
+        let changes = active.scope_change.as_ref().ok_or("device_unavailable")?;
+        Ok((active.generation, changes.subscribe()))
+    }
+
+    pub(crate) fn in_scope<T>(
+        &self, context: &Context, generation: u64, work: impl FnOnce() -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let active = self.0.lock().map_err(|_| "device_unavailable")?;
+        if active.generation != generation || scope(&active, context).is_err() {
+            return Err("device_unavailable");
+        }
+        work()
+    }
 }
 
 fn safe_id(id: &str) -> bool {
@@ -171,7 +194,10 @@ fn save_profile_key(app: &AppHandle, profiles: &mut [Profile], index: usize, key
 }
 
 #[tauri::command]
-pub fn device_model_activate(window: WebviewWindow, state: State<'_, DeviceModelState>, context: Context) -> Result<(), Error> {
+pub fn device_model_activate(
+    window: WebviewWindow, state: State<'_, DeviceModelState>,
+    chatgpt: State<'_, crate::chatgpt_provider_store::ProviderState>, context: Context,
+) -> Result<(), Error> {
     main_window(&window)?;
     if [&context.owner_id, &context.device_id, &context.session_id].iter().any(|v| !safe_id(v)) {
         return Err("endpoint_unavailable");
@@ -180,19 +206,26 @@ pub fn device_model_activate(window: WebviewWindow, state: State<'_, DeviceModel
     if active.context.as_ref() != Some(&context) {
         active.pending.clear();
         active.generation = active.generation.wrapping_add(1);
+        active.scope_change = Some(watch::channel(()).0);
         active.context = Some(context);
+        chatgpt.clear_draft();
     }
     Ok(())
 }
 
 #[tauri::command]
-pub fn device_model_reset(window: WebviewWindow, state: State<'_, DeviceModelState>, context: Context) -> Result<(), Error> {
+pub fn device_model_reset(
+    window: WebviewWindow, state: State<'_, DeviceModelState>,
+    chatgpt: State<'_, crate::chatgpt_provider_store::ProviderState>, context: Context,
+) -> Result<(), Error> {
     main_window(&window)?;
     let mut active = state.0.lock().map_err(|_| "endpoint_unavailable")?;
     if active.context.as_ref() == Some(&context) {
         active.pending.clear();
         active.generation = active.generation.wrapping_add(1);
+        active.scope_change = None;
         active.context = None;
+        chatgpt.clear_draft();
     }
     Ok(())
 }

@@ -6123,8 +6123,9 @@ dependencies = [
 
 [[package]]
 name = "yonder-desktop"
-version = "0.3.26113002"
+version = "0.3.26113004"
 dependencies = [
+ "base64 0.22.1",
  "cap-fs-ext",
  "cap-primitives",
  "cc",
@@ -6141,6 +6142,7 @@ dependencies = [
  "png",
  "regex",
  "reqwest",
+ "ring",
  "rustls",
  "serde",
  "serde_json",
@@ -6156,6 +6158,8 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-process",
  "tauri-plugin-updater",
+ "tempfile",
+ "time",
  "tokio",
  "webview2-com",
  "windows 0.61.3",

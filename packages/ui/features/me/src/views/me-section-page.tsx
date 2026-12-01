@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { AboutSection } from "../components/about-section.tsx";
 import { AccountSection } from "../components/account-section.tsx";
 import { ChangePhoneForm } from "../components/change-phone-form.tsx";
+import type { ChatGptProviderAdapter } from "../components/chatgpt-provider-editor.tsx";
 import { DevicesSection } from "../components/devices-section.tsx";
 import { GeneralSection } from "../components/empty-sections.tsx";
 import { InviteSection } from "../components/invite-section.tsx";
@@ -37,6 +38,7 @@ export interface MeSectionPageProps {
 	localFiles?: LocalFilesAdapter | undefined;
 	onModelDirtyChange?: (dirty: boolean) => void;
 	registerProviderEndpoint?: RegisterLocalProviderEndpoint | undefined;
+	chatGptProvider?: ChatGptProviderAdapter | undefined;
 	onProviderAddFailure?: ProviderAddFailure | undefined;
 	onSignedOut: () => void;
 	onOpenLegal: (document: "terms" | "privacy") => void;
@@ -69,6 +71,7 @@ export function MeSectionPage({
 	localFiles,
 	onModelDirtyChange,
 	registerProviderEndpoint,
+	chatGptProvider,
 	onProviderAddFailure,
 	onSignedOut,
 	onOpenLegal,
@@ -142,7 +145,7 @@ export function MeSectionPage({
 				: scene
 					? t(`models.scene.${scene}`)
 					: section === "models" && page
-						? t(page === "add" || page.startsWith("duplicate-") ? "models.add" : "models.edit")
+						? t(page === "add" || page === "add-openai" || page.startsWith("duplicate-") ? "models.add" : "models.edit")
 						: t(`me.sections.${section}`);
 	return (
 		<PageFrame title={title} width={section === "connectors" ? "full" : "reading"}>
@@ -167,10 +170,12 @@ export function MeSectionPage({
 			case "models":
 				return (
 					<ModelsSection
+						key={chatGptProvider?.scope}
 						page={page}
 						onOpenPage={onOpenPage}
 						onDirtyChange={onModelDirtyChange}
 						registerEndpoint={registerProviderEndpoint}
+						chatGptProvider={chatGptProvider}
 						onAddFailure={onProviderAddFailure}
 					/>
 				);

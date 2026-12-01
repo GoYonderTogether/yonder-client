@@ -2,8 +2,13 @@ import { Button, ListGroup, ListRow, SearchInput } from "@yonder/ui-components";
 import { useDevices, useProviderActions, useProviders } from "@yonder/ui-data";
 import { ConfirmDialog } from "@yonder/ui-shell";
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import {
+	type ChatGptProvider,
+	type ChatGptProviderAdapter,
+	ChatGptProviderEditor,
+} from "./chatgpt-provider-editor.tsx";
 import { FallbackModelSection } from "./default-model-section.tsx";
 import { conflictLines, deleteErrorMessage, ProviderDeleteConflict } from "./provider-detail-sections.tsx";
 import { ProviderEditor } from "./provider-editor.tsx";
@@ -37,12 +42,14 @@ export function ModelsSection({
 	onDirtyChange,
 	registerEndpoint,
 	onAddFailure,
+	chatGptProvider,
 }: {
 	page: string | null;
 	onOpenPage: (page: string | null) => void;
 	onDirtyChange?: ((dirty: boolean) => void) | undefined;
 	registerEndpoint?: RegisterLocalProviderEndpoint | undefined;
 	onAddFailure?: ProviderAddFailure | undefined;
+	chatGptProvider?: ChatGptProviderAdapter | undefined;
 }) {
 	const { t } = useTranslation();
 	const devices = useDevices();
@@ -54,9 +61,61 @@ export function ModelsSection({
 	const [deleting, setDeleting] = useState<string | null>(null);
 	const [deleteConflict, setDeleteConflict] = useState<{ id: string; lines: string[] } | null>(null);
 	const [search, setSearch] = useState("");
+	const [local, setLocal] = useState<ChatGptProvider | null>();
+	const [localError, setLocalError] = useState(false);
+	const [retry, setRetry] = useState(0);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: Clicking Retry must start a new native read.
+	useEffect(() => {
+		if (!chatGptProvider) return;
+		let active = true;
+		let revision = 0;
+		const read = () => {
+			const current = ++revision;
+			void chatGptProvider.read().then(
+				(value) => {
+					if (!active || current !== revision) return;
+					setLocal(value);
+					setLocalError(false);
+				},
+				() => {
+					if (active && current === revision) setLocalError(true);
+				},
+			);
+		};
+		const unsubscribe = chatGptProvider.subscribe(read);
+		read();
+		return () => {
+			active = false;
+			unsubscribe();
+		};
+	}, [chatGptProvider, retry]);
+	const retryLocal = () => {
+		setLocalError(false);
+		setRetry((attempt) => attempt + 1);
+	};
 	const userProviders = providers.data?.items.filter((provider) => provider.scope === "user") ?? [];
 	const scene = parseScenePage(page);
 	if (scene) return <SceneModelPage key={scene} scene={scene} />;
+	if (page === "add-openai" || page === "edit-openai") {
+		if (!chatGptProvider) return <p role="status">{t("errors.not_found")}</p>;
+		if (localError)
+			return (
+				<Button variant="link" onClick={retryLocal}>
+					{t("app.retry")}
+				</Button>
+			);
+		if (local === undefined) return <p role="status">{t("app.loading")}</p>;
+		return (
+			<ChatGptProviderEditor
+				key={page}
+				adapter={chatGptProvider}
+				provider={local}
+				onChange={setLocal}
+				onDone={() => onOpenPage(null)}
+				onDirtyChange={onDirtyChange}
+			/>
+		);
+	}
 	if (page === "add") {
 		if (preset)
 			return (
@@ -76,6 +135,9 @@ export function ModelsSection({
 			);
 		return (
 			<ListGroup title={t("models.choose")}>
+				{chatGptProvider ? (
+					<ListRow title="OpenAI" chevron onClick={() => onOpenPage(local?.saved ? "edit-openai" : "add-openai")} />
+				) : null}
 				{PRESETS.map((entry) => (
 					<ListRow
 						key={entry.id}
@@ -142,7 +204,12 @@ export function ModelsSection({
 			...provider.models,
 		].some((value) => typeof value === "string" && value.toLowerCase().includes(query)),
 	);
-	const total = userProviders.length;
+	const localMatches =
+		local?.saved &&
+		[local.name, local.note, ...local.accounts.flatMap(({ models }) => models.map(({ label }) => label))].some(
+			(value) => value?.toLowerCase().includes(query),
+		);
+	const total = userProviders.length + Number(local?.saved ?? false);
 	return (
 		<div className="flex flex-col gap-[var(--spacing-4)]">
 			<FallbackModelSection />
@@ -172,14 +239,28 @@ export function ModelsSection({
 					{t("app.retry")}
 				</Button>
 			) : null}
-			{providers.data && total === 0 ? (
+			{localError ? (
+				<Button variant="link" onClick={retryLocal}>
+					{t("models.chatGpt.retry")}
+				</Button>
+			) : null}
+			{providers.data && (!chatGptProvider || local !== undefined || localError) && total === 0 ? (
 				<p className="text-caption text-[var(--color-text-secondary)]">{t("models.empty")}</p>
 			) : null}
-			{total > 0 && filtered.length === 0 ? (
+			{total > 0 && filtered.length === 0 && !localMatches ? (
 				<p className="text-caption text-[var(--color-text-secondary)]">{t("models.noMatches")}</p>
 			) : null}
-			{filtered.length > 0 ? (
+			{filtered.length > 0 || localMatches ? (
 				<ListGroup title={t("models.custom")}>
+					{localMatches ? (
+						<ListRow
+							title={local.name}
+							subtitle={local.note ?? undefined}
+							trailing={t("models.chatGpt.local")}
+							chevron
+							onClick={() => onOpenPage("edit-openai")}
+						/>
+					) : null}
 					{filtered.map((provider) => (
 						<ProviderRow
 							key={provider.id}

@@ -4,6 +4,7 @@ use tauri::WebviewWindow;
 const REFRESH_SERVICE: &str = "dev.yonder.desktop";
 const REFRESH_ACCOUNT: &str = "refresh-token";
 const MODEL_SERVICE: &str = "dev.yonder.desktop.device-model";
+const CHATGPT_SERVICE: &str = "dev.yonder.desktop.chatgpt";
 const UNAVAILABLE: &str = "endpoint_unavailable";
 
 fn main_window(window: &WebviewWindow) -> Result<(), &'static str> {
@@ -61,5 +62,22 @@ pub fn store_model_key(owner: &str, device: &str, endpoint: &str, key: &str) -> 
 pub fn remove_model_key(owner: &str, device: &str, endpoint: &str) {
     if let Ok(entry) = model_entry(owner, device, endpoint) {
         let _ = remove(entry);
+    }
+}
+
+pub(crate) fn chatgpt_encryption_key(
+    owner: &str, device: &str, create: bool,
+) -> Result<[u8; 32], &'static str> {
+    let entry = Entry::new(CHATGPT_SERVICE, &format!("{owner}:{device}"))
+        .map_err(|_| "storage_error")?;
+    match entry.get_secret() {
+        Ok(bytes) => bytes.try_into().map_err(|_| "storage_error"),
+        Err(Error::NoEntry) if create => {
+            let mut key = [0; 32];
+            getrandom::fill(&mut key).map_err(|_| "storage_error")?;
+            entry.set_secret(&key).map_err(|_| "storage_error")?;
+            Ok(key)
+        }
+        Err(_) => Err("storage_error"),
     }
 }

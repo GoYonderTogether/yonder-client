@@ -47,6 +47,12 @@ impl SseFrames {
                     } else {
                         let kind = kind.as_deref().ok_or("invalid_response")?;
                         if event_name.as_deref().is_some_and(|name| name != kind) { return Err("invalid_response"); }
+                        if self.wire == Wire::OpenAiResponses {
+                            emit(format!("data: {event}\n\n"))?;
+                            if kind == "response.completed" { return Ok(true); }
+                            self.line.clear();
+                            continue;
+                        }
                         // Only a real message_stop signals success; the bridge emits its canonical frame in the terminal batch.
                         if kind == "message_stop" { return Ok(true); }
                         let frame = format!("event: {kind}\ndata: {event}\n\n");
@@ -63,16 +69,18 @@ impl SseFrames {
                     if !parsed.is_object() || key.is_some_and(|key| contains_credential(&parsed, key)) {
                         return Err("invalid_response");
                     }
-                    if self.wire == Wire::Anthropic {
+                    if self.wire != Wire::OpenAi {
                         let name = parsed.get("type").and_then(Value::as_str).ok_or("invalid_response")?;
-                        if name.is_empty() || name.len() > 64 || !name.bytes().all(|c| c.is_ascii_lowercase() || c == b'_') {
+                        if name.is_empty() || name.len() > 64 || !name.bytes().all(|c| {
+                            c.is_ascii_lowercase() || c == b'_' || (self.wire == Wire::OpenAiResponses && c == b'.')
+                        }) {
                             return Err("invalid_response");
                         }
                         kind = Some(name.to_owned());
                     }
                 }
                 self.event = Some((data.to_owned(), kind));
-            } else if let Some(name) = line.strip_prefix("event:").filter(|_| self.wire == Wire::Anthropic) {
+            } else if let Some(name) = line.strip_prefix("event:").filter(|_| self.wire != Wire::OpenAi) {
                 if self.event_name.is_some() || name.len() > 65 { return Err("invalid_response"); }
                 self.event_name = Some(name.trim().to_owned());
             } else if !line.starts_with(':') {

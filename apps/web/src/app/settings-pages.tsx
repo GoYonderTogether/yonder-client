@@ -14,6 +14,7 @@ import { locate, PageFrame } from "@yonder/ui-shell";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
+import { useChatGptProvider } from "../lib/chatgpt-provider-native.ts";
 import { BUILD_VERSION } from "../lib/config.ts";
 import { useDeviceModelEndpointRegistration } from "../lib/device-model-native.ts";
 import { internalErrorPilot, reportProviderAddFailure } from "../lib/internal-errors.ts";
@@ -63,6 +64,7 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 	const navigate = useNavigate();
 	const hasPassword = useHasPassword();
 	const registerProviderEndpoint = useDeviceModelEndpointRegistration();
+	const chatGptProvider = useChatGptProvider();
 	const ask = useAskMainBot();
 	const detail = locate(path)?.detail ?? [];
 	const [section, page, leaf, extra] = detail;
@@ -144,6 +146,7 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 				checkoutEntry={<CheckoutEntry />}
 				renderDeviceAction={renderSystemAuthorization}
 				registerProviderEndpoint={registerProviderEndpoint}
+				chatGptProvider={chatGptProvider}
 				onProviderAddFailure={internalErrorPilot() ? reportProviderAddFailure : undefined}
 				renderChangePassword={(onDone) => (
 					<PasswordSetupForm

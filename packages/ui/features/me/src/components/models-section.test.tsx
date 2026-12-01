@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { ApiError } from "@yonder/ui-data";
 import { createI18n, type Locale } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
+import type { ChatGptProvider, ChatGptProviderAdapter } from "./chatgpt-provider-editor.tsx";
 
 const setDefault = vi.hoisted(() => vi.fn());
 const chooseModel = vi.hoisted(() => vi.fn());
@@ -115,10 +116,15 @@ vi.mock("@yonder/ui-data", async (importOriginal) => ({
 
 import { ModelsSection } from "./models-section.tsx";
 
-function show(locale: Locale = "en", page: string | null = null, onOpenPage = vi.fn()) {
+function show(
+	locale: Locale = "en",
+	page: string | null = null,
+	onOpenPage = vi.fn(),
+	chatGptProvider?: ChatGptProviderAdapter,
+) {
 	return render(
 		<I18nextProvider i18n={createI18n(locale)}>
-			<ModelsSection page={page} onOpenPage={onOpenPage} />
+			<ModelsSection page={page} onOpenPage={onOpenPage} chatGptProvider={chatGptProvider} />
 		</I18nextProvider>,
 	);
 }
@@ -249,4 +255,69 @@ test("deleting asks first, then a 409 lists the places still using the provider"
 	expect(remove).toHaveBeenCalledWith("user", expect.anything());
 	expect(await screen.findByText("Cannot delete: these still use it.")).toBeVisible();
 	expect(screen.getByText("Bot · Alpha")).toBeVisible();
+});
+
+test("only offers ChatGPT when a desktop adapter is present", () => {
+	show("en", "add");
+	expect(screen.queryByRole("button", { name: "OpenAI" })).toBeNull();
+});
+
+test("links two ChatGPT accounts, tests the selected model and saves through the desktop adapter", async () => {
+	const first: ChatGptProvider = {
+		saved: false,
+		name: "OpenAI",
+		note: null,
+		accounts: [{ id: "one", email: "one@example.com", status: "connected", models: [{ id: "gpt-one", label: "One" }] }],
+		selectedAccountId: "one",
+		selectedModel: "gpt-one",
+	};
+	const second: ChatGptProvider = {
+		...first,
+		accounts: [
+			...first.accounts,
+			{ id: "two", email: "two@example.com", status: "connected", models: [{ id: "gpt-two", label: "Two" }] },
+		],
+	};
+	const authorize = vi
+		.fn<ChatGptProviderAdapter["authorize"]>()
+		.mockResolvedValueOnce(first)
+		.mockResolvedValueOnce(second);
+	const save = vi.fn<ChatGptProviderAdapter["save"]>(async (settings) => ({ ...second, ...settings, saved: true }));
+	const limited: ChatGptProvider = {
+		...second,
+		accounts: second.accounts.map((account) =>
+			account.id === "two" ? { ...account, status: "usage_limit" } : account,
+		),
+	};
+	const tryModel = vi.fn<ChatGptProviderAdapter["test"]>().mockResolvedValue({ text: "Ready" });
+	const onOpenPage = vi.fn();
+	show("en", "add-openai", onOpenPage, {
+		scope: "device",
+		read: vi.fn().mockResolvedValueOnce(null).mockResolvedValue(second),
+		subscribe: () => () => {},
+		authorize,
+		cancel: vi.fn(),
+		save,
+		disconnect: vi.fn(),
+		test: tryModel,
+		models: vi.fn().mockResolvedValue(limited),
+		remove: vi.fn(),
+		openUsage: vi.fn(),
+	});
+	const user = userEvent.setup();
+	await user.click(await screen.findByRole("button", { name: "Continue with ChatGPT" }));
+	await user.click(await screen.findByRole("button", { name: "Add ChatGPT account" }));
+	await user.click(await screen.findByRole("button", { name: /two@example\.com/ }));
+	expect(screen.getByRole("button", { name: /two@example\.com/ })).toHaveAttribute("aria-current", "true");
+	expect(await screen.findByText("Usage limit reached")).toBeVisible();
+	await user.click(screen.getByRole("button", { name: "Try it" }));
+	const dialog = screen.getByRole("dialog");
+	await user.click(within(dialog).getByRole("button", { name: "Try it" }));
+	await waitFor(() => expect(tryModel).toHaveBeenCalledWith("two", "gpt-two"));
+	expect(await screen.findByText("Ready")).toBeVisible();
+	expect(screen.queryByText("Usage limit reached")).toBeNull();
+	await user.click(screen.getByRole("button", { name: "Save" }));
+	expect(save).toHaveBeenCalledWith({ name: "OpenAI", note: null, selectedAccountId: "two", selectedModel: "gpt-two" });
+	expect(onOpenPage).toHaveBeenCalledWith(null);
+	expect(chooseModel).not.toHaveBeenCalledWith(expect.objectContaining({ model: "gpt-two" }));
 });
