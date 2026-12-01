@@ -92,10 +92,13 @@ test("real image gestures and SVG isolation preserve the desktop conversation", 
 	await open(page, "diagram.svg");
 	const image = page.locator(".attachment-image-area img");
 	await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(240);
+	const layoutWidth = () => image.evaluate((img: HTMLImageElement) => img.offsetWidth);
+	await expect.poll(layoutWidth).toBe(240);
 	await image.click();
 	await expect(image).toBeVisible();
 	await image.dblclick();
 	await expect(page.locator(".attachment-reader-toolbar output")).toHaveText("200%");
+	await expect.poll(layoutWidth).toBe(480);
 	const box = await image.boundingBox();
 	if (!box) throw new Error("No image");
 	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -105,6 +108,7 @@ test("real image gestures and SVG isolation preserve the desktop conversation", 
 	await expect(image).toBeVisible();
 	expect(await page.evaluate(() => "svgExecuted" in window)).toBe(false);
 	await page.getByRole("button", { name: "适应窗口" }).click();
+	await expect.poll(layoutWidth).toBe(240);
 	await page.locator(".attachment-image-area").click({ position: { x: 10, y: 10 } });
 	await expect(page.locator("[data-attachment-pane-reader]")).toBeVisible();
 	await open(page, "diagram.svg");
