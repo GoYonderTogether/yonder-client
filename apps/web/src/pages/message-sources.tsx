@@ -3,6 +3,9 @@ import type { Run } from "@yonder/protocol";
 import { Globe } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router";
+
+import { useOpenMemoryFile } from "./memory/memory-file-detail.tsx";
 
 function sourceHost(url: string) {
 	try {
@@ -35,7 +38,14 @@ export function MessageSources({ run }: { run: Run | null | undefined }) {
 	const id = useId();
 	const [expandedRunId, setExpandedRunId] = useState<string | null>(null);
 	const sources = runSources(run);
-	if (!sources.length) return null;
+	const memory = new Map<string, NonNullable<NonNullable<Run["activity"]>[number]["memorySources"]>[number]>();
+	for (const action of run?.activity ?? []) {
+		for (const source of action.memorySources ?? []) {
+			const key = source.factId ?? source.path ?? source.messageId;
+			if (key && !memory.has(key)) memory.set(key, source);
+		}
+	}
+	if (!sources.length && !memory.size) return null;
 	const open = expandedRunId === run?.id;
 	const listId = `${id}-list`;
 	return (
@@ -48,7 +58,7 @@ export function MessageSources({ run }: { run: Run | null | undefined }) {
 				aria-controls={open ? listId : undefined}
 				onClick={() => setExpandedRunId(open ? null : (run?.id ?? null))}
 			>
-				{t("messages.sourceCount", { count: sources.length })}
+				{t("messages.sourceCount", { count: sources.length + memory.size })}
 			</button>
 			{open ? (
 				<ul
@@ -75,8 +85,70 @@ export function MessageSources({ run }: { run: Run | null | undefined }) {
 							</li>
 						);
 					})}
+					{memory.size ? (
+						<li>
+							<MemorySources entries={[...memory.entries()]} conversationId={run?.conversationId} />
+						</li>
+					) : null}
 				</ul>
 			) : null}
 		</div>
+	);
+}
+
+function MemorySources({
+	entries,
+	conversationId,
+}: {
+	entries: [string, NonNullable<NonNullable<Run["activity"]>[number]["memorySources"]>[number]][];
+	conversationId: string | undefined;
+}) {
+	const { t } = useTranslation();
+	const navigate = useNavigate();
+	const openFile = useOpenMemoryFile();
+	return (
+		<>
+			<span className="font-medium text-[var(--color-text-primary)]">{t("botStatus.memorySources")}</span>
+			<ul>
+				{entries.map(([key, source]) => (
+					<li key={key}>
+						{source.messageId && source.conversationId ? (
+							<button
+								type="button"
+								className="cursor-pointer hover:underline focus-visible:underline"
+								onClick={() => {
+									const id = source.conversationId;
+									if (!id) return;
+									if (conversationId === id)
+										window.dispatchEvent(
+											new CustomEvent("yonder:message-jump", {
+												detail: { conversationId: id, messageId: source.messageId },
+											}),
+										);
+									else
+										void navigate(`/messages/${encodeURIComponent(id)}`, {
+											state: { statusMessageId: source.messageId },
+										});
+								}}
+							>
+								{source.title}
+							</button>
+						) : source.path ? (
+							<button
+								type="button"
+								className="cursor-pointer hover:underline focus-visible:underline"
+								onClick={() => {
+									if (source.path) void openFile(source.path, source.title);
+								}}
+							>
+								{source.title}
+							</button>
+						) : (
+							<span>{source.title}</span>
+						)}
+					</li>
+				))}
+			</ul>
+		</>
 	);
 }

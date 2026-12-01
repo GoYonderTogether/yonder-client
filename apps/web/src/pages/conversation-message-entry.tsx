@@ -20,6 +20,8 @@ import type { MessageMenuItem, MessageMenuTarget } from "./message-menu.tsx";
 import { MessageOptions } from "./message-options.tsx";
 import { MessageSources } from "./message-sources.tsx";
 import { QuestionCard } from "./question-card.tsx";
+import { ReplyReferences } from "./reply-references.tsx";
+import { ReplyStopButton } from "./reply-stop-button.tsx";
 import { useLongPress } from "./use-long-press.ts";
 import { VoiceMessage } from "./voice-message.tsx";
 
@@ -35,6 +37,7 @@ export interface MessageEntryProps {
 	deviceFiles?: boolean;
 	menuRows?: readonly MessageMenuItem[] | undefined;
 	onMenu?: (target: MessageMenuTarget) => void;
+	onStop?: (() => void) | undefined;
 }
 
 function isInteractiveMessagePart(target: EventTarget) {
@@ -60,6 +63,7 @@ export function MessageEntry({
 	deviceFiles = false,
 	menuRows,
 	onMenu,
+	onStop,
 }: MessageEntryProps) {
 	const { t } = useTranslation();
 	const { attachments, images } = optionCardAttachments(message);
@@ -97,8 +101,9 @@ export function MessageEntry({
 			aria-haspopup={menuEnabled ? "menu" : undefined}
 			tabIndex={menuEnabled ? 0 : undefined}
 			{...handlers}
-			className={`flex min-w-0 flex-col gap-[var(--spacing-1)] rounded-[var(--radius-control-sm)] ${menuEnabled ? "[@media(pointer:coarse)]:[&>.message-bubble]:select-none" : ""} focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-accent)] ${pressed ? "bg-[var(--color-bg-hover)] [&>.message-bubble]:bg-[var(--color-bg-hover)]!" : ""} ${self ? "items-end" : "items-start"}`}
+			className={`group flex min-w-0 flex-col gap-[var(--spacing-1)] rounded-[var(--radius-control-sm)] ${menuEnabled ? "[@media(pointer:coarse)]:[&>.message-bubble]:select-none" : ""} focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-accent)] ${pressed ? "bg-[var(--color-bg-hover)] [&>.message-bubble]:bg-[var(--color-bg-hover)]!" : ""} ${self ? "items-end" : "items-start"}`}
 		>
+			{onStop ? <ReplyStopButton onStop={onStop} /> : null}
 			{message.outwardDraft ? <p className="text-caption">{t("visits.relayPrivateDraft")}</p> : null}
 			{question ? (
 				<QuestionCard
@@ -154,7 +159,11 @@ export function MessageEntry({
 			) : null}
 			{voice ? null : <MessageAttachments attachments={ordinaryAttachments} self={self} />}
 			{message.reaction ? <span>{message.reaction}</span> : null}
+			<ReplyReferences run={message.run} />
 			<MessageSources run={message.run} />
+			{message.run?.status === "cancelled" && message.body?.trim() ? (
+				<span className="text-caption text-[var(--color-text-secondary)]">{t("botStatus.stopped")}</span>
+			) : null}
 			{message.connectorRequestId ? <ConnectorRequestCard id={message.connectorRequestId} /> : null}
 			{message.cardId ? <AgentCardMessage id={message.cardId} disconnected={disconnected} /> : null}
 			{message.memberCard ? <MemberCardMessage handle={message.memberCard.handle} /> : null}

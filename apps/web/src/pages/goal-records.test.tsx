@@ -85,11 +85,10 @@ test("groups live goals, unowned plans and folded finished goals, and hides the 
 	show();
 	const active = group("Active");
 	const rows = within(active).getAllByRole("button");
-	// A goal waiting for the owner comes first and says so.
-	expect(rows[0]).toHaveTextContent("招第一位工程师");
-	expect(rows[0]).toHaveTextContent("Needs confirmation");
-	expect(rows[1]).toHaveTextContent("关注武汉 AI 活动");
-	expect(rows[1]).toHaveTextContent("Next check");
+	expect(rows).toHaveLength(1);
+	expect(screen.queryByText("招第一位工程师")).toBeNull();
+	expect(rows[0]).toHaveTextContent("关注武汉 AI 活动");
+	expect(rows[0]).toHaveTextContent("Next check");
 	expect(screen.queryByText("Get started")).toBeNull();
 	const schedules = group("Schedules");
 	expect(within(schedules).getByText("每日摘要")).toBeVisible();

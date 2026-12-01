@@ -110,7 +110,8 @@ describe("the one status word a row adds", () => {
 		expect(itemTrailingKey(item({ state: "failed" }))).toBe("tasks.itemStateFailed");
 		expect(itemTrailingKey(item({ state: "paused" }))).toBe("tasks.itemStatePaused");
 		expect(itemTrailingKey(item({ state: "running" }))).toBe("tasks.itemStateRunning");
-		for (const state of ["completed", "cancelled"] as const) expect(itemTrailingKey(item({ state }))).toBeNull();
+		expect(itemTrailingKey(item({ state: "completed" }))).toBeNull();
+		expect(itemTrailingKey(item({ state: "cancelled" }))).toBe("tasks.itemStateCancelled");
 	});
 });
 

@@ -11,10 +11,11 @@ import {
 	useOptionalSidePanel,
 } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { Bot, Mic, UserRound, Users } from "lucide-react";
-import { type ReactNode, useMemo } from "react";
+import { Activity, Bot, Mic, UserRound, Users } from "lucide-react";
+import { type ReactNode, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
+import { BotStatusPanel } from "../pages/bot-status/bot-status-panel.tsx";
 import { conversationTitle } from "../pages/conversation-presentation.tsx";
 import { MemberCardView } from "../pages/member-card.tsx";
 import { CHAT_BOT_PAGE_TITLE, type ChatBotPage, ChatBotSettings, ChatBotSettingsChild } from "./chat-bot-settings.tsx";
@@ -47,6 +48,7 @@ export function useSideStack({
 	defaultBot,
 	contacts,
 	recordingCover,
+	botStatusCover,
 	onBotDeleted,
 	onLeftGroup,
 }: {
@@ -59,6 +61,7 @@ export function useSideStack({
 	contacts: readonly Member[] | undefined;
 	/** Whether an open recording panel covers the chat (below 960 px) or shares the window. */
 	recordingCover: boolean;
+	botStatusCover: boolean;
 	onBotDeleted: (chatId: string | undefined) => boolean;
 	onLeftGroup: (conversationId: string) => void;
 }) {
@@ -107,22 +110,40 @@ export function useSideStack({
 		},
 	};
 	const peer = currentConversation?.kind === "direct" ? conversationPeer(currentConversation, personId) : undefined;
-	const botDetail = peer?.kind === "bot" ? chatMemberDetail(peer.memberId) : null;
-	const activeBot = botDetail !== null && side.active === entryKey(botDetail);
+	const botDetail =
+		peer?.kind === "bot" && currentConversation
+			? { kind: "bot-status" as const, id: peer.memberId, conversationId: currentConversation.id }
+			: null;
+	const identity = peer?.kind === "bot" ? chatMemberDetail(peer.memberId) : null;
+	const activeBotStatus = botDetail !== null && side.active === entryKey(botDetail);
+	const foreground = useRef<{ conversationId: string | undefined; statusOpen: boolean }>(undefined);
+	const conversationId = currentConversation?.id;
+	const statusOpen = side.expanded && side.active?.startsWith("bot-status:") === true;
+	useLayoutEffect(() => {
+		const previous = foreground.current;
+		foreground.current = { conversationId, statusOpen };
+		if (!previous?.statusOpen || previous.conversationId === conversationId || !botDetail || statusOpen) return;
+		layers.open(botDetail);
+	}, [botDetail, conversationId, layers, statusOpen]);
 	return {
 		side,
 		openMember: (memberId: string) => {
 			const detail = chatMemberDetail(memberId);
-			if (detail) layers.open(detail);
+			if (detail?.kind === "bot" && currentConversation?.kind === "group")
+				layers.open({ kind: "bot-status", id: memberId, conversationId: currentConversation.id });
+			else if (detail) layers.open(detail);
 		},
-		botSettings: botDetail
-			? {
-					active: activeBot,
-					expanded: activeBot && side.expanded,
-					collapsedTabCount: activeBot && !side.expanded && side.tabs.length > 1 ? side.tabs.length : undefined,
-					toggle: () => (activeBot && side.expanded ? layers.collapse() : layers.open(botDetail)),
-				}
-			: undefined,
+		botSettings:
+			botDetail && identity
+				? {
+						active: activeBotStatus,
+						expanded: activeBotStatus && side.expanded,
+						collapsedTabCount: activeBotStatus && !side.expanded && side.tabs.length > 1 ? side.tabs.length : undefined,
+						toggle: () => (activeBotStatus && side.expanded ? layers.collapse() : layers.open(botDetail)),
+						openStatus: (initialActivity?: boolean) =>
+							layers.open(initialActivity ? { ...botDetail, initialActivity } : botDetail),
+					}
+				: undefined,
 	};
 
 	function chatMemberDetail(memberId: string) {
@@ -141,6 +162,30 @@ export function useSideStack({
 				<ConversationNotificationSettings id={conversation.id} muted={conversation.muted === true} />
 			) : undefined;
 		switch (entry.kind) {
+			case "bot-status": {
+				const member = conversation?.members.find((candidate) => candidate.memberId === entry.id);
+				if (member?.kind !== "bot") return null;
+				const identity = memberDetail(member, personId, defaultBot, contacts, conversation?.id);
+				if (!identity) return null;
+				return {
+					key,
+					title: t("botStatus.title"),
+					cover: botStatusCover,
+					icon: <Activity size={ICON_SIZE.sm} aria-hidden="true" />,
+					content: (
+						<BotStatusPanel
+							key={entry.initialActivity ? "show-activity" : undefined}
+							initialActivity={entry.initialActivity}
+							bot={member}
+							owner={identity.kind === "bot"}
+							primary={member.memberId === defaultBot?.id}
+							conversation={conversation}
+							contacts={contacts ?? []}
+							onOpenIdentity={() => layers.push(identity, tab)}
+						/>
+					),
+				};
+			}
 			case "bot":
 			case "bot-page": {
 				const bot = defaultBot?.id === entry.id ? defaultBot : contacts?.find((item) => item.id === entry.id);
@@ -218,8 +263,10 @@ export function useSideStack({
 							preferences={preferences}
 							personId={personId}
 							onOpenMember={(member) => {
-								const detail = memberDetail(member, personId, defaultBot, contacts);
-								if (detail) layers.open(detail);
+								const detail = memberDetail(member, personId, defaultBot, contacts, conversation.id);
+								if (detail?.kind === "bot")
+									layers.push({ kind: "bot-status", id: detail.id, conversationId: conversation.id }, tab);
+								else if (detail) layers.push(detail, tab);
 							}}
 							onLeft={() => {
 								layers.remove([tab]);

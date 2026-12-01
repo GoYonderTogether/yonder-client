@@ -16,15 +16,15 @@ import { Avatar } from "@yonder/ui-components";
 import type { CachedMessage } from "@yonder/ui-data";
 import { resolveLocale } from "@yonder/ui-i18n";
 import { MAIN_CONVERSATION } from "@yonder/ui-shell";
-import { Copy, Forward, Quote, RotateCcw, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
+import { Copy, Forward, Quote, RotateCcw, Square, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
 import { Fragment, useCallback, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppNotice } from "../app/app-notice.tsx";
 import { ComposerQuoteContext } from "../app/composer-quote.tsx";
 import { MessageEntry, type MessageEntryProps, RunFailureNotice } from "./conversation-message-entry.tsx";
+import { SystemLine } from "./conversation-system-line.tsx";
 import { DecoratedMessageEntry } from "./decorated-message-entry.tsx";
 import { FriendRequestCard } from "./friend-request-card.tsx";
-import { MemoryUpdatedLine } from "./memory-updated-line.tsx";
 import { MessageContent } from "./message-content.tsx";
 import { MessageMenu, type MessageMenuItem, type MessageMenuTarget, mentionMenuItem } from "./message-menu.tsx";
 import { MessageQuote, quoteSnippet } from "./message-quote.tsx";
@@ -44,6 +44,7 @@ export function ConversationMessages({
 	onMention,
 	messageActions,
 	onJumpToQuote,
+	onStopFor,
 	...actions
 }: Omit<MessageEntryProps, "message" | "self" | "optionReply" | "menuRows" | "onMenu"> & {
 	items: CachedMessage[];
@@ -57,6 +58,7 @@ export function ConversationMessages({
 	onOpenMember?: ((memberId: string) => void) | undefined;
 	onMention?: ((memberId: string, displayName: string) => void) | undefined;
 	onJumpToQuote?: (id: string) => void;
+	onStopFor?: (message: CachedMessage) => (() => void) | undefined;
 	messageActions?: MessageActions;
 	onRetry: (userMessageId: string) => void;
 	retrying: boolean;
@@ -213,7 +215,9 @@ export function ConversationMessages({
 					</div>
 				);
 			}
+			const onStop = onStopFor?.(message);
 			const menuContext = {
+				onStop,
 				conversation,
 				personId: person?.id,
 				ownedBotChat,
@@ -246,7 +250,8 @@ export function ConversationMessages({
 					onChooseOption={message.id === optionCards.openId ? actions.onChooseOption : undefined}
 					optionReply={optionCards.replies.get(message.id)}
 					menuRows={messageMenuRows(message, t, menuContext)}
-					{...(messageHasMenu(message)
+					onStop={onStop}
+					{...(onStop || messageHasMenu(message)
 						? {
 								onMenu: (target: MessageMenuTarget) => {
 									const rows = [
@@ -385,6 +390,7 @@ export function messageMenuRows(
 		ownedBotChat,
 		mention,
 		onCopied,
+		onStop,
 		onQuote,
 		actions,
 		now = Date.now(),
@@ -394,12 +400,17 @@ export function messageMenuRows(
 		ownedBotChat: boolean;
 		mention?: (() => void) | undefined;
 		onCopied: (ok: boolean) => void;
+		onStop?: (() => void) | undefined;
 		onQuote?: (() => void) | undefined;
 		actions?: MessageActions | undefined;
 		now?: number;
 	},
 ): MessageMenuItem[] {
-	if (!messageHasMenu(message) || conversation.kind === "system") return [];
+	if (conversation.kind === "system") return [];
+	if (!messageHasMenu(message))
+		return onStop
+			? [{ id: "stop", label: t("botStatus.stopReply"), icon: <Square size={16} fill="currentColor" />, run: onStop }]
+			: [];
 	const rows: MessageMenuItem[] = [];
 	const body = message.body;
 	if (body?.trim())
@@ -469,28 +480,4 @@ export function messageMenuRows(
 		run: () => actions.delete(message),
 	});
 	return rows;
-}
-
-/**
- * One group lifecycle event, drawn the way every chat app draws it: a muted centred line with no
- * bubble, avatar or actions (19 3.3). The sentence comes from the stored event, so the same row
- * reads correctly in Chinese and in English, and an event nothing can be said about stays out.
- */
-export function SystemLine({ message, recalledText }: { message: CachedMessage; recalledText?: string }) {
-	const { t } = useTranslation();
-	if (!recalledText && message.system?.event === "memory_updated")
-		return <MemoryUpdatedLine messageId={message.id} event={message.system} />;
-	const text = recalledText ?? (message.system ? systemEventText(message.system, t) : "");
-	if (!text) return null;
-	return (
-		<p
-			key={message.id}
-			data-message-id={message.id}
-			data-message-system
-			role="note"
-			className="mx-auto max-w-full px-[var(--spacing-4)] text-center text-caption wrap-anywhere text-[var(--color-text-tertiary)]"
-		>
-			{text}
-		</p>
-	);
 }

@@ -17,9 +17,10 @@ import { useMessages } from "./chat.ts";
  * The items list (16-3 第八节): one merged, newest-first page over subtasks, schedule firings and
  * meeting processing. `botId` narrows it to one Bot's items; the page shows all of them.
  */
-export function useItems(botId?: string | null, archived = false) {
+export function useItems(botId?: string | null, archived = false, enabled = true) {
 	const api = useApi();
 	return useInfiniteQuery({
+		enabled,
 		queryKey: archived ? keys.items.archived() : keys.items.list(botId ?? null),
 		initialPageParam: undefined as string | undefined,
 		queryFn: ({ pageParam }) =>

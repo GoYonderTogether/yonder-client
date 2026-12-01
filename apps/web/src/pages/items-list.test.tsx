@@ -39,6 +39,8 @@ vi.mock("@yonder/ui-data", async (importOriginal) => ({
 		};
 	},
 	useItemPendingReply: () => undefined,
+	useItem: () => ({ data: undefined }),
+	useItemActions: () => ({ cancel: { isPending: false, mutate: vi.fn() } }),
 	useContacts: () => ({ data: { items: state.contacts } }),
 	useSchedules: () => ({ data: { items: [] } }),
 	useItemListAction: () => ({ mutate: state.change, mutateAsync: state.change, reset: vi.fn() }),
@@ -118,7 +120,7 @@ test("a row shows the title, the word the owner acts on and the Bot, with no pre
 	expect(within(waiting as HTMLElement).queryByText("No result yet")).toBeNull();
 });
 
-test("a failure shows the state word and the Bot, not a result line, and never a made-up success", () => {
+test("a failure shows the state word, real reason and the Bot", () => {
 	show([
 		item({
 			id: "failed",
@@ -131,7 +133,7 @@ test("a failure shows the state word and the Bot, not a result line, and never a
 	const row = screen.getByText("没跑成的事").closest("li") as HTMLElement;
 	expect(within(row).getByText("Failed")).toBeVisible();
 	expect(within(row).getByText(/我的 Bot/)).toBeVisible();
-	expect(within(row).queryByText("Background quota is used up")).toBeNull();
+	expect(within(row).getByText("Background quota is used up")).toBeVisible();
 	expect(within(row).queryByText("半截")).toBeNull();
 });
 
@@ -206,13 +208,13 @@ test("a task row offers rename and delete only; the list no longer archives by h
 	);
 });
 
-test("no completed or cancelled word is added to a row; a paused one is, with no control", () => {
+test("cancelled and paused rows show their state and completed rows stay quiet", () => {
 	show([
 		item({ id: "done", title: "做完的事", state: "completed" }),
 		item({ id: "cancelled", title: "取消的事", state: "cancelled" }),
 		item({ id: "paused", title: "暂停的事", state: "paused" }),
 	]);
 	expect(screen.queryByText("Completed")).toBeNull();
-	expect(screen.queryByText("Cancelled")).toBeNull();
+	expect(within(screen.getByText("取消的事").closest("li") as HTMLElement).getByText("Cancelled")).toBeVisible();
 	expect(within(screen.getByText("暂停的事").closest("li") as HTMLElement).getByText("Paused")).toBeVisible();
 });

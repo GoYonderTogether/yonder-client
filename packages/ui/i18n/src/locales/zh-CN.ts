@@ -1,4 +1,5 @@
 import { accountMessagesZhCN } from "./account-zh-CN.ts";
+import { botStatusZhCN } from "./bot-status-zh-CN.ts";
 import { botMessagesZhCN } from "./bots-zh-CN.ts";
 import { channelsZhCN } from "./channels.ts";
 import { commerceZhCN } from "./commerce.ts";
@@ -355,6 +356,7 @@ export const zhCN: Messages = {
 	},
 
 	tasks: tasksMessagesZhCN,
+	botStatus: botStatusZhCN,
 
 	memory: memoryMessagesZhCN,
 

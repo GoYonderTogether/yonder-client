@@ -29,7 +29,6 @@ import { useFilePicker } from "./composer-file-picker.ts";
 import type { ComposerProps } from "./composer-props.ts";
 import { ComposerQuoteBar } from "./composer-quote.tsx";
 import { VisitRelay } from "./visit-relay.tsx";
-
 /**
  * The one composer (11 第七节第 3 条). It is mounted once by the frame and stays mounted across tabs,
  * so what was typed survives a tab switch.
@@ -43,6 +42,8 @@ export function Composer({
 	speech,
 	sending = false,
 	onCancelSend,
+	onStopReply,
+	stoppingReply,
 	disabled,
 	disconnected,
 	sendOnEnter,
@@ -73,7 +74,6 @@ export function Composer({
 	const { t } = useTranslation();
 	const localInput = useRef<HTMLTextAreaElement>(null);
 	const input = editorRef ?? localInput;
-
 	const picker = useRef<HTMLInputElement>(null);
 	const imagePicker = useRef<HTMLInputElement>(null);
 	const cameraPicker = useRef<HTMLInputElement>(null);
@@ -123,7 +123,8 @@ export function Composer({
 	const voiceSending = voiceSendingScope === scope;
 	const holdMode = mobilePicker && voiceScope === scope;
 	const editor = useComposerEditor(input, draft, mobilePicker, scope, holdMode);
-	const showSend = !mobilePicker || sending || (hasContent && !holdMode && !voiceSending);
+	const canStopReply = Boolean(onStopReply && !hasContent && !sending && !voiceSending && !holdMode);
+	const showSend = !mobilePicker || sending || canStopReply || (hasContent && !holdMode && !voiceSending);
 	const voiceUnavailable = disabled || readOnly || microphoneOccupied || !onSendVoice;
 	const canSend = !disabled && hasContent;
 	function toggleVoiceMode() {
@@ -206,7 +207,6 @@ export function Composer({
 	useEffect(() => {
 		if (visibleError) haptic("error");
 	}, [visibleError]);
-
 	function fillVoiceDraft(text: string) {
 		setDraft([latestDraft.current, text].filter(Boolean).join("\n"));
 		setVoiceScope(null);
@@ -469,12 +469,15 @@ export function Composer({
 						{showSend ? (
 							<button
 								type="button"
-								disabled={iosAttachments.importing || (!sending && !canSend && !voiceActive)}
-								onClick={sending ? onCancelSend : send}
-								aria-label={t(sending ? "chat.stopSend" : "chat.disabledSend")}
+								disabled={
+									iosAttachments.importing ||
+									(canStopReply ? Boolean(stoppingReply || disconnected) : !sending && !canSend && !voiceActive)
+								}
+								onClick={sending ? onCancelSend : canStopReply ? onStopReply : send}
+								aria-label={t(sending ? "chat.stopSend" : canStopReply ? "botStatus.stopReply" : "chat.disabledSend")}
 								className="composer-send flex size-[var(--composer-button-size)] shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent)] transition-colors hover:bg-[var(--color-accent-hover)] focus-visible:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:bg-[var(--color-bg-subtle)] disabled:text-[var(--color-text-tertiary)]"
 							>
-								{sending ? (
+								{sending || canStopReply ? (
 									<Square className="icon-scaled" size={15} fill="currentColor" aria-hidden="true" />
 								) : (
 									<ArrowUp className="icon-scaled" size={18} strokeWidth={2.2} aria-hidden="true" />

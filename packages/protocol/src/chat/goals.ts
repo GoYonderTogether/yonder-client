@@ -1,5 +1,5 @@
 export type GoalState = "proposed" | "active" | "paused" | "achieved" | "stopped";
-export type GoalAction = "confirm" | "pause" | "resume" | "complete" | "stop" | "progress";
+export type GoalAction = "confirm" | "pause" | "resume" | "complete" | "stop" | "progress" | "reopen" | "rename";
 export type OnboardingStep = "you" | "bot" | "connect";
 
 export interface GoalProgress {
@@ -20,11 +20,13 @@ export interface Goal {
 	system: "onboarding" | null;
 	milestones?: GoalProgress;
 	changedAt: string;
+	briefings?: { at: string; path: string }[];
 	transfers?: { from: string; to: string; at: string }[];
 }
 
 export interface GoalChange {
 	action: GoalAction;
+	title?: string;
 	progress?: string;
 	nextStep?: string;
 }

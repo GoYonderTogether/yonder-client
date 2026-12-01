@@ -68,13 +68,13 @@ test("a proposed goal is confirmed or declined with two buttons and has no menu"
 	expect(model.change).toHaveBeenLastCalledWith({ id: goal.id, action: "stop" }, expect.any(Object));
 });
 
-test("an active goal offers exactly mark done, edit and delete", () => {
+test("an active goal offers exactly mark done, rename, edit and delete", () => {
 	model.goals = [goal];
 	show();
 	expect(screen.getByText("找到了两场")).toBeVisible();
 	expect(screen.getByText("周五再看一次")).toBeVisible();
-	const items = menu(["Mark done", "Edit", "Delete"]);
-	expect(screen.getAllByRole("menuitem")).toHaveLength(3);
+	const items = menu(["Mark done", "Rename", "Edit", "Delete"]);
+	expect(screen.getAllByRole("menuitem")).toHaveLength(4);
 	fireEvent.click(items[0] as HTMLElement);
 	expect(model.change).toHaveBeenLastCalledWith({ id: goal.id, action: "complete" }, expect.any(Object));
 });
@@ -98,11 +98,18 @@ test("delete asks once, then deletes the goal and closes its panel", () => {
 	expect(model.remove).toHaveBeenCalledWith(goal.id, expect.any(Object));
 });
 
-test("a finished goal still offers edit and delete, but not mark done", () => {
+test("a finished goal offers reopen, rename, edit and delete", () => {
 	model.goals = [{ ...goal, state: "achieved" }];
 	show();
 	menu([]);
-	expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Edit", "Delete"]);
+	expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+		"Reopen goal",
+		"Rename",
+		"Edit",
+		"Delete",
+	]);
+	fireEvent.click(screen.getByRole("menuitem", { name: "Reopen goal" }));
+	expect(model.change).toHaveBeenLastCalledWith({ id: goal.id, action: "reopen" }, expect.any(Object));
 });
 
 test("pause, resume, stop and hand-off are no longer app controls", () => {

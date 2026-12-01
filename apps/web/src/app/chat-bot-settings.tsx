@@ -6,13 +6,15 @@ import { ApiError, useBot, useContacts, useResetBotConversation } from "@yonder/
 import { ConfirmDialog } from "@yonder/ui-shell";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router";
 import { useLocalChatGptChoices } from "../lib/local-chatgpt-choices.ts";
 import { useAppNotice } from "./app-notice.tsx";
-import { SocialPersona } from "./social-settings.tsx";
+import { BotSoulEditor, SocialPersona } from "./social-settings.tsx";
 
 export const CHAT_BOT_PAGE_TITLE = {
 	profile: "bots.basicProfile",
 	persona: "members.social.personaTitle",
+	soul: "botStatus.soul",
 	model: "models.botModelTitle",
 	"model-default": "models.botModelDefault",
 	"model-allowed": "models.botModelAllowed",
@@ -38,6 +40,8 @@ export function ChatBotSettings({
 	onOpenPage: (page: ChatBotPage) => void;
 	preferences?: ReactNode;
 }) {
+	const { t } = useTranslation();
+	const navigate = useNavigate();
 	return (
 		<ChatSettingsBody>
 			<BotSettingsOverview
@@ -48,6 +52,12 @@ export function ChatBotSettings({
 				onChannels={() => onOpenPage("channels")}
 				onDeleted={onDeleted}
 			>
+				<ListGroup>
+					<ListRow title={t("botStatus.soul")} chevron onClick={() => onOpenPage("soul")} />
+					{bot.isDefault ? (
+						<ListRow title={t("botStatus.whatBotKnows")} chevron onClick={() => void navigate("/memory/about")} />
+					) : null}
+				</ListGroup>
 				{preferences}
 				{conversationId ? <BotConversationActions key={conversationId} conversationId={conversationId} /> : null}
 			</BotSettingsOverview>
@@ -149,6 +159,8 @@ export function ChatBotSettingsChild({
 		switch (page) {
 			case "profile":
 				return <ChatBotProfile botId={bot.id} back={back} onDirtyChange={onDirtyChange} />;
+			case "soul":
+				return <BotSoulEditor botId={bot.id} onSaved={back} onDirtyChange={onDirtyChange} />;
 			case "persona":
 				return (
 					<>

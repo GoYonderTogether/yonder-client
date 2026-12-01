@@ -66,7 +66,8 @@ export function describePlan(plan: Pick<Schedule, "kind" | "at" | "weekdays" | "
 }
 
 /** The word for one firing's outcome, as the goals tab and the side panels show it. */
-export function resultWord(result: ScheduleRunResult, t: Translate): string {
+export function resultWord(result: ScheduleRunResult, t: Translate, action?: Schedule["action"]): string {
+	if (result === "reported" && action === "reminder") return t("botStatus.reminderSent");
 	return result === "reported"
 		? t("tasks.resultReported")
 		: result === "skipped"

@@ -217,7 +217,13 @@ export interface Run {
 	failureReason?: string | null;
 	/** Some event-triggered turns have no user message to retry. */
 	canRetry?: false;
-	activity?: { label: string; sources?: { title: string; url: string; site?: string | null }[] }[];
+	current?: { label: string } | null;
+	activity?: {
+		label: string;
+		sources?: { title: string; url: string; site?: string | null }[];
+		memorySources?: { title: string; path?: string; factId?: string; conversationId?: string; messageId?: string }[];
+		ref?: { kind: "schedule" | "goal" | "item"; id: string; title: string; at?: string };
+	}[];
 }
 
 export interface Attachment {

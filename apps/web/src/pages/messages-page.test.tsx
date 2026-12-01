@@ -33,6 +33,8 @@ vi.mock("@yonder/ui-data", async (original) => ({
 	useMessages: () => ({ data: { pages: [] } }),
 	useQuota: () => ({ data: undefined }),
 	useRunActions: () => ({ retry: { mutate: vi.fn(), isPending: false } }),
+	useItemActions: () => ({ cancel: { isPending: false, mutate: vi.fn() } }),
+	useStopReply: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
 	useSendMessage: () => ({ mutate: vi.fn(), isPending: false }),
 	useVisitActions: () => ({
 		approve: { mutate: vi.fn(), isPending: false, error: null },

@@ -3,6 +3,7 @@ import { BOT_VISITS, locate, MAIN_CONVERSATION, type SidePage } from "@yonder/ui
 import { CHAT_BOT_PAGE_TITLE, type ChatBotPage } from "./chat-bot-settings.tsx";
 
 export type SideEntry =
+	| { kind: "bot-status"; id: string; conversationId: string; initialActivity?: boolean }
 	| { kind: "bot"; id: string; conversationId?: string | undefined }
 	| { kind: "bot-page"; id: string; page: ChatBotPage }
 	| {
@@ -18,6 +19,8 @@ export type SideEntry =
 
 export function entryKey(entry: SideEntry): string {
 	switch (entry.kind) {
+		case "bot-status":
+			return `bot-status:${entry.id}`;
 		case "bot":
 			return `bot:${entry.id}`;
 		case "bot-page":
@@ -71,6 +74,10 @@ function storedEntry(raw: unknown): StoredEntry | null {
 	const entry = raw as Record<string, unknown>;
 	const conversationId = typeof entry.conversationId === "string" ? entry.conversationId : undefined;
 	switch (entry.kind) {
+		case "bot-status":
+			return typeof entry.id === "string" && conversationId
+				? { kind: "bot-status", id: entry.id, conversationId }
+				: null;
 		case "bot":
 			return typeof entry.id === "string" ? { kind: "bot", id: entry.id, conversationId } : null;
 		case "bot-page":
