@@ -22,10 +22,20 @@ interface Revision {
 }
 
 const EMPTY_STATUS = {
+	"apple-alarms": "unsupported",
+	"apple-alarms-write": "unsupported",
 	"apple-contacts": "unsupported",
+	"apple-contacts-write": "unsupported",
+	"apple-reminders": "unsupported",
+	"apple-reminders-write": "unsupported",
 	"apple-calendar": "unsupported",
 	"apple-photos": "unsupported",
 	"apple-notes": "unsupported",
+	"apple-notes-write": "unsupported",
+	"apple-mail": "unsupported",
+	"apple-mail-write": "unsupported",
+	"apple-music": "unsupported",
+	"apple-music-write": "unsupported",
 	"apple-voice-memos": "unsupported",
 } as const;
 

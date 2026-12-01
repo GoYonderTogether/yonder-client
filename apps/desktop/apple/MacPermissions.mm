@@ -127,6 +127,8 @@ extern "C" bool yonder_apple_open_resource_settings(int resource) {
             return openSystemSettings(@"com.apple.preference.security?Privacy_Contacts");
         case 5:
             return openSystemSettings(@"com.apple.preference.security?Privacy_Reminders");
+        case 6:
+            return openSystemSettings(@"com.apple.preference.security?Privacy_Automation");
         default:
             return false;
     }

@@ -1,6 +1,8 @@
 #import <AppKit/AppKit.h>
 #import <CoreServices/CoreServices.h>
 #import "AppleResourceAttachment.h"
+#import "AppleNoteText.h"
+#import "AppleWriteConfirm.h"
 
 static NSString *const NotesBundle = @"com.apple.Notes";
 static constexpr DescType NoteClass = 'note';
@@ -181,6 +183,20 @@ static NSArray *listAttachments(NSAppleEventDescriptor *note, int offset, bool *
     return rows;
 }
 
+static NSString *plainEditableBody(NSAppleEventDescriptor *note, OSStatus *status) {
+    NSAppleEventDescriptor *attachments = request(kAECountElements, note, status, AttachmentClass);
+    if (!attachments || attachments.int32Value != 0) return nil;
+    NSString *body = property(note, 'body', status).stringValue;
+    return YonderNoteEditableHTML(body) ? body : nil;
+}
+
+static NSString *noteVersion(NSString *body) {
+    NSData *bytes = [body dataUsingEncoding:NSUTF8StringEncoding];
+    uint8_t hash[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(bytes.bytes, (CC_LONG)bytes.length, hash);
+    return YonderHashHex(hash);
+}
+
 static NSDictionary *readNote(NSString *noteID, int offset, OSStatus *status) {
     NSAppleEventDescriptor *record = unlockedNote(noteID, status);
     if (!record) return nil;
@@ -193,6 +209,10 @@ static NSDictionary *readNote(NSString *noteID, int offset, OSStatus *status) {
     if (attachments) {
         result[@"attachments"] = attachments;
         result[@"moreAttachments"] = @(moreAttachments);
+        if (!attachments.count && !moreAttachments) {
+            NSString *body = plainEditableBody(record, status);
+            if (body) result[@"version"] = noteVersion(body);
+        }
     }
     return result;
 }
@@ -264,4 +284,116 @@ extern "C" void yonder_notes_attachment(const char *noteID, const char *attachme
         if (bytes) YonderReplyAttachment(context, reply, name, YonderAttachmentMIME(name), bytes);
         else reply(context, result, nullptr, 0);
     }
+}
+
+static NSAppleEventDescriptor *writeNoteEvent(AEEventID action, NSDictionary *parameters, OSStatus *status) {
+    NSAppleEventDescriptor *target = [NSAppleEventDescriptor descriptorWithBundleIdentifier:NotesBundle];
+    NSAppleEventDescriptor *event = [NSAppleEventDescriptor appleEventWithEventClass:kAECoreSuite eventID:action
+        targetDescriptor:target returnID:kAutoGenerateReturnID transactionID:kAnyTransactionID];
+    for (NSNumber *key in parameters) [event setParamDescriptor:parameters[key] forKeyword:key.unsignedIntValue];
+    AppleEvent raw = {typeNull, nullptr};
+    *status = AESendMessage(event.aeDesc, &raw, kAEWaitReply | kAEDoNotPromptForUserConsent, 1200);
+    if (*status != noErr) return nil;
+    NSAppleEventDescriptor *response = [[NSAppleEventDescriptor alloc] initWithAEDescNoCopy:&raw];
+    *status = [[response paramDescriptorForKeyword:keyErrorNumber] int32Value];
+    return [response paramDescriptorForKeyword:keyDirectObject];
+}
+
+extern "C" void yonder_apple_notes_write(const char *name, const char *input, void *context,
+        YonderAppleWriteAllowed allowed, YonderAppleReply reply) {
+    NSString *operation = [NSString stringWithUTF8String:name];
+    NSDictionary *args = [NSJSONSerialization JSONObjectWithData:
+        [NSData dataWithBytes:input length:strlen(input)] options:0 error:nil];
+    BOOL create = [operation isEqualToString:@"apple_notes_create"];
+    BOOL replace = [operation isEqualToString:@"apple_notes_replace"];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        if (!allowed(context) || yonder_notes_status(false, true) != 0) {
+            reply(context, ApplePermissionDenied, nullptr, 0); return;
+        }
+        OSStatus status = noErr;
+        NSString *title = args[@"title"];
+        NSAppleEventDescriptor *defaultFolder = nil;
+        if (create) {
+            NSAppleEventDescriptor *account = property([NSAppleEventDescriptor nullDescriptor], 'dfac', &status);
+            defaultFolder = account ? property(account, 'dfol', &status) : nil;
+            if (!defaultFolder) { reply(context, attachmentError(status), nullptr, 0); return; }
+        } else {
+            NSAppleEventDescriptor *note = unlockedNote(args[@"id"], &status);
+            if (!note) { reply(context, attachmentError(status), nullptr, 0); return; }
+            title = property(note, pName, &status).stringValue;
+            NSString *body = plainEditableBody(note, &status);
+            if (!body) { reply(context, AppleUnsupportedFormat, nullptr, 0); return; }
+            if (![noteVersion(body) isEqual:args[@"expectedHash"]]) {
+                reply(context, AppleConflict, nullptr, 0); return;
+            }
+            if (replace) {
+                bool ambiguous = false;
+                if (YonderNoteUniqueMatch(body, args[@"oldString"], &ambiguous).location == NSNotFound) {
+                    reply(context, ambiguous ? AppleConflict : AppleNotFound, nullptr, 0); return;
+                }
+            }
+        }
+        BOOL chinese = [NSLocale.preferredLanguages.firstObject hasPrefix:@"zh"];
+        NSString *verb = create ? (chinese ? @"新建备忘录" : @"Create note") : (chinese ? @"追加备忘录内容" : @"Append to note");
+        NSString *preview = [NSString stringWithFormat:@"%@\n\n%@", title ?: @"", args[@"content"]];
+        if (replace) {
+            verb = chinese ? @"替换备忘录文字" : @"Replace note text";
+            NSString *newText = [args[@"newString"] length] ? args[@"newString"] : (chinese ? @"（空）" : @"(empty)");
+            preview = [NSString stringWithFormat:chinese ? @"%@\n\n原文：%@\n替换为：%@" :
+                @"%@\n\nBefore: %@\nAfter: %@", title ?: @"", args[@"oldString"], newText];
+        }
+        if (!allowed(context)) { reply(context, AppleCancelled, nullptr, 0); return; }
+        YonderConfirmWrite(verb, preview, ^(BOOL confirmed) {
+            if (!confirmed || !allowed(context)) { reply(context, AppleCancelled, nullptr, 0); return; }
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                if (!allowed(context) || yonder_notes_status(false, true) != 0) {
+                    reply(context, ApplePermissionDenied, nullptr, 0); return;
+                }
+                OSStatus outcome = noErr;
+                NSString *identifier = args[@"id"];
+                NSString *append = replace ? @"" : [NSString stringWithFormat:@"<div>%@</div>", YonderEscapeNoteText(args[@"content"])];
+                if (create) {
+                    NSAppleEventDescriptor *properties = [NSAppleEventDescriptor recordDescriptor];
+                    NSString *html = [NSString stringWithFormat:@"<div><b>%@</b></div>%@", YonderEscapeNoteText(title), append];
+                    [properties setDescriptor:[NSAppleEventDescriptor descriptorWithString:html] forKeyword:'body'];
+                    NSAppleEventDescriptor *location = [NSAppleEventDescriptor recordDescriptor];
+                    [location setDescriptor:defaultFolder forKeyword:keyAEObject];
+                    [location setDescriptor:[NSAppleEventDescriptor descriptorWithEnumCode:kAEEnd] forKeyword:keyAEPosition];
+                    if (!allowed(context)) { reply(context, AppleCancelled, nullptr, 0); return; }
+                    NSAppleEventDescriptor *note = writeNoteEvent(kAECreateElement, @{
+                        @(keyAEObjectClass): [NSAppleEventDescriptor descriptorWithTypeCode:NoteClass],
+                        @(keyAEInsertHere): [location coerceToDescriptorType:typeInsertionLoc],
+                        @(keyAEPropData): properties,
+                    }, &outcome);
+                    identifier = note ? property(note, 'ID  ', &outcome).stringValue : nil;
+                } else {
+                    NSAppleEventDescriptor *note = unlockedNote(identifier, &outcome);
+                    NSString *body = note ? plainEditableBody(note, &outcome) : nil;
+                    if (!body) { reply(context, AppleUnsupportedFormat, nullptr, 0); return; }
+                    if (![noteVersion(body) isEqual:args[@"expectedHash"]]) {
+                        reply(context, AppleConflict, nullptr, 0); return;
+                    }
+                    NSMutableString *newBody = [body mutableCopy];
+                    if (replace) {
+                        bool ambiguous = false;
+                        NSRange match = YonderNoteUniqueMatch(body, args[@"oldString"], &ambiguous);
+                        if (match.location == NSNotFound) {
+                            reply(context, ambiguous ? AppleConflict : AppleNotFound, nullptr, 0); return;
+                        }
+                        [newBody replaceCharactersInRange:match withString:YonderEscapeNoteText(args[@"newString"])];
+                    } else {
+                        NSRange end = [body rangeOfString:@"</body>" options:NSCaseInsensitiveSearch | NSBackwardsSearch];
+                        [newBody insertString:append atIndex:end.location == NSNotFound ? body.length : end.location];
+                    }
+                    NSAppleEventDescriptor *propertyRef = object(cProperty, formPropertyID,
+                        [NSAppleEventDescriptor descriptorWithTypeCode:'body'], note);
+                    if (!allowed(context)) { reply(context, AppleCancelled, nullptr, 0); return; }
+                    writeNoteEvent(kAESetData, @{ @(keyDirectObject): propertyRef,
+                        @(keyAEData): [NSAppleEventDescriptor descriptorWithString:newBody] }, &outcome);
+                }
+                if (outcome != noErr || !identifier.length) { reply(context, attachmentError(outcome), nullptr, 0); return; }
+                YonderReplyJSON(context, reply, @{@"kind": operation, @"id": identifier});
+            });
+        });
+    });
 }

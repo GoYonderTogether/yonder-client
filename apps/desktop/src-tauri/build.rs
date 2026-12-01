@@ -1,8 +1,14 @@
+mod build_alarms;
+
 fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         println!("cargo:rerun-if-changed=../apple/MacPermissions.mm");
         println!("cargo:rerun-if-changed=../apple/ExternalPreview.mm");
         println!("cargo:rerun-if-changed=../apple/SelectedNote.mm");
+        println!("cargo:rerun-if-changed=../apple/AppleNoteText.h");
+        println!("cargo:rerun-if-changed=../apple/AppleMusic.mm");
+        println!("cargo:rerun-if-changed=../apple/AppleMail.mm");
+        println!("cargo:rerun-if-changed=../apple/MacConnectorEvents.h");
         println!("cargo:rerun-if-changed=../apple/AppleVoiceMemos.mm");
         println!("cargo:rerun-if-changed=../apple/VoiceMemosAccess.h");
         println!("cargo:rerun-if-changed=../apple/AppleResourceAttachment.h");
@@ -21,13 +27,18 @@ fn main() {
             .file("../apple/MacPermissions.mm")
             .file("../apple/ExternalPreview.mm")
             .file("../apple/SelectedNote.mm")
+            .file("../apple/AppleMusic.mm")
+            .file("../apple/AppleMail.mm")
             .file("../apple/AppleVoiceMemos.mm")
             .file("../apple/DesktopControl.mm")
             .compile("yonder_macos");
     }
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("ios") {
+        build_alarms::build();
         println!("cargo:rerun-if-changed=../apple/DeviceDownload.mm");
         println!("cargo:rerun-if-changed=../apple/KeyboardFollow.mm");
+        println!("cargo:rerun-if-changed=../apple/AppleMusicIOS.mm");
+        println!("cargo:rustc-link-lib=framework=MediaPlayer");
         println!("cargo:rerun-if-changed=../apple/ChatAttachmentPicker.mm");
         println!("cargo:rerun-if-changed=../apple/PlaceReminder.mm");
         println!("cargo:rerun-if-changed=../apple/ChatPhotoFit.h");
@@ -42,6 +53,7 @@ fn main() {
             .flag("-fobjc-arc")
             .file("../apple/DeviceDownload.mm")
             .file("../apple/KeyboardFollow.mm")
+            .file("../apple/AppleMusicIOS.mm")
             .file("../apple/ChatAttachmentPicker.mm")
             .file("../apple/PlaceReminder.mm")
             .file("../apple/ChatMicrophone.mm")
@@ -55,6 +67,10 @@ fn main() {
         println!("cargo:rerun-if-changed=../apple/DeviceName.mm");
         println!("cargo:rerun-if-changed=../apple/AppleCalendar.mm");
         println!("cargo:rerun-if-changed=../apple/AppleContacts.mm");
+        println!("cargo:rerun-if-changed=../apple/AppleReminders.mm");
+        println!("cargo:rerun-if-changed=../apple/AppleContactWrites.mm");
+        println!("cargo:rerun-if-changed=../apple/AppleContactFields.h");
+        println!("cargo:rerun-if-changed=../apple/AppleWriteConfirm.h");
         println!("cargo:rerun-if-changed=../apple/ApplePhotos.mm");
         println!("cargo:rerun-if-changed=../apple/ApplePhotoDeltaState.h");
         println!("cargo:rerun-if-changed=../apple/AppleResourceBridge.h");
@@ -73,6 +89,8 @@ fn main() {
             .file("../apple/DeviceName.mm")
             .file("../apple/AppleCalendar.mm")
             .file("../apple/AppleContacts.mm")
+            .file("../apple/AppleReminders.mm")
+            .file("../apple/AppleContactWrites.mm")
             .file("../apple/ApplePhotos.mm")
             .compile("yonder_apple");
     }

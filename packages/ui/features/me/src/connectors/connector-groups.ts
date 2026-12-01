@@ -111,8 +111,18 @@ const COPY_KEYS: Record<CatalogConnectorId, string> = {
 	"computer-control": "computerControl",
 	"apple-calendar": "appleCalendar",
 	"apple-contacts": "appleContacts",
+	"apple-contacts-write": "appleContactsWrite",
+	"apple-alarms": "appleAlarms",
+	"apple-alarms-write": "appleAlarmsWrite",
+	"apple-reminders": "appleReminders",
+	"apple-reminders-write": "appleRemindersWrite",
 	"apple-photos": "applePhotos",
 	"apple-notes": "appleNotes",
+	"apple-notes-write": "appleNotesWrite",
+	"apple-mail": "appleMail",
+	"apple-mail-write": "appleMailWrite",
+	"apple-music": "appleMusic",
+	"apple-music-write": "appleMusicWrite",
 	"apple-voice-memos": "appleVoiceMemos",
 };
 

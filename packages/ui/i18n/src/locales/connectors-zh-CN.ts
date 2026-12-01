@@ -177,6 +177,43 @@ export const connectorMessagesZhCN = {
 		scope: "Bot 可以在选定设备上查找姓名和单位，读取电话号码和邮箱。",
 		trial: "请用「{{device}}」的 Apple 通讯录按姓名查找联系人。",
 	},
+	appleContactsWrite: {
+		name: "修改 Apple 通讯录",
+		description: "新增联系人、修改姓名或单位，也可以修改号码标签。",
+		scope: "每次修改都会在目标设备上显示具体内容，由你确认。",
+	},
+	appleAlarms: { name: "Yonder 闹钟", description: "查看这台 iPhone 或 iPad 上设置的 Yonder 闹钟。" },
+	appleAlarmsWrite: { name: "设置 Yonder 闹钟", description: "在这台 iPhone 或 iPad 上确认后设置或取消闹钟。" },
+	appleReminders: {
+		name: "Apple 提醒事项",
+		description: "查找和读取提醒事项。",
+	},
+	appleRemindersWrite: {
+		name: "修改 Apple 提醒事项",
+		description: "创建、修改提醒事项，或标记完成。",
+		scope: "每次修改都需要在目标设备上确认。",
+	},
+	appleNotesWrite: {
+		name: "修改 Apple 备忘录",
+		description: "创建纯文本备忘录，或向支持的备忘录追加文字。",
+		scope: "你需要在目标 Mac 上的 Yonder 中确认文字。",
+	},
+	appleMail: {
+		name: "Apple 邮件",
+		description: "按主题或发件人查找并读取收件箱邮件。",
+	},
+	appleMailWrite: {
+		name: "标记 Apple 邮件",
+		description: "在目标 Mac 确认后设置已读状态或加旗标。",
+	},
+	appleMusic: {
+		name: "Apple 音乐",
+		description: "查看设备当前播放的曲目和进度。",
+	},
+	appleMusicWrite: {
+		name: "控制 Apple 音乐",
+		description: "在目标设备确认后播放、暂停或跳转当前曲目。",
+	},
 	appleVoiceMemos: {
 		restoreHint: "请在这台 Mac 上检查系统权限，恢复语音备忘录连接。",
 		restore: "检查权限",

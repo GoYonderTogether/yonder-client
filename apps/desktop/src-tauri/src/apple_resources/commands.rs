@@ -1,3 +1,4 @@
+use super::operation::{operation_kind, valid_args, Operation};
 use super::{blocking, can_read, AppleResources, Source};
 use crate::local_files_store::Context;
 use serde::Deserialize;
@@ -58,103 +59,6 @@ extern "C" {
     );
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Operation {
-    List,
-    Read,
-    Image,
-    Attachment,
-    Transcribe,
-}
-
-impl Operation {
-    fn binary(self) -> bool {
-        matches!(self, Self::Image | Self::Attachment | Self::Transcribe)
-    }
-}
-
-fn operation_kind(source: Source, operation: &str) -> Result<Operation, String> {
-    use Source::*;
-    match (source, operation) {
-        (AppleCalendar, "apple_calendar_list")
-        | (AppleContacts, "apple_contacts_list")
-        | (ApplePhotos, "apple_photos_list")
-        | (AppleNotes, "apple_notes_list")
-        | (AppleVoiceMemos, "apple_voice_memos_list") => Ok(Operation::List),
-        (AppleCalendar, "apple_calendar_read")
-        | (AppleContacts, "apple_contacts_read")
-        | (ApplePhotos, "apple_photos_read")
-        | (AppleNotes, "apple_notes_read") => Ok(Operation::Read),
-        (ApplePhotos, "apple_photos_image") => Ok(Operation::Image),
-        (AppleNotes, "apple_notes_attachment_read")
-        | (AppleVoiceMemos, "apple_voice_memos_read") => Ok(Operation::Attachment),
-        (AppleVoiceMemos, "apple_voice_memos_transcribe") => Ok(Operation::Transcribe),
-        _ => Err("unsupported_file".into()),
-    }
-}
-
-fn valid_args(source: Source, operation: Operation, args: &Value) -> bool {
-    let Some(args) = args.as_object() else {
-        return false;
-    };
-    if operation != Operation::List {
-        let valid_id = |key: &str| {
-            args.get(key).and_then(Value::as_str).is_some_and(|id| {
-                !id.is_empty() && id.len() <= 2048 && !id.chars().any(char::is_control)
-            })
-        };
-        return valid_id("id")
-            && match (source, operation) {
-                (Source::AppleNotes, Operation::Attachment) => {
-                    args.len() == 2 && valid_id("attachmentId")
-                }
-                (Source::AppleNotes, Operation::Read) if args.len() == 2 => args
-                    .get("offset")
-                    .and_then(Value::as_u64)
-                    .is_some_and(|offset| offset <= 5000),
-                // A picture names the edge the server wants; 512 (a batch) to 1280 (one photo).
-                (Source::ApplePhotos, Operation::Image) if args.len() == 2 => args
-                    .get("edge")
-                    .and_then(Value::as_u64)
-                    .is_some_and(|edge| (512..=1280).contains(&edge)),
-                // V4 transfers PCM for one recognizer; the old two-argument form is still readable.
-                (Source::AppleVoiceMemos, Operation::Transcribe) if args.len() == 3 => {
-                    args.get("startMs")
-                        .and_then(Value::as_u64)
-                        .is_some_and(|start| start <= 2 * 60 * 60 * 1000 && start % 120_000 == 0)
-                        && args.get("streamingPcm").and_then(Value::as_bool) == Some(true)
-                }
-                (Source::AppleVoiceMemos, Operation::Transcribe) if args.len() == 2 => args
-                    .get("startMs")
-                    .and_then(Value::as_u64)
-                    .is_some_and(|start| start <= 24 * 60 * 60 * 1000),
-                _ => args.len() == 1,
-            };
-    }
-    if source == Source::AppleCalendar
-        && !(args.contains_key("dateFrom") && args.contains_key("dateTo"))
-    {
-        return false;
-    }
-    args.iter().all(|(key, value)| match key.as_str() {
-        "limit" => value.as_u64().is_some_and(|n| (1..=50).contains(&n)),
-        "offset" => value.as_u64().is_some_and(|n| n <= 5000),
-        "dateFrom" | "dateTo" if matches!(source, Source::AppleCalendar | Source::ApplePhotos) => {
-            value
-                .as_str()
-                .is_some_and(|date| date.len() == 10 && date.is_ascii())
-        }
-        "query" if matches!(source, Source::AppleCalendar | Source::AppleContacts) => {
-            value.as_str().is_some_and(|query| {
-                !query.trim().is_empty()
-                    && query.encode_utf16().count() <= 200
-                    && !query.contains('\0')
-            })
-        }
-        _ => false,
-    })
-}
-
 pub(super) extern "C" fn result_reply(
     context: *mut c_void,
     status: i32,
@@ -174,7 +78,7 @@ pub(super) extern "C" fn result_reply(
     let _ = sender.try_send(result);
 }
 
-fn native_error(status: i32) -> &'static str {
+pub(super) fn native_error(status: i32) -> &'static str {
     match status {
         1 => "permission_denied",
         3 => "not_found",
@@ -183,6 +87,9 @@ fn native_error(status: i32) -> &'static str {
         // 7 is the native `YonderAppleResult::AppleICloudOnly`: the asset exists, its pixels do not
         // exist locally. The read fallback and the server both need it as its own code.
         7 => "icloud_only",
+        8 => "conflict",
+        9 => "cancelled",
+        10 => "unsupported_file",
         // The library has the asset but nothing readable could be produced for it.
         5 => "unavailable",
         _ => "read_failed",
@@ -193,7 +100,30 @@ async fn execute_source(
     source: Source,
     operation: Operation,
     args: Value,
+    cancelled: Arc<AtomicBool>,
+    expires_at_ms: u64,
 ) -> Result<Value, String> {
+    if let Operation::Write(name) = operation {
+        let native: super::writes::NativeWrite = match source {
+            #[cfg(target_os = "ios")]
+            Source::AppleAlarmsWrite => super::alarms::yonder_apple_alarms_write,
+            Source::AppleContactsWrite => super::contacts::yonder_apple_contacts_write,
+            Source::AppleRemindersWrite => super::reminders::yonder_apple_reminders_write,
+            #[cfg(target_os = "macos")]
+            Source::AppleNotesWrite => super::note_writes::yonder_apple_notes_write,
+            Source::AppleMusicWrite => super::mac_automation::yonder_apple_music_write,
+            #[cfg(target_os = "macos")]
+            Source::AppleMailWrite => super::mac_automation::yonder_apple_mail_write,
+            _ => return Err("unsupported_file".into()),
+        };
+        return super::writes::run(native, name, args, cancelled, expires_at_ms).await;
+    }
+    if source == Source::AppleAlarms {
+        #[cfg(target_os = "ios")]
+        return super::alarms::list(args).await;
+        #[cfg(not(target_os = "ios"))]
+        return Err("unsupported_file".into());
+    }
     let read = operation == Operation::Read;
     if source == Source::AppleNotes {
         #[cfg(target_os = "macos")]
@@ -228,13 +158,40 @@ async fn execute_source(
     let context = Box::into_raw(Box::new(sender)).cast();
     unsafe {
         match source {
+            Source::AppleMusic => {
+                super::mac_automation::yonder_apple_music_read(context, result_reply)
+            }
+            #[cfg(target_os = "macos")]
+            Source::AppleMail => super::mac_automation::yonder_apple_mail_execute(
+                read,
+                args.as_ptr(),
+                context,
+                result_reply,
+            ),
+            #[cfg(not(target_os = "macos"))]
+            Source::AppleMail => result_reply(context, 4, std::ptr::null(), 0),
+            Source::AppleReminders => super::reminders::yonder_apple_reminders_execute(
+                read,
+                args.as_ptr(),
+                context,
+                result_reply,
+            ),
             Source::AppleCalendar => {
                 yonder_apple_calendar_execute(read, args.as_ptr(), context, result_reply)
             }
             Source::ApplePhotos => {
                 yonder_apple_photos_execute(read, args.as_ptr(), context, result_reply)
             }
-            Source::AppleNotes | Source::AppleVoiceMemos | Source::AppleContacts => unreachable!(),
+            Source::AppleNotes
+            | Source::AppleVoiceMemos
+            | Source::AppleContacts
+            | Source::AppleContactsWrite
+            | Source::AppleRemindersWrite
+            | Source::AppleNotesWrite
+            | Source::AppleMusicWrite
+            | Source::AppleMailWrite
+            | Source::AppleAlarms
+            | Source::AppleAlarmsWrite => unreachable!(),
         }
     }
     receiver.recv().await.ok_or("read_failed")?
@@ -315,7 +272,7 @@ async fn export_source(
     }
 }
 
-fn expired(ms: u64) -> bool {
+pub(super) fn expired(ms: u64) -> bool {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(true, |now| now.as_millis() >= ms.into())
@@ -329,7 +286,7 @@ async fn perform<R: Runtime, T, Work, ResultFuture>(
     work: Work,
 ) -> Result<T, String>
 where
-    Work: FnOnce(Source, Operation, Value) -> ResultFuture,
+    Work: FnOnce(Source, Operation, Value, Arc<AtomicBool>, u64) -> ResultFuture,
     ResultFuture: std::future::Future<Output = Result<T, String>>,
 {
     let source = command.connector_id;
@@ -361,7 +318,18 @@ where
             .running
             .insert(id.clone(), (grant.connection_id, cancelled.clone()));
     }
-    let result = work(source, operation, command.args).await;
+    let mut args = command.args;
+    if matches!(source, Source::AppleAlarms | Source::AppleAlarmsWrite) {
+        args["_alarmAccount"] = Value::String(context.owner_id.clone());
+    }
+    let result = work(
+        source,
+        operation,
+        args,
+        cancelled.clone(),
+        command.expires_at_ms,
+    )
+    .await;
     let still_allowed = blocking(move || Ok(can_read(source))).await;
     let mut store = state.store.lock().map_err(|_| "read_failed")?;
     store.running.remove(&id);
@@ -391,9 +359,15 @@ pub(super) async fn execute_attachment<R: Runtime>(
 ) -> Result<Response, String> {
     // A picture and an audio file travel the same channel: a staged upload, then a receipt the
     // server binds to this command. macOS and iOS prompts both run the photo reader.
-    perform(app, context, command, true, export_source)
-        .await
-        .map(Response::new)
+    perform(
+        app,
+        context,
+        command,
+        true,
+        |source, operation, args, _, _| export_source(source, operation, args),
+    )
+    .await
+    .map(Response::new)
 }
 
 #[tauri::command]

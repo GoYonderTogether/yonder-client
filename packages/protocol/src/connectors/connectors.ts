@@ -183,6 +183,10 @@ export type ConnectorOperation =
 	| "asset_original"
 	| "file_preview";
 export interface ConnectorCommandArgs {
+	/** One-time AlarmKit alarm time, Unix milliseconds. */
+	atMs?: number;
+	/** Title shown on the Yonder alarm and the native confirmation. */
+	title?: string;
 	/** `search`: a file-name substring. `grep`: a regular expression (Rust `regex` syntax). Apple calendar: an event search term. */
 	query?: string;
 	/** `create`/`edit`: the whole new UTF-8 text of the file. */

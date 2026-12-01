@@ -1,6 +1,10 @@
 import { BRANDS, type BrandId, type BrandKind } from "@yonder/protocol";
 import { AppWindow, Globe, MessageCircle, Smartphone } from "lucide-react";
 import appleCalendar from "./apple-calendar.png";
+import appleMail from "./apple-mail.png";
+import appleMusic from "./apple-music.png";
+import appleReminders from "./apple-reminders.png";
+import appleContacts from "./apple-contacts.png";
 import appleMessages from "./apple-messages.png";
 import appleNotes from "./apple-notes.png";
 import applePhone from "./apple-phone.png";
@@ -24,6 +28,10 @@ const ICONS: Partial<Record<BrandId, string>> = {
 	feishu,
 	lark,
 	"apple-calendar": appleCalendar,
+	"apple-mail": appleMail,
+	"apple-music": appleMusic,
+	"apple-reminders": appleReminders,
+	"apple-contacts": appleContacts,
 	"apple-photos": applePhotos,
 	"apple-notes": appleNotes,
 	"apple-voice-memos": appleVoiceMemos,

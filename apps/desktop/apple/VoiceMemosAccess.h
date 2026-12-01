@@ -5,9 +5,14 @@
 static NSString * const VoiceMemosBookmarkKey = @"voiceMemosRecordingsBookmark";
 
 static NSURL *YonderVoiceMemosFolder() {
+#ifdef YONDER_VOICE_MEMOS_FIXTURE
+    extern NSURL *YonderFixtureRecordingsFolder();
+    return YonderFixtureRecordingsFolder();
+#else
     NSString *path = [NSHomeDirectory() stringByAppendingPathComponent:
         @"Library/Group Containers/group.com.apple.VoiceMemos.shared/Recordings"];
     return [NSURL fileURLWithPath:path isDirectory:YES];
+#endif
 }
 
 static bool IsVoiceMemosFolder(NSURL *url) {

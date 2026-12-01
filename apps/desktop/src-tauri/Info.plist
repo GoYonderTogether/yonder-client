@@ -5,11 +5,15 @@
     <key>NSAppDataUsageDescription</key>
     <string>Allow your Bot to read recordings when you use the Voice Memos connector / 允许你的 Bot 通过语音备忘录连接器读取录音</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>Read notes when you ask your Bot to use the Apple Notes connector / 按你的要求读取 Apple 备忘录</string>
+    <string>Use Notes, Music or Mail when you connect that app in Yonder / 在你接入后访问备忘录、音乐或邮件</string>
     <key>NSCalendarsUsageDescription</key>
     <string>Allow your Agent to read calendar events when you use the Calendar connector / 允许智能体通过日历连接器读取日程</string>
     <key>NSCalendarsFullAccessUsageDescription</key>
     <string>Allow your Agent to read calendar events when you use the Calendar connector / 允许智能体通过日历连接器读取日程</string>
+    <key>NSRemindersUsageDescription</key>
+    <string>Use authorized reminders on this device / 访问设备上授权的提醒事项</string>
+    <key>NSRemindersFullAccessUsageDescription</key>
+    <string>Use authorized reminders on this device / 访问设备上授权的提醒事项</string>
     <key>NSContactsUsageDescription</key>
     <string>Find and read contacts you share with the Apple Contacts connector / 通过 Apple 通讯录连接器查找和读取你授权的联系人</string>
     <key>NSPhotoLibraryUsageDescription</key>

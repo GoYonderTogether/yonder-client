@@ -53,10 +53,20 @@ export function appleResourcesSupported(): boolean {
 
 export function isAppleConnector(id: ConnectorId): id is AppleConnectorId {
 	return (
+		id === "apple-alarms" ||
+		id === "apple-alarms-write" ||
 		id === "apple-contacts" ||
+		id === "apple-contacts-write" ||
+		id === "apple-reminders" ||
+		id === "apple-reminders-write" ||
 		id === "apple-calendar" ||
 		id === "apple-photos" ||
 		id === "apple-notes" ||
+		id === "apple-notes-write" ||
+		id === "apple-mail" ||
+		id === "apple-mail-write" ||
+		id === "apple-music" ||
+		id === "apple-music-write" ||
 		id === "apple-voice-memos"
 	);
 }

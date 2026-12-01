@@ -20,6 +20,8 @@ static void capturePhoto(void *context, int32_t status, const void *bytes, size_
         [NSData dataWithBytes:frame + sizeof(encoded) length:length] options:0 error:nil];
     NSData *jpeg = [NSData dataWithBytes:frame + sizeof(encoded) + length length:size - sizeof(encoded) - length];
     UIImage *image = [UIImage imageWithData:jpeg];
+    NSString *path = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents/vision-fixture.jpg"];
+    result[@"saved"] = @([jpeg writeToFile:path atomically:YES]);
     result[@"mimeType"] = metadata[@"mimeType"];
     result[@"decodedWidth"] = @(image.size.width);
     result[@"decodedHeight"] = @(image.size.height);
@@ -47,7 +49,14 @@ static void testPhotos(NSMutableDictionary *output) {
     UIImage *fixture = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
         [UIColor.whiteColor setFill];
         [context fillRect:CGRectMake(0, 0, 800, 440)];
-        [@"YONDER ORCHARD 714" drawAtPoint:CGPointMake(55, 170) withAttributes:@{
+        UIBezierPath *triangle = [UIBezierPath bezierPath];
+        [triangle moveToPoint:CGPointMake(690, 255)];
+        [triangle addLineToPoint:CGPointMake(620, 390)];
+        [triangle addLineToPoint:CGPointMake(760, 390)];
+        [triangle closePath];
+        [[UIColor colorWithRed:0.58 green:0.16 blue:0.76 alpha:1] setFill];
+        [triangle fill];
+        [@"YONDER ORCHARD 714" drawAtPoint:CGPointMake(55, 110) withAttributes:@{
             NSFontAttributeName: [UIFont boldSystemFontOfSize:56], NSForegroundColorAttributeName: UIColor.blackColor}];
     }];
     __block NSString *identifier;
@@ -91,8 +100,37 @@ static void testPhotos(NSMutableDictionary *output) {
 @interface FixtureDelegate : UIResponder<UIApplicationDelegate>
 @end
 
+#ifdef YONDER_APPLE_MUSIC_FIXTURE
+extern "C" int32_t yonder_apple_music_status(bool, bool);
+extern "C" void yonder_apple_music_read(void *, YonderAppleReply);
+#endif
+
+static void writeOutput(NSDictionary *output) {
+    NSString *path = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents/acceptance.json"];
+    [[NSJSONSerialization dataWithJSONObject:output options:0 error:nil] writeToFile:path atomically:YES];
+}
+
+#ifdef YONDER_APPLE_ACTION_FIXTURE
+extern NSDictionary *YonderRunActionFixture();
+#endif
+
 @implementation FixtureDelegate
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options {
+#ifdef YONDER_APPLE_MUSIC_FIXTURE
+    NSMutableDictionary *output = [@{@"permission": @(yonder_apple_music_status(false, false))} mutableCopy];
+    yonder_apple_music_read((__bridge_retained void *)output, [](void *context, int32_t status, const void *, size_t) {
+        NSMutableDictionary *result = (__bridge_transfer NSMutableDictionary *)context;
+        result[@"read"] = @(status);
+        writeOutput(result);
+    });
+    return YES;
+#elif defined(YONDER_APPLE_ACTION_FIXTURE)
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSDictionary *output = YonderRunActionFixture();
+        writeOutput(output);
+    });
+    return YES;
+#else
     NSMutableDictionary *output = [NSMutableDictionary dictionary];
     output[@"permission"] = @(yonder_apple_contacts_status());
     if (yonder_apple_contacts_status() == AppleGranted) {
@@ -127,10 +165,10 @@ static void testPhotos(NSMutableDictionary *output) {
     }
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         testPhotos(output);
-        NSString *path = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents/acceptance.json"];
-        [[NSJSONSerialization dataWithJSONObject:output options:0 error:nil] writeToFile:path atomically:YES];
+        writeOutput(output);
     });
     return YES;
+#endif
 }
 @end
 

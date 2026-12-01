@@ -188,6 +188,46 @@ export const connectorMessagesEn = {
 			"Your Bot can find names and organizations and read phone numbers and email addresses from the selected device.",
 		trial: "Find a contact by name using Apple Contacts on “{{device}}”.",
 	},
+	appleContactsWrite: {
+		name: "Edit Apple Contacts",
+		description: "Create contacts, update names or organizations, and change phone labels.",
+		scope: "Every change displays its exact details for confirmation on the device.",
+	},
+	appleAlarms: { name: "Yonder alarms", description: "Read the Yonder alarms set on this iPhone or iPad." },
+	appleAlarmsWrite: {
+		name: "Set Yonder alarms",
+		description: "Schedule and cancel alarms you confirm on this iPhone or iPad.",
+	},
+	appleReminders: {
+		name: "Apple Reminders",
+		description: "Find and read reminders.",
+	},
+	appleRemindersWrite: {
+		name: "Edit Apple Reminders",
+		description: "Create and update reminders, including completion.",
+		scope: "Every change requires confirmation on the device.",
+	},
+	appleNotesWrite: {
+		name: "Edit Apple Notes",
+		description: "Create a plain-text note or append to a supported note.",
+		scope: "You confirm the exact text in Yonder on that Mac.",
+	},
+	appleMail: {
+		name: "Apple Mail",
+		description: "Find inbox messages by subject or sender and read them.",
+	},
+	appleMailWrite: {
+		name: "Mark Apple Mail",
+		description: "Change the read state or flag after confirmation on the Mac.",
+	},
+	appleMusic: {
+		name: "Apple Music",
+		description: "Read the current track and position on the device.",
+	},
+	appleMusicWrite: {
+		name: "Control Apple Music",
+		description: "Play, pause, or seek the current track after confirmation on the device.",
+	},
 	appleVoiceMemos: {
 		restoreHint: "Check macOS access to resume using Voice Memos on this Mac.",
 		restore: "Check access",

@@ -70,6 +70,30 @@ export const BRANDS = [
 		aliases: ["备忘录", "Notes", "Apple Notes"],
 	},
 	{
+		id: "apple-contacts",
+		name: { zh: "通讯录", en: "Contacts" },
+		kind: "app",
+		aliases: ["通讯录", "Contacts", "Apple Contacts"],
+	},
+	{
+		id: "apple-reminders",
+		name: { zh: "提醒事项", en: "Reminders" },
+		kind: "app",
+		aliases: ["提醒事项", "Reminders", "Apple Reminders"],
+	},
+	{
+		id: "apple-music",
+		name: { zh: "音乐", en: "Music" },
+		kind: "app",
+		aliases: ["音乐", "Music", "Apple Music"],
+	},
+	{
+		id: "apple-mail",
+		name: { zh: "邮件", en: "Mail" },
+		kind: "app",
+		aliases: ["邮件", "Mail", "Apple Mail"],
+	},
+	{
 		id: "apple-voice-memos",
 		name: { zh: "语音备忘录", en: "Voice Memos" },
 		kind: "app",

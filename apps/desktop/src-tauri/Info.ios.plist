@@ -2,10 +2,18 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>NSAlarmKitUsageDescription</key>
+    <string>Yonder schedules alarms you approve on this device. Yonder 只在本机设置你确认的闹钟。</string>
     <key>NSCameraUsageDescription</key>
     <string>Scan QR codes or take photos in chats and recordings / 扫描二维码，或在聊天和录音中拍照</string>
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>Use your current location or set a place reminder, only when you ask / 仅在你主动操作时获取当前位置或设置地点提醒</string>
+    <key>NSRemindersUsageDescription</key>
+    <string>Use authorized reminders on this device / 访问设备上授权的提醒事项</string>
+    <key>NSRemindersFullAccessUsageDescription</key>
+    <string>Use authorized reminders on this device / 访问设备上授权的提醒事项</string>
+    <key>NSAppleMusicUsageDescription</key>
+    <string>Read and control the currently selected track when you connect Apple Music / 接入后查看和控制 Apple 音乐的当前曲目</string>
     <key>NSContactsUsageDescription</key>
     <string>Find and read contacts you share with the Apple Contacts connector / 通过 Apple 通讯录连接器查找和读取你授权的联系人</string>
     <key>NSPhotoLibraryUsageDescription</key>

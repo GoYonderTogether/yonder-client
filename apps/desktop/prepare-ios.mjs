@@ -103,14 +103,19 @@ function applyExportCompliance() {
 
 function applyAppleFrameworks() {
 	const project = readFileSync(projectFile, "utf8");
-	const frameworks = ["UserNotifications", "EventKit", "Photos", "Vision", "CoreLocation"];
-	const flags = frameworks.map((framework) => `"-framework", "${framework}"`).join(", ");
+	const frameworks = [
+		...["UserNotifications", "EventKit", "Photos", "Vision", "CoreLocation", "MediaPlayer"].map((name) => ["-framework", name]),
+		// AlarmKit is available from iOS 26. The app still launches on older versions.
+		["-weak_framework", "AlarmKit"],
+	];
+	const linkFlags = (entries) => entries.map(([flag, name]) => `"${flag}", "${name}"`).join(", ");
+	const flags = linkFlags(frameworks);
 	const linked = project.includes('"UserNotifications"')
 		? project.replace(/OTHER_LDFLAGS = \((.*)\);/g, (setting, existing) => {
 				if (!existing.includes('"UserNotifications"')) return setting;
-				const missing = frameworks.filter((framework) => !existing.includes(`"${framework}"`));
+				const missing = frameworks.filter(([, framework]) => !existing.includes(`"${framework}"`));
 				if (!missing.length) return setting;
-				return `OTHER_LDFLAGS = (${existing}, ${missing.map((name) => `"-framework", "${name}"`).join(", ")});`;
+				return `OTHER_LDFLAGS = (${existing}, ${linkFlags(missing)});`;
 			})
 		: project.replace(
 				/^([\t ]*)CODE_SIGN_ENTITLEMENTS =/gm,

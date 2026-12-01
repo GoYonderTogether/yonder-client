@@ -52,10 +52,10 @@ export function connectorEndpoints(client: ApiClient) {
 			return client.request(`/v1/connector-requests/${encodeURIComponent(id)}/devices`);
 		},
 		connectorCatalog(apple = false): Promise<ConnectorCatalogResponse> {
-			return client.request(apple ? "/v1/connectors/catalog?apple=2&appleContacts=1" : "/v1/connectors/catalog");
+			return client.request(connectorUrl("/v1/connectors/catalog", apple));
 		},
 		connectors(apple = false): Promise<ConnectorListResponse> {
-			return client.request(apple ? "/v1/connectors?apple=2&appleContacts=1" : "/v1/connectors");
+			return client.request(connectorUrl("/v1/connectors", apple));
 		},
 		createConnector(body: CreateConnectorRequest): Promise<ConnectorInstance> {
 			return client.request("/v1/connectors", { body });
@@ -117,4 +117,17 @@ export function connectorEndpoints(client: ApiClient) {
 			return client.request(`/v1/connector-commands/${encodeURIComponent(commandId)}/result`, { body });
 		},
 	};
+}
+
+function connectorUrl(path: string, apple: boolean): string {
+	const query = new URLSearchParams();
+	if (apple) {
+		query.set("apple", "2");
+		query.set("appleContacts", "1");
+		query.set("appleContactActions", "1");
+		query.set("appleReminders", "1");
+		query.set("appleNotesWrite", "1");
+		query.set("appleMacApps", "1");
+	}
+	return query.size ? `${path}?${query}` : path;
 }

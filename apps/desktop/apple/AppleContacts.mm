@@ -1,5 +1,4 @@
-#import "AppleResourceBridge.h"
-#import <Contacts/Contacts.h>
+#import "AppleContactFields.h"
 
 extern "C" int32_t yonder_apple_contacts_status() {
     switch ([CNContactStore authorizationStatusForEntityType:CNEntityTypeContacts]) {
@@ -17,26 +16,11 @@ extern "C" int32_t yonder_apple_contacts_status() {
 extern "C" void yonder_apple_contacts_request(void *context, YonderApplePermissionReply reply) {
     dispatch_async(dispatch_get_main_queue(), ^{
         CNContactStore *store = [CNContactStore new];
-        [store requestAccessForEntityType:CNEntityTypeContacts completionHandler:^(BOOL granted, NSError *error) {
+        [store requestAccessForEntityType:CNEntityTypeContacts completionHandler:^(BOOL, NSError *) {
+            (void)store;
             reply(context, yonder_apple_contacts_status());
         }];
     });
-}
-
-static NSDictionary *summary(CNContact *contact) {
-    return @{
-        @"id": contact.identifier,
-        @"name": YonderText([CNContactFormatter stringFromContact:contact style:CNContactFormatterStyleFullName], 200),
-        @"organization": YonderText(contact.organizationName, 200),
-    };
-}
-
-static int32_t contactError(NSError *error) {
-    if ([error.domain isEqualToString:CNErrorDomain]) {
-        if (error.code == CNErrorCodeAuthorizationDenied) return ApplePermissionDenied;
-        if (error.code == CNErrorCodeRecordDoesNotExist) return AppleNotFound;
-    }
-    return AppleReadFailed;
 }
 
 extern "C" void yonder_apple_contacts_execute(bool read, const char *arguments, void *context, YonderAppleReply reply) {
@@ -50,14 +34,12 @@ extern "C" void yonder_apple_contacts_execute(bool read, const char *arguments, 
             return;
         }
         CNContactStore *store = [CNContactStore new];
-        NSArray *keys = @[[CNContactFormatter descriptorForRequiredKeysForStyle:CNContactFormatterStyleFullName],
-                          CNContactIdentifierKey, CNContactOrganizationNameKey];
+        NSArray *keys = YonderContactKeys(read);
         NSError *error = nil;
         if (read) {
-            keys = [keys arrayByAddingObjectsFromArray:@[CNContactPhoneNumbersKey, CNContactEmailAddressesKey]];
             CNContact *contact = [store unifiedContactWithIdentifier:args[@"id"] keysToFetch:keys error:&error];
-            if (!contact) { reply(context, contactError(error), nullptr, 0); return; }
-            NSMutableDictionary *result = [summary(contact) mutableCopy];
+            if (!contact) { reply(context, YonderContactError(error), nullptr, 0); return; }
+            NSMutableDictionary *result = [YonderContactSummary(contact) mutableCopy];
             NSMutableArray *phones = [NSMutableArray array];
             NSMutableArray *emails = [NSMutableArray array];
             for (CNLabeledValue<CNPhoneNumber *> *phone in contact.phoneNumbers) {
@@ -68,6 +50,7 @@ extern "C" void yonder_apple_contacts_execute(bool read, const char *arguments, 
                 if (emails.count == 20) break;
                 [emails addObject:YonderText(email.value, 320)];
             }
+            result[@"version"] = YonderContactVersion(contact);
             result[@"phones"] = phones;
             result[@"emails"] = emails;
             result[@"truncated"] = @(contact.phoneNumbers.count > phones.count || contact.emailAddresses.count > emails.count);
@@ -84,9 +67,9 @@ extern "C" void yonder_apple_contacts_execute(bool read, const char *arguments, 
         BOOL success = [store enumerateContactsWithFetchRequest:request error:&error usingBlock:^(CNContact *contact, BOOL *stop) {
             if (skip > 0) { skip--; return; }
             if (contacts.count == limit) { more = true; *stop = YES; return; }
-            [contacts addObject:summary(contact)];
+            [contacts addObject:YonderContactSummary(contact)];
         }];
-        if (!success) { reply(context, contactError(error), nullptr, 0); return; }
+        if (!success) { reply(context, YonderContactError(error), nullptr, 0); return; }
         YonderReplyJSON(context, reply, @{@"kind": @"apple_contacts_list", @"contacts": contacts, @"more": @(more)});
     }
 }
