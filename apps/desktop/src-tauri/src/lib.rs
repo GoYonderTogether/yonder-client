@@ -269,6 +269,8 @@ pub fn run() {
             #[cfg(any(target_os = "macos", windows))]
             external_preview::open_external_preview_in_browser,
             #[cfg(any(target_os = "macos", windows))]
+            external_preview::standalone::open_external_preview_window,
+            #[cfg(any(target_os = "macos", windows))]
             task_browser_commands::task_browser_execute,
             #[cfg(any(target_os = "macos", windows))]
             task_browser_commands::task_browser_cancel,

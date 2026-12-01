@@ -1,5 +1,6 @@
 import { Button, cn, IconButton } from "@yonder/ui-components";
-import { ChevronLeft, Ellipsis, PanelLeft } from "lucide-react";
+import { ICON_SIZE } from "@yonder/ui-tokens";
+import { ChevronLeft, PanelLeft, PanelRight } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -219,7 +220,7 @@ function AppShellBody({
 					);
 				}}
 			>
-				<Ellipsis size={20} aria-hidden="true" />
+				<PanelRight size={ICON_SIZE.sm} aria-hidden="true" />
 				{side.tabs.length > 1 ? <span className="text-micro font-medium tabular-nums">{side.tabs.length}</span> : null}
 			</Button>
 		) : null;

@@ -155,29 +155,22 @@ test("desktop links preview in the detail pane and an unmatched file or URL drop
 	await expect(link).toBeVisible();
 	await page.screenshot({ path: testInfo.outputPath("external-preview-sidebar.png"), animations: "disabled" });
 
-	await pane.getByRole("button", { name: "Expand web preview" }).click();
-	const dialog = page.getByRole("dialog", { name: "example.org" });
-	await expect(dialog.getByText("This webpage couldn’t be loaded.")).toBeVisible();
-	await page.screenshot({ path: testInfo.outputPath("external-preview-expanded.png"), animations: "disabled" });
-	await dialog.getByRole("button", { name: "Try again" }).click();
+	await pane.getByRole("button", { name: "Try again" }).click();
 	await expect.poll(currentBounds).toMatchObject({ width: expect.any(Number), height: expect.any(Number) });
-	const expandedBounds = await currentBounds();
-	const redirectedDialog = page.getByRole("dialog", { name: "www.example.org" });
-	await redirectedDialog.getByRole("button", { name: "More", exact: true }).click();
-	const menu = redirectedDialog.getByRole("menu");
+	await pane.getByRole("button", { name: "Open webpage in a separate window" }).click();
+	await expect
+		.poll(() => commands("open_external_preview_window"))
+		.toEqual([{ command: "open_external_preview_window", url: redirected }]);
+	await expect(page.getByRole("dialog")).toHaveCount(0);
+	await expect(pane).toBeVisible();
+	await pane.getByRole("button", { name: "More", exact: true }).click();
+	const menu = pane.getByRole("menu");
 	await expect(menu.getByRole("menuitem")).toHaveCount(2);
 	await expect(menu.getByRole("menuitem", { name: "Use signed-in Chrome (unavailable)" })).toBeDisabled();
 	await menu.getByRole("menuitem", { name: "Open in default browser" }).click();
 	await expect
 		.poll(() => commands("open_external_preview_in_browser"))
 		.toEqual([{ command: "open_external_preview_in_browser", url: redirected }]);
-	await redirectedDialog.getByRole("button", { name: "Close" }).click();
-	await expect
-		.poll(async () => {
-			const bounds = await currentBounds();
-			return Boolean(bounds && expandedBounds && bounds.width < expandedBounds.width);
-		})
-		.toBe(true);
 	await expect(pane.getByRole("textbox", { name: "Web address" })).toHaveValue(redirected);
 	await pane.getByRole("button", { name: "Collapse details" }).click();
 	await expect.poll(currentBounds).toBeNull();

@@ -1,6 +1,6 @@
 import { cn, IconButton } from "@yonder/ui-components";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { ChevronDown, ChevronLeft, Icon, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, PanelRight, X } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
@@ -282,11 +282,7 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 						size="sm"
 						onClick={side.onCollapse}
 					>
-						<Icon
-							iconNode={[["path", { d: "M12 6h6v6M6 12v6h6", key: "corners" }]]}
-							size={ICON_SIZE.sm}
-							aria-hidden="true"
-						/>
+						<PanelRight size={ICON_SIZE.sm} aria-hidden="true" />
 					</IconButton>
 					<span
 						aria-hidden="true"

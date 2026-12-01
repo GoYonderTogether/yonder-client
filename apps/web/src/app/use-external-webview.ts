@@ -7,12 +7,7 @@ type NativeStatus = { requestId: number; url: string; status: LoadStatus };
 const LOAD_TIMEOUT = 20_000;
 let nextRequestId = Date.now() * 1000;
 
-export function useExternalWebview(
-	inlineSlot: RefObject<HTMLElement | null>,
-	dialogSlot: RefObject<HTMLElement | null>,
-	url: string,
-	attempt: number,
-) {
+export function useExternalWebview(inlineSlot: RefObject<HTMLElement | null>, url: string, attempt: number) {
 	const [view, setView] = useState<{ attempt: number; source: string; url: string; status: LoadStatus }>();
 	useEffect(() => {
 		const requestId = ++nextRequestId;
@@ -35,7 +30,7 @@ export function useExternalWebview(
 			setView({ attempt, source: url, url: destination, status: next });
 			boundsWatch.schedule();
 		};
-		const boundsWatch = watchBrowserBounds(() => dialogSlot.current ?? inlineSlot.current, reconcile);
+		const boundsWatch = watchBrowserBounds(() => inlineSlot.current, reconcile);
 		function position(bounds: BrowserBounds | null) {
 			if (!invoke || positioning) return;
 			const current = JSON.stringify(bounds);
@@ -95,6 +90,6 @@ export function useExternalWebview(
 			unlisten?.();
 			if (created) void close();
 		};
-	}, [inlineSlot, dialogSlot, url, attempt]);
+	}, [inlineSlot, url, attempt]);
 	return view?.attempt === attempt && view.source === url ? view : { url, status: "loading" as const };
 }

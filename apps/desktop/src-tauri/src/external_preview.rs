@@ -11,6 +11,9 @@ use wry::{
     Rect, WebContext, WebView, WebViewBuilder,
 };
 
+#[path = "external_preview_window.rs"]
+pub(crate) mod standalone;
+
 const MAIN: &str = "main";
 const OPEN_EVENT: &str = "desktop:external-url";
 const STATUS_EVENT: &str = "desktop:external-preview-status";
