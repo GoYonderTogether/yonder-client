@@ -335,6 +335,35 @@ test("grouping preserves streaming placeholders, quiet queued messages and failu
 	expect(onRetry).toHaveBeenCalledExactlyOnceWith("original");
 });
 
+test("only shows a group Bot's live run under my request and removes it when settled", () => {
+	const request = (id: string, senderId: string, status: NonNullable<CachedMessage["run"]>["status"]) =>
+		message(id, senderId, {
+			run: { id: `run-${id}`, conversationId: conversation.id, messageId: id, userMessageId: id, status },
+		});
+	const other = request("other", "alice", "running");
+	const ordinary = message("ordinary", "self", { body: "@真实成员甲 你可以吗？" });
+	const items = (status: NonNullable<CachedMessage["run"]>["status"]) => [
+		request("mine", "self", status),
+		ordinary,
+		other,
+	];
+	const { container, rerender, queryByRole, getByRole } = render(view(items("queued")));
+	const status = () => container.querySelector('[data-message-id="mine"] [role="status"]');
+	expect(status()?.textContent).toBe("等待 Bot 回复…");
+	expect(getByRole("status")).toBe(status());
+	rerender(view(items("running")));
+	expect(status()?.textContent).toBe("Bot 正在处理…");
+	rerender(view(items("running"), { disconnected: true }));
+	expect(status()?.textContent).toBe("回复状态待确认。");
+	for (const ended of ["completed", "failed", "cancelled"] as const) {
+		rerender(view(items(ended)));
+		expect(queryByRole("status")).toBeNull();
+		if (ended === "failed") expect(getByRole("alert")).toHaveTextContent("这次没有回复");
+	}
+	rerender(view(items("running"), { conversation: { ...conversation, kind: "direct" } }));
+	expect(queryByRole("status")).toBeNull();
+});
+
 test("missing group members use existing person or Bot profiles and a localized unknown sender", () => {
 	const { container } = render(
 		view([message("1", "self"), message("2", "bot", { senderKind: "bot" }), message("3", "absent")], {

@@ -45,7 +45,7 @@ export function ConversationMessages({
 	messageActions,
 	onJumpToQuote,
 	...actions
-}: Omit<MessageEntryProps, "message" | "self" | "optionReply" | "menuRows" | "onMenu"> & {
+}: Omit<MessageEntryProps, "message" | "self" | "showGroupBotStatus" | "optionReply" | "menuRows" | "onMenu"> & {
 	items: CachedMessage[];
 	hasFullHistory: boolean;
 	conversation: Conversation;
@@ -241,6 +241,7 @@ export function ConversationMessages({
 					message={message}
 					self={self}
 					{...actions}
+					showGroupBotStatus={conversation.kind === "group" && self}
 					personId={person?.id}
 					deviceFiles={deviceFiles}
 					onChooseOption={message.id === optionCards.openId ? actions.onChooseOption : undefined}
