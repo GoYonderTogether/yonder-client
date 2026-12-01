@@ -18,7 +18,7 @@ if (process.argv.includes("--check")) {
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const serverRoot = resolve(
-	process.env.YONDER_GROUP_PREVIEW_SERVER ?? join(dirname(root.replace(/\/$/, "")), "group-redesign-1201"),
+	process.env.YONDER_GROUP_PREVIEW_SERVER ?? join(dirname(root.replace(/\/$/, "")), "group-chat-replay-server"),
 );
 const stateDir = join(root, ".data/group-chat-preview");
 const database = new URL("postgresql://127.0.0.1:5432/yonder_group_preview_20261202");
