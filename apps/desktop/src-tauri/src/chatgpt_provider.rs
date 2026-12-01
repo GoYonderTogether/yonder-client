@@ -6,8 +6,6 @@ use crate::{
     },
     device_model::{Context, DeviceModelState},
 };
-use serde::Serialize;
-use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{
     future::{poll_fn, Future},
@@ -40,7 +38,7 @@ fn validate_details(name: &mut String, note: &mut Option<String>) -> Result<(), 
     Ok(())
 }
 
-async fn race<T>(interrupt: impl Future, work: impl Future<Output = T>) -> Option<T> {
+pub(crate) async fn race<T>(interrupt: impl Future, work: impl Future<Output = T>) -> Option<T> {
     let mut interrupt = pin!(interrupt);
     let mut work = pin!(work);
     poll_fn(|cx| {
@@ -275,14 +273,14 @@ pub fn chatgpt_provider_open_usage(
         .map_err(|_| "browser_unavailable")
 }
 
-async fn access(
+pub(crate) async fn access(
     device: &DeviceModelState,
     state: &ProviderState,
     store: &Storage<'_>,
     context: &Context,
     generation: u64,
     account_id: &str,
-    model: Option<&str>,
+    selection: Option<(&str, Option<&str>)>,
 ) -> Result<String, Error> {
     let _mutation = state.mutations.lock().await;
     let _disk = store.lock()?;
@@ -291,8 +289,20 @@ async fn access(
     if matches!(account.status, Status::NeedsReauth) {
         return Err("needs_reauth");
     }
-    if model.is_some_and(|model| !account.models.iter().any(|item| item.id == model)) {
-        return Err("model_unavailable");
+    if let Some((model, effort)) = selection {
+        let selected = account
+            .models
+            .iter()
+            .find(|item| item.id == model)
+            .ok_or("model_unavailable")?;
+        if effort.is_some_and(|effort| {
+            !selected
+                .efforts
+                .as_ref()
+                .is_some_and(|values| values.iter().any(|value| value == effort))
+        }) {
+            return Err("effort_unavailable");
+        }
     }
     let now = oauth::unix_now();
     if account.credentials.refresh_due(now) {
@@ -319,7 +329,7 @@ async fn access(
     Ok(account.credentials.access_token.clone())
 }
 
-fn status_for<T>(result: &Result<T, Error>) -> Option<Status> {
+pub(crate) fn status_for<T>(result: &Result<T, Error>) -> Option<Status> {
     match result {
         Ok(_) => Some(Status::Connected),
         Err("needs_reauth") => Some(Status::NeedsReauth),
@@ -372,64 +382,5 @@ pub async fn chatgpt_provider_models(
             }
         }
         result.map(|_| provider.into())
-    })
-}
-
-#[derive(Serialize)]
-pub struct TestResult {
-    text: String,
-}
-
-#[tauri::command]
-pub async fn chatgpt_provider_test(
-    window: WebviewWindow,
-    app: AppHandle,
-    device: State<'_, DeviceModelState>,
-    state: State<'_, ProviderState>,
-    context: Context,
-    account_id: String,
-    model: String,
-) -> Result<TestResult, Error> {
-    let (generation, mut logout) = device.watch_scope(&window, &context)?;
-    let store = Storage::new(&app, &context)?;
-    let token = access(
-        &device,
-        &state,
-        &store,
-        &context,
-        generation,
-        &account_id,
-        Some(&model),
-    )
-    .await?;
-    let input = [json!({"role": "user", "content": "Reply with exactly: OK"})];
-    let mut text = String::new();
-    let result = race(
-        logout.changed(),
-        http::stream(&token, &model, &input, |delta| {
-            device.in_scope(&context, generation, || {
-                text.push_str(delta);
-                Ok(())
-            })
-        }),
-    )
-    .await
-    .ok_or("device_unavailable")?
-    .and_then(|_| http::verified_text(text, &token));
-    if let Some(status) = status_for(&result) {
-        let _mutation = state.mutations.lock().await;
-        let _disk = store.lock()?;
-        device.in_scope(&context, generation, || {
-            let mut provider = required(store.read()?)?;
-            let account = provider.account_mut(&account_id)?;
-            if account.credentials.access_token == token {
-                account.status = status;
-                store.write(&provider)?;
-            }
-            Ok(())
-        })?;
-    }
-    device.in_scope(&context, generation, || {
-        result.map(|text| TestResult { text })
     })
 }

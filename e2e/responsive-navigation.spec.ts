@@ -422,7 +422,7 @@ test("desktop task sections use compact capsules below the title row", async ({ 
 
 test("settings keep the active form across desktop resize and guard outside clicks", async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 844 });
-	await page.goto("/me/models");
+	await page.goto("/me/models/suppliers");
 	await page.getByRole("button", { name: "Add provider", exact: true }).click();
 	await page.getByRole("button", { name: "Custom provider", exact: true }).click();
 	const name = page.getByRole("textbox", { name: "Name", exact: true });
@@ -444,7 +444,7 @@ test("settings keep the active form across desktop resize and guard outside clic
 	await discard.getByRole("button", { name: "Cancel", exact: true }).click();
 	await expect(discard).toHaveCount(0);
 	await expect(backdrop).toHaveCount(1);
-	await expect(page).toHaveURL(/\/me\/models\/add$/);
+	await expect(page).toHaveURL(/\/me\/models\/suppliers\/add$/);
 	await expect(settings).toBeVisible();
 	await expect(name).toHaveValue("Unsent provider");
 	await backdrop.click({ position: { x: 5, y: 100 } });

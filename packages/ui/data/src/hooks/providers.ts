@@ -3,12 +3,15 @@ import type { DiscoverModelsRequest, SaveProviderRequest } from "@yonder/protoco
 import { keys } from "../query/keys.ts";
 import { useApi } from "../query/provider.tsx";
 
-export function useProviders(options: { enabled?: boolean } = {}) {
+export function useProviders(options: { enabled?: boolean; liveDevices?: boolean } = {}) {
 	const api = useApi();
 	return useQuery({
 		queryKey: keys.providers(),
 		queryFn: () => api.providers(),
-		staleTime: 60_000,
+		staleTime: options.liveDevices ? 15_000 : 60_000,
+		refetchOnMount: options.liveDevices ? "always" : true,
+		refetchInterval: (query) =>
+			options.liveDevices && query.state.data?.items.some((provider) => provider.origin === "device") ? 15_000 : false,
 		enabled: options.enabled ?? true,
 	});
 }
@@ -40,15 +43,14 @@ export function useProviderActions() {
 			return result;
 		},
 		remove: useMutation({ mutationFn: (id: string) => api.deleteProvider(id), onSuccess: refresh }),
-		setDefault: useMutation({ mutationFn: (id: string) => api.setDefaultProvider(id), onSuccess: refresh }),
-		// Choosing a model inside one provider: remember it on the provider, then make that provider
-		// the account's answer. The model goes first so the default never points at the old one.
-		chooseProviderModel: useMutation({
-			mutationFn: async ({ id, model }: { id: string; model: string }) => {
-				await api.updateProviderDefaultModel(id, model);
-				await api.setDefaultProvider(id);
-			},
-			onSuccess: refresh,
+		setDefault: useMutation({
+			mutationFn: (id: string) => api.setDefaultProvider(id),
+			onSuccess: () =>
+				Promise.all([
+					refresh(),
+					client.invalidateQueries({ queryKey: keys.scenes() }),
+					client.invalidateQueries({ queryKey: keys.taskSessionModels() }),
+				]),
 		}),
 		test: useMutation({ mutationFn: ({ id, model }: { id: string; model?: string }) => api.testProvider(id, model) }),
 	};

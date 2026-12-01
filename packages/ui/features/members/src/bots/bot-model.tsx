@@ -1,54 +1,101 @@
-import type { Member } from "@yonder/protocol";
-import { ListGroup, ListOption } from "@yonder/ui-components";
-import { modelChoices, useProviders, useUpdateBot } from "@yonder/ui-data";
+import type { Member, UpdateBotRequest } from "@yonder/protocol";
+import { ListGroup, ListRow, ModelChoiceList, ModelEffortField } from "@yonder/ui-components";
+import { findModelChoice, type ModelChoice, modelChoices, useProviders, useUpdateBot } from "@yonder/ui-data";
 import { useTranslation } from "react-i18next";
 
-/**
- * Which model one Bot answers with. 「跟随主模型」 is the first choice and the default: clearing a
- * Bot's own choice is how it returns to the account's main model. Picking a row saves at once.
- */
-export function BotModelPage({ bot }: { bot: Member }) {
+export type BotModelSubpage = "default" | "allowed";
+
+export function BotModelPage({
+	bot,
+	page,
+	onOpenPage,
+	localModels = [],
+}: {
+	bot: Member;
+	page?: BotModelSubpage | undefined;
+	onOpenPage?: ((page: BotModelSubpage) => void) | undefined;
+	localModels?: readonly ModelChoice[] | undefined;
+}) {
 	const { t } = useTranslation();
-	const providers = useProviders();
+	const providers = useProviders({ liveDevices: Boolean(page) });
 	const update = useUpdateBot();
 	const choices = modelChoices(providers.data);
-	const chosen = bot.modelChoice ?? null;
-	// A choice the Bot names that is no longer listed (deleted, disabled) reads as following the default,
-	// because that is what the server does with it.
-	const effective = chosen && choices.some((choice) => choice.id === chosen && choice.usable) ? chosen : null;
-	const pick = (choice: string | null) => update.mutate({ id: bot.id, modelChoice: choice });
-	return (
-		<ListGroup
-			footer={
-				update.isError ? (
-					<span role="alert" className="text-[var(--color-danger)]">
-						{t("models.saveFailed")}
-					</span>
-				) : update.isSuccess && !update.isPending ? (
-					<span role="status">{t("models.saved")}</span>
-				) : undefined
-			}
-		>
-			<ListOption
-				name={`bot-model-${bot.id}`}
-				value=""
-				title={t("models.followDefault")}
-				checked={effective === null}
-				disabled={update.isPending}
-				onSelect={() => pick(null)}
+	const chosen = findModelChoice(choices, bot.modelChoice);
+	const allowed = bot.allowedModelChoices?.map((id) => findModelChoice(choices, id)?.id ?? id);
+	const selectedValues = allowed ?? choices.map((choice) => choice.id);
+	const footer =
+		update.isError || providers.isError ? (
+			<span role="alert" className="text-[var(--color-danger)]">
+				{t(providers.isError ? "app.loadFailed" : "models.modelSaveFailed")}
+			</span>
+		) : update.isSuccess && !update.isPending ? (
+			<span role="status">{t("models.saved")}</span>
+		) : providers.isLoading ? (
+			<span role="status">{t("app.loading")}</span>
+		) : undefined;
+	const save = (input: UpdateBotRequest) => update.mutate({ id: bot.id, ...input });
+	if (page === "allowed") {
+		const toggle = (id: string, checked: boolean) => {
+			const next = new Set(selectedValues);
+			if (checked) next.add(id);
+			else next.delete(id);
+			if (!next.size) return;
+			const every = choices.every((choice) => next.has(choice.id));
+			const clearsDefault = chosen && !next.has(chosen.id);
+			save({
+				allowedModelChoices: every ? null : [...next],
+				...(clearsDefault ? { modelChoice: null, modelEffort: null } : {}),
+			});
+		};
+		return (
+			<ModelChoiceList
+				name={`bot-allowed-${bot.id}`}
+				multiple
+				selectedValues={selectedValues}
+				choices={[...choices, ...localModels]}
+				busy={update.isPending}
+				footer={footer}
+				onToggle={toggle}
 			/>
-			{choices.map((choice) => (
-				<ListOption
-					key={choice.id}
+		);
+	}
+	if (page === "default") {
+		const eligible = choices.filter((choice) => !allowed || allowed.includes(choice.id));
+		return (
+			<div className="flex flex-col gap-[var(--spacing-4)]">
+				<ModelChoiceList
 					name={`bot-model-${bot.id}`}
-					value={choice.id}
-					title={choice.name}
-					subtitle={choice.deviceName ? t("models.viaDevice", { device: choice.deviceName }) : undefined}
-					checked={effective === choice.id}
-					disabled={!choice.usable || update.isPending}
-					onSelect={() => pick(choice.id)}
+					followValue=""
+					followTitle={t("models.botModelFollowScene")}
+					choices={[...eligible, ...localModels]}
+					value={chosen && eligible.includes(chosen) ? chosen.id : ""}
+					busy={update.isPending}
+					footer={footer}
+					onSelect={(id) => save({ modelChoice: id || null, modelEffort: null })}
 				/>
-			))}
+				<ModelEffortField
+					efforts={chosen && eligible.includes(chosen) ? chosen.efforts : undefined}
+					value={bot.modelEffort ?? null}
+					disabled={update.isPending || !chosen?.usable}
+					onChange={(modelEffort) => save({ modelEffort })}
+				/>
+			</div>
+		);
+	}
+	return (
+		<ListGroup>
+			<ListRow
+				title={t("models.botModelDefault")}
+				trailing={chosen?.name ?? t("models.botModelFollowScene")}
+				chevron
+				onClick={() => onOpenPage?.("default")}
+			/>
+			<ListRow
+				title={t("models.botModelAllowed")}
+				trailing={allowed ? t("models.modelCount", { count: allowed.length }) : t("models.botModelAll")}
+				chevron
+				onClick={() => onOpenPage?.("allowed")}
+			/>
 		</ListGroup>
 	);
 }

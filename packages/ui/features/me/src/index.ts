@@ -3,6 +3,7 @@
  * section as a page. Sections whose features come later show honest empty states.
  */
 
+export { ModelChoiceList, ModelEffortField } from "@yonder/ui-components";
 export {
 	ChannelDirectory,
 	ChannelsSection,
@@ -18,7 +19,6 @@ export { GeneralSection } from "./components/empty-sections.tsx";
 export { saveInviteCard as savePosterImage } from "./components/invite-card-image.ts";
 export { InviteEntryCard, InviteRailButton } from "./components/invite-entry.tsx";
 export { InviteSection } from "./components/invite-section.tsx";
-export { ModelChoiceList } from "./components/model-choice-list.tsx";
 export { ProfileEditor } from "./components/profile-editor.tsx";
 export type { QuotaLowBannerProps } from "./components/quota-low-banner.tsx";
 export { exhaustedPools, QuotaLowBanner } from "./components/quota-low-banner.tsx";

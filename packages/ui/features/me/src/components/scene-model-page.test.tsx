@@ -77,9 +77,9 @@ test("choosing 「follow」 saves a null choice and says it was saved", async ()
 	state.save.mockImplementation((_body: unknown, { onSuccess }: { onSuccess: () => void }) => onSuccess());
 	show("proactive");
 	// The scene answers with the own provider, so the follow row is the one that is not checked.
-	expect(screen.getByRole("radio", { name: "Follow the fallback model" })).not.toBeChecked();
+	expect(screen.getByRole("radio", { name: "Follow global default" })).not.toBeChecked();
 	expect(screen.getByRole("radio", { name: "Mine" })).toBeChecked();
-	await userEvent.click(screen.getByRole("radio", { name: "Follow the fallback model" }));
+	await userEvent.click(screen.getByRole("radio", { name: "Follow global default" }));
 	expect(state.save.mock.calls.at(-1)?.[0]).toEqual({ scene: "proactive", body: { choice: null } });
 	expect(await screen.findByText("Saved")).toBeVisible();
 });
@@ -98,7 +98,7 @@ test("a scene whose save failed shows the real failure, not 「已保存」", as
 	state.save.mockImplementation((_body: unknown, handlers: { onError: () => void }) => handlers.onError());
 	show("memory");
 	await userEvent.click(screen.getByRole("radio", { name: "Mine" }));
-	expect(await screen.findByRole("alert")).toHaveTextContent("Could not save provider");
+	expect(await screen.findByRole("alert")).toHaveTextContent("Could not save model settings");
 });
 
 test("only memory shows the payer control; chat has none", () => {
@@ -110,11 +110,11 @@ test("only memory shows the payer control; chat has none", () => {
 	expect(screen.queryByRole("radiogroup", { name: "Cost" })).toBeNull();
 });
 
-test("the payer control saves the current choice with the new payer", async () => {
+test("the payer control updates only the payer", async () => {
 	state.save.mockReset();
 	show("memory");
 	await userEvent.click(screen.getByRole("radio", { name: "My quota" }));
-	expect(state.save.mock.calls[0]?.[0]).toEqual({ scene: "memory", body: { choice: null, payer: "quota" } });
+	expect(state.save.mock.calls[0]?.[0]).toEqual({ scene: "memory", body: { payer: "quota" } });
 });
 
 test("a scene on the person's own provider hides the payer control and says the key pays", () => {

@@ -3,9 +3,9 @@ import { expect, test } from "vitest";
 import {
 	parseScenePage,
 	sceneHasPayer,
+	sceneModelName,
 	scenePayerWord,
 	sceneRadioValue,
-	sceneSubtitle,
 	sceneUsesOwnKey,
 } from "./scene-model.ts";
 
@@ -16,12 +16,6 @@ const scene = (overrides: Partial<SceneModel>): SceneModel => ({
 	effective: { providerId: "prv_platform", model: "deepseek-flash", payer: "platform" },
 	...overrides,
 });
-
-const t = ((key: string) => {
-	if (key === "models.paidBy.key") return "My key";
-	if (key === "models.paidBy.quota") return "My quota";
-	return "On the platform";
-}) as unknown as Parameters<typeof sceneSubtitle>[2];
 
 const choices = [
 	{ id: "mdl_standard", name: "标准", source: "platform" as const, usable: true },
@@ -54,15 +48,14 @@ test("a platform scene set to the quota says so", () => {
 	expect(scenePayerWord(scene({ payer: "quota" }), choices)).toBe("platform");
 });
 
-test("the subtitle names the model and who pays, never the platform's provider id", () => {
-	expect(sceneSubtitle(scene({}), choices, t)).toBe("deepseek-flash · On the platform");
+test("the list names the selected model without exposing upstream provider details", () => {
+	expect(sceneModelName(scene({}), choices)).toBe("deepseek-flash");
 	expect(
-		sceneSubtitle(
+		sceneModelName(
 			scene({ choice: "prv_mine", effective: { providerId: "prv_mine", model: "m", payer: "quota" } }),
 			choices,
-			t,
 		),
-	).toBe("Mine · My key");
+	).toBe("Mine");
 });
 
 test("following a fallback that is the person's own provider also pays with the key", () => {

@@ -1,5 +1,5 @@
 import type { DeviceSummary } from "@yonder/protocol";
-import { useMe } from "@yonder/ui-data";
+import { type ModelChoice, useMe } from "@yonder/ui-data";
 import { PageFrame } from "@yonder/ui-shell";
 import { lazy, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -39,6 +39,7 @@ export interface MeSectionPageProps {
 	onModelDirtyChange?: (dirty: boolean) => void;
 	registerProviderEndpoint?: RegisterLocalProviderEndpoint | undefined;
 	chatGptProvider?: ChatGptProviderAdapter | undefined;
+	localModels?: readonly ModelChoice[] | undefined;
 	onProviderAddFailure?: ProviderAddFailure | undefined;
 	onSignedOut: () => void;
 	onOpenLegal: (document: "terms" | "privacy") => void;
@@ -72,6 +73,7 @@ export function MeSectionPage({
 	onModelDirtyChange,
 	registerProviderEndpoint,
 	chatGptProvider,
+	localModels,
 	onProviderAddFailure,
 	onSignedOut,
 	onOpenLegal,
@@ -145,7 +147,15 @@ export function MeSectionPage({
 				: scene
 					? t(`models.scene.${scene}`)
 					: section === "models" && page
-						? t(page === "add" || page === "add-openai" || page.startsWith("duplicate-") ? "models.add" : "models.edit")
+						? t(
+								page === "default"
+									? "models.fallbackTitle"
+									: page === "suppliers"
+										? "models.suppliers"
+										: page === "add" || page === "add-openai" || page.startsWith("duplicate-")
+											? "models.add"
+											: "models.edit",
+							)
 						: t(`me.sections.${section}`);
 	return (
 		<PageFrame title={title} width={section === "connectors" ? "full" : "reading"}>
@@ -176,6 +186,7 @@ export function MeSectionPage({
 						onDirtyChange={onModelDirtyChange}
 						registerEndpoint={registerProviderEndpoint}
 						chatGptProvider={chatGptProvider}
+						localModels={localModels}
 						onAddFailure={onProviderAddFailure}
 					/>
 				);

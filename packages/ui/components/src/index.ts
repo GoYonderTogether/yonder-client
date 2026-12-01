@@ -74,6 +74,7 @@ export {
 	ListSwitch,
 	ListValue,
 } from "./list/list.tsx";
+export { ModelChoiceList, ModelEffortField } from "./list/model-choice.tsx";
 export type { RowAction } from "./list/row-action-item.tsx";
 export type { LogoProps } from "./logo/logo.tsx";
 export { AppIcon, Logo } from "./logo/logo.tsx";

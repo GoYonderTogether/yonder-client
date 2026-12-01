@@ -7,6 +7,10 @@ type Adapter = NonNullable<MeSectionPageProps["chatGptProvider"]>;
 const listeners = new Set<(scope: string) => void>();
 const modelRequests = new Map<string, ReturnType<Adapter["models"]>>();
 
+export function notifyChatGptProviderChanged(scope: string) {
+	for (const listener of listeners) listener(scope);
+}
+
 export function useChatGptProvider(): MeSectionPageProps["chatGptProvider"] {
 	const context = useLocalFilesContext();
 	return useMemo(() => {
@@ -20,7 +24,7 @@ export function useChatGptProvider(): MeSectionPageProps["chatGptProvider"] {
 			try {
 				return await call<T>(command, args);
 			} finally {
-				for (const listener of listeners) listener(scope);
+				notifyChatGptProviderChanged(scope);
 			}
 		};
 		return {

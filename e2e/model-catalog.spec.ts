@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { MODEL_SCENES } from "@yonder/protocol";
 
 // Isolated response fixtures exercise the shipped client without upstream calls or real accounts.
 for (const locale of ["zh-CN", "en"] as const) {
@@ -55,20 +56,24 @@ for (const locale of ["zh-CN", "en"] as const) {
 										...userProviders,
 									],
 									platformModels: [
-										{ id: "mdl-glm", name: "glm-5.3-flash", enabled: true, isDefault: true },
-										{ id: "mdl-deepseek", name: "DeepSeek-V4.1-Flash-1017", enabled: true, isDefault: false },
+										{ id: "mdl-glm", name: "glm-5.3-flash", enabled: true, isDefault: true, multiplier: 1 },
+										{
+											id: "mdl-deepseek",
+											name: "DeepSeek-V4.1-Flash-1017",
+											enabled: true,
+											isDefault: false,
+											multiplier: 1,
+										},
 									],
 								}
 							: path === "/v1/models/scenes"
 								? {
-										scenes: [
-											{
-												scene: "chat",
-												choice: null,
-												payer: "platform",
-												effective: { providerId: "prv_platform", model: "m", payer: "platform" },
-											},
-										],
+										scenes: MODEL_SCENES.map((scene) => ({
+											scene,
+											choice: null,
+											payer: "platform",
+											effective: { providerId: "prv_platform", model: "m", payer: "platform" },
+										})),
 									}
 								: path === "/v1/health"
 									? { ok: true, version: "isolated-catalog-test" }
@@ -77,42 +82,42 @@ for (const locale of ["zh-CN", "en"] as const) {
 		});
 		await page.routeWebSocket("**/v1/realtime*", (socket) => socket.onMessage(() => undefined));
 		await page.goto("/me/models");
-		const defaults = page
-			.getByRole("heading", { name: locale === "zh-CN" ? "兜底模型" : "Fallback model", exact: true })
-			.locator("..");
-		const custom = page
-			.getByRole("heading", { name: locale === "zh-CN" ? "自定义供应商" : "Custom provider", exact: true })
-			.locator("..");
-		const glm = defaults.getByText("glm-5.3-flash", { exact: true });
-		const deepseek = defaults.getByText("DeepSeek-V4.1-Flash-1017", { exact: true });
-		const matching = custom.getByText("Searchable provider", { exact: true });
-		const unmatched = custom.getByText("Unmatched provider", { exact: true });
-		await expect(deepseek).toBeVisible();
-		await expect(matching).toBeVisible();
-		await expect(unmatched).toBeVisible();
-		await expect(glm).toBeVisible();
-		await expect(defaults.getByRole("radio", { name: "glm-5.3-flash", exact: true })).toBeChecked();
-		await expect(defaults.getByRole("button")).toHaveCount(0);
+		const labels =
+			locale === "zh-CN"
+				? { default: "全局默认模型", official: "官方", suppliers: "供应商" }
+				: { default: "Global default model", official: "Official", suppliers: "Providers" };
+		const global = page.getByRole("button", { name: new RegExp(labels.default) });
+		await expect(global).toBeVisible();
+		await expect(page.getByRole("radio")).toHaveCount(0);
+		await expect(page.getByRole("searchbox")).toHaveCount(0);
+		await page.screenshot({ path: testInfo.outputPath(`model-home-${locale}.png`), fullPage: true });
+		await global.click();
+		await expect(page).toHaveURL(/\/me\/models\/default$/);
+		await expect(page.getByRole("radio", { name: "glm-5.3-flash", exact: true })).toBeChecked();
+		await expect(page.getByRole("radio", { name: "DeepSeek-V4.1-Flash-1017", exact: true })).toBeVisible();
+		await expect(page.getByText(labels.official, { exact: true })).toHaveCount(2);
+		await expect(page.getByText("1×", { exact: true })).toHaveCount(2);
 		await expect(page.getByText(/RightCode|private-upstream|平台供应商|Platform provider/)).toHaveCount(0);
+		await page.screenshot({ path: testInfo.outputPath(`model-picker-${locale}.png`), fullPage: true });
+		await page.getByRole("button", { name: locale === "zh-CN" ? "返回" : "Back", exact: true }).click();
+		await page.getByRole("button", { name: labels.suppliers, exact: true }).click();
+		await expect(page).toHaveURL(/\/me\/models\/suppliers$/);
 		const searchLabel = locale === "zh-CN" ? "搜索模型或供应商" : "Search models or providers";
 		const search = page.getByRole("searchbox", { name: searchLabel });
-		await expect(search).toBeVisible();
+		const matching = page.getByText("Searchable provider", { exact: true });
+		const unmatched = page.getByText("Unmatched provider", { exact: true });
 		await expect(search).toHaveAttribute("placeholder", searchLabel);
-		await expect(search.locator("xpath=preceding-sibling::*[1]")).toHaveClass(/lucide-search/);
-		await expect(page.getByText(searchLabel, { exact: true })).toHaveCount(0);
 		await expect(search.locator("..").locator("svg.lucide-search")).toHaveAttribute("aria-hidden", "true");
-		await page.screenshot({ path: testInfo.outputPath(`model-catalog-${locale}.png`), fullPage: true });
+		await expect(matching).toBeVisible();
+		await expect(unmatched).toBeVisible();
+		await expect(page.getByRole("radio")).toHaveCount(0);
+		await page.screenshot({ path: testInfo.outputPath(`model-suppliers-${locale}.png`), fullPage: true });
 		await search.fill("FLASH-1017");
 		await expect(matching).toBeVisible();
 		await expect(unmatched).toHaveCount(0);
-		await expect(glm).toBeVisible();
-		await expect(deepseek).toBeVisible();
 		await search.fill("RightCode");
 		await expect(
 			page.getByText(locale === "zh-CN" ? "没有匹配的模型或自定义供应商" : "No matching models or custom providers"),
 		).toBeVisible();
-		await expect(custom).toHaveCount(0);
-		await expect(glm).toBeVisible();
-		await expect(deepseek).toBeVisible();
 	});
 }

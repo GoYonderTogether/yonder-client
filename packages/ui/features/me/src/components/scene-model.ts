@@ -1,6 +1,5 @@
 import { MODEL_SCENES, type Scene, type SceneModel } from "@yonder/protocol";
-import type { ModelChoice } from "@yonder/ui-data";
-import type { TFunction } from "i18next";
+import { findModelChoice, type ModelChoice } from "@yonder/ui-data";
 
 /** Who pays, as one of the three words the row shows. */
 export type ScenePayerWord = "key" | "platform" | "quota";
@@ -12,22 +11,21 @@ export type ScenePayerWord = "key" | "platform" | "quota";
  * `items` holds only the person's providers, so anything found there with a provider id is theirs.
  */
 export function scenePayerWord(scene: SceneModel, choices: readonly ModelChoice[]): ScenePayerWord {
-	const answering = choices.find((choice) => choice.id === scene.effective.providerId);
+	const answering = findModelChoice(choices, scene.effective.providerId);
 	if (answering && answering.source !== "platform") return "key";
 	return scene.effective.payer === "quota" ? "quota" : "platform";
 }
 
-/**
- * The row's second line: the model an answer uses, then who pays for it. The name comes from the
- * person's own list so an own provider is named as they named it; a platform model keeps the
- * server's display name, and no vendor or model id is invented here.
- */
-export function sceneSubtitle(scene: SceneModel, choices: readonly ModelChoice[], t: TFunction): string {
-	const modelName =
-		choices.find((choice) => choice.id === scene.choice)?.name ??
-		choices.find((choice) => choice.id === scene.effective.providerId)?.name ??
-		scene.effective.model;
-	return `${modelName} · ${t(`models.paidBy.${scenePayerWord(scene, choices)}`)}`;
+/** Display name of the selected model, falling back to the model the server resolved. */
+export function sceneModelName(scene: SceneModel, choices: readonly ModelChoice[]): string {
+	return (
+		findModelChoice(choices, scene.choice)?.name ??
+		choices.find(
+			(choice) => choice.providerId === scene.effective.providerId && choice.modelId === scene.effective.model,
+		)?.name ??
+		findModelChoice(choices, scene.effective.providerId)?.name ??
+		scene.effective.model
+	);
 }
 
 /** A path segment such as `scene-memory`, back to one of the five scenes. */
@@ -38,8 +36,8 @@ export function parseScenePage(page: string | null): Scene | null {
 }
 
 /** The radio list's checked value: null means following the fallback, its own `""` row. */
-export function sceneRadioValue(scene: SceneModel): string {
-	return scene.choice ?? "";
+export function sceneRadioValue(scene: SceneModel, choices: readonly ModelChoice[] = []): string {
+	return findModelChoice(choices, scene.choice)?.id ?? scene.choice ?? "";
 }
 
 /** Only the memory and proactive scenes take a payer choice; the other three keep their own pool. */

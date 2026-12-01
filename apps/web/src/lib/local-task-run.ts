@@ -1,0 +1,170 @@
+import { useSyncExternalStore } from "react";
+import { notifyChatGptProviderChanged } from "./chatgpt-provider-native.ts";
+import { waitForDeviceModelScope } from "./device-model-runtime.tsx";
+import type { LocalChatGptChoice } from "./local-chatgpt-choices.ts";
+import type { LocalFilesContext } from "./local-files.ts";
+import type { LocalMessage, LocalTaskHistory } from "./local-task-history.ts";
+
+type Request = {
+	inProgress: true;
+	stopping: boolean;
+	text: string;
+	stop: (() => Promise<boolean>) | undefined;
+};
+
+type Activity = Request | { inProgress: false; error: string };
+const activity = new Map<string, Activity>();
+const listeners = new Set<() => void>();
+const promptLimit = 32 * 1024;
+const historyLimit = 192 * 1024;
+const encoder = new TextEncoder();
+const scopeId = ({ ownerId, deviceId, sessionId }: LocalFilesContext) => `${ownerId}:${deviceId}:${sessionId}`;
+const keyFor = (context: LocalFilesContext, id: string) => JSON.stringify([scopeId(context), id]);
+
+function setActivity(key: string, next?: Activity) {
+	if (next) activity.set(key, next);
+	else activity.delete(key);
+	for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void) {
+	listeners.add(listener);
+	return () => void listeners.delete(listener);
+}
+
+function requestHistory(messages: LocalMessage[]) {
+	const tail: LocalMessage[] = [];
+	let bytes = 0;
+	for (const message of messages.slice(-64).reverse()) {
+		bytes += encoder.encode(message.content).length;
+		if (bytes > historyLimit) break;
+		tail.push(message);
+	}
+	return tail.reverse().map(({ role, content }) => ({ role, content }));
+}
+
+export function useLocalTaskActivity(context: LocalFilesContext, id: string) {
+	const key = keyFor(context, id);
+	return useSyncExternalStore(
+		subscribe,
+		() => activity.get(key),
+		() => undefined,
+	);
+}
+
+export function clearLocalTaskActivity(context: LocalFilesContext, id: string) {
+	setActivity(keyFor(context, id));
+}
+
+export async function stopLocalTask(context: LocalFilesContext, id: string) {
+	const key = keyFor(context, id);
+	const current = activity.get(key);
+	if (!current?.inProgress || current.stopping) return;
+	setActivity(key, { ...current, stopping: true });
+	await current.stop?.().catch(() => false);
+}
+
+export async function sendLocalTask(
+	context: LocalFilesContext,
+	history: LocalTaskHistory,
+	id: string,
+	prompt: string,
+	choice: LocalChatGptChoice,
+	onAccepted: () => void,
+) {
+	const key = keyFor(context, id);
+	if (activity.get(key)?.inProgress || !choice.usable || !prompt.trim()) return;
+	if (encoder.encode(prompt).length > promptLimit) {
+		setActivity(key, { inProgress: false, error: "tasks.localPromptTooLong" });
+		return;
+	}
+	const task = history.snapshot().find((item) => item.id === id);
+	if (!task || task.choiceId !== choice.id) return;
+	const effort = task.effort ? choice.nativeEfforts[task.effort] : undefined;
+	if (task.effort && !effort) {
+		setActivity(key, { inProgress: false, error: "tasks.localModelChanged" });
+		return;
+	}
+	const messages = [...task.messages, { id: crypto.randomUUID(), role: "user" as const, content: prompt }];
+	try {
+		history.update(id, () => ({
+			...task,
+			title: task.messages.length ? task.title : [...prompt.replace(/\s+/g, " ")].slice(0, 80).join(""),
+			messages,
+		}));
+	} catch {
+		setActivity(key, { inProgress: false, error: "tasks.localStorageFailed" });
+		return;
+	}
+	setActivity(key, { inProgress: true, stopping: false, text: "", stop: undefined });
+	onAccepted();
+
+	try {
+		await waitForDeviceModelScope();
+		const { Channel, invoke } = await import("@tauri-apps/api/core");
+		const pending = activity.get(key);
+		if (!pending?.inProgress || pending.stopping) throw "request_cancelled";
+		const requestId = crypto.randomUUID();
+		const stop = () => invoke<boolean>("chatgpt_provider_stop", { context, id: requestId });
+		const channel = new Channel<string>();
+		channel.onmessage = (delta) => {
+			const current = activity.get(key);
+			if (!current?.inProgress) return;
+			if (current.stopping) {
+				void stop().catch(() => false);
+				return;
+			}
+			setActivity(key, { ...current, text: current.text + delta });
+		};
+		const request = {
+			id: requestId,
+			accountId: choice.accountId,
+			model: choice.modelId,
+			effort,
+			messages: requestHistory(messages),
+		};
+		const result = invoke<{ text: string }>("chatgpt_provider_run", { context, request, onDelta: channel });
+		setActivity(key, { ...pending, stop });
+		const { text } = await result;
+		try {
+			history.update(
+				id,
+				(current) =>
+					current && {
+						...current,
+						messages: [...current.messages, { id: requestId, role: "assistant", content: text }],
+					},
+			);
+		} catch {
+			throw "local_storage";
+		}
+		setActivity(key);
+	} catch (error) {
+		setActivity(
+			key,
+			history.snapshot().some((task) => task.id === id) ? { inProgress: false, error: errorMessage(error) } : undefined,
+		);
+	} finally {
+		notifyChatGptProviderChanged(scopeId(context));
+	}
+}
+
+function errorMessage(error: unknown) {
+	switch (error) {
+		case "request_cancelled":
+			return "tasks.localStopped";
+		case "usage_limit":
+			return "tasks.localLimit";
+		case "needs_reauth":
+		case "account_not_found":
+		case "authorization_ineligible":
+			return "tasks.localReconnect";
+		case "model_unavailable":
+		case "effort_unavailable":
+			return "tasks.localModelChanged";
+		case "local_storage":
+			return "tasks.localStorageFailed";
+		default:
+			return "tasks.localRunFailed";
+	}
+}

@@ -37,7 +37,16 @@ export function useUpdateBot() {
 	const client = useQueryClient();
 	return useMutation({
 		mutationFn: ({ id, ...body }: UpdateBotRequest & { id: string }) => api.updateBot(id, body),
-		onSuccess: (member) => writeMember(client, member),
+		onSuccess: (member, change) => {
+			writeMember(client, member);
+			if (
+				change.modelChoice !== undefined ||
+				change.modelEffort !== undefined ||
+				change.allowedModelChoices !== undefined
+			) {
+				void client.invalidateQueries({ queryKey: keys.taskSessionModels() });
+			}
+		},
 	});
 }
 

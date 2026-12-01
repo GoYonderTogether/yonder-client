@@ -1,4 +1,4 @@
-import type { Scene } from "./provider.ts";
+import type { ModelEffort, Scene } from "./provider.ts";
 
 /**
  * The five scene names in the order the settings page lists them. The server's `Scene` is the type,
@@ -18,5 +18,6 @@ export type ProviderReference =
 
 /** `PUT /v1/models/task-sessions/:id`; `choice` is null to follow its Bot and the account. */
 export interface UpdateTaskSessionModelRequest {
-	choice: string | null;
+	choice?: string | null;
+	effort?: ModelEffort | null;
 }

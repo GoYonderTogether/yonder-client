@@ -2,10 +2,10 @@ import { MODEL_SCENES } from "@yonder/protocol";
 import { ListGroup, ListRow } from "@yonder/ui-components";
 import { modelChoices, sceneOf, useProviders, useSceneModels } from "@yonder/ui-data";
 import { useTranslation } from "react-i18next";
-import { sceneSubtitle } from "./scene-model.ts";
+import { sceneModelName } from "./scene-model.ts";
 
 /**
- * 「按场景选择」: one row per scene, its own name over the model an answer uses and who pays for it.
+ * 「按场景选择」: one row per scene with its selection.
  * A row opens the scene's own radio page; nothing is edited in place here, so the list stays a
  * readable summary of the five scenes.
  */
@@ -31,7 +31,9 @@ export function ScenesSection({ onOpenPage }: { onOpenPage: (page: string) => vo
 					<ListRow
 						key={scene}
 						title={t(`models.scene.${scene}`)}
-						subtitle={entry ? sceneSubtitle(entry, choices, t) : t("app.loading")}
+						trailing={
+							entry ? (entry.choice ? sceneModelName(entry, choices) : t("models.followFallback")) : t("app.loading")
+						}
 						chevron
 						disabled={!entry}
 						onClick={() => onOpenPage(`scene-${scene}`)}

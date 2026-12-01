@@ -110,6 +110,6 @@ test("a task session's choice saves as null to follow its Bot again", async () =
 		effective: { providerId: "p", model: "m", payer: "platform" },
 	});
 	const { result } = renderHook(() => useTaskSessionModelActions("cnv_task"), { wrapper });
-	await result.current.save.mutateAsync(null);
+	await result.current.save.mutateAsync({ choice: null });
 	expect(api.updateTaskSessionModel).toHaveBeenCalledWith("cnv_task", { choice: null });
 });

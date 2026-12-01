@@ -347,7 +347,7 @@ export function AppFrame() {
 				return side.expanded && selection === null ? { ...contactScreens, content: null } : contactScreens;
 		}
 	}
-	const composer = (
+	const composer = chat.localTask ? null : (
 		<FrameComposer
 			draft={draft}
 			chat={chat}

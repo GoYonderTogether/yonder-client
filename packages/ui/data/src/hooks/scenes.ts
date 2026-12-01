@@ -6,6 +6,8 @@ import type {
 	Scene,
 	SceneList,
 	SceneModel,
+	TaskSessionModel,
+	UpdateTaskSessionModelRequest,
 } from "@yonder/protocol";
 import { keys } from "../query/keys.ts";
 import { useApi } from "../query/provider.tsx";
@@ -40,6 +42,7 @@ export function useSceneActions() {
 						: current,
 				);
 				void refresh();
+				if (result.scene === "task") void client.invalidateQueries({ queryKey: keys.taskSessionModels() });
 			},
 		}),
 	};
@@ -81,8 +84,11 @@ export function useTaskSessionModelActions(itemId: string) {
 	const api = useApi();
 	const client = useQueryClient();
 	const save = useMutation({
-		mutationFn: (choice: string | null) => api.updateTaskSessionModel(itemId, { choice }),
-		onSuccess: () => client.invalidateQueries({ queryKey: keys.taskSessionModel(itemId) }),
+		mutationFn: (body: UpdateTaskSessionModelRequest) => api.updateTaskSessionModel(itemId, body),
+		onSuccess: (model: TaskSessionModel) => {
+			client.setQueryData(keys.taskSessionModel(itemId), model);
+			return client.invalidateQueries({ queryKey: keys.taskSessionModel(itemId) });
+		},
 	});
 	return { save };
 }

@@ -94,7 +94,7 @@ export {
 } from "./hooks/memory.ts";
 export { useDeleteMessage, useForwardMessage, useMessageFeedback, useRecallMessage } from "./hooks/message-actions.ts";
 export type { ModelChoice } from "./hooks/model-choices.ts";
-export { defaultChoiceId, modelChoices } from "./hooks/model-choices.ts";
+export { defaultChoiceId, findModelChoice, modelChoices } from "./hooks/model-choices.ts";
 export { useNotificationPreferences, useUpdateNotificationPreferences } from "./hooks/notifications.ts";
 export { usePrivacy, useUpdatePrivacy } from "./hooks/privacy.ts";
 export { useProviderActions, useProviderDeviceEndpoints, useProviders } from "./hooks/providers.ts";

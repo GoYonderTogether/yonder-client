@@ -1,6 +1,6 @@
 import type { Provider, ProviderList } from "@yonder/protocol";
 import { expect, test } from "vitest";
-import { defaultChoiceId, modelChoices } from "./model-choices.ts";
+import { defaultChoiceId, findModelChoice, modelChoices } from "./model-choices.ts";
 
 const own = (overrides: Partial<Provider>): Provider => ({
 	id: "prv_own",
@@ -24,7 +24,14 @@ test("platform models come first, then own providers, with device ones marked", 
 		],
 		items: [
 			own({}),
-			own({ id: "prv_dev", name: "Local", origin: "device", deviceId: "dev_1", deviceName: "Studio Mac" }),
+			own({
+				id: "prv_dev",
+				name: "Local",
+				origin: "device",
+				deviceId: "dev_1",
+				deviceName: "Studio Mac",
+				deviceStatus: "online",
+			}),
 		],
 	};
 	expect(modelChoices(list).map((c) => [c.id, c.source, c.usable])).toEqual([
@@ -48,4 +55,37 @@ test("the person's own default wins over the platform's", () => {
 	};
 	expect(defaultChoiceId(list)).toBe("prv_own");
 	expect(defaultChoiceId(undefined)).toBeNull();
+});
+
+test("exact choices preserve model names, supported efforts, and legacy settings when a relay goes offline", () => {
+	const list: ProviderList = {
+		defaultChoice: "mdl_second",
+		platformModels: [{ id: "mdl_official", name: "Official", enabled: true, isDefault: false, multiplier: 1 }],
+		items: [
+			own({
+				id: "prv_device",
+				name: "Studio provider",
+				origin: "device",
+				deviceStatus: "offline",
+				deviceName: "Studio Mac",
+				models: ["qwen", "llama"],
+				modelChoices: { qwen: "mdl_first", llama: "mdl_second" },
+				defaultModel: "llama",
+				metadata: { llama: { name: "Local Llama", efforts: ["low", "high", "unsupported"] } },
+			}),
+		],
+	};
+	const choices = modelChoices(list);
+	expect(choices.map((choice) => choice.id)).toEqual(["mdl_official", "mdl_first", "mdl_second"]);
+	expect(choices[0]?.multiplier).toBe(1);
+	expect(findModelChoice(choices, "prv_device")).toMatchObject({
+		id: "mdl_second",
+		name: "Local Llama",
+		providerName: "Studio provider",
+		deviceName: "Studio Mac",
+		deviceStatus: "offline",
+		efforts: ["low", "high"],
+		usable: false,
+	});
+	expect(defaultChoiceId(list)).toBe("mdl_second");
 });

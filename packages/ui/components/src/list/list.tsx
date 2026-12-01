@@ -245,7 +245,7 @@ export function ListSwitch({
 	);
 }
 
-/** One choice of several (a radio group): a check mark on the right marks the chosen row. */
+/** A radio or checkbox row with a check mark for selection. */
 export function ListOption({
 	name,
 	value,
@@ -255,6 +255,7 @@ export function ListOption({
 	title,
 	subtitle,
 	trailing,
+	type = "radio",
 	disabled = false,
 }: {
 	/** The radio group's name, shared by every option of one question. */
@@ -266,8 +267,13 @@ export function ListOption({
 	title: string;
 	subtitle?: ReactNode;
 	trailing?: ReactNode;
+	type?: "radio" | "checkbox";
 	disabled?: boolean;
 }) {
+	const id = useId();
+	const description =
+		[subtitle ? `${id}-subtitle` : undefined, trailing ? `${id}-trailing` : undefined].filter(Boolean).join(" ") ||
+		undefined;
 	return (
 		<li className={ROW_LINE}>
 			<label className={cn(ROW_BODY, "cursor-pointer hover:bg-[var(--color-bg-hover)]", disabled && "cursor-default")}>
@@ -275,20 +281,32 @@ export function ListOption({
 				<span className="flex min-w-0 flex-1 flex-col">
 					<span className="truncate text-body text-[var(--color-text-primary)]">{title}</span>
 					{subtitle ? (
-						<span className="truncate text-caption text-[var(--color-text-tertiary)]">{subtitle}</span>
+						<span id={`${id}-subtitle`} className="truncate text-caption text-[var(--color-text-tertiary)]">
+							{subtitle}
+						</span>
 					) : null}
 				</span>
-				{trailing ? <span className="shrink-0 text-caption text-[var(--color-text-tertiary)]">{trailing}</span> : null}
+				{trailing ? (
+					<span id={`${id}-trailing`} className="shrink-0 text-caption text-[var(--color-text-tertiary)]">
+						{trailing}
+					</span>
+				) : null}
 				<span className="relative flex size-[var(--spacing-6)] shrink-0 items-center justify-center">
 					<input
-						type="radio"
+						type={type}
 						name={name}
 						value={value}
 						aria-label={title}
+						aria-describedby={description}
 						checked={checked}
 						disabled={disabled}
 						onChange={onSelect}
-						className="peer absolute inset-0 m-0 cursor-pointer appearance-none rounded-[var(--radius-full)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] disabled:cursor-default"
+						className={cn(
+							"peer absolute inset-0 m-0 cursor-pointer appearance-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] disabled:cursor-default",
+							type === "checkbox"
+								? "inset-0.5 rounded-[var(--radius-xs)] border border-[var(--color-border-strong)]"
+								: "rounded-[var(--radius-full)]",
+						)}
 					/>
 					<Check
 						size={20}

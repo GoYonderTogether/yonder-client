@@ -11,6 +11,7 @@ import {
 } from "@yonder/ui-data";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { type ChatVoice, voiceDuration, voiceFiles } from "../lib/chat-voice.ts";
+import { isLocalTaskId } from "../lib/local-task-route.ts";
 import { isDesktopExperience } from "../lib/platform.ts";
 import { conversationTitle } from "../pages/conversation-presentation.tsx";
 import { quoteInput } from "./composer-quote.tsx";
@@ -21,7 +22,7 @@ import { useDirectAttachmentSend } from "./use-direct-attachment-send.ts";
 export function useFrameChat({
 	personId,
 	conversation,
-	task,
+	task: requestedTask,
 	onCreated,
 }: {
 	personId: string | undefined;
@@ -29,9 +30,11 @@ export function useFrameChat({
 	task: string | null;
 	onCreated: (id: string) => void;
 }) {
+	const localTask = isLocalTaskId(requestedTask);
+	const task = localTask ? null : requestedTask;
 	const creating = task === "new";
 	const itemSession = useItemSession(task && !creating ? task : null);
-	const target = task ? itemSession.data?.conversation : conversation;
+	const target = localTask ? undefined : task ? itemSession.data?.conversation : conversation;
 	const scope = creating ? "new-item" : target?.id;
 	const queryClient = useDataQueryClient();
 	const draft = useChatDraft(personId, scope, () => {
@@ -143,6 +146,7 @@ export function useFrameChat({
 			: conversation && conversationTitle(conversation, personId),
 		scope,
 		target,
+		localTask,
 		hasBot,
 		itemSession,
 		submit,

@@ -9,7 +9,6 @@ import { expect, test, vi } from "vitest";
 import type { ChatGptProvider, ChatGptProviderAdapter } from "./chatgpt-provider-settings.ts";
 
 const setDefault = vi.hoisted(() => vi.fn());
-const chooseModel = vi.hoisted(() => vi.fn());
 const remove = vi.hoisted(() => vi.fn());
 const providerData = vi.hoisted(() => ({
 	items: [
@@ -44,6 +43,8 @@ vi.mock("@yonder/ui-data", async (importOriginal) => ({
 					protocol: "openai-chat",
 					models: ["personal-model", "personal-model-cheap"],
 					defaultModel: "personal-model-cheap",
+					modelChoices: { "personal-model": "mdl_personal_standard", "personal-model-cheap": "mdl_personal_cheap" },
+					metadata: { "personal-model-cheap": { name: "Personal Flash" } },
 					enabled: true,
 					keyConfigured: true,
 					isDefault: false,
@@ -51,13 +52,14 @@ vi.mock("@yonder/ui-data", async (importOriginal) => ({
 				},
 			],
 			platformModels: [
-				{ id: "mdl-glm", name: "glm-5.3-flash", enabled: true, isDefault: true },
+				{ id: "mdl-glm", name: "glm-5.3-flash", enabled: true, isDefault: true, multiplier: 1 },
 				{
 					id: "mdl-deepseek",
 					providerId: "platform-2",
 					name: "DeepSeek-V4.1-Flash-1017",
 					enabled: true,
 					isDefault: false,
+					multiplier: 1,
 				},
 			],
 		},
@@ -65,7 +67,6 @@ vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	useDevices: () => ({ data: { items: [] } }),
 	useProviderActions: () => ({
 		setDefault: { mutate: setDefault, isPending: false, isError: false, isSuccess: false },
-		chooseProviderModel: { mutate: chooseModel, isPending: false, isError: false, isSuccess: false },
 		remove: { mutate: remove, isPending: false, isError: false, error: null },
 		test: {},
 	}),
@@ -130,37 +131,28 @@ function show(
 }
 
 test.each([
-	["zh-CN", "编辑供应商", "搜索模型或供应商", "兜底模型", "按场景选择"],
-	["en", "Edit provider", "Search models or providers", "Fallback model", "By scene"],
-] as const)(
-	"leads with the fallback and the five scenes, without vendor metadata, in %s",
-	(locale, edit, searchLabel, fallbackTitle, scenesTitle) => {
-		show(locale);
-		const search = screen.getByRole("searchbox", { name: searchLabel });
-		expect(search).toBeVisible();
-		expect(search).toHaveAttribute("placeholder", searchLabel);
-		expect(screen.getByText(fallbackTitle)).toBeVisible();
-		expect(screen.getByText(scenesTitle)).toBeVisible();
-		const userRow = screen.getByText("Personal provider", { selector: "p, p *" }).closest("li");
-		if (!userRow) throw new Error("provider row missing");
-		expect(screen.getByRole("radio", { name: "DeepSeek-V4.1-Flash-1017" })).toBeVisible();
-		expect(
-			screen.queryByText(
-				/RightCode|upstream\.example|vendor\.example|private platform|another-model|平台供应商|Platform provider/,
-			),
-		).toBeNull();
-		expect(within(userRow).queryByText("https://personal.example.net")).toBeNull();
-		expect(within(userRow).getByRole("radio", { name: "personal-model" })).toBeVisible();
-		expect(within(userRow).getByRole("button", { name: edit })).toBeVisible();
-	},
-);
+	["zh-CN", "全局默认模型", "场景", "供应商"],
+	["en", "Global default model", "Scenes", "Providers"],
+] as const)("the model home is a set of navigation rows in %s", (locale, global, scenes, providers) => {
+	show(locale);
+	expect(screen.getByRole("button", { name: new RegExp(global) })).toBeVisible();
+	expect(screen.getByRole("heading", { name: scenes })).toBeVisible();
+	expect(screen.getByRole("button", { name: providers })).toBeVisible();
+	expect(screen.queryByRole("searchbox")).toBeNull();
+	expect(screen.queryByRole("radio")).toBeNull();
+});
 
 test("searches the person's own providers, without searching hidden vendor metadata", async () => {
-	show();
+	show("en", "suppliers");
 	const user = userEvent.setup();
-	const search = screen.getByRole("searchbox");
+	const search = screen.getByRole("searchbox", { name: "Search models or providers" });
+	expect(search).toHaveAttribute("placeholder", "Search models or providers");
 	await user.type(search, "personal-model");
-	expect(screen.getByText("Personal provider", { selector: "p, p *" })).toBeVisible();
+	const row = screen.getByText("Personal provider").closest("li");
+	if (!row) throw new Error("provider row missing");
+	expect(within(row).getByText("2 models")).toBeVisible();
+	expect(within(row).getByRole("button", { name: "Edit provider" })).toBeVisible();
+	expect(within(row).queryByText("https://personal.example.net")).toBeNull();
 	await user.clear(search);
 	await user.type(search, "RightCode");
 	expect(screen.getByText("No matching models or custom providers")).toBeVisible();
@@ -175,7 +167,7 @@ test.each(["edit-platform", "duplicate-platform"])("blocks platform metadata thr
 
 test("retains the custom provider editing action", async () => {
 	const onOpenPage = vi.fn();
-	show("en", null, onOpenPage);
+	show("en", "suppliers", onOpenPage);
 	await userEvent.click(screen.getByRole("button", { name: "Edit provider" }));
 	expect(onOpenPage).toHaveBeenCalledWith("edit-user");
 });
@@ -190,7 +182,7 @@ test("a scene row opens that scene's own page", async () => {
 test("provider actions open outside the clipped list and return focus on Escape", async () => {
 	const onOpenPage = vi.fn();
 	const user = userEvent.setup();
-	show("en", null, onOpenPage);
+	show("en", "suppliers", onOpenPage);
 	const trigger = screen.getByRole("button", { name: "More actions" });
 	await user.click(trigger);
 	const dialog = screen.getByRole("dialog", { name: "Personal provider" });
@@ -207,24 +199,16 @@ test("provider actions open outside the clipped list and return focus on Escape"
 	expect(onOpenPage).toHaveBeenCalledWith("duplicate-user");
 });
 
-test("picking a model row chooses that model, never the provider or its first model", async () => {
-	show("en");
-	const row = screen.getByText("Personal provider", { selector: "p, p *" }).closest("li");
-	if (!row) throw new Error("provider row missing");
-	await userEvent.click(within(row as HTMLElement).getByRole("radio", { name: "personal-model-cheap" }));
-	expect(chooseModel).toHaveBeenCalledWith({ id: "user", model: "personal-model-cheap" });
-});
-
-test("the fallback list names platform models by their display name, then the person's providers", () => {
-	show("en");
-	const fallback = screen.getByText("Fallback model").closest("section") ?? document.body;
-	const radios = within(fallback as HTMLElement).getAllByRole("radio");
-	expect(radios.map((radio) => radio.getAttribute("aria-label"))).toEqual([
-		"glm-5.3-flash",
-		"DeepSeek-V4.1-Flash-1017",
-		"Personal provider",
-	]);
-	expect(radios[0]).toBeChecked();
+test("the global picker saves the exact model and only official rows get badges", async () => {
+	show("en", "default");
+	expect(screen.getByRole("radio", { name: "glm-5.3-flash" })).toBeChecked();
+	expect(screen.getAllByText("Official")).toHaveLength(2);
+	expect(screen.getAllByText("1×")).toHaveLength(2);
+	expect(screen.queryByText(/RightCode|upstream\.example|vendor\.example/)).toBeNull();
+	const personal = screen.getByRole("radio", { name: "Personal Flash" });
+	expect(personal).toHaveAccessibleDescription("Personal provider");
+	await userEvent.click(personal);
+	expect(setDefault).toHaveBeenCalledWith("mdl_personal_cheap");
 });
 
 test("deleting asks first, then a 409 lists the places still using the provider", async () => {
@@ -242,7 +226,7 @@ test("deleting asks first, then a 409 lists the places still using the provider"
 		),
 	);
 	const user = userEvent.setup();
-	show("en");
+	show("en", "suppliers");
 	await user.click(screen.getByRole("button", { name: "More actions" }));
 	await user.click(
 		within(screen.getByRole("dialog", { name: "Personal provider" })).getByRole("button", {
@@ -382,7 +366,6 @@ test("saves ChatGPT on authorization, loads models, and persists account choices
 		}),
 	);
 	expect(save).toHaveBeenCalledTimes(3);
-	expect(chooseModel).not.toHaveBeenCalledWith(expect.objectContaining({ model: "gpt-alt" }));
 });
 
 test("reopening a connected ChatGPT account loads a missing catalog and offers one retry after failure", async () => {

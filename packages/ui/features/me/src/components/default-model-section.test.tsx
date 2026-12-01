@@ -48,18 +48,15 @@ function show(locale: "en" | "zh-CN" = "en") {
 	);
 }
 
-test("an account that configured nothing reads as every scene using the official model", () => {
+test("an account that configured nothing selects the official default", () => {
 	state.defaultId = "mdl_standard";
 	show("en");
-	expect(screen.getByText("Every scene uses the official recommended model. Nothing to set up.")).toBeVisible();
-	expect(screen.getByText("Fallback model")).toBeVisible();
 	expect(screen.getByRole("radio", { name: "标准" })).toBeChecked();
 });
 
-test("a fallback of the person's own provider says so in one line", () => {
+test("a legacy provider choice remains selected", () => {
 	state.defaultId = "prv_mine";
 	show("en");
-	expect(screen.getByText("The fallback model is Mine.")).toBeVisible();
 	expect(screen.getByRole("radio", { name: "Mine" })).toBeChecked();
 });
 
@@ -78,5 +75,5 @@ test("the list holds official models and own providers, and no vendor or model i
 		"轻量",
 		"Mine",
 	]);
-	expect(screen.getByText("兜底模型")).toBeVisible();
+	expect(screen.getAllByText("官方")).toHaveLength(2);
 });

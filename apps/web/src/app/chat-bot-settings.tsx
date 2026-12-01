@@ -6,6 +6,7 @@ import { ApiError, useBot, useContacts, useResetBotConversation } from "@yonder/
 import { ConfirmDialog } from "@yonder/ui-shell";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useLocalChatGptChoices } from "../lib/local-chatgpt-choices.ts";
 import { useAppNotice } from "./app-notice.tsx";
 import { SocialPersona } from "./social-settings.tsx";
 
@@ -13,6 +14,8 @@ export const CHAT_BOT_PAGE_TITLE = {
 	profile: "bots.basicProfile",
 	persona: "members.social.personaTitle",
 	model: "models.botModelTitle",
+	"model-default": "models.botModelDefault",
+	"model-allowed": "models.botModelAllowed",
 	channels: "channels.title",
 	feishu: "channels.feishu",
 	wechat: "channels.wechat",
@@ -139,6 +142,7 @@ export function ChatBotSettingsChild({
 	onOpenPage: (page: ChatBotPage) => void;
 }) {
 	const { t } = useTranslation();
+	const localModels = useLocalChatGptChoices(page === "model-default" || page === "model-allowed");
 	return <ChatSettingsBody>{body()}</ChatSettingsBody>;
 
 	function body() {
@@ -155,14 +159,11 @@ export function ChatBotSettingsChild({
 					</>
 				);
 			case "model":
-				return (
-					<>
-						<p className="text-body text-[var(--color-text-secondary)]">
-							{t("models.botModelHint", { name: bot.displayName })}
-						</p>
-						<BotModelPage bot={bot} />
-					</>
-				);
+				return <BotModelPage bot={bot} onOpenPage={(next) => onOpenPage(`model-${next}`)} />;
+			case "model-default":
+				return <BotModelPage bot={bot} page="default" localModels={localModels} />;
+			case "model-allowed":
+				return <BotModelPage bot={bot} page="allowed" localModels={localModels} />;
 			case "channels":
 				return <ChannelDirectory botId={bot.id} onOpenChannel={onOpenPage} />;
 			case "feishu":

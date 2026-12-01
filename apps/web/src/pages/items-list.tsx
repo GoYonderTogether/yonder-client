@@ -2,7 +2,7 @@ import type { Member } from "@yonder/protocol";
 import { Button, EmptyState, ListGroup, ListRow, type RowAction, TaskGlyph } from "@yonder/ui-components";
 import { ApiError, useArchivedItems, useContacts, useItemListAction, useItems, useSchedules } from "@yonder/ui-data";
 import { Archive, ChevronDown, ChevronRight, Pencil, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ItemActionDialog } from "./item-action-dialog.tsx";
 import { groupItems, itemGroupKey, upcomingOneOffs } from "./items-format.ts";
@@ -22,9 +22,11 @@ type ItemTarget = { id: string; title: string; upcoming: boolean };
 export function ItemsList({
 	selectedItemId = null,
 	onOpen,
+	localItems,
 }: {
 	selectedItemId?: string | null;
 	onOpen: (id: string) => void;
+	localItems?: ReactNode;
 }) {
 	const { t, i18n } = useTranslation();
 	const [dialog, setDialog] = useState<(ItemTarget & { action: "rename" | "delete" }) | null>(null);
@@ -102,6 +104,7 @@ export function ItemsList({
 
 	return (
 		<div className="flex flex-col gap-[var(--spacing-4)] py-[var(--spacing-3)]">
+			{localItems}
 			{error && !dialog ? (
 				<p role="alert" className="px-[var(--spacing-4)] text-caption text-[var(--color-danger)]">
 					{error}
@@ -138,7 +141,7 @@ export function ItemsList({
 					</li>
 				</ListGroup>
 			) : null}
-			{!query.isLoading && !query.isError && items.length === 0 && upcoming.length === 0 ? (
+			{!query.isLoading && !query.isError && items.length === 0 && upcoming.length === 0 && !localItems ? (
 				<EmptyState icon={<TaskGlyph size={24} />} title={t("tasks.emptyTitle")} body={t("tasks.itemsEmptyBody")} />
 			) : null}
 			{groups.map((section) => {

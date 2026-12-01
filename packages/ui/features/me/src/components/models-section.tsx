@@ -1,5 +1,13 @@
 import { Button, ListGroup, ListRow, SearchInput } from "@yonder/ui-components";
-import { useDevices, useProviderActions, useProviders } from "@yonder/ui-data";
+import {
+	defaultChoiceId,
+	findModelChoice,
+	type ModelChoice,
+	modelChoices,
+	useDevices,
+	useProviderActions,
+	useProviders,
+} from "@yonder/ui-data";
 import { ConfirmDialog } from "@yonder/ui-shell";
 import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -33,25 +41,59 @@ const PRESETS: ProviderPreset[] = [
 	},
 ];
 
-export function ModelsSection({
-	page,
-	onOpenPage,
-	onDirtyChange,
-	registerEndpoint,
-	onAddFailure,
-	chatGptProvider,
-}: {
+type ModelsSectionProps = {
 	page: string | null;
 	onOpenPage: (page: string | null) => void;
 	onDirtyChange?: ((dirty: boolean) => void) | undefined;
 	registerEndpoint?: RegisterLocalProviderEndpoint | undefined;
 	onAddFailure?: ProviderAddFailure | undefined;
 	chatGptProvider?: ChatGptProviderAdapter | undefined;
-}) {
+	localModels?: readonly ModelChoice[] | undefined;
+};
+
+export function ModelsSection(props: ModelsSectionProps) {
+	const { page, onOpenPage, localModels } = props;
+	const scene = parseScenePage(page);
+	if (scene) return <SceneModelPage key={scene} scene={scene} localModels={localModels} />;
+	if (page === "default") return <FallbackModelSection localModels={localModels} />;
+	return page ? <ProviderSettings {...props} /> : <ModelSettingsHome onOpenPage={onOpenPage} />;
+}
+
+function ModelSettingsHome({ onOpenPage }: Pick<ModelsSectionProps, "onOpenPage">) {
+	const { t } = useTranslation();
+	const providers = useProviders();
+	const current = findModelChoice(modelChoices(providers.data), defaultChoiceId(providers.data));
+	return (
+		<div>
+			<ListGroup>
+				<ListRow
+					title={t("models.fallbackTitle")}
+					trailing={current?.name}
+					chevron
+					onClick={() => onOpenPage("default")}
+				/>
+			</ListGroup>
+			<ScenesSection onOpenPage={onOpenPage} />
+			<ListGroup>
+				<ListRow title={t("models.botModels")} chevron onClick={() => onOpenPage("bots")} />
+				<ListRow title={t("models.suppliers")} chevron onClick={() => onOpenPage("suppliers")} />
+			</ListGroup>
+		</div>
+	);
+}
+
+function ProviderSettings({
+	page,
+	onOpenPage,
+	onDirtyChange,
+	registerEndpoint,
+	onAddFailure,
+	chatGptProvider,
+}: ModelsSectionProps) {
 	const { t } = useTranslation();
 	const devices = useDevices();
 	const location = { devices: devices.data?.items, registerEndpoint };
-	const providers = useProviders();
+	const providers = useProviders({ liveDevices: page === "suppliers" });
 	const actions = useProviderActions();
 	const [preset, setPreset] = useState<ProviderPreset | null>(null);
 	const [notice, setNotice] = useState<{ id: string; ok: boolean } | null>(null);
@@ -91,8 +133,6 @@ export function ModelsSection({
 		setRetry((attempt) => attempt + 1);
 	};
 	const userProviders = providers.data?.items.filter((provider) => provider.scope === "user") ?? [];
-	const scene = parseScenePage(page);
-	if (scene) return <SceneModelPage key={scene} scene={scene} />;
 	if (page === "add-openai" || page === "edit-openai") {
 		if (!chatGptProvider) return <p role="status">{t("errors.not_found")}</p>;
 		if (localError)
@@ -108,7 +148,7 @@ export function ModelsSection({
 				adapter={chatGptProvider}
 				provider={local}
 				onChange={setLocal}
-				onDone={() => onOpenPage(null)}
+				onDone={() => onOpenPage("suppliers")}
 				onDirtyChange={onDirtyChange}
 			/>
 		);
@@ -126,7 +166,7 @@ export function ModelsSection({
 					onDone={() => {
 						onDirtyChange?.(false);
 						setPreset(null);
-						onOpenPage(null);
+						onOpenPage("suppliers");
 					}}
 				/>
 			);
@@ -157,7 +197,7 @@ export function ModelsSection({
 				onDirtyChange={onDirtyChange}
 				onDone={() => {
 					onDirtyChange?.(false);
-					onOpenPage(null);
+					onOpenPage("suppliers");
 				}}
 			/>
 		) : (
@@ -184,7 +224,7 @@ export function ModelsSection({
 				onDirtyChange={onDirtyChange}
 				onDone={() => {
 					onDirtyChange?.(false);
-					onOpenPage(null);
+					onOpenPage("suppliers");
 				}}
 			/>
 		) : (
@@ -209,8 +249,6 @@ export function ModelsSection({
 	const total = userProviders.length + Number(local?.saved ?? false);
 	return (
 		<div className="flex flex-col gap-[var(--spacing-4)]">
-			<FallbackModelSection />
-			<ScenesSection onOpenPage={onOpenPage} />
 			<div className="flex justify-end">
 				<Button
 					variant="primary"
@@ -248,12 +286,17 @@ export function ModelsSection({
 				<p className="text-caption text-[var(--color-text-secondary)]">{t("models.noMatches")}</p>
 			) : null}
 			{filtered.length > 0 || localMatches ? (
-				<ListGroup title={t("models.custom")}>
+				<ListGroup>
 					{localMatches ? (
 						<ListRow
 							title={local.name}
 							subtitle={local.note ?? undefined}
-							trailing={t("models.chatGpt.local")}
+							trailing={[
+								t("models.chatGpt.local"),
+								t("models.modelCount", {
+									count: local.accounts.reduce((count, account) => count + account.models.length, 0),
+								}),
+							].join(" · ")}
 							chevron
 							onClick={() => onOpenPage("edit-openai")}
 						/>
@@ -262,11 +305,8 @@ export function ModelsSection({
 						<ProviderRow
 							key={provider.id}
 							provider={provider}
-							chosenModel={provider.isDefault ? (provider.defaultModel ?? provider.models[0] ?? null) : null}
-							busy={actions.setDefault.isPending}
 							notice={notice?.id === provider.id ? notice.ok : null}
 							onEdit={isLegacyDeviceProvider(provider) ? undefined : () => onOpenPage(`edit-${provider.id}`)}
-							onChoose={(model) => actions.chooseProviderModel.mutate({ id: provider.id, model })}
 							onDuplicate={isLegacyDeviceProvider(provider) ? undefined : () => onOpenPage(`duplicate-${provider.id}`)}
 							onTest={() => {
 								setNotice(null);
@@ -285,11 +325,6 @@ export function ModelsSection({
 						/>
 					))}
 				</ListGroup>
-			) : null}
-			{actions.setDefault.isError ? (
-				<p role="alert" className="text-caption text-[var(--color-danger)]">
-					{t("models.saveFailed")}
-				</p>
 			) : null}
 			{deleting ? (
 				<ConfirmDialog

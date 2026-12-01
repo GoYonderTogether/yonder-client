@@ -61,6 +61,7 @@ export const keys = {
 	providers: () => ["providers"] as const,
 	scenes: () => ["scenes"] as const,
 	providerReferences: (id: string) => ["provider-references", id] as const,
+	taskSessionModels: () => ["task-session-model"] as const,
 	taskSessionModel: (id: string) => ["task-session-model", id] as const,
 	connectors: {
 		all: () => ["connectors"] as const,

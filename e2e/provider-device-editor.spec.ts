@@ -89,6 +89,7 @@ async function setup(page: Page, { configured = false }: { configured?: boolean 
 			scope: "user",
 			baseUrl: payload.baseUrl ?? "",
 			origin: payload.origin ?? "cloud",
+			...(payload.origin === "device" ? { deviceName: device.name, deviceStatus: "online" } : {}),
 			enabled: true,
 			isDefault: true,
 			keyConfigured: payload.origin !== "device",
@@ -154,7 +155,7 @@ test("one editor selects Cloud or an approved Desktop, and Web sends only the ex
 	const bound = page.getByRole("listitem").filter({
 		has: page.getByText("本机模型 Vol.1", { exact: true }),
 	});
-	await expect(bound.locator("svg.lucide-laptop")).toBeVisible();
+	await expect(bound.getByText("工作 Mac · 在线", { exact: true })).toBeVisible();
 	await expect(bound.getByText("密钥未配置", { exact: true })).toHaveCount(0);
 	await capture(page, "provider-web-list-device");
 	await bound.getByRole("button", { name: "编辑供应商", exact: true }).click();
@@ -181,7 +182,7 @@ test("one editor selects Cloud or an approved Desktop, and Web sends only the ex
 });
 test("existing cloud key is not revealed and uses the stored key by provider ID", async ({ page }) => {
 	const requests = await setup(page, { configured: true });
-	await page.goto("/me/models");
+	await page.goto("/me/models/suppliers");
 	await page.getByRole("button", { name: "编辑供应商", exact: true }).click();
 	await expect(name(page)).toHaveValue("既有云端供应商");
 	await expect(page.getByLabel("API Key")).toHaveCount(0);
@@ -433,10 +434,10 @@ test("existing relay providers retain device identity and can be tested, but nev
 		expect(route.request().postDataJSON()).toEqual({});
 		return route.fulfill({ json: { ok: true } });
 	});
-	await page.goto("/me/models");
-	const custom = page.getByRole("heading", { name: "自定义供应商", exact: true }).locator("..");
+	await page.goto("/me/models/suppliers");
+	const custom = page.getByRole("listitem").filter({ hasText: "既有设备供应商" });
 	await expect(custom.getByText("既有设备供应商", { exact: true })).toBeVisible();
-	await expect(custom.locator("svg.lucide-laptop")).toBeVisible();
+	await expect(custom.getByText(/工作 Mac/)).toBeVisible();
 	await expect(custom.locator("svg.lucide-cloud")).toHaveCount(0);
 	await expect(custom.getByRole("button", { name: "编辑供应商" })).toHaveCount(0);
 	await expect(page.getByText("http://127.0.0.1:9012/v1", { exact: true })).toHaveCount(0);
@@ -462,6 +463,7 @@ for (const width of [1280, 390]) {
 		const entry = page.getByRole("button", { name: "我", exact: true });
 		await entry.click();
 		await page.getByRole("button", { name: "模型", exact: true }).click();
+		await page.getByRole("button", { name: "供应商", exact: true }).click();
 		const back = (path: string) =>
 			page.locator(`[data-page-layer="${path}"]`).getByRole("button", { name: "返回", exact: true });
 		const open = async () => {
@@ -473,11 +475,11 @@ for (const width of [1280, 390]) {
 		await name(page).click();
 		await expect(name(page)).toBeFocused();
 		await capture(page, `provider-clean-${width}`);
-		await back("/me/models/add").click();
-		await expect(page).toHaveURL(/\/me\/models$/);
+		await back("/me/models/suppliers/add").click();
+		await expect(page).toHaveURL(/\/me\/models\/suppliers$/);
 		await open();
 		await name(page).fill("浏览器测试");
-		await back("/me/models/add").click();
+		await back("/me/models/suppliers/add").click();
 		await expect(modal).toBeVisible({ timeout: 3000 });
 		await expect(modal).toBeFocused();
 		await expect
@@ -487,7 +489,7 @@ for (const width of [1280, 390]) {
 		await page.keyboard.press("Escape");
 		await expect(modal).toHaveCount(0);
 		await expect(name(page)).toHaveValue("浏览器测试");
-		await expect(back("/me/models/add")).toBeFocused();
+		await expect(back("/me/models/suppliers/add")).toBeFocused();
 		// The scrim can disappear before the panel finishes animating. Its portal must not eat clicks.
 		await expect(name(page)).toBeEnabled();
 		await name(page).focus();
@@ -507,7 +509,7 @@ for (const width of [1280, 390]) {
 			await modal.getByRole("button", { name: "取消", exact: true }).click();
 			await expect(modal).toHaveCount(0);
 			await expect(close).toBeFocused();
-			await expect(page).toHaveURL(/\/me\/models\/add$/);
+			await expect(page).toHaveURL(/\/me\/models\/suppliers\/add$/);
 		}
 		await page.keyboard.press("Escape");
 		await expect(modal).toBeFocused();
@@ -515,7 +517,7 @@ for (const width of [1280, 390]) {
 		const discard = modal.getByRole("button", { name: "放弃更改", exact: true });
 		await expect(discard).toBeFocused();
 		await page.keyboard.press("Enter");
-		await expect(page).toHaveURL(/\/me\/models$/);
+		await expect(page).toHaveURL(/\/me\/models\/suppliers$/);
 		await expect(modal).toHaveCount(0);
 		await open();
 		await expect(name(page)).toHaveValue("");
@@ -525,11 +527,13 @@ for (const width of [1280, 390]) {
 		await discover(page).click();
 		await expect(discoveredModel(page)).toHaveValue("fixture-model");
 		await page.getByRole("button", { name: "保存", exact: true }).click();
-		await expect(page).toHaveURL(/\/me\/models$/);
+		await expect(page).toHaveURL(/\/me\/models\/suppliers$/);
 		const saved = page.getByRole("listitem").filter({ has: page.getByText("浏览器测试", { exact: true }) });
 		await expect(saved.getByRole("button", { name: "编辑供应商", exact: true })).toBeVisible();
 		expect(requests.saves).toHaveLength(1);
 		if (width === 390) {
+			await back("/me/models/suppliers").click();
+			await expect(page).toHaveURL(/\/me\/models$/);
 			await back("/me/models").click();
 			await expect(page).toHaveURL(/\/me$/);
 		}

@@ -7,9 +7,24 @@ import {
 	isMessageChannel,
 	MeSectionPage,
 } from "@yonder/feature-me";
-import { BotForm, BotList, BotModelPage, BotSettingsOverview, PrivacySwitches } from "@yonder/feature-members";
+import {
+	BotForm,
+	BotList,
+	BotModelPage,
+	type BotModelSubpage,
+	BotSettingsOverview,
+	PrivacySwitches,
+} from "@yonder/feature-members";
 import { Button } from "@yonder/ui-components";
-import { useBot, useContacts, usePerson } from "@yonder/ui-data";
+import {
+	findModelChoice,
+	type ModelChoice,
+	modelChoices,
+	useBot,
+	useContacts,
+	usePerson,
+	useProviders,
+} from "@yonder/ui-data";
 import { locate, PageFrame } from "@yonder/ui-shell";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,6 +33,7 @@ import { useChatGptProvider } from "../lib/chatgpt-provider-native.ts";
 import { BUILD_VERSION } from "../lib/config.ts";
 import { useDeviceModelEndpointRegistration } from "../lib/device-model-native.ts";
 import { internalErrorPilot, reportProviderAddFailure } from "../lib/internal-errors.ts";
+import { useLocalChatGptChoices } from "../lib/local-chatgpt-choices.ts";
 import { NotFoundPage } from "../pages/not-found-page.tsx";
 import { UpdateControls } from "../updates/controls.tsx";
 import { useAskMainBot } from "./ask-main-bot.tsx";
@@ -68,6 +84,11 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 	const ask = useAskMainBot();
 	const detail = locate(path)?.detail ?? [];
 	const [section, page, leaf, extra] = detail;
+	const botModelPage = extra === "default" || extra === "allowed" ? extra : undefined;
+	const localModels = useLocalChatGptChoices(
+		(section === "models" && (page === "default" || page?.startsWith("scene-"))) ||
+			(!!botModelPage && ((section === "models" && page === "bots") || (section === "bots" && leaf === "model"))),
+	);
 	const connectDevice = useConnectDevice(section === "connectors" ? "connectors" : "devices", props.onOpen);
 	if (!isMeSection(section)) return <NotFoundPage />;
 	if ((section === "devices" || section === "connectors") && page === "connect" && !leaf) {
@@ -78,13 +99,28 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 		);
 	}
 	if (section === "bots") {
-		if (extra) return <NotFoundPage />;
+		if (extra && (leaf !== "model" || !botModelPage || detail.length !== 4)) return <NotFoundPage />;
 		return page ? (
-			<BotSettingsPage botId={page} leaf={leaf} {...props} />
+			<BotSettingsPage botId={page} leaf={leaf} modelPage={botModelPage} localModels={localModels} {...props} />
 		) : (
 			<SettingsPage title={t("bots.myBots")}>
 				<BotList onOpen={(id) => props.onOpen(botSettingsPath(id))} />
 			</SettingsPage>
+		);
+	}
+	if (section === "models" && page === "bots") {
+		if (extra && (!botModelPage || detail.length !== 4)) return <NotFoundPage />;
+		return leaf ? (
+			<BotSettingsPage
+				botId={leaf}
+				leaf="model"
+				modelBase={`/me/models/bots/${encodeURIComponent(leaf)}`}
+				modelPage={botModelPage}
+				localModels={localModels}
+				{...props}
+			/>
+		) : (
+			<BotModelDirectory onOpen={(id) => props.onOpen(`/me/models/bots/${encodeURIComponent(id)}`)} />
 		);
 	}
 	if (section === "channels") {
@@ -147,6 +183,7 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 				renderDeviceAction={renderSystemAuthorization}
 				registerProviderEndpoint={registerProviderEndpoint}
 				chatGptProvider={chatGptProvider}
+				localModels={localModels}
 				onProviderAddFailure={internalErrorPilot() ? reportProviderAddFailure : undefined}
 				renderChangePassword={(onDone) => (
 					<PasswordSetupForm
@@ -157,10 +194,23 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 					/>
 				)}
 				section={section}
-				page={page ?? null}
-				onOpenPage={(next) =>
-					next ? props.onOpen(`/me/${section}/${encodeURIComponent(next)}`) : props.onBack(`/me/${section}`)
-				}
+				page={(section === "models" && page === "suppliers" ? (leaf ?? page) : page) ?? null}
+				onOpenPage={(next) => {
+					if (!next) return props.onBack(`/me/${section}`);
+					if (section === "models") {
+						if (next === "suppliers" && page && page !== "suppliers") return props.onBack("/me/models/suppliers");
+						if (next === "suppliers" && leaf) return props.onBack("/me/models/suppliers");
+						if (
+							next === "add" ||
+							next.startsWith("add-") ||
+							next.startsWith("edit-") ||
+							next.startsWith("duplicate-")
+						) {
+							return props.onOpen(`/me/models/suppliers/${encodeURIComponent(next)}`);
+						}
+					}
+					return props.onOpen(`/me/${section}/${encodeURIComponent(next)}`);
+				}}
 				onOpenDevices={() => props.onOpen("/me/devices")}
 				onTryConnector={(draft) => ask(draft, true)}
 				onAddDevice={connectDevice.onAddDevice}
@@ -173,9 +223,26 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 	return <ReceptionLibraryPage route={detail.slice(1)} onOpen={props.onOpen} onBack={props.onBack} />;
 }
 
+function BotModelDirectory({ onOpen }: { onOpen: (id: string) => void }) {
+	const { t } = useTranslation();
+	const providers = useProviders();
+	const choices = modelChoices(providers.data);
+	return (
+		<SettingsPage title={t("models.botModels")}>
+			<BotList
+				onOpen={onOpen}
+				modelSummary={(bot) => findModelChoice(choices, bot.modelChoice)?.name ?? t("models.botModelFollowScene")}
+			/>
+		</SettingsPage>
+	);
+}
+
 function BotSettingsPage({
 	botId,
 	leaf,
+	modelBase,
+	modelPage,
+	localModels,
 	onOpen,
 	onBack,
 	onBotDirtyChange,
@@ -183,6 +250,9 @@ function BotSettingsPage({
 }: Pick<SettingsRouteProps, "onOpen" | "onBack" | "onBotDirtyChange" | "onBotDeleted"> & {
 	botId: string;
 	leaf: string | undefined;
+	modelBase?: string;
+	modelPage?: BotModelSubpage | undefined;
+	localModels?: readonly ModelChoice[];
 }) {
 	const { t } = useTranslation();
 	const person = usePerson();
@@ -238,9 +308,21 @@ function BotSettingsPage({
 		);
 	}
 	if (leaf === "model") {
+		const base = modelBase ?? `${path}/model`;
+		const title =
+			modelPage === "allowed"
+				? t("models.botModelAllowed")
+				: modelPage === "default"
+					? t("models.botModelDefault")
+					: bot.displayName;
 		return (
-			<SettingsPage title={t("models.botModelTitle")} description={t("models.botModelHint", { name: bot.displayName })}>
-				<BotModelPage bot={bot} />
+			<SettingsPage title={title}>
+				<BotModelPage
+					bot={bot}
+					page={modelPage}
+					localModels={localModels}
+					onOpenPage={(next) => onOpen(`${base}/${next}`)}
+				/>
 			</SettingsPage>
 		);
 	}

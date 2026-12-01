@@ -2,15 +2,18 @@ import { EmptyState, Segmented, TaskGlyph } from "@yonder/ui-components";
 import type { useItemSession } from "@yonder/ui-data";
 import { ListFrame, PageFrame } from "@yonder/ui-shell";
 import { useTranslation } from "react-i18next";
+import { localFilesSupported } from "../lib/local-files.ts";
+import { isLocalTaskId, NEW_LOCAL_TASK } from "../lib/local-task-route.ts";
 import { GoalsTab } from "./goal-records.tsx";
 import { ItemDetailPage } from "./items-detail.tsx";
 import { ItemsList } from "./items-list.tsx";
+import { LocalTaskPage } from "./local-task-page.tsx";
+import { LocalItemsList } from "./local-task-rows.tsx";
 import { TaskActions } from "./task-actions.tsx";
 
 /**
  * 「事项 | 目标」 (16-3 第九节): the items tab is every finished or running piece of work, the goals
- * tab is what the Bot keeps watching. 「+」 only asks the main Bot, with the sentence the segment
- * starts (2026-11-24).
+ * tab is what the Bot keeps watching. Desktop users can also create a local item with ChatGPT.
  */
 export function TasksList({
 	scheduled,
@@ -30,10 +33,18 @@ export function TasksList({
 	onAddGoal: () => void;
 }) {
 	const { t } = useTranslation();
+	const ItemList = localFilesSupported() ? LocalItemsList : ItemsList;
 	return (
 		<ListFrame
 			title={t("nav.tasks")}
-			action={<TaskActions scheduled={scheduled} onAddItem={onAddItem} onAddGoal={onAddGoal} />}
+			action={
+				<TaskActions
+					scheduled={scheduled}
+					onAddItem={onAddItem}
+					onAddGoal={onAddGoal}
+					onAddLocal={() => onOpenItem(NEW_LOCAL_TASK)}
+				/>
+			}
 			center={
 				<Segmented
 					options={[
@@ -51,7 +62,7 @@ export function TasksList({
 					<GoalsTab />
 				</div>
 			) : (
-				<ItemsList selectedItemId={selectedItemId} onOpen={onOpenItem} />
+				<ItemList selectedItemId={selectedItemId} onOpen={onOpenItem} />
 			)}
 		</ListFrame>
 	);
@@ -71,6 +82,7 @@ export function TaskPage({
 	onOpenConversation: (id: string) => void;
 }) {
 	const { t } = useTranslation();
+	if (taskId && isLocalTaskId(taskId)) return <LocalTaskPage id={taskId} />;
 	if (taskId === "new")
 		return (
 			<PageFrame title={<h1 className="truncate">{t("tasks.newItemHeading")}</h1>} titleAlign="start">

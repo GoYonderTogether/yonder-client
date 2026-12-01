@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { MODEL_SCENES, type SceneModel } from "@yonder/protocol";
+import { MODEL_SCENES, type SceneModel, type UpdateBotRequest } from "@yonder/protocol";
 import { bot, isolateChat, person } from "./chat-fixture.ts";
 
 const defaultBot = { ...bot, ownerId: person.id, isDefault: true };
@@ -11,70 +11,68 @@ const helper = {
 	ownerId: person.id,
 	isDefault: false,
 };
-
-const providerList = {
-	platformModels: [{ id: "mdl_plat", name: "DeepSeek-V4.1-Flash-1017", enabled: true, isDefault: true }],
-	items: [
-		{
-			id: "prv_mine",
-			scope: "user",
-			name: "我的网关",
-			baseUrl: "http://127.0.0.1:8080/v1",
-			protocol: "openai",
-			models: ["local-older", "local-model"],
-			keyConfigured: true,
-			enabled: true,
-			isDefault: false,
-			origin: "device",
-			deviceId: "dev_1",
-			deviceName: "工作室 Mac",
-		},
-	],
+const official = { id: "mdl_plat", name: "DeepSeek Flash", enabled: true, multiplier: 1, efforts: ["low", "high"] };
+const cloud = {
+	id: "prv_mine",
+	scope: "user",
+	name: "团队供应商",
+	baseUrl: "https://example.test",
+	protocol: "openai",
+	models: ["claude", "other"],
+	modelChoices: { claude: "mdl_claude", other: "mdl_other" },
+	defaultModel: "other",
+	metadata: { claude: { name: "Claude Sonnet", efforts: ["low", "medium", "high"] } },
+	keyConfigured: true,
+	enabled: true,
+	isDefault: false,
+	origin: "cloud",
+};
+const relay = {
+	...cloud,
+	id: "prv_relay",
+	name: "工作室模型",
+	models: ["qwen"],
+	modelChoices: { qwen: "mdl_relay" },
+	defaultModel: "qwen",
+	metadata: { qwen: { name: "Qwen" } },
+	origin: "device",
+	deviceId: "dev_1",
+	deviceName: "工作室 Mac",
 };
 
 test.use({ viewport: { width: 1280, height: 900 } });
 
-test("the account sets its fallback and one scene's model, and a Bot can pick a provider or follow", async ({
-	page,
-}, testInfo) => {
+test("selects exact models for the global default, scenes, and a Bot's allowed list", async ({ page }, testInfo) => {
 	await isolateChat(page, { items: [] });
-	let current: { modelChoice: string | null } = { modelChoice: null };
-	const patches: unknown[] = [];
-	const defaults: Array<{ action: string; id: string; body: unknown }> = [];
-	// The server stores the selected provider and the exact model it should answer with.
-	let defaultId = "mdl_plat";
-	let providerModel = "local-older";
+	let current: UpdateBotRequest = { modelChoice: null };
+	let defaultChoice = official.id;
+	let relayOnline = true;
+	const patches: UpdateBotRequest[] = [];
+	const defaults: string[] = [];
 	await page.route("**/v1/providers", (route) =>
 		route.fulfill({
 			json: {
-				platformModels: providerList.platformModels.map((model) => ({ ...model, isDefault: model.id === defaultId })),
-				items: providerList.items.map((item) => ({
-					...item,
-					defaultModel: providerModel,
-					isDefault: item.id === defaultId,
-				})),
+				defaultChoice,
+				platformModels: [{ ...official, isDefault: defaultChoice === official.id }],
+				items: [cloud, { ...relay, deviceStatus: relayOnline ? "online" : "offline" }],
 			},
 		}),
 	);
-	await page.route(/\/v1\/providers\/[^/]+\/default(?:-model)?$/, (route) => {
+	await page.route(/\/v1\/providers\/[^/]+\/default$/, (route) => {
 		expect(route.request().method()).toBe("POST");
-		const [, , , id, action] = new URL(route.request().url()).pathname.split("/");
-		const body = route.request().postDataJSON() as { model?: string };
-		defaults.push({ id: id ?? "", action: action ?? "", body });
-		if (action === "default-model" && body.model) providerModel = body.model;
-		if (action === "default" && id) defaultId = id;
+		defaultChoice = new URL(route.request().url()).pathname.split("/").at(-2) ?? "";
+		defaults.push(defaultChoice);
 		return route.fulfill({ json: { ok: true } });
 	});
 	await page.route("**/v1/contacts", (route) =>
 		route.fulfill({ json: { items: [defaultBot, { ...helper, ...current }] } }),
 	);
 	await page.route(`**/v1/bots/${helper.id}`, (route) => {
-		const body = route.request().postDataJSON() as { modelChoice: string | null };
+		const body = route.request().postDataJSON() as UpdateBotRequest;
 		patches.push(body);
-		current = { modelChoice: body.modelChoice };
-		return route.fulfill({ json: { ...helper, ...current, version: 2 } });
+		current = { ...current, ...body };
+		return route.fulfill({ json: { ...helper, ...current, version: patches.length + 1 } });
 	});
-	// Five scenes, each following the fallback until the test changes one.
 	const selections = MODEL_SCENES.map((scene) => ({
 		scene,
 		choice: null as string | null,
@@ -82,73 +80,90 @@ test("the account sets its fallback and one scene's model, and a Bot can pick a 
 	}));
 	const sceneList = (): SceneModel[] =>
 		selections.map((entry) => {
-			const providerId = entry.choice ?? defaultId;
-			const own = providerId === "prv_mine";
+			const id = entry.choice ?? defaultChoice;
+			const providerId = id === "mdl_relay" ? "prv_relay" : id === "mdl_claude" ? "prv_mine" : "mdl_plat";
 			return {
 				...entry,
 				effective: {
 					providerId,
-					model: own ? providerModel : "DeepSeek-V4.1-Flash-1017",
-					payer: own ? "platform" : entry.payer,
+					model: id === "mdl_relay" ? "qwen" : id === "mdl_claude" ? "claude" : "deepseek",
+					payer: providerId !== "mdl_plat" ? "platform" : entry.payer,
 				},
 			};
 		});
-	const sceneWrites: Array<{ scene: string; body: unknown }> = [];
+	const sceneWrites: unknown[] = [];
 	await page.route("**/v1/models/scenes", (route) => route.fulfill({ json: { scenes: sceneList() } }));
-	await page.route("**/v1/models/providers/*/references", (route) =>
-		route.fulfill({ json: { references: { scenes: [], bots: [], taskSessions: [] } } }),
-	);
 	await page.route("**/v1/models/scenes/**", (route) => {
 		expect(route.request().method()).toBe("PUT");
-		const scene = new URL(route.request().url()).pathname.split("/").at(-1) ?? "";
-		const body = route.request().postDataJSON() as { choice: string | null; payer?: "platform" | "quota" };
+		const scene = new URL(route.request().url()).pathname.split("/").at(-1);
+		const body = route.request().postDataJSON() as Partial<(typeof selections)[number]>;
 		sceneWrites.push({ scene, body });
 		const entry = selections.find((item) => item.scene === scene);
 		if (!entry) throw new Error(`Unexpected scene ${scene}`);
-		entry.choice = body.choice;
-		if (body.payer) entry.payer = body.payer;
+		Object.assign(entry, body);
 		return route.fulfill({ json: sceneList().find((item) => item.scene === scene) });
 	});
-
+	const layer = (path: string) => page.locator(`[data-page-layer="${path}"]`);
+	const back = (path: string) => layer(path).getByRole("button", { name: "返回", exact: true }).click();
 	await page.goto("/me/models");
-	const fallback = page.getByRole("heading", { name: "兜底模型", exact: true }).locator("..");
-	const platform = fallback.getByRole("radio", { name: "DeepSeek-V4.1-Flash-1017", exact: true });
-	const own = fallback.getByRole("radio", { name: "我的网关", exact: true });
-	await expect(platform).toBeChecked();
-	await expect(page.getByText("所有场景都用官方推荐模型，不需要设置。")).toBeVisible();
-	await expect(page.getByText("记忆整理", { exact: true }).locator("..")).toContainText("官方承担");
-	await page.screenshot({ path: testInfo.outputPath("fallback-model.png") });
-	await own.click();
-	await expect.poll(() => defaults).toEqual([{ action: "default", id: "prv_mine", body: {} }]);
-	await expect(own).toBeChecked();
-	await expect(platform).not.toBeChecked();
-	await expect(page.getByText("兜底模型是 我的网关。")).toBeVisible();
+	await page.getByRole("button", { name: /^全局默认模型/ }).click();
+	await expect(page.getByRole("radio", { name: "DeepSeek Flash", exact: true })).toBeChecked();
+	const globalRelay = page.getByRole("radio", { name: "Qwen", exact: true });
+	await expect(globalRelay).toBeDisabled();
+	await expect(globalRelay).toHaveAccessibleDescription("工作室模型 · 工作室 Mac · 在线 · 当前设置不可用");
+	await page.getByRole("radio", { name: "Claude Sonnet", exact: true }).click();
+	await expect.poll(() => defaults).toEqual(["mdl_claude"]);
+	await expect(page.getByRole("radio", { name: "Claude Sonnet" })).toBeChecked();
+	await page.screenshot({ path: testInfo.outputPath("global-model.png") });
+	await back("/me/models/default");
 
-	// One scene's own page: follow, official, own provider, and the payer for memory.
-	await page.getByText("记忆整理", { exact: true }).click();
-	await expect(page.getByRole("radio", { name: "跟随兜底模型" })).toBeChecked();
-	await page.getByRole("radio", { name: "我的网关" }).click();
-	await expect.poll(() => sceneWrites.at(-1)).toEqual({ scene: "memory", body: { choice: "prv_mine" } });
-	// An own provider pays with the key, so the payer control is not shown.
-	await expect(page.getByRole("radiogroup", { name: "费用" })).toHaveCount(0);
-	await expect(page.getByText("我的密钥", { exact: true })).toBeVisible();
-	await page.getByRole("radio", { name: "DeepSeek-V4.1-Flash-1017" }).click();
+	await page.getByRole("button", { name: /^记忆整理/ }).click();
+	const memory = layer("/me/models/scene-memory");
+	await expect(memory.getByRole("radio", { name: "跟随全局默认" })).toBeChecked();
+	await expect(memory.getByText("我的密钥", { exact: true })).toBeVisible();
+	await memory.getByRole("radio", { name: "DeepSeek Flash" }).click();
 	await expect.poll(() => sceneWrites.at(-1)).toEqual({ scene: "memory", body: { choice: "mdl_plat" } });
 	await page.getByRole("radiogroup", { name: "费用" }).getByRole("radio", { name: "扣我的额度" }).click();
-	await expect
-		.poll(() => sceneWrites.at(-1))
-		.toEqual({ scene: "memory", body: { choice: "mdl_plat", payer: "quota" } });
+	await expect.poll(() => sceneWrites.at(-1)).toEqual({ scene: "memory", body: { payer: "quota" } });
 	await page.screenshot({ path: testInfo.outputPath("scene-memory.png") });
+	await back("/me/models/scene-memory");
 
-	// One Bot's own model: follow the main model, pick one, clear it again.
-	await page.goto(`/me/bots/${helper.id}/model`);
-	await expect(page.getByRole("radio", { name: "跟随主模型" })).toBeChecked();
-	await expect(page.getByText("经 工作室 Mac 转发")).toBeVisible();
-	await page.getByRole("radio", { name: "我的网关" }).click();
-	await expect(page.getByRole("radio", { name: "我的网关" })).toBeChecked();
+	await page.getByRole("button", { name: /^任务执行/ }).click();
+	await layer("/me/models/scene-task").getByRole("radio", { name: "Qwen" }).click();
+	await expect.poll(() => sceneWrites.at(-1)).toEqual({ scene: "task", body: { choice: "mdl_relay" } });
+	const offlineRelay = layer("/me/models/scene-task").getByRole("radio", { name: "Qwen", exact: true });
+	await expect(offlineRelay).toBeChecked();
+	relayOnline = false;
+	await expect(offlineRelay).toBeDisabled({ timeout: 20_000 });
+	await expect(offlineRelay).toBeChecked();
+	await expect(offlineRelay).toHaveAccessibleDescription("工作室模型 · 工作室 Mac · 离线");
+	await page.screenshot({ path: testInfo.outputPath("scene-offline-device.png") });
+	await back("/me/models/scene-task");
+
+	await page.getByRole("button", { name: "Bot 模型" }).click();
+	await page.getByRole("button", { name: /^模型助手/ }).click();
+	await page.getByRole("button", { name: /^默认模型/ }).click();
+	await expect(page.getByRole("radio", { name: "跟随场景设置" })).toBeChecked();
+	await page.getByRole("radio", { name: "Claude Sonnet" }).click();
+	await expect.poll(() => patches.at(-1)).toEqual({ modelChoice: "mdl_claude", modelEffort: null });
+	await page.getByRole("button", { name: /^思考强度/ }).click();
+	await page.getByRole("option", { name: "高", exact: true }).click();
+	await expect.poll(() => patches.at(-1)).toEqual({ modelEffort: "high" });
 	await page.screenshot({ path: testInfo.outputPath("bot-model.png") });
-	await expect.poll(() => patches).toEqual([{ modelChoice: "prv_mine" }]);
-	await page.getByRole("radio", { name: "跟随主模型" }).click();
-	await expect(page.getByRole("radio", { name: "跟随主模型" })).toBeChecked();
-	await expect.poll(() => patches).toEqual([{ modelChoice: "prv_mine" }, { modelChoice: null }]);
+	await back(`/me/models/bots/${helper.id}/default`);
+
+	await page.getByRole("button", { name: /^可调用模型/ }).click();
+	await page.getByRole("checkbox", { name: "Claude Sonnet" }).click();
+	await expect
+		.poll(() => patches.at(-1))
+		.toEqual({
+			allowedModelChoices: ["mdl_plat", "mdl_other", "mdl_relay"],
+			modelChoice: null,
+			modelEffort: null,
+		});
+	await expect(page.getByRole("checkbox", { name: "Claude Sonnet" })).not.toBeChecked();
+	await page.screenshot({ path: testInfo.outputPath("bot-allowed.png") });
+	await page.goto(`/me/bots/${helper.id}/model/default`);
+	await expect(page.getByRole("radio", { name: "跟随场景设置" })).toBeChecked();
+	await expect(page.getByRole("radio", { name: "Claude Sonnet" })).toHaveCount(0);
 });

@@ -1,3 +1,5 @@
+import type { ModelEffort } from "../models/provider.ts";
+
 /**
  * A member is either a person or a Bot; the chat platform only knows members (架构-03 第 1 条).
  * `id` is internal and never shown; `handle` is the public, changeable number.
@@ -17,6 +19,9 @@ export interface Member {
 	botRoleLabel?: string | null;
 	/** What this Bot answers with (an own provider id or a platform model id); null follows the default. Owner only. */
 	modelChoice?: string | null;
+	modelEffort?: ModelEffort | null;
+	/** Null permits all models. */
+	allowedModelChoices?: string[] | null;
 	/** Content-addressed: the `v` query parameter changes when the image changes. */
 	avatarUrl: string | null;
 	avatarColor?: string | null;

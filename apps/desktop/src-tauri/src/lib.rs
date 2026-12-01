@@ -15,6 +15,8 @@ mod device_model_sse;
 #[cfg(desktop)]
 mod chatgpt_oauth;
 #[cfg(desktop)]
+mod chatgpt_inference;
+#[cfg(desktop)]
 mod chatgpt_provider;
 #[cfg(desktop)]
 mod chatgpt_provider_http;
@@ -343,13 +345,16 @@ pub fn run() {
             chatgpt_provider::chatgpt_provider_delete,
             chatgpt_provider::chatgpt_provider_open_usage,
             chatgpt_provider::chatgpt_provider_models,
-            chatgpt_provider::chatgpt_provider_test
+            chatgpt_inference::chatgpt_provider_test,
+            chatgpt_inference::chatgpt_provider_run,
+            chatgpt_inference::chatgpt_provider_stop
         ])
         .manage(local_files_store::LocalFilesState::default())
         .manage(custom_connector_support::CustomConnectorState::default())
         .manage(browser_commands::BrowserState::local())
         .manage(device_model::DeviceModelState::default())
         .manage(chatgpt_provider_store::ProviderState::default())
+        .manage(chatgpt_inference::ChatGptInferenceState::default())
         .manage(desktop_bot_mcp::McpState::default())
         .plugin(provider_relay::init())
         .plugin(tauri_plugin_notification::init())

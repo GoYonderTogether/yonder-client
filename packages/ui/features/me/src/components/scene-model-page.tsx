@@ -1,9 +1,17 @@
 import type { Scene, ScenePayer } from "@yonder/protocol";
-import { Segmented } from "@yonder/ui-components";
-import { modelChoices, sceneOf, useProviders, useSceneActions, useSceneModels } from "@yonder/ui-data";
+import { ModelChoiceList, Segmented } from "@yonder/ui-components";
+import {
+	defaultChoiceId,
+	findModelChoice,
+	type ModelChoice,
+	modelChoices,
+	sceneOf,
+	useProviders,
+	useSceneActions,
+	useSceneModels,
+} from "@yonder/ui-data";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ModelChoiceList } from "./model-choice-list.tsx";
 import { sceneHasPayer, sceneRadioValue, sceneUsesOwnKey } from "./scene-model.ts";
 
 /**
@@ -14,10 +22,16 @@ import { sceneHasPayer, sceneRadioValue, sceneUsesOwnKey } from "./scene-model.t
  *
  * Every change saves at once; the footer says 「已保存」 or the server's real failure.
  */
-export function SceneModelPage({ scene }: { scene: Scene }) {
+export function SceneModelPage({
+	scene,
+	localModels = [],
+}: {
+	scene: Scene;
+	localModels?: readonly ModelChoice[] | undefined;
+}) {
 	const { t } = useTranslation();
 	const scenes = useSceneModels();
-	const providers = useProviders();
+	const providers = useProviders({ liveDevices: true });
 	const actions = useSceneActions();
 	const [notice, setNotice] = useState<string | null>(null);
 	const entry = sceneOf(scenes.data, scene);
@@ -29,19 +43,20 @@ export function SceneModelPage({ scene }: { scene: Scene }) {
 			</p>
 		);
 	}
-	const current = sceneRadioValue(entry);
+	const current = sceneRadioValue(entry, choices);
+	const fallback = findModelChoice(choices, defaultChoiceId(providers.data));
 	const pick = (choice: string | null) => {
 		setNotice(null);
 		actions.save.mutate(
 			{ scene, body: { choice } },
-			{ onSuccess: () => setNotice("models.saved"), onError: () => setNotice("models.saveFailed") },
+			{ onSuccess: () => setNotice("models.saved"), onError: () => setNotice("models.modelSaveFailed") },
 		);
 	};
 	const setPayer = (payer: ScenePayer) => {
 		setNotice(null);
 		actions.save.mutate(
-			{ scene, body: { choice: entry.choice, payer } },
-			{ onSuccess: () => setNotice("models.saved"), onError: () => setNotice("models.saveFailed") },
+			{ scene, body: { payer } },
+			{ onSuccess: () => setNotice("models.saved"), onError: () => setNotice("models.modelSaveFailed") },
 		);
 	};
 	const footer: ReactNode =
@@ -59,7 +74,9 @@ export function SceneModelPage({ scene }: { scene: Scene }) {
 				name={`scene-${scene}`}
 				followValue=""
 				followTitle={t("models.followFallback")}
-				choices={choices}
+				followSubtitle={fallback?.name}
+				allowDevice={scene === "chat" || scene === "task"}
+				choices={[...choices, ...localModels]}
 				value={current}
 				busy={actions.save.isPending}
 				footer={footer}

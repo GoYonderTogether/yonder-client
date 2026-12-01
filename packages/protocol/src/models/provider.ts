@@ -7,6 +7,8 @@ import type { DeviceProviderTarget } from "./device-provider.ts";
  */
 export type ProviderProtocol = "openai-chat" | "openai-responses" | "anthropic-messages" | "gemini-native";
 
+export type ModelEffort = "off" | "low" | "medium" | "high" | "max";
+
 export interface Provider {
 	id: string;
 	scope: "platform" | "user";
@@ -21,6 +23,8 @@ export interface Provider {
 	 */
 	protocol: ProviderProtocol | "openai" | "anthropic";
 	models: string[];
+	/** A stable, selectable choice for each model id exposed by the provider. */
+	modelChoices?: Record<string, string>;
 	/** The model this provider answers with; null when it has none. */
 	defaultModel?: string | null;
 	/** Per-model display names, windows and declared effort levels, keyed by model id. */
@@ -46,11 +50,14 @@ export interface PlatformModel {
 	name: string;
 	enabled: boolean;
 	isDefault: boolean;
+	multiplier?: number;
+	efforts?: ModelEffort[];
 }
 
 export interface ProviderList {
 	items: Provider[];
 	platformModels: PlatformModel[];
+	defaultChoice?: string | null;
 }
 
 /** Keys only travel from the user's form to the server; they are absent from Provider. */
@@ -164,6 +171,12 @@ export interface ProviderReferencesResponse {
 export interface TaskSessionModel {
 	/** The conversation's own choice id, or null (follow the Bot, scene and fallback model). */
 	choice: string | null;
+	effort?: ModelEffort | null;
+	assignedChoice?: string | null;
+	assignedEffort?: ModelEffort | null;
+	allowedModelChoices?: string[] | null;
+	effectiveChoice?: string | null;
+	effectiveEffort?: ModelEffort | null;
 	effective: SceneEffective;
 }
 

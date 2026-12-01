@@ -4,7 +4,7 @@ export interface ChatGptAccount {
 	id: string;
 	email: string | null;
 	status: "connected" | "needs_reauth" | "usage_limit";
-	models: { id: string; label: string }[];
+	models: { id: string; label: string; efforts?: string[] }[];
 }
 
 interface ChatGptDetails {

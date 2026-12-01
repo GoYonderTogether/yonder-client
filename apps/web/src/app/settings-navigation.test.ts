@@ -57,3 +57,21 @@ test("the Channels picker is a query on one page, with an originating Bot parent
 		"/me/channels/external",
 	]);
 });
+
+test("model settings keep the closest parent for quick back and direct links", () => {
+	expect(settingsPagePaths(["models", "suppliers", "add-openai"])).toEqual([
+		"/me/models",
+		"/me/models/suppliers",
+		"/me/models/suppliers/add-openai",
+	]);
+	expect(settingsPagePaths(["models", "bots", "bot/a", "allowed"])).toEqual([
+		"/me/models/bots",
+		"/me/models/bots/bot%2Fa",
+		"/me/models/bots/bot%2Fa/allowed",
+	]);
+	expect(settingsPagePaths(["bots", "bot/a", "model", "default"])).toEqual([
+		"/me/bots/bot%2Fa",
+		"/me/bots/bot%2Fa/model",
+		"/me/bots/bot%2Fa/model/default",
+	]);
+});

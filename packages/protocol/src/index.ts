@@ -406,6 +406,7 @@ export type {
 } from "./models/device-provider.ts";
 export type {
 	DiscoverModelsRequest,
+	ModelEffort,
 	PlatformModel,
 	Provider,
 	ProviderList,

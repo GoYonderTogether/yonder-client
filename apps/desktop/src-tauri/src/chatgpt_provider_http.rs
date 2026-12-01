@@ -16,6 +16,8 @@ const MAX_JSON: usize = 1024 * 1024;
 pub(crate) struct Model {
     pub(crate) id: String,
     label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) efforts: Option<Vec<String>>,
 }
 
 pub(crate) async fn models(token: &str) -> Result<Vec<Model>, Error> {
@@ -27,6 +29,10 @@ pub(crate) async fn models(token: &str) -> Result<Vec<Model>, Error> {
         .await
         .map_err(|_| "network_error")?;
     let body = read_json(accepted(response).await?).await?;
+    catalog(&body, token)
+}
+
+fn catalog(body: &Value, token: &str) -> Result<Vec<Model>, Error> {
     let models = body
         .get("models")
         .and_then(Value::as_array)
@@ -57,6 +63,7 @@ pub(crate) async fn models(token: &str) -> Result<Vec<Model>, Error> {
             available.push(Model {
                 id: id.into(),
                 label: label.into(),
+                efforts: Some(efforts(entry)),
             });
         }
         if available.len() == 100 {
@@ -66,6 +73,25 @@ pub(crate) async fn models(token: &str) -> Result<Vec<Model>, Error> {
     Ok(available)
 }
 
+fn efforts(entry: &Value) -> Vec<String> {
+    let mut values = Vec::new();
+    for item in entry
+        .get("supported_reasoning_levels")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        if let Some(effort @ ("none" | "low" | "medium" | "high" | "xhigh")) =
+            item.get("effort").and_then(Value::as_str)
+        {
+            if !values.iter().any(|value| value == effort) {
+                values.push(effort.to_owned());
+            }
+        }
+    }
+    values
+}
+
 fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 180 && id.bytes().all(|byte| byte.is_ascii_graphic())
 }
@@ -73,13 +99,17 @@ fn valid_id(id: &str) -> bool {
 pub(crate) async fn stream(
     token: &str,
     model: &str,
-    input: &[Value],
+    input: impl Serialize,
+    effort: Option<&str>,
     mut emit: impl FnMut(&str) -> Result<(), Error>,
 ) -> Result<(), Error> {
-    let body = serde_json::to_vec(&json!({
+    let mut body = json!({
         "model": model, "input": input, "store": false, "stream": true
-    }))
-    .map_err(|_| "invalid_request")?;
+    });
+    if let Some(effort) = effort {
+        body["reasoning"] = json!({ "effort": effort });
+    }
+    let body = serde_json::to_vec(&body).map_err(|_| "invalid_request")?;
     if !valid_id(model) || body.len() > MAX_JSON {
         return Err("invalid_request");
     }
@@ -191,6 +221,33 @@ pub(crate) fn verified_text(text: String, token: &str) -> Result<String, Error> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn catalog_preserves_visible_model_order_and_uses_only_advertised_efforts() {
+        let entries = json!({"models": [
+            {"slug": "one", "display_name": "First", "visibility": "list", "supported_reasoning_levels": [
+                {"effort": "high"}, {"effort": "high"}, {"effort": "unrelated"}, {"effort": "low"}
+            ]},
+            {"slug": "hidden", "visibility": "none"},
+            {"slug": "two", "visibility": "list"}
+        ]});
+        let models = catalog(&entries, "local-test-credential").unwrap();
+        assert_eq!(
+            models
+                .iter()
+                .map(|model| model.id.as_str())
+                .collect::<Vec<_>>(),
+            ["one", "two"]
+        );
+        assert_eq!(models[0].efforts.as_ref().unwrap(), &["high", "low"]);
+        assert!(models[1].efforts.as_ref().unwrap().is_empty());
+        assert!(
+            serde_json::from_value::<Model>(json!({"id":"cached", "label":"Cached"}))
+                .unwrap()
+                .efforts
+                .is_none()
+        );
+    }
 
     #[test]
     fn responses_require_completion_and_report_limit_events() {

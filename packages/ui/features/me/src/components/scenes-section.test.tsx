@@ -74,16 +74,14 @@ function show(onOpenPage = vi.fn()) {
 	return onOpenPage;
 }
 
-test("lists the five scenes, each with its model and who pays", () => {
+test("lists each scene with its selection or global inheritance", () => {
 	show();
-	expect(screen.getByText("By scene")).toBeVisible();
+	expect(screen.getByText("Scenes")).toBeVisible();
 	for (const name of ["Chat", "Tasks", "Schedules and reminders", "Memory", "Suggestions and imports"]) {
 		expect(screen.getByText(name)).toBeVisible();
 	}
-	// Chat, tasks and proactive resolve to the same official model; the payer differs where set.
-	expect(screen.getAllByText("标准 · On the platform")).toHaveLength(3);
-	expect(screen.getByText("Mine · My key")).toBeVisible();
-	expect(screen.getByText("标准 · My quota")).toBeVisible();
+	expect(screen.getAllByText("Follow global default")).toHaveLength(4);
+	expect(screen.getByText("Mine")).toBeVisible();
 });
 
 test("a row opens that scene's own page", async () => {

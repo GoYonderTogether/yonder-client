@@ -1,5 +1,7 @@
+import type { Member } from "@yonder/protocol";
 import { Avatar, Button, ListGroup, ListRow } from "@yonder/ui-components";
 import { ownedBots, useContacts, usePerson } from "@yonder/ui-data";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { botColor } from "./bot-avatar-picker.tsx";
 import { BotName } from "./bot-name.tsx";
@@ -7,13 +9,14 @@ import { BotName } from "./bot-name.tsx";
 export interface BotListProps {
 	/** Tapping a row opens that Bot's detail. */
 	onOpen: (botId: string) => void;
+	modelSummary?: (bot: Member) => ReactNode;
 }
 
 /**
  * 「我 › Bot」: one row per Bot this account owns, the default Bot first (15 第二节第 3 条,
  * 17 3.5). Only owned Bots — another person's Bot is not managed here.
  */
-export function BotList({ onOpen }: BotListProps) {
+export function BotList({ onOpen, modelSummary }: BotListProps) {
 	const { t } = useTranslation();
 	const person = usePerson();
 	const contacts = useContacts();
@@ -48,7 +51,8 @@ export function BotList({ onOpen }: BotListProps) {
 					leading={<Avatar name={bot.displayName} src={bot.avatarUrl} size={40} kind="bot" color={botColor(bot)} />}
 					title={<BotName name={bot.displayName} ownedBot={bot} />}
 					wrapTitle
-					subtitle={`@${bot.handle}`}
+					subtitle={modelSummary ? undefined : `@${bot.handle}`}
+					trailing={modelSummary?.(bot)}
 					chevron
 					onClick={() => onOpen(bot.id)}
 				/>

@@ -1,5 +1,6 @@
 import type { InRecordingMessageRef } from "../meetings/live-sources.ts";
 import type { MemberKind } from "../member/member.ts";
+import type { ModelEffort } from "../models/provider.ts";
 
 export interface ConversationMember {
 	memberId: string;
@@ -360,6 +361,9 @@ export interface UpdateBotRequest {
 	botRoleLabel?: string | null;
 	/** An own provider id or a platform model id to answer with, or null to follow the account default. */
 	modelChoice?: string | null;
+	modelEffort?: ModelEffort | null;
+	/** Null permits all models. */
+	allowedModelChoices?: string[] | null;
 }
 
 export interface CreateBotResponse {

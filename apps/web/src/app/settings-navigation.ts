@@ -44,6 +44,11 @@ export function settingsPagePaths(detail: readonly string[], channelOriginBotId?
 	}
 	if (section === "reception" && (detail[1] === "document" || detail[1] === "find") && detail[2])
 		return [receptionSettingsPath(), settingsPath(detail)];
+	if (section === "models" || (section === "bots" && detail[2] === "model")) {
+		const pages = detail.map((_, index) => settingsPath(detail.slice(0, index + 1)));
+		// Keep the list and nearest parent mounted alongside the current settings page.
+		return pages.slice(-3);
+	}
 	const depth = section === "bots" ? 3 : 2;
 	const pages = detail.slice(0, depth).map((_, index) => settingsPath(detail.slice(0, index + 1)));
 	if (detail.length > depth && (section === "bots" || section === "reception" || section === "channels")) {

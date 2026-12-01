@@ -7,7 +7,7 @@ import { CircleCheck, CircleX, Clock3, Ellipsis } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ItemMeetingCard } from "./item-meeting-card.tsx";
-import { ItemModelDialog } from "./item-model-dialog.tsx";
+import { ItemModelDialog, ItemModelMenuButton } from "./item-model-dialog.tsx";
 import { ItemSessionTitle } from "./item-session-title.tsx";
 import { itemActions, itemFailure, itemGroup, itemTimeLabel, itemTrailingKey, localDay } from "./items-format.ts";
 import { MessageContent } from "./message-content.tsx";
@@ -33,6 +33,7 @@ export function ItemDetailPage({
 	const query = useItem(itemId);
 	const actions = useItemActions();
 	const [modelOpen, setModelOpen] = useState(false);
+	const [menuOpen, setMenuOpen] = useState(false);
 	const item = query.data;
 	const locale = i18n.resolvedLanguage ?? i18n.language;
 	if (!item)
@@ -79,7 +80,7 @@ export function ItemDetailPage({
 	 */
 	const menu =
 		allowed.cancel || hasSession ? (
-			<details className="relative z-10">
+			<details className="relative z-10" onToggle={(event) => setMenuOpen(event.currentTarget.open)}>
 				<summary
 					aria-label={t("tasks.itemActions")}
 					className="flex size-[var(--control-md)] cursor-pointer list-none items-center justify-center rounded-[var(--radius-full)] text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] [&::-webkit-details-marker]:hidden"
@@ -88,9 +89,7 @@ export function ItemDetailPage({
 				</summary>
 				<div className="absolute end-0 top-full flex min-w-max flex-col gap-[var(--spacing-2)] rounded-[var(--radius-card)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-raised)] p-[var(--spacing-3)] shadow-[var(--shadow-lg)]">
 					{hasSession ? (
-						<Button variant="secondary" size="sm" onClick={() => setModelOpen(true)}>
-							{t("models.taskModel")}
-						</Button>
+						<ItemModelMenuButton itemId={item.id} enabled={menuOpen} onOpen={() => setModelOpen(true)} />
 					) : null}
 					{allowed.cancel ? (
 						<Button variant="danger" size="sm" disabled={busy} onClick={() => actions.cancel.mutate(item.id)}>
