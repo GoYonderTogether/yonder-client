@@ -5,6 +5,7 @@ use tauri::{async_runtime::channel, plugin::TauriPlugin, Runtime, WebviewWindow}
 extern "C" {
     fn yonder_mac_open_permissions(permission: i32) -> bool;
     fn yonder_mac_desktop_screen_recording_status() -> i32;
+    fn yonder_mac_desktop_accessibility_status() -> i32;
     fn yonder_mac_microphone_status() -> i32;
     fn yonder_mac_request_microphone(
         context: *mut c_void,
@@ -24,6 +25,7 @@ enum Permission {
     Microphone,
     Notifications,
     ScreenRecording,
+    Accessibility,
 }
 
 #[derive(Serialize)]
@@ -31,6 +33,15 @@ enum Permission {
 struct PermissionStatus {
     microphone: &'static str,
     screen_recording: &'static str,
+    accessibility: &'static str,
+}
+
+fn desktop_status(status: i32) -> &'static str {
+    match status {
+        1 => "granted",
+        0 => "off",
+        _ => "unknown",
+    }
 }
 
 async fn on_main<R: Runtime, T: Send + 'static>(
@@ -62,11 +73,8 @@ async fn permission_status<R: Runtime>(
                 2 => "denied",
                 _ => "unknown",
             },
-            screen_recording: match yonder_mac_desktop_screen_recording_status() {
-                1 => "granted",
-                0 => "off",
-                _ => "unknown",
-            },
+            screen_recording: desktop_status(yonder_mac_desktop_screen_recording_status()),
+            accessibility: desktop_status(yonder_mac_desktop_accessibility_status()),
         }
     })
     .await
@@ -82,13 +90,16 @@ async fn open_settings<R: Runtime>(
         let pane = match permission {
             Permission::Microphone => 0,
             Permission::Notifications => 1,
-            Permission::ScreenRecording => {
-                if !settings_window.is_focused().unwrap_or(false) {
-                    return Err("foreground_yonder_window_required");
-                }
-                2
-            }
+            Permission::ScreenRecording => 2,
+            Permission::Accessibility => 3,
         };
+        if matches!(
+            permission,
+            Permission::ScreenRecording | Permission::Accessibility
+        ) && !settings_window.is_focused().unwrap_or(false)
+        {
+            return Err("foreground_yonder_window_required");
+        }
         unsafe { yonder_mac_open_permissions(pane) }
             .then_some(())
             .ok_or("system_settings_unavailable")
@@ -114,33 +125,24 @@ async fn request_microphone<R: Runtime>(window: WebviewWindow<R>) -> Result<bool
 
 /// Ask macOS for one desktop permission (`accessibility` or `screen-recording`).
 ///
-/// The dialog is the system's, naming Yonder, and only the owner can answer it: this makes it
-/// appear and reports the answer at that moment. `required` after this means the owner has not
-/// answered yet — nothing here may press Allow, and nothing pretends the permission is granted.
-/// Calling it again for the same process only re-reads the answer macOS already holds.
+/// `required` means the system has not granted access at the time of the call. macOS decides
+/// whether to show a dialog, and Accessibility prompts do not wait for an answer.
 #[tauri::command]
 async fn permission_request<R: Runtime>(
     window: WebviewWindow<R>,
     kind: String,
 ) -> Result<&'static str, &'static str> {
+    let settings_window = window.clone();
     on_main(window, move || unsafe {
-        Ok(match kind.as_str() {
-            "accessibility" => {
-                if yonder_desktop_accessibility_request() {
-                    "granted"
-                } else {
-                    "required"
-                }
-            }
-            "screen-recording" => {
-                if yonder_desktop_screen_capture_request() {
-                    "granted"
-                } else {
-                    "required"
-                }
-            }
+        if !settings_window.is_focused().unwrap_or(false) {
+            return Err("foreground_yonder_window_required");
+        }
+        let granted = match kind.as_str() {
+            "accessibility" => yonder_desktop_accessibility_request(),
+            "screen-recording" => yonder_desktop_screen_capture_request(),
             _ => return Err("permission_kind_unsupported"),
-        })
+        };
+        Ok(if granted { "granted" } else { "required" })
     })
     .await?
 }

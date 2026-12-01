@@ -6,10 +6,12 @@ import { useTranslation } from "react-i18next";
 import { isContactWindow } from "../lib/contact-window.ts";
 import { subscribeForeground } from "../lib/foreground.ts";
 import {
+	type MacDesktopPermission,
 	type MacPermission,
 	type MacPermissionStatus,
 	macPermissionStatus,
 	openMacPermissionSettings,
+	requestMacDesktopPermission,
 	requestMacMicrophone,
 	supportsMacPermissions,
 } from "../lib/mac-permissions.ts";
@@ -21,11 +23,14 @@ import { AuthorizationCard, DiskAccessCard, EnvironmentCard, TerminalCard } from
 const unknown = {
 	microphone: "unknown",
 	notifications: "unknown",
+	screenRecording: "unknown",
+	accessibility: "unknown",
 } satisfies Record<MacPermission, MacPermissionStatus>;
 
 const DESKTOP_PLATFORMS: readonly DeviceSummary["platform"][] = ["macos", "windows", "linux"];
+const MAC_PERMISSIONS = ["microphone", "screenRecording", "accessibility"] as const;
 
-/** The form is on every desktop platform; the microphone and disk rows are macOS's own. */
+/** The form is on every desktop platform; macOS has its own device permissions. */
 export function renderSystemAuthorization(device: DeviceSummary) {
 	return device.current && DESKTOP_PLATFORMS.includes(device.platform) && isDesktopShell() && !isContactWindow() ? (
 		<SystemAuthorization device={device} />
@@ -62,22 +67,19 @@ function SystemAuthorization({ device }: { device: DeviceSummary }) {
 function AuthorizationCards({ device }: { device: DeviceSummary }) {
 	const { t } = useTranslation();
 	const mac = supportsMacPermissions();
-	const management: readonly MacPermission[] = mac ? ["microphone", "notifications"] : ["notifications"];
-	const [statuses, setStatuses] = useState<Record<MacPermission, MacPermissionStatus>>(unknown);
+	const management: readonly MacPermission[] = mac ? MAC_PERMISSIONS : ["notifications"];
+	const [statuses, setStatuses] = useState<Record<MacPermission, MacPermissionStatus | "off">>(unknown);
+	const [requested, setRequested] = useState<Partial<Record<MacDesktopPermission, true>>>({});
 	const [busy, setBusy] = useState<MacPermission | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const revision = useRef(0);
 	const refresh = useCallback(async () => {
 		const current = ++revision.current;
-		const [microphone, notifications] = await Promise.allSettled([
-			mac ? macPermissionStatus() : Promise.reject(new Error("microphone_not_applicable")),
-			nativeNotificationPermission(),
-		]);
-		if (current !== revision.current) return;
-		setStatuses({
-			microphone: microphone.status === "fulfilled" ? microphone.value.microphone : "unknown",
-			notifications: notifications.status === "fulfilled" ? notifications.value : "unknown",
-		});
+		const states = await (mac
+			? macPermissionStatus()
+			: nativeNotificationPermission().then((notifications) => ({ notifications }))
+		).catch(() => unknown);
+		if (current === revision.current) setStatuses({ ...unknown, ...states });
 	}, [mac]);
 	useEffect(() => {
 		const update = () => {
@@ -101,18 +103,21 @@ function AuthorizationCards({ device }: { device: DeviceSummary }) {
 		};
 	}, [refresh]);
 
-	async function authorize(permission: MacPermission) {
+	async function authorize(permission: MacPermission, request: boolean) {
 		if (busy) return;
 		setBusy(permission);
 		setError(null);
 		try {
-			if (permission === "microphone" && statuses.microphone === "default") {
+			if (!request) {
+				await openMacPermissionSettings(permission);
+			} else if (permission === "microphone") {
 				await requestMacMicrophone();
-			} else if (permission === "notifications" && statuses.notifications === "default") {
+			} else if (permission === "notifications") {
 				await requestNativeNotificationPermission();
 				window.dispatchEvent(new Event(NATIVE_NOTIFICATION_PERMISSION_CHANGED));
 			} else {
-				await openMacPermissionSettings(permission);
+				await requestMacDesktopPermission(permission);
+				setRequested((previous) => ({ ...previous, [permission]: true }));
 			}
 			await refresh();
 		} catch {
@@ -126,7 +131,11 @@ function AuthorizationCards({ device }: { device: DeviceSummary }) {
 		<div className="flex flex-col gap-[var(--spacing-3)]">
 			{management.map((permission) => {
 				const status = statuses[permission];
-				const systemAction = status !== "default";
+				const request =
+					status === "default" ||
+					(status === "off" &&
+						(permission === "screenRecording" || permission === "accessibility") &&
+						!requested[permission]);
 				return (
 					<AuthorizationCard
 						key={permission}
@@ -137,11 +146,11 @@ function AuthorizationCards({ device }: { device: DeviceSummary }) {
 								variant="secondary"
 								size="sm"
 								aria-describedby={describedBy}
-								onClick={() => void authorize(permission)}
+								onClick={() => void authorize(permission, request)}
 								disabled={busy !== null}
 								loading={busy === permission}
 							>
-								{t(systemAction ? "me.macPermissions.openSettings" : `me.macPermissions.${permission}.authorize`)}
+								{t(request ? `me.macPermissions.${permission}.authorize` : "me.macPermissions.openSettings")}
 							</Button>
 						)}
 					/>

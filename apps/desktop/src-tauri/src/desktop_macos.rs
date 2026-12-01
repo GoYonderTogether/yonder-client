@@ -67,19 +67,18 @@ fn cstring(text: &str) -> Result<CString, Failure> {
     CString::new(text).map_err(|_| Failure::new("path_invalid"))
 }
 
-/// Accessibility, or a refusal that has already raised the system's own dialog.
+/// Accessibility, or a refusal that has asked macOS to prompt for it.
 ///
 /// The preflight stays the gate — a command never runs half-authorized — but a refusal is not the
-/// end of it: the prompting call makes macOS show the "grant Accessibility" dialog naming Yonder,
-/// so the owner sees *why* the next call will work once they answer it. macOS shows that dialog
-/// once per process; every later refusal is silent, which is why the result names the permission.
+/// end of it: the prompting call lets macOS ask the owner. The result names the permission so
+/// that the owner can also open System Settings when macOS is no longer showing a dialog.
 fn require_accessibility() -> Result<(), Failure> {
     gate(unsafe { yonder_desktop_accessibility_trusted() }, "accessibility", || unsafe {
         yonder_desktop_accessibility_request();
     })
 }
 
-/// Screen Recording, or a refusal that has already raised the system's own dialog.
+/// Screen Recording, or a refusal that has asked macOS to prompt for it.
 fn require_screen_recording() -> Result<(), Failure> {
     gate(unsafe { yonder_desktop_screen_capture_allowed() }, "screen_recording", || unsafe {
         yonder_desktop_screen_capture_request();

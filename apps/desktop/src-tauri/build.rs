@@ -101,6 +101,7 @@ fn main() {
                 tauri_build::InlinedPlugin::new()
                     .commands(&[
                         "statuses",
+                        "permission_request",
                         "request_permission",
                         "open_settings",
                         "activate",

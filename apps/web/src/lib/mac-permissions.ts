@@ -1,8 +1,10 @@
 import { isContactWindow } from "./contact-window.ts";
 import { isDesktopExperience, isMacDesktopShell } from "./platform.ts";
 
-export type MacPermission = "microphone" | "notifications";
+export type MacDesktopPermission = "screenRecording" | "accessibility";
+export type MacPermission = "microphone" | "notifications" | MacDesktopPermission;
 export type MacPermissionStatus = "granted" | "default" | "denied" | "unknown";
+type MacDesktopPermissionStatus = "granted" | "off" | "unknown";
 export type MacLoginItemStatus = "enabled" | "disabled" | "approval" | "unavailable";
 
 export function supportsMacPermissions() {
@@ -15,10 +17,15 @@ async function command<T>(name: string, args?: Record<string, unknown>): Promise
 }
 
 export const macPermissionStatus = () =>
-	command<{ microphone: MacPermissionStatus; screenRecording?: "granted" | "off" | "unknown" }>("permission_status");
-export const openMacPermissionSettings = (permission: MacPermission | "screenRecording") =>
-	command<void>("open_settings", { permission });
+	command<{ microphone: MacPermissionStatus } & Partial<Record<MacDesktopPermission, MacDesktopPermissionStatus>>>(
+		"permission_status",
+	);
+export const openMacPermissionSettings = (permission: MacPermission) => command<void>("open_settings", { permission });
 export const requestMacMicrophone = () => command<boolean>("request_microphone");
+export const requestMacDesktopPermission = (permission: MacDesktopPermission) =>
+	command<"granted" | "required">("permission_request", {
+		kind: permission === "screenRecording" ? "screen-recording" : permission,
+	});
 export const macLoginItemStatus = () => command<MacLoginItemStatus>("login_item_status");
 export const setMacLoginItem = (enabled: boolean) => command<MacLoginItemStatus>("set_login_item", { enabled });
 
