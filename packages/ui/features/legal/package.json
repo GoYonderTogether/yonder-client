@@ -1,7 +1,7 @@
 {
 	"name": "@yonder/feature-legal",
 	"private": true,
-	"version": "0.3.26120103",
+	"version": "0.3.26120104",
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts"
