@@ -499,13 +499,13 @@ for (const layout of ["desktop", "mobile"] as const) {
 					topBar.locator("[data-chat-agent-avatar]").boundingBox(),
 					topBar.locator("[data-chat-agent-name]").boundingBox(),
 					title.boundingBox(),
-					topBar.locator("time").first().boundingBox(),
+					header.locator("time").first().boundingBox(),
 				]);
 				assert(avatarBox && nameBox && titleBox && timeBox);
 				expect(avatarBox.x + avatarBox.width).toBeLessThanOrEqual(nameBox.x);
 				expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(titleBox.x);
-				expect(titleBox.x + titleBox.width).toBeLessThan(timeBox.x);
-				expect(Math.abs(avatarBox.y + avatarBox.height / 2 - (timeBox.y + timeBox.height / 2))).toBeLessThan(2);
+				expect(timeBox.y).toBeGreaterThanOrEqual(avatarBox.y + avatarBox.height);
+				expect(timeBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
 			} else {
 				await expect(identity).toHaveCount(0);
 			}

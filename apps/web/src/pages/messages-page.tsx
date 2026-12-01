@@ -237,6 +237,7 @@ export function ConversationPage({
 		conversation: Conversation;
 		title: ReactNode;
 		action: ReactNode;
+		afterTopBar: ReactNode;
 		intro: ReactNode;
 	};
 }) {
@@ -364,9 +365,14 @@ export function ConversationPage({
 				}
 				titleAlign={agent && !item ? "center" : "start"}
 				afterTopBar={
-					item
-						? agentHeader && !showReplyDots && statusText && <ConversationAgentStatus text={statusText} />
-						: agentHeader
+					item ? (
+						<>
+							{item.afterTopBar}
+							{agentHeader && !showReplyDots && statusText && <ConversationAgentStatus text={statusText} />}
+						</>
+					) : (
+						agentHeader
+					)
 				}
 				action={
 					item ? (
