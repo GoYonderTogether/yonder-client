@@ -1,5 +1,6 @@
 import {
 	conversationPeer,
+	emptyRowReason,
 	groupMessages,
 	isConnectorIntakeCard,
 	isSilentFailure,
@@ -107,10 +108,21 @@ export function ConversationMessages({
 			</div>
 		));
 	const visibleItems = delivered.size ? items.filter((item) => item.recalled || !delivered.has(item.id)) : items;
-	const grouping = { agentCards: true, connectorIntakeOwnerLayout: true };
+	// The one rule for rows this entry draws nothing for, shared with `groupMessages` so an empty row
+	// leaves neither a divider nor a run behind. A system sentence comes from the shipped tables here,
+	// so an event this build does not know yet is dropped rather than left as a blank line.
+	const rendering = {
+		systemText: (event: NonNullable<CachedMessage["system"]>) => systemEventText(event, t),
+		agentCards: true,
+		recordingNotes: Boolean(actions.onOpenMeeting),
+		taskSessions: Boolean(actions.onOpenMeeting),
+		connectorIntakeOwnerLayout: true,
+	};
 	// Keep a recalled message in the same timeline position, outside any sender run.
-	const timeline = visibleItems.map((item): CachedMessage => (item.recalled ? { ...item, type: "system" } : item));
-	const blocks = groupMessages(timeline, hasFullHistory, grouping).map((block) => {
+	const timeline = visibleItems
+		.filter((item) => emptyRowReason(item, rendering) === null)
+		.map((item): CachedMessage => (item.recalled ? { ...item, type: "system" } : item));
+	const blocks = groupMessages(timeline, hasFullHistory, rendering).map((block) => {
 		if ("time" in block)
 			return (
 				<MessageTime
@@ -158,7 +170,7 @@ export function ConversationMessages({
 		// A failed run is the chat's own fact, never a caption on a message: one centred system line
 		// after the run, whether the reply wrote nothing or stopped partway. A silent failure draws no
 		// bubble at all, so the line is the whole of what the owner sees for that turn.
-		const spoken = run.filter((message) => !isSilentFailure(message));
+		const spoken = run.filter((message) => !isSilentFailure(message) && emptyRowReason(message, rendering) === null);
 		const notices = run
 			.filter((message) => message.run?.status === "failed")
 			.map((message) => (
@@ -464,7 +476,7 @@ export function messageMenuRows(
  * bubble, avatar or actions (19 3.3). The sentence comes from the stored event, so the same row
  * reads correctly in Chinese and in English, and an event nothing can be said about stays out.
  */
-function SystemLine({ message, recalledText }: { message: CachedMessage; recalledText?: string }) {
+export function SystemLine({ message, recalledText }: { message: CachedMessage; recalledText?: string }) {
 	const { t } = useTranslation();
 	if (!recalledText && message.system?.event === "memory_updated")
 		return <MemoryUpdatedLine messageId={message.id} event={message.system} />;

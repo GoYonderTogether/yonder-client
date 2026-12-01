@@ -34,6 +34,7 @@ export {
 	questionDraftAnswers,
 	questionDraftPageReady,
 } from "./question-cards.ts";
+export { emptyRowReason, isAgentCardId, type RowRendering } from "./rendered-row.ts";
 export {
 	type FailureTone,
 	isSilentFailure,
@@ -45,6 +46,7 @@ export { isTextAttachment, splitTextAttachment } from "./text-attachment.ts";
 export { visitAvatarOverlay, visitBot, visitRelayTarget } from "./visit-presentation.ts";
 
 import type { Message } from "@yonder/protocol";
+import { emptyRowReason, isAgentCardId, type RowRendering } from "./rendered-row.ts";
 import { runSources } from "./run-sources.ts";
 
 /** Preserve a newer server message and an already received run when a snapshot omits it. */
@@ -58,11 +60,6 @@ export function mergeMessage<T extends Message>(old: T, incoming: T): T {
 				? { run: { ...incoming.run, activity: old.run.activity } }
 				: {}),
 	};
-}
-
-/** An opaque, safe card reference. Authorization still happens in the card API. */
-export function isAgentCardId(id: unknown): id is string {
-	return typeof id === "string" && /^[a-z\d_-]{1,128}$/iu.test(id);
 }
 
 type MessageCapabilities = {
@@ -162,16 +159,20 @@ function failedReason(message: Message): string | null {
 /**
  * A time label breaks a sender run, and a system message stands on its own. Identical failures in a
  * row from the same Bot are one line with a count: the newest one stays, so its retry is the one shown.
+ *
+ * A row the surface draws nothing for is skipped before either is decided: an empty Bot reply, a row
+ * with no words or files, and a system event with no sentence in the reader's language (`emptyRowReason`,
+ * the same rule the entry draws by). Counting such a row would leave a divider over a gap.
  */
 export function groupMessages<T extends Message>(
 	items: readonly T[],
 	hasFullHistory = false,
-	support: MessageCapabilities = {},
+	rendering: RowRendering = {},
 ) {
 	const blocks: MessageBlock<T>[] = [];
 	let previous: Date | undefined;
 	for (const item of items) {
-		if (isEmptyBotReply(item) && !hasAgentCard(item, support)) continue;
+		if (emptyRowReason(item, rendering)) continue;
 		const at = new Date(item.createdAt);
 		const milliseconds = at.getTime();
 		if (Number.isFinite(milliseconds)) {
@@ -210,7 +211,7 @@ export function groupMessages<T extends Message>(
 			item.type !== "system" &&
 			sender?.type !== "system" &&
 			sender?.senderId === item.senderId &&
-			(!support.connectorIntakeOwnerLayout || (!isConnectorIntakeCard(item) && !isConnectorIntakeCard(sender)))
+			(!rendering.connectorIntakeOwnerLayout || (!isConnectorIntakeCard(item) && !isConnectorIntakeCard(sender)))
 		) {
 			run.push(item);
 		} else {
