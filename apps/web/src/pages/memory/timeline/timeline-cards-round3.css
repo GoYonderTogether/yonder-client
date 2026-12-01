@@ -236,3 +236,7 @@
 		flex-basis: 100%;
 	}
 }
+
+.tl-weekly[id] {
+	scroll-margin-block-start: 6rem;
+}

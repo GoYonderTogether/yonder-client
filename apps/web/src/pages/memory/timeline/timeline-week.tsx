@@ -35,7 +35,13 @@ export function WeekSummary({
 	const [open, setOpen] = useState(false);
 	const [long, setLong] = useState(false);
 	const body = useRef<HTMLDivElement>(null);
+	const section = useRef<HTMLElement>(null);
+	const anchor = `memory-week-${path.split("/").pop()?.replace(/\.md$/, "")}`;
 	const data = content === undefined ? file.data : previewFile(path, range, content);
+	const ready = Boolean(data);
+	useLayoutEffect(() => {
+		if (ready && window.location.hash === `#${anchor}`) section.current?.scrollIntoView({ block: "start" });
+	}, [ready, anchor]);
 	// The first line is the week's main thread; the rest is drawn as Markdown under it.
 	const { thread, rest } = useMemo(() => splitThread(data ? jumpLinks(data.content) : ""), [data]);
 	// Measured, not assumed: a short week never gets a 展开 it does not need.
@@ -58,7 +64,7 @@ export function WeekSummary({
 		);
 	if (!data) return null;
 	return (
-		<section className="tl-weekly" aria-label={t("memory.weekSummary")}>
+		<section ref={section} id={anchor} className="tl-weekly" aria-label={t("memory.weekSummary")}>
 			<p className="tl-weekly-range">
 				<span aria-hidden />
 				{range}

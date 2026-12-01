@@ -44,7 +44,7 @@ export function MemoryTimeline() {
 	const [open, setOpen] = useState<string | null>(null);
 	const [preview, setPreview] = useState<PreviewFile>();
 	const [pending, setPending] = useState<string | null>(null);
-	const followToday = useRef(true);
+	const followToday = useRef(!window.location.hash.startsWith("#memory-week-"));
 	const [flash, setFlash] = useState<string | null>(null);
 	const [timeline, setTimeline] = useState<HTMLElement | null>(null);
 	const scroller = timeline?.closest<HTMLElement>("[data-frame-scroll]") ?? null;
@@ -215,7 +215,7 @@ export function MemoryTimeline() {
 		if (!scroller || !view.length) return;
 		if (!landed.current) {
 			landed.current = true;
-			scroller.scrollTop = scroller.scrollHeight;
+			if (followToday.current) scroller.scrollTop = scroller.scrollHeight;
 		} else if (view[0].date < oldestBefore.current) {
 			const grown = scroller.scrollHeight - heightBefore.current;
 			if (grown > 0 && scroller.scrollTop < 400) scroller.scrollTop += grown;
