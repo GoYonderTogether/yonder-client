@@ -1,6 +1,6 @@
 import { ArrowUp, Camera, ChevronRight, MoonStar, Sun, X } from "lucide-react";
 import { createContext, Fragment, useContext, useState } from "react";
-import { Band, isoWeek, weekSummaries } from "../pages/memory/timeline/timeline-bands.tsx";
+import { Band, isoWeek, summaryRange } from "../pages/memory/timeline/timeline-bands.tsx";
 import { ChatDrawer, type DrawerLine } from "../pages/memory/timeline/timeline-drawer.tsx";
 import { KindIcon } from "../pages/memory/timeline/timeline-kinds.tsx";
 import { QuestionRow } from "../pages/memory/timeline/timeline-question.tsx";
@@ -72,7 +72,6 @@ export default function TimelinePreviewPage() {
 	const [open, setOpen] = useState<Open | null>(null);
 	// One direction, like the Photos app: oldest at the top, newest at the bottom.
 	const days = [...previewDays].reverse();
-	const weeks = weekSummaries(days);
 	return (
 		<OpenContext.Provider value={setOpen}>
 			<main data-theme={theme} className="tl">
@@ -94,7 +93,7 @@ export default function TimelinePreviewPage() {
 					{days.map((day, index) => (
 						<Fragment key={day.date}>
 							<Band date={day.date} prev={days[index - 1]?.date} />
-							<Day day={day} weekDigestPath={weeks.get(day.date)} />
+							<Day day={day} />
 						</Fragment>
 					))}
 					<p className="tl-now">此刻</p>
@@ -132,12 +131,9 @@ const weekSample =
 	"- 你的创业想法从「做个助手」收窄到「个人上下文」\n" +
 	"- 小橘这周出镜 22 次，平时一周 4 次左右\n";
 
-function Day({ day, weekDigestPath }: { day: TimelineDay; weekDigestPath?: string | undefined }) {
+function Day({ day }: { day: TimelineDay }) {
 	return (
 		<section className="tl-day" aria-label={day.date}>
-			{weekDigestPath ? (
-				<WeekSummary path={weekDigestPath} range={isoWeek(day.date).range} content={weekSample} />
-			) : null}
 			<header className="tl-day-head">
 				<strong>{Number(day.date.slice(8))}</strong>
 				<span>
@@ -154,6 +150,13 @@ function Day({ day, weekDigestPath }: { day: TimelineDay; weekDigestPath?: strin
 					),
 				)}
 			</ol>
+			{day.weekDigestPath ? (
+				<WeekSummary
+					path={day.weekDigestPath}
+					range={summaryRange(day.weekDigestPath, day.date)}
+					content={weekSample}
+				/>
+			) : null}
 		</section>
 	);
 }

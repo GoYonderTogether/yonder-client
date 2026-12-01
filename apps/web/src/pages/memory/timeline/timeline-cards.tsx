@@ -89,18 +89,7 @@ const eventKey = (event: TimelineEvent, index: number) =>
 	`${event.entry?.id ?? event.marker ?? ""}:${event.headline}:${index}`;
 
 /** One day: its date sticks to the top, the narrator's line, then cards and quiet lists in time order. */
-export function TimelineDaySection({
-	day,
-	now,
-	after,
-	weekDigestPath,
-}: {
-	day: TimelineDay;
-	now?: Date;
-	after?: ReactNode;
-	/** The week's summary, drawn above the week's first day; the page decides which day carries it. */
-	weekDigestPath?: string | undefined;
-}) {
+export function TimelineDaySection({ day, now, after }: { day: TimelineDay; now?: Date; after?: ReactNode }) {
 	const { t, i18n } = useTranslation();
 	const host = useContext(HostContext);
 	const weekday = day.weekday ?? memoryFormat.weekday(day.date, i18n.language);
@@ -115,9 +104,6 @@ export function TimelineDaySection({
 			data-day={day.date}
 			aria-label={named ? `${named.name} ${named.sub}` : day.date}
 		>
-			{weekDigestPath ? (
-				<WeekSummary path={weekDigestPath} range={summaryRange(weekDigestPath, day.date)} onJump={host.onJump} />
-			) : null}
 			<header className="tl-day-head">
 				<strong>{Number(day.date.slice(8))}</strong>
 				<span>
@@ -206,6 +192,13 @@ export function TimelineDaySection({
 						),
 					)}
 				</ol>
+			) : null}
+			{day.weekDigestPath ? (
+				<WeekSummary
+					path={day.weekDigestPath}
+					range={summaryRange(day.weekDigestPath, day.date)}
+					onJump={host.onJump}
+				/>
 			) : null}
 		</section>
 	);

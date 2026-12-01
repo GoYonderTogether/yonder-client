@@ -95,7 +95,7 @@ export interface TimelineDay {
 	/** What is still open at the end of the day. */
 	open?: string[];
 	digestPath?: string | null;
-	/** The week summary this day carries; the page draws it above that week. */
+	/** The week summary this day carries; drawn after that day’s entries. */
 	weekDigestPath?: string | null;
 	state?: "ready" | "organizing" | "failed";
 	failure?: string | null;

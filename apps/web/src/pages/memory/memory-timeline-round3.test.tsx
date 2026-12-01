@@ -7,7 +7,7 @@ import { MemoryRouter } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
 import { MemoryTimeline } from "./memory-timeline.tsx";
 import { day, entry, older, today, yesterday } from "./memory-timeline-fixture.ts";
-import { summaryRange, weekSummaries } from "./timeline/timeline-bands.tsx";
+import { summaryRange } from "./timeline/timeline-bands.tsx";
 
 // Round three's four new drawings (DESIGN §4): span cards, quotes, question rows and the week summary.
 vi.mock("../../preview/use-attachment-blob.ts", () => ({
@@ -194,7 +194,7 @@ test("a stay with no title keeps the place line as before", () => {
 	expect(screen.getByText("Bought tea")).toBeVisible();
 });
 
-test("a week summary is drawn once, above the week's first day, with a line that jumps to a card", () => {
+test("a week summary is drawn once, after the newest day's cards, with a line that jumps to a card", () => {
 	data.file = {
 		data: {
 			path: "/digests/week/2026-W46.md",
@@ -217,7 +217,7 @@ test("a week summary is drawn once, above the week's first day, with a line that
 		error: null,
 		refetch: vi.fn(),
 	};
-	// The week summary sits on the newest day of its week; the page draws it above the week.
+	// The server supplies the summary on the newest day of the week.
 	data.query = pages([today, yesterday, older]);
 	show();
 	const weekly = document.querySelectorAll(".tl-weekly");
@@ -225,9 +225,9 @@ test("a week summary is drawn once, above the week's first day, with a line that
 	expect(weekly[0]).toHaveTextContent("You told more people about Yonder this week");
 	// The week's dates sit between the two rules.
 	expect(within(weekly[0] as HTMLElement).getByText("11.16–11.22")).toBeVisible();
-	// Drawn before the earliest day of the week it belongs to.
-	const firstDay = document.getElementById("memory-day-2026-11-16") as HTMLElement;
-	expect(firstDay.querySelector(".tl-weekly")).toBe(weekly[0]);
+	// The week closes after the newest day’s events.
+	const newestDay = document.getElementById("memory-day-2026-11-16") as HTMLElement;
+	expect(newestDay.lastElementChild).toBe(weekly[0]);
 	// A line that cites a card jumps to that card and flashes it.
 	const link = within(weekly[0] as HTMLElement).getByRole("link", { name: /You sent your dad a screenshot/ });
 	fireEvent.click(link);
@@ -241,19 +241,7 @@ test("a week with no summary draws no block", () => {
 	expect(document.querySelector(".tl-weekly")).toBeNull();
 });
 
-test("adjacent Saturday-to-Friday digests each appear above their own earliest visible day", () => {
-	const a = "/digests/week/2026-11-14--2026-11-20.md";
-	const b = "/digests/week/2026-11-21--2026-11-27.md";
-	expect([
-		...weekSummaries([
-			{ date: "2026-11-14" },
-			{ date: "2026-11-20", weekDigestPath: a },
-			{ date: "2026-11-21" },
-			{ date: "2026-11-27", weekDigestPath: b },
-		]),
-	]).toEqual([
-		["2026-11-14", a],
-		["2026-11-21", b],
-	]);
-	expect(summaryRange(b, "2026-11-21")).toBe("11.21–11.27");
+test("a Saturday-to-Friday digest shows the dates in its path", () => {
+	expect(summaryRange("/digests/week/2026-11-14--2026-11-20.md", "2026-11-20")).toBe("11.14–11.20");
+	expect(summaryRange("/digests/week/2026-11-21--2026-11-27.md", "2026-11-27")).toBe("11.21–11.27");
 });

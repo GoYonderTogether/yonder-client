@@ -21,11 +21,6 @@ export const isoWeek = (date: string) => {
 	return { key: `${thursday.getUTCFullYear()}-${week}`, week, range: `${short(monday)}–${short(sunday)}` };
 };
 
-/**
- * Where each week's summary is drawn: above the week's first day, whichever day of the week carries
- * the path (the server puts it on the newest one). The timeline runs oldest first here, so "above the
- * week" is the earliest day of it.
- */
 function period(path: string) {
 	return /^\/digests\/week\/(\d{4}-\d{2}-\d{2})--(\d{4}-\d{2}-\d{2})\.md$/u.exec(path);
 }
@@ -33,21 +28,6 @@ function period(path: string) {
 export function summaryRange(path: string, day: string) {
 	const match = period(path);
 	return match?.[1] && match[2] ? `${short(utc(match[1]))}–${short(utc(match[2]))}` : isoWeek(day).range;
-}
-
-export function weekSummaries(days: { date: string; weekDigestPath?: string | null }[]): Map<string, string> {
-	const out = new Map<string, string>();
-	for (const day of days) {
-		const path = day.weekDigestPath;
-		if (!path) continue;
-		const match = period(path);
-		const first =
-			match?.[1] && match[2]
-				? days.find(({ date }) => date >= (match[1] as string) && date <= (match[2] as string))
-				: days.find(({ date }) => isoWeek(date).key === isoWeek(day.date).key);
-		if (first) out.set(first.date, path);
-	}
-	return out;
 }
 
 /** Drawn before a day: a month title when the month turns, a week band when the week turns. */

@@ -17,7 +17,6 @@ import { useOverlayBox } from "./memory-overlay.ts";
 import { MemoryPinBar } from "./memory-pin.tsx";
 import { MemoryRail, type RailDay } from "./memory-rail.tsx";
 import { MemoryError, useErrorText } from "./memory-status.tsx";
-import { weekSummaries } from "./timeline/timeline-bands.tsx";
 import { TimelineDaySection, type TimelineHost, TimelineHostProvider } from "./timeline/timeline-cards.tsx";
 import { toTimelineDays } from "./timeline/timeline-model.ts";
 import "./timeline/timeline-cards.css";
@@ -144,7 +143,6 @@ export function MemoryTimeline() {
 		deleteError: remove.error ? { id: remove.variables ?? "", error: remove.error } : null,
 	};
 	const view = toTimelineDays(days, now);
-	const weeks = weekSummaries(view);
 	const byId = new Map(
 		days
 			.flatMap((day) =>
@@ -284,7 +282,7 @@ export function MemoryTimeline() {
 			</div>
 			<TimelineHostProvider value={host}>
 				{view.map((day) => (
-					<TimelineDaySection key={day.date} day={day} now={now} weekDigestPath={weeks.get(day.date)} />
+					<TimelineDaySection key={day.date} day={day} now={now} />
 				))}
 			</TimelineHostProvider>
 			{frame && timeline && scroller && box
