@@ -57,10 +57,14 @@ test("features load on navigation while the chat draft survives", async ({ page 
 	const nav = page.getByRole("navigation", { name: "主导航" });
 	await nav.getByRole("button", { name: "我", exact: true }).click();
 	await page.getByRole("button", { name: "模型", exact: true }).click();
-	await expect(page.getByRole("searchbox", { name: "搜索模型或供应商" })).toBeVisible();
+	await expect(page.getByRole("button", { name: /^全局默认模型/ })).toBeVisible();
 	expect(loaded(requested, "models-section")).toBe(true);
 	expect(loaded(requested, "skills-section")).toBe(false);
 	await page.screenshot({ path: testInfo.outputPath("models.png") });
+	await page.getByRole("button", { name: "供应商", exact: true }).click();
+	await expect(page).toHaveURL(/\/me\/models\/suppliers$/);
+	await expect(page.getByRole("searchbox", { name: "搜索模型或供应商" })).toBeVisible();
+	expect(loaded(requested, "skills-section")).toBe(false);
 	await page.getByRole("button", { name: "技能", exact: true }).click();
 	await expect(page.getByRole("searchbox", { name: "搜索技能" })).toBeVisible();
 	expect(loaded(requested, "skills-section")).toBe(true);
