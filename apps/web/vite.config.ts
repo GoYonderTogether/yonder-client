@@ -7,6 +7,8 @@ import { defineConfig } from "vite";
 // bundle and the release all agree without a second source of truth.
 const manifest = (await import("./package.json", { with: { type: "json" } })).default as { version: string };
 const apiTarget = process.env.YONDER_API_PROXY ?? "http://127.0.0.1:8090";
+// HTTPS virtual hosts need their own Host header. Keep the browser's Origin and cookies as sent.
+const changeOrigin = apiTarget.startsWith("https://");
 
 export default defineConfig({
 	plugins: [react(), tailwindcss()],
@@ -29,9 +31,9 @@ export default defineConfig({
 		// Development only: the API, the realtime socket and dev-served avatars all live on the
 		// cloud server. `ws: true` is what makes the realtime channel work through the proxy.
 		proxy: {
-			"/api": { target: apiTarget, changeOrigin: false },
-			"/v1": { target: apiTarget, changeOrigin: false, ws: true },
-			"/files": { target: apiTarget, changeOrigin: false },
+			"/api": { target: apiTarget, changeOrigin },
+			"/v1": { target: apiTarget, changeOrigin, ws: true },
+			"/files": { target: apiTarget, changeOrigin },
 		},
 	},
 	build: {
