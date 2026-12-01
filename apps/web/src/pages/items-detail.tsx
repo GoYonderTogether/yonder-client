@@ -70,6 +70,11 @@ export function ItemDetailPage({
 			{mobile ? timing : null}
 		</div>
 	);
+	const afterTopBar = mobile ? null : (
+		<div className="ps-[var(--topbar-padding-start,var(--spacing-3))] pe-[var(--spacing-3)] pb-[var(--spacing-2)]">
+			{timing}
+		</div>
+	);
 	const allowed = itemActions(item);
 	const busy = actions.cancel.isPending;
 	const hasSession = Boolean(session.data);
@@ -101,7 +106,6 @@ export function ItemDetailPage({
 		) : null;
 	const action = (
 		<>
-			{mobile ? null : <div className="min-w-0 max-w-[30vi]">{timing}</div>}
 			{menu}
 			{modelOpen ? <ItemModelDialog item={item} onClose={() => setModelOpen(false)} /> : null}
 		</>
@@ -134,10 +138,10 @@ export function ItemDetailPage({
 			conversationId={conversation.id}
 			disconnected={disconnected}
 			readActive={readActive}
-			item={{ conversation, title, action, intro }}
+			item={{ conversation, title, action, afterTopBar, intro }}
 		/>
 	) : (
-		<PageFrame title={title} titleAlign="start" action={action}>
+		<PageFrame title={title} titleAlign="start" action={action} afterTopBar={afterTopBar}>
 			<div className="flex flex-col gap-[var(--spacing-4)]">
 				{intro}
 				{session.isError ? (

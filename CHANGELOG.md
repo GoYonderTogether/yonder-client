@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26120105] - 2026-12-01
+
+### Added
+
+- contacts：integrate workspace and task updates
+
 ## [0.3.26120104] - 2026-12-01
 
 ## [0.3.26120103] - 2026-12-01

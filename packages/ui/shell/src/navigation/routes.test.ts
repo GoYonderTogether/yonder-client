@@ -40,6 +40,7 @@ describe("locate", () => {
 		expect(locate("/memory/g/sources%3A会议")).toEqual({ tab: "memory", detail: ["g", "sources:会议"] });
 		expect(locate("/contacts")).toEqual({ tab: "contacts", detail: [] });
 		expect(locate("/contacts/profile/alice")).toEqual({ tab: "contacts", detail: ["alice"] });
+		expect(locate("/contacts/requests/request%3A1")).toEqual({ tab: "contacts", detail: ["requests", "request:1"] });
 		expect(locate("/contacts/add")).toBeNull();
 	});
 

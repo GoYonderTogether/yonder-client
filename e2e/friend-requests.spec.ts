@@ -5,13 +5,13 @@ import { conversation, isolateChat, message, person } from "./chat-fixture.ts";
 for (const mobile of [false, true]) {
 	test(`friend request shares accepted state across contacts and notifications (${mobile ? "mobile" : "desktop"})`, async ({
 		page,
-	}) => {
+	}, info) => {
 		await page.setViewportSize({ width: mobile ? 390 : 1440, height: 900 });
 		if (mobile)
 			await page.addInitScript(() =>
 				Object.defineProperty(navigator, "userAgent", { get: () => "Mozilla/5.0 (Linux; Android 14) Mobile" }),
 			);
-		await isolateChat(page, { locale: "en" });
+		const api = await isolateChat(page, { locale: "en", items: [] });
 		let request: FriendRequest = {
 			id: "request-1",
 			sender: { ...person, id: "friend", displayName: "Alice", handle: "alice" },
@@ -21,6 +21,12 @@ for (const mobile of [false, true]) {
 			acceptedAt: null,
 			version: 1,
 		};
+		let sent: FriendRequest = {
+			...request,
+			id: "request-sent",
+			sender: person,
+			recipient: { ...request.sender, id: "sent-friend", handle: "robin", displayName: "Robin" },
+		};
 		const history: FriendRequest = {
 			...request,
 			id: "request-history",
@@ -28,8 +34,31 @@ for (const mobile of [false, true]) {
 			status: "accepted",
 			acceptedAt: "2026-11-18T00:01:00Z",
 		};
+		const direct = {
+			...conversation,
+			id: "friend-chat",
+			isPrimary: false,
+			members: [conversation.members[0], { ...request.sender, memberId: request.sender.id }],
+		};
+		const robinChat = {
+			...direct,
+			id: "robin-chat",
+			members: [conversation.members[0], { ...sent.recipient, memberId: sent.recipient.id }],
+		};
+		let acceptAttempts = 0;
+		let respondToAccept: () => void = () => {};
+		const acceptGate = new Promise<void>((resolve) => {
+			respondToAccept = resolve;
+		});
 		await page.route("**/v1/contacts", (route) =>
-			route.fulfill({ json: { items: request.status === "accepted" ? [request.sender] : [] } }),
+			route.fulfill({
+				json: {
+					items: [
+						...(request.status === "accepted" ? [request.sender] : []),
+						...(sent.status === "accepted" ? [sent.recipient] : []),
+					],
+				},
+			}),
 		);
 		await page.route("**/v1/members/alice", (route) =>
 			route.fulfill({
@@ -45,7 +74,18 @@ for (const mobile of [false, true]) {
 			members: [],
 			lastMessage: { id: "notice-01", type: "text" as const, body: "好友申请", createdAt: request.createdAt },
 		};
-		await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items: [conversation, notice] } }));
+		await page.route("**/v1/conversations", (route) =>
+			route.fulfill({
+				json: {
+					items: [
+						conversation,
+						notice,
+						...(request.status === "accepted" ? [direct] : []),
+						...(sent.status === "accepted" ? [robinChat] : []),
+					],
+				},
+			}),
+		);
 		await page.route("**/v1/conversations/notifications/messages*", (route) =>
 			route.fulfill({
 				json: {
@@ -55,16 +95,20 @@ for (const mobile of [false, true]) {
 				},
 			}),
 		);
-		await page.route("**/v1/friend-requests**", (route) => {
+		await page.route("**/v1/friend-requests**", async (route) => {
 			const path = new URL(route.request().url()).pathname;
 			if (path.endsWith("/accept")) {
+				if (++acceptAttempts === 1) {
+					await acceptGate;
+					return route.fulfill({ status: 400, json: { error: { code: "bad_request" } } });
+				}
 				request = { ...request, status: "accepted", acceptedAt: "2026-11-18T00:01:00Z", version: 2 };
-				return route.fulfill({ json: { request, conversation } });
+				return route.fulfill({ json: { request, conversation: direct } });
 			}
 			return route.fulfill({
 				json: path.endsWith("/friend-requests")
-					? { items: [history, request] }
-					: { request: path.endsWith(history.id) ? history : request },
+					? { items: [history, request, sent] }
+					: { request: [history, sent, request].find(({ id }) => path.endsWith(`/${id}`)) },
 			});
 		});
 		await page.goto("/messages/notifications");
@@ -86,37 +130,177 @@ for (const mobile of [false, true]) {
 			: page.getByRole("complementary");
 		const contactsTab = contacts.getByRole("radio", { name: "Contacts", exact: true });
 		const requestsTab = contacts.getByRole("radio", { name: "Friend requests", exact: true });
-		const alice = contacts.getByRole("button", { name: /Alice/ });
-		const accept = contacts.getByRole("button", { name: "Accept", exact: true });
-		const accepted = contacts.getByRole("status").filter({ hasText: "Accepted" });
+		const details = mobile ? contacts : page.getByRole("main");
+		const select = (name: string) => contacts.getByRole("button", { name: new RegExp(name) }).click();
+		const backToRequests = () => details.getByRole("button", { name: "Back", exact: true }).click();
+		const accept = details.getByRole("button", { name: "Accept", exact: true });
+		const goToChat = details.getByRole("button", { name: "Go to chat", exact: true });
 		await expect(contactsTab).toBeChecked();
 		await expect(contacts.getByText("No contacts yet")).toBeVisible();
-		await expect(accept).toHaveCount(0);
-		await expect(accepted).toHaveCount(0);
-		if (mobile) await expect(contacts.getByRole("button", { name: "Back", exact: true })).toBeVisible();
 
 		await requestsTab.click();
 		await expect(requestsTab).toBeChecked();
-		await expect(contacts.locator("section").first()).toContainText("Alice");
-		await expect(accepted).toHaveCount(1);
-		await accept.click();
-		await expect(requestsTab).toBeChecked();
-		await expect(accepted).toHaveCount(2);
+		if (!mobile) {
+			await expect(details.getByText("Select a friend request")).toBeVisible();
+			await expect(details.locator("textarea")).toHaveCount(0);
+		}
+		await select("Robin");
+		await expect(details.getByRole("heading", { name: "Robin" })).toBeVisible();
+		await expect(details.getByText("Waiting for them to accept", { exact: true })).toBeVisible();
+		await expect(accept).toHaveCount(0);
+		await expect(goToChat).toHaveCount(0);
+		await expect.poll(api.connected).toBe(true);
+		sent = { ...sent, status: "accepted", acceptedAt: "2026-11-18T00:01:00Z", version: 2 };
+		api.updateFriendRequest(sent);
+		await expect(details.getByText("Waiting for them to accept", { exact: true })).toHaveCount(0);
+		await expect(goToChat).toBeVisible();
+		await backToRequests();
 
-		await contactsTab.click();
-		await expect(alice).toBeVisible();
-		await expect(accepted).toHaveCount(0);
-		await expect(contacts.getByText("Charlie")).toHaveCount(0);
-		await alice.click();
-		const pane = mobile ? page.locator('[data-page-layer="side"]') : page.getByRole("main");
-		await expect(page).toHaveURL(mobile ? /\/messages$/ : /\/contacts\/profile\/alice$/);
-		await expect(pane.getByRole("heading", { name: "Alice", exact: true })).toBeVisible();
+		await select("Charlie");
+		await expect(details.getByRole("heading", { name: "Charlie" })).toBeVisible();
+		await expect(details.getByText("Can’t chat right now", { exact: true })).toBeVisible();
+		await expect(goToChat).toHaveCount(0);
+		await backToRequests();
+
+		await select("Alice");
+		await expect(details.getByRole("heading", { name: "Alice" })).toBeVisible();
+		if (!mobile) await expect(page).toHaveURL(/\/contacts\/requests\/request-1$/);
+		await expect(details.getByText("Sent you a friend request", { exact: true })).toBeVisible();
+		await expect(details.locator("textarea")).toHaveCount(0);
+		await page.screenshot({ path: info.outputPath("incoming-request.png"), animations: "disabled" });
+
+		await accept.click();
+		try {
+			await expect(details.getByRole("button", { name: "Accepting…", exact: true })).toBeDisabled();
+		} finally {
+			respondToAccept();
+		}
+		await expect(details.getByRole("alert")).toBeVisible();
+		await details.getByRole("button", { name: "Try again", exact: true }).click();
+		await expect(goToChat).toBeVisible();
+		expect(acceptAttempts).toBe(2);
+		await expect(details.getByRole("heading", { name: "Alice" })).toBeVisible();
+		await expect(details.locator("textarea")).toHaveCount(0);
+		if (!mobile) {
+			await expect(requestsTab).toBeChecked();
+			await expect(page).toHaveURL(/\/contacts\/requests\/request-1$/);
+			await page.screenshot({ path: info.outputPath("accepted-desktop.png"), animations: "disabled" });
+			await page.setViewportSize({ width: 500, height: 844 });
+			await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", "compact");
+			await expect(goToChat).toBeVisible();
+			await page.screenshot({ path: info.outputPath("accepted-compact.png"), animations: "disabled" });
+		} else {
+			await page.screenshot({ path: info.outputPath("accepted-phone.png"), animations: "disabled" });
+		}
+		await goToChat.click();
+		await expect(page).toHaveURL(/\/messages\/friend-chat$/);
+		const input = page.getByRole("main").getByRole("textbox", { name: "Message Alice", exact: true });
+		await expect(input).toBeEditable();
+		await input.fill("Hi Alice");
+		const sentMessage = page.waitForRequest(
+			(request) => request.method() === "POST" && request.url().endsWith("/v1/conversations/friend-chat/messages"),
+		);
+		await page.getByRole("main").getByRole("button", { name: "Send", exact: true }).click();
+		expect((await sentMessage).postDataJSON().body).toBe("Hi Alice");
+		await expect(page).toHaveURL(/\/messages\/friend-chat$/);
 
 		await page.goto("/messages/notifications");
 		await expect(page.getByRole("status").filter({ hasText: "Accepted" })).toBeVisible();
 		await expect(page.getByRole("button", { name: "Accept", exact: true })).toHaveCount(0);
 	});
 }
+
+test("friend requests recover from a failed load and a failed chat open", async ({ page }) => {
+	await page.setViewportSize({ width: 1180, height: 760 });
+	await isolateChat(page, { locale: "en", items: [] });
+	const avatarUrl = "/files/friend-request-avatar-contact.png";
+	const peer = { ...person, id: "friend", handle: "alice", displayName: "Alice", avatarUrl };
+	const accepted: FriendRequest = {
+		id: "accepted",
+		sender: peer,
+		recipient: person,
+		status: "accepted",
+		createdAt: "2026-11-18T00:00:00Z",
+		acceptedAt: "2026-11-18T00:01:00Z",
+		version: 2,
+	};
+	const direct = {
+		...conversation,
+		id: "friend-chat",
+		isPrimary: false,
+		members: [conversation.members[0], { ...peer, memberId: peer.id }],
+	};
+	let failedList = false;
+	let openAttempts = 0;
+	let established = false;
+	await page.route("**/v1/friend-requests", (route) => {
+		if (failedList) return route.fulfill({ json: { items: [accepted] } });
+		failedList = true;
+		return route.fulfill({ status: 400, json: { error: { code: "bad_request" } } });
+	});
+	await page.route("**/v1/friend-requests/accepted", (route) => route.fulfill({ json: { request: accepted } }));
+	let respondToDetail: () => void = () => {};
+	const detailGate = new Promise<void>((resolve) => {
+		respondToDetail = resolve;
+	});
+	await page.route("**/v1/friend-requests/missing", async (route) => {
+		await detailGate;
+		return route.fulfill({ status: 404, json: { error: { code: "not_found" } } });
+	});
+	await page.route("**/v1/contacts", (route) => {
+		if (route.request().method() !== "POST") return route.fulfill({ json: { items: [peer] } });
+		if (++openAttempts === 1) return route.fulfill({ status: 400, json: { error: { code: "bad_request" } } });
+		established = true;
+		return route.fulfill({ json: { conversation: direct } });
+	});
+	await page.route("**/v1/conversations", (route) =>
+		route.fulfill({ json: { items: established ? [conversation, direct] : [conversation] } }),
+	);
+
+	const mediaRequests: string[] = [];
+	page.on("request", (request) => {
+		const path = new URL(request.url()).pathname;
+		if (path === avatarUrl || /^\/v1\/.*(?:sign|download)/.test(path)) mediaRequests.push(path);
+	});
+	await page.route(`**${avatarUrl}`, (route) =>
+		route.fulfill({
+			path: "apps/web/public/icon-192.png",
+			headers: { "cache-control": "public, max-age=31536000, immutable" },
+		}),
+	);
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send("Network.setCacheDisabled", { cacheDisabled: false });
+
+	await page.goto("/contacts");
+	const list = page.getByRole("complementary");
+	const details = page.getByRole("main");
+	await list.getByRole("radio", { name: "Friend requests", exact: true }).click();
+	await expect(page.getByText("Couldn’t load friend requests", { exact: true }).first()).toBeVisible();
+	await page.getByRole("button", { name: "Try again", exact: true }).first().click();
+	const row = list.getByRole("button", { name: /Alice/ });
+	await expect.poll(() => row.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+	expect(mediaRequests).toEqual([avatarUrl]);
+	await row.click();
+	await expect
+		.poll(() => details.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth))
+		.toBeGreaterThan(0);
+	expect(mediaRequests).toEqual([avatarUrl]);
+	await details.getByRole("button", { name: "Go to chat", exact: true }).click();
+	await expect(details.getByText("Couldn’t open the chat", { exact: true })).toBeVisible();
+	await expect(page).toHaveURL(/\/contacts\/requests\/accepted$/);
+	await details.getByRole("button", { name: "Try again", exact: true }).click();
+	await expect(page).toHaveURL(/\/messages\/friend-chat$/);
+	await expect(details.getByRole("textbox", { name: "Message Alice", exact: true })).toBeEditable();
+
+	await page.goto("/contacts/requests/missing");
+	try {
+		await expect(details.getByText("Loading…", { exact: true })).toBeVisible();
+	} finally {
+		respondToDetail();
+	}
+	await expect(details.getByText("This friend request is no longer available", { exact: true })).toBeVisible();
+	await expect(details.locator("textarea")).toHaveCount(0);
+});
 
 async function isolateContact(page: Page, earlierRows = 0) {
 	await isolateChat(page);
@@ -207,7 +391,7 @@ test("desktop Contacts keeps its selected tab across widths and navigation", asy
 	await list.getByRole("radio", { name: "好友申请", exact: true }).click();
 	await expect(page).toHaveURL(/\/contacts$/);
 	await expect(page.getByText("选择联系人查看名片")).toHaveCount(0);
-	await expect(list.getByText("暂无好友申请")).toBeVisible();
+	await expect(page.getByRole("main").getByText("暂无好友申请")).toBeVisible();
 	await expect(profile).toHaveCount(0);
 	await expect(list.getByRole("radio", { name: "好友申请", exact: true })).toBeChecked();
 

@@ -5,12 +5,10 @@ import { type CompletionBinding, isBindingPresent } from "./completion/bindings.
 import { draftMarkdownMarks } from "./completion/draft-markdown.ts";
 import { CompletionHighlight } from "./completion/highlight.tsx";
 import type { CompletionToken } from "./completion/tokens.ts";
+import { mobileComposerLimit, mobileDraftIsMultiline } from "./composer-limit.ts";
 
 const DESKTOP_COMPOSER_MAX_LINES = 11;
 const DESKTOP_COMPOSER_MAX_SHARE = 0.4;
-const MOBILE_COMPOSER_MAX_LINES = 5;
-/* The phone draft may take at most this share of the conversation above the dock, keyboard included. */
-const MOBILE_COMPOSER_MAX_SHARE = 0.45;
 
 function resizeDesktopEditor(editor: HTMLTextAreaElement, dock: HTMLElement | null, panel: HTMLElement | null) {
 	const style = getComputedStyle(editor);
@@ -48,6 +46,13 @@ function resizeDesktopEditor(editor: HTMLTextAreaElement, dock: HTMLElement | nu
 /**
  * The phone draft grows with its text until the line count or the share of the conversation above the
  * dock is reached, then scrolls inside the field. The mirror stays in flow, so it drives the height.
+ *
+ * Every quantity is measured from something the answer cannot move. The draft's own height, uncapped
+ * and at the one-line column, comes from a hidden copy of the mirror; the space left for it comes from
+ * the panel and from the dock's furniture, never from the dock's current height. The dock is taller
+ * while the layout is expanded (the controls move to a second row) and shorter otherwise, so a cap
+ * that read the dock would shrink exactly when the draft expanded, un-expanding it and raising the
+ * limit again: the flip loop a phone shows while its keyboard is up.
  */
 function capMobileEditor(
 	editor: HTMLTextAreaElement,
@@ -55,21 +60,61 @@ function capMobileEditor(
 	dock: HTMLElement | null,
 	panel: HTMLElement | null,
 ) {
-	const surface = editor.parentElement;
 	const style = getComputedStyle(editor);
 	const lineHeight = Number.parseFloat(style.lineHeight);
-	if (!surface || !lineHeight) return { lines: 1, maxLines: 1 };
+	if (!lineHeight) return { multiline: false, lines: 1, maxLines: 1 };
 	const padding = Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom);
-	let available = Infinity;
-	if (dock && panel) {
-		const header = panel.querySelector<HTMLElement>("[data-conversation-header]");
-		const chat = panel.getBoundingClientRect().height - (header?.getBoundingClientRect().height ?? 0);
-		const chrome = dock.getBoundingClientRect().height - editor.getBoundingClientRect().height;
-		available = chat * MOBILE_COMPOSER_MAX_SHARE - chrome;
-	}
-	const maxLines = Math.max(1, Math.min(MOBILE_COMPOSER_MAX_LINES, Math.floor((available - padding) / lineHeight)));
-	surface.style.setProperty("--composer-mobile-max-height", `${maxLines * lineHeight + padding}px`);
-	return { lines: Math.max(1, Math.round((mirror.scrollHeight - padding) / lineHeight)), maxLines };
+	// The column a one-line draft gets, read from the grid rather than the draft, which is absolute.
+	const layout = mirror.closest<HTMLElement>(".composer-layout");
+	const columns = layout ? getComputedStyle(layout).gridTemplateColumns.split(" ").map(Number.parseFloat) : [];
+	const column = columns[1] && Number.isFinite(columns[1]) ? columns[1] : mirror.clientWidth;
+	if (!column) return { multiline: false, lines: 1, maxLines: 1 };
+	const textHeight = measureUncappedText(mirror, column);
+	const chrome = dock ? dockChrome(dock, mirror) : 0;
+	const chat = panel
+		? panel.getBoundingClientRect().height -
+			(panel.querySelector<HTMLElement>("[data-conversation-header]")?.getBoundingClientRect().height ?? 0)
+		: Infinity;
+	const limit = mobileComposerLimit({ chat, chrome, textHeight, padding, lineHeight });
+	// Set on the dialog, where both the mirror and the textarea read it.
+	editor.parentElement?.style.setProperty("--composer-mobile-max-height", `${limit.maxHeight}px`);
+	return {
+		multiline: mobileDraftIsMultiline(textHeight, lineHeight + padding),
+		lines: limit.lines,
+		maxLines: limit.maxLines,
+	};
+}
+
+/**
+ * The draft's full wrapped height at `width`, measured in a copy of the mirror so neither the cap nor
+ * the current layout can influence it. The copy takes the collapsed column's padding on both sides,
+ * so the wrap width is the same in both layout states. `scrollHeight` rounds up to whole pixels, so
+ * the caller rounds one line the same way.
+ */
+function measureUncappedText(mirror: HTMLElement, width: number) {
+	const style = getComputedStyle(mirror);
+	const clone = mirror.cloneNode(true) as HTMLElement;
+	clone.style.cssText =
+		"position:absolute;visibility:hidden;pointer-events:none;left:0;top:0;height:auto;box-sizing:border-box;overflow:visible;";
+	clone.style.setProperty("max-height", "none", "important");
+	clone.style.setProperty("width", `${width}px`, "important");
+	clone.style.setProperty("padding-inline", style.paddingInlineStart, "important");
+	clone.setAttribute("aria-hidden", "true");
+	mirror.insertAdjacentElement("afterend", clone);
+	const height = clone.scrollHeight;
+	clone.remove();
+	return Math.max(1, height);
+}
+
+/**
+ * What the dock keeps around the draft: the tab bar, the sheet padding and the composer box's own
+ * padding. Read from the dock's box minus the composer box, both of which sit outside the draft, so the
+ * result is the same whether the layout holds one row or two.
+ */
+function dockChrome(dock: HTMLElement, mirror: HTMLElement) {
+	const frame = mirror.closest<HTMLElement>(".composer-box");
+	if (!frame) return 0;
+	return Math.max(0, dock.getBoundingClientRect().height - frame.getBoundingClientRect().height);
 }
 
 /** Use the same textarea in and out of the top layer: no draft, cursor or IME handoff. */
@@ -108,8 +153,8 @@ export function useComposerEditor(
 				const control = layout?.querySelector<HTMLElement>(".composer-tool, .composer-send, .composer-hold-to-talk");
 				const rowHeight = control?.getBoundingClientRect().height ?? 0;
 				if (rowHeight && !fullscreen && !hidden) {
-					const { lines, maxLines } = capMobileEditor(editor, mirror, dock, panel);
-					setMultiline(Boolean(draft) && mirror.clientHeight > rowHeight + 1);
+					const { multiline, lines, maxLines } = capMobileEditor(editor, mirror, dock, panel);
+					setMultiline(Boolean(draft) && multiline);
 					setOverflow(lines > maxLines);
 				}
 			} else {
@@ -120,10 +165,9 @@ export function useComposerEditor(
 		};
 		sync();
 		const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(sync);
-		observer?.observe(editor);
+		observer?.observe(dock ?? editor);
+		observer?.observe(panel ?? surface.current ?? editor);
 		observer?.observe(mirror);
-		if (dock) observer?.observe(dock);
-		if (panel) observer?.observe(panel);
 		return () => observer?.disconnect();
 	}, [input, draft, mobile, fullscreen, hidden]);
 

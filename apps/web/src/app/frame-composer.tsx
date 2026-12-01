@@ -103,7 +103,7 @@ export function FrameComposer({
 			onSend={() => {
 				void chat.submit();
 				if (taskSelection || !conversation) return;
-				if (!drawerOpen && (tab !== "messages" || !selection)) onNavigate(MAIN_BOT_PATH);
+				if (!drawerOpen && tab !== "contacts" && (tab !== "messages" || !selection)) onNavigate(MAIN_BOT_PATH);
 			}}
 		/>
 	);

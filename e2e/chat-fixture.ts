@@ -1,5 +1,13 @@
 import type { Page, WebSocketRoute } from "@playwright/test";
-import type { ConnectorRequestView, Conversation, Member, Message, Run, SubtaskSummary } from "@yonder/protocol";
+import type {
+	ConnectorRequestView,
+	Conversation,
+	FriendRequest,
+	Member,
+	Message,
+	Run,
+	SubtaskSummary,
+} from "@yonder/protocol";
 import { quota } from "./fixtures/quota.ts";
 
 // Only the automated browser uses these isolated API records. The product route is unmodified.
@@ -168,8 +176,10 @@ export async function isolateChat(
 			| { type: "subtask.updated"; subtask: SubtaskSummary }
 			| { type: "device.update.available" }
 			| { type: "connector_request.updated"; request: ConnectorRequestView }
+			| { type: "friend_request.updated"; request: FriendRequest }
 			| { type: "connectors.changed" }
-			| { type: "conversation.state_changed"; conversationId: string },
+			| { type: "conversation.state_changed" | "conversation.removed"; conversationId: string }
+			| { type: "member.removed"; memberId: string },
 	) {
 		for (const socket of sockets)
 			socket.send(JSON.stringify({ ...event, eventId: crypto.randomUUID(), at: new Date().toISOString() }));
@@ -188,7 +198,10 @@ export async function isolateChat(
 		updateSubtask: (subtask: SubtaskSummary) => emit({ type: "subtask.updated", subtask }),
 		updateOffer: () => emit({ type: "device.update.available" }),
 		updateConnectorRequest: (request: ConnectorRequestView) => emit({ type: "connector_request.updated", request }),
+		updateFriendRequest: (request: FriendRequest) => emit({ type: "friend_request.updated", request }),
 		updateConnectors: () => emit({ type: "connectors.changed" }),
+		removeConversation: (conversationId: string) => emit({ type: "conversation.removed", conversationId }),
+		removeMember: (memberId: string) => emit({ type: "member.removed", memberId }),
 		reloadConversation: () => emit({ type: "conversation.state_changed", conversationId: current.id }),
 	};
 }

@@ -16,35 +16,17 @@ export function ItemSessionTitle({ id, title, canRename }: { id: string; title: 
 	}, [editing]);
 	const next = draft?.trim().replace(/\s+/g, " ");
 	const canSave = canRename && next && next !== title && Array.from(next).length <= 100;
-	return (
-		<div className="flex min-w-0 flex-col">
-			<div className="flex min-w-0 items-center gap-[var(--spacing-1)]">
-				<h1 className="truncate text-h3 font-semibold" title={title}>
-					{title}
-				</h1>
-				{canRename && draft === undefined ? (
-					<Button
-						variant="link"
-						size="sm"
-						aria-label={t("meetingRecorder.archiveRename")}
-						onClick={() => {
-							rename.reset();
-							setDraft(title);
-						}}
-					>
-						<Pencil size={14} aria-hidden="true" />
-					</Button>
-				) : null}
-			</div>
-			{draft !== undefined ? (
-				<form
-					ref={form}
-					className="flex min-w-0 flex-wrap items-center gap-[var(--spacing-1)]"
-					onSubmit={(event) => {
-						event.preventDefault();
-						if (canSave) rename.mutate({ id, title: next }, { onSuccess: () => setDraft(undefined) });
-					}}
-				>
+	if (editing) {
+		return (
+			<form
+				ref={form}
+				className="flex min-w-0 flex-col gap-[var(--spacing-1)]"
+				onSubmit={(event) => {
+					event.preventDefault();
+					if (canSave) rename.mutate({ id, title: next }, { onSuccess: () => setDraft(undefined) });
+				}}
+			>
+				<div className="flex min-w-0 items-center gap-[var(--spacing-1)]">
 					<TextInput
 						fieldSize="sm"
 						className="flex-1"
@@ -53,18 +35,44 @@ export function ItemSessionTitle({ id, title, canRename }: { id: string; title: 
 						disabled={rename.isPending}
 						onChange={(event) => setDraft(event.currentTarget.value)}
 					/>
-					<Button size="sm" type="submit" loading={rename.isPending} disabled={!canSave}>
+					<Button size="sm" type="submit" className="shrink-0" loading={rename.isPending} disabled={!canSave}>
 						{t("app.save")}
 					</Button>
-					<Button size="sm" variant="link" disabled={rename.isPending} onClick={() => setDraft(undefined)}>
+					<Button
+						size="sm"
+						variant="link"
+						className="shrink-0"
+						disabled={rename.isPending}
+						onClick={() => setDraft(undefined)}
+					>
 						{t("app.cancel")}
 					</Button>
-					{rename.isError ? (
-						<p role="alert" className="w-full text-caption text-[var(--color-danger)]">
-							{t("meetingRecorder.archiveRenameFailed")}
-						</p>
-					) : null}
-				</form>
+				</div>
+				{rename.isError ? (
+					<p role="alert" className="text-caption text-[var(--color-danger)]">
+						{t("meetingRecorder.archiveRenameFailed")}
+					</p>
+				) : null}
+			</form>
+		);
+	}
+	return (
+		<div className="flex min-w-0 items-center gap-[var(--spacing-1)]">
+			<h1 className="truncate text-h3 font-semibold" title={title}>
+				{title}
+			</h1>
+			{canRename ? (
+				<Button
+					variant="link"
+					size="sm"
+					aria-label={t("meetingRecorder.archiveRename")}
+					onClick={() => {
+						rename.reset();
+						setDraft(title);
+					}}
+				>
+					<Pencil size={14} aria-hidden="true" />
+				</Button>
 			) : null}
 		</div>
 	);

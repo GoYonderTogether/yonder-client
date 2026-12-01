@@ -10,7 +10,10 @@ export function writeFriendRequest(client: QueryClient, request: FriendRequest) 
 			? old.items.map((item) => (item.id === request.id && item.version <= request.version ? request : item))
 			: [request, ...(old?.items ?? [])],
 	}));
-	if (request.status === "accepted") void client.invalidateQueries({ queryKey: ["member-profile"] });
+	if (request.status === "accepted") {
+		void client.invalidateQueries({ queryKey: ["member-profile"] });
+		void client.invalidateQueries({ queryKey: keys.conversations.list() });
+	}
 	void client.invalidateQueries({ queryKey: keys.contacts() });
 }
 
