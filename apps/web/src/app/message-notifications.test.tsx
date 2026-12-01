@@ -197,12 +197,13 @@ test("macOS alerts for live settled tasks once and taps go to the corresponding 
 	}
 	expect(onOpen.mock.results.map(({ value }) => value)).toEqual(["/tasks/cnv_task", "/tasks/run_subtask"]);
 	desktop.foreground = true;
-	await act(async () =>
-		desktop.listener?.({
-			...subtask,
-			eventId: "foreground-subtask",
-			subtask: { ...subtask.subtask, status: "completed" },
-		}),
-	);
+	const finishedSubtask = {
+		...subtask,
+		eventId: "foreground-subtask",
+		subtask: { ...subtask.subtask, status: "completed" },
+	} as const;
+	await act(async () => desktop.listener?.(finishedSubtask));
+	desktop.foreground = false;
+	await act(async () => desktop.listener?.({ ...finishedSubtask, eventId: "repeated-foreground-subtask" }));
 	expect(desktop.show).toHaveBeenCalledTimes(2);
 });

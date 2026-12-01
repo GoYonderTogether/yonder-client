@@ -122,7 +122,7 @@ export function MessageNotifications({
 		else if (target) onOpen(target);
 	});
 	const receiveTask = useEffectEvent(async (event: ServerEvent) => {
-		if (!isMacDesktopShell() || isNativeMobileNotifications() || isForeground()) return;
+		if (!isMacDesktopShell() || isNativeMobileNotifications()) return;
 		const report = (itemId: string, conversationId: string, ending: string, outcome: NotificationOutcome) =>
 			receive({
 				id: `task:${itemId}:${ending}`,
@@ -143,7 +143,8 @@ export function MessageNotifications({
 				!userMessageId ||
 				!taskNotificationOutcome(status) ||
 				isChatConversation?.(conversationId) ||
-				!remember(seen.current, `run:${id}:${status}`)
+				!remember(seen.current, `run:${id}:${status}`) ||
+				isForeground()
 			)
 				return;
 			// A manual task's item id is its private conversation id. Confirm its settled state
