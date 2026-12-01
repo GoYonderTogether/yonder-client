@@ -9,7 +9,7 @@ import { UserEditedBadge } from "./memory-edited.tsx";
 import { MemoryEditor } from "./memory-editor.tsx";
 import { useOpenMemoryFile } from "./memory-file-detail.tsx";
 import { useMinute } from "./memory-format.ts";
-import { MemoryMarkdown } from "./memory-markdown.tsx";
+import { entityHeaderLength, MemoryMarkdown } from "./memory-markdown.tsx";
 import { useSourceNavigation } from "./memory-navigation.ts";
 import { MemoryError, MemoryLoading, useErrorText } from "./memory-status.tsx";
 import { archivedOriginalPath, isAboutMemoryFile, isArchivedMemoryFile } from "./memory-view.ts";
@@ -91,6 +91,7 @@ function FileBody({
 	const originalPath = archivedOriginalPath(file.path);
 	const deletable = !archived && !file.path.startsWith("/me/");
 	const privateProfile = isAboutMemoryFile(file.path);
+	const entityPage = entityHeaderLength(file.content) > 0;
 	const error = actions.setVisibility.error ?? actions.remove.error;
 	const restoreError = actions.move.error;
 	const errorText = useErrorText();
@@ -115,6 +116,12 @@ function FileBody({
 			<header className="flex flex-col gap-[var(--spacing-2)]">
 				<div className="flex items-start gap-[var(--spacing-2)]">
 					<h2 className="min-w-0 flex-1 text-h2 [overflow-wrap:anywhere] text-[var(--color-text-primary)]">{title}</h2>
+					{entityPage && !archived && !editing ? (
+						<Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
+							<Pencil aria-hidden size={16} />
+							{t("memory.addToProfile")}
+						</Button>
+					) : null}
 					{!archived && file.userEdited ? <UserEditedBadge path={file.path} /> : null}
 				</div>
 				<p className="text-caption text-[var(--color-text-tertiary)]">
@@ -171,10 +178,12 @@ function FileBody({
 				</div>
 			) : (
 				<div className="flex flex-wrap gap-[var(--spacing-2)]">
-					<Button size="sm" onClick={() => setEditing(true)}>
-						<Pencil size={16} aria-hidden />
-						{t("memory.edit")}
-					</Button>
+					{!entityPage ? (
+						<Button size="sm" onClick={() => setEditing(true)}>
+							<Pencil size={16} aria-hidden />
+							{t("memory.edit")}
+						</Button>
+					) : null}
 					{deletable ? (
 						<Button size="sm" variant="ghost" onClick={() => setDeleting(true)}>
 							<Trash2 size={16} aria-hidden />

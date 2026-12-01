@@ -61,6 +61,12 @@ export function MemoryMarkdown({
 	);
 }
 
+/** The standard entity-file header. Notes that merely begin with a horizontal rule have none. */
+export function entityHeaderLength(content: string): number {
+	const head = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/u.exec(content);
+	return head?.[1] && /^id:\s*ent_[0-9A-HJKMNP-TV-Z]{26}\s*$/mu.test(head[1]) ? head[0].length : 0;
+}
+
 /**
  * What a file body shows. A leading YAML head is metadata Obsidian keeps, not body text (02 页首元数据):
  * it is not drawn, so a page that gained its `id:` reads as its own words. The opaque contact marker is
@@ -68,15 +74,7 @@ export function MemoryMarkdown({
  * reach block and material index the server adds at read time are Markdown like the rest.
  */
 export function memoryBody(content: string): string {
-	const normalized = content.replace(/\r\n/gu, "\n");
-	let body = normalized;
-	if (body.startsWith("---\n")) {
-		const end = body.indexOf("\n---", 4);
-		// Only an entity head is metadata here; a note that opens with a horizontal rule is body.
-		const head = end === -1 ? "" : body.slice(4, end);
-		if (end !== -1 && /^id:\s*ent_[0-9A-HJKMNP-TV-Z]{26}\s*$/mu.test(head))
-			body = body.slice(end + "\n---".length).replace(/^\n/u, "");
-	}
+	const body = content.slice(entityHeaderLength(content)).replace(/\r\n/gu, "\n");
 	return body
 		.split("\n")
 		.filter((line) => !/^<!--\s*contact-member:\s*[A-Za-z0-9_-]+\s*-->$/u.test(line.trim()))
