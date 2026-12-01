@@ -3,9 +3,10 @@
 //!
 //! Every native call is in `apple/DesktopControl.mm` behind a small C ABI (JSON in, JSON out), so
 //! this file stays ordinary Rust and the Objective-C++ gets the platform structs. Two system
-//! permissions gate it, checked once per call (never proactively prompted): **Accessibility** for
-//! reading and input, **Screen Recording** for screenshots. A missing one is reported as
-//! `desktop_permission_required` naming which, never a fake success.
+//! permissions gate it, checked once per call: **Accessibility** for reading and input, **Screen
+//! Recording** for screenshots. A missing one is reported as `desktop_permission_required` naming
+//! which, never a fake success — and the check first raises macOS's own authorization dialog, so the
+//! owner sees what to answer instead of being sent to System Settings blind.
 //!
 //! Input defaults to `CGEventPostToPid` (background, no focus change); foreground is `CGEventPost`
 //! after raising the app. An accessibility element is acted on with `AXUIElementPerformAction`, which
@@ -17,7 +18,9 @@ use std::ffi::{c_char, c_uint, c_void, CStr, CString};
 
 extern "C" {
     fn yonder_desktop_accessibility_trusted() -> bool;
+    fn yonder_desktop_accessibility_request() -> bool;
     fn yonder_desktop_screen_capture_allowed() -> bool;
+    fn yonder_desktop_screen_capture_request() -> bool;
     fn yonder_desktop_list_windows() -> *mut c_char;
     fn yonder_desktop_read_ax(window_id: *const c_char, depth: c_uint, max_nodes: c_uint) -> *mut c_char;
     fn yonder_desktop_screenshot(window_id: *const c_char) -> *mut c_char;
@@ -64,20 +67,34 @@ fn cstring(text: &str) -> Result<CString, Failure> {
     CString::new(text).map_err(|_| Failure::new("path_invalid"))
 }
 
+/// Accessibility, or a refusal that has already raised the system's own dialog.
+///
+/// The preflight stays the gate — a command never runs half-authorized — but a refusal is not the
+/// end of it: the prompting call makes macOS show the "grant Accessibility" dialog naming Yonder,
+/// so the owner sees *why* the next call will work once they answer it. macOS shows that dialog
+/// once per process; every later refusal is silent, which is why the result names the permission.
 fn require_accessibility() -> Result<(), Failure> {
-    if unsafe { yonder_desktop_accessibility_trusted() } {
-        Ok(())
-    } else {
-        Err(Failure::permission("accessibility"))
-    }
+    gate(unsafe { yonder_desktop_accessibility_trusted() }, "accessibility", || unsafe {
+        yonder_desktop_accessibility_request();
+    })
 }
 
+/// Screen Recording, or a refusal that has already raised the system's own dialog.
 fn require_screen_recording() -> Result<(), Failure> {
-    if unsafe { yonder_desktop_screen_capture_allowed() } {
-        Ok(())
-    } else {
-        Err(Failure::permission("screen_recording"))
+    gate(unsafe { yonder_desktop_screen_capture_allowed() }, "screen_recording", || unsafe {
+        yonder_desktop_screen_capture_request();
+    })
+}
+
+/// The order every permission gate runs in: granted passes; missing raises the system's dialog and
+/// *then* refuses. Split out from the native calls so the order itself can be tested — the calls
+/// cannot be, because they need a process the owner has never answered for.
+fn gate(granted: bool, which: &'static str, prompt: impl FnOnce()) -> Result<(), Failure> {
+    if granted {
+        return Ok(());
     }
+    prompt();
+    Err(Failure::permission(which))
 }
 
 /// The macOS `Backend`.
@@ -206,3 +223,7 @@ pub fn backend() -> Option<Box<dyn Backend>> {
         None
     }
 }
+
+#[cfg(test)]
+#[path = "desktop_macos_test.rs"]
+mod desktop_macos_test;

@@ -12,6 +12,10 @@ extern "C" {
     );
     fn yonder_mac_login_item_status() -> i32;
     fn yonder_mac_set_login_item(enabled: bool) -> bool;
+    // The two desktop permissions' prompting halves, defined in apple/DesktopControl.mm: each raises
+    // macOS's own authorization dialog and answers what the system says afterwards.
+    fn yonder_desktop_accessibility_request() -> bool;
+    fn yonder_desktop_screen_capture_request() -> bool;
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -108,6 +112,39 @@ async fn request_microphone<R: Runtime>(window: WebviewWindow<R>) -> Result<bool
     receiver.recv().await.ok_or("microphone_request_failed")
 }
 
+/// Ask macOS for one desktop permission (`accessibility` or `screen-recording`).
+///
+/// The dialog is the system's, naming Yonder, and only the owner can answer it: this makes it
+/// appear and reports the answer at that moment. `required` after this means the owner has not
+/// answered yet — nothing here may press Allow, and nothing pretends the permission is granted.
+/// Calling it again for the same process only re-reads the answer macOS already holds.
+#[tauri::command]
+async fn permission_request<R: Runtime>(
+    window: WebviewWindow<R>,
+    kind: String,
+) -> Result<&'static str, &'static str> {
+    on_main(window, move || unsafe {
+        Ok(match kind.as_str() {
+            "accessibility" => {
+                if yonder_desktop_accessibility_request() {
+                    "granted"
+                } else {
+                    "required"
+                }
+            }
+            "screen-recording" => {
+                if yonder_desktop_screen_capture_request() {
+                    "granted"
+                } else {
+                    "required"
+                }
+            }
+            _ => return Err("permission_kind_unsupported"),
+        })
+    })
+    .await?
+}
+
 fn current_login_item_status() -> &'static str {
     match unsafe { yonder_mac_login_item_status() } {
         0 => "disabled",
@@ -143,6 +180,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
     tauri::plugin::Builder::new("yonder-mac-permissions")
         .invoke_handler(tauri::generate_handler![
             permission_status,
+            permission_request,
             open_settings,
             request_microphone,
             login_item_status,
