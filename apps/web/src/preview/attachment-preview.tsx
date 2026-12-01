@@ -3,8 +3,10 @@ import { GesturePanel, SidePageActions, useShellChrome } from "@yonder/ui-shell"
 import { Download, X } from "lucide-react";
 import { lazy, type RefObject, Suspense, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { supportsImagePreviewDownload } from "../lib/image-preview-download.ts";
 import { type PreviewFile, previewKind } from "./file-kind.ts";
 import { ImagePreview } from "./image-preview.tsx";
+import { ImagePreviewDownload } from "./image-preview-download.tsx";
 import { MediaPreview } from "./media-preview.tsx";
 import { PreviewBoundary } from "./preview-boundary.tsx";
 import { usePreviewTranslation } from "./preview-i18n.ts";
@@ -130,7 +132,11 @@ export function AttachmentReader({
 			<SidePageActions placement="title">
 				<div className={desktop ? "flex items-center gap-[var(--spacing-1)]" : "attachment-reader-inline-actions"}>
 					{imageNavigation ? <ImagePosition {...imageNavigation} /> : null}
-					<DownloadAttachment file={file} compact />
+					{kind === "image" && file.id && desktop && supportsImagePreviewDownload() ? (
+						<ImagePreviewDownload key={file.id} file={{ ...file, id: file.id }} />
+					) : (
+						<DownloadAttachment file={file} compact />
+					)}
 				</div>
 			</SidePageActions>
 			{reader}

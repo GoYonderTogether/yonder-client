@@ -4,6 +4,8 @@ use tauri::Manager;
 mod apple_resources;
 
 mod device_download;
+#[cfg(target_os = "macos")]
+mod image_preview_download;
 mod device_info;
 #[cfg(desktop)]
 mod device_model;
@@ -226,7 +228,9 @@ pub fn run() {
             ios_chat_microphone::prepare_chat_microphone
         ]);
     #[cfg(target_os = "macos")]
-    let builder = builder.plugin(mac_permissions::init());
+    let builder = builder
+        .plugin(mac_permissions::init())
+        .plugin(image_preview_download::init());
     #[cfg(target_os = "android")]
     let builder = builder.plugin(android_update::init());
     #[cfg(mobile)]
