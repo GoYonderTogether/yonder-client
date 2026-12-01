@@ -18,6 +18,8 @@ export interface SegmentedProps {
 	 * 44px segments, the list header style on every layout. */
 	size?: "sm" | "lg";
 	className?: string;
+	/** Inset raised segment and rules between adjacent unselected segments. */
+	raised?: boolean;
 }
 
 /** A single-choice group with roving focus and arrow-key selection. */
@@ -28,6 +30,7 @@ export function Segmented({
 	disabled = false,
 	size = "sm",
 	className,
+	raised = false,
 	...props
 }: SegmentedProps) {
 	const large = size === "lg";
@@ -78,7 +81,7 @@ export function Segmented({
 				className,
 			)}
 		>
-			{options.map((option) => (
+			{options.map((option, index) => (
 				<label
 					key={option.value}
 					className={cn(
@@ -88,6 +91,11 @@ export function Segmented({
 							: "rounded-[var(--radius-xs)] text-caption",
 						!disabled && !option.disabled && "hover:text-[var(--color-text-primary)] motion-safe:active:scale-[0.97]",
 						(disabled || option.disabled) && "cursor-not-allowed opacity-[var(--opacity-disabled)]",
+						raised &&
+							index > 0 &&
+							value !== option.value &&
+							value !== options[index - 1]?.value &&
+							"before:absolute before:-start-[var(--spacing-hair)] before:top-1/4 before:h-1/2 before:border-s before:border-[var(--color-border-subtle)]",
 					)}
 				>
 					<input
@@ -110,7 +118,9 @@ export function Segmented({
 							"flex items-center px-[var(--spacing-2)] transition-colors duration-[var(--duration-fast)] peer-focus-visible:outline-2 peer-focus-visible:outline-[var(--color-accent)] peer-focus-visible:shadow-[var(--focus-ring)]",
 							large ? "w-full justify-center rounded-[var(--radius-full)]" : "rounded-[var(--radius-xs)]",
 							value === option.value &&
-								"bg-[var(--color-bg-selected)] text-[var(--color-text-primary)] shadow-[var(--shadow-xs)]",
+								(raised
+									? "bg-[var(--color-bg-raised)] text-[var(--color-text-primary)] shadow-[var(--shadow-xs)]"
+									: "bg-[var(--color-bg-selected)] text-[var(--color-text-primary)] shadow-[var(--shadow-xs)]"),
 						)}
 					>
 						{option.label}

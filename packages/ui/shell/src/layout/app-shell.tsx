@@ -132,15 +132,10 @@ function AppShellBody({
 	const nativeComposer = useChromeSize("--native-dock-height", !phone && Boolean(composer), setDockHeight);
 	const covering = !wide && detailOpen;
 	const sideOpen = Boolean(side?.expanded);
-	const inlineSide = desktop && pane.available >= DETAIL_MIN + WORKSPACE_MIN && (!meOpen || wide);
+	const sideRoot = side?.tabs.find((item) => item.key === side.active)?.pages[0];
+	const inlineSide = desktop && !sideRoot?.cover && pane.available >= DETAIL_MIN + WORKSPACE_MIN && (!meOpen || wide);
 	const sideCover = sideOpen && !inlineSide;
-	const fillWorkspace =
-		wide &&
-		inlineSide &&
-		sideOpen &&
-		!meOpen &&
-		Boolean(list) &&
-		Boolean(side?.tabs.find((item) => item.key === side.active)?.pages[0]?.fillWorkspace);
+	const fillWorkspace = wide && inlineSide && sideOpen && !meOpen && Boolean(list && sideRoot?.fillWorkspace);
 	const splitSide = inlineSide && !fillWorkspace;
 	const listLimit = fillWorkspace ? pane.available - WORKSPACE_MIN : pane.available;
 	const listWidth = Math.min(pane.width, listLimit);

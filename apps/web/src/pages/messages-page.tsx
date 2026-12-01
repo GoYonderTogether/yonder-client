@@ -7,208 +7,42 @@ import {
 } from "@yonder/chat-model";
 import { exhaustedPools, QuotaLowBanner } from "@yonder/feature-me";
 import type { Conversation, Member } from "@yonder/protocol";
-import { Button, ConversationList, ConversationRow, EmptyState, Spinner, UnreadBadge } from "@yonder/ui-components";
+import { Button, EmptyState, Spinner } from "@yonder/ui-components";
 import {
 	type CachedMessage,
 	useActiveBotSubtasks,
 	useBot,
-	useConversationListActions,
 	useConversations,
+	useItemActions,
 	useMarkConversationRead,
 	useMessages,
 	usePerson,
 	useQuota,
 	useRunActions,
 	useSendMessage,
+	useStopReply,
 } from "@yonder/ui-data";
-import { ConfirmDialog, ListFrame, MAIN_CONVERSATION, PageFrame, useShellChrome } from "@yonder/ui-shell";
-import { ArrowDown, Mail, MailOpen, Pin, PinOff, Trash2 } from "lucide-react";
-import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { PageFrame, useShellChrome } from "@yonder/ui-shell";
+import { ArrowDown } from "lucide-react";
+import { type ReactNode, useCallback, useEffect, useEffectEvent, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
+import { useAppNotice } from "../app/app-notice.tsx";
 import { isForeground, useForeground } from "../lib/foreground.ts";
 import { BotWaitingBubble } from "./bot-waiting-bubble.tsx";
-import { ChatActions } from "./chat-actions/index.tsx";
 import {
 	ConversationAgentHeader,
 	ConversationAgentStatus,
 	type ConversationBotSettings,
 	ConversationSettingsButton,
 } from "./conversation-agent-header.tsx";
-import {
-	ConversationAvatar,
-	conversationPeer,
-	conversationTitle,
-	primaryConversation,
-} from "./conversation-presentation.tsx";
-import { ConversationEntry } from "./conversation-row.tsx";
+import { ConversationAvatar, conversationPeer, conversationTitle } from "./conversation-presentation.tsx";
 import { InteractiveConversationMessages } from "./message-action-dialogs.tsx";
 import { useMessageQuoteJump } from "./use-message-quote-jump.ts";
 import { useMessageScroll } from "./use-message-scroll.ts";
 import { VisitBar } from "./visit-bar.tsx";
 
-export function MessagesList({
-	current,
-	contacts,
-	onOpen,
-	acceptImageDrop = false,
-	onOpenVisits,
-	incoming = false,
-	visitsSelected = false,
-	onOpenMeetings,
-}: {
-	current: string | null;
-	contacts?: readonly Member[] | undefined;
-	onOpen: (id: string, drop?: { conversationId: string; files: File[] }) => void;
-	acceptImageDrop?: boolean;
-	onOpenVisits?: () => void;
-	incoming?: boolean;
-	visitsSelected?: boolean;
-	onOpenMeetings?: () => void;
-}) {
-	const { t, i18n } = useTranslation();
-	const { mode } = useShellChrome();
-	const bot = useBot();
-	const conversations = useConversations();
-	const items = conversations.data?.items;
-	const primary = primaryConversation(items, bot?.id);
-	const visible = useMemo(
-		() =>
-			items
-				?.filter(
-					(conversation) => !conversation.hiddenFromMessages && (mode !== "mobile" || conversation.id !== primary?.id),
-				)
-				.sort((a, b) => Number(b.pinned) - Number(a.pinned)),
-		[items, mode, primary?.id],
-	);
-	const person = usePerson();
-	const { pin, remove, markRead, markUnread } = useConversationListActions();
-	const [deleting, setDeleting] = useState<{ id: string; title: string } | null>(null);
-	const busy = pin.isPending || remove.isPending || markRead.isPending || markUnread.isPending;
-	const visits = visible?.filter((conversation) => conversation.visit?.role === "host");
-	const visitUnread = visits?.some((visit) => visit.unreadCount > 0) ? 1 : 0;
-	const label = t(incoming ? "visits.incoming" : "nav.messages");
-	const openEntry = (conversation: Conversation, files?: File[]) =>
-		onOpen(
-			conversation.id === primary?.id ? MAIN_CONVERSATION : conversation.id,
-			files ? { conversationId: conversation.id, files } : undefined,
-		);
-	const showEntry = (conversation: Conversation) => (
-		<ConversationEntry
-			key={conversation.id}
-			conversation={conversation}
-			current={current}
-			personId={person?.id}
-			bot={bot}
-			primary={primary?.id}
-			contacts={contacts}
-			locale={i18n.resolvedLanguage ?? i18n.language}
-			t={t}
-			actions={[
-				{
-					label: t(conversation.pinned ? "messages.unpin" : "messages.pin"),
-					icon: conversation.pinned ? <PinOff /> : <Pin />,
-					onSelect: () => pin.mutate({ id: conversation.id, pinned: !conversation.pinned }),
-					disabled: busy,
-				},
-				conversation.unreadCount > 0
-					? {
-							label: t("messages.markRead"),
-							icon: <MailOpen />,
-							onSelect: () => markRead.mutate(conversation.id),
-							disabled: busy,
-						}
-					: {
-							label: t("messages.markUnread"),
-							icon: <Mail />,
-							onSelect: () => markUnread.mutate(conversation.id),
-							// Nothing to step back from in a chat without messages.
-							disabled: busy || !conversation.lastMessage,
-						},
-				{
-					label: t("messages.delete"),
-					icon: <Trash2 />,
-					tone: "danger",
-					onSelect: () => {
-						remove.reset();
-						const title =
-							conversation.kind === "system"
-								? t("friendRequests.notifications")
-								: conversationTitle(conversation, person?.id);
-						setDeleting({ id: conversation.id, title });
-					},
-					disabled: busy,
-				},
-			]}
-			onOpen={() => openEntry(conversation)}
-			onDropImages={
-				acceptImageDrop &&
-				conversation.kind !== "system" &&
-				!conversation.closedReason &&
-				conversation.visit?.role !== "host"
-					? (files) => openEntry(conversation, files)
-					: undefined
-			}
-		/>
-	);
-	return (
-		<ListFrame
-			title={!incoming && mode === "mobile" ? "" : label}
-			action={incoming ? null : <ChatActions onOpen={onOpen} {...(onOpenMeetings ? { onOpenMeetings } : {})} />}
-		>
-			{conversations.isError ? (
-				<Button variant="link" onClick={() => void conversations.refetch()}>
-					{t("app.retry")}
-				</Button>
-			) : null}
-			{pin.isError ? (
-				<p role="alert" className="px-[var(--spacing-3)] text-caption text-[var(--color-danger)]">
-					{t("messages.pinFailed")}
-				</p>
-			) : null}
-			{markRead.isError || markUnread.isError ? (
-				<p role="alert" className="px-[var(--spacing-3)] text-caption text-[var(--color-danger)]">
-					{t("messages.markFailed")}
-				</p>
-			) : null}
-			<ConversationList label={label}>
-				{incoming
-					? visits?.map(showEntry)
-					: visible?.filter((conversation) => conversation.visit?.role !== "host").map(showEntry)}
-				{incoming && visits?.length === 0 ? (
-					<EmptyState as="li" variant="inline" title={t("visits.incomingEmpty")} />
-				) : null}
-				{!incoming && visits?.length && onOpenVisits ? (
-					<ConversationRow
-						leading={<ConversationAvatar conversation="inbox" />}
-						title={t("visits.incoming")}
-						preview={t("messages.muted")}
-						badge={<UnreadBadge count={visitUnread} muted label={t("visits.incomingUnread")} />}
-						selected={visitsSelected}
-						onClick={onOpenVisits}
-					/>
-				) : null}
-			</ConversationList>
-			{deleting ? (
-				<ConfirmDialog
-					open
-					title={t("messages.deleteTitle")}
-					body={t("messages.deleteBody", { name: deleting.title })}
-					confirmLabel={t("messages.delete")}
-					cancelLabel={t("app.cancel")}
-					closeLabel={t("app.close")}
-					backLabel={t("app.back")}
-					busy={remove.isPending}
-					error={remove.isError ? t("messages.deleteFailed") : null}
-					onCancel={() => {
-						if (!remove.isPending) setDeleting(null);
-					}}
-					onConfirm={() => remove.mutate(deleting.id, { onSuccess: () => setDeleting(null) })}
-				/>
-			) : null}
-		</ListFrame>
-	);
-}
+export { MessagesList } from "./messages-list.tsx";
 
 export function ConversationPage({
 	conversationId,
@@ -266,6 +100,9 @@ export function ConversationPage({
 	const { fetchNextPage } = messages;
 	const loadEarlier = useCallback(() => void fetchNextPage({ cancelRefetch: false }), [fetchNextPage]);
 	const actions = useRunActions();
+	const stopReply = useStopReply();
+	const taskActions = useItemActions();
+	const notify = useAppNotice();
 	const send = useSendMessage(conversationId, person?.id);
 	const items = useMemo(
 		() =>
@@ -285,6 +122,19 @@ export function ConversationPage({
 		person?.id,
 	);
 	const jumpToQuote = useMessageQuoteJump(bottom, messages);
+	const statusMessageId = (location.state as { statusMessageId?: string } | null)?.statusMessageId;
+	const jumpFromStatus = useEffectEvent((id: string) => jumpToQuote(id));
+	useEffect(() => {
+		if (statusMessageId && conversationId) jumpFromStatus(statusMessageId);
+	}, [conversationId, statusMessageId]);
+	useEffect(() => {
+		const jump = (event: Event) => {
+			const detail = (event as CustomEvent<{ conversationId: string; messageId: string }>).detail;
+			if (detail.conversationId === conversationId) jumpFromStatus(detail.messageId);
+		};
+		window.addEventListener("yonder:message-jump", jump);
+		return () => window.removeEventListener("yonder:message-jump", jump);
+	}, [conversationId]);
 	const foreground = useForeground();
 	const canRead = useCallback(() => isForeground() && viewUncovered(), [viewUncovered]);
 	useMarkConversationRead(
@@ -315,21 +165,49 @@ export function ConversationPage({
 		conversation.kind === "system"
 			? t("friendRequests.notifications")
 			: peer?.displayName || conversationTitle(conversation, person?.id);
-	const showReplyDots = Boolean(
+	const waitingReply =
 		person &&
-			agent &&
-			!conversation.visit &&
-			isTwoPartyAgentChat(conversation, person.id) &&
-			(item || ownedAgent) &&
-			findPendingBotReply(items, agent.memberId, person.id),
-	);
+		agent &&
+		!conversation.visit &&
+		isTwoPartyAgentChat(conversation, person.id) &&
+		(item || ownedAgent) &&
+		findPendingBotReply(items, agent.memberId, person.id);
+	const showReplyDots = Boolean(waitingReply);
+	const stopFor = (message: CachedMessage) => {
+		const run = message.run;
+		if (
+			!person ||
+			disconnected ||
+			stopReply.isPending ||
+			run?.messageId !== message.id ||
+			(run.status !== "queued" && run.status !== "running")
+		)
+			return undefined;
+		const ownsInput = items?.some((input) => input.id === run.userMessageId && input.senderId === person.id);
+		const observesOwnBot = conversation.visit?.role === "host" && ownedAgent?.id === message.senderId;
+		if (!ownsInput && !observesOwnBot) return undefined;
+		return () =>
+			stopReply.mutate(
+				{
+					conversationId,
+					messageId: conversation.kind === "group" ? run.userMessageId : message.id,
+				},
+				{ onError: () => notify({ key: "stop-reply", text: t("botStatus.stopFailed"), tone: "error" }) },
+			);
+	};
+	const activeReply = items?.findLast((message) => message.senderId === agent?.memberId && stopFor(message));
+	const activeTool = items?.findLast(
+		(message) =>
+			message.senderId === agent?.memberId && message.run?.status === "running" && message.run.current?.label,
+	)?.run?.current?.label;
 	const status = agent && !disconnected ? agentChatStatus(items, agent.memberId, subtasks) : undefined;
 	const statusText =
-		status?.kind === "processing"
+		activeTool ??
+		(status?.kind === "processing"
 			? t("chat.agentStatus.processing", { titles: status.titles.join(t("chat.agentStatus.separator")) })
 			: status?.kind === "typing"
 				? t("chat.agentStatus.typing")
-				: undefined;
+				: undefined);
 	const openPeer = peer && onOpenMember ? () => onOpenMember(peer.memberId) : undefined;
 	const desktopBotSettings = desktop && agent ? botSettings : undefined;
 	const openSettings = conversation.kind === "group" ? onOpenGroup : (desktopBotSettings?.toggle ?? openPeer);
@@ -342,7 +220,18 @@ export function ConversationPage({
 				title={title}
 				statusText={item ? undefined : statusText}
 				working={showReplyDots}
-				onOpen={mobileBotHeader ? openPeer : undefined}
+				onStop={activeReply ? stopFor(activeReply) : undefined}
+				onOpenIdentity={openPeer}
+				runningTasks={subtasks?.filter((task) => task.state === "running")}
+				onStopTask={
+					ownedAgent && !disconnected
+						? (id) =>
+								taskActions.cancel.mutate(id, {
+									onError: () => notify({ key: `item-stop-${id}`, text: t("tasks.itemCancelFailed"), tone: "error" }),
+								})
+						: undefined
+				}
+				onOpen={!item ? (botSettings?.openStatus ?? (mobileBotHeader ? openPeer : undefined)) : undefined}
 				inline={Boolean(item)}
 			/>
 		) : null;
@@ -448,6 +337,7 @@ export function ConversationPage({
 								onOpenMember={onOpenMember}
 								onMention={onMention}
 								onJumpToQuote={jumpToQuote}
+								onStopFor={stopFor}
 								{...(openItem ? { onOpenMeeting: openItem } : {})}
 								onResend={async (message) => {
 									const nonce = message.clientNonce;
@@ -474,7 +364,7 @@ export function ConversationPage({
 								}
 							/>
 						) : null}
-						{showReplyDots ? <BotWaitingBubble /> : null}
+						{waitingReply ? <BotWaitingBubble onStop={stopFor(waitingReply)} /> : null}
 						<div ref={bottom} className="h-px shrink-0" />
 					</div>
 				) : null}

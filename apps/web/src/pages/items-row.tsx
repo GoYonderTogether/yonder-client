@@ -1,10 +1,11 @@
 import type { ItemSummary } from "@yonder/protocol";
 import { ListRow, type RowAction } from "@yonder/ui-components";
-import { useItemPendingReply } from "@yonder/ui-data";
-import { LoaderCircle } from "lucide-react";
+import { useItem, useItemActions, useItemPendingReply } from "@yonder/ui-data";
+import { LoaderCircle, Square } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { itemTrailingKey } from "./items-format.ts";
+import { useAppNotice } from "../app/app-notice.tsx";
+import { itemFailure, itemTrailingKey } from "./items-format.ts";
 
 /** The state word, coloured by what it means: a wait is the accent, a pause is quiet. */
 function stateClass(item: ItemSummary): string {
@@ -30,18 +31,52 @@ export function ItemRow({
 	onOpen: () => void;
 	actions: readonly RowAction[];
 }) {
-	const { t } = useTranslation();
-	const meta = [item.source === "meeting" ? t("meetingRecorder.name") : null, botName].filter(Boolean).join(" · ");
+	const { t, i18n } = useTranslation();
+	const notice = useAppNotice();
+	const detail = useItem(item.state === "running" ? item.id : null);
+	const { cancel } = useItemActions();
+	const meta = [
+		item.source === "meeting" ? t("meetingRecorder.name") : null,
+		botName,
+		detail.data?.activity?.currentLabel,
+	]
+		.filter(Boolean)
+		.join(" · ");
 	const word = itemTrailingKey(item);
 	const reply = useItemPendingReply(item);
 	const startedAt = reply?.createdAt ?? (item.state === "running" ? item.startedAt : null);
 	return (
 		<ListRow
-			actions={actions}
+			actions={
+				detail.data?.cancellable
+					? [
+							{
+								label: t("botStatus.stopTask"),
+								icon: <Square className="size-[var(--icon-sm)]" fill="currentColor" />,
+								disabled: cancel.isPending,
+								onSelect: () =>
+									cancel.mutate(item.id, {
+										onError: () =>
+											notice({ key: `item-stop-${item.id}`, text: t("tasks.itemCancelFailed"), tone: "error" }),
+									}),
+							},
+							...actions,
+						]
+					: actions
+			}
 			selected={selected}
 			onClick={onOpen}
 			title={item.title}
-			subtitle={meta ? <span className="text-[var(--color-text-tertiary)]">{meta}</span> : undefined}
+			subtitle={
+				meta || (item.state === "failed" && item.failureReason) ? (
+					<span className="flex flex-col text-[var(--color-text-tertiary)]">
+						{meta}
+						{item.state === "failed" && item.failureReason ? (
+							<span className="text-[var(--color-danger)]">{itemFailure(item.failureReason, i18n.language).text}</span>
+						) : null}
+					</span>
+				) : undefined
+			}
 			trailing={
 				startedAt ? (
 					<ItemRuntime startedAt={startedAt} />

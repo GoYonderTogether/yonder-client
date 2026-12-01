@@ -81,6 +81,18 @@ export function MemoryUpdatedLine({ messageId, event }: { messageId: string; eve
 	);
 }
 
+export function MemoryChangesPane({ changes }: { changes: MemoryUpdateChange[] }) {
+	const [reverted, setReverted] = useState<ReadonlySet<string>>(new Set());
+	return (
+		<MemoryChanges
+			changes={changes}
+			reverted={reverted}
+			onReverted={(path) => setReverted((current) => new Set([...current, path]))}
+			onOpened={() => {}}
+		/>
+	);
+}
+
 function MemoryChanges({
 	changes,
 	reverted,

@@ -140,7 +140,6 @@ export function AppFrame() {
 			id === bot?.id ||
 			Boolean(contacts.data?.items.some((member) => member.id === id && person && member.ownerId === person.id)),
 	);
-	// The tray records into the main Bot's chat (DESIGN: recordings belong to the account's main Bot).
 	const primaryRecordingTarget = primary ? eligibleMeetingTarget(primary, (id) => id === bot?.id) : undefined;
 	useTrayRecordingActions(primaryRecordingTarget, meeting);
 	useMeetingLink();
@@ -181,6 +180,7 @@ export function AppFrame() {
 		defaultBot: bot,
 		contacts: contacts.data?.items,
 		recordingCover,
+		botStatusCover: layoutMode !== "wide",
 		onBotDeleted: removedConversation,
 		onLeftGroup: (id) => {
 			if (conversation?.id === id) navigation.back("/messages");

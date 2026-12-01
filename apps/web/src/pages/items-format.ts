@@ -23,6 +23,7 @@ export interface ItemGroupSection {
  */
 export function itemTrailingKey(item: ItemSummary): string | null {
 	if (item.state === "waiting_user") return "tasks.itemStateWaitingUser";
+	if (item.state === "cancelled") return "tasks.itemStateCancelled";
 	if (item.state === "failed") return "tasks.itemStateFailed";
 	if (item.state === "paused") return "tasks.itemStatePaused";
 	if (item.state === "running") return "tasks.itemStateRunning";

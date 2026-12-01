@@ -45,6 +45,7 @@ export function reconcileRealtime(queryClient: QueryClient): void {
 	void queryClient.invalidateQueries({ queryKey: keys.schedules.all() });
 	void queryClient.invalidateQueries({ queryKey: keys.items.all() });
 	void queryClient.invalidateQueries({ queryKey: keys.memory.all() });
+	void queryClient.invalidateQueries({ queryKey: keys.botStatus.all() });
 }
 
 export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, handlers: EventHandlers = {}): void {

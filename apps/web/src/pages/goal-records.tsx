@@ -13,7 +13,7 @@ import { describePlan, formatInstant, planStatusKey, resultWord } from "./schedu
 import { SchedulePanel } from "./schedule-panel.tsx";
 
 /** A goal the Bot keeps working on, with its recurring check when it has one. */
-const LIVE = new Set<Goal["state"]>(["proposed", "active", "paused"]);
+const LIVE = new Set<Goal["state"]>(["active", "paused"]);
 
 /**
  * 「目标」 (11-循环设计-v3 第 5.1 节): what the Bot keeps working on for the owner. Goals still in play,
@@ -37,13 +37,13 @@ export function GoalsTab() {
 		);
 	const failed = (goalsQuery.isError && !goalsQuery.data) || (schedulesQuery.isError && !schedulesQuery.data);
 	const failure = goalsQuery.error ?? schedulesQuery.error;
-	const goals = (goalsQuery.data?.items ?? []).filter((goal) => !goal.system);
+	const goals = (goalsQuery.data?.items ?? []).filter((goal) => !goal.system && goal.state !== "proposed");
 	const schedules = schedulesQuery.data?.items ?? [];
-	const live = goals
-		.filter((goal) => LIVE.has(goal.state))
-		.sort((left, right) => Number(right.state === "proposed") - Number(left.state === "proposed"));
+	const live = goals.filter((goal) => LIVE.has(goal.state));
 	const done = goals.filter((goal) => !LIVE.has(goal.state));
-	const plans = schedules.filter((plan) => plan.kind !== "once" && !plan.goalId);
+	const plans = schedules.filter(
+		(plan) => !plan.goalId && !plan.archived && (plan.status === "active" || plan.status === "paused"),
+	);
 	const openGoal = (goal: Goal) =>
 		side.open({
 			key: `goal:${goal.id}`,

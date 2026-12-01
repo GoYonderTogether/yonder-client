@@ -1,0 +1,59 @@
+import type { Run } from "@yonder/protocol";
+import { useOptionalSidePanel } from "@yonder/ui-shell";
+import { ICON_SIZE } from "@yonder/ui-tokens";
+import { ChevronRight } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router";
+import { GoalPanel } from "./goal-panel.tsx";
+import { SchedulePanel } from "./schedule-panel.tsx";
+
+export function ReplyReferences({ run }: { run: Run | null | undefined }) {
+	const unique = new Map<string, NonNullable<NonNullable<Run["activity"]>[number]["ref"]>>();
+	for (const step of run?.activity ?? []) {
+		if (step.ref) unique.set(`${step.ref.kind}:${step.ref.id}`, step.ref);
+	}
+	return unique.size ? <ReferenceLinks entries={[...unique]} /> : null;
+}
+
+function ReferenceLinks({
+	entries,
+}: {
+	entries: [string, NonNullable<NonNullable<Run["activity"]>[number]["ref"]>][];
+}) {
+	const { t, i18n } = useTranslation();
+	const navigate = useNavigate();
+	const side = useOptionalSidePanel();
+	return entries.map(([key, entry]) => {
+		const open = () => {
+			if (entry.kind === "item") return void navigate(`/tasks/${encodeURIComponent(entry.id)}`);
+			const content =
+				entry.kind === "schedule" ? <SchedulePanel scheduleId={entry.id} /> : <GoalPanel goalId={entry.id} />;
+			side?.open({ key, title: entry.title, content });
+		};
+		const instant = entry.at ? Date.parse(entry.at) : NaN;
+		const time = Number.isFinite(instant)
+			? new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "short" }).format(instant)
+			: undefined;
+		const label =
+			entry.kind === "schedule"
+				? "botStatus.referenceSchedule"
+				: entry.kind === "goal"
+					? "botStatus.referenceGoal"
+					: "botStatus.referenceItem";
+		if (!side && entry.kind !== "item") return null;
+		return (
+			<button
+				key={key}
+				type="button"
+				className="inline-flex max-w-full items-center gap-[var(--spacing-1)] text-start text-caption text-[var(--color-text-secondary)] hover:underline"
+				onClick={open}
+			>
+				<span className="truncate">
+					{t(label, { title: entry.title })}
+					{time ? ` · ${time}` : ""}
+				</span>
+				<ChevronRight size={ICON_SIZE.sm} className="shrink-0" aria-hidden />
+			</button>
+		);
+	});
+}

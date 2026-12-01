@@ -21,6 +21,8 @@ export interface ComposerProps {
 	/** A send (upload included) is in flight; the button becomes a working cancel. */
 	sending?: boolean;
 	onCancelSend?: () => void;
+	onStopReply?: (() => void) | undefined;
+	stoppingReply?: boolean | undefined;
 	disabled: boolean;
 	disconnected: boolean;
 	sendOnEnter: boolean;
@@ -42,7 +44,7 @@ export interface ComposerProps {
 	onAttachmentPanelChange?: ((open: boolean) => void) | undefined;
 	onMeeting?: (() => void) | undefined;
 	scope?: string;
-	error?: string;
+	error?: string | undefined;
 	readOnly?: boolean;
 	editorRef?: RefObject<HTMLTextAreaElement | null>;
 	microphoneOccupied?: boolean;

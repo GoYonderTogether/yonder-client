@@ -176,10 +176,17 @@ for (const viewport of ["desktop", "phone"] as const) {
 				header.locator("[data-chat-agent-name]"),
 			]) {
 				await entry.click();
-				await expect(panel.getByText(`@${secondaryBot.handle}`, { exact: true })).toBeVisible();
-				await expect(panel.getByRole("button", { name: /^基本资料/ })).toBeVisible();
+				const statusPanel = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+				if (entry !== more) {
+					await expect(statusPanel.getByText(`@${secondaryBot.handle}`, { exact: true })).toBeVisible();
+					await statusPanel.getByRole("button", { name: "Bot 设置", exact: true }).click();
+				}
+				const settings = panel.getByRole("region", { name: secondaryBot.displayName, exact: true });
+				await expect(settings.getByText(`@${secondaryBot.handle}`, { exact: true })).toBeVisible();
+				await expect(settings.getByRole("button", { name: /^基本资料/ })).toBeVisible();
 				await panel.getByRole("button", { name: "返回", exact: true }).click();
 				await expect(panel).toHaveCount(0);
+				if (entry !== more) await statusPanel.getByRole("button", { name: "返回", exact: true }).click();
 			}
 			await header.getByRole("button", { name: "返回", exact: true }).click();
 			await expect(page).toHaveURL(/\/messages$/);
@@ -223,9 +230,8 @@ for (const viewport of ["desktop", "phone"] as const) {
 					await expect(topbar.getByText(bot.displayName, { exact: true })).toHaveCount(0);
 					const avatar = heading.locator("[data-avatar-fallback]");
 					await expect(avatar).toBeVisible();
-					const botSettings = heading.getByRole("button", { name: "Bot 设置", exact: true });
-					if (mobileBotHome) await expect(botSettings.locator("[data-avatar-fallback]")).toBeVisible();
-					else await expect(botSettings).toHaveCount(0);
+					const botSettings = heading.getByRole("button", { name: "Bot 状态", exact: true });
+					await expect(botSettings.locator("[data-avatar-fallback]")).toBeVisible();
 					await expect(avatars).toHaveCount(0);
 					await expect(senderNames).toHaveCount(0);
 					const name = heading.locator("[data-chat-agent-name]");
@@ -252,7 +258,7 @@ for (const viewport of ["desktop", "phone"] as const) {
 					await expect(status).toHaveText("正在输入");
 					await expect(name).toBeVisible();
 					await expect(status.locator("[aria-hidden=true]")).toHaveCount(0);
-					expect((await status.boundingBox())?.y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height);
+					await expect(name.locator('[role="status"]')).toHaveText("正在输入");
 					await expect(mobileBotHome ? botSettings : more).toBeInViewport();
 					await page.screenshot({ path: info.outputPath(`${viewport}-agent.png`), animations: "disabled" });
 					api.updateRun({ ...run, status: "completed" });
@@ -273,16 +279,20 @@ for (const viewport of ["desktop", "phone"] as const) {
 						await accountBack.click();
 						await expect(page).toHaveURL(/\/messages\/main$/);
 						await botSettings.click();
+						const statusPanel = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+						await statusPanel.getByRole("button", { name: "Bot 设置", exact: true }).click();
 						const botDetail = page.getByRole("dialog", { name: bot.displayName, exact: true });
-						await expect(botDetail.getByText(`@${bot.handle}`, { exact: true })).toBeVisible();
+						const settings = botDetail.getByRole("region", { name: bot.displayName, exact: true });
+						await expect(settings.getByText(`@${bot.handle}`, { exact: true })).toBeVisible();
 						const botBack = botDetail.getByRole("button", { name: "返回", exact: true });
 						await expect(botBack).toHaveText("");
 						await page.screenshot({ path: info.outputPath("phone-agent-bot-settings.png"), animations: "disabled" });
 						await botBack.click();
 						await expect(botDetail).toHaveCount(0);
+						await statusPanel.getByRole("button", { name: "返回", exact: true }).click();
 						await expect(page).toHaveURL(/\/messages\/main$/);
 						await more.click();
-						await expect(botDetail.getByText(`@${bot.handle}`, { exact: true })).toBeVisible();
+						await expect(settings.getByText(`@${bot.handle}`, { exact: true })).toBeVisible();
 						await botBack.click();
 						await expect(botDetail).toHaveCount(0);
 						await expect(name).toBeVisible();

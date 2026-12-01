@@ -161,3 +161,12 @@ export function useRunActions() {
 		}),
 	};
 }
+
+export function useStopReply() {
+	const api = useApi();
+	const client = useQueryClient();
+	return useMutation({
+		mutationFn: ({ messageId }: { messageId: string; conversationId: string }) => api.stopMessage(messageId),
+		onSuccess: (_, { conversationId }) => client.invalidateQueries({ queryKey: keys.messages.latest(conversationId) }),
+	});
+}

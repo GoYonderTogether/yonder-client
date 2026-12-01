@@ -69,6 +69,7 @@ export interface ItemProgress {
  * both as the run recorded them. Null while nothing is running (a settled item, a queued one).
  */
 export interface ItemActivity {
+	currentLabel?: string | null;
 	/** The last tool the model called, by its tool name. */
 	currentTool: string | null;
 	/** The real code of the newest tool call that failed, never a rewrite of it. */

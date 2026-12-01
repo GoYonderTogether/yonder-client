@@ -1,4 +1,5 @@
 import { accountMessagesEn } from "./account-en.ts";
+import { botStatusEn } from "./bot-status-en.ts";
 import { botMessagesEn } from "./bots-en.ts";
 import { channelsEn } from "./channels.ts";
 import { commerceEn } from "./commerce.ts";
@@ -350,6 +351,7 @@ export const en = {
 	},
 
 	tasks: tasksMessagesEn,
+	botStatus: botStatusEn,
 
 	memory: memoryMessagesEn,
 	me: accountMessagesEn.me,

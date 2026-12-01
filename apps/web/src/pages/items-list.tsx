@@ -1,13 +1,12 @@
 import type { Member } from "@yonder/protocol";
-import { Button, EmptyState, ListGroup, ListRow, type RowAction, TaskGlyph } from "@yonder/ui-components";
-import { ApiError, useArchivedItems, useContacts, useItemListAction, useItems, useSchedules } from "@yonder/ui-data";
+import { Button, EmptyState, ListGroup, type RowAction, TaskGlyph } from "@yonder/ui-components";
+import { ApiError, useArchivedItems, useContacts, useItemListAction, useItems } from "@yonder/ui-data";
 import { Archive, ChevronDown, ChevronRight, Pencil, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ItemActionDialog } from "./item-action-dialog.tsx";
-import { groupItems, itemGroupKey, upcomingOneOffs } from "./items-format.ts";
+import { groupItems, itemGroupKey } from "./items-format.ts";
 import { ItemRow } from "./items-row.tsx";
-import { formatInstant } from "./schedule-format.ts";
 
 type ItemTarget = { id: string; title: string; upcoming: boolean };
 
@@ -16,7 +15,7 @@ type ItemTarget = { id: string; title: string; upcoming: boolean };
  * starts collapsed, because the last few days are what a person checks; the rest is one tap away.
  *
  * Meta Muse is the reference (2026-11-24): a row offers 改名 and 删除 only. Archiving is the nightly
- * tidy's job, and an upcoming plan is a scheduled task, which the app can only delete. The folded
+ * tidy's job. The folded
  * 已归档 section stays, so past work is one tap below the live list.
  */
 export function ItemsList({
@@ -28,11 +27,10 @@ export function ItemsList({
 	onOpen: (id: string) => void;
 	localItems?: ReactNode;
 }) {
-	const { t, i18n } = useTranslation();
+	const { t } = useTranslation();
 	const [dialog, setDialog] = useState<(ItemTarget & { action: "rename" | "delete" }) | null>(null);
 	const edit = useItemListAction();
 	const query = useItems();
-	const schedules = useSchedules();
 	const contacts = useContacts();
 	const [showEarlier, setShowEarlier] = useState(false);
 	const [showArchived, setShowArchived] = useState(false);
@@ -45,8 +43,6 @@ export function ItemsList({
 	const items = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? [], [query.data]);
 	const groups = useMemo(() => groupItems(items, now, deviceZone()), [items, now]);
 	const names = useMemo(() => botNames(contacts.data?.items), [contacts.data]);
-	const upcoming = upcomingOneOffs(schedules.data?.items ?? []);
-	const locale = i18n.resolvedLanguage ?? i18n.language;
 	const more = useRef<HTMLDivElement>(null);
 	const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
 	const error =
@@ -75,19 +71,6 @@ export function ItemsList({
 		];
 	}
 
-	/** An upcoming one-off is a scheduled task: the app deletes it, and the Bot is told to change it. */
-	function planActions(plan: { id: string; title: string }): RowAction[] {
-		return [
-			{
-				label: t("tasks.delete"),
-				icon: <Trash2 size={18} />,
-				tone: "danger",
-				onSelect: () => start({ ...plan, upcoming: true }, "delete"),
-				disabled: edit.isPending,
-			},
-		];
-	}
-
 	// Older items load as the end of the list comes near; a day boundary is not a page boundary.
 	useEffect(() => {
 		const element = more.current;
@@ -110,18 +93,6 @@ export function ItemsList({
 					{error}
 				</p>
 			) : null}
-			{upcoming.length > 0 ? (
-				<ListGroup title={t("tasks.itemUpcoming")}>
-					{upcoming.map((plan) => (
-						<ListRow
-							key={plan.id}
-							title={plan.title}
-							subtitle={formatInstant(plan.timezone, plan.nextRunAt ?? plan.at, locale)}
-							actions={planActions(plan)}
-						/>
-					))}
-				</ListGroup>
-			) : null}
 			{query.isLoading ? (
 				<ListGroup>
 					<li className="p-[var(--spacing-4)] text-caption text-[var(--color-text-secondary)]">
@@ -141,7 +112,7 @@ export function ItemsList({
 					</li>
 				</ListGroup>
 			) : null}
-			{!query.isLoading && !query.isError && items.length === 0 && upcoming.length === 0 && !localItems ? (
+			{!query.isLoading && !query.isError && items.length === 0 && !localItems ? (
 				<EmptyState icon={<TaskGlyph size={24} />} title={t("tasks.emptyTitle")} body={t("tasks.itemsEmptyBody")} />
 			) : null}
 			{groups.map((section) => {

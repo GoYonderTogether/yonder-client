@@ -3,9 +3,9 @@ import type { GoalChange } from "@yonder/protocol";
 import { keys } from "../query/keys.ts";
 import { useApi } from "../query/provider.tsx";
 
-export function useGoals() {
+export function useGoals(enabled = true) {
 	const api = useApi();
-	return useQuery({ queryKey: keys.goals(), queryFn: () => api.goals() });
+	return useQuery({ queryKey: keys.goals(), queryFn: () => api.goals(), enabled });
 }
 
 export function useChangeGoal() {
