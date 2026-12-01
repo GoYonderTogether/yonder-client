@@ -45,6 +45,7 @@ export function MemoryTimeline() {
 	const [open, setOpen] = useState<string | null>(null);
 	const [preview, setPreview] = useState<PreviewFile>();
 	const [pending, setPending] = useState<string | null>(null);
+	const followToday = useRef(true);
 	const [flash, setFlash] = useState<string | null>(null);
 	const [timeline, setTimeline] = useState<HTMLElement | null>(null);
 	const scroller = timeline?.closest<HTMLElement>("[data-frame-scroll]") ?? null;
@@ -83,6 +84,7 @@ export function MemoryTimeline() {
 	// Following a link scrolls to that entry once it is on the page, opens it and flashes it.
 	useEffect(() => {
 		if (!pending) return;
+		followToday.current = false;
 		const target = document.getElementById(`memory-entry-${pending}`);
 		if (!target) {
 			const moreSteps = [...document.querySelectorAll<HTMLButtonElement>("button[data-folded-entries]")].find(
@@ -105,8 +107,11 @@ export function MemoryTimeline() {
 			return;
 		}
 		target.closest(".memory-fold")?.querySelector<HTMLButtonElement>(":scope > button[aria-expanded=false]")?.click();
-		target.scrollIntoView({ block: "center", behavior: "smooth" });
-		setOpen(pending);
+		if (open !== pending) {
+			setOpen(pending);
+			return;
+		}
+		target.scrollIntoView({ block: "center" });
 		setFlash(pending);
 		setPending(null);
 	});
@@ -119,6 +124,7 @@ export function MemoryTimeline() {
 	const scrollToDay = (date: string, smooth = false) => {
 		const section = document.getElementById(`memory-day-${date}`);
 		if (!section || !scroller) return;
+		followToday.current = false;
 		const top = section.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
 		// A native header can float over the scroller; land below it.
 		const inset = box ? box.top - scroller.offsetTop : 0;
@@ -205,34 +211,37 @@ export function MemoryTimeline() {
 	};
 	const landed = useRef(false);
 	const heightBefore = useRef(0);
+	const oldestBefore = useRef("");
 	// Open at the bottom, where today is. Older days arriving above keep what is on screen where it is.
 	useLayoutEffect(() => {
 		if (!scroller || !view.length) return;
 		if (!landed.current) {
 			landed.current = true;
 			scroller.scrollTop = scroller.scrollHeight;
-		} else {
+		} else if (view[0].date < oldestBefore.current) {
 			const grown = scroller.scrollHeight - heightBefore.current;
 			if (grown > 0 && scroller.scrollTop < 400) scroller.scrollTop += grown;
 		}
 		heightBefore.current = scroller.scrollHeight;
+		oldestBefore.current = view[0].date;
 	});
 	// Photos and fonts settle after the first paint; keep the bottom in view until the reader scrolls on their own.
 	useEffect(() => {
 		if (!scroller || !timeline || typeof ResizeObserver === "undefined") return;
-		let following = true;
 		const stop = () => {
-			following = false;
+			followToday.current = false;
 		};
 		scroller.addEventListener("wheel", stop, { passive: true });
-		scroller.addEventListener("touchstart", stop, { passive: true });
+		scroller.addEventListener("pointerdown", stop, { passive: true });
+		scroller.addEventListener("keydown", stop);
 		const observer = new ResizeObserver(() => {
-			if (following) scroller.scrollTop = scroller.scrollHeight;
+			if (followToday.current) scroller.scrollTop = scroller.scrollHeight;
 		});
 		observer.observe(timeline);
 		return () => {
 			scroller.removeEventListener("wheel", stop);
-			scroller.removeEventListener("touchstart", stop);
+			scroller.removeEventListener("pointerdown", stop);
+			scroller.removeEventListener("keydown", stop);
 			observer.disconnect();
 		};
 	}, [scroller, timeline]);
