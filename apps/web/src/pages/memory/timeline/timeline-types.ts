@@ -7,7 +7,7 @@
  * that step really happened, never when the review ran. Days run oldest first, like the Photos app.
  */
 
-import type { BrandId, MemoryEntry, MemoryMedia } from "@yonder/protocol";
+import type { BrandId, MemoryEntry, MemoryMedia, MemoryQuestion } from "@yonder/protocol";
 
 export type StepKind = "thought" | "talk" | "decision" | "photo" | "message" | "recording";
 
@@ -29,6 +29,9 @@ export interface TimelineStep {
 	at: string;
 	kind: StepKind;
 	text: string;
+	/** The entry this step stands for, so a cited line elsewhere can jump to it. */
+	entryId?: string;
+	entry?: MemoryEntry;
 	detail?: string;
 	/** The connector or channel this step reached the owner through, when it is known. */
 	source?: TimelineSource;
@@ -46,6 +49,17 @@ export interface TimelineStep {
 	from?: { name: string };
 }
 
+/** A stay that lasted, drawn as a bar from its start to its end on the spine. */
+export interface TimelineSpan {
+	/** The stay's own id, so a cited line elsewhere can jump to the span. */
+	id: string;
+	startsAt: string;
+	/** Null while the owner is still there. */
+	endsAt: string | null;
+	/** The end falls on the next calendar day: the end time reads 次日. */
+	nextDay?: true;
+}
+
 /** One thing that happened to the owner. Its `steps` are the process, never separate events. */
 export interface TimelineEvent {
 	/** Words for a part of the day or a span ("从傍晚到半夜"), when someone chose them. */
@@ -55,12 +69,20 @@ export interface TimelineEvent {
 	endPart?: DayPart;
 	/** One sentence naming the thing. */
 	headline: string;
+	/** One grey line under a span's title: what was said or done there. */
+	summary?: string;
 	steps: TimelineStep[];
 	/** True for what mattered (a card), false for a quiet line. Unset: decided from the steps. */
 	major?: boolean;
 	/** Still ahead of now: a planned entry. */
 	upcoming?: boolean;
 	place?: string;
+	/** Set when this event is a whole stay: the card draws both times and a bar between them. */
+	span?: TimelineSpan;
+	/** The owner's own words, drawn as a quote inside the card with its source's brand icon. */
+	quote?: { text: string; source: string } | null;
+	/** The Bot's open question about this event, drawn as a question row on the card. */
+	question?: MemoryQuestion | null;
 	/** The account's entry this was made from; it carries the media, sources and delete. */
 	entry?: MemoryEntry;
 }
@@ -73,6 +95,8 @@ export interface TimelineDay {
 	/** What is still open at the end of the day. */
 	open?: string[];
 	digestPath?: string | null;
+	/** The week summary this day carries; the page draws it above that week. */
+	weekDigestPath?: string | null;
 	state?: "ready" | "organizing" | "failed";
 	failure?: string | null;
 	digest?: { steps: number | null; places: number; photos: number };

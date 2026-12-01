@@ -25,6 +25,8 @@ const data = vi.hoisted(() => ({
 	next: vi.fn(),
 	refetch: vi.fn(),
 	remove: vi.fn(),
+	answer: vi.fn(),
+	file: null as unknown,
 	state: { isPending: false, error: null as Error | null, variables: undefined as string | undefined },
 }));
 vi.mock("@yonder/ui-data", async (importOriginal) => {
@@ -41,10 +43,17 @@ vi.mock("@yonder/ui-data", async (importOriginal) => {
 	return {
 		...actual,
 		useMemoryDays: () => data.query,
-		useMemoryActions: () => ({ remove: mutation(data.remove)() }),
+		useMemoryFile: () => data.file,
+		useMemoryActions: () => ({ remove: mutation(data.remove)(), answer: answerMutation() }),
 		useConversations: () => ({ data: { items: [{ id: "c-primary", isPrimary: true }] } }),
 		useBot: () => ({ id: "bot-1" }),
 	};
+});
+const answerMutation = () => ({
+	mutate: (input: { id: string; answer: { optionId?: string; text?: string } }) => data.answer(input),
+	isPending: false,
+	isError: false,
+	variables: undefined as { id: string; answer: object } | undefined,
 });
 const pages = (items: MemoryDay[], extra: object = {}) => ({
 	data: { pages: [{ items, nextCursor: null }] },
@@ -89,6 +98,8 @@ beforeEach(() => {
 	Element.prototype.scrollIntoView = vi.fn();
 	data.query = pages([today, yesterday, older]);
 	data.remove.mockReset();
+	data.answer.mockReset();
+	data.file = { data: undefined, isPending: true, error: null, refetch: vi.fn() };
 	data.state = { isPending: false, error: null, variables: undefined };
 	path = "";
 });
@@ -102,7 +113,7 @@ test("days read oldest first, today at the bottom, with a large title, a digest 
 	expect(screen.getByText("6,180 steps")).toBeVisible();
 	const todaySection = screen.getByRole("region", { name: /Today/ });
 	expect(within(todaySection).getByText("Office")).toBeVisible();
-	expect(within(todaySection).getByText("Wensan Road, since 09:02, still here")).toBeVisible();
+	expect(within(todaySection).getByText("Wensan Road, since 13:02, still here")).toBeVisible();
 	const now = within(todaySection).getByText("Now 15:40");
 	const reading = document.getElementById("memory-entry-reading") as HTMLElement;
 	const plan = document.getElementById("memory-entry-plan") as HTMLElement;

@@ -7,19 +7,24 @@ import { useTranslation } from "react-i18next";
 import { DaySummary } from "../memory-day-summary.tsx";
 import { EntityText } from "../memory-entity-link.tsx";
 import { dayName, daysAgo, memoryFormat } from "../memory-format.ts";
-import { isoWeek } from "./timeline-bands.tsx";
+import { isoWeek, summaryRange } from "./timeline-bands.tsx";
 import { KindIcon } from "./timeline-kinds.tsx";
 import { skyOfPart } from "./timeline-model.ts";
 import { NextArrow, type NextTarget } from "./timeline-next.tsx";
 import { PartIcon, partOfSky } from "./timeline-part-icons.tsx";
+import { QuestionRow } from "./timeline-question.tsx";
+import { QuoteBlock } from "./timeline-quote.tsx";
 import type { Sky } from "./timeline-sky.tsx";
+import { SpanCard } from "./timeline-span.tsx";
 import type { DayPart, TimelineDay, TimelineEvent, TimelineStep } from "./timeline-types.ts";
+import { WeekSummary } from "./timeline-week.tsx";
 
 /** What the page around the cards supplies: how a step's pictures are drawn, and what a message or a card opens. */
 export interface TimelineHost {
 	/** The pictures of a photo step, at most four, and how many there are in all. */
 	photos: (step: TimelineStep) => { nodes: ReactNode[]; total: number };
 	onMessage: (step: TimelineStep) => void;
+	onJump?: (id: string) => void;
 	onEvent?: ((event: TimelineEvent) => void) | undefined;
 	/** What an opened event shows under its title: the organized account, materials, sources and delete. */
 	detail?: ((event: TimelineEvent) => ReactNode) | undefined;
@@ -31,7 +36,10 @@ export interface TimelineHost {
 	next?: ((event: TimelineEvent) => NextTarget | null) | undefined;
 }
 
-const HostContext = createContext<TimelineHost>({ photos: () => ({ nodes: [], total: 0 }), onMessage: () => {} });
+export const HostContext = createContext<TimelineHost>({
+	photos: () => ({ nodes: [], total: 0 }),
+	onMessage: () => {},
+});
 export const TimelineHostProvider = HostContext.Provider;
 
 /** A part of the day the owner wrote as words ("从上午到下午") takes the sky it starts in. */
@@ -81,8 +89,20 @@ const eventKey = (event: TimelineEvent, index: number) =>
 	`${event.entry?.id ?? event.marker ?? ""}:${event.headline}:${index}`;
 
 /** One day: its date sticks to the top, the narrator's line, then cards and quiet lists in time order. */
-export function TimelineDaySection({ day, now, after }: { day: TimelineDay; now?: Date; after?: ReactNode }) {
+export function TimelineDaySection({
+	day,
+	now,
+	after,
+	weekDigestPath,
+}: {
+	day: TimelineDay;
+	now?: Date;
+	after?: ReactNode;
+	/** The week's summary, drawn above the week's first day; the page decides which day carries it. */
+	weekDigestPath?: string | undefined;
+}) {
 	const { t, i18n } = useTranslation();
+	const host = useContext(HostContext);
 	const weekday = day.weekday ?? memoryFormat.weekday(day.date, i18n.language);
 	const named = now ? dayName(day.date, now, t, i18n.language) : null;
 	const isToday = now ? daysAgo(day.date, now) === 0 : false;
@@ -95,6 +115,9 @@ export function TimelineDaySection({ day, now, after }: { day: TimelineDay; now?
 			data-day={day.date}
 			aria-label={named ? `${named.name} ${named.sub}` : day.date}
 		>
+			{weekDigestPath ? (
+				<WeekSummary path={weekDigestPath} range={summaryRange(weekDigestPath, day.date)} onJump={host.onJump} />
+			) : null}
 			<header className="tl-day-head">
 				<strong>{Number(day.date.slice(8))}</strong>
 				<span>
@@ -198,6 +221,8 @@ function Card({ event }: { event: TimelineEvent }) {
 	const from = event.part ? t(`memory.part_${event.part}`) : "";
 	const to = event.endPart ? t(`memory.part_${event.endPart}`) : "";
 	const label = event.marker ?? (to ? t("memory.partSpan", { from, to }) : from);
+	const entry = event.entry;
+	const steps = event.steps;
 	return (
 		<li
 			className={cn(
@@ -205,61 +230,70 @@ function Card({ event }: { event: TimelineEvent }) {
 				event.upcoming && "memory-upcoming",
 				state.open && "memory-open",
 				state.flash && "memory-flash",
+				event.span && "tl-card-span",
 			)}
 			data-sky={sky}
-			data-size={event.entry?.size}
+			data-size={entry?.size}
 			data-part={event.part}
-			data-kind={event.entry?.kind}
+			data-kind={entry?.kind}
 			data-upcoming={event.upcoming || undefined}
-			id={event.entry ? `memory-entry-${event.entry.id}` : undefined}
+			id={event.span ? `memory-entry-${event.span.id}` : entry ? `memory-entry-${entry.id}` : undefined}
 		>
-			<time className="tl-at" title={label}>
-				<b>{event.entry ? memoryFormat.time(event.entry.at, "en-GB") : (event.steps[0]?.at ?? "")}</b>
-				{from ? <small>{label}</small> : null}
-			</time>
-			<div className="tl-body">
-				<h3 className="tl-card-title">
-					{host.onEvent && host.openable?.(event) !== false ? (
-						<button
-							type="button"
-							className="tl-card-open"
-							aria-expanded={state.open}
-							aria-controls={event.entry ? `memory-drawer-${event.entry.id}` : undefined}
-							onClick={() => host.onEvent?.(event)}
-						>
-							{event.headline}
-						</button>
-					) : (
-						event.headline
-					)}
-				</h3>
-				{event.entry && (event.entry.tags.length || event.entry.place || event.entry.people.length) ? (
-					<div className="tl-facts">
-						{event.entry.place ? (
-							<span className="tl-fact">
-								<MapPin aria-hidden />
-								{event.entry.place}
-							</span>
+			{event.span ? (
+				<SpanCard event={event} />
+			) : (
+				<>
+					<time className="tl-at" title={label}>
+						<b>{entry ? memoryFormat.time(entry.at, "en-GB") : (steps[0]?.at ?? "")}</b>
+						{from ? <small>{label}</small> : null}
+					</time>
+					<div className="tl-body">
+						<h3 className="tl-card-title">
+							{host.onEvent && host.openable?.(event) !== false ? (
+								<button
+									type="button"
+									className="tl-card-open"
+									aria-expanded={state.open}
+									aria-controls={entry ? `memory-drawer-${entry.id}` : undefined}
+									onClick={() => host.onEvent?.(event)}
+								>
+									{event.headline}
+								</button>
+							) : (
+								event.headline
+							)}
+						</h3>
+						{entry && (entry.tags.length || entry.place || entry.people.length) ? (
+							<div className="tl-facts">
+								{entry.place ? (
+									<span className="tl-fact">
+										<MapPin aria-hidden />
+										{entry.place}
+									</span>
+								) : null}
+								{entry.people.length ? (
+									<span className="tl-fact">{t("memory.people", { count: entry.people.length })}</span>
+								) : null}
+								{entry.tags.map((tag) => (
+									<span key={tag} className="tl-fact">
+										#{tag}
+									</span>
+								))}
+							</div>
 						) : null}
-						{event.entry.people.length ? (
-							<span className="tl-fact">{t("memory.people", { count: event.entry.people.length })}</span>
+						{entry?.quote ? <QuoteBlock quote={entry.quote} /> : null}
+						{host.detail?.(event)}
+						{steps.length ? (
+							<ol className="tl-steps">
+								{steps.map((step) => (
+									<Step key={`${step.at}:${step.text}`} step={step} />
+								))}
+							</ol>
 						) : null}
-						{event.entry.tags.map((tag) => (
-							<span key={tag} className="tl-fact">
-								#{tag}
-							</span>
-						))}
+						{entry?.question ? <QuestionRow entryId={entry.id} question={entry.question} /> : null}
 					</div>
-				) : null}
-				{host.detail?.(event)}
-				{event.steps.length ? (
-					<ol className="tl-steps">
-						{event.steps.map((step) => (
-							<Step key={`${step.at}:${step.text}`} step={step} />
-						))}
-					</ol>
-				) : null}
-			</div>
+				</>
+			)}
 			{next ? <NextArrow target={next} /> : null}
 		</li>
 	);
@@ -307,14 +341,15 @@ function Quiet({ events }: { events: TimelineEvent[] }) {
 	);
 }
 
-function Step({ step }: { step: TimelineStep }) {
+export function Step({ step, anchor = true }: { step: TimelineStep; anchor?: boolean }) {
 	const { i18n } = useTranslation();
 	const host = useContext(HostContext);
+	const id = anchor && step.entryId ? `memory-entry-${step.entryId}` : undefined;
 	if (step.kind === "photo") {
 		const { nodes } = host.photos(step);
 		if (nodes.length) {
 			return (
-				<li className="tl-step tl-step-photo">
+				<li className="tl-step tl-step-photo" id={id}>
 					<div className={`tl-strip tl-strip-${Math.min(nodes.length, 4)}`}>{nodes}</div>
 				</li>
 			);
@@ -327,7 +362,7 @@ function Step({ step }: { step: TimelineStep }) {
 		const brandName = brand ? BRANDS.find((item) => item.id === brand)?.name : undefined;
 		const brandTitle = brand ? (i18n.language.startsWith("zh") ? brandName?.zh : brandName?.en) : undefined;
 		return (
-			<li className="tl-step tl-step-message">
+			<li className="tl-step tl-step-message" id={id}>
 				<time className="tl-time">{step.at}</time>
 				<button type="button" className="tl-msg" onClick={() => host.onMessage(step)}>
 					{brand ? (
@@ -351,7 +386,7 @@ function Step({ step }: { step: TimelineStep }) {
 	}
 	const kind = step.kind === "recording" || step.kind === "decision" || step.kind === "thought" ? step.kind : null;
 	return (
-		<li className={`tl-step tl-step-${step.kind}`}>
+		<li className={`tl-step tl-step-${step.kind}`} id={id}>
 			<time className="tl-time">{step.at}</time>
 			<div className="tl-step-body">
 				<p className="tl-step-text">

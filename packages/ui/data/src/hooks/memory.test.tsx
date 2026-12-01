@@ -9,8 +9,13 @@ import { deviceTimeZone, useMemoryActions, useMemoryDays } from "./memory.ts";
 const api = vi.hoisted(() => ({
 	memoryDays: vi.fn(),
 	deleteMemory: vi.fn(),
+	answerMemoryQuestion: vi.fn(),
+	flushQueryCache: vi.fn(),
 }));
-vi.mock("../query/provider.tsx", () => ({ useApi: () => api }));
+vi.mock("../query/provider.tsx", () => ({
+	useApi: () => api,
+	useData: () => ({ api, flushQueryCache: api.flushQueryCache }),
+}));
 
 /** A client is made per test, so the wrapper is a component at module level that reads it from props. */
 function Client({ client, children }: { client: QueryClient; children: ReactNode }) {
@@ -45,5 +50,15 @@ test("deleting and organizing refresh the timeline", async () => {
 	await waitFor(() => expect(hook.result.current.remove.isSuccess).toBe(true));
 	expect(api.deleteMemory).toHaveBeenCalledWith("entry-1");
 	expect(client.getQueryState(keys.memory.days())?.isInvalidated).toBe(true);
+	client.clear();
+});
+
+test("a confirmed timeline answer flushes the refreshed days before reload", async () => {
+	api.answerMemoryQuestion.mockResolvedValue({ ok: true });
+	const client = new QueryClient();
+	const wrapper = ({ children }: { children: ReactNode }) => <Client client={client}>{children}</Client>;
+	const hook = renderHook(() => useMemoryActions(), { wrapper });
+	await act(() => hook.result.current.answer.mutateAsync({ id: "entry-1", answer: { text: "Owner answer" } }));
+	expect(api.flushQueryCache).toHaveBeenCalledOnce();
 	client.clear();
 });

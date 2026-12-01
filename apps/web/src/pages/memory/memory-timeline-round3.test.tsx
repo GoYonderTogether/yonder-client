@@ -1,0 +1,259 @@
+// @vitest-environment jsdom
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import type { MemoryDay } from "@yonder/protocol";
+import { createI18n } from "@yonder/ui-i18n";
+import { I18nextProvider } from "react-i18next";
+import { MemoryRouter } from "react-router";
+import { beforeEach, expect, test, vi } from "vitest";
+import { MemoryTimeline } from "./memory-timeline.tsx";
+import { day, entry, older, today, yesterday } from "./memory-timeline-fixture.ts";
+import { summaryRange, weekSummaries } from "./timeline/timeline-bands.tsx";
+
+// Round three's four new drawings (DESIGN §4): span cards, quotes, question rows and the week summary.
+vi.mock("../../preview/use-attachment-blob.ts", () => ({
+	useAttachmentBlob: () => ({
+		blob: undefined,
+		load: async () => undefined,
+		loadCached: async () => undefined,
+		loading: false,
+		error: false,
+		cacheError: false,
+	}),
+}));
+const data = vi.hoisted(() => ({
+	query: null as unknown,
+	next: vi.fn(),
+	refetch: vi.fn(),
+	remove: vi.fn(),
+	answer: vi.fn(),
+	file: null as unknown,
+	state: { isPending: false, error: null as Error | null, variables: undefined as string | undefined },
+}));
+vi.mock("@yonder/ui-data", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@yonder/ui-data")>();
+	const remove = () => ({
+		mutate: (value: string) => {
+			data.state.variables = value;
+			data.remove(value);
+		},
+		isPending: data.state.isPending,
+		error: data.state.error,
+		variables: data.state.variables,
+	});
+	return {
+		...actual,
+		useMemoryDays: () => data.query,
+		useMemoryFile: () => data.file,
+		useMemoryActions: () => ({
+			remove: remove(),
+			answer: {
+				mutate: (input: { id: string; answer: { optionId?: string; text?: string } }) => data.answer(input),
+				isPending: false,
+				isError: false,
+				variables: undefined,
+			},
+		}),
+		useConversations: () => ({ data: { items: [{ id: "c-primary", isPrimary: true }] } }),
+		useBot: () => ({ id: "bot-1" }),
+	};
+});
+const pages = (items: MemoryDay[], extra: object = {}) => ({
+	data: { pages: [{ items, nextCursor: null }] },
+	isError: false,
+	isSuccess: true,
+	isPending: false,
+	error: null,
+	hasNextPage: false,
+	isFetchingNextPage: false,
+	isFetchNextPageError: false,
+	fetchNextPage: data.next,
+	refetch: data.refetch,
+	...extra,
+});
+function show() {
+	return render(
+		<I18nextProvider i18n={createI18n("en")}>
+			<MemoryRouter initialEntries={["/memory"]}>
+				<div data-shell-frame>
+					<div data-frame-scroll>
+						<MemoryTimeline />
+					</div>
+				</div>
+			</MemoryRouter>
+		</I18nextProvider>,
+	);
+}
+beforeEach(() => {
+	globalThis.ResizeObserver ??= class {
+		observe() {}
+		unobserve() {}
+		disconnect() {}
+	};
+	vi.useFakeTimers({ now: new Date(2026, 10, 16, 15, 40) });
+	Element.prototype.scrollIntoView = vi.fn();
+	data.query = pages([today, yesterday, older]);
+	data.remove.mockReset();
+	data.answer.mockReset();
+	data.file = { data: undefined, isPending: true, error: null, refetch: vi.fn() };
+	data.state = { isPending: false, error: null, variables: undefined };
+});
+
+/** A day built from fixture helpers, with the sample content the tests name. */
+const sampleDay = (blocks: MemoryDay["blocks"], rest: Partial<MemoryDay> = {}) => day("2026-11-12", blocks, rest);
+
+test("a named stay is one span card with both times, the place on the right and its steps folded to three", () => {
+	data.query = pages([
+		sampleDay([
+			{
+				type: "stay",
+				stay: {
+					id: "forum",
+					place: "Meiling Hall",
+					area: null,
+					startsAt: "2026-11-12T08:30:00",
+					endsAt: "2026-11-12T12:05:00",
+					title: "You spent the morning at a forum",
+					text: "Sat through the keynote.",
+					entries: [
+						entry("s1", "line", "One", { at: "2026-11-12T09:00:00" }),
+						entry("s2", "line", "Two", { at: "2026-11-12T09:30:00" }),
+						entry("s3", "line", "Three", { at: "2026-11-12T10:00:00" }),
+						entry("s4", "line", "Four", { at: "2026-11-12T10:30:00" }),
+					],
+				},
+			},
+		]),
+	]);
+	show();
+	const section = screen.getByRole("region", { name: /November 12/ });
+	// One card, not a separate place line.
+	expect(within(section).queryByText("Meiling Hall")).toBeVisible();
+	expect(document.querySelector(".tl-places")).toBeNull();
+	const card = document.getElementById("memory-entry-forum") as HTMLElement;
+	expect(card).toHaveClass("tl-card-span");
+	expect(within(card).getByText("You spent the morning at a forum")).toBeVisible();
+	expect(within(card).getByText("Sat through the keynote.")).toBeVisible();
+	// Both ends are labelled, the place sits on the card.
+	expect(within(card).getByText("08:30")).toBeVisible();
+	expect(within(card).getByText("12:05")).toBeVisible();
+	expect(within(card).getByText("Meiling Hall")).toBeVisible();
+	// Steps start folded to three, the fourth behind 展开全部.
+	expect(within(card).getByText("One")).toBeVisible();
+	expect(within(card).getByText("Three")).toBeVisible();
+	expect(within(card).queryByText("Four")).toBeNull();
+	const more = within(card).getByRole("button", { name: "Show all 4" });
+	fireEvent.click(more);
+	expect(within(card).getByText("Four")).toBeVisible();
+	expect(within(card).getByRole("button", { name: "Show less" })).toBeVisible();
+});
+
+test("a stay that ends on the next day marks its end 次日", () => {
+	data.query = pages([
+		sampleDay([
+			{
+				type: "stay",
+				stay: {
+					id: "overnight",
+					place: "Hangzhou",
+					area: null,
+					startsAt: "2026-11-12T22:10:00",
+					endsAt: "2026-11-13T01:20:00",
+					title: "You took the late train",
+					text: null,
+					entries: [],
+				},
+			},
+		]),
+	]);
+	show();
+	const card = document.getElementById("memory-entry-overnight") as HTMLElement;
+	expect(within(card).getByText("01:20, next day")).toBeVisible();
+});
+
+test("a stay with no title keeps the place line as before", () => {
+	data.query = pages([
+		sampleDay([
+			{
+				type: "stay",
+				stay: {
+					id: "shop",
+					place: "Corner shop",
+					area: "Side street",
+					startsAt: "2026-11-12T09:02:00",
+					endsAt: null,
+					title: null,
+					text: null,
+					entries: [entry("tea", "line", "Bought tea", { at: "2026-11-12T09:10:00" })],
+				},
+			},
+		]),
+	]);
+	show();
+	expect(document.querySelector(".tl-places")).not.toBeNull();
+	expect(document.getElementById("memory-entry-shop")).toBeNull();
+	expect(screen.getByText("Bought tea")).toBeVisible();
+});
+
+test("a week summary is drawn once, above the week's first day, with a line that jumps to a card", () => {
+	data.file = {
+		data: {
+			path: "/digests/week/2026-W46.md",
+			title: "Week 46",
+			kind: "digest",
+			visibility: "private",
+			updatedAt: "2026-11-16T09:00:00",
+			updatedBy: "digest:run-1",
+			updatedByName: null,
+			userEdited: false,
+			draft: false,
+			content:
+				"You told more people about Yonder this week\n- [You sent your dad a screenshot](entry:dad) · 11 new friends, mostly from two events\n",
+			version: 1,
+			sources: [],
+			links: [],
+			limit: { length: 65536, unit: "bytes" },
+		},
+		isPending: false,
+		error: null,
+		refetch: vi.fn(),
+	};
+	// The week summary sits on the newest day of its week; the page draws it above the week.
+	data.query = pages([today, yesterday, older]);
+	show();
+	const weekly = document.querySelectorAll(".tl-weekly");
+	expect(weekly).toHaveLength(1);
+	expect(weekly[0]).toHaveTextContent("You told more people about Yonder this week");
+	// The week's dates sit between the two rules.
+	expect(within(weekly[0] as HTMLElement).getByText("11.16–11.22")).toBeVisible();
+	// Drawn before the earliest day of the week it belongs to.
+	const firstDay = document.getElementById("memory-day-2026-11-16") as HTMLElement;
+	expect(firstDay.querySelector(".tl-weekly")).toBe(weekly[0]);
+	// A line that cites a card jumps to that card and flashes it.
+	const link = within(weekly[0] as HTMLElement).getByRole("link", { name: /You sent your dad a screenshot/ });
+	fireEvent.click(link);
+	const dad = document.getElementById("memory-entry-dad") as HTMLElement;
+	expect(dad.scrollIntoView).toHaveBeenCalled();
+	expect(dad).toHaveClass("memory-flash");
+});
+
+test("a week with no summary draws no block", () => {
+	show();
+	expect(document.querySelector(".tl-weekly")).toBeNull();
+});
+
+test("adjacent Saturday-to-Friday digests each appear above their own earliest visible day", () => {
+	const a = "/digests/week/2026-11-14--2026-11-20.md";
+	const b = "/digests/week/2026-11-21--2026-11-27.md";
+	expect([
+		...weekSummaries([
+			{ date: "2026-11-14" },
+			{ date: "2026-11-20", weekDigestPath: a },
+			{ date: "2026-11-21" },
+			{ date: "2026-11-27", weekDigestPath: b },
+		]),
+	]).toEqual([
+		["2026-11-14", a],
+		["2026-11-21", b],
+	]);
+	expect(summaryRange(b, "2026-11-21")).toBe("11.21–11.27");
+});

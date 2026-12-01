@@ -49,6 +49,52 @@ export const daysA: TimelineDay[] = [
 		open: ["五条需求里有三件等你拍板。"],
 		events: [
 			{
+				// A named stay: one card with both times, the place on the right, and the steps inside it.
+				marker: "上午",
+				headline: "你在光谷的创新中心坐了一上午开放日",
+				summary: "讲完自己的项目，又听了两场，散场前加了三位朋友。",
+				span: { id: "w25-open-day", startsAt: "2026-11-25T09:12:00", endsAt: "2026-11-25T12:20:00" },
+				place: "光谷创新中心",
+				steps: [
+					{ at: "09:12", kind: "talk", text: "到了门口，先在一楼签到。", detail: "签到时遇到了上周在群里聊过的那位。" },
+					{ at: "09:40", kind: "talk", text: "开场，主持人介绍当天的安排。", detail: "一共四个团队，你排第二个。" },
+					{ at: "10:25", kind: "talk", text: "你上台讲了十分钟。", detail: "讲完有人问数据从哪来。" },
+					{ at: "11:10", kind: "thought", text: "听另外两场，记下了两个可以借鉴的做法。" },
+				],
+			},
+			{
+				// The owner's own words, with the WeChat brand icon.
+				marker: "下午",
+				headline: "你给爸爸发了那张通过好友申请的截图。",
+				quote: { text: "他居然加我了", source: "你发给爸爸 · 微信" },
+				steps: [],
+			},
+			{
+				// An open question with its guess and options.
+				marker: "傍晚",
+				headline: "这个晚上你一直在同一扇窗前拍照。",
+				question: {
+					id: "q25-window",
+					prompt: "这个窗子是你家吗？",
+					options: [
+						{ id: "home", label: "是我家" },
+						{ id: "office", label: "是办公室" },
+						{ id: "other", label: "都不是" },
+					],
+					guess: "11 月里有 9 个晚上在这里拍照",
+					answer: null,
+				},
+				steps: [
+					{
+						at: "18:40",
+						kind: "photo",
+						text: "窗外天刚暗下来",
+						photos: ["03A5A246-04EE-43BE-B8AA-A86B86253521"],
+						photoNote: "一张 · 傍晚",
+					},
+				],
+			},
+			{
 				marker: "凌晨",
 				headline: "凌晨两点，你把后台任务怎么做、合伙人怎么称呼一次定下来。",
 				steps: [

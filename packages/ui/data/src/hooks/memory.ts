@@ -1,9 +1,9 @@
 import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { MeResponse } from "@yonder/protocol";
+import type { AnswerMemoryQuestionRequest, MeResponse } from "@yonder/protocol";
 import { useEffect } from "react";
 import { keys } from "../query/keys.ts";
 import { invalidateMemoryFiles } from "../query/memory-files.ts";
-import { useApi } from "../query/provider.tsx";
+import { useApi, useData } from "../query/provider.tsx";
 import { deviceTimeZone, timelineSnapshot } from "../query/timeline-snapshot.ts";
 import { chatCacheGeneration } from "../storage/chat-cache.ts";
 import { discardMedia } from "../storage/media-cache.ts";
@@ -34,7 +34,7 @@ export function useMemoryDays() {
 }
 
 export function useMemoryActions() {
-	const api = useApi();
+	const { api, flushQueryCache } = useData();
 	const client = useQueryClient();
 	return {
 		remove: useMutation({
@@ -60,6 +60,18 @@ export function useMemoryActions() {
 					discardMedia(owner, attachments);
 				}
 				return client.invalidateQueries({ queryKey });
+			},
+		}),
+		/** Answering an entry's question rewrites that card, so the days list is read again. */
+		answer: useMutation({
+			mutationKey: keys.memory.all(),
+			mutationFn: ({ id, answer }: { id: string; answer: AnswerMemoryQuestionRequest }) =>
+				api.answerMemoryQuestion(id, answer),
+			onMutate: chatCacheGeneration,
+			onSuccess: async (_entry, _input, generation) => {
+				if (generation !== chatCacheGeneration()) return;
+				await client.invalidateQueries({ queryKey: keys.memory.days() });
+				if (generation === chatCacheGeneration()) flushQueryCache();
 			},
 		}),
 	};

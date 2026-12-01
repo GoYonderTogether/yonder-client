@@ -17,6 +17,7 @@ import { useOverlayBox } from "./memory-overlay.ts";
 import { MemoryPinBar } from "./memory-pin.tsx";
 import { MemoryRail, type RailDay } from "./memory-rail.tsx";
 import { MemoryError, useErrorText } from "./memory-status.tsx";
+import { weekSummaries } from "./timeline/timeline-bands.tsx";
 import { TimelineDaySection, type TimelineHost, TimelineHostProvider } from "./timeline/timeline-cards.tsx";
 import { toTimelineDays } from "./timeline/timeline-model.ts";
 import "./timeline/timeline-cards.css";
@@ -25,6 +26,7 @@ import "./timeline/timeline-cards-drawer.css";
 import "./timeline/timeline-cards-tune.css";
 import "./timeline/timeline-cards-flow.css";
 import "./timeline/timeline-cards-next.css";
+import "./timeline/timeline-cards-round3.css";
 import "./timeline/timeline-part-icons.css";
 
 /**
@@ -83,6 +85,22 @@ export function MemoryTimeline() {
 		if (!pending) return;
 		const target = document.getElementById(`memory-entry-${pending}`);
 		if (!target) {
+			const moreSteps = [...document.querySelectorAll<HTMLButtonElement>("button[data-folded-entries]")].find(
+				(button) => button.dataset.foldedEntries?.split(" ").includes(pending),
+			);
+			if (moreSteps) {
+				moreSteps.click();
+				const tick = requestAnimationFrame(() => {
+					const step = document.getElementById(`memory-entry-${pending}`);
+					if (step) {
+						step.scrollIntoView({ block: "center" });
+						setOpen(pending);
+						setFlash(pending);
+						setPending(null);
+					}
+				});
+				return () => cancelAnimationFrame(tick);
+			}
 			if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
 			return;
 		}
@@ -120,9 +138,16 @@ export function MemoryTimeline() {
 		deleteError: remove.error ? { id: remove.variables ?? "", error: remove.error } : null,
 	};
 	const view = toTimelineDays(days, now);
+	const weeks = weekSummaries(view);
 	const byId = new Map(
 		days
-			.flatMap((day) => day.blocks.flatMap((block) => (block.type === "entry" ? [block.entry] : block.stay.entries)))
+			.flatMap((day) =>
+				day.blocks.flatMap((block) =>
+					block.type === "entry"
+						? [block.entry]
+						: [...(block.stay.entry ? [block.stay.entry] : []), ...block.stay.entries],
+				),
+			)
 			.map((entry) => [entry.id, entry] as const),
 	);
 	const host: TimelineHost = {
@@ -141,6 +166,7 @@ export function MemoryTimeline() {
 			total: step.photoCount ?? step.media?.length ?? 0,
 		}),
 		onMessage: () => {},
+		onJump: setPending,
 		next: (event) => {
 			const from = event.entry;
 			const link = from?.links.find((candidate) => candidate.label === "next");
@@ -212,7 +238,9 @@ export function MemoryTimeline() {
 	}, [scroller, timeline]);
 	const railDays: RailDay[] = days.map((day, i) => {
 		const { name, sub } = dayName(day.date, now, t, i18n.language);
-		const entries = day.blocks.flatMap((block) => (block.type === "entry" ? [block.entry] : block.stay.entries));
+		const entries = day.blocks.flatMap((block) =>
+			block.type === "entry" ? [block.entry] : [...(block.stay.entry ? [block.stay.entry] : []), ...block.stay.entries],
+		);
 		const lead = [...entries].sort((a, b) => rank(b.size) - rank(a.size))[0];
 		return {
 			date: day.date,
@@ -247,7 +275,7 @@ export function MemoryTimeline() {
 			</div>
 			<TimelineHostProvider value={host}>
 				{view.map((day) => (
-					<TimelineDaySection key={day.date} day={day} now={now} />
+					<TimelineDaySection key={day.date} day={day} now={now} weekDigestPath={weeks.get(day.date)} />
 				))}
 			</TimelineHostProvider>
 			{frame && timeline && scroller && box
@@ -302,7 +330,7 @@ function timelineDays(days: MemoryDay[], today: string): MemoryDay[] {
 		const blocks = day.blocks.filter(
 			(block) => block.type !== "entry" || block.entry.deletable || !block.entry.id.startsWith("plan-"),
 		);
-		return blocks.length || day.digestPath || day.state !== "ready" ? [{ ...day, blocks }] : [];
+		return blocks.length || day.digestPath || day.weekDigestPath || day.state !== "ready" ? [{ ...day, blocks }] : [];
 	});
 	// One direction, like the Photos app: the oldest day at the top, today at the bottom.
 	return [...history.reverse(), current];

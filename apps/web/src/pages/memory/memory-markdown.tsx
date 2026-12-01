@@ -7,7 +7,15 @@ import { EntityLink, entityIdOf } from "./memory-entity-link.tsx";
  * The file's Markdown; links to other memory files open them, `[name](entity:ent_…)` links open the
  * person or organisation they name (02 链接), and others stay plain text.
  */
-export function MemoryMarkdown({ file, onOpen }: { file: MemoryFileContent; onOpen: (path: string) => void }) {
+export function MemoryMarkdown({
+	file,
+	onOpen,
+	onEntry,
+}: {
+	file: MemoryFileContent;
+	onOpen: (path: string) => void;
+	onEntry?: (id: string) => void;
+}) {
 	return (
 		<div className="memory-file-body">
 			<Markdown
@@ -18,6 +26,20 @@ export function MemoryMarkdown({ file, onOpen }: { file: MemoryFileContent; onOp
 					overrides: { img: () => null },
 					renderRule(next, node, renderChildren, state) {
 						if (node.type === RuleType.link && node.target) {
+							const entry = /^#memory-entry-([^\s]+)$/u.exec(node.target)?.[1];
+							if (entry && onEntry)
+								return (
+									<a
+										key={state.key}
+										href={node.target}
+										onClick={(event) => {
+											event.preventDefault();
+											onEntry(entry);
+										}}
+									>
+										{renderChildren(node.children, state)}
+									</a>
+								);
 							const entityId = entityIdOf(node.target);
 							if (entityId) return <EntityLink key={state.key} id={entityId} text={plainText(node.children)} />;
 						}

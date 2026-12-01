@@ -1,15 +1,20 @@
 import { ArrowUp, Camera, ChevronRight, MoonStar, Sun, X } from "lucide-react";
 import { createContext, Fragment, useContext, useState } from "react";
-import { Band, isoWeek } from "../pages/memory/timeline/timeline-bands.tsx";
+import { Band, isoWeek, weekSummaries } from "../pages/memory/timeline/timeline-bands.tsx";
 import { ChatDrawer, type DrawerLine } from "../pages/memory/timeline/timeline-drawer.tsx";
 import { KindIcon } from "../pages/memory/timeline/timeline-kinds.tsx";
+import { QuestionRow } from "../pages/memory/timeline/timeline-question.tsx";
+import { QuoteBlock } from "../pages/memory/timeline/timeline-quote.tsx";
 import { type Sky, SkyIcon, SkyMark } from "../pages/memory/timeline/timeline-sky.tsx";
+import { SpanCard } from "../pages/memory/timeline/timeline-span.tsx";
 import type { TimelineDay, TimelineEvent, TimelineStep } from "../pages/memory/timeline/timeline-types.ts";
+import { WeekSummary } from "../pages/memory/timeline/timeline-week.tsx";
 import wechatIcon from "./icons/wechat.png";
 import { previewDays } from "./timeline-preview-days.ts";
 import "../pages/memory/timeline/timeline-cards.css";
 import "../pages/memory/timeline/timeline-cards-parts.css";
 import "../pages/memory/timeline/timeline-cards-drawer.css";
+import "../pages/memory/timeline/timeline-cards-round3.css";
 
 /** Photos next to this file, hashed by Vite; the route is dev-only, so none of them ship. */
 const photos = import.meta.glob("./photos/*.jpg", { eager: true, query: "?url", import: "default" }) as Record<
@@ -67,6 +72,7 @@ export default function TimelinePreviewPage() {
 	const [open, setOpen] = useState<Open | null>(null);
 	// One direction, like the Photos app: oldest at the top, newest at the bottom.
 	const days = [...previewDays].reverse();
+	const weeks = weekSummaries(days);
 	return (
 		<OpenContext.Provider value={setOpen}>
 			<main data-theme={theme} className="tl">
@@ -88,7 +94,7 @@ export default function TimelinePreviewPage() {
 					{days.map((day, index) => (
 						<Fragment key={day.date}>
 							<Band date={day.date} prev={days[index - 1]?.date} />
-							<Day day={day} />
+							<Day day={day} weekDigestPath={weeks.get(day.date)} />
 						</Fragment>
 					))}
 					<p className="tl-now">此刻</p>
@@ -119,9 +125,19 @@ export default function TimelinePreviewPage() {
 	);
 }
 
-function Day({ day }: { day: TimelineDay }) {
+/** Preview only: the week summary's words, shaped like the digest the server writes (one thread line, then change lines). */
+const weekSample =
+	"这周的主线：你把 Yonder 的方向讲给了更多人听\n" +
+	"- 比前几周多加了 11 位好友，多半是在两场活动上认识的\n" +
+	"- 你的创业想法从「做个助手」收窄到「个人上下文」\n" +
+	"- 小橘这周出镜 22 次，平时一周 4 次左右\n";
+
+function Day({ day, weekDigestPath }: { day: TimelineDay; weekDigestPath?: string | undefined }) {
 	return (
 		<section className="tl-day" aria-label={day.date}>
+			{weekDigestPath ? (
+				<WeekSummary path={weekDigestPath} range={isoWeek(day.date).range} content={weekSample} />
+			) : null}
 			<header className="tl-day-head">
 				<strong>{Number(day.date.slice(8))}</strong>
 				<span>
@@ -185,6 +201,14 @@ function NowPanel({ items, running = [] }: { items: string[]; running?: string[]
 /** A thing that mattered: a card with its part of the day, one headline, then what happened in it. */
 function Card({ event }: { event: TimelineEvent }) {
 	const sky = skyOf(event.marker);
+	// A stay draws as the span the live page uses: both times, the place and the steps folded to three.
+	if (event.span) {
+		return (
+			<li className="tl-card tl-card-span" data-sky={sky}>
+				<SpanCard event={event} />
+			</li>
+		);
+	}
 	return (
 		<li className="tl-card" data-sky={sky}>
 			<SkyMark sky={sky} />
@@ -193,11 +217,13 @@ function Card({ event }: { event: TimelineEvent }) {
 				{event.marker}
 			</span>
 			<h3 className="tl-card-title">{event.headline}</h3>
+			{event.quote ? <QuoteBlock quote={event.quote} /> : null}
 			<ol className="tl-steps">
 				{event.steps.map((step) => (
 					<Step key={step.at + step.text} step={step} />
 				))}
 			</ol>
+			{event.question ? <QuestionRow entryId={event.question.id} question={event.question} /> : null}
 		</li>
 	);
 }

@@ -54,17 +54,48 @@ export const today: MemoryDay = day(
 			}),
 		},
 		{
+			// A named stay draws as one span with both times: a morning at a hall, five steps inside it.
+			type: "stay",
+			stay: {
+				id: "forum",
+				place: "Meiling Hall",
+				area: "East Lake",
+				startsAt: at(16, 8, 30),
+				endsAt: at(16, 12, 5),
+				title: "You spent the morning at a forum on East Lake",
+				text: "Sat through the keynote and talked to three people before the hall emptied.",
+				entries: [
+					entry("forum-road", "line", "Jogged to the lake before the hall opened", { at: at(16, 7, 30) }),
+					entry("forum-in", "note", "Got into the hall", { at: at(16, 8, 55), text: "Signed in at the door." }),
+					entry("forum-press", "note", "You took three photos of the empty stage", {
+						kind: "photo",
+						at: at(16, 9, 7),
+						media: [{ attachment: photo("f1"), durationMs: null }],
+						mediaCount: 3,
+					}),
+					entry("forum-talk", "note", "The talk was on hardware supply chains", {
+						at: at(16, 10, 39),
+						text: "You wrote down two names.",
+					}),
+					entry("forum-leave", "line", "Left before the closing panel", { at: at(16, 11, 58) }),
+				],
+			},
+		},
+		{
+			// An unnamed stay keeps the place line as before.
 			type: "stay",
 			stay: {
 				id: "office",
 				place: "Office",
 				area: "Wensan Road",
-				startsAt: at(16, 9, 2),
+				startsAt: at(16, 13, 2),
 				endsAt: null,
+				title: null,
+				text: null,
 				entries: [
 					entry("plan", "note", "Rewrote the timeline plan", {
 						kind: "doc",
-						at: at(16, 9, 30),
+						at: at(16, 13, 30),
 						text: "Four sizes by how much a thing matters.",
 						body: "Four sizes by how much a thing matters, from a single line to a photo mosaic.",
 						materials: [
@@ -87,11 +118,40 @@ export const today: MemoryDay = day(
 			},
 		},
 		{
+			// The owner's own words, with the WeChat brand icon and who they were said to.
 			type: "entry",
-			entry: entry("reading", "line", "Book club at the bookstore", { activity: "calendar", at: at(16, 19, 30) }),
+			entry: entry("dad", "note", "You sent your dad a screenshot of a new friend", {
+				kind: "chat",
+				at: at(16, 18, 12),
+				quote: { text: "他居然加我了", source: "你发给爸爸 · 微信" },
+				text: "The entrepreneur you quoted last week accepted your request.",
+			}),
+		},
+		{
+			// An open question: one prompt, a guess, three options and 我来说.
+			type: "entry",
+			entry: entry("home-question", "note", "Where you keep photographing at night", {
+				kind: "photo",
+				at: at(16, 20, 6),
+				question: {
+					id: "q-home",
+					prompt: "Is this place your home?",
+					options: [
+						{ id: "home", label: "It's my home" },
+						{ id: "office", label: "It's the office" },
+						{ id: "other", label: "Neither" },
+					],
+					guess: "You photographed here on 9 evenings in November",
+					answer: null,
+				},
+			}),
+		},
+		{
+			type: "entry",
+			entry: entry("reading", "line", "Book club at the bookstore", { activity: "calendar", at: at(16, 21, 30) }),
 		},
 	],
-	{ digest: { steps: 6180, places: 2, photos: 9 } },
+	{ digest: { steps: 6180, places: 2, photos: 9 }, weekDigestPath: "/digests/week/2026-W47.md" },
 );
 export const yesterday: MemoryDay = day(
 	"2026-11-15",

@@ -7,6 +7,7 @@ export const daysB: TimelineDay[] = [
 		weekday: "周一",
 		lead: "这天的主线是融资：你先按新节奏重估了时间表，见完刀哥，又决定先缓。",
 		open: ["读录音的功能待开发，读完笔记才定融资计划。", "第一批用户什么时候找还在定。"],
+		weekDigestPath: "/digests/week/2026-W48.md",
 		events: [
 			{
 				marker: "半夜",
