@@ -171,7 +171,15 @@ export const connectorMessagesZhCN = {
 		scope: "Bot 可以查找并读取未锁定备忘录的正文和附件。",
 		unavailable: "暂时无法打开备忘录。请在这台 Mac 上打开备忘录后重试。",
 	},
+	appleContacts: {
+		name: "Apple 通讯录",
+		description: "查找和读取联系人。",
+		scope: "Bot 可以在选定设备上查找姓名和单位，读取电话号码和邮箱。",
+		trial: "请用「{{device}}」的 Apple 通讯录按姓名查找联系人。",
+	},
 	appleVoiceMemos: {
+		restoreHint: "请在这台 Mac 上检查系统权限，恢复语音备忘录连接。",
+		restore: "检查权限",
 		name: "Apple 语音备忘录",
 		description: "查找和转写录音。",
 		trial:

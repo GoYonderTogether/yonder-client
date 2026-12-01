@@ -411,3 +411,30 @@ test("try it is disabled with a reason when no connected device is online", () =
 	expect(within(dialog).getByRole("button", { name: "Try it" })).toBeDisabled();
 	expect(within(dialog).getByText(/No connected device is online/)).toBeVisible();
 });
+
+test("a persisted Voice Memos grant can restore OS access without being recreated", async () => {
+	state.devices = [{ ...firstDevice, platform: "macos", name: "Mac" }];
+	state.catalog = [
+		{
+			id: "apple-voice-memos",
+			name: "Apple Voice Memos",
+			description: "Voice Memos",
+			kind: "device",
+			platforms: ["macos"],
+		},
+	];
+	state.instances = [{ ...base, connectorId: "apple-voice-memos", deviceName: "Mac", status: "offline" }];
+	const native = {
+		...adapter(),
+		prepare: vi.fn().mockResolvedValue(undefined),
+		supports: () => true,
+		permissionStatus: () => "undetermined" as const,
+	};
+	show(native);
+	fireEvent.click(screen.getByRole("button", { name: "Connected · Not ready · Apple Voice Memos" }));
+	fireEvent.click(screen.getByRole("button", { name: "Check access" }));
+	await waitFor(() => expect(native.prepare).toHaveBeenCalledWith("apple-voice-memos"));
+	expect(native.authorize).not.toHaveBeenCalled();
+	expect(state.create).not.toHaveBeenCalled();
+	expect(state.remove).not.toHaveBeenCalled();
+});

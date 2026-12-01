@@ -25,7 +25,7 @@ pub(super) struct Command {
     args: Value,
 }
 
-type Reply = extern "C" fn(*mut c_void, i32, *const u8, usize);
+pub(super) type Reply = extern "C" fn(*mut c_void, i32, *const u8, usize);
 
 extern "C" {
     fn yonder_apple_calendar_execute(
@@ -41,11 +41,7 @@ extern "C" {
         reply: Reply,
     );
     #[cfg(any(target_os = "macos", target_os = "ios"))]
-    fn yonder_apple_photos_image(
-        args: *const c_char,
-        context: *mut c_void,
-        reply: Reply,
-    );
+    fn yonder_apple_photos_image(args: *const c_char, context: *mut c_void, reply: Reply);
     #[cfg(target_os = "macos")]
     fn yonder_voice_memos_execute(
         operation: i32,
@@ -81,10 +77,12 @@ fn operation_kind(source: Source, operation: &str) -> Result<Operation, String> 
     use Source::*;
     match (source, operation) {
         (AppleCalendar, "apple_calendar_list")
+        | (AppleContacts, "apple_contacts_list")
         | (ApplePhotos, "apple_photos_list")
         | (AppleNotes, "apple_notes_list")
         | (AppleVoiceMemos, "apple_voice_memos_list") => Ok(Operation::List),
         (AppleCalendar, "apple_calendar_read")
+        | (AppleContacts, "apple_contacts_read")
         | (ApplePhotos, "apple_photos_read")
         | (AppleNotes, "apple_notes_read") => Ok(Operation::Read),
         (ApplePhotos, "apple_photos_image") => Ok(Operation::Image),
@@ -120,11 +118,12 @@ fn valid_args(source: Source, operation: Operation, args: &Value) -> bool {
                     .and_then(Value::as_u64)
                     .is_some_and(|edge| (512..=1280).contains(&edge)),
                 // V4 transfers PCM for one recognizer; the old two-argument form is still readable.
-                (Source::AppleVoiceMemos, Operation::Transcribe) if args.len() == 3 => args
-                    .get("startMs")
-                    .and_then(Value::as_u64)
-                    .is_some_and(|start| start <= 2 * 60 * 60 * 1000 && start % 120_000 == 0)
-                    && args.get("streamingPcm").and_then(Value::as_bool) == Some(true),
+                (Source::AppleVoiceMemos, Operation::Transcribe) if args.len() == 3 => {
+                    args.get("startMs")
+                        .and_then(Value::as_u64)
+                        .is_some_and(|start| start <= 2 * 60 * 60 * 1000 && start % 120_000 == 0)
+                        && args.get("streamingPcm").and_then(Value::as_bool) == Some(true)
+                }
                 (Source::AppleVoiceMemos, Operation::Transcribe) if args.len() == 2 => args
                     .get("startMs")
                     .and_then(Value::as_u64)
@@ -145,14 +144,23 @@ fn valid_args(source: Source, operation: Operation, args: &Value) -> bool {
                 .as_str()
                 .is_some_and(|date| date.len() == 10 && date.is_ascii())
         }
-        "query" if source == Source::AppleCalendar => value.as_str().is_some_and(|query| {
-            !query.trim().is_empty() && query.encode_utf16().count() <= 200 && !query.contains('\0')
-        }),
+        "query" if matches!(source, Source::AppleCalendar | Source::AppleContacts) => {
+            value.as_str().is_some_and(|query| {
+                !query.trim().is_empty()
+                    && query.encode_utf16().count() <= 200
+                    && !query.contains('\0')
+            })
+        }
         _ => false,
     })
 }
 
-extern "C" fn result_reply(context: *mut c_void, status: i32, bytes: *const u8, length: usize) {
+pub(super) extern "C" fn result_reply(
+    context: *mut c_void,
+    status: i32,
+    bytes: *const u8,
+    length: usize,
+) {
     let sender =
         unsafe { Box::from_raw(context.cast::<async_runtime::Sender<Result<Value, String>>>()) };
     let result = match status {
@@ -199,6 +207,9 @@ async fn execute_source(
         #[cfg(not(target_os = "macos"))]
         return Err("unsupported_file".into());
     }
+    if source == Source::AppleContacts {
+        return super::contacts::execute(read, args).await;
+    }
     if source == Source::AppleVoiceMemos {
         #[cfg(target_os = "macos")]
         return blocking(move || {
@@ -223,64 +234,85 @@ async fn execute_source(
             Source::ApplePhotos => {
                 yonder_apple_photos_execute(read, args.as_ptr(), context, result_reply)
             }
-            Source::AppleNotes | Source::AppleVoiceMemos => unreachable!(),
+            Source::AppleNotes | Source::AppleVoiceMemos | Source::AppleContacts => unreachable!(),
         }
     }
     receiver.recv().await.ok_or("read_failed")?
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios"))]
-fn export_source(source: Source, operation: Operation, args: Value) -> Result<Vec<u8>, String> {
-    #[cfg(not(target_os = "macos"))]
-    let _ = operation;
+// The device sends one bounded attachment frame. The native buffer is valid during the callback.
+fn attachment_frame(status: i32, bytes: *const u8, length: usize) -> Result<Vec<u8>, String> {
+    if status == 0 && !bytes.is_null() && length <= 20 * 1024 * 1024 + 4100 {
+        Ok(unsafe { std::slice::from_raw_parts(bytes, length) }.to_vec())
+    } else {
+        Err(native_error(status).into())
+    }
+}
+
+async fn export_photo(args: Value) -> Result<Vec<u8>, String> {
+    extern "C" fn copy(context: *mut c_void, status: i32, bytes: *const u8, length: usize) {
+        let sender = unsafe {
+            Box::from_raw(context.cast::<async_runtime::Sender<Result<Vec<u8>, String>>>())
+        };
+        let _ = sender.try_send(attachment_frame(status, bytes, length));
+    }
+
+    let args = CString::new(args.to_string()).map_err(|_| "operation_failed")?;
+    let (sender, mut receiver) = async_runtime::channel(1);
+    let context = Box::into_raw(Box::new(sender)).cast();
+    unsafe { yonder_apple_photos_image(args.as_ptr(), context, copy) };
+    receiver.recv().await.ok_or("read_failed")?
+}
+
+#[cfg(target_os = "macos")]
+fn export_macos_file(source: Source, operation: Operation, args: Value) -> Result<Vec<u8>, String> {
+    extern "C" fn copy(context: *mut c_void, status: i32, bytes: *const u8, length: usize) {
+        unsafe {
+            *context.cast::<Result<Vec<u8>, String>>() = attachment_frame(status, bytes, length)
+        };
+    }
+
     let mut result: Result<Vec<u8>, String> = Err("read_failed".into());
     let context = (&mut result as *mut Result<Vec<u8>, String>).cast();
-    extern "C" fn copy(context: *mut c_void, status: i32, bytes: *const u8, length: usize) {
-        let result = if status == 0 && !bytes.is_null() && length <= 20 * 1024 * 1024 + 4100 {
-            // The synchronous native exporter keeps its frame alive throughout this call.
-            Ok(unsafe { std::slice::from_raw_parts(bytes, length) }.to_vec())
-        } else {
-            Err(native_error(status).into())
-        };
-        unsafe { *context.cast::<Result<Vec<u8>, String>>() = result };
-    }
-    if source == Source::ApplePhotos {
-        // One photo, encoded at the read edge: the picture side travels the same attachment channel
-        // as a note's file or a voice memo, so it gets the same staging, quota and receipt checks.
+    if source == Source::AppleNotes {
+        let note = CString::new(args["id"].as_str().ok_or("operation_failed")?)
+            .map_err(|_| "operation_failed")?;
+        let attachment = CString::new(args["attachmentId"].as_str().ok_or("operation_failed")?)
+            .map_err(|_| "operation_failed")?;
+        unsafe { yonder_notes_attachment(note.as_ptr(), attachment.as_ptr(), context, copy) };
+    } else {
         let args = CString::new(args.to_string()).map_err(|_| "operation_failed")?;
-        unsafe { yonder_apple_photos_image(args.as_ptr(), context, copy) };
-        return result;
+        unsafe {
+            yonder_voice_memos_execute(
+                if operation == Operation::Transcribe {
+                    2
+                } else {
+                    1
+                },
+                args.as_ptr(),
+                context,
+                copy,
+            )
+        };
+    }
+    result
+}
+
+async fn export_source(
+    source: Source,
+    operation: Operation,
+    args: Value,
+) -> Result<Vec<u8>, String> {
+    if source == Source::ApplePhotos {
+        return export_photo(args).await;
     }
     #[cfg(target_os = "macos")]
-    {
-        if source == Source::AppleNotes {
-            let note = CString::new(args["id"].as_str().ok_or("operation_failed")?)
-                .map_err(|_| "operation_failed")?;
-            let attachment = CString::new(args["attachmentId"].as_str().ok_or("operation_failed")?)
-                .map_err(|_| "operation_failed")?;
-            unsafe { yonder_notes_attachment(note.as_ptr(), attachment.as_ptr(), context, copy) };
-        } else {
-            let args = CString::new(args.to_string()).map_err(|_| "operation_failed")?;
-            unsafe {
-                yonder_voice_memos_execute(
-                    if operation == Operation::Transcribe {
-                        2
-                    } else {
-                        1
-                    },
-                    args.as_ptr(),
-                    context,
-                    copy,
-                )
-            };
-        }
-    }
+    return blocking(move || export_macos_file(source, operation, args)).await;
     #[cfg(not(target_os = "macos"))]
     {
         let _ = operation;
-        return Err("unsupported_file".into());
+        Err("unsupported_file".into())
     }
-    result
 }
 
 fn expired(ms: u64) -> bool {
@@ -359,11 +391,9 @@ pub(super) async fn execute_attachment<R: Runtime>(
 ) -> Result<Response, String> {
     // A picture and an audio file travel the same channel: a staged upload, then a receipt the
     // server binds to this command. macOS and iOS prompts both run the photo reader.
-    return perform(app, context, command, true, |source, operation, args| {
-        blocking(move || export_source(source, operation, args))
-    })
-    .await
-    .map(Response::new);
+    perform(app, context, command, true, export_source)
+        .await
+        .map(Response::new)
 }
 
 #[tauri::command]
@@ -376,118 +406,5 @@ pub(super) fn cancel<R: Runtime>(app: AppHandle<R>, command_id: String) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn agent_commands_keep_source_operation_and_arguments_bounded() {
-        let command: Command = serde_json::from_value(json!({
-            "id": "cmd_a", "connectionId": "conn_a", "connectorId": "apple-calendar",
-            "deviceId": "dev_a", "revision": 2, "operation": "apple_calendar_list",
-            "args": {"dateFrom": "2026-11-21", "dateTo": "2026-11-24", "limit": 50, "offset": 5000},
-            "expiresAtMs": 1_795_312_200_000u64
-        }))
-        .unwrap();
-        assert!(matches!(command.connector_id, Source::AppleCalendar));
-        assert_eq!(command.revision, 2);
-        assert_eq!(
-            operation_kind(command.connector_id, &command.operation),
-            Ok(Operation::List)
-        );
-        assert!(valid_args(
-            command.connector_id,
-            Operation::List,
-            &command.args
-        ));
-        assert!(operation_kind(Source::ApplePhotos, &command.operation).is_err());
-        assert!(!valid_args(
-            Source::ApplePhotos,
-            Operation::List,
-            &json!({"limit": 51})
-        ));
-        assert!(!valid_args(
-            Source::ApplePhotos,
-            Operation::Read,
-            &json!({"id": "a", "path": "/elsewhere"})
-        ));
-        let download = operation_kind(Source::AppleNotes, "apple_notes_attachment_read").unwrap();
-        assert!(download.binary());
-        assert!(valid_args(
-            Source::AppleNotes,
-            download,
-            &json!({"id":"note", "attachmentId":"att"})
-        ));
-        assert!(!valid_args(
-            Source::AppleNotes,
-            download,
-            &json!({"id":"note", "attachmentId":"att", "path":"/elsewhere"})
-        ));
-        assert!(
-            operation_kind(Source::AppleVoiceMemos, "apple_voice_memos_transcribe")
-                .unwrap()
-                .binary()
-        );
-        assert!(valid_args(
-            Source::AppleNotes,
-            Operation::Read,
-            &json!({"id":"note", "offset":20})
-        ));
-        assert!(!valid_args(
-            Source::AppleNotes,
-            Operation::Read,
-            &json!({"id":"note", "offset":5001})
-        ));
-        // A long voice memo transcribes one two-minute window at a time, positioned by startMs.
-        let transcribe = operation_kind(Source::AppleVoiceMemos, "apple_voice_memos_transcribe").unwrap();
-        assert!(valid_args(
-            Source::AppleVoiceMemos,
-            transcribe,
-            &json!({"id":"memo", "startMs": 600_000})
-        ));
-        assert!(!valid_args(
-            Source::AppleVoiceMemos,
-            transcribe,
-            &json!({"id":"memo", "startMs": 86_400_001})
-        ));
-        assert!(!valid_args(
-            Source::AppleVoiceMemos,
-            transcribe,
-            &json!({"id":"memo", "startMs": 0, "path": "/elsewhere"})
-        ));
-    }
-
-    #[test]
-    fn a_photo_picture_is_an_image_command_with_an_edge() {
-        // The server asks for a picture, not a text read, and names the size it wants.
-        let image = operation_kind(Source::ApplePhotos, "apple_photos_image").unwrap();
-        assert_eq!(image, Operation::Image);
-        assert!(image.binary());
-        assert!(valid_args(
-            Source::ApplePhotos,
-            image,
-            &json!({"id": "asset-a", "edge": 512})
-        ));
-        assert!(!valid_args(Source::ApplePhotos, image, &json!({"edge": 512})));
-        assert!(!valid_args(
-            Source::ApplePhotos,
-            image,
-            &json!({"id": "asset-a", "path": "/elsewhere"})
-        ));
-        // A read is still a text read: the picture operation cannot be reached through it.
-        assert_ne!(
-            operation_kind(Source::ApplePhotos, "apple_photos_read").unwrap(),
-            Operation::Image
-        );
-    }
-
-    #[test]
-    fn native_statuses_name_the_real_reason_a_photo_is_missing() {
-        // 7 is AppleICloudOnly and 5 is AppleUnavailable: both must reach the server as themselves.
-        assert_eq!(native_error(7), "icloud_only");
-        assert_eq!(native_error(5), "unavailable");
-        assert_eq!(native_error(1), "permission_denied");
-        assert_eq!(native_error(3), "not_found");
-        assert_eq!(native_error(9), "read_failed");
-    }
-}
+#[path = "command_tests.rs"]
+mod tests;

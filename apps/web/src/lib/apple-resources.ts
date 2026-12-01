@@ -22,6 +22,7 @@ interface Revision {
 }
 
 const EMPTY_STATUS = {
+	"apple-contacts": "unsupported",
 	"apple-calendar": "unsupported",
 	"apple-photos": "unsupported",
 	"apple-notes": "unsupported",

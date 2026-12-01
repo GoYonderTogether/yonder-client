@@ -4,6 +4,7 @@ fn main() {
         println!("cargo:rerun-if-changed=../apple/ExternalPreview.mm");
         println!("cargo:rerun-if-changed=../apple/SelectedNote.mm");
         println!("cargo:rerun-if-changed=../apple/AppleVoiceMemos.mm");
+        println!("cargo:rerun-if-changed=../apple/VoiceMemosAccess.h");
         println!("cargo:rerun-if-changed=../apple/AppleResourceAttachment.h");
         println!("cargo:rerun-if-changed=../apple/DesktopControl.mm");
         println!("cargo:rustc-link-lib=framework=AVFoundation");
@@ -53,10 +54,12 @@ fn main() {
         println!("cargo:rerun-if-changed=../apple/Notifications.mm");
         println!("cargo:rerun-if-changed=../apple/DeviceName.mm");
         println!("cargo:rerun-if-changed=../apple/AppleCalendar.mm");
+        println!("cargo:rerun-if-changed=../apple/AppleContacts.mm");
         println!("cargo:rerun-if-changed=../apple/ApplePhotos.mm");
         println!("cargo:rerun-if-changed=../apple/ApplePhotoDeltaState.h");
         println!("cargo:rerun-if-changed=../apple/AppleResourceBridge.h");
         println!("cargo:rustc-link-lib=framework=EventKit");
+        println!("cargo:rustc-link-lib=framework=Contacts");
         println!("cargo:rustc-link-lib=framework=Photos");
         println!("cargo:rustc-link-lib=framework=Vision");
         println!("cargo:rustc-link-lib=framework=UserNotifications");
@@ -69,6 +72,7 @@ fn main() {
             .file("../apple/Notifications.mm")
             .file("../apple/DeviceName.mm")
             .file("../apple/AppleCalendar.mm")
+            .file("../apple/AppleContacts.mm")
             .file("../apple/ApplePhotos.mm")
             .compile("yonder_apple");
     }

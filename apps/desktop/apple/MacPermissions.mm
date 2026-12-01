@@ -120,6 +120,8 @@ extern "C" bool yonder_apple_open_resource_settings(int resource) {
                     : @"Expand Yonder and turn on Notes, then return and retry connecting.");
         case 3:
             return openSystemSettings(@"com.apple.preference.security?Privacy");
+        case 4:
+            return openSystemSettings(@"com.apple.preference.security?Privacy_Contacts");
         default:
             return false;
     }

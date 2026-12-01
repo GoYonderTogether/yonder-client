@@ -110,6 +110,7 @@ const COPY_KEYS: Record<CatalogConnectorId, string> = {
 	"local-files": "localFiles",
 	"computer-control": "computerControl",
 	"apple-calendar": "appleCalendar",
+	"apple-contacts": "appleContacts",
 	"apple-photos": "applePhotos",
 	"apple-notes": "appleNotes",
 	"apple-voice-memos": "appleVoiceMemos",

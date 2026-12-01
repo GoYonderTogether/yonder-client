@@ -52,7 +52,13 @@ export function appleResourcesSupported(): boolean {
 }
 
 export function isAppleConnector(id: ConnectorId): id is AppleConnectorId {
-	return id === "apple-calendar" || id === "apple-photos" || id === "apple-notes" || id === "apple-voice-memos";
+	return (
+		id === "apple-contacts" ||
+		id === "apple-calendar" ||
+		id === "apple-photos" ||
+		id === "apple-notes" ||
+		id === "apple-voice-memos"
+	);
 }
 
 export async function activateAppleConnectors(context: LocalFilesContext): Promise<void> {
@@ -114,7 +120,10 @@ export function createLocalFilesAdapter(
 		async prepare(connectorId) {
 			if (!isAppleConnector(connectorId)) return;
 			const status = await requestAppleResourcePermission(connectorId);
-			if (status === "granted" || status === "limited") return;
+			if (status === "granted" || status === "limited") {
+				notifyLocalFilesChanged();
+				return;
+			}
 			if (connectorId === "apple-voice-memos" && (status === "unavailable" || status === "unsupported"))
 				throw new Error(`voice_memos_${status}`);
 			throw new Error(

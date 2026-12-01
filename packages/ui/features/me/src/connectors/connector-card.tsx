@@ -5,6 +5,7 @@ import {
 	CalendarDays,
 	Check,
 	Compass,
+	ContactRound,
 	FolderSearch,
 	Images,
 	Loader,
@@ -21,6 +22,7 @@ import { type CatalogConnectorId, type ConnectorGroup, groupKey } from "./connec
 export const connectorPresentation = {
 	"local-files": { key: "localFiles", Icon: FolderSearch },
 	"computer-control": { key: "computerControl", Icon: MonitorCog },
+	"apple-contacts": { key: "appleContacts", Icon: ContactRound },
 	"apple-calendar": { key: "appleCalendar", Icon: CalendarDays },
 	"apple-photos": { key: "applePhotos", Icon: Images },
 	"apple-notes": { key: "appleNotes", Icon: NotebookPen },

@@ -197,6 +197,30 @@ export function DeviceSwitches({
 
 	const granted = instances.filter((item) => members.some((member) => member.id === item.connectorId));
 	const waiting = device.status === "online" && granted.some((item) => item.status === "offline");
+	const voiceMemos = granted.find((item) => item.connectorId === "apple-voice-memos" && item.status === "offline");
+	const voiceMemosStatus = localFiles?.permissionStatus?.("apple-voice-memos");
+	const canRestoreVoiceMemos =
+		waiting &&
+		device.current &&
+		voiceMemos &&
+		localFiles?.prepare &&
+		voiceMemosStatus !== undefined &&
+		voiceMemosStatus !== "granted" &&
+		voiceMemosStatus !== "limited" &&
+		voiceMemosStatus !== "unsupported";
+	async function restoreVoiceMemos() {
+		if (busy || !localFiles?.prepare || !voiceMemos) return;
+		setBusy(voiceMemos.connectorId);
+		setError(null);
+		try {
+			await localFiles.prepare(voiceMemos.connectorId);
+		} catch (failure) {
+			setError({ id: voiceMemos.connectorId, key: applePermissionError(failure) });
+		} finally {
+			setBusy(null);
+		}
+	}
+
 	const [slow, setSlow] = useState(false);
 	useEffect(() => {
 		setSlow(false);
@@ -235,20 +259,13 @@ export function DeviceSwitches({
 		try {
 			for (const member of targets) await (on ? enable(member) : disable(member));
 		} catch (failure) {
-			const code = failure instanceof Error ? failure.message : "";
 			setError({
 				id,
 				key: !on
 					? "connectors.disconnectFailed"
-					: code === "permission_denied" && targets.some((member) => member.id.startsWith("apple-"))
-						? "connectors.systemPermissionDenied"
-						: code === "notes_unavailable"
-							? "connectors.appleNotes.unavailable"
-							: code === "voice_memos_unavailable"
-								? "connectors.appleVoiceMemos.unavailable"
-								: code === "voice_memos_unsupported"
-									? "connectors.appleVoiceMemos.unsupported"
-									: "connectors.connectFailed",
+					: targets.some((member) => member.id.startsWith("apple-"))
+						? applePermissionError(failure)
+						: "connectors.connectFailed",
 			});
 		} finally {
 			setBusy(null);
@@ -256,6 +273,21 @@ export function DeviceSwitches({
 	}
 
 	const deviceLine = `${t(`me.devices.platforms.${device.platform}`)}${device.current ? ` · ${t("me.account.sessionCurrent")}` : ""}${device.status === "offline" ? ` · ${t("me.devices.offline")}` : ""}`;
+
+	function applePermissionError(failure: unknown) {
+		switch (failure instanceof Error ? failure.message : "") {
+			case "permission_denied":
+				return "connectors.systemPermissionDenied";
+			case "notes_unavailable":
+				return "connectors.appleNotes.unavailable";
+			case "voice_memos_unavailable":
+				return "connectors.appleVoiceMemos.unavailable";
+			case "voice_memos_unsupported":
+				return "connectors.appleVoiceMemos.unsupported";
+			default:
+				return "connectors.connectFailed";
+		}
+	}
 
 	function errorOf(id: string) {
 		if (error?.id !== id) return undefined;
@@ -375,8 +407,22 @@ export function DeviceSwitches({
 			{waiting ? (
 				<li className={noteClass}>
 					<span className="min-w-0 flex-1">
-						{slow ? t("connectors.sheet.waitingTimeout") : t("connectors.sheet.waitingAuth")}
+						{canRestoreVoiceMemos
+							? t("connectors.appleVoiceMemos.restoreHint")
+							: slow
+								? t("connectors.sheet.waitingTimeout")
+								: t("connectors.sheet.waitingAuth")}
 					</span>
+					{canRestoreVoiceMemos ? (
+						<Button
+							size="sm"
+							loading={busy === "apple-voice-memos"}
+							disabled={busy !== null}
+							onClick={() => void restoreVoiceMemos()}
+						>
+							{t("connectors.appleVoiceMemos.restore")}
+						</Button>
+					) : null}
 					<Button size="sm" disabled={busy !== null} onClick={() => void cancelAll()}>
 						{t("connectors.sheet.cancelWaiting")}
 					</Button>

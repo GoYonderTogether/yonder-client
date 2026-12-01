@@ -52,10 +52,10 @@ export function connectorEndpoints(client: ApiClient) {
 			return client.request(`/v1/connector-requests/${encodeURIComponent(id)}/devices`);
 		},
 		connectorCatalog(apple = false): Promise<ConnectorCatalogResponse> {
-			return client.request(apple ? "/v1/connectors/catalog?apple=2" : "/v1/connectors/catalog");
+			return client.request(apple ? "/v1/connectors/catalog?apple=2&appleContacts=1" : "/v1/connectors/catalog");
 		},
 		connectors(apple = false): Promise<ConnectorListResponse> {
-			return client.request(apple ? "/v1/connectors?apple=2" : "/v1/connectors");
+			return client.request(apple ? "/v1/connectors?apple=2&appleContacts=1" : "/v1/connectors");
 		},
 		createConnector(body: CreateConnectorRequest): Promise<ConnectorInstance> {
 			return client.request("/v1/connectors", { body });

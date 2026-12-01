@@ -12,6 +12,7 @@ use std::{
 use tauri::{async_runtime, plugin::TauriPlugin, AppHandle, Manager, Runtime};
 
 mod commands;
+mod contacts;
 
 /**
  * The Apple-resource argument set this build executes. The server reads it from each `connector.ready`
@@ -67,7 +68,10 @@ impl AppleResources {
         }
         #[cfg(target_os = "ios")]
         refresh_photo_delta(
-            ready.iter().find(|grant| grant.connector_id == Source::ApplePhotos.id()).copied(),
+            ready
+                .iter()
+                .find(|grant| grant.connector_id == Source::ApplePhotos.id())
+                .copied(),
         );
         store.allowed = allowed;
         Ok(current)
@@ -78,6 +82,7 @@ impl AppleResources {
 #[serde(rename_all = "kebab-case")]
 enum Source {
     AppleCalendar,
+    AppleContacts,
     ApplePhotos,
     AppleNotes,
     AppleVoiceMemos,
@@ -87,6 +92,7 @@ impl Source {
     fn id(self) -> &'static str {
         match self {
             Self::AppleCalendar => "apple-calendar",
+            Self::AppleContacts => "apple-contacts",
             Self::ApplePhotos => "apple-photos",
             Self::AppleNotes => "apple-notes",
             Self::AppleVoiceMemos => "apple-voice-memos",
@@ -113,6 +119,8 @@ type PermissionReply = extern "C" fn(*mut c_void, i32);
 
 extern "C" {
     fn yonder_apple_calendar_status() -> i32;
+    fn yonder_apple_contacts_status() -> i32;
+    fn yonder_apple_contacts_request(context: *mut c_void, reply: PermissionReply);
     fn yonder_apple_photos_status() -> i32;
     fn yonder_apple_calendar_request(context: *mut c_void, reply: PermissionReply);
     fn yonder_apple_photos_request(context: *mut c_void, reply: PermissionReply);
@@ -123,7 +131,9 @@ extern "C" {
     #[cfg(target_os = "macos")]
     fn yonder_apple_open_resource_settings(resource: i32) -> bool;
     #[cfg(target_os = "macos")]
-    fn yonder_voice_memos_permission(request: bool) -> i32;
+    fn yonder_voice_memos_status(existing_grant: bool) -> i32;
+    #[cfg(target_os = "macos")]
+    fn yonder_voice_memos_request(context: *mut c_void, reply: PermissionReply);
 }
 
 #[cfg(target_os = "ios")]
@@ -162,13 +172,14 @@ fn permission_name(status: i32) -> &'static str {
 fn permission_status(source: Source) -> &'static str {
     match source {
         Source::AppleCalendar => permission_name(unsafe { yonder_apple_calendar_status() }),
+        Source::AppleContacts => permission_name(unsafe { yonder_apple_contacts_status() }),
         Source::ApplePhotos => permission_name(unsafe { yonder_apple_photos_status() }),
         #[cfg(target_os = "macos")]
         Source::AppleNotes => crate::selected_note::status(false),
         #[cfg(not(target_os = "macos"))]
         Source::AppleNotes => "unsupported",
         #[cfg(target_os = "macos")]
-        Source::AppleVoiceMemos => permission_name(unsafe { yonder_voice_memos_permission(false) }),
+        Source::AppleVoiceMemos => permission_name(unsafe { yonder_voice_memos_status(false) }),
         #[cfg(not(target_os = "macos"))]
         Source::AppleVoiceMemos => "unsupported",
     }
@@ -195,6 +206,7 @@ async fn statuses() -> Result<Value, String> {
         let mut statuses = serde_json::Map::new();
         for source in [
             Source::AppleCalendar,
+            Source::AppleContacts,
             Source::ApplePhotos,
             Source::AppleNotes,
             Source::AppleVoiceMemos,
@@ -222,15 +234,8 @@ async fn request_permission(connector_id: Source) -> Result<&'static str, String
         #[cfg(not(target_os = "macos"))]
         return Ok("unsupported");
     }
+    #[cfg(not(target_os = "macos"))]
     if connector_id == Source::AppleVoiceMemos {
-        #[cfg(target_os = "macos")]
-        return blocking(|| {
-            Ok(permission_name(unsafe {
-                yonder_voice_memos_permission(true)
-            }))
-        })
-        .await;
-        #[cfg(not(target_os = "macos"))]
         return Ok("unsupported");
     }
     let (sender, mut receiver) = async_runtime::channel(1);
@@ -238,8 +243,11 @@ async fn request_permission(connector_id: Source) -> Result<&'static str, String
     unsafe {
         match connector_id {
             Source::AppleCalendar => yonder_apple_calendar_request(context, permission_reply),
+            Source::AppleContacts => yonder_apple_contacts_request(context, permission_reply),
             Source::ApplePhotos => yonder_apple_photos_request(context, permission_reply),
-            Source::AppleNotes | Source::AppleVoiceMemos => unreachable!(),
+            #[cfg(target_os = "macos")]
+            Source::AppleVoiceMemos => yonder_voice_memos_request(context, permission_reply),
+            _ => unreachable!(),
         }
     }
     Ok(permission_name(
@@ -256,6 +264,7 @@ async fn open_settings(connector_id: Source) -> Result<(), String> {
             Source::ApplePhotos => 1,
             Source::AppleNotes => 2,
             Source::AppleVoiceMemos => 3,
+            Source::AppleContacts => 4,
         };
         Ok(unsafe { yonder_apple_open_resource_settings(resource) })
     })
@@ -283,8 +292,9 @@ async fn activate<R: Runtime>(app: AppHandle<R>, context: Context) -> Result<(),
         let mut store = state.store.lock().map_err(|_| "read_failed")?;
         let changed = store.context.as_ref() != Some(&context);
         #[cfg(target_os = "ios")]
-        let different_owner = store.context.as_ref().is_some_and(|previous|
-            previous.owner_id != context.owner_id || previous.device_id != context.device_id);
+        let different_owner = store.context.as_ref().is_some_and(|previous| {
+            previous.owner_id != context.owner_id || previous.device_id != context.device_id
+        });
         store.activate(&file, context)?;
         if changed {
             state.invalidate_ready();
@@ -321,6 +331,10 @@ fn can_read_granted(source: Source) -> bool {
     if source == Source::AppleNotes {
         return crate::selected_note::status_for_grant() == "granted";
     }
+    #[cfg(target_os = "macos")]
+    if source == Source::AppleVoiceMemos {
+        return permission_name(unsafe { yonder_voice_memos_status(true) }) == "granted";
+    }
     can_read(source)
 }
 
@@ -345,9 +359,11 @@ async fn authorize<R: Runtime>(
         let previous = store.grants.clone();
         let connector_id = grant.connector_id.id();
         #[cfg(target_os = "ios")]
-        let changed_photo_grant = previous.iter().any(|entry|
-            entry.matches(&context) && entry.connector_id == connector_id &&
-            (entry.connection_id != id || entry.revision != revision));
+        let changed_photo_grant = previous.iter().any(|entry| {
+            entry.matches(&context)
+                && entry.connector_id == connector_id
+                && (entry.connection_id != id || entry.revision != revision)
+        });
         let mut replaced = Vec::new();
         store.grants.retain(|entry| {
             if entry.matches(&context) && entry.connector_id == connector_id {
@@ -399,8 +415,11 @@ async fn revoke<R: Runtime>(
         store.cancel_connection(Some(&connection_id));
         store.allowed.remove(&connection_id);
         #[cfg(target_os = "ios")]
-        if store.grants.iter().any(|entry| entry.matches(&context) &&
-            entry.connection_id == connection_id && entry.connector_id == Source::ApplePhotos.id()) {
+        if store.grants.iter().any(|entry| {
+            entry.matches(&context)
+                && entry.connection_id == connection_id
+                && entry.connector_id == Source::ApplePhotos.id()
+        }) {
             photo_delta_lifecycle(2);
         }
         store
@@ -433,6 +452,7 @@ async fn ready<R: Runtime>(
             };
             let sources = [
                 Source::AppleCalendar,
+                Source::AppleContacts,
                 Source::ApplePhotos,
                 Source::AppleNotes,
                 Source::AppleVoiceMemos,
@@ -442,8 +462,7 @@ async fn ready<R: Runtime>(
             .collect::<Vec<_>>();
             (state.invalidate_ready(), sources)
         };
-        // Notes may open without prompting under a persisted grant. Voice Memos only reads a
-        // known status here: probing its protected container can start a system permission prompt.
+        // Notes and Voice Memos can restore their OS grants here without opening a permission UI.
         let allowed_sources: Vec<_> = sources
             .into_iter()
             .filter(|source| can_read_granted(*source))

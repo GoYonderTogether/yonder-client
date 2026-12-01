@@ -1,4 +1,5 @@
 #import "AppleResourceAttachment.h"
+#import "VoiceMemosAccess.h"
 #import <AVFoundation/AVFoundation.h>
 #include <atomic>
 #include <cmath>
@@ -6,11 +7,6 @@
 
 static constexpr int Checking = -1;
 static std::atomic<int> permission{AppleUndetermined};
-
-static NSString *recordingsDirectory() {
-    return [NSHomeDirectory() stringByAppendingPathComponent:
-        @"Library/Group Containers/group.com.apple.VoiceMemos.shared/Recordings"];
-}
 
 class RecordingDatabase {
 public:
@@ -47,26 +43,68 @@ public:
     RecordingQuery &operator=(const RecordingQuery &) = delete;
 };
 
-extern "C" int32_t yonder_voice_memos_permission(bool request) {
+static int32_t checkDatabase(NSURL *folder) {
+    RecordingDatabase database(folder.path);
+    if (database.status == ApplePermissionDenied) return AppleDenied;
+    if (database.status != AppleOK) return AppleSourceUnavailable;
+    RecordingQuery schema(database.connection,
+        "SELECT ZUNIQUEID,ZDATE,ZDURATION,ZENCRYPTEDTITLE,ZCUSTOMLABEL,ZPATH,ZEVICTIONDATE "
+        "FROM ZCLOUDRECORDING LIMIT 0");
+    return schema.value ? AppleGranted : AppleUnsupported;
+}
+
+extern "C" int32_t yonder_voice_memos_status(bool existingGrant) {
     @autoreleasepool {
         int state = permission.load();
-        if (!request || state == Checking) {
-            return state == Checking ? AppleUndetermined : state;
+        if (existingGrant && state == AppleUndetermined) {
+            VoiceMemosAccess access;
+            if (access.url) {
+                int current = checkDatabase(access.url);
+                if (permission.compare_exchange_strong(state, current)) return current;
+            }
         }
-        if (!permission.compare_exchange_strong(state, Checking)) {
-            return state == Checking ? AppleUndetermined : state;
-        }
-        RecordingDatabase database(recordingsDirectory());
-        int32_t current = database.status == ApplePermissionDenied ? AppleDenied : AppleSourceUnavailable;
-        if (database.status == AppleOK) {
-            RecordingQuery schema(database.connection,
-                "SELECT ZUNIQUEID,ZDATE,ZDURATION,ZENCRYPTEDTITLE,ZCUSTOMLABEL,ZPATH,ZEVICTIONDATE "
-                "FROM ZCLOUDRECORDING LIMIT 0");
-            current = schema.value ? AppleGranted : AppleUnsupported;
-        }
-        permission.store(current);
-        return current;
+        return state == Checking ? AppleUndetermined : state;
     }
+}
+
+extern "C" void yonder_voice_memos_request(void *context, YonderApplePermissionReply reply) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        int state = permission.load();
+        if (state == Checking || !permission.compare_exchange_strong(state, Checking)) {
+            reply(context, AppleUndetermined);
+            return;
+        }
+        VoiceMemosAccess existing;
+        if (existing.url && checkDatabase(existing.url) == AppleGranted) {
+            permission.store(AppleGranted);
+            reply(context, AppleGranted);
+            return;
+        }
+        NSOpenPanel *panel = NSOpenPanel.openPanel;
+        panel.canChooseFiles = NO;
+        panel.canChooseDirectories = YES;
+        panel.canCreateDirectories = NO;
+        panel.directoryURL = YonderVoiceMemosFolder().URLByDeletingLastPathComponent;
+        panel.message = [NSLocale.preferredLanguages.firstObject hasPrefix:@"zh"] ?
+            @"请选择语音备忘录的 Recordings 文件夹。" : @"Choose the Voice Memos Recordings folder.";
+        [panel beginWithCompletionHandler:^(NSModalResponse response) {
+            int current = AppleUndetermined;
+            if (response == NSModalResponseOK) {
+                if (IsVoiceMemosFolder(panel.URL)) {
+                    NSData *bookmark = [panel.URL bookmarkDataWithOptions:
+                        NSURLBookmarkCreationWithSecurityScope | NSURLBookmarkCreationSecurityScopeAllowOnlyReadAccess
+                        includingResourceValuesForKeys:nil relativeToURL:nil error:nil];
+                    if (bookmark) {
+                        [NSUserDefaults.standardUserDefaults setObject:bookmark forKey:VoiceMemosBookmarkKey];
+                        VoiceMemosAccess access;
+                        current = access.url ? checkDatabase(access.url) : AppleDenied;
+                    } else current = AppleDenied;
+                } else current = AppleSourceUnavailable;
+            }
+            permission.store(current);
+            reply(context, current);
+        }];
+    });
 }
 
 static NSString *columnText(sqlite3_stmt *row, int column) {
@@ -275,8 +313,13 @@ extern "C" void yonder_voice_memos_execute(int32_t operation, const char *argume
         NSDictionary *args = [NSJSONSerialization JSONObjectWithData:
             [NSData dataWithBytes:arguments length:strlen(arguments)] options:0 error:nil];
         if (![args isKindOfClass:NSDictionary.class]) { reply(context, AppleInvalidInput, nullptr, 0); return; }
-        if (permission.load() != AppleGranted) { reply(context, ApplePermissionDenied, nullptr, 0); return; }
-        NSString *directory = recordingsDirectory();
+        VoiceMemosAccess access;
+        if (!access.url) {
+            permission.store(AppleDenied);
+            reply(context, ApplePermissionDenied, nullptr, 0);
+            return;
+        }
+        NSString *directory = access.url.path;
         RecordingDatabase database(directory);
         if (database.status != AppleOK) {
             if (database.status == ApplePermissionDenied) permission.store(AppleDenied);

@@ -181,7 +181,16 @@ export const connectorMessagesEn = {
 		scope: "Your Bot can find unlocked notes and read their text and attachments.",
 		unavailable: "Notes could not be opened. Open Notes on this Mac and try again.",
 	},
+	appleContacts: {
+		name: "Apple Contacts",
+		description: "Find and read contacts.",
+		scope:
+			"Your Bot can find names and organizations and read phone numbers and email addresses from the selected device.",
+		trial: "Find a contact by name using Apple Contacts on “{{device}}”.",
+	},
 	appleVoiceMemos: {
+		restoreHint: "Check macOS access to resume using Voice Memos on this Mac.",
+		restore: "Check access",
 		name: "Apple Voice Memos",
 		description: "Find and transcribe recordings.",
 		trial:
