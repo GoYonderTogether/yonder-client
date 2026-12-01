@@ -19,6 +19,8 @@ export interface Member {
 	botRoleLabel?: string | null;
 	/** What this Bot answers with (an own provider id or a platform model id); null follows the default. Owner only. */
 	modelChoice?: string | null;
+	/** The Bot's own ordered choices, starting with its primary model. Owner only. */
+	modelOrder?: string[] | null;
 	modelEffort?: ModelEffort | null;
 	/** Null permits all models. */
 	allowedModelChoices?: string[] | null;

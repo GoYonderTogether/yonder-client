@@ -58,6 +58,8 @@ export interface ProviderList {
 	items: Provider[];
 	platformModels: PlatformModel[];
 	defaultChoice?: string | null;
+	/** The account's ordered model choices. Missing on servers that predate ordered choices. */
+	modelOrder?: string[] | null;
 }
 
 /** Keys only travel from the user's form to the server; they are absent from Provider. */
@@ -140,6 +142,8 @@ export interface SceneModel {
 	scene: Scene;
 	/** The model choice id (own provider or platform model), or null to follow the fallback model. */
 	choice: string | null;
+	/** The scene's own ordered choices, starting with its primary model. */
+	modelOrder?: string[] | null;
 	/** The stored payer. */
 	payer: ScenePayer;
 	/** The provider and model the scene resolves to at this moment, and who pays. */
@@ -153,6 +157,7 @@ export interface SceneList {
 
 /** What still points at one of the account's own providers, for the delete-impact list and 409 details. */
 export interface ProviderReferences {
+	global?: boolean;
 	scenes: Scene[];
 	bots: { id: string; name: string }[];
 	taskSessions: { id: string; title: string | null }[];
@@ -184,6 +189,7 @@ export interface TaskSessionModel {
 export interface SaveSceneRequest {
 	choice?: string | null;
 	payer?: ScenePayer;
+	modelOrder?: string[] | null;
 }
 
 /**

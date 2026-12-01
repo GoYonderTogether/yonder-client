@@ -370,6 +370,7 @@ export interface UpdateBotRequest {
 	botRoleLabel?: string | null;
 	/** An own provider id or a platform model id to answer with, or null to follow the account default. */
 	modelChoice?: string | null;
+	modelOrder?: string[] | null;
 	modelEffort?: ModelEffort | null;
 	/** Null permits all models. */
 	allowedModelChoices?: string[] | null;

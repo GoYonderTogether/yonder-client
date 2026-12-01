@@ -5,7 +5,7 @@ import { Badge } from "../badge/badge.tsx";
 import { SelectField } from "../field/select-field.tsx";
 import { ListGroup, ListOption } from "./list.tsx";
 
-interface ModelOption {
+export interface ModelOption {
 	id: string;
 	name: string;
 	source: "platform" | "own" | "device" | "local";
@@ -53,21 +53,7 @@ export function ModelChoiceList(props: ChoiceListProps) {
 			) : null}
 			{choices.map((choice) => {
 				const checked = props.multiple ? props.selectedValues.includes(choice.id) : props.value === choice.id;
-				const deviceStatus = choice.deviceStatus === "online" ? t("models.deviceOnline") : t("models.deviceOffline");
-				const device = choice.deviceName ? `${choice.deviceName} · ${deviceStatus}` : deviceStatus;
-				const deviceUnsupported = choice.source === "device" && !allowDevice;
-				const localUnsupported = choice.source === "local" && !allowLocal;
-				const localStatus = localUnsupported
-					? t("models.localTaskOnly")
-					: t(choice.usable ? "models.chatGpt.local" : "models.chatGpt.status.needs_reauth");
-				const subtitle = [
-					choice.providerName,
-					choice.source === "device" ? device : undefined,
-					deviceUnsupported ? t("models.scopeUnavailable") : undefined,
-					choice.source === "local" ? localStatus : undefined,
-				]
-					.filter(Boolean)
-					.join(" · ");
+				const { subtitle, badges, scopeBlocked } = modelChoicePresentation(choice, { allowDevice, allowLocal }, t);
 				return (
 					<ListOption
 						key={choice.id}
@@ -75,24 +61,12 @@ export function ModelChoiceList(props: ChoiceListProps) {
 						value={choice.id}
 						type={props.multiple ? "checkbox" : "radio"}
 						title={choice.name}
-						subtitle={subtitle || (!choice.usable && choice.source === "own" ? t("models.disabled") : undefined)}
-						trailing={
-							choice.source === "platform" ? (
-								<span className="inline-flex items-center gap-[var(--spacing-1)]">
-									<Badge tone="accent">{t("models.officialBadge")}</Badge>
-									{choice.multiplier !== undefined ? (
-										<Badge aria-label={t("models.modelMultiplier", { multiplier: choice.multiplier })}>
-											{choice.multiplier}×
-										</Badge>
-									) : null}
-								</span>
-							) : undefined
-						}
+						subtitle={subtitle}
+						trailing={badges}
 						checked={checked}
 						disabled={
 							busy ||
-							deviceUnsupported ||
-							localUnsupported ||
+							scopeBlocked ||
 							(!choice.usable && !(props.multiple && checked)) ||
 							(props.multiple === true && checked && props.selectedValues.length === 1)
 						}
@@ -102,6 +76,49 @@ export function ModelChoiceList(props: ChoiceListProps) {
 			})}
 		</ListGroup>
 	);
+}
+
+export function modelChoicePresentation(
+	choice: ModelOption,
+	{ allowDevice = true, allowLocal = false }: { allowDevice?: boolean; allowLocal?: boolean },
+	t: ReturnType<typeof useTranslation>["t"],
+) {
+	const deviceUnsupported = choice.source === "device" && !allowDevice;
+	const localUnsupported = choice.source === "local" && !allowLocal;
+	const deviceStatus = choice.deviceStatus === "online" ? t("models.deviceOnline") : t("models.deviceOffline");
+	const subtitle = [
+		choice.providerName,
+		choice.source === "device" ? choice.deviceName : undefined,
+		choice.source === "device" ? deviceStatus : undefined,
+		deviceUnsupported ? t("models.scopeUnavailable") : undefined,
+		choice.source === "local"
+			? t(
+					localUnsupported
+						? "models.localTaskOnly"
+						: choice.usable
+							? "models.chatGpt.local"
+							: "models.chatGpt.status.needs_reauth",
+				)
+			: undefined,
+	]
+		.filter(Boolean)
+		.join(" · ");
+	const badges =
+		choice.source === "platform" ? (
+			<span className="inline-flex items-center gap-[var(--spacing-1)]">
+				<Badge tone="accent">{t("models.officialBadge")}</Badge>
+				{choice.multiplier !== undefined ? (
+					<Badge aria-label={t("models.modelMultiplier", { multiplier: choice.multiplier })}>
+						{choice.multiplier}×
+					</Badge>
+				) : null}
+			</span>
+		) : undefined;
+	return {
+		badges,
+		subtitle: subtitle || (!choice.usable && choice.source === "own" ? t("models.disabled") : undefined),
+		scopeBlocked: deviceUnsupported || localUnsupported,
+	};
 }
 
 /** Only offer levels listed by the selected model. */

@@ -12,6 +12,7 @@ export const MODEL_SCENES: readonly Scene[] = ["chat", "task", "schedule", "memo
  * lists (`scenes`, `bots`, `taskSessions`); the client turns them into these lines.
  */
 export type ProviderReference =
+	| { kind: "global" }
 	| { kind: "scene"; scene: Scene }
 	| { kind: "bot"; id: string; name: string }
 	| { kind: "task"; id: string; title: string | null };

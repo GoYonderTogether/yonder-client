@@ -70,6 +70,10 @@ export function providerEndpoints(client: ApiClient) {
 			return client.request(`/v1/providers/${encodeURIComponent(id)}/default`, { body: {} });
 		},
 
+		setDefaultModelOrder(modelOrder: string[] | null): Promise<ProviderList> {
+			return client.request("/v1/models/default-order", { method: "PUT", body: { modelOrder } });
+		},
+
 		/** Which of the provider's models it answers with; the server keeps it in `default_model`. */
 		updateProviderDefaultModel(id: string, model: string): Promise<{ ok: true }> {
 			return client.request(`/v1/providers/${encodeURIComponent(id)}/default-model`, { body: { model } });

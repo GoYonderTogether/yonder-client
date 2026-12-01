@@ -31,6 +31,11 @@ export function useProviderActions() {
 	const api = useApi();
 	const client = useQueryClient();
 	const refresh = () => client.invalidateQueries({ queryKey: keys.providers() });
+	const refreshInheritedModels = () =>
+		Promise.all([
+			client.invalidateQueries({ queryKey: keys.scenes() }),
+			client.invalidateQueries({ queryKey: keys.taskSessionModels() }),
+		]);
 	return {
 		readDevices: () => api.devices(),
 		// Discovery can also carry a just-entered key: keep it out of the mutation cache.
@@ -45,12 +50,15 @@ export function useProviderActions() {
 		remove: useMutation({ mutationFn: (id: string) => api.deleteProvider(id), onSuccess: refresh }),
 		setDefault: useMutation({
 			mutationFn: (id: string) => api.setDefaultProvider(id),
-			onSuccess: () =>
-				Promise.all([
-					refresh(),
-					client.invalidateQueries({ queryKey: keys.scenes() }),
-					client.invalidateQueries({ queryKey: keys.taskSessionModels() }),
-				]),
+			onSuccess: () => Promise.all([refresh(), refreshInheritedModels()]),
+		}),
+		setDefaultOrder: useMutation({
+			mutationFn: (order: string[]) => api.setDefaultModelOrder(order),
+			onSuccess: async (list) => {
+				await client.cancelQueries({ queryKey: keys.providers() });
+				client.setQueryData(keys.providers(), list);
+				await refreshInheritedModels();
+			},
 		}),
 		test: useMutation({ mutationFn: ({ id, model }: { id: string; model?: string }) => api.testProvider(id, model) }),
 	};

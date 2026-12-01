@@ -93,3 +93,12 @@ export function defaultChoiceId(list: ProviderList | undefined): string | null {
 	if (own) return own.id;
 	return list.platformModels.find((model) => model.isDefault && model.enabled)?.id ?? null;
 }
+
+/** Converts the legacy single choice to a one-item order until the owner edits it. */
+export function orderedModelIds(
+	choices: readonly ModelChoice[],
+	order: readonly string[] | null | undefined,
+	primary?: string | null,
+): string[] {
+	return [...new Set((order ?? (primary ? [primary] : [])).map((id) => findModelChoice(choices, id)?.id ?? id))];
+}

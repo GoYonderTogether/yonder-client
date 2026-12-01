@@ -1,15 +1,17 @@
-import type { Scene, ScenePayer } from "@yonder/protocol";
-import { ModelChoiceList, Segmented } from "@yonder/ui-components";
+import type { SaveSceneRequest, Scene, ScenePayer } from "@yonder/protocol";
+import { ModelChoiceList, ModelOrderList, Segmented } from "@yonder/ui-components";
 import {
 	defaultChoiceId,
 	findModelChoice,
 	type ModelChoice,
 	modelChoices,
+	orderedModelIds,
 	sceneOf,
 	useProviders,
 	useSceneActions,
 	useSceneModels,
 } from "@yonder/ui-data";
+import { shellHaptic } from "@yonder/ui-shell";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { sceneHasPayer, sceneRadioValue, sceneUsesOwnKey } from "./scene-model.ts";
@@ -45,19 +47,18 @@ export function SceneModelPage({
 	}
 	const current = sceneRadioValue(entry, choices);
 	const fallback = findModelChoice(choices, defaultChoiceId(providers.data));
-	const pick = (choice: string | null) => {
-		setNotice(null);
-		actions.save.mutate(
-			{ scene, body: { choice } },
-			{ onSuccess: () => setNotice("models.saved"), onError: () => setNotice("models.modelSaveFailed") },
-		);
+	const ranked = entry.modelOrder ?? (entry.choice === null ? providers.data?.modelOrder : null);
+	const usesOnlyOwnKeys = ranked?.length
+		? !ranked.some((id) => findModelChoice(choices, id)?.source === "platform")
+		: sceneUsesOwnKey(entry, choices);
+	const allowDevice = scene === "chat" || scene === "task";
+	const noticeCallbacks = {
+		onSuccess: () => setNotice("models.saved"),
+		onError: () => setNotice("models.modelSaveFailed"),
 	};
-	const setPayer = (payer: ScenePayer) => {
+	const save = (body: SaveSceneRequest) => {
 		setNotice(null);
-		actions.save.mutate(
-			{ scene, body: { payer } },
-			{ onSuccess: () => setNotice("models.saved"), onError: () => setNotice("models.modelSaveFailed") },
-		);
+		actions.save.mutate({ scene, body }, noticeCallbacks);
 	};
 	const footer: ReactNode =
 		notice === null ? undefined : (
@@ -70,20 +71,37 @@ export function SceneModelPage({
 		);
 	return (
 		<div className="flex flex-col gap-[var(--spacing-4)]">
-			<ModelChoiceList
-				name={`scene-${scene}`}
-				followValue=""
-				followTitle={t("models.followFallback")}
-				followSubtitle={fallback?.name}
-				allowDevice={scene === "chat" || scene === "task"}
-				choices={[...choices, ...localModels]}
-				value={current}
-				busy={actions.save.isPending}
-				footer={footer}
-				onSelect={(next) => pick(next === "" ? null : next)}
-			/>
+			{entry.modelOrder !== undefined ? (
+				<ModelOrderList
+					onDragStep={() => shellHaptic("selection")}
+					choices={[...choices, ...localModels]}
+					order={orderedModelIds(choices, entry.modelOrder, current)}
+					allowDevice={allowDevice}
+					busy={actions.save.isPending}
+					inherited={{ title: t("models.followFallback"), name: fallback?.name }}
+					footer={footer}
+					onChange={(order) => {
+						setNotice(null);
+						const body = order.length ? { modelOrder: order } : { modelOrder: null, choice: null };
+						return actions.save.mutateAsync({ scene, body }, noticeCallbacks);
+					}}
+				/>
+			) : (
+				<ModelChoiceList
+					name={`scene-${scene}`}
+					followValue=""
+					followTitle={t("models.followFallback")}
+					followSubtitle={fallback?.name}
+					allowDevice={allowDevice}
+					choices={[...choices, ...localModels]}
+					value={current}
+					busy={actions.save.isPending}
+					footer={footer}
+					onSelect={(next) => save({ choice: next || null })}
+				/>
+			)}
 			{sceneHasPayer(scene) ? (
-				sceneUsesOwnKey(entry, choices) ? (
+				usesOnlyOwnKeys ? (
 					<p className="text-caption text-[var(--color-text-secondary)]">{t("models.paidBy.key")}</p>
 				) : (
 					<PayerChoice
@@ -94,7 +112,7 @@ export function SceneModelPage({
 							{ value: "platform", label: t("models.payer.platform") },
 							{ value: "quota", label: t("models.payer.quota") },
 						]}
-						onChange={setPayer}
+						onChange={(payer) => save({ payer })}
 					/>
 				)
 			) : null}

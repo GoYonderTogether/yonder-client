@@ -8,6 +8,8 @@ import { useTranslation } from "react-i18next";
 /** One reference as a line: what kind of place, and its own name. */
 export function referenceLine(reference: ProviderReference, t: TFunction): string {
 	switch (reference.kind) {
+		case "global":
+			return t("models.fallbackTitle");
 		case "scene":
 			return t("models.referenceScene", { name: t(`models.scene.${reference.scene}`) });
 		case "bot":
@@ -24,6 +26,7 @@ export function referenceLine(reference: ProviderReference, t: TFunction): strin
  */
 export function referenceLinesOf(references: ProviderReferencesResponse["references"]): ProviderReference[] {
 	return [
+		...(references.global ? [{ kind: "global" as const }] : []),
 		...references.scenes.map((scene): ProviderReference => ({ kind: "scene", scene })),
 		...references.bots.map((bot): ProviderReference => ({ kind: "bot", id: bot.id, name: bot.name })),
 		...references.taskSessions.map(
@@ -79,7 +82,9 @@ export function deleteErrorMessage(cause: unknown, t: TFunction): string {
 /** Whether the server's grouped lists hold anything at all. */
 export function referencesHasItems(references: ProviderReferencesResponse["references"] | undefined): boolean {
 	if (!references) return false;
-	return references.scenes.length + references.bots.length + references.taskSessions.length > 0;
+	return Boolean(
+		references.global || references.scenes.length || references.bots.length || references.taskSessions.length,
+	);
 }
 
 /**
@@ -167,7 +172,7 @@ export function ProviderReferences({ provider }: { provider: Provider }) {
 			) : references.data && referencesHasItems(references.data.references) ? (
 				referenceLinesOf(references.data.references).map((reference) => (
 					<ListValue
-						key={`${reference.kind}-${reference.kind === "scene" ? reference.scene : reference.id}`}
+						key={`${reference.kind}-${reference.kind === "scene" ? reference.scene : "id" in reference ? reference.id : ""}`}
 						title={referenceLine(reference, t)}
 						value={t("models.inUse")}
 					/>

@@ -41,6 +41,7 @@ export function useUpdateBot() {
 			writeMember(client, member);
 			if (
 				change.modelChoice !== undefined ||
+				change.modelOrder !== undefined ||
 				change.modelEffort !== undefined ||
 				change.allowedModelChoices !== undefined
 			) {

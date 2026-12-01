@@ -140,8 +140,10 @@ test("selects exact models for the global default, scenes, and a Bot's allowed l
 	await page.screenshot({ path: testInfo.outputPath("scene-offline-device.png") });
 	await back("/me/models/scene-task");
 
-	await page.getByRole("button", { name: "Bot 模型" }).click();
+	await expect(layer("/me/models").getByRole("button", { name: "Bot 模型" })).toHaveCount(0);
+	await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
 	await page.getByRole("button", { name: /^模型助手/ }).click();
+	await layer(`/me/bots/${helper.id}`).getByRole("button", { name: "模型", exact: true }).click();
 	await page.getByRole("button", { name: /^默认模型/ }).click();
 	await expect(page.getByRole("radio", { name: "跟随场景设置" })).toBeChecked();
 	await page.getByRole("radio", { name: "Claude Sonnet" }).click();
@@ -150,7 +152,7 @@ test("selects exact models for the global default, scenes, and a Bot's allowed l
 	await page.getByRole("option", { name: "高", exact: true }).click();
 	await expect.poll(() => patches.at(-1)).toEqual({ modelEffort: "high" });
 	await page.screenshot({ path: testInfo.outputPath("bot-model.png") });
-	await back(`/me/models/bots/${helper.id}/default`);
+	await back(`/me/bots/${helper.id}/model/default`);
 
 	await page.getByRole("button", { name: /^可调用模型/ }).click();
 	await page.getByRole("checkbox", { name: "Claude Sonnet" }).click();
@@ -163,7 +165,7 @@ test("selects exact models for the global default, scenes, and a Bot's allowed l
 		});
 	await expect(page.getByRole("checkbox", { name: "Claude Sonnet" })).not.toBeChecked();
 	await page.screenshot({ path: testInfo.outputPath("bot-allowed.png") });
-	await page.goto(`/me/bots/${helper.id}/model/default`);
+	await page.goto(`/me/models/bots/${helper.id}/default`);
 	await expect(page.getByRole("radio", { name: "跟随场景设置" })).toBeChecked();
 	await expect(page.getByRole("radio", { name: "Claude Sonnet" })).toHaveCount(0);
 });

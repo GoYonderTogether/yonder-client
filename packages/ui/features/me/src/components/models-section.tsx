@@ -75,7 +75,6 @@ function ModelSettingsHome({ onOpenPage }: Pick<ModelsSectionProps, "onOpenPage"
 			</ListGroup>
 			<ScenesSection onOpenPage={onOpenPage} />
 			<ListGroup>
-				<ListRow title={t("models.botModels")} chevron onClick={() => onOpenPage("bots")} />
 				<ListRow title={t("models.suppliers")} chevron onClick={() => onOpenPage("suppliers")} />
 			</ListGroup>
 		</div>
