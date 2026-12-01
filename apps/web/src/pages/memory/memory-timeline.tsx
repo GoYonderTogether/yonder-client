@@ -212,16 +212,17 @@ export function MemoryTimeline() {
 	const oldestBefore = useRef("");
 	// Open at the bottom, where today is. Older days arriving above keep what is on screen where it is.
 	useLayoutEffect(() => {
-		if (!scroller || !view.length) return;
+		const oldest = view[0];
+		if (!scroller || !oldest) return;
 		if (!landed.current) {
 			landed.current = true;
 			if (followToday.current) scroller.scrollTop = scroller.scrollHeight;
-		} else if (view[0].date < oldestBefore.current) {
+		} else if (oldest.date < oldestBefore.current) {
 			const grown = scroller.scrollHeight - heightBefore.current;
 			if (grown > 0 && scroller.scrollTop < 400) scroller.scrollTop += grown;
 		}
 		heightBefore.current = scroller.scrollHeight;
-		oldestBefore.current = view[0].date;
+		oldestBefore.current = oldest.date;
 	});
 	// Photos and fonts settle after the first paint; keep the bottom in view until the reader scrolls on their own.
 	useEffect(() => {
