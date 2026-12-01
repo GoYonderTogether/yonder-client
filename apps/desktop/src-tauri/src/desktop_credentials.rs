@@ -1,14 +1,12 @@
+use crate::env_paths::{IDENTIFIER, LOCAL_DEBUG_PROFILE};
 use keyring::{Entry, Error};
-use tauri::WebviewWindow;
+use tauri::{Manager, WebviewWindow};
 
-const REFRESH_SERVICE: &str = "dev.yonder.desktop";
 const REFRESH_ACCOUNT: &str = "refresh-token";
-const MODEL_SERVICE: &str = "dev.yonder.desktop.device-model";
-const CHATGPT_SERVICE: &str = "dev.yonder.desktop.chatgpt";
 const UNAVAILABLE: &str = "endpoint_unavailable";
 
 fn main_window(window: &WebviewWindow) -> Result<(), &'static str> {
-    if window.label() != "main" {
+    if window.label() != "main" || (LOCAL_DEBUG_PROFILE && window.app_handle().config().identifier != IDENTIFIER) {
         return Err(UNAVAILABLE);
     }
     Ok(())
@@ -25,13 +23,13 @@ fn read(entry: Entry) -> Result<Option<String>, &'static str> {
 #[tauri::command]
 pub fn get_desktop_refresh_token(window: WebviewWindow) -> Result<Option<String>, &'static str> {
     main_window(&window)?;
-    read(Entry::new(REFRESH_SERVICE, REFRESH_ACCOUNT).map_err(|_| UNAVAILABLE)?)
+    read(Entry::new(IDENTIFIER, REFRESH_ACCOUNT).map_err(|_| UNAVAILABLE)?)
 }
 
 #[tauri::command]
 pub fn set_desktop_refresh_token(window: WebviewWindow, value: Option<String>) -> Result<(), &'static str> {
     main_window(&window)?;
-    let entry = Entry::new(REFRESH_SERVICE, REFRESH_ACCOUNT).map_err(|_| UNAVAILABLE)?;
+    let entry = Entry::new(IDENTIFIER, REFRESH_ACCOUNT).map_err(|_| UNAVAILABLE)?;
     match value {
         Some(token) => entry.set_password(&token).map_err(|_| UNAVAILABLE),
         None => remove(entry),
@@ -47,7 +45,7 @@ fn remove(entry: Entry) -> Result<(), &'static str> {
 
 fn model_entry(owner: &str, device: &str, endpoint: &str) -> Result<Entry, &'static str> {
     // All three IDs have already been validated and cannot contain a colon.
-    Entry::new(MODEL_SERVICE, &format!("{owner}:{device}:{endpoint}")).map_err(|_| UNAVAILABLE)
+    Entry::new(&format!("{IDENTIFIER}.device-model"), &format!("{owner}:{device}:{endpoint}")).map_err(|_| UNAVAILABLE)
 }
 
 pub fn read_model_key(owner: &str, device: &str, endpoint: &str) -> Result<Option<String>, &'static str> {
@@ -68,7 +66,7 @@ pub fn remove_model_key(owner: &str, device: &str, endpoint: &str) {
 pub(crate) fn chatgpt_encryption_key(
     owner: &str, device: &str, create: bool,
 ) -> Result<[u8; 32], &'static str> {
-    let entry = Entry::new(CHATGPT_SERVICE, &format!("{owner}:{device}"))
+    let entry = Entry::new(&format!("{IDENTIFIER}.chatgpt"), &format!("{owner}:{device}"))
         .map_err(|_| "storage_error")?;
     match entry.get_secret() {
         Ok(bytes) => bytes.try_into().map_err(|_| "storage_error"),

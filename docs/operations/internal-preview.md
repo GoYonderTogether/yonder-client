@@ -35,3 +35,40 @@ The image contains the existing CI **ad-hoc signed, not notarized** app, and it 
 application identity as the stable build. It is a test artifact, not a supported installer for
 external users: macOS may block it, and it should not replace a stable installation. No production
 keys, GitHub Release, version tag, OSS or updater manifest, TestFlight, or deployment is involved.
+
+## Local debug builds using production
+
+Use a verified source snapshot and build the Web assets with the ordinary same-origin configuration.
+The debug build signs in with the standard product account flow. Keep build and sign-in credentials
+out of the source and the bundle.
+
+```sh
+npm ci
+env -u VITE_API_BASE -u VITE_INTERNAL_ERROR_BUILD -u VITE_INTERNAL_ERROR_ORIGIN npm run build
+```
+
+For Web, run the existing preview server on loopback and use a separate browser profile:
+
+```sh
+YONDER_API_PROXY=https://yonderbot.net npm run preview -w @yonder/web -- --host 127.0.0.1 --port 4173 --strictPort
+```
+
+Open `http://127.0.0.1:4173/sign-in` and sign in with the product account. API and realtime use the
+local preview proxy. For a check before signing in, `/v1/health` should return 200 and `/v1/me` should
+return 401 on that loopback origin.
+
+For macOS, use a separate bundle and credential namespace. Build the same Web assets first and run
+this without release signing or updater keys:
+
+```sh
+npm ci --prefix apps/desktop
+cd apps/desktop
+YONDER_LOCAL_DEBUG_PROFILE=1 APPLE_SIGNING_IDENTITY=- npm run tauri -- build --debug --bundles app \
+  --config '{"productName":"Yonder Debug","identifier":"dev.yonder.desktop.local-debug"}'
+```
+
+Open `src-tauri/target/debug/bundle/macos/Yonder Debug.app` from the build folder. This app uses
+production by default, gets its own device registration and Keychain entries, and uses `~/Yonder Debug`
+for task files. Sign in normally and configure any local provider needed for testing on that device.
+The ad-hoc app has no updater key. It stays separate from `/Applications/Yonder.app` and leaves the
+release artifacts and both update channels untouched.

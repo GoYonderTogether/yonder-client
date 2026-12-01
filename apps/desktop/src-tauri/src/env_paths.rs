@@ -8,7 +8,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-const IDENTIFIER: &str = "dev.yonder.desktop";
+pub(crate) const LOCAL_DEBUG_PROFILE: bool = matches!(option_env!("YONDER_LOCAL_DEBUG_PROFILE"), Some(value) if matches!(value.as_bytes(), [b'1']));
+pub(crate) const IDENTIFIER: &str = if LOCAL_DEBUG_PROFILE {
+    "dev.yonder.desktop.local-debug"
+} else {
+    "dev.yonder.desktop"
+};
 static ROOT: OnceLock<PathBuf> = OnceLock::new();
 
 /// The app records its own `app_local_data_dir()/runtime` once at startup.
@@ -42,7 +47,8 @@ pub fn default_runtime_root() -> Option<PathBuf> {
 /// The task directory root users see: `~/Yonder` (`%USERPROFILE%\Yonder` on Windows).
 pub fn tasks_root() -> Option<PathBuf> {
     let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
-    std::env::var_os(home).filter(|v| !v.is_empty()).map(|h| PathBuf::from(h).join("Yonder"))
+    let folder = if LOCAL_DEBUG_PROFILE { "Yonder Debug" } else { "Yonder" };
+    std::env::var_os(home).filter(|v| !v.is_empty()).map(|h| PathBuf::from(h).join(folder))
 }
 
 /// All paths below one runtime root. Tests build one on a temp directory.
