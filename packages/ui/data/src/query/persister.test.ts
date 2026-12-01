@@ -121,6 +121,56 @@ test("restores a loaded timeline page and cursor without secret entries and link
 	restored.clear();
 });
 
+test("persists grouped timeline pages without secret spans, hidden cards or their links", async () => {
+	const client = createQueryClient();
+	const storage = createMemoryStorage();
+	const persister = createPersister(storage);
+	const secret = { id: "hidden-span-id", title: "hidden-title", visibility: "secret", mediaCount: 1 };
+	const child = {
+		id: "visible-child",
+		title: "retained-child",
+		visibility: "private",
+		links: [{ entryId: secret.id, label: "hidden-link" }],
+		mediaCount: 0,
+	};
+	const parent = { ...child, id: "normal-span-id", title: "retained-span" };
+	client.setQueryData(keys.memory.days(true), {
+		pageParams: [undefined],
+		pages: [
+			{
+				nextCursor: null,
+				cacheTimeZone: deviceTimeZone() ?? null,
+				items: [
+					{
+						date: "2026-11-18",
+						digest: { photos: 2 },
+						blocks: [
+							{
+								type: "stay",
+								stay: { id: secret.id, title: secret.title, text: "hidden-text", entry: secret, entries: [child] },
+							},
+							{ type: "stay", stay: { id: parent.id, title: parent.title, entry: parent, entries: [secret] } },
+						],
+					},
+				],
+			},
+		],
+	});
+	await persister.persistClient({
+		buster: CACHE_VERSION,
+		timestamp: Date.now(),
+		clientState: dehydrate(client, dehydrateOptions),
+	});
+	persister.flush();
+	const saved = storage.get(CACHE_STORAGE_KEY);
+	expect(saved).toContain("retained-span");
+	expect(saved).toContain("retained-child");
+	expect(saved).not.toContain("hidden-");
+	const restored = await persister.restoreClient();
+	expect(restored?.clientState.queries[0]?.queryKey).toEqual(keys.memory.days(true));
+	client.clear();
+});
+
 test("skips old connector request cards and restores current cards and their device lists", async () => {
 	const client = createQueryClient();
 	const legacy = keys.connectorRequest("legacy");

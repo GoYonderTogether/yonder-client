@@ -30,6 +30,7 @@ export function memoryEndpoints(client: ApiClient) {
 		/**
 		 * Newest days first; pass the previous page's `nextCursor` for older days. `timeZone` is the
 		 * device's IANA zone, which decides which calendar day an event belongs to.
+		 * Opt in to nested spans when the caller can render the parent card.
 		 */
 		memoryDays(cursor?: string, timeZone?: string, options?: { spans?: boolean }): Promise<MemoryDayPage> {
 			const query: string[] = [];

@@ -24,7 +24,7 @@ function Client({ client, children }: { client: QueryClient; children: ReactNode
 
 const page = { items: [], nextCursor: "older" };
 
-test("every page request carries the device time zone", async () => {
+test("flat and grouped timeline requests keep separate caches and send the device time zone", async () => {
 	const zone = deviceTimeZone();
 	expect(zone).toBeTruthy();
 	api.memoryDays.mockResolvedValue(page);
@@ -37,6 +37,11 @@ test("every page request carries the device time zone", async () => {
 		await hook.result.current.fetchNextPage();
 	});
 	expect(api.memoryDays.mock.calls[1]).toEqual(["older", zone]);
+	const grouped = renderHook(() => useMemoryDays({ spans: true }), { wrapper });
+	await waitFor(() => expect(grouped.result.current.isPlaceholderData).toBe(false));
+	expect(api.memoryDays.mock.calls[2]).toEqual([undefined, zone, { spans: true }]);
+	expect(client.getQueryData(keys.memory.days())).toBeDefined();
+	expect(client.getQueryData(keys.memory.days(true))).toBeDefined();
 	client.clear();
 });
 
