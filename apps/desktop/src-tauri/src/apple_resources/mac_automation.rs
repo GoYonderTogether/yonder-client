@@ -52,7 +52,7 @@ pub(super) fn valid_mail_id(value: &str) -> bool {
             .is_ok_and(|id| id > 0 && id.to_string() == value)
 }
 
-pub(super) fn valid_write_args(source: Source, args: &Map<String, Value>) -> bool {
+pub(super) fn valid_write_args(source: Source, operation: &str, args: &Map<String, Value>) -> bool {
     let hash = args
         .get("expectedHash")
         .and_then(Value::as_str)
@@ -66,6 +66,22 @@ pub(super) fn valid_write_args(source: Source, args: &Map<String, Value>) -> boo
         return false;
     }
     match source {
+        Source::AppleMailWrite if operation == "apple_mail_reply_draft" => {
+            args.len() == 3
+                && args
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .is_some_and(valid_mail_id)
+                && args
+                    .get("content")
+                    .and_then(Value::as_str)
+                    .is_some_and(|body| {
+                        !body.trim().is_empty()
+                            && body.encode_utf16().count() <= 800
+                            && body.lines().count() <= 12
+                            && !body.chars().any(|c| c.is_control() && c != '\n')
+                    })
+        }
         Source::AppleMailWrite => {
             args.len() == 4
                 && args

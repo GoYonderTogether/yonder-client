@@ -7,12 +7,14 @@ extern "C" void yonder_apple_reminders_execute(bool, const char *, void *, Yonde
 extern "C" void yonder_apple_contacts_write(const char *, const char *, void *, YonderAppleWriteAllowed, YonderAppleReply);
 extern "C" void yonder_apple_reminders_write(const char *, const char *, void *, YonderAppleWriteAllowed, YonderAppleReply);
 
+#ifndef YONDER_APPLE_ACTION_UI_FIXTURE
 static BOOL acceptNext = NO;
 static NSString *previewText;
 void YonderConfirmWrite(NSString *title, NSString *preview, void (^complete)(BOOL)) {
     previewText = preview;
     complete(acceptNext);
 }
+#endif
 
 struct Result {
     dispatch_semaphore_t done = dispatch_semaphore_create(0);
@@ -43,8 +45,13 @@ static NSDictionary *read(bool reminders, NSString *identifier) {
 static NSDictionary *write(bool reminders, NSString *operation, NSDictionary *args, bool confirm) {
     Result result;
     auto call = reminders ? yonder_apple_reminders_write : yonder_apple_contacts_write;
+#ifndef YONDER_APPLE_ACTION_UI_FIXTURE
     acceptNext = confirm;
     previewText = nil;
+#else
+    // Let the preceding native alert finish dismissing before this test requests the next one.
+    [NSThread sleepForTimeInterval:0.5];
+#endif
     call(operation.UTF8String, arguments(args).UTF8String, &result, [](void *) { return true; }, capture);
     dispatch_semaphore_wait(result.done, DISPATCH_TIME_FOREVER);
     return result.value;
@@ -54,7 +61,11 @@ static NSDictionary *checkContacts(NSString *token) {
     NSDictionary *args = @{@"givenName": token, @"familyName": @"Orchard", @"organization": @"Starter",
         @"phone": @"+15550101011", @"email": @"actions@example.test"};
     NSDictionary *denied = write(false, @"apple_contacts_create", args, false);
+#ifndef YONDER_APPLE_ACTION_UI_FIXTURE
     BOOL displayed = [previewText containsString:token] && [previewText containsString:args[@"phone"]];
+#else
+    BOOL displayed = YES; // The XCTest verifies preview content on both production alerts.
+#endif
     NSDictionary *creation = write(false, @"apple_contacts_create", args, true);
     if ([creation[@"status"] intValue] != AppleOK) return @{@"create": creation[@"status"]};
     NSString *identifier = creation[@"payload"][@"contact"][@"id"];
@@ -93,7 +104,9 @@ static NSDictionary *checkReminders(NSString *token) {
     }
     NSDate *due = [NSDate dateWithTimeIntervalSinceNow:7 * 86400];
     NSString *dueAt = [[NSISO8601DateFormatter new] stringFromDate:due];
-    NSDictionary *creation = write(true, @"apple_reminders_create", @{@"title": token, @"dueAt": dueAt}, true);
+    NSDictionary *draft = @{@"title": token, @"dueAt": dueAt};
+    NSDictionary *declined = write(true, @"apple_reminders_create", draft, false);
+    NSDictionary *creation = write(true, @"apple_reminders_create", draft, true);
     if ([creation[@"status"] intValue] != AppleOK) return @{@"create": creation[@"status"], @"default": @(store.defaultCalendarForNewReminders != nil)};
     NSDictionary *item = creation[@"payload"][@"reminder"];
     NSString *identifier = item[@"id"];
@@ -109,7 +122,7 @@ static NSDictionary *checkReminders(NSString *token) {
         EKCalendar *calendar = [fresh calendarWithIdentifier:fixtureCalendar.calendarIdentifier];
         cleaned = [fresh removeCalendar:calendar commit:YES error:nil] && cleaned;
     }
-    return @{@"due": @([item[@"dueAt"] isEqual:dueAt]), @"update": updated[@"status"], @"completed": @(complete), @"cleaned": @(cleaned)};
+    return @{@"denied": declined[@"status"], @"due": @([item[@"dueAt"] isEqual:dueAt]), @"update": updated[@"status"], @"completed": @(complete), @"cleaned": @(cleaned)};
 }
 
 NSDictionary *YonderRunActionFixture() {

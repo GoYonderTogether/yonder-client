@@ -39,6 +39,9 @@ pub(super) fn operation_kind(source: Source, operation: &str) -> Result<Operatio
         | (AppleNotes, "apple_notes_read") => Ok(Operation::Read),
         (AppleMusic, "apple_music_read") => Ok(Operation::MusicRead),
         (AppleMusicWrite, "apple_music_playback") => Ok(Operation::Write("apple_music_playback")),
+        (AppleMailWrite, "apple_mail_reply_draft") => {
+            Ok(Operation::Write("apple_mail_reply_draft"))
+        }
         (AppleMailWrite, "apple_mail_update") => Ok(Operation::Write("apple_mail_update")),
         (AppleNotesWrite, "apple_notes_create") => Ok(Operation::Write("apple_notes_create")),
         (AppleNotesWrite, "apple_notes_append") => Ok(Operation::Write("apple_notes_append")),
@@ -85,7 +88,7 @@ pub(super) fn valid_args(source: Source, operation: Operation, args: &Value) -> 
             #[cfg(target_os = "macos")]
             Source::AppleNotesWrite => super::note_writes::valid_write_args(name, args),
             Source::AppleMusicWrite | Source::AppleMailWrite => {
-                super::mac_automation::valid_write_args(source, args)
+                super::mac_automation::valid_write_args(source, name, args)
             }
             _ => false,
         };

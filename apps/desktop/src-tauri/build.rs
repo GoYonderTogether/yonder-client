@@ -8,6 +8,7 @@ fn main() {
         println!("cargo:rerun-if-changed=../apple/AppleNoteText.h");
         println!("cargo:rerun-if-changed=../apple/AppleMusic.mm");
         println!("cargo:rerun-if-changed=../apple/AppleMail.mm");
+        println!("cargo:rerun-if-changed=../apple/AppleMailDraftText.h");
         println!("cargo:rerun-if-changed=../apple/MacConnectorEvents.h");
         println!("cargo:rerun-if-changed=../apple/AppleVoiceMemos.mm");
         println!("cargo:rerun-if-changed=../apple/VoiceMemosAccess.h");

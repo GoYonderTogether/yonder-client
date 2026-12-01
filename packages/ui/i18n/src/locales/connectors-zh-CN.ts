@@ -243,8 +243,8 @@ export const connectorMessagesZhCN = {
 		description: "按主题或发件人查找并读取收件箱邮件。",
 	},
 	appleMailWrite: {
-		name: "标记 Apple 邮件",
-		description: "在目标 Mac 确认后设置已读状态或加旗标。",
+		name: "处理 Apple 邮件",
+		description: "在目标 Mac 确认后设置已读状态、旗标，或保存回复草稿。",
 	},
 	appleMusic: {
 		name: "Apple 音乐",

@@ -17,7 +17,8 @@ dictionary("Notes", "/System/Applications/Notes.app/Contents/Resources/Notes.sde
 })
 dictionary("Mail", "/System/Applications/Mail.app/Contents/Resources/Mail.sdef", {
     "message": "mssg", "inbox": "inmb", "read status": "isrd", "flagged status": "isfl",
-    "sender": "sndr", "subject": "subj", "content": "ctnt",
+    "sender": "sndr", "subject": "subj", "content": "ctnt", "reply": "emalrpms",
+    "reply to": "rpto", "drafts mailbox": "drmb",
 })
 dictionary("Music", "/System/Applications/Music.app/Contents/Resources/com.apple.Music.sdef", {
     "play": "hookPlay", "pause": "hookPaus", "current track": "pTrk", "player position": "pPos", "player state": "pPlS",

@@ -1,4 +1,5 @@
 #import "AppleResourceAttachment.h"
+#import "AppleMailDraftText.h"
 #import "AppleWriteConfirm.h"
 #import "MacConnectorEvents.h"
 
@@ -96,10 +97,79 @@ extern "C" void yonder_apple_mail_execute(bool read, const char *input, void *co
     });
 }
 
-extern "C" void yonder_apple_mail_write(const char *, const char *input, void *context,
+static NSArray<NSAppleEventDescriptor *> *recentDrafts(OSStatus *status) {
+    NSAppleEventDescriptor *mailbox = YonderEventProperty(nil, 'drmb');
+    NSInteger count = YonderEventSend(Mail, kAECoreSuite, kAECountElements,
+        @{ @(keyDirectObject): mailbox,
+           @(keyAEObjectClass): [NSAppleEventDescriptor descriptorWithTypeCode:'mssg'] }, status).int32Value;
+    if (*status != noErr) return nil;
+    NSMutableArray *items = [NSMutableArray array];
+    for (int32_t index = 1; index <= MIN(count, 40); ++index) {
+        [items addObject:YonderEventObject('mssg', formAbsolutePosition, [NSAppleEventDescriptor descriptorWithInt32:index], mailbox)];
+    }
+    return items;
+}
+
+static NSDictionary *saveReplyDraft(NSAppleEventDescriptor *item, NSDictionary *args, void *context,
+        YonderAppleWriteAllowed allowed, int32_t *error) {
+    OSStatus status = noErr;
+    *error = AppleReadFailed;
+    NSArray *oldDrafts = recentDrafts(&status);
+    if (!oldDrafts) { *error = YonderAutomationError(status); return nil; }
+    NSMutableSet *before = [NSMutableSet set];
+    for (NSAppleEventDescriptor *row in oldDrafts) {
+        int32_t draftID = YonderEventRead(Mail, row, 'ID  ', &status).int32Value;
+        if (status == noErr && draftID > 0) [before addObject:@(draftID)];
+    }
+    if (!allowed(context)) { *error = AppleCancelled; return nil; }
+    NSAppleEventDescriptor *replyDraft = YonderEventSend(Mail, 'emal', 'rpms', @{
+        @(keyDirectObject): item,
+        @((AEKeyword)'ropw'): [NSAppleEventDescriptor descriptorWithBoolean:NO],
+        @((AEKeyword)'rpal'): [NSAppleEventDescriptor descriptorWithBoolean:NO],
+    }, &status);
+    if (!replyDraft) { *error = YonderAutomationError(status); return nil; }
+    NSString *subject = YonderEventRead(Mail, replyDraft, 'subj', &status).stringValue;
+    if (!subject || status != noErr) { *error = YonderAutomationError(status); return nil; }
+    NSString *quoted = YonderEventRead(Mail, replyDraft, 'ctnt', &status).stringValue;
+    if (status != noErr) { *error = YonderAutomationError(status); return nil; }
+    NSString *body = args[@"content"];
+    NSString *full = quoted.length ? [NSString stringWithFormat:@"%@\n\n%@", body, quoted] : body;
+    if (!allowed(context)) { *error = AppleCancelled; return nil; }
+    YonderEventSend(Mail, kAECoreSuite, kAESetData, @{
+        @(keyDirectObject): YonderEventProperty(replyDraft, 'ctnt'),
+        @(keyAEData): [NSAppleEventDescriptor descriptorWithString:full],
+    }, &status);
+    if (status != noErr) { *error = YonderAutomationError(status); return nil; }
+    if (!allowed(context)) { *error = AppleCancelled; return nil; }
+    YonderEventSend(Mail, kAECoreSuite, kAESave, @{ @(keyDirectObject): replyDraft }, &status);
+    if (status != noErr) { *error = YonderAutomationError(status); return nil; }
+    // Saving can precede visibility in the Drafts mailbox. Read back only and never repeat the save.
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        if (attempt) [NSThread sleepForTimeInterval:0.25 * attempt];
+        NSNumber *matchingDraft = nil;
+        NSArray *rows = recentDrafts(&status);
+        if (!rows) continue;
+        for (NSAppleEventDescriptor *row in rows) {
+            int32_t draftID = YonderEventRead(Mail, row, 'ID  ', &status).int32Value;
+            if (status != noErr || draftID <= 0 || [before containsObject:@(draftID)]) continue;
+            if (![YonderEventRead(Mail, row, 'subj', &status).stringValue isEqualToString:subject]) continue;
+            NSString *persisted = YonderEventRead(Mail, row, 'ctnt', &status).stringValue;
+            if (status != noErr || !YonderMailDraftContainsReply(persisted, body)) continue;
+            if (matchingDraft) { *error = AppleConflict; return nil; }
+            matchingDraft = @(draftID);
+        }
+        if (matchingDraft) return @{@"kind": @"apple_mail_reply_draft", @"id": args[@"id"],
+            @"draftId": matchingDraft.stringValue, @"subject": YonderText(subject, 320), @"saved": @YES};
+    }
+    *error = AppleUnavailable;
+    return nil;
+}
+
+extern "C" void yonder_apple_mail_write(const char *name, const char *input, void *context,
         YonderAppleWriteAllowed allowed, YonderAppleReply reply) {
     NSDictionary *args = [NSJSONSerialization JSONObjectWithData:
         [NSData dataWithBytes:input length:strlen(input)] options:0 error:nil];
+    bool draft = strcmp(name, "apple_mail_reply_draft") == 0;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         if (!allowed(context) || yonder_apple_mail_status(false, false) != AppleGranted) {
             reply(context, ApplePermissionDenied, nullptr, 0); return;
@@ -115,6 +185,13 @@ extern "C" void yonder_apple_mail_write(const char *, const char *input, void *c
         NSString *title = read ? (enabled ? (chinese ? @"标为已读" : @"Mark as read") : (chinese ? @"标为未读" : @"Mark as unread")) :
             (enabled ? (chinese ? @"标记邮件" : @"Flag email") : (chinese ? @"取消邮件标记" : @"Remove email flag"));
         NSString *preview = [NSString stringWithFormat:@"%@\n%@", message[@"sender"], message[@"subject"]];
+        if (draft) {
+            title = chinese ? @"保存邮件回复草稿" : @"Save email reply draft";
+            NSString *recipient = YonderEventRead(Mail, item, 'rpto', &status).stringValue;
+            if (!recipient.length) recipient = message[@"sender"];
+            if (!recipient.length) { reply(context, AppleNotFound, nullptr, 0); return; }
+            preview = [NSString stringWithFormat:@"%@\n%@\n\n%@", YonderText(recipient, 320), message[@"subject"], args[@"content"]];
+        }
         if (!allowed(context)) { reply(context, AppleCancelled, nullptr, 0); return; }
         YonderConfirmWrite(title, preview, ^(BOOL confirmed) {
             if (!confirmed || !allowed(context)) { reply(context, AppleCancelled, nullptr, 0); return; }
@@ -125,6 +202,13 @@ extern "C" void yonder_apple_mail_write(const char *, const char *input, void *c
                     reply(context, AppleConflict, nullptr, 0); return;
                 }
                 if (!allowed(context)) { reply(context, AppleCancelled, nullptr, 0); return; }
+                if (draft) {
+                    int32_t draftError = AppleReadFailed;
+                    NSDictionary *saved = saveReplyDraft(item, args, context, allowed, &draftError);
+                    if (saved) YonderReplyJSON(context, reply, saved);
+                    else reply(context, draftError, nullptr, 0);
+                    return;
+                }
                 YonderEventSend(Mail, kAECoreSuite, kAESetData, @{
                     @(keyDirectObject): YonderEventProperty(item, read ? 'isrd' : 'isfl'),
                     @(keyAEData): [NSAppleEventDescriptor descriptorWithBoolean:enabled],

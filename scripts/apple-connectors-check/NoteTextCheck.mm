@@ -1,4 +1,5 @@
 #import "../../apps/desktop/apple/AppleNoteText.h"
+#import "../../apps/desktop/apple/AppleMailDraftText.h"
 #include <cassert>
 
 int main() {
@@ -15,5 +16,9 @@ int main() {
         assert(YonderNoteUniqueMatch(note, @"amp", &ambiguous).location == NSNotFound && !ambiguous);
         assert(YonderNoteUniqueMatch(@"<p>again</p><b>again</b>", @"again", &ambiguous).location == NSNotFound && ambiguous);
         puts("plain-note replacement preserves HTML, rejects complex markup and detects ambiguity");
+        assert(YonderMailDraftContainsReply(@"Synthetic reply\r\n\r\nQuoted fixture", @"Synthetic reply"));
+        assert(!YonderMailDraftContainsReply(@"Synthetic reply from another draft", @"Synthetic reply"));
+        assert(!YonderMailDraftContainsReply(@"Quoted fixture\nSynthetic reply", @"Synthetic reply"));
+        puts("Mail draft readback matches the exact proposed reply text or rejects a different draft");
     }
 }

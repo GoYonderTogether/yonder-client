@@ -64,7 +64,7 @@ if [[ ${2:-} == actions ]]; then
     jq . "$data/Documents/acceptance.json"
     jq -e '.contacts.denied == 9 and .contacts.preview == true and .contacts.update == 0
         and .contacts.stale == 8 and .contacts.label == 0 and .contacts.labelMatches == true
-        and .contacts.cleaned == true and .reminders.due == true and .reminders.update == 0
+        and .contacts.cleaned == true and .reminders.denied == 9 and .reminders.due == true and .reminders.update == 0
         and .reminders.completed == true and .reminders.cleaned == true' "$data/Documents/acceptance.json"
     exit
 fi

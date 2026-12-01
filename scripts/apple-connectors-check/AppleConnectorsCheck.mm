@@ -85,6 +85,11 @@ static void testPhotos(NSMutableDictionary *output) {
     output[@"photo"] = image.result;
 }
 
+#ifdef YONDER_APPLE_ACTION_UI_FIXTURE
+extern NSDictionary *YonderRunActionFixture();
+static void writeOutput(NSDictionary *);
+#endif
+
 @interface FixtureSceneDelegate : UIResponder<UIWindowSceneDelegate>
 @property(nonatomic, strong) UIWindow *window;
 @end
@@ -95,6 +100,16 @@ static void testPhotos(NSMutableDictionary *output) {
     self.window.rootViewController = [UIViewController new];
     [self.window makeKeyAndVisible];
 }
+#ifdef YONDER_APPLE_ACTION_UI_FIXTURE
+- (void)sceneDidBecomeActive:(UIScene *)scene {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            writeOutput(YonderRunActionFixture());
+        });
+    });
+}
+#endif
 @end
 
 @interface FixtureDelegate : UIResponder<UIApplicationDelegate>
@@ -123,6 +138,8 @@ extern NSDictionary *YonderRunActionFixture();
         result[@"read"] = @(status);
         writeOutput(result);
     });
+    return YES;
+#elif defined(YONDER_APPLE_ACTION_UI_FIXTURE)
     return YES;
 #elif defined(YONDER_APPLE_ACTION_FIXTURE)
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{

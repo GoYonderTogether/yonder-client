@@ -24,6 +24,7 @@ export type AppleConnectorOperation =
 	| "apple_mail_list"
 	| "apple_mail_read"
 	| "apple_mail_update"
+	| "apple_mail_reply_draft"
 	| "apple_calendar_list"
 	| "apple_calendar_read"
 	| "apple_photos_list"
@@ -109,6 +110,7 @@ export type AppleConnectorResult =
 	| { kind: "apple_music_playback"; action: "play" | "pause" | "seek" }
 	| { kind: "apple_mail_list"; messages: AppleMailSummary[]; more: boolean }
 	| { kind: "apple_mail_read"; message: AppleMailSummary & { body: string; truncated: boolean; version: string } }
+	| { kind: "apple_mail_reply_draft"; id: string; draftId: string; subject: string; saved: true }
 	| { kind: "apple_mail_update"; id: string; field: "read" | "flagged"; value: boolean }
 	| { kind: "apple_reminders_list"; reminders: AppleReminderSummary[]; more: boolean }
 	| {

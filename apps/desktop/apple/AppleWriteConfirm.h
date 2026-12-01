@@ -8,7 +8,7 @@
 
 typedef bool (*YonderAppleWriteAllowed)(void *);
 
-#ifdef YONDER_APPLE_ACTION_FIXTURE
+#if defined(YONDER_APPLE_ACTION_FIXTURE) && !defined(YONDER_APPLE_ACTION_UI_FIXTURE)
 void YonderConfirmWrite(NSString *title, NSString *preview, void (^complete)(BOOL));
 #else
 static inline void YonderConfirmWrite(NSString *title, NSString *preview, void (^complete)(BOOL)) {

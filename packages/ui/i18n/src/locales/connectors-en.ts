@@ -257,8 +257,8 @@ export const connectorMessagesEn = {
 		description: "Find inbox messages by subject or sender and read them.",
 	},
 	appleMailWrite: {
-		name: "Mark Apple Mail",
-		description: "Change the read state or flag after confirmation on the Mac.",
+		name: "Process Apple Mail",
+		description: "Mark messages or save a reply draft after confirmation on the Mac.",
 	},
 	appleMusic: {
 		name: "Apple Music",
