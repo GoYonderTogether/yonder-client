@@ -123,15 +123,9 @@
 	background: var(--color-bg-chrome);
 }
 .attachment-image-area img {
-	max-width: 100%;
-	max-height: 100%;
-	object-fit: contain;
-	will-change: transform;
-}
-/* Odd quarter turns exchange the space available to the image's intrinsic width and height. */
-.attachment-image-area img[data-sideways] {
-	max-width: 100cqh;
-	max-height: 100cqw;
+	max-width: none;
+	height: auto;
+	flex: none;
 }
 .attachment-document-scroll {
 	flex: 1;

@@ -19,6 +19,7 @@ export function ImagePreview({
 	const t = usePreviewTranslation();
 	const area = useRef<HTMLButtonElement>(null);
 	const [display, setDisplay] = useState<Blob>();
+	const [imageSize, setImageSize] = useState<{ url: string; width: number; height: number }>();
 	const [error, setError] = useState(false);
 	const [quarterTurns, setQuarterTurns] = useState(0);
 	const [scale, setScale] = useState(1);
@@ -26,6 +27,14 @@ export function ImagePreview({
 	const points = useRef(new Map<number, { x: number; y: number }>());
 	const gesture = useRef({ distance: 0, scale: 1, x: 0, y: 0, moved: false, blank: false });
 	const url = useObjectUrl(display);
+	const sideways = quarterTurns % 2 === 1;
+	const availableWidth = sideways ? "100cqh" : "100cqw";
+	const availableHeight = sideways ? "100cqw" : "100cqh";
+	// Size the image before translating or rotating it so zoom is painted at the requested resolution.
+	const width =
+		imageSize && imageSize.url === url
+			? `calc(min(${imageSize.width}px, ${availableWidth}, ${availableHeight} * ${imageSize.width / imageSize.height}) * ${scale})`
+			: 0;
 	const zoom = (value: number) => setScale(Math.max(0.25, Math.min(8, value)));
 	function reset() {
 		setScale(1);
@@ -167,9 +176,12 @@ export function ImagePreview({
 						src={url}
 						alt={file.name}
 						draggable={false}
-						data-sideways={quarterTurns % 2 === 1 || undefined}
+						onLoad={({ currentTarget: image }) =>
+							setImageSize({ url, width: image.naturalWidth, height: image.naturalHeight })
+						}
 						style={{
-							transform: `translate(${offset.x}px,${offset.y}px) rotate(${quarterTurns * 90}deg) scale(${scale})`,
+							width,
+							transform: `translate(${offset.x}px,${offset.y}px) rotate(${quarterTurns * 90}deg)`,
 						}}
 					/>
 				) : (
