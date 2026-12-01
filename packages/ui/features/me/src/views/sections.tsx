@@ -26,6 +26,7 @@ export const ME_GROUPS = [
 		sections: [
 			{ id: "account", icon: ShieldCheck },
 			{ id: "privacy", icon: EyeOff, labelKey: "members.privacy.title" },
+			{ id: "notifications", icon: Bell, labelKey: "notifications.title" },
 		],
 	},
 	{
@@ -50,7 +51,6 @@ export const ME_GROUPS = [
 		id: "general",
 		sections: [
 			{ id: "invite", icon: Gift },
-			{ id: "notifications", icon: Bell, labelKey: "notifications.title" },
 			{ id: "general", icon: SlidersHorizontal },
 			{ id: "about", icon: Info },
 		],
