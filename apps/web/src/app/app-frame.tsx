@@ -39,7 +39,7 @@ import { FrameComposer } from "./frame-composer.tsx";
 import { MemoryList, MemoryPage, SettingsRoutePage, TaskPage, TasksList } from "./lazy-tabs.ts";
 import { MeetingPanelProvider, useRecordingCover, useRecordingInFrame } from "./meeting-recording-host.tsx";
 import { eligibleMeetingTarget, openMeetingSource } from "./meeting-recording-surface.tsx";
-import { MessageNotifications } from "./message-notifications.tsx";
+import { MessageNotifications, notificationDestination } from "./message-notifications.tsx";
 import { PresenceReporter } from "./presence-reporter.tsx";
 import { settingsPagePaths } from "./settings-navigation.ts";
 import { DetailDiscardDialog, useSideStack } from "./side-panel.tsx";
@@ -489,7 +489,8 @@ export function AppFrame() {
 							key={person?.id}
 							personId={person?.id}
 							conversationId={tab === "messages" && conversation ? conversation.id : null}
-							onOpen={(id) => tabs.go(id === primary?.id ? MAIN_BOT_PATH : `/messages/${encodeURIComponent(id)}`)}
+							isChatConversation={(id) => conversations.data?.items.some((item) => item.id === id) ?? false}
+							onOpen={(id, itemId) => tabs.go(notificationDestination(id, itemId, primary?.id))}
 						/>
 					</SidePanelProvider>
 				</MeetingPanelProvider>

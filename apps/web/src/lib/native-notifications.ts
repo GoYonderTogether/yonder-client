@@ -4,6 +4,7 @@ export interface NativeNotificationTarget {
 	notificationId: string;
 	conversationId: string;
 	messageId: string;
+	itemId?: string;
 	recipientMemberId?: string;
 }
 

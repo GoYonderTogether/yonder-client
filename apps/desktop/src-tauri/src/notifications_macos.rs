@@ -55,28 +55,24 @@ pub async fn show(title: String, body: String, target: Value) -> Result<bool, St
     }
 }
 
-fn conversation_id(target: &Value) -> Option<&str> {
-    target
-        .get("conversationId")?
-        .as_str()
-        .filter(|id| !id.is_empty())
+fn target_id<'a>(target: &'a Value, field: &str) -> Option<&'a str> {
+    target.get(field)?.as_str().filter(|id| !id.is_empty())
 }
 
 fn request_identifier(target: &Value) -> Option<String> {
-    if let Some(id) = conversation_id(target) {
+    if let Some(id) = target_id(target, "itemId") {
+        Some(format!("task:{id}"))
+    } else if let Some(id) = target_id(target, "conversationId") {
         Some(format!("conversation:{id}"))
     } else {
-        let id = target
-            .get("notificationId")?
-            .as_str()
-            .filter(|id| !id.is_empty())?;
+        let id = target_id(target, "notificationId")?;
         Some(format!("notification:{id}"))
     }
 }
 
 fn open_target(payload: &[u8]) -> Option<Value> {
     let target = serde_json::from_slice(payload).ok()?;
-    conversation_id(&target)?;
+    target_id(&target, "itemId").or_else(|| target_id(&target, "conversationId"))?;
     Some(target)
 }
 
@@ -117,5 +113,12 @@ mod tests {
             Some("notification:note-3")
         );
         assert_eq!(open_target(standalone.to_string().as_bytes()), None);
+    }
+
+    #[test]
+    fn a_task_notification_keeps_the_task_instead_of_opening_its_parent_conversation() {
+        let payload = json!({ "conversationId": "parent-chat", "itemId": "run-42" });
+        assert_eq!(request_identifier(&payload).as_deref(), Some("task:run-42"));
+        assert_eq!(open_target(payload.to_string().as_bytes()), Some(payload));
     }
 }

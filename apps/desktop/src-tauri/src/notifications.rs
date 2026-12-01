@@ -142,6 +142,10 @@ async fn show_desktop<R: Runtime>(
     body: String,
     target: Value,
 ) -> Result<bool, String> {
+    #[cfg(target_os = "macos")]
+    if apple::permission(false).await != "granted" {
+        return Ok(false);
+    }
     if app
         .webview_windows()
         .values()
@@ -151,9 +155,6 @@ async fn show_desktop<R: Runtime>(
     }
     #[cfg(target_os = "macos")]
     {
-        if apple::permission(false).await != "granted" {
-            return Ok(false);
-        }
         macos::show(title, body, target).await
     }
     #[cfg(not(target_os = "macos"))]
