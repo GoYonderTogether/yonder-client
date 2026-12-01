@@ -114,6 +114,8 @@ export type EntityAvatar =
  */
 export interface EntityProfile {
 	id: string;
+	/** The owner’s answers to timeline questions explicitly about this profile. */
+	answers?: { entryId: string; prompt: string; answer: string; answeredAt: string }[];
 	type: EntityType;
 	name: string;
 	/** The current page path (`/people/…`), or `null` when the entity has no page yet. */

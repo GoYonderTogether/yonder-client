@@ -100,6 +100,8 @@ export interface MemoryLink {
  */
 export interface MemoryQuestion {
 	id: string;
+	/** The specific profile the owner is being asked about. */
+	entityId?: string;
 	prompt: string;
 	options: { id: string; label: string }[];
 	/** What the Bot thinks the answer is, shown as its own voice under the question. */
