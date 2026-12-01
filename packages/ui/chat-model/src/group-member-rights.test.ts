@@ -1,6 +1,6 @@
 import type { Conversation, ConversationMember, Member } from "@yonder/protocol";
 import { expect, test } from "vitest";
-import { addableFor, canRemoveMember, groupMemberRights, isOwnBot } from "./group-invites.ts";
+import { addableFor, canRemoveMember, groupMemberRights, isOwnBot, ownLevelBots } from "./group-invites.ts";
 
 const person = (memberId: string): ConversationMember => ({
 	memberId,
@@ -76,4 +76,13 @@ test("a member removes only their own Bot; the owner removes anyone but themself
 	expect(canRemoveMember(g, "mem_owner", bot("bot_theirs", "Bo"))).toBe(true);
 	expect(canRemoveMember(g, "mem_owner", person("mem_owner"))).toBe(false);
 	expect(canRemoveMember(group({ closedReason: "dissolved" }), "mem_owner", bot("bot_mine"))).toBe(false);
+});
+
+test("only the viewer's own Bots with a reported level can be switched, and none in a closed group", () => {
+	const mine = { ...bot("mine"), groupLevel: "normal" as const };
+	const theirs = { ...bot("theirs", "Bo"), groupLevel: "high" as const };
+	const old = bot("old");
+	const members = [person("me"), mine, theirs, old];
+	expect(ownLevelBots({ members }).map((member) => member.memberId)).toEqual(["mine"]);
+	expect(ownLevelBots({ members, closedReason: "dissolved" })).toEqual([]);
 });

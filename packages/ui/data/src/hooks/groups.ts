@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { AddGroupMembersRequest, Conversation, TransferGroupOwnerRequest } from "@yonder/protocol";
+import type { AddGroupMembersRequest, Conversation, GroupBotLevel, TransferGroupOwnerRequest } from "@yonder/protocol";
 import { keys } from "../query/keys.ts";
 import { useApi } from "../query/provider.tsx";
 import { removeConversation, writeConversation } from "../realtime/member-cache.ts";
@@ -26,6 +26,12 @@ export function useGroupActions(conversationId: string) {
 		}),
 		setBotPayer: useMutation({
 			mutationFn: (groupBotPayer: "mentioner" | "owner") => api.updateGroup(conversationId, { groupBotPayer }),
+			onSuccess: replace,
+		}),
+		/** The Bot's owner switches how their own Bot takes part in this group. */
+		setBotLevel: useMutation({
+			mutationFn: ({ botMemberId, level }: { botMemberId: string; level: GroupBotLevel }) =>
+				api.setGroupBotLevel(conversationId, botMemberId, { level }),
 			onSuccess: replace,
 		}),
 		addMembers: useMutation({

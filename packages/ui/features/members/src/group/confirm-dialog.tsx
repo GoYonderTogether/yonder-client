@@ -11,6 +11,8 @@ export interface ConfirmDialogProps {
 	onCancel: () => void;
 	busy?: boolean | undefined;
 	error?: string | null;
+	/** Defaults to danger; an ordinary yes (turning something on) passes `primary`. */
+	tone?: "danger" | "primary";
 }
 
 /** The shell's confirmation with this app's Cancel, Close and Back words filled in. */

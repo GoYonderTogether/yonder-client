@@ -45,6 +45,15 @@ export function addableFor(
 	return rights.addOwnBots ? open.filter((member) => member.kind === "bot" && member.ownerId === viewerId) : [];
 }
 
+/**
+ * The viewer's own Bots in this group whose level the server reports, in the group's order. These
+ * are the only seats the viewer may switch between `high` and `normal`; a closed group has none.
+ */
+export function ownLevelBots(group: Pick<Conversation, "members" | "closedReason">): ConversationMember[] {
+	if (group.closedReason) return [];
+	return group.members.filter((member) => isOwnBot(member) && member.groupLevel !== undefined);
+}
+
 /** Whether the viewer may take this member out: anyone for the group's owner, their own Bot for a member. */
 export function canRemoveMember(
 	group: Partial<Pick<Conversation, "ownerId" | "closedReason">>,

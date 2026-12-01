@@ -21,6 +21,12 @@ export const membersMessagesZhCN = {
 	},
 	group: {
 		botSettings: "Bot 设置",
+		myBots: "我的 Bot",
+		botHigh: "主动参与",
+		botHighSwitch: "{{name}} 主动参与",
+		botHighTitle: "让 {{name}} 主动参与这个群？",
+		botHighBody: "它会自己查看新消息，群里的请求可以用到你的私人记忆和你授权给它的设备。只有你能改回来。",
+		botHighConfirm: "开启",
 		botPayer: "Bot 回复由谁付费",
 		botPayerMentioner: "@ Bot 的人",
 		botPayerOwner: "群主",

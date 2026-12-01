@@ -1,5 +1,6 @@
-import { Input, Label, Radio, RadioGroup, Text, View } from "@tarojs/components";
+import { Input, Label, Radio, RadioGroup, Switch, Text, View } from "@tarojs/components";
 import Taro, { useRouter } from "@tarojs/taro";
+import { ownLevelBots } from "@yonder/chat-model";
 import type { Conversation, ConversationMember } from "@yonder/protocol";
 import { useState } from "react";
 import { ConversationMute } from "../../components/conversation-mute";
@@ -48,7 +49,14 @@ function MemberRow({
 	onManage?: () => void;
 	self: boolean;
 }) {
-	const role = member.role === "owner" ? t("群主", "Owner") : member.kind === "bot" ? t("Bot", "Bot") : "";
+	const role =
+		member.role === "owner"
+			? t("群主", "Owner")
+			: member.kind === "bot"
+				? member.groupLevel === "high"
+					? t("Bot · 主动参与", "Bot · Active")
+					: t("Bot", "Bot")
+				: "";
 	return (
 		<View className="mini-row">
 			<ChatAvatar
@@ -117,6 +125,30 @@ export default function Group() {
 		if (!(await confirm(dissolveCopy(locale)))) return;
 		await api.dissolveGroup(conversation.id);
 		backFrom();
+	};
+	/** Turning a Bot on asks first: the group's requests can then use the owner's private memory and devices. */
+	const setLevel = async (conversation: Conversation, bot: ConversationMember, high: boolean) => {
+		if (high) {
+			const ok = await confirm({
+				title: t(`让 ${bot.displayName} 主动参与这个群？`, `Let ${bot.displayName} take part actively in this group?`),
+				content: t(
+					"它会自己查看新消息，群里的请求可以用到你的私人记忆和你授权给它的设备。只有你能改回来。",
+					"It reads new messages on its own, and requests in the group can use your private memory and the devices you granted it. Only you can change it back.",
+				),
+				confirm: t("开启", "Turn on"),
+			});
+			if (!ok) {
+				await reload();
+				return;
+			}
+		}
+		setBusy(true);
+		try {
+			await api.setGroupBotLevel(conversation.id, bot.memberId, { level: high ? "high" : "normal" });
+		} finally {
+			setBusy(false);
+			await reload();
+		}
 	};
 	const manage = async (conversation: Conversation, member: ConversationMember) => {
 		const options: Array<"remove" | "transfer"> = [];
@@ -267,6 +299,25 @@ export default function Group() {
 					</View>
 				) : null}
 				{data && !closed ? <ConversationMute conversationId={data.id} /> : null}
+				{data && ownLevelBots(data).length ? (
+					<View className="mini-card">
+						<Text className="mini-subtitle">{t("我的 Bot", "My Bots")}</Text>
+						{ownLevelBots(data).map((bot) => {
+							const label = t(`${bot.displayName} 主动参与`, `${bot.displayName} takes part actively`);
+							return (
+								<View key={bot.memberId} className="mini-row">
+									<Text className="mini-row-main">{label}</Text>
+									<Switch
+										ariaLabel={label}
+										checked={bot.groupLevel === "high"}
+										disabled={busy}
+										onChange={(event) => void action(() => setLevel(data, bot, event.detail.value))}
+									/>
+								</View>
+							);
+						})}
+					</View>
+				) : null}
 				{data && canAdd && !closed ? (
 					<View className="mini-card">
 						<Row

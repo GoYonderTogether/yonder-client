@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { memberFailureText } from "../profile/failure.ts";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { GroupActions, GroupExit } from "./group-actions.tsx";
+import { GroupBotLevels } from "./group-bot-levels.tsx";
 import { GroupAddMembers, GroupAddMembersPage, GroupBotSettings, GroupMembersPage } from "./group-pages.tsx";
 import { GroupTitle } from "./group-title.tsx";
 import type { Translate } from "./system-events.ts";
@@ -147,6 +148,8 @@ export function GroupInfo({ conversation, personId, onOpenMember, onLeft, prefer
 			</div>
 
 			{closed ? null : preferences}
+
+			<GroupBotLevels conversation={conversation} />
 
 			{error && !confirm ? (
 				<p role="alert" className="text-caption text-[var(--color-danger)]">

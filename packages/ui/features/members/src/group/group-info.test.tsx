@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
 	actions: {
 		rename: vi.fn(),
 		setBotPayer: vi.fn(),
+		setBotLevel: vi.fn(),
 		addMembers: vi.fn(),
 		removeMember: vi.fn(),
 		leave: vi.fn(),
@@ -31,6 +32,7 @@ vi.mock("@yonder/ui-data", () => ({
 	useGroupActions: () => ({
 		rename: { mutateAsync: state.actions.rename, isPending: false },
 		setBotPayer: { mutate: state.actions.setBotPayer, isPending: false },
+		setBotLevel: { mutate: state.actions.setBotLevel, isPending: false, error: null, variables: undefined },
 		addMembers: { mutate: state.actions.addMembers, isPending: false },
 		removeMember: { mutate: state.actions.removeMember, isPending: false },
 		leave: { mutate: state.actions.leave, isPending: false },
@@ -400,4 +402,35 @@ test("a closed group offers a member nothing to add or remove", async () => {
 	expect(screen.queryByRole("button", { name: "Add my Bot" })).toBeNull();
 	await userEvent.click(screen.getByRole("button", { name: "All members" }));
 	expect(screen.queryByRole("button", { name: "Remove Scout" })).toBeNull();
+});
+
+test("the owner of a Bot in the group switches it to active only after confirming, and off at once", async () => {
+	const user = userEvent.setup();
+	show(group({ members: [owner, member, { ...bot, groupLevel: "normal" }] }));
+	const toggle = screen.getByRole("switch", { name: "Helper takes part actively" });
+	expect(toggle).not.toBeChecked();
+	await user.click(toggle);
+	expect(state.actions.setBotLevel).not.toHaveBeenCalled();
+	const dialog = screen.getByRole("dialog", { name: "Let Helper take part actively in this group?" });
+	await user.click(within(dialog).getByRole("button", { name: "Turn on" }));
+	expect(state.actions.setBotLevel).toHaveBeenCalledWith({ botMemberId: "bot_1", level: "high" }, expect.anything());
+});
+
+test("an active Bot turns back to normal without a question", async () => {
+	const user = userEvent.setup();
+	show(group({ members: [owner, member, { ...bot, groupLevel: "high" }] }));
+	await user.click(screen.getByRole("switch", { name: "Helper takes part actively" }));
+	expect(screen.queryByRole("dialog")).toBeNull();
+	expect(state.actions.setBotLevel).toHaveBeenCalledWith({ botMemberId: "bot_1", level: "normal" }, expect.anything());
+});
+
+test("someone else's Bot has no switch, and a server without levels shows none", () => {
+	const stranger = {
+		...bot,
+		memberId: "bot_2",
+		botOwner: { handle: "x", displayName: "Bo" },
+		groupLevel: "high" as const,
+	};
+	show(group({ members: [owner, member, bot, stranger] }));
+	expect(screen.queryByRole("switch", { name: /takes part actively/ })).toBeNull();
 });

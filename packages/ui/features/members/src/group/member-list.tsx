@@ -46,7 +46,11 @@ export function MemberList({
 				const self = member.memberId === personId;
 				const bot = member.kind === "bot";
 				const removable = canRemoveMember(ownerId ? { ownerId } : {}, personId, member);
-				const badge = [member.memberId === ownerId && t("members.group.owner"), self && t("members.group.you")]
+				const badge = [
+					member.memberId === ownerId && t("members.group.owner"),
+					self && t("members.group.you"),
+					member.groupLevel === "high" && t("members.group.botHigh"),
+				]
 					.filter(Boolean)
 					.join(" · ");
 				return (

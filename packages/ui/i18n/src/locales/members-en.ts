@@ -26,6 +26,13 @@ export const membersMessagesEn = {
 	},
 	group: {
 		botSettings: "Bot settings",
+		myBots: "My Bots",
+		botHigh: "Active",
+		botHighSwitch: "{{name}} takes part actively",
+		botHighTitle: "Let {{name}} take part actively in this group?",
+		botHighBody:
+			"It reads new messages on its own, and requests in the group can use your private memory and the devices you granted it. Only you can change it back.",
+		botHighConfirm: "Turn on",
 		botPayer: "Who pays for Bot replies?",
 		botPayerMentioner: "Person who mentions the Bot",
 		botPayerOwner: "Group owner",
