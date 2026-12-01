@@ -17,8 +17,7 @@ async function prepareMacPermissions(page: Page) {
 	);
 	await page.addInitScript(() => {
 		Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0)" });
-		let microphone = "default";
-		let notification = "denied";
+		const permissions = { microphone: "default", screenRecording: "off", accessibility: "off" };
 		let login = "disabled";
 		let closeBehavior = "tray";
 		let nextCallback = 0;
@@ -27,12 +26,14 @@ async function prepareMacPermissions(page: Page) {
 		const focusListeners = new Set<number>();
 		const settingsOpened: unknown[] = [];
 		const permissionCommands: string[] = [];
+		const desktopRequests: unknown[] = [];
 		Object.assign(window, {
 			settingsOpened,
 			permissionCommands,
+			desktopRequests,
 			focusListeners,
-			returnFromSystemSettings(status: string) {
-				microphone = status;
+			returnFromSystemSettings(status: Partial<typeof permissions>) {
+				Object.assign(permissions, status);
 				for (const id of focusListeners) callbacks.get(id)?.({ event: "tauri://focus", id, payload: null });
 			},
 			__TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
@@ -61,23 +62,21 @@ async function prepareMacPermissions(page: Page) {
 						case "get_desktop_refresh_token":
 							return "isolated-mac-permissions";
 						case "plugin:yonder-mac-permissions|permission_status":
-							return { microphone };
+							return { ...permissions };
+						case "plugin:yonder-mac-permissions|permission_request":
+							desktopRequests.push(args.kind);
+							return "required";
 						case "plugin:yonder-mac-permissions|open_settings":
 							settingsOpened.push(args.permission);
 							break;
 						case "plugin:yonder-mac-permissions|request_microphone":
-							microphone = "granted";
+							permissions.microphone = "granted";
 							return true;
 						case "plugin:yonder-mac-permissions|login_item_status":
 							return login;
 						case "plugin:yonder-mac-permissions|set_login_item":
 							login = args.enabled ? "enabled" : "disabled";
 							return login;
-						case "plugin:yonder-notifications|permission_status":
-							return notification;
-						case "plugin:yonder-notifications|request_permission":
-							notification = "granted";
-							return true;
 						case "get_desktop_close_behavior":
 							return closeBehavior;
 						case "set_desktop_close_behavior":
@@ -101,31 +100,46 @@ test("Mac first login reaches the app without requesting broad permissions", asy
 	);
 });
 
-test("Mac device management uses OS settings and asks for microphone access on demand", async ({ page }, info) => {
+test("Mac device management requests one permission at a time and refreshes on return", async ({ page }, info) => {
 	await prepareMacPermissions(page);
 	await page.goto("/me/devices");
 	const manage = page.getByRole("button", { name: "系统授权与环境" });
 	await expect(manage).toHaveCount(1);
 	await manage.click();
 	const modal = page.getByRole("dialog", { name: "系统授权与环境" });
-	await expect(modal.getByText(/辅助功能/)).toHaveCount(0);
+	await expect(modal.getByText("允许通过系统通知接收新消息提醒")).toHaveCount(0);
 	await expect(modal.getByText(/完全磁盘访问/)).toBeVisible();
 	await expect(modal.getByRole("button", { name: "允许麦克风" })).toBeVisible();
-	await expect(modal.getByText("未允许")).toBeVisible();
-	await modal.getByRole("button", { name: "打开系统设置", exact: true }).click();
-	await expect
-		.poll(() => page.evaluate(() => (window as unknown as { settingsOpened: unknown[] }).settingsOpened))
-		.toEqual(["notifications"]);
+	await expect(modal.getByRole("button", { name: "允许录屏" })).toBeVisible();
+	await expect(modal.getByRole("button", { name: "允许辅助功能" })).toBeVisible();
+	const requested = () => page.evaluate(() => (window as unknown as { desktopRequests: unknown[] }).desktopRequests);
+	const opened = () => page.evaluate(() => (window as unknown as { settingsOpened: unknown[] }).settingsOpened);
+	expect(await requested()).toEqual([]);
 	await page.screenshot({ path: info.outputPath("mac-permissions-dialog.png") });
+	await modal.getByRole("button", { name: "允许录屏" }).click();
+	await expect.poll(requested).toEqual(["screen-recording"]);
+	expect(await opened()).toEqual([]);
+	await expect(modal.getByText("系统权限已开启")).toHaveCount(0);
+	await modal.getByRole("button", { name: "打开系统设置", exact: true }).click();
+	await expect.poll(opened).toEqual(["screenRecording"]);
+	await modal.getByRole("button", { name: "允许辅助功能" }).click();
+	await expect.poll(requested).toEqual(["screen-recording", "accessibility"]);
 	await modal.getByRole("button", { name: "允许麦克风" }).click();
 	await expect(modal.getByText("系统权限已开启")).toHaveCount(1);
 	await expect
 		.poll(() => page.evaluate(() => (window as unknown as { focusListeners: Set<number> }).focusListeners.size))
 		.toBe(1);
-	await page.evaluate(() =>
-		(window as unknown as { returnFromSystemSettings: (status: string) => void }).returnFromSystemSettings("denied"),
-	);
-	await expect(modal.getByText("未允许")).toHaveCount(2);
+	await page.evaluate(() => {
+		(
+			window as unknown as { returnFromSystemSettings: (status: Record<string, string>) => void }
+		).returnFromSystemSettings({
+			microphone: "denied",
+			screenRecording: "granted",
+			accessibility: "granted",
+		});
+	});
+	await expect(modal.getByText("未允许")).toBeVisible();
+	await expect(modal.getByText("系统权限已开启")).toHaveCount(2);
 	await modal.getByRole("button", { name: "关闭" }).click();
 	await expect(modal).toHaveCount(0);
 });
