@@ -1,8 +1,9 @@
 import { ListGroup, ListRow, ListSwitch } from "@yonder/ui-components";
 import { useData, useNotificationPreferences, usePerson, useUpdateNotificationPreferences } from "@yonder/ui-data";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isTauri } from "../lib/keychain.ts";
+import { openMacPermissionSettings } from "../lib/mac-permissions.ts";
 import { messageSoundAvailable, messageSoundEnabled, setMessageSoundEnabled } from "../lib/message-sound.ts";
 import { isNativeIosNotifications, openIosNotificationSettings } from "../lib/native-notifications.ts";
 import {
@@ -11,15 +12,10 @@ import {
 	type NotificationPermissionState,
 	notificationPermissionState,
 } from "../lib/notification-permission.ts";
+import { isMacDesktopShell } from "../lib/platform.ts";
 import { NATIVE_NOTIFICATION_PERMISSION_CHANGED } from "./native-push-registration.tsx";
 
-/**
- * 「我 › 通用 › 消息通知」 (`yonder/docs/notifications.md` 第二节、第三节).
- *
- * Two things live here: whether this installation may be alerted at all (a system permission, which
- * the person can only grant from a prompt this screen triggers), and how much of a message an alert
- * may show (the account's own setting, applied by the server when it builds the push).
- */
+/** 「我 › 消息通知」 manages device delivery and the account's message preview preference. */
 export function NotificationSettings() {
 	const { t } = useTranslation();
 	const { api, storage } = useData();
@@ -30,20 +26,46 @@ export function NotificationSettings() {
 	const [state, setState] = useState<NotificationPermissionState | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [failed, setFailed] = useState(false);
+	const ios = isNativeIosNotifications();
+	const mac = !ios && isMacDesktopShell();
+	const revision = useRef(0);
 	const refresh = useCallback(() => {
-		void notificationPermissionState()
-			.then(setState)
-			.catch(() => setState("unsupported"));
+		const current = ++revision.current;
+		void notificationPermissionState().then(
+			(result) => {
+				if (current !== revision.current) return;
+				setState(result);
+				setFailed(false);
+			},
+			() => {
+				if (current !== revision.current) return;
+				setState((previous) => previous ?? "default");
+				setFailed(true);
+			},
+		);
 	}, []);
 	useEffect(() => {
 		refresh();
 		window.addEventListener("focus", refresh);
 		document.addEventListener("visibilitychange", refresh);
+		let active = true;
+		const nativeFocus = mac
+			? import("@tauri-apps/api/window")
+					.then(({ getCurrentWindow }) =>
+						getCurrentWindow().listen("tauri://focus", () => {
+							if (active) refresh();
+						}),
+					)
+					.catch(() => undefined)
+			: undefined;
 		return () => {
+			active = false;
+			revision.current++;
 			window.removeEventListener("focus", refresh);
 			document.removeEventListener("visibilitychange", refresh);
+			void nativeFocus?.then((unlisten) => unlisten?.()).catch(() => undefined);
 		};
-	}, [refresh]);
+	}, [mac, refresh]);
 
 	const content = update.isPending ? (update.variables?.content ?? preferences?.content) : preferences?.content;
 
@@ -54,6 +76,7 @@ export function NotificationSettings() {
 		try {
 			const result = await enableNotifications(() => api.pushKey().then((key) => key.publicKey));
 			if (result.registration) await api.registerPushToken(result.registration);
+			revision.current++;
 			setState(result.state);
 			window.dispatchEvent(new Event(NATIVE_NOTIFICATION_PERMISSION_CHANGED));
 		} catch {
@@ -82,7 +105,8 @@ export function NotificationSettings() {
 		setBusy(true);
 		setFailed(false);
 		try {
-			setFailed(!(await openIosNotificationSettings()));
+			if (mac) await openMacPermissionSettings("notifications");
+			else setFailed(!(await openIosNotificationSettings()));
 		} catch {
 			setFailed(true);
 		} finally {
@@ -92,20 +116,23 @@ export function NotificationSettings() {
 
 	if (!personId) return null;
 	const on = state === "granted";
-	const useIosSettings = isNativeIosNotifications() && (on || state === "denied");
+	const useSystemSettings = (ios || mac) && (on || state === "denied");
+	const showAction = mac || useSystemSettings;
+	const systemSettingsLabel = mac ? "notifications.systemSettings" : "messages.openNotificationSettings";
+	const systemStatus = on ? "notifications.allowed" : "notifications.denied";
+	const actionDescription = useSystemSettings ? systemStatus : "notifications.enableDescription";
 	return (
 		<div className="flex flex-col gap-[var(--spacing-3)]">
-			<ListGroup
-				title={t("notifications.title")}
-				footer={useIosSettings && failed ? <span role="alert">{t("notifications.failed")}</span> : undefined}
-			>
-				{useIosSettings ? (
+			<ListGroup footer={showAction && failed ? <span role="alert">{t("notifications.failed")}</span> : undefined}>
+				{showAction ? (
 					<ListRow
-						title={t("messages.openNotificationSettings")}
-						subtitle={t(on ? "notifications.allowed" : "notifications.denied")}
-						chevron
-						disabled={busy}
-						onClick={() => void openSystemSettings()}
+						title={t(useSystemSettings ? systemSettingsLabel : "notifications.start")}
+						subtitle={t(state === null ? "app.loading" : actionDescription)}
+						tone={useSystemSettings ? "default" : "accent"}
+						chevron={useSystemSettings}
+						disabled={busy || state === null}
+						aria-busy={busy}
+						onClick={() => void (useSystemSettings ? openSystemSettings() : turnOn())}
 					/>
 				) : (
 					<ListSwitch

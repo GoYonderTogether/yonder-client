@@ -91,6 +91,15 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 	);
 	const connectDevice = useConnectDevice(section === "connectors" ? "connectors" : "devices", props.onOpen);
 	if (!isMeSection(section)) return <NotFoundPage />;
+	if (section === "notifications") {
+		return page ? (
+			<NotFoundPage />
+		) : (
+			<SettingsPage title={t("notifications.title")}>
+				<NotificationSettings />
+			</SettingsPage>
+		);
+	}
 	if ((section === "devices" || section === "connectors") && page === "connect" && !leaf) {
 		return (
 			<SettingsPage title={t("me.devices.add")}>
@@ -172,7 +181,6 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 				aboutUpdate={<UpdateControls />}
 				generalExtra={
 					<>
-						<NotificationSettings />
 						<DesktopCloseBehavior />
 						<DesktopBotMcpSetting />
 						<InternalErrorConsent />

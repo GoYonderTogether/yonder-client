@@ -1,4 +1,5 @@
 import {
+	Bell,
 	BookOpen,
 	Bot,
 	Boxes,
@@ -49,6 +50,7 @@ export const ME_GROUPS = [
 		id: "general",
 		sections: [
 			{ id: "invite", icon: Gift },
+			{ id: "notifications", icon: Bell, labelKey: "notifications.title" },
 			{ id: "general", icon: SlidersHorizontal },
 			{ id: "about", icon: Info },
 		],
