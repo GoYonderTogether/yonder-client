@@ -48,6 +48,7 @@ export function GoalsTab() {
 		side.open({
 			key: `goal:${goal.id}`,
 			title: goal.title,
+			fillWorkspace: true,
 			icon: <Target size={ICON_SIZE.sm} aria-hidden="true" />,
 			content: <GoalPanel goalId={goal.id} />,
 		});
@@ -55,6 +56,7 @@ export function GoalsTab() {
 		side.open({
 			key: `schedule:${plan.id}`,
 			title: plan.title,
+			fillWorkspace: true,
 			icon: <CalendarClock size={ICON_SIZE.sm} aria-hidden="true" />,
 			content: <SchedulePanel scheduleId={plan.id} />,
 		});

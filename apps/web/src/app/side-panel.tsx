@@ -59,7 +59,7 @@ export function useSideStack({
 	contacts: readonly Member[] | undefined;
 	/** Whether an open recording panel covers the chat (below 960 px) or shares the window. */
 	recordingCover: boolean;
-	onBotDeleted: (chatId: string | undefined) => void;
+	onBotDeleted: (chatId: string | undefined) => boolean;
 	onLeftGroup: (conversationId: string) => void;
 }) {
 	const { t } = useTranslation();
@@ -162,8 +162,9 @@ export function useSideStack({
 									preferences={peer?.memberId === bot.id ? preferences : undefined}
 									onOpenPage={openBotPage}
 									onDeleted={(chatId) => {
-										layers.remove([tab]);
-										onBotDeleted(chatId);
+										const leftContacts = onBotDeleted(chatId);
+										// Leaving Contacts also closes the phone detail route.
+										layers.remove([tab], !leftContacts);
 									}}
 								/>
 							),

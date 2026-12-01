@@ -23,6 +23,8 @@ export interface SidePage {
 	 * other pages leave it out and share the workspace when there is room.
 	 */
 	cover?: boolean;
+	/** On wide desktop layouts, use the whole space beside the list. */
+	fillWorkspace?: boolean;
 	content: ReactNode;
 }
 

@@ -52,6 +52,7 @@ export const ROUTES: readonly RouteEntry[] = [
 	{ path: "/memory/files/:path", layer: "detail", tab: "memory" },
 	{ path: "/contacts", layer: "tab", tab: "contacts" },
 	{ path: "/contacts/profile/:handle", layer: "detail", tab: "contacts" },
+	{ path: "/contacts/requests/:requestId", layer: "detail", tab: "contacts" },
 	{ path: "/me", layer: "detail" },
 	{ path: "/me/:section", layer: "detail" },
 	{ path: "/me/:section/:page", layer: "detail" },
@@ -71,9 +72,11 @@ export function locate(pathname: string): { tab: TabId | null; detail: string[] 
 	const [first, ...rest] = pathname.split("/").filter(Boolean);
 	if (!first || (first !== "me" && !isTab(first))) return null;
 	if (first === "contacts" && rest.length) {
-		const [profile, handle] = rest;
-		if (profile !== "profile" || !handle || rest.length !== 2) return null;
-		return { tab: "contacts", detail: [decodeURIComponent(handle)] };
+		const [section, id] = rest;
+		if (!id || rest.length !== 2) return null;
+		if (section === "profile") return { tab: "contacts", detail: [decodeURIComponent(id)] };
+		if (section === "requests") return { tab: "contacts", detail: [section, decodeURIComponent(id)] };
+		return null;
 	}
 	return { tab: first === "me" ? null : first, detail: rest.map(decodeURIComponent) };
 }

@@ -3,6 +3,7 @@ import type { FriendRequest } from "@yonder/protocol";
 import { keys } from "../query/keys.ts";
 import { useApi } from "../query/provider.tsx";
 import { mergeFriendRequestList, writeFriendRequest } from "../realtime/friend-request-cache.ts";
+import { writeConversation } from "../realtime/member-cache.ts";
 export function useFriendRequests() {
 	const api = useApi();
 	const client = useQueryClient();
@@ -16,6 +17,12 @@ export function useFriendRequest(id: string) {
 	const client = useQueryClient();
 	return useQuery({
 		queryKey: keys.friendRequests.detail(id),
+		placeholderData: () => {
+			const request = client
+				.getQueryData<{ items: FriendRequest[] }>(keys.friendRequests.list())
+				?.items.find((item) => item.id === id);
+			return request ? { request } : undefined;
+		},
 		queryFn: async () => {
 			const next = await api.friendRequest(id);
 			const current = client.getQueryData<{ request: FriendRequest }>(keys.friendRequests.detail(id));
@@ -33,9 +40,9 @@ export function useFriendRequestActions() {
 		}),
 		accept: useMutation({
 			mutationFn: (id: string) => api.acceptFriendRequest(id),
-			onSuccess: ({ request }) => {
+			onSuccess: ({ request, conversation }) => {
+				writeConversation(client, conversation);
 				writeFriendRequest(client, request);
-				void client.invalidateQueries({ queryKey: keys.conversations.all() });
 			},
 		}),
 	};

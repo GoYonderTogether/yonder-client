@@ -18,6 +18,7 @@ export function ChatActions({ onOpen, onOpenMeetings }: { onOpen: (id: string) =
 	const [action, setAction] = useState<ChatAction | null>(null);
 	const [open, setOpen] = useState(false);
 	const [query, setQuery] = useState("");
+	const [selectedRequest, setSelectedRequest] = useState<string | null>(null);
 	const [windowError, setWindowError] = useState(false);
 	const contactPosition = useRef<ContactPosition | null>(null);
 
@@ -54,7 +55,7 @@ export function ChatActions({ onOpen, onOpenMeetings }: { onOpen: (id: string) =
 				<Overlay
 					open={open}
 					closeLabel={t("app.close")}
-					onClose={close}
+					onClose={selectedRequest ? () => setSelectedRequest(null) : close}
 					title={t(`chatActions.${action}`)}
 					mode={mode}
 					{...(action === "createGroup" ? { size: "wide" } : {})}
@@ -64,6 +65,12 @@ export function ChatActions({ onOpen, onOpenMeetings }: { onOpen: (id: string) =
 						<ContactsDialogList
 							overlay={{ position: contactPosition, close, reopen: () => setOpen(true) }}
 							onOpenGroup={created}
+							selectedRequest={selectedRequest}
+							onSelectRequest={setSelectedRequest}
+							onOpenRequestChat={(id) => {
+								setSelectedRequest(null);
+								created(id);
+							}}
 							onOpen={(handle) => {
 								close();
 								navigate(`/@${encodeURIComponent(handle)}`);

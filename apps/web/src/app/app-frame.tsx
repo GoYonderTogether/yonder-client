@@ -1,5 +1,6 @@
 import { InviteRailButton, isMeSection, MeList } from "@yonder/feature-me";
 import { ClosedGroupNotice } from "@yonder/feature-members";
+import type { ServerEvent } from "@yonder/protocol";
 import { Avatar, Logo } from "@yonder/ui-components";
 import { useBot, useContacts, useConversations, useData, usePerson, useSkills } from "@yonder/ui-data";
 import type { LayoutMode, TabId } from "@yonder/ui-shell";
@@ -110,11 +111,9 @@ export function AppFrame() {
 	const navigation = usePageNavigation(tabLocation);
 	useContactAdded(navigation);
 	const messageSelection = tab === "messages" ? selection : null;
-	const contactConversation = directConversationFor(
-		tab === "contacts" ? selection : null,
-		contacts.data?.items,
-		conversations.data?.items,
-	);
+	const requestId = tab === "contacts" && openedDetail === "requests" ? subSelection : null;
+	const contactHandle = tab === "contacts" && !requestId ? selection : null;
+	const contactConversation = directConversationFor(contactHandle, contacts.data?.items, conversations.data?.items);
 	const conversation =
 		tab === "contacts"
 			? contactConversation
@@ -153,20 +152,25 @@ export function AppFrame() {
 		isDirty,
 		dialog: discardDialog,
 	} = useModelDirtyGuard(layoutMode ?? "mobile", desktop, layers);
-	/** A deleted Bot's chat leaves the list over the socket; if it is on screen, go back to the list (17 3.1). */
-	const removedConversation = useEffectEvent((conversationId: string) => {
+	const removedConversation = (conversationId: string | undefined) => {
+		if (!conversationId) return false;
 		layers.removeConversation(conversationId);
-		const open = locate(navigation.current());
-		if (open?.tab !== "messages") return;
-		if ([...open.detail].includes(conversationId)) navigation.back("/messages");
+		const current = navigation.current();
+		const open = locate(current);
+		const inContacts = !meOpen && current === location.pathname && contactConversation?.id === conversationId;
+		if (inContacts) (desktop ? navigation.replace : navigation.back)("/contacts");
+		if (open?.tab === "messages" && open.detail.includes(conversationId)) navigation.back("/messages");
+		return inContacts;
+	};
+	const handleRemoval = useEffectEvent((event: ServerEvent) => {
+		if (event.type === "conversation.removed") removedConversation(event.conversationId);
+		if (
+			event.type === "member.removed" &&
+			contactConversation?.members.some((peer) => peer.memberId === event.memberId)
+		)
+			removedConversation(contactConversation.id);
 	});
-	useEffect(
-		() =>
-			realtime.subscribeEvents((event) => {
-				if (event.type === "conversation.removed") removedConversation(event.conversationId);
-			}),
-		[realtime],
-	);
+	useEffect(() => realtime.subscribeEvents((event) => handleRemoval(event)), [realtime]);
 	const recordingCover = useRecordingCover();
 	const { side, openMember, botSettings } = useSideStack({
 		layers,
@@ -177,9 +181,7 @@ export function AppFrame() {
 		defaultBot: bot,
 		contacts: contacts.data?.items,
 		recordingCover,
-		onBotDeleted: (chatId) => {
-			if (chatId) removedConversation(chatId);
-		},
+		onBotDeleted: removedConversation,
 		onLeftGroup: (id) => {
 			if (conversation?.id === id) navigation.back("/messages");
 		},
@@ -216,7 +218,7 @@ export function AppFrame() {
 		onSendMessage: (text) => chat.sendText(text),
 	});
 	const back = useFrameBack({ navigation, tabs, tab, tabLocation, splitMe, search: location.search });
-	const contactScreens = useContactScreens(tab === "contacts" ? selection : null, contacts.data?.items, navigation);
+	const contactScreens = useContactScreens(contactHandle, requestId, contacts.data?.items, navigation);
 	const { list, content } = base ? screensFor() : { list: null, content: <NotFoundPage /> };
 	const me = meOpen
 		? {
@@ -244,9 +246,7 @@ export function AppFrame() {
 				onOpen={navigation.open}
 				onBack={navigation.back}
 				onBotDirtyChange={setBotDirty}
-				onBotDeleted={(chatId) => {
-					if (chatId) removedConversation(chatId);
-				}}
+				onBotDeleted={removedConversation}
 				legacy={{
 					localFiles,
 					onModelDirtyChange: (dirty) => {
@@ -383,13 +383,13 @@ export function AppFrame() {
 		memory: t("nav.memory"),
 		contacts: t("chatActions.contacts"),
 	};
+	const showChatDock = tab === "messages" || Boolean(contactConversation) || (tab === "memory" && memoryTimeline);
 	const dock = taskSelection ? (
 		composer
-	) : tab === "tasks" ||
-		(tab !== "messages" && !memoryTimeline && !contactConversation) ||
+	) : !showChatDock ||
 		visitsRoute ||
 		watchingVisit ||
-		conversation?.kind === "system" ? null : conversation?.closedReason && conversation ? (
+		conversation?.kind === "system" ? null : conversation?.closedReason ? (
 		<ClosedGroupNotice conversation={conversation} />
 	) : (
 		composer

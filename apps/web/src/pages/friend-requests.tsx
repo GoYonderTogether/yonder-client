@@ -1,0 +1,206 @@
+import type { FriendRequest } from "@yonder/protocol";
+import { Avatar, Button, EmptyState, ListGroup, ListRow, LoadingRow } from "@yonder/ui-components";
+import {
+	ApiError,
+	useContactActions,
+	useContacts,
+	useConversations,
+	useFriendRequest,
+	useFriendRequestActions,
+	useFriendRequests,
+	usePerson,
+} from "@yonder/ui-data";
+import { CircleAlert, UserRoundPlus } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { haptic } from "../lib/haptics.ts";
+
+function requestPeer(request: FriendRequest, personId: string | undefined) {
+	return request.recipient.id === personId ? request.sender : request.recipient;
+}
+
+export function FriendRequestRows({
+	selected,
+	onSelect,
+	showEmpty,
+}: {
+	selected: string | null;
+	onSelect: (id: string) => void;
+	showEmpty: boolean;
+}) {
+	const { t } = useTranslation();
+	const personId = usePerson()?.id;
+	const requests = useFriendRequests();
+	const items = requests.data?.items ?? [];
+	if (!items.length) return showEmpty ? <FriendRequestsOverview /> : null;
+	return (
+		<ListGroup>
+			{items
+				.toSorted((a, b) => Number(a.status === "accepted") - Number(b.status === "accepted"))
+				.map((request) => {
+					const peer = requestPeer(request, personId);
+					const status =
+						request.status === "accepted" ? "accepted" : request.recipient.id === personId ? "needsAccept" : "waiting";
+					return (
+						<ListRow
+							key={request.id}
+							title={peer.displayName}
+							leading={<Avatar name={peer.displayName} src={peer.avatarUrl} kind={peer.kind} size={40} />}
+							trailing={<span className="text-caption">{t(`friendRequests.${status}`)}</span>}
+							selected={selected === request.id}
+							onClick={() => {
+								if (selected !== request.id) haptic("selection");
+								onSelect(request.id);
+							}}
+						/>
+					);
+				})}
+		</ListGroup>
+	);
+}
+
+export function FriendRequestsOverview() {
+	const { t } = useTranslation();
+	const requests = useFriendRequests();
+	if (requests.isPending) return <RequestLoading />;
+	if (requests.isError)
+		return <RequestLoadError title={t("friendRequests.loadListFailed")} retry={() => void requests.refetch()} />;
+	return (
+		<EmptyState
+			icon={<UserRoundPlus size={24} />}
+			title={t(requests.data?.items.length ? "friendRequests.select" : "friendRequests.empty")}
+		/>
+	);
+}
+
+function RequestLoading() {
+	const { t } = useTranslation();
+	return <LoadingRow label={t("app.loading")} />;
+}
+
+function RequestLoadError({ title, retry }: { title: string; retry?: () => void }) {
+	const { t } = useTranslation();
+	return (
+		<EmptyState
+			icon={<CircleAlert size={24} />}
+			title={title}
+			action={
+				retry ? (
+					<Button variant="primary" onClick={retry}>
+						{t("app.retry")}
+					</Button>
+				) : undefined
+			}
+		/>
+	);
+}
+
+export function FriendRequestDetail({ id, onOpenChat }: { id: string; onOpenChat: (conversationId: string) => void }) {
+	const { t } = useTranslation();
+	const request = useFriendRequest(id);
+	const personId = usePerson()?.id;
+	const { accept } = useFriendRequestActions();
+	if (request.isPending) return <RequestLoading />;
+	if (request.error instanceof ApiError && request.error.status === 404)
+		return <RequestLoadError title={t("friendRequests.unavailable")} />;
+	if (request.isError || !request.data)
+		return <RequestLoadError title={t("friendRequests.loadDetailFailed")} retry={() => void request.refetch()} />;
+
+	const item = request.data.request;
+	const peer = requestPeer(item, personId);
+	const accepted = item.status === "accepted";
+	const incoming = item.recipient.id === personId;
+	return (
+		<section className="flex w-full flex-col items-center gap-[var(--spacing-2)] px-[var(--spacing-4)] py-[var(--spacing-6)] text-center">
+			<Avatar name={peer.displayName} src={peer.avatarUrl} kind={peer.kind} size={80} />
+			<h2 className="max-w-full break-words text-h2 font-semibold">{peer.displayName}</h2>
+			{accepted ? (
+				<AcceptedFriend peerId={peer.id} onOpenChat={onOpenChat} />
+			) : (
+				<>
+					<RequestStatus>{t(incoming ? "friendRequests.incoming" : "friendRequests.outgoing")}</RequestStatus>
+					{incoming ? (
+						<>
+							{accept.isError ? <RequestError>{t("friendRequests.acceptFailed")}</RequestError> : null}
+							<Button
+								variant="primary"
+								className="mt-[var(--spacing-2)]"
+								loading={accept.isPending}
+								disabled={accept.isPending}
+								onClick={() => {
+									haptic("light");
+									accept.mutate(id);
+								}}
+							>
+								{t(
+									accept.isPending
+										? "friendRequests.accepting"
+										: accept.isError
+											? "app.retry"
+											: "friendRequests.accept",
+								)}
+							</Button>
+						</>
+					) : null}
+				</>
+			)}
+		</section>
+	);
+}
+
+function RequestStatus({ children }: { children: string }) {
+	return (
+		<p className="text-caption text-[var(--color-text-secondary)]" role="status">
+			{children}
+		</p>
+	);
+}
+
+function RequestError({ children }: { children: string }) {
+	return (
+		<p className="text-caption text-[var(--color-danger)]" role="alert">
+			{children}
+		</p>
+	);
+}
+
+function AcceptedFriend({ peerId, onOpenChat }: { peerId: string; onOpenChat: (conversationId: string) => void }) {
+	const { t } = useTranslation();
+	const contacts = useContacts();
+	const conversations = useConversations();
+	const { addContact } = useContactActions();
+	const contact = contacts.data?.items.find((item) => item.id === peerId);
+	const conversation = conversations.data?.items.find(
+		(item) => item.kind === "direct" && !item.visit && item.members.some((peer) => peer.memberId === peerId),
+	);
+	if (!contact && contacts.isFetching) return <RequestLoading />;
+	if (!contact && contacts.isError)
+		return (
+			<>
+				<RequestError>{t("friendRequests.openChatFailed")}</RequestError>
+				<Button variant="primary" onClick={() => void contacts.refetch()}>
+					{t("app.retry")}
+				</Button>
+			</>
+		);
+	if (!contact || conversation?.closedReason)
+		return <RequestStatus>{t("friendRequests.chatUnavailable")}</RequestStatus>;
+	return (
+		<>
+			<RequestStatus>{t("friendRequests.becameFriends")}</RequestStatus>
+			{addContact.isError ? <RequestError>{t("friendRequests.openChatFailed")}</RequestError> : null}
+			<Button
+				variant="primary"
+				className="mt-[var(--spacing-2)]"
+				loading={addContact.isPending}
+				disabled={addContact.isPending}
+				onClick={() => {
+					haptic("light");
+					if (conversation) onOpenChat(conversation.id);
+					else addContact.mutate(contact.id, { onSuccess: ({ conversation }) => onOpenChat(conversation.id) });
+				}}
+			>
+				{t(addContact.isError ? "app.retry" : "friendRequests.goChat")}
+			</Button>
+		</>
+	);
+}

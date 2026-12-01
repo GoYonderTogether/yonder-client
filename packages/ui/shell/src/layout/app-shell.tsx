@@ -134,15 +134,25 @@ function AppShellBody({
 	const sideOpen = Boolean(side?.expanded);
 	const inlineSide = desktop && pane.available >= DETAIL_MIN + WORKSPACE_MIN && (!meOpen || wide);
 	const sideCover = sideOpen && !inlineSide;
+	const fillWorkspace =
+		wide &&
+		inlineSide &&
+		sideOpen &&
+		!meOpen &&
+		Boolean(list) &&
+		Boolean(side?.tabs.find((item) => item.key === side.active)?.pages[0]?.fillWorkspace);
+	const splitSide = inlineSide && !fillWorkspace;
+	const listLimit = fillWorkspace ? pane.available - WORKSPACE_MIN : pane.available;
+	const listWidth = Math.min(pane.width, listLimit);
 	const [preferredSideWidth, setSideWidth] = useState(DETAIL_WIDTH);
 	const [sideDragging, setSideDragging] = useState(false);
 	const [showFoldedList, setShowFoldedList] = useState(false);
 	const sideWidth = Math.min(preferredSideWidth, pane.available - WORKSPACE_MIN);
-	const foldedList = wide && sideOpen && inlineSide && pane.available - sideWidth - pane.width < WORKSPACE_MIN;
+	const foldedList = wide && sideOpen && splitSide && pane.available - sideWidth - pane.width < WORKSPACE_MIN;
 	const listCollapsed = wide && pane.collapsed && !(inlineSide && sideOpen);
-	const statusStartInset = wide && list && !foldedList && !listCollapsed ? pane.width : 0;
-	const statusWidth = pane.available - statusStartInset - (sideOpen && inlineSide ? sideWidth : 0);
-	const statusInHeader = wide && statusWidth >= FLOATING_STATUS_HEADER_MIN;
+	const statusStartInset = wide && list && !foldedList && !listCollapsed ? listWidth : 0;
+	const statusWidth = pane.available - statusStartInset - (sideOpen && splitSide ? sideWidth : 0);
+	const statusInHeader = wide && !fillWorkspace && statusWidth >= FLOATING_STATUS_HEADER_MIN;
 	// A capsule above the composer reserves space for the newest message and jump-to-latest button.
 	const floatingLayer = useChromeSize("--floating-status-height", !statusInHeader, undefined, true);
 	const desktopSettingsOpen = desktop && meOpen && Boolean(me);
@@ -295,8 +305,8 @@ function AppShellBody({
 						/>
 					</div>
 				) : null}
-				<div ref={pane.panes} className="flex min-h-0 min-w-0 flex-1">
-					<div className="relative flex min-w-0 flex-1">
+				<div ref={pane.panes} className={cn("flex min-h-0 min-w-0 flex-1", fillWorkspace && "relative")}>
+					<div className={fillWorkspace ? "contents" : "relative flex min-w-0 flex-1"}>
 						{list ? (
 							<aside
 								inert={meOpen || covering || sideCover}
@@ -311,17 +321,17 @@ function AppShellBody({
 											? "!absolute inset-y-0 start-0 z-20 bg-[var(--color-bg-page)] shadow-[var(--shadow-lg)]"
 											: "hidden"),
 								)}
-								style={{ width: wide && !listCollapsed ? pane.width : "100%" }}
+								style={{ width: wide && !listCollapsed ? listWidth : "100%" }}
 							>
 								<ShellProvider value={listChrome}>{list}</ShellProvider>
 								{wide && !foldedList ? (
 									<PaneSplitter
-										width={pane.width}
+										width={listWidth}
 										min={LIST_PANE_MIN}
-										max={pane.available}
+										max={listLimit}
 										onResize={pane.resize}
 										onDragChange={pane.setDragging}
-										onReset={() => pane.resize(pane.available / 2)}
+										onReset={() => pane.resize(Math.min(pane.available / 2, listLimit))}
 										label={labels.resizeList}
 									/>
 								) : null}
@@ -333,11 +343,11 @@ function AppShellBody({
 							open={detailOpen || !list}
 							inline={wide || mainBotOpen}
 							instantBack={phone}
-							active={!meOpen && !sideCover && (wide ? !listCollapsed : detailOpen || !list)}
+							active={!meOpen && !sideCover && (wide ? !listCollapsed && !fillWorkspace : detailOpen || !list)}
 							layerKey="detail"
 							onBack={onBack}
 							label={backLabel}
-							className={cn("z-10", listCollapsed && "hidden", !phone && workspaceCardInset)}
+							className={cn("z-10", (listCollapsed || fillWorkspace) && "hidden", !phone && workspaceCardInset)}
 						>
 							<main
 								data-work-views-area="content"
@@ -398,11 +408,12 @@ function AppShellBody({
 										: "absolute inset-0 z-40 flex"
 									: "contents",
 								desktop && !sideOpen && !inlineSide && "hidden",
-								inlineSide && !sideDragging && "motion-safe:transition-[width] duration-[var(--duration-fast)]",
+								fillWorkspace && "min-w-0 flex-1",
+								splitSide && !sideDragging && "motion-safe:transition-[width] duration-[var(--duration-fast)]",
 							)}
-							style={inlineSide ? { width: sideOpen ? sideWidth : 0 } : undefined}
+							style={splitSide ? { width: sideOpen ? sideWidth : 0 } : undefined}
 						>
-							{inlineSide && sideOpen ? (
+							{splitSide && sideOpen ? (
 								<PaneSplitter
 									width={sideWidth}
 									min={DETAIL_MIN}
@@ -416,8 +427,8 @@ function AppShellBody({
 							) : null}
 							<div className={desktop ? "flex min-w-0 flex-1 overflow-hidden" : "contents"}>
 								<div
-									className={desktop ? cn("flex shrink-0", !inlineSide && "w-full", workspaceCardInset) : "contents"}
-									style={inlineSide ? { width: sideWidth } : undefined}
+									className={desktop ? cn("flex shrink-0", !splitSide && "w-full", workspaceCardInset) : "contents"}
+									style={splitSide ? { width: sideWidth } : undefined}
 								>
 									<SideLayers
 										side={{
