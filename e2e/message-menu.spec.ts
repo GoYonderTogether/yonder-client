@@ -81,7 +81,7 @@ test("both sides show one avatar per sender run, and a long bubble wraps inside 
 	expect(new Set(geometry.radii).size).toBe(1);
 });
 
-test("the name, avatar and Bot tag open the profile or the owner's Bot settings", async ({ page }) => {
+test("the name, avatar and Bot tag open the profile or Bot status", async ({ page }) => {
 	const { run } = await openGroup(page);
 	const other = run(member.memberId);
 	const menuTarget = other.locator("[data-message-avatar-button]");
@@ -98,13 +98,15 @@ test("the name, avatar and Bot tag open the profile or the owner's Bot settings"
 	const botRun = run(bot.id);
 	await expect(botRun.locator("[data-message-avatar-button] [data-bot-label]")).toBeVisible();
 	await botRun.locator("[data-bot-label]").click();
-	const settings = desktopProfile(page);
-	await expect(settings.getByRole("tab", { name: bot.displayName })).toHaveAttribute("aria-selected", "true");
-	await expect(settings.getByRole("button", { name: /^基本资料/ })).toBeVisible();
-	await settings.getByRole("button", { name: "关闭全部", exact: true }).click();
+	const status = desktopProfile(page);
+	const statusTab = status.getByRole("tab", { name: "Bot 状态", exact: true });
+	await expect(statusTab).toHaveAttribute("aria-selected", "true");
+	await status.getByRole("button", { name: "关闭全部", exact: true }).click();
 	await botRun.locator("[data-message-sender-avatar]").click({ button: "right" });
 	await messageMenu(page).getByRole("menuitem", { name: "查看资料" }).click();
-	await expect(settings.getByRole("button", { name: /^基本资料/ })).toBeVisible();
+	await expect(statusTab).toHaveAttribute("aria-selected", "true");
+	await status.getByRole("button", { name: "Bot 设置", exact: true }).click();
+	await expect(status.getByRole("button", { name: /^基本资料/ })).toBeVisible();
 });
 
 test("right-clicking another group member's avatar offers profile and a bound @ mention", async ({ page }) => {

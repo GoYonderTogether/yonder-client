@@ -73,7 +73,6 @@ export function ConversationAgentHeader({
 			run: onOpenIdentity,
 		});
 	const { handlers } = useLongPress(rows.length ? (point) => setMenu({ ...point, items: rows }) : undefined);
-	const Identity = onOpen ? "button" : "div";
 	return (
 		<section
 			data-chat-agent-title
@@ -83,9 +82,11 @@ export function ConversationAgentHeader({
 				inline ? "min-w-0 max-w-[min(20vi,16em)]" : "px-[var(--spacing-4)]",
 			)}
 		>
-			<Identity
+			<div
 				data-chat-agent-identity={onOpen ? true : undefined}
 				{...handlers}
+				aria-haspopup={onOpen ? "menu" : undefined}
+				tabIndex={onOpen ? 0 : undefined}
 				className={
 					onOpen
 						? "flex w-fit max-w-[75%] flex-col items-center gap-[var(--spacing-1)] rounded-[var(--radius-full)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
@@ -93,14 +94,6 @@ export function ConversationAgentHeader({
 							? "flex min-w-0 max-w-full items-center gap-[var(--spacing-1)]"
 							: "contents"
 				}
-				{...(onOpen
-					? {
-							type: "button",
-							"aria-label": t("botStatus.title"),
-							"aria-haspopup": "dialog" as const,
-							onClick: () => onOpen(),
-						}
-					: {})}
 			>
 				<span data-chat-agent-avatar className="flex">
 					<Avatar
@@ -133,7 +126,7 @@ export function ConversationAgentHeader({
 						/>
 					)}
 				</span>
-			</Identity>
+			</div>
 			{menu ? <MessageMenu target={menu} onClose={() => setMenu(null)} /> : null}
 		</section>
 	);
