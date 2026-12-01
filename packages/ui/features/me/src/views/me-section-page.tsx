@@ -27,7 +27,7 @@ const SkillsSection = lazy(() =>
 );
 
 export interface MeSectionPageProps {
-	section: Exclude<MeSectionId, "bots" | "reception" | "channels"> | null;
+	section: Exclude<MeSectionId, "bots" | "reception" | "channels" | "notifications"> | null;
 	/** A page inside a section, e.g. `password` inside `account`. */
 	page: string | null;
 	onOpenPage: (page: string | null) => void;

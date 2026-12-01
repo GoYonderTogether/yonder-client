@@ -22,6 +22,10 @@ mod ios;
 #[cfg(target_os = "ios")]
 pub use ios::install_ios_delegate;
 
+#[cfg(target_os = "macos")]
+#[path = "notifications_macos.rs"]
+mod macos;
+
 #[cfg(target_os = "ios")]
 #[path = "notifications_place.rs"]
 mod place;
@@ -138,7 +142,6 @@ async fn show_desktop<R: Runtime>(
     body: String,
     target: Value,
 ) -> Result<bool, String> {
-    use tauri_plugin_notification::NotificationExt;
     #[cfg(target_os = "macos")]
     if apple::permission(false).await != "granted" {
         return Ok(false);
@@ -150,22 +153,30 @@ async fn show_desktop<R: Runtime>(
     {
         return Ok(false);
     }
-    let id = target
-        .get("conversationId")
-        .and_then(Value::as_str)
-        .map(notification_id);
-    let builder = app.notification().builder();
-    let builder = match id {
-        Some(id) => builder.id(id),
-        None => builder,
-    };
-    builder
-        .title(title)
-        .body(body)
-        .extra("yonderTarget", target)
-        .show()
-        .map(|_| true)
-        .map_err(|error| error.to_string())
+    #[cfg(target_os = "macos")]
+    {
+        macos::show(title, body, target).await
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        use tauri_plugin_notification::NotificationExt;
+        let id = target
+            .get("conversationId")
+            .and_then(Value::as_str)
+            .map(notification_id);
+        let builder = app.notification().builder();
+        let builder = match id {
+            Some(id) => builder.id(id),
+            None => builder,
+        };
+        builder
+            .title(title)
+            .body(body)
+            .extra("yonderTarget", target)
+            .show()
+            .map(|_| true)
+            .map_err(|error| error.to_string())
+    }
 }
 
 /// A stable id per conversation, so a later read can take the notification down and a newer
@@ -258,7 +269,10 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             #[cfg(target_os = "ios")]
             ios::listen(app);
 
-            #[cfg(desktop)]
+            #[cfg(target_os = "macos")]
+            macos::listen(app);
+
+            #[cfg(all(desktop, not(target_os = "macos")))]
             {
                 use tauri_plugin_notification::NotificationExt;
                 let app = app.clone();

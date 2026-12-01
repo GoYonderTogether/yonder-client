@@ -3,6 +3,7 @@
 #import <ServiceManagement/ServiceManagement.h>
 
 extern "C" bool yonder_desktop_screen_capture_allowed(void);
+extern "C" bool yonder_desktop_accessibility_trusted(void);
 
 @interface YonderPermissionGuide : NSPanel
 @property(nonatomic, strong) NSURL *settingsURL;
@@ -91,6 +92,8 @@ extern "C" bool yonder_mac_open_permissions(int permission) {
             return openSystemSettings(@"com.apple.preference.notifications");
         case 2:
             return isYonderDesktopBundle() && openSystemSettings(@"com.apple.preference.security?Privacy_ScreenCapture");
+        case 3:
+            return isYonderDesktopBundle() && openSystemSettings(@"com.apple.preference.security?Privacy_Accessibility");
         default:
             return false;
     }
@@ -128,6 +131,11 @@ extern "C" bool yonder_apple_open_resource_settings(int resource) {
 extern "C" int yonder_mac_desktop_screen_recording_status() {
     if (!isYonderDesktopBundle()) return -1;
     return yonder_desktop_screen_capture_allowed() ? 1 : 0;
+}
+
+extern "C" int yonder_mac_desktop_accessibility_status() {
+    if (!isYonderDesktopBundle()) return -1;
+    return yonder_desktop_accessibility_trusted() ? 1 : 0;
 }
 
 extern "C" int yonder_mac_microphone_status() {

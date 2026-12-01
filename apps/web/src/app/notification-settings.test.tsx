@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { NotificationSettings } from "./notification-settings.tsx";
 
 const native = vi.hoisted(() => ({
+	ios: true,
+	mac: false,
 	permission: "default" as NotificationPermission,
 	preferences: undefined as { content: "full"; version: number } | undefined,
 	request: vi.fn(async () => false),
 	openSettings: vi.fn(async () => true),
+	openMacSettings: vi.fn(async (_permission: string) => undefined),
 	unregister: vi.fn(),
 	soundAvailable: false,
 	stored: new Map<string, string>(),
@@ -33,13 +36,25 @@ vi.mock("../lib/message-sound.ts", async (original) => ({
 	messageSoundAvailable: () => native.soundAvailable,
 }));
 vi.mock("../lib/keychain.ts", () => ({ isTauri: () => true }));
+vi.mock("../lib/mac-permissions.ts", () => ({ openMacPermissionSettings: native.openMacSettings }));
+vi.mock("../lib/platform.ts", () => ({ isMacDesktopShell: () => native.mac }));
 vi.mock("../lib/native-notifications.ts", () => ({
-	isNativeIosNotifications: () => true,
-	isNativeMobileNotifications: () => true,
+	isNativeIosNotifications: () => native.ios,
+	isNativeMobileNotifications: () => native.ios,
 	nativeNotificationPermission: async () => native.permission,
 	openIosNotificationSettings: native.openSettings,
 	requestNativeNotificationPermission: native.request,
 }));
+
+beforeEach(() => {
+	vi.clearAllMocks();
+	native.ios = true;
+	native.mac = false;
+	native.permission = "default";
+	native.preferences = undefined;
+	native.soundAvailable = false;
+	native.stored.clear();
+});
 
 test("iOS requests once and uses Settings for later permission changes", async () => {
 	native.request.mockImplementationOnce(async () => {
@@ -70,7 +85,35 @@ test("iOS requests once and uses Settings for later permission changes", async (
 	expect(native.unregister).not.toHaveBeenCalled();
 });
 
+test("macOS asks directly, uses the system's answer and recovers in System Settings", async () => {
+	native.ios = false;
+	native.mac = true;
+	native.request.mockImplementationOnce(async () => {
+		native.permission = "granted";
+		return true;
+	});
+	render(<NotificationSettings />);
+	const enable = screen.getByRole<HTMLButtonElement>("button", { name: /^notifications\.start/ });
+	await waitFor(() => expect(enable.disabled).toBe(false));
+	expect(native.request).not.toHaveBeenCalled();
+	await act(async () => fireEvent.click(enable));
+	expect(native.request).toHaveBeenCalledTimes(1);
+	expect(screen.getByText("notifications.allowed")).toBeDefined();
+	expect(screen.queryByRole("switch", { name: /notifications\.enable/ })).toBeNull();
+
+	native.permission = "denied";
+	await act(async () => window.dispatchEvent(new Event("focus")));
+	expect(screen.getByText("notifications.denied")).toBeDefined();
+	const settings = screen.getByRole("button", { name: /^notifications\.systemSettings/ });
+	await act(async () => fireEvent.click(settings));
+	expect(native.openMacSettings).toHaveBeenCalledWith("notifications");
+	expect(native.request).toHaveBeenCalledTimes(1);
+	expect(native.unregister).not.toHaveBeenCalled();
+});
+
 test("a computer offers the sound switch and keeps the choice on this device", async () => {
+	native.ios = false;
+	native.mac = true;
 	native.permission = "granted";
 	native.soundAvailable = true;
 	native.stored.clear();

@@ -1,4 +1,5 @@
 import {
+	Bell,
 	BookOpen,
 	Bot,
 	Boxes,
@@ -25,6 +26,7 @@ export const ME_GROUPS = [
 		sections: [
 			{ id: "account", icon: ShieldCheck },
 			{ id: "privacy", icon: EyeOff, labelKey: "members.privacy.title" },
+			{ id: "notifications", icon: Bell, labelKey: "notifications.title" },
 		],
 	},
 	{

@@ -343,26 +343,22 @@ extern "C" {
 
 bool yonder_desktop_accessibility_trusted(void) { return AXIsProcessTrusted(); }
 
-// Raise the system's own "grant Accessibility" dialog, then report the current answer. The dialog
-// and its Allow button belong to macOS: this only makes it appear, exactly once per process, and
-// never presses anything. A false answer after this is the owner not having answered yet.
+// Ask macOS to prompt asynchronously if the process is untrusted. The result reports current trust;
+// it does not tell whether the owner has seen or answered the prompt.
 bool yonder_desktop_accessibility_request(void) {
     NSDictionary *options = @{(__bridge NSString *)kAXTrustedCheckOptionPrompt: @YES};
     return AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options);
 }
 
 bool yonder_desktop_screen_capture_allowed(void) {
-    // Never shows a prompt; the first real screenshot request is what triggers the system dialog,
-    // so this only reports whether recorder access is already granted.
+    // Preflight only reads the current grant.
     if (@available(macOS 10.15, *)) {
         return CGPreflightScreenCaptureAccess();
     }
     return true;
 }
 
-// CGRequestScreenCaptureAccess is the prompting half: the first call from a process the owner has
-// never answered for makes macOS show its screen-recording dialog (and lists the process in the
-// pane). Later calls only re-read the answer, so this is safe to call on every refusal.
+// macOS decides whether to show its screen-recording dialog when access is requested.
 bool yonder_desktop_screen_capture_request(void) {
     if (@available(macOS 10.15, *)) {
         return CGRequestScreenCaptureAccess();

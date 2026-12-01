@@ -14,15 +14,19 @@ const world = vi.hoisted(() => ({
 	mac: false,
 	connections: undefined as { items: unknown[] } | undefined,
 	microphone: "default",
+	screenRecording: "off",
+	accessibility: "off",
 	notification: "default",
 }));
 const native = vi.hoisted(() => ({
 	macStatus: vi.fn(),
 	openSettings: vi.fn(),
 	requestMicrophone: vi.fn(),
+	requestDesktop: vi.fn(),
 	openDisk: vi.fn(),
 	notificationStatus: vi.fn(),
 	requestNotification: vi.fn(),
+	listen: vi.fn(),
 }));
 
 vi.mock("@yonder/ui-data", () => ({
@@ -35,13 +39,14 @@ vi.mock("../lib/mac-permissions.ts", () => ({
 	macPermissionStatus: native.macStatus,
 	openMacPermissionSettings: native.openSettings,
 	requestMacMicrophone: native.requestMicrophone,
+	requestMacDesktopPermission: native.requestDesktop,
 	openMacDiskAccessSettings: native.openDisk,
 }));
 vi.mock("../lib/native-notifications.ts", () => ({
 	nativeNotificationPermission: native.notificationStatus,
 	requestNativeNotificationPermission: native.requestNotification,
 }));
-vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ listen: async () => () => undefined }) }));
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ listen: native.listen }) }));
 
 const device = (platform: DeviceSummary["platform"], overrides: Partial<DeviceSummary> = {}) =>
 	({ id: "dev_a", name: "This computer", platform, status: "online", current: true, ...overrides }) as DeviceSummary;
@@ -60,14 +65,21 @@ beforeEach(() => {
 	world.desktop = true;
 	world.mac = false;
 	world.connections = { items: [terminalOn] };
-	native.macStatus.mockImplementation(async () => ({ microphone: world.microphone }));
+	native.macStatus.mockImplementation(async () => ({
+		microphone: world.microphone,
+		screenRecording: world.screenRecording,
+		accessibility: world.accessibility,
+	}));
 	native.notificationStatus.mockImplementation(async () => world.notification);
+	native.listen.mockImplementation(async () => () => undefined);
 });
 
 afterEach(() => {
 	cleanup();
 	for (const mock of Object.values(native)) mock.mockReset();
 	world.microphone = "default";
+	world.screenRecording = "off";
+	world.accessibility = "off";
 	world.notification = "default";
 });
 
@@ -112,15 +124,29 @@ test("Windows and Linux have notifications, terminal and environment but no micr
 	expect(native.macStatus).not.toHaveBeenCalled();
 });
 
-test("macOS keeps the microphone and notification rows and asks on demand", async () => {
+test("macOS asks only for the selected permission and refreshes authorization when focus returns", async () => {
 	world.mac = true;
-	world.notification = "denied";
 	const dialog = await open(device("macos"));
-	await within(dialog).findByRole("button", { name: "允许麦克风" });
-	fireEvent.click(within(dialog).getByRole("button", { name: "允许麦克风" }));
+	const mac = within(dialog);
+	const recording = await mac.findByRole("button", { name: "允许录屏" });
+	expect(mac.queryByText("允许通过系统通知接收新消息提醒")).toBeNull();
+	expect(native.notificationStatus).not.toHaveBeenCalled();
+	expect(native.requestDesktop).not.toHaveBeenCalled();
+	fireEvent.click(mac.getByRole("button", { name: "允许麦克风" }));
 	await waitFor(() => expect(native.requestMicrophone).toHaveBeenCalledTimes(1));
-	fireEvent.click(within(dialog).getByRole("button", { name: "打开系统设置" }));
-	await waitFor(() => expect(native.openSettings).toHaveBeenCalledWith("notifications"));
+	await waitFor(() => expect(recording).toBeEnabled());
+	fireEvent.click(recording);
+	await waitFor(() => expect(native.requestDesktop.mock.calls).toEqual([["screenRecording"]]));
+	expect(native.openSettings).not.toHaveBeenCalled();
+	expect(mac.queryByText("系统权限已开启")).toBeNull();
+	fireEvent.click(await mac.findByRole("button", { name: "打开系统设置" }));
+	await waitFor(() => expect(native.openSettings).toHaveBeenCalledWith("screenRecording"));
+	await waitFor(() => expect(mac.getByRole("button", { name: "允许辅助功能" })).toBeEnabled());
+	fireEvent.click(mac.getByRole("button", { name: "允许辅助功能" }));
+	await waitFor(() => expect(native.requestDesktop.mock.calls).toEqual([["screenRecording"], ["accessibility"]]));
+	world.accessibility = "granted";
+	await act(async () => native.listen.mock.calls[0]?.[1]());
+	expect(await mac.findByText("系统权限已开启")).toBeVisible();
 });
 
 test("the terminal row is read-only and says what the terminal allows", async () => {

@@ -29,10 +29,7 @@ export type NotificationPermissionState = "granted" | "denied" | "default" | "un
 
 /** What the settings screen shows for this installation. */
 export async function notificationPermissionState(): Promise<NotificationPermissionState> {
-	if (isTauri()) {
-		const status = await nativeNotificationPermission().catch(() => "default" as const);
-		return status;
-	}
+	if (isTauri()) return nativeNotificationPermission();
 	if (!webPushSupported()) return "unsupported";
 	return browserNotificationPermission();
 }
@@ -49,8 +46,8 @@ export interface NotificationEnableResult {
  */
 export async function enableNotifications(publicKey: () => Promise<string | null>): Promise<NotificationEnableResult> {
 	if (isTauri()) {
-		const granted = await requestNativeNotificationPermission().catch(() => false);
-		if (!granted) return { state: (await notificationPermissionState()) ?? "denied", registration: null };
+		const granted = await requestNativeNotificationPermission();
+		if (!granted) return { state: await notificationPermissionState(), registration: null };
 		if (!isNativeMobileNotifications()) return { state: "granted", registration: null };
 		const registration = await nativePushRegistration().catch(() => null);
 		return { state: "granted", registration };

@@ -85,6 +85,7 @@ fn main() {
                 tauri_build::InlinedPlugin::new()
                     .commands(&[
                         "permission_status",
+                        "permission_request",
                         "open_settings",
                         "request_microphone",
                         "login_item_status",

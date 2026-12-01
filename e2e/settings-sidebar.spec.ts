@@ -40,6 +40,21 @@ async function isolate(page: Page) {
 	await page.routeWebSocket("**/v1/realtime*", (socket) => socket.onMessage(() => undefined));
 }
 
+test("messages notifications have a separate settings page", async ({ page }, testInfo) => {
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await isolate(page);
+	await page.goto("/me/general");
+	const row = page.getByRole("navigation", { name: "我", exact: true }).getByRole("button", { name: "消息通知" });
+	await expect(row).toBeVisible();
+	await expect(page.getByRole("switch", { name: /允许通知/ })).toHaveCount(0);
+	await row.click();
+	await expect(page).toHaveURL(/\/me\/notifications$/);
+	await expect(page.getByRole("heading", { name: "消息通知", exact: true })).toHaveCount(1);
+	await expect(page.getByRole("switch", { name: /允许通知/ })).toBeVisible();
+	await expect(row).toHaveAttribute("aria-current", "page");
+	await page.screenshot({ path: testInfo.outputPath("notification-settings.png") });
+});
+
 test("wide desktop settings use flat selected rows and only deeper pages show Back", async ({ page }, testInfo) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await isolate(page);
