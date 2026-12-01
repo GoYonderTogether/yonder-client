@@ -210,7 +210,7 @@ export function ConversationPage({
 				: undefined);
 	const openPeer = peer && onOpenMember ? () => onOpenMember(peer.memberId) : undefined;
 	const desktopBotSettings = desktop && agent ? botSettings : undefined;
-	const openSettings = conversation.kind === "group" ? onOpenGroup : (desktopBotSettings?.toggle ?? openPeer);
+	const openSettings = conversation.kind === "group" ? onOpenGroup : (botSettings?.toggle ?? openPeer);
 	const agentHeader =
 		agent && showAgentIdentity ? (
 			<ConversationAgentHeader
@@ -267,7 +267,11 @@ export function ConversationPage({
 					item ? (
 						item.action
 					) : openSettings ? (
-						<ConversationSettingsButton onOpen={openSettings} botSettings={desktopBotSettings} />
+						<ConversationSettingsButton
+							onOpen={openSettings}
+							botStatus={Boolean(botSettings)}
+							botSettings={desktopBotSettings}
+						/>
 					) : undefined
 				}
 				width="full"

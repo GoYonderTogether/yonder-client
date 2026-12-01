@@ -115,7 +115,7 @@ export function useSideStack({
 			? { kind: "bot-status" as const, id: peer.memberId, conversationId: currentConversation.id }
 			: null;
 	const identity = peer?.kind === "bot" ? chatMemberDetail(peer.memberId) : null;
-	const activeBot = identity !== null && side.active === entryKey(identity);
+	const activeBotStatus = botDetail !== null && side.active === entryKey(botDetail);
 	const foreground = useRef<{ conversationId: string | undefined; statusOpen: boolean }>(undefined);
 	const conversationId = currentConversation?.id;
 	const statusOpen = side.expanded && side.active?.startsWith("bot-status:") === true;
@@ -136,10 +136,10 @@ export function useSideStack({
 		botSettings:
 			botDetail && identity
 				? {
-						active: activeBot,
-						expanded: activeBot && side.expanded,
-						collapsedTabCount: activeBot && !side.expanded && side.tabs.length > 1 ? side.tabs.length : undefined,
-						toggle: () => (activeBot && side.expanded ? layers.collapse() : layers.open(identity)),
+						active: activeBotStatus,
+						expanded: activeBotStatus && side.expanded,
+						collapsedTabCount: activeBotStatus && !side.expanded && side.tabs.length > 1 ? side.tabs.length : undefined,
+						toggle: () => (activeBotStatus && side.expanded ? layers.collapse() : layers.open(botDetail)),
 						openStatus: (initialActivity?: boolean) =>
 							layers.open(initialActivity ? { ...botDetail, initialActivity } : botDetail),
 					}

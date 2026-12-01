@@ -157,21 +157,24 @@ export type ConversationBotSettings = {
 
 export function ConversationSettingsButton({
 	onOpen,
+	botStatus,
 	botSettings,
 }: {
 	onOpen: () => void;
+	botStatus: boolean;
 	botSettings: ConversationBotSettings | undefined;
 }) {
 	const { t } = useTranslation();
+	const label = t(botStatus ? "botStatus.title" : "chat.settings");
 	const collapsedTabCount = botSettings?.collapsedTabCount;
 	return (
 		<IconButton
-			aria-label={t("chat.settings")}
+			aria-label={label}
 			aria-expanded={botSettings?.expanded}
 			aria-haspopup={botSettings ? undefined : "dialog"}
 			data-detail-reveal={botSettings?.active && !botSettings.expanded ? "" : undefined}
 			className={collapsedTabCount ? "w-auto!" : undefined}
-			title={t("chat.settings")}
+			title={label}
 			onClick={onOpen}
 		>
 			<Ellipsis size={20} aria-hidden="true" className={collapsedTabCount ? "ms-[var(--spacing-2)]" : undefined} />
