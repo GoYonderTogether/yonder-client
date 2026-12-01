@@ -359,6 +359,7 @@ export type {
 	UpdateMemoryFileVisibilityRequest,
 } from "./memory/files.ts";
 export type {
+	AnswerMemoryQuestionRequest,
 	MemoryActivity,
 	MemoryBlock,
 	MemoryDay,
@@ -369,6 +370,7 @@ export type {
 	MemoryMaterial,
 	MemoryMedia,
 	MemoryPerson,
+	MemoryQuestion,
 	MemorySize,
 	MemorySource,
 	MemoryStay,

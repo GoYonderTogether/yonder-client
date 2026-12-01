@@ -1,4 +1,5 @@
 import type {
+	AnswerMemoryQuestionRequest,
 	EntityProfile,
 	MemoryDayPage,
 	MemoryEntry,
@@ -42,6 +43,10 @@ export function memoryEndpoints(client: ApiClient) {
 		},
 		deleteMemory(id: string): Promise<{ ok: true }> {
 			return client.request(`/v1/memory/entries/${encodeURIComponent(id)}`, { method: "DELETE" });
+		},
+		/** The owner's answer to an entry's question; the server keeps it as a stated fact. */
+		answerMemoryQuestion(id: string, body: AnswerMemoryQuestionRequest): Promise<MemoryEntry> {
+			return client.request(`/v1/memory/entries/${encodeURIComponent(id)}/answer`, { method: "POST", body });
 		},
 		memoryFiles(prefix?: string): Promise<MemoryFileList> {
 			return client.request(prefix ? `${filesPath}?prefix=${encodeURIComponent(prefix)}` : filesPath);

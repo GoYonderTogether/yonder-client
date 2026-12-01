@@ -147,7 +147,10 @@ test("memory routes use the specified HTTP methods, query parameters and bodies"
 	const visibility = { path, visibility: "public" } as const;
 	const revert = { path, version: 1 };
 	const move = { from: "/archive/notes/a.md", to: "/notes/a.md" };
+	const answer = { optionId: "home" };
+	const card = "mem_01K00000000000000000000000";
 	await Promise.all([
+		api.answerMemoryQuestion(card, answer),
 		api.memoryDays("2026-11-18", "Asia/Singapore"),
 		api.memoryFiles(),
 		api.memoryFiles(prefix),
@@ -170,6 +173,7 @@ test("memory routes use the specified HTTP methods, query parameters and bodies"
 			];
 		}),
 	).toEqual([
+		["POST", `/v1/memory/entries/${card}/answer`, {}, answer],
 		["GET", "/v1/memory/days", { cursor: "2026-11-18", tz: "Asia/Singapore" }, null],
 		["GET", "/v1/memory/files", {}, null],
 		["GET", "/v1/memory/files", { prefix }, null],

@@ -91,6 +91,20 @@ export interface MemoryLink {
 	label: string;
 }
 
+/**
+ * One thing the Bot could not settle and wants the owner to answer, on the timeline where it
+ * matters: one question, its guess, and the options the evidence supports. The owner answers with
+ * an option or in their own words; the answer is kept as a statement the next pass reads.
+ */
+export interface MemoryQuestion {
+	id: string;
+	prompt: string;
+	options: { id: string; label: string }[];
+	/** What the Bot thinks the answer is, shown as its own voice under the question. */
+	guess: string | null;
+	answer: { optionId: string | null; text: string | null; answeredAt: Timestamp } | null;
+}
+
 export interface MemoryEntry {
 	id: string;
 	visibility: MemoryVisibility;
@@ -115,6 +129,8 @@ export interface MemoryEntry {
 	tags: string[];
 	people: MemoryPerson[];
 	quote: { text: string; source: string } | null;
+	/** The Bot's open question about this entry; absent on older entries, which show nothing extra. */
+	question?: MemoryQuestion;
 	links: MemoryLink[];
 	/** What the entry was organized from; empty for planned entries. */
 	sources: MemorySource[];
@@ -124,12 +140,19 @@ export interface MemoryEntry {
 
 /** Time spent in one place; the entries inside happened there. */
 export interface MemoryStay {
+	/** The complete parent card for its detail, sources and media. */
+	entry?: MemoryEntry;
 	id: string;
+	/** Where the owner was; an empty string when the organizer only knows the span, not the place. */
 	place: string;
 	area: string | null;
 	startsAt: Timestamp;
 	/** Null while the owner is still there. */
 	endsAt: Timestamp | null;
+	/** What the span was about, when the organizer knew more than a place ("在梅岭礼堂听了一上午课"). */
+	title: string | null;
+	/** One grey line under the title; null when there is nothing more to say. */
+	text: string | null;
 	entries: MemoryEntry[];
 }
 
@@ -146,6 +169,11 @@ export interface MemoryDay {
 	digest: { steps: number | null; places: number; photos: number };
 	/** `/digests/day/<date>.md` when the day has a daily summary; null when it was skipped or not run. */
 	digestPath: string | null;
+	/**
+	 * `/digests/week/<week>.md` on the newest day of a week that has a week summary; the timeline
+	 * draws it above that week. Null or absent when the week has none.
+	 */
+	weekDigestPath?: string | null;
 	/** In time order, oldest first. Today may include planned entries after now. */
 	blocks: MemoryBlock[];
 }
@@ -165,6 +193,13 @@ export interface UpdateMemoryRequest {
 	title?: string;
 	text?: string | null;
 	body?: string | null;
+}
+
+/** `POST /v1/memory/entries/:id/answer`: the owner's answer to the entry's question. */
+export interface AnswerMemoryQuestionRequest {
+	/** The chosen option; absent when the owner writes their own answer. */
+	optionId?: string;
+	text?: string;
 }
 
 /** Verified direct evidence the signed-in owner can open. No external URL is supplied. */
