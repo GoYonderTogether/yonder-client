@@ -12,7 +12,7 @@ import { timelineSnapshot } from "../query/timeline-snapshot.ts";
 import { writeFriendRequest } from "./friend-request-cache.ts";
 import { applyLiveCaption, applyLiveItemAdded, applyLiveSources, applyLiveState } from "./live-scene-cache.ts";
 import { removeConversation, removeMember, writeConversation, writeMember } from "./member-cache.ts";
-import { applyChatHistoryClear, updateMessage, updateRun } from "./message-cache.ts";
+import { applyChatHistoryClear, removeMessage, updateMessage, updateRun } from "./message-cache.ts";
 
 export interface EventHandlers {
 	onSessionLost?: () => void;
@@ -150,6 +150,12 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 				void queryClient.invalidateQueries({ queryKey: keys.messages.latest(event.message.conversationId) });
 			if (event.type === "message.created" && event.message.outwardRequest?.result)
 				void queryClient.invalidateQueries({ queryKey: keys.conversations.list() });
+			break;
+		}
+		case "message.removed": {
+			// The server deleted a row it had reserved for a run and never filled (an empty reply slot).
+			// Drop it by id so no bubble, divider or unread count is left behind.
+			removeMessage(queryClient, event.conversationId, event.messageId);
 			break;
 		}
 		case "run.updated": {

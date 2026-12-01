@@ -129,6 +129,8 @@ export type ServerEvent =
 	/** The published catalog was edited: the client refetches it when the version differs. */
 	| { type: "quota.config_changed"; eventId: string; at: string; version: number }
 	| { type: "message.created" | "message.updated"; eventId: string; at: string; message: Message }
+	/** A row the client may hold is gone (a run's empty output slot): drop it by id. */
+	| { type: "message.removed"; eventId: string; at: string; conversationId: string; messageId: string }
 	| { type: "notification.created"; eventId: string; at: string; notification: MessageNotification }
 	| { type: "run.updated"; eventId: string; at: string; run: Run }
 	| { type: "subtask.updated"; eventId: string; at: string; subtask: SubtaskSummary }
