@@ -12,7 +12,16 @@ export interface ConversationMember {
 	botOwner?: { handle: string; displayName: string; avatarUrl?: string | null } | null;
 	/** A group's owner is the one who created it (19 第三节); absent in a direct chat. */
 	role?: "owner" | "member";
+	/**
+	 * How a Bot takes part in this group; present on a Bot's seat in a group only, and the same for
+	 * every member who reads it. `high`: it looks at new messages on its own and its group runs may
+	 * use its owner's private memory and the devices the owner granted it. `normal`: it acts when
+	 * asked and uses only this group's history and public material. Only the Bot's owner changes it.
+	 */
+	groupLevel?: GroupBotLevel;
 }
+
+export type GroupBotLevel = "high" | "normal";
 
 /**
  * What a group-lifecycle message says. The server stores the event and the names as they were at
@@ -383,6 +392,14 @@ export interface CreateGroupRequest {
 
 /** `PATCH /v1/conversations/:id`: the owner renames the group. */
 export type UpdateGroupRequest = { title: string } | { groupBotPayer: "mentioner" | "owner" };
+
+/**
+ * `PUT /v1/conversations/:id/members/:memberId/level`: the Bot's owner sets how their Bot takes part
+ * in the group. Answers the conversation as the caller now sees it.
+ */
+export interface SetGroupBotLevelRequest {
+	level: GroupBotLevel;
+}
 
 /** `POST /v1/conversations/:id/members`: the owner adds people from their own contacts. */
 export interface AddGroupMembersRequest {

@@ -12,6 +12,7 @@ import type {
 	PrivacySettings,
 	ReceptionSetting,
 	SendMessageResponse,
+	SetGroupBotLevelRequest,
 	ShareMemberCardRequest,
 	SocialLibrary,
 	SocialLibraryChange,
@@ -92,6 +93,18 @@ export function memberEndpoints(client: ApiClient) {
 			return client.request(
 				`/v1/conversations/${encodeURIComponent(conversationId)}/members/${encodeURIComponent(memberId)}`,
 				{ method: "DELETE" },
+			);
+		},
+
+		/** The Bot's owner only, for their own Bot in the group. */
+		setGroupBotLevel(
+			conversationId: string,
+			botMemberId: string,
+			body: SetGroupBotLevelRequest,
+		): Promise<Conversation> {
+			return client.request(
+				`/v1/conversations/${encodeURIComponent(conversationId)}/members/${encodeURIComponent(botMemberId)}/level`,
+				{ method: "PUT", body },
 			);
 		},
 
