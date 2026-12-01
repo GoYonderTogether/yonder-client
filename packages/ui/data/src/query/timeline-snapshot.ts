@@ -1,7 +1,7 @@
 import type { InfiniteData } from "@tanstack/react-query";
-import type { MemoryDayPage, MemoryEntry } from "@yonder/protocol";
+import type { MemoryBlock, MemoryDayPage, MemoryEntry } from "@yonder/protocol";
 
-export type TimelinePage = MemoryDayPage & { cacheTimeZone: string | null };
+export type TimelinePage = MemoryDayPage & { cacheTimeZone: string | null; groupedSpans?: boolean };
 export type TimelineSnapshot = InfiniteData<TimelinePage, string | undefined>;
 const TIMELINE_SNAPSHOT_LIMIT = 512 * 1024;
 
@@ -19,13 +19,18 @@ export function timelineSnapshot(data: unknown): TimelineSnapshot | undefined {
 	return timeline;
 }
 
+export function timelineBlockEntries(block: MemoryBlock): MemoryEntry[] {
+	if (block.type === "entry") return [block.entry];
+	const { entry, entries } = block.stay;
+	return entry ? [entry, ...entries] : entries;
+}
+
 export function entrySnapshot(data: TimelineSnapshot): TimelineSnapshot {
 	const secrets = new Set<string>();
 	for (const page of data.pages)
 		for (const day of page.items)
 			for (const block of day.blocks)
-				for (const entry of block.type === "entry" ? [block.entry] : block.stay.entries)
-					if (entry.visibility === "secret") secrets.add(entry.id);
+				for (const entry of timelineBlockEntries(block)) if (entry.visibility === "secret") secrets.add(entry.id);
 	const safeEntry = (entry: MemoryEntry): MemoryEntry[] =>
 		secrets.has(entry.id) ? [] : [{ ...entry, links: entry.links.filter(({ entryId }) => !secrets.has(entryId)) }];
 	const pages = [];
@@ -39,7 +44,12 @@ export function entrySnapshot(data: TimelineSnapshot): TimelineSnapshot {
 						const blocks = day.blocks.flatMap<(typeof day.blocks)[number]>((block) => {
 							if (block.type === "entry") return safeEntry(block.entry).map((entry) => ({ type: "entry", entry }));
 							const entries = block.stay.entries.flatMap(safeEntry);
-							return entries.length ? [{ ...block, stay: { ...block.stay, entries } }] : [];
+							const parent = block.stay.entry;
+							const [entry] = parent ? safeEntry(parent) : [];
+							if (parent && !entry) return entries.map((child) => ({ type: "entry", entry: child }));
+							return entry || entries.length
+								? [{ ...block, stay: { ...block.stay, entries, ...(entry ? { entry } : {}) } }]
+								: [];
 						});
 						if (day.blocks.length && !blocks.length) return [];
 						const photos = blocks.reduce(
@@ -47,7 +57,7 @@ export function entrySnapshot(data: TimelineSnapshot): TimelineSnapshot {
 								count +
 								(block.type === "entry"
 									? block.entry.mediaCount
-									: block.stay.entries.reduce((sum, entry) => sum + entry.mediaCount, 0)),
+									: timelineBlockEntries(block).reduce((sum, entry) => sum + entry.mediaCount, 0)),
 							0,
 						);
 						return [{ ...day, blocks, digest: { ...day.digest, photos } }];

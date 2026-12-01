@@ -4,29 +4,37 @@ import { useEffect } from "react";
 import { keys } from "../query/keys.ts";
 import { invalidateMemoryFiles } from "../query/memory-files.ts";
 import { useApi, useData } from "../query/provider.tsx";
-import { deviceTimeZone, timelineSnapshot } from "../query/timeline-snapshot.ts";
+import { deviceTimeZone, timelineBlockEntries, timelineSnapshot } from "../query/timeline-snapshot.ts";
 import { chatCacheGeneration } from "../storage/chat-cache.ts";
 import { discardMedia } from "../storage/media-cache.ts";
 
 export { deviceTimeZone } from "../query/timeline-snapshot.ts";
 
 /** The memory timeline, newest day first; `fetchNextPage` loads older days. */
-export function useMemoryDays() {
+export function useMemoryDays({ spans = false } = {}) {
 	const api = useApi();
 	const client = useQueryClient();
 	const timeZone = deviceTimeZone();
 	useEffect(() => {
-		const queryKey = keys.memory.days();
+		const queryKey = keys.memory.days(spans);
 		const cached = timelineSnapshot(client.getQueryData(queryKey));
-		if (cached?.pages.some((page) => page.cacheTimeZone !== (timeZone ?? null)))
-			void client.invalidateQueries({ queryKey }, { cancelRefetch: false });
-	}, [client, timeZone]);
+		if (cached?.pages.some((page) => page.cacheTimeZone !== (timeZone ?? null) || !page.groupedSpans))
+			void client.invalidateQueries({ queryKey, exact: true }, { cancelRefetch: false });
+	}, [client, spans, timeZone]);
 	return useInfiniteQuery({
-		queryKey: keys.memory.days(),
+		queryKey: keys.memory.days(spans),
 		initialPageParam: undefined as string | undefined,
+		placeholderData: () => {
+			if (!spans) return;
+			const flat = timelineSnapshot(client.getQueryData(keys.memory.days()));
+			if (flat?.pages.every((page) => page.cacheTimeZone === (timeZone ?? null))) return flat;
+		},
 		queryFn: async ({ pageParam }) => ({
-			...(await api.memoryDays(pageParam, timeZone)),
+			...(await (spans
+				? api.memoryDays(pageParam, timeZone, { spans })
+				: api.memoryDays(pageParam, timeZone, { spans: true }))),
 			cacheTimeZone: timeZone ?? null,
+			groupedSpans: true,
 		}),
 		getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
 		staleTime: Infinity,
@@ -45,13 +53,10 @@ export function useMemoryActions() {
 				if (generation !== chatCacheGeneration()) return;
 				const queryKey = keys.memory.days();
 				const owner = client.getQueryData<MeResponse>(keys.me())?.member.id;
-				const cached = timelineSnapshot(client.getQueryData(queryKey));
-				const entry = cached?.pages
-					.flatMap((page) =>
-						page.items.flatMap((day) =>
-							day.blocks.flatMap((block) => (block.type === "entry" ? [block.entry] : block.stay.entries)),
-						),
-					)
+				const entry = client
+					.getQueriesData({ queryKey })
+					.flatMap(([, data]) => timelineSnapshot(data)?.pages ?? [])
+					.flatMap((page) => page.items.flatMap((day) => day.blocks.flatMap(timelineBlockEntries)))
 					.find((entry) => entry.id === id);
 				if (owner && entry) {
 					const attachments = [...entry.media, ...entry.materials].flatMap(({ attachment }) =>
