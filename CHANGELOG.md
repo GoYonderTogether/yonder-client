@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.3.26120108] - 2026-12-01
+
+### Fixed
+
+- desktop：deliver macOS message and Bot task notifications
+- memory：remove chat composer from timeline
+
+### Added
+
+- show saved image actions in macOS previews
+
 ## [0.3.26120107] - 2026-12-01
 
 ## [0.3.26120106] - 2026-12-01
