@@ -69,6 +69,11 @@ const AppFrame = lazy(() => {
 const ComponentsPage = import.meta.env.DEV ? lazy(() => import("../dev/components-page.tsx")) : null;
 const TimelinePreviewPage = import.meta.env.DEV ? lazy(() => import("../dev/timeline-preview.tsx")) : null;
 const DeveloperPanel = import.meta.env.DEV ? lazy(() => import("../dev/panel/index.tsx")) : null;
+const groupPreview = import.meta.env.DEV && import.meta.env.VITE_YONDER_GROUP_CHAT_PREVIEW === true;
+const GroupChatPreview = groupPreview ? lazy(() => import("../dev/group-chat-preview.tsx")) : null;
+const GroupChatPreviewLink = groupPreview
+	? lazy(() => import("../dev/group-chat-preview.tsx").then((module) => ({ default: module.GroupChatPreviewLink })))
+	: null;
 
 const preview = typeof window !== "undefined" && !isTauri() && browserBeta(window.location.pathname);
 const router = createBrowserRouter([{ path: "*", element: <AppRoutes /> }], preview ? { basename: BETA_PATH } : {});
@@ -89,6 +94,7 @@ export function AppRoutes() {
 					<MemberCardRoute pathname={(background ?? location).pathname}>
 						<Suspense fallback={<Splash />}>
 							<Routes location={background ?? location}>
+								{GroupChatPreview && <Route path="/dev/group-chat-preview" element={<GroupChatPreview />} />}
 								{ComponentsPage && (
 									<Route
 										path="/dev/components"
@@ -160,6 +166,11 @@ export function AppRoutes() {
 						</Routes>
 					</Suspense>
 				</ChunkBoundary>
+			)}
+			{GroupChatPreviewLink && (
+				<Suspense fallback={null}>
+					<GroupChatPreviewLink />
+				</Suspense>
 			)}
 			{DeveloperPanel && (
 				<Suspense fallback={null}>
