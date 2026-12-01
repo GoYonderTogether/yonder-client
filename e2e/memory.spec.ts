@@ -304,6 +304,20 @@ async function exerciseMemory(page: Page, testInfo: TestInfo, phone: boolean) {
 	if (phone) await page.screenshot({ path: testInfo.outputPath("memory-file-error.png") });
 }
 
+test("desktop timeline omits the chat composer at both memory URLs", async ({ page }, testInfo) => {
+	await page.setViewportSize({ width: 1380, height: 918 });
+	await memoryApi(page);
+	await page.goto("/messages/main");
+	await expect(page.locator(".composer-box")).toBeVisible();
+
+	for (const path of ["/memory", "/memory/timeline"]) {
+		await page.goto(path);
+		await expect(page.getByRole("region", { name: "时间线", exact: true })).toBeVisible();
+		await expect(page.locator(".composer-box")).toHaveCount(0);
+	}
+	await page.screenshot({ path: testInfo.outputPath("desktop-timeline.png") });
+});
+
 test("opens, edits, publishes and deletes memory on desktop", async ({ page }, testInfo) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await exerciseMemory(page, testInfo, false);
@@ -347,6 +361,16 @@ test("expands nested notes in the wide sidebar while keeping the current detail"
 test.describe("memory on a phone", () => {
 	const { defaultBrowserType: _browser, ...phone } = devices["iPhone 13"];
 	test.use(phone);
+	test("phone timeline omits the chat composer", async ({ page }, testInfo) => {
+		await memoryApi(page);
+		await page.goto("/memory");
+		await page.getByRole("button", { name: "查看全部时间线" }).click();
+		await expect(page).toHaveURL(/\/memory\/timeline$/);
+		await expect(page.getByRole("region", { name: "时间线", exact: true })).toBeVisible();
+		await expect(page.locator(".composer-box")).toHaveCount(0);
+		await page.screenshot({ path: testInfo.outputPath("phone-timeline.png") });
+	});
+
 	test("keeps the owner flow and missing route errors visible on mobile", async ({ page }, testInfo) => {
 		await exerciseMemory(page, testInfo, true);
 	});

@@ -203,7 +203,6 @@ export function AppFrame() {
 				? `memory:${memoryView.path}`
 				: null;
 	const sideControls = useMemo(() => ({ ...layers.controls, primaryResource }), [layers.controls, primaryResource]);
-	const memoryTimeline = memoryView.kind === "timeline" || (memoryView.kind === "home" && layoutMode === "wide");
 	const segmentRoot = tab === "tasks" && selection === "scheduled";
 	const detailOpen = selection !== null && !segmentRoot;
 	const { surface: recordingSurface } = useRecordingInFrame({
@@ -383,7 +382,7 @@ export function AppFrame() {
 		memory: t("nav.memory"),
 		contacts: t("chatActions.contacts"),
 	};
-	const showChatDock = tab === "messages" || Boolean(contactConversation) || (tab === "memory" && memoryTimeline);
+	const showChatDock = tab === "messages" || Boolean(contactConversation);
 	const dock = taskSelection ? (
 		composer
 	) : !showChatDock ||
