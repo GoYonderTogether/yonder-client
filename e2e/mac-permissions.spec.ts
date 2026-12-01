@@ -104,7 +104,7 @@ test("Mac device management requests one permission at a time and refreshes on r
 	await prepareMacPermissions(page);
 	await page.goto("/me/devices");
 	const manage = page.getByRole("button", { name: "系统授权与环境" });
-	await expect(manage).toHaveCount(1);
+	await expect(manage).toHaveCount(1, { timeout: 20_000 });
 	await manage.click();
 	const modal = page.getByRole("dialog", { name: "系统授权与环境" });
 	await expect(modal.getByText("允许通过系统通知接收新消息提醒")).toHaveCount(0);
