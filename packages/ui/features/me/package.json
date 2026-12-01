@@ -1,18 +1,18 @@
 {
 	"name": "@yonder/feature-me",
 	"private": true,
-	"version": "0.3.26113004",
+	"version": "0.3.26120101",
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts"
 	},
 	"dependencies": {
-		"@yonder/protocol": "0.3.26113004",
-		"@yonder/ui-components": "0.3.26113004",
-		"@yonder/ui-data": "0.3.26113004",
-		"@yonder/ui-i18n": "0.3.26113004",
-		"@yonder/ui-shell": "0.3.26113004",
-		"@yonder/ui-tokens": "0.3.26113004",
+		"@yonder/protocol": "0.3.26120101",
+		"@yonder/ui-components": "0.3.26120101",
+		"@yonder/ui-data": "0.3.26120101",
+		"@yonder/ui-i18n": "0.3.26120101",
+		"@yonder/ui-shell": "0.3.26120101",
+		"@yonder/ui-tokens": "0.3.26120101",
 		"lucide-react": "1.72.0"
 	},
 	"peerDependencies": {

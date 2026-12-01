@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.3.26120101] - 2026-12-01
+
+### Added
+
+- desktop：connect ChatGPT subscriptions on-device
+
+### Fixed
+
+- tasks：prompt users to select an item
+
 ## [0.3.26113004] - 2026-11-30
 
 ## [0.3.26113003] - 2026-11-30
