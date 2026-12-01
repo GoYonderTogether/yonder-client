@@ -24,7 +24,8 @@ export const CACHE_VERSION = "4";
 export const CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 const isMessageHistory = (key: readonly unknown[]) => key[0] === "messages" && key.length === 3 && key[2] === "latest";
-const isTimeline = (key: readonly unknown[]) => key.length === 2 && key[0] === "memory" && key[1] === "days";
+const isTimeline = (key: readonly unknown[]) =>
+	key[0] === "memory" && key[1] === "days" && (key.length === 2 || (key.length === 3 && key[2] === "spans"));
 
 export const dehydrateOptions: DehydrateOptions = {
 	// Persist the paged timeline only after removing secret entries. File bodies and revocable cards stay in memory.

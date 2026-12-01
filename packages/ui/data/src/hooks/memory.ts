@@ -18,7 +18,7 @@ export function useMemoryDays({ spans = false } = {}) {
 	useEffect(() => {
 		const queryKey = keys.memory.days(spans);
 		const cached = timelineSnapshot(client.getQueryData(queryKey));
-		if (cached?.pages.some((page) => page.cacheTimeZone !== (timeZone ?? null) || !page.groupedSpans))
+		if (cached?.pages.some((page) => page.cacheTimeZone !== (timeZone ?? null)))
 			void client.invalidateQueries({ queryKey, exact: true }, { cancelRefetch: false });
 	}, [client, spans, timeZone]);
 	return useInfiniteQuery({
@@ -30,11 +30,8 @@ export function useMemoryDays({ spans = false } = {}) {
 			if (flat?.pages.every((page) => page.cacheTimeZone === (timeZone ?? null))) return flat;
 		},
 		queryFn: async ({ pageParam }) => ({
-			...(await (spans
-				? api.memoryDays(pageParam, timeZone, { spans })
-				: api.memoryDays(pageParam, timeZone, { spans: true }))),
+			...(await (spans ? api.memoryDays(pageParam, timeZone, { spans }) : api.memoryDays(pageParam, timeZone))),
 			cacheTimeZone: timeZone ?? null,
-			groupedSpans: true,
 		}),
 		getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
 		staleTime: Infinity,

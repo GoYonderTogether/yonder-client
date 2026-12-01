@@ -37,7 +37,7 @@ import "./timeline/timeline-part-icons.css";
 export function MemoryTimeline() {
 	const { t, i18n } = useTranslation();
 	const now = useMinute();
-	const query = useMemoryDays();
+	const query = useMemoryDays({ spans: true });
 	const { remove } = useMemoryActions();
 	const onSource = useSourceNavigation().target;
 	const openAttachment = useOpenAttachmentDetail();

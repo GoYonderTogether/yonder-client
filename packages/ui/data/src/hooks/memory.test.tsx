@@ -32,11 +32,11 @@ test("every page request carries the device time zone", async () => {
 	const wrapper = ({ children }: { children: ReactNode }) => <Client client={client}>{children}</Client>;
 	const hook = renderHook(() => useMemoryDays(), { wrapper });
 	await waitFor(() => expect(api.memoryDays).toHaveBeenCalledTimes(1));
-	expect(api.memoryDays.mock.calls[0]).toEqual([undefined, zone, { spans: true }]);
+	expect(api.memoryDays.mock.calls[0]).toEqual([undefined, zone]);
 	await act(async () => {
 		await hook.result.current.fetchNextPage();
 	});
-	expect(api.memoryDays.mock.calls[1]).toEqual(["older", zone, { spans: true }]);
+	expect(api.memoryDays.mock.calls[1]).toEqual(["older", zone]);
 	client.clear();
 });
 

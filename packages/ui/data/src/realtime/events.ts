@@ -195,10 +195,12 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 			break;
 		}
 		case "memory.changed": {
-			const queryKey = keys.memory.days();
-			const oldest = timelineSnapshot(queryClient.getQueryData(queryKey))?.pages.at(-1)?.nextCursor;
-			// A day before the loaded cursor will be fresh when the user fetches that page.
-			if (event.dates?.some((date) => !oldest || date >= oldest)) void queryClient.invalidateQueries({ queryKey });
+			for (const [queryKey, data] of queryClient.getQueriesData({ queryKey: keys.memory.days() })) {
+				const oldest = timelineSnapshot(data)?.pages.at(-1)?.nextCursor;
+				// A day before the loaded cursor will be fresh when the user fetches that page.
+				if (event.dates?.some((date) => !oldest || date >= oldest))
+					void queryClient.invalidateQueries({ queryKey, exact: true });
+			}
 			if (event.paths?.length) void invalidateMemoryFiles(queryClient, event.paths);
 			void queryClient.invalidateQueries({ queryKey: keys.memory.organization() });
 			break;

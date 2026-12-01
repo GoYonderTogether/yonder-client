@@ -1,7 +1,7 @@
 import type { InfiniteData } from "@tanstack/react-query";
 import type { MemoryBlock, MemoryDayPage, MemoryEntry } from "@yonder/protocol";
 
-export type TimelinePage = MemoryDayPage & { cacheTimeZone: string | null; groupedSpans?: boolean };
+export type TimelinePage = MemoryDayPage & { cacheTimeZone: string | null };
 export type TimelineSnapshot = InfiniteData<TimelinePage, string | undefined>;
 const TIMELINE_SNAPSHOT_LIMIT = 512 * 1024;
 
