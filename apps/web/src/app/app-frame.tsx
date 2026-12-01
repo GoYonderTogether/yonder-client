@@ -385,7 +385,8 @@ export function AppFrame() {
 	};
 	const dock = taskSelection ? (
 		composer
-	) : (tab !== "messages" && !memoryTimeline && !contactConversation) ||
+	) : tab === "tasks" ||
+		(tab !== "messages" && !memoryTimeline && !contactConversation) ||
 		visitsRoute ||
 		watchingVisit ||
 		conversation?.kind === "system" ? null : conversation?.closedReason && conversation ? (

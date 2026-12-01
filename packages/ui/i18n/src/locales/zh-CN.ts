@@ -358,6 +358,7 @@ export const zhCN: Messages = {
 		scheduled: "目标",
 		goals: "目标",
 		emptyTitle: "还没有事项",
+		selectItem: "选择一个事项查看",
 		emptyScheduled: "还没有关注或目标",
 		expandBotConversation: "展开主 Bot 对话",
 		scheduleTitle: "标题",

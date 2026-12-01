@@ -24,7 +24,10 @@ const { listenForContactAdded, invalidateQueries, queryClient, capturedShell } =
 			getQueryState: () => undefined,
 			getQueryCache: () => ({ subscribe: () => () => {} }),
 		},
-		capturedShell: { back: undefined as AppShellProps["onBack"] | undefined },
+		capturedShell: {
+			back: undefined as AppShellProps["onBack"] | undefined,
+			onModeChange: undefined as AppShellProps["onModeChange"],
+		},
 	};
 });
 vi.mock("../lib/local-files.ts", () => ({ useLocalFilesAdapter: () => null, useLocalFilesContext: () => null }));
@@ -84,6 +87,7 @@ vi.mock("@yonder/ui-shell", async (original) => ({
 	...(await original<object>()),
 	AppShell: (props: AppShellProps) => {
 		capturedShell.back = props.onBack;
+		capturedShell.onModeChange = props.onModeChange;
 		return (
 			<>
 				<button type="button" onClick={props.onOpenMe}>
@@ -140,6 +144,8 @@ vi.mock("../pages/messages-page.tsx", () => ({
 	MessagesList: () => <div>Chat list</div>,
 	ConversationPage: ({ conversationId }: { conversationId: string | null }) => <ChatPage id={conversationId} />,
 }));
+vi.mock("../pages/items-list.tsx", () => ({ ItemsList: () => null }));
+vi.mock("../pages/items-detail.tsx", () => ({ ItemDetailPage: () => <div>Item details</div> }));
 vi.mock("./composer.tsx", () => ({
 	Composer: ({
 		draft,
@@ -271,6 +277,23 @@ test("a second Escape while the first layer leaves still exits the screen behind
 	// The departing section layer still holds its old props; the exit must follow the live route.
 	await act(() => exit?.());
 	expect(router.state.location.pathname).toBe("/messages");
+	router.dispose();
+});
+
+test("the wide task composer appears only while an item is open", async () => {
+	const router = createMemoryRouter([{ path: "*", element: <AppFrame /> }], { initialEntries: ["/tasks"] });
+	render(<RouterProvider router={router} />);
+	act(() => capturedShell.onModeChange?.("wide"));
+	expect(await screen.findByText("tasks.selectItem")).toBeVisible();
+	expect(screen.queryByRole("textbox", { name: "Composer" })).not.toBeInTheDocument();
+
+	await act(() => router.navigate("/tasks/item-1"));
+	expect(await screen.findByText("Item details")).toBeVisible();
+	expect(screen.getByRole("textbox", { name: "Composer" })).toBeVisible();
+
+	await act(() => router.navigate("/tasks"));
+	expect(await screen.findByText("tasks.selectItem")).toBeVisible();
+	expect(screen.queryByRole("textbox", { name: "Composer" })).not.toBeInTheDocument();
 	router.dispose();
 });
 

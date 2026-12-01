@@ -353,6 +353,7 @@ export const en = {
 		scheduled: "Goals",
 		goals: "Goals",
 		emptyTitle: "No items yet",
+		selectItem: "Select an item to view",
 		emptyScheduled: "Nothing tracked or planned yet",
 		expandBotConversation: "Expand main Bot conversation",
 		scheduleTitle: "Title",

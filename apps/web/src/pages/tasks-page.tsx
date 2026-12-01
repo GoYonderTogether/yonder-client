@@ -93,7 +93,7 @@ export function TaskPage({
 	return (
 		<PageFrame title={null}>
 			<div className="flex flex-1 items-center justify-center">
-				<EmptyState icon={<TaskGlyph size={24} />} title={t("tasks.emptyTitle")} />
+				<EmptyState icon={<TaskGlyph size={24} />} title={t("tasks.selectItem")} />
 			</div>
 		</PageFrame>
 	);
