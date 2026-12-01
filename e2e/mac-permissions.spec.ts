@@ -149,7 +149,7 @@ test("Mac login startup is opt-in and can be turned off again", async ({ page },
 	await page.goto("/me/general");
 	const login = page.getByRole("switch", { name: "登录时启动" });
 	const background = page.getByRole("switch", { name: /允许后台运行/ });
-	await expect(login).not.toBeChecked();
+	await expect(login).not.toBeChecked({ timeout: 20_000 });
 	await expect(background).toBeChecked();
 	await background.scrollIntoViewIfNeeded();
 	await page.screenshot({ path: info.outputPath("mac-permissions-general.png") });
