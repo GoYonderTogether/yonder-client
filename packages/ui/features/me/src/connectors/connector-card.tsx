@@ -2,7 +2,9 @@ import type { BrandId, ConnectorDefinition, ConnectorInstance, DeviceSummary } f
 import { BrandIcon } from "@yonder/ui-components";
 import {
 	AudioLines,
+	Bell,
 	CalendarDays,
+	ChartNoAxesColumn,
 	Check,
 	Clock,
 	Compass,
@@ -11,7 +13,9 @@ import {
 	Images,
 	ListTodo,
 	Loader,
+	LocateFixed,
 	Mail,
+	MessageSquare,
 	MonitorCog,
 	Music,
 	NotebookPen,
@@ -41,6 +45,14 @@ export const connectorPresentation = {
 	"apple-music": { key: "appleMusic", Icon: Music },
 	"apple-music-write": { key: "appleMusicWrite", Icon: Music },
 	"apple-voice-memos": { key: "appleVoiceMemos", Icon: AudioLines },
+	"android-clock": { key: "androidClock", Icon: Clock },
+	"android-usage": { key: "androidUsage", Icon: ChartNoAxesColumn },
+	"android-calendar": { key: "androidCalendar", Icon: CalendarDays },
+	"android-contacts": { key: "androidContacts", Icon: ContactRound },
+	"android-files": { key: "androidFiles", Icon: FolderSearch },
+	"android-location": { key: "androidLocation", Icon: LocateFixed },
+	"android-notifications": { key: "androidNotifications", Icon: Bell },
+	"android-sms": { key: "androidSms", Icon: MessageSquare },
 } as const satisfies Record<CatalogConnectorId, { key: string; Icon: typeof FolderSearch }>;
 
 /** The terminal row's copy and icon: a capability of `computer-control`, not a catalog connector. */

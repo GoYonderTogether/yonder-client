@@ -1,5 +1,6 @@
 import type { DeviceInfo } from "../auth/auth.ts";
 import type { Attachment } from "../chat/chat.ts";
+import type { AndroidConnectorId, AndroidConnectorOperation, AndroidConnectorResult } from "./android.ts";
 import type { AppleConnectorId, AppleConnectorOperation, AppleConnectorResult } from "./apple.ts";
 import type {
 	BrowserActAction,
@@ -16,6 +17,7 @@ import type { ConnectorFilePreviewResult, ConnectorFileTextPageRequest } from ".
 import type { ShellJobAction, TerminalConnectorResult } from "./terminal.ts";
 
 // Desktop, terminal and browser shapes live in their own modules, re-exported here for one entry point.
+export * from "./android.ts";
 export * from "./apple.ts";
 export * from "./browser.ts";
 export * from "./desktop.ts";
@@ -29,7 +31,7 @@ export type FileConnectorId = "local-files" | "computer-control";
  * so a built-in id and a Bot-written one can never collide.
  */
 export type CustomConnectorId = `custom:${string}`;
-export type ConnectorId = FileConnectorId | AppleConnectorId | CustomConnectorId;
+export type ConnectorId = FileConnectorId | AndroidConnectorId | AppleConnectorId | CustomConnectorId;
 
 export interface ConnectorDefinition {
 	id: ConnectorId;
@@ -180,6 +182,7 @@ export type ConnectorOperation =
 	| DesktopConnectorOperation
 	| BrowserConnectorOperation
 	| AppleConnectorOperation
+	| AndroidConnectorOperation
 	| "asset_original"
 	| "file_preview";
 export interface ConnectorCommandArgs {
@@ -189,6 +192,7 @@ export interface ConnectorCommandArgs {
 	title?: string;
 	/** `search`: a file-name substring. `grep`: a regular expression (Rust `regex` syntax). Apple calendar: an event search term. */
 	query?: string;
+	android?: Record<string, string | number | boolean>;
 	/** `create`/`edit`: the whole new UTF-8 text of the file. */
 	content?: string;
 	/** The SHA-256 hex of the file as the device will find it; `edit` and `delete` require it. */
@@ -396,6 +400,7 @@ export type ConnectorResult =
 	| DesktopConnectorResult
 	| BrowserConnectorResult
 	| AppleConnectorResult
+	| AndroidConnectorResult
 	| ConnectorFilePreviewResult
 	| { kind: "asset_original"; attachment: Attachment };
 

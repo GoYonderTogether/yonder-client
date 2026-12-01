@@ -150,6 +150,46 @@ export const connectorMessagesZhCN = {
 		installing: "正在安装…",
 		installFailed: "没能安装浏览器控制。请重试，或在终端里手动安装。",
 	},
+	androidClock: {
+		name: "时钟",
+		description: "读取下一次闹钟，请系统时钟设置闹钟或开始倒计时。",
+		trial: "仅在“{{device}}”上查下一次闹钟。",
+	},
+	androidUsage: {
+		name: "应用使用时间",
+		description: "读取指定时段内各应用的前台使用时间。",
+		trial: "仅在“{{device}}”上查看今天的应用使用时间。",
+	},
+	androidCalendar: {
+		name: "日历",
+		description: "读取设备日历，创建或修改可编辑日历中的日程。",
+		trial: "仅在“{{device}}”上查看今天的日历。",
+	},
+	androidContacts: {
+		name: "通讯录",
+		description: "查找联系人，新增本机联系人，修改可编辑号码的标签。",
+		trial: "仅在“{{device}}”上告诉我可用的通讯录操作。",
+	},
+	androidFiles: {
+		name: "文件",
+		description: "读取并管理你选择的文件夹内的 UTF-8 文本。",
+		trial: "仅在“{{device}}”上列出已授权文件夹。",
+	},
+	androidLocation: {
+		name: "位置",
+		description: "在 Yonder 打开时获取一次当前位置。",
+		trial: "仅在“{{device}}”上查看当前位置。",
+	},
+	androidNotifications: {
+		name: "通知",
+		description: "读取 Android 当前仍显示的通知。",
+		trial: "仅在“{{device}}”上列出当前通知。",
+	},
+	androidSms: {
+		name: "短信",
+		description: "按时间与号码查询设备上的短信。",
+		trial: "仅在“{{device}}”上告诉我如何按日期查询短信。",
+	},
 	appleCalendar: {
 		iosPermissionDenied: "在系统设置将日历设为「完全访问」。如权限未更新，从后台关闭并重新打开 Yonder，再点连接。",
 		name: "Apple 日历",

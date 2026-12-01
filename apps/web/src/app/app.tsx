@@ -12,6 +12,8 @@ import type { Locale } from "@yonder/ui-i18n";
 import { createI18n } from "@yonder/ui-i18n";
 import { useEffect, useMemo, useState } from "react";
 import { I18nextProvider } from "react-i18next";
+import { androidResourcesSupported } from "../lib/android-resources.ts";
+import { AndroidResourcesRuntime } from "../lib/android-resources-runtime.tsx";
 import { apiBaseUrl, BUILD_VERSION } from "../lib/config.ts";
 import { createContactStorage } from "../lib/contact-preferences.ts";
 import {
@@ -130,6 +132,7 @@ function Localised() {
 				{localFilesSupported() ? <DeviceModelRuntime /> : null}
 				{localFilesSupported() ? <DeviceModelWireRuntime /> : null}
 				{localFilesSupported() ? <DeviceSetupRuntime /> : null}
+				{androidResourcesSupported() ? <AndroidResourcesRuntime /> : null}
 				{localFilesSupported() || appleResourcesSupported() ? (
 					<LocalFilesRuntime files={localFilesSupported()} apple={appleResourcesSupported()} />
 				) : null}

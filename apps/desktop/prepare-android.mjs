@@ -27,6 +27,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { prepareAndroidNotifications } from "./android/prepare-notifications.mjs";
+import { prepareAndroidResources } from "./android/prepare-resources.mjs";
 import { prepareAndroidUpdate } from "./android/prepare-update.mjs";
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -324,3 +325,5 @@ copyFileSync(
 	join(root, "android/YonderDeviceInfoPlugin.kt"),
 	join(android, "app/src/main/java/net/yonderbot/app/YonderDeviceInfoPlugin.kt"),
 );
+
+prepareAndroidResources(android, join(root, "android"));

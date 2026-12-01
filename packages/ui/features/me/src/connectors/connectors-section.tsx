@@ -23,8 +23,8 @@ const TAB =
 
 export function ConnectorsSection({ localFiles, onOpenDevices, onAddDevice, onTryConnector }: ConnectorsSectionProps) {
 	const { t } = useTranslation();
-	const catalog = useConnectorCatalog(true);
-	const connections = useConnectors({ apple: true });
+	const catalog = useConnectorCatalog(true, true);
+	const connections = useConnectors({ apple: true, android: true });
 	const devices = useDevices();
 	const instances = connections.data?.items ?? [];
 	const rows = useMemo(
@@ -36,8 +36,13 @@ export function ConnectorsSection({ localFiles, onOpenDevices, onAddDevice, onTr
 						catalog.data?.items.filter(
 							(item) =>
 								item.platforms.includes(device.platform) &&
+								(item.id !== "android-sms" ||
+									localFiles?.supports?.(item.id) ||
+									connections.data?.items.some(
+										(source) => source.deviceId === device.id && source.connectorId === item.id,
+									)) &&
 								(!device.current ||
-									!item.id.startsWith("apple-") ||
+									(!item.id.startsWith("apple-") && !item.id.startsWith("android-")) ||
 									localFiles?.supports?.(item.id) ||
 									connections.data?.items.some(
 										(source) => source.deviceId === device.id && source.connectorId === item.id,

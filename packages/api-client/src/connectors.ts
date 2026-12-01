@@ -51,11 +51,11 @@ export function connectorEndpoints(client: ApiClient) {
 		connectorRequestDevices(id: string): Promise<ConnectorRequestDevicesResponse> {
 			return client.request(`/v1/connector-requests/${encodeURIComponent(id)}/devices`);
 		},
-		connectorCatalog(apple = false): Promise<ConnectorCatalogResponse> {
-			return client.request(connectorUrl("/v1/connectors/catalog", apple));
+		connectorCatalog(apple = false, android = false): Promise<ConnectorCatalogResponse> {
+			return client.request(connectorUrl("/v1/connectors/catalog", apple, android));
 		},
-		connectors(apple = false): Promise<ConnectorListResponse> {
-			return client.request(connectorUrl("/v1/connectors", apple));
+		connectors(apple = false, android = false): Promise<ConnectorListResponse> {
+			return client.request(connectorUrl("/v1/connectors", apple, android));
 		},
 		createConnector(body: CreateConnectorRequest): Promise<ConnectorInstance> {
 			return client.request("/v1/connectors", { body });
@@ -119,7 +119,7 @@ export function connectorEndpoints(client: ApiClient) {
 	};
 }
 
-function connectorUrl(path: string, apple: boolean): string {
+function connectorUrl(path: string, apple: boolean, android: boolean): string {
 	const query = new URLSearchParams();
 	if (apple) {
 		query.set("apple", "2");
@@ -129,5 +129,6 @@ function connectorUrl(path: string, apple: boolean): string {
 		query.set("appleNotesWrite", "1");
 		query.set("appleMacApps", "1");
 	}
+	if (android) query.set("android", "1");
 	return query.size ? `${path}?${query}` : path;
 }

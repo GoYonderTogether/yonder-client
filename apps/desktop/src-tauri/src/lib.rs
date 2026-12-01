@@ -232,7 +232,14 @@ pub fn run() {
         .plugin(mac_permissions::init())
         .plugin(image_preview_download::init());
     #[cfg(target_os = "android")]
-    let builder = builder.plugin(android_update::init());
+    let builder = builder.plugin(android_update::init()).plugin(
+        tauri::plugin::Builder::new("yonder-android-resources")
+            .setup(|_, api| {
+                api.register_android_plugin("net.yonderbot.app", "YonderAndroidResourcesPlugin")?;
+                Ok(())
+            })
+            .build(),
+    );
     #[cfg(mobile)]
     let builder = builder.plugin(tauri_plugin_haptics::init());
     #[cfg(desktop)]

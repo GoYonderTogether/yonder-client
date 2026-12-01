@@ -10,6 +10,7 @@ export const CONNECTOR_ERRORS = new Set([
 	"not_found",
 	"path_invalid",
 	"unsupported_file",
+	"binary_file",
 	"too_large",
 	"disconnected",
 	"cancelled",

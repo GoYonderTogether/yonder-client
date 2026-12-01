@@ -133,7 +133,9 @@ export type {
 export type { SubtaskStatus, SubtaskSummary } from "./chat/subtask.ts";
 export type { ApiErrorBody, ErrorCode, Timestamp } from "./common/error.ts";
 export { ERROR_CODES } from "./common/error.ts";
+export * from "./connectors/android.ts";
 export type {
+	AppleAlarmSummary,
 	AppleCalendarEvent,
 	AppleConnectorId,
 	AppleConnectorOperation,

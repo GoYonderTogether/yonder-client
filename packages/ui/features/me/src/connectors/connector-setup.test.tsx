@@ -26,7 +26,7 @@ vi.mock("@yonder/ui-data", () => ({
 test("iOS setup opts into the Apple catalog and lists only usable connectors for this device", () => {
 	const native = { supported: true, supports: () => true, authorize: vi.fn(), revoke: vi.fn() };
 	const setup = renderHook(() => useSetupConnectors(native));
-	expect(state.catalog).toHaveBeenCalledWith(true);
+	expect(state.catalog).toHaveBeenCalledWith(true, false);
 	expect(state.connections).toHaveBeenCalledWith({ apple: true });
 	expect(setup.result.current.definitions.map(({ id }) => id)).toEqual(["apple-calendar", "apple-photos"]);
 	expect(renderHook(() => useSetupConnectors()).result.current.definitions).toEqual([]);

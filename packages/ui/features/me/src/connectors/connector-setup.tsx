@@ -15,10 +15,11 @@ export interface ConnectorSetupProps {
  * device that can connect nothing `definitions` is empty and the caller drops the step.
  */
 export function useSetupConnectors(localFiles?: LocalFilesAdapter) {
-	const catalog = useConnectorCatalog(true);
-	const connections = useConnectors({ apple: true });
 	const devices = useDevices();
 	const device = devices.data?.items.find((item) => item.current);
+	const android = device?.platform === "android" && localFiles?.supports?.("android-clock") === true;
+	const catalog = useConnectorCatalog(true, android);
+	const connections = useConnectors({ apple: true, ...(android ? { android } : {}) });
 	const instances = device ? (connections.data?.items.filter((item) => item.deviceId === device.id) ?? []) : [];
 	const definitions = device
 		? (catalog.data?.items.filter(

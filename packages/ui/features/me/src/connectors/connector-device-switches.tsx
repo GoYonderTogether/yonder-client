@@ -104,7 +104,8 @@ export function DeviceSwitches({
 	async function enable(member: MemberDefinition) {
 		if (!localFiles) throw new Error("permission_denied");
 		// The system's own permission prompt comes first; a refusal never creates a grant.
-		if (member.id.startsWith("apple-") && localFiles.prepare) await localFiles.prepare(member.id as ConnectorId);
+		if ((member.id.startsWith("apple-") || member.id.startsWith("android-")) && localFiles.prepare)
+			await localFiles.prepare(member.id as ConnectorId);
 		const capability = computerCapability(member);
 		if (capability) {
 			// An existing `computer-control` grant (whatever its other capabilities) is widened in place;
@@ -263,7 +264,7 @@ export function DeviceSwitches({
 				id,
 				key: !on
 					? "connectors.disconnectFailed"
-					: targets.some((member) => member.id.startsWith("apple-"))
+					: targets.some((member) => member.id.startsWith("apple-") || member.id.startsWith("android-"))
 						? applePermissionError(failure)
 						: "connectors.connectFailed",
 			});

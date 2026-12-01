@@ -156,6 +156,46 @@ export const connectorMessagesEn = {
 		installing: "Installing…",
 		installFailed: "Could not install browser control. Try again, or install it from a terminal.",
 	},
+	androidClock: {
+		name: "Clock",
+		description: "Read the next alarm and ask the system Clock to set alarms or start timers.",
+		trial: "Read the next alarm on “{{device}}” only.",
+	},
+	androidUsage: {
+		name: "App usage",
+		description: "Read foreground app usage by date range.",
+		trial: "Show today’s app usage on “{{device}}” only.",
+	},
+	androidCalendar: {
+		name: "Calendar",
+		description: "Read device calendars and manage events in writable calendars.",
+		trial: "Read today’s calendar on “{{device}}” only.",
+	},
+	androidContacts: {
+		name: "Contacts",
+		description: "Find contacts, create local contacts, and change labels on editable phone numbers.",
+		trial: "Tell me the available contact actions on “{{device}}” only.",
+	},
+	androidFiles: {
+		name: "Files",
+		description: "Read and manage UTF-8 files within a folder you select.",
+		trial: "List my authorized folder on “{{device}}” only.",
+	},
+	androidLocation: {
+		name: "Location",
+		description: "Get your current location while Yonder is open.",
+		trial: "Get my current location on “{{device}}” only.",
+	},
+	androidNotifications: {
+		name: "Notifications",
+		description: "Read notifications still active on this Android device.",
+		trial: "List active notifications on “{{device}}” only.",
+	},
+	androidSms: {
+		name: "SMS",
+		description: "Search device SMS by time and address.",
+		trial: "Tell me how to search SMS by date on “{{device}}” only.",
+	},
 	appleCalendar: {
 		iosPermissionDenied:
 			"Set Calendar to Full Access in Settings. If access hasn’t updated, quit and reopen Yonder, then connect again.",

@@ -1,7 +1,15 @@
 import type { BrowserStatus, LocalFilesAdapter } from "@yonder/feature-me";
-import type { AppleConnectorId, ConnectorId } from "@yonder/protocol";
+import { type AndroidConnectorId, type AppleConnectorId, type ConnectorId, isAndroidConnector } from "@yonder/protocol";
 import { useDevices, useMe, useSessionStore, useSessions } from "@yonder/ui-data";
 import { useEffect, useMemo, useState } from "react";
+import {
+	type AndroidPermission,
+	androidResourcesSupported,
+	androidStatuses,
+	prepareAndroidConnector,
+	revokeAndroidGrant,
+	writeAndroidGrant,
+} from "./android-resources.ts";
 import {
 	type AppleResourcePermission,
 	activateAppleResources,
@@ -117,17 +125,29 @@ const screenRecording: NonNullable<LocalFilesAdapter["screenRecording"]> = {
 export function createLocalFilesAdapter(
 	context: LocalFilesContext,
 	statuses: Partial<Record<AppleConnectorId, AppleResourcePermission>> = {},
+	android: Partial<Record<AndroidConnectorId, AndroidPermission>> = {},
 ): LocalFilesAdapter {
 	return {
 		supported: localFilesSupported(),
 		...(supportsMacPermissions() ? { screenRecording } : {}),
 		supports(connectorId) {
+			if (isAndroidConnector(connectorId))
+				return android[connectorId] !== undefined && android[connectorId] !== "unsupported";
 			return isAppleConnector(connectorId)
 				? statuses[connectorId] !== undefined && statuses[connectorId] !== "unsupported"
 				: localFilesSupported();
 		},
-		permissionStatus: (connectorId) => (isAppleConnector(connectorId) ? statuses[connectorId] : undefined),
+		permissionStatus: (connectorId) =>
+			isAppleConnector(connectorId)
+				? statuses[connectorId]
+				: isAndroidConnector(connectorId)
+					? android[connectorId]
+					: undefined,
 		async prepare(connectorId) {
+			if (isAndroidConnector(connectorId)) {
+				await prepareAndroidConnector(context, connectorId);
+				return;
+			}
 			if (!isAppleConnector(connectorId)) return;
 			const status = await requestAppleResourcePermission(connectorId);
 			if (status === "granted" || status === "limited") {
@@ -144,7 +164,9 @@ export function createLocalFilesAdapter(
 			if (isAppleConnector(connectorId)) await openAppleResourceSettings(connectorId);
 		},
 		async authorize(config) {
-			if (isAppleConnector(config.connectorId)) {
+			if (isAndroidConnector(config.connectorId)) {
+				await writeAndroidGrant(context, { id: config.id, connectorId: config.connectorId, revision: config.revision });
+			} else if (isAppleConnector(config.connectorId)) {
 				await activateAppleConnectors(context);
 				await writeAppleResourceGrant(context, {
 					id: config.id,
@@ -158,7 +180,8 @@ export function createLocalFilesAdapter(
 			notifyLocalFilesChanged();
 		},
 		async revoke(connectionId, connectorId) {
-			if (connectorId && isAppleConnector(connectorId)) await revokeAppleResourceGrant(context, connectionId);
+			if (connectorId && isAndroidConnector(connectorId)) await revokeAndroidGrant(context, connectionId);
+			else if (connectorId && isAppleConnector(connectorId)) await revokeAppleResourceGrant(context, connectionId);
 			else await invokeLocalFiles("local_files_revoke", { context, connectionId });
 			notifyLocalFilesChanged(connectionId);
 		},
@@ -180,7 +203,8 @@ function browserPlatform(): string {
 
 export function useLocalFilesContext(): LocalFilesContext | null {
 	const status = useSessionStore((state) => state.status);
-	const enabled = status === "signed-in" && (localFilesSupported() || appleResourcesSupported());
+	const enabled =
+		status === "signed-in" && (localFilesSupported() || appleResourcesSupported() || androidResourcesSupported());
 	const me = useMe({ enabled });
 	const devices = useDevices({ enabled });
 	const sessions = useSessions({ enabled });
@@ -199,6 +223,30 @@ export function useLocalFilesContext(): LocalFilesContext | null {
 export function useLocalFilesAdapter(): LocalFilesAdapter | undefined {
 	const context = useLocalFilesContext();
 	const apple = context !== null && appleResourcesSupported();
+	const android = context !== null && androidResourcesSupported();
+	const [androidPermissions, setAndroidPermissions] = useState<Partial<Record<AndroidConnectorId, AndroidPermission>>>(
+		{},
+	);
+	useEffect(() => {
+		if (!android) return;
+		let active = true;
+		const refresh = () => {
+			if (isForeground())
+				void androidStatuses()
+					.then((result) => {
+						if (active) setAndroidPermissions(result);
+					})
+					.catch(() => {});
+		};
+		const stopForeground = subscribeForeground(refresh);
+		const stopGrants = onLocalFilesChanged(refresh);
+		refresh();
+		return () => {
+			active = false;
+			stopForeground();
+			stopGrants();
+		};
+	}, [android]);
 	const [statuses, setStatuses] = useState<Partial<Record<AppleConnectorId, AppleResourcePermission>>>({});
 	useEffect(() => {
 		if (!apple) return;
@@ -223,5 +271,8 @@ export function useLocalFilesAdapter(): LocalFilesAdapter | undefined {
 			stopChanges();
 		};
 	}, [apple]);
-	return useMemo(() => (context ? createLocalFilesAdapter(context, statuses) : undefined), [context, statuses]);
+	return useMemo(
+		() => (context ? createLocalFilesAdapter(context, statuses, androidPermissions) : undefined),
+		[context, statuses, androidPermissions],
+	);
 }

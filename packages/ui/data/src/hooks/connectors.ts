@@ -3,20 +3,20 @@ import type { CreateConnectorRequest, UpdateConnectorRequest } from "@yonder/pro
 import { keys } from "../query/keys.ts";
 import { useApi } from "../query/provider.tsx";
 
-export function useConnectorCatalog(apple = false) {
+export function useConnectorCatalog(apple = false, android = false) {
 	const api = useApi();
 	return useQuery({
-		queryKey: apple ? [...keys.connectors.catalog(), "apple"] : keys.connectors.catalog(),
-		queryFn: () => api.connectorCatalog(apple),
+		queryKey: [...keys.connectors.catalog(), ...(apple ? ["apple"] : []), ...(android ? ["android"] : [])],
+		queryFn: () => api.connectorCatalog(apple, android),
 		staleTime: 5 * 60_000,
 	});
 }
 
-export function useConnectors(options: { enabled?: boolean; apple?: boolean } = {}) {
+export function useConnectors(options: { enabled?: boolean; apple?: boolean; android?: boolean } = {}) {
 	const api = useApi();
 	return useQuery({
-		queryKey: options.apple ? [...keys.connectors.list(), "apple"] : keys.connectors.list(),
-		queryFn: () => api.connectors(options.apple),
+		queryKey: [...keys.connectors.list(), ...(options.apple ? ["apple"] : []), ...(options.android ? ["android"] : [])],
+		queryFn: () => api.connectors(options.apple, options.android),
 		staleTime: 30_000,
 		enabled: options.enabled ?? true,
 	});

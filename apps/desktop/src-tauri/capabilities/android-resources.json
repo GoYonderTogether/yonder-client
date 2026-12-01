@@ -1,0 +1,6 @@
+{
+	"identifier": "android-resources",
+	"windows": ["main"],
+	"platforms": ["android"],
+	"permissions": ["yonder-android-resources:default"]
+}

@@ -124,6 +124,14 @@ const COPY_KEYS: Record<CatalogConnectorId, string> = {
 	"apple-music": "appleMusic",
 	"apple-music-write": "appleMusicWrite",
 	"apple-voice-memos": "appleVoiceMemos",
+	"android-clock": "androidClock",
+	"android-usage": "androidUsage",
+	"android-calendar": "androidCalendar",
+	"android-contacts": "androidContacts",
+	"android-files": "androidFiles",
+	"android-location": "androidLocation",
+	"android-notifications": "androidNotifications",
+	"android-sms": "androidSms",
 };
 
 export function groupKey(group: ConnectorGroup): string {

@@ -103,6 +103,12 @@ fn main() {
                     .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
             )
             .plugin(
+                "yonder-android-resources",
+                tauri_build::InlinedPlugin::new()
+                    .commands(&["statuses", "prepare", "authorize", "revoke", "ready", "execute", "cancel"])
+                    .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
+            )
+            .plugin(
                 "yonder-mac-permissions",
                 tauri_build::InlinedPlugin::new()
                     .commands(&[
