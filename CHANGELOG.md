@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26120102] - 2026-12-01
+
+### Fixed
+
+- desktop：save ChatGPT connections before model discovery
+
 ## [0.3.26120101] - 2026-12-01
 
 ### Added
