@@ -194,10 +194,7 @@ fn save_profile_key(app: &AppHandle, profiles: &mut [Profile], index: usize, key
 }
 
 #[tauri::command]
-pub fn device_model_activate(
-    window: WebviewWindow, state: State<'_, DeviceModelState>,
-    chatgpt: State<'_, crate::chatgpt_provider_store::ProviderState>, context: Context,
-) -> Result<(), Error> {
+pub fn device_model_activate(window: WebviewWindow, state: State<'_, DeviceModelState>, context: Context) -> Result<(), Error> {
     main_window(&window)?;
     if [&context.owner_id, &context.device_id, &context.session_id].iter().any(|v| !safe_id(v)) {
         return Err("endpoint_unavailable");
@@ -208,16 +205,12 @@ pub fn device_model_activate(
         active.generation = active.generation.wrapping_add(1);
         active.scope_change = Some(watch::channel(()).0);
         active.context = Some(context);
-        chatgpt.clear_draft();
     }
     Ok(())
 }
 
 #[tauri::command]
-pub fn device_model_reset(
-    window: WebviewWindow, state: State<'_, DeviceModelState>,
-    chatgpt: State<'_, crate::chatgpt_provider_store::ProviderState>, context: Context,
-) -> Result<(), Error> {
+pub fn device_model_reset(window: WebviewWindow, state: State<'_, DeviceModelState>, context: Context) -> Result<(), Error> {
     main_window(&window)?;
     let mut active = state.0.lock().map_err(|_| "endpoint_unavailable")?;
     if active.context.as_ref() == Some(&context) {
@@ -225,7 +218,6 @@ pub fn device_model_reset(
         active.generation = active.generation.wrapping_add(1);
         active.scope_change = None;
         active.context = None;
-        chatgpt.clear_draft();
     }
     Ok(())
 }

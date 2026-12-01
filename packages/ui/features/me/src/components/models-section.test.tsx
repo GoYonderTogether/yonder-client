@@ -6,7 +6,7 @@ import { ApiError } from "@yonder/ui-data";
 import { createI18n, type Locale } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
-import type { ChatGptProvider, ChatGptProviderAdapter } from "./chatgpt-provider-editor.tsx";
+import type { ChatGptProvider, ChatGptProviderAdapter } from "./chatgpt-provider-settings.ts";
 
 const setDefault = vi.hoisted(() => vi.fn());
 const chooseModel = vi.hoisted(() => vi.fn());
@@ -262,62 +262,167 @@ test("only offers ChatGPT when a desktop adapter is present", () => {
 	expect(screen.queryByRole("button", { name: "OpenAI" })).toBeNull();
 });
 
-test("links two ChatGPT accounts, tests the selected model and saves through the desktop adapter", async () => {
+test("saves ChatGPT on authorization, loads models, and persists account choices without a save button", async () => {
 	const first: ChatGptProvider = {
-		saved: false,
+		saved: true,
 		name: "OpenAI",
 		note: null,
-		accounts: [{ id: "one", email: "one@example.com", status: "connected", models: [{ id: "gpt-one", label: "One" }] }],
+		accounts: [{ id: "one", email: "one@example.com", status: "connected", models: [] }],
 		selectedAccountId: "one",
-		selectedModel: "gpt-one",
+		selectedModel: null,
 	};
-	const second: ChatGptProvider = {
-		...first,
-		accounts: [
-			...first.accounts,
-			{ id: "two", email: "two@example.com", status: "connected", models: [{ id: "gpt-two", label: "Two" }] },
-		],
-	};
-	const authorize = vi
-		.fn<ChatGptProviderAdapter["authorize"]>()
-		.mockResolvedValueOnce(first)
-		.mockResolvedValueOnce(second);
-	const save = vi.fn<ChatGptProviderAdapter["save"]>(async (settings) => ({ ...second, ...settings, saved: true }));
-	const limited: ChatGptProvider = {
-		...second,
-		accounts: second.accounts.map((account) =>
-			account.id === "two" ? { ...account, status: "usage_limit" } : account,
-		),
-	};
-	const tryModel = vi.fn<ChatGptProviderAdapter["test"]>().mockResolvedValue({ text: "Ready" });
-	const onOpenPage = vi.fn();
-	show("en", "add-openai", onOpenPage, {
+	const second = { id: "two", email: "two@example.com", status: "connected", models: [] } as const;
+	let snapshot = first;
+	const authorize = vi.fn<ChatGptProviderAdapter["authorize"]>(async (_accountId, details) => {
+		snapshot = { ...snapshot, ...details, accounts: [...snapshot.accounts] };
+		if (authorize.mock.calls.length === 2) snapshot.accounts.push({ ...second, models: [] });
+		return snapshot;
+	});
+	let finishModels = () => {};
+	const initialModels = new Promise<void>((resolve) => {
+		finishModels = resolve;
+	});
+	const models = vi.fn<ChatGptProviderAdapter["models"]>(async (id) => {
+		if (id === "one") await initialModels;
+		snapshot = {
+			...snapshot,
+			accounts: snapshot.accounts.map((account) =>
+				account.id === id
+					? {
+							...account,
+							models:
+								id === "one"
+									? [{ id: "gpt-one", label: "One" }]
+									: [
+											{ id: "gpt-two", label: "Two" },
+											{ id: "gpt-alt", label: "Alternate" },
+										],
+							status: id === "one" ? "connected" : "usage_limit",
+						}
+					: account,
+			),
+			selectedModel: id === "one" ? "gpt-one" : snapshot.selectedModel,
+		};
+		return snapshot;
+	});
+	const save = vi.fn<ChatGptProviderAdapter["save"]>(async (settings) => {
+		snapshot = { ...snapshot, ...settings };
+		return snapshot;
+	});
+	const tryModel = vi.fn<ChatGptProviderAdapter["test"]>(async () => {
+		snapshot = { ...snapshot, accounts: snapshot.accounts.map((account) => ({ ...account, status: "connected" })) };
+		return { text: "Ready" };
+	});
+	show("en", "add-openai", vi.fn(), {
 		scope: "device",
-		read: vi.fn().mockResolvedValueOnce(null).mockResolvedValue(second),
+		read: vi.fn<ChatGptProviderAdapter["read"]>(async () => snapshot).mockResolvedValueOnce(null),
 		subscribe: () => () => {},
 		authorize,
 		cancel: vi.fn(),
 		save,
 		disconnect: vi.fn(),
 		test: tryModel,
-		models: vi.fn().mockResolvedValue(limited),
+		models,
 		remove: vi.fn(),
 		openUsage: vi.fn(),
 	});
 	const user = userEvent.setup();
+	await user.type(await screen.findByRole("textbox", { name: "Note" }), " Personal ");
 	await user.click(await screen.findByRole("button", { name: "Continue with ChatGPT" }));
+	await screen.findByRole("button", { name: /one@example\.com.*Connected/ });
+	await waitFor(() => expect(models).toHaveBeenCalledWith("one"));
+	expect(authorize).toHaveBeenCalledWith(undefined, { name: "OpenAI", note: "Personal" });
+	expect(screen.getByRole("status")).toHaveTextContent("Loading");
+	expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+	expect(screen.queryByRole("button", { name: "Get models" })).toBeNull();
+	expect(save).not.toHaveBeenCalled();
+	finishModels();
+	await screen.findByRole("button", { name: "Try it" });
 	await user.click(await screen.findByRole("button", { name: "Add ChatGPT account" }));
-	await user.click(await screen.findByRole("button", { name: /two@example\.com/ }));
+	const target = await screen.findByRole("button", { name: /two@example\.com/ });
+	await waitFor(() => expect(target).toBeEnabled());
+	expect(models).toHaveBeenCalledWith("two");
+	await user.click(target);
+	await waitFor(() =>
+		expect(save).toHaveBeenCalledWith({
+			name: "OpenAI",
+			note: "Personal",
+			selectedAccountId: "two",
+			selectedModel: "gpt-two",
+		}),
+	);
 	expect(screen.getByRole("button", { name: /two@example\.com/ })).toHaveAttribute("aria-current", "true");
 	expect(await screen.findByText("Usage limit reached")).toBeVisible();
+	await user.click(screen.getByRole("button", { name: /^Model.*Two/ }));
+	await user.click(await screen.findByRole("option", { name: "Alternate" }));
+	await waitFor(() =>
+		expect(save).toHaveBeenLastCalledWith({
+			name: "OpenAI",
+			note: "Personal",
+			selectedAccountId: "two",
+			selectedModel: "gpt-alt",
+		}),
+	);
 	await user.click(screen.getByRole("button", { name: "Try it" }));
 	const dialog = screen.getByRole("dialog");
 	await user.click(within(dialog).getByRole("button", { name: "Try it" }));
-	await waitFor(() => expect(tryModel).toHaveBeenCalledWith("two", "gpt-two"));
+	await waitFor(() => expect(tryModel).toHaveBeenCalledWith("two", "gpt-alt"));
 	expect(await screen.findByText("Ready")).toBeVisible();
 	expect(screen.queryByText("Usage limit reached")).toBeNull();
-	await user.click(screen.getByRole("button", { name: "Save" }));
-	expect(save).toHaveBeenCalledWith({ name: "OpenAI", note: null, selectedAccountId: "two", selectedModel: "gpt-two" });
-	expect(onOpenPage).toHaveBeenCalledWith(null);
-	expect(chooseModel).not.toHaveBeenCalledWith(expect.objectContaining({ model: "gpt-two" }));
+	const note = screen.getByRole("textbox", { name: "Note" });
+	await user.clear(note);
+	await user.type(note, "Updated");
+	await user.tab();
+	await waitFor(() =>
+		expect(save).toHaveBeenLastCalledWith({
+			name: "OpenAI",
+			note: "Updated",
+			selectedAccountId: "two",
+			selectedModel: "gpt-alt",
+		}),
+	);
+	expect(save).toHaveBeenCalledTimes(3);
+	expect(chooseModel).not.toHaveBeenCalledWith(expect.objectContaining({ model: "gpt-alt" }));
+});
+
+test("reopening a connected ChatGPT account loads a missing catalog and offers one retry after failure", async () => {
+	const current: ChatGptProvider = {
+		saved: true,
+		name: "OpenAI",
+		note: null,
+		accounts: [{ id: "one", email: "one@example.com", status: "connected", models: [] }],
+		selectedAccountId: "one",
+		selectedModel: null,
+	};
+	const models = vi
+		.fn<ChatGptProviderAdapter["models"]>()
+		.mockRejectedValueOnce("network_error")
+		.mockResolvedValueOnce({
+			...current,
+			accounts: [
+				{ id: "one", email: "one@example.com", status: "connected", models: [{ id: "gpt-one", label: "One" }] },
+			],
+			selectedModel: "gpt-one",
+		});
+	const save = vi.fn();
+	show("en", "edit-openai", vi.fn(), {
+		scope: "device",
+		read: vi.fn().mockResolvedValue(current),
+		subscribe: () => () => {},
+		authorize: vi.fn(),
+		cancel: vi.fn(),
+		save,
+		disconnect: vi.fn(),
+		test: vi.fn(),
+		models,
+		remove: vi.fn(),
+		openUsage: vi.fn(),
+	});
+	expect(await screen.findByRole("alert")).toHaveTextContent("Could not reach OpenAI");
+	expect(screen.getByRole("button", { name: /one@example\.com.*Connected/ })).toBeVisible();
+	expect(models).toHaveBeenCalledTimes(1);
+	await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+	expect(await screen.findByRole("button", { name: "Try it" })).toBeEnabled();
+	expect(models).toHaveBeenCalledTimes(2);
+	expect(save).not.toHaveBeenCalled();
 });

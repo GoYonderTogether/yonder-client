@@ -1,0 +1,157 @@
+import { type RefObject, useRef, useState } from "react";
+
+export interface ChatGptAccount {
+	id: string;
+	email: string | null;
+	status: "connected" | "needs_reauth" | "usage_limit";
+	models: { id: string; label: string }[];
+}
+
+interface ChatGptDetails {
+	name: string;
+	note: string | null;
+}
+
+interface ChatGptSettings extends ChatGptDetails {
+	selectedAccountId: string | null;
+	selectedModel: string | null;
+}
+
+export interface ChatGptProvider extends ChatGptSettings {
+	saved: boolean;
+	accounts: ChatGptAccount[];
+}
+
+export interface ChatGptProviderAdapter {
+	scope: string;
+	read(): Promise<ChatGptProvider | null>;
+	subscribe(onChanged: () => void): () => void;
+	authorize(accountId?: string, details?: ChatGptDetails): Promise<ChatGptProvider>;
+	cancel(): Promise<void>;
+	save(settings: ChatGptSettings): Promise<ChatGptProvider>;
+	disconnect(accountId: string): Promise<ChatGptProvider>;
+	test(accountId: string, model: string): Promise<{ text: string }>;
+	models(accountId: string): Promise<ChatGptProvider>;
+	remove(): Promise<void>;
+	openUsage(): Promise<void>;
+}
+
+function settings(provider: ChatGptProvider | null): ChatGptSettings {
+	return {
+		name: provider?.name ?? "OpenAI",
+		note: provider?.note ?? null,
+		selectedAccountId: provider?.selectedAccountId ?? null,
+		selectedModel: provider?.selectedModel ?? null,
+	};
+}
+
+export function providerDetails(draft: ChatGptSettings): ChatGptDetails | null {
+	const name = draft.name.trim();
+	const note = draft.note?.trim() || null;
+	return !name || [...name].length > 60 || (note && [...note].length > 280) || /\p{Cc}/u.test(name + (note ?? ""))
+		? null
+		: { name, note };
+}
+
+export function selectAccount(draft: ChatGptSettings, account: ChatGptAccount): ChatGptSettings {
+	return {
+		...draft,
+		selectedAccountId: account.id,
+		selectedModel: account.models.find(({ id }) => id === draft.selectedModel)?.id ?? account.models[0]?.id ?? null,
+	};
+}
+
+function same(first: ChatGptSettings, second: ChatGptSettings): boolean {
+	return (
+		first.name === second.name &&
+		first.note === second.note &&
+		first.selectedAccountId === second.selectedAccountId &&
+		first.selectedModel === second.selectedModel
+	);
+}
+
+export function useChatGptSettings(
+	adapter: ChatGptProviderAdapter,
+	provider: ChatGptProvider | null,
+	onChange: (next: ChatGptProvider | null) => void,
+	active: RefObject<boolean>,
+) {
+	const [draft, setDraft] = useState(() => settings(provider));
+	const [saveError, setSaveError] = useState<"invalid_settings" | "save" | null>(null);
+	const [writing, setWriting] = useState<ChatGptSettings | null>(null);
+	const saved = useRef(settings(provider));
+	const queue = useRef<{ next: ChatGptSettings; promise: Promise<boolean> } | null>(null);
+
+	function accept(next: ChatGptProvider, replace = false) {
+		const snapshot = settings(next);
+		const previousSaved = saved.current;
+		saved.current = snapshot;
+		onChange(next);
+		setDraft((previous) => {
+			if (replace) return snapshot;
+			const changedSelection =
+				previous.selectedAccountId !== previousSaved.selectedAccountId ||
+				previous.selectedModel !== previousSaved.selectedModel;
+			if (changedSelection && next.accounts.some(({ id }) => id === previous.selectedAccountId)) return previous;
+			return { ...previous, selectedAccountId: snapshot.selectedAccountId, selectedModel: snapshot.selectedModel };
+		});
+	}
+
+	function persist(candidate: ChatGptSettings) {
+		setDraft(candidate);
+		if (!provider?.saved) return Promise.resolve(true);
+		const details = providerDetails(candidate);
+		if (!details) {
+			setSaveError("invalid_settings");
+			return Promise.resolve(false);
+		}
+		const next = { ...candidate, ...details };
+		if (queue.current && same(queue.current.next, next)) return queue.current.promise;
+		if (!queue.current && same(saved.current, next)) {
+			setDraft(next);
+			setSaveError(null);
+			return Promise.resolve(true);
+		}
+		setSaveError(null);
+		setWriting(next);
+		const previous = queue.current?.promise ?? Promise.resolve(true);
+		const promise = previous
+			.then(async () => {
+				if (same(saved.current, next)) return true;
+				try {
+					const result = await adapter.save(next);
+					if (active.current) {
+						const snapshot = settings(result);
+						saved.current = snapshot;
+						onChange(result);
+						setDraft((current) => (same(candidate, current) ? snapshot : current));
+						setSaveError(null);
+					}
+					return true;
+				} catch {
+					if (active.current) setSaveError("save");
+					return false;
+				}
+			})
+			.finally(() => {
+				if (queue.current?.promise === promise) {
+					queue.current = null;
+					if (active.current) setWriting(null);
+				}
+			});
+		queue.current = { next, promise };
+		return promise;
+	}
+
+	const details = providerDetails(draft);
+	const normalized = details ? { ...draft, ...details } : draft;
+	return {
+		draft,
+		setDraft,
+		saveError,
+		accept,
+		persist,
+		waitForSave: () => queue.current?.promise,
+		dirty: !same(normalized, settings(provider)) && (!writing || !same(normalized, writing)),
+	};
+}

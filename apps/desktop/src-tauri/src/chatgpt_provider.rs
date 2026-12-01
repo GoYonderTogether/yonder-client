@@ -1,7 +1,7 @@
 use crate::{
     chatgpt_oauth as oauth, chatgpt_provider_http as http,
     chatgpt_provider_store::{
-        Account, Error, Provider, ProviderState, ProviderView, Settings, Status, Storage,
+        Error, Provider, ProviderDetails, ProviderState, ProviderView, Settings, Status, Storage,
         MAX_ACCOUNTS,
     },
     device_model::{Context, DeviceModelState},
@@ -22,6 +22,24 @@ fn required(provider: Option<Provider>) -> Result<Provider, Error> {
     provider.ok_or("account_not_found")
 }
 
+fn validate_details(name: &mut String, note: &mut Option<String>) -> Result<(), Error> {
+    *name = name.trim().to_owned();
+    if name.is_empty() || name.chars().count() > 60 || name.chars().any(char::is_control) {
+        return Err("invalid_settings");
+    }
+    *note = note
+        .take()
+        .map(|note| note.trim().to_owned())
+        .filter(|note| !note.is_empty());
+    if note
+        .as_ref()
+        .is_some_and(|note| note.chars().count() > 280 || note.chars().any(char::is_control))
+    {
+        return Err("invalid_settings");
+    }
+    Ok(())
+}
+
 async fn race<T>(interrupt: impl Future, work: impl Future<Output = T>) -> Option<T> {
     let mut interrupt = pin!(interrupt);
     let mut work = pin!(work);
@@ -39,13 +57,12 @@ pub async fn chatgpt_provider_read(
     window: WebviewWindow,
     app: AppHandle,
     device: State<'_, DeviceModelState>,
-    state: State<'_, ProviderState>,
     context: Context,
 ) -> Result<Option<ProviderView>, Error> {
     let (generation, _) = device.watch_scope(&window, &context)?;
     let store = Storage::new(&app, &context)?;
     device.in_scope(&context, generation, || {
-        Ok(state.load(&store, &context)?.map(ProviderView::from))
+        Ok(store.read()?.map(ProviderView::from))
     })
 }
 
@@ -57,14 +74,18 @@ pub async fn chatgpt_provider_authorize(
     state: State<'_, ProviderState>,
     context: Context,
     account_id: Option<String>,
+    mut details: Option<ProviderDetails>,
 ) -> Result<ProviderView, Error> {
     let (generation, mut logout) = device.watch_scope(&window, &context)?;
+    if let Some(details) = &mut details {
+        validate_details(&mut details.name, &mut details.note)?;
+    }
     let _authorization = state
         .authorization
         .try_lock()
         .map_err(|_| "provider_busy")?;
     let store = Storage::new(&app, &context)?;
-    let current = device.in_scope(&context, generation, || state.load(&store, &context))?;
+    let current = device.in_scope(&context, generation, || store.read())?;
     let had_provider = current.is_some();
     let start = current.map_or_else(Provider::new, Ok)?;
     if account_id.is_none() && start.accounts.len() >= MAX_ACCOUNTS {
@@ -79,18 +100,12 @@ pub async fn chatgpt_provider_authorize(
     *state.pending.lock().map_err(|_| "storage_error")? = Some((context.clone(), cancel));
     let result = race(
         logout.changed(),
-        race(receiver, async {
-            let credentials = oauth::authorize(&app, &start.host_id, previous).await?;
-            let models = http::models(&credentials.access_token)
-                .await
-                .unwrap_or_default();
-            Ok::<_, Error>((credentials, models))
-        }),
+        race(receiver, oauth::authorize(&app, &start.host_id, previous)),
     )
     .await
     .flatten()
     .unwrap_or(Err("authorization_cancelled"));
-    let (credentials, models) = match result {
+    let credentials = match result {
         Ok(connection) => connection,
         Err(error) => {
             state.cancel(&context)?;
@@ -98,13 +113,8 @@ pub async fn chatgpt_provider_authorize(
         }
     };
     let reconnecting = account_id.is_some();
-    let account = Account {
-        id: account_id
-            .unwrap_or_else(|| format!("{:x}", Sha256::digest(credentials.client_id.as_bytes()))),
-        credentials,
-        status: Status::Connected,
-        models,
-    };
+    let id = account_id
+        .unwrap_or_else(|| format!("{:x}", Sha256::digest(credentials.client_id.as_bytes())));
     let result = async {
         let _mutation = state.mutations.lock().await;
         let _disk = store.lock()?;
@@ -118,35 +128,20 @@ pub async fn chatgpt_provider_authorize(
             {
                 return Err("authorization_cancelled");
             }
-            let mut provider = match state.load(&store, &context)? {
+            let mut provider = match store.read()? {
                 Some(provider) if provider.host_id == start.host_id => provider,
                 None if !had_provider => start,
                 _ => return Err("provider_changed"),
             };
-            if let Some(slot) = provider
-                .accounts
-                .iter_mut()
-                .find(|item| item.id == account.id)
-            {
-                *slot = account.clone();
-            } else {
-                if reconnecting {
-                    return Err("account_not_found");
-                }
-                if provider.accounts.len() >= MAX_ACCOUNTS {
-                    return Err("too_many_accounts");
-                }
-                provider.accounts.push(account.clone());
-            }
-            provider.reconcile_selection();
-            state.write(&store, &context, &provider)?;
+            provider.connect(id, credentials.clone(), reconnecting, details)?;
+            store.write(&provider)?;
             Ok(provider.into())
         })
     }
     .await;
     if result.is_err() {
         state.cancel(&context)?;
-        let _ = oauth::revoke(&account.credentials).await;
+        let _ = oauth::revoke(&credentials).await;
     }
     result
 }
@@ -172,44 +167,29 @@ pub async fn chatgpt_provider_save(
     mut settings: Settings,
 ) -> Result<ProviderView, Error> {
     let (generation, _) = device.watch_scope(&window, &context)?;
-    settings.name = settings.name.trim().to_owned();
-    if settings.name.is_empty()
-        || settings.name.chars().count() > 60
-        || settings.name.chars().any(char::is_control)
-    {
-        return Err("invalid_settings");
-    }
-    settings.note = settings
-        .note
-        .map(|note| note.trim().to_owned())
-        .filter(|note| !note.is_empty());
-    if settings
-        .note
-        .as_ref()
-        .is_some_and(|note| note.chars().count() > 280 || note.chars().any(char::is_control))
-    {
-        return Err("invalid_settings");
-    }
+    validate_details(&mut settings.name, &mut settings.note)?;
     let _mutation = state.mutations.lock().await;
     let store = Storage::new(&app, &context)?;
     let _disk = store.lock()?;
     device.in_scope(&context, generation, || {
-        let mut provider = required(state.load(&store, &context)?)?;
-        let selected = settings
-            .selected_account_id
-            .as_deref()
-            .ok_or("account_not_found")?;
-        let account = provider.account(selected)?;
-        if settings
-            .selected_model
-            .as_ref()
-            .is_some_and(|id| !account.models.iter().any(|model| &model.id == id))
-        {
-            return Err("model_unavailable");
+        let mut provider = required(store.read()?)?;
+        match settings.selected_account_id.as_deref() {
+            Some(selected) => {
+                let account = provider.account(selected)?;
+                if settings
+                    .selected_model
+                    .as_ref()
+                    .is_some_and(|id| !account.models.iter().any(|model| &model.id == id))
+                {
+                    return Err("model_unavailable");
+                }
+            }
+            None if !provider.accounts.is_empty() => return Err("account_not_found"),
+            None if settings.selected_model.is_some() => return Err("model_unavailable"),
+            None => {}
         }
         provider.settings = settings;
-        provider.saved = true;
-        state.write(&store, &context, &provider)?;
+        store.write(&provider)?;
         Ok(provider.into())
     })
 }
@@ -229,7 +209,7 @@ pub async fn chatgpt_provider_disconnect(
         let store = Storage::new(&app, &context)?;
         let _disk = store.lock()?;
         device.in_scope(&context, generation, || {
-            let mut provider = required(state.load(&store, &context)?)?;
+            let mut provider = required(store.read()?)?;
             let index = provider
                 .accounts
                 .iter()
@@ -237,7 +217,7 @@ pub async fn chatgpt_provider_disconnect(
                 .ok_or("account_not_found")?;
             let removed = provider.accounts.remove(index);
             provider.reconcile_selection();
-            state.write(&store, &context, &provider)?;
+            store.write(&provider)?;
             Ok((provider, removed.credentials))
         })?
     };
@@ -262,9 +242,8 @@ pub async fn chatgpt_provider_delete(
         let _disk = store.lock()?;
         device.in_scope(&context, generation, || {
             state.cancel(&context)?;
-            let provider = state.load(&store, &context)?;
+            let provider = store.read()?;
             store.remove()?;
-            state.clear_draft();
             Ok(provider)
         })?
     };
@@ -307,9 +286,7 @@ async fn access(
 ) -> Result<String, Error> {
     let _mutation = state.mutations.lock().await;
     let _disk = store.lock()?;
-    let mut provider = device.in_scope(context, generation, || {
-        required(state.load(store, context)?)
-    })?;
+    let mut provider = device.in_scope(context, generation, || required(store.read()?))?;
     let account = provider.account_mut(account_id)?;
     if matches!(account.status, Status::NeedsReauth) {
         return Err("needs_reauth");
@@ -330,9 +307,7 @@ async fn access(
         }
         let token = account.credentials.access_token.clone();
         let needs_reauth = matches!(account.status, Status::NeedsReauth);
-        device.in_scope(context, generation, || {
-            state.write(store, context, &provider)
-        })?;
+        device.in_scope(context, generation, || store.write(&provider))?;
         if needs_reauth {
             return Err("needs_reauth");
         }
@@ -380,17 +355,21 @@ pub async fn chatgpt_provider_models(
     let _mutation = state.mutations.lock().await;
     let _disk = store.lock()?;
     device.in_scope(&context, generation, || {
-        let mut provider = required(state.load(&store, &context)?)?;
+        let mut provider = required(store.read()?)?;
         let account = provider.account_mut(&account_id)?;
         if account.credentials.access_token == token {
-            if let Ok(models) = &result {
-                account.models = models.clone();
+            match &result {
+                Ok(models) => {
+                    account.models = models.clone();
+                    provider.reconcile_selection();
+                    store.write(&provider)?;
+                }
+                Err("needs_reauth") => {
+                    account.status = Status::NeedsReauth;
+                    store.write(&provider)?;
+                }
+                _ => {}
             }
-            if let Some(status @ Status::NeedsReauth) = status_for(&result) {
-                account.status = status;
-            }
-            provider.reconcile_selection();
-            state.write(&store, &context, &provider)?;
         }
         result.map(|_| provider.into())
     })
@@ -441,11 +420,11 @@ pub async fn chatgpt_provider_test(
         let _mutation = state.mutations.lock().await;
         let _disk = store.lock()?;
         device.in_scope(&context, generation, || {
-            let mut provider = required(state.load(&store, &context)?)?;
+            let mut provider = required(store.read()?)?;
             let account = provider.account_mut(&account_id)?;
             if account.credentials.access_token == token {
                 account.status = status;
-                state.write(&store, &context, &provider)?;
+                store.write(&provider)?;
             }
             Ok(())
         })?;

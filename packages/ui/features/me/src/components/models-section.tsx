@@ -4,11 +4,8 @@ import { ConfirmDialog } from "@yonder/ui-shell";
 import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-	type ChatGptProvider,
-	type ChatGptProviderAdapter,
-	ChatGptProviderEditor,
-} from "./chatgpt-provider-editor.tsx";
+import { ChatGptProviderEditor } from "./chatgpt-provider-editor.tsx";
+import type { ChatGptProvider, ChatGptProviderAdapter } from "./chatgpt-provider-settings.ts";
 import { FallbackModelSection } from "./default-model-section.tsx";
 import { conflictLines, deleteErrorMessage, ProviderDeleteConflict } from "./provider-detail-sections.tsx";
 import { ProviderEditor } from "./provider-editor.tsx";

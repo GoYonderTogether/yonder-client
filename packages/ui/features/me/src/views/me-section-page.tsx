@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { AboutSection } from "../components/about-section.tsx";
 import { AccountSection } from "../components/account-section.tsx";
 import { ChangePhoneForm } from "../components/change-phone-form.tsx";
-import type { ChatGptProviderAdapter } from "../components/chatgpt-provider-editor.tsx";
+import type { ChatGptProviderAdapter } from "../components/chatgpt-provider-settings.ts";
 import { DevicesSection } from "../components/devices-section.tsx";
 import { GeneralSection } from "../components/empty-sections.tsx";
 import { InviteSection } from "../components/invite-section.tsx";

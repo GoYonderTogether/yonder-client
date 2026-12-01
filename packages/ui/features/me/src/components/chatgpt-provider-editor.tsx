@@ -1,60 +1,18 @@
-import { Button, FormFooter, FormSection, ListGroup, ListRow, SelectField, TextField } from "@yonder/ui-components";
+import { Button, FormSection, ListGroup, ListRow, SelectField, TextField } from "@yonder/ui-components";
 import { ConfirmDialog } from "@yonder/ui-shell";
 import { Check, ExternalLink, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import {
+	type ChatGptAccount,
+	type ChatGptProvider,
+	type ChatGptProviderAdapter,
+	providerDetails,
+	selectAccount,
+	useChatGptSettings,
+} from "./chatgpt-provider-settings.ts";
 
-interface ChatGptAccount {
-	id: string;
-	email: string | null;
-	status: "connected" | "needs_reauth" | "usage_limit";
-	models: { id: string; label: string }[];
-}
-
-interface ChatGptSettings {
-	name: string;
-	note: string | null;
-	selectedAccountId: string | null;
-	selectedModel: string | null;
-}
-
-export interface ChatGptProvider extends ChatGptSettings {
-	saved: boolean;
-	accounts: ChatGptAccount[];
-}
-
-export interface ChatGptProviderAdapter {
-	scope: string;
-	read(): Promise<ChatGptProvider | null>;
-	subscribe(onChanged: () => void): () => void;
-	authorize(accountId?: string): Promise<ChatGptProvider>;
-	cancel(): Promise<void>;
-	save(settings: ChatGptSettings): Promise<ChatGptProvider>;
-	disconnect(accountId: string): Promise<ChatGptProvider>;
-	test(accountId: string, model: string): Promise<{ text: string }>;
-	models(accountId: string): Promise<ChatGptProvider>;
-	remove(): Promise<void>;
-	openUsage(): Promise<void>;
-}
-
-function settings(provider: ChatGptProvider | null): ChatGptSettings {
-	return {
-		name: provider?.name ?? "OpenAI",
-		note: provider?.note ?? null,
-		selectedAccountId: provider?.selectedAccountId ?? null,
-		selectedModel: provider?.selectedModel ?? null,
-	};
-}
-
-function selectAccount(draft: ChatGptSettings, account: ChatGptAccount | undefined): ChatGptSettings {
-	return {
-		...draft,
-		selectedAccountId: account?.id ?? null,
-		selectedModel: account?.models.find(({ id }) => id === draft.selectedModel)?.id ?? account?.models[0]?.id ?? null,
-	};
-}
-
-type Operation = "authorize" | "save" | "test" | "models" | "disconnect" | "remove" | "openUsage";
+type Operation = "authorize" | "test" | "models" | "disconnect" | "remove" | "openUsage";
 
 function errorCode(cause: unknown): string | undefined {
 	return typeof cause === "string" ? cause : cause instanceof Error ? cause.message : undefined;
@@ -74,19 +32,24 @@ export function ChatGptProviderEditor({
 	onDirtyChange: ((dirty: boolean) => void) | undefined;
 }) {
 	const { t } = useTranslation();
-	const [draft, setDraft] = useState(() => settings(provider));
 	const [pending, setPending] = useState<Operation | null>(null);
 	const [error, setError] = useState<string | null>(null);
+	const [modelError, setModelError] = useState<{ accountId: string; message: string } | null>(null);
 	const [testResult, setTestResult] = useState<string | null>(null);
 	const [confirmation, setConfirmation] = useState<
 		{ type: "test" | "remove" } | { type: "disconnect"; account: ChatGptAccount } | null
 	>(null);
 	const active = useRef(true);
 	const operation = useRef<Operation | null>(null);
+	const requested = useRef(new Set<string>());
+	const { draft, setDraft, dirty, persist, accept, waitForSave, saveError } = useChatGptSettings(
+		adapter,
+		provider,
+		onChange,
+		active,
+	);
 	const accounts = provider?.accounts ?? [];
 	const selected = accounts.find(({ id }) => id === draft.selectedAccountId);
-	const dirty = JSON.stringify(draft) !== JSON.stringify(settings(provider));
-	const cannotSave = !draft.name.trim() || !selected || (!dirty && !!provider?.saved);
 
 	useEffect(() => {
 		active.current = true;
@@ -95,31 +58,28 @@ export function ChatGptProviderEditor({
 			if (operation.current === "authorize") void adapter.cancel().catch(() => {});
 		};
 	}, [adapter]);
-	useEffect(() => {
+	useLayoutEffect(() => {
 		onDirtyChange?.(dirty || pending === "authorize");
 	}, [dirty, onDirtyChange, pending]);
 	useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
-	function update(next: ChatGptProvider) {
-		onChange(next);
-		setDraft((previous) =>
-			selectAccount(
-				previous,
-				next.accounts.find(({ id }) => id === previous.selectedAccountId) ??
-					next.accounts.find(({ id }) => id === next.selectedAccountId),
-			),
-		);
-	}
-
-	async function run<T>(kind: Operation, action: () => Promise<T>, done?: (value: T) => void) {
+	async function run<T>(kind: Operation, action: () => Promise<T>, done?: (value: T) => void, accountId?: string) {
 		if (operation.current) return;
 		operation.current = kind;
 		setPending(kind);
 		setError(null);
+		const report = (code: string) => {
+			const message = t(`models.chatGpt.error.${code}`);
+			if (accountId) setModelError({ accountId, message });
+			else setError(message);
+		};
 		if (kind !== "openUsage") setTestResult(null);
 		try {
+			await waitForSave();
+			if (!active.current) return;
 			const result = await action();
 			if (active.current) done?.(result);
+			return result;
 		} catch (cause) {
 			if (!active.current) return;
 			const code = errorCode(cause);
@@ -132,10 +92,10 @@ export function ChatGptProviderEditor({
 				case "revocation_unconfirmed": {
 					const next = await adapter.read().catch(() => undefined);
 					if (active.current) {
-						if (next) update(next);
+						if (next) accept(next);
 						else if (next === null) onChange(null);
 						setConfirmation(null);
-						setError(t(`models.chatGpt.error.${code}`));
+						report(code);
 					}
 					break;
 				}
@@ -150,10 +110,10 @@ export function ChatGptProviderEditor({
 				case "invalid_settings":
 				case "network_error":
 				case "model_unavailable":
-					setError(t(`models.chatGpt.error.${code}`));
+					report(code);
 					break;
 				default:
-					setError(t(`models.chatGpt.error.${kind}`));
+					report(kind);
 			}
 		} finally {
 			operation.current = null;
@@ -166,16 +126,58 @@ export function ChatGptProviderEditor({
 		onDone();
 	}
 
-	function authorize(accountId?: string) {
-		void run("authorize", () => adapter.authorize(accountId), update);
+	async function authorize(accountId?: string) {
+		const details = providerDetails(draft);
+		if (!details) {
+			setError(t("models.chatGpt.error.invalid_settings"));
+			return;
+		}
+		const previous = new Set(accounts.map(({ id }) => id));
+		const next = await run(
+			"authorize",
+			() => adapter.authorize(accountId, details),
+			(result) => accept(result, true),
+		);
+		if (!active.current || !next) return;
+		const connected = accountId ?? next.accounts.find(({ id }) => !previous.has(id))?.id ?? next.selectedAccountId;
+		if (connected) refreshModels(connected);
 	}
 
-	function refreshModels(accountId: string) {
-		void run("models", () => adapter.models(accountId), update);
+	function refreshModels(accountId: string, saved?: Promise<boolean>) {
+		if (operation.current) return;
+		setModelError(null);
+		void run(
+			"models",
+			async () => {
+				if (saved && !(await saved)) return;
+				requested.current.add(accountId);
+				return adapter.models(accountId);
+			},
+			(next) => {
+				if (next) accept(next);
+			},
+			accountId,
+		);
 	}
+
+	const loadMissing = useEffectEvent((accountId: string) => {
+		if (!requested.current.has(accountId)) refreshModels(accountId);
+	});
+	const missing =
+		selected &&
+		selected.status !== "needs_reauth" &&
+		selected.models.length === 0 &&
+		selected.id === provider?.selectedAccountId
+			? selected.id
+			: null;
+	useEffect(() => {
+		if (!pending && missing) loadMissing(missing);
+	}, [missing, pending]);
 
 	const busy = pending !== null;
 	const authorizationPending = pending === "authorize";
+	const catalogError = selected?.id === modelError?.accountId ? modelError?.message : undefined;
+	const loadingModels = pending === "models" || (!!missing && !requested.current.has(missing));
 	const confirmationTitle =
 		confirmation?.type === "disconnect"
 			? t("models.chatGpt.disconnectConfirm", { account: confirmation.account.email ?? t("models.chatGpt.account") })
@@ -191,25 +193,32 @@ export function ChatGptProviderEditor({
 	return (
 		<form
 			className="flex flex-col gap-[var(--spacing-4)]"
+			noValidate
 			onSubmit={(event) => {
 				event.preventDefault();
-				if (cannotSave) return;
-				void run(
-					"save",
-					() => adapter.save({ ...draft, name: draft.name.trim(), note: draft.note?.trim() || null }),
-					(value) => {
-						onChange(value);
-						finish();
-					},
-				);
+				void persist(draft);
 			}}
 		>
-			<FormSection>
+			<FormSection
+				footer={
+					saveError ? (
+						<span role="alert" className="text-[var(--color-danger)]">
+							{t(`models.chatGpt.error.${saveError}`)}
+							{saveError === "save" ? (
+								<Button variant="link" size="sm" disabled={busy} onClick={() => void persist(draft)}>
+									{t("app.retry")}
+								</Button>
+							) : null}
+						</span>
+					) : undefined
+				}
+			>
 				<div className="grid gap-[var(--spacing-2)] sm:grid-cols-2">
 					<TextField
 						label={t("models.name")}
 						value={draft.name}
 						onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+						onBlur={() => void persist(draft)}
 						required
 						requiredMark
 						disabled={busy}
@@ -218,6 +227,7 @@ export function ChatGptProviderEditor({
 						label={t("models.note")}
 						value={draft.note ?? ""}
 						onChange={(event) => setDraft({ ...draft, note: event.target.value || null })}
+						onBlur={() => void persist(draft)}
 						disabled={busy}
 					/>
 				</div>
@@ -249,12 +259,10 @@ export function ChatGptProviderEditor({
 						selected={selected?.id === account.id}
 						disabled={busy}
 						onClick={() => {
-							if (account.status === "needs_reauth") authorize(account.id);
-							else {
-								setDraft(selectAccount(draft, account));
-								setError(null);
-								setTestResult(null);
-								if (selected?.id !== account.id) refreshModels(account.id);
+							if (account.status === "needs_reauth") void authorize(account.id);
+							else if (selected?.id !== account.id) {
+								const saved = persist(selectAccount(draft, account));
+								refreshModels(account.id, saved);
 							}
 						}}
 						actions={[
@@ -277,55 +285,55 @@ export function ChatGptProviderEditor({
 					disabled={busy && !authorizationPending}
 					onClick={() => {
 						if (authorizationPending) void adapter.cancel().catch(() => {});
-						else authorize();
+						else void authorize();
 					}}
 				/>
 			</ListGroup>
-			{selected && selected.models.length > 0 ? (
-				<FormSection footer={testResult ? <span role="status">{testResult}</span> : undefined}>
-					<SelectField
-						label={t("models.modelsTitle")}
-						value={draft.selectedModel ?? ""}
-						options={selected.models.map(({ id, label }) => ({ value: id, label }))}
-						disabled={busy}
-						onChange={(model) => {
-							setDraft({ ...draft, selectedModel: model });
-							setTestResult(null);
-						}}
-					/>
-					<div>
-						<Button
-							variant="secondary"
-							size="sm"
-							loading={pending === "test"}
-							disabled={busy || !draft.selectedModel || selected.status === "needs_reauth"}
-							onClick={() => setConfirmation({ type: "test" })}
-						>
-							{t("models.tryTitle")}
-						</Button>
-					</div>
-				</FormSection>
-			) : selected && selected.status !== "needs_reauth" ? (
-				<FormSection>
-					<div>
-						<Button
-							variant="secondary"
-							size="sm"
-							loading={pending === "models"}
-							disabled={busy}
-							onClick={() => refreshModels(selected.id)}
-						>
-							{t("models.fetchModels")}
-						</Button>
-					</div>
+			{selected && (selected.models.length > 0 || selected.status !== "needs_reauth") ? (
+				<FormSection
+					title={selected.models.length ? undefined : t("models.modelsTitle")}
+					footer={testResult ? <span role="status">{testResult}</span> : undefined}
+				>
+					{selected.models.length > 0 ? (
+						<>
+							<SelectField
+								label={t("models.modelsTitle")}
+								value={draft.selectedModel ?? ""}
+								options={selected.models.map(({ id, label }) => ({ value: id, label }))}
+								disabled={busy}
+								onChange={(model) => {
+									void persist({ ...draft, selectedModel: model });
+									setTestResult(null);
+								}}
+							/>
+							<div>
+								<Button
+									variant="secondary"
+									size="sm"
+									loading={pending === "test"}
+									disabled={busy || !draft.selectedModel || selected.status === "needs_reauth"}
+									onClick={() => setConfirmation({ type: "test" })}
+								>
+									{t("models.tryTitle")}
+								</Button>
+							</div>
+						</>
+					) : null}
+					{selected.status !== "needs_reauth" && (catalogError || !selected.models.length) ? (
+						loadingModels ? (
+							<span role="status">{t("app.loading")}</span>
+						) : (
+							<div className="flex flex-wrap items-center gap-[var(--spacing-2)]">
+								<span role={catalogError ? "alert" : "status"}>{catalogError ?? t("models.noModels")}</span>
+								<Button variant="link" size="sm" disabled={busy} onClick={() => refreshModels(selected.id)}>
+									{t("app.retry")}
+								</Button>
+							</div>
+						)
+					) : null}
 				</FormSection>
 			) : null}
 			{feedback}
-			<FormFooter>
-				<Button type="submit" variant="primary" disabled={busy || cannotSave} loading={pending === "save"}>
-					{t("app.save")}
-				</Button>
-			</FormFooter>
 			{provider?.saved ? (
 				<ListGroup>
 					<ListRow
@@ -361,7 +369,8 @@ export function ChatGptProviderEditor({
 					onConfirm={() => {
 						setConfirmation(null);
 						if (confirmation.type === "disconnect") {
-							void run("disconnect", () => adapter.disconnect(confirmation.account.id), update);
+							requested.current.delete(confirmation.account.id);
+							void run("disconnect", () => adapter.disconnect(confirmation.account.id), accept);
 						} else if (confirmation.type === "remove") {
 							void run("remove", adapter.remove, () => {
 								onChange(null);
@@ -377,7 +386,7 @@ export function ChatGptProviderEditor({
 									return { result, next };
 								},
 								({ result, next }) => {
-									if (next) update(next);
+									if (next) accept(next);
 									setTestResult(result.text);
 								},
 							);

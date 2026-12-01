@@ -3,7 +3,9 @@ import { useMemo } from "react";
 import { waitForDeviceModelScope } from "./device-model-runtime.tsx";
 import { localFilesSupported, useLocalFilesContext } from "./local-files.ts";
 
+type Adapter = NonNullable<MeSectionPageProps["chatGptProvider"]>;
 const listeners = new Set<(scope: string) => void>();
+const modelRequests = new Map<string, ReturnType<Adapter["models"]>>();
 
 export function useChatGptProvider(): MeSectionPageProps["chatGptProvider"] {
 	const context = useLocalFilesContext();
@@ -34,12 +36,21 @@ export function useChatGptProvider(): MeSectionPageProps["chatGptProvider"] {
 				listeners.add(listener);
 				return () => void listeners.delete(listener);
 			},
-			authorize: (accountId) => change("authorize", accountId ? { accountId } : {}),
+			authorize: (accountId, details) => change("authorize", { accountId, details }),
 			cancel: () => call("cancel"),
 			save: (settings) => change("save", { settings }),
 			disconnect: (accountId) => change("disconnect", { accountId }),
 			test: (accountId, model) => change("test", { accountId, model }),
-			models: (accountId) => change("models", { accountId }),
+			models(accountId) {
+				const key = `${scope}:${accountId}`;
+				const existing = modelRequests.get(key);
+				if (existing) return existing;
+				const request = change<Awaited<ReturnType<Adapter["models"]>>>("models", { accountId }).finally(() =>
+					modelRequests.delete(key),
+				);
+				modelRequests.set(key, request);
+				return request;
+			},
 			remove: () => change("delete"),
 			openUsage: () => call("open_usage"),
 		};

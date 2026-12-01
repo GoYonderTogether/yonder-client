@@ -28,16 +28,9 @@ pub struct ProviderState {
     pub(crate) mutations: AsyncMutex<()>,
     pub(crate) authorization: AsyncMutex<()>,
     pub(crate) pending: Mutex<Option<(Context, oneshot::Sender<()>)>>,
-    draft: Mutex<Option<(Context, Provider)>>,
 }
 
 impl ProviderState {
-    pub(crate) fn clear_draft(&self) {
-        if let Ok(mut draft) = self.draft.lock() {
-            draft.take();
-        }
-    }
-
     pub(crate) fn cancel(&self, context: &Context) -> Result<(), Error> {
         let mut pending = self.pending.lock().map_err(|_| STORAGE)?;
         if pending.as_ref().is_some_and(|(owner, _)| owner == context) {
@@ -47,36 +40,13 @@ impl ProviderState {
         }
         Ok(())
     }
+}
 
-    pub(crate) fn load(
-        &self,
-        store: &Storage<'_>,
-        context: &Context,
-    ) -> Result<Option<Provider>, Error> {
-        if let Some(provider) = store.read()? {
-            return Ok(Some(provider));
-        }
-        let draft = self.draft.lock().map_err(|_| STORAGE)?;
-        Ok(draft
-            .as_ref()
-            .filter(|(owner, _)| owner == context)
-            .map(|(_, provider)| provider.clone()))
-    }
-
-    pub(crate) fn write(
-        &self,
-        store: &Storage<'_>,
-        context: &Context,
-        provider: &Provider,
-    ) -> Result<(), Error> {
-        if provider.saved {
-            store.write(provider)?;
-            self.clear_draft();
-        } else {
-            *self.draft.lock().map_err(|_| STORAGE)? = Some((context.clone(), provider.clone()));
-        }
-        Ok(())
-    }
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProviderDetails {
+    pub(crate) name: String,
+    pub(crate) note: Option<String>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -104,9 +74,9 @@ pub(crate) struct Account {
     pub(crate) models: Vec<Model>,
 }
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Deserialize, Serialize)]
 pub(crate) struct Provider {
-    pub(crate) saved: bool,
+    saved: bool,
     pub(crate) host_id: String,
     pub(crate) settings: Settings,
     pub(crate) accounts: Vec<Account>,
@@ -151,7 +121,8 @@ impl From<Provider> for ProviderView {
 impl Provider {
     pub(crate) fn new() -> Result<Self, Error> {
         Ok(Self {
-            saved: false,
+            // Keep the on-disk field so earlier desktop builds can still read this profile.
+            saved: true,
             host_id: chatgpt_oauth::new_host_id()?,
             settings: Settings {
                 name: "OpenAI".into(),
@@ -175,6 +146,38 @@ impl Provider {
             .iter_mut()
             .find(|account| account.id == id)
             .ok_or("account_not_found")
+    }
+
+    pub(crate) fn connect(
+        &mut self,
+        id: String,
+        credentials: Credentials,
+        reconnecting: bool,
+        details: Option<ProviderDetails>,
+    ) -> Result<(), Error> {
+        if let Some(account) = self.accounts.iter_mut().find(|account| account.id == id) {
+            account.credentials = credentials;
+            account.status = Status::Connected;
+        } else {
+            if reconnecting {
+                return Err("account_not_found");
+            }
+            if self.accounts.len() >= MAX_ACCOUNTS {
+                return Err("too_many_accounts");
+            }
+            self.accounts.push(Account {
+                id,
+                credentials,
+                status: Status::Connected,
+                models: Vec::new(),
+            });
+        }
+        if let Some(details) = details {
+            self.settings.name = details.name;
+            self.settings.note = details.note;
+        }
+        self.reconcile_selection();
+        Ok(())
     }
 
     pub(crate) fn reconcile_selection(&mut self) {
@@ -313,6 +316,62 @@ impl<'a> Storage<'a> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn credentials(access_token: &str) -> Credentials {
+        serde_json::from_value(json!({
+            "client_id": "registered-client",
+            "subject": "oidc-subject",
+            "email": "test@example.invalid",
+            "id_token": "synthetic-id",
+            "access_token": access_token,
+            "refresh_token": "synthetic-refresh",
+            "expires_at": 1000,
+            "scopes": "test"
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn authorization_snapshot_saves_details_and_reauth_keeps_catalog() {
+        let mut provider = Provider::new().unwrap();
+        let id = "account-one";
+        provider
+            .connect(
+                id.into(),
+                credentials("initial-access"),
+                false,
+                Some(ProviderDetails {
+                    name: "OpenAI local".into(),
+                    note: Some("Work".into()),
+                }),
+            )
+            .unwrap();
+
+        let snapshot = serde_json::to_vec(&provider).unwrap();
+        let mut reopened: Provider = serde_json::from_slice(&snapshot).unwrap();
+        assert!(reopened.saved);
+        assert_eq!(reopened.settings.name, "OpenAI local");
+        assert_eq!(reopened.settings.note.as_deref(), Some("Work"));
+        assert_eq!(reopened.settings.selected_account_id.as_deref(), Some(id));
+        assert!(reopened.settings.selected_model.is_none());
+        assert!(reopened.account(id).unwrap().models.is_empty());
+
+        reopened
+            .account_mut(id)
+            .unwrap()
+            .models
+            .push(serde_json::from_value(json!({"id": "model", "label": "Model"})).unwrap());
+        reopened.reconcile_selection();
+        reopened
+            .connect(id.into(), credentials("renewed-access"), true, None)
+            .unwrap();
+        assert_eq!(
+            reopened.account(id).unwrap().credentials.access_token,
+            "renewed-access"
+        );
+        assert_eq!(reopened.account(id).unwrap().models[0].id, "model");
+        assert_eq!(reopened.settings.selected_model.as_deref(), Some("model"));
+    }
 
     #[test]
     fn provider_view_only_exports_user_visible_account_fields() {
