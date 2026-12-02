@@ -1,3 +1,4 @@
+@import "./memoir.css";
 /*
  * Design tokens: the only place a colour, a size, or a duration is written down.
  * Components read `var(--color-text-primary)`; they never contain `#`, `rgb(` or `hsl(`.

@@ -5,7 +5,7 @@ import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { MemoryRouter } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
-import { MemoryTimeline } from "./memory-timeline.tsx";
+import { BasicMemoryTimeline as MemoryTimeline } from "./memory-timeline.tsx";
 import { day, entry, today } from "./memory-timeline-fixture.ts";
 
 // Round three's quote and question rows (DESIGN §4.1, §4.3).

@@ -47,6 +47,8 @@ export interface TimelineStep {
 	photoNote?: string;
 	/** A message that reached the owner over a channel; `source` says which one, when it is known. */
 	from?: { name: string };
+	fromOwner?: boolean;
+	group?: boolean;
 }
 
 /** A stay that lasted, drawn as a bar from its start to its end on the spine. */
@@ -62,6 +64,7 @@ export interface TimelineSpan {
 
 /** One thing that happened to the owner. Its `steps` are the process, never separate events. */
 export interface TimelineEvent {
+	memoirFolded?: TimelineEvent[];
 	/** Words for a part of the day or a span ("从傍晚到半夜"), when someone chose them. */
 	marker?: string;
 	/** The part of the day it starts in, and the one it ends in when it spans more than one. */

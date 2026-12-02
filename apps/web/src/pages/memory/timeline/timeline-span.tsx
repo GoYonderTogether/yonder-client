@@ -2,6 +2,7 @@ import { Button, cn } from "@yonder/ui-components";
 import { MapPin } from "lucide-react";
 import { useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useMemoirContext } from "../memoir/memoir-context.tsx";
 import { EntryEntities } from "../memory-entity-link.tsx";
 import { memoryFormat } from "../memory-format.ts";
 import { HostContext, Step } from "./timeline-cards.tsx";
@@ -17,6 +18,7 @@ import type { TimelineEvent } from "./timeline-types.ts";
  */
 export function SpanCard({ event }: { event: TimelineEvent }) {
 	const host = useContext(HostContext);
+	const memoir = useMemoirContext();
 	const { t, i18n } = useTranslation();
 	const [open, setOpen] = useState(false);
 	const span = event.span;
@@ -74,7 +76,9 @@ export function SpanCard({ event }: { event: TimelineEvent }) {
 				{event.summary ? <p className="tl-span-summary">{event.summary}</p> : null}
 				{photos.length ? <div className={`tl-strip tl-strip-${Math.min(photos.length, 4)}`}>{photos}</div> : null}
 				{host.detail?.(event)}
-				{event.entry?.quote ? <QuoteBlock quote={event.entry.quote} /> : null}
+				{event.entry?.quote ? (
+					<QuoteBlock quote={event.entry.quote} metadata={memoir.events[event.entry.id]?.quote} />
+				) : null}
 				{event.entry?.question ? <QuestionRow entryId={event.entry.id} question={event.entry.question} /> : null}
 				{event.steps.length ? (
 					<ol className="tl-steps tl-span-steps">
@@ -94,7 +98,9 @@ export function SpanCard({ event }: { event: TimelineEvent }) {
 										</button>
 										<EntryEntities entities={step.entry?.entities} />
 										{step.media?.length ? <div className="tl-strip">{host.photos(step).nodes}</div> : null}
-										{step.entry?.quote ? <QuoteBlock quote={step.entry.quote} /> : null}
+										{step.entry?.quote ? (
+											<QuoteBlock quote={step.entry.quote} metadata={memoir.events[step.entry.id]?.quote} />
+										) : null}
 										{step.entry?.question ? (
 											<QuestionRow entryId={step.entry.id} question={step.entry.question} />
 										) : null}

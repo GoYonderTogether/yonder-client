@@ -21,15 +21,38 @@ export function brandOfQuoteSource(source: string): BrandId | undefined {
 }
 
 /** The owner's own words, quoted inside the card: the brand's official icon, the line, who it was for. */
-export function QuoteBlock({ quote }: { quote: { text: string; source: string } }) {
+export function QuoteBlock({
+	quote,
+	metadata,
+}: {
+	quote: { text: string; source: string };
+	metadata?: { fromOwner?: boolean; sourceUrl?: string; sender?: string; group?: boolean } | undefined;
+}) {
 	const { i18n } = useTranslation();
 	const brand = brandOfQuoteSource(quote.source);
 	const named = brand ? BRANDS.find((item) => item.id === brand)?.name : undefined;
 	const title = named ? (i18n.language.startsWith("zh") ? named.zh : named.en) : undefined;
 	return (
-		<figure className="tl-quote">
+		<figure
+			className="tl-quote"
+			data-direction={
+				brand === "wechat" && !/朋友圈|Moments/iu.test(quote.source)
+					? metadata?.fromOwner === true
+						? "out"
+						: metadata?.fromOwner === false
+							? "in"
+							: "unknown"
+					: undefined
+			}
+		>
 			<blockquote className="tl-quote-text">
-				<EntityText text={quote.text} />
+				{metadata?.sourceUrl ? (
+					<a href={metadata.sourceUrl}>
+						<EntityText text={quote.text} />
+					</a>
+				) : (
+					<EntityText text={quote.text} />
+				)}
 			</blockquote>
 			<figcaption className="tl-quote-source">
 				{brand ? <BrandIcon name={brand} size={16} {...(title ? { title } : {})} /> : null}

@@ -1,6 +1,31 @@
 import type { memoryMessagesEn } from "./memory-en.ts";
 
 export const memoryMessagesZhCN: { [K in keyof typeof memoryMessagesEn]: string } = {
+	memoirPeriod: "{{year}} · {{from}} 月–{{to}} 月",
+	memoirAutumnPeriod: "{{year}} 秋 · {{from}} 月–{{to}} 月",
+
+	memoir: "回忆",
+	memoirMode: "记忆视图",
+	memoirOriginal: "打开原件",
+	memoirMenu: "回忆操作",
+	memoirHide: "隐藏",
+	memoirCorrect: "不对，跟 Bot 说",
+	memoirCorrection: "这条回忆不对：{{title}}",
+	memoirHideFailed: "这条回忆暂时没能归档。",
+	memoirFullTimeline: "看完整时间线",
+	memoirCount: "{{count}} 次",
+	memoirDates: "这段时期的每次发生",
+	memoirOccurrence: "第 {{n}}/{{count}} 次",
+	memoirMonth: "月",
+	memoirOpen: "还没定：{{question}}",
+	memoirCategory_work: "工作与创业",
+	memoirCategory_people: "人与关系",
+	memoirCategory_life: "生活",
+	memoirCategory_growth: "兴趣与学习",
+	memoirCategory_travel: "出行",
+	memoirFolded: "{{count}} 条相关记录",
+	memoirMore: "展开原卡",
+
 	title: "记忆",
 	aboutMe: "了解",
 	files: "文件",

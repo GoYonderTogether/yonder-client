@@ -33,7 +33,15 @@ import "./timeline/timeline-part-icons.css";
  * bar names the day under the top edge, and a date index waits on the right edge. Both are drawn
  * over the scroller, so neither moves the content.
  */
-export function MemoryTimeline() {
+export { MemoirTimeline as MemoryTimeline } from "./memoir/memoir-timeline.tsx";
+
+export function BasicMemoryTimeline({
+	initialEntry,
+	onEntryLanded,
+}: {
+	initialEntry?: string | undefined;
+	onEntryLanded?: (() => void) | undefined;
+}) {
 	const { t, i18n } = useTranslation();
 	const now = useMinute();
 	const query = useMemoryDays({ spans: true });
@@ -43,8 +51,8 @@ export function MemoryTimeline() {
 	const errorText = useErrorText();
 	const [open, setOpen] = useState<string | null>(null);
 	const [preview, setPreview] = useState<PreviewFile>();
-	const [pending, setPending] = useState<string | null>(null);
-	const followToday = useRef(!window.location.hash.startsWith("#memory-week-"));
+	const [pending, setPending] = useState<string | null>(initialEntry ?? null);
+	const followToday = useRef(!initialEntry && !window.location.hash.startsWith("#memory-week-"));
 	const [flash, setFlash] = useState<string | null>(null);
 	const [timeline, setTimeline] = useState<HTMLElement | null>(null);
 	const scroller = timeline?.closest<HTMLElement>("[data-frame-scroll]") ?? null;
@@ -131,6 +139,7 @@ export function MemoryTimeline() {
 		target.scrollIntoView({ block: "center" });
 		setFlash(pending);
 		setPending(null);
+		onEntryLanded?.();
 	});
 	useEffect(() => {
 		if (!flash) return;

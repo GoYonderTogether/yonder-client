@@ -6,7 +6,7 @@ import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { MemoryTimeline } from "./memory-timeline.tsx";
+import { BasicMemoryTimeline as MemoryTimeline } from "./memory-timeline.tsx";
 import { day, entry, older, today, yesterday } from "./memory-timeline-fixture.ts";
 
 // Photo bytes come from the authorized attachment cache; this test only checks layout and behaviour.
@@ -125,7 +125,7 @@ test("days read oldest first, today at the bottom, with a large title, a digest 
 	expect(now.compareDocumentPosition(reading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 	expect(document.getElementById("memory-entry-plan")).toHaveAttribute("data-size", "note");
 	expect(document.getElementById("memory-entry-plan")).toHaveAttribute("data-kind", "doc");
-	expect(screen.getByText("#Yonder")).toBeVisible();
+	expect(screen.getByText("Yonder")).toBeVisible();
 	// Private is the default and is not marked on a card (24 第三节).
 	expect(
 		within(document.getElementById("memory-entry-plan") as HTMLElement).queryByRole("img", { name: "Private" }),

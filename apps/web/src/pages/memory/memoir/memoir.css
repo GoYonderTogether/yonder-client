@@ -1,0 +1,327 @@
+.memoir-mode {
+	max-width: var(--width-reading);
+	margin: 0 auto var(--spacing-6);
+	position: relative;
+	z-index: var(--z-sticky);
+}
+.memoir-view {
+	width: 100%;
+	max-width: var(--width-reading);
+	margin-inline: auto;
+	padding-bottom: var(--spacing-16);
+	color: var(--color-text-primary);
+}
+.memoir-period {
+	padding-block: var(--spacing-5) var(--spacing-10);
+}
+.memoir-period h1 {
+	font-size: var(--text-h1);
+	line-height: var(--text-h1--line-height);
+	font-weight: var(--font-weight-semibold);
+	margin-block: var(--spacing-3);
+}
+.memoir-period p,
+.memoir-story,
+.memoir-moment-text > p {
+	font-size: var(--text-body);
+	line-height: var(--text-body--line-height);
+}
+.memoir-period-date,
+.memoir-meta {
+	color: var(--color-text-tertiary);
+	font-size: var(--text-caption);
+	line-height: var(--text-caption--line-height);
+}
+.memoir-facts {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: var(--spacing-3);
+	margin-top: var(--spacing-6);
+}
+.memoir-facts button {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	text-align: start;
+	gap: var(--spacing-1);
+	background: var(--color-bg-card);
+	border-radius: var(--radius-control);
+	padding: var(--spacing-3);
+}
+.memoir-facts strong {
+	font-size: var(--text-h2);
+	font-weight: var(--font-weight-semibold);
+}
+.memoir-facts span {
+	font-size: var(--text-caption);
+}
+.memoir-moments,
+.memoir-themes {
+	display: flex;
+	flex-direction: column;
+	gap: var(--spacing-6);
+}
+.memoir-moments {
+	margin-bottom: var(--spacing-10);
+}
+.memoir-moment,
+.memoir-theme {
+	background: var(--color-bg-card);
+	border: 1px solid var(--color-border-subtle);
+	border-radius: var(--radius-card);
+	overflow: hidden;
+}
+.memoir-theme {
+	padding: var(--spacing-5);
+	scroll-margin-top: var(--spacing-6);
+}
+.memoir-theme > header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--spacing-3);
+	margin-bottom: var(--spacing-2);
+}
+.memoir-theme h2,
+.memoir-moment h2 {
+	font-size: var(--text-h2);
+	line-height: var(--text-h2--line-height);
+	font-weight: var(--font-weight-semibold);
+}
+.memoir-theme > .memoir-meta {
+	margin-block: var(--spacing-2) var(--spacing-5);
+}
+.memoir-moment-text {
+	display: block;
+	padding: var(--spacing-5);
+	width: 100%;
+	text-align: start;
+}
+.memoir-moment-text .memoir-meta {
+	margin-block: var(--spacing-2) var(--spacing-3);
+}
+.memoir-cover {
+	aspect-ratio: 4 / 3;
+	overflow: hidden;
+}
+.memoir-cover .memoir-photo {
+	width: 100%;
+	height: 100%;
+	border-radius: 0;
+}
+.memoir-photo img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+.memoir-category {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--spacing-1);
+	font-size: var(--text-caption);
+	line-height: var(--text-caption--line-height);
+	color: var(--color-text-secondary);
+	--memoir-category: var(--color-text-tertiary);
+}
+.memoir-category[data-category="people"] {
+	--memoir-category: var(--color-memoir-people);
+}
+.memoir-category[data-category="life"] {
+	--memoir-category: var(--color-memoir-life);
+}
+.memoir-category[data-category="growth"] {
+	--memoir-category: var(--color-memoir-growth);
+}
+.memoir-category[data-category="travel"] {
+	--memoir-category: var(--color-memoir-travel);
+}
+.memoir-category i {
+	width: var(--spacing-2);
+	height: var(--spacing-2);
+	border-radius: var(--radius-full);
+	background: var(--memoir-category);
+	flex: none;
+}
+.memoir-story {
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+.memoir-changes {
+	display: flex;
+	flex-direction: column;
+	gap: var(--spacing-4);
+	margin-block: var(--spacing-5);
+}
+.memoir-quote {
+	margin: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--spacing-1);
+}
+.memoir-quote[data-direction="out"] {
+	align-items: flex-end;
+}
+.memoir-quote[data-direction="unknown"] {
+	align-items: center;
+}
+.memoir-bubble {
+	display: block;
+	text-align: start;
+	max-width: 90%;
+	padding: var(--spacing-3);
+	border-radius: var(--radius-control);
+	background: var(--color-bg-page);
+	font-size: var(--text-body);
+	line-height: var(--text-body--line-height);
+	color: var(--color-text-primary);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+	text-decoration: none;
+}
+.memoir-quote[data-direction="out"] .memoir-bubble {
+	background: var(--color-bubble-wechat-out);
+	color: var(--color-bubble-wechat-text);
+}
+.memoir-quote[data-direction="unknown"] .memoir-bubble {
+	background: transparent;
+	border: 1px solid var(--color-border-default);
+}
+.memoir-quote figcaption {
+	font-size: var(--text-caption);
+	color: var(--color-text-tertiary);
+}
+.memoir-date-axis {
+	margin-block: var(--spacing-6);
+	padding-inline: var(--spacing-3);
+}
+.memoir-date-track {
+	position: relative;
+	height: var(--control-sm);
+}
+.memoir-date-track::before {
+	content: "";
+	position: absolute;
+	inset-inline: 0;
+	top: 50%;
+	height: var(--spacing-hair);
+	background: var(--color-border-strong);
+}
+.memoir-date-point {
+	position: absolute;
+	top: 0;
+	transform: translateX(-50%);
+	width: var(--control-sm);
+	height: var(--control-sm);
+	display: grid;
+	place-items: center;
+}
+.memoir-date-point > span {
+	width: var(--spacing-2);
+	height: var(--spacing-2);
+	border-radius: var(--radius-full);
+	background: var(--color-accent);
+}
+.memoir-date-point:focus-visible {
+	outline: var(--spacing-hair) solid var(--color-accent);
+	border-radius: var(--radius-full);
+}
+.memoir-axis-labels {
+	display: flex;
+	justify-content: space-between;
+	color: var(--color-text-tertiary);
+	font-size: var(--text-micro);
+}
+.memoir-grid {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: var(--spacing-1);
+	margin-block: var(--spacing-4);
+}
+.memoir-grid .memoir-photo {
+	aspect-ratio: 1;
+	width: 100%;
+	height: auto;
+	border-radius: var(--radius-control-sm);
+}
+.memoir-open {
+	font-size: var(--text-caption);
+	color: var(--color-text-secondary);
+	margin-top: var(--spacing-4);
+}
+.memoir-backlinks {
+	grid-column: 1 / -1;
+	justify-self: end;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--spacing-2);
+	font-size: var(--text-micro);
+	color: var(--color-accent-text);
+}
+.memoir-fold {
+	grid-column: 1 / -1;
+	min-width: 0;
+}
+.memoir-fold-entry {
+	display: contents;
+}
+.tl-quote[data-direction] {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+}
+.tl-quote[data-direction="out"] {
+	align-items: flex-end;
+}
+.tl-quote[data-direction="unknown"] {
+	align-items: center;
+}
+.tl-quote[data-direction] .tl-quote-text {
+	max-width: 90%;
+	border: 0;
+	padding: var(--spacing-3);
+	border-radius: var(--radius-control);
+	background: var(--color-bg-page);
+	font-style: normal;
+}
+.tl-quote[data-direction="out"] .tl-quote-text {
+	background: var(--color-bubble-wechat-out);
+	color: var(--color-bubble-wechat-text);
+}
+.tl-quote[data-direction="unknown"] .tl-quote-text {
+	background: transparent;
+	border: 1px solid var(--color-border-default);
+}
+.tl-quote-text a {
+	color: inherit;
+	text-decoration: none;
+}
+.tl-step-message[data-direction] .tl-msg {
+	max-width: 90%;
+	border-radius: var(--radius-control);
+	padding: var(--spacing-3);
+	background: var(--color-bg-card);
+}
+.tl-step-message[data-direction="out"] .tl-msg {
+	margin-inline-start: auto;
+	background: var(--color-bubble-wechat-out);
+	color: var(--color-bubble-wechat-text);
+}
+.tl-step-message[data-direction="unknown"] .tl-msg {
+	margin-inline: auto;
+	background: transparent;
+	border: 1px solid var(--color-border-default);
+}
+@media (max-width: 480px) {
+	.memoir-theme,
+	.memoir-moment-text {
+		padding: var(--spacing-4);
+	}
+	.memoir-facts {
+		gap: var(--spacing-2);
+	}
+}
+
+.memoir-category[data-category="work"] {
+	--memoir-category: var(--color-memoir-work);
+}

@@ -1,0 +1,18 @@
+[data-theme="light"] {
+	--color-bubble-wechat-out: #95ec69;
+	--color-bubble-wechat-text: #10220a;
+	--color-memoir-work: var(--color-memory-doc);
+	--color-memoir-people: var(--color-memory-voice);
+	--color-memoir-life: var(--color-memory-place);
+	--color-memoir-growth: var(--color-memory-ai);
+	--color-memoir-travel: var(--color-memory-photo);
+}
+[data-theme="dark"] {
+	--color-bubble-wechat-out: #3eb575;
+	--color-bubble-wechat-text: #071d11;
+	--color-memoir-work: var(--color-memory-doc);
+	--color-memoir-people: var(--color-memory-voice);
+	--color-memoir-life: var(--color-memory-place);
+	--color-memoir-growth: var(--color-memory-ai);
+	--color-memoir-travel: var(--color-memory-photo);
+}

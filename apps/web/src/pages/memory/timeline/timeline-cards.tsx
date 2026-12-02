@@ -4,6 +4,10 @@ import { Footprints, Images, MapPin } from "lucide-react";
 import type { ReactNode } from "react";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useMemoirContext } from "../memoir/memoir-context.tsx";
+import { isMediaTag } from "../memoir/memoir-data.ts";
+import { FoldedMemoirEvents, organizeMemoirDay, ThemeBacklinks } from "../memoir/memoir-events.tsx";
+import { CategoryLabel } from "../memoir/memoir-view.tsx";
 import { DaySummary } from "../memory-day-summary.tsx";
 import { EntityText, EntryEntities } from "../memory-entity-link.tsx";
 import { dayName, daysAgo, memoryFormat } from "../memory-format.ts";
@@ -95,7 +99,11 @@ export function TimelineDaySection({ day, now, after }: { day: TimelineDay; now?
 	const weekday = day.weekday ?? memoryFormat.weekday(day.date, i18n.language);
 	const named = now ? dayName(day.date, now, t, i18n.language) : null;
 	const isToday = now ? daysAgo(day.date, now) === 0 : false;
-	const past = day.events.filter((event) => !event.upcoming);
+	const memoir = useMemoirContext();
+	const past = organizeMemoirDay(
+		day.events.filter((event) => !event.upcoming),
+		memoir.events,
+	);
 	const ahead = day.events.filter((event) => event.upcoming);
 	return (
 		<section
@@ -216,6 +224,8 @@ function Card({ event }: { event: TimelineEvent }) {
 	const label = event.marker ?? (to ? t("memory.partSpan", { from, to }) : from);
 	const entry = event.entry;
 	const steps = event.steps;
+	const memoir = useMemoirContext();
+	const metadata = entry ? memoir.events[entry.id] : undefined;
 	return (
 		<li
 			className={cn(
@@ -232,6 +242,7 @@ function Card({ event }: { event: TimelineEvent }) {
 			data-upcoming={event.upcoming || undefined}
 			id={event.span ? `memory-entry-${event.span.id}` : entry ? `memory-entry-${entry.id}` : undefined}
 		>
+			<ThemeBacklinks event={event} />
 			{event.span ? (
 				<SpanCard event={event} />
 			) : (
@@ -267,15 +278,17 @@ function Card({ event }: { event: TimelineEvent }) {
 								{entry.people.length ? (
 									<span className="tl-fact">{t("memory.people", { count: entry.people.length })}</span>
 								) : null}
-								{entry.tags.map((tag) => (
-									<span key={tag} className="tl-fact">
-										#{tag}
-									</span>
-								))}
+								{entry.tags
+									.filter((tag) => !isMediaTag(tag))
+									.map((tag) => (
+										<span key={tag} className="tl-fact">
+											<CategoryLabel category={metadata?.category ?? "unknown"} label={tag} />
+										</span>
+									))}
 							</div>
 						) : null}
 						<EntryEntities entities={entry?.entities} />
-						{entry?.quote ? <QuoteBlock quote={entry.quote} /> : null}
+						{entry?.quote ? <QuoteBlock quote={entry.quote} metadata={metadata?.quote} /> : null}
 						{host.detail?.(event)}
 						{steps.length ? (
 							<ol className="tl-steps">
@@ -289,6 +302,9 @@ function Card({ event }: { event: TimelineEvent }) {
 				</>
 			)}
 			{next ? <NextArrow target={next} /> : null}
+			{event.memoirFolded?.length ? (
+				<FoldedMemoirEvents events={event.memoirFolded} render={(child) => <Card event={child} />} />
+			) : null}
 		</li>
 	);
 }
@@ -327,6 +343,10 @@ function Quiet({ events }: { events: TimelineEvent[] }) {
 								<span>{event.headline}</span>
 							)}
 							<EntryEntities entities={event.entry?.entities} />
+							<ThemeBacklinks event={event} />
+							{event.memoirFolded?.length ? (
+								<FoldedMemoirEvents events={event.memoirFolded} render={(child) => <Card event={child} />} />
+							) : null}
 							{next ? <NextArrow target={next} /> : null}
 						</li>
 					);
@@ -357,7 +377,19 @@ export function Step({ step, anchor = true }: { step: TimelineStep; anchor?: boo
 		const brandName = brand ? BRANDS.find((item) => item.id === brand)?.name : undefined;
 		const brandTitle = brand ? (i18n.language.startsWith("zh") ? brandName?.zh : brandName?.en) : undefined;
 		return (
-			<li className="tl-step tl-step-message" id={id}>
+			<li
+				className="tl-step tl-step-message"
+				data-direction={
+					step.source?.brand === "wechat"
+						? step.fromOwner === true
+							? "out"
+							: step.fromOwner === false
+								? "in"
+								: "unknown"
+						: undefined
+				}
+				id={id}
+			>
 				<time className="tl-time">{step.at}</time>
 				<button type="button" className="tl-msg" onClick={() => host.onMessage(step)}>
 					{brand ? (
