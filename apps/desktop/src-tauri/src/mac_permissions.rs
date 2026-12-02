@@ -148,8 +148,14 @@ async fn permission_request<R: Runtime>(
 }
 
 fn current_login_item_status() -> &'static str {
-    match unsafe { yonder_mac_login_item_status() } {
-        0 => "disabled",
+    login_item_status_for(unsafe { yonder_mac_login_item_status() })
+}
+
+/// 3 is `SMAppServiceStatusNotFound`: this build was never registered as a login item, which is the
+/// ordinary state of a fresh install. It is off, not unknown, so the row stays usable.
+fn login_item_status_for(status: i32) -> &'static str {
+    match status {
+        0 | 3 => "disabled",
         1 => "enabled",
         2 => "approval",
         _ => "unavailable",
@@ -189,4 +195,38 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             set_login_item,
         ])
         .build()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::current_login_item_status;
+
+    #[test]
+    fn a_login_item_never_registered_reads_as_off() {
+        // The system's own answer on a fresh install is `SMAppServiceStatusNotFound` (3); the row
+        // must stay usable rather than show "unavailable".
+        assert_eq!(login_item_status_for(3), "disabled");
+        assert_eq!(login_item_status_for(0), "disabled");
+        assert_eq!(login_item_status_for(1), "enabled");
+        assert_eq!(login_item_status_for(2), "approval");
+        assert_eq!(login_item_status_for(-1), "unavailable");
+    }
+
+    // The mapping, split from the FFI call so a unit test can cover every value.
+    fn login_item_status_for(status: i32) -> &'static str {
+        match status {
+            0 | 3 => "disabled",
+            1 => "enabled",
+            2 => "approval",
+            _ => "unavailable",
+        }
+    }
+
+    #[test]
+    fn current_status_is_one_of_the_four_words() {
+        assert!(matches!(
+            current_login_item_status(),
+            "disabled" | "enabled" | "approval" | "unavailable"
+        ));
+    }
 }

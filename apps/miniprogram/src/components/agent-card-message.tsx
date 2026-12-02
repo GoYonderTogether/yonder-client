@@ -19,6 +19,7 @@ export function AgentCardMessage({ id, disconnected }: { id: string; disconnecte
 		<View>
 			<MessageOptions
 				question={view.question}
+				{...(view.summary ? { summary: view.summary } : {})}
 				preview={view.preview}
 				result={view.result}
 				options={view.options}

@@ -12,6 +12,10 @@ let stopping: Promise<void> | undefined;
 const rateLimit = createBotMcpRateLimit();
 const isSignedIn = () => useSessionStore.getState().status === "signed-in";
 
+/** Fired when the listener starts or stops, so a settings page showing it updates without a focus. */
+export const BOT_MCP_CHANGED = "yonder:desktop-bot-mcp-changed";
+const announce = () => window.dispatchEvent(new Event(BOT_MCP_CHANGED));
+
 export function desktopBotMcpSupported() {
 	return isDesktopShell() && isDesktopExperience() && !isContactWindow();
 }
@@ -20,6 +24,8 @@ export async function startDesktopBotMcp(api: Endpoints, client: ApiClient, pers
 	const { Channel, invoke } = await import("@tauri-apps/api/core");
 	await stopping;
 	if (running || !isSignedIn()) throw new Error("local MCP cannot start");
+	// The native side remembers a start for this account, so a restart resumes it here only.
+	await invoke("desktop_bot_mcp_set_account", { account: personId });
 	const controller = new AbortController();
 	const chat = createBotMcpChat({
 		api,
@@ -40,6 +46,7 @@ export async function startDesktopBotMcp(api: Endpoints, client: ApiClient, pers
 	try {
 		const url = await session.started;
 		controller.signal.throwIfAborted();
+		announce();
 		return url;
 	} catch (error) {
 		if (!stopping && running === session) running = undefined;
@@ -51,6 +58,20 @@ export async function desktopBotMcpStatus() {
 	const { invoke } = await import("@tauri-apps/api/core");
 	await stopping;
 	return invoke<string | null>("desktop_bot_mcp_status");
+}
+
+/**
+ * Resumes local MCP at start-up when the signed-in account left it on here. It runs from the frame,
+ * once the account and its data are ready, so a restart keeps the listener rather than turning it
+ * off. The native side decides per installation and account; this only asks and starts.
+ */
+export async function resumeDesktopBotMcp(api: Endpoints, client: ApiClient, personId: string): Promise<void> {
+	if (!desktopBotMcpSupported() || running) return;
+	if (await desktopBotMcpStatus().catch(() => null)) return;
+	const { invoke } = await import("@tauri-apps/api/core");
+	await invoke("desktop_bot_mcp_set_account", { account: personId });
+	if (!(await invoke<boolean>("desktop_bot_mcp_wants_start").catch(() => false))) return;
+	await startDesktopBotMcp(api, client, personId).catch(() => undefined);
 }
 
 export async function copyDesktopBotMcpConfig() {
@@ -71,6 +92,22 @@ export function stopDesktopBotMcp(): Promise<void> {
 	})().finally(() => {
 		running = undefined;
 		stopping = undefined;
+		announce();
 	});
 	return stopping;
+}
+
+/** Turning MCP off on purpose also forgets it, so a later launch does not resume it. */
+export function forgetDesktopBotMcp(): Promise<void> {
+	if (!desktopBotMcpSupported()) return Promise.resolve();
+	const session = running;
+	session?.controller.abort();
+	running = undefined;
+	return (async () => {
+		await session?.started.catch(() => {});
+		const { invoke } = await import("@tauri-apps/api/core");
+		await invoke("desktop_bot_mcp_forget");
+	})()
+		.catch(() => undefined)
+		.finally(announce);
 }

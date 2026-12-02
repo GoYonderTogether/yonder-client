@@ -54,6 +54,7 @@ export function OptionImage({ file }: { file: Attachment }) {
 export function MessageOptions({
 	question,
 	preview,
+	summary,
 	result,
 	options,
 	images,
@@ -63,6 +64,8 @@ export function MessageOptions({
 	question: string | null;
 	/** Markdown the server wants shown before the options, such as the exact things a card will delete. */
 	preview?: string | undefined;
+	/** The card's own state line, above the question: what stands now, in the server's words. */
+	summary?: string | undefined;
 	/** What became of the choice, one line under the options: done, or why it was not. */
 	result?: string | undefined;
 	options: string[];
@@ -77,6 +80,7 @@ export function MessageOptions({
 			label={question ?? undefined}
 			title={question?.trim() ? <MessageBody body={question} /> : null}
 		>
+			{summary?.trim() ? <Text className="message-option-card-summary">{summary.trim()}</Text> : null}
 			{preview ? (
 				previewLines ? (
 					<ScrollView

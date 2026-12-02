@@ -24,6 +24,7 @@ export type CustomCallReply = { ok: true; result: unknown } | { ok: false; error
 
 /** One package this session may poll, and the interval the shell read from its manifest. */
 export interface CustomPollTarget {
+	connectorId: string;
 	connectionId: string;
 	revision: number;
 }
@@ -32,6 +33,7 @@ export interface CustomPollTarget {
 export interface CustomPollReport {
 	installed: { connectionId: string; revision: number; everySeconds: number | null }[];
 	blocked: string[];
+	ready?: CustomReadyNotice[];
 }
 
 /** A polled batch the shell made ready; it goes on the socket as it stands. */
@@ -143,13 +145,14 @@ export function CustomConnectorsRuntime(): null {
 		const sync = async () => {
 			const targets: CustomPollTarget[] = connectionsRef.current
 				.filter((item) => item.deviceId === deviceId && item.connectorId.startsWith("custom:"))
-				.map((item) => ({ connectionId: item.id, revision: item.revision }));
+				.map((item) => ({ connectorId: item.connectorId, connectionId: item.id, revision: item.revision }));
 			try {
 				const report = await invokeLocalFiles<CustomPollReport>("custom_connector_poll", {
 					context,
 					connections: targets,
 				});
 				if (!active) return;
+				if (realtime.status === "open") for (const ready of report.ready ?? []) realtime.send(ready);
 				const next = pollIntervals(report);
 				for (const [connectionId, every] of plan) {
 					if (next.get(connectionId) !== every) {

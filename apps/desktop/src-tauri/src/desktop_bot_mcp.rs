@@ -3,21 +3,60 @@ use serde::Serialize;
 use serde_json::json;
 use std::{
     collections::HashMap,
+    fs,
+    path::PathBuf,
     sync::{
         atomic::{AtomicU64, Ordering},
         Arc, Mutex,
     },
     time::Duration,
 };
-use tauri::{async_runtime, ipc::Channel, Manager, State, WebviewWindow, Window, WindowEvent};
+use tauri::{
+    async_runtime, ipc::Channel, AppHandle, Manager, State, WebviewWindow, Window, WindowEvent,
+};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tokio::{net::TcpListener, sync::oneshot, time::timeout};
 
 static NEXT_REQUEST_ID: AtomicU64 = AtomicU64::new(1);
 
+/// Which account turned local MCP on for this installation. A person may sign in on several
+/// computers; each one keeps its own choice, beside the other desktop preferences.
+fn preference_file(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_config_dir()
+        .map_err(|error| error.to_string())?
+        .join("desktop-bot-mcp"))
+}
+
+fn remembered_account(app: &AppHandle) -> Option<String> {
+    let value = preference_file(app)
+        .ok()
+        .and_then(|path| fs::read_to_string(path).ok())?;
+    let value = value.trim();
+    (!value.is_empty()).then(|| value.to_string())
+}
+
+fn remember_account(app: &AppHandle, account: &str) -> Result<(), &'static str> {
+    let path = preference_file(app).map_err(|_| "could not save local MCP preference")?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|_| "could not save local MCP preference")?;
+    }
+    fs::write(path, account).map_err(|_| "could not save local MCP preference")
+}
+
+fn forget_account(app: &AppHandle) {
+    if let Ok(path) = preference_file(app) {
+        let _ = fs::remove_file(path);
+    }
+}
+
 #[derive(Default)]
 pub struct McpState {
     active: Mutex<Option<Active>>,
+    /// The account the page last reported as signed in. It is what a start is remembered for, and
+    /// what tells the page whether this account left MCP on here.
+    account: Mutex<Option<String>>,
 }
 
 struct Active {
@@ -114,6 +153,11 @@ pub async fn desktop_bot_mcp_start(
         pending,
         server,
     });
+    // The page turned this on for the account it reported: keep that choice across restarts.
+    let account = state.account.lock().ok().and_then(|slot| slot.clone());
+    if let Some(account) = account {
+        let _ = remember_account(window.app_handle(), &account);
+    }
     Ok(url)
 }
 
@@ -165,6 +209,34 @@ pub fn desktop_bot_mcp_status(
         .map(|active| active.url.clone()))
 }
 
+/// The page reports which account is signed in, before it decides whether to resume local MCP.
+/// A different account from the one that turned it on here does not inherit that choice.
+#[tauri::command]
+pub fn desktop_bot_mcp_set_account(
+    window: WebviewWindow,
+    state: State<'_, McpState>,
+    account: String,
+) -> Result<(), &'static str> {
+    require_main(&window)?;
+    *state.account.lock().map_err(|_| "local MCP unavailable")? = Some(account);
+    Ok(())
+}
+
+/// Whether the signed-in account left local MCP on for this installation.
+#[tauri::command]
+pub fn desktop_bot_mcp_wants_start(
+    window: WebviewWindow,
+    state: State<'_, McpState>,
+) -> Result<bool, &'static str> {
+    require_main(&window)?;
+    let account = state
+        .account
+        .lock()
+        .map_err(|_| "local MCP unavailable")?
+        .clone();
+    Ok(account.is_some() && remembered_account(window.app_handle()) == account)
+}
+
 #[tauri::command]
 pub fn desktop_bot_mcp_copy(
     window: WebviewWindow,
@@ -193,6 +265,19 @@ pub async fn desktop_bot_mcp_stop(
         // Release the fixed listening port before the main window can enable MCP again.
         let _ = (&mut active.server).await;
     }
+    Ok(())
+}
+
+/// Turning MCP off on purpose forgets the choice. A window that merely closes keeps it, so the
+/// next launch resumes it for the same account.
+#[tauri::command]
+pub fn desktop_bot_mcp_forget(
+    window: WebviewWindow,
+    state: State<'_, McpState>,
+) -> Result<(), &'static str> {
+    require_main(&window)?;
+    forget_account(window.app_handle());
+    let _ = take_active(&state);
     Ok(())
 }
 

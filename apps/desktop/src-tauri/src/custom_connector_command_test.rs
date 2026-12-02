@@ -228,3 +228,41 @@ fn a_re_confirmation_replaces_the_grant_at_the_new_revision_and_hash() {
     );
     let _ = fs::remove_dir_all(base);
 }
+
+/// Headless device endpoint for the service's MCP bridge acceptance test. The caller supplies an
+/// isolated package root and the real card or websocket call. No live app grants are accessible.
+#[test]
+fn mcp_bridge_device_endpoint() {
+    use crate::custom_connector_commands::{check_call, confirm_in, poll_in, ready_message, reauth_report, CallInput, CallReply, ConfirmInput};
+
+    let Some(base) = std::env::var_os("YONDER_MCP_TEST_ROOT") else { return };
+    let base = std::path::PathBuf::from(base);
+    let input: serde_json::Value = serde_json::from_slice(&fs::read(base.join("device-input.json")).unwrap()).unwrap();
+    let context: Context = serde_json::from_value(input["context"].clone()).unwrap();
+    let packages = base.join("connectors");
+    let grants = base.join("grants.json");
+    let output = if !input["connections"].is_null() {
+        poll_in(&grants, &packages, &context, serde_json::from_value(input["connections"].clone()).unwrap()).unwrap()
+    } else if !input["confirm"].is_null() {
+        let confirm: ConfirmInput = serde_json::from_value(input["confirm"].clone()).unwrap();
+        match confirm_in(&grants, &packages, &context, &confirm) {
+            Ok((grant, slug)) => ready_message(&grant.connection_id, &slug, &grant.entry_sha256, grant.revision),
+            Err(error) => json!({"error": error}),
+        }
+    } else {
+        let call: CallInput = serde_json::from_value(input["call"].clone()).unwrap();
+        let result = match check_call(&grants, &packages, &context, &call, custom_connector_runner::now_ms()) {
+            Ok((package, deadline)) => CallReply::from_outcome(custom_connector_runner::run_call(
+                &package, &call.tool, call.args.as_object().unwrap(), &AtomicBool::new(false), deadline,
+            )),
+            Err(error) => CallReply::fail(&error),
+        };
+        let mut reply = serde_json::to_value(result).unwrap();
+        reply["type"] = json!("connector.custom.result");
+        reply["callId"] = json!(call.call_id);
+        let report = reauth_report(&grants, &packages, &context, &call.connection_id)
+            .map(|(slug, hash, revision)| ready_message(&call.connection_id, &slug, &hash, revision));
+        json!({"reply": reply, "report": report})
+    };
+    fs::write(base.join("device-output.json"), serde_json::to_vec(&output).unwrap()).unwrap();
+}

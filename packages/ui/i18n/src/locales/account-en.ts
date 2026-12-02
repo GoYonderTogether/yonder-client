@@ -239,7 +239,7 @@ export const accountMessagesEn = {
 			closeToTray: "Keep running in tray",
 			closeToQuit: "Quit Yonder",
 			closeBehaviorRecording:
-				"If you close the window during recording or upload, Yonder keeps running. To exit, choose Quit Yonder from the menu bar or system tray.",
+				"Closing the window during recording or upload keeps Yonder running. Quit it from the menu bar to stop.",
 			closeBehaviorError: "Could not access this setting.",
 			botMcp: {
 				title: "Local Bot MCP",

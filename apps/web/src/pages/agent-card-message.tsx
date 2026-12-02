@@ -95,6 +95,8 @@ function QuestionCard({
 		<>
 			<MessageOptions
 				question={card.title}
+				// The card's own state line: the server wrote it for this card, never the Bot's prose.
+				summary={card.summary}
 				preview={card.preview?.kind === "markdown" ? card.preview.text : undefined}
 				result={card.result}
 				options={choices.options.map(({ label }) => label)}

@@ -312,6 +312,24 @@ test("web and unsupported devices get no section", () => {
 	expect(within(screen.getByRole("navigation", { name: "Device" })).getAllByRole("button")).toHaveLength(1);
 });
 
+test.each([
+	["macos", true, false],
+	["ios", false, false],
+	["ios", true, true],
+] as const)("alarms on the current %s device with native support %s", (platform, supported, visible) => {
+	state.devices = [{ ...firstDevice, platform }];
+	state.catalog = (["apple-alarms", "apple-alarms-write"] as const).map((id) => ({
+		id,
+		name: id,
+		description: id,
+		kind: "device",
+		platforms: ["ios"],
+	}));
+	show({ ...adapter(), supports: () => supported });
+	const cards = screen.queryAllByRole("button", { name: /Yonder alarms/i });
+	expect(cards.length > 0).toBe(visible);
+});
+
 test("shows the empty state when no signed-in device can connect", () => {
 	state.devices = [{ ...firstDevice, id: "phone", name: "iPhone", platform: "ios" }];
 	show();

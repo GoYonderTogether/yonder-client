@@ -1,14 +1,16 @@
 import { ListGroup, ListRow, ListSwitch } from "@yonder/ui-components";
 import { useData, usePerson } from "@yonder/ui-data";
+import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Copy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+	BOT_MCP_CHANGED,
 	copyDesktopBotMcpConfig,
 	desktopBotMcpStatus,
 	desktopBotMcpSupported,
+	forgetDesktopBotMcp,
 	startDesktopBotMcp,
-	stopDesktopBotMcp,
 } from "../lib/desktop-bot-mcp.ts";
 
 export function DesktopBotMcpSetting() {
@@ -24,17 +26,26 @@ function LocalBotMcpControl() {
 	const [copied, setCopied] = useState(false);
 	const [error, setError] = useState(false);
 
+	// The frame resumes local MCP at start-up; this page only shows what is running. It re-reads on
+	// focus and on an event the frame's resume sends, so the row shows the listener as soon as it
+	// exists rather than staying off until the person leaves and comes back.
 	useEffect(() => {
 		let cancelled = false;
-		void desktopBotMcpStatus()
-			.then((status) => {
-				if (!cancelled) setUrl(status);
-			})
-			.catch(() => {
-				if (!cancelled) setError(true);
-			});
+		const read = () =>
+			void desktopBotMcpStatus()
+				.then((current) => {
+					if (!cancelled) setUrl(current);
+				})
+				.catch(() => {
+					if (!cancelled) setError(true);
+				});
+		read();
+		window.addEventListener("focus", read);
+		window.addEventListener(BOT_MCP_CHANGED, read);
 		return () => {
 			cancelled = true;
+			window.removeEventListener("focus", read);
+			window.removeEventListener(BOT_MCP_CHANGED, read);
 		};
 	}, []);
 
@@ -46,7 +57,7 @@ function LocalBotMcpControl() {
 		try {
 			if (enabled) setUrl(await startDesktopBotMcp(api, client, personId));
 			else {
-				await stopDesktopBotMcp();
+				await forgetDesktopBotMcp();
 				setUrl(null);
 			}
 		} catch {
@@ -82,7 +93,7 @@ function LocalBotMcpControl() {
 				<ListRow
 					title={t(copied ? "me.general.botMcp.copied" : "me.general.botMcp.copy")}
 					subtitle={url}
-					trailing={<Copy className="icon-scaled" aria-hidden="true" />}
+					trailing={<Copy size={ICON_SIZE.sm} aria-hidden="true" />}
 					disabled={busy}
 					onClick={() => void copy()}
 				/>

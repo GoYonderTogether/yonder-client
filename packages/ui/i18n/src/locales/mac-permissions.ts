@@ -39,7 +39,7 @@ export const macPermissionsEn = {
 		approve: "Approve in System Settings",
 		unavailable: "Login item status unavailable",
 		background: "Allow background running",
-		backgroundHint: "Yonder stays in the menu bar when you close its window. Quit Yonder to stop it.",
+		backgroundHint: "Closing the window keeps it running in the menu bar.",
 	},
 };
 
@@ -84,6 +84,6 @@ export const macPermissionsZhCN: typeof macPermissionsEn = {
 		approve: "在系统设置中开启",
 		unavailable: "无法读取登录项状态",
 		background: "允许后台运行",
-		backgroundHint: "关闭窗口后，Yonder 仍在菜单栏运行。退出 Yonder 即停止运行。",
+		backgroundHint: "关闭窗口后仍在菜单栏运行。",
 	},
 };

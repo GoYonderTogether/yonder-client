@@ -3,6 +3,8 @@ import type { AgentCard } from "@yonder/protocol";
 /** What a card with choices shows, ready for the option card; null for a kind this client does not draw. */
 export interface ChoiceCardView {
 	question: string;
+	/** The card's own state line, above the question; absent when the card carries none. */
+	summary: string | undefined;
 	/** Markdown the server wants shown before the options, such as the exact things a card will delete. */
 	preview: string | undefined;
 	result: string | undefined;
@@ -20,6 +22,8 @@ export function choiceCardView(card: AgentCard, canAct: boolean): ChoiceCardView
 	const open = card.state === "open";
 	return {
 		question: card.title,
+		// The card's own state line, so a level card says what stands now without the Bot repeating it.
+		summary: card.summary,
 		// What is about to happen reads while it can still be chosen; afterwards only what became of it.
 		preview: card.preview?.kind === "markdown" ? card.preview.text : undefined,
 		result: card.result,

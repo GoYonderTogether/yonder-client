@@ -104,7 +104,10 @@ function applyExportCompliance() {
 function applyAppleFrameworks() {
 	const project = readFileSync(projectFile, "utf8");
 	const frameworks = [
-		...["UserNotifications", "EventKit", "Photos", "Vision", "CoreLocation", "MediaPlayer"].map((name) => ["-framework", name]),
+		...["UserNotifications", "EventKit", "Photos", "Vision", "CoreLocation", "MediaPlayer"].map((name) => [
+			"-framework",
+			name,
+		]),
 		// AlarmKit is available from iOS 26. The app still launches on older versions.
 		["-weak_framework", "AlarmKit"],
 	];

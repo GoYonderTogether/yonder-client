@@ -128,6 +128,7 @@ function connectorUrl(path: string, apple: boolean, android: boolean): string {
 		query.set("appleReminders", "1");
 		query.set("appleNotesWrite", "1");
 		query.set("appleMacApps", "1");
+		query.set("appleAlarms", "1");
 	}
 	if (android) query.set("android", "1");
 	return query.size ? `${path}?${query}` : path;

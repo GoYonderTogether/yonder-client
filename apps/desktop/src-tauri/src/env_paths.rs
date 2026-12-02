@@ -28,9 +28,14 @@ pub fn runtime_root() -> Option<PathBuf> {
     ROOT.get().cloned().or_else(default_runtime_root)
 }
 
-/// `app_local_data_dir()` for [`IDENTIFIER`] without Tauri.
-pub fn default_runtime_root() -> Option<PathBuf> {
-    let home = || std::env::var_os("HOME").filter(|v| !v.is_empty()).map(PathBuf::from);
+/// `app_local_data_dir()` for [`IDENTIFIER`] without Tauri: the one directory the app keeps what it
+/// owns in. The runtime and the packages a Bot wrote for custom connectors both live under it.
+pub fn app_local_data_root() -> Option<PathBuf> {
+    let home = || {
+        std::env::var_os("HOME")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
     let base = if cfg!(target_os = "macos") {
         home()?.join("Library").join("Application Support")
     } else if cfg!(windows) {
@@ -41,14 +46,25 @@ pub fn default_runtime_root() -> Option<PathBuf> {
             None => home()?.join(".local").join("share"),
         }
     };
-    Some(base.join(IDENTIFIER).join("runtime"))
+    Some(base.join(IDENTIFIER))
+}
+
+/// `app_local_data_dir()/runtime` without Tauri.
+pub fn default_runtime_root() -> Option<PathBuf> {
+    app_local_data_root().map(|root| root.join("runtime"))
 }
 
 /// The task directory root users see: `~/Yonder` (`%USERPROFILE%\Yonder` on Windows).
 pub fn tasks_root() -> Option<PathBuf> {
     let home = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
-    let folder = if LOCAL_DEBUG_PROFILE { "Yonder Debug" } else { "Yonder" };
-    std::env::var_os(home).filter(|v| !v.is_empty()).map(|h| PathBuf::from(h).join(folder))
+    let folder = if LOCAL_DEBUG_PROFILE {
+        "Yonder Debug"
+    } else {
+        "Yonder"
+    };
+    std::env::var_os(home)
+        .filter(|v| !v.is_empty())
+        .map(|h| PathBuf::from(h).join(folder))
 }
 
 /// All paths below one runtime root. Tests build one on a temp directory.
@@ -113,7 +129,11 @@ impl Layout {
 
     /// Shim file name for a command on this platform.
     pub fn shim_file(&self, name: &str) -> PathBuf {
-        self.bin().join(if cfg!(windows) { format!("{name}.cmd") } else { name.to_string() })
+        self.bin().join(if cfg!(windows) {
+            format!("{name}.cmd")
+        } else {
+            name.to_string()
+        })
     }
 }
 
@@ -125,9 +145,18 @@ mod tests {
     fn resolve_anchors_and_refuses_escapes() {
         let layout = Layout::new(PathBuf::from("/r"));
         let base = layout.component_dir("node", "22");
-        assert_eq!(layout.resolve(&base, "bin/node").unwrap(), base.join("bin").join("node"));
-        assert_eq!(layout.resolve(&base, "@runtime/node_modules/x").unwrap(), PathBuf::from("/r/node_modules/x"));
-        assert_eq!(layout.resolve(&base, "@browsers/a").unwrap(), PathBuf::from("/r/components/playwright-browsers/a"));
+        assert_eq!(
+            layout.resolve(&base, "bin/node").unwrap(),
+            base.join("bin").join("node")
+        );
+        assert_eq!(
+            layout.resolve(&base, "@runtime/node_modules/x").unwrap(),
+            PathBuf::from("/r/node_modules/x")
+        );
+        assert_eq!(
+            layout.resolve(&base, "@browsers/a").unwrap(),
+            PathBuf::from("/r/components/playwright-browsers/a")
+        );
         assert!(layout.resolve(&base, "../x").is_err());
         assert!(layout.resolve(&base, "@runtime/../x").is_err());
     }
@@ -137,7 +166,22 @@ mod tests {
         let root = default_runtime_root().expect("home is set in tests");
         assert!(root.ends_with(Path::new("dev.yonder.desktop").join("runtime")));
         if cfg!(target_os = "macos") {
-            assert!(root.to_string_lossy().contains("Library/Application Support/dev.yonder.desktop/runtime"));
+            assert!(root
+                .to_string_lossy()
+                .contains("Library/Application Support/dev.yonder.desktop/runtime"));
         }
+    }
+
+    #[test]
+    fn custom_connector_packages_live_in_the_app_data_directory() {
+        let data = app_local_data_root().expect("home is set in tests");
+        assert!(data.ends_with("dev.yonder.desktop"));
+        assert_eq!(default_runtime_root().unwrap(), data.join("runtime"));
+        // The connector-builder skill tells the Bot to write packages under connectors/ here, so the
+        // device must read the same place; a different root means a package it cannot find.
+        assert_eq!(
+            crate::custom_connectors::packages_root().unwrap(),
+            data.join("connectors")
+        );
     }
 }

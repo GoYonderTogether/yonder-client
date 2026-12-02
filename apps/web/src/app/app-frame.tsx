@@ -36,11 +36,11 @@ import { directConversationFor } from "./contact-conversation.ts";
 import { useContactScreens } from "./contact-screens.tsx";
 import { FileDropZone } from "./file-drop-zone.tsx";
 import { FrameComposer } from "./frame-composer.tsx";
+import { FrameEffects } from "./frame-effects.tsx";
 import { MemoryList, MemoryPage, SettingsRoutePage, TaskPage, TasksList } from "./lazy-tabs.ts";
 import { MeetingPanelProvider, useRecordingCover, useRecordingInFrame } from "./meeting-recording-host.tsx";
 import { eligibleMeetingTarget, openMeetingSource } from "./meeting-recording-surface.tsx";
 import { MessageNotifications, notificationDestination } from "./message-notifications.tsx";
-import { PresenceReporter } from "./presence-reporter.tsx";
 import { settingsPagePaths } from "./settings-navigation.ts";
 import { DetailDiscardDialog, useSideStack } from "./side-panel.tsx";
 import { BotPresetOverlay } from "./task-bot-drawer.tsx";
@@ -483,7 +483,7 @@ export function AppFrame() {
 						{recordingSurface.endConfirm}
 						{discardDialog}
 						<DetailDiscardDialog layers={layers} mode={layoutMode ?? "mobile"} desktop={desktop} />
-						<PresenceReporter conversationId={tab === "messages" && conversation ? conversation.id : null} />
+						<FrameEffects conversationId={tab === "messages" && conversation ? conversation.id : null} />
 						<MessageNotifications
 							key={person?.id}
 							personId={person?.id}

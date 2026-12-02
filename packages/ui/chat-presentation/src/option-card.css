@@ -1,3 +1,12 @@
+/* A card's own state line, above its question: what stands now, in the server's words. */
+.message-option-card-summary {
+	margin: 0;
+	overflow-wrap: anywhere;
+	font-size: var(--text-caption);
+	line-height: var(--text-caption--line-height);
+	color: var(--color-text-secondary);
+}
+
 .message-option-card-result {
 	margin: 0;
 	overflow-wrap: anywhere;

@@ -236,8 +236,7 @@ export const accountMessagesZhCN = {
 			closeBehavior: "关闭窗口时",
 			closeToTray: "留在托盘",
 			closeToQuit: "退出 Yonder",
-			closeBehaviorRecording:
-				"录音或上传期间关闭窗口，Yonder 会继续运行。要结束运行，请在菜单栏或系统托盘中选择「退出 Yonder」。",
+			closeBehaviorRecording: "录音或上传时关闭窗口，Yonder 仍会继续。要结束运行，从菜单栏退出。",
 			closeBehaviorError: "无法读取或保存此设置。",
 			botMcp: {
 				title: "本地 Bot MCP",

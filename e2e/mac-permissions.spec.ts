@@ -20,6 +20,19 @@ async function prepareMacPermissions(page: Page) {
 		const permissions = { microphone: "default", screenRecording: "off", accessibility: "off" };
 		let login = "disabled";
 		let closeBehavior = "tray";
+		// The native side, as the app persists it: the account that turned MCP on and whether it is
+		// on for it. Kept in the page's own storage so it survives a reload, as the preference file
+		// does in the real app.
+		const readPreference = (): { account: string | null; enabled: boolean } => {
+			try {
+				return JSON.parse(sessionStorage.getItem("e2e-mcp") ?? "") as { account: string | null; enabled: boolean };
+			} catch {
+				return { account: null, enabled: false };
+			}
+		};
+		const writePreference = (preference: { account: string | null; enabled: boolean }) =>
+			sessionStorage.setItem("e2e-mcp", JSON.stringify(preference));
+		let mcpUrl: string | null = null;
 		let nextCallback = 0;
 		type RuntimeEvent = { event: string; id: number; payload: null };
 		const callbacks = new Map<number, (event: RuntimeEvent) => void>();
@@ -82,6 +95,28 @@ async function prepareMacPermissions(page: Page) {
 						case "set_desktop_close_behavior":
 							closeBehavior = String(args.behavior);
 							break;
+						case "desktop_bot_mcp_status":
+							return mcpUrl;
+						case "desktop_bot_mcp_set_account":
+							writePreference({ account: String(args.account), enabled: readPreference().enabled });
+							break;
+						case "desktop_bot_mcp_wants_start": {
+							const preference = readPreference();
+							return preference.account !== null && preference.enabled;
+						}
+						case "desktop_bot_mcp_start": {
+							mcpUrl = "http://127.0.0.1:45973/mcp";
+							// The native side remembers the account that turned it on, as the real one does.
+							const preference = readPreference();
+							writePreference({ account: preference.account, enabled: preference.account !== null });
+							return mcpUrl;
+						}
+						case "desktop_bot_mcp_forget": {
+							const preference = readPreference();
+							writePreference({ account: preference.account, enabled: false });
+							mcpUrl = null;
+							break;
+						}
 					}
 					return null;
 				},
@@ -142,6 +177,26 @@ test("Mac device management requests one permission at a time and refreshes on r
 	await expect(modal.getByText("系统权限已开启")).toHaveCount(2);
 	await modal.getByRole("button", { name: "关闭" }).click();
 	await expect(modal).toHaveCount(0);
+});
+
+test("local MCP remembers the account that turned it on and resumes on the next launch", async ({ page }, info) => {
+	await prepareMacPermissions(page);
+	await page.goto("/me/general");
+	const toggle = page.getByRole("switch", { name: "本地 Bot MCP" });
+	await expect(toggle).not.toBeChecked({ timeout: 20_000 });
+	await toggle.scrollIntoViewIfNeeded();
+	await toggle.click();
+	await expect(toggle).toBeChecked();
+	const copy = page.getByRole("button", { name: "复制 MCP 配置" });
+	await expect(copy).toBeVisible();
+	await copy.scrollIntoViewIfNeeded();
+	await page.screenshot({ path: info.outputPath("local-mcp-enabled.png") });
+	await page.reload();
+	await expect(page.getByRole("switch", { name: "本地 Bot MCP" })).toBeChecked({ timeout: 20_000 });
+	await page.getByRole("switch", { name: "本地 Bot MCP" }).click();
+	await expect(page.getByRole("switch", { name: "本地 Bot MCP" })).not.toBeChecked();
+	await page.reload();
+	await expect(page.getByRole("switch", { name: "本地 Bot MCP" })).not.toBeChecked({ timeout: 20_000 });
 });
 
 test("Mac login startup is opt-in and can be turned off again", async ({ page }, info) => {

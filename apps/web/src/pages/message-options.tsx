@@ -54,6 +54,7 @@ export function MessageCardImage({ file }: { file: Attachment }) {
 export function MessageOptions({
 	question,
 	preview,
+	summary,
 	result,
 	options,
 	images,
@@ -63,6 +64,11 @@ export function MessageOptions({
 	question: string | null;
 	/** Markdown the server wants shown before the options, such as the exact things a card will delete. */
 	preview?: string | undefined;
+	/**
+	 * The card's own one-line state, above the question: what stands now, such as 「现在是『普通参与』」.
+	 * It is the server's line, so the card explains itself without the Bot repeating it in prose.
+	 */
+	summary?: string | undefined;
 	/** What became of the choice, one line under the options: done, or why it was not. */
 	result?: string | undefined;
 	options: string[];
@@ -77,6 +83,7 @@ export function MessageOptions({
 			aria-label={hasQuestion ? (question ?? undefined) : undefined}
 		>
 			<InteractionCard as="div" title={hasQuestion && question ? <MessageContent body={question} /> : null}>
+				{summary?.trim() ? <p className="message-option-card-summary">{summary.trim()}</p> : null}
 				{preview ? (
 					<div className="message-option-card-preview">
 						<MessageContent body={preview} />

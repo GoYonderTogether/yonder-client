@@ -180,7 +180,7 @@ describe("runtime", () => {
 		expect(native.invoke).toHaveBeenCalledWith(
 			"custom_connector_poll",
 			expect.objectContaining({
-				connections: [{ connectionId: "con_c", revision: 3 }],
+				connections: [{ connectorId: "custom:notes", connectionId: "con_c", revision: 3 }],
 			}),
 		);
 		native.events[0]?.({ type: "connector.custom.call", call: call(), eventId: "e1", at: "" });
@@ -194,6 +194,25 @@ describe("runtime", () => {
 		);
 		expect(native.send).toHaveBeenCalledTimes(1);
 		unmount();
+	});
+
+	test("reconnect forwards the native hash attestation", async () => {
+		native.connections = [connection()];
+		native.status = "closed";
+		const ready = {
+			type: "connector.custom.ready",
+			connectionId: "con_c",
+			slug: "notes",
+			revision: 3,
+			entrySha256: "a".repeat(64),
+		};
+		native.invoke.mockResolvedValue({ installed: [], blocked: [], ready: [ready] });
+		render(<CustomConnectorsRuntime />);
+		await vi.waitFor(() => expect(native.listeners.size).toBe(2));
+		expect(native.send).not.toHaveBeenCalled();
+		native.status = "open";
+		native.statuses[0]?.();
+		await vi.waitFor(() => expect(native.send).toHaveBeenCalledWith(ready));
 	});
 
 	test("a call for another device or an expired one is answered permission_denied and never runs", async () => {

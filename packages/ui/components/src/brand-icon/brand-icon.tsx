@@ -1,14 +1,14 @@
 import { BRANDS, type BrandId, type BrandKind } from "@yonder/protocol";
 import { AppWindow, Globe, MessageCircle, Smartphone } from "lucide-react";
 import appleCalendar from "./apple-calendar.png";
-import appleMail from "./apple-mail.png";
-import appleMusic from "./apple-music.png";
-import appleReminders from "./apple-reminders.png";
 import appleContacts from "./apple-contacts.png";
+import appleMail from "./apple-mail.png";
 import appleMessages from "./apple-messages.png";
+import appleMusic from "./apple-music.png";
 import appleNotes from "./apple-notes.png";
 import applePhone from "./apple-phone.png";
 import applePhotos from "./apple-photos.png";
+import appleReminders from "./apple-reminders.png";
 import appleVoiceMemos from "./apple-voice-memos.png";
 import feishu from "./feishu.png";
 import lark from "./lark.png";

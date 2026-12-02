@@ -45,11 +45,18 @@ impl CallReply {
         CallReply { ok: false, result: None, error: Some(code.into()) }
     }
     /// The reply for a runner outcome; a cancelled call is always `cancelled`, whatever it printed.
-    fn from_outcome(outcome: custom_connector_runner::Outcome) -> CallReply {
+    pub(crate) fn from_outcome(outcome: custom_connector_runner::Outcome) -> CallReply {
         match (outcome.error, outcome.stdout) {
             (Some(code), _) => CallReply::fail(&code),
             (None, Some(bytes)) => match custom_connector_runner::parse_result(&bytes) {
-                Ok(value) => CallReply::ok(value),
+                Ok(value) => {
+                    match value.get("error").and_then(Value::as_str) {
+                        Some(code) if !code.is_empty() && code.len() <= 80 &&
+                            code.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_') =>
+                            CallReply::fail(code),
+                        _ => CallReply::ok(value),
+                    }
+                }
                 Err(code) => CallReply::fail(&code),
             },
             (None, None) => CallReply::fail("invalid_result"),
@@ -154,31 +161,28 @@ pub fn confirm_in(
     };
     let package = confirmed_package(packages_root, &input.slug, &input.entry_sha256)?;
     let mut grants = custom_connector_store::load_grants(file)?;
-    custom_connector_store::upsert_grant(
-        &mut grants,
-        Grant {
-            owner_id: context.owner_id.clone(),
-            device_id: context.device_id.clone(),
-            connection_id: connection_id.clone(),
-            connector_id: format!("custom:{}", input.slug),
-            slug: input.slug.clone(),
-            entry_sha256: package.sha256.clone(),
-            revision: input.revision,
-        },
-    );
+    let grant = Grant {
+        owner_id: context.owner_id.clone(),
+        device_id: context.device_id.clone(),
+        connection_id,
+        connector_id: format!("custom:{}", input.slug),
+        slug: input.slug.clone(),
+        entry_sha256: package.sha256,
+        revision: input.revision,
+    };
+    custom_connector_store::upsert_grant(&mut grants, grant.clone());
     custom_connector_store::save_grants(file, &grants)?;
-    Ok((
-        Grant {
-            owner_id: context.owner_id.clone(),
-            device_id: context.device_id.clone(),
-            connection_id,
-            connector_id: format!("custom:{}", input.slug),
-            slug: input.slug.clone(),
-            entry_sha256: package.sha256.clone(),
-            revision: input.revision,
-        },
-        input.slug.clone(),
-    ))
+    Ok((grant, input.slug.clone()))
+}
+
+pub(crate) fn ready_message(connection_id: &str, slug: &str, hash: &str, revision: u64) -> Value {
+    json!({
+        "type": "connector.custom.ready",
+        "connectionId": connection_id,
+        "slug": slug,
+        "entrySha256": hash,
+        "revision": revision,
+    })
 }
 
 /// The owner confirmed this package on this device. Writes the grant and reports it ready; a hash
@@ -194,17 +198,10 @@ pub async fn custom_connector_confirm(
     let revision = confirm.revision;
     off_thread(move || {
         let (grant, slug) = confirm_in(&grant_file()?, &paths::packages_root()?, &context, &confirm)?;
-        let connection_id = grant.connection_id.clone();
         let _ = app.emit_to(
             "main",
             "custom-connector-ready",
-            json!({
-                "type": "connector.custom.ready",
-                "connectionId": connection_id,
-                "slug": slug,
-                "entrySha256": grant.entry_sha256,
-                "revision": revision,
-            }),
+            ready_message(&grant.connection_id, &slug, &grant.entry_sha256, revision),
         );
         Ok(json!("ok"))
     })
@@ -280,13 +277,7 @@ pub async fn execute_call(app: AppHandle, context: Context, call: &CallInput) ->
                     let _ = app.emit_to(
                         "main",
                         "custom-connector-ready",
-                        json!({
-                            "type": "connector.custom.ready",
-                            "connectionId": call.connection_id,
-                            "slug": slug,
-                            "entrySha256": sha256,
-                            "revision": revision,
-                        }),
+                        ready_message(&call.connection_id, &slug, &sha256, revision),
                     );
                 }
             }
@@ -345,39 +336,54 @@ pub async fn custom_connector_poll(
 ) -> Result<Value, String> {
     main_window(&window)?;
     off_thread(move || {
-        if !context.valid() {
-            return Err("permission_denied".into());
-        }
-        let grants = custom_connector_store::load_grants(&grant_file()?)?;
-        let mut installed = Vec::new();
-        let mut blocked = Vec::new();
-        for target in connections {
-            if custom_connector_store::slug_of(&target.connector_id).is_none() {
-                continue;
-            }
-            let Ok(grant) = custom_connector_store::authorize(&grants, &context, &target.connection_id, target.revision)
-            else {
-                continue;
-            };
-            match custom_connectors::load(&grant.slug, &paths::package_root(&grant.slug)?) {
-                Ok(package) if package.sha256 == grant.entry_sha256 => installed.push(json!({
-                    "connectionId": target.connection_id,
-                    "revision": target.revision,
-                    // Never below 30: a package must not drag the device down (03b).
-                    "everySeconds": package.manifest.poll.as_ref().map(|poll| poll.every_seconds.max(30)),
-                })),
-                _ => blocked.push(target.connection_id),
-            }
-        }
+        let report = poll_in(&grant_file()?, &paths::packages_root()?, &context, connections)?;
         app.state::<CustomConnectorState>().keep(
-            &installed
-                .iter()
+            &report["installed"]
+                .as_array()
+                .into_iter()
+                .flatten()
                 .filter_map(|row| row["connectionId"].as_str().map(str::to_owned))
                 .collect::<Vec<_>>(),
         );
-        Ok(json!({ "installed": installed, "blocked": blocked }))
+        Ok(report)
     })
     .await
+}
+
+/// Recheck the saved grant and package on each new socket, including packages with no poll tool.
+pub(crate) fn poll_in(
+    file: &std::path::Path,
+    packages_root: &std::path::Path,
+    context: &Context,
+    connections: Vec<PollTarget>,
+) -> Result<Value, String> {
+    if !context.valid() {
+        return Err("permission_denied".into());
+    }
+    let grants = custom_connector_store::load_grants(file)?;
+    let mut installed = Vec::new();
+    let mut blocked = Vec::new();
+    let mut ready = Vec::new();
+    for target in connections {
+        let Ok(grant) = custom_connector_store::authorize(&grants, context, &target.connection_id, target.revision)
+        else { continue; };
+        if grant.connector_id != target.connector_id {
+            continue;
+        }
+        if let Ok(package) = custom_connectors::load(&grant.slug, &packages_root.join(&grant.slug)) {
+            ready.push(ready_message(&target.connection_id, &grant.slug, &package.sha256, target.revision));
+            if package.sha256 == grant.entry_sha256 {
+                installed.push(json!({
+                    "connectionId": target.connection_id,
+                    "revision": target.revision,
+                    "everySeconds": package.manifest.poll.as_ref().map(|poll| poll.every_seconds.max(30)),
+                }));
+                continue;
+            }
+        }
+        blocked.push(target.connection_id);
+    }
+    Ok(json!({ "installed": installed, "blocked": blocked, "ready": ready }))
 }
 
 /// One poll. Runs the manifest's poll tool with the stored cursor, cuts the events, and emits the
