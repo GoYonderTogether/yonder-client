@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { day, entry } from "../memory-timeline-fixture.ts";
 import { toTimelineDays } from "../timeline/timeline-model.ts";
-import { memoirMetadata, parseMemoir } from "./memoir-data.ts";
+import { isMediaTag, memoirMetadata, parseMemoir } from "./memoir-data.ts";
 import { organizeMemoirDay } from "./memoir-events.tsx";
 
 test("memoir file reads preserved JSON flow frontmatter, and malformed structures fall back", () => {
@@ -45,4 +45,10 @@ test("same-day members fold from L1 while original ids and new facts survive", (
 	expect(grouped[0]?.memoirFolded?.[0]?.entry?.id).toBe("second");
 	expect(grouped[0]?.memoirFolded?.[0]?.steps).toEqual([]);
 	expect(events[1]?.steps.length).toBeGreaterThan(0);
+});
+
+test("medium-only labels are removed without hiding the WeChat integration topic", () => {
+	for (const tag of ["微信", "微信群", "发图", "相册", "截图", "拍照", "朋友圈", "录音"])
+		expect(isMediaTag(tag)).toBe(true);
+	expect(isMediaTag("微信接入")).toBe(false);
 });

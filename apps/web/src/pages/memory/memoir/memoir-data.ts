@@ -159,5 +159,5 @@ export function parseMemoir(file: Pick<MemoryFileContent, "path" | "content">): 
 }
 export const memoirThemeAnchor = (id: string) => `memoir-theme-${id}`;
 export function isMediaTag(tag: string) {
-	return /^(微信|截图|拍照|照片|朋友圈|录音|wechat|screenshot|photo|moments)$/iu.test(tag.trim());
+	return /^(微信|微信群|发图|相册|截图|拍照|照片|朋友圈|录音|wechat|screenshot|photo|moments)$/iu.test(tag.trim());
 }
