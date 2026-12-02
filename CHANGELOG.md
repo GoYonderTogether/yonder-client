@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26120201] - 2026-12-02
+
+### Changed
+
+- connectors：move the device master row out of its 524-line file
+
 ## [0.3.26120108] - 2026-12-01
 
 ### Fixed
