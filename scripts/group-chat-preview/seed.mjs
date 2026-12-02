@@ -88,10 +88,13 @@ export async function seedCatalog(db, api, storage, scenes) {
 			}
 			// Retain pre-existing chats as history, through the real message table. Replay never
 			// sends old lines through chat dispatch, which would wake Bots as though sent now.
-			const historyAt = Date.parse("2026-11-30T02:14:00Z") + catalog.length * 53 * 60_000;
+			const historyAt = scene.offsetsMs
+				? Date.now() - 10 * 60_000 - scene.offsetsMs.at(-1)
+				: Date.parse("2026-11-30T02:14:00Z") + catalog.length * 53 * 60_000;
 			let latest;
 			for (const [index, [speaker, body]] of scene.messages.entries()) {
-				latest = new Date(historyAt + (index * 61 + (index % 4) * 11) * 1000);
+				const offset = scene.offsetsMs?.[index] ?? (index * 61 + (index % 4) * 11) * 1000;
+				latest = new Date(historyAt + offset + (scene.offsetsMs ? index : 0));
 				await db.query(
 					"INSERT INTO message (id, conversation_id, sender_member_id, type, body, created_at, updated_at) VALUES ($1,$2,$3,'text',$4,$5,$5)",
 					[newId("msg"), conversationId, people[speaker].memberId, body, latest],

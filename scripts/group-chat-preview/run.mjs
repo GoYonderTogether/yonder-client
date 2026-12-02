@@ -8,10 +8,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadScenes } from "./catalog.mjs";
 import { cloudClient, issueSession, seedCatalog } from "./seed.mjs";
 
-const scenes = await loadScenes();
+const privateWeChat = process.argv.includes("--private-wechat");
+const privateRoot = join(homedir(), ".local/state/yonder-real-chat-20261202");
+const scenes = privateWeChat ? readPrivateScenes() : await loadScenes();
 if (process.argv.includes("--check")) {
 	console.log(
-		`${scenes.length} groups · ${scenes.reduce((count, scene) => count + scene.messages.length, 0)} handwritten messages`,
+		`${scenes.length} groups · ${scenes.reduce((count, scene) => count + scene.messages.length, 0)} messages`,
 	);
 	process.exit(0);
 }
@@ -20,16 +22,19 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const serverRoot = resolve(
 	process.env.YONDER_GROUP_PREVIEW_SERVER ?? join(dirname(root.replace(/\/$/, "")), "group-chat-replay-server"),
 );
-const stateDir = join(root, ".data/group-chat-preview");
-const database = new URL("postgresql://127.0.0.1:5432/yonder_group_preview_20261202");
+const stateDir = privateWeChat ? join(privateRoot, "objects") : join(root, ".data/group-chat-preview");
+const database = new URL(
+	`postgresql://127.0.0.1:5432/${privateWeChat ? "yonder_real_chat_20261202" : "yonder_group_preview_20261202"}`,
+);
 database.username = userInfo().username;
-const apiPort = 8098;
-const origin = "http://127.0.0.1:5188";
+const apiPort = privateWeChat ? 8103 : 8098;
+const webPort = privateWeChat ? 5193 : 5188;
+const origin = `http://127.0.0.1:${webPort}`;
 const apiOrigin = `http://127.0.0.1:${apiPort}`;
 const appModule = pathToFileURL(join(serverRoot, "apps/cloud/src/application.ts")).href;
 const storageModule = pathToFileURL(join(serverRoot, "packages/storage/src/index.ts")).href;
 const deepSeekKey = process.argv.includes("--live-model") ? readModelKey() : undefined;
-await mkdir(stateDir, { recursive: true });
+await mkdir(stateDir, { recursive: true, mode: 0o700 });
 
 const [{ createApplication }, storage, { createServer }] = await Promise.all([
 	import(appModule),
@@ -73,7 +78,7 @@ try {
 		root: join(root, "apps/web"),
 		define: { "import.meta.env.VITE_YONDER_GROUP_CHAT_PREVIEW": "true" },
 		plugins: [previewMiddleware(catalog, api, cloud.db, model?.default_model ?? null)],
-		server: { host: "127.0.0.1", port: 5188, strictPort: true },
+		server: { host: "127.0.0.1", port: webPort, strictPort: true },
 	});
 	await vite.listen();
 	console.log(`\n群聊演练 · ${catalog.length} 个群 · ${origin}/dev/group-chat-preview`);
@@ -155,4 +160,38 @@ function readModelKey() {
 	} finally {
 		closeSync(file);
 	}
+}
+
+function readPrivateScenes() {
+	const file = openSync(join(privateRoot, "scenes.json"), constants.O_RDONLY | constants.O_NOFOLLOW);
+	let data;
+	try {
+		const stat = fstatSync(file);
+		if (!stat.isFile() || (stat.mode & 0o7777) !== 0o600 || stat.uid !== process.getuid()) {
+			throw new Error("Expected the WeChat sample file to be user-owned and mode 0600");
+		}
+		data = JSON.parse(readFileSync(file, "utf8"));
+	} finally {
+		closeSync(file);
+	}
+	if (!Array.isArray(data) || !data.length) throw new Error("No private group samples to replay");
+	const ids = new Set();
+	const titles = new Set();
+	for (const [index, scene] of data.entries()) {
+		const { id, title, people, messages, offsetsMs, bot } = scene;
+		const uniquePeople = Array.isArray(people) && people.length >= 2 && new Set(people).size === people.length;
+		const offsetsAreOrdered =
+			Array.isArray(offsetsMs) &&
+			offsetsMs.length === messages?.length &&
+			offsetsMs.every((offset, i) => Number.isSafeInteger(offset) && offset >= (offsetsMs[i - 1] ?? 0));
+		if (
+			!/^wx-real-[a-z0-9-]+$/.test(id) || ids.has(id) || !title?.trim() || titles.has(title) ||
+			!uniquePeople || !people.every((person) => typeof person === "string" && person.trim()) ||
+			!Array.isArray(messages) || !messages.length || !offsetsAreOrdered || !bot?.name?.trim() ||
+			!messages.every(([speaker, body]) => Number.isInteger(speaker) && people[speaker] && typeof body === "string" && body.trim())
+		) throw new Error(`Invalid WeChat replay scene at index ${index}`);
+		ids.add(id);
+		titles.add(title);
+	}
+	return data.map((scene) => ({ ...scene, source: "wechat" }));
 }
