@@ -28,7 +28,7 @@ const database = new URL(
 );
 database.username = userInfo().username;
 const apiPort = privateWeChat ? 8103 : 8098;
-const webPort = privateWeChat ? 5193 : 5188;
+const webPort = privateWeChat ? 5197 : 5188;
 const origin = `http://127.0.0.1:${webPort}`;
 const apiOrigin = `http://127.0.0.1:${apiPort}`;
 const appModule = pathToFileURL(join(serverRoot, "apps/cloud/src/application.ts")).href;
@@ -185,11 +185,21 @@ function readPrivateScenes() {
 			offsetsMs.length === messages?.length &&
 			offsetsMs.every((offset, i) => Number.isSafeInteger(offset) && offset >= (offsetsMs[i - 1] ?? 0));
 		if (
-			!/^wx-real-[a-z0-9-]+$/.test(id) || ids.has(id) || !title?.trim() || titles.has(title) ||
-			!uniquePeople || !people.every((person) => typeof person === "string" && person.trim()) ||
-			!Array.isArray(messages) || !messages.length || !offsetsAreOrdered || !bot?.name?.trim() ||
-			!messages.every(([speaker, body]) => Number.isInteger(speaker) && people[speaker] && typeof body === "string" && body.trim())
-		) throw new Error(`Invalid WeChat replay scene at index ${index}`);
+			!/^wx-real-[a-z0-9-]+$/.test(id) ||
+			ids.has(id) ||
+			!title?.trim() ||
+			titles.has(title) ||
+			!uniquePeople ||
+			!people.every((person) => typeof person === "string" && person.trim()) ||
+			!Array.isArray(messages) ||
+			!messages.length ||
+			!offsetsAreOrdered ||
+			!bot?.name?.trim() ||
+			!messages.every(
+				([speaker, body]) => Number.isInteger(speaker) && people[speaker] && typeof body === "string" && body.trim(),
+			)
+		)
+			throw new Error(`Invalid WeChat replay scene at index ${index}`);
 		ids.add(id);
 		titles.add(title);
 	}
