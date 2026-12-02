@@ -183,7 +183,8 @@ test("desktop links preview in the detail pane and an unmatched file or URL drop
 	await expect.poll(currentBounds).toBeNull();
 	await page.getByRole("button", { name: "Expand details" }).click();
 	await expect.poll(currentBounds).toMatchObject({ width: expect.any(Number), height: expect.any(Number) });
-	await page.getByRole("button", { name: "Chat settings" }).click();
+	// The header's Bot status opens over the preview and collapses the native child with it.
+	await page.getByRole("button", { name: "Bot status" }).click();
 	await expect.poll(currentBounds).toBeNull();
 	await pane.getByRole("tab", { name: "example.org" }).click();
 	await expect.poll(currentBounds).toMatchObject({ width: expect.any(Number), height: expect.any(Number) });
@@ -202,7 +203,7 @@ test("desktop links preview in the detail pane and an unmatched file or URL drop
 	await pane.getByRole("button", { name: "Close example.org" }).click();
 	await expect.poll(() => commands("close_external_preview")).toHaveLength(2);
 	await expect(pane.getByRole("tab", { name: "example.org" })).toHaveCount(0);
-	await pane.getByRole("button", { name: "Close 界面验收 BOT" }).click();
+	await pane.getByRole("button", { name: "Close Bot status" }).click();
 	const dropsCancelled = await page.evaluate(() =>
 		["Files", "text/uri-list"].map((type) => {
 			const transfer = new DataTransfer();

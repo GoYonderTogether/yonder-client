@@ -3,6 +3,7 @@ import type { Goal, Schedule } from "@yonder/protocol";
 import { bot, conversation, isolateChat } from "./chat-fixture.ts";
 
 const at = "2026-11-20T00:00:00Z";
+/** A goal the Bot keeps working on: the goals tab lists it and its panel has no confirm step. */
 const goal: Goal = {
 	id: "recording-goal",
 	botId: bot.id,
@@ -11,9 +12,16 @@ const goal: Goal = {
 	outcome: "纪要能直接转成任务。",
 	progress: null,
 	nextStep: null,
-	state: "proposed",
+	state: "active",
 	system: null,
 	changedAt: at,
+};
+/** A goal the Bot proposed: it waits in Bot status 「等你」, not in the goals tab (DESIGN 2026-11-29). */
+const proposal: Goal = {
+	...goal,
+	id: "proposal-goal",
+	title: "每天整理一份阅读清单",
+	state: "proposed",
 };
 const schedule: Schedule = {
 	id: "sleep-reminder",
@@ -40,9 +48,10 @@ const schedule: Schedule = {
 async function openGoals(page: Page) {
 	await isolateChat(page, { items: [] });
 	await page.route("**/v1/goals", (route) =>
-		route.fulfill({ json: { items: [goal], onboarding: { version: 1, disabled: false } } }),
+		route.fulfill({ json: { items: [goal, proposal], onboarding: { version: 1, disabled: false } } }),
 	);
 	await page.route("**/v1/schedules", (route) => route.fulfill({ json: { items: [schedule] } }));
+	await page.route("**/v1/schedules/sleep-reminder", (route) => route.fulfill({ json: schedule }));
 	await page.goto("/tasks/scheduled");
 }
 
@@ -54,8 +63,9 @@ test("desktop goal and schedule details fill the space beside the list", async (
 	const list = page.locator('[data-work-views-area="list"]');
 	const content = page.locator('[data-work-views-area="content"]');
 	const details = page.locator("[data-detail-dock]");
+	await expect(list.getByRole("button", { name: new RegExp(proposal.title) })).toHaveCount(0);
 	await list.getByRole("button", { name: new RegExp(goal.title) }).click();
-	await expect(details.getByRole("button", { name: "确认目标" })).toBeVisible();
+	await expect(details.getByText(goal.outcome, { exact: true })).toBeVisible();
 	await expect(content).toBeHidden();
 	await expect(list).toBeVisible();
 	const listBox = await list.boundingBox();
@@ -78,9 +88,25 @@ test("desktop goal and schedule details fill the space beside the list", async (
 
 	await page.setViewportSize({ width: 600, height: 758 });
 	await list.getByRole("button", { name: new RegExp(goal.title) }).click();
-	await expect(details.getByRole("button", { name: "确认目标" })).toBeVisible();
+	await expect(details.getByText(goal.outcome, { exact: true })).toBeVisible();
 	await expect(list).toHaveAttribute("inert", "");
 	expect((await details.boundingBox())?.width).toBe(600);
+});
+
+test("a proposed goal waits in Bot status and confirms from there", async ({ page }) => {
+	await page.setViewportSize({ width: 1178, height: 758 });
+	await isolateChat(page, { items: [] });
+	await page.route("**/v1/goals", (route) =>
+		route.fulfill({ json: { items: [proposal], onboarding: { version: 1, disabled: false } } }),
+	);
+	await page.goto("/messages/main");
+	const status = page.getByRole("button", { name: "Bot 状态", exact: true });
+	await status.click();
+	// 「待办」 opens by itself when something waits on the owner.
+	const row = page.getByRole("button", { name: new RegExp(proposal.title) });
+	await expect(row).toBeVisible();
+	await row.click();
+	await expect(page.getByRole("button", { name: "确认目标", exact: true })).toBeVisible();
 });
 
 test.describe("phone", () => {
@@ -92,7 +118,7 @@ test.describe("phone", () => {
 		const goalRow = page.getByRole("button", { name: new RegExp(goal.title) });
 		await goalRow.click();
 		const details = page.getByRole("dialog", { name: goal.title });
-		await expect(details.getByRole("button", { name: "确认目标" })).toBeVisible();
+		await expect(details.getByText(goal.outcome, { exact: true })).toBeVisible();
 		await details.getByRole("button", { name: "返回" }).click();
 		await expect(details).toBeHidden();
 		await expect(goalRow).toBeVisible();

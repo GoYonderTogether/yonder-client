@@ -137,7 +137,7 @@ test("Bot list prioritizes duty while preserving identity, time and external own
 
 	await foreignRow.click();
 	const header = page.locator("[data-chat-agent-title]");
-	await expect(header.locator("[data-bot-owner]")).toBeVisible();
+	// A streaming reply shows the live step on the name line; the owner line and pill return once it lands.
 	await expect(header.getByRole("status")).toHaveText("正在输入");
-	await expect(header.locator("[data-bot-label]")).toHaveText("AI");
+	await expect(header.locator("[data-bot-owner]")).toHaveCount(0);
 });

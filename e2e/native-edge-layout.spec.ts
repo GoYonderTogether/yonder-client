@@ -115,7 +115,8 @@ for (const native of [false, true]) {
 		await expect(page.locator("html")).toHaveAttribute("data-theme", native ? "dark" : "light");
 		await expect(header).toHaveCSS("position", "absolute");
 		await expect(page.locator("[data-mobile-dock]")).toHaveCSS("position", native ? "absolute" : "relative");
-		const avatarButton = header.getByRole("button", { name: "Bot 设置" });
+		// The header's single local control is Bot status; the avatar and name open it too.
+		const avatarButton = header.getByRole("button", { name: "Bot 状态" });
 		const avatar = header.locator("[data-chat-agent-avatar]");
 		const account = header.getByRole("button", { name: "我", exact: true });
 		const name = header.locator("[data-chat-agent-name]");
@@ -144,7 +145,7 @@ for (const native of [false, true]) {
 			await expect(control).toHaveCSS("box-shadow", /rgba?\(/);
 			expect(await control.evaluate((element) => getComputedStyle(element, "::before").backdropFilter)).toBe("none");
 		}
-		await expect(avatarButton.locator("[data-avatar-fallback]")).toHaveCSS("border-radius", "9999px");
+		await expect(avatar.locator("[data-avatar-fallback]")).toHaveCSS("border-radius", "9999px");
 		await expect
 			.poll(() => scroll.evaluate((element) => Number.parseFloat(getComputedStyle(element).paddingTop)))
 			.toBeCloseTo(headerBox.height, 0);

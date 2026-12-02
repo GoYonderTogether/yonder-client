@@ -140,7 +140,9 @@ test("iPhone conversation notifications only show the mute switch", async ({ pag
 		return route.fulfill({ json: { ok: true } });
 	});
 	await page.goto("/messages/main");
-	await page.locator("[data-chat-agent-avatar]").click();
+	// The header's avatar opens Bot status; the mute switch lives under its Bot settings.
+	await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
+	await page.getByRole("button", { name: "Bot 设置", exact: true }).click();
 	const toggle = page.getByRole("switch", { name: "消息免打扰" });
 	await expect(toggle).toBeVisible();
 	const card = toggle.locator("xpath=ancestor::section[1]");

@@ -102,7 +102,9 @@ test("primary Bot shows three dots only for an accepted reply run, follows recon
 	expect(dotSize.width).toBeCloseTo(4 * dotSize.scale + 2, 1);
 	expect(dotSize.height).toBeCloseTo(dotSize.width, 1);
 	await expect(waiting.locator("i").first()).toHaveCSS("animation-name", "bot-waiting-pulse");
-	await expect(waiting.locator("button, time, [data-message-id]")).toHaveCount(0);
+	// The waiting bubble is not a message: no timestamp and no message id, only the hover stop control.
+	await expect(waiting.locator("time, [data-message-id]")).toHaveCount(0);
+	await expect(waiting.getByRole("button", { name: "停止回复", exact: true })).toHaveCount(1);
 	await expect(page.locator('[data-message-id="reply-12"]')).toHaveCount(0);
 	await page.screenshot({ path: testInfo.outputPath("primary-bot-waiting.png") });
 
