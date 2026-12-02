@@ -45,6 +45,11 @@ export function QuoteBlock({
 					: undefined
 			}
 		>
+			{metadata?.group && metadata.fromOwner === false && metadata.sender ? (
+				<figcaption className="tl-quote-source">
+					<EntityText text={metadata.sender} />
+				</figcaption>
+			) : null}
 			<blockquote className="tl-quote-text">
 				{metadata?.sourceUrl ? (
 					<a href={metadata.sourceUrl}>
