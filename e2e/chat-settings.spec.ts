@@ -273,7 +273,7 @@ for (const width of [1440, 600]) {
 			await expect(splitter).toHaveAttribute("aria-valuenow", String(widthBefore + 16));
 			await panel.getByRole("button", { name: "全部成员", exact: true }).click();
 			await panel.getByRole("button", { name: `${bot.displayName} @${bot.handle}`, exact: true }).click();
-			// A member Bot opens its Bot status inside the group tab, beside the group's own settings.
+			// A member Bot's status opens as a page inside the group's own settings tab.
 			await expect(pane(page).getByRole("button", { name: "Bot 设置", exact: true })).toBeVisible();
 			await expect(pane(page).getByRole("tab")).toHaveCount(1);
 			await page.screenshot({ path: info.outputPath("desktop-group-and-bot-tabs.png"), animations: "disabled" });
@@ -287,7 +287,7 @@ for (const width of [1440, 600]) {
 			await page.screenshot({ path: info.outputPath("desktop-detail-collapsed.png"), animations: "disabled" });
 		await expand.click();
 		await expect(pane(page).getByRole("tab")).toHaveCount(1);
-		// The group's own settings tab is the only one open; closing it folds the whole detail away.
+		// The group's settings tab is the only one open; closing it folds the whole detail away.
 		const closeAll = pane(page).getByRole("button", { name: "关闭全部" });
 		await closeAll.click();
 		await expect(expand).toHaveCount(0);
