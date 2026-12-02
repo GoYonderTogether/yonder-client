@@ -62,6 +62,11 @@ async function openGroupChat(page: Page, title = "聊天设置验收群") {
 }
 
 const settingsButton = (page: Page) => page.getByRole("button", { name: "聊天设置", exact: true });
+// A Bot chat's header control opens Bot status; its identity row opens Bot settings.
+const botDetails = async (page: Page) => {
+	await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
+	await page.getByRole("button", { name: "Bot 设置", exact: true }).click();
+};
 const pane = (page: Page) => page.locator("[data-detail-pane]");
 const tabBody = (page: Page) => pane(page).locator("[data-detail-tab-panel]:visible");
 const memberPicker = (page: Page) => page.getByRole("dialog", { name: "添加成员", exact: true });
@@ -133,6 +138,7 @@ test("private chat ellipsis opens the peer card and Bot details with separate se
 		route.fulfill({ json: { card: { ...botContact, owner: null }, relation: "none", conversationId: visitChat.id } }),
 	);
 	await page.goto(`/messages/${recentChat.id}`);
+	// A direct chat with someone else's Bot opens their card from the header, not Bot settings.
 	await settingsButton(page).click();
 	const card = tabBody(page);
 	await expect(card.getByRole("heading", { name: recent.displayName })).toBeVisible();
@@ -141,9 +147,9 @@ test("private chat ellipsis opens the peer card and Bot details with separate se
 		.click();
 	await expect(card).toHaveCount(0);
 	await page.goto("/messages/main");
-	await settingsButton(page).click();
+	await botDetails(page);
 	const detail = tabBody(page);
-	await expect(detail.getByText(`@${bot.handle}`, { exact: true })).toBeVisible();
+	await expect(detail.getByRole("heading", { name: "Bot 设置", exact: true })).toBeVisible();
 	await expect(detail.getByRole("textbox")).toHaveCount(0);
 	await expect(detail.getByRole("button", { name: "删除 Bot" })).toHaveCount(0);
 	expect(channelReads).toBe(0);
@@ -168,7 +174,9 @@ test("private chat ellipsis opens the peer card and Bot details with separate se
 	await edit.getByRole("button", { name: "沙色" }).click();
 	await edit.getByRole("button", { name: "保存资料", exact: true }).click();
 	await expect(edit).toHaveCount(0);
-	await expect(pane(page).getByRole("tab", { name: rename })).toHaveAttribute("aria-selected", "true");
+	// Bot settings sits inside the Bot status tab; the rename lands in that tab's title.
+	await expect(pane(page).getByRole("tab", { name: "Bot 状态", exact: true })).toHaveAttribute("aria-selected", "true");
+	await expect(detail.getByRole("region", { name: rename, exact: true })).toBeVisible();
 	await detail.getByRole("button", { name: /^渠道/ }).click();
 	const channels = pane(page).getByRole("region", { name: "消息渠道" });
 	const feishu = channels.getByRole("button", { name: "飞书 连接", exact: true });
@@ -194,9 +202,10 @@ test("private chat ellipsis opens the peer card and Bot details with separate se
 	await expect(visitHeader.locator("[data-chat-agent-name]")).toHaveCSS("box-shadow", /rgba?\(/);
 	await expect(visitHeader.locator("[data-bot-display-name]")).toHaveText(botContact.displayName);
 	await page.screenshot({ path: info.outputPath("desktop-public-bot-header.png"), animations: "disabled" });
-	await settingsButton(page).click();
-	await expect(card.getByRole("heading", { name: botContact.displayName })).toBeVisible();
-	await expect(card.getByRole("button", { name: /基本资料|删除 Bot|重启 Bot|清空历史聊天/ })).toHaveCount(0);
+	// The visitor header's Bot status is the only detail control; it carries no Bot settings for a visitor.
+	await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
+	await expect(tabBody(page).getByRole("region", { name: "Bot 状态", exact: true })).toBeVisible();
+	await expect(tabBody(page).getByRole("button", { name: "Bot 设置", exact: true })).toHaveCount(0);
 });
 
 for (const width of [1440, 600]) {
@@ -264,8 +273,11 @@ for (const width of [1440, 600]) {
 			await expect(splitter).toHaveAttribute("aria-valuenow", String(widthBefore + 16));
 			await panel.getByRole("button", { name: "全部成员", exact: true }).click();
 			await panel.getByRole("button", { name: `${bot.displayName} @${bot.handle}`, exact: true }).click();
-			await expect(pane(page).getByRole("tab")).toHaveCount(2);
+			// A member Bot opens its Bot status inside the group tab, beside the group's own settings.
+			await expect(pane(page).getByRole("button", { name: "Bot 设置", exact: true })).toBeVisible();
+			await expect(pane(page).getByRole("tab")).toHaveCount(1);
 			await page.screenshot({ path: info.outputPath("desktop-group-and-bot-tabs.png"), animations: "disabled" });
+			await pane(page).getByRole("button", { name: "返回", exact: true }).click();
 		}
 		await pane(page).getByRole("button", { name: "收起详情" }).click();
 		await expect(page.locator("[data-detail-dock]")).toHaveAttribute("aria-hidden", "true");
@@ -274,23 +286,10 @@ for (const width of [1440, 600]) {
 		if (width === 1440)
 			await page.screenshot({ path: info.outputPath("desktop-detail-collapsed.png"), animations: "disabled" });
 		await expand.click();
-		await expect(pane(page).getByRole("tab")).toHaveCount(width === 1440 ? 2 : 1);
+		await expect(pane(page).getByRole("tab")).toHaveCount(1);
+		// The group's own settings tab is the only one open; closing it folds the whole detail away.
 		const closeAll = pane(page).getByRole("button", { name: "关闭全部" });
-		if (width === 1440) {
-			await tabBody(page)
-				.getByRole("button", { name: /^基本资料/ })
-				.click();
-			const input = tabBody(page).getByRole("textbox", { name: "名字", exact: true });
-			await input.fill("尚未保存的名字");
-			await pane(page).getByRole("tab", { name: "聊天设置验收群", exact: true }).click();
-			await closeAll.click();
-			const discard = page.getByRole("dialog", { name: "放弃更改", exact: true });
-			await discard.getByRole("button", { name: "取消", exact: true }).click();
-			await pane(page).getByRole("tab", { name: bot.displayName, exact: true }).click();
-			await expect(input).toHaveValue("尚未保存的名字");
-			await closeAll.click();
-			await discard.getByRole("button", { name: "放弃更改", exact: true }).click();
-		} else await closeAll.click();
+		await closeAll.click();
 		await expect(expand).toHaveCount(0);
 	});
 }
@@ -330,9 +329,13 @@ test("goal and schedule details remain separate tabs beside their task list", as
 		createdAt: "2026-11-01T00:00:00Z",
 		version: 1,
 		goalId: null,
+		archived: false,
 	};
-	await page.route("**/v1/goals", (route) => route.fulfill({ json: { items: [goal] } }));
+	await page.route("**/v1/goals", (route) =>
+		route.fulfill({ json: { items: [goal], onboarding: { version: 1, disabled: false } } }),
+	);
 	await page.route("**/v1/schedules", (route) => route.fulfill({ json: { items: [schedule] } }));
+	await page.route("**/v1/schedules/sch_1", (route) => route.fulfill({ json: schedule }));
 	await page.goto("/tasks/scheduled");
 	await page.getByRole("button", { name: /跟进项目里程碑/ }).click();
 	await expect(tabBody(page)).toContainText(goal.outcome);
@@ -342,6 +345,10 @@ test("goal and schedule details remain separate tabs beside their task list", as
 		.first()
 		.click();
 	await expect(pane(page).getByRole("tab")).toHaveCount(2);
+	await expect(pane(page).getByRole("tab", { name: "每日安排摘要", exact: true })).toHaveAttribute(
+		"aria-selected",
+		"true",
+	);
 	await expect(tabBody(page)).toContainText("Asia/Shanghai");
 	await page.screenshot({ path: info.outputPath("desktop-goal-and-schedule-tabs.png"), animations: "disabled" });
 });
@@ -357,8 +364,9 @@ test.describe("phone chat settings", () => {
 	test("browser Back respects the unsaved Bot form in one phone detail", async ({ page }, info) => {
 		await isolateChat(page, { items: [] });
 		await page.goto("/messages/main");
-		const entry = settingsButton(page);
+		const entry = page.getByRole("button", { name: "Bot 状态", exact: true });
 		await entry.click();
+		await page.getByRole("button", { name: "Bot 设置", exact: true }).click();
 		const overview = page.getByRole("dialog", { name: bot.displayName, exact: true });
 		const editRow = overview.getByRole("button", { name: /^基本资料/ });
 		await editRow.click();
@@ -378,6 +386,10 @@ test.describe("phone chat settings", () => {
 		await expect(editRow).toBeFocused();
 		await page.goBack();
 		await expect(overview).toHaveCount(0);
+		// Bot status sits between the chat and Bot settings, so one more Back closes it.
+		await expect(page.getByRole("dialog", { name: "Bot 状态", exact: true })).toBeVisible();
+		await page.goBack();
+		await expect(page.getByRole("dialog", { name: "Bot 状态", exact: true })).toHaveCount(0);
 		await expect(entry).toBeFocused();
 		await expect(page).toHaveURL(/\/messages\/main$/);
 	});
@@ -398,20 +410,15 @@ test.describe("phone chat settings", () => {
 		const header = page.locator('[data-page-layer="detail"] [data-floating-frame-header]');
 		await expect(header.locator("[data-chat-agent-name]")).toHaveCSS("box-shadow", /rgba?\(/);
 		await page.screenshot({ path: info.outputPath("phone-public-bot-header.png"), animations: "disabled" });
-		const panel = page.getByRole("dialog", { name: botContact.displayName, exact: true });
-		for (const entry of [
-			settingsButton(page),
-			header.locator("[data-chat-agent-avatar]"),
-			header.locator("[data-chat-agent-name]"),
-		]) {
-			await entry.click();
-			await expect(panel.getByRole("heading", { name: botContact.displayName })).toBeVisible();
-			await expect(panel.getByRole("button", { name: /基本资料|删除 Bot|重启 Bot|清空历史聊天/ })).toHaveCount(0);
-			await panel.getByRole("button", { name: "返回", exact: true }).click();
-			await expect(panel).toHaveCount(0);
-		}
-		await header.locator("[data-chat-agent-name]").click();
-		await expect(panel.getByRole("heading", { name: botContact.displayName })).toBeVisible();
+		// A visitor's Bot chat opens Bot status from the header; the Bot's own card is inside it.
+		const status = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+		await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
+		await expect(status.getByRole("region", { name: "Bot 状态", exact: true })).toBeVisible();
+		await expect(status.getByRole("button", { name: "Bot 设置", exact: true })).toHaveCount(0);
+		await status.getByRole("button", { name: "资料", exact: true }).click();
+		const card = page.getByRole("dialog", { name: botContact.displayName, exact: true });
+		await expect(card.getByRole("heading", { name: botContact.displayName })).toBeVisible();
+		await expect(card.getByRole("button", { name: /基本资料|删除 Bot|重启 Bot|清空历史聊天/ })).toHaveCount(0);
 		await page.screenshot({ path: info.outputPath("phone-public-bot-card.png"), animations: "disabled" });
 	});
 
