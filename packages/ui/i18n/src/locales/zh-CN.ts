@@ -321,6 +321,8 @@ export const zhCN: Messages = {
 		disabledSend: "发送",
 		stopSend: "取消发送",
 		streaming: "回复中…",
+		groupBotQueued: "等待 Bot 回复…",
+		groupBotRunning: "Bot 正在处理…",
 		reconnecting: "连接已断开，正在重连。",
 		reconnectingReply: "回复状态待确认。",
 		openTaskSession: "打开任务 · {{title}}",

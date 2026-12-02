@@ -316,6 +316,8 @@ export const en = {
 		disabledSend: "Send",
 		stopSend: "Cancel sending",
 		streaming: "Responding…",
+		groupBotQueued: "Waiting for the Bot…",
+		groupBotRunning: "Bot is working…",
 		reconnecting: "Connection lost. Reconnecting.",
 		reconnectingReply: "Response status is unknown.",
 		openTaskSession: "Open task · {{title}}",

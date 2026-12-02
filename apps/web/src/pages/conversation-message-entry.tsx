@@ -5,7 +5,7 @@ import {
 	scheduleFailureText,
 } from "@yonder/chat-model";
 import { MessageBubble, SystemNotice } from "@yonder/chat-presentation";
-import { Button } from "@yonder/ui-components";
+import { Button, Spinner } from "@yonder/ui-components";
 import type { CachedMessage } from "@yonder/ui-data";
 import { resolveLocale } from "@yonder/ui-i18n";
 import { useTranslation } from "react-i18next";
@@ -28,6 +28,7 @@ import { VoiceMessage } from "./voice-message.tsx";
 export interface MessageEntryProps {
 	message: CachedMessage;
 	self: boolean;
+	showGroupBotStatus?: boolean;
 	disconnected: boolean;
 	onResend: (message: CachedMessage) => void;
 	onOpenMeeting?: (id: string) => void;
@@ -54,6 +55,7 @@ function isInteractiveMessagePart(target: EventTarget) {
 export function MessageEntry({
 	message,
 	self,
+	showGroupBotStatus,
 	disconnected,
 	onResend,
 	onOpenMeeting,
@@ -73,6 +75,7 @@ export function MessageEntry({
 	// A question card's own images are drawn inside the card; only the rest sit beside the bubble.
 	const ordinaryAttachments = question ? attachmentsOutsideQuestionCard(message) : attachments;
 	const meeting = message.meeting;
+	const runStatus = showGroupBotStatus && message.run?.userMessageId === message.id ? message.run.status : undefined;
 	// An attachment's own long press or right-click offers its download row, so a message with no text still opens a menu.
 	const attachmentMenu =
 		Boolean(onMenu) &&
@@ -158,6 +161,21 @@ export function MessageEntry({
 				</span>
 			) : null}
 			{voice ? null : <MessageAttachments attachments={ordinaryAttachments} self={self} />}
+			{runStatus === "queued" || runStatus === "running" ? (
+				<span
+					role="status"
+					className="inline-flex items-center gap-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)]"
+				>
+					{disconnected ? null : <Spinner size="sm" />}
+					{t(
+						disconnected
+							? "chat.reconnectingReply"
+							: runStatus === "queued"
+								? "chat.groupBotQueued"
+								: "chat.groupBotRunning",
+					)}
+				</span>
+			) : null}
 			{message.reaction ? <span>{message.reaction}</span> : null}
 			<ReplyReferences run={message.run} />
 			<MessageSources run={message.run} />
