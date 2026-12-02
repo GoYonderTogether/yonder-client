@@ -101,7 +101,10 @@ class YonderAndroidResourcesPlugin(private val host: Activity) : Plugin(host) {
     catch (_: OperationApplicationException) { invoke.reject("operation_failed") }
     catch (_: IllegalArgumentException) { invoke.reject("path_invalid") }
     catch (_: java.io.FileNotFoundException) { invoke.reject("not_found") }
-    catch (_: Exception) { invoke.reject("read_failed") }
+    catch (error: Exception) {
+      android.util.Log.e("YonderAndroidResources", "tool failed", error)
+      invoke.reject("read_failed")
+    }
   }
 
   @Command

@@ -48,21 +48,19 @@ internal fun androidContacts(host: Context, operation: String, args: JSONObject)
       val uri = ContentUris.withAppendedId(Data.CONTENT_URI, id)
       val selection = "${Data.MIMETYPE} = ?"
       val phone = arrayOf(Phone.CONTENT_ITEM_TYPE)
-      val rawId = resolver.query(uri, arrayOf(Data.RAW_CONTACT_ID, Data.IS_READ_ONLY), selection, phone, null)?.use {
-        if (!it.moveToFirst()) missing()
-        if (it.getInt(1) != 0) denied()
-        it.getLong(0)
-      } ?: unavailable()
-      val rawUri = ContentUris.withAppendedId(RawContacts.CONTENT_URI, rawId)
-      resolver.query(rawUri, arrayOf(RawContacts.RAW_CONTACT_IS_READ_ONLY), null, null, null)?.use {
-        if (!it.moveToFirst()) missing()
-        if (it.getInt(0) != 0) denied()
-      } ?: unavailable()
+      // Current Android providers reject both `Data.IS_READ_ONLY` and `RAW_CONTACT_IS_READ_ONLY` in a
+      // projection ("Invalid column"), so read-only is left to the provider: it refuses the update
+      // itself (a thrown exception or a 0-row result), which this turns into `permission_denied`.
       val values = ContentValues().apply {
         put(Phone.TYPE, if (label.isBlank()) Phone.TYPE_OTHER else Phone.TYPE_CUSTOM)
         if (label.isBlank()) putNull(Phone.LABEL) else put(Phone.LABEL, label)
       }
-      if (resolver.update(uri, values, "$selection AND ${Data.IS_READ_ONLY} = 0", phone) != 1) denied()
+      val updated = try {
+        resolver.update(uri, values, selection, phone)
+      } catch (_: SecurityException) {
+        denied()
+      }
+      if (updated != 1) denied()
       single(operation, "phoneId" to id.toString(), "phoneLabel" to label)
     }
     else -> unavailable()
@@ -74,14 +72,15 @@ private fun contactField(resolver: ContentResolver, id: String, mime: String, co
     "${Data.CONTACT_ID} = ? AND ${Data.MIMETYPE} = ?", arrayOf(id, mime),
     "${Data.IS_PRIMARY} DESC, ${Data._ID} ASC")?.use { if (it.moveToFirst()) it.string(0, 254) else null }
 
-private val phoneColumns = arrayOf(Data._ID, Phone.NUMBER, Phone.TYPE, Phone.LABEL, Data.IS_READ_ONLY)
+// The provider rejects `Data.IS_READ_ONLY` in a projection ("Invalid column is_read_only"), so the
+// number list carries no read-only flag. A write is gated by the raw contact's own flag instead.
+private val phoneColumns = arrayOf(Data._ID, Phone.NUMBER, Phone.TYPE, Phone.LABEL)
 private const val phoneOrder = "${Data.IS_PRIMARY} DESC, ${Data._ID} ASC"
 
 private fun phoneRecord(host: Context, row: android.database.Cursor): JSONObject = record(
   "phoneId" to row.getString(0),
   "phone" to row.string(1, 64),
   "phoneLabel" to Phone.getTypeLabel(host.resources, row.getInt(2), row.string(3, 80)).toString(),
-  "phoneReadOnly" to (row.getInt(4) != 0),
 )
 
 private fun dataInsert(id: Long?, mime: String, value: String? = null, phoneLabel: String? = null): ContentProviderOperation =

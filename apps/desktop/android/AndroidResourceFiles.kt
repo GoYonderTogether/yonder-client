@@ -18,7 +18,18 @@ internal fun androidFiles(host: Context, tree: Uri, operation: String, args: JSO
   val root = Docs.getTreeDocumentId(tree)
   fun document(id: String): Uri {
     val uri = Docs.buildDocumentUriUsingTree(tree, id)
-    if (Build.VERSION.SDK_INT >= 29 && id != root && !Docs.isChildDocument(resolver, Docs.buildDocumentUriUsingTree(tree, root), uri)) denied()
+    // A path outside the granted tree makes `isChildDocument` throw (FileNotFoundException wrapped
+    // in IllegalArgumentException) rather than answer false; both mean the same refusal here.
+    if (Build.VERSION.SDK_INT >= 29 && id != root) {
+      val child = try {
+        Docs.isChildDocument(resolver, Docs.buildDocumentUriUsingTree(tree, root), uri)
+      } catch (_: IllegalArgumentException) {
+        false
+      } catch (_: SecurityException) {
+        false
+      }
+      if (!child) denied()
+    }
     return uri
   }
   return when (operation) {

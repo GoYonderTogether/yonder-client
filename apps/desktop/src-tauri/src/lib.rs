@@ -233,7 +233,7 @@ pub fn run() {
         .plugin(image_preview_download::init());
     #[cfg(target_os = "android")]
     let builder = builder.plugin(android_update::init()).plugin(
-        tauri::plugin::Builder::new("yonder-android-resources")
+        tauri::plugin::Builder::<tauri::Wry, ()>::new("yonder-android-resources")
             .setup(|_, api| {
                 api.register_android_plugin("net.yonderbot.app", "YonderAndroidResourcesPlugin")?;
                 Ok(())
