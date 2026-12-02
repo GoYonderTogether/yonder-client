@@ -26,7 +26,7 @@ export function QuoteBlock({
 	metadata,
 }: {
 	quote: { text: string; source: string };
-	metadata?: { fromOwner?: boolean; sourceUrl?: string; sender?: string; group?: boolean } | undefined;
+	metadata?: { fromOwner?: boolean | null; sourceUrl?: string; sender?: string; group?: boolean } | undefined;
 }) {
 	const { i18n } = useTranslation();
 	const brand = brandOfQuoteSource(quote.source);

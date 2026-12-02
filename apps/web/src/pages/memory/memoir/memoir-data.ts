@@ -9,7 +9,7 @@ export interface MemoirChange {
 	date: string;
 	entry: string;
 	quote: string;
-	fromOwner?: boolean;
+	fromOwner?: boolean | null;
 	sourceRef: string;
 	sourceUrl?: string;
 	sender?: string;
@@ -38,7 +38,7 @@ export interface MemoirEvent {
 	ordinals?: Record<string, number>;
 	hasNewFacts: boolean;
 	category?: MemoirCategory;
-	quote?: { fromOwner?: boolean; sourceUrl?: string; sender?: string; group?: boolean };
+	quote?: { fromOwner?: boolean | null; sourceUrl?: string; sender?: string; group?: boolean };
 }
 export interface MemoirPeriod {
 	type: "memoir-period";
@@ -48,7 +48,7 @@ export interface MemoirPeriod {
 	body: string;
 	themes: string[];
 	facts: { value: number | string; label: string; theme: string }[];
-	moments: { entry: string; title: string; date: string; place?: string; line: string; cover?: MemoirPhoto }[];
+	moments: { entry: string; title: string; date: string; place?: string; line: string; cover?: MemoirPhoto | null }[];
 	events: Record<string, MemoirEvent>;
 	eventFiles?: string[];
 }
@@ -103,8 +103,8 @@ export function parseMemoir(file: Pick<MemoryFileContent, "path" | "content">): 
 						isText(m.title) &&
 						isDate(m.date) &&
 						isText(m.line) &&
-						(m.place === undefined || isText(m.place)) &&
-						(m.cover === undefined || isPhoto(m.cover)),
+						(m.place == null || isText(m.place)) &&
+						(m.cover == null || isPhoto(m.cover)),
 				)
 			)
 				return null;
@@ -146,12 +146,12 @@ export function parseMemoir(file: Pick<MemoryFileContent, "path" | "content">): 
 					typeof x.quote === "string" &&
 					typeof x.sourceRef === "string" &&
 					isDate(x.date) &&
-					(x.fromOwner === undefined || typeof x.fromOwner === "boolean") &&
+					(x.fromOwner == null || typeof x.fromOwner === "boolean") &&
 					(x.sourceUrl === undefined || (isText(x.sourceUrl) && /^https?:\/\//u.test(x.sourceUrl))),
 			)
 		)
 			return null;
-		if (!d.photos.every(isPhoto) || (d.open !== undefined && !isText(d.open))) return null;
+		if (!d.photos.every(isPhoto) || (d.open != null && !isText(d.open))) return null;
 		return { ...d, path: file.path } as unknown as MemoirTheme;
 	} catch {
 		return null;
