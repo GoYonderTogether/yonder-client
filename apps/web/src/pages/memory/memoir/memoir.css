@@ -325,3 +325,54 @@
 .memoir-category[data-category="work"] {
 	--memoir-category: var(--color-memoir-work);
 }
+
+/* Near dates share one touch target; its list keeps every occurrence individually reachable. */
+.memoir-axis-dot {
+	position: absolute;
+	top: 50%;
+	width: var(--spacing-2);
+	height: var(--spacing-2);
+	transform: translate(-50%, -50%);
+	border-radius: var(--radius-full);
+	background: var(--color-accent);
+	pointer-events: none;
+}
+.memoir-date-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--spacing-2);
+	margin-top: var(--spacing-3);
+	list-style: none;
+	padding: 0;
+}
+.memoir-date-list button {
+	min-height: var(--control-lg);
+	padding: var(--spacing-2) var(--spacing-3);
+	border-radius: var(--radius-control-sm);
+	background: var(--color-bg-page);
+	color: var(--color-accent-text);
+	font-size: var(--text-caption);
+}
+@media (max-width: 480px) {
+	[data-shell-frame]:has(.memoir-mode) > [data-frame-scroll] > div {
+		padding-inline: var(--spacing-3);
+	}
+	.memoir-theme,
+	.memoir-moment-text {
+		padding: var(--spacing-3);
+	}
+	.memoir-period {
+		padding-top: var(--spacing-3);
+	}
+	.memoir-facts button {
+		padding: var(--spacing-2);
+	}
+}
+
+.memoir-date-track {
+	height: var(--control-lg);
+}
+.memoir-date-point {
+	height: var(--control-lg);
+	transform: translateX(calc(var(--control-lg) / -2));
+}

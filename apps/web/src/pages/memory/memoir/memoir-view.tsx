@@ -17,6 +17,7 @@ import {
 	type MemoirTheme,
 	memoirThemeAnchor,
 } from "./memoir-data.ts";
+import { MemoirDateAxis } from "./memoir-date-axis.tsx";
 
 export function CategoryLabel({ category, label }: { category: string; label?: string }) {
 	const { t } = useTranslation();
@@ -168,8 +169,6 @@ function ThemeView({
 	const conversations = useConversations();
 	const navigate = useNavigate();
 	const openFile = useOpenMemoryFile();
-	const start = Date.parse(theme.period.slice(0, 10));
-	const end = Date.parse(theme.period.slice(-10));
 	const correct = () => {
 		const main = primaryConversation(conversations.data?.items, bot?.id);
 		if (!me || !main) return;
@@ -213,30 +212,7 @@ function ThemeView({
 					<MemoirQuote key={c.sourceRef} change={c} onEntry={onEntry} />
 				))}
 			</div>
-			<fieldset className="memoir-date-axis">
-				<legend className="sr-only">{t("memory.memoirDates")}</legend>
-				<div className="memoir-date-track">
-					{theme.occurrences.map((o, i) => (
-						<button
-							type="button"
-							key={o.entry}
-							className="memoir-date-point"
-							style={{
-								left: `${Math.max(0, Math.min(100, ((Date.parse(o.date) - start) / Math.max(1, end - start)) * 100))}%`,
-							}}
-							aria-label={`${shortDate(o.date)} · ${t("memory.memoirOccurrence", { n: i + 1, count: theme.count })}`}
-							onClick={() => onEntry(o.entry)}
-						>
-							<span aria-hidden />
-						</button>
-					))}
-				</div>
-				<div className="memoir-axis-labels">
-					<span>9{t("memory.memoirMonth")}</span>
-					<span>10{t("memory.memoirMonth")}</span>
-					<span>11{t("memory.memoirMonth")}</span>
-				</div>
-			</fieldset>
+			<MemoirDateAxis theme={theme} onEntry={onEntry} />
 			{theme.photos.length ? (
 				<div className="memoir-grid">
 					{theme.photos.slice(0, 3).map((p) => (

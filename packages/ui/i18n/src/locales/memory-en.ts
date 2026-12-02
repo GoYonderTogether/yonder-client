@@ -1,4 +1,6 @@
 export const memoryMessagesEn = {
+	memoirDateCluster: "{{count}} occurrences from {{from}} to {{to}}; choose a date",
+
 	memoirPhoto: "Open photo",
 
 	memoirPeriod: "{{year}} · {{from}}–{{to}}",
