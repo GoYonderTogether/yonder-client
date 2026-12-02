@@ -104,7 +104,7 @@ function applyExportCompliance() {
 function applyAppleFrameworks() {
 	const project = readFileSync(projectFile, "utf8");
 	const frameworks = [
-		...["UserNotifications", "EventKit", "Photos", "Vision", "CoreLocation", "MediaPlayer"].map((name) => [
+		...["UserNotifications", "EventKit", "Photos", "Vision", "CoreLocation", "MediaPlayer", "Contacts"].map((name) => [
 			"-framework",
 			name,
 		]),
