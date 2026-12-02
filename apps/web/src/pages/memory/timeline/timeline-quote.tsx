@@ -52,7 +52,7 @@ export function QuoteBlock({
 			) : null}
 			<blockquote className="tl-quote-text">
 				{metadata?.sourceUrl ? (
-					<a href={metadata.sourceUrl}>
+					<a href={metadata.sourceUrl} referrerPolicy="no-referrer" rel="noreferrer">
 						<EntityText text={quote.text} />
 					</a>
 				) : (
@@ -61,7 +61,7 @@ export function QuoteBlock({
 			</blockquote>
 			<figcaption className="tl-quote-source">
 				{brand ? <BrandIcon name={brand} size={16} {...(title ? { title } : {})} /> : null}
-				{quote.source}
+				<EntityText text={quote.source} />
 			</figcaption>
 		</figure>
 	);

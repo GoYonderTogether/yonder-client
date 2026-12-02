@@ -1,4 +1,6 @@
 export const memoryMessagesEn = {
+	memoirPhoto: "Open photo",
+
 	memoirPeriod: "{{year}} · {{from}}–{{to}}",
 	memoirAutumnPeriod: "Autumn {{year}} · September–November",
 

@@ -28,10 +28,17 @@ export function CategoryLabel({ category, label }: { category: string; label?: s
 	);
 }
 export function MemoirPhotoView({ photo, onOpen }: { photo: MemoirPhoto; onOpen: (file: PreviewFile) => void }) {
+	const { t } = useTranslation();
 	return (
 		<MemoryThumb
 			media={{
-				attachment: { id: photo.attachment, kind: "image", name: "", mimeType: "image/jpeg", size: 0 },
+				attachment: {
+					id: photo.attachment,
+					kind: "image",
+					name: t("memory.memoirPhoto"),
+					mimeType: "image/jpeg",
+					size: 0,
+				},
 				durationMs: null,
 			}}
 			onOpen={onOpen}

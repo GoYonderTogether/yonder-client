@@ -1,6 +1,8 @@
 import type { memoryMessagesEn } from "./memory-en.ts";
 
 export const memoryMessagesZhCN: { [K in keyof typeof memoryMessagesEn]: string } = {
+	memoirPhoto: "打开照片",
+
 	memoirPeriod: "{{year}} · {{from}} 月–{{to}} 月",
 	memoirAutumnPeriod: "{{year}} 秋 · {{from}} 月–{{to}} 月",
 
