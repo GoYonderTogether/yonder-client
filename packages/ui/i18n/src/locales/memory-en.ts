@@ -18,7 +18,6 @@ export const memoryMessagesEn = {
 	memoirCount: "{{count}} occurrences",
 	memoirDates: "Occurrences across this period",
 	memoirOccurrence: "{{n}} of {{count}}",
-	memoirMonth: "",
 	memoirOpen: "Still open: {{question}}",
 	memoirCategory_work: "Work and ventures",
 	memoirCategory_people: "People and relationships",

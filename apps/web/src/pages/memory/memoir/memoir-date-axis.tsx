@@ -17,8 +17,20 @@ export function dateClusters(points: AxisPoint[], width: number, hitSize = 44) {
 	}
 	return clusters;
 }
+
+export function dateAxisMonths(from: number, until: number, locale: string) {
+	if (!Number.isFinite(from) || !Number.isFinite(until) || from > until) return [];
+	const spansYears = new Date(from).getUTCFullYear() !== new Date(until).getUTCFullYear();
+	const formatter = new Intl.DateTimeFormat(locale, {
+		month: "short",
+		...(spansYears ? { year: "numeric" } : {}),
+		timeZone: "UTC",
+	});
+	return [...new Set([from, (from + until) / 2, until].map((stamp) => formatter.format(stamp)))];
+}
+
 export function MemoirDateAxis({ theme, onEntry }: { theme: MemoirTheme; onEntry: (id: string) => void }) {
-	const { t } = useTranslation();
+	const { t, i18n } = useTranslation();
 	const track = useRef<HTMLDivElement>(null);
 	const [size, setSize] = useState({ width: 0, hit: 44 });
 	const width = size.width;
@@ -80,9 +92,9 @@ export function MemoirDateAxis({ theme, onEntry }: { theme: MemoirTheme; onEntry
 				})}
 			</div>
 			<div className="memoir-axis-labels">
-				<span>9{t("memory.memoirMonth")}</span>
-				<span>10{t("memory.memoirMonth")}</span>
-				<span>11{t("memory.memoirMonth")}</span>
+				{dateAxisMonths(from, until, i18n.language).map((month) => (
+					<span key={month}>{month}</span>
+				))}
 			</div>
 			{selected ? (
 				<ol className="memoir-date-list">

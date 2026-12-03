@@ -20,7 +20,6 @@ export const memoryMessagesZhCN: { [K in keyof typeof memoryMessagesEn]: string 
 	memoirCount: "{{count}} 次",
 	memoirDates: "这段时期的每次发生",
 	memoirOccurrence: "第 {{n}}/{{count}} 次",
-	memoirMonth: "月",
 	memoirOpen: "还没定：{{question}}",
 	memoirCategory_work: "工作与创业",
 	memoirCategory_people: "人与关系",
