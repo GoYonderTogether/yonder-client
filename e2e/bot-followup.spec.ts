@@ -1,13 +1,58 @@
-import { devices, expect, test } from "@playwright/test";
-import type { Message } from "@yonder/protocol";
-import { conversation, isolateChat, message } from "./chat-fixture.ts";
+import { devices, expect, type Locator, type Page, test } from "@playwright/test";
+import type { ItemDetail, Message, Run } from "@yonder/protocol";
+import { bot, conversation, isolateChat, message } from "./chat-fixture.ts";
 
 const initial = "请整理这周的发布清单。";
 const whileWaiting = "先看客户端。";
 const whileStreaming = "再补上移动端的验证结果。";
-const firstPart = "正在整理这周的发布清单。";
-const nextPart = `${firstPart} 已核对版本和变更记录。`;
+const firstPart = "正在核对客户端版本和变更记录。";
 const { viewport: phone, userAgent, isMobile, hasTouch, deviceScaleFactor } = devices["iPhone 13"];
+
+function runningTask(): ItemDetail {
+	return {
+		id: "items-release-review",
+		source: "subtask",
+		title: "核对发布清单",
+		state: "running",
+		botMemberId: bot.id,
+		conversationId: conversation.id,
+		startedAt: new Date().toISOString(),
+		endedAt: null,
+		instruction: null,
+		result: null,
+		failureReason: null,
+		steps: [],
+		cancellable: true,
+		pausable: true,
+	};
+}
+
+function replyFor(id: number, status: Run["status"], body = ""): Message & { run: Run } {
+	const reply = message(`reply-${id}`, body, false, true);
+	return {
+		...reply,
+		run: {
+			id: `run-${id}`,
+			conversationId: conversation.id,
+			messageId: reply.id,
+			userMessageId: `sent-${id}`,
+			status,
+		},
+	};
+}
+
+async function touchMenu(page: Page, target: Locator) {
+	const box = await target.boundingBox();
+	if (!box) throw new Error("Context menu target is outside the screen");
+	const session = await page.context().newCDPSession(page);
+	await session.send("Input.dispatchTouchEvent", {
+		type: "touchStart",
+		touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+	});
+	await expect(page.getByRole("menuitem", { name: "暂停", exact: true })).toBeVisible();
+	await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+	await session.detach();
+}
 
 for (const [layout, viewport] of Object.entries({
 	desktop: { width: 1180, height: 760 },
@@ -16,63 +61,169 @@ for (const [layout, viewport] of Object.entries({
 })) {
 	test.describe(layout, () => {
 		if (layout === "phone") test.use({ userAgent, isMobile, hasTouch, deviceScaleFactor });
-		test("sends while the Bot waits and while its reply is streaming", async ({ page }, testInfo) => {
+		test("keeps Send available and only pauses the current reply from the Bot menu", async ({ page }, testInfo) => {
 			await page.setViewportSize(viewport);
 			const history: Message[] = [];
 			const api = await isolateChat(page, { items: history });
+			const task = runningTask();
+			await page.route("**/v1/items?**", (route) => route.fulfill({ json: { items: [task], nextCursor: null } }));
+			const actions: string[] = [];
+			page.on("request", (request) => {
+				const path = new URL(request.url()).pathname;
+				if (request.method() === "POST" && /\/(pause|stop|cancel)$/.test(path)) actions.push(path);
+			});
+			const addMessage = (item: Message) => {
+				history.push(item);
+				api.create(item);
+			};
+			const finishReply = (reply: Message & { run: Run }, status: "completed" | "cancelled") => {
+				const terminal = {
+					...reply,
+					streaming: false,
+					version: reply.version + 1,
+					run: { ...reply.run, status },
+				};
+				history[history.findIndex(({ id }) => id === reply.id)] = terminal;
+				api.update(terminal);
+			};
+			const screenshot = (name: string) =>
+				page.screenshot({ path: testInfo.outputPath(`${name}.png`), animations: "disabled", scale: "css" });
 			await page.goto(`/messages/${conversation.id}`);
 			const input = page.getByRole("textbox", { name: /^对 界面验收/ });
 			const send = page.getByRole("button", { name: "发送", exact: true });
+			const stop = page.getByRole("menuitem", { name: "暂停", exact: true });
 			const log = page.getByRole("log");
+			const waiting = log.locator("[data-bot-waiting]");
+			const identity = page.locator("[data-chat-agent-identity]");
+			const status = page.getByRole("button", { name: "Bot 状态", exact: true });
 			await expect(input).toBeVisible();
+			await expect(send).toBeVisible();
+			await expect(send).toBeDisabled();
 			await expect.poll(api.connected).toBe(true);
+			await expect(identity.getByRole("status")).toContainText(task.title);
+			await expect(identity).not.toHaveAttribute("aria-haspopup");
+			await expect(status).toBeVisible();
 
 			await input.fill(initial);
 			await send.click();
 			await expect(log.locator('[data-message-id="sent-11"]')).toContainText(initial);
-			const reply = message("stream-reply-11", "", false, true);
-			reply.run = {
-				id: "followup-run",
-				conversationId: conversation.id,
-				messageId: reply.id,
-				userMessageId: "sent-11",
-				status: "running",
-			};
-			history.push(reply);
-			api.create(reply);
-			const waiting = log.locator("[data-bot-waiting]");
+			const queued = replyFor(11, "queued");
+			addMessage(queued);
 			await expect(waiting).toBeVisible();
+			await expect(send).toBeVisible();
+			await expect(send).toBeDisabled();
+			await expect(waiting).not.toHaveAttribute("aria-haspopup");
+			await expect(page.getByRole("button", { name: "暂停", exact: true })).toHaveCount(0);
+			await screenshot("00-queued-empty-draft");
 			await input.fill(whileWaiting);
 			await expect(send).toBeEnabled();
+			await screenshot("01-queued-with-draft");
 			await send.click();
 			await expect(log.locator('[data-message-id="sent-12"]')).toContainText(whileWaiting);
+			finishReply(queued, "completed");
+			await expect(waiting).toHaveCount(0);
 
-			api.update(Object.assign(reply, { body: firstPart, version: 2 }));
-			const incoming = log.locator(`[data-message-id="${reply.id}"]`);
-			const typing = page.locator("[data-chat-agent-title]").getByRole("status");
+			const running = replyFor(12, "running", firstPart);
+			addMessage(running);
+			const incoming = log.locator(`[data-message-id="${running.id}"]`);
 			await expect(incoming).toContainText(firstPart);
-			await expect(typing).toHaveText("正在输入");
 			await input.fill(whileStreaming);
 			await expect(send).toBeEnabled();
-			await page.screenshot({
-				path: testInfo.outputPath("01-draft-while-bot-replies.png"),
-				animations: "disabled",
-				scale: "css",
-			});
+			await screenshot("02-streaming-with-draft");
 			if (layout === "phone") await send.tap();
 			else await input.press("Enter");
 			await expect(log.locator('[data-message-id="sent-13"]')).toContainText(whileStreaming);
 			await expect(input).toHaveValue("");
 			expect(api.sent.map(({ body }) => body)).toEqual([initial, whileWaiting, whileStreaming]);
+			finishReply(running, "cancelled");
+			await expect(incoming).toContainText("已停止");
+			await expect(send).toBeVisible();
 
-			api.update(Object.assign(reply, { body: nextPart, version: 3 }));
-			await expect(incoming).toContainText(nextPart);
-			await expect(typing).toHaveText("正在输入");
-			await page.screenshot({
-				path: testInfo.outputPath("02-follow-up-sent-bot-still-replying.png"),
-				animations: "disabled",
-				scale: "css",
+			const current = replyFor(13, "running", "我正在核对移动端验证。");
+			await page.route(`**/v1/messages/${current.id}/stop`, (route) => {
+				finishReply(current, "cancelled");
+				return route.fulfill({ json: { ok: true } });
 			});
+			addMessage(current);
+			addMessage(message("sent-14", "也一起看桌面端。", true));
+			const next = replyFor(14, "queued");
+			addMessage(next);
+			await expect(waiting).toBeVisible();
+			if (layout === "phone") await touchMenu(page, identity.locator("[data-chat-agent-avatar]"));
+			else await identity.locator("[data-chat-agent-avatar]").click({ button: "right" });
+			await expect(stop).toBeVisible();
+			await expect(page.getByRole("menu").getByRole("menuitem")).toHaveCount(1);
+			await screenshot("03-bot-pause-menu");
+			await stop.click();
+			await expect.poll(() => actions).toEqual([`/v1/messages/${current.id}/stop`]);
+			const paused = log.locator(`[data-message-id="${current.id}"]`);
+			await expect(paused).toContainText(current.body ?? "");
+			await expect(paused).toContainText("已停止");
+			await expect(waiting).toBeVisible();
+			await expect(identity.getByRole("status")).toContainText(task.title);
+			await expect(send).toBeVisible();
 		});
 	});
 }
+
+test("Bot status opens the task and task management owns pause, resume and stop", async ({ page }, testInfo) => {
+	await page.setViewportSize({ width: 1180, height: 760 });
+	const task = runningTask();
+	await isolateChat(page, { items: [message("task-instruction-01", initial, true)] });
+	await page.route(
+		(url) => url.pathname === "/v1/items",
+		(route) => {
+			const activeOnly = new URL(route.request().url()).searchParams.has("activeSubtasks");
+			return route.fulfill({ json: { items: activeOnly && task.state === "paused" ? [] : [task], nextCursor: null } });
+		},
+	);
+	await page.route(`**/v1/bots/${bot.id}/status?**`, (route) =>
+		route.fulfill({ json: { items: [task], pending: [], activity: [] } }),
+	);
+	await page.route(`**/v1/items/${task.id}`, (route) => route.fulfill({ json: task }));
+	await page.route(`**/v1/items/${task.id}/session`, (route) =>
+		route.fulfill({ json: { conversation: { ...conversation, id: `${task.id}-session`, isPrimary: false } } }),
+	);
+	await page.route(`**/v1/models/task-sessions/${task.id}`, (route) =>
+		route.fulfill({ json: { choice: null, effective: { providerId: "prv_platform", model: "标准" } } }),
+	);
+	await page.route(`**/v1/items/${task.id}/pause`, (route) => {
+		task.state = "paused";
+		return route.fulfill({ json: task });
+	});
+	await page.route(`**/v1/items/${task.id}/resume`, (route) => {
+		task.state = "running";
+		return route.fulfill({ json: task });
+	});
+	await page.route(`**/v1/items/${task.id}/cancel`, (route) => {
+		task.state = "cancelled";
+		task.pausable = false;
+		return route.fulfill({ json: task });
+	});
+	await page.goto(`/messages/${conversation.id}`);
+	const identity = page.locator("[data-chat-agent-identity]");
+	await expect(identity.getByRole("status")).toContainText(task.title);
+	await identity.click({ button: "right" });
+	await expect(page.getByRole("menu")).toHaveCount(0);
+	await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
+	const status = page.getByRole("tabpanel", { name: "Bot 状态", exact: true });
+	const row = status.getByRole("button", { name: new RegExp(task.title) });
+	await expect(row).toBeVisible();
+	await expect(status.getByRole("button", { name: "停止任务", exact: true })).toHaveCount(0);
+	await page.screenshot({ path: testInfo.outputPath("04-bot-status-running-task.png"), animations: "disabled" });
+	await row.click();
+	await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+	await page.getByLabel("事项操作", { exact: true }).click();
+	const pause = page.getByRole("button", { name: "暂停这件事", exact: true });
+	const stop = page.getByRole("button", { name: "停止这件事", exact: true });
+	await expect(pause).toBeEnabled();
+	await expect(stop).toBeEnabled();
+	await page.screenshot({ path: testInfo.outputPath("05-task-management.png"), animations: "disabled" });
+	await pause.click();
+	const resume = page.getByRole("button", { name: "继续这件事", exact: true });
+	await expect(resume).toBeEnabled();
+	await resume.click();
+	await expect(pause).toBeEnabled();
+	await stop.click();
+	await expect.poll(() => task.state).toBe("cancelled");
+});

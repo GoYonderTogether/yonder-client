@@ -73,19 +73,12 @@
 	outline-offset: 2px;
 }
 [data-composer-mobile] .composer-layout {
-	grid-template-columns: var(--composer-button-size) minmax(0, 1fr) var(--composer-button-size);
-	grid-template-areas: "voice text plus";
-}
-[data-mobile-send] .composer-layout {
 	grid-template-columns: var(--composer-button-size) minmax(0, 1fr) repeat(2, var(--composer-button-size));
 	grid-template-areas: "voice text send plus";
 }
 /* An expanded draft spans the whole row; only the expand control's own width is kept clear on the
    right, so a draft wraps as wide as the empty field instead of in a 61% column. */
 [data-composer-mobile] .composer-expanded {
-	grid-template-areas: "text text text" "voice . plus";
-}
-[data-mobile-send] .composer-expanded {
 	grid-template-areas: "text text text text" "voice . send plus";
 }
 [data-composer-mobile] .composer-expanded :is(.composer-text, .composer-highlight) {

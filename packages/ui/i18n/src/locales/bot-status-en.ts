@@ -52,8 +52,8 @@ export const botStatusEn = {
 		briefings: "Briefing",
 		reflection: "Nightly review",
 	},
-	stopReply: "Stop reply",
-	stopFailed: "Could not stop the reply.",
+	pauseReply: "Pause",
+	stopFailed: "Could not pause the reply.",
 	reopenGoal: "Reopen goal",
 	soul: "Soul",
 	whatBotKnows: "What it knows about you",
@@ -66,6 +66,4 @@ export const botStatusEn = {
 	viewWork: "View workspace",
 	scheduleBlocked: "Last run did not finish: {{reason}}",
 	briefings: "Briefings",
-	stopNamedTask: "Stop “{{title}}”",
-	viewAllRunning: "View all in progress",
 } as const;

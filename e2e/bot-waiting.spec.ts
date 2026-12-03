@@ -102,9 +102,11 @@ test("primary Bot shows three dots only for an accepted reply run, follows recon
 	expect(dotSize.width).toBeCloseTo(4 * dotSize.scale + 2, 1);
 	expect(dotSize.height).toBeCloseTo(dotSize.width, 1);
 	await expect(waiting.locator("i").first()).toHaveCSS("animation-name", "bot-waiting-pulse");
-	// The waiting bubble is not a message: no timestamp and no message id, only the hover stop control.
+	// The waiting bubble has no timestamp or message ID. The Bot header owns Pause here.
 	await expect(waiting.locator("time, [data-message-id]")).toHaveCount(0);
-	await expect(waiting.getByRole("button", { name: "停止回复", exact: true })).toHaveCount(1);
+	await expect(waiting).not.toHaveAttribute("aria-haspopup");
+	await waiting.click({ button: "right" });
+	await expect(page.getByRole("menu")).toHaveCount(0);
 	await expect(page.locator('[data-message-id="reply-12"]')).toHaveCount(0);
 	await page.screenshot({ path: testInfo.outputPath("primary-bot-waiting.png") });
 
@@ -294,4 +296,37 @@ test("a group with a matching user-initiated Bot run stays unchanged", async ({ 
 	await page.goto(primaryPath);
 	await expect(page.getByText(question, { exact: true })).toBeVisible();
 	await expect(page.locator(dotsSelector)).toHaveCount(0);
+});
+
+test("a group can keep sending while a reply to an @ mention can be stopped from its message menu", async ({
+	page,
+}) => {
+	const input = message("ask-21", "@chatbot 跟进一下发布清单", true);
+	const run: Run = {
+		id: "group-run",
+		conversationId: input.conversationId,
+		messageId: input.id,
+		userMessageId: input.id,
+		status: "running",
+	};
+	const history = [{ ...input, run }];
+	const api = await isolateChat(page, { group: true, items: history });
+	await page.route(`**/v1/messages/${input.id}/stop`, (route) => {
+		const cancelled = { ...run, status: "cancelled" as const };
+		history[0] = { ...input, run: cancelled };
+		api.updateRun(cancelled);
+		return route.fulfill({ json: { ok: true } });
+	});
+	await page.goto(primaryPath);
+	await expect.poll(api.connected).toBe(true);
+	const sent = page.locator(`[data-message-id="${input.id}"]`);
+	await expect(sent.getByRole("status")).toBeVisible();
+	const send = page.getByRole("button", { name: "发送", exact: true });
+	await expect(send).toBeDisabled();
+	await page.getByRole("textbox").fill("另一个群聊消息");
+	await send.click();
+	await expect(page.locator('[data-message-id="sent-11"]')).toContainText("另一个群聊消息");
+	await sent.click({ button: "right" });
+	await page.getByRole("menuitem", { name: "暂停", exact: true }).click();
+	await expect(sent.getByRole("status")).toHaveCount(0);
 });

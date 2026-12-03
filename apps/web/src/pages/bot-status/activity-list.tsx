@@ -8,10 +8,10 @@ import type {
 	Schedule,
 } from "@yonder/protocol";
 import { Button, cn, ListGroup, ListRow, ListValue } from "@yonder/ui-components";
-import { useItem, useItemActions } from "@yonder/ui-data";
+import { useItem } from "@yonder/ui-data";
 import { useOptionalSidePanel } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { Bell, BookmarkCheck, ChevronDown, FileText, Layers, Square } from "lucide-react";
+import { Bell, BookmarkCheck, ChevronDown, FileText, Layers } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { supportsDesktopBrowser } from "../../lib/platform.ts";
@@ -272,7 +272,6 @@ function RunningItem({
 }) {
 	const { t } = useTranslation();
 	const detail = useItem(item.id);
-	const { cancel } = useItemActions();
 	const minutes = Math.max(0, Math.floor((now.getTime() - Date.parse(item.startedAt)) / 60_000));
 	const description = [
 		botName,
@@ -300,24 +299,7 @@ function RunningItem({
 						{t("botStatus.viewWork")}
 					</Button>
 				) : null}
-				{detail.data?.cancellable ? (
-					<button
-						type="button"
-						title={t("botStatus.stopTask")}
-						aria-label={t("botStatus.stopTask")}
-						className="inline-flex size-[var(--control-sm)] shrink-0 items-center justify-center rounded-full bg-[var(--color-accent-subtle)] text-[var(--color-avatar-1-fg)] hover:bg-[var(--color-bg-hover)] disabled:opacity-[var(--opacity-disabled)]"
-						disabled={cancel.isPending}
-						onClick={() => cancel.mutate(item.id)}
-					>
-						<Square size={ICON_SIZE.sm} fill="currentColor" aria-hidden />
-					</button>
-				) : null}
 			</div>
-			{cancel.isError ? (
-				<p role="alert" className="px-[var(--spacing-3)] text-caption text-[var(--color-danger)]">
-					{t("tasks.itemCancelFailed")}
-				</p>
-			) : null}
 		</li>
 	);
 }

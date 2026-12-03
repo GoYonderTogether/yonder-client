@@ -18,11 +18,9 @@ export interface ComposerProps {
 		transcription?: Pick<Endpoints, "openVoiceSocket"> | undefined;
 		knownNonce?: ((nonce: string) => boolean) | undefined;
 	};
-	/** A send (upload included) is in flight; the button becomes a working cancel. */
+	/** A send (upload included) is in flight before it can be committed. */
 	sending?: boolean;
 	onCancelSend?: () => void;
-	onStopReply?: (() => void) | undefined;
-	stoppingReply?: boolean | undefined;
 	disabled: boolean;
 	disconnected: boolean;
 	sendOnEnter: boolean;

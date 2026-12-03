@@ -140,8 +140,6 @@ export function useSideStack({
 						expanded: activeBotStatus && side.expanded,
 						collapsedTabCount: activeBotStatus && !side.expanded && side.tabs.length > 1 ? side.tabs.length : undefined,
 						toggle: () => (activeBotStatus && side.expanded ? layers.collapse() : layers.open(botDetail)),
-						openStatus: (initialActivity?: boolean) =>
-							layers.open(initialActivity ? { ...botDetail, initialActivity } : botDetail),
 					}
 				: undefined,
 	};
@@ -174,8 +172,6 @@ export function useSideStack({
 					icon: <Activity size={ICON_SIZE.sm} aria-hidden="true" />,
 					content: (
 						<BotStatusPanel
-							key={entry.initialActivity ? "show-activity" : undefined}
-							initialActivity={entry.initialActivity}
 							bot={member}
 							owner={identity.kind === "bot"}
 							primary={member.memberId === defaultBot?.id}

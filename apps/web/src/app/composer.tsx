@@ -1,5 +1,6 @@
 import { ComposerFrame, ComposerLayout } from "@yonder/chat-presentation";
-import { ArrowUp, Keyboard, Mic, Plus, Square } from "lucide-react";
+import { Button } from "@yonder/ui-components";
+import { ArrowUp, Keyboard, Mic, Plus } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -42,8 +43,6 @@ export function Composer({
 	speech,
 	sending = false,
 	onCancelSend,
-	onStopReply,
-	stoppingReply,
 	disabled,
 	disconnected,
 	sendOnEnter,
@@ -123,8 +122,6 @@ export function Composer({
 	const voiceSending = voiceSendingScope === scope;
 	const holdMode = mobilePicker && voiceScope === scope;
 	const editor = useComposerEditor(input, draft, mobilePicker, scope, holdMode);
-	const canStopReply = Boolean(onStopReply && !hasContent && !sending && !voiceSending && !holdMode);
-	const showSend = !mobilePicker || sending || canStopReply || (hasContent && !holdMode && !voiceSending);
 	const voiceUnavailable = disabled || readOnly || microphoneOccupied || !onSendVoice;
 	const canSend = !disabled && hasContent;
 	function toggleVoiceMode() {
@@ -262,11 +259,7 @@ export function Composer({
 	);
 
 	return (
-		<div
-			data-composer-mobile={mobilePicker || undefined}
-			data-mobile-send={(mobilePicker && showSend) || undefined}
-			className="relative flex flex-col gap-[var(--spacing-2)]"
-		>
+		<div data-composer-mobile={mobilePicker || undefined} className="relative flex flex-col gap-[var(--spacing-2)]">
 			{visibleError ? (
 				<p role="alert" className="text-caption text-[var(--color-danger)]">
 					{t(visibleError)}
@@ -466,28 +459,24 @@ export function Composer({
 								onPause={pauseVoice}
 							/>
 						) : null}
-						{showSend ? (
-							<button
-								type="button"
-								disabled={
-									iosAttachments.importing ||
-									(canStopReply ? Boolean(stoppingReply || disconnected) : !sending && !canSend && !voiceActive)
-								}
-								onClick={sending ? onCancelSend : canStopReply ? onStopReply : send}
-								aria-label={t(sending ? "chat.stopSend" : canStopReply ? "botStatus.stopReply" : "chat.disabledSend")}
-								className="composer-send flex size-[var(--composer-button-size)] shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent)] transition-colors hover:bg-[var(--color-accent-hover)] focus-visible:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:bg-[var(--color-bg-subtle)] disabled:text-[var(--color-text-tertiary)]"
-							>
-								{sending || canStopReply ? (
-									<Square className="icon-scaled" size={15} fill="currentColor" aria-hidden="true" />
-								) : (
-									<ArrowUp className="icon-scaled" size={18} strokeWidth={2.2} aria-hidden="true" />
-								)}
-							</button>
-						) : null}
+						<button
+							type="button"
+							disabled={sending || holdMode || voiceSending || iosAttachments.importing || (!canSend && !voiceActive)}
+							onClick={send}
+							aria-label={t("chat.disabledSend")}
+							className="composer-send flex size-[var(--composer-button-size)] shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent)] transition-colors hover:bg-[var(--color-accent-hover)] focus-visible:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:bg-[var(--color-bg-subtle)] disabled:text-[var(--color-text-tertiary)]"
+						>
+							<ArrowUp className="icon-scaled" size={18} strokeWidth={2.2} aria-hidden="true" />
+						</button>
 						{mobilePicker ? addControl : null}
 					</ComposerLayout>
 				</ComposerFrame>
 			</fieldset>
+			{sending && onCancelSend ? (
+				<Button variant="link" size="sm" className="self-end" onClick={onCancelSend}>
+					{t("chat.stopSend")}
+				</Button>
+			) : null}
 			{showAttachmentGrid ? attachmentMenu : null}
 			{iosAttachments.open ? (
 				<IosComposerAttachmentPanel key={scope} picker={iosAttachments} onMeeting={onMeeting} quota={attachmentQuota} />

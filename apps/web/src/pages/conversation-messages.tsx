@@ -17,7 +17,7 @@ import { Avatar } from "@yonder/ui-components";
 import type { CachedMessage } from "@yonder/ui-data";
 import { resolveLocale } from "@yonder/ui-i18n";
 import { MAIN_CONVERSATION } from "@yonder/ui-shell";
-import { Copy, Forward, Quote, RotateCcw, Square, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
+import { Copy, Forward, Quote, RotateCcw, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
 import { Fragment, useCallback, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppNotice } from "../app/app-notice.tsx";
@@ -27,7 +27,13 @@ import { SystemLine } from "./conversation-system-line.tsx";
 import { DecoratedMessageEntry } from "./decorated-message-entry.tsx";
 import { FriendRequestCard } from "./friend-request-card.tsx";
 import { MessageContent } from "./message-content.tsx";
-import { MessageMenu, type MessageMenuItem, type MessageMenuTarget, mentionMenuItem } from "./message-menu.tsx";
+import {
+	MessageMenu,
+	type MessageMenuItem,
+	type MessageMenuTarget,
+	mentionMenuItem,
+	pauseReplyMenuItem,
+} from "./message-menu.tsx";
 import { MessageQuote, quoteSnippet } from "./message-quote.tsx";
 import { OutwardRequestCard } from "./outward-request-card.tsx";
 import { SenderAvatar } from "./sender-avatar.tsx";
@@ -260,7 +266,6 @@ export function ConversationMessages({
 					onChooseOption={message.id === optionCards.openId ? actions.onChooseOption : undefined}
 					optionReply={optionCards.replies.get(message.id)}
 					menuRows={messageMenuRows(message, t, menuContext)}
-					onStop={onStop}
 					{...(onStop || messageHasMenu(message)
 						? {
 								onMenu: (target: MessageMenuTarget) => {
@@ -417,11 +422,8 @@ export function messageMenuRows(
 	},
 ): MessageMenuItem[] {
 	if (conversation.kind === "system") return [];
-	if (!messageHasMenu(message))
-		return onStop
-			? [{ id: "stop", label: t("botStatus.stopReply"), icon: <Square size={16} fill="currentColor" />, run: onStop }]
-			: [];
-	const rows: MessageMenuItem[] = [];
+	const rows = onStop ? [pauseReplyMenuItem(t("botStatus.pauseReply"), onStop)] : [];
+	if (!messageHasMenu(message)) return rows;
 	const body = message.body;
 	if (body?.trim())
 		rows.push({

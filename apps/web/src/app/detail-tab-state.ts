@@ -3,7 +3,7 @@ import { BOT_VISITS, locate, MAIN_CONVERSATION, type SidePage } from "@yonder/ui
 import { CHAT_BOT_PAGE_TITLE, type ChatBotPage } from "./chat-bot-settings.tsx";
 
 export type SideEntry =
-	| { kind: "bot-status"; id: string; conversationId: string; initialActivity?: boolean }
+	| { kind: "bot-status"; id: string; conversationId: string }
 	| { kind: "bot"; id: string; conversationId?: string | undefined }
 	| { kind: "bot-page"; id: string; page: ChatBotPage }
 	| {

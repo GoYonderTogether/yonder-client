@@ -65,7 +65,7 @@ test("mobile swaps the empty composer between typing and holding to talk", async
 	);
 	const view = render(composer(""));
 	expect(screen.getByRole("textbox")).not.toHaveAttribute("placeholder");
-	expect(screen.queryByRole("button", { name: "Send" })).not.toBeInTheDocument();
+	expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
 	fireEvent.click(screen.getByRole("button", { name: "Voice input" }));
 	expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
 	await waitFor(() => expect(screen.getByRole("button", { name: "Hold to talk" })).toBeEnabled());
@@ -79,7 +79,7 @@ test("mobile swaps the empty composer between typing and holding to talk", async
 	expect(sendButton.compareDocumentPosition(attach)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 	fireEvent.click(toggle);
 	await waitFor(() => expect(screen.getByRole("button", { name: "Hold to talk" })).toBeEnabled());
-	expect(screen.queryByRole("button", { name: "Send" })).not.toBeInTheDocument();
+	expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
 	fireEvent.click(screen.getByRole("button", { name: "Text input" }));
 	expect(screen.getByRole("textbox")).toHaveValue("A message");
 	fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
@@ -229,7 +229,7 @@ test("native candidate confirmation and newline keys keep their browser default;
 	expect(props.onDraftChange).toHaveBeenCalledWith("pasted\nparagraph");
 });
 
-test("an in-flight send turns the send arrow into a working cancel", () => {
+test("an in-flight submission keeps the send arrow and offers cancellation separately", () => {
 	const send = vi.fn();
 	const cancel = vi.fn();
 	const props = {
@@ -255,6 +255,7 @@ test("an in-flight send turns the send arrow into a working cancel", () => {
 		</I18nextProvider>,
 	);
 	const button = screen.getByRole("button", { name: "Cancel sending" });
+	expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
 	expect(button).not.toBeDisabled();
 	fireEvent.click(button);
 	expect(cancel).toHaveBeenCalledOnce();

@@ -159,16 +159,17 @@ export function useCreateItem(personId: string | undefined) {
 	});
 }
 
-/**
- * Stop a running subtask from the page: the same lifecycle the Bot already drives through
- * `task_manage`. Pausing, resuming and handing one to another Bot are the Bot's own tools now
- * (2026-11-24), told in chat. The list and the detail are both refetched.
- */
+/** The same subtask lifecycle as `task_manage`. The list and the detail are both refetched. */
 export function useItemActions() {
 	const api = useApi();
 	const client = useQueryClient();
 	const refresh = () => client.invalidateQueries({ queryKey: keys.items.all() });
 	return {
 		cancel: useMutation({ mutationFn: (id: string) => api.cancelItem(id), onSuccess: refresh }),
+		subtask: useMutation({
+			mutationFn: ({ id, action }: { id: string; action: "pause" | "resume" }) =>
+				action === "pause" ? api.pauseItem(id) : api.resumeItem(id),
+			onSuccess: refresh,
+		}),
 	};
 }

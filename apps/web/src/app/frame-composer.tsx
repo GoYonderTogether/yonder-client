@@ -81,9 +81,7 @@ export function FrameComposer({
 			mobilePicker={mobilePicker}
 			onAttachmentPanelChange={onAttachmentPanelChange}
 			onMeeting={onMeeting}
-			error={draft.error || chat.directAttachments.error || (chat.stopFailed ? t("botStatus.stopFailed") : undefined)}
-			onStopReply={chat.stopReply}
-			stoppingReply={chat.stopping}
+			error={draft.error || chat.directAttachments.error}
 			disabled={chat.blocked || (taskSelection === "new" && disconnected)}
 			disconnected={disconnected}
 			sendOnEnter={sendOnEnter}

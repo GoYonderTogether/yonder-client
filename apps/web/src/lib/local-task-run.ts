@@ -9,9 +9,11 @@ type Request = {
 	inProgress: true;
 	scope: string;
 	id: string;
+	requestId: string;
 	stopping: boolean;
 	text: string;
 	stop: (() => Promise<boolean>) | undefined;
+	error?: string;
 };
 
 type Activity = Request | { inProgress: false; error: string };
@@ -82,19 +84,26 @@ export async function sendLocalTask(
 	onAccepted: () => void,
 ) {
 	const key = keyFor(context, id);
-	if (activity.get(key)?.inProgress || !choice.usable || !prompt.trim()) return;
+	if (!choice.usable || !prompt.trim()) return;
+	const prior = activity.get(key);
+	const previous = prior?.inProgress ? prior : undefined;
+	const reportSendError = (error: string) =>
+		setActivity(key, previous ? { ...previous, error } : { inProgress: false, error });
 	if (encoder.encode(prompt).length > promptLimit) {
-		setActivity(key, { inProgress: false, error: "tasks.localPromptTooLong" });
+		reportSendError("tasks.localPromptTooLong");
 		return;
 	}
 	const task = history.snapshot().find((item) => item.id === id);
 	if (!task || task.choiceId !== choice.id) return;
 	const effort = task.effort ? choice.nativeEfforts[task.effort] : undefined;
 	if (task.effort && !effort) {
-		setActivity(key, { inProgress: false, error: "tasks.localModelChanged" });
+		reportSendError("tasks.localModelChanged");
 		return;
 	}
-	const messages = [...task.messages, { id: crypto.randomUUID(), role: "user" as const, content: prompt }];
+	const requestId = crypto.randomUUID();
+	const messages: LocalMessage[] = [...task.messages];
+	if (previous?.text.trim()) messages.push({ id: previous.requestId, role: "assistant", content: previous.text });
+	messages.push({ id: crypto.randomUUID(), role: "user", content: prompt });
 	try {
 		history.update(id, () => ({
 			...task,
@@ -102,24 +111,45 @@ export async function sendLocalTask(
 			messages,
 		}));
 	} catch {
-		setActivity(key, { inProgress: false, error: "tasks.localStorageFailed" });
+		reportSendError("tasks.localStorageFailed");
 		return;
 	}
-	setActivity(key, { inProgress: true, scope: scopeId(context), id, stopping: false, text: "", stop: undefined });
+	const currentRequest = () => {
+		const current = activity.get(key);
+		return current?.inProgress && current.requestId === requestId ? current : undefined;
+	};
+	setActivity(key, {
+		inProgress: true,
+		scope: scopeId(context),
+		id,
+		requestId,
+		stopping: false,
+		text: "",
+		stop: undefined,
+	});
 	onAccepted();
+	const stoppingPrevious = previous?.stop?.().catch(() => false);
 
+	let text = "";
+	let failure: string | undefined;
 	try {
 		await waitForDeviceModelScope();
+		await stoppingPrevious;
 		const { Channel, invoke } = await import("@tauri-apps/api/core");
-		const pending = activity.get(key);
-		if (!pending?.inProgress || pending.stopping) throw "request_cancelled";
-		const requestId = crypto.randomUUID();
-		const stop = () => invoke<boolean>("chatgpt_provider_stop", { context, id: requestId });
+		const pending = currentRequest();
+		if (!pending) return;
+		if (pending.stopping) throw "request_cancelled";
+		let stopAccepted = false;
+		const stop = async () => {
+			if (!stopAccepted)
+				stopAccepted = (await invoke<boolean>("chatgpt_provider_stop", { context, id: requestId })) || stopAccepted;
+			return stopAccepted;
+		};
 		const channel = new Channel<string>();
 		channel.onmessage = (delta) => {
-			const current = activity.get(key);
-			if (!current?.inProgress) return;
-			if (current.stopping) {
+			const current = currentRequest();
+			if (!current || current.stopping) {
+				// The first stop may have reached the native bridge before the run registered.
 				void stop().catch(() => false);
 				return;
 			}
@@ -132,10 +162,22 @@ export async function sendLocalTask(
 			effort,
 			messages: requestHistory(messages),
 		};
-		const result = invoke<{ text: string }>("chatgpt_provider_run", { context, request, onDelta: channel });
 		setActivity(key, { ...pending, stop });
-		const { text } = await result;
-		try {
+		({ text } = await invoke<{ text: string }>("chatgpt_provider_run", { context, request, onDelta: channel }));
+	} catch (error) {
+		failure = errorMessage(error);
+	} finally {
+		notifyChatGptProviderChanged(scopeId(context));
+	}
+
+	const current = currentRequest();
+	if (!current) return;
+	if (current.stopping) {
+		text = current.text;
+		failure = "tasks.localStopped";
+	}
+	try {
+		if (text.trim())
 			history.update(
 				id,
 				(current) =>
@@ -144,18 +186,13 @@ export async function sendLocalTask(
 						messages: [...current.messages, { id: requestId, role: "assistant", content: text }],
 					},
 			);
-		} catch {
-			throw "local_storage";
-		}
-		setActivity(key);
-	} catch (error) {
-		setActivity(
-			key,
-			history.snapshot().some((task) => task.id === id) ? { inProgress: false, error: errorMessage(error) } : undefined,
-		);
-	} finally {
-		notifyChatGptProviderChanged(scopeId(context));
+	} catch {
+		failure = "tasks.localStorageFailed";
 	}
+	setActivity(
+		key,
+		failure && history.snapshot().some((task) => task.id === id) ? { inProgress: false, error: failure } : undefined,
+	);
 }
 
 function errorMessage(error: unknown) {

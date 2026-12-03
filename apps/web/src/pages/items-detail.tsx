@@ -76,15 +76,11 @@ export function ItemDetailPage({
 		</div>
 	);
 	const allowed = itemActions(item);
-	const busy = actions.cancel.isPending;
+	const subtaskAction = item.pausable ? (item.state === "paused" ? "resume" : "pause") : undefined;
+	const busy = disconnected || actions.cancel.isPending || actions.subtask.isPending;
 	const hasSession = Boolean(session.data);
-	/**
-	 * Meta Muse is the reference (2026-11-24): a running item can be stopped; pausing, resuming and
-	 * handing off are the Bot's own tools, told in chat. A task session also names its own model here
-	 * (2026-11-29), above its Bot and the account's scene choice.
-	 */
 	const menu =
-		allowed.cancel || hasSession ? (
+		allowed.cancel || subtaskAction || hasSession ? (
 			<details className="relative z-10" onToggle={(event) => setMenuOpen(event.currentTarget.open)}>
 				<summary
 					aria-label={t("tasks.itemActions")}
@@ -96,8 +92,29 @@ export function ItemDetailPage({
 					{hasSession ? (
 						<ItemModelMenuButton itemId={item.id} enabled={menuOpen} onOpen={() => setModelOpen(true)} />
 					) : null}
+					{subtaskAction ? (
+						<Button
+							variant="ghost"
+							size="sm"
+							disabled={busy}
+							onClick={() => {
+								actions.cancel.reset();
+								actions.subtask.mutate({ id: item.id, action: subtaskAction });
+							}}
+						>
+							{t(subtaskAction === "pause" ? "tasks.itemPause" : "tasks.itemResume")}
+						</Button>
+					) : null}
 					{allowed.cancel ? (
-						<Button variant="danger" size="sm" disabled={busy} onClick={() => actions.cancel.mutate(item.id)}>
+						<Button
+							variant="danger"
+							size="sm"
+							disabled={busy}
+							onClick={() => {
+								actions.subtask.reset();
+								actions.cancel.mutate(item.id);
+							}}
+						>
 							{t("tasks.itemCancel")}
 						</Button>
 					) : null}
@@ -110,8 +127,12 @@ export function ItemDetailPage({
 			{modelOpen ? <ItemModelDialog item={item} onClose={() => setModelOpen(false)} /> : null}
 		</>
 	);
-	const actionError = actions.cancel.isError ? "tasks.itemCancelFailed" : null;
-	const reason = actions.cancel.error;
+	const failed = [actions.cancel, actions.subtask].find((action) => action.isError);
+	const actionError =
+		failed === actions.cancel
+			? "tasks.itemCancelFailed"
+			: failed && (actions.subtask.variables?.action === "resume" ? "tasks.itemResumeFailed" : "tasks.itemPauseFailed");
+	const reason = failed?.error;
 	const hasSeed =
 		Boolean(item.files?.length) ||
 		(item.source !== "conversation" &&

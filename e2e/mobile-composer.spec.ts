@@ -390,8 +390,9 @@ test("empty mobile composer holds one line; a held recording sends one playable 
 	await expect(input).toHaveValue("");
 	await expect(input).toHaveJSProperty("placeholder", "");
 	await expect(mic).toBeEnabled();
-	await expect(send).toHaveCount(0);
-	await expect(composer.getByRole("button")).toHaveCount(2);
+	await expect(send).toBeVisible();
+	await expect(send).toBeDisabled();
+	await expect(composer.getByRole("button")).toHaveCount(3);
 	const emptyHeight = (await composer.boundingBox())?.height ?? 0;
 	expect(emptyHeight).toBeGreaterThan(32);
 	expect(emptyHeight).toBeLessThan(58);
@@ -400,7 +401,7 @@ test("empty mobile composer holds one line; a held recording sends one playable 
 	const text = "手机文字输入";
 	await input.fill(text);
 	await expect(send).toBeEnabled();
-	// The left toggle stays while text is typed; only the right-hand button changes to Send.
+	// Typing enables the existing Send button without shifting the row or replacing the microphone.
 	await expect(mic).toBeVisible();
 	await expect(mic).toBeEnabled();
 	expect((await composer.boundingBox())?.height).toBeCloseTo(emptyHeight, 0);
@@ -418,7 +419,8 @@ test("empty mobile composer holds one line; a held recording sends one playable 
 	await expect(overlay).toHaveCount(0);
 	await expect(keyboard).toBeVisible();
 	await expect(input).not.toBeVisible();
-	await expect(send).toHaveCount(0);
+	await expect(send).toBeVisible();
+	await expect(send).toBeDisabled();
 	expect((await composer.boundingBox())?.height).toBeCloseTo(emptyHeight, 0);
 	await page.screenshot({ path: info.outputPath("05-voice-idle.png"), scale: "css" });
 

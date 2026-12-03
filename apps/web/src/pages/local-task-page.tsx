@@ -2,8 +2,8 @@ import { ComposerFrame, MessageBubble, SystemNotice } from "@yonder/chat-present
 import { Button, EmptyState, IconButton, Spinner } from "@yonder/ui-components";
 import { Overlay, PageFrame, useShellChrome } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { ArrowUp, ChevronDown, Square } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { ArrowUp, ChevronDown } from "lucide-react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { type LocalChatGptChoice, useLocalChatGptChoices } from "../lib/local-chatgpt-choices.ts";
@@ -12,6 +12,8 @@ import { type LocalTask, type LocalTaskHistory, useLocalTaskHistory } from "../l
 import { NEW_LOCAL_TASK } from "../lib/local-task-route.ts";
 import { sendLocalTask, stopLocalTask, useLocalTaskActivity } from "../lib/local-task-run.ts";
 import { LocalTaskModel } from "./local-task-model.tsx";
+import { MessageMenu, type MessageMenuTarget, stopReplyMenuItem } from "./message-menu.tsx";
+import { type MenuPoint, useLongPress } from "./use-long-press.ts";
 
 export function LocalTaskPage({ id }: { id: string }) {
 	const { t } = useTranslation();
@@ -74,8 +76,21 @@ function LocalTranscript({
 	const { mode } = useShellChrome();
 	const [modelOpen, setModelOpen] = useState(false);
 	const [draft, setDraft] = useState("");
+	const [stopMenu, setStopMenu] = useState<(MessageMenuTarget & { requestId: string }) | null>(null);
 	const activity = useLocalTaskActivity(context, task.id);
 	const running = activity?.inProgress ? activity : undefined;
+	const canStop = running && !running.stopping;
+	const openStopMenu = (point: MenuPoint) => {
+		if (!canStop) return;
+		setStopMenu({
+			...point,
+			requestId: running.requestId,
+			items: [stopReplyMenuItem(t("tasks.localStop"), () => void stopLocalTask(context, task.id))],
+		});
+	};
+	const closeStopMenu = useCallback(() => setStopMenu(null), []);
+	const { handlers: stopMenuHandlers } = useLongPress(canStop ? openStopMenu : undefined);
+	const stopMenuOpen = Boolean(canStop && stopMenu?.requestId === running.requestId);
 	const choice = choices.find((model) => model.id === task.choiceId);
 	const messages = useRef<HTMLDivElement>(null);
 	const follow = useRef(true);
@@ -86,14 +101,36 @@ function LocalTranscript({
 		if (view && follow.current && (count || delta)) view.scrollTop = view.scrollHeight;
 	}, [count, delta]);
 	const send = () => {
-		if (!choice?.usable || running) return;
+		const prompt = draft.trim();
+		if (!choice?.usable || !prompt) return;
 		follow.current = true;
-		void sendLocalTask(context, history, task.id, draft.trim(), choice, () => setDraft(""));
+		void sendLocalTask(context, history, task.id, prompt, choice, () => setDraft(""));
 	};
 
 	return (
 		<PageFrame
-			title={<h1 className="truncate">{task.title}</h1>}
+			title={
+				<h1 className="truncate">
+					{canStop ? (
+						<button
+							type="button"
+							{...stopMenuHandlers}
+							aria-haspopup="menu"
+							aria-expanded={stopMenuOpen}
+							className="max-w-full truncate rounded-[var(--radius-control)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+							onClick={(event) => {
+								const from = event.currentTarget;
+								const { left: x, bottom: y } = from.getBoundingClientRect();
+								openStopMenu({ x, y, from, target: from });
+							}}
+						>
+							{task.title}
+						</button>
+					) : (
+						task.title
+					)}
+				</h1>
+			}
 			titleAlign="start"
 			scroll={false}
 			action={
@@ -128,7 +165,7 @@ function LocalTranscript({
 							<Spinner size="sm" />
 						</div>
 					) : null}
-					{activity && !activity.inProgress ? (
+					{activity?.error ? (
 						<SystemNotice as="div" role="alert" tone="action">
 							{t(activity.error)}
 						</SystemNotice>
@@ -162,29 +199,19 @@ function LocalTranscript({
 								}}
 								className="composer-text-style min-w-0 flex-1 resize-none bg-transparent outline-none placeholder:text-[var(--color-text-tertiary)]"
 							/>
-							{running ? (
-								<IconButton
-									aria-label={t("tasks.localStop")}
-									variant="primary"
-									disabled={running.stopping}
-									onClick={() => void stopLocalTask(context, task.id)}
-								>
-									<Square size={ICON_SIZE.sm} fill="currentColor" aria-hidden="true" />
-								</IconButton>
-							) : (
-								<IconButton
-									type="submit"
-									variant="primary"
-									aria-label={t("chat.disabledSend")}
-									disabled={!choice?.usable || !draft.trim()}
-								>
-									<ArrowUp size={ICON_SIZE.md} aria-hidden="true" />
-								</IconButton>
-							)}
+							<IconButton
+								type="submit"
+								variant="primary"
+								aria-label={t("chat.disabledSend")}
+								disabled={!choice?.usable || !draft.trim()}
+							>
+								<ArrowUp size={ICON_SIZE.md} aria-hidden="true" />
+							</IconButton>
 						</div>
 					</ComposerFrame>
 				</form>
 			</div>
+			{stopMenuOpen && stopMenu ? <MessageMenu target={stopMenu} onClose={closeStopMenu} /> : null}
 			{modelOpen ? (
 				<Overlay
 					open

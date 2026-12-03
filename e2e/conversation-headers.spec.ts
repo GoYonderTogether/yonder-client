@@ -146,6 +146,7 @@ for (const viewport of ["desktop", "phone"] as const) {
 				await expect(header.getByRole("button", { name: "Bot 状态", exact: true })).toHaveCount(1);
 			}
 			const identityMenu = page.getByRole("menu");
+			await expect(header.locator("[data-chat-agent-identity]")).not.toHaveAttribute("aria-haspopup");
 			if (phone) {
 				const box = await avatar.boundingBox();
 				if (!box) throw new Error("Expected a visible Bot avatar");
@@ -155,7 +156,7 @@ for (const viewport of ["desktop", "phone"] as const) {
 					touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
 				});
 				try {
-					await expect(identityMenu).toBeVisible();
+					await page.waitForTimeout(500); // Hold past the Bot context-menu gesture threshold.
 				} finally {
 					await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 					await session.detach();
@@ -163,10 +164,7 @@ for (const viewport of ["desktop", "phone"] as const) {
 			} else {
 				await avatar.click({ button: "right" });
 			}
-			await expect(identityMenu.getByRole("menuitem", { name: "Bot 状态", exact: true })).toBeVisible();
-			await expect(identityMenu.getByRole("menuitem", { name: "Bot 设置", exact: true })).toBeVisible();
-			await page.keyboard.press("Escape");
-			await expect(identityMenu).toBeHidden();
+			await expect(identityMenu).toHaveCount(0);
 			if (!phone) {
 				await more.click();
 				await expect(secondaryHandle).toBeVisible();

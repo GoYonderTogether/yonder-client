@@ -52,8 +52,8 @@ export const botStatusZhCN = {
 		briefings: "简报",
 		reflection: "夜间复盘",
 	},
-	stopReply: "停止回复",
-	stopFailed: "未能停止回复。",
+	pauseReply: "暂停",
+	stopFailed: "未能暂停回复。",
 	reopenGoal: "撤销完成",
 	soul: "灵魂",
 	whatBotKnows: "它对你的了解",
@@ -66,6 +66,4 @@ export const botStatusZhCN = {
 	viewWork: "查看画面",
 	scheduleBlocked: "上次没跑成：{{reason}}",
 	briefings: "简报",
-	stopNamedTask: "停止「{{title}}」",
-	viewAllRunning: "查看全部在做",
 } as const;

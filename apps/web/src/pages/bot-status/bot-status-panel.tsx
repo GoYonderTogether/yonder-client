@@ -19,7 +19,6 @@ export function BotStatusPanel({
 	conversation,
 	contacts,
 	onOpenIdentity,
-	initialActivity,
 }: {
 	bot: ConversationMember;
 	owner: boolean;
@@ -27,7 +26,6 @@ export function BotStatusPanel({
 	conversation: Conversation | undefined;
 	contacts: readonly Member[];
 	onOpenIdentity: () => void;
-	initialActivity?: boolean | undefined;
 }) {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
@@ -56,7 +54,7 @@ export function BotStatusPanel({
 		)
 			void fetchNextPage({ cancelRefetch: false });
 	}, [useFallbackItems, hasNextPage, isFetching, isFetchNextPageError, oldestLoaded, cutoffMs, fetchNextPage]);
-	const [selected, setSelected] = useState<string | undefined>(initialActivity ? "activity" : undefined);
+	const [selected, setSelected] = useState<string>();
 	const scopedItems = (status.data?.items ?? items.data?.pages.flatMap((page) => page.items) ?? []).filter(
 		(item) => !scope || item.conversationId === scope,
 	);

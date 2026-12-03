@@ -13,7 +13,6 @@ import {
 	useActiveBotSubtasks,
 	useBot,
 	useConversations,
-	useItemActions,
 	useMarkConversationRead,
 	useMessages,
 	usePerson,
@@ -89,7 +88,6 @@ export function ConversationPage({
 	const agent = peer?.kind === "bot" ? peer : undefined;
 	const ownedAgent = agent && ownedBotFor(agent.memberId, person?.id, bot, contacts);
 	const mainBotHeader = mainBotHome && (!conversation || Boolean(agent));
-	const mobileBotHeader = mode === "mobile" && Boolean(agent && !item);
 	const floatingHeader = mainBotHeader || Boolean(agent && !item);
 	const showAgentIdentity = Boolean(agent && (!item || mode !== "mobile"));
 	const { data: subtasks } = useActiveBotSubtasks(
@@ -102,7 +100,6 @@ export function ConversationPage({
 	const loadEarlier = useCallback(() => void fetchNextPage({ cancelRefetch: false }), [fetchNextPage]);
 	const actions = useRunActions();
 	const stopReply = useStopReply();
-	const taskActions = useItemActions();
 	const notify = useAppNotice();
 	const send = useSendMessage(conversationId, person?.id);
 	const { recordings: pendingRecordings, confirm: confirmRecording } = useContext(PendingRecordingsContext);
@@ -193,6 +190,7 @@ export function ConversationPage({
 		if (
 			!person ||
 			disconnected ||
+			conversation.closedReason ||
 			stopReply.isPending ||
 			run?.messageId !== message.id ||
 			(run.status !== "queued" && run.status !== "running")
@@ -210,7 +208,12 @@ export function ConversationPage({
 				{ onError: () => notify({ key: "stop-reply", text: t("botStatus.stopFailed"), tone: "error" }) },
 			);
 	};
-	const activeReply = items?.findLast((message) => message.senderId === agent?.memberId && stopFor(message));
+	const replyWithStatus = (status: "running" | "queued") =>
+		items?.find(
+			(message) => message.senderId === agent?.memberId && message.run?.status === status && stopFor(message),
+		);
+	const activeReply = replyWithStatus("running") ?? replyWithStatus("queued");
+	const stopActiveReply = activeReply && stopFor(activeReply);
 	const activeTool = items?.findLast(
 		(message) =>
 			message.senderId === agent?.memberId && message.run?.status === "running" && message.run.current?.label,
@@ -235,18 +238,7 @@ export function ConversationPage({
 				title={title}
 				statusText={item ? undefined : statusText}
 				working={showReplyDots}
-				onStop={activeReply ? stopFor(activeReply) : undefined}
-				onOpenIdentity={openPeer}
-				runningTasks={subtasks?.filter((task) => task.state === "running")}
-				onStopTask={
-					ownedAgent && !disconnected
-						? (id) =>
-								taskActions.cancel.mutate(id, {
-									onError: () => notify({ key: `item-stop-${id}`, text: t("tasks.itemCancelFailed"), tone: "error" }),
-								})
-						: undefined
-				}
-				onOpen={!item ? (botSettings?.openStatus ?? (mobileBotHeader ? openPeer : undefined)) : undefined}
+				reply={activeReply && stopActiveReply ? { id: activeReply.id, stop: stopActiveReply } : undefined}
 				inline={Boolean(item)}
 			/>
 		) : null;
@@ -356,7 +348,7 @@ export function ConversationPage({
 								onOpenMember={onOpenMember}
 								onMention={onMention}
 								onJumpToQuote={jumpToQuote}
-								onStopFor={stopFor}
+								{...(!agentHeader ? { onStopFor: stopFor } : {})}
 								{...(openItem ? { onOpenMeeting: openItem } : {})}
 								onResend={async (message) => {
 									const nonce = message.clientNonce;
@@ -383,7 +375,7 @@ export function ConversationPage({
 								}
 							/>
 						) : null}
-						{waitingReply ? <BotWaitingBubble onStop={stopFor(waitingReply)} /> : null}
+						{waitingReply ? <BotWaitingBubble onStop={agentHeader ? undefined : stopFor(waitingReply)} /> : null}
 						<div ref={bottom} className="h-px shrink-0" />
 					</div>
 				) : null}

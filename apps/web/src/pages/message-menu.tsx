@@ -1,5 +1,5 @@
 import { MENU_ITEM, MENU_SURFACE } from "@yonder/ui-components";
-import { AtSign } from "lucide-react";
+import { AtSign, Pause, Square } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -7,8 +7,6 @@ import type { MenuPoint } from "./use-long-press.ts";
 
 const ROW_ORDER = [
 	"stop",
-	"stop-task",
-	"status",
 	"profile",
 	"download",
 	"copy",
@@ -37,6 +35,14 @@ export interface MessageMenuTarget extends MenuPoint {
 
 export function mentionMenuItem(label: string, run: () => void): MessageMenuItem {
 	return { id: "mention", label, icon: <AtSign size={16} />, run };
+}
+
+export function stopReplyMenuItem(label: string, run: () => void): MessageMenuItem {
+	return { id: "stop", label, icon: <Square size={16} fill="currentColor" />, run };
+}
+
+export function pauseReplyMenuItem(label: string, run: () => void): MessageMenuItem {
+	return { id: "stop", label, icon: <Pause size={16} fill="currentColor" />, run };
 }
 
 const EDGE_PX = 8;

@@ -10,7 +10,10 @@ import { ItemDetailPage } from "./items-detail.tsx";
 const state = vi.hoisted(() => ({ item: undefined as ItemDetail | undefined }));
 vi.mock("@yonder/ui-data", () => ({
 	useItem: () => ({ data: state.item }),
-	useItemActions: () => ({ cancel: { isPending: false, isError: false } }),
+	useItemActions: () => ({
+		cancel: { isPending: false, isError: false },
+		subtask: { isPending: false, isError: false },
+	}),
 }));
 vi.mock("./item-session-title.tsx", () => ({
 	ItemSessionTitle: ({ title }: { title: string }) => <span>{title}</span>,
