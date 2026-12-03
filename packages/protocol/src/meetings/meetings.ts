@@ -112,6 +112,8 @@ export interface StartLiveMeetingRequest {
 export type LiveMeetingCaptureState = "recording" | "paused" | "interrupted";
 
 export interface LiveMeetingProgress {
+	/** The final seal boundary when reading a source that may finish syncing after stop. */
+	endedAt?: number;
 	meetingId: string;
 	nextSegmentIndex: number;
 	committedThroughSegmentIndex: number;

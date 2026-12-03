@@ -33,7 +33,17 @@ impl Store {
         sample_rate: u32,
         channels: u16,
     ) -> Result<Recording, String> {
-        self.create_bound(owner, title, sample_rate, channels, None, false, None, None)
+        self.create_bound(
+            owner,
+            title,
+            sample_rate,
+            channels,
+            None,
+            false,
+            None,
+            None,
+            None,
+        )
     }
 
     pub(crate) fn create_bound(
@@ -46,6 +56,7 @@ impl Store {
         separate_speakers: bool,
         transport_mode: Option<String>,
         input_id: Option<String>,
+        backup: Option<crate::model::BackupSource>,
     ) -> Result<Recording, String> {
         if title.chars().count() > 200 || sample_rate == 0 || channels == 0 {
             return Err("meeting_invalid_recording".into());
@@ -65,6 +76,7 @@ impl Store {
             conversation_id,
             separate_speakers,
             transport_mode,
+            backup,
             state: "recording".into(),
             started_at,
             ended_at: None,

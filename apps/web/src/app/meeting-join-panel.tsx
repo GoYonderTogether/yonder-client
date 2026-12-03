@@ -1,19 +1,22 @@
 import { recordingDuration } from "@yonder/feature-meetings";
-import type { MeetingLiveCurrent, MeetingSourceRole } from "@yonder/protocol";
+import type { MeetingLiveCurrent } from "@yonder/protocol";
 import { keys, useApi, useDataQueryClient, useMessages } from "@yonder/ui-data";
 import { Mic } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { mergeMeetingPreview } from "../lib/meeting-preview.ts";
 import { liveTranscriptEntries } from "./live-transcript.ts";
 import {
+	deviceIdentity,
 	deviceShortName,
+	saveLiveNote,
 	sceneTimelineItems,
 	uploadLiveClip,
 	useLiveSource,
 	useScenePhotos,
 } from "./meeting-live-scene.ts";
 import { MeetingRecordingPanel } from "./meeting-recording-panel.tsx";
+import type { MeetingBackup } from "./use-meeting-backup.ts";
 
 const NO_PHOTOS: never[] = [];
 
@@ -29,6 +32,8 @@ export function MeetingJoinPanel({
 	onCollapse,
 	onSendMessage,
 	onEndRequest,
+	backup,
+	onLocalMediaFinish,
 	showComposer,
 }: {
 	scene: MeetingLiveCurrent;
@@ -36,6 +41,8 @@ export function MeetingJoinPanel({
 	offline: boolean;
 	onCollapse: () => void;
 	onEndRequest: () => void;
+	backup?: MeetingBackup | undefined;
+	onLocalMediaFinish?: ((finish: (() => Promise<void>) | null) => void) | undefined;
 	onSendMessage?: ((text: string) => Promise<void>) | undefined;
 	showComposer: boolean;
 }) {
@@ -46,45 +53,64 @@ export function MeetingJoinPanel({
 	const messages = useMessages(scene.conversationId);
 	const source = useLiveSource(scene.meetingId);
 	const [sent, setSent] = useState<ReadonlySet<string>>(new Set());
-	// This device is viewer until the person taps: 「也用这台录音」 makes it a backup track (DESIGN 3.3),
-	// the camera makes it a photo source. Neither opens anything on its own.
-	const [role, setRole] = useState<MeetingSourceRole>("viewer");
+	const pendingNote = useRef<{ text: string; id: string } | undefined>(undefined);
+	const activeBackup = backup?.active?.backup.meetingId === scene.meetingId ? backup.active : undefined;
+	const knownLocalSource = scene.sources.find((entry) => entry.deviceId === deviceIdentity() && entry.leftAt === null);
+	const currentSourceId = activeBackup?.backup.sourceId ?? source.sourceId ?? knownLocalSource?.id;
+	const clockOffsetMs =
+		activeBackup?.backup.clockOffsetMs ??
+		(source.sourceId ? source.clockOffsetMs : (knownLocalSource?.clockOffsetMs ?? 0));
 	async function recordHere() {
-		const joined = await source.join("backup_audio");
-		if (joined) setRole("backup_audio");
+		await backup?.start(scene.meetingId, scene.conversationId, scene.title, async () => {
+			const joined = await source.join("backup_audio");
+			if (joined?.role !== "backup_audio") throw new Error("backup_source_unavailable");
+			return joined;
+		});
+	}
+	async function visualSource() {
+		if (currentSourceId) return { sourceId: currentSourceId, clockOffsetMs };
+		const joined = await source.join("camera");
+		if (!joined) throw new Error("camera_source_unavailable");
+		return joined;
 	}
 	// A photo taken on a joined device goes to the recording with this source and its server time, so
 	// the next scene read places it on the shared axis.
 	async function uploadPhoto(image: Promise<Blob>, elapsedMs: number) {
-		if (!source.sourceId) return;
 		const blob = await image;
+		const local = await visualSource();
 		const photoId = crypto.randomUUID();
-		const response = await fetch(
-			`/v1/meetings/${encodeURIComponent(scene.meetingId)}/live/photos/${encodeURIComponent(photoId)}?elapsedMs=${elapsedMs}&source=${encodeURIComponent(source.sourceId)}`,
-			{ method: "POST", credentials: "include", body: blob, headers: { "content-type": "image/jpeg" } },
+		await api.uploadMeetingLivePhoto(
+			scene.meetingId,
+			photoId,
+			elapsedMs,
+			blob,
+			AbortSignal.timeout(30_000),
+			local.sourceId,
 		);
-		if (!response.ok) throw new Error(await response.text());
 		if (ownerId) void queryClient.invalidateQueries({ queryKey: keys.storageQuota(ownerId) });
 	}
 	async function takePhotos() {
-		if (!source.sourceId) {
-			const joined = await source.join("camera");
-			if (!joined) return;
-		} else await source.setRole("camera");
-		setRole("camera");
+		// An audio source can also contribute photos without changing its original recording role.
+		await visualSource();
+	}
+	async function addNote(text: string) {
+		const note = pendingNote.current?.text === text ? pendingNote.current : { text, id: crypto.randomUUID() };
+		pendingNote.current = note;
+		await saveLiveNote(api, queryClient, scene.meetingId, text, note.id);
+		if (pendingNote.current === note) pendingNote.current = undefined;
 	}
 	// A video clip recorded on this device goes straight to object storage (DESIGN 4.3), placed on the
 	// recording by server time: the camera reports a device-clock start, and the clock offset measured
 	// on join turns it into the server's clock. It shows on the timeline when its commit returns.
 	async function uploadClip(clip: Blob, info: { startedAtMs: number; durationMs: number; contentType: string }) {
-		if (!source.sourceId) return;
+		const local = await visualSource();
 		await uploadLiveClip({
 			api,
 			meetingId: scene.meetingId,
-			sourceId: source.sourceId,
+			sourceId: local.sourceId,
 			blob: clip,
 			contentType: info.contentType,
-			serverAtMs: info.startedAtMs + source.clockOffsetMs,
+			serverAtMs: info.startedAtMs - local.clockOffsetMs,
 			durationMs: info.durationMs,
 		});
 		void queryClient.invalidateQueries({ queryKey: keys.meetings.liveScene() });
@@ -126,14 +152,14 @@ export function MeetingJoinPanel({
 			durationMs={Math.max(0, Date.now() - scene.startedAtMs)}
 			paused={scene.captureState === "paused"}
 			sources={
-				source.sourceId
+				currentSourceId && !scene.sources.some((entry) => entry.id === currentSourceId)
 					? [
 							...scene.sources,
 							{
-								id: source.sourceId,
+								id: currentSourceId,
 								deviceId: "this-device",
 								deviceName: deviceShortName(),
-								role,
+								role: activeBackup ? "backup_audio" : "viewer",
 								joinedAt: scene.startedAtMs,
 								leftAt: null,
 								clockOffsetMs: 0,
@@ -141,7 +167,7 @@ export function MeetingJoinPanel({
 						]
 					: scene.sources
 			}
-			currentSourceId={source.sourceId ?? null}
+			currentSourceId={currentSourceId ?? null}
 			transcript={transcript}
 			photos={NO_PHOTOS}
 			items={items.map((item) => (item.kind === "photo" ? { ...item, sentToBot: sent.has(item.id) } : item))}
@@ -152,12 +178,17 @@ export function MeetingJoinPanel({
 			onCollapse={onCollapse}
 			onEndRequest={onEndRequest}
 			onPhoto={uploadPhoto}
-			onClip={source.sourceId ? uploadClip : undefined}
-			onRecordHere={role === "viewer" ? recordHere : undefined}
+			onClip={uploadClip}
+			onLocalMediaFinish={onLocalMediaFinish}
+			onRecordHere={backup && !activeBackup && scene.captureState === "recording" ? recordHere : undefined}
+			onStopRecordHere={activeBackup ? () => backup?.stop(scene.meetingId) : undefined}
+			backupRecording={Boolean(activeBackup)}
+			backupPending={backup?.starting === scene.meetingId}
 			cameraAvailable
-			onCamera={() => void takePhotos()}
+			onCamera={takePhotos}
 			onSendToBot={sendPhotoToBot}
 			onSendMessage={onSendMessage}
+			onAddRecordingNote={addNote}
 			ticking
 			showComposer={showComposer}
 		/>

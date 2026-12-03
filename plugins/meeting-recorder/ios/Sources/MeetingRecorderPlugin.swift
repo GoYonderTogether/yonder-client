@@ -10,6 +10,7 @@ private struct StartArgs: Decodable {
   let conversationId: String?
   let separateSpeakers: Bool?
   let transportMode: String?
+  let backup: BackupSource?
 }
 private struct StopArgs: Decodable { let ownerId: String; let recordingId: String }
 private struct InputArgs: Decodable { let ownerId: String; let recordingId: String; let inputId: String }
@@ -253,7 +254,8 @@ final class MeetingRecorderPlugin: Plugin {
         let rate = [8_000, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000].contains(inputRate) ? inputRate : 48_000
         let record = try self.storage().create(
           owner: args.ownerId, title: args.title, rate: rate,
-          conversationId: args.conversationId, separateSpeakers: args.separateSpeakers == true, transportMode: args.transportMode)
+          conversationId: args.conversationId, separateSpeakers: args.separateSpeakers == true,
+          transportMode: args.transportMode, backup: args.backup)
         self.active = record
         self.preview = record.transportMode == "live" ? PreviewPcm(readerId: "") : nil
         self.audioLevel = 0

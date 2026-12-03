@@ -24,6 +24,7 @@ fn recover_committed_audio_even_if_manifest_was_not_updated() {
             true,
             Some("live".into()),
             None,
+            None,
         )
         .unwrap();
     store.append(&mut recording, &vec![1200; 32_000]).unwrap();

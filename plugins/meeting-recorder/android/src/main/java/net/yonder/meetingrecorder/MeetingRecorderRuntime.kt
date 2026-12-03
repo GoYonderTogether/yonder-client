@@ -195,7 +195,7 @@ internal object MeetingRecorderRuntime {
         if (recorder.setPreferredDevice(current)) inputId = current.id
     }
 
-    fun start(context: Context, requested: String, title: String, conversationId: String?, separateSpeakers: Boolean, transportMode: String?): JSONObject = synchronized(lock) {
+    fun start(context: Context, requested: String, title: String, conversationId: String?, separateSpeakers: Boolean, transportMode: String?, backup: JSONObject? = null): JSONObject = synchronized(lock) {
         require(owner == requested) { "wrong_owner" }
         check(active == null && worker == null) { "recording_busy" }
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -204,7 +204,7 @@ internal object MeetingRecorderRuntime {
         val rate = 16000
         val recorder = openRecorder(context, rate)
         try {
-            val record = storage(context).create(requested, title, rate, conversationId, separateSpeakers, transportMode)
+            val record = storage(context).create(requested, title, rate, conversationId, separateSpeakers, transportMode, backup)
             active = record; audio = recorder; pendingBytes = 0; stopReason = null; running.set(true)
             preview = if (transportMode == "live") PreviewPcm("") else null
             watchSilencing(context, recorder)

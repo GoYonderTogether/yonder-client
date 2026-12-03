@@ -1,6 +1,8 @@
 use crate::{
     capture::Capture,
-    model::{now_ms, resume_deadline, valid_key, RecorderInputs, RecorderState, Recording},
+    model::{
+        now_ms, resume_deadline, valid_key, BackupSource, RecorderInputs, RecorderState, Recording,
+    },
     persistence::Store,
     preview_pcm::PreviewPcm,
 };
@@ -11,7 +13,14 @@ use std::time::Duration;
 enum Action {
     Owner(Option<String>),
     State(String),
-    Start(String, String, Option<String>, bool, Option<String>),
+    Start(
+        String,
+        String,
+        Option<String>,
+        bool,
+        Option<String>,
+        Option<BackupSource>,
+    ),
     Stop(String, String),
     Pause(String, String),
     Resume(String, String),
@@ -190,7 +199,7 @@ impl DesktopRecorder {
         self.state_request(Action::State(owner))
     }
     pub fn start(&self, owner: String, title: String) -> Result<RecorderState, String> {
-        self.start_for_conversation(owner, title, None, false, None)
+        self.start_for_conversation(owner, title, None, false, None, None)
     }
     pub fn start_for_conversation(
         &self,
@@ -199,6 +208,7 @@ impl DesktopRecorder {
         conversation: Option<String>,
         separate_speakers: bool,
         transport_mode: Option<String>,
+        backup: Option<BackupSource>,
     ) -> Result<RecorderState, String> {
         if let Some(id) = &conversation {
             valid_key(id)?;
@@ -209,6 +219,7 @@ impl DesktopRecorder {
             conversation,
             separate_speakers,
             transport_mode,
+            backup,
         ))
     }
     pub fn stop(&self, owner: String, id: String) -> Result<RecorderState, String> {
@@ -328,7 +339,14 @@ impl Worker {
                 }
             }
             Action::State(owner) => self.authorize(&owner)?,
-            Action::Start(owner, title, conversation, separate_speakers, transport_mode) => {
+            Action::Start(
+                owner,
+                title,
+                conversation,
+                separate_speakers,
+                transport_mode,
+                backup,
+            ) => {
                 self.authorize(&owner)?;
                 if self.active.is_some() || self.restart.is_some() {
                     return Err("meeting_already_recording".into());
@@ -343,6 +361,7 @@ impl Worker {
                     separate_speakers,
                     transport_mode,
                     Some(capture.input_id.clone()),
+                    backup,
                 )?;
                 if let Err(error) = capture.play() {
                     self.store.finish(&mut recording, Some(error.clone()))?;

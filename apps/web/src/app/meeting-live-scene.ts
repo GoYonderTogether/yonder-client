@@ -130,10 +130,11 @@ export function useLiveSource(meetingId: string | undefined) {
 	const [sourceId, setSourceId] = useState<string>();
 	/** Device clock minus server clock from the fastest of the three join round trips; 0 until joined. */
 	const [clockOffsetMs, setClockOffsetMs] = useState(0);
-	const joined = useRef<string | undefined>(undefined);
+	const joining = useRef(false);
 
 	async function join(role: MeetingSourceRole) {
-		if (!meetingId || busy) return undefined;
+		if (!meetingId || joining.current) return undefined;
+		joining.current = true;
 		setBusy(true);
 		setError(undefined);
 		try {
@@ -142,6 +143,7 @@ export function useLiveSource(meetingId: string | undefined) {
 			// one the recording is placed by (DESIGN 4.1). Each reply's server time is taken halfway
 			// through its round trip.
 			let best = { sourceId: "", serverAtMs: 0, clientMid: 0, roundTrip: Number.POSITIVE_INFINITY };
+			let actualRole: MeetingSourceRole | undefined;
 			for (let attempt = 0; attempt < 3; attempt++) {
 				const clientAtMs = Date.now();
 				const body = await api.joinLiveMeetingSource(meetingId, {
@@ -151,7 +153,7 @@ export function useLiveSource(meetingId: string | undefined) {
 					clientAtMs,
 				});
 				const roundTrip = Date.now() - clientAtMs;
-				joined.current = body.sourceId;
+				actualRole = body.sources.find((source) => source.id === body.sourceId)?.role;
 				setSourceId(body.sourceId);
 				if (roundTrip < best.roundTrip)
 					best = {
@@ -164,30 +166,18 @@ export function useLiveSource(meetingId: string | undefined) {
 			// Device clock minus server clock. Stored nowhere by this hook: it is sent on the source PATCH.
 			const offset = Math.round(best.clientMid - best.serverAtMs);
 			setClockOffsetMs(offset);
-			if (joined.current) await api.updateLiveMeetingSource(meetingId, joined.current, { clockOffsetMs: offset });
-			return { ...best, clockOffsetMs: offset };
+			await api.updateLiveMeetingSource(meetingId, best.sourceId, { clockOffsetMs: offset });
+			return { ...best, role: actualRole, clockOffsetMs: offset };
 		} catch (cause) {
 			setError(cause instanceof Error ? cause.message : String(cause));
 			return undefined;
 		} finally {
+			joining.current = false;
 			setBusy(false);
 		}
 	}
 
-	async function setRole(role: MeetingSourceRole) {
-		if (!meetingId || !joined.current || busy) return;
-		setBusy(true);
-		setError(undefined);
-		try {
-			await api.updateLiveMeetingSource(meetingId, joined.current, { role });
-		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : String(cause));
-		} finally {
-			setBusy(false);
-		}
-	}
-
-	return { join, setRole, busy, error, sourceId, clockOffsetMs };
+	return { join, busy, error, sourceId, clockOffsetMs };
 }
 
 /**
@@ -230,7 +220,7 @@ export async function uploadLiveClip({
 }
 
 /** The same installation id the account already binds this device to, an honest "device identity". */
-function deviceIdentity() {
+export function deviceIdentity() {
 	if (typeof localStorage === "undefined") return "web";
 	// The data layer stores preferences under `yonder.` (packages/ui/data/src/storage); the installation
 	// id is one of them and is the same identity the account already bound this device to.

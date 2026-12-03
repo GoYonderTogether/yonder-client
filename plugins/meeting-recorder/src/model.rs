@@ -10,6 +10,15 @@ pub struct Segment {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct BackupSource {
+    pub meeting_id: String,
+    pub source_id: String,
+    pub clock_offset_ms: i64,
+    pub first_segment_index: usize,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Recording {
     pub id: String,
     pub owner_id: String,
@@ -20,6 +29,8 @@ pub struct Recording {
     pub separate_speakers: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transport_mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup: Option<BackupSource>,
     pub state: String,
     pub started_at: u64,
     pub ended_at: Option<u64>,

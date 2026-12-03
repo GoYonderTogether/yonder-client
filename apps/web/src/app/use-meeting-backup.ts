@@ -1,0 +1,167 @@
+import { ApiError } from "@yonder/api-client";
+import type { BackupRecordingSource, MeetingRecorderController, MeetingRecording } from "@yonder/feature-meetings";
+import { useData } from "@yonder/ui-data";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { syncMeetingBackup } from "../lib/sync-meeting-backup.ts";
+import { useAppNotice } from "./app-notice.tsx";
+
+function isBackup(recording: MeetingRecording): recording is MeetingRecording & { backup: BackupRecordingSource } {
+	return Boolean(recording.backup);
+}
+
+/** Backups remain owned by the global recorder when the recording panel closes. */
+export function useMeetingBackup(
+	ownerId: string | null,
+	recorder: MeetingRecorderController,
+	shortVoiceActive: boolean,
+) {
+	const { api, storage } = useData();
+	const { t } = useTranslation();
+	const notify = useAppNotice();
+	const owner = useRef(ownerId);
+	owner.current = ownerId;
+	const latest = useRef(recorder);
+	latest.current = recorder;
+	const [starting, setStarting] = useState<string | null>(null);
+	const lock = useRef<string | null>(null);
+	const stopInFlight = useRef<Promise<void> | null>(null);
+	const recording = recorder.state.recordings.find(({ id }) => id === recorder.state.activeId);
+	const active = recording && isBackup(recording) ? recording : undefined;
+	const key = (recording: MeetingRecording) => `meeting-backup.${recording.ownerId}.${recording.id}`;
+
+	function stop(recording: MeetingRecording): Promise<void> {
+		if (stopInFlight.current) return stopInFlight.current;
+		const stopped = (async () => {
+			if (owner.current !== recording.ownerId || latest.current.state.activeId !== recording.id) return;
+			if (!(await latest.current.stop(recording.id))) throw new Error("backup_stop_failed");
+		})();
+		const release = () => {
+			if (stopInFlight.current === stopped) stopInFlight.current = null;
+		};
+		void stopped.then(release, release);
+		stopInFlight.current = stopped;
+		return stopped;
+	}
+
+	async function start(
+		meetingId: string,
+		conversationId: string,
+		title: string,
+		join: () => Promise<{ sourceId: string; clockOffsetMs: number } | undefined>,
+	) {
+		if (
+			!ownerId ||
+			!recorder.ready ||
+			!recorder.state.supported ||
+			recorder.state.activeId ||
+			recorder.busy ||
+			shortVoiceActive ||
+			lock.current
+		)
+			throw new Error("backup_unavailable");
+		lock.current = ownerId;
+		setStarting(meetingId);
+		try {
+			const pending = latest.current.state.recordings.some(
+				(item) =>
+					item.backup?.meetingId === meetingId && item.segments.length > 0 && storage.get(key(item)) !== "saved",
+			);
+			if (pending) throw new Error("backup_pending");
+			const source = await join();
+			if (!source || owner.current !== ownerId) return;
+			const status = await api.liveMeeting(meetingId, AbortSignal.timeout(10_000), source.sourceId);
+			if (
+				!status.recording ||
+				status.captureState !== "recording" ||
+				status.meetingId !== meetingId ||
+				!Number.isInteger(status.nextSegmentIndex) ||
+				status.nextSegmentIndex < 0
+			)
+				throw new Error("backup_unavailable");
+			if (owner.current !== ownerId) return;
+			await latest.current.start(title, conversationId, false, "record", {
+				meetingId,
+				sourceId: source.sourceId,
+				clockOffsetMs: source.clockOffsetMs,
+				firstSegmentIndex: status.nextSegmentIndex,
+			});
+		} finally {
+			if (lock.current === ownerId) {
+				lock.current = null;
+				setStarting(null);
+			}
+		}
+	}
+
+	const tick = useEffectEvent(async (id: string, signal: AbortSignal, retry: Map<string, number>) => {
+		const { state, ready } = latest.current;
+		if (!ready || owner.current !== id) return;
+		const time = Date.now();
+		const waiting = state.recordings
+			.filter(isBackup)
+			.filter(
+				(item) =>
+					item.ownerId === id &&
+					(item.state === "recording" || item.segments.length > 0) &&
+					!storage.get(key(item)) &&
+					(retry.get(item.id) ?? 0) <= time,
+			);
+		for (const recording of waiting) {
+			if (signal.aborted || owner.current !== id) return;
+			try {
+				const result = await syncMeetingBackup({
+					api,
+					recording,
+					readAudio: latest.current.readAudio,
+					stopLocal: () => stop(recording),
+					signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+				});
+				if (signal.aborted || owner.current !== id) return;
+				if (result !== "syncing") storage.set(key(recording), result);
+				if (result === "retained")
+					notify({ key: `backup:${recording.id}`, tone: "warning", text: t("meetingRecorder.backupSavedOnDevice") });
+			} catch (error) {
+				if (signal.aborted || owner.current !== id) return;
+				const rejected = error instanceof ApiError && [400, 403, 404, 413].includes(error.status);
+				if (rejected) {
+					await stop(recording).catch(() => {});
+					if (signal.aborted || owner.current !== id) return;
+					if (recording.state !== "recording") storage.set(key(recording), "retained");
+					notify({ key: `backup:${recording.id}`, tone: "warning", text: t("meetingRecorder.backupSavedOnDevice") });
+				}
+				retry.set(recording.id, time + 4000);
+			}
+		}
+	});
+	useEffect(() => {
+		lock.current = null;
+		setStarting(null);
+		if (!ownerId) return;
+		const controller = new AbortController();
+		const retry = new Map<string, number>();
+		let timer: ReturnType<typeof setTimeout>;
+		async function observe() {
+			if (!ownerId || controller.signal.aborted) return;
+			try {
+				await tick(ownerId, controller.signal, retry);
+			} finally {
+				if (!controller.signal.aborted) timer = setTimeout(() => void observe(), 1000);
+			}
+		}
+		void observe();
+		return () => {
+			controller.abort();
+			clearTimeout(timer);
+		};
+	}, [ownerId]);
+
+	return {
+		active,
+		starting,
+		start,
+		stop: (meetingId: string) => (active?.backup.meetingId === meetingId ? stop(active) : Promise.resolve()),
+	};
+}
+
+export type MeetingBackup = ReturnType<typeof useMeetingBackup>;

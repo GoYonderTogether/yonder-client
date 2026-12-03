@@ -44,7 +44,14 @@ export function pendingRecordings(
 ): PendingRecording[] {
 	return recordings.flatMap((recording) => {
 		const { id, conversationId, title, startedAt, endedAt, durationMs } = recording;
-		if (!ownerId || recording.ownerId !== ownerId || !conversationId || !recording.transportMode || endedAt === null)
+		if (
+			!ownerId ||
+			recording.ownerId !== ownerId ||
+			!conversationId ||
+			!recording.transportMode ||
+			recording.backup ||
+			endedAt === null
+		)
 			return [];
 		const upload = uploads.get(id);
 		const tracked = upload?.ownerId === ownerId ? upload : undefined;

@@ -21,6 +21,7 @@ import {
 } from "./meeting-live-scene.ts";
 import { MeetingMicrophonePicker } from "./meeting-microphone-picker.tsx";
 import { MeetingRecordingPanel } from "./meeting-recording-panel.tsx";
+import type { MeetingBackup } from "./use-meeting-backup.ts";
 import { MAIN_BOT_PATH } from "./use-phone-tabs.ts";
 import "./meeting-recording-surface.css";
 import "./meeting-recording-rows.css";
@@ -47,6 +48,7 @@ const NO_PHOTOS: MeetingPhoto[] = [];
 
 type Session = {
 	recorder: MeetingRecorderController;
+	backup?: MeetingBackup | undefined;
 	active?: MeetingRecording | undefined;
 	interrupted?: MeetingRecording | undefined;
 	live?: LiveMeetingView | undefined;
@@ -109,7 +111,7 @@ export interface RecordingSurface {
 export function useMeetingRecordingSurface(
 	ownerId: string | null,
 	foregroundConversationId: string | undefined,
-	{ active, interrupted, recorder, live, start }: Session,
+	{ active, interrupted, recorder, backup, live, start }: Session,
 	showSource: (target: Pick<Conversation, "id">) => void,
 	options: { fullScreen: boolean; onSendMessage?: (text: string) => Promise<void> },
 ): RecordingSurface {
@@ -131,6 +133,10 @@ export function useMeetingRecordingSurface(
 	const [confirmingEnd, setConfirmingEnd] = useState(false);
 	const [ending, setEnding] = useState(false);
 	const [confirmingJoinEnd, setConfirmingJoinEnd] = useState(false);
+	const joinMediaFinish = useRef<(() => Promise<void>) | null>(null);
+	const registerJoinMediaFinish = useCallback((finish: (() => Promise<void>) | null) => {
+		joinMediaFinish.current = finish;
+	}, []);
 	const [endError, setEndError] = useState<string>();
 	const [photoArchive, setPhotoArchive] = useState<{ id: string; photos: MeetingPhoto[]; error?: boolean }>();
 	const ownerMediaFinish = useRef<(() => Promise<void>) | null>(null);
@@ -177,7 +183,7 @@ export function useMeetingRecordingSurface(
 	const joinForeground = Boolean(joinable && joinable.conversationId === foregroundConversationId);
 
 	function startNew(target: Conversation | undefined) {
-		if (!ownerId || !target || active || interrupted || recorder.busy) return;
+		if (!ownerId || !target || recorder.state.activeId || interrupted || recorder.busy) return;
 		showSource(target);
 		start(target);
 	}
@@ -220,13 +226,13 @@ export function useMeetingRecordingSurface(
 		requestAnimationFrame(() => capsule.current?.querySelector("button")?.focus({ preventScroll: true }));
 	};
 	function joinEndConfirm(scene: MeetingLiveCurrent) {
-		// A joined device asks the same question; the state call is what every device follows (DESIGN 3.4).
+		// A secondary device stops only its own contributions. Only the primary seals the recording.
 		return (
 			<ConfirmDialog
 				open={confirmingJoinEnd}
-				title={t("meetingRecorder.confirmEndTitle")}
-				body={t("meetingRecorder.confirmEndBody")}
-				confirmLabel={t("meetingRecorder.confirmEnd")}
+				title={t("meetingRecorder.backupEndTitle")}
+				body={t("meetingRecorder.backupEndBody")}
+				confirmLabel={t("meetingRecorder.backupEndTitle")}
 				cancelLabel={t("app.cancel")}
 				closeLabel={t("app.close")}
 				backLabel={t("app.back")}
@@ -235,8 +241,9 @@ export function useMeetingRecordingSurface(
 				onCancel={() => setConfirmingJoinEnd(false)}
 				onConfirm={() => {
 					setEnding(true);
-					void api
-						.setLiveMeetingState(scene.meetingId, { state: "ended" })
+					void Promise.resolve()
+						.then(() => joinMediaFinish.current?.())
+						.then(() => backup?.stop(scene.meetingId))
 						.then(() => setConfirmingJoinEnd(false))
 						.catch(() => setEndError(t("meetingRecorder.errors.failed")))
 						.finally(() => setEnding(false));
@@ -311,6 +318,7 @@ export function useMeetingRecordingSurface(
 		const joinPanel =
 			joinable && joinForeground && expanded === joinScope ? (
 				<MeetingJoinPanel
+					key={joinable.meetingId}
 					scene={joinable}
 					ownerId={ownerId ?? undefined}
 					offline={offline}
@@ -318,6 +326,8 @@ export function useMeetingRecordingSurface(
 					onEndRequest={() => setConfirmingJoinEnd(true)}
 					onSendMessage={onSendMessage}
 					showComposer={fullScreen}
+					backup={backup}
+					onLocalMediaFinish={registerJoinMediaFinish}
 				/>
 			) : null;
 		return {

@@ -10,6 +10,7 @@ export {
 	useResumableMeeting,
 } from "./meeting-resume.ts";
 export type {
+	BackupRecordingSource,
 	MeetingRecorderController,
 	MeetingRecorderInputs,
 	MeetingRecorderState,

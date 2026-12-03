@@ -109,6 +109,8 @@ export const meetingRecorderZhCN: typeof meetingRecorderEn = {
 	sourceViewer: "{{device}} 只看和聊天",
 	alsoRecordHere: "也用这台录音",
 	backupSavedOnDevice: "备份音频已保存在本机，部分音频未能上传。",
+	backupEndTitle: "结束本机采集",
+	backupEndBody: "其他设备的录音会继续。",
 	sendToBot: "发给 Bot",
 	sentToBot: "已发给 Bot",
 	chatOnTimeline: "会话里的消息",

@@ -10,6 +10,7 @@ type Session = {
 		resume?: ((recordingId: string) => Promise<void>) | undefined;
 	};
 	active?: { id: string } | undefined;
+	backup?: { active?: { id: string } | undefined } | undefined;
 	interrupted?: unknown;
 	start: (target: Conversation | undefined) => void;
 };
@@ -21,7 +22,8 @@ type Session = {
  */
 export function useTrayRecordingActions(target: Conversation | undefined, session: Session) {
 	const handle = useEffectEvent((action: TrayMainAction) => {
-		const { recorder, active } = session;
+		const { recorder } = session;
+		const active = session.active ?? session.backup?.active;
 		const paused = Boolean(recorder.state.paused);
 		if (action === "recording-start") {
 			// Same gate as the in-app start: a direct main Bot chat, nothing in progress. The start itself
@@ -35,6 +37,7 @@ export function useTrayRecordingActions(target: Conversation | undefined, sessio
 			void recorder.stop(active.id);
 			return;
 		}
+		if (!session.active) return;
 		if (action === "recording-pause" && !paused) {
 			void recorder.pause?.(active.id);
 			return;

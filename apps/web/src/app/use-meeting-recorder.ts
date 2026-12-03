@@ -168,12 +168,13 @@ export function useMeetingRecorder(
 		state: stateOwner === ownerId ? state : EMPTY_RECORDER,
 		ready: stateOwner === ownerId && ready,
 		busy: stateOwner === ownerId && busy,
-		start: (title, conversationId, separateSpeakers, transportMode) =>
+		start: (title, conversationId, separateSpeakers, transportMode, backup) =>
 			action("start", {
 				title,
 				...(conversationId ? { conversationId } : {}),
 				...(separateSpeakers ? { separateSpeakers } : {}),
 				...(transportMode ? { transportMode } : {}),
+				...(backup ? { backup } : {}),
 			}),
 		stop: (recordingId) => performAction("stop", { recordingId }),
 		pause: (recordingId) => action("pause", { recordingId }),

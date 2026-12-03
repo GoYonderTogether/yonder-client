@@ -118,6 +118,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 					recording.ownerId === id &&
 					recording.conversationId &&
 					recording.transportMode &&
+					!recording.backup &&
 					!inFlight.has(recording.id) &&
 					(retry.get(recording.id) ?? 0) <= now &&
 					storage.get(submittedKey(recording.id)) !== "1",

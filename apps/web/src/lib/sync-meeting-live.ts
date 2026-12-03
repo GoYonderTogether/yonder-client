@@ -32,6 +32,7 @@ export function shouldSyncMeeting(recording: MeetingRecording, now: number, phot
 	return Boolean(
 		recording.conversationId &&
 			recording.transportMode &&
+			!recording.backup &&
 			((recording.transportMode === "live" &&
 				(recording.segments.length || (recording.state === "recording" && recording.durationMs > 0))) ||
 				readyToSeal(recording, now, photoCount)),

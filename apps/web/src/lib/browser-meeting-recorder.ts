@@ -318,6 +318,7 @@ async function start(
 							...(args.transportMode === "live" || args.transportMode === "record"
 								? { transportMode: args.transportMode }
 								: {}),
+							...(args.backup ? { backup: args.backup as MeetingRecording["backup"] & object } : {}),
 							state: "recording",
 							startedAt: Date.now(),
 							endedAt: null,

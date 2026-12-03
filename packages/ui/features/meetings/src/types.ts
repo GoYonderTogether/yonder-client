@@ -1,5 +1,12 @@
 export type MeetingTransportMode = "live" | "record";
 
+export interface BackupRecordingSource {
+	meetingId: string;
+	sourceId: string;
+	clockOffsetMs: number;
+	firstSegmentIndex: number;
+}
+
 export interface MeetingRecording {
 	id: string;
 	ownerId: string;
@@ -7,6 +14,7 @@ export interface MeetingRecording {
 	conversationId?: string | null;
 	separateSpeakers?: boolean;
 	transportMode?: MeetingTransportMode;
+	backup?: BackupRecordingSource;
 	state: "recording" | "ended" | "interrupted";
 	startedAt: number;
 	endedAt: number | null;
@@ -47,6 +55,7 @@ export interface MeetingRecorderController {
 		conversationId?: string,
 		separateSpeakers?: boolean,
 		transportMode?: MeetingTransportMode,
+		backup?: BackupRecordingSource,
 	): Promise<void>;
 	stop(recordingId: string): Promise<boolean>;
 	pause?(recordingId: string): Promise<void>;

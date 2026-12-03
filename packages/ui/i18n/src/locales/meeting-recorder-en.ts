@@ -109,6 +109,8 @@ export const meetingRecorderEn = {
 	sourceViewer: "{{device}} watching and chatting",
 	alsoRecordHere: "Also record here",
 	backupSavedOnDevice: "Backup audio remains saved on this device. Some audio could not be uploaded.",
+	backupEndTitle: "End capture on this device",
+	backupEndBody: "The other recording devices can continue.",
 	sendToBot: "Send to Bot",
 	sentToBot: "Sent to Bot",
 	chatOnTimeline: "Message from the chat",

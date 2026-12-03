@@ -475,7 +475,7 @@ export function AppFrame() {
 							{composer}
 						</BotPresetOverlay>
 						<UpdateTopNotice
-							recording={Boolean(meeting.active || meeting.shortVoiceActive)}
+							recording={Boolean(meeting.recorder.state.activeId || meeting.shortVoiceActive)}
 							shortVoice={meeting.shortVoiceActive}
 							busy={() => !meeting.recorder.ready || meeting.recorder.busy || draft.sending || isDirty()}
 							persist={draft.preserveBeforeReload}

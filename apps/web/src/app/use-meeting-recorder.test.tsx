@@ -37,6 +37,7 @@ vi.mock("./use-meeting-live.ts", () => ({
 	useMeetingLive: () => ({ caption: null, offline: false, meetingId: null }),
 }));
 vi.mock("./use-meeting-upload.ts", () => ({ useMeetingUpload: () => {} }));
+vi.mock("./use-meeting-backup.ts", () => ({ useMeetingBackup: () => ({}) }));
 afterEach(() => {
 	vi.clearAllMocks();
 	supported.value = true;

@@ -88,6 +88,7 @@ async fn start<R: Runtime>(
     conversation_id: Option<String>,
     separate_speakers: Option<bool>,
     transport_mode: Option<String>,
+    backup: Option<model::BackupSource>,
 ) -> Result<RecorderState, String> {
     main_window(&window)?;
     let separate_speakers = separate_speakers.unwrap_or_default();
@@ -97,6 +98,13 @@ async fn start<R: Runtime>(
         || (transport_mode.is_some() && conversation_id.is_none())
     {
         return Err("meeting_invalid_transport".into());
+    }
+    if let Some(backup) = &backup {
+        if transport_mode.as_deref() != Some("record") {
+            return Err("meeting_invalid_transport".into());
+        }
+        model::valid_key(&backup.meeting_id)?;
+        model::valid_key(&backup.source_id)?;
     }
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {
@@ -111,7 +119,8 @@ async fn start<R: Runtime>(
                 "title": title,
                 "conversationId": conversation_id,
                 "separateSpeakers": separate_speakers,
-                "transportMode": transport_mode
+                "transportMode": transport_mode,
+                "backup": backup
             }),
         );
     }
@@ -125,6 +134,7 @@ async fn start<R: Runtime>(
                 conversation_id,
                 separate_speakers,
                 transport_mode,
+                backup,
             )?;
         lifecycle::sync_tray(&app, true);
         Ok(state)

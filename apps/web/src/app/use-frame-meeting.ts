@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { isTauri } from "../lib/keychain.ts";
 import { isDesktopExperience } from "../lib/platform.ts";
 import { useAppNotice } from "./app-notice.tsx";
+import { useMeetingBackup } from "./use-meeting-backup.ts";
 import { useMeetingLive } from "./use-meeting-live.ts";
 import { useMeetingRecorder } from "./use-meeting-recorder.ts";
 import { useMeetingUpload } from "./use-meeting-upload.ts";
@@ -18,8 +19,10 @@ export function useFrameMeeting(ownerId: string | null) {
 	useMeetingUpload(ownerId, recorder);
 	const live = useMeetingLive(ownerId, recorder);
 	const [shortVoiceActive, setShortVoiceActive] = useState(false);
-	const active = recorder.state.recordings.find((recording) => recording.id === recorder.state.activeId);
-	const interrupted = resumableMeeting(recorder.state.recordings, Date.now());
+	const backup = useMeetingBackup(ownerId, recorder, shortVoiceActive);
+	const primaryRecordings = recorder.state.recordings.filter((recording) => !recording.backup);
+	const active = primaryRecordings.find((recording) => recording.id === recorder.state.activeId);
+	const interrupted = resumableMeeting(primaryRecordings, Date.now());
 	const desktop = isTauri() && isDesktopExperience();
 	const previous = useRef<{ ownerId: string | null; recordingId: string | null; paused: boolean }>(null);
 	const attempted = useRef(new Set<string>());
@@ -34,7 +37,8 @@ export function useFrameMeeting(ownerId: string | null) {
 			return;
 		}
 		if (last?.ownerId !== ownerId || !last.recordingId || last.recordingId === activeId) return;
-		if (recordings.find((recording) => recording.id === last.recordingId)?.state !== "interrupted") return;
+		const stopped = recordings.find((recording) => recording.id === last.recordingId);
+		if (stopped?.state !== "interrupted" || stopped.backup) return;
 		notify({ key: `meeting:${last.recordingId}:interrupted`, text: t("meetingRecorder.interrupted"), tone: "warning" });
 		// Unexpected interruptions can only recover a live desktop capture observed under this owner.
 		if (!desktop || activeId || last.paused || recorder.busy || interrupted?.id !== last.recordingId) return;
@@ -44,7 +48,7 @@ export function useFrameMeeting(ownerId: string | null) {
 	}, [desktop, interrupted, ownerId, recorder, notify, t]);
 
 	function start(target: Conversation | undefined) {
-		if (recorder.busy || active || interrupted) return;
+		if (recorder.busy || recorder.state.activeId || interrupted) return;
 		const reason = shortVoiceActive
 			? "microphoneOccupied"
 			: recorder.ready && !recorder.state.supported
@@ -60,5 +64,5 @@ export function useFrameMeeting(ownerId: string | null) {
 		void recorder.start(t("meetingRecorder.defaultTitle"), target.id, true, "live");
 	}
 
-	return { recorder, live, active, interrupted, shortVoiceActive, setShortVoiceActive, start };
+	return { recorder, live, active, backup, interrupted, shortVoiceActive, setShortVoiceActive, start };
 }

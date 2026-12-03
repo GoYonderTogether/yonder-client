@@ -7,6 +7,13 @@ struct RecordingSegment: Codable {
   var byteLength: Int
 }
 
+struct BackupSource: Codable {
+  let meetingId: String
+  let sourceId: String
+  let clockOffsetMs: Int64
+  let firstSegmentIndex: Int
+}
+
 struct MeetingRecording: Codable {
   var id: String
   var ownerId: String
@@ -14,6 +21,7 @@ struct MeetingRecording: Codable {
   var conversationId: String?
   var separateSpeakers: Bool?
   var transportMode: String?
+  var backup: BackupSource?
   var state: String
   var startedAt: Int64
   var endedAt: Int64?
@@ -31,7 +39,7 @@ struct MeetingRecording: Codable {
   func bytesFor(ms: Int) -> Int { (sampleRate * ms + 999) / 1000 * 2 }
 
   enum CodingKeys: String, CodingKey {
-    case id, ownerId, title, conversationId, separateSpeakers, transportMode, state, startedAt, endedAt, durationMs, savedDurationMs, sampleRate, channels, segments, error
+    case id, ownerId, title, conversationId, separateSpeakers, transportMode, backup, state, startedAt, endedAt, durationMs, savedDurationMs, sampleRate, channels, segments, error
   }
   func encode(to encoder: Encoder) throws {
     var values = encoder.container(keyedBy: CodingKeys.self)
@@ -40,6 +48,7 @@ struct MeetingRecording: Codable {
     try values.encodeIfPresent(conversationId, forKey: .conversationId)
     try values.encodeIfPresent(separateSpeakers, forKey: .separateSpeakers)
     try values.encodeIfPresent(transportMode, forKey: .transportMode)
+    try values.encodeIfPresent(backup, forKey: .backup)
     try values.encode(startedAt, forKey: .startedAt); try values.encode(endedAt, forKey: .endedAt)
     try values.encode(durationMs, forKey: .durationMs); try values.encode(savedDurationMs, forKey: .savedDurationMs)
     try values.encode(sampleRate, forKey: .sampleRate); try values.encode(channels, forKey: .channels)
@@ -70,9 +79,9 @@ final class RecordingStore {
     return base.appendingPathComponent(id, isDirectory: true)
   }
 
-  func create(owner: String, title: String, rate: Int, conversationId: String? = nil, separateSpeakers: Bool = false, transportMode: String? = nil) throws -> MeetingRecording {
+  func create(owner: String, title: String, rate: Int, conversationId: String? = nil, separateSpeakers: Bool = false, transportMode: String? = nil, backup: BackupSource? = nil) throws -> MeetingRecording {
     let record = MeetingRecording(id: UUID().uuidString.lowercased(), ownerId: owner,
-      title: String(title.prefix(200)), conversationId: conversationId, separateSpeakers: separateSpeakers ? true : nil, transportMode: transportMode,
+      title: String(title.prefix(200)), conversationId: conversationId, separateSpeakers: separateSpeakers ? true : nil, transportMode: transportMode, backup: backup,
       state: "recording", startedAt: Self.now, endedAt: nil,
       durationMs: 0, savedDurationMs: 0, sampleRate: rate, channels: 1, segments: [], error: nil)
     var privateAttributes: [FileAttributeKey: Any] = [.posixPermissions: 0o700]

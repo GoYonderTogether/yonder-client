@@ -9,10 +9,11 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import org.json.JSONObject
 import kotlin.concurrent.thread
 
 class MeetingRecorderService : Service() {
-    internal data class StartArguments(val ownerId: String, val title: String, val conversationId: String?, val separateSpeakers: Boolean = false, val resumeId: String? = null, val transportMode: String? = null, val inputId: String? = null)
+    internal data class StartArguments(val ownerId: String, val title: String, val conversationId: String?, val separateSpeakers: Boolean = false, val resumeId: String? = null, val transportMode: String? = null, val inputId: String? = null, val backup: JSONObject? = null)
 
     companion object {
         internal var startResult: ((Result<Unit>) -> Unit)? = null
@@ -22,12 +23,20 @@ class MeetingRecorderService : Service() {
         internal fun startArguments(intent: Intent?): StartArguments? {
             if (intent?.action != "start" && intent?.action != "resume") return null
             val owner = intent.getStringExtra("ownerId") ?: return null
+            val backupMeeting = intent.getStringExtra("backupMeetingId")
+            val backup = backupMeeting?.let {
+                val source = intent.getStringExtra("backupSourceId") ?: return null
+                JSONObject().put("meetingId", it).put("sourceId", source)
+                    .put("clockOffsetMs", intent.getLongExtra("backupClockOffsetMs", 0))
+                    .put("firstSegmentIndex", intent.getIntExtra("backupFirstSegmentIndex", 0))
+            }
             return StartArguments(
                 owner, intent.getStringExtra("title") ?: "", intent.getStringExtra("conversationId"),
                 intent.getBooleanExtra("separateSpeakers", false),
                 if (intent.action == "resume") intent.getStringExtra("recordingId") else null,
                 intent.getStringExtra("transportMode"),
-                if (intent.action == "resume") intent.getStringExtra("inputId") else null
+                if (intent.action == "resume") intent.getStringExtra("inputId") else null,
+                backup
             )
         }
     }
@@ -80,7 +89,7 @@ class MeetingRecorderService : Service() {
                 }
             } else {
                 if (arguments.resumeId != null) MeetingRecorderRuntime.resumeInterrupted(this, arguments.ownerId, arguments.resumeId)
-                else MeetingRecorderRuntime.start(this, arguments.ownerId, arguments.title, arguments.conversationId, arguments.separateSpeakers, arguments.transportMode)
+                else MeetingRecorderRuntime.start(this, arguments.ownerId, arguments.title, arguments.conversationId, arguments.separateSpeakers, arguments.transportMode, arguments.backup)
                 callback?.invoke(Result.success(Unit))
             }
         } catch (error: Exception) {

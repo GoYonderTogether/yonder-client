@@ -24,7 +24,7 @@ internal class RecordingStore(private val root: File) {
         return File(folder, id)
     }
 
-    fun create(owner: String, title: String, rate: Int, conversationId: String? = null, separateSpeakers: Boolean = false, transportMode: String? = null): JSONObject {
+    fun create(owner: String, title: String, rate: Int, conversationId: String? = null, separateSpeakers: Boolean = false, transportMode: String? = null, backup: JSONObject? = null): JSONObject {
         val id = UUID.randomUUID().toString()
         check(directory(owner, id).mkdirs())
         syncDirectory(root)
@@ -34,6 +34,7 @@ internal class RecordingStore(private val root: File) {
             put("conversationId", conversationId)
             if (separateSpeakers) put("separateSpeakers", true)
             if (transportMode != null) put("transportMode", transportMode)
+            if (backup != null) put("backup", backup)
             put("state", "recording"); put("startedAt", System.currentTimeMillis())
             put("endedAt", JSONObject.NULL); put("durationMs", 0); put("savedDurationMs", 0)
             put("sampleRate", rate); put("channels", 1); put("segments", JSONArray())

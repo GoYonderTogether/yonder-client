@@ -126,7 +126,7 @@ function useRecordingSystemStatus(
 	const elapsedMs = active?.durationMs;
 	const paused = Boolean(recorder.state.paused);
 	const running = Boolean(activeId) && !paused;
-	const canPause = Boolean(recorder.state.pauseSupported);
+	const canPause = Boolean(recorder.state.pauseSupported && !active?.backup);
 
 	// One effect owns the title. It restores the page's own title on pause, end, or unmount.
 	useEffect(() => {

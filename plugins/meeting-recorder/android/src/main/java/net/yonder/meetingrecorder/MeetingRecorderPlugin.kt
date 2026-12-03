@@ -18,12 +18,21 @@ import app.tauri.plugin.Plugin
 import kotlin.concurrent.thread
 
 @InvokeArg
+class BackupArgs {
+    var meetingId: String = ""
+    var sourceId: String = ""
+    var clockOffsetMs: Long = 0
+    var firstSegmentIndex: Int = 0
+}
+
+@InvokeArg
 class MeetingArgs {
     var ownerId: String? = null
     var title: String = ""
     var conversationId: String? = null
     var separateSpeakers: Boolean = false
     var transportMode: String? = null
+    var backup: BackupArgs? = null
     var recordingId: String = ""
     var inputId: String = ""
     var segmentIndex: Int = -1
@@ -119,6 +128,12 @@ class MeetingRecorderPlugin(private val activity: Activity) : Plugin(activity) {
                 .putExtra("ownerId", owner).putExtra("title", args.title).putExtra("conversationId", args.conversationId)
                 .putExtra("separateSpeakers", args.separateSpeakers)
                 .putExtra("transportMode", args.transportMode)
+            args.backup?.let { backup ->
+                intent.putExtra("backupMeetingId", backup.meetingId)
+                    .putExtra("backupSourceId", backup.sourceId)
+                    .putExtra("backupClockOffsetMs", backup.clockOffsetMs)
+                    .putExtra("backupFirstSegmentIndex", backup.firstSegmentIndex)
+            }
             if (Build.VERSION.SDK_INT >= 26) activity.startForegroundService(intent) else activity.startService(intent)
         } catch (error: Exception) {
             MeetingRecorderService.startResult = null

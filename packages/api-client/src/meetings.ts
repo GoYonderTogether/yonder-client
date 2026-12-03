@@ -64,8 +64,11 @@ export function meetingEndpoints(client: ApiClient) {
 		startLiveMeeting(body: StartLiveMeetingRequest, signal: AbortSignal): Promise<LiveMeetingProgress> {
 			return client.request("/v1/meetings/live", { body, signal, idempotencyKey: body.clientRecordingId });
 		},
-		liveMeeting(id: string, signal: AbortSignal): Promise<LiveMeetingProgress> {
-			return client.request(`/v1/meetings/${encodeURIComponent(id)}/live`, { signal });
+		liveMeeting(id: string, signal: AbortSignal, sourceId?: string): Promise<LiveMeetingProgress> {
+			return client.request(
+				`/v1/meetings/${encodeURIComponent(id)}/live${sourceId === undefined ? "" : `?source=${encodeURIComponent(sourceId)}`}`,
+				{ signal },
+			);
 		},
 		checkpointLiveMeeting(
 			id: string,
@@ -83,8 +86,10 @@ export function meetingEndpoints(client: ApiClient) {
 			index: number,
 			bytes: Blob,
 			signal: AbortSignal,
+			backup?: { sourceId: string; capturedAtMs: number },
 		): Promise<LiveMeetingProgress> {
-			return client.request(`/v1/meetings/${encodeURIComponent(id)}/live/segments/${index}`, {
+			const source = backup ? `?source=${encodeURIComponent(backup.sourceId)}&capturedAtMs=${backup.capturedAtMs}` : "";
+			return client.request(`/v1/meetings/${encodeURIComponent(id)}/live/segments/${index}${source}`, {
 				raw: { bytes, contentType: "audio/wav" },
 				signal,
 			});
@@ -95,9 +100,11 @@ export function meetingEndpoints(client: ApiClient) {
 			elapsedMs: number,
 			image: Blob,
 			signal: AbortSignal,
+			sourceId?: string,
 		): Promise<unknown> {
+			const source = sourceId === undefined ? "" : `&source=${encodeURIComponent(sourceId)}`;
 			return client.request(
-				`/v1/meetings/${encodeURIComponent(id)}/live/photos/${encodeURIComponent(photoId)}?elapsedMs=${elapsedMs}`,
+				`/v1/meetings/${encodeURIComponent(id)}/live/photos/${encodeURIComponent(photoId)}?elapsedMs=${elapsedMs}${source}`,
 				{
 					raw: { bytes: image, contentType: "image/jpeg" },
 					signal,
