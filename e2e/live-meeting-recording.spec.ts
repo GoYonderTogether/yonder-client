@@ -44,7 +44,6 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 	let acceptedButLost = false;
 	let firstRequestRejected = false;
 	let releaseTranscript = false;
-	let previewEnabled = true;
 	let finalizations = 0;
 	let finalResponse: MeetingRecord | null = null;
 	const finalization = Promise.withResolvers<void>();
@@ -64,7 +63,7 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 			captureState: "recording",
 			lastClientSeenAt: Date.now(),
 			recording: finalResponse === null,
-			previewEnabled,
+			previewEnabled: true,
 		};
 	}
 	await page.route("**/v1/meetings/**", async (route) => {
@@ -81,7 +80,7 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 		}
 		if (url.pathname.endsWith("/cursor")) {
 			const input = request.postDataJSON();
-			if (typeof input.previewEnabled === "boolean") previewEnabled = input.previewEnabled;
+			expect(input.previewEnabled ?? true).toBe(true);
 		}
 		const segment = /\/segments\/(\d+)$/.exec(url.pathname);
 		if (segment) {
@@ -172,16 +171,10 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 	releaseTranscript = true;
 	await expect(recorder.getByRole("button", { name: "暂停录音" })).toHaveCount(0);
 	await expect(recorder.getByText(caption)).toBeVisible({ timeout: 20_000 });
-	const preview = recorder.getByRole("button", { name: "实时转写" });
-	await expect(preview).toHaveAttribute("aria-pressed", "true");
+	await expect(recorder.locator("footer").getByRole("button", { name: "实时转写", exact: true })).toHaveCount(0);
 	await page.screenshot({ path: info.outputPath("01-live-default.png"), animations: "disabled", scale: "css" });
-	await preview.click();
-	await expect(preview).toHaveAttribute("aria-pressed", "false");
-	await expect.poll(() => previewEnabled).toBe(false);
-	await expect(recorder.getByText(caption)).toBeVisible();
 	const beforeExtraAudio = recorded.size;
 	await expect.poll(() => recorded.size).toBeGreaterThan(beforeExtraAudio);
-	await page.screenshot({ path: info.outputPath("01-live.png"), animations: "disabled", scale: "css" });
 
 	offline = true;
 	await page.evaluate(() => {

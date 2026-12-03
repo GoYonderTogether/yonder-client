@@ -43,6 +43,7 @@ test("opens the recording sidebar menus with a pointer and saves two local scree
 		});
 	}, displays);
 	const meetingId = "screen-recording-fixture";
+	const caption = "现在记录这两路屏幕的画面。";
 	const clips: MeetingLiveClip[] = [];
 	const uploads = new Map<string, number>();
 	const calls: string[] = [];
@@ -63,6 +64,8 @@ test("opens the recording sidebar menus with a pointer and saves two local scree
 		const url = new URL(request.url());
 		if (url.pathname === "/v1/meetings/live") {
 			const body = request.postDataJSON();
+			expect(body.transportMode).toBe("live");
+			expect(body.previewEnabled ?? true).toBe(true);
 			clientRecordingId = body.clientRecordingId;
 			startedAtMs = body.startedAt;
 			liveStarted.resolve();
@@ -140,11 +143,12 @@ test("opens the recording sidebar menus with a pointer and saves two local scree
 				meetingId,
 				nextSegmentIndex: audioParts,
 				committedThroughSegmentIndex: audioParts - 1,
-				transcript: "",
+				transcript: audioParts > 0 ? caption : "",
 				captureState: "recording",
 				lastClientSeenAt: Date.now(),
 				errorCode: null,
 				recording: true,
+				previewEnabled: true,
 			},
 		});
 	});
@@ -198,6 +202,8 @@ test("opens the recording sidebar menus with a pointer and saves two local scree
 		videos.evaluateAll((elements) => Math.min(...elements.map((video) => (video as HTMLVideoElement).currentTime)));
 	const start = await playback();
 	await expect.poll(playback).toBeGreaterThan(start + 0.5);
+	await expect(panel.getByRole("log").getByText(caption, { exact: true })).toBeVisible();
+	await expect(footer.getByRole("button", { name: "实时转写", exact: true })).toHaveCount(0);
 	await page.screenshot({ path: info.outputPath("two-local-screens.png"), animations: "disabled", scale: "css" });
 	await screen.click();
 	await menu.getByRole("menuitem", { name: `停止录屏 · ${displays[0]}`, exact: true }).click();

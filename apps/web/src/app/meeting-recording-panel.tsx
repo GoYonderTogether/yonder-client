@@ -1,16 +1,7 @@
 import { recordingDuration } from "@yonder/feature-meetings";
 import type { MeetingLiveSource } from "@yonder/protocol";
 import { Banner } from "@yonder/ui-components";
-import {
-	Captions,
-	CaptionsOff,
-	MessageSquare,
-	Mic,
-	MonitorSmartphone,
-	NotebookPen,
-	Square,
-	TriangleAlert,
-} from "lucide-react";
+import { MessageSquare, Mic, MonitorSmartphone, NotebookPen, Square, TriangleAlert } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MeetingPhoto } from "../lib/meeting-photos.ts";
@@ -46,8 +37,6 @@ export function MeetingRecordingPanel({
 	deviceLeftName,
 	onEndRequest,
 	onLocalMediaFinish,
-	previewEnabled,
-	onPreviewChange,
 	onPhoto,
 	onClip,
 	onRecordHere,
@@ -83,8 +72,6 @@ export function MeetingRecordingPanel({
 	onEndRequest: () => void;
 	/** The confirmed end saves local screen clips before the recording is sealed. */
 	onLocalMediaFinish?: ((finish: (() => Promise<void>) | null) => void) | undefined;
-	previewEnabled?: boolean | undefined;
-	onPreviewChange?: ((enabled: boolean) => void) | undefined;
 	onPhoto: (image: Promise<Blob>, elapsedMs: number) => Promise<void>;
 	/** A recording's explicit local screen clip. */
 	onClip?:
@@ -290,21 +277,6 @@ export function MeetingRecordingPanel({
 								<Mic size={18} aria-hidden="true" />
 							</span>
 						) : null)}
-					{previewEnabled !== undefined && onPreviewChange ? (
-						<button
-							type="button"
-							className="meeting-recording-button meeting-recording-tool"
-							aria-label={t("meetingRecorder.liveTitle")}
-							aria-pressed={previewEnabled}
-							onClick={() => onPreviewChange(!previewEnabled)}
-						>
-							{previewEnabled ? (
-								<Captions size={18} aria-hidden="true" />
-							) : (
-								<CaptionsOff size={18} aria-hidden="true" />
-							)}
-						</button>
-					) : null}
 					{cameraControl}
 					{screenControl}
 					{snapshotControl}

@@ -89,11 +89,6 @@ for (const mobile of [false, true]) {
 			const dialog = page.locator("[data-recording-panel]");
 			await expect(dialog).toBeVisible();
 			await expect(dialog.getByText("会议媒体剩余 6 GiB / 7 GiB", { exact: true })).toHaveCount(0);
-			await expect(dialog.getByRole("button", { name: "实时转写", exact: true })).toHaveAttribute(
-				"aria-pressed",
-				"true",
-				{ timeout: 12_000 },
-			);
 			await expect(dialog.getByRole("textbox")).toHaveCount(0);
 			await expect(dialog.locator("header").getByText("正在录音", { exact: true })).toBeVisible();
 			await expect(dialog.locator(".meeting-recording-dot")).toHaveCount(0);
@@ -119,6 +114,7 @@ for (const mobile of [false, true]) {
 			await expect(deviceList).toHaveCount(0);
 			const log = dialog.getByRole("log");
 			await expect(log.locator("p")).toHaveText(speech);
+			await expect(dialog.locator("footer").getByRole("button", { name: "实时转写", exact: true })).toHaveCount(0);
 			await expect(log.locator("time")).toHaveText(["[00:00]", "[00:03]"]);
 			await expect(log.getByText("说话人 1", { exact: true })).toHaveCount(1);
 			await expect(log).not.toContainText(/说话人归属待确认|归属待确认：/);

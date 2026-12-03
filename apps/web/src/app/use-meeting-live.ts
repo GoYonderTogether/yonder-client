@@ -48,12 +48,11 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 	owner.current = ownerId;
 	const latest = useRef(recorder);
 	latest.current = recorder;
-	const previewChoices = useRef(new Map<string, boolean>());
 	const previewClosing = useRef(new Map<string, Promise<unknown>>()).current;
 	function chosenPreview(id: string, recordingId: string) {
-		const key = previewKey(id, recordingId);
-		const stored = storage.get(key);
-		return previewChoices.current.get(key) ?? (stored === null ? undefined : stored === "1");
+		// An older recording can still carry a saved choice when it resumes.
+		const stored = storage.get(previewKey(id, recordingId));
+		return stored === null ? undefined : stored === "1";
 	}
 	const interruptions = useRef(new Map<string, { endedAt: number; acknowledged: boolean }>());
 	const interruptionOwner = useRef(ownerId);
@@ -247,9 +246,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 					if (done) {
 						uploadState("submitted");
 						storage.set(submittedKey(recording.id), "1");
-						const preference = previewKey(id, recording.id);
-						previewChoices.current.delete(preference);
-						storage.remove(preference);
+						storage.remove(previewKey(id, recording.id));
 						ids.delete(recording.id);
 						retry.delete(recording.id);
 						interruptions.current.delete(recording.id);
@@ -343,16 +340,5 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 						segmentIndex: live.caption?.segmentIndex ?? -1,
 					}
 				: live.caption,
-		setPreviewEnabled(enabled: boolean) {
-			if (!ownerId || !active || active.status.previewEnabled === undefined) return;
-			const key = previewKey(ownerId, active.recordingId);
-			previewChoices.current.set(key, enabled);
-			storage.set(key, enabled ? "1" : "0");
-			setSnapshot((previous) =>
-				previous?.recordingId === active.recordingId && previous.ownerId === ownerId
-					? { ...previous, status: { ...previous.status, previewEnabled: enabled } }
-					: previous,
-			);
-		},
 	};
 }

@@ -42,7 +42,6 @@ interface LiveMeetingView {
 	asrErrorCode?: string | null;
 	syncFailed?: boolean;
 	previewEnabled?: boolean | undefined;
-	setPreviewEnabled?: (enabled: boolean) => void;
 }
 const NO_PHOTOS: MeetingPhoto[] = [];
 
@@ -404,8 +403,6 @@ export function useMeetingRecordingSurface(
 				sources={ownerScene?.sources ?? []}
 				currentSourceId={primarySource?.id}
 				busy={recorder.busy}
-				previewEnabled={live?.previewEnabled}
-				onPreviewChange={live?.setPreviewEnabled}
 				transcript={transcript}
 				photos={photos}
 				items={items}
