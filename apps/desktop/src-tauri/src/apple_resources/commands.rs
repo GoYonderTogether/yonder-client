@@ -120,7 +120,10 @@ async fn execute_source(
     }
     if source == Source::AppleAlarms {
         #[cfg(target_os = "ios")]
-        return super::alarms::list(args).await;
+        return match operation {
+            Operation::ClockRead(name) => super::alarms::read(Some(name), args).await,
+            _ => super::alarms::read(None, args).await,
+        };
         #[cfg(not(target_os = "ios"))]
         return Err("unsupported_file".into());
     }

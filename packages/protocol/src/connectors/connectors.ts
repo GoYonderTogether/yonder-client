@@ -188,6 +188,8 @@ export type ConnectorOperation =
 export interface ConnectorCommandArgs {
 	/** One-time AlarmKit alarm time, Unix milliseconds. */
 	atMs?: number;
+	/** Initial duration of an AlarmKit countdown, in seconds. */
+	durationSeconds?: number;
 	/** Title shown on the Yonder alarm and the native confirmation. */
 	title?: string;
 	/** `search`: a file-name substring. `grep`: a regular expression (Rust `regex` syntax). Apple calendar: an event search term. */

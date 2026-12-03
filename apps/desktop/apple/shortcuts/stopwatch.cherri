@@ -1,0 +1,13 @@
+#define name Yonder Clock Stopwatch
+#include 'actions/calendar'
+
+menu "时钟秒表" {
+    item "开始或继续":
+        startStopwatch()
+    item "记录一圈":
+        lapStopwatch()
+    item "停止":
+        stopStopwatch()
+    item "复位":
+        resetStopwatch()
+}

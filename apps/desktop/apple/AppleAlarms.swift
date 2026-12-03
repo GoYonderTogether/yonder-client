@@ -19,7 +19,7 @@ private final class Confirmation {
 }
 
 @MainActor
-private func confirm(title: String, message: String) async -> Bool {
+func confirm(title: String, message: String) async -> Bool {
     await withCheckedContinuation { continuation in
         let context = Unmanaged.passRetained(Confirmation(continuation)).toOpaque()
         title.withCString { heading in
@@ -34,7 +34,7 @@ private func confirm(title: String, message: String) async -> Bool {
 }
 
 @available(iOS 26.0, *)
-private struct YonderAlarmMetadata: AlarmMetadata {}
+struct YonderAlarmMetadata: AlarmMetadata {}
 
 @available(iOS 26.0, *)
 private func permission(_ state: AlarmManager.AuthorizationState) -> Int32 {
@@ -66,7 +66,7 @@ func yonderAlarmRequest(_ context: UnsafeMutableRawPointer?, _ reply: Permission
     }
 }
 
-private func result(_ value: Any, context: UnsafeMutableRawPointer?, reply: AlarmReply) {
+func result(_ value: Any, context: UnsafeMutableRawPointer?, reply: AlarmReply) {
     guard let bytes = try? JSONSerialization.data(withJSONObject: value) else {
         reply(context, 4, nil, 0)
         return
@@ -117,7 +117,7 @@ func yonderAlarmList(
 }
 
 @available(iOS 26.0, *)
-private func alarmPresentation(title: String, chinese: Bool) -> AlarmPresentation {
+func alarmPresentation(title: String, chinese: Bool) -> AlarmPresentation {
     let resource = LocalizedStringResource(stringLiteral: title)
     if #available(iOS 26.1, *) {
         return AlarmPresentation(alert: .init(title: resource))
@@ -141,7 +141,10 @@ func yonderAlarmWrite(
     }
     Task { @MainActor in
         let manager = AlarmManager.shared
-        guard manager.authorizationState == .authorized else { reply(context, 1, nil, 0); return }
+        // The stopwatch persists its own state and does not call AlarmKit. Rust still requires the Yonder grant.
+        guard name.hasPrefix("apple_stopwatch_") || manager.authorizationState == .authorized else {
+            reply(context, 1, nil, 0); return
+        }
         guard allowed(context) else { reply(context, 9, nil, 0); return }
         let key = scopeKey(owner)
         let chinese = Locale.preferredLanguages.first?.hasPrefix("zh") == true
@@ -199,7 +202,8 @@ func yonderAlarmWrite(
                 UserDefaults.standard.set(titles, forKey: key)
                 result(["id": id.uuidString.lowercased(), "cancelled": true], context: context, reply: reply)
             default:
-                reply(context, 4, nil, 0)
+                try await writeClock(name, args: args, owner: owner, manager: manager, chinese: chinese,
+                                     context: context, allowed: allowed, reply: reply)
             }
         } catch {
             reply(context, 4, nil, 0)

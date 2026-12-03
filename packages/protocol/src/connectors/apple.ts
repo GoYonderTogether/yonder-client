@@ -6,7 +6,24 @@
 
 import type { Attachment } from "../chat/chat.ts";
 
+/** Device readiness version that supports Yonder countdown timers and stopwatch. */
+export const APPLE_CLOCK_TOOLS_VERSION = 13;
+
+export type AppleStopwatchOperation =
+	| "apple_stopwatch_read"
+	| "apple_stopwatch_start"
+	| "apple_stopwatch_pause"
+	| "apple_stopwatch_resume"
+	| "apple_stopwatch_lap"
+	| "apple_stopwatch_reset";
+
 export type AppleConnectorOperation =
+	| AppleStopwatchOperation
+	| "apple_timers_list"
+	| "apple_timers_create"
+	| "apple_timers_pause"
+	| "apple_timers_resume"
+	| "apple_timers_cancel"
 	| "apple_alarms_list"
 	| "apple_alarms_create"
 	| "apple_alarms_cancel"
@@ -92,7 +109,26 @@ export interface AppleAlarmSummary {
 	state: "scheduled" | "countdown" | "paused" | "alerting";
 }
 
+export interface AppleTimerSummary {
+	id: string;
+	title: string;
+	durationSeconds: number;
+	state: "countdown" | "paused" | "alerting";
+	remainingMs: number;
+	endsAtMs?: number;
+}
+
+export interface AppleStopwatchSnapshot {
+	state: "idle" | "running" | "paused";
+	elapsedMs: number;
+	laps: { elapsedMs: number; lapMs: number }[];
+}
+
 export type AppleConnectorResult =
+	| { kind: "apple_timers_list"; timers: AppleTimerSummary[]; more: boolean }
+	| ({ kind: "apple_timers_create" | "apple_timers_pause" | "apple_timers_resume" } & AppleTimerSummary)
+	| { kind: "apple_timers_cancel"; id: string; cancelled: true }
+	| ({ kind: AppleStopwatchOperation } & AppleStopwatchSnapshot)
 	| { kind: "apple_alarms_list"; alarms: AppleAlarmSummary[]; more: boolean }
 	| ({ kind: "apple_alarms_create" } & AppleAlarmSummary)
 	| { kind: "apple_alarms_cancel"; id: string; cancelled: true }

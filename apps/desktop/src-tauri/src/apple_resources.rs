@@ -29,6 +29,8 @@ use source::{can_read, can_read_granted, permission_status, Source};
  * read as the first version. 3 added `apple_photos_image`; 4 carries PCM packet identity and length.
  */
 const TOOLS_VERSION: u64 = 4;
+// Keep this aligned with APPLE_CLOCK_TOOLS_VERSION in the connector protocol.
+const CLOCK_TOOLS_VERSION: u64 = 13;
 
 #[derive(Default)]
 struct AppleResources {
@@ -66,7 +68,17 @@ impl AppleResources {
             .collect();
         let current = ready
             .iter()
-            .map(|grant| json!({"id": grant.connection_id, "revision": grant.revision, "toolsVersion": TOOLS_VERSION}))
+            .map(|grant| {
+                let tools_version = if cfg!(target_os = "ios")
+                    && [Source::AppleAlarms.id(), Source::AppleAlarmsWrite.id()]
+                        .contains(&grant.connector_id.as_str())
+                {
+                    CLOCK_TOOLS_VERSION
+                } else {
+                    TOOLS_VERSION
+                };
+                json!({"id": grant.connection_id, "revision": grant.revision, "toolsVersion": tools_version})
+            })
             .collect();
         let allowed = ready
             .iter()

@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>NSAlarmKitUsageDescription</key>
-    <string>Yonder schedules alarms you approve on this device. Yonder 只在本机设置你确认的闹钟。</string>
+    <string>Yonder schedules alerts for the alarms and timers you approve on this device. Yonder 只为你在这台设备上确认的闹钟和倒计时设置提醒。</string>
     <key>NSCameraUsageDescription</key>
     <string>Scan QR codes or take photos in chats and recordings / 扫描二维码，或在聊天和录音中拍照</string>
     <key>NSLocationWhenInUseUsageDescription</key>

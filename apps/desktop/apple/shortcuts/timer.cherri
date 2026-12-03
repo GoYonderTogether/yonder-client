@@ -1,0 +1,5 @@
+#define name Yonder Clock Timer
+#include 'actions/calendar'
+
+const minutes = prompt("时钟计时器分钟数", "Number", "5", false)
+startTimer(qty(minutes, "min"))

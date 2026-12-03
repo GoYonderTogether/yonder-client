@@ -1,8 +1,14 @@
 use std::{env, path::PathBuf, process::Command};
 
 pub fn build() {
-    const BRIDGE: &str = "../apple/AppleAlarms.swift";
-    println!("cargo:rerun-if-changed={BRIDGE}");
+    const SOURCES: [&str; 3] = [
+        "../apple/AppleAlarms.swift",
+        "../apple/AppleClock.swift",
+        "../apple/AppleClockState.swift",
+    ];
+    for source in SOURCES {
+        println!("cargo:rerun-if-changed={source}");
+    }
     println!("cargo:rerun-if-changed=../apple/AlarmKitConfirm.mm");
     println!("cargo:rerun-if-changed=../apple/AppleWriteConfirm.h");
     println!("cargo:rerun-if-env-changed=IPHONEOS_DEPLOYMENT_TARGET");
@@ -33,6 +39,7 @@ pub fn build() {
             "swiftc",
             "-emit-object",
             "-parse-as-library",
+            "-whole-module-optimization",
             "-module-name",
             "YonderAlarmKit",
             "-sdk",
@@ -40,7 +47,7 @@ pub fn build() {
             "-target",
         ])
         .arg(format!("{arch}-apple-ios{deployment}{suffix}"))
-        .arg(BRIDGE)
+        .args(SOURCES)
         .arg("-o")
         .arg(&object)
         .status()

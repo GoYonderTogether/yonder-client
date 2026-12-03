@@ -142,7 +142,11 @@ export type {
 	AppleConnectorResult,
 	AppleNoteAttachment,
 	AppleSourceIdentity,
+	AppleStopwatchOperation,
+	AppleStopwatchSnapshot,
+	AppleTimerSummary,
 } from "./connectors/apple.ts";
+export { APPLE_CLOCK_TOOLS_VERSION } from "./connectors/apple.ts";
 export type {
 	BrowserActAction,
 	BrowserAdditionalOperation,

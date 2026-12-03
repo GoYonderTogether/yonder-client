@@ -74,7 +74,7 @@ export const revokeAppleResourceGrant = (context: AppleResourceContext, connecti
 	invokeAppleResource<void>("revoke", { context, connectionId });
 
 export const readyAppleResourceGrants = (context: AppleResourceContext, connections: readonly Revision[]) =>
-	invokeAppleResource<Revision[]>("ready", { context, connections });
+	invokeAppleResource<(Revision & { toolsVersion?: number })[]>("ready", { context, connections });
 
 export const executeAppleResource = (
 	context: AppleResourceContext,

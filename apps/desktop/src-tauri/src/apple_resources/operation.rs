@@ -6,6 +6,7 @@ pub(super) enum Operation {
     List,
     Read,
     MusicRead,
+    ClockRead(&'static str),
     Image,
     Attachment,
     Transcribe,
@@ -22,6 +23,25 @@ pub(super) fn operation_kind(source: Source, operation: &str) -> Result<Operatio
     use Source::*;
     match (source, operation) {
         (AppleAlarms, "apple_alarms_list") => Ok(Operation::List),
+        (AppleAlarms, "apple_timers_list") => Ok(Operation::ClockRead("apple_timers_list")),
+        (AppleAlarms, "apple_stopwatch_read") => Ok(Operation::ClockRead("apple_stopwatch_read")),
+        (AppleAlarmsWrite, "apple_timers_create") => Ok(Operation::Write("apple_timers_create")),
+        (AppleAlarmsWrite, "apple_timers_pause") => Ok(Operation::Write("apple_timers_pause")),
+        (AppleAlarmsWrite, "apple_timers_resume") => Ok(Operation::Write("apple_timers_resume")),
+        (AppleAlarmsWrite, "apple_timers_cancel") => Ok(Operation::Write("apple_timers_cancel")),
+        (AppleAlarmsWrite, "apple_stopwatch_start") => {
+            Ok(Operation::Write("apple_stopwatch_start"))
+        }
+        (AppleAlarmsWrite, "apple_stopwatch_pause") => {
+            Ok(Operation::Write("apple_stopwatch_pause"))
+        }
+        (AppleAlarmsWrite, "apple_stopwatch_resume") => {
+            Ok(Operation::Write("apple_stopwatch_resume"))
+        }
+        (AppleAlarmsWrite, "apple_stopwatch_lap") => Ok(Operation::Write("apple_stopwatch_lap")),
+        (AppleAlarmsWrite, "apple_stopwatch_reset") => {
+            Ok(Operation::Write("apple_stopwatch_reset"))
+        }
         (AppleAlarmsWrite, "apple_alarms_create") => Ok(Operation::Write("apple_alarms_create")),
         (AppleAlarmsWrite, "apple_alarms_cancel") => Ok(Operation::Write("apple_alarms_cancel")),
         (AppleCalendar, "apple_calendar_list")

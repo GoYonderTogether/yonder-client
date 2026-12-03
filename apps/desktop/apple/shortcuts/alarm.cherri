@@ -1,0 +1,6 @@
+#define name Yonder Clock Alarm
+#include 'actions/calendar'
+
+const time = prompt("时钟闹钟时间（24 小时制 HH:mm）", "Text", "07:30", false)
+const label = prompt("闹钟名称", "Text", "Yonder", false)
+createAlarm(label, time)
