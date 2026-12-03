@@ -523,7 +523,8 @@ for (const layout of ["desktop", "mobile"] as const) {
 			if (layout === "mobile") await expect(reader.getByRole("radio", { name: "整理稿" })).toBeDisabled();
 			else await reader.getByRole("radio", { name: "原文" }).click();
 			await expect(reader.getByRole("radio", { name: "原文" })).toBeChecked();
-			await expect(reader.getByText(recording.transcript, { exact: true })).toBeVisible();
+			for (const line of recording.transcript.split("\n"))
+				await expect(reader.getByText(line, { exact: true })).toBeVisible();
 			await expect(page.getByRole("link", { name: "打开完整任务" })).toHaveCount(0);
 			if (paneEvidence)
 				await page.screenshot({
