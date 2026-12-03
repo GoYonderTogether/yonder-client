@@ -185,7 +185,9 @@ export function MessageEntry({
 			{message.connectorRequestId ? <ConnectorRequestCard id={message.connectorRequestId} /> : null}
 			{message.cardId ? <AgentCardMessage id={message.cardId} disconnected={disconnected} /> : null}
 			{message.memberCard ? <MemberCardMessage handle={message.memberCard.handle} /> : null}
-			{meeting && onOpenMeeting ? <MeetingMessageCard meeting={meeting} onOpen={onOpenMeeting} /> : null}
+			{meeting && (onOpenMeeting || message.recordingSync) ? (
+				<MeetingMessageCard meeting={meeting} onOpen={onOpenMeeting} self={self} sync={message.recordingSync} />
+			) : null}
 			{message.taskSession && onOpenMeeting && !message.connectorIntake ? (
 				<MeetingMessageCard meeting={message.taskSession} task onOpen={onOpenMeeting} />
 			) : null}

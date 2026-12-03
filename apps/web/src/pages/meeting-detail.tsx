@@ -30,8 +30,8 @@ function MeetingDetail({ id, options }: { id: string; options: MeetingReadingLoc
 	const query = useMeeting(id);
 	const [location, setLocation] = useState(options);
 	const [requested, setRequested] = useState(options);
-	// Opening an already visible meeting from a new citation should land at that citation.
-	if (options?.source && options !== requested) {
+	// An explicit original or citation should open even if this meeting is already visible.
+	if (options && options !== requested) {
 		setRequested(options);
 		setLocation(options);
 	}

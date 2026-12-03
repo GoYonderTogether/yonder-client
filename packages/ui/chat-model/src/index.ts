@@ -79,6 +79,15 @@ export function isConnectorIntakeCard(message: Message): boolean {
 	);
 }
 
+/** A submitted recording entry. Older Bot summaries also link a recording and have a body. */
+export function isRecordingNoteCard(message: Message): boolean {
+	return Boolean(
+		message.meeting &&
+			!message.body?.trim() &&
+			(message.senderKind === "person" || message.clientNonce === `meeting-task:${message.meeting.id}`),
+	);
+}
+
 const hasAgentCard = (message: Message, support: MessageCapabilities) =>
 	support.agentCards && message.senderKind === "bot" && isAgentCardId(message.cardId);
 
@@ -212,7 +221,8 @@ export function groupMessages<T extends Message>(
 			item.type !== "system" &&
 			sender?.type !== "system" &&
 			sender?.senderId === item.senderId &&
-			(!rendering.connectorIntakeOwnerLayout || (!isConnectorIntakeCard(item) && !isConnectorIntakeCard(sender)))
+			(!rendering.connectorIntakeOwnerLayout || (!isConnectorIntakeCard(item) && !isConnectorIntakeCard(sender))) &&
+			(!rendering.recordingNoteOwnerLayout || (!isRecordingNoteCard(item) && !isRecordingNoteCard(sender)))
 		) {
 			run.push(item);
 		} else {

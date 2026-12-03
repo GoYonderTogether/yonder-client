@@ -33,6 +33,8 @@ export type RowRendering = {
 	taskSessions?: boolean | undefined;
 	/** Grouping detail: an import's head card starts a run of its own. */
 	connectorIntakeOwnerLayout?: boolean | undefined;
+	/** Grouping detail: a recording note can use the owner's side even when stored under the Bot. */
+	recordingNoteOwnerLayout?: boolean | undefined;
 };
 
 /** Why a surface draws nothing for this row, or null when it draws something. */

@@ -299,6 +299,10 @@ export interface Message {
 		endedAt?: number;
 		durationMs?: number;
 		photoCount?: number;
+		/** Capture and transcription state. The organized notes run separately. */
+		status?: import("../meetings/meetings.ts").MeetingStatus;
+		/** A bounded excerpt of the final original. The complete transcript stays in the recording. */
+		transcriptPreview?: string;
 	};
 	/**
 	 * Set on a message sent while a recording runs (DESIGN 3.5): its server time places it on that

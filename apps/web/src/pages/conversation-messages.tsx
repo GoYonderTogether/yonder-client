@@ -3,6 +3,7 @@ import {
 	emptyRowReason,
 	groupMessages,
 	isConnectorIntakeCard,
+	isRecordingNoteCard,
 	isSilentFailure,
 	isTwoPartyAgentChat,
 	optionCardState,
@@ -116,9 +117,10 @@ export function ConversationMessages({
 	const rendering = {
 		systemText: (event: NonNullable<CachedMessage["system"]>) => systemEventText(event, t),
 		agentCards: true,
-		recordingNotes: Boolean(actions.onOpenMeeting),
+		recordingNotes: Boolean(actions.onOpenMeeting) || items.some((item) => item.recordingSync),
 		taskSessions: Boolean(actions.onOpenMeeting),
 		connectorIntakeOwnerLayout: true,
+		recordingNoteOwnerLayout: ownedBotChat,
 	};
 	// Keep a recalled message in the same timeline position, outside any sender run.
 	const timeline = visibleItems
@@ -161,6 +163,13 @@ export function ConversationMessages({
 				/>
 			);
 		if (first.type === "system") return <SystemLine key={first.id} message={first} />;
+		if (person && ownedBotChat && isRecordingNoteCard(first)) {
+			return (
+				<MessageRun key={first.id} as="div" self senderId={person.id}>
+					<MessageEntry message={first} self {...actions} personId={person.id} />
+				</MessageRun>
+			);
+		}
 		if (person && isConnectorIntakeCard(first)) {
 			return (
 				<MessageRun key={first.id} as="div" self senderId={first.senderId}>
