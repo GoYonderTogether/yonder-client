@@ -20,7 +20,7 @@ export interface OverlayProps {
 	children: ReactNode;
 	footer?: ReactNode;
 	/** `alert` is a confirmation: 360 wide, as tall as its content, no page header or close control. */
-	size?: "small" | "wide" | "alert";
+	size?: "small" | "wide" | "landscape" | "alert";
 	closeLabel?: string;
 	mobileBackLabel?: string;
 	mobilePresentation?: "page" | "sheet" | "tall-sheet" | "large-sheet";
@@ -52,8 +52,11 @@ export function Overlay({
 	const alert = size === "alert";
 	// A confirmation has no header to leave from, so it is an alert card on every desktop width
 	// and a bottom sheet on a phone; it is never a full page.
-	const centered = alert ? mode !== "mobile" : mode === "wide" || (mode !== "mobile" && mobilePresentation !== "page");
-	const square = desktop && centered && !alert;
+	const landscape = desktop && size === "landscape";
+	const centered = alert
+		? mode !== "mobile"
+		: landscape || mode === "wide" || (mode !== "mobile" && mobilePresentation !== "page");
+	const square = desktop && centered && !alert && !landscape;
 	// A confirmation is never a full page on a phone: without a header it would have no exit.
 	const sheet = !centered && (mobilePresentation !== "page" || alert);
 	const tallSheet = sheet && mobilePresentation === "tall-sheet";
@@ -99,15 +102,17 @@ export function Overlay({
 										"m-auto !flex-none max-h-[var(--dialog-max-height)] overflow-hidden rounded-[var(--radius-xl)] shadow-[var(--shadow-lg)]",
 										alert
 											? "w-[min(var(--dialog-width-alert),90vw)]"
-											: square
-												? cn(
-														"w-[var(--dialog-size)] min-h-[min(var(--dialog-size),var(--dialog-max-height))] [--dialog-size:min(var(--dialog-width),90vw,max(var(--dialog-width-min),var(--dialog-max-height)))]",
-														size === "small" && "[--dialog-width:var(--dialog-width-min)]",
-														size === "wide" && "[--dialog-width:var(--dialog-width-wide)]",
-													)
-												: size === "wide"
-													? "w-[min(880px,90vw)]"
-													: "w-[min(560px,90vw)]",
+											: landscape
+												? "w-[min(var(--dialog-width-wide),90vw)] [--dialog-max-height:min(85dvh,var(--dialog-width),70vw)]"
+												: square
+													? cn(
+															"w-[var(--dialog-size)] min-h-[min(var(--dialog-size),var(--dialog-max-height))] [--dialog-size:min(var(--dialog-width),90vw,max(var(--dialog-width-min),var(--dialog-max-height)))]",
+															size === "small" && "[--dialog-width:var(--dialog-width-min)]",
+															size === "wide" && "[--dialog-width:var(--dialog-width-wide)]",
+														)
+													: size === "wide"
+														? "w-[min(880px,90vw)]"
+														: "w-[min(560px,90vw)]",
 									)
 								: sheet
 									? cn(

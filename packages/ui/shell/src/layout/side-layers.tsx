@@ -25,6 +25,8 @@ export interface SidePage {
 	cover?: boolean;
 	/** On wide desktop layouts, use the whole space beside the list. */
 	fillWorkspace?: boolean;
+	/** Override the desktop title bar for a chat panel or browser preview. */
+	desktopHeader?: "close-only" | "browser";
 	content: ReactNode;
 }
 
@@ -120,19 +122,21 @@ export function SideLayers({ side, mode, desktop }: { side: SideStack; mode: Lay
 }
 
 function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
+	const closeOnly = side.tabs.find((tab) => tab.key === side.active)?.pages.at(-1)?.desktopHeader === "close-only";
+	const browserTabs = side.tabs.some((tab) => tab.pages.at(-1)?.desktopHeader === "browser");
 	const id = useId();
 	const strip = useRef<HTMLDivElement>(null);
 	const [titleActions, setTitleActions] = useState<HTMLDivElement | null>(null);
 	const [overflow, setOverflow] = useState(false);
 	useEffect(() => {
 		const list = strip.current;
-		if (!list || !side.tabs.length) return;
+		if (closeOnly || !list || !side.tabs.length) return;
 		const update = () => setOverflow(list.clientWidth > 0 && list.scrollWidth > list.clientWidth);
 		const resize = new ResizeObserver(update);
 		resize.observe(list);
 		update();
 		return () => resize.disconnect();
-	}, [side.tabs]);
+	}, [side.tabs, closeOnly]);
 	useEffect(() => {
 		if (side.expanded && side.active) {
 			document
@@ -178,131 +182,157 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 			data-detail-pane
 			className={cn("flex h-full min-h-0 min-w-0 flex-1 flex-col", workspaceCardSurface)}
 		>
-			<header
-				data-shell-topbar
-				data-tauri-drag-region
-				className="flex h-[var(--titlebar-height)] shrink-0 items-center gap-[var(--spacing-1)] border-b border-[var(--color-border-subtle)] ps-[var(--spacing-2)] pe-[var(--spacing-3)]"
-			>
-				<div
-					ref={strip}
-					role="tablist"
-					aria-label={side.labels.pane}
-					className="flex min-w-0 gap-[var(--spacing-1)] overflow-x-auto [scrollbar-width:none]"
+			{closeOnly ? (
+				<header
+					data-shell-topbar
+					data-tauri-drag-region
+					className="flex h-[var(--titlebar-height)] shrink-0 items-center justify-end pe-[var(--spacing-3)]"
 				>
-					{side.tabs.map((tab, index) => {
-						const title = tab.pages[0]?.title ?? "";
-						const icon = tab.pages[0]?.icon;
-						const selected = tab.key === side.active;
-						const closable = selected || side.tabs.length === 1;
-						return (
-							<div
-								key={tab.key}
-								role="presentation"
-								className={cn(
-									"group flex min-w-[calc(var(--spacing-12)*2)] shrink items-center rounded-[var(--radius-control-sm)]",
-									selected ? "bg-[var(--color-bg-selected)]" : "hover:bg-[var(--color-bg-hover)]",
-								)}
-							>
-								<button
-									id={tabId(tab.key)}
-									type="button"
-									role="tab"
-									aria-controls={panelId(tab.key)}
-									aria-selected={selected}
-									tabIndex={selected ? 0 : -1}
-									title={title}
-									draggable
-									onDragStart={(event) => event.dataTransfer.setData("application/x-yonder-detail-tab", tab.key)}
-									onDragOver={(event) => {
-										if (event.dataTransfer.types.includes("application/x-yonder-detail-tab")) event.preventDefault();
-									}}
-									onDrop={(event) => {
-										const moved = event.dataTransfer.getData("application/x-yonder-detail-tab");
-										if (!moved) return;
-										event.preventDefault();
-										side.onMove(moved, tab.key);
-									}}
-									onClick={() => side.onActivate(tab.key)}
-									onKeyDown={(event) => keys(event, index, tab.key)}
-									className={cn(
-										"flex min-h-[var(--control-sm)] min-w-0 flex-1 max-w-[calc(var(--side-panel-width)/2)] items-center gap-[var(--spacing-2)] rounded-[var(--radius-control-sm)] ps-[var(--spacing-2)] text-caption focus-visible:outline-[var(--color-accent)]",
-										selected
-											? "font-medium text-[var(--color-text-primary)]"
-											: "text-[var(--color-text-secondary)] group-hover:text-[var(--color-text-primary)]",
-										closable ? "pe-[var(--spacing-1)]" : "pe-[var(--spacing-2)]",
-									)}
-								>
-									{icon ? <span className="shrink-0 text-[var(--color-text-tertiary)]">{icon}</span> : null}
-									<span className="truncate">{title}</span>
-								</button>
-								<button
-									type="button"
-									tabIndex={selected ? 0 : -1}
-									aria-label={side.labels.closeTab(title)}
-									title={side.labels.closeTab(title)}
-									onClick={() => side.onClose(tab.key)}
-									className={cn(
-										"me-[var(--spacing-1)] grid size-[var(--spacing-6)] shrink-0 place-items-center rounded-[var(--radius-control-sm)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-active)] focus-visible:outline-[var(--color-accent)]",
-										!closable && "invisible group-hover:visible group-focus-within:visible",
-									)}
-								>
-									<X size={ICON_SIZE.sm} aria-hidden="true" />
-								</button>
-							</div>
-						);
-					})}
-				</div>
-				{overflow ? (
-					<label className="relative grid size-[var(--control-sm)] shrink-0 place-items-center rounded-[var(--radius-sm)] focus-within:outline-2 focus-within:outline-[var(--color-accent)]">
-						<ChevronDown size={16} aria-hidden="true" />
-						<select
-							aria-label={side.labels.pane}
-							value={side.active ?? ""}
-							onChange={(event) => activate(event.currentTarget.value)}
-							className="absolute inset-0 size-full cursor-pointer opacity-0"
-						>
-							{side.tabs.map((tab) => (
-								<option key={tab.key} value={tab.key}>
-									{tab.pages[0]?.title}
-								</option>
-							))}
-						</select>
-					</label>
-				) : null}
-				<div data-tauri-drag-region className="min-h-full min-w-0 flex-1 self-stretch" />
-				<div
-					ref={setTitleActions}
-					data-side-title-actions
-					className="flex shrink-0 items-center gap-[var(--spacing-1)] empty:hidden"
-				/>
-				<div className="flex shrink-0 items-center gap-[var(--spacing-1)]">
-					<IconButton
-						aria-label={side.labels.collapse}
-						title={side.labels.collapse}
-						size="sm"
-						onClick={side.onCollapse}
-					>
-						<PanelRight size={ICON_SIZE.sm} aria-hidden="true" />
-					</IconButton>
-					<span
-						aria-hidden="true"
-						className="mx-[var(--spacing-1)] h-[var(--spacing-4)] w-px bg-[var(--color-border-default)]"
-					/>
-					<IconButton aria-label={side.labels.closeAll} title={closeAll} size="sm" onClick={side.onCloseAll}>
+					<IconButton aria-label={side.labels.close} title={closeAll} size="sm" onClick={side.onCloseAll}>
 						<X size={ICON_SIZE.md} aria-hidden="true" />
 					</IconButton>
-				</div>
-			</header>
+				</header>
+			) : (
+				<header
+					data-shell-topbar
+					data-tauri-drag-region
+					className={cn(
+						"flex h-[var(--titlebar-height)] shrink-0 items-center gap-[var(--spacing-1)] ps-[var(--spacing-2)] pe-[var(--spacing-3)]",
+						browserTabs ? "bg-[var(--color-bg-chrome)]" : "border-b border-[var(--color-border-subtle)]",
+					)}
+				>
+					<div
+						ref={strip}
+						role="tablist"
+						aria-label={side.labels.pane}
+						className={cn(
+							"flex min-w-0 gap-[var(--spacing-1)] overflow-x-auto [scrollbar-width:none]",
+							browserTabs && "flex-1 items-end self-stretch",
+						)}
+					>
+						{side.tabs.map((tab, index) => {
+							const title = tab.pages[0]?.title ?? "";
+							const icon = tab.pages[0]?.icon;
+							const selected = tab.key === side.active;
+							const closable = selected || side.tabs.length === 1;
+							const floatingClose = browserTabs && !closable;
+							return (
+								<div
+									key={tab.key}
+									role="presentation"
+									className={cn(
+										"group flex shrink items-center",
+										browserTabs
+											? "relative min-w-[var(--spacing-16)] rounded-t-[var(--radius-control)]"
+											: "min-w-[calc(var(--spacing-12)*2)] rounded-[var(--radius-control-sm)]",
+										floatingClose && "shrink-[2]",
+										selected
+											? browserTabs
+												? "bg-[var(--color-bg-base)]"
+												: "bg-[var(--color-bg-selected)]"
+											: "hover:bg-[var(--color-bg-hover)]",
+									)}
+								>
+									<button
+										id={tabId(tab.key)}
+										type="button"
+										role="tab"
+										aria-controls={panelId(tab.key)}
+										aria-selected={selected}
+										tabIndex={selected ? 0 : -1}
+										title={title}
+										draggable
+										onDragStart={(event) => event.dataTransfer.setData("application/x-yonder-detail-tab", tab.key)}
+										onDragOver={(event) => {
+											if (event.dataTransfer.types.includes("application/x-yonder-detail-tab")) event.preventDefault();
+										}}
+										onDrop={(event) => {
+											const moved = event.dataTransfer.getData("application/x-yonder-detail-tab");
+											if (!moved) return;
+											event.preventDefault();
+											side.onMove(moved, tab.key);
+										}}
+										onClick={() => side.onActivate(tab.key)}
+										onKeyDown={(event) => keys(event, index, tab.key)}
+										className={cn(
+											"flex min-h-[var(--control-sm)] min-w-0 flex-1 max-w-[calc(var(--side-panel-width)/2)] items-center gap-[var(--spacing-2)] rounded-[var(--radius-control-sm)] ps-[var(--spacing-2)] text-caption focus-visible:outline-[var(--color-accent)]",
+											selected
+												? "font-medium text-[var(--color-text-primary)]"
+												: "text-[var(--color-text-secondary)] group-hover:text-[var(--color-text-primary)]",
+											closable ? "pe-[var(--spacing-1)]" : "pe-[var(--spacing-2)]",
+											floatingClose && "group-hover:pe-[var(--spacing-7)] group-focus-within:pe-[var(--spacing-7)]",
+										)}
+									>
+										{icon ? <span className="shrink-0 text-[var(--color-text-tertiary)]">{icon}</span> : null}
+										<span className="truncate">{title}</span>
+									</button>
+									<button
+										type="button"
+										tabIndex={selected ? 0 : -1}
+										aria-label={side.labels.closeTab(title)}
+										title={side.labels.closeTab(title)}
+										onClick={() => side.onClose(tab.key)}
+										className={cn(
+											"me-[var(--spacing-1)] grid size-[var(--spacing-6)] shrink-0 place-items-center rounded-[var(--radius-control-sm)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-active)] focus-visible:outline-[var(--color-accent)]",
+											!closable && "invisible group-hover:visible group-focus-within:visible",
+											floatingClose && "absolute end-0",
+										)}
+									>
+										<X size={ICON_SIZE.sm} aria-hidden="true" />
+									</button>
+								</div>
+							);
+						})}
+					</div>
+					{overflow ? (
+						<label className="relative grid size-[var(--control-sm)] shrink-0 place-items-center rounded-[var(--radius-sm)] focus-within:outline-2 focus-within:outline-[var(--color-accent)]">
+							<ChevronDown size={16} aria-hidden="true" />
+							<select
+								aria-label={side.labels.pane}
+								value={side.active ?? ""}
+								onChange={(event) => activate(event.currentTarget.value)}
+								className="absolute inset-0 size-full cursor-pointer opacity-0"
+							>
+								{side.tabs.map((tab) => (
+									<option key={tab.key} value={tab.key}>
+										{tab.pages[0]?.title}
+									</option>
+								))}
+							</select>
+						</label>
+					) : null}
+					{!browserTabs ? <div data-tauri-drag-region className="min-h-full min-w-0 flex-1 self-stretch" /> : null}
+					<div
+						ref={setTitleActions}
+						data-side-title-actions
+						className="flex shrink-0 items-center gap-[var(--spacing-1)] empty:hidden"
+					/>
+					<div className="flex shrink-0 items-center gap-[var(--spacing-1)]">
+						<IconButton
+							aria-label={side.labels.collapse}
+							title={side.labels.collapse}
+							size="sm"
+							onClick={side.onCollapse}
+						>
+							<PanelRight size={ICON_SIZE.sm} aria-hidden="true" />
+						</IconButton>
+						<span
+							aria-hidden="true"
+							className="mx-[var(--spacing-1)] h-[var(--spacing-4)] w-px bg-[var(--color-border-default)]"
+						/>
+						<IconButton aria-label={side.labels.closeAll} title={closeAll} size="sm" onClick={side.onCloseAll}>
+							<X size={ICON_SIZE.md} aria-hidden="true" />
+						</IconButton>
+					</div>
+				</header>
+			)}
 			{side.tabs.map((tab) => (
 				<div
 					key={tab.key}
-					role="tabpanel"
 					id={panelId(tab.key)}
-					aria-labelledby={tabId(tab.key)}
+					{...(closeOnly ? {} : { role: "tabpanel", "aria-labelledby": tabId(tab.key), tabIndex: 0 })}
 					data-detail-tab-panel
 					hidden={tab.key !== side.active}
-					// biome-ignore lint/a11y/noNoninteractiveTabindex: APG tabpanel must be reachable when its reader has only text.
-					tabIndex={0}
 					className={cn("min-h-0 flex-1 outline-none", tab.key === side.active && "flex flex-col")}
 				>
 					<SidePages

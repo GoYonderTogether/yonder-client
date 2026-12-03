@@ -76,9 +76,51 @@ time,
 	background: var(--color-bg-selected);
 }
 
-* {
-	scrollbar-color: var(--color-border-strong) transparent;
-	scrollbar-width: thin;
+/* The scroll thumb remains draggable; don't paint a visible rail behind it. Keep the defaults in
+   the base layer so scrolling surfaces that intentionally hide their bar can still opt out. */
+@layer base {
+	* {
+		scrollbar-color: var(--color-border-strong) transparent;
+		scrollbar-width: thin;
+	}
+
+	/* On older WebKit use the scrollbar parts directly. In current engines the standard
+	   declarations above preserve native thumb hit testing. */
+	@supports (not (scrollbar-color: auto)) and selector(::-webkit-scrollbar) {
+		* {
+			scrollbar-width: auto;
+		}
+
+		::-webkit-scrollbar {
+			width: var(--spacing-2);
+			height: var(--spacing-2);
+			background: transparent;
+		}
+
+		::-webkit-scrollbar-track,
+		::-webkit-scrollbar-track-piece,
+		::-webkit-scrollbar-corner {
+			background: transparent;
+			border: 0;
+			box-shadow: none;
+		}
+
+		::-webkit-scrollbar-button {
+			display: none;
+		}
+
+		::-webkit-scrollbar-thumb {
+			background: var(--color-border-strong);
+			border-radius: var(--radius-full);
+		}
+	}
+
+	@media (forced-colors: active) {
+		* {
+			scrollbar-color: auto;
+			scrollbar-width: thin;
+		}
+	}
 }
 
 /* iOS Safari zooms fields smaller than 16px when they receive focus. */

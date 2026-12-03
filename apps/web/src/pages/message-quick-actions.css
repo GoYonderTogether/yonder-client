@@ -1,0 +1,81 @@
+.message-quick-actions {
+	display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	[data-message-has-quick-actions] {
+		/* Keep the strip inside the message row even when a long bubble reaches its width limit. */
+		--message-quick-actions-room: calc(3 * var(--spacing-6) + 2 * var(--spacing-1) + var(--spacing-2));
+		align-self: stretch;
+	}
+
+	[data-message-has-quick-actions] > .message-bubble {
+		max-width: min(var(--message-bubble-width), calc(100% - var(--message-quick-actions-room)));
+	}
+
+	.message-quick-actions {
+		position: absolute;
+		inset-inline-start: calc(100% + var(--spacing-2));
+		/* Center the controls alongside the last text line, inside the bubble's bottom padding. */
+		inset-block-end: calc(var(--spacing-3) + (var(--text-body--line-height) - var(--spacing-6)) / 2);
+		z-index: var(--z-sticky);
+		display: flex;
+		gap: var(--spacing-1);
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	[data-message-has-quick-actions]:is(:hover, :focus-visible, :has(:focus-visible)) .message-quick-actions {
+		opacity: 1;
+		pointer-events: auto;
+	}
+
+	.message-quick-action {
+		position: relative;
+		display: grid;
+		flex: none;
+		width: var(--spacing-6);
+		height: var(--spacing-6);
+		place-items: center;
+		border-radius: var(--radius-control-sm);
+		color: var(--color-text-secondary);
+		cursor: pointer;
+	}
+
+	.message-quick-action > svg {
+		width: var(--icon-sm);
+		height: var(--icon-sm);
+	}
+
+	.message-quick-action:is(:hover, :focus-visible) {
+		background: var(--color-bg-hover);
+		color: var(--color-text-primary);
+	}
+
+	.message-quick-action-tip {
+		position: absolute;
+		inset-block-end: calc(100% + var(--spacing-1));
+		left: 50%;
+		width: max-content;
+		transform: translateX(-50%);
+		border: 1px solid var(--color-border-subtle);
+		border-radius: var(--radius-control-sm);
+		background: var(--color-bg-raised);
+		box-shadow: var(--shadow-sm);
+		padding: var(--spacing-1) var(--spacing-2);
+		color: var(--color-text-primary);
+		font-size: var(--text-micro);
+		line-height: var(--text-micro--line-height);
+		visibility: hidden;
+		pointer-events: none;
+	}
+
+	.message-quick-action:last-child .message-quick-action-tip {
+		inset-inline: auto 0;
+		transform: none;
+	}
+
+	.message-quick-action:is(:hover, :focus-visible) .message-quick-action-tip {
+		visibility: visible;
+	}
+}

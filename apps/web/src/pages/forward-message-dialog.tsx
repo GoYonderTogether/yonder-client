@@ -83,7 +83,7 @@ export function ForwardMessageDialog({
 			onClose={dismiss}
 			title={t("chat.forwardTitle")}
 			mode={mode}
-			size="small"
+			size="landscape"
 			closeLabel={t("app.close")}
 			mobileBackLabel={t("app.back")}
 			footer={
@@ -125,14 +125,17 @@ export function ForwardMessageDialog({
 				{visible.length ? (
 					<ListGroup>
 						{visible.map((item) => (
-							<li key={item.id} className="border-b border-dashed border-[var(--color-border)] last:border-b-0">
+							<li
+								key={item.id}
+								className="border-b border-dashed border-[var(--color-border)] last:border-b-0 hover:bg-[var(--color-bg-hover)]"
+							>
 								<Checkbox
 									checked={retry.length > 0 || selected.includes(item.id)}
 									disabled={busy || retry.length > 0}
 									onChange={(event) =>
 										setSelected(event.target.checked ? [...selected, item.id] : selected.filter((id) => id !== item.id))
 									}
-									className="flex items-center gap-[var(--spacing-3)] px-[var(--spacing-3)] py-[var(--spacing-2)] hover:bg-[var(--color-bg-hover)] [&>span:last-child]:min-w-0"
+									className="flex w-full items-center gap-[var(--spacing-3)] px-[var(--spacing-3)] py-[var(--spacing-2)] [&>span:last-child]:min-w-0"
 								>
 									<span className="flex min-w-0 items-center gap-[var(--spacing-3)]">
 										<ConversationAvatar conversation={item} personId={personId} />
