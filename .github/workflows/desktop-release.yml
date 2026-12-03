@@ -30,6 +30,10 @@ on:
         description: Rebuild only macOS on the macOS 15 arm64 runner
         type: boolean
         default: false
+      reuse_signed_run_id:
+        description: Original Desktop Release run ID to reuse without rebuilding (stable draft only)
+        type: string
+        required: false
 
 permissions:
   contents: write
@@ -62,12 +66,21 @@ jobs:
           INPUT_VERSION: ${{ inputs.version }}
           EXPECTED_COMMIT: ${{ inputs.expected_commit }}
           STAGE_ONLY: ${{ inputs.stage_only }}
+          REUSE_SIGNED_RUN_ID: ${{ inputs.reuse_signed_run_id }}
+          MACOS_RECOVERY: ${{ inputs.macos_recovery }}
           REQUIRE_OS_CODE_SIGNING: ${{ vars.DESKTOP_REQUIRE_OS_CODE_SIGNING }}
           WINDOWS_SIGNING_RUNNER: ${{ vars.WINDOWS_SIGNING_RUNNER }}
           WINDOWS_SIGNING_CERTIFICATE_THUMBPRINT: ${{ vars.WINDOWS_SIGNING_CERTIFICATE_THUMBPRINT }}
           WINDOWS_SIGNING_TIMESTAMP_URL: ${{ vars.WINDOWS_SIGNING_TIMESTAMP_URL }}
         run: |
           set -euo pipefail
+          if [ -n "$REUSE_SIGNED_RUN_ID" ]; then
+            if [ "$GITHUB_REF" != refs/heads/main ] || [ "$STAGE_ONLY" != true ] ||
+               [ "$MACOS_RECOVERY" = true ] || ! [[ "$REUSE_SIGNED_RUN_ID" =~ ^[1-9][0-9]*$ ]]; then
+              echo '::error::Reusing signed desktop artifacts requires stage_only on main and the original run ID'
+              exit 1
+            fi
+          fi
           require_os_code_signing="${REQUIRE_OS_CODE_SIGNING:-false}"
           case "$require_os_code_signing" in
             true|false) ;;
@@ -116,9 +129,114 @@ jobs:
             echo "windows_signing_runner=$windows_signing_runner"
           } >> "$GITHUB_OUTPUT"
 
+  reuse-signed:
+    name: Stage previously signed desktop artifacts
+    if: ${{ inputs.reuse_signed_run_id != '' }}
+    needs: resolve
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      # GitHub exposes draft releases only to callers with repository push access.
+      contents: write
+    env:
+      VERSION: ${{ needs.resolve.outputs.version }}
+      TAG: ${{ needs.resolve.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify original run and collect signed release inputs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOURCE_RUN: ${{ inputs.reuse_signed_run_id }}
+          EXPECTED_COMMIT: ${{ needs.resolve.outputs.commit }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          run="repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN"
+          attempt="$(gh api "$run" | jq -er --arg commit "$EXPECTED_COMMIT" '
+            select(.path == ".github/workflows/desktop-release.yml" and .event == "workflow_dispatch"
+              and .head_branch == "main" and .status == "completed" and .head_sha == $commit)
+            | .run_attempt | select(type == "number" and . >= 1)')"
+          jobs="$(gh api "$run/attempts/$attempt/jobs")"
+          mkdir -p desktop-recovery
+          archive=Yonder.app.tar.gz
+          dmg="Yonder_${VERSION}_aarch64.dmg"
+          exe="Yonder_${VERSION}_x64-setup.exe"
+          assets="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq .assets)"
+          for asset in "$dmg" "$exe"; do
+            digest="$(jq -er --arg asset "$asset" '.[] | select(.name == $asset) | .digest' <<< "$assets")"
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$asset" --dir desktop-recovery
+            printf '%s  %s\n' "${digest#sha256:}" "desktop-recovery/$asset" | sha256sum --check
+          done
+          base="https://dl.zethai.cn/desktop/$VERSION"
+          curl --fail --silent --show-error --retry 3 "$base/$archive" -o "desktop-recovery/$archive"
+          for asset in "$dmg" "$exe"; do
+            curl --fail --silent --show-error --retry 3 "$base/$asset" | cmp -s "desktop-recovery/$asset"
+          done
+          collect_signature() {
+            local job_name="$1" step="$2" artifact="$3" job
+            job="$(jq -er --arg name "$job_name" --arg step "$step" '.jobs[]
+              | select(.name == $name and .status == "completed")
+              | select(any(.steps[]; .name == $step and .conclusion == "success"))
+              | select(any(.steps[]; .name == "Upload to GitHub Release" and .conclusion == "success"))
+              | .id' <<< "$jobs")"
+            [[ "$job" =~ ^[1-9][0-9]*$ ]]
+            gh run view "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --attempt "$attempt" --job "$job" --log |
+              python3 -c '
+          import base64, binascii, re, sys
+          job, step, version, destination = sys.argv[1:]
+          signatures = set()
+          for line in sys.stdin:
+              columns = line.split("\t", 2)
+              if len(columns) != 3 or columns[:2] != [job, step]:
+                  continue
+              for candidate in re.findall(r"(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{140,1000}={0,2}(?![A-Za-z0-9+/=])", columns[2]):
+                  try:
+                      fields = base64.b64decode(candidate, validate=True).strip().splitlines()
+                  except binascii.Error:
+                      continue
+                  if (len(fields) == 4 and fields[0].startswith(b"untrusted comment:")
+                      and fields[2].startswith(b"trusted comment: ")
+                      and ("version:" + version).encode() in fields[2].split(b"\t")):
+                      signatures.add(candidate)
+          if len(signatures) != 1:
+              sys.exit("Expected one original updater signature for " + job)
+          with open(destination, "x", encoding="ascii") as output:
+              output.write(signatures.pop() + "\n")
+          ' "$job_name" "$step" "$VERSION" "desktop-recovery/$artifact.sig"
+          }
+          collect_signature "macOS dmg" "Sign updater archive" "$archive"
+          collect_signature "Windows nsis" "Sign updater installer" "$exe"
+      - name: Stage immutable desktop candidates
+        env:
+          TAURI_UPDATER_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
+          ALIBABA_CLOUD_ACCESS_KEY_ID: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_ID }}
+          ALIBABA_CLOUD_ACCESS_KEY_SECRET: ${{ secrets.ALIBABA_CLOUD_ACCESS_KEY_SECRET }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive=desktop-recovery/Yonder.app.tar.gz
+          dmg="desktop-recovery/Yonder_${VERSION}_aarch64.dmg"
+          exe="desktop-recovery/Yonder_${VERSION}_x64-setup.exe"
+          darwin=(--stage-only --version "$VERSION" --target darwin-aarch64
+            --artifact "$archive" --signature "$archive.sig" --installer "$dmg")
+          windows=(--stage-only --version "$VERSION" --target windows-x86_64
+            --artifact "$exe" --signature "$exe.sig")
+          node scripts/release/desktop.mjs "${darwin[@]}" --dry-run
+          node scripts/release/desktop.mjs "${windows[@]}" --dry-run
+          node scripts/release/desktop.mjs "${darwin[@]}"
+          node scripts/release/desktop.mjs "${windows[@]}"
+
   macos:
     name: macOS dmg
     needs: resolve
+    if: ${{ inputs.reuse_signed_run_id == '' }}
     runs-on: ${{ inputs.macos_recovery && 'macos-15' || 'macos-latest' }}
     timeout-minutes: 60
     env:
@@ -302,7 +420,7 @@ jobs:
   windows:
     name: Windows nsis
     needs: resolve
-    if: ${{ !inputs.macos_recovery }}
+    if: ${{ !inputs.macos_recovery && inputs.reuse_signed_run_id == '' }}
     runs-on: ${{ needs.resolve.outputs.windows_signing_runner && fromJSON(format('["self-hosted","Windows","X64","{0}"]', needs.resolve.outputs.windows_signing_runner)) || 'windows-2025' }}
     timeout-minutes: 60
     env:
