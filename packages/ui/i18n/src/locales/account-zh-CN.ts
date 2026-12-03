@@ -245,6 +245,11 @@ export const accountMessagesZhCN = {
 				copied: "已复制 MCP 配置",
 				error: "无法更新或复制本地 MCP 配置。",
 			},
+			developerDiagnostics: {
+				title: "开发者设备诊断",
+				description: "允许从同账号的开发者 MCP 查看这台设备的状态和脱敏诊断记录，并请求应用更新。",
+				error: "无法保存这台设备的诊断授权。",
+			},
 			internalErrorTitle: "共享内测错误计数",
 			internalErrorDescription:
 				"仅将添加模型供应商和页面加载的汇总错误发送到内部测试服务，不含账号信息或内容，可随时关闭。",

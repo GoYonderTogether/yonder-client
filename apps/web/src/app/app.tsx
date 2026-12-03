@@ -24,6 +24,8 @@ import {
 } from "../lib/contact-window.ts";
 import { CustomConnectorsRuntime, customConnectorsSupported } from "../lib/custom-connectors-runtime.tsx";
 import { stopDesktopBotMcp } from "../lib/desktop-bot-mcp.ts";
+import { supportsDeviceDiagnostics } from "../lib/device-diagnostics-preference.ts";
+import { DeviceDiagnosticsRuntime } from "../lib/device-diagnostics-runtime.tsx";
 import { useDeviceFileCacheMaintenance } from "../lib/device-file-cache.ts";
 import { loadSystemDeviceName, SystemDeviceName, useDeviceInfo } from "../lib/device-info.ts";
 import { DeviceModelRuntime } from "../lib/device-model-runtime.tsx";
@@ -145,6 +147,14 @@ function Localised() {
 					activePreview={!isTauri() && browserBeta(window.location.pathname)}
 				>
 					<UpdateProvider>
+						{signedIn && personId && registration.isSuccess && supportsDeviceDiagnostics() ? (
+							<DeviceDiagnosticsRuntime
+								key={personId}
+								personId={personId}
+								platform={device.platform}
+								appVersion={device.appVersion}
+							/>
+						) : null}
 						<BetaWebAccess owner={signedIn ? personId : undefined}>
 							<AppRouter />
 						</BetaWebAccess>

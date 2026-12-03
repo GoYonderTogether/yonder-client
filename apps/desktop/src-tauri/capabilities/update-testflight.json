@@ -1,12 +1,15 @@
 {
 	"identifier": "update-testflight",
-	"description": "The primary iOS webview opens an explicitly selected Apple TestFlight invitation.",
+	"description": "The primary iOS webview opens the pinned App Store page or an authorized TestFlight invitation.",
 	"windows": ["main"],
 	"platforms": ["iOS"],
 	"permissions": [
 		{
 			"identifier": "opener:allow-open-url",
-			"allow": [{ "url": "https://testflight.apple.com/join/*" }],
+			"allow": [
+				{ "url": "https://testflight.apple.com/join/*" },
+				{ "url": "https://apps.apple.com/[a-z][a-z]/app/id6829804055" }
+			],
 			"deny": [
 				{ "url": "https://testflight.apple.com/join/*[?]*" },
 				{ "url": "https://testflight.apple.com/join/*[#]*" }

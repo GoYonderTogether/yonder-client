@@ -29,6 +29,9 @@ pub enum Tool {
     ListBots(Empty),
     SendMessage(SendMessage),
     GetReply(GetReply),
+    DeviceDiagnostics(DeviceDiagnostics),
+    #[serde(skip_deserializing)]
+    DiagnosticsAccess(Empty),
 }
 
 #[derive(Deserialize, Serialize)]
@@ -46,6 +49,32 @@ pub struct SendMessage {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GetReply {
     pub message_id: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DeviceDiagnostics {
+    action: DiagnosticsAction,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    device_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    policy: Option<DiagnosticsUpdatePolicy>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum DiagnosticsAction {
+    List,
+    Status,
+    Logs,
+    Update,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum DiagnosticsUpdatePolicy {
+    AfterIdle,
+    InstallNow,
 }
 
 #[derive(Deserialize)]
@@ -230,7 +259,13 @@ where
             })
         }
         Some("ping") => json!({}),
-        Some("tools/list") => json!({ "tools": tools() }),
+        Some("tools/list") => {
+            let enabled = matches!(
+                call(Tool::DiagnosticsAccess(Empty {})).await,
+                ToolOutcome::Success { result } if result["enabled"] == true
+            );
+            json!({ "tools": tools(enabled) })
+        }
         Some("tools/call") => {
             let mut params = message.get("params").cloned().unwrap_or_default();
             if let Some(params) = params.as_object_mut() {
@@ -258,6 +293,29 @@ where
                 Tool::GetReply(input) if !valid_id(&input.message_id) => {
                     return rpc_error(StatusCode::OK, id, -32602, "Invalid message ID");
                 }
+                Tool::DeviceDiagnostics(input)
+                    if match input.action {
+                        DiagnosticsAction::List => input.device_id.is_some(),
+                        _ => input.device_id.as_deref().is_none_or(|id| {
+                            !id.starts_with("dev_")
+                                || id.len() != 30
+                                || !id[4..].bytes().all(|byte| byte.is_ascii_alphanumeric())
+                        }),
+                    } =>
+                {
+                    return rpc_error(StatusCode::OK, id, -32602, "Invalid device ID");
+                }
+                Tool::DeviceDiagnostics(input)
+                    if input.policy.is_some()
+                        && !matches!(input.action, DiagnosticsAction::Update) =>
+                {
+                    return rpc_error(
+                        StatusCode::OK,
+                        id,
+                        -32602,
+                        "Policy is only accepted for update",
+                    );
+                }
                 _ => {}
             }
             call(tool).await.into_result()
@@ -277,14 +335,14 @@ fn valid_id(value: &str) -> bool {
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | '@' | '.'))
 }
 
-fn tools() -> Value {
-    json!([
-        {
+fn tools(diagnostics: bool) -> Vec<Value> {
+    let mut tools = vec![
+        json!({
             "name": "list_bots",
             "description": "List Yonder Bots with a direct chat available to the signed-in user.",
             "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
-        },
-        {
+        }),
+        json!({
             "name": "send_message",
             "description": "Send text to a Yonder Bot in a direct chat. Returns a message ID. Use get_reply to check for its reply.",
             "inputSchema": {
@@ -296,8 +354,8 @@ fn tools() -> Value {
                 "required": ["botId", "message"],
                 "additionalProperties": false,
             },
-        },
-        {
+        }),
+        json!({
             "name": "get_reply",
             "description": "Check for the reply to one message sent by this MCP service. Poll the same ID while pending.",
             "inputSchema": {
@@ -306,8 +364,25 @@ fn tools() -> Value {
                 "required": ["messageId"],
                 "additionalProperties": false,
             },
-        }
-    ])
+        }),
+    ];
+    if diagnostics {
+        tools.push(json!({
+            "name": "device_diagnostics",
+            "description": "List your devices or request status, sanitized diagnostics, or an update from one opted-in device.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": { "enum": ["list", "status", "logs", "update"] },
+                    "deviceId": { "type": "string", "description": "Device ID returned by list. Required for status, logs, or update." },
+                    "policy": { "enum": ["after_idle", "install_now"], "description": "Update only. Default is after_idle." },
+                },
+                "required": ["action"],
+                "additionalProperties": false,
+            },
+        }));
+    }
+    tools
 }
 
 fn empty(status: StatusCode) -> Reply {

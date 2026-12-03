@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useTopNoticeTarget } from "../app/app-notice.tsx";
 import { useForeground } from "../lib/foreground.ts";
 import { browserBeta, releasePath } from "./channel-path.ts";
+import { registerDeviceUpdateGuard } from "./device-update-runtime.ts";
 import { useOfferedUpdate, useUpdater, useUpdateSettings } from "./provider.tsx";
 import { RestartUpdateDialog } from "./restart-dialog.tsx";
 import type { Updater, UpdateState } from "./state.ts";
@@ -27,6 +28,7 @@ export function UpdateTopNotice(guard: Guard) {
 	const channel = useUpdateSettings()?.state.data?.channel;
 	const latest = useRef(guard);
 	latest.current = guard;
+	useEffect(() => registerDeviceUpdateGuard(() => latest.current), []);
 	const returnToStable = channel === "stable" && browserBeta(window.location.pathname);
 	useEffect(() => {
 		if (!returnToStable) return;

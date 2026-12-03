@@ -52,3 +52,25 @@ test("only an explicit stable check on installed beta permits an older stable We
 	const android = { ...release, platform: "android" };
 	expect(readUpdateOffer({ release: android }, "android", "stable", "0.3.98", "beta")).toBeNull();
 });
+
+test("App Store accepts only a strictly newer iOS marketing version and the pinned HTTPS listing", () => {
+	const release = {
+		id: "ios:stable:1.0.0",
+		platform: "ios",
+		channel: "stable",
+		version: "1.0.0",
+		url: "https://apps.apple.com/cn/app/id6829804055",
+	};
+	expect(readUpdateOffer({ release }, "ios", "stable", "0.3.26120301")).toEqual(release);
+	for (const current of ["1.0.0", "1.0.1"]) {
+		expect(readUpdateOffer({ release }, "ios", "stable", current, "beta")).toBeNull();
+	}
+	for (const url of [
+		"https://apps.apple.com@evil.example/cn/app/id6829804055",
+		"https://apps.apple.com/cn/app/id469337564",
+		"https://apps.apple.com/cn/app/id6829804055?extra=1",
+		"https://testflight.apple.com/join/AbcD1234",
+	]) {
+		expect(readUpdateOffer({ release: { ...release, url } }, "ios", "stable", "0.3.26120301")).toBeNull();
+	}
+});

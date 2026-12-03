@@ -469,7 +469,13 @@ export type {
 	UsageRunPage,
 	UsageTotals,
 } from "./quota/quota.ts";
-export type { ClientEvent, ServerEvent, ServerEventType } from "./realtime/realtime.ts";
+export type {
+	ClientEvent,
+	DeviceDiagnosticsAction,
+	DeviceDiagnosticsUpdatePolicy,
+	ServerEvent,
+	ServerEventType,
+} from "./realtime/realtime.ts";
 export {
 	REALTIME_CLOSE_SESSION_REVOKED,
 	REALTIME_CLOSE_UNAUTHORIZED,

@@ -42,6 +42,7 @@ import { useConnectDevice } from "./connect-device.tsx";
 import { ConnectDeviceDownloads } from "./connect-device-downloads.tsx";
 import { DesktopBotMcpSetting } from "./desktop-bot-mcp-setting.tsx";
 import { DesktopCloseBehavior } from "./desktop-close-behavior.tsx";
+import { DeviceDiagnosticsSetting } from "./device-diagnostics-setting.tsx";
 import { InternalErrorConsent } from "./internal-error-consent.tsx";
 import { NotificationSettings } from "./notification-settings.tsx";
 import { ReceptionLibraryPage } from "./reception-library.tsx";
@@ -183,6 +184,7 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 					<>
 						<DesktopCloseBehavior />
 						<DesktopBotMcpSetting />
+						<DeviceDiagnosticsSetting />
 						<InternalErrorConsent />
 					</>
 				}

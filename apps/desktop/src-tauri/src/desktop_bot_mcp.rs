@@ -166,6 +166,11 @@ async fn dispatch(
     channel: &Channel<Call>,
     tool: Tool,
 ) -> ToolOutcome {
+    let deadline = if matches!(&tool, Tool::DiagnosticsAccess(_)) {
+        Duration::from_secs(2)
+    } else {
+        Duration::from_secs(40)
+    };
     let request_id = NEXT_REQUEST_ID.fetch_add(1, Ordering::Relaxed);
     let (answer, receive) = oneshot::channel();
     {
@@ -187,7 +192,7 @@ async fn dispatch(
     if channel.send(Call { request_id, tool }).is_err() {
         return ToolOutcome::failure("Yonder desktop is unavailable.");
     }
-    match timeout(Duration::from_secs(40), receive).await {
+    match timeout(deadline, receive).await {
         Ok(Ok(outcome)) => outcome,
         _ => ToolOutcome::failure(
             "Yonder did not confirm the operation. Check the chat before sending again.",

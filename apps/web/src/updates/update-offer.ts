@@ -33,6 +33,11 @@ export function trustedTestFlightUrl(value: unknown): string | undefined {
 	return value;
 }
 
+export function trustedAppStoreUrl(value: unknown): string | undefined {
+	if (typeof value !== "string" || !/^https:\/\/apps\.apple\.com\/[a-z]{2}\/app\/id6829804055$/.test(value)) return;
+	return value;
+}
+
 export function readUpdateOffer(
 	value: unknown,
 	platform: string,
@@ -53,6 +58,12 @@ export function readUpdateOffer(
 		data.version.length > 48
 	)
 		return null;
+	if (
+		platform === "ios" &&
+		channel === "stable" &&
+		!/^(?:0|[1-9]\d{0,7})(?:\.(?:0|[1-9]\d{0,7})){2}$/.test(data.version)
+	)
+		return null;
 	try {
 		const order = compareVersions(data.version, current);
 		const returning =
@@ -63,7 +74,12 @@ export function readUpdateOffer(
 	} catch {
 		return null;
 	}
-	const url = platform === "ios" ? trustedTestFlightUrl(data.url) : undefined;
+	const url =
+		platform === "ios"
+			? channel === "stable"
+				? trustedAppStoreUrl(data.url)
+				: trustedTestFlightUrl(data.url)
+			: undefined;
 	if (platform === "ios" && !url) return null;
 	const manifest =
 		data.manifest && typeof data.manifest === "object" && !Array.isArray(data.manifest) ? data.manifest : undefined;
@@ -86,18 +102,19 @@ export function useUpdateOffer(owner: string | undefined, platform: string, choi
 	const installedChannel = installedReleaseChannel(platform);
 	const scope = owner && channel ? `${owner}:${platform}:${BUILD_VERSION}:${channel}` : null;
 	const readOffer = useCallback(
-		async (signal?: AbortSignal) => {
-			if (!scope || !channel) return null;
-			const path = `${PATH}?channel=${channel}${installedChannel === "beta" ? "&installedChannel=beta" : ""}`;
+		async (signal?: AbortSignal, allowAppStore = false) => {
+			const selected = allowAppStore && platform === "ios" && choice === "stable" ? "stable" : channel;
+			if (!owner || !selected) return null;
+			const path = `${PATH}?channel=${selected}${installedChannel === "beta" ? "&installedChannel=beta" : ""}`;
 			try {
 				const reply = await client.request<unknown>(path, { ...(signal ? { signal } : {}) });
-				return readUpdateOffer(reply, platform, channel, BUILD_VERSION, installedChannel);
+				return readUpdateOffer(reply, platform, selected, BUILD_VERSION, installedChannel);
 			} catch (error) {
 				if (error instanceof ApiError && error.status === 404) return null;
 				throw error;
 			}
 		},
-		[client, scope, channel, installedChannel, platform],
+		[client, owner, channel, choice, installedChannel, platform],
 	);
 	const dismissal = scope ? `update-notice.dismissed.${scope}` : null;
 	const [result, setResult] = useState<{ scope: string; offer: UpdateOffer | null; failed?: true }>();

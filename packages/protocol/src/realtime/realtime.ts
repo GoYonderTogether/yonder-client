@@ -27,7 +27,15 @@ import type {
 import type { MessageNotification } from "../notifications/notifications.ts";
 import type { QuotaResponse } from "../quota/quota.ts";
 
+export type DeviceDiagnosticsAction = "status" | "logs" | "update";
+export type DeviceDiagnosticsUpdatePolicy = "after_idle" | "install_now";
+
 export type ClientEvent =
+	| { type: "device_diagnostics.ready"; enabled: boolean }
+	| ({ type: "device_diagnostics.result"; requestId: string } & (
+			| { ok: true; result: Record<string, unknown> }
+			| { ok: false }
+	  ))
 	| { type: "ping"; at: string }
 	| { type: "ack"; lastEventId: string }
 	/**
@@ -97,6 +105,15 @@ export type ClientEvent =
 
 /** Events this slice actually sends. A member change is what makes a second tab update. */
 export type ServerEvent =
+	| {
+			type: "device_diagnostics.request";
+			requestId: string;
+			action: DeviceDiagnosticsAction;
+			policy?: DeviceDiagnosticsUpdatePolicy;
+			expiresAt: number;
+			eventId: string;
+			at: string;
+	  }
 	/** The device-model wire: the device discovers or infers, then POSTs numbered batches back. */
 	| (DeviceModelRequest & { eventId: string; at: string })
 	| { type: "device_model.cancel"; requestId: string; eventId: string; at: string }

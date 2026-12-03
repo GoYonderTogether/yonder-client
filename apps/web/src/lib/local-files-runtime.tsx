@@ -17,6 +17,8 @@ import {
 } from "./apple-resources.ts";
 import { browserActivityKey, browserEligible, cancelBrowser, executeBrowser, isBrowserCommand } from "./browser.ts";
 import { executeDesktop } from "./desktop.ts";
+import { reportDeviceDiagnostic } from "./device-diagnostics-signals.ts";
+import { beginDeviceWork } from "./device-work.ts";
 import { isForeground, subscribeForeground } from "./foreground.ts";
 import { executeLocalFilePreview } from "./local-file-preview.ts";
 import {
@@ -39,10 +41,7 @@ const DESKTOP_OPERATIONS = new Set(["desktop_windows", "desktop_ax", "desktop_sh
  * the grants a `connector.grant.request` names: the user's tap on the card was the consent, so the
  * device writes its local grant library and reports readiness without a second Yonder dialog.
  *
- * The sockets, the writes and the readiness reports live as long as the account, device and session.
- * The connection list is data they read, never part of that lifetime: a `connectors.changed` refresh
- * arrives while a grant is being written, and must neither restart the handlers nor stop the rest of
- * that dispatch.
+ * Connection list refreshes leave this account, device and session's handlers running.
  */
 export function LocalFilesRuntime({ files = true, apple = false }: { files?: boolean; apple?: boolean } = {}) {
 	const { t } = useTranslation();
@@ -234,6 +233,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			}
 			await refreshReady(requestId, dispatchSeq);
 		};
+
 		const execute = async (command: ConnectorCommand) => {
 			if (!active || realtime.status !== "open" || pending.has(command.id)) return;
 			const appleCommand = command.connectorId?.startsWith("apple-") ?? false;
@@ -250,6 +250,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 				revision: command.revision,
 			};
 			pending.set(command.id, state);
+			const finishWork = beginDeviceWork();
 			try {
 				let result: ConnectorCommandResult;
 				const expiresAtMs = Date.parse(command.expiresAt);
@@ -408,6 +409,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 					result = { ok: false, error: "cancelled" };
 				if (appleCommand && !result.ok && result.error === "permission_denied") void refreshReady();
 				if (active && !state.cancelled && realtime.status === "open") {
+					if (!result.ok && result.error !== "cancelled") reportDeviceDiagnostic("connector_call_failed", result.error);
 					state.tray?.update(activityLabel.current("tray.connector.report"));
 					await api.submitConnectorResult(command.id, result);
 				}
@@ -416,6 +418,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			} finally {
 				state.tray?.finish();
 				pending.delete(command.id);
+				finishWork();
 			}
 		};
 		const cancel = (id: string, state: PendingCommand) => {

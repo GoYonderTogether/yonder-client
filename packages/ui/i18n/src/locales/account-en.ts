@@ -248,6 +248,12 @@ export const accountMessagesEn = {
 				copied: "MCP configuration copied",
 				error: "Could not update or copy the local MCP configuration.",
 			},
+			developerDiagnostics: {
+				title: "Developer device diagnostics",
+				description:
+					"Allow Developer MCP on your account to view this device’s status and sanitized diagnostics, and request app updates.",
+				error: "Couldn’t save diagnostics access for this device.",
+			},
 			internalErrorTitle: "Share pilot error counts",
 			internalErrorDescription:
 				"Send only grouped errors from Add Provider and page loading to the internal test server. No account info or content. Turn off any time.",

@@ -14,7 +14,7 @@ export interface UpdateCandidate {
 	version: string;
 	required: boolean;
 	download: (progress: (downloaded: number, total: number) => void) => Promise<void>;
-	install?: () => Promise<void>;
+	install?: (isCurrent?: () => boolean) => Promise<void>;
 	close?: () => Promise<void>;
 }
 
@@ -120,7 +120,7 @@ export function createUpdater(driver: UpdateDriver) {
 		return readyFor(version);
 	}
 
-	async function install(expectedVersion?: string) {
+	async function install(expectedVersion?: string, isCurrent?: () => boolean) {
 		if (!candidate || busy() || (expectedVersion && candidate.version !== expectedVersion)) return false;
 		if (!candidate.install) return false;
 		if (!staged(state)) {
@@ -135,7 +135,7 @@ export function createUpdater(driver: UpdateDriver) {
 		}
 		set({ status: "installing", ...info() });
 		try {
-			await candidate.install();
+			await candidate.install(isCurrent);
 			if (driver.platform === "android") set({ status: "installerOpened", ...info() });
 			return true;
 		} catch (failure) {
@@ -162,6 +162,7 @@ export function createUpdater(driver: UpdateDriver) {
 			return () => listeners.delete(listener);
 		},
 		check,
+		waitForCheck: () => checkFlight,
 		prepare,
 		install,
 	};
