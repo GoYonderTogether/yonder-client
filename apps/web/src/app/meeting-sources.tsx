@@ -1,96 +1,77 @@
-import type { MeetingLiveSource, MeetingSourceRole } from "@yonder/protocol";
+import type { MeetingLiveSource } from "@yonder/protocol";
 import { MenuSurface } from "@yonder/ui-components";
-import { Camera, MessageSquare, Mic } from "lucide-react";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { MonitorSmartphone } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-/** The icon says what a device contributes (DESIGN 3.2): audio, photos or chat only. */
-export function meetingSourceIcon(role: MeetingSourceRole) {
-	if (role === "camera") return Camera;
-	if (role === "viewer") return MessageSquare;
-	return Mic;
-}
-
-export function meetingSourceRoleKey(role: MeetingSourceRole) {
-	switch (role) {
-		case "primary_audio":
-			return "meetingRecorder.sourcePrimary";
-		case "backup_audio":
-			return "meetingRecorder.sourceBackup";
-		case "separate_audio":
-			return "meetingRecorder.sourceSeparate";
-		case "camera":
-			return "meetingRecorder.sourceCamera";
-		case "viewer":
-			return "meetingRecorder.sourceViewer";
-	}
-}
-
-/**
- * One dot per joined device, in the panel header. The dot carries the role's icon; the device this
- * window is using is ringed. Tapping a dot names that device and its role, so the shape never has
- * to be guessed. Nothing here opens a microphone or camera: only the device's own taps do that.
- */
-export function MeetingSourceDots({
+/** The devices share the recording. Their media controls stay on their respective devices. */
+export function MeetingDevices({
 	sources,
-	currentSourceId,
-	className,
+	localAudioRole,
 }: {
 	sources: readonly MeetingLiveSource[];
-	currentSourceId?: string | null | undefined;
-	className?: string | undefined;
+	localAudioRole?: "primary_audio" | "backup_audio" | "separate_audio" | undefined;
 }) {
 	const { t } = useTranslation();
-	const root = useRef<HTMLUListElement>(null);
-	const [openId, setOpenId] = useState<string>();
-	const open = sources.find((source) => source.id === openId && !source.leftAt);
+	const root = useRef<HTMLDivElement>(null);
+	const id = useId();
+	const [open, setOpen] = useState(false);
 	useEffect(() => {
-		if (!openId) return;
-		const close = (event: PointerEvent) => {
-			if (!root.current?.contains(event.target as Node)) setOpenId(undefined);
+		if (!open) return;
+		const outside = (event: Event) => {
+			if (!root.current?.contains(event.target as Node)) setOpen(false);
 		};
-		const onEscape = (event: KeyboardEvent) => {
-			if (event.key === "Escape") setOpenId(undefined);
-		};
-		document.addEventListener("pointerdown", close);
-		document.addEventListener("keydown", onEscape);
+		document.addEventListener("pointerdown", outside);
+		document.addEventListener("focusin", outside);
 		return () => {
-			document.removeEventListener("pointerdown", close);
-			document.removeEventListener("keydown", onEscape);
+			document.removeEventListener("pointerdown", outside);
+			document.removeEventListener("focusin", outside);
 		};
-	}, [openId]);
-	const present = sources.filter((source) => !source.leftAt);
-	if (!present.length) return null;
+	}, [open]);
+	if (!sources.length && !localAudioRole) return null;
+	const label = t("meetingRecorder.devices");
 	return (
-		<ul ref={root as RefObject<HTMLUListElement>} className={`meeting-sources ${className ?? ""}`.trim()}>
-			{present.map((source) => {
-				const Icon = meetingSourceIcon(source.role);
-				const name = t(meetingSourceRoleKey(source.role), { device: source.deviceName });
-				const expanded = open?.id === source.id;
-				return (
-					<li key={source.id} className="relative">
-						<button
-							type="button"
-							className="meeting-source-dot"
-							data-current={source.id === currentSourceId || undefined}
-							aria-label={name}
-							aria-expanded={expanded}
-							aria-haspopup="true"
-							onClick={() => setOpenId((previous) => (previous === source.id ? undefined : source.id))}
-						>
-							<Icon size={12} aria-hidden="true" />
-						</button>
-						{expanded ? (
-							<MenuSurface align="start" className="meeting-source-popover">
-								<span className="meeting-source-name">{source.deviceName}</span>
-								<span className="meeting-source-role">
-									{t(meetingSourceRoleKey(source.role), { device: source.deviceName })}
-								</span>
-							</MenuSurface>
+		<div ref={root} className="meeting-recording-device-menu">
+			<button
+				type="button"
+				className="meeting-recording-button meeting-recording-tool"
+				aria-label={label}
+				aria-controls={open ? id : undefined}
+				aria-expanded={open}
+				onKeyDown={(event) => {
+					if (!open || event.key !== "Escape") return;
+					event.stopPropagation();
+					setOpen(false);
+				}}
+				onClick={() => setOpen((value) => !value)}
+			>
+				<MonitorSmartphone size={18} aria-hidden="true" />
+			</button>
+			{open ? (
+				<MenuSurface
+					id={id}
+					side="top"
+					align="end"
+					className="meeting-recording-devices"
+					role="group"
+					aria-label={label}
+				>
+					<ul className="meeting-recording-device-list">
+						{sources.map((source) => (
+							<li key={source.id}>
+								<span>{source.deviceName}</span>
+								<span>{t(`meetingRecorder.deviceRole.${source.leftAt ? "left" : source.role}`)}</span>
+							</li>
+						))}
+						{!sources.length && localAudioRole ? (
+							<li>
+								<span>{t("meetingRecorder.thisDevice")}</span>
+								<span>{t(`meetingRecorder.deviceRole.${localAudioRole}`)}</span>
+							</li>
 						) : null}
-					</li>
-				);
-			})}
-		</ul>
+					</ul>
+				</MenuSurface>
+			) : null}
+		</div>
 	);
 }

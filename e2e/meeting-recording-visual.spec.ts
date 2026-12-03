@@ -95,7 +95,7 @@ for (const mobile of [false, true]) {
 				{ timeout: 12_000 },
 			);
 			await expect(dialog.getByRole("textbox")).toHaveCount(0);
-			await expect(dialog.getByText("正在录音", { exact: true })).toHaveCount(0);
+			await expect(dialog.locator("header").getByText("正在录音", { exact: true })).toBeVisible();
 			await expect(dialog.locator(".meeting-recording-dot")).toHaveCount(0);
 			const samples = dialog.locator(".meeting-level-bars > span");
 			await expect.poll(() => samples.count(), { timeout: 8_000 }).toBeGreaterThan(5);
@@ -104,11 +104,19 @@ for (const mobile of [false, true]) {
 			expect(
 				await samples.evaluateAll((bars) => new Set(bars.map((bar) => getComputedStyle(bar).height)).size),
 			).toBeGreaterThan(4);
-			const camera = dialog.getByRole("button", { name: "拍照", exact: true });
+			const camera = dialog.locator(".meeting-recording-actions").getByRole("button", { name: "摄像头", exact: true });
 			const stop = dialog.getByRole("button", { name: "结束录音", exact: true });
 			await expect(camera).toHaveText("");
 			await expect(stop).toHaveText("");
 			await expect(stop).toHaveCSS("border-radius", "9999px");
+			const devices = dialog.getByRole("button", { name: "设备", exact: true });
+			await expect(dialog.locator("header").getByText("1 台设备", { exact: true })).toBeVisible();
+			await devices.click();
+			const deviceList = dialog.getByRole("group", { name: "设备", exact: true });
+			await expect(deviceList.getByText("主录音", { exact: true })).toBeVisible();
+			await expect(deviceList.getByRole("button")).toHaveCount(0);
+			await devices.press("Escape");
+			await expect(deviceList).toHaveCount(0);
 			const log = dialog.getByRole("log");
 			await expect(log.locator("p")).toHaveText(speech);
 			await expect(log.locator("time")).toHaveText(["[00:00]", "[00:03]"]);
@@ -121,7 +129,7 @@ for (const mobile of [false, true]) {
 			await expect(shutter).toBeEnabled();
 			await shutter.click();
 			await expect(shutter).toBeEnabled();
-			await dialog.getByRole("button", { name: "关闭", exact: true }).click();
+			await camera.click();
 			const photo = dialog.getByRole("img", { name: /录音照片/ });
 			await expect(photo).toBeVisible();
 			photoElapsed = await page.evaluate(

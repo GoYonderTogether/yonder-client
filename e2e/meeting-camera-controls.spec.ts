@@ -37,20 +37,24 @@ for (const mobile of [false, true]) {
 			await page.getByRole("button", { name: "添加附件" }).click();
 			await page.getByRole("button", { name: "录音笔记", exact: true }).click();
 			const recording = page.locator("[data-recording-panel]");
-			await recording.getByRole("button", { name: "拍照", exact: true }).click();
+			await recording
+				.locator(".meeting-recording-actions")
+				.getByRole("button", { name: "摄像头", exact: true })
+				.click();
 			const shutter = recording.getByRole("button", { name: "拍摄照片" });
 			await expect(shutter).toBeEnabled();
-			const thumbnail = recording.locator(".meeting-camera-thumbnail");
-			expect(await thumbnail.count()).toBe(0);
+			const photos = recording.getByRole("log").getByRole("button", { name: /录音照片/ });
+			await expect(photos).toHaveCount(0);
 			await shutter.click();
-			await expect(thumbnail.locator("img")).toBeVisible();
+			await expect(photos.first().locator("img")).toBeVisible();
 			await expect(shutter).toBeEnabled();
 			await shutter.click();
 			await expect(shutter).toBeEnabled();
-			await expect(recording.locator(".meeting-camera-recording")).toBeVisible();
-			await page.screenshot({ path: info.outputPath("camera-thumbnail.png"), animations: "disabled", scale: "css" });
+			await expect(photos).toHaveCount(2);
+			await expect(recording.locator(".meeting-camera video")).toBeVisible();
+			await page.screenshot({ path: info.outputPath("camera-timeline.png"), animations: "disabled", scale: "css" });
 
-			await thumbnail.click();
+			await photos.last().click();
 			const gallery = page.locator(".meeting-photo-gallery");
 			await expect(gallery).toBeVisible();
 			if (mobile) expect((await gallery.boundingBox())?.width).toBe(page.viewportSize()?.width);
@@ -73,7 +77,10 @@ for (const mobile of [false, true]) {
 			});
 			await gallery.getByRole("button", { name: "关闭", exact: true }).first().click();
 			await expect(shutter).toBeEnabled();
-			await recording.getByRole("button", { name: "关闭", exact: true }).click();
+			await recording
+				.locator(".meeting-recording-actions")
+				.getByRole("button", { name: "摄像头", exact: true })
+				.click();
 			await expect(recording.getByRole("button", { name: "结束录音", exact: true })).toBeVisible();
 			await expect(recording.locator(".meeting-transcript-entry img")).toHaveCount(2);
 		});

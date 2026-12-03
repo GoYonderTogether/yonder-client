@@ -1,6 +1,6 @@
 import type { MeetingRecorderController, MeetingRecorderInputs } from "@yonder/feature-meetings";
 import { Menu, MenuSurface } from "@yonder/ui-components";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Mic } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { haptic } from "../lib/haptics.ts";
@@ -8,9 +8,11 @@ import { haptic } from "../lib/haptics.ts";
 export function MeetingMicrophonePicker({
 	recorder: { state, busy, listInputs, setInput },
 	recordingId,
+	compact = false,
 }: {
 	recorder: MeetingRecorderController;
 	recordingId: string;
+	compact?: boolean;
 }) {
 	const { t } = useTranslation();
 	const [open, setOpen] = useState(false);
@@ -35,7 +37,16 @@ export function MeetingMicrophonePicker({
 		};
 	}, [busy, listInputs, open, recordingId, supported]);
 
-	if (!supported || !listInputs || !setInput) return null;
+	if (!supported || !listInputs || !setInput)
+		return compact ? (
+			<span
+				className="meeting-recording-tool meeting-recording-mic-status"
+				role="status"
+				aria-label={t("meetingRecorder.localMicrophone")}
+			>
+				<Mic size={18} aria-hidden="true" />
+			</span>
+		) : null;
 	const label = t("meetingRecorder.microphone");
 	const inputs = (devices?.inputs ?? []).map((input, index) => ({
 		...input,
@@ -83,7 +94,11 @@ export function MeetingMicrophonePicker({
 					<button
 						{...button}
 						type="button"
-						className="meeting-recording-button meeting-microphone-button"
+						className={
+							compact
+								? "meeting-recording-button meeting-recording-tool"
+								: "meeting-recording-button meeting-microphone-button"
+						}
 						aria-label={currentName ? t("meetingRecorder.microphoneSelected", { name: currentName }) : triggerText}
 						aria-disabled={busy || undefined}
 						title={triggerText}
@@ -98,8 +113,14 @@ export function MeetingMicrophonePicker({
 							button.onKeyDown(event);
 						}}
 					>
-						<span>{triggerText}</span>
-						<ChevronDown size={14} aria-hidden="true" />
+						{compact ? (
+							<Mic size={18} aria-hidden="true" />
+						) : (
+							<>
+								<span>{triggerText}</span>
+								<ChevronDown size={14} aria-hidden="true" />
+							</>
+						)}
 					</button>
 				)}
 			/>

@@ -66,34 +66,18 @@ async function installMicrophones(page: Page, internalName: string, headsetName:
 	);
 }
 
-async function expectLowerLeft(dialog: Locator, dropdown: Locator) {
-	const toolbar = await dialog.locator(".meeting-recording-toolbar").boundingBox();
-	const source = await dropdown.boundingBox();
+async function expectSingleRow(dialog: Locator, microphone: Locator) {
 	const timer = await dialog.locator(".meeting-recording-clock").boundingBox();
 	const actions = await dialog.locator(".meeting-recording-actions").boundingBox();
-	if (!toolbar || !source || !timer || !actions) throw new Error("Missing recording controls");
-	expect(source.x - toolbar.x).toBeLessThan(32);
-	expect(toolbar.y + toolbar.height - source.y - source.height).toBeLessThan(40);
-	expect(source.width).toBeLessThanOrEqual(200);
-	expect(timer.y + timer.height).toBeLessThan(source.y);
-	expect(source.x + source.width).toBeLessThan(actions.x);
-}
-
-async function expectEllipsis(dropdown: Locator, name: string) {
-	const label = dropdown.locator("span");
-	await expect(label).toHaveText(name);
-	await expect(dropdown).toHaveAttribute("title", name);
-	expect((await dropdown.boundingBox())?.width).toBeGreaterThanOrEqual(80);
-	expect(
-		await label.evaluate((node) => {
-			const style = getComputedStyle(node);
-			return {
-				singleLine: node.clientHeight <= Number.parseFloat(style.lineHeight) + 1 && style.whiteSpace === "nowrap",
-				clips: node.scrollWidth > node.clientWidth,
-				textOverflow: style.textOverflow,
-			};
-		}),
-	).toEqual({ singleLine: true, clips: true, textOverflow: "ellipsis" });
+	const input = await microphone.boundingBox();
+	const stop = await dialog.locator(".meeting-recording-end").boundingBox();
+	if (!timer || !actions || !input || !stop) throw new Error("Missing recording controls");
+	expect(timer.y + timer.height).toBeLessThan(actions.y);
+	expect(input.x).toBeGreaterThanOrEqual(actions.x);
+	expect(input.x + input.width).toBeLessThan(stop.x);
+	expect(Math.abs(input.y + input.height / 2 - stop.y - stop.height / 2)).toBeLessThan(2);
+	expect(stop.x + stop.width).toBeLessThanOrEqual(actions.x + actions.width + 1);
+	await expect(microphone).toHaveText("");
 }
 
 for (const mobile of [false, true]) {
@@ -154,7 +138,7 @@ for (const mobile of [false, true]) {
 			const menu = dialog.getByRole("menu", { name: "麦克风" });
 			const internal = menu.getByRole("menuitemradio", { name: "内置麦克风" });
 			const headset = menu.getByRole("menuitemradio", { name: headsetName, exact: true });
-			await expect(microphone).toHaveText("内置麦克风");
+			await expect(microphone).toHaveAccessibleName("麦克风：内置麦克风");
 			await expect(dialog.getByText(speech)).toBeVisible({ timeout: 15_000 });
 			const original = await recording();
 			await microphone.click();
@@ -164,7 +148,7 @@ for (const mobile of [false, true]) {
 			await expect(headset).toBeVisible();
 			await expect(internal).toHaveAttribute("aria-checked", "true");
 			expect(await opened()).toBe("default,internal");
-			await expectLowerLeft(dialog, microphone);
+			await expectSingleRow(dialog, microphone);
 			await page.screenshot({ path: info.outputPath("microphone-picker.png"), animations: "disabled", scale: "css" });
 			if (!mobile) {
 				await page.keyboard.press("Escape");
@@ -181,8 +165,8 @@ for (const mobile of [false, true]) {
 			await headset.click();
 			await expect.poll(opened).toBe("default,internal,headset");
 			await expect(microphone).toHaveAccessibleName(`麦克风：${headsetName}`);
-			await expectEllipsis(microphone, headsetName);
-			await expectLowerLeft(dialog, microphone);
+
+			await expectSingleRow(dialog, microphone);
 			await expect(menu).toHaveCount(0);
 			await page.screenshot({ path: info.outputPath("microphone-switched.png"), animations: "disabled", scale: "css" });
 			await microphone.click();
@@ -201,8 +185,8 @@ for (const mobile of [false, true]) {
 				await expect(dialog).toBeVisible();
 				expect((await recording()).id).toBe(original.id);
 				await page.setViewportSize({ width: 720, height: 700 });
-				await expect(microphone).toHaveText("内置麦克风");
-				await expectLowerLeft(dialog, microphone);
+				await expect(microphone).toHaveAccessibleName("麦克风：内置麦克风");
+				await expectSingleRow(dialog, microphone);
 			}
 			await dialog.getByRole("button", { name: "结束录音", exact: true }).click();
 			const finalize = page.waitForRequest(
@@ -230,8 +214,8 @@ test("keeps the English microphone control clear of the timer at 320px", async (
 	await page.getByRole("button", { name: "Recording notes", exact: true }).click();
 	const dialog = page.getByRole("dialog", { name: "Recording notes", exact: true });
 	const toggle = dialog.getByRole("button", { name: `Microphone: ${internalName}`, exact: true });
-	await expectEllipsis(toggle, internalName);
-	await expectLowerLeft(dialog, toggle);
+
+	await expectSingleRow(dialog, toggle);
 	await toggle.press("ArrowDown");
 	const menu = dialog.getByRole("menu", { name: "Microphone" });
 	await expect(menu).toBeVisible();

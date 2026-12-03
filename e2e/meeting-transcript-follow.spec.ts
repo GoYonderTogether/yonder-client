@@ -85,12 +85,12 @@ for (const mobile of [false, true]) {
 			await expect(log.getByText(readerNew, { exact: true })).toBeAttached();
 			expect(await scroll.evaluate((node) => node.scrollTop)).toBe(readingTop);
 
-			await dialog.getByRole("button", { name: "拍照", exact: true }).click();
+			await dialog.locator(".meeting-recording-actions").getByRole("button", { name: "摄像头", exact: true }).click();
 			const shutter = dialog.getByRole("button", { name: "拍摄照片" });
 			await expect(shutter).toBeEnabled();
 			await shutter.click();
 			await expect(shutter).toBeEnabled();
-			await dialog.getByRole("button", { name: "关闭", exact: true }).click();
+			await dialog.locator(".meeting-recording-actions").getByRole("button", { name: "摄像头", exact: true }).click();
 			const photo = log.getByRole("img", { name: /录音照片/ });
 			await expect(photo).toBeAttached();
 			const photoUrl = await photo.getAttribute("src");

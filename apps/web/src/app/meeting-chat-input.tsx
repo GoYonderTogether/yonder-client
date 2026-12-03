@@ -1,25 +1,32 @@
 import { Button } from "@yonder/ui-components";
-import { ArrowUp } from "lucide-react";
-import { useState } from "react";
+import { ArrowUp, Check } from "lucide-react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-/**
- * The phone's only composer while the recording panel is full screen (DESIGN 3.2 / A6): a message
- * sent here goes to the same conversation the recording belongs to, so the Bot reads it as any
- * other line in that chat. Desktop shows the chat on the left instead and never renders this.
- */
-export function MeetingChatInput({ onSend }: { onSend: (text: string) => Promise<void> }) {
+/** A quick note goes to the recording timeline. The legacy chat entry still sends to the Bot. */
+export function MeetingChatInput({
+	onSend,
+	recordingNote = false,
+}: {
+	onSend: (text: string, clientNoteId: string) => Promise<void>;
+	recordingNote?: boolean;
+}) {
 	const { t } = useTranslation();
+	const inputLabel = t(recordingNote ? "meetingRecorder.quickNote" : "meetingRecorder.recordingDuringChat");
+	const ActionIcon = recordingNote ? Check : ArrowUp;
 	const [text, setText] = useState("");
 	const [sending, setSending] = useState(false);
 	const [failed, setFailed] = useState(false);
+	const draft = useRef<{ text: string; id: string }>(null);
 	const trimmed = text.trim();
 	async function submit() {
 		if (!trimmed || sending) return;
 		setSending(true);
 		setFailed(false);
 		try {
-			await onSend(trimmed);
+			if (draft.current?.text !== trimmed) draft.current = { text: trimmed, id: crypto.randomUUID() };
+			await onSend(trimmed, draft.current.id);
+			draft.current = null;
 			setText("");
 		} catch {
 			setFailed(true);
@@ -32,11 +39,12 @@ export function MeetingChatInput({ onSend }: { onSend: (text: string) => Promise
 			<textarea
 				rows={1}
 				value={text}
-				aria-label={t("meetingRecorder.recordingDuringChat")}
-				placeholder={t("meetingRecorder.recordingDuringChat")}
+				readOnly={sending}
+				aria-label={inputLabel}
+				placeholder={inputLabel}
 				onChange={(event) => setText(event.target.value)}
 				onKeyDown={(event) => {
-					if (event.key === "Enter" && !event.shiftKey) {
+					if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
 						event.preventDefault();
 						void submit();
 					}
@@ -44,16 +52,16 @@ export function MeetingChatInput({ onSend }: { onSend: (text: string) => Promise
 			/>
 			<Button
 				size="sm"
-				aria-label={t("meetingRecorder.sendToBot")}
+				aria-label={t(recordingNote ? "app.save" : "meetingRecorder.sendToBot")}
 				disabled={!trimmed || sending}
 				loading={sending}
 				onClick={() => void submit()}
 			>
-				<ArrowUp size={16} aria-hidden="true" />
+				<ActionIcon size={16} aria-hidden="true" />
 			</Button>
 			{failed ? (
 				<p role="alert" className="meeting-chat-input-error">
-					{t("chat.sendFailed")}
+					{t(recordingNote ? "meetingRecorder.noteSaveFailed" : "chat.sendFailed")}
 				</p>
 			) : null}
 		</div>

@@ -314,7 +314,7 @@ export function useMeetingRecordingSurface(
 			<MeetingRecordingPanel
 				title={active.title?.trim() || t(isLive ? "meetingRecorder.liveTitle" : "meetingRecorder.name")}
 				durationMs={active.durationMs}
-				micPicker={recorder ? <MeetingMicrophonePicker recorder={recorder} recordingId={active.id} /> : null}
+				micPicker={recorder ? <MeetingMicrophonePicker compact recorder={recorder} recordingId={active.id} /> : null}
 				paused={paused}
 				audioLevel={recorder.state.audioLevel}
 				sources={[]}

@@ -185,7 +185,7 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 	});
 	await expect(recorder.getByText("录音继续，转写暂缓。")).toBeVisible();
 	await page.screenshot({ path: info.outputPath("02-offline.png"), animations: "disabled", scale: "css" });
-	await recorder.getByRole("button", { name: "拍照", exact: true }).click();
+	await recorder.locator(".meeting-recording-actions").getByRole("button", { name: "摄像头", exact: true }).click();
 	const shutter = recorder.getByRole("button", { name: "拍摄照片" });
 	await expect(shutter).toBeEnabled();
 	await page.screenshot({ path: info.outputPath("03-camera.png"), animations: "disabled", scale: "css" });
@@ -204,7 +204,7 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 	).toBe(true);
 	await shutter.click();
 	await expect(shutter).toBeEnabled();
-	await recorder.getByRole("button", { name: "关闭", exact: true }).click();
+	await recorder.locator(".meeting-recording-actions").getByRole("button", { name: "摄像头", exact: true }).click();
 	await expect(recorder.getByRole("img", { name: /录音照片/ })).toHaveCount(2);
 	await expect.poll(() => track.evaluate((part) => part.readyState)).toBe("ended");
 	await page.screenshot({ path: info.outputPath("04-photo.png"), animations: "disabled", scale: "css" });
@@ -217,11 +217,11 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 				? Promise.reject(new DOMException("Denied by fixture", "NotAllowedError"))
 				: request(constraints);
 	});
-	await recorder.getByRole("button", { name: "拍照", exact: true }).click();
+	await recorder.locator(".meeting-recording-actions").getByRole("button", { name: "摄像头", exact: true }).click();
 	await expect(recorder.getByText("未获得相机权限，录音仍在继续。")).toBeVisible();
 	await expect(recorder.getByRole("button", { name: "拍摄照片" })).toBeDisabled();
 	await page.screenshot({ path: info.outputPath("06-camera-denied.png"), animations: "disabled", scale: "css" });
-	await recorder.getByRole("button", { name: "关闭", exact: true }).click();
+	await recorder.locator(".meeting-recording-actions").getByRole("button", { name: "摄像头", exact: true }).click();
 
 	offline = false;
 	await page.evaluate(() => {
