@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { useMessageScroll } from "./use-message-scroll.ts";
 
@@ -27,12 +28,14 @@ const mine = (id: string) => ({ id, senderId: me });
 const theirs = (id: string) => ({ id, senderId: peer });
 
 function Harness({
+	children,
 	conversationId = "a",
 	items,
 	offset,
 	dockHeight,
 	selfId = me,
 }: {
+	children?: ReactNode;
 	conversationId?: string;
 	items: { id: string; senderId?: string }[];
 	offset?: (id: string) => number;
@@ -43,6 +46,7 @@ function Harness({
 	return (
 		<main>
 			<div className="overflow-y-auto" data-testid="scroll">
+				{children}
 				{offset &&
 					items.map(({ id }) => (
 						<div
@@ -306,4 +310,32 @@ test("a late image that grows the list inside the 48px band keeps following", ()
 	box.height = 1070;
 	view.rerender(<Harness items={[theirs("1"), theirs("2"), theirs("3")]} />);
 	expect(box.top).toBe(870);
+});
+
+test("Enter on a chat button keeps the reading position when the message grows", () => {
+	const controls = (
+		<>
+			<input aria-label="Draft" />
+			<button type="button">Expand</button>
+		</>
+	);
+	const view = render(<Harness items={[]}>{controls}</Harness>);
+	const scroll = screen.getByTestId("scroll");
+	const box = scrollBox(scroll);
+	Object.defineProperty(scroll, "offsetHeight", { get: () => box.height });
+	view.rerender(<Harness items={[theirs("1")]}>{controls}</Harness>);
+	act(() => resize?.());
+	const draft = screen.getByRole("textbox", { name: "Draft" });
+	draft.focus();
+	fireEvent.keyDown(draft, { key: "Enter" });
+	box.height = 1040;
+	act(() => resize?.());
+	expect(box.top).toBe(840);
+
+	const expand = screen.getByRole("button", { name: "Expand" });
+	expand.focus();
+	fireEvent.keyDown(expand, { key: "Enter" });
+	box.height = 1600;
+	act(() => resize?.());
+	expect(box.top).toBe(840);
 });

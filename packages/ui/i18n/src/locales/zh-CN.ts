@@ -286,6 +286,8 @@ export const zhCN: Messages = {
 		sendPreserved: "尚未确认发送，草稿和文件已保留；重试不会重复发送这条消息。",
 		downloadFile: "下载 {{name}}",
 		attachmentFailed: "附件加载失败",
+		expandImages: "展开 {{count}} 张",
+		collapseImages: "收起",
 		...composerInputZhCN,
 		unknownSender: "未知发送者",
 		emptyTitle: "还没有消息",

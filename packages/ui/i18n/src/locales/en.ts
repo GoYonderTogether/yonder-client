@@ -281,6 +281,8 @@ export const en = {
 			"Sending was not confirmed. Your draft and files are preserved; retrying will not duplicate this message.",
 		downloadFile: "Download {{name}}",
 		attachmentFailed: "Could not load the attachment",
+		expandImages: "Expand {{count}}",
+		collapseImages: "Hide",
 		...composerInputEn,
 		unknownSender: "Unknown sender",
 		emptyTitle: "No messages yet",

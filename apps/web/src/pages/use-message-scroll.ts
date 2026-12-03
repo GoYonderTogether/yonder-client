@@ -148,7 +148,9 @@ export function useMessageScroll(
 			follow.current = false;
 		};
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) interrupt();
+			const activatingButton = event.key === "Enter" && event.target instanceof HTMLButtonElement;
+			if (activatingButton || ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key))
+				interrupt();
 		};
 		scroll.addEventListener("scroll", onScroll, { passive: true });
 		scroll.addEventListener("wheel", interrupt, { passive: true });

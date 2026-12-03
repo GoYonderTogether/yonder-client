@@ -1,0 +1,123 @@
+.message-attachments:has(> .message-image-stack) {
+	--image-stack-peek: var(--spacing-2);
+	--image-stack-gap: var(--spacing-2);
+	--image-stack-toggle-width: calc(var(--control-md) * 2 + var(--spacing-1));
+	--image-stack-side: calc(var(--image-stack-toggle-width) + var(--image-stack-gap) + var(--image-stack-peek));
+	width: min(100%, calc(var(--control-md) * 6 + var(--image-stack-side)));
+}
+
+.message-image-stack {
+	display: grid;
+	width: 100%;
+	grid-template-columns: minmax(0, 1fr) var(--image-stack-toggle-width);
+	align-items: center;
+	column-gap: var(--image-stack-gap);
+	padding-inline-start: var(--image-stack-peek);
+}
+
+.message-attachments-self > .message-image-stack {
+	grid-template-columns: var(--image-stack-toggle-width) minmax(0, 1fr);
+	padding-inline: 0 var(--image-stack-peek);
+}
+
+.message-image-stack-cover {
+	position: relative;
+	isolation: isolate;
+	grid-area: 1 / 1;
+	min-width: 0;
+}
+
+.message-attachments-self .message-image-stack-cover {
+	grid-column: 2;
+}
+
+.message-image-stack-item {
+	width: max(0px, calc(100% - var(--image-stack-side)));
+	margin-inline-start: var(--image-stack-peek);
+}
+
+.message-attachments-self > .message-image-stack-item {
+	margin-inline: 0 var(--image-stack-peek);
+}
+
+:is(.message-image-stack-cover, .message-image-stack-item) :is(.message-attachment-media, .message-attachment-image) {
+	width: 100%;
+}
+
+:is(.message-image-stack-cover, .message-image-stack-item) .message-attachment-image {
+	height: auto;
+	aspect-ratio: 3 / 2;
+	object-fit: cover;
+}
+
+.message-image-stack[data-collapsed] {
+	padding-block-end: var(--spacing-1);
+}
+
+.message-image-stack[data-collapsed] .message-image-stack-cover::before,
+.message-image-stack[data-collapsed] .message-image-stack-cover::after {
+	position: absolute;
+	z-index: -1;
+	border-radius: var(--radius-card);
+	pointer-events: none;
+	content: "";
+}
+
+.message-image-stack[data-collapsed] .message-image-stack-cover::before {
+	inset-block: var(--spacing-2) calc(-1 * var(--spacing-1));
+	inset-inline: calc(-1 * var(--image-stack-peek)) var(--spacing-2);
+	background: color-mix(in srgb, var(--color-bg-page), var(--color-text-primary) 5%);
+}
+
+.message-image-stack[data-collapsed] .message-image-stack-cover::after {
+	inset-block: var(--spacing-1) calc(-1 * var(--spacing-hair));
+	inset-inline: calc(-1 * var(--spacing-1)) var(--spacing-1);
+	background: color-mix(in srgb, var(--color-bg-page), var(--color-text-primary) 8%);
+}
+
+.message-attachments-self .message-image-stack[data-collapsed] .message-image-stack-cover::before {
+	inset-inline: var(--spacing-2) calc(-1 * var(--image-stack-peek));
+}
+
+.message-attachments-self .message-image-stack[data-collapsed] .message-image-stack-cover::after {
+	inset-inline: var(--spacing-1) calc(-1 * var(--spacing-1));
+}
+
+.message-image-stack-toggle {
+	display: flex;
+	grid-area: 1 / 2;
+	max-width: 100%;
+	min-width: 44px;
+	min-height: max(44px, var(--control-md));
+	align-items: center;
+	justify-self: start;
+	border-radius: var(--radius-full);
+	cursor: pointer;
+}
+
+.message-attachments-self .message-image-stack-toggle {
+	grid-column: 1;
+	justify-self: end;
+	justify-content: flex-end;
+}
+
+.message-image-stack-toggle > span {
+	padding: var(--spacing-1) var(--spacing-2);
+	border-radius: var(--radius-full);
+	background: var(--color-bg-subtle);
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+	font-weight: var(--font-weight-medium);
+	line-height: var(--text-caption--line-height);
+	white-space: nowrap;
+}
+
+.message-image-stack-toggle:is(:active, :focus-visible) > span {
+	background: var(--color-bg-active);
+}
+
+@media (hover: hover) {
+	.message-image-stack-toggle:hover > span {
+		background: var(--color-bg-hover);
+	}
+}

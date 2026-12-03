@@ -169,3 +169,59 @@ test("swipe and arrow keys switch images in the same reader and history entry", 
 	fireEvent.click(within(dialog).getByTitle("Close preview"));
 	await waitFor(() => expect(dialog).not.toBeInTheDocument());
 });
+
+test("a folded group withholds other thumbnails and still opens all originals in order", async () => {
+	vi.stubGlobal(
+		"IntersectionObserver",
+		class {
+			constructor(private readonly callback: IntersectionObserverCallback) {}
+			observe(target: Element) {
+				this.callback(
+					[{ target, isIntersecting: true }] as IntersectionObserverEntry[],
+					this as unknown as IntersectionObserver,
+				);
+			}
+			disconnect() {}
+		},
+	);
+	const third = { ...first, id: "third", name: "third.png" };
+	cached.set(`original:${second.id}`, new Blob(["cached image"]));
+	fetchContent.mockResolvedValue(new Blob(["fetched image"]));
+	render(<MessageAttachments attachments={[first, file, second, third]} self />);
+
+	const openLabels = () => screen.getAllByRole("button", { name: /^Open / }).map((el) => el.getAttribute("aria-label"));
+	const toggle = screen.getByRole("button", { name: "chat.expandImages" });
+	expect(toggle).toHaveAttribute("aria-expanded", "false");
+	expect(openLabels()).toEqual(["Open first.png", "Open report.txt"]);
+	await waitFor(() => expect(api.attachmentDownload).toHaveBeenCalledExactlyOnceWith(first.id, "thumb"));
+
+	fireEvent.click(screen.getByRole("button", { name: "Open first.png" }));
+	const dialog = await screen.findByRole("dialog", { name: "Preview first.png" });
+	expect(within(dialog).getByText("1 / 3")).toBeInTheDocument();
+	fireEvent.keyDown(dialog, { key: "ArrowRight" });
+	await within(dialog).findByText("2 / 3");
+	fireEvent.keyDown(dialog, { key: "ArrowRight" });
+	await within(dialog).findByText("3 / 3");
+	expect(api.attachmentDownload.mock.calls).toEqual([
+		[first.id, "thumb"],
+		[first.id, "original"],
+		[third.id, "original"],
+	]);
+	fireEvent.click(within(dialog).getByTitle("Close preview"));
+	await waitFor(() => expect(dialog).not.toBeInTheDocument());
+	expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+	fireEvent.click(toggle);
+	expect(toggle).toHaveAccessibleName("chat.collapseImages");
+	expect(openLabels()).toEqual(["Open first.png", "Open report.txt", "Open second.png", "Open third.png"]);
+	await waitFor(() => expect(api.attachmentDownload).toHaveBeenCalledWith(second.id, "thumb"));
+	expect(api.attachmentDownload).toHaveBeenCalledWith(third.id, "thumb");
+	fireEvent.click(screen.getByRole("button", { name: "Open third.png" }));
+	const expandedViewer = await screen.findByRole("dialog", { name: "Preview third.png" });
+	expect(within(expandedViewer).getByText("3 / 3")).toBeInTheDocument();
+	fireEvent.click(within(expandedViewer).getByTitle("Close preview"));
+	await waitFor(() => expect(expandedViewer).not.toBeInTheDocument());
+	expect(toggle).toHaveAttribute("aria-expanded", "true");
+	fireEvent.click(toggle);
+	expect(openLabels()).toEqual(["Open first.png", "Open report.txt"]);
+});

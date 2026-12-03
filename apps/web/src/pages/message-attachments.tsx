@@ -12,6 +12,7 @@ import { AttachmentPreview, downloadAttachment } from "../preview/attachment-pre
 import { type PreviewFile, previewKind } from "../preview/file-kind.ts";
 import { usePreviewTranslation } from "../preview/preview-i18n.ts";
 import { useAttachmentBlob } from "../preview/use-attachment-blob.ts";
+import "./message-attachments.css";
 
 export type AttachmentDownloadItem = {
 	id: "download";
@@ -31,10 +32,12 @@ type LoadAttachment = ReturnType<typeof useAttachmentBlob>["load"];
 
 function MessageAttachment({
 	attachment,
+	hidden = false,
 	loaders,
 	onOpen,
 }: {
 	attachment: Attachment;
+	hidden?: boolean;
 	loaders: Map<string, LoadAttachment>;
 	onOpen: (attachment: Attachment) => void;
 }) {
@@ -75,17 +78,18 @@ function MessageAttachment({
 		};
 	}, [attachment, downloadLabel, load, loaders]);
 	useEffect(() => {
+		if (hidden) return setVisible(false);
 		if (typeof IntersectionObserver === "undefined") return setVisible(true);
 		const observer = new IntersectionObserver((entries) => setVisible(entries.some((entry) => entry.isIntersecting)));
 		if (card.current) observer.observe(card.current);
 		return () => observer.disconnect();
-	}, []);
+	}, [hidden]);
 	useEffect(() => {
-		if (!visible) return;
+		if (hidden || !visible) return;
 		if (inlineImage) void thumbnail.load();
 		// The sending flow may already have cached an original. Peeking never fetches or parses it.
 		else void original.loadCached();
-	}, [visible, inlineImage, thumbnail.load, original.loadCached]);
+	}, [hidden, visible, inlineImage, thumbnail.load, original.loadCached]);
 	useEffect(() => {
 		let active = true;
 		setDisplay(undefined);
@@ -174,11 +178,14 @@ function MessageAttachment({
 }
 
 export function MessageAttachments({ attachments, self = false }: { attachments: Attachment[]; self?: boolean }) {
+	const { t } = useTranslation();
 	const loaders = useRef(new Map<string, LoadAttachment>());
 	const request = useRef(0);
 	const openDetail = useOpenAttachmentDetail();
 	const [selected, setSelected] = useState<PreviewFile>();
+	const [expanded, setExpanded] = useState(false);
 	const images = attachments.filter((attachment) => previewKind(attachment) === "image");
+	const cover = images.length >= 3 ? images[0] : undefined;
 	const index = images.findIndex((image) => image.id === selected?.id);
 
 	async function open(attachment: Attachment, available = new Map(loaders.current)) {
@@ -205,14 +212,40 @@ export function MessageAttachments({ attachments, self = false }: { attachments:
 	return attachments.length ? (
 		<>
 			<MessageAttachmentsFrame as="div" self={self}>
-				{attachments.map((attachment) => (
-					<MessageAttachment
-						key={attachment.id}
-						attachment={attachment}
-						loaders={loaders.current}
-						onOpen={(file) => void open(file)}
-					/>
-				))}
+				{attachments.map((attachment) => {
+					const foldedMember = cover && attachment !== cover && images.includes(attachment);
+					const tile = (
+						<MessageAttachment
+							key={attachment.id}
+							attachment={attachment}
+							hidden={Boolean(foldedMember) && !expanded}
+							loaders={loaders.current}
+							onOpen={(file) => void open(file)}
+						/>
+					);
+					if (attachment === cover) {
+						return (
+							<div key={attachment.id} className="message-image-stack" data-collapsed={!expanded || undefined}>
+								<div className="message-image-stack-cover">{tile}</div>
+								<button
+									type="button"
+									className="message-image-stack-toggle"
+									aria-expanded={expanded}
+									onClick={() => setExpanded((value) => !value)}
+								>
+									<span>{expanded ? t("chat.collapseImages") : t("chat.expandImages", { count: images.length })}</span>
+								</button>
+							</div>
+						);
+					}
+					return foldedMember ? (
+						<div key={attachment.id} className="message-image-stack-item" hidden={!expanded}>
+							{tile}
+						</div>
+					) : (
+						tile
+					);
+				})}
 			</MessageAttachmentsFrame>
 			{selected ? (
 				<AttachmentPreview
