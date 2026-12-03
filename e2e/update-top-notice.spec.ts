@@ -442,7 +442,7 @@ test.describe("Web", () => {
 		await page.getByRole("button", { name: "录音笔记", exact: true }).click();
 		const dialog = page.locator("[data-recording-panel]");
 		await expect(dialog).toBeVisible();
-		await dialog.getByRole("button", { name: "收起录音" }).click();
+		await page.getByRole("button", { name: "收起详情", exact: true }).click();
 		await expect(dialog).toHaveCount(0);
 		await assertSingleLine(notice, "立即刷新");
 		await expect(notice.getByRole("button", { name: "立即刷新" })).toBeDisabled();

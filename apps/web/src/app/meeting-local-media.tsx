@@ -178,10 +178,12 @@ export function useMeetingLocalMedia({
 									/>
 									{layout === "grid" || focused !== "camera" ? (
 										<button type="button" className="meeting-local-media-label" onClick={() => selectSource("camera")}>
-											{cameraLabel}
+											<span className="meeting-local-media-name">{cameraLabel}</span>
 										</button>
 									) : (
-										<div className="meeting-local-media-label">{cameraLabel}</div>
+										<div className="meeting-local-media-label">
+											<span className="meeting-local-media-name">{cameraLabel}</span>
+										</div>
 									)}
 								</div>
 							) : null}
@@ -191,7 +193,9 @@ export function useMeetingLocalMedia({
 										<MeetingScreenPreview stream={source.stream} label={screenLabel(source)} />
 									) : null}
 									<button type="button" className="meeting-local-media-label" onClick={() => selectSource(source.id)}>
-										{screenLabel(source)}
+										<span className="meeting-local-media-name" title={screenLabel(source)}>
+											{screenLabel(source)}
+										</span>
 										{source.phase === "recording" ? (
 											<span className="meeting-local-media-live">{t("meetingRecorder.media.screenRecording")}</span>
 										) : null}

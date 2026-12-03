@@ -273,9 +273,14 @@ export function useDetailTabs(
 		}),
 		[back, close, open, push, scopeKey],
 	);
-	const closeAll = () => {
+	const closeAll = (prepare?: () => Promise<boolean>) => {
 		const keys = latest.current.state.tabs.map((tab) => tab.key);
-		guard(keys, () => remove(keys));
+		guard(keys, () => {
+			if (!prepare) return remove(keys);
+			void prepare().then((ready) => {
+				if (ready) remove(keys);
+			});
+		});
 	};
 	const activate = (key: string) => {
 		const { state, settings } = latest.current;

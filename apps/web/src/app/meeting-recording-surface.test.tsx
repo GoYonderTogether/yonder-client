@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { MeetingRecorderController, MeetingRecording } from "@yonder/feature-meetings";
 import type { MeetingLiveCurrent } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
@@ -18,6 +18,8 @@ vi.mock("./meeting-live-scene.ts", async (importOriginal) => {
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
 	useApi: () => ({}),
+	useDataQueryClient: () => ({}),
+	useMessages: () => ({}),
 }));
 
 const active: MeetingRecording & { transportMode: "live" } = {
@@ -92,6 +94,11 @@ function Harness({
 	return (
 		<>
 			{surface.status}
+			{surface.panel ? (
+				<button type="button" onClick={() => void surface.collapse()}>
+					Close detail
+				</button>
+			) : null}
 			{surface.panel}
 			{surface.endConfirm}
 		</>
@@ -134,8 +141,9 @@ test("transcript reads in its source; elsewhere the capsule returns there to ope
 	expect(log).not.toHaveTextContent("第1段说话人1");
 	expect(log).not.toHaveTextContent("说话人归属待确认");
 	expect(within(reading).queryByRole("button", { name: /Pause recording/i })).not.toBeInTheDocument();
-	fireEvent.click(within(reading).getByRole("button", { name: "Collapse recording" }));
-	expect(screen.queryByRole("dialog", { name: "Meeting" })).not.toBeInTheDocument();
+	expect(within(reading).queryByRole("button", { name: "Collapse recording" })).not.toBeInTheDocument();
+	fireEvent.click(screen.getByRole("button", { name: "Close detail" }));
+	await waitFor(() => expect(screen.queryByRole("dialog", { name: "Meeting" })).not.toBeInTheDocument());
 	const compact = screen.getByRole("region", { name: "Recording" });
 	expect(compact).toHaveTextContent("Last line.");
 	expect(compact).not.toHaveTextContent("归属待确认");
@@ -152,7 +160,7 @@ test("transcript reads in its source; elsewhere the capsule returns there to ope
 	fireEvent.click(screen.getByRole("button", { name: "End recording" }));
 	expect(recorder.stop).not.toHaveBeenCalled();
 	fireEvent.click(await screen.findByRole("button", { name: "End for all devices" }));
-	expect(recorder.stop).toHaveBeenCalledWith("recording");
+	await waitFor(() => expect(recorder.stop).toHaveBeenCalledWith("recording"));
 	// Back in the recording's chat, the panel the capsule asked for is open.
 	screenView.rerender(view("source"));
 	expect(await screen.findByRole("dialog", { name: "Meeting" })).toBeInTheDocument();

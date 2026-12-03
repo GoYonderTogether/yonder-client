@@ -304,7 +304,7 @@ test("desktop live capsule clips a long caption while the layout resizes", async
 		{ ownerId: conversation.members[0].memberId, conversationId: conversation.id },
 	);
 	await page.goto(`/messages/${conversation.id}`);
-	await page.getByRole("button", { name: "收起录音" }).click();
+	await page.getByRole("button", { name: "关闭 实时转写", exact: true }).click();
 	const capsule = page.locator(".meeting-capsule");
 	const caption = capsule.locator(".meeting-capsule-caption");
 	const avatar = page.locator("[data-chat-agent-avatar]");

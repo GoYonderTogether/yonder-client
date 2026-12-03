@@ -20,7 +20,7 @@ import { conversationTitle } from "../pages/conversation-presentation.tsx";
 import { MemberCardView } from "../pages/member-card.tsx";
 import { CHAT_BOT_PAGE_TITLE, type ChatBotPage, ChatBotSettings, ChatBotSettingsChild } from "./chat-bot-settings.tsx";
 import { ConversationNotificationSettings } from "./conversation-notification-settings.tsx";
-import { MeetingPanelSlot } from "./meeting-recording-host.tsx";
+import { MeetingPanelSlot, RECORDING_PAGE_KEY } from "./meeting-recording-host.tsx";
 import { type DetailTabs, entryKey, type SideEntry } from "./use-detail-tabs.ts";
 
 function memberDetail(
@@ -48,6 +48,7 @@ export function useSideStack({
 	defaultBot,
 	contacts,
 	recordingCover,
+	onRecordingCollapse,
 	botStatusCover,
 	onBotDeleted,
 	onLeftGroup,
@@ -61,6 +62,7 @@ export function useSideStack({
 	contacts: readonly Member[] | undefined;
 	/** Whether an open recording panel covers the chat (below 960 px) or shares the window. */
 	recordingCover: boolean;
+	onRecordingCollapse: () => Promise<boolean>;
 	botStatusCover: boolean;
 	onBotDeleted: (chatId: string | undefined) => boolean;
 	onLeftGroup: (conversationId: string) => void;
@@ -87,16 +89,23 @@ export function useSideStack({
 	});
 	const active = tabs.find((tab) => tab.key === layers.active);
 	const settingsTab = layers.tabs.find((tab) => tab.key === layers.active)?.settings;
+	const recordingActive = active?.key === RECORDING_PAGE_KEY;
+	const afterRecording = (next: () => void) => {
+		void onRecordingCollapse().then((closed) => {
+			if (closed) next();
+		});
+	};
 	const side: SideStack = {
 		tabs,
 		active: active?.key ?? null,
 		expanded: Boolean(active && layers.expanded && (!settings || settingsTab)),
 		onActivate: layers.activate,
 		onMove: layers.move,
-		onBack: () => layers.back(),
-		onClose: layers.close,
-		onCloseAll: layers.closeAll,
-		onCollapse: layers.collapse,
+		onBack: () => (recordingActive ? afterRecording(() => layers.back(RECORDING_PAGE_KEY)) : layers.back()),
+		onClose: (key) => (key === RECORDING_PAGE_KEY ? afterRecording(() => layers.close(key)) : layers.close(key)),
+		onCloseAll: () =>
+			layers.closeAll(tabs.some((tab) => tab.key === RECORDING_PAGE_KEY) ? onRecordingCollapse : undefined),
+		onCollapse: () => (recordingActive ? afterRecording(layers.collapse) : layers.collapse()),
 		labels: {
 			pane: t("nav.detailPane"),
 			back: t("app.back"),

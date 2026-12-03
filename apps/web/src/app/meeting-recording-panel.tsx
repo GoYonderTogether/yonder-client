@@ -4,7 +4,6 @@ import { Banner } from "@yonder/ui-components";
 import {
 	Captions,
 	CaptionsOff,
-	ChevronDown,
 	MessageSquare,
 	Mic,
 	MonitorSmartphone,
@@ -45,8 +44,6 @@ export function MeetingRecordingPanel({
 	asrUnavailable,
 	photoArchiveError,
 	deviceLeftName,
-	collapseLabel,
-	onCollapse,
 	onEndRequest,
 	onLocalMediaFinish,
 	previewEnabled,
@@ -82,8 +79,6 @@ export function MeetingRecordingPanel({
 	asrUnavailable: boolean;
 	photoArchiveError?: boolean | undefined;
 	deviceLeftName?: string | undefined;
-	collapseLabel: string;
-	onCollapse: () => void;
 	/** Ending a recording asks first (DESIGN 3.4), so the panel only raises the request. */
 	onEndRequest: () => void;
 	/** The confirmed end saves local screen clips before the recording is sealed. */
@@ -119,7 +114,6 @@ export function MeetingRecordingPanel({
 	const [photoNotice, setPhotoNotice] = useState(false);
 	const [recordHereBusy, setRecordHereBusy] = useState(false);
 	const [recordHereError, setRecordHereError] = useState(false);
-	const [collapsing, setCollapsing] = useState(false);
 	const [notesOpen, setNotesOpen] = useState(false);
 	const notesId = useId();
 	const notes = useRef<HTMLFieldSetElement>(null);
@@ -180,30 +174,9 @@ export function MeetingRecordingPanel({
 		}
 	}
 
-	async function collapse() {
-		setCollapsing(true);
-		try {
-			await finish();
-			onCollapse();
-		} catch {
-			// Keep the panel open with the media upload error and its retry action.
-		} finally {
-			setCollapsing(false);
-		}
-	}
-
 	return (
 		<section className="meeting-recording-body" role="dialog" aria-label={title} data-recording-panel>
 			<header className="meeting-recording-header">
-				<button
-					type="button"
-					className="meeting-recording-button meeting-recording-collapse"
-					aria-label={collapseLabel}
-					disabled={collapsing}
-					onClick={() => void collapse()}
-				>
-					<ChevronDown size={18} aria-hidden="true" />
-				</button>
 				<div className="meeting-recording-header-title">
 					<h2>{title}</h2>
 					<div className="meeting-recording-status" data-paused={paused || undefined}>
@@ -362,7 +335,7 @@ export function MeetingRecordingPanel({
 						type="button"
 						className="meeting-recording-button meeting-recording-tool meeting-recording-end"
 						aria-label={t("meetingRecorder.stop")}
-						disabled={busy || collapsing}
+						disabled={busy}
 						onClick={onEndRequest}
 					>
 						<Square size={16} fill="currentColor" aria-hidden="true" />

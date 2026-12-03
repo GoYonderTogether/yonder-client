@@ -170,22 +170,6 @@ export function AppFrame() {
 			removedConversation(contactConversation.id);
 	});
 	useEffect(() => realtime.subscribeEvents((event) => handleRemoval(event)), [realtime]);
-	const recordingCover = useRecordingCover();
-	const { side, openMember, botSettings } = useSideStack({
-		layers,
-		settings: meOpen,
-		currentConversation: conversation,
-		conversations: conversations.data?.items,
-		personId: person?.id,
-		defaultBot: bot,
-		contacts: contacts.data?.items,
-		recordingCover,
-		botStatusCover: layoutMode !== "wide",
-		onBotDeleted: removedConversation,
-		onLeftGroup: (id) => {
-			if (conversation?.id === id) navigation.back("/messages");
-		},
-	});
 	const preset = useTaskPreset({
 		person,
 		primary,
@@ -215,6 +199,22 @@ export function AppFrame() {
 		showSource: (target) =>
 			openMeetingSource(detailOpen ? conversation?.id : undefined, target.id, primary?.id, tabs.go),
 		onSendMessage: (text) => chat.sendText(text),
+	});
+	const { side, openMember, botSettings } = useSideStack({
+		layers,
+		settings: meOpen,
+		currentConversation: conversation,
+		conversations: conversations.data?.items,
+		personId: person?.id,
+		defaultBot: bot,
+		contacts: contacts.data?.items,
+		recordingCover: useRecordingCover(),
+		onRecordingCollapse: recordingSurface.collapse,
+		botStatusCover: layoutMode !== "wide",
+		onBotDeleted: removedConversation,
+		onLeftGroup: (id) => {
+			if (conversation?.id === id) navigation.back("/messages");
+		},
 	});
 	const back = useFrameBack({ navigation, tabs, tab, tabLocation, splitMe, search: location.search });
 	const contactScreens = useContactScreens(contactHandle, requestId, contacts.data?.items, navigation);

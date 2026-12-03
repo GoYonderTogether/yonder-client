@@ -91,7 +91,13 @@
 	color: var(--color-text-primary);
 	font-size: var(--text-caption);
 	text-align: start;
-	overflow-wrap: anywhere;
+}
+
+.meeting-local-media-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .meeting-local-media-live {

@@ -230,7 +230,10 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 	});
 	await expect.poll(() => recorded.size, { timeout: 20_000 }).toBeGreaterThan(1);
 	await expect(recorder.getByText("录音继续，转写暂缓。")).toHaveCount(0, { timeout: 15_000 });
-	await recorder.getByRole("button", { name: "收起录音" }).click();
+	await page
+		.getByRole("dialog", { name: "实时转写", exact: true })
+		.getByRole("button", { name: "返回", exact: true })
+		.click();
 	const compact = page.locator(".meeting-capsule");
 	await expect(compact.getByText(caption)).toBeVisible();
 	await expect(compact.getByRole("status", { name: "录制时长" })).toHaveCSS("white-space", "nowrap");

@@ -99,6 +99,7 @@ export interface RecordingSurface {
 	cover: boolean;
 	/** The key the panel is open under — the recording scope, or the join scope. */
 	openKey: string | undefined;
+	collapse: () => Promise<boolean>;
 	start: (target: Conversation | undefined) => void;
 }
 
@@ -221,9 +222,17 @@ export function useMeetingRecordingSurface(
 		};
 	}, [id, ownerId, scope]);
 
-	const collapse = () => {
-		setExpanded(undefined);
+	const collapse = async () => {
+		try {
+			const media = id ? ownerMediaFinish : joinMediaFinish;
+			await media.current?.();
+		} catch {
+			// The open panel shows the upload failure and its retry action.
+			return false;
+		}
+		setExpanded((current) => (current === expanded ? undefined : current));
 		requestAnimationFrame(() => capsule.current?.querySelector("button")?.focus({ preventScroll: true }));
+		return true;
 	};
 	function joinEndConfirm(scene: MeetingLiveCurrent) {
 		// A secondary device stops only its own contributions. Only the primary seals the recording.
@@ -322,7 +331,6 @@ export function useMeetingRecordingSurface(
 					scene={joinable}
 					ownerId={ownerId ?? undefined}
 					offline={offline}
-					onCollapse={collapse}
 					onEndRequest={() => setConfirmingJoinEnd(true)}
 					onSendMessage={onSendMessage}
 					showComposer={fullScreen}
@@ -337,6 +345,7 @@ export function useMeetingRecordingSurface(
 			recordingPresent: Boolean(joinable),
 			cover: !fullScreen,
 			openKey: joinPanel ? joinScope : undefined,
+			collapse,
 			start: startNew,
 		};
 	}
@@ -403,8 +412,6 @@ export function useMeetingRecordingSurface(
 				offline={offline}
 				asrUnavailable={asrUnavailable}
 				photoArchiveError={photoArchive?.id === scope && photoArchive.error}
-				collapseLabel={t("meetingRecorder.collapse")}
-				onCollapse={collapse}
 				onEndRequest={requestEnd}
 				onClip={isLive ? uploadOwnerClip : undefined}
 				showComposer={fullScreen && Boolean(ownerScene)}
@@ -430,6 +437,7 @@ export function useMeetingRecordingSurface(
 		recordingPresent: true,
 		cover: !fullScreen,
 		openKey: foreground && expanded === scope ? scope : undefined,
+		collapse,
 		start: (target: Conversation | undefined) => {
 			if (foreground && target?.id === source) setExpanded(scope);
 		},

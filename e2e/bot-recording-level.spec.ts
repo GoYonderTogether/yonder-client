@@ -46,7 +46,8 @@ for (const mobile of [false, true])
 			await expect(dialog).toBeVisible();
 			await expect(dialog.getByRole("button", { name: "暂停录音", exact: true })).toHaveCount(0);
 			await page.screenshot({ path: testInfo.outputPath("recording.png") });
-			await dialog.getByRole("button", { name: "收起录音", exact: true }).click();
+			await expect(dialog.getByRole("button", { name: "收起录音", exact: true })).toHaveCount(0);
+			await page.getByRole("button", { name: mobile ? "返回" : "收起详情", exact: true }).click();
 			const capsule = page.getByRole("region", { name: "正在录音", exact: true });
 			await expect(capsule).toBeVisible();
 			await expect(meter).toHaveCount(0);

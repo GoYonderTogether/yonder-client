@@ -33,7 +33,7 @@
 }
 .meeting-recording-header {
 	display: grid;
-	grid-template-columns: auto minmax(0, 1fr) auto;
+	grid-template-columns: minmax(0, 1fr) auto;
 	align-items: center;
 	gap: var(--spacing-2);
 	padding: max(var(--spacing-2), env(safe-area-inset-top)) var(--spacing-3) var(--spacing-2);
@@ -50,9 +50,6 @@
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
-}
-.meeting-recording-collapse {
-	width: var(--control-sm);
 }
 .meeting-recording-status,
 .meeting-recording-device-count {
@@ -360,8 +357,7 @@
 	content: "";
 }
 
-/* On a phone the shell's page bar already names the panel; the panel's own header then carries only
-   the collapse control and the readout, so the same title is not drawn twice. */
+/* On a phone the shell's page bar already names the panel; the panel's header shows the readout. */
 @media (max-width: 40rem) {
 	[data-recording-panel] .meeting-recording-header h2 {
 		display: none;

@@ -29,7 +29,6 @@ export function MeetingJoinPanel({
 	scene,
 	ownerId,
 	offline,
-	onCollapse,
 	onSendMessage,
 	onEndRequest,
 	backup,
@@ -39,7 +38,6 @@ export function MeetingJoinPanel({
 	scene: MeetingLiveCurrent;
 	ownerId?: string | undefined;
 	offline: boolean;
-	onCollapse: () => void;
 	onEndRequest: () => void;
 	backup?: MeetingBackup | undefined;
 	onLocalMediaFinish?: ((finish: (() => Promise<void>) | null) => void) | undefined;
@@ -174,8 +172,6 @@ export function MeetingJoinPanel({
 			offline={offline || Boolean(source.error)}
 			asrUnavailable={false}
 			deviceLeftName={deviceLeftName}
-			collapseLabel={t("meetingRecorder.collapse")}
-			onCollapse={onCollapse}
 			onEndRequest={onEndRequest}
 			onPhoto={uploadPhoto}
 			onClip={uploadClip}
