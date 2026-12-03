@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.3.26120309] - 2026-12-03
+
+### Added
+
+- show saved quick notes in recording timelines
+- open web previews in a separate desktop window
+
 ## [0.3.26120308] - 2026-12-03
 
 ## [0.3.26120307] - 2026-12-03
