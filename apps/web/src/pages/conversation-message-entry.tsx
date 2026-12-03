@@ -18,6 +18,7 @@ import { getAttachmentDownloadItem, MessageAttachments } from "./message-attachm
 import { MessageContent } from "./message-content.tsx";
 import type { MessageMenuItem, MessageMenuTarget } from "./message-menu.tsx";
 import { MessageOptions } from "./message-options.tsx";
+import { MessageQuickActions, messageQuickActions } from "./message-quick-actions.tsx";
 import { MessageSources } from "./message-sources.tsx";
 import { QuestionCard } from "./question-card.tsx";
 import { ReplyReferences } from "./reply-references.tsx";
@@ -72,6 +73,20 @@ export function MessageEntry({
 	// A question card's own images are drawn inside the card; only the rest sit beside the bubble.
 	const ordinaryAttachments = question ? attachmentsOutsideQuestionCard(message) : attachments;
 	const meeting = message.meeting;
+	const quickActions =
+		!self &&
+		message.senderKind === "bot" &&
+		message.body?.trim() &&
+		!voice &&
+		!message.outwardDraft &&
+		!message.cardId &&
+		!message.connectorRequestId &&
+		!message.memberCard &&
+		!meeting &&
+		!message.taskSession &&
+		!message.connectorIntake
+			? messageQuickActions(menuRows)
+			: [];
 	const runStatus = showGroupBotStatus && message.run?.userMessageId === message.id ? message.run.status : undefined;
 	// An attachment's own long press or right-click offers its download row, so a message with no text still opens a menu.
 	const attachmentMenu =
@@ -98,6 +113,7 @@ export function MessageEntry({
 			data-message-id={message.id}
 			data-message-sender={self ? "self" : "other"}
 			data-long-press={pressed || undefined}
+			data-message-has-quick-actions={quickActions.length ? "" : undefined}
 			aria-haspopup={menuEnabled ? "menu" : undefined}
 			tabIndex={menuEnabled ? 0 : undefined}
 			{...handlers}
@@ -149,6 +165,7 @@ export function MessageEntry({
 							{t(disconnected ? "chat.reconnectingReply" : "chat.streaming")}
 						</span>
 					)}
+					{quickActions.length ? <MessageQuickActions items={quickActions} /> : null}
 				</MessageBubble>
 			) : null}
 			{voice?.transcription === "pending" ? (
