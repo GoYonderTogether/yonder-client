@@ -4,9 +4,9 @@
 
 ## 接入
 
-1. 在 Yonder 桌面端登录，打开「设置 → 通用 → 本地 Bot MCP」。服务默认关闭，开启后复制配置。
-2. 在同一台电脑的 MCP 客户端添加 **Streamable HTTP** 服务，填入复制的 `url` 和 `Authorization` 请求头。支持 JSON 配置的客户端可使用复制的 `url` 与 `headers` 字段。
-3. 保持 Yonder 桌面端运行。关闭服务、退出登录或退出应用后，当前连接凭据失效。再次开启时重新复制配置。
+1. 在 Yonder 桌面端登录，打开「设置 → 通用 → 本地 Bot MCP」。服务默认关闭，开关按 Yonder 账号保留。
+2. macOS 上，同一系统用户的本机 AI 可按 `yonder-device-diagnostics` Skill 执行 `yonder-device-mcp list` 或 `yonder-device-mcp call`。CLI 自动连接 `/tmp/yonder-mcp-<uid>/desktop.sock`，已有 stdio 管理入口的 MCP 客户端可启动 `yonder-device-mcp stdio`。建立连接时由 macOS 校验调用进程的系统用户，无需复制配置。关闭服务、退出账号或 App 时停止监听，再次开启后 CLI 会重新发现连接。
+3. 使用原有 **Streamable HTTP** 接口的客户端仍填写配置中的 `url` 和 `Authorization` 请求头。该接口的令牌只在这次服务运行期间有效。
 
 服务监听固定地址 `http://127.0.0.1:45973/mcp`。端口被占用时，开启会失败。带浏览器 `Origin` 的请求会被拒绝。MCP 配置包含能够代表当前用户调用工具的本机令牌，请交给信任的本机客户端。 [MCP Streamable HTTP 规范](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports)
 

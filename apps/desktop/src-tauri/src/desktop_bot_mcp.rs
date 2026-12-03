@@ -17,6 +17,10 @@ use tauri::{
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tokio::{net::TcpListener, sync::oneshot, time::timeout};
 
+#[cfg(target_os = "macos")]
+#[path = "desktop_bot_mcp_socket.rs"]
+mod local_socket;
+
 static NEXT_REQUEST_ID: AtomicU64 = AtomicU64::new(1);
 
 /// Which account turned local MCP on for this installation. A person may sign in on several
@@ -64,11 +68,17 @@ struct Active {
     token: String,
     pending: Arc<Mutex<HashMap<u64, Pending>>>,
     server: async_runtime::JoinHandle<()>,
+    #[cfg(target_os = "macos")]
+    local: Option<(async_runtime::JoinHandle<()>, local_socket::SocketPath)>,
 }
 
 impl Drop for Active {
     fn drop(&mut self) {
         self.server.abort();
+        #[cfg(target_os = "macos")]
+        if let Some((server, _path)) = self.local.take() {
+            server.abort();
+        }
     }
 }
 
@@ -139,19 +149,25 @@ pub async fn desktop_bot_mcp_start(
     }
     let pending = Arc::new(Mutex::new(HashMap::new()));
     let calls = pending.clone();
-    let server = async_runtime::spawn(desktop_bot_mcp_http::serve(
-        listener,
-        token.clone(),
-        move |tool| {
-            let (calls, channel) = (calls.clone(), channel.clone());
-            async move { dispatch(&calls, &channel, tool).await }
-        },
-    ));
+    let call = move |tool| {
+        let (calls, channel) = (calls.clone(), channel.clone());
+        async move { dispatch(&calls, &channel, tool).await }
+    };
+    #[cfg(target_os = "macos")]
+    let local = local_socket::SocketPath::bind()
+        .ok()
+        .map(|(path, listener, uid)| {
+            let server = async_runtime::spawn(local_socket::serve(listener, uid, call.clone()));
+            (server, path)
+        });
+    let server = async_runtime::spawn(desktop_bot_mcp_http::serve(listener, token.clone(), call));
     *active = Some(Active {
         url: url.clone(),
         token,
         pending,
         server,
+        #[cfg(target_os = "macos")]
+        local,
     });
     // The page turned this on for the account it reported: keep that choice across restarts.
     let account = state.account.lock().ok().and_then(|slot| slot.clone());
@@ -267,6 +283,11 @@ pub async fn desktop_bot_mcp_stop(
     require_main(&window)?;
     if let Some(mut active) = take_active(&state) {
         active.server.abort();
+        #[cfg(target_os = "macos")]
+        if let Some((mut server, _path)) = active.local.take() {
+            server.abort();
+            let _ = (&mut server).await;
+        }
         // Release the fixed listening port before the main window can enable MCP again.
         let _ = (&mut active.server).await;
     }

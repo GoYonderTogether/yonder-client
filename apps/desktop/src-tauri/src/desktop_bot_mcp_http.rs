@@ -11,10 +11,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{future::Future, sync::Arc, time::Duration};
 use subtle::ConstantTimeEq;
-use tokio::{net::TcpListener, task::JoinSet, time::timeout};
+use tokio::{
+    io::{AsyncRead, AsyncWrite},
+    net::TcpListener,
+    task::JoinSet,
+    time::timeout,
+};
 
 const PROTOCOL_VERSION: &str = "2025-06-18";
-const MAX_CONNECTIONS: usize = 32;
+pub(super) const MAX_CONNECTIONS: usize = 32;
 const MAX_REQUEST_BYTES: usize = 128 * 1024;
 type Reply = Response<Full<Bytes>>;
 
@@ -113,8 +118,10 @@ where
     let Ok(address) = listener.local_addr() else {
         return;
     };
-    let host = Arc::new(address.to_string());
-    let auth = Arc::new(format!("Bearer {token}"));
+    let access = Arc::new(Access::Tcp {
+        host: address.to_string(),
+        bearer: format!("Bearer {token}"),
+    });
     let call = Arc::new(call);
     let mut connections = JoinSet::new();
     loop {
@@ -125,23 +132,46 @@ where
         let Ok((stream, _)) = listener.accept().await else {
             return;
         };
-        let (host, auth, call) = (host.clone(), auth.clone(), call.clone());
-        connections.spawn(async move {
-            let service = service_fn(move |req| {
-                let (host, auth, call) = (host.clone(), auth.clone(), call.clone());
-                async move { Ok::<_, std::convert::Infallible>(route(req, &host, &auth, &*call).await) }
-            });
-            let _ = http1::Builder::new()
-                .keep_alive(false)
-                .timer(TokioTimer::new())
-                .header_read_timeout(Duration::from_secs(5))
-                .serve_connection(TokioIo::new(stream), service)
-                .await;
-        });
+        connections.spawn(serve_connection(stream, access.clone(), call.clone()));
     }
 }
 
-async fn route<F, Fut>(request: Request<Incoming>, host: &str, auth: &str, call: &F) -> Reply
+#[cfg(target_os = "macos")]
+pub async fn serve_same_user<F, Fut>(stream: tokio::net::UnixStream, uid: u32, call: Arc<F>)
+where
+    F: Fn(Tool) -> Fut,
+    Fut: Future<Output = ToolOutcome>,
+{
+    if stream.peer_cred().is_ok_and(|credential| credential.uid() == uid) {
+        serve_connection(stream, Arc::new(Access::SameUser), call).await;
+    }
+}
+
+enum Access {
+    Tcp { host: String, bearer: String },
+    #[cfg(target_os = "macos")]
+    SameUser,
+}
+
+async fn serve_connection<S, F, Fut>(stream: S, access: Arc<Access>, call: Arc<F>)
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+    F: Fn(Tool) -> Fut,
+    Fut: Future<Output = ToolOutcome>,
+{
+    let service = service_fn(move |request| {
+        let (access, call) = (access.clone(), call.clone());
+        async move { Ok::<_, std::convert::Infallible>(route(request, &access, &*call).await) }
+    });
+    let _ = http1::Builder::new()
+        .keep_alive(false)
+        .timer(TokioTimer::new())
+        .header_read_timeout(Duration::from_secs(5))
+        .serve_connection(TokioIo::new(stream), service)
+        .await;
+}
+
+async fn route<F, Fut>(request: Request<Incoming>, access: &Access, call: &F) -> Reply
 where
     F: Fn(Tool) -> Fut,
     Fut: Future<Output = ToolOutcome>,
@@ -149,6 +179,11 @@ where
     // Native MCP clients don't send Origin. Reject browser origins and alternate Host headers
     // before parsing a body, including requests from a DNS-rebound hostname.
     let headers = request.headers();
+    let host = match access {
+        Access::Tcp { host, .. } => host.as_str(),
+        #[cfg(target_os = "macos")]
+        Access::SameUser => "localhost",
+    };
     if headers.contains_key(ORIGIN)
         || headers
             .get(HOST)
@@ -157,16 +192,20 @@ where
     {
         return empty(StatusCode::FORBIDDEN);
     }
-    if headers
-        .get(AUTHORIZATION)
-        .is_none_or(|value| !bool::from(value.as_bytes().ct_eq(auth.as_bytes())))
-        || headers.get_all(AUTHORIZATION).iter().count() != 1
-    {
-        return Response::builder()
-            .status(StatusCode::UNAUTHORIZED)
-            .header("www-authenticate", "Bearer")
-            .body(Full::default())
-            .expect("static response headers");
+    match access {
+        Access::Tcp { bearer, .. }
+            if headers
+                .get(AUTHORIZATION)
+                .is_none_or(|value| !bool::from(value.as_bytes().ct_eq(bearer.as_bytes())))
+                || headers.get_all(AUTHORIZATION).iter().count() != 1 =>
+        {
+            return Response::builder()
+                .status(StatusCode::UNAUTHORIZED)
+                .header("www-authenticate", "Bearer")
+                .body(Full::default())
+                .expect("static response headers");
+        }
+        _ => {}
     }
     if request
         .uri()
