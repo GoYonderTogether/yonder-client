@@ -1,9 +1,10 @@
 import type { Member } from "@yonder/protocol";
-import { Button, EmptyState, ListGroup, type RowAction, TaskGlyph } from "@yonder/ui-components";
+import { Button, EmptyState, ListGroup, ListValue, type RowAction, TaskGlyph } from "@yonder/ui-components";
 import { ApiError, useArchivedItems, useContacts, useItemListAction, useItems } from "@yonder/ui-data";
 import { Archive, ChevronDown, ChevronRight, Pencil, Trash2 } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { PendingRecordingsContext } from "../app/pending-recordings.ts";
 import { ItemActionDialog } from "./item-action-dialog.tsx";
 import { groupItems, itemGroupKey } from "./items-format.ts";
 import { ItemRow } from "./items-row.tsx";
@@ -41,6 +42,20 @@ export function ItemsList({
 	);
 	const [now] = useState(() => new Date());
 	const items = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? [], [query.data]);
+	const { recordings, confirm } = useContext(PendingRecordingsContext);
+	const pendingRecordings = recordings.filter(
+		(recording) =>
+			!recording.taskConfirmed && (!recording.meetingId || !items.some((item) => item.id === recording.meetingId)),
+	);
+	useEffect(() => {
+		const known = new Set(items.map(({ id }) => id));
+		confirm(
+			"taskConfirmed",
+			recordings.flatMap(({ taskConfirmed, meetingId }) =>
+				!taskConfirmed && meetingId && known.has(meetingId) ? [meetingId] : [],
+			),
+		);
+	}, [confirm, items, recordings]);
 	const groups = useMemo(() => groupItems(items, now, deviceZone()), [items, now]);
 	const names = useMemo(() => botNames(contacts.data?.items), [contacts.data]);
 	const more = useRef<HTMLDivElement>(null);
@@ -88,6 +103,18 @@ export function ItemsList({
 	return (
 		<div className="flex flex-col gap-[var(--spacing-4)] py-[var(--spacing-3)]">
 			{localItems}
+			{pendingRecordings.length ? (
+				<ListGroup>
+					{pendingRecordings.map((recording) => (
+						<ListValue
+							key={recording.id}
+							title={recording.title || t("meetingRecorder.defaultTitle")}
+							value={<span role="status">{t(`meetingRecorder.upload.${recording.state}`)}</span>}
+							tone={recording.state === "failed" ? "danger" : "default"}
+						/>
+					))}
+				</ListGroup>
+			) : null}
 			{error && !dialog ? (
 				<p role="alert" className="px-[var(--spacing-4)] text-caption text-[var(--color-danger)]">
 					{error}
@@ -112,7 +139,7 @@ export function ItemsList({
 					</li>
 				</ListGroup>
 			) : null}
-			{!query.isLoading && !query.isError && items.length === 0 && !localItems ? (
+			{!query.isLoading && !query.isError && items.length === 0 && !localItems && !pendingRecordings.length ? (
 				<EmptyState icon={<TaskGlyph size={24} />} title={t("tasks.emptyTitle")} body={t("tasks.itemsEmptyBody")} />
 			) : null}
 			{groups.map((section) => {

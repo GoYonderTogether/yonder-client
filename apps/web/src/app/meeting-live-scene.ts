@@ -22,10 +22,9 @@ function refreshScene(previous: MeetingLiveCurrent | null | undefined, next: Mee
 /**
  * The account's recording in progress, wherever it started, read from
  * `GET /v1/meetings/live/current` (DESIGN 4.2). The cache is the source of truth: this hook reads it
- * once, and the realtime events (`meeting.live.state/source/item`) patch it in place, so a pause on
- * one device shows on another within a second. While the socket is down, a 2 s poll keeps the
- * reader current until it returns. An occasional read also expires abandoned scenes. A failed read stays silent: the capsule simply does not appear
- * (real failure text is Phase C's job).
+ * and listens for the realtime recording state. Events patch a known scene in place. A state event
+ * for a new recording reads its full scene immediately. A 2 s poll covers socket outages, and an
+ * occasional read expires abandoned scenes.
  */
 export function useMeetingLiveScene(accountId: string | undefined) {
 	const api = useApi();
@@ -42,61 +41,49 @@ export function useMeetingLiveScene(accountId: string | undefined) {
 	// do not re-run on every render.
 	const cacheKey = useMemo(() => keys.meetings.liveScene(), []);
 
-	// One read when the account is known; the events carry the rest. The recording belongs to the
-	// account, so every tab and every conversation shows it (FLOATING-LAYER 2.1).
 	useEffect(() => {
 		active.current = true;
 		if (!accountId) {
 			queryClient.setQueryData<MeetingLiveCurrent | null>(cacheKey, null);
 			return;
 		}
-		const controller = new AbortController();
-		void (async () => {
-			try {
-				const body = await api.currentLiveMeeting(controller.signal);
-				if (!active.current || controller.signal.aborted) return;
-				const next = body?.live ?? null;
-				queryClient.setQueryData<MeetingLiveCurrent | null>(cacheKey, (previous) => refreshScene(previous, next));
-			} catch {
-				// Offline or the server has no live endpoint yet: no scene, and the local recorder's own
-				// capsule keeps working.
-			}
-		})();
-		return () => {
-			active.current = false;
-			controller.abort();
-		};
-	}, [accountId, api, queryClient, cacheKey]);
-
-	// Abandoned scenes have no live source to send an end event.
-	useEffect(() => {
-		if (!accountId) return;
 		if (socketStatus !== "open") {
 			queryClient.setQueryData<MeetingLiveCurrent | null>(cacheKey, (previous) =>
 				previous?.captions?.length ? { ...previous, captions: [] } : previous,
 			);
 		}
 		const controller = new AbortController();
-		const timer = setInterval(
-			() => {
-				void (async () => {
-					try {
-						const body = await api.currentLiveMeeting(controller.signal);
-						if (!active.current || controller.signal.aborted) return;
-						const next = body?.live ?? null;
-						queryClient.setQueryData<MeetingLiveCurrent | null>(cacheKey, (previous) => refreshScene(previous, next));
-					} catch {
-						// Keep the last scene; the next tick tries again.
-					}
-				})();
-			},
-			socketStatus === "open" ? SCENE_CHECK_MS : REFRESH_MS,
-		);
+		let revision = 0;
+		let lastEndedId: string | undefined;
+		async function refresh() {
+			const request = ++revision;
+			try {
+				const body = await api.currentLiveMeeting(controller.signal);
+				if (controller.signal.aborted || request !== revision) return;
+				const next = body?.live ?? null;
+				if (next && next.meetingId === lastEndedId) return;
+				queryClient.setQueryData<MeetingLiveCurrent | null>(cacheKey, (previous) => refreshScene(previous, next));
+			} catch {
+				// Keep the last scene; the next refresh tries again.
+			}
+		}
+		const unsubscribe = realtime.subscribeEvents((event) => {
+			if (event.type !== "meeting.live.state") return;
+			if (event.captureState === "ended") {
+				lastEndedId = event.meetingId;
+				return;
+			}
+			if (queryClient.getQueryData<MeetingLiveCurrent | null>(cacheKey)?.meetingId !== event.meetingId) void refresh();
+		});
+		void refresh();
+		const timer = setInterval(() => void refresh(), socketStatus === "open" ? SCENE_CHECK_MS : REFRESH_MS);
 		return () => {
+			active.current = false;
+			unsubscribe();
 			controller.abort();
 			clearInterval(timer);
 		};
-	}, [accountId, socketStatus, api, queryClient, cacheKey]);
+	}, [accountId, socketStatus, api, queryClient, cacheKey, realtime]);
 
 	// Mirror the cache into render state; the realtime writers update this key directly.
 	useEffect(() => {

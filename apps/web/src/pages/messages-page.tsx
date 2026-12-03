@@ -24,10 +24,11 @@ import {
 } from "@yonder/ui-data";
 import { PageFrame, useShellChrome } from "@yonder/ui-shell";
 import { ArrowDown } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useEffectEvent, useMemo } from "react";
+import { type ReactNode, useCallback, useContext, useEffect, useEffectEvent, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { useAppNotice } from "../app/app-notice.tsx";
+import { PendingRecordingsContext, withPendingRecordings } from "../app/pending-recordings.ts";
 import { isForeground, useForeground } from "../lib/foreground.ts";
 import { BotWaitingBubble } from "./bot-waiting-bubble.tsx";
 import {
@@ -104,14 +105,28 @@ export function ConversationPage({
 	const taskActions = useItemActions();
 	const notify = useAppNotice();
 	const send = useSendMessage(conversationId, person?.id);
-	const items = useMemo(
+	const { recordings: pendingRecordings, confirm: confirmRecording } = useContext(PendingRecordingsContext);
+	const serverItems = useMemo(
 		() =>
 			messages.data?.pages
 				.flatMap((page) => page.items)
-				.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)) as
-				| CachedMessage[]
-				| undefined,
+				.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)),
 		[messages.data],
+	);
+	useEffect(() => {
+		const knownPending = pendingRecordings.filter(
+			(recording) => !recording.chatConfirmed && recording.conversationId === conversationId,
+		);
+		if (!knownPending.length || !serverItems) return;
+		const present = new Set(serverItems.flatMap((message) => (message.meeting ? [message.meeting.id] : [])));
+		confirmRecording(
+			"chatConfirmed",
+			knownPending.flatMap(({ meetingId }) => (meetingId && present.has(meetingId) ? [meetingId] : [])),
+		);
+	}, [pendingRecordings, conversationId, serverItems, confirmRecording]);
+	const items = useMemo(
+		() => withPendingRecordings(serverItems, pendingRecordings, conversationId, person?.id),
+		[serverItems, pendingRecordings, conversationId, person?.id],
 	);
 	const { bottom, showLatest, newCount, atBottom, viewUncovered, jumpToLatest } = useMessageScroll(
 		conversationId,

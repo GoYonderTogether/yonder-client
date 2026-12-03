@@ -8,4 +8,5 @@ export type CachedMessage = Message & {
 	sendFailed?: boolean;
 	skillIds?: string[];
 	mentionedMemberIds?: string[];
+	recordingSync?: "queued" | "uploading" | "submitted" | "failed";
 };

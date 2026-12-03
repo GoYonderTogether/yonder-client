@@ -1,7 +1,8 @@
-import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useRef } from "react";
+import { type ContextType, createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useRef } from "react";
 import { isDesktopShell } from "../lib/platform.ts";
 import { publishTrayRecording } from "../lib/tray-bridge.ts";
 import { useMeetingRecordingSurface } from "./meeting-recording-surface.tsx";
+import { PendingRecordingsContext } from "./pending-recordings.ts";
 import type { DetailTabs } from "./use-detail-tabs.ts";
 import { useMediaQuery } from "./use-media-query.ts";
 
@@ -9,7 +10,21 @@ import { useMediaQuery } from "./use-media-query.ts";
 export const RECORDING_PAGE_KEY = "recording:live";
 
 const MeetingPanelContext = createContext<ReactNode>(null);
-export const MeetingPanelProvider = MeetingPanelContext.Provider;
+export function MeetingPanelProvider({
+	value,
+	pending,
+	children,
+}: {
+	value: ReactNode;
+	pending?: ContextType<typeof PendingRecordingsContext> | undefined;
+	children: ReactNode;
+}) {
+	return (
+		<MeetingPanelContext value={value}>
+			{pending ? <PendingRecordingsContext value={pending}>{children}</PendingRecordingsContext> : children}
+		</MeetingPanelContext>
+	);
+}
 
 /**
  * The recording side page's body. The shell stores a tab's value once, so the page reads the live

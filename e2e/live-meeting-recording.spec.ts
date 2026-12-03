@@ -47,9 +47,10 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 	let previewEnabled = true;
 	let finalizations = 0;
 	let finalResponse: MeetingRecord | null = null;
+	const finalization = Promise.withResolvers<void>();
 	const caption = "先验证断网恢复，再检查手机端的录音体验。";
 	const notice = {
-		...message("meeting-live-notice-08", ""),
+		...message("meeting-live-notice-08", "", true),
 		meeting: { id, title: "录音笔记" },
 	};
 
@@ -119,6 +120,7 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 			for (const field of ["locality", "latitude", "longitude", "coordinates"]) expect(input).not.toHaveProperty(field);
 			expect(input).toMatchObject({ segmentCount: recorded.size, photoCount: acceptedPhotoIds.size, state: "ended" });
 			finalizations++;
+			await finalization.promise;
 			finalResponse = {
 				id,
 				clientRecordingId: clientId,
@@ -242,7 +244,31 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 	await page.getByRole("button", { name: "展开录音" }).click();
 	await recorder.getByRole("button", { name: "结束录音" }).click();
 	await page.getByRole("button", { name: "所有设备一起结束", exact: true }).click();
+	const localNote = page.locator('article[data-message-sender="self"] [data-meeting-task-card]');
+	try {
+		await expect(localNote).toHaveCount(1);
+		await expect(localNote.getByRole("status")).toHaveText(/等待上传|正在上传已保存音频/);
+		await expect(page.getByRole("button", { name: "查看录音笔记 · 录音笔记" })).toHaveCount(0);
+		await page.screenshot({
+			path: info.outputPath("07-stopped-upload-pending.png"),
+			animations: "disabled",
+			scale: "css",
+		});
+		const nav = page.getByRole("navigation", { name: "主导航" });
+		await nav.getByRole("button", { name: "任务", exact: true }).click();
+		await expect(page.getByRole("status").filter({ hasText: /等待上传|正在上传已保存音频/ })).toBeVisible();
+		await page.screenshot({
+			path: info.outputPath("08-upload-pending-task.png"),
+			animations: "disabled",
+			scale: "css",
+		});
+		await nav.getByRole("button").first().click();
+		await expect(localNote).toHaveCount(1);
+	} finally {
+		finalization.resolve();
+	}
 	await expect(page.getByRole("button", { name: "查看录音笔记 · 录音笔记" })).toHaveCount(1, { timeout: 20_000 });
+	await expect(page.locator("[data-meeting-task-card]")).toHaveCount(1);
 	expect(finalizations).toBe(1);
 	expect(await page.evaluate(() => (window as unknown as { locationRequests: number }).locationRequests)).toBe(0);
 	expect(acceptedPhotoIds.size).toBe(2);

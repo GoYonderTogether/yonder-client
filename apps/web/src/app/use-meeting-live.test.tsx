@@ -3,6 +3,7 @@ import { act, renderHook } from "@testing-library/react";
 import type { MeetingRecorderController, MeetingRecording } from "@yonder/feature-meetings";
 import type { LiveMeetingProgress } from "@yonder/protocol";
 import { expect, test, vi } from "vitest";
+import { withPendingRecordings } from "./pending-recordings.ts";
 import { useMeetingLive } from "./use-meeting-live.ts";
 
 const { api, preview, submitted } = vi.hoisted(() => ({
@@ -16,8 +17,19 @@ const { api, preview, submitted } = vi.hoisted(() => ({
 	submitted: vi.fn(),
 }));
 vi.mock("@yonder/ui-data", () => ({
-	keys: { items: { all: () => ["items"] }, meetings: { all: () => ["meetings"] } },
-	useData: () => ({ api, storage: { get: () => null, set: submitted, remove: vi.fn() } }),
+	keys: {
+		items: { all: () => ["items"] },
+		meetings: { all: () => ["meetings"] },
+		messages: { latest: (id: string) => ["messages", id, "latest"] },
+	},
+	useData: () => ({
+		api,
+		storage: {
+			get: (key: string) => submitted.mock.calls.find(([storedKey]) => storedKey === key)?.[1] ?? null,
+			set: submitted,
+			remove: vi.fn(),
+		},
+	}),
 	useDataQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
 
@@ -64,6 +76,29 @@ function recorder(id: string): MeetingRecorderController {
 		readAudio: vi.fn().mockResolvedValue(new Uint8Array([1])),
 	};
 }
+
+test("a stopped recording appears as an owner message before there is a cloud ID", () => {
+	const capture = recorder("local");
+	const [recording] = capture.state.recordings;
+	if (!recording) throw new Error("Missing fixture recording");
+	const { result, unmount } = renderHook(() =>
+		useMeetingLive("owner", {
+			...capture,
+			state: { ...capture.state, activeId: null, recordings: [{ ...recording, state: "ended", endedAt: 4001 }] },
+		}),
+	);
+	try {
+		expect(result.current.pendingRecordings.recordings).toMatchObject([
+			{ id: "local", state: "queued", meetingId: undefined },
+		]);
+		expect(
+			withPendingRecordings(undefined, result.current.pendingRecordings.recordings, "chat", "owner"),
+		).toMatchObject([{ senderId: "owner", recordingSync: "queued", meeting: { id: "local" } }]);
+	} finally {
+		unmount();
+		api.startLiveMeeting.mockReset();
+	}
+});
 
 test("a legacy server never receives a meeting preview socket and a negotiated server does", async () => {
 	vi.useFakeTimers();
@@ -189,6 +224,14 @@ test.each(["status", "finalize"] as const)(
 			rerender({ capture: stopped });
 			await act(async () => vi.advanceTimersByTimeAsync(1000));
 			expect(release).toBeTypeOf("function");
+			const pending = result.current.pendingRecordings.recordings;
+			const drafts = withPendingRecordings(undefined, pending, "chat", "owner");
+			const draft = drafts?.[0];
+			expect(drafts).toMatchObject([{ senderId: "owner", pending: true, meeting: { id: "cloud-first" } }]);
+			if (!draft) throw new Error("Stopped recording missing from source chat");
+			expect(withPendingRecordings(undefined, pending, "wrong-chat", "owner")).toBeUndefined();
+			const server = { ...draft, id: "message-server", pending: false };
+			expect(withPendingRecordings([server], pending, "chat", "owner")).toEqual([server]);
 
 			rerender({ capture: newCapture(false) });
 			await act(async () => vi.advanceTimersByTimeAsync(1000));
@@ -221,6 +264,11 @@ test.each(["status", "finalize"] as const)(
 				expect.any(AbortSignal),
 			);
 			expect(submitted).toHaveBeenCalledExactlyOnceWith("meeting-live-submitted.owner.first", "1");
+			expect(result.current.pendingRecordings.recordings.find(({ id }) => id === "first")?.state).toBe("submitted");
+			await act(async () => result.current.pendingRecordings.confirm("chatConfirmed", ["cloud-first"]));
+			expect(result.current.pendingRecordings.recordings.find(({ id }) => id === "first")?.chatConfirmed).toBe(true);
+			await act(async () => result.current.pendingRecordings.confirm("taskConfirmed", ["cloud-first"]));
+			expect(result.current.pendingRecordings.recordings.some(({ id }) => id === "first")).toBe(false);
 			expect(result.current.caption).toMatchObject({ recordingId: "second", text: "New synthetic caption" });
 		} finally {
 			unmount();

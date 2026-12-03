@@ -1,10 +1,16 @@
 import { NetworkError } from "@yonder/api-client";
 import type { MeetingRecorderController, MeetingRecording } from "@yonder/feature-meetings";
 import { keys, useData, useDataQueryClient } from "@yonder/ui-data";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { drainMeetingPhotos, listMeetingPhotos } from "../lib/meeting-photos.ts";
 import { mergeMeetingPreview } from "../lib/meeting-preview.ts";
 import { shouldSyncMeeting, syncMeetingLive } from "../lib/sync-meeting-live.ts";
+import {
+	pendingRecordings,
+	type RecordingConfirmation,
+	type RecordingUpload,
+	submittedRecordingKey,
+} from "./pending-recordings.ts";
 import { useMeetingPreview } from "./use-meeting-preview.ts";
 
 export interface MeetingLiveStatus {
@@ -70,6 +76,27 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 		}
 	}, [ownerId, recorder.state.recordings]);
 	const [snapshot, setSnapshot] = useState<{ ownerId: string; recordingId: string; status: MeetingLiveStatus }>();
+	const [uploads, setUploads] = useState(() => new Map<string, RecordingUpload>());
+	const confirmRecording = useCallback((surface: RecordingConfirmation, meetingIds: readonly string[]) => {
+		if (!meetingIds.length) return;
+		setUploads((previous) => {
+			let next: Map<string, RecordingUpload> | undefined;
+			for (const [id, upload] of previous) {
+				if (
+					upload.ownerId !== owner.current ||
+					!upload.meetingId ||
+					upload[surface] ||
+					!meetingIds.includes(upload.meetingId)
+				)
+					continue;
+				next ??= new Map(previous);
+				const confirmed = { ...upload, [surface]: true };
+				if (confirmed.state === "submitted" && confirmed.chatConfirmed && confirmed.taskConfirmed) next.delete(id);
+				else next.set(id, confirmed);
+			}
+			return next ?? previous;
+		});
+	}, []);
 	const kick = useRef<() => void>(() => {});
 	const activeRecord = recorder.state.recordings.find((recording) => recording.id === recorder.state.activeId);
 	const activeAudioId = activeRecord?.durationMs ? activeRecord.id : undefined;
@@ -85,7 +112,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 			const { ready, state } = latest.current;
 			if (owner.current !== id || signal.aborted || !ready || !state.supported) return;
 			const now = Date.now();
-			const submittedKey = (recordingId: string) => `meeting-live-submitted.${id}.${recordingId}`;
+			const submittedKey = (recordingId: string) => submittedRecordingKey(id, recordingId);
 			const waiting = state.recordings.filter(
 				(recording) =>
 					recording.ownerId === id &&
@@ -134,6 +161,18 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 						return matching?.status === status ? matching : { ownerId: id, recordingId: recording.id, status };
 					});
 				}
+				function uploadState(state: RecordingUpload["state"]) {
+					if (signal.aborted || owner.current !== id) return;
+					const meetingId = ids.get(recording.id);
+					setUploads((previous) => {
+						const entry = previous.get(recording.id);
+						if (entry?.meetingId === meetingId && entry?.ownerId === id && entry.state === state) return previous;
+						const next = new Map(previous);
+						if (state === "submitted" && entry?.chatConfirmed && entry.taskConfirmed) next.delete(recording.id);
+						else next.set(recording.id, { ...entry, ownerId: id, meetingId, state });
+						return next;
+					});
+				}
 				try {
 					assertOwner();
 					const noAudioEnded =
@@ -143,6 +182,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 						if (noAudioEnded) retry.set(recording.id, Date.now() + 4000);
 						return;
 					}
+					if (noAudioEnded) uploadState("queued");
 					const done = await syncMeetingLive({
 						api,
 						recording,
@@ -169,6 +209,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 							}),
 						onProgress: (progress) => {
 							ids.set(recording.id, progress.meetingId);
+							uploadState("uploading");
 							const interrupted = interruptions.current.get(recording.id);
 							if (interrupted && progress.captureState === "interrupted") interrupted.acknowledged = true;
 							if (!current()) return;
@@ -203,6 +244,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 						status.offline || status.syncFailed ? { ...status, offline: false, syncFailed: false } : status,
 					);
 					if (done) {
+						uploadState("submitted");
 						storage.set(submittedKey(recording.id), "1");
 						const preference = previewKey(id, recording.id);
 						previewChoices.current.delete(preference);
@@ -212,11 +254,13 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 						interruptions.current.delete(recording.id);
 						void query.invalidateQueries({ queryKey: keys.items.all() });
 						void query.invalidateQueries({ queryKey: keys.meetings.all() });
+						void query.invalidateQueries({ queryKey: keys.messages.latest(conversationId) });
 					}
 				} catch (error) {
 					if (signal.aborted || owner.current !== id) return;
 					retry.set(recording.id, Date.now() + 4000);
 					const offline = error instanceof NetworkError;
+					uploadState(offline ? "queued" : "failed");
 					updateStatus((status) => ({ ...status, offline, syncFailed: !offline }));
 				}
 			}
@@ -225,6 +269,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 
 	useEffect(() => {
 		setSnapshot(undefined);
+		setUploads(new Map());
 		if (!ownerId) return;
 		const controller = new AbortController();
 		const ids = new Map<string, string>();
@@ -253,8 +298,8 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 		};
 	}, [ownerId]);
 	useEffect(() => {
-		if (activeAudioId) kick.current();
-	}, [activeAudioId]);
+		if (activeAudioId || recorder.state.activeId === null) kick.current();
+	}, [activeAudioId, recorder.state.activeId]);
 	const active =
 		snapshot?.ownerId === ownerId && snapshot?.recordingId === recorder.state.activeId ? snapshot : undefined;
 	const live = active?.status ?? EMPTY;
@@ -279,6 +324,12 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 	const latestText = transcript.split("\n").at(-1);
 	return {
 		...live,
+		pendingRecordings: {
+			recordings: pendingRecordings(ownerId, recorder.state.recordings, uploads, (id) =>
+				Boolean(ownerId && storage.get(submittedRecordingKey(ownerId, id)) === "1"),
+			),
+			confirm: confirmRecording,
+		},
 		transcript,
 		asrErrorCode: live.asrErrorCode ?? (preview.failed ? "speech_stream_unavailable" : null),
 		caption:

@@ -399,7 +399,7 @@ export function AppFrame() {
 	return (
 		<ComposerQuoteContext value={chat.quote}>
 			<AskMainBotProvider value={preset.ask}>
-				<MeetingPanelProvider value={recordingSurface.panel}>
+				<MeetingPanelProvider value={recordingSurface.panel} pending={meeting.live.pendingRecordings}>
 					<SidePanelProvider value={sideControls}>
 						<AppShell
 							tab={{
