@@ -185,7 +185,8 @@ test("opens the recording sidebar menus with a pointer and saves two local scree
 			await name.evaluate((element) => {
 				const range = document.createRange();
 				range.selectNodeContents(element);
-				return { lines: range.getClientRects().length, clipped: element.scrollWidth > element.clientWidth };
+				const lines = new Set(Array.from(range.getClientRects(), (rect) => rect.top)).size;
+				return { lines, clipped: element.scrollWidth > element.clientWidth };
 			}),
 		).toEqual({ lines: 1, clipped: true });
 	}
