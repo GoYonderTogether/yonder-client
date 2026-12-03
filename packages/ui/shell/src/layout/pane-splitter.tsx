@@ -1,3 +1,4 @@
+import { cn } from "@yonder/ui-components";
 import type { KeyboardEvent, PointerEvent } from "react";
 import { useCallback, useEffect, useRef } from "react";
 import { stepPaneSpring } from "./pane-spring.ts";
@@ -167,9 +168,20 @@ export function PaneSplitter({
 				onReset?.();
 			}}
 			onKeyDown={handleKeyDown}
-			className={`group absolute inset-y-0 ${edge === "end" ? "-end-1" : "-start-1"} z-40 w-2 touch-none cursor-col-resize select-none outline-none`}
+			className={cn(
+				"group absolute inset-y-0 z-40 touch-none cursor-col-resize select-none outline-none",
+				// The painted card edges sit one workspace inset away from the dock edges.
+				edge === "end"
+					? "-end-[calc(var(--spacing-2)+var(--spacing-1))] w-[var(--spacing-2)]"
+					: "-start-[var(--spacing-2)] w-[calc(var(--spacing-2)*2+var(--spacing-1))]",
+			)}
 		>
-			<span className="pointer-events-none absolute inset-y-0 start-1/2 w-px -translate-x-1/2 bg-transparent transition-colors duration-[var(--duration-fast)] group-hover:bg-[var(--color-border-strong)] group-focus-visible:bg-[var(--color-accent)]" />
+			<span
+				className={cn(
+					"pointer-events-none absolute inset-y-0 w-px bg-transparent transition-colors duration-[var(--duration-fast)] group-hover:bg-[var(--color-border-strong)] group-focus-visible:bg-[var(--color-accent)]",
+					edge === "end" ? "start-[var(--spacing-1)]" : "start-[calc(var(--spacing-2)*2)]",
+				)}
+			/>
 		</div>
 	);
 }
