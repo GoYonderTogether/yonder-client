@@ -94,6 +94,26 @@ function TranscriptParagraph({
 	);
 }
 
+function TranscriptParagraphs({
+	paragraphs,
+	showBatch,
+	onSeek,
+}: {
+	paragraphs: MeetingTranscriptParagraph[];
+	showBatch: boolean;
+	onSeek?: ((ms: number) => void) | undefined;
+}) {
+	return paragraphs.map((paragraph, index) => (
+		<TranscriptParagraph
+			// biome-ignore lint/suspicious/noArrayIndexKey: stored turns can repeat a timestamp or omit it
+			key={`${paragraph.startMs}-${index}`}
+			paragraph={paragraph}
+			showBatch={showBatch}
+			onSeek={onSeek}
+		/>
+	));
+}
+
 export type MeetingReadingMode = "notes" | "original";
 
 interface MeetingReadingProps {
@@ -182,13 +202,15 @@ export function MeetingReading({
 	const audio = useRef<MeetingAudioControls>(null);
 	const hasAudio = ownerId && meeting.segments.some((segment) => segment.durationMs > 0);
 	const seekTo = hasAudio ? (ms: number) => audio.current?.seekTo(ms) : undefined;
-	const entries = useMemo(() => recordingEntries(meeting), [meeting]);
+	const { entries, fallback, showBatch } = useMemo(() => {
+		const entries = recordingEntries(meeting);
+		const batches = entries.flatMap((entry) => (entry.kind === "batch" ? [entry] : []));
+		const fallback = batches.length ? [] : meetingTranscriptParagraphs(parseMeetingTranscript(meeting.transcript));
+		const paragraphs = batches.length ? batches.flatMap((batch) => batch.paragraphs) : fallback;
+		const speakerBatches = new Set(paragraphs.flatMap(({ speaker }) => (speaker ? [speaker.batch] : [])));
+		return { entries, fallback: batches.length ? null : fallback, showBatch: speakerBatches.size > 1 };
+	}, [meeting]);
 	const photos = orderedPhotos(meeting.photos);
-	const batches = new Set(
-		entries.flatMap((entry) =>
-			entry.kind === "batch" ? entry.paragraphs.flatMap(({ speaker }) => (speaker ? [speaker.batch] : [])) : [],
-		),
-	);
 	const summary = meeting.summary?.trim();
 	const shown = mode === "notes" && summary ? "notes" : "original";
 	const available = entries.some((entry) => entryId(entry) === source);
@@ -239,10 +261,14 @@ export function MeetingReading({
 					/>
 				) : (
 					<>
-						{!entries.some((entry) => entry.kind === "batch") ? (
-							<p className="whitespace-pre-wrap wrap-anywhere">
-								{meeting.transcript || t("meetingRecorder.archiveNoOriginal")}
-							</p>
+						{fallback ? (
+							fallback.length ? (
+								<div className="recording-reader-entry">
+									<TranscriptParagraphs paragraphs={fallback} showBatch={showBatch} onSeek={seekTo} />
+								</div>
+							) : (
+								<p className="whitespace-pre-wrap wrap-anywhere">{t("meetingRecorder.archiveNoOriginal")}</p>
+							)
 						) : null}
 						{entries.map((entry) => {
 							const time = recordingDuration(entry.elapsedMs);
@@ -256,15 +282,7 @@ export function MeetingReading({
 										tabIndex={-1}
 										className="recording-reader-entry"
 									>
-										{entry.paragraphs.map((paragraph, index) => (
-											<TranscriptParagraph
-												// biome-ignore lint/suspicious/noArrayIndexKey: stored turns can repeat a timestamp or omit it
-												key={`${paragraph.startMs}-${index}`}
-												paragraph={paragraph}
-												showBatch={batches.size > 1}
-												onSeek={seekTo}
-											/>
-										))}
+										<TranscriptParagraphs paragraphs={entry.paragraphs} showBatch={showBatch} onSeek={seekTo} />
 									</section>
 								);
 							}
