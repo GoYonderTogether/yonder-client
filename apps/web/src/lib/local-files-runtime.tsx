@@ -450,7 +450,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			}
 			void refreshReady();
 		});
-		const stopForeground = apple ? subscribeForeground(() => void refreshReady()) : undefined;
+		const stopForeground = files || apple ? subscribeForeground(() => void refreshReady()) : undefined;
 		// A job that finished while the window was closed still has to reach the Bot: the native
 		// watcher sends it once (recorded on disk), and this forwards it on the account socket.
 		let stopShell: (() => void) | undefined;

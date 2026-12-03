@@ -16,6 +16,15 @@ use tauri::{ipc::Response, AppHandle, Manager, WebviewWindow};
 
 const OPERATIONS: [&str; 4] = ["desktop_windows", "desktop_ax", "desktop_shot", "desktop_input"];
 
+#[cfg(any(target_os = "macos", windows))]
+pub fn permissions() -> Value {
+    #[cfg(target_os = "macos")]
+    let (accessibility, screen_recording) = crate::desktop_macos::permissions();
+    #[cfg(windows)]
+    let (accessibility, screen_recording) = (true, true);
+    json!({"accessibility":accessibility,"screenRecording":screen_recording})
+}
+
 /// The backend for this build, or `None` where desktop control is not offered (a phone or web).
 fn backend() -> Option<Box<dyn desktop::Backend>> {
     #[cfg(target_os = "macos")]

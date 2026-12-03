@@ -8,11 +8,12 @@ import type {
 	BrowserConnectorResult,
 	BrowserDirection,
 	BrowserExecutionError,
+	BrowserProvider,
 	BrowserSessionAction,
 	BrowserTabAction,
 } from "./browser.ts";
 import type { CustomConnectorProposal } from "./custom.ts";
-import type { DesktopConnectorResult, DesktopInputAction, DesktopPermission } from "./desktop.ts";
+import type { DesktopConnectorResult, DesktopInputAction, DesktopPermission, DesktopPermissions } from "./desktop.ts";
 import type { ConnectorFilePreviewResult, ConnectorFileTextPageRequest } from "./preview.ts";
 import type { ShellJobAction, TerminalConnectorResult } from "./terminal.ts";
 
@@ -78,6 +79,7 @@ export interface ConnectorInstance {
 	name: string;
 	/** Online only when a valid device session reports this connection's local grant ready. */
 	status: "online" | "offline";
+	desktopPermissions?: DesktopPermissions;
 	currentDevice: boolean;
 	createdAt: string;
 }
@@ -303,6 +305,8 @@ export interface ConnectorCommandArgs {
 	delivery?: "background" | "foreground";
 	/** `browser_session` `start`/`stop`, `browser_observe`, `browser_act`: which Agent Window session. */
 	sessionId?: string;
+	/** `browser_session` `start`: the requested browser provider on the same device. */
+	provider?: BrowserProvider;
 	/** `browser_navigate`: the http(s) URL, or `about:blank`. Never file: or javascript:. */
 	url?: string;
 	direction?: BrowserDirection;

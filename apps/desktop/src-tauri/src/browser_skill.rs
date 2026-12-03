@@ -14,9 +14,10 @@ pub(crate) mod setup;
 
 #[path = "browser_skill_ops.rs"]
 mod ops;
+#[path = "browser_providers.rs"]
+pub(crate) mod providers;
 #[path = "browser_skill_start.rs"]
 mod start;
-use start::start;
 
 const QUICK: Duration = Duration::from_secs(5);
 const LIMIT: usize = 8;
@@ -30,6 +31,13 @@ enum Engine {
 }
 
 impl Engine {
+    fn provider(self) -> providers::Provider {
+        match self {
+            Self::Chrome => providers::Provider::Chrome,
+            Self::Edge => providers::Provider::Edge,
+        }
+    }
+
     fn parse(value: &str) -> Option<Self> {
         match value.to_ascii_lowercase().as_str() {
             "chrome" | "google chrome" | "chromium" => Some(Self::Chrome),
@@ -46,7 +54,7 @@ impl Engine {
     }
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Profile {
     engine: Engine,
@@ -56,7 +64,7 @@ struct Profile {
     extension_version: String,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 struct Selection {
     context: Context,
     profile: Profile,
@@ -97,7 +105,7 @@ impl Session {
         if &self.scope != scope || self.assist.is_some() {
             return json!({"id":id,"url":"","title":""});
         }
-        json!({"id":id,"url":self.url,"title":self.title})
+        json!({"id":id,"url":self.url,"title":self.title,"provider":self.engine.provider().id()})
     }
 
     fn ui(&self, id: &str) -> Value {
@@ -175,10 +183,6 @@ fn chosen(app: &AppHandle, context: &Context) -> Option<Selection> {
         .cloned()
 }
 
-pub fn selected(app: &AppHandle, scope: &Scope) -> bool {
-    chosen(app, &scope.context).is_some()
-}
-
 fn has_external(app: &AppHandle, context: &Context) -> bool {
     app.try_state::<BrowserSkillState>().is_some_and(|state| {
         state.lock().is_ok_and(|state| {
@@ -204,9 +208,9 @@ pub fn operations(app: &AppHandle, context: &Context) -> &'static [&'static str]
 
 pub fn features(app: &AppHandle, context: &Context) -> &'static [&'static str] {
     if has_external(app, context) {
-        &["history", "target_actions", "element_read"]
+        &["history", "target_actions", "element_read", "provider_selection"]
     } else {
-        &["target_actions", "element_read"]
+        &["target_actions", "element_read", "provider_selection"]
     }
 }
 
@@ -385,20 +389,6 @@ pub fn execute(
         return Err("cancelled".into());
     }
     let cli = Bsk::installed(app)?;
-    if op == "browser_status" {
-        let choice = chosen(app, &scope.context).ok_or("permission_denied")?;
-        let connected = profiles(&cli)?.into_iter().any(|profile| {
-            profile.id == choice.profile.id && profile.engine == choice.profile.engine
-        });
-        return Ok(
-            json!({"kind":"browser_status","installed":true,"daemonRunning":true,"connected":connected,
-            "browsers":if connected {json!([{"name":choice.profile.engine,"version":choice.profile.version,"extensions":1}])} else { json!([]) },
-            "hint":"BrowserSkill Agent Window for the explicitly selected profile"}),
-        );
-    }
-    if op == "browser_session" && args["action"] == "start" {
-        return start(app, &cli, scope, cancel);
-    }
     let id = args["sessionId"]
         .as_str()
         .filter(|id| owns(id))

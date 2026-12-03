@@ -7,8 +7,17 @@
 
 export const BROWSER_ADDITIONAL_OPERATIONS = ["browser_assist", "browser_tabs", "browser_wait"] as const;
 export type BrowserAdditionalOperation = (typeof BROWSER_ADDITIONAL_OPERATIONS)[number];
-export const BROWSER_FEATURES = ["history", "target_actions", "element_read"] as const;
+export const BROWSER_FEATURES = ["history", "target_actions", "element_read", "provider_selection"] as const;
 export type BrowserFeature = (typeof BROWSER_FEATURES)[number];
+export const BROWSER_PROVIDERS = ["builtin", "browserskill_chrome", "browserskill_edge"] as const;
+export type BrowserProvider = (typeof BROWSER_PROVIDERS)[number];
+export const BROWSER_PROVIDER_STATUSES = [
+	"ready",
+	"not_installed",
+	"not_connected",
+	"needs_selection",
+	"incompatible",
+] as const;
 export const BROWSER_DIRECTIONS = ["back", "forward", "reload"] as const;
 export type BrowserDirection = (typeof BROWSER_DIRECTIONS)[number];
 export const BROWSER_TARGET_ACTIONS = ["focus", "blur", "scroll_to"] as const;
@@ -21,8 +30,9 @@ export interface ConnectorBrowserCapabilities {
 
 export function browserCommandFeature(
 	operation: string,
-	args: { direction?: BrowserDirection; action?: string; ref?: string } | undefined,
+	args: { direction?: BrowserDirection; action?: string; ref?: string; provider?: BrowserProvider } | undefined,
 ): BrowserFeature | undefined {
+	if (operation === "browser_session" && args?.provider !== undefined) return "provider_selection";
 	if (operation === "browser_navigate" && args?.direction !== undefined) return "history";
 	if (operation === "browser_observe" && args?.ref !== undefined) return "element_read";
 	if (operation === "browser_act" && BROWSER_TARGET_ACTIONS.some((action) => args?.action === action))
@@ -53,6 +63,8 @@ export type BrowserTabAction = "list" | "create" | "close" | "select";
 
 export interface BrowserCommandArgs {
 	sessionId?: string;
+	/** Only on session start. The device must use this provider or report why it cannot. */
+	provider?: BrowserProvider;
 	reason?: string;
 	tabId?: number;
 	url?: string;
@@ -73,11 +85,19 @@ export interface BrowserSummary {
 	extensions: number;
 }
 
+export interface BrowserProviderSummary {
+	id: BrowserProvider;
+	status: (typeof BROWSER_PROVIDER_STATUSES)[number];
+	operations: BrowserConnectorOperation[];
+	sessionMode?: "private" | "signed_in";
+}
+
 /** One Agent Window session a `browser_session` call reports: the page it shows. */
 export interface BrowserSessionSummary {
 	id: string;
 	url: string;
 	title: string;
+	provider?: BrowserProvider;
 }
 
 /** One ref-addressable element a `browser_observe` snapshot returns. */
@@ -108,6 +128,8 @@ export type BrowserConnectorResult =
 			/** Whether the browser runner has a browser it can use. */
 			connected: boolean;
 			browsers: BrowserSummary[];
+			providers?: BrowserProviderSummary[];
+			preferredProvider?: BrowserProvider;
 			/** The device's own next step for the owner, told in one line. */
 			hint: string;
 	  }
@@ -116,6 +138,7 @@ export type BrowserConnectorResult =
 			sessions: BrowserSessionSummary[];
 			/** Present when a `start` or `stop` named one session. */
 			sessionId?: string;
+			provider?: BrowserProvider;
 	  }
 	| { kind: "browser_navigate"; url: string; title: string }
 	| {

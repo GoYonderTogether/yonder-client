@@ -12,6 +12,12 @@ export type DesktopInputDelivery = "background" | "foreground";
 /** The system permissions desktop control can be missing, named so the owner can turn on the right one. */
 export type DesktopPermission = "accessibility" | "screen_recording";
 
+/** The device's latest system permission check, independent of the Yonder grant. */
+export interface DesktopPermissions {
+	accessibility: boolean;
+	screenRecording: boolean;
+}
+
 /** A window-relative rectangle in points (screen pixels before Retina scaling). */
 export interface DesktopBounds {
 	x: number;
