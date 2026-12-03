@@ -1,5 +1,5 @@
 // apps/desktop is not an npm workspace (it carries its own Tauri CLI dependency), so
-// bump-versions.mjs does not touch it. Keep its three version fields in step with the release.
+// bump-versions.mjs does not touch it. Keep its manifests and Cargo lockfile in step with the release.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,6 +11,10 @@ export const VERSION_FILES = [
 	{ path: "apps/desktop/package.json", pattern: /("version"\s*:\s*)"[^"]*"/ },
 	{ path: "apps/desktop/src-tauri/tauri.conf.json", pattern: /("version"\s*:\s*)"[^"]*"/ },
 	{ path: "apps/desktop/src-tauri/Cargo.toml", pattern: /^(version\s*=\s*)"[^"]*"/m },
+	{
+		path: "apps/desktop/src-tauri/Cargo.lock",
+		pattern: /^(\[\[package\]\]\r?\nname = "yonder-desktop"\r?\nversion = )"[^"]*"/m,
+	},
 ];
 
 /** Apply the version to one file's text, replacing the first match only. */

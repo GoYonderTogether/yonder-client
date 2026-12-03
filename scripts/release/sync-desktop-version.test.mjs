@@ -5,7 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { bumpDesktopText, changedDesktopFiles, VERSION_FILES } from "./sync-desktop-version.mjs";
 
-const [PACKAGE, TAURI, CARGO] = VERSION_FILES;
+const [PACKAGE, TAURI, CARGO, CARGO_LOCK] = VERSION_FILES;
 
 test("package.json 与 tauri.conf.json 只换 version 值", () => {
 	const manifest = '{\n\t"name": "@yonder/desktop",\n\t"version": "0.3.26111201"\n}\n';
@@ -33,12 +33,16 @@ test("changedDesktopFiles 在临时目录里逐个文件写出版本", (t) => {
 	put("apps/desktop/package.json", '{"version":"0.3.26111201"}\n');
 	put("apps/desktop/src-tauri/tauri.conf.json", '{"version":"0.3.26111201"}\n');
 	put("apps/desktop/src-tauri/Cargo.toml", '[package]\nversion = "0.3.26111201"\n');
+	const dependency = '[[package]]\nname = "dependency"\nversion = "0.3.26111201"\n';
+	const desktop = '[[package]]\nname = "yonder-desktop"\nversion = "0.3.26111201"\n';
+	put(CARGO_LOCK.path, `${dependency}\n${desktop}`);
 	const changes = changedDesktopFiles(root, "0.3.26111301");
 	assert.deepEqual(
 		changes.map((change) => change.path),
-		["apps/desktop/package.json", "apps/desktop/src-tauri/tauri.conf.json", "apps/desktop/src-tauri/Cargo.toml"],
+		[PACKAGE.path, TAURI.path, CARGO.path, CARGO_LOCK.path],
 	);
 	for (const change of changes) assert.match(change.contents, /0\.3\.26111301/);
+	assert.equal(changes.at(-1).contents, `${dependency}\n${desktop.replace("0.3.26111201", "0.3.26111301")}`);
 });
 
 test("版本已经一致时不产生改动", (t) => {

@@ -8,6 +8,7 @@
 			"!packages/ui/components/src/ambient/vendor",
 			"!test-results",
 			"!e2e/report",
+			"!.data",
 			"!.e2e",
 			"!.kit",
 			"!apps/desktop/src-tauri/gen",

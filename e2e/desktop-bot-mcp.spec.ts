@@ -25,7 +25,7 @@ test("the desktop MCP setting supports enabling, copying and disabling across de
 					if (!command.startsWith("desktop_bot_mcp_")) return null;
 					commands.push(command);
 					if (command === "desktop_bot_mcp_start") url = "http://127.0.0.1:45973/mcp";
-					if (command === "desktop_bot_mcp_stop") url = null;
+					if (command === "desktop_bot_mcp_stop" || command === "desktop_bot_mcp_forget") url = null;
 					return url;
 				},
 			},
@@ -57,7 +57,7 @@ test("the desktop MCP setting supports enabling, copying and disabling across de
 	);
 	expect(commands.filter((command) => command === "desktop_bot_mcp_start")).toHaveLength(1);
 	expect(commands).toContain("desktop_bot_mcp_copy");
-	expect(commands.at(-1)).toBe("desktop_bot_mcp_stop");
+	expect(commands.filter((command) => command === "desktop_bot_mcp_forget")).toHaveLength(1);
 });
 
 test("web settings omit the desktop-only MCP control", async ({ page }) => {
