@@ -83,6 +83,7 @@
 	background: var(--color-bg-base);
 }
 .meeting-recording-actions {
+	position: relative;
 	display: grid;
 	grid-auto-flow: column;
 	grid-auto-columns: minmax(0, 1fr);
@@ -400,6 +401,16 @@
 }
 .meeting-recording-device-list > li > :last-child {
 	color: var(--color-text-secondary);
+}
+
+/* Anchor picker surfaces to the whole toolbar so long labels stay inside the clipped side pane. */
+.meeting-recording-actions
+	:is(.meeting-microphone-picker, .meeting-microphone-menu, .meeting-screen-menu, .meeting-recording-device-menu) {
+	position: static;
+}
+.meeting-recording-actions :is([role="menu"], .meeting-recording-devices, .meeting-microphone-error) {
+	min-inline-size: 0;
+	max-inline-size: 100%;
 }
 
 /* A banner inside the timeline column keeps the same reading width as the rows, and leaves the

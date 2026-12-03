@@ -1,0 +1,194 @@
+import { expect, test } from "@playwright/test";
+import type { MeetingLiveClip } from "@yonder/protocol";
+import { conversation, isolateChat } from "./chat-fixture.ts";
+
+test.use({
+	viewport: { width: 1180, height: 820 },
+	launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
+});
+
+test("opens the recording sidebar menus with a pointer and saves two local screens before ending", async ({
+	page,
+}, info) => {
+	await isolateChat(page, { items: [] });
+	const displays = [
+		"MacBook Pro Built-in Liquid Retina XDR Display — 3456 × 2234",
+		"Studio Display 27-inch 5K extended desktop — 5120 × 2880",
+	];
+	await page.addInitScript((names) => {
+		let screen = 0;
+		Object.defineProperty(navigator.mediaDevices, "getDisplayMedia", {
+			value: async (options: DisplayMediaStreamOptions) => {
+				if (options.audio !== false) throw new Error("Screen previews should not capture audio");
+				const canvas = document.createElement("canvas");
+				canvas.width = 160;
+				canvas.height = 90;
+				const context = canvas.getContext("2d");
+				if (!context) throw new Error("Missing canvas context");
+				const number = ++screen;
+				let frame = 0;
+				const draw = () => {
+					context.fillStyle = number === 1 ? "#0866d9" : "#0b8551";
+					context.fillRect(0, 0, 160, 90);
+					context.fillStyle = "white";
+					context.fillRect(frame++ % 120, 30, 20, 30);
+				};
+				draw();
+				const stream = canvas.captureStream(20);
+				const [track] = stream.getVideoTracks();
+				Object.defineProperty(track, "label", { value: names[number - 1] });
+				const ticker = setInterval(() => (track.readyState === "ended" ? clearInterval(ticker) : draw()), 50);
+				return stream;
+			},
+		});
+	}, displays);
+	const meetingId = "screen-recording-fixture";
+	const clips: MeetingLiveClip[] = [];
+	const uploads = new Map<string, number>();
+	const calls: string[] = [];
+	let clientRecordingId = "";
+	let startedAtMs = 0;
+	let audioParts = 0;
+	let signed = 0;
+	const liveStarted = Promise.withResolvers<void>();
+	await page.route("**/recording-test-clip/*", (route) => {
+		const id = new URL(route.request().url()).pathname.split("/").at(-1) ?? "";
+		expect(route.request().method()).toBe("PUT");
+		calls.push(`put:${id}`);
+		uploads.set(id, route.request().postDataBuffer()?.length ?? 0);
+		return route.fulfill({ status: 200 });
+	});
+	await page.route("**/v1/meetings/**", async (route) => {
+		const request = route.request();
+		const url = new URL(request.url());
+		if (url.pathname === "/v1/meetings/live") {
+			const body = request.postDataJSON();
+			clientRecordingId = body.clientRecordingId;
+			startedAtMs = body.startedAt;
+			liveStarted.resolve();
+		}
+		if (url.pathname === "/v1/meetings/live/current") {
+			await liveStarted.promise;
+			return route.fulfill({
+				json: {
+					live: clientRecordingId
+						? {
+								meetingId,
+								clientRecordingId,
+								conversationId: conversation.id,
+								title: "录音笔记",
+								startedAtMs,
+								captureState: "recording",
+								pausedBy: null,
+								endedBy: null,
+								photos: [],
+								clips,
+								transcript: "",
+								sources: [
+									{
+										id: "primary",
+										deviceId: "desktop",
+										deviceName: "这台电脑",
+										role: "primary_audio",
+										joinedAt: startedAtMs,
+										leftAt: null,
+										clockOffsetMs: 0,
+									},
+									{
+										id: "phone",
+										deviceId: "other",
+										deviceName: "我的 iPhone",
+										role: "camera",
+										joinedAt: startedAtMs,
+										leftAt: null,
+										clockOffsetMs: 0,
+									},
+								],
+							}
+						: null,
+				},
+			});
+		}
+		if (url.pathname.endsWith("/live/clips")) {
+			expect(request.postDataJSON()).toMatchObject({ sourceId: "primary", contentType: "video/webm" });
+			const clipId = `clip-${++signed}`;
+			return route.fulfill({
+				json: { clipId, objectKey: clipId, uploadUrl: `${url.origin}/recording-test-clip/${clipId}`, headers: {} },
+			});
+		}
+		const commit = /\/clips\/(.+)\/commit$/.exec(url.pathname);
+		if (commit) {
+			const id = commit[1];
+			const { serverAtMs, durationMs, byteLength } = request.postDataJSON();
+			expect(serverAtMs).toBeGreaterThanOrEqual(startedAtMs);
+			expect(durationMs).toBeGreaterThan(0);
+			expect(byteLength).toBeGreaterThan(0);
+			expect(uploads.get(id)).toBe(byteLength);
+			const clip = { id, sourceId: "primary", objectKey: id, serverAtMs, durationMs, byteLength };
+			calls.push(`commit:${id}`);
+			clips.push(clip);
+			return route.fulfill({ json: clip });
+		}
+		if (url.pathname.endsWith("/finalize")) {
+			calls.push("finalize");
+			return route.fulfill({ json: { id: meetingId, status: "queued" } });
+		}
+		const segment = /\/segments\/(\d+)$/.exec(url.pathname);
+		if (segment) audioParts = Math.max(audioParts, Number(segment[1]) + 1);
+		return route.fulfill({
+			json: {
+				meetingId,
+				nextSegmentIndex: audioParts,
+				committedThroughSegmentIndex: audioParts - 1,
+				transcript: "",
+				captureState: "recording",
+				lastClientSeenAt: Date.now(),
+				errorCode: null,
+				recording: true,
+			},
+		});
+	});
+
+	await page.goto("/messages/main");
+	await page.getByRole("button", { name: "添加附件" }).click();
+	await page.getByRole("button", { name: "录音笔记", exact: true }).click();
+	const panel = page.locator("[data-recording-panel]");
+	const footer = panel.locator("footer");
+	const screen = footer.getByRole("button", { name: "录屏", exact: true });
+	const menu = footer.getByRole("menu", { name: "录屏", exact: true });
+	const stage = panel.getByRole("region", { name: "本机画面预览" });
+	await expect(stage).toHaveCount(0);
+	await expect(panel.getByText("2 台设备", { exact: true })).toBeVisible();
+	for (const count of [1, 2]) {
+		await screen.click();
+		await menu.getByRole("menuitem", { name: "添加屏幕预览", exact: true }).click({ timeout: 5000 });
+		await expect(stage.locator("video")).toHaveCount(count);
+	}
+	expect(calls).toEqual([]);
+	await expect(stage.getByText("我的 iPhone")).toHaveCount(0);
+	await stage.getByRole("button", { name: "画面预览设置" }).click();
+	await stage.getByRole("menuitemradio", { name: "宫格布局" }).click();
+	await expect(stage.locator("[data-layout=grid]")).toBeVisible();
+	await screen.click();
+	await menu.getByRole("menuitem", { name: "开始录屏", exact: true }).click();
+	await expect(stage.getByText("正在录音", { exact: true })).toHaveCount(2);
+	const videos = stage.locator("video");
+	const playback = () =>
+		videos.evaluateAll((elements) => Math.min(...elements.map((video) => (video as HTMLVideoElement).currentTime)));
+	const start = await playback();
+	await expect.poll(playback).toBeGreaterThan(start + 0.5);
+	await page.screenshot({ path: info.outputPath("two-local-screens.png"), animations: "disabled", scale: "css" });
+	await screen.click();
+	await menu.getByRole("menuitem", { name: `停止录屏 · ${displays[0]}`, exact: true }).click();
+	await expect.poll(() => clips.length).toBe(1);
+	await expect(stage.locator("video")).toHaveCount(1);
+	await expect(panel.getByRole("log").locator(".meeting-transcript-clip")).toHaveCount(1);
+	await panel.getByRole("button", { name: "结束录音", exact: true }).click();
+	await page.getByRole("button", { name: "取消", exact: true }).click();
+	await expect(stage.locator("video")).toHaveCount(1);
+	expect(clips).toHaveLength(1);
+	await panel.getByRole("button", { name: "结束录音", exact: true }).click();
+	await page.getByRole("button", { name: "所有设备一起结束", exact: true }).click();
+	await expect.poll(() => calls).toEqual(["put:clip-1", "commit:clip-1", "put:clip-2", "commit:clip-2", "finalize"]);
+	await expect(panel).toHaveCount(0);
+});

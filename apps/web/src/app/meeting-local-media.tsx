@@ -221,6 +221,7 @@ export function useMeetingLocalMedia({
 	const screenControl = screen.supported ? (
 		<Menu
 			label={t("meetingRecorder.media.screen")}
+			className="meeting-screen-menu"
 			side="top"
 			align="end"
 			items={screenItems}

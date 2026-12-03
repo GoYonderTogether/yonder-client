@@ -95,5 +95,7 @@
 }
 
 .meeting-local-media-live {
+	flex-shrink: 0;
+	white-space: nowrap;
 	color: var(--color-danger);
 }
