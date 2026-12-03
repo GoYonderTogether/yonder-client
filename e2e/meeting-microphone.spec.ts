@@ -67,16 +67,27 @@ async function installMicrophones(page: Page, internalName: string, headsetName:
 }
 
 async function expectSingleRow(dialog: Locator, microphone: Locator) {
-	const timer = await dialog.locator(".meeting-recording-clock").boundingBox();
-	const actions = await dialog.locator(".meeting-recording-actions").boundingBox();
-	const input = await microphone.boundingBox();
-	const stop = await dialog.locator(".meeting-recording-end").boundingBox();
-	if (!timer || !actions || !input || !stop) throw new Error("Missing recording controls");
-	expect(timer.y + timer.height).toBeLessThan(actions.y);
-	expect(input.x).toBeGreaterThanOrEqual(actions.x);
-	expect(input.x + input.width).toBeLessThan(stop.x);
-	expect(Math.abs(input.y + input.height / 2 - stop.y - stop.height / 2)).toBeLessThan(2);
-	expect(stop.x + stop.width).toBeLessThanOrEqual(actions.x + actions.width + 1);
+	await expect(microphone).toBeVisible();
+	const footer = dialog.locator("footer");
+	const [timer, bar, buttons] = await Promise.all([
+		dialog.locator(".meeting-recording-clock").boundingBox(),
+		footer.boundingBox(),
+		footer.locator("button:visible:not([role])").evaluateAll((controls) =>
+			controls.map((control) => {
+				const { left, right, top, height } = control.getBoundingClientRect();
+				return { left, right, center: top + height / 2 };
+			}),
+		),
+	]);
+	if (!timer || !bar) throw new Error("Missing recording header or footer");
+	expect(timer.y + timer.height).toBeLessThan(bar.y);
+	expect(buttons.length).toBeGreaterThanOrEqual(4);
+	for (const [index, button] of buttons.entries()) {
+		expect(button.left).toBeGreaterThanOrEqual(bar.x);
+		expect(button.right).toBeLessThanOrEqual(bar.x + bar.width + 1);
+		expect(button.left).toBeGreaterThanOrEqual(buttons[index - 1]?.right ?? bar.x);
+		expect(Math.abs(button.center - buttons[0].center)).toBeLessThan(2);
+	}
 	await expect(microphone).toHaveText("");
 }
 
@@ -204,7 +215,7 @@ for (const mobile of [false, true]) {
 	});
 }
 
-test("keeps the English microphone control clear of the timer at 320px", async ({ page }) => {
+test("keeps the English microphone control clear of the timer at 320px", async ({ page }, info) => {
 	await page.setViewportSize({ width: 320, height: 700 });
 	await isolateChat(page, { items: [], locale: "en" });
 	const internalName = "Studio conference microphone with a very long device name";
@@ -216,6 +227,8 @@ test("keeps the English microphone control clear of the timer at 320px", async (
 	const toggle = dialog.getByRole("button", { name: `Microphone: ${internalName}`, exact: true });
 
 	await expectSingleRow(dialog, toggle);
+	await expect(dialog.getByText("1 device", { exact: true })).toBeVisible();
+	await page.screenshot({ path: info.outputPath("recording-toolbar-320.png"), animations: "disabled", scale: "css" });
 	await toggle.press("ArrowDown");
 	const menu = dialog.getByRole("menu", { name: "Microphone" });
 	await expect(menu).toBeVisible();
