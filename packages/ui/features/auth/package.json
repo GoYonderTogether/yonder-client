@@ -1,20 +1,20 @@
 {
 	"name": "@yonder/feature-auth",
 	"private": true,
-	"version": "0.3.26120306",
+	"version": "0.3.26120307",
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts"
 	},
 	"dependencies": {
-		"@yonder/protocol": "0.3.26120306",
-		"@yonder/ui-components": "0.3.26120306",
-		"@yonder/ui-data": "0.3.26120306",
-		"@yonder/ui-i18n": "0.3.26120306",
-		"@yonder/ui-shell": "0.3.26120306",
-		"@yonder/ui-tokens": "0.3.26120306",
+		"@yonder/protocol": "0.3.26120307",
+		"@yonder/ui-components": "0.3.26120307",
+		"@yonder/ui-data": "0.3.26120307",
+		"@yonder/ui-i18n": "0.3.26120307",
+		"@yonder/ui-shell": "0.3.26120307",
+		"@yonder/ui-tokens": "0.3.26120307",
 		"lucide-react": "1.72.0",
-		"@yonder/auth-presentation": "0.3.26120306"
+		"@yonder/auth-presentation": "0.3.26120307"
 	},
 	"peerDependencies": {
 		"react": ">=19"
