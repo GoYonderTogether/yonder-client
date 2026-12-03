@@ -1,6 +1,7 @@
 // Isolated fixtures for the production Notes and Music bridges. Run via macos-real-apps.sh.
 #import "AppleWriteConfirm.h"
 #import "MacConnectorEvents.h"
+#import <ApplicationServices/ApplicationServices.h>
 
 extern "C" int yonder_notes_status(bool, bool);
 extern "C" void yonder_apple_notes_write(const char *, const char *, void *, YonderAppleWriteAllowed, YonderAppleReply);
@@ -64,6 +65,65 @@ static NSAppleEventDescriptor *script(NSString *source) {
 }
 
 static bool good(NSDictionary *result) { return [result[@"status"] intValue] == AppleOK; }
+
+static NSUInteger sheetCount(AXUIElementRef window) {
+    CFTypeRef children = nullptr;
+    AXUIElementCopyAttributeValue(window, kAXChildrenAttribute, &children);
+    NSArray *items = CFBridgingRelease(children);
+    NSUInteger sheets = 0;
+    for (id child in items) {
+        CFTypeRef role = nullptr;
+        AXUIElementCopyAttributeValue((__bridge AXUIElementRef)child, kAXRoleAttribute, &role);
+        if (role && CFEqual(role, kAXSheetRole)) sheets++;
+        if (role) CFRelease(role);
+    }
+    return sheets;
+}
+
+static int uiState() {
+    if (!AXIsProcessTrusted()) {
+        puts("Background Accessibility is unavailable for this QA app");
+        return 3;
+    }
+    for (NSString *bundle in @[@"com.apple.Notes", @"com.apple.Music"]) {
+        NSRunningApplication *app = [NSRunningApplication runningApplicationsWithBundleIdentifier:bundle].firstObject;
+        if (!app) { printf("%s not running\n", bundle.UTF8String); continue; }
+        AXUIElementRef application = AXUIElementCreateApplication(app.processIdentifier);
+        CFTypeRef value = nullptr;
+        const AXError result = AXUIElementCopyAttributeValue(application, kAXWindowsAttribute, &value);
+        CFRelease(application);
+        NSArray *windows = CFBridgingRelease(value);
+        NSUInteger modal = 0, sheets = 0;
+        for (id window in windows) {
+            AXUIElementRef element = (__bridge AXUIElementRef)window;
+            CFTypeRef attribute = nullptr;
+            AXUIElementCopyAttributeValue(element, kAXModalAttribute, &attribute);
+            if (attribute && CFEqual(attribute, kCFBooleanTrue)) modal++;
+            if (attribute) CFRelease(attribute);
+            sheets += sheetCount(element);
+        }
+        printf("%s windows status=%d count=%lu modal=%lu sheets=%lu\n", bundle.UTF8String, result,
+               (unsigned long)windows.count, (unsigned long)modal, (unsigned long)sheets);
+    }
+    return 0;
+}
+
+static int notesProbe(NSString *knownId) {
+    if (yonder_notes_status(false, false) != 0) return 3;
+    OSStatus status = noErr;
+    auto reference = YonderEventObject('note', formUniqueID,
+        [NSAppleEventDescriptor descriptorWithString:knownId], nil);
+    const DescType fields[] = {'pwpr', 'text', 'body'};
+    const char *names[] = {"pwpr", "text", "body"};
+    for (NSUInteger i = 0; i < sizeof(fields) / sizeof(*fields); i++) {
+        auto reply = YonderEventRead(@"com.apple.Notes", reference, fields[i], &status);
+        printf("Notes exact fixture %s status=%d descriptor=0x%08x textLength=%lu locked=%s\n",
+            names[i], (int)status, (unsigned)reply.descriptorType,
+            (unsigned long)(i == 0 ? 0 : reply.stringValue.length),
+            i == 0 && reply ? (reply.booleanValue ? "yes" : "no") : "n/a");
+    }
+    return 0;
+}
 
 static int checkMusicFixture(NSString *title) {
     auto count = script([NSString stringWithFormat:
@@ -210,6 +270,9 @@ int main(int argc, char **argv) {
         }
         NSString *title = [@"YONDER-QA-" stringByAppendingString:NSUUID.UUID.UUIDString];
         int outcome = 2;
+        if ([mode isEqual:@"ui-state"]) outcome = uiState();
+        if ([mode isEqual:@"notes-probe"] && argc == 3)
+            outcome = notesProbe([NSString stringWithUTF8String:argv[2]]);
         if (([mode isEqual:@"cleanup-music"] || [mode isEqual:@"check-music"]) && argc == 3 && yonder_apple_music_status(false, false) == AppleGranted) {
             NSString *fixtureName = [NSString stringWithUTF8String:argv[2]];
             NSRegularExpression *knownTitle = [NSRegularExpression regularExpressionWithPattern:

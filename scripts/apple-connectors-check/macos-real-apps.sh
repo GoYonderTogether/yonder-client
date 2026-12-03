@@ -22,13 +22,14 @@ build)
 PLIST
     xcrun clang++ -std=c++17 -fobjc-arc -DYONDER_APPLE_ACTION_FIXTURE \
         -I../../apps/desktop/apple -framework Foundation -framework AppKit -framework CoreServices \
-        -framework UniformTypeIdentifiers -framework Carbon \
+        -framework UniformTypeIdentifiers -framework Carbon -framework ApplicationServices \
         ../../apps/desktop/apple/{SelectedNote,AppleMusic}.mm MacNotesRealCheck.mm \
         -o "$bundle/Contents/MacOS/AppleConnectorQA"
     codesign --force --sign "${YONDER_APPLE_QA_SIGNING_IDENTITY:--}" "$bundle"
     ;;
-status|authorize|notes|music|cleanup-music|check-music)
+status|authorize|notes|music|cleanup-music|check-music|ui-state|notes-probe)
     args=("$mode")
+    if [[ "$mode" == notes-probe ]]; then args+=("${2:?Pass the known QA note ID}"); fi
     if [[ "$mode" == cleanup-music || "$mode" == check-music ]]; then args+=("${2:?Pass the exact QA track name}"); fi
     if [[ "$mode" == music ]]; then
         # A locally generated 40s low-amplitude tone. No user audio is used.
