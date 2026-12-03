@@ -1,17 +1,17 @@
 {
 	"name": "@yonder/feature-meetings",
 	"private": true,
-	"version": "0.3.26120309",
+	"version": "0.3.26120310",
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts"
 	},
 	"dependencies": {
-		"@yonder/protocol": "0.3.26120309",
-		"@yonder/ui-components": "0.3.26120309",
-		"@yonder/ui-i18n": "0.3.26120309",
-		"@yonder/ui-shell": "0.3.26120309",
-		"@yonder/ui-tokens": "0.3.26120309",
+		"@yonder/protocol": "0.3.26120310",
+		"@yonder/ui-components": "0.3.26120310",
+		"@yonder/ui-i18n": "0.3.26120310",
+		"@yonder/ui-shell": "0.3.26120310",
+		"@yonder/ui-tokens": "0.3.26120310",
 		"lucide-react": "1.72.0"
 	},
 	"peerDependencies": {
