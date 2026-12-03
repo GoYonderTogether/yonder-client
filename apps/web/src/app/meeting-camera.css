@@ -15,6 +15,15 @@
 	height: 100%;
 	object-fit: contain;
 }
+.meeting-camera-inline {
+	height: auto;
+	aspect-ratio: 16 / 9;
+}
+.meeting-camera-switch-inline {
+	position: absolute;
+	inset-inline-end: var(--spacing-2);
+	inset-block-end: var(--spacing-2);
+}
 .meeting-camera header,
 .meeting-camera footer {
 	padding: var(--spacing-3) var(--spacing-4);

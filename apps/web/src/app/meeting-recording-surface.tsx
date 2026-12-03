@@ -5,14 +5,14 @@ import {
 	recordingDuration,
 } from "@yonder/feature-meetings";
 import type { Conversation, MeetingLiveCurrent } from "@yonder/protocol";
-import { useApi } from "@yonder/ui-data";
+import { keys, useApi, useDataQueryClient, useMessages } from "@yonder/ui-data";
 import { ConfirmDialog } from "@yonder/ui-shell";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { archiveMeetingPhoto, listMeetingPhotos, type MeetingPhoto } from "../lib/meeting-photos.ts";
 import { liveTranscriptEntries } from "./live-transcript.ts";
 import { MeetingJoinCapsule, MeetingJoinPanel } from "./meeting-join-panel.tsx";
-import { useMeetingLiveScene } from "./meeting-live-scene.ts";
+import { sceneTimelineItems, uploadLiveClip, useMeetingLiveScene, useScenePhotos } from "./meeting-live-scene.ts";
 import { MeetingMicrophonePicker } from "./meeting-microphone-picker.tsx";
 import { MeetingRecordingPanel } from "./meeting-recording-panel.tsx";
 import { MAIN_BOT_PATH } from "./use-phone-tabs.ts";
@@ -28,6 +28,7 @@ export interface LiveMeetingCaption {
 	isFinal: boolean;
 }
 interface LiveMeetingView {
+	meetingId?: string | null | undefined;
 	caption: LiveMeetingCaption | null;
 	transcript: string;
 	offline: boolean;
@@ -108,6 +109,7 @@ export function useMeetingRecordingSurface(
 ): RecordingSurface {
 	const { t } = useTranslation();
 	const api = useApi();
+	const queryClient = useDataQueryClient();
 	const { fullScreen, onSendMessage } = options;
 	const id = active?.ownerId === ownerId ? active?.id : undefined;
 	const source = active?.conversationId;
@@ -125,6 +127,10 @@ export function useMeetingRecordingSurface(
 	const [confirmingJoinEnd, setConfirmingJoinEnd] = useState(false);
 	const [endError, setEndError] = useState<string>();
 	const [photoArchive, setPhotoArchive] = useState<{ id: string; photos: MeetingPhoto[]; error?: boolean }>();
+	const ownerMediaFinish = useRef<(() => Promise<void>) | null>(null);
+	const registerOwnerMediaFinish = useCallback((finish: (() => Promise<void>) | null) => {
+		ownerMediaFinish.current = finish;
+	}, []);
 	const caption = live?.caption;
 	const latest = isLive && caption && caption.recordingId === id && caption.conversationId === source ? caption : null;
 	const original = latest ? (live?.transcript ?? "") : "";
@@ -133,7 +139,28 @@ export function useMeetingRecordingSurface(
 
 	// The account's recording in progress, so a device that did not start it can join (DESIGN 3.3). It
 	// belongs to the account, not to the open chat, so it shows on every tab (FLOATING-LAYER 2.1).
-	const joinScene = useMeetingLiveScene(!id ? (ownerId ?? undefined) : undefined);
+	const joinScene = useMeetingLiveScene(ownerId ?? undefined);
+	const ownerScene = isLive && id && joinScene?.clientRecordingId === id ? joinScene : undefined;
+	const primarySource = ownerScene?.sources.find((item) => item.role === "primary_audio");
+	const scenePhotos = useScenePhotos(ownerScene?.meetingId, ownerScene?.photos);
+	const sceneMessages = useMessages(ownerScene?.conversationId ?? null);
+	const localPhotos = photoArchive && photoArchive.id === scope ? photoArchive.photos : NO_PHOTOS;
+	const items = useMemo(() => {
+		if (!ownerScene) return undefined;
+		const photoBlobs = new Map(scenePhotos);
+		for (const photo of localPhotos) photoBlobs.set(photo.id, photo.image);
+		const messages = sceneMessages.data?.pages.flatMap((page) => page.items) ?? [];
+		const timeline = sceneTimelineItems(ownerScene, photoBlobs, messages);
+		const syncedPhotos = new Set(ownerScene.photos?.map((photo) => photo.id));
+		for (const photo of localPhotos) {
+			if (!syncedPhotos.has(photo.id)) timeline.push({ kind: "photo", id: photo.id, atMs: photo.elapsedMs, photo });
+		}
+		return timeline;
+	}, [ownerScene, localPhotos, sceneMessages.data, scenePhotos]);
+	const photos = useMemo(
+		() => items?.flatMap((item) => (item.kind === "photo" && item.photo ? [item.photo] : [])) ?? localPhotos,
+		[items, localPhotos],
+	);
 	const stoppedHere =
 		joinScene &&
 		recorder.state.recordings.some(
@@ -239,6 +266,12 @@ export function useMeetingRecordingSurface(
 		setEnding(true);
 		setEndError(undefined);
 		try {
+			try {
+				await ownerMediaFinish.current?.();
+			} catch {
+				setEndError(t("meetingRecorder.media.screenSaveFailed"));
+				return;
+			}
 			if ((await recorder.stop(id)) === false) setEndError(t("meetingRecorder.errors.failed"));
 			else setConfirmingEnd(false);
 		} catch (cause) {
@@ -291,8 +324,34 @@ export function useMeetingRecordingSurface(
 			start: startNew,
 		};
 	}
-	const photos = photoArchive?.id === scope ? photoArchive.photos : NO_PHOTOS;
 	const paused = Boolean(recorder.state.paused);
+	async function uploadOwnerClip(clip: Blob, info: { startedAtMs: number; durationMs: number; contentType: string }) {
+		const scene = ownerScene ?? (await api.currentLiveMeeting()).live;
+		const primary = scene?.sources.find((item) => item.role === "primary_audio");
+		if (
+			!active ||
+			!scene ||
+			scene.clientRecordingId !== id ||
+			(live?.meetingId && scene.meetingId !== live.meetingId) ||
+			!primary
+		)
+			throw new Error("live recording source unavailable");
+		const saved = await uploadLiveClip({
+			api,
+			meetingId: scene.meetingId,
+			sourceId: primary.id,
+			blob: clip,
+			contentType: info.contentType,
+			serverAtMs: scene.startedAtMs + Math.max(0, info.startedAtMs - active.startedAt),
+			durationMs: info.durationMs,
+		});
+		queryClient.setQueryData<MeetingLiveCurrent | null>(keys.meetings.liveScene(), (current) =>
+			current?.meetingId === scene.meetingId && !current.clips?.some((item) => item.id === saved.id)
+				? { ...current, clips: [...(current.clips ?? []), saved] }
+				: current,
+		);
+		if (ownerId) void queryClient.invalidateQueries({ queryKey: keys.storageQuota(ownerId) });
+	}
 	const status = (
 		<MeetingRecorderCapsule
 			recorder={recorder}
@@ -317,18 +376,22 @@ export function useMeetingRecordingSurface(
 				micPicker={recorder ? <MeetingMicrophonePicker compact recorder={recorder} recordingId={active.id} /> : null}
 				paused={paused}
 				audioLevel={recorder.state.audioLevel}
-				sources={[]}
+				sources={ownerScene?.sources ?? []}
+				currentSourceId={primarySource?.id}
 				busy={recorder.busy}
 				previewEnabled={live?.previewEnabled}
 				onPreviewChange={live?.setPreviewEnabled}
 				transcript={transcript}
 				photos={photos}
+				items={items}
 				offline={offline}
 				asrUnavailable={asrUnavailable}
 				photoArchiveError={photoArchive?.id === scope && photoArchive.error}
 				collapseLabel={t("meetingRecorder.collapse")}
 				onCollapse={collapse}
 				onEndRequest={requestEnd}
+				onClip={isLive ? uploadOwnerClip : undefined}
+				onLocalMediaFinish={registerOwnerMediaFinish}
 				onPhoto={async (image, elapsedMs) => {
 					const photo = await archiveMeetingPhoto(ownerId, id, elapsedMs, image);
 					setPhotoArchive((previous) => ({

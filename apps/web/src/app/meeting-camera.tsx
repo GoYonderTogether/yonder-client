@@ -1,8 +1,8 @@
 import { Camera, Pause, Play, SwitchCamera, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MeetingPhoto } from "../lib/meeting-photos.ts";
-import { isDesktopExperience, isMacDesktopShell } from "../lib/platform.ts";
+import { isDesktopExperience } from "../lib/platform.ts";
 import { useObjectUrl } from "../lib/use-object-url.ts";
 import { MeetingPhotoGallery } from "./meeting-photo-gallery.tsx";
 import "./meeting-camera.css";
@@ -23,6 +23,9 @@ export function MeetingCamera({
 	onClose,
 	onPhoto,
 	onClip,
+	inline = false,
+	captureRef,
+	onCaptureReady,
 }: {
 	elapsedMs: number;
 	photoLimitReached: boolean;
@@ -32,6 +35,9 @@ export function MeetingCamera({
 	onTogglePause?: (() => Promise<void>) | undefined;
 	onClose: () => void;
 	onPhoto: (image: Promise<Blob>, elapsedMs: number) => Promise<void>;
+	inline?: boolean | undefined;
+	captureRef?: Ref<() => Promise<void>> | undefined;
+	onCaptureReady?: ((ready: boolean) => void) | undefined;
 	/**
 	 * A recorded video clip, offered only while a joined recording can take one (DESIGN 4.3). The
 	 * bytes go straight to object storage; `startedAtMs` is the clip's start on the recording's
@@ -42,7 +48,9 @@ export function MeetingCamera({
 	const { t } = useTranslation();
 	const video = useRef<HTMLVideoElement>(null);
 	const close = useRef<HTMLButtonElement>(null);
-	useLayoutEffect(() => close.current?.focus(), []);
+	useLayoutEffect(() => {
+		if (!inline) close.current?.focus();
+	}, [inline]);
 	const track = useRef<MediaStreamTrack | null>(null);
 	const active = useRef(true);
 	const previous = useRef<{ facing: Facing; deviceId: string | undefined } | undefined>(undefined);
@@ -61,6 +69,9 @@ export function MeetingCamera({
 	const [gallery, setGallery] = useState<string>();
 	const thumbnail = useRef<HTMLButtonElement>(null);
 	const latest = photos.at(-1);
+	useEffect(() => {
+		onCaptureReady?.(ready && !saving && !photoLimitReached);
+	}, [onCaptureReady, ready, saving, photoLimitReached]);
 	const presets = [0.5, 1, 2, 3, 5].filter((value) => {
 		if (!zoom || value < zoom.min || value > zoom.max) return false;
 		const offset = zoom.step ? (value - zoom.min) / zoom.step : 0;
@@ -89,9 +100,7 @@ export function MeetingCamera({
 		const changingDevice = Boolean(requestedDevice && requestedDevice !== last?.deviceId);
 		async function start() {
 			try {
-				// Current macOS app has no camera purpose string/entitlement; do not trigger a native TCC request.
-				if (!element || isMacDesktopShell() || !navigator.mediaDevices?.getUserMedia)
-					throw new Error("camera_unavailable");
+				if (!element || !navigator.mediaDevices?.getUserMedia) throw new Error("camera_unavailable");
 				stream = await navigator.mediaDevices.getUserMedia({
 					audio: false,
 					video: requestedDevice
@@ -229,6 +238,7 @@ export function MeetingCamera({
 			if (active.current) setSaving(false);
 		}
 	}
+	useImperativeHandle(captureRef, () => capture);
 
 	// A video clip is recorded from the same camera stream when the recording can take one (DESIGN
 	// 4.3). The clip starts at the shutter's server time and is handed off whole; there is no
@@ -287,6 +297,35 @@ export function MeetingCamera({
 		} catch {
 			if (active.current) setError("photoFailed");
 		}
+	}
+
+	if (inline) {
+		return (
+			<section
+				className="meeting-camera meeting-camera-inline"
+				data-theme="dark"
+				aria-label={t("meetingRecorder.camera")}
+			>
+				<video ref={video} autoPlay muted playsInline aria-label={t("meetingRecorder.camera")} />
+				{flash ? <span key={flash} className="meeting-camera-flash" aria-hidden="true" /> : null}
+				{error ? (
+					<p role="status">{t(`meetingRecorder.${error}`)}</p>
+				) : !ready ? (
+					<p role="status">{t("app.loading")}</p>
+				) : null}
+				{canSwitch ? (
+					<button
+						type="button"
+						className="meeting-camera-control meeting-camera-switch-inline"
+						disabled={!ready || saving || zoomBusy}
+						aria-label={t("meetingRecorder.cameraSwitch")}
+						onClick={switchCamera}
+					>
+						<SwitchCamera size={18} aria-hidden="true" />
+					</button>
+				) : null}
+			</section>
+		);
 	}
 
 	return (
