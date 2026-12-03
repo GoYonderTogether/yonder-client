@@ -16,6 +16,7 @@ import type {
 	SendMessageRequest,
 	SendMessageResponse,
 } from "@yonder/protocol";
+import { attachmentUploadTimeout, chatWrite } from "./chat-write.ts";
 import type { ApiClient, RequestOptions } from "./client.ts";
 
 /**
@@ -117,7 +118,7 @@ export function conversationEndpoints(client: ApiClient) {
 			body: SendMessageRequest,
 			options: Pick<RequestOptions, "retried"> = {},
 		): Promise<SendMessageResponse> {
-			return client.request(`/v1/conversations/${encodeURIComponent(conversationId)}/messages`, {
+			return chatWrite(client, `/v1/conversations/${encodeURIComponent(conversationId)}/messages`, {
 				body,
 				idempotencyKey: body.clientNonce,
 				...options,
@@ -176,12 +177,17 @@ export function conversationEndpoints(client: ApiClient) {
 			const form = new FormData();
 			form.set("file", file);
 			form.set("clientNonce", clientNonce);
-			return client.request("/v1/attachments", {
-				raw: { bytes: form },
-				idempotencyKey: clientNonce,
-				...(signal ? { signal } : {}),
-				...options,
-			});
+			return chatWrite(
+				client,
+				"/v1/attachments",
+				{
+					raw: { bytes: form },
+					idempotencyKey: clientNonce,
+					...(signal ? { signal } : {}),
+					...options,
+				},
+				attachmentUploadTimeout(file.size),
+			);
 		},
 
 		attachmentContent(id: string): Promise<Blob> {

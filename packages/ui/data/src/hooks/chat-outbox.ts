@@ -35,6 +35,7 @@ export type OutboxRecord = {
 	message: CachedMessage;
 	request: SendMessageRequest;
 	files: OutgoingFile[];
+	recoveredAttachments?: boolean;
 };
 
 const MIN_RETRY_MS = 2_000;
@@ -161,7 +162,11 @@ class ChatOutbox {
 			outboxCacheKey(owner, conversation, nonce),
 			(current) =>
 				current && "request" in current
-					? { ...current, message: { ...current.message, pending: true, sendFailed: false } }
+					? {
+							...current,
+							recoveredAttachments: false,
+							message: { ...current.message, pending: true, sendFailed: false },
+						}
 					: current,
 		);
 		if (!record || !("request" in record) || owner !== this.owner()) return false;
@@ -236,10 +241,12 @@ class ChatOutbox {
 		const currentSession = () => this.owner() === owner && generation === chatCacheGeneration();
 		const authorized = () => currentSession() && this.accessToken?.() === token;
 		let uploaded = false;
+		let postingWithCachedAttachments = false;
 		try {
 			const current = await readChatCache<OutboxRecord>(key);
 			if (!current?.message?.pending || !authorized()) return;
 			const remoteIds = [...(current.request.attachmentIds ?? [])];
+			const media: { attachmentId: string; blob: Blob }[] = [];
 			for (const [index, file] of current.files.entries()) {
 				const save = (update: OutgoingFile) =>
 					updateChatCache<OutboxRecord>(
@@ -266,12 +273,10 @@ class ChatOutbox {
 				if (!prepared.uploaded) uploaded = true;
 				if (!currentSession() || (!prepared.uploaded && !(await save({ ...prepared, uploaded: attachment })))) return;
 				remoteIds.push(attachment.id);
-				await loadMedia(owner, { attachmentId: attachment.id }, "original", {
-					sign: async () => ({ url: null }),
-					local: async () => prepared.blob,
-				}).catch(() => {});
+				media.push({ attachmentId: attachment.id, blob: prepared.blob });
 			}
 			if (!(await readChatCache(key)) || !authorized()) return;
+			postingWithCachedAttachments = !current.recoveredAttachments && current.files.some((file) => file.uploaded);
 			// A refresh cookie can belong to a different account in another tab. Let the next
 			// worker pass verify the refreshed identity before retrying this write.
 			const result = await this.api.sendMessage(
@@ -281,6 +286,12 @@ class ChatOutbox {
 			);
 			if (!currentSession()) return;
 			await removeChatCache(key);
+			// Preview caching uses the bytes we sent, and runs independently of message delivery.
+			for (const { attachmentId, blob } of media)
+				void loadMedia(owner, { attachmentId }, "original", {
+					sign: async () => ({ url: null }),
+					local: async () => blob,
+				}).catch(() => {});
 			updateMessage(this.client, { ...result.message, clientNonce: result.clientNonce });
 			this.retryDelay = MIN_RETRY_MS;
 			void this.client.invalidateQueries({ queryKey: keys.conversations.list() });
@@ -295,6 +306,25 @@ class ChatOutbox {
 					this.retryLater();
 				}
 				return;
+			}
+			// The server expires uploads that never reached a message. Refresh saved IDs once with the same bytes and nonces.
+			if (
+				postingWithCachedAttachments &&
+				error instanceof ApiError &&
+				error.status === 400 &&
+				error.code === "upload_invalid"
+			) {
+				const recovered = await updateChatCache<OutboxRecord>(
+					key,
+					(record) =>
+						record && {
+							...record,
+							recoveredAttachments: true,
+							files: record.files.map(({ uploaded: _uploaded, ...file }) => file),
+						},
+					generation,
+				).catch(() => undefined);
+				if (recovered) return;
 			}
 			if (
 				error instanceof NetworkError ||

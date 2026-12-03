@@ -6,6 +6,8 @@ import { outboxCacheKey } from "../storage/chat-cache.ts";
 import { chatOutbox, type OutboxRecord, outgoingMessage, type SendInput } from "./chat-outbox.ts";
 
 const records = vi.hoisted(() => new Map<string, unknown>());
+const cacheMedia = vi.hoisted(() => vi.fn());
+vi.mock("../storage/media-cache.ts", () => ({ loadMedia: cacheMedia }));
 vi.mock("../storage/chat-cache.ts", async (original) => ({
 	...(await original<typeof import("../storage/chat-cache.ts")>()),
 	listChatCache: async (prefix: string) =>
@@ -29,7 +31,10 @@ function query() {
 	return client;
 }
 
-beforeEach(() => records.clear());
+beforeEach(() => {
+	records.clear();
+	cacheMedia.mockReset().mockResolvedValue(undefined);
+});
 
 test("a 401 never replays the queued write using another account's refreshed cookie", async () => {
 	let accessToken: string | null = "alice-token";
@@ -118,5 +123,107 @@ test("a restarted outbox resumes the original file message and does not re-uploa
 		]);
 	} finally {
 		stopRestarted();
+	}
+});
+
+test("a stalled final upload retries the same image batch and sends it even when preview caching stalls", async () => {
+	vi.useFakeTimers();
+	cacheMedia.mockImplementation(() => new Promise(() => {}));
+	const body = { ...first, body: "", clientNonce: "photos" };
+	const uploads: { nonce: string; signal: AbortSignal | null | undefined }[] = [];
+	const messages: SendInput[] = [];
+	const client = new ApiClient({
+		baseUrl: "https://chat.test",
+		appVersion: "test",
+		clientKind: "shell",
+		tokens: { getAccessToken: () => "alice-token", setAccessToken: () => {} },
+		async fetch(url, init) {
+			if (url.endsWith("/me")) return Response.json(alice);
+			if (url.endsWith("/attachments")) {
+				const nonce = new Headers(init.headers).get("idempotency-key") ?? "";
+				uploads.push({ nonce, signal: init.signal });
+				if (uploads.length === 5) return new Promise(() => {});
+				return Response.json({ id: `attachment-${nonce}` });
+			}
+			const message = JSON.parse(String(init.body)) as SendInput;
+			messages.push(message);
+			return Response.json({
+				message: { ...outgoingMessage("one", "alice", message), id: "posted" },
+				clientNonce: message.clientNonce,
+			});
+		},
+	});
+	const outbox = chatOutbox(query(), createEndpoints(client));
+	const stop = outbox.start(
+		() => client.accessToken,
+		async () => true,
+	);
+	try {
+		await outbox.enqueue("one", "alice", {
+			...body,
+			files: Array.from({ length: 5 }, (_, index) => ({
+				nonce: `photo-${index}`,
+				name: `${index}.heic`,
+				kind: "image",
+				mimeType: "image/heic",
+				blob: new Blob(["image bytes"]),
+			})),
+		});
+		await vi.waitFor(() => expect(uploads).toHaveLength(5));
+		expect(messages).toHaveLength(0);
+		await vi.advanceTimersByTimeAsync(63_000);
+		await vi.waitFor(() => expect(messages).toHaveLength(1));
+		expect(uploads.slice(4).map(({ nonce }) => nonce)).toEqual(["photo-4", "photo-4"]);
+		expect(uploads[4]?.signal?.aborted).toBe(true);
+		expect(messages).toEqual([
+			{ ...body, attachmentIds: Array.from({ length: 5 }, (_, index) => `attachment-photo-${index}`) },
+		]);
+		await vi.waitFor(() => expect(cacheMedia).toHaveBeenCalledTimes(5));
+		expect(records.has(outboxCacheKey("alice", "one", body.clientNonce))).toBe(false);
+	} finally {
+		stop();
+		vi.useRealTimers();
+	}
+});
+
+test("a saved upload receipt rejected by the server is refreshed with the same bytes and nonces", async () => {
+	const sendMessage = vi
+		.fn()
+		.mockRejectedValueOnce(new ApiError({ status: 400, code: "upload_invalid", message: "Upload expired" }))
+		.mockImplementation(async (id, request) => ({
+			message: { ...outgoingMessage(id, "alice", request), id: "posted" },
+			clientNonce: request.clientNonce,
+		}));
+	const uploadAttachment = vi.fn().mockResolvedValue({ id: "fresh" });
+	const request = { ...first, body: "" };
+	const key = outboxCacheKey("alice", "one", request.clientNonce);
+	const file = {
+		nonce: "photo",
+		name: "photo.heic",
+		kind: "image",
+		mimeType: "image/heic",
+		blob: new Blob(["bytes"]),
+	} as const;
+	const outbox = chatOutbox(query(), { me: async () => alice, sendMessage, uploadAttachment } as unknown as Endpoints);
+	records.set(key, {
+		request,
+		message: outgoingMessage("one", "alice", request),
+		files: [{ ...file, uploaded: { id: "expired" } }],
+	});
+	const stop = outbox.start(
+		() => "alice-token",
+		async () => true,
+	);
+	try {
+		await vi.waitFor(() => expect(records.has(key)).toBe(false));
+		expect(uploadAttachment).toHaveBeenCalledExactlyOnceWith(expect.any(File), file.nonce, undefined, {
+			retried: true,
+		});
+		expect(sendMessage.mock.calls).toEqual([
+			["one", { ...request, attachmentIds: ["expired"] }, { retried: true }],
+			["one", { ...request, attachmentIds: ["fresh"] }, { retried: true }],
+		]);
+	} finally {
+		stop();
 	}
 });

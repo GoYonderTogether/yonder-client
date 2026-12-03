@@ -7,6 +7,7 @@ import type {
 	SendMessageRequest,
 	UpdateItemRequest,
 } from "@yonder/protocol";
+import { chatWrite } from "./chat-write.ts";
 import type { ApiClient } from "./client.ts";
 
 /** The items page: one merged list over the sources, its detail, and a subtask's lifecycle. */
@@ -67,7 +68,7 @@ export function itemEndpoints(client: ApiClient) {
 			return client.request(`/v1/schedules/${encodeURIComponent(id)}/item`, { method: "DELETE" });
 		},
 		createItem(body: SendMessageRequest): Promise<CreateItemResponse> {
-			return client.request("/v1/items", { body, idempotencyKey: body.clientNonce });
+			return chatWrite(client, "/v1/items", { body, idempotencyKey: body.clientNonce });
 		},
 		cancelItem(id: string): Promise<ItemSummary> {
 			return client.request(`/v1/items/${encodeURIComponent(id)}/cancel`, { body: {} });
