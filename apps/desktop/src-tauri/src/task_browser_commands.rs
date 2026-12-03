@@ -1,3 +1,4 @@
+use crate::browser_skill::providers::{self, Provider};
 use crate::external_preview::Bounds;
 use crate::local_files_store::{Context, LocalFilesState};
 use crate::local_files_text::now_ms;
@@ -31,21 +32,38 @@ async fn execute(
     let app = window.app_handle().clone();
     let args = command.args;
     let operation = command.operation.as_str();
-    let external = args["sessionId"]
-        .as_str()
-        .is_some_and(crate::browser_skill::owns)
-        || ((operation == "browser_status"
-            || (operation == "browser_session" && args["action"] == "start"))
-            && crate::browser_skill::selected(&app, &ticket.scope));
+    let provider = providers::requested(operation, &args)?;
     let task_id = command.origin.task_id;
-    if operation == "browser_assist"
+    if (operation == "browser_assist" || provider.is_some())
         && !task_id
             .as_ref()
             .is_some_and(|id| id.starts_with("run_") && handle(id, 128))
     {
         return Err("permission_denied".into());
     }
-    if external {
+    if operation == "browser_status" {
+        return tauri::async_runtime::spawn_blocking(move || {
+            ticket.active()?;
+            Ok(providers::status(&app, &ticket.scope))
+        })
+        .await
+        .map_err(|_| "operation_failed")?;
+    }
+    let starting = operation == "browser_session" && args["action"] == "start";
+    if starting && provider != Some(Provider::Builtin) {
+        let active = ticket.clone();
+        let device = app.clone();
+        let result = tauri::async_runtime::spawn_blocking(move || {
+            active.active()?;
+            providers::start_external(&device, &active.scope, provider, &active.cancelled)
+        })
+        .await
+        .map_err(|_| "operation_failed")??;
+        if let Some(result) = result {
+            return Ok(result);
+        }
+    }
+    if !starting && args["sessionId"].as_str().is_some_and(crate::browser_skill::owns) {
         return tauri::async_runtime::spawn_blocking(move || {
             ticket.active()?;
             crate::browser_skill::execute(
@@ -62,7 +80,6 @@ async fn execute(
         .map_err(|_| "operation_failed")?;
     }
     match operation {
-        "browser_status" => Ok(ready()),
         "browser_assist" => {
             let session = bounded(&args, "sessionId", 128)?.to_owned();
             let reason = arg(&args, "reason")?.to_owned();
@@ -136,6 +153,9 @@ async fn execute(
                 let mut result = json!({"kind":"browser_session", "sessions": sessions});
                 if let Some(id) = selected {
                     result["sessionId"] = json!(id);
+                }
+                if args["action"] == "start" {
+                    result["provider"] = json!(Provider::Builtin.id());
                 }
                 Ok(result)
             })
@@ -282,12 +302,6 @@ fn observation(value: Value, snapshot: bool) -> Result<Value, String> {
             .collect::<Vec<Value>>());
     }
     Ok(result)
-}
-
-fn ready() -> Value {
-    let name = if cfg!(windows) { "WebView2" } else { "WebKit" };
-    json!({"kind":"browser_status", "installed":true, "daemonRunning":true, "connected":true,
-        "browsers":[{"name":name,"version":"", "extensions":0}], "hint":"Yonder desktop task browser"})
 }
 
 #[tauri::command]

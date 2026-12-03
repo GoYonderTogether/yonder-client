@@ -37,9 +37,9 @@ pub fn list(scope: &Scope) -> Vec<Value> {
             .map(|(id, tab)| {
                 let page = tab.page.borrow();
                 if page.user || page.takeover.is_some() || page.assist.is_some() {
-                    json!({"id": id, "url":"", "title":""})
+                    json!({"id": id, "url":"", "title":"", "provider":"builtin"})
                 } else {
-                    json!({"id": id, "url": page.url, "title": page.title})
+                    json!({"id": id, "url": page.url, "title": page.title, "provider":"builtin"})
                 }
             })
             .collect()

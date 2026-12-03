@@ -10,6 +10,7 @@ import type { SubtaskSummary } from "../chat/subtask.ts";
 import type { ConnectorBrowserCapabilities } from "../connectors/browser.ts";
 import type { ConnectorCommand, ConnectorGrant, ConnectorRequestView } from "../connectors/connectors.ts";
 import type { CustomCallRequest, CustomCallResult, CustomEventBatch } from "../connectors/custom.ts";
+import type { DesktopPermissions } from "../connectors/desktop.ts";
 import type {
 	MeetingLiveCaptionChanged,
 	MeetingLiveItemAdded,
@@ -57,6 +58,7 @@ export type ClientEvent =
 				id: string;
 				revision: number;
 				toolsVersion?: number;
+				desktopPermissions?: DesktopPermissions;
 			})[];
 	  }
 	/** A custom connector's device reports it stored the package and confirmed the entry hash (03 §3). */

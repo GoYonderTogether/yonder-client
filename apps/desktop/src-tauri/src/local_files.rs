@@ -247,6 +247,10 @@ pub async fn local_files_ready(
                     ready["browserOperations"] = json!(crate::browser_skill::operations(&app, &context));
                     ready["browserFeatures"] = json!(crate::browser_skill::features(&app, &context));
                 }
+                #[cfg(any(target_os = "macos", windows))]
+                if g.capabilities.desktop {
+                    ready["desktopPermissions"] = crate::desktop_command::permissions();
+                }
                 ready
             })
             .collect();

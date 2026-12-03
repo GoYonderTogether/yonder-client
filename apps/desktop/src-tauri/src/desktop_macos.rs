@@ -85,6 +85,10 @@ fn require_screen_recording() -> Result<(), Failure> {
     })
 }
 
+pub fn permissions() -> (bool, bool) {
+    unsafe { (yonder_desktop_accessibility_trusted(), yonder_desktop_screen_capture_allowed()) }
+}
+
 /// The order every permission gate runs in: granted passes; missing raises the system's dialog and
 /// *then* refuses. Split out from the native calls so the order itself can be tested — the calls
 /// cannot be, because they need a process the owner has never answered for.

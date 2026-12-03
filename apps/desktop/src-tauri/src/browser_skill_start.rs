@@ -1,6 +1,6 @@
 use super::{
-    chosen, identifier, notify, ops, profiles, BrowserSkillState, Bsk, Engine, Session, LIMIT,
-    NEXT, QUICK,
+    chosen, identifier, notify, ops, BrowserSkillState, Bsk, Daemon, Engine, Selection, Session,
+    LIMIT, NEXT, QUICK,
 };
 use crate::local_files_text::now_ms;
 use crate::task_browser::Scope;
@@ -14,13 +14,15 @@ pub(super) fn start(
     app: &AppHandle,
     cli: &Bsk,
     scope: &Scope,
+    selected: &Selection,
+    daemon: Daemon,
     cancel: &AtomicBool,
 ) -> Result<Value, String> {
-    let selected = chosen(app, &scope.context).ok_or("permission_denied")?;
-    let daemon = cli.ready_daemon()?;
-    if !profiles(cli)?.iter().any(|profile| {
-        profile.id == selected.profile.id && profile.engine == selected.profile.engine
-    }) {
+    scope.require(app)?;
+    if chosen(app, &scope.context).as_ref() != Some(selected) {
+        return Err("permission_denied".into());
+    }
+    if cli.ready_daemon()? != daemon {
         return Err("browser_disconnected".into());
     }
     let state = app.state::<BrowserSkillState>();
@@ -106,6 +108,9 @@ pub(super) fn start(
             }
         }
         scope.require(app)?;
+        if chosen(app, &scope.context).as_ref() != Some(selected) {
+            return Err("permission_denied".into());
+        }
         if cancel.load(Ordering::SeqCst) {
             return Err("cancelled".into());
         }
@@ -138,7 +143,8 @@ pub(super) fn start(
             state.sessions.insert(id.clone(), item);
             drop(state);
             notify(app);
-            Ok(json!({"kind":"browser_session","sessionId":id,"sessions":[row]}))
+            Ok(json!({"kind":"browser_session","sessionId":id,
+                "provider": selected.profile.engine.provider().id(),"sessions":[row]}))
         }
         Err(error) => {
             drop(state);
