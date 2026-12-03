@@ -1,6 +1,7 @@
 import { recordingDuration } from "@yonder/feature-meetings";
 import {
 	formatMeetingTime,
+	type MeetingLiveNote,
 	type MeetingPhoto,
 	type MeetingRecord,
 	type MeetingTranscriptBatch,
@@ -24,8 +25,9 @@ export function orderedPhotos(photos: MeetingRecord["photos"]): MeetingPhoto[] {
 }
 
 type Entry = { elapsedMs: number } & (
-	| { kind: "batch"; batch: MeetingTranscriptBatch; paragraphs: MeetingTranscriptParagraph[] }
+	| { kind: "batch"; batch: MeetingTranscriptBatch; paragraphs: MeetingTranscriptParagraph[]; paragraphIndex?: number }
 	| { kind: "photo"; photo: MeetingPhoto }
+	| { kind: "note"; note: MeetingLiveNote }
 );
 
 /** Source IDs derive from recorded segment indices, never a mutable transcript offset. */
@@ -45,13 +47,31 @@ function recordingEntries(meeting: MeetingRecord): Entry[] {
 			paragraphs: meetingTranscriptParagraphs(parseMeetingTranscript(batch.text ?? "")),
 		}));
 	return [
-		...batches,
+		...(meeting.notes?.length
+			? batches.flatMap((entry) =>
+					entry.kind === "batch" && entry.paragraphs.length
+						? entry.paragraphs.map((paragraph, paragraphIndex) => ({
+								...entry,
+								elapsedMs: paragraph.startMs ?? entry.elapsedMs,
+								paragraphs: [paragraph],
+								paragraphIndex,
+							}))
+						: [entry],
+				)
+			: batches),
 		...orderedPhotos(meeting.photos).map((photo) => ({ kind: "photo" as const, photo, elapsedMs: photo.elapsedMs })),
+		...(meeting.notes ?? []).map((note) => ({
+			kind: "note" as const,
+			note,
+			elapsedMs: Math.max(0, note.serverAtMs - meeting.startedAt),
+		})),
 	].sort((a, b) => a.elapsedMs - b.elapsedMs);
 }
 
 function entryId(entry: Entry) {
-	return entry.kind === "batch" ? `batch-${entry.batch.firstSegment}` : `photo-${entry.photo.clientPhotoId}`;
+	if (entry.kind === "photo") return `photo-${entry.photo.clientPhotoId}`;
+	if (entry.kind === "note") return `note-${entry.note.id}`;
+	return `batch-${entry.batch.firstSegment}${entry.paragraphIndex ? `-paragraph-${entry.paragraphIndex}` : ""}`;
 }
 
 function TranscriptParagraph({
@@ -271,9 +291,9 @@ export function MeetingReading({
 							)
 						) : null}
 						{entries.map((entry) => {
+							const id = entryId(entry);
 							const time = recordingDuration(entry.elapsedMs);
 							if (entry.kind === "batch") {
-								const id = entryId(entry);
 								return (
 									<section
 										key={id}
@@ -286,7 +306,23 @@ export function MeetingReading({
 									</section>
 								);
 							}
-							const id = entryId(entry);
+							if (entry.kind === "note") {
+								return (
+									<section
+										key={id}
+										id={header ? id : undefined}
+										data-recording-source={id}
+										tabIndex={-1}
+										className="recording-reader-entry"
+									>
+										<div className="recording-reader-paragraph-meta">
+											<time>{time}</time>
+											<strong>{t("meetingRecorder.quickNote")}</strong>
+										</div>
+										<p className="whitespace-pre-wrap wrap-anywhere">{entry.note.text}</p>
+									</section>
+								);
+							}
 							const index = photos.indexOf(entry.photo);
 							const before = photos[index - 1];
 							const after = photos[index + 1];

@@ -165,6 +165,7 @@ export { DataProvider, useApi, useData, useDataQueryClient } from "./query/provi
 export type { ConnectionStatus, RealtimeHandlers, RealtimeOptions } from "./realtime/connection.ts";
 export { RealtimeConnection, websocketUrl } from "./realtime/connection.ts";
 export { applyServerEvent } from "./realtime/events.ts";
+export { applyLiveItemAdded } from "./realtime/live-scene-cache.ts";
 export type { PresenceReporter } from "./realtime/presence.ts";
 export { usePresenceReport } from "./realtime/presence.ts";
 export { useRealtimeSync } from "./realtime/use-realtime-sync.ts";

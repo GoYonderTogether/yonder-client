@@ -110,4 +110,16 @@ describe("meeting.live.* cache writers", () => {
 		expect(client.getQueryData<MeetingLiveCurrent>(key)?.captions?.map((caption) => caption.sourceId)).toEqual(["two"]);
 		client.clear();
 	});
+
+	test("a saved recording note and its realtime echo occupy one timeline slot", () => {
+		const client = new QueryClient();
+		const key = keys.meetings.liveScene();
+		client.setQueryData(key, scene());
+		const note = { id: "n1", sourceId: "s", serverAtMs: 4000, text: "周五再确认" };
+		const event = { meetingId: "mtg", item: { kind: "note" as const, note } };
+		applyLiveItemAdded(client, event);
+		applyLiveItemAdded(client, event);
+		expect(client.getQueryData<MeetingLiveCurrent>(key)?.notes).toEqual([note]);
+		client.clear();
+	});
 });

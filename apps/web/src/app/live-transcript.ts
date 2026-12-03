@@ -13,6 +13,7 @@ type TimelineEntry = (LiveTranscriptEntry & { turns?: LiveTranscriptEntry[] }) |
 export type LiveTimelineItem =
 	| { kind: "photo"; id: string; atMs: number; sourceId?: string; photo?: MeetingPhoto; sentToBot?: boolean }
 	| { kind: "clip"; id: string; atMs: number; durationMs: number; sourceId: string }
+	| { kind: "note"; id: string; atMs: number; text: string }
 	| {
 			kind: "message";
 			id: string;
@@ -27,6 +28,7 @@ export type RecordingRow =
 	| (LiveTranscriptEntry & { kind: "speech"; turns?: LiveTranscriptEntry[] })
 	| { kind: "photo"; item: Extract<LiveTimelineItem, { kind: "photo" }> }
 	| { kind: "clip"; item: Extract<LiveTimelineItem, { kind: "clip" }> }
+	| { kind: "note"; item: Extract<LiveTimelineItem, { kind: "note" }> }
 	| { kind: "message"; item: Extract<LiveTimelineItem, { kind: "message" }> };
 
 /**
@@ -164,5 +166,6 @@ function kindRank(kind: LiveTimelineItem["kind"]) {
 function itemRow(item: LiveTimelineItem): RecordingRow {
 	if (item.kind === "photo") return { kind: "photo", item };
 	if (item.kind === "clip") return { kind: "clip", item };
+	if (item.kind === "note") return { kind: "note", item };
 	return { kind: "message", item };
 }

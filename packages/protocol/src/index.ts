@@ -11,7 +11,6 @@ export type {
 	CardSource,
 	CardTarget,
 } from "./cards/agent-card.ts";
-
 /**
  * `@yonder/protocol` — the shared vocabulary. Format definitions only: no logic, no runtime
  * dependencies, no import from any other workspace package.
@@ -244,6 +243,7 @@ export {
 } from "./connectors/custom.ts";
 export type { DeviceListResponse, DeviceSummary, UpdateDeviceRemarkRequest } from "./devices/devices.ts";
 export type {
+	AddLiveMeetingNoteRequest,
 	CommitLiveMeetingClipRequest,
 	CommitLiveMeetingClipResponse,
 	InRecordingMessageRef,
@@ -256,6 +256,7 @@ export type {
 	MeetingLiveCurrentResponse,
 	MeetingLiveItem,
 	MeetingLiveItemAdded,
+	MeetingLiveNote,
 	MeetingLivePhotoItem,
 	MeetingLiveSource,
 	MeetingLiveSourcesChanged,

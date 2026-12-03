@@ -66,6 +66,8 @@ export function applyLiveItem(scene: MeetingLiveCurrent, item: MeetingLiveItem):
 		}
 		case "clip":
 			return { ...scene, clips: upsertById(scene.clips, item.clip) };
+		case "note":
+			return { ...scene, notes: upsertById(scene.notes ?? [], item.note) };
 		case "transcript": {
 			const { startMs, endMs, text } = item;
 			const end = endMs || startMs || lastSentenceEnd(scene.transcript);

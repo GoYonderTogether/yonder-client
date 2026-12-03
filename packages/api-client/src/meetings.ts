@@ -1,4 +1,5 @@
 import type {
+	AddLiveMeetingNoteRequest,
 	CommitLiveMeetingClipRequest,
 	CommitLiveMeetingClipResponse,
 	CreateMeetingRequest,
@@ -8,6 +9,7 @@ import type {
 	LiveMeetingCaptureState,
 	LiveMeetingProgress,
 	MeetingLiveCurrentResponse,
+	MeetingLiveNote,
 	MeetingRecord,
 	RetryMeetingRequest,
 	SetLiveMeetingStateRequest,
@@ -41,6 +43,9 @@ export function meetingEndpoints(client: ApiClient) {
 		},
 		setLiveMeetingState(id: string, body: SetLiveMeetingStateRequest): Promise<SetLiveMeetingStateResponse> {
 			return client.request(`/v1/meetings/${encodeURIComponent(id)}/live/state`, { body });
+		},
+		addLiveMeetingNote(id: string, body: AddLiveMeetingNoteRequest): Promise<MeetingLiveNote> {
+			return client.request(`/v1/meetings/${encodeURIComponent(id)}/live/notes`, { body });
 		},
 		/** Sign a direct-to-object-storage upload for one clip of this source (DESIGN 4.3). */
 		signLiveMeetingClip(id: string, body: SignLiveMeetingClipRequest): Promise<SignLiveMeetingClipResponse> {

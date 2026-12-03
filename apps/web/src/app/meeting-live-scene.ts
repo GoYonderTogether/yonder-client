@@ -6,17 +6,32 @@ import type {
 	MeetingSourceRole,
 	Message,
 } from "@yonder/protocol";
-import { type Endpoints, keys, useApi, useData, useDataQueryClient } from "@yonder/ui-data";
+import { applyLiveItemAdded, type Endpoints, keys, useApi, useData, useDataQueryClient } from "@yonder/ui-data";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { type LiveTimelineItem, liveTranscriptEntries } from "./live-transcript.ts";
 
 const REFRESH_MS = 2000;
 const SCENE_CHECK_MS = 60_000;
 
+export async function saveLiveNote(
+	api: Endpoints,
+	queryClient: ReturnType<typeof useDataQueryClient>,
+	meetingId: string,
+	text: string,
+	clientNoteId: string,
+) {
+	const note = await api.addLiveMeetingNote(meetingId, { clientNoteId, text });
+	applyLiveItemAdded(queryClient, { meetingId, item: { kind: "note", note } });
+}
+
 function refreshScene(previous: MeetingLiveCurrent | null | undefined, next: MeetingLiveCurrent | null) {
-	return next && previous?.meetingId === next.meetingId && previous.captions && next.captureState === "recording"
-		? { ...next, captions: previous.captions }
-		: next;
+	if (!next || previous?.meetingId !== next.meetingId) return next;
+	const notes = new Map([...(previous.notes ?? []), ...(next.notes ?? [])].map((note) => [note.id, note]));
+	return {
+		...next,
+		...(previous.captions && next.captureState === "recording" ? { captions: previous.captions } : {}),
+		notes: [...notes.values()].sort((a, b) => a.serverAtMs - b.serverAtMs),
+	};
 }
 
 /**
@@ -298,6 +313,9 @@ export function sceneTimelineItems(
 			durationMs: clip.durationMs,
 			sourceId: clip.sourceId,
 		});
+	}
+	for (const note of scene.notes ?? []) {
+		items.push({ kind: "note", id: note.id, atMs: Math.max(0, note.serverAtMs - origin), text: note.text });
 	}
 	for (const message of messages) {
 		const ref = message.inRecording;

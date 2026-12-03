@@ -12,7 +12,13 @@ import { useTranslation } from "react-i18next";
 import { archiveMeetingPhoto, listMeetingPhotos, type MeetingPhoto } from "../lib/meeting-photos.ts";
 import { liveTranscriptEntries } from "./live-transcript.ts";
 import { MeetingJoinCapsule, MeetingJoinPanel } from "./meeting-join-panel.tsx";
-import { sceneTimelineItems, uploadLiveClip, useMeetingLiveScene, useScenePhotos } from "./meeting-live-scene.ts";
+import {
+	saveLiveNote,
+	sceneTimelineItems,
+	uploadLiveClip,
+	useMeetingLiveScene,
+	useScenePhotos,
+} from "./meeting-live-scene.ts";
 import { MeetingMicrophonePicker } from "./meeting-microphone-picker.tsx";
 import { MeetingRecordingPanel } from "./meeting-recording-panel.tsx";
 import { MAIN_BOT_PATH } from "./use-phone-tabs.ts";
@@ -391,6 +397,12 @@ export function useMeetingRecordingSurface(
 				onCollapse={collapse}
 				onEndRequest={requestEnd}
 				onClip={isLive ? uploadOwnerClip : undefined}
+				showComposer={fullScreen && Boolean(ownerScene)}
+				onAddRecordingNote={
+					ownerScene
+						? (text, clientNoteId) => saveLiveNote(api, queryClient, ownerScene.meetingId, text, clientNoteId)
+						: undefined
+				}
 				onLocalMediaFinish={registerOwnerMediaFinish}
 				onPhoto={async (image, elapsedMs) => {
 					const photo = await archiveMeetingPhoto(ownerId, id, elapsedMs, image);

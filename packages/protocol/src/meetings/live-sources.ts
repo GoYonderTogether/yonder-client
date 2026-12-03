@@ -56,6 +56,7 @@ export interface MeetingLiveCurrent {
 	sources: MeetingLiveSource[];
 	photos: MeetingLivePhotoItem[];
 	clips: MeetingLiveClip[];
+	notes?: MeetingLiveNote[];
 	/** The stored transcript format, all sources in time order; read through `parseMeetingTranscript`. */
 	transcript: string;
 	/** Recent in-flight hypotheses, held in the joined device's realtime cache. */
@@ -129,10 +130,23 @@ export interface MeetingLiveSourcesChanged {
 	sources: MeetingLiveSource[];
 }
 
-/** A new photo, video clip or transcript segment on a running recording. */
+export interface MeetingLiveNote {
+	id: string;
+	sourceId: string;
+	serverAtMs: number;
+	text: string;
+}
+
+export interface AddLiveMeetingNoteRequest {
+	clientNoteId: string;
+	text: string;
+}
+
+/** A new photo, video clip, note or transcript segment on a running recording. */
 export type MeetingLiveItem =
 	| ({ kind: "photo" } & MeetingLivePhotoItem)
 	| { kind: "clip"; clip: MeetingLiveClip }
+	| { kind: "note"; note: MeetingLiveNote }
 	| { kind: "transcript"; sourceId: string; startMs: number; endMs: number; text: string };
 
 export interface MeetingLiveItemAdded {

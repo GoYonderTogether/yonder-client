@@ -83,7 +83,21 @@ function Row({
 	if (row.kind === "photo") return <PhotoRow item={row.item} onOpen={onPhotoOpen} onSendToBot={onSendToBot} />;
 	if (row.kind === "clip") return <ClipRow item={row.item} />;
 	if (row.kind === "message") return <MessageRow item={row.item} onOpen={onMessageOpen} />;
+	if (row.kind === "note") return <NoteRow item={row.item} />;
 	return <SpeechRow entry={row} current={current} showBatch={showBatch} />;
+}
+
+function NoteRow({ item }: { item: Extract<LiveTimelineItem, { kind: "note" }> }) {
+	const { t } = useTranslation();
+	return (
+		<div className="meeting-transcript-entry">
+			<div className="meeting-transcript-meta">
+				<time>[{formatMeetingTime(item.atMs)}]</time>
+				<strong>{t("meetingRecorder.quickNote")}</strong>
+			</div>
+			<p className="whitespace-pre-wrap wrap-anywhere">{item.text}</p>
+		</div>
+	);
 }
 
 function SpeechRow({
