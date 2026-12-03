@@ -18,6 +18,7 @@ type MediaResult = { blob: Blob; cacheError?: true };
 export type MediaDownload = {
 	sign: () => Promise<{ url: string | null }>;
 	local: () => Promise<Blob>;
+	localBlob?: Blob | undefined;
 	kind?: "image" | "audio" | undefined;
 	byteLength?: number | undefined;
 	signal?: AbortSignal | undefined;
@@ -36,7 +37,10 @@ const keyFor = (owner: string, resource: MediaResource, variant: MediaVariant, p
 const indexKey = (owner: string) => ["images-v1", owner].join(":");
 const blobKey = (owner: string, resource: MediaResource, variant: MediaVariant) =>
 	["image", owner, resourceId(resource), variant === "thumb" ? "thumb-v1" : "original"].join("|");
-const pending = new Map<string, { operation: Promise<MediaResult | undefined>; signal?: AbortSignal | undefined }>();
+const pending = new Map<
+	string,
+	{ operation: Promise<MediaResult | undefined>; signal?: AbortSignal | undefined; localBlob?: Blob | undefined }
+>();
 const invalidations = new Map<string, Set<() => void>>();
 
 async function editIndex<T>(
@@ -154,6 +158,11 @@ export function loadMedia(
 		);
 	}
 	if (!persistent && !download) return Promise.resolve(undefined);
+	// An outgoing attachment can be shown while its original is still being written to disk.
+	if (persistent && "attachmentId" in resource && !download?.localBlob) {
+		const original = pending.get(keyFor(owner, resource, "original"));
+		if (original?.localBlob && !original.signal?.aborted) return Promise.resolve({ blob: original.localBlob });
+	}
 	const identity = keyFor(owner, resource, variant, persistent);
 	const key = download ? identity : `${identity}|cached`;
 	const existing = pending.get(key);
@@ -200,7 +209,7 @@ export function loadMedia(
 		const previous = previousKey ? await readChatCache<Blob>(previousKey).catch(() => undefined) : undefined;
 		if (!valid()) return;
 		if (!download) return previous ? { blob: previous } : undefined;
-		const blob = previous ?? (await downloadMedia(download));
+		const blob = previous ?? download.localBlob ?? (await downloadMedia(download));
 		if (!valid()) return;
 		try {
 			await editIndex(owner, generation, (entries, store) => {
@@ -229,6 +238,6 @@ export function loadMedia(
 	})().finally(() => {
 		if (pending.get(key)?.operation === operation) pending.delete(key);
 	});
-	pending.set(key, { operation, signal });
+	pending.set(key, { operation, signal, localBlob: download?.localBlob });
 	return operation;
 }

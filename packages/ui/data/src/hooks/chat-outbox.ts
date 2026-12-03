@@ -291,6 +291,7 @@ class ChatOutbox {
 				void loadMedia(owner, { attachmentId }, "original", {
 					sign: async () => ({ url: null }),
 					local: async () => blob,
+					localBlob: blob,
 				}).catch(() => {});
 			updateMessage(this.client, { ...result.message, clientNonce: result.clientNonce });
 			this.retryDelay = MIN_RETRY_MS;
