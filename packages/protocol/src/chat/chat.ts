@@ -14,9 +14,8 @@ export interface ConversationMember {
 	role?: "owner" | "member";
 	/**
 	 * How a Bot takes part in this group; present on a Bot's seat in a group only, and the same for
-	 * every member who reads it. `high`: it looks at new messages on its own and its group runs may
-	 * use its owner's private memory and the devices the owner granted it. `normal`: it acts when
-	 * asked and uses only this group's history and public material. Only the Bot's owner changes it.
+	 * every member who reads it. `high`: it also looks at unread messages on its own. `normal`: it acts
+	 * when asked or following up. The Bot's owner changes it; private access is decided separately.
 	 */
 	groupLevel?: GroupBotLevel;
 }

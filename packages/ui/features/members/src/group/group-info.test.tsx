@@ -412,6 +412,7 @@ test("the owner of a Bot in the group switches it to active only after confirmin
 	await user.click(toggle);
 	expect(state.actions.setBotLevel).not.toHaveBeenCalled();
 	const dialog = screen.getByRole("dialog", { name: "Let Helper take part actively in this group?" });
+	expect(dialog).toHaveTextContent("Access to private memory and devices requires separate permission.");
 	await user.click(within(dialog).getByRole("button", { name: "Turn on" }));
 	expect(state.actions.setBotLevel).toHaveBeenCalledWith({ botMemberId: "bot_1", level: "high" }, expect.anything());
 });

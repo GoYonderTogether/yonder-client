@@ -25,7 +25,7 @@ export const membersMessagesZhCN = {
 		botHigh: "主动参与",
 		botHighSwitch: "{{name}} 主动参与",
 		botHighTitle: "让 {{name}} 主动参与这个群？",
-		botHighBody: "它会自己查看新消息，群里的请求可以用到你的私人记忆和你授权给它的设备。只有你能改回来。",
+		botHighBody: "它会主动查看群里的未读消息。私人记忆和设备的访问权限单独授权。只有你能改回原来的设置。",
 		botHighConfirm: "开启",
 		botPayer: "Bot 回复由谁付费",
 		botPayerMentioner: "@ Bot 的人",

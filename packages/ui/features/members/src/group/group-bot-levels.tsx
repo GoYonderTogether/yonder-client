@@ -8,10 +8,8 @@ import { memberFailureText } from "../profile/failure.ts";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 
 /**
- * The one switch a Bot's owner has in a group (设计 20261201-group-chat-redesign 第 3、6 节): whether
- * their own Bot takes part actively. Turning it on lets the group's requests reach the owner's private
- * memory and granted devices, so it asks first; turning it off saves at once. Only the viewer's own
- * Bots are listed, and nothing renders when they have none here.
+ * A Bot's owner can turn on active participation after confirming, or turn it off immediately.
+ * The switch is visible only for Bots the viewer owns.
  */
 export function GroupBotLevels({ conversation }: { conversation: Conversation }) {
 	const { t } = useTranslation();

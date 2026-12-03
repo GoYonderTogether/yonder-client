@@ -126,14 +126,14 @@ export default function Group() {
 		await api.dissolveGroup(conversation.id);
 		backFrom();
 	};
-	/** Turning a Bot on asks first: the group's requests can then use the owner's private memory and devices. */
+	/** The owner confirms before the Bot starts checking unread messages on its own. */
 	const setLevel = async (conversation: Conversation, bot: ConversationMember, high: boolean) => {
 		if (high) {
 			const ok = await confirm({
 				title: t(`让 ${bot.displayName} 主动参与这个群？`, `Let ${bot.displayName} take part actively in this group?`),
 				content: t(
-					"它会自己查看新消息，群里的请求可以用到你的私人记忆和你授权给它的设备。只有你能改回来。",
-					"It reads new messages on its own, and requests in the group can use your private memory and the devices you granted it. Only you can change it back.",
+					"它会主动查看群里的未读消息。私人记忆和设备的访问权限单独授权。只有你能改回原来的设置。",
+					"It will check unread messages in this group on its own. Access to private memory and devices requires separate permission. Only you can change this setting back.",
 				),
 				confirm: t("开启", "Turn on"),
 			});
