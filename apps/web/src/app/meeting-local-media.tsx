@@ -193,7 +193,7 @@ export function useMeetingLocalMedia({
 									<button type="button" className="meeting-local-media-label" onClick={() => selectSource(source.id)}>
 										{screenLabel(source)}
 										{source.phase === "recording" ? (
-											<span className="meeting-local-media-live">{t("meetingRecorder.recording")}</span>
+											<span className="meeting-local-media-live">{t("meetingRecorder.media.screenRecording")}</span>
 										) : null}
 									</button>
 								</div>

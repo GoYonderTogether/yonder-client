@@ -39,6 +39,7 @@ export const meetingRecorderEn = {
 		camera: "Camera",
 		closeCamera: "Close camera",
 		screen: "Screen recording",
+		screenRecording: "Recording screen",
 		addScreen: "Add a screen to preview",
 		screenNumber: "Screen {{number}}",
 		startScreens: "Start screen recording",

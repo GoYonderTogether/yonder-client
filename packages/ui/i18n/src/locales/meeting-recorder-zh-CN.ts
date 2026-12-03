@@ -41,6 +41,7 @@ export const meetingRecorderZhCN: typeof meetingRecorderEn = {
 		camera: "摄像头",
 		closeCamera: "关闭摄像头",
 		screen: "录屏",
+		screenRecording: "正在录屏",
 		addScreen: "添加屏幕预览",
 		screenNumber: "屏幕 {{number}}",
 		startScreens: "开始录屏",

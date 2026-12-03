@@ -171,7 +171,8 @@ test("opens the recording sidebar menus with a pointer and saves two local scree
 	await expect(stage.locator("[data-layout=grid]")).toBeVisible();
 	await screen.click();
 	await menu.getByRole("menuitem", { name: "开始录屏", exact: true }).click();
-	await expect(stage.getByText("正在录音", { exact: true })).toHaveCount(2);
+	await expect(stage.getByText("正在录屏", { exact: true })).toHaveCount(2);
+	await expect(panel.locator(".meeting-recording-status").getByText("正在录音", { exact: true })).toBeVisible();
 	const videos = stage.locator("video");
 	const playback = () =>
 		videos.evaluateAll((elements) => Math.min(...elements.map((video) => (video as HTMLVideoElement).currentTime)));
