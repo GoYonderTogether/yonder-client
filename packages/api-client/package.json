@@ -1,13 +1,13 @@
 {
 	"name": "@yonder/api-client",
 	"private": true,
-	"version": "0.3.26120304",
+	"version": "0.3.26120305",
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts"
 	},
 	"dependencies": {
-		"@yonder/protocol": "0.3.26120304"
+		"@yonder/protocol": "0.3.26120305"
 	},
 	"scripts": {
 		"typecheck": "tsc -b"

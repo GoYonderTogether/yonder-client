@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.3.26120305] - 2026-12-03
+
+### Fixed
+
+- chat：keep sending available during Bot replies
+- chat：clear obsolete reply failures after retry
+
 ## [0.3.26120304] - 2026-12-03
 
 ## [0.3.26120303] - 2026-12-03
