@@ -11,6 +11,7 @@
 import type { ClientEvent, ServerEvent } from "@yonder/protocol";
 import { useData, useProviders } from "@yonder/ui-data";
 import { useEffect, useMemo, useRef } from "react";
+import { beginDeviceWork } from "./device-work.ts";
 import { isTauri } from "./keychain.ts";
 import { useLocalFilesContext } from "./local-files.ts";
 
@@ -76,6 +77,7 @@ export function ProviderRelayRuntime(): null {
 		const run = async (event: LegacyRelayRequest) => {
 			const { relayId } = event;
 			active.current.add(relayId);
+			const finishWork = beginDeviceWork();
 			const send = (message: ClientEvent) => {
 				if (active.current.has(relayId)) realtime.send(message);
 			};
@@ -99,6 +101,8 @@ export function ProviderRelayRuntime(): null {
 			} catch (error) {
 				send(relayMessage(relayId, { kind: "end", error: error instanceof Error ? error.message : String(error) }));
 				active.current.delete(relayId);
+			} finally {
+				finishWork();
 			}
 		};
 		const stop = realtime.subscribeEvents((event: ServerEvent) => {

@@ -16,6 +16,8 @@
 import type { ClientEvent, ConnectorInstance, CustomCallRequest, ServerEvent } from "@yonder/protocol";
 import { useConnectors, useData } from "@yonder/ui-data";
 import { useEffect, useRef } from "react";
+import { reportDeviceDiagnostic } from "./device-diagnostics-signals.ts";
+import { beginDeviceWork } from "./device-work.ts";
 import { isTauri } from "./keychain.ts";
 import { invokeLocalFiles, useLocalFilesContext } from "./local-files.ts";
 
@@ -123,9 +125,8 @@ export function CustomConnectorsRuntime(): null {
 			const batchId = newBatchId(connectionId);
 			try {
 				await invoke("custom_connector_collect", { connectionId, batchId });
-			} catch {
-				// A failed poll is silent by design: the next interval retries it, and nothing about
-				// the package belongs in a notification.
+			} catch (error) {
+				if (active) reportDeviceDiagnostic("connector_poll_failed", refusalCode(error));
 			}
 			schedule(connectionId);
 		};
@@ -175,12 +176,21 @@ export function CustomConnectorsRuntime(): null {
 				return;
 			}
 			running.add(request.callId);
+			const finishWork = beginDeviceWork();
 			try {
 				const reply = await invokeLocalFiles<CustomCallReply>("custom_connector_execute", { context, call: request });
-				if (active) realtime.send(customResultMessage(request.callId, reply));
+				if (active) {
+					if (!reply.ok) reportDeviceDiagnostic("connector_call_failed", reply.error);
+					realtime.send(customResultMessage(request.callId, reply));
+				}
 			} catch (error) {
-				if (active) realtime.send(customResultMessage(request.callId, { ok: false, error: refusalCode(error) }));
+				if (active) {
+					const code = refusalCode(error);
+					reportDeviceDiagnostic("connector_call_failed", code);
+					realtime.send(customResultMessage(request.callId, { ok: false, error: code }));
+				}
 			} finally {
+				finishWork();
 				running.delete(request.callId);
 			}
 		};

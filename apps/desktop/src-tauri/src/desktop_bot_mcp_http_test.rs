@@ -1,5 +1,5 @@
 use super::*;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 #[test]
 fn streamable_http_enforces_the_local_boundary_and_accepts_mcp_calls() {
@@ -9,10 +9,25 @@ fn streamable_http_enforces_the_local_boundary_and_accepts_mcp_calls() {
         let url = format!("http://{address}/mcp");
         let calls = Arc::new(AtomicUsize::new(0));
         let count = calls.clone();
+        let diagnostics = Arc::new(AtomicBool::new(false));
+        let enabled = diagnostics.clone();
         let server =
             tauri::async_runtime::spawn(serve(listener, "fixture-token".into(), move |tool| {
-                count.fetch_add(1, Ordering::SeqCst);
+                let enabled = enabled.load(Ordering::SeqCst);
+                if !matches!(&tool, Tool::DiagnosticsAccess(_)) {
+                    count.fetch_add(1, Ordering::SeqCst);
+                }
                 async move {
+                    if matches!(&tool, Tool::DiagnosticsAccess(_)) {
+                        return ToolOutcome::Success {
+                            result: json!({ "enabled": enabled }),
+                        };
+                    }
+                    if matches!(&tool, Tool::DeviceDiagnostics(_)) {
+                        return ToolOutcome::Success {
+                            result: json!({ "appVersion": "1.0" }),
+                        };
+                    }
                     let Tool::SendMessage(input) = tool else {
                         panic!("unexpected tool")
                     };
@@ -112,6 +127,43 @@ fn streamable_http_enforces_the_local_boundary_and_accepts_mcp_calls() {
             "msg_x"
         );
         assert_eq!(calls.load(Ordering::SeqCst), 1);
+        diagnostics.store(true, Ordering::SeqCst);
+        let list = authorized(json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/list" }))
+            .send()
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap();
+        let list: Value = serde_json::from_str(&list).unwrap();
+        assert_eq!(list["result"]["tools"][3]["name"], "device_diagnostics");
+        let diagnostic = |arguments: Value| {
+            authorized(json!({
+                "jsonrpc": "2.0", "id": 4, "method": "tools/call",
+                "params": { "name": "device_diagnostics", "arguments": arguments }
+            }))
+        };
+        let refused =
+            diagnostic(json!({ "action": "status", "deviceId": "dev_00000000000000000000000001", "url": "http://bad" }))
+                .send()
+                .await
+                .unwrap()
+                .text()
+                .await
+                .unwrap();
+        let refused: Value = serde_json::from_str(&refused).unwrap();
+        assert_eq!(refused["error"]["code"], -32602);
+        let accepted =
+            diagnostic(json!({ "action": "status", "deviceId": "dev_00000000000000000000000001" }))
+                .send()
+                .await
+                .unwrap()
+                .text()
+                .await
+                .unwrap();
+        let accepted: Value = serde_json::from_str(&accepted).unwrap();
+        assert_eq!(accepted["result"]["structuredContent"]["appVersion"], "1.0");
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
         server.abort();
         let _ = server.await;
         assert!(client.get(&url).send().await.is_err());

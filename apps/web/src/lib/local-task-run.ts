@@ -7,6 +7,8 @@ import type { LocalMessage, LocalTaskHistory } from "./local-task-history.ts";
 
 type Request = {
 	inProgress: true;
+	scope: string;
+	id: string;
 	stopping: boolean;
 	text: string;
 	stop: (() => Promise<boolean>) | undefined;
@@ -64,6 +66,13 @@ export async function stopLocalTask(context: LocalFilesContext, id: string) {
 	await current.stop?.().catch(() => false);
 }
 
+export function localTasksForUpdate(context: LocalFilesContext) {
+	const scope = scopeId(context);
+	return [...activity.values()].flatMap((item) =>
+		item.inProgress && item.scope === scope ? [{ id: item.id, stop: () => stopLocalTask(context, item.id) }] : [],
+	);
+}
+
 export async function sendLocalTask(
 	context: LocalFilesContext,
 	history: LocalTaskHistory,
@@ -96,7 +105,7 @@ export async function sendLocalTask(
 		setActivity(key, { inProgress: false, error: "tasks.localStorageFailed" });
 		return;
 	}
-	setActivity(key, { inProgress: true, stopping: false, text: "", stop: undefined });
+	setActivity(key, { inProgress: true, scope: scopeId(context), id, stopping: false, text: "", stop: undefined });
 	onAccepted();
 
 	try {

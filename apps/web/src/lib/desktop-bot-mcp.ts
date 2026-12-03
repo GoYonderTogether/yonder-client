@@ -2,9 +2,10 @@ import type { ApiClient, Endpoints } from "@yonder/api-client";
 import { useSessionStore } from "@yonder/ui-data";
 import { isContactWindow } from "./contact-window.ts";
 import { type BotMcpTool, createBotMcpChat, createBotMcpRateLimit } from "./desktop-bot-mcp-chat.ts";
+import { type DiagnosticsTool, runDiagnosticsTool } from "./device-diagnostics-api.ts";
 import { isDesktopExperience, isDesktopShell } from "./platform.ts";
 
-type Call = { requestId: number; tool: BotMcpTool };
+type Call = { requestId: number; tool: BotMcpTool | DiagnosticsTool };
 type Running = { controller: AbortController; started: Promise<string> };
 
 let running: Running | undefined;
@@ -37,7 +38,11 @@ export async function startDesktopBotMcp(api: Endpoints, client: ApiClient, pers
 		beginSend: (requestId) => invoke("desktop_bot_mcp_begin_send", { requestId }),
 	});
 	const channel = new Channel<Call>(({ requestId, tool }) => {
-		void chat(requestId, tool).then((outcome) => {
+		const action =
+			tool.name === "diagnostics_access" || tool.name === "device_diagnostics"
+				? runDiagnosticsTool(api, client, tool, controller.signal)
+				: chat(requestId, tool);
+		void action.then((outcome) => {
 			if (!controller.signal.aborted) return invoke("desktop_bot_mcp_finish", { requestId, outcome }).catch(() => {});
 		});
 	});

@@ -12,6 +12,8 @@ import {
 	readyAndroidGrants,
 	revokeAndroidGrant,
 } from "./android-resources.ts";
+import { reportDeviceDiagnostic } from "./device-diagnostics-signals.ts";
+import { beginDeviceWork } from "./device-work.ts";
 import { isForeground, subscribeForeground } from "./foreground.ts";
 import { onLocalFilesChanged, useLocalFilesContext } from "./local-files.ts";
 import { CONNECTOR_ERRORS } from "./local-files-errors.ts";
@@ -75,6 +77,7 @@ export function AndroidResourcesRuntime() {
 			if (!active || realtime.status !== "open" || pending.has(command.id)) return;
 			const state = { cancelled: false };
 			pending.set(command.id, state);
+			const finishWork = beginDeviceWork();
 			try {
 				const expiresAt = Date.parse(command.expiresAt);
 				let result: ConnectorCommandResult = { ok: false, error: "permission_denied" };
@@ -88,12 +91,15 @@ export function AndroidResourcesRuntime() {
 				const clockRequest = command.operation === "android_clock_alarm" || command.operation === "android_clock_timer";
 				if (result.ok && !clockRequest && !eligible(command)) result = { ok: false, error: "cancelled" };
 				if (!result.ok && result.error === "permission_denied") void refreshReady();
-				if (active && !state.cancelled && expiresAt > Date.now() && realtime.status === "open")
+				if (active && !state.cancelled && expiresAt > Date.now() && realtime.status === "open") {
+					if (!result.ok && result.error !== "cancelled") reportDeviceDiagnostic("connector_call_failed", result.error);
 					await api.submitConnectorResult(command.id, result);
+				}
 			} catch {
 				// The server owns expiry and discards results after a grant or command is cancelled.
 			} finally {
 				pending.delete(command.id);
+				finishWork();
 			}
 		};
 		const stopEvents = realtime.subscribeEvents((event) => {

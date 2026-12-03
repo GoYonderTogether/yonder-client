@@ -28,9 +28,9 @@ export function updateDriver(platform: UpdatePlatform, readOffer?: ReadOffer): U
 			}
 			return {
 				...candidate,
-				async install() {
+				async install(isCurrent) {
 					if ((await readOffer())?.id !== offer.id) throw new Error("Update is no longer available");
-					await candidate.install?.();
+					await candidate.install?.(isCurrent);
 				},
 			};
 		},
@@ -65,11 +65,13 @@ async function checkDesktop(offer: UpdateOffer | null): Promise<UpdateCandidate 
 				progress(downloaded, total);
 			});
 		},
-		async install() {
+		async install(isCurrent) {
 			// Save the recording so the user can continue it after restarting.
 			const { invokeMeetingRecorder } = await import("../lib/meeting-recorder.ts");
+			if (isCurrent && !isCurrent()) throw new Error("Update cancelled");
 			await invokeMeetingRecorder("interrupt_for_restart", {});
 			try {
+				if (isCurrent && !isCurrent()) throw new Error("Update cancelled");
 				if (!installed) {
 					await update.install();
 					installed = true;
@@ -144,6 +146,9 @@ async function checkAndroid(offer: UpdateOffer | null): Promise<UpdateCandidate 
 				onProgress,
 			});
 		},
-		install: () => invoke<void>("plugin:android-update|install", { sha256: release.sha256 }),
+		install: (isCurrent) => {
+			if (isCurrent && !isCurrent()) throw new Error("Update cancelled");
+			return invoke<void>("plugin:android-update|install", { sha256: release.sha256 });
+		},
 	};
 }

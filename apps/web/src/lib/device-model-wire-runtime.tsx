@@ -10,6 +10,7 @@ import { useData } from "@yonder/ui-data";
 import { useEffect } from "react";
 import { deviceModelBatches } from "./device-model-batches.ts";
 import { type DeviceModelEndpoint, invokeDeviceModel, onDeviceModelEndpointsChanged } from "./device-model-native.ts";
+import { beginDeviceWork } from "./device-work.ts";
 import { useLocalFilesContext } from "./local-files.ts";
 
 const REQUEST_IDS = /^[a-z0-9_-]{1,100}$/iu;
@@ -133,6 +134,7 @@ export function DeviceModelWireRuntime() {
 				return;
 			}
 			pending.set(requestId, controller);
+			const finishWork = beginDeviceWork();
 			const stream = deviceModelBatches(
 				async (body) => {
 					await client.request(`${path}/stream`, { body, signal });
@@ -175,6 +177,7 @@ export function DeviceModelWireRuntime() {
 				signal.removeEventListener("abort", close);
 				stream.stop();
 				if (pending.get(requestId) === controller) pending.delete(requestId);
+				finishWork();
 			}
 		}
 
