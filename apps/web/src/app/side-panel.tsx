@@ -177,6 +177,7 @@ export function useSideStack({
 				return {
 					key,
 					title: t("botStatus.title"),
+					desktopHeader: "close-only",
 					cover: botStatusCover,
 					icon: <Activity size={ICON_SIZE.sm} aria-hidden="true" />,
 					content: (
@@ -261,6 +262,7 @@ export function useSideStack({
 				return {
 					key,
 					title: conversationTitle(conversation, personId) || t("members.group.title"),
+					desktopHeader: "close-only",
 					icon: <Users size={ICON_SIZE.sm} aria-hidden="true" />,
 					content: (
 						<GroupInfo

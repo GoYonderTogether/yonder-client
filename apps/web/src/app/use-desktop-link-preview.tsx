@@ -12,15 +12,19 @@ export function useDesktopLinkPreview(open: DetailTabs["open"]) {
 		const openUrl = (value: string) => {
 			const url = webPreviewUrl(value);
 			if (!url) return;
-			open({
-				kind: "page",
-				page: {
-					key: "external-web-preview",
-					title: url.host,
-					icon: <Globe size={ICON_SIZE.sm} aria-hidden="true" />,
-					content: <ExternalWebPreview key={url.href} url={url.href} />,
+			open(
+				{
+					kind: "page",
+					page: {
+						key: "external-web-preview",
+						title: url.host,
+						desktopHeader: "browser",
+						icon: <Globe size={ICON_SIZE.sm} aria-hidden="true" />,
+						content: <ExternalWebPreview key={url.href} url={url.href} />,
+					},
 				},
-			});
+				{ replaceStandalone: "bot-status" },
+			);
 		};
 		const stopClick = interceptDesktopLinks(openUrl);
 		let disposed = false;

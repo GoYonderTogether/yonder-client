@@ -155,7 +155,7 @@ export function useDetailTabs(
 		else if (depth < tab.entries.length) trim(tab, depth);
 	}, [location, historyId, multiple, navigationType, remove, trim]);
 	const open = useCallback(
-		(value: SideEntry) => {
+		(value: SideEntry, { replaceStandalone }: { replaceStandalone?: SideEntry["kind"] } = {}) => {
 			const key = entryKey(value);
 			const current = latest.current.state;
 			const before = current.tabs.find((tab) => tab.key === key);
@@ -184,10 +184,19 @@ export function useDetailTabs(
 						? undefined
 						: (live.tabs[0]?.onReturn ?? (value.kind === "member" ? value.onReturn : undefined)),
 				};
+				const keep = replaceStandalone
+					? live.tabs.filter(
+							(item) =>
+								item.key === key ||
+								item.entries.length !== 1 ||
+								item.entries[0]?.value.kind !== replaceStandalone ||
+								dirty.current.has(item.key),
+						)
+					: live.tabs;
 				const tabs = multiple
 					? previous
-						? live.tabs.map((item) => (item.key === key ? tab : item))
-						: [...live.tabs, tab]
+						? keep.map((item) => (item.key === key ? tab : item))
+						: [...keep, tab]
 					: [tab];
 				if (!multiple) for (const item of live.tabs) if (item.key !== key) dirty.current.delete(item.key);
 				update({ tabs, active: key, expanded: true });

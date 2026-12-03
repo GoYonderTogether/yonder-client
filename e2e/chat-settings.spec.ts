@@ -71,6 +71,14 @@ const pane = (page: Page) => page.locator("[data-detail-pane]");
 const tabBody = (page: Page) => pane(page).locator("[data-detail-tab-panel]:visible");
 const memberPicker = (page: Page) => page.getByRole("dialog", { name: "添加成员", exact: true });
 
+async function expectCloseOnly(panel: Locator) {
+	const header = panel.locator(":scope > [data-shell-topbar]");
+	await expect(header.getByRole("button")).toHaveCount(1);
+	await expect(header.getByRole("button", { name: "关闭", exact: true })).toBeVisible();
+	await expect(header.getByRole("tablist")).toHaveCount(0);
+	await expect(header).toHaveCSS("border-bottom-width", "0px");
+}
+
 async function expectMembersChevron(panel: Locator) {
 	const entry = panel.getByRole("button", { name: "全部成员", exact: true });
 	await expect(entry.locator("svg.lucide-chevron-right")).toBeVisible();
@@ -230,6 +238,8 @@ for (const width of [1440, 600]) {
 			.toBeLessThan(0.5);
 		await expect(panel.getByRole("button", { name: "修改群名" }).locator("[data-avatar-fallback]")).toHaveCount(2);
 		await expectBottomAction(panel);
+		await expectCloseOnly(pane(page));
+		if (width === 1440) await pane(page).screenshot({ path: info.outputPath("yonder-group-panel.png") });
 		await page.screenshot({
 			path: info.outputPath(width === 1440 ? "desktop-group-settings.png" : "desktop-narrow-group-settings.png"),
 			animations: "disabled",
@@ -273,24 +283,19 @@ for (const width of [1440, 600]) {
 			await expect(splitter).toHaveAttribute("aria-valuenow", String(widthBefore + 16));
 			await panel.getByRole("button", { name: "全部成员", exact: true }).click();
 			await panel.getByRole("button", { name: `${bot.displayName} @${bot.handle}`, exact: true }).click();
-			// A member Bot's status opens as a page inside the group's own settings tab.
+			// A member Bot's status opens within the group and keeps the child-page Back control.
 			await expect(pane(page).getByRole("button", { name: "Bot 设置", exact: true })).toBeVisible();
-			await expect(pane(page).getByRole("tab")).toHaveCount(1);
+			await expectCloseOnly(pane(page));
 			await page.screenshot({ path: info.outputPath("desktop-group-and-bot-tabs.png"), animations: "disabled" });
 			await pane(page).getByRole("button", { name: "返回", exact: true }).click();
+			await expect(panel.getByRole("region", { name: "全部成员", exact: true })).toBeVisible();
+			await pane(page).getByRole("button", { name: "返回", exact: true }).click();
 		}
-		await pane(page).getByRole("button", { name: "收起详情" }).click();
-		await expect(page.locator("[data-detail-dock]")).toHaveAttribute("aria-hidden", "true");
-		const expand = page.getByRole("button", { name: "展开详情", exact: true });
-		await expect(expand).toBeFocused();
-		if (width === 1440)
-			await page.screenshot({ path: info.outputPath("desktop-detail-collapsed.png"), animations: "disabled" });
-		await expand.click();
-		await expect(pane(page).getByRole("tab")).toHaveCount(1);
-		// The group's settings tab is the only one open; closing it folds the whole detail away.
-		const closeAll = pane(page).getByRole("button", { name: "关闭全部" });
-		await closeAll.click();
-		await expect(expand).toHaveCount(0);
+		await expectCloseOnly(pane(page));
+		await pane(page).locator(":scope > [data-shell-topbar]").getByRole("button", { name: "关闭", exact: true }).click();
+		await expect(tabBody(page)).toHaveCount(0);
+		await settingsButton(page).click();
+		await expectCloseOnly(pane(page));
 	});
 }
 

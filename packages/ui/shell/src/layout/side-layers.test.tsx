@@ -94,6 +94,29 @@ test("wide desktop shows a tabbed region beside a live chat with three distinct 
 	expect(side.onCollapse).toHaveBeenCalledTimes(1);
 });
 
+test("a close-only desktop page replaces the tab strip without taking its close action away", () => {
+	const side = {
+		...stack(["Bot status"]),
+		tabs: [
+			{
+				key: "Bot status",
+				pages: [
+					{ key: "Bot status", title: "Bot status", content: "Status body", desktopHeader: "close-only" as const },
+				],
+			},
+		],
+	};
+	render(shell(1280, side));
+	expect(screen.getByRole("region", { name: "Bot status" })).toHaveTextContent("Status body");
+	expect(screen.queryByRole("tablist")).toBeNull();
+	expect(screen.queryByRole("tabpanel")).toBeNull();
+	expect(screen.queryByRole("button", { name: "Collapse details" })).toBeNull();
+	const close = screen.getByRole("button", { name: "Close" });
+	expect(close.closest("header")).not.toHaveClass("border-b");
+	fireEvent.click(close);
+	expect(side.onCloseAll).toHaveBeenCalledTimes(1);
+});
+
 test.each([390, 844])("a %ipx mobile host presents one detail with Back, independent of orientation", (width) => {
 	const side = stack(["Group info", "Card"]);
 	render(shell(width, side, vi.fn(), false));
