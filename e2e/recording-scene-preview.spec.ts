@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { devices, expect, type Page, test } from "@playwright/test";
-import type { MeetingLiveCurrent, MeetingLiveSource, Message } from "@yonder/protocol";
+import { devices, expect, type Locator, type Page, test } from "@playwright/test";
+import type { AddLiveMeetingNoteRequest, MeetingLiveCurrent, MeetingLiveSource, Message } from "@yonder/protocol";
 import { conversation, isolateChat, message } from "./chat-fixture.ts";
 
 /**
@@ -11,6 +11,8 @@ import { conversation, isolateChat, message } from "./chat-fixture.ts";
 const photo = readFileSync("e2e/fixtures/meeting-check-photo.jpg");
 // A few minutes before the run, so the duration reads like a real meeting rather than a fixed clock.
 const start = Date.now() - 3 * 60_000;
+
+test.use({ launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } });
 
 const sources: MeetingLiveSource[] = [
 	{
@@ -84,33 +86,68 @@ const chatLines = [
 
 /** Serve the live protocol endpoints, the scene photo bytes and the fixture chat. */
 async function stageScene(page: Page, live: MeetingLiveCurrent | null, items: Message[] = chatLines) {
-	await isolateChat(page, { items });
+	const chat = await isolateChat(page, { items });
+	const globalRecordingRequests: string[] = [];
+	const quickNotes: AddLiveMeetingNoteRequest[] = [];
+	let nextSegmentIndex = 0;
 	// Playwright matches the most recently registered route first, so the generic one is registered before it.
-	await page.route("**/v1/meetings/**", (route) => route.fulfill({ json: { items: [] } }));
+	await page.route("**/v1/meetings/**", (route) => {
+		const request = route.request();
+		const { pathname, searchParams } = new URL(request.url());
+		if (request.method() === "POST" && /\/live(?:\/state|\/finalize)?$/.test(pathname))
+			globalRecordingRequests.push(pathname);
+		if (pathname.endsWith("/live/notes")) {
+			const note: AddLiveMeetingNoteRequest = request.postDataJSON();
+			quickNotes.push(note);
+			return route.fulfill({
+				json: { id: "quick-note-a", sourceId: "src-this", serverAtMs: start + 65_000, text: note.text },
+			});
+		}
+		const segment = /\/live\/segments\/(\d+)$/.exec(pathname);
+		if (pathname === "/v1/meetings/mtg-scene/live" || segment) {
+			expect(searchParams.get("source")).toBe("src-this");
+			if (segment) nextSegmentIndex = Number(segment[1]) + 1;
+			return route.fulfill({
+				json: {
+					meetingId: "mtg-scene",
+					nextSegmentIndex,
+					committedThroughSegmentIndex: -1,
+					transcript: "",
+					captureState: "recording",
+					lastClientSeenAt: Date.now(),
+					errorCode: null,
+					recording: true,
+				},
+			});
+		}
+		return route.fulfill({ json: { items: [] } });
+	});
 	await page.route("**/v1/meetings/live/current", (route) => route.fulfill({ json: { live } }));
 	await page.route("**/v1/meetings/mtg-scene/live/photos/**", (route) =>
 		route.fulfill({ body: photo, contentType: "image/jpeg" }),
 	);
-	await page.route("**/v1/meetings/mtg-scene/live/sources**", (route) =>
-		route.fulfill({
+	await page.route("**/v1/meetings/mtg-scene/live/sources", (route) => {
+		const input = route.request().postDataJSON();
+		return route.fulfill({
 			json: {
 				sourceId: "src-this",
-				serverAtMs: start,
+				serverAtMs: Date.now(),
 				sources: [
 					...sources,
 					{
 						id: "src-this",
-						deviceId: "device-here",
-						deviceName: "Mac",
-						role: "viewer",
+						deviceId: input.deviceId,
+						deviceName: input.deviceName,
+						role: input.role,
 						joinedAt: start,
 						leftAt: null,
 						clockOffsetMs: 10,
 					},
 				],
 			},
-		}),
-	);
+		});
+	});
+	return { globalRecordingRequests, quickNotes, sentMessages: chat.sent };
 }
 
 /** Previously the recorder was needed to open the panel; a joined device now opens it from the capsule. */
@@ -143,6 +180,48 @@ function apart(a: Box | null, b: Box | null) {
 }
 type Box = { x: number; y: number; width: number; height: number };
 
+async function expectReadOnlyDevices(panel: Locator) {
+	await expect(panel.locator("header").getByText("3 台设备", { exact: true })).toBeVisible();
+	const trigger = panel.getByRole("button", { name: "设备", exact: true });
+	await trigger.click();
+	const list = panel.getByRole("group", { name: "设备", exact: true });
+	const rows = list.getByRole("listitem");
+	await expect(rows).toHaveCount(3);
+	const devices = [
+		["Mac", "主录音"],
+		["iPhone", "添加照片"],
+		["网页", "已加入"],
+	];
+	for (const [index, [name, role]] of devices.entries()) {
+		const row = rows.nth(index);
+		await expect(row.getByText(name, { exact: true })).toBeVisible();
+		await expect(row.getByText(role, { exact: true })).toBeVisible();
+	}
+	await expect(list.getByRole("button")).toHaveCount(0);
+	await expect(list.getByRole("link")).toHaveCount(0);
+	await trigger.click();
+	await expect(list).toHaveCount(0);
+}
+
+async function endLocalCapture(page: Page, screenshotPath: string) {
+	const { globalRecordingRequests } = await stageScene(page, scene());
+	const panel = await joinedPanel(page);
+	const startLocal = panel.getByRole("button", { name: "也用这台录音", exact: true });
+	await startLocal.click();
+	const stopLocal = panel.getByRole("button", { name: "停止本机录音", exact: true });
+	await expect(stopLocal).toBeVisible();
+	await panel.getByRole("button", { name: "结束录音", exact: true }).click();
+	const confirm = page.getByRole("dialog", { name: "结束本机采集", exact: true });
+	await expect(confirm.getByText("其他设备的录音会继续。", { exact: true })).toBeVisible();
+	await expect(page.getByRole("dialog", { name: "所有设备一起结束这场录音？", exact: true })).toHaveCount(0);
+	await page.screenshot({ path: screenshotPath, animations: "disabled", scale: "css" });
+	await confirm.getByRole("button", { name: "结束本机采集", exact: true }).click();
+	await expect(confirm).toHaveCount(0);
+	await expect(startLocal).toBeVisible();
+	await expect(panel.getByRole("log")).toContainText("先把手机端录音流程走一遍");
+	expect(globalRecordingRequests).toEqual([]);
+}
+
 const sizes = [
 	{ name: "1280", viewport: { width: 1280, height: 820 } },
 	{ name: "800", viewport: { width: 800, height: 900 } },
@@ -162,7 +241,7 @@ for (const size of sizes) {
 			await expect(panel.getByRole("log")).toContainText("三台设备，一条时间轴");
 			await expect(panel.getByRole("log")).toContainText("已记，第 3 页");
 			await expect(panel.getByRole("log")).toContainText("视频 · 14秒");
-			await expect(panel.locator(".meeting-source-dot")).toHaveCount(3);
+			await expectReadOnlyDevices(panel);
 			await page.screenshot({
 				path: info.outputPath(`${size.name}-in-progress.png`),
 				animations: "disabled",
@@ -170,17 +249,8 @@ for (const size of sizes) {
 			});
 		});
 
-		test("end confirmation", async ({ page }, info) => {
-			await stageScene(page, scene());
-			const panel = await joinedPanel(page);
-			await panel.getByRole("button", { name: "结束录音" }).click();
-			const confirm = page.getByRole("dialog", { name: "所有设备一起结束这场录音？" });
-			await expect(confirm).toBeVisible();
-			await page.screenshot({
-				path: info.outputPath(`${size.name}-end-confirm.png`),
-				animations: "disabled",
-				scale: "css",
-			});
+		test("confirmation stops capture on the joined device", async ({ page }, info) => {
+			await endLocalCapture(page, info.outputPath(`${size.name}-end-confirm.png`));
 		});
 
 		test("capsule clears the newest message", async ({ page }, info) => {
@@ -369,21 +439,32 @@ test.describe("iPhone 13 preview", () => {
 		await page.screenshot({ path: info.outputPath("iphone-join-capsule.png"), animations: "disabled", scale: "css" });
 	});
 
-	test("in progress with three sources and the composer", async ({ page }, info) => {
-		await stageScene(page, scene());
+	test("in progress with three sources and an explicit quick note", async ({ page }, info) => {
+		const { quickNotes, sentMessages } = await stageScene(page, scene());
 		const panel = await joinedPanel(page);
-		await expect(panel.getByRole("log")).toContainText("先把手机端录音流程走一遍");
-		await expect(panel.getByRole("button", { name: "发给 Bot" }).first()).toBeVisible();
-		await expect(panel.getByRole("textbox")).toBeVisible();
-		await expect(panel.locator(".meeting-source-dot")).toHaveCount(3);
+		const timeline = panel.getByRole("log");
+		await expect(timeline).toContainText("先把手机端录音流程走一遍");
+		await expect(timeline.getByRole("button", { name: "发给 Bot", exact: true }).first()).toBeVisible();
+		await expectReadOnlyDevices(panel);
+		const footer = panel.locator("footer");
+		const quickNote = footer.getByRole("button", { name: "随手记", exact: true });
+		const input = footer.getByRole("textbox", { name: "随手记", exact: true });
+		await expect(quickNote).toHaveAttribute("aria-expanded", "false");
+		await expect(input).toBeHidden();
+		await quickNote.click();
+		await expect(quickNote).toHaveAttribute("aria-expanded", "true");
+		await expect(input).toBeFocused();
+		const note = "补记：把产品评审里的三个结论放在纪要开头。";
+		await input.fill(note);
+		await footer.getByRole("button", { name: "保存", exact: true }).click();
+		await expect(timeline.getByText(note, { exact: true })).toBeVisible();
+		await expect(input).toHaveValue("");
+		expect(quickNotes).toEqual([{ clientNoteId: expect.any(String), text: note }]);
+		expect(sentMessages).toEqual([]);
 		await page.screenshot({ path: info.outputPath("iphone-in-progress.png"), animations: "disabled", scale: "css" });
 	});
 
-	test("end confirmation", async ({ page }, info) => {
-		await stageScene(page, scene());
-		const panel = await joinedPanel(page);
-		await panel.getByRole("button", { name: "结束录音" }).click();
-		await expect(page.getByRole("dialog", { name: "所有设备一起结束这场录音？" })).toBeVisible();
-		await page.screenshot({ path: info.outputPath("iphone-end-confirm.png"), animations: "disabled", scale: "css" });
+	test("confirmation stops capture on the joined device", async ({ page }, info) => {
+		await endLocalCapture(page, info.outputPath("iphone-end-confirm.png"));
 	});
 });
