@@ -1,18 +1,18 @@
 {
 	"name": "@yonder/ui-components",
 	"private": true,
-	"version": "0.3.26120301",
+	"version": "0.3.26120304",
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts"
 	},
 	"dependencies": {
-		"@yonder/protocol": "0.3.26120301",
-		"@yonder/ui-i18n": "0.3.26120301",
-		"@yonder/ui-tokens": "0.3.26120301",
+		"@yonder/protocol": "0.3.26120304",
+		"@yonder/ui-i18n": "0.3.26120304",
+		"@yonder/ui-tokens": "0.3.26120304",
 		"lucide-react": "1.72.0",
 		"qrcode.react": "4.2.0",
-		"@yonder/chat-model": "0.3.26120301"
+		"@yonder/chat-model": "0.3.26120304"
 	},
 	"peerDependencies": {
 		"react": ">=19"
