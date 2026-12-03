@@ -53,9 +53,16 @@ import { runSources } from "./run-sources.ts";
 /** Preserve a newer server message and an already received run when a snapshot omits it. */
 export function mergeMessage<T extends Message>(old: T, incoming: T): T {
 	if (!old.id.startsWith("temp_") && old.version > incoming.version) return old;
+	// An outputless private failure is carried by the owner's input. The server explicitly clears it on retry.
+	const clearedInputFailure =
+		incoming.run === null &&
+		incoming.version > old.version &&
+		old.senderKind === "person" &&
+		old.run?.status === "failed" &&
+		!old.run.messageId;
 	return {
 		...incoming,
-		...(incoming.run == null && old.run
+		...(incoming.run == null && old.run && !clearedInputFailure
 			? { run: old.run }
 			: incoming.run && old.run?.id === incoming.run.id && !incoming.run.activity && old.run.activity
 				? { run: { ...incoming.run, activity: old.run.activity } }

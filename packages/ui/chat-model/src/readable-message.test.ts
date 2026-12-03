@@ -1,6 +1,30 @@
 import type { Message } from "@yonder/protocol";
 import { expect, test } from "vitest";
-import { groupMessages, messageToMarkRead, newestReadableMessage } from "./index.ts";
+import { groupMessages, mergeMessage, messageToMarkRead, newestReadableMessage } from "./index.ts";
+
+test("a versioned retry clears the owner's empty-reply failure and stale history cannot restore it", () => {
+	const failed: Message = {
+		id: "owner-message",
+		conversationId: "chat",
+		senderId: "owner",
+		senderKind: "person",
+		type: "text",
+		body: "A question",
+		attachments: [],
+		replyToId: null,
+		createdAt: "2026-12-03T00:00:00Z",
+		editedAt: null,
+		streaming: false,
+		version: 2,
+		run: { id: "failed-run", conversationId: "chat", messageId: "", userMessageId: "owner-message", status: "failed" },
+	};
+	const stale = { ...failed, version: 1, run: null };
+	const cleared = { ...failed, version: 3, run: null };
+	expect(mergeMessage(failed, stale).run).toEqual(failed.run);
+	expect(mergeMessage(failed, { ...stale, version: failed.version }).run).toEqual(failed.run);
+	expect(mergeMessage(failed, cleared).run).toBeNull();
+	expect(mergeMessage(cleared, failed).run).toBeNull();
+});
 
 test("a Bot reply becomes readable when it finishes, after later messages have been read", () => {
 	const human: Message = {
