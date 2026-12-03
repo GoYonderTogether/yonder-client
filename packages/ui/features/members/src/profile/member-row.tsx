@@ -17,6 +17,8 @@ export interface MemberRowMember {
 
 export interface MemberRowProps {
 	member: MemberRowMember;
+	/** Optional formatted name; the member name still labels the avatar. */
+	name?: ReactNode;
 	/**
 	 * A Bot's row names its owner, so a stranger can judge who is behind it (17 3.3). Absent when the
 	 * card did not give an owner — a Bot whose owner's card this viewer may not see.
@@ -39,6 +41,7 @@ export interface MemberRowProps {
  */
 export function MemberRow({
 	member,
+	name = member.displayName,
 	ownerName,
 	subtitle = <span className="tabular-nums">@{member.handle}</span>,
 	badge,
@@ -58,7 +61,7 @@ export function MemberRow({
 			/>
 			<span className="flex min-w-0 flex-1 flex-col">
 				<span className="flex min-w-0 items-center gap-[var(--spacing-2)]">
-					<span className="truncate text-body text-[var(--color-text-primary)]">{member.displayName}</span>
+					<span className="min-w-0 truncate text-body text-[var(--color-text-primary)]">{name}</span>
 					{badge ? (
 						<span className="shrink-0 rounded-[var(--radius-xs)] bg-[var(--color-bg-subtle)] px-[var(--spacing-1)] text-micro text-[var(--color-text-secondary)]">
 							{badge}

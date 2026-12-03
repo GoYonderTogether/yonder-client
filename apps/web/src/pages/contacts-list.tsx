@@ -1,4 +1,4 @@
-import { MemberRow } from "@yonder/feature-members";
+import { BotName, MemberRow } from "@yonder/feature-members";
 import { Button, ContactsGlyph, EmptyState, ListGroup, Segmented } from "@yonder/ui-components";
 import { useContacts, useConversations, usePerson } from "@yonder/ui-data";
 import { ListFrame, PageFrame, useOptionalSidePanel, useShellChrome } from "@yonder/ui-shell";
@@ -69,6 +69,11 @@ export function ContactsList({ onOpen, overlay, onOpenGroup, inline = false }: C
 								<MemberRow
 									key={member.id}
 									member={member}
+									name={
+										member.kind === "bot" && member.botRoleLabel?.trim() ? (
+											<BotName name={member.displayName} ownedBot={member} compact="list" />
+										) : undefined
+									}
 									subtitle={member.kind === "bot" ? null : undefined}
 									onOpen={() => {
 										if (!openMember || inline) return onOpen(member.handle);
