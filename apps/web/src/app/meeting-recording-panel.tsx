@@ -177,14 +177,11 @@ export function MeetingRecordingPanel({
 	return (
 		<section className="meeting-recording-body" role="dialog" aria-label={title} data-recording-panel>
 			<header className="meeting-recording-header">
-				<div className="meeting-recording-header-title">
-					<h2>{title}</h2>
-					<div className="meeting-recording-status" data-paused={paused || undefined}>
-						<span>{t(paused ? "meetingRecorder.paused" : "meetingRecorder.recording")}</span>
-						<output aria-live="off" aria-label={t("meetingRecorder.elapsed")} className="meeting-recording-clock">
-							{recordingDuration(durationMs)}
-						</output>
-					</div>
+				<div className="meeting-recording-status" data-paused={paused || undefined}>
+					<span>{t(paused ? "meetingRecorder.paused" : "meetingRecorder.recording")}</span>
+					<output aria-live="off" aria-label={t("meetingRecorder.elapsed")} className="meeting-recording-clock">
+						{recordingDuration(durationMs)}
+					</output>
 				</div>
 				<div className="meeting-recording-header-end">
 					{audioLevel !== undefined ? <MeetingWaveform elapsedMs={durationMs} level={audioLevel} /> : null}

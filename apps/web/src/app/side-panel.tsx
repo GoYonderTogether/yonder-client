@@ -283,7 +283,7 @@ export function useSideStack({
 			case "recording":
 				return {
 					key,
-					title: t("meetingRecorder.liveTitle"),
+					title: t("meetingRecorder.panelTitle"),
 					icon: <Mic size={ICON_SIZE.sm} aria-hidden="true" />,
 					cover: recordingCover,
 					content: <MeetingPanelSlot />,

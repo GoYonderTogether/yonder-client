@@ -40,17 +40,6 @@
 	border-bottom: 1px solid var(--color-border-subtle);
 	background: var(--color-bg-base);
 }
-.meeting-recording-header-title {
-	min-width: 0;
-}
-.meeting-recording-header h2 {
-	margin: 0;
-	font-size: var(--text-h3);
-	font-weight: var(--font-weight-semibold);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
 .meeting-recording-status,
 .meeting-recording-device-count {
 	display: flex;
@@ -357,11 +346,7 @@
 	content: "";
 }
 
-/* On a phone the shell's page bar already names the panel; the panel's header shows the readout. */
 @media (max-width: 40rem) {
-	[data-recording-panel] .meeting-recording-header h2 {
-		display: none;
-	}
 	[data-recording-panel] .meeting-recording-header {
 		padding-block: var(--spacing-2);
 	}

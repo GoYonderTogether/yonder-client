@@ -74,6 +74,7 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 		if (url.pathname === "/v1/meetings/live") {
 			const input = request.postDataJSON();
 			expect(input).toMatchObject({ conversationId: conversation.id, transportMode: "live" });
+			expect(input.previewEnabled ?? true).toBe(true);
 			if (clientId) expect(input.clientRecordingId).toBe(clientId);
 			clientId = input.clientRecordingId;
 			startedAt = input.startedAt;
@@ -154,7 +155,10 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 	await page.getByRole("button", { name: "录音笔记", exact: true }).click();
 
 	const recorder = page.locator("[data-recording-panel]");
+	const recordingPage = page.getByRole("dialog", { name: "录音笔记", exact: true }).filter({ has: recorder });
 	await expect(recorder).toBeVisible();
+	await expect(recordingPage.getByText("录音笔记", { exact: true })).toBeVisible();
+	await expect(recorder.getByRole("heading")).toHaveCount(0);
 	await expect(recorder.getByText("等待上传第一段录音…")).toHaveCount(0);
 	await page.screenshot({ path: info.outputPath("00-waiting-upload.png"), animations: "disabled", scale: "css" });
 	await expect(recorder.getByText("部分语音尚未转写，录音仍在继续。")).toBeVisible({ timeout: 15000 });
@@ -170,6 +174,7 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 	await expect(recorder.getByText(caption)).toBeVisible({ timeout: 20_000 });
 	const preview = recorder.getByRole("button", { name: "实时转写" });
 	await expect(preview).toHaveAttribute("aria-pressed", "true");
+	await page.screenshot({ path: info.outputPath("01-live-default.png"), animations: "disabled", scale: "css" });
 	await preview.click();
 	await expect(preview).toHaveAttribute("aria-pressed", "false");
 	await expect.poll(() => previewEnabled).toBe(false);
@@ -230,10 +235,7 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 	});
 	await expect.poll(() => recorded.size, { timeout: 20_000 }).toBeGreaterThan(1);
 	await expect(recorder.getByText("录音继续，转写暂缓。")).toHaveCount(0, { timeout: 15_000 });
-	await page
-		.getByRole("dialog", { name: "实时转写", exact: true })
-		.getByRole("button", { name: "返回", exact: true })
-		.click();
+	await recordingPage.getByRole("button", { name: "返回", exact: true }).click();
 	const compact = page.locator(".meeting-capsule");
 	await expect(compact.getByText(caption)).toBeVisible();
 	await expect(compact.getByRole("status", { name: "录制时长" })).toHaveCSS("white-space", "nowrap");

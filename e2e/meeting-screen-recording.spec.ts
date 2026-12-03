@@ -153,6 +153,9 @@ test("opens the recording sidebar menus with a pointer and saves two local scree
 	await page.getByRole("button", { name: "添加附件" }).click();
 	await page.getByRole("button", { name: "录音笔记", exact: true }).click();
 	const panel = page.locator("[data-recording-panel]");
+	await expect(page.getByRole("tab", { name: "录音笔记", exact: true })).toBeVisible();
+	await expect(panel).toHaveAccessibleName("录音笔记");
+	await expect(panel.getByRole("heading")).toHaveCount(0);
 	const footer = panel.locator("footer");
 	const screen = footer.getByRole("button", { name: "录屏", exact: true });
 	const menu = footer.getByRole("menu", { name: "录屏", exact: true });

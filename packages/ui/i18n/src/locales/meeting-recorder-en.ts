@@ -1,5 +1,6 @@
 export const meetingRecorderEn = {
 	name: "Recording notes",
+	panelTitle: "Recording note",
 	defaultTitle: "Recording notes",
 	titleLabel: "Recording title",
 	start: "Start recording",

@@ -144,7 +144,8 @@ for (const mobile of [false, true]) {
 			await page.goto("/messages/main");
 			await page.getByRole("button", { name: "添加附件" }).click();
 			await page.getByRole("button", { name: "录音笔记", exact: true }).click();
-			const dialog = page.getByRole("dialog", { name: "录音笔记", exact: true });
+			const dialog = page.locator("[data-recording-panel]");
+			await expect(dialog).toHaveAccessibleName("录音笔记");
 			const microphone = dialog.getByRole("button", { name: /^麦克风：/ });
 			const menu = dialog.getByRole("menu", { name: "麦克风" });
 			const internal = menu.getByRole("menuitemradio", { name: "内置麦克风" });
@@ -224,6 +225,7 @@ test("keeps the English microphone control clear of the timer at 320px", async (
 	await page.getByRole("button", { name: "Attach", exact: true }).click();
 	await page.getByRole("button", { name: "Recording notes", exact: true }).click();
 	const dialog = page.getByRole("dialog", { name: "Recording notes", exact: true });
+	await expect(page.getByRole("tab", { name: "Recording note", exact: true })).toBeVisible();
 	const toggle = dialog.getByRole("button", { name: `Microphone: ${internalName}`, exact: true });
 
 	await expectSingleRow(dialog, toggle);

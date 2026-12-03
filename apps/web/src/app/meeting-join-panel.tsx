@@ -146,7 +146,7 @@ export function MeetingJoinPanel({
 	const deviceLeftName = primary?.leftAt ? primary.deviceName : undefined;
 	return (
 		<MeetingRecordingPanel
-			title={scene.title?.trim() || t("meetingRecorder.liveTitle")}
+			title={scene.title?.trim() || t("meetingRecorder.panelTitle")}
 			durationMs={Math.max(0, Date.now() - scene.startedAtMs)}
 			paused={scene.captureState === "paused"}
 			sources={

@@ -2,6 +2,7 @@ import type { meetingRecorderEn } from "./meeting-recorder-en.ts";
 
 export const meetingRecorderZhCN: typeof meetingRecorderEn = {
 	name: "录音笔记",
+	panelTitle: "录音笔记",
 	defaultTitle: "录音笔记",
 	titleLabel: "录音标题",
 	start: "开始录音",
