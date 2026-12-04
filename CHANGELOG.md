@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26120401] - 2026-12-04
+
+### Changed
+
+- speed up web startup and defer desktop tools
+
 ## [0.3.26120310] - 2026-12-03
 
 ## [0.3.26120309] - 2026-12-03
