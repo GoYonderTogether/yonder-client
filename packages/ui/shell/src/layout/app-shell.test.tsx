@@ -304,3 +304,97 @@ test("a departing Me child stops consuming Escape before its animation finishes"
 	fireEvent.keyDown(window, { key: "Escape" });
 	expect(close).toHaveBeenCalledTimes(1);
 });
+
+test.each([
+	{ name: "a right detail opened with the resize", browser: false },
+	{ name: "a browser preview already open before the resize", browser: true },
+])("$name stays open", ({ browser }) => {
+	const resize = new Map<Element, ResizeObserverCallback>();
+	vi.stubGlobal(
+		"ResizeObserver",
+		class {
+			constructor(private readonly callback: ResizeObserverCallback) {}
+			observe(element: Element) {
+				resize.set(element, this.callback);
+			}
+			disconnect() {}
+		},
+	);
+	vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 1280 } as DOMRect);
+	const onCollapse = vi.fn();
+	const shell = (expanded: boolean) => (
+		<AppShell
+			desktop
+			tab={{
+				current: "messages",
+				onSelect: vi.fn(),
+				labels: { messages: "Messages", tasks: "Tasks", memory: "Memory", contacts: "Contacts" },
+				ariaLabel: "Tabs",
+			}}
+			renderAvatar={() => null}
+			personName="Name"
+			meLabel="Me"
+			settingsLabel="Settings"
+			onOpenMe={vi.fn()}
+			meOpen={false}
+			onBack={vi.fn()}
+			backLabel="Back"
+			list={<span>Chats</span>}
+			content={<span>Conversation</span>}
+			detailOpen
+			composer={null}
+			titlebarInset={false}
+			brand={null}
+			labels={{ showList: "Show list", hideList: "Hide list", resizeList: "Resize list" }}
+			locationKey="/messages/sample"
+			side={{
+				active: expanded ? "preview" : null,
+				expanded,
+				tabs: expanded
+					? [
+							{
+								key: "preview",
+								pages: [
+									{
+										key: "preview",
+										title: "Preview",
+										...(browser ? { desktopHeader: "browser" as const } : {}),
+										content: <p>Link result</p>,
+									},
+								],
+							},
+						]
+					: [],
+				onActivate: vi.fn(),
+				onMove: vi.fn(),
+				onBack: vi.fn(),
+				onClose: vi.fn(),
+				onCloseAll: vi.fn(),
+				onCollapse,
+				labels: {
+					pane: "Details",
+					back: "Back",
+					close: "Close",
+					closeTab: (title) => title,
+					closeAll: "Close all",
+					collapse: "Collapse",
+					expand: "Expand",
+					resize: "Resize",
+				},
+			}}
+		/>
+	);
+	const { rerender } = render(shell(browser));
+	const owner = document.querySelector("[data-layout-mode]");
+	if (!owner) throw new Error("Shell layout root not found");
+	expect(owner).toHaveAttribute("data-layout-mode", "wide");
+	const notify = resize.get(owner);
+	expect(notify).toBeDefined();
+	act(() => {
+		notify?.([{ contentRect: { width: 680 } } as ResizeObserverEntry], {} as ResizeObserver);
+		rerender(shell(true));
+	});
+	expect(owner).toHaveAttribute("data-layout-mode", "medium");
+	expect(onCollapse).not.toHaveBeenCalled();
+	expect(screen.getByText("Link result")).toBeVisible();
+});

@@ -133,29 +133,40 @@ function AppShellBody({
 	const nativeComposer = useChromeSize("--native-dock-height", !phone && Boolean(composer), setDockHeight);
 	const covering = !wide && detailOpen;
 	const sideRequested = Boolean(side?.expanded);
-	const previousWide = useRef(wide);
+	const openKey = side?.expanded ? side.active : null;
+	const sideRoot = side?.tabs.find((item) => item.key === side.active)?.pages[0];
+	const previousLayout = useRef({ wide, openKey });
 	const restoreSide = useRef<string | null>(null);
-	const justNarrowed = desktop && previousWide.current && !wide && !meOpen;
+	// Only collapse the detail that was already open before resizing. An explicit open
+	// can land in the same render as the resize and must take precedence. Keep the
+	// browser result visible across native resize/event ordering, too.
+	const justNarrowed =
+		desktop &&
+		!wide &&
+		!meOpen &&
+		previousLayout.current.wide &&
+		sideRoot?.desktopHeader !== "browser" &&
+		openKey !== null &&
+		previousLayout.current.openKey === openKey;
 	useLayoutEffect(() => {
-		const wasWide = previousWide.current;
-		previousWide.current = wide;
+		const wasWide = previousLayout.current.wide;
+		previousLayout.current = { wide, openKey };
 		if (!desktop || meOpen || !side) return;
 		if (wasWide === wide) {
 			// A deliberate re-open in a narrow window supersedes an automatic restore.
 			if (!wide && side.expanded) restoreSide.current = null;
 			return;
 		}
-		if (!wide && side.expanded && side.active) {
-			restoreSide.current = side.active;
+		if (justNarrowed) {
+			restoreSide.current = openKey;
 			side.onCollapse();
 		} else if (wide && restoreSide.current) {
 			const key = restoreSide.current;
 			restoreSide.current = null;
 			if (!side.expanded && side.active === key) side.onActivate(key);
 		}
-	}, [desktop, meOpen, side, wide]);
+	}, [desktop, justNarrowed, meOpen, openKey, side, wide]);
 	const sideOpen = sideRequested && !justNarrowed;
-	const sideRoot = side?.tabs.find((item) => item.key === side.active)?.pages[0];
 	const inlineSide = desktop && !sideRoot?.cover && pane.available >= DETAIL_MIN + WORKSPACE_MIN && (!meOpen || wide);
 	const sideCover = sideOpen && !inlineSide;
 	const fillWorkspace = wide && inlineSide && sideOpen && !meOpen && Boolean(list && sideRoot?.fillWorkspace);
