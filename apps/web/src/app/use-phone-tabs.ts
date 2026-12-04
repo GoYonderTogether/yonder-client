@@ -15,7 +15,8 @@ function scrollHome(chat: boolean) {
 	const scroller = document.querySelector<HTMLElement>(
 		chat ? "main [data-frame-scroll], main .overflow-y-auto" : "aside [data-frame-scroll]",
 	);
-	scroller?.scrollTo({ top: chat ? scroller.scrollHeight : 0, behavior: "smooth" });
+	const reduceChatMotion = chat && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+	scroller?.scrollTo({ top: chat ? scroller.scrollHeight : 0, behavior: reduceChatMotion ? "instant" : "smooth" });
 }
 
 /**
