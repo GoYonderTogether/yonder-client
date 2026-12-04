@@ -135,7 +135,9 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 	useEffect(() => {
 		const list = strip.current;
 		if (closeOnly || !list || !side.tabs.length) return;
-		const update = () => setOverflow(list.clientWidth > 0 && list.scrollWidth > list.clientWidth);
+		// The picker can use the strip's last pixels. A zero-width strip still overflows;
+		// hiding the picker in that state would make both controls oscillate on resize.
+		const update = () => setOverflow(side.tabs.length > 1 && list.scrollWidth > list.clientWidth);
 		const resize = new ResizeObserver(update);
 		resize.observe(list);
 		update();

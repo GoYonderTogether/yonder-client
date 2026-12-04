@@ -113,6 +113,9 @@ test("real image gestures and SVG isolation preserve the desktop conversation", 
 	await expect(page.locator("[data-attachment-pane-reader]")).toBeVisible();
 	await open(page, "diagram.svg");
 	await expect.poll(() => page.evaluate(() => history.length)).toBe(before);
+	// A single tab doesn't need a picker, even when its title is clipped.
+	await expect(page.locator("[data-detail-pane] select")).toHaveCount(0);
+	await page.screenshot({ path: `${evidence}/desktop-single-image-preview.png`, animations: "disabled" });
 	await close(page);
 	await expect(page).toHaveURL(new RegExp(`/messages/${conversation.id}$`));
 });
@@ -156,6 +159,12 @@ test("a sent image group retains navigation and independent desktop tabs", async
 	await expect(pane.getByText("第 1 张 / 共 2 张")).toBeVisible();
 	await expect(reader.getByRole("img", { name: "photo.heic" })).toBeVisible();
 	await expect(pane.getByRole("tab")).toHaveCount(2);
+	const picker = pane.locator("select");
+	await expect(picker).toBeVisible();
+	await picker.selectOption({ label: "diagram.svg" });
+	await expect(pane.getByRole("tab", { name: "diagram.svg" })).toHaveAttribute("aria-selected", "true");
+	await picker.selectOption({ label: "photo.heic" });
+	await expect(reader.getByRole("img", { name: "photo.heic" })).toBeVisible();
 	await page.screenshot({ path: `${evidence}/release-chat-image-gallery-desktop.png`, animations: "disabled" });
 	await close(page);
 });
