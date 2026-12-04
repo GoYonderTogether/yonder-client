@@ -12,6 +12,7 @@ import type { ReactNode } from "react";
 import { createContext, useContext, useEffect, useMemo, useRef } from "react";
 import { useSessionStore } from "../auth/session-store.ts";
 import { createMemoryTokenStore } from "../auth/token-store.ts";
+import { SESSION_LIFETIME_MS, WEB_SESSION_EXPIRY } from "../auth/web-session.ts";
 import { RealtimeConnection } from "../realtime/connection.ts";
 import { clearChatCache } from "../storage/chat-cache.ts";
 import type { Storage } from "../storage/index.ts";
@@ -60,8 +61,6 @@ export interface DataContextValue {
 }
 
 const DataContext = createContext<DataContextValue | null>(null);
-const WEB_SESSION_EXPIRY = "session-expiry";
-const SESSION_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 
 export function DataProvider({
 	baseUrl,
@@ -213,6 +212,11 @@ function SessionBootstrapper({
 		const known = web ? Number(expires) > Date.now() : Boolean(refreshTokenStorage?.get());
 		useSessionStore.setState(known ? { status: "signed-in", booting: false } : { status: "unknown", booting: true });
 		let cancelled = false;
+		const finishWaiting = () => {
+			if (!cancelled && useSessionStore.getState().status === "unknown") useSessionStore.setState({ booting: false });
+		};
+		// Bound the visible wait without interrupting a cookie rotation already in flight.
+		const timeout = known ? undefined : setTimeout(finishWaiting, 8_000);
 		void client
 			.refreshSession({ throwOnUnavailable: true })
 			.then((ok) => {
@@ -220,11 +224,11 @@ function SessionBootstrapper({
 				if (!ok && web) storage.set(WEB_SESSION_EXPIRY, "0");
 				useSessionStore.setState({ status: ok ? "signed-in" : "signed-out", booting: false });
 			})
-			.catch(() => {
-				// A temporary failure leaves the current UI and stored credential alone.
-			});
+			.catch(finishWaiting)
+			.finally(() => clearTimeout(timeout));
 		return () => {
 			cancelled = true;
+			clearTimeout(timeout);
 		};
 	}, [client, queryClient, refreshTokenStorage, restoreUnmarkedWebSession, restoring, storage, web]);
 

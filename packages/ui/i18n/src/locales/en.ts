@@ -10,7 +10,7 @@ import { connectorMessagesEn, deviceFileMessagesEn } from "./connectors-en.ts";
 import { detailPaneEn } from "./detail-pane.ts";
 import { friendQrEn, friendRequestsEn } from "./friend-qr-en.ts";
 import { inviteExperienceEn } from "./invite-experience-en.ts";
-import { connectDeviceDownloadEn, landingPageEn } from "./landing-page-en.ts";
+import { landingEn, landingPageEn } from "./landing-page-en.ts";
 import { meetingRecorderEn } from "./meeting-recorder-en.ts";
 import { membersMessagesEn } from "./members-en.ts";
 import { memoryMessagesEn } from "./memory-en.ts";
@@ -52,6 +52,7 @@ export const en = {
 		name: "Yonder",
 		loading: "Loading…",
 		loadFailed: "Unable to load this page.",
+		sessionUnavailable: "Unable to connect to Yonder.",
 		reload: "Reload page",
 		reloadConfirm: "Reload the page? Unsaved changes may be lost.",
 		retry: "Try again",
@@ -73,34 +74,7 @@ export const en = {
 		confirm: "Confirm",
 	},
 	legal: { version: "Version {{version}}", effectiveDate: "Effective {{date}}" },
-	landing: {
-		...connectDeviceDownloadEn,
-		allDownloads: "All downloads",
-		backHome: "Yonder home",
-		choosePlatform: "Wrong platform? Choose manually",
-		copyLink: "Copy link",
-		copied: "Copied",
-		copyFailed: "Could not copy",
-		downloadFor: "Download for {{platform}}",
-		inApp: "In {{app}}, tap ··· and choose Open in browser.",
-		macRequirement: "Apple silicon",
-		macNote: "If macOS blocks the app, right-click it and choose Open.",
-		unavailable: "Not available",
-		useWeb: "Use web version",
-		version: "Version {{version}}",
-		windowsRequirement: "64-bit Windows 10+",
-		windowsNote: "If SmartScreen appears, choose More info → Run anyway.",
-		platforms: { macos: "macOS", windows: "Windows", android: "Android", ios: "iOS", web: "Web" },
-		apps: {
-			wechat: "WeChat",
-			qq: "QQ",
-			weibo: "Weibo",
-			dingtalk: "DingTalk",
-			alipay: "Alipay",
-			lark: "Lark",
-			feishu: "Feishu",
-		},
-	},
+	landing: landingEn,
 	nav: {
 		settings: "Settings",
 		...detailPaneEn,

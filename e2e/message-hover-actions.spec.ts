@@ -30,6 +30,8 @@ test("Bot reply shortcuts stay beside the last line and share the existing actio
 	const item = log.locator(`[data-message-id="${short.id}"]`);
 	const strip = item.locator("[data-message-quick-actions]");
 	await expect(strip).toHaveCSS("opacity", "0");
+	await expect(strip.getByRole("button")).toHaveCount(0);
+	await expect(item.locator(".message-bubble")).toHaveText(short.body ?? "");
 	await expect(log.locator(`[data-message-id="${own.id}"] [data-message-quick-actions]`)).toHaveCount(0);
 	await expect(log.locator(`[data-message-id="${streaming.id}"] [data-message-quick-actions]`)).toHaveCount(0);
 

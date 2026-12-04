@@ -6,7 +6,7 @@ const refresh = "**/v1/auth/refresh";
 
 test.use({ locale: "zh-CN" });
 
-test("a temporary startup failure keeps the existing cookie for the next load", async ({ context, page, baseURL }) => {
+test("a temporary startup failure lets the user retry with the existing cookie", async ({ context, page, baseURL }) => {
 	let attempts = 0;
 	if (!baseURL) throw new Error("missing browser test origin");
 	await context.addCookies([
@@ -25,11 +25,33 @@ test("a temporary startup failure keeps the existing cookie for the next load", 
 	const refreshing = page.waitForResponse(refresh);
 	await page.goto(signIn);
 	expect((await refreshing).status()).toBe(502);
-	await expect(page.getByRole("status", { name: "loading" })).toBeVisible();
+	await expect(page.getByRole("alert")).toHaveText("暂时连不上 Yonder。");
 	await expect(page.locator("#sign-in-phone")).toHaveCount(0);
-	await page.reload();
+	await page.getByRole("button", { name: "重试", exact: true }).click();
 	await expect(page).toHaveURL(/\/download$/, { timeout: 10000 });
 	expect(attempts).toBe(2);
+});
+
+test("a hung startup request stops blocking the page indefinitely", async ({ page }) => {
+	let release = () => {};
+	const pending = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	await page.clock.install();
+	await page.route(refresh, async (route) => {
+		await pending;
+		await route.abort();
+	});
+	const requested = page.waitForRequest(refresh);
+	try {
+		await page.goto(signIn);
+		await requested;
+		await expect(page.getByRole("status", { name: "loading" })).toBeVisible();
+		await page.clock.fastForward(8_100);
+		await expect(page.getByRole("button", { name: "重试", exact: true })).toBeVisible();
+	} finally {
+		release();
+	}
 });
 
 test("a returning web user enters the app and reads existing cached messages while offline", async ({ page }) => {

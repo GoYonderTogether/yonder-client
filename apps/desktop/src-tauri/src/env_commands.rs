@@ -16,6 +16,7 @@ use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 static RUNNING: AtomicBool = AtomicBool::new(false);
 static ATTEMPTED: AtomicBool = AtomicBool::new(false);
+static DEFER_LARGE_COMPONENTS: AtomicBool = AtomicBool::new(true);
 /// Result of the last full check (self-tests included), applied over the cheap status.
 static LAST_FULL: Mutex<Vec<Report>> = Mutex::new(Vec::new());
 
@@ -58,11 +59,18 @@ fn status_now() -> EnvStatus {
     }
     let busy = RUNNING.load(Ordering::SeqCst) || env_progress::any_active();
     let all_ok = components.iter().all(|c| c.status == "ok");
+    if DEFER_LARGE_COMPONENTS.load(Ordering::SeqCst) {
+        for report in components.iter_mut().filter(|r| r.status == "missing" && env_install::deferred_until_requested(&r.name)) {
+            report.status = "deferred";
+        }
+    }
     let state = if busy || components.iter().any(|c| c.status == "downloading") {
         "preparing"
     } else if all_ok {
         "ready"
-    } else if !ATTEMPTED.load(Ordering::SeqCst) && components.iter().all(|c| matches!(c.status, "ok" | "missing")) {
+    } else if components.iter().all(|c| matches!(c.status, "ok" | "deferred")) {
+        "on_demand"
+    } else if !ATTEMPTED.load(Ordering::SeqCst) && components.iter().all(|c| matches!(c.status, "ok" | "missing" | "deferred")) {
         "preparing"
     } else {
         "needs_repair"
@@ -71,7 +79,7 @@ fn status_now() -> EnvStatus {
 }
 
 enum Job {
-    Ensure,
+    Ensure { defer_large_components: bool },
     Repair(String),
 }
 
@@ -80,13 +88,16 @@ fn start(app: &AppHandle, job: Job) {
     if RUNNING.swap(true, Ordering::SeqCst) {
         return;
     }
+    DEFER_LARGE_COMPONENTS.store(matches!(&job, Job::Ensure { defer_large_components: true }), Ordering::SeqCst);
     let app = app.clone();
     std::thread::spawn(move || {
         if let (Some(layout), Some(platform)) = (Layout::current(), platform_key()) {
             let manifest = Manifest::embedded();
             emit(&app);
             match &job {
-                Job::Ensure => drop(env_install::ensure(&layout, &manifest, platform)),
+                Job::Ensure { defer_large_components } => {
+                    drop(env_install::ensure_components(&layout, &manifest, platform, *defer_large_components));
+                }
                 Job::Repair(name) => drop(env_install::repair(&layout, &manifest, platform, name)),
             }
             let full = env_doctor::full(&layout, &manifest, platform);
@@ -109,9 +120,9 @@ pub async fn env_status(window: WebviewWindow) -> Result<EnvStatus, String> {
 
 /// Idempotent: starts the background fetch and self-check when none is running.
 #[tauri::command]
-pub async fn env_ensure(app: AppHandle, window: WebviewWindow) -> Result<EnvStatus, String> {
+pub async fn env_ensure(app: AppHandle, window: WebviewWindow, defer_large_components: Option<bool>) -> Result<EnvStatus, String> {
     main_only(&window)?;
-    start(&app, Job::Ensure);
+    start(&app, Job::Ensure { defer_large_components: defer_large_components.unwrap_or(false) });
     tauri::async_runtime::spawn_blocking(status_now).await.map_err(|_| "read_failed".to_string())
 }
 

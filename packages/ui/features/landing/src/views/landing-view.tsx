@@ -1,9 +1,10 @@
 import { AmbientField, IconButton, Logo, Menu } from "@yonder/ui-components";
-import { useLocalePreference } from "@yonder/ui-data";
+import type { Locale } from "@yonder/ui-i18n";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Globe } from "lucide-react";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
+import type { LandingStorage } from "../environment.ts";
 import { BotsSection } from "./landing-bots.tsx";
 import { ClosingSection } from "./landing-closing.tsx";
 import { HeroSection } from "./landing-hero.tsx";
@@ -16,9 +17,18 @@ import "./landing.css";
 
 const SECTIONS = ["chores", "control", "bots", "card", "events"] as const;
 
-export function LandingView({ version, iosUrl, appPath }: PublicViewProps & { appPath: string | null }) {
+export function LandingView({
+	version,
+	iosUrl,
+	appPath,
+	storage,
+	setLocale,
+}: PublicViewProps & {
+	appPath: string | null;
+	storage: LandingStorage;
+	setLocale: (locale: Locale) => void;
+}) {
 	const { t } = useTranslation();
-	const { setLocale } = useLocalePreference();
 	const root = useRef<HTMLDivElement>(null);
 	useLandingMotion(root);
 	const language = t("common.language");
@@ -78,7 +88,7 @@ export function LandingView({ version, iosUrl, appPath }: PublicViewProps & { ap
 			</header>
 
 			<main>
-				<HeroSection version={version} iosUrl={iosUrl} appPath={appPath} />
+				<HeroSection version={version} iosUrl={iosUrl} appPath={appPath} storage={storage} />
 				<StorySection />
 
 				<ChoresSection />

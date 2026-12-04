@@ -12,9 +12,7 @@ export function MessageQuickActions({ items }: { items: readonly MessageMenuItem
 			{items.map(({ id, label, icon, run }) => (
 				<button key={id} type="button" aria-label={label} className="message-quick-action" onClick={run}>
 					{icon}
-					<span aria-hidden="true" className="message-quick-action-tip">
-						{label}
-					</span>
+					<span aria-hidden="true" data-label={label} className="message-quick-action-tip" />
 				</button>
 			))}
 		</div>

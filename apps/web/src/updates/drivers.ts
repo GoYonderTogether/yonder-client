@@ -12,13 +12,30 @@ export function updatePlatform(): UpdatePlatform | null {
 	return /Macintosh|Mac OS X|Windows/i.test(ua) ? "desktop" : null;
 }
 
-type ReadOffer = () => Promise<UpdateOffer | null>;
+type ReadOffer = (signal?: AbortSignal) => Promise<UpdateOffer | null>;
+
+async function checkOffer(readOffer: ReadOffer): Promise<UpdateOffer | null> {
+	const controller = new AbortController();
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const timeout = new Promise<never>((_, reject) => {
+		timer = setTimeout(() => {
+			controller.abort();
+			reject(new Error("Update offer check timed out"));
+		}, 12_000);
+	});
+	try {
+		// The request may be waiting for a shared session refresh, which is not cancelled by its signal.
+		return await Promise.race([readOffer(controller.signal), timeout]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
 
 export function updateDriver(platform: UpdatePlatform, readOffer?: ReadOffer): UpdateDriver {
 	return {
 		platform,
 		async check() {
-			const offer = readOffer ? await readOffer() : null;
+			const offer = readOffer ? await checkOffer(readOffer) : null;
 			if (readOffer && !offer?.manifest) return null;
 			const candidate = await (platform === "desktop" ? checkDesktop(offer) : checkAndroid(offer));
 			if (!candidate || !offer || !readOffer) return candidate;
@@ -29,7 +46,7 @@ export function updateDriver(platform: UpdatePlatform, readOffer?: ReadOffer): U
 			return {
 				...candidate,
 				async install(isCurrent) {
-					if ((await readOffer())?.id !== offer.id) throw new Error("Update is no longer available");
+					if ((await checkOffer(readOffer))?.id !== offer.id) throw new Error("Update is no longer available");
 					await candidate.install?.(isCurrent);
 				},
 			};

@@ -40,6 +40,59 @@ fn ensure_installs_everything_and_records_it() {
 }
 
 #[test]
+fn sign_in_defers_large_components_until_requested() {
+    let mut fx = fixture("defer");
+    fx.manifest.components[3].name = "playwright".into();
+    fx.manifest.components[4].name = "libreoffice".into();
+    let results = ensure_components(&fx.layout, &fx.manifest, fx.platform, true);
+    assert_eq!(results.len(), 3);
+    assert!(results.iter().all(|(_, result)| result.is_ok()));
+    assert!(!fx.server.hits.lock().unwrap().contains_key("/browser.zip"));
+    assert!(!EnvJson::read(&fx.layout).components.contains_key("libreoffice"));
+
+    let results = ensure_all(&fx);
+    assert!(results.iter().any(|(name, result)| name == "playwright" && result.is_ok()));
+    assert_eq!(fx.server.hits.lock().unwrap()["/browser.zip"], 1);
+
+    fx.manifest.components[3].version = "10".into();
+    let results = ensure_components(&fx.layout, &fx.manifest, fx.platform, true);
+    assert!(results.iter().any(|(name, result)| name == "playwright" && result.is_ok()));
+    assert_eq!(EnvJson::read(&fx.layout).components["playwright"].version, "10");
+    assert_eq!(fx.server.hits.lock().unwrap()["/browser.zip"], 1);
+}
+
+#[test]
+fn cache_cleanup_keeps_referenced_and_recent_archives_and_partial_downloads() {
+    use std::fs::FileTimes;
+    use std::time::SystemTime;
+
+    let fx = fixture("prune");
+    ensure_all(&fx);
+    let current_hash = EnvJson::read(&fx.layout).components["prune-node"].artifacts[0].sha256.clone();
+    let retained_hash = "a".repeat(64);
+    let old_hash = "b".repeat(64);
+    let recent_hash = "c".repeat(64);
+    let partial = format!("{}.part", "d".repeat(64));
+    let mut env = EnvJson::read(&fx.layout);
+    env.components.get_mut("prune-node").unwrap().artifacts[0].sha256 = retained_hash.clone();
+    env.write(&fx.layout).unwrap();
+    let cache = fx.layout.downloads();
+    let old_time = SystemTime::now() - Duration::from_secs(31 * 24 * 60 * 60);
+    for name in [&current_hash, &retained_hash, &old_hash, &partial] {
+        let file = OpenOptions::new().create(true).truncate(false).write(true).open(cache.join(name)).unwrap();
+        file.set_times(FileTimes::new().set_modified(old_time)).unwrap();
+    }
+    fs::write(cache.join(&recent_hash), b"recent").unwrap();
+
+    ensure_all(&fx);
+    assert!(!cache.join(old_hash).exists());
+    for name in [current_hash, retained_hash, recent_hash, partial] {
+        assert!(cache.join(name).is_file());
+    }
+    assert!(fx.layout.component_dir("prune-node", "1").join("bin/node").is_file());
+}
+
+#[test]
 fn a_component_with_an_unverified_source_is_refused_before_any_request() {
     let fx = fixture("nohash");
     let big = fx.manifest.component("nohash-big").unwrap();

@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { updateDriver } from "./drivers.ts";
+import { createUpdater } from "./state.ts";
 
 vi.mock("@tauri-apps/api/core", () => ({
 	invoke: vi.fn(),
@@ -91,3 +92,36 @@ test.each(["stable", "beta"] as const)(
 		expect(invoke).not.toHaveBeenCalledWith("plugin:android-update|install", expect.anything());
 	},
 );
+
+test("a stalled offer recheck leaves the staged installer available for another attempt", async () => {
+	const { invoke } = await import("@tauri-apps/api/core");
+	vi.mocked(invoke)
+		.mockClear()
+		.mockImplementation(async (command) =>
+			command === "plugin:android-update|versionCode" ? ({ versionCode: 26111501 } as never) : (undefined as never),
+		);
+	const manifest = {
+		version: "0.3.26111502",
+		versionCode: 26111502,
+		url: "https://dl.zethai.cn/android/yonder-0.3.26111502.apk",
+		sha256: "b".repeat(64),
+	};
+	const offer = { id: "beta", channel: "beta", platform: "android", version: manifest.version, manifest } as const;
+	const readOffer = vi.fn<(signal?: AbortSignal) => Promise<typeof offer>>().mockResolvedValue(offer);
+	const updater = createUpdater(updateDriver("android", readOffer));
+	expect(await updater.prepare(offer.version)).toBe(true);
+	readOffer.mockImplementationOnce(() => new Promise(() => {}));
+	vi.useFakeTimers();
+	try {
+		const installing = updater.install();
+		await vi.advanceTimersByTimeAsync(12_000);
+		expect(await installing).toBe(false);
+		expect(readOffer.mock.calls[1]?.[0]?.aborted).toBe(true);
+		expect(updater.getSnapshot()).toMatchObject({ status: "error", error: "install", version: offer.version });
+		expect(invoke).not.toHaveBeenCalledWith("plugin:android-update|install", expect.anything());
+		expect(await updater.install()).toBe(true);
+		expect(invoke).toHaveBeenCalledWith("plugin:android-update|install", { sha256: manifest.sha256 });
+	} finally {
+		vi.useRealTimers();
+	}
+});

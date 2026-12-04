@@ -18,7 +18,7 @@ import {
 } from "react-router";
 import { defaultMessagePath } from "../lib/default-message-path.ts";
 import { isTauri } from "../lib/keychain.ts";
-import { Splash } from "../pages/splash.tsx";
+import { SessionPending, Splash } from "../pages/splash.tsx";
 import { BETA_PATH, browserBeta } from "../updates/channel-path.ts";
 import { ChunkBoundary } from "./chunk-boundary.tsx";
 import { preloadFrameView } from "./lazy-tabs.ts";
@@ -175,7 +175,8 @@ export function AppRoutes() {
 
 function SignInRoute() {
 	const booting = useSessionStore((state) => state.booting);
-	return booting ? <Splash /> : <SignInAfterRestore />;
+	const status = useSessionStore((state) => state.status);
+	return booting || status === "unknown" ? <SessionPending booting={booting} /> : <SignInAfterRestore />;
 }
 
 function SignInAfterRestore() {
@@ -198,7 +199,7 @@ function RequireSession({ children }: { children: React.ReactNode }) {
 	const booting = useSessionStore((state) => state.booting);
 	const location = useLocation();
 
-	if (booting || status === "unknown") return <Splash />;
+	if (booting || status === "unknown") return <SessionPending booting={booting} />;
 	if (status === "signed-out") {
 		// A stale `?me=1` from the old overlay is not a destination; the page underneath is.
 		const search = new URLSearchParams(location.search);

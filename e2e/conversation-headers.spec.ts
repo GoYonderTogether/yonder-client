@@ -97,7 +97,11 @@ for (const viewport of ["desktop", "phone"] as const) {
 					},
 				}),
 			);
+			const routeData = ["/v1/conversations", "/v1/contacts"].map((path) =>
+				page.waitForResponse((response) => new URL(response.url()).pathname === path && response.ok()),
+			);
 			await page.goto(`/messages/${secondary.id}`);
+			await Promise.all(routeData);
 			const detail = page.locator('[data-page-layer="detail"]');
 			const header = detail.locator("[data-frame-header]");
 			await expect(header.locator("[data-chat-agent-avatar] [data-avatar-fallback]")).toBeVisible();
@@ -133,7 +137,9 @@ for (const viewport of ["desktop", "phone"] as const) {
 			}
 			await expect(detail.getByRole("log")).toBeVisible();
 			await page.screenshot({ path: info.outputPath(`${viewport}-secondary-bot.png`), animations: "disabled" });
-			const statusPanel = page.getByRole(phone ? "dialog" : "tabpanel", { name: "Bot 状态", exact: true });
+			const statusPanel = phone
+				? page.getByRole("dialog", { name: "Bot 状态", exact: true })
+				: page.locator('[data-detail-dock]:not([aria-hidden="true"]) [data-detail-tab-panel]:visible');
 			const ownProfile = statusPanel.getByRole("button", { name: "Bot 设置", exact: true });
 			const secondaryHandle = ownProfile.getByText(`@${secondaryBot.handle}`, { exact: true });
 			const mainHandle = ownProfile.getByText(`@${accountBot.handle}`, { exact: true });
@@ -172,12 +178,14 @@ for (const viewport of ["desktop", "phone"] as const) {
 				const list = page.getByRole("list", { name: "消息", exact: true });
 				const mainChat = list.getByRole("button", { name: accountBot.displayName });
 				const secondaryChat = list.getByRole("button", { name: secondaryBot.displayName });
-				await expect(dock.getByRole("tab", { name: "Bot 状态" })).toHaveAttribute("aria-selected", "true");
+				await expect(statusPanel.getByRole("region", { name: "Bot 状态", exact: true })).toBeVisible();
+				await expect(dock.getByRole("tablist")).toHaveCount(0);
 				await mainChat.click();
 				await expect(mainHandle).toBeVisible();
-				await expect(dock.getByRole("tab")).toHaveCount(1);
+				await expect(statusPanel).toHaveCount(1);
 				await more.click();
 				await expect(statusPanel).not.toBeVisible();
+				await expect(dock).toHaveAttribute("aria-hidden", "true");
 				await expect(more).toHaveText("");
 				await expect(header.getByRole("button", { name: "展开详情", exact: true })).toHaveCount(0);
 				await more.click();
@@ -186,7 +194,7 @@ for (const viewport of ["desktop", "phone"] as const) {
 				await expect(secondaryHandle).toBeVisible();
 				await page.reload();
 				await expect(secondaryHandle).toBeVisible();
-				await expect(dock.getByRole("tab")).toHaveCount(1);
+				await expect(statusPanel).toHaveCount(1);
 				await page.screenshot({ path: info.outputPath("desktop-secondary-bot-restored.png"), animations: "disabled" });
 				await ownProfile.click();
 				await expect(statusPanel.getByRole("button", { name: /^基本资料/ })).toBeVisible();
@@ -392,8 +400,10 @@ test("desktop main Bot opens on the latest messages under its floating heading",
 		.toBe(true);
 	await page.screenshot({ path: info.outputPath("desktop-primary-scrolled.png"), animations: "disabled" });
 	const dock = page.locator("[data-detail-dock]");
-	const statusPanel = dock.getByRole("tabpanel", { name: "Bot 状态", exact: true });
-	const collapse = dock.getByRole("button", { name: "收起详情", exact: true });
+	const statusPanel = dock.getByRole("region", { name: "Bot 状态", exact: true });
+	const close = dock
+		.locator("[data-detail-pane] > [data-shell-topbar]")
+		.getByRole("button", { name: "关闭", exact: true });
 	const handle = statusPanel.getByText(`@${accountBot.handle}`, { exact: true });
 	await more.click();
 	await expect(handle).toBeVisible();
@@ -405,7 +415,7 @@ test("desktop main Bot opens on the latest messages under its floating heading",
 	await expect(handle).toBeVisible();
 	await expect(more).toHaveAttribute("aria-expanded", "true");
 	await page.screenshot({ path: info.outputPath("desktop-primary-bot-status.png"), animations: "disabled" });
-	await collapse.click();
+	await close.click();
 	await expect(dock).toHaveAttribute("aria-hidden", "true");
 	await expect(more).toBeFocused();
 	await more.press("Enter");

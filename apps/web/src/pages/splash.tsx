@@ -13,3 +13,19 @@ export function Splash() {
 		</div>
 	);
 }
+
+import { Button } from "@yonder/ui-components";
+import { useTranslation } from "react-i18next";
+
+export function SessionPending({ booting }: { booting: boolean }) {
+	const { t } = useTranslation();
+	if (booting) return <Splash />;
+	return (
+		<div className="flex min-h-dvh flex-col items-center justify-center gap-[var(--spacing-3)] bg-[var(--color-bg-base)]">
+			<p role="alert">{t("app.sessionUnavailable")}</p>
+			<Button variant="secondary" onClick={() => window.location.reload()}>
+				{t("app.retry")}
+			</Button>
+		</div>
+	);
+}

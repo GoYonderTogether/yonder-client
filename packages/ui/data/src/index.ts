@@ -13,6 +13,7 @@ export { ApiError, NetworkError } from "@yonder/api-client";
 export type { SessionState, SessionStatus } from "./auth/session-store.ts";
 export { useSessionStore } from "./auth/session-store.ts";
 export { createMemoryTokenStore } from "./auth/token-store.ts";
+export { createWebSessionProbe } from "./auth/web-session.ts";
 export {
 	useBot,
 	useChangeHandle,

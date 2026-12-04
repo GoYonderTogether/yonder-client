@@ -9,13 +9,50 @@
 use crate::env_archive;
 use crate::env_doctor::log_line;
 use crate::env_download;
-use crate::env_manifest::{Component, Manifest};
+use crate::env_manifest::{is_sha256, Component, Manifest};
 use crate::env_paths::Layout;
 use crate::env_progress;
 use crate::env_scripts;
 use crate::env_shims;
 use crate::env_store::{now_iso, EnvJson, Installed, InstalledArtifact};
-use std::fs;
+use std::collections::HashSet;
+use std::fs::{self, File, OpenOptions};
+use std::time::Duration;
+
+fn lock_installation(layout: &Layout) -> Result<File, String> {
+    fs::create_dir_all(&layout.root).map_err(|e| format!("create runtime: {e}"))?;
+    let lock = OpenOptions::new().read(true).write(true).create(true).truncate(false)
+        .open(layout.root.join("install.lock")).map_err(|e| format!("open install lock: {e}"))?;
+    lock.lock().map_err(|e| format!("lock installation: {e}"))?;
+    Ok(lock)
+}
+
+/// Called under the install lock. Keep every current or installed archive, and give older
+/// releases a grace period during upgrades. Partial downloads are owned by the downloader.
+fn prune_download_cache(layout: &Layout, manifest: &Manifest, platform: &str) {
+    const GRACE_PERIOD: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+    let installed = EnvJson::read(layout);
+    let retained: HashSet<&str> = manifest.components.iter()
+        .filter_map(|component| component.entry(platform))
+        .flat_map(|entry| &entry.artifacts)
+        .flat_map(|artifact| &artifact.sources)
+        .filter_map(|source| source.sha256.as_deref())
+        .chain(installed.components.values().flat_map(|component| &component.artifacts).map(|artifact| artifact.sha256.as_str()))
+        .collect();
+    let Ok(entries) = fs::read_dir(layout.downloads()) else { return };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(hash) = name.to_str().filter(|name| is_sha256(name)) else { continue };
+        if retained.contains(hash) || !entry.file_type().is_ok_and(|value| value.is_file()) {
+            continue;
+        }
+        if entry.metadata().and_then(|metadata| metadata.modified()).ok()
+            .and_then(|modified| modified.elapsed().ok()).is_some_and(|age| age >= GRACE_PERIOD)
+        {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
 
 pub fn install_component(layout: &Layout, manifest: &Manifest, component: &Component, platform: &str, fresh: bool) -> Result<(), String> {
     let result = install_inner(layout, manifest, component, platform, fresh);
@@ -139,13 +176,29 @@ pub fn forget(layout: &Layout, component: &Component) -> Result<(), String> {
 
 /// Install what is missing or outdated, in manifest order. A failure does not stop the others.
 pub fn ensure(layout: &Layout, manifest: &Manifest, platform: &str) -> Vec<(String, Result<(), String>)> {
+    ensure_components(layout, manifest, platform, false)
+}
+
+pub fn deferred_until_requested(name: &str) -> bool {
+    matches!(name, "libreoffice" | "playwright")
+}
+
+pub fn ensure_components(layout: &Layout, manifest: &Manifest, platform: &str, defer_large_components: bool) -> Vec<(String, Result<(), String>)> {
+    let _lock = match lock_installation(layout) {
+        Ok(lock) => lock,
+        Err(error) => return vec![("runtime".into(), Err(error))],
+    };
     let env = EnvJson::read(layout);
     let mut results = Vec::new();
     for component in &manifest.components {
         if component.entry(platform).is_none() {
             continue;
         }
-        let current = env.components.get(&component.name).is_some_and(|i| i.version == component.version);
+        let installed = env.components.get(&component.name);
+        if defer_large_components && installed.is_none() && deferred_until_requested(&component.name) {
+            continue;
+        }
+        let current = installed.is_some_and(|i| i.version == component.version);
         let present = component.origin == "bundled" || layout.component_dir(&component.name, &component.version).is_dir();
         if component.origin != "bundled" && current && present {
             continue;
@@ -153,11 +206,16 @@ pub fn ensure(layout: &Layout, manifest: &Manifest, platform: &str) -> Vec<(Stri
         results.push((component.name.clone(), install_component(layout, manifest, component, platform, false)));
     }
     let _ = refresh_shims(layout, manifest, platform);
+    prune_download_cache(layout, manifest, platform);
     results
 }
 
 /// Reinstall `name` (or every component with `all`) from the manifest, re-downloading.
 pub fn repair(layout: &Layout, manifest: &Manifest, platform: &str, name: &str) -> Vec<(String, Result<(), String>)> {
+    let _lock = match lock_installation(layout) {
+        Ok(lock) => lock,
+        Err(error) => return vec![(name.into(), Err(error))],
+    };
     let mut results = Vec::new();
     let wanted: Vec<&Component> = manifest
         .components
@@ -173,6 +231,7 @@ pub fn repair(layout: &Layout, manifest: &Manifest, platform: &str, name: &str) 
         results.push((component.name.clone(), outcome));
     }
     let _ = refresh_shims(layout, manifest, platform);
+    prune_download_cache(layout, manifest, platform);
     results
 }
 

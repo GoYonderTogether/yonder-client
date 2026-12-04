@@ -17,6 +17,14 @@ const androidApk = "https://dl.zethai.cn/android/yonder-android.apk";
 
 test.use({ locale: "en-US" });
 
+test("home renders its headline and navigation before any app scripts load", async ({ page }) => {
+	await page.route("**/assets/*.js", (route) => route.abort());
+	await page.goto("/");
+	await expect(page.getByRole("heading", { name: "Leave the chores to Yonder" })).toBeVisible();
+	await expect(page.getByRole("link", { name: "Use web version" })).toHaveAttribute("href", "/messages");
+	await expect(page.getByRole("link", { name: "Download" })).toHaveAttribute("href", "/download");
+});
+
 test("the filing appears in both languages on the filed host only", async ({ page, baseURL }, info) => {
 	await page.route(/^https:\/\/(yonderbot\.net|yonder\.zethai\.cn)\//, async (route) => {
 		const { pathname, search } = new URL(route.request().url());

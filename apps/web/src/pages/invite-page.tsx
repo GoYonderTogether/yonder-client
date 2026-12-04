@@ -1,6 +1,7 @@
 import { saveInvite, useData, useSessionStore } from "@yonder/ui-data";
 import { useEffect } from "react";
 import { useNavigate, useParams } from "react-router";
+import { SessionPending } from "./splash.tsx";
 
 /** Continue through the common identity and invitation flow, with the linked code prefilled. */
 export function InvitePage() {
@@ -20,5 +21,5 @@ export function InvitePage() {
 		}
 	}, [booting, code, navigate, status, storage]);
 
-	return null;
+	return status === "unknown" ? <SessionPending booting={booting} /> : null;
 }

@@ -10,6 +10,35 @@ export const connectDeviceDownloadEn = {
 	supportsConnector: "Supports connectors",
 };
 
+export const landingEn = {
+	...connectDeviceDownloadEn,
+	allDownloads: "All downloads",
+	backHome: "Yonder home",
+	choosePlatform: "Wrong platform? Choose manually",
+	copyLink: "Copy link",
+	copied: "Copied",
+	copyFailed: "Could not copy",
+	downloadFor: "Download for {{platform}}",
+	inApp: "In {{app}}, tap ··· and choose Open in browser.",
+	macRequirement: "Apple silicon",
+	macNote: "If macOS blocks the app, right-click it and choose Open.",
+	unavailable: "Not available",
+	useWeb: "Use web version",
+	version: "Version {{version}}",
+	windowsRequirement: "64-bit Windows 10+",
+	windowsNote: "If SmartScreen appears, choose More info → Run anyway.",
+	platforms: { macos: "macOS", windows: "Windows", android: "Android", ios: "iOS", web: "Web" },
+	apps: {
+		wechat: "WeChat",
+		qq: "QQ",
+		weibo: "Weibo",
+		dingtalk: "DingTalk",
+		alipay: "Alipay",
+		lark: "Lark",
+		feishu: "Feishu",
+	},
+};
+
 /** Landing page copy. People, conversations and figures on the page are illustrative scenes; the footer says so. */
 export const landingPageEn = {
 	openApp: "Open app",

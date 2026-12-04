@@ -99,13 +99,14 @@ test("the name, avatar and Bot tag open the profile or Bot status", async ({ pag
 	await expect(botRun.locator("[data-message-avatar-button] [data-bot-label]")).toBeVisible();
 	await botRun.locator("[data-bot-label]").click();
 	const status = desktopProfile(page);
-	const statusTab = status.getByRole("tab", { name: "Bot 状态", exact: true });
-	await expect(statusTab).toHaveAttribute("aria-selected", "true");
-	await status.getByRole("button", { name: "关闭全部", exact: true }).click();
+	const statusPage = status.getByRole("region", { name: "Bot 状态", exact: true });
+	await expect(statusPage).toBeVisible();
+	await status.locator(":scope > [data-shell-topbar]").getByRole("button", { name: "关闭", exact: true }).click();
+	await expect(statusPage).toBeHidden();
 	await botRun.locator("[data-message-sender-avatar]").click({ button: "right" });
 	await messageMenu(page).getByRole("menuitem", { name: "查看资料" }).click();
-	await expect(statusTab).toHaveAttribute("aria-selected", "true");
-	await status.getByRole("button", { name: "Bot 设置", exact: true }).click();
+	await expect(statusPage).toBeVisible();
+	await statusPage.getByRole("button", { name: "Bot 设置", exact: true }).click();
 	await expect(status.getByRole("button", { name: /^基本资料/ })).toBeVisible();
 });
 

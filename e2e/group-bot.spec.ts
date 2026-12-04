@@ -21,7 +21,7 @@ test("group owner changes the payer and a selected Bot is sent as a mention", as
 	await page.goto(`/messages/${group.id}`);
 	await page.getByRole("button", { name: "聊天设置" }).click();
 	const detail = page.locator("[data-detail-pane]");
-	const groupInfo = detail.getByRole("tabpanel", { name: "群聊验收" });
+	const groupInfo = detail.getByRole("region", { name: "群聊验收", exact: true });
 	const payer = page.getByRole("combobox", { name: "Bot 回复由谁付费" });
 	await expect(payer).toHaveCount(0);
 	await groupInfo.getByRole("button", { name: "Bot 设置" }).click();

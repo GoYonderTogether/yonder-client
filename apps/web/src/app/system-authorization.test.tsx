@@ -195,6 +195,7 @@ test("the environment row shows progress while preparing and follows env-changed
 		components: [
 			{ name: "python", status: "ok" },
 			{ name: "node", status: "downloading", progress: 0.5 },
+			{ name: "libreoffice", status: "deferred" },
 		],
 	};
 	const dialog = await open(device("windows"));
@@ -208,6 +209,17 @@ test("the environment row shows progress while preparing and follows env-changed
 test("preparing without any measured progress shows no percent", async () => {
 	envSetup.current = { state: "preparing", components: [{ name: "node", status: "missing" }] };
 	const dialog = await open(device("windows"));
+	expect(await within(dialog).findByText("准备中")).toBeVisible();
+});
+
+test("optional components can be installed without repairing the core environment", async () => {
+	envSetup.current = { state: "on_demand", components: [{ name: "libreoffice", status: "deferred" }] };
+	const dialog = await open(device("windows"));
+	expect(await within(dialog).findByText("其他组件可按需安装")).toBeVisible();
+	envSetup.ensure.mockResolvedValueOnce({ state: "preparing", components: [] });
+	fireEvent.click(within(dialog).getByRole("button", { name: "安装组件" }));
+	await waitFor(() => expect(envSetup.ensure).toHaveBeenCalledExactlyOnceWith());
+	expect(envSetup.repair).not.toHaveBeenCalled();
 	expect(await within(dialog).findByText("准备中")).toBeVisible();
 });
 

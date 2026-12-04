@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { DEFAULT_LOCALE, isLocale, LOCALES, resolveLocale } from "./i18n.ts";
+import { DEFAULT_LOCALE, isLocale, LOCALES, resolveLocale } from "./locale.ts";
 import { en } from "./locales/en.ts";
 import { zhCN } from "./locales/zh-CN.ts";
 

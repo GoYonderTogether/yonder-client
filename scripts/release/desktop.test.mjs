@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { APK_OBJECT, buildManifest, LATEST_OBJECT, sha256, versionedApkPath } from "./android.mjs";
 import { buildDesktopManifest, uploadDesktopRelease, verifyUpdaterSignature } from "./desktop.mjs";
 import { promoteNative } from "./promote-native.mjs";
 import { updaterConfig } from "./tauri-updater-config.mjs";
@@ -119,6 +120,79 @@ test("stable promotion cannot write anything when the exact tested build is miss
 		}),
 		/候选产物尚未核验/,
 	);
+});
+
+test("stable promotion waits for the exact new Android alias before touching any manifest", async () => {
+	const desktop = Buffer.from("desktop");
+	const { pubkey, signature } = signedArtifact(desktop);
+	const android = Buffer.from("new android");
+	const previous = Buffer.from("old android");
+	const wrong = Buffer.from("bad android");
+	const manifests = new Map([
+		[
+			`beta/desktop/${version}/darwin.json`,
+			buildDesktopManifest({ version, target: "darwin-aarch64", artifactName: "Yonder.app.tar.gz", signature }),
+		],
+		[
+			`beta/desktop/${version}/windows.json`,
+			buildDesktopManifest({
+				version,
+				target: "windows-x86_64",
+				artifactName: `Yonder_${version}_x64-setup.exe`,
+				signature,
+			}),
+		],
+		[`beta/android/${version}/latest.json`, buildManifest({ version, versionCode: 26111502, apk: android })],
+		[
+			LATEST_OBJECT,
+			{ version: "0.3.26111501", versionCode: 26111501, size: previous.length, sha256: sha256(previous) },
+		],
+	]);
+	for (const scenario of [
+		{ versioned: android, aliases: [previous, previous, android], waits: [2_000, 8_000], succeeds: true },
+		{
+			versioned: android,
+			aliases: [previous, previous, previous, previous],
+			waits: [2_000, 8_000, 20_000],
+			succeeds: false,
+		},
+		{ versioned: android, aliases: [wrong], waits: [], succeeds: false },
+		{ versioned: wrong, aliases: [], waits: [], succeeds: false },
+	]) {
+		const writes = [];
+		const waits = [];
+		let aliasReads = 0;
+		const promotion = promoteNative({
+			version,
+			pubkey,
+			sleepImpl: async (ms) => waits.push(ms),
+			transport: {
+				getObject: async ({ key }) => (manifests.has(key) ? Buffer.from(JSON.stringify(manifests.get(key))) : null),
+				getPublicReleaseObject: async (key) => {
+					if (key === versionedApkPath(version)) return scenario.versioned;
+					if (key !== APK_OBJECT) return desktop;
+					assert.deepEqual(writes, [APK_OBJECT]);
+					return scenario.aliases[aliasReads++];
+				},
+				putObject: async ({ key, copyFrom }) => {
+					if (key === APK_OBJECT) assert.equal(copyFrom, versionedApkPath(version));
+					writes.push(key);
+				},
+			},
+		});
+		if (scenario.succeeds) await promotion;
+		else await assert.rejects(promotion, /候选 APK 与清单不一致/);
+		assert.equal(aliasReads, scenario.aliases.length);
+		assert.deepEqual(waits, scenario.waits);
+		assert.deepEqual(
+			writes,
+			scenario.succeeds
+				? [APK_OBJECT, "desktop/darwin.json", "desktop/windows.json", LATEST_OBJECT]
+				: scenario.aliases.length
+					? [APK_OBJECT]
+					: [],
+		);
+	}
 });
 
 test("publishing validates signature, rejects rollback, and uploads artifact before manifest", async (t) => {

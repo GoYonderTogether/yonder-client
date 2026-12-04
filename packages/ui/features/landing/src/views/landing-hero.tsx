@@ -2,6 +2,7 @@ import { Avatar } from "@yonder/ui-components";
 import { ArrowUp, CalendarDays, Check, Clock, LoaderCircle, MapPin, Paperclip, TrainFront } from "lucide-react";
 import { type CSSProperties, type RefObject, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import type { LandingStorage } from "../environment.ts";
 import { DownloadControls } from "./landing-download.tsx";
 import type { PublicViewProps } from "./public-layout.tsx";
 import { useScrollProgress } from "./use-landing-motion.ts";
@@ -45,7 +46,12 @@ function useTagTargets(stage: RefObject<HTMLDivElement | null>) {
 }
 
 /** The opening: the promise, the actions, then the chat pinned while it finishes one chore. */
-export function HeroSection({ version, iosUrl, appPath }: PublicViewProps & { appPath: string | null }) {
+export function HeroSection({
+	version,
+	iosUrl,
+	appPath,
+	storage,
+}: PublicViewProps & { appPath: string | null; storage: LandingStorage }) {
 	const { t } = useTranslation();
 	const track = useRef<HTMLElement>(null);
 	const stage = useRef<HTMLDivElement>(null);
@@ -57,7 +63,7 @@ export function HeroSection({ version, iosUrl, appPath }: PublicViewProps & { ap
 			<section className="lp-container lp-hero" aria-labelledby="lp-hero-title">
 				<h1 id="lp-hero-title">{t("landingPage.hero.title")}</h1>
 				<p className="lp-hero-lead">{t("landingPage.hero.lead")}</p>
-				<DownloadControls version={version} iosUrl={iosUrl} appPath={appPath} />
+				<DownloadControls version={version} iosUrl={iosUrl} appPath={appPath} storage={storage} />
 			</section>
 
 			<section ref={track} className="lp-demo lp-scrub" aria-label={t("landingPage.hero.demo")}>

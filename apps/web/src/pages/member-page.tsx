@@ -7,7 +7,7 @@ import { useLocation, useNavigate } from "react-router";
 import { cardInviteCode } from "../lib/card-link.ts";
 import { isMacDesktopShell } from "../lib/platform.ts";
 import { MemberCardView, PublicMemberCard } from "./member-card.tsx";
-import { Splash } from "./splash.tsx";
+import { SessionPending } from "./splash.tsx";
 
 /**
  * `/@对外号`: the same card in two shells (17 3.7). Signed out it is a centred public column with
@@ -29,7 +29,7 @@ export function MemberCardPage({ handle }: { handle: string }) {
 		if (code && !booting && status === "signed-out") saveInvite(storage, code);
 	}, [booting, code, status, storage]);
 
-	if (booting || status === "unknown") return <Splash />;
+	if (booting || status === "unknown") return <SessionPending booting={booting} />;
 	const signedIn = status === "signed-in";
 	const home = () => navigate(signedIn ? "/messages" : "/", { replace: true });
 	const back = () => {

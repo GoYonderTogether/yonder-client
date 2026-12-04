@@ -12,7 +12,7 @@ const isComputerControl = (item: ConnectorInstance, deviceId: string) =>
 
 /**
  * What the desktop app sets up by itself once the account is signed in on this device: the
- * runtime environment starts preparing (`env_ensure`), and the device gets its `computer-control`
+ * core runtime starts preparing (`env_ensure`), and the device gets its `computer-control`
  * connection with file tools and the terminal, authorized locally. Installing the desktop app is
  * the owner's decision to have them; the "系统授权与环境" form tells them what the terminal allows.
  *
@@ -34,7 +34,7 @@ export function DeviceSetupRuntime() {
 	useEffect(() => {
 		if (!context || !envSupported()) return;
 		// A browser or a build without the commands has nothing to prepare; that is not an error.
-		void envEnsure().catch(() => {});
+		void envEnsure({ deferLargeComponents: true }).catch(() => {});
 	}, [context]);
 
 	useEffect(() => {

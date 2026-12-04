@@ -4,6 +4,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { type ReactNode, StrictMode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { useSessionStore } from "../auth/session-store.ts";
+import { WEB_SESSION_EXPIRY } from "../auth/web-session.ts";
 import { createMemoryStorage } from "../storage/index.ts";
 import { CACHE_STORAGE_KEY, CACHE_VERSION, createQueryClient } from "./client.ts";
 import { keys } from "./keys.ts";
@@ -68,7 +69,8 @@ test("a shell sign-in keeps both tokens while removing the previous account's ca
 test("a legacy web profile can open offline until the server confirms that its session ended", async () => {
 	const storage = createMemoryStorage();
 	const cached = createQueryClient();
-	cached.setQueryData(keys.me(), { member: { id: "returning-user" } });
+	const profile = { member: { id: "returning-user" } };
+	cached.setQueryData(keys.me(), profile);
 	storage.set(
 		CACHE_STORAGE_KEY,
 		JSON.stringify({ buster: CACHE_VERSION, timestamp: Date.now(), clientState: dehydrate(cached) }),
@@ -86,15 +88,27 @@ test("a legacy web profile can open offline until the server confirms that its s
 	await waitFor(() => expect(fetch).toHaveBeenCalledOnce());
 	expect(useSessionStore.getState()).toMatchObject({ status: "signed-in", booting: false });
 	expect(offline.result.current.client.accessToken).toBeNull();
+	expect(Number(storage.get(WEB_SESSION_EXPIRY))).toBeGreaterThan(Date.now());
 	offline.unmount();
 
 	fetch.mockResolvedValueOnce(new Response("{}", { status: 401 }));
 	const confirmed = renderHook(() => useData(), { wrapper });
 	await waitFor(() => expect(useSessionStore.getState().status).toBe("signed-out"));
+	expect(storage.get(WEB_SESSION_EXPIRY)).toBe("0");
 	confirmed.unmount();
 
-	const reopened = renderHook(() => useData(), { wrapper });
+	const reopened = renderHook(() => ({ ...useData(), query: useDataQueryClient() }), { wrapper });
+	await waitFor(() => expect(useSessionStore.getState()).toMatchObject({ status: "unknown", booting: false }));
 	await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
-	expect(useSessionStore.getState()).toMatchObject({ status: "unknown", booting: true });
+	expect(reopened.result.current.client.accessToken).toBeNull();
+	expect(reopened.result.current.query.getQueryData(keys.me())).toEqual(profile);
+	expect(storage.get(WEB_SESSION_EXPIRY)).toBe("0");
 	reopened.unmount();
+
+	fetch.mockResolvedValueOnce(new Response(JSON.stringify({ accessToken: "restored-access" })));
+	const retried = renderHook(() => useData(), { wrapper });
+	await waitFor(() => expect(useSessionStore.getState()).toMatchObject({ status: "signed-in", booting: false }));
+	expect(fetch).toHaveBeenCalledTimes(4);
+	expect(retried.result.current.client.accessToken).toBe("restored-access");
+	retried.unmount();
 });

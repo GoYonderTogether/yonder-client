@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { APK_OBJECT, androidVersionCode, LATEST_OBJECT, sha256, versionedApkPath } from "./android.mjs";
 import { verifyUpdaterSignature } from "./desktop.mjs";
@@ -10,6 +11,7 @@ export async function promoteNative({
 	credentials,
 	pubkey,
 	transport = { getObject, getPublicReleaseObject, putObject },
+	sleepImpl = sleep,
 }) {
 	if (!parseVersion(version)) throw new Error("需要一个有效的候选版本");
 	const apkPath = versionedApkPath(version);
@@ -27,8 +29,8 @@ export async function promoteNative({
 			if (!body) throw new Error(`候选产物尚未核验：${source}`);
 			const manifest = JSON.parse(body.toString("utf8"));
 			if (manifest.version !== version) throw new Error(`候选清单版本不符：${source}`);
+			const live = existing ? JSON.parse(existing.toString("utf8")) : null;
 			if (existing) {
-				const live = JSON.parse(existing.toString("utf8"));
 				const relative = compareVersions(version, live.version);
 				if (relative < 0 || (relative === 0 && !existing.equals(body))) {
 					throw new Error(`拒绝回退或覆盖正式清单：${key}`);
@@ -37,7 +39,7 @@ export async function promoteNative({
 					throw new Error("候选 APK 的构建号低于正式 APK");
 				}
 			}
-			return { key, body, manifest };
+			return { key, body, manifest, live };
 		}),
 	);
 	const verifyDesktop = async (publication, target, artifact) => {
@@ -47,11 +49,16 @@ export async function promoteNative({
 		const bytes = await transport.getPublicReleaseObject(key);
 		verifyUpdaterSignature({ artifact: bytes, signature: platform.signature, pubkey, version });
 	};
-	const verifyAndroid = async (key) => {
-		const bytes = await transport.getPublicReleaseObject(key);
-		if (bytes.length !== android.manifest.size || sha256(bytes) !== android.manifest.sha256) {
-			throw new Error(`候选 APK 与清单不一致：${key}`);
+	const verifyAndroid = async (key, previous) => {
+		for (const delay of [0, 2_000, 8_000, 20_000]) {
+			if (delay) await sleepImpl(delay);
+			const bytes = await transport.getPublicReleaseObject(key);
+			const digest = sha256(bytes);
+			if (bytes.length === android.manifest.size && digest === android.manifest.sha256) return;
+			// Only the previously published alias can be served while the new alias replicates.
+			if (!previous || bytes.length !== previous.size || digest !== previous.sha256) break;
 		}
+		throw new Error(`候选 APK 与清单不一致：${key}`);
 	};
 	if (
 		android.manifest.url !== `${PUBLIC_BASE_URL}/${apkPath}` ||
@@ -66,7 +73,7 @@ export async function promoteNative({
 		transport.getPublicReleaseObject(`desktop/${version}/Yonder_${version}_aarch64.dmg`),
 	]);
 	await transport.putObject({ key: APK_OBJECT, copyFrom: apkPath, credentials });
-	await verifyAndroid(APK_OBJECT);
+	await verifyAndroid(APK_OBJECT, android.live);
 	for (const { key, body } of [mac, windows, android]) {
 		await transport.putObject({
 			key,

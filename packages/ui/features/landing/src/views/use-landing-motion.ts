@@ -1,5 +1,4 @@
 import Lenis from "lenis";
-import { type UseScrollOptions, useMotionValueEvent, useScroll, useSpring } from "motion/react";
 import { type RefObject, useEffect } from "react";
 import { detectEnvironment } from "../environment.ts";
 
@@ -74,20 +73,31 @@ export function useLandingMotion(root: RefObject<HTMLElement | null>) {
 }
 
 /**
- * Writes a section's scroll progress (0 to 1) as `--p`, through a spring so scrubbing keeps a
- * little inertia instead of snapping to the wheel. Returns the smoothed value for JS consumers.
+ * Writes progress as the top and bottom of the section cross their viewport edges.
+ * The browser (or the landing's wheel easing) already owns the scroll animation.
  */
-export function useScrollProgress(
-	ref: RefObject<HTMLElement | null>,
-	offset: UseScrollOptions["offset"] = ["start start", "end end"],
-) {
-	const { scrollYProgress } = useScroll({ target: ref, offset });
-	const smooth = useSpring(scrollYProgress, { stiffness: 180, damping: 34, mass: 0.5, restDelta: 0.0005 });
-	useMotionValueEvent(smooth, "change", (value) => {
-		ref.current?.style.setProperty("--p", value.toFixed(4));
-	});
+export function useScrollProgress(ref: RefObject<HTMLElement | null>) {
 	useEffect(() => {
-		ref.current?.style.setProperty("--p", smooth.get().toFixed(4));
-	}, [ref, smooth]);
-	return smooth;
+		const element = ref.current;
+		if (!element || window.matchMedia(REDUCED).matches) return;
+		let frame = 0;
+		const update = () => {
+			frame = 0;
+			const { top, height } = element.getBoundingClientRect();
+			const travel = Math.max(1, height - window.innerHeight);
+			const progress = Math.max(0, Math.min(1, -top / travel));
+			element.style.setProperty("--p", progress.toFixed(4));
+		};
+		const schedule = () => {
+			if (!frame) frame = requestAnimationFrame(update);
+		};
+		window.addEventListener("scroll", schedule, { passive: true });
+		window.addEventListener("resize", schedule);
+		update();
+		return () => {
+			window.removeEventListener("scroll", schedule);
+			window.removeEventListener("resize", schedule);
+			if (frame) cancelAnimationFrame(frame);
+		};
+	}, [ref]);
 }

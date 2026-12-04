@@ -1,5 +1,7 @@
 import type { Storage } from "@yonder/ui-data";
 
+export type LandingStorage = Pick<Storage, "get" | "set" | "remove">;
+
 export type DownloadPlatform = "macos" | "windows" | "android" | "ios" | "web";
 export type EmbeddedApp = "wechat" | "qq" | "weibo" | "dingtalk" | "feishu" | "lark" | "alipay";
 export type Environment = { type: "in-app"; app: EmbeddedApp } | { type: "browser"; platform: DownloadPlatform };
@@ -26,7 +28,7 @@ const CHOICE_KEY = "landing.platform";
 const CHOICE_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const PLATFORMS: readonly string[] = ["macos", "windows", "android", "ios", "web"];
 
-export function readPlatformChoice(storage: Storage, now = Date.now()): DownloadPlatform | null {
+export function readPlatformChoice(storage: LandingStorage, now = Date.now()): DownloadPlatform | null {
 	const saved = storage.get(CHOICE_KEY);
 	if (!saved) return null;
 	try {
@@ -50,6 +52,6 @@ export function readPlatformChoice(storage: Storage, now = Date.now()): Download
 	return null;
 }
 
-export function writePlatformChoice(storage: Storage, platform: DownloadPlatform, now = Date.now()): void {
+export function writePlatformChoice(storage: LandingStorage, platform: DownloadPlatform, now = Date.now()): void {
 	storage.set(CHOICE_KEY, JSON.stringify({ platform, expiresAt: now + CHOICE_AGE_MS }));
 }

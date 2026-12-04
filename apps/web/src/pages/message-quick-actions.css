@@ -22,11 +22,13 @@
 		display: flex;
 		gap: var(--spacing-1);
 		opacity: 0;
+		visibility: hidden;
 		pointer-events: none;
 	}
 
-	[data-message-has-quick-actions]:is(:hover, :focus-visible, :has(:focus-visible)) .message-quick-actions {
+	[data-message-has-quick-actions]:is(:hover, :focus-within) .message-quick-actions {
 		opacity: 1;
+		visibility: visible;
 		pointer-events: auto;
 	}
 
@@ -73,6 +75,9 @@
 	.message-quick-action:last-child .message-quick-action-tip {
 		inset-inline: auto 0;
 		transform: none;
+	}
+	.message-quick-action-tip::before {
+		content: attr(data-label);
 	}
 
 	.message-quick-action:is(:hover, :focus-visible) .message-quick-action-tip {

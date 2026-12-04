@@ -155,9 +155,9 @@ test("nothing is created before the account, the device list or the platform is 
 	expect(mutate.create).not.toHaveBeenCalled();
 });
 
-test("signing in starts the environment once, and failing commands are silent", async () => {
+test("signing in prepares the core environment, and failing commands are silent", async () => {
 	render(<DeviceSetupRuntime />);
-	await waitFor(() => expect(envSetup.ensure).toHaveBeenCalledTimes(1));
+	await waitFor(() => expect(envSetup.ensure).toHaveBeenCalledExactlyOnceWith({ deferLargeComponents: true }));
 	cleanup();
 	envSetup.ensure.mockClear();
 	envSetup.ensure.mockRejectedValueOnce(new Error("unknown command"));

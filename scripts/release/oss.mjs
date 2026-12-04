@@ -124,7 +124,7 @@ function send({ method, url, headers, body, requestImpl = request }) {
 				);
 				// A 403 can arrive while the installer body is still uploading. Stop writing immediately,
 				// otherwise Node reports an unhandled EPIPE on the socket and loses the upstream error.
-				if ((res.statusCode ?? 0) >= 400) req.destroy();
+				if (body && (res.statusCode ?? 0) >= 400) req.destroy();
 			},
 		);
 		req.on("error", (error) => finish(reject, error));
@@ -261,8 +261,20 @@ export async function putObject({
 	}
 }
 
-export async function getPublicReleaseObject(key) {
-	const response = await sendWithRetry({ method: "GET", url: objectUrl(key, PUBLIC_BASE_URL) });
+export async function getPublicReleaseObject(key, { sendImpl = send, sleepImpl = sleep, log = console.log } = {}) {
+	const request = { method: "GET", url: objectUrl(key, PUBLIC_BASE_URL) };
+	const response = await sendWithRetry(request, {
+		log,
+		sleep: sleepImpl,
+		send: async (options) => {
+			const result = await sendImpl(options);
+			// The public domain serves the destination of asynchronous OSS replication.
+			if (result.status === 404 && result.body.includes("<Code>NoSuchKey</Code>")) {
+				throw Object.assign(new Error(`公开下载 ${key} 失败：HTTP 404 NoSuchKey`), { retryable: true });
+			}
+			return result;
+		},
+	});
 	if (response.status !== 200) throw new Error(`公开下载 ${key} 失败：HTTP ${response.status}`);
 	return response.body;
 }

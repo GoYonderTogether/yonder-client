@@ -4,7 +4,7 @@ import { useConnectors } from "@yonder/ui-data";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type EnvStatus, envProgress, envRepair, envStatus, listenEnvChanged } from "../lib/env.ts";
+import { type EnvStatus, envEnsure, envProgress, envRepair, envStatus, listenEnvChanged } from "../lib/env.ts";
 import { openMacDiskAccessSettings } from "../lib/mac-permissions.ts";
 
 /** One row of the form: what it is, where it stands, and at most one action. */
@@ -109,22 +109,23 @@ export function EnvironmentCard({ onError }: { onError: (key: string | null) => 
 		};
 	}, [refresh]);
 
-	async function repair() {
+	async function prepareEnvironment(installMissing: boolean) {
 		if (repairing) return;
 		setRepairing(true);
 		onError(null);
 		try {
-			const next = await envRepair("all");
+			const next = installMissing ? await envEnsure() : await envRepair("all");
 			revision.current++;
 			setEnv(readable(next));
 		} catch {
-			onError("me.macPermissions.env.failed");
+			onError(installMissing ? "me.macPermissions.env.installFailed" : "me.macPermissions.env.failed");
 		} finally {
 			setRepairing(false);
 		}
 	}
 
 	const percent = env && env !== "unknown" && env.state === "preparing" ? envProgress(env) : null;
+	const installMissing = !!env && env !== "unknown" && env.state === "on_demand";
 	const status =
 		env === null
 			? t("app.loading")
@@ -136,23 +137,25 @@ export function EnvironmentCard({ onError }: { onError: (key: string | null) => 
 						? percent === null
 							? t("me.macPermissions.env.preparing")
 							: t("me.macPermissions.env.preparingPercent", { percent })
-						: env.state === "needs_repair"
-							? t("me.macPermissions.env.needsRepair")
-							: t("me.macPermissions.env.unavailable");
+						: env.state === "on_demand"
+							? t("me.macPermissions.env.onDemand")
+							: env.state === "needs_repair"
+								? t("me.macPermissions.env.needsRepair")
+								: t("me.macPermissions.env.unavailable");
 	return (
 		<AuthorizationCard
 			description={t("me.macPermissions.env.description")}
 			status={status}
 			action={(describedBy) =>
-				env && env !== "unknown" && env.state === "needs_repair" ? (
+				installMissing || (env && env !== "unknown" && env.state === "needs_repair") ? (
 					<Button
 						variant="secondary"
 						size="sm"
 						aria-describedby={describedBy}
 						loading={repairing}
-						onClick={() => void repair()}
+						onClick={() => void prepareEnvironment(installMissing)}
 					>
-						{t("me.macPermissions.env.repair")}
+						{t(installMissing ? "me.macPermissions.env.install" : "me.macPermissions.env.repair")}
 					</Button>
 				) : null
 			}

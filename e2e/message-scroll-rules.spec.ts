@@ -223,8 +223,9 @@ test("foreground chat clears only its unread badge and preserves history scrolli
 	const held = await scrollTop(page);
 	await foreground(true);
 	await expect(badge).toHaveCount(0);
-	await page.getByRole("button", { name: "复制", exact: true }).click();
-	await expect(page.getByRole("button", { name: "已复制", exact: true })).toBeVisible();
+	const oldCodeBlock = page.locator('[data-message-id="message-53"] .message-code-block');
+	await oldCodeBlock.getByRole("button", { name: "复制", exact: true }).click();
+	await expect(oldCodeBlock.getByRole("button", { name: "已复制", exact: true })).toBeVisible();
 	await expect(page.locator("body")).toHaveAttribute("data-copied-text", codeText);
 	await expect(otherBadge).toBeVisible();
 	expect(await scrollTop(page)).toBeCloseTo(held, 0);

@@ -1,10 +1,9 @@
 import { Menu } from "@yonder/ui-components";
-import { useData } from "@yonder/ui-data";
 import { ChevronDown, Download } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { createDownloadCatalog } from "../downloads.ts";
-import type { DownloadPlatform } from "../environment.ts";
+import type { DownloadPlatform, LandingStorage } from "../environment.ts";
 import { detectEnvironment, readPlatformChoice, writePlatformChoice } from "../environment.ts";
 import { LANDING_PLATFORM_ICONS } from "./landing-platform-icons.ts";
 import type { PublicViewProps } from "./public-layout.tsx";
@@ -49,9 +48,13 @@ async function copyLink(): Promise<boolean> {
 }
 
 /** Installer options are public; embedded browsers only get the copy-to-browser action. */
-export function DownloadControls({ version, iosUrl, appPath }: PublicViewProps & { appPath: string | null }) {
+export function DownloadControls({
+	version,
+	iosUrl,
+	appPath,
+	storage,
+}: PublicViewProps & { appPath: string | null; storage: LandingStorage }) {
 	const { t } = useTranslation();
-	const { storage } = useData();
 	const [environment] = useState(() => detectEnvironment(navigator.userAgent, navigator.maxTouchPoints));
 	const [choice, setChoice] = useState(() => readPlatformChoice(storage));
 	const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");

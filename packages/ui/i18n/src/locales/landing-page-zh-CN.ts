@@ -12,6 +12,35 @@ export const connectDeviceDownloadZhCN = {
 	supportsConnector: "支持连接器",
 };
 
+export const landingZhCN = {
+	...connectDeviceDownloadZhCN,
+	allDownloads: "全部下载",
+	backHome: "Yonder 首页",
+	choosePlatform: "不对？手动选",
+	copyLink: "复制链接",
+	copied: "已复制",
+	copyFailed: "复制失败",
+	downloadFor: "下载 {{platform}} 版",
+	inApp: "在{{app}}中，点右上角 ···，选在浏览器打开。",
+	macRequirement: "Apple silicon",
+	macNote: "若 macOS 阻止打开，右键选择「打开」。",
+	unavailable: "暂未提供",
+	useWeb: "用网页版",
+	version: "版本 {{version}}",
+	windowsRequirement: "64 位 Windows 10 及以上",
+	windowsNote: "遇到 SmartScreen 时，选择「更多信息」→「仍要运行」。",
+	platforms: { macos: "macOS", windows: "Windows", android: "Android", ios: "iOS", web: "网页版" },
+	apps: {
+		wechat: "微信",
+		qq: "QQ",
+		weibo: "微博",
+		dingtalk: "钉钉",
+		alipay: "支付宝",
+		lark: "Lark",
+		feishu: "飞书",
+	},
+};
+
 /** 落地页文案。页面中的人物、对话和数字是场景演示，页脚有一行说明。 */
 export const landingPageZhCN: LandingPageMessages = {
 	openApp: "打开应用",
