@@ -25,6 +25,10 @@ export interface SidePage {
 	cover?: boolean;
 	/** On wide desktop layouts, use the whole space beside the list. */
 	fillWorkspace?: boolean;
+	/** A live surface keeps its controls visible while the shell changes presentation. */
+	preserveOnResize?: boolean;
+	/** A wider starting width for a page with dense controls. */
+	preferredWidth?: number;
 	/** Override the desktop title bar for a chat panel or browser preview. */
 	desktopHeader?: "close-only" | "browser";
 	content: ReactNode;

@@ -35,3 +35,53 @@ export function usePaneLayout(desktop: boolean) {
 		collapsed: current / available > 0.82,
 	};
 }
+
+export const DETAIL_WIDTH = 320;
+export const DETAIL_MIN = 300;
+export const WORKSPACE_MIN = 440;
+
+export function fitPanes({
+	desktop,
+	wide,
+	hasList,
+	listHidden,
+	sideOpen,
+	splitSide,
+	inlineSide,
+	fillWorkspace,
+	preferredSideWidth,
+	pane,
+}: {
+	desktop: boolean;
+	wide: boolean;
+	hasList: boolean;
+	listHidden: boolean;
+	sideOpen: boolean;
+	splitSide: boolean;
+	inlineSide: boolean;
+	fillWorkspace: boolean;
+	preferredSideWidth: number;
+	pane: ReturnType<typeof usePaneLayout>;
+}) {
+	const reserveLeft = wide && hasList && !listHidden && pane.available >= WORKSPACE_MIN + DETAIL_MIN + LIST_PANE_MIN;
+	const rightLimit = Math.max(DETAIL_MIN, pane.available - WORKSPACE_MIN - (reserveLeft ? LIST_PANE_MIN : 0));
+	const sideWidth = Math.min(preferredSideWidth, rightLimit);
+	const foldForSpace = wide && sideOpen && splitSide && pane.available - sideWidth - LIST_PANE_MIN < WORKSPACE_MIN;
+	const foldedList = desktop && wide && (listHidden || foldForSpace);
+	const listCollapsed = !desktop && wide && pane.collapsed && !(inlineSide && sideOpen);
+	const listLimit =
+		desktop && wide
+			? Math.max(LIST_PANE_MIN, pane.available - WORKSPACE_MIN - (splitSide && sideOpen && !foldedList ? sideWidth : 0))
+			: fillWorkspace
+				? pane.available - WORKSPACE_MIN
+				: pane.available;
+	return {
+		rightLimit,
+		sideWidth,
+		foldForSpace,
+		foldedList,
+		listCollapsed,
+		listLimit,
+		listWidth: Math.min(pane.width, listLimit),
+	};
+}

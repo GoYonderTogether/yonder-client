@@ -306,9 +306,14 @@ test("a departing Me child stops consuming Escape before its animation finishes"
 });
 
 test.each([
-	{ name: "a right detail opened with the resize", browser: false },
-	{ name: "a browser preview already open before the resize", browser: true },
-])("$name stays open", ({ browser }) => {
+	{ name: "a right detail opened with the resize", initial: false, root: {} },
+	{
+		name: "a browser preview already open before the resize",
+		initial: true,
+		root: { desktopHeader: "browser" as const },
+	},
+	{ name: "a live recording already open before the resize", initial: true, root: { preserveOnResize: true } },
+])("$name stays open", ({ initial, root }) => {
 	const resize = new Map<Element, ResizeObserverCallback>();
 	vi.stubGlobal(
 		"ResizeObserver",
@@ -358,7 +363,7 @@ test.each([
 									{
 										key: "preview",
 										title: "Preview",
-										...(browser ? { desktopHeader: "browser" as const } : {}),
+										...root,
 										content: <p>Link result</p>,
 									},
 								],
@@ -384,7 +389,7 @@ test.each([
 			}}
 		/>
 	);
-	const { rerender } = render(shell(browser));
+	const { rerender } = render(shell(initial));
 	const owner = document.querySelector("[data-layout-mode]");
 	if (!owner) throw new Error("Shell layout root not found");
 	expect(owner).toHaveAttribute("data-layout-mode", "wide");

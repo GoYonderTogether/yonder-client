@@ -3,11 +3,10 @@ import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ChevronLeft, PanelLeft, PanelRight } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import type { ReactNode } from "react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { GesturePanel } from "../navigation/gesture-panel.tsx";
 import type { TabId } from "../navigation/routes.ts";
-import { backAction, leaveApp, listenForSystemBack } from "../navigation/system-back.ts";
-import { dismissTopLayer, hasOpenLayer } from "../navigation/use-dismiss.ts";
+import { useSystemBack } from "../navigation/system-back.ts";
 import type { LayoutMode } from "../responsive/layout-mode.ts";
 import { LIST_PANE_FOLD_WIDTH, LIST_PANE_MIN } from "../responsive/layout-mode.ts";
 import { useKeyboardDismiss } from "../responsive/use-keyboard-dismiss.ts";
@@ -24,7 +23,8 @@ import { ShellProvider } from "./shell-context.tsx";
 import type { SideStack } from "./side-layers.tsx";
 import { SideLayers } from "./side-layers.tsx";
 import { useChromeSize } from "./use-chrome-size.ts";
-import { usePaneLayout } from "./use-pane-layout.ts";
+import { DETAIL_MIN, DETAIL_WIDTH, fitPanes, usePaneLayout, WORKSPACE_MIN } from "./use-pane-layout.ts";
+import { useSideResizeVisibility } from "./use-side-resize-visibility.ts";
 import { WorkViewsHost } from "./work-views.tsx";
 
 export interface ShellTab {
@@ -76,9 +76,6 @@ export interface AppShellProps {
 	onSideCoverChange?: (covering: boolean) => void;
 }
 
-const DETAIL_WIDTH = 320;
-const DETAIL_MIN = 300;
-const WORKSPACE_MIN = 440;
 const FLOATING_STATUS_HEADER_MIN = 560;
 
 /**
@@ -132,62 +129,28 @@ function AppShellBody({
 	const [dockHeight, setDockHeight] = useState(0);
 	const nativeComposer = useChromeSize("--native-dock-height", !phone && Boolean(composer), setDockHeight);
 	const covering = !wide && detailOpen;
-	const sideRequested = Boolean(side?.expanded);
-	const openKey = side?.expanded ? side.active : null;
 	const sideRoot = side?.tabs.find((item) => item.key === side.active)?.pages[0];
-	const previousLayout = useRef({ wide, openKey });
-	const restoreSide = useRef<string | null>(null);
-	// Only collapse the detail that was already open before resizing. An explicit open
-	// can land in the same render as the resize and must take precedence. Keep the
-	// browser result visible across native resize/event ordering, too.
-	const justNarrowed =
-		desktop &&
-		!wide &&
-		!meOpen &&
-		previousLayout.current.wide &&
-		sideRoot?.desktopHeader !== "browser" &&
-		openKey !== null &&
-		previousLayout.current.openKey === openKey;
-	useLayoutEffect(() => {
-		const wasWide = previousLayout.current.wide;
-		previousLayout.current = { wide, openKey };
-		if (!desktop || meOpen || !side) return;
-		if (wasWide === wide) {
-			// A deliberate re-open in a narrow window supersedes an automatic restore.
-			if (!wide && side.expanded) restoreSide.current = null;
-			return;
-		}
-		if (justNarrowed) {
-			restoreSide.current = openKey;
-			side.onCollapse();
-		} else if (wide && restoreSide.current) {
-			const key = restoreSide.current;
-			restoreSide.current = null;
-			if (!side.expanded && side.active === key) side.onActivate(key);
-		}
-	}, [desktop, justNarrowed, meOpen, openKey, side, wide]);
-	const sideOpen = sideRequested && !justNarrowed;
+	const sideOpen = useSideResizeVisibility(desktop, wide, meOpen, side, sideRoot);
 	const inlineSide = desktop && !sideRoot?.cover && pane.available >= DETAIL_MIN + WORKSPACE_MIN && (!meOpen || wide);
 	const sideCover = sideOpen && !inlineSide;
 	const fillWorkspace = wide && inlineSide && sideOpen && !meOpen && Boolean(list && sideRoot?.fillWorkspace);
 	const splitSide = inlineSide && !fillWorkspace;
-	const [preferredSideWidth, setSideWidth] = useState(DETAIL_WIDTH);
+	const defaultSideWidth = sideRoot?.preferredWidth ?? DETAIL_WIDTH;
+	const [preferredSideWidth, setSideWidth] = useState<number>();
 	const [sideDragging, setSideDragging] = useState(false);
 	const [listHidden, setListHidden] = useState(false);
-	const reserveLeft =
-		wide && Boolean(list) && !listHidden && pane.available >= WORKSPACE_MIN + DETAIL_MIN + LIST_PANE_MIN;
-	const rightLimit = Math.max(DETAIL_MIN, pane.available - WORKSPACE_MIN - (reserveLeft ? LIST_PANE_MIN : 0));
-	const sideWidth = Math.min(preferredSideWidth, rightLimit);
-	const foldForSpace = wide && sideOpen && splitSide && pane.available - sideWidth - LIST_PANE_MIN < WORKSPACE_MIN;
-	const foldedList = desktop && wide && (listHidden || foldForSpace);
-	const listCollapsed = !desktop && wide && pane.collapsed && !(inlineSide && sideOpen);
-	const listLimit =
-		desktop && wide
-			? Math.max(LIST_PANE_MIN, pane.available - WORKSPACE_MIN - (splitSide && sideOpen && !foldedList ? sideWidth : 0))
-			: fillWorkspace
-				? pane.available - WORKSPACE_MIN
-				: pane.available;
-	const listWidth = Math.min(pane.width, listLimit);
+	const { rightLimit, sideWidth, foldForSpace, foldedList, listCollapsed, listLimit, listWidth } = fitPanes({
+		desktop,
+		wide,
+		hasList: Boolean(list),
+		listHidden,
+		sideOpen,
+		splitSide,
+		inlineSide,
+		fillWorkspace,
+		preferredSideWidth: preferredSideWidth ?? defaultSideWidth,
+		pane,
+	});
 	const statusStartInset = wide && list && !foldedList && !listCollapsed ? listWidth : 0;
 	const statusWidth = pane.available - statusStartInset - (sideOpen && splitSide ? sideWidth : 0);
 	const statusInHeader = wide && !fillWorkspace && statusWidth >= FLOATING_STATUS_HEADER_MIN;
@@ -209,31 +172,7 @@ function AppShellBody({
 	useKeyboardDismiss(container, keyboard);
 	useEffect(() => onModeChange?.(mode), [mode, onModeChange]);
 	useEffect(() => onSideCoverChange?.(sideCover), [onSideCoverChange, sideCover]);
-	// The system's Back closes the topmost layer first; with nothing open it follows history, and
-	// only a page with nothing behind it leaves the app. A browser tab never registers this.
-	useEffect(() => {
-		let listener: { unregister(): Promise<void> } | null = null;
-		let disposed = false;
-		void listenForSystemBack((canGoBack) => {
-			const action = backAction(hasOpenLayer(), canGoBack);
-			if (action === "layer") {
-				dismissTopLayer();
-				return;
-			}
-			if (action === "history") {
-				history.back();
-				return;
-			}
-			void leaveApp();
-		}).then((registered) => {
-			if (disposed) void registered?.unregister();
-			else listener = registered;
-		});
-		return () => {
-			disposed = true;
-			void listener?.unregister();
-		};
-	}, []);
+	useSystemBack();
 	useEffect(() => {
 		if (desktopSettingsOpen) return;
 		meTrigger.current?.focus({ preventScroll: true });
@@ -459,6 +398,7 @@ function AppShellBody({
 								desktop && !sideOpen && !inlineSide && "hidden",
 								fillWorkspace && "min-w-0 flex-1",
 								splitSide && !sideDragging && "motion-safe:transition-[width] duration-[var(--duration-fast)]",
+								"[&:has([role=menu])>[data-layout-splitter]]:pointer-events-none",
 							)}
 							style={splitSide ? { width: sideOpen ? sideWidth : 0 } : undefined}
 						>
@@ -470,7 +410,7 @@ function AppShellBody({
 									edge="start"
 									onResize={setSideWidth}
 									onDragChange={setSideDragging}
-									onReset={() => setSideWidth(DETAIL_WIDTH)}
+									onReset={() => setSideWidth(undefined)}
 									label={side.labels.resize}
 								/>
 							) : null}

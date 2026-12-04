@@ -1,3 +1,6 @@
+import { useEffect } from "react";
+import { dismissTopLayer, hasOpenLayer } from "./use-dismiss.ts";
+
 /**
  * The system's own Back reaches the same exit as Escape, a title-bar button and a swipe.
  *
@@ -38,4 +41,32 @@ export async function leaveApp(): Promise<void> {
 	} catch {
 		// Without the app plugin there is nothing to finish; the page stays where it is.
 	}
+}
+
+export function useSystemBack() {
+	// The system's Back closes the topmost layer first; with nothing open it follows history, and
+	// only a page with nothing behind it leaves the app. A browser tab never registers this.
+	useEffect(() => {
+		let listener: { unregister(): Promise<void> } | null = null;
+		let disposed = false;
+		void listenForSystemBack((canGoBack) => {
+			const action = backAction(hasOpenLayer(), canGoBack);
+			if (action === "layer") {
+				dismissTopLayer();
+				return;
+			}
+			if (action === "history") {
+				history.back();
+				return;
+			}
+			void leaveApp();
+		}).then((registered) => {
+			if (disposed) void registered?.unregister();
+			else listener = registered;
+		});
+		return () => {
+			disposed = true;
+			void listener?.unregister();
+		};
+	}, []);
 }

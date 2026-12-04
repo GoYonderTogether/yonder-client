@@ -288,6 +288,8 @@ export function useSideStack({
 					title: t("meetingRecorder.panelTitle"),
 					icon: <Mic size={ICON_SIZE.sm} aria-hidden="true" />,
 					cover: recordingCover,
+					preserveOnResize: true,
+					preferredWidth: 400,
 					content: <MeetingPanelSlot />,
 				};
 			case "page":
