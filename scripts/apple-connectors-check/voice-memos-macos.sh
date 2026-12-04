@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
+scratch=$(cd "$scratch" && pwd -P)
 app="$scratch/VoiceMemosRestart.app"
 mkdir -p "$app/Contents/MacOS"
 bundle="dev.yonder.voice-memos-restart-fixture"
@@ -21,6 +22,4 @@ xcrun clang++ -std=c++17 -fobjc-arc -DYONDER_VOICE_MEMOS_FIXTURE     -framework 
 codesign --force --sign - "$app"
 recordings="$scratch/Recordings"
 "$executable" prepare "$recordings"
-"$executable" restore "$recordings"
-"$executable" revoke "$recordings"
-"$executable" verify-revoked "$recordings"
+"$executable" verify "$recordings"

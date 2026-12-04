@@ -3,10 +3,15 @@
 #import <AVFoundation/AVFoundation.h>
 #include <atomic>
 #include <cmath>
+#include <mutex>
 #include <sqlite3.h>
 
-static constexpr int Checking = -1;
-static std::atomic<int> permission{AppleUndetermined};
+static std::atomic<int32_t> permission{AppleUndetermined};
+
+static bool databaseAccessDenied(sqlite3 *database, int result) {
+    int systemError = database ? sqlite3_system_errno(database) : errno;
+    return systemError == EACCES || systemError == EPERM || result == SQLITE_PERM || result == SQLITE_AUTH;
+}
 
 class RecordingDatabase {
 public:
@@ -19,10 +24,9 @@ public:
         errno = 0;
         int result = sqlite3_open_v2(path.fileSystemRepresentation, &connection,
                                      SQLITE_OPEN_READONLY | SQLITE_OPEN_NOFOLLOW, nullptr);
-        int systemError = result == SQLITE_OK || !connection ? errno : sqlite3_system_errno(connection);
         if (result == SQLITE_OK) status = AppleOK;
-        else if (systemError == EACCES || systemError == EPERM || result == SQLITE_PERM) status = ApplePermissionDenied;
-        else if (systemError == ENOENT) status = AppleUnavailable;
+        else if (databaseAccessDenied(connection, result)) status = ApplePermissionDenied;
+        else if ((connection ? sqlite3_system_errno(connection) : errno) == ENOENT) status = AppleUnavailable;
     }
 
     ~RecordingDatabase() { if (connection) sqlite3_close(connection); }
@@ -33,9 +37,10 @@ public:
 class RecordingQuery {
 public:
     sqlite3_stmt *value = nullptr;
+    int result;
 
     RecordingQuery(sqlite3 *database, const char *sql) {
-        sqlite3_prepare_v2(database, sql, -1, &value, nullptr);
+        result = sqlite3_prepare_v2(database, sql, -1, &value, nullptr);
     }
 
     ~RecordingQuery() { sqlite3_finalize(value); }
@@ -50,61 +55,21 @@ static int32_t checkDatabase(NSURL *folder) {
     RecordingQuery schema(database.connection,
         "SELECT ZUNIQUEID,ZDATE,ZDURATION,ZENCRYPTEDTITLE,ZCUSTOMLABEL,ZPATH,ZEVICTIONDATE "
         "FROM ZCLOUDRECORDING LIMIT 0");
-    return schema.value ? AppleGranted : AppleUnsupported;
+    if (schema.value) return AppleGranted;
+    if (databaseAccessDenied(database.connection, schema.result)) return AppleDenied;
+    return schema.result == SQLITE_ERROR ? AppleUnsupported : AppleSourceUnavailable;
 }
 
-extern "C" int32_t yonder_voice_memos_status(bool existingGrant) {
+extern "C" int32_t yonder_voice_memos_status(bool probe) {
+    if (!probe) return permission.load();
     @autoreleasepool {
-        int state = permission.load();
-        if (existingGrant && state == AppleUndetermined) {
-            VoiceMemosAccess access;
-            if (access.url) {
-                int current = checkDatabase(access.url);
-                if (permission.compare_exchange_strong(state, current)) return current;
-            }
-        }
-        return state == Checking ? AppleUndetermined : state;
+        static std::mutex probeMutex;
+        const std::lock_guard<std::mutex> lock(probeMutex);
+        VoiceMemosAccess access;
+        int32_t current = checkDatabase(access.url);
+        permission.store(current);
+        return current;
     }
-}
-
-extern "C" void yonder_voice_memos_request(void *context, YonderApplePermissionReply reply) {
-    dispatch_async(dispatch_get_main_queue(), ^{
-        int state = permission.load();
-        if (state == Checking || !permission.compare_exchange_strong(state, Checking)) {
-            reply(context, AppleUndetermined);
-            return;
-        }
-        VoiceMemosAccess existing;
-        if (existing.url && checkDatabase(existing.url) == AppleGranted) {
-            permission.store(AppleGranted);
-            reply(context, AppleGranted);
-            return;
-        }
-        NSOpenPanel *panel = NSOpenPanel.openPanel;
-        panel.canChooseFiles = NO;
-        panel.canChooseDirectories = YES;
-        panel.canCreateDirectories = NO;
-        panel.directoryURL = YonderVoiceMemosFolder().URLByDeletingLastPathComponent;
-        panel.message = [NSLocale.preferredLanguages.firstObject hasPrefix:@"zh"] ?
-            @"请选择语音备忘录的 Recordings 文件夹。" : @"Choose the Voice Memos Recordings folder.";
-        [panel beginWithCompletionHandler:^(NSModalResponse response) {
-            int current = AppleUndetermined;
-            if (response == NSModalResponseOK) {
-                if (IsVoiceMemosFolder(panel.URL)) {
-                    NSData *bookmark = [panel.URL bookmarkDataWithOptions:
-                        NSURLBookmarkCreationWithSecurityScope | NSURLBookmarkCreationSecurityScopeAllowOnlyReadAccess
-                        includingResourceValuesForKeys:nil relativeToURL:nil error:nil];
-                    if (bookmark) {
-                        [NSUserDefaults.standardUserDefaults setObject:bookmark forKey:VoiceMemosBookmarkKey];
-                        VoiceMemosAccess access;
-                        current = access.url ? checkDatabase(access.url) : AppleDenied;
-                    } else current = AppleDenied;
-                } else current = AppleSourceUnavailable;
-            }
-            permission.store(current);
-            reply(context, current);
-        }];
-    });
 }
 
 static NSString *columnText(sqlite3_stmt *row, int column) {
@@ -161,7 +126,10 @@ static void listRecordings(sqlite3 *database, NSString *directory, NSDictionary 
     RecordingQuery query(database, "SELECT ZUNIQUEID,COALESCE(ZENCRYPTEDTITLE,ZCUSTOMLABEL),ZDATE,ZDURATION,ZPATH "
         "FROM ZCLOUDRECORDING WHERE ZUNIQUEID != '' AND ZPATH IS NOT NULL AND ZEVICTIONDATE IS NULL "
         "ORDER BY ZDATE DESC,Z_PK DESC LIMIT ? OFFSET ?");
-    if (!query.value) { reply(context, AppleUnavailable, nullptr, 0); return; }
+    if (!query.value) {
+        reply(context, databaseAccessDenied(database, query.result) ? ApplePermissionDenied : AppleUnavailable, nullptr, 0);
+        return;
+    }
     NSUInteger limit = YonderListLimit(args);
     sqlite3_bind_int(query.value, 1, (int)limit + 1);
     sqlite3_bind_int(query.value, 2, [args[@"offset"] intValue]);
@@ -187,7 +155,7 @@ static void listRecordings(sqlite3 *database, NSString *directory, NSDictionary 
     if (step == SQLITE_DONE || more) {
         YonderReplyJSON(context, reply, @{@"kind": @"apple_voice_memos_list", @"recordings": recordings,
                                          @"more": @(more)});
-    } else reply(context, AppleReadFailed, nullptr, 0);
+    } else reply(context, databaseAccessDenied(database, step) ? ApplePermissionDenied : AppleReadFailed, nullptr, 0);
 }
 
 static NSString *recordingFilename(NSString *path, NSString *directory) {
@@ -314,11 +282,6 @@ extern "C" void yonder_voice_memos_execute(int32_t operation, const char *argume
             [NSData dataWithBytes:arguments length:strlen(arguments)] options:0 error:nil];
         if (![args isKindOfClass:NSDictionary.class]) { reply(context, AppleInvalidInput, nullptr, 0); return; }
         VoiceMemosAccess access;
-        if (!access.url) {
-            permission.store(AppleDenied);
-            reply(context, ApplePermissionDenied, nullptr, 0);
-            return;
-        }
         NSString *directory = access.url.path;
         RecordingDatabase database(directory);
         if (database.status != AppleOK) {

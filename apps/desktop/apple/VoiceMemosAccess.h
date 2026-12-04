@@ -1,5 +1,4 @@
 #pragma once
-#import <AppKit/AppKit.h>
 #import "AppleResourceBridge.h"
 
 static NSString * const VoiceMemosBookmarkKey = @"voiceMemosRecordingsBookmark";
@@ -21,10 +20,13 @@ static bool IsVoiceMemosFolder(NSURL *url) {
 }
 
 class VoiceMemosAccess {
+    NSURL *scopedFolder = nil;
+
 public:
-    NSURL *url = nil;
+    NSURL *const url = YonderVoiceMemosFolder();
 
     VoiceMemosAccess() {
+        // Keep using any grant saved by older versions. Otherwise macOS decides access on open.
         NSData *bookmark = [NSUserDefaults.standardUserDefaults dataForKey:VoiceMemosBookmarkKey];
         if (!bookmark) return;
         BOOL stale = NO;
@@ -32,10 +34,10 @@ public:
             options:NSURLBookmarkResolutionWithSecurityScope | NSURLBookmarkResolutionWithoutUI |
                     NSURLBookmarkResolutionWithoutMounting
             relativeToURL:nil bookmarkDataIsStale:&stale error:nil];
-        if (!stale && IsVoiceMemosFolder(folder) && [folder startAccessingSecurityScopedResource]) url = folder;
+        if (!stale && IsVoiceMemosFolder(folder) && [folder startAccessingSecurityScopedResource]) scopedFolder = folder;
     }
 
-    ~VoiceMemosAccess() { [url stopAccessingSecurityScopedResource]; }
+    ~VoiceMemosAccess() { [scopedFolder stopAccessingSecurityScopedResource]; }
     VoiceMemosAccess(const VoiceMemosAccess &) = delete;
     VoiceMemosAccess &operator=(const VoiceMemosAccess &) = delete;
 };

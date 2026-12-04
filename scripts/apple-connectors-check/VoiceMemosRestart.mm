@@ -1,5 +1,7 @@
 #import "../../apps/desktop/apple/VoiceMemosAccess.h"
 #include <sqlite3.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 extern "C" int32_t yonder_voice_memos_status(bool);
 extern "C" void yonder_voice_memos_execute(int32_t, const char *, void *, YonderAppleReply);
@@ -19,13 +21,23 @@ static void capture(void *context, int32_t status, const void *bytes, size_t cou
         [[json[@"recordings"] firstObject][@"id"] isEqualToString:@"fixture-memo"];
 }
 
+static void captureStatus(void *context, int32_t status, const void *, size_t) { *static_cast<int32_t *>(context) = status; }
+
+static NSURL *databaseURL() { return [testFolder URLByAppendingPathComponent:@"CloudRecordings.db"]; }
+
+static bool hasStatus(bool probe, int32_t expected) {
+    int32_t status = yonder_voice_memos_status(probe);
+    if (status != expected) fprintf(stderr, "Voice Memos permission: expected %d, got %d\n", expected, status);
+    return status == expected;
+}
+
 static int prepare() {
     NSError *error;
     if (![NSFileManager.defaultManager createDirectoryAtURL:testFolder withIntermediateDirectories:YES attributes:nil error:&error]) {
         fprintf(stderr, "Fixture folder: %s\n", error.localizedDescription.UTF8String);
         return 1;
     }
-    NSString *path = [testFolder URLByAppendingPathComponent:@"CloudRecordings.db"].path;
+    NSString *path = databaseURL().path;
     sqlite3 *db = nullptr;
     if (sqlite3_open(path.fileSystemRepresentation, &db) != SQLITE_OK) return 2;
     int outcome = sqlite3_exec(db,
@@ -34,16 +46,17 @@ static int prepare() {
         "INSERT INTO ZCLOUDRECORDING VALUES (1,'fixture-memo',1,2,'Yonder synthetic memo',NULL,'fixture.m4a',NULL);",
         nullptr, nullptr, nullptr);
     sqlite3_close(db);
-    if (outcome != SQLITE_OK) return 3;
-    NSData *bookmark = [testFolder bookmarkDataWithOptions:NSURLBookmarkCreationWithSecurityScope |
-        NSURLBookmarkCreationSecurityScopeAllowOnlyReadAccess includingResourceValuesForKeys:nil relativeToURL:nil error:&error];
-    if (!bookmark) {
-        fprintf(stderr, "Fixture bookmark: %s\n", error.localizedDescription.UTF8String);
-        return 4;
-    }
-    [NSUserDefaults.standardUserDefaults setObject:bookmark forKey:VoiceMemosBookmarkKey];
-    [NSUserDefaults.standardUserDefaults synchronize];
-    return 0;
+    return outcome == SQLITE_OK ? 0 : 3;
+}
+
+static bool verifyDenied() {
+    NSString *path = databaseURL().path;
+    if (chmod(path.fileSystemRepresentation, 0000) != 0) return false;
+    bool denied = hasStatus(true, AppleDenied);
+    int32_t result = AppleOK;
+    yonder_voice_memos_execute(0, "{\"limit\":1}", &result, captureStatus);
+    bool restored = chmod(path.fileSystemRepresentation, 0600) == 0;
+    return denied && result == ApplePermissionDenied && restored && hasStatus(true, AppleGranted);
 }
 
 int main(int argc, char **argv) {
@@ -52,24 +65,23 @@ int main(int argc, char **argv) {
         testFolder = [NSURL fileURLWithPath:[NSString stringWithUTF8String:argv[2]] isDirectory:YES];
         NSString *command = [NSString stringWithUTF8String:argv[1]];
         if ([command isEqualToString:@"prepare"]) return prepare();
-        if ([command isEqualToString:@"revoke"]) {
-            [NSUserDefaults.standardUserDefaults removeObjectForKey:VoiceMemosBookmarkKey];
-            [NSUserDefaults.standardUserDefaults synchronize];
-            return 0;
+        if (![command isEqualToString:@"verify"] || [NSUserDefaults.standardUserDefaults objectForKey:VoiceMemosBookmarkKey]) return 10;
+        if (!hasStatus(false, AppleUndetermined)) return 11;
+        if (!hasStatus(true, AppleGranted)) return 12;
+        if (geteuid() != 0) {
+            if (!verifyDenied()) return 18;
+            puts("read was denied until file permissions returned, then the same process recovered");
         }
-        if (yonder_voice_memos_status(false) != AppleUndetermined) return 10;
+        if (![NSFileManager.defaultManager removeItemAtURL:databaseURL() error:nil]) return 13;
+        if (!hasStatus(true, AppleSourceUnavailable)) return 14;
+        int32_t result = AppleOK;
+        yonder_voice_memos_execute(0, "{\"limit\":1}", &result, captureStatus);
+        if (result != AppleUnavailable) return 15;
+        if (prepare() != 0 || !hasStatus(true, AppleGranted)) return 16;
         bool verified = false;
-        if ([command isEqualToString:@"restore"]) {
-            if (yonder_voice_memos_status(true) != AppleGranted) return 11;
-            yonder_voice_memos_execute(0, "{\"limit\":1}", &verified, capture);
-            if (!verified) return 12;
-            puts("fresh process restored the bookmark and listed the synthetic memo");
-            return 0;
-        }
-        if (yonder_voice_memos_status(true) != AppleUndetermined) return 13;
         yonder_voice_memos_execute(0, "{\"limit\":1}", &verified, capture);
-        if (verified) return 14;
-        puts("fresh process could not read after removal of the bookmark");
+        if (!verified) return 17;
+        puts("fresh process opened the library without a bookmark, recovered after it disappeared, and listed the synthetic memo");
         return 0;
     }
 }

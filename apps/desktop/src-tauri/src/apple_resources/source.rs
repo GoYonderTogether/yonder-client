@@ -88,9 +88,7 @@ extern "C" {
     #[cfg(target_os = "macos")]
     fn yonder_apple_open_resource_settings(resource: i32) -> bool;
     #[cfg(target_os = "macos")]
-    fn yonder_voice_memos_status(existing_grant: bool) -> i32;
-    #[cfg(target_os = "macos")]
-    fn yonder_voice_memos_request(context: *mut c_void, reply: PermissionReply);
+    fn yonder_voice_memos_status(probe: bool) -> i32;
 }
 
 fn permission_name(status: i32) -> &'static str {
@@ -175,8 +173,10 @@ pub(super) async fn request_permission(connector_id: Source) -> Result<&'static 
         #[cfg(not(target_os = "macos"))]
         return Ok("unsupported");
     }
-    #[cfg(not(target_os = "macos"))]
     if connector_id == Source::AppleVoiceMemos {
+        #[cfg(target_os = "macos")]
+        return blocking(|| Ok(permission_name(unsafe { yonder_voice_memos_status(true) }))).await;
+        #[cfg(not(target_os = "macos"))]
         return Ok("unsupported");
     }
     #[cfg(not(target_os = "ios"))]
@@ -203,8 +203,6 @@ pub(super) async fn request_permission(connector_id: Source) -> Result<&'static 
                 yonder_ios_music_request(context, permission_reply)
             }
             Source::ApplePhotos => yonder_apple_photos_request(context, permission_reply),
-            #[cfg(target_os = "macos")]
-            Source::AppleVoiceMemos => yonder_voice_memos_request(context, permission_reply),
             _ => unreachable!(),
         }
     }
