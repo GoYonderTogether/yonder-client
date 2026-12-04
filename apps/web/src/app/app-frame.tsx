@@ -436,7 +436,7 @@ export function AppFrame() {
 							showContentBack={
 								showsMemoryBack(memoryView) || (visitsRoute && !visitFolder) || Boolean(contactScreens.onBack)
 							}
-							mobileShowList={!detailOpen}
+							onListFold={!openedDetail ? () => tabs.go(MAIN_BOT_PATH) : undefined}
 							list={list ? deferred(list) : null}
 							content={
 								tab === "messages" ? (

@@ -34,9 +34,7 @@ test("narrow desktop Back keeps the newly revealed conversation list stationary"
 	await expect(page.getByRole("textbox", { name: /^对 界面验收/ })).toHaveValue("返回时不丢草稿");
 });
 
-test("the wide desktop gives chat space, folds the list at its edge and restores the same detail after resizing", async ({
-	page,
-}) => {
+test("the wide desktop gives chat space and restores the same detail after resizing", async ({ page }) => {
 	await page.setViewportSize({ width: 1320, height: 800 });
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await isolateChat(page);
@@ -45,7 +43,6 @@ test("the wide desktop gives chat space, folds the list at its edge and restores
 	const main = page.locator('main[data-work-views-area="content"]');
 	const dock = page.locator("[data-detail-dock]");
 	const reply = page.getByRole("log");
-	const axis = page.getByRole("separator", { name: "拖动调整列表宽度" });
 	const width = (node: HTMLElement | SVGElement) => Math.round(node.getBoundingClientRect().width);
 	await expect(reply).toBeVisible();
 	await expect.poll(() => reply.evaluate(width)).toBe(840);
@@ -54,19 +51,6 @@ test("the wide desktop gives chat space, folds the list at its edge and restores
 	const status = page.getByRole("button", { name: "Bot 状态", exact: true });
 	await status.click();
 	await expect.poll(() => dock.evaluate(width)).toBe(320);
-	const start = await axis.boundingBox();
-	if (!start) throw new Error("Desktop list divider is not visible");
-	const x = start.x + start.width / 2;
-	await page.mouse.move(x, start.y + 85);
-	await page.mouse.down();
-	await page.mouse.move(x - 200, start.y + 85, { steps: 10 });
-	await page.mouse.up();
-	await expect(list).toBeHidden();
-	await expect(dock).toBeVisible();
-	await expect.poll(() => main.evaluate(width)).toBeGreaterThan(720);
-	await page.getByRole("button", { name: "显示列表", exact: true }).click();
-	await expect(list).toBeVisible();
-	await expect.poll(() => list.evaluate(width)).toBe(260);
 	await page.setViewportSize({ width: 600, height: 780 });
 	await expect(list).toBeHidden();
 	await expect(page.locator("[data-detail-pane]")).not.toBeVisible();
@@ -79,3 +63,72 @@ test("the wide desktop gives chat space, folds the list at its edge and restores
 	await expect(page.getByRole("navigation")).toBeVisible();
 	await expect(page.getByText(bot.displayName, { exact: true }).first()).toBeVisible();
 });
+
+for (const rightOpen of [false, true]) {
+	test(`dragging past the minimum enters single-page chat with right panel ${rightOpen ? "open" : "closed"}`, async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1320, height: 800 });
+		await page.emulateMedia({ reducedMotion: "no-preference" });
+		await isolateChat(page);
+		// On the wide list root the main Bot was implicit. Folding must keep that chat open.
+		await page.goto(rightOpen ? "/messages/main" : "/messages");
+		const list = page.locator('[data-work-views-area="list"]');
+		const detail = page.locator('[data-page-layer="detail"]');
+		const axis = page.getByRole("separator", { name: "拖动调整列表宽度" });
+		const status = page.getByRole("button", { name: "Bot 状态", exact: true });
+		const back = detail.getByRole("button", { name: "返回", exact: true });
+		const draft = page.getByRole("textbox", { name: /^对 界面验收/ });
+		const width = (node: HTMLElement | SVGElement) => Math.round(node.getBoundingClientRect().width);
+		await draft.fill("收起后仍保留我的草稿");
+		const evidence = process.env.YONDER_E2E_EVIDENCE_DIR;
+		if (evidence && !rightOpen) await page.screenshot({ path: `${evidence}/split-chat.png`, animations: "disabled" });
+		const drag = async (delta: number) => {
+			const box = await axis.boundingBox();
+			if (!box) throw new Error("Message divider not visible");
+			const x = box.x + box.width / 2;
+			const y = box.y + 122;
+			await page.mouse.move(x, y);
+			await page.mouse.down();
+			await page.mouse.move(x + delta, y, { steps: 10 });
+		};
+		await drag(48);
+		await page.mouse.up();
+		await expect.poll(() => list.evaluate(width)).toBe(308);
+		await drag(-60);
+		await expect.poll(() => list.evaluate(width)).toBe(260);
+		await page.mouse.up();
+		await expect.poll(() => list.evaluate(width)).toBe(260);
+		if (rightOpen) {
+			await status.click();
+			const right = page.getByRole("separator", { name: "调整详情窗格宽度" });
+			await right.press("End");
+			await expect.poll(() => page.locator("[data-detail-dock]").evaluate(width)).toBeGreaterThan(400);
+		}
+		await drag(-32);
+		// The left column is gone before mouseup, rather than snapping back from under the mouse.
+		await expect(list).toBeHidden();
+		await expect(back).toBeVisible();
+		await expect(page.getByRole("button", { name: "显示列表", exact: true })).toHaveCount(0);
+		await page.mouse.up();
+		await expect(page).toHaveURL(/\/messages\/main$/);
+		await expect(draft).toHaveValue("收起后仍保留我的草稿");
+		if (rightOpen) {
+			await status.click();
+			const layer = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+			await expect(layer).toBeVisible();
+			await expect(page.getByRole("separator", { name: "调整详情窗格宽度" })).toHaveCount(0);
+			await layer.getByRole("button", { name: "返回", exact: true }).click();
+			await expect(layer).toBeHidden();
+		}
+		if (evidence && !rightOpen) await page.screenshot({ path: `${evidence}/single-chat.png`, animations: "disabled" });
+		await back.click();
+		await expect(page).toHaveURL(/\/messages$/);
+		await expect(list).toBeVisible();
+		await expect(detail).toBeHidden();
+		if (evidence && !rightOpen) await page.screenshot({ path: `${evidence}/single-list.png`, animations: "disabled" });
+		await list.getByRole("button", { name: /界面验收 BOT/ }).click();
+		await expect(back).toBeVisible();
+		await expect(draft).toHaveValue("收起后仍保留我的草稿");
+	});
+}

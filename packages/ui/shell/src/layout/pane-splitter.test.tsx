@@ -20,7 +20,7 @@ afterEach(() => {
 
 const noop = () => {};
 
-function Split({ onDrag = noop }: { onDrag?: (active: boolean) => void }) {
+function Split({ onDrag = noop, collapse }: { onDrag?: (active: boolean) => void; collapse?: () => void }) {
 	const [width, resize] = useState(320);
 	return (
 		<PaneSplitter
@@ -30,6 +30,7 @@ function Split({ onDrag = noop }: { onDrag?: (active: boolean) => void }) {
 			max={1000}
 			onResize={resize}
 			onDragChange={onDrag}
+			collapse={collapse ? { at: 236, run: collapse } : undefined}
 			onReset={() => resize(500)}
 		/>
 	);
@@ -106,4 +107,22 @@ test("1200/80 drag spring converges without overshoot and settles after release"
 	act(() => vi.advanceTimersByTime(2000));
 	expect(splitter).toHaveAttribute("aria-valuenow", "260");
 	vi.useRealTimers();
+});
+
+test("a foldable list preserves its visible width on capture loss and folds before release", () => {
+	const fold = vi.fn();
+	render(<Split collapse={fold} />);
+	const axis = screen.getByRole("separator");
+	fireEvent.pointerDown(axis, { button: 0, clientX: 320 });
+	fireEvent.pointerMove(axis, { clientX: 282 });
+	fireEvent.lostPointerCapture(axis);
+	expect(axis).toHaveAttribute("aria-valuenow", "282");
+	fireEvent.pointerDown(axis, { button: 0, clientX: 282 });
+	fireEvent.pointerMove(axis, { clientX: 246 });
+	expect(axis).toHaveAttribute("aria-valuenow", "260");
+	expect(fold).not.toHaveBeenCalled();
+	fireEvent.pointerMove(axis, { clientX: 233 });
+	expect(fold).toHaveBeenCalledTimes(1);
+	fireEvent.pointerUp(axis);
+	expect(fold).toHaveBeenCalledTimes(1);
 });

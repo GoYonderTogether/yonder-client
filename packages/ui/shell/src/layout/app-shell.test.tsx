@@ -46,7 +46,6 @@ test("entering me opens the left layer and Escape returns through its root", () 
 			}
 			onBack={onBack}
 			backLabel="Back"
-			mobileShowList
 			list={
 				<ListFrame title="Me">
 					<span>settings list</span>
@@ -105,7 +104,6 @@ test("the detail instance and its focus survive a mobile-to-desktop resize", () 
 			meOpen={false}
 			onBack={vi.fn()}
 			backLabel="Back"
-			mobileShowList={false}
 			list={<ListFrame title="Me">settings list</ListFrame>}
 			content={
 				<PageFrame>

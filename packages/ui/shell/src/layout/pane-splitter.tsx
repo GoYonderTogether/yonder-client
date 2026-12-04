@@ -11,7 +11,7 @@ export interface PaneSplitterProps {
 	label: string;
 	onDragChange?: (dragging: boolean) => void;
 	onReset?: () => void;
-	onCommit?: (width: number) => void;
+	collapse?: { at: number; run: () => void } | undefined;
 	edge?: "start" | "end";
 }
 
@@ -26,7 +26,7 @@ export function PaneSplitter({
 	label,
 	onDragChange,
 	onReset,
-	onCommit,
+	collapse,
 	edge = "end",
 }: PaneSplitterProps) {
 	const direction = edge === "end" ? 1 : -1;
@@ -78,8 +78,14 @@ export function PaneSplitter({
 	const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
 		const current = drag.current;
 		if (!current || current.released || current.pointer !== event.pointerId) return;
-		current.target = clamp(current.width + direction * (event.clientX - current.x), min, max);
-		if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+		const requested = current.width + direction * (event.clientX - current.x);
+		current.target = clamp(requested, min, max);
+		if (collapse && requested <= collapse.at) {
+			finish(false);
+			collapse.run();
+			return;
+		}
+		if (collapse || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
 			current.position = current.target;
 			onResize(current.target);
 			return;
@@ -161,11 +167,14 @@ export function PaneSplitter({
 				onDragChange?.(false);
 				if (current.element.hasPointerCapture(current.pointer)) current.element.releasePointerCapture(current.pointer);
 				if (current.frame === null) drag.current = null;
-				onCommit?.(current.target);
 			}}
-			onPointerCancel={() => finish(true)}
-			onLostPointerCapture={() => {
-				if (!drag.current?.released) finish(true);
+			// A lost pointer must not undo an already visible list resize. Escape still cancels it.
+			onPointerCancel={(event) => {
+				if (drag.current?.pointer === event.pointerId) finish(!collapse);
+			}}
+			onLostPointerCapture={(event) => {
+				const current = drag.current;
+				if (current && current.pointer === event.pointerId && !current.released) finish(!collapse);
 			}}
 			onDoubleClick={() => {
 				finish(false);

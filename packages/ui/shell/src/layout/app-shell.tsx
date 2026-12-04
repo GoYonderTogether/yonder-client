@@ -8,7 +8,7 @@ import { GesturePanel } from "../navigation/gesture-panel.tsx";
 import type { TabId } from "../navigation/routes.ts";
 import { useSystemBack } from "../navigation/system-back.ts";
 import type { LayoutMode } from "../responsive/layout-mode.ts";
-import { LIST_PANE_FOLD_WIDTH, LIST_PANE_MIN } from "../responsive/layout-mode.ts";
+import { LIST_PANE_COLLAPSE_AT, LIST_PANE_MIN } from "../responsive/layout-mode.ts";
 import { useKeyboardDismiss } from "../responsive/use-keyboard-dismiss.ts";
 import { useLayoutMode } from "../responsive/use-layout-mode.ts";
 import { useVisualViewport } from "../responsive/use-visual-viewport.ts";
@@ -60,7 +60,7 @@ export interface AppShellProps {
 	onBack: () => void;
 	backLabel: string;
 	showContentBack?: boolean;
-	mobileShowList?: boolean;
+	onListFold?: (() => void) | undefined;
 	list: ReactNode | null;
 	content: ReactNode;
 	detailOpen: boolean;
@@ -106,6 +106,7 @@ function AppShellBody({
 	onBack,
 	backLabel,
 	showContentBack,
+	onListFold,
 	list,
 	content,
 	detailOpen,
@@ -121,7 +122,10 @@ function AppShellBody({
 	const container = useRef<HTMLDivElement>(null);
 	const meTrigger = useRef<HTMLButtonElement>(null);
 	const pane = usePaneLayout(desktop);
-	const mode = useLayoutMode(container, 1024, desktop);
+	const windowMode = useLayoutMode(container, 1024, desktop);
+	const [foldedMessages, setFoldedMessages] = useState(false);
+	const singleChat = desktop && tab.current === "messages" && foldedMessages;
+	const mode = singleChat ? "compact" : windowMode;
 	const scrollPositions = useRef<Record<string, number>>({});
 	const wide = mode === "wide";
 	const phone = mode === "mobile";
@@ -131,19 +135,18 @@ function AppShellBody({
 	const covering = !wide && detailOpen;
 	const sideRoot = side?.tabs.find((item) => item.key === side.active)?.pages[0];
 	const sideOpen = useSideResizeVisibility(desktop, wide, meOpen, side, sideRoot);
-	const inlineSide = desktop && !sideRoot?.cover && pane.available >= DETAIL_MIN + WORKSPACE_MIN && (!meOpen || wide);
+	const inlineSide =
+		desktop && !singleChat && !sideRoot?.cover && pane.available >= DETAIL_MIN + WORKSPACE_MIN && (!meOpen || wide);
 	const sideCover = sideOpen && !inlineSide;
 	const fillWorkspace = wide && inlineSide && sideOpen && !meOpen && Boolean(list && sideRoot?.fillWorkspace);
 	const splitSide = inlineSide && !fillWorkspace;
 	const defaultSideWidth = sideRoot?.preferredWidth ?? DETAIL_WIDTH;
 	const [preferredSideWidth, setSideWidth] = useState<number>();
 	const [sideDragging, setSideDragging] = useState(false);
-	const [listHidden, setListHidden] = useState(false);
-	const { rightLimit, sideWidth, foldForSpace, foldedList, listCollapsed, listLimit, listWidth } = fitPanes({
+	const { rightLimit, sideWidth, foldedList, listCollapsed, listLimit, listWidth } = fitPanes({
 		desktop,
 		wide,
 		hasList: Boolean(list),
-		listHidden,
 		sideOpen,
 		splitSide,
 		inlineSide,
@@ -170,7 +173,7 @@ function AppShellBody({
 		? String(statusBottom)
 		: "calc(var(--dock-bottom-inset, var(--safe-area-bottom, env(safe-area-inset-bottom))) + var(--spacing-2))";
 	useKeyboardDismiss(container, keyboard);
-	useEffect(() => onModeChange?.(mode), [mode, onModeChange]);
+	useEffect(() => onModeChange?.(meOpen ? windowMode : mode), [meOpen, mode, onModeChange, windowMode]);
 	useEffect(() => onSideCoverChange?.(sideCover), [onSideCoverChange, sideCover]);
 	useSystemBack();
 	useEffect(() => {
@@ -214,9 +217,8 @@ function AppShellBody({
 				size="sm"
 				aria-expanded={false}
 				onClick={() => {
-					setListHidden(false);
 					pane.resize(LIST_PANE_MIN);
-					if (foldForSpace) side?.onCollapse();
+					side?.onCollapse();
 					requestAnimationFrame(() =>
 						container.current?.querySelector<HTMLElement>('[data-work-views-area="list"] button')?.focus(),
 					);
@@ -268,7 +270,7 @@ function AppShellBody({
 					<div
 						inert={desktopSettingsOpen || sideCover}
 						aria-hidden={desktopSettingsOpen || sideCover || undefined}
-						className={cn("shrink-0", desktopSettingsOpen && !wide && "invisible")}
+						className={cn("shrink-0", desktopSettingsOpen && windowMode !== "wide" && "invisible")}
 					>
 						<Rail
 							current={tab.current}
@@ -309,10 +311,19 @@ function AppShellBody({
 								{wide && !foldedList ? (
 									<PaneSplitter
 										width={listWidth}
-										min={desktop ? LIST_PANE_FOLD_WIDTH : LIST_PANE_MIN}
-										onCommit={(width) => {
-											if (desktop && width <= 180) setListHidden(true);
-										}}
+										min={LIST_PANE_MIN}
+										collapse={
+											desktop && tab.current === "messages"
+												? {
+														at: LIST_PANE_COLLAPSE_AT,
+														run: () => {
+															if (sideOpen) side?.onCollapse();
+															onListFold?.();
+															setFoldedMessages(true);
+														},
+													}
+												: undefined
+										}
 										max={listLimit}
 										onResize={pane.resize}
 										onDragChange={pane.setDragging}
@@ -422,6 +433,7 @@ function AppShellBody({
 									<SideLayers
 										side={{
 											...side,
+											expanded: sideOpen,
 											onCollapse: () => {
 												side.onCollapse();
 												requestAnimationFrame(() =>
@@ -432,7 +444,7 @@ function AppShellBody({
 											},
 										}}
 										mode={mode}
-										desktop={desktop}
+										desktop={desktop && !singleChat}
 									/>
 								</div>
 							</div>
@@ -459,7 +471,7 @@ function AppShellBody({
 						<MeLayers
 							key="me"
 							me={me}
-							mode={mode}
+							mode={windowMode}
 							desktop={desktop}
 							titlebarInset={titlebarInset}
 							statusVisible={Boolean(status)}

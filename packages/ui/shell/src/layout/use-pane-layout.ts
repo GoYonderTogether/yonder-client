@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { LIST_PANE_DEFAULT, LIST_PANE_FOLD_WIDTH, LIST_PANE_MIN } from "../responsive/layout-mode.ts";
+import { LIST_PANE_DEFAULT, LIST_PANE_MIN } from "../responsive/layout-mode.ts";
 
 /** Measure the space shared by the two panes, excluding the navigation rail. */
 export function usePaneLayout(desktop: boolean) {
@@ -18,12 +18,9 @@ export function usePaneLayout(desktop: boolean) {
 		update(element.getBoundingClientRect().width);
 		return () => observer.disconnect();
 	}, []);
-	const resize = useCallback(
-		(value: number) => {
-			setWidth(Math.max(desktop ? LIST_PANE_FOLD_WIDTH : LIST_PANE_MIN, value));
-		},
-		[desktop],
-	);
+	const resize = useCallback((value: number) => {
+		setWidth(Math.max(LIST_PANE_MIN, value));
+	}, []);
 	const current = Math.min(available, width);
 	return {
 		panes,
@@ -44,7 +41,6 @@ export function fitPanes({
 	desktop,
 	wide,
 	hasList,
-	listHidden,
 	sideOpen,
 	splitSide,
 	inlineSide,
@@ -55,7 +51,6 @@ export function fitPanes({
 	desktop: boolean;
 	wide: boolean;
 	hasList: boolean;
-	listHidden: boolean;
 	sideOpen: boolean;
 	splitSide: boolean;
 	inlineSide: boolean;
@@ -63,11 +58,11 @@ export function fitPanes({
 	preferredSideWidth: number;
 	pane: ReturnType<typeof usePaneLayout>;
 }) {
-	const reserveLeft = wide && hasList && !listHidden && pane.available >= WORKSPACE_MIN + DETAIL_MIN + LIST_PANE_MIN;
+	const reserveLeft = wide && hasList && pane.available >= WORKSPACE_MIN + DETAIL_MIN + LIST_PANE_MIN;
 	const rightLimit = Math.max(DETAIL_MIN, pane.available - WORKSPACE_MIN - (reserveLeft ? LIST_PANE_MIN : 0));
 	const sideWidth = Math.min(preferredSideWidth, rightLimit);
 	const foldForSpace = wide && sideOpen && splitSide && pane.available - sideWidth - LIST_PANE_MIN < WORKSPACE_MIN;
-	const foldedList = desktop && wide && (listHidden || foldForSpace);
+	const foldedList = desktop && foldForSpace;
 	const listCollapsed = !desktop && wide && pane.collapsed && !(inlineSide && sideOpen);
 	const listLimit =
 		desktop && wide
@@ -78,7 +73,6 @@ export function fitPanes({
 	return {
 		rightLimit,
 		sideWidth,
-		foldForSpace,
 		foldedList,
 		listCollapsed,
 		listLimit,
