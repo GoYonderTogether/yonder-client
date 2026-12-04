@@ -12,6 +12,8 @@ export function layoutMode(width: number, desktop = false): LayoutMode {
 
 /** The list column's width bounds; it can be dragged between them. */
 export const LIST_PANE_MIN = 260;
+/** Minimum while dragging a desktop list towards its folded state. */
+export const LIST_PANE_FOLD_WIDTH = 156;
 export const LIST_PANE_MAX = 420;
 export const LIST_PANE_DEFAULT = 320;
 

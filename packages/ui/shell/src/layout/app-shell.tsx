@@ -3,13 +3,13 @@ import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ChevronLeft, PanelLeft, PanelRight } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { GesturePanel } from "../navigation/gesture-panel.tsx";
 import type { TabId } from "../navigation/routes.ts";
 import { backAction, leaveApp, listenForSystemBack } from "../navigation/system-back.ts";
 import { dismissTopLayer, hasOpenLayer } from "../navigation/use-dismiss.ts";
 import type { LayoutMode } from "../responsive/layout-mode.ts";
-import { LIST_PANE_MIN } from "../responsive/layout-mode.ts";
+import { LIST_PANE_FOLD_WIDTH, LIST_PANE_MIN } from "../responsive/layout-mode.ts";
 import { useKeyboardDismiss } from "../responsive/use-keyboard-dismiss.ts";
 import { useLayoutMode } from "../responsive/use-layout-mode.ts";
 import { useVisualViewport } from "../responsive/use-visual-viewport.ts";
@@ -76,9 +76,9 @@ export interface AppShellProps {
 	onSideCoverChange?: (covering: boolean) => void;
 }
 
-const DETAIL_WIDTH = 400;
+const DETAIL_WIDTH = 320;
 const DETAIL_MIN = 300;
-const WORKSPACE_MIN = 360;
+const WORKSPACE_MIN = 440;
 const FLOATING_STATUS_HEADER_MIN = 560;
 
 /**
@@ -123,7 +123,7 @@ function AppShellBody({
 }: AppShellProps) {
 	const container = useRef<HTMLDivElement>(null);
 	const meTrigger = useRef<HTMLButtonElement>(null);
-	const pane = usePaneLayout();
+	const pane = usePaneLayout(desktop);
 	const mode = useLayoutMode(container, 1024, desktop);
 	const scrollPositions = useRef<Record<string, number>>({});
 	const wide = mode === "wide";
@@ -132,20 +132,51 @@ function AppShellBody({
 	const [dockHeight, setDockHeight] = useState(0);
 	const nativeComposer = useChromeSize("--native-dock-height", !phone && Boolean(composer), setDockHeight);
 	const covering = !wide && detailOpen;
-	const sideOpen = Boolean(side?.expanded);
+	const sideRequested = Boolean(side?.expanded);
+	const previousWide = useRef(wide);
+	const restoreSide = useRef<string | null>(null);
+	const justNarrowed = desktop && previousWide.current && !wide && !meOpen;
+	useLayoutEffect(() => {
+		const wasWide = previousWide.current;
+		previousWide.current = wide;
+		if (!desktop || meOpen || !side) return;
+		if (wasWide === wide) {
+			// A deliberate re-open in a narrow window supersedes an automatic restore.
+			if (!wide && side.expanded) restoreSide.current = null;
+			return;
+		}
+		if (!wide && side.expanded && side.active) {
+			restoreSide.current = side.active;
+			side.onCollapse();
+		} else if (wide && restoreSide.current) {
+			const key = restoreSide.current;
+			restoreSide.current = null;
+			if (!side.expanded && side.active === key) side.onActivate(key);
+		}
+	}, [desktop, meOpen, side, wide]);
+	const sideOpen = sideRequested && !justNarrowed;
 	const sideRoot = side?.tabs.find((item) => item.key === side.active)?.pages[0];
 	const inlineSide = desktop && !sideRoot?.cover && pane.available >= DETAIL_MIN + WORKSPACE_MIN && (!meOpen || wide);
 	const sideCover = sideOpen && !inlineSide;
 	const fillWorkspace = wide && inlineSide && sideOpen && !meOpen && Boolean(list && sideRoot?.fillWorkspace);
 	const splitSide = inlineSide && !fillWorkspace;
-	const listLimit = fillWorkspace ? pane.available - WORKSPACE_MIN : pane.available;
-	const listWidth = Math.min(pane.width, listLimit);
 	const [preferredSideWidth, setSideWidth] = useState(DETAIL_WIDTH);
 	const [sideDragging, setSideDragging] = useState(false);
-	const [showFoldedList, setShowFoldedList] = useState(false);
-	const sideWidth = Math.min(preferredSideWidth, pane.available - WORKSPACE_MIN);
-	const foldedList = wide && sideOpen && splitSide && pane.available - sideWidth - pane.width < WORKSPACE_MIN;
-	const listCollapsed = wide && pane.collapsed && !(inlineSide && sideOpen);
+	const [listHidden, setListHidden] = useState(false);
+	const reserveLeft =
+		wide && Boolean(list) && !listHidden && pane.available >= WORKSPACE_MIN + DETAIL_MIN + LIST_PANE_MIN;
+	const rightLimit = Math.max(DETAIL_MIN, pane.available - WORKSPACE_MIN - (reserveLeft ? LIST_PANE_MIN : 0));
+	const sideWidth = Math.min(preferredSideWidth, rightLimit);
+	const foldForSpace = wide && sideOpen && splitSide && pane.available - sideWidth - LIST_PANE_MIN < WORKSPACE_MIN;
+	const foldedList = desktop && wide && (listHidden || foldForSpace);
+	const listCollapsed = !desktop && wide && pane.collapsed && !(inlineSide && sideOpen);
+	const listLimit =
+		desktop && wide
+			? Math.max(LIST_PANE_MIN, pane.available - WORKSPACE_MIN - (splitSide && sideOpen && !foldedList ? sideWidth : 0))
+			: fillWorkspace
+				? pane.available - WORKSPACE_MIN
+				: pane.available;
+	const listWidth = Math.min(pane.width, listLimit);
 	const statusStartInset = wide && list && !foldedList && !listCollapsed ? listWidth : 0;
 	const statusWidth = pane.available - statusStartInset - (sideOpen && splitSide ? sideWidth : 0);
 	const statusInHeader = wide && !fillWorkspace && statusWidth >= FLOATING_STATUS_HEADER_MIN;
@@ -228,10 +259,18 @@ function AppShellBody({
 	const showListButton =
 		foldedList && list ? (
 			<IconButton
-				aria-label={showFoldedList ? labels.hideList : labels.showList}
+				aria-label={labels.showList}
+				title={labels.showList}
 				size="sm"
-				aria-expanded={showFoldedList}
-				onClick={() => setShowFoldedList((show) => !show)}
+				aria-expanded={false}
+				onClick={() => {
+					setListHidden(false);
+					pane.resize(LIST_PANE_MIN);
+					if (foldForSpace) side?.onCollapse();
+					requestAnimationFrame(() =>
+						container.current?.querySelector<HTMLElement>('[data-work-views-area="list"] button')?.focus(),
+					);
+				}}
 			>
 				<PanelLeft size={20} aria-hidden="true" />
 			</IconButton>
@@ -312,10 +351,7 @@ function AppShellBody({
 								data-mobile-root-surface={(rootDock && !mainBotOpen) || undefined}
 								className={cn(
 									"relative flex h-full shrink-0 flex-col",
-									foldedList &&
-										(showFoldedList
-											? "!absolute inset-y-0 start-0 z-20 bg-[var(--color-bg-page)] shadow-[var(--shadow-lg)]"
-											: "hidden"),
+									(foldedList || (desktop && covering)) && "hidden",
 								)}
 								style={{ width: wide && !listCollapsed ? listWidth : "100%" }}
 							>
@@ -323,7 +359,10 @@ function AppShellBody({
 								{wide && !foldedList ? (
 									<PaneSplitter
 										width={listWidth}
-										min={LIST_PANE_MIN}
+										min={desktop ? LIST_PANE_FOLD_WIDTH : LIST_PANE_MIN}
+										onCommit={(width) => {
+											if (desktop && width <= 180) setListHidden(true);
+										}}
 										max={listLimit}
 										onResize={pane.resize}
 										onDragChange={pane.setDragging}
@@ -341,6 +380,7 @@ function AppShellBody({
 							instantBack={phone}
 							active={!meOpen && !sideCover && (wide ? !listCollapsed && !fillWorkspace : detailOpen || !list)}
 							layerKey="detail"
+							recedeBackground={!desktop}
 							onBack={onBack}
 							label={backLabel}
 							className={cn("z-10", (listCollapsed || fillWorkspace) && "hidden", !phone && workspaceCardInset)}
@@ -360,7 +400,9 @@ function AppShellBody({
 										data-native-composer
 										className="relative shrink-0 px-[var(--spacing-4)] pb-[var(--spacing-4)]"
 									>
-										<div className="mx-auto w-full max-w-[760px]">{composer}</div>
+										<div className={cn("mx-auto w-full", wide && desktop ? "max-w-[840px]" : "max-w-[760px]")}>
+											{composer}
+										</div>
 									</div>
 								) : null}
 								{phone && !mainBotOpen && !meOpen && (detailOpen || !list) ? (
@@ -413,7 +455,7 @@ function AppShellBody({
 								<PaneSplitter
 									width={sideWidth}
 									min={DETAIL_MIN}
-									max={pane.available - WORKSPACE_MIN}
+									max={rightLimit}
 									edge="start"
 									onResize={setSideWidth}
 									onDragChange={setSideDragging}
@@ -430,7 +472,6 @@ function AppShellBody({
 										side={{
 											...side,
 											onCollapse: () => {
-												setShowFoldedList(false);
 												side.onCollapse();
 												requestAnimationFrame(() =>
 													container.current

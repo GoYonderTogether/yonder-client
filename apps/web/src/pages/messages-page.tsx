@@ -318,7 +318,7 @@ export function ConversationPage({
 				) : null}
 				{item?.intro || items?.length ? (
 					<div
-						className="mx-auto flex w-full max-w-[680px] flex-col gap-[var(--spacing-4)] [&_[data-message-highlighted]]:outline [&_[data-message-highlighted]]:outline-offset-[var(--spacing-1)] [&_[data-message-highlighted]]:outline-[var(--color-accent)]"
+						className={`mx-auto flex w-full ${desktop && mode === "wide" ? "max-w-[840px]" : "max-w-[680px]"} flex-col gap-[var(--spacing-4)] [&_[data-message-highlighted]]:outline [&_[data-message-highlighted]]:outline-offset-[var(--spacing-1)] [&_[data-message-highlighted]]:outline-[var(--color-accent)]`}
 						role="log"
 						aria-label={t("nav.messages")}
 					>

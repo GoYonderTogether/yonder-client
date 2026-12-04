@@ -11,6 +11,7 @@ export interface PaneSplitterProps {
 	label: string;
 	onDragChange?: (dragging: boolean) => void;
 	onReset?: () => void;
+	onCommit?: (width: number) => void;
 	edge?: "start" | "end";
 }
 
@@ -25,6 +26,7 @@ export function PaneSplitter({
 	label,
 	onDragChange,
 	onReset,
+	onCommit,
 	edge = "end",
 }: PaneSplitterProps) {
 	const direction = edge === "end" ? 1 : -1;
@@ -124,6 +126,7 @@ export function PaneSplitter({
 		// biome-ignore lint/a11y/useSemanticElements: a separator with a value is not a native input.
 		<div
 			role="separator"
+			data-layout-splitter={edge}
 			aria-orientation="vertical"
 			aria-label={label}
 			aria-valuemin={min}
@@ -158,6 +161,7 @@ export function PaneSplitter({
 				onDragChange?.(false);
 				if (current.element.hasPointerCapture(current.pointer)) current.element.releasePointerCapture(current.pointer);
 				if (current.frame === null) drag.current = null;
+				onCommit?.(current.target);
 			}}
 			onPointerCancel={() => finish(true)}
 			onLostPointerCapture={() => {
@@ -178,7 +182,7 @@ export function PaneSplitter({
 		>
 			<span
 				className={cn(
-					"pointer-events-none absolute inset-y-0 w-px bg-transparent transition-colors duration-[var(--duration-fast)] group-hover:bg-[var(--color-border-strong)] group-focus-visible:bg-[var(--color-accent)]",
+					"pointer-events-none absolute inset-y-0 w-px bg-transparent transition-colors duration-[var(--duration-fast)] group-hover:bg-[var(--color-border-strong)] group-active:bg-[var(--color-accent)] group-focus-visible:bg-[var(--color-accent)]",
 					edge === "end" ? "start-[var(--spacing-1)]" : "start-[calc(var(--spacing-2)*2)]",
 				)}
 			/>

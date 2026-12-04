@@ -23,6 +23,8 @@ export interface GesturePanelProps {
 	initial?: boolean;
 	/** Let a history-backed page exit immediately unless this panel already owns the drag. */
 	instantBack?: boolean;
+	/** A desktop list is a stationary layout surface, not another stack page. */
+	recedeBackground?: boolean;
 	active?: boolean;
 	side?: "left" | "right" | "bottom";
 	layerKey: string;
@@ -63,6 +65,7 @@ export function GesturePanel({
 	inline = false,
 	initial = true,
 	instantBack = false,
+	recedeBackground = true,
 	active = true,
 	side = "right",
 	layerKey,
@@ -122,9 +125,9 @@ export function GesturePanel({
 	const hideUnder = useCallback(() => clearRecede(under.current), []);
 	const attachUnder = useCallback(
 		(element: HTMLElement) => {
-			under.current = !vertical && coversPageBelow(element) ? pageBelow(element) : null;
+			under.current = recedeBackground && !vertical && coversPageBelow(element) ? pageBelow(element) : null;
 		},
-		[vertical],
+		[recedeBackground, vertical],
 	);
 	function expansionRoom(element: HTMLElement, height: number) {
 		return Math.max(0, (element.parentElement?.clientHeight ?? height) - height - Math.min(0, x.get()));
