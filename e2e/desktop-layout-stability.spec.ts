@@ -95,7 +95,7 @@ for (const rightOpen of [false, true]) {
 		await drag(48);
 		await page.mouse.up();
 		await expect.poll(() => list.evaluate(width)).toBe(308);
-		await drag(-60);
+		await drag(-55);
 		await expect.poll(() => list.evaluate(width)).toBe(260);
 		await page.mouse.up();
 		await expect.poll(() => list.evaluate(width)).toBe(260);
@@ -105,7 +105,7 @@ for (const rightOpen of [false, true]) {
 			await right.press("End");
 			await expect.poll(() => page.locator("[data-detail-dock]").evaluate(width)).toBeGreaterThan(400);
 		}
-		await drag(-32);
+		await drag(-14);
 		// The left column is gone before mouseup, rather than snapping back from under the mouse.
 		await expect(list).toBeHidden();
 		await expect(back).toBeVisible();

@@ -30,7 +30,7 @@ function Split({ onDrag = noop, collapse }: { onDrag?: (active: boolean) => void
 			max={1000}
 			onResize={resize}
 			onDragChange={onDrag}
-			collapse={collapse ? { at: 236, run: collapse } : undefined}
+			collapse={collapse ? { at: 248, run: collapse } : undefined}
 			onReset={() => resize(500)}
 		/>
 	);
@@ -118,10 +118,10 @@ test("a foldable list preserves its visible width on capture loss and folds befo
 	fireEvent.lostPointerCapture(axis);
 	expect(axis).toHaveAttribute("aria-valuenow", "282");
 	fireEvent.pointerDown(axis, { button: 0, clientX: 282 });
-	fireEvent.pointerMove(axis, { clientX: 246 });
+	fireEvent.pointerMove(axis, { clientX: 249 });
 	expect(axis).toHaveAttribute("aria-valuenow", "260");
 	expect(fold).not.toHaveBeenCalled();
-	fireEvent.pointerMove(axis, { clientX: 233 });
+	fireEvent.pointerMove(axis, { clientX: 248 });
 	expect(fold).toHaveBeenCalledTimes(1);
 	fireEvent.pointerUp(axis);
 	expect(fold).toHaveBeenCalledTimes(1);
