@@ -63,6 +63,48 @@ for (const mobile of [false, true]) {
 			await expect(log.locator("p")).toHaveCount(24, { timeout: 12_000 });
 			await expect.poll(distance).toBeLessThanOrEqual(2);
 			await expect(jump).toHaveCount(0);
+
+			// A correction below the visible row brings the end inside the 48px follow zone
+			// without scrolling. It must not re-enable following or hide the Jump button.
+			const removedHeight = await log.locator(".meeting-transcript-entry").evaluateAll((rows) => {
+				const first = rows.at(-4);
+				const last = rows.at(-1);
+				if (!first || !last) throw new Error("Expected a populated transcript");
+				return last.getBoundingClientRect().top - first.getBoundingClientRect().top;
+			});
+			await scroll.evaluate((node, gap) => {
+				node.scrollTop = node.scrollHeight - node.clientHeight - gap;
+			}, removedHeight + 36);
+			await expect(jump).toBeVisible();
+			const beforeCorrection = await scroll.evaluate((node) => node.scrollTop);
+			transcript = history.slice(0, 21).join("\n");
+			await expect(log.locator("p")).toHaveCount(21, { timeout: 12_000 });
+			await expect.poll(distance).toBeGreaterThan(10);
+			await expect.poll(distance).toBeLessThanOrEqual(48);
+			await expect(jump).toBeVisible();
+			const correctionNew = "字幕修订后到达，读者没有再滚动。";
+			transcript += `\n00:00:03.300–00:00:03.700 第2段说话人1：${correctionNew}`;
+			await expect(log.getByText(correctionNew, { exact: true })).toBeAttached({ timeout: 12_000 });
+			expect(await scroll.evaluate((node) => node.scrollTop)).toBe(beforeCorrection);
+			await expect(jump).toBeVisible();
+			await page.screenshot({
+				path: info.outputPath("correction-keeps-reading-position.png"),
+				animations: "disabled",
+				scale: "css",
+			});
+
+			// Even when further trimming clamps the viewport to the new bottom, do not resume.
+			transcript = history.slice(0, 19).join("\n");
+			await expect(log.locator("p")).toHaveCount(19, { timeout: 12_000 });
+			await expect.poll(distance).toBeLessThanOrEqual(2);
+			await expect(jump).toBeVisible();
+			transcript = history.join("\n");
+			await expect(log.locator("p")).toHaveCount(24, { timeout: 12_000 });
+			await expect(jump).toBeVisible();
+			await jump.click();
+			await expect.poll(distance).toBeLessThanOrEqual(2);
+			await expect(jump).toHaveCount(0);
+
 			await scroll.evaluate((node) => {
 				node.scrollTop = node.scrollHeight - node.clientHeight - 24;
 			});

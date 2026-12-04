@@ -35,6 +35,7 @@ export function MeetingTranscriptScroll({
 	const follow = useRef(true);
 	const anchor = useRef<ReaderAnchor | null>(null);
 	const commandedTop = useRef<number | undefined>(undefined);
+	const lastTop = useRef(0);
 	const [detached, setDetached] = useState(false);
 
 	const update = useCallback(() => {
@@ -44,8 +45,11 @@ export function MeetingTranscriptScroll({
 			const previousTop = node.scrollTop;
 			node.scrollTop = node.scrollHeight;
 			if (node.scrollTop !== previousTop) commandedTop.current = node.scrollTop;
+			lastTop.current = node.scrollTop;
 			return;
 		}
+		// Shrinking the content or growing the viewport may clamp scrollTop without input.
+		if (node.scrollTop < lastTop.current && distanceFromEnd(node) <= 1) commandedTop.current = node.scrollTop;
 		const old = anchor.current;
 		if (old?.row.isConnected) {
 			// A delayed turn can move a saved photo above the reader. Anchor the same visible row.
@@ -55,9 +59,9 @@ export function MeetingTranscriptScroll({
 				commandedTop.current = node.scrollTop;
 			}
 		}
-		follow.current = distanceFromEnd(node) <= NEAR_END;
-		setDetached(!follow.current);
-		anchor.current = follow.current ? null : captureAnchor(node);
+		// A layout/content update preserves the reading mode; only scrolling or Jump changes it.
+		lastTop.current = node.scrollTop;
+		anchor.current = captureAnchor(node);
 	}, []);
 
 	useLayoutEffect(() => {
@@ -84,11 +88,11 @@ export function MeetingTranscriptScroll({
 				onScroll={({ currentTarget }) => {
 					if (!currentTarget.clientHeight) return;
 					const top = currentTarget.scrollTop;
-					if (top === commandedTop.current) {
-						commandedTop.current = undefined;
-						return;
-					}
+					const wasClamped = !follow.current && top < lastTop.current && distanceFromEnd(currentTarget) <= 1;
+					lastTop.current = top;
+					const fromUpdate = top === commandedTop.current;
 					commandedTop.current = undefined;
+					if (fromUpdate || wasClamped) return;
 					follow.current = distanceFromEnd(currentTarget) <= NEAR_END;
 					setDetached(!follow.current);
 					anchor.current = follow.current ? null : captureAnchor(currentTarget);
