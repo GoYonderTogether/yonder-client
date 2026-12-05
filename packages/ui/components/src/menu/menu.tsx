@@ -6,8 +6,8 @@ import { cn } from "../cn.ts";
  * The one floating surface for menus, listboxes and pickers: control radius, a subtle border, the
  * large shadow, 4px padding. `Popover` and `Menu` both use it, so every anchored panel matches.
  */
-export const MENU_SURFACE =
-	"rounded-[var(--radius-control)] border border-[var(--color-border-subtle)] material material-thick p-[var(--spacing-1)]";
+const MENU_FRAME = "rounded-[var(--radius-control)] border border-[var(--color-border-subtle)] p-[var(--spacing-1)]";
+export const MENU_SURFACE = cn(MENU_FRAME, "material material-thick");
 
 /** One row inside the surface: body text, 12/8 padding, the small control radius. */
 export const MENU_ITEM =
@@ -21,6 +21,8 @@ export interface MenuSurfaceProps {
 	align?: "start" | "end";
 	/** A viewport-bounded picker can shrink below its longest row. */
 	fitContent?: boolean;
+	/** An opaque picker can stay readable over content without blurring background colors into the rows. */
+	surface?: "material" | "solid";
 	className?: string;
 	id?: string;
 	role?: string;
@@ -34,6 +36,7 @@ export function MenuSurface({
 	side = "bottom",
 	align = "start",
 	fitContent = true,
+	surface = "material",
 	className,
 	...rest
 }: MenuSurfaceProps) {
@@ -45,7 +48,7 @@ export function MenuSurface({
 				fitContent && "min-w-max",
 				side === "bottom" ? "top-full mt-[var(--spacing-1)]" : "bottom-full mb-[var(--spacing-1)]",
 				align === "start" ? "start-0" : "end-0",
-				MENU_SURFACE,
+				surface === "solid" ? cn(MENU_FRAME, "bg-[var(--color-bg-base)] shadow-[var(--shadow-md)]") : MENU_SURFACE,
 				className,
 			)}
 		>

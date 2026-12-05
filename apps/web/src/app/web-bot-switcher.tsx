@@ -1,9 +1,9 @@
 import type { Conversation, Member } from "@yonder/protocol";
-import { Avatar, Button, cn, IconButton, MENU_ITEM, MenuSurface } from "@yonder/ui-components";
+import { Avatar, Button, cn, IconButton, MenuSurface } from "@yonder/ui-components";
 import { useContacts, useConversations } from "@yonder/ui-data";
 import { MAIN_CONVERSATION, Overlay, useShellChrome } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { ChevronDown, List, Plus } from "lucide-react";
+import { List, Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CreateBot } from "../pages/chat-actions/create-bot.tsx";
@@ -78,30 +78,29 @@ export function WebBotSwitcher({
 	const label = t("bots.myBots");
 	return (
 		<div ref={root} data-web-bot-switcher className="pointer-events-auto relative">
-			<Button
+			<IconButton
 				ref={trigger}
 				size="sm"
-				variant="secondary"
 				aria-label={label}
+				title={label}
 				aria-expanded={open}
 				aria-controls={open ? id : undefined}
 				onClick={() => {
 					setFailed(false);
 					setOpen(!open);
 				}}
-				className="gap-[var(--spacing-1)] px-[var(--spacing-2)]"
+				className="rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-base)]"
 			>
 				<List size={ICON_SIZE.sm} aria-hidden="true" />
-				<span className="max-sm:sr-only">{label}</span>
-				<ChevronDown size={ICON_SIZE.sm} aria-hidden="true" />
-			</Button>
+			</IconButton>
 			{open ? (
 				<MenuSurface
 					id={id}
 					role="region"
 					aria-label={label}
 					fitContent={false}
-					className="w-[min(var(--dialog-width-min),calc(100vw_-_var(--rail-width)_-_var(--spacing-8)))]"
+					surface="solid"
+					className="w-[min(calc(var(--dialog-width-min)_-_var(--spacing-5)),calc(100vw_-_var(--rail-width)_-_var(--spacing-8)))]"
 					onKeyDown={(event) => {
 						if (event.key !== "Escape") return;
 						event.preventDefault();
@@ -124,7 +123,7 @@ export function WebBotSwitcher({
 								<Plus size={ICON_SIZE.md} aria-hidden="true" />
 							</IconButton>
 						</div>
-						<ul className="max-h-[min(50dvh,var(--dialog-width))] overflow-y-auto overscroll-contain">
+						<ul className="max-h-[min(45dvh,var(--dialog-width-min))] overflow-y-auto overscroll-contain">
 							{bots.map((bot) => {
 								const name = bot.selectedNickname || bot.displayName;
 								const role = bot.botRoleLabel?.trim();
@@ -137,9 +136,13 @@ export function WebBotSwitcher({
 											title={role ? `${name} · ${role}` : name}
 											disabled={busy}
 											onClick={() => void select(bot)}
-											className={cn(MENU_ITEM, "min-w-0", selected && "bg-[var(--color-bg-selected)]")}
+											className={cn(
+												"flex w-full min-w-0 items-center gap-[var(--spacing-2)] rounded-[var(--radius-control-sm)] px-[var(--spacing-3)] py-[var(--spacing-1)] text-start text-body",
+												"hover:bg-[var(--color-accent-subtle)] focus-visible:bg-[var(--color-accent-subtle)] focus-visible:outline-none",
+												selected && "text-[var(--color-accent-text)]",
+											)}
 										>
-											<Avatar name={name} src={bot.avatarUrl} size={40} kind="bot" color={bot.avatarColor} />
+											<Avatar name={name} src={bot.avatarUrl} size={36} kind="bot" color={bot.avatarColor} />
 											<span className="min-w-0 max-w-1/2 shrink-0 truncate">{name}</span>
 											{role ? (
 												<span className="min-w-0 flex-1 truncate border-s border-[var(--color-border-subtle)] ps-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]">

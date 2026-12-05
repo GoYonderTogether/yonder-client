@@ -107,6 +107,13 @@ for (const width of [1440, 880, 390]) {
 		await expect(picker.getByRole("listitem")).toHaveCount(4);
 		const box = await picker.boundingBox();
 		expect((box?.x ?? width) + (box?.width ?? 1)).toBeLessThan(width);
+		expect(box?.width).toBeLessThan(310);
+		const pickerColor = await picker.evaluate((node) => getComputedStyle(node).backgroundColor);
+		const chatColor = await page.getByRole("main").evaluate((node) => getComputedStyle(node).backgroundColor);
+		expect(pickerColor).toBe(chatColor);
+		const selected = picker.locator("button[aria-current=true]");
+		await expect(selected).toHaveText(/Yonder/);
+		await expect(selected).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 		await expect(picker.getByRole("listitem").first()).toContainText("Yonder");
 		await expect(picker.getByText("做饭管家", { exact: true })).toBeVisible();
 		await expect(picker.getByText("AI", { exact: true })).toHaveCount(0);
