@@ -89,6 +89,15 @@ html[data-native-mobile="true"] [data-floating-frame-header]::before {
 	background-color: color-mix(in srgb, var(--color-bg-base) 72%, transparent);
 }
 
+/* The Bot switcher floats over the transcript. Its text must never share the bubble's background. */
+[data-bot-switcher] {
+	background-color: var(--color-bg-base);
+}
+
+[data-bot-switcher]:is(:hover, [aria-expanded="true"]) {
+	background-color: color-mix(in srgb, var(--color-bg-base), var(--color-text-primary) 6%);
+}
+
 [data-chat-agent-title] [data-chat-agent-avatar],
 [data-chat-agent-title] [data-chat-agent-name] {
 	border-radius: var(--radius-full);

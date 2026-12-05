@@ -1,4 +1,5 @@
 import {
+	aiBotChoices,
 	aiConversations,
 	aiUnread,
 	type ChatKind,
@@ -22,7 +23,7 @@ export interface ConversationGroups {
 	main: Conversation | undefined;
 	others: Conversation[];
 	visits: Conversation[];
-	/** The main chat followed by the other own Bots' chats. */
+	/** One switcher entry per owned Bot, starting with the primary Bot. */
 	own: Conversation[];
 	/** The People page's rows, a person and their Bot sharing one. */
 	peopleRows: PeopleRow[];
@@ -54,7 +55,7 @@ export function useConversationGroups(): ConversationGroups {
 			main,
 			others,
 			visits,
-			own: main ? [main, ...others] : others,
+			own: aiBotChoices({ main, others }, ctx),
 			peopleRows: rows,
 			pairOf: (conversationId) => pairInRows(rows, conversationId),
 			classify: (conversation) => classifyConversation(conversation, ctx),

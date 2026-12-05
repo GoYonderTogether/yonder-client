@@ -99,6 +99,8 @@ export interface MenuProps {
 	align?: "start" | "end";
 	/** Opens at the menu width token instead of the widest label, for rows with an avatar. */
 	wide?: boolean;
+	surface?: MenuSurfaceProps["surface"];
+	surfaceClassName?: string;
 	className?: string;
 }
 
@@ -115,6 +117,8 @@ export function Menu({
 	side = "bottom",
 	align = "end",
 	wide = false,
+	surface = "material",
+	surfaceClassName,
 	className,
 }: MenuProps) {
 	const [open, setOpen] = useState(false);
@@ -198,7 +202,8 @@ export function Menu({
 					aria-label={label}
 					side={side}
 					align={align}
-					{...(wide ? { className: "min-w-[var(--width-menu)]!" } : {})}
+					surface={surface}
+					className={cn(wide && "min-w-[var(--width-menu)]!", surfaceClassName)}
 					onKeyDown={onMenuKeyDown}
 				>
 					{items.map((item, index) => (

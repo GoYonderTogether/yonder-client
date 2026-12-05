@@ -75,12 +75,14 @@ export function BotSwitcher({
 			onSelect={select}
 			align="start"
 			wide
+			surface="solid"
+			surfaceClassName="pointer-events-auto max-h-[min(60dvh,24rem)] overflow-y-auto overscroll-contain"
 			trigger={(props) => (
 				<button
 					{...props}
 					type="button"
 					data-bot-switcher
-					className="flex h-[var(--control-md)] max-w-[var(--width-menu)] cursor-pointer items-center gap-[var(--spacing-2)] rounded-[var(--radius-full)] ps-[var(--spacing-1)] pe-[var(--spacing-3)] text-body font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+					className="flex h-[var(--control-md)] max-w-[var(--width-menu)] cursor-pointer items-center gap-[var(--spacing-2)] rounded-[var(--radius-full)] ps-[var(--spacing-1)] pe-[var(--spacing-3)] text-body font-medium text-[var(--color-text-primary)]  focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
 				>
 					{visitsOpen ? (
 						<Inbox size={ICON_SIZE.md} aria-hidden="true" className="icon-scaled mx-[var(--spacing-1)] shrink-0" />

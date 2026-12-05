@@ -1,6 +1,7 @@
 import type { Conversation, ConversationMember, Member } from "@yonder/protocol";
 import { describe, expect, test } from "vitest";
 import {
+	aiBotChoices,
 	aiConversations,
 	aiUnread,
 	classifyConversation,
@@ -135,4 +136,11 @@ describe("peoplePair and unread", () => {
 		expect(result.others.map((item) => item.id)).toEqual(["second"]);
 		expect(result.visits.map((item) => item.id)).toEqual(["visitor"]);
 	});
+});
+
+test("the Bot picker chooses one chat per Bot, keeping the primary and newest eligible chats", () => {
+	const duplicateMain = chat("main-history", bot("main-bot"), at("2026-01-02T10:00:00Z"));
+	const newerSecond = chat("second-new", bot("second-bot"), at("2026-01-03T10:00:00Z"));
+	const rows = aiConversations([second, newerSecond, duplicateMain, main, visitor, stranger], ctx);
+	expect(aiBotChoices(rows, ctx).map(({ id }) => id)).toEqual(["main", "second-new"]);
 });

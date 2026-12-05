@@ -156,3 +156,18 @@ export function aiConversations(
 		),
 	};
 }
+
+/** A picker lists Bot identities, not every direct conversation associated with each Bot. */
+export function aiBotChoices(
+	{ main, others }: Pick<AiConversations, "main" | "others">,
+	ctx: ConversationGroupContext,
+): Conversation[] {
+	const seen = new Set<string>();
+	return (main ? [main, ...others] : others).filter((conversation) => {
+		const peer = conversationPeer(conversation, ctx.personId);
+		const botId = peer?.kind === "bot" ? peer.memberId : conversation === main ? ctx.bot?.id : undefined;
+		if (!botId || seen.has(botId)) return false;
+		seen.add(botId);
+		return true;
+	});
+}
