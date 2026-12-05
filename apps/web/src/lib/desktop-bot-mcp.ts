@@ -39,7 +39,9 @@ export async function startDesktopBotMcp(api: Endpoints, client: ApiClient, pers
 	});
 	const channel = new Channel<Call>(({ requestId, tool }) => {
 		const action =
-			tool.name === "diagnostics_access" || tool.name === "device_diagnostics"
+			tool.name === "diagnostics_access" ||
+			tool.name === "device_diagnostics" ||
+			tool.name === "device_connector_calendar_probe"
 				? runDiagnosticsTool(api, client, tool, controller.signal)
 				: chat(requestId, tool);
 		void action.then((outcome) => {

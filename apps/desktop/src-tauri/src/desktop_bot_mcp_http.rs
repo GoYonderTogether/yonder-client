@@ -35,6 +35,7 @@ pub enum Tool {
     SendMessage(SendMessage),
     GetReply(GetReply),
     DeviceDiagnostics(DeviceDiagnostics),
+    DeviceConnectorCalendarProbe(DeviceConnectorCalendarProbe),
     #[serde(skip_deserializing)]
     DiagnosticsAccess(Empty),
 }
@@ -64,6 +65,16 @@ pub struct DeviceDiagnostics {
     device_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     policy: Option<DiagnosticsUpdatePolicy>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DeviceConnectorCalendarProbe {
+    device_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    connection_id: Option<String>,
+    from: String,
+    to: String,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -335,11 +346,7 @@ where
                 Tool::DeviceDiagnostics(input)
                     if match input.action {
                         DiagnosticsAction::List => input.device_id.is_some(),
-                        _ => input.device_id.as_deref().is_none_or(|id| {
-                            !id.starts_with("dev_")
-                                || id.len() != 30
-                                || !id[4..].bytes().all(|byte| byte.is_ascii_alphanumeric())
-                        }),
+                        _ => input.device_id.as_deref().is_none_or(|id| !valid_device_ref(id, "dev_")),
                     } =>
                 {
                     return rpc_error(StatusCode::OK, id, -32602, "Invalid device ID");
@@ -354,6 +361,14 @@ where
                         -32602,
                         "Policy is only accepted for update",
                     );
+                }
+                Tool::DeviceConnectorCalendarProbe(input)
+                    if !valid_device_ref(&input.device_id, "dev_")
+                        || input.connection_id.as_deref().is_some_and(|id| !valid_device_ref(id, "con_"))
+                        || input.from.len() != 10
+                        || input.to.len() != 10 =>
+                {
+                    return rpc_error(StatusCode::OK, id, -32602, "Invalid device, connection or date range");
                 }
                 _ => {}
             }
@@ -372,6 +387,12 @@ fn valid_id(value: &str) -> bool {
         && value
             .chars()
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | '@' | '.'))
+}
+
+fn valid_device_ref(value: &str, prefix: &str) -> bool {
+    value.strip_prefix(prefix).is_some_and(|suffix| {
+        suffix.len() == 26 && suffix.bytes().all(|byte| byte.is_ascii_alphanumeric())
+    })
 }
 
 fn tools(diagnostics: bool) -> Vec<Value> {
@@ -419,6 +440,21 @@ fn tools(diagnostics: bool) -> Vec<Value> {
                 "required": ["action"],
                 "additionalProperties": false,
             },
+        }));
+        tools.push(json!({
+            "name": "device_connector_calendar_probe",
+            "description": "Check one opted-in device's authorized calendar in a date range up to 31 days. Returns only the number read and whether more entries are available.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "deviceId": { "type": "string" },
+                    "connectionId": { "type": "string", "description": "Use when the target device has more than one eligible calendar connection." },
+                    "from": { "type": "string", "format": "date", "description": "First calendar date, inclusive." },
+                    "to": { "type": "string", "format": "date", "description": "Last calendar date, inclusive." }
+                },
+                "required": ["deviceId", "from", "to"],
+                "additionalProperties": false
+            }
         }));
     }
     tools

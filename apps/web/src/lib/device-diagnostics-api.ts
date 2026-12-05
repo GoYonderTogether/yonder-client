@@ -4,6 +4,10 @@ import type { BotMcpOutcome } from "./desktop-bot-mcp-chat.ts";
 
 export type DiagnosticsTool =
 	| { name: "diagnostics_access"; arguments: Record<string, never> }
+	| {
+			name: "device_connector_calendar_probe";
+			arguments: { deviceId: string; connectionId?: string; from: string; to: string };
+	  }
 	| { name: "device_diagnostics"; arguments: { action: "list" } }
 	| { name: "device_diagnostics"; arguments: { action: "status" | "logs"; deviceId: string } }
 	| {
@@ -30,6 +34,15 @@ export async function runDiagnosticsTool(
 	if (tool.name === "diagnostics_access") return { result: { enabled } };
 	if (!enabled) return { error: "Developer diagnostics are disabled for this account." };
 	try {
+		if (tool.name === "device_connector_calendar_probe") {
+			const { deviceId, ...body } = tool.arguments;
+			const { result } = await client.request<{ result: { count: number; more: boolean } }>(
+				`/v1/devices/${encodeURIComponent(deviceId)}/connector-calendar-probe`,
+				{ body, signal },
+			);
+			signal.throwIfAborted();
+			return { result: { count: result.count, more: result.more } };
+		}
 		const { arguments: input } = tool;
 		if (input.action === "list") {
 			const { items } = await api.devices();
@@ -65,7 +78,15 @@ export async function runDiagnosticsTool(
 				return { error: "The device is handling another diagnostics request." };
 			case "device_timeout":
 				return { error: "The device did not confirm the diagnostics request in time." };
+			case "calendar_connection_required":
+				return { error: "Choose a calendar connection by supplying connectionId." };
+			case "calendar_connection_unavailable":
+				return { error: "The selected device does not have that calendar connection." };
+			case "calendar_date_range_invalid":
+				return { error: "Use inclusive YYYY-MM-DD dates with a range of at most 31 days." };
 			default:
+				if (tool.name === "device_connector_calendar_probe")
+					return { error: "The calendar probe failed. Check the device, calendar connection and date range." };
 				return { error: "The device could not complete the diagnostics request." };
 		}
 	}

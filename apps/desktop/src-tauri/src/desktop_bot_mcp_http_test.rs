@@ -28,6 +28,13 @@ fn streamable_http_enforces_the_local_boundary_and_accepts_mcp_calls() {
                             result: json!({ "appVersion": "1.0" }),
                         };
                     }
+                    if let Tool::DeviceConnectorCalendarProbe(input) = &tool {
+                        assert_eq!(input.device_id, "dev_00000000000000000000000001");
+                        assert!(input.connection_id.is_none());
+                        return ToolOutcome::Success {
+                            result: json!({ "count": 1, "more": false }),
+                        };
+                    }
                     let Tool::SendMessage(input) = tool else {
                         panic!("unexpected tool")
                     };
@@ -137,6 +144,7 @@ fn streamable_http_enforces_the_local_boundary_and_accepts_mcp_calls() {
             .unwrap();
         let list: Value = serde_json::from_str(&list).unwrap();
         assert_eq!(list["result"]["tools"][3]["name"], "device_diagnostics");
+        assert_eq!(list["result"]["tools"][4]["name"], "device_connector_calendar_probe");
         let diagnostic = |arguments: Value| {
             authorized(json!({
                 "jsonrpc": "2.0", "id": 4, "method": "tools/call",
@@ -163,7 +171,25 @@ fn streamable_http_enforces_the_local_boundary_and_accepts_mcp_calls() {
                 .unwrap();
         let accepted: Value = serde_json::from_str(&accepted).unwrap();
         assert_eq!(accepted["result"]["structuredContent"]["appVersion"], "1.0");
-        assert_eq!(calls.load(Ordering::SeqCst), 2);
+        let mut probe = json!({
+            "jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {
+                "name": "device_connector_calendar_probe",
+                "arguments": {
+                    "deviceId": "dev_00000000000000000000000001",
+                    "from": "2026-12-03",
+                    "to": "2026-12-04",
+                    "operation": "apple_calendar_create"
+                }
+            }
+        });
+        let refused = authorized(probe.clone()).send().await.unwrap();
+        let refused: Value = serde_json::from_str(&refused.text().await.unwrap()).unwrap();
+        assert_eq!(refused["error"]["code"], -32602);
+        probe["params"]["arguments"].as_object_mut().unwrap().remove("operation");
+        let accepted = authorized(probe).send().await.unwrap();
+        let accepted: Value = serde_json::from_str(&accepted.text().await.unwrap()).unwrap();
+        assert_eq!(accepted["result"]["structuredContent"], json!({ "count": 1, "more": false }));
+        assert_eq!(calls.load(Ordering::SeqCst), 3);
         server.abort();
         let _ = server.await;
         assert!(client.get(&url).send().await.is_err());
