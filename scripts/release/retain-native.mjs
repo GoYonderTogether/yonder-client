@@ -91,11 +91,11 @@ async function listObjects(credentials) {
 	const objects = new Map();
 	let marker = "";
 	do {
-		const query = new URLSearchParams({ "encoding-type": "url", "max-keys": "1000", marker });
+		const query = new URLSearchParams({ "encoding-type": "url", "max-keys": "1000", ...(marker ? { marker } : {}) });
 		const response = await sendWithRetry(() => ({
 			method: "GET",
 			url: `${REGION_ENDPOINT}/?${query}`,
-			headers: signedHeaders({ method: "GET", key: "", credentials }),
+			headers: signedHeaders({ method: "GET", key: "", query: query.toString(), credentials }),
 		}));
 		if (response.status !== 200) throw new Error(`列出 OSS 对象失败：HTTP ${response.status}`);
 		const page = parseObjectPage(response.body);

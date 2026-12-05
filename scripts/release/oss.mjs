@@ -1,55 +1,29 @@
-// 阿里云 OSS 发布产物上传：用 node:crypto 手写 Signature V1，不引入 SDK。
+// 阿里云 OSS 发布产物上传：用 node:crypto 手写 Signature V4，不引入 SDK。
 // 凭据只从环境变量读取，缺失就报错退出，不写死、不落盘、不打印。
 import { createHash, createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { request } from "node:https";
 import { fileURLToPath } from "node:url";
 
-export const BUCKET = "yonder-release";
-export const REGION_ENDPOINT = `https://${BUCKET}.oss-cn-hangzhou.aliyuncs.com`;
+const REGION = "cn-hangzhou";
+export const BUCKET = process.env.YONDER_RELEASE_OSS_BUCKET || "yonder-release";
+export const REGION_ENDPOINT =
+	process.env.YONDER_RELEASE_OSS_ENDPOINT || `https://${BUCKET}.oss-${REGION}.aliyuncs.com`;
 
 /** 发布产物的公开读取地址；清单与 APK 都由它拼出。 */
 export const PUBLIC_BASE_URL = "https://dl.zethai.cn";
 
-/** RFC 1123 时间，OSS 的 Date 头只接受这一种格式。 */
-export function httpDate(date = new Date()) {
-	return date.toUTCString();
+const ALGORITHM = "OSS4-HMAC-SHA256";
+const UNSIGNED_PAYLOAD = "UNSIGNED-PAYLOAD";
+
+function encodeOssComponent(value) {
+	return encodeURIComponent(value).replace(
+		/[!'()*]/g,
+		(character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
+	);
 }
 
-/** `x-oss-*` 头按名字字典序排列，名字小写、冒号后不留空格，整体以换行结尾。 */
-export function canonicalizedOssHeaders(headers = {}) {
-	const entries = Object.entries(headers)
-		.map(([name, value]) => [name.toLowerCase(), String(value).trim()])
-		.filter(([name]) => name.startsWith("x-oss-"))
-		.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
-	return entries.length === 0 ? "" : `${entries.map(([name, value]) => `${name}:${value}`).join("\n")}\n`;
-}
-
-/** `/bucket/object`；对象为空时按 OSS 规则是 `/bucket/`。 */
-export function canonicalizedResource(bucket, key = "") {
-	return `/${bucket}/${key}`;
-}
-
-/**
- * Signature V1 的 StringToSign：
- * `VERB\nContent-MD5\nContent-Type\nDate\nCanonicalizedOSSHeaders CanonicalizedResource`
- */
-export function stringToSign({ method, contentMd5 = "", contentType = "", date, ossHeaders = {}, resource }) {
-	const verb = String(method).toUpperCase();
-	return [verb, contentMd5, contentType, date, `${canonicalizedOssHeaders(ossHeaders)}${resource}`].join("\n");
-}
-
-export function signatureV1(accessKeySecret, toSign) {
-	return createHmac("sha1", accessKeySecret).update(toSign, "utf8").digest("base64");
-}
-
-export function contentMd5(body) {
-	return createHash("md5").update(body).digest("base64");
-}
-
-export function authorization(accessKeyId, signature) {
-	return `OSS ${accessKeyId}:${signature}`;
-}
+const hmac = (key, value) => createHmac("sha256", key).update(value).digest();
 
 /** 凭据只认这两个环境变量；缺任何一个都直接失败，不用默认值或空串继续。 */
 export function readCredentials(env = process.env) {
@@ -71,27 +45,56 @@ export function signedHeaders({
 	ossHeaders = {},
 	credentials,
 	bucket = BUCKET,
-	date,
+	date = new Date(),
 }) {
+	const timestamp = date.toISOString().replace(/[-:]|\.\d{3}/g, "");
 	const headers = {
-		Date: date ?? httpDate(),
 		...(contentType ? { "Content-Type": contentType } : {}),
-		...(body ? { "Content-MD5": contentMd5(body) } : {}),
+		...(body ? { "Content-MD5": createHash("md5").update(body).digest("base64") } : {}),
 		...(body ? { "Content-Length": body.length } : {}),
 		...ossHeaders,
+		"x-oss-content-sha256": UNSIGNED_PAYLOAD,
+		"x-oss-date": timestamp,
 	};
-	const signature = signatureV1(
-		credentials.accessKeySecret,
-		stringToSign({
-			method,
-			contentMd5: headers["Content-MD5"] ?? "",
-			contentType: headers["Content-Type"] ?? "",
-			date: headers.Date,
-			ossHeaders: headers,
-			resource: canonicalizedResource(bucket, key) + query,
-		}),
+	// OSS V4 signs the bucket-qualified path even when the request uses a custom domain.
+	const canonicalUri = `/${bucket}/${key.split("/").map(encodeOssComponent).join("/")}`;
+	const canonicalQuery = [...new URLSearchParams(query)]
+		.map(([name, value]) => [encodeOssComponent(name), encodeOssComponent(value)])
+		.sort(([left], [right]) => (left === right ? 0 : left < right ? -1 : 1))
+		.map(([name, value]) => (value ? `${name}=${value}` : name))
+		.join("&");
+	const additionalHeaders = ["content-disposition", "content-length"].filter((name) =>
+		Object.keys(headers).some((key) => key.toLowerCase() === name),
 	);
-	return { ...headers, Authorization: authorization(credentials.accessKeyId, signature) };
+	const canonicalHeaders = Object.entries(headers)
+		.map(([name, value]) => [name.toLowerCase(), String(value).trim()])
+		.filter(
+			([name]) =>
+				name.startsWith("x-oss-") ||
+				name === "content-md5" ||
+				name === "content-type" ||
+				additionalHeaders.includes(name),
+		)
+		.map(([name, value]) => `${name}:${value}\n`)
+		.sort()
+		.join("");
+	const canonicalRequest = [
+		method,
+		canonicalUri,
+		canonicalQuery,
+		canonicalHeaders,
+		additionalHeaders.join(";"),
+		UNSIGNED_PAYLOAD,
+	].join("\n");
+	const scope = [timestamp.slice(0, 8), REGION, "oss", "aliyun_v4_request"];
+	const signingKey = scope.reduce(hmac, `aliyun_v4${credentials.accessKeySecret}`);
+	const requestHash = createHash("sha256").update(canonicalRequest).digest("hex");
+	const signature = hmac(signingKey, [ALGORITHM, timestamp, scope.join("/"), requestHash].join("\n")).toString("hex");
+	const additional = additionalHeaders.length ? `AdditionalHeaders=${additionalHeaders.join(";")},` : "";
+	return {
+		...headers,
+		Authorization: `${ALGORITHM} Credential=${credentials.accessKeyId}/${scope.join("/")},${additional}Signature=${signature}`,
+	};
 }
 
 const IDLE_TIMEOUT_MS = 180_000;
@@ -178,7 +181,7 @@ export async function sendWithRetry(
 }
 
 function objectUrl(key, endpoint) {
-	return `${endpoint}/${key.split("/").map(encodeURIComponent).join("/")}`;
+	return `${endpoint}/${key.split("/").map(encodeOssComponent).join("/")}`;
 }
 
 /**
@@ -281,8 +284,11 @@ export async function getPublicReleaseObject(key, { sendImpl = send, sleepImpl =
 
 /** 读对象；不存在（404）返回 null，其它错误直接抛出并带上 OSS 的错误码。 */
 export async function getObject({ key, credentials, bucket = BUCKET, endpoint = REGION_ENDPOINT }) {
-	const headers = signedHeaders({ method: "GET", key, credentials, bucket });
-	const response = await sendWithRetry({ method: "GET", url: objectUrl(key, endpoint), headers });
+	const response = await sendWithRetry(() => ({
+		method: "GET",
+		url: objectUrl(key, endpoint),
+		headers: signedHeaders({ method: "GET", key, credentials, bucket }),
+	}));
 	if (response.status === 404) return null;
 	if (response.status !== 200) {
 		throw new Error(`GET ${key} 失败：HTTP ${response.status} ${response.body.toString("utf8").slice(0, 300)}`);

@@ -35,6 +35,10 @@ on:
         type: string
         required: false
 
+env:
+  YONDER_RELEASE_OSS_BUCKET: ${{ vars.YONDER_RELEASE_OSS_BUCKET }}
+  YONDER_RELEASE_OSS_ENDPOINT: ${{ vars.YONDER_RELEASE_OSS_ENDPOINT }}
+
 permissions:
   contents: write
 

@@ -1,114 +1,52 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import {
-	authorization,
-	canonicalizedOssHeaders,
-	canonicalizedResource,
-	contentMd5,
-	httpDate,
-	PUBLIC_BASE_URL,
-	REGION_ENDPOINT,
-	readCredentials,
-	signatureV1,
-	signedHeaders,
-	stringToSign,
-} from "./oss.mjs";
+import { BUCKET, PUBLIC_BASE_URL, REGION_ENDPOINT, readCredentials, signedHeaders } from "./oss.mjs";
 
-test("CanonicalizedOSSHeaders 只取 x-oss-*、小写、字典序、末尾换行", () => {
-	assert.equal(canonicalizedOssHeaders({}), "");
-	assert.equal(
-		canonicalizedOssHeaders({
-			"X-OSS-Meta-Author": "alice",
-			"x-oss-meta-magic": "abracadabra",
-			"Content-Type": "text/html",
-		}),
-		"x-oss-meta-author:alice\nx-oss-meta-magic:abracadabra\n",
-	);
-	// 冒号两侧空白去掉
-	assert.equal(canonicalizedOssHeaders({ "x-oss-meta-author": "  alice  " }), "x-oss-meta-author:alice\n");
-});
+// Reference request from the OSS V4 guide, signed with its placeholder secret.
+const example = {
+	bucket: "examplebucket",
+	credentials: { accessKeyId: "id", accessKeySecret: "yourAccessKeySecret" },
+	date: new Date("2025-04-11T06:41:24Z"),
+};
+const exampleCredential = "OSS4-HMAC-SHA256 Credential=id/20250411/cn-hangzhou/oss/aliyun_v4_request";
 
-test("CanonicalizedResource 是 /bucket/object，空对象为 /bucket/", () => {
-	assert.equal(canonicalizedResource("yonder-release", "android/latest.json"), "/yonder-release/android/latest.json");
-	assert.equal(canonicalizedResource("yonder-release"), "/yonder-release/");
-});
-
-test("StringToSign 按 V1 的六段结构拼接", () => {
-	const resource = canonicalizedResource("oss-example", "nelson");
-	assert.equal(
-		stringToSign({
-			method: "put",
-			contentMd5: "eB5eJF1ptWaXm4bijSPyxw==",
-			contentType: "text/html",
-			date: "Thu, 17 Nov 2005 18:49:58 GMT",
-			ossHeaders: { "x-oss-meta-author": "foo@bar.com" },
-			resource,
-		}),
-		"PUT\neB5eJF1ptWaXm4bijSPyxw==\ntext/html\nThu, 17 Nov 2005 18:49:58 GMT\nx-oss-meta-author:foo@bar.com\n/oss-example/nelson",
-	);
-	// 没有 x-oss-* 头时第四段后面直接接资源，不产生空行
-	assert.equal(
-		stringToSign({ method: "GET", date: "Thu, 17 Nov 2005 18:49:58 GMT", resource: "/oss-example/" }),
-		"GET\n\n\nThu, 17 Nov 2005 18:49:58 GMT\n/oss-example/",
-	);
-});
-
-test("Signature V1 是 HMAC-SHA1 的 base64", () => {
-	// 阿里云文档 V1 示例的 StringToSign 与 AccessKeySecret（示例密钥，不是真实凭据）
-	const toSign = [
-		"PUT",
-		"ODBGOERFMDMzQTczRUY3NUE3NzA5QzdFNUYzMDQxNEM=",
-		"text/html",
-		"Wed, 28 Dec 2022 10:27:41 GMT",
-		"x-oss-meta-magic:abracadabra",
-		"x-oss-meta-author:alice",
-		"/oss-example/nelson",
-	].join("\n");
-	assert.equal(signatureV1("yourAccessKeySecret", toSign), "hLqW6n+vFupta5BtQRQaQL674x4=");
-});
-
-test("signedHeaders 覆盖 Date、Content-MD5、Content-Type 与 x-oss-*，并给出 Authorization", () => {
-	const body = Buffer.from("hello");
+test("PUT signs the OSS V4 reference request", () => {
 	const headers = signedHeaders({
+		...example,
 		method: "PUT",
-		key: "android/latest.json",
-		body,
-		contentType: "application/json",
-		ossHeaders: { "x-oss-object-acl": "public-read" },
-		credentials: { accessKeyId: "id", accessKeySecret: "secret" },
-		date: "Wed, 01 Nov 2026 00:00:00 GMT",
+		key: "exampleobject",
+		contentType: "text/plain",
+		ossHeaders: {
+			"Content-Disposition": "attachment",
+			"Content-Length": 3,
+			"Content-MD5": "ICy5YqxZB1uWSwcVLSNLcA==",
+		},
 	});
-	assert.equal(headers.Date, "Wed, 01 Nov 2026 00:00:00 GMT");
-	assert.equal(headers["Content-Type"], "application/json");
-	assert.equal(headers["Content-MD5"], createHash("md5").update(body).digest("base64"));
-	assert.equal(headers["x-oss-object-acl"], "public-read");
-	const expected = signatureV1(
-		"secret",
-		stringToSign({
-			method: "PUT",
-			contentMd5: contentMd5(body),
-			contentType: "application/json",
-			date: "Wed, 01 Nov 2026 00:00:00 GMT",
-			ossHeaders: { "x-oss-object-acl": "public-read" },
-			resource: "/yonder-release/android/latest.json",
-		}),
+	assert.equal(headers["x-oss-date"], "20250411T064124Z");
+	assert.equal(headers["x-oss-content-sha256"], "UNSIGNED-PAYLOAD");
+	assert.equal(
+		headers.Authorization,
+		`${exampleCredential},AdditionalHeaders=content-disposition;content-length,Signature=d3694c2dfc5371ee6acd35e88c4871ac95a7ba01d3a2f476768fe61218590097`,
 	);
-	assert.equal(headers.Authorization, authorization("id", expected));
-	assert.match(headers.Authorization, /^OSS id:[A-Za-z0-9+/=]+$/);
-	// 不带 body 的 GET 不写 Content-MD5
-	const get = signedHeaders({
-		method: "GET",
-		key: "android/latest.json",
-		credentials: { accessKeyId: "id", accessKeySecret: "secret" },
-		date: "Wed, 01 Nov 2026 00:00:00 GMT",
-	});
-	assert.equal(get["Content-MD5"], undefined);
-	assert.equal(get["Content-Type"], undefined);
 });
 
-test("httpDate 用 RFC 1123（UTC）", () => {
-	assert.equal(httpDate(new Date("2026-11-01T00:00:00Z")), "Sun, 01 Nov 2026 00:00:00 GMT");
+test("V4 signs bucket listing parameters and the bare multipart initiation parameter", () => {
+	const listing = signedHeaders({
+		...example,
+		method: "GET",
+		key: "",
+		query: "max-keys=1000&marker=desktop%2Fwith+space%2B%21&encoding-type=url",
+	});
+	const multipart = signedHeaders({ ...example, method: "POST", key: "desktop/with space+!", query: "?uploads" });
+	assert.equal(
+		listing.Authorization,
+		`${exampleCredential},Signature=77c0590ca58b1074409d70640540fe16f6d77c47cfba88984df3c53362a67757`,
+	);
+	assert.equal(
+		multipart.Authorization,
+		`${exampleCredential},Signature=b63576769870164a151905982a3f8ecef8f2983f40040dee348427e0c87a0b8c`,
+	);
 });
 
 test("凭据缺失时报错，不用空串或默认值继续", () => {
@@ -125,7 +63,10 @@ test("凭据缺失时报错，不用空串或默认值继续", () => {
 });
 
 test("上传和公开下载使用不同域名", () => {
-	assert.equal(REGION_ENDPOINT, "https://yonder-release.oss-cn-hangzhou.aliyuncs.com");
+	assert.equal(
+		REGION_ENDPOINT,
+		process.env.YONDER_RELEASE_OSS_ENDPOINT || `https://${BUCKET}.oss-cn-hangzhou.aliyuncs.com`,
+	);
 	assert.equal(PUBLIC_BASE_URL, "https://dl.zethai.cn");
 });
 
@@ -209,11 +150,14 @@ test("PUT signs every retry again so an old request cannot expire", async () => 
 	}
 	assert.equal(requests.length, 3);
 	assert.deepEqual(
-		requests.map((request) => request.headers.Date),
-		["Sun, 15 Nov 2026 00:00:00 GMT", "Sun, 15 Nov 2026 00:01:00 GMT", "Sun, 15 Nov 2026 00:02:00 GMT"],
+		requests.map((request) => request.headers["x-oss-date"]),
+		["20261115T000000Z", "20261115T000100Z", "20261115T000200Z"],
 	);
 	assert.equal(requests[0].headers.Authorization !== requests[1].headers.Authorization, true);
-	for (const request of requests) assert.ok(request.body.equals(Buffer.from("apk")));
+	for (const request of requests) {
+		assert.ok(request.body.equals(Buffer.from("apk")));
+		assert.equal(request.headers["Content-MD5"], createHash("md5").update(request.body).digest("base64"));
+	}
 });
 
 test("OSS copies the verified versioned APK within the bucket without an upload body", async () => {
@@ -226,8 +170,8 @@ test("OSS copies the verified versioned APK within the bucket without an upload 
 			assert.equal(method, "PUT");
 			assert.equal(body, undefined);
 			assert.equal(headers["Content-Length"], 0);
-			assert.equal(headers["x-oss-copy-source"], "/yonder-release/android/yonder-0.3.26111801.apk");
-			assert.match(headers.Authorization, /^OSS id:/);
+			assert.equal(headers["x-oss-copy-source"], `/${BUCKET}/android/yonder-0.3.26111801.apk`);
+			assert.match(headers.Authorization, /^OSS4-HMAC-SHA256 Credential=id\//);
 			return { status: 200, body: Buffer.from("<CopyObjectResult></CopyObjectResult>") };
 		},
 	});

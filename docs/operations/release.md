@@ -92,7 +92,7 @@ read from the root `package.json`; the date and sequence come from `scripts/rele
 | secret                                                                                 | used by                                                              |
 | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
 | `GITHUB_TOKEN` (built in)                                                              | every workflow                                                       |
-| `ALIBABA_CLOUD_ACCESS_KEY_ID`, `ALIBABA_CLOUD_ACCESS_KEY_SECRET`                       | desktop-release, android-release (OSS `yonder-release`, cn-hangzhou) |
+| `ALIBABA_CLOUD_ACCESS_KEY_ID`, `ALIBABA_CLOUD_ACCESS_KEY_SECRET`                       | desktop-release, android-release, promote-stable, retain-native (Hangzhou OSS) |
 | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`            | android-release                                                      |
 | `IOS_DISTRIBUTION_CERT_P12_BASE64`, `IOS_DISTRIBUTION_CERT_PASSWORD`                   | ios-release                                                          |
 | `IOS_PROVISIONING_PROFILE_BASE64`, `IOS_TEAM_ID`                                       | ios-release                                                          |
@@ -104,6 +104,13 @@ read from the root `package.json`; the date and sequence come from `scripts/rele
 
 `DEPLOY_SSH_KEY` is used by `web-deploy.yml`, which `release.yml` dispatches after creating a stable
 draft or publishing a beta Release. See `docs/operations/web-deploy.md`.
+
+The release workflows sign OSS requests with V4. Set repository variables
+`YONDER_RELEASE_OSS_BUCKET` and `YONDER_RELEASE_OSS_ENDPOINT` together at cutover. Use the
+physical bucket name and its direct HTTPS OSS custom origin (no trailing slash), respectively.
+With both variables unset the workflows use `yonder-release` and its standard Hangzhou endpoint.
+The public manifests and packages still use `https://dl.zethai.cn`. Unset both variables and
+restore the corresponding OSS credentials if rolling back to the old bucket.
 
 ## Desktop operating system signing
 
@@ -260,7 +267,7 @@ promoted to stable. A platform-only beta stays available while its update manife
 Versions in either group share the same package objects. The cleanup also preserves currently
 served update and Web versions, fixed download URLs, and packages whose platform release is still
 publishing. To preview a cleanup, run `retain-native.yml` manually with `apply` left off. Its OSS
-credentials need read, list, and delete access scoped to `yonder-release`. GitHub Release assets are
+credentials need read, list, and delete access scoped to the configured release bucket. GitHub Release assets are
 available separately for older installers.
 
 Apple references: [build status](https://developer.apple.com/help/app-store-connect/test-a-beta-version/view-build-status-and-metrics/),
