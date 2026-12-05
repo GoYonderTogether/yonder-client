@@ -414,7 +414,6 @@ test("desktop main Bot opens on the latest messages under its floating heading",
 	await page.screenshot({ path: info.outputPath("desktop-primary-scrolled.png"), animations: "disabled" });
 	const dock = page.locator("[data-detail-dock]");
 	const statusPanel = page.getByRole("dialog", { name: "Bot 状态", exact: true });
-	const close = statusPanel.getByRole("button", { name: "关闭", exact: true });
 	const handle = statusPanel.getByText(`@${accountBot.handle}`, { exact: true });
 	await openBotStatus(page);
 	await expect(handle).toBeVisible();
@@ -424,7 +423,9 @@ test("desktop main Bot opens on the latest messages under its floating heading",
 	await openBotStatus(page);
 	await expect(handle).toBeVisible();
 	await page.screenshot({ path: info.outputPath("desktop-primary-bot-status.png"), animations: "disabled" });
-	await close.click();
+	await expect(statusPanel.getByRole("button", { name: "关闭", exact: true })).toHaveCount(0);
+	await more.click();
+	await expect(statusPanel).toHaveCount(0);
 	await expect(dock).toHaveAttribute("aria-hidden", "true");
 	await expect(more).toBeFocused();
 	await openBotStatus(page);

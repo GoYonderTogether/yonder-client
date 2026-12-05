@@ -2,7 +2,7 @@ import { conversationBotOwner } from "@yonder/chat-model";
 import { BotName } from "@yonder/feature-members";
 import type { Conversation, ConversationMember, Member } from "@yonder/protocol";
 import { Avatar, cn, IconButton } from "@yonder/ui-components";
-import { Ellipsis, X } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -148,16 +148,7 @@ export function ConversationSettingsButton({
 					</IconButton>
 				)}
 			>
-				{(close) => (
-					<section aria-label={label} className="relative">
-						{compact.content}
-						<div className="absolute end-0 top-0">
-							<IconButton size="sm" aria-label={t("app.close")} onClick={close}>
-								<X size={16} aria-hidden="true" />
-							</IconButton>
-						</div>
-					</section>
-				)}
+				{() => <section aria-label={label}>{compact.content}</section>}
 			</WebChatPopover>
 		);
 	}

@@ -243,12 +243,7 @@ for (const width of [1440, 1080, 390]) {
 		await expect(picker).toHaveCount(0);
 		await expect(detail).toBeVisible();
 		await expect(more).toHaveAttribute("aria-expanded", "true");
-		const profile = detail.getByRole("button", { name: "Bot 设置", exact: true });
-		const profileBounds = await profile.boundingBox();
-		const closeBounds = await detail.getByRole("button", { name: "关闭", exact: true }).boundingBox();
-		if (!profileBounds || !closeBounds) throw new Error("Missing Bot profile or close button");
-		expect(Math.abs(profileBounds.y - closeBounds.y)).toBeLessThan(8);
-		expect(profileBounds.x + profileBounds.width).toBeLessThanOrEqual(closeBounds.x);
+		await expect(detail.getByRole("button", { name: "关闭", exact: true })).toHaveCount(0);
 		await expect(detail).not.toHaveAttribute("aria-modal", "true");
 		expect(await styling(detail)).toEqual(pickerStyling);
 		const box = await detail.boundingBox();
@@ -272,7 +267,9 @@ for (const width of [1440, 1080, 390]) {
 		await expect(more).toBeFocused();
 		if (width === 390) await expect(input).toHaveValue("测试草稿保留");
 		await more.click();
-		await detail.getByRole("button", { name: "关闭", exact: true }).click();
+		await more.click();
+		await expect(detail).toHaveCount(0);
+		await expect(more).toHaveAttribute("aria-expanded", "false");
 		await expect(more).toBeFocused();
 		await more.click();
 		await input.click();

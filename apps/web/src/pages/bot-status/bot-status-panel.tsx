@@ -100,7 +100,7 @@ export function BotStatusPanel({
 				onClick={onOpenIdentity}
 				className={cn(
 					"flex min-w-0 items-center rounded-[var(--radius-card)] p-[var(--spacing-2)] text-start hover:bg-[var(--color-bg-hover)]",
-					compact ? "me-[var(--control-sm)] gap-[var(--spacing-3)]" : "w-full gap-[var(--spacing-4)]",
+					compact ? "w-full gap-[var(--spacing-3)]" : "w-full gap-[var(--spacing-4)]",
 				)}
 				aria-label={t(owner ? "bots.settings" : "members.card.title")}
 			>

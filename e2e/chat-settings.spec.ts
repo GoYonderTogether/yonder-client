@@ -232,7 +232,7 @@ for (const width of [1440, 600]) {
 		const popover = page.getByRole("dialog", { name: "Bot 状态", exact: true });
 		const profile = popover.getByRole("button", { name: "Bot 设置", exact: true });
 		const settings = side.getByRole("region", { name: bot.displayName, exact: true });
-		await expect(popover.getByRole("button", { name: "关闭", exact: true })).toBeVisible();
+		await expect(popover.getByRole("button", { name: "关闭", exact: true })).toHaveCount(0);
 		const avatar = profile.locator("[data-avatar-fallback]");
 		const before = await avatar.boundingBox();
 		const row = await profile.boundingBox();
