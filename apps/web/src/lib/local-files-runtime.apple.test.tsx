@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 import { act, render, waitFor } from "@testing-library/react";
 import type { ConnectorCommand } from "@yonder/protocol";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { setup } from "./local-files-runtime.mock.ts";
 import { LocalFilesRuntime } from "./local-files-runtime.tsx";
+
+const { listen } = vi.hoisted(() => ({ listen: vi.fn() }));
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ listen }) }));
 
 test("publishes one readiness snapshot and blocks stale or revoked Apple command results", async () => {
 	const file = { id: "con_file", deviceId: "dev_a", revision: 1 };
@@ -193,4 +196,46 @@ test("an iCloud-only photo reports its real code instead of a generic read failu
 	act(() => setup.event({ type: "connector.command", eventId: command.id, at: new Date().toISOString(), command }));
 	await waitFor(() => expect(setup.submit).toHaveBeenCalledWith(command.id, { ok: false, error: "icloud_only" }));
 	unmount();
+});
+
+test("re-reports an existing Apple grant when native window focus restores its permission", async () => {
+	vi.stubGlobal("__TAURI_INTERNALS__", { metadata: { currentWindow: { label: "main" } } });
+	const agent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Macintosh");
+	let onFocus: (() => void) | undefined;
+	listen.mockImplementation(async (_name, listener) => {
+		onFocus = listener;
+		return () => {};
+	});
+	const reminders = {
+		id: "con_reminders",
+		deviceId: "dev_a",
+		connectorId: "apple-reminders",
+		scope: "device",
+		capabilities: { fileTools: false, terminal: false, desktop: false, browser: false },
+		revision: 2,
+	} as const;
+	setup.connections.set([reminders]);
+	setup.invoke.mockResolvedValue(undefined);
+	let allowed = false;
+	setup.readyApple.mockImplementation(async (_context, connections) => (allowed ? connections : []));
+	const { unmount } = render(<LocalFilesRuntime apple />);
+	try {
+		await waitFor(() =>
+			expect(setup.realtime.send).toHaveBeenLastCalledWith({ type: "connector.ready", connections: [] }),
+		);
+		await waitFor(() => expect(listen).toHaveBeenCalledWith("tauri://focus", expect.any(Function)));
+		allowed = true;
+		act(() => onFocus?.());
+		await waitFor(() =>
+			expect(setup.realtime.send).toHaveBeenLastCalledWith({
+				type: "connector.ready",
+				connections: [{ id: reminders.id, revision: reminders.revision }],
+			}),
+		);
+	} finally {
+		unmount();
+		vi.unstubAllGlobals();
+		agent.mockRestore();
+		listen.mockReset();
+	}
 });

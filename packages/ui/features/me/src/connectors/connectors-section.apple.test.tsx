@@ -1,0 +1,119 @@
+// @vitest-environment jsdom
+
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import type { ConnectorDefinition, ConnectorId, ConnectorInstance } from "@yonder/protocol";
+import { expect, test, vi } from "vitest";
+import { adapter, base, firstDevice, show, state } from "./connectors-section.fixtures.tsx";
+
+const APPLE_CONNECTORS = [
+	["apple-contacts", "Apple Contacts"],
+	["apple-reminders", "Apple Reminders"],
+	["apple-notes", "Apple Notes"],
+	["apple-music", "Apple Music"],
+	["apple-mail", "Apple Mail"],
+] as const;
+
+function setupApple(platform: "macos" | "ios" = "macos") {
+	state.devices = [{ ...firstDevice, platform, name: platform === "macos" ? "Mac" : "iPhone" }];
+	state.catalog = APPLE_CONNECTORS.flatMap(([id, name]): ConnectorDefinition[] => {
+		const definition: ConnectorDefinition = { id, name, description: name, kind: "device", platforms: [platform] };
+		return [{ ...definition, id: `${id}-write` }, definition];
+	});
+	state.create.mockImplementation(async (body) => ({ ...base, ...body, id: `con_${body.connectorId}` }));
+	return { ...adapter(), supports: () => true, prepare: vi.fn().mockResolvedValue("granted") };
+}
+
+function appleGrant(connectorId: ConnectorId): ConnectorInstance {
+	return { ...base, id: `con_${connectorId}`, connectorId, deviceName: "Mac" };
+}
+
+function openApple(name: string, status = "Connect") {
+	fireEvent.click(screen.getByRole("button", { name: `${status} · ${name}` }));
+	return within(screen.getByRole("dialog", { name }));
+}
+
+test("five Apple read/write pairs each use one card and one switch that connects both scopes", async () => {
+	const native = setupApple();
+	native.prepare.mockImplementation(async () => {
+		expect(state.create).not.toHaveBeenCalled();
+		return "granted";
+	});
+	show(native);
+	for (const [, name] of APPLE_CONNECTORS)
+		expect(screen.getAllByRole("button", { name: `Connect · ${name}` })).toHaveLength(1);
+	expect(screen.queryByRole("button", { name: /Connect · (Edit|Process|Control) Apple/ })).toBeNull();
+	const dialog = openApple("Apple Reminders");
+	expect(dialog.getAllByRole("switch")).toHaveLength(1);
+	expect(dialog.queryByRole("button", { name: "Connect" })).toBeNull();
+	fireEvent.click(dialog.getByRole("switch", { name: /Mac/ }));
+	await waitFor(() => expect(native.authorize).toHaveBeenCalledTimes(2));
+	expect(native.prepare.mock.calls).toEqual([["apple-reminders"], ["apple-reminders-write"]]);
+	expect(state.create.mock.calls.map(([body]) => body.connectorId)).toEqual([
+		"apple-reminders",
+		"apple-reminders-write",
+	]);
+});
+
+test.each([
+	[["apple-reminders"], "Partially connected"],
+	[["apple-reminders", "apple-reminders-write"], "Connected"],
+] as const)("switching off %j revokes exactly the scopes already granted", async (ids, status) => {
+	const native = setupApple();
+	state.instances = ids.map(appleGrant);
+	show(native);
+	const dialog = openApple("Apple Reminders", status);
+	const access = dialog.getByRole("switch", { name: /Mac/ });
+	expect(access).toBeChecked();
+	expect(state.create).not.toHaveBeenCalled();
+	fireEvent.click(access);
+	await waitFor(() => expect(state.remove.mock.calls).toEqual(ids.map((id) => [`con_${id}`])));
+	expect(vi.mocked(native.revoke).mock.calls).toEqual(ids.map((id) => [`con_${id}`, id]));
+});
+
+test("the same open Reminders panel resumes the explicit connect upon seeing system access restored", async () => {
+	const native = {
+		...setupApple(),
+		prepare: vi.fn().mockRejectedValueOnce(new Error("permission_denied")).mockResolvedValue("granted"),
+		openPermissionSettings: vi.fn().mockResolvedValue(undefined),
+	};
+	const rerender = show({ ...native, permissionStatus: () => "denied" });
+	const dialog = openApple("Apple Reminders");
+	fireEvent.click(dialog.getByRole("switch", { name: /Mac/ }));
+	expect(await dialog.findByRole("alert")).toBeVisible();
+	fireEvent.click(dialog.getByRole("button", { name: "Open System Settings" }));
+	expect(native.openPermissionSettings).toHaveBeenCalledWith("apple-reminders");
+	expect(state.create).not.toHaveBeenCalled();
+	rerender({ ...native, permissionStatus: () => "granted" });
+	await waitFor(() => expect(native.authorize).toHaveBeenCalledTimes(2));
+	expect(dialog.queryByRole("alert")).toBeNull();
+	expect(native.prepare).toHaveBeenCalledTimes(3);
+});
+
+test("limited iOS Contacts access enables reading without asking for its restricted write scope", async () => {
+	const native = setupApple("ios");
+	native.prepare.mockResolvedValueOnce("limited");
+	show(native);
+	const dialog = openApple("Apple Contacts");
+	fireEvent.click(dialog.getByRole("switch", { name: /iPhone/ }));
+	await waitFor(() => expect(native.authorize).toHaveBeenCalledOnce());
+	expect(native.prepare.mock.calls).toEqual([["apple-contacts"]]);
+	expect(state.create.mock.calls.map(([body]) => body.connectorId)).toEqual(["apple-contacts"]);
+});
+
+test("a later failed write grant does not delete a successfully authorized read grant", async () => {
+	const native = setupApple();
+	vi.mocked(native.authorize).mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("store_failed"));
+	show(native);
+	fireEvent.click(openApple("Apple Reminders").getByRole("switch", { name: /Mac/ }));
+	await waitFor(() => expect(state.remove).toHaveBeenCalledOnce());
+	expect(state.remove).toHaveBeenCalledWith("con_apple-reminders-write");
+	expect(native.revoke).toHaveBeenCalledWith("con_apple-reminders-write", "apple-reminders-write");
+});
+
+test("a legacy write-only grant does not offer the read-only try action", () => {
+	const native = setupApple();
+	state.instances = [appleGrant("apple-reminders-write")];
+	show(native, vi.fn());
+	const dialog = openApple("Apple Reminders", "Partially connected");
+	expect(dialog.getByRole("button", { name: "Try it" })).toBeDisabled();
+});

@@ -24,7 +24,7 @@ import {
 	WifiOff,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { type CatalogConnectorId, type ConnectorGroup, groupKey } from "./connector-groups.ts";
+import { applePairKey, type CatalogConnectorId, type ConnectorGroup, groupKey } from "./connector-groups.ts";
 
 /** The connector's own copy lives under `connectors.<key>`; the id is kebab-case, the key is not. */
 export const connectorPresentation = {
@@ -120,7 +120,7 @@ export function ConnectorDeviceIcon({ platform }: { platform: DeviceSummary["pla
 	);
 }
 
-export type ConnectorStatus = "none" | "connected" | "waiting";
+export type ConnectorStatus = "none" | "connected" | "waiting" | "partial";
 
 /** Where a connector stands on one device: nothing granted, granted and ready, or granted and not ready yet. */
 export function connectorStatus(
@@ -132,13 +132,18 @@ export function connectorStatus(
 		(item) => item.deviceId === device.id && group.members.some((member) => member.id === item.connectorId),
 	);
 	if (!granted.length) return "none";
-	return device.status === "online" && granted.some((item) => item.status === "offline") ? "waiting" : "connected";
+	if (device.status === "online" && granted.some((item) => item.status === "offline")) return "waiting";
+	return applePairKey(group.id) &&
+		group.members.some((member) => !granted.some((item) => item.connectorId === member.id))
+		? "partial"
+		: "connected";
 }
 
 const STATUS_LABEL = {
 	none: "connectors.connect",
 	connected: "connectors.connected",
 	waiting: "connectors.connectedNotReady",
+	partial: "connectors.connectedPartially",
 } as const;
 
 export interface ConnectorCardProps {

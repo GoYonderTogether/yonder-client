@@ -76,6 +76,7 @@ export const connectorMessagesZhCN = {
 	connected: "已接入",
 	connectedOffline: "已接入 · 设备离线",
 	connectedNotReady: "已接入 · 未就绪",
+	connectedPartially: "已部分接入",
 	empty: "暂无可用连接器",
 	manage: "管理",
 	enable: "启用",
@@ -205,7 +206,7 @@ export const connectorMessagesZhCN = {
 	},
 	appleNotes: {
 		name: "Apple 备忘录",
-		description: "查找和阅读备忘录。",
+		description: "查找和阅读备忘录，确认后可创建或编辑。",
 		trial:
 			"请只用「{{device}}」上的 Apple 备忘录列几个最近编辑的标题；如果这台设备不可用，请直接告诉我，不要用其他设备。",
 		scope: "Bot 可以查找并读取未锁定备忘录的正文和附件。",
@@ -213,7 +214,7 @@ export const connectorMessagesZhCN = {
 	},
 	appleContacts: {
 		name: "Apple 通讯录",
-		description: "查找和读取联系人。",
+		description: "查找和读取联系人，确认后可新增或修改。",
 		scope: "Bot 可以在选定设备上查找姓名和单位，读取电话号码和邮箱。",
 		trial: "请用「{{device}}」的 Apple 通讯录按姓名查找联系人。",
 	},
@@ -226,7 +227,8 @@ export const connectorMessagesZhCN = {
 	appleAlarmsWrite: { name: "设置 Yonder 闹钟", description: "在这台 iPhone 或 iPad 上确认后设置或取消闹钟。" },
 	appleReminders: {
 		name: "Apple 提醒事项",
-		description: "查找和读取提醒事项。",
+		description: "查找和读取提醒事项，确认后可新增、修改或标记完成。",
+		trial: "请用「{{device}}」上的 Apple 提醒事项列出几个未完成的提醒。",
 	},
 	appleRemindersWrite: {
 		name: "修改 Apple 提醒事项",
@@ -240,7 +242,8 @@ export const connectorMessagesZhCN = {
 	},
 	appleMail: {
 		name: "Apple 邮件",
-		description: "按主题或发件人查找并读取收件箱邮件。",
+		description: "查找和阅读邮件，确认后可标记邮件或保存回复草稿。",
+		trial: "请用「{{device}}」上的 Apple 邮件列出最近几封收件箱邮件。",
 	},
 	appleMailWrite: {
 		name: "处理 Apple 邮件",
@@ -248,7 +251,8 @@ export const connectorMessagesZhCN = {
 	},
 	appleMusic: {
 		name: "Apple 音乐",
-		description: "查看设备当前播放的曲目和进度。",
+		description: "查看当前播放的曲目和进度，确认后可播放、暂停或跳转。",
+		trial: "请查看「{{device}}」上的 Apple 音乐正在播放什么。",
 	},
 	appleMusicWrite: {
 		name: "控制 Apple 音乐",

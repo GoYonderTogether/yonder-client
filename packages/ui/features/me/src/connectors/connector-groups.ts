@@ -11,8 +11,21 @@ export type CatalogConnectorId = Exclude<ConnectorId, `custom:${string}`>;
 /** One card on the page: a connector, or catalog entries the owner sees as one connector. */
 export interface ConnectorGroup {
 	id: "computer" | ConnectorId;
-	/** Entries in the order their switches are drawn, the terminal included where it applies. */
+	/** Grants covered by the card, including the terminal where it applies. */
 	members: readonly MemberDefinition[];
+}
+
+const PAIRED_APPLE_CONNECTORS = new Set<string>([
+	"apple-contacts",
+	"apple-reminders",
+	"apple-notes",
+	"apple-music",
+	"apple-mail",
+]);
+
+export function applePairKey(id: string): CatalogConnectorId | undefined {
+	const readId = id.endsWith("-write") ? id.slice(0, -"-write".length) : id;
+	return PAIRED_APPLE_CONNECTORS.has(readId) ? (readId as CatalogConnectorId) : undefined;
 }
 
 /**
@@ -95,14 +108,20 @@ export function groupConnectors(
 	if (terminal && computer.length) computer.push(terminal);
 	const desktop = platform ? desktopMember(platform) : null;
 	if (desktop && computer.length) computer.push(desktop);
-	const groups: ConnectorGroup[] = [];
+	const groups = new Map<ConnectorGroup["id"], ConnectorGroup>();
 	for (const definition of definitions) {
-		// `COMPUTER.includes` is typed to the catalog ids, so the wider id is narrowed once here.
-		if (!COMPUTER.includes(definition.id as CatalogConnectorId))
-			groups.push({ id: definition.id, members: [definition] });
-		else if (!groups.some((group) => group.id === "computer")) groups.push({ id: "computer", members: computer });
+		const apple = applePairKey(definition.id);
+		const id = COMPUTER.includes(definition.id as CatalogConnectorId) ? "computer" : (apple ?? definition.id);
+		if (groups.has(id)) continue;
+		const members =
+			id === "computer"
+				? computer
+				: apple
+					? [apple, `${apple}-write`].flatMap((memberId) => definitions.filter((item) => item.id === memberId))
+					: [definition];
+		groups.set(id, { id, members });
 	}
-	return groups;
+	return [...groups.values()];
 }
 
 /** The key a group's copy lives under in `connectors.<key>`; the computer card has its own copy. */

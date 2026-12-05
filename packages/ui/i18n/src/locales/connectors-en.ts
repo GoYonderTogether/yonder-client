@@ -77,6 +77,7 @@ export const connectorMessagesEn = {
 	connected: "Connected",
 	connectedOffline: "Connected · Device offline",
 	connectedNotReady: "Connected · Not ready",
+	connectedPartially: "Partially connected",
 	empty: "No connectors available",
 	manage: "Manage",
 	enable: "Enable",
@@ -215,7 +216,7 @@ export const connectorMessagesEn = {
 	},
 	appleNotes: {
 		name: "Apple Notes",
-		description: "Find and read notes.",
+		description: "Find and read notes, or create and edit them after you confirm.",
 		trial:
 			"List a few recently edited Apple Notes titles on “{{device}}” only. If it is unavailable, tell me instead of switching devices.",
 		scope: "Your Bot can find unlocked notes and read their text and attachments.",
@@ -223,7 +224,7 @@ export const connectorMessagesEn = {
 	},
 	appleContacts: {
 		name: "Apple Contacts",
-		description: "Find and read contacts.",
+		description: "Find and read contacts, or add and edit them after you confirm.",
 		scope:
 			"Your Bot can find names and organizations and read phone numbers and email addresses from the selected device.",
 		trial: "Find a contact by name using Apple Contacts on “{{device}}”.",
@@ -240,7 +241,8 @@ export const connectorMessagesEn = {
 	},
 	appleReminders: {
 		name: "Apple Reminders",
-		description: "Find and read reminders.",
+		description: "Find and read reminders, or add, edit, and complete them after you confirm.",
+		trial: "List a few incomplete Apple Reminders on “{{device}}”.",
 	},
 	appleRemindersWrite: {
 		name: "Edit Apple Reminders",
@@ -254,7 +256,8 @@ export const connectorMessagesEn = {
 	},
 	appleMail: {
 		name: "Apple Mail",
-		description: "Find inbox messages by subject or sender and read them.",
+		description: "Find and read mail, or mark messages and save reply drafts after you confirm.",
+		trial: "List a few recent Apple Mail inbox messages on “{{device}}”.",
 	},
 	appleMailWrite: {
 		name: "Process Apple Mail",
@@ -262,7 +265,8 @@ export const connectorMessagesEn = {
 	},
 	appleMusic: {
 		name: "Apple Music",
-		description: "Read the current track and position on the device.",
+		description: "See what is playing, or play, pause, and seek after you confirm.",
+		trial: "Check what is playing in Apple Music on “{{device}}”.",
 	},
 	appleMusicWrite: {
 		name: "Control Apple Music",

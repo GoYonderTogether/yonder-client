@@ -17,6 +17,22 @@ export function subscribeForeground(change: () => void) {
 	};
 }
 
+export function subscribeNativeWindowFocus(change: () => void) {
+	if (!isTauri() || !isDesktopExperience()) return () => {};
+	let active = true;
+	const listening = import("@tauri-apps/api/window")
+		.then(({ getCurrentWindow }) =>
+			getCurrentWindow().listen("tauri://focus", () => {
+				if (active) change();
+			}),
+		)
+		.catch(() => undefined);
+	return () => {
+		active = false;
+		void listening.then((unlisten) => unlisten?.()).catch(() => {});
+	};
+}
+
 export function useForeground(): boolean {
 	return useSyncExternalStore(subscribeForeground, isForeground, () => false);
 }

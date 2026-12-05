@@ -110,14 +110,27 @@ test("computer access: master switch per device, expandable capability switches,
 	await expect.poll(() => removed).toEqual(["con_read"]);
 });
 
-for (const platform of ["macos", "ios"] as const) {
-	test(`${platform} Apple connector: system permission, switch on, run a command, switch off`, async ({
+const mergedAppleCatalog = [
+	["apple-contacts", "Apple 通讯录"],
+	["apple-reminders", "Apple 提醒事项"],
+	["apple-notes", "Apple 备忘录"],
+	["apple-music", "Apple 音乐"],
+	["apple-mail", "Apple 邮件"],
+] as const;
+
+for (const [platform, paired] of [
+	["macos", false],
+	["ios", false],
+	["macos", true],
+] as const) {
+	test(`${platform} ${paired ? "merged Reminders" : "Apple connector"}: system permission, switch on, run a command, switch off`, async ({
 		page,
 	}, info) => {
 		await isolateChat(page, { items: [] });
 		const isMac = platform === "macos";
-		const connector = isMac ? "apple-calendar" : "apple-photos";
-		const name = isMac ? "Apple 日历" : "Apple 相册";
+		const connector = paired ? "apple-reminders" : isMac ? "apple-calendar" : "apple-photos";
+		const name = paired ? "Apple 提醒事项" : isMac ? "Apple 日历" : "Apple 相册";
+		const connectorIds = paired ? [connector, "apple-reminders-write" as const] : [connector];
 		await page.emulateMedia({ reducedMotion: "reduce" });
 		await page.setViewportSize({ width: isMac ? 1180 : 390, height: 770 });
 		const target = device("dev_apple", isMac ? "MacBook Pro" : "iPhone", platform, true);
@@ -127,6 +140,11 @@ for (const platform of ["macos", "ios"] as const) {
 			currentDevice: true,
 			status: "offline",
 		};
+		const pairedDefinitions = mergedAppleCatalog.flatMap(([brand]) =>
+			[brand, `${brand}-write` as const].map(
+				(id): ConnectorDefinition => ({ id, brand, name: "", description: "", kind: "device", platforms: ["macos"] }),
+			),
+		);
 		await page.route("**/v1/devices", (route) => route.fulfill({ json: { items: [target] } }));
 		await page.route("**/v1/me/sessions", (route) =>
 			route.fulfill({ json: { items: [{ id: "ses_apple", current: true }] } }),
@@ -134,105 +152,156 @@ for (const platform of ["macos", "ios"] as const) {
 		await page.route(
 			(url) => url.pathname === "/v1/connectors/catalog",
 			(route) => {
-				const items: ConnectorDefinition[] = [
-					{ id: "apple-calendar", name: "", description: "", kind: "device", platforms: ["ios", "macos"] },
-					{ id: "apple-photos", name: "", description: "", kind: "device", platforms: ["ios", "macos"] },
-					{ id: "apple-notes", name: "", description: "", kind: "device", platforms: ["macos"] },
-				];
+				const items: ConnectorDefinition[] = paired
+					? pairedDefinitions
+					: [
+							{ id: "apple-calendar", name: "", description: "", kind: "device", platforms: ["ios", "macos"] },
+							{ id: "apple-photos", name: "", description: "", kind: "device", platforms: ["ios", "macos"] },
+							{ id: "apple-notes", name: "", description: "", kind: "device", platforms: ["macos"] },
+						];
 				return route.fulfill({ json: { items } });
 			},
 		);
-		let created = 0;
-		let current: ConnectorInstance | undefined;
+		const created: string[] = [];
+		const removed: string[] = [];
+		const current = new Map<string, ConnectorInstance>();
 		await page.route(
 			(url) => url.pathname === "/v1/connectors",
 			(route) => {
 				if (route.request().method() === "POST") {
-					created++;
-					expect(route.request().postDataJSON()).toMatchObject({ connectorId: connector, deviceId: target.id });
-					current = instance;
-					return route.fulfill({ json: current });
+					const body = route.request().postDataJSON() as Pick<ConnectorInstance, "connectorId" | "deviceId">;
+					expect(body.deviceId).toBe(target.id);
+					expect(connectorIds).toContain(body.connectorId);
+					created.push(body.connectorId);
+					const saved =
+						body.connectorId === connector
+							? instance
+							: { ...instance, id: "con_apple_write", connectorId: body.connectorId };
+					current.set(saved.id, saved);
+					return route.fulfill({ json: saved });
 				}
-				return route.fulfill({ json: { items: current ? [current] : [] } });
+				return route.fulfill({ json: { items: [...current.values()] } });
 			},
 		);
-		await page.route(`**/v1/connectors/${instance.id}`, (route) => {
+		await page.route("**/v1/connectors/con_apple*", (route) => {
 			expect(route.request().method()).toBe("DELETE");
-			current = undefined;
+			const id = new URL(route.request().url()).pathname.split("/").at(-1) ?? "";
+			const saved = current.get(id);
+			if (saved) removed.push(saved.connectorId);
+			current.delete(id);
 			return route.fulfill({ json: { ok: true } });
 		});
 		let socket: WebSocketRoute | undefined;
-		let ready = false;
+		let ready: string[] = [];
 		await page.routeWebSocket("**/v1/realtime*", (connection) => {
 			socket = connection;
 			connection.onMessage((raw) => {
 				const body = JSON.parse(String(raw));
 				if (body.type !== "connector.ready") return;
-				const next = body.connections.some(({ id }: { id: string }) => id === instance.id);
-				if (next === ready) return;
+				const next = (body.connections as { id: string }[]).map(({ id }) => id).sort();
+				if (next.join() === ready.join()) return;
 				ready = next;
-				if (current) current = { ...current, status: ready ? "online" : "offline" };
+				for (const [id, saved] of current)
+					current.set(id, { ...saved, status: ready.includes(id) ? "online" : "offline" });
 				connection.send(
 					JSON.stringify({ type: "connectors.changed", eventId: crypto.randomUUID(), at: new Date().toISOString() }),
 				);
 			});
 		});
-		await page.addInitScript((isMac) => {
-			Object.defineProperty(navigator, "userAgent", {
-				value: isMac
-					? "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0)"
-					: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
-			});
-			localStorage.setItem("dev.yonder.desktop.refresh-token", "apple-connector-browser-fixture");
-			// This flow exercises Apple system permission after initial device setup.
-			localStorage.setItem("yonder.auto-connect:chat-person:dev_apple", "1");
-			let finishPermission: ((allowed: boolean) => void) | undefined;
-			let system = "undetermined";
-			let authorized = false;
-			const actions: string[] = [];
-			Object.assign(window, {
-				appleConnectorFixture: {
-					actions,
-					resolvePermission: (allowed: boolean) => finishPermission?.(allowed),
-				},
-				__TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
-				__TAURI_INTERNALS__: {
-					metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
-					transformCallback: () => 1,
-					unregisterCallback() {},
-					invoke: async (command: string, args: { connections?: unknown[] }) => {
-						if (command === "get_desktop_refresh_token") return "apple-connector-browser-fixture";
-						if (!command.startsWith("plugin:yonder-apple-resources|")) return null;
-						const action = command.split("|")[1];
-						if (action === "statuses")
-							return {
-								"apple-calendar": isMac ? system : "undetermined",
-								"apple-photos": isMac ? "undetermined" : system,
-								"apple-notes": isMac ? "undetermined" : "unsupported",
-								"apple-voice-memos": "unsupported",
-							};
-						if (action === "request_permission") {
-							actions.push(action);
-							const granted = await new Promise<boolean>((resolve) => {
-								finishPermission = resolve;
-							});
-							system = granted ? (isMac ? "granted" : "limited") : "denied";
-							return system;
-						}
-						if (action === "open_settings" || action === "authorize" || action === "revoke" || action === "execute")
-							actions.push(action);
-						if (action === "authorize") authorized = true;
-						if (action === "revoke") authorized = false;
-						if (action === "ready") return authorized ? (args.connections ?? []) : [];
-						if (action === "execute")
-							return isMac
-								? { kind: "apple_calendar_list", events: [], more: false }
-								: { kind: "apple_photos_list", photos: [], more: false };
-						return null;
+		await page.addInitScript(
+			({ isMac, paired, scopeIds }) => {
+				Object.defineProperty(navigator, "userAgent", {
+					value: isMac
+						? "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0)"
+						: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
+				});
+				localStorage.setItem("dev.yonder.desktop.refresh-token", "apple-connector-browser-fixture");
+				// This flow exercises Apple system permission after initial device setup.
+				localStorage.setItem("yonder.auto-connect:chat-person:dev_apple", "1");
+				let finishPermission: ((allowed: boolean) => void) | undefined;
+				let system = "undetermined";
+				const authorized = new Set<string>();
+				const actions: string[] = [];
+				let nextCallback = 0;
+				type NativeEvent = { event: string; id: number; payload: null };
+				const callbacks = new Map<number, (event: NativeEvent) => void>();
+				const focusListeners = new Set<number>();
+				Object.assign(window, {
+					appleConnectorFixture: {
+						actions,
+						resolvePermission: (allowed: boolean) => finishPermission?.(allowed),
+						returnFromSettings() {
+							system = "granted";
+							for (const id of focusListeners) callbacks.get(id)?.({ event: "tauri://focus", id, payload: null });
+						},
 					},
-				},
-			});
-		}, isMac);
+					__TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
+					__TAURI_INTERNALS__: {
+						metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
+						transformCallback(callback: (event: NativeEvent) => void) {
+							callbacks.set(++nextCallback, callback);
+							return nextCallback;
+						},
+						unregisterCallback(id: number) {
+							callbacks.delete(id);
+						},
+						invoke: async (
+							command: string,
+							args: {
+								event?: string;
+								handler?: number;
+								eventId?: number;
+								connections?: { id: string }[];
+								grant?: { id: string };
+								connectionId?: string;
+							},
+						) => {
+							if (command === "plugin:event|listen" && args.handler !== undefined) {
+								if (args.event === "tauri://focus") focusListeners.add(args.handler);
+								return args.handler;
+							}
+							if (command === "plugin:event|unlisten" && args.eventId !== undefined)
+								focusListeners.delete(args.eventId);
+							if (command === "get_desktop_refresh_token") return "apple-connector-browser-fixture";
+							if (!command.startsWith("plugin:yonder-apple-resources|")) return null;
+							const action = command.split("|")[1];
+							if (action === "statuses")
+								return {
+									"apple-calendar": "undetermined",
+									"apple-photos": "undetermined",
+									...(isMac ? { "apple-notes": "undetermined" } : {}),
+									...Object.fromEntries(
+										scopeIds.map((id) => [id, paired && !id.startsWith("apple-reminders") ? "undetermined" : system]),
+									),
+									"apple-voice-memos": "unsupported",
+								};
+							if (action === "request_permission") {
+								actions.push(action);
+								if (paired && system === "granted") return system;
+								const granted = await new Promise<boolean>((resolve) => {
+									finishPermission = resolve;
+								});
+								system = granted ? (isMac ? "granted" : "limited") : "denied";
+								return system;
+							}
+							if (action === "open_settings" || action === "authorize" || action === "revoke" || action === "execute")
+								actions.push(action);
+							if (action === "authorize" && args.grant) authorized.add(args.grant.id);
+							if (action === "revoke" && args.connectionId) authorized.delete(args.connectionId);
+							if (action === "ready") return (args.connections ?? []).filter(({ id }) => authorized.has(id));
+							if (action === "execute")
+								return paired
+									? { kind: "apple_reminders_list", reminders: [], more: false }
+									: isMac
+										? { kind: "apple_calendar_list", events: [], more: false }
+										: { kind: "apple_photos_list", photos: [], more: false };
+							return null;
+						},
+					},
+				});
+			},
+			{ isMac, paired, scopeIds: paired ? pairedDefinitions.map(({ id }) => id) : connectorIds },
+		);
 		const actions = () =>
 			page.evaluate(
 				() => (window as unknown as { appleConnectorFixture: { actions: string[] } }).appleConnectorFixture.actions,
@@ -248,10 +317,18 @@ for (const platform of ["macos", "ios"] as const) {
 		await page.goto("/me/connectors");
 		const section = page.getByRole("region", { name: target.name });
 		await expect(section.getByText("Apple 备忘录", { exact: true })).toHaveCount(isMac ? 1 : 0);
+		if (paired) {
+			for (const [, label] of mergedAppleCatalog) {
+				await expect(section.getByRole("button", { name: `连接 · ${label}`, exact: true })).toHaveCount(1);
+			}
+			await expect(section.getByRole("button", { name: /修改 Apple|控制 Apple|处理 Apple/ })).toHaveCount(0);
+			await page.screenshot({ path: info.outputPath("mac-apple-merged-connectors.png"), animations: "disabled" });
+		}
 		await section.getByRole("button", { name: `连接 · ${name}`, exact: true }).click();
 		const dialog = page.getByRole("dialog", { name });
 		const toggle = dialog.getByRole("switch", { name: new RegExp(target.name) });
 		await expect(toggle).not.toBeChecked();
+		await expect(dialog.getByRole("switch")).toHaveCount(1);
 		await expect(dialog.getByRole("checkbox")).toHaveCount(0);
 		expect(await actions()).toEqual([]);
 		await page.screenshot({ path: info.outputPath(`${platform}-apple-sheet.png`), animations: "disabled" });
@@ -260,18 +337,34 @@ for (const platform of ["macos", "ios"] as const) {
 		await expect.poll(actions).toEqual(["request_permission"]);
 		await permission(false);
 		await expect(dialog.getByRole("alert")).toContainText("请到系统设置允许 Yonder 访问后重试。");
-		expect(created).toBe(0);
+		expect(created).toEqual([]);
 		await dialog.getByRole("button", { name: "打开系统设置" }).click();
 		await expect.poll(actions).toEqual(["request_permission", "open_settings"]);
 
-		await toggle.click();
-		await expect.poll(actions).toEqual(["request_permission", "open_settings", "request_permission"]);
-		await permission(true);
+		if (paired) {
+			await page.evaluate(() => {
+				(
+					window as unknown as { appleConnectorFixture: { returnFromSettings(): void } }
+				).appleConnectorFixture.returnFromSettings();
+			});
+			await expect(dialog.getByText("请到系统设置允许 Yonder 访问后重试。", { exact: true })).toHaveCount(0);
+		} else {
+			await toggle.click();
+			await expect.poll(actions).toEqual(["request_permission", "open_settings", "request_permission"]);
+			await permission(true);
+		}
 		await expect(toggle).toBeChecked();
-		expect(created).toBe(1);
-		await expect.poll(() => ready).toBe(true);
+		expect([...created].sort()).toEqual([...connectorIds].sort());
+		await expect.poll(() => ready).toEqual(paired ? ["con_apple", "con_apple_write"] : ["con_apple"]);
 		await expect(dialog.getByRole("button", { name: "试试看" })).toBeVisible();
 		await page.screenshot({ path: info.outputPath(`${platform}-apple-on.png`), animations: "disabled" });
+		if (paired) {
+			await page.setViewportSize({ width: 600, height: 770 });
+			await expect(toggle).toBeChecked();
+			await expect(dialog.getByRole("switch")).toHaveCount(1);
+			await page.screenshot({ path: info.outputPath("mac-apple-reminders-narrow.png"), animations: "disabled" });
+			await page.setViewportSize({ width: 1180, height: 770 });
+		}
 		await dialog.getByRole("button", { name: "关闭", exact: true }).click();
 		await expect(section.getByRole("button", { name: `已接入 · ${name}`, exact: true })).toBeVisible();
 
@@ -283,9 +376,9 @@ for (const platform of ["macos", "ios"] as const) {
 			capabilities: instance.capabilities,
 			revision: instance.revision,
 			id: "cmd_apple",
-			operation: isMac ? "apple_calendar_list" : "apple_photos_list",
+			operation: paired ? "apple_reminders_list" : isMac ? "apple_calendar_list" : "apple_photos_list",
 			path: "",
-			args: isMac ? { dateFrom: "2026-11-27", dateTo: "2026-11-27" } : {},
+			args: isMac && !paired ? { dateFrom: "2026-11-27", dateTo: "2026-11-27" } : {},
 			expiresAt: new Date(Date.now() + 20_000).toISOString(),
 		};
 		await page.route("**/v1/connector-commands/cmd_apple/result", (route) => route.fulfill({ json: { ok: true } }));
@@ -304,5 +397,6 @@ for (const platform of ["macos", "ios"] as const) {
 		await toggle.click();
 		await expect(section.getByRole("button", { name: `连接 · ${name}`, exact: true })).toBeVisible();
 		await expect.poll(actions).toContain("revoke");
+		await expect.poll(() => [...removed].sort()).toEqual([...connectorIds].sort());
 	});
 }

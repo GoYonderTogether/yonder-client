@@ -81,11 +81,14 @@ function adapter(): LocalFilesAdapter {
 	};
 }
 function show(localFiles?: LocalFilesAdapter, onTryConnector?: (draft: string) => void) {
-	render(
-		<I18nextProvider i18n={createI18n("en")}>
-			<ConnectorsSection localFiles={localFiles} onTryConnector={onTryConnector} />
-		</I18nextProvider>,
+	const i18n = createI18n("en");
+	const page = (files: LocalFilesAdapter | undefined) => (
+		<I18nextProvider i18n={i18n}>
+			<ConnectorsSection localFiles={files} onTryConnector={onTryConnector} />
+		</I18nextProvider>
 	);
+	const view = render(page(localFiles));
+	return (files: LocalFilesAdapter | undefined) => view.rerender(page(files));
 }
 function openCard(name: string) {
 	fireEvent.click(screen.getAllByRole("button", { name })[0] as HTMLElement);

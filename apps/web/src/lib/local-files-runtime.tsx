@@ -19,7 +19,7 @@ import { browserActivityKey, browserEligible, cancelBrowser, executeBrowser, isB
 import { executeDesktop } from "./desktop.ts";
 import { reportDeviceDiagnostic } from "./device-diagnostics-signals.ts";
 import { beginDeviceWork } from "./device-work.ts";
-import { isForeground, subscribeForeground } from "./foreground.ts";
+import { isForeground, subscribeForeground, subscribeNativeWindowFocus } from "./foreground.ts";
 import { executeLocalFilePreview } from "./local-file-preview.ts";
 import {
 	activateAppleConnectors,
@@ -152,11 +152,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			});
 		const failRequest = (requestId: string, error: string, dispatchSeq?: number) =>
 			api.failConnectorRequest(requestId, error, dispatchSeq).catch(() => {});
-		/**
-		 * Tell the server which connections this device can serve. A failure is reported twice: an
-		 * empty list, because nothing can be vouched for, and a failure receipt for the request that
-		 * asked, carrying the real code, so the card does not wait for a grant that will never arrive.
-		 */
+		// Report the connections the device can serve. On failure, send any waiting grant request its error too.
 		const refreshReady = async (requestId?: string, dispatchSeq?: number) => {
 			if (!active || realtime.status !== "open") return;
 			// Before the list has loaded nothing can be vouched for; an empty answer would mark this
@@ -186,7 +182,9 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 					)
 					.map(({ id, revision }) => ({ id, revision }));
 				await activateAppleConnectors(context);
-				return active ? readyAppleResourceGrants(context, files || isForeground() ? listed : []) : [];
+				return active && attempt === readyAttempt
+					? readyAppleResourceGrants(context, files || isForeground() ? listed : [])
+					: [];
 			};
 			const [fileResult, appleResult] = await Promise.allSettled([readyFiles(), readyApple()]);
 			if (!active) return;
@@ -454,6 +452,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			void refreshReady();
 		});
 		const stopForeground = files || apple ? subscribeForeground(() => void refreshReady()) : undefined;
+		const stopNativeFocus = apple ? subscribeNativeWindowFocus(() => void refreshReady()) : undefined;
 		// A job that finished while the window was closed still has to reach the Bot: the native
 		// watcher sends it once (recorded on disk), and this forwards it on the account socket.
 		let stopShell: (() => void) | undefined;
@@ -490,6 +489,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			stopStatus();
 			stopGrants();
 			stopForeground?.();
+			stopNativeFocus?.();
 			stopShell?.();
 			if (apple) void resetAppleConnectors(context).catch(() => {});
 			realtime.send({ type: "connector.ready", connections: [] });

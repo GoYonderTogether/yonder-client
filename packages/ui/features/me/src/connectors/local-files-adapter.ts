@@ -33,7 +33,7 @@ export interface LocalFilesAdapter {
 	permissionStatus?(
 		connectorId: ConnectorId,
 	): "undetermined" | "granted" | "limited" | "denied" | "restricted" | "unavailable" | "unsupported" | undefined;
-	prepare?(connectorId: ConnectorId): Promise<void>;
+	prepare?(connectorId: ConnectorId): Promise<"granted" | "limited" | undefined>;
 	openPermissionSettings?(connectorId: ConnectorId): Promise<void>;
 	authorize(
 		connection: Pick<ConnectorInstance, "id" | "connectorId" | "scope" | "capabilities" | "revision">,

@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { deviceDisplayName } from "../components/device-display-name.ts";
 import { ConnectorCard, ConnectorDeviceIcon } from "./connector-card.tsx";
-import { groupConnectors } from "./connector-groups.ts";
+import { applePairKey, groupConnectors } from "./connector-groups.ts";
 import { ConnectorPanel } from "./connector-panel.tsx";
 import type { LocalFilesAdapter } from "./local-files-adapter.ts";
 
@@ -97,6 +97,10 @@ export function ConnectorsSection({ localFiles, onOpenDevices, onAddDevice, onTr
 	const [selected, setSelected] = useState<{ groupId: string; deviceId: string } | null>(null);
 	const selectedRow = rows.find(({ device }) => device.id === selected?.deviceId);
 	const selectedCard = selectedRow?.cards.find((card) => card.id === selected?.groupId);
+	const selectedGroup =
+		selectedCard && applePairKey(selectedCard.id)
+			? (groupConnectors(catalog.data?.items ?? []).find(({ id }) => id === selectedCard.id) ?? selectedCard)
+			: selectedCard;
 	useEffect(() => {
 		if (selected && !selectedCard) setSelected(null);
 	}, [selected, selectedCard]);
@@ -206,16 +210,16 @@ export function ConnectorsSection({ localFiles, onOpenDevices, onAddDevice, onTr
 					</section>
 				))}
 			</div>
-			{selectedRow && selectedCard ? (
+			{selectedRow && selectedGroup ? (
 				<ConnectorPanel
-					key={`${selectedRow.device.id}:${selectedCard.id}`}
-					group={selectedCard}
+					key={`${selectedRow.device.id}:${selectedGroup.id}`}
+					group={selectedGroup}
 					devices={[
 						selectedRow.device,
 						...rows
 							.filter(
 								({ device, cards }) =>
-									device.id !== selectedRow.device.id && cards.some((card) => card.id === selectedCard.id),
+									device.id !== selectedRow.device.id && cards.some((card) => card.id === selectedGroup.id),
 							)
 							.map(({ device }) => device),
 					]}

@@ -1,7 +1,7 @@
 import type { ConnectorId, ConnectorInstance, DeviceSummary } from "@yonder/protocol";
 import { Button, ListSwitch } from "@yonder/ui-components";
 import { useConnectorActions } from "@yonder/ui-data";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useEffectEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { deviceDisplayName } from "../components/device-display-name.ts";
 import {
@@ -10,10 +10,11 @@ import {
 	desktopPresentation,
 	terminalPresentation,
 } from "./connector-card.tsx";
+import { deviceGrantActions } from "./connector-device-grants.ts";
 import { DeviceMasterRow } from "./connector-device-master-row.tsx";
 import {
+	applePairKey,
 	type CatalogConnectorId,
-	computerCapability,
 	DESKTOP_MEMBER,
 	type MemberDefinition,
 	masterMember,
@@ -40,6 +41,13 @@ export interface DeviceSwitchesProps {
 /** How long a grant may sit unready on an online device before the row says it is taking long. */
 export const WAITING_TIMEOUT_MS = 60_000;
 
+type SwitchError = {
+	id: string;
+	key: string;
+	permissionTarget?: ConnectorId | undefined;
+	retry?: readonly MemberDefinition[] | undefined;
+};
+
 /**
  * One device inside a connector: a master switch that grants or revokes every member at once, and
  * under it, opened by tapping the row anywhere but the switch, one switch per member. A connector
@@ -59,15 +67,17 @@ export function DeviceSwitches({
 	const screenRecording = device.current && device.platform === "macos" && localFiles?.screenRecording;
 	const [open, setOpen] = useState(false);
 	const [busy, setBusy] = useState<string | null>(null);
-	const [error, setError] = useState<{ id: string; key: string } | null>(null);
+	const [error, setError] = useState<SwitchError | null>(null);
 	/** The device's own `bsk` state, read once the browser row is opened. `null` until it answers. */
 	const [browser, setBrowser] = useState<BrowserStatus | null>(null);
 	const [installing, setInstalling] = useState(false);
 	const state = masterState(members, instances);
+	const applePair = applePairKey(members[0]?.id ?? "");
 	const grantOf = (member: MemberDefinition) => memberGrant(member, instances);
 	const canGrant = (member: MemberDefinition) =>
 		device.status === "online" && canConfigureConnector(device, member, localFiles);
 	const addable = members.filter((member) => !grantOf(member) && canGrant(member));
+	const { enable, disable } = deviceGrantActions(device, instances, localFiles, actions);
 	/** Read the device's bsk state again, after an install, so the row flips to its new step. */
 	async function readBrowser() {
 		if (!localFiles?.browserStatus) return;
@@ -97,101 +107,6 @@ export function DeviceSwitches({
 		};
 	}, [hasBrowser, browserStatus]);
 
-	async function enable(member: MemberDefinition) {
-		if (!localFiles) throw new Error("permission_denied");
-		// The system's own permission prompt comes first; a refusal never creates a grant.
-		if ((member.id.startsWith("apple-") || member.id.startsWith("android-")) && localFiles.prepare)
-			await localFiles.prepare(member.id as ConnectorId);
-		const capability = computerCapability(member);
-		if (capability) {
-			// An existing `computer-control` grant (whatever its other capabilities) is widened in place;
-			// there is no second connection for a capability of the same connector.
-			const existing = instances.find((item) => item.connectorId === "computer-control" && item.scope === "device");
-			if (existing) {
-				const saved = await actions.update.mutateAsync({
-					id: existing.id,
-					expectedRevision: existing.revision,
-					capabilities: { ...existing.capabilities, [capability]: true },
-				});
-				try {
-					await localFiles.authorize(saved);
-				} catch (failure) {
-					// Put the grant back the way it was: the device refused the capability, so the
-					// server must not keep claiming it.
-					await actions.update
-						.mutateAsync({
-							id: existing.id,
-							expectedRevision: saved.revision,
-							capabilities: existing.capabilities,
-						})
-						.catch(() => {});
-					throw failure;
-				}
-				return;
-			}
-			const saved = await actions.create.mutateAsync({
-				connectorId: "computer-control",
-				deviceId: device.id,
-				name: device.name,
-				scope: "device",
-				capabilities: {
-					fileTools: capability === "fileTools",
-					terminal: capability === "terminal",
-					desktop: capability === "desktop",
-					browser: capability === "browser",
-				},
-			});
-			try {
-				await localFiles.authorize(saved);
-			} catch (failure) {
-				await Promise.allSettled([
-					actions.remove.mutateAsync(saved.id),
-					localFiles.revoke(saved.id, "computer-control"),
-				]);
-				throw failure;
-			}
-			return;
-		}
-		// Past the capability branch, a member is a catalog connector and its id is a ConnectorId.
-		const connectorId = member.id as ConnectorId;
-		const saved = await actions.create.mutateAsync({
-			connectorId,
-			deviceId: device.id,
-			name: device.name,
-			scope: "device",
-			capabilities: { fileTools: false, terminal: false, desktop: false, browser: false },
-		});
-		try {
-			await localFiles.authorize(saved);
-		} catch (failure) {
-			await Promise.allSettled([actions.remove.mutateAsync(saved.id), localFiles.revoke(saved.id, connectorId)]);
-			throw failure;
-		}
-	}
-
-	function disable(member: MemberDefinition) {
-		const grant = grantOf(member);
-		if (!grant) return;
-		const capability = computerCapability(member);
-		const remaining = capability ? { ...grant.capabilities, [capability]: false } : undefined;
-		if (remaining && Object.values(remaining).some(Boolean)) {
-			return actions.update
-				.mutateAsync({
-					id: grant.id,
-					expectedRevision: grant.revision,
-					capabilities: remaining,
-				})
-				.then(async (saved) => {
-					if (device.current && localFiles) await localFiles.authorize(saved);
-				});
-		}
-		return (async () => {
-			const local = device.current && localFiles ? localFiles.revoke(grant.id, grant.connectorId) : Promise.resolve();
-			const results = await Promise.allSettled([local, actions.remove.mutateAsync(grant.id)]);
-			if (results.some((result) => result.status === "rejected")) throw new Error("disconnect_failed");
-		})();
-	}
-
 	const granted = instances.filter((item) => members.some((member) => member.id === item.connectorId));
 	const waiting = device.status === "online" && granted.some((item) => item.status === "offline");
 	const voiceMemos = granted.find((item) => item.connectorId === "apple-voice-memos" && item.status === "offline");
@@ -212,7 +127,11 @@ export function DeviceSwitches({
 		try {
 			await localFiles.prepare(voiceMemos.connectorId);
 		} catch (failure) {
-			setError({ id: voiceMemos.connectorId, key: applePermissionError(failure) });
+			setError({
+				id: voiceMemos.connectorId,
+				key: applePermissionError(failure),
+				permissionTarget: voiceMemos.connectorId,
+			});
 		} finally {
 			setBusy(null);
 		}
@@ -249,25 +168,59 @@ export function DeviceSwitches({
 		}
 	}
 
-	async function run(id: string, targets: readonly MemberDefinition[], on: boolean) {
+	async function run(id: string, targets: readonly MemberDefinition[], on: boolean, mayResume = true) {
 		if (busy) return;
 		setBusy(id);
 		setError(null);
+		let permissionTarget: ConnectorId | undefined;
 		try {
-			for (const member of targets) await (on ? enable(member) : disable(member));
+			if (!on) {
+				const results = await Promise.allSettled(targets.map(disable));
+				if (results.some((result) => result.status === "rejected")) throw new Error("disconnect_failed");
+				return;
+			}
+			const prepared: MemberDefinition[] = [];
+			let limitedContacts = false;
+			for (const member of targets) {
+				if (limitedContacts && member.id === "apple-contacts-write") continue;
+				if (localFiles?.prepare && (member.id.startsWith("apple-") || member.id.startsWith("android-"))) {
+					permissionTarget = member.id as ConnectorId;
+					const status = await localFiles.prepare(permissionTarget);
+					limitedContacts = member.id === "apple-contacts" && status === "limited";
+					permissionTarget = undefined;
+				}
+				prepared.push(member);
+			}
+			for (const member of prepared) await enable(member);
 		} catch (failure) {
+			const key = !on
+				? "connectors.disconnectFailed"
+				: targets.some((member) => member.id.startsWith("apple-") || member.id.startsWith("android-"))
+					? applePermissionError(failure)
+					: "connectors.connectFailed";
 			setError({
 				id,
-				key: !on
-					? "connectors.disconnectFailed"
-					: targets.some((member) => member.id.startsWith("apple-") || member.id.startsWith("android-"))
-						? applePermissionError(failure)
-						: "connectors.connectFailed",
+				key,
+				permissionTarget,
+				retry:
+					mayResume && key === "connectors.systemPermissionDenied" && permissionTarget?.startsWith("apple-")
+						? targets
+						: undefined,
 			});
 		} finally {
 			setBusy(null);
 		}
 	}
+	const recoveredPermission = error?.permissionTarget && localFiles?.permissionStatus?.(error.permissionTarget);
+	const resume = useEffectEvent(() => {
+		if (!error?.retry) return;
+		const targets = error.retry.filter((member) => !grantOf(member) && canGrant(member));
+		if (targets.length) void run(error.id, targets, true, false);
+		else setError(null);
+	});
+	useEffect(() => {
+		if (!busy && (recoveredPermission === "granted" || recoveredPermission === "limited")) resume();
+	}, [busy, recoveredPermission]);
 
 	const deviceLine = `${t(`me.devices.platforms.${device.platform}`)}${device.current ? ` · ${t("me.account.sessionCurrent")}` : ""}${device.status === "offline" ? ` · ${t("me.devices.offline")}` : ""}`;
 
@@ -288,19 +241,23 @@ export function DeviceSwitches({
 
 	function errorOf(id: string) {
 		if (error?.id !== id) return undefined;
+		const permissionTarget =
+			error.permissionTarget ??
+			(members.find((member) => member.id.startsWith("apple-"))?.id as ConnectorId | undefined);
 		const settings =
-			error.key === "connectors.systemPermissionDenied" && device.current && localFiles?.openPermissionSettings;
+			error.key === "connectors.systemPermissionDenied" &&
+			permissionTarget?.startsWith("apple-") &&
+			device.current &&
+			localFiles?.openPermissionSettings;
+		if (error.retry && (recoveredPermission === "granted" || recoveredPermission === "limited")) return undefined;
 		return (
 			<>
 				{t(error.key)}
-				{settings ? (
+				{settings && permissionTarget ? (
 					<button
 						type="button"
 						className="ms-[var(--spacing-2)] text-[var(--color-accent-text)] underline"
-						onClick={() => {
-							const target = members.find((member) => member.id.startsWith("apple-"));
-							if (target) void localFiles.openPermissionSettings?.(target.id as ConnectorId).catch(() => {});
-						}}
+						onClick={() => void settings(permissionTarget).catch(() => {})}
 					>
 						{t("connectors.openSystemSettings")}
 					</button>
@@ -311,6 +268,8 @@ export function DeviceSwitches({
 
 	/** One capability's switch. Alone in its connector, the row stands for the device and carries its name. */
 	function memberSwitch(member: MemberDefinition, alone = false) {
+		const paired = alone && applePair;
+		const id = paired || member.id;
 		const key =
 			member.id === TERMINAL_MEMBER
 				? terminalPresentation.key
@@ -319,25 +278,31 @@ export function DeviceSwitches({
 					: member.id === BROWSER_MEMBER
 						? browserPresentation.key
 						: (connectorPresentation[member.id as CatalogConnectorId]?.key ?? "custom");
-		const granted = Boolean(grantOf(member));
+		const granted = paired ? state !== "off" : Boolean(grantOf(member));
+		const connectable = paired ? addable.length > 0 : canGrant(member);
 		const onDevice =
-			!granted && !canGrant(member) && device.status === "online"
+			!granted && !connectable && device.status === "online"
 				? t("connectors.onDevice", { device: deviceDisplayName(device) })
 				: undefined;
-		const hint = member.id === BROWSER_MEMBER ? browserHint() : undefined;
+		const hint =
+			member.id === BROWSER_MEMBER
+				? browserHint()
+				: paired && state === "mixed"
+					? `${deviceLine} · ${t("connectors.connectedPartially")}`
+					: undefined;
 		return (
 			<ListSwitch
-				key={member.id}
+				key={id}
 				title={alone ? deviceDisplayName(device) : t(`connectors.${key}.name`)}
 				// The terminal's, desktop control's and browser rows carry the full consequence all the time, not
 				// only while off: each is a capability that lets the Bot act on the device without asking again
 				// (TOOLS-V3 §4, desktop control design §5, browser.md §2).
 				subtitle={hint ?? onDevice ?? (alone ? deviceLine : t(`connectors.${key}.description`))}
 				checked={granted}
-				busy={busy === member.id}
-				disabled={busy !== null || (!granted && !canGrant(member))}
-				error={errorOf(member.id)}
-				onChange={(on) => void run(member.id, [member], on)}
+				busy={busy === id}
+				disabled={busy !== null || (!granted && !connectable)}
+				error={errorOf(id)}
+				onChange={(on) => void run(id, paired ? (on ? addable : members) : [member], on)}
 			/>
 		);
 	}
@@ -433,7 +398,7 @@ export function DeviceSwitches({
 					{t(error.key)}
 				</li>
 			) : null}
-			{connectButton && !granted.length && addable.some(masterMember) ? (
+			{!applePair && connectButton && !granted.length && addable.some(masterMember) ? (
 				<li className="px-[var(--spacing-4)] py-[var(--spacing-3)]">
 					<Button
 						variant="primary"
@@ -447,7 +412,7 @@ export function DeviceSwitches({
 			) : null}
 		</>
 	);
-	const only = members.length === 1 ? members[0] : undefined;
+	const only = applePair || members.length === 1 ? members[0] : undefined;
 	if (only)
 		return (
 			<>

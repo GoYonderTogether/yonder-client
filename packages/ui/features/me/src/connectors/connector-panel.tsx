@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { deviceDisplayName } from "../components/device-display-name.ts";
 import { DeviceSwitches } from "./connector-device-switches.tsx";
-import { type ConnectorGroup, groupKey, TERMINAL_MEMBER } from "./connector-groups.ts";
+import { applePairKey, type ConnectorGroup, groupKey, TERMINAL_MEMBER } from "./connector-groups.ts";
 import type { LocalFilesAdapter } from "./local-files-adapter.ts";
 
 export interface ConnectorPanelProps {
@@ -44,6 +44,7 @@ export function ConnectorPanel({
 	const [closeError, setCloseError] = useState(false);
 	const { mode } = useShellChrome();
 	const key = groupKey(group);
+	const applePair = applePairKey(group.id);
 	const grants = instances.filter(
 		(item) => item.scope === "device" && group.members.some((member) => member.id === item.connectorId),
 	);
@@ -55,7 +56,9 @@ export function ConnectorPanel({
 					item.deviceId === device.id &&
 					item.scope === "device" &&
 					item.status === "online" &&
-					group.members.some((member) => member.id !== TERMINAL_MEMBER && member.id === item.connectorId),
+					(applePair
+						? item.connectorId === applePair
+						: group.members.some((member) => member.id !== TERMINAL_MEMBER && member.id === item.connectorId)),
 			),
 	);
 
@@ -96,7 +99,9 @@ export function ConnectorPanel({
 					{devices.map((device, index) => (
 						<DeviceSwitches
 							key={device.id}
-							members={group.members}
+							members={
+								applePair ? group.members.filter((member) => member.platforms.includes(device.platform)) : group.members
+							}
 							device={device}
 							instances={instances.filter((item) => item.deviceId === device.id)}
 							localFiles={localFiles}

@@ -21,7 +21,7 @@ import {
 	writeAppleResourceGrant,
 } from "./apple-resources.ts";
 import { isContactWindow } from "./contact-window.ts";
-import { isForeground, subscribeForeground } from "./foreground.ts";
+import { isForeground, subscribeForeground, subscribeNativeWindowFocus } from "./foreground.ts";
 import { isTauri } from "./keychain.ts";
 import { macPermissionStatus, openMacPermissionSettings, supportsMacPermissions } from "./mac-permissions.ts";
 
@@ -106,20 +106,7 @@ const screenRecording: NonNullable<LocalFilesAdapter["screenRecording"]> = {
 		return (await macPermissionStatus()).screenRecording ?? "unknown";
 	},
 	openSettings: () => openMacPermissionSettings("screenRecording"),
-	subscribeFocus(change) {
-		let active = true;
-		const listening = import("@tauri-apps/api/window")
-			.then(({ getCurrentWindow }) =>
-				getCurrentWindow().listen("tauri://focus", () => {
-					if (active) change();
-				}),
-			)
-			.catch(() => undefined);
-		return () => {
-			active = false;
-			void listening.then((unlisten) => unlisten?.());
-		};
-	},
+	subscribeFocus: subscribeNativeWindowFocus,
 };
 
 export function createLocalFilesAdapter(
@@ -150,14 +137,14 @@ export function createLocalFilesAdapter(
 			}
 			if (!isAppleConnector(connectorId)) return;
 			const status = await requestAppleResourcePermission(connectorId);
-			if (status === "granted" || status === "limited") {
-				notifyLocalFilesChanged();
-				return;
-			}
+			notifyLocalFilesChanged();
+			if (status === "granted" || status === "limited") return status;
 			if (connectorId === "apple-voice-memos" && (status === "unavailable" || status === "unsupported"))
 				throw new Error(`voice_memos_${status}`);
 			throw new Error(
-				status === "unavailable" && connectorId === "apple-notes" ? "notes_unavailable" : "permission_denied",
+				status === "unavailable" && (connectorId === "apple-notes" || connectorId === "apple-notes-write")
+					? "notes_unavailable"
+					: "permission_denied",
 			);
 		},
 		async openPermissionSettings(connectorId) {
@@ -263,11 +250,13 @@ export function useLocalFilesAdapter(): LocalFilesAdapter | undefined {
 		const stop = subscribeForeground(() => {
 			if (isForeground()) refresh();
 		});
+		const stopNativeFocus = subscribeNativeWindowFocus(refresh);
 		const stopChanges = onLocalFilesChanged(refresh);
 		refresh();
 		return () => {
 			active = false;
 			stop();
+			stopNativeFocus();
 			stopChanges();
 		};
 	}, [apple]);
