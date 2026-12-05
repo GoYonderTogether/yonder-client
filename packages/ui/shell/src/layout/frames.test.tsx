@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import { ListFrame } from "./frames.tsx";
 import { ShellProvider } from "./shell-context.tsx";
 
-test("list titles and actions share the first row above full-size capsule tabs on every layout", () => {
+test("a list's center control sits in the top bar in place of the title, on every layout", () => {
 	const list = (mode: "mobile" | "compact" | "medium" | "wide") => (
 		<ShellProvider value={{ mode, left: <button type="button">Me</button>, meOpen: false }}>
 			<ListFrame
@@ -20,12 +20,13 @@ test("list titles and actions share the first row above full-size capsule tabs o
 	for (const mode of ["mobile", "compact", "medium", "wide"] as const) {
 		rerender(list(mode));
 		const header = container.querySelector("header");
-		expect(header).toContainElement(screen.getByRole("heading", { name: "Tasks" }));
+		expect(header).toContainElement(screen.getByRole("button", { name: "Scheduled" }));
 		expect(header).toContainElement(screen.getByRole("button", { name: "Me" }));
 		expect(header).toContainElement(screen.getByRole("button", { name: "Add" }));
-		expect(header).not.toContainElement(screen.getByRole("button", { name: "Scheduled" }));
-		expect(header?.nextElementSibling).toContainElement(screen.getByRole("button", { name: "Scheduled" }));
-		expect(header?.nextElementSibling?.className).toContain("--control-lg");
+		expect(screen.getByRole("heading", { name: "Tasks" })).toHaveClass("sr-only");
+		expect(container.querySelector("[data-frame-scroll]")).not.toContainElement(
+			screen.getByRole("button", { name: "Scheduled" }),
+		);
 	}
 });
 

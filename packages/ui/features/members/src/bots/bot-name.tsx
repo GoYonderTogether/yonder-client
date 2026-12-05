@@ -28,15 +28,18 @@ export function BotName({
 			className={cn(
 				"min-w-0 max-w-full items-center gap-[var(--spacing-1)]",
 				compact ? "flex" : "inline-flex flex-wrap align-top",
-				compact === "header" && "justify-center",
+				// The header chip is as wide as its content and only truncates once it reaches the content width.
+				compact === "header" && "w-max justify-center",
 			)}
 		>
 			<span
 				data-bot-display-name
 				className={
-					compact
-						? cn("truncate", role ? "min-w-[min(2em,100%)] max-w-max flex-[1_1_0]" : "min-w-[min(3em,100%)]")
-						: "min-w-0 max-w-full wrap-anywhere"
+					compact === "header"
+						? "min-w-[2em] truncate"
+						: compact
+							? cn("truncate", role ? "min-w-[min(2em,100%)] max-w-max flex-[1_1_0]" : "min-w-[min(3em,100%)]")
+							: "min-w-0 max-w-full wrap-anywhere"
 				}
 				title={typeof name === "string" ? name : undefined}
 			>
@@ -49,7 +52,11 @@ export function BotName({
 						title={ownerIdentity}
 						className={cn(
 							"text-caption font-normal text-[var(--color-avatar-4-fg)]",
-							compact ? "min-w-[min(3.2em,100%)] truncate" : "min-w-0 max-w-full wrap-anywhere",
+							compact === "header"
+								? "min-w-[2em] truncate"
+								: compact
+									? "min-w-[min(3.2em,100%)] truncate"
+									: "min-w-0 max-w-full wrap-anywhere",
 						)}
 					>
 						<span aria-hidden="true">{ownerText}</span>

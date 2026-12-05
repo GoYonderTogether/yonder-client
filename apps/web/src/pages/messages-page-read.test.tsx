@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
 	unreadCount: 2,
 	fetched: true,
 	fetching: false,
+	botChat: false,
 	markRead: vi.fn(),
 }));
 vi.mock("@yonder/ui-shell", async (original) => ({
@@ -79,15 +80,22 @@ const message = (id: string, createdAt: string): Message => ({
 });
 const conversation = (): Conversation => ({
 	id: "chat",
-	kind: "group",
+	kind: state.botChat ? "direct" : "group",
 	title: "Chat",
-	members: [{ memberId: "me", kind: "person", handle: "me", displayName: "Me", avatarUrl: null }],
+	members: [
+		{ memberId: "me", kind: "person", handle: "me", displayName: "Me", avatarUrl: null },
+		...(state.botChat
+			? [{ memberId: "ink", kind: "bot" as const, handle: "ink", displayName: "Ink", avatarUrl: null }]
+			: []),
+	],
 	lastMessageAt: null,
 	unreadCount: state.unreadCount,
 	pinned: false,
 	version: 1,
 });
-const page = (props: { readActive?: boolean; disconnected?: boolean } = {}) => (
+const page = (
+	props: { readActive?: boolean; disconnected?: boolean; header?: { title: string; caption: string } } = {},
+) => (
 	<I18nextProvider i18n={createI18n("en")}>
 		<MemoryRouter>
 			<ConversationPage conversationId="chat" disconnected={props.disconnected ?? false} {...props} />
@@ -99,7 +107,7 @@ const marked = () => state.markRead.mock.lastCall?.[2];
 const render_ = (node: ReactNode) => render(node);
 
 beforeEach(() => {
-	Object.assign(state, { foreground: true, unreadCount: 2, fetched: true, fetching: false });
+	Object.assign(state, { foreground: true, unreadCount: 2, fetched: true, fetching: false, botChat: false });
 	state.markRead.mockClear();
 });
 
@@ -131,4 +139,25 @@ test("a window without focus, a covered chat, a chat still loading, or a chat wi
 test("a lost connection does not mark the chat read", () => {
 	render_(page({ disconnected: true }));
 	expect(marked()).toBeUndefined();
+});
+
+test("a Bot chat titled with its owner shows a caption line, and its intro block scrolls with the chat", () => {
+	state.botChat = true;
+	vi.stubGlobal(
+		"ResizeObserver",
+		class {
+			observe() {}
+			unobserve() {}
+			disconnect() {}
+		},
+	);
+	const alone = render_(page());
+	expect(alone.container.querySelector("[data-frame-header] [data-chat-agent-title]")).not.toBeNull();
+	alone.unmount();
+	const titled = render_(page({ header: { title: "Owner", caption: "Ink · AI" } }));
+	expect(titled.getByText("Owner")).toBeInTheDocument();
+	expect(titled.getByText("Ink · AI")).toBeInTheDocument();
+	expect(titled.container.querySelector("[data-frame-header] [data-chat-agent-title]")).toBeNull();
+	expect(titled.container.querySelector("[data-frame-scroll] [data-chat-agent-title]")).not.toBeNull();
+	vi.unstubAllGlobals();
 });

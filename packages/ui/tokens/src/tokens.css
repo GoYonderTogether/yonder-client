@@ -1,4 +1,5 @@
 @import "./memoir.css";
+@import "./controls.css";
 /*
  * Design tokens: the only place a colour, a size, or a duration is written down.
  * Components read `var(--color-text-primary)`; they never contain `#`, `rgb(` or `hsl(`.
@@ -417,10 +418,6 @@
 	/* The phone's bottom tab bar: its icon and label grow with the interface, its height follows. */
 	--tabbar-height: calc(54px * var(--ui-scale));
 
-	/* Control sizes are fixed; density only affects rows and surrounding space. */
-	--control-sm: calc(32px * var(--ui-scale));
-	--control-md: calc(40px * var(--ui-scale));
-	--control-lg: calc(48px * var(--ui-scale));
 	--row-height: calc(52px * var(--ui-scale));
 	/* Chat list rows (Feishu, WeChat desktop): a 40px avatar, title and one preview line. */
 	--conversation-row-height: calc(60px * var(--ui-scale));

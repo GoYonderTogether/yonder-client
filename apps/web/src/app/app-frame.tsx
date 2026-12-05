@@ -93,7 +93,8 @@ export function AppFrame() {
 	const visitsRoute = tab === "ai" && openedDetail === BOT_VISITS;
 	const visitFolder = visitsRoute && !subSelection;
 	const peopleContacts = tab === "people" && openedDetail === "contacts";
-	const requestId = peopleContacts && subSelection === "requests" ? thirdSelection : null;
+	const requestsRoute = peopleContacts && subSelection === "requests";
+	const requestId = requestsRoute ? thirdSelection : null;
 	const contactHandle = peopleContacts && subSelection === "profile" ? thirdSelection : null;
 	const selection =
 		tab === "people"
@@ -212,7 +213,7 @@ export function AppFrame() {
 		tab === "ai" || tab === "ideas"
 			? false
 			: tab === "people"
-				? Boolean(peopleContacts ? thirdSelection : openedDetail)
+				? Boolean(peopleContacts ? (thirdSelection ?? requestsRoute) : openedDetail)
 				: selection !== null && !segmentRoot;
 	const { surface: recordingSurface } = useRecordingInFrame({
 		layers,
@@ -240,7 +241,7 @@ export function AppFrame() {
 		},
 	});
 	const back = useFrameBack({ navigation, tabs, tab, tabLocation, splitMe, search: location.search, phone });
-	const contactScreens = useContactScreens(contactHandle, requestId, contacts.data?.items, navigation);
+	const contactScreens = useContactScreens(contactHandle, requestId, requestsRoute, contacts.data?.items, navigation);
 	const { list, content } = base
 		? frameScreens(tab, {
 				phone,

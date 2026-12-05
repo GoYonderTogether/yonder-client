@@ -7,6 +7,7 @@ import { Composer } from "./composer.tsx";
 import type { ComposerProps } from "./composer-props.ts";
 import { ComposerStatus } from "./composer-status.tsx";
 import type { useFrameChat } from "./use-frame-chat.ts";
+import { useVisitRelay } from "./visit-relay.tsx";
 
 type FrameChat = ReturnType<typeof useFrameChat>;
 
@@ -60,6 +61,7 @@ export function FrameComposer({
 	onAfterSend?: (() => void) | undefined;
 }) {
 	const { t } = useTranslation();
+	const relay = useVisitRelay(kind === "item" ? undefined : chat.visitRelay, disconnected);
 	return (
 		<Composer
 			microphoneOccupied={microphoneOccupied}
@@ -101,7 +103,7 @@ export function FrameComposer({
 			)}
 			selectedSkillIds={draft.skillIds}
 			bindings={draft.bindings ?? []}
-			visitRelay={kind === "item" ? undefined : chat.visitRelay}
+			visitRelay={relay.action ? { action: relay.action, status: relay.status } : undefined}
 			onAcceptCompletion={draft.acceptCompletion}
 			onCompact={compact.run}
 			commandStatus={<ComposerStatus compact={compact} />}

@@ -39,6 +39,7 @@ import {
 	ConversationSettingsButton,
 } from "./conversation-agent-header.tsx";
 import { ConversationAvatar, conversationPeer, conversationTitle } from "./conversation-presentation.tsx";
+import { ConversationTitle } from "./conversation-title.tsx";
 import { InteractiveConversationMessages } from "./message-action-dialogs.tsx";
 import { useMessageQuoteJump } from "./use-message-quote-jump.ts";
 import { useMessageScroll } from "./use-message-scroll.ts";
@@ -70,18 +71,16 @@ export function ConversationPage({
 	onOpenGroup?: () => void;
 	onMention?: ((memberId: string, displayName: string) => void) | undefined;
 	/**
-	 * What 「人」 adds around a Bot chat: `title` keeps the person's name in the top bar, `below` sits
-	 * under the top bar above the Bot header (the person-or-Bot switch), `trailing` goes before the
-	 * settings button.
+	 * What 「人」 adds around a Bot chat: `title` keeps the person's name in the top bar with the Bot
+	 * named in `caption`, `trailing` goes before the settings button.
 	 */
-	header?: { title?: string | undefined; below?: ReactNode; trailing?: ReactNode };
+	header?: { title?: string | undefined; caption?: string | undefined; trailing?: ReactNode };
 	/** Beside the top bar's leading control. */
 	leading?: ReactNode;
 	item?: {
 		conversation: Conversation;
 		title: ReactNode;
 		action: ReactNode;
-		afterTopBar: ReactNode;
 		intro: ReactNode;
 	};
 }) {
@@ -98,8 +97,8 @@ export function ConversationPage({
 	const agent = peer?.kind === "bot" ? peer : undefined;
 	const ownedAgent = agent && ownedBotFor(agent.memberId, person?.id, bot, contacts);
 	const mainBotHeader = mainBotHome && (!conversation || Boolean(agent));
-	// A paired person/Bot view keeps a regular header so the segment does not jump between halves.
-	const floatingHeader = mainBotHeader || Boolean(agent && !item && !header?.below);
+	// A Bot chat titled with its owner keeps a regular top bar; its intro block scrolls with the chat.
+	const floatingHeader = mainBotHeader || Boolean(agent && !item && !header?.title);
 	const showAgentIdentity = Boolean(agent && (!item || mode !== "mobile"));
 	const { data: subtasks } = useActiveBotSubtasks(
 		item || conversation?.visit?.role === "visitor" ? undefined : agent?.memberId,
@@ -256,6 +255,13 @@ export function ConversationPage({
 			/>
 		) : null;
 
+	// A Bot chat titled with its owner carries the intro block in its scroll content instead.
+	const afterTopBar = item
+		? agentHeader && !showReplyDots && statusText && <ConversationAgentStatus text={statusText} />
+		: header?.title
+			? null
+			: agentHeader;
+
 	return (
 		<div className="relative flex min-h-0 flex-1 flex-col">
 			<PageFrame
@@ -270,7 +276,9 @@ export function ConversationPage({
 							{item.title}
 						</div>
 					) : agent ? (
-						(header?.title ?? null)
+						header?.title ? (
+							<ConversationTitle title={header.title} caption={header.caption ?? ""} />
+						) : null
 					) : openIdentity ? (
 						<button
 							type="button"
@@ -285,19 +293,7 @@ export function ConversationPage({
 					)
 				}
 				titleAlign={agent && !item && !header?.title ? "center" : "start"}
-				afterTopBar={
-					item ? (
-						<>
-							{item.afterTopBar}
-							{agentHeader && !showReplyDots && statusText && <ConversationAgentStatus text={statusText} />}
-						</>
-					) : (
-						<>
-							{header?.below}
-							{agentHeader}
-						</>
-					)
-				}
+				afterTopBar={afterTopBar}
 				action={
 					item ? (
 						item.action
@@ -316,6 +312,7 @@ export function ConversationPage({
 				}
 				width="full"
 			>
+				{header?.title && !item ? agentHeader : null}
 				<VisitBar conversation={conversation} />
 				{conversation.visit?.role === "visitor" &&
 				conversation.visit.state === "self_pay" &&

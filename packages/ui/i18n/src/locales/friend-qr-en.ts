@@ -7,6 +7,7 @@ export const friendQrEn = {
 };
 
 export const friendRequestsEn = {
+	newFriends: "New friends",
 	title: "Friend requests",
 	empty: "No friend requests yet",
 	accepted: "Accepted",

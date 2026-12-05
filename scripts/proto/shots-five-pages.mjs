@@ -56,7 +56,7 @@ const shot = async (page, name) => {
 	await shot(page, "06-桌面-人列表");
 	await page.getByText("陈墨", { exact: true }).first().click();
 	await shot(page, "07-桌面-人的对话-TA");
-	await page.getByRole("radio", { name: "墨小助" }).click({ force: true });
+	await page.getByRole("button", { name: "和墨小助聊" }).click();
 	await shot(page, "08-桌面-人的对话-TA的AI");
 	await page.goto(`${BASE}/people`);
 	await page.getByText("沈川", { exact: true }).first().click();
@@ -64,6 +64,8 @@ const shot = async (page, name) => {
 	await page.goto(`${BASE}/people`);
 	await page.getByRole("radio", { name: "联系人" }).click({ force: true });
 	await shot(page, "09-桌面-联系人分段");
+	await page.getByRole("button", { name: /新的朋友/ }).click();
+	await shot(page, "12-桌面-新的朋友");
 	await page.goto(`${BASE}/memory`);
 	await settle(page);
 	await page.getByPlaceholder(/说/).first().fill(SENT);
@@ -95,11 +97,18 @@ takeBackSentMessage();
 	await shot(page, "24-手机-人列表");
 	await page.getByText("陈墨", { exact: true }).first().click();
 	await shot(page, "25-手机-人的对话");
-	await page.getByRole("radio", { name: "墨小助" }).click({ force: true });
-	await shot(page, "27-手机-人的对话-Bot分段");
+	await page.getByRole("button", { name: "和墨小助聊" }).click();
+	await shot(page, "27-手机-人的对话-Bot半边");
 	await page.goto(`${BASE}/people`);
 	await page.getByText("沈川", { exact: true }).first().click();
 	await shot(page, "28-手机-陌生人的Bot-加好友");
+	await page.goto(`${BASE}/people`);
+	await page.getByRole("radio", { name: "联系人" }).click({ force: true });
+	await shot(page, "29-手机-联系人-新的朋友");
+	await page.getByRole("button", { name: /新的朋友/ }).click();
+	await shot(page, "31-手机-新的朋友列表");
+	await page.goto(`${BASE}/tasks`);
+	await shot(page, "30-手机-任务-顶栏分段");
 	await ctx.close();
 }
 

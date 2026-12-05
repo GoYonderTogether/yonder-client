@@ -38,7 +38,7 @@ test("arrow keys select and focus enabled segments, including wraparound", async
 	expect(last).toBeChecked();
 });
 
-test("the lg size is a full-width capsule with control-lg segments", () => {
+test("the lg size is a full-width capsule at the segmented-lg height", () => {
 	render(
 		<Segmented
 			aria-label="Tasks"
@@ -54,10 +54,11 @@ test("the lg size is a full-width capsule with control-lg segments", () => {
 	const group = screen.getByRole("radiogroup", { name: "Tasks" });
 	expect(group.className).toContain("w-full");
 	expect(group.className).toContain("--radius-full");
-	expect(screen.getByRole("radio", { name: "Items" }).parentElement?.className).toContain("--control-lg");
+	expect(group.className).toContain("--segmented-lg");
 });
 
-test("the default size stays the 32px toolbar control", () => {
+test("the default size is the compact capsule", () => {
 	render(<Segmented aria-label="View" value="a" onChange={() => {}} options={[{ value: "a", label: "A" }]} />);
-	expect(screen.getByRole("radiogroup").className).toContain("--control-sm");
+	expect(screen.getByRole("radiogroup").className).toContain("--segmented-sm");
+	expect(screen.getByRole("radiogroup").className).toContain("--radius-full");
 });

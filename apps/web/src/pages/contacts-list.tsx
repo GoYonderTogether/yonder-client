@@ -1,12 +1,12 @@
 import { MemberRow } from "@yonder/feature-members";
-import { Button, ContactsGlyph, EmptyState, ListGroup, Segmented } from "@yonder/ui-components";
+import { Button, ContactsGlyph, EmptyState, ListGroup } from "@yonder/ui-components";
 import { useContacts, useConversations, usePerson } from "@yonder/ui-data";
-import { PageFrame, useOptionalSidePanel, useShellChrome } from "@yonder/ui-shell";
+import { PageFrame, useOptionalSidePanel } from "@yonder/ui-shell";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { GroupRows, splitContacts } from "./contacts-sections.tsx";
-import { FriendRequestDetail, FriendRequestRows } from "./friend-requests.tsx";
+import { FriendRequestDetail, FriendRequestRows, NewFriendsRow } from "./friend-requests.tsx";
 import { type MemberCardHandlers, MemberCardView } from "./member-card.tsx";
 
 export interface ContactPosition {
@@ -93,55 +93,23 @@ export function ContactsList({ onOpen, overlay, onOpenGroup, inline = false }: C
 	);
 }
 
-interface ContactsViewProps {
-	showRequests: boolean;
-	onChange: (showRequests: boolean) => void;
-}
-
-function ContactsViewSwitch({ showRequests, onChange }: ContactsViewProps) {
-	const { t } = useTranslation();
-	return (
-		<Segmented
-			aria-label={t("chatActions.contacts")}
-			size="lg"
-			options={[
-				{ value: "contacts", label: t("chatActions.contacts") },
-				{ value: "requests", label: t("friendRequests.title") },
-			]}
-			value={showRequests ? "requests" : "contacts"}
-			onChange={(value) => onChange(value === "requests")}
-		/>
-	);
-}
-
-/** The contacts segment of 「人」: friends and groups, with the friend requests one switch away. */
+/** The contacts segment of 「人」: 「新的朋友」 first, then friends and groups. */
 export function ContactsBody({
 	onOpen,
 	onOpenGroup,
-	onSelectRequest,
-	selectedRequest,
-	showRequests,
-	onChange,
-}: ContactsViewProps & {
+	onOpenRequests,
+	requestsOpen,
+}: {
 	onOpen: (handle: string) => void;
 	onOpenGroup: (conversationId: string) => void;
-	onSelectRequest: (id: string) => void;
-	selectedRequest: string | null;
+	onOpenRequests: () => void;
+	requestsOpen: boolean;
 }) {
-	const { mode } = useShellChrome();
 	return (
-		<>
-			<div className="flex justify-center px-[var(--spacing-3)] pb-[var(--spacing-2)]">
-				<ContactsViewSwitch showRequests={showRequests} onChange={onChange} />
-			</div>
-			<div className="px-[var(--spacing-2)]">
-				{showRequests ? (
-					<FriendRequestRows selected={selectedRequest} onSelect={onSelectRequest} showEmpty={mode !== "wide"} />
-				) : (
-					<ContactsList inline onOpen={onOpen} onOpenGroup={onOpenGroup} />
-				)}
-			</div>
-		</>
+		<div className="px-[var(--spacing-2)]">
+			<NewFriendsRow selected={requestsOpen} onOpen={onOpenRequests} />
+			<ContactsList inline onOpen={onOpen} onOpenGroup={onOpenGroup} />
+		</div>
 	);
 }
 
@@ -157,6 +125,7 @@ export function ContactsDialogList({
 	onSelectRequest: (id: string) => void;
 	onOpenRequestChat: (conversationId: string) => void;
 }) {
+	const { t } = useTranslation();
 	const [showRequests, setShowRequests] = useState(false);
 	if (selectedRequest) {
 		return (
@@ -166,18 +135,21 @@ export function ContactsDialogList({
 		);
 	}
 	return (
-		<>
-			<div className="sticky top-0 z-10 bg-[var(--color-bg-surface)] p-[var(--spacing-4)]">
-				<ContactsViewSwitch showRequests={showRequests} onChange={setShowRequests} />
-			</div>
-			<div className="px-[var(--spacing-4)] pb-[calc(var(--spacing-4)+var(--safe-area-bottom,env(safe-area-inset-bottom)))]">
-				{showRequests ? (
+		<div className="px-[var(--spacing-4)] py-[var(--spacing-4)] pb-[calc(var(--spacing-4)+var(--safe-area-bottom,env(safe-area-inset-bottom)))]">
+			{showRequests ? (
+				<>
+					<Button variant="link" onClick={() => setShowRequests(false)}>
+						{t("app.back")}
+					</Button>
 					<FriendRequestRows selected={null} onSelect={onSelectRequest} showEmpty />
-				) : (
+				</>
+			) : (
+				<>
+					<NewFriendsRow selected={false} onOpen={() => setShowRequests(true)} />
 					<ContactsList onOpen={onOpen} overlay={overlay} onOpenGroup={onOpenGroup} />
-				)}
-			</div>
-		</>
+				</>
+			)}
+		</div>
 	);
 }
 

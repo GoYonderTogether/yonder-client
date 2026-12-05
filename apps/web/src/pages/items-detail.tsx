@@ -2,7 +2,7 @@ import { MessageBubble, MessageRun, SystemNotice } from "@yonder/chat-presentati
 import type { ItemDetail } from "@yonder/protocol";
 import { Button, EmptyState, TaskGlyph } from "@yonder/ui-components";
 import { ApiError, useItem, useItemActions, type useItemSession } from "@yonder/ui-data";
-import { PageFrame, useShellChrome } from "@yonder/ui-shell";
+import { PageFrame } from "@yonder/ui-shell";
 import { CircleCheck, CircleX, Clock3, Ellipsis } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -29,7 +29,6 @@ export function ItemDetailPage({
 	onOpenConversation: (id: string) => void;
 }) {
 	const { t, i18n } = useTranslation();
-	const { mode } = useShellChrome();
 	const query = useItem(itemId);
 	const actions = useItemActions();
 	const [modelOpen, setModelOpen] = useState(false);
@@ -62,16 +61,10 @@ export function ItemDetailPage({
 		);
 
 	const canRename = Boolean(session.data) && (item.source === "meeting" || item.source === "conversation");
-	const mobile = mode === "mobile";
 	const timing = <ItemTiming item={item} locale={locale} t={t} />;
 	const title = (
 		<div className="flex min-w-0 flex-col gap-[calc(var(--spacing-1)/2)]">
 			<ItemSessionTitle key={item.id} id={item.id} title={item.title} canRename={canRename && !disconnected} />
-			{mobile ? timing : null}
-		</div>
-	);
-	const afterTopBar = mobile ? null : (
-		<div className="ps-[var(--topbar-padding-start,var(--spacing-3))] pe-[var(--spacing-3)] pb-[var(--spacing-2)]">
 			{timing}
 		</div>
 	);
@@ -159,10 +152,10 @@ export function ItemDetailPage({
 			conversationId={conversation.id}
 			disconnected={disconnected}
 			readActive={readActive}
-			item={{ conversation, title, action, afterTopBar, intro }}
+			item={{ conversation, title, action, intro }}
 		/>
 	) : (
-		<PageFrame title={title} titleAlign="start" action={action} afterTopBar={afterTopBar}>
+		<PageFrame title={title} titleAlign="start" action={action}>
 			<div className="flex flex-col gap-[var(--spacing-4)]">
 				{intro}
 				{session.isError ? (

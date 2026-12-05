@@ -49,6 +49,7 @@ describe("locate", () => {
 			tab: "people",
 			detail: ["contacts", "requests", "request:1"],
 		});
+		expect(locate("/people/contacts/requests")).toEqual({ tab: "people", detail: ["contacts", "requests"] });
 		expect(locate("/people/contacts/other/x")).toBeNull();
 	});
 

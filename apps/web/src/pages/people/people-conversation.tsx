@@ -1,5 +1,5 @@
 import { conversationPeer } from "@yonder/chat-model";
-import { Button, Segmented } from "@yonder/ui-components";
+import { Avatar, Button, IconButton } from "@yonder/ui-components";
 import { useContacts, usePerson } from "@yonder/ui-data";
 import { UserPlus } from "lucide-react";
 import type { ComponentProps } from "react";
@@ -10,9 +10,10 @@ import { ConversationPage } from "../messages-page.tsx";
 type PageProps = ComponentProps<typeof ConversationPage>;
 
 /**
- * A 「人」 conversation. Where the person and their Bot share a row, the two chats are one
- * conversation page with a switch named after the person and their Bot; the top bar keeps the
- * person's name on both halves. A stranger's Bot gets a 「加好友」 action that opens the owner's card.
+ * A 「人」 conversation. A person and their Bot share one row but are two chats: the top bar names
+ * the person on both, the Bot half adds a 「{Bot} · AI」 line, and one avatar button before the
+ * settings button moves to the other half. A stranger's Bot has the same title and caption, and a
+ * 「加好友」 action that opens the owner's card instead of the toggle.
  */
 export function PeopleConversation({
 	onSwitch,
@@ -36,26 +37,25 @@ export function PeopleConversation({
 		peer &&
 		peer.memberId !== person?.id &&
 		!contacts.data?.items.some((member) => member.kind === "person" && member.handle === owner.handle);
-	const ownerName = pair ? conversationPeer(pair.person, person?.id)?.displayName : (owner?.displayName ?? "");
-	const botName = peer?.kind === "bot" ? peer.displayName : undefined;
-	const segments = pair
-		? [
-				{ value: pair.person.id, label: ownerName ?? "" },
-				{ value: pair.bot.id, label: conversationPeer(pair.bot, person?.id)?.displayName ?? "" },
-			]
-		: stranger && botName
-			? [{ value: current?.id ?? "", label: botName }]
-			: [];
-	const below =
-		segments.length > 0 ? (
-			<div className="flex items-center justify-center px-[var(--spacing-3)] pb-[var(--spacing-2)]">
-				<Segmented
-					aria-label={t("people.pair")}
-					options={segments}
-					value={page.conversationId ?? segments[0]?.value ?? ""}
-					onChange={onSwitch}
+	const ownerName = pair ? conversationPeer(pair.person, person?.id)?.displayName : owner?.displayName;
+	const botHalf = peer?.kind === "bot";
+	const other = pair ? (current?.id === pair.bot.id ? pair.person : pair.bot) : undefined;
+	const otherPeer = other ? conversationPeer(other, person?.id) : undefined;
+	const toggle =
+		other && otherPeer ? (
+			<IconButton
+				size="sm"
+				aria-label={t("people.chatWith", { name: otherPeer.displayName })}
+				onClick={() => onSwitch(other.id)}
+			>
+				<Avatar
+					name={otherPeer.displayName}
+					src={otherPeer.avatarUrl}
+					color={otherPeer.avatarColor}
+					kind={otherPeer.kind}
+					size={28}
 				/>
-			</div>
+			</IconButton>
 		) : undefined;
 	const addFriend =
 		stranger && owner?.handle ? (
@@ -67,7 +67,12 @@ export function PeopleConversation({
 	return (
 		<ConversationPage
 			{...page}
-			header={{ title: peer?.kind === "bot" ? ownerName || undefined : undefined, below, trailing: addFriend }}
+			header={{
+				...(botHalf && ownerName
+					? { title: ownerName, caption: t("people.botCaption", { name: peer.displayName }) }
+					: {}),
+				trailing: toggle ?? addFriend,
+			}}
 		/>
 	);
 }

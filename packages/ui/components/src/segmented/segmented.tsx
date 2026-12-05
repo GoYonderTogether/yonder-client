@@ -14,8 +14,8 @@ export interface SegmentedProps {
 	value: string;
 	onChange: (value: string) => void;
 	disabled?: boolean;
-	/** `sm` (default): 32px, square segments, for a desktop toolbar. `lg`: a full-width capsule with
-	 * 44px segments, the list header style on every layout. */
+	/** One capsule shape. `sm` (default): a 28px inline capsule. `lg`: a 36px full-width capsule, the
+	 * list header style on every layout. Both keep a 44px hit target through the invisible padding. */
 	size?: "sm" | "lg";
 	className?: string;
 	/** Inset raised segment and rules between adjacent unselected segments. */
@@ -74,10 +74,8 @@ export function Segmented({
 			aria-disabled={disabled || undefined}
 			onKeyDown={onKeyDown}
 			className={cn(
-				"items-stretch gap-[var(--spacing-1)] bg-[var(--color-bg-subtle)] p-[var(--spacing-1)]",
-				large
-					? "flex w-full rounded-[var(--radius-full)]"
-					: "inline-flex h-[var(--control-sm)] rounded-[var(--radius-control-sm)]",
+				"items-stretch gap-[var(--spacing-hair)] rounded-[var(--radius-full)] bg-[var(--color-bg-subtle)] p-[var(--spacing-hair)]",
+				large ? "flex h-[var(--segmented-lg)] w-full" : "inline-flex h-[var(--segmented-sm)]",
 				className,
 			)}
 		>
@@ -86,9 +84,8 @@ export function Segmented({
 					key={option.value}
 					className={cn(
 						"relative inline-flex cursor-pointer items-stretch text-[var(--color-text-secondary)] transition-[transform,scale] duration-[var(--duration-fast)] ease-[var(--ease-standard)]",
-						large
-							? "min-h-[calc(var(--control-lg)-var(--spacing-1))] flex-1 rounded-[var(--radius-full)] text-body"
-							: "rounded-[var(--radius-xs)] text-caption",
+						"rounded-[var(--radius-full)]",
+						large ? "flex-1 text-body" : "text-caption",
 						!disabled && !option.disabled && "hover:text-[var(--color-text-primary)] motion-safe:active:scale-[0.97]",
 						(disabled || option.disabled) && "cursor-not-allowed opacity-[var(--opacity-disabled)]",
 						raised &&
@@ -111,12 +108,18 @@ export function Segmented({
 						}
 						disabled={disabled || option.disabled}
 						onChange={() => onChange(option.value)}
-						className="peer absolute inset-0 size-full opacity-0"
+						className={cn(
+							"peer absolute inset-x-0 w-full opacity-0",
+							large
+								? "-inset-y-[calc((var(--hit-target)-var(--segmented-lg)+var(--spacing-hair)*2)/2)]"
+								: "-inset-y-[calc((var(--hit-target)-var(--segmented-sm)+var(--spacing-hair)*2)/2)]",
+						)}
 					/>
 					<span
 						className={cn(
-							"flex items-center px-[var(--spacing-2)] transition-colors duration-[var(--duration-fast)] peer-focus-visible:outline-2 peer-focus-visible:outline-[var(--color-accent)] peer-focus-visible:shadow-[var(--focus-ring)]",
-							large ? "w-full justify-center rounded-[var(--radius-full)]" : "rounded-[var(--radius-xs)]",
+							"flex items-center px-[var(--spacing-3)] transition-colors duration-[var(--duration-fast)] peer-focus-visible:outline-2 peer-focus-visible:outline-[var(--color-accent)] peer-focus-visible:shadow-[var(--focus-ring)]",
+							"rounded-[var(--radius-full)]",
+							large && "w-full justify-center",
 							value === option.value &&
 								(raised
 									? "bg-[var(--color-bg-raised)] text-[var(--color-text-primary)] shadow-[var(--shadow-xs)]"

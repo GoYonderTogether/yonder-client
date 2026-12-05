@@ -39,6 +39,7 @@ const PEOPLE = {
 	mo: { phone: "+8613700000002", name: "陈墨", bot: "墨小助" },
 	lin: { phone: "+8613700000003", name: "周岚", bot: "岚岚" },
 	stranger: { phone: "+8613700000004", name: "沈川", bot: "川川" },
+	xu: { phone: "+8613700000005", name: "许晴" },
 };
 const OWN_BOT = { displayName: "研究助手", botRoleLabel: "查资料、整理文献" };
 const GROUP_TITLE = "周末徒步";
@@ -130,6 +131,11 @@ try {
 		const pending = requests.items.find((item) => item.status === "pending" && item.sender.id === as.me.member.id);
 		if (pending) await http(as[key].token, `/v1/friend-requests/${pending.id}/accept`, {});
 	}
+
+	// 许晴 asks the demo account to be friends and waits: the 「新的朋友」 row has something to count.
+	const incoming = await http(as.me.token, "/v1/friend-requests");
+	if (!incoming.items.some((item) => item.sender.id === as.xu.member.id))
+		await http(as.xu.token, "/v1/friend-requests", { memberId: as.me.member.id });
 
 	// 陈墨: the person chat, and a chat with his Bot — both with messages.
 	const personChat = (await list("me")).find(

@@ -5,6 +5,7 @@ import type { CompletionBinding, CompletionMarker, TextEditRange } from "./compl
 import type { CompletionItem } from "./completion/tokens.ts";
 import type { DraftFile } from "./use-chat-draft.ts";
 import type { useDirectAttachmentSend } from "./use-direct-attachment-send.ts";
+import type { VisitRelayAction } from "./visit-relay.tsx";
 
 export interface ComposerProps {
 	/** Who the message would go to; the placeholder names them. */
@@ -34,7 +35,7 @@ export interface ComposerProps {
 	onAcceptCompletion?: (text: string, marker: CompletionMarker, edit: TextEditRange) => void;
 	onCompact?: () => void;
 	commandStatus?: ReactNode;
-	visitRelay?: { conversationId: string; messageId: string | undefined; pending: boolean } | undefined;
+	visitRelay?: { action: VisitRelayAction; status: ReactNode } | undefined;
 	files?: DraftFile[];
 	quotaOwnerId?: string | undefined;
 	onFiles?: (files: File[]) => void;

@@ -56,6 +56,7 @@ export const ROUTES: readonly RouteEntry[] = [
 	{ path: "/people", layer: "tab", tab: "people" },
 	{ path: "/people/contacts", layer: "tab", tab: "people" },
 	{ path: "/people/contacts/profile/:handle", layer: "detail", tab: "people" },
+	{ path: "/people/contacts/requests", layer: "detail", tab: "people" },
 	{ path: "/people/contacts/requests/:requestId", layer: "detail", tab: "people" },
 	{ path: "/people/:conversationId", layer: "detail", tab: "people" },
 	{ path: "/me", layer: "detail" },
@@ -74,8 +75,8 @@ export function isTab(value: string): value is TabId {
 
 /**
  * 「我」 is a detail outside the tabs; segment paths stay associated with their tab. The people tab
- * has two segments: `/people` (chats) and `/people/contacts`; a profile or request sits under the
- * contacts segment, so its detail is `["contacts", "profile", handle]`.
+ * has two segments: `/people` (chats) and `/people/contacts`; the requests list, a profile or a request sits
+ * under the contacts segment, so its detail is `["contacts", "requests"]` or `["contacts", "profile", handle]`.
  */
 export function locate(pathname: string): { tab: TabId | null; detail: string[] } | null {
 	const [first, ...rest] = pathname.split("/").filter(Boolean);
@@ -84,6 +85,7 @@ export function locate(pathname: string): { tab: TabId | null; detail: string[] 
 	if (first === "people" && detail[0] === "contacts") {
 		const [, section, id] = detail;
 		if (detail.length === 1) return { tab: "people", detail };
+		if (detail.length === 2 && section === "requests") return { tab: "people", detail };
 		if (detail.length !== 3 || (section !== "profile" && section !== "requests") || !id) return null;
 	}
 	return { tab: first === "me" ? null : first, detail };

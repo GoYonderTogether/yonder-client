@@ -100,7 +100,6 @@ for (const phone of [false, true]) {
 		await incomingRow.click();
 		await expect(page).toHaveURL(/\/messages\/bot-visits\/visit-incoming$/);
 		if (!phone) await expect(folder).toHaveAttribute("aria-current", "true");
-		await expect(page.getByRole("button", { name: "请 Bot 转达" })).toHaveCount(0);
 		await detail.getByRole("button", { name: "返回 Bot 来访" }).click();
 		await expect(page).toHaveURL(/\/messages\/bot-visits$/);
 		await expect(incomingRow).toBeVisible();
@@ -113,12 +112,13 @@ for (const phone of [false, true]) {
 		await expect(externalRow.locator("[data-visit-avatar-overlay]")).toBeVisible();
 		await externalRow.click();
 		await expect(page.getByText(body, { exact: true })).toBeVisible();
+		const attach = page.getByRole("button", { name: "添加附件" });
 		const relay = page.getByRole("button", { name: "请 Bot 转达" });
+		await expect(relay).toHaveCount(0);
+		await attach.click();
 		await expect(relay).toBeEnabled();
-		const composer = page.locator("textarea").first();
-		const [actionBounds, composerBounds] = await Promise.all([relay.boundingBox(), composer.boundingBox()]);
-		expect(actionBounds && composerBounds && actionBounds.y < composerBounds.y).toBe(true);
 		await relay.click();
+		await attach.click();
 		await expect(relay).toBeDisabled();
 		await expect(page.getByText("已交给主 Bot", { exact: true })).toBeVisible();
 		await page.screenshot({ path: info.outputPath("bot-visits-relay.png"), animations: "disabled" });

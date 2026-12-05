@@ -1,35 +1,29 @@
 import type { Conversation, Member } from "@yonder/protocol";
 import { keys, useDataQueryClient } from "@yonder/ui-data";
-import { PageFrame } from "@yonder/ui-shell";
-import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { ContactProfile, ContactsBody, ContactsPagePlaceholder } from "../pages/contacts-list.tsx";
-import { FriendRequestDetail, FriendRequestsOverview } from "../pages/friend-requests.tsx";
+import { FriendRequestDetail, FriendRequestsPage } from "../pages/friend-requests.tsx";
 import { directConversationFor } from "./contact-conversation.ts";
 import { PEOPLE_CONTACTS_PATH } from "./conversation-path.ts";
 import type { usePageNavigation } from "./use-page-navigation.ts";
 
-const requestPath = `${PEOPLE_CONTACTS_PATH}/requests/`;
+const requestsPath = `${PEOPLE_CONTACTS_PATH}/requests`;
+const requestPath = (id: string) => `${requestsPath}/${encodeURIComponent(id)}`;
 const profilePath = (handle: string) => `${PEOPLE_CONTACTS_PATH}/profile/${encodeURIComponent(handle)}`;
 
 export function useContactScreens(
 	handle: string | null,
 	requestId: string | null,
+	requestsOpen: boolean,
 	contacts: Member[] | undefined,
 	navigation: ReturnType<typeof usePageNavigation>,
 ) {
-	const [showRequests, setShowRequests] = useState(false);
 	const { state } = useLocation();
 	const navigate = useNavigate();
 	const queryClient = useDataQueryClient();
-	const requestsOpen = Boolean(requestId) || (!handle && showRequests);
 	const closeProfile = () => {
 		if (navigation.currentState()?.tabLocation === PEOPLE_CONTACTS_PATH) navigate(-1);
 		else navigation.back(PEOPLE_CONTACTS_PATH);
-	};
-	const closeRequest = (show: boolean) => {
-		setShowRequests(show);
-		navigation.back(PEOPLE_CONTACTS_PATH);
 	};
 	const openMemberCard = (id: string) => navigation.open(`/@${encodeURIComponent(id)}`);
 	const openChat = (id: string) => navigation.open(`/messages/${encodeURIComponent(id)}`);
@@ -42,19 +36,12 @@ export function useContactScreens(
 					else navigation.open(target);
 				}}
 				onOpenGroup={openChat}
-				onSelectRequest={(id) => {
-					if (id === requestId) return;
-					const target = `${requestPath}${encodeURIComponent(id)}`;
-					if (requestId) navigate(target, { replace: true, state });
-					else navigation.open(target);
+				onOpenRequests={() => {
+					if (requestsOpen && !requestId) return;
+					if (handle || requestId) navigate(requestsPath, { replace: true, state });
+					else navigation.open(requestsPath);
 				}}
-				selectedRequest={requestId}
-				showRequests={requestsOpen}
-				onChange={(requests) => {
-					setShowRequests(requests);
-					if (requests && handle) closeProfile();
-					if (!requests && requestId) closeRequest(false);
-				}}
+				requestsOpen={requestsOpen}
 			/>
 		),
 		content: handle ? (
@@ -71,19 +58,19 @@ export function useContactScreens(
 				onOpenPrivacy={() => navigation.open("/me/privacy")}
 				onHome={closeProfile}
 			/>
+		) : requestId ? (
+			<FriendRequestDetail key={requestId} id={requestId} onOpenChat={openChat} />
 		) : requestsOpen ? (
-			<PageFrame>
-				<div className="flex flex-1 items-center justify-center">
-					{requestId ? (
-						<FriendRequestDetail key={requestId} id={requestId} onOpenChat={openChat} />
-					) : (
-						<FriendRequestsOverview />
-					)}
-				</div>
-			</PageFrame>
+			<FriendRequestsPage onSelect={(id) => navigation.open(requestPath(id))} />
 		) : contacts?.some((member) => member.kind === "person" || member.kind === "bot") ? (
 			<ContactsPagePlaceholder />
 		) : null,
-		onBack: requestId ? () => closeRequest(true) : handle ? closeProfile : undefined,
+		onBack: requestId
+			? () => navigation.back(requestsPath)
+			: requestsOpen
+				? () => navigation.back(PEOPLE_CONTACTS_PATH)
+				: handle
+					? closeProfile
+					: undefined,
 	};
 }

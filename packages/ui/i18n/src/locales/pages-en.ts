@@ -14,7 +14,8 @@ export const pagesEn = {
 		search: "Search people and groups",
 		empty: "No chats yet",
 		noMatch: "Nothing matches",
-		pair: "Switch who you chat with",
+		chatWith: "Chat with {{name}}",
+		botCaption: "{{name}} · AI",
 		addFriend: "Add friend",
 	},
 	ai: {

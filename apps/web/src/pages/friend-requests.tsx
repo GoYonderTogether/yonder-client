@@ -10,12 +10,48 @@ import {
 	useFriendRequests,
 	usePerson,
 } from "@yonder/ui-data";
-import { CircleAlert, UserRoundPlus } from "lucide-react";
+import { PageFrame } from "@yonder/ui-shell";
+import { ICON_SIZE } from "@yonder/ui-tokens";
+import { CircleAlert, UserPlus, UserRoundPlus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { haptic } from "../lib/haptics.ts";
+import { UnreadBadge } from "./unread-badge.tsx";
 
 function requestPeer(request: FriendRequest, personId: string | undefined) {
 	return request.recipient.id === personId ? request.sender : request.recipient;
+}
+
+/** Requests that wait on this person's answer; the ones they sent or already settled need nothing. */
+export function pendingRequestCount(requests: readonly FriendRequest[] | undefined, personId: string | undefined) {
+	return requests?.filter((request) => request.status === "pending" && request.recipient.id === personId).length ?? 0;
+}
+
+/** The first row of the contacts list: where friend requests live, with how many wait on an answer. */
+export function NewFriendsRow({ selected, onOpen }: { selected: boolean; onOpen: () => void }) {
+	const { t } = useTranslation();
+	const personId = usePerson()?.id;
+	const requests = useFriendRequests();
+	return (
+		<ListGroup>
+			<ListRow
+				leading={<UserPlus size={ICON_SIZE.md} aria-hidden="true" />}
+				title={t("friendRequests.newFriends")}
+				trailing={<UnreadBadge count={pendingRequestCount(requests.data?.items, personId)} />}
+				selected={selected}
+				onClick={onOpen}
+			/>
+		</ListGroup>
+	);
+}
+
+/** The requests list as a page of its own: the detail pane on desktop, a pushed page on a phone. */
+export function FriendRequestsPage({ onSelect }: { onSelect: (id: string) => void }) {
+	const { t } = useTranslation();
+	return (
+		<PageFrame title={t("friendRequests.newFriends")}>
+			<FriendRequestRows selected={null} onSelect={onSelect} showEmpty />
+		</PageFrame>
+	);
 }
 
 export function FriendRequestRows({

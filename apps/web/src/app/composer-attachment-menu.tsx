@@ -1,7 +1,8 @@
-import { Camera, FileText, Image } from "lucide-react";
+import { Camera, CornerUpRight, FileText, Image } from "lucide-react";
 import type { ChangeEvent, ReactNode, RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { RecordingNoteIcon } from "./recording-note-icon.tsx";
+import type { VisitRelayAction } from "./visit-relay.tsx";
 
 export function ComposerAttachmentMenu({
 	panel,
@@ -12,6 +13,7 @@ export function ComposerAttachmentMenu({
 	onCamera,
 	onFiles,
 	onMeeting,
+	relay,
 	onClose,
 }: {
 	panel: RefObject<HTMLFieldSetElement | null>;
@@ -22,6 +24,7 @@ export function ComposerAttachmentMenu({
 	onCamera?: (() => void) | undefined;
 	onFiles: () => void;
 	onMeeting?: (() => void) | undefined;
+	relay?: VisitRelayAction | undefined;
 	onClose: () => void;
 }) {
 	const { t } = useTranslation();
@@ -51,6 +54,12 @@ export function ComposerAttachmentMenu({
 				<button type="button" onClick={() => choose(onMeeting)}>
 					<RecordingNoteIcon size={18} aria-hidden="true" />
 					{t("chatActions.recordMeeting")}
+				</button>
+			) : null}
+			{relay ? (
+				<button type="button" disabled={relay.disabled} onClick={() => choose(relay.run)}>
+					<CornerUpRight size={18} aria-hidden="true" />
+					{t("visits.relayAsk")}
 				</button>
 			) : null}
 		</>

@@ -29,7 +29,6 @@ import type { ChatVoice } from "../lib/chat-voice.ts";
 import { useFilePicker } from "./composer-file-picker.ts";
 import type { ComposerProps } from "./composer-props.ts";
 import { ComposerQuoteBar } from "./composer-quote.tsx";
-import { VisitRelay } from "./visit-relay.tsx";
 /**
  * The one composer (11 第七节第 3 条). It is mounted once by the frame and stays mounted across tabs,
  * so what was typed survives a tab switch.
@@ -46,7 +45,6 @@ export function Composer({
 	sending = false,
 	onCancelSend,
 	disabled,
-	disconnected,
 	sendOnEnter,
 	completionItems = [],
 	selectedSkillIds = [],
@@ -82,6 +80,7 @@ export function Composer({
 	const menuPanel = useRef<HTMLFieldSetElement>(null);
 	const [menuScope, setMenuScope] = useState<string>();
 	const menu = menuScope === scope;
+	const hasMenuExtras = Boolean(onMeeting || visitRelay);
 	if (menuScope !== undefined && !menu) setMenuScope(undefined);
 	const [voiceScope, setVoiceScope] = useState<string | null>(null);
 	const microphonePreparation = useRef<Promise<void> | undefined>(undefined);
@@ -227,6 +226,7 @@ export function Composer({
 				onCamera={mobilePicker ? () => filePicker.open(cameraPicker.current) : undefined}
 				onFiles={() => filePicker.open(picker.current)}
 				onMeeting={onMeeting}
+				relay={visitRelay?.action}
 				onClose={() => setMenuScope(undefined)}
 			/>
 		) : null;
@@ -248,11 +248,11 @@ export function Composer({
 					(iosAttachments.iphone && (readOnly || sending || iosAttachments.importing))
 				}
 				aria-label={t("chat.attach")}
-				aria-expanded={mobilePicker || onMeeting ? iosAttachments.open || menu : undefined}
+				aria-expanded={mobilePicker || hasMenuExtras ? iosAttachments.open || menu : undefined}
 				onClick={() => {
 					if (mobilePicker) input.current?.blur();
 					if (iosAttachments.iphone) iosAttachments.toggle();
-					else if (mobilePicker || onMeeting) setMenuScope(menu ? undefined : scope);
+					else if (mobilePicker || hasMenuExtras) setMenuScope(menu ? undefined : scope);
 					else picker.current?.click();
 				}}
 			>
@@ -270,7 +270,7 @@ export function Composer({
 				</p>
 			) : null}
 			<IosAttachmentSendStatus pickedFiles={pickedFiles} importing={iosAttachments.importing} disabled={disabled} />
-			{visitRelay ? <VisitRelay key={visitRelay.conversationId} {...visitRelay} disabled={disconnected} /> : null}
+			{visitRelay?.status}
 			<fieldset
 				aria-label={t("chat.attach")}
 				className="min-w-0"
@@ -483,7 +483,13 @@ export function Composer({
 			) : null}
 			{showAttachmentGrid ? attachmentMenu : null}
 			{iosAttachments.open ? (
-				<IosComposerAttachmentPanel key={scope} picker={iosAttachments} onMeeting={onMeeting} quota={attachmentQuota} />
+				<IosComposerAttachmentPanel
+					key={scope}
+					picker={iosAttachments}
+					onMeeting={onMeeting}
+					relay={visitRelay?.action}
+					quota={attachmentQuota}
+				/>
 			) : null}
 			{commandStatus}
 		</div>

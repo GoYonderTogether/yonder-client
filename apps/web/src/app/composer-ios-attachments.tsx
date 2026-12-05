@@ -1,11 +1,12 @@
 import { Button } from "@yonder/ui-components";
-import { Camera, FileText, Images } from "lucide-react";
+import { Camera, CornerUpRight, FileText, Images } from "lucide-react";
 import { type ReactNode, type RefObject, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type IosAttachmentIssue, isIphoneAttachmentHost, pickIphoneAttachments } from "../lib/ios-chat-attachments.ts";
 import { IosComposerPhotoBrowser } from "./composer-ios-photo-browser.tsx";
 import type { ComposerProps } from "./composer-props.ts";
 import { RecordingNoteIcon } from "./recording-note-icon.tsx";
+import type { VisitRelayAction } from "./visit-relay.tsx";
 
 type PickerMode = "photos" | "camera" | "documents";
 type PickerRequest = { scope: string; mode: PickerMode; photoIds?: string[]; limit: number; sendOriginal: boolean };
@@ -141,10 +142,12 @@ export function useIosComposerAttachments({
 export function IosComposerAttachmentPanel({
 	picker,
 	onMeeting,
+	relay,
 	quota,
 }: {
 	picker: ReturnType<typeof useIosComposerAttachments>;
 	onMeeting?: (() => void) | undefined;
+	relay?: VisitRelayAction | undefined;
 	quota?: ReactNode;
 }) {
 	const { t } = useTranslation();
@@ -183,6 +186,19 @@ export function IosComposerAttachmentPanel({
 						>
 							<RecordingNoteIcon size={24} aria-hidden="true" />
 							{t("chatActions.recordMeeting")}
+						</button>
+					) : null}
+					{relay ? (
+						<button
+							type="button"
+							disabled={picker.picking || relay.disabled}
+							onClick={() => {
+								picker.close();
+								relay.run();
+							}}
+						>
+							<CornerUpRight size={24} aria-hidden="true" />
+							{t("visits.relayAsk")}
 						</button>
 					) : null}
 				</div>

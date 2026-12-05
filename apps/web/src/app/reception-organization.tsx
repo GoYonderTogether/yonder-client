@@ -152,38 +152,36 @@ function ReceptionOrganizationReview({
 	return (
 		<PageFrame
 			title={t("members.social.organization.preview")}
-			afterTopBar={
-				<div className="mx-auto flex w-full max-w-[var(--width-reading)] flex-wrap items-center justify-between gap-[var(--spacing-2)] border-b border-[var(--color-border-subtle)] px-[var(--spacing-4)] py-[var(--spacing-2)]">
-					<p className="text-caption text-[var(--color-text-secondary)]" aria-live="polite">
-						{t("members.social.organization.selection", { count: chosen.length, total: plan.moves.length })}
-					</p>
-					<div className="flex flex-wrap gap-[var(--spacing-2)]">
-						<Button size="sm" variant="ghost" disabled={review.isPending} onClick={() => submit([])}>
-							{t("members.social.organization.dismiss")}
-						</Button>
-						<Button
-							size="sm"
-							variant="primary"
-							loading={review.isPending}
-							disabled={!chosen.length || stale || duplicate}
-							onClick={() => submit(chosen)}
-						>
-							{t("members.social.organization.apply")}
-						</Button>
-					</div>
-					{duplicate || error ? (
-						<p role="alert" className="basis-full text-caption text-[var(--color-danger)]">
-							{duplicate
-								? t("members.social.organization.duplicate")
-								: stale
-									? t("members.social.organization.stale")
-									: memberFailureText(error, t)}
-						</p>
-					) : null}
+			action={
+				<div className="flex items-center gap-[var(--spacing-2)]">
+					<Button size="sm" variant="ghost" disabled={review.isPending} onClick={() => submit([])}>
+						{t("members.social.organization.dismiss")}
+					</Button>
+					<Button
+						size="sm"
+						variant="primary"
+						loading={review.isPending}
+						disabled={!chosen.length || stale || duplicate}
+						onClick={() => submit(chosen)}
+					>
+						{t("members.social.organization.apply")}
+					</Button>
 				</div>
 			}
 		>
 			<div className="flex min-w-0 flex-col gap-[var(--spacing-4)]">
+				<p className="text-caption text-[var(--color-text-secondary)]" aria-live="polite">
+					{t("members.social.organization.selection", { count: chosen.length, total: plan.moves.length })}
+				</p>
+				{duplicate || error ? (
+					<p role="alert" className="text-caption text-[var(--color-danger)]">
+						{duplicate
+							? t("members.social.organization.duplicate")
+							: stale
+								? t("members.social.organization.stale")
+								: memberFailureText(error, t)}
+					</p>
+				) : null}
 				<p className="text-caption text-[var(--color-text-secondary)]">{t("members.social.organization.visibility")}</p>
 				<ReceptionOrganizationTree
 					moves={plan.moves}

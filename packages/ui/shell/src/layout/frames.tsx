@@ -18,6 +18,7 @@ export function ListFrame({
 	children,
 }: {
 	title?: string;
+	/** A choice that names the page (a Segmented): it takes the title's place in the top bar. */
 	center?: ReactNode;
 	action?: ReactNode;
 	standaloneAction?: boolean;
@@ -35,7 +36,12 @@ export function ListFrame({
 	}, [positions, scrollKey]);
 	const phone = mode === "mobile";
 	const header = useChromeSize("--frame-header-height", !standaloneAction);
-	const heading = title ? (
+	const heading = center ? (
+		<>
+			{title ? <h1 className="sr-only">{title}</h1> : null}
+			<div className="min-w-0 flex-1">{center}</div>
+		</>
+	) : title ? (
 		<h1 className="truncate text-h3 font-semibold text-[var(--color-text-primary)]">{title}</h1>
 	) : null;
 	return (
@@ -65,14 +71,9 @@ export function ListFrame({
 								{detailAction}
 							</div>
 						}
-						titleAlign={phone && !meOpen && !title ? "start" : "center"}
+						titleAlign={phone && !meOpen && !title && !center ? "start" : "center"}
 						phone={phone}
 					/>
-					{center ? (
-						<div className="flex shrink-0 justify-center px-[var(--spacing-4)] pb-[var(--spacing-3)] [&>[role=radiogroup]]:h-auto [&>[role=radiogroup]]:w-full [&>[role=radiogroup]]:rounded-[var(--radius-full)] [&>[role=radiogroup]]:py-[calc(var(--spacing-1)/2)] [&_label]:min-h-[calc(var(--control-lg)-var(--spacing-1))] [&_label]:flex-1 [&_label]:rounded-[var(--radius-full)] [&_label]:text-body [&_label>span]:my-[calc(var(--spacing-1)/2)] [&_label>span]:w-full [&_label>span]:justify-center [&_label>span]:rounded-[var(--radius-full)]">
-							{center}
-						</div>
-					) : null}
 				</div>
 			)}
 			<div

@@ -1,6 +1,6 @@
 import { Card, Segmented } from "@yonder/ui-components";
 import { useMemoryFile } from "@yonder/ui-data";
-import { PageFrame, useShellChrome } from "@yonder/ui-shell";
+import { PageFrame } from "@yonder/ui-shell";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOpenMemoryFile } from "./memory-file-detail.tsx";
@@ -29,23 +29,19 @@ function ProfileFile({ path }: { path: (typeof ABOUT_PATHS)[number] }) {
 
 export function MemoryAbout() {
 	const { t } = useTranslation();
-	const { mode } = useShellChrome();
 	const [path, setPath] = useState<(typeof ABOUT_PATHS)[number]>(ABOUT_PATHS[0]);
 	return (
 		<PageFrame
-			title={<h1>{t("memory.aboutAiTitle")}</h1>}
-			afterTopBar={
-				<div
-					className={`mx-auto w-full max-w-[var(--width-reading)] pb-[var(--spacing-2)] ${mode === "mobile" ? "px-[var(--spacing-4)]" : "px-[var(--spacing-8)]"}`}
-				>
+			title={
+				<>
+					<h1 className="sr-only">{t("memory.aboutAiTitle")}</h1>
 					<Segmented
-						size="lg"
 						aria-label={t("memory.aboutAiTitle")}
 						options={ABOUT_PATHS.map((value, index) => ({ value, label: t(FACETS[index] ?? FACETS[0]) }))}
 						value={path}
 						onChange={(value) => setPath(ABOUT_PATHS.find((candidate) => candidate === value) ?? ABOUT_PATHS[0])}
 					/>
-				</div>
+				</>
 			}
 		>
 			<ProfileFile key={path} path={path} />
