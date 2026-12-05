@@ -2,10 +2,11 @@ import { conversationBotOwner } from "@yonder/chat-model";
 import { BotName } from "@yonder/feature-members";
 import type { Conversation, ConversationMember, Member } from "@yonder/protocol";
 import { Avatar, cn, IconButton } from "@yonder/ui-components";
-import { Ellipsis } from "lucide-react";
-import { useState } from "react";
+import { Ellipsis, X } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { WebChatPopover } from "../app/web-chat-popover.tsx";
 import { MessageMenu, pauseReplyMenuItem } from "./message-menu.tsx";
 import { type MenuPoint, useLongPress } from "./use-long-press.ts";
 
@@ -112,6 +113,7 @@ export type ConversationBotSettings = {
 	active: boolean;
 	expanded: boolean;
 	collapsedTabCount: number | undefined;
+	compact?: { content: ReactNode; dismiss: () => void } | undefined;
 	toggle: () => void;
 };
 
@@ -126,6 +128,39 @@ export function ConversationSettingsButton({
 }) {
 	const { t } = useTranslation();
 	const label = t(botStatus ? "botStatus.title" : "chat.settings");
+	const compact = botSettings?.compact;
+	if (compact) {
+		return (
+			<WebChatPopover
+				label={label}
+				role="dialog"
+				align="end"
+				open={Boolean(compact.content)}
+				onOpenChange={(open) => (open ? onOpen() : compact.dismiss())}
+				trigger={(anchor) => (
+					<IconButton
+						{...anchor}
+						aria-label={label}
+						title={label}
+						className="rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-base)]"
+					>
+						<Ellipsis size={20} aria-hidden="true" />
+					</IconButton>
+				)}
+			>
+				{(close) => (
+					<>
+						<div className="flex justify-end px-[var(--spacing-2)]">
+							<IconButton size="sm" aria-label={t("app.close")} onClick={close}>
+								<X size={16} aria-hidden="true" />
+							</IconButton>
+						</div>
+						<section aria-label={label}>{compact.content}</section>
+					</>
+				)}
+			</WebChatPopover>
+		);
+	}
 	const collapsedTabCount = botSettings?.collapsedTabCount;
 	return (
 		<IconButton

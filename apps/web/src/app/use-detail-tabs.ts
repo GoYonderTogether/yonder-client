@@ -131,7 +131,7 @@ export function useDetailTabs(
 		else execute();
 	}, []);
 	const remove = useCallback(
-		(keys: readonly string[], write = true) => {
+		(keys: readonly string[], write = true, restoreFocus = true) => {
 			const current = latest.current.state;
 			let next = withoutDetailTabs(current, keys);
 			if (next === current) return;
@@ -151,8 +151,8 @@ export function useDetailTabs(
 			if (activeRemoved && !next.expanded) {
 				const previous = current.tabs[activeIndex];
 				if (!latest.current.multiple) previous?.onReturn?.();
-				focusAfterRemoval(previous?.entries[0]?.opener);
-			} else if (activeRemoved && paneHadFocus) focusSelectedTab();
+				if (restoreFocus) focusAfterRemoval(previous?.entries[0]?.opener);
+			} else if (restoreFocus && activeRemoved && paneHadFocus) focusSelectedTab();
 		},
 		[update, writeHistory],
 	);
@@ -283,9 +283,9 @@ export function useDetailTabs(
 		[open, update, writeHistory],
 	);
 	const close = useCallback(
-		(tabKey?: string) => {
+		(tabKey?: string, { restoreFocus = true }: { restoreFocus?: boolean } = {}) => {
 			const key = tabKey ?? latest.current.state.active;
-			if (key) guard([key], () => remove([key]));
+			if (key) guard([key], () => remove([key], true, restoreFocus));
 		},
 		[guard, remove],
 	);

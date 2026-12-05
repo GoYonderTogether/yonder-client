@@ -54,6 +54,18 @@ async function setup(page: Page) {
 	);
 	await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items } }));
 	await page.route("**/v1/contacts", (route) => route.fulfill({ json: { items: members } }));
+	await page.route("**/v1/bots/*/status?*", (route) => {
+		const current = new Date();
+		const activity = [
+			{ kind: "schedule", title: "整理菜谱", state: "reported", at: current.toISOString() },
+			{
+				kind: "memory",
+				title: "偏好快手菜",
+				at: current.toISOString(),
+			},
+		].map((entry, index) => ({ ...entry, id: `activity-${index}`, botId: cook.id, conversationId: cook.id }));
+		return route.fulfill({ json: { activity, items: [], pending: [] } });
+	});
 	await page.route("**/v1/conversations/*/messages?*", async (route) => {
 		const id = new URL(route.request().url()).pathname.split("/").at(-2);
 		const body =
@@ -143,7 +155,7 @@ for (const width of [1440, 880, 390]) {
 		await picker.getByRole("button", { name: /Yonder/ }).click();
 		await expect(input).toHaveValue("先写下这段草稿");
 		await openBotStatus(page);
-		await expect(page.getByRole("region", { name: "Bot 状态", exact: true })).toBeVisible();
+		await expect(page.getByRole("dialog", { name: "Bot 状态", exact: true })).toBeVisible();
 	});
 }
 
@@ -200,94 +212,70 @@ test("phone Web keeps its bottom navigation and original messages entry", async 
 	}
 });
 
-test("wide Web uses a reading column and opens the side pane only on demand", async ({ page }, info) => {
-	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.emulateMedia({ reducedMotion: "reduce" });
-	await setup(page);
-	await page.goto("/messages/willow");
-	const input = page.getByRole("textbox", { name: /对 Willow/ });
-	const chat = page.getByRole("main");
-	const log = chat.getByRole("log");
-	const dock = page.locator("[data-detail-dock]");
-	const detail = page.getByRole("region", { name: "Bot 状态", exact: true });
-	await expect(input).toBeVisible();
-	await expect(detail).toHaveCount(0);
-	await expect(dock).toHaveCSS("width", "0px");
-	await expect(log).toHaveCSS("width", "680px");
-	await expect(chat.locator("[data-native-composer] > div")).toHaveCSS("width", "680px");
-	const closed = await chat.boundingBox();
-	if (!closed) throw new Error("Expected a visible chat");
-	expect(closed.x + closed.width).toBeGreaterThan(1425);
-	await page.mouse.move(46, 580);
-	await page.screenshot({ path: info.outputPath("01-wide-closed.png"), animations: "disabled" });
-	await openBotStatus(page);
-	await expect(detail).toBeVisible();
-	await expect(dock).toHaveCSS("width", "320px");
-	await expect(page.locator("[data-detail-floating]")).toHaveCount(0);
-	await expect(log).toHaveCSS("width", "680px");
-	await expect(chat.locator("[data-native-composer] > div")).toHaveCSS("width", "680px");
-	const side = await dock.boundingBox();
-	const opened = await chat.boundingBox();
-	if (!side || !opened) throw new Error("Expected inline side and chat bounds");
-	expect(opened.x + opened.width).toBeLessThan(side.x);
-	await page.mouse.move(46, 580);
-	await page.screenshot({ path: info.outputPath("02-wide-side-by-side.png"), animations: "disabled" });
-	await dock.getByRole("button", { name: "关闭", exact: true }).click();
-	await expect(detail).toHaveCount(0);
-	await expect(dock).toHaveCSS("width", "0px");
-	await expect.poll(() => chat.boundingBox()).toEqual(closed);
-});
-
-for (const width of [1080, 880, 390]) {
-	test(`Web uses a dismissible overlay only when opened at ${width}px`, async ({ page }, info) => {
+for (const width of [1440, 1080, 390]) {
+	test(`Web uses the same compact anchored surface for Bot list and status at ${width}px`, async ({ page }, info) => {
 		await page.setViewportSize({ width, height: 900 });
 		await page.emulateMedia({ reducedMotion: "reduce" });
 		await setup(page);
 		await page.goto("/messages/willow");
-		const floating = page.getByRole("dialog", { name: "Bot 状态", exact: true });
-		const chat = page.locator('main[data-work-views-area="content"]');
+		const chat = page.getByRole("main");
 		const input = page.getByRole("textbox", { name: /对 Willow/ });
-		await input.fill("切换详情时保留草稿");
-		await expect(floating).toHaveCount(0);
+		if (width === 390) await input.fill("测试草稿保留");
+		const dock = page.locator("[data-detail-dock]");
+		const more = page.getByRole("button", { name: "Bot 状态", exact: true });
+		const toggle = page.getByRole("button", { name: "我的 Bot", exact: true });
+		const picker = page.getByRole("region", { name: "我的 Bot", exact: true });
+		const detail = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+		await expect(detail).toHaveCount(0);
+		await expect(dock).toHaveAttribute("aria-hidden", "true");
+		if (width !== 390) await expect(chat.getByRole("log")).toHaveCSS("width", "680px");
 		const before = await chat.boundingBox();
-		await openBotStatus(page);
-		await expect(floating).toBeVisible();
-		await expect(floating).toHaveAttribute("aria-modal", "true");
+
+		await toggle.click();
+		await expect(picker).toBeVisible();
+		const styling = async (node: typeof picker) =>
+			node.evaluate((el) => {
+				const style = getComputedStyle(el);
+				return [style.backgroundColor, style.borderRadius, style.boxShadow, style.width];
+			});
+		const pickerStyling = await styling(picker);
+		await more.click();
+		await expect(picker).toHaveCount(0);
+		await expect(detail).toBeVisible();
+		await expect(more).toHaveAttribute("aria-expanded", "true");
+		await expect(detail).not.toHaveAttribute("aria-modal", "true");
+		expect(await styling(detail)).toEqual(pickerStyling);
+		const box = await detail.boundingBox();
+		const anchor = await more.boundingBox();
+		if (!box || !anchor || !before) throw new Error("Expected visible chat and anchored status");
+		expect(box.x + box.width).toBeCloseTo(anchor.x + anchor.width, 0);
+		expect(box.y).toBeGreaterThanOrEqual(anchor.y + anchor.height);
+		expect(box.height).toBeLessThan(450);
+		expect(box.x).toBeGreaterThanOrEqual(before.x);
 		await expect.poll(() => chat.boundingBox()).toEqual(before);
-		if (width === 1080) {
-			const box = await floating.boundingBox();
-			if (!box || !before) throw new Error("Expected both the chat and its overlay");
-			expect(box.x).toBeGreaterThan(before.x);
-			expect(box.x).toBeLessThan(before.x + before.width);
+		await expect(dock).toHaveAttribute("aria-hidden", "true");
+		await expect(detail.getByRole("button", { name: "Bot 设置", exact: true })).toBeVisible();
+		if (width !== 390) {
+			await expect(detail.getByText("@willow", { exact: true })).toBeVisible();
+			await expect(detail.getByText(/整理菜谱/)).toBeVisible();
 			await page.mouse.move(46, 580);
-			await page.screenshot({ path: info.outputPath("03-narrow-overlay.png"), animations: "disabled" });
+			await page.screenshot({ path: info.outputPath(`web-chat-more-${width}.png`), animations: "disabled" });
 		}
 		await page.keyboard.press("Escape");
-		await expect(floating).toHaveCount(0);
-		await expect(input).toHaveValue("切换详情时保留草稿");
-		await openBotStatus(page);
-		await floating.getByRole("button", { name: "关闭", exact: true }).click();
-		await expect(floating).toHaveCount(0);
+		await expect(detail).toHaveCount(0);
+		await expect(more).toBeFocused();
+		if (width === 390) await expect(input).toHaveValue("测试草稿保留");
+		await more.click();
+		await detail.getByRole("button", { name: "关闭", exact: true }).click();
+		await expect(more).toBeFocused();
+		await more.click();
+		await input.click();
+		await expect(detail).toHaveCount(0);
+		await expect(input).toBeFocused();
+
+		await more.click();
+		await page.reload();
+		await expect(more).toBeVisible();
+		await expect(detail).toHaveCount(0);
 	});
 }
-
-test("a previously opened side pane does not spontaneously become a floating window", async ({ page }) => {
-	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.emulateMedia({ reducedMotion: "reduce" });
-	await setup(page);
-	await page.goto("/messages/willow");
-	const detail = page.getByRole("region", { name: "Bot 状态", exact: true });
-	const floating = page.getByRole("dialog", { name: "Bot 状态", exact: true });
-	await openBotStatus(page);
-	await expect(detail).toBeVisible();
-	await page.setViewportSize({ width: 1080, height: 900 });
-	await expect(detail).toHaveCount(0);
-	await expect(floating).toHaveCount(0);
-	await openBotStatus(page);
-	await expect(floating).toBeVisible();
-	await page.reload();
-	await expect(page.getByRole("textbox", { name: /对 Willow/ })).toBeVisible();
-	await expect(floating).toHaveCount(0);
-	await openBotStatus(page);
-	await expect(floating).toBeVisible();
-});

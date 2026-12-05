@@ -206,7 +206,7 @@ test("Bot status opens the task and task management owns pause, resume and stop"
 	await identity.click({ button: "right" });
 	await expect(page.getByRole("menu")).toHaveCount(0);
 	await openBotStatus(page);
-	const status = page.locator("[data-detail-pane]").getByRole("region", { name: "Bot 状态", exact: true });
+	const status = page.getByRole("dialog", { name: "Bot 状态", exact: true });
 	const row = status.getByRole("button", { name: new RegExp(task.title) });
 	await expect(row).toBeVisible();
 	await expect(status.getByRole("button", { name: "停止任务", exact: true })).toHaveCount(0);

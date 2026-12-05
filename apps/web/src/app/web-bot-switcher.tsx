@@ -1,12 +1,13 @@
 import type { Conversation, Member } from "@yonder/protocol";
-import { Avatar, Button, cn, IconButton, MenuSurface } from "@yonder/ui-components";
+import { Avatar, Button, cn, IconButton } from "@yonder/ui-components";
 import { useContacts, useConversations } from "@yonder/ui-data";
 import { MAIN_CONVERSATION, Overlay, useShellChrome } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { List, Plus } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CreateBot } from "../pages/chat-actions/create-bot.tsx";
+import { WebChatPopover } from "./web-chat-popover.tsx";
 import { botDirectConversation, webBotRows } from "./web-yonder-navigation.ts";
 
 export function WebBotSwitcher({
@@ -29,30 +30,9 @@ export function WebBotSwitcher({
 	const [creating, setCreating] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [failed, setFailed] = useState(false);
-	const root = useRef<HTMLDivElement>(null);
 	const trigger = useRef<HTMLButtonElement>(null);
 	const panel = useRef<HTMLDivElement>(null);
-	const id = useId();
-
-	useEffect(() => {
-		if (!open) return;
-		panel.current?.focus();
-		const dismiss = (event: Event) => {
-			if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false);
-		};
-		document.addEventListener("pointerdown", dismiss);
-		document.addEventListener("focusin", dismiss);
-		return () => {
-			document.removeEventListener("pointerdown", dismiss);
-			document.removeEventListener("focusin", dismiss);
-		};
-	}, [open]);
-
-	const close = () => {
-		setOpen(false);
-		trigger.current?.focus();
-	};
-	const select = async (bot: Member) => {
+	const select = async (bot: Member, close: () => void) => {
 		setFailed(false);
 		if (bot.isDefault || bot.id === main?.id) {
 			close();
@@ -77,38 +57,32 @@ export function WebBotSwitcher({
 	};
 	const label = t("bots.myBots");
 	return (
-		<div ref={root} data-web-bot-switcher className="pointer-events-auto relative">
-			<IconButton
-				ref={trigger}
-				size="sm"
-				aria-label={label}
-				title={label}
-				aria-expanded={open}
-				aria-controls={open ? id : undefined}
-				onClick={() => {
-					setFailed(false);
-					setOpen(!open);
+		<div data-web-bot-switcher>
+			<WebChatPopover
+				label={label}
+				open={open}
+				onOpenChange={(next) => {
+					if (next) setFailed(false);
+					setOpen(next);
 				}}
-				className="rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-base)]"
+				trigger={({ ref, ...anchor }) => (
+					<IconButton
+						{...anchor}
+						ref={(node) => {
+							trigger.current = node;
+							ref.current = node;
+						}}
+						size="sm"
+						aria-label={label}
+						title={label}
+						className="rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-base)]"
+					>
+						<List size={ICON_SIZE.sm} aria-hidden="true" />
+					</IconButton>
+				)}
 			>
-				<List size={ICON_SIZE.sm} aria-hidden="true" />
-			</IconButton>
-			{open ? (
-				<MenuSurface
-					id={id}
-					role="region"
-					aria-label={label}
-					fitContent={false}
-					surface="solid"
-					className="w-[min(calc(var(--dialog-width-min)_-_var(--spacing-5)),calc(100vw_-_var(--rail-width)_-_var(--spacing-8)))]"
-					onKeyDown={(event) => {
-						if (event.key !== "Escape") return;
-						event.preventDefault();
-						event.stopPropagation();
-						close();
-					}}
-				>
-					<div ref={panel} tabIndex={-1} className="outline-none">
+				{(close) => (
+					<div ref={panel}>
 						<div className="flex items-center justify-between px-[var(--spacing-3)] py-[var(--spacing-1)]">
 							<h2 className="text-body font-semibold">{label}</h2>
 							<IconButton
@@ -135,7 +109,7 @@ export function WebBotSwitcher({
 											aria-current={selected || undefined}
 											title={role ? `${name} · ${role}` : name}
 											disabled={busy}
-											onClick={() => void select(bot)}
+											onClick={() => void select(bot, close)}
 											className={cn(
 												"flex w-full min-w-0 items-center gap-[var(--spacing-2)] rounded-[var(--radius-control-sm)] px-[var(--spacing-3)] py-[var(--spacing-1)] text-start text-body",
 												"focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-accent)]",
@@ -173,8 +147,8 @@ export function WebBotSwitcher({
 							</p>
 						) : null}
 					</div>
-				</MenuSurface>
-			) : null}
+				)}
+			</WebChatPopover>
 			{creating ? (
 				<Overlay open title={t("chatActions.createBot")} closeLabel={t("app.close")} mode={mode} onClose={closeCreate}>
 					<CreateBot
