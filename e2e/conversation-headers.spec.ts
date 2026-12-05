@@ -189,6 +189,8 @@ for (const viewport of ["desktop", "phone"] as const) {
 				await expect(dock.getByRole("tablist")).toHaveCount(0);
 				await switcher.click();
 				await mainChat.click();
+				await expect(mainHandle).toHaveCount(0);
+				await openBotStatus(page);
 				await expect(mainHandle).toBeVisible();
 				await expect(statusPanel).toHaveCount(1);
 				await more.click();
@@ -197,8 +199,12 @@ for (const viewport of ["desktop", "phone"] as const) {
 				await expect(statusPanel).toBeVisible();
 				await switcher.click();
 				await secondaryChat.click();
+				await expect(secondaryHandle).toHaveCount(0);
+				await openBotStatus(page);
 				await expect(secondaryHandle).toBeVisible();
 				await page.reload();
+				await expect(secondaryHandle).toHaveCount(0);
+				await openBotStatus(page);
 				await expect(secondaryHandle).toBeVisible();
 				await expect(statusPanel).toHaveCount(1);
 				await page.screenshot({ path: info.outputPath("desktop-secondary-bot-restored.png"), animations: "disabled" });
@@ -207,6 +213,8 @@ for (const viewport of ["desktop", "phone"] as const) {
 				await identityPanel.getByRole("button", { name: "返回", exact: true }).click();
 				await switcher.click();
 				await mainChat.click();
+				await expect(mainHandle).toHaveCount(0);
+				await openBotStatus(page);
 				await expect(mainHandle).toBeVisible();
 				return;
 			}

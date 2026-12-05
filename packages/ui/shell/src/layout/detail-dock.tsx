@@ -1,11 +1,12 @@
 import { cn } from "@yonder/ui-components";
+import { useLayoutEffect, useRef } from "react";
 import type { LayoutMode } from "../responsive/layout-mode.ts";
 import { workspaceCardInset } from "./frames.tsx";
 import { PaneSplitter } from "./pane-splitter.tsx";
 import { SideLayers, type SideStack } from "./side-layers.tsx";
 import { DETAIL_MIN } from "./use-pane-layout.ts";
 
-/** The closed dock can keep its slot without showing an inert detail surface. */
+/** A detail takes layout space only when docked and open. */
 export function DetailDock({
 	side,
 	mode,
@@ -16,7 +17,7 @@ export function DetailDock({
 	splitSide,
 	fillWorkspace,
 	sideOpen,
-	reserveSide,
+	floating,
 	sideWidth,
 	rightLimit,
 	sideDragging,
@@ -33,7 +34,7 @@ export function DetailDock({
 	splitSide: boolean;
 	fillWorkspace: boolean;
 	sideOpen: boolean;
-	reserveSide: boolean;
+	floating: boolean;
 	sideWidth: number;
 	rightLimit: number;
 	sideDragging: boolean;
@@ -41,20 +42,50 @@ export function DetailDock({
 	setSideDragging: (dragging: boolean) => void;
 	onCollapse: () => void;
 }) {
+	const dialog = useRef<HTMLDivElement>(null);
+	const modal = desktop && floating && sideOpen;
+	useLayoutEffect(() => {
+		if (modal) dialog.current?.focus({ preventScroll: true });
+	}, [modal]);
 	return (
 		<div
 			data-detail-dock
-			data-detail-reserved={reserveSide || undefined}
+			ref={dialog}
+			data-detail-floating={modal || undefined}
+			{...(modal
+				? {
+						role: "dialog",
+						"aria-label": side.tabs.find(({ key }) => key === side.active)?.pages.at(-1)?.title ?? side.labels.pane,
+						"aria-modal": true,
+						tabIndex: -1,
+					}
+				: {})}
+			onKeyDown={
+				modal
+					? (event) => {
+							if (event.key !== "Escape" || event.defaultPrevented) return;
+							event.stopPropagation();
+							event.preventDefault();
+							side.onCloseAll();
+						}
+					: undefined
+			}
 			inert={desktop && !sideOpen}
 			aria-hidden={(desktop && !sideOpen) || undefined}
 			className={cn(
-				desktop ? (inlineSide ? "relative z-30 flex h-full shrink-0" : "absolute inset-0 z-40 flex") : "contents",
+				desktop
+					? inlineSide
+						? "relative z-30 flex h-full shrink-0"
+						: floating
+							? "absolute inset-y-0 end-0 z-40 flex w-full max-w-[var(--side-panel-width)] outline-none"
+							: "absolute inset-0 z-40 flex"
+					: "contents",
 				desktop && !sideOpen && !inlineSide && "hidden",
 				fillWorkspace && "min-w-0 flex-1",
 				splitSide && !sideDragging && "motion-safe:transition-[width] duration-[var(--duration-fast)]",
 				"[&:has([role=menu])>[data-layout-splitter]]:pointer-events-none",
 			)}
-			style={splitSide ? { width: sideOpen || reserveSide ? sideWidth : 0 } : undefined}
+			style={splitSide ? { width: sideOpen ? sideWidth : 0 } : undefined}
 		>
 			{splitSide && sideOpen ? (
 				<PaneSplitter
@@ -68,11 +99,16 @@ export function DetailDock({
 					label={side.labels.resize}
 				/>
 			) : null}
-			<div className={desktop ? "flex min-w-0 flex-1 overflow-hidden" : "contents"}>
+			<div className={desktop ? cn("flex min-w-0 flex-1", !modal && "overflow-hidden") : "contents"}>
 				<div
 					className={
 						desktop
-							? cn("flex shrink-0", !splitSide && "w-full", reserveSide && !sideOpen && "invisible", workspaceCardInset)
+							? cn(
+									"flex shrink-0",
+									!splitSide && "w-full",
+									modal && "[&>[data-detail-pane]]:shadow-[var(--shadow-md)]",
+									workspaceCardInset,
+								)
 							: "contents"
 					}
 					style={splitSide ? { width: sideWidth } : undefined}

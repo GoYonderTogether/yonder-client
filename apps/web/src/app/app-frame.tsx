@@ -162,6 +162,7 @@ export function AppFrame() {
 		meOpen,
 		[conversation?.id ?? primary?.id, layoutMode === "wide"],
 		tab === "messages" || (tab === "contacts" && Boolean(conversation)),
+		webBotChat,
 	);
 	const {
 		modelDirty,
@@ -229,7 +230,7 @@ export function AppFrame() {
 		contacts: contacts.data?.items,
 		recordingCover: useRecordingCover(),
 		onRecordingCollapse: recordingSurface.collapse,
-		botStatusCover: layoutMode !== "wide",
+		botStatusMode: webBotChat ? "manual" : layoutMode === "wide" ? "inline" : "cover",
 		onBotDeleted: removedConversation,
 		onLeftGroup: (id) => {
 			if (conversation?.id === id) navigation.back(tab === "contacts" ? "/contacts" : "/messages");
@@ -420,7 +421,7 @@ export function AppFrame() {
 								Boolean(contactScreens.onBack) ||
 								(webYonder && tab === "messages" && !webBotChat)
 							}
-							reserveDetail={webBotChat}
+							readingChat={webBotChat}
 							contentLeading={
 								webBotChat ? (
 									<WebBotSwitcher

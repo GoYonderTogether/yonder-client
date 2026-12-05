@@ -27,7 +27,7 @@ import {
 	DETAIL_MIN,
 	DETAIL_WIDTH,
 	fitPanes,
-	reservedDetailWidth,
+	READING_CHAT_PANE_MIN,
 	usePaneLayout,
 	WORKSPACE_MIN,
 } from "./use-pane-layout.ts";
@@ -69,8 +69,8 @@ export interface AppShellProps {
 	backLabel: string;
 	showContentBack?: boolean;
 	contentLeading?: ReactNode;
-	/** A wide conversation can reserve its detail dock even while closed. */
-	reserveDetail?: boolean;
+	/** Limit the conversation to reading width and give its side pane space only while open. */
+	readingChat?: boolean;
 	list: ReactNode | null;
 	content: ReactNode;
 	detailOpen: boolean;
@@ -116,7 +116,7 @@ function AppShellBody({
 	backLabel,
 	showContentBack,
 	contentLeading,
-	reserveDetail = false,
+	readingChat = false,
 	list,
 	content,
 	detailOpen,
@@ -135,7 +135,7 @@ function AppShellBody({
 	const { windowMode, mode, singleChat, foldList, unfoldList } = useDesktopMessageLayout(
 		container,
 		desktop,
-		tab.current === "messages" && !meOpen && !reserveDetail,
+		tab.current === "messages" && !meOpen && !readingChat,
 	);
 	const scrollPositions = useRef<Record<string, number>>({});
 	const wide = mode === "wide";
@@ -145,19 +145,20 @@ function AppShellBody({
 	const nativeComposer = useChromeSize("--native-dock-height", !phone && Boolean(composer), setDockHeight);
 	const covering = !wide && detailOpen;
 	const sideRoot = side?.tabs.find((item) => item.key === side.active)?.pages[0];
-	const sideOpen = useSideResizeVisibility(desktop, wide, meOpen, side, sideRoot);
+	const readingSideFits = !readingChat || pane.available >= READING_CHAT_PANE_MIN + DETAIL_WIDTH;
+	const sideOpen = useSideResizeVisibility(desktop, wide && readingSideFits, meOpen, side, sideRoot);
 	const inlineSide =
-		desktop && !singleChat && !sideRoot?.cover && pane.available >= DETAIL_MIN + WORKSPACE_MIN && (!meOpen || wide);
+		desktop &&
+		!singleChat &&
+		!sideRoot?.cover &&
+		readingSideFits &&
+		pane.available >= DETAIL_MIN + WORKSPACE_MIN &&
+		(!meOpen || wide);
 	const sideCover = sideOpen && !inlineSide;
 	const fillWorkspace = wide && inlineSide && sideOpen && !meOpen && Boolean(list && sideRoot?.fillWorkspace);
 	const splitSide = inlineSide && !fillWorkspace;
-	const reserveSide = reserveDetail && wide && splitSide && !meOpen;
-	const defaultSideWidth = reserveSide
-		? reservedDetailWidth(pane.available)
-		: (sideRoot?.preferredWidth ?? DETAIL_WIDTH);
-	const [preferredSideWidth, setUnreservedWidth] = useState<number>();
-	const [reservedWidth, setReservedWidth] = useState<number>();
-	const setSideWidth = reserveSide ? setReservedWidth : setUnreservedWidth;
+	const floating = readingChat && !inlineSide && !meOpen && !sideRoot?.preserveOnResize;
+	const [preferredSideWidth, setSideWidth] = useState<number>();
 	const [sideDragging, setSideDragging] = useState(false);
 	const { rightLimit, sideWidth, foldedList, listCollapsed, listLimit, listWidth } = fitPanes({
 		desktop,
@@ -167,24 +168,18 @@ function AppShellBody({
 		splitSide,
 		inlineSide,
 		fillWorkspace,
-		preferredSideWidth: (reserveSide ? reservedWidth : preferredSideWidth) ?? defaultSideWidth,
+		preferredSideWidth: preferredSideWidth ?? sideRoot?.preferredWidth ?? DETAIL_WIDTH,
+		workspaceMin: readingChat ? READING_CHAT_PANE_MIN : WORKSPACE_MIN,
 		pane,
 	});
 	const statusStartInset = wide && list && !foldedList && !listCollapsed ? listWidth : 0;
-	const statusWidth = pane.available - statusStartInset - (splitSide && (sideOpen || reserveSide) ? sideWidth : 0);
+	const statusWidth = pane.available - statusStartInset - (splitSide && sideOpen ? sideWidth : 0);
 	const statusInHeader = wide && !fillWorkspace && statusWidth >= FLOATING_STATUS_HEADER_MIN;
 	const floatingLayer = useChromeSize("--floating-status-height", !statusInHeader, undefined, true);
 	const desktopSettingsOpen = desktop && meOpen && Boolean(me);
 	const keepChatRail = sideCover && titlebarInset && tab.current === "messages";
 	const railBlocked = desktopSettingsOpen || (sideCover && !keepChatRail);
-	const joinedChatSurface = reserveSide && !sideOpen;
-	const panesClass = cn(
-		"flex min-h-0 min-w-0 flex-1",
-		(fillWorkspace || keepChatRail || joinedChatSurface) && "relative",
-		// Keep the layout slots, but paint one continuous surface while the reserved dock is empty.
-		joinedChatSurface &&
-			"before:pointer-events-none before:absolute before:inset-[var(--spacing-2)] before:rounded-[var(--radius-lg)] before:bg-[var(--color-bg-base)]",
-	);
+	const panesClass = cn("flex min-h-0 min-w-0 flex-1", (fillWorkspace || keepChatRail || floating) && "relative");
 	const overDock = !meOpen && !sideCover && (phone || (!!composer && (wide ? !listCollapsed : detailOpen || !list)));
 	const keyboard = useVisualViewport(container, phone);
 	const rootDock = phone && !meOpen && (mainBotOpen || (!covering && Boolean(list)));
@@ -275,6 +270,7 @@ function AppShellBody({
 		scroll: { key: tab.current, positions: scrollPositions },
 	};
 	const contentChrome = {
+		readingChat,
 		mode,
 		desktop,
 		left: contentLeading ?? (mainBotOpen ? avatar(false) : !wide || showContentBack ? backButton : showListButton),
@@ -314,7 +310,7 @@ function AppShellBody({
 						/>
 					</div>
 				) : null}
-				<div ref={pane.panes} data-joined-chat-surface={joinedChatSurface || undefined} className={panesClass}>
+				<div ref={pane.panes} className={panesClass}>
 					<div className={fillWorkspace ? "contents" : "relative flex min-w-0 flex-1"}>
 						{list ? (
 							<aside
@@ -382,7 +378,16 @@ function AppShellBody({
 										data-native-composer
 										className="relative shrink-0 px-[var(--spacing-4)] pb-[var(--spacing-4)]"
 									>
-										<div className={cn("mx-auto w-full", wide && desktop ? "max-w-[840px]" : "max-w-[760px]")}>
+										<div
+											className={cn(
+												"mx-auto w-full",
+												readingChat
+													? "max-w-[var(--width-reading)]"
+													: wide && desktop
+														? "max-w-[840px]"
+														: "max-w-[760px]",
+											)}
+										>
 											{composer}
 										</div>
 									</div>
@@ -428,7 +433,7 @@ function AppShellBody({
 								splitSide,
 								fillWorkspace,
 								sideOpen,
-								reserveSide,
+								floating,
 								sideWidth,
 								rightLimit,
 								sideDragging,

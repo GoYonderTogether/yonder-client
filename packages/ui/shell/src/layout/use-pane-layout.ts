@@ -37,10 +37,8 @@ export const DETAIL_WIDTH = 320;
 export const DETAIL_MIN = 300;
 export const WORKSPACE_MIN = 440;
 
-/** Around a 72/28 split, with a compact and readable limit on extra-wide and smaller windows. */
-export function reservedDetailWidth(available: number) {
-	return Math.max(DETAIL_WIDTH, Math.min(400, Math.round(available * 0.28)));
-}
+/** Keep a full reading measure plus the chat frame's horizontal gutters when docking. */
+export const READING_CHAT_PANE_MIN = 800;
 
 export function fitPanes({
 	desktop,
@@ -51,6 +49,7 @@ export function fitPanes({
 	inlineSide,
 	fillWorkspace,
 	preferredSideWidth,
+	workspaceMin = WORKSPACE_MIN,
 	pane,
 }: {
 	desktop: boolean;
@@ -61,19 +60,20 @@ export function fitPanes({
 	inlineSide: boolean;
 	fillWorkspace: boolean;
 	preferredSideWidth: number;
+	workspaceMin?: number;
 	pane: ReturnType<typeof usePaneLayout>;
 }) {
-	const reserveLeft = wide && hasList && pane.available >= WORKSPACE_MIN + DETAIL_MIN + LIST_PANE_MIN;
-	const rightLimit = Math.max(DETAIL_MIN, pane.available - WORKSPACE_MIN - (reserveLeft ? LIST_PANE_MIN : 0));
+	const reserveLeft = wide && hasList && pane.available >= workspaceMin + DETAIL_MIN + LIST_PANE_MIN;
+	const rightLimit = Math.max(DETAIL_MIN, pane.available - workspaceMin - (reserveLeft ? LIST_PANE_MIN : 0));
 	const sideWidth = Math.min(preferredSideWidth, rightLimit);
-	const foldForSpace = wide && sideOpen && splitSide && pane.available - sideWidth - LIST_PANE_MIN < WORKSPACE_MIN;
+	const foldForSpace = wide && sideOpen && splitSide && pane.available - sideWidth - LIST_PANE_MIN < workspaceMin;
 	const foldedList = desktop && foldForSpace;
 	const listCollapsed = !desktop && wide && pane.collapsed && !(inlineSide && sideOpen);
 	const listLimit =
 		desktop && wide
-			? Math.max(LIST_PANE_MIN, pane.available - WORKSPACE_MIN - (splitSide && sideOpen && !foldedList ? sideWidth : 0))
+			? Math.max(LIST_PANE_MIN, pane.available - workspaceMin - (splitSide && sideOpen && !foldedList ? sideWidth : 0))
 			: fillWorkspace
-				? pane.available - WORKSPACE_MIN
+				? pane.available - workspaceMin
 				: pane.available;
 	return {
 		rightLimit,

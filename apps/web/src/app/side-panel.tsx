@@ -49,7 +49,7 @@ export function useSideStack({
 	contacts,
 	recordingCover,
 	onRecordingCollapse,
-	botStatusCover,
+	botStatusMode,
 	onBotDeleted,
 	onLeftGroup,
 }: {
@@ -63,7 +63,7 @@ export function useSideStack({
 	/** Whether an open recording panel covers the chat (below 960 px) or shares the window. */
 	recordingCover: boolean;
 	onRecordingCollapse: () => Promise<boolean>;
-	botStatusCover: boolean;
+	botStatusMode: "manual" | "inline" | "cover";
 	onBotDeleted: (chatId: string | undefined) => boolean;
 	onLeftGroup: (conversationId: string) => void;
 }) {
@@ -133,9 +133,16 @@ export function useSideStack({
 	useLayoutEffect(() => {
 		const previous = foreground.current;
 		foreground.current = { conversationId, statusOpen };
-		if (!previous?.statusOpen || previous.conversationId === conversationId || !botDetail || statusOpen) return;
+		if (
+			botStatusMode === "manual" ||
+			!previous?.statusOpen ||
+			previous.conversationId === conversationId ||
+			!botDetail ||
+			statusOpen
+		)
+			return;
 		layers.open(botDetail);
-	}, [botDetail, conversationId, layers, statusOpen]);
+	}, [botDetail, botStatusMode, conversationId, layers, statusOpen]);
 	return {
 		side,
 		openMember: (memberId: string) => {
@@ -180,7 +187,7 @@ export function useSideStack({
 					key,
 					title: t("botStatus.title"),
 					desktopHeader: "close-only",
-					cover: botStatusCover,
+					cover: botStatusMode === "cover",
 					icon: <Activity size={ICON_SIZE.sm} aria-hidden="true" />,
 					content: (
 						<BotStatusPanel
