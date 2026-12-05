@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 /**
@@ -12,12 +13,22 @@ import { readFile } from "node:fs/promises";
 import { createServer, request as httpRequest } from "node:http";
 import { extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const DIST = resolve(process.env.E2E_DIST ?? join(ROOT, "apps/web/dist"));
 const PORT = Number(process.env.E2E_PORT ?? 4180);
 const API_PORT = Number(process.env.E2E_API_PORT ?? 8090);
 const API_ORIGIN = `http://127.0.0.1:${API_PORT}`;
+// Dev only: with E2E_AUTOLOGIN_PHONE set, a browser that has no refresh cookie is signed in as that
+// phone through the dev SMS log (E2E_API_LOG), so opening the page needs no login.
+const AUTOLOGIN_PHONE = process.env.E2E_AUTOLOGIN_PHONE;
+const API_LOG = resolve(process.env.E2E_API_LOG ?? join(ROOT, ".e2e/api.log"));
+// Dev only: the code limits are per phone, so the dev database's hits and codes are cleared before each auto login.
+const AUTOLOGIN_DB = process.env.E2E_AUTOLOGIN_DATABASE_URL;
+const PSQL = process.env.E2E_PSQL ?? "psql";
 
 if (!existsSync(join(DIST, "index.html"))) {
 	console.error("apps/web/dist is missing; run `npm run build` first");
@@ -40,12 +51,60 @@ const server = createServer((incoming, outgoing) => {
 	const url = new URL(incoming.url ?? "/", `http://127.0.0.1:${PORT}`);
 
 	if (url.pathname.startsWith("/v1") || url.pathname.startsWith("/files") || url.pathname.startsWith("/api")) {
+		if (
+			AUTOLOGIN_PHONE &&
+			incoming.method === "POST" &&
+			url.pathname === "/v1/auth/refresh" &&
+			!/(?:^|;\s*)yonder_rt=/u.test(incoming.headers.cookie ?? "")
+		) {
+			void autoLogin(outgoing).catch(() => proxy(incoming, outgoing, url));
+			return;
+		}
 		proxy(incoming, outgoing, url);
 		return;
 	}
 
 	void serveStatic(url.pathname, outgoing);
 });
+
+async function autoLogin(outgoing) {
+	// Several first requests can arrive together; they share one sign-in instead of racing for codes.
+	pendingLogin ??= signInDev().finally(() => {
+		pendingLogin = null;
+	});
+	const { headers, body } = await pendingLogin;
+	outgoing.writeHead(200, headers);
+	outgoing.end(body);
+}
+
+let pendingLogin = null;
+
+async function signInDev() {
+	const call = (path, body) =>
+		fetch(`${API_ORIGIN}${path}`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify(body),
+		});
+	const readCodes = async () =>
+		[...(await readFile(API_LOG, "utf8").catch(() => "")).matchAll(/code for (\+?\d+) is (\d{6})/gu)]
+			.filter((entry) => entry[1] === AUTOLOGIN_PHONE)
+			.map((entry) => entry[2]);
+	const before = (await readCodes()).length;
+	if (AUTOLOGIN_DB) await execFileAsync(PSQL, [AUTOLOGIN_DB, "-c", "DELETE FROM rate_limit_hit; DELETE FROM sign_in_code"]);
+	if (!(await call("/v1/auth/code", { target: AUTOLOGIN_PHONE, purpose: "sign_in" })).ok) throw new Error("code");
+	let code;
+	for (let tries = 0; !code && tries < 40; tries += 1) {
+		code = (await readCodes())[before];
+		if (!code) await new Promise((done) => setTimeout(done, 100));
+	}
+	const signedIn = await call("/v1/auth/sign-in", { target: AUTOLOGIN_PHONE, code, agreeTerms: true });
+	if (!signedIn.ok) throw new Error("sign-in");
+	const headers = { "content-type": "application/json" };
+	const cookie = signedIn.headers.get("set-cookie");
+	if (cookie) headers["set-cookie"] = cookie;
+	return { headers, body: await signedIn.text() };
+}
 
 function proxy(incoming, outgoing, url) {
 	const target = new URL(url.pathname + url.search, API_ORIGIN);
