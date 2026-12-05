@@ -1,4 +1,4 @@
-import { MenuSurface } from "@yonder/ui-components";
+import { cn, MenuSurface } from "@yonder/ui-components";
 import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef } from "react";
 
 type AnchorProps = {
@@ -16,6 +16,7 @@ export function WebChatPopover({
 	onOpenChange,
 	align = "start",
 	role = "region",
+	roomy = false,
 	trigger,
 	children,
 }: {
@@ -24,6 +25,7 @@ export function WebChatPopover({
 	onOpenChange: (open: boolean) => void;
 	align?: "start" | "end";
 	role?: "region" | "dialog";
+	roomy?: boolean;
 	trigger: (anchor: AnchorProps) => ReactNode;
 	children: (close: () => void) => ReactNode;
 }) {
@@ -55,7 +57,7 @@ export function WebChatPopover({
 		anchor.current?.focus({ preventScroll: true });
 	};
 	return (
-		<div ref={root} data-web-chat-popover className="pointer-events-auto relative">
+		<div ref={root} data-web-chat-popover className={cn("pointer-events-auto", !roomy && "relative")}>
 			{trigger({
 				ref: anchor,
 				"aria-expanded": open,
@@ -72,7 +74,11 @@ export function WebChatPopover({
 					fitContent={false}
 					surface="solid"
 					frame="panel"
-					className="w-[min(calc(var(--dialog-width-min)_-_var(--spacing-5)),calc(100vw_-_var(--rail-width)_-_var(--spacing-8)))]"
+					className={cn(
+						roomy
+							? "w-[min(var(--width-form),calc(100vw_-_var(--rail-width)_-_var(--spacing-8)))]"
+							: "w-[min(calc(var(--dialog-width-min)_-_var(--spacing-5)),calc(100vw_-_var(--rail-width)_-_var(--spacing-8)))]",
+					)}
 					onKeyDown={(event) => {
 						if (event.key !== "Escape" || event.defaultPrevented) return;
 						event.preventDefault();
@@ -83,7 +89,10 @@ export function WebChatPopover({
 					<div
 						ref={content}
 						tabIndex={-1}
-						className="max-h-[min(52dvh,24rem)] overflow-y-auto overscroll-contain outline-none"
+						className={cn(
+							"overflow-y-auto overscroll-contain outline-none",
+							roomy ? "max-h-[min(70dvh,32rem)]" : "max-h-[min(52dvh,24rem)]",
+						)}
 					>
 						{children(close)}
 					</div>

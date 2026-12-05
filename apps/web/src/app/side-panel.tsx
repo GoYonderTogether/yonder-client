@@ -12,7 +12,7 @@ import {
 } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Activity, Bot, Mic, Sparkles, UserRound, Users } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useMemo, useRef } from "react";
+import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { BotStatusPanel } from "../pages/bot-status/bot-status-panel.tsx";
@@ -144,15 +144,18 @@ export function useSideStack({
 			return;
 		layers.open(botDetail);
 	}, [botDetail, botStatusMode, conversationId, layers, statusOpen]);
-	// The entry, pages and navigation stay in one stack. Only the Web Bot's status root
-	// is presented at the chat-header anchor; genuine child pages still use the detail dock.
-	const compactStatus = botStatusMode === "manual" && botDetail !== null;
-	const atStatusRoot = activeBotStatus && active?.pages.length === 1;
-	const compactPage = compactStatus && atStatusRoot && side.expanded ? active?.pages[0] : undefined;
+	// The status card is transient. Opening it never replaces a file or a settings tab.
+	const [statusFor, setStatusFor] = useState<string>();
+	const toolbar = botStatusMode === "manual";
+	const popupOpen = toolbar && !settings && conversationId !== undefined && statusFor === conversationId;
+	useLayoutEffect(() => {
+		if (!toolbar || settings || statusFor !== conversationId) setStatusFor(undefined);
+	}, [toolbar, settings, statusFor, conversationId]);
+	const closeStatus = () => setStatusFor(undefined);
+	const legacyStatusRoot = toolbar && activeBotStatus && active?.pages.length === 1;
+	const dock = legacyStatusRoot ? { ...side, active: null, expanded: false } : side;
 	return {
-		side: compactPage
-			? { ...side, tabs: tabs.filter(({ key }) => key !== active?.key), active: null, expanded: false }
-			: side,
+		side: dock,
 		openHandle: (handle: string, title?: string) => layers.open({ kind: "member", handle, title }),
 		openMember: (memberId: string) => {
 			const detail = chatMemberDetail(memberId);
@@ -166,11 +169,40 @@ export function useSideStack({
 						active: activeBotStatus,
 						expanded: activeBotStatus && side.expanded,
 						collapsedTabCount: activeBotStatus && !side.expanded && side.tabs.length > 1 ? side.tabs.length : undefined,
-						compact:
-							compactStatus && (!activeBotStatus || atStatusRoot)
+						toolbar:
+							toolbar && peer?.kind === "bot"
 								? {
-										content: compactPage?.content,
-										dismiss: () => layers.close(entryKey(botDetail), { restoreFocus: false }),
+										status: popupOpen ? (
+											<BotStatusPanel
+												bot={peer}
+												owner={identity.kind === "bot"}
+												primary={peer.memberId === defaultBot?.id}
+												compact
+												conversation={currentConversation}
+												contacts={contacts ?? []}
+												onDismiss={closeStatus}
+												onOpenIdentity={() => {
+													closeStatus();
+													layers.open(identity);
+												}}
+											/>
+										) : null,
+										openStatus: () => {
+											if (dock.expanded) dock.onCollapse();
+											setStatusFor(conversationId);
+										},
+										closeStatus,
+										openMore: () => {
+											closeStatus();
+											layers.open(identity);
+										},
+										sideOpen: dock.expanded,
+										toggleSide: () => {
+											closeStatus();
+											if (dock.expanded) dock.onCollapse();
+											else if (dock.active) dock.onActivate(dock.active);
+											else layers.open(identity);
+										},
 									}
 								: undefined,
 						toggle: () => (activeBotStatus && side.expanded ? layers.collapse() : layers.open(botDetail)),
@@ -219,7 +251,6 @@ export function useSideStack({
 							bot={member}
 							owner={identity.kind === "bot"}
 							primary={member.memberId === defaultBot?.id}
-							compact={botStatusMode === "manual" && entry.conversationId === currentConversation?.id}
 							conversation={conversation}
 							contacts={contacts ?? []}
 							onOpenIdentity={() => layers.push(identity, tab)}

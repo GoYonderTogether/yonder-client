@@ -2,7 +2,8 @@ import { conversationBotOwner } from "@yonder/chat-model";
 import { BotName } from "@yonder/feature-members";
 import type { Conversation, ConversationMember, Member } from "@yonder/protocol";
 import { Avatar, cn, IconButton } from "@yonder/ui-components";
-import { Ellipsis } from "lucide-react";
+import { ICON_SIZE } from "@yonder/ui-tokens";
+import { Ellipsis, PanelRight, SlidersHorizontal } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -113,7 +114,16 @@ export type ConversationBotSettings = {
 	active: boolean;
 	expanded: boolean;
 	collapsedTabCount: number | undefined;
-	compact?: { content: ReactNode; dismiss: () => void } | undefined;
+	toolbar?:
+		| {
+				status: ReactNode;
+				openStatus: () => void;
+				closeStatus: () => void;
+				openMore: () => void;
+				sideOpen: boolean;
+				toggleSide: () => void;
+		  }
+		| undefined;
 	toggle: () => void;
 };
 
@@ -128,28 +138,46 @@ export function ConversationSettingsButton({
 }) {
 	const { t } = useTranslation();
 	const label = t(botStatus ? "botStatus.title" : "chat.settings");
-	const compact = botSettings?.compact;
-	if (compact) {
+	const toolbar = botSettings?.toolbar;
+	if (toolbar) {
+		const sideLabel = t(toolbar.sideOpen ? "nav.collapseDetails" : "nav.expandDetails");
 		return (
-			<WebChatPopover
-				label={label}
-				role="dialog"
-				align="end"
-				open={Boolean(compact.content)}
-				onOpenChange={(open) => (open ? onOpen() : compact.dismiss())}
-				trigger={(anchor) => (
-					<IconButton
-						{...anchor}
-						aria-label={label}
-						title={label}
-						className="rounded-full border border-[var(--color-border-subtle)] bg-[var(--color-bg-base)]"
-					>
-						<Ellipsis size={20} aria-hidden="true" />
-					</IconButton>
-				)}
-			>
-				{() => <section aria-label={label}>{compact.content}</section>}
-			</WebChatPopover>
+			<div data-bot-chat-toolbar className="relative flex items-center gap-[var(--spacing-1)]">
+				<WebChatPopover
+					label={label}
+					role="dialog"
+					align="end"
+					roomy
+					open={Boolean(toolbar.status)}
+					onOpenChange={(open) => (open ? toolbar.openStatus() : toolbar.closeStatus())}
+					trigger={(anchor) => (
+						<IconButton
+							{...anchor}
+							size="sm"
+							aria-label={label}
+							title={label}
+							className="rounded-full aria-expanded:bg-[var(--color-bg-selected)]"
+						>
+							<SlidersHorizontal size={ICON_SIZE.md} aria-hidden="true" />
+						</IconButton>
+					)}
+				>
+					{() => toolbar.status}
+				</WebChatPopover>
+				<IconButton size="sm" aria-label={t("app.more")} title={t("app.more")} onClick={toolbar.openMore}>
+					<Ellipsis size={ICON_SIZE.md} aria-hidden="true" />
+				</IconButton>
+				<IconButton
+					size="sm"
+					aria-label={sideLabel}
+					title={sideLabel}
+					aria-expanded={toolbar.sideOpen}
+					className="rounded-full aria-expanded:bg-[var(--color-bg-selected)]"
+					onClick={toolbar.toggleSide}
+				>
+					<PanelRight size={ICON_SIZE.md} aria-hidden="true" />
+				</IconButton>
+			</div>
 		);
 	}
 	const collapsedTabCount = botSettings?.collapsedTabCount;

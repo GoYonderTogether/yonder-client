@@ -51,7 +51,6 @@ import { type PageNavigationState, usePageNavigation } from "./use-page-navigati
 import { MAIN_BOT_PATH, usePhoneTabs } from "./use-phone-tabs.ts";
 import { useTaskPreset } from "./use-task-preset.ts";
 import { useTrayRecordingActions } from "./use-tray-recording-actions.ts";
-import { usesWebYonder } from "./web-yonder-navigation.ts";
 export function AppFrame() {
 	const localFiles = useLocalFilesAdapter();
 	const { t } = useTranslation();
@@ -61,7 +60,7 @@ export function AppFrame() {
 	const bot = useBot();
 	const meeting = useFrameMeeting(person?.id ?? null);
 	const desktop = isDesktopExperience();
-	const webYonder = usesWebYonder(desktop);
+
 	const { realtime, storage, api } = useData();
 	const connectionStatus = useSyncExternalStore(
 		realtime.subscribe,
@@ -73,6 +72,7 @@ export function AppFrame() {
 	const skills = useSkills();
 	const contacts = useContacts();
 	const [layoutMode, setLayoutMode] = useState<LayoutMode | null>(null);
+	const desktopBotToolbar = desktop && (layoutMode === "wide" || layoutMode === "medium");
 	const [sideCover, setSideCover] = useState(false);
 	const [composerAttachmentOpen, setComposerAttachmentOpen] = useState(false);
 	const [chatOpen, setChatOpen] = useState(0);
@@ -172,7 +172,7 @@ export function AppFrame() {
 		meOpen,
 		[conversation?.id ?? primary?.id, layoutMode === "wide"],
 		tab === "ai" || (tab === "people" && Boolean(conversation)),
-		webYonder && tab === "ai" && !visitsRoute,
+		desktopBotToolbar,
 	);
 	const {
 		modelDirty,
@@ -236,7 +236,7 @@ export function AppFrame() {
 		contacts: contacts.data?.items,
 		recordingCover: useRecordingCover(),
 		onRecordingCollapse: recordingSurface.collapse,
-		botStatusMode: webYonder && tab === "ai" && !visitsRoute ? "manual" : layoutMode === "wide" ? "inline" : "cover",
+		botStatusMode: desktopBotToolbar ? "manual" : layoutMode === "wide" ? "inline" : "cover",
 		onBotDeleted: removedConversation,
 		onLeftGroup: (id) => {
 			if (conversation?.id === id) navigation.back(PEOPLE_PATH);

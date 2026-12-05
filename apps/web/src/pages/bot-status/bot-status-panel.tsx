@@ -18,6 +18,7 @@ export function BotStatusPanel({
 	compact = false,
 	conversation,
 	contacts,
+	onDismiss,
 	onOpenIdentity,
 }: {
 	bot: ConversationMember;
@@ -26,6 +27,7 @@ export function BotStatusPanel({
 	compact?: boolean;
 	conversation: Conversation | undefined;
 	contacts: readonly Member[];
+	onDismiss?: () => void;
 	onOpenIdentity: () => void;
 }) {
 	const { t } = useTranslation();
@@ -78,15 +80,17 @@ export function BotStatusPanel({
 	const jump = (conversationId: string, messageId: string) => {
 		if (conversationId === conversation?.id) {
 			window.dispatchEvent(new CustomEvent("yonder:message-jump", { detail: { conversationId, messageId } }));
-			if (compact || mode !== "wide") side.close();
+			if (onDismiss) onDismiss();
+			else if (mode !== "wide") side.close();
 		} else void navigate(`/messages/${encodeURIComponent(conversationId)}`, { state: { statusMessageId: messageId } });
 	};
-	const openSchedule = (id: string, title: string) =>
-		side.push({
-			key: `status-schedule:${id}`,
-			title,
-			content: <SchedulePanel scheduleId={id} />,
-		});
+	const openSchedule = (id: string, title: string) => {
+		const page = { key: `status-schedule:${id}`, title, content: <SchedulePanel scheduleId={id} /> };
+		if (onDismiss) {
+			onDismiss();
+			side.open(page);
+		} else side.push(page);
+	};
 	return (
 		<div
 			className={cn(

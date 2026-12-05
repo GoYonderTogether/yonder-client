@@ -268,7 +268,7 @@ export function ConversationPage({
 				floatingHeader={floatingHeader}
 				conversationHeader
 				leading={leading}
-				showDetailAction={!desktopBotSettings?.active}
+				showDetailAction={!desktopBotSettings?.toolbar && !desktopBotSettings?.active}
 				title={
 					item ? (
 						<div className="flex min-w-0 items-center gap-[var(--spacing-2)]">
