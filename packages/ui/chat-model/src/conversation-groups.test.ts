@@ -89,6 +89,10 @@ describe("peopleRows", () => {
 			"bob",
 			"alice",
 		]);
+		expect(peopleRows([bob, alice, { ...aliceBot, pinned: true }], ctx).map((row) => row.chat.id)).toEqual([
+			"alice",
+			"bob",
+		]);
 	});
 });
 

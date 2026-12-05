@@ -109,7 +109,10 @@ test("a close-only desktop page replaces the tab strip without taking its close 
 	expect(screen.getByRole("region", { name: "Bot status" })).toHaveTextContent("Status body");
 	expect(screen.queryByRole("tablist")).toBeNull();
 	expect(screen.queryByRole("tabpanel")).toBeNull();
-	expect(screen.queryByRole("button", { name: "Collapse details" })).toBeNull();
+	const collapse = screen.getByRole("button", { name: "Collapse details" });
+	fireEvent.click(collapse);
+	expect(side.onCollapse).toHaveBeenCalledTimes(1);
+	expect(side.onCloseAll).not.toHaveBeenCalled();
 	const close = screen.getByRole("button", { name: "Close" });
 	expect(close.closest("header")).not.toHaveClass("border-b");
 	fireEvent.click(close);
@@ -125,6 +128,7 @@ test.each([390, 844])("a %ipx mobile host presents one detail with Back, indepen
 	expect(card).toHaveAttribute("data-page-side", "right");
 	expect(screen.queryByRole("tab")).toBeNull();
 	expect(screen.queryByRole("button", { name: "Close all details" })).toBeNull();
+	expect(screen.queryByRole("button", { name: "Collapse details" })).toBeNull();
 	fireEvent.click(card.querySelector("header button") as HTMLElement);
 	fireEvent.keyDown(window, { key: "Escape" });
 	expect(side.onBack).toHaveBeenCalledTimes(2);
