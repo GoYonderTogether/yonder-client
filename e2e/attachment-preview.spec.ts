@@ -80,7 +80,7 @@ async function close(page: Page) {
 		await expect.poll(() => page.evaluate(() => history.state?.attachmentPreview ?? null)).toBeNull();
 	} else {
 		const desktop = page.locator("[data-detail-pane]");
-		if (await desktop.isVisible()) await desktop.getByRole("button", { name: "关闭全部", exact: true }).click();
+		if (await desktop.isVisible()) await desktop.getByRole("button", { name: /^(关闭|关闭全部)$/ }).click();
 		else await page.getByRole("dialog").getByRole("button", { name: "返回", exact: true }).click();
 		await expect(page.locator("[data-attachment-pane-reader]")).toHaveCount(0);
 	}
@@ -157,23 +157,102 @@ test("desktop replaces the attachment without losing the PDF reading state", asy
 	await close(page);
 });
 
-test("a sent image group retains navigation in one detail", async ({ page }) => {
+for (const viewport of [
+	{ width: 1440, height: 850 },
+	{ width: 850, height: 820 },
+	{ width: 390, height: 844 },
+]) {
+	test(`image gallery keeps one preview with arrows and no image counter at ${viewport.width}px`, async ({ page }) => {
+		await page.setViewportSize(viewport);
+		await setup(page);
+		await open(page, "diagram.svg");
+		const reader = page.locator("[data-attachment-pane-reader]:visible");
+		const previous = page.getByRole("button", { name: "上一张", exact: true });
+		const next = page.getByRole("button", { name: "下一张", exact: true });
+		const assertGallery = async (name: string) => {
+			await expect(reader.getByRole("img", { name })).toBeVisible();
+			await expect(page.locator("[data-detail-pane] [role=tablist]")).toHaveCount(0);
+			await expect(page.getByText(/第 \d+ 张 \/ 共 \d+ 张/)).toHaveCount(0);
+		};
+		await assertGallery("diagram.svg");
+		await expect(next).toHaveAttribute("aria-disabled", "true");
+		await expect(previous).toBeEnabled();
+		await previous.click();
+		await assertGallery("photo.heic");
+		await expect(previous).toHaveAttribute("aria-disabled", "true");
+		await expect(next).toBeEnabled();
+		if (viewport.width === 1440) {
+			const header = page.locator("[data-detail-pane] [data-shell-topbar]");
+			await expect(header.getByRole("button")).toHaveCount(4);
+			await expect(header.getByRole("button", { name: "下载原文件" })).toBeVisible();
+			await expect(header.getByRole("button", { name: "关闭", exact: true })).toBeVisible();
+			await page.mouse.move(775, 100);
+			await page.locator("[data-detail-pane]").screenshot({
+				path: `${evidence}/image-gallery-desktop.png`,
+				animations: "disabled",
+			});
+		}
+		await next.press("ArrowRight");
+		await assertGallery("diagram.svg");
+		await reader.locator(".attachment-image-area").press("ArrowLeft");
+		await assertGallery("photo.heic");
+		await next.click();
+		await assertGallery("diagram.svg");
+		await close(page);
+		await expect(page).toHaveURL(new RegExp(`/messages/${conversation.id}$`));
+	});
+}
+
+test("desktop pinch changes the actual image size before release, without swapping the original", async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 850 });
 	await setup(page);
-	await open(page, "diagram.svg");
-	const pane = page.locator("[data-detail-pane]");
-	const reader = pane.locator("[data-attachment-pane-reader]:visible");
-	await expect(pane.getByText("第 2 张 / 共 2 张")).toBeVisible();
-	await reader.locator(".attachment-image-area").press("ArrowLeft");
-	await expect(pane.getByRole("tab", { name: "photo.heic" })).toHaveAttribute("aria-selected", "true");
-	await expect(pane.getByText("第 1 张 / 共 2 张")).toBeVisible();
-	await expect(reader.getByRole("img", { name: "photo.heic" })).toBeVisible();
-	await expect(pane.getByRole("tab")).toHaveCount(1);
-	await expect(pane.locator("select")).toHaveCount(0);
-	await reader.locator(".attachment-image-area").press("ArrowRight");
-	await expect(pane.getByRole("tab", { name: "diagram.svg" })).toHaveAttribute("aria-selected", "true");
-	await expect(reader.getByRole("img", { name: "diagram.svg" })).toBeVisible();
-	await page.screenshot({ path: `${evidence}/release-chat-image-gallery-desktop.png`, animations: "disabled" });
+	await open(page, "photo.heic");
+	const area = page.locator(".attachment-image-area");
+	const image = area.locator("img");
+	await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.offsetWidth)).toBeGreaterThan(0);
+	const initial = await image.evaluate((img: HTMLImageElement) => ({
+		width: img.offsetWidth,
+		source: img.currentSrc,
+		naturalWidth: img.naturalWidth,
+	}));
+	const gesture = (type: string, scale: number) =>
+		area.evaluate(
+			(element, input) => {
+				const event = Object.assign(new Event(input.type, { bubbles: true, cancelable: true }), {
+					scale: input.scale,
+				});
+				element.dispatchEvent(event);
+				return event.defaultPrevented;
+			},
+			{ type, scale },
+		);
+
+	expect(await gesture("gesturestart", 1)).toBe(true);
+	await expect
+		.poll(async () => {
+			expect(await gesture("gesturechange", 1.8)).toBe(true);
+			return image.evaluate((img: HTMLImageElement) => img.offsetWidth);
+		})
+		.toBeGreaterThan(initial.width * 1.7);
+	await expect(page.locator(".attachment-reader-toolbar output")).toHaveText("180%");
+	const during = await image.evaluate((img: HTMLImageElement) => ({
+		width: img.offsetWidth,
+		source: img.currentSrc,
+		naturalWidth: img.naturalWidth,
+		transform: getComputedStyle(img).transform,
+	}));
+	expect(during.source).toBe(initial.source);
+	expect(during.naturalWidth).toBe(initial.naturalWidth);
+	expect(during.transform).toBe("none");
+	const duringPixels = await area.screenshot({ animations: "disabled" });
+	await page.locator("[data-detail-pane]").screenshot({
+		path: `${evidence}/image-gallery-during-pinch.png`,
+		animations: "disabled",
+	});
+	expect(await gesture("gestureend", 1.8)).toBe(true);
+	await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.offsetWidth)).toBe(during.width);
+	const afterPixels = await area.screenshot({ animations: "disabled" });
+	expect(afterPixels.equals(duringPixels)).toBe(true);
 	await close(page);
 });
 

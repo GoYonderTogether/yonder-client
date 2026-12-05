@@ -44,9 +44,16 @@
 	font-size: var(--text-body);
 	font-weight: 600;
 }
-.attachment-reader-position {
-	font-size: var(--text-caption);
-	color: var(--color-text-secondary);
+.attachment-reader-gallery-actions {
+	display: flex;
+	flex: 1 0 auto;
+	min-width: 0;
+	align-items: center;
+	gap: var(--spacing-1);
+}
+.attachment-reader-pane > .attachment-reader-gallery-actions {
+	flex: 0 0 auto;
+	padding-inline: var(--spacing-2);
 }
 .attachment-reader button {
 	display: inline-flex;
@@ -123,6 +130,7 @@
 	background: var(--color-bg-chrome);
 }
 .attachment-image-area img {
+	position: relative;
 	max-width: none;
 	height: auto;
 	flex: none;
@@ -136,9 +144,6 @@
 }
 .attachment-reader-pane[data-inline-actions] :is(.attachment-reader-toolbar, .attachment-document-scroll) {
 	padding-inline-end: calc(var(--control-md) + var(--spacing-4));
-}
-.attachment-reader-pane[data-inline-actions="gallery"] .attachment-reader-toolbar {
-	padding-inline-end: calc(var(--control-md) + var(--spacing-16) + var(--spacing-8));
 }
 .attachment-reader-pane:has(.attachment-document-scroll):not(:has(.attachment-reader-toolbar))
 	> .attachment-reader-inline-actions {

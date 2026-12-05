@@ -1,9 +1,11 @@
+import { useShellChrome } from "@yonder/ui-shell";
 import { Maximize, Minus, Plus, RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ensureDisplayBlob } from "../lib/image-display.ts";
 import { useObjectUrl } from "../lib/use-object-url.ts";
 import type { PreviewFile } from "./file-kind.ts";
 import { usePreviewTranslation } from "./preview-i18n.ts";
+import { useImageZoom } from "./use-image-zoom.ts";
 
 export function ImagePreview({
 	file,
@@ -22,7 +24,8 @@ export function ImagePreview({
 	const [imageSize, setImageSize] = useState<{ url: string; width: number; height: number }>();
 	const [error, setError] = useState(false);
 	const [quarterTurns, setQuarterTurns] = useState(0);
-	const [scale, setScale] = useState(1);
+	const { desktop } = useShellChrome();
+	const { scale, requested, zoom } = useImageZoom(area, desktop === true);
 	const [offset, setOffset] = useState({ x: 0, y: 0 });
 	const points = useRef(new Map<number, { x: number; y: number }>());
 	const gesture = useRef({ distance: 0, scale: 1, x: 0, y: 0, moved: false, blank: false });
@@ -30,14 +33,13 @@ export function ImagePreview({
 	const sideways = quarterTurns % 2 === 1;
 	const availableWidth = sideways ? "100cqh" : "100cqw";
 	const availableHeight = sideways ? "100cqw" : "100cqh";
-	// Size the image before translating or rotating it so zoom is painted at the requested resolution.
+	// Change the image box itself rather than scaling a composited, fitted preview.
 	const width =
 		imageSize && imageSize.url === url
 			? `calc(min(${imageSize.width}px, ${availableWidth}, ${availableHeight} * ${imageSize.width / imageSize.height}) * ${scale})`
 			: 0;
-	const zoom = (value: number) => setScale(Math.max(0.25, Math.min(8, value)));
 	function reset() {
-		setScale(1);
+		zoom(1);
 		setOffset({ x: 0, y: 0 });
 	}
 	useEffect(() => {
@@ -45,7 +47,7 @@ export function ImagePreview({
 		setDisplay(undefined);
 		setError(false);
 		setQuarterTurns(0);
-		setScale(1);
+		zoom(1);
 		setOffset({ x: 0, y: 0 });
 		void ensureDisplayBlob(file.blob, file.name)
 			.then((blob) => {
@@ -57,17 +59,7 @@ export function ImagePreview({
 		return () => {
 			active = false;
 		};
-	}, [file.blob, file.name]);
-	useEffect(() => {
-		const element = area.current;
-		if (!element) return;
-		const wheel = (event: WheelEvent) => {
-			event.preventDefault();
-			setScale((value) => Math.max(0.25, Math.min(8, value * Math.exp(-event.deltaY * 0.002))));
-		};
-		element.addEventListener("wheel", wheel, { passive: false });
-		return () => element.removeEventListener("wheel", wheel);
-	}, []);
+	}, [file.blob, file.name, zoom]);
 	if (error)
 		return (
 			<p className="attachment-reader-notice" role="status">
@@ -77,11 +69,11 @@ export function ImagePreview({
 	return (
 		<div className="attachment-image-reader">
 			<div className="attachment-reader-toolbar">
-				<button type="button" aria-label={t("zoomOut")} onClick={() => zoom(scale / 1.25)}>
+				<button type="button" aria-label={t("zoomOut")} onClick={() => zoom(requested.current / 1.25)}>
 					<Minus size={18} />
 				</button>
 				<output>{Math.round(scale * 100)}%</output>
-				<button type="button" aria-label={t("zoomIn")} onClick={() => zoom(scale * 1.25)}>
+				<button type="button" aria-label={t("zoomIn")} onClick={() => zoom(requested.current * 1.25)}>
 					<Plus size={18} />
 				</button>
 				{canRotate ? (
@@ -117,7 +109,7 @@ export function ImagePreview({
 					const [first, second] = [...points.current.values()];
 					if (first && second) {
 						gesture.current.distance = Math.hypot(first.x - second.x, first.y - second.y);
-						gesture.current.scale = scale;
+						gesture.current.scale = requested.current;
 					}
 				}}
 				onPointerMove={(event) => {
@@ -181,7 +173,9 @@ export function ImagePreview({
 						}
 						style={{
 							width,
-							transform: `translate(${offset.x}px,${offset.y}px) rotate(${quarterTurns * 90}deg)`,
+							left: offset.x,
+							top: offset.y,
+							transform: quarterTurns ? `rotate(${quarterTurns * 90}deg)` : undefined,
 						}}
 					/>
 				) : (

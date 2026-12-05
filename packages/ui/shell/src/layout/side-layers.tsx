@@ -30,7 +30,7 @@ export interface SidePage {
 	/** A wider starting width for a page with dense controls. */
 	preferredWidth?: number;
 	/** Override the desktop title bar for a chat panel or browser preview. */
-	desktopHeader?: "close-only" | "back-close" | "browser";
+	desktopHeader?: "close-only" | "back-close" | "browser" | "image";
 	content: ReactNode;
 }
 
@@ -140,7 +140,8 @@ export function SideLayers({
 function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 	const activeTab = side.tabs.find((tab) => tab.key === side.active);
 	const headerStyle = activeTab?.pages.at(-1)?.desktopHeader;
-	const minimalHeader = headerStyle === "close-only" || headerStyle === "back-close";
+	const imageHeader = headerStyle === "image";
+	const minimalHeader = imageHeader || headerStyle === "close-only" || headerStyle === "back-close";
 	const backInHeader = headerStyle === "back-close" && (activeTab?.pages.length ?? 0) > 1;
 	const browserTabs = side.tabs.some((tab) => tab.pages.at(-1)?.desktopHeader === "browser");
 	const id = useId();
@@ -208,8 +209,8 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 					data-shell-topbar
 					data-tauri-drag-region
 					className={cn(
-						"flex h-[var(--titlebar-height)] shrink-0 items-center pe-[var(--spacing-3)]",
-						backInHeader ? "justify-between ps-[var(--spacing-3)]" : "justify-end",
+						"flex h-[var(--titlebar-height)] shrink-0 items-center gap-[var(--spacing-1)] pe-[var(--spacing-3)]",
+						backInHeader || imageHeader ? "justify-between ps-[var(--spacing-3)]" : "justify-end",
 					)}
 				>
 					{backInHeader ? (
@@ -217,7 +218,16 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 							<ChevronLeft size={ICON_SIZE.lg} aria-hidden="true" />
 						</IconButton>
 					) : null}
-					<IconButton aria-label={side.labels.close} title={closeAll} size="sm" onClick={side.onCloseAll}>
+					{imageHeader ? <div ref={setTitleActions} data-side-title-actions className="flex min-w-0 flex-1" /> : null}
+					<IconButton
+						aria-label={side.labels.close}
+						title={imageHeader ? side.labels.close : closeAll}
+						size="sm"
+						onClick={() => {
+							if (imageHeader && side.active) side.onClose(side.active);
+							else side.onCloseAll();
+						}}
+					>
 						<X size={ICON_SIZE.md} aria-hidden="true" />
 					</IconButton>
 				</header>
