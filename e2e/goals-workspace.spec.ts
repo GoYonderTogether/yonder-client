@@ -91,6 +91,7 @@ test("desktop goal and schedule details fill the space beside the list", async (
 	await expect(details.getByText(goal.outcome, { exact: true })).toBeVisible();
 	await expect(list).toHaveAttribute("inert", "");
 	expect((await details.boundingBox())?.width).toBe(600);
+	await page.screenshot({ path: info.outputPath("goal-details-narrow.png"), animations: "disabled" });
 });
 
 test("a proposed goal waits in Bot status and confirms from there", async ({ page }) => {

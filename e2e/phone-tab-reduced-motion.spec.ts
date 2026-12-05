@@ -15,7 +15,9 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
 			});
 			await page.goto("/messages/main");
 			await expect(page.getByRole("log")).toBeVisible();
-			const tab = page.getByRole("button", { name: bot.displayName, exact: true });
+			const tab = page
+				.getByRole("navigation", { name: "主导航" })
+				.getByRole("button", { name: bot.displayName, exact: true });
 			await expect(tab).toHaveAttribute("aria-current", "page");
 			const scroller = page.locator("main [data-frame-scroll], main .overflow-y-auto").first();
 			const max = await scroller.evaluate((node) => {

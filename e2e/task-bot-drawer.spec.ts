@@ -43,7 +43,9 @@ test.describe("phone", () => {
 		const drawer = page.getByRole("dialog", { name: bot.displayName, exact: true });
 		const input = drawer.getByRole("textbox", { name: composerName });
 		const handle = drawer.getByRole("button", { name: "展开主 Bot 对话" });
-		const botTab = page.getByRole("button", { name: bot.displayName, exact: true });
+		const botTab = page
+			.getByRole("navigation", { name: "主导航" })
+			.getByRole("button", { name: bot.displayName, exact: true });
 		await openPreset(page);
 		await expect(page).toHaveURL(/\/tasks\/scheduled$/);
 		await expect(input).toHaveValue(goalPreset);

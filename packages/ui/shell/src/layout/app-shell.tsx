@@ -157,12 +157,12 @@ function AppShellBody({
 	const statusStartInset = wide && list && !foldedList && !listCollapsed ? listWidth : 0;
 	const statusWidth = pane.available - statusStartInset - (sideOpen && splitSide ? sideWidth : 0);
 	const statusInHeader = wide && !fillWorkspace && statusWidth >= FLOATING_STATUS_HEADER_MIN;
-	// A capsule above the composer reserves space for the newest message and jump-to-latest button.
 	const floatingLayer = useChromeSize("--floating-status-height", !statusInHeader, undefined, true);
 	const desktopSettingsOpen = desktop && meOpen && Boolean(me);
-	const railBlocked = desktopSettingsOpen || (sideCover && !titlebarInset);
-	const overDock =
-		!meOpen && !sideCover && (phone || (Boolean(composer) && (wide ? !listCollapsed : detailOpen || !list)));
+	const keepChatRail = sideCover && titlebarInset && tab.current === "messages";
+	const railBlocked = desktopSettingsOpen || (sideCover && !keepChatRail);
+	const panesClass = cn("flex min-h-0 min-w-0 flex-1", (fillWorkspace || keepChatRail) && "relative");
+	const overDock = !meOpen && !sideCover && (phone || (!!composer && (wide ? !listCollapsed : detailOpen || !list)));
 	const keyboard = useVisualViewport(container, phone);
 	const rootDock = phone && !meOpen && (mainBotOpen || (!covering && Boolean(list)));
 	const statusBottom = phone
@@ -294,7 +294,7 @@ function AppShellBody({
 						/>
 					</div>
 				) : null}
-				<div ref={pane.panes} className="relative flex min-h-0 min-w-0 flex-1">
+				<div ref={pane.panes} className={panesClass}>
 					<div className={fillWorkspace ? "contents" : "relative flex min-w-0 flex-1"}>
 						{list ? (
 							<aside
@@ -446,8 +446,8 @@ function AppShellBody({
 											},
 										}}
 										mode={mode}
-										keepRail={titlebarInset}
-										desktop={desktop && !singleChat && !(sideCover && titlebarInset && tab.current === "messages")}
+										keepRail={keepChatRail}
+										desktop={desktop && !singleChat && !keepChatRail}
 									/>
 								</div>
 							</div>
