@@ -20,6 +20,10 @@ export const membersMessagesZhCN = {
 		download: "下载 Yonder",
 	},
 	group: {
+		remark: "群备注",
+		remarkUnset: "未设置",
+		remarkHint: "仅自己可见。留空恢复群原名。",
+		remarkFailed: "群备注保存失败，请重试。",
 		botSettings: "Bot 设置",
 		myBots: "我的 Bot",
 		botHigh: "主动参与",

@@ -2,6 +2,7 @@ import { Input, Text, View } from "@tarojs/components";
 import Taro, { useDidShow, usePullDownRefresh } from "@tarojs/taro";
 import {
 	conversationBotOwner,
+	conversationDisplayTitle,
 	newestReadableMessage,
 	ownedBotFor,
 	visitAvatarOverlay,
@@ -73,7 +74,7 @@ export default function Conversations({ visitsOnly = false }: { visitsOnly?: boo
 		});
 	}, [load]);
 	const title = (item: Conversation) =>
-		(item.kind === "system" ? t("系统通知", "System notifications") : item.title) ||
+		(item.kind === "system" ? t("系统通知", "System notifications") : conversationDisplayTitle(item)) ||
 		(item.kind === "direct" ? chatPartner(item, me?.member.id)?.displayName : undefined) ||
 		item.members
 			.filter((member) => member.memberId !== me?.member.id && !isObserver(member))

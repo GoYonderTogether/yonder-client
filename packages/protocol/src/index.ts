@@ -43,8 +43,7 @@ export type {
 } from "./auth/auth.ts";
 export type { WechatWebAttempt, WechatWebStatus } from "./auth/wechat-web.ts";
 export type { BillingOrder, BillingProduct, BillingProvider, CheckoutOrder } from "./billing/billing.ts";
-export type { Brand, BrandId, BrandKind } from "./brands.ts";
-export { BRANDS } from "./brands.ts";
+export { BRANDS, type Brand, type BrandId, type BrandKind } from "./brands.ts";
 export type { BotStatusEntry, BotStatusHistory } from "./chat/bot-status.ts";
 export type {
 	ChannelAttempt,
@@ -91,6 +90,7 @@ export type {
 	UpdateGroupRequest,
 	VisitState,
 } from "./chat/chat.ts";
+export { GROUP_REMARK_MAX_LENGTH } from "./chat/chat.ts";
 export type { CompactConversationRequest, CompactConversationResponse } from "./chat/compaction.ts";
 export type { Goal, GoalAction, GoalChange, GoalProgress, GoalState, OnboardingStep } from "./chat/goals.ts";
 export type {

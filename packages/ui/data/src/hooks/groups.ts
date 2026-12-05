@@ -1,5 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { AddGroupMembersRequest, Conversation, GroupBotLevel, TransferGroupOwnerRequest } from "@yonder/protocol";
+import type {
+	AddGroupMembersRequest,
+	Conversation,
+	GroupBotLevel,
+	MeResponse,
+	TransferGroupOwnerRequest,
+} from "@yonder/protocol";
 import { keys } from "../query/keys.ts";
 import { useApi } from "../query/provider.tsx";
 import { removeConversation, writeConversation } from "../realtime/member-cache.ts";
@@ -20,6 +26,12 @@ export function useGroupActions(conversationId: string) {
 	const refetch = () => client.invalidateQueries({ queryKey: keys.conversations.list() });
 
 	return {
+		setRemark: useMutation({
+			mutationFn: (groupRemark: string | null) => api.setGroupRemark(conversationId, groupRemark),
+			onSuccess: ({ conversation }) => {
+				if (personId && client.getQueryData<MeResponse>(keys.me())?.member.id === personId) replace(conversation);
+			},
+		}),
 		rename: useMutation({
 			mutationFn: (title: string) => api.updateGroup(conversationId, { title }),
 			onSuccess: replace,

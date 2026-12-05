@@ -10,6 +10,7 @@ import { t, useLocale } from "../../lib/i18n";
 import { api, client, useSession } from "../../lib/runtime";
 import { ChatAvatar } from "../chat/avatar";
 import { AddMembers } from "./add-members";
+import { GroupRemark } from "./group-remark";
 import {
 	canAddMembers,
 	canLeave,
@@ -297,6 +298,9 @@ export default function Group() {
 							/>
 						))}
 					</View>
+				) : null}
+				{data && !closed && data.groupRemark !== undefined ? (
+					<GroupRemark conversationId={data.id} remark={data.groupRemark} onSaved={reload} />
 				) : null}
 				{data && !closed ? <ConversationMute conversationId={data.id} /> : null}
 				{data && ownLevelBots(data).length ? (
