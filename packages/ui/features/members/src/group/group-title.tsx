@@ -69,7 +69,7 @@ export function GroupTitle({ title, members, editable, saving, onRename, onDirty
 
 	if (!editing) {
 		return (
-			<ListGroup>
+			<ListGroup className="[&>ul]:bg-transparent">
 				<ListRow
 					leading={avatar}
 					title={title}

@@ -195,8 +195,12 @@ for (const width of [1440, 390]) {
 			expect(levels).toEqual([{ botMemberId: bot.id, level: "normal" }]);
 		});
 
-		test("a plain member switches only their own Bot, never someone else's", async ({ page }) => {
+		test("a plain member switches only their own Bot, never someone else's", async ({ page }, info) => {
 			const { levels } = await openGroupInfo(page, { me: lin, group: groupFor(lin) });
+			const titleRow = pane(page).getByText("周末旅行群", { exact: true });
+			await expect(titleRow.locator("xpath=ancestor::ul[1]")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+			if (width === 1440)
+				await pane(page).screenshot({ path: info.outputPath("group-info-title-no-fill.png"), animations: "disabled" });
 			// The owner's Bot sits in the group with an active level; the viewer still gets no switch for it.
 			await expect(ownSwitch(page, bot.displayName)).toHaveCount(0);
 			await expect(ownSwitch(page, linActive.displayName)).toHaveCount(1);
