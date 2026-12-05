@@ -2,8 +2,9 @@ import { conversationBotOwner } from "@yonder/chat-model";
 import { BotName } from "@yonder/feature-members";
 import type { Conversation, ConversationMember, Member } from "@yonder/protocol";
 import { Avatar, cn, IconButton } from "@yonder/ui-components";
+import { SidebarToggleButton } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { Ellipsis, PanelRight, SlidersHorizontal } from "lucide-react";
+import { Ellipsis, SlidersHorizontal } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -167,16 +168,7 @@ export function ConversationSettingsButton({
 				<IconButton size="sm" aria-label={t("app.more")} title={t("app.more")} onClick={toolbar.openMore}>
 					<Ellipsis size={ICON_SIZE.md} aria-hidden="true" />
 				</IconButton>
-				<IconButton
-					size="sm"
-					aria-label={sideLabel}
-					title={sideLabel}
-					aria-expanded={toolbar.sideOpen}
-					className="rounded-full aria-expanded:bg-[var(--color-bg-selected)]"
-					onClick={toolbar.toggleSide}
-				>
-					<PanelRight size={ICON_SIZE.md} aria-hidden="true" />
-				</IconButton>
+				<SidebarToggleButton side="right" label={sideLabel} expanded={toolbar.sideOpen} onClick={toolbar.toggleSide} />
 			</div>
 		);
 	}

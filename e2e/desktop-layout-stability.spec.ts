@@ -106,7 +106,7 @@ for (const rightOpen of [false, true]) {
 			await right.press("End");
 			await expect.poll(() => page.locator("[data-detail-dock]").evaluate(width)).toBeGreaterThan(400);
 		}
-		await drag(-14);
+		await drag(-144);
 		// The left column is gone before mouseup, rather than snapping back from under the mouse.
 		await expect(list).toBeHidden();
 		await expect(back).toBeVisible();

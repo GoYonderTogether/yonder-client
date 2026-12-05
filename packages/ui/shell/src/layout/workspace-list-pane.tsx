@@ -1,8 +1,8 @@
-import { cn, IconButton } from "@yonder/ui-components";
-import { ChevronLeft, PanelLeft } from "lucide-react";
+import { cn } from "@yonder/ui-components";
 import { type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
 import { LIST_PANE_COLLAPSE_AT, LIST_PANE_MIN } from "../responsive/layout-mode.ts";
 import { PaneSplitter } from "./pane-splitter.tsx";
+import { SidebarToggleButton } from "./sidebar-toggle-button.tsx";
 
 export function WorkspaceListPane({
 	children,
@@ -71,20 +71,14 @@ export function RestoreWorkspaceList({
 	back?: boolean;
 }) {
 	return (
-		<IconButton
+		<SidebarToggleButton
 			data-restore-workspace-list
-			aria-label={label}
-			title={label}
-			aria-expanded={false}
-			size="sm"
+			side="left"
+			label={label}
+			expanded={false}
+			back={back}
 			onClick={onRestore}
-		>
-			{back ? (
-				<ChevronLeft size={24} strokeWidth={1.8} aria-hidden="true" />
-			) : (
-				<PanelLeft size={20} aria-hidden="true" />
-			)}
-		</IconButton>
+		/>
 	);
 }
 

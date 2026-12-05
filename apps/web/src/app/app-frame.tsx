@@ -269,6 +269,7 @@ export function AppFrame() {
 				contactScreens,
 				contactConversation,
 				onOpenChat: () => setChatOpen((previous) => previous + 1),
+				onOpenMeetings: primaryRecordingTarget ? () => recordingSurface.start(primaryRecordingTarget) : undefined,
 				onOpenMember: openMember,
 				onOpenHandle: openHandle,
 				botSettings,

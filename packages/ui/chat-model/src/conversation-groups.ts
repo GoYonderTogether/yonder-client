@@ -71,7 +71,8 @@ export function peopleRows(items: readonly Conversation[] | undefined, ctx: Conv
 	const shown = rows.filter((row) => row.kind !== "person" || spoken(row.chat) || (row.pair && spoken(row.pair)));
 	const latest = (row: PeopleRow) =>
 		row.pair && recency(row.pair) > recency(row.chat) ? recency(row.pair) : recency(row.chat);
-	return shown.sort((a, b) => Number(b.chat.pinned) - Number(a.chat.pinned) || latest(b).localeCompare(latest(a)));
+	const pinned = (row: PeopleRow) => Number(row.chat.pinned || Boolean(row.pair?.pinned));
+	return shown.sort((a, b) => pinned(b) - pinned(a) || latest(b).localeCompare(latest(a)));
 }
 
 /** The person's chat and Bot chat that sit together in one row, for the person-or-Bot switch. */

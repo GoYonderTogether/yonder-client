@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { LIST_PANE_COLLAPSE_AT } from "../responsive/layout-mode.ts";
 import { PaneSplitter } from "./pane-splitter.tsx";
 
 beforeEach(() => {
@@ -29,7 +30,7 @@ function Split({ onDrag = noop, collapse }: { onDrag?: (active: boolean) => void
 			max={1000}
 			onResize={resize}
 			onDragChange={onDrag}
-			collapse={collapse ? { at: 248, run: collapse } : undefined}
+			collapse={collapse ? { at: LIST_PANE_COLLAPSE_AT, run: collapse } : undefined}
 			onReset={() => resize(500)}
 		/>
 	);
@@ -95,10 +96,10 @@ test("a foldable list preserves its visible width on capture loss and folds befo
 	fireEvent.lostPointerCapture(axis);
 	expect(axis).toHaveAttribute("aria-valuenow", "282");
 	fireEvent.pointerDown(axis, { button: 0, clientX: 282 });
-	fireEvent.pointerMove(axis, { clientX: 249 });
+	fireEvent.pointerMove(axis, { clientX: 117 });
 	expect(axis).toHaveAttribute("aria-valuenow", "260");
 	expect(fold).not.toHaveBeenCalled();
-	fireEvent.pointerMove(axis, { clientX: 248 });
+	fireEvent.pointerMove(axis, { clientX: 116 });
 	expect(fold).toHaveBeenCalledTimes(1);
 	fireEvent.pointerUp(axis);
 	expect(fold).toHaveBeenCalledTimes(1);

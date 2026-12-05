@@ -34,6 +34,7 @@ export function PeopleList({
 	acceptImageDrop,
 	onOpen,
 	onCreated,
+	onOpenMeetings,
 	contacts,
 }: {
 	segment: PeopleSegment;
@@ -43,6 +44,7 @@ export function PeopleList({
 	onOpen: (id: string, drop?: EntryDrop) => void;
 	/** A conversation made from the 「+」 menu: a group or a new Bot. */
 	onCreated: (id: string) => void;
+	onOpenMeetings?: (() => void) | undefined;
 	/** The contacts segment's content. */
 	contacts: ReactNode;
 }) {
@@ -50,7 +52,7 @@ export function PeopleList({
 	return (
 		<ListFrame
 			fullWidthOnPhone={segment === "chats"}
-			action={<ChatActions onOpen={onCreated} />}
+			action={<ChatActions onOpen={onCreated} {...(onOpenMeetings ? { onOpenMeetings } : {})} />}
 			afterTopBar={
 				<Segmented
 					size="page"

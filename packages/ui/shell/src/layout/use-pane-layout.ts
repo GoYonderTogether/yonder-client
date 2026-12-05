@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { LIST_PANE_DEFAULT, LIST_PANE_MIN } from "../responsive/layout-mode.ts";
+import { LIST_PANE_DEFAULT, LIST_PANE_MAX, LIST_PANE_MIN } from "../responsive/layout-mode.ts";
 
 /** Measure the space shared by the two panes, excluding the navigation rail. */
 export function usePaneLayout(desktop: boolean) {
@@ -71,7 +71,13 @@ export function fitPanes({
 	const listCollapsed = !desktop && wide && pane.collapsed && !(inlineSide && sideOpen);
 	const listLimit =
 		desktop && wide
-			? Math.max(LIST_PANE_MIN, pane.available - workspaceMin - (splitSide && sideOpen && !foldedList ? sideWidth : 0))
+			? Math.min(
+					LIST_PANE_MAX,
+					Math.max(
+						LIST_PANE_MIN,
+						pane.available - workspaceMin - (splitSide && sideOpen && !foldedList ? sideWidth : 0),
+					),
+				)
 			: fillWorkspace
 				? pane.available - workspaceMin
 				: pane.available;

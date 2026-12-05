@@ -20,6 +20,7 @@ export function peopleScreens(ctx: FrameScreenContext): FrameScreens {
 				ctx.onOpenChat();
 				ctx.tabs.go(`${PEOPLE_PATH}/${encodeURIComponent(id)}`);
 			}}
+			onOpenMeetings={ctx.onOpenMeetings}
 			onCreated={(id) => ctx.tabs.go(`/messages/${encodeURIComponent(id)}`)}
 			contacts={contacts?.list}
 		/>
@@ -28,6 +29,7 @@ export function peopleScreens(ctx: FrameScreenContext): FrameScreens {
 		disconnected: ctx.disconnected,
 		contacts: ctx.contacts,
 		readActive: !ctx.meOpen && !ctx.sideCover && !ctx.preset.drawerOpen,
+		onOpenMeeting: (id: string) => navigation.open(`/tasks/${encodeURIComponent(id)}`),
 		onOpenMember: ctx.onOpenMember,
 		botSettings: ctx.botSettings,
 		onMention: ctx.onMention,

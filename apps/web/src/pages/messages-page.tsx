@@ -292,7 +292,7 @@ export function ConversationPage({
 						title
 					)
 				}
-				titleAlign={agent && !item && !header?.title ? "center" : "start"}
+				titleAlign={agent && !item && !header?.title && !leading ? "center" : "start"}
 				afterTopBar={afterTopBar}
 				action={
 					item ? (

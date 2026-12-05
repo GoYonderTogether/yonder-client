@@ -13,9 +13,9 @@ export function layoutMode(width: number, desktop = false, splitWidth = WIDE_MIN
 
 /** The list column's width bounds; it can be dragged between them. */
 export const LIST_PANE_MIN = 260;
-/** The raw divider target must go beyond the list minimum to enter single-page chat. */
-export const LIST_PANE_COLLAPSE_AT = LIST_PANE_MIN - 12;
-export const LIST_PANE_MAX = 420;
+/** The pointer must travel 55% of the minimum width past the hard stop to fold the list. */
+export const LIST_PANE_COLLAPSE_AT = LIST_PANE_MIN * (1 - 0.55);
+export const LIST_PANE_MAX = 560;
 export const LIST_PANE_DEFAULT = 320;
 
 export function clampListPane(width: number): number {

@@ -1,6 +1,6 @@
 import { cn, IconButton } from "@yonder/ui-components";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { ChevronDown, ChevronLeft, PanelRight, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, X } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
@@ -9,6 +9,7 @@ import { GesturePanel } from "../navigation/gesture-panel.tsx";
 import type { LayoutMode } from "../responsive/layout-mode.ts";
 import { workspaceCardSurface } from "./frames.tsx";
 import { ShellProvider } from "./shell-context.tsx";
+import { SidebarToggleButton } from "./sidebar-toggle-button.tsx";
 import { TopBar } from "./top-bar.tsx";
 import { useChromeSize } from "./use-chrome-size.ts";
 
@@ -219,6 +220,7 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 						</IconButton>
 					) : null}
 					{imageHeader ? <div ref={setTitleActions} data-side-title-actions className="flex min-w-0 flex-1" /> : null}
+					<SidebarToggleButton side="right" label={side.labels.collapse} expanded onClick={side.onCollapse} />
 					<IconButton
 						aria-label={side.labels.close}
 						title={imageHeader ? side.labels.close : closeAll}
@@ -347,14 +349,7 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 						className="flex shrink-0 items-center gap-[var(--spacing-1)] empty:hidden"
 					/>
 					<div className="flex shrink-0 items-center gap-[var(--spacing-1)]">
-						<IconButton
-							aria-label={side.labels.collapse}
-							title={side.labels.collapse}
-							size="sm"
-							onClick={side.onCollapse}
-						>
-							<PanelRight size={ICON_SIZE.sm} aria-hidden="true" />
-						</IconButton>
+						<SidebarToggleButton side="right" label={side.labels.collapse} expanded onClick={side.onCollapse} />
 						<span
 							aria-hidden="true"
 							className="mx-[var(--spacing-1)] h-[var(--spacing-4)] w-px bg-[var(--color-border-default)]"

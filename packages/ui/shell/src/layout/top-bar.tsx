@@ -45,7 +45,7 @@ export function TopBar({
 				>
 					{left}
 					{start && title ? (
-						<div data-tauri-drag-region className={titleStyle}>
+						<div data-tauri-drag-region className={cn(titleStyle, "flex-1 overflow-hidden")}>
 							{title}
 						</div>
 					) : null}

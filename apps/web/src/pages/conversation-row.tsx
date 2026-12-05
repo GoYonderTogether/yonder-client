@@ -125,8 +125,8 @@ export function ConversationEntry({
 					</span>
 				) : undefined
 			}
-			pinned={conversation.pinned}
-			aria-description={conversation.pinned ? t("messages.pinned") : undefined}
+			pinned={conversation.pinned || Boolean(pair?.pinned)}
+			aria-description={conversation.pinned || pair?.pinned ? t("messages.pinned") : undefined}
 			selected={selected}
 			onClick={onOpen}
 			data-image-drag-over={Boolean(onDropImages && dragOver) || undefined}

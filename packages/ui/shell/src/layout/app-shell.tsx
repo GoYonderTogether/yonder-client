@@ -21,6 +21,7 @@ import { Rail } from "./rail.tsx";
 import { ShellProvider } from "./shell-context.tsx";
 import type { SideStack } from "./side-layers.tsx";
 import { SideRevealButton } from "./side-reveal-button.tsx";
+import { SidebarToggleButton } from "./sidebar-toggle-button.tsx";
 import type { TabUnreadMap } from "./tab-unread.ts";
 import { TOP_BAR_ICON } from "./top-bar.tsx";
 import { useChromeSize } from "./use-chrome-size.ts";
@@ -250,7 +251,15 @@ function AppShellBody({
 	const listChrome = {
 		mode,
 		desktop,
-		left: phone ? (dockTab ? sidebarButton : backButton) : null,
+		left: phone ? (
+			dockTab ? (
+				sidebarButton
+			) : (
+				backButton
+			)
+		) : canFold && !manualFolded && !foldedList ? (
+			<SidebarToggleButton side="left" label={labels.hideList} expanded onClick={foldWorkspaceList} />
+		) : null,
 		detailAction: !meOpen && revealOnList ? revealSide : null,
 		meOpen: false,
 		scroll: { key: tab.current, positions: scrollPositions },
@@ -315,7 +324,7 @@ function AppShellBody({
 								blocked={meOpen || covering || sideCover}
 								hidden={manualFolded || foldedList || (desktop && covering)}
 								mobileRoot={rootDock && !mainBotOpen}
-								wide={wide}
+								wide={wide && desktop}
 								fillWidth={!wide || listCollapsed}
 								width={listWidth}
 								limit={listLimit}
@@ -451,6 +460,7 @@ function AppShellBody({
 						<MeLayers
 							key="me"
 							me={me}
+							listLabels={labels}
 							mode={windowMode}
 							desktop={desktop}
 							titlebarInset={titlebarInset}

@@ -1,7 +1,7 @@
 import { cn, IconButton } from "@yonder/ui-components";
 import { X } from "lucide-react";
 import { AnimatePresence, useIsPresent } from "motion/react";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { GesturePanel } from "../navigation/gesture-panel.tsx";
 import { useDismiss } from "../navigation/use-dismiss.ts";
 import { OverlayBackdrop } from "../overlay/overlay-backdrop.tsx";
@@ -9,9 +9,11 @@ import type { LayoutMode } from "../responsive/layout-mode.ts";
 import type { MeStack } from "./app-shell.tsx";
 import { workspaceCardInset, workspaceCardSurface } from "./frames.tsx";
 import { ShellProvider } from "./shell-context.tsx";
+import { SidebarToggleButton } from "./sidebar-toggle-button.tsx";
 
 export function MeLayers({
 	me,
+	listLabels,
 	mode,
 	desktop,
 	titlebarInset,
@@ -25,6 +27,7 @@ export function MeLayers({
 	detailAction,
 }: {
 	me: MeStack;
+	listLabels: { showList: string; hideList: string };
 	mode: LayoutMode;
 	desktop: boolean;
 	titlebarInset: boolean;
@@ -42,6 +45,9 @@ export function MeLayers({
 	const docked = floating && sideWidth > 0;
 	const settingsMode = desktop && !wide ? "mobile" : mode;
 	const hasPage = me.pages.length > 0;
+	const [listFolded, setListFolded] = useState(false);
+	const canFoldList = floating && hasPage;
+	const showList = !canFoldList || !listFolded;
 	const present = useIsPresent();
 	const entering = useRef(true);
 	useEffect(() => {
@@ -76,8 +82,11 @@ export function MeLayers({
 					inert={!wide && hasPage}
 					aria-hidden={(!wide && hasPage) || undefined}
 					data-surface="chrome"
+					data-settings-sidebar
+					hidden={!showList}
 					className={cn(
-						"yonder-chrome flex min-h-0 shrink-0 flex-col",
+						"yonder-chrome min-h-0 shrink-0 flex-col",
+						showList ? "flex" : "hidden",
 						docked
 							? "w-[min(var(--list-pane-default,320px),40%)]"
 							: wide
@@ -93,9 +102,19 @@ export function MeLayers({
 							// trailing edge and nothing at the leading one. The back arrow belongs to the pages pushed on it.
 							left:
 								(wide && !desktop) || settingsMode === "mobile" ? null : (
-									<IconButton aria-label={me.closeLabel} size="sm" onClick={me.onClose}>
-										<X size={20} aria-hidden="true" />
-									</IconButton>
+									<>
+										<IconButton aria-label={me.closeLabel} size="sm" onClick={me.onClose}>
+											<X size={20} aria-hidden="true" />
+										</IconButton>
+										{canFoldList ? (
+											<SidebarToggleButton
+												side="left"
+												label={listLabels.hideList}
+												expanded
+												onClick={() => setListFolded(true)}
+											/>
+										) : null}
+									</>
 								),
 							right:
 								settingsMode === "mobile" ? (
@@ -142,7 +161,19 @@ export function MeLayers({
 									value={{
 										mode: settingsMode,
 										desktop,
-										left: wide && index === 0 ? null : backButton,
+										left: (
+											<>
+												{wide && index === 0 ? null : backButton}
+												{!showList ? (
+													<SidebarToggleButton
+														side="left"
+														label={listLabels.showList}
+														expanded={false}
+														onClick={() => setListFolded(false)}
+													/>
+												) : null}
+											</>
+										),
 										detailAction: index === me.pages.length - 1 ? detailAction : null,
 										meOpen: true,
 									}}

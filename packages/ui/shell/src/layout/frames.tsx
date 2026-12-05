@@ -138,25 +138,28 @@ export function PageFrame({
 					className="shrink-0"
 				>
 					{floatingHeader ? (
-						<>
+						<div data-floating-frame-controls className="flex items-start justify-between gap-[var(--spacing-2)]">
 							{left || leading ? (
-								<div data-floating-frame-leading className="flex items-center gap-[var(--spacing-2)]">
+								<div data-floating-frame-leading className="flex min-w-0 items-center gap-[var(--spacing-2)]">
 									{left}
 									{leading}
 								</div>
 							) : null}
 							{action || detailAction ? (
-								<div data-floating-frame-trailing className="flex items-center gap-[var(--spacing-2)]">
+								<div data-floating-frame-trailing className="ms-auto flex shrink-0 items-center gap-[var(--spacing-2)]">
 									{action}
 									{detailAction}
 								</div>
 							) : null}
-						</>
+						</div>
 					) : (
 						<TopBar
 							left={
 								leading ? (
-									<div className="flex items-center gap-[var(--spacing-2)]">
+									<div
+										data-frame-leading
+										className="flex w-full min-w-0 items-center gap-[var(--spacing-2)] [&>button]:shrink-0"
+									>
 										{left}
 										{leading}
 									</div>

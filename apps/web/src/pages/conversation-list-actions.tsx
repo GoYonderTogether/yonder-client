@@ -14,8 +14,7 @@ export interface EntryDrop {
 
 /**
  * Rows for the People and visits lists: pin, read state and delete, and the confirmation they share,
- * so a pending mutation disables every row's menu together. A person's chat and their Bot's chat in
- * one row are read and deleted together.
+ * so a pending mutation disables every row's menu together. A merged row still addresses each chat separately.
  */
 export function useConversationEntries({
 	current,
@@ -32,7 +31,7 @@ export function useConversationEntries({
 	const person = usePerson();
 	const bot = useBot();
 	const { pin, remove, markRead, markUnread } = useConversationListActions();
-	const [deleting, setDeleting] = useState<{ ids: string[]; title: string } | null>(null);
+	const [deleting, setDeleting] = useState<{ id: string; title: string } | null>(null);
 	const [removing, setRemoving] = useState(false);
 	const [removeFailed, setRemoveFailed] = useState(false);
 	const busy = pin.isPending || remove.isPending || markRead.isPending || markUnread.isPending || removing;
@@ -41,7 +40,43 @@ export function useConversationEntries({
 
 	const entry = (conversation: Conversation, pair?: Conversation, ownerOfBot = false) => {
 		const halves = pair ? [conversation, pair] : [conversation];
-		const unread = halves.some((half) => half.unreadCount > 0);
+		const actions = halves.flatMap((half) => {
+			const name = half.kind === "system" ? t("friendRequests.notifications") : conversationTitle(half, person?.id);
+			const title = half === pair ? t("people.botCaption", { name }) : name;
+			const label = (action: string) => (pair ? `${action} · ${title}` : action);
+			return [
+				{
+					label: label(t(half.pinned ? "messages.unpin" : "messages.pin")),
+					icon: half.pinned ? <PinOff /> : <Pin />,
+					onSelect: () => pin.mutate({ id: half.id, pinned: !half.pinned }),
+					disabled: busy,
+				},
+				half.unreadCount > 0
+					? {
+							label: label(t("messages.markRead")),
+							icon: <MailOpen />,
+							onSelect: () => markRead.mutate(half.id),
+							disabled: busy,
+						}
+					: {
+							label: label(t("messages.markUnread")),
+							icon: <Mail />,
+							onSelect: () => markUnread.mutate(half.id),
+							disabled: busy || !half.lastMessage,
+						},
+				{
+					label: label(t("messages.delete")),
+					icon: <Trash2 />,
+					tone: "danger" as const,
+					onSelect: () => {
+						remove.reset();
+						setRemoveFailed(false);
+						setDeleting({ id: half.id, title });
+					},
+					disabled: busy,
+				},
+			];
+		});
 		return (
 			<ConversationEntry
 				key={conversation.id}
@@ -54,45 +89,7 @@ export function useConversationEntries({
 				contacts={contacts}
 				locale={i18n.resolvedLanguage ?? i18n.language}
 				t={t}
-				actions={[
-					{
-						label: t(conversation.pinned ? "messages.unpin" : "messages.pin"),
-						icon: conversation.pinned ? <PinOff /> : <Pin />,
-						onSelect: () => pin.mutate({ id: conversation.id, pinned: !conversation.pinned }),
-						disabled: busy,
-					},
-					unread
-						? {
-								label: t("messages.markRead"),
-								icon: <MailOpen />,
-								onSelect: () => {
-									for (const half of halves) if (half.unreadCount > 0) markRead.mutate(half.id);
-								},
-								disabled: busy,
-							}
-						: {
-								label: t("messages.markUnread"),
-								icon: <Mail />,
-								onSelect: () => markUnread.mutate(conversation.id),
-								// Nothing to step back from in a chat without messages.
-								disabled: busy || !conversation.lastMessage,
-							},
-					{
-						label: t("messages.delete"),
-						icon: <Trash2 />,
-						tone: "danger",
-						onSelect: () => {
-							remove.reset();
-							setRemoveFailed(false);
-							const title =
-								conversation.kind === "system"
-									? t("friendRequests.notifications")
-									: conversationTitle(conversation, person?.id);
-							setDeleting({ ids: halves.map((half) => half.id), title });
-						},
-						disabled: busy,
-					},
-				]}
+				actions={actions}
 				onOpen={() => open(conversation)}
 				onDropImages={
 					acceptImageDrop &&
@@ -106,11 +103,11 @@ export function useConversationEntries({
 		);
 	};
 
-	async function confirmDelete(ids: string[]) {
+	async function confirmDelete(id: string) {
 		setRemoving(true);
 		setRemoveFailed(false);
 		try {
-			for (const id of ids) await remove.mutateAsync(id);
+			await remove.mutateAsync(id);
 			setDeleting(null);
 		} catch {
 			setRemoveFailed(true);
@@ -147,7 +144,7 @@ export function useConversationEntries({
 			onCancel={() => {
 				if (!removing) setDeleting(null);
 			}}
-			onConfirm={() => void confirmDelete(deleting.ids)}
+			onConfirm={() => void confirmDelete(deleting.id)}
 		/>
 	) : null;
 	return { entry, notices, dialog };

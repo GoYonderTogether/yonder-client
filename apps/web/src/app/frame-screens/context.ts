@@ -36,6 +36,7 @@ export interface FrameScreenContext {
 	contactScreens: ReturnType<typeof useContactScreens>;
 	contactConversation: Conversation | undefined;
 	onOpenChat: () => void;
+	onOpenMeetings?: (() => void) | undefined;
 	onOpenMember: (memberId: string) => void;
 	onOpenHandle: (handle: string, title?: string) => void;
 	botSettings: ConversationBotSettings | undefined;

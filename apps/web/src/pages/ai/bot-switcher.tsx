@@ -31,6 +31,7 @@ export function BotSwitcher({
 	const { ctx, main, own, visits } = useConversationGroups();
 	const peerOf = (conversation: Conversation) => conversationPeer(conversation, person?.id);
 	const shown = peerOf(current && !visitsOpen ? current : (main ?? current ?? own[0] ?? ({ members: [] } as never)));
+	const botLabel = visitsOpen ? t("visits.incoming") : (shown?.displayName ?? t("nav.ai"));
 	const visitUnread = visits.reduce((sum, visit) => sum + visit.unreadCount, 0);
 	const unread =
 		own.reduce((sum, conversation) => sum + (conversation === current ? 0 : conversation.unreadCount), 0) +
@@ -76,13 +77,16 @@ export function BotSwitcher({
 			align="start"
 			wide
 			surface="solid"
+			className="min-w-0"
 			surfaceClassName="pointer-events-auto max-h-[min(60dvh,24rem)] overflow-y-auto overscroll-contain"
 			trigger={(props) => (
 				<button
 					{...props}
 					type="button"
+					aria-label={botLabel}
+					title={botLabel}
 					data-bot-switcher
-					className="flex h-[var(--control-md)] max-w-[var(--width-menu)] cursor-pointer items-center gap-[var(--spacing-2)] rounded-[var(--radius-full)] ps-[var(--spacing-1)] pe-[var(--spacing-3)] text-body font-medium text-[var(--color-text-primary)]  focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+					className="flex h-[var(--control-md)] min-w-0 max-w-[var(--width-menu)] cursor-pointer items-center gap-[var(--spacing-2)] rounded-[var(--radius-full)] ps-[var(--spacing-1)] pe-[var(--spacing-3)] text-body font-medium text-[var(--color-text-primary)]  focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
 				>
 					{visitsOpen ? (
 						<Inbox size={ICON_SIZE.md} aria-hidden="true" className="icon-scaled mx-[var(--spacing-1)] shrink-0" />
@@ -93,11 +97,17 @@ export function BotSwitcher({
 							color={shown?.avatarColor}
 							kind="bot"
 							size={28}
+							className="shrink-0"
 						/>
 					)}
-					<span className="truncate">{visitsOpen ? t("visits.incoming") : (shown?.displayName ?? t("nav.ai"))}</span>
-					<UnreadBadge count={unread} dot />
+					<span data-bot-switcher-label className="min-w-0 truncate">
+						{visitsOpen ? t("visits.incoming") : (shown?.displayName ?? t("nav.ai"))}
+					</span>
+					<span data-bot-switcher-badge className="contents">
+						<UnreadBadge count={unread} dot />
+					</span>
 					<ChevronDown
+						data-bot-switcher-chevron
 						size={ICON_SIZE.sm}
 						aria-hidden="true"
 						className="icon-scaled shrink-0 text-[var(--color-text-tertiary)]"

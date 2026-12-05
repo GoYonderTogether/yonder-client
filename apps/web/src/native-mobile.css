@@ -36,6 +36,7 @@ html[data-native-mobile="true"] :is([data-frame-header], [data-native-legal-head
 }
 
 [data-floating-frame-header] {
+	container: floating-chat-header / inline-size;
 	--floating-frame-safe-top: var(--safe-area-top, env(safe-area-inset-top, 0px));
 	--floating-frame-top: max(var(--floating-frame-safe-top), var(--spacing-1));
 	--floating-frame-blur: var(--material-regular-blur);
@@ -65,17 +66,28 @@ html[data-native-mobile="true"] [data-floating-frame-header]::before {
 	mask-image: linear-gradient(var(--color-mask-solid) 50%, transparent);
 }
 
-:is([data-floating-frame-leading], [data-floating-frame-trailing]) {
+[data-floating-frame-controls] {
 	position: absolute;
 	top: var(--floating-frame-top);
+	inset-inline: var(--spacing-3);
 }
 
-[data-floating-frame-leading] {
-	inset-inline-start: var(--spacing-3);
+[data-floating-frame-leading] > button {
+	flex-shrink: 0;
 }
 
-[data-floating-frame-trailing] {
-	inset-inline-end: var(--spacing-3);
+[data-floating-frame-leading]:has([data-bot-switcher]) {
+	max-inline-size: calc(50% - var(--control-lg) - var(--spacing-3));
+}
+
+@container floating-chat-header (max-width: 920px) {
+	[data-floating-frame-leading]:has([data-bot-switcher]) {
+		max-inline-size: none;
+	}
+
+	[data-floating-frame-controls]:has([data-bot-switcher]) + [data-chat-agent-title] {
+		padding-block-start: calc(var(--control-md) + var(--spacing-1));
+	}
 }
 
 [data-floating-frame-header] button:not([data-chat-agent-identity]),
@@ -92,6 +104,24 @@ html[data-native-mobile="true"] [data-floating-frame-header]::before {
 /* The Bot switcher floats over the transcript. Its text must never share the bubble's background. */
 [data-bot-switcher] {
 	background-color: var(--color-bg-base);
+}
+
+[data-frame-leading]:has([data-bot-switcher]) {
+	container: bot-switcher-leading / inline-size;
+	min-inline-size: min(100%, calc(var(--control-md) + var(--hit-target) + var(--spacing-2)));
+	max-inline-size: 68%;
+}
+
+@container bot-switcher-leading (max-width: 160px) {
+	[data-bot-switcher] {
+		inline-size: var(--hit-target);
+		justify-content: center;
+		padding-inline: 0;
+	}
+
+	[data-bot-switcher] :is([data-bot-switcher-label], [data-bot-switcher-chevron], [data-bot-switcher-badge]) {
+		display: none;
+	}
 }
 
 [data-bot-switcher]:is(:hover, [aria-expanded="true"]) {

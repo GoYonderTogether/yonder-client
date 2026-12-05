@@ -72,7 +72,7 @@ export function PaneSplitter({
 		const requested = current.width + direction * (event.clientX - current.x);
 		// A bound limits the pointer's position; no animation is queued to move it after release.
 		onResize(clamp(requested, min, max));
-		if (collapse && requested <= collapse.at) {
+		if (collapse && requested < collapse.at) {
 			finish(false);
 			collapse.run();
 		}

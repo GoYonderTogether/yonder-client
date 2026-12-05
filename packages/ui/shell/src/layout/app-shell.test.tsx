@@ -127,7 +127,7 @@ test("the detail instance and its focus survive a mobile-to-desktop resize", () 
 	}
 });
 
-test("drag shields the right pane, collapses past 82%, and can restore without remounting", () => {
+test("desktop clipping, folding past 55%, and restoring preserve the live draft", () => {
 	vi.stubGlobal("PointerEvent", MouseEvent);
 	vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
 	Object.defineProperty(HTMLElement.prototype, "setPointerCapture", { configurable: true, value: vi.fn() });
@@ -157,8 +157,13 @@ test("drag shields the right pane, collapses past 82%, and can restore without r
 			meOpen={false}
 			onBack={onBack}
 			backLabel="Back"
-			list={<span>list</span>}
-			content={<DraftDetail />}
+			desktop
+			list={<ListFrame title="People">list</ListFrame>}
+			content={
+				<PageFrame>
+					<DraftDetail />
+				</PageFrame>
+			}
 			detailOpen
 			composer={null}
 			titlebarInset={false}
@@ -168,29 +173,28 @@ test("drag shields the right pane, collapses past 82%, and can restore without r
 		/>,
 	);
 	const input = screen.getByRole("textbox", { name: "Draft" });
-	const detail = input.closest("[data-page-layer=detail]");
+	const list = container.querySelector('[data-work-views-area="list"]');
 	const splitter = screen.getByRole("separator");
-	fireEvent.pointerDown(splitter, { button: 0, clientX: 320 });
+	fireEvent.change(input, { target: { value: "draft" } });
+	fireEvent.pointerDown(splitter, { button: 0, clientX: 400 });
 	expect(container.querySelector("[data-pane-drag-shield]")).not.toBeNull();
-	fireEvent.pointerMove(splitter, { clientX: 1049 });
-	expect(detail).not.toHaveClass("hidden");
-	expect(detail).not.toHaveAttribute("aria-hidden", "true");
-	fireEvent.pointerMove(splitter, { clientX: 1050 });
-	expect(detail).toHaveClass("hidden");
-	expect(detail).toHaveAttribute("aria-hidden", "true");
-	expect(detail).toHaveAttribute("inert");
-	fireEvent.keyDown(window, { key: "Escape" });
-	expect(detail).not.toHaveClass("hidden");
-	expect(detail).not.toHaveAttribute("aria-hidden", "true");
-	expect(onBack).not.toHaveBeenCalled();
+	fireEvent.pointerMove(splitter, { clientX: 257 });
+	expect(list).not.toHaveClass("hidden");
+	expect(splitter).toHaveAttribute("aria-valuenow", "260");
+	fireEvent.pointerMove(splitter, { clientX: 256 });
+	expect(list).toHaveClass("hidden");
 	expect(container.querySelector("[data-pane-drag-shield]")).toBeNull();
-	fireEvent.keyDown(splitter, { key: "End" });
-	expect(detail).toHaveClass("hidden");
-	expect(detail).toHaveAttribute("aria-hidden", "true");
-	expect(detail).toHaveAttribute("inert");
-	fireEvent.doubleClick(splitter);
-	expect(splitter).toHaveAttribute("aria-valuenow", "640");
+	fireEvent.click(screen.getByRole("button", { name: "Back" }));
+	expect(list).not.toHaveClass("hidden");
+	expect(onBack).not.toHaveBeenCalled();
 	expect(screen.getByRole("textbox", { name: "Draft" })).toBe(input);
+	expect(input).toHaveValue("draft");
+	fireEvent.keyDown(screen.getByRole("separator"), { key: "End" });
+	expect(screen.getByRole("separator")).toHaveAttribute("aria-valuenow", "560");
+	fireEvent.click(screen.getByRole("button", { name: "Hide list" }));
+	expect(list).toHaveClass("hidden");
+	fireEvent.click(screen.getByRole("button", { name: "Back" }));
+	expect(screen.getByRole("separator")).toHaveAttribute("aria-valuenow", "560");
 });
 
 test("the floating status container is the one measured into --floating-status-height", () => {
