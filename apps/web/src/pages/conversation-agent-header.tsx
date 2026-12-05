@@ -129,6 +129,7 @@ export function ConversationSettingsButton({
 	const collapsedTabCount = botSettings?.collapsedTabCount;
 	return (
 		<IconButton
+			size="sm"
 			aria-label={label}
 			aria-expanded={botSettings?.expanded}
 			aria-haspopup={botSettings ? undefined : "dialog"}

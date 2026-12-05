@@ -4,6 +4,7 @@ import { AnimatePresence } from "motion/react";
 import type { ReactNode } from "react";
 import { GesturePanel } from "../navigation/gesture-panel.tsx";
 import { OverlayBackdrop } from "../overlay/overlay-backdrop.tsx";
+import { TOP_BAR_ICON } from "./top-bar.tsx";
 
 export interface PhoneSidebarProps {
 	open: boolean;
@@ -25,7 +26,7 @@ export function PhoneSidebarButton({
 }) {
 	return (
 		<IconButton aria-label={label} aria-expanded={expanded} aria-haspopup="dialog" size="sm" onClick={onOpen}>
-			<PanelLeft size={22} strokeWidth={1.8} aria-hidden="true" />
+			<PanelLeft {...TOP_BAR_ICON} aria-hidden="true" />
 		</IconButton>
 	);
 }
@@ -36,7 +37,7 @@ export function PhoneSidebar({ open, onOpenChange, label, content }: PhoneSideba
 	return (
 		<AnimatePresence>
 			{open ? (
-				<div key="phone-sidebar" data-phone-sidebar className="absolute inset-0 z-40">
+				<div key="phone-sidebar" data-phone-sidebar className="absolute inset-0 z-[var(--z-overlay)]">
 					<OverlayBackdrop onClose={close} />
 					<GesturePanel
 						open
@@ -46,12 +47,26 @@ export function PhoneSidebar({ open, onOpenChange, label, content }: PhoneSideba
 						label={label}
 						priority={20}
 						onBack={close}
-						className="absolute inset-y-0 start-0 flex w-[85%] max-w-[22rem] flex-col bg-[var(--color-bg-base)] pt-[var(--safe-area-top,env(safe-area-inset-top))]"
+						className="absolute inset-y-0 start-0 flex w-[var(--width-sidebar)] flex-col bg-[var(--color-bg-base)] pt-[var(--safe-area-top,env(safe-area-inset-top))]"
 					>
 						{content}
 					</GesturePanel>
 				</div>
 			) : null}
 		</AnimatePresence>
+	);
+}
+
+/** The account at the sidebar's foot: a full-width row above the home indicator that opens the settings. */
+export function PhoneSidebarFooter({ avatar, name, onOpen }: { avatar: ReactNode; name: string; onOpen: () => void }) {
+	return (
+		<button
+			type="button"
+			onClick={onOpen}
+			className="flex shrink-0 cursor-pointer items-center gap-[var(--spacing-3)] border-t border-[var(--color-border-subtle)] px-[var(--spacing-4)] py-[var(--spacing-3)] pb-[calc(var(--spacing-3)+var(--safe-area-bottom,env(safe-area-inset-bottom)))] text-start text-body hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+		>
+			{avatar}
+			<span className="min-w-0 flex-1 truncate font-medium text-[var(--color-text-primary)]">{name}</span>
+		</button>
 	);
 }

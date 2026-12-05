@@ -1,14 +1,14 @@
 import { conversationPeer } from "@yonder/chat-model";
 import { Avatar, ListGroup, ListRow } from "@yonder/ui-components";
-import { useBot, useContacts, useConversations, useItems, usePerson } from "@yonder/ui-data";
-import { BOT_VISITS_PATH } from "@yonder/ui-shell";
+import { useItems, usePerson } from "@yonder/ui-data";
+import { BOT_VISITS_PATH, PhoneSidebarFooter } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { CalendarClock, Inbox, ListChecks } from "lucide-react";
+import { CalendarClock, Clock3, Inbox, ListChecks, LoaderCircle } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { aiConversations } from "../pages/people/people-model.ts";
 import { UnreadBadge } from "../pages/unread-badge.tsx";
 import { conversationPath } from "./conversation-path.ts";
+import { useConversationGroups } from "./use-conversation-groups.ts";
 
 const IN_PROGRESS_LIMIT = 5;
 
@@ -32,13 +32,8 @@ export function PhoneSidebarContent({
 }) {
 	const { t } = useTranslation();
 	const person = usePerson();
-	const bot = useBot();
-	const contacts = useContacts();
-	const conversations = useConversations();
+	const { ctx, own, visits } = useConversationGroups();
 	const items = useItems();
-	const ctx = { personId: person?.id, bot, contacts: contacts.data?.items };
-	const { main, others, visits } = aiConversations(conversations.data?.items, ctx);
-	const own = [main, ...others].flatMap((conversation) => (conversation ? [conversation] : []));
 	const running = useMemo(
 		() =>
 			(items.data?.pages.flatMap((page) => page.items) ?? [])
@@ -89,6 +84,17 @@ export function PhoneSidebarContent({
 						{running.map((item) => (
 							<ListRow
 								key={item.id}
+								leading={
+									item.state === "running" ? (
+										<LoaderCircle
+											size={ICON_SIZE.md}
+											aria-hidden="true"
+											className="text-[var(--color-text-tertiary)] motion-safe:animate-spin"
+										/>
+									) : (
+										<Clock3 size={ICON_SIZE.md} aria-hidden="true" className="text-[var(--color-accent-text)]" />
+									)
+								}
 								title={item.title}
 								chevron
 								onClick={() => open(`/tasks/${encodeURIComponent(item.id)}`)}
@@ -111,19 +117,14 @@ export function PhoneSidebarContent({
 					/>
 				</ListGroup>
 			</div>
-			<button
-				type="button"
-				onClick={() => {
+			<PhoneSidebarFooter
+				avatar={avatar}
+				name={person?.displayName ?? meLabel}
+				onOpen={() => {
 					close();
 					onOpenMe();
 				}}
-				className="flex shrink-0 cursor-pointer items-center gap-[var(--spacing-3)] border-t border-[var(--color-border-subtle)] px-[var(--spacing-4)] py-[var(--spacing-3)] pb-[calc(var(--spacing-3)+var(--safe-area-bottom,env(safe-area-inset-bottom)))] text-start text-body hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
-			>
-				{avatar}
-				<span className="min-w-0 flex-1 truncate font-medium text-[var(--color-text-primary)]">
-					{person?.displayName ?? meLabel}
-				</span>
-			</button>
+			/>
 		</div>
 	);
 }

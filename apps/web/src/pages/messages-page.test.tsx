@@ -140,11 +140,13 @@ test("row actions unpin and require confirmation before deleting from the visits
 test("People lists other people's chats and leaves the owner's own Bot chats to the AI page", () => {
 	data.items = [
 		{ ...visitRow("open"), id: "primary", title: "Primary Bot", isPrimary: true, visit: null },
-		personChat("friend", "Friend chat"),
+		personChat("friend", "Friend chat", { unreadCount: 1 }),
+		personChat("silent", "Silent chat"),
 	];
 	render(localised(people()));
 	expect(screen.queryByRole("button", { name: /Primary Bot/u })).not.toBeInTheDocument();
 	expect(screen.getByRole("button", { name: /Friend chat/u })).toBeInTheDocument();
+	expect(screen.queryByRole("button", { name: /Silent chat/u })).not.toBeInTheDocument();
 });
 
 test("the row menu marks an unread chat read and a read chat unread; a muted chat shows a dot, not a number", () => {

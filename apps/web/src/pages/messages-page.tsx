@@ -55,7 +55,7 @@ export function ConversationPage({
 	botSettings,
 	onOpenGroup,
 	onMention,
-	pair,
+	header,
 	leading,
 	item,
 }: {
@@ -69,8 +69,12 @@ export function ConversationPage({
 	botSettings?: ConversationBotSettings | undefined;
 	onOpenGroup?: () => void;
 	onMention?: ((memberId: string, displayName: string) => void) | undefined;
-	/** Under the top bar, above the Bot header: 「人」 switches between a person and their Bot here. */
-	pair?: ReactNode;
+	/**
+	 * What 「人」 adds around a Bot chat: `title` keeps the person's name in the top bar, `below` sits
+	 * under the top bar above the Bot header (the person-or-Bot switch), `trailing` goes before the
+	 * settings button.
+	 */
+	header?: { title?: string | undefined; below?: ReactNode; trailing?: ReactNode };
 	/** Beside the top bar's leading control. */
 	leading?: ReactNode;
 	item?: {
@@ -95,7 +99,7 @@ export function ConversationPage({
 	const ownedAgent = agent && ownedBotFor(agent.memberId, person?.id, bot, contacts);
 	const mainBotHeader = mainBotHome && (!conversation || Boolean(agent));
 	// A paired person/Bot view keeps a regular header so the segment does not jump between halves.
-	const floatingHeader = mainBotHeader || Boolean(agent && !item && !pair);
+	const floatingHeader = mainBotHeader || Boolean(agent && !item && !header?.below);
 	const showAgentIdentity = Boolean(agent && (!item || mode !== "mobile"));
 	const { data: subtasks } = useActiveBotSubtasks(
 		item || conversation?.visit?.role === "visitor" ? undefined : agent?.memberId,
@@ -265,7 +269,9 @@ export function ConversationPage({
 							{agentHeader}
 							{item.title}
 						</div>
-					) : agent ? null : openIdentity ? (
+					) : agent ? (
+						(header?.title ?? null)
+					) : openIdentity ? (
 						<button
 							type="button"
 							data-chat-identity
@@ -278,7 +284,7 @@ export function ConversationPage({
 						title
 					)
 				}
-				titleAlign={agent && !item ? "center" : "start"}
+				titleAlign={agent && !item && !header?.title ? "center" : "start"}
 				afterTopBar={
 					item ? (
 						<>
@@ -287,7 +293,7 @@ export function ConversationPage({
 						</>
 					) : (
 						<>
-							{pair}
+							{header?.below}
 							{agentHeader}
 						</>
 					)
@@ -295,12 +301,17 @@ export function ConversationPage({
 				action={
 					item ? (
 						item.action
-					) : openSettings ? (
-						<ConversationSettingsButton
-							onOpen={openSettings}
-							botStatus={Boolean(botSettings)}
-							botSettings={desktopBotSettings}
-						/>
+					) : openSettings || header?.trailing ? (
+						<div className="flex items-center gap-[var(--spacing-2)]">
+							{header?.trailing}
+							{openSettings ? (
+								<ConversationSettingsButton
+									onOpen={openSettings}
+									botStatus={Boolean(botSettings)}
+									botSettings={desktopBotSettings}
+								/>
+							) : null}
+						</div>
 					) : undefined
 				}
 				width="full"

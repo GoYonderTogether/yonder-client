@@ -2,7 +2,7 @@ import { lazy } from "react";
 import { warmableImport } from "./warmable-import.ts";
 
 const memoryPage = warmableImport(() => import("../pages/memory-page.tsx"));
-const ideasPage = warmableImport(() => import("../pages/ideas-page.tsx"));
+const ideasPage = warmableImport(() => import("../pages/ideas/ideas-page.tsx"));
 const tasksPage = warmableImport(() => import("../pages/tasks-page.tsx"));
 const settingsPage = warmableImport(() => import("./settings-pages.tsx"));
 export const MemoryList = lazy(() => memoryPage().then((module) => ({ default: module.MemoryList })));

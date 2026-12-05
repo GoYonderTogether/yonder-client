@@ -45,19 +45,28 @@ export function ConversationAvatar({
 	conversation,
 	personId,
 	pair,
+	ownerOfBot = false,
 }: {
 	conversation: Conversation | "inbox";
 	personId?: string | undefined;
 	/** The person's Bot chat sharing this row: its Bot is the corner badge. */
 	pair?: Conversation | undefined;
+	/** A stranger's Bot chat: the Bot's owner is the face and the Bot is the corner badge. */
+	ownerOfBot?: boolean;
 }) {
-	const peer = conversation === "inbox" ? undefined : conversationPeer(conversation, personId);
+	const botPeer = conversation === "inbox" ? undefined : conversationPeer(conversation, personId);
+	const owner = ownerOfBot && botPeer?.kind === "bot" ? botPeer.botOwner : undefined;
+	const peer = owner
+		? { displayName: owner.displayName, avatarUrl: owner.avatarUrl, avatarColor: undefined, kind: "person" as const }
+		: botPeer;
 	const overlay =
 		conversation === "inbox"
 			? undefined
-			: pair
-				? conversationPeer(pair, personId)
-				: visitAvatarOverlay(conversation, personId);
+			: owner
+				? botPeer
+				: pair
+					? conversationPeer(pair, personId)
+					: visitAvatarOverlay(conversation, personId);
 	const NoticeIcon = conversation === "inbox" ? Inbox : conversation.kind === "system" ? Bell : null;
 	return (
 		<span

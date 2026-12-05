@@ -1,5 +1,9 @@
 import { cn } from "@yonder/ui-components";
+import { ICON_SIZE } from "@yonder/ui-tokens";
 import type { ReactNode } from "react";
+
+/** The one icon spec for a top-bar button (back, sidebar, panel toggles), next to a `size="sm"` IconButton. */
+export const TOP_BAR_ICON = { size: ICON_SIZE.lg, strokeWidth: 1.8 } as const;
 
 /** Shared column header; only its empty space is a window drag region. */
 export function TopBar({

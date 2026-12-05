@@ -7,7 +7,7 @@ import {
 	peoplePair,
 	peopleRows,
 	peopleUnread,
-} from "./people-model.ts";
+} from "./conversation-groups.ts";
 
 const me: ConversationMember = { memberId: "me", kind: "person", handle: "me", displayName: "我", avatarUrl: null };
 const person = (id: string, handle: string): ConversationMember => ({
@@ -88,6 +88,23 @@ describe("peopleRows", () => {
 			"bob",
 			"alice",
 		]);
+	});
+});
+
+describe("peopleRows with an unspoken chat", () => {
+	const quiet = chat("quiet", person("quiet-id", "quiet"));
+	const quietBot = chat("quiet-bot", bot("quiet-ai", "quiet"));
+
+	test("a direct chat with no message and no unread stays out until someone speaks", () => {
+		expect(peopleRows([quiet, alice], ctx).map((row) => row.chat.id)).toEqual(["alice"]);
+		expect(peopleRows([{ ...quiet, unreadCount: 1 }], ctx).map((row) => row.chat.id)).toEqual(["quiet"]);
+		expect(peopleRows([{ ...quiet, ...at("2026-01-01T09:00:00Z") }], ctx)).toHaveLength(1);
+	});
+
+	test("an unspoken chat whose Bot has spoken keeps the shared row", () => {
+		const rows = peopleRows([quiet, { ...quietBot, ...at("2026-01-01T09:00:00Z") }], ctx);
+		expect(rows.map((row) => [row.chat.id, row.pair?.id])).toEqual([["quiet", "quiet-bot"]]);
+		expect(peopleRows([quiet, quietBot], ctx)).toEqual([]);
 	});
 });
 

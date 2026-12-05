@@ -12,7 +12,6 @@ import { isDesktopExperience, isMacDesktopShell } from "../lib/platform.ts";
 import { primaryConversation, selectedConversation } from "../pages/conversation-presentation.tsx";
 import { readMemoryView, showsMemoryBack } from "../pages/memory/memory-view.ts";
 import { NotFoundPage } from "../pages/not-found-page.tsx";
-import { aiUnread, classifyConversation, peopleUnread } from "../pages/people/people-model.ts";
 import { BotTabAvatar } from "../pages/unread-badge.tsx";
 import { UpdateReadyButton } from "../updates/ready-button.tsx";
 import { UpdateTopNotice } from "../updates/top-notice.tsx";
@@ -39,6 +38,7 @@ import { settingsPagePaths } from "./settings-navigation.ts";
 import { DetailDiscardDialog, useSideStack } from "./side-panel.tsx";
 import { BotPresetOverlay } from "./task-bot-drawer.tsx";
 import { useContactAdded } from "./use-contact-added.ts";
+import { useConversationGroups } from "./use-conversation-groups.ts";
 import { useConversationRemoval } from "./use-conversation-removal.ts";
 import { useDetailTabs } from "./use-detail-tabs.ts";
 import { useFrameBack } from "./use-frame-back.ts";
@@ -89,12 +89,7 @@ export function AppFrame() {
 	const base = meOpen ? locate(tabLocation.split(/[?#]/)[0] ?? "/ai") : located;
 	const tab = base?.tab ?? "ai";
 	const [openedDetail = null, subSelection = null, thirdSelection = null] = base?.detail ?? [];
-	const items = conversations.data?.items;
-	const contactItems = contacts.data?.items;
-	const people = useMemo(
-		() => ({ personId: person?.id, bot, contacts: contactItems }),
-		[person?.id, bot, contactItems],
-	);
+	const { items, classify, unread: unreadMarks } = useConversationGroups();
 	const visitsRoute = tab === "ai" && openedDetail === BOT_VISITS;
 	const visitFolder = visitsRoute && !subSelection;
 	const peopleContacts = tab === "people" && openedDetail === "contacts";
@@ -130,9 +125,7 @@ export function AppFrame() {
 	const aiSelection = tab === "ai" ? (visitsRoute ? subSelection : openedDetail) : lastAi;
 	const aiConversation = selectedConversation(items, aiSelection, bot?.id, visitsRoute);
 	const ownBotChat =
-		aiConversation && (visitsRoute || classifyConversation(aiConversation, people) === "own-bot")
-			? aiConversation
-			: undefined;
+		aiConversation && (visitsRoute || classify(aiConversation) === "own-bot") ? aiConversation : undefined;
 	const conversation =
 		tab === "people"
 			? peopleContacts
@@ -352,13 +345,12 @@ export function AppFrame() {
 	const unread = useMemo(() => {
 		const label = (mark: { count: number }) =>
 			mark.count ? t("messages.unread", { count: mark.count }) : t("messages.unreadMuted");
-		const ai = aiUnread(items, people);
-		const others = peopleUnread(items, people);
+		const { ai, people } = unreadMarks;
 		return {
 			...(ai.count || ai.dot ? { ai: { ...ai, label: label(ai) } } : {}),
-			...(others.count || others.dot ? { people: { ...others, label: label(others) } } : {}),
+			...(people.count || people.dot ? { people: { ...people, label: label(people) } } : {}),
 		};
-	}, [items, people, t]);
+	}, [unreadMarks, t]);
 	return (
 		<ComposerQuoteContext value={chat.quote}>
 			<AskMainBotProvider value={preset.ask}>

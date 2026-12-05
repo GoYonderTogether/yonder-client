@@ -10,15 +10,14 @@ export const pagesZhCN: Shape<typeof pagesEn> = {
 		discuss: "关于灵感「{{title}}」：",
 		end: "今天就这些",
 		empty: "还没有灵感。Bot 发现值得做的事，会放在这里。",
+		loadFailed: "灵感加载失败",
 	},
 	people: {
 		chats: "聊天",
 		search: "搜索人和群聊",
 		empty: "还没有聊天",
 		noMatch: "没有匹配的聊天",
-		pair: "和 TA 或 TA 的 AI 聊天",
-		pairPerson: "TA",
-		pairBot: "TA 的 AI",
+		pair: "切换对话对象",
 		addFriend: "加好友",
 	},
 	ai: {
@@ -27,7 +26,7 @@ export const pagesZhCN: Shape<typeof pagesEn> = {
 	},
 	sidebar: {
 		label: "菜单",
-		bots: "Bot",
+		bots: "我的 Bot",
 		running: "进行中",
 		scheduled: "定时和目标",
 		allTasks: "全部任务",

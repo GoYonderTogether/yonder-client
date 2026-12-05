@@ -123,7 +123,11 @@ export function Segmented({
 									: "bg-[var(--color-bg-selected)] text-[var(--color-text-primary)] shadow-[var(--shadow-xs)]"),
 						)}
 					>
-						{option.label}
+						{typeof option.label === "string" ? (
+							<span className="block max-w-[var(--width-segment-label)] truncate">{option.label}</span>
+						) : (
+							option.label
+						)}
 					</span>
 				</label>
 			))}

@@ -350,15 +350,8 @@ export function Composer({
 							camera={mobilePicker && !iosAttachments.iphone ? cameraPicker : undefined}
 							onFiles={filePicker.receive}
 						/>
-						{accent ? (
-							<span
-								aria-hidden="true"
-								className="grid shrink-0 place-items-center self-center text-[var(--color-accent)]"
-							>
-								{accent}
-							</span>
-						) : null}
 						<ComposerEditor
+							accent={accent}
 							editor={editor}
 							text={draft}
 							bindings={bindings}
@@ -403,7 +396,8 @@ export function Composer({
 									}
 								}}
 								aria-label={placeholder}
-								placeholder={mobilePicker ? undefined : placeholder}
+								// The phone composer is bare unless the page names who the draft goes to.
+								placeholder={mobilePicker && !customPlaceholder ? undefined : placeholder}
 								rows={1}
 								aria-autocomplete="list"
 								aria-controls={completion.token ? completion.id : undefined}

@@ -1,13 +1,13 @@
-import { conversationPeer } from "@yonder/chat-model";
+import { conversationPeer, type PeopleRow } from "@yonder/chat-model";
 import { Button, ConversationList, EmptyState, SearchInput, Segmented } from "@yonder/ui-components";
-import { useBot, useContacts, useConversations, usePerson } from "@yonder/ui-data";
+import { useContacts, useConversations, usePerson } from "@yonder/ui-data";
 import { ListFrame, useShellChrome } from "@yonder/ui-shell";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useConversationGroups } from "../../app/use-conversation-groups.ts";
 import { ChatActions } from "../chat-actions/index.tsx";
 import { type EntryDrop, useConversationEntries } from "../conversation-list-actions.tsx";
 import { conversationTitle } from "../conversation-presentation.tsx";
-import { type PeopleRow, peopleRows } from "./people-model.ts";
 
 export type PeopleSegment = "chats" | "contacts";
 
@@ -85,14 +85,10 @@ function PeopleChats({
 	const { t } = useTranslation();
 	const { mode } = useShellChrome();
 	const person = usePerson();
-	const bot = useBot();
 	const contacts = useContacts();
 	const conversations = useConversations();
+	const { peopleRows: rows } = useConversationGroups();
 	const [query, setQuery] = useState("");
-	const rows = useMemo(
-		() => peopleRows(conversations.data?.items, { personId: person?.id, bot, contacts: contacts.data?.items }),
-		[conversations.data?.items, person?.id, bot, contacts.data?.items],
-	);
 	const shown = rows.filter((row) => matches(row, query, person?.id));
 	const { entry, notices, dialog } = useConversationEntries({
 		current,
@@ -116,7 +112,7 @@ function PeopleChats({
 			) : null}
 			{notices}
 			<ConversationList label={t("nav.people")} fullWidth={mode === "mobile"}>
-				{shown.map((row) => entry(row.chat, row.pair ?? undefined))}
+				{shown.map((row) => entry(row.chat, row.pair ?? undefined, row.kind === "foreign-bot"))}
 				{conversations.data && shown.length === 0 ? (
 					<EmptyState as="li" variant="inline" title={t(query.trim() ? "people.noMatch" : "people.empty")} />
 				) : null}

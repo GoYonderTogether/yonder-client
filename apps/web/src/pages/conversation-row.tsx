@@ -31,6 +31,7 @@ export function ConversationEntry({
 	personId,
 	bot,
 	pair,
+	ownerOfBot = false,
 	contacts,
 	locale,
 	actions,
@@ -45,6 +46,8 @@ export function ConversationEntry({
 	bot: Member | null | undefined;
 	/** The person's Bot chat folded into this row. */
 	pair?: Conversation | undefined;
+	/** A stranger's Bot with no person chat: the row is titled and pictured as the Bot's owner. */
+	ownerOfBot?: boolean;
 	contacts: readonly Member[] | undefined;
 	locale: string;
 	actions: readonly RowAction[];
@@ -56,8 +59,11 @@ export function ConversationEntry({
 	const dragDepth = useRef(0);
 	const [dragOver, setDragOver] = useState(false);
 	const peer = conversation.kind === "direct" ? conversationPeer(conversation, personId) : undefined;
+	const owner = ownerOfBot && peer?.kind === "bot" ? peer.botOwner : undefined;
 	const title =
-		conversation.kind === "system" ? t("friendRequests.notifications") : conversationTitle(conversation, personId);
+		conversation.kind === "system"
+			? t("friendRequests.notifications")
+			: (owner?.displayName ?? conversationTitle(conversation, personId));
 	const latest =
 		pair && (pair.lastMessage?.createdAt ?? "") > (conversation.lastMessage?.createdAt ?? "") ? pair : conversation;
 	const unread = conversation.unreadCount + (pair?.unreadCount ?? 0);
@@ -70,9 +76,11 @@ export function ConversationEntry({
 	return (
 		<ConversationRow
 			actions={actions}
-			leading={<ConversationAvatar conversation={conversation} personId={personId} pair={pair} />}
+			leading={
+				<ConversationAvatar conversation={conversation} personId={personId} pair={pair} ownerOfBot={ownerOfBot} />
+			}
 			title={
-				peer?.kind === "bot" ? (
+				peer?.kind === "bot" && !owner ? (
 					<BotName
 						name={title}
 						ownedBot={ownedBotFor(peer.memberId, personId, bot ?? undefined, contacts)}

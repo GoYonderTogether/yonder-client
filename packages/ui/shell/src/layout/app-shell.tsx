@@ -1,8 +1,7 @@
 import { cn, IconButton } from "@yonder/ui-components";
 import { ChevronLeft, PanelLeft } from "lucide-react";
 import { AnimatePresence } from "motion/react";
-import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { GesturePanel } from "../navigation/gesture-panel.tsx";
 import type { TabId } from "../navigation/routes.ts";
 import { MOBILE_TABS } from "../navigation/routes.ts";
@@ -25,6 +24,7 @@ import type { SideStack } from "./side-layers.tsx";
 import { SideLayers } from "./side-layers.tsx";
 import { SideRevealButton } from "./side-reveal-button.tsx";
 import type { TabUnreadMap } from "./tab-unread.ts";
+import { TOP_BAR_ICON } from "./top-bar.tsx";
 import { useChromeSize } from "./use-chrome-size.ts";
 import { useDesktopMessageLayout } from "./use-desktop-message-layout.ts";
 import { DETAIL_MIN, DETAIL_WIDTH, fitPanes, usePaneLayout, WORKSPACE_MIN } from "./use-pane-layout.ts";
@@ -198,7 +198,7 @@ function AppShellBody({
 	}, [desktopSettingsOpen]);
 	const backButton = (
 		<IconButton aria-label={backLabel} size="sm" onClick={onBack}>
-			<ChevronLeft size={24} strokeWidth={1.8} aria-hidden="true" />
+			<ChevronLeft {...TOP_BAR_ICON} aria-hidden="true" />
 		</IconButton>
 	);
 	const toggleMe = meOpen && me ? me.onClose : onOpenMe;

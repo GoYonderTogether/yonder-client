@@ -4,10 +4,12 @@
  *
  *   node scripts/proto/shots-five-pages.mjs [outputDir]
  */
+import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium, devices } from "@playwright/test";
 
+const SENT = "帮我把这周的记忆整理一下";
 const BASE = process.env.SHOTS_BASE ?? "http://127.0.0.1:4191";
 const OUT = resolve(process.argv[2] ?? ".e2e/shots");
 mkdirSync(OUT, { recursive: true });
@@ -54,18 +56,23 @@ const shot = async (page, name) => {
 	await shot(page, "06-桌面-人列表");
 	await page.getByText("陈墨", { exact: true }).first().click();
 	await shot(page, "07-桌面-人的对话-TA");
-	await page.getByRole("radio", { name: /AI/ }).first().click({ force: true });
+	await page.getByRole("radio", { name: "墨小助" }).click({ force: true });
 	await shot(page, "08-桌面-人的对话-TA的AI");
+	await page.goto(`${BASE}/people`);
+	await page.getByText("沈川", { exact: true }).first().click();
+	await shot(page, "11-桌面-陌生人的Bot-加好友");
 	await page.goto(`${BASE}/people`);
 	await page.getByRole("radio", { name: "联系人" }).click({ force: true });
 	await shot(page, "09-桌面-联系人分段");
 	await page.goto(`${BASE}/memory`);
 	await settle(page);
-	await page.getByPlaceholder(/说/).first().fill("帮我把这周的记忆整理一下");
+	await page.getByPlaceholder(/说/).first().fill(SENT);
 	await page.keyboard.press("Enter");
 	await shot(page, "10-桌面-记忆页发送后的AI面板");
 	await ctx.close();
 }
+
+takeBackSentMessage();
 
 // ---- phone
 {
@@ -88,7 +95,37 @@ const shot = async (page, name) => {
 	await shot(page, "24-手机-人列表");
 	await page.getByText("陈墨", { exact: true }).first().click();
 	await shot(page, "25-手机-人的对话");
+	await page.getByRole("radio", { name: "墨小助" }).click({ force: true });
+	await shot(page, "27-手机-人的对话-Bot分段");
+	await page.goto(`${BASE}/people`);
+	await page.getByText("沈川", { exact: true }).first().click();
+	await shot(page, "28-手机-陌生人的Bot-加好友");
 	await ctx.close();
 }
 
 await browser.close();
+
+// Shot 10 sends a real message; take it back out so the phone shots and the next run start from the seeded data.
+function takeBackSentMessage() {
+	const DB = "postgres://yonder@127.0.0.1:5440/yonder_five_pages";
+	const psql = process.env.E2E_PSQL ?? "/opt/homebrew/opt/postgresql@17/bin/psql";
+	execFileSync(
+		psql,
+		[
+			DB,
+			"-q",
+			"-c",
+			`begin;
+	create temp table doomed_runs as select id from agent_run where input_message_id in (select id from message where body = '${SENT}');
+	do $$ declare r record; begin
+	  for r in select c.conrelid::regclass as tbl, a.attname as col from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any(c.conkey) where c.confrelid = 'agent_run'::regclass and c.conrelid <> 'agent_run'::regclass loop
+	    execute format('delete from %s where %I in (select id from doomed_runs)', r.tbl, r.col);
+	  end loop;
+	end $$;
+	delete from agent_run where id in (select id from doomed_runs);
+	delete from message where body = '${SENT}';
+	commit;`,
+		],
+		{ stdio: "inherit" },
+	);
+}

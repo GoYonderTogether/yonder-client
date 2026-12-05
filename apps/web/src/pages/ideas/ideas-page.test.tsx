@@ -5,7 +5,7 @@ import type { Goal } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { AskMainBotProvider } from "../app/ask-main-bot.tsx";
+import { AskMainBotProvider } from "../../app/ask-main-bot.tsx";
 import { IdeasPage } from "./ideas-page.tsx";
 
 const model = vi.hoisted(() => ({ goals: [] as Goal[], change: vi.fn(), ask: vi.fn() }));

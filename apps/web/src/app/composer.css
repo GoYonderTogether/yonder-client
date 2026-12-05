@@ -299,6 +299,22 @@
 	background: transparent;
 	color: inherit;
 }
+.composer-editor[data-accent] {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--spacing-1);
+}
+.composer-editor[data-accent] > .composer-input-surface {
+	flex: 1;
+	min-width: 0;
+}
+.composer-accent {
+	display: grid;
+	height: var(--composer-row-height);
+	flex-shrink: 0;
+	place-items: center;
+	color: var(--color-accent);
+}
 [data-composer-mobile] .composer-text {
 	position: absolute;
 	inset: 0;

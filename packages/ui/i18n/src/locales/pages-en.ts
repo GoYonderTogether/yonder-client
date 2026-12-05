@@ -7,15 +7,14 @@ export const pagesEn = {
 		discuss: "About the idea “{{title}}”: ",
 		end: "That's all for now",
 		empty: "No ideas yet. When your Bot notices something worth doing, it shows up here.",
+		loadFailed: "Could not load ideas",
 	},
 	people: {
 		chats: "Chats",
 		search: "Search people and groups",
 		empty: "No chats yet",
 		noMatch: "Nothing matches",
-		pair: "Chat with this person or their Bot",
-		pairPerson: "Them",
-		pairBot: "Their AI",
+		pair: "Switch who you chat with",
 		addFriend: "Add friend",
 	},
 	ai: {
@@ -24,7 +23,7 @@ export const pagesEn = {
 	},
 	sidebar: {
 		label: "Menu",
-		bots: "Bots",
+		bots: "My Bots",
 		running: "In progress",
 		scheduled: "Schedules and goals",
 		allTasks: "All tasks",

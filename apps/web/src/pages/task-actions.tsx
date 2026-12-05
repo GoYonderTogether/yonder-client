@@ -20,7 +20,7 @@ export function TaskActions({
 	if (!scheduled && onAddLocal && localFilesSupported())
 		return <DesktopTaskActions onAddItem={onAddItem} onAddLocal={onAddLocal} />;
 	return (
-		<IconButton size="md" aria-label={t("tasks.create")} onClick={scheduled ? onAddGoal : onAddItem}>
+		<IconButton size="sm" aria-label={t("tasks.create")} onClick={scheduled ? onAddGoal : onAddItem}>
 			<Plus size={ICON_SIZE.md} aria-hidden="true" />
 		</IconButton>
 	);
@@ -38,13 +38,13 @@ function DesktopTaskActions({ onAddItem, onAddLocal }: { onAddItem: () => void; 
 			]}
 			onSelect={(id) => (id === "local" ? onAddLocal : onAddItem)()}
 			trigger={(props) => (
-				<IconButton size="md" aria-label={t("tasks.create")} {...props}>
+				<IconButton size="sm" aria-label={t("tasks.create")} {...props}>
 					<Plus size={ICON_SIZE.md} aria-hidden="true" />
 				</IconButton>
 			)}
 		/>
 	) : (
-		<IconButton size="md" aria-label={t("tasks.create")} onClick={onAddItem}>
+		<IconButton size="sm" aria-label={t("tasks.create")} onClick={onAddItem}>
 			<Plus size={ICON_SIZE.md} aria-hidden="true" />
 		</IconButton>
 	);

@@ -39,7 +39,7 @@ export function useConversationEntries({
 	const open = (conversation: Conversation, files?: File[]) =>
 		onOpen(conversation, files ? { conversationId: conversation.id, files } : undefined);
 
-	const entry = (conversation: Conversation, pair?: Conversation) => {
+	const entry = (conversation: Conversation, pair?: Conversation, ownerOfBot = false) => {
 		const halves = pair ? [conversation, pair] : [conversation];
 		const unread = halves.some((half) => half.unreadCount > 0);
 		return (
@@ -47,6 +47,7 @@ export function useConversationEntries({
 				key={conversation.id}
 				conversation={conversation}
 				pair={pair}
+				ownerOfBot={ownerOfBot}
 				current={current}
 				personId={person?.id}
 				bot={bot}

@@ -52,8 +52,7 @@
 	--radius-control: calc(12px * var(--ui-scale));
 	--radius-card: calc(16px * var(--ui-scale));
 	--radius-panel: calc(22px * var(--ui-scale));
-	/* Deprecated aliases with the same values as the role names. New code uses control-sm / control /
-	   card / panel; the page pass removes the remaining usages, then these four lines go. */
+	/* Deprecated aliases of the role names above: new code uses those; these four go with the last usage. */
 	--radius-sm: var(--radius-control-sm);
 	--radius-md: var(--radius-control);
 	--radius-lg: var(--radius-card);
@@ -428,13 +427,15 @@
 	--card-padding: calc(20px * var(--ui-scale));
 	--page-padding: calc(24px * var(--ui-scale));
 
-	/* Content widths: a page column picks one by what it holds (docs/design-system.md). A column's
-	   width is a reading measure, not a control, so it does not follow the interface scale. */
+	/* Content widths (docs/design-system.md): a column picks one by what it holds; unscaled, a measure. */
 	--width-form: 400px;
 	--width-sheet: 560px;
 	--width-reading: 680px;
 	--width-wide: 880px;
 	--width-max: 1024px;
+	--width-sidebar: min(85%, calc(352px * var(--ui-scale)));
+	--width-menu: calc(256px * var(--ui-scale));
+	--width-segment-label: 8em;
 
 	/* Lucide icons: three sizes, two strokes. scale.ts holds the same numbers for the size prop. */
 	--icon-sm: calc(16px * var(--ui-scale));

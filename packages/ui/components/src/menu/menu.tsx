@@ -49,6 +49,10 @@ export interface MenuItem {
 	label: string;
 	/** A lucide icon at `ICON_SIZE.sm`. */
 	icon?: ReactNode;
+	/** Replaces `icon` where the row needs an avatar; decorative, the label names the row. */
+	leading?: ReactNode;
+	/** A badge or count at the row's end; decorative, so put anything that must be read in the label. */
+	trailing?: ReactNode;
 	tone?: "default" | "danger";
 	disabled?: boolean;
 	checked?: boolean;
@@ -73,6 +77,8 @@ export interface MenuProps {
 	trigger: (props: MenuTriggerProps) => ReactNode;
 	side?: "bottom" | "top";
 	align?: "start" | "end";
+	/** Opens at the menu width token instead of the widest label, for rows with an avatar. */
+	wide?: boolean;
 	className?: string;
 }
 
@@ -88,6 +94,7 @@ export function Menu({
 	trigger,
 	side = "bottom",
 	align = "end",
+	wide = false,
 	className,
 }: MenuProps) {
 	const [open, setOpen] = useState(false);
@@ -165,7 +172,15 @@ export function Menu({
 				},
 			})}
 			{open ? (
-				<MenuSurface id={id} role="menu" aria-label={label} side={side} align={align} onKeyDown={onMenuKeyDown}>
+				<MenuSurface
+					id={id}
+					role="menu"
+					aria-label={label}
+					side={side}
+					align={align}
+					{...(wide ? { className: "min-w-[var(--width-menu)]!" } : {})}
+					onKeyDown={onMenuKeyDown}
+				>
 					{items.map((item, index) => (
 						<button
 							key={item.id}
@@ -188,12 +203,13 @@ export function Menu({
 								item.tone === "danger" ? "text-[var(--color-danger)]" : "text-[var(--color-text-primary)]",
 							)}
 						>
-							{item.icon ? (
+							{item.leading || item.icon ? (
 								<span aria-hidden className="flex shrink-0 items-center">
-									{item.icon}
+									{item.leading ?? item.icon}
 								</span>
 							) : null}
 							<span className="min-w-0 flex-1 truncate">{item.label}</span>
+							{item.trailing ? <span className="flex shrink-0 items-center">{item.trailing}</span> : null}
 						</button>
 					))}
 				</MenuSurface>

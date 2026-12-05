@@ -1,7 +1,8 @@
-import { conversationPeer, ownedBotFor } from "@yonder/chat-model";
 import type { Conversation, Member } from "@yonder/protocol";
+import { ownedBotFor } from "./bot-label.ts";
+import { conversationPeer } from "./conversation-peer.ts";
 
-export interface PeopleContext {
+export interface ConversationGroupContext {
 	personId: string | undefined;
 	/** The signed-in person's main Bot. */
 	bot: Member | null | undefined;
@@ -11,7 +12,7 @@ export interface PeopleContext {
 export type ChatKind = "own-bot" | "visit" | "person" | "foreign-bot" | "group" | "system";
 
 /** Which page a conversation belongs to: own Bots and incoming visits are the AI page, the rest People. */
-export function classifyConversation(conversation: Conversation, ctx: PeopleContext): ChatKind {
+export function classifyConversation(conversation: Conversation, ctx: ConversationGroupContext): ChatKind {
 	if (conversation.kind === "system") return "system";
 	if (conversation.kind === "group") return "group";
 	if (conversation.visit?.role === "host") return "visit";
@@ -42,7 +43,7 @@ function botOwnerHandle(conversation: Conversation, personId: string | undefined
  * own. A Bot is attached to a person by the owner handle the server shows next to it; a Bot with no
  * visible owner keeps its own row.
  */
-export function peopleRows(items: readonly Conversation[] | undefined, ctx: PeopleContext): PeopleRow[] {
+export function peopleRows(items: readonly Conversation[] | undefined, ctx: ConversationGroupContext): PeopleRow[] {
 	const rows: PeopleRow[] = [];
 	const people = new Map<string, PeopleRow>();
 	const bots: Conversation[] = [];
@@ -65,21 +66,29 @@ export function peopleRows(items: readonly Conversation[] | undefined, ctx: Peop
 		if (row && !row.pair) row.pair = conversation;
 		else rows.push({ chat: conversation, pair: null, kind: "foreign-bot" });
 	}
+	// A chat nobody has spoken in yet stays in the contacts until someone does.
+	const spoken = (conversation: Conversation) => Boolean(conversation.lastMessage) || conversation.unreadCount > 0;
+	const shown = rows.filter((row) => row.kind !== "person" || spoken(row.chat) || (row.pair && spoken(row.pair)));
 	const latest = (row: PeopleRow) =>
 		row.pair && recency(row.pair) > recency(row.chat) ? recency(row.pair) : recency(row.chat);
-	return rows.sort((a, b) => Number(b.chat.pinned) - Number(a.chat.pinned) || latest(b).localeCompare(latest(a)));
+	return shown.sort((a, b) => Number(b.chat.pinned) - Number(a.chat.pinned) || latest(b).localeCompare(latest(a)));
 }
 
-/** The person's chat and Bot chat that sit together in one row, for the 「TA | TA 的 AI」 switch. */
-export function peoplePair(
-	items: readonly Conversation[] | undefined,
-	ctx: PeopleContext,
+/** The person's chat and Bot chat that sit together in one row, for the person-or-Bot switch. */
+export function pairInRows(
+	rows: readonly PeopleRow[],
 	conversationId: string | null | undefined,
 ): { person: Conversation; bot: Conversation } | null {
-	const row = peopleRows(items, ctx).find(
-		(item) => item.pair && [item.chat.id, item.pair.id].includes(conversationId ?? ""),
-	);
+	const row = rows.find((item) => item.pair && [item.chat.id, item.pair.id].includes(conversationId ?? ""));
 	return row?.pair ? { person: row.chat, bot: row.pair } : null;
+}
+
+export function peoplePair(
+	items: readonly Conversation[] | undefined,
+	ctx: ConversationGroupContext,
+	conversationId: string | null | undefined,
+) {
+	return pairInRows(peopleRows(items, ctx), conversationId);
 }
 
 export interface UnreadMark {
@@ -99,7 +108,7 @@ function unreadOf(conversations: readonly Conversation[]): UnreadMark {
 }
 
 /** The People tab's mark: everything outside the AI page, with muted chats only as a dot. */
-export function peopleUnread(items: readonly Conversation[] | undefined, ctx: PeopleContext): UnreadMark {
+export function peopleUnread(items: readonly Conversation[] | undefined, ctx: ConversationGroupContext): UnreadMark {
 	return unreadOf(
 		(items ?? []).filter((conversation) => {
 			if (conversation.hiddenFromMessages) return false;
@@ -110,7 +119,7 @@ export function peopleUnread(items: readonly Conversation[] | undefined, ctx: Pe
 }
 
 /** The AI tab's mark: the main Bot, the other own Bots and incoming visits. */
-export function aiUnread(items: readonly Conversation[] | undefined, ctx: PeopleContext): UnreadMark {
+export function aiUnread(items: readonly Conversation[] | undefined, ctx: ConversationGroupContext): UnreadMark {
 	return unreadOf(
 		(items ?? []).filter((conversation) => {
 			const kind = classifyConversation(conversation, ctx);
@@ -126,7 +135,10 @@ export interface AiConversations {
 	visits: Conversation[];
 }
 
-export function aiConversations(items: readonly Conversation[] | undefined, ctx: PeopleContext): AiConversations {
+export function aiConversations(
+	items: readonly Conversation[] | undefined,
+	ctx: ConversationGroupContext,
+): AiConversations {
 	const own = (items ?? []).filter((conversation) => classifyConversation(conversation, ctx) === "own-bot");
 	const main =
 		own.find((conversation) => conversation.isPrimary) ??

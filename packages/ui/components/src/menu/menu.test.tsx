@@ -60,6 +60,39 @@ describe("Menu", () => {
 		expect(onSelect).not.toHaveBeenCalled();
 	});
 
+	test("an item can lead with an avatar, end with a badge, and be a radio", async () => {
+		const user = userEvent.setup();
+		render(
+			<Menu
+				label="Bots"
+				wide
+				onSelect={() => {}}
+				items={[
+					{
+						id: "a",
+						label: "Ada",
+						leading: <i data-testid="face" />,
+						trailing: <b data-testid="count">3</b>,
+						checked: true,
+					},
+					{ id: "b", label: "Bo", checked: false },
+				]}
+				trigger={(props) => (
+					<IconButton {...props} aria-label="Switch">
+						+
+					</IconButton>
+				)}
+			/>,
+		);
+		await user.click(screen.getByRole("button", { name: "Switch" }));
+		const ada = screen.getByRole("menuitemradio", { name: /Ada/ });
+		expect(ada).toHaveAttribute("aria-checked", "true");
+		expect(ada).toContainElement(screen.getByTestId("face"));
+		expect(ada).toContainElement(screen.getByTestId("count"));
+		expect(screen.getByRole("menuitemradio", { name: "Bo" })).toHaveAttribute("aria-checked", "false");
+		expect(screen.getByRole("menu").className).toContain("--width-menu");
+	});
+
 	test("the menu and the listbox share one surface", async () => {
 		const user = userEvent.setup();
 		render(

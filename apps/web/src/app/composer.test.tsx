@@ -266,3 +266,27 @@ test("an in-flight submission keeps the send arrow and offers cancellation separ
 	fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
 	expect(send).toHaveBeenCalledOnce();
 });
+
+test("the phone composer names its recipient only when the page gives a placeholder", () => {
+	const props = {
+		recipientName: null,
+		draft: "",
+		onDraftChange: vi.fn(),
+		onSend: vi.fn(),
+		disabled: false,
+		disconnected: false,
+		sendOnEnter: false,
+		mobilePicker: true,
+	};
+	const i18n = createI18n("en");
+	const view = render(
+		<I18nextProvider i18n={i18n}>
+			<Composer {...props} placeholder="Message Yonder…" accent={<span data-testid="accent" />} />
+		</I18nextProvider>,
+	);
+	expect(screen.getByRole("textbox")).toHaveAttribute("placeholder", "Message Yonder…");
+	expect(screen.getByTestId("accent").parentElement?.nextElementSibling?.contains(screen.getByRole("textbox"))).toBe(
+		true,
+	);
+	view.unmount();
+});
