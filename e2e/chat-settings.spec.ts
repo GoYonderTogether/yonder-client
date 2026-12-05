@@ -284,7 +284,9 @@ for (const width of [1440, 600]) {
 				}),
 			)
 			.toBeLessThan(0.5);
-		await expect(panel.getByRole("button", { name: "修改群名" }).locator("[data-avatar-fallback]")).toHaveCount(2);
+		const titleRow = panel.getByRole("button", { name: "修改群名" });
+		await expect(titleRow.locator("[data-avatar-fallback]")).toHaveCount(2);
+		await expect(titleRow.locator("xpath=ancestor::ul[1]")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 		await expectBottomAction(panel);
 		await expectCloseOnly(pane(page));
 		if (width === 1440) await pane(page).screenshot({ path: info.outputPath("yonder-group-panel.png") });
@@ -494,7 +496,9 @@ test.describe("phone chat settings", () => {
 		const panel = page.getByRole("dialog", { name: title, exact: true });
 		await expect(panel).toHaveAttribute("data-page-side", "right");
 		await expect.poll(() => panel.evaluate((node) => Math.round(node.getBoundingClientRect().left))).toBe(0);
-		await expect(panel.getByRole("button", { name: "修改群名" }).locator("[data-avatar-fallback]")).toHaveCount(2);
+		const titleRow = panel.getByRole("button", { name: "修改群名" });
+		await expect(titleRow.locator("[data-avatar-fallback]")).toHaveCount(2);
+		await expect(titleRow.locator("xpath=ancestor::ul[1]")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 		await expectBottomAction(panel);
 		await page.screenshot({ path: info.outputPath("phone-group-settings.png") });
 		const members = await expectMembersChevron(panel);
