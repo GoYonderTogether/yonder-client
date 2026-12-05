@@ -10,6 +10,7 @@ import type { Conversation, Member } from "@yonder/protocol";
 import { Button, EmptyState, Spinner } from "@yonder/ui-components";
 import {
 	type CachedMessage,
+	chatCacheGeneration,
 	useActiveBotSubtasks,
 	useBot,
 	useConversations,
@@ -29,6 +30,7 @@ import { useLocation, useNavigate } from "react-router";
 import { useAppNotice } from "../app/app-notice.tsx";
 import { PendingRecordingsContext, withPendingRecordings } from "../app/pending-recordings.ts";
 import { isForeground, useForeground } from "../lib/foreground.ts";
+import { macNotificationSendCallback } from "../lib/notification-permission.ts";
 import { BotWaitingBubble } from "./bot-waiting-bubble.tsx";
 import {
 	ConversationAgentHeader,
@@ -352,20 +354,31 @@ export function ConversationPage({
 								{...(openItem ? { onOpenMeeting: openItem } : {})}
 								onResend={async (message) => {
 									const nonce = message.clientNonce;
-									if (nonce && (await send.retryQueued(nonce).catch(() => true))) return;
+									const onDelivered = item ? undefined : macNotificationSendCallback();
+									const generation = onDelivered ? chatCacheGeneration() : undefined;
+									if (nonce && (await send.retryQueued(nonce, onDelivered).catch(() => true))) return;
 									if (message.queuedLocally) return;
-									send.mutate({
-										type: message.sendType ?? "text",
-										body: message.body ?? "",
-										clientNonce: message.clientNonce ?? "",
-										attachmentIds: message.attachments.map((attachment) => attachment.id),
-										attachments: message.attachments,
-										...(message.replyToId ? { replyToId: message.replyToId } : {}),
-										...(message.replyTo ? { replyTo: message.replyTo } : {}),
-										...(message.voice ? { voice: message.voice } : {}),
-										...(message.skillIds ? { skillIds: message.skillIds } : {}),
-										...(message.mentionedMemberIds ? { mentionedMemberIds: message.mentionedMemberIds } : {}),
-									});
+									send.mutate(
+										{
+											type: message.sendType ?? "text",
+											body: message.body ?? "",
+											clientNonce: message.clientNonce ?? "",
+											attachmentIds: message.attachments.map((attachment) => attachment.id),
+											attachments: message.attachments,
+											...(message.replyToId ? { replyToId: message.replyToId } : {}),
+											...(message.replyTo ? { replyTo: message.replyTo } : {}),
+											...(message.voice ? { voice: message.voice } : {}),
+											...(message.skillIds ? { skillIds: message.skillIds } : {}),
+											...(message.mentionedMemberIds ? { mentionedMemberIds: message.mentionedMemberIds } : {}),
+										},
+										onDelivered
+											? {
+													onSuccess: () => {
+														if (generation === chatCacheGeneration()) void onDelivered();
+													},
+												}
+											: undefined,
+									);
 								}}
 								onRetry={(id) => actions.retry.mutate(id)}
 								onChooseOption={

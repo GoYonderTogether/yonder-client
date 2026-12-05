@@ -1,8 +1,10 @@
 export const notificationsEn = {
 	title: "Notifications",
 	enable: "Allow notifications",
+	on: "On",
 	start: "Turn on notifications",
 	systemSettings: "Open system notification settings",
+	systemDisabled: "macOS has turned off notifications for Yonder.",
 	enableDescription: "New messages, Bot replies and finished tasks reach this device.",
 	allowed: "Allowed on this device",
 	denied: "Allow notifications in your device or browser settings.",
@@ -23,8 +25,10 @@ export const notificationsEn = {
 export const notificationsZhCN = {
 	title: "消息通知",
 	enable: "允许通知",
+	on: "已开启",
 	start: "开启通知",
 	systemSettings: "打开系统通知设置",
+	systemDisabled: "系统已关闭 Yonder 通知。",
 	enableDescription: "新消息、Bot 回复和任务完成会通知这台设备。",
 	allowed: "此设备已允许通知",
 	denied: "请在设备或浏览器的设置中允许通知。",

@@ -97,12 +97,20 @@ test("a restarted outbox resumes the original file message and does not re-uploa
 		() => "alice-token",
 		async () => true,
 	);
+	const onDelivered = vi.fn();
 	const key = outboxCacheKey("alice", "shared-group", first.clientNonce);
 	try {
-		await firstOutbox.enqueue("shared-group", "alice", {
-			...first,
-			files: [{ nonce: "file-1", name: "reply.txt", kind: "file", mimeType: "text/plain", blob: new Blob(["bytes"]) }],
-		});
+		await firstOutbox.enqueue(
+			"shared-group",
+			"alice",
+			{
+				...first,
+				files: [
+					{ nonce: "file-1", name: "reply.txt", kind: "file", mimeType: "text/plain", blob: new Blob(["bytes"]) },
+				],
+			},
+			onDelivered,
+		);
 		await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledOnce());
 	} finally {
 		stop();
@@ -116,6 +124,7 @@ test("a restarted outbox resumes the original file message and does not re-uploa
 	);
 	try {
 		await vi.waitFor(() => expect(records.has(key)).toBe(false));
+		expect(onDelivered).not.toHaveBeenCalled();
 		expect(uploadAttachment).toHaveBeenCalledOnce();
 		expect(sendMessage.mock.calls).toEqual([
 			["shared-group", { ...first, attachmentIds: ["uploaded"] }, { retried: true }],
@@ -123,6 +132,45 @@ test("a restarted outbox resumes the original file message and does not re-uploa
 		]);
 	} finally {
 		stopRestarted();
+	}
+});
+
+test.each(["send", "retry"])("the %s callback waits for server confirmation and cannot fail the send", async (mode) => {
+	const sent = {
+		message: { ...outgoingMessage("one", "alice", first), id: "posted", pending: false },
+		clientNonce: first.clientNonce,
+	};
+	let confirm: (value: typeof sent) => void = () => {};
+	const sendMessage = vi.fn(() => new Promise<typeof sent>((resolve) => (confirm = resolve)));
+	if (mode === "retry")
+		sendMessage.mockRejectedValueOnce(
+			new ApiError({ status: 400, code: "invalid_request", message: "Invalid message" }),
+		);
+	const onDelivered = vi.fn(async () => {
+		throw new Error("notification_unavailable");
+	});
+	const outbox = chatOutbox(query(), { me: async () => alice, sendMessage } as unknown as Endpoints);
+	const stop = outbox.start(
+		() => "alice-token",
+		async () => true,
+	);
+	try {
+		const key = outboxCacheKey("alice", "one", first.clientNonce);
+		await outbox.enqueue("one", "alice", first, onDelivered);
+		if (mode === "retry") {
+			await vi.waitFor(() => expect(records.get(key)).toMatchObject({ message: { sendFailed: true } }));
+			expect(onDelivered).not.toHaveBeenCalled();
+			await expect(outbox.retry("one", "alice", first.clientNonce, onDelivered)).resolves.toBe(true);
+		}
+		const attempts = mode === "retry" ? 2 : 1;
+		await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(attempts));
+		expect(onDelivered).not.toHaveBeenCalled();
+		confirm(sent);
+		await vi.waitFor(() => expect(onDelivered).toHaveBeenCalledOnce());
+		expect(records.has(key)).toBe(false);
+		expect(sendMessage).toHaveBeenCalledTimes(attempts);
+	} finally {
+		stop();
 	}
 });
 

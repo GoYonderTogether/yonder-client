@@ -12,6 +12,7 @@ import {
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { type ChatVoice, voiceDuration, voiceFiles } from "../lib/chat-voice.ts";
 import { isLocalTaskId } from "../lib/local-task-route.ts";
+import { macNotificationSendCallback } from "../lib/notification-permission.ts";
 import { isDesktopExperience } from "../lib/platform.ts";
 import { conversationTitle } from "../pages/conversation-presentation.tsx";
 import { quoteInput } from "./composer-quote.tsx";
@@ -59,6 +60,7 @@ export function useFrameChat({
 	}, [imageDrop, personId, scope, draft.loaded]);
 	const history = useMessages(target?.id ?? null);
 	const send = useSendMessage(target?.id ?? null, personId);
+	const onDelivered = task ? undefined : macNotificationSendCallback();
 	const directAttachments = useDirectAttachmentSend({
 		owner: isDesktopExperience() ? undefined : personId,
 		conversation: target?.id,
@@ -80,7 +82,7 @@ export function useFrameChat({
 		let createdId: string | undefined;
 		const sent = await draft.submit(
 			async (input) => {
-				if (!creating) return send.enqueue(input);
+				if (!creating) return send.enqueue(input, onDelivered);
 				const { attachments: _attachments, files: _files, replyTo: _replyTo, ...body } = input;
 				const result = await create.mutateAsync(body);
 				createdId = result.item.id;
@@ -114,7 +116,7 @@ export function useFrameChat({
 			const result = await create.mutateAsync({ ...voice, attachmentIds: attachments.map(({ id }) => id) });
 			onCreated(result.item.id);
 		} else {
-			await send.enqueue({ ...voice, ...quoteInput(draft.quote), files: files.map(outgoingFile) });
+			await send.enqueue({ ...voice, ...quoteInput(draft.quote), files: files.map(outgoingFile) }, onDelivered);
 		}
 		if (draft.quote) draft.setQuote(undefined, draft.quote.replyTo.id);
 	}

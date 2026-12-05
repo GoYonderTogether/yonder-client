@@ -16,8 +16,8 @@ import {
 	supportsMacPermissions,
 } from "../lib/mac-permissions.ts";
 import { nativeNotificationPermission, requestNativeNotificationPermission } from "../lib/native-notifications.ts";
+import { NATIVE_NOTIFICATION_PERMISSION_CHANGED } from "../lib/notification-permission.ts";
 import { isDesktopShell } from "../lib/platform.ts";
-import { NATIVE_NOTIFICATION_PERMISSION_CHANGED } from "./native-push-registration.tsx";
 import { AuthorizationCard, DiskAccessCard, EnvironmentCard, TerminalCard } from "./system-authorization-cards.tsx";
 
 const unknown = {

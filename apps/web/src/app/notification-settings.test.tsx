@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
+import { NATIVE_NOTIFICATION_PERMISSION_CHANGED } from "../lib/notification-permission.ts";
 import { NotificationSettings } from "./notification-settings.tsx";
 
 const native = vi.hoisted(() => ({
@@ -98,17 +99,22 @@ test("macOS asks directly, uses the system's answer and recovers in System Setti
 	expect(native.request).not.toHaveBeenCalled();
 	await act(async () => fireEvent.click(enable));
 	expect(native.request).toHaveBeenCalledTimes(1);
-	expect(screen.getByText("notifications.allowed")).toBeDefined();
+	expect(screen.getByText("notifications.on")).toBeDefined();
 	expect(screen.queryByRole("switch", { name: /notifications\.enable/ })).toBeNull();
+	expect(screen.queryByRole("button", { name: /^notifications\.systemSettings/ })).toBeNull();
 
 	native.permission = "denied";
 	await act(async () => window.dispatchEvent(new Event("focus")));
-	expect(screen.getByText("notifications.denied")).toBeDefined();
+	expect(screen.getByText("notifications.systemDisabled")).toBeDefined();
 	const settings = screen.getByRole("button", { name: /^notifications\.systemSettings/ });
 	await act(async () => fireEvent.click(settings));
 	expect(native.openMacSettings).toHaveBeenCalledWith("notifications");
 	expect(native.request).toHaveBeenCalledTimes(1);
 	expect(native.unregister).not.toHaveBeenCalled();
+
+	native.permission = "granted";
+	await act(async () => window.dispatchEvent(new Event(NATIVE_NOTIFICATION_PERMISSION_CHANGED)));
+	expect(screen.getByText("notifications.on")).toBeDefined();
 });
 
 test("a computer offers the sound switch and keeps the choice on this device", async () => {

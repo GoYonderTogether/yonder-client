@@ -1,4 +1,4 @@
-import { ListGroup, ListRow, ListSwitch } from "@yonder/ui-components";
+import { ListGroup, ListRow, ListSwitch, ListValue } from "@yonder/ui-components";
 import { useData, useNotificationPreferences, usePerson, useUpdateNotificationPreferences } from "@yonder/ui-data";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,11 +9,11 @@ import { isNativeIosNotifications, openIosNotificationSettings } from "../lib/na
 import {
 	disableNotifications,
 	enableNotifications,
+	NATIVE_NOTIFICATION_PERMISSION_CHANGED,
 	type NotificationPermissionState,
 	notificationPermissionState,
 } from "../lib/notification-permission.ts";
 import { isMacDesktopShell } from "../lib/platform.ts";
-import { NATIVE_NOTIFICATION_PERMISSION_CHANGED } from "./native-push-registration.tsx";
 
 /** 「我 › 消息通知」 manages device delivery and the account's message preview preference. */
 export function NotificationSettings() {
@@ -47,6 +47,7 @@ export function NotificationSettings() {
 	useEffect(() => {
 		refresh();
 		window.addEventListener("focus", refresh);
+		window.addEventListener(NATIVE_NOTIFICATION_PERMISSION_CHANGED, refresh);
 		document.addEventListener("visibilitychange", refresh);
 		let active = true;
 		const nativeFocus = mac
@@ -62,6 +63,7 @@ export function NotificationSettings() {
 			active = false;
 			revision.current++;
 			window.removeEventListener("focus", refresh);
+			window.removeEventListener(NATIVE_NOTIFICATION_PERMISSION_CHANGED, refresh);
 			document.removeEventListener("visibilitychange", refresh);
 			void nativeFocus?.then((unlisten) => unlisten?.()).catch(() => undefined);
 		};
@@ -116,15 +118,17 @@ export function NotificationSettings() {
 
 	if (!personId) return null;
 	const on = state === "granted";
-	const useSystemSettings = (ios || mac) && (on || state === "denied");
+	const useSystemSettings = (ios && on) || ((ios || mac) && state === "denied");
 	const showAction = mac || useSystemSettings;
 	const systemSettingsLabel = mac ? "notifications.systemSettings" : "messages.openNotificationSettings";
-	const systemStatus = on ? "notifications.allowed" : "notifications.denied";
+	const systemStatus = mac ? "notifications.systemDisabled" : on ? "notifications.allowed" : "notifications.denied";
 	const actionDescription = useSystemSettings ? systemStatus : "notifications.enableDescription";
 	return (
 		<div className="flex flex-col gap-[var(--spacing-3)]">
 			<ListGroup footer={showAction && failed ? <span role="alert">{t("notifications.failed")}</span> : undefined}>
-				{showAction ? (
+				{mac && on ? (
+					<ListValue title={t("notifications.enable")} value={t("notifications.on")} tone="success" />
+				) : showAction ? (
 					<ListRow
 						title={t(useSystemSettings ? systemSettingsLabel : "notifications.start")}
 						subtitle={t(state === null ? "app.loading" : actionDescription)}

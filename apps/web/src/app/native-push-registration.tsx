@@ -6,9 +6,8 @@ import {
 	nativeNotificationPermission,
 	nativePushRegistration,
 } from "../lib/native-notifications.ts";
+import { NATIVE_NOTIFICATION_PERMISSION_CHANGED } from "../lib/notification-permission.ts";
 import { updatePlatform } from "../updates/drivers.ts";
-
-export const NATIVE_NOTIFICATION_PERMISSION_CHANGED = "yonder:notification-permission-changed";
 
 /** Mounted only after this installation's device registration is acknowledged by the server. */
 export function NativePushRegistration() {

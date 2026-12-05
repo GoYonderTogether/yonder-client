@@ -97,6 +97,7 @@ class ChatOutbox {
 	private prepare: PrepareOutgoingFile | undefined;
 	private authenticated: { token: string; member: Promise<string | undefined> } | undefined;
 	private active = new Set<string>();
+	private deliveryCallbacks = new Map<string, () => void>();
 	private timer: ReturnType<typeof setTimeout> | undefined;
 	private retryDelay = MIN_RETRY_MS;
 	private lastEnqueuedAt = 0;
@@ -110,6 +111,7 @@ class ChatOutbox {
 			this.accessToken = undefined;
 			this.refreshSession = undefined;
 			this.authenticated = undefined;
+			this.deliveryCallbacks.clear();
 			clearTimeout(this.timer);
 			this.timer = undefined;
 		};
@@ -126,7 +128,7 @@ class ChatOutbox {
 		return this.client.getQueryData<MeResponse>(keys.me())?.member.id;
 	}
 
-	async enqueue(conversation: string, owner: string, input: SendInput) {
+	async enqueue(conversation: string, owner: string, input: SendInput, onDelivered?: () => void) {
 		const generation = chatCacheGeneration();
 		if (this.owner() !== owner) throw new Error("session_changed");
 		const { attachments, files = [], replyTo: _replyTo, ...request } = input;
@@ -153,13 +155,16 @@ class ChatOutbox {
 		];
 		await writeChatCache(key, { message, request, files } satisfies OutboxRecord, generation);
 		if (generation !== chatCacheGeneration() || this.owner() !== owner) throw new Error("session_changed");
+		if (onDelivered) this.deliveryCallbacks.set(key, onDelivered);
 		showOutgoingMessage(this.client, message);
 		this.flush();
 	}
 
-	async retry(conversation: string, owner: string, nonce: string) {
+	async retry(conversation: string, owner: string, nonce: string, onDelivered?: () => void) {
+		const key = outboxCacheKey(owner, conversation, nonce);
+		const generation = chatCacheGeneration();
 		const record = await updateChatCache<OutboxRecord | CachedMessage>(
-			outboxCacheKey(owner, conversation, nonce),
+			key,
 			(current) =>
 				current && "request" in current
 					? {
@@ -168,8 +173,11 @@ class ChatOutbox {
 							message: { ...current.message, pending: true, sendFailed: false },
 						}
 					: current,
+			generation,
 		);
-		if (!record || !("request" in record) || owner !== this.owner()) return false;
+		if (!record || !("request" in record) || owner !== this.owner() || generation !== chatCacheGeneration())
+			return false;
+		if (onDelivered) this.deliveryCallbacks.set(key, onDelivered);
 		updateMessage(this.client, record.message);
 		this.flush();
 		return true;
@@ -244,7 +252,11 @@ class ChatOutbox {
 		let postingWithCachedAttachments = false;
 		try {
 			const current = await readChatCache<OutboxRecord>(key);
-			if (!current?.message?.pending || !authorized()) return;
+			if (!current?.message?.pending) {
+				this.deliveryCallbacks.delete(key);
+				return;
+			}
+			if (!authorized()) return;
 			const remoteIds = [...(current.request.attachmentIds ?? [])];
 			const media: { attachmentId: string; blob: Blob }[] = [];
 			for (const [index, file] of current.files.entries()) {
@@ -296,6 +308,14 @@ class ChatOutbox {
 			updateMessage(this.client, { ...result.message, clientNonce: result.clientNonce });
 			this.retryDelay = MIN_RETRY_MS;
 			void this.client.invalidateQueries({ queryKey: keys.conversations.list() });
+			const onDelivered = this.deliveryCallbacks.get(key);
+			this.deliveryCallbacks.delete(key);
+			if (onDelivered)
+				void Promise.resolve()
+					.then(() => {
+						if (currentSession()) return onDelivered();
+					})
+					.catch(() => {});
 		} catch (error) {
 			if (!currentSession()) return;
 			if (error instanceof ApiError && error.status === 401) {
@@ -334,6 +354,7 @@ class ChatOutbox {
 				this.retryLater();
 				return;
 			}
+			this.deliveryCallbacks.delete(key);
 			const failed = await updateChatCache<OutboxRecord>(
 				key,
 				(record) => record && { ...record, message: { ...record.message, pending: false, sendFailed: true } },

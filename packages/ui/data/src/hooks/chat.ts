@@ -140,12 +140,12 @@ export function useSendMessage(conversationId: string | null, personId: string |
 	const outbox = chatOutbox(client, api);
 	return {
 		...mutation,
-		enqueue: async (body: SendInput) => {
+		enqueue: async (body: SendInput, onDelivered?: () => void) => {
 			if (!conversationId || !personId) throw new Error("outbox_conversation_missing");
-			await outbox.enqueue(conversationId, personId, body);
+			await outbox.enqueue(conversationId, personId, body, onDelivered);
 		},
-		retryQueued: (nonce: string) =>
-			conversationId && personId ? outbox.retry(conversationId, personId, nonce) : Promise.resolve(false),
+		retryQueued: (nonce: string, onDelivered?: () => void) =>
+			conversationId && personId ? outbox.retry(conversationId, personId, nonce, onDelivered) : Promise.resolve(false),
 	};
 }
 

@@ -1,14 +1,12 @@
 /**
  * Turning notifications on, per platform (docs/notifications.md 第二节).
  *
- * The one thing that was missing: nothing ever asked for the system permission, so a new install
- * never received a push. This module is that ask, and the subscription that follows it.
- *
  * - iOS / Android shell: the native permission, then the APNs or FCM token.
  * - macOS / Windows shell: the native permission; the app presents its own banners.
  * - Browser: `Notification.requestPermission`, then a Web Push subscription.
  */
 import type { PushTokenRegistration } from "@yonder/protocol";
+import { isForeground } from "./foreground.ts";
 import { isTauri } from "./keychain.ts";
 import {
 	isNativeMobileNotifications,
@@ -16,6 +14,7 @@ import {
 	nativePushRegistration,
 	requestNativeNotificationPermission,
 } from "./native-notifications.ts";
+import { isMacDesktopShell } from "./platform.ts";
 import {
 	browserNotificationPermission,
 	listenWebPushOpen,
@@ -26,6 +25,38 @@ import {
 } from "./web-push.ts";
 
 export type NotificationPermissionState = "granted" | "denied" | "default" | "unsupported";
+export const NATIVE_NOTIFICATION_PERMISSION_CHANGED = "yonder:notification-permission-changed";
+
+let pendingNativeRequest: Promise<boolean> | undefined;
+let checkedAfterMacSend = false;
+
+function requestNativePermission(): Promise<boolean> {
+	pendingNativeRequest ??= requestNativeNotificationPermission().finally(() => {
+		pendingNativeRequest = undefined;
+	});
+	return pendingNativeRequest;
+}
+
+export function macNotificationSendCallback() {
+	if (isMacDesktopShell() && !isNativeMobileNotifications()) return requestMacNotificationsAfterSend;
+}
+
+/** Called after the server confirms a send or retry initiated in this window. */
+export async function requestMacNotificationsAfterSend(): Promise<void> {
+	if (checkedAfterMacSend || !isForeground()) return;
+	checkedAfterMacSend = true;
+	try {
+		if ((await nativeNotificationPermission()) !== "default") return;
+		if (!isForeground()) {
+			checkedAfterMacSend = false;
+			return;
+		}
+		await requestNativePermission();
+		window.dispatchEvent(new Event(NATIVE_NOTIFICATION_PERMISSION_CHANGED));
+	} catch {
+		checkedAfterMacSend = false;
+	}
+}
 
 /** What the settings screen shows for this installation. */
 export async function notificationPermissionState(): Promise<NotificationPermissionState> {
@@ -46,7 +77,7 @@ export interface NotificationEnableResult {
  */
 export async function enableNotifications(publicKey: () => Promise<string | null>): Promise<NotificationEnableResult> {
 	if (isTauri()) {
-		const granted = await requestNativeNotificationPermission();
+		const granted = await requestNativePermission();
 		if (!granted) return { state: await notificationPermissionState(), registration: null };
 		if (!isNativeMobileNotifications()) return { state: "granted", registration: null };
 		const registration = await nativePushRegistration().catch(() => null);
