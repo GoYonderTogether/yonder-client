@@ -89,9 +89,15 @@ test("returning from a narrow Mac chat and widening restores the last chat witho
 	await expect(main.getByRole("button", { name: "返回", exact: true })).toBeVisible();
 	await expect(input).toHaveValue("切换宽度时保留草稿");
 	await main.getByRole("button", { name: "返回", exact: true }).click();
-	await expect(main).toBeHidden();
+	await expect(main).toBeVisible();
+	await expect(list).toBeVisible();
+	await expect.poll(() => list.evaluate(width)).toBe(260);
+	// The wide root shows the remembered chat without introducing another history entry.
+	await expect(page).toHaveURL(/\/messages$/);
+	await expect(input).toHaveValue("切换宽度时保留草稿");
 	await page.setViewportSize({ width: 480, height: 780 });
 	await expect(page.locator("[data-window-layout]")).toHaveAttribute("data-window-layout", "compact");
+	await expect(main).toBeHidden();
 	await expect(list).toBeVisible();
 	await page.setViewportSize({ width: 900, height: 780 });
 	await expect(input).toHaveValue("切换宽度时保留草稿");

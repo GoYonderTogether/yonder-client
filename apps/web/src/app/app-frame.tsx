@@ -434,7 +434,6 @@ export function AppFrame() {
 							showContentBack={
 								showsMemoryBack(memoryView) || (visitsRoute && !visitFolder) || Boolean(contactScreens.onBack)
 							}
-							onListFold={!openedDetail ? () => tabs.go(`/messages/${encodeURIComponent(lastMessage)}`) : undefined}
 							list={list ? deferred(list) : null}
 							content={
 								tab === "messages" ? (

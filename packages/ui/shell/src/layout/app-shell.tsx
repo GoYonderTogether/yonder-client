@@ -60,7 +60,6 @@ export interface AppShellProps {
 	onBack: () => void;
 	backLabel: string;
 	showContentBack?: boolean;
-	onListFold?: (() => void) | undefined;
 	list: ReactNode | null;
 	content: ReactNode;
 	detailOpen: boolean;
@@ -105,7 +104,6 @@ function AppShellBody({
 	onBack,
 	backLabel,
 	showContentBack,
-	onListFold,
 	list,
 	content,
 	detailOpen,
@@ -121,7 +119,7 @@ function AppShellBody({
 	const container = useRef<HTMLDivElement>(null);
 	const meTrigger = useRef<HTMLButtonElement>(null);
 	const pane = usePaneLayout(desktop);
-	const { windowMode, mode, singleChat, setFoldedMessages } = useDesktopMessageLayout(
+	const { windowMode, mode, singleChat, foldList, unfoldList } = useDesktopMessageLayout(
 		container,
 		desktop,
 		tab.current === "messages" && !meOpen,
@@ -174,7 +172,7 @@ function AppShellBody({
 		? String(statusBottom)
 		: "calc(var(--dock-bottom-inset, var(--safe-area-bottom, env(safe-area-inset-bottom))) + var(--spacing-2))";
 	useKeyboardDismiss(container, keyboard);
-	useEffect(() => onModeChange?.(meOpen ? windowMode : mode), [meOpen, mode, onModeChange, windowMode]);
+	useEffect(() => onModeChange?.(windowMode), [onModeChange, windowMode]);
 	useEffect(() => onSideCoverChange?.(sideCover), [onSideCoverChange, sideCover]);
 	useSystemBack();
 	useEffect(() => {
@@ -182,8 +180,9 @@ function AppShellBody({
 		meTrigger.current?.focus({ preventScroll: true });
 		meTrigger.current = null;
 	}, [desktopSettingsOpen]);
+	const backFromContent = singleChat ? unfoldList : onBack;
 	const backButton = (
-		<IconButton aria-label={backLabel} size="sm" onClick={onBack}>
+		<IconButton aria-label={backLabel} size="sm" onClick={backFromContent}>
 			<ChevronLeft size={24} strokeWidth={1.8} aria-hidden="true" />
 		</IconButton>
 	);
@@ -320,8 +319,7 @@ function AppShellBody({
 														at: LIST_PANE_COLLAPSE_AT,
 														run: () => {
 															if (sideOpen) side?.onCollapse();
-															onListFold?.();
-															setFoldedMessages(true);
+															foldList();
 														},
 													}
 												: undefined
@@ -344,7 +342,7 @@ function AppShellBody({
 							active={!meOpen && !sideCover && (wide ? !listCollapsed && !fillWorkspace : detailOpen || !list)}
 							layerKey="detail"
 							recedeBackground={!desktop}
-							onBack={onBack}
+							onBack={backFromContent}
 							label={backLabel}
 							className={cn("z-10", (listCollapsed || fillWorkspace) && "hidden", !phone && workspaceCardInset)}
 						>
