@@ -46,6 +46,7 @@ for (const mobile of [false, true]) {
 			let photoElapsed = 0;
 			let late = false;
 			const lateSpeech = "稍后补上的一句，应该排在照片后面。";
+			const lastSpeechEndMs = 5_100;
 			const elapsed = (ms: number) => new Date(ms).toISOString().slice(11, 23);
 			const speech = [
 				"这周先把手机端的录音流程走一遍。 现场记下容易卡住的地方。",
@@ -55,7 +56,7 @@ for (const mobile of [false, true]) {
 			const transcript = [
 				"00:00:00.500–00:00:01.300 第1段说话人1：这周先把手机端的录音流程走一遍。",
 				"00:00:01.600–00:00:03.500 第1段说话人1：现场记下容易卡住的地方。",
-				`00:00:03.900–00:00:05.100 归属待确认：${speech[1]}`,
+				`00:00:03.900–${elapsed(lastSpeechEndMs)} 归属待确认：${speech[1]}`,
 				"第2段 · 说话人归属待确认",
 				speech[2],
 			].join("\n");
@@ -123,6 +124,14 @@ for (const mobile of [false, true]) {
 			await camera.click();
 			const shutter = dialog.getByRole("button", { name: "拍摄照片" });
 			await expect(shutter).toBeEnabled();
+			// Start the photo after the last timed speech so their timeline order is meaningful.
+			const clock = dialog.getByLabel("录制时长", { exact: true });
+			await expect
+				.poll(async () => {
+					const fields = (await clock.textContent())?.split(":") ?? [];
+					return fields.reduce((seconds, field) => seconds * 60 + Number(field), 0) * 1000;
+				})
+				.toBeGreaterThan(lastSpeechEndMs);
 			await shutter.click();
 			await expect(shutter).toBeEnabled();
 			await camera.click();
@@ -144,7 +153,7 @@ for (const mobile of [false, true]) {
 						};
 					}),
 			);
-			expect(photoElapsed).toBeGreaterThan(5_100);
+			expect(photoElapsed).toBeGreaterThan(lastSpeechEndMs);
 			late = true;
 			await expect(log.getByText(lateSpeech)).toBeVisible({ timeout: 12_000 });
 			const photoSeconds = Math.floor(photoElapsed / 1000);
