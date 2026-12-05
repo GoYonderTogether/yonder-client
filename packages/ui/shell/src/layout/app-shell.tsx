@@ -12,7 +12,7 @@ import { useVisualViewport } from "../responsive/use-visual-viewport.ts";
 import { AccountAvatarButton } from "./account-avatar-button.tsx";
 import { DetailDock } from "./detail-dock.tsx";
 import { FloatingLayerHost, FloatingLayerProvider, FloatingLayerSlot } from "./floating-layer.tsx";
-import { PageFrame, workspaceCardInset, workspaceCardSurface } from "./frames.tsx";
+import { workspaceCardInset, workspaceCardSurface } from "./frames.tsx";
 import { MeLayers } from "./me-layers.tsx";
 import type { MobileDockProps } from "./mobile-dock.tsx";
 import { MobileDock } from "./mobile-dock.tsx";
@@ -84,6 +84,8 @@ export interface AppShellProps {
 	list: ReactNode | null;
 	content: ReactNode;
 	detailOpen: boolean;
+	/** Whether the center is useful on its own, not just a placeholder beside the list. */
+	workspaceContentAvailable?: boolean;
 	composer: ReactNode | null;
 	composerAttachmentOpen?: boolean;
 	status?: ReactNode;
@@ -130,6 +132,7 @@ function AppShellBody({
 	list,
 	content,
 	detailOpen,
+	workspaceContentAvailable = detailOpen && Boolean(content),
 	composer,
 	composerAttachmentOpen = false,
 	status,
@@ -147,6 +150,7 @@ function AppShellBody({
 		desktop,
 		tab.current,
 		Boolean(list) && !readingChat && !meOpen,
+		workspaceContentAvailable,
 	);
 	const scrollPositions = useRef<Record<string, number>>({});
 	const wide = mode === "wide";
@@ -178,6 +182,7 @@ function AppShellBody({
 		desktop,
 		wide,
 		hasList: Boolean(list) && !manualFolded,
+		allowListFold: workspaceContentAvailable,
 		sideOpen,
 		splitSide,
 		inlineSide,
@@ -221,6 +226,7 @@ function AppShellBody({
 		else side?.onCollapse();
 	};
 	const foldWorkspaceList = () => {
+		if (!canFold) return;
 		focusAfterLayout("restore");
 		if (sideOpen) side?.onCollapse();
 		foldList();
@@ -358,9 +364,7 @@ function AppShellBody({
 									phone ? "bg-[var(--color-bg-base)]" : workspaceCardSurface,
 								)}
 							>
-								<ShellProvider value={contentChrome}>
-									{content ?? (manualFolded && !singleChat ? <PageFrame>{null}</PageFrame> : null)}
-								</ShellProvider>
+								<ShellProvider value={contentChrome}>{content}</ShellProvider>
 								{!phone && composer ? (
 									<div
 										ref={nativeComposer}

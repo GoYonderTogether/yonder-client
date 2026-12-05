@@ -44,6 +44,7 @@ export function fitPanes({
 	desktop,
 	wide,
 	hasList,
+	allowListFold,
 	sideOpen,
 	splitSide,
 	inlineSide,
@@ -55,6 +56,7 @@ export function fitPanes({
 	desktop: boolean;
 	wide: boolean;
 	hasList: boolean;
+	allowListFold: boolean;
 	sideOpen: boolean;
 	splitSide: boolean;
 	inlineSide: boolean;
@@ -67,7 +69,7 @@ export function fitPanes({
 	const rightLimit = Math.max(DETAIL_MIN, pane.available - workspaceMin - (reserveLeft ? LIST_PANE_MIN : 0));
 	const sideWidth = Math.min(preferredSideWidth, rightLimit);
 	const foldForSpace = wide && sideOpen && splitSide && pane.available - sideWidth - LIST_PANE_MIN < workspaceMin;
-	const foldedList = desktop && foldForSpace;
+	const foldedList = desktop && allowListFold && foldForSpace;
 	const listCollapsed = !desktop && wide && pane.collapsed && !(inlineSide && sideOpen);
 	const listLimit =
 		desktop && wide

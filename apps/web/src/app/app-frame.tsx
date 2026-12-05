@@ -277,6 +277,10 @@ export function AppFrame() {
 				onMemoryDirty: setMemoryDirty,
 			})
 		: { list: null, content: <NotFoundPage /> };
+	// People mounts a conversation frame even with no chat selected; Memory has a real wide-screen timeline.
+	const workspaceContentAvailable =
+		Boolean(content) &&
+		(tab === "memory" || (tab === "people" && !peopleContacts ? Boolean(conversation) : detailOpen));
 	const me = meOpen
 		? frameMeStack({
 				section,
@@ -415,6 +419,7 @@ export function AppFrame() {
 								)
 							}
 							detailOpen={detailOpen}
+							workspaceContentAvailable={workspaceContentAvailable}
 							composer={preset.drawerOpen ? null : dock}
 							composerAttachmentOpen={composerAttachmentOpen}
 							status={preset.drawerOpen ? null : recordingSurface.status}

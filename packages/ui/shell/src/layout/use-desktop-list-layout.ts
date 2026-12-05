@@ -9,25 +9,30 @@ export function useDesktopListLayout(
 	desktop: boolean,
 	tab: TabId,
 	hasList: boolean,
+	workspaceContentAvailable: boolean,
 ) {
 	const width = useLayoutWidth(container, 1024);
 	const peopleChat = desktop && tab === "people" && hasList;
 	const windowMode = layoutMode(width, desktop, peopleChat ? DESKTOP_MESSAGES_SPLIT_WIDTH : undefined);
 	const [folds, setFolds] = useState<Partial<Record<TabId, boolean>>>({});
 	const requestedFold = Boolean(folds[tab]);
-	const canFold = desktop && hasList && windowMode === "wide";
+	const canFold = desktop && hasList && workspaceContentAvailable && windowMode === "wide";
 	const manualFolded = canFold && requestedFold;
 	const singleChat = peopleChat && manualFolded;
 	useLayoutEffect(() => {
-		if (requestedFold && windowMode !== "wide") setFolds((previous) => ({ ...previous, [tab]: false }));
-	}, [requestedFold, tab, windowMode]);
+		if (requestedFold && (!workspaceContentAvailable || windowMode !== "wide")) {
+			setFolds((previous) => ({ ...previous, [tab]: false }));
+		}
+	}, [requestedFold, tab, windowMode, workspaceContentAvailable]);
 	return {
 		mode: singleChat ? ("compact" as const) : windowMode,
 		windowMode,
 		singleChat,
 		canFold,
 		manualFolded,
-		foldList: () => setFolds((previous) => ({ ...previous, [tab]: true })),
+		foldList: () => {
+			if (canFold) setFolds((previous) => ({ ...previous, [tab]: true }));
+		},
 		unfoldList: () => setFolds((previous) => ({ ...previous, [tab]: false })),
 	};
 }

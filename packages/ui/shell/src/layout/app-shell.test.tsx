@@ -142,7 +142,7 @@ test("desktop clipping, folding past 55%, and restoring preserve the live draft"
 	);
 	vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 1280 } as DOMRect);
 	const onBack = vi.fn();
-	const { container } = render(
+	const shell = (workspaceContentAvailable: boolean, detailOpen = true) => (
 		<AppShell
 			tab={{
 				current: "people",
@@ -164,14 +164,16 @@ test("desktop clipping, folding past 55%, and restoring preserve the live draft"
 					<DraftDetail />
 				</PageFrame>
 			}
-			detailOpen
+			detailOpen={detailOpen}
+			workspaceContentAvailable={workspaceContentAvailable}
 			composer={null}
 			titlebarInset={false}
 			brand={null}
 			labels={{ showList: "Show list", hideList: "Hide list", resizeList: "Resize list" }}
 			locationKey="/messages"
-		/>,
+		/>
 	);
+	const { container, rerender } = render(shell(true));
 	const input = screen.getByRole("textbox", { name: "Draft" });
 	const list = container.querySelector('[data-work-views-area="list"]');
 	const splitter = screen.getByRole("separator");
@@ -195,6 +197,22 @@ test("desktop clipping, folding past 55%, and restoring preserve the live draft"
 	expect(list).toHaveClass("hidden");
 	fireEvent.click(screen.getByRole("button", { name: "Back" }));
 	expect(screen.getByRole("separator")).toHaveAttribute("aria-valuenow", "560");
+
+	// An empty conversation frame is still a React node; it must not qualify as workspace content.
+	fireEvent.click(screen.getByRole("button", { name: "Hide list" }));
+	rerender(shell(false, false));
+	expect(list).not.toHaveClass("hidden");
+	expect(screen.queryByRole("button", { name: "Hide list" })).not.toBeInTheDocument();
+	const emptySplitter = screen.getByRole("separator");
+	fireEvent.keyDown(emptySplitter, { key: "Home" });
+	fireEvent.pointerDown(emptySplitter, { button: 0, clientX: 400 });
+	fireEvent.pointerMove(emptySplitter, { clientX: 100 });
+	fireEvent.pointerUp(emptySplitter, { clientX: 100 });
+	expect(list).not.toHaveClass("hidden");
+	expect(emptySplitter).toHaveAttribute("aria-valuenow", "260");
+	rerender(shell(true));
+	expect(list).not.toHaveClass("hidden");
+	expect(screen.getByRole("button", { name: "Hide list" })).toBeInTheDocument();
 });
 
 test("the floating status container is the one measured into --floating-status-height", () => {
