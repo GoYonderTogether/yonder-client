@@ -25,6 +25,8 @@ const API_ORIGIN = `http://127.0.0.1:${API_PORT}`;
 // Dev only: with E2E_AUTOLOGIN_PHONE set, a browser that has no refresh cookie is signed in as that
 // phone through the dev SMS log (E2E_API_LOG), so opening the page needs no login.
 const AUTOLOGIN_PHONE = process.env.E2E_AUTOLOGIN_PHONE;
+// The second, loopback-only review front end may proxy to the existing demo front end.
+const RECOVER_DEMO_LOGIN = process.env.E2E_RECOVER_DEMO_LOGIN === "1";
 const API_LOG = resolve(process.env.E2E_API_LOG ?? join(ROOT, ".e2e/api.log"));
 // Dev only: the code limits are per phone, so the dev database's hits and codes are cleared before each auto login.
 const AUTOLOGIN_DB = process.env.E2E_AUTOLOGIN_DATABASE_URL;
@@ -107,9 +109,15 @@ async function signInDev() {
 	return { headers, body: await signedIn.text() };
 }
 
-function proxy(incoming, outgoing, url) {
+function proxy(incoming, outgoing, url, demoRetry = false) {
 	const target = new URL(url.pathname + url.search, API_ORIGIN);
 	const headers = { ...incoming.headers, host: `127.0.0.1:${API_PORT}` };
+	if (demoRetry) {
+		delete headers.cookie;
+		delete headers.authorization;
+		delete headers["content-length"];
+		delete headers["transfer-encoding"];
+	}
 	const upstream = httpRequest(
 		{
 			hostname: target.hostname,
@@ -119,6 +127,18 @@ function proxy(incoming, outgoing, url) {
 			headers,
 		},
 		(response) => {
+			if (
+				RECOVER_DEMO_LOGIN &&
+				!demoRetry &&
+				incoming.method === "POST" &&
+				url.pathname === "/v1/auth/refresh" &&
+				response.statusCode === 401 &&
+				/(?:^|;\s*)yonder_rt=/u.test(incoming.headers.cookie ?? "")
+			) {
+				response.resume();
+				proxy(incoming, outgoing, url, true);
+				return;
+			}
 			outgoing.writeHead(response.statusCode ?? 502, response.headers);
 			response.pipe(outgoing);
 		},
@@ -129,7 +149,8 @@ function proxy(incoming, outgoing, url) {
 		outgoing.writeHead(502, { "content-type": "application/json" });
 		outgoing.end(JSON.stringify({ error: { code: "internal", message: "the API server is not running" } }));
 	});
-	incoming.pipe(upstream);
+	if (demoRetry) upstream.end();
+	else incoming.pipe(upstream);
 }
 
 // The realtime channel is a WebSocket; the same proxy has to carry the upgrade.
