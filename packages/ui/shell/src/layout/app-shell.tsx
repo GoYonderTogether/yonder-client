@@ -1,6 +1,5 @@
-import { Button, cn, IconButton } from "@yonder/ui-components";
-import { ICON_SIZE } from "@yonder/ui-tokens";
-import { ChevronLeft, PanelLeft, PanelRight } from "lucide-react";
+import { cn, IconButton } from "@yonder/ui-components";
+import { ChevronLeft } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { GesturePanel } from "../navigation/gesture-panel.tsx";
@@ -8,7 +7,6 @@ import type { TabId } from "../navigation/routes.ts";
 import { MOBILE_TABS } from "../navigation/routes.ts";
 import { useSystemBack } from "../navigation/system-back.ts";
 import type { LayoutMode } from "../responsive/layout-mode.ts";
-import { LIST_PANE_MIN } from "../responsive/layout-mode.ts";
 import { useKeyboardDismiss } from "../responsive/use-keyboard-dismiss.ts";
 import { useVisualViewport } from "../responsive/use-visual-viewport.ts";
 import { AccountAvatarButton } from "./account-avatar-button.tsx";
@@ -218,7 +216,6 @@ function AppShellBody({
 	const focusAfterLayout = useWorkspaceListFocus(container, manualFolded, foldedList);
 	const restoreList = () => {
 		focusAfterLayout("splitter");
-		pane.resize(LIST_PANE_MIN);
 		if (manualFolded) unfoldList();
 		else side?.onCollapse();
 	};

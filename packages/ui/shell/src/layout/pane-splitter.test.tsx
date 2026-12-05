@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { PaneSplitter } from "./pane-splitter.tsx";
-import { stepPaneSpring } from "./pane-spring.ts";
 
 beforeEach(() => {
 	vi.stubGlobal("PointerEvent", MouseEvent);
@@ -53,8 +52,8 @@ test("Escape restores the pre-drag width before navigation, cancellation and unm
 	fireEvent.pointerDown(splitter, { button: 0, clientX: 320 });
 	fireEvent.pointerMove(splitter, { clientX: 800 });
 	fireEvent.pointerCancel(splitter);
-	expect(splitter).toHaveAttribute("aria-valuenow", "320");
-	fireEvent.pointerDown(splitter, { button: 0, clientX: 320 });
+	expect(splitter).toHaveAttribute("aria-valuenow", "800");
+	fireEvent.pointerDown(splitter, { button: 0, clientX: 800 });
 	unmount();
 	expect(onDrag).toHaveBeenLastCalledWith(false);
 	window.removeEventListener("keydown", navigation);
@@ -71,42 +70,20 @@ test("double click and Enter restore 50/50; keyboard reaches the full width", ()
 	expect(splitter).toHaveAttribute("aria-valuenow", "500");
 });
 
-test("1200/80 drag spring converges without overshoot and settles after release", () => {
-	let position = 320;
-	let velocity = 0;
-	for (let frame = 0; frame < 120; frame++) {
-		const next = stepPaneSpring(position, velocity, 900, 1 / 60);
-		expect(next.position).toBeGreaterThanOrEqual(position);
-		expect(next.position).toBeLessThanOrEqual(900);
-		({ position, velocity } = next);
-	}
-	expect(position).toBeCloseTo(900);
-	vi.useFakeTimers();
-	let now = performance.now();
-	vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) =>
-		window.setTimeout(() => {
-			now += 16;
-			callback(now);
-		}, 16),
-	);
-	vi.stubGlobal("cancelAnimationFrame", window.clearTimeout);
+test("dragging is immediate, limits do not rebound, and release uses the last pointer position", () => {
 	render(<Split />);
 	const splitter = screen.getByRole("separator");
 	fireEvent.pointerDown(splitter, { button: 0, clientX: 320 });
-	fireEvent.pointerMove(splitter, { clientX: 900 });
-	act(() => vi.advanceTimersByTime(48));
-	expect(Number(splitter.getAttribute("aria-valuenow"))).toBeGreaterThan(320);
-	fireEvent.pointerUp(splitter);
-	act(() => vi.advanceTimersByTime(2000));
-	expect(splitter).toHaveAttribute("aria-valuenow", "900");
-	fireEvent.pointerDown(splitter, { button: 0, clientX: 900 });
-	fireEvent.pointerMove(splitter, { clientX: 700 });
-	act(() => vi.advanceTimersByTime(48));
-	fireEvent.pointerUp(splitter);
-	fireEvent.keyDown(splitter, { key: "Home" });
-	act(() => vi.advanceTimersByTime(2000));
+	fireEvent.pointerMove(splitter, { clientX: 1250 });
+	expect(splitter).toHaveAttribute("aria-valuenow", "1000");
+	fireEvent.pointerUp(splitter, { clientX: 1250 });
+	expect(splitter).toHaveAttribute("aria-valuenow", "1000");
+
+	fireEvent.pointerDown(splitter, { button: 0, clientX: 1000 });
+	fireEvent.pointerMove(splitter, { clientX: 180 });
 	expect(splitter).toHaveAttribute("aria-valuenow", "260");
-	vi.useRealTimers();
+	fireEvent.pointerUp(splitter, { clientX: 293 });
+	expect(splitter).toHaveAttribute("aria-valuenow", "293");
 });
 
 test("a foldable list preserves its visible width on capture loss and folds before release", () => {

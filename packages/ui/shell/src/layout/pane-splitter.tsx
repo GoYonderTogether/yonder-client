@@ -1,7 +1,6 @@
 import { cn } from "@yonder/ui-components";
 import type { KeyboardEvent, PointerEvent } from "react";
 import { useCallback, useEffect, useRef } from "react";
-import { stepPaneSpring } from "./pane-spring.ts";
 
 export interface PaneSplitterProps {
 	width: number;
@@ -33,14 +32,8 @@ export function PaneSplitter({
 	const drag = useRef<{
 		x: number;
 		width: number;
-		target: number;
-		position: number;
-		velocity: number;
-		time: number;
 		pointer: number;
 		element: HTMLDivElement;
-		frame: number | null;
-		released: boolean;
 	} | null>(null);
 
 	const finish = useCallback(
@@ -48,8 +41,7 @@ export function PaneSplitter({
 			const current = drag.current;
 			if (!current) return;
 			drag.current = null;
-			if (current.frame !== null) cancelAnimationFrame(current.frame);
-			onResize(restore ? current.width : current.target);
+			if (restore) onResize(current.width);
 			onDragChange?.(false);
 			if (current.element.hasPointerCapture(current.pointer)) current.element.releasePointerCapture(current.pointer);
 		},
@@ -58,7 +50,7 @@ export function PaneSplitter({
 
 	useEffect(() => {
 		const onEscape = (event: globalThis.KeyboardEvent) => {
-			if (event.key !== "Escape" || event.isComposing || !drag.current || drag.current.released) return;
+			if (event.key !== "Escape" || event.isComposing || !drag.current) return;
 			event.preventDefault();
 			event.stopPropagation();
 			finish(true);
@@ -69,51 +61,21 @@ export function PaneSplitter({
 			const current = drag.current;
 			if (!current) return;
 			drag.current = null;
-			if (current.frame !== null) cancelAnimationFrame(current.frame);
 			if (current.element.hasPointerCapture(current.pointer)) current.element.releasePointerCapture(current.pointer);
 			onDragChange?.(false);
 		};
 	}, [finish, onDragChange]);
 
-	const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
+	const move = (event: PointerEvent<HTMLDivElement>) => {
 		const current = drag.current;
-		if (!current || current.released || current.pointer !== event.pointerId) return;
+		if (!current || current.pointer !== event.pointerId) return;
 		const requested = current.width + direction * (event.clientX - current.x);
-		current.target = clamp(requested, min, max);
+		// A bound limits the pointer's position; no animation is queued to move it after release.
+		onResize(clamp(requested, min, max));
 		if (collapse && requested <= collapse.at) {
 			finish(false);
 			collapse.run();
-			return;
 		}
-		if (collapse || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
-			current.position = current.target;
-			onResize(current.target);
-			return;
-		}
-		if (current.frame !== null) return;
-		const tick = (now: number) => {
-			if (drag.current !== current) return;
-			const next = stepPaneSpring(
-				current.position,
-				current.velocity,
-				current.target,
-				Math.min((now - current.time) / 1000, 0.064),
-			);
-			current.time = now;
-			current.position = Math.min(
-				Math.max(next.position, Math.min(current.position, current.target)),
-				Math.max(current.position, current.target),
-			);
-			current.velocity = current.position === next.position ? next.velocity : 0;
-			onResize(clamp(current.position, min, max));
-			if (Math.abs(current.target - current.position) < 0.1 && Math.abs(current.velocity) < 0.1) {
-				current.frame = null;
-				onResize(current.target);
-				if (current.released) drag.current = null;
-			} else current.frame = requestAnimationFrame(tick);
-		};
-		current.time = performance.now();
-		current.frame = requestAnimationFrame(tick);
 	};
 
 	const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -140,41 +102,30 @@ export function PaneSplitter({
 			aria-valuenow={width}
 			tabIndex={0}
 			onPointerDown={(event) => {
-				if (event.button !== 0 || (drag.current && !drag.current.released)) return;
-				if (drag.current?.frame !== null && drag.current?.frame !== undefined) cancelAnimationFrame(drag.current.frame);
+				if (event.button !== 0 || drag.current) return;
 				event.preventDefault();
 				event.currentTarget.focus();
 				event.currentTarget.setPointerCapture(event.pointerId);
 				drag.current = {
 					x: event.clientX,
 					width,
-					target: width,
-					position: width,
-					velocity: 0,
-					time: performance.now(),
 					pointer: event.pointerId,
 					element: event.currentTarget,
-					frame: null,
-					released: false,
 				};
 				onDragChange?.(true);
 			}}
-			onPointerMove={handlePointerMove}
-			onPointerUp={() => {
-				const current = drag.current;
-				if (!current) return;
-				current.released = true;
-				onDragChange?.(false);
-				if (current.element.hasPointerCapture(current.pointer)) current.element.releasePointerCapture(current.pointer);
-				if (current.frame === null) drag.current = null;
+			onPointerMove={move}
+			onPointerUp={(event) => {
+				if (drag.current?.pointer !== event.pointerId) return;
+				move(event);
+				finish(false);
 			}}
-			// A lost pointer must not undo an already visible list resize. Escape still cancels it.
+			// The browser can interrupt a drag; only an explicit Escape rolls it back.
 			onPointerCancel={(event) => {
-				if (drag.current?.pointer === event.pointerId) finish(!collapse);
+				if (drag.current?.pointer === event.pointerId) finish(false);
 			}}
 			onLostPointerCapture={(event) => {
-				const current = drag.current;
-				if (current && current.pointer === event.pointerId && !current.released) finish(!collapse);
+				if (drag.current?.pointer === event.pointerId) finish(false);
 			}}
 			onDoubleClick={() => {
 				finish(false);
