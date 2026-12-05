@@ -149,14 +149,14 @@ export function ConversationSettingsButton({
 				)}
 			>
 				{(close) => (
-					<>
-						<div className="flex justify-end px-[var(--spacing-2)]">
+					<section aria-label={label} className="relative">
+						{compact.content}
+						<div className="absolute end-0 top-0">
 							<IconButton size="sm" aria-label={t("app.close")} onClick={close}>
 								<X size={16} aria-hidden="true" />
 							</IconButton>
 						</div>
-						<section aria-label={label}>{compact.content}</section>
-					</>
+					</section>
 				)}
 			</WebChatPopover>
 		);

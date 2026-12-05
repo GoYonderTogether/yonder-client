@@ -75,6 +75,7 @@ export function BotStatusPanel({
 	});
 	const pending = owner ? pendingEntries(scopedItems, scopedGoals, status.data?.pending ?? []) : [];
 	const current = selected ?? (pending.length ? "pending" : "activity");
+	const appearance = compact ? "plain" : "card";
 	const jump = (conversationId: string, messageId: string) => {
 		if (conversationId === conversation?.id) {
 			window.dispatchEvent(new CustomEvent("yonder:message-jump", { detail: { conversationId, messageId } }));
@@ -91,15 +92,16 @@ export function BotStatusPanel({
 		<div
 			className={cn(
 				"flex flex-col",
-				compact
-					? "gap-[var(--spacing-2)] px-[var(--spacing-2)] pb-[var(--spacing-2)]"
-					: "gap-[var(--spacing-4)] px-[var(--spacing-4)] pb-[var(--spacing-4)]",
+				compact ? "gap-[var(--spacing-3)]" : "gap-[var(--spacing-4)] px-[var(--spacing-4)] pb-[var(--spacing-4)]",
 			)}
 		>
 			<button
 				type="button"
 				onClick={onOpenIdentity}
-				className="flex w-full items-center gap-[var(--spacing-4)] rounded-[var(--radius-card)] p-[var(--spacing-2)] text-start hover:bg-[var(--color-bg-hover)]"
+				className={cn(
+					"flex min-w-0 items-center rounded-[var(--radius-card)] p-[var(--spacing-2)] text-start hover:bg-[var(--color-bg-hover)]",
+					compact ? "me-[var(--control-sm)] gap-[var(--spacing-3)]" : "w-full gap-[var(--spacing-4)]",
+				)}
 				aria-label={t(owner ? "bots.settings" : "members.card.title")}
 			>
 				<Avatar
@@ -107,14 +109,16 @@ export function BotStatusPanel({
 					src={bot.avatarUrl}
 					kind="bot"
 					color={bot.avatarColor ?? "6"}
-					size={compact ? 36 : 64}
+					size={compact ? 48 : 64}
 				/>
 				<span className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-1)]">
 					<span className="flex min-w-0 items-center gap-[var(--spacing-2)]">
 						<span className={cn("truncate font-semibold", compact ? "text-body" : "text-h2")}>{bot.displayName}</span>
-						<span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--color-bg-subtle)] px-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]">
-							AI
-						</span>
+						{!compact ? (
+							<span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--color-bg-subtle)] px-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]">
+								AI
+							</span>
+						) : null}
 					</span>
 					<span className="truncate text-caption text-[var(--color-text-secondary)]">@{bot.handle}</span>
 				</span>
@@ -122,7 +126,7 @@ export function BotStatusPanel({
 			</button>
 			<Segmented
 				aria-label={t("botStatus.title")}
-				size={compact ? "sm" : "lg"}
+				size="lg"
 				raised
 				value={current}
 				onChange={setSelected}
@@ -141,6 +145,7 @@ export function BotStatusPanel({
 			/>
 			{current === "activity" ? (
 				<ActivityList
+					appearance={appearance}
 					items={owner ? scopedItems : []}
 					messages={messages}
 					entries={status.data?.activity ?? []}
@@ -162,7 +167,7 @@ export function BotStatusPanel({
 					openHistory={() => void navigate("/tasks")}
 				/>
 			) : current === "pending" ? (
-				<ListGroup>
+				<ListGroup appearance={appearance}>
 					{pending.map((entry) => (
 						<ListRow
 							key={entry.id}
@@ -203,6 +208,7 @@ export function BotStatusPanel({
 				</ListGroup>
 			) : (
 				<Reminders
+					appearance={appearance}
 					plans={scopedPlans}
 					loading={schedules.isPending}
 					error={schedules.isError}

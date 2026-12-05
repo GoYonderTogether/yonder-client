@@ -71,6 +71,7 @@ export function WebChatPopover({
 					align={align}
 					fitContent={false}
 					surface="solid"
+					frame="panel"
 					className="w-[min(calc(var(--dialog-width-min)_-_var(--spacing-5)),calc(100vw_-_var(--rail-width)_-_var(--spacing-8)))]"
 					onKeyDown={(event) => {
 						if (event.key !== "Escape" || event.defaultPrevented) return;

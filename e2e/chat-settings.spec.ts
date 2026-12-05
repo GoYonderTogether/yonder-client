@@ -241,7 +241,7 @@ for (const width of [1440, 600]) {
 		await profile.hover();
 		await expect(profile).toHaveCSS("background-color", /^(?!rgba\(0, 0, 0, 0\)$).+$/);
 		expect(await avatar.boundingBox()).toEqual(before);
-		await expect(profile.getByText("AI", { exact: true })).toHaveCSS("white-space", "nowrap");
+		await expect(profile.getByText("AI", { exact: true })).toHaveCount(0);
 		if (width === 1440) {
 			await popover.screenshot({ path: info.outputPath("bot-status-hover-inset.png") });
 		}
