@@ -164,11 +164,15 @@ export interface ResetConversationResponse {
 	historyClearedThrough?: ChatHistoryCutoff;
 }
 
+export const GROUP_REMARK_MAX_LENGTH = 80;
+
 export interface Conversation {
 	id: string;
 	kind: "direct" | "group" | "system";
 	isPrimary?: boolean;
 	title: string | null;
+	/** Private to the viewer. Null means unset; absent when the server does not support group remarks. */
+	groupRemark?: string | null;
 	members: ConversationMember[];
 	/** The group owner's member id; groups only. */
 	ownerId?: string;

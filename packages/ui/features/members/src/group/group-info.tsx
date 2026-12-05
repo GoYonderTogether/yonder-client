@@ -12,6 +12,7 @@ import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { GroupActions, GroupExit } from "./group-actions.tsx";
 import { GroupBotLevels } from "./group-bot-levels.tsx";
 import { GroupAddMembers, GroupAddMembersPage, GroupBotSettings, GroupMembersPage } from "./group-pages.tsx";
+import { GroupRemarkRow } from "./group-remark.tsx";
 import { GroupTitle } from "./group-title.tsx";
 import type { Translate } from "./system-events.ts";
 
@@ -156,6 +157,10 @@ export function GroupInfo({ conversation, personId, onOpenMember, onLeft, prefer
 					</ListGroup>
 				) : null}
 			</div>
+
+			{!closed && conversation.groupRemark !== undefined ? (
+				<GroupRemarkRow conversationId={conversation.id} remark={conversation.groupRemark} />
+			) : null}
 
 			{closed ? null : preferences}
 

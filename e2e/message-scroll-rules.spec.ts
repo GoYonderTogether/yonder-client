@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { Message } from "@yonder/protocol";
 import { conversation, isolateChat, message } from "./chat-fixture.ts";
+import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
 
 /**
  * The reading rules a chat list follows, checked against the built product route in a real browser:
@@ -138,6 +139,7 @@ test("someone else's message follows at the end and never moves a reader above i
 test("foreground chat clears only its unread badge and preserves history scrolling and actions", async ({
 	page,
 }, info) => {
+	await simulateDesktopListHost(page);
 	await page.setViewportSize({ width: 1440, height: 860 });
 	await page.addInitScript(() => {
 		Object.defineProperty(document, "hasFocus", { value: () => !document.body.hasAttribute("data-test-background") });

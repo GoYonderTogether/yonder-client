@@ -80,7 +80,7 @@ for (const mobile of [false, true]) {
 			const reader = page.locator("[data-attachment-pane-reader]:visible");
 			const close = async () => {
 				await page
-					.getByRole("button", { name: mobile ? "返回" : "关闭全部", exact: true })
+					.getByRole("button", { name: mobile ? "返回" : "关闭", exact: true })
 					.last()
 					.click();
 				await expect(reader).toHaveCount(0);
@@ -111,7 +111,8 @@ for (const mobile of [false, true]) {
 			}
 			await screenshot("expanded");
 			await activate(group.getByRole("button", { name: "打开 灯塔.jpg", exact: true }));
-			await expect(page.getByText("第 3 张 / 共 6 张", { exact: true })).toBeVisible();
+			await expect(reader.getByRole("img", { name: "灯塔.jpg" })).toBeVisible();
+			await expect(reader.getByText(/第 \d 张 \/ 共 \d 张/)).toHaveCount(0);
 			await close();
 			await expect(images).toHaveCount(6);
 			await expect(collapse).toBeVisible();
@@ -119,7 +120,8 @@ for (const mobile of [false, true]) {
 			await expect(images).toHaveCount(1);
 
 			await activate(cover);
-			await expect(page.getByText("第 1 张 / 共 6 张", { exact: true })).toBeVisible();
+			await expect(reader.getByRole("img", { name: "海岸.jpg" })).toBeVisible();
+			await expect(page.getByRole("button", { name: "上一张", exact: true })).toBeDisabled();
 			const stage = reader.locator(".attachment-image-area");
 			if (mobile) {
 				const dialog = page.getByRole("dialog", { name: "海岸.jpg", exact: true });
@@ -143,7 +145,6 @@ for (const mobile of [false, true]) {
 			} else {
 				await stage.press("ArrowRight");
 			}
-			await expect(page.getByText("第 2 张 / 共 6 张", { exact: true })).toBeVisible();
 			await expect(reader.getByRole("img", { name: "山坡.jpg" })).toBeVisible();
 			await screenshot("viewer");
 			await close();

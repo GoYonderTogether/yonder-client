@@ -32,6 +32,7 @@ type Entry = {
 };
 
 export function ActivityList({
+	appearance = "card",
 	items,
 	messages,
 	entries: serverEntries,
@@ -49,6 +50,7 @@ export function ActivityList({
 	openSchedule,
 	openHistory,
 }: {
+	appearance?: "card" | "plain";
 	items: ItemSummary[];
 	messages: Message[];
 	entries: BotStatusEntry[];
@@ -185,7 +187,7 @@ export function ActivityList({
 				</p>
 			) : null}
 			{running.length ? (
-				<ListGroup separate title={t("botStatus.running")}>
+				<ListGroup appearance={appearance} separate title={t("botStatus.running")}>
 					{running.map((item) => {
 						const workView = workViews.find(
 							(view) => view.conversationId === item.conversationId && view.botId === item.botMemberId,
@@ -207,7 +209,7 @@ export function ActivityList({
 				const rows = recent.filter((row) => itemGroup(row.at, now) === group);
 				const background = [...backgrounds].filter(([, list]) => list[0] && itemGroup(list[0].at, now) === group);
 				return rows.length || background.length ? (
-					<ListGroup separate key={group} title={t(itemGroupKey(group))}>
+					<ListGroup appearance={appearance} separate key={group} title={t(itemGroupKey(group))}>
 						{rows.map((row) => (
 							<ListRow
 								key={row.id}

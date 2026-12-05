@@ -1,5 +1,8 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { isolateChat, openBotStatus } from "./chat-fixture.ts";
+import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
+
+test.beforeEach(({ page }) => simulateDesktopListHost(page));
 
 async function bounds(locator: Locator) {
 	const box = await locator.boundingBox();

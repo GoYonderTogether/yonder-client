@@ -6,6 +6,7 @@ import type { LayoutMode } from "../responsive/layout-mode.ts";
 export interface ShellChrome {
 	mode: LayoutMode;
 	desktop?: boolean;
+	readingChat?: boolean;
 	left: ReactNode;
 	/** A control the shell owns at the trailing edge, such as the round close of a layer entered from the side. */
 	right?: ReactNode;

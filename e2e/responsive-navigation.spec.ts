@@ -1,5 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
 import { quota } from "./fixtures/quota.ts";
 
 // These fixtures stay in the isolated browser; no real account, message, or native command is used.
@@ -223,6 +224,7 @@ test("a cached narrow desktop can open the Me list directly", async ({ page }) =
 });
 
 test("a narrow desktop retains its rail, lists, layered settings, and draft", async ({ page }, testInfo) => {
+	await simulateDesktopListHost(page);
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto("/messages");
 	await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", "compact");
@@ -259,6 +261,7 @@ test("a narrow desktop retains its rail, lists, layered settings, and draft", as
 });
 
 test("narrow desktop conversations and settings keep their opposing slide gestures", async ({ page }) => {
+	await simulateDesktopListHost(page);
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto("/messages");
 	await page.getByRole("button", { name: /Test Bot/ }).click();
@@ -325,6 +328,7 @@ test("a slow drag follows the finger to a stop, and letting go decides by where 
 });
 
 test("desktop resizing keeps platform behavior and deep links have a safe parent", async ({ page }, testInfo) => {
+	await simulateDesktopListHost(page);
 	await page.setViewportSize({ width: 1180, height: 760 });
 	await page.goto("/messages");
 	for (const [width, mode] of [
@@ -383,6 +387,7 @@ test("a macOS Tauri host keeps desktop navigation and clears the traffic lights 
 });
 
 test("compact chat actions use the shared right layer and restore focus", async ({ page }) => {
+	await simulateDesktopListHost(page);
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto("/messages");
 	await checkChatAction(page);

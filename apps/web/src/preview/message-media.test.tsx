@@ -153,18 +153,19 @@ test("swipe and arrow keys switch images in the same reader and history entry", 
 	const dialog = await screen.findByRole("dialog", { name: "Preview first.png" });
 	const historyEntry = history.state.attachmentPreview;
 	const image = await within(dialog).findByRole("img", { name: first.name });
-	expect(within(dialog).getByText("1 / 2")).toBeInTheDocument();
+	expect(within(dialog).getByRole("button", { name: "Previous image" })).toHaveAttribute("aria-disabled", "true");
+	expect(within(dialog).queryByText("1 / 2")).toBeNull();
 	expect(fireEvent.contextMenu(image)).toBe(true);
 	fireEvent.pointerDown(image, { pointerId: 1, pointerType: "touch", isPrimary: true, clientX: 210, clientY: 100 });
 	fireEvent.pointerMove(image, { pointerId: 1, pointerType: "touch", isPrimary: true, clientX: 120, clientY: 100 });
 	fireEvent.pointerUp(image, { pointerId: 1, pointerType: "touch", isPrimary: true, clientX: 120, clientY: 100 });
 	await within(dialog).findByRole("img", { name: second.name });
-	expect(within(dialog).getByText("2 / 2")).toBeInTheDocument();
+	expect(within(dialog).getByRole("button", { name: "Next image" })).toHaveAttribute("aria-disabled", "true");
 	expect(history.state.attachmentPreview).toBe(historyEntry);
 	fireEvent.keyDown(dialog, { key: "ArrowRight" });
-	expect(within(dialog).getByText("2 / 2")).toBeInTheDocument();
+	expect(within(dialog).getByRole("button", { name: "Next image" })).toHaveAttribute("aria-disabled", "true");
 	fireEvent.keyDown(dialog, { key: "ArrowLeft" });
-	await within(dialog).findByText("1 / 2");
+	await within(dialog).findByRole("img", { name: first.name });
 	expect(fetchContent.mock.calls).toEqual([[first.id], [second.id]]);
 	fireEvent.click(within(dialog).getByTitle("Close preview"));
 	await waitFor(() => expect(dialog).not.toBeInTheDocument());
@@ -197,11 +198,13 @@ test("a folded group withholds other thumbnails and still opens all originals in
 
 	fireEvent.click(screen.getByRole("button", { name: "Open first.png" }));
 	const dialog = await screen.findByRole("dialog", { name: "Preview first.png" });
-	expect(within(dialog).getByText("1 / 3")).toBeInTheDocument();
+	expect(within(dialog).queryByText(/^[1-3] \/ 3$/)).not.toBeInTheDocument();
+	expect(within(dialog).getByRole("button", { name: "Previous image" })).toHaveAttribute("aria-disabled", "true");
 	fireEvent.keyDown(dialog, { key: "ArrowRight" });
-	await within(dialog).findByText("2 / 3");
+	await within(dialog).findByRole("img", { name: second.name });
 	fireEvent.keyDown(dialog, { key: "ArrowRight" });
-	await within(dialog).findByText("3 / 3");
+	await within(dialog).findByRole("img", { name: third.name });
+	expect(within(dialog).getByRole("button", { name: "Next image" })).toHaveAttribute("aria-disabled", "true");
 	expect(api.attachmentDownload.mock.calls).toEqual([
 		[first.id, "thumb"],
 		[first.id, "original"],
@@ -218,7 +221,7 @@ test("a folded group withholds other thumbnails and still opens all originals in
 	expect(api.attachmentDownload).toHaveBeenCalledWith(third.id, "thumb");
 	fireEvent.click(screen.getByRole("button", { name: "Open third.png" }));
 	const expandedViewer = await screen.findByRole("dialog", { name: "Preview third.png" });
-	expect(within(expandedViewer).getByText("3 / 3")).toBeInTheDocument();
+	expect(within(expandedViewer).getByRole("button", { name: "Next image" })).toHaveAttribute("aria-disabled", "true");
 	fireEvent.click(within(expandedViewer).getByTitle("Close preview"));
 	await waitFor(() => expect(expandedViewer).not.toBeInTheDocument());
 	expect(toggle).toHaveAttribute("aria-expanded", "true");

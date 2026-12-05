@@ -60,6 +60,7 @@ export function useDetailTabs(
 	settings: boolean,
 	[primary, wide]: readonly [string | undefined, boolean],
 	replaceChatPeers = locate(path.split(/[?#]/, 1)[0] ?? "")?.tab === "ai",
+	manualChatStatus = false,
 ) {
 	const { storage } = useData();
 	const navigate = useNavigate();
@@ -73,7 +74,9 @@ export function useDetailTabs(
 	const restore = () => {
 		if (!scopeKey) return emptyDetail;
 		const restored = snapshots.current.get(scopeKey) ?? loadDetailTabs(storage, scopeKey);
-		return replaceChatPeers ? keepChatDetail(restored) : restored;
+		const next = replaceChatPeers ? keepChatDetail(restored) : restored;
+		const entry = next.tabs.find(({ key }) => key === next.active)?.entries[0]?.value;
+		return manualChatStatus && entry?.kind === "bot-status" ? { ...next, expanded: false } : next;
 	};
 	const [stored, setStored] = useState(() => ({ account, path, scopeKey, ...restore() }));
 	const [confirm, setConfirm] = useState<(() => void) | null>(null);
@@ -132,7 +135,7 @@ export function useDetailTabs(
 		else execute();
 	}, []);
 	const remove = useCallback(
-		(keys: readonly string[], write = true) => {
+		(keys: readonly string[], write = true, restoreFocus = true) => {
 			const current = latest.current.state;
 			let next = withoutDetailTabs(current, keys);
 			if (next === current) return;
@@ -152,8 +155,8 @@ export function useDetailTabs(
 			if (activeRemoved && !next.expanded) {
 				const previous = current.tabs[activeIndex];
 				if (!latest.current.multiple) previous?.onReturn?.();
-				focusAfterRemoval(previous?.entries[0]?.opener);
-			} else if (activeRemoved && paneHadFocus) focusSelectedTab();
+				if (restoreFocus) focusAfterRemoval(previous?.entries[0]?.opener);
+			} else if (restoreFocus && activeRemoved && paneHadFocus) focusSelectedTab();
 		},
 		[update, writeHistory],
 	);
@@ -284,9 +287,9 @@ export function useDetailTabs(
 		[open, update, writeHistory],
 	);
 	const close = useCallback(
-		(tabKey?: string) => {
+		(tabKey?: string, { restoreFocus = true }: { restoreFocus?: boolean } = {}) => {
 			const key = tabKey ?? latest.current.state.active;
-			if (key) guard([key], () => remove([key]));
+			if (key) guard([key], () => remove([key], true, restoreFocus));
 		},
 		[guard, remove],
 	);

@@ -11,11 +11,21 @@ import { type ChatAction, ChatMenu } from "./chat-menu.tsx";
 import { CreateBot } from "./create-bot.tsx";
 import { CreateGroup } from "./create-group.tsx";
 
-export function ChatActions({ onOpen, onOpenMeetings }: { onOpen: (id: string) => void; onOpenMeetings?: () => void }) {
+export function ChatActions({
+	onOpen,
+	onOpenMeetings,
+	contactOnly,
+	onOpenVisits,
+}: {
+	onOpen: (id: string) => void;
+	onOpenMeetings?: () => void;
+	contactOnly?: boolean;
+	onOpenVisits?: () => void;
+}) {
 	const { t } = useTranslation();
 	const { mode } = useShellChrome();
 	const navigate = useNavigate();
-	const [action, setAction] = useState<ChatAction | null>(null);
+	const [action, setAction] = useState<Exclude<ChatAction, "visits"> | null>(null);
 	const [open, setOpen] = useState(false);
 	const [query, setQuery] = useState("");
 	const [selectedRequest, setSelectedRequest] = useState<string | null>(null);
@@ -28,6 +38,7 @@ export function ChatActions({ onOpen, onOpenMeetings }: { onOpen: (id: string) =
 		onOpen(id);
 	};
 	async function select(next: ChatAction) {
+		if (next === "visits") return onOpenVisits?.();
 		if (next === "recordMeeting") {
 			onOpenMeetings?.();
 			return;
@@ -49,6 +60,8 @@ export function ChatActions({ onOpen, onOpenMeetings }: { onOpen: (id: string) =
 			<ChatMenu
 				mobile={shouldShowScanner()}
 				meetings={Boolean(onOpenMeetings)}
+				contactOnly={Boolean(contactOnly)}
+				visits={Boolean(onOpenVisits)}
 				onSelect={(next) => void select(next)}
 			/>
 			{action ? (

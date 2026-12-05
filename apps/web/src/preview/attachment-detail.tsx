@@ -16,9 +16,11 @@ export function useOpenAttachmentDetail() {
 	const side = useOptionalSidePanel();
 	return (file: PreviewFile | FetchableAttachment, imageNavigation?: ImageNavigation): boolean => {
 		if (!side || !file.id) return false;
+		const image = previewKind(file) === "image";
 		side.open({
-			key: `attachment:${file.id}`,
+			key: imageNavigation ? `image-gallery:${imageNavigation.galleryId}` : `attachment:${file.id}`,
 			title: file.name,
+			...(image ? { desktopHeader: "image" } : {}),
 			icon: <AttachmentIcon file={file} />,
 			content: (
 				<AttachmentDetail
@@ -53,48 +55,47 @@ function AttachmentDetail({
 	const label = usePreviewTranslation();
 	const supplied = "blob" in file ? file.blob : undefined;
 	const load = "load" in file ? file.load : undefined;
-	const [loaded, setLoaded] = useState<Blob | null>(() => supplied ?? null);
+	const fileKey = file.id ?? file.name;
+	const [loaded, setLoaded] = useState<{ fileKey: string; blob: Blob }>();
 	const [attempt, setAttempt] = useState(0);
-	const [failedAttempt, setFailedAttempt] = useState<number>();
+	const [failed, setFailed] = useState<{ fileKey: string; attempt: number }>();
+	const blob = supplied ?? (loaded?.fileKey === fileKey ? loaded.blob : undefined);
 	useEffect(() => {
-		if (loaded) return;
-		if (supplied) {
-			setLoaded(supplied);
-			return;
-		}
-		if (!load) return;
+		if (blob || !load) return;
 		let active = true;
 		void load().then(
 			(content) => {
 				if (!active) return;
-				if (content) setLoaded(content);
-				else setFailedAttempt(attempt);
+				if (content) setLoaded({ fileKey, blob: content });
+				else setFailed({ fileKey, attempt });
 			},
 			() => {
-				if (active) setFailedAttempt(attempt);
+				if (active) setFailed({ fileKey, attempt });
 			},
 		);
 		return () => {
 			active = false;
 		};
-	}, [loaded, supplied, load, attempt]);
-	const blob = loaded ?? supplied;
-	if (blob)
-		return (
-			<AttachmentReader file={{ ...file, blob }} imageNavigation={imageNavigation} readingPosition={readingPosition} />
-		);
+	}, [blob, fileKey, load, attempt]);
 	return (
-		<div className="attachment-reader-notice" role="status">
-			{failedAttempt === attempt ? (
-				<>
-					<p>{t("chat.attachmentFailed")}</p>
-					<Button variant="secondary" onClick={() => setAttempt((value) => value + 1)}>
-						{t("app.retry")}
-					</Button>
-				</>
-			) : (
-				label("loading")
-			)}
-		</div>
+		<AttachmentReader
+			file={{ ...file, blob }}
+			imageNavigation={imageNavigation}
+			readingPosition={readingPosition}
+			pending={
+				<div className="attachment-reader-notice" role="status">
+					{failed?.fileKey === fileKey && failed.attempt === attempt ? (
+						<>
+							<p>{t("chat.attachmentFailed")}</p>
+							<Button variant="secondary" onClick={() => setAttempt((value) => value + 1)}>
+								{t("app.retry")}
+							</Button>
+						</>
+					) : (
+						label("loading")
+					)}
+				</div>
+			}
+		/>
 	);
 }

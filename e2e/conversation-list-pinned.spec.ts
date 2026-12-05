@@ -1,6 +1,9 @@
 import { devices, expect, test } from "@playwright/test";
 import type { Conversation } from "@yonder/protocol";
 import { conversation, isolateChat } from "./chat-fixture.ts";
+import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
+
+test.beforeEach(({ page }) => simulateDesktopListHost(page));
 
 const pinned = {
 	...conversation,

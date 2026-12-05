@@ -1,4 +1,4 @@
-import { conversationPeer, visitAvatarOverlay } from "@yonder/chat-model";
+import { conversationDisplayTitle, conversationPeer, visitAvatarOverlay } from "@yonder/chat-model";
 import { GroupAvatar } from "@yonder/feature-members";
 import type { Conversation } from "@yonder/protocol";
 import { Avatar } from "@yonder/ui-components";
@@ -30,7 +30,7 @@ export function selectedConversation(
 
 export function conversationTitle(conversation: Conversation, personId: string | undefined) {
 	return (
-		conversation.title ??
+		conversationDisplayTitle(conversation) ??
 		(conversation.kind === "group"
 			? conversation.members
 					.filter((member) => member.memberId !== personId)

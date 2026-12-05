@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Conversation, ConversationMember, OutwardRequestCard } from "@yonder/protocol";
 import { bot, conversation, isolateChat, message, person } from "./chat-fixture.ts";
+import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
 
 const visitor: ConversationMember = {
 	memberId: "member-visitor",
@@ -50,6 +51,7 @@ for (const phone of [false, true]) {
 			await page.addInitScript(() => {
 				Object.defineProperty(navigator, "userAgent", { get: () => "Mozilla/5.0 (Linux; Android 14) Mobile" });
 			});
+		if (!phone) await simulateDesktopListHost(page);
 		await isolateChat(page, { items: [] });
 		await page.route("**/v1/conversations", (route) =>
 			route.fulfill({ json: { items: [conversation, incoming, friend, outgoing, system] } }),

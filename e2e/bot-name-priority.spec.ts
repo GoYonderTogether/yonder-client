@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 import type { Conversation, ConversationMember } from "@yonder/protocol";
 import { bot, conversation, isolateChat, message, person } from "./chat-fixture.ts";
+import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
+
+test.beforeEach(({ page }) => simulateDesktopListHost(page));
 
 test.use({
 	viewport: { width: 1280, height: 740 },

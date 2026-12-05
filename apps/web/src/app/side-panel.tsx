@@ -50,7 +50,7 @@ export function useSideStack({
 	contacts,
 	recordingCover,
 	onRecordingCollapse,
-	botStatusCover,
+	botStatusMode,
 	onBotDeleted,
 	onLeftGroup,
 }: {
@@ -64,7 +64,7 @@ export function useSideStack({
 	/** Whether an open recording panel covers the chat (below 960 px) or shares the window. */
 	recordingCover: boolean;
 	onRecordingCollapse: () => Promise<boolean>;
-	botStatusCover: boolean;
+	botStatusMode: "manual" | "inline" | "cover";
 	onBotDeleted: (chatId: string | undefined) => boolean;
 	onLeftGroup: (conversationId: string) => void;
 }) {
@@ -134,11 +134,25 @@ export function useSideStack({
 	useLayoutEffect(() => {
 		const previous = foreground.current;
 		foreground.current = { conversationId, statusOpen };
-		if (!previous?.statusOpen || previous.conversationId === conversationId || !botDetail || statusOpen) return;
+		if (
+			botStatusMode === "manual" ||
+			!previous?.statusOpen ||
+			previous.conversationId === conversationId ||
+			!botDetail ||
+			statusOpen
+		)
+			return;
 		layers.open(botDetail);
-	}, [botDetail, conversationId, layers, statusOpen]);
+	}, [botDetail, botStatusMode, conversationId, layers, statusOpen]);
+	// The entry, pages and navigation stay in one stack. Only the Web Bot's status root
+	// is presented at the chat-header anchor; genuine child pages still use the detail dock.
+	const compactStatus = botStatusMode === "manual" && botDetail !== null;
+	const atStatusRoot = activeBotStatus && active?.pages.length === 1;
+	const compactPage = compactStatus && atStatusRoot && side.expanded ? active?.pages[0] : undefined;
 	return {
-		side,
+		side: compactPage
+			? { ...side, tabs: tabs.filter(({ key }) => key !== active?.key), active: null, expanded: false }
+			: side,
 		openHandle: (handle: string, title?: string) => layers.open({ kind: "member", handle, title }),
 		openMember: (memberId: string) => {
 			const detail = chatMemberDetail(memberId);
@@ -152,6 +166,13 @@ export function useSideStack({
 						active: activeBotStatus,
 						expanded: activeBotStatus && side.expanded,
 						collapsedTabCount: activeBotStatus && !side.expanded && side.tabs.length > 1 ? side.tabs.length : undefined,
+						compact:
+							compactStatus && (!activeBotStatus || atStatusRoot)
+								? {
+										content: compactPage?.content,
+										dismiss: () => layers.close(entryKey(botDetail), { restoreFocus: false }),
+									}
+								: undefined,
 						toggle: () => (activeBotStatus && side.expanded ? layers.collapse() : layers.open(botDetail)),
 					}
 				: undefined,
@@ -191,13 +212,14 @@ export function useSideStack({
 					key,
 					title: t("botStatus.title"),
 					desktopHeader: "close-only",
-					cover: botStatusCover,
+					cover: botStatusMode === "cover",
 					icon: <Activity size={ICON_SIZE.sm} aria-hidden="true" />,
 					content: (
 						<BotStatusPanel
 							bot={member}
 							owner={identity.kind === "bot"}
 							primary={member.memberId === defaultBot?.id}
+							compact={botStatusMode === "manual" && entry.conversationId === currentConversation?.id}
 							conversation={conversation}
 							contacts={contacts ?? []}
 							onOpenIdentity={() => layers.push(identity, tab)}
@@ -214,6 +236,7 @@ export function useSideStack({
 					? {
 							key,
 							title: bot.displayName,
+							desktopHeader: "back-close",
 							icon: <Bot size={ICON_SIZE.sm} aria-hidden="true" />,
 							content: (
 								<ChatBotSettings

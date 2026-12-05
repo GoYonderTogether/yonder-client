@@ -1,4 +1,4 @@
-import { InviteRailButton, isMeSection, MeList } from "@yonder/feature-me";
+import { InviteRailButton, isMeSection } from "@yonder/feature-me";
 import { Avatar, Logo } from "@yonder/ui-components";
 import { useBot, useContacts, useConversations, useData, usePerson, useSkills } from "@yonder/ui-data";
 import type { LayoutMode } from "@yonder/ui-shell";
@@ -28,13 +28,12 @@ import { FileDropZone } from "./file-drop-zone.tsx";
 import { chatDockFor, frameTabLabels } from "./frame-chrome.tsx";
 import { type ComposerKind, FrameComposer } from "./frame-composer.tsx";
 import { FrameEffects } from "./frame-effects.tsx";
+import { frameMeStack } from "./frame-me-stack.tsx";
 import { frameScreens } from "./frame-screens/index.tsx";
-import { SettingsRoutePage } from "./lazy-tabs.ts";
 import { MeetingPanelProvider, useRecordingCover, useRecordingInFrame } from "./meeting-recording-host.tsx";
 import { eligibleMeetingTarget, openMeetingSource } from "./meeting-recording-surface.tsx";
 import { MessageNotifications, notificationDestination } from "./message-notifications.tsx";
 import { PhoneSidebarContent } from "./phone-sidebar-content.tsx";
-import { settingsPagePaths } from "./settings-navigation.ts";
 import { DetailDiscardDialog, useSideStack } from "./side-panel.tsx";
 import { BotPresetOverlay } from "./task-bot-drawer.tsx";
 import { useContactAdded } from "./use-contact-added.ts";
@@ -52,6 +51,7 @@ import { type PageNavigationState, usePageNavigation } from "./use-page-navigati
 import { MAIN_BOT_PATH, usePhoneTabs } from "./use-phone-tabs.ts";
 import { useTaskPreset } from "./use-task-preset.ts";
 import { useTrayRecordingActions } from "./use-tray-recording-actions.ts";
+import { usesWebYonder } from "./web-yonder-navigation.ts";
 export function AppFrame() {
 	const localFiles = useLocalFilesAdapter();
 	const { t } = useTranslation();
@@ -61,6 +61,7 @@ export function AppFrame() {
 	const bot = useBot();
 	const meeting = useFrameMeeting(person?.id ?? null);
 	const desktop = isDesktopExperience();
+	const webYonder = usesWebYonder(desktop);
 	const { realtime, storage, api } = useData();
 	const connectionStatus = useSyncExternalStore(
 		realtime.subscribe,
@@ -171,6 +172,7 @@ export function AppFrame() {
 		meOpen,
 		[conversation?.id ?? primary?.id, layoutMode === "wide"],
 		tab === "ai" || (tab === "people" && Boolean(conversation)),
+		webYonder && tab === "ai" && !visitsRoute,
 	);
 	const {
 		modelDirty,
@@ -234,7 +236,7 @@ export function AppFrame() {
 		contacts: contacts.data?.items,
 		recordingCover: useRecordingCover(),
 		onRecordingCollapse: recordingSurface.collapse,
-		botStatusCover: layoutMode !== "wide",
+		botStatusMode: webYonder && tab === "ai" && !visitsRoute ? "manual" : layoutMode === "wide" ? "inline" : "cover",
 		onBotDeleted: removedConversation,
 		onLeftGroup: (id) => {
 			if (conversation?.id === id) navigation.back(PEOPLE_PATH);
@@ -275,39 +277,31 @@ export function AppFrame() {
 			})
 		: { list: null, content: <NotFoundPage /> };
 	const me = meOpen
-		? {
-				list: <MeList current={section} onOpen={(id) => navigation.open(`/me/${id}`)} />,
-				pages: settingsPagePaths(settingsDetail, settingsState?.channelOriginBotId).map((key) => ({
-					key,
-					content: deferred(mePage(key)),
-				})),
-				onClose: () => navigation.back(tabLocation),
+		? frameMeStack({
+				section,
+				detail: settingsDetail,
+				channelOrigin: settingsState?.channelOriginBotId,
+				locationKey: location.key,
 				closeLabel: t("app.close"),
-			}
+				onClose: () => navigation.back(tabLocation),
+				defer: deferred,
+				onOpen: navigation.open,
+				onBack: navigation.back,
+				onBotDirtyChange: setBotDirty,
+				onBotDeleted: removedConversation,
+				legacy: {
+					localFiles,
+					onModelDirtyChange: (dirty) => {
+						modelDirty.current = dirty;
+					},
+				},
+			})
 		: undefined;
 	function deferred(content: ReactNode): ReactNode {
 		return (
 			<ChunkBoundary resetKey={path}>
 				<Suspense fallback={null}>{content}</Suspense>
 			</ChunkBoundary>
-		);
-	}
-	function mePage(pagePath: string): ReactNode {
-		return (
-			<SettingsRoutePage
-				key={pagePath.startsWith("/me/models/") ? location.key : pagePath}
-				path={pagePath}
-				onOpen={navigation.open}
-				onBack={navigation.back}
-				onBotDirtyChange={setBotDirty}
-				onBotDeleted={removedConversation}
-				legacy={{
-					localFiles,
-					onModelDirtyChange: (dirty) => {
-						modelDirty.current = dirty;
-					},
-				}}
-			/>
 		);
 	}
 	const composer =
@@ -416,7 +410,7 @@ export function AppFrame() {
 										{deferred(content)}
 									</FileDropZone>
 								) : (
-									deferred(content)
+									content && deferred(content)
 								)
 							}
 							detailOpen={detailOpen}

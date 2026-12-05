@@ -49,11 +49,13 @@ export function pendingEntries(items: ItemSummary[], entries: BotStatusEntry[]):
 }
 
 export function Reminders({
+	appearance = "card",
 	plans,
 	loading,
 	error,
 	openSchedule,
 }: {
+	appearance?: "card" | "plain";
 	plans: Schedule[];
 	loading: boolean;
 	error: boolean;
@@ -86,7 +88,7 @@ export function Reminders({
 			{groups.map((key) => {
 				const rows = listed.filter((plan) => group(plan) === key);
 				return rows.length ? (
-					<ListGroup key={key} title={t(`botStatus.${key}`)}>
+					<ListGroup appearance={appearance} key={key} title={t(`botStatus.${key}`)}>
 						{rows.map((plan) => (
 							<ListRow
 								key={plan.id}

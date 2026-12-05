@@ -8,7 +8,7 @@ import { ensureDisplayBlob } from "../lib/image-display.ts";
 import { useObjectUrl } from "../lib/use-object-url.ts";
 import { useVideoPoster } from "../lib/use-video-poster.ts";
 import { useOpenAttachmentDetail } from "../preview/attachment-detail.tsx";
-import { AttachmentPreview, downloadAttachment } from "../preview/attachment-preview.tsx";
+import { AttachmentPreview, downloadAttachment, type ImageNavigation } from "../preview/attachment-preview.tsx";
 import { type PreviewFile, previewKind } from "../preview/file-kind.ts";
 import { usePreviewTranslation } from "../preview/preview-i18n.ts";
 import { useAttachmentBlob } from "../preview/use-attachment-blob.ts";
@@ -188,21 +188,25 @@ export function MessageAttachments({ attachments, self = false }: { attachments:
 	const cover = images.length >= 3 ? images[0] : undefined;
 	const index = images.findIndex((image) => image.id === selected?.id);
 
+	function galleryAt(position: number, moveTo: (file: Attachment) => void): ImageNavigation | undefined {
+		const first = images[0];
+		if (!first || position < 0 || images.length < 2) return;
+		return {
+			galleryId: first.id,
+			canPrevious: position > 0,
+			canNext: position < images.length - 1,
+			move: (direction) => {
+				const next = images[position + direction];
+				if (next) moveTo(next);
+			},
+		};
+	}
+
 	async function open(attachment: Attachment, available = new Map(loaders.current)) {
 		const load = available.get(attachment.id);
 		if (!load) return;
 		const imageIndex = images.findIndex((image) => image.id === attachment.id);
-		const navigation =
-			imageIndex >= 0 && images.length > 1
-				? {
-						position: imageIndex + 1,
-						total: images.length,
-						move: (direction: -1 | 1) => {
-							const next = images[imageIndex + direction];
-							if (next) void open(next, available);
-						},
-					}
-				: undefined;
+		const navigation = galleryAt(imageIndex, (next) => void open(next, available));
 		if (openDetail({ ...attachment, load }, navigation)) return;
 		const current = ++request.current;
 		const blob = await load();
@@ -250,18 +254,7 @@ export function MessageAttachments({ attachments, self = false }: { attachments:
 			{selected ? (
 				<AttachmentPreview
 					file={selected}
-					imageNavigation={
-						index >= 0 && images.length > 1
-							? {
-									position: index + 1,
-									total: images.length,
-									move: (direction) => {
-										const next = images[index + direction];
-										if (next) void open(next);
-									},
-								}
-							: undefined
-					}
+					imageNavigation={galleryAt(index, (next) => void open(next))}
 					onClose={() => {
 						request.current++;
 						setSelected(undefined);

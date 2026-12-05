@@ -6,13 +6,15 @@ for (const width of [1440, 900, 600]) {
 		await page.setViewportSize({ width, height: 1000 });
 		await isolateChat(page);
 		await page.addInitScript(() => localStorage.setItem("yonder.locale", "en"));
-		await page.goto("/messages");
 		for (const action of ["Add contacts", "Start group chat", "Create BOT"]) {
+			const create = action === "Create BOT";
+			await page.goto(create ? "/messages" : "/contacts");
+			const trigger = page.getByRole("button", { name: create ? "My Bots" : "New chat", exact: true });
 			const dialog = page.getByRole("dialog", { name: action, exact: true });
 			for (const exit of ["close", "Escape", ...(width === 1440 ? ["backdrop"] : [])]) {
-				await page.getByRole("button", { name: "New chat", exact: true }).click();
+				await trigger.click();
 				await expect(page.getByRole("menuitem", { name: "Scan QR code" })).toHaveCount(0);
-				await page.getByRole("menuitem", { name: action, exact: true }).click();
+				await page.getByRole(create ? "button" : "menuitem", { name: action, exact: true }).click();
 				await expect(dialog).toBeVisible();
 				if (width === 1440) {
 					const ratio = await dialog.evaluate((panel) => panel.clientHeight / panel.clientWidth);
@@ -29,7 +31,7 @@ for (const width of [1440, 900, 600]) {
 				else if (exit === "backdrop") await page.mouse.click(10, 10);
 				else await dialog.getByRole("button", { name: /^(Close|Back)$/, exact: true }).click();
 				await expect(dialog).toHaveCount(0);
-				await expect(page.getByRole("button", { name: "New chat", exact: true })).toBeVisible();
+				await expect(trigger).toBeVisible();
 			}
 		}
 	});

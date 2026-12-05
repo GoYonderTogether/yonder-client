@@ -6,8 +6,10 @@ import { cn } from "../cn.ts";
  * The one floating surface for menus, listboxes and pickers: control radius, a subtle border, the
  * large shadow, 4px padding. `Popover` and `Menu` both use it, so every anchored panel matches.
  */
-export const MENU_SURFACE =
-	"rounded-[var(--radius-control)] border border-[var(--color-border-subtle)] material material-thick p-[var(--spacing-1)]";
+const MENU_BORDER = "border border-[var(--color-border-subtle)]";
+const MENU_FRAME = "rounded-[var(--radius-control)] p-[var(--spacing-1)]";
+const PANEL_FRAME = "rounded-[var(--radius-panel)] p-[var(--spacing-3)]";
+export const MENU_SURFACE = cn(MENU_BORDER, MENU_FRAME, "material material-thick");
 
 /** One row inside the surface: body text, 12/8 padding, the small control radius. */
 export const MENU_ITEM =
@@ -19,6 +21,12 @@ export interface MenuSurfaceProps {
 	side?: "bottom" | "top";
 	/** Which trigger edge the panel lines up with. */
 	align?: "start" | "end";
+	/** A viewport-bounded picker can shrink below its longest row. */
+	fitContent?: boolean;
+	/** An opaque picker can stay readable over content without blurring background colors into the rows. */
+	surface?: "material" | "solid";
+	/** Content panels use the existing panel radius and inset; action menus keep their compact frame. */
+	frame?: "menu" | "panel";
 	className?: string;
 	id?: string;
 	role?: string;
@@ -27,15 +35,27 @@ export interface MenuSurfaceProps {
 }
 
 /** The positioned panel. Its parent must be `relative`. */
-export function MenuSurface({ children, side = "bottom", align = "start", className, ...rest }: MenuSurfaceProps) {
+export function MenuSurface({
+	children,
+	side = "bottom",
+	align = "start",
+	fitContent = true,
+	surface = "material",
+	frame = "menu",
+	className,
+	...rest
+}: MenuSurfaceProps) {
 	return (
 		<div
 			{...rest}
 			className={cn(
-				"absolute z-[var(--z-popover)] min-w-max",
+				"absolute z-[var(--z-popover)]",
+				fitContent && "min-w-max",
 				side === "bottom" ? "top-full mt-[var(--spacing-1)]" : "bottom-full mb-[var(--spacing-1)]",
 				align === "start" ? "start-0" : "end-0",
-				MENU_SURFACE,
+				MENU_BORDER,
+				frame === "panel" ? PANEL_FRAME : MENU_FRAME,
+				surface === "solid" ? "bg-[var(--color-bg-base)] shadow-[var(--shadow-md)]" : "material material-thick",
 				className,
 			)}
 		>

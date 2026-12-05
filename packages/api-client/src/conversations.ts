@@ -82,6 +82,16 @@ export function conversationEndpoints(client: ApiClient) {
 			});
 		},
 
+		setGroupRemark(
+			conversationId: string,
+			groupRemark: string | null,
+		): Promise<{ ok: true; conversation: Conversation }> {
+			return client.request(`/v1/conversations/${encodeURIComponent(conversationId)}/preferences`, {
+				method: "PATCH",
+				body: { groupRemark },
+			});
+		},
+
 		removeConversationFromMessages(conversationId: string): Promise<{ ok: true }> {
 			return client.request(`/v1/conversations/${encodeURIComponent(conversationId)}`, { method: "DELETE" });
 		},

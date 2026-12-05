@@ -18,7 +18,6 @@ test.use({
 });
 
 const words = "请把这一段语音记下来";
-const holdActions = "松手发语音 · 上滑或左滑取消 · 右滑转文字";
 const friend = {
 	...conversation,
 	id: "chat-with-friend",
@@ -155,13 +154,15 @@ async function mockVoicePreview(page: Page, finalText?: string, replayAfterDisco
 	return () => pcmBytes;
 }
 
-async function holdTouch(page: Page, target: Locator) {
-	const box = await target.boundingBox();
+async function pressToTalk(page: Page, button: Locator, hint = "松手发语音") {
+	await expect(button).toBeEnabled();
+	const box = await button.boundingBox();
 	if (!box) throw new Error("Press-to-talk button is outside the screen");
 	const session = await page.context().newCDPSession(page);
 	const x = box.x + box.width / 2;
 	const y = box.y + box.height / 2;
 	await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+	await expect(page.locator(".composer-recording-label")).toHaveText(hint, { timeout: 15_000 });
 	return {
 		move: (dx: number, dy: number) =>
 			session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + dx, y: y + dy }] }),
@@ -170,13 +171,6 @@ async function holdTouch(page: Page, target: Locator) {
 			await session.detach();
 		},
 	};
-}
-
-async function pressToTalk(page: Page, button: Locator, hint = holdActions) {
-	await expect(button).toBeEnabled();
-	const press = await holdTouch(page, button);
-	await expect(page.locator(".composer-recording-label")).toHaveText(hint, { timeout: 15_000 });
-	return press;
 }
 
 test("a slow microphone shows the pressed effect immediately and late capture cannot send", async ({ page }, info) => {
@@ -234,7 +228,7 @@ test("a slow microphone shows the pressed effect immediately and late capture ca
 	const press = await pressToTalk(page, hold, "正在启动录音…");
 	await expect(body).toHaveAttribute("data-pending-microphone", "3");
 	await page.evaluate(() => window.dispatchEvent(new Event("test:microphone-ready")));
-	await expect(overlay.locator(".composer-recording-label")).toHaveText(holdActions);
+	await expect(overlay.locator(".composer-recording-label")).toHaveText("松手发语音");
 	// The recording label appears before the audio thread delivers samples.
 	await expect.poll(capturedBytes).toBeGreaterThan(16_000 * 2 * 0.15);
 	expect(wire.sent).toEqual([]);
@@ -250,47 +244,138 @@ test("a slow microphone shows the pressed effect immediately and late capture ca
 	await expect(page.getByRole("button", { name: /^播放语音/ })).toBeVisible();
 });
 
-test("recording feedback stays by the composer and follows reversible gestures", async ({ page }, info) => {
-	await page.emulateMedia({ reducedMotion: "no-preference" });
-	const wire = await speechWire(page);
+test("recording feedback shows a shallow arc and changes the glow on an upward swipe", async ({ page }, info) => {
+	await mockVoicePreview(page);
+	await page.addInitScript(() => {
+		// Capture a browser-generated tone so this visual test does not wait for the host audio device.
+		navigator.mediaDevices.getUserMedia = async () => {
+			const context = new AudioContext();
+			const output = context.createMediaStreamDestination();
+			const tone = context.createOscillator();
+			tone.connect(output);
+			tone.start();
+			const [track] = output.stream.getAudioTracks();
+			if (!track) throw new Error("Synthetic audio track is missing");
+			const stop = track.stop.bind(track);
+			track.stop = () => {
+				stop();
+				tone.stop();
+				void context.close();
+			};
+			await context.resume();
+			return output.stream;
+		};
+	});
+	const history = [
+		"把明天的评审安排整理一下。",
+		"首页、账单页和上线顺序都列好了。",
+		"账单页要等新版截图，放到最后。",
+		"好。首页先确认移动端导航和输入栏，再确认桌面布局。",
+		"数据就用上次准备好的那一份。",
+		"我会把评审清单补到任务里。",
+		"开会时间改到下午三点。",
+	];
+	await isolateChat(page, {
+		items: history.map((body, index) => message(`message-0${index}`, body, index % 2 === 0)),
+	});
 	await page.goto("/messages/main");
-	const composer = page.locator(".composer-box");
-	await composer.getByRole("button", { name: "语音输入", exact: true }).tap();
-	const hold = composer.getByRole("button", { name: "按住说话", exact: true });
-	const status = composer.locator(".composer-recording");
-	const label = status.locator(".composer-recording-label");
-	const initial = await composer.boundingBox();
-	if (!initial) throw new Error("Mobile composer is missing");
-
+	await page.getByRole("button", { name: "语音输入", exact: true }).tap();
+	const hold = page.getByRole("button", { name: "按住说话", exact: true });
+	const overlay = page.locator(".composer-recording");
+	const label = overlay.locator(".composer-recording-label");
+	await expect(overlay).toHaveCount(0);
 	const recording = await pressToTalk(page, hold);
-	await expect(hold).toHaveAttribute("data-held", "true");
-	await expect(status.locator(".composer-voice-duration")).toHaveText(/^\d+:\d{2}$/);
-	await expect(status).toHaveCSS("position", "absolute");
-	await expect(status).toHaveCSS("pointer-events", "none");
-	await expect(composer).toHaveCSS("opacity", "1");
-	const feedback = await status.boundingBox();
-	if (!feedback) throw new Error("Recording feedback is missing");
-	expect(feedback.y + feedback.height).toBeLessThan(initial.y);
-	expect(feedback.width).toBeLessThanOrEqual(initial.width);
-	expect(await composer.boundingBox()).toEqual(initial);
-
-	await recording.move(-24, 0);
-	await expect(label).toHaveText(holdActions);
-	expect(await label.evaluate((element) => new DOMMatrix(getComputedStyle(element).transform).m41)).toBeLessThan(0);
-	await page.screenshot({ path: info.outputPath("mobile-voice-recording.png"), scale: "css" });
-	await recording.move(0, -56);
+	await expect(hold).toHaveText("按住说话");
+	await expect(overlay.locator(".composer-recording-transcript")).toHaveText(words);
+	await expect(overlay.locator(".composer-recording-target-right")).toHaveText("滑到这里 转文字");
+	await expect(page.locator(".composer-box")).toHaveCSS("opacity", "0.28");
+	await expect(label.locator("*")).toHaveCount(0);
+	await expect(overlay).toHaveCSS("position", "fixed");
+	await expect(overlay).toHaveCSS("pointer-events", "none");
+	const viewport = page.viewportSize();
+	if (!viewport) throw new Error("Mobile viewport is missing");
+	expect(await overlay.boundingBox()).toEqual({ x: 0, y: 0, ...viewport });
+	const labelBounds = await label.boundingBox();
+	if (!labelBounds) throw new Error("Recording label is missing");
+	const labelBottom = viewport.height - labelBounds.y - labelBounds.height;
+	expect(labelBounds.y).toBeGreaterThan(viewport.height * 0.3);
+	expect(labelBottom).toBeGreaterThan(viewport.height * 0.4);
+	const glow = () =>
+		overlay.evaluate((element) => {
+			const style = getComputedStyle(element);
+			const wide = getComputedStyle(element, "::before");
+			const center = getComputedStyle(element, "::after");
+			return {
+				color: style.getPropertyValue("--recording-glow").trim(),
+				accent: style.getPropertyValue("--color-accent").trim(),
+				danger: style.getPropertyValue("--color-danger").trim(),
+				shade: style.backgroundColor,
+				gradient: wide.backgroundImage,
+				baseRadius: Number.parseFloat(wide.height),
+				wideMask: wide.maskImage,
+				centerMask: center.maskImage,
+				wideBlur: Number.parseFloat(wide.backdropFilter.slice(5)),
+				centerBlur: Number.parseFloat(center.backdropFilter.slice(5)),
+			};
+		});
+	const normal = await glow();
+	expect(normal.color).toBe(normal.accent);
+	expect(normal.shade).toContain("0.33");
+	await expect(label).toHaveCSS("color", "rgb(255, 255, 255)");
+	const leftTarget = overlay.locator(".composer-recording-target-left");
+	const rightTarget = overlay.locator(".composer-recording-target-right");
+	await expect(leftTarget).toHaveCSS("color", "rgb(255, 255, 255)");
+	await expect(rightTarget).toHaveCSS("color", "rgb(255, 255, 255)");
+	const phrase = overlay.locator(".composer-recording-target-phrase > span");
+	const localSlopes = await phrase.evaluateAll((elements) =>
+		elements.map((element) => new DOMMatrix(getComputedStyle(element).transform).b),
+	);
+	expect(localSlopes).toHaveLength(2);
+	expect(localSlopes[0]).toBeLessThan(0);
+	expect(localSlopes[1]).toBeGreaterThan(0);
+	// Chromium serializes a circle with a single radius and omits the shape keyword.
+	const radial = /radial-gradient\((?:circle )?(\d+(?:\.\d+)?)px at 50% calc\(100% \+ (\d+(?:\.\d+)?)px\),/g;
+	const [rim, tint] = normal.gradient.matchAll(radial);
+	const [wide] = normal.wideMask.matchAll(radial);
+	const [center] = normal.centerMask.matchAll(radial);
+	if (!rim || !tint || !wide || !center) throw new Error("The recording arc or one of its masks is missing");
+	const radius = Number(wide[1]);
+	const offset = Number(wide[2]);
+	expect(radius).toBeCloseTo(normal.baseRadius * 2, 1);
+	expect(offset).toBeGreaterThan(normal.baseRadius);
+	expect(radius - offset).toBeGreaterThan(100);
+	expect(rim.slice(1)).toEqual(wide.slice(1));
+	expect(tint.slice(1)).toEqual(wide.slice(1));
+	expect(Number(center[1])).toBeCloseTo(radius * 0.9, 1);
+	expect(center[2]).toBe(wide[2]);
+	expect(normal.wideBlur).toBeGreaterThan(0);
+	expect(normal.centerBlur).toBeGreaterThan(normal.wideBlur);
+	await recording.move(0, -18);
+	await expect(label).toHaveText("松手发语音");
+	await recording.move(24, 0);
+	await expect(label).toHaveText("松手发语音");
+	await page.screenshot({ path: info.outputPath("08-voice-live-transcript.png"), scale: "css" });
+	await recording.move(-65, -75);
 	await expect(label).toHaveText("松手取消");
-	await expect(status).toHaveAttribute("data-cancel", "true");
-	await page.screenshot({ path: info.outputPath("mobile-voice-cancel.png"), scale: "css" });
-	await recording.move(75, 0);
+	await expect(leftTarget).toHaveCSS("color", "rgb(255, 255, 255)");
+	const cancel = await glow();
+	expect(cancel.color).toBe(cancel.danger);
+	expect(cancel).toMatchObject({ shade: normal.shade, wideMask: normal.wideMask, centerMask: normal.centerMask });
+	expect(cancel.gradient.split(", radial-gradient")[0]).toBe(normal.gradient.split(", radial-gradient")[0]);
+	expect(cancel.gradient).not.toBe(normal.gradient);
+	expect(await label.boundingBox()).toEqual(labelBounds);
+	await page.screenshot({ path: info.outputPath("09-voice-cancel.png"), scale: "css" });
+	await recording.move(75, -80);
 	await expect(label).toHaveText("松手编辑");
-	await recording.move(0, 0);
-	await expect(label).toHaveText(holdActions);
-	await expect(label).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+	await expect(rightTarget).toHaveText("编辑");
+	await expect(rightTarget).toHaveCSS("color", "rgb(255, 255, 255)");
+	await page.screenshot({ path: info.outputPath("10-voice-edit.png"), scale: "css" });
+	await recording.move(0, -12);
+	await expect(label).toHaveText("松手发语音");
+	expect(await glow()).toEqual(normal);
 	await recording.release("touchCancel");
-	await expect(status).toHaveCount(0);
-	expect(wire.uploaded.size).toBe(0);
-	expect(wire.sent).toHaveLength(0);
+	await expect(overlay).toHaveCount(0);
+	await expect(page.locator(".composer-box")).toHaveCSS("opacity", "1");
 });
 
 test("empty mobile composer holds one line; a held recording sends one playable voice message on release", async ({
@@ -305,11 +390,9 @@ test("empty mobile composer holds one line; a held recording sends one playable 
 	await expect(input).toHaveValue("");
 	await expect(input).toHaveJSProperty("placeholder", "");
 	await expect(mic).toBeEnabled();
-	await expect(send).toHaveCount(0);
-	await expect(composer.getByRole("button")).toHaveCount(2);
-	const attachment = composer.getByRole("button", { name: "添加附件", exact: true });
-	const attachmentPosition = await attachment.boundingBox();
-	const micPosition = await mic.boundingBox();
+	await expect(send).toBeVisible();
+	await expect(send).toBeDisabled();
+	await expect(composer.getByRole("button")).toHaveCount(3);
 	const emptyHeight = (await composer.boundingBox())?.height ?? 0;
 	expect(emptyHeight).toBeGreaterThan(32);
 	expect(emptyHeight).toBeLessThan(58);
@@ -318,11 +401,9 @@ test("empty mobile composer holds one line; a held recording sends one playable 
 	const text = "手机文字输入";
 	await input.fill(text);
 	await expect(send).toBeEnabled();
-	// Typing reveals Send in its own slot without moving either neighboring button.
+	// Typing enables the existing Send button without shifting the row or replacing the microphone.
 	await expect(mic).toBeVisible();
 	await expect(mic).toBeEnabled();
-	expect(await mic.boundingBox()).toEqual(micPosition);
-	expect(await attachment.boundingBox()).toEqual(attachmentPosition);
 	expect((await composer.boundingBox())?.height).toBeCloseTo(emptyHeight, 0);
 	await send.tap();
 	await expect.poll(() => wire.sent).toMatchObject([{ body: { body: text } }]);
@@ -338,12 +419,14 @@ test("empty mobile composer holds one line; a held recording sends one playable 
 	await expect(overlay).toHaveCount(0);
 	await expect(keyboard).toBeVisible();
 	await expect(input).not.toBeVisible();
-	await expect(send).toHaveCount(0);
+	await expect(send).toBeVisible();
+	await expect(send).toBeDisabled();
 	expect((await composer.boundingBox())?.height).toBeCloseTo(emptyHeight, 0);
 	await page.screenshot({ path: info.outputPath("05-voice-idle.png"), scale: "css" });
 
 	const recording = await pressToTalk(page, hold);
-	await expect(overlay.locator(".composer-voice-duration")).toBeVisible();
+	await expect(overlay.locator(".composer-recording-wave")).toBeVisible();
+	await page.screenshot({ path: info.outputPath("07-voice-waveform.png"), scale: "css" });
 	await page.waitForTimeout(2200); // Leave time to observe play, pause and resume in the recorded fixture audio.
 	expect(wire.sent).toHaveLength(1);
 	expect(wire.uploaded.size).toBe(0);
@@ -351,7 +434,7 @@ test("empty mobile composer holds one line; a held recording sends one playable 
 	await recording.move(0, -56);
 	await expect(label).toHaveText("松手取消");
 	await recording.move(0, -12);
-	await expect(label).toHaveText(holdActions);
+	await expect(label).toHaveText("松手发语音");
 	await recording.release();
 	await expect(overlay).toHaveCount(0);
 	await expect
@@ -514,15 +597,13 @@ test("a right swipe edits the transcript and leaves sending up to the user", asy
 	await page.waitForTimeout(500);
 	await press.move(75, -80);
 	await expect(page.locator(".composer-recording-label")).toHaveText("松手编辑");
-	await expect(page.locator(".composer-recording-transcript")).toHaveText(words);
+	await expect(page.locator(".composer-recording-target-right")).toHaveText("编辑");
 	await press.move(0, 0);
-	await expect(page.locator(".composer-recording-label")).toHaveText(holdActions);
-	await expect(page.locator(".composer-recording-transcript")).toHaveCount(0);
+	await expect(page.locator(".composer-recording-label")).toHaveText("松手发语音");
 	await press.move(75, 0);
 	await expect(page.locator(".composer-recording-label")).toHaveText("松手编辑");
 	await page.screenshot({ path: info.outputPath("voice-to-text.png"), scale: "css" });
 	await press.release();
-	await expect(page.locator(".composer-recording-label")).toHaveText("正在转成文字…");
 	await expect(composer.getByRole("textbox")).toHaveValue(`原有草稿\n${words}`);
 	await page.screenshot({ path: info.outputPath("14-voice-edited-draft.png"), scale: "css" });
 	expect(wire.recognized).toHaveLength(0);
@@ -530,26 +611,33 @@ test("a right swipe edits the transcript and leaves sending up to the user", asy
 	expect(wire.sent).toHaveLength(0);
 });
 
-test("the text field keeps native focus and a long press never starts recording", async ({ page }, info) => {
-	await page.addInitScript(() => {
-		navigator.mediaDevices.getUserMedia = () => {
-			document.body.dataset.unexpectedMicrophone = "true";
-			return Promise.reject(new Error("Text editing must not request the microphone"));
-		};
-	});
+test("a tap still focuses the empty editor, while a hold dictates without sending", async ({ page }, info) => {
 	const wire = await speechWire(page);
+	const finalText = `${words}，不要遗漏尾句。`;
+	await mockVoicePreview(page, finalText);
 	await page.goto("/messages/main");
-	const input = page.locator(".composer-box").getByRole("textbox");
+	const composer = page.locator(".composer-box");
+	const input = composer.getByRole("textbox");
+	// The hint reads 「可按住 转文字」; match it without pinning the space between the two parts.
+	await expect(composer.getByText(/可按住\s*转文字/)).toBeVisible();
 	await input.tap();
 	await expect(input).toBeFocused();
-	await page.screenshot({ path: info.outputPath("mobile-text-focus.png"), caret: "initial", scale: "css" });
+	await page.screenshot({ path: info.outputPath("02-text-focus.png"), caret: "initial", scale: "css" });
 	await input.blur();
-	const press = await holdTouch(page, input);
-	// The former editor recognizer started a recording after 350 ms.
+	const held = await pressToTalk(page, input, "松手编辑");
 	await page.waitForTimeout(500);
-	await press.release();
-	await expect(page.locator(".composer-recording")).toHaveCount(0);
-	await expect(page.locator("body")).not.toHaveAttribute("data-unexpected-microphone");
+	await held.move(-65, -45);
+	await expect(page.locator(".composer-recording-label")).toHaveText("松手取消");
+	await expect(page.locator(".composer-recording-target-right")).toHaveText("编辑");
+	await page.screenshot({ path: info.outputPath("03a-text-cancel.png"), scale: "css" });
+	await held.move(0, 0);
+	await expect(page.locator(".composer-recording-label")).toHaveText("松手编辑");
+	await expect(page.locator(".composer-recording-transcript")).toHaveText(words);
+	await page.screenshot({ path: info.outputPath("03-text-recording.png"), scale: "css" });
+	await held.release();
+	await expect(input).toHaveValue(finalText);
+	await page.screenshot({ path: info.outputPath("04-text-draft.png"), scale: "css" });
+	expect(wire.recognized).toHaveLength(0);
 	expect(wire.sent).toHaveLength(0);
 });
 
@@ -561,6 +649,9 @@ test("the phone draft sits directly on the single composer card and the voice ac
 	const composer = page.locator(".composer-box");
 	const input = composer.getByRole("textbox");
 	const surface = composer.locator(".composer-input-surface");
+	const hint = composer.getByText(/可按住\s*转文字/);
+	await expect(hint).toBeVisible();
+	await expect(hint).toHaveCSS("pointer-events", "none");
 	// One card: the draft paints nothing of its own, so the text sits inside the box's own radius
 	// instead of in a second, smaller card whose corners cannot match the outer ones.
 	await expect(surface).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
@@ -571,6 +662,10 @@ test("the phone draft sits directly on the single composer card and the voice ac
 	await expect(composer).not.toHaveCSS("background-color", "rgb(255, 255, 255)");
 	await page.screenshot({ path: info.outputPath("mobile-text-composer.png"), scale: "css" });
 
+	const hintStyle = await hint.evaluate((element) => {
+		const { fontSize, color } = getComputedStyle(element);
+		return { size: Number.parseFloat(fontSize), color };
+	});
 	await composer.getByRole("button", { name: "语音输入", exact: true }).tap();
 	const hold = composer.getByRole("button", { name: "按住说话", exact: true });
 	await expect(hold).toBeVisible();
@@ -578,6 +673,10 @@ test("the phone draft sits directly on the single composer card and the voice ac
 	await expect(hold).toHaveCSS("background-color", "rgb(255, 255, 255)");
 	await expect(hold).toHaveCSS("color", "rgb(28, 31, 35)");
 	await expect(hold).toHaveCSS("font-weight", "500");
+	expect(hintStyle.color).toBe("rgba(28, 31, 35, 0.62)");
+	expect(hintStyle.size).toBeLessThan(
+		Number.parseFloat(await hold.evaluate((element) => getComputedStyle(element).fontSize)),
+	);
 	expect(
 		Number.parseFloat(await hold.evaluate((element) => getComputedStyle(element).borderTopLeftRadius)),
 	).toBeGreaterThan(8);
@@ -601,6 +700,7 @@ test("the phone draft sits directly on the single composer card and the voice ac
 		await expect(desktop.locator(".composer-box").getByRole("textbox")).toBeVisible();
 		await expect(desktop.locator("[data-composer-mobile]")).toHaveCount(0);
 		await expect(desktop.locator(".composer-input-surface")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+		await expect(desktop.locator(".composer-text-hold-hint")).toHaveCount(0);
 	} finally {
 		await desktop.close();
 	}

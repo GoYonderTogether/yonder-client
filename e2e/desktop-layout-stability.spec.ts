@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { bot, isolateChat, openBotStatus } from "./chat-fixture.ts";
+import { bot, conversation, isolateChat, openBotStatus, person } from "./chat-fixture.ts";
+import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
+
+test.beforeEach(({ page }) => simulateDesktopListHost(page));
 
 test("narrow desktop Back keeps the newly revealed conversation list stationary", async ({ page }) => {
 	await page.setViewportSize({ width: 600, height: 780 });
@@ -70,7 +73,8 @@ for (const rightOpen of [false, true]) {
 		await page.emulateMedia({ reducedMotion: "no-preference" });
 		await isolateChat(page);
 		// On the wide list root the main Bot was implicit. Folding must keep that chat open.
-		await page.goto(rightOpen ? "/messages/main" : "/messages");
+		const path = rightOpen ? "/messages/main" : "/messages";
+		await page.goto(path);
 		const list = page.locator('[data-work-views-area="list"]');
 		const detail = page.locator('[data-page-layer="detail"]');
 		const axis = page.getByRole("separator", { name: "拖动调整列表宽度" });
@@ -108,7 +112,7 @@ for (const rightOpen of [false, true]) {
 		await expect(back).toBeVisible();
 		await expect(page.getByRole("button", { name: "显示列表", exact: true })).toHaveCount(0);
 		await page.mouse.up();
-		await expect(page).toHaveURL(/\/messages\/main$/);
+		await expect(page).toHaveURL(new RegExp(`${path}$`));
 		await expect(draft).toHaveValue("收起后仍保留我的草稿");
 		if (rightOpen) {
 			await openBotStatus(page);
@@ -120,12 +124,48 @@ for (const rightOpen of [false, true]) {
 		}
 		if (evidence && !rightOpen) await page.screenshot({ path: `${evidence}/single-chat.png`, animations: "disabled" });
 		await back.click();
-		await expect(page).toHaveURL(/\/messages$/);
+		await expect(page).toHaveURL(new RegExp(`${path}$`));
 		await expect(list).toBeVisible();
-		await expect(detail).toBeHidden();
-		if (evidence && !rightOpen) await page.screenshot({ path: `${evidence}/single-list.png`, animations: "disabled" });
-		await list.getByRole("button", { name: /界面验收 BOT/ }).click();
-		await expect(back).toBeVisible();
+		await expect(detail).toBeVisible();
+		await expect(back).toHaveCount(0);
+		await expect.poll(() => list.evaluate(width)).toBe(260);
+		if (evidence && !rightOpen)
+			await page.screenshot({ path: `${evidence}/restored-split-chat.png`, animations: "disabled" });
 		await expect(draft).toHaveValue("收起后仍保留我的草稿");
 	});
 }
+
+test("a wide group chat restores the message column without leaving the current chat", async ({ page }, info) => {
+	await page.setViewportSize({ width: 1388, height: 780 });
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await isolateChat(page, { group: true, ownerId: person.id });
+	const path = `/messages/${conversation.id}`;
+	await page.goto(path);
+	const list = page.locator('[data-work-views-area="list"]');
+	const chat = page.locator('[data-page-layer="detail"]');
+	const back = chat.getByRole("button", { name: "返回", exact: true });
+	const draft = chat.getByRole("textbox", { name: /界面验收群聊/ });
+	const separator = page.getByRole("separator", { name: "拖动调整列表宽度" });
+	await draft.fill("展开左侧列表时保留这段草稿");
+	const seam = await separator.boundingBox();
+	if (!seam) throw new Error("Expected the desktop message divider");
+	const x = seam.x + seam.width / 2;
+	await page.mouse.move(x, seam.y + 120);
+	await page.mouse.down();
+	await page.mouse.move(x - 30, seam.y + 120, { steps: 8 });
+	await page.mouse.up();
+	await expect(list).toBeHidden();
+	await expect(back).toBeVisible();
+	await page.screenshot({ path: info.outputPath("chat-list-folded.png"), animations: "disabled" });
+	await back.click();
+	await expect(page).toHaveURL(new RegExp(`${path}$`));
+	await expect(list).toBeVisible();
+	await expect(draft).toHaveValue("展开左侧列表时保留这段草稿");
+	await expect(separator).toBeVisible();
+	const [listBox, chatBox] = await Promise.all([list.boundingBox(), chat.boundingBox()]);
+	if (!listBox || !chatBox) throw new Error("Expected both columns to be visible");
+	expect(Math.round(listBox.width)).toBe(260);
+	expect(listBox.x + listBox.width).toBeLessThanOrEqual(chatBox.x);
+	await page.mouse.move(1320, 680);
+	await page.screenshot({ path: info.outputPath("chat-list-restored.png"), animations: "disabled" });
+});
