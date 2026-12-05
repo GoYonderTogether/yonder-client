@@ -218,6 +218,10 @@ for (const [width, right] of [
 		await expect(dock).toHaveCSS("width", `${right}px`);
 		await expect(detail).toHaveCount(0);
 		const chat = page.getByRole("main");
+		const joined = page.locator("[data-joined-chat-surface]");
+		await expect(joined).toHaveCount(1);
+		const baseColor = await chat.evaluate((node) => getComputedStyle(node).backgroundColor);
+		expect(await joined.evaluate((node) => getComputedStyle(node, "::before").backgroundColor)).toBe(baseColor);
 		const coords = async () => {
 			const [ch, editor] = await Promise.all([chat.boundingBox(), input.boundingBox()]);
 			if (!ch || !editor) throw new Error("The chat and composer should remain visible");
@@ -235,6 +239,7 @@ for (const [width, right] of [
 		await page.keyboard.press("Escape");
 		await openBotStatus(page);
 		await expect(detail).toBeVisible();
+		await expect(joined).toHaveCount(0);
 		await expect.poll(coords).toEqual(atRest);
 		await expect(dock).toHaveCSS("width", `${right}px`);
 		if (width === 1440) {
@@ -257,6 +262,7 @@ for (const [width, right] of [
 		}
 		await dock.getByRole("button", { name: "关闭", exact: true }).click();
 		await expect(detail).toHaveCount(0);
+		await expect(joined).toHaveCount(1);
 		if (width !== 1440) await expect.poll(coords).toEqual(atRest);
 	});
 }

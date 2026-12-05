@@ -177,7 +177,14 @@ function AppShellBody({
 	const desktopSettingsOpen = desktop && meOpen && Boolean(me);
 	const keepChatRail = sideCover && titlebarInset && tab.current === "messages";
 	const railBlocked = desktopSettingsOpen || (sideCover && !keepChatRail);
-	const panesClass = cn("flex min-h-0 min-w-0 flex-1", (fillWorkspace || keepChatRail) && "relative");
+	const joinedChatSurface = reserveSide && !sideOpen;
+	const panesClass = cn(
+		"flex min-h-0 min-w-0 flex-1",
+		(fillWorkspace || keepChatRail || joinedChatSurface) && "relative",
+		// Keep the layout slots, but paint one continuous surface while the reserved dock is empty.
+		joinedChatSurface &&
+			"before:pointer-events-none before:absolute before:inset-[var(--spacing-2)] before:rounded-[var(--radius-lg)] before:bg-[var(--color-bg-base)]",
+	);
 	const overDock = !meOpen && !sideCover && (phone || (!!composer && (wide ? !listCollapsed : detailOpen || !list)));
 	const keyboard = useVisualViewport(container, phone);
 	const rootDock = phone && !meOpen && (mainBotOpen || (!covering && Boolean(list)));
@@ -307,7 +314,7 @@ function AppShellBody({
 						/>
 					</div>
 				) : null}
-				<div ref={pane.panes} className={panesClass}>
+				<div ref={pane.panes} data-joined-chat-surface={joinedChatSurface || undefined} className={panesClass}>
 					<div className={fillWorkspace ? "contents" : "relative flex min-w-0 flex-1"}>
 						{list ? (
 							<aside
