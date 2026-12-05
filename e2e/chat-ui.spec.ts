@@ -195,7 +195,7 @@ test("the desktop rail centers the account avatar on the same axis as its tabs",
 		await expect(avatar).toBeVisible();
 		const account = await avatar.boundingBox();
 		if (!account) throw new Error("Expected the desktop avatar button");
-		for (const label of ["消息", "任务", "记忆"]) {
+		for (const label of ["Yonder", "联系人", "任务", "记忆"]) {
 			const tab = await nav.getByRole("button", { name: label, exact: true }).boundingBox();
 			if (!tab) throw new Error(`Expected the desktop tab ${label}`);
 			expect(account.x + account.width / 2).toBeCloseTo(tab.x + tab.width / 2, 1);
@@ -228,7 +228,8 @@ test("desktop avatar selection, hover, keyboard focus and action icons keep thei
 		return { x: f.x + f.width / 2 - b.x - b.width / 2, y: f.y + f.height / 2 - b.y - b.height / 2 };
 	});
 	expect(centering).toEqual({ x: 0, y: 0 });
-	const icon = await page.getByRole("button", { name: "发起聊天", exact: true }).evaluate((button) => {
+	await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
+	const icon = await page.getByRole("button", { name: "创建 BOT", exact: true }).evaluate((button) => {
 		const svg = button.querySelector("svg");
 		if (!svg) throw new Error("Expected the existing chat action icon");
 		const b = button.getBoundingClientRect(),
@@ -245,6 +246,7 @@ test("desktop avatar selection, hover, keyboard focus and action icons keep thei
 	expect(icon.width).toBeGreaterThanOrEqual(16);
 	expect(icon.width).toBeLessThanOrEqual(24);
 	expect(icon.width).toBe(icon.height);
+	await page.keyboard.press("Escape");
 	await avatar.focus();
 	await page.keyboard.press("Space");
 	await expect(page).toHaveURL(/\/me\/profile$/);

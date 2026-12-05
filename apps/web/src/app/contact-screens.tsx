@@ -1,8 +1,9 @@
 import type { Conversation, Member } from "@yonder/protocol";
 import { keys, useDataQueryClient } from "@yonder/ui-data";
-import { PageFrame } from "@yonder/ui-shell";
+import { BOT_VISITS_PATH, PageFrame } from "@yonder/ui-shell";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
+import { ChatActions } from "../pages/chat-actions/index.tsx";
 import { ContactProfile, ContactsPageList, ContactsPagePlaceholder } from "../pages/contacts-list.tsx";
 import { FriendRequestDetail, FriendRequestsOverview } from "../pages/friend-requests.tsx";
 import { directConversationFor } from "./contact-conversation.ts";
@@ -16,6 +17,7 @@ export function useContactScreens(
 	requestId: string | null,
 	contacts: Member[] | undefined,
 	navigation: ReturnType<typeof usePageNavigation>,
+	webYonder = false,
 ) {
 	const [showRequests, setShowRequests] = useState(false);
 	const { state } = useLocation();
@@ -41,6 +43,12 @@ export function useContactScreens(
 					else navigation.open(target);
 				}}
 				onOpenGroup={openChat}
+				includeBots={!webYonder}
+				action={
+					webYonder ? (
+						<ChatActions onOpen={openChat} contactOnly onOpenVisits={() => navigation.open(BOT_VISITS_PATH)} />
+					) : undefined
+				}
 				onSelectRequest={(id) => {
 					if (id === requestId) return;
 					const target = `${requestPath}${encodeURIComponent(id)}`;
@@ -80,7 +88,7 @@ export function useContactScreens(
 					)}
 				</div>
 			</PageFrame>
-		) : contacts?.some((member) => member.kind === "person" || member.kind === "bot") ? (
+		) : contacts?.some((member) => member.kind === "person" || (!webYonder && member.kind === "bot")) ? (
 			<ContactsPagePlaceholder />
 		) : null,
 		onBack: requestId ? () => closeRequest(true) : handle ? closeProfile : undefined,

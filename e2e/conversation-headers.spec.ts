@@ -181,11 +181,13 @@ for (const viewport of ["desktop", "phone"] as const) {
 				await openBotStatus(page);
 				await expect(secondaryHandle).toBeVisible();
 				const dock = page.locator("[data-detail-dock]");
-				const list = page.getByRole("list", { name: "消息", exact: true });
-				const mainChat = list.getByRole("button", { name: accountBot.displayName });
-				const secondaryChat = list.getByRole("button", { name: secondaryBot.displayName });
+				const switcher = page.getByRole("button", { name: "我的 Bot", exact: true });
+				const bots = page.getByRole("region", { name: "我的 Bot", exact: true });
+				const mainChat = bots.getByRole("button", { name: accountBot.displayName });
+				const secondaryChat = bots.getByRole("button", { name: secondaryBot.displayName });
 				await expect(statusPanel.getByRole("region", { name: "Bot 状态", exact: true })).toBeVisible();
 				await expect(dock.getByRole("tablist")).toHaveCount(0);
+				await switcher.click();
 				await mainChat.click();
 				await expect(mainHandle).toBeVisible();
 				await expect(statusPanel).toHaveCount(1);
@@ -193,6 +195,7 @@ for (const viewport of ["desktop", "phone"] as const) {
 				await expect(mainHandle).toHaveCount(0);
 				await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
 				await expect(statusPanel).toBeVisible();
+				await switcher.click();
 				await secondaryChat.click();
 				await expect(secondaryHandle).toBeVisible();
 				await page.reload();
@@ -202,6 +205,7 @@ for (const viewport of ["desktop", "phone"] as const) {
 				await ownProfile.click();
 				await expect(statusPanel.getByRole("button", { name: /^基本资料/ })).toBeVisible();
 				await identityPanel.getByRole("button", { name: "返回", exact: true }).click();
+				await switcher.click();
 				await mainChat.click();
 				await expect(mainHandle).toBeVisible();
 				return;

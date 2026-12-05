@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Conversation } from "@yonder/protocol";
 import { conversation, isolateChat, person } from "./chat-fixture.ts";
+import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
 
 const system = {
 	...conversation,
@@ -38,6 +39,7 @@ for (const phone of [false, true]) {
 		page,
 	}, info) => {
 		await page.setViewportSize({ width: phone ? 390 : 1440, height: 844 });
+		if (!phone) await simulateDesktopListHost(page);
 		if (phone)
 			await page.addInitScript(() => {
 				Object.defineProperty(navigator, "userAgent", { get: () => "Mozilla/5.0 (Linux; Android 14) Mobile" });

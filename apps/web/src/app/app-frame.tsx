@@ -1,4 +1,4 @@
-import { InviteRailButton, isMeSection, MeList } from "@yonder/feature-me";
+import { InviteRailButton, isMeSection } from "@yonder/feature-me";
 import type { ServerEvent } from "@yonder/protocol";
 import { Avatar, Logo } from "@yonder/ui-components";
 import { useBot, useContacts, useConversations, useData, usePerson, useSkills } from "@yonder/ui-data";
@@ -22,7 +22,6 @@ import { messageListUnread, primaryConversation, selectedConversation } from "..
 import { readMemoryView, showsMemoryBack } from "../pages/memory/memory-view.ts";
 import { ConversationPage, MessagesList } from "../pages/messages-page.tsx";
 import { NotFoundPage } from "../pages/not-found-page.tsx";
-import { BotTabAvatar } from "../pages/unread-badge.tsx";
 import { UpdateReadyButton } from "../updates/ready-button.tsx";
 import { UpdateTopNotice } from "../updates/top-notice.tsx";
 import { useReconnectNotice } from "./app-notice.tsx";
@@ -34,14 +33,14 @@ import { ComposerQuoteContext } from "./composer-quote.tsx";
 import { directConversationFor } from "./contact-conversation.ts";
 import { useContactScreens } from "./contact-screens.tsx";
 import { FileDropZone } from "./file-drop-zone.tsx";
-import { chatDockFor, frameTabLabels } from "./frame-chrome.tsx";
+import { chatDockFor, frameTabChrome } from "./frame-chrome.tsx";
 import { FrameComposer } from "./frame-composer.tsx";
 import { FrameEffects } from "./frame-effects.tsx";
-import { MemoryList, MemoryPage, SettingsRoutePage, TaskPage, TasksList } from "./lazy-tabs.ts";
+import { frameMeStack } from "./frame-me-stack.tsx";
+import { MemoryList, MemoryPage, TaskPage, TasksList } from "./lazy-tabs.ts";
 import { MeetingPanelProvider, useRecordingCover, useRecordingInFrame } from "./meeting-recording-host.tsx";
 import { eligibleMeetingTarget, openMeetingSource } from "./meeting-recording-surface.tsx";
 import { MessageNotifications, notificationDestination } from "./message-notifications.tsx";
-import { settingsPagePaths } from "./settings-navigation.ts";
 import { DetailDiscardDialog, useSideStack } from "./side-panel.tsx";
 import { BotPresetOverlay } from "./task-bot-drawer.tsx";
 import { useContactAdded } from "./use-contact-added.ts";
@@ -54,9 +53,11 @@ import { useMeEntry } from "./use-me-entry.ts";
 import { useMeetingLink } from "./use-meeting-link.ts";
 import { useModelDirtyGuard } from "./use-model-dirty-guard.tsx";
 import { type PageNavigationState, usePageNavigation } from "./use-page-navigation.ts";
-import { MAIN_BOT_PATH, usePhoneTabs } from "./use-phone-tabs.ts";
+import { usePhoneTabs } from "./use-phone-tabs.ts";
 import { useTaskPreset } from "./use-task-preset.ts";
 import { useTrayRecordingActions } from "./use-tray-recording-actions.ts";
+import { WebBotSwitcher } from "./web-bot-switcher.tsx";
+import { usesWebYonder, webContactChat } from "./web-yonder-navigation.ts";
 export function AppFrame() {
 	const localFiles = useLocalFilesAdapter();
 	const { t } = useTranslation();
@@ -66,6 +67,7 @@ export function AppFrame() {
 	const bot = useBot();
 	const meeting = useFrameMeeting(person?.id ?? null);
 	const desktop = isDesktopExperience();
+	const webYonder = usesWebYonder(desktop);
 	const { realtime, storage, api } = useData();
 	const connectionStatus = useSyncExternalStore(
 		realtime.subscribe,
@@ -92,18 +94,20 @@ export function AppFrame() {
 	const remembered = settingsState?.tabLocation;
 	const tabLocation = meOpen ? remembered || previousLocation.current : path;
 	const base = meOpen ? locate(tabLocation.split(/[?#]/)[0] ?? "/messages") : located;
-	const tab = base?.tab ?? "messages";
+	const routeTab = base?.tab ?? "messages";
 	const [openedDetail = null, subSelection = null] = base?.detail ?? [];
+	const contactChat = webContactChat(webYonder, routeTab, openedDetail, conversations.data?.items, person?.id);
+	const tab = contactChat ? "contacts" : routeTab;
 	const visitsRoute = tab === "messages" && openedDetail === BOT_VISITS;
 	const visitFolder = visitsRoute && !subSelection;
 	const lastMessage = useLastDesktopMessage(
 		person?.id,
-		desktop && tab === "messages" && !visitsRoute ? openedDetail : null,
+		desktop && !webYonder && tab === "messages" && !visitsRoute ? openedDetail : null,
 		conversations.data?.items,
 	);
 	const selection =
 		(visitsRoute ? (subSelection ?? BOT_VISITS) : openedDetail) ??
-		(desktop && layoutMode === "wide" && tab === "messages" ? lastMessage : null);
+		(tab !== "messages" ? null : webYonder ? MAIN_CONVERSATION : desktop && layoutMode === "wide" ? lastMessage : null);
 	const settingsDetail = meOpen ? located.detail : [];
 	const [first = null] = settingsDetail;
 	const section = first && isMeSection(first) ? first : null;
@@ -118,8 +122,9 @@ export function AppFrame() {
 	useContactAdded(navigation);
 	const messageSelection = tab === "messages" ? selection : null;
 	const requestId = tab === "contacts" && openedDetail === "requests" ? subSelection : null;
-	const contactHandle = tab === "contacts" && !requestId ? selection : null;
-	const contactConversation = directConversationFor(contactHandle, contacts.data?.items, conversations.data?.items);
+	const contactHandle = tab === "contacts" && !requestId && !contactChat ? selection : null;
+	const contactConversation =
+		contactChat ?? directConversationFor(contactHandle, contacts.data?.items, conversations.data?.items);
 	const conversation =
 		tab === "contacts"
 			? contactConversation
@@ -139,6 +144,7 @@ export function AppFrame() {
 	const messagesUnread = messageListUnread(conversations.data?.items, primary?.id, phone);
 	const mainBot = tab === "messages" && !visitsRoute && (selection === MAIN_CONVERSATION || selection === primary?.id);
 	const mobileBot = phone && mainBot;
+	const webBotChat = webYonder && tab === "messages" && !visitsRoute && !conversation?.visit;
 	const tabs = usePhoneTabs(navigation, phone, mobileBot);
 	const recordingConversation = eligibleMeetingTarget(
 		!taskSelection ? conversation : undefined,
@@ -226,22 +232,32 @@ export function AppFrame() {
 		botStatusCover: layoutMode !== "wide",
 		onBotDeleted: removedConversation,
 		onLeftGroup: (id) => {
-			if (conversation?.id === id) navigation.back("/messages");
+			if (conversation?.id === id) navigation.back(tab === "contacts" ? "/contacts" : "/messages");
 		},
 	});
 	const back = useFrameBack({ navigation, tabs, tab, tabLocation, splitMe, search: location.search });
-	const contactScreens = useContactScreens(contactHandle, requestId, contacts.data?.items, navigation);
+	const contactScreens = useContactScreens(contactHandle, requestId, contacts.data?.items, navigation, webYonder);
 	const { list, content } = base ? screensFor() : { list: null, content: <NotFoundPage /> };
 	const me = meOpen
-		? {
-				list: <MeList current={section} onOpen={(id) => navigation.open(`/me/${id}`)} />,
-				pages: settingsPagePaths(settingsDetail, settingsState?.channelOriginBotId).map((key) => ({
-					key,
-					content: deferred(mePage(key)),
-				})),
-				onClose: () => navigation.back(tabLocation),
+		? frameMeStack({
+				section,
+				detail: settingsDetail,
+				channelOrigin: settingsState?.channelOriginBotId,
+				locationKey: location.key,
 				closeLabel: t("app.close"),
-			}
+				onClose: () => navigation.back(tabLocation),
+				defer: deferred,
+				onOpen: navigation.open,
+				onBack: navigation.back,
+				onBotDirtyChange: setBotDirty,
+				onBotDeleted: removedConversation,
+				legacy: {
+					localFiles,
+					onModelDirtyChange: (dirty) => {
+						modelDirty.current = dirty;
+					},
+				},
+			})
 		: undefined;
 	function deferred(content: ReactNode): ReactNode {
 		return (
@@ -250,20 +266,21 @@ export function AppFrame() {
 			</ChunkBoundary>
 		);
 	}
-	function mePage(pagePath: string): ReactNode {
+	function chatPage(id: string | null, key: string) {
 		return (
-			<SettingsRoutePage
-				key={pagePath.startsWith("/me/models/") ? location.key : pagePath}
-				path={pagePath}
-				onOpen={navigation.open}
-				onBack={navigation.back}
-				onBotDirtyChange={setBotDirty}
-				onBotDeleted={removedConversation}
-				legacy={{
-					localFiles,
-					onModelDirtyChange: (dirty) => {
-						modelDirty.current = dirty;
-					},
+			<ConversationPage
+				key={key}
+				conversationId={id}
+				disconnected={disconnected}
+				mainBotHome={mainBot}
+				contacts={contacts.data?.items}
+				readActive={!meOpen && !sideCover && !preset.drawerOpen}
+				onOpenMeeting={(id) => navigation.open(`/tasks/${encodeURIComponent(id)}`)}
+				onOpenMember={openMember}
+				botSettings={botSettings}
+				onMention={draft.loaded ? (id, name) => mentionInDraft(draft, id, name) : undefined}
+				onOpenGroup={() => {
+					if (conversation?.kind === "group") layers.open({ kind: "group", conversationId: conversation.id });
 				}}
 			/>
 		);
@@ -288,27 +305,13 @@ export function AppFrame() {
 					/>
 				);
 				return {
-					list: mobileBot ? null : messageList(),
+					list: mobileBot || webYonder ? null : messageList(),
 					content: visitFolder ? (
 						messageList(true)
 					) : visitsRoute && !conversation && conversations.data ? (
 						<NotFoundPage />
 					) : (
-						<ConversationPage
-							key={`${selection ? (conversation?.id ?? "") : ""}:${chatOpen}`}
-							conversationId={selection ? (conversation?.id ?? null) : null}
-							disconnected={disconnected}
-							mainBotHome={mainBot}
-							contacts={contacts.data?.items}
-							readActive={!meOpen && !sideCover && !preset.drawerOpen}
-							onOpenMeeting={(id) => navigation.open(`/tasks/${encodeURIComponent(id)}`)}
-							onOpenMember={openMember}
-							botSettings={botSettings}
-							onMention={draft.loaded ? (id, name) => mentionInDraft(draft, id, name) : undefined}
-							onOpenGroup={() => {
-								if (conversation?.kind === "group") layers.open({ kind: "group", conversationId: conversation.id });
-							}}
-						/>
+						chatPage(selection ? (conversation?.id ?? null) : null, `${conversation?.id ?? ""}:${chatOpen}`)
 					),
 				};
 			}
@@ -343,18 +346,7 @@ export function AppFrame() {
 				if (contactConversation)
 					return {
 						...contactScreens,
-						content: (
-							<ConversationPage
-								key={contactConversation.id}
-								conversationId={contactConversation.id}
-								disconnected={disconnected}
-								contacts={contacts.data?.items}
-								readActive={!meOpen && !sideCover && !preset.drawerOpen}
-								onOpenMember={openMember}
-								botSettings={botSettings}
-								onMention={draft.loaded ? (id, name) => mentionInDraft(draft, id, name) : undefined}
-							/>
-						),
+						content: chatPage(contactConversation.id, contactConversation.id),
 					};
 				return side.expanded && selection === null ? { ...contactScreens, content: null } : contactScreens;
 		}
@@ -400,24 +392,15 @@ export function AppFrame() {
 				<MeetingPanelProvider value={recordingSurface.panel} pending={meeting.live.pendingRecordings}>
 					<SidePanelProvider value={sideControls}>
 						<AppShell
-							tab={{
-								current: tab,
-								onSelect: (id) => (meOpen && id === tab ? navigation.back(tabLocation) : tabs.go(tabPath(id))),
-								labels: frameTabLabels(t),
-								ariaLabel: t("nav.tabs"),
-								messagesUnread: {
-									...messagesUnread,
-									label: messagesUnread.count
-										? t("messages.unread", { count: messagesUnread.count })
-										: t("messages.unreadMuted"),
-								},
-								mobileBot: {
-									label: bot?.selectedNickname || bot?.displayName || t("nav.mainBot"),
-									active: mobileBot,
-									icon: <BotTabAvatar bot={bot} unreadCount={primary?.unreadCount} muted={primary?.muted} />,
-									onSelect: () => tabs.go(MAIN_BOT_PATH),
-								},
-							}}
+							tab={frameTabChrome(
+								t,
+								tab,
+								webYonder,
+								{ meOpen, tabLocation, mobileBot },
+								{ bot, primary, messagesUnread },
+								navigation,
+								tabs,
+							)}
 							desktop={desktop}
 							renderAvatar={(size) => <Avatar name={person?.displayName ?? "?"} src={person?.avatarUrl} size={size} />}
 							personName={person?.displayName ?? ""}
@@ -432,11 +415,27 @@ export function AppFrame() {
 							onBack={meOpen ? back : (contactScreens.onBack ?? back)}
 							backLabel={t(visitsRoute && !visitFolder ? "visits.incomingBack" : "app.back")}
 							showContentBack={
-								showsMemoryBack(memoryView) || (visitsRoute && !visitFolder) || Boolean(contactScreens.onBack)
+								showsMemoryBack(memoryView) ||
+								(visitsRoute && !visitFolder) ||
+								Boolean(contactScreens.onBack) ||
+								(webYonder && tab === "messages" && !webBotChat)
+							}
+							contentLeading={
+								webBotChat ? (
+									<WebBotSwitcher
+										main={bot}
+										personId={person?.id}
+										conversation={conversation}
+										onOpen={(id) => {
+											const next = `/messages/${encodeURIComponent(id)}`;
+											if (navigation.current() !== next) tabs.go(next);
+										}}
+									/>
+								) : undefined
 							}
 							list={list ? deferred(list) : null}
 							content={
-								tab === "messages" ? (
+								tab === "messages" || contactChat ? (
 									<FileDropZone
 										key={conversation?.id}
 										onFiles={draft.addFiles}
@@ -480,11 +479,13 @@ export function AppFrame() {
 						{recordingSurface.endConfirm}
 						{discardDialog}
 						<DetailDiscardDialog layers={layers} mode={layoutMode ?? "mobile"} desktop={desktop} />
-						<FrameEffects conversationId={tab === "messages" && conversation ? conversation.id : null} />
+						<FrameEffects
+							conversationId={(tab === "messages" || Boolean(contactChat)) && conversation ? conversation.id : null}
+						/>
 						<MessageNotifications
 							key={person?.id}
 							personId={person?.id}
-							conversationId={tab === "messages" && conversation ? conversation.id : null}
+							conversationId={(tab === "messages" || Boolean(contactChat)) && conversation ? conversation.id : null}
 							isChatConversation={(id) => conversations.data?.items.some((item) => item.id === id) ?? false}
 							onOpen={(id, itemId) => tabs.go(notificationDestination(id, itemId, primary?.id))}
 						/>

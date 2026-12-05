@@ -33,6 +33,7 @@ export interface ShellTab {
 	labels: Record<TabId, string>;
 	ariaLabel: string;
 	mobileBot?: MobileDockProps["botTab"];
+	railBotIcon?: ReactNode;
 	messagesUnread?: MobileDockProps["messagesUnread"];
 }
 
@@ -60,6 +61,7 @@ export interface AppShellProps {
 	onBack: () => void;
 	backLabel: string;
 	showContentBack?: boolean;
+	contentLeading?: ReactNode;
 	list: ReactNode | null;
 	content: ReactNode;
 	detailOpen: boolean;
@@ -104,6 +106,7 @@ function AppShellBody({
 	onBack,
 	backLabel,
 	showContentBack,
+	contentLeading,
 	list,
 	content,
 	detailOpen,
@@ -252,7 +255,7 @@ function AppShellBody({
 	const contentChrome = {
 		mode,
 		desktop,
-		left: mainBotOpen ? avatar(false) : !wide || showContentBack ? backButton : showListButton,
+		left: contentLeading ?? (mainBotOpen ? avatar(false) : !wide || showContentBack ? backButton : showListButton),
 		detailAction: !meOpen && !revealOnList ? revealSide : null,
 		meOpen: false,
 	};
@@ -271,14 +274,10 @@ function AppShellBody({
 					<div
 						inert={railBlocked}
 						aria-hidden={railBlocked || undefined}
-						className={cn("shrink-0", desktopSettingsOpen && windowMode !== "wide" && "invisible")}
+						className={desktopSettingsOpen && windowMode !== "wide" ? "invisible shrink-0" : "shrink-0"}
 					>
 						<Rail
-							current={tab.current}
-							onSelect={tab.onSelect}
-							labels={tab.labels}
-							ariaLabel={tab.ariaLabel}
-							messagesUnread={tab.messagesUnread}
+							{...tab}
 							renderAvatar={renderAvatar}
 							onOpenMe={(event) => {
 								if (desktop) meTrigger.current = event.currentTarget;

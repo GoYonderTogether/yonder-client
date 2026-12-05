@@ -81,6 +81,7 @@ export const zhCN: Messages = {
 	landing: landingZhCN,
 
 	nav: {
+		botChatUnavailable: "暂时打不开这个 Bot 的聊天，请稍后再试。",
 		settings: "设置",
 		...detailPaneZhCN,
 		chat: "对话",

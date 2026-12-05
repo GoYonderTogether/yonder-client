@@ -329,7 +329,7 @@ html[data-native-mobile="true"] [data-surface="chrome"] > [data-shell-frame] > [
 
 /* The main Bot's avatar keeps its own colours, so it cannot turn grey-to-colour like the glyphs
    beside it: away it is desaturated, current it is in full colour inside a ring. */
-[data-mobile-dock] [data-bot-tab] .bot-tab-avatar {
+:is([data-mobile-dock] [data-bot-tab], [data-web-bot-tab]) .bot-tab-avatar {
 	filter: grayscale(1);
 	opacity: 0.55;
 	transition:
@@ -338,7 +338,7 @@ html[data-native-mobile="true"] [data-surface="chrome"] > [data-shell-frame] > [
 		box-shadow var(--duration-fast) var(--ease-standard);
 }
 
-[data-mobile-dock] [data-bot-tab][aria-current="page"] .bot-tab-avatar {
+:is([data-mobile-dock] [data-bot-tab], [data-web-bot-tab])[aria-current="page"] .bot-tab-avatar {
 	filter: none;
 	opacity: 1;
 	box-shadow:

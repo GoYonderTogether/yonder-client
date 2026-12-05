@@ -2,7 +2,7 @@ import { BotName, MemberRow } from "@yonder/feature-members";
 import { Button, ContactsGlyph, EmptyState, ListGroup, Segmented } from "@yonder/ui-components";
 import { useContacts, useConversations, usePerson } from "@yonder/ui-data";
 import { ListFrame, PageFrame, useOptionalSidePanel, useShellChrome } from "@yonder/ui-shell";
-import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { GroupRows, splitContacts } from "./contacts-sections.tsx";
@@ -17,13 +17,14 @@ export interface ContactPosition {
 interface ContactsListProps {
 	/** Opens the contact in the page's own content pane instead of the side panel. */
 	inline?: boolean | undefined;
+	includeBots?: boolean;
 	onOpen: (handle: string) => void;
 	overlay?: { close: () => void; reopen: () => void; position: RefObject<ContactPosition | null> } | undefined;
 	/** Opens a group chat's conversation; without it the group section is not shown. */
 	onOpenGroup?: ((conversationId: string) => void) | undefined;
 }
 
-export function ContactsList({ onOpen, overlay, onOpenGroup, inline = false }: ContactsListProps) {
+export function ContactsList({ onOpen, overlay, onOpenGroup, inline = false, includeBots = true }: ContactsListProps) {
 	const { t } = useTranslation();
 	const contacts = useContacts();
 	const conversations = useConversations();
@@ -31,8 +32,9 @@ export function ContactsList({ onOpen, overlay, onOpenGroup, inline = false }: C
 	const openMember = useOptionalSidePanel()?.openMember;
 	const sections = splitContacts(contacts.data?.items, conversations.data?.items, personId);
 	const groups = onOpenGroup ? sections.groups : [];
+	const bots = includeBots ? sections.bots : [];
 	/** Bots then friends: the order their buttons appear in the DOM, so a saved row maps to an index. */
-	const people = contacts.data ? [...sections.bots, ...sections.friends] : undefined;
+	const people = contacts.data ? [...bots, ...sections.friends] : undefined;
 	const rows = useRef<HTMLDivElement>(null);
 	const position = overlay?.position;
 	useLayoutEffect(() => {
@@ -59,7 +61,7 @@ export function ContactsList({ onOpen, overlay, onOpenGroup, inline = false }: C
 			) : null}
 			<div ref={rows} className="flex flex-col">
 				{[
-					{ key: "bots", title: t("chatActions.contactsBots"), items: sections.bots },
+					{ key: "bots", title: t("chatActions.contactsBots"), items: bots },
 					{ key: "friends", title: t("chatActions.contactsFriends"), items: sections.friends },
 				]
 					.filter((section) => section.items.length > 0)
@@ -129,6 +131,8 @@ export function ContactsPageList({
 	onOpen,
 	onOpenGroup,
 	onSelectRequest,
+	includeBots = true,
+	action,
 	selectedRequest,
 	showRequests,
 	onChange,
@@ -136,6 +140,8 @@ export function ContactsPageList({
 	onOpen: (handle: string) => void;
 	onOpenGroup: (conversationId: string) => void;
 	onSelectRequest: (id: string) => void;
+	includeBots?: boolean;
+	action?: ReactNode;
 	selectedRequest: string | null;
 }) {
 	const { t } = useTranslation();
@@ -143,13 +149,14 @@ export function ContactsPageList({
 	return (
 		<ListFrame
 			title={t("chatActions.contacts")}
+			action={action}
 			center={<ContactsViewSwitch showRequests={showRequests} onChange={onChange} />}
 		>
 			<div className="px-[var(--spacing-2)]">
 				{showRequests ? (
 					<FriendRequestRows selected={selectedRequest} onSelect={onSelectRequest} showEmpty={mode !== "wide"} />
 				) : (
-					<ContactsList inline onOpen={onOpen} onOpenGroup={onOpenGroup} />
+					<ContactsList inline includeBots={includeBots} onOpen={onOpen} onOpenGroup={onOpenGroup} />
 				)}
 			</div>
 		</ListFrame>

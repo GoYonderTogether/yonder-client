@@ -19,6 +19,8 @@ export interface MenuSurfaceProps {
 	side?: "bottom" | "top";
 	/** Which trigger edge the panel lines up with. */
 	align?: "start" | "end";
+	/** A viewport-bounded picker can shrink below its longest row. */
+	fitContent?: boolean;
 	className?: string;
 	id?: string;
 	role?: string;
@@ -27,12 +29,20 @@ export interface MenuSurfaceProps {
 }
 
 /** The positioned panel. Its parent must be `relative`. */
-export function MenuSurface({ children, side = "bottom", align = "start", className, ...rest }: MenuSurfaceProps) {
+export function MenuSurface({
+	children,
+	side = "bottom",
+	align = "start",
+	fitContent = true,
+	className,
+	...rest
+}: MenuSurfaceProps) {
 	return (
 		<div
 			{...rest}
 			className={cn(
-				"absolute z-[var(--z-popover)] min-w-max",
+				"absolute z-[var(--z-popover)]",
+				fitContent && "min-w-max",
 				side === "bottom" ? "top-full mt-[var(--spacing-1)]" : "bottom-full mb-[var(--spacing-1)]",
 				align === "start" ? "start-0" : "end-0",
 				MENU_SURFACE,

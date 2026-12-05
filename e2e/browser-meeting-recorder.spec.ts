@@ -84,10 +84,10 @@ test("browser recording starts live immediately, resumes a saved upload and skip
 	});
 	await page.goto("/messages/main");
 	const start = async () => {
-		await page.getByRole("button", { name: "发起聊天" }).click();
+		await page.getByRole("button", { name: "添加附件", exact: true }).click();
 		expect(await page.evaluate(() => sessionStorage.getItem("meeting-lock-requested"))).toBeNull();
-		await expect(page.getByRole("menuitem", { name: /录音/ })).toHaveCount(1);
-		await page.getByRole("menuitem", { name: "录音笔记", exact: true }).click();
+		await expect(page.getByRole("button", { name: "录音笔记", exact: true })).toHaveCount(1);
+		await page.getByRole("button", { name: "录音笔记", exact: true }).click();
 
 		await expect(page.getByRole("button", { name: "结束录音", exact: true })).toBeVisible();
 		await expect(page.getByRole("textbox", { name: "录音标题" })).toHaveCount(0);
@@ -132,7 +132,7 @@ test("browser recording starts live immediately, resumes a saved upload and skip
 	const attempted = creates;
 	realtime = undefined;
 	await page.reload();
-	await expect(page.getByRole("button", { name: "消息", exact: true })).toBeVisible();
+	await expect(page.getByRole("button", { name: "Yonder", exact: true })).toBeVisible();
 	await expect.poll(() => Boolean(realtime)).toBe(true);
 	const readsBeforeResult = itemReads;
 	realtime?.send(
