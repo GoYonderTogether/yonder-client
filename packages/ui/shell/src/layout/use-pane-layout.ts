@@ -37,6 +37,11 @@ export const DETAIL_WIDTH = 320;
 export const DETAIL_MIN = 300;
 export const WORKSPACE_MIN = 440;
 
+/** Around a 72/28 split, with a compact and readable limit on extra-wide and smaller windows. */
+export function reservedDetailWidth(available: number) {
+	return Math.max(DETAIL_WIDTH, Math.min(400, Math.round(available * 0.28)));
+}
+
 export function fitPanes({
 	desktop,
 	wide,

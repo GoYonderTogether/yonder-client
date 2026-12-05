@@ -138,8 +138,8 @@ export function WebBotSwitcher({
 											onClick={() => void select(bot)}
 											className={cn(
 												"flex w-full min-w-0 items-center gap-[var(--spacing-2)] rounded-[var(--radius-control-sm)] px-[var(--spacing-3)] py-[var(--spacing-1)] text-start text-body",
-												"hover:bg-[var(--color-accent-subtle)] focus-visible:bg-[var(--color-accent-subtle)] focus-visible:outline-none",
-												selected && "text-[var(--color-accent-text)]",
+												"focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-accent)]",
+												selected ? "bg-[var(--color-bg-selected)]" : "hover:bg-[var(--color-bg-hover)]",
 											)}
 										>
 											<Avatar name={name} src={bot.avatarUrl} size={36} kind="bot" color={bot.avatarColor} />

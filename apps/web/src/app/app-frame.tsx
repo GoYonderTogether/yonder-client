@@ -420,6 +420,7 @@ export function AppFrame() {
 								Boolean(contactScreens.onBack) ||
 								(webYonder && tab === "messages" && !webBotChat)
 							}
+							reserveDetail={webBotChat}
 							contentLeading={
 								webBotChat ? (
 									<WebBotSwitcher

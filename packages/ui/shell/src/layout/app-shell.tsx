@@ -11,6 +11,7 @@ import type { LayoutMode } from "../responsive/layout-mode.ts";
 import { LIST_PANE_COLLAPSE_AT, LIST_PANE_MIN } from "../responsive/layout-mode.ts";
 import { useKeyboardDismiss } from "../responsive/use-keyboard-dismiss.ts";
 import { useVisualViewport } from "../responsive/use-visual-viewport.ts";
+import { DetailDock } from "./detail-dock.tsx";
 import { FloatingLayerHost, FloatingLayerProvider, FloatingLayerSlot } from "./floating-layer.tsx";
 import { workspaceCardInset, workspaceCardSurface } from "./frames.tsx";
 import { MeLayers } from "./me-layers.tsx";
@@ -20,10 +21,16 @@ import { PaneSplitter } from "./pane-splitter.tsx";
 import { Rail } from "./rail.tsx";
 import { ShellProvider } from "./shell-context.tsx";
 import type { SideStack } from "./side-layers.tsx";
-import { SideLayers } from "./side-layers.tsx";
 import { useChromeSize } from "./use-chrome-size.ts";
 import { useDesktopMessageLayout } from "./use-desktop-message-layout.ts";
-import { DETAIL_MIN, DETAIL_WIDTH, fitPanes, usePaneLayout, WORKSPACE_MIN } from "./use-pane-layout.ts";
+import {
+	DETAIL_MIN,
+	DETAIL_WIDTH,
+	fitPanes,
+	reservedDetailWidth,
+	usePaneLayout,
+	WORKSPACE_MIN,
+} from "./use-pane-layout.ts";
 import { useSideResizeVisibility } from "./use-side-resize-visibility.ts";
 import { WorkViewsHost } from "./work-views.tsx";
 
@@ -62,6 +69,8 @@ export interface AppShellProps {
 	backLabel: string;
 	showContentBack?: boolean;
 	contentLeading?: ReactNode;
+	/** A wide conversation can reserve its detail dock even while closed. */
+	reserveDetail?: boolean;
 	list: ReactNode | null;
 	content: ReactNode;
 	detailOpen: boolean;
@@ -107,6 +116,7 @@ function AppShellBody({
 	backLabel,
 	showContentBack,
 	contentLeading,
+	reserveDetail = false,
 	list,
 	content,
 	detailOpen,
@@ -125,7 +135,7 @@ function AppShellBody({
 	const { windowMode, mode, singleChat, foldList, unfoldList } = useDesktopMessageLayout(
 		container,
 		desktop,
-		tab.current === "messages" && !meOpen,
+		tab.current === "messages" && !meOpen && !reserveDetail,
 	);
 	const scrollPositions = useRef<Record<string, number>>({});
 	const wide = mode === "wide";
@@ -141,8 +151,13 @@ function AppShellBody({
 	const sideCover = sideOpen && !inlineSide;
 	const fillWorkspace = wide && inlineSide && sideOpen && !meOpen && Boolean(list && sideRoot?.fillWorkspace);
 	const splitSide = inlineSide && !fillWorkspace;
-	const defaultSideWidth = sideRoot?.preferredWidth ?? DETAIL_WIDTH;
-	const [preferredSideWidth, setSideWidth] = useState<number>();
+	const reserveSide = reserveDetail && wide && splitSide && !meOpen;
+	const defaultSideWidth = reserveSide
+		? reservedDetailWidth(pane.available)
+		: (sideRoot?.preferredWidth ?? DETAIL_WIDTH);
+	const [preferredSideWidth, setUnreservedWidth] = useState<number>();
+	const [reservedWidth, setReservedWidth] = useState<number>();
+	const setSideWidth = reserveSide ? setReservedWidth : setUnreservedWidth;
 	const [sideDragging, setSideDragging] = useState(false);
 	const { rightLimit, sideWidth, foldedList, listCollapsed, listLimit, listWidth } = fitPanes({
 		desktop,
@@ -152,11 +167,11 @@ function AppShellBody({
 		splitSide,
 		inlineSide,
 		fillWorkspace,
-		preferredSideWidth: preferredSideWidth ?? defaultSideWidth,
+		preferredSideWidth: (reserveSide ? reservedWidth : preferredSideWidth) ?? defaultSideWidth,
 		pane,
 	});
 	const statusStartInset = wide && list && !foldedList && !listCollapsed ? listWidth : 0;
-	const statusWidth = pane.available - statusStartInset - (sideOpen && splitSide ? sideWidth : 0);
+	const statusWidth = pane.available - statusStartInset - (splitSide && (sideOpen || reserveSide) ? sideWidth : 0);
 	const statusInHeader = wide && !fillWorkspace && statusWidth >= FLOATING_STATUS_HEADER_MIN;
 	const floatingLayer = useChromeSize("--floating-status-height", !statusInHeader, undefined, true);
 	const desktopSettingsOpen = desktop && meOpen && Boolean(me);
@@ -395,60 +410,33 @@ function AppShellBody({
 						/>
 					</div>
 					{side ? (
-						<div
-							data-detail-dock
-							inert={desktop && !sideOpen}
-							aria-hidden={(desktop && !sideOpen) || undefined}
-							className={cn(
-								desktop
-									? inlineSide
-										? "relative z-30 flex h-full shrink-0"
-										: "absolute inset-0 z-40 flex"
-									: "contents",
-								desktop && !sideOpen && !inlineSide && "hidden",
-								fillWorkspace && "min-w-0 flex-1",
-								splitSide && !sideDragging && "motion-safe:transition-[width] duration-[var(--duration-fast)]",
-								"[&:has([role=menu])>[data-layout-splitter]]:pointer-events-none",
-							)}
-							style={splitSide ? { width: sideOpen ? sideWidth : 0 } : undefined}
-						>
-							{splitSide && sideOpen ? (
-								<PaneSplitter
-									width={sideWidth}
-									min={DETAIL_MIN}
-									max={rightLimit}
-									edge="start"
-									onResize={setSideWidth}
-									onDragChange={setSideDragging}
-									onReset={() => setSideWidth(undefined)}
-									label={side.labels.resize}
-								/>
-							) : null}
-							<div className={desktop ? "flex min-w-0 flex-1 overflow-hidden" : "contents"}>
-								<div
-									className={desktop ? cn("flex shrink-0", !splitSide && "w-full", workspaceCardInset) : "contents"}
-									style={splitSide ? { width: sideWidth } : undefined}
-								>
-									<SideLayers
-										side={{
-											...side,
-											expanded: sideOpen,
-											onCollapse: () => {
-												side.onCollapse();
-												requestAnimationFrame(() =>
-													container.current
-														?.querySelector<HTMLButtonElement>("[data-detail-reveal]")
-														?.focus({ preventScroll: true }),
-												);
-											},
-										}}
-										mode={mode}
-										keepRail={keepChatRail}
-										desktop={desktop && !singleChat && !keepChatRail}
-									/>
-								</div>
-							</div>
-						</div>
+						<DetailDock
+							{...{
+								side,
+								mode,
+								desktop,
+								singleChat,
+								keepChatRail,
+								inlineSide,
+								splitSide,
+								fillWorkspace,
+								sideOpen,
+								reserveSide,
+								sideWidth,
+								rightLimit,
+								sideDragging,
+								setSideWidth,
+								setSideDragging,
+							}}
+							onCollapse={() => {
+								side.onCollapse();
+								requestAnimationFrame(() =>
+									container.current
+										?.querySelector<HTMLButtonElement>("[data-detail-reveal]")
+										?.focus({ preventScroll: true }),
+								);
+							}}
+						/>
 					) : null}
 				</div>
 				{rootDock ? (

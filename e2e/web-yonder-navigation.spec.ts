@@ -2,7 +2,7 @@ import { devices, expect, type Page, test } from "@playwright/test";
 import type { Conversation, Member } from "@yonder/protocol";
 import { bot, conversation, isolateChat, message, openBotStatus, person } from "./chat-fixture.ts";
 
-const main = { ...bot, displayName: "Yonder", avatarColor: "2", botRoleLabel: "日常助理" };
+const main = { ...bot, displayName: "Yonder", avatarColor: "2" };
 const secondary = (id: string, displayName: string, botRoleLabel: string, avatarColor: string): Member => ({
 	...main,
 	id,
@@ -100,6 +100,7 @@ for (const width of [1440, 880, 390]) {
 		await expect(page.locator('[data-work-views-area="list"]')).toHaveCount(0);
 		const toggle = page.getByRole("button", { name: "我的 Bot", exact: true });
 		await expect(toggle).toBeVisible();
+		await expect(page.locator("[data-detail-reserved]")).toHaveCount(width >= 1024 ? 1 : 0);
 		const input = page.getByRole("textbox", { name: /对 Yonder/ });
 		await input.fill("先写下这段草稿");
 		await toggle.click();
@@ -113,7 +114,8 @@ for (const width of [1440, 880, 390]) {
 		expect(pickerColor).toBe(chatColor);
 		const selected = picker.locator("button[aria-current=true]");
 		await expect(selected).toHaveText(/Yonder/);
-		await expect(selected).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+		await expect(selected).toHaveClass(/bg-\[var\(--color-bg-selected\)\]/);
+		await expect(selected).toHaveText("Yonder");
 		await expect(picker.getByRole("listitem").first()).toContainText("Yonder");
 		await expect(picker.getByText("做饭管家", { exact: true })).toBeVisible();
 		await expect(picker.getByText("AI", { exact: true })).toHaveCount(0);
@@ -134,6 +136,11 @@ for (const width of [1440, 880, 390]) {
 		await expect(page).toHaveURL(/\/messages\/willow$/);
 		await expect(page.getByRole("textbox", { name: /对 Willow/ })).toBeVisible();
 		await toggle.click();
+		await expect(selected).toHaveText(/Willow/);
+		await expect(picker.getByRole("button", { name: "Yonder", exact: true })).not.toHaveAttribute(
+			"aria-current",
+			"true",
+		);
 		await picker.getByRole("button", { name: /Yonder/ }).click();
 		await expect(input).toHaveValue("先写下这段草稿");
 		await openBotStatus(page);
@@ -193,3 +200,63 @@ test("phone Web keeps its bottom navigation and original messages entry", async 
 		await ctx.close();
 	}
 });
+
+for (const [width, right] of [
+	[1024, 320],
+	[1440, 380],
+	[1920, 400],
+] as const) {
+	test(`Web reserves the same detail slot at ${width}px before and after opening status`, async ({ page }, info) => {
+		await page.setViewportSize({ width, height: 900 });
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		await setup(page);
+		await page.goto("/messages/willow");
+		const input = page.getByRole("textbox", { name: /对 Willow/ });
+		await expect(input).toBeVisible();
+		const dock = page.locator("[data-detail-reserved]");
+		const detail = page.getByRole("region", { name: "Bot 状态", exact: true });
+		await expect(dock).toHaveCSS("width", `${right}px`);
+		await expect(detail).toHaveCount(0);
+		const chat = page.getByRole("main");
+		const coords = async () => {
+			const [ch, editor] = await Promise.all([chat.boundingBox(), input.boundingBox()]);
+			if (!ch || !editor) throw new Error("The chat and composer should remain visible");
+			return [ch, editor].map(({ x, y, width, height }) => [x, y, width, height].map(Math.round));
+		};
+		const atRest = await coords();
+		const toggle = page.getByRole("button", { name: "我的 Bot", exact: true });
+		const picker = page.getByRole("region", { name: "我的 Bot", exact: true });
+		await toggle.click();
+		await expect(picker.locator("button[aria-current=true]")).toHaveText(/Willow/);
+		if (width === 1440) {
+			await page.mouse.move(46, 580);
+			await page.screenshot({ path: info.outputPath("01-reserved-closed.png"), animations: "disabled" });
+		}
+		await page.keyboard.press("Escape");
+		await openBotStatus(page);
+		await expect(detail).toBeVisible();
+		await expect.poll(coords).toEqual(atRest);
+		await expect(dock).toHaveCSS("width", `${right}px`);
+		if (width === 1440) {
+			await toggle.click();
+			await expect(picker.locator("button[aria-current=true]")).toHaveText(/Willow/);
+			await page.mouse.move(46, 580);
+			await page.screenshot({ path: info.outputPath("02-reserved-open.png"), animations: "disabled" });
+			await page.keyboard.press("Escape");
+			const splitter = page.getByRole("separator", { name: "调整详情窗格宽度" });
+			await splitter.press("Home");
+			await expect(dock).toHaveCSS("width", "300px");
+			const dragged = await coords();
+			await dock.getByRole("button", { name: "关闭", exact: true }).click();
+			await expect(detail).toHaveCount(0);
+			await expect(dock).toHaveCSS("width", "300px");
+			await expect.poll(coords).toEqual(dragged);
+			await openBotStatus(page);
+			await expect(detail).toBeVisible();
+			await expect.poll(coords).toEqual(dragged);
+		}
+		await dock.getByRole("button", { name: "关闭", exact: true }).click();
+		await expect(detail).toHaveCount(0);
+		if (width !== 1440) await expect.poll(coords).toEqual(atRest);
+	});
+}
