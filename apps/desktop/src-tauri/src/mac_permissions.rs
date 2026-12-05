@@ -1,11 +1,15 @@
 use serde::{Deserialize, Serialize};
 use std::ffi::c_void;
+use std::fs::OpenOptions;
+use std::io;
+use std::os::unix::fs::OpenOptionsExt;
 use tauri::{async_runtime::channel, plugin::TauriPlugin, Runtime, WebviewWindow};
 
 extern "C" {
     fn yonder_mac_open_permissions(permission: i32) -> bool;
     fn yonder_mac_desktop_screen_recording_status() -> i32;
     fn yonder_mac_desktop_accessibility_status() -> i32;
+    fn yonder_mac_full_disk_access_probe_supported() -> bool;
     fn yonder_mac_microphone_status() -> i32;
     fn yonder_mac_request_microphone(
         context: *mut c_void,
@@ -34,12 +38,44 @@ struct PermissionStatus {
     microphone: &'static str,
     screen_recording: &'static str,
     accessibility: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    disk_access: Option<&'static str>,
 }
 
 fn desktop_status(status: i32) -> &'static str {
     match status {
         1 => "granted",
         0 => "off",
+        _ => "unknown",
+    }
+}
+
+fn disk_access_status() -> &'static str {
+    if !unsafe { yonder_mac_full_disk_access_probe_supported() } {
+        return "unknown";
+    }
+    let Some(home) = std::env::home_dir() else {
+        return "unknown";
+    };
+    // macOS exposes no Full Disk Access switch status. Test this process's effective access
+    // by opening two protected directories without enumerating their contents.
+    let probe = |directory| {
+        OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
+            .open(home.join(directory))
+            .map(drop)
+    };
+    disk_access_status_for(probe("Library/Mail"), probe("Library/Messages"))
+}
+
+fn disk_access_status_for(mail: io::Result<()>, messages: io::Result<()>) -> &'static str {
+    match (
+        mail.map_err(|error| error.raw_os_error()),
+        messages.map_err(|error| error.raw_os_error()),
+    ) {
+        (Ok(()), Ok(())) => "granted",
+        (Err(Some(libc::EPERM)), Err(Some(libc::EPERM))) => "off",
         _ => "unknown",
     }
 }
@@ -64,8 +100,9 @@ async fn on_main<R: Runtime, T: Send + 'static>(
 #[tauri::command]
 async fn permission_status<R: Runtime>(
     window: WebviewWindow<R>,
+    include_disk_access: Option<bool>,
 ) -> Result<PermissionStatus, &'static str> {
-    on_main(window, || unsafe {
+    on_main(window, move || unsafe {
         PermissionStatus {
             microphone: match yonder_mac_microphone_status() {
                 0 => "default",
@@ -75,6 +112,9 @@ async fn permission_status<R: Runtime>(
             },
             screen_recording: desktop_status(yonder_mac_desktop_screen_recording_status()),
             accessibility: desktop_status(yonder_mac_desktop_accessibility_status()),
+            disk_access: include_disk_access
+                .unwrap_or_default()
+                .then(disk_access_status),
         }
     })
     .await
@@ -199,7 +239,29 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
 
 #[cfg(test)]
 mod tests {
-    use super::current_login_item_status;
+    use super::{current_login_item_status, disk_access_status_for};
+
+    #[test]
+    fn disk_access_distinguishes_positive_blocked_and_inconclusive_probes() {
+        let error = |code| Err(std::io::Error::from_raw_os_error(code));
+        assert_eq!(disk_access_status_for(Ok(()), Ok(())), "granted");
+        assert_eq!(
+            disk_access_status_for(error(libc::EPERM), error(libc::EPERM)),
+            "off"
+        );
+        assert_eq!(
+            disk_access_status_for(error(libc::EPERM), error(libc::ENOENT)),
+            "unknown"
+        );
+        assert_eq!(
+            disk_access_status_for(error(libc::ENOENT), error(libc::EACCES)),
+            "unknown"
+        );
+        assert_eq!(
+            disk_access_status_for(Ok(()), error(libc::EPERM)),
+            "unknown"
+        );
+    }
 
     #[test]
     fn a_login_item_never_registered_reads_as_off() {

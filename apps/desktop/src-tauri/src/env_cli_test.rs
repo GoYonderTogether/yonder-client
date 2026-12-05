@@ -61,6 +61,23 @@ fn repair_installs_then_doctor_passes_for_that_component() {
     assert_eq!(go(&fx, &["repair", "nope"]).0, 1);
 }
 
+#[cfg(unix)]
+#[test]
+fn repair_installs_a_component_deferred_at_sign_in() {
+    let mut fx = fixture("clidefer");
+    fx.manifest.components[3].name = "libreoffice".into();
+    fx.manifest.components.pop(); // Remove the fixture's deliberately unverified download.
+    let results = env_install::ensure_components(&fx.layout, &fx.manifest, fx.platform, true);
+    assert!(results.iter().all(|(_, result)| result.is_ok()));
+    assert!(!fx.server.hits.lock().unwrap().contains_key("/browser.zip"));
+    assert_eq!(go(&fx, &["doctor"]).0, 1);
+
+    let (code, _, err) = go(&fx, &["repair", "libreoffice"]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(fx.server.hits.lock().unwrap()["/browser.zip"], 1);
+    assert_eq!(go(&fx, &["doctor"]).0, 0);
+}
+
 #[test]
 fn an_unsupported_platform_fails_cleanly() {
     let fx = fixture("cliunsup");

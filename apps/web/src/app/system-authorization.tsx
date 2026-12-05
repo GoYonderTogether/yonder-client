@@ -1,7 +1,8 @@
 import type { DeviceSummary } from "@yonder/protocol";
-import { Button } from "@yonder/ui-components";
+import { Button, Card } from "@yonder/ui-components";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Check } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isContactWindow } from "../lib/contact-window.ts";
 import { subscribeForeground } from "../lib/foreground.ts";
@@ -10,6 +11,7 @@ import {
 	type MacPermission,
 	type MacPermissionStatus,
 	macPermissionStatus,
+	openMacDiskAccessSettings,
 	openMacPermissionSettings,
 	requestMacDesktopPermission,
 	requestMacMicrophone,
@@ -18,26 +20,20 @@ import {
 import { nativeNotificationPermission, requestNativeNotificationPermission } from "../lib/native-notifications.ts";
 import { NATIVE_NOTIFICATION_PERMISSION_CHANGED } from "../lib/notification-permission.ts";
 import { isDesktopShell } from "../lib/platform.ts";
-import { AuthorizationCard, DiskAccessCard, EnvironmentCard, TerminalCard } from "./system-authorization-cards.tsx";
 
-const unknown = {
-	microphone: "unknown",
-	notifications: "unknown",
-	screenRecording: "unknown",
-	accessibility: "unknown",
-} satisfies Record<MacPermission, MacPermissionStatus>;
+type PermissionStatus = MacPermissionStatus | "off";
 
 const DESKTOP_PLATFORMS: readonly DeviceSummary["platform"][] = ["macos", "windows", "linux"];
-const MAC_PERMISSIONS = ["microphone", "screenRecording", "accessibility"] as const;
+const MAC_PERMISSIONS = ["microphone", "screenRecording", "accessibility", "diskAccess"] as const;
 
 /** The form is on every desktop platform; macOS has its own device permissions. */
 export function renderSystemAuthorization(device: DeviceSummary) {
 	return device.current && DESKTOP_PLATFORMS.includes(device.platform) && isDesktopShell() && !isContactWindow() ? (
-		<SystemAuthorization device={device} />
+		<SystemAuthorization />
 	) : null;
 }
 
-function SystemAuthorization({ device }: { device: DeviceSummary }) {
+function SystemAuthorization() {
 	const { t } = useTranslation();
 	const { mode } = useShellChrome();
 	const [open, setOpen] = useState(false);
@@ -56,7 +52,7 @@ function SystemAuthorization({ device }: { device: DeviceSummary }) {
 			>
 				{open && (
 					<div className="p-[var(--spacing-5)]">
-						<AuthorizationCards device={device} />
+						<AuthorizationCards />
 					</div>
 				)}
 			</Overlay>
@@ -64,11 +60,11 @@ function SystemAuthorization({ device }: { device: DeviceSummary }) {
 	);
 }
 
-function AuthorizationCards({ device }: { device: DeviceSummary }) {
+function AuthorizationCards() {
 	const { t } = useTranslation();
 	const mac = supportsMacPermissions();
 	const management: readonly MacPermission[] = mac ? MAC_PERMISSIONS : ["notifications"];
-	const [statuses, setStatuses] = useState<Record<MacPermission, MacPermissionStatus | "off">>(unknown);
+	const [statuses, setStatuses] = useState<Partial<Record<MacPermission, PermissionStatus>> | null>(null);
 	const [requested, setRequested] = useState<Partial<Record<MacDesktopPermission, true>>>({});
 	const [busy, setBusy] = useState<MacPermission | null>(null);
 	const [error, setError] = useState<string | null>(null);
@@ -76,10 +72,10 @@ function AuthorizationCards({ device }: { device: DeviceSummary }) {
 	const refresh = useCallback(async () => {
 		const current = ++revision.current;
 		const states = await (mac
-			? macPermissionStatus()
+			? macPermissionStatus({ includeDiskAccess: true })
 			: nativeNotificationPermission().then((notifications) => ({ notifications }))
-		).catch(() => unknown);
-		if (current === revision.current) setStatuses({ ...unknown, ...states });
+		).catch(() => ({}));
+		if (current === revision.current) setStatuses(states ?? {});
 	}, [mac]);
 	useEffect(() => {
 		const update = () => {
@@ -103,21 +99,27 @@ function AuthorizationCards({ device }: { device: DeviceSummary }) {
 		};
 	}, [refresh]);
 
-	async function authorize(permission: MacPermission, request: boolean) {
-		if (busy) return;
+	async function authorize(permission: MacPermission, status: PermissionStatus | null) {
+		if (busy || status === null) return;
 		setBusy(permission);
 		setError(null);
 		try {
-			if (!request) {
-				await openMacPermissionSettings(permission);
-			} else if (permission === "microphone") {
+			if (permission === "diskAccess") {
+				await openMacDiskAccessSettings();
+			} else if (permission === "microphone" && status === "default") {
 				await requestMacMicrophone();
-			} else if (permission === "notifications") {
+			} else if (permission === "notifications" && status === "default") {
 				await requestNativeNotificationPermission();
 				window.dispatchEvent(new Event(NATIVE_NOTIFICATION_PERMISSION_CHANGED));
-			} else {
+			} else if (
+				status === "off" &&
+				(permission === "screenRecording" || permission === "accessibility") &&
+				!requested[permission]
+			) {
 				await requestMacDesktopPermission(permission);
 				setRequested((previous) => ({ ...previous, [permission]: true }));
+			} else {
+				await openMacPermissionSettings(permission);
 			}
 			await refresh();
 		} catch {
@@ -130,40 +132,73 @@ function AuthorizationCards({ device }: { device: DeviceSummary }) {
 	return (
 		<div className="flex flex-col gap-[var(--spacing-3)]">
 			{management.map((permission) => {
-				const status = statuses[permission];
-				const request =
-					status === "default" ||
-					(status === "off" &&
-						(permission === "screenRecording" || permission === "accessibility") &&
-						!requested[permission]);
+				const status = statuses === null ? null : (statuses[permission] ?? "unknown");
 				return (
 					<AuthorizationCard
 						key={permission}
 						description={t(`me.macPermissions.${permission}.description`)}
-						status={t(`me.macPermissions.status.${status}`)}
-						action={(describedBy) => (
-							<Button
-								variant="secondary"
-								size="sm"
-								aria-describedby={describedBy}
-								onClick={() => void authorize(permission, request)}
-								disabled={busy !== null}
-								loading={busy === permission}
-							>
-								{t(request ? `me.macPermissions.${permission}.authorize` : "me.macPermissions.openSettings")}
-							</Button>
-						)}
+						status={status}
+						disabled={busy !== null}
+						loading={busy === permission}
+						onClick={() => void authorize(permission, status)}
 					/>
 				);
 			})}
-			<TerminalCard device={device} />
-			{mac && <DiskAccessCard onError={setError} />}
-			<EnvironmentCard onError={setError} />
 			{error && (
 				<p role="alert" className="text-caption text-[var(--color-danger)]">
 					{t(error)}
 				</p>
 			)}
 		</div>
+	);
+}
+
+function AuthorizationCard({
+	description,
+	status,
+	disabled,
+	loading,
+	onClick,
+}: {
+	description: string;
+	status: PermissionStatus | null;
+	disabled: boolean;
+	loading: boolean;
+	onClick: () => void;
+}) {
+	const { t } = useTranslation();
+	const id = useId();
+	const enabled = status === "granted";
+	const needsPermission = status === "default" || status === "denied" || status === "off";
+	const stateLabel = enabled ? "granted" : needsPermission ? "off" : "unknown";
+	return (
+		<Card role="group" aria-labelledby={id} className="flex items-center justify-between gap-[var(--spacing-3)]">
+			<div className="min-w-0 flex-1">
+				<p id={id} className="text-body text-[var(--color-text-primary)]">
+					{description}
+				</p>
+				<p
+					className={
+						enabled
+							? "flex items-center gap-[var(--spacing-1)] text-caption font-medium text-[var(--color-success)]"
+							: "text-caption text-[var(--color-text-tertiary)]"
+					}
+				>
+					{enabled && <Check size={14} aria-hidden="true" />}
+					{t(status === null ? "app.loading" : `me.macPermissions.status.${stateLabel}`)}
+				</p>
+			</div>
+			<Button
+				variant={needsPermission ? "primary" : "secondary"}
+				size="sm"
+				className="shrink-0"
+				aria-describedby={id}
+				disabled={disabled || status === null}
+				loading={loading}
+				onClick={onClick}
+			>
+				{t(needsPermission ? "me.macPermissions.enable" : "me.macPermissions.openSettings")}
+			</Button>
+		</Card>
 	);
 }

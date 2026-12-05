@@ -17,7 +17,7 @@ async function prepareMacPermissions(page: Page) {
 	);
 	await page.addInitScript(() => {
 		Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0)" });
-		const permissions = { microphone: "default", screenRecording: "off", accessibility: "off" };
+		const permissions = { microphone: "default", screenRecording: "off", accessibility: "off", diskAccess: "off" };
 		let login = "disabled";
 		let closeBehavior = "tray";
 		// The native side, as the app persists it: the account that turned MCP on and whether it is
@@ -82,6 +82,9 @@ async function prepareMacPermissions(page: Page) {
 						case "plugin:yonder-mac-permissions|open_settings":
 							settingsOpened.push(args.permission);
 							break;
+						case "plugin:opener|open_url":
+							settingsOpened.push(args.url);
+							break;
 						case "plugin:yonder-mac-permissions|request_microphone":
 							permissions.microphone = "granted";
 							return true;
@@ -128,7 +131,7 @@ async function prepareMacPermissions(page: Page) {
 test("Mac first login reaches the app without requesting broad permissions", async ({ page }) => {
 	await prepareMacPermissions(page);
 	await page.goto("/me/devices");
-	await expect(page.getByRole("button", { name: "系统授权与环境" })).toBeVisible();
+	await expect(page.getByRole("button", { name: "系统授权" })).toBeVisible();
 	await expect(page.getByRole("heading", { name: "设置这台电脑" })).toHaveCount(0);
 	expect(await page.evaluate(() => (window as unknown as { permissionCommands: string[] }).permissionCommands)).toEqual(
 		[],
@@ -138,29 +141,36 @@ test("Mac first login reaches the app without requesting broad permissions", asy
 test("Mac device management requests one permission at a time and refreshes on return", async ({ page }, info) => {
 	await prepareMacPermissions(page);
 	await page.goto("/me/devices");
-	const manage = page.getByRole("button", { name: "系统授权与环境" });
+	const manage = page.getByRole("button", { name: "系统授权" });
 	await expect(manage).toHaveCount(1, { timeout: 20_000 });
 	await manage.click();
-	const modal = page.getByRole("dialog", { name: "系统授权与环境" });
-	await expect(modal.getByText("允许通过系统通知接收新消息提醒")).toHaveCount(0);
-	await expect(modal.getByText(/完全磁盘访问/)).toBeVisible();
-	await expect(modal.getByRole("button", { name: "允许麦克风" })).toBeVisible();
-	await expect(modal.getByRole("button", { name: "允许录屏" })).toBeVisible();
-	await expect(modal.getByRole("button", { name: "允许辅助功能" })).toBeVisible();
+	const modal = page.getByRole("dialog", { name: "系统授权" });
+	const row = (name: RegExp) => modal.getByRole("group", { name });
+	const microphone = row(/麦克风/);
+	const recording = row(/录屏/);
+	const accessibility = row(/辅助功能/);
+	const disk = row(/完全磁盘访问/);
+	await expect(modal.getByRole("group")).toHaveCount(4);
+	await expect(disk.getByText("未开启", { exact: true })).toBeVisible();
 	const requested = () => page.evaluate(() => (window as unknown as { desktopRequests: unknown[] }).desktopRequests);
 	const opened = () => page.evaluate(() => (window as unknown as { settingsOpened: unknown[] }).settingsOpened);
 	expect(await requested()).toEqual([]);
+	await microphone.getByRole("button", { name: "开启权限" }).click();
+	await expect(microphone.getByText("已开启", { exact: true })).toBeVisible();
+	await expect(microphone.getByRole("button", { name: "打开设置" })).toBeEnabled();
 	await page.screenshot({ path: info.outputPath("mac-permissions-dialog.png") });
-	await modal.getByRole("button", { name: "允许录屏" }).click();
+	await recording.getByRole("button", { name: "开启权限" }).click();
 	await expect.poll(requested).toEqual(["screen-recording"]);
 	expect(await opened()).toEqual([]);
-	await expect(modal.getByText("系统权限已开启")).toHaveCount(0);
-	await modal.getByRole("button", { name: "打开系统设置", exact: true }).click();
+	await expect(recording.getByText("未开启", { exact: true })).toBeVisible();
+	await recording.getByRole("button", { name: "开启权限" }).click();
 	await expect.poll(opened).toEqual(["screenRecording"]);
-	await modal.getByRole("button", { name: "允许辅助功能" }).click();
+	await accessibility.getByRole("button", { name: "开启权限" }).click();
 	await expect.poll(requested).toEqual(["screen-recording", "accessibility"]);
-	await modal.getByRole("button", { name: "允许麦克风" }).click();
-	await expect(modal.getByText("系统权限已开启")).toHaveCount(1);
+	await disk.getByRole("button", { name: "开启权限" }).click();
+	await expect
+		.poll(opened)
+		.toEqual(["screenRecording", "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"]);
 	await expect
 		.poll(() => page.evaluate(() => (window as unknown as { focusListeners: Set<number> }).focusListeners.size))
 		.toBe(1);
@@ -171,12 +181,20 @@ test("Mac device management requests one permission at a time and refreshes on r
 			microphone: "denied",
 			screenRecording: "granted",
 			accessibility: "granted",
+			diskAccess: "granted",
 		});
 	});
-	await expect(modal.getByText("未允许")).toBeVisible();
-	await expect(modal.getByText("系统权限已开启")).toHaveCount(2);
+	await expect(microphone.getByRole("button", { name: "开启权限" })).toBeEnabled();
+	await expect(disk.getByRole("button", { name: "打开设置" })).toBeEnabled();
+	await expect(modal.getByText("已开启", { exact: true })).toHaveCount(3);
 	await modal.getByRole("button", { name: "关闭" }).click();
 	await expect(modal).toHaveCount(0);
+	await page.setViewportSize({ width: 400, height: 700 });
+	await manage.click();
+	await expect(modal.getByRole("group")).toHaveCount(4);
+	await expect(disk.getByRole("button", { name: "打开设置" })).toBeEnabled();
+	await accessibility.getByRole("button", { name: "打开设置" }).scrollIntoViewIfNeeded();
+	await page.screenshot({ path: info.outputPath("mac-permissions-narrow.png") });
 });
 
 test("local MCP remembers the account that turned it on and resumes on the next launch", async ({ page }, info) => {

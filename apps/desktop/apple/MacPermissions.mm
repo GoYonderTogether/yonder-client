@@ -144,6 +144,13 @@ extern "C" int yonder_mac_desktop_accessibility_status() {
     return yonder_desktop_accessibility_trusted() ? 1 : 0;
 }
 
+extern "C" bool yonder_mac_full_disk_access_probe_supported() {
+    // macOS 27.3 adds per-folder grants, so opening protected directories can no longer
+    // distinguish full access from partial access.
+    if (@available(macOS 27.3, *)) return false;
+    return isYonderDesktopBundle();
+}
+
 extern "C" int yonder_mac_microphone_status() {
     switch ([AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio]) {
         case AVAuthorizationStatusNotDetermined: return 0;

@@ -11,10 +11,9 @@ const isComputerControl = (item: ConnectorInstance, deviceId: string) =>
 	item.deviceId === deviceId && item.connectorId === "computer-control" && item.scope === "device";
 
 /**
- * What the desktop app sets up by itself once the account is signed in on this device: the
- * core runtime starts preparing (`env_ensure`), and the device gets its `computer-control`
- * connection with file tools and the terminal, authorized locally. Installing the desktop app is
- * the owner's decision to have them; the "系统授权与环境" form tells them what the terminal allows.
+ * After sign-in, the desktop app prepares the core runtime and sets up the device's
+ * `computer-control` connection with file tools and the terminal. Artifact tasks can install
+ * LibreOffice or Playwright on demand through the `yonder-env` repair command.
  *
  * The connection is created once per account and device. The mark is written after the connection
  * exists (or was already there), so a later switch-off or delete on the connector page stays as the
