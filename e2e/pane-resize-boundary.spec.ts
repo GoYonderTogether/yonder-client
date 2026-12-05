@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { isolateChat } from "./chat-fixture.ts";
+import { isolateChat, openBotStatus } from "./chat-fixture.ts";
 
 async function bounds(locator: Locator) {
 	const box = await locator.boundingBox();
@@ -45,7 +45,7 @@ test("desktop panel resizing starts at the visible card edges", async ({ page },
 	await list.press("Home");
 	await expect(list).toHaveAttribute("aria-valuenow", (await list.getAttribute("aria-valuemin")) ?? "");
 
-	await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
+	await openBotStatus(page);
 	const detail = page.getByRole("separator", { name: "调整详情窗格宽度" });
 	const detailPane = page.locator("[data-detail-pane]");
 	const detailWidth = Number(await detail.getAttribute("aria-valuenow"));

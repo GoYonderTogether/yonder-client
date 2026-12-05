@@ -1,6 +1,6 @@
 import { devices, expect, type Page, test } from "@playwright/test";
 import type { Goal, Schedule } from "@yonder/protocol";
-import { bot, conversation, isolateChat } from "./chat-fixture.ts";
+import { bot, conversation, isolateChat, openBotStatus } from "./chat-fixture.ts";
 
 const at = "2026-11-20T00:00:00Z";
 /** A goal the Bot keeps working on: the goals tab lists it and its panel has no confirm step. */
@@ -100,8 +100,7 @@ test("a proposed goal waits in Bot status and confirms from there", async ({ pag
 		route.fulfill({ json: { items: [proposal], onboarding: { version: 1, disabled: false } } }),
 	);
 	await page.goto("/messages/main");
-	const status = page.getByRole("button", { name: "Bot 状态", exact: true });
-	await status.click();
+	await openBotStatus(page);
 	// 「待办」 opens by itself when something waits on the owner.
 	const row = page.getByRole("button", { name: new RegExp(proposal.title) });
 	await expect(row).toBeVisible();

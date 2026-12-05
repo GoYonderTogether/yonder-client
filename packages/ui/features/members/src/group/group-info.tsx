@@ -3,7 +3,7 @@ import type { Conversation, ConversationMember } from "@yonder/protocol";
 import { Avatar, IconButton, ListGroup, ListRow } from "@yonder/ui-components";
 import { useContacts, useGroupActions, useMe } from "@yonder/ui-data";
 import { Overlay, useShellChrome, useSidePanel } from "@yonder/ui-shell";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, UserPlus } from "lucide-react";
 import type { ReactNode } from "react";
 import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -145,6 +145,16 @@ export function GroupInfo({ conversation, personId, onOpenMember, onLeft, prefer
 						/>
 					))}
 				</div>
+				{!owner && canAdd && !closed ? (
+					<ListGroup>
+						<ListRow
+							leading={<UserPlus size={18} aria-hidden />}
+							title={t("members.group.addOwnBot")}
+							onClick={openAddMembers}
+							disabled={busy}
+						/>
+					</ListGroup>
+				) : null}
 			</div>
 
 			{closed ? null : preferences}
@@ -157,11 +167,10 @@ export function GroupInfo({ conversation, personId, onOpenMember, onLeft, prefer
 				</p>
 			) : null}
 
-			{(owner || canAdd) && !closed ? (
+			{owner && !closed ? (
 				<GroupActions
 					conversation={conversation}
 					busy={busy}
-					owner={owner}
 					onAddMembers={openAddMembers}
 					onTransfer={() => setTransferring(true)}
 					onBotSettings={() =>

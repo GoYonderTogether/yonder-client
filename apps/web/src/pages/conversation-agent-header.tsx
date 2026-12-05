@@ -17,6 +17,7 @@ export function ConversationAgentHeader({
 	statusText,
 	working,
 	reply,
+	onOpen,
 	inline = false,
 }: {
 	agent: ConversationMember;
@@ -27,13 +28,18 @@ export function ConversationAgentHeader({
 	/** The Bot has an accepted reply still running: the name line says so until the reply lands. */
 	working: boolean;
 	reply: { id: string; stop: () => void } | undefined;
+	onOpen?: (() => void) | undefined;
 	inline?: boolean;
 }) {
 	const { t } = useTranslation();
 	const workingLabel = !inline ? (statusText ?? (working ? t("chat.agentStatus.working") : undefined)) : undefined;
 	const [menu, setMenu] = useState<{ point: MenuPoint; replyId: string } | null>(null);
 	if (menu && menu.replyId !== reply?.id) setMenu(null);
-	const { handlers } = useLongPress(reply ? (point) => setMenu({ point, replyId: reply.id }) : undefined);
+	// A touch hold must not synthesize an identity click on release, even when there is no active-reply menu.
+	const { handlers } = useLongPress(
+		reply ? (point) => setMenu({ point, replyId: reply.id }) : onOpen ? () => undefined : undefined,
+	);
+	const Identity = onOpen ? "button" : "div";
 	return (
 		<section
 			data-chat-agent-title
@@ -43,14 +49,16 @@ export function ConversationAgentHeader({
 				inline ? "min-w-0 max-w-[min(20vi,16em)]" : "px-[var(--spacing-4)]",
 			)}
 		>
-			<div
+			<Identity
 				data-chat-agent-identity
+				{...(onOpen ? { type: "button" as const, onClick: onOpen, "aria-label": title } : {})}
 				{...handlers}
 				aria-haspopup={reply ? "menu" : undefined}
-				tabIndex={reply ? 0 : undefined}
+				tabIndex={!onOpen && reply ? 0 : undefined}
 				className={cn(
 					"flex items-center gap-[var(--spacing-1)] rounded-[var(--radius-full)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]",
 					inline ? "min-w-0 max-w-full" : "w-fit max-w-[75%] flex-col",
+					onOpen && "cursor-pointer",
 				)}
 			>
 				<span data-chat-agent-avatar className="flex">
@@ -81,7 +89,7 @@ export function ConversationAgentHeader({
 						/>
 					)}
 				</span>
-			</div>
+			</Identity>
 			{menu && reply?.id === menu.replyId ? (
 				<MessageMenu
 					target={{ ...menu.point, items: [pauseReplyMenuItem(t("botStatus.pauseReply"), reply.stop)] }}

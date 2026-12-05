@@ -10,7 +10,6 @@ import { useSystemBack } from "../navigation/system-back.ts";
 import type { LayoutMode } from "../responsive/layout-mode.ts";
 import { LIST_PANE_COLLAPSE_AT, LIST_PANE_MIN } from "../responsive/layout-mode.ts";
 import { useKeyboardDismiss } from "../responsive/use-keyboard-dismiss.ts";
-import { useLayoutMode } from "../responsive/use-layout-mode.ts";
 import { useVisualViewport } from "../responsive/use-visual-viewport.ts";
 import { FloatingLayerHost, FloatingLayerProvider, FloatingLayerSlot } from "./floating-layer.tsx";
 import { workspaceCardInset, workspaceCardSurface } from "./frames.tsx";
@@ -23,6 +22,7 @@ import { ShellProvider } from "./shell-context.tsx";
 import type { SideStack } from "./side-layers.tsx";
 import { SideLayers } from "./side-layers.tsx";
 import { useChromeSize } from "./use-chrome-size.ts";
+import { useDesktopMessageLayout } from "./use-desktop-message-layout.ts";
 import { DETAIL_MIN, DETAIL_WIDTH, fitPanes, usePaneLayout, WORKSPACE_MIN } from "./use-pane-layout.ts";
 import { useSideResizeVisibility } from "./use-side-resize-visibility.ts";
 import { WorkViewsHost } from "./work-views.tsx";
@@ -77,7 +77,6 @@ export interface AppShellProps {
 }
 
 const FLOATING_STATUS_HEADER_MIN = 560;
-
 /**
  * Host chrome stays stable while the same list and detail surfaces reflow into covering layers.
  * The floating-layer registry wraps the body from outside so the body's layout code is untouched.
@@ -122,10 +121,11 @@ function AppShellBody({
 	const container = useRef<HTMLDivElement>(null);
 	const meTrigger = useRef<HTMLButtonElement>(null);
 	const pane = usePaneLayout(desktop);
-	const windowMode = useLayoutMode(container, 1024, desktop);
-	const [foldedMessages, setFoldedMessages] = useState(false);
-	const singleChat = desktop && tab.current === "messages" && foldedMessages;
-	const mode = singleChat ? "compact" : windowMode;
+	const { windowMode, mode, singleChat, setFoldedMessages } = useDesktopMessageLayout(
+		container,
+		desktop,
+		tab.current === "messages" && !meOpen,
+	);
 	const scrollPositions = useRef<Record<string, number>>({});
 	const wide = mode === "wide";
 	const phone = mode === "mobile";
@@ -160,6 +160,7 @@ function AppShellBody({
 	// A capsule above the composer reserves space for the newest message and jump-to-latest button.
 	const floatingLayer = useChromeSize("--floating-status-height", !statusInHeader, undefined, true);
 	const desktopSettingsOpen = desktop && meOpen && Boolean(me);
+	const railBlocked = desktopSettingsOpen || (sideCover && !titlebarInset);
 	const overDock =
 		!meOpen && !sideCover && (phone || (Boolean(composer) && (wide ? !listCollapsed : detailOpen || !list)));
 	const keyboard = useVisualViewport(container, phone);
@@ -260,6 +261,7 @@ function AppShellBody({
 		<div
 			ref={container}
 			data-layout-mode={mode}
+			data-window-layout={windowMode}
 			data-keyboard={keyboard || undefined}
 			className="relative h-[var(--app-height,100dvh)] w-full overflow-hidden"
 			style={{ top: "var(--app-offset-top, 0px)" }}
@@ -268,8 +270,8 @@ function AppShellBody({
 			<div className={cn("yonder-chrome relative flex h-full w-full", phone && "flex-col")}>
 				{!phone ? (
 					<div
-						inert={desktopSettingsOpen || sideCover}
-						aria-hidden={desktopSettingsOpen || sideCover || undefined}
+						inert={railBlocked}
+						aria-hidden={railBlocked || undefined}
 						className={cn("shrink-0", desktopSettingsOpen && windowMode !== "wide" && "invisible")}
 					>
 						<Rail
@@ -292,7 +294,7 @@ function AppShellBody({
 						/>
 					</div>
 				) : null}
-				<div ref={pane.panes} className={cn("flex min-h-0 min-w-0 flex-1", fillWorkspace && "relative")}>
+				<div ref={pane.panes} className="relative flex min-h-0 min-w-0 flex-1">
 					<div className={fillWorkspace ? "contents" : "relative flex min-w-0 flex-1"}>
 						{list ? (
 							<aside
@@ -444,7 +446,8 @@ function AppShellBody({
 											},
 										}}
 										mode={mode}
-										desktop={desktop && !singleChat}
+										keepRail={titlebarInset}
+										desktop={desktop && !singleChat && !(sideCover && titlebarInset && tab.current === "messages")}
 									/>
 								</div>
 							</div>

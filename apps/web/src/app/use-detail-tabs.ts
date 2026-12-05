@@ -1,5 +1,5 @@
 import { useData } from "@yonder/ui-data";
-import type { SidePanelControls } from "@yonder/ui-shell";
+import { locate, type SidePanelControls } from "@yonder/ui-shell";
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router";
 import {
@@ -38,12 +38,24 @@ function focusSelectedTab() {
 	);
 }
 
+// Recording and live runner-browser sessions are independent work, not chat details.
+function independentWorkspace(entry: SideEntry | undefined) {
+	return entry?.kind === "recording" || (entry?.kind === "page" && entry.page.key.startsWith("task-browser:"));
+}
+
+function keepChatDetail(state: State): State {
+	const active = state.tabs.find((tab) => tab.key === state.active);
+	const tabs = state.tabs.filter((tab) => tab === active || independentWorkspace(tab.entries[0]?.value));
+	return tabs.length === state.tabs.length ? state : { ...state, tabs };
+}
+
 export function useDetailTabs(
 	multiple: boolean,
 	account: string | undefined,
 	path: string,
 	settings: boolean,
 	[primary, wide]: readonly [string | undefined, boolean],
+	replaceChatPeers = locate(path.split(/[?#]/, 1)[0] ?? "")?.tab === "messages",
 ) {
 	const { storage } = useData();
 	const navigate = useNavigate();
@@ -52,9 +64,13 @@ export function useDetailTabs(
 	const historyId = useId();
 	const scope = multiple ? detailScope(path, primary, wide) : null;
 	const scopeKey = account && scope ? `detail-tabs.v1.${account}.${scope}` : null;
+	const resourceScope = account ? JSON.stringify([account, scope ?? detailScope(path, primary, wide)]) : undefined;
 	const snapshots = useRef(new Map<string, State>());
-	const restore = () =>
-		scopeKey ? (snapshots.current.get(scopeKey) ?? loadDetailTabs(storage, scopeKey)) : emptyDetail;
+	const restore = () => {
+		if (!scopeKey) return emptyDetail;
+		const restored = snapshots.current.get(scopeKey) ?? loadDetailTabs(storage, scopeKey);
+		return replaceChatPeers ? keepChatDetail(restored) : restored;
+	};
 	const [stored, setStored] = useState(() => ({ account, path, scopeKey, ...restore() }));
 	const [confirm, setConfirm] = useState<(() => void) | null>(null);
 	const dirty = useRef(new Map<string, Set<string>>());
@@ -67,7 +83,17 @@ export function useDetailTabs(
 		if (confirm) setConfirm(null);
 		dirty.current.clear();
 	}
-	const live = { state, account, path, scope, scopeKey, multiple, settings, routerState: location.state };
+	const live = {
+		state,
+		account,
+		path,
+		scope,
+		scopeKey,
+		multiple,
+		settings,
+		routerState: location.state,
+		replaceChatPeers,
+	};
 	const latest = useRef(live);
 	latest.current = live;
 
@@ -104,15 +130,22 @@ export function useDetailTabs(
 	const remove = useCallback(
 		(keys: readonly string[], write = true) => {
 			const current = latest.current.state;
-			const next = withoutDetailTabs(current, keys);
+			let next = withoutDetailTabs(current, keys);
 			if (next === current) return;
 			const paneHadFocus = opener()?.closest("[data-detail-pane]");
 			const activeIndex = current.tabs.findIndex((tab) => tab.key === current.active);
 			const activeRemoved = current.active !== null && keys.includes(current.active);
+			if (
+				latest.current.replaceChatPeers &&
+				activeRemoved &&
+				!independentWorkspace(current.tabs[activeIndex]?.entries[0]?.value)
+			) {
+				next = { ...next, expanded: false };
+			}
 			for (const key of keys) dirty.current.delete(key);
 			update(next);
 			if (activeRemoved && write) writeHistory(0);
-			if (activeRemoved && !next.tabs.length) {
+			if (activeRemoved && !next.expanded) {
 				const previous = current.tabs[activeIndex];
 				if (!latest.current.multiple) previous?.onReturn?.();
 				focusAfterRemoval(previous?.entries[0]?.opener);
@@ -159,14 +192,17 @@ export function useDetailTabs(
 			const key = entryKey(value);
 			const current = latest.current.state;
 			const before = current.tabs.find((tab) => tab.key === key);
-			const source = current.tabs[0]?.entries[0]?.opener;
+			const source = current.tabs.find((tab) => tab.key === current.active)?.entries[0]?.opener;
+			const replacePeers = latest.current.replaceChatPeers && !independentWorkspace(value);
+			const replaced = (tab: Tab) => !independentWorkspace(tab.entries[0]?.value);
 			const trigger = opener();
 			const execute = () => {
 				const { state: live, multiple, settings } = latest.current;
 				const previous = live.tabs.find((tab) => tab.key === key);
 				const old = previous?.entries[0]?.value;
+				const preservePrevious = !replacePeers;
 				const data =
-					old && dirty.current.has(key)
+					old && preservePrevious && dirty.current.has(key)
 						? old
 						: (value.kind === "member" || value.kind === "bot") && old?.kind === value.kind && !value.conversationId
 							? { ...old, ...value, conversationId: old.conversationId }
@@ -174,36 +210,49 @@ export function useDetailTabs(
 				const entry = {
 					key,
 					value: data,
-					opener: previous?.entries[0]?.opener ?? (multiple ? trigger : (source ?? trigger)),
+					opener:
+						(preservePrevious ? previous?.entries[0]?.opener : undefined) ??
+						(trigger?.closest("[data-detail-pane], [data-page-layer=side]") ? source : trigger) ??
+						source ??
+						null,
 				};
 				const tab: Tab = {
 					key,
-					entries: [entry, ...(previous?.entries.slice(1) ?? [])],
+					entries: [entry, ...(preservePrevious ? (previous?.entries.slice(1) ?? []) : [])],
 					settings,
 					onReturn: multiple
 						? undefined
-						: (live.tabs[0]?.onReturn ?? (value.kind === "member" ? value.onReturn : undefined)),
+						: ((preservePrevious ? live.tabs[0]?.onReturn : undefined) ??
+							(value.kind === "member" ? value.onReturn : undefined)),
 				};
-				const keep = replaceStandalone
-					? live.tabs.filter(
-							(item) =>
-								item.key === key ||
-								item.entries.length !== 1 ||
-								item.entries[0]?.value.kind !== replaceStandalone ||
-								dirty.current.has(item.key),
-						)
-					: live.tabs;
+				const keep = replacePeers
+					? live.tabs.filter((item) => item.key === key || !replaced(item))
+					: replaceStandalone
+						? live.tabs.filter(
+								(item) =>
+									item.key === key ||
+									item.entries.length !== 1 ||
+									item.entries[0]?.value.kind !== replaceStandalone ||
+									dirty.current.has(item.key),
+							)
+						: live.tabs;
 				const tabs = multiple
 					? previous
 						? keep.map((item) => (item.key === key ? tab : item))
 						: [...keep, tab]
 					: [tab];
-				if (!multiple) for (const item of live.tabs) if (item.key !== key) dirty.current.delete(item.key);
+				for (const item of live.tabs)
+					if ((replacePeers && replaced(item)) || (!multiple && item.key !== key)) dirty.current.delete(item.key);
 				update({ tabs, active: key, expanded: true });
 				writeHistory(tab.entries.length);
 				if (multiple && trigger?.closest("[data-detail-tab-panel]")) focusSelectedTab();
 			};
-			if (latest.current.multiple || before) execute();
+			if (replacePeers)
+				guard(
+					current.tabs.filter(replaced).map((tab) => tab.key),
+					execute,
+				);
+			else if (latest.current.multiple || before) execute();
 			else
 				guard(
 					current.tabs.map((tab) => tab.key),
@@ -259,6 +308,7 @@ export function useDetailTabs(
 	);
 	const controlsFor = useCallback(
 		(tabKey?: string, pageKey?: string): SidePanelControls => ({
+			resourceScope,
 			open: (page) => open({ kind: "page", page }),
 			push: (page) => push({ kind: "page", page }, tabKey),
 			openMember: (handle, title, onReturn) => open({ kind: "member", handle, title, onReturn }),
@@ -280,7 +330,7 @@ export function useDetailTabs(
 					}
 				: {}),
 		}),
-		[back, close, open, push, scopeKey],
+		[back, close, open, push, resourceScope, scopeKey],
 	);
 	const closeAll = (prepare?: () => Promise<boolean>) => {
 		const keys = latest.current.state.tabs.map((tab) => tab.key);
@@ -322,6 +372,8 @@ export function useDetailTabs(
 	return {
 		...state,
 		scopeKey,
+		singleChatDetail:
+			replaceChatPeers && !independentWorkspace(state.tabs.find((tab) => tab.key === state.active)?.entries[0]?.value),
 		open,
 		push,
 		back,
@@ -330,7 +382,7 @@ export function useDetailTabs(
 		activate,
 		move,
 		collapse: () => update({ ...latest.current.state, expanded: false }),
-		removeConversation: (id: string) => removeEverywhere([`group:${id}`], true),
+		removeConversation: (id: string) => removeEverywhere([`group:${id}`, `conversation-actions:${id}`], true),
 		remove,
 		removeEverywhere,
 		controlsFor,

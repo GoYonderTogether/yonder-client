@@ -1,0 +1,89 @@
+import { expect, test } from "@playwright/test";
+import type { ItemDetail, MeetingRecord, Message } from "@yonder/protocol";
+import { bot, conversation, isolateChat, message } from "./chat-fixture.ts";
+
+test("identity, conversation actions, meeting, task and file share one desktop detail without stale Back history", async ({
+	page,
+}, info) => {
+	await page.setViewportSize({ width: 1360, height: 820 });
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	const meetingTitle = "项目周会";
+	const taskTitle = "整理交付清单";
+	const fileTitle = "交付清单.md";
+	const record: MeetingRecord = {
+		id: "right-pane-meeting",
+		clientRecordingId: "right-pane-recording",
+		conversationId: conversation.id,
+		title: meetingTitle,
+		sourceState: "ended",
+		startedAt: Date.parse("2026-11-15T00:00:01Z"),
+		endedAt: Date.parse("2026-11-15T00:00:05Z"),
+		durationMs: 4000,
+		uploadedDurationMs: 4000,
+		status: "completed",
+		segments: [],
+		batches: [],
+		transcript: "00:01 已核对周会纪要",
+		summary: "已核对周会纪要",
+		summaryRunId: null,
+		resultMessageId: null,
+		failedStage: null,
+		errorCode: null,
+	};
+	const task: ItemDetail = {
+		id: "right-pane-task",
+		source: "conversation",
+		title: taskTitle,
+		state: "completed",
+		botMemberId: bot.id,
+		conversationId: conversation.id,
+		startedAt: "2026-11-15T00:00:05Z",
+		endedAt: "2026-11-15T00:00:06Z",
+		result: "已核对任务详情",
+		failureReason: null,
+		instruction: null,
+		steps: [],
+		cancellable: false,
+		pausable: false,
+	};
+	const bytes = Buffer.from("# 交付清单\n\n已核对文件正文。\n");
+	const items: Message[] = [
+		{ ...message("peer-detail-01", null), meeting: { id: record.id, title: meetingTitle } },
+		{ ...message("peer-detail-02", null), taskSession: { id: task.id, title: taskTitle } },
+		{
+			...message("peer-detail-03", "附上交付清单。"),
+			attachments: [
+				{ id: "right-pane-file", name: fileTitle, mimeType: "text/markdown", size: bytes.length, kind: "file" },
+			],
+		},
+	];
+	await isolateChat(page, { items });
+	await page.route(`**/v1/meetings/${record.id}`, (route) => route.fulfill({ json: record }));
+	await page.route(`**/v1/items/${task.id}`, (route) => route.fulfill({ json: task }));
+	await page.route("**/v1/attachments/right-pane-file/content", (route) =>
+		route.fulfill({ contentType: "text/markdown", body: bytes }),
+	);
+	await page.goto("/messages/main");
+	const pane = page.locator("[data-detail-pane]");
+	const panel = pane.locator("[data-detail-tab-panel]");
+	await page.locator("[data-chat-agent-identity]").click();
+	await expect(panel).toHaveCount(1);
+	await page.getByRole("button", { name: "聊天设置", exact: true }).click();
+	await expect(pane.getByRole("button", { name: "Bot 状态", exact: true })).toBeVisible();
+	await expect(panel).toHaveCount(1);
+	await page.getByRole("button", { name: new RegExp(meetingTitle) }).click();
+	await expect(pane.locator("[data-recording-reader]")).toContainText("已核对周会纪要");
+	await expect(panel).toHaveCount(1);
+	await page.getByRole("button", { name: new RegExp(taskTitle) }).click();
+	await expect(pane.locator("[data-task-pane-reader]")).toContainText("已核对任务详情");
+	await expect(panel).toHaveCount(1);
+	await page.getByRole("button", { name: `打开 ${fileTitle}`, exact: true }).click();
+	await expect(pane.locator("[data-attachment-pane-reader]")).toContainText("已核对文件正文");
+	await expect(panel).toHaveCount(1);
+	await expect(pane.getByRole("button", { name: "返回", exact: true })).toHaveCount(0);
+	await page.screenshot({ path: info.outputPath("chat-single-detail.png"), animations: "disabled" });
+	await pane.getByRole("button", { name: "关闭全部", exact: true }).click();
+	await expect(panel).toHaveCount(0);
+	await expect(page.getByRole("log")).toBeVisible();
+	await expect(page).toHaveURL(/\/messages\/main$/);
+});

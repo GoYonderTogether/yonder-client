@@ -56,6 +56,7 @@ export function ConversationPage({
 	onOpenMember,
 	botSettings,
 	onOpenGroup,
+	onOpenConversationActions,
 	onMention,
 	item,
 }: {
@@ -68,6 +69,7 @@ export function ConversationPage({
 	onOpenMember?: (memberId: string) => void;
 	botSettings?: ConversationBotSettings | undefined;
 	onOpenGroup?: () => void;
+	onOpenConversationActions?: (() => void) | undefined;
 	onMention?: ((memberId: string, displayName: string) => void) | undefined;
 	item?: {
 		conversation: Conversation;
@@ -230,7 +232,9 @@ export function ConversationPage({
 				: undefined);
 	const openPeer = peer && onOpenMember ? () => onOpenMember(peer.memberId) : undefined;
 	const desktopBotSettings = desktop && agent ? botSettings : undefined;
-	const openSettings = conversation.kind === "group" ? onOpenGroup : (botSettings?.toggle ?? openPeer);
+	const openIdentity = conversation.kind === "group" ? onOpenGroup : openPeer;
+	const openSettings =
+		onOpenConversationActions ?? (conversation.kind === "group" ? onOpenGroup : (botSettings?.toggle ?? openPeer));
 	const agentHeader =
 		agent && showAgentIdentity ? (
 			<ConversationAgentHeader
@@ -241,6 +245,7 @@ export function ConversationPage({
 				statusText={item ? undefined : statusText}
 				working={showReplyDots}
 				reply={activeReply && stopActiveReply ? { id: activeReply.id, stop: stopActiveReply } : undefined}
+				onOpen={item ? undefined : openIdentity}
 				inline={Boolean(item)}
 			/>
 		) : null;
@@ -250,14 +255,23 @@ export function ConversationPage({
 			<PageFrame
 				floatingHeader={floatingHeader}
 				conversationHeader
-				showDetailAction={!desktopBotSettings?.active}
+				showDetailAction={Boolean(onOpenConversationActions) || !desktopBotSettings?.active}
 				title={
 					item ? (
 						<div className="flex min-w-0 items-center gap-[var(--spacing-2)]">
 							{agentHeader}
 							{item.title}
 						</div>
-					) : agent ? null : (
+					) : agent ? null : openIdentity ? (
+						<button
+							type="button"
+							data-chat-identity
+							className="block max-w-full cursor-pointer truncate rounded-[var(--radius-sm)] text-start focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+							onClick={openIdentity}
+						>
+							{title}
+						</button>
+					) : (
 						title
 					)
 				}
@@ -278,8 +292,8 @@ export function ConversationPage({
 					) : openSettings ? (
 						<ConversationSettingsButton
 							onOpen={openSettings}
-							botStatus={Boolean(botSettings)}
-							botSettings={desktopBotSettings}
+							botStatus={!onOpenConversationActions && Boolean(botSettings)}
+							botSettings={onOpenConversationActions ? undefined : desktopBotSettings}
 						/>
 					) : undefined
 				}

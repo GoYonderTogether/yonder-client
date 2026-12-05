@@ -93,7 +93,17 @@ export interface SideStack {
 /** Temporary dialogs remain above the single detail presented on a phone. */
 const SIDE_PRIORITY = 18;
 
-export function SideLayers({ side, mode, desktop }: { side: SideStack; mode: LayoutMode; desktop: boolean }) {
+export function SideLayers({
+	side,
+	mode,
+	desktop,
+	keepRail = false,
+}: {
+	side: SideStack;
+	mode: LayoutMode;
+	desktop: boolean;
+	keepRail?: boolean;
+}) {
 	const active = side.tabs.find((tab) => tab.key === side.active);
 	return desktop ? (
 		<DesktopSide side={side} mode={mode} />
@@ -104,7 +114,9 @@ export function SideLayers({ side, mode, desktop }: { side: SideStack; mode: Lay
 					key="side"
 					open
 					instantBack={mode === "mobile"}
-					modal
+					modal={!keepRail}
+					role="dialog"
+					recedeBackground={!keepRail}
 					layerKey="side"
 					onBack={side.onBack}
 					label={active.pages.at(-1)?.title ?? side.labels.pane}

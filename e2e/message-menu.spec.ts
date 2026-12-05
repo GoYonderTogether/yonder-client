@@ -47,6 +47,9 @@ async function openGroup(page: Page) {
 			},
 		}),
 	);
+	await page.route(`**/v1/members/${bot.handle}`, (route) =>
+		route.fulfill({ json: { card: { ...bot, owner: null }, relation: "contact", conversationId: null } }),
+	);
 	await page.goto(`/messages/${conversation.id}`);
 	const runs = page.getByRole("log").locator("[data-message-run]");
 	await expect(runs).toHaveCount(3);
@@ -81,7 +84,7 @@ test("both sides show one avatar per sender run, and a long bubble wraps inside 
 	expect(new Set(geometry.radii).size).toBe(1);
 });
 
-test("the name, avatar and Bot tag open the profile or Bot status", async ({ page }) => {
+test("the name, avatar and Bot tag open the member’s public profile", async ({ page }) => {
 	const { run } = await openGroup(page);
 	const other = run(member.memberId);
 	const menuTarget = other.locator("[data-message-avatar-button]");
@@ -98,16 +101,13 @@ test("the name, avatar and Bot tag open the profile or Bot status", async ({ pag
 	const botRun = run(bot.id);
 	await expect(botRun.locator("[data-message-avatar-button] [data-bot-label]")).toBeVisible();
 	await botRun.locator("[data-bot-label]").click();
-	const status = desktopProfile(page);
-	const statusPage = status.getByRole("region", { name: "Bot 状态", exact: true });
-	await expect(statusPage).toBeVisible();
-	await status.locator(":scope > [data-shell-topbar]").getByRole("button", { name: "关闭", exact: true }).click();
-	await expect(statusPage).toBeHidden();
+	const publicCard = desktopProfile(page);
+	await expect(publicCard.getByRole("heading", { name: bot.displayName })).toBeVisible();
+	await expect(publicCard.getByRole("button", { name: /^基本资料|Bot 设置/ })).toHaveCount(0);
+	await publicCard.getByRole("button", { name: "关闭全部", exact: true }).click();
 	await botRun.locator("[data-message-sender-avatar]").click({ button: "right" });
 	await messageMenu(page).getByRole("menuitem", { name: "查看资料" }).click();
-	await expect(statusPage).toBeVisible();
-	await statusPage.getByRole("button", { name: "Bot 设置", exact: true }).click();
-	await expect(status.getByRole("button", { name: /^基本资料/ })).toBeVisible();
+	await expect(publicCard.getByRole("heading", { name: bot.displayName })).toBeVisible();
 });
 
 test("right-clicking another group member's avatar offers profile and a bound @ mention", async ({ page }) => {

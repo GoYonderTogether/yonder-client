@@ -1,7 +1,9 @@
 import { ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react";
 import { type PDFDocumentProxy, type PDFPageProxy, TextLayer } from "pdfjs-dist";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import "pdfjs-dist/web/pdf_viewer.css";
+
+import type { ReadingPosition } from "./attachment-reading-position.ts";
 import type { PreviewFile } from "./file-kind.ts";
 import { getDocument } from "./pdf-loader.ts";
 import { usePreviewTranslation } from "./preview-i18n.ts";
@@ -97,20 +99,32 @@ function PdfPage({
 	);
 }
 
-export default function PdfPreview({ file }: { file: PreviewFile }) {
+const layoutWidth = (element: HTMLElement) => Math.max(240, Math.min(1000, element.clientWidth - 32));
+
+export default function PdfPreview({
+	file,
+	readingPosition,
+}: {
+	file: PreviewFile;
+	readingPosition?: ReadingPosition | undefined;
+}) {
 	const t = usePreviewTranslation();
 	const scroll = useRef<HTMLDivElement>(null);
 	const [document, setDocument] = useState<PDFDocumentProxy>();
 	const [error, setError] = useState<"failed" | "tooLarge">();
 	const [width, setWidth] = useState(800);
-	const [zoom, setZoom] = useState(1);
-	const [page, setPage] = useState(1);
+	const [initial] = useState(() => (readingPosition ? { ...readingPosition } : undefined));
+	const [zoom, setZoom] = useState(initial?.zoom ?? 1);
+	const [page, setPage] = useState(initial?.page ?? 1);
+	const restored = useRef(false);
+
 	useEffect(() => {
 		let active = true;
 		let loading: ReturnType<typeof getDocument> | undefined;
 		setDocument(undefined);
 		setError(undefined);
-		setPage(1);
+		restored.current = false;
+		setPage(initial?.page ?? 1);
 		void file.blob
 			.arrayBuffer()
 			.then(async (data) => {
@@ -131,14 +145,22 @@ export default function PdfPreview({ file }: { file: PreviewFile }) {
 			active = false;
 			void loading?.destroy();
 		};
-	}, [file.blob]);
+	}, [file.blob, initial]);
 	useEffect(() => {
 		const element = scroll.current;
 		if (!element) return;
-		const resize = new ResizeObserver(() => setWidth(Math.max(240, Math.min(1000, element.clientWidth - 32))));
+		const resize = new ResizeObserver(() => setWidth(layoutWidth(element)));
 		resize.observe(element);
 		return () => resize.disconnect();
 	}, []);
+	useLayoutEffect(() => {
+		const element = scroll.current;
+		if (!element || !document || restored.current || width !== layoutWidth(element)) return;
+		restored.current = true;
+		if (!initial?.width) return;
+		element.scrollTop = (initial.top * width) / initial.width;
+		element.scrollLeft = (initial.left * width) / initial.width;
+	}, [document, initial, width]);
 	useEffect(() => {
 		const element = scroll.current;
 		if (!element || !document) return;
@@ -148,18 +170,34 @@ export default function PdfPreview({ file }: { file: PreviewFile }) {
 				for (const entry of entries)
 					ratios.set(Number((entry.target as HTMLElement).dataset.pdfPage), entry.intersectionRatio);
 				const visible = [...ratios].filter(([, ratio]) => ratio > 0).sort((a, b) => b[1] - a[1]);
-				if (visible[0]) setPage(visible[0][0]);
+				if (visible[0]) {
+					setPage(visible[0][0]);
+					if (readingPosition && restored.current) readingPosition.page = visible[0][0];
+				}
 			},
 			{ root: element, threshold: [0, 0.1, 0.25, 0.5, 0.75, 1] },
 		);
 		for (const page of element.querySelectorAll("[data-pdf-page]")) observer.observe(page);
 		return () => observer.disconnect();
-	}, [document]);
+	}, [document, readingPosition]);
 	function go(value: number) {
 		const next = Math.max(1, Math.min(document?.numPages ?? 1, value));
 		setPage(next);
+		if (readingPosition) readingPosition.page = next;
 		scroll.current?.querySelector(`[data-pdf-page="${next}"]`)?.scrollIntoView({ block: "start" });
 	}
+	function changeZoom(value: number) {
+		setZoom(value);
+		if (readingPosition) readingPosition.zoom = value;
+	}
+
+	function remember(element: HTMLElement) {
+		if (!readingPosition || !restored.current || element.clientWidth === 0) return;
+		readingPosition.top = element.scrollTop;
+		readingPosition.left = element.scrollLeft;
+		readingPosition.width = width;
+	}
+
 	return (
 		<div className="attachment-pdf-reader">
 			<div className="attachment-reader-toolbar">
@@ -185,14 +223,14 @@ export default function PdfPreview({ file }: { file: PreviewFile }) {
 				>
 					<ChevronRight size={18} />
 				</button>
-				<button type="button" aria-label={t("zoomOut")} onClick={() => setZoom((value) => Math.max(0.5, value / 1.25))}>
+				<button type="button" aria-label={t("zoomOut")} onClick={() => changeZoom(Math.max(0.5, zoom / 1.25))}>
 					<Minus size={18} />
 				</button>
-				<button type="button" aria-label={t("zoomIn")} onClick={() => setZoom((value) => Math.min(4, value * 1.25))}>
+				<button type="button" aria-label={t("zoomIn")} onClick={() => changeZoom(Math.min(4, zoom * 1.25))}>
 					<Plus size={18} />
 				</button>
 			</div>
-			<div ref={scroll} className="attachment-pdf-scroll">
+			<div ref={scroll} className="attachment-pdf-scroll" onScroll={(event) => remember(event.currentTarget)}>
 				{error ? (
 					<p className="attachment-reader-notice" role="status">
 						{t(error)}

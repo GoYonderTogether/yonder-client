@@ -15,6 +15,8 @@ import { useAttachmentRevoked } from "./use-media-blob.ts";
 import { usePreviewHistory } from "./use-preview-history.ts";
 import "./preview.css";
 
+import type { ReadingPosition } from "./attachment-reading-position.ts";
+
 const PdfPreview = lazy(() => import("./pdf-preview.tsx"));
 const DocxPreview = lazy(() => import("./docx-preview.tsx"));
 
@@ -75,11 +77,13 @@ export function AttachmentReader({
 	onClose,
 	display = "pane",
 	imageNavigation,
+	readingPosition,
 }: {
 	file: PreviewFile;
 	onClose?: (() => void) | undefined;
 	display?: "pane" | "overlay";
 	imageNavigation?: ImageNavigation | undefined;
+	readingPosition?: ReadingPosition | undefined;
 }) {
 	const t = usePreviewTranslation();
 	const { desktop } = useShellChrome();
@@ -96,7 +100,8 @@ export function AttachmentReader({
 	let viewer: React.ReactNode;
 	if (kind === "image")
 		viewer = <ImagePreview file={file} onClose={onClose} onSwipe={imageNavigation?.move} canRotate />;
-	else if (kind === "pdf") viewer = <PdfPreview file={file} />;
+	else if (kind === "pdf")
+		viewer = <PdfPreview key={file.id ?? file.name} file={file} readingPosition={readingPosition} />;
 	else if (kind === "docx") viewer = <DocxPreview file={file} />;
 	else if (kind === "text" || kind === "markdown" || kind === "doc") viewer = <TextPreview file={file} kind={kind} />;
 	else if (kind === "audio" || kind === "video")

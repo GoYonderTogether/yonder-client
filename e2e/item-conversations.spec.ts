@@ -453,13 +453,32 @@ for (const layout of ["desktop", "mobile"] as const) {
 				files: ["/notes/发布清单.md"],
 			};
 			await isolateChat(page, {
-				items: [{ ...message("task-pane-04", ""), taskSession: { id: detail.id, title: detail.title } }],
+				items: [
+					{ ...message("task-pane-03", ""), meeting: { id: recording.id, title: recording.title } },
+					{ ...message("task-pane-04", ""), taskSession: { id: detail.id, title: detail.title } },
+				],
 			});
 			await page.route(`**/v1/items/${detail.id}`, (route) => route.fulfill({ json: detail }));
+			await page.route(`**/v1/meetings/${recording.id}`, (route) => route.fulfill({ json: recording }));
 			await page.goto("/messages/main");
+			if (layout === "desktop") {
+				await page.locator("[data-chat-agent-identity]").click();
+				await expect(page.locator("[data-detail-pane]").getByRole("heading", { name: "Bot 设置" })).toBeVisible();
+				await page.getByRole("button", { name: "聊天设置", exact: true }).click();
+				await expect(page.locator("[data-detail-pane]").getByRole("heading", { name: "Bot 设置" })).toHaveCount(0);
+				await page.getByRole("button", { name: `查看录音笔记 · ${recording.title}` }).click();
+				await expect(page.locator("[data-recording-reader]")).toContainText(recording.summary ?? "");
+			}
 			await page.getByRole("button", { name: `打开任务 · ${detail.title}` }).click();
 			const pane = page.locator("[data-task-pane-reader]");
 			await expect(pane).toContainText(detail.result ?? "");
+			await expect(page.locator("[data-recording-reader]")).toHaveCount(0);
+			if (layout === "desktop") {
+				await page.locator("[data-detail-pane]").getByRole("button", { name: "关闭全部", exact: true }).click();
+				await expect(pane).toHaveCount(0);
+				await expect(page.locator("[data-recording-reader]")).toHaveCount(0);
+				await page.getByRole("button", { name: `打开任务 · ${detail.title}` }).click();
+			}
 			await expect(pane.getByRole("link", { name: "发布清单.md" })).toHaveAttribute("href", /^\/memory\/files\//);
 			const openTask = (layout === "desktop" ? page.locator("[data-side-title-actions]") : pane).getByRole("link", {
 				name: "打开完整任务",

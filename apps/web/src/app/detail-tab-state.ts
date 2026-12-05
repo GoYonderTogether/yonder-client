@@ -14,6 +14,7 @@ export type SideEntry =
 			onReturn?: (() => void) | undefined;
 	  }
 	| { kind: "group"; conversationId: string }
+	| { kind: "conversation-actions"; conversationId: string }
 	| { kind: "recording" }
 	| { kind: "page"; page: SidePage };
 
@@ -27,6 +28,8 @@ export function entryKey(entry: SideEntry): string {
 			return `bot:${entry.id}:${entry.page}`;
 		case "member":
 			return `member:${entry.handle.trim().toLowerCase()}`;
+		case "conversation-actions":
+			return `conversation-actions:${entry.conversationId}`;
 		case "group":
 			return `group:${entry.conversationId}`;
 		case "recording":
@@ -96,7 +99,8 @@ function storedEntry(raw: unknown): StoredEntry | null {
 					}
 				: null;
 		case "group":
-			return conversationId ? { kind: "group", conversationId } : null;
+		case "conversation-actions":
+			return conversationId ? { kind: entry.kind, conversationId } : null;
 		default:
 			return null;
 	}

@@ -19,7 +19,7 @@ test("group owner changes the payer and a selected Bot is sent as a mention", as
 		await route.fulfill({ json: { ...group, groupBotPayer: "owner", version: 2 } });
 	});
 	await page.goto(`/messages/${group.id}`);
-	await page.getByRole("button", { name: "聊天设置" }).click();
+	await page.locator("[data-chat-identity]").click();
 	const detail = page.locator("[data-detail-pane]");
 	const groupInfo = detail.getByRole("region", { name: "群聊验收", exact: true });
 	const payer = page.getByRole("combobox", { name: "Bot 回复由谁付费" });

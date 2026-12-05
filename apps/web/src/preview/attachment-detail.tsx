@@ -6,6 +6,7 @@ import { FileText, Film, Image, Music } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AttachmentReader, type ImageNavigation } from "./attachment-preview.tsx";
+import { attachmentReadingPosition, type ReadingPosition } from "./attachment-reading-position.ts";
 import { type PreviewFile, previewKind } from "./file-kind.ts";
 import { usePreviewTranslation } from "./preview-i18n.ts";
 
@@ -19,7 +20,15 @@ export function useOpenAttachmentDetail() {
 			key: `attachment:${file.id}`,
 			title: file.name,
 			icon: <AttachmentIcon file={file} />,
-			content: <AttachmentDetail file={file} imageNavigation={imageNavigation} />,
+			content: (
+				<AttachmentDetail
+					file={file}
+					imageNavigation={imageNavigation}
+					readingPosition={
+						previewKind(file) === "pdf" ? attachmentReadingPosition(side.resourceScope, file.id) : undefined
+					}
+				/>
+			),
 		});
 		return true;
 	};
@@ -34,9 +43,11 @@ function AttachmentIcon({ file }: { file: PreviewFile | FetchableAttachment }) {
 function AttachmentDetail({
 	file,
 	imageNavigation,
+	readingPosition,
 }: {
 	file: PreviewFile | FetchableAttachment;
 	imageNavigation?: ImageNavigation | undefined;
+	readingPosition?: ReadingPosition | undefined;
 }) {
 	const { t } = useTranslation();
 	const label = usePreviewTranslation();
@@ -68,7 +79,10 @@ function AttachmentDetail({
 		};
 	}, [loaded, supplied, load, attempt]);
 	const blob = loaded ?? supplied;
-	if (blob) return <AttachmentReader file={{ ...file, blob }} imageNavigation={imageNavigation} />;
+	if (blob)
+		return (
+			<AttachmentReader file={{ ...file, blob }} imageNavigation={imageNavigation} readingPosition={readingPosition} />
+		);
 	return (
 		<div className="attachment-reader-notice" role="status">
 			{failedAttempt === attempt ? (

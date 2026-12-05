@@ -120,7 +120,7 @@ test("real image gestures and SVG isolation preserve the desktop conversation", 
 	await expect(page).toHaveURL(new RegExp(`/messages/${conversation.id}$`));
 });
 
-test("desktop attachment tabs keep the chat usable and reuse a zoomed document", async ({ page }) => {
+test("desktop replaces the attachment without losing the PDF reading state", async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 850 });
 	await setup(page);
 	await open(page, "chinese.pdf");
@@ -135,19 +135,29 @@ test("desktop attachment tabs keep the chat usable and reuse a zoomed document",
 	await pane.getByRole("button", { name: "放大", exact: true }).click();
 	await expect.poll(width).toBeGreaterThan(fit);
 	const zoom = await width();
+	await pane.getByRole("button", { name: "下一页", exact: true }).click();
+	const reader = pane.locator(".attachment-pdf-scroll");
+	await expect(pane.getByRole("spinbutton", { name: "页码" })).toHaveValue("2");
+	await reader.evaluate((element) => {
+		element.scrollTop += 85;
+	});
+	const previousTop = await reader.evaluate((element) => element.scrollTop);
+	expect(previousTop).toBeGreaterThan(85);
 	await open(page, "发布安排.md");
 	await expect(pane.getByRole("heading", { name: "发布安排" })).toBeVisible();
 	await page.getByRole("textbox", { name: /^对 / }).fill("一边看文档，一边继续对话。");
-	await expect(pane.getByRole("tab")).toHaveCount(2);
+	await expect(pane.getByRole("tab")).toHaveCount(1);
 	await page.screenshot({ path: `${evidence}/desktop-attachment-tabs.png`, animations: "disabled" });
 	await open(page, "chinese.pdf");
-	await expect(pane.getByRole("tab")).toHaveCount(2);
+	await expect(pane.getByRole("tab")).toHaveCount(1);
 	await expect(pane.getByRole("tab", { name: "chinese.pdf" })).toHaveAttribute("aria-selected", "true");
 	await expect.poll(width).toBeCloseTo(zoom);
+	await expect(pane.getByRole("spinbutton", { name: "页码" })).toHaveValue("2");
+	await expect.poll(() => reader.evaluate((element) => element.scrollTop)).toBeCloseTo(previousTop, -1);
 	await close(page);
 });
 
-test("a sent image group retains navigation and independent desktop tabs", async ({ page }) => {
+test("a sent image group retains navigation in one detail", async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 850 });
 	await setup(page);
 	await open(page, "diagram.svg");
@@ -158,13 +168,11 @@ test("a sent image group retains navigation and independent desktop tabs", async
 	await expect(pane.getByRole("tab", { name: "photo.heic" })).toHaveAttribute("aria-selected", "true");
 	await expect(pane.getByText("第 1 张 / 共 2 张")).toBeVisible();
 	await expect(reader.getByRole("img", { name: "photo.heic" })).toBeVisible();
-	await expect(pane.getByRole("tab")).toHaveCount(2);
-	const picker = pane.locator("select");
-	await expect(picker).toBeVisible();
-	await picker.selectOption({ label: "diagram.svg" });
+	await expect(pane.getByRole("tab")).toHaveCount(1);
+	await expect(pane.locator("select")).toHaveCount(0);
+	await reader.locator(".attachment-image-area").press("ArrowRight");
 	await expect(pane.getByRole("tab", { name: "diagram.svg" })).toHaveAttribute("aria-selected", "true");
-	await picker.selectOption({ label: "photo.heic" });
-	await expect(reader.getByRole("img", { name: "photo.heic" })).toBeVisible();
+	await expect(reader.getByRole("img", { name: "diagram.svg" })).toBeVisible();
 	await page.screenshot({ path: `${evidence}/release-chat-image-gallery-desktop.png`, animations: "disabled" });
 	await close(page);
 });
@@ -263,7 +271,10 @@ test("real PCM audio and H264 video play; closing pauses media and invalid codec
 		await expect.poll(() => media.evaluate((el: HTMLMediaElement) => el.currentTime)).toBeGreaterThan(0);
 		if (tag === "audio") {
 			await open(page, "发布安排.md");
-			await expect.poll(() => media.evaluate((element: HTMLMediaElement) => element.paused)).toBe(true);
+			await expect(media).toHaveCount(0);
+			await expect
+				.poll(() => page.evaluate(() => (window as unknown as { lastMedia: HTMLMediaElement }).lastMedia.paused))
+				.toBe(true);
 		}
 		if (tag === "video") await page.screenshot({ path: `${evidence}/desktop-video.png` });
 		await close(page);

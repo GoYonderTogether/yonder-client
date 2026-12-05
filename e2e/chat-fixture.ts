@@ -205,3 +205,9 @@ export async function isolateChat(
 		reloadConversation: () => emit({ type: "conversation.state_changed", conversationId: current.id }),
 	};
 }
+
+/** The status view is a separate detail reached from the conversation actions. */
+export async function openBotStatus(page: Page) {
+	await page.getByRole("button", { name: "聊天设置", exact: true }).click();
+	await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
+}

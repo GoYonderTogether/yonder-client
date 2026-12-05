@@ -1,30 +1,22 @@
-import type { RefObject } from "react";
-import { useLayoutEffect, useState } from "react";
-import type { LayoutMode } from "./layout-mode.ts";
-import { layoutMode } from "./layout-mode.ts";
+import { type RefObject, useLayoutEffect, useState } from "react";
+import { type LayoutMode, layoutMode } from "./layout-mode.ts";
 
-/**
- * Watch one element's width and answer which layout fits. `ResizeObserver` rather than `matchMedia`
- * because the pane can be narrow inside a wide window, and because the desktop shell can resize
- * the window without firing a media query the app trusts.
- */
-export function useLayoutMode(ref: RefObject<HTMLElement | null>, fallbackWidth = 1024, desktop = false): LayoutMode {
-	const [mode, setMode] = useState<LayoutMode>(() =>
-		layoutMode(typeof window === "undefined" ? fallbackWidth : window.innerWidth, desktop),
-	);
-
+/** Use the application's content width, not the host's media query or screen width. */
+export function useLayoutWidth(ref: RefObject<HTMLElement | null>, fallbackWidth: number): number {
+	const [width, setWidth] = useState(() => (typeof window === "undefined" ? fallbackWidth : window.innerWidth));
 	useLayoutEffect(() => {
 		const element = ref.current;
 		if (!element) return;
-
-		const observer = new ResizeObserver((entries) => {
-			const width = entries[0]?.contentRect.width;
-			if (width !== undefined) setMode(layoutMode(width, desktop));
+		const observer = new ResizeObserver(([entry]) => {
+			if (entry) setWidth(entry.contentRect.width);
 		});
 		observer.observe(element);
-		setMode(layoutMode(element.getBoundingClientRect().width || fallbackWidth, desktop));
+		setWidth(element.getBoundingClientRect().width || fallbackWidth);
 		return () => observer.disconnect();
-	}, [ref, fallbackWidth, desktop]);
+	}, [ref, fallbackWidth]);
+	return width;
+}
 
-	return mode;
+export function useLayoutMode(ref: RefObject<HTMLElement | null>, fallbackWidth = 1024, desktop = false): LayoutMode {
+	return layoutMode(useLayoutWidth(ref, fallbackWidth), desktop);
 }

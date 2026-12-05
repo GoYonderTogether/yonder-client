@@ -346,7 +346,7 @@ for (const hasChat of [false, true]) {
 		await expect(row.locator("img")).toHaveAttribute("src", avatarUrl);
 		await row.click();
 
-		if (hasChat) await page.getByRole("button", { name: "聊天设置", exact: true }).click();
+		if (hasChat) await page.locator("[data-chat-identity]").click();
 		const pane = hasChat ? page.locator("[data-detail-pane]") : page.getByRole("main");
 		await expect(pane.getByRole("heading", { name: "名片暂不可见" })).toBeVisible();
 		await expect(pane.locator(".grayscale img")).toHaveAttribute("src", avatarUrl);

@@ -135,7 +135,11 @@ test("desktop links preview in the detail pane and an unmatched file or URL drop
 	await page.goto(`/messages/${conversation.id}`);
 	const link = page.getByRole("link", { name: "Read report" });
 	const pane = page.getByRole("complementary", { name: "Details" });
-	await page.getByRole("button", { name: "Bot status", exact: true }).click();
+	const openStatus = async () => {
+		await page.getByRole("button", { name: "Chat settings", exact: true }).click();
+		await pane.getByRole("button", { name: "Bot status", exact: true }).click();
+	};
+	await openStatus();
 	const header = pane.locator("[data-shell-topbar]");
 	await expect(header.getByRole("button")).toHaveCount(1);
 	await expect(header.getByRole("button", { name: "Close", exact: true })).toBeVisible();
@@ -185,12 +189,21 @@ test("desktop links preview in the detail pane and an unmatched file or URL drop
 	await expect.poll(currentBounds).toBeNull();
 	await page.getByRole("button", { name: "Expand details" }).click();
 	await expect.poll(currentBounds).toMatchObject({ width: expect.any(Number), height: expect.any(Number) });
-	// A link can bring the existing browser back without leaving the Bot status behind.
-	await page.getByRole("button", { name: "Bot status" }).click();
-	await expect.poll(currentBounds).toBeNull();
+	// A peer replaces the native WebView entirely. Reopening starts a new view, not an old surface.
+	const oldView = (await commands("open_external_preview")).at(-1)?.requestId;
+	await openStatus();
+	await expect.poll(async () => (await commands("close_external_preview")).at(-1)?.requestId).toBe(oldView);
+	await expect(pane.getByRole("tab", { name: "example.org" })).toHaveCount(0);
 	await link.click();
-	await expect(pane.getByRole("tab", { name: "Bot status" })).toHaveCount(0);
-	await expect.poll(currentBounds).toMatchObject({ width: expect.any(Number), height: expect.any(Number) });
+	await expect(pane.getByRole("region", { name: "Bot status", exact: true })).toHaveCount(0);
+	await expect.poll(async () => (await commands("open_external_preview")).at(-1)?.requestId).not.toBe(oldView);
+	const currentView = (await commands("open_external_preview")).at(-1)?.requestId;
+	await expect
+		.poll(async () => (await commands("set_external_preview_bounds")).at(-1))
+		.toMatchObject({
+			requestId: currentView,
+			bounds: { width: expect.any(Number), height: expect.any(Number) },
+		});
 
 	// A modal takes precedence over the native child, which would otherwise paint above the DOM.
 	await page.evaluate(() => {
@@ -203,8 +216,9 @@ test("desktop links preview in the detail pane and an unmatched file or URL drop
 	await page.locator("[data-external-preview-test-modal]").evaluate((modal) => modal.remove());
 	await expect.poll(currentBounds).toMatchObject({ width: expect.any(Number), height: expect.any(Number) });
 
+	const previousCloses = (await commands("close_external_preview")).length;
 	await pane.getByRole("button", { name: "Close example.org" }).click();
-	await expect.poll(() => commands("close_external_preview")).toHaveLength(2);
+	await expect.poll(() => commands("close_external_preview")).toHaveLength(previousCloses + 1);
 	await expect(pane.getByRole("tab", { name: "example.org" })).toHaveCount(0);
 	await expect(pane.getByRole("region", { name: "Bot status" })).toHaveCount(0);
 	const dropsCancelled = await page.evaluate(() =>
@@ -256,20 +270,19 @@ for (const dark of [false, true]) {
 		await desktopBrowserBridge(page);
 		await page.goto(`/messages/${conversation.id}`);
 		const pane = page.locator("[data-detail-pane]");
-		await page.getByRole("button", { name: "聊天设置", exact: true }).click();
+		await page.locator("[data-chat-identity]").click();
 		await expect(pane.getByRole("tablist")).toHaveCount(0);
 		await page.getByRole("link", { name: "查看报告" }).click();
 		const tabs = pane.getByRole("tablist");
 		const active = tabs.getByRole("tab", { name: "example.org" });
 		const idle = tabs.getByRole("tab", { name: "界面验收群聊" });
 		await expect(active).toHaveAttribute("aria-selected", "true");
-		await expect(idle).toHaveAttribute("aria-selected", "false");
+		await expect(idle).toHaveCount(0);
 		const background = (tab: typeof active) =>
 			tab.evaluate((node) => getComputedStyle(node.parentElement as HTMLElement).backgroundColor);
 		const header = pane.locator("[data-shell-topbar]");
 		const toolbar = pane.locator("[data-side-actions]:visible");
 		expect(await background(active)).toBe(await pane.evaluate((node) => getComputedStyle(node).backgroundColor));
-		expect(await background(active)).not.toBe(await background(idle));
 		const headerBox = await header.boundingBox();
 		const toolbarBox = await toolbar.boundingBox();
 		if (!headerBox || !toolbarBox) throw new Error("Expected the browser tabs and toolbar");

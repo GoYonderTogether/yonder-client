@@ -27,8 +27,10 @@ const linQuiet: Member = {
 	ownerId: lin.id,
 };
 
+const otherCandidate = { ...bot, id: "chat-owner-extra", handle: "owner-extra", displayName: "群主的另一个 Bot" };
+
 const pane = (page: Page) => page.locator("[data-detail-pane]");
-const settingsButton = (page: Page) => page.getByRole("button", { name: "聊天设置", exact: true });
+const settingsButton = (page: Page) => page.locator("[data-chat-identity]");
 const ownSwitch = (page: Page, name = bot.displayName) => page.getByRole("switch", { name: `${name} 主动参与` });
 
 function seat(member: Member): ConversationMember {
@@ -97,7 +99,7 @@ async function openGroupInfo(
 	await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items: [current] } }));
 	// A Bot the viewer owns but has not brought into this group; 添加我的 Bot only exists while one is left.
 	await page.route("**/v1/contacts", (route) =>
-		route.fulfill({ json: { items: [person, bot, lin, linActive, linQuiet] } }),
+		route.fulfill({ json: { items: [person, bot, lin, linActive, linQuiet, otherCandidate] } }),
 	);
 	await page.route("**/v1/me", (route) =>
 		route.fulfill({
@@ -199,7 +201,10 @@ for (const width of [1440, 390]) {
 			await expect(ownSwitch(page, bot.displayName)).toHaveCount(0);
 			await expect(ownSwitch(page, linActive.displayName)).toHaveCount(1);
 			await expect(ownSwitch(page, linQuiet.displayName)).toHaveCount(0);
-			await expect(pane(page).getByRole("button", { name: "添加我的 Bot", exact: true })).toBeVisible();
+			const add = pane(page).getByRole("button", { name: "添加我的 Bot", exact: true });
+			await expect(add).toBeVisible();
+			await expect(pane(page).getByText("群管理", { exact: true })).toHaveCount(0);
+			await expect(pane(page).getByRole("button", { name: "转让群主", exact: true })).toHaveCount(0);
 			await expect(pane(page).getByRole("button", { name: "退出群聊", exact: true })).toBeVisible();
 			await expect(pane(page).getByRole("button", { name: "解散群聊", exact: true })).toHaveCount(0);
 
@@ -208,6 +213,9 @@ for (const width of [1440, 390]) {
 			await ownSwitch(page, linActive.displayName).click();
 			await expect(ownSwitch(page, linActive.displayName)).not.toBeChecked();
 			expect(levels).toEqual([{ botMemberId: linActive.id, level: "normal" }]);
+			await add.click();
+			await expect(page.getByRole("checkbox", { name: linQuiet.displayName, exact: true })).toBeVisible();
+			await expect(page.getByRole("checkbox", { name: otherCandidate.displayName, exact: true })).toHaveCount(0);
 		});
 
 		test("全部成员 marks every active Bot and leaves the rest plain", async ({ page }) => {

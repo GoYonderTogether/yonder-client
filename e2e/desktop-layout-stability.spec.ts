@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { bot, isolateChat } from "./chat-fixture.ts";
+import { bot, isolateChat, openBotStatus } from "./chat-fixture.ts";
 
 test("narrow desktop Back keeps the newly revealed conversation list stationary", async ({ page }) => {
 	await page.setViewportSize({ width: 600, height: 780 });
@@ -48,8 +48,7 @@ test("the wide desktop gives chat space and restores the same detail after resiz
 	await expect.poll(() => reply.evaluate(width)).toBe(840);
 	await expect.poll(() => main.locator("[data-native-composer] > div").evaluate(width)).toBe(840);
 	await expect.poll(() => list.evaluate(width)).toBe(260);
-	const status = page.getByRole("button", { name: "Bot 状态", exact: true });
-	await status.click();
+	await openBotStatus(page);
 	await expect.poll(() => dock.evaluate(width)).toBe(320);
 	await page.setViewportSize({ width: 600, height: 780 });
 	await expect(list).toBeHidden();
@@ -59,7 +58,6 @@ test("the wide desktop gives chat space and restores the same detail after resiz
 	await page.setViewportSize({ width: 1320, height: 800 });
 	await expect(list).toBeVisible();
 	await expect(page.getByRole("region", { name: "Bot 状态", exact: true })).toBeVisible();
-	await expect(status).toHaveAttribute("aria-expanded", "true");
 	await expect(page.getByRole("navigation")).toBeVisible();
 	await expect(page.getByText(bot.displayName, { exact: true }).first()).toBeVisible();
 });
@@ -76,7 +74,6 @@ for (const rightOpen of [false, true]) {
 		const list = page.locator('[data-work-views-area="list"]');
 		const detail = page.locator('[data-page-layer="detail"]');
 		const axis = page.getByRole("separator", { name: "拖动调整列表宽度" });
-		const status = page.getByRole("button", { name: "Bot 状态", exact: true });
 		const back = detail.getByRole("button", { name: "返回", exact: true });
 		const draft = page.getByRole("textbox", { name: /^对 界面验收/ });
 		const width = (node: HTMLElement | SVGElement) => Math.round(node.getBoundingClientRect().width);
@@ -100,7 +97,7 @@ for (const rightOpen of [false, true]) {
 		await page.mouse.up();
 		await expect.poll(() => list.evaluate(width)).toBe(260);
 		if (rightOpen) {
-			await status.click();
+			await openBotStatus(page);
 			const right = page.getByRole("separator", { name: "调整详情窗格宽度" });
 			await right.press("End");
 			await expect.poll(() => page.locator("[data-detail-dock]").evaluate(width)).toBeGreaterThan(400);
@@ -114,7 +111,7 @@ for (const rightOpen of [false, true]) {
 		await expect(page).toHaveURL(/\/messages\/main$/);
 		await expect(draft).toHaveValue("收起后仍保留我的草稿");
 		if (rightOpen) {
-			await status.click();
+			await openBotStatus(page);
 			const layer = page.getByRole("dialog", { name: "Bot 状态", exact: true });
 			await expect(layer).toBeVisible();
 			await expect(page.getByRole("separator", { name: "调整详情窗格宽度" })).toHaveCount(0);

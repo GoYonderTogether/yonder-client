@@ -1,6 +1,6 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
 import type { ItemDetail, Message, Run } from "@yonder/protocol";
-import { bot, conversation, isolateChat, message } from "./chat-fixture.ts";
+import { bot, conversation, isolateChat, message, openBotStatus } from "./chat-fixture.ts";
 
 const initial = "请整理这周的发布清单。";
 const whileWaiting = "先看客户端。";
@@ -95,7 +95,7 @@ for (const [layout, viewport] of Object.entries({
 			const log = page.getByRole("log");
 			const waiting = log.locator("[data-bot-waiting]");
 			const identity = page.locator("[data-chat-agent-identity]");
-			const status = page.getByRole("button", { name: "Bot 状态", exact: true });
+			const status = page.getByRole("button", { name: "聊天设置", exact: true });
 			await expect(input).toBeVisible();
 			await expect(send).toBeVisible();
 			await expect(send).toBeDisabled();
@@ -205,7 +205,7 @@ test("Bot status opens the task and task management owns pause, resume and stop"
 	await expect(identity.getByRole("status")).toContainText(task.title);
 	await identity.click({ button: "right" });
 	await expect(page.getByRole("menu")).toHaveCount(0);
-	await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
+	await openBotStatus(page);
 	const status = page.locator("[data-detail-pane]").getByRole("region", { name: "Bot 状态", exact: true });
 	const row = status.getByRole("button", { name: new RegExp(task.title) });
 	await expect(row).toBeVisible();

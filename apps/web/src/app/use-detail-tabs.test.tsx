@@ -5,6 +5,7 @@ import { useState } from "react";
 import { createMemoryRouter, RouterProvider, useLocation } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
 import { useRecordingSidePage } from "./meeting-recording-host.tsx";
+import { DetailDiscardDialog } from "./side-panel.tsx";
 import { useDetailTabs } from "./use-detail-tabs.ts";
 import { useModelDirtyGuard } from "./use-model-dirty-guard.tsx";
 
@@ -47,6 +48,15 @@ function Harness({ desktop }: { desktop: boolean }) {
 			<button type="button" onClick={() => setRecording(!recording)}>
 				Toggle recording
 			</button>
+			<button type="button" onClick={() => tabs.push({ kind: "member", handle: "nested" })}>
+				Open nested member
+			</button>
+			<button type="button" onClick={() => tabs.back()}>
+				Back
+			</button>
+			<output aria-label="Current detail depth">
+				{tabs.tabs.find((tab) => tab.key === tabs.active)?.entries.length ?? 0}
+			</output>
 			<output aria-label="Active side tab">
 				{tabs.active ?? "closed"} {tabs.expanded ? "open" : "collapsed"}
 			</output>
@@ -56,6 +66,7 @@ function Harness({ desktop }: { desktop: boolean }) {
 				))}
 			</ul>
 			{guard.dialog}
+			<DetailDiscardDialog layers={tabs} mode={desktop ? "wide" : "mobile"} desktop={desktop} />
 		</>
 	);
 }
@@ -109,7 +120,6 @@ test("desktop restores each chat, task and memory location independently", async
 test("a restart restores serializable sidebar choices for only the current account", () => {
 	const first = mount();
 	click("Open group");
-	click("Open temporary page");
 	click("Toggle recording");
 	first.close();
 	const second = mount();
@@ -158,4 +168,50 @@ test("leaving a dirty desktop sidebar prompts before switching, while phone navi
 	await act(() => phone.router.navigate("/messages/a"));
 	expect(active()).toHaveTextContent("closed collapsed");
 	phone.close();
+});
+
+test.each([true, false])("chat opens only one peer detail but retains nested Back (desktop=%s)", async (desktop) => {
+	const { close } = mount("/messages/a", desktop);
+	click("Open group");
+	click("Open nested member");
+	expect(screen.getByLabelText("Current detail depth")).toHaveTextContent("2");
+	click("Back");
+	expect(active()).toHaveTextContent("group:a open");
+	expect(screen.getByLabelText("Current detail depth")).toHaveTextContent("1");
+	click("Open nested member");
+	click("Open member");
+	expect(active()).toHaveTextContent("member:someone open");
+	expect(screen.getByLabelText("Current detail depth")).toHaveTextContent("1");
+	expect(screen.getAllByRole("listitem")).toHaveLength(1);
+	click("Open temporary page");
+	expect(active()).toHaveTextContent("temporary open");
+	click("Back");
+	expect(active()).toHaveTextContent("closed collapsed");
+	close();
+});
+
+test("replacing a detail asks before discarding its changes and doesn't reopen it after close", () => {
+	const { close } = mount();
+	click("Open group");
+	click("Make dirty");
+	click("Open member");
+	click("app.cancel");
+	expect(active()).toHaveTextContent("group:a open");
+	click("Open member");
+	click("app.discardChanges");
+	expect(active()).toHaveTextContent("member:someone open");
+	click("Back");
+	expect(active()).toHaveTextContent("closed collapsed");
+	close();
+});
+
+test("a chat detail doesn't destroy or reopen a separate live recording", () => {
+	const { close } = mount();
+	click("Toggle recording");
+	click("Open member");
+	expect(active()).toHaveTextContent("member:someone open");
+	expect(screen.getAllByRole("listitem")).toHaveLength(2);
+	click("Back");
+	expect(active()).toHaveTextContent("recording:live collapsed");
+	close();
 });

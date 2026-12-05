@@ -5,6 +5,8 @@ import type { SidePage } from "./side-layers.tsx";
 export interface SidePanelControls {
 	/** The resource already shown by the workspace route, e.g. `task:<id>` or `memory:<path>`. */
 	primaryResource?: string | null;
+	/** Account and route scope for transient resource progress. */
+	resourceScope?: string | undefined;
 	open: (page: SidePage) => void;
 	push: (page: SidePage) => void;
 	openMember?: (handle: string, title?: string, onReturn?: () => void) => void;

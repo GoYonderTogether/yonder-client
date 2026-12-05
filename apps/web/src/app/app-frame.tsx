@@ -1,9 +1,8 @@
 import { InviteRailButton, isMeSection, MeList } from "@yonder/feature-me";
-import { ClosedGroupNotice } from "@yonder/feature-members";
 import type { ServerEvent } from "@yonder/protocol";
 import { Avatar, Logo } from "@yonder/ui-components";
 import { useBot, useContacts, useConversations, useData, usePerson, useSkills } from "@yonder/ui-data";
-import type { LayoutMode, TabId } from "@yonder/ui-shell";
+import type { LayoutMode } from "@yonder/ui-shell";
 import {
 	AppShell,
 	BOT_VISITS,
@@ -35,6 +34,7 @@ import { ComposerQuoteContext } from "./composer-quote.tsx";
 import { directConversationFor } from "./contact-conversation.ts";
 import { useContactScreens } from "./contact-screens.tsx";
 import { FileDropZone } from "./file-drop-zone.tsx";
+import { chatDockFor, frameTabLabels } from "./frame-chrome.tsx";
 import { FrameComposer } from "./frame-composer.tsx";
 import { FrameEffects } from "./frame-effects.tsx";
 import { MemoryList, MemoryPage, SettingsRoutePage, TaskPage, TasksList } from "./lazy-tabs.ts";
@@ -49,6 +49,7 @@ import { useDetailTabs } from "./use-detail-tabs.ts";
 import { useFrameBack } from "./use-frame-back.ts";
 import { useFrameChat } from "./use-frame-chat.ts";
 import { useFrameMeeting } from "./use-frame-meeting.ts";
+import { useLastDesktopMessage } from "./use-last-desktop-message.ts";
 import { useMeEntry } from "./use-me-entry.ts";
 import { useMeetingLink } from "./use-meeting-link.ts";
 import { useModelDirtyGuard } from "./use-model-dirty-guard.tsx";
@@ -95,9 +96,14 @@ export function AppFrame() {
 	const [openedDetail = null, subSelection = null] = base?.detail ?? [];
 	const visitsRoute = tab === "messages" && openedDetail === BOT_VISITS;
 	const visitFolder = visitsRoute && !subSelection;
+	const lastMessage = useLastDesktopMessage(
+		person?.id,
+		desktop && tab === "messages" && !visitsRoute ? openedDetail : null,
+		conversations.data?.items,
+	);
 	const selection =
 		(visitsRoute ? (subSelection ?? BOT_VISITS) : openedDetail) ??
-		(desktop && layoutMode === "wide" && tab === "messages" ? MAIN_CONVERSATION : null);
+		(desktop && layoutMode === "wide" && tab === "messages" ? lastMessage : null);
 	const settingsDetail = meOpen ? located.detail : [];
 	const [first = null] = settingsDetail;
 	const section = first && isMeSection(first) ? first : null;
@@ -143,7 +149,14 @@ export function AppFrame() {
 	const primaryRecordingTarget = primary ? eligibleMeetingTarget(primary, (id) => id === bot?.id) : undefined;
 	useTrayRecordingActions(primaryRecordingTarget, meeting);
 	useMeetingLink();
-	const layers = useDetailTabs(desktop, person?.id, path, meOpen, [primary?.id, layoutMode === "wide"]);
+	const layers = useDetailTabs(
+		desktop,
+		person?.id,
+		path,
+		meOpen,
+		[conversation?.id ?? primary?.id, layoutMode === "wide"],
+		tab === "messages" || (tab === "contacts" && Boolean(conversation)),
+	);
 	const {
 		modelDirty,
 		setBotDirty,
@@ -200,7 +213,7 @@ export function AppFrame() {
 			openMeetingSource(detailOpen ? conversation?.id : undefined, target.id, primary?.id, tabs.go),
 		onSendMessage: (text) => chat.sendText(text),
 	});
-	const { side, openMember, botSettings } = useSideStack({
+	const { side, openMember, botSettings, openConversationActions } = useSideStack({
 		layers,
 		settings: meOpen,
 		currentConversation: conversation,
@@ -291,6 +304,7 @@ export function AppFrame() {
 							onOpenMeeting={(id) => navigation.open(`/tasks/${encodeURIComponent(id)}`)}
 							onOpenMember={openMember}
 							botSettings={botSettings}
+							onOpenConversationActions={openConversationActions}
 							onMention={draft.loaded ? (id, name) => mentionInDraft(draft, id, name) : undefined}
 							onOpenGroup={() => {
 								if (conversation?.kind === "group") layers.open({ kind: "group", conversationId: conversation.id });
@@ -339,6 +353,7 @@ export function AppFrame() {
 								readActive={!meOpen && !sideCover && !preset.drawerOpen}
 								onOpenMember={openMember}
 								botSettings={botSettings}
+								onOpenConversationActions={openConversationActions}
 								onMention={draft.loaded ? (id, name) => mentionInDraft(draft, id, name) : undefined}
 							/>
 						),
@@ -376,23 +391,8 @@ export function AppFrame() {
 			onNavigate={tabs.go}
 		/>
 	);
-	const labels: Record<TabId, string> = {
-		messages: t("nav.messages"),
-		tasks: t("nav.tasks"),
-		memory: t("nav.memory"),
-		contacts: t("chatActions.contacts"),
-	};
-	const showChatDock = tab === "messages" || Boolean(contactConversation);
-	const dock = taskSelection ? (
-		composer
-	) : !showChatDock ||
-		visitsRoute ||
-		watchingVisit ||
-		conversation?.kind === "system" ? null : conversation?.closedReason ? (
-		<ClosedGroupNotice conversation={conversation} />
-	) : (
-		composer
-	);
+	const showChatDock = (tab === "messages" || Boolean(contactConversation)) && !visitsRoute && !watchingVisit;
+	const dock = chatDockFor(composer, Boolean(taskSelection), showChatDock, conversation);
 	const chatVisible = !meOpen && dock === composer && Boolean(chat.target || taskSelection === "new");
 	useReconnectNotice(disconnected, chatVisible, person?.id);
 	const workViewsContext = { ownerId: person?.id, conversationId: meOpen ? undefined : chat.target?.id };
@@ -405,7 +405,7 @@ export function AppFrame() {
 							tab={{
 								current: tab,
 								onSelect: (id) => (meOpen && id === tab ? navigation.back(tabLocation) : tabs.go(tabPath(id))),
-								labels,
+								labels: frameTabLabels(t),
 								ariaLabel: t("nav.tabs"),
 								messagesUnread: {
 									...messagesUnread,
@@ -436,7 +436,7 @@ export function AppFrame() {
 							showContentBack={
 								showsMemoryBack(memoryView) || (visitsRoute && !visitFolder) || Boolean(contactScreens.onBack)
 							}
-							onListFold={!openedDetail ? () => tabs.go(MAIN_BOT_PATH) : undefined}
+							onListFold={!openedDetail ? () => tabs.go(`/messages/${encodeURIComponent(lastMessage)}`) : undefined}
 							list={list ? deferred(list) : null}
 							content={
 								tab === "messages" ? (

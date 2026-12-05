@@ -136,8 +136,7 @@ for (const [layout, first] of [
 				`对 ${otherBot.displayName} 说点什么`,
 			);
 			await expect.poll(api.connected).toBe(true);
-			await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
-			await page.getByRole("button", { name: "Bot 设置", exact: true }).click();
+			await page.locator("[data-chat-agent-identity]").click();
 			await page.getByRole("button", { name: "删除 Bot", exact: true }).click();
 			await page.getByRole("dialog").getByRole("button", { name: "删除", exact: true }).click();
 
