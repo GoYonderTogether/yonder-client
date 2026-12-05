@@ -185,7 +185,7 @@ test("private chat identity opens the peer card and Bot details with separate se
 	await edit.getByRole("button", { name: "保存资料", exact: true }).click();
 	await expect(edit).toHaveCount(0);
 	// The rename lands on the identity detail without opening Bot status.
-	await expect(pane(page).getByRole("tab", { name: rename, exact: true })).toHaveAttribute("aria-selected", "true");
+	await expectCloseOnly(pane(page));
 	await expect(detail.getByRole("region", { name: rename, exact: true })).toBeVisible();
 	await detail.getByRole("button", { name: /^渠道/ }).click();
 	const channels = pane(page).getByRole("region", { name: "消息渠道" });
@@ -217,6 +217,51 @@ test("private chat identity opens the peer card and Bot details with separate se
 	await expect(tabBody(page).getByRole("region", { name: "Bot 状态", exact: true })).toBeVisible();
 	await expect(tabBody(page).getByRole("button", { name: "Bot 设置", exact: true })).toHaveCount(0);
 });
+
+for (const width of [1440, 600]) {
+	test(`Bot settings at ${width}px has only untitled Back and Close when opened from status`, async ({
+		page,
+	}, info) => {
+		await page.setViewportSize({ width, height: 820 });
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		await isolateChat(page, { items: [] });
+		await page.goto("/messages/main");
+		await openBotStatus(page);
+		const side = pane(page);
+		const header = side.locator(":scope > [data-shell-topbar]");
+		const profile = side.getByRole("button", { name: "Bot 设置", exact: true });
+		const settings = side.getByRole("region", { name: bot.displayName, exact: true });
+		await expectCloseOnly(side);
+		const avatar = profile.locator("[data-avatar-fallback]");
+		const before = await avatar.boundingBox();
+		const row = await profile.boundingBox();
+		if (!before || !row) throw new Error("Expected the Bot row and avatar");
+		expect(before.x - row.x).toBeGreaterThan(4);
+		await profile.hover();
+		await expect(profile).toHaveCSS("background-color", /^(?!rgba\(0, 0, 0, 0\)$).+$/);
+		expect(await avatar.boundingBox()).toEqual(before);
+		await expect(profile.getByText("AI", { exact: true })).toHaveCSS("white-space", "nowrap");
+		if (width === 1440) {
+			await side.screenshot({ path: info.outputPath("bot-status-hover-inset.png") });
+		}
+		await profile.click();
+		await expect(settings.getByRole("button", { name: /^基本资料/ })).toBeVisible();
+		await expect(settings.getByText(bot.displayName, { exact: true })).toBeVisible();
+		await expect(header.getByRole("button")).toHaveCount(2);
+		await expect(header.getByRole("tablist")).toHaveCount(0);
+		await expect(header).toHaveText("");
+		await expect(header).toHaveCSS("border-bottom-width", "0px");
+		await expect(side.locator("[data-frame-header]:visible")).toHaveCount(0);
+		await side.screenshot({ path: info.outputPath(`bot-settings-minimal-header-${width}.png`) });
+		await header.getByRole("button", { name: "返回", exact: true }).click();
+		await expect(profile).toBeFocused();
+		await expectCloseOnly(side);
+		await profile.click();
+		await header.getByRole("button", { name: "关闭", exact: true }).click();
+		await expect(settings).toHaveCount(0);
+		await expect(page).toHaveURL(/\/messages\/main$/);
+	});
+}
 
 for (const width of [1440, 600]) {
 	test(`desktop ${width}px preserves the detail and a centered contact picker`, async ({ page }, info) => {
