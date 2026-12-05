@@ -25,6 +25,10 @@ export const membersMessagesEn = {
 		download: "Download Yonder",
 	},
 	group: {
+		remark: "Group remark",
+		remarkUnset: "Not set",
+		remarkHint: "Only you see this name. Leave it blank to use the group name.",
+		remarkFailed: "Could not save the group remark. Please try again.",
 		botSettings: "Bot settings",
 		myBots: "My Bots",
 		botHigh: "Active",

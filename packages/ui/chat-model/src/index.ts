@@ -3,6 +3,7 @@ export { BOT_FACE_IDS, type BotFaceId, botFaceFor, botFacePaths, firstCharacter,
 export { BOT_ROLE_LIMIT, botRoleProblem, conversationBotOwner, ownedBotFor } from "./bot-label.ts";
 export { chatHistoryTimeOffset, isNewChatHistoryCutoff } from "./chat-history-clear.ts";
 export { connectorRequestReason } from "./connector-requests.ts";
+export { conversationDisplayTitle } from "./conversation-display-title.ts";
 export { conversationPeer } from "./conversation-peer.ts";
 export {
 	type DeviceFileReference,

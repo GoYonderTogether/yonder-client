@@ -274,9 +274,16 @@ export function useChat(id: string) {
 		seenRevision.current = revision;
 		void load(false, reconnected);
 	}, [revision, load]);
+	const hasShown = useRef(false);
 	useDidShow(() => {
-		if (status === "signed-out") void Taro.reLaunch({ url: "/pages/sign-in/index" });
-		else void load(false, false);
+		if (status === "signed-out") {
+			void Taro.reLaunch({ url: "/pages/sign-in/index" });
+			return;
+		}
+		void load(false, false);
+		// Returning from Group Info must pick up a saved remark even if no socket event made it here.
+		if (hasShown.current && status === "signed-in") void refresh();
+		hasShown.current = true;
 	});
 	useEffect(() => {
 		if (status !== "signed-in") return;

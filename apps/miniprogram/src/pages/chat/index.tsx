@@ -1,7 +1,13 @@
 import { Checkbox, Image, Button as NativeButton, ScrollView, Text, Textarea, View } from "@tarojs/components";
 import Taro, { useRouter } from "@tarojs/taro";
 import { formatStorageBytes } from "@yonder/api-client";
-import { conversationBotOwner, groupMessages, isTwoPartyAgentChat, optionCardState } from "@yonder/chat-model";
+import {
+	conversationBotOwner,
+	conversationDisplayTitle,
+	groupMessages,
+	isTwoPartyAgentChat,
+	optionCardState,
+} from "@yonder/chat-model";
 import { ComposerFrame, ComposerLayout, UploadTile } from "@yonder/chat-presentation";
 import type { SkillSummary } from "@yonder/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -104,7 +110,11 @@ export default function Chat() {
 			((visit ? partner?.displayName : undefined) ||
 				(chat.conversation.kind === "system"
 					? t("系统通知", "System notifications")
-					: conversationTitle(chat.conversation.members, chat.me?.member.id, chat.conversation.title)))) ||
+					: conversationTitle(
+							chat.conversation.members,
+							chat.me?.member.id,
+							conversationDisplayTitle(chat.conversation),
+						)))) ||
 		t("聊天", "Chat");
 	const blocks = useMemo(
 		() => groupMessages(chat.messages, chat.hasFullHistory, { agentCards: true }),
