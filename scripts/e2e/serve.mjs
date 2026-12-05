@@ -91,7 +91,8 @@ async function signInDev() {
 			.filter((entry) => entry[1] === AUTOLOGIN_PHONE)
 			.map((entry) => entry[2]);
 	const before = (await readCodes()).length;
-	if (AUTOLOGIN_DB) await execFileAsync(PSQL, [AUTOLOGIN_DB, "-c", "DELETE FROM rate_limit_hit; DELETE FROM sign_in_code"]);
+	if (AUTOLOGIN_DB)
+		await execFileAsync(PSQL, [AUTOLOGIN_DB, "-c", "DELETE FROM rate_limit_hit; DELETE FROM sign_in_code"]);
 	if (!(await call("/v1/auth/code", { target: AUTOLOGIN_PHONE, purpose: "sign_in" })).ok) throw new Error("code");
 	let code;
 	for (let tries = 0; !code && tries < 40; tries += 1) {
