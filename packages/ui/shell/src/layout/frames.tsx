@@ -11,15 +11,15 @@ export const workspaceCardSurface = "overflow-hidden rounded-[var(--radius-lg)] 
 /** Shared list and detail wrappers. The shell supplies the leading navigation control. */
 export function ListFrame({
 	title,
-	center,
+	afterTopBar,
 	action,
 	standaloneAction = false,
 	fullWidthOnPhone = false,
 	children,
 }: {
 	title?: string;
-	/** A choice that names the page (a Segmented): it takes the title's place in the top bar. */
-	center?: ReactNode;
+	/** A full-width section switcher for a first-level list; never shown in detail headers. */
+	afterTopBar?: ReactNode;
 	action?: ReactNode;
 	standaloneAction?: boolean;
 	fullWidthOnPhone?: boolean;
@@ -36,12 +36,7 @@ export function ListFrame({
 	}, [positions, scrollKey]);
 	const phone = mode === "mobile";
 	const header = useChromeSize("--frame-header-height", !standaloneAction);
-	const heading = center ? (
-		<>
-			{title ? <h1 className="sr-only">{title}</h1> : null}
-			<div className="min-w-0 flex-1">{center}</div>
-		</>
-	) : title ? (
+	const heading = title ? (
 		<h1 className="truncate text-h3 font-semibold text-[var(--color-text-primary)]">{title}</h1>
 	) : null;
 	return (
@@ -71,9 +66,14 @@ export function ListFrame({
 								{detailAction}
 							</div>
 						}
-						titleAlign={phone && !meOpen && !title && !center ? "start" : "center"}
+						titleAlign={phone && !meOpen && !title ? "start" : "center"}
 						phone={phone}
 					/>
+					{afterTopBar ? (
+						<div data-list-section-switcher className="grid content-center px-[var(--spacing-4)] pb-[var(--spacing-2)]">
+							<div className="grid min-h-[var(--hit-target)] min-w-0 content-center">{afterTopBar}</div>
+						</div>
+					) : null}
 				</div>
 			)}
 			<div

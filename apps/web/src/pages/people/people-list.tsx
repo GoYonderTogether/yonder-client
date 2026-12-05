@@ -52,8 +52,9 @@ export function PeopleList({
 			title={t("nav.people")}
 			fullWidthOnPhone={segment === "chats"}
 			action={<ChatActions onOpen={onCreated} />}
-			center={
+			afterTopBar={
 				<Segmented
+					size="page"
 					aria-label={t("nav.people")}
 					options={[
 						{ value: "chats", label: t("people.chats") },

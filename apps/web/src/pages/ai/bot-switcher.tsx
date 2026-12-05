@@ -83,7 +83,7 @@ export function BotSwitcher({
 					className="flex h-[var(--control-md)] max-w-[var(--width-menu)] cursor-pointer items-center gap-[var(--spacing-2)] rounded-[var(--radius-full)] ps-[var(--spacing-1)] pe-[var(--spacing-3)] text-body font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
 				>
 					{visitsOpen ? (
-						<Inbox size={ICON_SIZE.md} aria-hidden="true" className="mx-[var(--spacing-1)]" />
+						<Inbox size={ICON_SIZE.md} aria-hidden="true" className="icon-scaled mx-[var(--spacing-1)] shrink-0" />
 					) : (
 						<Avatar
 							name={shown?.displayName ?? ""}
@@ -95,7 +95,11 @@ export function BotSwitcher({
 					)}
 					<span className="truncate">{visitsOpen ? t("visits.incoming") : (shown?.displayName ?? t("nav.ai"))}</span>
 					<UnreadBadge count={unread} dot />
-					<ChevronDown size={ICON_SIZE.sm} aria-hidden="true" className="shrink-0 text-[var(--color-text-tertiary)]" />
+					<ChevronDown
+						size={ICON_SIZE.sm}
+						aria-hidden="true"
+						className="icon-scaled shrink-0 text-[var(--color-text-tertiary)]"
+					/>
 				</button>
 			)}
 		/>

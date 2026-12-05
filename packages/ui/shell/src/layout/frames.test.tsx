@@ -4,13 +4,13 @@ import { expect, test } from "vitest";
 import { ListFrame } from "./frames.tsx";
 import { ShellProvider } from "./shell-context.tsx";
 
-test("a list's center control sits in the top bar in place of the title, on every layout", () => {
+test("a first-level switcher stays below the title and above the scrolling list on every layout", () => {
 	const list = (mode: "mobile" | "compact" | "medium" | "wide") => (
 		<ShellProvider value={{ mode, left: <button type="button">Me</button>, meOpen: false }}>
 			<ListFrame
 				title="Tasks"
 				action={<button type="button">Add</button>}
-				center={<button type="button">Scheduled</button>}
+				afterTopBar={<button type="button">Scheduled</button>}
 			>
 				List content
 			</ListFrame>
@@ -20,10 +20,12 @@ test("a list's center control sits in the top bar in place of the title, on ever
 	for (const mode of ["mobile", "compact", "medium", "wide"] as const) {
 		rerender(list(mode));
 		const header = container.querySelector("header");
-		expect(header).toContainElement(screen.getByRole("button", { name: "Scheduled" }));
+		const switcher = screen.getByRole("button", { name: "Scheduled" });
+		expect(header).not.toContainElement(switcher);
+		expect(header?.nextElementSibling).toContainElement(switcher);
 		expect(header).toContainElement(screen.getByRole("button", { name: "Me" }));
 		expect(header).toContainElement(screen.getByRole("button", { name: "Add" }));
-		expect(screen.getByRole("heading", { name: "Tasks" })).toHaveClass("sr-only");
+		expect(header).toContainElement(screen.getByRole("heading", { name: "Tasks" }));
 		expect(container.querySelector("[data-frame-scroll]")).not.toContainElement(
 			screen.getByRole("button", { name: "Scheduled" }),
 		);

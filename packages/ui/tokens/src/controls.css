@@ -3,7 +3,7 @@
 	--control-sm: calc(32px * var(--ui-scale));
 	--control-md: calc(40px * var(--ui-scale));
 	--control-lg: calc(48px * var(--ui-scale));
-	/* A segmented capsule is compact; the label's invisible padding keeps the 44px hit target. */
+	/* A segmented capsule is compact; the radio's taller interaction box keeps the 44px hit target. */
 	--segmented-sm: calc(28px * var(--ui-scale));
 	--segmented-lg: calc(36px * var(--ui-scale));
 	--hit-target: 44px;

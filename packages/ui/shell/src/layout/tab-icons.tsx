@@ -50,13 +50,14 @@ function TabGlyph({
 								{holes}
 							</g>
 						</mask>
-						<g mask={`url(#${mask})`} fill="currentColor">
+						<g data-tab-ink="solid" mask={`url(#${mask})`} fill="currentColor">
 							<g opacity={0.4}>{back}</g>
 							{front}
 						</g>
 					</>
 				) : (
 					<g
+						data-tab-ink="outline"
 						fill="none"
 						stroke="currentColor"
 						strokeWidth={ICON_STROKE.normal * 2}
@@ -79,7 +80,7 @@ function AiIcon(props: TabIconProps) {
 	return (
 		<TabGlyph
 			{...props}
-			nudge={[1, 2]}
+			nudge={[-0.5, 1]}
 			back={<rect x="22" y="17" width="23" height="19" rx="8" />}
 			front={front}
 			holes={sparkle}
@@ -97,7 +98,8 @@ function AiIcon(props: TabIconProps) {
 }
 
 function IdeasIcon(props: TabIconProps) {
-	const bulb = <path d="M24 4A14 14 0 0 1 32 29.6V33H16V29.6A14 14 0 0 1 24 4Z" />;
+	// Keep the bulb's cap and base identical in both states so selection never shifts it.
+	const bulb = <path d="M24 4a15 15 0 0 1 9 27v2H15v-2A15 15 0 0 1 24 4Z" />;
 	const base = <rect x="16" y="37" width="16" height="6" rx="3" />;
 	const filament = (
 		<path d="M20 22L24 27L28 22" fill="none" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
@@ -105,14 +107,14 @@ function IdeasIcon(props: TabIconProps) {
 	return (
 		<TabGlyph
 			{...props}
-			nudge={[0, 0]}
+			nudge={[0, 0.5]}
 			back={base}
 			front={bulb}
 			holes={filament}
 			outline={
 				<>
-					<path d="M24 5A13 13 0 0 1 31.5 28.6V33H16.5V28.6A13 13 0 0 1 24 5Z" />
-					<path d="M18 39H30" />
+					{bulb}
+					{base}
 					<path d="M20 22L24 27L28 22" />
 				</>
 			}
@@ -133,7 +135,7 @@ function TasksIcon(props: TabIconProps) {
 	return (
 		<TabGlyph
 			{...props}
-			nudge={[1, -1]}
+			nudge={[0, 0.5]}
 			back={<rect x="14" y="6" width="28" height="34" rx="8" />}
 			front={
 				<>
@@ -175,7 +177,7 @@ function MemoryIcon(props: TabIconProps) {
 	return (
 		<TabGlyph
 			{...props}
-			nudge={[-2, 0]}
+			nudge={[-2.625, 2.5]}
 			back={outerSparkle}
 			front={cloud}
 			holes={innerSparkles}
@@ -197,7 +199,7 @@ function PeopleIcon(props: TabIconProps) {
 	return (
 		<TabGlyph
 			{...props}
-			nudge={[0.5, -2]}
+			nudge={[-1, -0.25]}
 			back={
 				<>
 					<circle cx="35" cy="17" r="6" />

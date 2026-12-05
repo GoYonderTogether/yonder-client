@@ -1,6 +1,7 @@
 import { conversationPeer } from "@yonder/chat-model";
 import { Avatar, Button, IconButton } from "@yonder/ui-components";
 import { useContacts, usePerson } from "@yonder/ui-data";
+import { ICON_SIZE } from "@yonder/ui-tokens";
 import { UserPlus } from "lucide-react";
 import type { ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
@@ -60,7 +61,7 @@ export function PeopleConversation({
 	const addFriend =
 		stranger && owner?.handle ? (
 			<Button size="sm" variant="secondary" onClick={() => onAddFriend(owner.handle as string, ownerName ?? "")}>
-				<UserPlus size={16} aria-hidden="true" />
+				<UserPlus size={ICON_SIZE.sm} className="icon-scaled shrink-0" aria-hidden="true" />
 				{t("people.addFriend")}
 			</Button>
 		) : undefined;

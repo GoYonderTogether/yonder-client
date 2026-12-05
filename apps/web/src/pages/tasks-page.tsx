@@ -45,8 +45,9 @@ export function TasksList({
 					onAddLocal={() => onOpenItem(NEW_LOCAL_TASK)}
 				/>
 			}
-			center={
+			afterTopBar={
 				<Segmented
+					size="page"
 					options={[
 						{ value: "items", label: t("tasks.title") },
 						{ value: "goals", label: t("tasks.goals") },

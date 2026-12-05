@@ -14,9 +14,8 @@ export interface SegmentedProps {
 	value: string;
 	onChange: (value: string) => void;
 	disabled?: boolean;
-	/** One capsule shape. `sm` (default): a 28px inline capsule. `lg`: a 36px full-width capsule, the
-	 * list header style on every layout. Both keep a 44px hit target through the invisible padding. */
-	size?: "sm" | "lg";
+	/** Inline, full-width, or a roomier first-level page switcher. All keep a 44px hit target. */
+	size?: "sm" | "lg" | "page";
 	className?: string;
 	/** Inset raised segment and rules between adjacent unselected segments. */
 	raised?: boolean;
@@ -33,7 +32,7 @@ export function Segmented({
 	raised = false,
 	...props
 }: SegmentedProps) {
-	const large = size === "lg";
+	const fullWidth = size !== "sm";
 	const name = useId();
 	const enabled = options.filter((option) => !option.disabled);
 	const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -75,7 +74,9 @@ export function Segmented({
 			onKeyDown={onKeyDown}
 			className={cn(
 				"items-stretch gap-[var(--spacing-hair)] rounded-[var(--radius-full)] bg-[var(--color-bg-subtle)] p-[var(--spacing-hair)]",
-				large ? "flex h-[var(--segmented-lg)] w-full" : "inline-flex h-[var(--segmented-sm)]",
+				size === "page" && "flex h-[var(--control-md)] w-full",
+				size === "lg" && "flex h-[var(--segmented-lg)] w-full",
+				size === "sm" && "inline-flex h-[var(--segmented-sm)]",
 				className,
 			)}
 		>
@@ -85,7 +86,7 @@ export function Segmented({
 					className={cn(
 						"relative inline-flex cursor-pointer items-stretch text-[var(--color-text-secondary)] transition-[transform,scale] duration-[var(--duration-fast)] ease-[var(--ease-standard)]",
 						"rounded-[var(--radius-full)]",
-						large ? "flex-1 text-body" : "text-caption",
+						fullWidth ? "min-w-0 flex-1 text-body" : "text-caption",
 						!disabled && !option.disabled && "hover:text-[var(--color-text-primary)] motion-safe:active:scale-[0.97]",
 						(disabled || option.disabled) && "cursor-not-allowed opacity-[var(--opacity-disabled)]",
 						raised &&
@@ -108,18 +109,13 @@ export function Segmented({
 						}
 						disabled={disabled || option.disabled}
 						onChange={() => onChange(option.value)}
-						className={cn(
-							"peer absolute inset-x-0 w-full opacity-0",
-							large
-								? "-inset-y-[calc((var(--hit-target)-var(--segmented-lg)+var(--spacing-hair)*2)/2)]"
-								: "-inset-y-[calc((var(--hit-target)-var(--segmented-sm)+var(--spacing-hair)*2)/2)]",
-						)}
+						className="peer absolute inset-x-0 top-1/2 m-0 h-full min-h-[var(--hit-target)] w-full -translate-y-1/2 cursor-inherit opacity-0"
 					/>
 					<span
 						className={cn(
 							"flex items-center px-[var(--spacing-3)] transition-colors duration-[var(--duration-fast)] peer-focus-visible:outline-2 peer-focus-visible:outline-[var(--color-accent)] peer-focus-visible:shadow-[var(--focus-ring)]",
 							"rounded-[var(--radius-full)]",
-							large && "w-full justify-center",
+							fullWidth && "min-w-0 w-full justify-center",
 							value === option.value &&
 								(raised
 									? "bg-[var(--color-bg-raised)] text-[var(--color-text-primary)] shadow-[var(--shadow-xs)]"

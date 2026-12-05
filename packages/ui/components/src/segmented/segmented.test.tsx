@@ -62,3 +62,19 @@ test("the default size is the compact capsule", () => {
 	expect(screen.getByRole("radiogroup").className).toContain("--segmented-sm");
 	expect(screen.getByRole("radiogroup").className).toContain("--radius-full");
 });
+
+test("page capsules span their row and use the normal control height without shrinking the radio hit target", () => {
+	render(
+		<Segmented
+			aria-label="People"
+			size="page"
+			value="chats"
+			onChange={() => {}}
+			options={[{ value: "chats", label: "Chats" }]}
+		/>,
+	);
+	const group = screen.getByRole("radiogroup", { name: "People" });
+	expect(group.className).toContain("w-full");
+	expect(group.className).toContain("--control-md");
+	expect(screen.getByRole("radio", { name: "Chats" }).className).toContain("--hit-target");
+});
