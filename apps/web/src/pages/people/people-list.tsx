@@ -49,7 +49,6 @@ export function PeopleList({
 	const { t } = useTranslation();
 	return (
 		<ListFrame
-			title={t("nav.people")}
 			fullWidthOnPhone={segment === "chats"}
 			action={<ChatActions onOpen={onCreated} />}
 			afterTopBar={
