@@ -1,5 +1,5 @@
 import { type LandingStorage, LandingView } from "@yonder/feature-landing";
-import { createLandingI18n, isLocale, resolveLocale } from "@yonder/ui-i18n";
+import { createLandingI18n, isLocale, resolveLocale } from "@yonder/ui-i18n/landing";
 import { StrictMode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
@@ -41,18 +41,21 @@ function MarketingPage() {
 	const [appPath, setAppPath] = useState<string | null>(null);
 	useEffect(() => {
 		let active = true;
-		const timer = window.setTimeout(() => {
-			void import("@yonder/ui-data")
+		const check = () => {
+			void import("@yonder/ui-data/web-session")
 				.then(async ({ createWebSessionProbe }) => {
 					if (!active) return;
 					const signedIn = await createWebSessionProbe(apiBaseUrl({}), BUILD_VERSION, storage)();
 					if (active && signedIn) setAppPath(defaultMessagePath());
 				})
 				.catch(() => {});
-		}, 0);
+		};
+		const supportsIdle = typeof window.requestIdleCallback === "function";
+		const task = supportsIdle ? window.requestIdleCallback(check, { timeout: 1_000 }) : window.setTimeout(check, 0);
 		return () => {
 			active = false;
-			window.clearTimeout(timer);
+			if (supportsIdle) window.cancelIdleCallback(task);
+			else window.clearTimeout(task);
 		};
 	}, []);
 

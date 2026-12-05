@@ -19,6 +19,7 @@
 <script>
 			// First paint: read the stored theme and language and set them before any CSS runs, so the
 			// page never flashes the wrong one (02-视觉样式 第十二节). Keep this short and dependency-free.
+			document.documentElement.lang = /^zh(?:[-_]|$)/i.test(navigator.language || "en") ? "zh-CN" : "en";
 			try {
 				const storedTheme = localStorage.getItem("yonder.theme");
 				const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -34,12 +35,7 @@
 					? storedSize
 					: "medium";
 				const storedLocale = localStorage.getItem("yonder.locale");
-				document.documentElement.lang =
-					storedLocale === "zh-CN" || storedLocale === "en"
-						? storedLocale
-						: /^zh\b|^zh-/i.test(navigator.language || "en")
-							? "zh-CN"
-							: "en";
+				if (storedLocale === "zh-CN" || storedLocale === "en") document.documentElement.lang = storedLocale;
 				document.documentElement.dataset.density = window.innerWidth >= 900 ? "comfortable" : "compact";
 			} catch {
 				// A locked storage must not stop the app from rendering.
@@ -48,25 +44,14 @@
 	</head>
 	<body>
 		<div id="root"></div>
-		<template id="landing-intro">
-			<main style="padding: 10vh 5vw; text-align: center; font-family: system-ui, sans-serif">
-				<strong>Yonder</strong>
-				<h1>Leave the chores to Yonder</h1>
-				<p>It remembers, gets things done in the background, and tells you in one line.</p>
-				<a href="/messages">Use web version</a>
-				<a href="/download">Download</a>
-			</main>
-		</template>
+		<template id="landing-intro"></template>
 		<script>
 			// Keep the home page usable while its interactive view downloads. Native shells
 			// and protected Web routes keep their own startup and session behavior.
 			if (location.pathname === "/" && !("__TAURI_INTERNALS__" in window) && navigator.standalone !== true) {
-				const intro = document.getElementById("landing-intro").content.cloneNode(true);
-				if (document.documentElement.lang === "zh-CN") {
-					const copy = ["把琐事交给 Yonder", "它记得你的事，在后台办完，只用一句话告诉你。", "用网页版", "下载"];
-					intro.querySelectorAll("h1, p, a").forEach((element, index) => { element.textContent = copy[index]; });
-				}
-				document.getElementById("root").append(intro);
+				const lang = document.documentElement.lang === "zh-CN" ? "zh-CN" : "en";
+				const intro = document.getElementById("landing-intro").content.querySelector(`main[lang="${lang}"]`);
+				if (intro) document.getElementById("root").append(intro.cloneNode(true));
 			}
 		</script>
 		<script type="module" src="/src/main.tsx"></script>

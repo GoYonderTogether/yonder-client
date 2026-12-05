@@ -4,7 +4,6 @@
  */
 
 export { createI18n, resources } from "./i18n.ts";
-export { createLandingI18n } from "./landing-i18n.ts";
 export type { I18n, Locale } from "./locale.ts";
 export { DEFAULT_LOCALE, htmlLang, isLocale, LOCALES, resolveLocale } from "./locale.ts";
 export type { Messages } from "./locales/en.ts";

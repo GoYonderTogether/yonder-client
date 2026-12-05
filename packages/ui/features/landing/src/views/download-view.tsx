@@ -1,3 +1,4 @@
+import type { LocaleControl } from "@yonder/ui-data";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { createDownloadCatalog } from "../downloads.ts";
@@ -17,10 +18,12 @@ export function DownloadView({
 	iosUrl,
 	connectDevice = false,
 	connectorPlatforms = [],
-}: PublicViewProps & { connectDevice?: boolean; connectorPlatforms?: readonly string[] }) {
+	locale,
+	setLocale,
+}: PublicViewProps & LocaleControl & { connectDevice?: boolean; connectorPlatforms?: readonly string[] }) {
 	const { t } = useTranslation();
 	return (
-		<PublicLayout homeLink>
+		<PublicLayout homeLink locale={locale} setLocale={setLocale}>
 			<main className="downloads-main">
 				<h1>{t("landing.allDownloads")}</h1>
 				{connectDevice ? <p>{t("landing.deviceGuide")}</p> : null}

@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import { landingResources } from "@yonder/ui-i18n/landing";
 import { defineConfig } from "vite";
 
 // The version shown in 「我 → 关于」 comes from this package's manifest, so the build, the desktop
@@ -10,8 +11,26 @@ const apiTarget = process.env.YONDER_API_PROXY ?? "http://127.0.0.1:8090";
 // HTTPS virtual hosts need their own Host header. Keep the browser's Origin and cookies as sent.
 const changeOrigin = apiTarget.startsWith("https://");
 
+const escapeText = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+function landingIntroHtml(html: string) {
+	const marker = '<template id="landing-intro"></template>';
+	if (!html.includes(marker)) return html;
+	const intros = Object.entries(landingResources).map(([lang, { translation }]) => {
+		const { app, landing, landingPage } = translation;
+		return `<main lang="${lang}" style="padding: 10vh 5vw; text-align: center; font-family: system-ui, sans-serif">
+			<strong>${escapeText(app.name)}</strong>
+			<h1>${escapeText(landingPage.hero.title)}</h1>
+			<p>${escapeText(landingPage.hero.lead)}</p>
+			<a href="/messages">${escapeText(landing.useWeb)}</a>
+			<a href="/download">${escapeText(landingPage.nav.download)}</a>
+		</main>`;
+	});
+	return html.replace(marker, () => `<template id="landing-intro">${intros.join("\n")}</template>`);
+}
+
 export default defineConfig({
-	plugins: [react(), tailwindcss()],
+	plugins: [react(), tailwindcss(), { name: "yonder-landing-intro", transformIndexHtml: landingIntroHtml }],
 	resolve: {
 		// The legacy Word worker uses the same OLE reader as the server, with browser streams.
 		alias: [

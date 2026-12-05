@@ -33,7 +33,7 @@ packages/api-client ─▶ packages/protocol（不依赖任何包）
 
 - 上层只能依赖下层；feature 之间互不依赖。每个包能依赖谁写在
   `tools/check-dependency-direction.mjs` 的 `LAYERS` 表里，新包必须先登记。
-- 包只能从入口导入（`tools/check-entry-imports.mjs`）。
+- 包只能从根入口或 `package.json` 中 `exports` 明确公开的子入口导入（`tools/check-entry-imports.mjs`）。
 - 单文件 300 行警告、500 行失败（`tools/check-file-length.mjs`）。
 - 文案必须同时有 `zh-CN` 和 `en`；颜色、尺寸、圆角只用 tokens；图标用 `lucide-react`。用哪个 token 和组件见 `docs/design-system.md`；`tools/check-ui-raw-values.mjs` 按基线拦新增原始值，`tools/check-tailwind-sources.mjs` 保证每个 UI 包都被 Tailwind 扫到。
 - `ui/data` 与小程序消息状态都引用 `chat-model` 的纯规则；`ui/components` 与小程序头像也复用其中的首字、稳定配色和 BotFace 路径数据。数据层不为合并消息导入展示 CSS 或另一版本的 React。`chat-presentation` 兼容 React 18/19，DOM 与 Taro 分别提供元素和原生事件适配。

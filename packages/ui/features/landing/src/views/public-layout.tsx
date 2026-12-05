@@ -1,5 +1,5 @@
 import { Button, Logo } from "@yonder/ui-components";
-import { useLocalePreference } from "@yonder/ui-data";
+import type { LocaleControl } from "@yonder/ui-data";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import "./public.css";
@@ -9,8 +9,15 @@ export interface PublicViewProps {
 	iosUrl?: string | undefined;
 }
 
-export function PublicLayout({ children, homeLink = false }: { children: ReactNode; homeLink?: boolean }) {
-	const { locale, setLocale } = useLocalePreference();
+export function PublicLayout({
+	children,
+	homeLink = false,
+	locale,
+	setLocale,
+}: LocaleControl & {
+	children: ReactNode;
+	homeLink?: boolean;
+}) {
 	const { t } = useTranslation();
 
 	return (

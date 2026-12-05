@@ -1,4 +1,4 @@
-import { AmbientField, IconButton, Logo, Menu } from "@yonder/ui-components";
+import { IconButton, Logo, Menu } from "@yonder/ui-components";
 import type { Locale } from "@yonder/ui-i18n";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Globe } from "lucide-react";
@@ -35,7 +35,6 @@ export function LandingView({
 
 	return (
 		<div className="lp" ref={root}>
-			<AmbientField />
 			<div className="lp-field" aria-hidden="true">
 				<span className="lp-dots" />
 				<span className="lp-dots-lit" />

@@ -1,7 +1,7 @@
 import { PublicLayout } from "@yonder/feature-landing";
 import type { QuotaConfigResponse, QuotaPool, RateCardResponse } from "@yonder/protocol";
 import { Button } from "@yonder/ui-components";
-import { useQuotaConfig, useQuotaRates } from "@yonder/ui-data";
+import { useLocalePreference, useQuotaConfig, useQuotaRates } from "@yonder/ui-data";
 import { useTranslation } from "react-i18next";
 import "./pricing-page.css";
 
@@ -28,10 +28,11 @@ function perMillion(value: number, locale: string): string {
 export function PricingPage() {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
+	const language = useLocalePreference();
 	const config = useQuotaConfig();
 	const rates = useQuotaRates();
 	return (
-		<PublicLayout homeLink>
+		<PublicLayout homeLink {...language}>
 			<main className="pricing-main">
 				<h1>{t("pricing.title")}</h1>
 				{config.isError || rates.isError ? (

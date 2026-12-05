@@ -4,7 +4,8 @@
 	"version": "0.3.26120404",
 	"type": "module",
 	"exports": {
-		".": "./src/index.ts"
+		".": "./src/index.ts",
+		"./web-session": "./src/auth/web-session.ts"
 	},
 	"dependencies": {
 		"@tanstack/query-sync-storage-persister": "5.107.1",

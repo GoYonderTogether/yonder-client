@@ -478,6 +478,7 @@ test.describe("Web", () => {
 				},
 			});
 		});
+		const reloaded = page.waitForEvent("framenavigated", { predicate: (frame) => frame === page.mainFrame() });
 		await notice.getByRole("button", { name: "立即刷新" }).click();
 		await assertSingleLine(notice, "立即刷新");
 		await expect(notice.getByRole("button", { name: "立即刷新" })).toBeDisabled();
@@ -487,8 +488,16 @@ test.describe("Web", () => {
 			animations: "disabled",
 			scale: "css",
 		});
-		await expect(notice).toHaveCount(0);
+		await reloaded;
 		await expect(text).toHaveValue(draft);
+		// This fixture keeps serving the same build. The same offer must remain actionable until the new build arrives.
+		await expect(notice.getByRole("button", { name: "立即刷新" })).toBeEnabled();
+		await notice.getByRole("button", { name: "稍后" }).click();
+		const checked = page.waitForResponse((response) => new URL(response.url()).pathname === "/v1/devices/update");
+		await page.reload();
+		await checked;
+		await expect(text).toHaveValue(draft);
+		await expect(notice).toHaveCount(0);
 	});
 	test("a failed durable draft write never reloads or drops the live draft", async ({ page }) => {
 		const { notice } = await prepare(page, "web");

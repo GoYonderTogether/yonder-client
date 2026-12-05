@@ -50,8 +50,10 @@ advances the beta pointer.
 
 As of 2026-11-15, `/etc/nginx/conf.d/yonder.conf` includes
 `/etc/nginx/yonder-web-cache.inc`, maintained as `deploy/nginx-yonder-web.conf`. The executor is
-maintained as `deploy/yonder-web-deploy`. HTML, `version.json`, `build-version.json` and
-`yonder-sw.js` use `no-cache` with nginx ETag/304; hashed assets use a one-year immutable cache.
+maintained as `deploy/yonder-web-deploy`. HTML, `version.json`, `build-version.json` and the
+service worker entrypoints use `no-cache` and return current bytes. Reproducible release tarballs
+give different builds the same file timestamp, so these entrypoints disable nginx's ETag and
+`If-Modified-Since` checks. Hashed assets use a one-year immutable cache.
 Missing assets return 404. Existing root, TLS, gzip, API and attachment routes remain in the site.
 
 All assets from the five releases present at rollout were seeded to `/opt/yonder-card/web/shared/assets`.
@@ -65,8 +67,9 @@ Changes to either source require an explicit server deployment; the normal web r
 nginx or the executor. Check the live server block and inherited headers before integrating changes;
 `add_header` in the assets location overrides server-level `add_header` inheritance. Run
 `python3 deploy/test-nginx-yonder-web.py` with nginx on PATH, then `nginx -t` against the actual server
-configuration before reload. Verify 200/304 and cache headers, missing assets, API health and old asset
-bytes and MIME types after a release. For this rollout, the original files were backed up on the server
+configuration before reload. Verify that an old conditional request receives the current HTML with
+status 200. After a release, check cache headers, missing assets, API health, and the bytes and MIME
+types of old assets. For the original rollout, the files were backed up on the server
 as `/etc/nginx/conf.d/yonder.conf.bak-cache-20261115` and
 `/opt/yonder-card/bin/yonder-web-deploy.bak-cache-20261115`. To roll back, restore both files, run
 `nginx -t` and reload; the shared assets can remain on disk. Rolling back removes old-chunk protection.

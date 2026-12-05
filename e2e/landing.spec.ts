@@ -25,6 +25,23 @@ test("home renders its headline and navigation before any app scripts load", asy
 	await expect(page.getByRole("link", { name: "Download" })).toHaveAttribute("href", "/download");
 });
 
+test("the same marketing intro is rendered in Chinese and only at the browser home", async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.addInitScript(() => localStorage.setItem("yonder.locale", "zh-CN"));
+	await page.route("**/v1/auth/refresh", (route) => route.fulfill({ status: 401, json: {} }));
+	await page.goto("/");
+	const hero = page.locator(".lp-hero");
+	await expect(hero.getByRole("heading", { name: "把琐事交给 Yonder" })).toBeVisible();
+	await expect(hero.getByRole("link", { name: "用网页版", exact: true })).toHaveAttribute("href", "/messages");
+	await page.route("**/assets/*.js", (route) => route.abort());
+	await page.reload();
+	await expect(page.getByRole("heading", { name: "把琐事交给 Yonder" })).toBeVisible();
+	await expect(page.getByRole("link", { name: "用网页版", exact: true })).toHaveAttribute("href", "/messages");
+	await expect(page.getByRole("link", { name: "下载", exact: true })).toHaveAttribute("href", "/download");
+	await page.goto("/messages/main");
+	await expect(page.getByRole("heading", { name: "把琐事交给 Yonder" })).toHaveCount(0);
+});
+
 test("the filing appears in both languages on the filed host only", async ({ page, baseURL }, info) => {
 	await page.route(/^https:\/\/(yonderbot\.net|yonder\.zethai\.cn)\//, async (route) => {
 		const { pathname, search } = new URL(route.request().url());

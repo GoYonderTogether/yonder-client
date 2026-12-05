@@ -194,7 +194,7 @@ function TopNotice({
 				if (!(await latest.current.persist()) || !mounted.current || blocked(latest.current)) return;
 			}
 			if (offer.platform === "web") {
-				dismiss(offer.id);
+				// A reload may still reach this build. Only “Later” persistently dismisses its offer.
 				const channel = offer.channel === "beta" ? "beta" : "stable";
 				if (browserBeta(window.location.pathname) === (channel === "beta")) window.location.reload();
 				else window.location.assign(releasePath(channel, window.location));

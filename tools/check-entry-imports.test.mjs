@@ -45,6 +45,21 @@ describe("check-entry-imports", () => {
 		expect(() => run(root)).toThrow(/must be imported through its entry/);
 	});
 
+	test("allows a declared subpath while keeping its source path private", () => {
+		const { root, put } = fixture();
+		put(
+			"packages/protocol/package.json",
+			JSON.stringify({
+				name: "@yonder/protocol",
+				exports: { ".": "./src/index.ts", "./version": "./src/version/payload.ts" },
+			}),
+		);
+		put("apps/cloud/src/check.ts", 'import type { B } from "@yonder/protocol/version";\n');
+		expect(run(root)).toMatch(/entry-import check passed/);
+		put("apps/cloud/src/check.ts", 'import type { B } from "@yonder/protocol/src/version/payload.ts";\n');
+		expect(() => run(root)).toThrow(/must be imported through its entry/);
+	});
+
 	test("fails on a relative path into another package", () => {
 		const { root, put } = fixture();
 		put("apps/cloud/src/bad.ts", 'import type { B } from "../../../packages/protocol/src/version/payload.ts";\n');

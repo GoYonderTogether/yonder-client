@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// A package may only be imported through its entry (`src/index.ts`).
+// A package may only be imported through its root or an explicitly exported entry.
 //
 // Allowed:   import { x } from "@yonder/protocol"
 // Rejected:  import { x } from "@yonder/protocol/src/version/version-payload.ts"
@@ -23,7 +23,7 @@ const SPECIFIER_PATTERN = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimp
 
 const toPosix = (path) => path.split(sep).join("/");
 
-/** Every workspace package below `dir`: `{ name, dir }`, dir repo-relative with forward slashes. */
+/** Every workspace package below `dir`, with its repo-relative path and public entry map. */
 function packagesUnder(root, dir) {
 	const found = [];
 	const walk = (current) => {
@@ -36,7 +36,7 @@ function packagesUnder(root, dir) {
 				manifest = null;
 			}
 			if (manifest && typeof manifest.name === "string") {
-				found.push({ name: manifest.name, dir: toPosix(relative(root, absolute)) });
+				found.push({ name: manifest.name, dir: toPosix(relative(root, absolute)), exports: manifest.exports });
 				continue;
 			}
 			walk(absolute);
@@ -96,7 +96,12 @@ export function violationFor(specifier, importer, packages, root) {
 	for (const pkg of packages) {
 		if (specifier === pkg.name || specifier.startsWith(`${pkg.name}/`)) {
 			const subpath = specifier.slice(pkg.name.length);
-			if (subpath === "" || subpath === "/package.json") return null;
+			if (
+				subpath === "" ||
+				subpath === "/package.json" ||
+				(pkg.exports && Object.hasOwn(pkg.exports, `.${subpath}`) && pkg.exports[`.${subpath}`] != null)
+			)
+				return null;
 			return `${pkg.name} must be imported through its entry (got "${specifier}")`;
 		}
 		if (!specifier.startsWith(".")) continue;
