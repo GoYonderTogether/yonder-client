@@ -31,7 +31,7 @@ export function MemberCardPage({ handle }: { handle: string }) {
 
 	if (booting || status === "unknown") return <SessionPending booting={booting} />;
 	const signedIn = status === "signed-in";
-	const home = () => navigate(signedIn ? "/messages" : "/", { replace: true });
+	const home = () => navigate(signedIn ? "/ai" : "/", { replace: true });
 	const back = () => {
 		if (window.history.state?.idx > 0) navigate(-1);
 		else home();

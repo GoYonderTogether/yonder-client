@@ -44,8 +44,6 @@ import { useMessageQuoteJump } from "./use-message-quote-jump.ts";
 import { useMessageScroll } from "./use-message-scroll.ts";
 import { VisitBar } from "./visit-bar.tsx";
 
-export { MessagesList } from "./messages-list.tsx";
-
 export function ConversationPage({
 	conversationId,
 	disconnected,
@@ -57,6 +55,8 @@ export function ConversationPage({
 	botSettings,
 	onOpenGroup,
 	onMention,
+	pair,
+	leading,
 	item,
 }: {
 	conversationId: string | null;
@@ -69,6 +69,10 @@ export function ConversationPage({
 	botSettings?: ConversationBotSettings | undefined;
 	onOpenGroup?: () => void;
 	onMention?: ((memberId: string, displayName: string) => void) | undefined;
+	/** Under the top bar, above the Bot header: 「人」 switches between a person and their Bot here. */
+	pair?: ReactNode;
+	/** Beside the top bar's leading control. */
+	leading?: ReactNode;
 	item?: {
 		conversation: Conversation;
 		title: ReactNode;
@@ -252,6 +256,7 @@ export function ConversationPage({
 			<PageFrame
 				floatingHeader={floatingHeader}
 				conversationHeader
+				leading={leading}
 				showDetailAction={!desktopBotSettings?.active}
 				title={
 					item ? (
@@ -280,7 +285,10 @@ export function ConversationPage({
 							{agentHeader && !showReplyDots && statusText && <ConversationAgentStatus text={statusText} />}
 						</>
 					) : (
-						agentHeader
+						<>
+							{pair}
+							{agentHeader}
+						</>
 					)
 				}
 				action={
@@ -333,7 +341,7 @@ export function ConversationPage({
 					<div
 						className={`mx-auto flex w-full ${desktop && mode === "wide" ? "max-w-[840px]" : "max-w-[680px]"} flex-col gap-[var(--spacing-4)] [&_[data-message-highlighted]]:outline [&_[data-message-highlighted]]:outline-offset-[var(--spacing-1)] [&_[data-message-highlighted]]:outline-[var(--color-accent)]`}
 						role="log"
-						aria-label={t("nav.messages")}
+						aria-label={t("nav.people")}
 					>
 						{!messages.hasNextPage ? item?.intro : null}
 						{messages.hasNextPage ? (

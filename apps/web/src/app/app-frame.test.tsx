@@ -143,7 +143,6 @@ vi.mock("@yonder/feature-me", () => ({
 		),
 }));
 vi.mock("../pages/messages-page.tsx", () => ({
-	MessagesList: () => <div>Chat list</div>,
 	ConversationPage: ({ conversationId }: { conversationId: string | null }) => <ChatPage id={conversationId} />,
 }));
 vi.mock("../pages/items-list.tsx", () => ({ ItemsList: () => null }));
@@ -199,7 +198,7 @@ afterEach(() => {
 test("Me layers preserve the selected chat, composer, parent instance and original history entry", async () => {
 	await import("./settings-pages.tsx");
 	const router = createMemoryRouter([{ path: "*", element: <AppFrame /> }], {
-		initialEntries: ["/messages/main?source=list#latest"],
+		initialEntries: ["/ai?source=list#latest"],
 	});
 	render(<RouterProvider router={router} />);
 	const rootKey = router.state.location.key;
@@ -253,41 +252,41 @@ test("a refused dirty-form exit leaves the route and page in place", async () =>
 });
 
 test("a departing page's retained Back callback returns through the current route", async () => {
-	const router = createMemoryRouter([{ path: "*", element: <AppFrame /> }], { initialEntries: ["/messages"] });
+	const router = createMemoryRouter([{ path: "*", element: <AppFrame /> }], { initialEntries: ["/people"] });
 	render(<RouterProvider router={router} />);
 	await act(() => fireEvent.click(screen.getByRole("button", { name: "Open me" })));
-	await act(() => router.navigate("/me/about", { state: { tabLocation: "/messages" } }));
+	await act(() => router.navigate("/me/about", { state: { tabLocation: "/people" } }));
 	const departingBack = capturedShell.back;
 	expect(departingBack).toBeTypeOf("function");
 	await act(() => departingBack?.());
 	expect(router.state.location.pathname).toBe("/me");
 	expect(capturedShell.back).toBe(departingBack);
 	await act(() => departingBack?.());
-	expect(router.state.location.pathname).toBe("/messages");
+	expect(router.state.location.pathname).toBe("/people");
 	expect(router.state.historyAction).toBe("POP");
 	router.dispose();
 });
 
 test("a second Escape while the first layer leaves still exits the screen behind it", async () => {
-	const router = createMemoryRouter([{ path: "*", element: <AppFrame /> }], { initialEntries: ["/messages"] });
+	const router = createMemoryRouter([{ path: "*", element: <AppFrame /> }], { initialEntries: ["/people"] });
 	render(<RouterProvider router={router} />);
 	await act(() => fireEvent.click(screen.getByRole("button", { name: "Open me" })));
-	await act(() => router.navigate("/me/account", { state: { tabLocation: "/messages" } }));
+	await act(() => router.navigate("/me/account", { state: { tabLocation: "/people" } }));
 	const exit = capturedShell.back;
 	await act(() => exit?.());
 	expect(router.state.location.pathname).toBe("/me");
 	// The departing section layer still holds its old props; the exit must follow the live route.
 	await act(() => exit?.());
-	expect(router.state.location.pathname).toBe("/messages");
+	expect(router.state.location.pathname).toBe("/people");
 	router.dispose();
 });
 
-test("the wide task composer appears only while an item is open", async () => {
+test("the composer follows the page: the AI's on the task list, the item's inside a task", async () => {
 	const router = createMemoryRouter([{ path: "*", element: <AppFrame /> }], { initialEntries: ["/tasks"] });
 	render(<RouterProvider router={router} />);
 	act(() => capturedShell.onModeChange?.("wide"));
 	expect(await screen.findByText("tasks.selectItem")).toBeVisible();
-	expect(screen.queryByRole("textbox", { name: "Composer" })).not.toBeInTheDocument();
+	expect(screen.getByRole("textbox", { name: "Composer" })).toBeVisible();
 
 	await act(() => router.navigate("/tasks/item-1"));
 	expect(await screen.findByText("Item details")).toBeVisible();
@@ -295,7 +294,6 @@ test("the wide task composer appears only while an item is open", async () => {
 
 	await act(() => router.navigate("/tasks"));
 	expect(await screen.findByText("tasks.selectItem")).toBeVisible();
-	expect(screen.queryByRole("textbox", { name: "Composer" })).not.toBeInTheDocument();
 	router.dispose();
 });
 
@@ -306,11 +304,11 @@ test("an auxiliary contact window can open a chat while the main window is on an
 	const listener = listenForContactAdded.mock.calls.at(-1)?.[0];
 	expect(listener).toBeTypeOf("function");
 	await act(() => listener?.("contact-direct"));
-	expect(router.state.location.pathname).toBe("/messages/contact-direct");
+	expect(router.state.location.pathname).toBe("/people/contact-direct");
 	expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["conversations", "list"] });
 	expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["contacts"] });
 	await act(() => fireEvent.click(screen.getByRole("button", { name: "Open me" })));
 	await act(() => listener?.("another-direct"));
-	expect(router.state.location.pathname).toBe("/messages/another-direct");
+	expect(router.state.location.pathname).toBe("/people/another-direct");
 	router.dispose();
 });

@@ -19,8 +19,9 @@ function isImageDrag({ dataTransfer }: DragEvent<HTMLButtonElement>) {
 }
 
 /**
- * One row of the message list (19 第三节): who, the last line of the conversation in the reader's
- * language, when, and the small state marks. The row's actions are built by the list so a pending
+ * One row of the People or visits list (19 第三节): who, the last line of the conversation in the
+ * reader's language, when, and the small state marks. A person and their Bot share one row: the
+ * preview comes from whichever chat is newer, the unread counts add up. The row's actions are built by the list so a pending
  * delete or pin can disable them together. Split out of messages-page.tsx to stay under the file
  * limit once both the row actions and the older-page loader landed.
  */
@@ -29,7 +30,7 @@ export function ConversationEntry({
 	current,
 	personId,
 	bot,
-	primary,
+	pair,
 	contacts,
 	locale,
 	actions,
@@ -42,8 +43,8 @@ export function ConversationEntry({
 	current: string | null;
 	personId: string | undefined;
 	bot: Member | null | undefined;
-	/** The main Bot's conversation id: the row opens it as `/messages/main`. */
-	primary: string | undefined;
+	/** The person's Bot chat folded into this row. */
+	pair?: Conversation | undefined;
 	contacts: readonly Member[] | undefined;
 	locale: string;
 	actions: readonly RowAction[];
@@ -57,16 +58,19 @@ export function ConversationEntry({
 	const peer = conversation.kind === "direct" ? conversationPeer(conversation, personId) : undefined;
 	const title =
 		conversation.kind === "system" ? t("friendRequests.notifications") : conversationTitle(conversation, personId);
-	const unread = conversation.unreadCount;
-	const selected = conversation.id === (current === "main" ? primary : current);
+	const latest =
+		pair && (pair.lastMessage?.createdAt ?? "") > (conversation.lastMessage?.createdAt ?? "") ? pair : conversation;
+	const unread = conversation.unreadCount + (pair?.unreadCount ?? 0);
+	const mentioned = conversation.unreadMention || Boolean(pair?.unreadMention);
+	const selected = current !== null && (conversation.id === current || pair?.id === current);
 	const inbound = conversation.visit?.role === "host";
 	const visiting = inbound && conversation.visit?.state === "pending";
 	const muted = inbound || Boolean(conversation.muted);
-	const preview = rowPreview(conversation, t);
+	const preview = rowPreview(latest, t);
 	return (
 		<ConversationRow
 			actions={actions}
-			leading={<ConversationAvatar conversation={conversation} personId={personId} />}
+			leading={<ConversationAvatar conversation={conversation} personId={personId} pair={pair} />}
 			title={
 				peer?.kind === "bot" ? (
 					<BotName
@@ -80,7 +84,7 @@ export function ConversationEntry({
 				)
 			}
 			preview={
-				conversation.unreadMention && unread > 0 && !inbound ? (
+				mentioned && unread > 0 && !inbound ? (
 					<>
 						<span className="text-[var(--color-danger)]">{t("messages.mentioned")}</span> {preview}
 					</>
@@ -94,9 +98,9 @@ export function ConversationEntry({
 				)
 			}
 			meta={
-				conversation.lastMessage?.createdAt
+				latest.lastMessage?.createdAt
 					? new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(
-							new Date(conversation.lastMessage.createdAt),
+							new Date(latest.lastMessage.createdAt),
 						)
 					: undefined
 			}

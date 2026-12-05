@@ -71,31 +71,49 @@ function TabGlyph({
 	);
 }
 
-function MessagesIcon(props: TabIconProps) {
+function AiIcon(props: TabIconProps) {
 	const front = (
 		<path d="M13 6H27A9 9 0 0 1 36 15V23A9 9 0 0 1 27 32H21L12 40V31.6A9 9 0 0 1 4 23V15A9 9 0 0 1 13 6Z" />
 	);
-	const dots = (
-		<>
-			<circle cx="13" cy="19" r="2.4" />
-			<circle cx="20" cy="19" r="2.4" />
-			<circle cx="27" cy="19" r="2.4" />
-		</>
-	);
+	const sparkle = <path d="M20 12Q21.4 18.6 28 20Q21.4 21.4 20 28Q18.6 21.4 12 20Q18.6 18.6 20 12Z" />;
 	return (
 		<TabGlyph
 			{...props}
 			nudge={[1, 2]}
 			back={<rect x="22" y="17" width="23" height="19" rx="8" />}
 			front={front}
-			holes={dots}
+			holes={sparkle}
 			outline={
 				<>
 					<path d="M36 17H37A8 8 0 0 1 45 25V28A8 8 0 0 1 37 36H30A8 8 0 0 1 23.1 32" />
 					{front}
 					<g fill="currentColor" stroke="none">
-						{dots}
+						{sparkle}
 					</g>
+				</>
+			}
+		/>
+	);
+}
+
+function IdeasIcon(props: TabIconProps) {
+	const bulb = <path d="M24 4A14 14 0 0 1 32 29.6V33H16V29.6A14 14 0 0 1 24 4Z" />;
+	const base = <rect x="16" y="37" width="16" height="6" rx="3" />;
+	const filament = (
+		<path d="M20 22L24 27L28 22" fill="none" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
+	);
+	return (
+		<TabGlyph
+			{...props}
+			nudge={[0, 0]}
+			back={base}
+			front={bulb}
+			holes={filament}
+			outline={
+				<>
+					<path d="M24 5A13 13 0 0 1 31.5 28.6V33H16.5V28.6A13 13 0 0 1 24 5Z" />
+					<path d="M18 39H30" />
+					<path d="M20 22L24 27L28 22" />
 				</>
 			}
 		/>
@@ -174,7 +192,7 @@ function MemoryIcon(props: TabIconProps) {
 	);
 }
 
-function ContactsIcon(props: TabIconProps) {
+function PeopleIcon(props: TabIconProps) {
 	const shoulders = <path d="M4 41A15 15 0 0 1 34 41Z" />;
 	return (
 		<TabGlyph
@@ -206,8 +224,9 @@ function ContactsIcon(props: TabIconProps) {
 
 /** One icon per tab, shared by the mobile dock and the desktop rail. */
 export const TAB_ICONS: Record<TabId, (props: TabIconProps) => ReactNode> = {
-	messages: MessagesIcon,
-	tasks: TasksIcon,
+	ai: AiIcon,
 	memory: MemoryIcon,
-	contacts: ContactsIcon,
+	ideas: IdeasIcon,
+	tasks: TasksIcon,
+	people: PeopleIcon,
 };

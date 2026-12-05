@@ -11,14 +11,14 @@ import {
 	useReviewMemoryOrganization,
 	useSendMessage,
 } from "@yonder/ui-data";
-import { MAIN_CONVERSATION, PageFrame } from "@yonder/ui-shell";
+import { PageFrame } from "@yonder/ui-shell";
 import { FolderTree, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { primaryConversation } from "../pages/conversation-presentation.tsx";
 import { type OrganizationSelection, ReceptionOrganizationTree } from "./reception-organization-tree.tsx";
 
-const MAIN_CHAT = `/messages/${MAIN_CONVERSATION}`;
+const MAIN_CHAT = "/ai";
 
 export function ReceptionOrganization({ onOpen }: { onOpen: (path: string) => void }) {
 	const { t } = useTranslation();

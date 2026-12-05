@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
@@ -60,20 +60,19 @@ function renderList(props: Partial<Parameters<typeof ContactsList>[0]> = {}) {
 	);
 }
 
-test("groups my bots, friends and group chats under their own headings", () => {
+test("groups friends and group chats under their own headings", () => {
 	renderList({ onOpenGroup: vi.fn() });
-	expect(screen.getByRole("heading", { name: "My bots" })).toBeInTheDocument();
+	expect(screen.queryByRole("heading", { name: "My bots" })).not.toBeInTheDocument();
 	expect(screen.getByRole("heading", { name: "Friends" })).toBeInTheDocument();
 	expect(screen.getByRole("heading", { name: "Group chats" })).toBeInTheDocument();
-	expect(screen.getByRole("button", { name: "Helper" })).toBeInTheDocument();
-	expect(screen.queryByText("@helper")).not.toBeInTheDocument();
 	expect(screen.getByText("Alice")).toBeInTheDocument();
 	expect(screen.getByText("@alice")).toBeInTheDocument();
 	expect(screen.getByText("Weekend plans")).toBeInTheDocument();
 });
 
-test("leaves out other people's bots, closed groups and direct chats", () => {
+test("leaves out every bot, closed groups and direct chats", () => {
 	renderList({ onOpenGroup: vi.fn() });
+	expect(screen.queryByText("Helper")).not.toBeInTheDocument();
 	expect(screen.queryByText("Stranger")).not.toBeInTheDocument();
 	expect(screen.queryByText("Private external note")).not.toBeInTheDocument();
 	expect(screen.queryByText("Old group")).not.toBeInTheDocument();
@@ -86,20 +85,8 @@ test("opens the selected profile and the selected group", () => {
 	renderList({ onOpen: open, onOpenGroup: openGroup });
 	fireEvent.click(screen.getByRole("button", { name: /Alice/ }));
 	expect(open).toHaveBeenCalledWith("alice");
-	fireEvent.click(screen.getByRole("button", { name: "Helper" }));
-	expect(open).toHaveBeenCalledWith("helper");
 	fireEvent.click(screen.getByRole("button", { name: /Weekend plans/ }));
 	expect(openGroup).toHaveBeenCalledWith("g1");
-});
-
-test("shows a private duty beside the right Bot even when two Bots have the same name", () => {
-	const open = vi.fn();
-	renderList({ onOpen: open });
-	const row = screen.getByRole("button", { name: /Helper.*Schedule meetings/ });
-	expect(within(row).getByTitle("Schedule meetings")).toBeVisible();
-	expect(within(screen.getByRole("button", { name: "Helper" })).queryByText("Schedule meetings")).toBeNull();
-	fireEvent.click(row);
-	expect(open).toHaveBeenCalledWith("scheduler");
 });
 
 test("shows no group section when the caller cannot open groups", () => {

@@ -1,14 +1,14 @@
 import type { Conversation } from "@yonder/protocol";
-import { MAIN_CONVERSATION } from "@yonder/ui-shell";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { draftKey, mayFillDraft, type PresetOutcome, registerPresetTarget, requestPreset } from "./draft-preset.ts";
 import type { useChatDraft } from "./use-chat-draft.ts";
+import { MAIN_BOT_PATH } from "./use-phone-tabs.ts";
 
 /**
- * Prefill the main Bot draft from another screen (2026-11-24: creation and editing are always
- * telling the Bot, never a form). A phone can preview it in place when the frame already holds the
- * main Bot draft. Otherwise open the main conversation directly.
+ * Prefill the AI draft from another screen (2026-11-24: creation and editing are always telling the
+ * Bot, never a form). A page with an AI composer takes it there: a phone previews it in the tall
+ * sheet, a computer fills the composer. A page without one opens the main conversation.
  */
 export function useTaskPreset({
 	person,
@@ -18,6 +18,8 @@ export function useTaskPreset({
 	open,
 	mobile = false,
 	path = "",
+	composerHere = false,
+	onAi = false,
 }: {
 	person: { id: string } | null | undefined;
 	primary: Conversation | undefined;
@@ -26,6 +28,10 @@ export function useTaskPreset({
 	open: (path: string) => void;
 	mobile?: boolean;
 	path?: string;
+	/** This page's dock shows the AI composer for `conversation`. */
+	composerHere?: boolean;
+	/** The AI page itself, where the composer needs no sheet. */
+	onAi?: boolean;
 }) {
 	const { t } = useTranslation();
 	const [pendingMainPreset, setPendingMainPreset] = useState<string | null>(null);
@@ -33,7 +39,7 @@ export function useTaskPreset({
 	const pendingDrawerPreset = useRef<string | null>(null);
 	const drawerSeed = useRef<{ revision: number; previous: string; conversationId: string } | null>(null);
 	const drawerOpen = mobile && drawerPath === path;
-	const mainPath = `/messages/${MAIN_CONVERSATION}`;
+	const mainPath = MAIN_BOT_PATH;
 	const conversationId = conversation?.id;
 	const applyPreset = useEffectEvent((phrase: string): PresetOutcome => {
 		if (!draft.loaded) return "not-ready";
@@ -81,7 +87,7 @@ export function useTaskPreset({
 		if (!pendingMainPreset || path !== mainPath || !person || !primary) return;
 		requestPreset(person.id, primary.id, pendingMainPreset);
 		setPendingMainPreset(null);
-	}, [pendingMainPreset, path, mainPath, person, primary]);
+	}, [pendingMainPreset, path, person, primary]);
 
 	function openMain(phrase?: string | null) {
 		if (phrase) {
@@ -98,12 +104,16 @@ export function useTaskPreset({
 	}
 
 	function openPreset(phrase: string) {
-		if (!(mobile && conversationId === primary?.id)) {
-			openMain(phrase);
-			return;
-		}
-		pendingDrawerPreset.current = phrase;
-		setDrawerPath(path);
+		if (!composerHere || !conversation) return openMain(phrase);
+		if (mobile && !onAi) {
+			pendingDrawerPreset.current = phrase;
+			setDrawerPath(path);
+		} else if (person) requestPreset(person.id, conversation.id, phrase);
+	}
+
+	/** The tall sheet over a phone page, opened after sending from its AI composer. */
+	function openSheet() {
+		if (mobile && !onAi) setDrawerPath(path);
 	}
 
 	return {
@@ -112,6 +122,7 @@ export function useTaskPreset({
 		addItem: () => openPreset(t("tasks.presetItem")),
 		addGoal: () => openPreset(t("tasks.presetGoal")),
 		drawerOpen,
+		openSheet,
 		closeDrawer: () => closeDrawer(),
 		expandDrawer,
 	};

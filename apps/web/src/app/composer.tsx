@@ -36,6 +36,8 @@ import { VisitRelay } from "./visit-relay.tsx";
  */
 export function Composer({
 	recipientName,
+	placeholder: customPlaceholder,
+	accent,
 	draft,
 	onDraftChange: setDraft,
 	onSend,
@@ -117,7 +119,9 @@ export function Composer({
 			onCompact?.();
 		},
 	});
-	const placeholder = recipientName ? t("chat.composerTo", { name: recipientName }) : t("chat.composerPlaceholder");
+	const placeholder =
+		customPlaceholder ??
+		(recipientName ? t("chat.composerTo", { name: recipientName }) : t("chat.composerPlaceholder"));
 	const hasContent = Boolean(draft.trim() || files.length);
 	const voiceSending = voiceSendingScope === scope;
 	const holdMode = mobilePicker && voiceScope === scope;
@@ -346,6 +350,14 @@ export function Composer({
 							camera={mobilePicker && !iosAttachments.iphone ? cameraPicker : undefined}
 							onFiles={filePicker.receive}
 						/>
+						{accent ? (
+							<span
+								aria-hidden="true"
+								className="grid shrink-0 place-items-center self-center text-[var(--color-accent)]"
+							>
+								{accent}
+							</span>
+						) : null}
 						<ComposerEditor
 							editor={editor}
 							text={draft}

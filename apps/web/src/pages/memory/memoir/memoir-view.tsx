@@ -1,6 +1,5 @@
 import { Button, IconButton, Menu } from "@yonder/ui-components";
 import { useBot, useConversations, useMe, useMemoryFileActions } from "@yonder/ui-data";
-import { MAIN_CONVERSATION } from "@yonder/ui-shell";
 import { MoreHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
@@ -173,7 +172,7 @@ function ThemeView({
 		const main = primaryConversation(conversations.data?.items, bot?.id);
 		if (!me || !main) return;
 		requestPreset(me.member.id, main.id, t("memory.memoirCorrection", { title: theme.title }));
-		navigate(`/messages/${MAIN_CONVERSATION}`);
+		navigate("/ai");
 	};
 	const hide = () => actions.move.mutate({ from: theme.path, to: `/archive${theme.path}` });
 	return (

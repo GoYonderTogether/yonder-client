@@ -18,7 +18,7 @@ export function TrayMainActions() {
 			if (!signedIn) return;
 		}
 		const path = `${location.pathname}${location.search}${location.hash}`;
-		const tabLocation = location.pathname.startsWith("/me") ? (location.state?.tabLocation ?? "/messages") : path;
+		const tabLocation = location.pathname.startsWith("/me") ? (location.state?.tabLocation ?? "/ai") : path;
 		void navigate(action === "settings" ? "/me" : "/me/about", { state: { tabLocation } });
 	});
 	useEffect(() => {

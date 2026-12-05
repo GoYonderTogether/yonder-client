@@ -28,13 +28,12 @@ test("entering me opens the left layer and Escape returns through its root", () 
 	const shell = (meOpen: boolean) => (
 		<AppShell
 			tab={{
-				current: "messages",
+				current: "people",
 				onSelect: vi.fn(),
-				labels: { messages: "Messages", tasks: "Tasks", memory: "Memory", contacts: "Contacts" },
+				labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks", people: "People" },
 				ariaLabel: "Tabs",
 			}}
 			renderAvatar={() => <span>avatar</span>}
-			personName="Name"
 			meLabel="Me"
 			settingsLabel="Settings"
 			onOpenMe={vi.fn()}
@@ -91,13 +90,12 @@ test("the detail instance and its focus survive a mobile-to-desktop resize", () 
 	render(
 		<AppShell
 			tab={{
-				current: "messages",
+				current: "people",
 				onSelect: vi.fn(),
-				labels: { messages: "Messages", tasks: "Tasks", memory: "Memory", contacts: "Contacts" },
+				labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks", people: "People" },
 				ariaLabel: "Tabs",
 			}}
 			renderAvatar={() => <span>avatar</span>}
-			personName="Name"
 			meLabel="Me"
 			settingsLabel="Settings"
 			onOpenMe={vi.fn()}
@@ -147,13 +145,12 @@ test("drag shields the right pane, collapses past 82%, and can restore without r
 	const { container } = render(
 		<AppShell
 			tab={{
-				current: "messages",
+				current: "people",
 				onSelect: vi.fn(),
-				labels: { messages: "Messages", tasks: "Tasks", memory: "Memory", contacts: "Contacts" },
+				labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks", people: "People" },
 				ariaLabel: "Tabs",
 			}}
 			renderAvatar={() => null}
-			personName="Name"
 			meLabel="Me"
 			settingsLabel="Settings"
 			onOpenMe={vi.fn()}
@@ -207,13 +204,12 @@ test("the floating status container is the one measured into --floating-status-h
 	vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 1280, height: 0 } as DOMRect);
 	const props = {
 		tab: {
-			current: "messages" as const,
+			current: "people" as const,
 			onSelect: vi.fn(),
-			labels: { messages: "Messages", tasks: "Tasks", memory: "Memory", contacts: "Contacts" },
+			labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks", people: "People" },
 			ariaLabel: "Tabs",
 		},
 		renderAvatar: () => null,
-		personName: "Name",
 		meLabel: "Me",
 		settingsLabel: "Settings",
 		onOpenMe: vi.fn(),
@@ -256,13 +252,12 @@ test("a departing Me child stops consuming Escape before its animation finishes"
 	const close = vi.fn();
 	const props = {
 		tab: {
-			current: "messages" as const,
+			current: "people" as const,
 			onSelect: vi.fn(),
-			labels: { messages: "Messages", tasks: "Tasks", memory: "Memory", contacts: "Contacts" },
+			labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks", people: "People" },
 			ariaLabel: "Tabs",
 		},
 		renderAvatar: () => null,
-		personName: "Name",
 		meLabel: "Me",
 		settingsLabel: "Settings",
 		onOpenMe: vi.fn(),
@@ -329,13 +324,12 @@ test.each([
 		<AppShell
 			desktop
 			tab={{
-				current: "messages",
+				current: "people",
 				onSelect: vi.fn(),
-				labels: { messages: "Messages", tasks: "Tasks", memory: "Memory", contacts: "Contacts" },
+				labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks", people: "People" },
 				ariaLabel: "Tabs",
 			}}
 			renderAvatar={() => null}
-			personName="Name"
 			meLabel="Me"
 			settingsLabel="Settings"
 			onOpenMe={vi.fn()}

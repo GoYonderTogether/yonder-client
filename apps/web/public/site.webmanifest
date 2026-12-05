@@ -2,7 +2,7 @@
 	"name": "Yonder",
 	"short_name": "Yonder",
 	"id": "/",
-	"start_url": "/messages/main",
+	"start_url": "/ai",
 	"scope": "/",
 	"display": "standalone",
 	"icons": [

@@ -7,7 +7,6 @@ import { Activity, Bell, ChevronRight, ListTodo } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
-import { GoalPanel } from "../goal-panel.tsx";
 import { SchedulePanel } from "../schedule-panel.tsx";
 import { ActivityList } from "./activity-list.tsx";
 import { pendingEntries, Reminders } from "./status-lists.tsx";
@@ -71,7 +70,7 @@ export function BotStatusPanel({
 				: plan.conversationId === conversation?.id || scopedGoals.some((goal) => goal.id === plan.goalId))
 		);
 	});
-	const pending = owner ? pendingEntries(scopedItems, scopedGoals, status.data?.pending ?? []) : [];
+	const pending = owner ? pendingEntries(scopedItems, status.data?.pending ?? []) : [];
 	const current = selected ?? (pending.length ? "pending" : "activity");
 	const jump = (conversationId: string, messageId: string) => {
 		if (conversationId === conversation?.id) {
@@ -163,14 +162,7 @@ export function BotStatusPanel({
 							onClick={() => {
 								if (entry.kind === "item") void navigate(`/tasks/${encodeURIComponent(entry.id)}`);
 								else if (entry.kind === "message") jump(entry.conversationId, entry.messageId);
-								else if (entry.kind === "visit")
-									void navigate(`/messages/bot-visits/${encodeURIComponent(entry.conversationId)}`);
-								else
-									side.push({
-										key: `status-goal:${entry.id}`,
-										title: entry.title,
-										content: <GoalPanel goalId={entry.id} />,
-									});
+								else void navigate(`/ai/visits/${encodeURIComponent(entry.conversationId)}`);
 							}}
 						/>
 					))}

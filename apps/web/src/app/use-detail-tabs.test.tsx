@@ -19,7 +19,7 @@ function Harness({ desktop }: { desktop: boolean }) {
 	const [recording, setRecording] = useState(false);
 	const tabs = useDetailTabs(desktop, owner, pathname, false, ["a", true]);
 	const guard = useModelDirtyGuard(desktop ? "wide" : "mobile", desktop, tabs);
-	useRecordingSidePage(tabs, recording && pathname === "/messages/a", recording);
+	useRecordingSidePage(tabs, recording && pathname === "/ai/a", recording);
 	return (
 		<>
 			<button type="button" onClick={() => tabs.open({ kind: "group", conversationId: "a" })}>
@@ -71,7 +71,7 @@ function Harness({ desktop }: { desktop: boolean }) {
 	);
 }
 
-function mount(path = "/messages/a", desktop = true) {
+function mount(path = "/ai/a", desktop = true) {
 	const router = createMemoryRouter([{ path: "*", element: <Harness desktop={desktop} /> }], {
 		initialEntries: [path],
 	});
@@ -94,10 +94,10 @@ test("desktop restores each chat, task and memory location independently", async
 	const { router, close } = mount();
 	click("Open group");
 	click("Collapse");
-	await act(() => router.navigate("/messages/b"));
+	await act(() => router.navigate("/ai/b"));
 	expect(active()).toHaveTextContent("closed collapsed");
 	click("Open member");
-	await act(() => router.navigate("/messages/main"));
+	await act(() => router.navigate("/ai"));
 	expect(active()).toHaveTextContent("group:a collapsed");
 	await act(() => router.navigate("/tasks/one"));
 	click("Open temporary page");
@@ -138,11 +138,11 @@ test("a finished recording is removed even if the owner stops while viewing anot
 	expect(active()).toHaveTextContent("recording:live open");
 	await act(() => router.navigate("/tasks/one"));
 	expect(active()).toHaveTextContent("closed collapsed");
-	await act(() => router.navigate("/messages/a"));
+	await act(() => router.navigate("/ai/a"));
 	expect(active()).toHaveTextContent("recording:live open");
 	await act(() => router.navigate("/memory/timeline"));
 	click("Toggle recording");
-	await act(() => router.navigate("/messages/a"));
+	await act(() => router.navigate("/ai/a"));
 	expect(active()).toHaveTextContent("closed collapsed");
 	close();
 });
@@ -151,27 +151,27 @@ test("leaving a dirty desktop sidebar prompts before switching, while phone navi
 	const desktop = mount();
 	click("Open group");
 	click("Make dirty");
-	await act(() => desktop.router.navigate("/messages/b"));
-	expect(desktop.router.state.location.pathname).toBe("/messages/a");
+	await act(() => desktop.router.navigate("/ai/b"));
+	expect(desktop.router.state.location.pathname).toBe("/ai/a");
 	click("app.cancel");
 	expect(active()).toHaveTextContent("group:a open");
-	await act(() => desktop.router.navigate("/messages/b"));
+	await act(() => desktop.router.navigate("/ai/b"));
 	click("app.discardChanges");
-	expect(desktop.router.state.location.pathname).toBe("/messages/b");
+	expect(desktop.router.state.location.pathname).toBe("/ai/b");
 	expect(active()).toHaveTextContent("closed collapsed");
 	desktop.close();
 
-	const phone = mount("/messages/a", false);
+	const phone = mount("/ai/a", false);
 	click("Open group");
 	expect(active()).toHaveTextContent("group:a open");
-	await act(() => phone.router.navigate("/messages/b"));
-	await act(() => phone.router.navigate("/messages/a"));
+	await act(() => phone.router.navigate("/ai/b"));
+	await act(() => phone.router.navigate("/ai/a"));
 	expect(active()).toHaveTextContent("closed collapsed");
 	phone.close();
 });
 
 test.each([true, false])("chat opens only one peer detail but retains nested Back (desktop=%s)", async (desktop) => {
-	const { close } = mount("/messages/a", desktop);
+	const { close } = mount("/ai/a", desktop);
 	click("Open group");
 	click("Open nested member");
 	expect(screen.getByLabelText("Current detail depth")).toHaveTextContent("2");

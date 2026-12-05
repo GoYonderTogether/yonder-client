@@ -10,7 +10,7 @@ export function NotFoundPage() {
 		<PageFrame title={null}>
 			<div className="flex flex-1 flex-col items-center justify-center gap-[var(--spacing-3)] text-center">
 				<h1 className="text-h2 text-[var(--color-text-primary)]">{t("notFound.title")}</h1>
-				<Button type="button" variant="primary" onClick={() => navigate("/messages")}>
+				<Button type="button" variant="primary" onClick={() => navigate("/ai")}>
 					{t("notFound.goHome")}
 				</Button>
 			</div>

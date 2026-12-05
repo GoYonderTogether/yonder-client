@@ -1,0 +1,32 @@
+import { BOT_VISITS_PATH } from "@yonder/ui-shell";
+import { BotSwitcher } from "../../pages/ai/bot-switcher.tsx";
+import { VisitsList } from "../../pages/ai/visits-list.tsx";
+import { ConversationPage } from "../../pages/messages-page.tsx";
+import { NotFoundPage } from "../../pages/not-found-page.tsx";
+import type { FrameScreenContext } from "./context.ts";
+
+/** 「AI」: the main Bot's conversation, another own Bot's, or the folder of strangers visiting. */
+export function AiContent(ctx: FrameScreenContext) {
+	const { conversation, visits, selection } = ctx;
+	if (visits.folder)
+		return <VisitsList current={null} onOpen={(id) => ctx.tabs.go(`${BOT_VISITS_PATH}/${encodeURIComponent(id)}`)} />;
+	const missing = ctx.conversationsLoaded && !conversation && (visits.route || Boolean(selection));
+	if (missing) return <NotFoundPage />;
+	return (
+		<ConversationPage
+			key={`${conversation?.id ?? ""}:${ctx.chatOpen}`}
+			conversationId={conversation?.id ?? null}
+			disconnected={ctx.disconnected}
+			mainBotHome={!visits.route}
+			contacts={ctx.contacts}
+			readActive={!ctx.meOpen && !ctx.sideCover && !ctx.preset.drawerOpen}
+			onOpenMeeting={(id) => ctx.navigation.open(`/tasks/${encodeURIComponent(id)}`)}
+			onOpenMember={ctx.onOpenMember}
+			botSettings={ctx.botSettings}
+			onMention={ctx.onMention}
+			leading={
+				ctx.desktop ? <BotSwitcher current={conversation} visitsOpen={visits.route} onOpen={ctx.tabs.go} /> : undefined
+			}
+		/>
+	);
+}

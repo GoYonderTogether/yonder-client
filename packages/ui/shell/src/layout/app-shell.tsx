@@ -1,26 +1,30 @@
-import { Button, cn, IconButton } from "@yonder/ui-components";
-import { ICON_SIZE } from "@yonder/ui-tokens";
-import { ChevronLeft, PanelLeft, PanelRight } from "lucide-react";
+import { cn, IconButton } from "@yonder/ui-components";
+import { ChevronLeft, PanelLeft } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { GesturePanel } from "../navigation/gesture-panel.tsx";
 import type { TabId } from "../navigation/routes.ts";
+import { MOBILE_TABS } from "../navigation/routes.ts";
 import { useSystemBack } from "../navigation/system-back.ts";
 import type { LayoutMode } from "../responsive/layout-mode.ts";
 import { LIST_PANE_COLLAPSE_AT, LIST_PANE_MIN } from "../responsive/layout-mode.ts";
 import { useKeyboardDismiss } from "../responsive/use-keyboard-dismiss.ts";
 import { useVisualViewport } from "../responsive/use-visual-viewport.ts";
+import { AccountAvatarButton } from "./account-avatar-button.tsx";
 import { FloatingLayerHost, FloatingLayerProvider, FloatingLayerSlot } from "./floating-layer.tsx";
 import { workspaceCardInset, workspaceCardSurface } from "./frames.tsx";
 import { MeLayers } from "./me-layers.tsx";
 import type { MobileDockProps } from "./mobile-dock.tsx";
 import { MobileDock } from "./mobile-dock.tsx";
 import { PaneSplitter } from "./pane-splitter.tsx";
+import { PhoneSidebar, PhoneSidebarButton } from "./phone-sidebar.tsx";
 import { Rail } from "./rail.tsx";
 import { ShellProvider } from "./shell-context.tsx";
 import type { SideStack } from "./side-layers.tsx";
 import { SideLayers } from "./side-layers.tsx";
+import { SideRevealButton } from "./side-reveal-button.tsx";
+import type { TabUnreadMap } from "./tab-unread.ts";
 import { useChromeSize } from "./use-chrome-size.ts";
 import { useDesktopMessageLayout } from "./use-desktop-message-layout.ts";
 import { DETAIL_MIN, DETAIL_WIDTH, fitPanes, usePaneLayout, WORKSPACE_MIN } from "./use-pane-layout.ts";
@@ -33,7 +37,13 @@ export interface ShellTab {
 	labels: Record<TabId, string>;
 	ariaLabel: string;
 	mobileBot?: MobileDockProps["botTab"];
-	messagesUnread?: MobileDockProps["messagesUnread"];
+	unread?: TabUnreadMap;
+}
+
+export interface PhoneSidebarSlot {
+	label: string;
+	/** Rendered inside the sidebar; `close` dismisses it after a destination was chosen. */
+	content: (close: () => void) => ReactNode;
 }
 
 export interface MeStack {
@@ -46,7 +56,6 @@ export interface MeStack {
 export interface AppShellProps {
 	tab: ShellTab;
 	renderAvatar: (size: 24 | 28 | 32) => ReactNode;
-	personName: string;
 	meLabel: string;
 	settingsLabel: string;
 	updateAction?: ReactNode;
@@ -54,6 +63,8 @@ export interface AppShellProps {
 	onOpenMe: () => void;
 	meOpen: boolean;
 	me?: MeStack | undefined;
+	/** The phone tab roots open this from their top-left button; without it they show the account avatar. */
+	sidebar?: PhoneSidebarSlot | undefined;
 	/** The right-hand side panel; the frame's top layer while it has a page. */
 	side?: SideStack | undefined;
 	desktop?: boolean;
@@ -92,7 +103,6 @@ export function AppShell(props: AppShellProps) {
 function AppShellBody({
 	tab,
 	renderAvatar,
-	personName,
 	meLabel,
 	settingsLabel,
 	updateAction,
@@ -100,6 +110,7 @@ function AppShellBody({
 	onOpenMe,
 	meOpen,
 	me,
+	sidebar,
 	side,
 	desktop = false,
 	onBack,
@@ -124,12 +135,15 @@ function AppShellBody({
 	const { windowMode, mode, singleChat, setFoldedMessages } = useDesktopMessageLayout(
 		container,
 		desktop,
-		tab.current === "messages" && !meOpen,
+		tab.current === "people" && !meOpen,
 	);
 	const scrollPositions = useRef<Record<string, number>>({});
 	const wide = mode === "wide";
 	const phone = mode === "mobile";
 	const mainBotOpen = phone && Boolean(tab.mobileBot?.active);
+	const [sidebarOpen, setSidebarOpen] = useState(false);
+	// Tasks have no dock tab on a phone: they are a page pushed from the sidebar, so Back leaves them.
+	const dockTab = (MOBILE_TABS as readonly TabId[]).includes(tab.current);
 	const [dockHeight, setDockHeight] = useState(0);
 	const nativeComposer = useChromeSize("--native-dock-height", !phone && Boolean(composer), setDockHeight);
 	const covering = !wide && detailOpen;
@@ -159,7 +173,7 @@ function AppShellBody({
 	const statusInHeader = wide && !fillWorkspace && statusWidth >= FLOATING_STATUS_HEADER_MIN;
 	const floatingLayer = useChromeSize("--floating-status-height", !statusInHeader, undefined, true);
 	const desktopSettingsOpen = desktop && meOpen && Boolean(me);
-	const keepChatRail = sideCover && titlebarInset && tab.current === "messages";
+	const keepChatRail = sideCover && titlebarInset && (tab.current === "ai" || tab.current === "people");
 	const railBlocked = desktopSettingsOpen || (sideCover && !keepChatRail);
 	const panesClass = cn("flex min-h-0 min-w-0 flex-1", (fillWorkspace || keepChatRail) && "relative");
 	const overDock = !meOpen && !sideCover && (phone || (!!composer && (wide ? !listCollapsed : detailOpen || !list)));
@@ -189,26 +203,7 @@ function AppShellBody({
 	);
 	const toggleMe = meOpen && me ? me.onClose : onOpenMe;
 	const revealSide =
-		desktop && side && !sideOpen && side.active ? (
-			<Button
-				data-detail-reveal=""
-				aria-label={side.labels.expand}
-				title={side.labels.expand}
-				aria-expanded={false}
-				size="sm"
-				variant="secondary"
-				className="ms-[var(--spacing-2)] px-[var(--spacing-2)]"
-				onClick={() => {
-					if (side.active) side.onActivate(side.active);
-					requestAnimationFrame(() =>
-						container.current?.querySelector<HTMLButtonElement>('[data-detail-pane] [aria-selected="true"]')?.focus(),
-					);
-				}}
-			>
-				<PanelRight size={ICON_SIZE.sm} aria-hidden="true" />
-				{side.tabs.length > 1 ? <span className="text-micro font-medium tabular-nums">{side.tabs.length}</span> : null}
-			</Button>
-		) : null;
+		desktop && side && !sideOpen && side.active ? <SideRevealButton side={side} container={container} /> : null;
 	const revealOnList = Boolean(list && (listCollapsed || (!wide && !detailOpen) || !content));
 	const showListButton =
 		foldedList && list ? (
@@ -228,24 +223,15 @@ function AppShellBody({
 				<PanelLeft size={20} aria-hidden="true" />
 			</IconButton>
 		) : null;
-	/** Every phone tab root, the main Bot included, opens 「我」 from the same top-left avatar. */
-	const avatar = (withName: boolean) => (
-		<button
-			type="button"
-			data-account-avatar
-			aria-label={meLabel}
-			aria-expanded={withName ? undefined : meOpen}
-			onClick={toggleMe}
-			className="flex min-h-11 min-w-11 items-center gap-[var(--spacing-2)] rounded-[var(--radius-sm)] text-[var(--color-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
-		>
-			<span className="shrink-0">{renderAvatar(28)}</span>
-			{withName ? <span className="truncate text-body font-semibold">{personName}</span> : null}
-		</button>
+	const sidebarButton = sidebar ? (
+		<PhoneSidebarButton label={sidebar.label} expanded={sidebarOpen} onOpen={() => setSidebarOpen(true)} />
+	) : (
+		<AccountAvatarButton label={meLabel} expanded={meOpen} onOpen={toggleMe} avatar={renderAvatar(28)} />
 	);
 	const listChrome = {
 		mode,
 		desktop,
-		left: phone ? avatar(tab.current === "messages") : null,
+		left: phone ? (dockTab ? sidebarButton : backButton) : null,
 		detailAction: !meOpen && revealOnList ? revealSide : null,
 		meOpen: false,
 		scroll: { key: tab.current, positions: scrollPositions },
@@ -253,7 +239,7 @@ function AppShellBody({
 	const contentChrome = {
 		mode,
 		desktop,
-		left: mainBotOpen ? avatar(false) : !wide || showContentBack ? backButton : showListButton,
+		left: mainBotOpen ? sidebarButton : !wide || showContentBack ? backButton : showListButton,
 		detailAction: !meOpen && !revealOnList ? revealSide : null,
 		meOpen: false,
 	};
@@ -279,7 +265,7 @@ function AppShellBody({
 							onSelect={tab.onSelect}
 							labels={tab.labels}
 							ariaLabel={tab.ariaLabel}
-							messagesUnread={tab.messagesUnread}
+							unread={tab.unread}
 							renderAvatar={renderAvatar}
 							onOpenMe={(event) => {
 								if (desktop) meTrigger.current = event.currentTarget;
@@ -315,7 +301,7 @@ function AppShellBody({
 										width={listWidth}
 										min={LIST_PANE_MIN}
 										collapse={
-											desktop && tab.current === "messages"
+											desktop && tab.current === "people"
 												? {
 														at: LIST_PANE_COLLAPSE_AT,
 														run: () => {
@@ -378,7 +364,7 @@ function AppShellBody({
 										labels={tab.labels}
 										ariaLabel={tab.ariaLabel}
 										botTab={tab.mobileBot}
-										messagesUnread={tab.messagesUnread}
+										unread={tab.unread}
 									/>
 								) : null}
 							</main>
@@ -458,15 +444,15 @@ function AppShellBody({
 					<MobileDock
 						root
 						inert={sideCover}
-						composer={mainBotOpen ? composer : null}
+						composer={composer}
 						onHeightChange={setDockHeight}
-						showTabs={!sideCover && !keyboard && !composerAttachmentOpen}
+						showTabs={dockTab && !sideCover && !keyboard && !composerAttachmentOpen}
 						current={tab.current}
 						onSelect={tab.onSelect}
 						labels={tab.labels}
 						ariaLabel={tab.ariaLabel}
 						botTab={tab.mobileBot}
-						messagesUnread={tab.messagesUnread}
+						unread={tab.unread}
 					/>
 				) : null}
 				<AnimatePresence>
@@ -489,6 +475,14 @@ function AppShellBody({
 					) : null}
 				</AnimatePresence>
 			</div>
+			{phone && sidebar && !meOpen ? (
+				<PhoneSidebar
+					open={sidebarOpen}
+					onOpenChange={setSidebarOpen}
+					label={sidebar.label}
+					content={sidebar.content(() => setSidebarOpen(false))}
+				/>
+			) : null}
 			{workViews ? (
 				<WorkViewsHost phone={phone} blocked={meOpen || sideCover || pane.dragging || sideDragging}>
 					{workViews}

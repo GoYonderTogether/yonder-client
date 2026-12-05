@@ -6,10 +6,11 @@ import type { ReactNode } from "react";
 
 export function frameTabLabels(t: TFunction): Record<TabId, string> {
 	return {
-		messages: t("nav.messages"),
-		tasks: t("nav.tasks"),
+		ai: t("nav.ai"),
 		memory: t("nav.memory"),
-		contacts: t("chatActions.contacts"),
+		ideas: t("nav.ideas"),
+		tasks: t("nav.tasks"),
+		people: t("nav.people"),
 	};
 }
 

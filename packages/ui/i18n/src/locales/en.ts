@@ -18,6 +18,7 @@ import { messageActionsEn } from "./message-actions.ts";
 import { messagesEn } from "./messages.ts";
 import { modelMessagesEn } from "./models-en.ts";
 import { notificationsEn } from "./notifications.ts";
+import { pagesEn } from "./pages-en.ts";
 import { photoArchiveEn } from "./photo-archive-en.ts";
 import { pricingMessagesEn } from "./pricing-en.ts";
 import { questionCardsEn } from "./question-cards.ts";
@@ -47,6 +48,7 @@ export const en = {
 	setup: setupMessagesEn,
 	skills: skillMessagesEn,
 	visits: visitsMessagesEn,
+	...pagesEn,
 	tray: trayEn,
 	app: {
 		name: "Yonder",
@@ -80,6 +82,9 @@ export const en = {
 		...detailPaneEn,
 		chat: "Chat",
 		mainBot: "Main Bot",
+		ai: "AI",
+		ideas: "Ideas",
+		people: "People",
 		messages: "Messages",
 		tasks: "Tasks",
 		memory: "Memory",
@@ -288,6 +293,8 @@ export const en = {
 		emptyTitle: "No messages yet",
 		composerPlaceholder: "Message your Bot",
 		composerTo: "Message {{name}}",
+		composerAi: "Message {{name}}…",
+		composerPerson: "Message",
 		attach: "Attach",
 		disabledSend: "Send",
 		stopSend: "Cancel sending",

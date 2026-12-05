@@ -1,7 +1,7 @@
-import { BotName, MemberRow } from "@yonder/feature-members";
+import { MemberRow } from "@yonder/feature-members";
 import { Button, ContactsGlyph, EmptyState, ListGroup, Segmented } from "@yonder/ui-components";
 import { useContacts, useConversations, usePerson } from "@yonder/ui-data";
-import { ListFrame, PageFrame, useOptionalSidePanel, useShellChrome } from "@yonder/ui-shell";
+import { PageFrame, useOptionalSidePanel, useShellChrome } from "@yonder/ui-shell";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -31,8 +31,8 @@ export function ContactsList({ onOpen, overlay, onOpenGroup, inline = false }: C
 	const openMember = useOptionalSidePanel()?.openMember;
 	const sections = splitContacts(contacts.data?.items, conversations.data?.items, personId);
 	const groups = onOpenGroup ? sections.groups : [];
-	/** Bots then friends: the order their buttons appear in the DOM, so a saved row maps to an index. */
-	const people = contacts.data ? [...sections.bots, ...sections.friends] : undefined;
+	/** The order the rows appear in the DOM, so a saved row maps to an index. Own Bots live on the AI page. */
+	const people = contacts.data ? sections.friends : undefined;
 	const rows = useRef<HTMLDivElement>(null);
 	const position = overlay?.position;
 	useLayoutEffect(() => {
@@ -58,41 +58,30 @@ export function ContactsList({ onOpen, overlay, onOpenGroup, inline = false }: C
 				</Button>
 			) : null}
 			<div ref={rows} className="flex flex-col">
-				{[
-					{ key: "bots", title: t("chatActions.contactsBots"), items: sections.bots },
-					{ key: "friends", title: t("chatActions.contactsFriends"), items: sections.friends },
-				]
-					.filter((section) => section.items.length > 0)
-					.map((section) => (
-						<ListGroup key={section.key} title={section.title}>
-							{section.items.map((member) => (
-								<MemberRow
-									key={member.id}
-									member={member}
-									name={
-										member.kind === "bot" && member.botRoleLabel?.trim() ? (
-											<BotName name={member.displayName} ownedBot={member} compact="list" />
-										) : undefined
-									}
-									subtitle={member.kind === "bot" ? null : undefined}
-									onOpen={() => {
-										if (!openMember || inline) return onOpen(member.handle);
-										const scrollTop = rows.current?.closest<HTMLElement>("[data-overlay-body]")?.scrollTop ?? 0;
-										openMember(
-											member.handle,
-											member.displayName,
-											overlay &&
-												(() => {
-													overlay.position.current = { handle: member.handle, scrollTop };
-													overlay.reopen();
-												}),
-										);
-										overlay?.close();
-									}}
-								/>
-							))}
-						</ListGroup>
-					))}
+				{sections.friends.length > 0 ? (
+					<ListGroup title={t("chatActions.contactsFriends")}>
+						{sections.friends.map((member) => (
+							<MemberRow
+								key={member.id}
+								member={member}
+								onOpen={() => {
+									if (!openMember || inline) return onOpen(member.handle);
+									const scrollTop = rows.current?.closest<HTMLElement>("[data-overlay-body]")?.scrollTop ?? 0;
+									openMember(
+										member.handle,
+										member.displayName,
+										overlay &&
+											(() => {
+												overlay.position.current = { handle: member.handle, scrollTop };
+												overlay.reopen();
+											}),
+									);
+									overlay?.close();
+								}}
+							/>
+						))}
+					</ListGroup>
+				) : null}
 			</div>
 			{onOpenGroup ? <GroupRows groups={groups} personId={personId} onOpen={onOpenGroup} /> : null}
 			{!contacts.isError && people?.length === 0 && groups.length === 0 ? (
@@ -125,7 +114,8 @@ function ContactsViewSwitch({ showRequests, onChange }: ContactsViewProps) {
 	);
 }
 
-export function ContactsPageList({
+/** The contacts segment of 「人」: friends and groups, with the friend requests one switch away. */
+export function ContactsBody({
 	onOpen,
 	onOpenGroup,
 	onSelectRequest,
@@ -138,13 +128,12 @@ export function ContactsPageList({
 	onSelectRequest: (id: string) => void;
 	selectedRequest: string | null;
 }) {
-	const { t } = useTranslation();
 	const { mode } = useShellChrome();
 	return (
-		<ListFrame
-			title={t("chatActions.contacts")}
-			center={<ContactsViewSwitch showRequests={showRequests} onChange={onChange} />}
-		>
+		<>
+			<div className="flex justify-center px-[var(--spacing-3)] pb-[var(--spacing-2)]">
+				<ContactsViewSwitch showRequests={showRequests} onChange={onChange} />
+			</div>
 			<div className="px-[var(--spacing-2)]">
 				{showRequests ? (
 					<FriendRequestRows selected={selectedRequest} onSelect={onSelectRequest} showEmpty={mode !== "wide"} />
@@ -152,7 +141,7 @@ export function ContactsPageList({
 					<ContactsList inline onOpen={onOpen} onOpenGroup={onOpenGroup} />
 				)}
 			</div>
-		</ListFrame>
+		</>
 	);
 }
 

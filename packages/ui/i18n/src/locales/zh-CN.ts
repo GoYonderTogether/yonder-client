@@ -19,6 +19,7 @@ import { messageActionsZhCN } from "./message-actions.ts";
 import { messagesZhCN } from "./messages.ts";
 import { modelMessagesZhCN } from "./models-zh-CN.ts";
 import { notificationsZhCN } from "./notifications.ts";
+import { pagesZhCN } from "./pages-zh-CN.ts";
 import { photoArchiveZhCN } from "./photo-archive-zh-CN.ts";
 import { pricingMessagesZhCN } from "./pricing-zh-CN.ts";
 import { questionCardsZhCN } from "./question-cards.ts";
@@ -49,6 +50,7 @@ export const zhCN: Messages = {
 	setup: setupMessagesZhCN,
 	skills: skillMessagesZhCN,
 	visits: visitsMessagesZhCN,
+	...pagesZhCN,
 	tray: trayZhCN,
 	app: {
 		name: "Yonder",
@@ -85,6 +87,9 @@ export const zhCN: Messages = {
 		...detailPaneZhCN,
 		chat: "对话",
 		mainBot: "主 Bot",
+		ai: "AI",
+		ideas: "灵感",
+		people: "人",
 		messages: "消息",
 		tasks: "任务",
 		memory: "记忆",
@@ -293,6 +298,8 @@ export const zhCN: Messages = {
 		emptyTitle: "还没有消息",
 		composerPlaceholder: "对 Bot 说点什么",
 		composerTo: "对 {{name}} 说点什么",
+		composerAi: "和 {{name}} 说…",
+		composerPerson: "发消息",
 		attach: "添加附件",
 		disabledSend: "发送",
 		stopSend: "取消发送",

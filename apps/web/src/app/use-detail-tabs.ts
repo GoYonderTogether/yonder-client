@@ -40,7 +40,11 @@ function focusSelectedTab() {
 
 // Recording and live runner-browser sessions are independent work, not chat details.
 function independentWorkspace(entry: SideEntry | undefined) {
-	return entry?.kind === "recording" || (entry?.kind === "page" && entry.page.key.startsWith("task-browser:"));
+	return (
+		entry?.kind === "recording" ||
+		entry?.kind === "ai" ||
+		(entry?.kind === "page" && entry.page.key.startsWith("task-browser:"))
+	);
 }
 
 function keepChatDetail(state: State): State {
@@ -55,7 +59,7 @@ export function useDetailTabs(
 	path: string,
 	settings: boolean,
 	[primary, wide]: readonly [string | undefined, boolean],
-	replaceChatPeers = locate(path.split(/[?#]/, 1)[0] ?? "")?.tab === "messages",
+	replaceChatPeers = locate(path.split(/[?#]/, 1)[0] ?? "")?.tab === "ai",
 ) {
 	const { storage } = useData();
 	const navigate = useNavigate();

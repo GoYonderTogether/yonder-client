@@ -22,13 +22,12 @@ function shell(width: number, side: SideStack | undefined, onBack = vi.fn(), des
 	return (
 		<AppShell
 			tab={{
-				current: "messages",
+				current: "people",
 				onSelect: vi.fn(),
-				labels: { messages: "Messages", tasks: "Tasks", memory: "Memory", contacts: "Contacts" },
+				labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks", people: "People" },
 				ariaLabel: "Tabs",
 			}}
 			renderAvatar={() => <span>avatar</span>}
-			personName="Name"
 			meLabel="Me"
 			settingsLabel="Settings"
 			onOpenMe={vi.fn()}

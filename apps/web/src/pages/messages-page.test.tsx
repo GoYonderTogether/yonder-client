@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { Conversation } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import type { ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
+
+afterEach(cleanup);
 
 const data = vi.hoisted(() => ({
 	items: [] as Conversation[],
@@ -24,9 +26,10 @@ vi.mock("@yonder/ui-data", async (original) => ({
 	useBot: () => ({ id: "ownbot", displayName: "My BOT" }),
 	usePerson: () => ({ id: "host", displayName: "Owner" }),
 	useConversations: () => ({ data: { items: data.items } }),
+	useContacts: () => ({ data: { items: [] } }),
 	useConversationListActions: () => ({
 		pin: { mutate: data.pin },
-		remove: { mutate: data.remove, reset: vi.fn() },
+		remove: { mutate: data.remove, mutateAsync: data.remove, reset: vi.fn() },
 		markRead: { mutate: data.markRead, isPending: false, isError: false },
 		markUnread: { mutate: data.markUnread, isPending: false, isError: false },
 	}),
@@ -48,7 +51,8 @@ vi.mock("../pages/chat-actions/index.tsx", () => ({ ChatActions: () => null }));
 vi.mock("./conversation-messages.tsx", () => ({ ConversationMessages: () => null }));
 vi.mock("./use-message-scroll.ts", () => ({ useMessageScroll: () => ({ bottom: undefined, showLatest: false }) }));
 
-import { MessagesList } from "./messages-page.tsx";
+import { VisitsList } from "./ai/visits-list.tsx";
+import { PeopleList } from "./people/people-list.tsx";
 
 const visitor = {
 	memberId: "visitor",
@@ -76,21 +80,30 @@ const visitRow = (state: "pending" | "open"): Conversation => ({
 	pinned: false,
 	version: 1,
 });
-const localised = (child: ReactNode) => <I18nextProvider i18n={createI18n("en")}>{child}</I18nextProvider>;
-
-test("the Messages list opens the visits page without displaying any of its rows", () => {
-	data.items = [visitRow("pending")];
-	const onOpenVisits = vi.fn();
-	render(localised(<MessagesList current={null} onOpen={vi.fn()} onOpenVisits={onOpenVisits} />));
-	const folder = screen.getByRole("button", { name: /Bot visits/ });
-	fireEvent.click(folder);
-	expect(onOpenVisits).toHaveBeenCalledOnce();
-	expect(screen.queryByRole("button", { name: /Stranger/ })).not.toBeInTheDocument();
+const personChat = (id: string, title: string, extra: Partial<Conversation> = {}): Conversation => ({
+	...visitRow("open"),
+	id,
+	title,
+	members: [host, visitor],
+	visit: null,
+	...extra,
 });
+const people = (onOpen = vi.fn()) => (
+	<PeopleList
+		segment="chats"
+		onSegmentChange={vi.fn()}
+		current={null}
+		acceptImageDrop={false}
+		onOpen={onOpen}
+		onCreated={vi.fn()}
+		contacts={null}
+	/>
+);
+const localised = (child: ReactNode) => <I18nextProvider i18n={createI18n("en")}>{child}</I18nextProvider>;
 
 test("the visits page names the visitor and Bot and marks requests waiting on the owner", () => {
 	data.items = [visitRow("pending")];
-	render(localised(<MessagesList incoming current={null} onOpen={vi.fn()} />));
+	render(localised(<VisitsList current={null} onOpen={vi.fn()} />));
 	const row = screen.getByRole("button", { name: /Stranger/ });
 	expect(row).toHaveTextContent("Waiting for you");
 	expect(row).toHaveTextContent("Visited your Someone's BOT");
@@ -98,17 +111,17 @@ test("the visits page names the visitor and Bot and marks requests waiting on th
 
 test("a visit the owner already decided carries no marker", () => {
 	data.items = [visitRow("open")];
-	render(localised(<MessagesList incoming current={null} onOpen={vi.fn()} />));
+	render(localised(<VisitsList current={null} onOpen={vi.fn()} />));
 	expect(screen.getByRole("button", { name: /Stranger/ })).not.toHaveTextContent("Waiting for you");
 });
 
-test("row actions unpin and require confirmation before deleting from Messages", () => {
+test("row actions unpin and require confirmation before deleting from the visits page", () => {
 	data.items = [
 		{ ...visitRow("open"), pinned: true },
 		{ ...visitRow("open"), id: "hidden", title: "Hidden conversation", hiddenFromMessages: true },
 	];
 	const onOpen = vi.fn();
-	render(localised(<MessagesList incoming current={null} onOpen={onOpen} />));
+	render(localised(<VisitsList current={null} onOpen={onOpen} />));
 	expect(screen.queryByText("Hidden conversation")).toBeNull();
 	const row = screen.getByRole("button", { name: /Stranger/ });
 	fireEvent.contextMenu(row);
@@ -120,38 +133,29 @@ test("row actions unpin and require confirmation before deleting from Messages",
 	expect(dialog.getByText(/Your chat history stays/)).toBeInTheDocument();
 	expect(data.remove).not.toHaveBeenCalled();
 	fireEvent.click(dialog.getByRole("button", { name: "Delete conversation" }));
-	expect(data.remove).toHaveBeenCalledWith("visit-conversation", { onSuccess: expect.any(Function) });
+	expect(data.remove).toHaveBeenCalledWith("visit-conversation");
 	expect(onOpen).not.toHaveBeenCalled();
 });
 
-test("mobile Messages omits only the primary Bot row; desktop retains it", () => {
+test("People lists other people's chats and leaves the owner's own Bot chats to the AI page", () => {
 	data.items = [
 		{ ...visitRow("open"), id: "primary", title: "Primary Bot", isPrimary: true, visit: null },
-		{ ...visitRow("open"), id: "other", title: "Other Bot", isPrimary: false, visit: null },
+		personChat("friend", "Friend chat"),
 	];
-	data.mode = "mobile";
-	const props = { current: null, onOpen: vi.fn() };
-	const view = render(localised(<MessagesList {...props} />));
+	render(localised(people()));
 	expect(screen.queryByRole("button", { name: /Primary Bot/u })).not.toBeInTheDocument();
-	expect(screen.getByRole("button", { name: /Other Bot/u })).toBeInTheDocument();
-	data.mode = "desktop";
-	view.rerender(localised(<MessagesList {...props} />));
-	expect(screen.getByRole("button", { name: /Primary Bot/u })).toBeInTheDocument();
+	expect(screen.getByRole("button", { name: /Friend chat/u })).toBeInTheDocument();
 });
 
 test("the row menu marks an unread chat read and a read chat unread; a muted chat shows a dot, not a number", () => {
 	data.items = [
-		{ ...visitRow("open"), id: "unread", title: "Unread chat", visit: null, unreadCount: 3 },
-		{
-			...visitRow("open"),
-			id: "read",
-			title: "Read chat",
-			visit: null,
+		personChat("unread", "Unread chat", { unreadCount: 3 }),
+		personChat("read", "Read chat", {
 			lastMessage: { body: "hi", senderKind: "person", createdAt: "2026-11-29T01:00:00.000Z" },
-		},
-		{ ...visitRow("open"), id: "quiet", title: "Quiet chat", visit: null, unreadCount: 5, muted: true },
+		}),
+		personChat("quiet", "Quiet chat", { unreadCount: 5, muted: true }),
 	];
-	render(localised(<MessagesList current={null} onOpen={vi.fn()} />));
+	render(localised(people()));
 	fireEvent.contextMenu(screen.getByRole("button", { name: /Unread chat/ }));
 	expect(screen.queryByRole("menuitem", { name: "Mark as unread" })).not.toBeInTheDocument();
 	fireEvent.click(screen.getByRole("menuitem", { name: "Mark as read" }));
@@ -167,10 +171,7 @@ test("the row menu marks an unread chat read and a read chat unread; a muted cha
 
 test("an unread mention marks the row, muted or not, and stops once nothing is unread", () => {
 	const chat = (id: string, extra: Partial<Conversation>): Conversation => ({
-		...visitRow("open"),
-		id,
-		title: id,
-		visit: null,
+		...personChat(id, id),
 		lastMessage: { body: "ping", senderKind: "person", createdAt: "2026-11-29T01:00:00.000Z" },
 		...extra,
 	});
@@ -180,7 +181,7 @@ test("an unread mention marks the row, muted or not, and stops once nothing is u
 		chat("Plain", { unreadCount: 2 }),
 		chat("Stale", { unreadCount: 0, unreadMention: true }),
 	];
-	render(localised(<MessagesList current={null} onOpen={vi.fn()} />));
+	render(localised(people()));
 	for (const name of ["Loud", "Quiet"])
 		expect(screen.getByRole("button", { name: new RegExp(name) })).toHaveTextContent("[Mentioned you]");
 	for (const name of ["Plain", "Stale"])

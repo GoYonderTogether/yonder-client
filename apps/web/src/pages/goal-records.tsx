@@ -20,8 +20,8 @@ const LIVE = new Set<Goal["state"]>(["active", "paused"]);
  * then recurring plans that belong to no goal, then finished goals folded away. A row says where the
  * thing stands in one line; everything else opens in the side panel.
  *
- * Meta Muse is the reference (2026-11-24): the only words a row adds are 「待确认」 for a goal the
- * Bot proposed and 「已暂停」 for one it stopped; the owner has no control either way.
+ * Meta Muse is the reference (2026-11-24): the only word a row adds is 「已暂停」 for a goal the
+ * Bot stopped; the owner has no control either way. A goal the Bot only proposed lives on 「灵感」.
  */
 export function GoalsTab() {
 	const { t } = useTranslation();
@@ -149,7 +149,7 @@ function GoalRow({
 	} else {
 		subtitle = goal.outcome;
 	}
-	const state = trailing && (goal.state === "proposed" || goal.state === "paused") ? goal.state : null;
+	const state = trailing && goal.state === "paused" ? goal.state : null;
 	return (
 		<ListRow
 			title={goal.title}

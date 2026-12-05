@@ -1,4 +1,4 @@
-import type { BotStatusEntry, Goal, ItemSummary, Schedule } from "@yonder/protocol";
+import type { BotStatusEntry, ItemSummary, Schedule } from "@yonder/protocol";
 import { ListGroup, ListRow } from "@yonder/ui-components";
 import { useScheduleActions } from "@yonder/ui-data";
 import { ConfirmDialog } from "@yonder/ui-shell";
@@ -11,12 +11,12 @@ import { itemFailure, localDay } from "../items-format.ts";
 import { formatInstant } from "../schedule-format.ts";
 
 type Pending = { id: string; title: string; at: string; label?: string; expiresAt?: string | undefined } & (
-	| { kind: "item" | "goal" }
+	| { kind: "item" }
 	| { kind: "message"; conversationId: string; messageId: string }
 	| { kind: "visit"; conversationId: string }
 );
 
-export function pendingEntries(items: ItemSummary[], goals: Goal[], entries: BotStatusEntry[]): Pending[] {
+export function pendingEntries(items: ItemSummary[], entries: BotStatusEntry[]): Pending[] {
 	const pending: Pending[] = [
 		...items
 			.filter((item) => item.state === "waiting_user" && item.source !== "visit")
@@ -25,14 +25,6 @@ export function pendingEntries(items: ItemSummary[], goals: Goal[], entries: Bot
 				id: item.id,
 				title: item.title,
 				at: item.startedAt,
-			})),
-		...goals
-			.filter((goal) => goal.state === "proposed" && !goal.system)
-			.map((goal) => ({
-				kind: "goal" as const,
-				id: goal.id,
-				title: goal.title,
-				at: goal.changedAt,
 			})),
 	];
 	for (const entry of entries) {

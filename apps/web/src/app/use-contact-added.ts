@@ -9,7 +9,7 @@ export function useContactAdded(navigation: ReturnType<typeof usePageNavigation>
 	const contactAdded = useEffectEvent((id: string) => {
 		void queryClient.invalidateQueries({ queryKey: keys.conversations.list() });
 		void queryClient.invalidateQueries({ queryKey: keys.contacts() });
-		navigation.open(`/messages/${encodeURIComponent(id)}`);
+		navigation.open(`/people/${encodeURIComponent(id)}`);
 	});
 	useEffect(() => {
 		let disposed = false;

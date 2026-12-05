@@ -1,13 +1,17 @@
 import type { Member, SkillSummary } from "@yonder/protocol";
+import { ICON_SIZE } from "@yonder/ui-tokens";
+import { Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { completionItems } from "./completion/items.ts";
 import { Composer } from "./composer.tsx";
 import type { ComposerProps } from "./composer-props.ts";
 import { ComposerStatus } from "./composer-status.tsx";
 import type { useFrameChat } from "./use-frame-chat.ts";
-import { MAIN_BOT_PATH } from "./use-phone-tabs.ts";
 
 type FrameChat = ReturnType<typeof useFrameChat>;
+
+/** Whose composer this is: the AI's (accent icon), a person's chat, or an item's own conversation. */
+export type ComposerKind = "ai" | "person" | "item";
 
 /**
  * The composer element. Its twenty props each come from a different hook; gathering them here keeps
@@ -22,20 +26,17 @@ export function FrameComposer({
 	recipientName,
 	mobilePicker,
 	onAttachmentPanelChange,
-	drawerOpen,
 	onMeeting,
 	disconnected,
 	sendOnEnter,
 	skills,
 	contacts,
 	bot,
-	tab,
+	kind,
 	personId,
 	taskSelection,
-	conversation,
-	selection,
 	api,
-	onNavigate,
+	onAfterSend,
 }: {
 	draft: FrameChat["draft"];
 	chat: FrameChat;
@@ -45,20 +46,18 @@ export function FrameComposer({
 	recipientName: string | null;
 	mobilePicker: boolean;
 	onAttachmentPanelChange: ((open: boolean) => void) | undefined;
-	drawerOpen: boolean;
 	onMeeting: (() => void) | undefined;
 	disconnected: boolean;
 	sendOnEnter: boolean;
 	skills: readonly SkillSummary[] | undefined;
 	contacts: readonly Member[] | undefined;
 	bot: Member | undefined;
-	tab: string;
+	kind: ComposerKind;
 	personId: string | undefined;
 	taskSelection: string | null;
-	conversation: { id: string } | undefined;
-	selection: string | null;
 	api: NonNullable<ComposerProps["speech"]>["transcription"];
-	onNavigate: (path: string) => void;
+	/** Runs after a send is submitted: a page that is not the AI's shows the conversation. */
+	onAfterSend?: (() => void) | undefined;
 }) {
 	const { t } = useTranslation();
 	return (
@@ -66,6 +65,14 @@ export function FrameComposer({
 			microphoneOccupied={microphoneOccupied}
 			onVoiceActivityChange={onVoiceActivityChange}
 			recipientName={recipientName}
+			placeholder={
+				kind === "ai"
+					? t("chat.composerAi", { name: recipientName ?? bot?.displayName ?? "" })
+					: kind === "person"
+						? t("chat.composerPerson")
+						: undefined
+			}
+			accent={kind === "ai" ? <Sparkles size={ICON_SIZE.md} /> : undefined}
 			draft={draft.text}
 			onDraftChange={draft.setText}
 			readOnly={!draft.loaded}
@@ -94,7 +101,7 @@ export function FrameComposer({
 			)}
 			selectedSkillIds={draft.skillIds}
 			bindings={draft.bindings ?? []}
-			visitRelay={tab === "messages" ? chat.visitRelay : undefined}
+			visitRelay={kind === "item" ? undefined : chat.visitRelay}
 			onAcceptCompletion={draft.acceptCompletion}
 			onCompact={compact.run}
 			commandStatus={<ComposerStatus compact={compact} />}
@@ -102,8 +109,7 @@ export function FrameComposer({
 			speech={{ transcription: api, knownNonce: chat.knownVoiceNonce }}
 			onSend={() => {
 				void chat.submit();
-				if (taskSelection || !conversation) return;
-				if (!drawerOpen && tab !== "contacts" && (tab !== "messages" || !selection)) onNavigate(MAIN_BOT_PATH);
+				onAfterSend?.();
 			}}
 		/>
 	);

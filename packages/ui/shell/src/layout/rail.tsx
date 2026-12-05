@@ -5,6 +5,7 @@ import { useId } from "react";
 import type { TabId } from "../navigation/routes.ts";
 import { TABS } from "../navigation/routes.ts";
 import { TAB_ICONS } from "./tab-icons.tsx";
+import type { TabUnreadMap } from "./tab-unread.ts";
 
 export interface RailProps {
 	current: TabId;
@@ -20,8 +21,7 @@ export interface RailProps {
 	/** Sits right above the settings button. */
 	inviteAction?: ReactNode;
 	titlebarInset: boolean;
-	/** `count` is shown as a number; with no count, `dot` shows a plain dot. */
-	messagesUnread?: { count: number; dot?: boolean; label: string } | undefined;
+	unread?: TabUnreadMap | undefined;
 }
 
 /** The 52px traffic-light row belongs to the rail; the avatar is above the tabs. */
@@ -38,9 +38,9 @@ export function Rail({
 	updateAction,
 	inviteAction,
 	titlebarInset,
-	messagesUnread,
+	unread: unreadByTab,
 }: RailProps) {
-	const badgeId = useId();
+	const badgeBase = useId();
 	const avatar = (
 		<button
 			type="button"
@@ -74,8 +74,8 @@ export function Rail({
 				{TABS.map((tab) => {
 					const Icon = TAB_ICONS[tab];
 					const selected = tab === current && !meOpen;
-					const unread =
-						tab === "messages" && (messagesUnread?.count || messagesUnread?.dot) ? messagesUnread : undefined;
+					const tabUnread = unreadByTab?.[tab];
+					const unread = tabUnread?.count || tabUnread?.dot ? tabUnread : undefined;
 					return (
 						<li key={tab}>
 							<button
@@ -83,7 +83,7 @@ export function Rail({
 								onClick={() => onSelect(tab)}
 								aria-label={labels[tab]}
 								aria-current={selected ? "page" : undefined}
-								aria-describedby={unread ? badgeId : undefined}
+								aria-describedby={unread ? `${badgeBase}-${tab}` : undefined}
 								className={cn(
 									"flex w-14 flex-col items-center gap-[var(--spacing-hair)] rounded-[var(--radius-control)] py-[var(--spacing-2)]",
 									"transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]",
@@ -96,7 +96,7 @@ export function Rail({
 									<Icon className="icon-scaled" size={22} selected={selected} />
 									{unread ? (
 										<>
-											<span id={badgeId} className="sr-only">
+											<span id={`${badgeBase}-${tab}`} className="sr-only">
 												{unread.label}
 											</span>
 											<UnreadBadge

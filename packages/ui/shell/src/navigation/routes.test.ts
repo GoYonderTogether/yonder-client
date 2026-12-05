@@ -2,16 +2,14 @@ import { describe, expect, test } from "vitest";
 import { isTab, locate, MOBILE_TABS, ROUTES, TAB_SPECS, TABS, tabPath } from "./routes.ts";
 
 describe("the tab registry", () => {
-	test("desktop adds Contacts after the shared tabs", () => {
-		expect(MOBILE_TABS).toEqual(["messages", "tasks", "memory"]);
-		expect(TABS.map(tabPath)).toEqual(["/messages", "/tasks", "/memory", "/contacts"]);
-		for (const tab of MOBILE_TABS) {
-			expect(TAB_SPECS[tab].composer).toBe(true);
-			expect(TAB_SPECS[tab].hasList).toBe(true);
-		}
-		expect(TAB_SPECS.contacts).toMatchObject({ hasList: true, composer: false });
+	test("the phone dock has four tabs and desktop adds tasks", () => {
+		expect(MOBILE_TABS).toEqual(["ai", "memory", "ideas", "people"]);
+		expect(TABS.map(tabPath)).toEqual(["/ai", "/memory", "/ideas", "/tasks", "/people"]);
+		expect(TAB_SPECS.ai).toMatchObject({ hasList: false, composer: true });
+		expect(TAB_SPECS.people).toMatchObject({ hasList: true, composer: false });
 		expect(isTab("me")).toBe(false);
-		expect(isTab("today")).toBe(false);
+		expect(isTab("messages")).toBe(false);
+		expect(isTab("contacts")).toBe(false);
 	});
 });
 
@@ -33,15 +31,25 @@ describe("the route table", () => {
 
 describe("locate", () => {
 	test("locates tab roots, segments and details", () => {
-		expect(locate("/messages")).toEqual({ tab: "messages", detail: [] });
-		expect(locate("/messages/my%20bot")).toEqual({ tab: "messages", detail: ["my bot"] });
+		expect(locate("/ai")).toEqual({ tab: "ai", detail: [] });
+		expect(locate("/ai/my%20bot")).toEqual({ tab: "ai", detail: ["my bot"] });
+		expect(locate("/ai/visits/conv_1")).toEqual({ tab: "ai", detail: ["visits", "conv_1"] });
+		expect(locate("/ideas")).toEqual({ tab: "ideas", detail: [] });
 		expect(locate("/tasks/scheduled")).toEqual({ tab: "tasks", detail: ["scheduled"] });
 		expect(locate("/memory/timeline")).toEqual({ tab: "memory", detail: ["timeline"] });
 		expect(locate("/memory/g/sources%3A会议")).toEqual({ tab: "memory", detail: ["g", "sources:会议"] });
-		expect(locate("/contacts")).toEqual({ tab: "contacts", detail: [] });
-		expect(locate("/contacts/profile/alice")).toEqual({ tab: "contacts", detail: ["alice"] });
-		expect(locate("/contacts/requests/request%3A1")).toEqual({ tab: "contacts", detail: ["requests", "request:1"] });
-		expect(locate("/contacts/add")).toBeNull();
+		expect(locate("/people")).toEqual({ tab: "people", detail: [] });
+		expect(locate("/people/conv_1")).toEqual({ tab: "people", detail: ["conv_1"] });
+		expect(locate("/people/contacts")).toEqual({ tab: "people", detail: ["contacts"] });
+		expect(locate("/people/contacts/profile/alice")).toEqual({
+			tab: "people",
+			detail: ["contacts", "profile", "alice"],
+		});
+		expect(locate("/people/contacts/requests/request%3A1")).toEqual({
+			tab: "people",
+			detail: ["contacts", "requests", "request:1"],
+		});
+		expect(locate("/people/contacts/other/x")).toBeNull();
 	});
 
 	test("locates me separately from the tabs", () => {
@@ -51,6 +59,8 @@ describe("locate", () => {
 
 	test("does not locate retired or public routes", () => {
 		expect(locate("/today")).toBeNull();
+		expect(locate("/messages")).toBeNull();
+		expect(locate("/contacts")).toBeNull();
 		expect(locate("/sign-in")).toBeNull();
 		expect(locate("/")).toBeNull();
 	});

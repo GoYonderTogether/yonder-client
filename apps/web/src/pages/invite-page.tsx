@@ -14,7 +14,7 @@ export function InvitePage() {
 	useEffect(() => {
 		if (booting || status === "unknown") return;
 		if (status === "signed-in") {
-			navigate("/messages", { replace: true });
+			navigate("/ai", { replace: true });
 		} else {
 			if (/^[a-z0-9_-]{1,64}$/i.test(code)) saveInvite(storage, code);
 			navigate("/sign-in", { replace: true });

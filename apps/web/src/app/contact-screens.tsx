@@ -3,13 +3,14 @@ import { keys, useDataQueryClient } from "@yonder/ui-data";
 import { PageFrame } from "@yonder/ui-shell";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { ContactProfile, ContactsPageList, ContactsPagePlaceholder } from "../pages/contacts-list.tsx";
+import { ContactProfile, ContactsBody, ContactsPagePlaceholder } from "../pages/contacts-list.tsx";
 import { FriendRequestDetail, FriendRequestsOverview } from "../pages/friend-requests.tsx";
 import { directConversationFor } from "./contact-conversation.ts";
+import { PEOPLE_CONTACTS_PATH } from "./conversation-path.ts";
 import type { usePageNavigation } from "./use-page-navigation.ts";
 
-const requestPath = "/contacts/requests/";
-const profilePath = (handle: string) => `/contacts/profile/${encodeURIComponent(handle)}`;
+const requestPath = `${PEOPLE_CONTACTS_PATH}/requests/`;
+const profilePath = (handle: string) => `${PEOPLE_CONTACTS_PATH}/profile/${encodeURIComponent(handle)}`;
 
 export function useContactScreens(
 	handle: string | null,
@@ -23,18 +24,18 @@ export function useContactScreens(
 	const queryClient = useDataQueryClient();
 	const requestsOpen = Boolean(requestId) || (!handle && showRequests);
 	const closeProfile = () => {
-		if (navigation.currentState()?.tabLocation === "/contacts") navigate(-1);
-		else navigation.back("/contacts");
+		if (navigation.currentState()?.tabLocation === PEOPLE_CONTACTS_PATH) navigate(-1);
+		else navigation.back(PEOPLE_CONTACTS_PATH);
 	};
 	const closeRequest = (show: boolean) => {
 		setShowRequests(show);
-		navigation.back("/contacts");
+		navigation.back(PEOPLE_CONTACTS_PATH);
 	};
 	const openMemberCard = (id: string) => navigation.open(`/@${encodeURIComponent(id)}`);
 	const openChat = (id: string) => navigation.open(`/messages/${encodeURIComponent(id)}`);
 	return {
 		list: (
-			<ContactsPageList
+			<ContactsBody
 				onOpen={(next) => {
 					const target = profilePath(next);
 					if (handle) navigate(target, { replace: true, state });

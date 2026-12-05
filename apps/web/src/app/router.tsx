@@ -22,6 +22,7 @@ import { SessionPending, Splash } from "../pages/splash.tsx";
 import { BETA_PATH, browserBeta } from "../updates/channel-path.ts";
 import { ChunkBoundary } from "./chunk-boundary.tsx";
 import { preloadFrameView } from "./lazy-tabs.ts";
+import { legacyRedirectRoutes } from "./legacy-redirects.tsx";
 import { MemberCardRoute, preloadMemberCard } from "./member-card-route.tsx";
 import { TrayMainActions } from "./tray/main-actions.tsx";
 import { warmableImport } from "./warmable-import.ts";
@@ -132,12 +133,14 @@ export function AppRoutes() {
 										<RequireSession>
 											<Routes>
 												<Route path="/contacts/add" element={<ContactWindowPage />} />
-												<Route path="/today/*" element={<Navigate to="/messages" replace />} />
+												{/* 「消息」 and 「联系人」 became the AI and People pages. */}
+												{legacyRedirectRoutes()}
+												<Route path="/today/*" element={<Navigate to="/ai" replace />} />
 												<Route path="/me/memory/*" element={<Navigate to="/memory" replace />} />
 												{/* The unscoped former files entry opens the memory home; 了解 is a live page. */}
 												<Route path="/memory/files" element={<Navigate to="/memory" replace />} />
 												{/* The old chat path, from links written before the frame changed. */}
-												<Route path="/chat/*" element={<Navigate to="/messages/main" replace />} />
+												<Route path="/chat/*" element={<Navigate to="/ai" replace />} />
 												{/* The frame reads the URL itself: tab, then what is open inside it. */}
 												<Route path="*" element={<AppFrame />} />
 											</Routes>

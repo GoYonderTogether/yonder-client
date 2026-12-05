@@ -58,14 +58,12 @@ beforeEach(() => {
 	for (const fn of [model.change, model.remove, model.close, model.ask]) fn.mockReset();
 });
 
-test("a proposed goal is confirmed or declined with two buttons and has no menu", () => {
+test("a proposed goal is an idea: the panel offers no way to confirm or decline it", () => {
 	model.goals = [{ ...goal, state: "proposed" }];
 	show();
 	expect(screen.queryByRole("button", { name: "More" })).toBeNull();
-	fireEvent.click(screen.getByRole("button", { name: "Confirm goal" }));
-	expect(model.change).toHaveBeenLastCalledWith({ id: goal.id, action: "confirm" }, expect.any(Object));
-	fireEvent.click(screen.getByRole("button", { name: "No thanks" }));
-	expect(model.change).toHaveBeenLastCalledWith({ id: goal.id, action: "stop" }, expect.any(Object));
+	expect(screen.queryByRole("button", { name: "Confirm goal" })).toBeNull();
+	expect(screen.queryByRole("button", { name: "No thanks" })).toBeNull();
 });
 
 test("an active goal offers exactly mark done, rename, edit and delete", () => {

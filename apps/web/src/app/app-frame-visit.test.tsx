@@ -27,7 +27,6 @@ vi.mock("@yonder/feature-meetings", async (original) => ({
 }));
 vi.mock("../updates/controls.tsx", () => ({ UpdateControls: () => null }));
 vi.mock("../pages/messages-page.tsx", () => ({
-	MessagesList: () => <div>Chat list</div>,
 	ConversationPage: () => <div>Conversation</div>,
 }));
 vi.mock("./composer.tsx", () => ({ Composer: () => <div data-testid="composer" /> }));
@@ -116,14 +115,14 @@ function renderAt(path: string) {
 
 test("the owner of the Bot being talked to watches the visit with no composer", () => {
 	state.items = [visitConversation("host")];
-	const router = renderAt("/messages/visit-conversation");
+	const router = renderAt("/ai/visits/visit-conversation");
 	expect(screen.getByTestId("shell")).toBeEmptyDOMElement();
 	router.dispose();
 });
 
 test("a visitor in the same chat keeps the composer, because the server decides on the send", () => {
 	state.items = [visitConversation("visitor")];
-	const router = renderAt("/messages/visit-conversation");
+	const router = renderAt("/people/visit-conversation");
 	expect(screen.getByTestId("composer")).toBeInTheDocument();
 	router.dispose();
 });

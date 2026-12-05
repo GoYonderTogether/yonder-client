@@ -5,6 +5,7 @@ import { shellHaptic } from "../navigation/feedback.ts";
 import type { TabId } from "../navigation/routes.ts";
 import { MOBILE_TABS } from "../navigation/routes.ts";
 import { TAB_ICONS } from "./tab-icons.tsx";
+import type { TabUnreadMap } from "./tab-unread.ts";
 import { useChromeSize } from "./use-chrome-size.ts";
 
 export interface MobileDockProps {
@@ -20,8 +21,7 @@ export interface MobileDockProps {
 	labels: Record<TabId, string>;
 	ariaLabel: string;
 	botTab?: { label: string; active: boolean; icon: ReactNode; onSelect(): void } | undefined;
-	/** `count` is shown as a number; with no count, `dot` shows a plain dot. */
-	messagesUnread?: { count: number; dot?: boolean; label: string } | undefined;
+	unread?: TabUnreadMap | undefined;
 	onHeightChange?: (height: number) => void;
 }
 
@@ -38,11 +38,11 @@ export function MobileDock({
 	labels,
 	ariaLabel,
 	botTab,
-	messagesUnread,
+	unread: unreadByTab,
 	onHeightChange,
 }: MobileDockProps) {
 	const ref = useChromeSize(root ? "--native-root-dock-height" : "--native-dock-height", true, onHeightChange);
-	const badgeId = useId();
+	const badgeBase = useId();
 	if (!composer && !showTabs)
 		return (
 			<div
@@ -71,26 +71,31 @@ export function MobileDock({
 			{showTabs ? (
 				<nav aria-label={ariaLabel}>
 					<ul className="flex h-[var(--tabbar-height)] items-stretch">
-						{[
-							...(botTab ? [{ id: "bot", ...botTab, displayLabel: shortTabLabel(botTab.label) }] : []),
-							...MOBILE_TABS.map((tab) => {
-								const Icon = TAB_ICONS[tab];
+						{MOBILE_TABS.map((tab) => {
+							const Icon = TAB_ICONS[tab];
+							if (tab === "ai" && botTab)
 								return {
 									id: tab,
-									label: labels[tab],
-									displayLabel: labels[tab],
-									active: tab === current && !botTab?.active,
-									icon: <Icon className="icon-scaled" size={24} selected={tab === current && !botTab?.active} />,
-									onSelect: () => onSelect(tab),
+									bot: true,
+									...botTab,
+									displayLabel: shortTabLabel(botTab.label),
 								};
-							}),
-						].map(({ id, label, displayLabel, active, icon, onSelect }) => {
-							const unread =
-								id === "messages" && (messagesUnread?.count || messagesUnread?.dot) ? messagesUnread : undefined;
+							return {
+								id: tab,
+								bot: false,
+								label: labels[tab],
+								displayLabel: labels[tab],
+								active: tab === current,
+								icon: <Icon className="icon-scaled" size={24} selected={tab === current} />,
+								onSelect: () => onSelect(tab),
+							};
+						}).map(({ id, bot, label, displayLabel, active, icon, onSelect }) => {
+							const tabUnread = unreadByTab?.[id];
+							const unread = tabUnread?.count || tabUnread?.dot ? tabUnread : undefined;
 							return (
 								<li
 									key={id}
-									className={cn("min-w-0 flex-1", id === "bot" && "min-w-[calc(var(--spacing-10)+var(--spacing-3))]")}
+									className={cn("min-w-0 flex-1", bot && "min-w-[calc(var(--spacing-10)+var(--spacing-3))]")}
 								>
 									<button
 										type="button"
@@ -100,8 +105,8 @@ export function MobileDock({
 											onSelect();
 										}}
 										aria-label={label}
-										data-bot-tab={id === "bot" || undefined}
-										aria-describedby={unread ? badgeId : undefined}
+										data-bot-tab={bot || undefined}
+										aria-describedby={unread ? `${badgeBase}-${id}` : undefined}
 										aria-current={active ? "page" : undefined}
 										className={cn(
 											"flex size-full touch-manipulation select-none flex-col items-center justify-center gap-[var(--spacing-hair)]",
@@ -116,7 +121,7 @@ export function MobileDock({
 											{icon}
 											{unread ? (
 												<>
-													<span id={badgeId} className="sr-only">
+													<span id={`${badgeBase}-${id}`} className="sr-only">
 														{unread.label}
 													</span>
 													<UnreadBadge

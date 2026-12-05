@@ -7,9 +7,9 @@ import { Rail, type RailProps } from "./rail.tsx";
 test("the macOS inset reserves a draggable 52px row above the avatar", () => {
 	const { container } = render(
 		<Rail
-			current="messages"
+			current="people"
 			onSelect={vi.fn()}
-			labels={{ messages: "Messages", tasks: "Tasks", memory: "Memory", contacts: "Contacts" }}
+			labels={{ ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks", people: "People" }}
 			ariaLabel="Tabs"
 			renderAvatar={() => <span>avatar</span>}
 			onOpenMe={vi.fn()}
@@ -31,13 +31,13 @@ test("the macOS inset reserves a draggable 52px row above the avatar", () => {
 	expect(rail.children[1]).toContainElement(screen.getByRole("button", { name: "Me" }));
 });
 
-test("the Contacts tab is selected while Messages keeps its accessible unread count", () => {
+test("the Tasks tab is selected while People keeps its accessible unread count", () => {
 	const select = vi.fn();
 	render(
 		<Rail
-			current="contacts"
+			current="tasks"
 			onSelect={select}
-			labels={{ messages: "Messages", tasks: "Tasks", memory: "Memory", contacts: "Contacts" }}
+			labels={{ ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks", people: "People" }}
 			ariaLabel="Tabs"
 			renderAvatar={() => null}
 			onOpenMe={vi.fn()}
@@ -45,22 +45,22 @@ test("the Contacts tab is selected while Messages keeps its accessible unread co
 			meLabel="Me"
 			settingsLabel="Settings"
 			titlebarInset={false}
-			messagesUnread={{ count: 3, label: "3 unread messages" }}
+			unread={{ people: { count: 3, label: "3 unread messages" } }}
 		/>,
 	);
-	const contacts = screen.getByRole("button", { name: "Contacts", current: "page" });
+	const contacts = screen.getByRole("button", { name: "Tasks", current: "page" });
 	fireEvent.click(contacts);
-	expect(select).toHaveBeenCalledWith("contacts");
-	expect(screen.getByRole("button", { name: "Messages" })).toHaveAccessibleDescription("3 unread messages");
+	expect(select).toHaveBeenCalledWith("tasks");
+	expect(screen.getByRole("button", { name: "People" })).toHaveAccessibleDescription("3 unread messages");
 	expect(screen.getByRole("img", { name: "3 unread messages" })).toHaveTextContent(/^3/);
 });
 
-test("Messages shows 99+ past 99, and a plain dot when only muted chats are unread", () => {
+test("People shows 99+ past 99, and a plain dot when only muted chats are unread", () => {
 	const view = (messagesUnread: { count: number; dot?: boolean; label: string }) => (
 		<Rail
-			current="contacts"
+			current="tasks"
 			onSelect={vi.fn()}
-			labels={{ messages: "Messages", tasks: "Tasks", memory: "Memory", contacts: "Contacts" }}
+			labels={{ ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks", people: "People" }}
 			ariaLabel="Tabs"
 			renderAvatar={() => null}
 			onOpenMe={vi.fn()}
@@ -68,7 +68,7 @@ test("Messages shows 99+ past 99, and a plain dot when only muted chats are unre
 			meLabel="Me"
 			settingsLabel="Settings"
 			titlebarInset={false}
-			messagesUnread={messagesUnread}
+			unread={{ people: messagesUnread }}
 		/>
 	);
 	const { rerender } = render(view({ count: 120, label: "120 unread messages" }));
@@ -82,7 +82,7 @@ test("Messages shows 99+ past 99, and a plain dot when only muted chats are unre
 test("every tab changes from a hollow outline to the filled glyph when selected", () => {
 	const props: Omit<RailProps, "current"> = {
 		onSelect: vi.fn(),
-		labels: { messages: "Messages", tasks: "Tasks", memory: "Memory", contacts: "Contacts" },
+		labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks", people: "People" },
 		ariaLabel: "Tabs",
 		renderAvatar: () => null,
 		onOpenMe: vi.fn(),
@@ -91,7 +91,7 @@ test("every tab changes from a hollow outline to the filled glyph when selected"
 		settingsLabel: "Settings",
 		titlebarInset: false,
 	};
-	const { rerender } = render(<Rail {...props} current="messages" meOpen />);
+	const { rerender } = render(<Rail {...props} current="people" meOpen />);
 	const outline = 'svg g[fill="none"][stroke="currentColor"]';
 	const fill = 'svg g[mask][fill="currentColor"]';
 

@@ -15,6 +15,8 @@ export type SideEntry =
 	  }
 	| { kind: "group"; conversationId: string }
 	| { kind: "recording" }
+	/** The AI conversation beside a page that is not the AI page, opened by sending from its composer. */
+	| { kind: "ai"; conversationId: string }
 	| { kind: "page"; page: SidePage };
 
 export function entryKey(entry: SideEntry): string {
@@ -31,6 +33,8 @@ export function entryKey(entry: SideEntry): string {
 			return `group:${entry.conversationId}`;
 		case "recording":
 			return "recording:live";
+		case "ai":
+			return "ai-panel";
 		case "page":
 			return entry.page.key;
 	}
@@ -50,9 +54,9 @@ export function detailScope(path: string, primary: string | undefined, wide: boo
 	const route = locate(path.split(/[?#]/, 1)[0] ?? "");
 	if (!route) return JSON.stringify(["route", path]);
 	const [first, second] = route.detail;
-	if (route.tab === "messages") {
-		const chat = first === BOT_VISITS ? (second ?? BOT_VISITS) : (first ?? (wide ? MAIN_CONVERSATION : null));
-		return JSON.stringify([route.tab, chat === MAIN_CONVERSATION ? (primary ?? MAIN_CONVERSATION) : chat]);
+	if (route.tab === "ai") {
+		const chat = first === BOT_VISITS ? (second ?? BOT_VISITS) : (first ?? primary ?? MAIN_CONVERSATION);
+		return JSON.stringify([route.tab, chat]);
 	}
 	if (route.tab === "memory" && !first && wide) return JSON.stringify([route.tab, "timeline"]);
 	return JSON.stringify(route.tab ? [route.tab, ...route.detail] : ["settings"]);
@@ -67,7 +71,7 @@ export function withoutDetailTabs(state: DetailState, keys: readonly string[]): 
 	return { tabs, active: active ?? null, expanded: tabs.length > 0 && state.expanded };
 }
 
-type StoredEntry = Exclude<SideEntry, { kind: "page" } | { kind: "recording" }>;
+type StoredEntry = Exclude<SideEntry, { kind: "page" } | { kind: "recording" } | { kind: "ai" }>;
 
 function storedEntry(raw: unknown): StoredEntry | null {
 	if (!raw || typeof raw !== "object") return null;

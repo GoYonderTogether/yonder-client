@@ -5,7 +5,7 @@
  * The shell knows nothing about which features exist. It is handed slots; it decides their shape.
  */
 
-export type { AppShellProps, MeStack, ShellTab } from "./layout/app-shell.tsx";
+export type { AppShellProps, MeStack, PhoneSidebarSlot, ShellTab } from "./layout/app-shell.tsx";
 export { AppShell } from "./layout/app-shell.tsx";
 export type { FloatingLayerEntry } from "./layout/floating-layer.tsx";
 export {
@@ -27,6 +27,7 @@ export type { SidePage, SideStack } from "./layout/side-layers.tsx";
 export { SideLayers, SidePageActions } from "./layout/side-layers.tsx";
 export type { SidePanelControls } from "./layout/side-panel-context.tsx";
 export { SidePanelProvider, useOptionalSidePanel, useSidePanel } from "./layout/side-panel-context.tsx";
+export type { TabUnread, TabUnreadMap } from "./layout/tab-unread.ts";
 export { TopBar } from "./layout/top-bar.tsx";
 export type { WorkView, WorkViewLabels } from "./layout/work-views.tsx";
 export { WorkViews } from "./layout/work-views.tsx";
@@ -41,6 +42,7 @@ export {
 	isTab,
 	locate,
 	MAIN_CONVERSATION,
+	MOBILE_TABS,
 	ROUTES,
 	TAB_SPECS,
 	TABS,

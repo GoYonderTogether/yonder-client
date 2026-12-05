@@ -97,6 +97,7 @@ export function ListFrame({
 export function PageFrame({
 	title,
 	titleAlign = "center",
+	leading,
 	action,
 	afterTopBar,
 	children,
@@ -109,6 +110,8 @@ export function PageFrame({
 }: {
 	title?: ReactNode;
 	titleAlign?: "start" | "center";
+	/** Beside the shell's leading control: the AI page's Bot switcher. */
+	leading?: ReactNode;
 	action?: ReactNode;
 	afterTopBar?: ReactNode;
 	children: ReactNode;
@@ -135,7 +138,12 @@ export function PageFrame({
 				>
 					{floatingHeader ? (
 						<>
-							{left ? <div data-floating-frame-leading>{left}</div> : null}
+							{left || leading ? (
+								<div data-floating-frame-leading className="flex items-center gap-[var(--spacing-2)]">
+									{left}
+									{leading}
+								</div>
+							) : null}
 							{action || detailAction ? (
 								<div data-floating-frame-trailing className="flex items-center gap-[var(--spacing-2)]">
 									{action}
@@ -145,7 +153,16 @@ export function PageFrame({
 						</>
 					) : (
 						<TopBar
-							left={left}
+							left={
+								leading ? (
+									<div className="flex items-center gap-[var(--spacing-2)]">
+										{left}
+										{leading}
+									</div>
+								) : (
+									left
+								)
+							}
 							center={title}
 							right={
 								<div className="flex items-center gap-[var(--spacing-2)]">

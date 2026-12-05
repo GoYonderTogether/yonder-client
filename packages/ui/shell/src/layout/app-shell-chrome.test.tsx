@@ -14,13 +14,12 @@ afterEach(() => {
 
 const props: AppShellProps = {
 	tab: {
-		current: "messages",
+		current: "people",
 		onSelect() {},
-		labels: { messages: "Messages", tasks: "Tasks", memory: "Memory", contacts: "Contacts" },
+		labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks", people: "People" },
 		ariaLabel: "Tabs",
 	},
 	renderAvatar: () => null,
-	personName: "Name",
 	meLabel: "Me",
 	settingsLabel: "Settings",
 	onOpenMe() {},
@@ -255,9 +254,9 @@ test("switching tabs plays one selection haptic; tapping the open tab plays none
 	render(<AppShell {...mainBot()} tab={{ ...mainBot().tab, onSelect: select }} />);
 	fireEvent.click(screen.getByRole("button", { name: "Yonder" }));
 	expect(played).not.toHaveBeenCalled();
-	fireEvent.click(screen.getByRole("button", { name: "Tasks" }));
+	fireEvent.click(screen.getByRole("button", { name: "Ideas" }));
 	expect(played).toHaveBeenCalledExactlyOnceWith("selection");
-	expect(select).toHaveBeenCalledWith("tasks");
+	expect(select).toHaveBeenCalledWith("ideas");
 });
 
 test("the tab bar steps aside while the keyboard is up and the composer stays", () => {

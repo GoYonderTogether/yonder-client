@@ -72,7 +72,7 @@ export default function GroupChatPreview() {
 			// Switching rehearsal roles stays signed in, so the session-status effect won't reconnect.
 			realtime.connect();
 			window.sessionStorage.setItem(ACTIVE_SCENE, scene.id);
-			navigate(`/messages/${scene.conversationId}`);
+			navigate(`/people/${scene.conversationId}`);
 		} catch (failure) {
 			setError(failure instanceof Error ? failure.message : "进入群聊失败。");
 		} finally {
@@ -161,7 +161,7 @@ export default function GroupChatPreview() {
 
 export function GroupChatPreviewLink() {
 	const location = useLocation();
-	if (!location.pathname.startsWith("/messages") || !window.sessionStorage.getItem(ACTIVE_SCENE)) return null;
+	if (!location.pathname.startsWith("/people") || !window.sessionStorage.getItem(ACTIVE_SCENE)) return null;
 	return (
 		<Link className="group-preview-back" to={PATH}>
 			切换演练身份

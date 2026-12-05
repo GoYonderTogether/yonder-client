@@ -11,13 +11,14 @@ import {
 	useOptionalSidePanel,
 } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { Activity, Bot, Mic, UserRound, Users } from "lucide-react";
+import { Activity, Bot, Mic, Sparkles, UserRound, Users } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { BotStatusPanel } from "../pages/bot-status/bot-status-panel.tsx";
 import { conversationTitle } from "../pages/conversation-presentation.tsx";
 import { MemberCardView } from "../pages/member-card.tsx";
+import { AiPanel } from "./ai-panel.tsx";
 import { CHAT_BOT_PAGE_TITLE, type ChatBotPage, ChatBotSettings, ChatBotSettingsChild } from "./chat-bot-settings.tsx";
 import { ConversationNotificationSettings } from "./conversation-notification-settings.tsx";
 import { MeetingPanelSlot, RECORDING_PAGE_KEY } from "./meeting-recording-host.tsx";
@@ -138,6 +139,7 @@ export function useSideStack({
 	}, [botDetail, conversationId, layers, statusOpen]);
 	return {
 		side,
+		openHandle: (handle: string, title?: string) => layers.open({ kind: "member", handle, title }),
 		openMember: (memberId: string) => {
 			const detail = chatMemberDetail(memberId);
 			if (detail?.kind === "bot" && currentConversation?.kind === "group")
@@ -171,6 +173,15 @@ export function useSideStack({
 				<ConversationNotificationSettings id={conversation.id} muted={conversation.muted === true} />
 			) : undefined;
 		switch (entry.kind) {
+			case "ai":
+				return {
+					key,
+					title: peer?.displayName ?? t("nav.ai"),
+					desktopHeader: "close-only",
+					icon: <Sparkles size={ICON_SIZE.sm} aria-hidden="true" />,
+					preferredWidth: 400,
+					content: <AiPanel conversationId={entry.conversationId} />,
+				};
 			case "bot-status": {
 				const member = conversation?.members.find((candidate) => candidate.memberId === entry.id);
 				if (member?.kind !== "bot") return null;
