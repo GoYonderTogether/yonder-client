@@ -61,8 +61,9 @@ export function MemoirTimeline() {
 	}, [mode, theme]);
 	return (
 		<MemoirContext value={{ events: memoir.period?.events ?? {}, themes: memoir.themes, onTheme }}>
-			<div className="memoir-mode">
+			<div className="memory-view-switcher memoir-mode">
 				<Segmented
+					size="page"
 					aria-label={t("memory.memoirMode")}
 					value={mode}
 					onChange={(v) => choose(v as Mode)}

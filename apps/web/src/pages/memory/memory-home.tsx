@@ -7,7 +7,6 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { documentPreview } from "../message-preview.ts";
 import { ArchivedGroup } from "./memory-archive.tsx";
-import { DataSourcesEntry } from "./memory-data-sources.tsx";
 import { MemoryFileTree } from "./memory-file-tree.tsx";
 import { dayName, daysAgo, memoryFormat, useMinute } from "./memory-format.ts";
 import { MemoryError, MemoryLoading } from "./memory-status.tsx";
@@ -265,7 +264,6 @@ export function MemoryHome() {
 			<Section title={t("memory.allTitle")}>
 				<Tiles />
 			</Section>
-			<DataSourcesEntry />
 		</div>
 	);
 }
@@ -322,7 +320,6 @@ export function MemoryColumn({ view }: { view: MemoryView }) {
 				)}
 			</ListGroup>
 			<ArchivedGroup />
-			<DataSourcesEntry />
 			{query.error ? <MemoryError error={query.error} retry={() => void query.refetch()} /> : null}
 		</div>
 	);

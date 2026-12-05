@@ -1,9 +1,3 @@
-.memoir-mode {
-	max-width: var(--width-reading);
-	margin: 0 auto var(--spacing-6);
-	position: relative;
-	z-index: var(--z-sticky);
-}
 .memoir-view {
 	width: 100%;
 	max-width: var(--width-reading);

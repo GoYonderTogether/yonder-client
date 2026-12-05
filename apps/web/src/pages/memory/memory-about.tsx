@@ -31,19 +31,16 @@ export function MemoryAbout() {
 	const { t } = useTranslation();
 	const [path, setPath] = useState<(typeof ABOUT_PATHS)[number]>(ABOUT_PATHS[0]);
 	return (
-		<PageFrame
-			title={
-				<>
-					<h1 className="sr-only">{t("memory.aboutAiTitle")}</h1>
-					<Segmented
-						aria-label={t("memory.aboutAiTitle")}
-						options={ABOUT_PATHS.map((value, index) => ({ value, label: t(FACETS[index] ?? FACETS[0]) }))}
-						value={path}
-						onChange={(value) => setPath(ABOUT_PATHS.find((candidate) => candidate === value) ?? ABOUT_PATHS[0])}
-					/>
-				</>
-			}
-		>
+		<PageFrame title={<h1 className="sr-only">{t("memory.aboutAiTitle")}</h1>}>
+			<div className="memory-view-switcher">
+				<Segmented
+					size="page"
+					aria-label={t("memory.aboutAiTitle")}
+					options={ABOUT_PATHS.map((value, index) => ({ value, label: t(FACETS[index] ?? FACETS[0]) }))}
+					value={path}
+					onChange={(value) => setPath(ABOUT_PATHS.find((candidate) => candidate === value) ?? ABOUT_PATHS[0])}
+				/>
+			</div>
 			<ProfileFile key={path} path={path} />
 		</PageFrame>
 	);

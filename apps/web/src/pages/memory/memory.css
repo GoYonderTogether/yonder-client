@@ -1,3 +1,10 @@
+.memory-view-switcher {
+	display: grid;
+	align-content: center;
+	min-height: var(--hit-target);
+	margin-bottom: var(--spacing-4);
+}
+
 /*
  * Timeline: one spine for the whole page, newest day first. Each entry takes one of four sizes by
  * how much it matters; the colour and icon of its node say what kind of material it is.
