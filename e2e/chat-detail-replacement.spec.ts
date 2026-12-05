@@ -68,8 +68,8 @@ test("identity, conversation actions, meeting, task and file share one desktop d
 	const panel = pane.locator("[data-detail-tab-panel]");
 	await page.locator("[data-chat-agent-identity]").click();
 	await expect(panel).toHaveCount(1);
-	await page.getByRole("button", { name: "聊天设置", exact: true }).click();
-	await expect(pane.getByRole("button", { name: "Bot 状态", exact: true })).toBeVisible();
+	await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
+	await expect(pane.getByRole("region", { name: "Bot 状态", exact: true })).toBeVisible();
 	await expect(panel).toHaveCount(1);
 	await page.getByRole("button", { name: new RegExp(meetingTitle) }).click();
 	await expect(pane.locator("[data-recording-reader]")).toContainText("已核对周会纪要");

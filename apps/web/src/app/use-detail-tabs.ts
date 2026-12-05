@@ -382,7 +382,7 @@ export function useDetailTabs(
 		activate,
 		move,
 		collapse: () => update({ ...latest.current.state, expanded: false }),
-		removeConversation: (id: string) => removeEverywhere([`group:${id}`, `conversation-actions:${id}`], true),
+		removeConversation: (id: string) => removeEverywhere([`group:${id}`], true),
 		remove,
 		removeEverywhere,
 		controlsFor,

@@ -29,12 +29,16 @@ export type ChatBotPage = keyof typeof CHAT_BOT_PAGE_TITLE;
 
 export function ChatBotSettings({
 	bot,
+	conversationId,
 	onDeleted,
 	onOpenPage,
+	preferences,
 }: {
 	bot: Member;
+	conversationId?: string | undefined;
 	onDeleted: (chatId: string | undefined) => void;
 	onOpenPage: (page: ChatBotPage) => void;
+	preferences?: ReactNode;
 }) {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
@@ -54,12 +58,14 @@ export function ChatBotSettings({
 						<ListRow title={t("botStatus.whatBotKnows")} chevron onClick={() => void navigate("/memory/about")} />
 					) : null}
 				</ListGroup>
+				{preferences}
+				{conversationId ? <BotConversationActions key={conversationId} conversationId={conversationId} /> : null}
 			</BotSettingsOverview>
 		</ChatSettingsBody>
 	);
 }
 
-export function BotConversationActions({ conversationId }: { conversationId: string }) {
+function BotConversationActions({ conversationId }: { conversationId: string }) {
 	const { t } = useTranslation();
 	const notify = useAppNotice();
 	const reset = useResetBotConversation(conversationId);

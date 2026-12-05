@@ -115,8 +115,8 @@ for (const native of [false, true]) {
 		await expect(page.locator("html")).toHaveAttribute("data-theme", native ? "dark" : "light");
 		await expect(header).toHaveCSS("position", "absolute");
 		await expect(page.locator("[data-mobile-dock]")).toHaveCSS("position", native ? "absolute" : "relative");
-		// The header separates conversation actions from the avatar/name identity.
-		const avatarButton = header.getByRole("button", { name: "聊天设置" });
+		// The header separates Bot status from the avatar/name identity.
+		const avatarButton = header.getByRole("button", { name: "Bot 状态", exact: true });
 		const avatar = header.locator("[data-chat-agent-avatar]");
 		const account = header.getByRole("button", { name: "我", exact: true });
 		const name = header.locator("[data-chat-agent-name]");

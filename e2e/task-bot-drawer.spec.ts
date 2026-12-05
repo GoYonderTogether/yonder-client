@@ -89,7 +89,7 @@ test.describe("phone", () => {
 		// The main Bot is a tab root: the account avatar on the left, as on every other tab, and its
 		// own settings on the right rather than the frame's.
 		await expect(page.getByRole("button", { name: "我", exact: true })).toBeVisible();
-		await expect(page.getByRole("button", { name: "聊天设置", exact: true })).toBeVisible();
+		await expect(page.getByRole("button", { name: "Bot 状态", exact: true })).toBeVisible();
 		await expect(page.getByRole("textbox", { name: composerName })).toHaveValue(body);
 		expect(api.sent).toEqual([]);
 		await page.screenshot({ path: info.outputPath("mobile-main-tab.png"), animations: "disabled", scale: "css" });

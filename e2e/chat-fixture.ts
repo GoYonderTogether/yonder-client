@@ -206,8 +206,7 @@ export async function isolateChat(
 	};
 }
 
-/** The status view is a separate detail reached from the conversation actions. */
+/** The Bot chat ellipsis opens status directly. */
 export async function openBotStatus(page: Page) {
-	await page.getByRole("button", { name: "聊天设置", exact: true }).click();
 	await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
 }

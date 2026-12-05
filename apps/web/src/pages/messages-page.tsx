@@ -56,7 +56,6 @@ export function ConversationPage({
 	onOpenMember,
 	botSettings,
 	onOpenGroup,
-	onOpenConversationActions,
 	onMention,
 	item,
 }: {
@@ -69,7 +68,6 @@ export function ConversationPage({
 	onOpenMember?: (memberId: string) => void;
 	botSettings?: ConversationBotSettings | undefined;
 	onOpenGroup?: () => void;
-	onOpenConversationActions?: (() => void) | undefined;
 	onMention?: ((memberId: string, displayName: string) => void) | undefined;
 	item?: {
 		conversation: Conversation;
@@ -233,8 +231,7 @@ export function ConversationPage({
 	const openPeer = peer && onOpenMember ? () => onOpenMember(peer.memberId) : undefined;
 	const desktopBotSettings = desktop && agent ? botSettings : undefined;
 	const openIdentity = conversation.kind === "group" ? onOpenGroup : openPeer;
-	const openSettings =
-		onOpenConversationActions ?? (conversation.kind === "group" ? onOpenGroup : (botSettings?.toggle ?? openPeer));
+	const openSettings = conversation.kind === "group" ? onOpenGroup : (botSettings?.toggle ?? openPeer);
 	const agentHeader =
 		agent && showAgentIdentity ? (
 			<ConversationAgentHeader
@@ -255,7 +252,7 @@ export function ConversationPage({
 			<PageFrame
 				floatingHeader={floatingHeader}
 				conversationHeader
-				showDetailAction={Boolean(onOpenConversationActions) || !desktopBotSettings?.active}
+				showDetailAction={!desktopBotSettings?.active}
 				title={
 					item ? (
 						<div className="flex min-w-0 items-center gap-[var(--spacing-2)]">
@@ -292,8 +289,8 @@ export function ConversationPage({
 					) : openSettings ? (
 						<ConversationSettingsButton
 							onOpen={openSettings}
-							botStatus={!onOpenConversationActions && Boolean(botSettings)}
-							botSettings={onOpenConversationActions ? undefined : desktopBotSettings}
+							botStatus={Boolean(botSettings)}
+							botSettings={desktopBotSettings}
 						/>
 					) : undefined
 				}

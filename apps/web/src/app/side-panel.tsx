@@ -1,7 +1,6 @@
 import { conversationPeer } from "@yonder/chat-model";
 import { GroupInfo } from "@yonder/feature-members";
 import type { Conversation, ConversationMember, Member } from "@yonder/protocol";
-import { ListGroup, ListRow } from "@yonder/ui-components";
 import {
 	DiscardChangesDialog,
 	type LayoutMode,
@@ -12,20 +11,14 @@ import {
 	useOptionalSidePanel,
 } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { Activity, Bot, Ellipsis, Mic, UserRound, Users } from "lucide-react";
+import { Activity, Bot, Mic, UserRound, Users } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { BotStatusPanel } from "../pages/bot-status/bot-status-panel.tsx";
 import { conversationTitle } from "../pages/conversation-presentation.tsx";
 import { MemberCardView } from "../pages/member-card.tsx";
-import {
-	BotConversationActions,
-	CHAT_BOT_PAGE_TITLE,
-	type ChatBotPage,
-	ChatBotSettings,
-	ChatBotSettingsChild,
-} from "./chat-bot-settings.tsx";
+import { CHAT_BOT_PAGE_TITLE, type ChatBotPage, ChatBotSettings, ChatBotSettingsChild } from "./chat-bot-settings.tsx";
 import { ConversationNotificationSettings } from "./conversation-notification-settings.tsx";
 import { MeetingPanelSlot, RECORDING_PAGE_KEY } from "./meeting-recording-host.tsx";
 import { type DetailTabs, entryKey, type SideEntry } from "./use-detail-tabs.ts";
@@ -147,16 +140,10 @@ export function useSideStack({
 		side,
 		openMember: (memberId: string) => {
 			const detail = chatMemberDetail(memberId);
-			if (detail) layers.open(detail);
+			if (detail?.kind === "bot" && currentConversation?.kind === "group")
+				layers.open({ kind: "bot-status", id: memberId, conversationId: currentConversation.id });
+			else if (detail) layers.open(detail);
 		},
-		openConversationActions:
-			currentConversation && currentConversation.kind !== "system"
-				? () => {
-						const actions = { kind: "conversation-actions" as const, conversationId: currentConversation.id };
-						if (side.active === entryKey(actions) && side.expanded) layers.close();
-						else layers.open(actions);
-					}
-				: undefined,
 		botSettings:
 			botDetail && identity
 				? {
@@ -168,22 +155,11 @@ export function useSideStack({
 				: undefined,
 	};
 
-	function chatMemberDetail(memberId: string): SideEntry | null {
+	function chatMemberDetail(memberId: string) {
 		const member =
 			(memberId === defaultBot?.id ? defaultBot : contacts?.find((item) => item.id === memberId)) ??
 			currentConversation?.members.find((item) => item.memberId === memberId);
-		if (!member) return null;
-		if (currentConversation?.kind === "group") {
-			return member.handle
-				? {
-						kind: "member",
-						handle: member.handle,
-						title: member.displayName,
-						conversationId: currentConversation.id,
-					}
-				: null;
-		}
-		return memberDetail(member, personId, defaultBot, contacts, currentConversation?.id);
+		return member ? memberDetail(member, personId, defaultBot, contacts, currentConversation?.id) : null;
 	}
 
 	function render(tab: string, key: string, entry: SideEntry): SidePage | null {
@@ -195,38 +171,6 @@ export function useSideStack({
 				<ConversationNotificationSettings id={conversation.id} muted={conversation.muted === true} />
 			) : undefined;
 		switch (entry.kind) {
-			case "conversation-actions": {
-				if (!conversation || conversation.kind === "system") return null;
-				const identity = peer?.kind === "bot" ? memberDetail(peer, personId, defaultBot, contacts) : null;
-				const ownerActions = identity?.kind === "bot" && !conversation.visit && !conversation.closedReason;
-				return {
-					key,
-					title: t("chat.settings"),
-					desktopHeader: "close-only",
-					icon: <Ellipsis size={ICON_SIZE.sm} aria-hidden="true" />,
-					content: (
-						<div className="flex flex-col gap-[var(--spacing-4)] p-[var(--spacing-4)]">
-							{peer?.kind === "bot" && identity ? (
-								<ListGroup>
-									<ListRow
-										title={t("botStatus.title")}
-										chevron
-										onClick={() =>
-											layers.open({
-												kind: "bot-status",
-												id: peer.memberId,
-												conversationId: conversation.id,
-											})
-										}
-									/>
-								</ListGroup>
-							) : null}
-							{preferences}
-							{ownerActions ? <BotConversationActions conversationId={conversation.id} /> : null}
-						</div>
-					),
-				};
-			}
 			case "bot-status": {
 				const member = conversation?.members.find((candidate) => candidate.memberId === entry.id);
 				if (member?.kind !== "bot") return null;
@@ -263,6 +207,12 @@ export function useSideStack({
 							content: (
 								<ChatBotSettings
 									bot={bot}
+									conversationId={
+										peer?.memberId === bot.id && !conversation?.visit && !conversation?.closedReason
+											? conversation?.id
+											: undefined
+									}
+									preferences={peer?.memberId === bot.id ? preferences : undefined}
 									onOpenPage={openBotPage}
 									onDeleted={(chatId) => {
 										const leftContacts = onBotDeleted(chatId);
@@ -294,14 +244,19 @@ export function useSideStack({
 					title: entry.title ?? t("members.card.title"),
 					icon: <UserRound size={ICON_SIZE.sm} aria-hidden="true" />,
 					content: (
-						<MemberCardView
-							handle={entry.handle}
-							onOpenConversation={(id) => navigate(`/messages/${encodeURIComponent(id)}`)}
-							onOpenOwner={(handle) => layers.push({ kind: "member", handle }, tab)}
-							onOpenBot={(handle) => layers.push({ kind: "member", handle }, tab)}
-							onOpenPrivacy={() => navigate("/me/privacy")}
-							onHome={() => layers.close(tab)}
-						/>
+						<>
+							<MemberCardView
+								handle={entry.handle}
+								onOpenConversation={(id) => navigate(`/messages/${encodeURIComponent(id)}`)}
+								onOpenOwner={(handle) => layers.push({ kind: "member", handle }, tab)}
+								onOpenBot={(handle) => layers.push({ kind: "member", handle }, tab)}
+								onOpenPrivacy={() => navigate("/me/privacy")}
+								onHome={() => layers.close(tab)}
+							/>
+							{peer?.handle === entry.handle && preferences ? (
+								<div className="p-[var(--spacing-4)]">{preferences}</div>
+							) : null}
+						</>
 					),
 				};
 			case "group":
@@ -314,6 +269,7 @@ export function useSideStack({
 					content: (
 						<GroupInfo
 							conversation={conversation}
+							preferences={preferences}
 							personId={personId}
 							onOpenMember={(member) => {
 								const detail = memberDetail(member, personId, defaultBot, contacts, conversation.id);

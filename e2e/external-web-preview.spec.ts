@@ -136,8 +136,7 @@ test("desktop links preview in the detail pane and an unmatched file or URL drop
 	const link = page.getByRole("link", { name: "Read report" });
 	const pane = page.getByRole("complementary", { name: "Details" });
 	const openStatus = async () => {
-		await page.getByRole("button", { name: "Chat settings", exact: true }).click();
-		await pane.getByRole("button", { name: "Bot status", exact: true }).click();
+		await page.getByRole("button", { name: "Bot status", exact: true }).click();
 	};
 	await openStatus();
 	const header = pane.locator("[data-shell-topbar]");

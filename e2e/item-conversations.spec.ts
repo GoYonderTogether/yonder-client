@@ -464,7 +464,7 @@ for (const layout of ["desktop", "mobile"] as const) {
 			if (layout === "desktop") {
 				await page.locator("[data-chat-agent-identity]").click();
 				await expect(page.locator("[data-detail-pane]").getByRole("heading", { name: "Bot 设置" })).toBeVisible();
-				await page.getByRole("button", { name: "聊天设置", exact: true }).click();
+				await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
 				await expect(page.locator("[data-detail-pane]").getByRole("heading", { name: "Bot 设置" })).toHaveCount(0);
 				await page.getByRole("button", { name: `查看录音笔记 · ${recording.title}` }).click();
 				await expect(page.locator("[data-recording-reader]")).toContainText(recording.summary ?? "");

@@ -145,7 +145,7 @@ test("private chat identity opens the peer card and Bot details with separate se
 		route.fulfill({ json: { card: { ...botContact, owner: null }, relation: "none", conversationId: visitChat.id } }),
 	);
 	await page.goto(`/messages/${recentChat.id}`);
-	// The chat title opens the public card independently of conversation actions.
+	// The chat title and ellipsis both open the same private-chat card.
 	await chatIdentity(page).click();
 	const card = tabBody(page);
 	await expect(card.getByRole("heading", { name: recent.displayName })).toBeVisible();
@@ -153,6 +153,9 @@ test("private chat identity opens the peer card and Bot details with separate se
 		.getByRole("button", { name: `关闭 ${recent.displayName}`, exact: true })
 		.click();
 	await expect(card).toHaveCount(0);
+	await settingsButton(page).click();
+	await expect(card.getByRole("heading", { name: recent.displayName })).toBeVisible();
+	await expect(card.getByRole("switch", { name: "消息免打扰" })).toBeVisible();
 	await page.goto("/messages/main");
 	await botDetails(page);
 	const detail = tabBody(page);
@@ -209,7 +212,7 @@ test("private chat identity opens the peer card and Bot details with separate se
 	await expect(visitHeader.locator("[data-chat-agent-name]")).toHaveCSS("box-shadow", /rgba?\(/);
 	await expect(visitHeader.locator("[data-bot-display-name]")).toHaveText(botContact.displayName);
 	await page.screenshot({ path: info.outputPath("desktop-public-bot-header.png"), animations: "disabled" });
-	// Bot status is reachable through conversation actions and shows no owner settings to visitors.
+	// The ellipsis opens Bot status directly and shows no owner settings to visitors.
 	await openBotStatus(page);
 	await expect(tabBody(page).getByRole("region", { name: "Bot 状态", exact: true })).toBeVisible();
 	await expect(tabBody(page).getByRole("button", { name: "Bot 设置", exact: true })).toHaveCount(0);
@@ -221,9 +224,10 @@ for (const width of [1440, 600]) {
 		await openGroupChat(page);
 		await expect(settingsButton(page)).toBeVisible();
 		if (width === 1440) await page.screenshot({ path: info.outputPath("desktop-chat-header.png") });
-		await chatIdentity(page).click();
+		await settingsButton(page).click();
 		const panel = tabBody(page);
 		await expect(panel).toBeVisible();
+		await expect(panel.getByRole("switch", { name: "消息免打扰" })).toBeVisible();
 		await expect
 			.poll(() =>
 				pane(page).evaluate((node) => {
@@ -440,7 +444,7 @@ test.describe("phone chat settings", () => {
 		expect(backBox.x + backBox.width).toBeLessThanOrEqual(titleBox.x);
 		expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(moreBox.x);
 		expect(moreBox.x + moreBox.width).toBeLessThanOrEqual(390);
-		await chatIdentity(page).press("Enter");
+		await more.press("Enter");
 
 		const panel = page.getByRole("dialog", { name: title, exact: true });
 		await expect(panel).toHaveAttribute("data-page-side", "right");
@@ -477,6 +481,6 @@ test.describe("phone chat settings", () => {
 		await expect(panel).toBeVisible();
 		await panel.getByRole("button", { name: "返回", exact: true }).click();
 		await expect(panel).toHaveCount(0);
-		await expect(chatIdentity(page)).toBeFocused();
+		await expect(more).toBeFocused();
 	});
 });

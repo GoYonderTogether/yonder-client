@@ -213,7 +213,7 @@ export function AppFrame() {
 			openMeetingSource(detailOpen ? conversation?.id : undefined, target.id, primary?.id, tabs.go),
 		onSendMessage: (text) => chat.sendText(text),
 	});
-	const { side, openMember, botSettings, openConversationActions } = useSideStack({
+	const { side, openMember, botSettings } = useSideStack({
 		layers,
 		settings: meOpen,
 		currentConversation: conversation,
@@ -304,7 +304,6 @@ export function AppFrame() {
 							onOpenMeeting={(id) => navigation.open(`/tasks/${encodeURIComponent(id)}`)}
 							onOpenMember={openMember}
 							botSettings={botSettings}
-							onOpenConversationActions={openConversationActions}
 							onMention={draft.loaded ? (id, name) => mentionInDraft(draft, id, name) : undefined}
 							onOpenGroup={() => {
 								if (conversation?.kind === "group") layers.open({ kind: "group", conversationId: conversation.id });
@@ -353,7 +352,6 @@ export function AppFrame() {
 								readActive={!meOpen && !sideCover && !preset.drawerOpen}
 								onOpenMember={openMember}
 								botSettings={botSettings}
-								onOpenConversationActions={openConversationActions}
 								onMention={draft.loaded ? (id, name) => mentionInDraft(draft, id, name) : undefined}
 							/>
 						),

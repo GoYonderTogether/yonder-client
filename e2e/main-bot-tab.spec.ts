@@ -140,8 +140,8 @@ test("iPhone conversation notifications only show the mute switch", async ({ pag
 		return route.fulfill({ json: { ok: true } });
 	});
 	await page.goto("/messages/main");
-	// Conversation notification settings belong to the ellipsis, not Bot identity.
-	await page.getByRole("button", { name: "聊天设置", exact: true }).click();
+	// Main Bot notification settings are in its settings, not the status overview.
+	await page.locator("[data-chat-agent-identity]").click();
 	const toggle = page.getByRole("switch", { name: "消息免打扰" });
 	await expect(toggle).toBeVisible();
 	const card = toggle.locator("xpath=ancestor::section[1]");

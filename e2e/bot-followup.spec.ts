@@ -95,7 +95,7 @@ for (const [layout, viewport] of Object.entries({
 			const log = page.getByRole("log");
 			const waiting = log.locator("[data-bot-waiting]");
 			const identity = page.locator("[data-chat-agent-identity]");
-			const status = page.getByRole("button", { name: "聊天设置", exact: true });
+			const status = page.getByRole("button", { name: "Bot 状态", exact: true });
 			await expect(input).toBeVisible();
 			await expect(send).toBeVisible();
 			await expect(send).toBeDisabled();
