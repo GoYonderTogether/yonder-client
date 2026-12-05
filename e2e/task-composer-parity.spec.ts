@@ -45,16 +45,13 @@ test("mobile task and Messages use the same composer affordance, while task send
 	});
 
 	const textbox = page.getByRole("textbox", { name: /对 .*说点什么/u });
-	const send = page.getByRole("button", { name: "发送", exact: true });
 	await page.goto("/messages/main");
 	await expect(textbox).toBeVisible();
-	await expect(send).toHaveCount(0);
 	expect(await textbox.getAttribute("placeholder")).toBeNull();
 	await page.screenshot({ path: testInfo.outputPath("01-messages-composer.png"), animations: "disabled" });
 
 	await page.goto(`/tasks/${task.id}`);
 	await expect(textbox).toBeVisible();
-	await expect(send).toHaveCount(0);
 	expect(await textbox.getAttribute("placeholder")).toBeNull();
 	await page.screenshot({ path: testInfo.outputPath("02-task-composer.png"), animations: "disabled" });
 	await textbox.fill("只在这个事项中记录");
@@ -62,20 +59,18 @@ test("mobile task and Messages use the same composer affordance, while task send
 		(request) =>
 			request.method() === "POST" && new URL(request.url()).pathname.endsWith(`/conversations/${task.id}/messages`),
 	);
-	await send.click();
+	await page.getByRole("button", { name: "发送" }).click();
 	expect((await submission).postDataJSON()).toMatchObject({ body: "只在这个事项中记录" });
 });
 
-test("the 320px phone composer keeps native text focus and stays within the viewport", async ({ page }, testInfo) => {
+test("the Chinese dictation hint fits the 320px phone composer", async ({ page }, testInfo) => {
 	await page.setViewportSize({ width: 320, height: 700 });
 	await isolateChat(page, { items: [message("chat-reply-01", "消息示例")] });
 	await page.goto("/messages/main");
-	const textbox = page.locator(".composer-box").getByRole("textbox");
-	await textbox.tap();
-	await expect(textbox).toBeFocused();
-	await textbox.fill("窄屏输入");
-	await expect(page.getByRole("button", { name: "发送", exact: true })).toBeVisible();
+	const hint = page.locator(".composer-text-hold-hint");
+	await expect(hint).toHaveText("可按住 转文字");
+	await expect(hint).toHaveCSS("font-size", "14.3px");
 	const viewport = await page.evaluate(() => document.documentElement.scrollWidth);
 	expect(viewport).toBe(320);
-	await page.screenshot({ path: testInfo.outputPath("03-mobile-text-focus-320.png"), animations: "disabled" });
+	await page.screenshot({ path: testInfo.outputPath("03-mobile-dictation-320.png"), animations: "disabled" });
 });

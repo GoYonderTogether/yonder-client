@@ -167,9 +167,13 @@ export function useChatVoiceCapture({
 		setPhase("locked");
 	}
 
-	async function start(resume = false) {
-		if (current.current || operation.current || !mounted.current || (restored.current && !resume)) return;
+	async function start(resume = false, preparedContext?: AudioContext) {
+		if (current.current || operation.current || !mounted.current || (restored.current && !resume)) {
+			void preparedContext?.close().catch(() => {});
+			return;
+		}
 		if (!navigator.mediaDevices?.getUserMedia || !globalThis.AudioContext || !globalThis.AudioWorkletNode) {
+			void preparedContext?.close().catch(() => {});
 			onError("chat.voiceUnsupported");
 			return;
 		}
@@ -185,7 +189,10 @@ export function useChatVoiceCapture({
 			path: window.location.pathname,
 			locked: resume,
 		};
-		if (recording.frozen || capture.bytes >= VOICE_MAX_BYTES) return;
+		if (recording.frozen || capture.bytes >= VOICE_MAX_BYTES) {
+			void preparedContext?.close().catch(() => {});
+			return;
+		}
 		current.current = capture;
 		setDuration(voiceDuration(recording));
 		setPreview("");
@@ -193,7 +200,7 @@ export function useChatVoiceCapture({
 		onError("");
 		onActivityChange?.(true);
 		try {
-			const context = new AudioContext();
+			const context = preparedContext ?? new AudioContext();
 			capture.context = context;
 			const script = URL.createObjectURL(new Blob([voiceWorklet], { type: "text/javascript" }));
 			const graph = Promise.all([
@@ -315,6 +322,7 @@ export function useChatVoiceCapture({
 				release(capture);
 				callbacks.current.onActivityChange?.(false);
 			}
+			setPreview("");
 			if (voiceBytes(recording) < VOICE_MIN_BYTES) {
 				await discard(recording, generation);
 				return;
@@ -338,10 +346,7 @@ export function useChatVoiceCapture({
 			if (stopPreview) controller.signal.removeEventListener("abort", stopPreview);
 			stopPreview?.();
 			if (operation.current === controller) operation.current = undefined;
-			if (mounted.current && !current.current) {
-				setPreview("");
-				setPhase(restored.current ? "saved" : "idle");
-			}
+			if (mounted.current && !current.current) setPhase(restored.current ? "saved" : "idle");
 		}
 	}
 
