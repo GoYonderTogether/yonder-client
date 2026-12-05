@@ -82,9 +82,17 @@ export function ConversationRow({
 }
 
 /** The list that holds conversation rows: no card, just a little inset from the column edges. */
-export function ConversationList({ children, label }: { children: ReactNode; label: string }) {
+export function ConversationList({
+	children,
+	label,
+	fullWidth = false,
+}: {
+	children: ReactNode;
+	label: string;
+	fullWidth?: boolean;
+}) {
 	return (
-		<ul aria-label={label} className="flex flex-col gap-[2px] px-[var(--spacing-2)]">
+		<ul aria-label={label} className={cn("flex flex-col gap-[2px]", !fullWidth && "px-[var(--spacing-2)]")}>
 			{children}
 		</ul>
 	);

@@ -116,6 +116,7 @@ export function MessagesList({
 	return (
 		<ListFrame
 			title={!incoming && mode === "mobile" ? "" : label}
+			fullWidthOnPhone
 			action={incoming ? null : <ChatActions onOpen={onOpen} {...(onOpenMeetings ? { onOpenMeetings } : {})} />}
 		>
 			{conversations.isError ? (
@@ -133,7 +134,7 @@ export function MessagesList({
 					{t("messages.markFailed")}
 				</p>
 			) : null}
-			<ConversationList label={label}>
+			<ConversationList label={label} fullWidth={mode === "mobile"}>
 				{incoming
 					? visits?.map(showEntry)
 					: visible?.filter((conversation) => conversation.visit?.role !== "host").map(showEntry)}

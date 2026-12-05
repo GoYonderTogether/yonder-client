@@ -14,12 +14,14 @@ export function ListFrame({
 	center,
 	action,
 	standaloneAction = false,
+	fullWidthOnPhone = false,
 	children,
 }: {
 	title?: string;
 	center?: ReactNode;
 	action?: ReactNode;
 	standaloneAction?: boolean;
+	fullWidthOnPhone?: boolean;
 	children: ReactNode;
 }) {
 	const { mode, left, right: shellRight, detailAction, meOpen, scroll } = useShellChrome();
@@ -81,7 +83,9 @@ export function ListFrame({
 				}}
 				className={cn(
 					"min-h-0 flex-1 overflow-y-auto overscroll-contain",
-					phone ? "px-[var(--spacing-4)] pb-[var(--spacing-6)]" : "px-[var(--spacing-2)] pb-[var(--spacing-4)]",
+					phone
+						? cn("pb-[var(--spacing-6)]", !fullWidthOnPhone && "px-[var(--spacing-4)]")
+						: "px-[var(--spacing-2)] pb-[var(--spacing-4)]",
 				)}
 			>
 				{children}
