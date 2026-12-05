@@ -44,6 +44,7 @@ import { DesktopBotMcpSetting } from "./desktop-bot-mcp-setting.tsx";
 import { DesktopCloseBehavior } from "./desktop-close-behavior.tsx";
 import { DeviceDiagnosticsSetting } from "./device-diagnostics-setting.tsx";
 import { InternalErrorConsent } from "./internal-error-consent.tsx";
+import { MyBotsPage } from "./my-bots-page.tsx";
 import { NotificationSettings } from "./notification-settings.tsx";
 import { ReceptionLibraryPage } from "./reception-library.tsx";
 import { botSettingsPath, channelsSettingsPath } from "./settings-navigation.ts";
@@ -113,9 +114,7 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 		return page ? (
 			<BotSettingsPage botId={page} leaf={leaf} modelPage={botModelPage} localModels={localModels} {...props} />
 		) : (
-			<SettingsPage title={t("bots.myBots")}>
-				<BotList onOpen={(id) => props.onOpen(botSettingsPath(id))} />
-			</SettingsPage>
+			<MyBotsPage onOpen={(id) => props.onOpen(botSettingsPath(id))} />
 		);
 	}
 	if (section === "models" && page === "bots") {
