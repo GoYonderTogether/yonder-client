@@ -95,7 +95,7 @@ test("items are grouped into today, yesterday and earlier, with earlier collapse
 	const headings = [...container.querySelectorAll("h2")].map((heading) => heading.textContent);
 	expect(headings).toEqual(["Today", "Yesterday", "Earlier"]);
 	const today = screen.getByRole("button", { name: /^今天的事/ });
-	expect(within(today).getByText(/^Running 0m\d{2}s$/)).toBeVisible();
+	expect(within(today).getByText("Just started")).toBeVisible();
 	expect(screen.getByText("昨天的事")).toBeVisible();
 	expect(screen.getByText("很久以前的事")).toBeVisible();
 });

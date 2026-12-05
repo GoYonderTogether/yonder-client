@@ -57,7 +57,7 @@ export function ContactsList({ onOpen, overlay, onOpenGroup, inline = false }: C
 					{t("app.retry")}
 				</Button>
 			) : null}
-			<div ref={rows} className="flex flex-col">
+			<div ref={rows} className="flex flex-col gap-[var(--spacing-6)]">
 				{sections.friends.length > 0 ? (
 					<ListGroup title={t("chatActions.contactsFriends")}>
 						{sections.friends.map((member) => (
@@ -82,13 +82,13 @@ export function ContactsList({ onOpen, overlay, onOpenGroup, inline = false }: C
 						))}
 					</ListGroup>
 				) : null}
+				{onOpenGroup ? <GroupRows groups={groups} personId={personId} onOpen={onOpenGroup} /> : null}
+				{!contacts.isError && people?.length === 0 && groups.length === 0 ? (
+					<p className="px-[var(--spacing-4)] text-caption text-[var(--color-text-secondary)]">
+						{t("chatActions.contactsEmpty")}
+					</p>
+				) : null}
 			</div>
-			{onOpenGroup ? <GroupRows groups={groups} personId={personId} onOpen={onOpenGroup} /> : null}
-			{!contacts.isError && people?.length === 0 && groups.length === 0 ? (
-				<p className="px-[var(--spacing-4)] text-caption text-[var(--color-text-secondary)]">
-					{t("chatActions.contactsEmpty")}
-				</p>
-			) : null}
 		</>
 	);
 }
@@ -106,7 +106,7 @@ export function ContactsBody({
 	requestsOpen: boolean;
 }) {
 	return (
-		<div className="px-[var(--spacing-2)]">
+		<div className="flex flex-col gap-[var(--spacing-6)]">
 			<NewFriendsRow selected={requestsOpen} onOpen={onOpenRequests} />
 			<ContactsList inline onOpen={onOpen} onOpenGroup={onOpenGroup} />
 		</div>
@@ -144,10 +144,10 @@ export function ContactsDialogList({
 					<FriendRequestRows selected={null} onSelect={onSelectRequest} showEmpty />
 				</>
 			) : (
-				<>
+				<div className="flex flex-col gap-[var(--spacing-6)]">
 					<NewFriendsRow selected={false} onOpen={() => setShowRequests(true)} />
 					<ContactsList onOpen={onOpen} overlay={overlay} onOpenGroup={onOpenGroup} />
-				</>
+				</div>
 			)}
 		</div>
 	);

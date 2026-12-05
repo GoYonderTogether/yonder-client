@@ -169,8 +169,8 @@ test("task rows show independent timers and follow a recording item's private re
 	await expect.poll(api.connected).toBe(true);
 	const recordingRow = page.getByRole("button", { name: /^录音功能测试/ });
 	const runningRow = page.getByRole("button", { name: /^定时执行/ });
-	const recordingTimer = recordingRow.getByText(/^已运行 0m\d{2}s$/);
-	const otherTimer = runningRow.getByText(/^已运行 1m\d{2}s$/);
+	const recordingTimer = recordingRow.getByText(/^(已运行|刚开始)/);
+	const otherTimer = runningRow.getByText(/^已运行 1 分$/);
 	await expect(recordingTimer).toHaveCount(0);
 	await expect(otherTimer).toBeVisible();
 	const input = {
