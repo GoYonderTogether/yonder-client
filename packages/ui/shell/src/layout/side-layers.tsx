@@ -30,7 +30,7 @@ export interface SidePage {
 	/** A wider starting width for a page with dense controls. */
 	preferredWidth?: number;
 	/** Override the desktop title bar for a chat panel or browser preview. */
-	desktopHeader?: "close-only" | "browser";
+	desktopHeader?: "close-only" | "browser" | "image";
 	content: ReactNode;
 }
 
@@ -138,7 +138,9 @@ export function SideLayers({
 }
 
 function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
-	const closeOnly = side.tabs.find((tab) => tab.key === side.active)?.pages.at(-1)?.desktopHeader === "close-only";
+	const activeHeader = side.tabs.find((tab) => tab.key === side.active)?.pages.at(-1)?.desktopHeader;
+	const imageHeader = activeHeader === "image";
+	const simpleHeader = activeHeader === "close-only" || imageHeader;
 	const browserTabs = side.tabs.some((tab) => tab.pages.at(-1)?.desktopHeader === "browser");
 	const id = useId();
 	const strip = useRef<HTMLDivElement>(null);
@@ -146,7 +148,7 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 	const [overflow, setOverflow] = useState(false);
 	useEffect(() => {
 		const list = strip.current;
-		if (closeOnly || !list || !side.tabs.length) return;
+		if (simpleHeader || !list || !side.tabs.length) return;
 		// The picker can use the strip's last pixels. A zero-width strip still overflows;
 		// hiding the picker in that state would make both controls oscillate on resize.
 		const update = () => setOverflow(side.tabs.length > 1 && list.scrollWidth > list.clientWidth);
@@ -154,7 +156,7 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 		resize.observe(list);
 		update();
 		return () => resize.disconnect();
-	}, [side.tabs, closeOnly]);
+	}, [side.tabs, simpleHeader]);
 	useEffect(() => {
 		if (side.expanded && side.active) {
 			document
@@ -200,13 +202,22 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 			data-detail-pane
 			className={cn("flex h-full min-h-0 min-w-0 flex-1 flex-col", workspaceCardSurface)}
 		>
-			{closeOnly ? (
+			{simpleHeader ? (
 				<header
 					data-shell-topbar
 					data-tauri-drag-region
-					className="flex h-[var(--titlebar-height)] shrink-0 items-center justify-end pe-[var(--spacing-3)]"
+					className="flex h-[var(--titlebar-height)] shrink-0 items-center justify-end gap-[var(--spacing-1)] px-[var(--spacing-3)]"
 				>
-					<IconButton aria-label={side.labels.close} title={closeAll} size="sm" onClick={side.onCloseAll}>
+					{imageHeader ? <div ref={setTitleActions} data-side-title-actions className="flex min-w-0 flex-1" /> : null}
+					<IconButton
+						aria-label={side.labels.close}
+						title={imageHeader ? side.labels.close : closeAll}
+						size="sm"
+						onClick={() => {
+							if (imageHeader && side.active) side.onClose(side.active);
+							else side.onCloseAll();
+						}}
+					>
 						<X size={ICON_SIZE.md} aria-hidden="true" />
 					</IconButton>
 				</header>
@@ -348,7 +359,7 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 				<div
 					key={tab.key}
 					id={panelId(tab.key)}
-					{...(closeOnly ? {} : { role: "tabpanel", "aria-labelledby": tabId(tab.key), tabIndex: 0 })}
+					{...(simpleHeader ? {} : { role: "tabpanel", "aria-labelledby": tabId(tab.key), tabIndex: 0 })}
 					data-detail-tab-panel
 					hidden={tab.key !== side.active}
 					className={cn("min-h-0 flex-1 outline-none", tab.key === side.active && "flex flex-col")}
