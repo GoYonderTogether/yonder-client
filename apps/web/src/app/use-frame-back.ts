@@ -27,6 +27,8 @@ export function useFrameBack({
 		if (live?.tab === "messages" && live.detail[0] === BOT_VISITS && live.detail[1])
 			return navigation.back(BOT_VISITS_PATH);
 		if (!liveMeOpen && tabs.backToMainBot()) return;
+		// A legacy chat URL can be rendered inside the desktop Web Contacts workspace.
+		if (tab === "contacts" && live?.tab === "messages") return navigation.back("/contacts");
 		if (live?.tab === "memory") return navigation.back(memoryDetailParent(live.detail));
 		if (!liveMeOpen) return navigation.back(tabPath(live?.tab ?? tab));
 		const state = navigation.currentState();

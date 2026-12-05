@@ -76,6 +76,7 @@ export const en = {
 	legal: { version: "Version {{version}}", effectiveDate: "Effective {{date}}" },
 	landing: landingEn,
 	nav: {
+		botChatUnavailable: "This Bot’s chat couldn’t be opened. Try again in a moment.",
 		settings: "Settings",
 		...detailPaneEn,
 		chat: "Chat",

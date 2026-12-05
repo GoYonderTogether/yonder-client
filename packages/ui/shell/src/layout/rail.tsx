@@ -6,8 +6,11 @@ import type { TabId } from "../navigation/routes.ts";
 import { TABS } from "../navigation/routes.ts";
 import { TAB_ICONS } from "./tab-icons.tsx";
 
+const YONDER_RAIL = ["messages", "contacts", "tasks", "memory"] as const;
+
 export interface RailProps {
 	current: TabId;
+	railBotIcon?: ReactNode;
 	onSelect: (tab: TabId) => void;
 	labels: Record<TabId, string>;
 	ariaLabel: string;
@@ -27,6 +30,7 @@ export interface RailProps {
 /** The 52px traffic-light row belongs to the rail; the avatar is above the tabs. */
 export function Rail({
 	current,
+	railBotIcon: botIcon,
 	onSelect,
 	labels,
 	ariaLabel,
@@ -71,7 +75,7 @@ export function Rail({
 				<div className="flex h-[var(--titlebar-height)] items-center justify-center">{avatar}</div>
 			) : null}
 			<ul className="mt-[var(--spacing-2)] flex flex-col items-center gap-[var(--spacing-1)]">
-				{TABS.map((tab) => {
+				{(botIcon ? YONDER_RAIL : TABS).map((tab) => {
 					const Icon = TAB_ICONS[tab];
 					const selected = tab === current && !meOpen;
 					const unread =
@@ -82,6 +86,7 @@ export function Rail({
 								type="button"
 								onClick={() => onSelect(tab)}
 								aria-label={labels[tab]}
+								data-web-bot-tab={(tab === "messages" && Boolean(botIcon)) || undefined}
 								aria-current={selected ? "page" : undefined}
 								aria-describedby={unread ? badgeId : undefined}
 								className={cn(
@@ -93,7 +98,11 @@ export function Rail({
 								)}
 							>
 								<span className="relative">
-									<Icon className="icon-scaled" size={22} selected={selected} />
+									{tab === "messages" && botIcon ? (
+										botIcon
+									) : (
+										<Icon className="icon-scaled" size={22} selected={selected} />
+									)}
 									{unread ? (
 										<>
 											<span id={badgeId} className="sr-only">

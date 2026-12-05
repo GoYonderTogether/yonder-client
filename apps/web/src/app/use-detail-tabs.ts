@@ -56,6 +56,7 @@ export function useDetailTabs(
 	settings: boolean,
 	[primary, wide]: readonly [string | undefined, boolean],
 	replaceChatPeers = locate(path.split(/[?#]/, 1)[0] ?? "")?.tab === "messages",
+	manualChatStatus = false,
 ) {
 	const { storage } = useData();
 	const navigate = useNavigate();
@@ -69,7 +70,9 @@ export function useDetailTabs(
 	const restore = () => {
 		if (!scopeKey) return emptyDetail;
 		const restored = snapshots.current.get(scopeKey) ?? loadDetailTabs(storage, scopeKey);
-		return replaceChatPeers ? keepChatDetail(restored) : restored;
+		const next = replaceChatPeers ? keepChatDetail(restored) : restored;
+		const entry = next.tabs.find(({ key }) => key === next.active)?.entries[0]?.value;
+		return manualChatStatus && entry?.kind === "bot-status" ? { ...next, expanded: false } : next;
 	};
 	const [stored, setStored] = useState(() => ({ account, path, scopeKey, ...restore() }));
 	const [confirm, setConfirm] = useState<(() => void) | null>(null);

@@ -74,7 +74,7 @@ test("features load on navigation while the chat draft survives", async ({ page 
 	await nav.getByRole("button", { name: "记忆", exact: true }).click();
 	await expect.poll(() => loaded(requested, "memory-page")).toBe(true);
 	await page.screenshot({ path: testInfo.outputPath("memory.png") });
-	await nav.getByRole("button", { name: "消息", exact: true }).click();
+	await nav.getByRole("button", { name: "Yonder", exact: true }).click();
 	await expect(draft).toHaveValue("保留这条未发送草稿");
 	expect(chat.sent).toEqual([]);
 });

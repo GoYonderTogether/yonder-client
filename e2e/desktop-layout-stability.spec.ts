@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { bot, conversation, isolateChat, openBotStatus, person } from "./chat-fixture.ts";
+import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
+
+test.beforeEach(({ page }) => simulateDesktopListHost(page));
 
 test("narrow desktop Back keeps the newly revealed conversation list stationary", async ({ page }) => {
 	await page.setViewportSize({ width: 600, height: 780 });
