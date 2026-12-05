@@ -448,7 +448,7 @@ export function AppFrame() {
 										{deferred(content)}
 									</FileDropZone>
 								) : (
-									deferred(content)
+									content && deferred(content)
 								)
 							}
 							detailOpen={detailOpen}
