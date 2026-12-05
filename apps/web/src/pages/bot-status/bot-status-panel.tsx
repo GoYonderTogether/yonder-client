@@ -1,5 +1,5 @@
 import type { Conversation, ConversationMember, Member } from "@yonder/protocol";
-import { Avatar, ListGroup, ListRow, Segmented } from "@yonder/ui-components";
+import { Avatar, cn, ListGroup, ListRow, Segmented } from "@yonder/ui-components";
 import { useBotStatus, useGoals, useItems, useMessages, useSchedules } from "@yonder/ui-data";
 import { useShellChrome, useSidePanel } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
@@ -16,6 +16,7 @@ export function BotStatusPanel({
 	bot,
 	owner,
 	primary,
+	compact = false,
 	conversation,
 	contacts,
 	onOpenIdentity,
@@ -23,6 +24,7 @@ export function BotStatusPanel({
 	bot: ConversationMember;
 	owner: boolean;
 	primary: boolean;
+	compact?: boolean;
 	conversation: Conversation | undefined;
 	contacts: readonly Member[];
 	onOpenIdentity: () => void;
@@ -73,10 +75,11 @@ export function BotStatusPanel({
 	});
 	const pending = owner ? pendingEntries(scopedItems, scopedGoals, status.data?.pending ?? []) : [];
 	const current = selected ?? (pending.length ? "pending" : "activity");
+	const appearance = compact ? "plain" : "card";
 	const jump = (conversationId: string, messageId: string) => {
 		if (conversationId === conversation?.id) {
 			window.dispatchEvent(new CustomEvent("yonder:message-jump", { detail: { conversationId, messageId } }));
-			if (mode !== "wide") side.close();
+			if (compact || mode !== "wide") side.close();
 		} else void navigate(`/messages/${encodeURIComponent(conversationId)}`, { state: { statusMessageId: messageId } });
 	};
 	const openSchedule = (id: string, title: string) =>
@@ -86,20 +89,36 @@ export function BotStatusPanel({
 			content: <SchedulePanel scheduleId={id} />,
 		});
 	return (
-		<div className="flex flex-col gap-[var(--spacing-4)] px-[var(--spacing-4)] pb-[var(--spacing-4)]">
+		<div
+			className={cn(
+				"flex flex-col",
+				compact ? "gap-[var(--spacing-3)]" : "gap-[var(--spacing-4)] px-[var(--spacing-4)] pb-[var(--spacing-4)]",
+			)}
+		>
 			<button
 				type="button"
 				onClick={onOpenIdentity}
-				className="flex w-full items-center gap-[var(--spacing-4)] rounded-[var(--radius-card)] p-[var(--spacing-2)] text-start hover:bg-[var(--color-bg-hover)]"
+				className={cn(
+					"flex min-w-0 items-center rounded-[var(--radius-card)] p-[var(--spacing-2)] text-start hover:bg-[var(--color-bg-hover)]",
+					compact ? "w-full gap-[var(--spacing-3)]" : "w-full gap-[var(--spacing-4)]",
+				)}
 				aria-label={t(owner ? "bots.settings" : "members.card.title")}
 			>
-				<Avatar name={bot.displayName} src={bot.avatarUrl} kind="bot" color={bot.avatarColor ?? "6"} size={64} />
+				<Avatar
+					name={bot.displayName}
+					src={bot.avatarUrl}
+					kind="bot"
+					color={bot.avatarColor ?? "6"}
+					size={compact ? 48 : 64}
+				/>
 				<span className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-1)]">
 					<span className="flex min-w-0 items-center gap-[var(--spacing-2)]">
-						<span className="truncate text-h2 font-semibold">{bot.displayName}</span>
-						<span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--color-bg-subtle)] px-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]">
-							AI
-						</span>
+						<span className={cn("truncate font-semibold", compact ? "text-body" : "text-h2")}>{bot.displayName}</span>
+						{!compact ? (
+							<span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--color-bg-subtle)] px-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]">
+								AI
+							</span>
+						) : null}
 					</span>
 					<span className="truncate text-caption text-[var(--color-text-secondary)]">@{bot.handle}</span>
 				</span>
@@ -126,6 +145,7 @@ export function BotStatusPanel({
 			/>
 			{current === "activity" ? (
 				<ActivityList
+					appearance={appearance}
 					items={owner ? scopedItems : []}
 					messages={messages}
 					entries={status.data?.activity ?? []}
@@ -147,7 +167,7 @@ export function BotStatusPanel({
 					openHistory={() => void navigate("/tasks")}
 				/>
 			) : current === "pending" ? (
-				<ListGroup>
+				<ListGroup appearance={appearance}>
 					{pending.map((entry) => (
 						<ListRow
 							key={entry.id}
@@ -188,6 +208,7 @@ export function BotStatusPanel({
 				</ListGroup>
 			) : (
 				<Reminders
+					appearance={appearance}
 					plans={scopedPlans}
 					loading={schedules.isPending}
 					error={schedules.isError}

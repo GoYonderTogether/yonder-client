@@ -143,8 +143,15 @@ export function useSideStack({
 			return;
 		layers.open(botDetail);
 	}, [botDetail, botStatusMode, conversationId, layers, statusOpen]);
+	// The entry, pages and navigation stay in one stack. Only the Web Bot's status root
+	// is presented at the chat-header anchor; genuine child pages still use the detail dock.
+	const compactStatus = botStatusMode === "manual" && botDetail !== null;
+	const atStatusRoot = activeBotStatus && active?.pages.length === 1;
+	const compactPage = compactStatus && atStatusRoot && side.expanded ? active?.pages[0] : undefined;
 	return {
-		side,
+		side: compactPage
+			? { ...side, tabs: tabs.filter(({ key }) => key !== active?.key), active: null, expanded: false }
+			: side,
 		openMember: (memberId: string) => {
 			const detail = chatMemberDetail(memberId);
 			if (detail?.kind === "bot" && currentConversation?.kind === "group")
@@ -157,6 +164,13 @@ export function useSideStack({
 						active: activeBotStatus,
 						expanded: activeBotStatus && side.expanded,
 						collapsedTabCount: activeBotStatus && !side.expanded && side.tabs.length > 1 ? side.tabs.length : undefined,
+						compact:
+							compactStatus && (!activeBotStatus || atStatusRoot)
+								? {
+										content: compactPage?.content,
+										dismiss: () => layers.close(entryKey(botDetail), { restoreFocus: false }),
+									}
+								: undefined,
 						toggle: () => (activeBotStatus && side.expanded ? layers.collapse() : layers.open(botDetail)),
 					}
 				: undefined,
@@ -194,6 +208,7 @@ export function useSideStack({
 							bot={member}
 							owner={identity.kind === "bot"}
 							primary={member.memberId === defaultBot?.id}
+							compact={botStatusMode === "manual" && entry.conversationId === currentConversation?.id}
 							conversation={conversation}
 							contacts={contacts ?? []}
 							onOpenIdentity={() => layers.push(identity, tab)}

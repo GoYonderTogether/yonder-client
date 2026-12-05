@@ -229,9 +229,10 @@ for (const width of [1440, 600]) {
 		await openBotStatus(page);
 		const side = pane(page);
 		const header = side.locator(":scope > [data-shell-topbar]");
-		const profile = side.getByRole("button", { name: "Bot 设置", exact: true });
+		const popover = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+		const profile = popover.getByRole("button", { name: "Bot 设置", exact: true });
 		const settings = side.getByRole("region", { name: bot.displayName, exact: true });
-		await expectCloseOnly(side);
+		await expect(popover.getByRole("button", { name: "关闭", exact: true })).toHaveCount(0);
 		const avatar = profile.locator("[data-avatar-fallback]");
 		const before = await avatar.boundingBox();
 		const row = await profile.boundingBox();
@@ -240,9 +241,9 @@ for (const width of [1440, 600]) {
 		await profile.hover();
 		await expect(profile).toHaveCSS("background-color", /^(?!rgba\(0, 0, 0, 0\)$).+$/);
 		expect(await avatar.boundingBox()).toEqual(before);
-		await expect(profile.getByText("AI", { exact: true })).toHaveCSS("white-space", "nowrap");
+		await expect(profile.getByText("AI", { exact: true })).toHaveCount(0);
 		if (width === 1440) {
-			await side.screenshot({ path: info.outputPath("bot-status-hover-inset.png") });
+			await popover.screenshot({ path: info.outputPath("bot-status-hover-inset.png") });
 		}
 		await profile.click();
 		await expect(settings.getByRole("button", { name: /^基本资料/ })).toBeVisible();
@@ -254,8 +255,8 @@ for (const width of [1440, 600]) {
 		await expect(side.locator("[data-frame-header]:visible")).toHaveCount(0);
 		await side.screenshot({ path: info.outputPath(`bot-settings-minimal-header-${width}.png`) });
 		await header.getByRole("button", { name: "返回", exact: true }).click();
-		await expect(profile).toBeFocused();
-		await expectCloseOnly(side);
+		await expect(popover).toBeVisible();
+		await expect(popover.locator(":focus")).toHaveCount(1);
 		await profile.click();
 		await header.getByRole("button", { name: "关闭", exact: true }).click();
 		await expect(settings).toHaveCount(0);

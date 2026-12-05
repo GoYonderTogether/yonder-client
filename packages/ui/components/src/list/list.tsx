@@ -24,12 +24,15 @@ export function ListGroup({
 	children,
 	className,
 	separate = false,
+	appearance = "card",
 }: {
 	title?: ReactNode;
 	footer?: ReactNode;
 	children: ReactNode;
 	className?: string;
 	separate?: boolean;
+	/** Plain groups sit directly on an enclosing surface instead of stacking another card. */
+	appearance?: "card" | "plain";
 	/** @deprecated Ignored: every section is a card. Kept until the last caller drops it. */
 	variant?: "settings" | "card";
 }) {
@@ -39,9 +42,11 @@ export function ListGroup({
 			<ul
 				className={cn(
 					"flex flex-col overflow-hidden rounded-[var(--radius-card)]",
-					separate
-						? "gap-[var(--spacing-hair)] [&>li]:rounded-[var(--radius-card)] [&>li]:border-0 [&>li]:bg-[var(--color-bg-card)]"
-						: "bg-[var(--color-bg-card)]",
+					appearance === "plain" && "[&>li]:border-0",
+					appearance === "card" &&
+						(separate
+							? "gap-[var(--spacing-hair)] [&>li]:rounded-[var(--radius-card)] [&>li]:border-0 [&>li]:bg-[var(--color-bg-card)]"
+							: "bg-[var(--color-bg-card)]"),
 				)}
 			>
 				{children}
