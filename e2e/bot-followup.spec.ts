@@ -91,14 +91,20 @@ for (const [layout, viewport] of Object.entries({
 			await page.goto(`/messages/${conversation.id}`);
 			const input = page.getByRole("textbox", { name: /^对 界面验收/ });
 			const send = page.getByRole("button", { name: "发送", exact: true });
+			const expectEmptySend = async () => {
+				if (layout === "phone") await expect(send).toHaveCount(0);
+				else {
+					await expect(send).toBeVisible();
+					await expect(send).toBeDisabled();
+				}
+			};
 			const stop = page.getByRole("menuitem", { name: "暂停", exact: true });
 			const log = page.getByRole("log");
 			const waiting = log.locator("[data-bot-waiting]");
 			const identity = page.locator("[data-chat-agent-identity]");
 			const status = page.getByRole("button", { name: "Bot 状态", exact: true });
 			await expect(input).toBeVisible();
-			await expect(send).toBeVisible();
-			await expect(send).toBeDisabled();
+			await expectEmptySend();
 			await expect.poll(api.connected).toBe(true);
 			await expect(identity.getByRole("status")).toContainText(task.title);
 			await expect(identity).not.toHaveAttribute("aria-haspopup");
@@ -110,8 +116,7 @@ for (const [layout, viewport] of Object.entries({
 			const queued = replyFor(11, "queued");
 			addMessage(queued);
 			await expect(waiting).toBeVisible();
-			await expect(send).toBeVisible();
-			await expect(send).toBeDisabled();
+			await expectEmptySend();
 			await expect(waiting).not.toHaveAttribute("aria-haspopup");
 			await expect(page.getByRole("button", { name: "暂停", exact: true })).toHaveCount(0);
 			await screenshot("00-queued-empty-draft");
@@ -137,7 +142,7 @@ for (const [layout, viewport] of Object.entries({
 			expect(api.sent.map(({ body }) => body)).toEqual([initial, whileWaiting, whileStreaming]);
 			finishReply(running, "cancelled");
 			await expect(incoming).toContainText("已停止");
-			await expect(send).toBeVisible();
+			await expectEmptySend();
 
 			const current = replyFor(13, "running", "我正在核对移动端验证。");
 			await page.route(`**/v1/messages/${current.id}/stop`, (route) => {
@@ -161,7 +166,7 @@ for (const [layout, viewport] of Object.entries({
 			await expect(paused).toContainText("已停止");
 			await expect(waiting).toBeVisible();
 			await expect(identity.getByRole("status")).toContainText(task.title);
-			await expect(send).toBeVisible();
+			await expectEmptySend();
 		});
 	});
 }

@@ -65,7 +65,10 @@ test("mobile swaps the empty composer between typing and holding to talk", async
 	);
 	const view = render(composer(""));
 	expect(screen.getByRole("textbox")).not.toHaveAttribute("placeholder");
-	expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+	expect(screen.queryByRole("button", { name: "Send" })).not.toBeInTheDocument();
+	view.rerender(composer("   "));
+	expect(screen.queryByRole("button", { name: "Send" })).not.toBeInTheDocument();
+	view.rerender(composer(""));
 	fireEvent.click(screen.getByRole("button", { name: "Voice input" }));
 	expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
 	await waitFor(() => expect(screen.getByRole("button", { name: "Hold to talk" })).toBeEnabled());
@@ -79,7 +82,7 @@ test("mobile swaps the empty composer between typing and holding to talk", async
 	expect(sendButton.compareDocumentPosition(attach)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 	fireEvent.click(toggle);
 	await waitFor(() => expect(screen.getByRole("button", { name: "Hold to talk" })).toBeEnabled());
-	expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+	expect(screen.queryByRole("button", { name: "Send" })).not.toBeInTheDocument();
 	fireEvent.click(screen.getByRole("button", { name: "Text input" }));
 	expect(screen.getByRole("textbox")).toHaveValue("A message");
 	fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });

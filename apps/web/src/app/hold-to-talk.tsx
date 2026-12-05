@@ -1,23 +1,21 @@
 import type { Endpoints } from "@yonder/api-client";
-import { ArrowLeft, ArrowRight, AudioLines } from "lucide-react";
-import { type ReactNode, type RefObject, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { type ReactNode, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ChatVoice } from "../lib/chat-voice.ts";
 import { haptic } from "../lib/haptics.ts";
 import { replayVoice } from "../lib/replay-voice.ts";
 import { useChatVoiceCapture } from "./use-chat-voice-capture.ts";
-import { useTextHold } from "./use-text-hold.ts";
 
 type Gesture = "send" | "cancel" | "text";
-type Press = { id: number | string; x: number; y: number; text?: boolean };
+type Press = { id: number | string; x: number; y: number };
+const HORIZONTAL_GESTURE = 56;
 
 function gesture(press: Press, x: number, y: number): Gesture {
 	const dx = x - press.x;
-	if (dx <= -56) return "cancel";
-	if (dx >= 56) return "text";
+	if (dx <= -HORIZONTAL_GESTURE) return "cancel";
+	if (dx >= HORIZONTAL_GESTURE) return "text";
 	if (y <= press.y - 44) return "cancel";
-	return press.text ? "text" : "send";
+	return "send";
 }
 
 function timeLabel(duration: number) {
@@ -68,7 +66,6 @@ export function HoldToTalk({
 	onActivityChange,
 	knownNonce,
 	transcription,
-	textEditor,
 	onRestore,
 }: {
 	scope: string;
@@ -81,7 +78,6 @@ export function HoldToTalk({
 	onActivityChange?: ((active: boolean) => void) | undefined;
 	transcription?: Pick<Endpoints, "openVoiceSocket"> | undefined;
 	knownNonce?: ((nonce: string) => boolean) | undefined;
-	textEditor: RefObject<HTMLTextAreaElement | null>;
 	onRestore: () => void;
 }) {
 	const { t } = useTranslation();
@@ -95,14 +91,13 @@ export function HoldToTalk({
 	});
 	const press = useRef<Press | null>(null);
 	const [direction, setDirection] = useState<Gesture>("send");
-	const [replayPreview, setReplayPreview] = useState("");
+	const recordingLabel = useRef<HTMLSpanElement>(null);
 	const held = voice.phase === "starting" || voice.phase === "held";
 	const recording = voice.phase === "held";
 	const cancelling = held && direction === "cancel";
 	const wasRecording = useRef(false);
 	const wasCancelling = useRef(false);
-	// HEAD's tactile feedback, kept on top of main's gesture UI: recording starts with a medium bump and
-	// crossing the cancel line with a selection tick, once per crossing rather than per pointer move.
+	// Vibrate on actual capture start and when crossing the cancel boundary.
 	useLayoutEffect(() => {
 		if (recording && !wasRecording.current) haptic("medium");
 		if (held && cancelling !== wasCancelling.current) haptic("selection");
@@ -122,17 +117,11 @@ export function HoldToTalk({
 	}, [saved]);
 
 	async function transcribe(recording: ChatVoice, signal: AbortSignal, liveText?: string) {
-		try {
-			if (!transcription) throw new Error("voice_text_unavailable");
-			const text =
-				liveText ??
-				(await replayVoice(new Blob(recording.parts), transcription.openVoiceSocket, signal, setReplayPreview));
-			signal.throwIfAborted();
-			if (!text) throw new Error("voice_text_empty");
-			onText(text);
-		} finally {
-			setReplayPreview("");
-		}
+		if (!transcription) throw new Error("voice_text_unavailable");
+		const text = liveText ?? (await replayVoice(new Blob(recording.parts), transcription.openVoiceSocket, signal));
+		signal.throwIfAborted();
+		if (!text) throw new Error("voice_text_empty");
+		onText(text);
 	}
 
 	function cancelPress() {
@@ -154,90 +143,32 @@ export function HoldToTalk({
 		if (disabled && held) cancelWhenDisabled();
 	}, [disabled, held]);
 
-	useTextHold(textEditor, {
-		allowed: () => !visible && !disabled && voice.phase === "idle",
-		start: (event, context) => {
-			press.current = { id: event.pointerId, x: event.clientX, y: event.clientY, text: true };
-			setDirection("text");
-			void voice.start(false, context);
-		},
-		move: (event) => {
-			const active = press.current;
-			if (active?.id === event.pointerId && !voice.isLocked())
-				setDirection(gesture(active, event.clientX, event.clientY));
-		},
-		release: (event) => {
-			const active = press.current;
-			if (active) release(event.pointerId, gesture(active, event.clientX, event.clientY));
-		},
-		cancel: (event) => {
-			if (press.current?.id === event.pointerId) cancelPress();
-		},
-	});
-	const editorBox = textEditor.current?.parentElement;
-	const hint = t(
-		direction === "cancel"
-			? "chat.releaseToCancel"
-			: voice.phase === "starting"
-				? "chat.startingRecording"
-				: direction === "text"
-					? "chat.releaseToText"
-					: "chat.releaseToSend",
-	);
+	let hint = "";
+	if (cancelling) hint = t("chat.releaseToCancel");
+	else if (transcribing) hint = t("chat.transcribing");
+	else if (voice.phase === "starting") hint = t("chat.startingRecording");
+	else if (recording) hint = t(direction === "text" ? "chat.releaseToText" : "chat.voiceHoldActions");
+	const textPreview = direction === "text" || transcribing ? voice.preview : "";
 	return (
 		<>
-			{!visible && voice.phase === "idle" && !disabled && editorBox
-				? createPortal(
-						<span className="composer-text-hold-hint" aria-hidden="true">
-							{t("chat.holdToTranscribe")}
-						</span>,
-						editorBox,
-					)
-				: null}
 			<span role="status" className="sr-only">
-				{held ? hint : locked ? t("chat.voiceLocked") : transcribing ? t("chat.transcribing") : ""}
+				{locked ? t("chat.voiceLocked") : hint}
 			</span>
-			{(held || locked || (transcribing && replayPreview)) &&
-				createPortal(
-					<div
-						className={held ? "composer-recording" : "composer-recording composer-recording-locked"}
-						data-cancel={held && direction === "cancel" ? true : undefined}
-						data-to-text={held && direction === "text" ? true : undefined}
-						aria-hidden="true"
-					>
-						<div className="composer-recording-hint">
-							{voice.preview || replayPreview ? (
-								<div className="composer-recording-transcript">
-									<span>{voice.preview || replayPreview}</span>
-								</div>
-							) : held ? (
-								<div className="composer-recording-wave">
-									<AudioLines aria-hidden="true" />
-								</div>
-							) : null}
-							{held ? <span className="composer-recording-label">{hint}</span> : null}
-						</div>
-						{held ? (
-							<div className="composer-recording-gestures">
-								<span className="composer-recording-target composer-recording-target-left">
-									<ArrowLeft aria-hidden="true" size="1em" />
-									{t("app.cancel")}
-								</span>
-								<span className="composer-recording-target composer-recording-target-right">
-									{direction === "text" || press.current?.text ? (
-										t("chat.voiceEdit")
-									) : (
-										<span className="composer-recording-target-phrase">
-											<span>{t("chat.voiceSlideHere")}</span> <span>{t("chat.voiceSlideToText")}</span>
-										</span>
-									)}
-									<ArrowRight aria-hidden="true" size="1em" />
-								</span>
-							</div>
+			{held || transcribing ? (
+				<div className="composer-recording" data-cancel={cancelling || undefined} aria-hidden="true">
+					<div className="composer-recording-line">
+						{recording ? (
+							<span className="composer-voice-duration" data-live>
+								{timeLabel(voice.duration)}
+							</span>
 						) : null}
-					</div>,
-					document.body,
-				)}
+						<span className="composer-recording-label" ref={recordingLabel}>
+							{hint}
+						</span>
+					</div>
+					{textPreview ? <div className="composer-recording-transcript">{textPreview}</div> : null}
+				</div>
+			) : null}
 			{locked || saved ? (
 				<fieldset className="composer-voice-actions" aria-label={t(saved ? "chat.voiceRecovered" : "chat.voiceLocked")}>
 					<span className="composer-voice-duration" data-live={locked || undefined}>
@@ -282,6 +213,8 @@ export function HoldToTalk({
 					onPointerMove={(event) => {
 						const active = press.current;
 						if (!active || active.id !== event.pointerId || voice.isLocked()) return;
+						const progress = Math.max(-1, Math.min(1, (event.clientX - active.x) / HORIZONTAL_GESTURE));
+						recordingLabel.current?.style.setProperty("--recording-hint-progress", String(progress));
 						setDirection(gesture(active, event.clientX, event.clientY));
 					}}
 					onPointerUp={(event) => {
@@ -323,7 +256,7 @@ export function HoldToTalk({
 						}
 					}}
 				>
-					<span className="truncate">{t(transcribing ? "chat.transcribing" : "chat.holdToTalk")}</span>
+					<span className="truncate">{t("chat.holdToTalk")}</span>
 				</button>
 			)}
 		</>

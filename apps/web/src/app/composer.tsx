@@ -369,10 +369,7 @@ export function Composer({
 									else setDraft(event.target.value);
 									completion.sync(event.currentTarget, composing.current);
 								}}
-								onFocus={() => {
-									iosAttachments.close();
-									if (mobilePicker && !readOnly) haptic("light");
-								}}
+								onFocus={iosAttachments.close}
 								onBlur={completion.close}
 								onScroll={(event) => {
 									if (editor.highlight.current) {
@@ -441,7 +438,6 @@ export function Composer({
 								scope={scope}
 								visible={holdMode}
 								{...speech}
-								textEditor={input}
 								disabled={voiceUnavailable || menu || iosAttachments.busy || sending}
 								pendingMicrophonePermission={() => microphonePreparation.current}
 								onSend={sendVoice}
@@ -459,15 +455,17 @@ export function Composer({
 								onPause={pauseVoice}
 							/>
 						) : null}
-						<button
-							type="button"
-							disabled={sending || holdMode || voiceSending || iosAttachments.importing || (!canSend && !voiceActive)}
-							onClick={send}
-							aria-label={t("chat.disabledSend")}
-							className="composer-send flex size-[var(--composer-button-size)] shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent)] transition-colors hover:bg-[var(--color-accent-hover)] focus-visible:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:bg-[var(--color-bg-subtle)] disabled:text-[var(--color-text-tertiary)]"
-						>
-							<ArrowUp className="icon-scaled" size={18} strokeWidth={2.2} aria-hidden="true" />
-						</button>
+						{!mobilePicker || (hasContent && !holdMode) ? (
+							<button
+								type="button"
+								disabled={sending || voiceSending || iosAttachments.importing || (!canSend && !voiceActive)}
+								onClick={send}
+								aria-label={t("chat.disabledSend")}
+								className="composer-send flex size-[var(--composer-button-size)] shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent)] transition-colors hover:bg-[var(--color-accent-hover)] focus-visible:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:bg-[var(--color-bg-subtle)] disabled:text-[var(--color-text-tertiary)]"
+							>
+								<ArrowUp className="icon-scaled" size={18} strokeWidth={2.2} aria-hidden="true" />
+							</button>
+						) : null}
 						{mobilePicker ? addControl : null}
 					</ComposerLayout>
 				</ComposerFrame>

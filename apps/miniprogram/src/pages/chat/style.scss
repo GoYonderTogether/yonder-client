@@ -502,11 +502,6 @@ textarea.mini-chat-input:focus,
 	background: var(--color-accent-hover);
 }
 
-.mini-chat-send[disabled] {
-	background: var(--color-bg-subtle);
-	color: var(--color-text-tertiary);
-}
-
 .mini-chat-voice {
 	color: var(--color-text-secondary);
 }

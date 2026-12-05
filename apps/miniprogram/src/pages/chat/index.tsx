@@ -452,14 +452,11 @@ export default function Chat() {
 								onText={(value) => updateText((current) => current + value)}
 								onError={(value) => setUploadNotice(value)}
 							/>
-							<NativeButton
-								className="composer-send mini-chat-send"
-								ariaLabel={t("发送", "Send")}
-								disabled={!canSend || undefined}
-								onClick={send}
-							>
-								<Text className="mini-chat-send-icon">↑</Text>
-							</NativeButton>
+							{canSend ? (
+								<NativeButton className="composer-send mini-chat-send" ariaLabel={t("发送", "Send")} onClick={send}>
+									<Text className="mini-chat-send-icon">↑</Text>
+								</NativeButton>
+							) : null}
 						</ComposerLayout>
 					</ComposerFrame>
 				)}
