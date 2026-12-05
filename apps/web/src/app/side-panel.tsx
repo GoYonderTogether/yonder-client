@@ -203,6 +203,7 @@ export function useSideStack({
 					? {
 							key,
 							title: bot.displayName,
+							desktopHeader: "back-close",
 							icon: <Bot size={ICON_SIZE.sm} aria-hidden="true" />,
 							content: (
 								<ChatBotSettings

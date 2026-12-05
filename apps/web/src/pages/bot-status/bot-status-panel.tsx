@@ -90,14 +90,14 @@ export function BotStatusPanel({
 			<button
 				type="button"
 				onClick={onOpenIdentity}
-				className="flex w-full items-center gap-[var(--spacing-4)] rounded-[var(--radius-card)] py-[var(--spacing-2)] text-start hover:bg-[var(--color-bg-hover)]"
+				className="flex w-full items-center gap-[var(--spacing-4)] rounded-[var(--radius-card)] p-[var(--spacing-2)] text-start hover:bg-[var(--color-bg-hover)]"
 				aria-label={t(owner ? "bots.settings" : "members.card.title")}
 			>
 				<Avatar name={bot.displayName} src={bot.avatarUrl} kind="bot" color={bot.avatarColor ?? "6"} size={64} />
 				<span className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-1)]">
 					<span className="flex min-w-0 items-center gap-[var(--spacing-2)]">
 						<span className="truncate text-h2 font-semibold">{bot.displayName}</span>
-						<span className="rounded-full bg-[var(--color-bg-subtle)] px-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]">
+						<span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--color-bg-subtle)] px-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]">
 							AI
 						</span>
 					</span>

@@ -152,7 +152,7 @@ for (const viewport of ["desktop", "phone"] as const) {
 				if (phone) await identity.tap();
 				else await identity.click();
 				await expect(identityPanel.getByRole("heading", { name: "Bot 设置", exact: true })).toBeVisible();
-				await identityPanel.getByRole("button", { name: phone ? "返回" : "关闭全部", exact: true }).click();
+				await identityPanel.getByRole("button", { name: phone ? "返回" : "关闭", exact: true }).click();
 				await expect(identityPanel.getByRole("heading", { name: "Bot 设置", exact: true })).toHaveCount(0);
 				await expect(more).toHaveCount(1);
 			}
@@ -201,7 +201,7 @@ for (const viewport of ["desktop", "phone"] as const) {
 				await page.screenshot({ path: info.outputPath("desktop-secondary-bot-restored.png"), animations: "disabled" });
 				await ownProfile.click();
 				await expect(statusPanel.getByRole("button", { name: /^基本资料/ })).toBeVisible();
-				await statusPanel.getByRole("button", { name: "返回", exact: true }).click();
+				await identityPanel.getByRole("button", { name: "返回", exact: true }).click();
 				await mainChat.click();
 				await expect(mainHandle).toBeVisible();
 				return;
