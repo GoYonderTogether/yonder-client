@@ -132,6 +132,42 @@ test("the security list links to devices and signs out only the selected session
 	expect(state.revoke).toHaveBeenCalledWith("ses_1");
 });
 
+test("web sessions start collapsed and can be expanded without changing session sign-out", () => {
+	const previous = state.items;
+	const [current, other] = previous;
+	if (!current || !other) throw new Error("missing test devices");
+	state.items = [
+		{ ...current, name: "Current browser", platform: "web" },
+		other,
+		{ ...other, id: "dev_web", name: "Other browser", platform: "web" },
+	];
+	try {
+		render(
+			<I18nextProvider i18n={createI18n("en")}>
+				<AccountSection onChangePassword={() => {}} onChangePhone={() => {}} onSignedOut={() => {}} />
+			</I18nextProvider>,
+		);
+		const web = screen.getByText("Web", { selector: "summary" });
+		expect(screen.getByText("Windows PC")).toBeVisible();
+		expect(screen.getByText("Current browser")).not.toBeVisible();
+		expect(screen.getByText("Other browser")).not.toBeVisible();
+
+		fireEvent.click(web);
+		const currentBrowser = screen.getByText("Current browser").closest("li");
+		const otherBrowser = screen.getByText("Other browser").closest("li");
+		if (!currentBrowser || !otherBrowser) throw new Error("missing web session rows");
+		expect(within(currentBrowser).getByText("This device")).toBeVisible();
+		expect(within(currentBrowser).queryByRole("button", { name: "Sign out" })).toBeNull();
+		fireEvent.click(within(otherBrowser).getByRole("button", { name: "Sign out" }));
+		expect(state.revoke).toHaveBeenLastCalledWith("ses_2");
+
+		fireEvent.click(web);
+		expect(otherBrowser).not.toBeVisible();
+	} finally {
+		state.items = previous;
+	}
+});
+
 test("a session uses the device remark without changing the session sign-out target", () => {
 	const previous = state.items;
 	state.items = state.items.map((device) =>

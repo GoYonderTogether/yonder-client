@@ -1,6 +1,6 @@
 import { Button, ListGroup, ListRow } from "@yonder/ui-components";
-import { useDevices, useMe, useRevokeSession, useSessions, useSignOut } from "@yonder/ui-data";
-import { ChevronRight } from "lucide-react";
+import { type SessionSummary, useDevices, useMe, useRevokeSession, useSessions, useSignOut } from "@yonder/ui-data";
+import { ChevronRight, Globe } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DeleteAccountFlow } from "./delete-account-flow.tsx";
@@ -41,6 +41,37 @@ export function AccountSection({
 	const [confirmingDelete, setConfirmingDelete] = useState(false);
 
 	const hasPassword = me.data?.hasPassword ?? false;
+	const sessionItems = sessions.data?.items ?? [];
+	const webSessions = sessionItems.filter((session) => session.platform === "web");
+	const otherSessions = sessionItems.filter((session) => session.platform !== "web");
+
+	function renderSession(session: SessionSummary) {
+		const device = devices.data?.items.find((item) => item.id === session.deviceId);
+		const name = device ? deviceDisplayName(device) : session.deviceName;
+		return (
+			<DeviceRow
+				key={session.id}
+				name={name}
+				systemName={name === device?.name ? undefined : device?.name}
+				platform={session.platform}
+				current={session.current}
+				lastSeenAt={session.lastSeenAt}
+				status={device?.status}
+			>
+				{!session.current ? (
+					<Button
+						type="button"
+						variant="secondary"
+						size="sm"
+						loading={revoke.isPending && revoke.variables === session.id}
+						onClick={() => revoke.mutate(session.id)}
+					>
+						{t("me.account.sessionRevoke")}
+					</Button>
+				) : null}
+			</DeviceRow>
+		);
+	}
 
 	return (
 		<div className="flex flex-col gap-[var(--spacing-6)]">
@@ -82,34 +113,31 @@ export function AccountSection({
 						trailing={t("app.retry")}
 						onClick={() => void sessions.refetch()}
 					/>
-				) : sessions.data?.items.length ? (
-					sessions.data.items.map((session) => {
-						const device = devices.data?.items.find((item) => item.id === session.deviceId);
-						const name = device ? deviceDisplayName(device) : session.deviceName;
-						return (
-							<DeviceRow
-								key={session.id}
-								name={name}
-								systemName={name === device?.name ? undefined : device?.name}
-								platform={session.platform}
-								current={session.current}
-								lastSeenAt={session.lastSeenAt}
-								status={device?.status}
-							>
-								{!session.current ? (
-									<Button
-										type="button"
-										variant="secondary"
-										size="sm"
-										loading={revoke.isPending && revoke.variables === session.id}
-										onClick={() => revoke.mutate(session.id)}
-									>
-										{t("me.account.sessionRevoke")}
-									</Button>
-								) : null}
-							</DeviceRow>
-						);
-					})
+				) : sessionItems.length ? (
+					<>
+						{otherSessions.map(renderSession)}
+						{webSessions.length > 0 ? (
+							<li>
+								<details className="group">
+									<summary className="flex min-h-[var(--row-height)] cursor-pointer list-none items-center gap-[var(--spacing-3)] rounded-[var(--radius-sm)] px-[var(--spacing-4)] py-[var(--spacing-2)] text-body text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)] [&::-webkit-details-marker]:hidden">
+										<Globe
+											size={18}
+											strokeWidth={1.7}
+											className="shrink-0 text-[var(--color-text-tertiary)]"
+											aria-hidden
+										/>
+										{t("me.devices.platforms.web")}
+										<ChevronRight
+											size={14}
+											className="ms-auto shrink-0 text-[var(--color-text-tertiary)] group-open:rotate-90"
+											aria-hidden
+										/>
+									</summary>
+									<ul>{webSessions.map(renderSession)}</ul>
+								</details>
+							</li>
+						) : null}
+					</>
 				) : (
 					<ListRow title={t("me.account.sessionsEmpty")} disabled className="hover:bg-transparent" />
 				)}
