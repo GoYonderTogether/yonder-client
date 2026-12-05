@@ -94,7 +94,8 @@ export function ConversationPage({
 	const agent = peer?.kind === "bot" ? peer : undefined;
 	const ownedAgent = agent && ownedBotFor(agent.memberId, person?.id, bot, contacts);
 	const mainBotHeader = mainBotHome && (!conversation || Boolean(agent));
-	const floatingHeader = mainBotHeader || Boolean(agent && !item);
+	// A paired person/Bot view keeps a regular header so the segment does not jump between halves.
+	const floatingHeader = mainBotHeader || Boolean(agent && !item && !pair);
 	const showAgentIdentity = Boolean(agent && (!item || mode !== "mobile"));
 	const { data: subtasks } = useActiveBotSubtasks(
 		item || conversation?.visit?.role === "visitor" ? undefined : agent?.memberId,

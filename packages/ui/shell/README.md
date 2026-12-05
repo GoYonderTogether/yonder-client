@@ -22,7 +22,7 @@
 | `layout/frames.tsx`                                     | 列表与页面的公共顶栏、滚动区域；`PageFrame` 的五种宽度     |
 | `layout/rail.tsx`                                       | 桌面头像、AI、记忆、灵感、任务、人入口                     |
 | `layout/mobile-dock.tsx`                                | 手机输入框与底部导航（AI、记忆、灵感、人）                 |
-| `layout/phone-sidebar.tsx`                              | 手机左侧抽屉：Bot、进行中与定时任务、全部任务入口         |
+| `layout/phone-sidebar.tsx`                              | 手机左侧抽屉：Bot、进行中与定时任务、全部任务入口          |
 | `layout/pane-splitter.tsx`、`layout/use-pane-layout.ts` | 宽屏分栏拖动、键盘调整与收起恢复                           |
 | `navigation/gesture-panel.tsx`                          | 连续指针位移、方向、速度与 Motion 弹簧、覆盖层退出生命周期 |
 | `navigation/use-dismiss.ts`                             | 顶层优先的 Esc 返回                                        |
