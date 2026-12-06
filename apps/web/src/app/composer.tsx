@@ -303,7 +303,6 @@ export function Composer({
 							files={files}
 							disabled={disabled}
 							iphonePhotos={iosAttachments.iphone}
-							quota={!menu && !iosAttachments.open ? attachmentQuota : null}
 							onRemove={(id) => {
 								interrupt();
 								onRemoveFile?.(id);

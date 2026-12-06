@@ -1,6 +1,6 @@
 import { UploadTile } from "@yonder/chat-presentation";
 import { LoaderCircle, Play, RotateCcw, X } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FileTypeIcon } from "../lib/file-type-icon.tsx";
 import { ensureDisplayBlob } from "../lib/image-display.ts";
@@ -148,7 +148,6 @@ export function ComposerFiles({
 	files,
 	disabled,
 	iphonePhotos,
-	quota,
 	onRemove,
 	onRetry,
 	onOriginalChange,
@@ -156,7 +155,6 @@ export function ComposerFiles({
 	files: DraftFile[];
 	disabled: boolean;
 	iphonePhotos: boolean;
-	quota?: ReactNode;
 	onRemove: (id: string) => void;
 	onRetry: (id: string) => void;
 	onOriginalChange: (id: string, original: boolean) => void;
@@ -181,7 +179,6 @@ export function ComposerFiles({
 					/>
 				))}
 			</div>
-			{files.some((file) => !isImageFile(file.name, file.mimeType)) ? quota : null}
 			{preview ? (
 				<AttachmentPreview
 					file={selectedDraftFile(preview)}
