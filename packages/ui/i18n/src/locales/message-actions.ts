@@ -1,4 +1,15 @@
 export const messageActionsEn = {
+	messageMenuGroup: {
+		control: "Reply controls",
+		content: "Message content",
+		conversation: "Conversation",
+		organize: "Forward or select",
+		feedback: "Feedback",
+		manage: "Manage message",
+	},
+	selectMessages: "Select messages",
+	selectMessage: "Select message",
+	messagesSelected: "Selected: {{count}}",
 	quote: "Quote",
 	cancelQuote: "Cancel quote",
 	quoteRecalled: "This message was recalled",
@@ -6,6 +17,7 @@ export const messageActionsEn = {
 	quoteLoadFailed: "Could not load the quoted message. Try again.",
 	forward: "Forward",
 	forwardTitle: "Forward message",
+	forwardBatchTitle: "Forward {{count}} messages",
 	forwardSearch: "Search conversations",
 	forwardEmpty: "No conversations available",
 	forwardResult: "Forwarded: {{success}}. Failed: {{failed}}.",
@@ -32,6 +44,17 @@ export const messageActionsEn = {
 };
 
 export const messageActionsZhCN = {
+	messageMenuGroup: {
+		control: "回复控制",
+		content: "消息内容",
+		conversation: "会话操作",
+		organize: "转发与多选",
+		feedback: "反馈",
+		manage: "消息管理",
+	},
+	selectMessages: "多选",
+	selectMessage: "选择消息",
+	messagesSelected: "已选 {{count}} 条",
 	quote: "引用",
 	cancelQuote: "取消引用",
 	quoteRecalled: "该消息已撤回",
@@ -39,6 +62,7 @@ export const messageActionsZhCN = {
 	quoteLoadFailed: "无法加载被引用的消息，请重试。",
 	forward: "转发",
 	forwardTitle: "转发消息",
+	forwardBatchTitle: "转发 {{count}} 条消息",
 	forwardSearch: "搜索会话",
 	forwardEmpty: "没有可选会话",
 	forwardResult: "转发成功 {{success}} 条，失败 {{failed}} 条。",

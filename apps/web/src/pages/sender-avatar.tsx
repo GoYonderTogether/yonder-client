@@ -1,6 +1,6 @@
-import { UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { MessageActionIcon } from "./message-action-icon.tsx";
 import { type MessageMenuTarget, mentionMenuItem } from "./message-menu.tsx";
 import { useLongPress } from "./use-long-press.ts";
 
@@ -22,7 +22,7 @@ export function SenderAvatar({
 	const { t } = useTranslation();
 	const { handlers, pressed } = useLongPress((point) => {
 		const items = [
-			{ id: "profile" as const, label: t("chat.viewProfile"), icon: <UserRound size={16} />, run: onOpen },
+			{ id: "profile" as const, label: t("chat.viewProfile"), icon: <MessageActionIcon name="profile" />, run: onOpen },
 		];
 		onMenu({ ...point, items: onMention ? [...items, mentionMenuItem(t("chat.mentionTa"), onMention)] : items });
 	});

@@ -141,7 +141,7 @@ test("the message menu offers @Ta only on someone else's message and never on yo
 	const { incoming, own } = await openGroup(page);
 	const menu = messageMenu(page);
 	await incoming.locator(".message-bubble").click({ button: "right" });
-	await expect(menu.getByRole("menuitem")).toHaveText(["复制", "引用", "转发", "@Ta", "仅为我删除"]);
+	await expect(menu.getByRole("menuitem")).toHaveText(["复制", "引用", "@Ta", "转发", "多选", "仅为我删除"]);
 	await menu.getByRole("menuitem", { name: "@Ta" }).click();
 	await expect(composer(page)).toHaveValue(`@${member.displayName} `);
 
@@ -298,7 +298,7 @@ test.describe("touch", () => {
 		const { session } = await beginTouch(page, incoming.locator(".message-bubble"));
 		const menu = messageMenu(page);
 		try {
-			await expect(menu.getByRole("menuitem")).toHaveText(["复制", "引用", "转发", "@Ta", "仅为我删除"]);
+			await expect(menu.getByRole("menuitem")).toHaveText(["复制", "引用", "@Ta", "转发", "多选", "仅为我删除"]);
 			await expectInsideViewport(menu, page);
 		} finally {
 			await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });

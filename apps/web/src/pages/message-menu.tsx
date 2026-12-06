@@ -1,31 +1,27 @@
 import { MENU_ITEM, MENU_SURFACE } from "@yonder/ui-components";
-import { AtSign, Pause, Square } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { MessageActionIcon } from "./message-action-icon.tsx";
 import type { MenuPoint } from "./use-long-press.ts";
+import "./message-menu.css";
 
-const ROW_ORDER = [
-	"stop",
-	"profile",
-	"download",
-	"copy",
-	"quote",
-	"forward",
-	"mention",
-	"like",
-	"dislike",
-	"recall",
-	"delete",
+const MENU_GROUPS = [
+	{ id: "control", actions: ["stop"] },
+	{ id: "content", actions: ["download", "copy"] },
+	{ id: "conversation", actions: ["profile", "quote", "mention"] },
+	{ id: "organize", actions: ["forward", "select"] },
+	{ id: "feedback", actions: ["like", "dislike"] },
+	{ id: "manage", actions: ["recall", "delete"] },
 ] as const;
 
-export type MessageMenuRowId = (typeof ROW_ORDER)[number];
+export type MessageMenuRowId = (typeof MENU_GROUPS)[number]["actions"][number];
 
 export interface MessageMenuItem {
 	id: MessageMenuRowId;
 	key?: string;
 	label: string;
-	icon: ReactNode;
+	icon?: ReactNode;
 	run: () => void;
 }
 
@@ -34,15 +30,16 @@ export interface MessageMenuTarget extends MenuPoint {
 }
 
 export function mentionMenuItem(label: string, run: () => void): MessageMenuItem {
-	return { id: "mention", label, icon: <AtSign size={16} />, run };
+	// The label already begins with @; preserve the icon slot without repeating it.
+	return { id: "mention", label, run };
 }
 
 export function stopReplyMenuItem(label: string, run: () => void): MessageMenuItem {
-	return { id: "stop", label, icon: <Square size={16} fill="currentColor" />, run };
+	return { id: "stop", label, icon: <MessageActionIcon name="stop" />, run };
 }
 
 export function pauseReplyMenuItem(label: string, run: () => void): MessageMenuItem {
-	return { id: "stop", label, icon: <Pause size={16} fill="currentColor" />, run };
+	return { id: "stop", label, icon: <MessageActionIcon name="pause" />, run };
 }
 
 const EDGE_PX = 8;
@@ -51,7 +48,10 @@ export function MessageMenu({ target, onClose }: { target: MessageMenuTarget; on
 	const { t } = useTranslation();
 	const panel = useRef<HTMLDivElement>(null);
 	const previousFocus = useRef(target.from);
-	const items = target.items.toSorted((a, b) => ROW_ORDER.indexOf(a.id) - ROW_ORDER.indexOf(b.id));
+	const groups = MENU_GROUPS.map(({ id, actions }) => ({
+		id,
+		items: actions.flatMap((action) => target.items.filter((item) => item.id === action)),
+	})).filter(({ items }) => items.length);
 	const close = (restoreFocus: boolean) => {
 		onClose();
 		if (restoreFocus) previousFocus.current.focus({ preventScroll: true });
@@ -68,14 +68,17 @@ export function MessageMenu({ target, onClose }: { target: MessageMenuTarget; on
 		const position = () => {
 			const left = (viewport?.offsetLeft ?? 0) + EDGE_PX;
 			const top = (viewport?.offsetTop ?? 0) + EDGE_PX;
-			const width = (viewport?.width ?? window.innerWidth) - 2 * EDGE_PX;
+			const width = Math.max(0, (viewport?.width ?? window.innerWidth) - 2 * EDGE_PX);
 			const height = (viewport?.height ?? window.innerHeight) - 2 * EDGE_PX;
+			element.style.setProperty("--message-menu-available-width", `${width}px`);
 			element.style.maxWidth = `${width}px`;
 			element.style.maxHeight = `${height}px`;
 			element.style.left = `${Math.max(left, Math.min(target.x, left + width - element.offsetWidth))}px`;
 			element.style.top = `${Math.max(top, Math.min(target.y, top + height - element.offsetHeight))}px`;
 		};
 		position();
+		const trigger = target.from.closest("[data-message-quick-actions]") ? target.from : undefined;
+		trigger?.setAttribute("aria-expanded", "true");
 		element.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus({ preventScroll: true });
 
 		const outside = (event: Event) => {
@@ -87,6 +90,7 @@ export function MessageMenu({ target, onClose }: { target: MessageMenuTarget; on
 		viewport?.addEventListener("resize", position);
 		viewport?.addEventListener("scroll", position);
 		return () => {
+			trigger?.removeAttribute("aria-expanded");
 			document.removeEventListener("pointerdown", outside, true);
 			document.removeEventListener("focusin", outside);
 			window.removeEventListener("resize", position);
@@ -100,7 +104,7 @@ export function MessageMenu({ target, onClose }: { target: MessageMenuTarget; on
 			ref={panel}
 			role="menu"
 			aria-label={t("chat.messageMenu")}
-			className={`fixed z-[var(--z-popover)] w-max overflow-auto ${MENU_SURFACE}`}
+			className={`message-context-menu fixed z-[var(--z-popover)] w-max overflow-auto ${MENU_SURFACE}`}
 			onKeyDown={(event) => {
 				const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
 				const active = document.activeElement;
@@ -130,23 +134,28 @@ export function MessageMenu({ target, onClose }: { target: MessageMenuTarget; on
 				}
 			}}
 		>
-			{items.map((item) => (
-				<button
-					key={item.key ?? item.id}
-					type="button"
-					role="menuitem"
-					tabIndex={-1}
-					onClick={() => {
-						close(true);
-						item.run();
-					}}
-					className={`${MENU_ITEM} text-[var(--color-text-primary)]`}
-				>
-					<span aria-hidden className="flex shrink-0 items-center">
-						{item.icon}
-					</span>
-					<span className="min-w-0 wrap-anywhere">{item.label}</span>
-				</button>
+			{groups.map(({ id, items }) => (
+				// biome-ignore lint/a11y/useSemanticElements: WAI-ARIA groups menuitems; this is not a form fieldset.
+				<div key={id} role="group" aria-label={t(`chat.messageMenuGroup.${id}`)} data-message-menu-group={id}>
+					{items.map((item) => (
+						<button
+							key={item.key ?? item.id}
+							type="button"
+							role="menuitem"
+							tabIndex={-1}
+							onClick={() => {
+								close(true);
+								item.run();
+							}}
+							className={`${MENU_ITEM} ${item.id === "delete" || item.id === "recall" ? "text-[var(--color-danger)]" : "text-[var(--color-text-primary)]"}`}
+						>
+							<span aria-hidden className="message-context-icon-slot">
+								{item.icon}
+							</span>
+							<span className="min-w-0 wrap-anywhere">{item.label}</span>
+						</button>
+					))}
+				</div>
 			))}
 		</div>,
 		document.body,

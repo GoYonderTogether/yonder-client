@@ -165,7 +165,9 @@ export function MessageEntry({
 							{t(disconnected ? "chat.reconnectingReply" : "chat.streaming")}
 						</span>
 					)}
-					{quickActions.length ? <MessageQuickActions items={quickActions} /> : null}
+					{quickActions.length && menuRows && onMenu ? (
+						<MessageQuickActions items={quickActions} rows={menuRows} onMenu={onMenu} />
+					) : null}
 				</MessageBubble>
 			) : null}
 			{voice?.transcription === "pending" ? (

@@ -57,7 +57,10 @@ export function InteractiveConversationMessages(props: ComponentProps<typeof Con
 	const remove = useDeleteMessage(conversation.id);
 	const feedback = useMessageFeedback(conversation.id);
 	const voting = useRef(new Set<string>());
-	const [dialog, setDialog] = useState<{ type: "forward" | "delete"; messageId: string }>();
+	const [dialog, setDialog] = useState<
+		| { type: "forward"; messageIds: string[]; onComplete?: (() => void) | undefined }
+		| { type: "delete"; messageId: string }
+	>();
 	const showFailure = (messageId: string, error: unknown, fallback: string) =>
 		notify({ key: `${fallback}-${messageId}`, text: t(messageActionError(error, fallback)), tone: "error" });
 
@@ -67,7 +70,10 @@ export function InteractiveConversationMessages(props: ComponentProps<typeof Con
 				{...props}
 				contacts={members}
 				messageActions={{
-					forward: (message) => setDialog({ type: "forward", messageId: message.id }),
+					forward: (message) => setDialog({ type: "forward", messageIds: [message.id] }),
+					forwardMany: (messages, onComplete) => {
+						if (messages.length) setDialog({ type: "forward", messageIds: messages.map(({ id }) => id), onComplete });
+					},
 					delete: (message) => {
 						remove.reset();
 						setDialog({ type: "delete", messageId: message.id });
@@ -85,7 +91,12 @@ export function InteractiveConversationMessages(props: ComponentProps<typeof Con
 				}}
 			/>
 			{dialog?.type === "forward" ? (
-				<ForwardMessageDialog messageId={dialog.messageId} personId={person?.id} onClose={() => setDialog(undefined)} />
+				<ForwardMessageDialog
+					messageIds={dialog.messageIds}
+					personId={person?.id}
+					onClose={() => setDialog(undefined)}
+					onComplete={dialog.onComplete}
+				/>
 			) : null}
 			{dialog?.type === "delete" ? (
 				<MessageDeleteDialog

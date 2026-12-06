@@ -24,7 +24,7 @@ import {
 } from "@yonder/ui-data";
 import { PageFrame, useShellChrome } from "@yonder/ui-shell";
 import { ArrowDown } from "lucide-react";
-import { type ReactNode, useCallback, useContext, useEffect, useEffectEvent, useMemo } from "react";
+import { type ReactNode, useCallback, useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { useAppNotice } from "../app/app-notice.tsx";
@@ -85,6 +85,7 @@ export function ConversationPage({
 	};
 }) {
 	const { t } = useTranslation();
+	const [selectionSlot, setSelectionSlot] = useState<HTMLDivElement | null>(null);
 	const navigate = useNavigate();
 	const location = useLocation();
 	const { mode, desktop, readingChat } = useShellChrome();
@@ -366,7 +367,9 @@ export function ConversationPage({
 						) : null}
 						{items?.length ? (
 							<InteractiveConversationMessages
+								key={conversation.id}
 								items={items}
+								selectionSlot={selectionSlot}
 								hasFullHistory={!messages.hasNextPage}
 								conversation={conversation}
 								person={person}
@@ -421,6 +424,10 @@ export function ConversationPage({
 					</div>
 				) : null}
 			</PageFrame>
+			<div
+				ref={setSelectionSlot}
+				className="mx-auto w-full max-w-[var(--width-reading)] shrink-0 px-[var(--spacing-2)] empty:hidden"
+			/>
 			{showLatest || (items?.length && conversation.unreadCount > 0 && !atBottom) ? (
 				<div className="absolute inset-x-0 bottom-[calc(var(--native-dock-height,0px)_+_var(--floating-status-height,0px)_+_var(--spacing-4))] flex justify-center pointer-events-none">
 					<Button

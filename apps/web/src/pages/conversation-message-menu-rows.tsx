@@ -1,0 +1,149 @@
+import { conversationPeer, ownedBotFor } from "@yonder/chat-model";
+import type { Conversation, Member } from "@yonder/protocol";
+import type { CachedMessage } from "@yonder/ui-data";
+import { MessageActionIcon } from "./message-action-icon.tsx";
+import { type MessageMenuItem, mentionMenuItem, pauseReplyMenuItem } from "./message-menu.tsx";
+
+export type MessageActions = {
+	forward: (message: CachedMessage) => void;
+	forwardMany?: (messages: readonly CachedMessage[], onComplete: () => void) => void;
+	feedback: (message: CachedMessage, value: "up" | "down" | null) => void;
+	recall: (message: CachedMessage) => void;
+	delete: (message: CachedMessage) => void;
+};
+
+export function isOwnedBotChat(
+	conversation: Conversation,
+	person: Member | undefined,
+	bot: Member | undefined,
+	contacts: readonly Member[] | undefined,
+) {
+	if (!person || conversation.kind !== "direct" || conversation.visit) return false;
+	const peer = conversationPeer(conversation, person.id);
+	return Boolean(
+		peer?.kind === "bot" &&
+			(peer.botOwner?.handle === person.handle || ownedBotFor(peer.memberId, person.id, bot, contacts)),
+	);
+}
+
+export function messageHasMenu(message: CachedMessage) {
+	return (
+		message.type === "text" &&
+		!message.recalled &&
+		!message.streaming &&
+		!message.pending &&
+		!message.questionCard &&
+		!message.options?.length &&
+		!message.sendFailed &&
+		message.run?.status !== "failed" &&
+		!message.scheduleNotice &&
+		!message.burstNotice
+	);
+}
+
+export function messageCanForward(message: CachedMessage) {
+	return (
+		messageHasMenu(message) &&
+		!message.outwardDraft &&
+		(Boolean(message.body?.trim()) ||
+			Boolean(message.attachments?.length && !message.voice) ||
+			Boolean(message.memberCard)) &&
+		!message.cardId &&
+		!message.connectorRequestId &&
+		!message.meeting &&
+		!message.taskSession &&
+		!message.outwardRequest &&
+		!message.channelAttemptId &&
+		!message.friendRequestId &&
+		!message.connectorIntake
+	);
+}
+
+export function messageMenuRows(
+	message: CachedMessage,
+	t: (key: string) => string,
+	{
+		conversation,
+		personId,
+		ownedBotChat,
+		mention,
+		onCopied,
+		onStop,
+		onQuote,
+		actions,
+		now = Date.now(),
+	}: {
+		conversation: Conversation;
+		personId: string | undefined;
+		ownedBotChat: boolean;
+		mention?: (() => void) | undefined;
+		onCopied: (ok: boolean) => void;
+		onStop?: (() => void) | undefined;
+		onQuote?: (() => void) | undefined;
+		actions?: MessageActions | undefined;
+		now?: number;
+	},
+): MessageMenuItem[] {
+	if (conversation.kind === "system") return [];
+	const rows = onStop ? [pauseReplyMenuItem(t("botStatus.pauseReply"), onStop)] : [];
+	if (!messageHasMenu(message)) return rows;
+	const body = message.body;
+	if (body?.trim())
+		rows.push({
+			id: "copy",
+			label: t("app.copy"),
+			icon: <MessageActionIcon name="copy" />,
+			run: () =>
+				void (async () => {
+					try {
+						await navigator.clipboard.writeText(body);
+						onCopied(true);
+					} catch {
+						onCopied(false);
+					}
+				})(),
+		});
+	if (onQuote)
+		rows.push({ id: "quote", label: t("chat.quote"), icon: <MessageActionIcon name="quote" />, run: onQuote });
+	if (actions && messageCanForward(message))
+		rows.push({
+			id: "forward",
+			label: t("chat.forward"),
+			icon: <MessageActionIcon name="forward" />,
+			run: () => actions.forward(message),
+		});
+	if (mention) rows.push(mentionMenuItem(t("chat.mentionTa"), mention));
+	if (!actions || !personId) return rows;
+	if (message.senderKind === "bot")
+		rows.push(
+			{
+				id: "like",
+				label: t(message.feedback === "up" ? "chat.cancelLike" : "chat.like"),
+				icon: <MessageActionIcon name="like" />,
+				run: () => actions.feedback(message, message.feedback === "up" ? null : "up"),
+			},
+			{
+				id: "dislike",
+				label: t(message.feedback === "down" ? "chat.cancelDislike" : "chat.dislike"),
+				icon: <MessageActionIcon name="dislike" />,
+				run: () => actions.feedback(message, message.feedback === "down" ? null : "down"),
+			},
+		);
+	const humanChat = conversation.kind === "group" || conversationPeer(conversation, personId)?.kind === "person";
+	const owner = conversation.kind === "group" && conversation.ownerId === personId;
+	const ownRecentMessage = message.senderId === personId && now - Date.parse(message.createdAt) < 5 * 60_000;
+	if (!conversation.visit && humanChat && (owner || ownRecentMessage))
+		rows.push({
+			id: "recall",
+			label: t("chat.recall"),
+			icon: <MessageActionIcon name="recall" />,
+			run: () => actions.recall(message),
+		});
+	rows.push({
+		id: "delete",
+		label: t(ownedBotChat ? "chat.deleteMessage" : "chat.deleteMessageForMe"),
+		icon: <MessageActionIcon name="delete" />,
+		run: () => actions.delete(message),
+	});
+	return rows;
+}

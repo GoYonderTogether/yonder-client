@@ -153,6 +153,60 @@ test("forward filters conversations, sends selected targets, and retries only fa
 	expect(api.forward.mock.calls[2]).toEqual(api.forward.mock.calls[1]);
 });
 
+test("batch forward deduplicates sources, preserves order on retry, and completes only after all deliveries succeed", async () => {
+	api.conversations.mockReturnValue({
+		isSuccess: true,
+		data: { items: [conversation("alice", "Alice"), conversation("bob", "Bob")] },
+	});
+	api.forward
+		.mockReset()
+		.mockResolvedValue({})
+		.mockResolvedValueOnce({})
+		.mockRejectedValueOnce(new Error("unavailable"));
+	const close = vi.fn();
+	const complete = vi.fn();
+	render(
+		english(
+			<AppNoticeProvider>
+				<ForwardMessageDialog
+					messageIds={["first", "second", "third", "second"]}
+					personId="self"
+					onClose={close}
+					onComplete={complete}
+				/>
+			</AppNoticeProvider>,
+		),
+	);
+	const dialog = within(screen.getByRole("dialog", { name: /forward.*3/i }));
+	fireEvent.click(dialog.getByRole("checkbox", { name: "Alice" }));
+	fireEvent.click(dialog.getByRole("checkbox", { name: "Bob" }));
+	fireEvent.click(dialog.getByRole("button", { name: "Forward" }));
+
+	expect(await screen.findByText("Forwarded: 4. Failed: 2.")).toBeVisible();
+	expect(dialog.getAllByRole("checkbox")).toHaveLength(1);
+	expect(dialog.getByRole("checkbox", { name: "Alice" })).toBeChecked();
+	expect(close).not.toHaveBeenCalled();
+	expect(complete).not.toHaveBeenCalled();
+	const deliveries = () => api.forward.mock.calls.map(([{ conversationId, messageId }]) => [conversationId, messageId]);
+	expect(deliveries()).toEqual([
+		["alice", "first"],
+		["alice", "second"],
+		["bob", "first"],
+		["bob", "second"],
+		["bob", "third"],
+	]);
+
+	fireEvent.click(dialog.getByRole("button", { name: "Try again" }));
+	await waitFor(() => expect(close).toHaveBeenCalledOnce());
+	expect(complete).toHaveBeenCalledOnce();
+	expect(deliveries().slice(5)).toEqual([
+		["alice", "second"],
+		["alice", "third"],
+	]);
+	expect(api.forward.mock.calls[5]).toEqual(api.forward.mock.calls[1]);
+	expect(new Set(api.forward.mock.calls.map(([{ clientNonce }]) => clientNonce)).size).toBe(6);
+});
+
 test.each([
 	{ ownedBotChat: false, consequence: "This only deletes your copy of the message." },
 	{

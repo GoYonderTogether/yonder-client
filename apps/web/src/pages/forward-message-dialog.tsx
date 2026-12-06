@@ -2,21 +2,24 @@ import type { Conversation } from "@yonder/protocol";
 import { Button, Checkbox, ListGroup, SearchInput } from "@yonder/ui-components";
 import { chatCacheGeneration, useConversations, useForwardMessage } from "@yonder/ui-data";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppNotice } from "../app/app-notice.tsx";
 import { ConversationAvatar, conversationTitle } from "./conversation-presentation.tsx";
 
-type ForwardTarget = { conversation: Conversation; clientNonce: string };
+type ForwardPair = { conversation: Conversation; clientNonce: string; messageId: string };
+type ForwardSource = { messageId: string; messageIds?: never } | { messageId?: never; messageIds: readonly string[] };
 
 export function ForwardMessageDialog({
 	messageId,
+	messageIds,
 	personId,
 	onClose,
-}: {
-	messageId: string;
+	onComplete,
+}: ForwardSource & {
 	personId: string | undefined;
 	onClose: () => void;
+	onComplete?: (() => void) | undefined;
 }) {
 	const { t } = useTranslation();
 	const { mode } = useShellChrome();
@@ -25,8 +28,10 @@ export function ForwardMessageDialog({
 	const forward = useForwardMessage();
 	const [query, setQuery] = useState("");
 	const [selected, setSelected] = useState<string[]>([]);
-	const [retry, setRetry] = useState<ForwardTarget[]>([]);
+	const [retry, setRetry] = useState<ForwardPair[]>([]);
 	const [busy, setBusy] = useState(false);
+	const sending = useRef(false);
+	const ids = [...new Set(messageId === undefined ? messageIds : [messageId])];
 	const eligible =
 		conversations.data?.items.filter(
 			(item) =>
@@ -38,34 +43,42 @@ export function ForwardMessageDialog({
 		) ?? [];
 	const needle = query.trim().toLowerCase();
 	const visible = retry.length
-		? retry.map(({ conversation }) => conversation)
+		? [...new Map(retry.map(({ conversation }) => [conversation.id, conversation])).values()]
 		: eligible.filter((item) => conversationTitle(item, personId).toLowerCase().includes(needle));
 	const chosen = eligible.filter(({ id }) => selected.includes(id));
 	const dismiss = () => {
-		if (!busy) onClose();
+		if (!sending.current) onClose();
 	};
 
 	async function submit() {
-		if (busy) return;
+		if (sending.current) return;
 		const targets = retry.length
 			? retry
-			: chosen.map((conversation) => ({ conversation, clientNonce: crypto.randomUUID() }));
+			: chosen.flatMap((conversation) =>
+					ids.map((messageId) => ({ conversation, messageId, clientNonce: crypto.randomUUID() })),
+				);
 		if (!targets.length) return;
 		const generation = chatCacheGeneration();
+		sending.current = true;
 		setBusy(true);
-		const failed: ForwardTarget[] = [];
+		const failed: ForwardPair[] = [];
+		const blocked = new Set<string>();
 		for (const target of targets) {
 			if (generation !== chatCacheGeneration()) break;
+			const conversationId = target.conversation.id;
+			// Retrying one failed message must not move it behind later messages in that conversation.
+			if (blocked.has(conversationId)) {
+				failed.push(target);
+				continue;
+			}
 			try {
-				await forward.mutateAsync({
-					messageId,
-					conversationId: target.conversation.id,
-					clientNonce: target.clientNonce,
-				});
+				await forward.mutateAsync({ messageId: target.messageId, conversationId, clientNonce: target.clientNonce });
 			} catch {
+				blocked.add(conversationId);
 				failed.push(target);
 			}
 		}
+		sending.current = false;
 		setBusy(false);
 		if (generation !== chatCacheGeneration()) return onClose();
 		setRetry(failed);
@@ -74,14 +87,17 @@ export function ForwardMessageDialog({
 			text: t("chat.forwardResult", { success: targets.length - failed.length, failed: failed.length }),
 			tone: failed.length ? "warning" : "info",
 		});
-		if (!failed.length) onClose();
+		if (!failed.length) {
+			onComplete?.();
+			onClose();
+		}
 	}
 
 	return (
 		<Overlay
 			open
 			onClose={dismiss}
-			title={t("chat.forwardTitle")}
+			title={ids.length > 1 ? t("chat.forwardBatchTitle", { count: ids.length }) : t("chat.forwardTitle")}
 			mode={mode}
 			size="landscape"
 			closeLabel={t("app.close")}
@@ -94,7 +110,7 @@ export function ForwardMessageDialog({
 					<Button
 						variant="primary"
 						loading={busy}
-						disabled={!chosen.length && !retry.length}
+						disabled={!ids.length || (!chosen.length && !retry.length)}
 						onClick={() => void submit()}
 					>
 						{t(retry.length ? "app.retry" : "chat.forward")}
