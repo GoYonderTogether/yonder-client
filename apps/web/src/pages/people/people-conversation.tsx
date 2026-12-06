@@ -1,6 +1,7 @@
 import { conversationPeer } from "@yonder/chat-model";
-import { Avatar, Button, IconButton } from "@yonder/ui-components";
+import { Avatar, Button, EmptyState, IconButton } from "@yonder/ui-components";
 import { useContacts, usePerson } from "@yonder/ui-data";
+import { PageFrame, useShellChrome } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { UserPlus } from "lucide-react";
 import type { ComponentProps } from "react";
@@ -26,9 +27,10 @@ export function PeopleConversation({
 	onAddFriend: (handle: string, title: string) => void;
 }) {
 	const { t } = useTranslation();
+	const { mode } = useShellChrome();
 	const person = usePerson();
 	const contacts = useContacts();
-	const { items, pairOf } = useConversationGroups();
+	const { items, pairOf, peopleRows } = useConversationGroups();
 	const pair = pairOf(page.conversationId);
 	const current = items?.find((item) => item.id === page.conversationId);
 	const peer = current && current.kind === "direct" ? conversationPeer(current, person?.id) : undefined;
@@ -65,6 +67,15 @@ export function PeopleConversation({
 				{t("people.addFriend")}
 			</Button>
 		) : undefined;
+	if (!page.conversationId && mode === "wide" && items) {
+		return (
+			<PageFrame>
+				<div className="flex flex-1 items-center justify-center">
+					<EmptyState title={t(peopleRows.length ? "people.selectChat" : "people.empty")} />
+				</div>
+			</PageFrame>
+		);
+	}
 	return (
 		<ConversationPage
 			{...page}

@@ -16,6 +16,7 @@ export const pagesZhCN: Shape<typeof pagesEn> = {
 		chats: "聊天",
 		search: "搜索人和群聊",
 		empty: "还没有聊天",
+		selectChat: "选择聊天",
 		noMatch: "没有匹配的聊天",
 		chatWith: "和{{name}}聊",
 		botCaption: "{{name}} · AI",

@@ -1,5 +1,5 @@
 import type { MemoryDay, MemoryLink } from "@yonder/protocol";
-import { Button } from "@yonder/ui-components";
+import { Button, EmptyState } from "@yonder/ui-components";
 import { useMemoryActions, useMemoryDays } from "@yonder/ui-data";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -16,7 +16,7 @@ import { useSourceNavigation } from "./memory-navigation.ts";
 import { useOverlayBox } from "./memory-overlay.ts";
 import { MemoryPinBar } from "./memory-pin.tsx";
 import { MemoryRail, type RailDay } from "./memory-rail.tsx";
-import { MemoryError, useErrorText } from "./memory-status.tsx";
+import { MemoryError, MemoryLoading, useErrorText } from "./memory-status.tsx";
 import { TimelineDaySection, type TimelineHost, TimelineHostProvider } from "./timeline/timeline-cards.tsx";
 import { toTimelineDays } from "./timeline/timeline-model.ts";
 import "./timeline/timeline-cards.css";
@@ -288,6 +288,12 @@ export function BasicMemoryTimeline({
 		};
 	});
 
+	if (query.isPending) return <MemoryLoading />;
+	const empty =
+		query.isSuccess &&
+		!query.hasNextPage &&
+		!days.some((day) => day.blocks.length || day.digestPath || day.weekDigestPath || day.state !== "ready");
+
 	return (
 		<section
 			ref={setTimeline}
@@ -313,6 +319,7 @@ export function BasicMemoryTimeline({
 					<TimelineDaySection key={day.date} day={day} now={now} />
 				))}
 			</TimelineHostProvider>
+			{empty ? <EmptyState title={t("memory.timelineEmpty")} /> : null}
 			{frame && timeline && scroller && box
 				? createPortal(
 						<>

@@ -1,6 +1,6 @@
 import { addableFor, filterContacts, GROUP_MEMBER_LIMIT, recentContacts } from "@yonder/chat-model";
 import type { Conversation, Member } from "@yonder/protocol";
-import { Avatar, Button, Checkbox, cn, SearchInput } from "@yonder/ui-components";
+import { Avatar, Button, Checkbox, cn, EmptyState, SearchInput } from "@yonder/ui-components";
 import { useContacts, useConversations } from "@yonder/ui-data";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -87,9 +87,7 @@ export function AddMembers({ conversation, personId, adding, error, inPage, onAd
 				</div>
 			) : null}
 			{contacts.isSuccess && !visible.length ? (
-				<p className="text-caption text-[var(--color-text-secondary)]">
-					{t(items.length ? "chatActions.noResults" : "members.group.noContacts")}
-				</p>
+				<EmptyState variant="inline" title={t(items.length ? "chatActions.noResults" : "members.group.noContacts")} />
 			) : null}
 			<div className={cn("min-h-0 overflow-y-auto overscroll-contain", inPage ? "flex-1" : "max-h-[40dvh]")}>
 				{recent.length ? (

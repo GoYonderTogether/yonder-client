@@ -1,4 +1,4 @@
-import { Button, ListGroup, ListRow } from "@yonder/ui-components";
+import { Button, EmptyState, ListGroup, ListRow } from "@yonder/ui-components";
 import { type SessionSummary, useDevices, useMe, useRevokeSession, useSessions, useSignOut } from "@yonder/ui-data";
 import { ChevronRight, Globe } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -139,7 +139,7 @@ export function AccountSection({
 						) : null}
 					</>
 				) : (
-					<ListRow title={t("me.account.sessionsEmpty")} disabled className="hover:bg-transparent" />
+					<EmptyState variant="inline" as="li" title={t("me.account.sessionsEmpty")} />
 				)}
 			</ListGroup>
 

@@ -1,5 +1,5 @@
 import type { Conversation, ConversationMember, Member } from "@yonder/protocol";
-import { Avatar, cn, ListGroup, ListRow, Segmented } from "@yonder/ui-components";
+import { Avatar, cn, EmptyState, ListGroup, ListRow, LoadingRow, Segmented } from "@yonder/ui-components";
 import { useBotStatus, useGoals, useItems, useMessages, useSchedules } from "@yonder/ui-data";
 import { useShellChrome, useSidePanel } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
@@ -191,15 +191,17 @@ export function BotStatusPanel({
 						/>
 					))}
 					{!pending.length ? (
-						<li className="p-[var(--spacing-4)] text-caption text-[var(--color-text-secondary)]">
-							{t(
-								status.isError || items.isError || goals.isError
-									? "app.loadFailed"
-									: status.isPending || (useFallbackItems && items.isPending) || goals.isPending
-										? "app.loading"
-										: "botStatus.noPending",
-							)}
-						</li>
+						status.isError || items.isError || goals.isError ? (
+							<li role="alert" className="p-[var(--spacing-4)] text-caption text-[var(--color-text-secondary)]">
+								{t("app.loadFailed")}
+							</li>
+						) : status.isPending || (useFallbackItems && items.isPending) || goals.isPending ? (
+							<li>
+								<LoadingRow label={t("app.loading")} />
+							</li>
+						) : (
+							<EmptyState variant="inline" as="li" title={t("botStatus.noPending")} />
+						)
 					) : null}
 				</ListGroup>
 			) : (

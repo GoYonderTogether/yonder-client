@@ -1,5 +1,5 @@
 import type { Member } from "@yonder/protocol";
-import { Avatar, Button, ListGroup, ListRow } from "@yonder/ui-components";
+import { Avatar, Button, EmptyState, ListGroup, ListRow } from "@yonder/ui-components";
 import { ownedBots, useContacts, usePerson } from "@yonder/ui-data";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -41,7 +41,7 @@ export function BotList({ onOpen, modelSummary }: BotListProps) {
 			</p>
 		);
 
-	if (bots.length === 0) return <p className="text-caption text-[var(--color-text-secondary)]">{t("bots.empty")}</p>;
+	if (bots.length === 0) return <EmptyState variant="inline" title={t("bots.empty")} />;
 
 	return (
 		<ListGroup>

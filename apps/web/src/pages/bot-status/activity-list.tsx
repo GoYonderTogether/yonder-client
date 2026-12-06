@@ -7,7 +7,7 @@ import type {
 	Message,
 	Schedule,
 } from "@yonder/protocol";
-import { Button, cn, ListGroup, ListRow, ListValue } from "@yonder/ui-components";
+import { Button, cn, EmptyState, ListGroup, ListRow, ListValue, LoadingRow } from "@yonder/ui-components";
 import { useItem } from "@yonder/ui-data";
 import { useOptionalSidePanel } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
@@ -246,9 +246,11 @@ export function ActivityList({
 				</ListGroup>
 			) : null}
 			{!running.length && !recent.length && !backgrounds.size && !visit && !error ? (
-				<p className="text-center text-caption text-[var(--color-text-secondary)]">
-					{t(loading ? "app.loading" : "botStatus.noActivity")}
-				</p>
+				loading ? (
+					<LoadingRow label={t("app.loading")} />
+				) : (
+					<EmptyState variant="inline" title={t("botStatus.noActivity")} />
+				)
 			) : null}
 			{owner && (recent.length > 0 || backgrounds.size > 0) ? (
 				<Button variant="link" size="sm" className="self-start" onClick={openHistory}>

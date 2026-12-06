@@ -1,5 +1,5 @@
 import type { ProviderModelMetadata } from "@yonder/protocol";
-import { Button, Checkbox, SearchInput } from "@yonder/ui-components";
+import { Button, Checkbox, EmptyState, SearchInput } from "@yonder/ui-components";
 import { Overlay } from "@yonder/ui-shell";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -125,9 +125,7 @@ export function ModelPickerDialog({
 				</div>
 				<div className="max-h-[45vh] min-h-0 overflow-y-auto rounded-[var(--radius-card)] border border-[var(--color-border-subtle)]">
 					{visible.length === 0 ? (
-						<p className="p-[var(--spacing-5)] text-center text-body text-[var(--color-text-secondary)]">
-							{t("models.picker.empty")}
-						</p>
+						<EmptyState variant="inline" title={t("models.picker.empty")} />
 					) : (
 						<ul className="flex flex-col">
 							{visibleExtra.length ? (

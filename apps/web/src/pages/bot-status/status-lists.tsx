@@ -1,5 +1,5 @@
 import type { BotStatusEntry, ItemSummary, Schedule } from "@yonder/protocol";
-import { ListGroup, ListRow } from "@yonder/ui-components";
+import { EmptyState, ListGroup, ListRow, LoadingRow } from "@yonder/ui-components";
 import { useScheduleActions } from "@yonder/ui-data";
 import { ConfirmDialog } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
@@ -77,12 +77,16 @@ export function Reminders({
 		const day = localDay(new Date(plan.nextRunAt ?? ""));
 		return day === localDay(today) ? "today" : day === localDay(tomorrow) ? "tomorrow" : "later";
 	};
-	if (!listed.length)
-		return (
-			<p role={error ? "alert" : undefined} className="text-caption text-[var(--color-text-secondary)]">
-				{t(error ? "app.loadFailed" : loading ? "app.loading" : "botStatus.noReminders")}
-			</p>
-		);
+	if (!listed.length) {
+		if (error)
+			return (
+				<p role="alert" className="text-caption text-[var(--color-text-secondary)]">
+					{t("app.loadFailed")}
+				</p>
+			);
+		if (loading) return <LoadingRow label={t("app.loading")} />;
+		return <EmptyState variant="inline" title={t("botStatus.noReminders")} />;
+	}
 	return (
 		<>
 			{groups.map((key) => {

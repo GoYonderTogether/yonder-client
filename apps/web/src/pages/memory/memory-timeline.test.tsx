@@ -254,7 +254,7 @@ test("one-line entries of older days are quiet grey lines, shown without folding
 	expect(line.closest(".tl-quiet")).not.toBeNull();
 });
 
-test("a failed load shows the server's reason and a retry; no days still shows today's date and time", () => {
+test("a failed load shows the server's reason and a retry; no days shows the shared empty state and today's time", () => {
 	data.query = {
 		...pages([]),
 		isError: true,
@@ -271,6 +271,7 @@ test("a failed load shows the server's reason and a retry; no days still shows t
 	unmount();
 	data.query = pages([]);
 	show();
+	expect(document.querySelector('[data-empty-state="page"]')).toHaveTextContent("No timeline entries");
 	const section = screen.getByRole("region", { name: /Today.*November 16/ });
 	expect(within(section).getByText("Now 15:40")).toBeVisible();
 });

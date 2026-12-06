@@ -1,4 +1,4 @@
-import { Avatar, BrandedQrCode, Button, SearchInput } from "@yonder/ui-components";
+import { Avatar, BrandedQrCode, Button, EmptyState, SearchInput } from "@yonder/ui-components";
 import { useContactActions, useContactSearch, useContacts, useFriendRequestActions, usePerson } from "@yonder/ui-data";
 import { ChevronRight, Gift, ScanLine } from "lucide-react";
 import { useState } from "react";
@@ -78,9 +78,7 @@ export function AddContacts({
 			) : null}
 			<ActionError error={results.error ?? addContact.error ?? request.error} />
 			{query && results.isSuccess && !results.data.items.length ? (
-				<p role="status" className="text-caption text-[var(--color-text-secondary)]">
-					{t("chatActions.noResults")}
-				</p>
+				<EmptyState variant="inline" title={t("chatActions.noResults")} />
 			) : null}
 			{results.data?.items.map((member) => (
 				<div

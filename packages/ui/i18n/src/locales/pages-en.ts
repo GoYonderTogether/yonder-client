@@ -13,6 +13,7 @@ export const pagesEn = {
 		chats: "Chats",
 		search: "Search people and groups",
 		empty: "No chats yet",
+		selectChat: "Select a chat",
 		noMatch: "Nothing matches",
 		chatWith: "Chat with {{name}}",
 		botCaption: "{{name}} · AI",
