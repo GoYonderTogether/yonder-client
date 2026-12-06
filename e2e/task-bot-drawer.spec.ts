@@ -3,7 +3,7 @@ import { bodies, bot, conversation, isolateChat } from "./chat-fixture.ts";
 
 const itemPreset = "帮我做一件事：";
 const goalPreset = "帮我推进这个目标：";
-const composerName = /^对 界面验收/;
+const composerName = /^(?:对|和) 界面验收/;
 const { defaultBrowserType: _browser, ...phone } = devices["iPhone 13"];
 test.use({ launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } });
 
@@ -139,10 +139,10 @@ test.describe("phone", () => {
 		const api = await isolateChat(page);
 		await page.goto("/messages/main");
 		const original = "留在主 Bot 里的未发送草稿";
-		await page.getByRole("textbox", { name: /^对 界面验收/ }).fill(original);
+		await page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ }).fill(original);
 		await page.getByRole("button", { name: "任务", exact: true }).click();
 		await openPreset(page);
-		await expect(page.getByRole("textbox", { name: /^对 界面验收/ })).toHaveValue(original);
+		await expect(page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ })).toHaveValue(original);
 		expect(api.sent).toEqual([]);
 	});
 });

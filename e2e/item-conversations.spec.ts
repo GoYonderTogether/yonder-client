@@ -529,7 +529,7 @@ for (const layout of ["desktop", "mobile"] as const) {
 				await expect(identity).toHaveCount(0);
 			}
 			await expect(page.getByText("internal_step_must_stay_hidden")).toHaveCount(0);
-			const input = page.getByRole("textbox", { name: /^对 界面验收/ });
+			const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 			await expect(input).toBeEditable();
 			const card = page.locator("[data-item-recording]");
 			await expect(card.getByText(recording.title, { exact: true })).toBeVisible();
@@ -613,7 +613,7 @@ for (const layout of ["desktop", "mobile"] as const) {
 				.locator("[data-frame-header]")
 				.filter({ has: page.getByRole("heading", { name: recording.title }) });
 			await expect(header).toContainText("进行中");
-			const input = page.getByRole("textbox", { name: /^对 界面验收/ });
+			const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 			await input.fill(followUp);
 			await page.getByRole("button", { name: "发送", exact: true }).click();
 			const log = page.getByRole("log");
@@ -733,16 +733,16 @@ for (const layout of ["desktop", "mobile"] as const) {
 		test("adding an item opens a fresh composer and saves the first message under Tasks", async ({ page }, info) => {
 			const api = await isolateItems(page, false);
 			await page.goto("/messages/main");
-			await page.getByRole("textbox", { name: /^对 界面验收/ }).fill(priorDraft);
+			await page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ }).fill(priorDraft);
 			// 「+」 asks the main Bot now (2026-11-24); the blank session route is still reachable directly.
 			await page.goto("/tasks/new");
 			await expect(page).toHaveURL(/\/tasks\/new$/);
 			await expect(page.getByRole("heading", { name: "新事项", exact: true })).toBeVisible();
-			const input = page.getByRole("textbox", { name: /^对 界面验收/ });
+			const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 			await expect(input).toBeEditable();
 			await expect(input).toBeInViewport({ ratio: 1 });
 			// The phone composer uses the accessible recipient name without a native placeholder.
-			if (layout === "desktop") await expect(input).toHaveAttribute("placeholder", /^对 界面验收/);
+			if (layout === "desktop") await expect(input).toHaveAttribute("placeholder", /^(?:对|和) 界面验收/);
 			await expect(input).toHaveValue("");
 			await expect(page.getByText(bodies.question, { exact: true })).toHaveCount(0);
 			expect(api.newRequests).toEqual([]);
@@ -772,7 +772,7 @@ for (const layout of ["desktop", "mobile"] as const) {
 			await expect(itemRow).toBeVisible();
 			await expect(itemRow).not.toContainText("还没有结果");
 			await page.goto("/messages/main");
-			await expect(page.getByRole("textbox", { name: /^对 界面验收/ })).toHaveValue(priorDraft);
+			await expect(page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ })).toHaveValue(priorDraft);
 			await expect(page.getByText(firstMessage, { exact: true })).toHaveCount(0);
 			expect(api.sent).toEqual([]);
 		});

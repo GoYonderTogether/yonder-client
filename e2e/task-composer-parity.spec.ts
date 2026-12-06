@@ -44,7 +44,7 @@ test("mobile task and Messages use the same composer affordance, while task send
 		});
 	});
 
-	const textbox = page.getByRole("textbox", { name: /对 .*说点什么/u });
+	const textbox = page.getByRole("textbox", { name: /^(?:对 .*说点什么|和 .*说…)$/u });
 	await page.goto("/messages/main");
 	await expect(textbox).toBeVisible();
 	expect(await textbox.getAttribute("placeholder")).toBeNull();
@@ -63,13 +63,16 @@ test("mobile task and Messages use the same composer affordance, while task send
 	expect((await submission).postDataJSON()).toMatchObject({ body: "只在这个事项中记录" });
 });
 
-test("the Chinese dictation hint fits the 320px phone composer", async ({ page }, testInfo) => {
+test("the 320px phone composer keeps dictation without showing an idle hint", async ({ page }, testInfo) => {
 	await page.setViewportSize({ width: 320, height: 700 });
 	await isolateChat(page, { items: [message("chat-reply-01", "消息示例")] });
 	await page.goto("/messages/main");
 	const hint = page.locator(".composer-text-hold-hint");
-	await expect(hint).toHaveText("可按住 转文字");
-	await expect(hint).toHaveCSS("font-size", "14.3px");
+	await expect(hint).toHaveCount(0);
+	const textbox = page.getByRole("textbox", { name: /^和 界面验收/u });
+	await expect(textbox).toHaveAttribute("data-text-hold", "true");
+	await expect(textbox).toHaveAccessibleDescription("可按住 转文字");
+	expect(await textbox.getAttribute("placeholder")).toBeNull();
 	const viewport = await page.evaluate(() => document.documentElement.scrollWidth);
 	expect(viewport).toBe(320);
 	await page.screenshot({ path: testInfo.outputPath("03-mobile-dictation-320.png"), animations: "disabled" });

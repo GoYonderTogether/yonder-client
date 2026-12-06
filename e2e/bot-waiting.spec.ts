@@ -5,7 +5,7 @@ import { bot, conversation, isolateChat, message, person } from "./chat-fixture.
 const question = "帮我整理这周的发布清单";
 const primaryPath = `/messages/${conversation.id}`;
 const dotsSelector = "[data-bot-waiting]";
-const composer = (page: Page) => page.getByRole("textbox", { name: /^对 界面验收/ });
+const composer = (page: Page) => page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 
 function waitingReply(input: Message, n: number, status: Run["status"] = "running"): Message & { run: Run } {
 	const reply = message(`reply-${n}`, "", false, true);

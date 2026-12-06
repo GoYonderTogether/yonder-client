@@ -50,7 +50,7 @@ for (const mobile of [false, true]) {
 			const trigger = page.getByRole("button", { name: "添加附件", exact: true });
 			const files = page.getByRole("button", { name: mobile ? "发送文件" : "上传文件", exact: true });
 			const recording = page.getByRole("button", { name: "录音笔记", exact: true });
-			const editor = page.getByRole("textbox", { name: /^对 界面验收/ });
+			const editor = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 			await trigger[press]();
 			await expect(files).toBeVisible();
 			await expect(recording).toBeVisible();

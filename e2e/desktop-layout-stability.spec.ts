@@ -20,7 +20,7 @@ test("narrow desktop Back keeps the newly revealed conversation list stationary"
 	await expect
 		.poll(() => detail.evaluate((node) => new DOMMatrixReadOnly(getComputedStyle(node).transform).m41))
 		.toBe(0);
-	await page.getByRole("textbox", { name: /^对 界面验收/ }).fill("返回时不丢草稿");
+	await page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ }).fill("返回时不丢草稿");
 	await list.evaluate((node) => {
 		node.setAttribute("data-observed-transform", "");
 		new MutationObserver(() => {
@@ -34,7 +34,7 @@ test("narrow desktop Back keeps the newly revealed conversation list stationary"
 	await expect(list).toHaveAttribute("data-observed-transform", "");
 	expect(await list.evaluate((node) => node.getBoundingClientRect().left)).toBeCloseTo(rest, 0);
 	await list.getByRole("button", { name: /界面验收 BOT/ }).click();
-	await expect(page.getByRole("textbox", { name: /^对 界面验收/ })).toHaveValue("返回时不丢草稿");
+	await expect(page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ })).toHaveValue("返回时不丢草稿");
 });
 
 test("the wide desktop gives chat space and restores the same detail after resizing", async ({ page }) => {
@@ -79,7 +79,7 @@ for (const rightOpen of [false, true]) {
 		const detail = page.locator('[data-page-layer="detail"]');
 		const axis = page.getByRole("separator", { name: "拖动调整列表宽度" });
 		const back = detail.getByRole("button", { name: "返回", exact: true });
-		const draft = page.getByRole("textbox", { name: /^对 界面验收/ });
+		const draft = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 		const width = (node: HTMLElement | SVGElement) => Math.round(node.getBoundingClientRect().width);
 		await draft.fill("收起后仍保留我的草稿");
 		const evidence = process.env.YONDER_E2E_EVIDENCE_DIR;

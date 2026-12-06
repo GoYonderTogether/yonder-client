@@ -74,7 +74,7 @@ async function assertChatSurfaces(page: Page, dark: boolean, style: "classic" | 
 		? "linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 60%)"
 		: "linear-gradient(rgba(46, 50, 56, 0.05), rgba(46, 50, 56, 0) 60%)";
 	expect(surfaces.chromeImage).toBe(style === "glow" ? chromeGradient : "none");
-	const input = page.getByRole("textbox", { name: /^对 界面验收/ });
+	const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 	await input.focus();
 	await expect(page.locator(".composer-box")).toHaveCSS("outline-style", "solid");
 	await input.blur();

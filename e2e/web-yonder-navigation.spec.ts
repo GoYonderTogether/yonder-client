@@ -112,7 +112,7 @@ for (const width of [1440, 880, 390]) {
 		await expect(page.locator('[data-work-views-area="list"]')).toHaveCount(0);
 		const toggle = page.getByRole("button", { name: "我的 Bot", exact: true });
 		await expect(toggle).toBeVisible();
-		const input = page.getByRole("textbox", { name: /对 Yonder/ });
+		const input = page.getByRole("textbox", { name: /(?:对|和) Yonder/ });
 		await input.fill("先写下这段草稿");
 		await toggle.click();
 		const picker = page.getByRole("region", { name: "我的 Bot" });
@@ -145,7 +145,7 @@ for (const width of [1440, 880, 390]) {
 		await picker.getByRole("button", { name: /Willow/ }).click();
 		await expect(picker).toHaveCount(0);
 		await expect(page).toHaveURL(/\/messages\/willow$/);
-		await expect(page.getByRole("textbox", { name: /对 Willow/ })).toBeVisible();
+		await expect(page.getByRole("textbox", { name: /(?:对|和) Willow/ })).toBeVisible();
 		await toggle.click();
 		await expect(selected).toHaveText(/Willow/);
 		await expect(picker.getByRole("button", { name: "Yonder", exact: true })).not.toHaveAttribute(
@@ -171,7 +171,7 @@ test("create Bot opens the existing form and navigates to the newly created chat
 	await page.screenshot({ path: info.outputPath("03-create-bot.png"), animations: "disabled" });
 	await dialog.getByRole("button", { name: "创建", exact: true }).click();
 	await expect(page).toHaveURL(/\/messages\/new-bot$/);
-	await expect(page.getByRole("textbox", { name: /对 读书助手/ })).toBeVisible();
+	await expect(page.getByRole("textbox", { name: /(?:对|和) 读书助手/ })).toBeVisible();
 	expect(posts).toMatchObject([{ displayName: "读书助手" }]);
 });
 
@@ -219,7 +219,7 @@ for (const width of [1440, 1080, 390]) {
 		await setup(page);
 		await page.goto("/messages/willow");
 		const chat = page.getByRole("main");
-		const input = page.getByRole("textbox", { name: /对 Willow/ });
+		const input = page.getByRole("textbox", { name: /(?:对|和) Willow/ });
 		if (width === 390) await input.fill("测试草稿保留");
 		const dock = page.locator("[data-detail-dock]");
 		const more = page.getByRole("button", { name: "Bot 状态", exact: true });

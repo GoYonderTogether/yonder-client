@@ -212,7 +212,7 @@ test("desktop work views stay in the real app shell and open the existing native
 	await page.goto("/messages/main");
 
 	const trigger = page.getByRole("button", { name: "查看运行中的工作视图" });
-	const composer = page.getByRole("textbox", { name: /^对 界面验收/u });
+	const composer = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/u });
 	const panel = page.getByRole("region", { name: "运行中的工作视图" });
 	const row = page.locator("[data-work-view-row]");
 	await expect(trigger).toBeVisible();
