@@ -202,9 +202,7 @@ export function ItemsList({
 					</li>
 				) : null}
 				{showArchived && archivedQuery.isSuccess && archivedItems.length === 0 ? (
-					<li className="p-[var(--spacing-4)] text-caption text-[var(--color-text-secondary)]">
-						{t("tasks.itemsArchivedEmpty")}
-					</li>
+					<EmptyState variant="inline" as="li" title={t("tasks.itemsArchivedEmpty")} />
 				) : null}
 				{showArchived
 					? archivedItems.map((item) => (

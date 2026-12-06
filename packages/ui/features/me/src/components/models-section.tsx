@@ -1,4 +1,4 @@
-import { Button, ListGroup, ListRow, SearchInput } from "@yonder/ui-components";
+import { Button, EmptyState, ListGroup, ListRow, SearchInput } from "@yonder/ui-components";
 import {
 	defaultChoiceId,
 	findModelChoice,
@@ -279,10 +279,10 @@ function ProviderSettings({
 				</Button>
 			) : null}
 			{providers.data && (!chatGptProvider || local !== undefined || localError) && total === 0 ? (
-				<p className="text-caption text-[var(--color-text-secondary)]">{t("models.empty")}</p>
+				<EmptyState variant="inline" title={t("models.empty")} />
 			) : null}
 			{total > 0 && filtered.length === 0 && !localMatches ? (
-				<p className="text-caption text-[var(--color-text-secondary)]">{t("models.noMatches")}</p>
+				<EmptyState variant="inline" title={t("models.noMatches")} />
 			) : null}
 			{filtered.length > 0 || localMatches ? (
 				<ListGroup>

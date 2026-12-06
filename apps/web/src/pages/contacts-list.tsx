@@ -85,9 +85,7 @@ export function ContactsList({ onOpen, overlay, onOpenGroup, inline = false, inc
 				) : null}
 				{onOpenGroup ? <GroupRows groups={groups} personId={personId} onOpen={onOpenGroup} /> : null}
 				{!contacts.isError && people?.length === 0 && groups.length === 0 ? (
-					<p className="px-[var(--spacing-4)] text-caption text-[var(--color-text-secondary)]">
-						{t("chatActions.contactsEmpty")}
-					</p>
+					<EmptyState variant="inline" title={t("chatActions.contactsEmpty")} />
 				) : null}
 			</div>
 		</>

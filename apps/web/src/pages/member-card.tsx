@@ -50,7 +50,7 @@ function PrivateContactCard({ handle }: { handle: string }) {
 		<div className="flex flex-col items-center gap-[var(--spacing-4)] px-[var(--spacing-6)] pt-[var(--spacing-10)] pb-[var(--spacing-6)] text-center">
 			<div className="relative flex" aria-hidden="true">
 				<Avatar
-					name={contact?.displayName ?? handle}
+					name={contact?.displayName ?? ""}
 					src={contact?.avatarUrl}
 					color={contact?.avatarColor}
 					size={64}

@@ -254,7 +254,7 @@ test("one-line entries of older days are quiet grey lines, shown without folding
 	expect(line.closest(".tl-quiet")).not.toBeNull();
 });
 
-test("a failed load shows the server's reason and a retry; no days still shows today's date and time", () => {
+test("a failed load shows the server's reason and a retry", () => {
 	data.query = {
 		...pages([]),
 		isError: true,
@@ -262,17 +262,20 @@ test("a failed load shows the server's reason and a retry; no days still shows t
 		data: undefined,
 		error: new ApiError({ code: "not_found", status: 404, message: "missing" }),
 	};
-	const { unmount } = show();
+	show();
 	const alert = screen.getByRole("alert");
 	expect(alert).toHaveTextContent("The timeline did not load");
 	expect(alert).toHaveTextContent("Not found.");
 	fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
 	expect(data.refetch).toHaveBeenCalled();
-	unmount();
+});
+
+test("an empty timeline renders the shared empty state without a date or time", () => {
 	data.query = pages([]);
 	show();
-	const section = screen.getByRole("region", { name: /Today.*November 16/ });
-	expect(within(section).getByText("Now 15:40")).toBeVisible();
+	expect(screen.getByRole("heading", { name: "No timeline entries" })).toBeVisible();
+	expect(document.querySelector("[data-day], .tl-now, .memory-pin, .memory-rail")).toBeNull();
+	expect(screen.queryByRole("region", { name: /Today.*November 16/ })).not.toBeInTheDocument();
 });
 
 test("the clock rolls into a new day and drops days without records", () => {

@@ -31,7 +31,6 @@ export const meetingRecorderZhCN: typeof meetingRecorderEn = {
 		left: "已断开",
 	},
 	liveTitle: "实时转写",
-	storageRemaining: "会议媒体剩余 {{remaining}} / {{limit}}",
 	expand: "展开录音",
 	collapse: "收起录音",
 	offlineLive: "录音继续，转写暂缓。",

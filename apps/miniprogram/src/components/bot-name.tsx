@@ -18,7 +18,7 @@ export function MiniBotName({
 	const mainLabel = t("主 Bot", "Main Bot");
 	const role = showOwner ? undefined : ownedBot?.botRoleLabel;
 	const label = main ? mainLabel : "AI";
-	const ownerText = owner ? `@${owner.displayName || owner.handle}` : t("他人的 Bot", "Someone else's Bot");
+	const ownerText = owner?.displayName.trim() || t("他人的 Bot", "Someone else's Bot");
 	const content = (
 		<>
 			<Text
@@ -29,12 +29,7 @@ export function MiniBotName({
 			</Text>{" "}
 			{showOwner ? (
 				<>
-					<Text
-						className="mini-bot-owner"
-						ariaLabel={
-							owner?.displayName && owner.displayName !== owner.handle ? `${ownerText} (@${owner.handle})` : ownerText
-						}
-					>
+					<Text className="mini-bot-owner" ariaLabel={ownerText}>
 						{ownerText}
 					</Text>{" "}
 				</>

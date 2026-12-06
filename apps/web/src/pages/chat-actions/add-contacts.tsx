@@ -1,4 +1,4 @@
-import { Avatar, BrandedQrCode, Button, SearchInput } from "@yonder/ui-components";
+import { Avatar, BrandedQrCode, Button, EmptyState, SearchInput } from "@yonder/ui-components";
 import { useContactActions, useContactSearch, useContacts, useFriendRequestActions, usePerson } from "@yonder/ui-data";
 import { ChevronRight, Gift, ScanLine } from "lucide-react";
 import { useState } from "react";
@@ -78,9 +78,7 @@ export function AddContacts({
 			) : null}
 			<ActionError error={results.error ?? addContact.error ?? request.error} />
 			{query && results.isSuccess && !results.data.items.length ? (
-				<p role="status" className="text-caption text-[var(--color-text-secondary)]">
-					{t("chatActions.noResults")}
-				</p>
+				<EmptyState variant="inline" title={t("chatActions.noResults")} />
 			) : null}
 			{results.data?.items.map((member) => (
 				<div
@@ -96,7 +94,6 @@ export function AddContacts({
 					/>
 					<div className="min-w-0 flex-1">
 						<p className="truncate text-body font-medium">{member.displayName}</p>
-						<p className="truncate text-caption text-[var(--color-text-secondary)]">@{member.handle}</p>
 						{added[member.id] ? (
 							<p role="status" className="text-caption text-[var(--color-text-secondary)]">
 								{t("chatActions.added")}
@@ -135,7 +132,6 @@ export function AddContacts({
 				<div className="flex flex-col items-center gap-[var(--spacing-2)] py-[var(--spacing-8)]">
 					<BrandedQrCode value={cardLink(person.handle, cardOrigin())} label={t("friendQr.myCode")} />
 					<p className="text-body font-medium">{person.displayName}</p>
-					<p className="text-caption text-[var(--color-text-secondary)]">@{person.handle}</p>
 					<p className="text-caption text-[var(--color-text-secondary)]">{t("friendQr.myCodeDescription")}</p>
 				</div>
 			) : null}

@@ -1,5 +1,5 @@
 import { memberFailureText } from "@yonder/feature-members";
-import { BotSelector, Button } from "@yonder/ui-components";
+import { BotSelector, Button, EmptyState } from "@yonder/ui-components";
 import { ownedBots, useBot, useContacts, usePerson, useReception, useSetReception } from "@yonder/ui-data";
 import { useTranslation } from "react-i18next";
 
@@ -37,7 +37,7 @@ export function ReceptionSetting() {
 				</Button>
 			</div>
 		);
-	if (!bots.length) return <p className="text-caption text-[var(--color-text-secondary)]">{t("bots.empty")}</p>;
+	if (!bots.length) return <EmptyState variant="inline" title={t("bots.empty")} />;
 	const current = update.isPending
 		? (update.variables ?? bots.find((bot) => bot.isDefault)?.id ?? setting.data.botId)
 		: setting.data.botId;

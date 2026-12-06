@@ -8,7 +8,8 @@ afterEach(() => vi.unstubAllGlobals());
 
 function CacheWriter({ write }: { write: boolean }) {
 	const queryClient = useDataQueryClient();
-	if (write && !queryClient.getQueryData(["rendered-query"])) queryClient.setQueryData(["rendered-query"], true);
+	if (write && !queryClient.getQueryData(["rendered-query", "private-sample-id"]))
+		queryClient.setQueryData(["rendered-query", "private-sample-id"], true);
 	return null;
 }
 
@@ -29,7 +30,8 @@ test("cache updates during another component's render are deferred and reflected
 	);
 	const view = render(tree(false));
 	view.rerender(tree(true));
-	await waitFor(() => expect(screen.queryByText('["rendered-query"]')).not.toBeNull());
+	await waitFor(() => expect(screen.queryByText(/^rendered-query #\d+$/u)).not.toBeNull());
+	expect(screen.queryByText(/private-sample-id/)).toBeNull();
 	expect(consoleError.mock.calls.filter(([message]) => String(message).includes("Cannot update a component"))).toEqual(
 		[],
 	);

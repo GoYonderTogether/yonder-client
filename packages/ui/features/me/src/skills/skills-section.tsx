@@ -1,4 +1,4 @@
-import { Button, Checkbox, ListGroup, SearchInput } from "@yonder/ui-components";
+import { Button, Checkbox, EmptyState, ListGroup, SearchInput } from "@yonder/ui-components";
 import { useSkillActions, useSkills } from "@yonder/ui-data";
 import { useOptionalSidePanel } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
@@ -62,9 +62,7 @@ function SkillsList({ onOpenPage }: { onOpenPage: (page: string) => void }) {
 				</div>
 			) : null}
 			{skills.data && !filtered?.length ? (
-				<p className="text-caption text-[var(--color-text-secondary)]">
-					{t(skills.data.items.length ? "skills.noMatches" : "skills.empty")}
-				</p>
+				<EmptyState variant="inline" title={t(skills.data.items.length ? "skills.noMatches" : "skills.empty")} />
 			) : null}
 			{filtered?.length ? (
 				<ListGroup>

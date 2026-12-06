@@ -63,7 +63,7 @@ export function CompletionPopup({ completion }: { completion: ReturnType<typeof 
 											)}
 								</small>
 							</span>
-							<span className="composer-completion-description">{item.description}</span>
+							{item.description ? <span className="composer-completion-description">{item.description}</span> : null}
 						</button>
 					);
 				})}

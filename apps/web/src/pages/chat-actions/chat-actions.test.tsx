@@ -136,7 +136,7 @@ test("mobile add contacts starts with actionable scan and invitation rows plus a
 	const onInvite = vi.fn();
 	render(localised(<AddContacts onOpen={vi.fn()} onScan={onScan} onInvite={onInvite} />));
 	expect(screen.getByRole("img", { name: "My QR code" })).toBeInTheDocument();
-	expect(screen.getByText("@myhandle")).toBeInTheDocument();
+	expect(screen.queryByText("@myhandle")).not.toBeInTheDocument();
 	fireEvent.click(screen.getByRole("button", { name: /Scan QR code/ }));
 	expect(onScan).toHaveBeenCalledOnce();
 	fireEvent.click(screen.getByRole("button", { name: /Invite friends/ }));

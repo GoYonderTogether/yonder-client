@@ -133,21 +133,19 @@ for (const width of [320, 390]) {
 			expect((await voice.boundingBox())?.x).toBe(voiceLeft);
 		});
 
-		test("the largest interface keeps the phone draft and Markdown mirror aligned", async ({ page }, info) => {
+		test("default phone sizing keeps the draft and Markdown mirror aligned", async ({ page }, info) => {
 			await isolateChat(page);
-			await page.addInitScript(() => localStorage.setItem("yonder.ui-size", "xlarge"));
 			await page.goto("/messages/main");
-			await expect(page.locator("html")).toHaveAttribute("data-ui-size", "xlarge");
 			const input = page.locator("textarea.composer-text");
 			await input.fill(`**明天**记得检查消息气泡和录音笔记。\n${sample}\n${sample}\n${sample}`);
 			await expect(page.locator(".composer-draft-strong")).toHaveText("明天");
 			await expect(page.getByRole("button", { name: "展开输入框" })).toBeVisible();
 			const inline = await metrics(input);
-			expect(inline.font).toBe("19.5px");
+			expect(inline.font).toBe("16.5px");
 			expect(inline.mirrorFont).toBe(inline.font);
 			expect(inline.mirrorLineHeight).toBe(inline.lineHeight);
 			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-			await page.screenshot({ path: info.outputPath("largest-draft.png"), animations: "disabled", scale: "css" });
+			await page.screenshot({ path: info.outputPath("default-draft.png"), animations: "disabled", scale: "css" });
 			await page.getByRole("button", { name: "展开输入框" }).tap();
 			await expect(page.getByRole("dialog", { name: "文字输入" })).toBeVisible();
 			const full = await metrics(input);
@@ -238,7 +236,7 @@ test.describe("phone conversation", () => {
 
 	test("Escape closes fullscreen without leaving a pushed conversation", async ({ page }) => {
 		await isolateChat(page, { group: true });
-		await page.goto("/messages/chat-route-check");
+		await page.goto("/people/chat-route-check");
 		const input = page.locator("textarea.composer-text");
 		const draft = Array.from({ length: 6 }, (_, i) => `第 ${i + 1} 行`).join("\n");
 		await input.fill(draft);
@@ -247,7 +245,7 @@ test.describe("phone conversation", () => {
 		await expect(modal).toBeVisible();
 		await page.keyboard.press("Escape");
 		await expect(modal).toBeHidden();
-		await expect(page).toHaveURL(/\/messages\/chat-route-check$/);
+		await expect(page).toHaveURL(/\/people\/chat-route-check$/);
 		await expect(input).toHaveValue(draft);
 	});
 });

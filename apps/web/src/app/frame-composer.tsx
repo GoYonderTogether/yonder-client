@@ -77,7 +77,6 @@ export function FrameComposer({
 			readOnly={!draft.loaded}
 			editorRef={chat.editorRef}
 			files={draft.files}
-			quotaOwnerId={personId}
 			onFiles={draft.addFiles}
 			pickedFiles={chat.directAttachments.enabled ? chat.directAttachments : undefined}
 			onRemoveFile={draft.removeFile}

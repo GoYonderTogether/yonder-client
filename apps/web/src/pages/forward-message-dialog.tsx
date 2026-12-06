@@ -1,5 +1,5 @@
 import type { Conversation } from "@yonder/protocol";
-import { Button, Checkbox, ListGroup, SearchInput } from "@yonder/ui-components";
+import { Button, Checkbox, EmptyState, ListGroup, SearchInput } from "@yonder/ui-components";
 import { chatCacheGeneration, useConversations, useForwardMessage } from "@yonder/ui-data";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { useRef, useState } from "react";
@@ -134,9 +134,7 @@ export function ForwardMessageDialog({
 					</Button>
 				) : null}
 				{conversations.isSuccess && !visible.length ? (
-					<p className="text-caption text-[var(--color-text-secondary)]">
-						{t(eligible.length ? "chatActions.noResults" : "chat.forwardEmpty")}
-					</p>
+					<EmptyState variant="inline" title={t(eligible.length ? "people.noMatch" : "chat.forwardEmpty")} />
 				) : null}
 				{visible.length ? (
 					<ListGroup>

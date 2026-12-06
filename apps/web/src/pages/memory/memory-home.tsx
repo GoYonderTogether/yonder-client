@@ -1,5 +1,5 @@
 import type { MemoryEntry, MemoryFileSummary } from "@yonder/protocol";
-import { ListGroup, ListRow } from "@yonder/ui-components";
+import { EmptyState, ListGroup, ListRow } from "@yonder/ui-components";
 import { useMemoryDays, useMemoryFile, useMemoryFiles, useMemoryFolders } from "@yonder/ui-data";
 import { CalendarRange, FolderOpen, Globe, History, LockKeyhole, NotebookPen } from "lucide-react";
 import { type ReactNode, useId } from "react";
@@ -141,9 +141,7 @@ function Recent() {
 					</li>
 				))
 			) : (
-				<li className="border-b border-dashed border-[var(--color-border)] px-[var(--spacing-4)] py-[var(--spacing-3)] text-body text-[var(--color-text-tertiary)]">
-					{t("memory.timelineEmpty")}
-				</li>
+				<EmptyState variant="inline" as="li" title={t("memory.timelineEmpty")} />
 			)}
 			<li>
 				<button
@@ -186,12 +184,7 @@ function Tiles() {
 	const archived = query.data?.items.some((file) => fileGroup(file.path) === "archived") ?? false;
 	if (query.error) return <MemoryError error={query.error} retry={() => void query.refetch()} />;
 	if (query.isPending) return <MemoryLoading />;
-	if (!groups.length && !archived)
-		return (
-			<p className="rounded-[var(--radius-card)] bg-[var(--color-bg-card)] px-[var(--spacing-4)] py-[var(--spacing-4)] text-body text-[var(--color-text-tertiary)]">
-				{t("memory.noFiles")}
-			</p>
-		);
+	if (!groups.length && !archived) return <EmptyState variant="inline" title={t("memory.noFiles")} />;
 	return (
 		<div className="flex flex-col gap-[var(--spacing-5)]">
 			{groups.length ? (
@@ -296,6 +289,7 @@ export function MemoryColumn({ view }: { view: MemoryView }) {
 					selected={selected === "timeline"}
 					onClick={() => navigate("/memory/timeline")}
 				/>
+				{query.isSuccess && !groups.length ? <EmptyState variant="inline" as="li" title={t("memory.noFiles")} /> : null}
 				{groups.map((summary) =>
 					isInlineMemoryGroup(summary.group) ? (
 						<MemoryFileTree

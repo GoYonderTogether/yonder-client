@@ -52,7 +52,6 @@ export default function Contacts() {
 					<View key={member.id} className="mini-row">
 						<View>
 							<Text>{member.displayName}</Text>
-							<Text className="mini-muted">{member.handle}</Text>
 						</View>
 						<Button
 							secondary
@@ -84,7 +83,6 @@ export default function Contacts() {
 							onClick={() => void action(async () => open((await api.addContact(member.id)).conversation.id))}
 						>
 							<Text>{member.displayName}</Text>
-							<Text className="mini-muted">{member.handle}</Text>
 						</View>
 						<Switch
 							checked={selected.includes(member.id)}

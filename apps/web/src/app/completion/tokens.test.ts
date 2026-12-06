@@ -24,11 +24,12 @@ test("prefixes filter actual candidate kinds, and navigation preserves native ke
 			description: "Process files",
 			source: "platform",
 		},
-		{ id: "m", kind: "member", name: "Alex Doe", description: "@alex", memberKind: "person" },
+		{ id: "m", kind: "member", name: "Alex Doe", searchAlias: "alex", memberKind: "person" },
 		{ id: "c", kind: "command", name: "compact", description: "Compact" },
 	];
 	expect(filterCompletions(items, "", "/").map((item) => item.id)).toEqual(["s", "c"]);
 	expect(filterCompletions(items, "", "@").map((item) => item.id)).toEqual(["m"]);
+	expect(filterCompletions(items, "alex", "@").map((item) => item.id)).toEqual(["m"]);
 	expect(filterCompletions(items, "文档", "/").map((item) => item.id)).toEqual(["s"]);
 	expect(navigateCompletion("ArrowRight", 1, 10)).toBe(5);
 	expect(navigateCompletion("PageDown", 5, 10)).toBe(9);

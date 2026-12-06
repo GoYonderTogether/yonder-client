@@ -340,6 +340,7 @@ function BotSettingsPage({
 		<SettingsPage title={bot.displayName}>
 			<BotSettingsOverview
 				bot={bot}
+				showHandle
 				onEdit={() => onOpen(`${path}/profile`)}
 				onPersona={() => onOpen(`${path}/persona`)}
 				onModel={() => onOpen(`${path}/model`)}
