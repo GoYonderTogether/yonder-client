@@ -198,11 +198,6 @@
 	padding: var(--spacing-1);
 	box-shadow: var(--shadow-lg);
 }
-.composer-storage-remaining {
-	padding: var(--spacing-1) var(--spacing-3);
-	color: var(--color-text-secondary);
-	font-size: var(--text-caption);
-}
 .composer-add-menu button {
 	display: flex;
 	width: 100%;

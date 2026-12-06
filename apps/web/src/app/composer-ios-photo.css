@@ -72,9 +72,6 @@
 	align-items: center;
 	gap: var(--spacing-2);
 }
-.composer-ios-album-footer .composer-storage-remaining {
-	flex-basis: 100%;
-}
 .composer-ios-album-footer > :last-child {
 	margin-inline-start: auto;
 }

@@ -1,66 +1,58 @@
 import { mkdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { devices, expect, test } from "@playwright/test";
+import { devices, expect, type Page, test } from "@playwright/test";
 import { conversation, isolateChat, message } from "./chat-fixture.ts";
 
 const path = `/messages/${conversation.id}`;
 const image = resolve("brand/assets/png/yonder-tile-ink-1024.png");
+const { defaultBrowserType: _browser, ...iphone } = devices["iPhone 13"];
+const storageBalance = /附件剩余|会议媒体剩余|(?:MiB|GiB) left|media storage remaining/i;
+
+async function mockStorageQuota(page: Page) {
+	const mib = 1024 ** 2;
+	const quotaReads: string[] = [];
+	await page.route("**/v1/storage/quota", (route) => {
+		quotaReads.push(route.request().url());
+		return route.fulfill({
+			json: {
+				attachments: { limitBytes: 3 * 1024 ** 3, usedBytes: 0 },
+				meetings: { limitBytes: 7 * 1024 ** 3, usedBytes: 0 },
+				maxAttachmentBytes: 50 * mib,
+			},
+		});
+	});
+	return quotaReads;
+}
 
 for (const width of [1180, 900, 390]) {
-	test(`attachment picker shows server quota at ${width}px`, async ({ browser }, testInfo) => {
+	test(`attachment picker and composer hide cloud storage at ${width}px`, async ({ browser }, testInfo) => {
 		const context = await browser.newContext({
+			...(width < 640 ? iphone : {}),
 			viewport: { width, height: 820 },
-			...(width < 640 ? { isMobile: true, hasTouch: true } : {}),
 		});
 		try {
 			const page = await context.newPage();
 			await isolateChat(page);
-			const mib = 1024 ** 2;
-			const limit = 3 * 1024 ** 3;
-			const attachment = {
-				id: "att_storage_quota",
-				kind: "file",
-				name: "扫描.pdf",
-				mimeType: "application/pdf",
-				size: 25 * mib,
-			};
-			let used = limit - 75 * mib;
-			await page.route("**/v1/storage/quota", (route) =>
-				route.fulfill({
-					json: {
-						attachments: { limitBytes: limit, usedBytes: used },
-						meetings: { limitBytes: 7 * 1024 ** 3, usedBytes: 0 },
-						maxAttachmentBytes: 50 * mib,
-					},
-				}),
-			);
+			const quotaReads = await mockStorageQuota(page);
 			await page.goto(path);
 			const add = page.getByRole("button", { name: "添加附件", exact: true });
 			await add.click();
-			const balance = page.getByText("附件剩余 75 MiB", { exact: true });
-			await expect(balance).toBeVisible();
-			await page.screenshot({ path: testInfo.outputPath("attachment-quota.png"), animations: "disabled" });
-			if (width !== 1180) return;
+			const menu = page.locator(".composer-add-menu, .composer-mobile-attachment-grid");
+			await expect(menu.getByRole("button", { name: /上传文件|发送文件/ })).toBeVisible();
+			const balance = page.getByText(storageBalance);
+			await expect(balance).toHaveCount(0);
+			await menu.screenshot({ path: testInfo.outputPath("attachment-menu.png"), animations: "disabled" });
 			await add.click();
-			await page.route("**/v1/attachments", (route) => {
-				used += attachment.size;
-				return route.fulfill({ json: attachment });
-			});
-			await page.getByLabel("上传文件", { exact: true }).setInputFiles({
-				name: attachment.name,
-				mimeType: attachment.mimeType,
-				buffer: Buffer.alloc(attachment.size),
-			});
-			await expect(page.locator(".composer-file")).toHaveCount(1);
-			await expect(balance).toBeVisible();
-			const sent = page.waitForResponse(
-				(response) => response.url().endsWith("/messages") && response.request().method() === "POST",
-			);
-			await page.getByRole("button", { name: "发送", exact: true }).click();
-			await sent;
-			await add.click();
-			await expect(page.getByText("附件剩余 50 MiB", { exact: true })).toBeVisible();
-			await page.screenshot({ path: testInfo.outputPath("attachment-quota-after-upload.png"), animations: "disabled" });
+			if (width >= 640) {
+				await page.getByLabel("上传文件", { exact: true }).setInputFiles({
+					name: "扫描.pdf",
+					mimeType: "application/pdf",
+					buffer: Buffer.from("%PDF-1.4"),
+				});
+				await expect(page.locator(".composer-file")).toHaveCount(1);
+				await expect(balance).toHaveCount(0);
+			}
+			expect(quotaReads).toHaveLength(0);
 		} finally {
 			await context.close();
 		}
@@ -202,8 +194,7 @@ test("the mobile photo picker puts the photo in the conversation before upload c
 	browser,
 	baseURL,
 }, testInfo) => {
-	const { defaultBrowserType: _browser, ...phone } = devices["iPhone 13"];
-	const context = await browser.newContext({ ...phone, baseURL });
+	const context = await browser.newContext({ ...iphone, baseURL });
 	const uploadResponse = Promise.withResolvers<void>();
 	try {
 		const page = await context.newPage();
@@ -290,11 +281,17 @@ test("three draft attachments scroll within the iPhone composer and leave Send f
 	try {
 		const page = await context.newPage();
 		await isolateChat(page);
+		const quotaReads = await mockStorageQuota(page);
 		await page.addInitScript(() => {
 			localStorage.setItem("dev.yonder.desktop.refresh-token", "isolated-attachment-draft");
 			Object.defineProperty(window, "__TAURI_INTERNALS__", {
 				value: {
-					invoke: async () => null,
+					invoke: async (command: string) => {
+						if (command === "plugin:yonder-ios-chat-attachments|photo_access") return "full";
+						if (command === "plugin:yonder-ios-chat-attachments|photo_albums") return [];
+						if (command === "plugin:yonder-ios-chat-attachments|photo_page") return { assets: [], more: false };
+						return null;
+					},
 					transformCallback: () => 1,
 					unregisterCallback: () => undefined,
 					metadata: { currentWindow: { label: "main" } },
@@ -327,6 +324,14 @@ test("three draft attachments scroll within the iPhone composer and leave Send f
 		expect(geometry.sendRight).toBeLessThan(width);
 		expect(geometry.frameRight).toBeLessThan(width);
 		expect(geometry.scroll).toBeGreaterThan(0);
+		await page.getByRole("button", { name: "添加附件", exact: true }).click();
+		const album = page.locator(".composer-mobile-attachment-grid").getByRole("button", { name: "相册" });
+		await expect(album).toBeVisible();
+		await expect(page.getByText(storageBalance)).toHaveCount(0);
+		await album.click();
+		await expect(page.locator(".composer-ios-album-footer").getByRole("button", { name: "预览" })).toBeVisible();
+		await expect(page.getByText(storageBalance)).toHaveCount(0);
+		expect(quotaReads).toHaveLength(0);
 	} finally {
 		await context.close();
 	}

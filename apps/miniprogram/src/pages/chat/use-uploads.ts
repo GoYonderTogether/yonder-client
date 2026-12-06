@@ -15,7 +15,7 @@ export function useChatUploads(ownerId: string | undefined, conversationId: stri
 	const values = useRef<LocalChatFile[]>([]);
 	const [uploads, setUploads] = useState<LocalChatFile[]>([]);
 	const [error, setError] = useState("");
-	const [storage, setStorage] = useState<{ scope: string; remainingBytes: number; maxBytes: number }>();
+	const [storage, setStorage] = useState<{ scope: string; maxBytes: number }>();
 	const quota = storage?.scope === scope ? storage : undefined;
 	const quotaRequest = useRef<{ scope: string }>();
 	const refreshQuota = useCallback(async () => {
@@ -23,11 +23,10 @@ export function useChatUploads(ownerId: string | undefined, conversationId: stri
 		const request = { scope };
 		quotaRequest.current = request;
 		try {
-			const { attachments, maxAttachmentBytes } = await api.getStorageQuota();
+			const { maxAttachmentBytes } = await api.getStorageQuota();
 			if (active.current && renderScope.current === scope && quotaRequest.current === request) {
 				setStorage({
 					scope,
-					remainingBytes: Math.max(0, attachments.limitBytes - attachments.usedBytes),
 					maxBytes: Math.min(ATTACHMENT_MAX_BYTES, maxAttachmentBytes),
 				});
 			}
@@ -124,7 +123,6 @@ export function useChatUploads(ownerId: string | undefined, conversationId: stri
 	return {
 		uploads: currentScope.current === scope ? uploads : [],
 		error: currentScope.current === scope ? error : "",
-		remainingBytes: quota?.remainingBytes,
 		refreshQuota,
 		addImages: () => add("image"),
 		addFiles: () => add("file"),

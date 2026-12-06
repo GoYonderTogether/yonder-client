@@ -143,13 +143,7 @@ test("does not queue a previously opened image when the owner changes during loc
 	await act(async () => root.unmount());
 });
 
-test("refreshes remaining storage after delivery and drops older-account responses", async () => {
-	const gib = 1024 * 1024 * 1024;
-	const quota = (usedBytes: number) => ({
-		attachments: { limitBytes: 3 * gib, usedBytes },
-		meetings: { limitBytes: 7 * gib, usedBytes: 0 },
-		maxAttachmentBytes: maxBytes,
-	});
+test("keeps the server file-size limit after delivery and ignores limits from a previous account", async () => {
 	type Deliver = (key: string, update: { message: { senderId: string; attachments: unknown[] } }) => void;
 	let deliver: Deliver = () => {};
 	mock.subscribe.mockImplementationOnce((listener?: Deliver) => {
@@ -158,13 +152,26 @@ test("refreshes remaining storage after delivery and drops older-account respons
 	});
 	const root = createRoot(document.createElement("div"));
 	await act(async () => root.render(createElement(Probe, { owner: "a" })));
-	mock.quota.mockResolvedValueOnce(quota(gib));
+	const limit = (mib: number) => ({ maxAttachmentBytes: mib * 1024 ** 2 });
+	const select = async (mib: number) => {
+		mock.chooseFile.mockResolvedValueOnce({
+			tempFiles: [{ path: "/tmp/report.pdf", name: "report.pdf", size: mib * 1024 ** 2 }],
+		});
+		await act(async () => state.addFiles());
+	};
+
+	mock.quota.mockResolvedValueOnce(limit(30));
 	await act(async () => state.refreshQuota());
-	expect(state.remainingBytes).toBe(2 * gib);
-	mock.quota.mockResolvedValueOnce(quota(gib + maxBytes));
+	await select(35);
+	expect(state.uploads).toHaveLength(0);
+	expect(state.error).toContain("30 MiB");
+
+	mock.quota.mockResolvedValueOnce(limit(40));
 	await act(async () => deliver("", { message: { senderId: "a", attachments: [{}] } }));
-	expect(state.remainingBytes).toBe(2 * gib - maxBytes);
-	let finish: (result: ReturnType<typeof quota>) => void = () => {};
+	await select(35);
+	expect(state.uploads).toHaveLength(1);
+
+	let finish: (result: ReturnType<typeof limit>) => void = () => {};
 	mock.quota.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
 	let pending: Promise<void> | undefined;
 	await act(async () => {
@@ -172,9 +179,10 @@ test("refreshes remaining storage after delivery and drops older-account respons
 	});
 	await act(async () => root.render(createElement(Probe, { owner: "b" })));
 	await act(async () => {
-		finish(quota(0));
+		finish(limit(1));
 		await pending;
 	});
-	expect(state.remainingBytes).toBeUndefined();
+	await select(35);
+	expect(state.uploads).toHaveLength(1);
 	await act(async () => root.unmount());
 });

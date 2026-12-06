@@ -1,6 +1,5 @@
 import { Checkbox, Image, Button as NativeButton, ScrollView, Text, Textarea, View } from "@tarojs/components";
 import Taro, { useRouter } from "@tarojs/taro";
-import { formatStorageBytes } from "@yonder/api-client";
 import {
 	conversationBotOwner,
 	conversationDisplayTitle,
@@ -123,15 +122,6 @@ export default function Chat() {
 	const presentation = { showMessageAvatars, showSenderNames: isGroup, locale, contacts: useCachedBots() };
 	const optionCards = optionCardState(chat.messages, chat.me?.member.id);
 	const expanded = text.includes("\n") || uploads.uploads.length > 0 || showSkills;
-	const uploading = useMemo(
-		() => chat.messages.some((message) => message.pending && message.attachments.length > 0),
-		[chat.messages],
-	);
-	const showStorage = uploads.uploads.some((file) => file.kind !== "image") || (uploading && !uploads.uploads.length);
-	const remainingStorage =
-		uploads.remainingBytes === undefined ? undefined : formatStorageBytes(uploads.remainingBytes, locale);
-	const storageLabel =
-		remainingStorage && t(`附件剩余 ${remainingStorage}`, `${remainingStorage} left for attachments`);
 	const layoutSignature = `${contentHeight}:${expanded}`;
 	const canSend = Boolean(text.trim() || uploads.uploads.length);
 	const submitted = useRef<{ draft: typeof draft; files: typeof uploads.uploads }>();
@@ -387,7 +377,6 @@ export default function Chat() {
 								))}
 							</View>
 						) : null}
-						{showStorage && storageLabel ? <Text className="mini-muted mini-chat-storage">{storageLabel}</Text> : null}
 						{showSkills ? (
 							<View className="mini-chat-skills">
 								{!skills.length ? <Text className="mini-muted">{t("暂无已启用技能", "No enabled skills")}</Text> : null}
@@ -414,9 +403,6 @@ export default function Chat() {
 								</NativeButton>
 								{showAttachMenu ? (
 									<View className="composer-add-menu mini-chat-add-menu">
-										{!showStorage && storageLabel ? (
-											<Text className="mini-muted mini-chat-storage">{storageLabel}</Text>
-										) : null}
 										<NativeButton
 											ariaLabel={t("上传图片", "Upload images")}
 											onClick={() => {
