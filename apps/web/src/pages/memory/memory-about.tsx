@@ -1,4 +1,4 @@
-import { Card, Segmented } from "@yonder/ui-components";
+import { Card, EmptyState, Segmented } from "@yonder/ui-components";
 import { useMemoryFile } from "@yonder/ui-data";
 import { PageFrame } from "@yonder/ui-shell";
 import { useState } from "react";
@@ -23,7 +23,7 @@ function ProfileFile({ path }: { path: (typeof ABOUT_PATHS)[number] }) {
 			</article>
 		</Card>
 	) : (
-		<p className="text-body text-[var(--color-text-secondary)]">{t("memory.noContent")}</p>
+		<EmptyState title={t("memory.noContent")} />
 	);
 }
 

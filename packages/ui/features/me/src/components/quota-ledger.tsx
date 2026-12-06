@@ -1,4 +1,4 @@
-import { Button, ListGroup } from "@yonder/ui-components";
+import { Button, EmptyState, ListGroup } from "@yonder/ui-components";
 import { useQuotaLedger } from "@yonder/ui-data";
 import { useTranslation } from "react-i18next";
 import { QuotaNumber } from "./quota-number.tsx";
@@ -42,9 +42,7 @@ export function QuotaLedger() {
 					</li>
 				) : null}
 				{!ledger.isLoading && !ledger.isError && entries.length === 0 ? (
-					<li className="px-[var(--spacing-1)] py-[var(--spacing-4)] text-caption text-[var(--color-text-tertiary)]">
-						{t("me.quota.ledgerEmpty")}
-					</li>
+					<EmptyState variant="inline" as="li" title={t("me.quota.ledgerEmpty")} />
 				) : null}
 			</ListGroup>
 			{ledger.hasNextPage ? (

@@ -1,5 +1,5 @@
 import type { Conversation, Member } from "@yonder/protocol";
-import { Avatar, Button, cn, IconButton } from "@yonder/ui-components";
+import { Avatar, Button, cn, EmptyState, IconButton } from "@yonder/ui-components";
 import { useContacts, useConversations } from "@yonder/ui-data";
 import { MAIN_CONVERSATION, Overlay, useShellChrome } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
@@ -134,7 +134,7 @@ export function WebBotSwitcher({
 							</p>
 						) : null}
 						{!contacts.isPending && !contacts.isError && !bots.length ? (
-							<p className="p-[var(--spacing-3)] text-caption">{t("bots.empty")}</p>
+							<EmptyState variant="inline" title={t("bots.empty")} />
 						) : null}
 						{contacts.isError ? (
 							<Button variant="link" size="sm" onClick={() => void contacts.refetch()}>

@@ -1,5 +1,5 @@
 import type { QuotaPool, UsageOverview } from "@yonder/protocol";
-import { Button } from "@yonder/ui-components";
+import { Button, EmptyState } from "@yonder/ui-components";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { POOL_COLOR, POOL_ORDER } from "./quota-meters.tsx";
@@ -34,12 +34,7 @@ export function QuotaChart({
 	const max = Math.max(0, ...days.map(total));
 	const focused = days.find((day) => day.date === active);
 	const rangeTotal = days.reduce((sum, day) => sum + total(day), 0);
-	if (max === 0)
-		return (
-			<p className="py-[var(--spacing-6)] text-center text-caption text-[var(--color-text-tertiary)]">
-				{t("me.quota.chartEmpty")}
-			</p>
-		);
+	if (max === 0) return <EmptyState variant="page" title={t("me.quota.chartEmpty")} />;
 	return (
 		<div className="flex flex-col gap-[var(--spacing-3)]">
 			<div className="flex min-h-[var(--spacing-12)] items-start justify-between gap-[var(--spacing-3)]">

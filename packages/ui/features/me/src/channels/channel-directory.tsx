@@ -1,5 +1,5 @@
 import type { ChannelConnection } from "@yonder/protocol";
-import { BotSelector, BrandIcon, Button, ListGroup, ListRow } from "@yonder/ui-components";
+import { BotSelector, BrandIcon, Button, EmptyState, ListGroup, ListRow } from "@yonder/ui-components";
 import { ownedBots, useBot, useChannels, useContacts, usePerson } from "@yonder/ui-data";
 import { useTranslation } from "react-i18next";
 
@@ -116,7 +116,7 @@ export function ChannelsSection({
 		);
 	}
 	const selected = match ?? bots.find((bot) => bot.id === primary?.id) ?? bots[0];
-	if (!selected) return <p className="text-caption text-[var(--color-text-secondary)]">{t("bots.empty")}</p>;
+	if (!selected) return <EmptyState variant="inline" title={t("bots.empty")} />;
 	return (
 		<div className="flex flex-col gap-[var(--spacing-4)]">
 			<BotSelector label={t("channels.selectBot")} bots={bots} selectedBotId={selected.id} onSelectBot={onSelectBot} />

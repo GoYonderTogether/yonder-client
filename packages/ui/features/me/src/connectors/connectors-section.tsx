@@ -1,5 +1,5 @@
 import type { DeviceSummary } from "@yonder/protocol";
-import { ListGroup, ListRow } from "@yonder/ui-components";
+import { Button, EmptyState, ListGroup, ListRow } from "@yonder/ui-components";
 import { useConnectorCatalog, useConnectors, useDevices } from "@yonder/ui-data";
 import { Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -142,11 +142,17 @@ export function ConnectorsSection({ localFiles, onOpenDevices, onAddDevice, onTr
 		const onClick = addDevice ?? onOpenDevices;
 		return (
 			<ListGroup>
-				<ListRow
+				<EmptyState
+					as="li"
+					variant="inline"
 					title={t(devices.data?.items.length ? "connectors.empty" : "me.devices.emptyTitle")}
-					{...(onClick
-						? { trailing: t(addDevice ? "me.devices.add" : "connectors.viewDevices"), onClick }
-						: { disabled: true })}
+					action={
+						onClick ? (
+							<Button size="sm" variant="link" onClick={onClick}>
+								{t(addDevice ? "me.devices.add" : "connectors.viewDevices")}
+							</Button>
+						) : undefined
+					}
 				/>
 			</ListGroup>
 		);

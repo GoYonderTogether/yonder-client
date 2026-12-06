@@ -34,6 +34,7 @@ export function EmptyState({
 	if (variant === "inline") {
 		return (
 			<Tag
+				data-empty-state="inline"
 				className={cn(
 					"flex min-h-[var(--row-height)] flex-wrap items-center gap-x-[var(--spacing-3)] gap-y-[var(--spacing-1)] px-[var(--spacing-4)] py-[var(--spacing-3)] text-caption text-[var(--color-text-tertiary)]",
 					className,
@@ -54,6 +55,7 @@ export function EmptyState({
 	}
 	return (
 		<Tag
+			data-empty-state="page"
 			className={cn(
 				"mx-auto flex w-full max-w-[calc(var(--width-form)-var(--spacing-5))] animate-fade-in flex-col items-center gap-[var(--spacing-2)] px-[var(--spacing-6)] py-[var(--spacing-12)] text-center",
 				className,

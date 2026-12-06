@@ -1,4 +1,4 @@
-import { Button } from "@yonder/ui-components";
+import { Button, EmptyState } from "@yonder/ui-components";
 import { useChannelConversations, useChannelMessages, useChannels } from "@yonder/ui-data";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -37,7 +37,7 @@ function ExternalConversationList({ connectionId }: { connectionId: string }) {
 		<section className="grid gap-[var(--spacing-3)]">
 			{list.isLoading && <p role="status">{t("app.loading")}</p>}
 			{(list.isError || change.isError) && <p role="alert">{t("channels.failed")}</p>}
-			{list.isSuccess && items.length === 0 && <p>{t("channels.noConversations")}</p>}
+			{list.isSuccess && items.length === 0 && <EmptyState variant="inline" title={t("channels.noConversations")} />}
 			{items.map((item) => (
 				<Button
 					key={item.id}

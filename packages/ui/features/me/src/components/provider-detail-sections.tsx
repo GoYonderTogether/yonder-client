@@ -1,5 +1,5 @@
 import type { Provider, ProviderReference, ProviderReferencesResponse, ProviderTestResult } from "@yonder/protocol";
-import { Button, FormSection, ListGroup, ListValue } from "@yonder/ui-components";
+import { Button, EmptyState, FormSection, ListGroup, ListValue } from "@yonder/ui-components";
 import { ApiError, useProviderReferences, useProviderTest } from "@yonder/ui-data";
 import type { TFunction } from "i18next";
 import { useState } from "react";
@@ -178,7 +178,7 @@ export function ProviderReferences({ provider }: { provider: Provider }) {
 					/>
 				))
 			) : (
-				<ListValue title={t("models.referencesEmpty")} value="" />
+				<EmptyState variant="inline" as="li" title={t("models.referencesEmpty")} />
 			)}
 		</ListGroup>
 	);

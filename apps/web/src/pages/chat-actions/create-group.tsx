@@ -1,4 +1,4 @@
-import { Avatar, Button, Checkbox, cn, SearchInput, TextField } from "@yonder/ui-components";
+import { Avatar, Button, Checkbox, cn, EmptyState, SearchInput, TextField } from "@yonder/ui-components";
 import { useContactActions, useContacts } from "@yonder/ui-data";
 import { useShellChrome } from "@yonder/ui-shell";
 import { useState } from "react";
@@ -45,8 +45,11 @@ export function CreateGroup({ onCreated, onCancel }: { onCreated: (id: string) =
 					/>
 					{contacts.isLoading ? <p role="status">{t("app.loading")}</p> : null}
 					{contacts.isError ? <Button onClick={() => void contacts.refetch()}>{t("app.retry")}</Button> : null}
-					{contacts.isSuccess && !items.length ? (
-						<p className="text-caption text-[var(--color-text-secondary)]">{t("chatActions.contactsEmpty")}</p>
+					{contacts.isSuccess && !visible.length ? (
+						<EmptyState
+							variant="inline"
+							title={t(items.length ? "chatActions.noResults" : "chatActions.contactsEmpty")}
+						/>
 					) : null}
 					<fieldset
 						className="flex max-h-[40dvh] flex-col overflow-y-auto"

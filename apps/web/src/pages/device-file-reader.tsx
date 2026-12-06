@@ -1,6 +1,6 @@
 import { deviceFileChild, deviceFileName } from "@yonder/chat-model";
 import type { ConnectorInstance } from "@yonder/protocol";
-import { Button, IconButton } from "@yonder/ui-components";
+import { Button, EmptyState, IconButton } from "@yonder/ui-components";
 import { type SidePage, SidePageActions, useOptionalSidePanel, useShellChrome } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Download, File, Folder, LoaderCircle } from "lucide-react";
@@ -87,7 +87,7 @@ function DeviceFileReader({ source, path }: { source: ConnectorInstance; path: s
 								})}
 						</ul>
 					) : (
-						<p role="status">{t("deviceFiles.emptyDirectory")}</p>
+						<EmptyState variant="inline" title={t("deviceFiles.emptyDirectory")} />
 					)}
 					{directory.truncated ? (
 						<p role="status" className="text-caption text-[var(--color-text-secondary)]">

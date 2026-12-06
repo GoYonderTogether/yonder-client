@@ -1,5 +1,5 @@
 import type { Conversation, UsageRun } from "@yonder/protocol";
-import { Button, ListGroup } from "@yonder/ui-components";
+import { Button, EmptyState, ListGroup } from "@yonder/ui-components";
 import type { UsageRunFilter } from "@yonder/ui-data";
 import { useConversations, usePerson, useUsageRunCalls, useUsageRuns } from "@yonder/ui-data";
 import type { TFunction } from "i18next";
@@ -59,9 +59,7 @@ export function QuotaRunList({ filter, title, empty }: { filter: UsageRunFilter;
 					</li>
 				) : null}
 				{!runs.isLoading && !runs.isError && items.length === 0 ? (
-					<li className="px-[var(--spacing-1)] py-[var(--spacing-4)] text-caption text-[var(--color-text-tertiary)]">
-						{empty ?? t("me.quota.runsEmpty")}
-					</li>
+					<EmptyState variant="inline" as="li" title={empty ?? t("me.quota.runsEmpty")} />
 				) : null}
 			</ListGroup>
 			{runs.hasNextPage ? (
