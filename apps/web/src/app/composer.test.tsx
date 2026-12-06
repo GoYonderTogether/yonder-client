@@ -278,12 +278,14 @@ test.each([false, true])("the empty editor is visually blank and still named (mo
 	const i18n = createI18n("en");
 	const view = render(
 		<I18nextProvider i18n={i18n}>
-			<Composer {...props} inputLabel="Message Yonder…" />
+			<Composer {...props} inputLabel="Message Yonder…" onSendVoice={vi.fn()} />
 		</I18nextProvider>,
 	);
 	const textbox = screen.getByRole("textbox", { name: "Message Yonder…" });
 	expect(textbox).not.toHaveAttribute("placeholder");
 	expect(textbox).toHaveValue("");
+	expect(screen.queryByText("Hold to dictate")).not.toBeInTheDocument();
+	if (mobilePicker) expect(textbox).toHaveAccessibleDescription("Hold to dictate");
 	expect(textbox.closest(".composer-editor")?.querySelector("svg")).toBeNull();
 	view.unmount();
 });

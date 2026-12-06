@@ -228,6 +228,8 @@ export function Composer({
 				onClose={() => setMenuScope(undefined)}
 			/>
 		) : null;
+	const holdDisabled = voiceUnavailable || menu || iosAttachments.busy || sending;
+	const textHoldAvailable = Boolean(mobilePicker && onSendVoice && !holdMode && !holdDisabled);
 	const showAttachmentGrid = mobilePicker && !attachmentPickerBlocked && attachmentMenu !== null;
 	const attachmentPanelOpen = iosAttachments.open || showAttachmentGrid;
 	useLayoutEffect(() => {
@@ -396,7 +398,7 @@ export function Composer({
 									}
 								}}
 								aria-label={editorLabel}
-								// The phone composer is bare unless the page names who the draft goes to.
+								aria-description={textHoldAvailable ? t("chat.holdToTranscribe") : undefined}
 								rows={1}
 								aria-autocomplete="list"
 								aria-controls={completion.token ? completion.id : undefined}
@@ -434,6 +436,7 @@ export function Composer({
 									send();
 								}}
 								data-empty={mobilePicker && !draft ? true : undefined}
+								data-text-hold={textHoldAvailable || undefined}
 								className="composer-text composer-text-style min-h-[var(--composer-row-height)] min-w-0 w-full resize-none overflow-y-auto overscroll-contain bg-transparent outline-none"
 							/>
 						</ComposerEditor>
@@ -444,7 +447,7 @@ export function Composer({
 								visible={holdMode}
 								{...speech}
 								textEditor={input}
-								disabled={voiceUnavailable || menu || iosAttachments.busy || sending}
+								disabled={holdDisabled}
 								pendingMicrophonePermission={() => microphonePreparation.current}
 								onSend={sendVoice}
 								onText={fillVoiceDraft}

@@ -174,7 +174,6 @@ export function HoldToTalk({
 			if (press.current?.id === event.pointerId) cancelPress();
 		},
 	});
-	const editorBox = textEditor.current?.parentElement;
 	const hint = t(
 		direction === "cancel"
 			? "chat.releaseToCancel"
@@ -186,14 +185,6 @@ export function HoldToTalk({
 	);
 	return (
 		<>
-			{!visible && voice.phase === "idle" && !disabled && editorBox
-				? createPortal(
-						<span className="composer-text-hold-hint" aria-hidden="true">
-							{t("chat.holdToTranscribe")}
-						</span>,
-						editorBox,
-					)
-				: null}
 			<span role="status" className="sr-only">
 				{held ? hint : locked ? t("chat.voiceLocked") : transcribing ? t("chat.transcribing") : ""}
 			</span>

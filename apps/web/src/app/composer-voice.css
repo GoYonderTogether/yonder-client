@@ -1,25 +1,11 @@
 /**
- * Hold-to-talk on the phone: the hint over an empty editor, the gesture capsules, the streamed
+ * Hold-to-talk on the phone: the gesture capsules, the streamed
  * preview and the locked/rerecording action bar. Split out of composer.css, which had grown past the
  * repo's 500-line file limit once both sides' composer work met.
  */
 
-.composer-text-hold-hint {
-	position: absolute;
-	inset: 0;
-	display: grid;
-	place-items: center;
-	color: var(--color-text-tertiary);
-	font-size: var(--text-caption);
-	pointer-events: none;
-}
-
-.composer-editor:has(.composer-text-hold-hint) .composer-text[data-empty]:not(:focus) {
+.composer-text[data-text-hold][data-empty]:not(:focus) {
 	touch-action: none;
-}
-
-.composer-editor:has(.composer-text:not([data-empty]), .composer-text:focus) .composer-text-hold-hint {
-	display: none;
 }
 
 .composer-recording-hint {
