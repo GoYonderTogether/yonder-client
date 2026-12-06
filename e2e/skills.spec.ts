@@ -81,7 +81,7 @@ test("skills import whole folders, load references on demand and attach an expli
 		await expect(page.getByRole("heading", { name: "替换技能文件", exact: true })).toBeVisible();
 		expect(imported).toEqual(files);
 		await page.goto("/messages/main");
-		const input = page.getByRole("textbox", { name: "对 界面验收 BOT 说点什么" });
+		const input = page.getByRole("textbox", { name: "和 界面验收 BOT 说…" });
 		await input.fill("/meeting-follow-up");
 		await page.getByRole("option").filter({ hasText: "我的技能" }).click();
 		await input.press("End");

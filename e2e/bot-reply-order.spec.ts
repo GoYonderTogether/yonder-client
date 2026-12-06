@@ -22,7 +22,7 @@ async function openChat(page: Page) {
 	const history: Message[] = [];
 	const api = await isolateChat(page, { items: history });
 	await page.goto(chatPath);
-	const input = page.getByRole("textbox", { name: /^对 界面验收/ });
+	const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 	const log = page.getByRole("log");
 	await expect(input).toBeVisible();
 	await expect.poll(api.connected).toBe(true);

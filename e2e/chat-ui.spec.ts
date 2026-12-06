@@ -14,7 +14,7 @@ async function openChat(page: Page) {
 	await page.goto(path);
 	await expect(page).toHaveURL(new RegExp(`${path}$`));
 	await expect(page.getByRole("log")).toBeVisible();
-	await expect(page.getByRole("textbox", { name: /^对 界面验收/ })).toBeVisible();
+	await expect(page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ })).toBeVisible();
 	await expect
 		.poll(() =>
 			page
@@ -103,7 +103,7 @@ async function assertBubbles(page: Page) {
 	expect(geometry.outgoingTail).toBe("none");
 }
 async function assertComposer(page: Page, maxLines: number, onMultiline?: () => Promise<void>) {
-	const input = page.getByRole("textbox", { name: /^对 界面验收/ });
+	const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 	const initial = await input.boundingBox();
 	expect(initial).not.toBeNull();
 	await input.fill("单行输入检查");
@@ -406,7 +406,7 @@ test("Bot header names its active child tasks and shows typing only for a real r
 test("desktop blocks the IME Enter and sends the committed message on the next Enter", async ({ page }) => {
 	const api = await isolateChat(page);
 	await openChat(page);
-	const input = page.getByRole("textbox", { name: /^对 界面验收/ });
+	const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 	await input.fill("中文已确认");
 	await input.dispatchEvent("compositionstart");
 	await input.dispatchEvent("compositionend");
@@ -425,7 +425,7 @@ test("desktop Enter inserts the highlighted mention, Shift+Enter adds a newline,
 }, testInfo) => {
 	const api = await isolateChat(page);
 	await openChat(page);
-	const input = page.getByRole("textbox", { name: /^对 界面验收/ });
+	const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 	const heading = page.locator(".composer-completion-heading");
 	const marks = page.locator(".composer-highlight .composer-completion-mark");
 	await input.fill("@chatbot");
@@ -491,7 +491,7 @@ test.describe("actual phone conversation route", () => {
 	test("Enter keeps a newline while the actual send button posts once to the isolated API", async ({ page }) => {
 		const api = await isolateChat(page);
 		await openChat(page);
-		const input = page.getByRole("textbox", { name: /^对 界面验收/ });
+		const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 		await input.fill("手机第一行");
 		await page.keyboard.press("Enter");
 		await expect(input).toHaveValue("手机第一行\n");

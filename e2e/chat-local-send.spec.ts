@@ -15,7 +15,7 @@ const members = [
 
 function controls(page: Page) {
 	return {
-		input: page.getByRole("textbox", { name: /^对 .*说点什么/u }),
+		input: page.getByRole("textbox", { name: /^(?:对 .*说点什么|和 .*说…|发消息)$/u }),
 		send: page.getByRole("button", { name: "发送", exact: true }),
 		outgoing: page.getByRole("log").locator(".message-bubble-outgoing"),
 	};

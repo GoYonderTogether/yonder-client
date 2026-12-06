@@ -50,7 +50,7 @@ test("features load on navigation while the chat draft survives", async ({ page 
 	const requested = observeChunks(page);
 	await page.setViewportSize({ width: 1280, height: 850 });
 	await page.goto("/messages/main");
-	const draft = page.getByRole("textbox", { name: "对 界面验收 BOT 说点什么" });
+	const draft = page.getByRole("textbox", { name: "和 界面验收 BOT 说…" });
 	await draft.fill("保留这条未发送草稿");
 	expect(loaded(requested, "app-frame")).toBe(true);
 	for (const chunk of ["models-section", "skills-section", "memory-page"]) expect(loaded(requested, chunk)).toBe(false);
@@ -123,7 +123,7 @@ test("mobile chat does not warm unrelated tabs during boot", async ({ browser, b
 				window.setTimeout(() => callback({ didTimeout: false, timeRemaining: () => 30 }), 0);
 		});
 		await page.goto("/messages/main");
-		await expect(page.getByRole("textbox", { name: "对 界面验收 BOT 说点什么" })).toBeVisible();
+		await expect(page.getByRole("textbox", { name: "和 界面验收 BOT 说…" })).toBeVisible();
 		for (const chunk of ["tasks-page", "memory-page", "settings-pages"]) expect(loaded(requested, chunk)).toBe(false);
 		await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "任务" }).click();
 		await expect.poll(() => loaded(requested, "tasks-page")).toBe(true);

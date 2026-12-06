@@ -21,7 +21,9 @@ async function openChat(page: Page, { english = false } = {}) {
 	await page.goto(path);
 	await account;
 	await expect(page.getByRole("log")).toBeVisible();
-	await expect(page.getByRole("textbox", { name: english ? /^Message 界面验收/ : /^对 界面验收/ })).toBeVisible();
+	await expect(
+		page.getByRole("textbox", { name: english ? /^Message 界面验收/ : /^(?:对|和) 界面验收/ }),
+	).toBeVisible();
 }
 function scroller(page: Page) {
 	return page.getByRole("log").locator("xpath=../..");
@@ -80,7 +82,7 @@ test("sending from the top of the history lands on the new bubble in the same co
 		element.scrollTop = 0;
 	});
 	await expect.poll(() => scrollTop(page)).toBe(0);
-	const input = page.getByRole("textbox", { name: /^对 界面验收/ });
+	const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 	await input.fill("翻上去以后我自己发的这一条\n第二行\n第三行\n第四行\n第五行");
 	// Read the gap as soon as the outgoing bubble exists, before any later scroll event or frame.
 	await page.evaluate(() => {
@@ -197,7 +199,7 @@ test("foreground chat clears only its unread badge and preserves history scrolli
 	await expect(badge).toBeVisible();
 	await expect(otherBadge).toBeVisible();
 	await expect.poll(() => gap(page)).toBeGreaterThan(48);
-	await page.getByRole("textbox", { name: /^对 界面验收/ }).click();
+	await page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ }).click();
 	await older.dispatchEvent("click", { button: 0, detail: 1 });
 	await older.click({ button: "right" });
 	await page.getByRole("menu", { name: "消息菜单" }).getByRole("menuitem", { name: "复制" }).click();
@@ -299,7 +301,7 @@ test("a taller composer leaves the reader's position and preserves their choice 
 	const api = await isolateChat(page, { items: history });
 	await openChat(page);
 	await expectAtEnd(page);
-	const input = page.getByRole("textbox", { name: /^对 界面验收/ });
+	const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 	const atEnd = await scrollTop(page);
 	await input.fill("第一行\n第二行\n第三行");
 	await expect.poll(() => gap(page)).toBeGreaterThan(2);

@@ -145,7 +145,7 @@ test("desktop replaces the attachment without losing the PDF reading state", asy
 	expect(previousTop).toBeGreaterThan(85);
 	await open(page, "发布安排.md");
 	await expect(pane.getByRole("heading", { name: "发布安排" })).toBeVisible();
-	await page.getByRole("textbox", { name: /^对 / }).fill("一边看文档，一边继续对话。");
+	await page.getByRole("textbox", { name: /^(?:对|和) / }).fill("一边看文档，一边继续对话。");
 	await expect(pane.getByRole("tab")).toHaveCount(1);
 	await page.screenshot({ path: `${evidence}/desktop-attachment-tabs.png`, animations: "disabled" });
 	await open(page, "chinese.pdf");

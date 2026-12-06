@@ -73,7 +73,7 @@ test("a reloaded attachment draft enters the conversation before upload and pres
 	await page.setViewportSize({ width: 1180, height: 760 });
 	await isolateChat(page);
 	await page.goto(path);
-	const input = page.getByRole("textbox", { name: /^对 界面验收/ });
+	const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 	await expect(input).toBeVisible();
 	await input.fill("这是还没有发送的多行提示词。\n刷新后图片和文件也要留在这里。");
 	await page.getByLabel("上传文件", { exact: true }).setInputFiles([image]);
@@ -231,7 +231,7 @@ test("the mobile photo picker puts the photo in the conversation before upload c
 		await expect(photo).toBeVisible();
 		await expect.poll(() => photo.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
 		const caption = "这是刚选好的图片。";
-		const input = page.getByRole("textbox", { name: /^对 界面验收/ });
+		const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 		await input.fill(caption);
 		await page.getByRole("button", { name: "发送", exact: true }).click();
 		await expect(page.getByRole("log").getByText(caption, { exact: true })).toBeVisible();
@@ -263,7 +263,7 @@ test("mobile separates image and file pickers and naturally wrapped text puts co
 	const page = await context.newPage();
 	await isolateChat(page);
 	await page.goto(path);
-	const input = page.getByRole("textbox", { name: /^对 界面验收/ });
+	const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 	await input.fill("这是一段没有手动换行但会在手机上自然折行的中文提示词，需要完整保留并让按钮留在底部。");
 	await expect(page.locator(".composer-layout")).toHaveClass(/composer-expanded/);
 	await page.getByRole("button", { name: "添加附件", exact: true }).click();
@@ -303,7 +303,7 @@ test("three draft attachments scroll within the iPhone composer and leave Send f
 		});
 		await page.goto("/messages/main");
 		await expect(page.locator("html")).toHaveAttribute("data-native-mobile", "true");
-		await page.getByRole("textbox", { name: /^对 界面验收/ }).fill("未发送的草稿");
+		await page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ }).fill("未发送的草稿");
 		const png = await readFile(image);
 		await page.getByLabel("上传文件", { exact: true }).setInputFiles([
 			{ name: "one.png", mimeType: "image/png", buffer: png },

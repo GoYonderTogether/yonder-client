@@ -181,7 +181,7 @@ for (const touch of [false, true]) {
 				await activate(draft.getByRole("button", { name: "取消引用" }));
 				await expect(draft).toBeHidden();
 				await choose(quoteSource, "引用");
-				await page.getByRole("textbox", { name: /^对 / }).fill(replyText);
+				await page.getByRole("textbox", { name: /^(?:对|和) / }).fill(replyText);
 				await activate(page.getByRole("button", { name: "发送", exact: true }));
 				await expect.poll(() => api.sent).toHaveLength(1);
 				expect(api.sent[0]).toMatchObject({ body: replyText, replyToId: quoteSource.id });

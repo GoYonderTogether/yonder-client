@@ -39,7 +39,7 @@ test("dictation retains the selection and shows a stop control", async ({ page }
 		});
 	});
 	await page.goto(`/messages/${conversation.id}`);
-	const input = page.getByRole("textbox", { name: /^对 界面验收/ });
+	const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 	await input.fill("前旧后");
 	await input.evaluate((element: HTMLTextAreaElement) => element.setSelectionRange(1, 2));
 	await mkdir(testInfo.outputPath("previews"), { recursive: true });

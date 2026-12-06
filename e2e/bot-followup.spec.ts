@@ -89,7 +89,7 @@ for (const [layout, viewport] of Object.entries({
 			const screenshot = (name: string) =>
 				page.screenshot({ path: testInfo.outputPath(`${name}.png`), animations: "disabled", scale: "css" });
 			await page.goto(`/messages/${conversation.id}`);
-			const input = page.getByRole("textbox", { name: /^对 界面验收/ });
+			const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 			const send = page.getByRole("button", { name: "发送", exact: true });
 			const stop = page.getByRole("menuitem", { name: "暂停", exact: true });
 			const log = page.getByRole("log");
