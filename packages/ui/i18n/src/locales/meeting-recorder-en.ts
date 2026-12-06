@@ -29,7 +29,6 @@ export const meetingRecorderEn = {
 		left: "Disconnected",
 	},
 	liveTitle: "Live transcript",
-	storageRemaining: "Meeting media storage remaining: {{remaining}} of {{limit}}",
 	expand: "Expand recording",
 	collapse: "Collapse recording",
 	offlineLive: "Recording continues. Transcription is paused offline.",

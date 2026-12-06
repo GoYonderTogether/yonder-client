@@ -17,7 +17,6 @@ export const composerAttachmentsEn = {
 	sendPhotos: "Send photos",
 	sendPhotosCount: "Send ({{count}})",
 	sendFile: "Send file",
-	storageRemaining: "{{remaining}} left",
 	storageFull: "Attachment storage is full. Free up space and try again.",
 	directUploadFailed: "Could not upload attachments.",
 	discardSend: "Discard send",

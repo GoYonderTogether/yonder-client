@@ -35,7 +35,6 @@ export interface ComposerProps {
 	commandStatus?: ReactNode;
 	visitRelay?: { action: VisitRelayAction; status: ReactNode } | undefined;
 	files?: DraftFile[];
-	quotaOwnerId?: string | undefined;
 	onFiles?: (files: File[]) => void;
 	pickedFiles?: Pick<ReturnType<typeof useDirectAttachmentSend>, "send" | "retry" | "discard" | "failed"> | undefined;
 	onRemoveFile?: (id: string) => void;

@@ -1,6 +1,6 @@
 import { Button } from "@yonder/ui-components";
 import { Camera, CornerUpRight, FileText, Images } from "lucide-react";
-import { type ReactNode, type RefObject, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type IosAttachmentIssue, isIphoneAttachmentHost, pickIphoneAttachments } from "../lib/ios-chat-attachments.ts";
 import { IosComposerPhotoBrowser } from "./composer-ios-photo-browser.tsx";
@@ -143,12 +143,10 @@ export function IosComposerAttachmentPanel({
 	picker,
 	onMeeting,
 	relay,
-	quota,
 }: {
 	picker: ReturnType<typeof useIosComposerAttachments>;
 	onMeeting?: (() => void) | undefined;
 	relay?: VisitRelayAction | undefined;
-	quota?: ReactNode;
 }) {
 	const { t } = useTranslation();
 	return (
@@ -202,7 +200,6 @@ export function IosComposerAttachmentPanel({
 						</button>
 					) : null}
 				</div>
-				{!picker.albumOpen ? quota : null}
 			</fieldset>
 			{picker.albumOpen ? (
 				<IosComposerPhotoBrowser
@@ -210,7 +207,6 @@ export function IosComposerAttachmentPanel({
 					busy={picker.picking}
 					limit={picker.limit}
 					issue={picker.issue}
-					quota={quota}
 					onClose={picker.close}
 					onSend={(ids, original) => picker.choose("photos", ids, original)}
 				/>
