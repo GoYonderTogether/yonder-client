@@ -16,7 +16,7 @@ const incomingText = "先看这一段。";
 const longText =
 	"这是一段足够长的中文，用来确认聊天气泡的正文会排满自己的行，并且多行气泡仍然是一个完整矩形，不会因为头像而变窄或被切断。";
 const messageMenu = (page: Page) => page.getByRole("menu", { name: "消息菜单" });
-const composer = (page: Page) => page.getByRole("textbox", { name: /^对 / });
+const composer = (page: Page) => page.getByRole("textbox", { name: "发消息", exact: true });
 const desktopProfile = (page: Page) => page.locator("[data-detail-pane]");
 
 function fromMember(id: string, body: string): Message {

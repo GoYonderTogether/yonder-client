@@ -44,7 +44,6 @@ export function useSideStack({
 	layers,
 	settings,
 	currentConversation,
-	conversations,
 	personId,
 	defaultBot,
 	contacts,
@@ -57,7 +56,6 @@ export function useSideStack({
 	layers: DetailTabs;
 	settings: boolean;
 	currentConversation: Conversation | undefined;
-	conversations: readonly Conversation[] | undefined;
 	personId: string | undefined;
 	defaultBot: Member | undefined;
 	contacts: readonly Member[] | undefined;
@@ -71,21 +69,28 @@ export function useSideStack({
 	const { t } = useTranslation();
 	const navigate = useNavigate();
 	const tabs = layers.tabs.flatMap((tab) => {
-		const pages = tab.entries.flatMap(({ key, value }): SidePage[] => {
+		const pages: SidePage[] = [];
+		for (const { key, value } of tab.entries) {
+			// A cached chat descriptor is only eligible in its owning foreground conversation.
+			// Stop at a missing parent rather than promoting one of its children to a new root.
+			if (
+				value.kind !== "ai" &&
+				"conversationId" in value &&
+				value.conversationId &&
+				value.conversationId !== currentConversation?.id
+			)
+				break;
 			const resolved = render(tab.key, key, value);
-			return resolved
-				? [
-						{
-							...resolved,
-							content: (
-								<ScopedPage key={layers.scopeKey} layers={layers} tab={tab.key} page={key}>
-									{resolved.content}
-								</ScopedPage>
-							),
-						},
-					]
-				: [];
-		});
+			if (!resolved) break;
+			pages.push({
+				...resolved,
+				content: (
+					<ScopedPage key={layers.scopeKey} layers={layers} tab={tab.key} page={key}>
+						{resolved.content}
+					</ScopedPage>
+				),
+			});
+		}
 		return pages[0] ? [{ key: tab.key, pages }] : [];
 	});
 	const active = tabs.find((tab) => tab.key === layers.active);
@@ -128,22 +133,25 @@ export function useSideStack({
 			: null;
 	const identity = peer?.kind === "bot" ? chatMemberDetail(peer.memberId) : null;
 	const activeBotStatus = botDetail !== null && side.active === entryKey(botDetail);
-	const foreground = useRef<{ conversationId: string | undefined; statusOpen: boolean }>(undefined);
+	const foreground = useRef<{ personId: string | undefined; conversationId: string | undefined; statusOpen: boolean }>(
+		undefined,
+	);
 	const conversationId = currentConversation?.id;
-	const statusOpen = side.expanded && side.active?.startsWith("bot-status:") === true;
+	const statusOpen = activeBotStatus && side.expanded;
 	useLayoutEffect(() => {
 		const previous = foreground.current;
-		foreground.current = { conversationId, statusOpen };
+		foreground.current = { personId, conversationId, statusOpen };
 		if (
 			botStatusMode === "manual" ||
 			!previous?.statusOpen ||
+			previous.personId !== personId ||
 			previous.conversationId === conversationId ||
 			!botDetail ||
 			statusOpen
 		)
 			return;
 		layers.open(botDetail);
-	}, [botDetail, botStatusMode, conversationId, layers, statusOpen]);
+	}, [botDetail, botStatusMode, conversationId, layers, personId, statusOpen]);
 	// The status card is transient. Opening it never replaces a file or a settings tab.
 	const [statusFor, setStatusFor] = useState<string>();
 	const toolbar = botStatusMode === "manual";
@@ -218,8 +226,7 @@ export function useSideStack({
 	}
 
 	function render(tab: string, key: string, entry: SideEntry): SidePage | null {
-		const conversation =
-			"conversationId" in entry ? conversations?.find((item) => item.id === entry.conversationId) : undefined;
+		const conversation = "conversationId" in entry && entry.conversationId ? currentConversation : undefined;
 		const peer = conversation?.kind === "direct" ? conversationPeer(conversation, personId) : undefined;
 		const preferences =
 			conversation && !conversation.closedReason ? (
