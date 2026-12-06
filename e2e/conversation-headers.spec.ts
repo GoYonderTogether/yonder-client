@@ -139,8 +139,8 @@ for (const viewport of ["desktop", "phone"] as const) {
 			await page.screenshot({ path: info.outputPath(`${viewport}-secondary-bot.png`), animations: "disabled" });
 			const statusPanel = page.getByRole("dialog", { name: "Bot 状态", exact: true });
 			const ownProfile = statusPanel.getByRole("button", { name: "Bot 设置", exact: true });
-			const secondaryHandle = ownProfile.getByText(`@${secondaryBot.handle}`, { exact: true });
-			const mainHandle = ownProfile.getByText(`@${accountBot.handle}`, { exact: true });
+			const secondaryName = ownProfile.getByText(secondaryBot.displayName, { exact: true });
+			const mainName = ownProfile.getByText(accountBot.displayName, { exact: true });
 			const avatar = header.locator("[data-chat-agent-avatar]");
 			const name = header.locator("[data-chat-agent-name]");
 			const identityPanel = phone
@@ -177,7 +177,7 @@ for (const viewport of ["desktop", "phone"] as const) {
 			await expect(identityPanel.getByRole("heading", { name: "Bot 设置", exact: true })).toHaveCount(0);
 			if (!phone) {
 				await openBotStatus(page);
-				await expect(secondaryHandle).toBeVisible();
+				await expect(secondaryName).toBeVisible();
 				const dock = page.locator("[data-detail-dock]");
 				const switcher = page.getByRole("button", { name: "我的 Bot", exact: true });
 				const bots = page.getByRole("region", { name: "我的 Bot", exact: true });
@@ -187,23 +187,23 @@ for (const viewport of ["desktop", "phone"] as const) {
 				await expect(dock.getByRole("tablist")).toHaveCount(0);
 				await switcher.click();
 				await mainChat.click();
-				await expect(mainHandle).toHaveCount(0);
+				await expect(mainName).toHaveCount(0);
 				await openBotStatus(page);
-				await expect(mainHandle).toBeVisible();
+				await expect(mainName).toBeVisible();
 				await expect(statusPanel).toHaveCount(1);
 				await more.click();
-				await expect(mainHandle).toHaveCount(0);
+				await expect(mainName).toHaveCount(0);
 				await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
 				await expect(statusPanel).toBeVisible();
 				await switcher.click();
 				await secondaryChat.click();
-				await expect(secondaryHandle).toHaveCount(0);
+				await expect(secondaryName).toHaveCount(0);
 				await openBotStatus(page);
-				await expect(secondaryHandle).toBeVisible();
+				await expect(secondaryName).toBeVisible();
 				await page.reload();
-				await expect(secondaryHandle).toHaveCount(0);
+				await expect(secondaryName).toHaveCount(0);
 				await openBotStatus(page);
-				await expect(secondaryHandle).toBeVisible();
+				await expect(secondaryName).toBeVisible();
 				await expect(statusPanel).toHaveCount(1);
 				await page.screenshot({ path: info.outputPath("desktop-secondary-bot-restored.png"), animations: "disabled" });
 				await ownProfile.click();
@@ -211,13 +211,13 @@ for (const viewport of ["desktop", "phone"] as const) {
 				await identityPanel.getByRole("button", { name: "返回", exact: true }).click();
 				await switcher.click();
 				await mainChat.click();
-				await expect(mainHandle).toHaveCount(0);
+				await expect(mainName).toHaveCount(0);
 				await openBotStatus(page);
-				await expect(mainHandle).toBeVisible();
+				await expect(mainName).toBeVisible();
 				return;
 			}
 			await openBotStatus(page);
-			await expect(secondaryHandle).toBeVisible();
+			await expect(secondaryName).toBeVisible();
 			await ownProfile.click();
 			const panel = page.getByRole("dialog", { name: secondaryBot.displayName, exact: true });
 			const settings = panel.getByRole("region", { name: secondaryBot.displayName, exact: true });
@@ -321,7 +321,7 @@ for (const viewport of ["desktop", "phone"] as const) {
 						await statusPanel.getByRole("button", { name: "Bot 设置", exact: true }).click();
 						const botDetail = page.getByRole("dialog", { name: bot.displayName, exact: true });
 						const settings = botDetail.getByRole("region", { name: bot.displayName, exact: true });
-						await expect(settings.getByText(`@${bot.handle}`, { exact: true })).toBeVisible();
+						await expect(settings.getByText(`@${bot.handle}`, { exact: true })).toHaveCount(0);
 						const botBack = botDetail.getByRole("button", { name: "返回", exact: true });
 						await expect(botBack).toHaveText("");
 						await page.screenshot({ path: info.outputPath("phone-agent-bot-settings.png"), animations: "disabled" });
@@ -414,14 +414,14 @@ test("desktop main Bot opens on the latest messages under its floating heading",
 	await page.screenshot({ path: info.outputPath("desktop-primary-scrolled.png"), animations: "disabled" });
 	const dock = page.locator("[data-detail-dock]");
 	const statusPanel = page.getByRole("dialog", { name: "Bot 状态", exact: true });
-	const handle = statusPanel.getByText(`@${accountBot.handle}`, { exact: true });
+	const statusName = statusPanel.getByText(accountBot.displayName, { exact: true });
 	await openBotStatus(page);
-	await expect(handle).toBeVisible();
+	await expect(statusName).toBeVisible();
 	await more.click();
 	await expect(dock).toHaveAttribute("aria-hidden", "true");
 	await expect(statusPanel).toHaveCount(0);
 	await openBotStatus(page);
-	await expect(handle).toBeVisible();
+	await expect(statusName).toBeVisible();
 	await page.screenshot({ path: info.outputPath("desktop-primary-bot-status.png"), animations: "disabled" });
 	await expect(statusPanel.getByRole("button", { name: "关闭", exact: true })).toHaveCount(0);
 	await more.click();
@@ -429,7 +429,7 @@ test("desktop main Bot opens on the latest messages under its floating heading",
 	await expect(dock).toHaveAttribute("aria-hidden", "true");
 	await expect(more).toBeFocused();
 	await openBotStatus(page);
-	await expect(handle).toBeVisible();
+	await expect(statusName).toBeVisible();
 });
 
 test("The empty Agent conversation retains its label and one avatar", async ({ page }) => {

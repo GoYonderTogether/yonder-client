@@ -9,7 +9,6 @@ import { useTranslation } from "react-i18next";
  */
 export interface MemberRowMember {
 	kind: MemberKind;
-	handle: string;
 	displayName: string;
 	avatarUrl: string | null;
 	avatarColor?: string | null | undefined;
@@ -24,7 +23,7 @@ export interface MemberRowProps {
 	 * card did not give an owner — a Bot whose owner's card this viewer may not see.
 	 */
 	ownerName?: string | null | undefined;
-	/** Defaults to the handle. Pass null to omit the line when no owner name is shown. */
+	/** Optional secondary display text when no owner name is shown. */
 	subtitle?: ReactNode;
 	/** A small mark on the row, such as 「我的 Bot」. */
 	badge?: ReactNode;
@@ -35,15 +34,14 @@ export interface MemberRowProps {
 }
 
 /**
- * One member: avatar, name, and what tells two people with the same name apart — a Bot's owner, a
- * person's public handle. Used by the member list, the add-members picker and the group page.
+ * One member: avatar, name, and optional display text such as a Bot's owner.
  * Lives inside a `ListGroup` (`<ul>`): it renders the `<li>`.
  */
 export function MemberRow({
 	member,
 	name = member.displayName,
 	ownerName,
-	subtitle = <span className="tabular-nums">@{member.handle}</span>,
+	subtitle,
 	badge,
 	onOpen,
 	actions,

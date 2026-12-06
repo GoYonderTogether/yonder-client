@@ -97,7 +97,7 @@ test("Mac task list and detail never inherit a Bot status, while returning resto
 	await openBotStatus(page);
 	await expect(page.getByRole("dialog", { name: "Bot 状态", exact: true })).toBeVisible();
 	await page.locator("[data-bot-chat-toolbar]").getByRole("button", { name: "更多", exact: true }).click();
-	await expect(sidebar.getByText("@scope-helper")).toBeVisible();
+	await expect(sidebar.getByRole("button", { name: "基本资料", exact: true })).toBeVisible();
 
 	await rail.getByRole("button", { name: "任务", exact: true }).click();
 	await expect(page).toHaveURL(/\/tasks$/);
@@ -116,7 +116,7 @@ test("Mac task list and detail never inherit a Bot status, while returning resto
 	await expect(page).toHaveURL(/\/tasks$/);
 	await page.goBack();
 	await expect(page).toHaveURL(new RegExp(`/ai/${secondary.id}$`));
-	await expect(sidebar.getByText("@scope-helper")).toBeVisible();
+	await expect(sidebar.getByRole("button", { name: "基本资料", exact: true })).toBeVisible();
 });
 
 test("previously saved chat panels are ignored on task routes even after reload", async ({ page }) => {

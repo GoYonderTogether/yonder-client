@@ -4,14 +4,14 @@ import { useTranslation } from "react-i18next";
 import { BotName } from "../bots/bot-name.tsx";
 
 export interface MemberHeaderProps {
-	/** The four things a card shows, for a person and for a Bot alike (19 第四节). */
+	/** Public profile information for a person or Bot. */
 	card: MemberCard;
 	/** `onOpenOwner` makes the owner line tappable; without it the line is plain text. */
 	onOpenOwner?: ((handle: string) => void) | undefined;
 }
 
 /**
- * Who this is: avatar, name, public handle and, when there is one, the bio (17 第一节). Read only —
+ * Who this is: avatar, name and, when there is one, the bio (17 第一节). Read only —
  * every action on a profile is the one button below it, so nothing here is a control except the
  * owner line of a Bot, which opens the person behind it.
  */
@@ -30,7 +30,6 @@ export function MemberHeader({ card, onOpenOwner }: MemberHeaderProps) {
 				>
 					{card.kind === "bot" ? <BotName name={card.displayName} /> : card.displayName}
 				</h1>
-				<p className="tabular-nums text-caption text-[var(--color-text-secondary)]">@{card.handle}</p>
 				{owner ? (
 					onOpenOwner ? (
 						<button

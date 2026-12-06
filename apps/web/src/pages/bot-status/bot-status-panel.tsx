@@ -123,7 +123,6 @@ export function BotStatusPanel({
 							</span>
 						) : null}
 					</span>
-					<span className="truncate text-caption text-[var(--color-text-secondary)]">@{bot.handle}</span>
 				</span>
 				<ChevronRight size={ICON_SIZE.sm} aria-hidden />
 			</button>

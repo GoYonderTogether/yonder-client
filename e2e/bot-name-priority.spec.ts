@@ -79,7 +79,7 @@ test("Bot list prioritizes duty while preserving identity, time and external own
 	await expect(foreignRow.locator("[data-bot-label]")).toHaveText("AI");
 	await expect(foreignRow.locator("[data-bot-duty]")).toHaveCount(0);
 	const ownerText = foreignRow.locator("[data-bot-owner]");
-	await expect(ownerText).toHaveAttribute("title", `@${owner.displayName} (@${owner.handle})`);
+	await expect(ownerText).toHaveAttribute("title", owner.displayName);
 	await expect(ownerText).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 	await expect(ownRow.locator("[data-bot-duty]")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 	const pillFill = (row: typeof ownRow) =>

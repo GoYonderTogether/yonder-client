@@ -96,7 +96,6 @@ export function AddContacts({
 					/>
 					<div className="min-w-0 flex-1">
 						<p className="truncate text-body font-medium">{member.displayName}</p>
-						<p className="truncate text-caption text-[var(--color-text-secondary)]">@{member.handle}</p>
 						{added[member.id] ? (
 							<p role="status" className="text-caption text-[var(--color-text-secondary)]">
 								{t("chatActions.added")}
@@ -135,7 +134,6 @@ export function AddContacts({
 				<div className="flex flex-col items-center gap-[var(--spacing-2)] py-[var(--spacing-8)]">
 					<BrandedQrCode value={cardLink(person.handle, cardOrigin())} label={t("friendQr.myCode")} />
 					<p className="text-body font-medium">{person.displayName}</p>
-					<p className="text-caption text-[var(--color-text-secondary)]">@{person.handle}</p>
 					<p className="text-caption text-[var(--color-text-secondary)]">{t("friendQr.myCodeDescription")}</p>
 				</div>
 			) : null}

@@ -79,7 +79,8 @@ test("mobile friend search sends a pending request and clearing search restores 
 	const search = page.getByRole("searchbox", { name: "搜索 ID 或手机号" });
 	await search.fill("@friendcheck");
 	await search.press("Enter");
-	await expect(page.getByText("@friendcheck", { exact: true })).toBeVisible();
+	await expect(page.getByText(friend.displayName, { exact: true })).toBeVisible();
+	await expect(page.getByText("@friendcheck", { exact: true })).toHaveCount(0);
 	const requestSent = page.waitForRequest(
 		(request) => new URL(request.url()).pathname === "/v1/friend-requests" && request.method() === "POST",
 	);
@@ -90,6 +91,7 @@ test("mobile friend search sends a pending request and clearing search restores 
 	expect(directAddCalls).toBe(0);
 	await search.fill("");
 	await expect(page.getByRole("img", { name: "我的二维码" })).toBeVisible();
+	await expect(page.getByText(`@${person.handle}`, { exact: true })).toHaveCount(0);
 });
 
 test("invitation rules, share card and downloaded PNG retain the real invitation QR", async ({ page }) => {

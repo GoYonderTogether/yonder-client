@@ -41,7 +41,7 @@ async function planCount(botId: string): Promise<number | null> {
 }
 
 export default function Bot() {
-	const { id: routeId, view, conversationId } = useRouter().params;
+	const { id: routeId, view, conversationId, from } = useRouter().params;
 	const id = decodeURIComponent(routeId ?? "");
 	const editing = view === "edit";
 	const editTitle = t("编辑 Bot 资料", "Edit Bot profile");
@@ -232,7 +232,7 @@ export default function Bot() {
 						/>
 						<View className="mini-row-main">
 							<MiniBotName name={bot.displayName} ownedBot={bot} />
-							<Text className="mini-muted">ID @{bot.handle}</Text>
+							{from === "settings" ? <Text className="mini-muted">ID @{bot.handle}</Text> : null}
 						</View>
 						<View className="mini-bot-edit-action">
 							<Button secondary onClick={() => go(`/pages/bot/index?id=${encodeURIComponent(bot.id)}&view=edit`)}>
