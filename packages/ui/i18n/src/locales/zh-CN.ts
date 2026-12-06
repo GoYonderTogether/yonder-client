@@ -174,13 +174,10 @@ export const zhCN: Messages = {
 			dark: "深色",
 		},
 		uiSize: {
+			smaller: "缩小界面",
+			larger: "放大界面",
+			reset: "重置",
 			title: "界面大小",
-			footer: "标签栏、头像、输入区和聊天文字一起变。默认是中等。",
-			xsmall: "最小",
-			small: "小",
-			medium: "中",
-			large: "大",
-			xlarge: "最大",
 		},
 		locale: {
 			zhCN: "中文",

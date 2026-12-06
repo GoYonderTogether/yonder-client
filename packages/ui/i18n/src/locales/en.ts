@@ -168,13 +168,10 @@ export const en = {
 			dark: "Dark",
 		},
 		uiSize: {
+			smaller: "Decrease interface size",
+			larger: "Increase interface size",
+			reset: "Reset",
 			title: "Interface size",
-			footer: "The tab bar, avatars, input and chat text change together. Medium is the default.",
-			xsmall: "Smallest",
-			small: "Small",
-			medium: "Medium",
-			large: "Large",
-			xlarge: "Largest",
 		},
 		locale: {
 			zhCN: "中文",
