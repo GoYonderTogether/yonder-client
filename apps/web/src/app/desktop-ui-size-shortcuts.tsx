@@ -5,7 +5,7 @@ import { Minus, Plus, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isTauri } from "../lib/keychain.ts";
-import { isDesktopExperience } from "../lib/platform.ts";
+import { isDesktopExperience, isMacDesktopShell } from "../lib/platform.ts";
 
 const NOTICE_MS = 3000;
 const DEFAULT_PERCENT = 100;
@@ -20,9 +20,10 @@ function storedPercent(raw: string | null): number {
 	return value >= MIN_PERCENT && value <= MAX_PERCENT && value % STEP === 0 ? value : DEFAULT_PERCENT;
 }
 
-export function WebUiSizeShortcuts() {
+export function DesktopUiSizeShortcuts() {
 	const { storage } = useData();
-	const enabled = !isTauri() && isDesktopExperience();
+	// The macOS webview and desktop browser use the same scale and keyboard handler.
+	const enabled = isDesktopExperience() && (!isTauri() || isMacDesktopShell());
 	const [size, setSize] = useState(() => (enabled ? storedPercent(storage.get(STORAGE_KEY)) : DEFAULT_PERCENT));
 	const current = useRef(size);
 	const { t, i18n } = useTranslation();
@@ -59,7 +60,7 @@ export function WebUiSizeShortcuts() {
 			if (!event.metaKey || event.ctrlKey || event.altKey || event.isComposing || event.defaultPrevented) return;
 			const delta = event.key === "+" || event.key === "=" ? 1 : event.key === "-" ? -1 : 0;
 			if (delta === 0) return;
-			// Consume the shortcut at the limits too, instead of switching to browser zoom.
+			// Consume the shortcut at the limits too, instead of falling through to host zoom.
 			event.preventDefault();
 			change(delta);
 		};

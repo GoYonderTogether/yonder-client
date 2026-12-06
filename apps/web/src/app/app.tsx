@@ -43,11 +43,11 @@ import { browserBeta } from "../updates/channel-path.ts";
 import { UpdateOfferProvider, UpdateProvider } from "../updates/provider.tsx";
 import { AppNoticeProvider } from "./app-notice.tsx";
 import { ConnectorContinuationNotices } from "./connector-continuation-notices.tsx";
+import { DesktopUiSizeShortcuts } from "./desktop-ui-size-shortcuts.tsx";
 import { prepareOutgoingFile } from "./draft-file.ts";
 import { NativePushRegistration } from "./native-push-registration.tsx";
 import { AppRouter } from "./router.tsx";
 import { WebPushRegistration } from "./web-push-registration.tsx";
-import { WebUiSizeShortcuts } from "./web-ui-size-shortcuts.tsx";
 
 /**
  * Assembly only: providers, then the router. This file may import every layer; nothing else in the
@@ -126,7 +126,7 @@ function Localised() {
 
 	return (
 		<I18nextProvider i18n={i18n}>
-			<WebUiSizeShortcuts />
+			<DesktopUiSizeShortcuts />
 			<AppNoticeProvider scope={signedIn ? personId : undefined}>
 				{signedIn && personId && !isContactWindow() ? <ConnectorContinuationNotices key={personId} /> : null}
 				{registration.isSuccess && isNativeMobileNotifications() ? <NativePushRegistration /> : null}

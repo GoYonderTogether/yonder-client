@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { bodies, isolateChat } from "./chat-fixture.ts";
+import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
 
 for (const width of [1440, 850]) {
 	test(`Command plus/minus changes the saved desktop percentage at ${width}px`, async ({ page }, info) => {
@@ -49,6 +50,46 @@ for (const width of [1440, 850]) {
 		if (width === 1440) await page.screenshot({ path: info.outputPath("desktop-general.png"), animations: "disabled" });
 	});
 }
+
+test("macOS shell uses the same percentage controls while keeping the chat draft", async ({ page }, info) => {
+	await page.setViewportSize({ width: 1180, height: 760 });
+	await page.addInitScript(() => {
+		Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0)" });
+	});
+	await simulateDesktopListHost(page);
+	await isolateChat(page);
+	await page.goto("/ai");
+	const reply = page.getByText(bodies.question, { exact: true });
+	await expect(reply).toBeVisible();
+	const fontSize = () => reply.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize));
+	const base = await fontSize();
+	const composer = page.locator(".composer-box").getByRole("textbox");
+	await composer.fill("正在编辑的草稿");
+	const capsule = page.locator("[data-web-ui-size-notice]");
+	await expect(capsule).toHaveCount(0);
+	const start = new Date("2026-12-06T12:00:00Z");
+	await page.clock.install({ time: start });
+	await page.clock.pauseAt(new Date(start.getTime() + 1000));
+	await composer.press("Meta+Equal");
+	await expect(capsule.getByRole("status")).toHaveText("105%");
+	expect(await fontSize()).toBeCloseTo(base * 1.05, 2);
+	await composer.press("Meta+Shift+Equal");
+	await expect(capsule.getByRole("status")).toHaveText("110%");
+	await page.screenshot({ path: info.outputPath("mac-shell-zoom-110.png"), animations: "disabled" });
+	await composer.press("Meta+Minus");
+	await expect(capsule.getByRole("status")).toHaveText("105%");
+	expect(await fontSize()).toBeCloseTo(base * 1.05, 2);
+	await expect(composer).toHaveValue("正在编辑的草稿");
+	await page.clock.runFor(2999);
+	await expect(capsule).toBeVisible();
+	await page.clock.runFor(1);
+	await expect(capsule).toHaveCount(0);
+	await page.clock.resume();
+	await page.reload();
+	await expect(reply).toBeVisible();
+	expect(await fontSize()).toBeCloseTo(base * 1.05, 2);
+	await expect(capsule).toHaveCount(0);
+});
 
 test("the capsule uses 5% steps and hides three seconds after the last action", async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
