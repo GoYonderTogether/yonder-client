@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { readMeetingPreview } from "./meeting-preview.ts";
+import { mergeMeetingPreview, readMeetingPreview } from "./meeting-preview.ts";
 import type { VoiceStreamPosition } from "./voice-transcript.ts";
 
 type Position = (kind: "ready" | "ack", data: VoiceStreamPosition) => void;
@@ -164,4 +164,22 @@ test("stopping during the handshake preserves queued audio and waits for the fin
 	} finally {
 		vi.useRealTimers();
 	}
+});
+
+test("corrected spans replace their original preview without deleting repeated words later", () => {
+	const durable = [
+		"00:00:00.000–00:00:02.000 第1段说话人1：为什么会",
+		"00:00:02.000–00:00:03.000 归属待确认：这样？",
+		"00:00:10.000–00:00:11.000 第1段说话人2：后来。",
+	].join("\n");
+	expect(
+		mergeMeetingPreview(durable, [
+			{ sentenceId: 1, final: true, startMs: 0, endMs: 3000, text: "为什么会这样？" },
+			{ sentenceId: 2, final: true, startMs: 5000, endMs: 5500, text: "为什么会这样？" },
+		]).split("\n"),
+	).toEqual([
+		...durable.split("\n").slice(0, 2),
+		"00:00:05.000–00:00:05.500 归属待确认：为什么会这样？",
+		durable.split("\n")[2],
+	]);
 });

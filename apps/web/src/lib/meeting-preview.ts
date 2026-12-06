@@ -1,3 +1,4 @@
+import { parseMeetingTranscript } from "@yonder/protocol";
 import { startVoiceTranscript, type VoiceSentence } from "./voice-transcript.ts";
 
 const POLL_MS = 80;
@@ -206,16 +207,61 @@ export function readMeetingPreview({
 
 export function mergeMeetingPreview(durable: string, sentences: readonly VoiceSentence[]): string {
 	const formatTime = (ms: number) => new Date(ms).toISOString().slice(11, 23);
-	const lines = new Set(durable.split("\n").filter(Boolean));
+	const plain = (text: string) =>
+		text
+			.replace(/^说话人 [1-8]：/u, "")
+			.replace(/\s+/gu, "")
+			.normalize("NFC");
+	const rows = [...new Set(durable.split("\n").filter(Boolean))].map((line) => ({
+		line,
+		timed: parseMeetingTranscript(line)[0],
+	}));
+	const persisted = new Map<number, NonNullable<(typeof rows)[number]["timed"]>[]>();
+	for (const { timed } of rows) {
+		if (timed?.startMs == null || timed.endMs == null) continue;
+		const at = persisted.get(timed.startMs) ?? [];
+		at.push(timed);
+		persisted.set(timed.startMs, at);
+	}
+	const additions: typeof rows = [];
+	const seen = new Set(rows.map((row) => row.line));
+	const covered = (startMs: number, endMs: number, text: string) => {
+		const wanted = plain(text);
+		let matched = "";
+		let at = startMs;
+		for (let i = 0; i < 256; i++) {
+			const candidates = persisted.get(at);
+			// Don't pick between simultaneous tracks or consume unknown source annotations.
+			if (candidates?.length !== 1)
+				return !!candidates?.some((r) => at === startMs && r.endMs === endMs && plain(r.text) === wanted);
+			const row = candidates[0];
+			if (!row || row.endMs == null || row.endMs > endMs) return false;
+			matched += plain(row.text);
+			if (!wanted.startsWith(matched)) return false;
+			if (row.endMs === endMs) return wanted === matched;
+			if (row.endMs <= at) return false;
+			at = row.endMs;
+		}
+		return false;
+	};
 	for (const sentence of sentences) {
 		const text = sentence.text.trim();
 		if (!text) continue;
 		const { startMs, endMs } = sentence;
-		const line =
-			startMs !== undefined && endMs !== undefined && startMs >= 0 && endMs >= startMs && endMs <= 7_200_000
-				? `${formatTime(startMs)}–${formatTime(endMs)} 归属待确认：${text}`
-				: text;
-		lines.add(line);
+		const valid =
+			startMs !== undefined && endMs !== undefined && startMs >= 0 && endMs >= startMs && endMs <= 7_200_000;
+		if (valid && covered(startMs, endMs, text)) continue;
+		const line = valid ? `${formatTime(startMs)}–${formatTime(endMs)} 归属待确认：${text}` : text;
+		if (seen.has(line)) continue;
+		seen.add(line);
+		additions.push({ line, timed: parseMeetingTranscript(line)[0] });
 	}
-	return [...lines].join("\n");
+	if (!additions.length) return rows.map((row) => row.line).join("\n");
+	const combined = [...rows, ...additions];
+	// Merge only timed slots; leave notes and any legacy untimed content in their original slots.
+	const timed = combined
+		.filter((row) => row.timed?.startMs != null)
+		.sort((a, b) => (a.timed?.startMs ?? 0) - (b.timed?.startMs ?? 0));
+	let next = 0;
+	return combined.map((row) => (row.timed?.startMs == null ? row.line : (timed[next++]?.line ?? row.line))).join("\n");
 }
