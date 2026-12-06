@@ -28,7 +28,9 @@ export interface CompletionItem {
 	kind: "skill" | "member" | "command";
 	name: string;
 	displayNameZh?: string | undefined;
-	description: string;
+	description?: string;
+	/** Search by ID without displaying it in the suggestion row. */
+	searchAlias?: string;
 	source?: "platform" | "user";
 	memberKind?: "person" | "bot";
 	avatarUrl?: string | null;
@@ -41,7 +43,9 @@ export function filterCompletions(items: readonly CompletionItem[], query: strin
 	return items.filter(
 		(item) =>
 			(prefix === "@" ? item.kind === "member" : item.kind !== "member") &&
-			`${item.name} ${item.displayNameZh ?? ""} ${item.description}`.toLocaleLowerCase().includes(term),
+			`${item.name} ${item.displayNameZh ?? ""} ${item.description ?? ""} ${item.searchAlias ?? ""}`
+				.toLocaleLowerCase()
+				.includes(term),
 	);
 }
 

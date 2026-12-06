@@ -333,7 +333,7 @@ for (const width of [1440, 600]) {
 			await splitter.press("ArrowLeft");
 			await expect(splitter).toHaveAttribute("aria-valuenow", String(widthBefore + 16));
 			await panel.getByRole("button", { name: "全部成员", exact: true }).click();
-			await panel.getByRole("button", { name: `${bot.displayName} @${bot.handle}`, exact: true }).click();
+			await panel.getByRole("button", { name: bot.displayName, exact: true }).click();
 			// A member Bot's status opens within the group and keeps the child-page Back control.
 			await expect(pane(page).getByRole("button", { name: "Bot 设置", exact: true })).toBeVisible();
 			await expectCloseOnly(pane(page));

@@ -9,6 +9,7 @@ type ModalResult = { confirm: boolean; cancel: boolean };
 const mock = vi.hoisted(() => ({
 	bot: null as Member | null,
 	view: undefined as "edit" | undefined,
+	from: undefined as "settings" | undefined,
 	update: vi.fn(),
 	remove: vi.fn(),
 	modal: vi.fn(async (): Promise<ModalResult> => ({ confirm: true, cancel: false })),
@@ -33,7 +34,7 @@ vi.mock("@tarojs/taro", () => ({
 		getWindowInfo: () => ({ windowWidth: 390, statusBarHeight: 0 }),
 		getMenuButtonBoundingClientRect: () => ({ top: 0, height: 0, left: 0 }),
 	},
-	useRouter: () => ({ params: { id: "bot_1", view: mock.view } }),
+	useRouter: () => ({ params: { id: "bot_1", view: mock.view, from: mock.from } }),
 	useDidShow: () => {},
 	useLocale: () => ({ locale: "en" }),
 }));
@@ -136,6 +137,7 @@ async function rename(host: HTMLElement, value: string) {
 beforeEach(() => {
 	(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 	mock.bot = bot();
+	mock.from = undefined;
 	mock.update.mockReset().mockResolvedValue(bot({ displayName: "Second", version: 2 }));
 	mock.remove.mockReset().mockResolvedValue(undefined);
 	mock.modal.mockReset().mockResolvedValue({ confirm: true, cancel: false });
@@ -148,7 +150,7 @@ beforeEach(() => {
 test("Bot details show a read-only card and an edit link, with delete for extra Bots only", async () => {
 	mock.bot = bot({ isDefault: true });
 	const first = await render();
-	expect(first.host.textContent).toContain("ID @abc123xyz");
+	expect(first.host.textContent).not.toContain("ID @abc123xyz");
 	expect(first.host.querySelector("input")).toBeNull();
 	expect(byText(first.host, "Upload avatar")).toBeUndefined();
 	expect(first.host.textContent).not.toContain("Delete this bot");
@@ -160,6 +162,13 @@ test("Bot details show a read-only card and an edit link, with delete for extra 
 	const second = await render();
 	expect(second.host.textContent).toContain("Delete this bot");
 	await act(async () => second.root.unmount());
+});
+
+test("the dedicated settings entry keeps the Bot ID", async () => {
+	mock.from = "settings";
+	const { host, root } = await render();
+	expect(host.textContent).toContain("ID @abc123xyz");
+	await act(async () => root.unmount());
 });
 
 test("a blank name is refused on the edit page and never sent", async () => {

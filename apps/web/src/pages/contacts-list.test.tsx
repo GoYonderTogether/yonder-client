@@ -66,7 +66,7 @@ test("groups friends and group chats under their own headings", () => {
 	expect(screen.getByRole("heading", { name: "Friends" })).toBeInTheDocument();
 	expect(screen.getByRole("heading", { name: "Group chats" })).toBeInTheDocument();
 	expect(screen.getByText("Alice")).toBeInTheDocument();
-	expect(screen.getByText("@alice")).toBeInTheDocument();
+	expect(screen.queryByText("@alice")).not.toBeInTheDocument();
 	expect(screen.getByText("Weekend plans")).toBeInTheDocument();
 });
 

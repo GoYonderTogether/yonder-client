@@ -41,7 +41,6 @@ export function MemberCardMessage({ handle }: { handle: string }) {
 			<Avatar name={card.displayName} src={card.avatarUrl} color={card.avatarColor} kind={card.kind} size={48} />
 			<span className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-1)]">
 				<span className="truncate text-body font-semibold text-[var(--color-text-primary)]">{card.displayName}</span>
-				<span className="tabular-nums text-caption text-[var(--color-text-secondary)]">@{card.handle}</span>
 				{card.bio ? <span className="truncate text-caption text-[var(--color-text-secondary)]">{card.bio}</span> : null}
 				{facts.length ? (
 					<span className="truncate text-caption text-[var(--color-text-tertiary)]">{facts.join(" · ")}</span>

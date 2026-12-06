@@ -257,7 +257,7 @@ for (const width of [1440, 1080, 390]) {
 		await expect(dock).toHaveAttribute("aria-hidden", "true");
 		await expect(detail.getByRole("button", { name: "Bot 设置", exact: true })).toBeVisible();
 		if (width !== 390) {
-			await expect(detail.getByText("@willow", { exact: true })).toBeVisible();
+			await expect(detail.getByText("@willow", { exact: true })).toHaveCount(0);
 			await expect(detail.getByText(/整理菜谱/)).toBeVisible();
 			await page.mouse.move(46, 580);
 			await page.screenshot({ path: info.outputPath(`web-chat-more-${width}.png`), animations: "disabled" });

@@ -113,7 +113,6 @@ export default function Member() {
 						/>
 						<View className="mini-row-main">
 							<Text className="mini-subtitle">{card.displayName}</Text>
-							<Text className="mini-muted">{`@${card.handle}`}</Text>
 						</View>
 					</View>
 					{card.bio ? <Text className="mini-pre">{card.bio}</Text> : null}

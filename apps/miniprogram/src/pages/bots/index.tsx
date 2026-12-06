@@ -99,7 +99,7 @@ export default function BotList() {
 					<View
 						key={bot.id}
 						className="mini-row"
-						onClick={() => go(`/pages/bot/index?id=${encodeURIComponent(bot.id)}`)}
+						onClick={() => go(`/pages/bot/index?id=${encodeURIComponent(bot.id)}&from=settings`)}
 					>
 						<ChatAvatar
 							name={bot.displayName}

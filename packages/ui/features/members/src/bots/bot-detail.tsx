@@ -36,6 +36,7 @@ export function plansInConversation(
  */
 export function BotSettingsOverview({
 	bot,
+	showHandle = false,
 	onEdit,
 	onPersona,
 	onModel,
@@ -44,6 +45,8 @@ export function BotSettingsOverview({
 	children,
 }: {
 	bot: Member;
+	/** Only the dedicated Bot settings screen shows the ID. */
+	showHandle?: boolean;
 	onEdit: () => void;
 	onPersona: () => void;
 	onModel: () => void;
@@ -61,7 +64,7 @@ export function BotSettingsOverview({
 					<p className="text-h2 font-semibold text-[var(--color-text-primary)]">
 						<BotName name={bot.displayName} ownedBot={bot} />
 					</p>
-					<p className="truncate text-caption text-[var(--color-text-tertiary)]">@{bot.handle}</p>
+					{showHandle ? <p className="truncate text-caption text-[var(--color-text-tertiary)]">@{bot.handle}</p> : null}
 				</div>
 			</div>
 			<ListGroup title={t("bots.settings")}>

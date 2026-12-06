@@ -98,7 +98,7 @@ export function ProfileSetupForm({
 			<h1 className="text-h1 text-[var(--color-text-primary)]">{t("auth.setupProfileTitle")}</h1>
 
 			<div className="flex items-center gap-[var(--spacing-4)]">
-				<Avatar name={name || handle} src={previewUrl} size={64} />
+				<Avatar name={name} src={previewUrl} size={64} />
 				<div className="flex flex-col gap-[var(--spacing-1)]">
 					<Button
 						type="button"

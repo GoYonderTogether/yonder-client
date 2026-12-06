@@ -1,4 +1,4 @@
-import { CACHE_STORAGE_KEY, useData, useDataQueryClient, useHealth, useMe, useSessionStore } from "@yonder/ui-data";
+import { CACHE_STORAGE_KEY, useData, useDataQueryClient, useHealth, useSessionStore } from "@yonder/ui-data";
 import { useEffect, useState } from "react";
 import { BUILD_VERSION } from "../../lib/config.ts";
 import { accessTokenExpiry } from "./token-expiry.ts";
@@ -25,15 +25,12 @@ export function DiagnosticsSections() {
 function SessionSection({ now, refresh }: { now: number; refresh: () => void }) {
 	const status = useSessionStore((state) => state.status);
 	const { api, client, signOutLocal, expireAccessTokenForDev } = useData();
-	const me = useMe({ enabled: status === "signed-in" });
 	const [pending, setPending] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const expiresAt = accessTokenExpiry(client.accessToken);
 	const seconds = expiresAt === null ? null : Math.max(0, Math.ceil((expiresAt - now) / 1_000));
 	const expiry =
 		seconds === null ? "No access token" : seconds === 0 ? "Expired" : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
-	const person = status === "signed-in" ? me.data?.member : undefined;
-	const bot = status === "signed-in" ? me.data?.bot : undefined;
 
 	async function signOut(allDevices: boolean) {
 		setPending(true);
@@ -54,16 +51,6 @@ function SessionSection({ now, refresh }: { now: number; refresh: () => void }) 
 			<dl className={rows}>
 				<dt>Status</dt>
 				<dd>{status}</dd>
-				<dt>Handle</dt>
-				<dd>{person?.handle ?? "—"}</dd>
-				<dt>Person ID</dt>
-				<dd>
-					<code>{person?.id ?? "—"}</code>
-				</dd>
-				<dt>Bot ID</dt>
-				<dd>
-					<code>{bot?.id ?? "—"}</code>
-				</dd>
 				<dt>Access expires</dt>
 				<dd>{expiry}</dd>
 			</dl>
@@ -186,10 +173,13 @@ function CacheSection() {
 				<p>No queries</p>
 			) : (
 				<ul>
-					{queries.map((query) => (
+					{queries.map((query, index) => (
 						<li key={query.queryHash}>
 							<div>
-								<code>{JSON.stringify(query.queryKey)}</code> · {query.state.status} · {query.state.fetchStatus}
+								<code>
+									{String(query.queryKey[0])} #{index + 1}
+								</code>{" "}
+								· {query.state.status} · {query.state.fetchStatus}
 							</div>
 							<div className="dev-panel-query-meta">
 								<span>

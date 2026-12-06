@@ -14,7 +14,7 @@ export function completionItems(
 			id: member.id,
 			kind: "member",
 			name: member.displayName,
-			description: `@${member.handle}`,
+			searchAlias: member.handle,
 			memberKind: member.kind,
 			avatarUrl: member.avatarUrl,
 		});
@@ -24,7 +24,7 @@ export function completionItems(
 			id: member.memberId,
 			kind: "member",
 			name: member.displayName,
-			description: `@${member.handle}`,
+			searchAlias: member.handle,
 			memberKind: member.kind,
 			avatarUrl: member.avatarUrl,
 		});

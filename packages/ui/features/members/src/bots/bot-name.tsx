@@ -19,9 +19,7 @@ export function BotName({
 	const role = showOwner ? undefined : ownedBot?.botRoleLabel;
 	const primary = !showOwner && ownedBot?.isDefault;
 	const label = primary ? t("bots.mainLabel") : t("bots.aiLabel");
-	const ownerText = owner ? `@${owner.displayName || owner.handle}` : t("bots.externalOwner");
-	const ownerIdentity =
-		owner?.displayName && owner.displayName !== owner.handle ? `${ownerText} (@${owner.handle})` : ownerText;
+	const ownerText = owner?.displayName.trim() || t("bots.externalOwner");
 	return (
 		<span
 			data-bot-name
@@ -49,7 +47,7 @@ export function BotName({
 				<>
 					<span
 						data-bot-owner
-						title={ownerIdentity}
+						title={ownerText}
 						className={cn(
 							"text-caption font-normal text-[var(--color-avatar-4-fg)]",
 							compact === "header"
@@ -59,8 +57,7 @@ export function BotName({
 									: "min-w-0 max-w-full wrap-anywhere",
 						)}
 					>
-						<span aria-hidden="true">{ownerText}</span>
-						<span className="sr-only">{ownerIdentity}</span>
+						{ownerText}
 					</span>{" "}
 				</>
 			) : null}
