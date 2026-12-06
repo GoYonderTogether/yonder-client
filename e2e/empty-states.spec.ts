@@ -180,6 +180,9 @@ for (const layout of ["desktop", "phone"] as const) {
 					const empty = page.locator(`[data-empty-state="${s.kind}"]`).filter({ hasText: s.label }).first();
 					await expect(empty).toBeVisible({ timeout: 3500 });
 					expect(await empty.textContent()).toContain(s.label);
+					if (s.id === "memory-timeline" || s.id === "memory-desktop") {
+						await expect(page.locator("[data-day], .tl-now, .memory-pin, .memory-rail")).toHaveCount(0);
+					}
 					expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
 						page.viewportSize()?.width ?? 1440,
 					);
@@ -192,3 +195,11 @@ for (const layout of ["desktop", "phone"] as const) {
 		}
 	});
 }
+
+test("memory empty timeline has no date at narrow desktop width", async ({ page }) => {
+	await page.setViewportSize({ width: 850, height: 900 });
+	await noData(page, { id: "memory-narrow", path: "/memory/timeline", label: "暂无时间线条目", kind: "page" });
+	await page.goto("/memory/timeline");
+	await expect(page.getByRole("heading", { name: "暂无时间线条目" })).toBeVisible();
+	await expect(page.locator("[data-day], .tl-now, .memory-pin, .memory-rail")).toHaveCount(0);
+});

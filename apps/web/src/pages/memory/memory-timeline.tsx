@@ -289,10 +289,13 @@ export function BasicMemoryTimeline({
 	});
 
 	if (query.isPending) return <MemoryLoading />;
-	const empty =
+	if (
 		query.isSuccess &&
 		!query.hasNextPage &&
-		!days.some((day) => day.blocks.length || day.digestPath || day.weekDigestPath || day.state !== "ready");
+		!days.some((day) => day.blocks.length || day.digestPath || day.weekDigestPath || day.state !== "ready")
+	) {
+		return <EmptyState title={t("memory.timelineEmpty")} />;
+	}
 
 	return (
 		<section
@@ -319,7 +322,6 @@ export function BasicMemoryTimeline({
 					<TimelineDaySection key={day.date} day={day} now={now} />
 				))}
 			</TimelineHostProvider>
-			{empty ? <EmptyState title={t("memory.timelineEmpty")} /> : null}
 			{frame && timeline && scroller && box
 				? createPortal(
 						<>
