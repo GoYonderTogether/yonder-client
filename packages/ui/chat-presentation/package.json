@@ -1,7 +1,7 @@
 {
 	"name": "@yonder/chat-presentation",
 	"private": true,
-	"version": "0.3.26120604",
+	"version": "0.3.26120605",
 	"type": "module",
 	"exports": {
 		".": "./src/index.tsx"
