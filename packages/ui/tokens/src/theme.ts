@@ -13,6 +13,14 @@ export const STYLE_CHOICES: readonly StyleChoice[] = ["classic", "glow"];
 export const UI_SIZE_CHOICES: readonly UISizeChoice[] = ["xsmall", "small", "medium", "large", "xlarge"];
 /** The stored default, and the level a person gets before choosing: 10% above the old sizes. */
 export const DEFAULT_UI_SIZE: UISizeChoice = "medium";
+/** Numeric counterpart to the `--ui-scale` CSS tokens, checked against tokens.css. */
+export const UI_SIZE_SCALE: Readonly<Record<UISizeChoice, number>> = {
+	xsmall: 0.85,
+	small: 0.95,
+	medium: 1.1,
+	large: 1.2,
+	xlarge: 1.3,
+};
 
 export function isStyleChoice(value: unknown): value is StyleChoice {
 	return value === "classic" || value === "glow";

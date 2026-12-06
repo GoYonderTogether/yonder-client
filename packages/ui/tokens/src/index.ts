@@ -15,4 +15,5 @@ export {
 	STYLE_CHOICES,
 	THEME_CHOICES,
 	UI_SIZE_CHOICES,
+	UI_SIZE_SCALE,
 } from "./theme.ts";

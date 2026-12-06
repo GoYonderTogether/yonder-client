@@ -6,7 +6,6 @@ import {
 	useMe,
 	useRealtimeSync,
 	useSessionStore,
-	useTheme,
 } from "@yonder/ui-data";
 import type { Locale } from "@yonder/ui-i18n";
 import { createI18n } from "@yonder/ui-i18n";
@@ -47,8 +46,8 @@ import { ConnectorContinuationNotices } from "./connector-continuation-notices.t
 import { prepareOutgoingFile } from "./draft-file.ts";
 import { NativePushRegistration } from "./native-push-registration.tsx";
 import { AppRouter } from "./router.tsx";
-import { useWebUiSizeShortcuts } from "./use-web-ui-size-shortcuts.ts";
 import { WebPushRegistration } from "./web-push-registration.tsx";
+import { WebUiSizeShortcuts } from "./web-ui-size-shortcuts.tsx";
 
 /**
  * Assembly only: providers, then the router. This file may import every layer; nothing else in the
@@ -105,8 +104,6 @@ function Localised() {
 	const device = useDeviceInfo(storage, BUILD_VERSION);
 	const registration = useDeviceRegistration(isContactWindow() ? null : device);
 	const { locale } = useLocalePreference();
-	const { setSize } = useTheme();
-	useWebUiSizeShortcuts(setSize);
 	const i18n = useMemo(() => createI18n(locale as Locale), [locale]);
 	useRealtimeSync(prepareOutgoingFile);
 	useDeviceFileCacheMaintenance(signedIn && !isContactWindow() ? personId : undefined);
@@ -129,6 +126,7 @@ function Localised() {
 
 	return (
 		<I18nextProvider i18n={i18n}>
+			<WebUiSizeShortcuts />
 			<AppNoticeProvider scope={signedIn ? personId : undefined}>
 				{signedIn && personId && !isContactWindow() ? <ConnectorContinuationNotices key={personId} /> : null}
 				{registration.isSuccess && isNativeMobileNotifications() ? <NativePushRegistration /> : null}

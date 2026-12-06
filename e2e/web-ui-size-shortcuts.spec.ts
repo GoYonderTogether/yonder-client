@@ -56,3 +56,49 @@ for (const width of [1440, 850]) {
 		}
 	});
 }
+
+test("the top-right size capsule updates, resets to 100%, and hides three seconds after the last action", async ({
+	page,
+}, info) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await isolateChat(page);
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await page.goto("/me/general");
+	const medium = page.getByRole("radio", { name: "中", exact: true });
+	await expect(medium).toBeChecked();
+	const capsule = page.locator("[data-web-ui-size-notice]");
+	await expect(capsule).toHaveCount(0);
+	const start = new Date("2026-12-06T12:00:00Z");
+	await page.clock.install({ time: start });
+	await page.clock.pauseAt(new Date(start.getTime() + 1000));
+	await page.keyboard.press("Meta+Equal");
+	await expect(capsule.getByRole("status")).toHaveText("109%");
+	const bounds = await capsule.boundingBox();
+	if (!bounds) throw new Error("The size notice should be visible");
+	expect(bounds.y).toBeLessThan(32);
+	expect(1440 - bounds.x - bounds.width).toBeLessThan(32);
+	await page.clock.runFor(2900);
+	await expect(capsule).toBeVisible();
+	await capsule.getByRole("button", { name: "放大界面" }).click();
+	await expect(capsule.getByRole("status")).toHaveText("118%");
+	await expect(capsule.getByRole("button", { name: "放大界面" })).toBeDisabled();
+	await page.clock.runFor(2999);
+	await expect(capsule).toBeVisible();
+	await page.clock.runFor(1);
+	await expect(capsule).toHaveCount(0);
+
+	await page.keyboard.press("Meta+Minus");
+	await expect(capsule.getByRole("status")).toHaveText("109%");
+	await capsule.getByRole("button", { name: "缩小界面" }).click();
+	await expect(capsule.getByRole("status")).toHaveText("100%");
+	await expect(medium).toBeChecked();
+	await expect(capsule.getByRole("button", { name: "重置" })).toBeDisabled();
+	await page.keyboard.press("Meta+Equal");
+	await expect(capsule.getByRole("status")).toHaveText("109%");
+	await page.screenshot({ path: info.outputPath("yonder-size-notice.png"), animations: "disabled" });
+	await capsule.getByRole("button", { name: "重置" }).click();
+	await expect(capsule.getByRole("status")).toHaveText("100%");
+	await expect(medium).toBeChecked();
+	await page.clock.runFor(3000);
+	await expect(capsule).toHaveCount(0);
+});
