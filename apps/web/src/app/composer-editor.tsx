@@ -219,7 +219,6 @@ export function ComposerEditor({
 	mobile,
 	readOnly,
 	popup,
-	accent,
 	children,
 }: {
 	editor: ReturnType<typeof useComposerEditor>;
@@ -230,20 +229,13 @@ export function ComposerEditor({
 	mobile: boolean;
 	readOnly: boolean;
 	popup: ReactNode;
-	/** A mark in front of the field, on the same row as its first line. */
-	accent?: ReactNode;
 	children: ReactNode;
 }) {
 	const { t } = useTranslation();
 	const markdown = useMemo(() => draftMarkdownMarks(text), [text]);
 	const highlighted = Boolean(markdown.length || token || bindings.some((binding) => isBindingPresent(text, binding)));
 	return (
-		<div className="composer-editor" data-accent={accent ? "" : undefined} hidden={hidden}>
-			{accent ? (
-				<span aria-hidden="true" className="composer-accent">
-					{accent}
-				</span>
-			) : null}
+		<div className="composer-editor" hidden={hidden}>
 			<dialog
 				ref={editor.surface}
 				open

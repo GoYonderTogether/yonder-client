@@ -1,6 +1,4 @@
 import type { Member, SkillSummary } from "@yonder/protocol";
-import { ICON_SIZE } from "@yonder/ui-tokens";
-import { Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { completionItems } from "./completion/items.ts";
 import { Composer } from "./composer.tsx";
@@ -11,7 +9,7 @@ import { useVisitRelay } from "./visit-relay.tsx";
 
 type FrameChat = ReturnType<typeof useFrameChat>;
 
-/** Whose composer this is: the AI's (accent icon), a person's chat, or an item's own conversation. */
+/** Whose composer this is: the AI's, a person's chat, or an item's own conversation. */
 export type ComposerKind = "ai" | "person" | "item";
 
 /**
@@ -67,14 +65,13 @@ export function FrameComposer({
 			microphoneOccupied={microphoneOccupied}
 			onVoiceActivityChange={onVoiceActivityChange}
 			recipientName={recipientName}
-			placeholder={
+			inputLabel={
 				kind === "ai"
 					? t("chat.composerAi", { name: recipientName ?? bot?.displayName ?? "" })
 					: kind === "person"
 						? t("chat.composerPerson")
 						: undefined
 			}
-			accent={kind === "ai" ? <Sparkles size={ICON_SIZE.md} /> : undefined}
 			draft={draft.text}
 			onDraftChange={draft.setText}
 			readOnly={!draft.loaded}

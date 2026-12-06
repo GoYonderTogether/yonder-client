@@ -264,7 +264,7 @@ test("an in-flight submission keeps the send arrow and offers cancellation separ
 	expect(send).toHaveBeenCalledOnce();
 });
 
-test("the phone composer names its recipient only when the page gives a placeholder", () => {
+test.each([false, true])("the empty editor is visually blank and still named (mobile=%s)", (mobilePicker) => {
 	const props = {
 		recipientName: null,
 		draft: "",
@@ -273,17 +273,17 @@ test("the phone composer names its recipient only when the page gives a placehol
 		disabled: false,
 		disconnected: false,
 		sendOnEnter: false,
-		mobilePicker: true,
+		mobilePicker,
 	};
 	const i18n = createI18n("en");
 	const view = render(
 		<I18nextProvider i18n={i18n}>
-			<Composer {...props} placeholder="Message Yonder…" accent={<span data-testid="accent" />} />
+			<Composer {...props} inputLabel="Message Yonder…" />
 		</I18nextProvider>,
 	);
-	expect(screen.getByRole("textbox")).toHaveAttribute("placeholder", "Message Yonder…");
-	expect(screen.getByTestId("accent").parentElement?.nextElementSibling?.contains(screen.getByRole("textbox"))).toBe(
-		true,
-	);
+	const textbox = screen.getByRole("textbox", { name: "Message Yonder…" });
+	expect(textbox).not.toHaveAttribute("placeholder");
+	expect(textbox).toHaveValue("");
+	expect(textbox.closest(".composer-editor")?.querySelector("svg")).toBeNull();
 	view.unmount();
 });

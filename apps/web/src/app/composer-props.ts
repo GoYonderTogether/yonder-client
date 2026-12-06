@@ -8,12 +8,10 @@ import type { useDirectAttachmentSend } from "./use-direct-attachment-send.ts";
 import type { VisitRelayAction } from "./visit-relay.tsx";
 
 export interface ComposerProps {
-	/** Who the message would go to; the placeholder names them. */
+	/** The recipient can be included in the accessible name. */
 	recipientName: string | null;
-	/** Replaces the placeholder derived from `recipientName`. */
-	placeholder?: string | undefined;
-	/** An icon before the input that says who the composer talks to (the Bot's Sparkles). */
-	accent?: ReactNode;
+	/** Overrides the accessible name without adding visible text to the empty field. */
+	inputLabel?: string | undefined;
 	/** The draft lives in the frame, so it survives the composer leaving the screen (「我」, a resize). */
 	draft: string;
 	onDraftChange: (value: string, edit?: TextEditRange) => void;

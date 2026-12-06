@@ -35,8 +35,7 @@ import { ComposerQuoteBar } from "./composer-quote.tsx";
  */
 export function Composer({
 	recipientName,
-	placeholder: customPlaceholder,
-	accent,
+	inputLabel,
 	draft,
 	onDraftChange: setDraft,
 	onSend,
@@ -118,9 +117,8 @@ export function Composer({
 			onCompact?.();
 		},
 	});
-	const placeholder =
-		customPlaceholder ??
-		(recipientName ? t("chat.composerTo", { name: recipientName }) : t("chat.composerPlaceholder"));
+	const editorLabel =
+		inputLabel ?? (recipientName ? t("chat.composerTo", { name: recipientName }) : t("chat.composerPlaceholder"));
 	const hasContent = Boolean(draft.trim() || files.length);
 	const voiceSending = voiceSendingScope === scope;
 	const holdMode = mobilePicker && voiceScope === scope;
@@ -351,7 +349,6 @@ export function Composer({
 							onFiles={filePicker.receive}
 						/>
 						<ComposerEditor
-							accent={accent}
 							editor={editor}
 							text={draft}
 							bindings={bindings}
@@ -398,9 +395,8 @@ export function Composer({
 										addDraftFiles(files);
 									}
 								}}
-								aria-label={placeholder}
+								aria-label={editorLabel}
 								// The phone composer is bare unless the page names who the draft goes to.
-								placeholder={mobilePicker && !customPlaceholder ? undefined : placeholder}
 								rows={1}
 								aria-autocomplete="list"
 								aria-controls={completion.token ? completion.id : undefined}
@@ -438,7 +434,7 @@ export function Composer({
 									send();
 								}}
 								data-empty={mobilePicker && !draft ? true : undefined}
-								className="composer-text composer-text-style min-h-[var(--composer-row-height)] min-w-0 w-full resize-none overflow-y-auto overscroll-contain bg-transparent outline-none placeholder:text-[var(--color-text-tertiary)]"
+								className="composer-text composer-text-style min-h-[var(--composer-row-height)] min-w-0 w-full resize-none overflow-y-auto overscroll-contain bg-transparent outline-none"
 							/>
 						</ComposerEditor>
 						{mobilePicker && onSendVoice ? (
