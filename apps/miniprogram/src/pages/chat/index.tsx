@@ -127,7 +127,7 @@ export default function Chat() {
 		() => chat.messages.some((message) => message.pending && message.attachments.length > 0),
 		[chat.messages],
 	);
-	const showStorage = !!uploads.uploads.length || uploading;
+	const showStorage = uploads.uploads.some((file) => file.kind !== "image") || (uploading && !uploads.uploads.length);
 	const remainingStorage =
 		uploads.remainingBytes === undefined ? undefined : formatStorageBytes(uploads.remainingBytes, locale);
 	const storageLabel =
@@ -370,9 +370,11 @@ export default function Chat() {
 													{file.name.split(".").at(-1)?.toUpperCase() || "FILE"}
 												</Text>
 											)}
-											<View className="composer-file-name">
-												<Text>{file.name}</Text>
-											</View>
+											{file.kind !== "image" ? (
+												<View className="composer-file-name">
+													<Text>{file.name}</Text>
+												</View>
+											) : null}
 										</View>
 										<NativeButton
 											className="composer-file-remove mini-chat-icon-button"

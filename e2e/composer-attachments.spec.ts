@@ -331,3 +331,30 @@ test("three draft attachments scroll within the iPhone composer and leave Send f
 		await context.close();
 	}
 });
+
+for (const width of [1440, 900, 390]) {
+	test(`image-only drafts show a thumbnail and remove button at ${width}px`, async ({ browser }, info) => {
+		const context = await browser.newContext({
+			viewport: { width, height: 820 },
+			...(width === 390 ? { isMobile: true, hasTouch: true, userAgent: devices["iPhone 15"].userAgent } : {}),
+		});
+		try {
+			const page = await context.newPage();
+			await isolateChat(page, { items: [] });
+			await page.route("**/v1/storage/quota", (route) =>
+				route.fulfill({ json: { attachments: { limitBytes: 3 * 1024 ** 3, usedBytes: 0 } } }),
+			);
+			await page.goto(path);
+			await page.getByLabel("上传文件", { exact: true }).setInputFiles(image);
+			const tile = page.locator(".composer-file");
+			await expect(tile.locator("img")).toBeVisible();
+			await expect(tile).toHaveText("");
+			await expect(page.locator(".composer-box .composer-storage-remaining")).toHaveCount(0);
+			await page.screenshot({ path: info.outputPath(`minimal-image-${width}.png`), animations: "disabled" });
+			await tile.locator(".composer-file-remove").click();
+			await expect(tile).toHaveCount(0);
+		} finally {
+			await context.close();
+		}
+	});
+}

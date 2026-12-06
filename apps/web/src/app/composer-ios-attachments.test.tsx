@@ -19,6 +19,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 vi.mock("@yonder/ui-data", async (original) => ({
 	...(await original<typeof import("@yonder/ui-data")>()),
 	useApi: () => api,
+	usePerson: () => undefined,
 }));
 vi.mock("../lib/image-display.ts", async (original) => ({
 	...(await original<typeof import("../lib/image-display.ts")>()),
@@ -298,7 +299,7 @@ test("mobile Web uses its actual image input without accepting a result from an 
 	expect(screen.getByRole("textbox")).toHaveValue("Unsent text");
 });
 
-test("iPhone draft photos show the thumbnail and original switch while documents retain their name", async () => {
+test("iPhone draft photos keep the original switch in the preview while documents retain their name", async () => {
 	vi.stubGlobal(
 		"URL",
 		class extends URL {
@@ -348,7 +349,9 @@ test("iPhone draft photos show the thumbnail and original switch while documents
 	expect(screen.getByRole("button", { name: "Remove IMG_0001.jpg" })).toBeEnabled();
 	expect(screen.getByText("notes.txt")).toBeVisible();
 
-	const original = screen.getByRole("checkbox", { name: "Send original" });
+	expect(screen.queryByRole("checkbox", { name: "Send original" })).not.toBeInTheDocument();
+	fireEvent.click(preview);
+	const original = await screen.findByRole("checkbox", { name: "Send original" });
 	expect(original).not.toBeChecked();
 	fireEvent.click(original);
 	expect(onOriginalFileChange).toHaveBeenCalledExactlyOnceWith("photo", true);
