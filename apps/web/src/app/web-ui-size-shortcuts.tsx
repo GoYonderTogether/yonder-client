@@ -1,32 +1,60 @@
-import { Button, IconButton } from "@yonder/ui-components";
-import { readUISizeChoice, useData, useTheme } from "@yonder/ui-data";
-import { DEFAULT_UI_SIZE, ICON_SIZE, UI_SIZE_CHOICES, UI_SIZE_SCALE } from "@yonder/ui-tokens";
-import { Minus, Plus } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { IconButton } from "@yonder/ui-components";
+import { useData } from "@yonder/ui-data";
+import { ICON_SIZE } from "@yonder/ui-tokens";
+import { Minus, Plus, RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isTauri } from "../lib/keychain.ts";
+import { isDesktopExperience } from "../lib/platform.ts";
 
 const NOTICE_MS = 3000;
+const DEFAULT_PERCENT = 100;
+const MIN_PERCENT = 80;
+const MAX_PERCENT = 120;
+const STEP = 5;
+const STORAGE_KEY = "web-ui-size-percent";
+const RATIO_TOKEN = "--web-ui-size-ratio";
+
+function storedPercent(raw: string | null): number {
+	const value = Number(raw);
+	return value >= MIN_PERCENT && value <= MAX_PERCENT && value % STEP === 0 ? value : DEFAULT_PERCENT;
+}
 
 export function WebUiSizeShortcuts() {
 	const { storage } = useData();
-	const { size, setSize } = useTheme();
+	const enabled = !isTauri() && isDesktopExperience();
+	const [size, setSize] = useState(() => (enabled ? storedPercent(storage.get(STORAGE_KEY)) : DEFAULT_PERCENT));
+	const current = useRef(size);
 	const { t, i18n } = useTranslation();
 	const [shown, setShown] = useState(false);
 	const hide = useRef<number | undefined>(undefined);
 	const change = useCallback(
 		(delta: -1 | 1 | "reset") => {
-			const current = readUISizeChoice(storage);
-			const next = delta === "reset" ? DEFAULT_UI_SIZE : UI_SIZE_CHOICES[UI_SIZE_CHOICES.indexOf(current) + delta];
-			if (next && next !== current) setSize(next);
+			const next =
+				delta === "reset"
+					? DEFAULT_PERCENT
+					: Math.min(MAX_PERCENT, Math.max(MIN_PERCENT, current.current + STEP * delta));
+			if (next !== current.current) {
+				current.current = next;
+				setSize(next);
+				storage.set(STORAGE_KEY, String(next));
+			}
 			window.clearTimeout(hide.current);
 			setShown(true);
 			hide.current = window.setTimeout(() => setShown(false), NOTICE_MS);
 		},
-		[storage, setSize],
+		[storage],
 	);
+	useLayoutEffect(() => {
+		if (!enabled) return;
+		const { style } = document.documentElement;
+		style.setProperty(RATIO_TOKEN, String(size / DEFAULT_PERCENT));
+		return () => {
+			style.removeProperty(RATIO_TOKEN);
+		};
+	}, [enabled, size]);
 	useEffect(() => {
-		if (isTauri()) return;
+		if (!enabled) return;
 		const onKey = (event: KeyboardEvent) => {
 			if (!event.metaKey || event.ctrlKey || event.altKey || event.isComposing || event.defaultPrevented) return;
 			const delta = event.key === "+" || event.key === "=" ? 1 : event.key === "-" ? -1 : 0;
@@ -40,12 +68,9 @@ export function WebUiSizeShortcuts() {
 			window.removeEventListener("keydown", onKey);
 			window.clearTimeout(hide.current);
 		};
-	}, [change]);
-	if (!shown) return null;
-	const index = UI_SIZE_CHOICES.indexOf(size);
-	const percent = new Intl.NumberFormat(i18n.resolvedLanguage, { style: "percent" }).format(
-		UI_SIZE_SCALE[size] / UI_SIZE_SCALE[DEFAULT_UI_SIZE],
-	);
+	}, [change, enabled]);
+	if (!enabled || !shown) return null;
+	const percent = new Intl.NumberFormat(i18n.resolvedLanguage, { style: "percent" }).format(size / DEFAULT_PERCENT);
 	return (
 		<section
 			aria-label={t("common.uiSize.title")}
@@ -64,7 +89,7 @@ export function WebUiSizeShortcuts() {
 				className="rounded-full"
 				aria-label={t("common.uiSize.smaller")}
 				title={t("common.uiSize.smaller")}
-				disabled={index === 0}
+				disabled={size === MIN_PERCENT}
 				onClick={() => change(-1)}
 			>
 				<Minus size={ICON_SIZE.sm} aria-hidden="true" />
@@ -74,21 +99,22 @@ export function WebUiSizeShortcuts() {
 				className="rounded-full"
 				aria-label={t("common.uiSize.larger")}
 				title={t("common.uiSize.larger")}
-				disabled={index === UI_SIZE_CHOICES.length - 1}
+				disabled={size === MAX_PERCENT}
 				onClick={() => change(1)}
 			>
 				<Plus size={ICON_SIZE.sm} aria-hidden="true" />
 			</IconButton>
 			<span className="border-s border-[var(--color-border-subtle)] ps-[var(--spacing-1)]">
-				<Button
+				<IconButton
 					size="sm"
-					variant="ghost"
 					className="rounded-full"
-					disabled={size === DEFAULT_UI_SIZE}
+					aria-label={t("common.uiSize.reset")}
+					title={t("common.uiSize.reset")}
+					disabled={size === DEFAULT_PERCENT}
 					onClick={() => change("reset")}
 				>
-					{t("common.uiSize.reset")}
-				</Button>
+					<RotateCcw size={ICON_SIZE.sm} aria-hidden="true" />
+				</IconButton>
 			</span>
 		</section>
 	);

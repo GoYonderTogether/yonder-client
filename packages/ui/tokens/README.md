@@ -20,7 +20,7 @@ them. **No components.**
 
 - A component never contains `#`, `rgb(` or `hsl(`. It writes `var(--color-text-primary)`.
 - Switching light/dark changes `data-theme` on `<html>` and nothing else.
-- 通用 · 界面大小 changes `data-ui-size` on `<html>`; every length here multiplies `--ui-scale`, and the
+- Desktop Web may override the default scale via `--web-ui-size-ratio`; lengths multiply `--ui-scale`, and the
   page widths that are reading measures (not controls) do not. Base values are written
   `calc(<n>px * var(--ui-scale))`.
 - The type scale has eight steps. Adding a ninth needs a reason.

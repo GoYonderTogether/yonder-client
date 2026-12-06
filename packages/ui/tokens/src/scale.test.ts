@@ -2,8 +2,6 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { CONTENT_WIDTH, ICON_SIZE, ICON_STROKE, iconPixels, SPRING } from "./scale.ts";
 
-import { DEFAULT_UI_SIZE, UI_SIZE_CHOICES, UI_SIZE_SCALE } from "./theme.ts";
-
 const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
 const motion = readFileSync(new URL("./motion.css", import.meta.url), "utf8");
 
@@ -24,16 +22,6 @@ function basePixels(value: string): number {
 }
 
 describe("scale.ts mirrors tokens.css", () => {
-	test("interface size ratios reflect the CSS scale", () => {
-		for (const choice of UI_SIZE_CHOICES) {
-			const ratio =
-				choice === DEFAULT_UI_SIZE
-					? token("--ui-scale")
-					: css.split(`[data-ui-size="${choice}"]`)[1]?.match(/--ui-scale:\s*([^;]+);/)?.[1];
-			expect(Number(ratio)).toBe(UI_SIZE_SCALE[choice]);
-		}
-	});
-
 	test("icon sizes and strokes", () => {
 		for (const [size, value] of Object.entries(ICON_SIZE)) expect(basePixels(token(`--icon-${size}`))).toBe(value);
 		expect(Number(token("--icon-stroke"))).toBe(ICON_STROKE.normal);
