@@ -47,6 +47,7 @@ import { ConnectorContinuationNotices } from "./connector-continuation-notices.t
 import { prepareOutgoingFile } from "./draft-file.ts";
 import { NativePushRegistration } from "./native-push-registration.tsx";
 import { AppRouter } from "./router.tsx";
+import { useWebUiSizeShortcuts } from "./use-web-ui-size-shortcuts.ts";
 import { WebPushRegistration } from "./web-push-registration.tsx";
 
 /**
@@ -104,7 +105,8 @@ function Localised() {
 	const device = useDeviceInfo(storage, BUILD_VERSION);
 	const registration = useDeviceRegistration(isContactWindow() ? null : device);
 	const { locale } = useLocalePreference();
-	useTheme();
+	const { setSize } = useTheme();
+	useWebUiSizeShortcuts(setSize);
 	const i18n = useMemo(() => createI18n(locale as Locale), [locale]);
 	useRealtimeSync(prepareOutgoingFile);
 	useDeviceFileCacheMaintenance(signedIn && !isContactWindow() ? personId : undefined);
