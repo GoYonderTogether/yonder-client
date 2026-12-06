@@ -309,6 +309,7 @@ export function Composer({
 							files={files}
 							disabled={disabled}
 							iphonePhotos={iosAttachments.iphone}
+							quota={!menu && !iosAttachments.open ? attachmentQuota : null}
 							onRemove={(id) => {
 								interrupt();
 								onRemoveFile?.(id);
@@ -320,7 +321,6 @@ export function Composer({
 							}}
 						/>
 					) : null}
-					{files.length > 0 && !voiceSending && !menu && !iosAttachments.open ? attachmentQuota : null}
 					{dragging ? (
 						<div className="composer-drop-hint" role="status">
 							<Plus size={24} aria-hidden="true" />

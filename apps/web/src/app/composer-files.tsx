@@ -1,6 +1,6 @@
 import { UploadTile } from "@yonder/chat-presentation";
 import { LoaderCircle, Play, RotateCcw, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FileTypeIcon } from "../lib/file-type-icon.tsx";
 import { ensureDisplayBlob } from "../lib/image-display.ts";
@@ -18,7 +18,6 @@ function DraftFileTile({
 	iphonePhotos,
 	onRemove,
 	onRetry,
-	onOriginalChange,
 	onPreview,
 }: {
 	file: DraftFile;
@@ -26,7 +25,6 @@ function DraftFileTile({
 	iphonePhotos: boolean;
 	onRemove: () => void;
 	onRetry: () => void;
-	onOriginalChange: (original: boolean) => void;
 	onPreview: () => void;
 }) {
 	const { t } = useTranslation();
@@ -104,33 +102,17 @@ function DraftFileTile({
 						<Play size={20} fill="currentColor" />
 					</span>
 				) : null}
-				{iphonePhoto ? null : (
+				{!image ? (
 					<span className="composer-file-name" title={file.name}>
 						<FileTypeIcon file={file} size={14} />
 						<span>{file.name}</span>
 					</span>
-				)}
+				) : null}
 			</button>
-			{image && file.blob.size <= CHAT_ATTACHMENT_MAX_BYTES ? (
-				<label className="composer-file-original" data-iphone-photo={iphonePhoto || undefined}>
-					<input
-						type="checkbox"
-						checked={Boolean(file.sendOriginal)}
-						disabled={disabled}
-						onChange={(event) => onOriginalChange(event.target.checked)}
-					/>
-					{t(iphonePhoto ? "composerAttachments.sendOriginal" : "composerAttachments.original")}
-					{iphonePhoto ? null : <span>{Math.ceil(selected.blob.size / 1024)} KB</span>}
-				</label>
-			) : null}
 			{file.status === "preparing" || file.status === "uploading" ? (
-				<span role="status" className={iphonePhoto && file.status === "preparing" ? "sr-only" : "composer-file-state"}>
+				<span role="status" className={image ? "sr-only" : "composer-file-state"}>
 					<LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
 					{t(file.status === "preparing" ? "composerAttachments.preparing" : "chat.uploading")}
-				</span>
-			) : !iphonePhoto && file.optimized && !file.sendOriginal ? (
-				<span className="composer-file-state text-[var(--color-text-tertiary)]">
-					{t("composerAttachments.optimized")}
 				</span>
 			) : null}
 			{file.imageError ? (
@@ -166,6 +148,7 @@ export function ComposerFiles({
 	files,
 	disabled,
 	iphonePhotos,
+	quota,
 	onRemove,
 	onRetry,
 	onOriginalChange,
@@ -173,12 +156,16 @@ export function ComposerFiles({
 	files: DraftFile[];
 	disabled: boolean;
 	iphonePhotos: boolean;
+	quota?: ReactNode;
 	onRemove: (id: string) => void;
 	onRetry: (id: string) => void;
 	onOriginalChange: (id: string, original: boolean) => void;
 }) {
+	const { t } = useTranslation();
 	const [previewId, setPreviewId] = useState<string | null>(null);
 	const preview = files.find((file) => file.id === previewId);
+	const canSendOriginal =
+		preview && isImageFile(preview.name, preview.mimeType) && preview.blob.size <= CHAT_ATTACHMENT_MAX_BYTES;
 	return (
 		<>
 			<div className="composer-files">
@@ -190,12 +177,30 @@ export function ComposerFiles({
 						iphonePhotos={iphonePhotos}
 						onRemove={() => onRemove(file.id)}
 						onRetry={() => onRetry(file.id)}
-						onOriginalChange={(original) => onOriginalChange(file.id, original)}
 						onPreview={() => setPreviewId(file.id)}
 					/>
 				))}
 			</div>
-			{preview ? <AttachmentPreview file={selectedDraftFile(preview)} onClose={() => setPreviewId(null)} /> : null}
+			{files.some((file) => !isImageFile(file.name, file.mimeType)) ? quota : null}
+			{preview ? (
+				<AttachmentPreview
+					file={selectedDraftFile(preview)}
+					onClose={() => setPreviewId(null)}
+					actions={
+						canSendOriginal ? (
+							<label className="composer-preview-original">
+								<input
+									type="checkbox"
+									checked={Boolean(preview.sendOriginal)}
+									disabled={disabled}
+									onChange={(event) => onOriginalChange(preview.id, event.target.checked)}
+								/>
+								{t("composerAttachments.sendOriginal")}
+							</label>
+						) : null
+					}
+				/>
+			) : null}
 		</>
 	);
 }

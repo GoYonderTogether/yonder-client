@@ -186,10 +186,12 @@ export function AttachmentReader({
 
 export function AttachmentPreview({
 	file,
+	actions,
 	onClose,
 	imageNavigation,
 }: {
 	file: PreviewFile;
+	actions?: ReactNode;
 	onClose: () => void;
 	imageNavigation?: ImageNavigation | undefined;
 }) {
@@ -218,6 +220,7 @@ export function AttachmentPreview({
 			>
 				<header className="attachment-reader-header">
 					<h2 title={file.name}>{file.name}</h2>
+					{actions}
 					{imageNavigation ? <ImageNavigationButtons navigation={imageNavigation} /> : null}
 					<DownloadAttachment file={file} />
 					<button type="button" onClick={onClose} aria-label={t("close")} title={t("close")}>

@@ -105,10 +105,17 @@ test("default image compression, original choice and text thumbnails survive ref
 	const composer = page.locator(".composer-box");
 	const image = composer.locator('[data-attachment-name="photo.jpg"]');
 	const text = composer.locator('[data-attachment-name="会议纪要.txt"]');
-	await expect(image.getByText("已压缩", { exact: true })).toBeVisible();
+	await expect(image.locator("img")).toBeVisible();
 	await expect(text.locator("pre")).toContainText("这是文档开头的中文内容。");
 	expect(await text.locator("pre").evaluate((element) => getComputedStyle(element).maskImage)).not.toBe("none");
-	await image.getByRole("checkbox", { name: /原图/ }).check();
+	const openImage = () => image.getByRole("button", { name: /预览/ }).click();
+	const originalChoice = page.getByRole("checkbox", { name: /原图/ });
+	await expect(image.getByText("photo.jpg", { exact: true })).toHaveCount(0);
+	await expect(image.getByRole("checkbox")).toHaveCount(0);
+	await openImage();
+	await originalChoice.check();
+	await page.keyboard.press("Escape");
+	await expect(originalChoice).toHaveCount(0);
 	// The draft is written to IndexedDB asynchronously; a reload before that write commits loses it.
 	await expect
 		.poll(() =>
@@ -128,7 +135,10 @@ test("default image compression, original choice and text thumbnails survive ref
 		)
 		.toBe(true);
 	await page.reload();
-	await expect(image.getByRole("checkbox", { name: /原图/ })).toBeChecked();
+	await openImage();
+	await expect(originalChoice).toBeChecked();
+	await page.keyboard.press("Escape");
+	await expect(originalChoice).toHaveCount(0);
 	await expect(text.locator("pre")).toContainText("这是文档开头的中文内容。");
 	await composer.screenshot({ path: testInfo.outputPath("original-and-text-thumbnail.png"), animations: "disabled" });
 	const send = page.getByRole("button", { name: "发送", exact: true });
@@ -144,7 +154,7 @@ test("default image compression, original choice and text thumbnails survive ref
 	expect(retriedUpload?.nonce).toBe(initialUpload?.nonce);
 	await expect(failed).toHaveCount(0);
 	await picker.setInputFiles(photo);
-	await expect(image.getByText("已压缩", { exact: true })).toBeVisible();
+	await expect(image.locator("img")).toBeVisible();
 	await send.click();
 	await expect.poll(() => api.sent.length).toBe(2);
 	const optimized = uploads.at(-1);
@@ -176,7 +186,7 @@ test("transparent pixels and EXIF rotation survive browser-native preparation", 
 		{ name: "alpha.png", mimeType: "image/png", buffer: png },
 		{ name: "rotated.jpg", mimeType: "image/jpeg", buffer: rotated },
 	]);
-	await expect(page.locator('[data-attachment-name="rotated.jpg"]').getByText("已压缩", { exact: true })).toBeVisible();
+	await expect(page.locator('[data-attachment-name="rotated.jpg"] img')).toBeVisible();
 	await page.getByRole("button", { name: "发送", exact: true }).click();
 	await expect.poll(() => uploads.length).toBe(2);
 	const decoded = await page.evaluate(
@@ -241,8 +251,12 @@ test("oversized still photos are compressed before actual avatar and chat upload
 	await writeFile(photoPath, photo);
 	await page.getByLabel("上传文件", { exact: true }).setInputFiles(photoPath);
 	const tile = page.locator('[data-attachment-name="large.jpg"]');
-	await expect(tile.getByText("已压缩", { exact: true })).toBeVisible();
-	await expect(tile.getByRole("checkbox", { name: /原图/ })).toHaveCount(0);
+	await expect(tile.locator("img")).toBeVisible();
+	await tile.getByRole("button", { name: /预览/ }).click();
+	await expect(page.getByRole("dialog")).toBeVisible();
+	await expect(page.getByRole("checkbox", { name: /原图/ })).toHaveCount(0);
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("dialog")).toHaveCount(0);
 	await rm(photoPath);
 	await page.screenshot({ path: testInfo.outputPath("oversized-photo-ready.png"), animations: "disabled" });
 	await page.getByRole("button", { name: "发送", exact: true }).click();
