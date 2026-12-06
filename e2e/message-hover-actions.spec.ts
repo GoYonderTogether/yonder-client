@@ -8,7 +8,7 @@ const wrapped = message(
 );
 const own = message("hover-03", "这是用户自己的消息。", true);
 const streaming = message("hover-04", "还在接收的回复。", false, true);
-const labels = ["复制", "引用", "转发"] as const;
+const labels = ["复制", "引用", "转发", "更多"] as const;
 
 function position(locator: Locator) {
 	return locator.boundingBox().then((box) => {
@@ -38,7 +38,7 @@ test("Bot reply shortcuts stay beside the last line and share the existing actio
 	const row = await position(item);
 	await page.mouse.move(row.x + row.width - 3, row.y + row.height / 2);
 	await expect(strip).toHaveCSS("opacity", "1");
-	await expect(strip.getByRole("button")).toHaveCount(3);
+	await expect(strip.getByRole("button")).toHaveCount(labels.length);
 	for (const [index, label] of labels.entries()) {
 		const button = strip.getByRole("button").nth(index);
 		await expect(button).toHaveAccessibleName(label);
@@ -53,17 +53,18 @@ test("Bot reply shortcuts stay beside the last line and share the existing actio
 
 	await page.setViewportSize({ width: 720, height: 780 });
 	const longItem = log.locator(`[data-message-id="${wrapped.id}"]`);
-	await longItem.getByText("右侧的按钮和最后一行齐平。", { exact: true }).hover();
-	const [bubble, toolbar, entry, lastLine] = await Promise.all([
-		position(longItem.locator(".message-bubble")),
+	const narrowBubble = longItem.locator(".message-bubble");
+	const beforeHover = await position(narrowBubble);
+	await narrowBubble.hover();
+	await expect(longItem.getByRole("button", { name: "更多", exact: true })).toBeVisible();
+	await expect(longItem.getByRole("button", { name: "引用", exact: true })).toBeHidden();
+	const [bubble, toolbar, entry] = await Promise.all([
+		position(narrowBubble),
 		position(longItem.locator("[data-message-quick-actions]")),
 		position(longItem),
-		position(longItem.getByText("右侧的按钮和最后一行齐平。", { exact: true })),
 	]);
-	expect(toolbar.x).toBeGreaterThan(bubble.x + bubble.width);
+	expect(bubble).toEqual(beforeHover);
 	expect(toolbar.x + toolbar.width).toBeLessThanOrEqual(entry.x + entry.width + 1);
-	expect(Math.abs(toolbar.y + toolbar.height / 2 - (lastLine.y + lastLine.height / 2))).toBeLessThan(3);
-	await longItem.getByRole("button", { name: "引用", exact: true }).hover();
 	await page.screenshot({ path: info.outputPath("bot-message-hover-actions-narrow.png"), animations: "disabled" });
 	await page.setViewportSize({ width: 1280, height: 820 });
 	await item.hover();

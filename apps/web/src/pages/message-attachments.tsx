@@ -1,6 +1,6 @@
 import { AttachmentTile, MessageAttachmentsFrame } from "@yonder/chat-presentation";
 import type { Attachment } from "@yonder/protocol";
-import { CircleAlert, CloudDownload, Download, LoaderCircle, Play, RotateCcw } from "lucide-react";
+import { CircleAlert, CloudDownload, LoaderCircle, Play, RotateCcw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FileTypeIcon } from "../lib/file-type-icon.tsx";
@@ -12,6 +12,7 @@ import { AttachmentPreview, downloadAttachment, type ImageNavigation } from "../
 import { type PreviewFile, previewKind } from "../preview/file-kind.ts";
 import { usePreviewTranslation } from "../preview/preview-i18n.ts";
 import { useAttachmentBlob } from "../preview/use-attachment-blob.ts";
+import { MessageActionIcon } from "./message-action-icon.tsx";
 import "./message-attachments.css";
 
 export type AttachmentDownloadItem = {
@@ -66,7 +67,7 @@ function MessageAttachment({
 		downloadItems.set(tile, {
 			id: "download",
 			label: downloadLabel,
-			icon: <Download size={16} aria-hidden="true" />,
+			icon: <MessageActionIcon name="download" />,
 			run: async () => {
 				const blob = await load();
 				if (blob) downloadAttachment({ ...attachment, blob });

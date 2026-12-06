@@ -229,8 +229,8 @@ export function AppFrame() {
 	const { side, openMember, openHandle, botSettings } = useSideStack({
 		layers,
 		settings: meOpen,
-		currentConversation: conversation,
-		conversations: items,
+		// The workspace composer may use a Bot even when no chat is foregrounded.
+		currentConversation: chatTab ? conversation : undefined,
 		personId: person?.id,
 		defaultBot: bot,
 		contacts: contacts.data?.items,

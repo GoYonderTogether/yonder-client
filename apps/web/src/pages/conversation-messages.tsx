@@ -1,5 +1,4 @@
 import {
-	conversationPeer,
 	emptyRowReason,
 	groupMessages,
 	isConnectorIntakeCard,
@@ -17,26 +16,30 @@ import { Avatar } from "@yonder/ui-components";
 import type { CachedMessage } from "@yonder/ui-data";
 import { resolveLocale } from "@yonder/ui-i18n";
 import { MAIN_CONVERSATION } from "@yonder/ui-shell";
-import { Copy, Forward, Quote, RotateCcw, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
 import { Fragment, useCallback, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppNotice } from "../app/app-notice.tsx";
 import { ComposerQuoteContext } from "../app/composer-quote.tsx";
 import { MessageEntry, type MessageEntryProps, RunFailureNotice } from "./conversation-message-entry.tsx";
+import {
+	isOwnedBotChat,
+	type MessageActions,
+	messageCanForward,
+	messageHasMenu,
+	messageMenuRows,
+} from "./conversation-message-menu-rows.tsx";
 import { SystemLine } from "./conversation-system-line.tsx";
 import { DecoratedMessageEntry } from "./decorated-message-entry.tsx";
 import { FriendRequestCard } from "./friend-request-card.tsx";
+import { MessageActionIcon } from "./message-action-icon.tsx";
 import { MessageContent } from "./message-content.tsx";
-import {
-	MessageMenu,
-	type MessageMenuItem,
-	type MessageMenuTarget,
-	mentionMenuItem,
-	pauseReplyMenuItem,
-} from "./message-menu.tsx";
+import { MessageMenu, type MessageMenuTarget } from "./message-menu.tsx";
 import { MessageQuote, quoteSnippet } from "./message-quote.tsx";
+import { MessageSelectionBar, SelectableMessage, useMessageSelection } from "./message-selection.tsx";
 import { OutwardRequestCard } from "./outward-request-card.tsx";
 import { SenderAvatar } from "./sender-avatar.tsx";
+
+export { isOwnedBotChat, messageMenuRows } from "./conversation-message-menu-rows.tsx";
 
 /** Sender identity belongs to a consecutive run, shared by text and attachment messages. */
 export function ConversationMessages({
@@ -52,6 +55,7 @@ export function ConversationMessages({
 	messageActions,
 	onJumpToQuote,
 	onStopFor,
+	selectionSlot,
 	...actions
 }: Omit<MessageEntryProps, "message" | "self" | "showGroupBotStatus" | "optionReply" | "menuRows" | "onMenu"> & {
 	items: CachedMessage[];
@@ -67,6 +71,7 @@ export function ConversationMessages({
 	onJumpToQuote?: (id: string) => void;
 	onStopFor?: (message: CachedMessage) => (() => void) | undefined;
 	messageActions?: MessageActions;
+	selectionSlot?: HTMLElement | null;
 	onRetry: (userMessageId: string) => void;
 	retrying: boolean;
 }) {
@@ -81,6 +86,7 @@ export function ConversationMessages({
 		contacts?.find((member) => member.id === id)?.displayName ||
 		t("chat.unknownSender");
 	const [menu, setMenu] = useState<MessageMenuTarget | null>(null);
+	const selection = useMessageSelection(items);
 	const closeMenu = useCallback(() => setMenu(null), []);
 	const visitRole = conversation.visit?.role;
 	const deviceFiles = Boolean(
@@ -254,7 +260,16 @@ export function ConversationMessages({
 					}),
 			};
 			const replyTo = message.replyTo;
-			return (
+			const selectable = Boolean(messageActions?.forwardMany && messageCanForward(message));
+			const rows = messageMenuRows(message, t, menuContext);
+			if (selectable)
+				rows.push({
+					id: "select",
+					label: t("chat.selectMessages"),
+					icon: <MessageActionIcon name="select" />,
+					run: () => selection.toggle(message.id),
+				});
+			const entry = (
 				<DecoratedMessageEntry
 					key={message.id}
 					message={message}
@@ -265,15 +280,15 @@ export function ConversationMessages({
 					deviceFiles={deviceFiles}
 					onChooseOption={message.id === optionCards.openId ? actions.onChooseOption : undefined}
 					optionReply={optionCards.replies.get(message.id)}
-					menuRows={messageMenuRows(message, t, menuContext)}
-					{...(onStop || messageHasMenu(message)
+					menuRows={selection.active ? undefined : rows}
+					{...(!selection.active && (onStop || messageHasMenu(message))
 						? {
 								onMenu: (target: MessageMenuTarget) => {
-									const rows = [
-										...target.items.filter(({ id }) => id === "download"),
-										...messageMenuRows(message, t, menuContext),
-									];
-									if (rows.length) setMenu({ ...target, items: rows });
+									const fresh = messageMenuRows(message, t, menuContext);
+									const items = target.items.filter(
+										({ id }) => id === "download" || id === "select" || fresh.some((item) => item.id === id),
+									);
+									if (items.length) setMenu({ ...target, items });
 								},
 							}
 						: {})}
@@ -283,6 +298,20 @@ export function ConversationMessages({
 						) : null
 					}
 				/>
+			);
+			return messageActions?.forwardMany ? (
+				<SelectableMessage
+					key={message.id}
+					active={selection.active}
+					self={self}
+					selectable={selectable}
+					checked={selection.has(message.id)}
+					onChange={() => selection.toggle(message.id)}
+				>
+					{entry}
+				</SelectableMessage>
+			) : (
+				entry
 			);
 		});
 		if (!spoken.length) return <Fragment key={first.id}>{notices}</Fragment>;
@@ -355,141 +384,15 @@ export function ConversationMessages({
 	return (
 		<>
 			{blocks}
+			{selection.active && messageActions?.forwardMany ? (
+				<MessageSelectionBar
+					count={selection.messages.length}
+					slot={selectionSlot ?? null}
+					onCancel={selection.clear}
+					onForward={() => messageActions.forwardMany?.(selection.messages, selection.clear)}
+				/>
+			) : null}
 			{menu ? <MessageMenu target={menu} onClose={closeMenu} /> : null}
 		</>
 	);
-}
-
-type MessageActions = {
-	forward: (message: CachedMessage) => void;
-	feedback: (message: CachedMessage, value: "up" | "down" | null) => void;
-	recall: (message: CachedMessage) => void;
-	delete: (message: CachedMessage) => void;
-};
-
-export function isOwnedBotChat(
-	conversation: Conversation,
-	person: Member | undefined,
-	bot: Member | undefined,
-	contacts: readonly Member[] | undefined,
-) {
-	if (!person || conversation.kind !== "direct" || conversation.visit) return false;
-	const peer = conversationPeer(conversation, person.id);
-	return Boolean(
-		peer?.kind === "bot" &&
-			(peer.botOwner?.handle === person.handle || ownedBotFor(peer.memberId, person.id, bot, contacts)),
-	);
-}
-
-function messageHasMenu(message: CachedMessage) {
-	return (
-		message.type === "text" &&
-		!message.recalled &&
-		!message.streaming &&
-		!message.pending &&
-		!message.questionCard &&
-		!message.options?.length &&
-		!message.sendFailed &&
-		message.run?.status !== "failed" &&
-		!message.scheduleNotice &&
-		!message.burstNotice
-	);
-}
-
-export function messageMenuRows(
-	message: CachedMessage,
-	t: (key: string) => string,
-	{
-		conversation,
-		personId,
-		ownedBotChat,
-		mention,
-		onCopied,
-		onStop,
-		onQuote,
-		actions,
-		now = Date.now(),
-	}: {
-		conversation: Conversation;
-		personId: string | undefined;
-		ownedBotChat: boolean;
-		mention?: (() => void) | undefined;
-		onCopied: (ok: boolean) => void;
-		onStop?: (() => void) | undefined;
-		onQuote?: (() => void) | undefined;
-		actions?: MessageActions | undefined;
-		now?: number;
-	},
-): MessageMenuItem[] {
-	if (conversation.kind === "system") return [];
-	const rows = onStop ? [pauseReplyMenuItem(t("botStatus.pauseReply"), onStop)] : [];
-	if (!messageHasMenu(message)) return rows;
-	const body = message.body;
-	if (body?.trim())
-		rows.push({
-			id: "copy",
-			label: t("app.copy"),
-			icon: <Copy size={16} />,
-			run: () =>
-				void (async () => {
-					try {
-						await navigator.clipboard.writeText(body);
-						onCopied(true);
-					} catch {
-						onCopied(false);
-					}
-				})(),
-		});
-	if (onQuote) rows.push({ id: "quote", label: t("chat.quote"), icon: <Quote size={16} />, run: onQuote });
-	if (
-		actions &&
-		!message.cardId &&
-		!message.connectorRequestId &&
-		!message.meeting &&
-		!message.taskSession &&
-		!message.outwardRequest &&
-		!message.channelAttemptId &&
-		!message.friendRequestId &&
-		!message.connectorIntake
-	)
-		rows.push({
-			id: "forward",
-			label: t("chat.forward"),
-			icon: <Forward size={16} />,
-			run: () => actions.forward(message),
-		});
-	if (mention) rows.push(mentionMenuItem(t("chat.mentionTa"), mention));
-	if (!actions || !personId) return rows;
-	if (message.senderKind === "bot")
-		rows.push(
-			{
-				id: "like",
-				label: t(message.feedback === "up" ? "chat.cancelLike" : "chat.like"),
-				icon: <ThumbsUp size={16} />,
-				run: () => actions.feedback(message, message.feedback === "up" ? null : "up"),
-			},
-			{
-				id: "dislike",
-				label: t(message.feedback === "down" ? "chat.cancelDislike" : "chat.dislike"),
-				icon: <ThumbsDown size={16} />,
-				run: () => actions.feedback(message, message.feedback === "down" ? null : "down"),
-			},
-		);
-	const humanChat = conversation.kind === "group" || conversationPeer(conversation, personId)?.kind === "person";
-	const owner = conversation.kind === "group" && conversation.ownerId === personId;
-	const ownRecentMessage = message.senderId === personId && now - Date.parse(message.createdAt) < 5 * 60_000;
-	if (!conversation.visit && humanChat && (owner || ownRecentMessage))
-		rows.push({
-			id: "recall",
-			label: t("chat.recall"),
-			icon: <RotateCcw size={16} />,
-			run: () => actions.recall(message),
-		});
-	rows.push({
-		id: "delete",
-		label: t(ownedBotChat ? "chat.deleteMessage" : "chat.deleteMessageForMe"),
-		icon: <Trash2 size={16} />,
-		run: () => actions.delete(message),
-	});
-	return rows;
 }

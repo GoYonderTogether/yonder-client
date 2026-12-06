@@ -1,7 +1,7 @@
-import { ThumbsDown, ThumbsUp } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { MessageEntry, type MessageEntryProps } from "./conversation-message-entry.tsx";
+import { MessageActionIcon } from "./message-action-icon.tsx";
 import "./decorated-message-entry.css";
 
 export function DecoratedMessageEntry({ quote, ...props }: MessageEntryProps & { quote?: ReactNode }) {
@@ -10,7 +10,6 @@ export function DecoratedMessageEntry({ quote, ...props }: MessageEntryProps & {
 	const feedback = message.senderKind === "bot" ? message.feedback : undefined;
 	if (!quote && !feedback) return <MessageEntry {...props} />;
 
-	const Icon = feedback === "up" ? ThumbsUp : ThumbsDown;
 	return (
 		<div
 			data-message-decorated={message.id}
@@ -24,7 +23,7 @@ export function DecoratedMessageEntry({ quote, ...props }: MessageEntryProps & {
 					aria-label={t(feedback === "up" ? "chat.liked" : "chat.disliked")}
 					className="p-[var(--spacing-1)] text-[var(--color-accent)]"
 				>
-					<Icon className="size-[var(--icon-sm)]" aria-hidden="true" />
+					<MessageActionIcon name={feedback === "up" ? "like" : "dislike"} className="size-[var(--icon-sm)]" />
 				</span>
 			) : null}
 		</div>

@@ -1,0 +1,95 @@
+.message-selection-row {
+	position: relative;
+	width: 100%;
+	min-width: 0;
+	border-radius: var(--radius-control);
+	transition: background-color var(--duration-base) var(--ease-standard);
+}
+
+.message-selection-content {
+	min-width: 0;
+	transition: padding-inline-start var(--duration-base) var(--ease-decelerate);
+}
+
+.message-selection-row[data-message-selecting][data-message-selection-side="start"] .message-selection-content {
+	padding-inline-start: var(--spacing-8);
+}
+
+.message-selection-control {
+	position: absolute;
+	z-index: 1;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	opacity: 0;
+	cursor: pointer;
+}
+
+.message-selection-control:disabled {
+	pointer-events: none;
+}
+
+.message-selection-indicator {
+	position: absolute;
+	inset-inline-start: var(--spacing-1);
+	inset-block-start: 50%;
+	display: grid;
+	width: var(--spacing-5);
+	height: var(--spacing-5);
+	transform: translate(calc(-1 * var(--spacing-1)), -50%);
+	place-items: center;
+	border: 1px solid var(--color-border-strong);
+	border-radius: var(--radius-full);
+	background: var(--color-bg-base);
+	color: var(--color-on-accent);
+	opacity: 0;
+	pointer-events: none;
+	transition:
+		opacity var(--duration-base) var(--ease-standard),
+		transform var(--duration-base) var(--ease-decelerate),
+		background-color var(--duration-base) var(--ease-standard);
+}
+
+.message-selection-indicator svg {
+	width: var(--icon-sm);
+	height: var(--icon-sm);
+	opacity: 0;
+}
+
+.message-selection-row[data-message-selecting] .message-selection-indicator {
+	transform: translate(0, -50%);
+	opacity: 1;
+}
+
+.message-selection-row[data-message-selected] {
+	background: var(--color-accent-subtle);
+}
+
+.message-selection-row[data-message-selected] .message-selection-indicator {
+	border-color: var(--color-accent);
+	background: var(--color-accent);
+}
+
+.message-selection-row[data-message-selected] .message-selection-indicator svg {
+	opacity: 1;
+}
+
+.message-selection-row:has(.message-selection-control:focus-visible) {
+	outline: 2px solid var(--color-accent);
+	outline-offset: -2px;
+}
+
+@media (hover: hover) {
+	.message-selection-row[data-message-selecting][data-message-selectable]:not([data-message-selected]):hover {
+		background: var(--color-bg-hover);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.message-selection-row,
+	.message-selection-content,
+	.message-selection-indicator {
+		transition: none;
+	}
+}

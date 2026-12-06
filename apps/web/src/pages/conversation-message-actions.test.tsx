@@ -144,12 +144,15 @@ test.each([
 });
 
 test("attachment-only messages have no copy action, and visible cards cannot be forwarded", () => {
-	expect(menu(group, message(self, { body: null })).map(({ id }) => id)).toEqual([
-		"quote",
-		"forward",
-		"recall",
-		"delete",
-	]);
+	expect(
+		menu(
+			group,
+			message(self, {
+				body: null,
+				attachments: [{ id: "asset", name: "plan.pdf", mimeType: "application/pdf", kind: "file", size: 10 }],
+			}),
+		).map(({ id }) => id),
+	).toEqual(["quote", "forward", "recall", "delete"]);
 	expect(menu(group, message(bot, { cardId: "agent-card" })).map(({ id }) => id)).toEqual([
 		"copy",
 		"quote",

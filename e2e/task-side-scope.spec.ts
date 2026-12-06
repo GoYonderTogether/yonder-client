@@ -1,0 +1,157 @@
+import { expect, type Page, test } from "@playwright/test";
+import type { ItemDetail } from "@yonder/protocol";
+import { bot, conversation, isolateChat, message, openBotStatus, person } from "./chat-fixture.ts";
+
+const secondaryBot = { ...bot, id: "scope-helper", handle: "scope-helper", displayName: "项目助手", isDefault: false };
+const secondary = {
+	...conversation,
+	id: "scope-helper-chat",
+	isPrimary: false,
+	members: conversation.members.map((member) =>
+		member.memberId === bot.id
+			? { ...member, memberId: secondaryBot.id, handle: secondaryBot.handle, displayName: secondaryBot.displayName }
+			: member,
+	),
+};
+const task: ItemDetail = {
+	id: "scope-task",
+	source: "conversation",
+	title: "验收桌面任务页",
+	state: "completed",
+	botMemberId: bot.id,
+	conversationId: "scope-task",
+	startedAt: "2026-11-24T00:00:00Z",
+	endedAt: "2026-11-24T00:01:00Z",
+	failureReason: null,
+	result: null,
+	instruction: null,
+	steps: [],
+	cancellable: false,
+	pausable: false,
+};
+const taskSnapshots = (taskId?: string) =>
+	`yonder.detail-tabs.v1.${person.id}.${JSON.stringify(taskId ? ["tasks", taskId] : ["tasks"])}`;
+
+async function setup(page: Page) {
+	await page.addInitScript(() => {
+		Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0)" });
+		let callback = 0;
+		Object.assign(window, {
+			__TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
+			__TAURI_INTERNALS__: {
+				metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
+				transformCallback: () => ++callback,
+				unregisterCallback() {},
+				invoke: async (command: string) => (command === "get_desktop_refresh_token" ? "scope-fixture" : null),
+			},
+		});
+	});
+	await isolateChat(page);
+	await page.route("**/v1/contacts", (route) => route.fulfill({ json: { items: [secondaryBot] } }));
+	await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items: [conversation, secondary] } }));
+	await page.route(`**/v1/conversations/${secondary.id}/messages**`, (route) =>
+		route.fulfill({
+			json: {
+				items: [
+					{ ...message("scope-01", "帮我看看桌面任务的验收进度。", true), conversationId: secondary.id },
+					{
+						...message("scope-02", "我已经整理好了，接下来可以打开任务页看详情。"),
+						conversationId: secondary.id,
+						senderId: secondaryBot.id,
+					},
+				],
+				hasMore: false,
+				nextCursor: null,
+			},
+		}),
+	);
+	await page.route(
+		(url) => url.pathname === "/v1/items",
+		(route) => route.fulfill({ json: { items: [task], nextCursor: null } }),
+	);
+	await page.route(`**/v1/items/${task.id}`, (route) => route.fulfill({ json: task }));
+	await page.route(`**/v1/items/${task.id}/session`, (route) =>
+		route.fulfill({ json: { conversation: { ...conversation, id: task.id, isPrimary: false, title: task.title } } }),
+	);
+	await page.route(`**/v1/conversations/${task.id}/messages**`, (route) =>
+		route.fulfill({
+			json: {
+				items: [{ ...message("scope-03", "任务详情中的独立会话。"), conversationId: task.id }],
+				hasMore: false,
+				nextCursor: null,
+			},
+		}),
+	);
+}
+
+test.use({ viewport: { width: 1384, height: 900 }, reducedMotion: "reduce" });
+
+test("Mac task list and detail never inherit a Bot status, while returning restores the source chat", async ({
+	page,
+}) => {
+	await setup(page);
+	await page.goto(`/ai/${secondary.id}`);
+	const rail = page.locator("nav").filter({ has: page.locator("header[data-tauri-drag-region]") });
+	const sidebar = page.locator("[data-detail-pane]");
+	const dock = page.locator("[data-detail-dock]");
+	await openBotStatus(page);
+	await expect(page.getByRole("dialog", { name: "Bot 状态", exact: true })).toBeVisible();
+	await page.locator("[data-bot-chat-toolbar]").getByRole("button", { name: "更多", exact: true }).click();
+	await expect(sidebar.getByText("@scope-helper")).toBeVisible();
+
+	await rail.getByRole("button", { name: "任务", exact: true }).click();
+	await expect(page).toHaveURL(/\/tasks$/);
+	await expect(page.getByText("选择一个事项查看")).toBeVisible();
+	await expect(sidebar.getByRole("region", { name: "Bot 状态", exact: true })).toHaveCount(0);
+	await expect(dock).toHaveCSS("width", "0px");
+	expect(await page.evaluate((key) => localStorage.getItem(key), taskSnapshots())).toBeNull();
+
+	await page.getByRole("button", { name: new RegExp(task.title) }).click();
+	await expect(page.getByRole("heading", { name: task.title })).toBeVisible();
+	await expect(page.getByText("任务详情中的独立会话。")).toBeVisible();
+	await expect(sidebar.getByRole("region", { name: "Bot 状态", exact: true })).toHaveCount(0);
+	await expect(dock).toHaveCSS("width", "0px");
+
+	await page.goBack();
+	await expect(page).toHaveURL(/\/tasks$/);
+	await page.goBack();
+	await expect(page).toHaveURL(new RegExp(`/ai/${secondary.id}$`));
+	await expect(sidebar.getByText("@scope-helper")).toBeVisible();
+});
+
+test("previously saved chat panels are ignored on task routes even after reload", async ({ page }) => {
+	await setup(page);
+	await page.addInitScript(
+		({ keys, botId, conversationId }) => {
+			for (const key of keys) {
+				localStorage.setItem(
+					key,
+					JSON.stringify({
+						tabs: [
+							{
+								settings: false,
+								entries: [
+									{ kind: "bot-status", id: botId, conversationId },
+									{ kind: "bot", id: botId, conversationId },
+								],
+							},
+						],
+						active: `bot-status:${botId}`,
+						expanded: true,
+					}),
+				);
+			}
+		},
+		{ keys: [taskSnapshots(), taskSnapshots(task.id)], botId: bot.id, conversationId: conversation.id },
+	);
+	await page.goto("/tasks");
+	await expect(page.getByText("选择一个事项查看")).toBeVisible();
+	await expect(page.getByRole("region", { name: "Bot 状态", exact: true })).toHaveCount(0);
+	await expect(page.locator("[data-detail-dock]")).toHaveCSS("width", "0px");
+	await page.getByRole("button", { name: new RegExp(task.title) }).click();
+	await expect(page.getByRole("heading", { name: task.title })).toBeVisible();
+	await page.reload();
+	await expect(page.getByRole("heading", { name: task.title })).toBeVisible();
+	await expect(page.getByRole("region", { name: "Bot 状态", exact: true })).toHaveCount(0);
+	await expect(page.locator("[data-detail-dock]")).toHaveCSS("width", "0px");
+});
