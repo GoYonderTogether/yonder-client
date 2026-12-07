@@ -273,3 +273,26 @@ available separately for older installers.
 Apple references: [build status](https://developer.apple.com/help/app-store-connect/test-a-beta-version/view-build-status-and-metrics/),
 [internal groups](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/),
 and [external testers](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers/).
+
+## 本机直装到 iPhone（不经过 TestFlight）
+
+TestFlight 只装 Apple 已处理完、分组正常的构建。内测账号卡在 `INVITED` 或外测审核未恢复时
+（2026-11/12 的账号级故障），上传的包在自己手机上不可用。这时用本机脚本直装开发签名包：
+
+```sh
+scripts/dev/ios-install.sh               # 查设备、已装版本、最新构建号
+scripts/dev/ios-install.sh install       # 构建并安装到默认真机
+scripts/dev/ios-install.sh install --launch --device 17pro
+```
+
+它做什么：`tauri ios init` → `IOS_SIGNING_STYLE=development node prepare-ios.mjs`（Xcode 自动
+管理签名、`Apple Development` 证书）→ `tauri ios build --export-method debugging` →
+`devicectl device install` → 可选 `process launch`。产物是
+`apps/desktop/src-tauri/gen/apple/build/arm64/last.ipa`。脚本会自己跑 Web 构建，构建号取
+`tauri.conf.json` 的 `version` 最后一段，与发版同量纲。
+
+与发版的边界：**只用于自己这台设备**。开发签名包没有生产 APNs、不能代替 TestFlight 分发，
+也不上传、不占用 Apple 的构建号。发版验证仍以 App Store Connect 上目标分组能否安装为准。
+
+前置条件（一次性）：手机解锁并信任本机、打开开发者模式；Xcode → Settings → Accounts 已登录
+团队 `D4UZU32UN9`；`rustup` 有 `1.99.0` 工具链（Homebrew 的 `cargo` 没有 iOS std）。
