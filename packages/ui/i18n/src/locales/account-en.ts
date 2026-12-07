@@ -262,6 +262,7 @@ export const accountMessagesEn = {
 		about: {
 			title: "About",
 			version: "Version",
+			filing: "Filing number",
 			terms: "Terms of service",
 			privacy: "Privacy policy",
 		},

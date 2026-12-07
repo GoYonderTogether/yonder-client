@@ -10,7 +10,8 @@ export interface AboutSectionProps {
 }
 
 /**
- * 关于: the version the user can quote when reporting a problem.
+ * 关于: the version the user can quote when reporting a problem, and the App filing
+ * number the regulator requires to be shown in a prominent place in the app.
  */
 export function AboutSection({ appVersion, onOpenLegal, update }: AboutSectionProps) {
 	const { t } = useTranslation();
@@ -22,6 +23,19 @@ export function AboutSection({ appVersion, onOpenLegal, update }: AboutSectionPr
 			</div>
 			<ListGroup>
 				<Row label={t("me.about.version")} value={appVersion} testId="about-version" />
+				<li className="group/row relative flex min-h-[var(--row-height)] flex-wrap items-center justify-between gap-x-[var(--spacing-3)] gap-y-[var(--spacing-1)] px-[var(--spacing-4)]">
+					<span className="text-body text-[var(--color-text-primary)]">{t("me.about.filing")}</span>
+					<a
+						className="text-caption text-[var(--color-text-tertiary)] underline"
+						href="https://beian.miit.gov.cn/"
+						rel="noreferrer"
+						target="_blank"
+						data-testid="about-filing"
+					>
+						{t("landingPage.footer.icp", { number: "鄂ICP备2026027205号-3A" })}
+					</a>
+					<span className="pointer-events-none absolute end-0 bottom-0 start-[var(--spacing-4)] h-px bg-[var(--color-border-subtle)] group-last/row:hidden" />
+				</li>
 			</ListGroup>
 			{update}
 			<ListGroup>

@@ -258,6 +258,7 @@ export const accountMessagesZhCN = {
 		about: {
 			title: "关于",
 			version: "版本",
+			filing: "备案编号",
 			terms: "用户协议",
 			privacy: "隐私政策",
 		},
