@@ -28,8 +28,9 @@ pub fn runtime_root() -> Option<PathBuf> {
     ROOT.get().cloned().or_else(default_runtime_root)
 }
 
-/// `app_local_data_dir()` for [`IDENTIFIER`] without Tauri: the one directory the app keeps what it
-/// owns in. The runtime and the packages a Bot wrote for custom connectors both live under it.
+/// `app_local_data_dir()` for [`IDENTIFIER`] without Tauri: the bundle-scoped directory where the
+/// app keeps its managed runtime (`runtime/`). Custom connector packages live separately under
+/// [`crate::custom_connectors::base_dir`] (`Yonder/connectors/`) per the `connector-builder` skill.
 pub fn app_local_data_root() -> Option<PathBuf> {
     let home = || {
         std::env::var_os("HOME")
@@ -177,11 +178,19 @@ mod tests {
         let data = app_local_data_root().expect("home is set in tests");
         assert!(data.ends_with("dev.yonder.desktop"));
         assert_eq!(default_runtime_root().unwrap(), data.join("runtime"));
-        // The connector-builder skill tells the Bot to write packages under connectors/ here, so the
-        // device must read the same place; a different root means a package it cannot find.
+        // The connector-builder skill and 03-自建连接器规范 place Bot-written packages under
+        // `<app data>/Yonder/connectors/<slug>/` (via `custom_connectors::base_dir()`), separate
+        // from the Tauri bundle identifier directory used by the runtime.
+        let packages = crate::custom_connectors::packages_root().unwrap();
         assert_eq!(
-            crate::custom_connectors::packages_root().unwrap(),
-            data.join("connectors")
+            packages,
+            crate::custom_connectors::base_dir().unwrap().join("connectors")
         );
+        assert!(packages.ends_with(Path::new("Yonder").join("connectors")));
+        if cfg!(target_os = "macos") {
+            assert!(packages
+                .to_string_lossy()
+                .contains("Library/Application Support/Yonder/connectors"));
+        }
     }
 }

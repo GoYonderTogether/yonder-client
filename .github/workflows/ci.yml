@@ -94,6 +94,9 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm ci --prefix apps/desktop --no-audit --no-fund
+      - name: Run Rust unit tests
+        working-directory: apps/desktop/src-tauri
+        run: cargo test --lib
       - working-directory: apps/desktop
         env:
           APPLE_SIGNING_IDENTITY: "-"

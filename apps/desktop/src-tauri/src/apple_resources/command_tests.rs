@@ -109,12 +109,19 @@ fn a_photo_picture_is_an_image_command_with_an_edge() {
 
 #[test]
 fn native_statuses_name_the_real_reason_a_photo_is_missing() {
+    // Matches `enum YonderAppleResult` in `apps/desktop/apple/AppleResourceBridge.h`.
     // 7 is AppleICloudOnly and 5 is AppleUnavailable: both must reach the server as themselves.
     assert_eq!(native_error(7), "icloud_only");
     assert_eq!(native_error(5), "unavailable");
     assert_eq!(native_error(1), "permission_denied");
+    assert_eq!(native_error(2), "read_failed");
     assert_eq!(native_error(3), "not_found");
-    assert_eq!(native_error(9), "read_failed");
+    assert_eq!(native_error(4), "operation_failed");
+    assert_eq!(native_error(6), "too_large");
+    assert_eq!(native_error(8), "conflict");
+    assert_eq!(native_error(9), "cancelled");
+    assert_eq!(native_error(10), "unsupported_file");
+    assert_eq!(native_error(99), "read_failed");
 }
 
 #[test]

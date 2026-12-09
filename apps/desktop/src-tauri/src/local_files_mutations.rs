@@ -6,7 +6,9 @@ use serde_json::{json, Value};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+static NONCE_SEQ: AtomicU64 = AtomicU64::new(0);
 
 fn string_arg<'a>(args: &'a Value, key: &str) -> Result<Option<&'a str>, &'static str> {
     match args.get(key) {
@@ -25,9 +27,10 @@ fn flag(args: &Value, key: &str) -> Result<bool, &'static str> {
 
 pub(crate) fn nonce() -> String {
     format!(
-        "{}-{}",
+        "{}-{}-{}",
         std::process::id(),
-        text::now_ms() as u128 * 1_000_000 + (text::now_ms() % 1_000_000) as u128
+        text::now_ms(),
+        NONCE_SEQ.fetch_add(1, Ordering::Relaxed)
     )
 }
 fn write_new(path: &Path, bytes: &[u8]) -> Result<(), &'static str> {

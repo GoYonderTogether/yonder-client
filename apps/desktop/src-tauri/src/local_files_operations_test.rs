@@ -1,7 +1,12 @@
 use super::*;
 use crate::local_files_mutations::nonce;
 use crate::local_files_text::hash;
-use std::sync::atomic::Ordering;
+use std::sync::{atomic::Ordering, Mutex};
+
+// `execute()` intentionally rejects overlapping scans (`search`/`index`/`grep`) with a process-wide
+// `SCAN.try_lock()`. Serialize tests that invoke scan operations so parallel test threads do not
+// collide on that guard.
+static SCAN_TEST_LOCK: Mutex<()> = Mutex::new(());
 
 #[test]
 fn search_paths_use_posix_for_folders_and_preserve_native_device_paths() {
@@ -17,6 +22,7 @@ fn search_paths_use_posix_for_folders_and_preserve_native_device_paths() {
 use crate::local_files_store::Capabilities;
 #[test]
 fn whole_device_fixture_create_cas_delete_restore_and_old_folder_scope() {
+    let _scan_guard = SCAN_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let root = std::env::temp_dir().join(format!("yonder-modify-fixture-{}", nonce()));
     fs::create_dir_all(&root).unwrap();
     let root = root.canonicalize().unwrap();
@@ -337,6 +343,7 @@ fn paged_read_and_local_edit_preserve_versions_and_newlines() {
 
 #[test]
 fn discovery_receipts_keep_requested_paths_skip_binary_and_respect_limits() {
+    let _scan_guard = SCAN_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let root = std::env::temp_dir()
         .canonicalize()
         .unwrap()
