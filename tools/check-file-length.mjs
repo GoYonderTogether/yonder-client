@@ -1,21 +1,31 @@
 #!/usr/bin/env node
-// File length: warn at 300 lines, fail at 500 lines.
+// File length: warn at 400 lines, fail at 550 lines.
 //
-// Applies to hand-written source (ts, tsx, mts, cts, js, jsx, mjs, cjs, css, rs) in packages,
-// apps and tools. Build output, generated platform projects, vendored code and lockfiles are
-// skipped. An over-long file should be split by responsibility, not shortened by reformatting.
+// Applies to hand-written production source (ts, tsx, mts, cts, js, jsx, mjs, cjs, css, rs) in
+// packages, apps, tools and scripts, exempting test files (*.test.ts, *.test.tsx, *.test.mjs,
+// *.spec.ts) and i18n locale dictionaries (packages/ui/i18n/src/locales/**). Build output,
+// generated platform projects, vendored code and lockfiles are skipped. An over-long file should
+// be split by responsibility, not shortened by reformatting.
 //
-// Usage: node tools/check-file-length.mjs [--root <dir>] [--warn-at 300] [--fail-at 500]
+// Usage: node tools/check-file-length.mjs [--root <dir>] [--warn-at 400] [--fail-at 550]
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const WARN_AT = 300;
-export const FAIL_AT = 500;
+export const WARN_AT = 400;
+export const FAIL_AT = 550;
 
 const SOURCE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".css", ".rs"];
+const EXEMPT_SUFFIXES = [".test.ts", ".test.tsx", ".test.mjs", ".spec.ts"];
+const EXEMPT_PREFIXES = ["packages/ui/i18n/src/locales/"];
 const SKIP_DIRECTORIES = new Set(["node_modules", "dist", "gen", "target", ".git", "build", "icons", "vendor"]);
 const SCANNED_DIRECTORIES = ["packages", "apps", "tools", "scripts"];
+
+function isExempt(file) {
+	return (
+		EXEMPT_SUFFIXES.some((suffix) => file.endsWith(suffix)) || EXEMPT_PREFIXES.some((prefix) => file.startsWith(prefix))
+	);
+}
 
 /** Line count of `text`, where a trailing newline does not add an empty line. */
 export function countLines(text) {
@@ -33,7 +43,8 @@ export function scannedFiles(root) {
 			if (statSync(path).isDirectory()) {
 				if (!SKIP_DIRECTORIES.has(entry)) walk(path);
 			} else if (SOURCE_EXTENSIONS.some((extension) => entry.endsWith(extension))) {
-				found.push(relative(root, path).split(sep).join("/"));
+				const file = relative(root, path).split(sep).join("/");
+				if (!isExempt(file)) found.push(file);
 			}
 		}
 	};

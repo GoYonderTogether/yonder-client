@@ -3,7 +3,7 @@
 公开客户端仓库：Web、macOS、Windows、Android、iOS，以及微信小程序。
 云端业务、数据库、模型密钥和生产环境配置在私有服务端仓库 `~/Documents/yonder/yonder`，不要移入本仓库。
 
-本文件只放工程与协作硬纪律；长期页面、路由、组件与状态规则以 `docs/architecture.md` 和 `docs/design-system.md` 为准，不再把一次性细枝末节持续追加到这里。
+本文件只放工程与协作硬纪律；`docs/architecture.md` 只维护高层次架构地图与不变量（细粒度 UI/交互规则以 `docs/design-system.md`、`docs/settings-forms.md`、`docs/contracts/` 和代码为准），不再把一次性细枝末节持续追加到这两个文件。
 
 ## 开工前读
 
@@ -29,7 +29,7 @@
 
 - 当前唯一主线是 `main`；新任务从最新 `main` 切出，不从旧 worktree 或 `~/Archive` 复制实现。
 - 前端交互、页面细节、下载、更新和四端壳都在这里改。
-- 遵守 `docs/architecture.md`；分层、入口导入和文件长度检查必须通过。一次性评审和验收报告不放进 `docs/`，放在仓库外 `~/Documents/yonder/reviews/`。
+- 遵守 `docs/architecture.md`；分层、入口导入和文件长度检查必须通过（`tools/check-file-length.mjs`：生产源码 400 行警告 / 550 行失败，豁免 `*.test.ts`、`*.test.tsx`、`*.test.mjs`、`*.spec.ts` 与 `packages/ui/i18n/src/locales/**`）。一次性评审和验收报告不放进 `docs/`，放在仓库外 `~/Documents/yonder/reviews/`。
 - 涉及 `packages/protocol`、`packages/api-client` 或共享 UI 包（`tokens`、`components`、`chat-model`、`chat-presentation` 等）变更时，提交后需同步私有服务端 `yonder`（在 `~/Documents/yonder/yonder` 运行 `npm run sync:shared`）并通知/核对直接引用这些包的 `yonder-admin`。
 - 新增或修改组件、样式、页面和模块时，静态资源、图片、文件、音频、聊天历史与时间线统一遵守 [数据和缓存](docs/architecture.md#数据和缓存)。新入口复用既有媒体缓存、查询键和实时更新，验证命中时没有媒体下载或签名请求。
 - 不操作用户屏幕做验证；用单元测试、浏览器自动化、adb、隔离原生测试和 GitHub Actions。

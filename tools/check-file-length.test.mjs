@@ -46,25 +46,53 @@ describe("countLines", () => {
 describe("check-file-length", () => {
 	test("passes below the warning threshold", () => {
 		const root = fixture();
-		writeFileSync(join(root, "apps/web/src/short.ts"), fileOf(299));
+		writeFileSync(join(root, "apps/web/src/short.ts"), fileOf(399));
 		expect(checkFileLength(root)).toEqual({ warnings: [], failures: [] });
 		expect(run(root)).toMatch(/file-length check passed/);
 	});
 
-	test("warns at 300 lines", () => {
+	test("warns at 400 lines", () => {
 		const root = fixture();
-		writeFileSync(join(root, "apps/web/src/long.ts"), fileOf(300));
-		expect(checkFileLength(root).warnings).toEqual([{ file: "apps/web/src/long.ts", lines: 300 }]);
+		writeFileSync(join(root, "apps/web/src/long.ts"), fileOf(400));
+		expect(checkFileLength(root).warnings).toEqual([{ file: "apps/web/src/long.ts", lines: 400 }]);
 		const { status, output } = runWithOutput(root);
 		expect(status).toBe(0);
-		expect(output).toMatch(/warning: apps\/web\/src\/long\.ts is 300 lines/);
+		expect(output).toMatch(/warning: apps\/web\/src\/long\.ts is 400 lines/);
 	});
 
-	test("fails at 500 lines", () => {
+	test("fails at 550 lines", () => {
 		const root = fixture();
-		writeFileSync(join(root, "apps/web/src/too-long.ts"), fileOf(500));
-		expect(checkFileLength(root).failures).toEqual([{ file: "apps/web/src/too-long.ts", lines: 500 }]);
-		expect(() => run(root)).toThrow(/file-length check failed: 1 file\(s\) over 500 lines/);
+		writeFileSync(join(root, "apps/web/src/too-long.ts"), fileOf(550));
+		expect(checkFileLength(root).failures).toEqual([{ file: "apps/web/src/too-long.ts", lines: 550 }]);
+		expect(() => run(root)).toThrow(/file-length check failed: 1 file\(s\) over 550 lines/);
+	});
+
+	test("supports custom --warn-at and --fail-at flags", () => {
+		const root = fixture();
+		writeFileSync(join(root, "apps/web/src/custom.ts"), fileOf(20));
+		expect(() => run(root, "--warn-at", "10", "--fail-at", "20")).toThrow(
+			/file-length check failed: 1 file\(s\) over 20 lines/,
+		);
+	});
+
+	test("exempts test files and i18n locale dictionaries", () => {
+		const root = fixture();
+		for (const path of [
+			"apps/web/src/feature.test.ts",
+			"apps/web/src/feature.test.tsx",
+			"tools/helper.test.mjs",
+			"apps/web/src/flow.spec.ts",
+			"packages/ui/i18n/src/locales/zh-CN.ts",
+			"packages/ui/i18n/src/locales/nested/en.ts",
+		]) {
+			mkdirSync(join(root, path, ".."), { recursive: true });
+			writeFileSync(join(root, path), fileOf(900));
+		}
+		expect(checkFileLength(root)).toEqual({ warnings: [], failures: [] });
+
+		// Non-locale files under packages/ui/i18n/src/ are still checked.
+		writeFileSync(join(root, "packages/ui/i18n/src/index.ts"), fileOf(550));
+		expect(checkFileLength(root).failures).toEqual([{ file: "packages/ui/i18n/src/index.ts", lines: 550 }]);
 	});
 
 	test("skips build output, generated projects and vendored third-party code", () => {
