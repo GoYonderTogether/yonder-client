@@ -1,52 +1,33 @@
-/* Sections: chores, the task laid open, closing, footer. */
+/* Shared sections, closing CTA, and footer */
 .lp-section {
 	position: relative;
-	padding-block: var(--lp-section);
+	padding-block: clamp(72px, 9vw, 124px);
 }
 
 .lp-section h2 {
 	font-size: var(--lp-text-head);
 	line-height: 1.15;
-	letter-spacing: -0.015em;
+	letter-spacing: -0.02em;
 }
 
 .lp-head {
 	display: flex;
-	max-width: 760px;
+	max-width: 720px;
 	flex-direction: column;
-	gap: 16px;
-	margin-bottom: clamp(40px, 5vw, 64px);
+	gap: 14px;
+	margin-bottom: clamp(36px, 4.5vw, 56px);
 }
 
-.lp-head p,
-.lp-split-copy > p {
-	max-width: 46ch;
+.lp-head p {
+	max-width: 48ch;
 	color: var(--lp-ink-2);
 	font-size: var(--lp-text-lead);
 }
 
-.lp-split {
-	display: grid;
-	grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-	align-items: center;
-	gap: var(--lp-gap);
-}
-
-.lp-split-flip > :first-child {
-	order: 2;
-}
-
-.lp-split-copy {
-	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	gap: 20px;
-	min-width: 0;
-}
-
 /* Closing */
 .lp-closing {
-	padding-block: var(--lp-section);
+	padding-block: clamp(72px, 9vw, 120px);
+	border-top: 1px solid var(--lp-line);
 	text-align: center;
 }
 
@@ -58,9 +39,10 @@
 }
 
 .lp-closing h2 {
-	max-width: 16ch;
+	max-width: 20ch;
 	font-size: var(--lp-text-head);
 	line-height: 1.15;
+	letter-spacing: -0.02em;
 }
 
 .lp-closing-lead {
@@ -73,27 +55,9 @@
 	margin-top: 8px;
 }
 
-/* The real mark, drawn stroke by stroke and then filled, once it arrives. */
 .lp-mark {
 	color: var(--lp-ink);
 	line-height: 0;
-}
-
-[data-js] .lp-mark path {
-	stroke: currentColor;
-	stroke-width: 5;
-	stroke-linejoin: round;
-	stroke-dasharray: var(--len, 0);
-	stroke-dashoffset: 0;
-	fill-opacity: 1;
-	transition:
-		stroke-dashoffset 1600ms var(--lp-ease),
-		fill-opacity 700ms var(--lp-ease) 1100ms;
-}
-
-[data-js] .lp-closing-inner:not([data-in]) .lp-mark path {
-	stroke-dashoffset: var(--len, 0);
-	fill-opacity: 0;
 }
 
 .lp-platform-row {
@@ -115,15 +79,6 @@
 	background: var(--lp-fill);
 	color: var(--lp-ink-2);
 	font-size: var(--lp-text-small);
-	transition:
-		opacity var(--lp-base) var(--lp-ease),
-		transform var(--lp-base) var(--lp-ease);
-	transition-delay: calc(1400ms + var(--i) * 70ms);
-}
-
-[data-js] .lp-closing-inner:not([data-in]) .lp-platform-row li {
-	opacity: 0;
-	transform: translateY(8px);
 }
 
 /* Footer */
@@ -186,16 +141,6 @@
 	border-top: 1px solid var(--lp-line);
 	color: var(--lp-ink-3);
 	font-size: var(--lp-text-micro);
-}
-
-@media (max-width: 60rem) {
-	.lp-split {
-		grid-template-columns: minmax(0, 1fr);
-	}
-
-	.lp-split-flip > :first-child {
-		order: 0;
-	}
 }
 
 @media (max-width: 40rem) {

@@ -2,20 +2,17 @@ import { IconButton, Logo, Menu } from "@yonder/ui-components";
 import type { Locale } from "@yonder/ui-i18n";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Globe } from "lucide-react";
-import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { LandingStorage } from "../environment.ts";
-import { BotsSection } from "./landing-bots.tsx";
 import { ClosingSection } from "./landing-closing.tsx";
 import { HeroSection } from "./landing-hero.tsx";
-import { CardSection, EventsSection } from "./landing-social.tsx";
-import { StorySection } from "./landing-story.tsx";
-import { ChoresSection, ControlSection } from "./landing-work.tsx";
+import { SpacesSection } from "./landing-spaces.tsx";
+import { PathSection, TrustSection } from "./landing-trust.tsx";
+import { WhySection } from "./landing-why.tsx";
 import type { PublicViewProps } from "./public-layout.tsx";
-import { useLandingMotion } from "./use-landing-motion.ts";
 import "./landing.css";
 
-const SECTIONS = ["chores", "control", "bots", "card", "events"] as const;
+const SECTIONS = ["why", "spaces", "trust", "path"] as const;
 
 export function LandingView({
 	version,
@@ -29,16 +26,10 @@ export function LandingView({
 	setLocale: (locale: Locale) => void;
 }) {
 	const { t } = useTranslation();
-	const root = useRef<HTMLDivElement>(null);
-	useLandingMotion(root);
 	const language = t("common.language");
 
 	return (
-		<div className="lp" ref={root}>
-			<div className="lp-field" aria-hidden="true">
-				<span className="lp-dots" />
-				<span className="lp-dots-lit" />
-			</div>
+		<div className="lp">
 			<header className="lp-nav">
 				<div className={appPath ? "lp-container lp-nav-inner lp-nav-signed-in" : "lp-container lp-nav-inner"}>
 					<a className="lp-wordmark" href="/" aria-label={t("landing.backHome")}>
@@ -88,14 +79,10 @@ export function LandingView({
 
 			<main>
 				<HeroSection version={version} iosUrl={iosUrl} appPath={appPath} storage={storage} />
-				<StorySection />
-
-				<ChoresSection />
-				<ControlSection />
-				<BotsSection />
-				<CardSection />
-				<EventsSection />
-
+				<WhySection />
+				<SpacesSection />
+				<TrustSection />
+				<PathSection />
 				<ClosingSection appPath={appPath} />
 			</main>
 

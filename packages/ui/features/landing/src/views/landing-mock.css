@@ -1,0 +1,72 @@
+/* Shared mock header & bubbles */
+.lp-mock-bar {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding-bottom: 14px;
+	border-bottom: 1px solid var(--lp-line);
+}
+
+.lp-mock-bar > div {
+	display: flex;
+	flex-direction: column;
+	line-height: 1.3;
+}
+
+.lp-mock-bar strong {
+	font-size: var(--lp-text-small);
+	font-weight: var(--font-weight-semibold);
+}
+
+.lp-mock-bar span {
+	color: var(--lp-ink-3);
+	font-size: var(--lp-text-micro);
+}
+
+.lp-mock-thread {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding-block: 16px;
+}
+
+.lp-bubble {
+	max-width: 88%;
+	padding: 10px 14px;
+	border-radius: var(--lp-radius-card);
+	font-size: var(--lp-text-small);
+	line-height: 1.55;
+}
+
+.lp-bubble-out {
+	align-self: flex-end;
+	background: var(--lp-accent-subtle);
+	color: var(--lp-ink);
+}
+
+.lp-bubble-in {
+	align-self: flex-start;
+	background: var(--lp-fill);
+	color: var(--lp-ink);
+}
+
+.lp-mock-composer {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 8px 8px 8px 14px;
+	border-radius: 999px;
+	background: var(--lp-fill);
+	color: var(--lp-ink-3);
+	font-size: var(--lp-text-small);
+}
+
+.lp-mock-send {
+	display: inline-grid;
+	width: 28px;
+	height: 28px;
+	place-items: center;
+	border-radius: 999px;
+	background: var(--lp-accent);
+	color: var(--lp-on-accent);
+}

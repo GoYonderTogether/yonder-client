@@ -1,24 +1,15 @@
-/* Hallmark · shape: product story · genre: modern-minimal · theme: custom · job: sign up · idea: "the product itself, quiet on white, finishing one chore at a time as you scroll" · vibe: "white, grey, black, calm, exact, alive under the hand"
- * paper: the app's --color-bg-base · accent: the app's --color-accent (primary actions, the match line) · display: the app's system stack (PingFang SC / SF Pro) · body: same · hero: centred promise and actions, then the app's chat pinned while chores are pulled into the composer and finished · nav: the real logo and name, section links, language, log in, download · footer: logo and name over two link columns and the scene note · imagery: the product built from its own components, line vignettes in SVG, a memory graph and an event network in SVG; no photographs · signature: the pinned chat finishing a chore as you scroll
- * axes: light/grotesk-system/neutral · posture: product-quiet · contrast: pass · fold: pass · v2.0.0 */
-/* Hallmark · pre-emit critique: P2 H2 E1 S2 R2 V2 · weakest: E, the scenes are illustrative by the owner's request, so the footer says so */
-/* waive 46a: the owner asked for illustrative scenes; every person, chat and figure is a demo and the footer states it */
-/* waive craft-parallax: the owner asked for parallax and damped scroll; only product blocks and decoration move, prose never does, and reduced motion, touch and small screens get the static page */
-/* waive F8: four scroll-scrubbed sections (hero, sentence, chores, control) by the owner's request for a scroll story; each is one structure, linear to the spring-smoothed progress */
 @import url("./landing-tokens.css");
 @import url("./landing-hero.css");
-@import url("./landing-hero-scrub.css");
-@import url("./landing-story.css");
-@import url("./landing-chores.css");
-@import url("./landing-control.css");
+@import url("./landing-compare.css");
+@import url("./landing-mock.css");
+@import url("./landing-spaces.css");
+@import url("./landing-trust.css");
 @import url("./landing-sections.css");
-@import url("./landing-bots.css");
-@import url("./landing-social.css");
-@import url("./landing-graph.css");
 
 :root:has(.lp),
 body:has(.lp) {
 	overflow-x: clip;
+	scroll-behavior: smooth;
 }
 
 .lp {
@@ -28,7 +19,7 @@ body:has(.lp) {
 	color: var(--lp-ink);
 	font-family: var(--lp-font);
 	font-size: var(--lp-text-body);
-	line-height: 1.6;
+	line-height: 1.65;
 	isolation: isolate;
 }
 
@@ -57,15 +48,6 @@ body:has(.lp) {
 	transition: none;
 }
 
-.lp-visually-hidden {
-	position: absolute;
-	width: 1px;
-	height: 1px;
-	overflow: hidden;
-	clip-path: inset(50%);
-	white-space: nowrap;
-}
-
 .lp-container {
 	box-sizing: border-box;
 	width: 100%;
@@ -74,13 +56,13 @@ body:has(.lp) {
 	padding-inline: var(--lp-gutter);
 }
 
-/* Navigation: the app's real mark and name, as on the existing public pages. */
+/* Navigation */
 .lp-nav {
 	position: sticky;
 	top: 0;
-	z-index: 10;
-	backdrop-filter: blur(16px) saturate(1.4);
-	background: color-mix(in oklab, var(--lp-paper) 82%, transparent);
+	z-index: 20;
+	backdrop-filter: blur(18px) saturate(1.4);
+	background: color-mix(in oklab, var(--lp-paper) 84%, transparent);
 	border-bottom: 1px solid var(--lp-line);
 }
 
@@ -140,12 +122,12 @@ body:has(.lp) {
 .lp-nav-tools {
 	display: flex;
 	align-items: center;
-	gap: 4px;
+	gap: 6px;
 	margin-left: auto;
 	white-space: nowrap;
 }
 
-/* Actions: the app's Button, primary in the accent, secondary in the neutral fill. */
+/* Actions */
 .lp-actions {
 	display: flex;
 	flex-wrap: wrap;
@@ -177,12 +159,6 @@ body:has(.lp) {
 	transform: scale(0.98);
 }
 
-.lp-action:disabled,
-.lp-action[aria-disabled="true"] {
-	opacity: 0.5;
-	cursor: not-allowed;
-}
-
 .lp-action-primary {
 	background: var(--lp-accent);
 	color: var(--lp-on-accent);
@@ -207,20 +183,52 @@ body:has(.lp) {
 	font-size: var(--lp-text-small);
 }
 
-/* Reveal: visible by default; hidden only once the script runs and the block is still below. */
-[data-js] [data-reveal]:not([data-in]) {
-	opacity: 0;
-	transform: translateY(24px);
+/* Capsule selector: compact pill tabs per design-draft/12 */
+.lp-capsules {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	padding: 4px;
+	border-radius: 999px;
+	background: var(--lp-fill);
 }
 
-[data-reveal] {
+.lp-capsule {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 32px;
+	padding-inline: 14px;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: var(--lp-ink-2);
+	font: inherit;
+	font-size: var(--lp-text-small);
+	font-weight: var(--font-weight-medium);
+	cursor: pointer;
 	transition:
-		opacity var(--lp-slow) var(--lp-ease),
-		transform var(--lp-slow) var(--lp-ease);
+		background-color var(--lp-fast) var(--lp-ease),
+		color var(--lp-fast) var(--lp-ease),
+		box-shadow var(--lp-fast) var(--lp-ease);
+}
+
+.lp-capsule:hover {
+	color: var(--lp-ink);
+}
+
+.lp-capsule[data-active] {
+	background: var(--lp-panel);
+	color: var(--lp-ink);
+	box-shadow: var(--shadow-xs);
 }
 
 @media (prefers-reduced-motion: reduce) {
-	/* Everything lands on its finished state: no delays, no loops, no drift. */
+	:root:has(.lp),
+	body:has(.lp) {
+		scroll-behavior: auto;
+	}
+
 	.lp *,
 	.lp *::before,
 	.lp *::after {
@@ -238,10 +246,7 @@ body:has(.lp) {
 }
 
 @media (max-width: 40rem) {
-	.lp-nav-tools > a.lp-nav-signin {
-		display: none;
-	}
-
+	.lp-nav-tools > a.lp-nav-signin,
 	.lp-nav-signed-in > nav {
 		display: none;
 	}
@@ -262,9 +267,12 @@ body:has(.lp) {
 	.lp-actions {
 		flex-direction: column;
 	}
+
+	.lp-capsules {
+		border-radius: var(--lp-radius-card);
+	}
 }
 
-/* A 320px phone fits the wordmark and all three controls only when the padding gives way too. */
 @media (max-width: 22rem) {
 	.lp-nav-inner.lp-nav-signed-in {
 		padding-inline: var(--spacing-1);

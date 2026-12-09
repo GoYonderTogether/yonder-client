@@ -20,7 +20,7 @@ test.use({ locale: "en-US" });
 test("home renders its headline and navigation before any app scripts load", async ({ page }) => {
 	await page.route("**/assets/*.js", (route) => route.abort());
 	await page.goto("/");
-	await expect(page.getByRole("heading", { name: "Leave the chores to Yonder" })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Your personal context hub" })).toBeVisible();
 	await expect(page.getByRole("link", { name: "Use web version" })).toHaveAttribute("href", "/messages");
 	await expect(page.getByRole("link", { name: "Download" })).toHaveAttribute("href", "/download");
 });
@@ -31,15 +31,15 @@ test("the same marketing intro is rendered in Chinese and only at the browser ho
 	await page.route("**/v1/auth/refresh", (route) => route.fulfill({ status: 401, json: {} }));
 	await page.goto("/");
 	const hero = page.locator(".lp-hero");
-	await expect(hero.getByRole("heading", { name: "把琐事交给 Yonder" })).toBeVisible();
+	await expect(hero.getByRole("heading", { name: "你的个人上下文中枢" })).toBeVisible();
 	await expect(hero.getByRole("link", { name: "用网页版", exact: true })).toHaveAttribute("href", "/messages");
 	await page.route("**/assets/*.js", (route) => route.abort());
 	await page.reload();
-	await expect(page.getByRole("heading", { name: "把琐事交给 Yonder" })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "你的个人上下文中枢" })).toBeVisible();
 	await expect(page.getByRole("link", { name: "用网页版", exact: true })).toHaveAttribute("href", "/messages");
 	await expect(page.getByRole("link", { name: "下载", exact: true })).toHaveAttribute("href", "/download");
 	await page.goto("/messages/main");
-	await expect(page.getByRole("heading", { name: "把琐事交给 Yonder" })).toHaveCount(0);
+	await expect(page.getByRole("heading", { name: "你的个人上下文中枢" })).toHaveCount(0);
 });
 
 test("the filing appears in both languages on the filed host only", async ({ page, baseURL }, info) => {
@@ -284,7 +284,7 @@ test("a shell with stored credentials enters the app while session refresh hangs
 	try {
 		await page.goto("/", { waitUntil: "domcontentloaded" });
 		await requested;
-		await expect(page).toHaveURL(/\/messages\/main$/);
+		await expect(page).toHaveURL(/\/ai$/);
 		await expect(page.getByRole("link", { name: /All downloads|全部下载/ })).toHaveCount(0);
 	} finally {
 		release();
@@ -306,10 +306,10 @@ test("a restored web session can visit and reload the landing page, then open it
 		refreshes++;
 		await route.fallback();
 	});
-	await page.goto("/#chores");
+	await page.goto("/#why");
 	const appLinks = page.getByRole("link", { name: "打开应用", exact: true });
 	await expect(appLinks).toHaveCount(4);
-	await expect(page).toHaveURL(/\/#chores$/);
+	await expect(page).toHaveURL(/\/#why$/);
 	await expect(page.getByRole("link", { name: "登录", exact: true })).toHaveCount(0);
 	await expect(page.locator(".lp-nav").getByRole("link", { name: "下载", exact: true })).toHaveAttribute(
 		"href",
@@ -320,12 +320,12 @@ test("a restored web session can visit and reload the landing page, then open it
 	await expect(appLinks).toHaveCount(4);
 	expect(refreshes).toBeGreaterThanOrEqual(2);
 	await page.locator(".lp-nav").getByRole("link", { name: "打开应用", exact: true }).click();
-	await expect(page).toHaveURL(/\/messages\/main$/);
+	await expect(page).toHaveURL(/\/ai$/);
 	await page.goBack();
 	await expect(appLinks).toHaveCount(4);
-	await expect(page).toHaveURL(/\/#chores$/);
+	await expect(page).toHaveURL(/\/#why$/);
 	await page.goto("/messages/main?from=test#item");
-	await expect(page).toHaveURL(/\/messages\/main\?from=test#item$/);
+	await expect(page).toHaveURL(/\/ai\?from=test#item$/);
 });
 
 for (const [device, userAgent, platform, installer, icon] of [
@@ -342,10 +342,7 @@ for (const [device, userAgent, platform, installer, icon] of [
 			const installerLink = actions.getByRole("link", { name: `下载 ${platform} 版`, exact: true });
 			await expect(installerLink).toHaveAttribute("href", installer);
 			await expect(installerLink.locator(`svg.lucide-${icon}`)).toHaveAttribute("aria-hidden", "true");
-			await expect(actions.getByRole("link", { name: "打开应用", exact: true })).toHaveAttribute(
-				"href",
-				"/messages/main",
-			);
+			await expect(actions.getByRole("link", { name: "打开应用", exact: true })).toHaveAttribute("href", "/ai");
 			await expect(actions.getByRole("link")).toHaveCount(2);
 			await expect(actions.locator(".lp-download-note, .lp-download-links, details")).toHaveCount(0);
 			await page.locator(".lp-nav").getByRole("link", { name: "下载", exact: true }).click();
@@ -497,6 +494,6 @@ test("a restored native shell still starts directly in the app", async ({ page }
 	});
 	await isolateChat(page);
 	await page.goto("/");
-	await expect(page).toHaveURL(/\/messages\/main$/);
+	await expect(page).toHaveURL(/\/ai$/);
 	await expect(page.locator(".lp")).toHaveCount(0);
 });
