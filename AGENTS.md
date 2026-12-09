@@ -3,6 +3,8 @@
 公开客户端仓库：Web、macOS、Windows、Android、iOS，以及微信小程序。
 云端业务、数据库、模型密钥和生产环境配置在私有服务端仓库 `~/Documents/yonder/yonder`，不要移入本仓库。
 
+本文件只放工程与协作硬纪律；长期页面、路由、组件与状态规则以 `docs/architecture.md` 和 `docs/design-system.md` 为准，不再把一次性细枝末节持续追加到这里。
+
 ## 开工前读
 
 | 要做什么                     | 先读                                                                                                 |
@@ -25,21 +27,20 @@
 
 ## 代码规则
 
-- 当前唯一主线是 `main`；不从旧 worktree 或 `~/Archive` 复制实现。
+- 当前唯一主线是 `main`；新任务从最新 `main` 切出，不从旧 worktree 或 `~/Archive` 复制实现。
 - 前端交互、页面细节、下载、更新和四端壳都在这里改。
 - 遵守 `docs/architecture.md`；分层、入口导入和文件长度检查必须通过。一次性评审和验收报告不放进 `docs/`，放在仓库外 `~/Documents/yonder/reviews/`。
+- 涉及 `packages/protocol`、`packages/api-client` 或共享 UI 包（`tokens`、`components`、`chat-model`、`chat-presentation` 等）变更时，提交后需同步私有服务端 `yonder`（在 `~/Documents/yonder/yonder` 运行 `npm run sync:shared`）并通知/核对直接引用这些包的 `yonder-admin`。
 - 新增或修改组件、样式、页面和模块时，静态资源、图片、文件、音频、聊天历史与时间线统一遵守 [数据和缓存](docs/architecture.md#数据和缓存)。新入口复用既有媒体缓存、查询键和实时更新，验证命中时没有媒体下载或签名请求。
 - 不操作用户屏幕做验证；用单元测试、浏览器自动化、adb、隔离原生测试和 GitHub Actions。
-- 发版前读取最新 `origin/main` 并快进同步，保留他人的并行修改。
-- 完成改动跑 `npm run check`；原生更新功能可运行 `python3 scripts/desktop-updater-test/run.py`。
+- 发版前读取最新 `origin/main` 并快进同步；完成改动跑 `npm run check`，原生更新功能可运行 `python3 scripts/desktop-updater-test/run.py`。
 
 ## 多 Agent 并行开发
 
-- 开发和合入使用 `main`，默认在共享主目录并行。只在构建指定发版版本，或主 Agent 安排批次结束后的固定提交验收时使用独立检出。主 Agent 负责协调、规约和文档，代码由任务 Agent 执行。
-- 开工先声明任务 ID、负责人和范围。共享文件的同一段、公共接口和迁移编号各有一个负责人。互相依赖的任务排顺序。前后端配套使用同一个任务 ID，并记录兼容顺序和联调结果。
-- 提交前确认对象和差异。多个任务改同一个文件时，按实际负责的改动暂存，保留已有并行修改。远端推进后先核对组合结果，发布和合入使用普通快进推送。保留未提交工作与远端历史。
-- 同一共享改动发生重叠时，先与负责人协调，再改这部分。其他独立工作可以继续。合入、检查通过、产物可下载和生产上线分别记录。
-- 任务 Agent 把发布交给发布负责人，代码回归由对应任务负责人处理。发布负责人记录实际提交、检查和发布状态。
+- **日常直接围绕 `main` 快速推进**：目前处于内测快速迭代期（无外部生产用户包袱），多人多设备或单个 Agent 直接基于最新 `main` 开发、验证并快进推送，不强行建分支或走重流程。
+- **同机多 Agent 并发改同仓再用短命 worktree**：只有同一台机器多个 AI Agent 同时改 `yonder-client` 时，才从最新 `main` 切出临时任务分支并在 `../worktrees/<任务名>/yonder-client` 内改代码，避免工作区和暂存区互相踩踏。
+- **最小协调**：并发改同一文件区域、共享接口或 `packages/protocol` / `packages/api-client` 时先对齐各自边界，前后端配套变更互相说明兼容顺序。
+- **验完即合、快进清理**：改动通过 `npm run check`（及所需 e2e/原生验证）后，立刻基于最新 `origin/main` rebase 并快进合入 `main` 推送；若用了 worktree，合完当场删除 worktree 与临时分支，不留长期分支。
 
 ## 发版与测试（2026-11-28 起）
 
