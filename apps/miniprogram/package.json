@@ -1,7 +1,7 @@
 {
 	"name": "@yonder/miniprogram",
 	"private": true,
-	"version": "0.3.26111505",
+	"version": "0.3.26120605",
 	"type": "module",
 	"scripts": {
 		"dev": "taro build --type weapp --watch",
