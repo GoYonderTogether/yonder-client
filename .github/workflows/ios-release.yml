@@ -64,7 +64,8 @@ concurrency:
 jobs:
   testflight:
     name: iOS TestFlight upload
-    runs-on: macos-latest
+    # App Store Connect requires iOS 27 SDK (Xcode 27+) starting April 2027 (ITMS-90725).
+    runs-on: xcode-27
     timeout-minutes: 90
     env:
       BUNDLE_ID: ${{ inputs.ios_app == 'next' && 'net.yonderbot.ios' || 'net.yonderbot.app' }}
