@@ -1,6 +1,7 @@
 import { CACHE_STORAGE_KEY, useData, useDataQueryClient, useHealth, useSessionStore } from "@yonder/ui-data";
 import { useEffect, useState } from "react";
 import { BUILD_VERSION } from "../../lib/config.ts";
+import { createDevSession } from "../dev-auto-login.tsx";
 import { accessTokenExpiry } from "./token-expiry.ts";
 
 const actions = "dev-panel-actions";
@@ -24,13 +25,32 @@ export function DiagnosticsSections() {
 
 function SessionSection({ now, refresh }: { now: number; refresh: () => void }) {
 	const status = useSessionStore((state) => state.status);
-	const { api, client, signOutLocal, expireAccessTokenForDev } = useData();
+	const { api, client, realtime, startSession, signOutLocal, expireAccessTokenForDev } = useData();
 	const [pending, setPending] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const expiresAt = accessTokenExpiry(client.accessToken);
 	const seconds = expiresAt === null ? null : Math.max(0, Math.ceil((expiresAt - now) / 1_000));
 	const expiry =
-		seconds === null ? "No access token" : seconds === 0 ? "Expired" : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+		seconds === null ? "无访问令牌" : seconds === 0 ? "已过期" : `${Math.floor(seconds / 60)}分 ${seconds % 60}秒`;
+
+	async function signInTestAccount() {
+		setPending(true);
+		setError(null);
+		try {
+			const session = await createDevSession(client.baseUrl);
+			if (!session) {
+				setError("当前后端未开启本地测试免登接口（/v1/dev/*）");
+				return;
+			}
+			await startSession(session);
+			realtime.connect();
+			refresh();
+		} catch (cause) {
+			setError(cause instanceof Error ? cause.message : "测试账号免密登录失败");
+		} finally {
+			setPending(false);
+		}
+	}
 
 	async function signOut(allDevices: boolean) {
 		setPending(true);
@@ -39,22 +59,25 @@ function SessionSection({ now, refresh }: { now: number; refresh: () => void }) 
 			await api.signOut(allDevices ? { allDevices: true } : {});
 			await signOutLocal();
 		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : "Sign out failed");
+			setError(cause instanceof Error ? cause.message : "退出登录失败");
 		} finally {
 			setPending(false);
 		}
 	}
 
 	return (
-		<details>
-			<summary>Session</summary>
+		<details open>
+			<summary>会话与免密测试账号</summary>
 			<dl className={rows}>
-				<dt>Status</dt>
-				<dd>{status}</dd>
-				<dt>Access expires</dt>
+				<dt>当前状态</dt>
+				<dd>{status === "signed-in" ? "已登录" : status === "signed-out" ? "未登录" : status}</dd>
+				<dt>令牌剩余</dt>
 				<dd>{expiry}</dd>
 			</dl>
 			<div className={actions}>
+				<button type="button" disabled={pending} onClick={() => void signInTestAccount()}>
+					免密登录测试账号
+				</button>
 				<button
 					type="button"
 					disabled={!client.accessToken || !expireAccessTokenForDev}
@@ -63,13 +86,13 @@ function SessionSection({ now, refresh }: { now: number; refresh: () => void }) 
 						refresh();
 					}}
 				>
-					Expire access token
+					使访问令牌过期
 				</button>
 				<button type="button" disabled={status !== "signed-in" || pending} onClick={() => void signOut(false)}>
-					Sign out
+					退出登录
 				</button>
 				<button type="button" disabled={status !== "signed-in" || pending} onClick={() => void signOut(true)}>
-					Sign out all devices
+					退出所有设备
 				</button>
 			</div>
 			{error ? <p role="alert">{error}</p> : null}
@@ -96,9 +119,9 @@ function RealtimeSection({ refresh }: { refresh: () => void }) {
 		session === "signed-in" && !!client.accessToken && (realtime.status === "idle" || realtime.status === "stopped");
 	return (
 		<details>
-			<summary>Realtime</summary>
+			<summary>实时连接</summary>
 			<p>
-				State: <strong>{realtime.status}</strong>
+				状态：<strong>{realtime.status}</strong>
 			</p>
 			<div className={actions}>
 				<button
@@ -109,7 +132,7 @@ function RealtimeSection({ refresh }: { refresh: () => void }) {
 						refresh();
 					}}
 				>
-					Disconnect
+					断开连接
 				</button>
 				<button
 					type="button"
@@ -119,11 +142,11 @@ function RealtimeSection({ refresh }: { refresh: () => void }) {
 						refresh();
 					}}
 				>
-					Reconnect
+					重新连接
 				</button>
 			</div>
 			{events.length === 0 ? (
-				<p>No events received</p>
+				<p>暂无实时事件</p>
 			) : (
 				<ul>
 					{events.map((event) => (
@@ -160,17 +183,17 @@ function CacheSection() {
 	const queries = queryClient.getQueryCache().getAll();
 	return (
 		<details>
-			<summary>Cache</summary>
+			<summary>数据缓存</summary>
 			<div className={actions}>
 				<button type="button" onClick={() => void queryClient.invalidateQueries()}>
-					Invalidate all
+					全部失效重拉
 				</button>
 				<button type="button" onClick={() => storage.remove(CACHE_STORAGE_KEY)}>
-					Clear persisted cache
+					清空本地持久化缓存
 				</button>
 			</div>
 			{queries.length === 0 ? (
-				<p>No queries</p>
+				<p>暂无查询缓存</p>
 			) : (
 				<ul>
 					{queries.map((query, index) => (
@@ -183,13 +206,13 @@ function CacheSection() {
 							</div>
 							<div className="dev-panel-query-meta">
 								<span>
-									Updated: {query.state.dataUpdatedAt ? new Date(query.state.dataUpdatedAt).toLocaleString() : "—"}
+									更新时间：{query.state.dataUpdatedAt ? new Date(query.state.dataUpdatedAt).toLocaleString() : "—"}
 								</span>
 								<button
 									type="button"
 									onClick={() => void queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true })}
 								>
-									Invalidate
+									刷新
 								</button>
 							</div>
 						</li>
@@ -205,15 +228,15 @@ function BuildSection() {
 	const health = useHealth();
 	return (
 		<details>
-			<summary>Build</summary>
+			<summary>构建信息</summary>
 			<dl className={rows}>
-				<dt>App version</dt>
+				<dt>客户端版本</dt>
 				<dd>{BUILD_VERSION}</dd>
-				<dt>Server version</dt>
+				<dt>服务端版本</dt>
 				<dd>{health.data?.version ?? "—"}</dd>
-				<dt>Mode</dt>
+				<dt>运行模式</dt>
 				<dd>{import.meta.env.MODE}</dd>
-				<dt>API base</dt>
+				<dt>接口地址</dt>
 				<dd>
 					<code>{client.baseUrl || globalThis.location.origin}</code>
 				</dd>

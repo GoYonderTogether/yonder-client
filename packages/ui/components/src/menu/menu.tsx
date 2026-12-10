@@ -9,7 +9,7 @@ import { cn } from "../cn.ts";
 const MENU_BORDER = "border border-[var(--color-border-subtle)]";
 const MENU_FRAME = "rounded-[var(--radius-control)] p-[var(--spacing-1)]";
 const PANEL_FRAME = "rounded-[var(--radius-panel)] p-[var(--spacing-3)]";
-export const MENU_SURFACE = cn(MENU_BORDER, MENU_FRAME, "material material-thick");
+export const MENU_SURFACE = cn(MENU_BORDER, MENU_FRAME, "glass-sheet");
 
 /** One row inside the surface: body text, 12/8 padding, the small control radius. */
 export const MENU_ITEM =
@@ -55,7 +55,7 @@ export function MenuSurface({
 				align === "start" ? "start-0" : "end-0",
 				MENU_BORDER,
 				frame === "panel" ? PANEL_FRAME : MENU_FRAME,
-				surface === "solid" ? "bg-[var(--color-bg-base)] shadow-[var(--shadow-md)]" : "material material-thick",
+				surface === "solid" ? "bg-[var(--color-bg-base)] shadow-[var(--shadow-md)]" : "glass-sheet",
 				className,
 			)}
 		>

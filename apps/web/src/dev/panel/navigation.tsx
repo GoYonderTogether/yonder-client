@@ -15,8 +15,8 @@ const paths = ROUTES.flatMap(({ path }) => {
 export function Navigation({ onNavigate }: { onNavigate: () => void }) {
 	return (
 		<details>
-			<summary>Go to</summary>
-			<nav aria-label="Developer routes" className="dev-panel-routes">
+			<summary>路由跳转</summary>
+			<nav aria-label="开发者路由" className="dev-panel-routes">
 				{paths.map((path) => (
 					<Link key={path} to={path} onClick={onNavigate}>
 						{path}

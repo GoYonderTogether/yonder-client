@@ -44,10 +44,13 @@ fn main() {
         println!("cargo:rerun-if-changed=../apple/PlaceReminder.mm");
         println!("cargo:rerun-if-changed=../apple/ChatPhotoFit.h");
         println!("cargo:rerun-if-changed=../apple/ChatMicrophone.mm");
+        println!("cargo:rerun-if-changed=../apple/IosKeychain.mm");
+        println!("cargo:rerun-if-changed=../apple/LiquidGlassIOS.mm");
         println!("cargo:rustc-link-lib=framework=AVFoundation");
         println!("cargo:rustc-link-lib=framework=PhotosUI");
         println!("cargo:rustc-link-lib=framework=CoreLocation");
         println!("cargo:rustc-link-lib=framework=ImageIO");
+        println!("cargo:rustc-link-lib=framework=Security");
         println!("cargo:rustc-link-lib=framework=UniformTypeIdentifiers");
         cc::Build::new()
             .cpp(true)
@@ -58,6 +61,8 @@ fn main() {
             .file("../apple/ChatAttachmentPicker.mm")
             .file("../apple/PlaceReminder.mm")
             .file("../apple/ChatMicrophone.mm")
+            .file("../apple/IosKeychain.mm")
+            .file("../apple/LiquidGlassIOS.mm")
             .compile("yonder_iphone_ui");
     }
     if matches!(
@@ -188,6 +193,18 @@ fn main() {
                         "registerListener",
                         "removeListener",
                     ])
+                    .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
+            )
+            .plugin(
+                "yonder-ios-keychain",
+                tauri_build::InlinedPlugin::new()
+                    .commands(&["get_refresh_token", "set_refresh_token"])
+                    .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
+            )
+            .plugin(
+                "yonder-ios-glass",
+                tauri_build::InlinedPlugin::new()
+                    .commands(&["sync_tab_bar"])
                     .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
             ),
     )

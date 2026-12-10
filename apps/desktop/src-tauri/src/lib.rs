@@ -198,6 +198,10 @@ mod selected_note;
 mod android_update;
 
 #[cfg(target_os = "ios")]
+mod ios_keychain;
+#[cfg(target_os = "ios")]
+mod ios_liquid_glass;
+#[cfg(target_os = "ios")]
 mod keyboard_ios;
 
 /// Bring up the shell window. The window is declared in `tauri.conf.json` and loads the bundled
@@ -224,6 +228,8 @@ pub fn run() {
     #[cfg(target_os = "ios")]
     let builder = builder
         .plugin(ios_chat_attachments::init())
+        .plugin(ios_keychain::init())
+        .plugin(ios_liquid_glass::init())
         .invoke_handler(tauri::generate_handler![
             ios_chat_microphone::prepare_chat_microphone
         ]);
@@ -405,7 +411,10 @@ pub fn run() {
                 .ok_or("tauri.conf.json declares no window labelled \"main\"")?;
             window.show()?;
             #[cfg(target_os = "ios")]
-            keyboard_ios::follow(&window);
+            {
+                keyboard_ios::follow(&window);
+                ios_liquid_glass::attach(&window);
+            }
             #[cfg(desktop)]
             desktop_tray::setup(app.handle());
             // Terminal jobs are device state: read the records back, re-adopt a process that still

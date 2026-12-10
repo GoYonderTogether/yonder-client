@@ -262,11 +262,7 @@ function AppShellBody(props: AppShellProps) {
 										<div
 											className={cn(
 												"mx-auto w-full",
-												readingChat
-													? "max-w-[var(--width-reading)]"
-													: wide && desktop
-														? "max-w-[840px]"
-														: "max-w-[760px]",
+												readingChat ? "max-w-[var(--width-reading)]" : "max-w-[var(--width-wide)]",
 											)}
 										>
 											{composer}

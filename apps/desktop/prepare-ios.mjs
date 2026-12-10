@@ -129,8 +129,10 @@ function applyAppleFrameworks() {
 
 function applyNotifications() {
 	const development = process.env.IOS_SIGNING_STYLE === "development";
+	const customBundleId = Boolean(process.env.IOS_BUNDLE_ID?.trim());
 	// Keep the existing release profile usable until it is renewed with the Push capability.
-	const push = process.env.YONDER_IOS_PUSH ?? (development ? "1" : "0");
+	// Side-by-side preview bundle IDs omit Push by default so automatic signing succeeds without extra portal setup.
+	const push = process.env.YONDER_IOS_PUSH ?? (development && !customBundleId ? "1" : "0");
 	if (push === "1") {
 		execFileSync("/usr/bin/plutil", [
 			"-replace",
@@ -162,11 +164,39 @@ function applyNotifications() {
 	}
 }
 
+function applySharedKeychainAndIdentity() {
+	const development = process.env.IOS_SIGNING_STYLE === "development";
+	const sharedGroup = `${team}.net.yonderbot.shared`;
+	if (development) {
+		execFileSync("/usr/bin/plutil", [
+			"-replace",
+			"keychain-access-groups",
+			"-json",
+			JSON.stringify(["$(AppIdentifierPrefix)net.yonderbot.shared", "$(AppIdentifierPrefix)$(CFBundleIdentifier)"]),
+			entitlements,
+		]);
+		execFileSync("/usr/bin/plutil", ["-replace", "YonderSharedKeychainGroup", "-string", sharedGroup, infoPlist]);
+	}
+	const bundleId = process.env.IOS_BUNDLE_ID?.trim() || (development ? "net.yonderbot.app" : "");
+	if (bundleId) {
+		const project = readFileSync(projectFile, "utf8");
+		const updated = project.replace(/PRODUCT_BUNDLE_IDENTIFIER = [^;]+;/g, `PRODUCT_BUNDLE_IDENTIFIER = ${bundleId};`);
+		if (updated !== project) writeFileSync(projectFile, updated);
+		console.log(`prepare-ios: bundle id -> ${bundleId}`);
+	}
+	const appName = process.env.IOS_APP_NAME?.trim() || (development ? "Yonder" : "");
+	if (appName) {
+		execFileSync("/usr/bin/plutil", ["-replace", "CFBundleDisplayName", "-string", appName, infoPlist]);
+		console.log(`prepare-ios: display name -> ${appName}`);
+	}
+}
+
 applyIcons();
 applySigning();
 applyExportCompliance();
 applyAppleFrameworks();
 applyNotifications();
+applySharedKeychainAndIdentity();
 // Tao's scene delegate keeps UIKit and WKWebView safe areas current after rotation.
 execFileSync("/usr/bin/plutil", [
 	"-replace",

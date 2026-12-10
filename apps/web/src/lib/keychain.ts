@@ -21,8 +21,14 @@ export interface KeychainStorage {
 	ready: Promise<void>;
 }
 
+/** True in local dev or internal test-autologin builds (never in production or unit tests). */
+function isDevNoKeychainBuild(): boolean {
+	return !import.meta.env.VITEST && (import.meta.env.DEV || import.meta.env.VITE_YONDER_DEV_AUTOLOGIN === "1");
+}
+
 export async function createKeychainStorage(): Promise<KeychainStorage> {
-	if (isMobileShell()) return sandboxStorage();
+	if (isIosMobileShell()) return createIosSharedKeychainStorage();
+	if (isMobileShell() || isDevNoKeychainBuild()) return sandboxStorage();
 	const { invoke } = await import("@tauri-apps/api/core");
 	let token: string | null = null;
 	let pending = Promise.resolve();
@@ -56,6 +62,62 @@ export async function createKeychainStorage(): Promise<KeychainStorage> {
 /** True when the page is running inside a Tauri webview. */
 export function isTauri(): boolean {
 	return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+/** True inside the iOS shell, where sibling preview builds can share one Keychain access group. */
+function isIosMobileShell(): boolean {
+	if (typeof navigator === "undefined") return false;
+	return (
+		/iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+		(/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+	);
+}
+
+/**
+ * Reads/writes the refresh token via the iOS shared Keychain plugin so multiple side-by-side
+ * preview builds share a single login. Falls back to (and migrates from) localStorage seamlessly.
+ */
+async function createIosSharedKeychainStorage(): Promise<KeychainStorage> {
+	const key = `${SERVICE}.${ACCOUNT}`;
+	const { invoke } = await import("@tauri-apps/api/core");
+	let token: string | null = null;
+	let pending = Promise.resolve();
+
+	const ready = Promise.resolve()
+		.then(() => invoke<string | null>("plugin:yonder-ios-keychain|get_refresh_token"))
+		.then((shared) => {
+			if (shared) {
+				token = shared;
+				localStorage.setItem(key, shared);
+				return;
+			}
+			const local = localStorage.getItem(key);
+			if (local) {
+				token = local;
+				void Promise.resolve()
+					.then(() => invoke("plugin:yonder-ios-keychain|set_refresh_token", { value: local }))
+					.catch(() => undefined);
+			}
+		})
+		.catch(() => {
+			token = localStorage.getItem(key);
+		});
+
+	return {
+		ready,
+		get: () => token ?? localStorage.getItem(key),
+		set(value) {
+			token = value;
+			if (value === null) localStorage.removeItem(key);
+			else localStorage.setItem(key, value);
+			pending = pending
+				.then(async () => {
+					await invoke("plugin:yonder-ios-keychain|set_refresh_token", { value });
+				})
+				.catch(() => undefined);
+			return pending;
+		},
+	};
 }
 
 /** True inside the iOS or Android shell, where desktop credentials are not available. */

@@ -92,9 +92,49 @@ html[data-native-mobile="true"] [data-floating-frame-header]::before {
 }
 
 :is([data-floating-frame-leading], [data-floating-frame-trailing]) > button:not([data-account-avatar]) {
-	border: 1px solid var(--color-border);
+	border: 0;
 	border-radius: var(--radius-full);
-	background-color: color-mix(in srgb, var(--color-bg-base) 72%, transparent);
+	background-color: var(--glass-fill-control);
+	background-image: var(--glass-sheen);
+	-webkit-backdrop-filter: blur(var(--glass-blur-sm)) saturate(var(--glass-saturate));
+	backdrop-filter: blur(var(--glass-blur-sm)) saturate(var(--glass-saturate));
+	box-shadow:
+		inset 0 1px 0 var(--glass-specular-top),
+		inset 0 0 0 0.5px var(--glass-rim),
+		0 0 0 0.5px var(--glass-rim-outer),
+		var(--glass-shadow-control);
+}
+
+/* Unified mobile composer pill: identical Liquid Glass surface resting above tabs or expanded with keyboard. */
+[data-mobile-composer-slot] .composer-box {
+	background-color: var(--glass-fill-control);
+	background-image: var(--glass-sheen);
+	-webkit-backdrop-filter: blur(var(--glass-blur-md)) saturate(var(--glass-saturate));
+	backdrop-filter: blur(var(--glass-blur-md)) saturate(var(--glass-saturate));
+	box-shadow:
+		inset 0 1px 0 var(--glass-specular-top),
+		inset 0 0 0 0.5px var(--glass-rim),
+		0 0 0 0.5px var(--glass-rim-outer),
+		var(--glass-shadow-control);
+}
+
+/* Soft bottom vignette behind the floating Liquid Glass dock so scrolling content fades cleanly. */
+[data-layout-mode="mobile"] [data-mobile-dock-floating="true"] {
+	position: absolute;
+	inset: auto 0 0;
+}
+
+[data-layout-mode="mobile"] [data-mobile-root-surface] {
+	--native-dock-height: var(--native-root-dock-height, var(--safe-area-bottom, 0px));
+}
+
+[data-mobile-dock-floating="true"]::before {
+	position: absolute;
+	inset: calc(-1 * var(--spacing-4)) 0 0;
+	z-index: -1;
+	background: linear-gradient(to top, color-mix(in srgb, var(--color-bg-base) 76%, transparent) 24%, transparent);
+	pointer-events: none;
+	content: "";
 }
 
 [data-floating-frame-header] + [data-frame-scroll] {
@@ -141,6 +181,13 @@ html[data-native-mobile="true"] [data-frame-scroll] {
 	);
 	scroll-padding-top: var(--frame-header-height);
 	scroll-padding-bottom: calc(var(--native-dock-height, var(--safe-area-bottom)) + var(--floating-status-height, 0px));
+}
+
+:where(html:not([data-native-mobile="true"]))
+	[data-layout-mode="mobile"]:has([data-mobile-dock-floating="true"])
+	[data-frame-scroll] {
+	padding-bottom: calc(var(--native-dock-height, 0px) + var(--spacing-4) + var(--floating-status-height, 0px));
+	scroll-padding-bottom: calc(var(--native-dock-height, 0px) + var(--floating-status-height, 0px));
 }
 
 html[data-native-mobile="true"] :is([data-mobile-dock], [data-native-composer]) {
@@ -321,6 +368,7 @@ html[data-native-mobile="true"] [data-surface="chrome"] > [data-shell-frame] > [
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+	[data-mobile-composer-slot] .composer-box,
 	[data-floating-frame-header]::before,
 	:is([data-floating-frame-leading], [data-floating-frame-trailing]) > button:not([data-account-avatar]),
 	html[data-native-mobile="true"] [data-native-composer],
@@ -335,5 +383,7 @@ html[data-native-mobile="true"] [data-surface="chrome"] > [data-shell-frame] > [
 		-webkit-backdrop-filter: none;
 		backdrop-filter: none;
 		background: var(--color-bg-base);
+		background-image: none;
+		box-shadow: inset 0 0 0 1px var(--color-border-default);
 	}
 }

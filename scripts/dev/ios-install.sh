@@ -42,6 +42,9 @@ do_build=1
 do_launch=0
 configuration="debug"
 version_override=""
+bundle_id_override=""
+app_name_override=""
+glass_variant=""
 
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -50,9 +53,14 @@ while [ $# -gt 0 ]; do
 	--launch) do_launch=1; shift ;;
 	--release) configuration="release"; shift ;;
 	--version) version_override="${2:?--version 需要一个值}"; shift 2 ;;
+	--bundle-id) bundle_id_override="${2:?--bundle-id 需要一个值}"; shift 2 ;;
+	--app-name) app_name_override="${2:?--app-name 需要一个值}"; shift 2 ;;
+	--variant) glass_variant="${2:?--variant 需要一个值}"; shift 2 ;;
 	*) echo "未知参数：$1" >&2; exit 2 ;;
 	esac
 done
+
+[ -n "$bundle_id_override" ] && LAUNCH_BUNDLE="$bundle_id_override"
 
 die() { echo "错误：$*" >&2; exit 1; }
 
@@ -133,11 +141,11 @@ cmd_build() {
 	[ -n "$build_number" ] || die "版本号无法取出构建号：$version"
 	command -v node >/dev/null || die "缺少 node"
 	[ -d "$DESKTOP/node_modules" ] || (cd "$DESKTOP" && npm install)
-	[ -f "$ROOT/apps/web/dist/index.html" ] || (cd "$ROOT" && npm run build)
+	(cd "$ROOT" && VITE_YONDER_GLASS_VARIANT="${glass_variant}" npm run build)
 
-	echo "==> 准备 iOS 工程（$version / $build_number）"
+	echo "==> 准备 iOS 工程（${version} / ${build_number} / ${LAUNCH_BUNDLE}）"
 	(cd "$DESKTOP" && npx --no-install tauri ios init --ci)
-	(cd "$DESKTOP" && IOS_SIGNING_STYLE=development node prepare-ios.mjs)
+	(cd "$DESKTOP" && IOS_SIGNING_STYLE=development IOS_BUNDLE_ID="${bundle_id_override}" IOS_APP_NAME="${app_name_override}" node prepare-ios.mjs)
 
 	# Homebrew 的 cargo 没有 iOS std；只在这次命令里借用 rustup 的工具链。
 	local toolchain_bin="$HOME/.rustup/toolchains/${RUST_TOOLCHAIN}-aarch64-apple-darwin/bin"
@@ -146,8 +154,9 @@ cmd_build() {
 	rustup target list --installed 2>/dev/null | grep -qx aarch64-apple-ios ||
 		rustup target add aarch64-apple-ios >/dev/null 2>&1 || true
 
-	echo "==> 编译（$configuration）"
-	local args=(ios build --target aarch64 --config "{\"version\":\"$version\",\"bundle\":{\"iOS\":{\"bundleVersion\":\"$build_number\"}}}")
+	echo "==> 编译（${configuration}）"
+	local cfg_json="{\"version\":\"$version\",\"identifier\":\"$LAUNCH_BUNDLE\",\"bundle\":{\"iOS\":{\"bundleVersion\":\"$build_number\"}}}"
+	local args=(ios build --target aarch64 --config "$cfg_json")
 	[ "$configuration" = debug ] && args+=(--debug)
 	(cd "$DESKTOP" && npx --no-install tauri "${args[@]}" --export-method debugging)
 
@@ -155,7 +164,7 @@ cmd_build() {
 	local out="$BUILD_DIR/last.ipa"
 	cp "$IPA" "$out"
 	echo "==> 完成：$out"
-	echo "    版本 $version（build $build_number）· $(stat -f '%z' "$out") bytes"
+	echo "    版本 ${version}（build ${build_number}）· $(stat -f '%z' "$out") bytes"
 }
 
 cmd_install() {

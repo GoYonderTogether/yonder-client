@@ -16,7 +16,15 @@
 
 /* The Bot switcher floats over the transcript. Its text must never share the bubble's background. */
 [data-bot-switcher] {
-	background-color: var(--color-bg-base);
+	background-color: var(--glass-fill-control);
+	background-image: var(--glass-sheen);
+	-webkit-backdrop-filter: blur(var(--glass-blur-sm)) saturate(var(--glass-saturate));
+	backdrop-filter: blur(var(--glass-blur-sm)) saturate(var(--glass-saturate));
+	box-shadow:
+		inset 0 1px 0 var(--glass-specular-top),
+		inset 0 0 0 0.5px var(--glass-rim),
+		0 0 0 0.5px var(--glass-rim-outer),
+		var(--glass-shadow-control);
 }
 
 [data-frame-leading]:has([data-bot-switcher]) {
@@ -54,7 +62,15 @@
 [data-chat-agent-title] [data-chat-agent-name] {
 	padding-block: calc(var(--spacing-1) / 2);
 	padding-inline: var(--spacing-2);
-	background: var(--color-bg-raised);
+	background-color: var(--glass-fill-control);
+	background-image: var(--glass-sheen);
+	-webkit-backdrop-filter: blur(var(--glass-blur-sm)) saturate(var(--glass-saturate));
+	backdrop-filter: blur(var(--glass-blur-sm)) saturate(var(--glass-saturate));
+	box-shadow:
+		inset 0 1px 0 var(--glass-specular-top),
+		inset 0 0 0 0.5px var(--glass-rim),
+		0 0 0 0.5px var(--glass-rim-outer),
+		var(--glass-shadow-control);
 }
 
 [data-floating-frame-header] [data-chat-agent-title] > [role="status"] {
@@ -75,9 +91,12 @@
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+	[data-bot-switcher],
+	[data-chat-agent-title] [data-chat-agent-name],
 	[data-floating-frame-header] [data-chat-agent-title] > [role="status"]::before {
 		-webkit-backdrop-filter: none;
 		backdrop-filter: none;
 		background: var(--color-bg-base);
+		background-image: none;
 	}
 }

@@ -96,10 +96,10 @@ export function Overlay({
 						side={sheet ? "bottom" : "right"}
 						className={cn(
 							"z-10",
-							sheet && !centered ? "material material-thick" : "bg-[var(--color-bg-surface)]",
+							sheet && !centered ? "glass-sheet" : "bg-[var(--color-bg-surface)]",
 							centered
 								? cn(
-										"m-auto !flex-none max-h-[var(--dialog-max-height)] overflow-hidden rounded-[var(--radius-panel)] shadow-[var(--shadow-lg)]",
+										"m-auto !flex-none max-h-[var(--dialog-max-height)] overflow-hidden rounded-[var(--radius-panel)] border border-[var(--color-border-subtle)] shadow-[var(--shadow-lg)]",
 										alert
 											? "w-[min(var(--dialog-width-alert),90vw)]"
 											: landscape

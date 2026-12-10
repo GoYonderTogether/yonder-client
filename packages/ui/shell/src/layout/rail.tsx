@@ -88,7 +88,7 @@ export function Rail({
 									"flex w-14 flex-col items-center gap-[var(--spacing-hair)] rounded-[var(--radius-control)] py-[var(--spacing-2)]",
 									"transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]",
 									selected
-										? "text-[var(--color-text-primary)]"
+										? "bg-[var(--color-bg-selected)] text-[var(--color-text-primary)]"
 										: "text-[var(--color-text-tertiary)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text-secondary)]",
 								)}
 							>

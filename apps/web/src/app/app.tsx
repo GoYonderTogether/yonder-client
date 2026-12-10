@@ -9,7 +9,7 @@ import {
 } from "@yonder/ui-data";
 import type { Locale } from "@yonder/ui-i18n";
 import { createI18n } from "@yonder/ui-i18n";
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { I18nextProvider } from "react-i18next";
 import { androidResourcesSupported } from "../lib/android-resources.ts";
 import { AndroidResourcesRuntime } from "../lib/android-resources-runtime.tsx";
@@ -49,6 +49,11 @@ import { NativePushRegistration } from "./native-push-registration.tsx";
 import { AppRouter } from "./router.tsx";
 import { WebPushRegistration } from "./web-push-registration.tsx";
 
+const devAutoLoginEnabled = import.meta.env.DEV || import.meta.env.VITE_YONDER_DEV_AUTOLOGIN === "1";
+const DevAutoLogin = devAutoLoginEnabled
+	? lazy(() => import("../dev/dev-auto-login.tsx").then((m) => ({ default: m.DevAutoLogin })))
+	: null;
+
 /**
  * Assembly only: providers, then the router. This file may import every layer; nothing else in the
  * app does more than pick a page.
@@ -75,9 +80,10 @@ export function App() {
 
 	if (needsShellBoot && !shell) return <BootSplash />;
 
+	const resolvedApiBase = apiBaseUrl({ shell: isTauri(), dev: import.meta.env.DEV });
 	return (
 		<DataProvider
-			baseUrl={apiBaseUrl({ shell: isTauri(), dev: import.meta.env.DEV })}
+			baseUrl={resolvedApiBase}
 			appVersion={BUILD_VERSION}
 			clientKind={isTauri() ? "shell" : "web"}
 			// iOS copies the browser's cookies into a new Home Screen app. Sign in there to get its own session.
@@ -86,6 +92,11 @@ export function App() {
 			{...(isContactWindow() ? { refreshAccessToken: requestMainAccessToken } : {})}
 			{...(contactStorage ? { storage: contactStorage } : { onSessionChange: changeSession })}
 		>
+			{DevAutoLogin ? (
+				<Suspense fallback={null}>
+					<DevAutoLogin baseUrl={resolvedApiBase} />
+				</Suspense>
+			) : null}
 			<SystemDeviceName value={shell?.name ?? null}>
 				<Localised />
 			</SystemDeviceName>

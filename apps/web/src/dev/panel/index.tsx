@@ -58,7 +58,7 @@ export default function DeveloperPanel() {
 			<button
 				type="button"
 				className={`dev-panel-trigger${onAuthPage ? " dev-panel-left" : ""}`}
-				aria-label={open ? "Close developer panel" : "Open developer panel"}
+				aria-label={open ? "关闭开发者面板" : "打开开发者面板"}
 				aria-expanded={open}
 				aria-controls="developer-panel"
 				onClick={() => setOpen((current) => !current)}
@@ -69,12 +69,12 @@ export default function DeveloperPanel() {
 				id="developer-panel"
 				data-dev-panel="YONDER_DEV_PANEL_MARKER"
 				className={`dev-panel${onAuthPage ? " dev-panel-left" : ""}`}
-				aria-label="Developer panel"
+				aria-label="开发者面板"
 				hidden={!open}
 			>
 				<header>
-					<h2>Developer panel</h2>
-					<button ref={closeButton} type="button" aria-label="Close developer panel" onClick={() => setOpen(false)}>
+					<h2>开发者面板</h2>
+					<button ref={closeButton} type="button" aria-label="关闭开发者面板" onClick={() => setOpen(false)}>
 						<X size={18} aria-hidden="true" />
 					</button>
 				</header>

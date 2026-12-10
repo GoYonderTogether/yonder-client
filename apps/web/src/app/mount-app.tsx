@@ -11,6 +11,13 @@ import { TrayPanel } from "./tray/panel.tsx";
 import "../index.css";
 
 export function mountApp(root: HTMLElement) {
+	if (
+		(import.meta.env.DEV || import.meta.env.VITE_YONDER_DEV_AUTOLOGIN === "1") &&
+		typeof localStorage !== "undefined" &&
+		!localStorage.getItem("yonder.locale")
+	) {
+		localStorage.setItem("yonder.locale", "zh-CN");
+	}
 	initializeNativeMobile();
 	preventUnhandledDropNavigation();
 	setShellHaptics(haptic);

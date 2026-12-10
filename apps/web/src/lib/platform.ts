@@ -44,6 +44,7 @@ export function isMacDesktopShell(): boolean {
 }
 
 export type PlatformKind = "ios" | "android" | "desktop";
+export type GlassVariant = "web" | "native-tabbar" | "native-regular" | "native-clear";
 
 export function currentPlatform(): PlatformKind {
 	if (typeof navigator === "undefined") return "desktop";
@@ -52,10 +53,40 @@ export function currentPlatform(): PlatformKind {
 	return "desktop";
 }
 
-/** Sets `data-platform` on all hosts and applies native safe-area geometry on mobile shells. */
+function currentEngine(): "chromium" | "webkit" {
+	if (typeof navigator === "undefined") return "webkit";
+	const ua = navigator.userAgent;
+	return /Chrome|Chromium|Edg|Android/i.test(ua) && !/CriOS/i.test(ua) ? "chromium" : "webkit";
+}
+
+export function currentGlassVariant(): GlassVariant {
+	const raw = import.meta.env.VITE_YONDER_GLASS_VARIANT;
+	if (raw === "native-tabbar" || raw === "native-regular" || raw === "native-clear" || raw === "web") return raw;
+	return "web";
+}
+
+/** Sets `data-platform`, `data-engine`, `data-glass-variant`, native glass bridge, and safe-area geometry. */
 export function initializeNativeMobile() {
 	const root = document.documentElement;
-	root.dataset.platform = currentPlatform();
+	const platform = currentPlatform();
+	const variant = currentGlassVariant();
+	root.dataset.platform = platform;
+	root.dataset.engine = currentEngine();
+	root.dataset.glassVariant = variant;
+
+	if (isTauri() && platform === "ios" && variant.startsWith("native-")) {
+		const win = window as unknown as {
+			__YONDER_NATIVE_GLASS_MODE__?: string;
+			__YONDER_SYNC_NATIVE_TAB_BAR__?: (payload: unknown) => void;
+		};
+		win.__YONDER_NATIVE_GLASS_MODE__ = variant;
+		win.__YONDER_SYNC_NATIVE_TAB_BAR__ = (payload: unknown) => {
+			void import("@tauri-apps/api/core")
+				.then(({ invoke }) => invoke("plugin:yonder-ios-glass|sync_tab_bar", { payload }))
+				.catch(() => undefined);
+		};
+	}
+
 	if (!isTauri() || isDesktopExperience()) return;
 	root.dataset.nativeMobile = "true";
 	const bridge = (window as unknown as { YonderInsets?: { getInsets(): string } }).YonderInsets;

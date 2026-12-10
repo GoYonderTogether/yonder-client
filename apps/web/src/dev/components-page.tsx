@@ -25,7 +25,7 @@ export default function ComponentsPage() {
 			<header className="mx-auto mb-[var(--spacing-6)] flex max-w-[1400px] flex-wrap items-center gap-[var(--spacing-4)]">
 				<h1 className="mr-auto text-h1 font-semibold">{t("dev.title")}</h1>
 				<Button variant="link" onClick={() => window.dispatchEvent(new Event("yonder:open-dev-panel"))}>
-					Developer panel
+					开发者面板
 				</Button>
 				<Segmented
 					aria-label={t("dev.theme")}

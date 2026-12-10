@@ -6,7 +6,8 @@ import { TopBar } from "./top-bar.tsx";
 import { useChromeSize } from "./use-chrome-size.ts";
 
 export const workspaceCardInset = "p-[var(--spacing-2)]";
-export const workspaceCardSurface = "overflow-hidden rounded-[var(--radius-card)] bg-[var(--color-bg-base)]";
+export const workspaceCardSurface =
+	"overflow-hidden rounded-[var(--radius-card)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-base)] shadow-[var(--shadow-xs)]";
 
 /** Shared list and detail wrappers. The shell supplies the leading navigation control. */
 export function ListFrame({
