@@ -1,9 +1,9 @@
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { MeetingPhoto } from "../lib/meeting-photos.ts";
-import { ImagePreview } from "../preview/image-preview.tsx";
-import "../preview/preview.css";
+import type { MeetingPhoto } from "../../lib/meeting-photos.ts";
+import { ImagePreview } from "../../preview/image-preview.tsx";
+import "../../preview/preview.css";
 import "./meeting-camera.css";
 
 export function MeetingPhotoGallery({

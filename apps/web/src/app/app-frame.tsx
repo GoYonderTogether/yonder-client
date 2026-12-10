@@ -7,6 +7,12 @@ import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } 
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { InviteRailButton, isMeSection } from "../features/me/index.ts";
+import {
+	MeetingPanelProvider,
+	useRecordingCover,
+	useRecordingInFrame,
+} from "../features/meetings/meeting-recording-host.tsx";
+import { eligibleMeetingTarget, openMeetingSource } from "../features/meetings/meeting-recording-surface.tsx";
 import { useLocalFilesAdapter } from "../lib/local-files.ts";
 import { isDesktopExperience, isMacDesktopShell } from "../lib/platform.ts";
 import { primaryConversation, selectedConversation } from "../pages/conversation-presentation.tsx";
@@ -30,8 +36,6 @@ import { type ComposerKind, FrameComposer } from "./frame-composer.tsx";
 import { FrameEffects } from "./frame-effects.tsx";
 import { frameMeStack } from "./frame-me-stack.tsx";
 import { frameScreens } from "./frame-screens/index.tsx";
-import { MeetingPanelProvider, useRecordingCover, useRecordingInFrame } from "./meeting-recording-host.tsx";
-import { eligibleMeetingTarget, openMeetingSource } from "./meeting-recording-surface.tsx";
 import { MessageNotifications, notificationDestination } from "./message-notifications.tsx";
 import { PhoneSidebarContent } from "./phone-sidebar-content.tsx";
 import { DetailDiscardDialog, useSideStack } from "./side-panel.tsx";

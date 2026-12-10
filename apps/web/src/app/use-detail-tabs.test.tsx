@@ -4,7 +4,7 @@ import { createMemoryStorage } from "@yonder/ui-data";
 import { useState } from "react";
 import { createMemoryRouter, RouterProvider, useLocation } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
-import { useRecordingSidePage } from "./meeting-recording-host.tsx";
+import { useRecordingSidePage } from "../features/meetings/meeting-recording-host.tsx";
 import { DetailDiscardDialog } from "./side-panel.tsx";
 import { useDetailTabs } from "./use-detail-tabs.ts";
 import { useModelDirtyGuard } from "./use-model-dirty-guard.tsx";

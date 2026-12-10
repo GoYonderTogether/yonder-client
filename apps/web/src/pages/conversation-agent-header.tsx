@@ -10,6 +10,7 @@ import { WebChatPopover } from "../app/web-chat-popover.tsx";
 import { BotName } from "../features/members/index.ts";
 import { MessageMenu, pauseReplyMenuItem } from "./message-menu.tsx";
 import { type MenuPoint, useLongPress } from "./use-long-press.ts";
+import "./conversation-agent-header.css";
 
 export function ConversationAgentHeader({
 	agent,

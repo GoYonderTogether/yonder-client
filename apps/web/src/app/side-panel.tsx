@@ -14,6 +14,7 @@ import { Activity, Bot, Mic, Sparkles, UserRound, Users } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
+import { MeetingPanelSlot, RECORDING_PAGE_KEY } from "../features/meetings/meeting-recording-host.tsx";
 import { GroupInfo } from "../features/members/index.ts";
 import { BotStatusPanel } from "../pages/bot-status/bot-status-panel.tsx";
 import { conversationTitle } from "../pages/conversation-presentation.tsx";
@@ -21,7 +22,6 @@ import { MemberCardView } from "../pages/member-card.tsx";
 import { AiPanel } from "./ai-panel.tsx";
 import { CHAT_BOT_PAGE_TITLE, type ChatBotPage, ChatBotSettings, ChatBotSettingsChild } from "./chat-bot-settings.tsx";
 import { ConversationNotificationSettings } from "./conversation-notification-settings.tsx";
-import { MeetingPanelSlot, RECORDING_PAGE_KEY } from "./meeting-recording-host.tsx";
 import { type DetailTabs, entryKey, type SideEntry } from "./use-detail-tabs.ts";
 
 function memberDetail(

@@ -4,7 +4,8 @@
 	"version": "0.3.26120605",
 	"type": "module",
 	"exports": {
-		".": "./src/index.ts"
+		".": "./src/index.ts",
+		"./chrome.css": "./src/layout/shell-chrome.css"
 	},
 	"dependencies": {
 		"@yonder/protocol": "0.3.26120605",

@@ -5,10 +5,10 @@ import type { MeetingLiveCurrent } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
-import type { MeetingRecorderController, MeetingRecording } from "../features/meetings/index.ts";
+import type { MeetingRecorderController, MeetingRecording } from "./index.ts";
 import { useMeetingRecordingSurface } from "./meeting-recording-surface.tsx";
 
-vi.mock("../lib/meeting-photos.ts", () => ({ listMeetingPhotos: async () => [], MEETING_PHOTO_LIMIT: 20 }));
+vi.mock("../../lib/meeting-photos.ts", () => ({ listMeetingPhotos: async () => [], MEETING_PHOTO_LIMIT: 20 }));
 const { liveScene } = vi.hoisted(() => ({ liveScene: { value: null as MeetingLiveCurrent | null } }));
 vi.mock("./meeting-live-scene.ts", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("./meeting-live-scene.ts")>();

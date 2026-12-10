@@ -1,15 +1,15 @@
 import { formatMeetingTime } from "@yonder/protocol";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import type { MeetingPhoto } from "../lib/meeting-photos.ts";
-import { useObjectUrl } from "../lib/use-object-url.ts";
 import {
 	type LiveTimelineItem,
 	liveRecordingRows,
 	liveRecordingTimeline,
 	type liveTranscriptEntries,
 	type RecordingRow,
-} from "./live-transcript.ts";
+} from "../../app/live-transcript.ts";
+import type { MeetingPhoto } from "../../lib/meeting-photos.ts";
+import { useObjectUrl } from "../../lib/use-object-url.ts";
 
 /**
  * The recording timeline. In the single-source case it is the plain transcript-plus-photos list it

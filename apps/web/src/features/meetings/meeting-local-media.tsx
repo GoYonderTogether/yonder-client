@@ -2,9 +2,9 @@ import { Menu } from "@yonder/ui-components";
 import { Camera, Ellipsis, Monitor, Video, VideoOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { MEETING_PHOTO_LIMIT, type MeetingPhoto } from "../lib/meeting-photos.ts";
+import { type SaveMeetingClip, useMeetingScreenCapture } from "../../app/use-meeting-screen-capture.ts";
+import { MEETING_PHOTO_LIMIT, type MeetingPhoto } from "../../lib/meeting-photos.ts";
 import { MeetingCamera } from "./meeting-camera.tsx";
-import { type SaveMeetingClip, useMeetingScreenCapture } from "./use-meeting-screen-capture.ts";
 import "./meeting-local-media.css";
 
 const toolbarButton = "meeting-recording-button meeting-recording-tool";

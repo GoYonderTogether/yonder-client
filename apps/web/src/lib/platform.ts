@@ -43,10 +43,20 @@ export function isMacDesktopShell(): boolean {
 	return /Macintosh|Mac OS X/i.test(navigator.userAgent) && !/iPhone|iPad/i.test(navigator.userAgent);
 }
 
-/** Native geometry is opt-in; a mobile browser keeps its existing layout. */
+export type PlatformKind = "ios" | "android" | "desktop";
+
+export function currentPlatform(): PlatformKind {
+	if (typeof navigator === "undefined") return "desktop";
+	if (isIosDevice()) return "ios";
+	if (/Android/i.test(navigator.userAgent)) return "android";
+	return "desktop";
+}
+
+/** Sets `data-platform` on all hosts and applies native safe-area geometry on mobile shells. */
 export function initializeNativeMobile() {
-	if (!isTauri() || isDesktopExperience()) return;
 	const root = document.documentElement;
+	root.dataset.platform = currentPlatform();
+	if (!isTauri() || isDesktopExperience()) return;
 	root.dataset.nativeMobile = "true";
 	const bridge = (window as unknown as { YonderInsets?: { getInsets(): string } }).YonderInsets;
 	if (!bridge) return;

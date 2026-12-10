@@ -8,7 +8,7 @@ import type {
 } from "@yonder/protocol";
 import { applyLiveItemAdded, type Endpoints, keys, useApi, useData, useDataQueryClient } from "@yonder/ui-data";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { type LiveTimelineItem, liveTranscriptEntries } from "./live-transcript.ts";
+import { type LiveTimelineItem, liveTranscriptEntries } from "../../app/live-transcript.ts";
 
 const REFRESH_MS = 2000;
 const SCENE_CHECK_MS = 60_000;

@@ -116,7 +116,7 @@ export function MobileDock({
 										)}
 									>
 										{/* A tab glyph turns from grey to its own colour; the Bot's avatar keeps its own colours,
-										    so it greys out when away and gains a ring when current (native-mobile.css). */}
+										    so it greys out when away and gains a ring when current (shell-chrome.css). */}
 										<span data-press-target className="relative inline-flex items-center justify-center">
 											{icon}
 											{unread ? (

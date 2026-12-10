@@ -1,9 +1,9 @@
 import { Camera, Pause, Play, SwitchCamera, X } from "lucide-react";
 import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { MeetingPhoto } from "../lib/meeting-photos.ts";
-import { isDesktopExperience } from "../lib/platform.ts";
-import { useObjectUrl } from "../lib/use-object-url.ts";
+import type { MeetingPhoto } from "../../lib/meeting-photos.ts";
+import { isDesktopExperience } from "../../lib/platform.ts";
+import { useObjectUrl } from "../../lib/use-object-url.ts";
 import { MeetingPhotoGallery } from "./meeting-photo-gallery.tsx";
 import "./meeting-camera.css";
 

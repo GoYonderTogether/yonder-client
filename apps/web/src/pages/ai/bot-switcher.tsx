@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { conversationPath } from "../../app/conversation-path.ts";
 import { useConversationGroups } from "../../app/use-conversation-groups.ts";
 import { UnreadBadge } from "../unread-badge.tsx";
+import "../conversation-agent-header.css";
 
 const VISITS = "visits";
 const MANAGE = "manage";

@@ -1,4 +1,9 @@
-/* Native insets come from the host. Bot chats also use floating chrome in the browser. */
+/*
+ * Shell chrome geometry, safe-area insets, translucent edge chrome, touch press feedback,
+ * and tab animations shared across desktop, mobile web, iOS, and Android hosts.
+ */
+
+/* --- Native mobile safe-area & viewport transitions --- */
 html[data-native-mobile="true"] {
 	--safe-area-top: var(--native-safe-area-inset-top, env(safe-area-inset-top));
 	--safe-area-right: var(--native-safe-area-inset-right, env(safe-area-inset-right));
@@ -14,6 +19,12 @@ html[data-native-mobile="true"] [data-shell-topbar] {
 	padding-top: var(--safe-area-top);
 }
 
+/* The app frame resizes in the keyboard's own animation, announced by the iOS host as it starts. */
+html[data-native-mobile="true"] [data-layout-mode="mobile"] {
+	transition: height var(--keyboard-duration, 0ms) var(--ease-keyboard);
+}
+
+/* --- Floating & translucent frame headers --- */
 html[data-native-mobile="true"] [data-frame-header],
 [data-floating-frame-header] {
 	position: absolute;
@@ -51,7 +62,6 @@ html[data-native-mobile="true"] :is([data-frame-header], [data-native-legal-head
 
 :is(html[data-native-mobile="true"] [data-floating-frame-header], [data-floating-frame-header])::before {
 	inset: 0 0 auto;
-	/* Fade history at the screen edge, without veiling the avatar or name. */
 	height: var(--floating-frame-top);
 	background: color-mix(in srgb, var(--color-bg-base) 65%, transparent);
 	-webkit-backdrop-filter: blur(var(--floating-frame-blur));
@@ -76,20 +86,6 @@ html[data-native-mobile="true"] [data-floating-frame-header]::before {
 	flex-shrink: 0;
 }
 
-[data-floating-frame-leading]:has([data-bot-switcher]) {
-	max-inline-size: calc(50% - var(--control-lg) - var(--spacing-3));
-}
-
-@container floating-chat-header (max-width: 920px) {
-	[data-floating-frame-leading]:has([data-bot-switcher]) {
-		max-inline-size: none;
-	}
-
-	[data-floating-frame-controls]:has([data-bot-switcher]) + [data-chat-agent-title] {
-		padding-block-start: calc(var(--control-md) + var(--spacing-1));
-	}
-}
-
 [data-floating-frame-header] button:not([data-chat-agent-identity]),
 [data-floating-frame-header] [data-chat-agent-identity] > span {
 	pointer-events: auto;
@@ -101,66 +97,6 @@ html[data-native-mobile="true"] [data-floating-frame-header]::before {
 	background-color: color-mix(in srgb, var(--color-bg-base) 72%, transparent);
 }
 
-/* The Bot switcher floats over the transcript. Its text must never share the bubble's background. */
-[data-bot-switcher] {
-	background-color: var(--color-bg-base);
-}
-
-[data-frame-leading]:has([data-bot-switcher]) {
-	container: bot-switcher-leading / inline-size;
-	min-inline-size: min(100%, calc(var(--control-md) + var(--hit-target) + var(--spacing-2)));
-	max-inline-size: 68%;
-}
-
-@container bot-switcher-leading (max-width: 160px) {
-	[data-bot-switcher] {
-		inline-size: var(--hit-target);
-		justify-content: center;
-		padding-inline: 0;
-	}
-
-	[data-bot-switcher] :is([data-bot-switcher-label], [data-bot-switcher-chevron], [data-bot-switcher-badge]) {
-		display: none;
-	}
-}
-
-[data-bot-switcher]:is(:hover, [aria-expanded="true"]) {
-	background-color: color-mix(in srgb, var(--color-bg-base), var(--color-text-primary) 6%);
-}
-
-[data-chat-agent-title] [data-chat-agent-avatar],
-[data-chat-agent-title] [data-chat-agent-name] {
-	border-radius: var(--radius-full);
-	box-shadow: var(--shadow-app-icon);
-}
-
-[data-chat-agent-title] [data-chat-agent-avatar] {
-	padding-inline: 0;
-}
-
-[data-chat-agent-title] [data-chat-agent-name] {
-	padding-block: calc(var(--spacing-1) / 2);
-	padding-inline: var(--spacing-2);
-	background: var(--color-bg-raised);
-}
-
-[data-floating-frame-header] [data-chat-agent-title] > [role="status"] {
-	position: relative;
-}
-
-[data-floating-frame-header] [data-chat-agent-title] > [role="status"]::before {
-	position: absolute;
-	inset: calc(-1 * var(--spacing-1));
-	z-index: -1;
-	border-radius: var(--radius-full);
-	background: color-mix(in srgb, var(--color-bg-base) 80%, transparent);
-	box-shadow: 0 0 var(--spacing-1) var(--spacing-1) color-mix(in srgb, var(--color-bg-base) 50%, transparent);
-	-webkit-backdrop-filter: blur(var(--floating-frame-blur));
-	backdrop-filter: blur(var(--floating-frame-blur));
-	pointer-events: none;
-	content: "";
-}
-
 [data-floating-frame-header] + [data-frame-scroll] {
 	padding-top: var(--frame-header-height, 0px);
 	scroll-padding-top: var(--frame-header-height, 0px);
@@ -170,8 +106,7 @@ html[data-native-mobile="true"] [data-floating-frame-header]::before {
 	padding-top: var(--spacing-2);
 }
 
-/* The desktop conversation scroller leaves room for the floating layer so the newest message stays
-   above it. The variable defaults to 0, so nothing moves when no layer is showing. */
+/* --- Conversation & mobile scrollbars / insets --- */
 [data-conversation-scroll] {
 	scroll-padding-bottom: var(--floating-status-height, 0px);
 }
@@ -180,7 +115,6 @@ html[data-native-mobile="true"] [data-floating-frame-header]::before {
 	padding-bottom: var(--floating-status-height, 0px);
 }
 
-/* A classic vertical scrollbar would add a one-sided gutter to phone conversations. */
 [data-layout-mode="mobile"] [data-conversation-scroll] {
 	scrollbar-width: none;
 }
@@ -245,10 +179,7 @@ html[data-native-mobile="true"]
 	scroll-padding-top: 0;
 }
 
-/*
- * 「我」 and the settings pages under it are forms, not feeds: nothing scrolls beneath their header,
- * so it is an ordinary opaque bar above the page and the first field is never veiled by a blur.
- */
+/* 「我」 and settings pages are forms, not feeds: keep an opaque header above the page. */
 html[data-native-mobile="true"] [data-me-layers] [data-frame-header] {
 	position: relative;
 	inset: auto;
@@ -264,7 +195,7 @@ html[data-native-mobile="true"] [data-me-layers] [data-frame-scroll] {
 	scroll-padding-top: 0;
 }
 
-/* Frost only the system inset on ordinary pages. The app bar and content never share a fade. */
+/* Frost only the system inset on ordinary pages; app bar and content stay crisp. */
 html[data-native-mobile="true"]
 	:is(
 		[data-frame-header]:not(:where([data-conversation-header], [data-floating-frame-header])),
@@ -306,14 +237,6 @@ html[data-native-mobile="true"] [data-native-composer] {
 	box-shadow: inset 0 0.5px 0 var(--material-edge);
 }
 
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-	html[data-native-mobile="true"] [data-native-composer] {
-		background: var(--color-bg-base);
-		-webkit-backdrop-filter: none;
-		backdrop-filter: none;
-	}
-}
-
 html[data-native-mobile="true"] [data-page-layer="detail"] {
 	padding-block: 0;
 }
@@ -338,11 +261,7 @@ html[data-native-mobile="true"] [data-surface="chrome"] > [data-shell-frame] > [
 	--page-chrome-bg: var(--color-bg-chrome);
 }
 
-/*
- * Touch answers at finger-down, the way system controls darken before release: no grey tap flash,
- * no double-tap zoom wait, and the tab icon dips while pressed.
- */
-/* Zero specificity: a control that sets its own touch-action (hold to talk) keeps it. */
+/* --- Touch press feedback & mobile tab bar animations --- */
 :where([data-layout-mode="mobile"] :is(button, a, [role="button"], label)) {
 	-webkit-tap-highlight-color: transparent;
 	touch-action: manipulation;
@@ -360,14 +279,10 @@ html[data-native-mobile="true"] [data-surface="chrome"] > [data-shell-frame] > [
 	color: var(--color-text-primary);
 }
 
-/* The selected tab's icon lands with a small overshoot: the colour says which tab is current, and
-   the pop says it just became so. Only on mount, so it never ticks on an ordinary render. */
 [data-mobile-dock] nav button[aria-current="page"] > span[data-press-target] {
 	animation: yonder-tab-pop 240ms var(--ease-decelerate);
 }
 
-/* The main Bot's avatar keeps its own colours, so it cannot turn grey-to-colour like the glyphs
-   beside it: away it is desaturated, current it is in full colour inside a ring. */
 :is([data-mobile-dock] [data-bot-tab], [data-web-bot-tab]) .bot-tab-avatar {
 	filter: grayscale(1);
 	opacity: 0.55;
@@ -394,33 +309,31 @@ html[data-native-mobile="true"] [data-surface="chrome"] > [data-shell-frame] > [
 	}
 }
 
+/* --- Accessibility fallbacks (no !important needed: matching specificity after base rules) --- */
 @media (prefers-reduced-motion: reduce) {
 	[data-pressable]:active [data-press-target] {
 		transform: none;
 	}
-}
 
-/* The app frame resizes in the keyboard's own animation, announced by the iOS host as it starts. */
-html[data-native-mobile="true"] [data-layout-mode="mobile"] {
-	transition: height var(--keyboard-duration, 0ms) var(--ease-keyboard);
-}
-
-@media (prefers-reduced-motion: reduce) {
 	html[data-native-mobile="true"] [data-layout-mode="mobile"] {
 		transition: none;
 	}
 }
 
-/* The header glass and its small buttons fall back to a solid page colour when the system asks for
-   less transparency or more contrast. !important: these rules have to beat every blur rule above. */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-	html[data-native-mobile="true"]
-		:is([data-frame-header], [data-native-legal-header], [data-floating-frame-header])::before,
 	[data-floating-frame-header]::before,
-	[data-floating-frame-header] [data-chat-agent-title] > [role="status"]::before,
-	:is([data-floating-frame-leading], [data-floating-frame-trailing]) > button:not([data-account-avatar]) {
-		-webkit-backdrop-filter: none !important;
-		backdrop-filter: none !important;
-		background-color: var(--color-bg-base) !important;
+	:is([data-floating-frame-leading], [data-floating-frame-trailing]) > button:not([data-account-avatar]),
+	html[data-native-mobile="true"] [data-native-composer],
+	html[data-native-mobile="true"] :is([data-frame-header], [data-native-legal-header])::before,
+	html[data-native-mobile="true"]
+		:is(
+			[data-frame-header]:not(:where([data-conversation-header], [data-floating-frame-header])),
+			[data-native-legal-header]
+		)::before,
+	:is(html[data-native-mobile="true"] [data-floating-frame-header], [data-floating-frame-header])::before,
+	html[data-native-mobile="true"] [data-floating-frame-header]::before {
+		-webkit-backdrop-filter: none;
+		backdrop-filter: none;
+		background: var(--color-bg-base);
 	}
 }

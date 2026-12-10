@@ -3,14 +3,16 @@ import { keys, useApi, useDataQueryClient, useMessages } from "@yonder/ui-data";
 import { ConfirmDialog } from "@yonder/ui-shell";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { liveTranscriptEntries } from "../../app/live-transcript.ts";
+import type { MeetingBackup } from "../../app/use-meeting-backup.ts";
+import { MAIN_BOT_PATH } from "../../app/use-phone-tabs.ts";
+import { archiveMeetingPhoto, listMeetingPhotos, type MeetingPhoto } from "../../lib/meeting-photos.ts";
 import {
 	MeetingRecorderCapsule,
 	type MeetingRecorderController,
 	type MeetingRecording,
 	recordingDuration,
-} from "../features/meetings/index.ts";
-import { archiveMeetingPhoto, listMeetingPhotos, type MeetingPhoto } from "../lib/meeting-photos.ts";
-import { liveTranscriptEntries } from "./live-transcript.ts";
+} from "./index.ts";
 import { MeetingJoinCapsule, MeetingJoinPanel } from "./meeting-join-panel.tsx";
 import {
 	saveLiveNote,
@@ -21,8 +23,6 @@ import {
 } from "./meeting-live-scene.ts";
 import { MeetingMicrophonePicker } from "./meeting-microphone-picker.tsx";
 import { MeetingRecordingPanel } from "./meeting-recording-panel.tsx";
-import type { MeetingBackup } from "./use-meeting-backup.ts";
-import { MAIN_BOT_PATH } from "./use-phone-tabs.ts";
 import "./meeting-recording-surface.css";
 import "./meeting-recording-rows.css";
 

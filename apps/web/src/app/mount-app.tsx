@@ -9,7 +9,6 @@ import { App } from "./app.tsx";
 import { preloadPublicEntry } from "./router.tsx";
 import { TrayPanel } from "./tray/panel.tsx";
 import "../index.css";
-import "../native-mobile.css";
 
 export function mountApp(root: HTMLElement) {
 	initializeNativeMobile();

@@ -17,14 +17,13 @@ export interface ContactPosition {
 interface ContactsListProps {
 	/** Opens the contact in the page's own content pane instead of the side panel. */
 	inline?: boolean | undefined;
-	includeBots?: boolean;
 	onOpen: (handle: string) => void;
 	overlay?: { close: () => void; reopen: () => void; position: RefObject<ContactPosition | null> } | undefined;
 	/** Opens a group chat's conversation; without it the group section is not shown. */
 	onOpenGroup?: ((conversationId: string) => void) | undefined;
 }
 
-export function ContactsList({ onOpen, overlay, onOpenGroup, inline = false, includeBots = true }: ContactsListProps) {
+export function ContactsList({ onOpen, overlay, onOpenGroup, inline = false }: ContactsListProps) {
 	const { t } = useTranslation();
 	const contacts = useContacts();
 	const conversations = useConversations();
