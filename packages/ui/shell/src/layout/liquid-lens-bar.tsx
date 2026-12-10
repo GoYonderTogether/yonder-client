@@ -171,8 +171,13 @@ export function LiquidLensBar({ items, ariaLabel, cellClassName, className }: Li
 		rawX.set(box.left);
 		rawWidth.set(box.width);
 		setLifted(true);
-		// Captured from the first touch: the lens keeps following the finger above the bar.
-		event.currentTarget.setPointerCapture?.(event.pointerId);
+		// Captured from the first touch: the lens keeps following the finger above the bar. Capture is
+		// an enhancement, so a host whose pointer it cannot capture still gets the whole gesture.
+		try {
+			event.currentTarget.setPointerCapture(event.pointerId);
+		} catch {
+			// No capture: the lens follows while the finger stays over the bar.
+		}
 	};
 
 	const onPointerMove = (event: PointerEvent<HTMLUListElement>) => {
