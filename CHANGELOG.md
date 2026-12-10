@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+## [0.3.26121001] - 2026-12-10
+
+### Fixed
+
+- desktop：bound screen capture and persist the installation id natively
+- ui：one selection, long-press and drag policy for every surface
+- desktop：fix 3 Rust unit tests and run cargo test in macOS CI
+
+### Added
+
+- ui：iOS-style pressed liquid-glass lens with rim refraction on mobile tab pill
+- dev：one-tap passwordless dev sign-in button and LAN dev-api support for iOS preview builds
+- ui：add iOS 26 native Liquid Glass variants, unified mobile composer, zero-keychain dev auto-login and zh-CN dev defaults
+- landing：redesign landing page and align landing e2e specs
+- me：show the App filing number on the about page
+- dev：install the iOS build straight to a paired iPhone
+
+### Changed
+
+- ui：extract useShellLayout, dismantle native-mobile.css and group meetings
+- ui：fold web-only feature workspaces into apps/web and purify ui-components
+- ui：prune unused shell/data exports, drop deprecated radius aliases and merge timeline CSS
+
 ## [0.3.26120605] - 2026-12-06
 
 ## [0.3.26120604] - 2026-12-06
