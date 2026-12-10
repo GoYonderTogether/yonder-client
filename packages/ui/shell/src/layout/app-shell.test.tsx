@@ -186,7 +186,7 @@ test("desktop clipping, folding past 55%, and restoring preserve the live draft"
 	fireEvent.pointerMove(splitter, { clientX: 256 });
 	expect(list).toHaveClass("hidden");
 	expect(container.querySelector("[data-pane-drag-shield]")).toBeNull();
-	fireEvent.click(screen.getByRole("button", { name: "Back" }));
+	fireEvent.click(screen.getByRole("button", { name: "Show list" }));
 	expect(list).not.toHaveClass("hidden");
 	expect(onBack).not.toHaveBeenCalled();
 	expect(screen.getByRole("textbox", { name: "Draft" })).toBe(input);
@@ -195,7 +195,7 @@ test("desktop clipping, folding past 55%, and restoring preserve the live draft"
 	expect(screen.getByRole("separator")).toHaveAttribute("aria-valuenow", "560");
 	fireEvent.click(screen.getByRole("button", { name: "Hide list" }));
 	expect(list).toHaveClass("hidden");
-	fireEvent.click(screen.getByRole("button", { name: "Back" }));
+	fireEvent.click(screen.getByRole("button", { name: "Show list" }));
 	expect(screen.getByRole("separator")).toHaveAttribute("aria-valuenow", "560");
 
 	// An empty conversation frame is still a React node; it must not qualify as workspace content.
