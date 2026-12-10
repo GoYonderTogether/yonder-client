@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26121003] - 2026-12-10
+
+### Fixed
+
+- ios：export the plugin entry points Xcode 27's linker requires
+
 ## [0.3.26121002] - 2026-12-10
 
 ### Added
