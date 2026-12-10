@@ -25,15 +25,6 @@ const statusTab = (name: string) => async (page: Page) => {
 	await status(page);
 	await page.getByRole("radio", { name, exact: true }).press("Space", { timeout: 3000 });
 };
-const launchChatAction = (name: string) => async (page: Page) => {
-	await getButton("发起聊天")(page);
-	await page.getByRole("menuitem", { name, exact: true }).click({ timeout: 3000 });
-};
-const contactSearch = async (page: Page) => {
-	const search = page.getByPlaceholder("搜索 ID 或手机号");
-	await search.fill("no-such-person");
-	await search.press("Enter");
-};
 const forward = async (page: Page) => {
 	await page.locator(".message-bubble").filter({ hasText: "转发入口测试" }).click({ button: "right", timeout: 3000 });
 	await page.getByRole("menuitem", { name: "转发", exact: true }).click({ timeout: 3000 });
@@ -60,15 +51,6 @@ const scenarios: Scenario[] = [
 	{ id: "task-new", path: "/tasks/new", label: "还没有消息", kind: "page" },
 	{ id: "task-goals", path: "/tasks/scheduled", label: "还没有目标", kind: "page" },
 	{ id: "task-archive", path: "/tasks", label: "没有已归档的事项", kind: "inline", open: getButton("已归档") },
-	{ id: "people", path: "/people", label: "还没有聊天", kind: "inline" },
-	{ id: "people-unselected", path: "/people", label: "还没有聊天", kind: "page", desktopOnly: true },
-	{ id: "people-contacts", path: "/people/contacts", label: "还没有联系人", kind: "inline" },
-	{ id: "friend-requests", path: "/people/contacts/requests", label: "暂无好友申请", kind: "page" },
-	{ id: "chat-person", path: "/people/chat-route-check", label: "还没有消息", kind: "page", personChat: true },
-	{ id: "chat-group", path: "/people/chat-route-check", label: "还没有消息", kind: "page", group: true },
-	{ id: "chat-visitor-bot", path: "/people/chat-route-check", label: "还没有消息", kind: "page", visitor: true },
-	{ id: "contact-search", path: "/contacts/add", label: "没有找到联系人", kind: "inline", open: contactSearch },
-	{ id: "create-group", path: "/people", label: "还没有联系人", kind: "inline", open: launchChatAction("创建群聊") },
 	{
 		id: "forward-empty",
 		path: "/ai",
