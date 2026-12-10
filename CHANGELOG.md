@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.3.26121005] - 2026-12-10
+
+### Fixed
+
+- ui：style Bot switcher remarks as secondary text
+- ui：show saved Bot remarks in the chat switcher
+
 ## [0.3.26121004] - 2026-12-10
 
 ### Fixed
