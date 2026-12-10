@@ -517,5 +517,8 @@ final class MeetingRecorderPlugin: Plugin {
   }
 }
 
+// `public` is load-bearing: Xcode 27's linker only exports an external `@_cdecl` symbol when the
+// Swift declaration is public. Without it the Rust side's extern `init_plugin_meeting_recorder`
+// is undefined at link time (2026-12-10, first iOS build on the xcode-27 runner).
 @_cdecl("init_plugin_meeting_recorder")
-func initPlugin() -> Plugin { MeetingRecorderPlugin() }
+public func initPlugin() -> Plugin { MeetingRecorderPlugin() }
