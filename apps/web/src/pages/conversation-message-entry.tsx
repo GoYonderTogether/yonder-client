@@ -117,7 +117,7 @@ export function MessageEntry({
 			aria-haspopup={menuEnabled ? "menu" : undefined}
 			tabIndex={menuEnabled ? 0 : undefined}
 			{...handlers}
-			className={`group flex min-w-0 flex-col gap-[var(--spacing-1)] rounded-[var(--radius-control-sm)] ${menuEnabled ? "[@media(pointer:coarse)]:[&>.message-bubble]:select-none" : ""} focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-accent)] ${pressed ? "bg-[var(--color-bg-hover)] [&>.message-bubble]:bg-[var(--color-bg-hover)]!" : ""} ${self ? "items-end" : "items-start"}`}
+			className={`group flex min-w-0 flex-col gap-[var(--spacing-1)] rounded-[var(--radius-control-sm)] ${menuEnabled ? "[@media(pointer:coarse)]:[&>.message-bubble]:select-none [@media(pointer:coarse)]:[&>.message-bubble]:[-webkit-touch-callout:none]" : ""} focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-accent)] ${pressed ? "bg-[var(--color-bg-hover)] [&>.message-bubble]:bg-[var(--color-bg-hover)]!" : ""} ${self ? "items-end" : "items-start"}`}
 		>
 			{message.outwardDraft ? <p className="text-caption">{t("visits.relayPrivateDraft")}</p> : null}
 			{question ? (

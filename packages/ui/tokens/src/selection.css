@@ -1,0 +1,82 @@
+/*
+ * One selection / long-press / drag policy for the whole web surface (chat, memory, legal, lists,
+ * dialogs and both hosts). Two questions decide every node:
+ *
+ *   1. Is it CHROME? Chrome is anything the user acts on rather than reads: buttons, tabs, list rows,
+ *      menu rows, headers, toolbars, badges, the dock. Chrome never participates in text selection,
+ *      never raises iOS's callout or image sheet, and never drags as an image.
+ *   2. Is it CONTENT? Content is text the user may want to copy: a message body, a Bot's answer, a
+ *      memory file, the legal text, an error's reason. Content selects like normal text.
+ *
+ * The catch is a gesture conflict: in the chat, a long press on a bubble OPENS THE APP MENU. On touch
+ * the OS callout ("拷贝 / 查询 / 翻译") and the text-selection loupe would fight that menu, so on a
+ * message the body must not start selection. That exception lives in `conversation-message-entry.tsx`
+ * (it knows which bubbles carry a menu); this file only draws the default line.
+ *
+ * Opt-outs: `[data-selectable]` turns content selection on for a deliberately inert region (invite
+ * code, error detail read inside a card). Components do not opt chrome back in — chrome is the default.
+ */
+
+:where(
+	button,
+	a,
+	label,
+	summary,
+	[role="button"],
+	[role="menuitem"],
+	[role="menuitemradio"],
+	[role="option"],
+	[role="tab"],
+	[role="switch"],
+	[role="checkbox"],
+	[role="radio"],
+	[role="link"]
+) {
+	-webkit-user-select: none;
+	user-select: none;
+	-webkit-touch-callout: none;
+	-webkit-tap-highlight-color: transparent;
+}
+
+/* The document's non-text regions: the dock, headers, menus and dialogs. */
+:where(header, nav, [role="menu"], [role="dialog"], [data-mobile-dock]) {
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+/* <img> and <svg> cannot inherit user-select; an image is never a selection source or a drag source. */
+:where(img, svg) {
+	-webkit-user-select: none;
+	user-select: none;
+	-webkit-touch-callout: none;
+	-webkit-user-drag: none;
+}
+
+/* Deliberate copy targets inside chrome (an invite code, a failure reason read in a card).
+   Chat bodies are left to the platform default so the bubble's touch exception still wins. */
+:where([data-selectable]) {
+	-webkit-user-select: text;
+	user-select: text;
+	-webkit-touch-callout: default;
+}
+
+/* Chrome keeps a text cursor where it used to; a touch press is the bar's own feedback. */
+@media (pointer: fine) {
+	:where(
+		button,
+		a,
+		label,
+		summary,
+		[role="button"],
+		[role="menuitem"],
+		[role="menuitemradio"],
+		[role="option"],
+		[role="tab"],
+		[role="switch"],
+		[role="checkbox"],
+		[role="radio"],
+		[role="link"]
+	) {
+		cursor: pointer;
+	}
+}

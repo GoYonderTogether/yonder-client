@@ -59,7 +59,7 @@ export function ConversationAgentHeader({
 				aria-haspopup={reply ? "menu" : undefined}
 				tabIndex={!onOpen && reply ? 0 : undefined}
 				className={cn(
-					"flex items-center gap-[var(--spacing-1)] rounded-[var(--radius-full)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]",
+					"flex items-center gap-[var(--spacing-1)] rounded-[var(--radius-full)] select-none [-webkit-touch-callout:none] [touch-action:manipulation] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]",
 					inline ? "min-w-0 max-w-full" : "w-fit max-w-[75%] flex-col",
 					onOpen && "cursor-pointer",
 				)}

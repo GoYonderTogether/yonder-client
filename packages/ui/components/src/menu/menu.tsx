@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode, Ref } from "react";
+import type { KeyboardEvent, MouseEvent, ReactNode, Ref } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "../cn.ts";
 
@@ -32,6 +32,7 @@ export interface MenuSurfaceProps {
 	role?: string;
 	"aria-label"?: string;
 	onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
+	onContextMenu?: (event: MouseEvent<HTMLDivElement>) => void;
 }
 
 /** The positioned panel. Its parent must be `relative`. */
@@ -205,6 +206,7 @@ export function Menu({
 					surface={surface}
 					className={cn(wide && "min-w-[var(--width-menu)]!", surfaceClassName)}
 					onKeyDown={onMenuKeyDown}
+					onContextMenu={(event) => event.preventDefault()}
 				>
 					{items.map((item, index) => (
 						<button

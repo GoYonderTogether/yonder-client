@@ -86,6 +86,7 @@ export function RowContextMenu({
 			tabIndex={-1}
 			className={cn("fixed top-0 left-0 z-[var(--z-popover)] w-max max-w-[100vw]", MENU_SURFACE)}
 			onKeyDown={onKeyDown}
+			onContextMenu={(event) => event.preventDefault()}
 		>
 			{actions.map((action) => (
 				<button

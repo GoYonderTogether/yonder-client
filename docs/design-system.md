@@ -241,3 +241,34 @@
 | 深色字重          | 没写                                     | 360/460/560/660                                                 |
 
 04-组件 第二节的按钮 36/44、IconButton 28/36 同样以代码的 32/40/48、32/40 为准（04 第零节已改）。
+
+## 十三、选中、长按与拖拽（一套规则）
+
+同一个节点只有两种身份，二选一：
+
+| 身份                 | 是什么                                                                        | 规则                                                                                                  |
+| -------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| **Chrome（界面件）** | 用户「操作」的东西：按钮、Tab、列表行、菜单行、页头、工具条、头像、徽标、底栏 | 不可选中文字、不弹 iOS 长按菜单（拷贝/查询/翻译）、图片不可拖动、无点击高亮、桌面端 `cursor: pointer` |
+| **Content（内容）**  | 用户「读」或「复制」的东西：消息正文、Bot 回答、记忆文件、协议条款、报错原因  | 正常文本选择（`user-select: text`），长按可以选字                                                     |
+
+规则写在 `packages/ui/tokens/src/selection.css`，web 与 yonder-admin 都只 import 它，组件里不再单独写 `select-none`。`[data-selectable]` 是内容侧的唯一显式开关：一个本来被判成界面的区域里放了值得复制的内容（邀请码、卡片里的错误详情）才用它。
+
+唯一的例外是**手势冲突**：手机上长按消息气泡是打开 App 自己的菜单，此时系统长按菜单和选字放大镜会抢同一个手指，所以「可长按出菜单的气泡」由 `apps/web/src/pages/conversation-message-entry.tsx` 在 `@media (pointer: coarse)` 下关掉选择与 callout；没有菜单的气泡保持可选。
+
+名词在这套东西里各有确切所指，改代码时按下面这几条术语找：
+
+| 术语                                          | 指什么                                                                                                                                                                  | 在本项目的落点                                        |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| **Long press / long-press**                   | 手指按住约 450–500ms 不移动；本项目的唯一长按实现是 `use-long-press.ts`（触屏、鼠标右键、键盘 ContextMenu/Shift+F10 同一套）                                            | `apps/web/src/pages/use-long-press.ts`                |
+| **Context menu**                              | 长按/右键弹出的动作菜单。前端事件叫 `contextmenu`；菜单本身用 `role="menu"` + `role="menuitem"`                                                                         | `message-menu.tsx`、`@yonder/ui-components` 的 `Menu` |
+| **Callout**（iOS 专有）                       | `-webkit-touch-callout`：iOS 长按文字弹出的「拷贝/查询/翻译」系统菜单。它不受 `user-select: none` 控制，必须单独关                                                      | `selection.css`                                       |
+| **Text-selection loupe**（iOS 专有）          | 长按选字时出现的放大镜。只要允许选择就会出现，无法单独关闭                                                                                                              | 同上，选择开/关决定它                                 |
+| **Image saving / data detectors**（iOS 专有） | 长按 `<img>` 弹出的「存储图像/拷贝照片」；`alt` 里的电话、地址、日期还会变成可点的检测链接。关法：`user-select:none` + `-webkit-touch-callout:none` + `draggable=false` | `Avatar` 的 `<img>`、`selection.css` 的 `img` 规则    |
+| **`user-select`**                             | 标准属性，决定节点能否被选择；`none` 会让子节点默认也选不了                                                                                                             | `selection.css`                                       |
+| **`-webkit-user-drag` / `draggable`**         | 桌面端把图片或链接拖出去；对图片一律关掉                                                                                                                                | 同上                                                  |
+| **`-webkit-tap-highlight-color`**             | 手机点按瞬间盖上的灰色高亮块。只在界面件上透明化，内容区保留（选中文字时有用）                                                                                          | `selection.css`                                       |
+| **`touch-action: manipulation`**              | 关掉双击缩放和 300ms 点击延迟，让长按更快按到我们自己的 450ms 阈值                                                                                                      | `sender-avatar.tsx`、`conversation-agent-header.tsx`  |
+| **Pointer events**                            | `pointerdown/move/up` 统一了触摸、笔和鼠标；也带 `pointerType`（`touch`/`pen`/`mouse`），可用于只在触屏上生效的规则                                                     | `use-long-press.ts`                                   |
+| **`@media (pointer: coarse)`**                | 触屏设备判定（手机、平板），比看 UA 更可靠；`(hover: hover)` 才是鼠标                                                                                                   | 消息气泡的例外规则                                    |
+| **WAI-ARIA menu pattern**                     | 菜单要 `role="menu"`、行 `role="menuitem"`、Esc 关闭、方向键移动、`aria-haspopup` 标在触发器上、关闭后焦点回到触发处                                                    | `message-menu.tsx` 的键盘处理                         |
+| **Selection semantics**                       | 「选择模式」：列表里多选转发（长按进入、每行带勾选框），本项目叫 `message-selection`，与文本选择无关                                                                    | `message-selection.tsx`                               |

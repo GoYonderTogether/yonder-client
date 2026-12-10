@@ -110,7 +110,10 @@ export function InviteSection() {
 						<div className="flex items-center gap-[var(--spacing-3)] rounded-[var(--radius-control)] bg-[var(--color-bg-base)] py-[var(--spacing-2)] ps-[var(--spacing-4)] pe-[var(--spacing-2)]">
 							<span className="flex min-w-0 flex-1 flex-col">
 								<span className="text-micro text-[var(--color-text-secondary)]">{t("me.invite.code")}</span>
-								<span className="truncate font-mono text-h3 font-semibold tracking-[0.08em] text-[var(--color-text-primary)]">
+								<span
+									data-selectable
+									className="truncate font-mono text-h3 font-semibold tracking-[0.08em] text-[var(--color-text-primary)]"
+								>
 									{code}
 								</span>
 							</span>
