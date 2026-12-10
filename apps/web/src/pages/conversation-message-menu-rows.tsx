@@ -1,6 +1,7 @@
 import { conversationPeer, ownedBotFor } from "@yonder/chat-model";
 import type { Conversation, Member } from "@yonder/protocol";
 import type { CachedMessage } from "@yonder/ui-data";
+import { copyText } from "../lib/clipboard.ts";
 import { MessageActionIcon } from "./message-action-icon.tsx";
 import { type MessageMenuItem, mentionMenuItem, pauseReplyMenuItem } from "./message-menu.tsx";
 
@@ -93,15 +94,7 @@ export function messageMenuRows(
 			id: "copy",
 			label: t("app.copy"),
 			icon: <MessageActionIcon name="copy" />,
-			run: () =>
-				void (async () => {
-					try {
-						await navigator.clipboard.writeText(body);
-						onCopied(true);
-					} catch {
-						onCopied(false);
-					}
-				})(),
+			run: () => void copyText(body).then(onCopied),
 		});
 	if (onQuote)
 		rows.push({ id: "quote", label: t("chat.quote"), icon: <MessageActionIcon name="quote" />, run: onQuote });

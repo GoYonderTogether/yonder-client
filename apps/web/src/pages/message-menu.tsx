@@ -43,6 +43,12 @@ export function pauseReplyMenuItem(label: string, run: () => void): MessageMenuI
 }
 
 const EDGE_PX = 8;
+/**
+ * How far above a finger the menu is lifted on touch. A long press puts the menu exactly under the
+ * fingertip, which hid the first row ("复制") behind the thumb; this is the smallest lift that keeps
+ * a full row visible without pushing the menu into the top of the screen.
+ */
+const TOUCH_LIFT = 56;
 
 export function MessageMenu({ target, onClose }: { target: MessageMenuTarget; onClose: () => void }) {
 	const { t } = useTranslation();
@@ -65,16 +71,28 @@ export function MessageMenu({ target, onClose }: { target: MessageMenuTarget; on
 			previousFocus.current = previous instanceof HTMLElement && previous !== document.body ? previous : target.from;
 
 		const viewport = window.visualViewport;
+		const touch = target.pointerType === "touch" || target.pointerType === "pen";
 		const position = () => {
 			const left = (viewport?.offsetLeft ?? 0) + EDGE_PX;
 			const top = (viewport?.offsetTop ?? 0) + EDGE_PX;
 			const width = Math.max(0, (viewport?.width ?? window.innerWidth) - 2 * EDGE_PX);
 			const height = (viewport?.height ?? window.innerHeight) - 2 * EDGE_PX;
+			const panelWidth = element.offsetWidth;
+			const panelHeight = element.offsetHeight;
 			element.style.setProperty("--message-menu-available-width", `${width}px`);
 			element.style.maxWidth = `${width}px`;
 			element.style.maxHeight = `${height}px`;
-			element.style.left = `${Math.max(left, Math.min(target.x, left + width - element.offsetWidth))}px`;
-			element.style.top = `${Math.max(top, Math.min(target.y, top + height - element.offsetHeight))}px`;
+			if (touch) {
+				// Keep the panel's top edge above the fingertip; if there is no room above, drop it below
+				// the finger instead and keep it inside the viewport.
+				const above = target.y - TOUCH_LIFT - panelHeight;
+				const below = target.y + TOUCH_LIFT;
+				const preferred = above >= top ? above : below + panelHeight <= top + height ? below : top;
+				element.style.top = `${Math.max(top, Math.min(preferred, top + height - panelHeight))}px`;
+			} else {
+				element.style.top = `${Math.max(top, Math.min(target.y, top + height - panelHeight))}px`;
+			}
+			element.style.left = `${Math.max(left, Math.min(target.x, left + width - panelWidth))}px`;
 		};
 		position();
 		const trigger = target.from.closest("[data-message-quick-actions]") ? target.from : undefined;

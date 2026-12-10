@@ -2,6 +2,7 @@ import { Check, Copy } from "lucide-react";
 import type { HTMLAttributes } from "react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { copyText } from "../lib/clipboard.ts";
 
 export function MessageCodeBlock({ children, ...props }: HTMLAttributes<HTMLPreElement>) {
 	const { t } = useTranslation();
@@ -18,20 +19,12 @@ export function MessageCodeBlock({ children, ...props }: HTMLAttributes<HTMLPreE
 		};
 	}, []);
 	async function copy() {
-		try {
-			await navigator.clipboard.writeText(pre.current?.textContent ?? "");
-			if (!mounted.current) return;
-			setCopied(true);
-			setFailed(false);
-			clearTimeout(timer.current);
-			timer.current = setTimeout(() => setCopied(false), 2500);
-		} catch {
-			if (mounted.current) {
-				clearTimeout(timer.current);
-				setCopied(false);
-				setFailed(true);
-			}
-		}
+		const ok = await copyText(pre.current?.textContent ?? "");
+		if (!mounted.current) return;
+		clearTimeout(timer.current);
+		setFailed(!ok);
+		setCopied(ok);
+		if (ok) timer.current = setTimeout(() => setCopied(false), 2500);
 	}
 	return (
 		<div className="message-code-block message-content-block">

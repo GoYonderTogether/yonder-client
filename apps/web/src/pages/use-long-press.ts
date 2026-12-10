@@ -11,6 +11,8 @@ export interface MenuPoint {
 	from: HTMLElement;
 	/** What was pressed, so a row can depend on it (an attachment's own download row). */
 	target: EventTarget | null;
+	/** A finger opened this (long press), not a mouse; the menu is lifted off the finger. */
+	pointerType?: "touch" | "pen" | "mouse";
 }
 
 type Press = {
@@ -87,7 +89,7 @@ export function useLongPress(
 						hold: setTimeout(() => {
 							cancel();
 							swallowClick();
-							onOpen({ x, y, from, target });
+							onOpen({ x, y, from, target, pointerType: event.pointerType });
 						}, HOLD_MS),
 					};
 				},
@@ -105,7 +107,13 @@ export function useLongPress(
 					event.preventDefault();
 					event.stopPropagation();
 					if (touchPointer.current) return;
-					onOpen({ x: event.clientX, y: event.clientY, from: event.currentTarget, target: event.target });
+					onOpen({
+						x: event.clientX,
+						y: event.clientY,
+						from: event.currentTarget,
+						target: event.target,
+						pointerType: "mouse",
+					});
 				},
 				onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
 					if (event.defaultPrevented || event.target !== event.currentTarget) return;

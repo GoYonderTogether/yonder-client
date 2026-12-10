@@ -2,6 +2,7 @@ import { Menu } from "@yonder/ui-components";
 import { ChevronDown, Download } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { copyText } from "../../../lib/clipboard.ts";
 import { createDownloadCatalog } from "../downloads.ts";
 import type { DownloadPlatform, LandingStorage } from "../environment.ts";
 import { detectEnvironment, readPlatformChoice, writePlatformChoice } from "../environment.ts";
@@ -10,41 +11,8 @@ import type { PublicViewProps } from "./public-layout.tsx";
 
 const PLATFORMS: DownloadPlatform[] = ["macos", "windows", "android", "ios", "web"];
 
-/** The fallback keeps copy available in browsers without the asynchronous Clipboard API. */
-function copyWithSelection(text: string): boolean {
-	const previous = document.activeElement;
-	const input = document.createElement("textarea");
-	input.value = text;
-	input.setAttribute("readonly", "");
-	input.style.position = "fixed";
-	input.style.opacity = "0";
-	document.body.append(input);
-	input.select();
-	input.setSelectionRange(0, input.value.length);
-	let copied = false;
-	try {
-		copied = document.execCommand("copy");
-	} finally {
-		input.remove();
-		if (previous instanceof HTMLElement) previous.focus();
-	}
-	return copied;
-}
-
 async function copyLink(): Promise<boolean> {
-	try {
-		if (navigator.clipboard?.writeText) {
-			await navigator.clipboard.writeText(window.location.href);
-			return true;
-		}
-	} catch {
-		// Some embedded browsers expose the API but deny it.
-	}
-	try {
-		return copyWithSelection(window.location.href);
-	} catch {
-		return false;
-	}
+	return copyText(window.location.href, { fallback: true });
 }
 
 /** Installer options are public; embedded browsers only get the copy-to-browser action. */

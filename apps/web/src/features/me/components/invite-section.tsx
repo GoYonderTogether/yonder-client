@@ -4,6 +4,7 @@ import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { Copy, Link2, QrCode, Share2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { copyText } from "../../../lib/clipboard.ts";
 import { InviteLifeIllustration } from "./invite-life-illustration.tsx";
 import { canShareNatively, shareNatively } from "./invite-share.ts";
 import { InviteShareCard } from "./invite-share-card.tsx";
@@ -52,12 +53,8 @@ export function InviteSection() {
 	async function copy(value: string, what: "code" | "link") {
 		setCopied(null);
 		setFailure(null);
-		try {
-			await navigator.clipboard.writeText(value);
-			setCopied(what);
-		} catch {
-			setFailure("copy");
-		}
+		if (await copyText(value)) setCopied(what);
+		else setFailure("copy");
 	}
 	async function share() {
 		if (!canShareNatively()) {
