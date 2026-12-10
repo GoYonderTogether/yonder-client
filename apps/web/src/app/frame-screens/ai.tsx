@@ -5,6 +5,18 @@ import { ConversationPage } from "../../pages/messages-page.tsx";
 import { NotFoundPage } from "../../pages/not-found-page.tsx";
 import type { FrameScreenContext } from "./context.ts";
 
+export function AiWorkspaceStart(ctx: FrameScreenContext) {
+	return (
+		<BotSwitcher
+			current={ctx.conversation}
+			readActive={!ctx.meOpen && !ctx.sideCover && !ctx.preset.drawerOpen}
+			visitsOpen={false}
+			onOpen={ctx.tabs.go}
+			inline
+		/>
+	);
+}
+
 /** 「AI」: the main Bot's conversation, another own Bot's, or the folder of strangers visiting. */
 export function AiContent(ctx: FrameScreenContext) {
 	const { conversation, visits, selection } = ctx;

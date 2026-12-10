@@ -1,6 +1,7 @@
 import { conversationPeer, ownedBotFor } from "@yonder/chat-model";
 import type { Conversation } from "@yonder/protocol";
-import { Avatar, Menu } from "@yonder/ui-components";
+import type { MenuItem } from "@yonder/ui-components";
+import { Avatar, cn, MENU_ITEM, Menu } from "@yonder/ui-components";
 import { usePerson } from "@yonder/ui-data";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ChevronDown, Inbox, Settings2 } from "lucide-react";
@@ -9,25 +10,28 @@ import { conversationPath } from "../../app/conversation-path.ts";
 import { useConversationGroups } from "../../app/use-conversation-groups.ts";
 import { UnreadBadge } from "../unread-badge.tsx";
 import "../conversation-agent-header.css";
+import "./bot-switcher.css";
 
 const VISITS = "visits";
 const MANAGE = "manage";
 
 /**
  * The AI page's top-left control (12 第三节): the Bot being talked to, and a card with the owner's
- * own Bots, the incoming visits and the way to manage them. The card is the only place on a computer
- * where the Bots are listed; the phone has the same list in its sidebar.
+ * own Bots and the way to manage them. It is in flow on wide desktops, a menu on narrower desktops,
+ * and the phone keeps its own sidebar.
  */
 export function BotSwitcher({
 	current,
 	readActive,
 	visitsOpen,
 	onOpen,
+	inline = false,
 }: {
 	current: Conversation | undefined;
 	readActive: boolean;
 	visitsOpen: boolean;
 	onOpen: (path: string) => void;
+	inline?: boolean;
 }) {
 	const { t } = useTranslation();
 	const person = usePerson();
@@ -40,7 +44,7 @@ export function BotSwitcher({
 		(sum, conversation) => sum + (conversation.id === activeId ? 0 : conversation.unreadCount),
 		0,
 	);
-	const items = [
+	const items: MenuItem[] = [
 		...own.map((conversation) => {
 			const peer = peerOf(conversation);
 			const name = peer?.displayName ?? "";
@@ -88,6 +92,29 @@ export function BotSwitcher({
 			if (conversation) onOpen(conversationPath(conversation, ctx));
 		}
 	};
+	if (inline)
+		return (
+			<nav aria-label={t("ai.switchBot")} className="ai-bot-list">
+				{items.map((item) => (
+					<button
+						key={item.id}
+						type="button"
+						aria-current={item.checked ? "page" : undefined}
+						onClick={() => select(item.id)}
+						className={cn(
+							MENU_ITEM,
+							item.checked && "bg-[var(--color-bg-selected)] hover:bg-[var(--color-bg-selected)]",
+						)}
+					>
+						<span aria-hidden className="flex shrink-0 items-center">
+							{item.leading ?? item.icon}
+						</span>
+						<span className="min-w-0 flex-1 truncate">{item.labelContent ?? item.label}</span>
+						{item.trailing ? <span className="flex shrink-0 items-center">{item.trailing}</span> : null}
+					</button>
+				))}
+			</nav>
+		);
 	return (
 		<Menu
 			label={t("ai.switchBot")}
@@ -96,7 +123,7 @@ export function BotSwitcher({
 			align="start"
 			wide
 			surface="solid"
-			className="min-w-0"
+			className="ai-bot-dropdown min-w-0"
 			surfaceClassName="pointer-events-auto max-h-[min(60dvh,24rem)] overflow-y-auto overscroll-contain"
 			trigger={(props) => (
 				<button

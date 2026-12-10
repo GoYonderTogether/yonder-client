@@ -64,6 +64,8 @@ export interface AppShellProps {
 	readingChat?: boolean;
 	list: ReactNode | null;
 	content: ReactNode;
+	/** Optional leading content that can share the workspace with the content and composer. */
+	workspaceStart?: ReactNode;
 	detailOpen: boolean;
 	/** Whether the center is useful on its own, not just a placeholder beside the list. */
 	workspaceContentAvailable?: boolean;
@@ -112,6 +114,7 @@ function AppShellBody(props: AppShellProps) {
 		readingChat = false,
 		list,
 		content,
+		workspaceStart,
 		detailOpen,
 		composer,
 		composerAttachmentOpen = false,
@@ -246,7 +249,12 @@ function AppShellBody(props: AppShellProps) {
 							recedeBackground={!desktop}
 							onBack={backFromContent}
 							label={backLabel}
-							className={cn("z-10", (listCollapsed || fillWorkspace) && "hidden", !phone && workspaceCardInset)}
+							className={cn(
+								"z-10",
+								(listCollapsed || fillWorkspace) && "hidden",
+								!phone && workspaceCardInset,
+								Boolean(workspaceStart) && "[container:workspace-start/inline-size]",
+							)}
 						>
 							<main
 								data-work-views-area="content"
@@ -256,6 +264,11 @@ function AppShellBody(props: AppShellProps) {
 									phone ? "bg-[var(--color-bg-base)]" : workspaceCardSurface,
 								)}
 							>
+								{workspaceStart ? (
+									<div data-workspace-start className="hidden">
+										{workspaceStart}
+									</div>
+								) : null}
 								<ShellProvider value={contentChrome}>{content}</ShellProvider>
 								{!phone && composer ? (
 									<div

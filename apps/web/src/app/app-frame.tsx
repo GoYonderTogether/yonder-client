@@ -221,7 +221,7 @@ export function AppFrame() {
 		},
 	});
 	const back = useFrameBack({ navigation, tabs, tab, tabLocation, splitMe, search: location.search, phone });
-	const { list, content } = base
+	const { list, content, workspaceStart } = base
 		? frameScreens(tab, {
 				phone,
 				desktop,
@@ -383,6 +383,7 @@ export function AppFrame() {
 							backLabel={t(visitsRoute ? "visits.incomingBack" : "app.back")}
 							showContentBack={showsMemoryBack(memoryView) || visitsRoute}
 							list={list ? deferred(list) : null}
+							workspaceStart={workspaceStart}
 							content={
 								chatTab ? (
 									<FileDropZone
