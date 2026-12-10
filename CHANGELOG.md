@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26121002] - 2026-12-10
+
+### Added
+
+- ui：generic LiquidLensBar with two-layer cells for the phone tab bar
+
 ## [0.3.26121001] - 2026-12-10
 
 ### Fixed

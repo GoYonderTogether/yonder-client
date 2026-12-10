@@ -1,7 +1,7 @@
 {
 	"name": "@yonder/auth-presentation",
 	"private": true,
-	"version": "0.3.26121001",
+	"version": "0.3.26121002",
 	"type": "module",
 	"exports": {
 		".": "./src/index.tsx"
