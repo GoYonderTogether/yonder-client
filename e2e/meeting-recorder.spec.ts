@@ -132,10 +132,10 @@ for (const mobile of [false, true]) {
 				[...audio],
 			);
 			const openRecorder = async () => {
-				await page.getByRole("button", { name: "发起聊天" }).click();
-				await page.getByRole("menuitem", { name: "录音笔记", exact: true }).click();
+				// Recording notes live in the composer's 添加附件 menu now (the old 发起聊天 menu retired).
+				await page.getByRole("button", { name: "添加附件", exact: true }).click();
+				await page.getByRole("button", { name: "录音笔记", exact: true }).click();
 			};
-			if (mobile) await page.getByRole("button", { name: "消息", exact: true }).click();
 			await openRecorder();
 			const stop = page.getByRole("button", { name: "结束录音", exact: true });
 			await expect(stop).toBeVisible();
@@ -146,14 +146,18 @@ for (const mobile of [false, true]) {
 			await page.getByRole("button", { name: mobile ? "返回" : "收起详情", exact: true }).click();
 			await expect(page.getByRole("button", { name: "展开录音", exact: true })).toBeVisible();
 			await expect(page.getByRole("button", { name: "语音输入", exact: true })).toBeDisabled();
-			await page.getByRole("button", { name: "任务", exact: true }).click();
+			if (mobile) {
+				// Tasks have no phone tab any more; the 菜单 sidebar's 全部任务 is the way in.
+				await page.getByRole("button", { name: "菜单", exact: true }).click();
+				await page.getByRole("button", { name: "全部任务", exact: true }).click();
+			} else {
+				await page.getByRole("button", { name: "任务", exact: true }).click();
+			}
 			await expect(page).toHaveURL(/\/tasks$/);
 			await expect(stop).toBeVisible();
 			await expect(page.getByRole("button", { name: "展开录音", exact: true })).toBeVisible();
 			await expect(page.locator("[data-recording-panel]")).toHaveCount(0);
-			const meButton = mobile
-				? page.getByRole("complementary").getByRole("button", { name: "我", exact: true })
-				: page.getByRole("button", { name: "我", exact: true });
+			const meButton = page.getByRole("button", { name: "我", exact: true });
 			await meButton.click();
 			await expect(page).toHaveURL(/\/me(?:\/|$)/);
 			await expect(stop).toBeVisible();

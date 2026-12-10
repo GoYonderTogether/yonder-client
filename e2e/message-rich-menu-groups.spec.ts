@@ -2,6 +2,12 @@ import { devices, expect, type Page, test } from "@playwright/test";
 import type { MeetingRecord, Message } from "@yonder/protocol";
 import { conversation, isolateChat, message } from "./chat-fixture.ts";
 
+/**
+ * The menu on richer messages in the owner's Bot chat at `/ai`: a recording card is a button that
+ * opens the note and never the menu, a recording summary's text can be copied but cannot be
+ * forwarded, a file-only bubble offers download but not copy, and a question card's options do not
+ * inherit the message menu.
+ */
 const menu = (page: Page) => page.getByRole("menu", { name: "消息菜单" });
 const actionGroups = (page: Page) => menu(page).locator("[data-message-menu-group]");
 const entry = (page: Page, msg: Message) => page.locator(`[data-message-id="${msg.id}"]`);
@@ -43,7 +49,7 @@ const attachment: Message = {
 };
 const normal = message("grouped-regular-03", "先整理清单，再把笔记发给大家。");
 
-test("own and Bot recording cards preserve their own action, and recording summary text does not gain forwarding", async ({
+test("recording cards open their note and never a menu; recording summary text gains copy but not forwarding", async ({
 	page,
 }) => {
 	await isolateChat(page, { items: [draftNote, botNote, botSummary] });
@@ -73,7 +79,7 @@ test("own and Bot recording cards preserve their own action, and recording summa
 		return route.fulfill({ json: meeting });
 	});
 	for (const note of [draftNote, botNote]) {
-		await page.goto("/messages/main");
+		await page.goto("/ai");
 		const button = entry(page, note).getByRole("button", { name: /查看录音笔记/ });
 		await expect(button).toBeVisible();
 		await button.click({ button: "right" });
@@ -81,11 +87,10 @@ test("own and Bot recording cards preserve their own action, and recording summa
 		await button.click();
 		await expect(page.locator("[data-recording-reader]")).toBeVisible();
 	}
-	await page.goto("/messages/main");
+	await page.goto("/ai");
 	await entry(page, botSummary).locator(".message-bubble").click({ button: "right" });
 	await expect(menu(page).getByRole("menuitem", { name: "复制", exact: true })).toBeVisible();
 	await expect(menu(page).getByRole("menuitem", { name: /转发|多选/ })).toHaveCount(0);
-	await expect(menu(page).locator('[data-message-menu-group="organize"]')).toHaveCount(0);
 });
 
 test("file-only bubble has download but not copy; question card does not inherit the menu", async ({ page }) => {
@@ -100,7 +105,7 @@ test("file-only bubble has download but not copy; question card does not inherit
 			headers: { "access-control-allow-origin": "*" },
 		}),
 	);
-	await page.goto("/messages/main");
+	await page.goto("/ai");
 	const choice = entry(page, question).getByRole("radio", { name: "整理清单" });
 	await choice.click({ button: "right" });
 	await expect(menu(page)).toBeHidden();
@@ -109,22 +114,20 @@ test("file-only bubble has download but not copy; question card does not inherit
 	await expect(choice).toBeChecked();
 	const tile = entry(page, attachment).locator('[data-attachment-id="grouped-txt"] button');
 	await tile.click({ button: "right" });
-	const files = menu(page).locator('[data-message-menu-group="content"]');
-	await expect(files.getByRole("menuitem")).toHaveText(["下载"]);
+	const files = actionGroups(page).filter({ has: page.getByRole("menuitem", { name: "下载", exact: true }) });
+	await expect(files.getByRole("menuitem")).toHaveText(["下载", "引用", "转发", "多选"]);
 	await expect(menu(page).getByRole("menuitem", { name: "复制", exact: true })).toHaveCount(0);
 	const downloaded = page.waitForEvent("download", { timeout: 8000 });
-	await files.getByRole("menuitem", { name: "下载", exact: true }).click();
+	await menu(page).getByRole("menuitem", { name: "下载", exact: true }).click();
 	expect((await downloaded).suggestedFilename()).toBe("周末清单.txt");
 });
 
 test.describe("320px phone", () => {
 	const { userAgent } = devices["iPhone 15"];
 	test.use({ viewport: { width: 320, height: 660 }, userAgent, hasTouch: true, isMobile: true });
-	test("long press shows separated groups, remains in viewport and retains full-width action rows", async ({
-		page,
-	}, info) => {
+	test("long press shows separated groups, remains in viewport and keeps full-width rows", async ({ page }, info) => {
 		await isolateChat(page, { items: [normal] });
-		await page.goto("/messages/main");
+		await page.goto("/ai");
 		const target = entry(page, normal).locator(".message-bubble");
 		const box = await target.boundingBox();
 		if (!box) throw new Error("Expected a message bubble");
@@ -136,7 +139,9 @@ test.describe("320px phone", () => {
 		await expect(menu(page)).toBeVisible();
 		await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 		await session.detach();
-		await expect(actionGroups(page)).toHaveCount(5);
+		// content, feedback and manage: a Bot's message in the Bot's own chat.
+		await expect(actionGroups(page)).toHaveCount(3);
+		await expect(actionGroups(page)).toHaveText(["复制引用转发多选", "点赞点踩", "删除"]);
 		expect(
 			await actionGroups(page)
 				.first()
@@ -153,20 +158,20 @@ test.describe("320px phone", () => {
 					group: el.clientWidth,
 				};
 			});
-		expect(rule.height).toBe(0.5);
+		expect(rule.height).toBe(1);
 		expect(rule.inset).toBeGreaterThan(10);
 		expect(rule.width).toBeLessThan(rule.group - 20);
 		await expect(menu(page).getByRole("menuitem", { name: "更多", exact: true })).toHaveCount(0);
 		const bounds = await menu(page).boundingBox();
 		const item = await menu(page).getByRole("menuitem", { name: "复制", exact: true }).boundingBox();
 		if (!bounds || !item) throw new Error("Expected a visible menu");
-		expect(bounds.width).toBeGreaterThan(180);
+		// The touch floor is 11rem (176px); the panel only grows if a label needs more.
+		expect(bounds.width).toBeGreaterThanOrEqual(176);
 		expect(bounds.x).toBeGreaterThanOrEqual(7);
 		expect(bounds.x + bounds.width).toBeLessThanOrEqual(313);
 		expect(bounds.y + bounds.height).toBeLessThanOrEqual(653);
 		expect(item.width).toBeGreaterThan(bounds.width - 22);
-		expect(item.height).toBeGreaterThanOrEqual(36);
-		expect(item.height).toBeLessThan(42);
+		expect(item.height).toBeGreaterThanOrEqual(44);
 		await page.screenshot({ path: info.outputPath("grouped-mobile-menu.png"), animations: "disabled" });
 	});
 });

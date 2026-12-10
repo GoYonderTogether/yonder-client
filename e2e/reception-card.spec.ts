@@ -35,10 +35,13 @@ test("a person's card opens their chosen reception Bot", async ({ page }) => {
 	await page.screenshot({ path: "../reviews/20261118-bot-closure/reception-card.png" });
 	await button.click();
 	await expect.poll(() => chosen).toBe("chosen-bot");
-	await expect(page).toHaveURL(/\/messages\/chat-route-check/);
+	// A visit opens the chosen Bot's chat, which the main Bot owns: `/messages/:id` now lands on `/ai`.
+	await expect(page).toHaveURL(/\/ai(?:\/|$)/);
 });
 
-test("the owner can choose a reception Bot", async ({ page }, info) => {
+// Retired with the people/social pause: a91a09a5c removed 对外接待 from 「我」 (sections.tsx) and the
+// /me/reception route, so there is no owner-facing reception Bot picker to drive any more.
+test.skip("the owner can choose a reception Bot", async ({ page }, info) => {
 	await isolateChat(page, { items: [] });
 	const main = { ...bot, ownerId: person.id, isDefault: true };
 	const second = { ...main, id: "second-bot", displayName: "第二个 Bot", isDefault: false };

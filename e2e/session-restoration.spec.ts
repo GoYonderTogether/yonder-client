@@ -56,7 +56,7 @@ test("a hung startup request stops blocking the page indefinitely", async ({ pag
 
 test("a returning web user enters the app and reads existing cached messages while offline", async ({ page }) => {
 	await isolateChat(page);
-	await page.goto("/messages/main");
+	await page.goto("/ai");
 	await expect(page.getByText(bodies.question)).toBeVisible();
 	await expect
 		.poll(() =>
@@ -67,7 +67,7 @@ test("a returning web user enters the app and reads existing cached messages whi
 	await page.route("**/v1/**", (route) => route.abort("internetdisconnected"));
 	await page.reload();
 	await expect(page.getByText(bodies.question)).toBeVisible();
-	await expect(page).toHaveURL(/\/messages\/main$/);
+	await expect(page).toHaveURL(/\/ai$/);
 });
 
 test("two web tabs refresh the shared cookie in order", async ({ context, page, baseURL }) => {

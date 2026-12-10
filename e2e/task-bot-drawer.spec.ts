@@ -43,9 +43,9 @@ test.describe("phone", () => {
 		const drawer = page.getByRole("dialog", { name: bot.displayName, exact: true });
 		const input = drawer.getByRole("textbox", { name: composerName });
 		const handle = drawer.getByRole("button", { name: "展开主 Bot 对话" });
-		const botTab = page
-			.getByRole("navigation", { name: "主导航" })
-			.getByRole("button", { name: bot.displayName, exact: true });
+		// The first phone cell is the main Bot's tab; its visible label is the Bot's avatar (the name
+		// is left to the chat's own header).
+		const botTab = () => page.getByRole("navigation", { name: "主导航" }).getByRole("button").first();
 		await openPreset(page);
 		await expect(page).toHaveURL(/\/tasks\/scheduled$/);
 		await expect(input).toHaveValue(goalPreset);
@@ -83,12 +83,13 @@ test.describe("phone", () => {
 		const x = grip.x + grip.width / 2;
 		const y = grip.y + grip.height / 2;
 		await swipe(page, x, y, -128);
-		await expect(page).toHaveURL(/\/messages\/main$/);
+		await expect(page).toHaveURL(/\/ai$/);
 		await expect(drawer).toHaveCount(0);
-		await expect(botTab).toHaveAttribute("aria-current", "page");
-		// The main Bot is a tab root: the account avatar on the left, as on every other tab, and its
-		// own settings on the right rather than the frame's.
-		await expect(page.getByRole("button", { name: "我", exact: true })).toBeVisible();
+		await expect(botTab()).toHaveAttribute("aria-current", "page");
+		// The main Bot is a tab root: the chat's own header (menu, Bot identity) rather than the frame's.
+		await expect(
+			page.locator("[data-conversation-header]").getByRole("button", { name: "菜单", exact: true }),
+		).toBeVisible();
 		await expect(page.getByRole("button", { name: "Bot 状态", exact: true })).toBeVisible();
 		await expect(page.getByRole("textbox", { name: composerName })).toHaveValue(body);
 		expect(api.sent).toEqual([]);
@@ -111,7 +112,10 @@ test.describe("phone", () => {
 		expect(api.sent).toEqual([expect.objectContaining({ body, type: "text" })]);
 		await page.keyboard.press("Escape");
 		await expect(drawer).toHaveCount(0);
-		await botTab.click();
+		// Tasks is a pushed page on a phone (no tab bar): Back returns to the main Bot's chat.
+		await page.getByRole("button", { name: "返回", exact: true }).click();
+		await expect(page).toHaveURL(/\/ai$/);
+		await expect(botTab()).toHaveAttribute("aria-current", "page");
 		await expect(page.getByRole("log").getByText(body, { exact: true })).toBeVisible();
 	});
 
@@ -130,7 +134,7 @@ test.describe("phone", () => {
 		await openPreset(page);
 		await expect(drawer.getByRole("textbox", { name: composerName })).toHaveValue(goalPreset);
 		await drawer.getByRole("button", { name: "展开主 Bot 对话" }).press("Enter");
-		await expect(page).toHaveURL(/\/messages\/main$/);
+		await expect(page).toHaveURL(/\/ai$/);
 		await expect(page.getByRole("textbox", { name: composerName })).toHaveValue(goalPreset);
 		expect(api.sent).toEqual([]);
 	});
@@ -140,7 +144,10 @@ test.describe("phone", () => {
 		await page.goto("/messages/main");
 		const original = "留在主 Bot 里的未发送草稿";
 		await page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ }).fill(original);
-		await page.getByRole("button", { name: "任务", exact: true }).click();
+		// Tasks have no phone tab; the left menu is the way in.
+		await page.getByRole("button", { name: "菜单", exact: true }).click();
+		await page.locator("[data-phone-sidebar]").getByText("全部任务", { exact: true }).click();
+		await expect(page).toHaveURL(/\/tasks$/);
 		await openPreset(page);
 		await expect(page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ })).toHaveValue(original);
 		expect(api.sent).toEqual([]);
@@ -158,10 +165,10 @@ test.describe("desktop", () => {
 			const api = await isolateChat(page);
 			await page.goto(segment === "目标" ? "/tasks/scheduled" : "/tasks");
 			await openPreset(page);
-			await expect(page).toHaveURL(/\/messages\/main$/);
+			// A wide desktop fills the chat composer that is already beside the list: the page stays.
+			await expect(page).toHaveURL(/\/tasks(?:\/scheduled)?$/);
 			await expect(page.locator('[data-layout-mode="wide"]')).toBeVisible();
 			await expect(page.getByRole("textbox", { name: composerName })).toHaveValue(phrase);
-			await expect(page.getByRole("log").getByText(bodies.question, { exact: true })).toBeVisible();
 			await expect(page.getByRole("button", { name: "任务", exact: true })).toBeVisible();
 			expect(api.sent).toEqual([]);
 			await page.screenshot({ path: info.outputPath(`desktop-main-bot-${segment}.png`), animations: "disabled" });

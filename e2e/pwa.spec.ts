@@ -1,7 +1,7 @@
 import { devices, expect, test } from "@playwright/test";
 import { bodies, conversation, isolateChat } from "./chat-fixture.ts";
 
-const launchPath = "/messages/main";
+const launchPath = "/ai";
 
 test("Chrome can install Yonder, and a returning user can retry the same conversation after reconnecting", async ({
 	context,
@@ -17,7 +17,7 @@ test("Chrome can install Yonder, and a returning user can retry the same convers
 	// Playwright's isolated browser context is incognito, where Chrome disables installing apps.
 	expect(installabilityErrors.filter((error) => error.errorId !== "in-incognito")).toEqual([]);
 
-	const direct = `/messages/${conversation.id}?from=install#latest`;
+	const direct = `/ai/${conversation.id}?from=install#latest`;
 	await context.setOffline(true);
 	const offline = await page.goto(direct);
 	expect(offline?.fromServiceWorker()).toBe(true);

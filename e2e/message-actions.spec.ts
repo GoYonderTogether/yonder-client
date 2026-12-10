@@ -2,10 +2,14 @@ import { devices, expect, type Locator, type Page, test } from "@playwright/test
 import type { Conversation, Message, SendMessageRequest, SendMessageResponse } from "@yonder/protocol";
 import { bot, conversation, isolateChat, message } from "./chat-fixture.ts";
 
+/**
+ * Message actions in the chat that still exists: the owner's direct Bot chat at `/ai`. Group and
+ * people chats were retired (a91a09a5c), so recall and "delete for me" left with them; in an owned
+ * Bot chat the destructive row is 「删除」 and its dialog names the effect on the Bot's context.
+ */
 const quoteSource = message("actions-01", "请把这条 Bot 消息引用进回复。");
-const recallSource = message("actions-02", "这条消息需要撤回。", true);
-const deleteSource = message("actions-03", "这条消息只从我的视图删除。");
-const forwardSource = message("actions-04", "这条消息将转发给两个会话。", true);
+const deleteSource = message("actions-03", "这条消息要从对话和 Bot 的上下文里删除。");
+const forwardSource = message("actions-04", "这条消息将转发给两个会话。");
 const feedbackSource = message("actions-05", "这条 Bot 回复可以点赞。");
 const replyText = "这是带引用的回复。";
 const replyId = "actions-06";
@@ -19,15 +23,8 @@ const decorated = (page: Page, id: string) => page.getByRole("log").locator(`[da
 const messageMenu = (page: Page) => page.getByRole("menu", { name: "消息菜单" });
 
 async function mockActions(page: Page) {
-	const items = [
-		quoteSource,
-		{ ...recallSource, createdAt: new Date().toISOString() },
-		deleteSource,
-		forwardSource,
-		feedbackSource,
-	];
+	const items = [quoteSource, deleteSource, forwardSource, feedbackSource];
 	const sent: SendMessageRequest[] = [];
-	const recalls: string[] = [];
 	const deletes: string[] = [];
 	const feedback: Array<"up" | "down" | null> = [];
 	const forwards: { conversationId: string; clientNonce: string }[] = [];
@@ -37,13 +34,15 @@ async function mockActions(page: Page) {
 		return updated;
 	};
 
-	await isolateChat(page, { group: true, ownerId: "another-member", items });
+	await isolateChat(page, { items });
 	await page.route("**/v1/conversations", (route) =>
 		route.fulfill({
 			json: {
 				items: [
+					conversation,
 					{
 						...conversation,
+						id: "actions-group",
 						kind: "group",
 						isPrimary: false,
 						title: "聊天互动测试群",
@@ -68,20 +67,6 @@ async function mockActions(page: Page) {
 		};
 		items.push(saved);
 		return route.fulfill({ json: { message: saved, clientNonce: payload.clientNonce } satisfies SendMessageResponse });
-	});
-	await page.route(`**/v1/messages/${recallSource.id}/recall`, (route) => {
-		expect(route.request().method()).toBe("POST");
-		recalls.push(recallSource.id);
-		const at = new Date().toISOString();
-		const json = replace({
-			...recallSource,
-			createdAt: items.find(({ id }) => id === recallSource.id)?.createdAt ?? at,
-			body: null,
-			attachments: [],
-			recalled: { at, by: "sender" },
-			version: 2,
-		});
-		return route.fulfill({ json });
 	});
 	await page.route(`**/v1/messages/${deleteSource.id}`, (route) => {
 		expect(route.request().method()).toBe("DELETE");
@@ -121,8 +106,8 @@ async function mockActions(page: Page) {
 		return route.fulfill({ json });
 	});
 	await page.emulateMedia({ reducedMotion: "reduce" });
-	await page.goto(`/messages/${conversation.id}`);
-	return { sent, recalls, deletes, feedback, forwards };
+	await page.goto("/ai");
+	return { sent, deletes, feedback, forwards };
 }
 
 async function longPress(page: Page, target: Locator) {
@@ -150,7 +135,7 @@ for (const touch of [false, true]) {
 		const { viewport, userAgent } = devices["iPhone 15"];
 		if (touch) test.use({ viewport, userAgent, hasTouch: true, isMobile: true });
 
-		test("quotes, forwards, recalls, deletes and rates chat messages", async ({ page }) => {
+		test("quotes, forwards, deletes and rates chat messages", async ({ page }) => {
 			test.setTimeout(30_000);
 			if (touch) {
 				await page.addInitScript(() => {
@@ -166,8 +151,8 @@ for (const touch of [false, true]) {
 			}
 			const api = await mockActions(page);
 			const activate = (target: Locator) => (touch ? target.tap() : target.click());
-			const choose = async (message: Message, name: string | RegExp) => {
-				const target = entry(page, message.id).locator(".message-bubble");
+			const choose = async (source: Message, name: string | RegExp) => {
+				const target = entry(page, source.id).locator(".message-bubble");
 				if (touch) await longPress(page, target);
 				else await target.click({ button: "right" });
 				await activate(messageMenu(page).getByRole("menuitem", { name, exact: true }));
@@ -215,25 +200,17 @@ for (const touch of [false, true]) {
 				expect(api.forwards.at(-1)).toEqual(failed);
 			});
 
-			await test.step("recall a recent own message in a group", async () => {
-				await choose(recallSource, "撤回");
-				const line = entry(page, recallSource.id);
-				await expect(line).toHaveText("你撤回了一条消息");
-				await expect(line.locator(".message-bubble")).toHaveCount(0);
-				await expect(line.locator("[data-message-sender-avatar]")).toHaveCount(0);
-				expect(api.recalls).toEqual([recallSource.id]);
-			});
-
-			await test.step("cancel deletion, then confirm the local removal", async () => {
-				await choose(deleteSource, "仅为我删除");
+			await test.step("cancel deletion, then confirm removing it from the Bot's chat", async () => {
+				await choose(deleteSource, "删除");
 				const dialog = page.getByRole("dialog", { name: "删除消息？" });
-				await expect(dialog).toContainText("只删除你这边的记录");
+				// In an owned Bot chat deleting changes what the Bot knows, and the dialog says so.
+				await expect(dialog).toContainText("影响 Bot 之后回复时的上下文");
 				await activate(dialog.getByRole("button", { name: "取消", exact: true }));
 				await expect(dialog).toBeHidden();
 				await expect(entry(page, deleteSource.id)).toBeVisible();
 				expect(api.deletes).toEqual([]);
 
-				await choose(deleteSource, "仅为我删除");
+				await choose(deleteSource, "删除");
 				await activate(dialog.getByRole("button", { name: "删除", exact: true }));
 				await expect(entry(page, deleteSource.id)).toHaveCount(0);
 				expect(api.deletes).toEqual([deleteSource.id]);
@@ -261,7 +238,7 @@ for (const touch of [false, true]) {
 	});
 }
 
-test("finds an older quote and shows the server's recall-window rejection", async ({ page }) => {
+test("finds an older quote and shows the server's refusal", async ({ page }) => {
 	test.setTimeout(20_000);
 	const earlier = message("history-07", "这条 Bot 消息位于上一页。");
 	const reference = {
@@ -272,9 +249,9 @@ test("finds an older quote and shows the server's recall-window rejection", asyn
 	const latest = Array.from({ length: 18 }, (_, index) =>
 		message(`history-${index + 10}`, `历史消息 ${index + 1}`, index % 2 === 0),
 	);
-	latest.push(reference, { ...recallSource, createdAt: new Date().toISOString() });
+	latest.push(reference);
 
-	await isolateChat(page, { group: true, ownerId: "another-member", items: latest });
+	await isolateChat(page, { items: latest });
 	let earlierRequests = 0;
 	await page.route(`**/v1/conversations/${conversation.id}/messages*`, (route) => {
 		if (route.request().method() !== "GET") return route.fallback();
@@ -284,13 +261,14 @@ test("finds an older quote and shows the server's recall-window rejection", asyn
 		earlierRequests++;
 		return route.fulfill({ json: { items: [earlier], nextCursor: null, hasMore: false } });
 	});
-	await page.route(`**/v1/messages/${recallSource.id}/recall`, (route) => {
-		expect(route.request().method()).toBe("POST");
-		return route.fulfill({ status: 409, json: { error: { code: "recall_window_closed" } } });
+	// The delete endpoint can still refuse; the shared mapping shows the server's own reason.
+	await page.route(`**/v1/messages/${reference.id}`, (route) => {
+		expect(route.request().method()).toBe("DELETE");
+		return route.fulfill({ status: 403, json: { error: { code: "not_allowed" } } });
 	});
 
 	await page.emulateMedia({ reducedMotion: "reduce" });
-	await page.goto(`/messages/${conversation.id}`);
+	await page.goto("/ai");
 	const quote = decorated(page, reference.id).locator("[data-message-quote]");
 	const original = entry(page, earlier.id);
 	await expect(quote).toContainText(earlier.body ?? "");
@@ -300,9 +278,11 @@ test("finds an older quote and shows the server's recall-window rejection", asyn
 	await expect(original).toBeInViewport();
 	expect(earlierRequests).toBe(1);
 
-	const recent = entry(page, recallSource.id).locator(".message-bubble");
+	const recent = entry(page, reference.id).locator(".message-bubble");
 	await recent.click({ button: "right" });
-	await messageMenu(page).getByRole("menuitem", { name: "撤回", exact: true }).click();
-	await expect(page.getByRole("status").getByText("撤回时间已过。", { exact: true })).toBeVisible();
-	await expect(recent).toHaveText(recallSource.body ?? "");
+	await messageMenu(page).getByRole("menuitem", { name: "删除", exact: true }).click();
+	const dialog = page.getByRole("dialog", { name: "删除消息？" });
+	await dialog.getByRole("button", { name: "删除", exact: true }).click();
+	await expect(dialog).toContainText("你没有操作权限。");
+	await expect(recent).toHaveText(reference.body ?? "");
 });

@@ -4,7 +4,6 @@ import { Ellipsis } from "lucide-react";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../apps/web/src/index.css";
-import "../../apps/web/src/native-mobile.css";
 
 const host = new URLSearchParams(window.location.search).get("host");
 const labels = { messages: "消息", tasks: "任务", memory: "记忆", contacts: "通讯录" };
@@ -41,7 +40,6 @@ function Fixture() {
 			}}
 			desktop={host === "desktop"}
 			renderAvatar={(size) => <Avatar name="验收用户" size={size} />}
-			personName="验收用户"
 			meLabel="我"
 			settingsLabel="设置"
 			onOpenMe={() => undefined}

@@ -65,16 +65,19 @@ test("opening a task card clears Main Bot unread across two mobile views; later 
 	);
 	const screenshot = (surface: Page, name: string) =>
 		surface.screenshot({ path: testInfo.outputPath(`${name}.png`), animations: "disabled" });
-	const badge = (surface: Page) => surface.locator("[data-bot-tab]").getByRole("img", { name: /未读/ });
-	await second.goto("/messages");
+	// The phone's first tab is the main Bot; its unread badge hangs off that tab's avatar. The bar
+	// draws the cell twice (its muted base and its coloured lens), so the first copy is the badge.
+	const badge = (surface: Page) =>
+		surface.locator("[data-liquid-lens-bar] [data-liquid-cell]").first().getByRole("img", { name: /未读/ }).first();
+	// Start on another phone tab: opening the main Bot's own chat is what marks it read, and this
+	// view must keep watching the badge while the other view opens the card.
+	await second.goto("/memory");
 	await expect(badge(second)).toHaveText("1");
-	await expect(second.getByRole("list", { name: "消息" }).getByRole("button", { name: /界面验收 BOT/u })).toHaveCount(
-		0,
-	);
+	await expect(second.getByRole("button", { name: /界面验收 BOT/u })).toHaveCount(0);
 	await screenshot(second, "01-main-bot-count");
 
 	await page.bringToFront();
-	await page.goto("/messages/main");
+	await page.goto("/ai");
 	await expect(page.getByText("Apple Calendar", { exact: true })).toBeVisible();
 	await expect.poll(() => readIds).toEqual([task.id]);
 	await expect(badge(second)).toHaveCount(0);
@@ -86,7 +89,7 @@ test("opening a task card clears Main Bot unread across two mobile views; later 
 	await screenshot(page, "05-safe-task-failure");
 	await second.bringToFront();
 	await screenshot(second, "02-main-bot-cleared");
-	await page.goto("/messages");
+	await page.goto("/memory");
 	await expect(badge(page)).toHaveCount(0);
 
 	const reply = message("msg-reply-03", "之后的新消息");

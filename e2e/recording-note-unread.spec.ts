@@ -8,7 +8,10 @@ test.use({
 	userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148",
 });
 
-test("opening the owning Bot chat reads the recording capsule and leaves later unread intact", async ({
+// Retired with the people/social pause (a91a09a5c): /messages redirects to /ai, the phone dock has no
+// Messages tab, and the desktop AI rail has no per-Bot unread badge, so the "unread row versus badge"
+// flow this spec drives no longer exists.
+test.skip("opening the owning Bot chat reads the recording capsule and leaves later unread intact", async ({
 	page,
 }, testInfo) => {
 	const older = message("message-01", "旧的回复");

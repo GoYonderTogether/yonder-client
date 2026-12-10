@@ -252,15 +252,16 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 			animations: "disabled",
 			scale: "css",
 		});
-		const nav = page.getByRole("navigation", { name: "主导航" });
-		await nav.getByRole("button", { name: "任务", exact: true }).click();
+		// Tasks have no phone tab; the 菜单 sidebar's 全部任务 is the way in, and the upload status follows.
+		await page.getByRole("button", { name: "菜单", exact: true }).click();
+		await page.getByRole("button", { name: "全部任务", exact: true }).click();
 		await expect(page.getByRole("status").filter({ hasText: /等待上传|正在上传已保存音频/ })).toBeVisible();
 		await page.screenshot({
 			path: info.outputPath("08-upload-pending-task.png"),
 			animations: "disabled",
 			scale: "css",
 		});
-		await nav.getByRole("button").first().click();
+		await page.getByRole("button", { name: "返回", exact: true }).click();
 		await expect(localNote).toHaveCount(1);
 	} finally {
 		finalization.resolve();

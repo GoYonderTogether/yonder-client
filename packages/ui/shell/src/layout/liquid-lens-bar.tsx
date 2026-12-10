@@ -204,7 +204,7 @@ export function LiquidLensBar({ items, ariaLabel, cellClassName, className }: Li
 			const item = itemsRef.current[index];
 			if (item) {
 				shellHaptic("selection");
-				if (!item.selected) item.onSelect();
+				item.onSelect();
 			}
 		}
 	};
@@ -221,8 +221,10 @@ export function LiquidLensBar({ items, ariaLabel, cellClassName, className }: Li
 		}
 		if (commit) {
 			const item = itemsRef.current[state.pressedIndex];
-			if (item && !item.selected) {
-				shellHaptic("selection");
+			if (item) {
+				// Tapping the cell already shown is still a request to go there: a list scrolled away
+				// comes back, and the page decides. Selection haptics stay for real changes only.
+				if (!item.selected) shellHaptic("selection");
 				item.onSelect();
 			}
 		}

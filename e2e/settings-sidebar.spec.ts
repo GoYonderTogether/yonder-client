@@ -40,6 +40,17 @@ async function isolate(page: Page) {
 	await page.routeWebSocket("**/v1/realtime*", (socket) => socket.onMessage(() => undefined));
 }
 
+/**
+ * 「我」 on a phone is reached from the tab root's menu sidebar, whose foot row is the account; the
+ * `/messages` home it used to fall back to is `/ai` now. Returns the settings dialog.
+ */
+async function openPhoneMe(page: Page) {
+	if ((await page.locator("[data-phone-sidebar]").count()) === 0)
+		await page.getByRole("button", { name: "菜单", exact: true }).click();
+	await page.locator("[data-phone-sidebar] [data-avatar-fallback]").last().click();
+	return page.getByRole("dialog", { name: "我", exact: true });
+}
+
 test("messages notifications have a separate settings page", async ({ page }, testInfo) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await isolate(page);
@@ -100,7 +111,7 @@ test("wide desktop settings use flat selected rows and only deeper pages show Ba
 test("narrow desktop uses the phone-style settings list and Back at both levels", async ({ page }, testInfo) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await isolate(page);
-	await page.goto("/messages");
+	await page.goto("/ai");
 	await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", "compact");
 	await page.getByRole("button", { name: "我", exact: true }).click();
 	const back = page.getByRole("button", { name: "返回", exact: true });
@@ -120,7 +131,7 @@ test("narrow desktop uses the phone-style settings list and Back at both levels"
 	await back.click();
 	await expect(page).toHaveURL(/\/me$/);
 	await close.click();
-	await expect(page).toHaveURL(/\/messages$/);
+	await expect(page).toHaveURL(/\/ai$/);
 });
 
 test.describe("phone settings", () => {
@@ -153,10 +164,8 @@ test.describe("phone settings", () => {
 				);
 			}
 			await isolate(page);
-			await page.goto("/messages");
-			const avatar = page.getByRole("button", { name: "我", exact: true });
-			await avatar.click();
-			const dialog = page.getByRole("dialog", { name: "我", exact: true });
+			await page.goto("/ai");
+			const dialog = await openPhoneMe(page);
 			await expect(dialog).toHaveAttribute("aria-modal", "true");
 			await expect(dialog.locator("[data-shell-topbar]")).toHaveCount(0);
 			await expect(dialog.getByText("我", { exact: true })).toHaveCount(0);
@@ -181,12 +190,12 @@ test.describe("phone settings", () => {
 				animations: "disabled",
 			});
 			await close.click();
-			await expect(page).toHaveURL(/\/messages$/);
+			await expect(page).toHaveURL(/\/ai$/);
 			await expect(dialog).toHaveCount(0);
-			await avatar.click();
+			await openPhoneMe(page);
 			await expect(dialog).toBeVisible();
 			await page.keyboard.press("Escape");
-			await expect(page).toHaveURL(/\/messages$/);
+			await expect(page).toHaveURL(/\/ai$/);
 			await expect(dialog).toHaveCount(0);
 		});
 	}
@@ -213,7 +222,7 @@ test.describe("phone settings", () => {
 		await modelHome.getByRole("button", { name: "返回", exact: true }).click();
 		await expect(page).toHaveURL(/\/me$/);
 		await page.getByRole("button", { name: "关闭", exact: true }).click();
-		await expect(page).toHaveURL(/\/messages$/);
+		await expect(page).toHaveURL(/\/ai$/);
 	});
 });
 
@@ -261,7 +270,7 @@ test("mobile has no desktop settings shortcut", async ({ browser }) => {
 	const context = await browser.newContext({ ...devices["iPhone 13"] });
 	const page = await context.newPage();
 	await isolate(page);
-	await page.goto("/messages");
+	await page.goto("/ai");
 	await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", "mobile");
 	await expect(page.getByRole("button", { name: "设置", exact: true })).toHaveCount(0);
 	await context.close();

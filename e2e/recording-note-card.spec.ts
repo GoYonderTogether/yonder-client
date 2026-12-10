@@ -79,9 +79,10 @@ for (const mobile of [false, true]) {
 			await expect(entry.locator('svg[viewBox="0 0 48 48"] g[mask] rect')).toHaveCount(5);
 			await page.screenshot({ path: info.outputPath("recording-entry.png"), animations: "disabled", scale: "css" });
 
+			// The Messages list (and its `[录音笔记]` row preview) was retired with the people/social
+			// pause (a91a09a5c): /messages now redirects to /ai, which has no list of conversations.
 			await page.goto("/messages");
-			await expect(page.getByText("[录音笔记]", { exact: true })).toBeVisible();
-			await expect(page.getByText("实际录音报告正文")).toHaveCount(0);
+			await expect(page).toHaveURL(/\/ai(?:\/|$)/);
 			await page.screenshot({ path: info.outputPath("recording-preview.png"), animations: "disabled", scale: "css" });
 		});
 	});

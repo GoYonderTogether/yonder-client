@@ -195,7 +195,7 @@ async function prepare(
 			},
 		});
 	});
-	await page.goto("/messages/main");
+	await page.goto("/ai");
 	await expect(page.getByText("好，我会按决策、待解决的问题和下一步来整理。")).toBeVisible();
 	return { post, get, socket, notice: page.getByRole("complementary", { name: "有新版本" }) };
 }
@@ -563,7 +563,7 @@ test("a granted account can enter and leave the beta with its chat intact, while
 	await expect(page).toHaveURL(/\/beta\/me\/about$/);
 	await expect(selectBeta()).toBeChecked();
 	await page.screenshot({ path: info.outputPath("beta-update-settings.png"), animations: "disabled" });
-	await page.goto("/beta/messages/main");
+	await page.goto("/beta/ai");
 	await expect(page.getByText(history)).toBeVisible();
 	newestStable = true;
 	await page.reload();
@@ -571,7 +571,7 @@ test("a granted account can enter and leave the beta with its chat intact, while
 	await expect(offer).toBeVisible();
 	await page.screenshot({ path: info.outputPath("beta-offered-newer-stable.png"), animations: "disabled" });
 	await offer.click();
-	await expect(page).toHaveURL(/\/messages\/main$/);
+	await expect(page).toHaveURL(/\/ai$/);
 	await expect(page).not.toHaveURL(/\/beta\//);
 	await expect(page.getByText(history)).toBeVisible();
 	await page.goto("/me/about");
@@ -582,7 +582,7 @@ test("a granted account can enter and leave the beta with its chat intact, while
 	await expect(page).toHaveURL(/\/me\/about$/);
 	await expect(page).not.toHaveURL(/\/beta\//);
 	await expect(selectBeta()).not.toBeChecked();
-	await page.goto("/messages/main");
+	await page.goto("/ai");
 	await expect(page.getByText(history)).toBeVisible();
 
 	await page.goto("/beta/me/about?beta-setup=1");
@@ -591,12 +591,12 @@ test("a granted account can enter and leave the beta with its chat intact, while
 	await expect(page).not.toHaveURL(/\/beta\//);
 	await expect(selectBeta()).toBeChecked();
 
-	await page.goto("/beta/messages/main");
+	await page.goto("/beta/ai");
 	await expect(page.getByText(history)).toBeVisible();
 	betaEnabled = false;
 	channel = "stable";
 	await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
-	await expect(page).toHaveURL(/\/messages\/main$/);
+	await expect(page).toHaveURL(/\/ai$/);
 	await expect(page).not.toHaveURL(/\/beta\//);
 	await expect(page.getByText(history)).toBeVisible();
 

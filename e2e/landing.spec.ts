@@ -20,7 +20,9 @@ test.use({ locale: "en-US" });
 test("home renders its headline and navigation before any app scripts load", async ({ page }) => {
 	await page.route("**/assets/*.js", (route) => route.abort());
 	await page.goto("/");
-	await expect(page.getByRole("heading", { name: "Your personal context hub" })).toBeVisible();
+	await expect(
+		page.getByRole("heading", { name: "The personal context hub that actively understands you" }),
+	).toBeVisible();
 	await expect(page.getByRole("link", { name: "Use web version" })).toHaveAttribute("href", "/messages");
 	await expect(page.getByRole("link", { name: "Download" })).toHaveAttribute("href", "/download");
 });
@@ -31,15 +33,15 @@ test("the same marketing intro is rendered in Chinese and only at the browser ho
 	await page.route("**/v1/auth/refresh", (route) => route.fulfill({ status: 401, json: {} }));
 	await page.goto("/");
 	const hero = page.locator(".lp-hero");
-	await expect(hero.getByRole("heading", { name: "你的个人上下文中枢" })).toBeVisible();
-	await expect(hero.getByRole("link", { name: "用网页版", exact: true })).toHaveAttribute("href", "/messages");
+	await expect(hero.getByRole("heading", { name: "会主动懂你的个人上下文中枢" })).toBeVisible();
+	await expect(hero.getByRole("link", { name: "体验网页版", exact: true })).toHaveAttribute("href", "/messages");
 	await page.route("**/assets/*.js", (route) => route.abort());
 	await page.reload();
-	await expect(page.getByRole("heading", { name: "你的个人上下文中枢" })).toBeVisible();
-	await expect(page.getByRole("link", { name: "用网页版", exact: true })).toHaveAttribute("href", "/messages");
+	await expect(page.getByRole("heading", { name: "会主动懂你的个人上下文中枢" })).toBeVisible();
+	await expect(page.getByRole("link", { name: "体验网页版", exact: true })).toHaveAttribute("href", "/messages");
 	await expect(page.getByRole("link", { name: "下载", exact: true })).toHaveAttribute("href", "/download");
 	await page.goto("/messages/main");
-	await expect(page.getByRole("heading", { name: "你的个人上下文中枢" })).toHaveCount(0);
+	await expect(page.getByRole("heading", { name: "会主动懂你的个人上下文中枢" })).toHaveCount(0);
 });
 
 test("the filing appears in both languages on the filed host only", async ({ page, baseURL }, info) => {
@@ -148,8 +150,10 @@ test.describe("in-app landing", () => {
 	test("keeps the copy-link flow and never shows installer controls in WeChat", async ({ page }) => {
 		await watchDownloads(page);
 		await page.goto("/");
-		await expect(page.getByRole("link", { name: "用网页版" })).toBeVisible();
+		await expect(page.locator(".lp-hero").getByRole("link", { name: "体验网页版" })).toBeVisible();
 		await expect(page.getByText("在微信中，点右上角 ···，选在浏览器打开。")).toBeVisible();
+		// Embedded browsers never get installer links; the neutral-download fallback now leads to /download.
+		await expect(page.getByRole("link", { name: "下载", exact: true })).toHaveAttribute("href", "/download");
 		await expect(page.getByRole("button", { name: "下载选项" })).toHaveCount(0);
 		await expect(page.locator(".lp-download-links, .lp-download-split")).toHaveCount(0);
 		await expect(page.locator('a[href$=".exe"], a[href$=".dmg"], a[href$=".apk"]')).toHaveCount(0);
@@ -430,7 +434,9 @@ test("a late web refresh updates the landing actions without redirecting", async
 	});
 	try {
 		await page.goto("/", { waitUntil: "domcontentloaded" });
-		await expect(page.getByRole("link", { name: "用网页版", exact: true })).toBeVisible({ timeout: 10000 });
+		await expect(page.locator(".lp-hero").getByRole("link", { name: "体验网页版", exact: true })).toBeVisible({
+			timeout: 10000,
+		});
 		await expect(page.getByRole("link", { name: "打开应用", exact: true })).toHaveCount(0);
 		release();
 		await expect(page.getByRole("link", { name: "打开应用", exact: true })).toHaveCount(4);

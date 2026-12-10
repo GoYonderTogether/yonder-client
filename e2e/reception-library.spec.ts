@@ -160,7 +160,9 @@ async function isolateLibrary(page: Page, large = false, sourcePath?: string) {
 	return changes;
 }
 
-test("reception keeps the source shortcut only when that memory file is not already selected", async ({
+// Retired with the people/social pause (a91a09a5c): `/me/reception` is no longer a 「我」 section and
+// ReceptionLibraryPage has no importer, so every path here renders 「这个页面不存在」.
+test.skip("reception keeps the source shortcut only when that memory file is not already selected", async ({
 	page,
 }, info) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
@@ -214,7 +216,7 @@ test("reception keeps the source shortcut only when that memory file is not alre
 	});
 });
 
-test("desktop reception opens folders and documents beside the directory and persists library edits", async ({
+test.skip("desktop reception opens folders and documents beside the directory and persists library edits", async ({
 	page,
 }, info) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
@@ -292,7 +294,7 @@ test("desktop reception opens folders and documents beside the directory and per
 	await page.screenshot({ path: info.outputPath("desktop-reception-draft.png"), animations: "disabled" });
 });
 
-test("desktop drags published documents and whole folders to another directory", async ({ page }, info) => {
+test.skip("desktop drags published documents and whole folders to another directory", async ({ page }, info) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	const changes = await isolateLibrary(page, true);
 	await page.goto("/me/reception/folder/visits");
@@ -340,7 +342,7 @@ test("desktop drags published documents and whole folders to another directory",
 	await expect(page.getByRole("button", { name: /^现场协助/ })).toBeVisible();
 });
 
-test("narrow desktop retries a rejected drag to a breadcrumb", async ({ page }) => {
+test.skip("narrow desktop retries a rejected drag to a breadcrumb", async ({ page }) => {
 	await page.setViewportSize({ width: 820, height: 850 });
 	const changes = await isolateLibrary(page, true);
 	let rejectMove = true;
@@ -428,7 +430,8 @@ test.describe("phone reception library", () => {
 		hasTouch: true,
 	});
 
-	test("searches the body of a nested document in a 129-document library and returns to the search", async ({
+	// Skipped: the reception library page is retired (a91a09a5c), so /me/reception 404s.
+	test.skip("searches the body of a nested document in a 129-document library and returns to the search", async ({
 		page,
 	}, info) => {
 		await isolateLibrary(page, true);
@@ -454,7 +457,7 @@ test.describe("phone reception library", () => {
 		await expect(page.getByRole("button", { name: /活动接待手册第 124 期.*资料库根目录/ })).toBeVisible();
 	});
 
-	test("manages nested folders and documents by touch on a phone", async ({ page }, info) => {
+	test.skip("manages nested folders and documents by touch on a phone", async ({ page }, info) => {
 		const changes = await isolateLibrary(page);
 		await page.goto("/me/reception");
 		const visits = page.getByRole("button", { name: /^来访指南/ });
@@ -480,7 +483,7 @@ test.describe("phone reception library", () => {
 		expect(changes.map((item) => item.kind)).toEqual(["save_folder", "save_document", "remove_folder"]);
 	});
 
-	test("steps from the library root into a file and publishes a reviewed draft to a chosen folder", async ({
+	test.skip("steps from the library root into a file and publishes a reviewed draft to a chosen folder", async ({
 		page,
 	}, info) => {
 		const changes = await isolateLibrary(page);

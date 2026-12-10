@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { bot, conversation, isolateChat, openBotStatus } from "./chat-fixture.ts";
+import { conversation, isolateChat, openBotStatus } from "./chat-fixture.ts";
 
 async function simulateMacShell(page: Page) {
 	await page.addInitScript(() => {
@@ -22,7 +22,7 @@ test("Mac narrow Bot status leaves the navigation rail and traffic-light zone un
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await simulateMacShell(page);
 	await isolateChat(page);
-	await page.goto("/messages/main");
+	await page.goto("/ai");
 	const rail = page.locator("nav").filter({ has: page.locator("header[data-tauri-drag-region]") });
 	const dock = page.locator("[data-detail-dock]");
 	await expect(rail).toBeVisible();
@@ -46,7 +46,7 @@ test("Mac narrow Bot status leaves the navigation rail and traffic-light zone un
 	await expect(page.getByRole("log")).toBeVisible();
 });
 
-test("returning from a narrow Mac chat and widening restores the last chat without widening its list", async ({
+test("a grown Mac window keeps the list width, and a narrow one returns to the list with the chat draft", async ({
 	page,
 }, info) => {
 	await page.setViewportSize({ width: 480, height: 780 });
@@ -55,54 +55,59 @@ test("returning from a narrow Mac chat and widening restores the last chat witho
 	await isolateChat(page);
 	const other = { ...conversation, id: "other-recent-chat", isPrimary: false, pinned: false, title: "刚才打开的会话" };
 	await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items: [conversation, other] } }));
-	await page.goto(`/messages/${other.id}`);
+	// AI is the Bot chat itself; the list belongs to Memory, whose selection is the detail beside it.
+	await page.goto(`/ai/${other.id}`);
+	await expect(page.getByRole("log")).toBeVisible();
+	const chatInput = page.getByRole("textbox", { name: new RegExp(other.title) });
+	await chatInput.fill("切换宽度时保留草稿");
+	await page.getByRole("button", { name: "返回", exact: true }).click();
+	await expect(page).toHaveURL(/\/ai$/);
+
+	await page.goto("/memory");
 	const list = page.locator('[data-work-views-area="list"]');
 	const main = page.locator('[data-work-views-area="content"]');
-	const width = (node: HTMLElement | SVGElement) => Math.round(node.getBoundingClientRect().width);
-	await expect(main).toBeVisible();
-	const input = main.getByRole("textbox", { name: new RegExp(other.title) });
-	await input.fill("切换宽度时保留草稿");
-	await main.getByRole("button", { name: "返回", exact: true }).click();
-	await expect(page).toHaveURL(/\/messages$/);
+	const listWidth = (node: HTMLElement) => Math.round(node.getBoundingClientRect().width);
 	await expect(list).toBeVisible();
 	await expect(main).toBeHidden();
+	// The narrow list is the whole home; the right-hand page has no selection yet.
+	expect(await list.evaluate(listWidth)).toBe(396);
+	await expect(page.getByRole("separator", { name: "拖动调整列表宽度" })).toHaveCount(0);
 	await page.setViewportSize({ width: 900, height: 780 });
-	await expect(main).toBeVisible();
-	await expect(input).toHaveValue("切换宽度时保留草稿");
-	await expect.poll(() => list.evaluate(width)).toBe(260);
-	const axis = page.getByRole("separator", { name: "拖动调整列表宽度" });
+	await expect(page.locator("[data-window-layout]")).toHaveAttribute("data-window-layout", "medium");
+	await expect.poll(() => list.evaluate(listWidth)).toBe(816);
 	await page.setViewportSize({ width: 1320, height: 800 });
-	await expect.poll(() => list.evaluate(width)).toBe(260);
+	const axis = page.getByRole("separator", { name: "拖动调整列表宽度" });
+	await expect.poll(() => list.evaluate(listWidth)).toBe(260);
 	await axis.press("ArrowRight");
-	await expect.poll(() => list.evaluate(width)).toBe(276);
+	await expect.poll(() => list.evaluate(listWidth)).toBe(276);
 	await page.setViewportSize({ width: 1460, height: 800 });
-	await expect.poll(() => list.evaluate(width)).toBe(276);
-	await expect(input).toHaveValue("切换宽度时保留草稿");
+	await expect.poll(() => list.evaluate(listWidth)).toBe(276);
 	await page.screenshot({ path: info.outputPath("mac-wide-restored-chat.png"), animations: "disabled" });
+
+	// Dragging the seam past its stop folds the list; the content fills the window and keeps the list's width.
 	const seam = await axis.boundingBox();
 	if (!seam) throw new Error("Expected wide divider");
 	await page.mouse.move(seam.x + seam.width / 2, seam.y + 92);
 	await page.mouse.down();
-	await page.mouse.move(seam.x - 37, seam.y + 92, { steps: 8 });
+	// Past 55% of the minimum width the list folds instead of clamping.
+	await page.mouse.move(seam.x - 160, seam.y + 92, { steps: 12 });
 	await page.mouse.up();
 	await expect(list).toBeHidden();
-	await expect(main.getByRole("button", { name: "返回", exact: true })).toBeVisible();
-	await expect(input).toHaveValue("切换宽度时保留草稿");
-	await main.getByRole("button", { name: "返回", exact: true }).click();
-	await expect(main).toBeVisible();
+	// Folding is scoped to the wide window; the header's list control brings it back at the width
+	// the fold left it at (the drag clamps to the minimum before folding).
+	await page.setViewportSize({ width: 1320, height: 800 });
+	await page.getByRole("button", { name: "显示列表", exact: true }).click();
 	await expect(list).toBeVisible();
-	await expect.poll(() => list.evaluate(width)).toBe(260);
-	// The wide root shows the remembered chat without introducing another history entry.
-	await expect(page).toHaveURL(/\/messages$/);
-	await expect(input).toHaveValue("切换宽度时保留草稿");
+	await expect.poll(() => list.evaluate(listWidth)).toBe(260);
 	await page.setViewportSize({ width: 480, height: 780 });
 	await expect(page.locator("[data-window-layout]")).toHaveAttribute("data-window-layout", "compact");
-	await expect(main).toBeHidden();
 	await expect(list).toBeVisible();
-	await page.setViewportSize({ width: 900, height: 780 });
-	await expect(input).toHaveValue("切换宽度时保留草稿");
-	await expect(list.getByRole("button", { name: new RegExp(bot.displayName) })).toBeVisible();
+	await expect(page.locator('[data-work-views-area="content"]')).toBeHidden();
+	await page.screenshot({ path: info.outputPath("mac-compact-memory.png"), animations: "disabled" });
+
+	// The narrow window puts settings over the frame; widening shows the medium window.
 	await page.getByRole("button", { name: "设置", exact: true }).click();
 	await expect(page).toHaveURL(/\/me/);
+	await page.setViewportSize({ width: 900, height: 780 });
 	await expect(page.locator("[data-window-layout]")).toHaveAttribute("data-window-layout", "medium");
 });

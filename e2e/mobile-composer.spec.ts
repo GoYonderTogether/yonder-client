@@ -479,7 +479,7 @@ test("empty mobile composer holds one line; a held recording sends one playable 
 	expect(wire.sent).toHaveLength(2);
 });
 
-test("cancelled or departed presses stay local; a friend gets audio without a transcription request", async ({
+test("cancelled or departed presses stay local; a held recording sends audio without a transcription request", async ({
 	page,
 }, info) => {
 	const wire = await speechWire(page);
@@ -502,16 +502,25 @@ test("cancelled or departed presses stay local; a friend gets audio without a tr
 
 	const releaseAfterNavigation = await pressToTalk(page, hold);
 	await page.waitForTimeout(700);
-	await page.getByRole("button", { name: "消息", exact: true }).evaluate((button: HTMLButtonElement) => button.click());
-	await expect(page).toHaveURL(/\/messages$/);
+	// The phone's dock is AI / 记忆 / 灵感 now (the Messages tab retired with a91a09a5c): leaving the
+	// chat for a tab root must still cancel the press without sending.
+	await page
+		.locator("[data-liquid-lens-bar]")
+		.getByRole("button", { name: "记忆", exact: true })
+		.evaluate((button: HTMLButtonElement) => button.click());
+	await expect(page).toHaveURL(/\/memory$/);
 	await releaseAfterNavigation.release();
 	await expect(overlay).toHaveCount(0);
 	expect(wire.sent).toEqual([]);
 	expect(wire.uploaded.size).toBe(0);
 	expect(wire.recognized).toHaveLength(0);
 
-	await page.getByRole("button", { name: /验收好友/ }).tap();
-	await expect(page).toHaveURL(/\/messages\/chat-with-friend$/);
+	await page.locator("[data-liquid-lens-bar]").getByRole("button", { name: "AI", exact: true }).tap();
+	await expect(page).toHaveURL(/\/ai$/);
+	// Human-to-human chats retired with the people/social pause (a91a09a5c); the main Bot's chat is the
+	// one that stays, so the held voice goes into it as an audio message with no transcription request.
+	// The composer is still in hold-to-talk mode here; switch back to the editor first.
+	await page.getByRole("button", { name: "文字输入", exact: true }).click();
 	await mic.tap();
 	const sendToFriend = await pressToTalk(page, hold);
 	await page.waitForTimeout(2200);
@@ -520,7 +529,7 @@ test("cancelled or departed presses stay local; a friend gets audio without a tr
 		.poll(() => wire.sent)
 		.toMatchObject([
 			{
-				path: `/v1/conversations/${friend.id}/messages`,
+				path: `/v1/conversations/${conversation.id}/messages`,
 				body: { type: "voice", body: "", attachmentIds: ["voice-1"], voice: { durationMs: expect.any(Number) } },
 			},
 		]);
@@ -618,8 +627,9 @@ test("a tap still focuses the empty editor, while a hold dictates without sendin
 	await page.goto("/messages/main");
 	const composer = page.locator(".composer-box");
 	const input = composer.getByRole("textbox");
-	// The hint reads 「可按住 转文字」; match it without pinning the space between the two parts.
-	await expect(composer.getByText(/可按住\s*转文字/)).toBeVisible();
+	// The idle 「可按住 转文字」 prompt was removed (74c5a0c2f); the textbox still advertises dictation.
+	await expect(composer.getByText(/可按住\s*转文字/)).toHaveCount(0);
+	await expect(input).toHaveAccessibleDescription("可按住 转文字");
 	await input.tap();
 	await expect(input).toBeFocused();
 	await page.screenshot({ path: info.outputPath("02-text-focus.png"), caret: "initial", scale: "css" });
@@ -649,9 +659,12 @@ test("the phone draft sits directly on the single composer card and the voice ac
 	const composer = page.locator(".composer-box");
 	const input = composer.getByRole("textbox");
 	const surface = composer.locator(".composer-input-surface");
+	// The idle 「可按住 转文字」 prompt was removed (74c5a0c2f, "Hide the idle dictation prompt"); dictation
+	// now advertises itself on the textbox instead, with data-text-hold and the same accessible description.
 	const hint = composer.getByText(/可按住\s*转文字/);
-	await expect(hint).toBeVisible();
-	await expect(hint).toHaveCSS("pointer-events", "none");
+	await expect(hint).toHaveCount(0);
+	await expect(input).toHaveAttribute("data-text-hold", "true");
+	await expect(input).toHaveAccessibleDescription("可按住 转文字");
 	// One card: the draft paints nothing of its own, so the text sits inside the box's own radius
 	// instead of in a second, smaller card whose corners cannot match the outer ones.
 	await expect(surface).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
@@ -662,10 +675,6 @@ test("the phone draft sits directly on the single composer card and the voice ac
 	await expect(composer).not.toHaveCSS("background-color", "rgb(255, 255, 255)");
 	await page.screenshot({ path: info.outputPath("mobile-text-composer.png"), scale: "css" });
 
-	const hintStyle = await hint.evaluate((element) => {
-		const { fontSize, color } = getComputedStyle(element);
-		return { size: Number.parseFloat(fontSize), color };
-	});
 	await composer.getByRole("button", { name: "语音输入", exact: true }).tap();
 	const hold = composer.getByRole("button", { name: "按住说话", exact: true });
 	await expect(hold).toBeVisible();
@@ -673,10 +682,6 @@ test("the phone draft sits directly on the single composer card and the voice ac
 	await expect(hold).toHaveCSS("background-color", "rgb(255, 255, 255)");
 	await expect(hold).toHaveCSS("color", "rgb(28, 31, 35)");
 	await expect(hold).toHaveCSS("font-weight", "500");
-	expect(hintStyle.color).toBe("rgba(28, 31, 35, 0.62)");
-	expect(hintStyle.size).toBeLessThan(
-		Number.parseFloat(await hold.evaluate((element) => getComputedStyle(element).fontSize)),
-	);
 	expect(
 		Number.parseFloat(await hold.evaluate((element) => getComputedStyle(element).borderTopLeftRadius)),
 	).toBeGreaterThan(8);

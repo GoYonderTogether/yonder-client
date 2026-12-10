@@ -131,7 +131,9 @@ for (const [workspace, path, mainText] of [
 		await page.screenshot({ path: info.outputPath(`${workspace}-expanded.png`), animations: "disabled" });
 		const before = await content.boundingBox();
 		if (!before) throw new Error("Expected a visible workspace");
-		await drag(page, seam, -14);
+		// The product folds once the pointer passes 55% of the minimum width beyond the hard stop
+		// (LIST_PANE_COLLAPSE_AT, c483c5ef0); a few pixels no longer counts.
+		await drag(page, seam, -160);
 		await expect(list).toBeHidden();
 		await expect(restore).toBeFocused();
 		await page.mouse.up();
@@ -156,7 +158,7 @@ test.skip("an empty Contacts workspace can restore the list and other tabs stay 
 	await setup(page, false);
 	await page.goto("/contacts");
 	const { list, seam, restore } = elements(page);
-	await drag(page, seam, -18);
+	await drag(page, seam, -160);
 	await page.mouse.up();
 	await expect(restore).toBeVisible();
 	await page.getByRole("navigation").getByRole("button", { name: "任务", exact: true }).click();
@@ -170,17 +172,22 @@ test.skip("an empty Contacts workspace can restore the list and other tabs stay 
 test("narrow desktop and phone use their regular navigation rather than a folded list", async ({ page, browser }) => {
 	await setup(page);
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.goto("/tasks");
+	// A folded list is only offered beside a workspace with content (canFold needs the detail pane).
+	await page.goto(`/tasks/${task.id}`);
 	const { list, seam, restore } = elements(page);
-	await drag(page, seam, -18);
+	await drag(page, seam, -400);
+	await page.waitForTimeout(100);
 	await page.mouse.up();
+	await page.waitForTimeout(300);
 	await expect(restore).toBeVisible();
 	await page.setViewportSize({ width: 850, height: 900 });
-	await expect(list).toBeVisible();
+	// Below the wide breakpoint the fold is reset, not kept: the regular medium layout returns.
 	await expect(seam).toHaveCount(0);
 	await expect(restore).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "返回", exact: true })).toBeVisible();
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await expect(seam).toBeVisible();
+	await expect(list).toBeVisible();
 	const phone = await browser.newContext({ ...devices["iPhone 13"], serviceWorkers: "block" });
 	try {
 		const mobile = await phone.newPage();

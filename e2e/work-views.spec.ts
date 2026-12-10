@@ -209,7 +209,7 @@ test("desktop work views stay in the real app shell and open the existing native
 		}),
 	);
 	const { placements } = await nativeBrowserFixture(page, sessions);
-	await page.goto("/messages/main");
+	await page.goto("/ai");
 
 	const trigger = page.getByRole("button", { name: "查看运行中的工作视图" });
 	const composer = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/u });
@@ -240,7 +240,7 @@ test("desktop work views stay in the real app shell and open the existing native
 		page.frameLocator("iframe[title='本机工作视图样例网页']").getByRole("heading", { name: "产品文档索引" }),
 	).toBeVisible();
 	await expectClear(trigger, pane.or(page.getByText(userRequest, { exact: true })));
-	await expect(page).toHaveURL(/\/messages\/main$/);
+	await expect(page).toHaveURL(/\/ai$/);
 	await expect(composer).toBeEditable();
 	await page.screenshot({ path: info.outputPath("work-views-desktop-local-sidebar.png"), animations: "disabled" });
 
@@ -288,7 +288,7 @@ test("task browser reserves the in-page control and stops the Bot effect as soon
 		canGoForward: false,
 	};
 	const bridge = await nativeBrowserFixture(page, [session], true);
-	await page.goto("/messages/main");
+	await page.goto("/ai");
 	await page.getByRole("button", { name: "查看运行中的工作视图" }).click();
 	await page.getByRole("button", { name: "预览产品文档索引", exact: true }).click();
 
@@ -373,5 +373,5 @@ test("task browser reserves the in-page control and stops the Bot effect as soon
 	await bridge.recordAction(session.id);
 	await expect.poll(animation).toBe("task-browser-breathe");
 	await page.clock.resume();
-	await expect(page).toHaveURL(/\/messages\/main$/);
+	await expect(page).toHaveURL(/\/ai$/);
 });

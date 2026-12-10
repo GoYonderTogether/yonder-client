@@ -159,6 +159,8 @@ async function isolateOrganization(page: Page, existing: boolean) {
 	return { prompt, reviews, files };
 }
 
+// Retired with the people/social pause (a91a09a5c): 「对外接待」 left 「我」 and /me/reception 404s,
+// so the Bot organization review of the reception library has no page to run on.
 test.describe("130 proposed changes in a 129-document library", () => {
 	test.use({
 		userAgent: devices["iPhone 15"].userAgent,
@@ -166,7 +168,8 @@ test.describe("130 proposed changes in a 129-document library", () => {
 		isMobile: true,
 		hasTouch: true,
 	});
-	test("starts the private Bot request, adjusts a path, reviews in one tap, and opens the same file in Memory", async ({
+	// Skipped: the reception library page is retired (a91a09a5c), so /me/reception 404s.
+	test.skip("starts the private Bot request, adjusts a path, reviews in one tap, and opens the same file in Memory", async ({
 		page,
 	}, info) => {
 		const { prompt, reviews, files } = await isolateOrganization(page, false);
@@ -218,7 +221,7 @@ test.describe("130 proposed changes in a 129-document library", () => {
 	});
 });
 
-test("narrow desktop selects by folder, exposes a stale plan, and approves the adjusted subset", async ({
+test.skip("narrow desktop selects by folder, exposes a stale plan, and approves the adjusted subset", async ({
 	page,
 }, info) => {
 	await page.setViewportSize({ width: 820, height: 870 });

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { conversation, isolateChat } from "./chat-fixture.ts";
+import { conversation, isolateChat, message } from "./chat-fixture.ts";
 
 for (const native of [false, true]) {
 	test.describe(native ? "native mobile" : "desktop", () => {
@@ -29,7 +29,13 @@ for (const native of [false, true]) {
 					observer.observe(document, { childList: true, subtree: true });
 				}, safeTop);
 			}
-			await isolateChat(page, { dark: native });
+			await isolateChat(page, {
+				dark: native,
+				items: Array.from({ length: 40 }, (_, index) =>
+					message(`m-${index}`, `第 ${index} 条消息，检查顶部安全区。`, index % 2 === 0),
+				),
+			});
+			// The AI page is the Bot chat; a conversation is opened from it by URL.
 			await page.route("**/v1/conversations", (route) =>
 				route.fulfill({
 					json: {
@@ -43,11 +49,12 @@ for (const native of [false, true]) {
 					},
 				}),
 			);
-			await page.goto("/messages");
+			await page.goto("/ai");
 			await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", native ? "mobile" : "wide");
-			const header = page.getByRole("complementary").locator("[data-frame-header]").first();
+			// The chat's own header is the page chrome: it carries the safe-area inset as its own padding.
+			const header = page.locator("[data-floating-frame-header]").first();
 			const scroller = header.locator("xpath=following-sibling::*[@data-frame-scroll]");
-			await expect(scroller.getByText("项目讨论 1", { exact: true })).toBeVisible();
+			await expect(scroller.getByRole("log")).toBeVisible();
 			const scrollTop = await scroller.evaluate((element) => {
 				element.scrollTop = 40;
 				return element.scrollTop;
@@ -56,27 +63,25 @@ for (const native of [false, true]) {
 			await page.screenshot({ path: info.outputPath("messages-list.png"), animations: "disabled" });
 			const chrome = await header.evaluate((element) => {
 				const pseudo = getComputedStyle(element, "::before");
-				return {
-					backdrop: pseudo.backdropFilter,
-					height: pseudo.height,
-					content: pseudo.content,
-					padding: getComputedStyle(element.querySelector("[data-shell-topbar]") as HTMLElement).paddingTop,
-				};
+				const top = Number.parseFloat(getComputedStyle(element).paddingTop);
+				return { backdrop: pseudo.backdropFilter, mask: pseudo.maskImage, top };
 			});
+			expect(chrome.top).toBeCloseTo(native ? safeTop : 4.4, 0);
+			expect(chrome.backdrop).toContain("blur(");
+			expect(chrome.mask).toContain("linear-gradient");
 
+			// A non-chat page (the legal text) keeps its own header and the same top inset.
 			await page.goto("/privacy");
 			const legal = page.locator("[data-native-legal-header]");
 			await expect(legal.getByRole("button")).toBeVisible();
 			await page.evaluate(() => window.scrollTo(0, 158));
 			await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(158);
 			await page.screenshot({ path: info.outputPath("privacy.png"), animations: "disabled" });
-			expect(chrome).toEqual(
-				native
-					? { backdrop: "blur(22px) saturate(1.5)", height: `${safeTop}px`, content: '""', padding: `${safeTop}px` }
-					: { backdrop: "none", height: "auto", content: "none", padding: "0px" },
-			);
 			expect(await legal.evaluate((element) => getComputedStyle(element, "::before").height)).toBe(
 				native ? `${safeTop}px` : "auto",
+			);
+			expect(await legal.evaluate((element) => getComputedStyle(element).paddingTop)).toBe(
+				native ? `${safeTop}px` : "0px",
 			);
 		});
 	});

@@ -49,6 +49,15 @@ const followUpClick = { detail: 1 };
 const pointer = (_type: "pointerDown" | "pointerMove" | "pointerUp", clientX: number, clientY = 24) =>
 	({ button: 0, pointerId: 1, clientX, clientY }) as const;
 
+test("tapping the cell already shown is still a request to go there", () => {
+	layout();
+	const { onSelect, track } = bar("a");
+	fireEvent.pointerDown(track, pointer("pointerDown", 50));
+	fireEvent.pointerUp(track, pointer("pointerUp", 50));
+	fireEvent.click(screen.getByRole("button", { name: "A" }), followUpClick);
+	expect(onSelect.mock.calls).toEqual([["a"]]);
+});
+
 test("a tap selects the pressed cell once", () => {
 	layout();
 	const { onSelect, track } = bar("a");
@@ -91,7 +100,7 @@ test("a cancelled drag selects nothing new", () => {
 	fireEvent.pointerDown(track, pointer("pointerDown", 150));
 	fireEvent.pointerMove(track, pointer("pointerMove", 250));
 	fireEvent.pointerCancel(track, pointer("pointerMove", 250));
-	// The crossing already selected it; a cancel adds nothing and the click that follows is ignored.
+	// The crossing asked for the page; a cancel adds nothing and the click that follows is ignored.
 	fireEvent.click(screen.getByRole("button", { name: "C" }), followUpClick);
 	expect(onSelect.mock.calls).toEqual([["c"]]);
 });

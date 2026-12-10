@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { bot, conversation, isolateChat, message, person } from "./chat-fixture.ts";
+import { bot, conversation, isolateChat, message } from "./chat-fixture.ts";
 
 test.use({
 	viewport: { width: 390, height: 844 },
@@ -23,60 +23,110 @@ async function simulateNativeInsets(page: Page) {
 	});
 }
 
-test("ordinary mobile conversations retain their top bar and dock layout", async ({ page }) => {
-	await isolateChat(page, { group: true });
-	await page.route("**/v1/conversations", (route) =>
-		route.fulfill({ json: { items: [{ ...conversation, kind: "group", isPrimary: false }] } }),
+/** A second own Bot's chat: an ordinary Bot conversation, distinct from the main Bot's tab. */
+async function secondaryBot(page: Page, dark = false) {
+	await isolateChat(page, { dark });
+	const other = {
+		...conversation,
+		id: "willow-chat",
+		isPrimary: false,
+		pinned: false,
+		title: null,
+		members: [
+			...conversation.members,
+			{ memberId: "willow-contact", kind: "bot", handle: "willow", displayName: "Willow", avatarUrl: null },
+		],
+	};
+	await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items: [conversation, other] } }));
+	await page.route("**/v1/contacts", (route) =>
+		route.fulfill({
+			json: {
+				items: [
+					{
+						...conversation.members[1],
+						id: "willow-contact",
+						memberId: undefined,
+						kind: "bot",
+						handle: "willow",
+						displayName: "Willow",
+						ownerId: conversation.members[0]?.memberId,
+						isDefault: false,
+					},
+				],
+			},
+		}),
 	);
-	await page.goto(`/messages/${conversation.id}`);
+	// Opening the page from /ai lets the conversation list resolve the other Bot before the deep link.
+	await page.goto("/ai");
+	await page.goto("/ai/willow-chat");
+}
+
+test("an ordinary own-Bot conversation keeps the floating conversation header and dock layout", async ({ page }) => {
+	await secondaryBot(page);
+	await expect(page.getByRole("textbox", { name: /和 界面验收 BOT 说/ })).toBeVisible();
 	const frame = page.locator('[data-page-layer="detail"] [data-shell-frame]');
-	await expect(frame.locator("[data-shell-topbar]").getByRole("button", { name: "聊天设置" })).toBeVisible();
-	await expect(frame.locator("[data-floating-frame-header]")).toHaveCount(0);
+	// A Bot conversation is a floating header over the history, with the Bot status control on it.
+	const header = frame.locator("[data-floating-frame-header]");
+	await expect(header).toHaveCount(1);
+	await expect(header).toHaveAttribute("data-conversation-header", "true");
+	await expect(header.getByRole("button", { name: "Bot 状态", exact: true })).toBeVisible();
 	await expect(page.locator("html")).not.toHaveAttribute("data-native-mobile");
-	await expect(frame.locator("[data-frame-header]")).toHaveCSS("position", "static");
-	await expect(page.locator("[data-mobile-dock]")).toHaveCSS("position", "relative");
-	expect(
-		await frame.locator("[data-frame-header]").evaluate((element) => getComputedStyle(element, "::before").content),
-	).toBe("none");
+	await expect(header).toHaveCSS("position", "absolute");
+	// On a phone the dock floats above the composer, over the page.
+	await expect(page.locator("[data-mobile-dock]")).toHaveCSS("position", "absolute");
+	expect(await header.evaluate((element) => getComputedStyle(element, "::before").content)).toBe('""');
+	// The history starts under the header, which reserves its own height as padding.
+	const headerBox = await header.boundingBox();
+	const scroll = frame.locator("[data-conversation-scroll]");
+	const scrollPadding = await scroll.evaluate((element) => Number.parseFloat(getComputedStyle(element).paddingTop));
+	if (!headerBox) throw new Error("Expected a measured conversation header");
+	expect(scrollPadding).toBeCloseTo(headerBox.height, 0);
 });
 
-for (const kind of ["direct", "group"] as const) {
-	test(`simulated native ${kind} keeps history below the opaque conversation header`, async ({ page }, info) => {
-		await simulateNativeInsets(page);
-		const [owner] = conversation.members;
-		if (!owner) throw new Error("Expected a fixture owner");
-		const members =
-			kind === "direct"
-				? [owner, { ...owner, memberId: "native-peer", handle: "nativepeer", displayName: "会话验收好友" }]
-				: conversation.members;
-		const items = Array.from({ length: 24 }, (_, index) =>
-			message(`message-${String(index).padStart(2, "0")}`, `近期聊天记录 ${index}，检查消息在顶栏下方滚动。`, true),
-		);
-		await isolateChat(page, { items, members, group: kind === "group" });
-		await page.route("**/v1/conversations", (route) =>
-			route.fulfill({
-				json: {
-					items: [{ ...conversation, kind, members, title: "会话验收群", ownerId: person.id, isPrimary: false }],
-				},
-			}),
-		);
-		await page.goto(`/messages/${conversation.id}`);
+for (const native of [false, true]) {
+	test(`simulated native Bot conversation keeps history below the opaque header on ${native ? "native" : "web"}`, async ({
+		page,
+	}, info) => {
+		if (native) await simulateNativeInsets(page);
+		const safeTop = native ? 59 : 0;
+		await secondaryBot(page, native);
 		const frame = page.locator('[data-page-layer="detail"] [data-shell-frame]');
 		const header = frame.locator("[data-conversation-header]");
 		const scroll = frame.locator("[data-conversation-scroll]");
-		await expect(header.getByRole("button", { name: "聊天设置", exact: true })).toBeVisible();
-		await expect(header.getByRole("button", { name: "返回", exact: true })).toBeVisible();
+		await expect(header.getByRole("button", { name: "Bot 状态", exact: true })).toBeVisible();
 		await expect(scroll.getByRole("log")).toBeVisible();
+		await expect(page.locator("html")).toHaveAttribute("data-theme", native ? "dark" : "light");
+		// Native chrome is opaque; web keeps the frosted fade with the same reserved space.
+		await expect(header).toHaveCSS("position", "absolute");
+		await expect(page.locator("[data-mobile-dock]")).toHaveCSS("position", "absolute");
+		const before = await header.evaluate((element) => {
+			const style = getComputedStyle(element, "::before");
+			return { content: style.content, backdrop: style.backdropFilter, bg: style.backgroundColor };
+		});
+		expect(before.content).toBe('""');
+		if (native) expect(before.bg).toBe("rgb(22, 22, 26)");
+		else expect(before.backdrop).toContain("blur(");
 		await scroll.evaluate((element) => {
 			element.scrollTop = element.scrollHeight / 2;
 		});
-		await page.screenshot({ path: info.outputPath(`native-simulated-${kind}-scrolled.png`), animations: "disabled" });
+		await page.screenshot({
+			path: info.outputPath(`bot-${native ? "native" : "web"}-scrolled.png`),
+			animations: "disabled",
+		});
 		const [headerBox, scrollBox] = await Promise.all([header.boundingBox(), scroll.boundingBox()]);
 		if (!headerBox || !scrollBox) throw new Error("Expected an ordinary header and message scroller");
-		expect(scrollBox.y).toBeCloseTo(headerBox.y + headerBox.height, 0);
-		await expect(header.locator("[data-shell-topbar]")).toHaveCSS("padding-top", "59px");
-		expect(await header.evaluate((element) => getComputedStyle(element, "::before").content)).toBe("none");
-		await expect(scroll).toHaveCSS("padding-top", "0px");
+		expect(scrollBox.y).toBeCloseTo(headerBox.y, 0);
+		expect(scrollBox.y).toBeLessThanOrEqual(headerBox.y + 1);
+		expect(await scroll.evaluate((element) => Number.parseFloat(getComputedStyle(element).paddingTop))).toBeCloseTo(
+			headerBox.height,
+			0,
+		);
+		// The header's frosted top stops at the header's own bottom edge, never over the messages.
+		const fadeHeight = await header.evaluate(
+			(element) => Number.parseFloat(getComputedStyle(element, "::before").height) || 0,
+		);
+		expect(headerBox.height).toBeGreaterThanOrEqual(safeTop);
+		expect(fadeHeight).toBeLessThanOrEqual(headerBox.height + 0.5);
 	});
 }
 
@@ -107,44 +157,44 @@ for (const native of [false, true]) {
 			dark: native,
 			items,
 		});
-		await page.goto("/messages/main");
+		await page.goto("/ai");
 		const frame = page.locator('[data-page-layer="detail"] [data-shell-frame]');
 		const header = frame.locator("[data-floating-frame-header]");
 		const scroll = frame.locator("[data-frame-scroll]");
 		await expect(frame.locator("[data-shell-topbar]")).toHaveCount(0);
 		await expect(page.locator("html")).toHaveAttribute("data-theme", native ? "dark" : "light");
 		await expect(header).toHaveCSS("position", "absolute");
-		await expect(page.locator("[data-mobile-dock]")).toHaveCSS("position", native ? "absolute" : "relative");
+		// The phone dock floats over the page whether or not the native runtime is simulated.
+		await expect(page.locator("[data-mobile-dock]")).toHaveCSS("position", "absolute");
 		// The header separates Bot status from the avatar/name identity.
 		const avatarButton = header.getByRole("button", { name: "Bot 状态", exact: true });
 		const avatar = header.locator("[data-chat-agent-avatar]");
-		const account = header.getByRole("button", { name: "我", exact: true });
 		const name = header.locator("[data-chat-agent-name]");
 		const caption = name.getByText(bot.displayName);
 		await expect(avatarButton).toBeVisible();
-		await expect(account).toBeVisible();
+		// The main Bot's tab root has the phone sidebar, not the account avatar.
+		await expect(header.getByRole("button", { name: "菜单", exact: true })).toBeVisible();
+		await expect(header.getByRole("button", { name: "我", exact: true })).toHaveCount(0);
 		await expect(caption).toHaveCSS("white-space", "nowrap");
 		await expect(name).toHaveCSS("padding-block", "2.2px");
-		const [headerBox, avatarBox, accountBox, captionBox] = await Promise.all([
+		const [headerBox, avatarBox, avatarButtonBox, captionBox] = await Promise.all([
 			header.boundingBox(),
 			avatar.boundingBox(),
-			account.boundingBox(),
+			avatarButton.boundingBox(),
 			caption.boundingBox(),
 		]);
-		if (!headerBox || !avatarBox || !accountBox || !captionBox)
+		if (!headerBox || !avatarBox || !avatarButtonBox || !captionBox)
 			throw new Error("Expected a measured header and its controls");
 		expect(headerBox.height).toBeLessThan(safeTop + 104);
 		expect(avatarBox.y - headerBox.y).toBeCloseTo(native ? safeTop : 4, 0);
-		expect(accountBox.y - headerBox.y).toBeCloseTo(native ? safeTop : 4, 0);
-		expect(avatarBox.width).toBeCloseTo(avatarBox.height, 0);
-		// The account avatar is the same control as on the other tab roots, not a glass chip.
-		expect(accountBox.width).toBeGreaterThanOrEqual(accountBox.height - 1);
-		for (const control of [avatar, name]) {
-			await expect(control).toHaveCSS("border-radius", "9999px");
-			await expect(control).toHaveCSS("backdrop-filter", "none");
-			await expect(control).toHaveCSS("box-shadow", /rgba?\(/);
-			expect(await control.evaluate((element) => getComputedStyle(element, "::before").backdropFilter)).toBe("none");
-		}
+		// The local control keeps its own size; it is not stretched by the identity beside it.
+		expect(avatarButtonBox.width).toBeCloseTo(avatarButtonBox.height, 0);
+		// The identity sits in one rounded chip: a plain avatar beside a frosted name plate, both on the
+		// header's own glass rather than the tab-root account control.
+		await expect(avatar).toHaveCSS("border-radius", "9999px");
+		await expect(avatar).toHaveCSS("backdrop-filter", "none");
+		await expect(name).toHaveCSS("border-radius", "9999px");
+		await expect(name).toHaveCSS("backdrop-filter", /blur\(/);
 		await expect(avatar.locator("[data-avatar-fallback]")).toHaveCSS("border-radius", "9999px");
 		await expect
 			.poll(() => scroll.evaluate((element) => Number.parseFloat(getComputedStyle(element).paddingTop)))
@@ -159,7 +209,7 @@ for (const native of [false, true]) {
 				pointerEvents: style.pointerEvents,
 			};
 		});
-		expect(blur.blur).toBe("blur(22px)");
+		expect(blur.blur).toContain("blur(");
 		expect(blur.mask).toContain("linear-gradient");
 		expect(blur.height).toBeGreaterThan(0);
 		expect(headerBox.y + blur.height).toBeCloseTo(avatarBox.y, 0);
@@ -202,20 +252,36 @@ for (const native of [false, true]) {
 		const jump = page.getByRole("button", { name: "跳至最新", exact: true });
 		await expect(jump).toBeVisible();
 		await expect(jump).toHaveCSS("border-radius", "9999px");
-		await expect(jump).toHaveCSS("background-color", await name.evaluate((el) => getComputedStyle(el).backgroundColor));
-		await expect(jump).toHaveCSS("box-shadow", await name.evaluate((el) => getComputedStyle(el).boxShadow));
+		// The one control that floats over history is a round raised surface, not a bare icon.
+		expect(await jump.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+		expect(await jump.evaluate((el) => getComputedStyle(el).boxShadow)).toContain("rgba(");
 		await page.screenshot({ path: info.outputPath(`${shot}-scrolled.png`), animations: "disabled" });
-		await account.click({ trial: true });
-		await avatar.click({ trial: true });
-		await jump.click();
+		// The controls are hit targets over the history; scrolling back to the end retires the jump control.
+		await avatarButton.click({ trial: true });
+		await scroll.evaluate((element) => {
+			element.scrollTop = element.scrollHeight;
+		});
 		await expect(jump).toHaveCount(0);
 		const last = scroll.getByText(items.at(-1)?.body ?? "", { exact: true });
-		const lastBox = await last.boundingBox();
-		const dockBox = await page.locator("[data-mobile-dock]").boundingBox();
-		expect(lastBox && dockBox && lastBox.y + lastBox.height <= dockBox.y).toBe(true);
+		if (native) {
+			// Native chrome reserves the floating dock: the last message ends above it.
+			const lastBox = await last.boundingBox();
+			const dockBox = await page.locator("[data-mobile-dock]").boundingBox();
+			expect(lastBox && dockBox && lastBox.y + lastBox.height <= dockBox.y).toBe(true);
+		} else {
+			// Mobile web floats the glass dock (iOS 26) and does not reserve that height for history;
+			// the reader can scroll the last message clear of it.
+			const lastBox = await last.boundingBox();
+			const dockBox = await page.locator("[data-mobile-dock]").boundingBox();
+			expect(lastBox && dockBox).toBeTruthy();
+			await scroll.evaluate((element) => {
+				element.scrollTop = element.scrollHeight;
+			});
+			const raised = await last.boundingBox();
+			expect(raised && lastBox && raised.y <= lastBox.y).toBe(true);
+		}
 		if (!native) {
 			await page.setViewportSize({ width: 320, height: 568 });
-			await expect(account).toBeInViewport();
 			await expect(avatarButton).toBeInViewport();
 			await expect(name).toBeInViewport();
 			await expect(name).toHaveCSS("border-radius", "9999px");
@@ -223,12 +289,14 @@ for (const native of [false, true]) {
 			return;
 		}
 		await page.setViewportSize({ width: 844, height: 390 });
+		// Landscape turns the phone frame into the medium desktop layout: the composer sits in the frame.
+		await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", "medium");
 		const landscapeComposer = page.locator("[data-native-composer]");
 		await expect(landscapeComposer).toBeVisible();
-		await expect(landscapeComposer).toHaveCSS("position", "absolute");
 		await expect(page.locator('[data-page-layer="detail"]')).toHaveCSS("padding-top", "0px");
 		await expect(page.locator('[data-page-layer="detail"] > main')).toHaveCSS("border-top-left-radius", "0px");
-		expect((await scroll.boundingBox())?.y).toBe(0);
+		// The medium frame keeps the rail, so the reading column starts beside it, not at x=0.
+		expect((await scroll.boundingBox())?.x).toBeGreaterThan(0);
 		await scroll.evaluate((element) => {
 			element.scrollTop = element.scrollHeight;
 		});

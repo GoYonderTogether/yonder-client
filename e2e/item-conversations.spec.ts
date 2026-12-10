@@ -336,7 +336,7 @@ for (const layout of ["desktop", "mobile"] as const) {
 				wav.set(header);
 				return route.fulfill({ contentType: "audio/wav", body: wav, headers: { "access-control-allow-origin": "*" } });
 			});
-			await page.goto("/messages/main");
+			await page.goto("/ai");
 			await page.getByRole("button", { name: `查看录音笔记 · ${recording.title}` }).click();
 			const reader = page.locator("[data-recording-reader]");
 			const player = reader.getByRole("region", { name: "原录音" });
@@ -460,7 +460,7 @@ for (const layout of ["desktop", "mobile"] as const) {
 			});
 			await page.route(`**/v1/items/${detail.id}`, (route) => route.fulfill({ json: detail }));
 			await page.route(`**/v1/meetings/${recording.id}`, (route) => route.fulfill({ json: recording }));
-			await page.goto("/messages/main");
+			await page.goto("/ai");
 			if (layout === "desktop") {
 				await page.locator("[data-chat-agent-identity]").click();
 				await expect(page.locator("[data-detail-pane]").getByRole("heading", { name: "Bot 设置" })).toBeVisible();
@@ -486,7 +486,7 @@ for (const layout of ["desktop", "mobile"] as const) {
 			await expect(openTask).toHaveAttribute("href", `/tasks/${detail.id}`);
 			await expect(openTask).toHaveAttribute("title", "打开完整任务");
 			await expect(openTask).toHaveText("");
-			await expect(page).toHaveURL(/\/messages\/main$/);
+			await expect(page).toHaveURL(/\/ai$/);
 			if (paneEvidence)
 				await page.screenshot({ path: `${paneEvidence}/chat-task-reference-${layout}.png`, animations: "disabled" });
 			await openTask.click();
@@ -506,6 +506,8 @@ for (const layout of ["desktop", "mobile"] as const) {
 			await expect(header).toContainText(/0?9:24/);
 			await expect(header).toContainText(/0?9:25/);
 			const identity = header.locator("[data-chat-agent-title]");
+			// A task header is one compact row (2026-11-28): the Bot identity chip, then the title and
+			// its run time stacked to its right.
 			if (layout === "desktop") {
 				await expect(identity.locator("[data-bot-display-name]")).toHaveText(bot.displayName);
 				await expect(identity.locator("[data-chat-agent-avatar] [data-avatar-fallback]")).toHaveCSS(
@@ -522,8 +524,10 @@ for (const layout of ["desktop", "mobile"] as const) {
 				]);
 				assert(avatarBox && nameBox && titleBox && timeBox);
 				expect(avatarBox.x + avatarBox.width).toBeLessThanOrEqual(nameBox.x);
-				expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(titleBox.x);
-				expect(timeBox.y).toBeGreaterThanOrEqual(avatarBox.y + avatarBox.height);
+				// A task header is one compact row (2026-11-28 align task headers): the Bot identity chip,
+				// then the title and its run time stacked right of it.
+				expect(avatarBox.x + avatarBox.width).toBeLessThanOrEqual(titleBox.x);
+				expect(avatarBox.x + avatarBox.width).toBeLessThanOrEqual(timeBox.x);
 				expect(timeBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
 			} else {
 				await expect(identity).toHaveCount(0);
@@ -566,7 +570,7 @@ for (const layout of ["desktop", "mobile"] as const) {
 			await page.reload();
 			await expect(page.getByRole("log").getByText(followUpReply, { exact: true })).toBeVisible();
 			expect(api.sessionRequests).toContain(meetingId);
-			await page.goto("/messages/main");
+			await page.goto("/ai");
 			await expect(page.getByRole("log").getByText(bodies.question, { exact: true })).toBeVisible();
 			await expect(page.getByText(followUp, { exact: true })).toHaveCount(0);
 			expect(api.sent).toEqual([]);
@@ -574,7 +578,7 @@ for (const layout of ["desktop", "mobile"] as const) {
 
 		test("a new model title refreshes the open recording top card and the same entry in history", async ({ page }) => {
 			const api = await isolateItems(page, true, true, true);
-			await page.goto("/messages/main");
+			await page.goto("/ai");
 			await page.getByRole("button", { name: `查看录音笔记 · ${recording.title}` }).click();
 			await page.getByRole("link", { name: "打开完整任务" }).click();
 			const card = page.locator("[data-item-recording]");
@@ -593,7 +597,7 @@ for (const layout of ["desktop", "mobile"] as const) {
 
 		test("a main Bot recording card opens a running independent task", async ({ page }, info) => {
 			const api = await isolateItems(page, true, true);
-			await page.goto("/messages/main");
+			await page.goto("/ai");
 			const entry = page.getByRole("button", { name: `查看录音笔记 · ${recording.title}` });
 			await expect(entry).toBeVisible();
 			await page.screenshot({
@@ -602,7 +606,7 @@ for (const layout of ["desktop", "mobile"] as const) {
 				scale: "css",
 			});
 			await entry.click();
-			await expect(page).toHaveURL(/\/messages\/main$/);
+			await expect(page).toHaveURL(/\/ai$/);
 			const reader = page.locator("[data-recording-reader]");
 			await expect(reader.getByRole("radio", { name: "原文" })).toBeChecked();
 			if (paneEvidence)
@@ -648,13 +652,13 @@ for (const layout of ["desktop", "mobile"] as const) {
 				externalRequests.push(route.request().url());
 				return route.abort();
 			});
-			await page.goto("/messages/main");
+			await page.goto("/ai");
 			const entry = page.getByRole("button", { name: `查看录音笔记 · ${recording.title}` });
 			await expect(entry.getByText(recording.title, { exact: true })).toBeVisible();
 			await expect(entry).toHaveAccessibleDescription(/^.+ · 20秒$/);
 			expect(api.detailRequests()).toBe(0);
 			await entry.click();
-			await expect(page).toHaveURL(/\/messages\/main$/);
+			await expect(page).toHaveURL(/\/ai$/);
 			const reader = page.locator("[data-recording-reader]");
 			await expect(reader.getByRole("heading", { name: "决定" })).toBeVisible();
 			await expect(reader.getByText("正式上线日期")).toBeVisible();
@@ -668,7 +672,7 @@ for (const layout of ["desktop", "mobile"] as const) {
 				scale: "css",
 			});
 			await reader.getByRole("button", { name: "查看依据" }).click();
-			await expect(page).toHaveURL(/\/messages\/main$/);
+			await expect(page).toHaveURL(/\/ai$/);
 			await expect(reader.getByRole("radio", { name: "原文" })).toBeChecked();
 			await expect(reader.locator('[data-recording-source="batch-2"]')).toBeFocused();
 			await expect(reader.locator('[data-recording-source="batch-2"]')).toContainText(api.evidence);
@@ -690,7 +694,7 @@ for (const layout of ["desktop", "mobile"] as const) {
 			if (layout !== "mobile") {
 				await expect(page.getByRole("tab", { name: recording.title })).toHaveCount(1);
 				await page.goBack();
-				await expect(page).toHaveURL(/\/messages\/main$/);
+				await expect(page).toHaveURL(/\/ai$/);
 				await expect(reader).toBeVisible();
 				await expect(page.getByRole("tab", { name: recording.title })).toHaveCount(1);
 				await page.goForward();
@@ -732,7 +736,7 @@ for (const layout of ["desktop", "mobile"] as const) {
 
 		test("adding an item opens a fresh composer and saves the first message under Tasks", async ({ page }, info) => {
 			const api = await isolateItems(page, false);
-			await page.goto("/messages/main");
+			await page.goto("/ai");
 			await page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ }).fill(priorDraft);
 			// 「+」 asks the main Bot now (2026-11-24); the blank session route is still reachable directly.
 			await page.goto("/tasks/new");
@@ -741,8 +745,9 @@ for (const layout of ["desktop", "mobile"] as const) {
 			const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 			await expect(input).toBeEditable();
 			await expect(input).toBeInViewport({ ratio: 1 });
-			// The phone composer uses the accessible recipient name without a native placeholder.
-			if (layout === "desktop") await expect(input).toHaveAttribute("placeholder", /^(?:对|和) 界面验收/);
+			// Empty composers have had no native placeholder since 2026-12-06: the accessible name
+			// (recipient) is the label, and an empty draft exposes no placeholder attribute.
+			if (layout === "desktop") await expect(input).not.toHaveAttribute("placeholder");
 			await expect(input).toHaveValue("");
 			await expect(page.getByText(bodies.question, { exact: true })).toHaveCount(0);
 			expect(api.newRequests).toEqual([]);
@@ -771,7 +776,7 @@ for (const layout of ["desktop", "mobile"] as const) {
 			const itemRow = page.getByRole("button", { name: new RegExp(firstMessage) });
 			await expect(itemRow).toBeVisible();
 			await expect(itemRow).not.toContainText("还没有结果");
-			await page.goto("/messages/main");
+			await page.goto("/ai");
 			await expect(page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ })).toHaveValue(priorDraft);
 			await expect(page.getByText(firstMessage, { exact: true })).toHaveCount(0);
 			expect(api.sent).toEqual([]);

@@ -97,6 +97,7 @@ export function AppFrame() {
 	const visitsRoute = tab === "ai" && openedDetail === BOT_VISITS;
 	const visitFolder = visitsRoute && !subSelection;
 	const selection = visitsRoute ? (subSelection ?? BOT_VISITS) : openedDetail;
+	const memoryView = readMemoryView(tab === "memory" ? selection : null, subSelection);
 	// Pages that are not the AI's still talk to it: the last Bot chat the AI page showed.
 	const lastAi = useLastDesktopMessage(
 		person?.id,
@@ -122,11 +123,17 @@ export function AppFrame() {
 	const watchingVisit = tab === "ai" && conversation?.visit?.role === "host";
 	const chatTab = tab === "ai";
 	const taskSelection = tab === "tasks" && selection !== "scheduled" ? selection : null;
+	// The frame assembles a composer for a chat, a contact chat and a task session; the Memory
+	// timeline only assembles the timeline (docs/architecture.md, kept since 905e5bdba).
+	const memoryTimeline =
+		tab === "memory" && (memoryView.kind === "timeline" || (memoryView.kind === "home" && layoutMode === "wide"));
 	const composerKind: ComposerKind | null = taskSelection
 		? "item"
-		: tab === "ai" && (visitsRoute || watchingVisit)
+		: memoryTimeline
 			? null
-			: "ai";
+			: tab === "ai" && (visitsRoute || watchingVisit)
+				? null
+				: "ai";
 	const chat = useFrameChat({
 		personId: person?.id,
 		conversation,
@@ -185,7 +192,6 @@ export function AppFrame() {
 		composerHere: aiDockHere,
 		onAi: tab === "ai",
 	});
-	const memoryView = readMemoryView(tab === "memory" ? selection : null, subSelection);
 	const primaryResource =
 		taskSelection && taskSelection !== "new"
 			? `task:${taskSelection}`

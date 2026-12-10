@@ -132,7 +132,11 @@ test("browser recording starts live immediately, resumes a saved upload and skip
 	const attempted = creates;
 	realtime = undefined;
 	await page.reload();
-	await expect(page.getByRole("button", { name: "Yonder", exact: true })).toBeVisible();
+	// The reload lands back on the Tasks tab (the old "Yonder" workspace label was retired with /messages).
+	// The submitted recording must not come back as a live capsule; a resume may re-issue the same
+	// clientRecordingId, but the final check below is that no further recording was created.
+	await expect(page).toHaveURL(/\/tasks$/);
+	await expect(page.locator(".meeting-capsule")).toHaveCount(0);
 	await expect.poll(() => Boolean(realtime)).toBe(true);
 	const readsBeforeResult = itemReads;
 	realtime?.send(

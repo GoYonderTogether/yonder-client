@@ -222,7 +222,16 @@ for (const layout of ["mobile", "desktop"] as const) {
 			await expect(page.getByText(privateText, { exact: true })).toHaveCount(0);
 			await expect(page).toHaveURL(/\/memory\/about$/);
 			await expect(page.getByRole("button", { name: "分享我的名片" })).toHaveCount(0);
-			await expect(tabs.evaluate((node) => !node.closest("[data-frame-scroll]"))).resolves.toBe(true);
+			// The facet switcher is the page's first row inside the reading area (2026-12-06, wide controls):
+			// it sits in the scroller directly above the one document, not in the top bar.
+			await expect(tabs.evaluate((node) => Boolean(node.closest("[data-frame-scroll]")))).resolves.toBe(true);
+			const switcher = await tabs.evaluate((node) => {
+				const row = node.closest(".memory-view-switcher")?.getBoundingClientRect();
+				const article = node.closest("main")?.querySelector("article")?.getBoundingClientRect();
+				return row && article ? { rowBottom: row.bottom, articleTop: article.top } : null;
+			});
+			expect(switcher).not.toBeNull();
+			expect(switcher?.rowBottom).toBeLessThanOrEqual(switcher?.articleTop ?? 0);
 			await expect(doc).toHaveCount(1);
 			await expect.poll(() => surfaceColors(card)).toEqual(colors);
 			await screenshot(page, `ai-profile-card-reading-${layout}-recent`);

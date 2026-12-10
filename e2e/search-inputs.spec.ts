@@ -1,8 +1,11 @@
 import { expect, test } from "@playwright/test";
 
 // API fixtures stay inside this browser; searching and creating a group never touch a real account.
+// Contacts is paused (a91a09a5c): /contacts redirects to /ai and the only live `ChatActions` menu is
+// on the retired people list, so neither the ID/phone search nor 「创建群聊」 has an entry point.
+// Restore this together with the contacts area.
 for (const locale of ["zh-CN", "en"] as const) {
-	test(`contact and group search share the left-icon input in ${locale}`, async ({ page }, testInfo) => {
+	test.skip(`contact and group search share the left-icon input in ${locale}`, async ({ page }, testInfo) => {
 		await page.emulateMedia({ reducedMotion: "reduce" });
 		await page.setViewportSize(locale === "zh-CN" ? { width: 1280, height: 900 } : { width: 390, height: 844 });
 		await page.addInitScript((language) => localStorage.setItem("yonder.locale", language), locale);

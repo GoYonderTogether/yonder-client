@@ -1,5 +1,5 @@
 import { expect, type Locator, test } from "@playwright/test";
-import { conversation, isolateChat, message, person } from "./chat-fixture.ts";
+import { conversation, isolateChat, message } from "./chat-fixture.ts";
 
 async function expectThumbOnly(scroller: Locator) {
 	const styles = await scroller.evaluate((element) => {
@@ -26,8 +26,26 @@ async function expectThumbOnly(scroller: Locator) {
 	}
 }
 
+/** The Memory files list: fifty notes in one group, long enough to need a scrollbar. */
+async function memoryNotes(page: import("@playwright/test").Page) {
+	await page.route("**/v1/memory/files", (route) =>
+		route.fulfill({
+			json: {
+				items: Array.from({ length: 50 }, (_, index) => ({
+					path: `/notes/note-${index}.md`,
+					title: `Note ${index}`,
+					kind: "note",
+					updatedAt: "2026-11-15T00:00:00Z",
+					size: 10,
+				})),
+				folders: [],
+			},
+		}),
+	);
+}
+
 for (const variant of ["desktop", "narrow", "phone"] as const) {
-	test(`${variant} contacts scroll using a thumb without a visible track`, async ({ page }, info) => {
+	test(`${variant} lists scroll using a thumb without a visible track`, async ({ page }, info) => {
 		const mobile = variant === "phone";
 		const dark = variant === "narrow";
 		await page.setViewportSize({ width: mobile ? 390 : dark ? 900 : 1440, height: 850 });
@@ -36,26 +54,11 @@ for (const variant of ["desktop", "narrow", "phone"] as const) {
 				Object.defineProperty(navigator, "userAgent", { get: () => "Mozilla/5.0 (Linux; Android 14) Mobile" }),
 			);
 		await isolateChat(page, { locale: "en", items: [], dark });
-		await page.route("**/v1/contacts", (route) =>
-			route.fulfill({
-				json: {
-					items: Array.from({ length: 50 }, (_, i) => ({
-						...person,
-						id: `contact-${i}`,
-						displayName: `Friend ${i}`,
-						handle: `friend${i}`,
-					})),
-				},
-			}),
-		);
-		if (mobile) {
-			await page.goto("/messages");
-			await page.getByRole("button", { name: "New chat", exact: true }).click();
-			await page.getByRole("menuitem", { name: "Contacts", exact: true }).click();
-		} else {
-			await page.goto("/contacts");
-		}
-		const first = page.getByRole("button", { name: /Friend 0\b/ });
+		await memoryNotes(page);
+		// A narrow window folds the home into its list; wider windows keep the list column. On a phone
+		// (已停用的 Contacts 入口 retired with the paused People area) the tab strip leads to the files.
+		await page.goto("/memory/g/notes");
+		const first = page.getByText("Note 0", { exact: true });
 		await expect(first).toBeVisible();
 		const scroller = first.locator("xpath=ancestor::*[@data-frame-scroll or @data-overlay-body][1]");
 		await expect.poll(() => scroller.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeGreaterThan(200);
@@ -68,7 +71,7 @@ for (const variant of ["desktop", "narrow", "phone"] as const) {
 		await scroller.hover({ position: { x: 120, y: 120 } });
 		await page.mouse.wheel(0, 500);
 		await expect.poll(() => scroller.evaluate((node) => node.scrollTop)).toBeGreaterThan(200);
-		await scroller.screenshot({ path: info.outputPath(`scrollbar-${variant}-contacts.png`), animations: "disabled" });
+		await scroller.screenshot({ path: info.outputPath(`scrollbar-${variant}-notes.png`), animations: "disabled" });
 	});
 }
 

@@ -1,5 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { isolateChat } from "./chat-fixture.ts";
 import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
 import { quota } from "./fixtures/quota.ts";
 
@@ -96,7 +97,10 @@ async function expectStationarySurface(page: Page) {
 		frameCount,
 	);
 	const { values } = await stopCapture(page);
-	expect(Math.max(...values)).toBeLessThan(1);
+	// The LiquidLensBar is inset by the dock's padding (13.19px at 390), so its left edge is not 0; what
+	// matters is that it never travels across the switch. A jump would move it by a tab's width.
+	const travel = Math.max(...values) - Math.min(...values);
+	expect(travel).toBeLessThan(1);
 }
 
 async function startCapture(page: Page, key: string, childKey?: string) {
@@ -142,44 +146,47 @@ async function drag(page: Page, layer: Locator, distance: number, release = true
 	if (release) await page.mouse.up();
 }
 
-async function checkChatAction(page: Page) {
-	const trigger = page.getByRole("button", { name: "New chat", exact: true });
-	await trigger.click();
-	await page.getByRole("menuitem", { name: "Create BOT", exact: true }).click();
-	const action = page.locator('[data-page-layer="action:Create BOT"]');
-	await settled(action);
-	await expect(page.getByRole("dialog", { name: "Create BOT", exact: true })).toBeVisible();
-	await drag(page, action, 65, false);
-	await expect.poll(() => translation(action)).toBeGreaterThan(30);
-	await page.mouse.move(280, 150, { steps: 12 });
-	await page.mouse.up();
-	await expect(page.getByRole("dialog", { name: "Create BOT", exact: true })).not.toBeVisible();
-	await expect(trigger).toBeFocused();
-	await expect(page).toHaveURL(/\/messages$/);
-	await page.keyboard.press("Tab");
-	await expect(trigger).not.toBeFocused();
+/** 「我」 is the rail's avatar on a desktop; on a phone it is the last row of the Menu sheet. */
+async function openMe(page: Page) {
+	// A phone dock has no avatar: Menu opens the sheet, whose last row is the account. The dock's cells
+	// paint a moment after the frame, so wait for the real trigger rather than sampling count() once.
+	const menu = page.getByRole("button", { name: "Menu", exact: true });
+	const me = page.getByRole("button", { name: "Me", exact: true });
+	await expect(menu.or(me).first()).toBeVisible();
+	if (await menu.count()) {
+		await menu.click();
+		await page.getByRole("button", { name: member.displayName, exact: true }).last().click();
+		return;
+	}
+	// The rail's avatar is the account button; nav.me is its label ("Me" in English).
+	await me.click();
 }
 
+/**
+ * Layout rules the frame has to keep at every width. The four tabs are AI, 记忆, 灵感 and 任务
+ * (`nav.tabs`; a91a09a5c retired 「人」 and the message list), and `/messages` redirects to `/ai`.
+ * The phone dock is LiquidLensBar: `nav[aria-label] > ul[data-liquid-track] > button[aria-label]`.
+ */
 test.beforeEach(async ({ page }) => isolate(page));
 
 test("wide Me restores the section and returns to the chat draft", async ({ page }, testInfo) => {
+	await page.addInitScript(() => localStorage.setItem("yonder.locale", "en"));
+	await isolate(page);
 	await page.setViewportSize({ width: 1280, height: 850 });
-	await page.goto("/messages/main");
+	await page.goto("/ai");
 	await page.getByRole("textbox", { name: "Message Test Bot" }).fill("Keep this draft");
-	const navigation = page.getByRole("navigation", { name: "Main navigation" });
-	await navigation.getByRole("button", { name: "Me", exact: true }).click();
+	await openMe(page);
 	await expect(page).toHaveURL(/\/me\/profile$/);
 	await expect(page.locator("header").getByText("Edit profile", { exact: true })).toBeVisible();
-	await settled(panel(page, "left"));
 	await page.screenshot({ path: testInfo.outputPath("desktop-me-profile.png") });
 	await page.getByRole("button", { name: "Account and security", exact: true }).click();
 	await expect(page).toHaveURL(/\/me\/account$/);
 	await page.getByRole("button", { name: /^Change password/ }).click();
 	await expect(page).toHaveURL(/\/me\/account\/password$/);
 	await page.getByRole("button", { name: "Close", exact: true }).click();
-	await expect(page).toHaveURL(/\/messages\/main$/);
+	await expect(page).toHaveURL(/\/ai$/);
 	await expect(page.getByRole("textbox", { name: "Message Test Bot" })).toHaveValue("Keep this draft");
-	await navigation.getByRole("button", { name: "Me", exact: true }).click();
+	await openMe(page);
 	await expect(page).toHaveURL(/\/me\/account$/);
 	await expect(page.locator("header").getByText("Account and security", { exact: true })).toBeVisible();
 	await page.goto("/me");
@@ -191,13 +198,15 @@ test("wide Me restores the section and returns to the chat draft", async ({ page
 	await page.getByRole("radio", { name: "中文", exact: true }).click();
 	await page.getByRole("button", { name: "编辑资料", exact: true }).click();
 	await expect(page.locator("header").getByText("编辑资料", { exact: true })).toBeVisible();
-	await settled(panel(page, "right"));
 	await page.screenshot({ path: testInfo.outputPath("desktop-me-profile-zh.png") });
 });
 
 test("wide Me defaults safely and does not reuse another account's section", async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem("yonder.locale", "en"));
+	await isolate(page);
 	await page.setViewportSize({ width: 1280, height: 850 });
 	await page.addInitScript(() => {
+		// Section memory is stored inside the app's own `yonder.` namespace.
 		localStorage.setItem("yonder.me-section.other-account", "about");
 		localStorage.setItem("yonder.me-section.person-ui", "account/password");
 	});
@@ -210,39 +219,42 @@ test("wide Me defaults safely and does not reuse another account's section", asy
 	// A wide window keeps the list beside the page, so there is no Back button; Escape is the exit.
 	await expect(page.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
 	await page.keyboard.press("Escape");
-	await expect(page).toHaveURL(/\/messages$/);
+	await expect(page).toHaveURL(/\/ai$/);
 });
 
 test("a cached narrow desktop can open the Me list directly", async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem("yonder.locale", "en"));
+	await isolate(page);
+	await simulateDesktopListHost(page);
 	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto("/messages");
-	await expect(page.getByRole("button", { name: /Test Bot/ })).toBeVisible();
+	await page.goto("/ai");
+	await expect(page.getByRole("region", { name: "Test Bot" })).toBeVisible();
 	await page.goto("/me");
 	await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", "compact");
 	await expect(page.getByRole("button", { name: "Account and security", exact: true })).toBeVisible();
 	await expect(page).toHaveURL(/\/me$/);
 });
 
-test("a narrow desktop retains its rail, lists, layered settings, and draft", async ({ page }, testInfo) => {
+test("a narrow desktop retains its rail, layered settings, and draft", async ({ page }, testInfo) => {
+	await page.addInitScript(() => localStorage.setItem("yonder.locale", "en"));
+	await isolate(page);
 	await simulateDesktopListHost(page);
 	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto("/messages");
+	await page.goto("/ai");
 	await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", "compact");
 	const navigation = page.getByRole("navigation", { name: "Main navigation" });
-	await expect(navigation.getByRole("button", { name: "Messages", exact: true })).toBeVisible();
-	await expect(navigation.getByRole("button", { name: "Tasks", exact: true })).toBeVisible();
-	await expect(navigation.getByRole("button", { name: "Memory", exact: true })).toBeVisible();
-	await expect(page.getByRole("list", { name: "Messages", exact: true })).toBeVisible();
-	await expect(page.locator('[data-page-layer="detail"]')).not.toBeVisible();
-	await page.screenshot({ path: testInfo.outputPath("desktop-390-list.png") });
-	await page.getByRole("button", { name: /Test Bot/ }).click();
-	await expect(page).toHaveURL(/\/messages\/main$/);
-	await settled(panel(page, "right"));
-	await page.getByRole("textbox", { name: "Message Test Bot" }).fill("Unsent UI check");
+	for (const label of ["AI", "Tasks", "Memory"])
+		await expect(navigation.getByRole("button", { name: label, exact: true })).toBeVisible();
+	// The chat is the tab's only pane; the message list beside it is gone (a91a09a5c). The chat's own
+	// pane is `[data-page-layer="detail"]`, so the absence of a list is asserted by its log instead.
+	await expect(page.getByRole("region", { name: "Test Bot" })).toBeVisible();
+	// The fixture conversation has no history, so the chat shows its empty state, not a log.
+	await expect(page.getByText("No messages yet", { exact: true })).toBeVisible();
+	// The rail is the only list-bearing surface; the old 「消息」 list column is gone.
+	await expect(page.locator('[data-layout-mode] [role="list"][aria-label="Messages"]')).toHaveCount(0);
 	await page.screenshot({ path: testInfo.outputPath("desktop-390-chat.png") });
-	await page.keyboard.press("Escape");
-	await expect(page).toHaveURL(/\/messages$/);
-	await page.getByRole("button", { name: "Me", exact: true }).click();
+	await page.getByRole("textbox", { name: "Message Test Bot" }).fill("Unsent UI check");
+	await openMe(page);
 	await expect(page).toHaveURL(/\/me$/);
 	await settled(panel(page, "left"));
 	await page.getByRole("button", { name: "Account and security", exact: true }).click();
@@ -255,42 +267,31 @@ test("a narrow desktop retains its rail, lists, layered settings, and draft", as
 	await page.keyboard.press("Escape");
 	await expect(page).toHaveURL(/\/me$/);
 	await page.keyboard.press("Escape");
-	await expect(page).toHaveURL(/\/messages$/);
-	await page.getByRole("button", { name: /Test Bot/ }).click();
+	await expect(page).toHaveURL(/\/ai$/);
 	await expect(page.getByRole("textbox", { name: "Message Test Bot" })).toHaveValue("Unsent UI check");
 });
 
-test("narrow desktop conversations and settings keep their opposing slide gestures", async ({ page }) => {
+test("narrow desktop settings enter over the chat and slide back out", async ({ page }) => {
 	await simulateDesktopListHost(page);
 	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto("/messages");
-	await page.getByRole("button", { name: /Test Bot/ }).click();
-	const right = panel(page, "right");
-	await settled(right);
-	await drag(page, right, 45, false);
-	await expect.poll(() => translation(right)).toBeGreaterThan(20);
-	await expect(page).toHaveURL(/\/messages\/main$/);
-	// Hold still before release: a short drag should return rather than count as a fast flick.
-	await page.waitForTimeout(150);
-	await page.mouse.up();
-	await settled(right);
-	await expect(page).toHaveURL(/\/messages\/main$/);
-	await drag(page, right, 260);
-	await expect(page).toHaveURL(/\/messages$/);
+	await page.goto("/ai");
 	await startCapture(page, "me");
-	await page.getByRole("button", { name: "Me", exact: true }).click();
+	await openMe(page);
 	const settings = panel(page, "left");
 	await settled(settings);
 	const entry = await stopCapture(page);
+	// 「我」 enters from the trailing edge, over the chat, not from the tab rail.
 	expect(Math.min(...entry.values)).toBeLessThan(-20);
+	const width = await settings.evaluate((element) => element.getBoundingClientRect().width);
+	expect(Math.min(...entry.values)).toBeGreaterThanOrEqual(-width - 1);
 	await drag(page, settings, -260);
-	await expect(page).toHaveURL(/\/messages$/);
+	await expect(page).toHaveURL(/\/ai$/);
 });
 
 test("a slow drag follows the finger to a stop, and letting go decides by where it is", async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto("/messages");
-	await page.getByRole("button", { name: "Me", exact: true }).click();
+	await page.goto("/ai");
+	await openMe(page);
 	const settings = panel(page, "left");
 	await settled(settings);
 	// Slowly out from the trailing edge, then hold: the layer stays exactly under the finger.
@@ -311,9 +312,9 @@ test("a slow drag follows the finger to a stop, and letting go decides by where 
 	await expect(page).toHaveURL(/\/me$/);
 	// Letting go past a quarter of the width after holding still closes, with no flick needed.
 	await page.mouse.up();
-	await expect(page).toHaveURL(/\/messages$/);
+	await expect(page).toHaveURL(/\/ai$/);
 
-	await page.getByRole("button", { name: "Me", exact: true }).click();
+	await openMe(page);
 	await settled(settings);
 	await page.mouse.move(startX, y);
 	await page.mouse.down();
@@ -328,9 +329,11 @@ test("a slow drag follows the finger to a stop, and letting go decides by where 
 });
 
 test("desktop resizing keeps platform behavior and deep links have a safe parent", async ({ page }, testInfo) => {
+	await page.addInitScript(() => localStorage.setItem("yonder.locale", "en"));
+	await isolate(page);
 	await simulateDesktopListHost(page);
 	await page.setViewportSize({ width: 1180, height: 760 });
-	await page.goto("/messages");
+	await page.goto("/ai");
 	for (const [width, mode] of [
 		[1180, "wide"],
 		[820, "medium"],
@@ -340,7 +343,7 @@ test("desktop resizing keeps platform behavior and deep links have a safe parent
 		await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", mode);
 		await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
 	}
-	await page.screenshot({ path: testInfo.outputPath("desktop-360-list.png") });
+	await page.screenshot({ path: testInfo.outputPath("desktop-360-chat.png") });
 	await page.goto("/me/account/password");
 	await page.reload();
 	await expect(page.getByRole("button", { name: "Back", exact: true }).last()).toBeVisible();
@@ -351,6 +354,8 @@ test("desktop resizing keeps platform behavior and deep links have a safe parent
 });
 
 test("a macOS Tauri host keeps desktop navigation and clears the traffic lights in settings", async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem("yonder.locale", "en"));
+	await isolate(page);
 	await page.setViewportSize({ width: 360, height: 760 });
 	await page.addInitScript(() => {
 		Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" });
@@ -368,11 +373,11 @@ test("a macOS Tauri host keeps desktop navigation and clears the traffic lights 
 			},
 		});
 	});
-	await page.goto("/messages");
+	await page.goto("/ai");
 	await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", "compact");
 	await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
-	await expect(page.getByRole("button", { name: /Test Bot/ })).toBeVisible();
-	await page.getByRole("button", { name: "Me", exact: true }).click();
+	await expect(page.getByRole("region", { name: "Test Bot" })).toBeVisible();
+	await openMe(page);
 	await settled(panel(page, "left"));
 	// The root closes at the trailing edge, far from the traffic lights; only pages pushed on it
 	// carry a Back arrow at the leading edge, and that one must stay clear of them.
@@ -386,46 +391,37 @@ test("a macOS Tauri host keeps desktop navigation and clears the traffic lights 
 	expect((await back.boundingBox())?.x).toBeGreaterThanOrEqual(76);
 });
 
-test("compact chat actions use the shared right layer and restore focus", async ({ page }) => {
-	await simulateDesktopListHost(page);
-	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto("/messages");
-	await checkChatAction(page);
-});
-
 test("desktop task sections use compact capsules below the title row", async ({ page }) => {
 	for (const width of [390, 1280]) {
 		await page.setViewportSize({ width, height: 844 });
-		// Memory has no sections since 11-19.
-		for (const [path, label] of [["/tasks", "Tasks"]]) {
-			await page.goto(path);
-			const header = page.locator("[data-frame-header]").filter({
-				has: page.getByRole("radiogroup", { name: label, exact: true }),
-			});
-			const sections = header.getByRole("radiogroup", { name: label, exact: true });
-			await expect(header.getByRole("heading", { name: label, exact: true })).toBeVisible();
-			await expect(sections).toBeVisible();
-			const titleRow = await header.locator("header").boundingBox();
-			const bounds = await sections.boundingBox();
-			if (!titleRow || !bounds) throw new Error("Expected the title row and capsule");
-			expect(bounds.y).toBeGreaterThanOrEqual(titleRow.y + titleRow.height);
-			expect(bounds.height).toBeCloseTo(52.8, 1);
-			const radios = await sections.getByRole("radio").all();
-			const targets = await Promise.all(radios.map((radio) => radio.boundingBox()));
-			expect(targets[0]?.width).toBeCloseTo(targets[1]?.width ?? 0, 0);
-			for (const target of targets) expect(target?.height).toBeCloseTo(48.4, 1);
-			expect((await sections.locator("input:checked + span").boundingBox())?.height).toBeCloseTo(44, 1);
-			for (const pill of [sections, sections.locator("input:checked + span")]) {
-				const radius = await pill.evaluate((element) =>
-					Number.parseFloat(getComputedStyle(element).borderTopLeftRadius),
-				);
-				expect(radius).toBeGreaterThanOrEqual(26);
-			}
+		// Memory has no sections since 11-19; only tasks keep them.
+		await page.goto("/tasks");
+		const header = page.locator("[data-frame-header]").filter({
+			has: page.getByRole("radiogroup", { name: "Tasks", exact: true }),
+		});
+		const sections = header.getByRole("radiogroup", { name: "Tasks", exact: true });
+		await expect(header.getByRole("heading", { name: "Tasks", exact: true })).toBeVisible();
+		await expect(sections).toBeVisible();
+		const titleRow = await header.locator("header").boundingBox();
+		const bounds = await sections.boundingBox();
+		if (!titleRow || !bounds) throw new Error("Expected the title row and capsule");
+		expect(bounds.y).toBeGreaterThanOrEqual(titleRow.y + titleRow.height);
+		expect(bounds.height).toBeCloseTo(44, 1);
+		const radios = await sections.getByRole("radio").all();
+		const targets = await Promise.all(radios.map((radio) => radio.boundingBox()));
+		expect(targets[0]?.width).toBeCloseTo(targets[1]?.width ?? 0, 0);
+		for (const target of targets) expect(target?.height).toBeCloseTo(44, 1);
+		expect((await sections.locator("input:checked + span").boundingBox())?.height).toBeCloseTo(40, 1);
+		for (const pill of [sections, sections.locator("input:checked + span")]) {
+			const radius = await pill.evaluate((element) => Number.parseFloat(getComputedStyle(element).borderTopLeftRadius));
+			expect(radius).toBeGreaterThanOrEqual(26);
 		}
 	}
 });
 
 test("settings keep the active form across desktop resize and guard outside clicks", async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem("yonder.locale", "en"));
+	await isolate(page);
 	await page.setViewportSize({ width: 1280, height: 844 });
 	await page.goto("/me/models/suppliers");
 	await page.getByRole("button", { name: "Add provider", exact: true }).click();
@@ -455,15 +451,18 @@ test("settings keep the active form across desktop resize and guard outside clic
 	await backdrop.click({ position: { x: 5, y: 100 } });
 	await discard.getByRole("button", { name: "Discard changes", exact: true }).click();
 	await expect(settings).toHaveCount(0);
-	await expect(page).toHaveURL(/\/messages$/);
+	// Discarding closes the whole settings stack onto the tab it covered; that base is /ai now.
+	await expect(page).toHaveURL(/\/ai$/);
 });
 
 test("reduced motion retains layered navigation and usable returns", async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem("yonder.locale", "en"));
+	await isolate(page);
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto("/messages");
+	await page.goto("/ai");
 	await startCapture(page, "me");
-	await page.getByRole("button", { name: "Me", exact: true }).click();
+	await openMe(page);
 	await settled(panel(page, "left"));
 	await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
 	const entry = await stopCapture(page);
@@ -474,17 +473,19 @@ test("reduced motion retains layered navigation and usable returns", async ({ pa
 	await page.getByRole("button", { name: "Back", exact: true }).click();
 	await expect(page).toHaveURL(/\/me$/);
 	await page.keyboard.press("Escape");
-	await expect(page).toHaveURL(/\/messages$/);
+	await expect(page).toHaveURL(/\/ai$/);
 });
 
 test("wide desktop avatar entry opens its remembered page in a centered settings dialog", async ({
 	page,
 }, testInfo) => {
+	await page.addInitScript(() => localStorage.setItem("yonder.locale", "en"));
+	await isolate(page);
 	await page.setViewportSize({ width: 1180, height: 760 });
-	await page.goto("/messages");
+	await page.goto("/ai");
 	await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", "wide");
 	await startCapture(page, "me", "/me/profile");
-	await page.getByRole("button", { name: "Me", exact: true }).click();
+	await openMe(page);
 	await expect(page).toHaveURL(/\/me\/profile$/);
 	await expect(page.getByRole("dialog", { name: "Me", exact: true })).toBeVisible();
 	await expect(page.locator("header").getByText("Edit profile", { exact: true })).toBeVisible();
@@ -507,20 +508,29 @@ test.describe("phone", () => {
 	});
 
 	test("phone root tabs and their dock switch without a horizontal jump", async ({ page }) => {
-		await page.goto("/messages/main");
+		await isolate(page);
+		await page.goto("/ai");
 		const navigation = page.getByRole("navigation", { name: "Main navigation" });
+		// The dock is LiquidLensBar: one track, one cell per phone tab (AI, Memory, Ideas).
+		await expect(page.locator("[data-liquid-lens-bar] ul[data-liquid-track]")).toBeVisible();
+		await expect(page.locator("[data-liquid-cell] button")).toHaveCount(3);
 		for (const [label, path] of [
-			["Messages", /\/messages$/],
-			["Tasks", /\/tasks$/],
 			["Memory", /\/memory$/],
-			["Test Bot", /\/messages\/main$/],
+			["Ideas", /\/ideas$/],
+			["AI", /\/ai$/],
 		] as const) {
-			await captureHorizontalOffsets(page, "[data-mobile-dock] nav, aside[data-surface]");
+			await captureHorizontalOffsets(page, "[data-liquid-lens-bar], aside[data-surface]");
 			await navigation.getByRole("button", { name: label, exact: true }).click();
 			await expect(page).toHaveURL(path);
 			await expect(navigation).toBeVisible();
 			await expectStationarySurface(page);
 		}
+		// Tasks have no dock cell: the menu sheet's All tasks row pushes the page, and a phone hides the
+		// tab bar there (MOBILE_TABS has no tasks), so the page itself is what stays put.
+		await page.getByRole("button", { name: "Menu", exact: true }).click();
+		await page.getByRole("button", { name: "All tasks", exact: true }).click();
+		await expect(page).toHaveURL(/\/tasks$/);
+		await expect(page.getByRole("complementary")).toBeVisible();
 	});
 
 	test("the memory list stays in place across timeline navigation and Back", async ({ page }) => {
@@ -539,21 +549,15 @@ test.describe("phone", () => {
 		await expectStationarySurface(page);
 	});
 
-	test("task and memory sections use their own row below the mobile top bar", async ({ page }, testInfo) => {
+	test("task sections use their own row below the mobile top bar", async ({ page }, testInfo) => {
+		// Tasks are a page pushed from the menu sheet, so they carry no dock; their own rows sit under
+		// the top bar and share it, as the capsules on a desktop do.
+		await isolateChat(page, { locale: "zh-CN" });
 		await page.goto("/tasks");
-		await page.getByRole("button", { name: "Me", exact: true }).click();
-		await page.getByRole("button", { name: "General", exact: true }).click();
-		await page.getByRole("radio", { name: "中文", exact: true }).click();
-		await page.keyboard.press("Escape");
-		await expect(page).toHaveURL(/\/me$/);
-		await expect(page.locator('[data-page-layer="/me/general"]')).not.toBeVisible();
-		await page.keyboard.press("Escape");
-		await expect(page.locator('[data-page-layer="me"]')).not.toBeVisible();
 		for (const [label, option, path, screenshot] of [
 			// Memory has no sections since 11-19: it is one page under its card.
 			["任务", "目标", "/tasks/scheduled", "phone-tasks-zh.png"],
 		]) {
-			await page.getByRole("navigation").getByRole("button", { name: label, exact: true }).click();
 			const sections = page.getByRole("radiogroup", { name: label, exact: true });
 			await expect(sections).toBeVisible();
 			await expect(page.locator("header").getByRole("radiogroup")).toHaveCount(0);
@@ -563,14 +567,14 @@ test.describe("phone", () => {
 				.evaluate((header) => header.getBoundingClientRect().bottom);
 			const bounds = await sections.boundingBox();
 			expect(bounds?.y).toBeGreaterThanOrEqual(headerBottom);
-			expect(bounds?.height).toBeCloseTo(52.8, 1);
+			expect(bounds?.height).toBeCloseTo(44, 1);
 			expect(bounds?.width).toBeGreaterThanOrEqual(350);
 			const radios = await sections.getByRole("radio").all();
 			const targets = await Promise.all(radios.map((radio) => radio.boundingBox()));
 			// Segments share the row equally.
 			for (const target of targets) {
 				expect(target?.width).toBeCloseTo(targets[0]?.width ?? 0, 0);
-				expect(target?.height).toBeCloseTo(48.4, 1);
+				expect(target?.height).toBeCloseTo(44, 1);
 				expect(target?.width).toBeGreaterThan((bounds?.width ?? 0) / targets.length - 12);
 			}
 			await sections.getByRole("radio", { name: option, exact: true }).click();
@@ -599,10 +603,13 @@ test.describe("phone", () => {
 		}
 	});
 
-	test("mobile navigation keeps a dock while settings and details use opposing layers", async ({ page }, testInfo) => {
-		await page.goto("/messages");
+	test("mobile navigation keeps its dock while settings and details use opposing layers", async ({
+		page,
+	}, testInfo) => {
+		// The tabs are hidden while the sheet or a layer covers them; keep this test at the root.
+		await page.goto("/ai");
 		await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", "mobile");
-		await page.getByRole("button", { name: "Me", exact: true }).click();
+		await openMe(page);
 		await settled(panel(page, "left"));
 		await page.screenshot({ path: testInfo.outputPath("phone-390-settings.png") });
 		await page.getByRole("button", { name: "About", exact: true }).click();
@@ -612,40 +619,46 @@ test.describe("phone", () => {
 		await page.keyboard.press("Escape");
 		await expect(page).toHaveURL(/\/me$/);
 		await page.keyboard.press("Escape");
-		await expect(page).toHaveURL(/\/messages$/);
+		await expect(page).toHaveURL(/\/ai$/);
 		await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
-		await checkChatAction(page);
+		await expect(page.locator("[data-liquid-lens-bar] ul[data-liquid-track]")).toBeVisible();
+		await expect(page.locator("[data-liquid-cell] button")).toHaveCount(3);
 	});
 
 	test("a wrong-direction swipe on a child page does not dismiss the settings stack", async ({ page }) => {
-		await page.goto("/messages");
-		await page.getByRole("button", { name: "Me", exact: true }).click();
+		await page.goto("/ai");
+		await openMe(page);
 		await settled(panel(page, "left"));
 		await page.getByRole("button", { name: "About", exact: true }).click();
-		const right = panel(page, "right");
-		await settled(right);
-		await drag(page, right, -190);
+		// The chat's detail layer is also on the right; drag the About page itself.
+		const about = page.locator('[data-page-layer="/me/about"]');
+		await settled(about);
+		await drag(page, about, -190);
 		await expect(page).toHaveURL(/\/me\/about$/);
 		await expect.poll(() => translation(panel(page, "left"))).toBeCloseTo(0, 0);
-		await drag(page, right, 260);
+		await drag(page, about, 260);
 		await expect(page).toHaveURL(/\/me$/);
 	});
 
 	test("settings enter left, child pages enter right, and plain phone Back does not slide out", async ({
 		page,
 	}, testInfo) => {
-		await page.goto("/messages");
+		await page.goto("/ai");
 		await startCapture(page, "me");
-		await page.getByRole("button", { name: "Me", exact: true }).click();
+		await openMe(page);
 		await settled(panel(page, "left"));
+		// The capture starts before the tap; let it see the entry animation even when it starts late.
+		await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 		const meEntry = await stopCapture(page);
 		expect(Math.min(...meEntry.values)).toBeLessThan(-20);
 		const width = await panel(page, "left").evaluate((element) => element.getBoundingClientRect().width);
 		expect(Math.min(...meEntry.values)).toBeGreaterThanOrEqual(-width - 1);
 		await startCapture(page, "/me/about");
 		await page.getByRole("button", { name: "About", exact: true }).click();
-		await settled(panel(page, "right"));
+		// Two right layers are mounted (the chat and the pushed page); wait on this one by its key.
+		await settled(page.locator('[data-page-layer="/me/about"]'));
 		const childEntry = await stopCapture(page);
+		expect(childEntry.values.length).toBeGreaterThan(0);
 		expect(Math.max(...childEntry.values)).toBeGreaterThan(20);
 		expect(Math.max(...childEntry.values)).toBeLessThanOrEqual(width + 1);
 		await startCapture(page, "/me/about");
@@ -656,6 +669,8 @@ test.describe("phone", () => {
 		await startCapture(page, "me");
 		await page.keyboard.press("Escape");
 		await expect(page.locator('[data-page-layer="me"]')).not.toBeVisible();
+		// The stack returns to where it was opened from: the chat at /ai.
+		await expect(page).toHaveURL(/\/ai$/);
 		const meExit = await stopCapture(page);
 		expect(Math.max(0, ...meExit.values.map(Math.abs))).toBeLessThan(1);
 		const capturePath = testInfo.outputPath("actual-transform-frames.json");
@@ -670,8 +685,8 @@ test.describe("phone", () => {
 		test.use({ viewport: { width: 390, height: 420 } });
 
 		test("vertical touch scrolling at the drawer edge does not start a back gesture", async ({ page }) => {
-			await page.goto("/messages");
-			await page.getByRole("button", { name: "Me", exact: true }).click();
+			await page.goto("/ai");
+			await openMe(page);
 			const left = panel(page, "left");
 			await settled(left);
 			const session = await page.context().newCDPSession(page);

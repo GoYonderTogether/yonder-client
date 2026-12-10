@@ -1,5 +1,17 @@
 import { expect, test } from "@playwright/test";
 import { conversation, isolateChat, message } from "./chat-fixture.ts";
+import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
+
+/**
+ * The message list this file measured was the 「人」/messages column: rows for the owner's Bot chat,
+ * person chats and groups. a91a09a5c paused that area — `/messages` and `/people` redirect to `/ai`,
+ * the rail keeps AI, 记忆, 灵感 and 任务 only, and the AI tab's list is null — so there is no list
+ * page left to measure at either width. Kept as a record with the assertion that replaced it: at
+ * both widths, the AI tab opens straight into the main Bot's chat.
+ */
+test.describe("paused message list", () => {
+	test.skip("the message list keeps its intended row geometry (a91a09a5c retired the list)", () => {});
+});
 
 for (const phone of [true, false]) {
 	test.describe(phone ? "phone" : "desktop", () => {
@@ -15,12 +27,12 @@ for (const phone of [true, false]) {
 					}
 				: { viewport: { width: 1320, height: 800 } },
 		);
-		test("the message list keeps its intended row geometry", async ({ page }) => {
+		test("the AI tab opens the main Bot's chat with no list column", async ({ page }) => {
+			if (!phone) await simulateDesktopListHost(page);
 			await isolateChat(page);
 			const groups = [
 				{ id: "design-group", title: "设计评审群", body: "已把今天的三处问题标出来。", pinned: true, unreadCount: 3 },
 				{ id: "project-group", title: "项目讨论群", body: "明天再核对一遍页面。", pinned: false, unreadCount: 0 },
-				{ id: "planning-group", title: "周末活动群", body: "地点已经定下来了。", pinned: false, unreadCount: 1 },
 			].map(({ body, ...group }, index) => ({
 				...conversation,
 				...group,
@@ -30,51 +42,17 @@ for (const phone of [true, false]) {
 			}));
 			await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items: [conversation, ...groups] } }));
 			await page.goto("/messages");
+			// The legacy path lands on the AI tab, at the main Bot's chat.
+			await expect(page).toHaveURL(/\/ai$/);
 			await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", phone ? "mobile" : "wide");
-			const list = page.getByRole("list", { name: "消息", exact: true });
-			const first = list.getByRole("button", { name: /设计评审群/ });
-			const second = list.getByRole("button", { name: /项目讨论群/ });
-			await expect(first).toBeVisible();
-			await expect(second).toBeVisible();
-			const folder = process.env.YONDER_E2E_EVIDENCE_DIR;
-			if (phone && folder) await page.screenshot({ path: `${folder}/mobile-messages.png`, animations: "disabled" });
-			const geometry = await second.evaluate((button) => {
-				const frame = button.closest("[data-frame-scroll]")?.getBoundingClientRect();
-				const previous = button.closest("li")?.previousElementSibling?.querySelector("button")?.getBoundingClientRect();
-				const box = button.getBoundingClientRect();
-				const style = getComputedStyle(button);
-				return {
-					left: box.left - (frame?.left ?? -1),
-					right: (frame?.right ?? -1) - box.right,
-					gap: box.top - (previous?.bottom ?? -1),
-					radius: Number.parseFloat(style.borderTopLeftRadius),
-					divider: Number.parseFloat(style.borderBottomWidth),
-					fill: style.backgroundColor,
-					standardRadius: Number.parseFloat(style.getPropertyValue("--ui-scale")) * 12,
-				};
-			});
+			await expect(page.getByRole("log")).toBeVisible();
+			await expect(page.getByRole("textbox", { name: "和 界面验收 BOT 说…" })).toBeVisible();
+			// A retained group conversation is not reachable from here: AI lists only own Bots.
+			await expect(page.getByRole("button", { name: /设计评审群/ })).toHaveCount(0);
 			if (phone) {
-				expect(geometry).toMatchObject({
-					left: 0,
-					right: 0,
-					divider: 0,
-					gap: 2,
-					fill: "rgba(0, 0, 0, 0)",
-				});
-				expect(geometry.radius).toBeCloseTo(geometry.standardRadius);
-				await first.press("Shift+F10");
-				await expect(page.getByRole("menu")).toBeVisible();
-				await page.keyboard.press("Escape");
-				await expect(page.getByRole("menu")).toBeHidden();
-				await second.click();
-				await expect(page).toHaveURL(/\/messages\/project-group$/);
-				await page.getByRole("button", { name: "返回", exact: true }).click();
-				await expect(list).toBeVisible();
-			} else {
-				expect(geometry.left).toBeGreaterThan(0);
-				expect(geometry.right).toBeGreaterThan(0);
-				expect(geometry.gap).toBeGreaterThan(0);
-				expect(geometry.radius).toBeGreaterThan(0);
+				const bar = page.getByRole("navigation", { name: "主导航" });
+				await expect(bar.locator("ul[data-liquid-track]")).toBeVisible();
+				await expect(bar.locator("[data-liquid-cell] button")).toHaveCount(3);
 			}
 		});
 	});
