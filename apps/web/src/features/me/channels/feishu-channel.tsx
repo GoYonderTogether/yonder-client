@@ -52,7 +52,6 @@ export function FeishuAttemptCard({ id, onRetry }: { id: string; onRetry?: () =>
 export function ChannelSettings({
 	botId,
 	provider,
-	onOpenExternal,
 }: {
 	botId: string;
 	provider: MessageChannel;
@@ -66,7 +65,7 @@ export function ChannelSettings({
 					<ListValue title={t("channels.status")} value={t("channels.unavailableShort")} />
 				</ListGroup>
 			) : (
-				<ChannelControls botId={botId} provider={provider} onOpenExternal={onOpenExternal} />
+				<ChannelControls botId={botId} provider={provider} />
 			)}
 		</div>
 	);
@@ -77,15 +76,7 @@ export function ChannelSettings({
  * decide who may reach the Bot through it, the page of its conversations, then disconnect, which
  * asks first. Before it is connected the section holds one action row.
  */
-function ChannelControls({
-	botId,
-	provider,
-	onOpenExternal,
-}: {
-	botId: string;
-	provider: "feishu" | "wechat";
-	onOpenExternal: (() => void) | undefined;
-}) {
+function ChannelControls({ botId, provider }: { botId: string; provider: "feishu" | "wechat" }) {
 	const { t } = useTranslation();
 	const channels = useChannels();
 	const actions = useChannelActions();
@@ -131,37 +122,6 @@ function ChannelControls({
 								busy={actions.toggle.isPending}
 								onChange={(enabled) => actions.toggle.mutate({ id: connection.id, enabled })}
 							/>
-							{wechat ? null : (
-								<>
-									<ListSwitch
-										title={t("channels.allowExternalDm")}
-										checked={connection.allowExternalDm}
-										busy={actions.admission.isPending}
-										onChange={(allowExternalDm) =>
-											actions.admission.mutate({
-												id: connection.id,
-												allowExternalDm,
-												allowGroups: connection.allowGroups,
-											})
-										}
-									/>
-									<ListSwitch
-										title={t("channels.allowGroups")}
-										checked={connection.allowGroups}
-										busy={actions.admission.isPending}
-										onChange={(allowGroups) =>
-											actions.admission.mutate({
-												id: connection.id,
-												allowExternalDm: connection.allowExternalDm,
-												allowGroups,
-											})
-										}
-									/>
-								</>
-							)}
-							{onOpenExternal ? (
-								<ListRow title={t("channels.externalConversations")} chevron onClick={onOpenExternal} />
-							) : null}
 							<ListRow
 								title={t("channels.disconnect")}
 								tone="danger"
