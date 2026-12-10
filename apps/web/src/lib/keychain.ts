@@ -27,8 +27,9 @@ function isDevNoKeychainBuild(): boolean {
 }
 
 export async function createKeychainStorage(): Promise<KeychainStorage> {
+	if (isDevNoKeychainBuild()) return sandboxStorage();
 	if (isIosMobileShell()) return createIosSharedKeychainStorage();
-	if (isMobileShell() || isDevNoKeychainBuild()) return sandboxStorage();
+	if (isMobileShell()) return sandboxStorage();
 	const { invoke } = await import("@tauri-apps/api/core");
 	let token: string | null = null;
 	let pending = Promise.resolve();

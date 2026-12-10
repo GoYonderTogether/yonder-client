@@ -1,13 +1,22 @@
+import { Button } from "@yonder/ui-components";
 import { useData, useSessionStore } from "@yonder/ui-data";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { isTauri } from "../lib/keychain.ts";
 
 const SKIP_KEY = "yonder.dev.skipAutoLogin";
 const DEFAULT_NAME = "测试账号";
 
 export interface DevTestAccount {
-	id: string;
-	displayName: string;
+	accountId?: string;
+	id?: string;
+	displayName?: string | null;
 	phone?: string | null;
+}
+
+export interface DevSessionResult {
+	accessToken: string;
+	refreshToken?: string;
+	isNewAccount: boolean;
 }
 
 /**
@@ -18,9 +27,19 @@ export function isDevAutoLoginBuild(): boolean {
 	return import.meta.env.DEV || import.meta.env.VITE_YONDER_DEV_AUTOLOGIN === "1";
 }
 
+function devHeaders(jsonBody = false): Record<string, string> {
+	return {
+		...(jsonBody ? { "content-type": "application/json" } : {}),
+		...(isTauri() ? { "X-Yonder-Client": "shell" } : {}),
+	};
+}
+
 export async function listDevTestAccounts(baseUrl = ""): Promise<DevTestAccount[] | null> {
 	try {
-		const res = await fetch(`${baseUrl}/v1/dev/accounts`, { credentials: "include" });
+		const res = await fetch(`${baseUrl}/v1/dev/accounts`, {
+			credentials: "include",
+			headers: devHeaders(),
+		});
 		if (!res.ok) return null;
 		const body = (await res.json()) as { accounts?: DevTestAccount[] };
 		return Array.isArray(body.accounts) ? body.accounts : [];
@@ -29,17 +48,19 @@ export async function listDevTestAccounts(baseUrl = ""): Promise<DevTestAccount[
 	}
 }
 
-export async function createDevSession(baseUrl = "", accountId?: string): Promise<{ accessToken: string } | null> {
+export async function createDevSession(baseUrl = "", accountId?: string): Promise<DevSessionResult | null> {
 	let targetId = accountId;
 	if (!targetId) {
 		const accounts = await listDevTestAccounts(baseUrl);
 		if (accounts === null) return null;
-		targetId = accounts[0]?.id;
+		// Prefer an existing account that already has a display name so onboarding is skipped.
+		const ready = accounts.find((entry) => Boolean(entry.displayName?.trim())) ?? accounts[0];
+		targetId = ready?.accountId ?? ready?.id;
 		if (!targetId) {
 			const created = await fetch(`${baseUrl}/v1/dev/accounts`, {
 				method: "POST",
 				credentials: "include",
-				headers: { "content-type": "application/json" },
+				headers: devHeaders(true),
 				body: JSON.stringify({ displayName: DEFAULT_NAME }),
 			});
 			if (!created.ok) return null;
@@ -50,12 +71,17 @@ export async function createDevSession(baseUrl = "", accountId?: string): Promis
 	const res = await fetch(`${baseUrl}/v1/dev/session`, {
 		method: "POST",
 		credentials: "include",
-		headers: { "content-type": "application/json" },
+		headers: devHeaders(true),
 		body: JSON.stringify({ accountId: targetId }),
 	});
 	if (!res.ok) return null;
-	const session = (await res.json()) as { accessToken?: string };
-	return session.accessToken ? { accessToken: session.accessToken } : null;
+	const session = (await res.json()) as { accessToken?: string; refreshToken?: string; isNewAccount?: boolean };
+	if (!session.accessToken) return null;
+	return {
+		accessToken: session.accessToken,
+		...(session.refreshToken ? { refreshToken: session.refreshToken } : {}),
+		isNewAccount: Boolean(session.isNewAccount),
+	};
 }
 
 /**
@@ -90,4 +116,61 @@ export function DevAutoLogin({ baseUrl = "" }: { baseUrl?: string }) {
 	}, [baseUrl, booting, realtime, startSession, status]);
 
 	return null;
+}
+
+/**
+ * One-tap dev sign-in button rendered on `/sign-in` only in dev / internal test builds.
+ * Lets testers enter the built-in test account with a single tap — no phone, SMS code, or password.
+ */
+export function DevQuickSignInButton({
+	onSignedIn,
+	disabled,
+}: {
+	onSignedIn: (result: DevSessionResult) => Promise<void> | void;
+	disabled?: boolean;
+}) {
+	const { client, realtime } = useData();
+	const [loading, setLoading] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+
+	if (!isDevAutoLoginBuild()) return null;
+
+	const trigger = async () => {
+		setLoading(true);
+		setError(null);
+		try {
+			const session = await createDevSession(client.baseUrl);
+			if (!session) {
+				setError("当前后端未开启本地免密测试接口（/v1/dev/*）");
+				return;
+			}
+			await onSignedIn(session);
+			realtime.connect();
+		} catch {
+			setError("免密登录测试账号失败，请确认本机开发服务已启动");
+		} finally {
+			setLoading(false);
+		}
+	};
+
+	return (
+		<div className="flex w-full flex-col gap-[var(--spacing-2)]">
+			<Button
+				type="button"
+				variant="secondary"
+				size="lg"
+				block
+				loading={loading}
+				disabled={disabled || loading}
+				onClick={() => void trigger()}
+			>
+				{loading ? "正在登录测试账号…" : "免密一键登录（测试账号）"}
+			</Button>
+			{error ? (
+				<p role="alert" className="text-center text-caption text-[var(--color-danger)]">
+					{error}
+				</p>
+			) : null}
+		</div>
+	);
 }

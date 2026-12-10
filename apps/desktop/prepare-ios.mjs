@@ -176,6 +176,14 @@ function applySharedKeychainAndIdentity() {
 			entitlements,
 		]);
 		execFileSync("/usr/bin/plutil", ["-replace", "YonderSharedKeychainGroup", "-string", sharedGroup, infoPlist]);
+		// Allow local LAN HTTP endpoints (e.g. http://192.168.x.x:5174) in development preview builds only.
+		execFileSync("/usr/bin/plutil", [
+			"-replace",
+			"NSAppTransportSecurity",
+			"-json",
+			JSON.stringify({ NSAllowsLocalNetworking: true }),
+			infoPlist,
+		]);
 	}
 	const bundleId = process.env.IOS_BUNDLE_ID?.trim() || (development ? "net.yonderbot.app" : "");
 	if (bundleId) {

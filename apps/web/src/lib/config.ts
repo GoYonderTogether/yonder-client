@@ -18,11 +18,30 @@ export const LEGACY_API_ORIGIN = "https://yonder.zethai.cn";
  *   by the webview against a scheme that has no server. The shell therefore needs an absolute
  *   origin: `VITE_API_BASE` when the build was given one, otherwise the production origin.
  */
+function isPrivateLanHost(hostname: string): boolean {
+	if (hostname === "localhost" || hostname === "127.0.0.1" || hostname.endsWith(".local")) return true;
+	if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(hostname)) return true;
+	if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(hostname)) return true;
+	const match = /^172\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(hostname);
+	if (match) {
+		const second = Number(match[1]);
+		if (second >= 16 && second <= 31) return true;
+	}
+	return false;
+}
+
 export function apiBaseUrl(options: { shell?: boolean; dev?: boolean; configuredBase?: string } = {}): string {
 	const configured = options.configuredBase ?? import.meta.env.VITE_API_BASE;
+	const allowLanHttp =
+		options.dev === true ||
+		(options.dev !== false &&
+			!import.meta.env.VITEST &&
+			(import.meta.env.DEV || import.meta.env.VITE_YONDER_DEV_AUTOLOGIN === "1"));
 	if (typeof configured === "string" && configured.trim() !== "") {
 		const url = new URL(configured.trim());
-		if (url.protocol !== "https:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1") {
+		const httpAllowed =
+			url.hostname === "localhost" || url.hostname === "127.0.0.1" || (allowLanHttp && isPrivateLanHost(url.hostname));
+		if (url.protocol !== "https:" && !httpAllowed) {
 			throw new Error("A custom Yonder server must use HTTPS, except on localhost.");
 		}
 		if (url.username || url.password || url.search || url.hash) {

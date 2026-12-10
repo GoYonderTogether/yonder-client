@@ -23,6 +23,8 @@ export interface SignInFormProps {
 	initialMode?: AuthMode;
 	onOpenLegal: (document: "terms" | "privacy", trigger: HTMLAnchorElement) => void;
 	renderAlternative?: (options: { disabled: boolean }) => ReactNode;
+	/** Dev/test-only: when provided and phone is empty, clicking the primary button signs straight in. */
+	onDevOneTapSignIn?: (() => Promise<void> | void) | undefined;
 }
 
 /**
@@ -35,6 +37,7 @@ export function SignInForm({
 	onOpenLegal,
 	initialMode = "code",
 	renderAlternative,
+	onDevOneTapSignIn,
 }: SignInFormProps) {
 	const { t } = useTranslation();
 	const api = useApi();
@@ -72,7 +75,26 @@ export function SignInForm({
 		return () => clearInterval(timer);
 	}, [retryAt]);
 
+	const canDevOneTap = Boolean(onDevOneTapSignIn) && phoneInput.trim() === "";
+
+	const submitDevOneTap = useCallback(async () => {
+		if (!onDevOneTapSignIn) return;
+		setFailure(null);
+		setSubmitting(true);
+		try {
+			await onDevOneTapSignIn();
+		} catch (error) {
+			setFailure({ text: error instanceof Error ? error.message : "免密登录测试账号失败" });
+		} finally {
+			setSubmitting(false);
+		}
+	}, [onDevOneTapSignIn]);
+
 	const sendCode = useCallback(async () => {
+		if (canDevOneTap) {
+			await submitDevOneTap();
+			return;
+		}
 		setFailure(null);
 		if (!phoneValid) {
 			setFailure({ text: t("auth.errors.invalidPhone"), field: "target" });
@@ -89,7 +111,7 @@ export function SignInForm({
 		} finally {
 			setSending(false);
 		}
-	}, [api, phoneValid, t, target]);
+	}, [api, canDevOneTap, phoneValid, submitDevOneTap, t, target]);
 
 	const submit = useCallback(
 		async (submittedCode?: string) => {
@@ -126,6 +148,10 @@ export function SignInForm({
 	);
 
 	const submitPassword = useCallback(async () => {
+		if (canDevOneTap && password.trim() === "") {
+			await submitDevOneTap();
+			return;
+		}
 		setFailure(null);
 		setSubmitting(true);
 		try {
@@ -137,7 +163,7 @@ export function SignInForm({
 		} finally {
 			setSubmitting(false);
 		}
-	}, [api, device, onSignedIn, password, storage, t, target]);
+	}, [api, canDevOneTap, device, onSignedIn, password, storage, submitDevOneTap, t, target]);
 
 	if (inviteTicket) {
 		return (
@@ -280,10 +306,16 @@ export function SignInForm({
 							size="lg"
 							className="auth-primary"
 							block
-							loading={sending}
+							loading={sending || submitting}
 							onClick={() => void sendCode()}
 						>
-							{sending ? t("auth.sendingCode") : t("auth.sendCode")}
+							{canDevOneTap
+								? submitting
+									? "正在登录…"
+									: "直接登录（测试账号）"
+								: sending
+									? t("auth.sendingCode")
+									: t("auth.sendCode")}
 						</Button>
 					) : (
 						<Button

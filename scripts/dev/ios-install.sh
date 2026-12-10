@@ -45,6 +45,7 @@ version_override=""
 bundle_id_override=""
 app_name_override=""
 glass_variant=""
+dev_api_url=""
 
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -56,6 +57,7 @@ while [ $# -gt 0 ]; do
 	--bundle-id) bundle_id_override="${2:?--bundle-id 需要一个值}"; shift 2 ;;
 	--app-name) app_name_override="${2:?--app-name 需要一个值}"; shift 2 ;;
 	--variant) glass_variant="${2:?--variant 需要一个值}"; shift 2 ;;
+	--dev-api) dev_api_url="${2:?--dev-api 需要一个值}"; shift 2 ;;
 	*) echo "未知参数：$1" >&2; exit 2 ;;
 	esac
 done
@@ -141,7 +143,11 @@ cmd_build() {
 	[ -n "$build_number" ] || die "版本号无法取出构建号：$version"
 	command -v node >/dev/null || die "缺少 node"
 	[ -d "$DESKTOP/node_modules" ] || (cd "$DESKTOP" && npm install)
-	(cd "$ROOT" && VITE_YONDER_GLASS_VARIANT="${glass_variant}" npm run build)
+	if [ -n "$dev_api_url" ]; then
+		(cd "$ROOT" && VITE_API_BASE="${dev_api_url}" VITE_YONDER_DEV_AUTOLOGIN=1 VITE_YONDER_GLASS_VARIANT="${glass_variant}" npm run build)
+	else
+		(cd "$ROOT" && VITE_YONDER_GLASS_VARIANT="${glass_variant}" npm run build)
+	fi
 
 	echo "==> 准备 iOS 工程（${version} / ${build_number} / ${LAUNCH_BUNDLE}）"
 	(cd "$DESKTOP" && npx --no-install tauri ios init --ci)

@@ -17,10 +17,11 @@ export function SignInPage() {
 	const navigate = useNavigate();
 	const location = useLocation();
 	const [params] = useSearchParams();
-	const { startSession, storage } = useData();
+	const { client, realtime, startSession, storage } = useData();
 	const device = useDeviceInfo(storage, BUILD_VERSION);
 	const [forgot, setForgot] = useState(false);
 	const legalTrigger = useRef<HTMLAnchorElement | null>(null);
+	const devOneTapEnabled = import.meta.env.DEV || import.meta.env.VITE_YONDER_DEV_AUTOLOGIN === "1";
 
 	useEffect(() => {
 		// The form is still hidden until React commits the route change, so wait for it to show.
@@ -49,6 +50,15 @@ export function SignInPage() {
 		[navigate, next, startSession],
 	);
 
+	const onDevOneTapSignIn = useCallback(async () => {
+		if (!(import.meta.env.DEV || import.meta.env.VITE_YONDER_DEV_AUTOLOGIN === "1")) return;
+		const { createDevSession } = await import("../dev/dev-auto-login.tsx");
+		const session = await createDevSession(client.baseUrl);
+		if (!session) throw new Error("当前服务端未开启本地免密测试接口，请确认本地开发后端已启动");
+		await onSignedIn(session);
+		realtime.connect();
+	}, [client.baseUrl, onSignedIn, realtime]);
+
 	return (
 		<AuthLayout>
 			{forgot ? (
@@ -68,6 +78,7 @@ export function SignInPage() {
 						}}
 						device={device}
 						onSignedIn={(result) => void onSignedIn(result)}
+						onDevOneTapSignIn={devOneTapEnabled ? onDevOneTapSignIn : undefined}
 						renderAlternative={(options) => (
 							<WechatWebEntry
 								mode="sign-in"
