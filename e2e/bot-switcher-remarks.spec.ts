@@ -115,4 +115,49 @@ test("the Bot chat switcher shows saved remarks beside the right names", async (
 		"aria-checked",
 		"true",
 	);
+
+	await page.keyboard.press("Escape");
+	const composer = page.locator("[data-native-composer]");
+	const editor = composer.locator("textarea");
+	const transcript = page.getByRole("log");
+	await editor.fill("宽窄切换不应丢掉这条草稿");
+	await page.setViewportSize({ width: 1536, height: 820 });
+
+	const list = page.locator("[data-workspace-start]").getByRole("navigation");
+	await expect(list).toBeVisible();
+	await expect(trigger).toBeHidden();
+	await expect(list.getByRole("button").first()).toHaveText("Yonder");
+	const pepper = list.getByRole("button", { name: "Pepper 资料归档", exact: true });
+	await expect(pepper).toHaveAttribute("aria-current", "page");
+	await expect(pepper.locator("[data-bot-switcher-remark]")).toBeVisible();
+	await expect(editor).toHaveValue("宽窄切换不应丢掉这条草稿");
+	const [listBox, logBox, composerBox] = await Promise.all([
+		list.boundingBox(),
+		transcript.boundingBox(),
+		composer.boundingBox(),
+	]);
+	if (!listBox || !logBox || !composerBox) throw new Error("Expected Bot list, transcript and composer");
+	expect(listBox.x + listBox.width).toBeLessThan(logBox.x);
+	expect(listBox.x + listBox.width).toBeLessThan(composerBox.x);
+	expect(logBox.width).toBeLessThanOrEqual(840);
+
+	await editor.fill("");
+	await page.mouse.move(45, 440);
+	await page.screenshot({ path: info.outputPath("bot-switcher-wide.png"), animations: "disabled" });
+
+	// A docked right pane shrinks the chat without changing the viewport. The same list falls back
+	// to the header menu instead of squeezing the chat between two columns.
+	const right = page.locator("[data-bot-chat-toolbar] [data-detail-reveal]");
+	await right.click();
+	await expect(right).toHaveAttribute("aria-expanded", "true");
+	await expect(list).toBeHidden();
+	await expect(trigger).toBeVisible();
+	await right.click();
+	await expect(list).toBeVisible();
+
+	await list.getByRole("button", { name: "Yonder", exact: true }).click();
+	await expect(list.getByRole("button", { name: "Yonder", exact: true })).toHaveAttribute("aria-current", "page");
+	await page.setViewportSize({ width: 1180, height: 820 });
+	await expect(list).toBeHidden();
+	await expect(trigger).toBeVisible();
 });

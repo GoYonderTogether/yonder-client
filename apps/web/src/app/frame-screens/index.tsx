@@ -1,5 +1,5 @@
 import type { TabId } from "@yonder/ui-shell";
-import { AiContent } from "./ai.tsx";
+import { AiContent, AiWorkspaceStart } from "./ai.tsx";
 import type { FrameScreenContext, FrameScreens } from "./context.ts";
 import { ideasScreens, memoryScreens, tasksScreens } from "./work.tsx";
 
@@ -7,7 +7,11 @@ import { ideasScreens, memoryScreens, tasksScreens } from "./work.tsx";
 export function frameScreens(tab: TabId, ctx: FrameScreenContext & { phone: boolean }): FrameScreens {
 	switch (tab) {
 		case "ai":
-			return { list: null, content: <AiContent {...ctx} /> };
+			return {
+				list: null,
+				workspaceStart: ctx.desktop && !ctx.visits.route && ctx.conversation ? <AiWorkspaceStart {...ctx} /> : null,
+				content: <AiContent {...ctx} />,
+			};
 		case "memory":
 			return memoryScreens(ctx);
 		case "ideas":
