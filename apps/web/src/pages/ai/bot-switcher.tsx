@@ -7,6 +7,7 @@ import { ChevronDown, Inbox, Settings2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { conversationPath } from "../../app/conversation-path.ts";
 import { useConversationGroups } from "../../app/use-conversation-groups.ts";
+import { useForeground } from "../../lib/foreground.ts";
 import { UnreadBadge } from "../unread-badge.tsx";
 import "../conversation-agent-header.css";
 
@@ -20,20 +21,27 @@ const MANAGE = "manage";
  */
 export function BotSwitcher({
 	current,
+	readActive,
 	visitsOpen,
 	onOpen,
 }: {
 	current: Conversation | undefined;
+	readActive: boolean;
 	visitsOpen: boolean;
 	onOpen: (path: string) => void;
 }) {
 	const { t } = useTranslation();
 	const person = usePerson();
+	const foreground = useForeground();
+	const activeId = readActive && foreground && !visitsOpen ? current?.id : undefined;
 	const { ctx, main, own } = useConversationGroups();
 	const peerOf = (conversation: Conversation) => conversationPeer(conversation, person?.id);
 	const shown = peerOf(current && !visitsOpen ? current : (main ?? current ?? own[0] ?? ({ members: [] } as never)));
 	const botLabel = visitsOpen ? t("visits.incoming") : (shown?.displayName ?? t("nav.ai"));
-	const unread = own.reduce((sum, conversation) => sum + (conversation === current ? 0 : conversation.unreadCount), 0);
+	const unread = own.reduce(
+		(sum, conversation) => sum + (conversation.id === activeId ? 0 : conversation.unreadCount),
+		0,
+	);
 	const items = [
 		...own.map((conversation) => {
 			const peer = peerOf(conversation);
@@ -44,7 +52,10 @@ export function BotSwitcher({
 				leading: (
 					<Avatar name={peer?.displayName ?? ""} src={peer?.avatarUrl} color={peer?.avatarColor} kind="bot" size={32} />
 				),
-				trailing: <UnreadBadge count={conversation.unreadCount} dot={Boolean(conversation.muted)} />,
+				trailing:
+					conversation.id === activeId ? null : (
+						<UnreadBadge count={conversation.unreadCount} dot={Boolean(conversation.muted)} />
+					),
 			};
 		}),
 		{ id: MANAGE, label: t("ai.manageBots"), icon: <Settings2 size={ICON_SIZE.md} /> },

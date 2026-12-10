@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, render } from "@testing-library/react";
 import type { ServerEvent } from "@yonder/protocol";
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { MessageNotifications } from "./message-notifications.tsx";
 
 const page = vi.hoisted(() => ({
@@ -9,7 +9,7 @@ const page = vi.hoisted(() => ({
 	subscribed: false,
 	listener: undefined as ((event: ServerEvent) => void) | undefined,
 	pushOpen: undefined as ((id: string) => void) | undefined,
-	sound: vi.fn(async () => {}),
+	soundEnabled: true,
 }));
 vi.mock("@yonder/ui-data", () => ({
 	useData: () => ({
@@ -36,7 +36,7 @@ vi.mock("../lib/native-notifications.ts", () => ({
 	showDesktopNotification: vi.fn(),
 	dismissDesktopNotification: vi.fn(async () => {}),
 }));
-vi.mock("../lib/message-sound.ts", () => ({ playMessageSound: page.sound }));
+vi.mock("../lib/message-sound.ts", () => ({ messageSoundEnabled: () => page.soundEnabled }));
 vi.mock("../lib/web-push.ts", () => ({
 	hasWebPushSubscription: async () => page.subscribed,
 	listenWebPushOpen: (callback: (id: string) => void) => {
@@ -51,7 +51,7 @@ beforeEach(() => {
 	shown.length = 0;
 	page.foreground = false;
 	page.subscribed = false;
-	page.sound.mockClear();
+	page.soundEnabled = true;
 	class FakeNotification {
 		static permission = "granted";
 		onclose: (() => void) | null = null;
@@ -65,6 +65,10 @@ beforeEach(() => {
 		close() {}
 	}
 	vi.stubGlobal("Notification", FakeNotification);
+});
+
+afterEach(() => {
+	vi.unstubAllGlobals();
 });
 
 const send = (id: string, conversationId = "cnv_chat") =>
@@ -83,12 +87,38 @@ const send = (id: string, conversationId = "cnv_chat") =>
 		},
 	});
 
-test("a background tab without a Web Push subscription presents the notification and plays the sound", async () => {
+test("a background tab without a Web Push subscription requests an audible system notification", async () => {
 	render(<MessageNotifications personId="mem_owner" conversationId={null} onOpen={vi.fn()} />);
 	await act(async () => send("one"));
 	expect(shown).toHaveLength(1);
 	expect(shown[0]?.title).toBe("Friend");
-	expect(page.sound).toHaveBeenCalledTimes(1);
+	expect(shown[0]?.options?.silent).toBe(false);
+});
+
+test("turning sound off requests a silent system notification", async () => {
+	page.soundEnabled = false;
+	render(<MessageNotifications personId="mem_owner" conversationId={null} onOpen={vi.fn()} />);
+	await act(async () => send("silent"));
+	expect(shown).toHaveLength(1);
+	expect(shown[0]?.options?.silent).toBe(true);
+});
+
+test("a browser requiring the service worker requests sound with the same notification", async () => {
+	class WorkerOnlyNotification {
+		static permission = "granted";
+		constructor() {
+			throw new TypeError("This browser requires a service worker");
+		}
+	}
+	const showNotification = vi.fn(async () => {});
+	vi.stubGlobal("Notification", WorkerOnlyNotification);
+	vi.stubGlobal("navigator", { serviceWorker: { getRegistration: async () => ({ showNotification }) } });
+	render(<MessageNotifications personId="mem_owner" conversationId={null} onOpen={vi.fn()} />);
+	await act(async () => send("worker"));
+	expect(showNotification).toHaveBeenCalledExactlyOnceWith(
+		"Friend",
+		expect.objectContaining({ silent: false, data: { conversationId: "cnv_chat", socketRecipient: "mem_owner" } }),
+	);
 });
 
 test("a tab whose browser holds a Web Push subscription leaves the notification to the service worker", async () => {
@@ -96,7 +126,6 @@ test("a tab whose browser holds a Web Push subscription leaves the notification 
 	render(<MessageNotifications personId="mem_owner" conversationId={null} onOpen={vi.fn()} />);
 	await act(async () => send("two"));
 	expect(shown).toHaveLength(0);
-	expect(page.sound).not.toHaveBeenCalled();
 });
 
 test("a focused tab shows nothing and stays silent", async () => {
@@ -104,7 +133,6 @@ test("a focused tab shows nothing and stays silent", async () => {
 	render(<MessageNotifications personId="mem_owner" conversationId={null} onOpen={vi.fn()} />);
 	await act(async () => send("three"));
 	expect(shown).toHaveLength(0);
-	expect(page.sound).not.toHaveBeenCalled();
 });
 
 test("clicking the browser notification and tapping a Web Push one both open the conversation", async () => {

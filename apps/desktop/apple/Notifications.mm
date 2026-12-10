@@ -161,12 +161,12 @@ API_AVAILABLE(macos(10.14))
     // Yonder active while none of its windows are showing, for example after hiding to the tray.
 #if __MAC_OS_X_VERSION_MIN_REQUIRED < 110000
     if (@available(macOS 11.0, *)) {
-        completion(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList);
+        completion(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList | UNNotificationPresentationOptionSound);
     } else {
-        completion(UNNotificationPresentationOptionAlert);
+        completion(UNNotificationPresentationOptionAlert | UNNotificationPresentationOptionSound);
     }
 #else
-    completion(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList);
+    completion(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList | UNNotificationPresentationOptionSound);
 #endif
 }
 
@@ -211,6 +211,7 @@ extern "C" void yonder_macos_show_notification(const uint8_t *payload, size_t le
         UNMutableNotificationContent *content = [UNMutableNotificationContent new];
         content.title = request[@"title"];
         content.body = request[@"body"];
+        if ([request[@"sound"] boolValue]) content.sound = UNNotificationSound.defaultSound;
         content.userInfo = @{@"yonderTarget": request[@"target"]};
         UNNotificationRequest *notification = [UNNotificationRequest requestWithIdentifier:request[@"identifier"]
                                                                                   content:content trigger:nil];

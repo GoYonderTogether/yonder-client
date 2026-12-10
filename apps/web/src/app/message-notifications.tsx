@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { isForeground, subscribeForeground } from "../lib/foreground.ts";
 import { isTauri } from "../lib/keychain.ts";
-import { playMessageSound } from "../lib/message-sound.ts";
+import { messageSoundEnabled } from "../lib/message-sound.ts";
 import {
 	dismissDesktopNotification,
 	isNativeMobileNotifications,
@@ -68,43 +68,47 @@ export function MessageNotifications({
 			recipientMemberId: personId,
 			...(notification.itemId ? { itemId: notification.itemId } : {}),
 		};
+		const sound = messageSoundEnabled(storage);
 		if (isTauri()) {
-			// A native mobile background event is presented by APNs or FCM; the desktop draws its own.
-			if (!phone) {
-				void showDesktopNotification({ title, body, ...target })
-					.then((shown) => {
-						if (shown) void playMessageSound(storage);
-					})
-					.catch(() => {});
-			}
+			// APNs and FCM own mobile delivery. Desktop requests include sound in the system notification.
+			if (!phone) void showDesktopNotification({ title, body, ...target, sound }).catch(() => {});
 			return;
 		}
 		if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
-		const show = () => {
+		const show = async () => {
 			if (!active.current || isForeground() || Notification.permission !== "granted") return;
+			const options = { body, tag: notification.id, silent: !sound };
 			try {
-				const notice = new Notification(title, { body, tag: notification.id });
+				const notice = new Notification(title, options);
 				browserNotices.current.set(notice, notification.conversationId ?? "");
 				notice.onclose = () => browserNotices.current.delete(notice);
-				void playMessageSound(storage);
 				notice.onclick = () => {
 					window.focus();
 					openFromSystem(notification.conversationId ?? "", notification.itemId);
 					notice.close();
 				};
 			} catch {
-				// The unread badge is available on browsers without system notification support.
+				// Mobile browsers can require a service worker even when the page received the event.
+				await navigator.serviceWorker
+					?.getRegistration("/")
+					.then((registration) => {
+						if (!active.current || isForeground() || Notification.permission !== "granted") return;
+						return registration?.showNotification(title, {
+							...options,
+							icon: "/icon-192.png",
+							data: { conversationId: target.conversationId, socketRecipient: personId },
+						});
+					})
+					.catch(() => {});
 			}
 		};
 		const present = () => {
 			if (navigator.locks) {
 				void navigator.locks
-					.request(foregroundLock(personId), { ifAvailable: true }, (lock) => {
-						if (lock) show();
-					})
+					.request(foregroundLock(personId), { ifAvailable: true }, (lock) => (lock ? show() : undefined))
 					.catch(show);
 			} else {
-				show();
+				void show();
 			}
 		};
 		// A browser that subscribed to Web Push lets the service worker present it, so a closed tab
@@ -161,7 +165,8 @@ export function MessageNotifications({
 			notice.close();
 			browserNotices.current.delete(notice);
 		}
-		void dismissDesktopNotification(target).catch(() => {});
+		if (isTauri()) void dismissDesktopNotification(target).catch(() => {});
+		else if (personId) void closeWorkerNotices(personId, target);
 	});
 
 	useEffect(() => {
@@ -180,6 +185,7 @@ export function MessageNotifications({
 			unsubscribe();
 			for (const notice of openNotices.keys()) notice.close();
 			openNotices.clear();
+			if (!isTauri()) void closeWorkerNotices(personId);
 		};
 	}, [realtime, personId]);
 	useEffect(() => {
@@ -206,6 +212,19 @@ export function MessageNotifications({
 	}, [personId]);
 
 	return null;
+}
+
+async function closeWorkerNotices(personId: string, conversationId?: string) {
+	try {
+		const registration = await navigator.serviceWorker?.getRegistration("/");
+		for (const notice of (await registration?.getNotifications()) ?? []) {
+			if (
+				notice.data?.socketRecipient === personId &&
+				(conversationId === undefined || notice.data.conversationId === conversationId)
+			)
+				notice.close();
+		}
+	} catch {}
 }
 
 function taskNotificationOutcome(status: string): status is NotificationOutcome {

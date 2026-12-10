@@ -19,12 +19,14 @@ const IN_PROGRESS_LIMIT = 5;
  */
 export function PhoneSidebarContent({
 	close,
+	activeConversationId,
 	go,
 	onOpenMe,
 	avatar,
 	meLabel,
 }: {
 	close: () => void;
+	activeConversationId?: string | undefined;
 	go: (path: string) => void;
 	onOpenMe: () => void;
 	avatar: ReactNode;
@@ -64,7 +66,11 @@ export function PhoneSidebarContent({
 									/>
 								}
 								title={peer?.displayName ?? ""}
-								trailing={<UnreadBadge count={conversation.unreadCount} dot={Boolean(conversation.muted)} />}
+								trailing={
+									conversation.id === activeConversationId ? null : (
+										<UnreadBadge count={conversation.unreadCount} dot={Boolean(conversation.muted)} />
+									)
+								}
 								onClick={() => open(conversationPath(conversation, ctx))}
 							/>
 						);

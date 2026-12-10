@@ -432,14 +432,17 @@ export function ConversationPage({
 				<div className="absolute inset-x-0 bottom-[calc(var(--native-dock-height,0px)_+_var(--floating-status-height,0px)_+_var(--spacing-4))] flex justify-center pointer-events-none">
 					<Button
 						data-chat-jump-latest
-						{...(newCount > 0 ? {} : { "aria-label": t("chat.jumpToLatest") })}
+						aria-label={newCount > 0 ? t("chat.newMessages", { count: newCount }) : t("chat.jumpToLatest")}
 						variant="secondary"
 						size="sm"
 						onClick={jumpToLatest}
-						className="pointer-events-auto rounded-[var(--radius-full)]! bg-[var(--color-bg-raised)]! [box-shadow:var(--shadow-app-icon)]"
+						className="pointer-events-auto min-w-[var(--control-sm)] rounded-[var(--radius-full)]! bg-[var(--color-bg-raised)]! px-[var(--spacing-2)]! [box-shadow:var(--shadow-app-icon)]"
 					>
-						<ArrowDown size={16} aria-hidden="true" />
-						{newCount > 0 ? <span>{t("chat.newMessages", { count: newCount })}</span> : null}
+						{newCount > 0 ? (
+							<span className="tabular-nums">{newCount}</span>
+						) : (
+							<ArrowDown size={16} aria-hidden="true" />
+						)}
 					</Button>
 				</div>
 			) : null}

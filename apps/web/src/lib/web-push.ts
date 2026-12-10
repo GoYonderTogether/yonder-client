@@ -75,7 +75,7 @@ export async function unsubscribeWebPush(): Promise<void> {
 
 /** A tap on a pushed notification, forwarded by the worker to the open window. */
 export function listenWebPushOpen(onOpen: (conversationId: string) => void): () => void {
-	if (!webPushSupported()) return () => {};
+	if (!navigator.serviceWorker) return () => {};
 	const listener = (event: MessageEvent) => {
 		if (event.data?.type !== "notification.open") return;
 		const id = event.data.conversationId;

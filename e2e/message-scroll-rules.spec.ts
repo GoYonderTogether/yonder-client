@@ -128,14 +128,58 @@ test("someone else's message follows at the end and never moves a reader above i
 	await expect(page.getByRole("log").getByText("离开底部后收到的第一条")).toBeAttached();
 	expect(await scrollTop(page)).toBeCloseTo(held, 0);
 	await expect(jump(page)).toBeVisible();
-	await expect(jump(page)).toContainText("1 条新消息");
+	await expect(jump(page)).toHaveText("1");
+	await expect(jump(page)).toHaveAccessibleName("1 条新消息");
 	api.create(message("message-72", "离开底部后收到的第二条"));
 	await expect(page.getByRole("log").getByText("离开底部后收到的第二条")).toBeAttached();
-	await expect(jump(page)).toContainText("2 条新消息");
+	await expect(jump(page)).toHaveText("2");
+	await expect(jump(page)).toHaveAccessibleName("2 条新消息");
 	expect(await scrollTop(page)).toBeCloseTo(held, 0);
 	await jump(page).click();
 	await expectAtEnd(page);
 	await expect(jump(page)).toHaveCount(0);
+});
+
+test("the AI tab and Bot switcher stay clear while the visible Bot reply is still unread on the server", async ({
+	page,
+}) => {
+	await simulateDesktopListHost(page);
+	await page.setViewportSize({ width: 1440, height: 860 });
+	await page.addInitScript(() => {
+		Object.defineProperty(document, "hasFocus", { value: () => !document.body.hasAttribute("data-test-background") });
+	});
+	const api = await isolateChat(page, { items: history });
+	let unreadCount = 0;
+	await page.route("**/v1/conversations", (route) =>
+		route.fulfill({ json: { items: [{ ...conversation, unreadCount }] } }),
+	);
+	// Keep returning the unread snapshot after the read request to exercise the ack delay.
+	await page.route("**/v1/conversations/*/read", (route) => route.fulfill({ json: { ok: true } }));
+	await openChat(page);
+	await expectAtEnd(page);
+	await expect.poll(api.connected).toBe(true);
+	const tab = page.getByRole("button", { name: "AI", exact: true });
+	const switcher = page.locator("[data-bot-switcher]");
+	const switcherBadge = switcher.locator("[data-bot-switcher-badge]").getByRole("img");
+	const read = page.waitForRequest((request) => request.url().endsWith(`/conversations/${conversation.id}/read`));
+	unreadCount = 1;
+	api.create({ ...message("message-70", "当前 Bot 的新回复"), createdAt: new Date().toISOString() });
+	api.reloadConversation();
+	await read;
+	await expect(page.getByRole("log").getByText("当前 Bot 的新回复")).toBeVisible();
+	await expect(tab).not.toHaveAttribute("aria-describedby");
+	await expect(switcherBadge).toHaveCount(0);
+	await switcher.click();
+	await expect(page.getByRole("menu").getByRole("img", { name: /未读消息/ })).toHaveCount(0);
+	await page.keyboard.press("Escape");
+
+	// The snapshot is still unread. Leaving the foreground restores its badges until sync catches up.
+	await page.evaluate(() => {
+		document.body.setAttribute("data-test-background", "");
+		window.dispatchEvent(new Event("blur"));
+	});
+	await expect(tab).toHaveAttribute("aria-describedby", /.+/);
+	await expect(switcherBadge).toHaveCount(1);
 });
 
 test("foreground chat clears only its unread badge and preserves history scrolling and actions", async ({
@@ -333,7 +377,9 @@ test("English readers see the same count in their own words", async ({ page }) =
 	await leaveTheEnd(page);
 	api.create(message("message-75", "a message while away"));
 	await expect(page.getByRole("log").getByText("a message while away")).toBeAttached();
-	await expect(jump(page)).toContainText("1 new message");
+	await expect(jump(page)).toHaveText("1");
+	await expect(jump(page)).toHaveAccessibleName("1 new message");
 	api.create(message("message-76", "another message while away"));
-	await expect(jump(page)).toContainText("2 new messages");
+	await expect(jump(page)).toHaveText("2");
+	await expect(jump(page)).toHaveAccessibleName("2 new messages");
 });

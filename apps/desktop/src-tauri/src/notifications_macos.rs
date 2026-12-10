@@ -30,11 +30,12 @@ extern "C" fn show_result(context: *mut c_void, accepted: bool) {
     let _ = sender.try_send(accepted);
 }
 
-pub async fn show(title: String, body: String, target: Value) -> Result<bool, String> {
+pub async fn show(title: String, body: String, target: Value, sound: bool) -> Result<bool, String> {
     let identifier = request_identifier(&target).ok_or("notification_invalid_target")?;
     let payload = json!({
         "title": title,
         "body": body,
+        "sound": sound,
         "identifier": identifier,
         "target": target.to_string(),
     })

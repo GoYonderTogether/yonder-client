@@ -8,6 +8,7 @@ import type { FrameScreenContext } from "./context.ts";
 /** 「AI」: the main Bot's conversation, another own Bot's, or the folder of strangers visiting. */
 export function AiContent(ctx: FrameScreenContext) {
 	const { conversation, visits, selection } = ctx;
+	const readActive = !ctx.meOpen && !ctx.sideCover && !ctx.preset.drawerOpen;
 	if (visits.folder)
 		return <VisitsList current={null} onOpen={(id) => ctx.tabs.go(`${BOT_VISITS_PATH}/${encodeURIComponent(id)}`)} />;
 	const missing = ctx.conversationsLoaded && !conversation && (visits.route || Boolean(selection));
@@ -19,13 +20,15 @@ export function AiContent(ctx: FrameScreenContext) {
 			disconnected={ctx.disconnected}
 			mainBotHome={!visits.route}
 			contacts={ctx.contacts}
-			readActive={!ctx.meOpen && !ctx.sideCover && !ctx.preset.drawerOpen}
+			readActive={readActive}
 			onOpenMeeting={(id) => ctx.navigation.open(`/tasks/${encodeURIComponent(id)}`)}
 			onOpenMember={ctx.onOpenMember}
 			botSettings={ctx.botSettings}
 			onMention={ctx.onMention}
 			leading={
-				ctx.desktop ? <BotSwitcher current={conversation} visitsOpen={visits.route} onOpen={ctx.tabs.go} /> : undefined
+				ctx.desktop ? (
+					<BotSwitcher current={conversation} readActive={readActive} visitsOpen={visits.route} onOpen={ctx.tabs.go} />
+				) : undefined
 			}
 		/>
 	);

@@ -141,6 +141,7 @@ async fn show_desktop<R: Runtime>(
     title: String,
     body: String,
     target: Value,
+    sound: bool,
 ) -> Result<bool, String> {
     #[cfg(target_os = "macos")]
     if apple::permission(false).await != "granted" {
@@ -155,7 +156,7 @@ async fn show_desktop<R: Runtime>(
     }
     #[cfg(target_os = "macos")]
     {
-        macos::show(title, body, target).await
+        macos::show(title, body, target, sound).await
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -168,6 +169,15 @@ async fn show_desktop<R: Runtime>(
         let builder = match id {
             Some(id) => builder.id(id),
             None => builder,
+        };
+        #[cfg(target_os = "windows")]
+        let default_sound = "Default";
+        #[cfg(not(target_os = "windows"))]
+        let default_sound = "message-new-instant";
+        let builder = if sound {
+            builder.sound(default_sound)
+        } else {
+            builder
         };
         builder
             .title(title)

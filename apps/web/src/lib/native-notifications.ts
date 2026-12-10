@@ -88,10 +88,11 @@ export async function listenNativePushRegistration(
 export async function showDesktopNotification({
 	title,
 	body,
+	sound,
 	...target
-}: NativeNotificationTarget & { title: string; body: string }): Promise<boolean> {
+}: NativeNotificationTarget & { title: string; body: string; sound: boolean }): Promise<boolean> {
 	if (!isTauri() || isNativeMobileNotifications()) return false;
-	return command("show_desktop", { title, body, target });
+	return command("show_desktop", { title, body, target, sound });
 }
 
 /**

@@ -47,8 +47,7 @@ export function prepareAndroidNotifications(android, source) {
 		join(source, "YonderNotificationsPlugin.kt"),
 		join(app, "src/main/java/net/yonderbot/app/YonderNotificationsPlugin.kt"),
 	);
-	// The channel's custom sound is the same file the web and desktop apps play. A build without it
-	// keeps the system default sound.
+	// A build without the bundled channel sound keeps the system default sound.
 	const sound = join(source, "../../web/public/sounds/message.wav");
 	if (existsSync(sound)) {
 		const raw = join(app, "src/main/res/raw");

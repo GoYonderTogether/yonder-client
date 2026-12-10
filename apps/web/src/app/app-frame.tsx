@@ -1,3 +1,4 @@
+import { aiUnread } from "@yonder/chat-model";
 import { Avatar, Logo } from "@yonder/ui-components";
 import { useBot, useContacts, useConversations, useData, usePerson, useSkills } from "@yonder/ui-data";
 import type { LayoutMode } from "@yonder/ui-shell";
@@ -13,6 +14,7 @@ import {
 	useRecordingInFrame,
 } from "../features/meetings/meeting-recording-host.tsx";
 import { eligibleMeetingTarget, openMeetingSource } from "../features/meetings/meeting-recording-surface.tsx";
+import { useForeground } from "../lib/foreground.ts";
 import { useLocalFilesAdapter } from "../lib/local-files.ts";
 import { isDesktopExperience, isMacDesktopShell } from "../lib/platform.ts";
 import { primaryConversation, selectedConversation } from "../pages/conversation-presentation.tsx";
@@ -91,7 +93,8 @@ export function AppFrame() {
 	const base = meOpen ? locate(tabLocation.split(/[?#]/)[0] ?? "/ai") : located;
 	const tab = base?.tab ?? "ai";
 	const [openedDetail = null, subSelection = null] = base?.detail ?? [];
-	const { items, classify, unread: unreadMarks } = useConversationGroups();
+	const { items, classify, ctx: groupsContext, unread: unreadMarks } = useConversationGroups();
+	const foreground = useForeground();
 	const visitsRoute = tab === "ai" && openedDetail === BOT_VISITS;
 	const visitFolder = visitsRoute && !subSelection;
 	const selection = visitsRoute ? (subSelection ?? BOT_VISITS) : openedDetail;
@@ -313,14 +316,22 @@ export function AppFrame() {
 	const chatVisible = !meOpen && dock === composer && Boolean(chat.target || taskSelection === "new");
 	useReconnectNotice(disconnected, chatVisible, person?.id);
 	const workViewsContext = { ownerId: person?.id, conversationId: meOpen ? undefined : chat.target?.id };
+	const openConversationId =
+		chatTab && !visitFolder && !meOpen && !sideCover && !preset.drawerOpen ? conversation?.id : undefined;
+	const visibleConversationId = foreground ? openConversationId : undefined;
 	const unread = useMemo(() => {
 		const label = (mark: { count: number }) =>
 			mark.count ? t("messages.unread", { count: mark.count }) : t("messages.unreadMuted");
-		const { ai } = unreadMarks;
+		const ai = visibleConversationId
+			? aiUnread(
+					items?.filter(({ id }) => id !== visibleConversationId),
+					groupsContext,
+				)
+			: unreadMarks.ai;
 		return {
 			...(ai.count || ai.dot ? { ai: { ...ai, label: label(ai) } } : {}),
 		};
-	}, [unreadMarks, t]);
+	}, [groupsContext, items, unreadMarks, visibleConversationId, t]);
 	return (
 		<ComposerQuoteContext value={chat.quote}>
 			<AskMainBotProvider value={preset.ask}>
@@ -354,6 +365,7 @@ export function AppFrame() {
 								content: (close) => (
 									<PhoneSidebarContent
 										close={close}
+										activeConversationId={visibleConversationId}
 										go={tabs.go}
 										onOpenMe={() => navigation.open("/me")}
 										avatar={<Avatar name={person?.displayName ?? "?"} src={person?.avatarUrl} size={32} />}
@@ -417,11 +429,11 @@ export function AppFrame() {
 						{recordingSurface.endConfirm}
 						{discardDialog}
 						<DetailDiscardDialog layers={layers} mode={layoutMode ?? "mobile"} desktop={desktop} />
-						<FrameEffects conversationId={chatTab && conversation ? conversation.id : null} />
+						<FrameEffects conversationId={openConversationId ?? null} />
 						<MessageNotifications
 							key={person?.id}
 							personId={person?.id}
-							conversationId={chatTab && conversation ? conversation.id : null}
+							conversationId={openConversationId ?? null}
 							isChatConversation={(id) => items?.some((item) => item.id === id) ?? false}
 							onOpen={(id, itemId) => tabs.go(notificationDestination(id, itemId, primary?.id))}
 						/>

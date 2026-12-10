@@ -9,7 +9,6 @@ import {
 	MESSAGE_SOUND_KEY,
 	messageSoundAvailable,
 	messageSoundEnabled,
-	playMessageSound,
 	setMessageSoundEnabled,
 } from "./message-sound.ts";
 
@@ -23,24 +22,9 @@ function memory() {
 	};
 }
 
-const started = vi.fn();
 beforeEach(() => {
 	platform.desktop = true;
 	platform.mobile = false;
-	started.mockClear();
-	vi.stubGlobal(
-		"AudioContext",
-		class {
-			state = "running";
-			destination = {};
-			resume = async () => {};
-			decodeAudioData = async () => ({});
-			createBufferSource() {
-				return { connect: () => {}, start: started } as unknown as AudioBufferSourceNode;
-			}
-		},
-	);
-	vi.stubGlobal("fetch", async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) }));
 });
 
 test("the sound is on until the person turns it off, and the choice is kept on this device", () => {
@@ -54,25 +38,11 @@ test("the sound is on until the person turns it off, and the choice is kept on t
 	expect(messageSoundEnabled(storage)).toBe(true);
 });
 
-test("a desktop with the sound on plays it once", async () => {
-	await playMessageSound(memory());
-	expect(started).toHaveBeenCalledTimes(1);
-});
-
-test("a desktop with the sound off stays silent", async () => {
-	const storage = memory();
-	setMessageSoundEnabled(storage, false);
-	await playMessageSound(storage);
-	expect(started).not.toHaveBeenCalled();
-});
-
-test("a phone never has a sound of its own, in the app or in a mobile browser", async () => {
+test("only desktop clients expose a sound switch", () => {
+	expect(messageSoundAvailable()).toBe(true);
 	platform.mobile = true;
 	expect(messageSoundAvailable()).toBe(false);
-	await playMessageSound(memory());
 	platform.mobile = false;
 	platform.desktop = false;
 	expect(messageSoundAvailable()).toBe(false);
-	await playMessageSound(memory());
-	expect(started).not.toHaveBeenCalled();
 });

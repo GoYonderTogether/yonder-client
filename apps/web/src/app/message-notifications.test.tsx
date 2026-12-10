@@ -11,7 +11,7 @@ const desktop = vi.hoisted(() => ({
 	item: vi.fn(),
 	show: vi.fn(async () => true),
 	dismiss: vi.fn(async () => {}),
-	sound: vi.fn(async () => {}),
+	soundEnabled: true,
 	open: undefined as ((target: Record<string, string>) => void) | undefined,
 }));
 vi.mock("@yonder/ui-data", () => ({
@@ -41,7 +41,7 @@ vi.mock("../lib/native-notifications.ts", () => ({
 	showDesktopNotification: desktop.show,
 	dismissDesktopNotification: desktop.dismiss,
 }));
-vi.mock("../lib/message-sound.ts", () => ({ playMessageSound: desktop.sound }));
+vi.mock("../lib/message-sound.ts", () => ({ messageSoundEnabled: () => desktop.soundEnabled }));
 vi.mock("../lib/web-push.ts", () => ({
 	hasWebPushSubscription: async () => false,
 	listenWebPushOpen: () => () => {},
@@ -52,7 +52,7 @@ beforeEach(() => {
 	desktop.mac = false;
 	desktop.item.mockReset();
 	desktop.show.mockClear();
-	desktop.sound.mockClear();
+	desktop.soundEnabled = true;
 });
 
 test("foreground never presents an alert and the background presents each new notification once", async () => {
@@ -89,9 +89,8 @@ test("foreground never presents an alert and the background presents each new no
 		recipientMemberId: "mem_owner",
 		title: "Friend",
 		body: "See you at nine.",
+		sound: true,
 	});
-	// The sound goes with a notification that was actually shown, never with a suppressed one.
-	expect(desktop.sound).toHaveBeenCalledTimes(1);
 });
 
 test("a tapped system notification opens its conversation whatever recipient the payload names", async () => {
