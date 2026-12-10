@@ -55,11 +55,13 @@ export function SpacesSection() {
 					<div className="lp-space-frame">
 						{active === "portrait" && (
 							<div className="lp-mock-memory">
+								{/* biome-ignore lint/a11y/useSemanticElements: two toggle buttons; a fieldset would add a legend the mock does not have. */}
 								<div className="lp-view-switch" role="group" aria-label={t("landingPage.spaces.items.portrait.label")}>
 									<button
 										type="button"
 										className="lp-view-btn"
 										data-active={readingMode === "journal" || undefined}
+										aria-pressed={readingMode === "journal"}
 										onClick={() => setReadingMode("journal")}
 									>
 										{t("landingPage.spaces.items.portrait.modeJournal")}
@@ -68,12 +70,12 @@ export function SpacesSection() {
 										type="button"
 										className="lp-view-btn"
 										data-active={readingMode === "portrait" || undefined}
+										aria-pressed={readingMode === "portrait"}
 										onClick={() => setReadingMode("portrait")}
 									>
 										{t("landingPage.spaces.items.portrait.modePortrait")}
 									</button>
 								</div>
-
 								<div className="lp-timeline-item" key={readingMode}>
 									<span className="lp-timeline-rail" aria-hidden="true" />
 									<div className="lp-timeline-card">

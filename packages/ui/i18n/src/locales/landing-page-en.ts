@@ -76,8 +76,7 @@ export const landingPageEn = {
 			gift: {
 				tab: "Everyday choices",
 				prompt: "Help me pick a birthday gift for my friend this weekend.",
-				withoutReply:
-					"Sure! What are their hobbies, style, and age, and what budget do you have in mind?",
+				withoutReply: "Sure! What are their hobbies, style, and age, and what budget do you have in mind?",
 				withoutNote: "Every simple ask turns into a questionnaire.",
 				withReply:
 					"They mentioned wanting a pour-over kettle in last month's WeChat thread and just moved into a new apartment. Within your usual ¥300 budget, these three options fit without feeling generic.",
