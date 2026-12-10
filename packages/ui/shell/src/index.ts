@@ -8,6 +8,8 @@
 export type { AppShellProps, MeStack, PhoneSidebarSlot, ShellTab } from "./layout/app-shell.tsx";
 export { AppShell } from "./layout/app-shell.tsx";
 export { ListFrame, PageFrame } from "./layout/frames.tsx";
+export type { LiquidLensBarProps, LiquidLensItem, LiquidLensLayer } from "./layout/liquid-lens-bar.tsx";
+export { LiquidLensBar } from "./layout/liquid-lens-bar.tsx";
 export { PhoneSidebarFooter } from "./layout/phone-sidebar.tsx";
 export type { ShellChrome } from "./layout/shell-context.tsx";
 export { ShellProvider, useShellChrome } from "./layout/shell-context.tsx";

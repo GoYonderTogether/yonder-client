@@ -314,54 +314,25 @@ html[data-native-mobile="true"] [data-surface="chrome"] > [data-shell-frame] > [
 	touch-action: manipulation;
 }
 
-[data-pressable] [data-press-target] {
-	transition: transform var(--duration-fast) var(--ease-standard);
+/* The lens is the press feedback: a pressed cell's own icon never shrinks under it. */
+[data-liquid-lens-bar] button:active {
+	color: inherit;
 }
 
-[data-pressable]:active [data-press-target] {
-	transform: scale(0.88);
-}
-
-[data-pressable]:active {
-	color: var(--color-text-primary);
-}
-
-[data-mobile-dock] nav button[aria-current="page"] > span[data-press-target] {
-	animation: yonder-tab-pop 240ms var(--ease-decelerate);
-}
-
-:is([data-mobile-dock] [data-bot-tab], [data-web-bot-tab]) .bot-tab-avatar {
+/* A Bot's avatar keeps its own colours in the lens; in the bar it is greyed like any other cell. */
+[data-liquid-layer="base"] .bot-tab-avatar {
 	filter: grayscale(1);
 	opacity: 0.55;
-	transition:
-		filter var(--duration-fast) var(--ease-standard),
-		opacity var(--duration-fast) var(--ease-standard),
-		box-shadow var(--duration-fast) var(--ease-standard);
 }
 
-:is([data-mobile-dock] [data-bot-tab], [data-web-bot-tab])[aria-current="page"] .bot-tab-avatar {
-	filter: none;
-	opacity: 1;
+[data-liquid-layer="lens"] .bot-tab-avatar {
 	box-shadow:
 		0 0 0 2px var(--color-bg-base),
 		0 0 0 3.5px var(--color-text-primary);
 }
 
-@keyframes yonder-tab-pop {
-	0% {
-		transform: scale(0.88);
-	}
-	62% {
-		transform: scale(1.065);
-	}
-}
-
 /* --- Accessibility fallbacks (no !important needed: matching specificity after base rules) --- */
 @media (prefers-reduced-motion: reduce) {
-	[data-pressable]:active [data-press-target] {
-		transform: none;
-	}
-
 	html[data-native-mobile="true"] [data-layout-mode="mobile"] {
 		transition: none;
 	}

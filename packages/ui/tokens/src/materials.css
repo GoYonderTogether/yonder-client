@@ -145,10 +145,15 @@ html[data-engine="chromium"] .glass-pill {
 		0 2px 12px rgba(0, 0, 0, 0.34);
 }
 
-[data-mobile-tab-pill][data-dragging="true"] .glass-lens {
-	background-color: color-mix(in srgb, var(--color-bg-base) 10%, transparent);
-	-webkit-backdrop-filter: blur(2px) saturate(1.9) brightness(1.06);
-	backdrop-filter: blur(2px) saturate(1.9) brightness(1.06);
+/* The lens is a piece of clear glass laid over the bar: little tint, little blur, a bright rim. */
+[data-liquid-lens] {
+	overflow: hidden;
+}
+
+[data-liquid-lens-bar][data-lifted] .glass-lens {
+	background-color: color-mix(in srgb, var(--color-bg-base) 8%, transparent);
+	-webkit-backdrop-filter: blur(1px) saturate(1.9) brightness(1.05);
+	backdrop-filter: blur(1px) saturate(1.9) brightness(1.05);
 	box-shadow:
 		inset 0 1.5px 0 var(--glass-specular-top),
 		inset 0 0 0 0.75px var(--glass-rim),
@@ -157,8 +162,8 @@ html[data-engine="chromium"] .glass-pill {
 		0 10px 28px rgba(24, 24, 22, 0.2);
 }
 
-[data-theme="dark"] [data-mobile-tab-pill][data-dragging="true"] .glass-lens {
-	background-color: color-mix(in srgb, var(--color-bg-raised) 26%, transparent);
+[data-theme="dark"] [data-liquid-lens-bar][data-lifted] .glass-lens {
+	background-color: color-mix(in srgb, var(--color-bg-raised) 24%, transparent);
 	box-shadow:
 		inset 0 1.5px 0 var(--glass-specular-top),
 		inset 0 0 0 0.75px var(--glass-rim),
@@ -167,67 +172,48 @@ html[data-engine="chromium"] .glass-pill {
 		0 12px 30px rgba(0, 0, 0, 0.5);
 }
 
-/* The magnified copy of the tabs under the lens: clipped by the lens, aligned to the real bar. */
-[data-liquid-lens] {
-	overflow: hidden;
-	z-index: 0;
+/* Chromium and Android bend what is behind the lifted lens at its rim, like a thick piece of glass. */
+html[data-engine="chromium"] [data-liquid-lens-bar][data-lifted] .glass-lens {
+	-webkit-backdrop-filter: url(#yonder-lens-refract) blur(1px) saturate(1.9) brightness(1.05);
+	backdrop-filter: url(#yonder-lens-refract) blur(1px) saturate(1.9) brightness(1.05);
 }
 
-[data-mobile-tab-pill][data-dragging="true"] [data-liquid-lens] {
-	z-index: 20;
-}
-
-/* The pressed lens bends the backdrop at its rim like a thick piece of glass. */
-html[data-engine="chromium"] [data-mobile-tab-pill][data-dragging="true"] .glass-lens {
-	-webkit-backdrop-filter: url(#yonder-lens-refract) blur(1px) saturate(1.9) brightness(1.06);
-	backdrop-filter: url(#yonder-lens-refract) blur(1px) saturate(1.9) brightness(1.06);
-}
-
-/* The resting glass is cut out under the lifted lens so the lens bends the page itself, not frosted glass. */
-[data-mobile-tab-pill][data-dragging="true"] > .glass-pill {
-	/* The pill has the nav's 4px padding around the list the variables are measured in. */
+/* While the lens is lifted it is clear glass over the page, so the frosted bar is cut out under it. */
+[data-liquid-lens-bar][data-lifted] [data-liquid-glass] {
+	/* The bar has the nav's padding around the track the lens variables are measured in. */
 	-webkit-mask-image: linear-gradient(
 		90deg,
-		#000 calc(var(--cut-l) + var(--spacing-1) - 14px),
-		transparent calc(var(--cut-l) + var(--spacing-1)),
-		transparent calc(var(--cut-r) + var(--spacing-1)),
-		#000 calc(var(--cut-r) + var(--spacing-1) + 14px)
+		#000 calc(var(--lens-start) + var(--spacing-1) - 14px),
+		transparent calc(var(--lens-start) + var(--spacing-1)),
+		transparent calc(var(--lens-end) + var(--spacing-1)),
+		#000 calc(var(--lens-end) + var(--spacing-1) + 14px)
 	);
 	mask-image: linear-gradient(
 		90deg,
-		#000 calc(var(--cut-l) + var(--spacing-1) - 14px),
-		transparent calc(var(--cut-l) + var(--spacing-1)),
-		transparent calc(var(--cut-r) + var(--spacing-1)),
-		#000 calc(var(--cut-r) + var(--spacing-1) + 14px)
+		#000 calc(var(--lens-start) + var(--spacing-1) - 14px),
+		transparent calc(var(--lens-start) + var(--spacing-1)),
+		transparent calc(var(--lens-end) + var(--spacing-1)),
+		#000 calc(var(--lens-end) + var(--spacing-1) + 14px)
 	);
 }
 
-/* While the lens is lifted it shows the magnified bar itself, so the real one is cut out underneath. */
-[data-mobile-tab-pill][data-dragging="true"] [data-tab-list] {
+/* The bar's muted layer is cut along the lens, so a cell the lens only half covers reads as coloured
+   inside the glass and outlined outside it. */
+[data-liquid-lens-bar] [data-liquid-track] {
 	-webkit-mask-image: linear-gradient(
 		90deg,
-		#000 var(--lens-l),
-		transparent var(--lens-l),
-		transparent var(--lens-r),
-		#000 var(--lens-r)
+		#000 var(--lens-start),
+		transparent var(--lens-start),
+		transparent var(--lens-end),
+		#000 var(--lens-end)
 	);
 	mask-image: linear-gradient(
 		90deg,
-		#000 var(--lens-l),
-		transparent var(--lens-l),
-		transparent var(--lens-r),
-		#000 var(--lens-r)
+		#000 var(--lens-start),
+		transparent var(--lens-start),
+		transparent var(--lens-end),
+		#000 var(--lens-end)
 	);
-}
-
-[data-liquid-lens-content] {
-	pointer-events: none;
-	opacity: 0;
-	transition: opacity var(--duration-fast) ease-out;
-}
-
-[data-mobile-tab-pill][data-dragging="true"] [data-liquid-lens-content] {
-	opacity: 1;
 }
 
 .glass-control {

@@ -408,8 +408,10 @@
 	--settings-window-width: 1120px;
 	--settings-window-height: 900px;
 	--group-form-column-min: 224px;
-	/* The phone's bottom tab bar: its icon and label grow with the interface, its height follows. */
-	--tabbar-height: calc(54px * var(--ui-scale));
+	/* The phone's bottom tab bar: its icon and label grow with the interface, its height follows.
+	   It is deliberately short: the bar is a handle for the lens, not a panel, and every point of
+	   height is screen the list above it loses. */
+	--tabbar-height: calc(48px * var(--ui-scale));
 
 	--row-height: calc(52px * var(--ui-scale));
 	/* Chat list rows (Feishu, WeChat desktop): a 40px avatar, title and one preview line. */
