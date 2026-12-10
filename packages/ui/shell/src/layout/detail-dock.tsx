@@ -43,7 +43,8 @@ export function DetailDock({
 	onCollapse: () => void;
 }) {
 	const dialog = useRef<HTMLDivElement>(null);
-	const modal = desktop && floating && sideOpen;
+	const chatFloating = desktop && floating && side.externalToggle;
+	const modal = desktop && floating && sideOpen && !chatFloating;
 	useLayoutEffect(() => {
 		if (modal) dialog.current?.focus({ preventScroll: true });
 	}, [modal]);
@@ -61,12 +62,13 @@ export function DetailDock({
 					}
 				: {})}
 			onKeyDown={
-				modal
+				modal || (desktop && side.externalToggle)
 					? (event) => {
 							if (event.key !== "Escape" || event.defaultPrevented) return;
 							event.stopPropagation();
 							event.preventDefault();
-							side.onCloseAll();
+							if (side.externalToggle) onCollapse();
+							else side.onCloseAll();
 						}
 					: undefined
 			}
@@ -80,6 +82,7 @@ export function DetailDock({
 							? "absolute inset-y-0 end-0 z-40 flex w-full max-w-[var(--side-panel-width)] outline-none"
 							: "absolute inset-0 z-40 flex"
 					: "contents",
+				chatFloating && "inset-bs-[calc(var(--titlebar-height)+var(--spacing-3))]",
 				desktop && !sideOpen && !inlineSide && "hidden",
 				fillWorkspace && "min-w-0 flex-1",
 				splitSide && !sideDragging && "motion-safe:transition-[width] duration-[var(--duration-fast)]",
@@ -106,7 +109,7 @@ export function DetailDock({
 							? cn(
 									"flex shrink-0",
 									!splitSide && "w-full",
-									modal && "[&>[data-detail-pane]]:shadow-[var(--shadow-md)]",
+									(modal || chatFloating) && "[&>[data-detail-pane]]:shadow-[var(--shadow-md)]",
 									workspaceCardInset,
 								)
 							: "contents"

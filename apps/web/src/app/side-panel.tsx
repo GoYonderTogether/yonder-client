@@ -161,7 +161,11 @@ export function useSideStack({
 	}, [toolbar, settings, statusFor, conversationId]);
 	const closeStatus = () => setStatusFor(undefined);
 	const legacyStatusRoot = toolbar && activeBotStatus && active?.pages.length === 1;
-	const dock = legacyStatusRoot ? { ...side, active: null, expanded: false } : side;
+	const dock: SideStack = {
+		...side,
+		...(legacyStatusRoot ? { active: null, expanded: false } : {}),
+		externalToggle: toolbar && !settings && identity !== null,
+	};
 	return {
 		side: dock,
 		openHandle: (handle: string, title?: string) => layers.open({ kind: "member", handle, title }),

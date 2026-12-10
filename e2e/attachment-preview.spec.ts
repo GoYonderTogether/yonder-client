@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
 import type { Attachment } from "@yonder/protocol";
-import { conversation, isolateChat, message } from "./chat-fixture.ts";
+import { isolateChat, message } from "./chat-fixture.ts";
 
 const fixtures = fileURLToPath(new URL("./fixtures/attachment-preview/", import.meta.url));
 const evidence = process.env.YONDER_E2E_EVIDENCE_DIR ?? "test-results/evidence/attachment-preview-20261115";
@@ -54,7 +54,7 @@ async function setup(page: Page) {
 			body: route.request().headers().range ? file.bytes.subarray(0, 4096) : file.bytes,
 		});
 	});
-	await page.goto(`/messages/${conversation.id}`);
+	await page.goto("/ai");
 	return files;
 }
 async function open(page: Page, name: string) {
@@ -80,6 +80,13 @@ async function close(page: Page) {
 		await expect.poll(() => page.evaluate(() => history.state?.attachmentPreview ?? null)).toBeNull();
 	} else {
 		const desktop = page.locator("[data-detail-pane]");
+		const chatToggle = page.locator('[data-bot-chat-toolbar] [data-sidebar-toggle="right"]');
+		if (await chatToggle.isVisible()) {
+			await chatToggle.click();
+			await expect(chatToggle).toHaveAttribute("aria-expanded", "false");
+			await expect(page.locator("[data-detail-dock]")).toHaveAttribute("aria-hidden", "true");
+			return;
+		}
 		if (await desktop.isVisible()) await desktop.getByRole("button", { name: /^(关闭|关闭全部)$/ }).click();
 		else await page.getByRole("dialog").getByRole("button", { name: "返回", exact: true }).click();
 		await expect(page.locator("[data-attachment-pane-reader]")).toHaveCount(0);
@@ -117,7 +124,7 @@ test("real image gestures and SVG isolation preserve the desktop conversation", 
 	await expect(page.locator("[data-detail-pane] select")).toHaveCount(0);
 	await page.screenshot({ path: `${evidence}/desktop-single-image-preview.png`, animations: "disabled" });
 	await close(page);
-	await expect(page).toHaveURL(new RegExp(`/messages/${conversation.id}$`));
+	await expect(page).toHaveURL(/\/ai$/);
 });
 
 test("desktop replaces the attachment without losing the PDF reading state", async ({ page }) => {
@@ -183,9 +190,9 @@ for (const viewport of [
 		await expect(next).toBeEnabled();
 		if (viewport.width === 1440) {
 			const header = page.locator("[data-detail-pane] [data-shell-topbar]");
-			await expect(header.getByRole("button")).toHaveCount(4);
+			await expect(header.getByRole("button")).toHaveCount(3);
 			await expect(header.getByRole("button", { name: "下载原文件" })).toBeVisible();
-			await expect(header.getByRole("button", { name: "关闭", exact: true })).toBeVisible();
+			await expect(header.getByRole("button", { name: "关闭", exact: true })).toHaveCount(0);
 			await page.mouse.move(775, 100);
 			await page.locator("[data-detail-pane]").screenshot({
 				path: `${evidence}/image-gallery-desktop.png`,
@@ -199,7 +206,7 @@ for (const viewport of [
 		await next.click();
 		await assertGallery("diagram.svg");
 		await close(page);
-		await expect(page).toHaveURL(new RegExp(`/messages/${conversation.id}$`));
+		await expect(page).toHaveURL(/\/ai$/);
 	});
 }
 
@@ -384,7 +391,7 @@ test.describe("phone attachment readers", () => {
 		await expect(page.locator("[data-mobile-dock] nav")).toBeVisible();
 		await expect(page.getByRole("navigation")).toHaveCount(1);
 		await page.screenshot({ path: `${evidence}/mobile-message-list.png` });
-		await page.goto(`/messages/${conversation.id}`);
+		await page.goto("/ai");
 		await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", "mobile");
 		// The main Bot conversation is the first phone tab: one dock holds the composer and the tabs.
 		await expect(page.getByRole("navigation")).toHaveCount(1);
@@ -472,7 +479,7 @@ test.describe("phone attachment readers", () => {
 			await page.screenshot({ path: `${evidence}/mobile-touch-image.png` });
 			await page.goBack();
 			await expect(page.locator("[data-attachment-pane-reader]")).toHaveCount(0);
-			await expect(page).toHaveURL(new RegExp(`/messages/${conversation.id}$`));
+			await expect(page).toHaveURL(/\/ai$/);
 		} finally {
 			await context.close();
 		}

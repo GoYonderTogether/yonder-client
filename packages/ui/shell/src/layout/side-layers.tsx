@@ -71,6 +71,8 @@ export interface SideStack {
 	tabs: readonly SideTab[];
 	active: string | null;
 	expanded: boolean;
+	/** A visible workspace toolbar already toggles this dock. */
+	externalToggle?: boolean;
 	onActivate: (key: string) => void;
 	onMove: (key: string, over: string) => void;
 	onBack: () => void;
@@ -142,7 +144,10 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 	const activeTab = side.tabs.find((tab) => tab.key === side.active);
 	const headerStyle = activeTab?.pages.at(-1)?.desktopHeader;
 	const imageHeader = headerStyle === "image";
-	const minimalHeader = imageHeader || headerStyle === "close-only" || headerStyle === "back-close";
+	// The Bot settings root and its children are one stack, not a document tab.
+	const pageOwnsHeader =
+		side.externalToggle && (activeTab?.pages[0]?.desktopHeader === "back-close" || headerStyle === "close-only");
+	const minimalHeader = pageOwnsHeader || imageHeader || headerStyle === "close-only" || headerStyle === "back-close";
 	const backInHeader = headerStyle === "back-close" && (activeTab?.pages.length ?? 0) > 1;
 	const browserTabs = side.tabs.some((tab) => tab.pages.at(-1)?.desktopHeader === "browser");
 	const id = useId();
@@ -205,7 +210,7 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 			data-detail-pane
 			className={cn("flex h-full min-h-0 min-w-0 flex-1 flex-col", workspaceCardSurface)}
 		>
-			{minimalHeader ? (
+			{pageOwnsHeader ? null : minimalHeader ? (
 				<header
 					data-shell-topbar
 					data-tauri-drag-region
@@ -220,18 +225,22 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 						</IconButton>
 					) : null}
 					{imageHeader ? <div ref={setTitleActions} data-side-title-actions className="flex min-w-0 flex-1" /> : null}
-					<SidebarToggleButton side="right" label={side.labels.collapse} expanded onClick={side.onCollapse} />
-					<IconButton
-						aria-label={side.labels.close}
-						title={imageHeader ? side.labels.close : closeAll}
-						size="sm"
-						onClick={() => {
-							if (imageHeader && side.active) side.onClose(side.active);
-							else side.onCloseAll();
-						}}
-					>
-						<X size={ICON_SIZE.md} aria-hidden="true" />
-					</IconButton>
+					{!side.externalToggle ? (
+						<>
+							<SidebarToggleButton side="right" label={side.labels.collapse} expanded onClick={side.onCollapse} />
+							<IconButton
+								aria-label={side.labels.close}
+								title={imageHeader ? side.labels.close : closeAll}
+								size="sm"
+								onClick={() => {
+									if (imageHeader && side.active) side.onClose(side.active);
+									else side.onCloseAll();
+								}}
+							>
+								<X size={ICON_SIZE.md} aria-hidden="true" />
+							</IconButton>
+						</>
+					) : null}
 				</header>
 			) : (
 				<header
@@ -255,8 +264,8 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 							const title = tab.pages[0]?.title ?? "";
 							const icon = tab.pages[0]?.icon;
 							const selected = tab.key === side.active;
-							const closable = selected || side.tabs.length === 1;
-							const floatingClose = browserTabs && !closable;
+							const closable = !side.externalToggle && (selected || side.tabs.length === 1);
+							const floatingClose = browserTabs && !side.externalToggle && !closable;
 							return (
 								<div
 									key={tab.key}
@@ -307,20 +316,22 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 										{icon ? <span className="shrink-0 text-[var(--color-text-tertiary)]">{icon}</span> : null}
 										<span className="truncate">{title}</span>
 									</button>
-									<button
-										type="button"
-										tabIndex={selected ? 0 : -1}
-										aria-label={side.labels.closeTab(title)}
-										title={side.labels.closeTab(title)}
-										onClick={() => side.onClose(tab.key)}
-										className={cn(
-											"me-[var(--spacing-1)] grid size-[var(--spacing-6)] shrink-0 place-items-center rounded-[var(--radius-control-sm)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-active)] focus-visible:outline-[var(--color-accent)]",
-											!closable && "invisible group-hover:visible group-focus-within:visible",
-											floatingClose && "absolute end-0",
-										)}
-									>
-										<X size={ICON_SIZE.sm} aria-hidden="true" />
-									</button>
+									{!side.externalToggle ? (
+										<button
+											type="button"
+											tabIndex={selected ? 0 : -1}
+											aria-label={side.labels.closeTab(title)}
+											title={side.labels.closeTab(title)}
+											onClick={() => side.onClose(tab.key)}
+											className={cn(
+												"me-[var(--spacing-1)] grid size-[var(--spacing-6)] shrink-0 place-items-center rounded-[var(--radius-control-sm)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-active)] focus-visible:outline-[var(--color-accent)]",
+												!closable && "invisible group-hover:visible group-focus-within:visible",
+												floatingClose && "absolute end-0",
+											)}
+										>
+											<X size={ICON_SIZE.sm} aria-hidden="true" />
+										</button>
+									) : null}
 								</div>
 							);
 						})}
@@ -348,16 +359,18 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 						data-side-title-actions
 						className="flex shrink-0 items-center gap-[var(--spacing-1)] empty:hidden"
 					/>
-					<div className="flex shrink-0 items-center gap-[var(--spacing-1)]">
-						<SidebarToggleButton side="right" label={side.labels.collapse} expanded onClick={side.onCollapse} />
-						<span
-							aria-hidden="true"
-							className="mx-[var(--spacing-1)] h-[var(--spacing-4)] w-px bg-[var(--color-border-default)]"
-						/>
-						<IconButton aria-label={side.labels.closeAll} title={closeAll} size="sm" onClick={side.onCloseAll}>
-							<X size={ICON_SIZE.md} aria-hidden="true" />
-						</IconButton>
-					</div>
+					{!side.externalToggle ? (
+						<div className="flex shrink-0 items-center gap-[var(--spacing-1)]">
+							<SidebarToggleButton side="right" label={side.labels.collapse} expanded onClick={side.onCollapse} />
+							<span
+								aria-hidden="true"
+								className="mx-[var(--spacing-1)] h-[var(--spacing-4)] w-px bg-[var(--color-border-default)]"
+							/>
+							<IconButton aria-label={side.labels.closeAll} title={closeAll} size="sm" onClick={side.onCloseAll}>
+								<X size={ICON_SIZE.md} aria-hidden="true" />
+							</IconButton>
+						</div>
+					) : null}
 				</header>
 			)}
 			{side.tabs.map((tab) => (

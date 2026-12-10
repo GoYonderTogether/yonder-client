@@ -237,7 +237,11 @@ function AppShellBody(props: AppShellProps) {
 							open={detailOpen || !list}
 							inline={wide || mainBotOpen}
 							instantBack={phone}
-							active={!meOpen && !sideCover && (wide ? !listCollapsed && !fillWorkspace : detailOpen || !list)}
+							active={
+								!meOpen &&
+								(!sideCover || side?.externalToggle === true) &&
+								(wide ? !listCollapsed && !fillWorkspace : detailOpen || !list)
+							}
 							layerKey="detail"
 							recedeBackground={!desktop}
 							onBack={backFromContent}
