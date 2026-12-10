@@ -68,6 +68,8 @@ export function MenuSurface({
 export interface MenuItem {
 	id: string;
 	label: string;
+	/** Inline label markup when part of a row needs distinct styling. Keep the same text as label. */
+	labelContent?: ReactNode;
 	/** A lucide icon at `ICON_SIZE.sm`. */
 	icon?: ReactNode;
 	/** Replaces `icon` where the row needs an avatar; decorative, the label names the row. */
@@ -235,7 +237,7 @@ export function Menu({
 									{item.leading ?? item.icon}
 								</span>
 							) : null}
-							<span className="min-w-0 flex-1 truncate">{item.label}</span>
+							<span className="min-w-0 flex-1 truncate">{item.labelContent ?? item.label}</span>
 							{item.trailing ? <span className="flex shrink-0 items-center">{item.trailing}</span> : null}
 						</button>
 					))}

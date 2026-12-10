@@ -1,4 +1,4 @@
-import { conversationPeer } from "@yonder/chat-model";
+import { conversationPeer, ownedBotFor } from "@yonder/chat-model";
 import type { Conversation } from "@yonder/protocol";
 import { Avatar, Menu } from "@yonder/ui-components";
 import { usePerson } from "@yonder/ui-data";
@@ -43,9 +43,31 @@ export function BotSwitcher({
 	const items = [
 		...own.map((conversation) => {
 			const peer = peerOf(conversation);
+			const name = peer?.displayName ?? "";
+			const remark = peer
+				? ownedBotFor(peer.memberId, person?.id, ctx.bot ?? undefined, ctx.contacts)?.botRoleLabel?.trim()
+				: undefined;
 			return {
 				id: conversation.id,
-				label: peer?.displayName ?? "",
+				label: remark ? `${name} ${remark}` : name,
+				...(remark
+					? {
+							labelContent: (
+								<span className="flex min-w-0 items-center gap-[var(--spacing-1)]">
+									<span className="min-w-0 max-w-1/2 shrink-0 truncate" title={name}>
+										{name}
+									</span>{" "}
+									<span
+										data-bot-switcher-remark
+										title={remark}
+										className="min-w-0 truncate border-s border-[var(--color-border-default)] ps-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)]"
+									>
+										{remark}
+									</span>
+								</span>
+							),
+						}
+					: {}),
 				checked: !visitsOpen && conversation.id === current?.id,
 				leading: (
 					<Avatar name={peer?.displayName ?? ""} src={peer?.avatarUrl} color={peer?.avatarColor} kind="bot" size={32} />
