@@ -3,7 +3,8 @@ import type { FriendRequest } from "@yonder/protocol";
 import { conversation, isolateChat, message, person } from "./chat-fixture.ts";
 
 for (const mobile of [false, true]) {
-	test(`friend request shares accepted state across contacts and notifications (${mobile ? "mobile" : "desktop"})`, async ({
+	// Contacts is paused; restore this with it.
+	test.skip(`friend request shares accepted state across contacts and notifications (${mobile ? "mobile" : "desktop"})`, async ({
 		page,
 	}, info) => {
 		await page.setViewportSize({ width: mobile ? 390 : 1440, height: 900 });
@@ -210,7 +211,8 @@ for (const mobile of [false, true]) {
 	});
 }
 
-test("friend requests recover from a failed load and a failed chat open", async ({ page }) => {
+// Friend requests live on the paused contacts area; restore with it.
+test.skip("friend requests recover from a failed load and a failed chat open", async ({ page }) => {
 	await page.setViewportSize({ width: 1180, height: 760 });
 	await isolateChat(page, { locale: "en", items: [] });
 	const avatarUrl = "/files/friend-request-avatar-contact.png";
@@ -320,7 +322,8 @@ async function isolateContact(page: Page, earlierRows = 0) {
 }
 
 for (const hasChat of [false, true]) {
-	test(`a private card reuses the friend row avatar (existing chat: ${hasChat})`, async ({ page }) => {
+	// Contacts is paused; restore this with it.
+	test.skip(`a private card reuses the friend row avatar (existing chat: ${hasChat})`, async ({ page }) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
 		const avatarUrl = "/files/private-contact-avatar.png";
 		const contact = { ...person, id: "private-contact", handle: "privatefriend", displayName: "林晓", avatarUrl };
@@ -355,7 +358,8 @@ for (const hasChat of [false, true]) {
 	});
 }
 
-test("desktop Contacts keeps its selected tab across widths and navigation", async ({ page }, info) => {
+// Contacts is paused; restore this with it.
+test.skip("desktop Contacts keeps its selected tab across widths and navigation", async ({ page }, info) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await isolateContact(page);
 	await page.goto("/tasks");
@@ -423,7 +427,8 @@ test.describe("phone contact details", () => {
 		isMobile: true,
 		hasTouch: true,
 	});
-	test("opens a contact from messages in a single full-screen detail", async ({ page }, info) => {
+	// Contacts is paused; restore this with it.
+	test.skip("opens a contact from messages in a single full-screen detail", async ({ page }, info) => {
 		await isolateContact(page, 20);
 		await page.goto("/messages");
 		await page.getByRole("button", { name: "发起聊天", exact: true }).click();

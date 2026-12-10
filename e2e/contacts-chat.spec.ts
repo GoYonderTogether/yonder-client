@@ -9,7 +9,10 @@ for (const [contact, existing] of [
 	[friend, true],
 	[friend, false],
 ] as const) {
-	test(`contacts keeps the ${contact.kind} chat open after sending (existing: ${existing})`, async ({ page }, info) => {
+	// Contacts is paused; restore this with it.
+	test.skip(`contacts keeps the ${contact.kind} chat open after sending (existing: ${existing})`, async ({
+		page,
+	}, info) => {
 		await page.setViewportSize({ width: 1180, height: 760 });
 		const api = await isolateChat(page, { items: [] });
 		const direct = {
@@ -92,7 +95,8 @@ for (const [layout, first] of [
 				? { viewport, userAgent, isMobile, hasTouch }
 				: { viewport: { width: layout === "desktop" ? 1180 : 800, height: 760 } },
 		);
-		test("deleting the selected Bot returns to Contacts", async ({ page }, info) => {
+		// Contacts is paused; restore this with it.
+		test.skip("deleting the selected Bot returns to Contacts", async ({ page }, info) => {
 			const api = await isolateChat(page, { items: [] });
 			const direct = {
 				...conversation,

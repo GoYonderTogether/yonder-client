@@ -104,9 +104,12 @@ for (const width of [1440, 880, 390]) {
 		await page.goto("/messages");
 		const nav = page.getByRole("navigation").filter({ has: page.getByRole("button", { name: "Yonder", exact: true }) });
 		await expect(nav.getByRole("button", { name: "Yonder", exact: true })).toHaveAttribute("aria-current", "page");
-		expect((await nav.getByRole("list").getByRole("button").allTextContents()).filter(Boolean).slice(0, 2)).toEqual([
+		// The rail's order, first tab to last; People was retired and no longer sits beside the Bot.
+		expect((await nav.getByRole("list").getByRole("button").allTextContents()).filter(Boolean)).toEqual([
 			"Yonder",
-			"联系人",
+			"记忆",
+			"灵感",
+			"任务",
 		]);
 		await expect(nav.locator("[data-web-bot-tab] .bot-tab-avatar")).toBeVisible();
 		await expect(page.locator('[data-work-views-area="list"]')).toHaveCount(0);
@@ -175,7 +178,8 @@ test("create Bot opens the existing form and navigates to the newly created chat
 	expect(posts).toMatchObject([{ displayName: "读书助手" }]);
 });
 
-test("Web contacts show friends and groups, and a group stays on Contacts", async ({ page }, info) => {
+// Contacts is paused; restore this with it.
+test.skip("Web contacts show friends and groups, and a group stays on Contacts", async ({ page }, info) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await setup(page);
 	await page.goto("/contacts");

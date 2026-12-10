@@ -236,7 +236,8 @@ test.describe("phone conversation", () => {
 
 	test("Escape closes fullscreen without leaving a pushed conversation", async ({ page }) => {
 		await isolateChat(page, { group: true });
-		await page.goto("/people/chat-route-check");
+		// /people was retired with the people tab; the conversation route is the chat itself now.
+		await page.goto("/messages/main");
 		const input = page.locator("textarea.composer-text");
 		const draft = Array.from({ length: 6 }, (_, i) => `第 ${i + 1} 行`).join("\n");
 		await input.fill(draft);
@@ -245,7 +246,7 @@ test.describe("phone conversation", () => {
 		await expect(modal).toBeVisible();
 		await page.keyboard.press("Escape");
 		await expect(modal).toBeHidden();
-		await expect(page).toHaveURL(/\/people\/chat-route-check$/);
+		await expect(page).toHaveURL(/\/messages\/main$/);
 		await expect(input).toHaveValue(draft);
 	});
 });

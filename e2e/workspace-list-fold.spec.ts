@@ -105,8 +105,8 @@ async function drag(page: Page, seam: Locator, delta: number) {
 	await page.mouse.move(x + delta, y, { steps: 9 });
 }
 
+// Contacts is paused; its row comes back with it.
 for (const [workspace, path, mainText] of [
-	["contacts", "/contacts/profile/zhixia", "知夏"],
 	["tasks", "/tasks/fold-review", "整理周末读书会计划"],
 	["memory", "/memory", "读书会笔记"],
 ] as const) {
@@ -150,7 +150,8 @@ for (const [workspace, path, mainText] of [
 	});
 }
 
-test("an empty Contacts workspace can restore the list and other tabs stay independent", async ({ page }) => {
+// Contacts is paused; restore this with it.
+test.skip("an empty Contacts workspace can restore the list and other tabs stay independent", async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await setup(page, false);
 	await page.goto("/contacts");
@@ -184,7 +185,7 @@ test("narrow desktop and phone use their regular navigation rather than a folded
 	try {
 		const mobile = await phone.newPage();
 		await setup(mobile);
-		await mobile.goto("/contacts");
+		await mobile.goto("/tasks");
 		await expect(elements(mobile).list).toBeVisible();
 		await expect(elements(mobile).seam).toHaveCount(0);
 		await expect(elements(mobile).restore).toHaveCount(0);
