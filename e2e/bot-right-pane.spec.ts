@@ -36,23 +36,27 @@ async function start(page: Page, items = [message("review-01", "帮我整理本�
 	);
 	await page.goto("/ai");
 }
-async function inSettings(page: Page) {
+async function inSettings(page: Page, root = false) {
 	await expect(dock(page).locator(":scope > [data-shell-topbar]")).toHaveCount(0);
 	await expect(dock(page).getByRole("tablist")).toHaveCount(0);
 	await expect(dock(page).getByRole("button", { name: /^(关闭|全部关闭)/ })).toHaveCount(0);
-	await expect(dock(page).getByRole("button", { name: "收起详情", exact: true })).toBeVisible();
+	await expect(dock(page).getByRole("button", { name: "收起详情", exact: true })).toHaveCount(root ? 1 : 0);
 }
 test("all Bot settings share the same single desktop header; collapse keeps profile drafts", async ({ page }, info) => {
 	await page.setViewportSize({ width: 1440, height: 875 });
 	await start(page);
 	await toggle(page).click();
 	await expect(dock(page).getByRole("heading", { name: "Bot 设置", exact: true })).toBeVisible();
-	await inSettings(page);
+	await inSettings(page, true);
 	const shot = async (file: string) => {
 		await page.mouse.move(60, 545);
 		await page.screenshot({ path: info.outputPath(file), animations: "disabled" });
 	};
 	await shot("01-bot-settings.png");
+	await dock(page).getByRole("button", { name: "收起详情", exact: true }).click();
+	await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
+	await expect(toggle(page)).toBeFocused();
+	await toggle(page).click();
 	const enter = async (label: RegExp, region: string, file: string) => {
 		await buttons(page, label).click();
 		await expect(dock(page).getByRole("region", { name: region, exact: true })).toBeVisible();
@@ -64,7 +68,7 @@ test("all Bot settings share the same single desktop header; collapse keeps prof
 	const name = dock(page).getByRole("textbox", { name: "名字", exact: true });
 	await expect(name).toHaveValue(bot.displayName);
 	await name.fill("草稿名称");
-	await dock(page).getByRole("button", { name: "收起详情", exact: true }).click();
+	await toggle(page).click();
 	await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
 	await expect(toggle(page)).toBeFocused();
 	await expect(page.getByRole("dialog", { name: "放弃更改" })).toHaveCount(0);

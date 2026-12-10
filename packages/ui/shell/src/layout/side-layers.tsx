@@ -388,7 +388,7 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 						backLabel={side.labels.back}
 						titleActions={tab.key === side.active ? titleActions : null}
 						headerAction={
-							botSettingsHeader && tab.key === side.active ? (
+							botSettingsHeader && tab.key === side.active && tab.pages.length === 1 ? (
 								<SidebarToggleButton side="right" label={side.labels.collapse} expanded onClick={side.onCollapse} />
 							) : null
 						}
