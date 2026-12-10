@@ -168,7 +168,13 @@ export function ConversationSettingsButton({
 				<IconButton size="sm" aria-label={t("app.more")} title={t("app.more")} onClick={toolbar.openMore}>
 					<Ellipsis size={ICON_SIZE.md} aria-hidden="true" />
 				</IconButton>
-				<SidebarToggleButton side="right" label={sideLabel} expanded={toolbar.sideOpen} onClick={toolbar.toggleSide} />
+				<SidebarToggleButton
+					data-detail-reveal
+					side="right"
+					label={sideLabel}
+					expanded={toolbar.sideOpen}
+					onClick={toolbar.toggleSide}
+				/>
 			</div>
 		);
 	}

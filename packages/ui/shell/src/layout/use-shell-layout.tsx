@@ -89,7 +89,7 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 	const sideCover = sideOpen && !inlineSide;
 	const fillWorkspace = wide && inlineSide && sideOpen && !meOpen && Boolean(list && sideRoot?.fillWorkspace);
 	const splitSide = inlineSide && !fillWorkspace;
-	const floating = readingChat && !inlineSide && !meOpen && !sideRoot?.preserveOnResize;
+	const floating = !inlineSide && !meOpen && (side?.externalToggle || (readingChat && !sideRoot?.preserveOnResize));
 	const [preferredSideWidth, setSideWidth] = useState<number>();
 	const [sideDragging, setSideDragging] = useState(false);
 
@@ -156,7 +156,9 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 	);
 	const toggleMe = meOpen && me ? me.onClose : onOpenMe;
 	const revealSide =
-		desktop && side && !sideOpen && side.active ? <SideRevealButton side={side} container={container} /> : null;
+		desktop && side && !side.externalToggle && !sideOpen && side.active ? (
+			<SideRevealButton side={side} container={container} />
+		) : null;
 	const revealOnList = Boolean(list && (listCollapsed || (!wide && !detailOpen) || !content));
 	const showListButton =
 		list && (manualFolded || foldedList) ? (
