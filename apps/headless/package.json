@@ -1,0 +1,17 @@
+{
+	"name": "@yonder/headless",
+	"version": "0.3.26121005",
+	"description": "Cross-platform headless CLI daemon for Yonder (Linux, macOS, Windows)",
+	"type": "module",
+	"engines": {
+		"node": ">=22.19"
+	},
+	"bin": {
+		"yonder-headless": "./src/cli.mjs"
+	},
+	"scripts": {
+		"start": "node ./src/cli.mjs start",
+		"test": "node --test ./src/headless.test.mjs"
+	},
+	"license": "GPL-3.0-only"
+}
