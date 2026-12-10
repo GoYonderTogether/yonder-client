@@ -47,6 +47,7 @@ fn parse(text: String) -> Result<Value, Failure> {
             "window_not_found" => "window_not_found",
             "element_not_found" => "element_not_found",
             "desktop_permission_required" => "desktop_permission_required",
+            "timeout" => "timeout",
             _ => "operation_failed",
         };
         return Err(Failure::new(static_code));
@@ -168,7 +169,14 @@ impl Backend for MacBackend {
             None => CString::new("").map_err(|_| Failure::new("path_invalid"))?,
         };
         let pointer = if window_id.is_some() { id.as_ptr() } else { std::ptr::null() };
-        let value = parse(take(unsafe { yonder_desktop_screenshot(pointer) })?)?;
+        let value = parse(take(unsafe { yonder_desktop_screenshot(pointer) })?)
+            .map_err(|failure| {
+                if failure.code == "desktop_permission_required" && failure.permission.is_none() {
+                    Failure::permission("screen_recording")
+                } else {
+                    failure
+                }
+            })?;
         let image = value.get("image").ok_or_else(|| Failure::new("operation_failed"))?;
         Ok(Shot {
             base64: image.get("base64").and_then(Value::as_str).unwrap_or_default().to_owned(),

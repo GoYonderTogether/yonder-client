@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createMemoryStorage } from "@yonder/ui-data";
 import { afterEach, expect, test, vi } from "vitest";
-import { deviceInfo, loadSystemDeviceName } from "./device-info.ts";
+import { deviceInfo, loadStableInstallationId, loadSystemDeviceName } from "./device-info.ts";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -60,4 +60,32 @@ test("the browser keeps its fallback and does not query the native bridge", asyn
 	expect(await loadSystemDeviceName()).toBeNull();
 	expect(invoke).not.toHaveBeenCalled();
 	expect(deviceInfo(createMemoryStorage(), "1", "Should not be used")).toMatchObject({ name: "Mac", platform: "web" });
+});
+
+test("native installation id migrates legacy storage, syncs back into storage, and falls back safely", async () => {
+	vi.stubGlobal("navigator", { userAgent: "Macintosh", maxTouchPoints: 0 });
+	vi.stubGlobal("window", {});
+	const browserStorage = createMemoryStorage();
+	expect(await loadStableInstallationId(browserStorage)).toBeNull();
+	expect(invoke).not.toHaveBeenCalled();
+
+	vi.stubGlobal("window", { __TAURI_INTERNALS__: {} });
+	const storage = createMemoryStorage();
+	storage.set("installation-id", "legacy-id-12345678");
+	invoke.mockResolvedValueOnce("native-id-87654321");
+
+	expect(await loadStableInstallationId(storage)).toBe("native-id-87654321");
+	expect(invoke).toHaveBeenCalledWith("plugin:yonder-device-info|installation_id", {
+		legacyId: "legacy-id-12345678",
+	});
+	expect(storage.get("installation-id")).toBe("native-id-87654321");
+	expect(deviceInfo(storage, "1").installationId).toBe("native-id-87654321");
+
+	invoke.mockRejectedValueOnce(new Error("unavailable in older shells"));
+	expect(await loadStableInstallationId(storage)).toBeNull();
+	expect(storage.get("installation-id")).toBe("native-id-87654321");
+
+	invoke.mockResolvedValueOnce(null);
+	expect(await loadStableInstallationId(storage)).toBeNull();
+	expect(storage.get("installation-id")).toBe("native-id-87654321");
 });

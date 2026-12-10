@@ -3,7 +3,7 @@
 //! that decides when they run: never when the permission is already there, always before a refusal.
 
 use crate::desktop::Failure;
-use crate::desktop_macos::gate;
+use crate::desktop_macos::{gate, parse};
 use std::cell::Cell;
 
 #[test]
@@ -19,4 +19,10 @@ fn a_missing_permission_raises_the_dialog_then_names_itself_in_the_refusal() {
     let failure = gate(false, "screen_recording", || prompted.set(prompted.get() + 1)).unwrap_err();
     assert_eq!(prompted.get(), 1, "the dialog must be raised before the refusal");
     assert_eq!(failure, Failure::permission("screen_recording"));
+}
+
+#[test]
+fn native_timeout_error_preserves_timeout_code() {
+    let failure = parse(r#"{"error":"timeout"}"#.to_owned()).unwrap_err();
+    assert_eq!(failure, Failure::new("timeout"));
 }

@@ -15,6 +15,25 @@ export async function loadSystemDeviceName(): Promise<string | null> {
 	}
 }
 
+/**
+ * Sync the native-persisted installation ID into WebView storage before device registration runs
+ * so clearing or switching WebView storage origins never mints a duplicate device record.
+ */
+export async function loadStableInstallationId(storage: Storage): Promise<string | null> {
+	if (!isTauri()) return null;
+	try {
+		const legacyId = storage.get("installation-id");
+		const { invoke } = await import("@tauri-apps/api/core");
+		const id = await invoke<string | null>("plugin:yonder-device-info|installation_id", { legacyId });
+		const normalized = typeof id === "string" ? id.trim() : "";
+		if (!normalized) return null;
+		storage.set("installation-id", normalized);
+		return normalized;
+	} catch {
+		return null;
+	}
+}
+
 export function useDeviceInfo(storage: Storage, appVersion: string) {
 	const systemName = useContext(SystemDeviceName);
 	return useMemo(() => deviceInfo(storage, appVersion, systemName), [storage, appVersion, systemName]);

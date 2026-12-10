@@ -1,4 +1,5 @@
 import {
+	createDefaultStorage,
 	DataProvider,
 	useData,
 	useDeviceRegistration,
@@ -26,7 +27,7 @@ import { stopDesktopBotMcp } from "../lib/desktop-bot-mcp.ts";
 import { supportsDeviceDiagnostics } from "../lib/device-diagnostics-preference.ts";
 import { DeviceDiagnosticsRuntime } from "../lib/device-diagnostics-runtime.tsx";
 import { useDeviceFileCacheMaintenance } from "../lib/device-file-cache.ts";
-import { loadSystemDeviceName, SystemDeviceName, useDeviceInfo } from "../lib/device-info.ts";
+import { loadStableInstallationId, loadSystemDeviceName, SystemDeviceName, useDeviceInfo } from "../lib/device-info.ts";
 import { DeviceModelRuntime } from "../lib/device-model-runtime.tsx";
 import { DeviceModelWireRuntime } from "../lib/device-model-wire-runtime.tsx";
 import { DeviceSetupRuntime } from "../lib/device-setup-runtime.tsx";
@@ -61,22 +62,27 @@ const DevAutoLogin = devAutoLoginEnabled
 export function App() {
 	const contactStorage = useMemo(() => (isContactWindow() ? createContactStorage() : undefined), []);
 	const needsShellBoot = isTauri() && !contactStorage;
-	// Read the native device name alongside the keychain so sign-in and session restoration agree.
+	const shellStorage = useMemo(() => (needsShellBoot ? createDefaultStorage() : undefined), [needsShellBoot]);
+	// Read the native device name and stable installation ID alongside the keychain so sign-in,
+	// session restoration, and device registration agree.
 	const [shell, setShell] = useState<{ keychain: KeychainStorage; name: string | null } | null>(null);
 
 	useEffect(() => {
-		if (!needsShellBoot) return;
+		if (!needsShellBoot || !shellStorage) return;
 		let cancelled = false;
-		void Promise.all([createKeychainStorage(), loadSystemDeviceName(), stopDesktopBotMcp().catch(() => {})]).then(
-			async ([keychain, name]) => {
-				await keychain.ready;
-				if (!cancelled) setShell({ keychain, name });
-			},
-		);
+		void Promise.all([
+			createKeychainStorage(),
+			loadSystemDeviceName(),
+			loadStableInstallationId(shellStorage),
+			stopDesktopBotMcp().catch(() => {}),
+		]).then(async ([keychain, name]) => {
+			await keychain.ready;
+			if (!cancelled) setShell({ keychain, name });
+		});
 		return () => {
 			cancelled = true;
 		};
-	}, [needsShellBoot]);
+	}, [needsShellBoot, shellStorage]);
 
 	if (needsShellBoot && !shell) return <BootSplash />;
 
@@ -90,7 +96,9 @@ export function App() {
 			restoreUnmarkedWebSession={!isIosHomeScreenWebApp()}
 			{...(shell ? { refreshTokenStorage: shell.keychain } : {})}
 			{...(isContactWindow() ? { refreshAccessToken: requestMainAccessToken } : {})}
-			{...(contactStorage ? { storage: contactStorage } : { onSessionChange: changeSession })}
+			{...(contactStorage
+				? { storage: contactStorage }
+				: { ...(shellStorage ? { storage: shellStorage } : {}), onSessionChange: changeSession })}
 		>
 			{DevAutoLogin ? (
 				<Suspense fallback={null}>

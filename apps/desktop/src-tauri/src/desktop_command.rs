@@ -16,6 +16,11 @@ use tauri::{ipc::Response, AppHandle, Manager, WebviewWindow};
 
 const OPERATIONS: [&str; 4] = ["desktop_windows", "desktop_ax", "desktop_shot", "desktop_input"];
 
+/// The longest a desktop operation may hold its command: a capture encodes within seconds, so a
+/// call still running after this is stuck below the backend (screen-recording consent, a locked
+/// screen, WindowServer), not slow, and must answer with `timeout` instead of hanging.
+const DESKTOP_CALL_TIMEOUT_MS: u64 = 20_000;
+
 #[cfg(any(target_os = "macos", windows))]
 pub fn permissions() -> Value {
     #[cfg(target_os = "macos")]
@@ -112,12 +117,20 @@ pub async fn desktop_execute(
             .ok_or("permission_denied")?
     };
 
+    // A native call can block for minutes (a screen-capture consent stall, a locked screen). Bound
+    // the wait by the command's own expiry and a 20 s cap, so the connector always gets an answer
+    // and the run's watchdog never sees a dead command (2026-12-10, 300 s hang).
+    let wait_ms = expires.saturating_sub(now_ms()).min(DESKTOP_CALL_TIMEOUT_MS);
     let work = {
         let operation = operation.clone();
         let args = args.clone();
-        tauri::async_runtime::spawn_blocking(move || desktop::execute(&operation, &args, backend.as_ref()))
-            .await
-            .map_err(|_| "read_failed".to_string())?
+        let call = tauri::async_runtime::spawn_blocking(move || {
+            desktop::execute(&operation, &args, backend.as_ref())
+        });
+        match tokio::time::timeout(std::time::Duration::from_millis(wait_ms), call).await {
+            Ok(joined) => joined.map_err(|_| "read_failed".to_string())?,
+            Err(_) => Err(Failure::new("timeout")),
+        }
     };
 
     let state = app.state::<LocalFilesState>();

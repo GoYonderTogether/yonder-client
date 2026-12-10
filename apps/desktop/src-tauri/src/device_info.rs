@@ -88,9 +88,95 @@ fn windows_name() -> Option<String> {
     ok.then(|| String::from_utf16_lossy(&name[..size as usize]))
 }
 
+#[cfg(desktop)]
+const INSTALLATION_ID_FILE: &str = "installation-id";
+
+fn is_valid_installation_id(id: &str) -> bool {
+    let len = id.len();
+    (16..=128).contains(&len)
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+fn validated_installation_id(raw: Option<&str>) -> Option<String> {
+    let trimmed = raw?.trim();
+    is_valid_installation_id(trimmed).then(|| trimmed.to_owned())
+}
+
+#[cfg(desktop)]
+fn generate_uuid_v4() -> Option<String> {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).ok()?;
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    Some(format!(
+        "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
+        bytes[0],
+        bytes[1],
+        bytes[2],
+        bytes[3],
+        bytes[4],
+        bytes[5],
+        bytes[6],
+        bytes[7],
+        bytes[8],
+        bytes[9],
+        bytes[10],
+        bytes[11],
+        bytes[12],
+        bytes[13],
+        bytes[14],
+        bytes[15],
+    ))
+}
+
+#[cfg(desktop)]
+fn write_installation_id_atomic(path: &std::path::Path, id: &str) -> Option<()> {
+    use std::io::Write;
+    let parent = path.parent()?;
+    std::fs::create_dir_all(parent).ok()?;
+    let mut temp = tempfile::NamedTempFile::new_in(parent).ok()?;
+    temp.write_all(id.as_bytes()).ok()?;
+    temp.flush().ok()?;
+    temp.persist(path).ok()?;
+    Some(())
+}
+
+/// Resolve the stable native installation ID at `path`, migrating a valid `legacy_id` before
+/// generating a fresh UUID v4 so existing installations keep their server device identity.
+#[cfg(desktop)]
+fn resolve_installation_id_at(path: &std::path::Path, legacy_id: Option<&str>) -> Option<String> {
+    if let Ok(existing) = std::fs::read_to_string(path) {
+        if let Some(valid) = validated_installation_id(Some(&existing)) {
+            return Some(valid);
+        }
+    }
+    let id = validated_installation_id(legacy_id).or_else(generate_uuid_v4)?;
+    write_installation_id_atomic(path, &id)?;
+    Some(id)
+}
+
+/// The device's stable installation identity: a file in the app's own data directory, not WebView
+/// storage, so clearing or switching the WebView origin never registers the same Mac twice
+/// (2026-12-10: two `dev_…` rows for one MacBook Air after storage was cleared). The legacy id the
+/// WebView still holds is migrated into that file on first call, so existing devices keep their row.
+#[tauri::command]
+async fn installation_id<R: Runtime>(_app: AppHandle<R>, legacy_id: Option<String>) -> Option<String> {
+    #[cfg(desktop)]
+    {
+        let path = crate::env_paths::app_local_data_root()?.join(INSTALLATION_ID_FILE);
+        return resolve_installation_id_at(&path, legacy_id.as_deref());
+    }
+    #[cfg(not(desktop))]
+    {
+        validated_installation_id(legacy_id.as_deref())
+    }
+}
+
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     let builder = tauri::plugin::Builder::new("yonder-device-info")
-        .invoke_handler(tauri::generate_handler![system_name]);
+        .invoke_handler(tauri::generate_handler![system_name, installation_id]);
     #[cfg(target_os = "android")]
     let builder = builder.setup(|app, api| {
         app.manage(AndroidDeviceInfo(api.register_android_plugin(
@@ -100,4 +186,57 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         Ok(())
     });
     builder.build()
+}
+
+#[cfg(all(desktop, test))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn creates_installation_id_once_and_stays_stable() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("nested").join("installation-id");
+
+        let first = resolve_installation_id_at(&path, None).expect("generates id");
+        assert!(is_valid_installation_id(&first));
+        assert_eq!(first.len(), 36);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), first);
+
+        let second = resolve_installation_id_at(&path, Some("legacy_valid_id_123456"))
+            .expect("returns existing id");
+        assert_eq!(second, first);
+    }
+
+    #[test]
+    fn migrates_valid_legacy_id_when_file_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("installation-id");
+        let legacy = "550e8400-e29b-41d4-a716-446655440000";
+
+        let resolved = resolve_installation_id_at(&path, Some(&format!("  {legacy} \n")))
+            .expect("migrates legacy id");
+        assert_eq!(resolved, legacy);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), legacy);
+    }
+
+    #[test]
+    fn ignores_invalid_legacy_id_and_overwrites_corrupt_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("installation-id");
+        std::fs::write(&path, "bad!id").unwrap();
+
+        let resolved =
+            resolve_installation_id_at(&path, Some("too-short")).expect("replaces invalid ids");
+        assert_ne!(resolved, "too-short");
+        assert_ne!(resolved, "bad!id");
+        assert!(is_valid_installation_id(&resolved));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), resolved);
+
+        let too_long = "a".repeat(129);
+        let dir2 = tempfile::tempdir().unwrap();
+        let path2 = dir2.path().join("installation-id");
+        let resolved2 = resolve_installation_id_at(&path2, Some(&too_long)).unwrap();
+        assert_ne!(resolved2, too_long);
+        assert!(is_valid_installation_id(&resolved2));
+    }
 }

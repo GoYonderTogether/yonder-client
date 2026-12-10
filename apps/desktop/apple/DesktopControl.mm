@@ -16,11 +16,16 @@
 #import <Foundation/Foundation.h>
 #import <ImageIO/ImageIO.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import <dispatch/dispatch.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -227,17 +232,174 @@ void walk(AXUIElementRef element, int depth, int maxDepth, int maxNodes, std::st
     }
 }
 
-// PNG bytes → base64 string.
-std::string pngBase64(CGImageRef image) {
+// Matches server `MAX_SHOT_BYTES` (300 KiB): base64 inflates by 4/3 (~400 KiB), staying comfortably
+// inside the gateway's 512 KiB connector receipt limit.
+constexpr size_t kMaxShotBytes = 300 * 1024;
+// Hard native timeout for screenshot capture + encoding (bounds WindowServer/TCC stalls on macOS 15+).
+constexpr int64_t kScreenshotTimeoutSec = 10;
+
+struct ShotTaskState {
+    std::mutex mutex;
+    bool timedOut = false;
+    bool done = false;
+    std::string payload;
+};
+
+bool shotTimedOut(const std::shared_ptr<ShotTaskState> &state) {
+    std::lock_guard<std::mutex> lock(state->mutex);
+    return state->timedOut;
+}
+
+NSData *encodeImageData(CGImageRef image, CFStringRef uti, double quality) {
     NSMutableData *data = [NSMutableData data];
     CGImageDestinationRef destination =
-        CGImageDestinationCreateWithData((__bridge CFMutableDataRef)data, (__bridge CFStringRef)UTTypePNG.identifier, 1, nullptr);
-    if (!destination) return "";
-    CGImageDestinationAddImage(destination, image, nullptr);
+        CGImageDestinationCreateWithData((__bridge CFMutableDataRef)data, uti, 1, nullptr);
+    if (!destination) return nil;
+    CFDictionaryRef options = nullptr;
+    if (quality > 0.0) {
+        options = (__bridge CFDictionaryRef)@{
+            (__bridge NSString *)kCGImageDestinationLossyCompressionQuality: @(quality),
+        };
+    }
+    CGImageDestinationAddImage(destination, image, options);
     bool ok = CGImageDestinationFinalize(destination);
     CFRelease(destination);
-    if (!ok) return "";
-    return nsToUtf8([data base64EncodedStringWithOptions:0]);
+    return (ok && data.length > 0) ? data : nil;
+}
+
+CGImageRef downscaleImage(CGImageRef image, double scale) {
+    size_t width = std::max<size_t>(1, static_cast<size_t>(std::lround(CGImageGetWidth(image) * scale)));
+    size_t height = std::max<size_t>(1, static_cast<size_t>(std::lround(CGImageGetHeight(image) * scale)));
+    CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
+    if (!colorSpace) return nullptr;
+    CGContextRef ctx = CGBitmapContextCreate(
+        nullptr, width, height, 8, 0, colorSpace,
+        kCGBitmapByteOrder32Little | kCGImageAlphaNoneSkipFirst);
+    CGColorSpaceRelease(colorSpace);
+    if (!ctx) return nullptr;
+    CGContextSetInterpolationQuality(ctx, kCGInterpolationMedium);
+    CGContextDrawImage(ctx, CGRectMake(0, 0, static_cast<CGFloat>(width), static_cast<CGFloat>(height)), image);
+    CGImageRef scaled = CGBitmapContextCreateImage(ctx);
+    CGContextRelease(ctx);
+    return scaled;
+}
+
+// Encode `image` within `kMaxShotBytes`: lossless PNG for small windows, JPEG (with progressive
+// downscale if needed) for full Retina screens so the receipt never overflows the gateway limit.
+bool encodeBoundedShot(
+    CGImageRef image,
+    const std::shared_ptr<ShotTaskState> &state,
+    std::string &base64Out,
+    std::string &mimeOut,
+    size_t &widthOut,
+    size_t &heightOut) {
+    size_t origW = CGImageGetWidth(image);
+    size_t origH = CGImageGetHeight(image);
+    if (origW == 0 || origH == 0) return false;
+
+    if (origW * origH <= 1200000) {
+        if (shotTimedOut(state)) return false;
+        NSData *png = encodeImageData(image, (__bridge CFStringRef)UTTypePNG.identifier, 0.0);
+        if (png && png.length <= kMaxShotBytes) {
+            base64Out = nsToUtf8([png base64EncodedStringWithOptions:0]);
+            mimeOut = "image/png";
+            widthOut = origW;
+            heightOut = origH;
+            return !base64Out.empty();
+        }
+    }
+
+    struct Attempt { double scale; double quality; };
+    static const Attempt kAttempts[] = {
+        {1.0, 0.80},
+        {1.0, 0.62},
+        {0.75, 0.75},
+        {0.5, 0.75},
+        {0.5, 0.55},
+        {0.35, 0.55},
+        {0.25, 0.45},
+    };
+    for (const Attempt &attempt : kAttempts) {
+        if (shotTimedOut(state)) return false;
+        CGImageRef candidate = (attempt.scale < 0.999) ? downscaleImage(image, attempt.scale) : CGImageRetain(image);
+        if (!candidate) continue;
+        NSData *jpeg = encodeImageData(candidate, (__bridge CFStringRef)UTTypeJPEG.identifier, attempt.quality);
+        size_t w = CGImageGetWidth(candidate);
+        size_t h = CGImageGetHeight(candidate);
+        CGImageRelease(candidate);
+        if (jpeg && jpeg.length <= kMaxShotBytes) {
+            base64Out = nsToUtf8([jpeg base64EncodedStringWithOptions:0]);
+            mimeOut = "image/jpeg";
+            widthOut = w;
+            heightOut = h;
+            return !base64Out.empty();
+        }
+    }
+    return false;
+}
+
+bool lookupWindowBoundsById(const std::string &targetId, CGRect *boundsOut, CGWindowID *windowOut) {
+    NSArray *info = CFBridgingRelease(CGWindowListCopyWindowInfo(
+        kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID));
+    for (NSDictionary *entry in info) {
+        NSDictionary *window = entry;
+        NSNumber *layer = window[(__bridge NSString *)kCGWindowLayer];
+        if (layer && layer.intValue != 0) continue;
+        NSNumber *number = window[(__bridge NSString *)kCGWindowNumber];
+        if (!number) continue;
+        if (std::to_string(number.intValue) != targetId) continue;
+        NSDictionary *bounds = window[(__bridge NSString *)kCGWindowBounds];
+        double x = 0, y = 0, w = 0, h = 0;
+        if (bounds) {
+            x = [bounds[@"X"] doubleValue];
+            y = [bounds[@"Y"] doubleValue];
+            w = [bounds[@"Width"] doubleValue];
+            h = [bounds[@"Height"] doubleValue];
+        }
+        *boundsOut = CGRectMake(x, y, w, h);
+        *windowOut = static_cast<CGWindowID>(number.unsignedIntValue);
+        return true;
+    }
+    return false;
+}
+
+std::string captureScreenshotJson(const std::string &targetId, const std::shared_ptr<ShotTaskState> &state) {
+    CGRect bounds = CGRectNull;
+    CGWindowID window = kCGNullWindowID;
+    if (!targetId.empty()) {
+        if (!lookupWindowBoundsById(targetId, &bounds, &window)) {
+            return "{\"error\":\"window_not_found\"}";
+        }
+        if (shotTimedOut(state)) return "{\"error\":\"timeout\"}";
+    }
+    // `CGWindowListCreateImage` is marked unavailable from macOS 15 in the SDK (ScreenCaptureKit is
+    // the replacement there), but the symbol still works; resolve it with `dlsym` so the same code
+    // builds and runs across versions without depending on the obsoleted declaration.
+    CGWindowListOption option = (window != kCGNullWindowID)
+        ? kCGWindowListOptionIncludingWindow
+        : kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements;
+    static CGImageRef (*createImage)(CGRect, CGWindowListOption, CGWindowID, CGWindowImageOption) =
+        (CGImageRef(*)(CGRect, CGWindowListOption, CGWindowID, CGWindowImageOption))
+            dlsym(RTLD_DEFAULT, "CGWindowListCreateImage");
+    if (!createImage) return "{\"error\":\"operation_failed\"}";
+    CGImageRef image = createImage(bounds, option, window,
+        kCGWindowImageBoundsIgnoreFraming | kCGWindowImageBestResolution);
+    if (!image) return "{\"error\":\"desktop_permission_required\"}";
+    if (shotTimedOut(state)) {
+        CGImageRelease(image);
+        return "{\"error\":\"timeout\"}";
+    }
+    std::string base64;
+    std::string mimeType;
+    size_t width = 0;
+    size_t height = 0;
+    bool encoded = encodeBoundedShot(image, state, base64, mimeType, width, height);
+    CGImageRelease(image);
+    if (!encoded) {
+        return shotTimedOut(state) ? "{\"error\":\"timeout\"}" : "{\"error\":\"operation_failed\"}";
+    }
+    return "{\"image\":{\"base64\":\"" + base64 + "\",\"mimeType\":\"" + mimeType + "\",\"width\":" +
+           std::to_string(width) + ",\"height\":" + std::to_string(height) + "}}";
 }
 
 // A virtual key code for a named key, or -1.
@@ -437,44 +599,32 @@ char *yonder_desktop_read_ax(const char *window_id, unsigned depth, unsigned max
 }
 
 char *yonder_desktop_screenshot(const char *window_id) {
-    CGRect bounds = CGRectNull;
-    CGWindowID window = kCGNullWindowID;
-    if (window_id && window_id[0] != '\0') {
-        std::string id = window_id;
-        auto found = gWindowBounds.find(id);
-        if (found == gWindowBounds.end()) {
-            // Screenshot may be the first call for this id: rebuild the cache once.
-            char *discard = yonder_desktop_list_windows();
-            free(discard);
-            found = gWindowBounds.find(id);
-            if (found == gWindowBounds.end()) return copyString("{\"error\":\"window_not_found\"}");
+    // Run capture and encoding on a GCD worker bounded by a hard timeout so a WindowServer stall,
+    // locked screen, or macOS 15+ screen-capture consent dialog can never hang the caller forever.
+    auto state = std::make_shared<ShotTaskState>();
+    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+    std::string targetId = (window_id && window_id[0] != '\0') ? std::string(window_id) : std::string();
+
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        @autoreleasepool {
+            std::string result = captureScreenshotJson(targetId, state);
+            {
+                std::lock_guard<std::mutex> lock(state->mutex);
+                state->payload = std::move(result);
+                state->done = true;
+            }
+            dispatch_semaphore_signal(sem);
         }
-        bounds = found->second;
-        window = (CGWindowID)atoi(id.c_str());
+    });
+
+    long waited = dispatch_semaphore_wait(
+        sem, dispatch_time(DISPATCH_TIME_NOW, kScreenshotTimeoutSec * NSEC_PER_SEC));
+    std::lock_guard<std::mutex> lock(state->mutex);
+    if (waited != 0 && !state->done) {
+        state->timedOut = true;
+        return copyString("{\"error\":\"timeout\"}");
     }
-    // Best resolution so a Retina window comes back at full pixel density; the caller sees pixel
-    // dimensions distinct from the window's point size. `CGWindowListCreateImage` is marked
-    // unavailable from macOS 15 in the SDK (ScreenCaptureKit is the replacement there), but the symbol
-    // still works; resolve it with `dlsym` so the same code builds and runs across versions without
-    // depending on the obsoleted declaration.
-    CGWindowListOption option = (window != kCGNullWindowID)
-        ? kCGWindowListOptionIncludingWindow
-        : kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements;
-    static CGImageRef (*createImage)(CGRect, CGWindowListOption, CGWindowID, CGWindowImageOption) =
-        (CGImageRef(*)(CGRect, CGWindowListOption, CGWindowID, CGWindowImageOption))
-            dlsym(RTLD_DEFAULT, "CGWindowListCreateImage");
-    if (!createImage) return copyString("{\"error\":\"operation_failed\"}");
-    CGImageRef image = createImage(bounds, option, window,
-        kCGWindowImageBoundsIgnoreFraming | kCGWindowImageBestResolution);
-    if (!image) return copyString("{\"error\":\"desktop_permission_required\"}");
-    size_t width = CGImageGetWidth(image);
-    size_t height = CGImageGetHeight(image);
-    std::string base64 = pngBase64(image);
-    CGImageRelease(image);
-    if (base64.empty()) return copyString("{\"error\":\"operation_failed\"}");
-    std::string out = "{\"image\":{\"base64\":\"" + base64 + "\",\"mimeType\":\"image/png\",\"width\":" +
-                      std::to_string(width) + ",\"height\":" + std::to_string(height) + "}}";
-    return copyString(out);
+    return copyString(state->payload.empty() ? "{\"error\":\"operation_failed\"}" : state->payload);
 }
 
 char *yonder_desktop_input(const char *json, bool foreground) {

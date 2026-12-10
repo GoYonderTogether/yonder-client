@@ -148,7 +148,7 @@ fn main() {
             .plugin(
                 "yonder-device-info",
                 tauri_build::InlinedPlugin::new()
-                    .commands(&["system_name"])
+                    .commands(&["system_name", "installation_id"])
                     .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
             )
             .plugin(
