@@ -1,20 +1,35 @@
+/**
+ * The width follows the labels, with a floor that keeps a short menu from looking like a tab: 10rem on
+ * a pointer, 11rem under a thumb so a 44px row still has room around its text. A longer label —
+ * "仅为我删除", a widened interface size — widens the panel, up to the viewport.
+ */
 .message-context-menu {
-	min-inline-size: min(calc(4 * var(--control-lg)), var(--message-menu-available-width, 100vi));
+	min-inline-size: min(10rem, var(--message-menu-available-width, 100vi));
 	padding: var(--spacing-hair);
 }
 
+@media (pointer: coarse) {
+	.message-context-menu {
+		min-inline-size: min(11rem, var(--message-menu-available-width, 100vi));
+	}
+}
+
+.message-context-menu [data-message-menu-group] {
+	padding-block: var(--spacing-hair);
+}
+
+/* A rule between groups only, never between rows, and inset well past the edges so it reads as a
+   group break rather than a table row line. */
 .message-context-menu [data-message-menu-group] + [data-message-menu-group] {
 	position: relative;
-	margin-block-start: var(--spacing-hair);
-	padding-block-start: var(--spacing-hair);
 }
 
 .message-context-menu [data-message-menu-group] + [data-message-menu-group]::before {
 	position: absolute;
 	inset-block-start: 0;
-	inset-inline: var(--spacing-3);
-	block-size: calc(var(--spacing-hair) / 4);
-	background: color-mix(in srgb, var(--color-text-primary) 5%, transparent);
+	inset-inline: var(--spacing-4);
+	block-size: 1px;
+	background: var(--color-border-subtle);
 	pointer-events: none;
 	content: "";
 }
@@ -22,7 +37,9 @@
 .message-context-menu [role="menuitem"] {
 	min-block-size: var(--control-sm);
 	column-gap: var(--spacing-2);
-	padding-block: var(--spacing-hair);
+	/* 8px inside the panel and 8px between the icon and the label: the row reads as one line, and the
+	   label starts close enough to the edge that a 10rem panel does not look padded out. */
+	padding-block: var(--spacing-1);
 	padding-inline: var(--spacing-2);
 }
 
@@ -35,8 +52,9 @@
 	color: var(--color-text-tertiary);
 }
 
+/* Touch keeps a taller row for the 44px target, but still tighter than before. */
 @media (pointer: coarse) {
 	.message-context-menu [role="menuitem"] {
-		min-block-size: calc(var(--control-md) - var(--spacing-1));
+		min-block-size: var(--control-md);
 	}
 }

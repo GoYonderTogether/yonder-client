@@ -6,11 +6,15 @@ import { MessageActionIcon } from "./message-action-icon.tsx";
 import type { MenuPoint } from "./use-long-press.ts";
 import "./message-menu.css";
 
+/**
+ * Four groups at most, and a divider only where the kind of action really changes. A menu of seven
+ * rows used to draw four rules — one after every single row — which read as a table rather than a
+ * menu. Now: what you do with the message, how you rate it, and what you do to it (destructive last).
+ * `stop` is a run control, so it keeps its own group at the top when a reply is running.
+ */
 const MENU_GROUPS = [
 	{ id: "control", actions: ["stop"] },
-	{ id: "content", actions: ["download", "copy"] },
-	{ id: "conversation", actions: ["profile", "quote", "mention"] },
-	{ id: "organize", actions: ["forward", "select"] },
+	{ id: "content", actions: ["download", "copy", "quote", "forward", "select", "mention", "profile"] },
 	{ id: "feedback", actions: ["like", "dislike"] },
 	{ id: "manage", actions: ["recall", "delete"] },
 ] as const;

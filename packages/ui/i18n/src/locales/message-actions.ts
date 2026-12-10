@@ -2,8 +2,6 @@ export const messageActionsEn = {
 	messageMenuGroup: {
 		control: "Reply controls",
 		content: "Message content",
-		conversation: "Conversation",
-		organize: "Forward or select",
 		feedback: "Feedback",
 		manage: "Manage message",
 	},
@@ -47,8 +45,6 @@ export const messageActionsZhCN = {
 	messageMenuGroup: {
 		control: "回复控制",
 		content: "消息内容",
-		conversation: "会话操作",
-		organize: "转发与多选",
 		feedback: "反馈",
 		manage: "消息管理",
 	},
