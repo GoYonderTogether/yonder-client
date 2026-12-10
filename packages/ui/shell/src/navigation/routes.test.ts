@@ -2,12 +2,12 @@ import { describe, expect, test } from "vitest";
 import { isTab, locate, MOBILE_TABS, ROUTES, TAB_SPECS, TABS, tabPath } from "./routes.ts";
 
 describe("the tab registry", () => {
-	test("the phone dock has four tabs and desktop adds tasks", () => {
-		expect(MOBILE_TABS).toEqual(["ai", "memory", "ideas", "people"]);
-		expect(TABS.map(tabPath)).toEqual(["/ai", "/memory", "/ideas", "/tasks", "/people"]);
+	test("the phone dock has three tabs and desktop adds tasks", () => {
+		expect(MOBILE_TABS).toEqual(["ai", "memory", "ideas"]);
+		expect(TABS.map(tabPath)).toEqual(["/ai", "/memory", "/ideas", "/tasks"]);
 		expect(TAB_SPECS.ai).toMatchObject({ hasList: false, composer: true });
-		expect(TAB_SPECS.people).toMatchObject({ hasList: true, composer: false });
 		expect(isTab("me")).toBe(false);
+		expect(isTab("people")).toBe(false);
 		expect(isTab("messages")).toBe(false);
 		expect(isTab("contacts")).toBe(false);
 	});
@@ -38,19 +38,6 @@ describe("locate", () => {
 		expect(locate("/tasks/scheduled")).toEqual({ tab: "tasks", detail: ["scheduled"] });
 		expect(locate("/memory/timeline")).toEqual({ tab: "memory", detail: ["timeline"] });
 		expect(locate("/memory/g/sources%3A会议")).toEqual({ tab: "memory", detail: ["g", "sources:会议"] });
-		expect(locate("/people")).toEqual({ tab: "people", detail: [] });
-		expect(locate("/people/conv_1")).toEqual({ tab: "people", detail: ["conv_1"] });
-		expect(locate("/people/contacts")).toEqual({ tab: "people", detail: ["contacts"] });
-		expect(locate("/people/contacts/profile/alice")).toEqual({
-			tab: "people",
-			detail: ["contacts", "profile", "alice"],
-		});
-		expect(locate("/people/contacts/requests/request%3A1")).toEqual({
-			tab: "people",
-			detail: ["contacts", "requests", "request:1"],
-		});
-		expect(locate("/people/contacts/requests")).toEqual({ tab: "people", detail: ["contacts", "requests"] });
-		expect(locate("/people/contacts/other/x")).toBeNull();
 	});
 
 	test("locates me separately from the tabs", () => {
@@ -60,6 +47,8 @@ describe("locate", () => {
 
 	test("does not locate retired or public routes", () => {
 		expect(locate("/today")).toBeNull();
+		expect(locate("/people")).toBeNull();
+		expect(locate("/people/contacts")).toBeNull();
 		expect(locate("/messages")).toBeNull();
 		expect(locate("/contacts")).toBeNull();
 		expect(locate("/sign-in")).toBeNull();

@@ -45,15 +45,19 @@ async function landing(path: string, to: string) {
 }
 
 test.each([
-	["/messages", "/people"],
+	["/messages", "/ai"],
 	["/messages/main?source=x#y", "/ai?source=x#y"],
-	["/messages/bot-visits", "/ai/visits"],
-	["/messages/bot-visits/v1", "/ai/visits/v1"],
-	["/messages/friend-chat", "/people/friend-chat"],
-	["/messages/unknown", "/people"],
-	["/contacts", "/people/contacts"],
-	["/contacts/profile/alice", "/people/contacts/profile/alice"],
-	["/contacts/requests/r1", "/people/contacts/requests/r1"],
+	["/messages/bot-visits", "/ai"],
+	["/messages/bot-visits/v1", "/ai"],
+	["/messages/friend-chat", "/ai"],
+	["/messages/unknown", "/ai"],
+	["/ai/visits", "/ai"],
+	["/ai/visits/v1", "/ai"],
+	["/people", "/ai"],
+	["/people/friend-chat", "/ai"],
+	["/contacts", "/ai"],
+	["/contacts/profile/alice", "/ai"],
+	["/contacts/requests/r1", "/ai"],
 ])("the old path %s lands on %s", async (from, to) => {
 	await landing(from, to);
 });

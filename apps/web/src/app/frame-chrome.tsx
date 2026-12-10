@@ -10,7 +10,6 @@ export function frameTabLabels(t: TFunction): Record<TabId, string> {
 		memory: t("nav.memory"),
 		ideas: t("nav.ideas"),
 		tasks: t("nav.tasks"),
-		people: t("nav.people"),
 	};
 }
 

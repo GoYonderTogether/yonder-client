@@ -7,9 +7,9 @@ import { Rail, type RailProps } from "./rail.tsx";
 test("the macOS inset reserves a draggable 52px row above the avatar", () => {
 	const { container } = render(
 		<Rail
-			current="people"
+			current="ai"
 			onSelect={vi.fn()}
-			labels={{ ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks", people: "People" }}
+			labels={{ ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" }}
 			ariaLabel="Tabs"
 			renderAvatar={() => <span>avatar</span>}
 			onOpenMe={vi.fn()}
@@ -31,13 +31,13 @@ test("the macOS inset reserves a draggable 52px row above the avatar", () => {
 	expect(rail.children[1]).toContainElement(screen.getByRole("button", { name: "Me" }));
 });
 
-test("the Tasks tab is selected while People keeps its accessible unread count", () => {
+test("the Tasks tab is selected while AI keeps its accessible unread count", () => {
 	const select = vi.fn();
 	render(
 		<Rail
 			current="tasks"
 			onSelect={select}
-			labels={{ ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks", people: "People" }}
+			labels={{ ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" }}
 			ariaLabel="Tabs"
 			renderAvatar={() => null}
 			onOpenMe={vi.fn()}
@@ -45,22 +45,22 @@ test("the Tasks tab is selected while People keeps its accessible unread count",
 			meLabel="Me"
 			settingsLabel="Settings"
 			titlebarInset={false}
-			unread={{ people: { count: 3, label: "3 unread messages" } }}
+			unread={{ ai: { count: 3, label: "3 unread messages" } }}
 		/>,
 	);
-	const contacts = screen.getByRole("button", { name: "Tasks", current: "page" });
-	fireEvent.click(contacts);
+	const tasks = screen.getByRole("button", { name: "Tasks", current: "page" });
+	fireEvent.click(tasks);
 	expect(select).toHaveBeenCalledWith("tasks");
-	expect(screen.getByRole("button", { name: "People" })).toHaveAccessibleDescription("3 unread messages");
+	expect(screen.getByRole("button", { name: "AI" })).toHaveAccessibleDescription("3 unread messages");
 	expect(screen.getByRole("img", { name: "3 unread messages" })).toHaveTextContent(/^3/);
 });
 
-test("People shows 99+ past 99, and a plain dot when only muted chats are unread", () => {
+test("AI shows 99+ past 99, and a plain dot when only muted chats are unread", () => {
 	const view = (messagesUnread: { count: number; dot?: boolean; label: string }) => (
 		<Rail
 			current="tasks"
 			onSelect={vi.fn()}
-			labels={{ ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks", people: "People" }}
+			labels={{ ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" }}
 			ariaLabel="Tabs"
 			renderAvatar={() => null}
 			onOpenMe={vi.fn()}
@@ -68,7 +68,7 @@ test("People shows 99+ past 99, and a plain dot when only muted chats are unread
 			meLabel="Me"
 			settingsLabel="Settings"
 			titlebarInset={false}
-			unread={{ people: messagesUnread }}
+			unread={{ ai: messagesUnread }}
 		/>
 	);
 	const { rerender } = render(view({ count: 120, label: "120 unread messages" }));
@@ -82,7 +82,7 @@ test("People shows 99+ past 99, and a plain dot when only muted chats are unread
 test("every tab changes from a hollow outline to the filled glyph when selected", () => {
 	const props: Omit<RailProps, "current"> = {
 		onSelect: vi.fn(),
-		labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks", people: "People" },
+		labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" },
 		ariaLabel: "Tabs",
 		renderAvatar: () => null,
 		onOpenMe: vi.fn(),
@@ -91,7 +91,7 @@ test("every tab changes from a hollow outline to the filled glyph when selected"
 		settingsLabel: "Settings",
 		titlebarInset: false,
 	};
-	const { rerender } = render(<Rail {...props} current="people" meOpen />);
+	const { rerender } = render(<Rail {...props} current="ai" meOpen />);
 	const outline = 'svg g[fill="none"][stroke="currentColor"]';
 	const fill = 'svg g[mask][fill="currentColor"]';
 

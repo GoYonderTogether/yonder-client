@@ -194,41 +194,10 @@ function MemoryIcon(props: TabIconProps) {
 	);
 }
 
-function PeopleIcon(props: TabIconProps) {
-	const shoulders = <path d="M4 41A15 15 0 0 1 34 41Z" />;
-	return (
-		<TabGlyph
-			{...props}
-			nudge={[-1, -0.25]}
-			back={
-				<>
-					<circle cx="35" cy="17" r="6" />
-					<path d="M24 38A11 11 0 0 1 46 38Z" />
-				</>
-			}
-			front={
-				<>
-					<circle cx="19" cy="15" r="7.5" />
-					{shoulders}
-				</>
-			}
-			outline={
-				<>
-					<circle cx="36" cy="17" r="5" />
-					<path d="M28.3 29.3A10.5 10.5 0 0 1 45.5 38H33.7" />
-					<circle cx="19" cy="14.5" r="6.5" />
-					{shoulders}
-				</>
-			}
-		/>
-	);
-}
-
 /** One icon per tab, shared by the mobile dock and the desktop rail. */
 export const TAB_ICONS: Record<TabId, (props: TabIconProps) => ReactNode> = {
 	ai: AiIcon,
 	memory: MemoryIcon,
 	ideas: IdeasIcon,
 	tasks: TasksIcon,
-	people: PeopleIcon,
 };

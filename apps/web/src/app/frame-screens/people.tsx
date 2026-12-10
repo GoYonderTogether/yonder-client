@@ -8,7 +8,7 @@ import type { FrameScreenContext, FrameScreens } from "./context.ts";
 export function peopleScreens(ctx: FrameScreenContext): FrameScreens {
 	const { opened, conversation, contactScreens, contactConversation, navigation } = ctx;
 	const contactsSegment = opened === "contacts";
-	const contacts = contactsSegment ? contactScreens : null;
+	const contacts = contactsSegment ? (contactScreens ?? null) : null;
 	const list = (
 		<PeopleList
 			segment={contactsSegment ? "contacts" : "chats"}

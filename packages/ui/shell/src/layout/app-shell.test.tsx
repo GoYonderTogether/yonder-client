@@ -28,9 +28,9 @@ test("entering me opens the left layer and Escape returns through its root", () 
 	const shell = (meOpen: boolean) => (
 		<AppShell
 			tab={{
-				current: "people",
+				current: "memory",
 				onSelect: vi.fn(),
-				labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks", people: "People" },
+				labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" },
 				ariaLabel: "Tabs",
 			}}
 			renderAvatar={() => <span>avatar</span>}
@@ -90,9 +90,9 @@ test("the detail instance and its focus survive a mobile-to-desktop resize", () 
 	render(
 		<AppShell
 			tab={{
-				current: "people",
+				current: "memory",
 				onSelect: vi.fn(),
-				labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks", people: "People" },
+				labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" },
 				ariaLabel: "Tabs",
 			}}
 			renderAvatar={() => <span>avatar</span>}
@@ -145,9 +145,9 @@ test("desktop clipping, folding past 55%, and restoring preserve the live draft"
 	const shell = (workspaceContentAvailable: boolean, detailOpen = true) => (
 		<AppShell
 			tab={{
-				current: "people",
+				current: "memory",
 				onSelect: vi.fn(),
-				labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks", people: "People" },
+				labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" },
 				ariaLabel: "Tabs",
 			}}
 			renderAvatar={() => null}
@@ -226,9 +226,9 @@ test("the floating status container is the one measured into --floating-status-h
 	vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 1280, height: 0 } as DOMRect);
 	const props = {
 		tab: {
-			current: "people" as const,
+			current: "memory" as const,
 			onSelect: vi.fn(),
-			labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks", people: "People" },
+			labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" },
 			ariaLabel: "Tabs",
 		},
 		renderAvatar: () => null,
@@ -274,9 +274,9 @@ test("a departing Me child stops consuming Escape before its animation finishes"
 	const close = vi.fn();
 	const props = {
 		tab: {
-			current: "people" as const,
+			current: "memory" as const,
 			onSelect: vi.fn(),
-			labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks", people: "People" },
+			labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" },
 			ariaLabel: "Tabs",
 		},
 		renderAvatar: () => null,
@@ -346,9 +346,9 @@ test.each([
 		<AppShell
 			desktop
 			tab={{
-				current: "people",
+				current: "memory",
 				onSelect: vi.fn(),
-				labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks", people: "People" },
+				labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" },
 				ariaLabel: "Tabs",
 			}}
 			renderAvatar={() => null}

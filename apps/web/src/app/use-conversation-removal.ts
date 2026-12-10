@@ -1,7 +1,7 @@
 import type { Conversation, ServerEvent } from "@yonder/protocol";
 import { locate } from "@yonder/ui-shell";
 import { useEffect, useEffectEvent } from "react";
-import { PEOPLE_CONTACTS_PATH, PEOPLE_PATH } from "./conversation-path.ts";
+import { PEOPLE_CONTACTS_PATH } from "./conversation-path.ts";
 import type { useDetailTabs } from "./use-detail-tabs.ts";
 import type { usePageNavigation } from "./use-page-navigation.ts";
 import { MAIN_BOT_PATH } from "./use-phone-tabs.ts";
@@ -31,7 +31,6 @@ export function useConversationRemoval({
 		const open = locate(current);
 		const inContacts = !meOpen && current === pathname && contactConversation?.id === conversationId;
 		if (inContacts) (desktop ? navigation.replace : navigation.back)(PEOPLE_CONTACTS_PATH);
-		if (open?.tab === "people" && open.detail.includes(conversationId)) navigation.back(PEOPLE_PATH);
 		if (open?.tab === "ai" && open.detail.includes(conversationId)) navigation.back(MAIN_BOT_PATH);
 		return inContacts;
 	};

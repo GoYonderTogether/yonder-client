@@ -3,12 +3,10 @@ import {
 	BookOpen,
 	Bot,
 	Boxes,
-	EyeOff,
 	Gauge,
 	Gift,
 	Info,
 	Laptop,
-	MessagesSquare,
 	Plug,
 	RadioTower,
 	ShieldCheck,
@@ -22,10 +20,8 @@ import {
 export const ME_GROUPS = [
 	{
 		id: "account",
-		// `privacy` is the three card switches (19 第四节); its wording belongs to `feature-members`.
 		sections: [
 			{ id: "account", icon: ShieldCheck },
-			{ id: "privacy", icon: EyeOff, labelKey: "members.privacy.title" },
 			{ id: "notifications", icon: Bell, labelKey: "notifications.title" },
 		],
 	},
@@ -33,7 +29,6 @@ export const ME_GROUPS = [
 		id: "bot",
 		sections: [
 			{ id: "bots", icon: Bot, labelKey: "bots.myBots" },
-			{ id: "reception", icon: MessagesSquare },
 			{ id: "channels", icon: RadioTower, labelKey: "channels.title" },
 			{ id: "models", icon: Boxes },
 			{ id: "skills", icon: BookOpen },

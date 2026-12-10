@@ -112,7 +112,7 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 	const statusInHeader = wide && !fillWorkspace && statusWidth >= FLOATING_STATUS_HEADER_MIN;
 	const floatingLayer = useChromeSize("--floating-status-height", !statusInHeader, undefined, true);
 	const desktopSettingsOpen = desktop && meOpen && Boolean(me);
-	const keepChatRail = sideCover && titlebarInset && (tab.current === "ai" || tab.current === "people");
+	const keepChatRail = sideCover && titlebarInset && tab.current === "ai";
 	const railBlocked = desktopSettingsOpen || (sideCover && !keepChatRail);
 	const overDock = !meOpen && !sideCover && (phone || (!!composer && (wide ? !listCollapsed : detailOpen || !list)));
 	const keyboard = useVisualViewport(container, phone);

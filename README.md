@@ -2,7 +2,7 @@
 
 Yonder 的官方客户端：Web、macOS、Windows、Android 和 iOS。
 
-微信小程序适配位于 [`apps/miniprogram`](apps/miniprogram/README.md)，使用独立的 Taro/React 依赖，共用现有协议和 API。当前供本机验证，尚未发布；构建、微信开发者工具导入和环境配置见该目录说明。
+微信小程序适配位于 [`apps/miniprogram`](apps/miniprogram/README.md)（已于 2026-12-10 暂停开发，并从根 `npm run check`、CI 和版本同步中移出；目录暂留归档）。
 
 本仓库以 **GPL-3.0-only** 开源。你可以使用、修改和构建自己的客户端，也可以连接 Yonder 官方服务或兼容的自建服务。修改后公开分发的客户端需要遵守同一许可证并提供对应源代码。
 

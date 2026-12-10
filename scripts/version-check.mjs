@@ -11,11 +11,7 @@ if (!(args.length === 1 && args[0] === "--check") && !(args.length === 2 && args
 }
 const expected = args[0] === "--tag" ? args[1].replace(/^v/, "") : manifest.version;
 let failed = args[0] === "--tag" && args[1] !== `v${expected}`;
-for (const path of [
-	"package.json",
-	...manifest.workspaces.map((workspace) => `${workspace}/package.json`),
-	"apps/miniprogram/package.json",
-]) {
+for (const path of ["package.json", ...manifest.workspaces.map((workspace) => `${workspace}/package.json`)]) {
 	const version = read(path).version;
 	if (!/^0\.\d+\.\d{8}$/.test(version) || version !== expected) {
 		console.error(`${path}: ${version} (expected ${expected})`);

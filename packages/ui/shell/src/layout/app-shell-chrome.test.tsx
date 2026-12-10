@@ -14,9 +14,9 @@ afterEach(() => {
 
 const props: AppShellProps = {
 	tab: {
-		current: "people",
+		current: "memory",
 		onSelect() {},
-		labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks", people: "People" },
+		labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" },
 		ariaLabel: "Tabs",
 	},
 	renderAvatar: () => null,

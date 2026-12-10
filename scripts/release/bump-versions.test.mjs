@@ -52,24 +52,3 @@ test("changedManifests 在临时仓库里只列出需要改的文件", (t) => {
 	);
 	assert.match(changes[0].contents, /"version": "0\.3\.26102901"/);
 });
-
-test("存在 apps/miniprogram 时仅同步其 version，保留 file: 内部依赖", (t) => {
-	const root = fs.mkdtempSync(path.join(os.tmpdir(), "yonder-release-"));
-	t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-	const put = (name, contents) => {
-		fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
-		fs.writeFileSync(path.join(root, name), contents);
-	};
-	put("package.json", '{"name":"yonder","version":"0.3.26102901","workspaces":[]}\n');
-	put(
-		"apps/miniprogram/package.json",
-		'{\n\t"name": "@yonder/miniprogram",\n\t"version": "0.3.26102802",\n\t"dependencies": {\n\t\t"@yonder/protocol": "file:../../packages/protocol"\n\t}\n}\n',
-	);
-	const changes = changedManifests(root, "0.3.26102901");
-	assert.deepEqual(
-		changes.map((change) => change.path),
-		["apps/miniprogram/package.json"],
-	);
-	assert.match(changes[0].contents, /"version": "0\.3\.26102901"/);
-	assert.match(changes[0].contents, /"@yonder\/protocol": "file:\.\.\/\.\.\/packages\/protocol"/);
-});

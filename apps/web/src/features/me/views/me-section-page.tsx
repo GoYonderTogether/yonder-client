@@ -27,7 +27,7 @@ const SkillsSection = lazy(() =>
 );
 
 export interface MeSectionPageProps {
-	section: Exclude<MeSectionId, "bots" | "reception" | "channels" | "notifications"> | null;
+	section: Exclude<MeSectionId, "bots" | "channels" | "notifications"> | null;
 	/** A page inside a section, e.g. `password` inside `account`. */
 	page: string | null;
 	onOpenPage: (page: string | null) => void;
@@ -50,11 +50,6 @@ export interface MeSectionPageProps {
 	checkoutEntry?: ReactNode;
 	/** The change-password screen is provided by the app, which owns the auth feature. */
 	renderChangePassword: (onDone: () => void) => ReactNode;
-	/**
-	 * The three privacy switches likewise live in `feature-members`; the app passes the rendered
-	 * switches in, the same way it passes the Bot list.
-	 */
-	privacy?: ReactNode;
 }
 
 /**
@@ -83,7 +78,6 @@ export function MeSectionPage({
 	wechatLink,
 	checkoutEntry,
 	renderChangePassword,
-	privacy,
 }: MeSectionPageProps) {
 	const { t, i18n } = useTranslation();
 	const me = useMe();
@@ -99,10 +93,6 @@ export function MeSectionPage({
 				{renderChangePassword(() => onOpenPage(null))}
 			</PageFrame>
 		);
-	}
-
-	if (section === "privacy") {
-		return <PageFrame title={t("members.privacy.title")}>{privacy ?? null}</PageFrame>;
 	}
 
 	if (section === "account" && page === "phone") {

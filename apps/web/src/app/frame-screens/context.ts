@@ -33,8 +33,8 @@ export interface FrameScreenContext {
 	tabs: ReturnType<typeof usePhoneTabs>;
 	preset: ReturnType<typeof useTaskPreset>;
 	layers: ReturnType<typeof useDetailTabs>;
-	contactScreens: ReturnType<typeof useContactScreens>;
-	contactConversation: Conversation | undefined;
+	contactScreens?: ReturnType<typeof useContactScreens>;
+	contactConversation?: Conversation | undefined;
 	onOpenChat: () => void;
 	onOpenMeetings?: (() => void) | undefined;
 	onOpenMember: (memberId: string) => void;

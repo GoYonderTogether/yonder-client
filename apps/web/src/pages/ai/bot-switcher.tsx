@@ -29,14 +29,11 @@ export function BotSwitcher({
 }) {
 	const { t } = useTranslation();
 	const person = usePerson();
-	const { ctx, main, own, visits } = useConversationGroups();
+	const { ctx, main, own } = useConversationGroups();
 	const peerOf = (conversation: Conversation) => conversationPeer(conversation, person?.id);
 	const shown = peerOf(current && !visitsOpen ? current : (main ?? current ?? own[0] ?? ({ members: [] } as never)));
 	const botLabel = visitsOpen ? t("visits.incoming") : (shown?.displayName ?? t("nav.ai"));
-	const visitUnread = visits.reduce((sum, visit) => sum + visit.unreadCount, 0);
-	const unread =
-		own.reduce((sum, conversation) => sum + (conversation === current ? 0 : conversation.unreadCount), 0) +
-		(visitsOpen ? 0 : visitUnread);
+	const unread = own.reduce((sum, conversation) => sum + (conversation === current ? 0 : conversation.unreadCount), 0);
 	const items = [
 		...own.map((conversation) => {
 			const peer = peerOf(conversation);
@@ -50,16 +47,6 @@ export function BotSwitcher({
 				trailing: <UnreadBadge count={conversation.unreadCount} dot={Boolean(conversation.muted)} />,
 			};
 		}),
-		...(visits.length > 0
-			? [
-					{
-						id: VISITS,
-						label: t("visits.incoming"),
-						icon: <Inbox size={ICON_SIZE.md} />,
-						trailing: <UnreadBadge count={visitUnread} muted />,
-					},
-				]
-			: []),
 		{ id: MANAGE, label: t("ai.manageBots"), icon: <Settings2 size={ICON_SIZE.md} /> },
 	];
 	const select = (id: string) => {

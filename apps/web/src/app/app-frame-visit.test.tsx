@@ -120,10 +120,3 @@ test("the owner of the Bot being talked to watches the visit with no composer", 
 	expect(screen.getByTestId("shell")).toBeEmptyDOMElement();
 	router.dispose();
 });
-
-test("a visitor in the same chat keeps the composer, because the server decides on the send", () => {
-	state.items = [visitConversation("visitor")];
-	const router = renderAt("/people/visit-conversation");
-	expect(screen.getByTestId("composer")).toBeInTheDocument();
-	router.dispose();
-});

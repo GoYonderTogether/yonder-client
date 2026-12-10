@@ -22,9 +22,9 @@ function shell(width: number, side: SideStack | undefined, onBack = vi.fn(), des
 	return (
 		<AppShell
 			tab={{
-				current: "people",
+				current: "memory",
 				onSelect: vi.fn(),
-				labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks", people: "People" },
+				labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" },
 				ariaLabel: "Tabs",
 			}}
 			renderAvatar={() => <span>avatar</span>}

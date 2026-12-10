@@ -27,7 +27,6 @@ import {
 	BotModelPage,
 	type BotModelSubpage,
 	BotSettingsOverview,
-	PrivacySwitches,
 } from "../features/members/index.ts";
 import { useChatGptProvider } from "../lib/chatgpt-provider-native.ts";
 import { BUILD_VERSION } from "../lib/config.ts";
@@ -46,7 +45,6 @@ import { DeviceDiagnosticsSetting } from "./device-diagnostics-setting.tsx";
 import { InternalErrorConsent } from "./internal-error-consent.tsx";
 import { MyBotsPage } from "./my-bots-page.tsx";
 import { NotificationSettings } from "./notification-settings.tsx";
-import { ReceptionLibraryPage } from "./reception-library.tsx";
 import { botSettingsPath, channelsSettingsPath } from "./settings-navigation.ts";
 import { SocialPersona } from "./social-settings.tsx";
 import { renderSystemAuthorization } from "./system-authorization.tsx";
@@ -173,63 +171,49 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 			</SettingsPage>
 		);
 	}
-	if (section !== "reception") {
-		return (
-			<MeSectionPage
-				{...legacy}
-				appVersion={BUILD_VERSION}
-				aboutUpdate={<UpdateControls />}
-				generalExtra={
-					<>
-						<DesktopCloseBehavior />
-						<DesktopBotMcpSetting />
-						<DeviceDiagnosticsSetting />
-						<InternalErrorConsent />
-					</>
-				}
-				wechatLink={<WechatWebEntry mode="link" />}
-				checkoutEntry={<CheckoutEntry />}
-				renderDeviceAction={renderSystemAuthorization}
-				registerProviderEndpoint={registerProviderEndpoint}
-				chatGptProvider={chatGptProvider}
-				localModels={localModels}
-				onProviderAddFailure={internalErrorPilot() ? reportProviderAddFailure : undefined}
-				renderChangePassword={(onDone) => (
-					<PasswordSetupForm
-						mode={hasPassword ? "change" : "set"}
-						onDone={onDone}
-						onSkip={onDone}
-						showHeading={false}
-					/>
-				)}
-				section={section}
-				page={(section === "models" && page === "suppliers" ? (leaf ?? page) : page) ?? null}
-				onOpenPage={(next) => {
-					if (!next) return props.onBack(`/me/${section}`);
-					if (section === "models") {
-						if (next === "suppliers" && page && page !== "suppliers") return props.onBack("/me/models/suppliers");
-						if (next === "suppliers" && leaf) return props.onBack("/me/models/suppliers");
-						if (
-							next === "add" ||
-							next.startsWith("add-") ||
-							next.startsWith("edit-") ||
-							next.startsWith("duplicate-")
-						) {
-							return props.onOpen(`/me/models/suppliers/${encodeURIComponent(next)}`);
-						}
+	return (
+		<MeSectionPage
+			{...legacy}
+			appVersion={BUILD_VERSION}
+			aboutUpdate={<UpdateControls />}
+			generalExtra={
+				<>
+					<DesktopCloseBehavior />
+					<DesktopBotMcpSetting />
+					<DeviceDiagnosticsSetting />
+					<InternalErrorConsent />
+				</>
+			}
+			wechatLink={<WechatWebEntry mode="link" />}
+			checkoutEntry={<CheckoutEntry />}
+			renderDeviceAction={renderSystemAuthorization}
+			registerProviderEndpoint={registerProviderEndpoint}
+			chatGptProvider={chatGptProvider}
+			localModels={localModels}
+			onProviderAddFailure={internalErrorPilot() ? reportProviderAddFailure : undefined}
+			renderChangePassword={(onDone) => (
+				<PasswordSetupForm mode={hasPassword ? "change" : "set"} onDone={onDone} onSkip={onDone} showHeading={false} />
+			)}
+			section={section}
+			page={(section === "models" && page === "suppliers" ? (leaf ?? page) : page) ?? null}
+			onOpenPage={(next) => {
+				if (!next) return props.onBack(`/me/${section}`);
+				if (section === "models") {
+					if (next === "suppliers" && page && page !== "suppliers") return props.onBack("/me/models/suppliers");
+					if (next === "suppliers" && leaf) return props.onBack("/me/models/suppliers");
+					if (next === "add" || next.startsWith("add-") || next.startsWith("edit-") || next.startsWith("duplicate-")) {
+						return props.onOpen(`/me/models/suppliers/${encodeURIComponent(next)}`);
 					}
-					return props.onOpen(`/me/${section}/${encodeURIComponent(next)}`);
-				}}
-				onOpenDevices={() => props.onOpen("/me/devices")}
-				onTryConnector={(draft) => ask(draft, true)}
-				onAddDevice={connectDevice.onAddDevice}
-				onSignedOut={() => navigate("/sign-in", { replace: true })}
-				onOpenLegal={(document) => navigate(`/${document}`, { state: { backgroundLocation: location } })}
-				privacy={<PrivacySwitches />}
-			/>
-		);
-	}
-	return <ReceptionLibraryPage route={detail.slice(1)} onOpen={props.onOpen} onBack={props.onBack} />;
+				}
+				return props.onOpen(`/me/${section}/${encodeURIComponent(next)}`);
+			}}
+			onOpenDevices={() => props.onOpen("/me/devices")}
+			onTryConnector={(draft) => ask(draft, true)}
+			onAddDevice={connectDevice.onAddDevice}
+			onSignedOut={() => navigate("/sign-in", { replace: true })}
+			onOpenLegal={(document) => navigate(`/${document}`, { state: { backgroundLocation: location } })}
+		/>
+	);
 }
 
 function BotModelDirectory({ onOpen }: { onOpen: (id: string) => void }) {

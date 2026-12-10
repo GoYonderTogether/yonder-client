@@ -27,9 +27,6 @@ import { MemberCardRoute, preloadMemberCard } from "./member-card-route.tsx";
 import { TrayMainActions } from "./tray/main-actions.tsx";
 import { warmableImport } from "./warmable-import.ts";
 
-const ContactWindowPage = lazy(() =>
-	import("../pages/chat-actions/contact-window-page.tsx").then((module) => ({ default: module.ContactWindowPage })),
-);
 const loadDownload = warmableImport(() => import("../pages/download-page.tsx"));
 const loadInvite = warmableImport(() => import("../pages/invite-page.tsx"));
 const loadLanding = warmableImport(() => import("../pages/landing-page.tsx"));
@@ -132,8 +129,7 @@ export function AppRoutes() {
 									element={
 										<RequireSession>
 											<Routes>
-												<Route path="/contacts/add" element={<ContactWindowPage />} />
-												{/* 「消息」 and 「联系人」 became the AI and People pages. */}
+												{/* Retired social, people, contacts and legacy message paths redirect to /ai. */}
 												{legacyRedirectRoutes()}
 												<Route path="/today/*" element={<Navigate to="/ai" replace />} />
 												<Route path="/me/memory/*" element={<Navigate to="/memory" replace />} />

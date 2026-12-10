@@ -12,26 +12,20 @@ vi.mock("../features/meetings/meeting-live-scene.ts", async (importOriginal) => 
 	useMeetingLiveScene: () => null,
 }));
 
-const { listenForContactAdded, invalidateQueries, queryClient, capturedShell } = vi.hoisted(() => {
-	const invalidateQueries = vi.fn();
-	return {
-		listenForContactAdded: vi.fn<(callback: (id: string) => void) => Promise<() => void>>().mockResolvedValue(() => {}),
-		invalidateQueries,
-		queryClient: {
-			invalidateQueries,
-			getQueryData: () => undefined,
-			setQueryData: () => undefined,
-			getQueryState: () => undefined,
-			getQueryCache: () => ({ subscribe: () => () => {} }),
-		},
-		capturedShell: {
-			back: undefined as AppShellProps["onBack"] | undefined,
-			onModeChange: undefined as AppShellProps["onModeChange"],
-		},
-	};
-});
+const { queryClient, capturedShell } = vi.hoisted(() => ({
+	queryClient: {
+		invalidateQueries: vi.fn(),
+		getQueryData: () => undefined,
+		setQueryData: () => undefined,
+		getQueryState: () => undefined,
+		getQueryCache: () => ({ subscribe: () => () => {} }),
+	},
+	capturedShell: {
+		back: undefined as AppShellProps["onBack"] | undefined,
+		onModeChange: undefined as AppShellProps["onModeChange"],
+	},
+}));
 vi.mock("../lib/local-files.ts", () => ({ useLocalFilesAdapter: () => null, useLocalFilesContext: () => null }));
-vi.mock("../lib/contact-window.ts", () => ({ listenForContactAdded }));
 vi.mock("../lib/platform.ts", async (original) => ({
 	...(await original<object>()),
 	isDesktopExperience: () => false,
@@ -253,32 +247,32 @@ test("a refused dirty-form exit leaves the route and page in place", async () =>
 });
 
 test("a departing page's retained Back callback returns through the current route", async () => {
-	const router = createMemoryRouter([{ path: "*", element: <AppFrame /> }], { initialEntries: ["/people"] });
+	const router = createMemoryRouter([{ path: "*", element: <AppFrame /> }], { initialEntries: ["/tasks"] });
 	render(<RouterProvider router={router} />);
 	await act(() => fireEvent.click(screen.getByRole("button", { name: "Open me" })));
-	await act(() => router.navigate("/me/about", { state: { tabLocation: "/people" } }));
+	await act(() => router.navigate("/me/about", { state: { tabLocation: "/tasks" } }));
 	const departingBack = capturedShell.back;
 	expect(departingBack).toBeTypeOf("function");
 	await act(() => departingBack?.());
 	expect(router.state.location.pathname).toBe("/me");
 	expect(capturedShell.back).toBe(departingBack);
 	await act(() => departingBack?.());
-	expect(router.state.location.pathname).toBe("/people");
+	expect(router.state.location.pathname).toBe("/tasks");
 	expect(router.state.historyAction).toBe("POP");
 	router.dispose();
 });
 
 test("a second Escape while the first layer leaves still exits the screen behind it", async () => {
-	const router = createMemoryRouter([{ path: "*", element: <AppFrame /> }], { initialEntries: ["/people"] });
+	const router = createMemoryRouter([{ path: "*", element: <AppFrame /> }], { initialEntries: ["/tasks"] });
 	render(<RouterProvider router={router} />);
 	await act(() => fireEvent.click(screen.getByRole("button", { name: "Open me" })));
-	await act(() => router.navigate("/me/account", { state: { tabLocation: "/people" } }));
+	await act(() => router.navigate("/me/account", { state: { tabLocation: "/tasks" } }));
 	const exit = capturedShell.back;
 	await act(() => exit?.());
 	expect(router.state.location.pathname).toBe("/me");
 	// The departing section layer still holds its old props; the exit must follow the live route.
 	await act(() => exit?.());
-	expect(router.state.location.pathname).toBe("/people");
+	expect(router.state.location.pathname).toBe("/tasks");
 	router.dispose();
 });
 
@@ -295,21 +289,5 @@ test("the composer follows the page: the AI's on the task list, the item's insid
 
 	await act(() => router.navigate("/tasks"));
 	expect(await screen.findByText("tasks.selectItem")).toBeVisible();
-	router.dispose();
-});
-
-test("an auxiliary contact window can open a chat while the main window is on another tab or Me", async () => {
-	const router = createMemoryRouter([{ path: "*", element: <AppFrame /> }], { initialEntries: ["/tasks"] });
-	render(<RouterProvider router={router} />);
-	await waitFor(() => expect(listenForContactAdded.mock.calls.length).toBeGreaterThan(0));
-	const listener = listenForContactAdded.mock.calls.at(-1)?.[0];
-	expect(listener).toBeTypeOf("function");
-	await act(() => listener?.("contact-direct"));
-	expect(router.state.location.pathname).toBe("/people/contact-direct");
-	expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["conversations", "list"] });
-	expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["contacts"] });
-	await act(() => fireEvent.click(screen.getByRole("button", { name: "Open me" })));
-	await act(() => listener?.("another-direct"));
-	expect(router.state.location.pathname).toBe("/people/another-direct");
 	router.dispose();
 });

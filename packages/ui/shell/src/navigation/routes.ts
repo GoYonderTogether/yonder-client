@@ -2,8 +2,8 @@
 export type Layer = "tab" | "detail" | "overlay";
 
 /** The phone dock has no tasks tab: tasks are a page entered from the left sidebar. */
-export const MOBILE_TABS = ["ai", "memory", "ideas", "people"] as const;
-export const TABS = ["ai", "memory", "ideas", "tasks", "people"] as const;
+export const MOBILE_TABS = ["ai", "memory", "ideas"] as const;
+export const TABS = ["ai", "memory", "ideas", "tasks"] as const;
 export type TabId = (typeof TABS)[number];
 
 export interface TabSpec {
@@ -18,7 +18,6 @@ export const TAB_SPECS: Record<TabId, TabSpec> = {
 	memory: { id: "memory", path: "/memory", hasList: true, composer: true },
 	ideas: { id: "ideas", path: "/ideas", hasList: true, composer: true },
 	tasks: { id: "tasks", path: "/tasks", hasList: true, composer: true },
-	people: { id: "people", path: "/people", hasList: true, composer: false },
 };
 
 /** The pinned conversation with the person's Bot. */
@@ -53,12 +52,6 @@ export const ROUTES: readonly RouteEntry[] = [
 	{ path: "/tasks", layer: "tab", tab: "tasks" },
 	{ path: "/tasks/scheduled", layer: "tab", tab: "tasks" },
 	{ path: "/tasks/:taskId", layer: "detail", tab: "tasks" },
-	{ path: "/people", layer: "tab", tab: "people" },
-	{ path: "/people/contacts", layer: "tab", tab: "people" },
-	{ path: "/people/contacts/profile/:handle", layer: "detail", tab: "people" },
-	{ path: "/people/contacts/requests", layer: "detail", tab: "people" },
-	{ path: "/people/contacts/requests/:requestId", layer: "detail", tab: "people" },
-	{ path: "/people/:conversationId", layer: "detail", tab: "people" },
 	{ path: "/me", layer: "detail" },
 	{ path: "/me/:section", layer: "detail" },
 	{ path: "/me/:section/:page", layer: "detail" },
@@ -73,20 +66,10 @@ export function isTab(value: string): value is TabId {
 	return (TABS as readonly string[]).includes(value);
 }
 
-/**
- * 「我」 is a detail outside the tabs; segment paths stay associated with their tab. The people tab
- * has two segments: `/people` (chats) and `/people/contacts`; the requests list, a profile or a request sits
- * under the contacts segment, so its detail is `["contacts", "requests"]` or `["contacts", "profile", handle]`.
- */
+/** 「我」 is a detail outside the tabs; segment paths stay associated with their tab. */
 export function locate(pathname: string): { tab: TabId | null; detail: string[] } | null {
 	const [first, ...rest] = pathname.split("/").filter(Boolean);
 	if (!first || (first !== "me" && !isTab(first))) return null;
 	const detail = rest.map(decodeURIComponent);
-	if (first === "people" && detail[0] === "contacts") {
-		const [, section, id] = detail;
-		if (detail.length === 1) return { tab: "people", detail };
-		if (detail.length === 2 && section === "requests") return { tab: "people", detail };
-		if (detail.length !== 3 || (section !== "profile" && section !== "requests") || !id) return null;
-	}
 	return { tab: first === "me" ? null : first, detail };
 }

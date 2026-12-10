@@ -1,9 +1,9 @@
 import { conversationPeer } from "@yonder/chat-model";
 import { Avatar, ListGroup, ListRow } from "@yonder/ui-components";
 import { useItems, usePerson } from "@yonder/ui-data";
-import { BOT_VISITS_PATH, PhoneSidebarFooter } from "@yonder/ui-shell";
+import { PhoneSidebarFooter } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { CalendarClock, Clock3, Inbox, ListChecks, LoaderCircle } from "lucide-react";
+import { CalendarClock, Clock3, ListChecks, LoaderCircle } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { UnreadBadge } from "../pages/unread-badge.tsx";
@@ -32,7 +32,7 @@ export function PhoneSidebarContent({
 }) {
 	const { t } = useTranslation();
 	const person = usePerson();
-	const { ctx, own, visits } = useConversationGroups();
+	const { ctx, own } = useConversationGroups();
 	const items = useItems();
 	const running = useMemo(
 		() =>
@@ -41,7 +41,6 @@ export function PhoneSidebarContent({
 				.slice(0, IN_PROGRESS_LIMIT),
 		[items.data],
 	);
-	const visitUnread = visits.reduce((sum, visit) => sum + visit.unreadCount, 0);
 	const open = (path: string) => {
 		close();
 		go(path);
@@ -70,14 +69,6 @@ export function PhoneSidebarContent({
 							/>
 						);
 					})}
-					{visits.length > 0 ? (
-						<ListRow
-							leading={<Inbox size={ICON_SIZE.md} aria-hidden="true" />}
-							title={t("visits.incoming")}
-							trailing={<UnreadBadge count={visitUnread} muted />}
-							onClick={() => open(BOT_VISITS_PATH)}
-						/>
-					) : null}
 				</ListGroup>
 				{running.length > 0 ? (
 					<ListGroup title={t("sidebar.running")}>

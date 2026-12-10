@@ -1,11 +1,10 @@
-// 统一 workspace 包版本：所有包改为同一版本，内部 @yonder/* 依赖同步；小程序非 workspace，仅同步其自身 version。
+// 统一 workspace 包版本：所有包改为同一版本，内部 @yonder/* 依赖同步。
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
-const MINIPROGRAM_MANIFEST = "apps/miniprogram/package.json";
 
 export function workspacePaths(rootManifest) {
 	return rootManifest.workspaces ?? [];
@@ -18,10 +17,6 @@ export function bumpManifestText(text, version) {
 		.replace(/("@yonder\/[^"]+"\s*:\s*)"[^"]*"/g, `$1"${version}"`);
 }
 
-export function bumpPackageVersionText(text, version) {
-	return text.replace(/("version"\s*:\s*)"[^"]*"/, `$1"${version}"`);
-}
-
 export function changedManifests(rootDir, version) {
 	const root = JSON.parse(readFileSync(join(rootDir, "package.json"), "utf8"));
 	const paths = ["package.json", ...workspacePaths(root).map((workspace) => `${workspace}/package.json`)];
@@ -30,11 +25,6 @@ export function changedManifests(rootDir, version) {
 		const before = readFileSync(join(rootDir, path), "utf8");
 		const after = bumpManifestText(before, version);
 		if (before !== after) changes.push({ path, contents: after });
-	}
-	if (existsSync(join(rootDir, MINIPROGRAM_MANIFEST))) {
-		const before = readFileSync(join(rootDir, MINIPROGRAM_MANIFEST), "utf8");
-		const after = bumpPackageVersionText(before, version);
-		if (before !== after) changes.push({ path: MINIPROGRAM_MANIFEST, contents: after });
 	}
 	return changes;
 }

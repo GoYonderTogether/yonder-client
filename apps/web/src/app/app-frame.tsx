@@ -27,9 +27,7 @@ import { AskMainBotProvider } from "./ask-main-bot.tsx";
 import { ChunkBoundary } from "./chunk-boundary.tsx";
 import { mentionInDraft } from "./completion/mention-in-draft.ts";
 import { ComposerQuoteContext } from "./composer-quote.tsx";
-import { directConversationFor } from "./contact-conversation.ts";
-import { useContactScreens } from "./contact-screens.tsx";
-import { PEOPLE_PATH } from "./conversation-path.ts";
+import { AI_PATH } from "./conversation-path.ts";
 import { FileDropZone } from "./file-drop-zone.tsx";
 import { chatDockFor, frameTabLabels } from "./frame-chrome.tsx";
 import { type ComposerKind, FrameComposer } from "./frame-composer.tsx";
@@ -40,7 +38,6 @@ import { MessageNotifications, notificationDestination } from "./message-notific
 import { PhoneSidebarContent } from "./phone-sidebar-content.tsx";
 import { DetailDiscardDialog, useSideStack } from "./side-panel.tsx";
 import { BotPresetOverlay } from "./task-bot-drawer.tsx";
-import { useContactAdded } from "./use-contact-added.ts";
 import { useConversationGroups } from "./use-conversation-groups.ts";
 import { useConversationRemoval } from "./use-conversation-removal.ts";
 import { useDetailTabs } from "./use-detail-tabs.ts";
@@ -93,22 +90,11 @@ export function AppFrame() {
 	const tabLocation = meOpen ? remembered || previousLocation.current : path;
 	const base = meOpen ? locate(tabLocation.split(/[?#]/)[0] ?? "/ai") : located;
 	const tab = base?.tab ?? "ai";
-	const [openedDetail = null, subSelection = null, thirdSelection = null] = base?.detail ?? [];
+	const [openedDetail = null, subSelection = null] = base?.detail ?? [];
 	const { items, classify, unread: unreadMarks } = useConversationGroups();
 	const visitsRoute = tab === "ai" && openedDetail === BOT_VISITS;
 	const visitFolder = visitsRoute && !subSelection;
-	const peopleContacts = tab === "people" && openedDetail === "contacts";
-	const requestsRoute = peopleContacts && subSelection === "requests";
-	const requestId = requestsRoute ? thirdSelection : null;
-	const contactHandle = peopleContacts && subSelection === "profile" ? thirdSelection : null;
-	const selection =
-		tab === "people"
-			? peopleContacts
-				? thirdSelection
-				: openedDetail
-			: visitsRoute
-				? (subSelection ?? BOT_VISITS)
-				: openedDetail;
+	const selection = visitsRoute ? (subSelection ?? BOT_VISITS) : openedDetail;
 	// Pages that are not the AI's still talk to it: the last Bot chat the AI page showed.
 	const lastAi = useLastDesktopMessage(
 		person?.id,
@@ -126,28 +112,19 @@ export function AppFrame() {
 		}
 	}, [splitMe, meOpen, first, person, meEntry, navigate, location.state]);
 	const navigation = usePageNavigation(tabLocation);
-	useContactAdded(navigation);
-	const contactConversation = directConversationFor(contactHandle, contacts.data?.items, items);
 	const aiSelection = tab === "ai" ? (visitsRoute ? subSelection : openedDetail) : lastAi;
 	const aiConversation = selectedConversation(items, aiSelection, bot?.id, visitsRoute);
 	const ownBotChat =
 		aiConversation && (visitsRoute || classify(aiConversation) === "own-bot") ? aiConversation : undefined;
-	const conversation =
-		tab === "people"
-			? peopleContacts
-				? contactConversation
-				: items?.find((item) => item.id === openedDetail)
-			: ownBotChat;
+	const conversation = ownBotChat;
 	const watchingVisit = tab === "ai" && conversation?.visit?.role === "host";
-	const chatTab = tab === "ai" || tab === "people";
+	const chatTab = tab === "ai";
 	const taskSelection = tab === "tasks" && selection !== "scheduled" ? selection : null;
 	const composerKind: ComposerKind | null = taskSelection
 		? "item"
-		: tab === "people"
-			? "person"
-			: tab === "ai" && (visitsRoute || watchingVisit)
-				? null
-				: "ai";
+		: tab === "ai" && (visitsRoute || watchingVisit)
+			? null
+			: "ai";
 	const chat = useFrameChat({
 		personId: person?.id,
 		conversation,
@@ -175,7 +152,7 @@ export function AppFrame() {
 		path,
 		meOpen,
 		[conversation?.id ?? primary?.id, layoutMode === "wide"],
-		tab === "ai" || (tab === "people" && Boolean(conversation)),
+		tab === "ai",
 		desktopBotToolbar,
 	);
 	const {
@@ -191,7 +168,7 @@ export function AppFrame() {
 		pathname: location.pathname,
 		meOpen,
 		desktop,
-		contactConversation,
+		contactConversation: undefined,
 		realtime,
 	});
 	const aiDockHere = composerKind === "ai" && Boolean(conversation) && !chat.localTask;
@@ -214,13 +191,8 @@ export function AppFrame() {
 				? `memory:${memoryView.path}`
 				: null;
 	const sideControls = useMemo(() => ({ ...layers.controls, primaryResource }), [layers.controls, primaryResource]);
-	const segmentRoot = (tab === "tasks" && selection === "scheduled") || peopleContacts;
-	const detailOpen =
-		tab === "ai" || tab === "ideas"
-			? false
-			: tab === "people"
-				? Boolean(peopleContacts ? (thirdSelection ?? requestsRoute) : openedDetail)
-				: selection !== null && !segmentRoot;
+	const segmentRoot = tab === "tasks" && selection === "scheduled";
+	const detailOpen = tab === "ai" || tab === "ideas" ? false : selection !== null && !segmentRoot;
 	const { surface: recordingSurface } = useRecordingInFrame({
 		layers,
 		ownerId: person?.id ?? null,
@@ -243,11 +215,10 @@ export function AppFrame() {
 		botStatusMode: desktopBotToolbar ? "manual" : layoutMode === "wide" ? "inline" : "cover",
 		onBotDeleted: removedConversation,
 		onLeftGroup: (id) => {
-			if (conversation?.id === id) navigation.back(PEOPLE_PATH);
+			if (conversation?.id === id) navigation.back(AI_PATH);
 		},
 	});
 	const back = useFrameBack({ navigation, tabs, tab, tabLocation, splitMe, search: location.search, phone });
-	const contactScreens = useContactScreens(contactHandle, requestId, requestsRoute, contacts.data?.items, navigation);
 	const { list, content } = base
 		? frameScreens(tab, {
 				phone,
@@ -270,8 +241,6 @@ export function AppFrame() {
 				tabs,
 				preset,
 				layers,
-				contactScreens,
-				contactConversation,
 				onOpenChat: () => setChatOpen((previous) => previous + 1),
 				onOpenMeetings: primaryRecordingTarget ? () => recordingSurface.start(primaryRecordingTarget) : undefined,
 				onOpenMember: openMember,
@@ -281,10 +250,8 @@ export function AppFrame() {
 				onMemoryDirty: setMemoryDirty,
 			})
 		: { list: null, content: <NotFoundPage /> };
-	// People mounts a conversation frame even with no chat selected; Memory has a real wide-screen timeline.
-	const workspaceContentAvailable =
-		Boolean(content) &&
-		(tab === "memory" || (tab === "people" && !peopleContacts ? Boolean(conversation) : detailOpen));
+	// Memory has a real wide-screen timeline.
+	const workspaceContentAvailable = Boolean(content) && (tab === "memory" || detailOpen);
 	const me = meOpen
 		? frameMeStack({
 				section,
@@ -349,10 +316,9 @@ export function AppFrame() {
 	const unread = useMemo(() => {
 		const label = (mark: { count: number }) =>
 			mark.count ? t("messages.unread", { count: mark.count }) : t("messages.unreadMuted");
-		const { ai, people } = unreadMarks;
+		const { ai } = unreadMarks;
 		return {
 			...(ai.count || ai.dot ? { ai: { ...ai, label: label(ai) } } : {}),
-			...(people.count || people.dot ? { people: { ...people, label: label(people) } } : {}),
 		};
 	}, [unreadMarks, t]);
 	return (
@@ -396,11 +362,9 @@ export function AppFrame() {
 								),
 							}}
 							side={side}
-							onBack={meOpen ? back : (contactScreens.onBack ?? back)}
+							onBack={back}
 							backLabel={t(visitsRoute ? "visits.incomingBack" : "app.back")}
-							showContentBack={
-								showsMemoryBack(memoryView) || visitsRoute || (peopleContacts && Boolean(contactScreens.onBack))
-							}
+							showContentBack={showsMemoryBack(memoryView) || visitsRoute}
 							list={list ? deferred(list) : null}
 							content={
 								chatTab ? (
