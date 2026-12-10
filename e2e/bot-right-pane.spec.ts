@@ -6,9 +6,8 @@ const dock = (page: Page) => page.locator("[data-detail-pane]:visible");
 const toggle = (page: Page) => page.locator('[data-bot-chat-toolbar] [data-sidebar-toggle="right"]');
 const back = (page: Page) => dock(page).getByRole("button", { name: "返回", exact: true });
 const buttons = (page: Page, label: RegExp) => dock(page).getByRole("button", { name: label });
-async function noDuplicateClose(panel: Locator) {
-	await expect(panel.getByRole("button", { name: /^(关闭|全部关闭|收起详情)/ })).toHaveCount(0);
-}
+const closeReader = (panel: Locator, image = false) =>
+	panel.getByRole("button", { name: image ? "关闭" : "关闭全部", exact: true });
 async function start(page: Page, items = [message("review-01", "帮我整理本周的项目进度。", true)]) {
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await isolateChat(page, { items });
@@ -40,7 +39,8 @@ async function start(page: Page, items = [message("review-01", "帮我整理本�
 async function inSettings(page: Page) {
 	await expect(dock(page).locator(":scope > [data-shell-topbar]")).toHaveCount(0);
 	await expect(dock(page).getByRole("tablist")).toHaveCount(0);
-	await noDuplicateClose(dock(page));
+	await expect(dock(page).getByRole("button", { name: /^(关闭|全部关闭)/ })).toHaveCount(0);
+	await expect(dock(page).getByRole("button", { name: "收起详情", exact: true })).toBeVisible();
 }
 test("all Bot settings share the same single desktop header; collapse keeps profile drafts", async ({ page }, info) => {
 	await page.setViewportSize({ width: 1440, height: 875 });
@@ -64,8 +64,9 @@ test("all Bot settings share the same single desktop header; collapse keeps prof
 	const name = dock(page).getByRole("textbox", { name: "名字", exact: true });
 	await expect(name).toHaveValue(bot.displayName);
 	await name.fill("草稿名称");
-	await toggle(page).click();
+	await dock(page).getByRole("button", { name: "收起详情", exact: true }).click();
 	await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
+	await expect(toggle(page)).toBeFocused();
 	await expect(page.getByRole("dialog", { name: "放弃更改" })).toHaveCount(0);
 	await toggle(page).click();
 	await expect(name).toHaveValue("草稿名称");
@@ -112,9 +113,7 @@ test("the single chat-header toggle stays clickable beside a narrow floating pro
 	await expect(toggle(page)).toBeFocused();
 });
 
-test("file and image readers keep their own useful controls without duplicate close buttons", async ({
-	page,
-}, info) => {
+test("file and image readers can be closed independently of the chat", async ({ page }, info) => {
 	await page.setViewportSize({ width: 1440, height: 875 });
 	const files = {
 		"项目进度.md": { bytes: Buffer.from("# 项目进度\n\n- 完成首页回归\n- 周五汇总验收结果"), mime: "text/markdown" },
@@ -146,14 +145,16 @@ test("file and image readers keep their own useful controls without duplicate cl
 		} else {
 			await expect(dock(page).getByRole("heading", { name: "项目进度" })).toBeVisible();
 		}
-		await noDuplicateClose(dock(page));
+		const close = closeReader(dock(page), name.endsWith(".png"));
+		await expect(close).toBeVisible();
 		await page.mouse.move(60, 545);
 		await page.screenshot({
 			path: info.outputPath(name.endsWith(".png") ? "14-image-reader.png" : "13-file-reader.png"),
 			animations: "disabled",
 		});
-		await toggle(page).click();
+		await close.click();
 		await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
+		await expect(reader).toHaveCount(0);
 	}
 });
 
@@ -201,7 +202,7 @@ test("a desktop web preview keeps its address and hides its native surface on co
 	const address = dock(page).getByRole("textbox", { name: "网址", exact: true });
 	await expect(address).toHaveValue("https://example.org/weekly");
 	await expect(dock(page).getByRole("tab", { name: "example.org" })).toBeVisible();
-	await noDuplicateClose(dock(page));
+	await expect(closeReader(dock(page))).toBeVisible();
 	const bounds = () =>
 		page.evaluate(() => (window as unknown as { previewVisibility: unknown[] }).previewVisibility.at(-1));
 	await expect.poll(bounds).toMatchObject({ width: expect.any(Number), height: expect.any(Number) });
@@ -211,9 +212,12 @@ test("a desktop web preview keeps its address and hides its native surface on co
 	await toggle(page).click();
 	await expect(address).toHaveValue("https://example.org/weekly");
 	await expect.poll(bounds).toMatchObject({ width: expect.any(Number) });
+	await dock(page).getByRole("button", { name: "关闭 example.org", exact: true }).click();
+	await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
+	await expect(dock(page).getByRole("tab", { name: "example.org" })).toHaveCount(0);
 });
 
-test("live recording still has its own stop action, and the toolbar only hides the panel", async ({ page }, info) => {
+test("closing the live recording pane does not stop the recording", async ({ page }, info) => {
 	await page.setViewportSize({ width: 1440, height: 875 });
 	await start(page);
 	await page.route("**/v1/meetings/**", (route) =>
@@ -233,9 +237,9 @@ test("live recording still has its own stop action, and the toolbar only hides t
 	await page.getByRole("button", { name: "添加附件", exact: true }).click();
 	await page.getByRole("button", { name: "录音笔记", exact: true }).click();
 	await expect(dock(page).getByRole("button", { name: "结束录音", exact: true })).toBeVisible();
-	await noDuplicateClose(dock(page));
+	await expect(closeReader(dock(page))).toBeVisible();
 	await page.screenshot({ path: info.outputPath("16-live-recording.png"), animations: "disabled" });
-	await toggle(page).click();
+	await closeReader(dock(page)).click();
 	await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
 	await expect(page.getByRole("button", { name: "展开录音", exact: true })).toBeVisible();
 });

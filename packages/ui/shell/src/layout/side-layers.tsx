@@ -145,8 +145,8 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 	const headerStyle = activeTab?.pages.at(-1)?.desktopHeader;
 	const imageHeader = headerStyle === "image";
 	// The Bot settings root and its children are one stack, not a document tab.
-	const pageOwnsHeader =
-		side.externalToggle && (activeTab?.pages[0]?.desktopHeader === "back-close" || headerStyle === "close-only");
+	const botSettingsHeader = side.externalToggle && activeTab?.pages[0]?.desktopHeader === "back-close";
+	const pageOwnsHeader = botSettingsHeader || (side.externalToggle && headerStyle === "close-only");
 	const minimalHeader = pageOwnsHeader || imageHeader || headerStyle === "close-only" || headerStyle === "back-close";
 	const backInHeader = headerStyle === "back-close" && (activeTab?.pages.length ?? 0) > 1;
 	const browserTabs = side.tabs.some((tab) => tab.pages.at(-1)?.desktopHeader === "browser");
@@ -226,21 +226,19 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 					) : null}
 					{imageHeader ? <div ref={setTitleActions} data-side-title-actions className="flex min-w-0 flex-1" /> : null}
 					{!side.externalToggle ? (
-						<>
-							<SidebarToggleButton side="right" label={side.labels.collapse} expanded onClick={side.onCollapse} />
-							<IconButton
-								aria-label={side.labels.close}
-								title={imageHeader ? side.labels.close : closeAll}
-								size="sm"
-								onClick={() => {
-									if (imageHeader && side.active) side.onClose(side.active);
-									else side.onCloseAll();
-								}}
-							>
-								<X size={ICON_SIZE.md} aria-hidden="true" />
-							</IconButton>
-						</>
+						<SidebarToggleButton side="right" label={side.labels.collapse} expanded onClick={side.onCollapse} />
 					) : null}
+					<IconButton
+						aria-label={side.labels.close}
+						title={imageHeader ? side.labels.close : closeAll}
+						size="sm"
+						onClick={() => {
+							if (imageHeader && side.active) side.onClose(side.active);
+							else side.onCloseAll();
+						}}
+					>
+						<X size={ICON_SIZE.md} aria-hidden="true" />
+					</IconButton>
 				</header>
 			) : (
 				<header
@@ -264,8 +262,8 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 							const title = tab.pages[0]?.title ?? "";
 							const icon = tab.pages[0]?.icon;
 							const selected = tab.key === side.active;
-							const closable = !side.externalToggle && (selected || side.tabs.length === 1);
-							const floatingClose = browserTabs && !side.externalToggle && !closable;
+							const closable = selected || side.tabs.length === 1;
+							const floatingClose = browserTabs && !closable;
 							return (
 								<div
 									key={tab.key}
@@ -316,22 +314,20 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 										{icon ? <span className="shrink-0 text-[var(--color-text-tertiary)]">{icon}</span> : null}
 										<span className="truncate">{title}</span>
 									</button>
-									{!side.externalToggle ? (
-										<button
-											type="button"
-											tabIndex={selected ? 0 : -1}
-											aria-label={side.labels.closeTab(title)}
-											title={side.labels.closeTab(title)}
-											onClick={() => side.onClose(tab.key)}
-											className={cn(
-												"me-[var(--spacing-1)] grid size-[var(--spacing-6)] shrink-0 place-items-center rounded-[var(--radius-control-sm)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-active)] focus-visible:outline-[var(--color-accent)]",
-												!closable && "invisible group-hover:visible group-focus-within:visible",
-												floatingClose && "absolute end-0",
-											)}
-										>
-											<X size={ICON_SIZE.sm} aria-hidden="true" />
-										</button>
-									) : null}
+									<button
+										type="button"
+										tabIndex={selected ? 0 : -1}
+										aria-label={side.labels.closeTab(title)}
+										title={side.labels.closeTab(title)}
+										onClick={() => side.onClose(tab.key)}
+										className={cn(
+											"me-[var(--spacing-1)] grid size-[var(--spacing-6)] shrink-0 place-items-center rounded-[var(--radius-control-sm)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-active)] focus-visible:outline-[var(--color-accent)]",
+											!closable && "invisible group-hover:visible group-focus-within:visible",
+											floatingClose && "absolute end-0",
+										)}
+									>
+										<X size={ICON_SIZE.sm} aria-hidden="true" />
+									</button>
 								</div>
 							);
 						})}
@@ -359,18 +355,20 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 						data-side-title-actions
 						className="flex shrink-0 items-center gap-[var(--spacing-1)] empty:hidden"
 					/>
-					{!side.externalToggle ? (
-						<div className="flex shrink-0 items-center gap-[var(--spacing-1)]">
-							<SidebarToggleButton side="right" label={side.labels.collapse} expanded onClick={side.onCollapse} />
-							<span
-								aria-hidden="true"
-								className="mx-[var(--spacing-1)] h-[var(--spacing-4)] w-px bg-[var(--color-border-default)]"
-							/>
-							<IconButton aria-label={side.labels.closeAll} title={closeAll} size="sm" onClick={side.onCloseAll}>
-								<X size={ICON_SIZE.md} aria-hidden="true" />
-							</IconButton>
-						</div>
-					) : null}
+					<div className="flex shrink-0 items-center gap-[var(--spacing-1)]">
+						{!side.externalToggle ? (
+							<>
+								<SidebarToggleButton side="right" label={side.labels.collapse} expanded onClick={side.onCollapse} />
+								<span
+									aria-hidden="true"
+									className="mx-[var(--spacing-1)] h-[var(--spacing-4)] w-px bg-[var(--color-border-default)]"
+								/>
+							</>
+						) : null}
+						<IconButton aria-label={side.labels.closeAll} title={closeAll} size="sm" onClick={side.onCloseAll}>
+							<X size={ICON_SIZE.md} aria-hidden="true" />
+						</IconButton>
+					</div>
 				</header>
 			)}
 			{side.tabs.map((tab) => (
@@ -389,6 +387,11 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 						onBack={side.onBack}
 						backLabel={side.labels.back}
 						titleActions={tab.key === side.active ? titleActions : null}
+						headerAction={
+							botSettingsHeader && tab.key === side.active ? (
+								<SidebarToggleButton side="right" label={side.labels.collapse} expanded onClick={side.onCollapse} />
+							) : null
+						}
 					/>
 				</div>
 			))}
@@ -404,6 +407,7 @@ function SidePages({
 	onBack,
 	backLabel,
 	titleActions = null,
+	headerAction,
 }: {
 	tab: SideTab;
 	mode: LayoutMode;
@@ -412,6 +416,7 @@ function SidePages({
 	onBack: () => void;
 	backLabel: string;
 	titleActions?: HTMLElement | null;
+	headerAction?: ReactNode;
 }) {
 	const active = tab.pages.at(-1);
 	const frame = useRef<HTMLDivElement>(null);
@@ -421,7 +426,8 @@ function SidePages({
 		previous.current = { key: tab.key, depth: tab.pages.length };
 		if (mobile && opened) frame.current?.closest<HTMLElement>('[role="dialog"]')?.focus({ preventScroll: true });
 	}, [mobile, tab.key, tab.pages.length]);
-	const showInnerHeader = Boolean(mobile || (tab.pages.length > 1 && active?.desktopHeader !== "back-close"));
+	const showBack = Boolean(mobile || (tab.pages.length > 1 && active?.desktopHeader !== "back-close"));
+	const showInnerHeader = showBack || Boolean(headerAction);
 	const header = useChromeSize("--frame-header-height", showInnerHeader);
 	return (
 		<div ref={frame} data-shell-frame className="relative flex min-h-0 flex-1 flex-col">
@@ -429,11 +435,14 @@ function SidePages({
 				<div ref={header} data-frame-header className="shrink-0">
 					<TopBar
 						left={
-							<IconButton aria-label={backLabel} size="sm" onClick={onBack}>
-								<ChevronLeft size={24} aria-hidden="true" />
-							</IconButton>
+							showBack ? (
+								<IconButton aria-label={backLabel} size="sm" onClick={onBack}>
+									<ChevronLeft size={24} aria-hidden="true" />
+								</IconButton>
+							) : null
 						}
-						center={active?.title}
+						center={showBack ? active?.title : undefined}
+						right={headerAction}
 						titleAlign="start"
 						phone={Boolean(mobile)}
 					/>
