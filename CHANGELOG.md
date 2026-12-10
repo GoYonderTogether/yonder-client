@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.3.26121004] - 2026-12-10
+
+### Fixed
+
+- ui：one clipboard helper, and lift the touch menu off the finger
+- ui：keep pane collapse only on the Bot settings root
+- ui：restore Bot pane collapse and reader close controls
+- ui：simplify the Bot chat detail pane
+- ui：keep the lens gesture when the host cannot capture the pointer
+
 ## [0.3.26121003] - 2026-12-10
 
 ### Fixed
