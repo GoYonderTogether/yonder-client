@@ -86,16 +86,32 @@ test("the Bot chat switcher shows saved remarks beside the right names", async (
 		"true",
 	);
 	await expect(menu.getByRole("menuitemradio", { name: "Willow", exact: true })).toBeVisible();
-	await expect(menu.getByRole("menuitemradio", { name: /^Pepper · 产品调研/ })).toBeVisible();
-	await expect(menu.getByRole("menuitemradio", { name: "Pepper · 资料归档", exact: true })).toBeVisible();
-	await expect(menu.getByRole("menuitemradio", { name: "Patches · 行程整理", exact: true })).toBeVisible();
+	await expect(menu.getByRole("menuitemradio", { name: /^Pepper 产品调研/ })).toBeVisible();
+	await expect(menu.getByRole("menuitemradio", { name: "Pepper 资料归档", exact: true })).toBeVisible();
+	await expect(menu.getByRole("menuitemradio", { name: "Patches 行程整理", exact: true })).toBeVisible();
+	const remark = menu.locator("[data-bot-switcher-remark]").filter({ hasText: "行程整理" });
+	await expect(remark).toHaveCSS("border-inline-start-width", "1px");
+	await expect(remark).toHaveCSS(
+		"color",
+		await remark.evaluate((node) => {
+			const probe = document.createElement("span");
+			probe.style.color = "var(--color-text-secondary)";
+			node.append(probe);
+			const color = getComputedStyle(probe).color;
+			probe.remove();
+			return color;
+		}),
+	);
+	await expect(
+		menu.getByRole("menuitemradio", { name: "Willow", exact: true }).locator("[data-bot-switcher-remark]"),
+	).toHaveCount(0);
 	await expect(menu.getByRole("menuitem", { name: "管理 Bot", exact: true })).toBeVisible();
 	await page.mouse.move(45, 440);
 	await page.screenshot({ path: info.outputPath("bot-remarks.png"), animations: "disabled" });
-	await menu.getByRole("menuitemradio", { name: "Pepper · 资料归档", exact: true }).click();
+	await menu.getByRole("menuitemradio", { name: "Pepper 资料归档", exact: true }).click();
 	await expect(page).toHaveURL(/\/ai\/chat-pepper-2$/);
 	await trigger.click();
-	await expect(menu.getByRole("menuitemradio", { name: "Pepper · 资料归档", exact: true })).toHaveAttribute(
+	await expect(menu.getByRole("menuitemradio", { name: "Pepper 资料归档", exact: true })).toHaveAttribute(
 		"aria-checked",
 		"true",
 	);

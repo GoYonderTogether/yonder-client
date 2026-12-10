@@ -49,7 +49,25 @@ export function BotSwitcher({
 				: undefined;
 			return {
 				id: conversation.id,
-				label: remark ? `${name} · ${remark}` : name,
+				label: remark ? `${name} ${remark}` : name,
+				...(remark
+					? {
+							labelContent: (
+								<span className="flex min-w-0 items-center gap-[var(--spacing-1)]">
+									<span className="min-w-0 max-w-1/2 shrink-0 truncate" title={name}>
+										{name}
+									</span>{" "}
+									<span
+										data-bot-switcher-remark
+										title={remark}
+										className="min-w-0 truncate border-s border-[var(--color-border-default)] ps-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)]"
+									>
+										{remark}
+									</span>
+								</span>
+							),
+						}
+					: {}),
 				checked: !visitsOpen && conversation.id === current?.id,
 				leading: (
 					<Avatar name={peer?.displayName ?? ""} src={peer?.avatarUrl} color={peer?.avatarColor} kind="bot" size={32} />
