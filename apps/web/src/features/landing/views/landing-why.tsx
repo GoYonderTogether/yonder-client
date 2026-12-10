@@ -1,17 +1,17 @@
 import { useTranslation } from "react-i18next";
 
-const MOMENTS = ["before", "during", "after"] as const;
+const STEPS = ["history", "discover", "connector"] as const;
 
 const SOURCES = [
-	{ key: "photo", x: 46, y: 36, tone: "photo" },
-	{ key: "voice", x: 46, y: 92, tone: "voice" },
-	{ key: "chat", x: 46, y: 148, tone: "chat" },
-	{ key: "place", x: 46, y: 204, tone: "place" },
-	{ key: "doc", x: 46, y: 260, tone: "doc" },
-	{ key: "ai", x: 46, y: 316, tone: "ai" },
+	{ key: "photo", y: 36, tone: "photo" },
+	{ key: "voice", y: 92, tone: "voice" },
+	{ key: "chat", y: 148, tone: "chat" },
+	{ key: "place", y: 204, tone: "place" },
+	{ key: "doc", y: 260, tone: "doc" },
+	{ key: "ai", y: 316, tone: "ai" },
 ] as const;
 
-/** Three moments of friction paired with a diagram of scattered context converging into one hub. */
+/** Three proactive-context steps paired with a diagram of scattered traces converging into one hub. */
 export function WhySection() {
 	const { t } = useTranslation();
 
@@ -24,14 +24,17 @@ export function WhySection() {
 				</header>
 
 				<div className="lp-why-grid">
-					<ul className="lp-moments">
-						{MOMENTS.map((key) => (
+					<ol className="lp-moments">
+						{STEPS.map((key) => (
 							<li key={key} className="lp-moment">
-								<h3>{t(`landingPage.why.moments.${key}.title`)}</h3>
-								<p>{t(`landingPage.why.moments.${key}.body`)}</p>
+								<span className="lp-moment-num">{t(`landingPage.why.steps.${key}.num`)}</span>
+								<div className="lp-moment-copy">
+									<h3>{t(`landingPage.why.steps.${key}.title`)}</h3>
+									<p>{t(`landingPage.why.steps.${key}.body`)}</p>
+								</div>
 							</li>
 						))}
-					</ul>
+					</ol>
 
 					<div className="lp-hub-panel">
 						<svg className="lp-hub-svg" viewBox="0 0 460 352" role="img" aria-label={t("landingPage.why.hubBadge")}>

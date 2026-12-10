@@ -49,11 +49,55 @@
 	justify-content: center;
 }
 
+/* Third-person perspective reading mode switch */
+.lp-mock-memory {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.lp-view-switch {
+	display: inline-flex;
+	align-self: flex-start;
+	gap: 4px;
+	padding: 3px;
+	border-radius: 999px;
+	background: var(--lp-fill);
+}
+
+.lp-view-btn {
+	height: 28px;
+	padding-inline: 12px;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: var(--lp-ink-2);
+	font: inherit;
+	font-size: var(--lp-text-micro);
+	font-weight: var(--font-weight-medium);
+	cursor: pointer;
+	transition:
+		background-color var(--lp-fast) var(--lp-ease),
+		color var(--lp-fast) var(--lp-ease),
+		box-shadow var(--lp-fast) var(--lp-ease);
+}
+
+.lp-view-btn:hover {
+	color: var(--lp-ink);
+}
+
+.lp-view-btn[data-active] {
+	background: var(--lp-panel);
+	color: var(--lp-ink);
+	box-shadow: var(--shadow-xs);
+}
+
 /* Memory timeline mock */
 .lp-timeline-item {
 	display: grid;
 	grid-template-columns: 14px minmax(0, 1fr);
 	gap: 14px;
+	animation: lp-fade 200ms var(--lp-ease);
 }
 
 .lp-timeline-rail {
@@ -109,6 +153,7 @@
 .lp-timeline-card p {
 	color: var(--lp-ink-2);
 	font-size: var(--lp-text-small);
+	line-height: 1.65;
 }
 
 .lp-timeline-foot {

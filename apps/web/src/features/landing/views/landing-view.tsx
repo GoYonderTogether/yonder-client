@@ -7,12 +7,12 @@ import type { LandingStorage } from "../environment.ts";
 import { ClosingSection } from "./landing-closing.tsx";
 import { HeroSection } from "./landing-hero.tsx";
 import { SpacesSection } from "./landing-spaces.tsx";
-import { PathSection, TrustSection } from "./landing-trust.tsx";
+import { TrustSection } from "./landing-trust.tsx";
 import { WhySection } from "./landing-why.tsx";
 import type { PublicViewProps } from "./public-layout.tsx";
 import "./landing.css";
 
-const SECTIONS = ["why", "spaces", "trust", "path"] as const;
+const SECTIONS = ["why", "spaces", "trust"] as const;
 
 export function LandingView({
 	version,
@@ -82,7 +82,6 @@ export function LandingView({
 				<WhySection />
 				<SpacesSection />
 				<TrustSection />
-				<PathSection />
 				<ClosingSection appPath={appPath} />
 			</main>
 

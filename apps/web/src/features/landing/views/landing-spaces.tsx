@@ -1,34 +1,21 @@
 import { Avatar } from "@yonder/ui-components";
-import {
-	ArrowUp,
-	BookOpen,
-	Check,
-	CheckCircle2,
-	Clock,
-	ListChecks,
-	MessageCircle,
-	Sparkles,
-	Users,
-} from "lucide-react";
+import { ArrowUp, BookOpen, CheckCircle2, Clock, ListChecks, MessageCircle, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 const SPACES = [
+	{ key: "portrait", Icon: BookOpen },
 	{ key: "ai", Icon: MessageCircle },
-	{ key: "memory", Icon: BookOpen },
-	{ key: "inspire", Icon: Sparkles },
 	{ key: "tasks", Icon: ListChecks },
-	{ key: "people", Icon: Users },
 ] as const;
 
 type SpaceKey = (typeof SPACES)[number]["key"];
 
-/** Interactive five-space workbench preview matching 12-个人上下文中枢的页面和体验.md. */
+/** Interactive showcase focused on the third-person perspective, main assistant, and restrained follow-ups. */
 export function SpacesSection() {
 	const { t } = useTranslation();
-	const [active, setActive] = useState<SpaceKey>("memory");
-	const [adopted, setAdopted] = useState(false);
-	const [chatTarget, setChatTarget] = useState<"person" | "bot">("bot");
+	const [active, setActive] = useState<SpaceKey>("portrait");
+	const [readingMode, setReadingMode] = useState<"journal" | "portrait">("journal");
 
 	return (
 		<section id="spaces" className="lp-section" aria-labelledby="lp-spaces-title">
@@ -66,6 +53,64 @@ export function SpacesSection() {
 					</div>
 
 					<div className="lp-space-frame">
+						{active === "portrait" && (
+							<div className="lp-mock-memory">
+								<div className="lp-view-switch" role="group" aria-label={t("landingPage.spaces.items.portrait.label")}>
+									<button
+										type="button"
+										className="lp-view-btn"
+										data-active={readingMode === "journal" || undefined}
+										onClick={() => setReadingMode("journal")}
+									>
+										{t("landingPage.spaces.items.portrait.modeJournal")}
+									</button>
+									<button
+										type="button"
+										className="lp-view-btn"
+										data-active={readingMode === "portrait" || undefined}
+										onClick={() => setReadingMode("portrait")}
+									>
+										{t("landingPage.spaces.items.portrait.modePortrait")}
+									</button>
+								</div>
+
+								<div className="lp-timeline-item" key={readingMode}>
+									<span className="lp-timeline-rail" aria-hidden="true" />
+									<div className="lp-timeline-card">
+										<div className="lp-timeline-head">
+											<strong>
+												{t(
+													readingMode === "journal"
+														? "landingPage.spaces.items.portrait.journalTitle"
+														: "landingPage.spaces.items.portrait.portraitTitle",
+												)}
+											</strong>
+											<span>{t("landingPage.spaces.items.portrait.cardAction")}</span>
+										</div>
+										<p>
+											{t(
+												readingMode === "journal"
+													? "landingPage.spaces.items.portrait.journalBody"
+													: "landingPage.spaces.items.portrait.portraitBody",
+											)}
+										</p>
+										<div className="lp-timeline-foot">
+											<span className="lp-mem-dot lp-mem-dot-photo" />
+											<span className="lp-mem-dot lp-mem-dot-voice" />
+											<span className="lp-mem-dot lp-mem-dot-chat" />
+											<span>
+												{t(
+													readingMode === "journal"
+														? "landingPage.spaces.items.portrait.journalSource"
+														: "landingPage.spaces.items.portrait.portraitSource",
+												)}
+											</span>
+										</div>
+									</div>
+								</div>
+							</div>
+						)}
+
 						{active === "ai" && (
 							<div className="lp-mock-ai">
 								<div className="lp-mock-bar">
@@ -88,56 +133,10 @@ export function SpacesSection() {
 							</div>
 						)}
 
-						{active === "memory" && (
-							<div className="lp-mock-memory">
-								<div className="lp-timeline-item">
-									<span className="lp-timeline-rail" aria-hidden="true" />
-									<div className="lp-timeline-card">
-										<div className="lp-timeline-head">
-											<strong>{t("landingPage.spaces.items.memory.cardTitle")}</strong>
-											<span>{t("landingPage.spaces.items.memory.cardAction")}</span>
-										</div>
-										<p>{t("landingPage.spaces.items.memory.cardBody")}</p>
-										<div className="lp-timeline-foot">
-											<span className="lp-mem-dot lp-mem-dot-photo" />
-											<span className="lp-mem-dot lp-mem-dot-voice" />
-											<span className="lp-mem-dot lp-mem-dot-chat" />
-											<span>{t("landingPage.spaces.items.memory.cardSource")}</span>
-										</div>
-									</div>
-								</div>
-							</div>
-						)}
-
-						{active === "inspire" && (
-							<div className="lp-mock-inspire">
-								<div className="lp-spark-row">
-									<span className="lp-spark-tag">{t("landingPage.spaces.items.inspire.item1Tag")}</span>
-									<p>{t("landingPage.spaces.items.inspire.item1Text")}</p>
-								</div>
-								<div className="lp-spark-row">
-									<span className="lp-spark-tag lp-spark-tag-accent">
-										{t("landingPage.spaces.items.inspire.item2Tag")}
-									</span>
-									<p>{t("landingPage.spaces.items.inspire.item2Text")}</p>
-									<button
-										type="button"
-										className="lp-spark-adopt"
-										data-adopted={adopted || undefined}
-										onClick={() => setAdopted((value) => !value)}
-									>
-										{adopted ? <Check size={14} aria-hidden="true" /> : null}
-										{t("landingPage.spaces.items.inspire.item2Btn")}
-									</button>
-								</div>
-								<p className="lp-spark-end">{t("landingPage.spaces.items.inspire.endLine")}</p>
-							</div>
-						)}
-
 						{active === "tasks" && (
 							<ul className="lp-mock-tasks">
 								<li>
-									<CheckCircle2 size={16} aria-hidden="true" className="lp-task-ok" />
+									<Sparkles size={16} aria-hidden="true" className="lp-task-ask" />
 									<div>
 										<strong>{t("landingPage.spaces.items.tasks.row1Title")}</strong>
 										<span>{t("landingPage.spaces.items.tasks.row1Meta")}</span>
@@ -151,57 +150,13 @@ export function SpacesSection() {
 									</div>
 								</li>
 								<li>
-									<Sparkles size={16} aria-hidden="true" className="lp-task-ask" />
+									<CheckCircle2 size={16} aria-hidden="true" className="lp-task-ok" />
 									<div>
 										<strong>{t("landingPage.spaces.items.tasks.row3Title")}</strong>
 										<span>{t("landingPage.spaces.items.tasks.row3Meta")}</span>
 									</div>
 								</li>
 							</ul>
-						)}
-
-						{active === "people" && (
-							<div className="lp-mock-people">
-								<div className="lp-mock-bar">
-									<Avatar
-										name={t("landingPage.spaces.items.people.personName")}
-										kind={chatTarget === "bot" ? "bot" : "person"}
-										face={chatTarget === "bot" ? 2 : undefined}
-										color="1"
-										size={32}
-									/>
-									<div>
-										<strong>{t("landingPage.spaces.items.people.personName")}</strong>
-										<span>
-											{t(
-												chatTarget === "bot"
-													? "landingPage.spaces.items.people.botMode"
-													: "landingPage.spaces.items.people.personMode",
-											)}
-										</span>
-									</div>
-									<button
-										type="button"
-										className="lp-people-toggle"
-										onClick={() => setChatTarget((value) => (value === "bot" ? "person" : "bot"))}
-									>
-										{t(
-											chatTarget === "bot"
-												? "landingPage.spaces.items.people.personMode"
-												: "landingPage.spaces.items.people.botMode",
-										)}
-									</button>
-								</div>
-								<div className="lp-mock-thread">
-									<p className="lp-bubble lp-bubble-in">
-										{t(
-											chatTarget === "bot"
-												? "landingPage.spaces.items.people.botMsg"
-												: "landingPage.spaces.items.people.personMsg",
-										)}
-									</p>
-								</div>
-							</div>
 						)}
 					</div>
 				</div>

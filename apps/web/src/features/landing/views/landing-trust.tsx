@@ -2,10 +2,9 @@ import { Lock, LockOpen } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-const PILLARS = ["gradual", "privacy", "boundary", "neutral"] as const;
-const STEPS = ["understand", "afford", "gateway"] as const;
+const PILLARS = ["local", "gradual", "boundary", "neutral"] as const;
 
-/** Control and privacy wall section, paired with the three-stage product path. */
+/** Control and interactive privacy wall section. */
 export function TrustSection() {
 	const { t } = useTranslation();
 	const [locked, setLocked] = useState(true);
@@ -46,31 +45,6 @@ export function TrustSection() {
 						</div>
 					))}
 				</dl>
-			</div>
-		</section>
-	);
-}
-
-export function PathSection() {
-	const { t } = useTranslation();
-
-	return (
-		<section id="path" className="lp-section" aria-labelledby="lp-path-title">
-			<div className="lp-container">
-				<header className="lp-head">
-					<h2 id="lp-path-title">{t("landingPage.path.title")}</h2>
-					<p>{t("landingPage.path.lead")}</p>
-				</header>
-
-				<ol className="lp-path-steps">
-					{STEPS.map((key) => (
-						<li key={key} className="lp-path-step">
-							<span className="lp-path-num">{t(`landingPage.path.steps.${key}.num`)}</span>
-							<h3>{t(`landingPage.path.steps.${key}.title`)}</h3>
-							<p>{t(`landingPage.path.steps.${key}.body`)}</p>
-						</li>
-					))}
-				</ol>
 			</div>
 		</section>
 	);

@@ -5,7 +5,7 @@ import type { LandingStorage } from "../environment.ts";
 import { DownloadControls } from "./landing-download.tsx";
 import type { PublicViewProps } from "./public-layout.tsx";
 
-const SCENARIOS = ["plan", "gift", "review"] as const;
+const SCENARIOS = ["think", "gift", "record", "follow"] as const;
 
 const MEMORY_KINDS = [
 	{ key: "photo", tone: "photo" },
@@ -16,7 +16,7 @@ const MEMORY_KINDS = [
 	{ key: "ai", tone: "ai" },
 ] as const;
 
-/** Opening promise, download actions, and an interactive same-question comparison stage. */
+/** Opening promise, download actions, and an interactive four-scenario comparison stage. */
 export function HeroSection({
 	version,
 	iosUrl,
@@ -24,7 +24,7 @@ export function HeroSection({
 	storage,
 }: PublicViewProps & { appPath: string | null; storage: LandingStorage }) {
 	const { t } = useTranslation();
-	const [scenario, setScenario] = useState<(typeof SCENARIOS)[number]>("plan");
+	const [scenario, setScenario] = useState<(typeof SCENARIOS)[number]>("think");
 	const sources = t(`landingPage.hero.scenarios.${scenario}.withSources`, { returnObjects: true }) as string[];
 
 	return (
