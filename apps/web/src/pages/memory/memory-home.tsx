@@ -196,7 +196,7 @@ function Tiles() {
 							onClick={() => navigate(memoryGroupRoute(summary.group))}
 							className="flex min-h-[calc(var(--spacing-16)+var(--spacing-8))] flex-col justify-between gap-[var(--spacing-4)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] p-[var(--spacing-4)] text-start transition-colors hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
 						>
-							<span className="flex size-8 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]">
+							<span className="flex size-8 items-center justify-center rounded-[var(--radius-control-sm)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]">
 								<GroupIcon group={summary.group} />
 							</span>
 							<span className="flex min-w-0 flex-col">

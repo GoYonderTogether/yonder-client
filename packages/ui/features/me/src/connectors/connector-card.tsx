@@ -89,7 +89,7 @@ export function ConnectorArtwork({ id, brand }: { id: ConnectorDefinition["id"];
 	return (
 		<span
 			aria-hidden
-			className="grid size-[var(--spacing-10)] shrink-0 place-items-center overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-page)]"
+			className="grid size-[var(--spacing-10)] shrink-0 place-items-center overflow-hidden rounded-[var(--radius-control)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-page)]"
 		>
 			<span className="block size-[var(--spacing-6)] text-[var(--color-text-secondary)]">
 				{brand ? (

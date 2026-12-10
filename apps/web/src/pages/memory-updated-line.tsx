@@ -72,7 +72,7 @@ export function MemoryUpdatedLine({ messageId, event }: { messageId: string; eve
 				<div
 					role="dialog"
 					aria-label={t("chat.memoryUpdated")}
-					className="absolute top-full z-30 mt-[var(--spacing-1)] max-h-[60vh] w-[min(520px,90vw)] overflow-y-auto overscroll-contain rounded-[var(--radius-lg)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-raised)] text-start shadow-[var(--shadow-lg)]"
+					className="absolute top-full z-30 mt-[var(--spacing-1)] max-h-[60vh] w-[min(520px,90vw)] overflow-y-auto overscroll-contain rounded-[var(--radius-card)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-raised)] text-start shadow-[var(--shadow-lg)]"
 				>
 					{changes}
 				</div>

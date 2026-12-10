@@ -96,7 +96,7 @@ export interface ListRowProps extends Omit<ButtonHTMLAttributes<HTMLButtonElemen
 }
 
 const ROW_BODY =
-	"flex min-h-[var(--row-height)] w-full items-center gap-[var(--spacing-3)] rounded-[var(--radius-sm)] px-[var(--spacing-4)] py-[var(--spacing-2)] text-start";
+	"flex min-h-[var(--row-height)] w-full items-center gap-[var(--spacing-3)] rounded-[var(--radius-control-sm)] px-[var(--spacing-4)] py-[var(--spacing-2)] text-start";
 
 export function ListRow({
 	leading,
@@ -342,8 +342,8 @@ export function IconTile({ children, tone }: { children: ReactNode; tone?: strin
 			aria-hidden
 			className={
 				tone
-					? "flex size-8 items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-on-accent)]"
-					: "flex size-8 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)]"
+					? "flex size-8 items-center justify-center rounded-[var(--radius-control-sm)] text-[var(--color-on-accent)]"
+					: "flex size-8 items-center justify-center rounded-[var(--radius-control-sm)] bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)]"
 			}
 			style={tone ? { backgroundColor: `var(--color-${tone})` } : undefined}
 		>

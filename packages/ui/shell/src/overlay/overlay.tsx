@@ -99,7 +99,7 @@ export function Overlay({
 							sheet && !centered ? "material material-thick" : "bg-[var(--color-bg-surface)]",
 							centered
 								? cn(
-										"m-auto !flex-none max-h-[var(--dialog-max-height)] overflow-hidden rounded-[var(--radius-xl)] shadow-[var(--shadow-lg)]",
+										"m-auto !flex-none max-h-[var(--dialog-max-height)] overflow-hidden rounded-[var(--radius-panel)] shadow-[var(--shadow-lg)]",
 										alert
 											? "w-[min(var(--dialog-width-alert),90vw)]"
 											: landscape
@@ -116,7 +116,7 @@ export function Overlay({
 									)
 								: sheet
 									? cn(
-											"!top-auto bottom-0 w-full rounded-t-[var(--radius-xl)] pb-[var(--dock-bottom-inset,var(--safe-area-bottom,env(safe-area-inset-bottom)))]",
+											"!top-auto bottom-0 w-full rounded-t-[var(--radius-panel)] pb-[var(--dock-bottom-inset,var(--safe-area-bottom,env(safe-area-inset-bottom)))]",
 											tallSheet
 												? expandable
 													? "h-[min(calc(77dvh+var(--sheet-expansion,0px)),var(--app-height,100dvh))] !overflow-visible"
@@ -198,7 +198,7 @@ export function Overlay({
 										onClick={onClose}
 										aria-label={!centered && mobileBackLabel ? mobileBackLabel : closeLabel}
 										className={cn(
-											"shrink-0 rounded-[var(--radius-sm)] p-[var(--spacing-1)] text-[var(--color-text-tertiary)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text-primary)]",
+											"shrink-0 rounded-[var(--radius-control-sm)] p-[var(--spacing-1)] text-[var(--color-text-tertiary)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text-primary)]",
 											hideTitle && "ms-auto rounded-[var(--radius-full)] bg-[var(--color-bg-subtle)]",
 											!centered &&
 												mobileBackLabel &&

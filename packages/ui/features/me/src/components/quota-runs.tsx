@@ -102,7 +102,7 @@ function RunRow({
 				type="button"
 				aria-expanded={expanded}
 				onClick={onToggle}
-				className="flex min-h-[var(--row-height)] w-full items-center gap-[var(--spacing-3)] rounded-[var(--radius-sm)] px-[var(--spacing-1)] py-[var(--spacing-2)] text-start hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]"
+				className="flex min-h-[var(--row-height)] w-full items-center gap-[var(--spacing-3)] rounded-[var(--radius-control-sm)] px-[var(--spacing-1)] py-[var(--spacing-2)] text-start hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]"
 			>
 				<span
 					aria-hidden="true"

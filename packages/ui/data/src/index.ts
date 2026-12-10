@@ -12,7 +12,6 @@ export { ApiError, NetworkError } from "@yonder/api-client";
 
 export type { SessionState, SessionStatus } from "./auth/session-store.ts";
 export { useSessionStore } from "./auth/session-store.ts";
-export { createMemoryTokenStore } from "./auth/token-store.ts";
 export {
 	useBot,
 	useChangeHandle,
@@ -21,7 +20,6 @@ export {
 	useMe,
 	usePerson,
 	usePhoneChange,
-	useResetAccountCache,
 	useRevokeSession,
 	useSessions,
 	useSetPassword,
@@ -84,7 +82,6 @@ export {
 export { meetingAccessLost, useMeeting, useMeetingActions, useMeetings } from "./hooks/meetings.ts";
 export { useMemberProfile, usePublicMemberProfile } from "./hooks/members.ts";
 export {
-	deviceTimeZone,
 	useEntityProfile,
 	useMemoryActions,
 	useMemoryDays,
@@ -99,7 +96,7 @@ export type { ModelChoice } from "./hooks/model-choices.ts";
 export { defaultChoiceId, findModelChoice, modelChoices, orderedModelIds } from "./hooks/model-choices.ts";
 export { useNotificationPreferences, useUpdateNotificationPreferences } from "./hooks/notifications.ts";
 export { usePrivacy, useUpdatePrivacy } from "./hooks/privacy.ts";
-export { useProviderActions, useProviderDeviceEndpoints, useProviders } from "./hooks/providers.ts";
+export { useProviderActions, useProviders } from "./hooks/providers.ts";
 export { useQuestionCardAction } from "./hooks/question-cards.ts";
 export {
 	useInvite,
@@ -108,8 +105,6 @@ export {
 	useQuotaLedger,
 	useQuotaRates,
 	useResolvedInvite,
-	useStorageQuota,
-	useUsage,
 	useUsageOverview,
 	useUsageRunCalls,
 	useUsageRuns,
@@ -148,21 +143,14 @@ export {
 	readStyleChoice,
 	readThemeChoice,
 	useLocalePreference,
-	useSystemPrefersDark,
 	useTheme,
 } from "./preferences/preferences.ts";
-export {
-	CACHE_MAX_AGE_MS,
-	CACHE_STORAGE_KEY,
-	CACHE_VERSION,
-	createPersister,
-	createQueryClient,
-} from "./query/client.ts";
-export { ALL_ROOT_KEYS, keys } from "./query/keys.ts";
+export { CACHE_STORAGE_KEY } from "./query/client.ts";
+export { keys } from "./query/keys.ts";
 export type { DataContextValue, DataProviderProps } from "./query/provider.tsx";
 export { DataProvider, useApi, useData, useDataQueryClient } from "./query/provider.tsx";
 export type { ConnectionStatus, RealtimeHandlers, RealtimeOptions } from "./realtime/connection.ts";
-export { RealtimeConnection, websocketUrl } from "./realtime/connection.ts";
+export { RealtimeConnection } from "./realtime/connection.ts";
 export { applyServerEvent } from "./realtime/events.ts";
 export { applyLiveItemAdded } from "./realtime/live-scene-cache.ts";
 export type { PresenceReporter } from "./realtime/presence.ts";
@@ -179,7 +167,7 @@ export {
 	writeChatCache,
 } from "./storage/chat-cache.ts";
 export type { Storage } from "./storage/index.ts";
-export { createBrowserStorage, createDefaultStorage, createMemoryStorage } from "./storage/index.ts";
+export { createDefaultStorage, createMemoryStorage } from "./storage/index.ts";
 export { clearInvite, readInvite, saveInvite } from "./storage/invite.ts";
 export type { MediaDownload, MediaResource, MediaVariant } from "./storage/media-cache.ts";
-export { discardMedia, loadMedia, onMediaInvalidated } from "./storage/media-cache.ts";
+export { loadMedia, onMediaInvalidated } from "./storage/media-cache.ts";

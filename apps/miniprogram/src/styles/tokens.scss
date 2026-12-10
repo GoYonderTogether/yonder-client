@@ -33,10 +33,6 @@ page,
 	--radius-control: calc(12px * var(--ui-scale));
 	--radius-card: calc(16px * var(--ui-scale));
 	--radius-panel: calc(22px * var(--ui-scale));
-	--radius-sm: var(--radius-control-sm);
-	--radius-md: var(--radius-control);
-	--radius-lg: var(--radius-card);
-	--radius-xl: var(--radius-panel);
 	--radius-full: 9999px;
 	--spacing-1: calc(4px * var(--ui-scale));
 	--spacing-2: calc(8px * var(--ui-scale));
@@ -149,7 +145,7 @@ page,
 	--shadow-sm: 0 2px 8px rgba(24, 24, 22, 0.05);
 	--shadow-md: 0 10px 30px rgba(24, 24, 22, 0.08);
 	--shadow-lg: 0 24px 64px rgba(24, 24, 22, 0.14);
-	--ui-scale: 1.1;
+	--ui-scale: calc(1.1 * var(--web-ui-size-ratio, 1));
 	--message-bubble-width: 90%;
 	--tail-width: calc(9px * var(--ui-scale));
 	--tail-height: calc(13px * var(--ui-scale));
@@ -171,9 +167,6 @@ page,
 	--settings-window-height: 900px;
 	--group-form-column-min: 224px;
 	--tabbar-height: calc(54px * var(--ui-scale));
-	--control-sm: calc(32px * var(--ui-scale));
-	--control-md: calc(40px * var(--ui-scale));
-	--control-lg: calc(48px * var(--ui-scale));
 	--row-height: calc(52px * var(--ui-scale));
 	--conversation-row-height: calc(60px * var(--ui-scale));
 	--card-padding: calc(20px * var(--ui-scale));
@@ -183,6 +176,9 @@ page,
 	--width-reading: 680px;
 	--width-wide: 880px;
 	--width-max: 1024px;
+	--width-sidebar: min(85%, calc(352px * var(--ui-scale)));
+	--width-menu: calc(256px * var(--ui-scale));
+	--width-segment-label: 8em;
 	--icon-sm: calc(16px * var(--ui-scale));
 	--icon-md: calc(20px * var(--ui-scale));
 	--icon-lg: calc(24px * var(--ui-scale));

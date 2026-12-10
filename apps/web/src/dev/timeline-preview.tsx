@@ -12,9 +12,6 @@ import { WeekSummary } from "../pages/memory/timeline/timeline-week.tsx";
 import wechatIcon from "./icons/wechat.png";
 import { previewDays } from "./timeline-preview-days.ts";
 import "../pages/memory/timeline/timeline-cards.css";
-import "../pages/memory/timeline/timeline-cards-parts.css";
-import "../pages/memory/timeline/timeline-cards-drawer.css";
-import "../pages/memory/timeline/timeline-cards-round3.css";
 
 /** Photos next to this file, hashed by Vite; the route is dev-only, so none of them ship. */
 const photos = import.meta.glob("./photos/*.jpg", { eager: true, query: "?url", import: "default" }) as Record<

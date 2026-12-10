@@ -326,7 +326,7 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 						})}
 					</div>
 					{overflow ? (
-						<label className="relative grid size-[var(--control-sm)] shrink-0 place-items-center rounded-[var(--radius-sm)] focus-within:outline-2 focus-within:outline-[var(--color-accent)]">
+						<label className="relative grid size-[var(--control-sm)] shrink-0 place-items-center rounded-[var(--radius-control-sm)] focus-within:outline-2 focus-within:outline-[var(--color-accent)]">
 							<ChevronDown size={16} aria-hidden="true" />
 							<select
 								aria-label={side.labels.pane}

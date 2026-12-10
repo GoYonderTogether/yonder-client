@@ -40,7 +40,7 @@ export function PrivacySwitches() {
 				<button
 					type="button"
 					onClick={() => void settings.refetch()}
-					className="self-start rounded-[var(--radius-sm)] text-caption text-[var(--color-accent-text)] hover:underline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+					className="self-start rounded-[var(--radius-control-sm)] text-caption text-[var(--color-accent-text)] hover:underline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
 				>
 					{t("app.retry")}
 				</button>

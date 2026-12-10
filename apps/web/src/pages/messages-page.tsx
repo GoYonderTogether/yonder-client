@@ -284,7 +284,7 @@ export function ConversationPage({
 						<button
 							type="button"
 							data-chat-identity
-							className="block max-w-full cursor-pointer truncate rounded-[var(--radius-sm)] text-start focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+							className="block max-w-full cursor-pointer truncate rounded-[var(--radius-control-sm)] text-start focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
 							onClick={openIdentity}
 						>
 							{title}

@@ -20,12 +20,6 @@ import { MemoryError, MemoryLoading, useErrorText } from "./memory-status.tsx";
 import { TimelineDaySection, type TimelineHost, TimelineHostProvider } from "./timeline/timeline-cards.tsx";
 import { toTimelineDays } from "./timeline/timeline-model.ts";
 import "./timeline/timeline-cards.css";
-import "./timeline/timeline-cards-parts.css";
-import "./timeline/timeline-cards-drawer.css";
-import "./timeline/timeline-cards-tune.css";
-import "./timeline/timeline-cards-flow.css";
-import "./timeline/timeline-cards-next.css";
-import "./timeline/timeline-cards-round3.css";
 import "./timeline/timeline-part-icons.css";
 
 /**

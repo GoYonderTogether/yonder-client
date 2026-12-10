@@ -83,7 +83,7 @@ function SkillsList({ onOpenPage }: { onOpenPage: (page: string) => void }) {
 										});
 									} else onOpenPage(`view-${skill.id}`);
 								}}
-								className="flex min-w-0 flex-1 items-center gap-[var(--spacing-2)] rounded-[var(--radius-sm)] text-start focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+								className="flex min-w-0 flex-1 items-center gap-[var(--spacing-2)] rounded-[var(--radius-control-sm)] text-start focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
 							>
 								<span className="min-w-0 flex-1">
 									<span className="block break-words text-body">

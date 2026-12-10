@@ -116,7 +116,7 @@ export function VisibilityControl({
 				<div
 					role="alertdialog"
 					aria-label={t(asking === "public" ? "memory.makePublic" : "memory.makeSecret")}
-					className="flex flex-col gap-[var(--spacing-3)] rounded-[var(--radius-lg)] bg-[var(--color-bg-subtle)] p-[var(--spacing-4)]"
+					className="flex flex-col gap-[var(--spacing-3)] rounded-[var(--radius-card)] bg-[var(--color-bg-subtle)] p-[var(--spacing-4)]"
 				>
 					<p className="text-body text-[var(--color-text-primary)]">
 						{t(asking === "public" ? "memory.makePublicQuestion" : "memory.makeSecretQuestion")}

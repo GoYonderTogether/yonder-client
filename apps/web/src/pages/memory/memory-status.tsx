@@ -19,7 +19,7 @@ export function MemoryError({ error, retry, title }: { error: Error; retry?: () 
 	return (
 		<div
 			role="alert"
-			className="flex flex-col items-start gap-[var(--spacing-2)] rounded-[var(--radius-lg)] bg-[var(--color-danger-subtle)] p-[var(--spacing-4)] text-caption text-[var(--color-danger)]"
+			className="flex flex-col items-start gap-[var(--spacing-2)] rounded-[var(--radius-card)] bg-[var(--color-danger-subtle)] p-[var(--spacing-4)] text-caption text-[var(--color-danger)]"
 		>
 			{title ? <p className="font-medium">{title}</p> : null}
 			<p className="wrap-anywhere">{text(error)}</p>

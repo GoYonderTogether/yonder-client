@@ -55,7 +55,7 @@ export function SkillDetailView({ id, onOpenPage }: { id: string; onOpenPage: (p
 			{content.isLoading ? <p role="status">{t("app.loading")}</p> : null}
 			{content.isError ? <Button onClick={() => void content.refetch()}>{t("app.retry")}</Button> : null}
 			{content.data ? (
-				<pre className="max-h-[calc(var(--control-md)*10)] overflow-auto whitespace-pre-wrap break-words rounded-[var(--radius-md)] bg-[var(--color-bg-subtle)] p-[var(--spacing-4)] text-caption text-[var(--color-text-primary)]">
+				<pre className="max-h-[calc(var(--control-md)*10)] overflow-auto whitespace-pre-wrap break-words rounded-[var(--radius-control)] bg-[var(--color-bg-subtle)] p-[var(--spacing-4)] text-caption text-[var(--color-text-primary)]">
 					{content.data.content}
 				</pre>
 			) : null}

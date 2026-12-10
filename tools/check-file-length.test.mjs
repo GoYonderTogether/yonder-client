@@ -75,13 +75,14 @@ describe("check-file-length", () => {
 		);
 	});
 
-	test("exempts test files and i18n locale dictionaries", () => {
+	test("exempts test files, stylesheets, and i18n locale dictionaries", () => {
 		const root = fixture();
 		for (const path of [
 			"apps/web/src/feature.test.ts",
 			"apps/web/src/feature.test.tsx",
 			"tools/helper.test.mjs",
 			"apps/web/src/flow.spec.ts",
+			"apps/web/src/styles.css",
 			"packages/ui/i18n/src/locales/zh-CN.ts",
 			"packages/ui/i18n/src/locales/nested/en.ts",
 		]) {

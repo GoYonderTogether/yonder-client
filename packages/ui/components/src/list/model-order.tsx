@@ -148,7 +148,8 @@ export function ModelOrderList({
 							tabIndex={-1}
 							className={cn(
 								"relative flex min-h-[var(--row-height)] items-center gap-[var(--spacing-2)] border-b border-dashed border-[var(--color-border)] px-[var(--spacing-4)] py-[var(--spacing-2)] last:border-b-0",
-								moving && "z-10 rounded-[var(--radius-sm)] bg-[var(--color-bg-raised)] shadow-[var(--shadow-lg)]",
+								moving &&
+									"z-10 rounded-[var(--radius-control-sm)] bg-[var(--color-bg-raised)] shadow-[var(--shadow-lg)]",
 								target && "outline-2 outline-offset-[-2px] outline-[var(--color-accent)]",
 							)}
 							style={moving ? { transform: `translateY(${preview.offset}px)` } : undefined}

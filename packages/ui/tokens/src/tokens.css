@@ -53,11 +53,6 @@
 	--radius-control: calc(12px * var(--ui-scale));
 	--radius-card: calc(16px * var(--ui-scale));
 	--radius-panel: calc(22px * var(--ui-scale));
-	/* Deprecated aliases of the role names above: new code uses those; these four go with the last usage. */
-	--radius-sm: var(--radius-control-sm);
-	--radius-md: var(--radius-control);
-	--radius-lg: var(--radius-card);
-	--radius-xl: var(--radius-panel);
 	--radius-full: 9999px;
 
 	--spacing-1: calc(4px * var(--ui-scale));

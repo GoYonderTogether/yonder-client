@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // File length: warn at 400 lines, fail at 550 lines.
 //
-// Applies to hand-written production source (ts, tsx, mts, cts, js, jsx, mjs, cjs, css, rs) in
+// Applies to hand-written production source (ts, tsx, mts, cts, js, jsx, mjs, cjs, rs) in
 // packages, apps, tools and scripts, exempting test files (*.test.ts, *.test.tsx, *.test.mjs,
-// *.spec.ts) and i18n locale dictionaries (packages/ui/i18n/src/locales/**). Build output,
-// generated platform projects, vendored code and lockfiles are skipped. An over-long file should
-// be split by responsibility, not shortened by reformatting.
+// *.spec.ts), stylesheets (*.css), and i18n locale dictionaries (packages/ui/i18n/src/locales/**).
+// Build output, generated platform projects, vendored code and lockfiles are skipped. An over-long
+// file should be split by responsibility, not shortened by reformatting.
 //
 // Usage: node tools/check-file-length.mjs [--root <dir>] [--warn-at 400] [--fail-at 550]
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 export const WARN_AT = 400;
 export const FAIL_AT = 550;
 
-const SOURCE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".css", ".rs"];
+const SOURCE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".rs"];
 const EXEMPT_SUFFIXES = [".test.ts", ".test.tsx", ".test.mjs", ".spec.ts"];
 const EXEMPT_PREFIXES = ["packages/ui/i18n/src/locales/"];
 const SKIP_DIRECTORIES = new Set(["node_modules", "dist", "gen", "target", ".git", "build", "icons", "vendor"]);

@@ -17,7 +17,7 @@ export function FeishuAttemptCard({ id, onRetry }: { id: string; onRetry?: () =>
 			? attempt.link.url
 			: null;
 	return (
-		<section className="flex flex-col gap-[var(--spacing-2)] rounded-[var(--radius-md)] border border-[var(--color-border)] p-[var(--spacing-3)]">
+		<section className="flex flex-col gap-[var(--spacing-2)] rounded-[var(--radius-control)] border border-[var(--color-border)] p-[var(--spacing-3)]">
 			{onRetry ? null : <strong>{t(wechat ? "channels.wechat" : "channels.feishu")}</strong>}
 			<p role="status">
 				{t(

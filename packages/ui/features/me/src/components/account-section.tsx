@@ -95,7 +95,7 @@ export function AccountSection({
 							type="button"
 							onClick={onOpenDevices}
 							aria-label={t("me.devices.open")}
-							className="flex min-h-[var(--control-sm)] items-center gap-[var(--spacing-1)] rounded-[var(--radius-sm)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+							className="flex min-h-[var(--control-sm)] items-center gap-[var(--spacing-1)] rounded-[var(--radius-control-sm)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
 						>
 							{t("me.account.sessions")}
 							<ChevronRight size={14} aria-hidden />
@@ -119,7 +119,7 @@ export function AccountSection({
 						{webSessions.length > 0 ? (
 							<li>
 								<details className="group">
-									<summary className="flex min-h-[var(--row-height)] cursor-pointer list-none items-center gap-[var(--spacing-3)] rounded-[var(--radius-sm)] px-[var(--spacing-4)] py-[var(--spacing-2)] text-body text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)] [&::-webkit-details-marker]:hidden">
+									<summary className="flex min-h-[var(--row-height)] cursor-pointer list-none items-center gap-[var(--spacing-3)] rounded-[var(--radius-control-sm)] px-[var(--spacing-4)] py-[var(--spacing-2)] text-body text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)] [&::-webkit-details-marker]:hidden">
 										<Globe
 											size={18}
 											strokeWidth={1.7}

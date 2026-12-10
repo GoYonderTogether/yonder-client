@@ -197,7 +197,7 @@ function FileBody({
 				<div
 					role="alertdialog"
 					aria-label={t("memory.deleteFile")}
-					className="flex flex-col gap-[var(--spacing-3)] rounded-[var(--radius-lg)] bg-[var(--color-danger-subtle)] p-[var(--spacing-4)]"
+					className="flex flex-col gap-[var(--spacing-3)] rounded-[var(--radius-card)] bg-[var(--color-danger-subtle)] p-[var(--spacing-4)]"
 				>
 					<p className="text-body text-[var(--color-text-primary)]">{t("memory.deleteFileQuestion")}</p>
 					<div className="flex justify-end gap-[var(--spacing-2)]">

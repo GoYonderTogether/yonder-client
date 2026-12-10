@@ -35,7 +35,7 @@ export function MemberHeader({ card, onOpenOwner }: MemberHeaderProps) {
 						<button
 							type="button"
 							onClick={() => onOpenOwner(owner.handle)}
-							className="-mx-[var(--spacing-2)] rounded-[var(--radius-sm)] px-[var(--spacing-2)] py-[var(--spacing-1)] text-caption text-[var(--color-accent-text)] hover:underline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+							className="-mx-[var(--spacing-2)] rounded-[var(--radius-control-sm)] px-[var(--spacing-2)] py-[var(--spacing-1)] text-caption text-[var(--color-accent-text)] hover:underline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
 						>
 							{t("members.botOf", { name: owner.displayName })}
 						</button>

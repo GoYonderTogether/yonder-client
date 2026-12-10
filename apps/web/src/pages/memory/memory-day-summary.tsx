@@ -41,7 +41,7 @@ function SummaryBody({ path }: { path: string }) {
 	if (file.error) return <MemoryError error={file.error} retry={() => void file.refetch()} />;
 	if (file.isPending) return <MemoryLoading />;
 	return (
-		<div className="rounded-[var(--radius-lg)] bg-[var(--color-bg-subtle)] p-[var(--spacing-4)]">
+		<div className="rounded-[var(--radius-card)] bg-[var(--color-bg-subtle)] p-[var(--spacing-4)]">
 			<MemoryMarkdown file={file.data} onOpen={openFile} />
 		</div>
 	);

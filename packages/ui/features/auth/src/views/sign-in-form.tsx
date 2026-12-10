@@ -239,7 +239,7 @@ export function SignInForm({
 				{failure && !failure.field ? (
 					<p
 						role="alert"
-						className="rounded-[var(--radius-sm)] bg-[var(--color-bg-subtle)] px-[var(--spacing-3)] py-[var(--spacing-2)] text-caption text-[var(--color-danger)]"
+						className="rounded-[var(--radius-control-sm)] bg-[var(--color-bg-subtle)] px-[var(--spacing-3)] py-[var(--spacing-2)] text-caption text-[var(--color-danger)]"
 					>
 						{failure.text}
 					</p>

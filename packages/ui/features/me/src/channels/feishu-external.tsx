@@ -104,7 +104,7 @@ function ExternalTranscript({ id }: { id: string }) {
 				.map((item) => (
 					<article
 						key={item.id}
-						className="min-w-0 rounded-[var(--radius-md)] border border-[var(--color-border)] p-[var(--spacing-3)]"
+						className="min-w-0 rounded-[var(--radius-control)] border border-[var(--color-border)] p-[var(--spacing-3)]"
 					>
 						<strong>
 							{item.name ?? t(item.sender === "bot" ? "channels.botSpeaker" : "channels.externalSpeaker")}
