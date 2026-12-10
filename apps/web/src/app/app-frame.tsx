@@ -1,6 +1,6 @@
 import { aiUnread } from "@yonder/chat-model";
 import { Avatar, Logo } from "@yonder/ui-components";
-import { useBot, useContacts, useConversations, useData, usePerson, useSkills } from "@yonder/ui-data";
+import { useBot, useContacts, useConversations, useData, usePerson, useSkills, useUnreadItems } from "@yonder/ui-data";
 import type { LayoutMode } from "@yonder/ui-shell";
 import { AppShell, BOT_VISITS, locate, MAIN_CONVERSATION, SidePanelProvider, tabPath } from "@yonder/ui-shell";
 import type { ReactNode } from "react";
@@ -14,7 +14,6 @@ import {
 	useRecordingInFrame,
 } from "../features/meetings/meeting-recording-host.tsx";
 import { eligibleMeetingTarget, openMeetingSource } from "../features/meetings/meeting-recording-surface.tsx";
-import { useForeground } from "../lib/foreground.ts";
 import { useLocalFilesAdapter } from "../lib/local-files.ts";
 import { isDesktopExperience, isMacDesktopShell } from "../lib/platform.ts";
 import { primaryConversation, selectedConversation } from "../pages/conversation-presentation.tsx";
@@ -29,7 +28,7 @@ import { AskMainBotProvider } from "./ask-main-bot.tsx";
 import { ChunkBoundary } from "./chunk-boundary.tsx";
 import { mentionInDraft } from "./completion/mention-in-draft.ts";
 import { ComposerQuoteContext } from "./composer-quote.tsx";
-import { AI_PATH } from "./conversation-path.ts";
+import { AI_PATH, conversationPath } from "./conversation-path.ts";
 import { FileDropZone } from "./file-drop-zone.tsx";
 import { chatDockFor, frameTabLabels } from "./frame-chrome.tsx";
 import { type ComposerKind, FrameComposer } from "./frame-composer.tsx";
@@ -94,7 +93,7 @@ export function AppFrame() {
 	const tab = base?.tab ?? "ai";
 	const [openedDetail = null, subSelection = null] = base?.detail ?? [];
 	const { items, classify, ctx: groupsContext, unread: unreadMarks } = useConversationGroups();
-	const foreground = useForeground();
+	const { data: unreadItems } = useUnreadItems();
 	const visitsRoute = tab === "ai" && openedDetail === BOT_VISITS;
 	const visitFolder = visitsRoute && !subSelection;
 	const selection = visitsRoute ? (subSelection ?? BOT_VISITS) : openedDetail;
@@ -318,20 +317,25 @@ export function AppFrame() {
 	const workViewsContext = { ownerId: person?.id, conversationId: meOpen ? undefined : chat.target?.id };
 	const openConversationId =
 		chatTab && !visitFolder && !meOpen && !sideCover && !preset.drawerOpen ? conversation?.id : undefined;
-	const visibleConversationId = foreground ? openConversationId : undefined;
+	const activeItemId = !meOpen && !sideCover ? taskSelection : null;
+	const watchedConversationId =
+		openConversationId ?? (activeItemId ? chat.itemSession.data?.conversation.id : undefined);
 	const unread = useMemo(() => {
 		const label = (mark: { count: number }) =>
 			mark.count ? t("messages.unread", { count: mark.count }) : t("messages.unreadMuted");
-		const ai = visibleConversationId
+		const ai = openConversationId
 			? aiUnread(
-					items?.filter(({ id }) => id !== visibleConversationId),
+					items?.filter(({ id }) => id !== openConversationId),
 					groupsContext,
 				)
 			: unreadMarks.ai;
+		let tasks = 0;
+		for (const [id, count] of unreadItems ?? []) if (id !== activeItemId) tasks += count;
 		return {
 			...(ai.count || ai.dot ? { ai: { ...ai, label: label(ai) } } : {}),
+			...(tasks ? { tasks: { count: tasks, label: label({ count: tasks }) } } : {}),
 		};
-	}, [groupsContext, items, unreadMarks, visibleConversationId, t]);
+	}, [activeItemId, groupsContext, items, unreadItems, unreadMarks, openConversationId, t]);
 	return (
 		<ComposerQuoteContext value={chat.quote}>
 			<AskMainBotProvider value={preset.ask}>
@@ -365,7 +369,8 @@ export function AppFrame() {
 								content: (close) => (
 									<PhoneSidebarContent
 										close={close}
-										activeConversationId={visibleConversationId}
+										activeConversationId={openConversationId}
+										activeItemId={activeItemId}
 										go={tabs.go}
 										onOpenMe={() => navigation.open("/me")}
 										avatar={<Avatar name={person?.displayName ?? "?"} src={person?.avatarUrl} size={32} />}
@@ -429,13 +434,20 @@ export function AppFrame() {
 						{recordingSurface.endConfirm}
 						{discardDialog}
 						<DetailDiscardDialog layers={layers} mode={layoutMode ?? "mobile"} desktop={desktop} />
-						<FrameEffects conversationId={openConversationId ?? null} />
+						<FrameEffects conversationId={watchedConversationId ?? null} />
 						<MessageNotifications
 							key={person?.id}
 							personId={person?.id}
-							conversationId={openConversationId ?? null}
+							conversationId={watchedConversationId ?? null}
 							isChatConversation={(id) => items?.some((item) => item.id === id) ?? false}
-							onOpen={(id, itemId) => tabs.go(notificationDestination(id, itemId, primary?.id))}
+							onOpen={(id, itemId) => {
+								const target = items?.find((entry) => entry.id === id);
+								tabs.go(
+									!itemId && target
+										? conversationPath(target, groupsContext)
+										: notificationDestination(id, itemId, primary?.id),
+								);
+							}}
 						/>
 					</SidePanelProvider>
 				</MeetingPanelProvider>

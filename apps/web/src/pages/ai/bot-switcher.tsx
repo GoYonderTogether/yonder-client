@@ -7,7 +7,6 @@ import { ChevronDown, Inbox, Settings2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { conversationPath } from "../../app/conversation-path.ts";
 import { useConversationGroups } from "../../app/use-conversation-groups.ts";
-import { useForeground } from "../../lib/foreground.ts";
 import { UnreadBadge } from "../unread-badge.tsx";
 import "../conversation-agent-header.css";
 
@@ -32,8 +31,7 @@ export function BotSwitcher({
 }) {
 	const { t } = useTranslation();
 	const person = usePerson();
-	const foreground = useForeground();
-	const activeId = readActive && foreground && !visitsOpen ? current?.id : undefined;
+	const activeId = readActive && !visitsOpen ? current?.id : undefined;
 	const { ctx, main, own } = useConversationGroups();
 	const peerOf = (conversation: Conversation) => conversationPeer(conversation, person?.id);
 	const shown = peerOf(current && !visitsOpen ? current : (main ?? current ?? own[0] ?? ({ members: [] } as never)));

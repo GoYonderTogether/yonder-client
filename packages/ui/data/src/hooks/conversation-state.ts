@@ -68,6 +68,7 @@ export function useMarkConversationRead(
 	conversationId: string | null,
 	messageId: string | undefined,
 	canReadAutomatically: () => boolean,
+	itemSession = false,
 ) {
 	const api = useApi();
 	const client = useQueryClient();
@@ -84,12 +85,13 @@ export function useMarkConversationRead(
 		void api
 			.markConversationRead(conversationId, messageId)
 			.then(() => {
-				if (isCurrentAccount()) void client.invalidateQueries({ queryKey: keys.conversations.list() });
+				if (!isCurrentAccount()) return;
+				void client.invalidateQueries({ queryKey: itemSession ? keys.items.unread() : keys.conversations.list() });
 			})
 			.catch(() => {
 				if (latestRead.current === request) latestRead.current = undefined;
 			});
-	}, [api, client, conversationId, messageId, personId]);
+	}, [api, client, conversationId, itemSession, messageId, personId]);
 	useEffect(() => {
 		if (messageId && canReadAutomatically()) markRead();
 	}, [canReadAutomatically, markRead, messageId]);

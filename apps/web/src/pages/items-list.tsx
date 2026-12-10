@@ -1,6 +1,6 @@
 import type { Member } from "@yonder/protocol";
 import { Button, EmptyState, ListGroup, ListValue, type RowAction, TaskGlyph } from "@yonder/ui-components";
-import { ApiError, useArchivedItems, useContacts, useItemListAction, useItems } from "@yonder/ui-data";
+import { ApiError, useArchivedItems, useContacts, useItemListAction, useItems, useUnreadItems } from "@yonder/ui-data";
 import { Archive, ChevronDown, ChevronRight, Pencil, Trash2 } from "lucide-react";
 import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -32,6 +32,7 @@ export function ItemsList({
 	const [dialog, setDialog] = useState<(ItemTarget & { action: "rename" | "delete" }) | null>(null);
 	const edit = useItemListAction();
 	const query = useItems();
+	const { data: unreadItems } = useUnreadItems();
 	const contacts = useContacts();
 	const [showEarlier, setShowEarlier] = useState(false);
 	const [showArchived, setShowArchived] = useState(false);
@@ -152,6 +153,7 @@ export function ItemsList({
 								key={item.id}
 								item={item}
 								selected={item.id === selectedItemId}
+								unreadCount={item.id === selectedItemId ? 0 : unreadItems?.get(item.id)}
 								botName={names.get(item.botMemberId) ?? null}
 								actions={rowActions({ id: item.id, title: item.title, upcoming: false })}
 								onOpen={() => onOpen(item.id)}
@@ -210,6 +212,7 @@ export function ItemsList({
 								key={item.id}
 								item={item}
 								selected={item.id === selectedItemId}
+								unreadCount={item.id === selectedItemId ? 0 : unreadItems?.get(item.id)}
 								botName={names.get(item.botMemberId) ?? null}
 								actions={rowActions({ id: item.id, title: item.title, upcoming: false })}
 								onOpen={() => onOpen(item.id)}

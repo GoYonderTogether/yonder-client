@@ -99,6 +99,7 @@ export const keys = {
 	socialLibrary: () => ["memory", "social-library"] as const,
 	socialPersona: (botId: string) => ["social-persona", botId] as const,
 	items: {
+		unread: () => ["items", "unread"] as const,
 		all: () => ["items"] as const,
 		/** One account's list; `botId` narrows it to one Bot. */
 		lists: () => ["items", "list"] as const,

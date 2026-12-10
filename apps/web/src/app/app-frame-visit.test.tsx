@@ -54,6 +54,7 @@ vi.mock("@yonder/ui-data", () => {
 		},
 		usePerson: () => ({ id: "host", displayName: "Host" }),
 		useBot: () => ({ id: "ownbot", displayName: "My BOT" }),
+		useUnreadItems: () => ({}),
 		useConversations: () => ({ data: { items: state.items } }),
 		useMessages: () => ({ data: { pages: [] } }),
 		useMe: () => ({ data: { hasPassword: true } }),

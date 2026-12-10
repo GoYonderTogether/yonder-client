@@ -42,9 +42,8 @@ export type ClientEvent =
 	/**
 	 * Where this device is: whether its window is in front of the person, and which conversation it
 	 * shows. A socket that never reports is treated as background, and the server forgets every report
-	 * when it restarts. The server decides from the reports of all the account's sockets:
-	 * - any web or desktop socket in front: no device is notified (no push, no `notification.created`);
-	 * - otherwise a phone is skipped for its own push only while it is in front on that conversation.
+	 * when it restarts. A foreground report can suppress push on that installation while it shows
+	 * the matching conversation. Realtime clients decide locally whether to display a system alert.
 	 * Send one when the window gains or loses focus and when the open conversation changes.
 	 */
 	| { type: "presence"; foreground: boolean; conversationId?: string }

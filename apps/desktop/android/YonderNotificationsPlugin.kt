@@ -71,9 +71,12 @@ class YonderNotificationsPlugin(private val host: Activity) : Plugin(host) {
   private fun readTap(intent: Intent?) {
     if (intent == null) return
     val values = targetKeys.map { intent.getStringExtra(it)?.takeIf(String::isNotBlank) ?: return }
+    val itemId = intent.getStringExtra("itemId")?.takeIf(String::isNotBlank)
     targetKeys.forEach { intent.removeExtra(it) }
+    intent.removeExtra("itemId")
     pendingOpen = JSObject().apply {
       targetKeys.zip(values).forEach { (key, value) -> put(key, value) }
+      if (itemId != null) put("itemId", itemId)
     }
     trigger("open", JSObject())
   }

@@ -38,6 +38,7 @@ vi.mock("@yonder/ui-data", async (importOriginal) => ({
 			refetch: async () => {},
 		};
 	},
+	useUnreadItems: () => ({}),
 	useItemPendingReply: () => undefined,
 	useItem: () => ({ data: undefined }),
 	useItemActions: () => ({ cancel: { isPending: false, mutate: vi.fn() } }),

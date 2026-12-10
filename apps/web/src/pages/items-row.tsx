@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppNotice } from "../app/app-notice.tsx";
 import { itemFailure, itemTrailingKey } from "./items-format.ts";
+import { UnreadBadge } from "./unread-badge.tsx";
 
 /** The state word, coloured by what it means: a wait is the accent, a pause is quiet. */
 function stateClass(item: ItemSummary): string {
@@ -22,12 +23,14 @@ function stateClass(item: ItemSummary): string {
 export function ItemRow({
 	item,
 	selected,
+	unreadCount,
 	botName,
 	onOpen,
 	actions,
 }: {
 	item: ItemSummary;
 	selected: boolean;
+	unreadCount?: number | undefined;
 	botName: string | null;
 	onOpen: () => void;
 	actions: readonly RowAction[];
@@ -75,6 +78,7 @@ export function ItemRow({
 			selected={selected}
 			onClick={onOpen}
 			title={item.title}
+			trailing={<UnreadBadge count={unreadCount} />}
 			subtitle={
 				meta || status || failure ? (
 					<span className="flex flex-col text-[var(--color-text-tertiary)]">

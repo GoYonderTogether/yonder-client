@@ -20,6 +20,7 @@ vi.mock("@yonder/ui-data", async (importOriginal) => ({
 		isError: state.loadError,
 		refetch: async () => {},
 	}),
+	useUnreadItems: () => ({}),
 	useItems: () => ({ data: { pages: [] }, isLoading: false, isError: false }),
 	useArchivedItems: () => ({ data: undefined, isLoading: false, isError: false, isSuccess: false }),
 	useItemListAction: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), reset: vi.fn(), isPending: false }),

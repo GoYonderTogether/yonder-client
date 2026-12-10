@@ -67,11 +67,12 @@ self.addEventListener("push", (event) => {
 	const title = typeof payload.title === "string" && payload.title ? payload.title : "Yonder";
 	const body = typeof payload.body === "string" ? payload.body : "";
 	const conversationId = typeof payload.conversationId === "string" ? payload.conversationId : "";
+	const itemId = typeof payload.itemId === "string" ? payload.itemId : undefined;
 	event.waitUntil(
 		self.registration.showNotification(title, {
 			body,
 			tag: typeof payload.notificationId === "string" ? payload.notificationId : undefined,
-			data: { conversationId },
+			data: { conversationId, itemId },
 			// The app draws its own icon set; the system shows the same mark it shows in the task bar.
 			icon: "/icon-192.png",
 			badge: "/icon-192.png",
@@ -82,7 +83,12 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
 	event.notification.close();
 	const conversationId = event.notification.data?.conversationId;
-	const path = conversationId ? `/messages/${encodeURIComponent(conversationId)}` : "/messages";
+	const itemId = event.notification.data?.itemId;
+	const path = itemId
+		? `/tasks/${encodeURIComponent(itemId)}`
+		: conversationId
+			? `/messages/${encodeURIComponent(conversationId)}`
+			: "/messages";
 	event.waitUntil(
 		(async () => {
 			const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
@@ -90,7 +96,7 @@ self.addEventListener("notificationclick", (event) => {
 				// A window already showing Yonder is focused and told where to go.
 				if (new URL(client.url).origin === self.location.origin) {
 					await client.focus();
-					client.postMessage({ type: "notification.open", conversationId });
+					client.postMessage({ type: "notification.open", conversationId, itemId });
 					return;
 				}
 			}

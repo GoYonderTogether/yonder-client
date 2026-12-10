@@ -174,6 +174,7 @@ export function ConversationPage({
 			support: { agentCards: true, recordingNotes: Boolean(openItem), taskSessions: Boolean(openItem) },
 		}),
 		canRead,
+		Boolean(item),
 	);
 	// The 「我」 sections are a detail layer over the tab: leaving them returns to this chat, so the
 	// tab's location travels with the push, as the frame does for its own 「我」 entries.

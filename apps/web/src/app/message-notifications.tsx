@@ -96,7 +96,11 @@ export function MessageNotifications({
 						return registration?.showNotification(title, {
 							...options,
 							icon: "/icon-192.png",
-							data: { conversationId: target.conversationId, socketRecipient: personId },
+							data: {
+								conversationId: target.conversationId,
+								socketRecipient: personId,
+								...(target.itemId ? { itemId: target.itemId } : {}),
+							},
 						});
 					})
 					.catch(() => {});
@@ -142,9 +146,10 @@ export function MessageNotifications({
 			const { id, conversationId, status } = event.subtask;
 			if (taskNotificationOutcome(status)) report(id, conversationId, status, status);
 		} else if (event.type === "run.updated") {
-			const { id, conversationId, status, userMessageId } = event.run;
+			const { id, conversationId, status, userMessageId, messageId } = event.run;
 			if (
 				!userMessageId ||
+				(status === "completed" && Boolean(messageId)) ||
 				!taskNotificationOutcome(status) ||
 				isChatConversation?.(conversationId) ||
 				!remember(seen.current, `run:${id}:${status}`) ||
@@ -208,7 +213,7 @@ export function MessageNotifications({
 	// A tap on a Web Push notification, forwarded by the service worker.
 	useEffect(() => {
 		if (!personId || isTauri()) return;
-		return listenWebPushOpen((id: string) => openFromSystem(id));
+		return listenWebPushOpen((id, itemId) => openFromSystem(id, itemId));
 	}, [personId]);
 
 	return null;

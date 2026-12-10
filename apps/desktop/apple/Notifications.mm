@@ -55,6 +55,8 @@ extern "C" void yonder_ios_open_notification_settings(void *context, void (*call
             target[key] = part;
         }
         if (target.count == keys.count) {
+            id itemId = info[@"itemId"];
+            if ([itemId isKindOfClass:NSString.class]) target[@"itemId"] = itemId;
             NSData *json = [NSJSONSerialization dataWithJSONObject:target options:0 error:nullptr];
             NSString *serialized = [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding];
             if (serialized.UTF8String) yonder_ios_notification_open(serialized.UTF8String);

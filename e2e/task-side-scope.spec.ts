@@ -46,7 +46,7 @@ async function setup(page: Page) {
 			},
 		});
 	});
-	await isolateChat(page);
+	const api = await isolateChat(page);
 	await page.route("**/v1/contacts", (route) => route.fulfill({ json: { items: [secondaryBot] } }));
 	await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items: [conversation, secondary] } }));
 	await page.route(`**/v1/conversations/${secondary.id}/messages**`, (route) =>
@@ -82,6 +82,7 @@ async function setup(page: Page) {
 			},
 		}),
 	);
+	return api;
 }
 
 test.use({ viewport: { width: 1384, height: 900 }, reducedMotion: "reduce" });
@@ -154,4 +155,32 @@ test("previously saved chat panels are ignored on task routes even after reload"
 	await expect(page.getByRole("heading", { name: task.title })).toBeVisible();
 	await expect(page.getByRole("region", { name: "Bot 状态", exact: true })).toHaveCount(0);
 	await expect(page.locator("[data-detail-dock]")).toHaveCSS("width", "0px");
+});
+
+test("a task reply marks the Tasks tab and its row until the task is opened", async ({ page }) => {
+	const api = await setup(page);
+	let unreadCount = 0;
+	await page.route("**/v1/items/unread", (route) =>
+		route.fulfill({ json: { items: unreadCount ? [{ itemId: task.id, unreadCount }] : [] } }),
+	);
+	let reads = 0;
+	await page.route(`**/v1/conversations/${task.id}/read`, (route) => {
+		reads += 1;
+		return route.fulfill({ json: { ok: true } });
+	});
+	await page.goto("/ai");
+	await expect.poll(api.connected).toBe(true);
+	const tab = page.locator("nav").getByRole("button", { name: "任务", exact: true });
+	await expect(tab).not.toHaveAttribute("aria-describedby");
+	unreadCount = 2;
+	api.reloadConversation();
+	await expect(tab.getByRole("img", { name: /2.*未读/ })).toBeVisible();
+	await tab.click();
+	const row = page.getByRole("button", { name: new RegExp(task.title) });
+	await expect(row.getByRole("img", { name: /2.*未读/ })).toBeVisible();
+	await row.click();
+	await expect(row.getByRole("img", { name: /未读/ })).toHaveCount(0);
+	await expect(tab).not.toHaveAttribute("aria-describedby");
+	await expect(page.getByText("任务详情中的独立会话。")).toBeVisible();
+	await expect.poll(() => reads).toBe(1);
 });

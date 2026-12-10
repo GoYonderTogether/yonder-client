@@ -39,6 +39,15 @@ export function useItems(botId?: string | null, archived = false, enabled = true
 	});
 }
 
+export function useUnreadItems() {
+	const api = useApi();
+	return useQuery({
+		queryKey: keys.items.unread(),
+		queryFn: ({ signal }) => api.unreadItems(signal),
+		select: (result) => new Map(result.items.map(({ itemId, unreadCount }) => [itemId, unreadCount])),
+	});
+}
+
 /** The archived task sessions, newest first. Nothing is requested until `enabled`, so a folded section costs no call. */
 export function useArchivedItems(enabled: boolean) {
 	const api = useApi();

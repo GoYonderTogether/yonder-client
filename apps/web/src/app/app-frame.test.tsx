@@ -52,6 +52,7 @@ vi.mock("@yonder/ui-data", () => {
 		},
 		usePerson: () => ({ id: "person", displayName: "Person" }),
 		useBot: () => ({ id: "bot", displayName: "Bot" }),
+		useUnreadItems: () => ({}),
 		useConversations: () => ({
 			data: { items: [{ id: "conversation", isPrimary: true, title: "Chat", members: [] }] },
 		}),

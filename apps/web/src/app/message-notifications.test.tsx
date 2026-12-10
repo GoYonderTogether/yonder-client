@@ -126,6 +126,56 @@ test("a read conversation has its desktop notification taken down", async () => 
 	expect(desktop.dismiss).toHaveBeenCalledWith("cnv_read");
 });
 
+test("a completed Task chat reply uses the normal notification and opens the item's route", async () => {
+	desktop.mac = true;
+	desktop.foreground = false;
+	const onOpen = vi.fn();
+	render(<MessageNotifications personId="mem_owner" conversationId={null} onOpen={onOpen} />);
+	const at = "2026-12-01T00:00:00Z";
+	await act(async () => {
+		desktop.listener?.({
+			type: "run.updated",
+			at,
+			eventId: "run",
+			run: {
+				id: "run_task",
+				conversationId: "cnv_task_chat",
+				messageId: "msg_out",
+				userMessageId: "msg_in",
+				status: "completed",
+			},
+		});
+		desktop.listener?.({
+			type: "notification.created",
+			at,
+			eventId: "notification",
+			notification: {
+				id: "notification",
+				kind: "bot_reply",
+				conversationId: "cnv_task_chat",
+				itemId: "run_task",
+				messageId: "msg_out",
+				senderName: "Bot",
+				senderKind: "bot",
+				body: "Task reply",
+			},
+		});
+	});
+	expect(desktop.item).not.toHaveBeenCalled();
+	expect(desktop.show).toHaveBeenCalledExactlyOnceWith(
+		expect.objectContaining({ itemId: "run_task", conversationId: "cnv_task_chat", sound: true }),
+	);
+	await act(async () =>
+		desktop.open?.({
+			notificationId: "notification",
+			conversationId: "cnv_task_chat",
+			itemId: "run_task",
+			messageId: "msg_out",
+		}),
+	);
+	expect(onOpen).toHaveBeenCalledExactlyOnceWith("cnv_task_chat", "run_task");
+});
+
 test("macOS alerts for live settled tasks once and taps go to the corresponding Task page", async () => {
 	desktop.mac = true;
 	desktop.foreground = false;
@@ -157,7 +207,7 @@ test("macOS alerts for live settled tasks once and taps go to the corresponding 
 		run: {
 			id: "run_task",
 			conversationId: "cnv_task",
-			messageId: "msg_out",
+			messageId: "",
 			userMessageId: "msg_in",
 			status: "completed",
 		},

@@ -78,6 +78,7 @@ export {
 	useItemSession,
 	useItems,
 	useRenameItemSession,
+	useUnreadItems,
 } from "./hooks/items.ts";
 export { meetingAccessLost, useMeeting, useMeetingActions, useMeetings } from "./hooks/meetings.ts";
 export { useMemberProfile, usePublicMemberProfile } from "./hooks/members.ts";

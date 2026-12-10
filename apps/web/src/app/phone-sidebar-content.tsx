@@ -1,6 +1,6 @@
 import { conversationPeer } from "@yonder/chat-model";
 import { Avatar, ListGroup, ListRow } from "@yonder/ui-components";
-import { useItems, usePerson } from "@yonder/ui-data";
+import { useItems, usePerson, useUnreadItems } from "@yonder/ui-data";
 import { PhoneSidebarFooter } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { CalendarClock, Clock3, ListChecks, LoaderCircle } from "lucide-react";
@@ -20,6 +20,7 @@ const IN_PROGRESS_LIMIT = 5;
 export function PhoneSidebarContent({
 	close,
 	activeConversationId,
+	activeItemId,
 	go,
 	onOpenMe,
 	avatar,
@@ -27,6 +28,7 @@ export function PhoneSidebarContent({
 }: {
 	close: () => void;
 	activeConversationId?: string | undefined;
+	activeItemId?: string | null;
 	go: (path: string) => void;
 	onOpenMe: () => void;
 	avatar: ReactNode;
@@ -36,6 +38,9 @@ export function PhoneSidebarContent({
 	const person = usePerson();
 	const { ctx, own } = useConversationGroups();
 	const items = useItems();
+	const { data: unreadItems } = useUnreadItems();
+	let taskUnread = 0;
+	for (const [id, count] of unreadItems ?? []) if (id !== activeItemId) taskUnread += count;
 	const running = useMemo(
 		() =>
 			(items.data?.pages.flatMap((page) => page.items) ?? [])
@@ -93,6 +98,7 @@ export function PhoneSidebarContent({
 									)
 								}
 								title={item.title}
+								trailing={<UnreadBadge count={item.id === activeItemId ? 0 : unreadItems?.get(item.id)} />}
 								chevron
 								onClick={() => open(`/tasks/${encodeURIComponent(item.id)}`)}
 							/>
@@ -109,6 +115,7 @@ export function PhoneSidebarContent({
 					<ListRow
 						leading={<ListChecks size={ICON_SIZE.md} aria-hidden="true" />}
 						title={t("sidebar.allTasks")}
+						trailing={<UnreadBadge count={taskUnread} />}
 						chevron
 						onClick={() => open("/tasks")}
 					/>

@@ -36,6 +36,9 @@ export function itemEndpoints(client: ApiClient) {
 	}
 	return {
 		items,
+		unreadItems(signal?: AbortSignal): Promise<{ items: { itemId: string; unreadCount: number }[] }> {
+			return client.request("/v1/items/unread", signal ? { signal } : {});
+		},
 		async activeBotSubtasks(botId: string, signal?: AbortSignal): Promise<ItemSummary[]> {
 			const active: ItemSummary[] = [];
 			let cursor: string | undefined;
