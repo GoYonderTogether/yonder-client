@@ -105,6 +105,7 @@ export function MessageMenu({ target, onClose }: { target: MessageMenuTarget; on
 			role="menu"
 			aria-label={t("chat.messageMenu")}
 			className={`message-context-menu fixed z-[var(--z-popover)] w-max overflow-auto ${MENU_SURFACE}`}
+			onContextMenu={(event) => event.preventDefault()}
 			onKeyDown={(event) => {
 				const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
 				const active = document.activeElement;
