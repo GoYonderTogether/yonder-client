@@ -1,5 +1,5 @@
 import { cn, UnreadBadge } from "@yonder/ui-components";
-import { motion, useMotionValue, useReducedMotion, useSpring } from "motion/react";
+import { motion, useMotionValue, useReducedMotion, useSpring, useTransform, useVelocity } from "motion/react";
 import type { PointerEvent, ReactNode } from "react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { shellHaptic } from "../navigation/feedback.ts";
@@ -29,6 +29,11 @@ export interface MobileDockProps {
 
 const LENS_SPRING = { stiffness: 460, damping: 34, mass: 0.78 };
 const DRAG_THRESHOLD = 6;
+/** How far the pressed lens lifts and magnifies, and how much of the bar it hides while it does. */
+const LENS_LIFT = 1.22;
+const LENS_MASK = 0.68;
+/** The frosted pill is cut out a little inside the lens so its feathered edge hides under the glass. */
+const LENS_CUT = 0.5;
 
 /**
  * The phone's floating bottom dock: one consistent Liquid Glass composer pill above an iOS 26-style
@@ -207,13 +212,21 @@ function LiquidTabPill({
 		items.findIndex((item) => item.active),
 	);
 	const [dragging, setDragging] = useState(false);
+	const [pressed, setPressed] = useState(false);
 	const [hoverIndex, setHoverIndex] = useState<number | null>(null);
 	const [ready, setReady] = useState(false);
+	const [listWidth, setListWidth] = useState(0);
+	const lifted = dragging || pressed;
 
 	const rawX = useMotionValue(0);
 	const rawWidth = useMotionValue(0);
 	const springX = useSpring(rawX, reduced ? { stiffness: 1000, damping: 100 } : LENS_SPRING);
 	const springWidth = useSpring(rawWidth, reduced ? { stiffness: 1000, damping: 100 } : LENS_SPRING);
+	// The lens stretches along its travel and squashes across it, like a drop of glass being pushed.
+	const velocity = useVelocity(springX);
+	const stretchX = useTransform(velocity, [-2400, 0, 2400], reduced ? [1, 1, 1] : [1.16, 1, 1.16]);
+	const squashY = useTransform(velocity, [-2400, 0, 2400], reduced ? [1, 1, 1] : [0.9, 1, 0.9]);
+	const contentX = useTransform(springX, (value) => -value);
 
 	const drag = useRef<{
 		pointerId: number;
@@ -231,6 +244,7 @@ function LiquidTabPill({
 		const cellRect = cell.getBoundingClientRect();
 		if (!Number.isFinite(cellRect.width) || cellRect.width <= 0) return null;
 		const left = Number.isFinite(cellRect.left) && Number.isFinite(listRect.left) ? cellRect.left - listRect.left : 0;
+		if (Number.isFinite(listRect.width) && listRect.width > 0) setListWidth(listRect.width);
 		return { left, width: cellRect.width };
 	}, []);
 
@@ -278,6 +292,7 @@ function LiquidTabPill({
 	const onPointerDown = (event: PointerEvent<HTMLUListElement>) => {
 		if (event.button !== 0) return;
 		const idx = indexAtClientX(event.clientX);
+		if (idx === activeIndex) setPressed(true);
 		drag.current = {
 			pointerId: event.pointerId,
 			startX: event.clientX,
@@ -323,6 +338,7 @@ function LiquidTabPill({
 		if (!state || state.pointerId !== event.pointerId) return;
 		const wasMoved = state.moved;
 		const targetIndex = state.lastIndex;
+		setPressed(false);
 		drag.current = wasMoved
 			? { pointerId: -1, startX: 0, moved: false, lastIndex: targetIndex, suppressClick: true }
 			: null;
@@ -349,93 +365,152 @@ function LiquidTabPill({
 
 	const visualActive = hoverIndex ?? activeIndex;
 
-	return (
-		<nav
-			aria-label={ariaLabel}
-			data-mobile-tab-pill
-			data-dragging={dragging || undefined}
-			className="pointer-events-auto mx-auto mb-[var(--spacing-2)] w-full max-w-[var(--width-form)] rounded-[var(--radius-full)] p-[var(--spacing-1)] glass-pill"
+	const maskLeft = useTransform(
+		[springX, springWidth],
+		([x, w]: number[]) => `${(x ?? 0) + (w ?? 0) / 2 - (w ?? 0) * LENS_MASK}px`,
+	);
+	const cutLeft = useTransform(
+		[springX, springWidth],
+		([x, w]: number[]) => `${(x ?? 0) + (w ?? 0) / 2 - (w ?? 0) * LENS_CUT}px`,
+	);
+	const cutRight = useTransform(
+		[springX, springWidth],
+		([x, w]: number[]) => `${(x ?? 0) + (w ?? 0) / 2 + (w ?? 0) * LENS_CUT}px`,
+	);
+	const maskRight = useTransform(
+		[springX, springWidth],
+		([x, w]: number[]) => `${(x ?? 0) + (w ?? 0) / 2 + (w ?? 0) * LENS_MASK}px`,
+	);
+
+	const lens = ready ? (
+		<motion.span
+			aria-hidden="true"
+			data-liquid-lens
+			style={{ x: springX, width: springWidth, scaleX: stretchX, scaleY: squashY }}
+			animate={{ scale: lifted ? LENS_LIFT : 1 }}
+			transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 20, mass: 0.7 }}
+			className="pointer-events-none absolute inset-y-0 start-0 rounded-[var(--radius-full)] glass-lens"
 		>
-			<ul
-				ref={listRef}
-				onPointerDown={onPointerDown}
-				onPointerMove={onPointerMove}
-				onPointerUp={(event) => finishDrag(event, true)}
-				onPointerCancel={(event) => finishDrag(event, false)}
-				className="relative flex h-[var(--tabbar-height)] touch-pan-y items-stretch gap-[var(--spacing-1)] select-none"
+			{/* A copy of the whole bar, clipped by the lens and slid so it sits exactly over the real one;
+			    the lens' own scale is what magnifies it. */}
+			<motion.span
+				data-liquid-lens-content
+				style={{ x: contentX, width: listWidth }}
+				className="absolute inset-y-0 start-0 flex items-stretch gap-[var(--spacing-1)]"
 			>
-				{ready ? (
-					<motion.span
-						aria-hidden="true"
-						data-liquid-lens
-						style={{ x: springX, width: springWidth }}
-						animate={{
-							scale: dragging ? 1.08 : 1,
-							scaleY: dragging ? 1.1 : 1,
-						}}
-						transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 32 }}
-						className="pointer-events-none absolute inset-y-0 start-0 rounded-[var(--radius-full)] glass-lens"
-					/>
-				) : null}
-				{items.map(({ id, bot, label, displayLabel, active, icon, onSelect: selectTab }, index) => {
-					const tabUnread = unreadByTab?.[id];
-					const unread = tabUnread?.count || tabUnread?.dot ? tabUnread : undefined;
-					const highlighted = index === visualActive;
-					return (
-						<li
-							key={id}
-							ref={(node) => {
-								itemRefs.current[index] = node;
-							}}
-							className={cn("relative z-10 min-w-0 flex-1", bot && "min-w-[calc(var(--spacing-10)+var(--spacing-3))]")}
+				{items.map(({ id, bot, displayLabel, icon }, index) => (
+					<span key={id} className={cn("min-w-0 flex-1", bot && "min-w-[calc(var(--spacing-10)+var(--spacing-3))]")}>
+						<span
+							className={cn(
+								"flex size-full flex-col items-center justify-center gap-[var(--spacing-hair)]",
+								"text-[length:var(--text-tab)] font-medium leading-[var(--text-tab--line-height)]",
+								index === visualActive ? "text-[var(--color-text-primary)]" : "text-[var(--color-text-tertiary)]",
+							)}
 						>
-							<button
-								type="button"
-								data-pressable
-								onClick={() => {
-									if (drag.current?.suppressClick) {
-										drag.current = null;
-										return;
-									}
-									if (!active) shellHaptic("selection");
-									selectTab();
+							<span data-lens-icon className="relative inline-flex items-center justify-center">
+								{icon}
+							</span>
+							<span className="max-w-full truncate px-[var(--spacing-1)]">{displayLabel}</span>
+						</span>
+					</span>
+				))}
+			</motion.span>
+		</motion.span>
+	) : null;
+
+	return (
+		<motion.nav
+			aria-label={ariaLabel}
+			style={
+				{ "--lens-l": maskLeft, "--lens-r": maskRight, "--cut-l": cutLeft, "--cut-r": cutRight } as Record<
+					string,
+					unknown
+				>
+			}
+			data-mobile-tab-pill
+			data-dragging={lifted || undefined}
+			className="pointer-events-auto relative mx-auto mb-[var(--spacing-2)] w-full max-w-[var(--width-form)] rounded-[var(--radius-full)] p-[var(--spacing-1)]"
+		>
+			{/* The glass is a sibling, not an ancestor, of the lens: a nested backdrop-filter would only see
+			    the pill's own pixels instead of the page behind it. */}
+			<span
+				aria-hidden="true"
+				className="glass-pill pointer-events-none absolute inset-0 rounded-[var(--radius-full)]"
+			/>
+			<div className="relative">
+				<ul
+					ref={listRef}
+					data-tab-list
+					onPointerDown={onPointerDown}
+					onPointerMove={onPointerMove}
+					onPointerUp={(event) => finishDrag(event, true)}
+					onPointerCancel={(event) => finishDrag(event, false)}
+					className="relative z-10 flex h-[var(--tabbar-height)] touch-pan-y items-stretch gap-[var(--spacing-1)] select-none"
+				>
+					{items.map(({ id, bot, label, displayLabel, active, icon, onSelect: selectTab }, index) => {
+						const tabUnread = unreadByTab?.[id];
+						const unread = tabUnread?.count || tabUnread?.dot ? tabUnread : undefined;
+						const highlighted = index === visualActive;
+						return (
+							<li
+								key={id}
+								ref={(node) => {
+									itemRefs.current[index] = node;
 								}}
-								aria-label={label}
-								data-bot-tab={bot || undefined}
-								aria-describedby={unread ? `${badgeBase}-${id}` : undefined}
-								aria-current={active ? "page" : undefined}
 								className={cn(
-									"flex size-full touch-manipulation select-none flex-col items-center justify-center gap-[var(--spacing-hair)] rounded-[var(--radius-full)]",
-									"text-[length:var(--text-tab)] font-medium leading-[var(--text-tab--line-height)] transition-colors duration-[var(--duration-fast)]",
-									"focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]",
-									highlighted ? "text-[var(--color-text-primary)]" : "text-[var(--color-text-tertiary)]",
+									"relative z-10 min-w-0 flex-1",
+									bot && "min-w-[calc(var(--spacing-10)+var(--spacing-3))]",
 								)}
 							>
-								{/* A tab glyph turns from grey to its own colour; the Bot's avatar keeps its own colours,
+								<button
+									type="button"
+									data-pressable
+									onClick={() => {
+										if (drag.current?.suppressClick) {
+											drag.current = null;
+											return;
+										}
+										if (!active) shellHaptic("selection");
+										selectTab();
+									}}
+									aria-label={label}
+									data-bot-tab={bot || undefined}
+									aria-describedby={unread ? `${badgeBase}-${id}` : undefined}
+									aria-current={active ? "page" : undefined}
+									className={cn(
+										"flex size-full touch-manipulation select-none flex-col items-center justify-center gap-[var(--spacing-hair)] rounded-[var(--radius-full)]",
+										"text-[length:var(--text-tab)] font-medium leading-[var(--text-tab--line-height)] transition-colors duration-[var(--duration-fast)]",
+										"focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]",
+										highlighted ? "text-[var(--color-text-primary)]" : "text-[var(--color-text-tertiary)]",
+									)}
+								>
+									{/* A tab glyph turns from grey to its own colour; the Bot's avatar keeps its own colours,
 								    so it greys out when away and gains a ring when current (shell-chrome.css). */}
-								<span data-press-target className="relative inline-flex items-center justify-center">
-									{icon}
-									{unread ? (
-										<>
-											<span id={`${badgeBase}-${id}`} className="sr-only">
-												{unread.label}
-											</span>
-											<UnreadBadge
-												count={unread.count || 1}
-												label={unread.label}
-												dot={!unread.count}
-												className="absolute -end-[var(--spacing-2)] -top-[var(--spacing-1)]"
-											/>
-										</>
-									) : null}
-								</span>
-								<span className="max-w-full truncate px-[var(--spacing-1)]">{displayLabel}</span>
-							</button>
-						</li>
-					);
-				})}
-			</ul>
-		</nav>
+									<span data-press-target className="relative inline-flex items-center justify-center">
+										{icon}
+										{unread ? (
+											<>
+												<span id={`${badgeBase}-${id}`} className="sr-only">
+													{unread.label}
+												</span>
+												<UnreadBadge
+													count={unread.count || 1}
+													label={unread.label}
+													dot={!unread.count}
+													className="absolute -end-[var(--spacing-2)] -top-[var(--spacing-1)]"
+												/>
+											</>
+										) : null}
+									</span>
+									<span className="max-w-full truncate px-[var(--spacing-1)]">{displayLabel}</span>
+								</button>
+							</li>
+						);
+					})}
+				</ul>
+				{lens}
+			</div>
+		</motion.nav>
 	);
 }
 

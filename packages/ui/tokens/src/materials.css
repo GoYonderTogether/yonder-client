@@ -123,6 +123,12 @@ html[data-platform="android"][data-theme="dark"] {
 		var(--glass-shadow-pill);
 }
 
+/* Android & Chrome Chromium engines: enable subtle GPU SVG optical refraction on the floating pill. */
+html[data-engine="chromium"] .glass-pill {
+	-webkit-backdrop-filter: url(#yonder-glass-refract) blur(var(--glass-blur-md)) saturate(var(--glass-saturate));
+	backdrop-filter: url(#yonder-glass-refract) blur(var(--glass-blur-md)) saturate(var(--glass-saturate));
+}
+
 .glass-lens {
 	background-color: var(--glass-active-pill);
 	background-image: var(--glass-sheen);
@@ -140,21 +146,88 @@ html[data-platform="android"][data-theme="dark"] {
 }
 
 [data-mobile-tab-pill][data-dragging="true"] .glass-lens {
-	background-color: color-mix(in srgb, var(--color-bg-base) 42%, transparent);
-	-webkit-backdrop-filter: blur(var(--glass-blur-sm)) saturate(2);
-	backdrop-filter: blur(var(--glass-blur-sm)) saturate(2);
+	background-color: color-mix(in srgb, var(--color-bg-base) 10%, transparent);
+	-webkit-backdrop-filter: blur(2px) saturate(1.9) brightness(1.06);
+	backdrop-filter: blur(2px) saturate(1.9) brightness(1.06);
 	box-shadow:
 		inset 0 1.5px 0 var(--glass-specular-top),
 		inset 0 0 0 0.75px var(--glass-rim),
-		0 6px 20px rgba(24, 24, 22, 0.16);
+		inset 0 -6px 12px -4px rgba(255, 255, 255, 0.28),
+		inset 0 8px 14px -6px rgba(255, 255, 255, 0.4),
+		0 10px 28px rgba(24, 24, 22, 0.2);
 }
 
 [data-theme="dark"] [data-mobile-tab-pill][data-dragging="true"] .glass-lens {
-	background-color: color-mix(in srgb, var(--color-bg-raised) 52%, transparent);
+	background-color: color-mix(in srgb, var(--color-bg-raised) 26%, transparent);
 	box-shadow:
 		inset 0 1.5px 0 var(--glass-specular-top),
 		inset 0 0 0 0.75px var(--glass-rim),
-		0 8px 24px rgba(0, 0, 0, 0.48);
+		inset 0 -6px 12px -4px rgba(255, 255, 255, 0.1),
+		inset 0 8px 14px -6px rgba(255, 255, 255, 0.16),
+		0 12px 30px rgba(0, 0, 0, 0.5);
+}
+
+/* The magnified copy of the tabs under the lens: clipped by the lens, aligned to the real bar. */
+[data-liquid-lens] {
+	overflow: hidden;
+	z-index: 0;
+}
+
+[data-mobile-tab-pill][data-dragging="true"] [data-liquid-lens] {
+	z-index: 20;
+}
+
+/* The pressed lens bends the backdrop at its rim like a thick piece of glass. */
+html[data-engine="chromium"] [data-mobile-tab-pill][data-dragging="true"] .glass-lens {
+	-webkit-backdrop-filter: url(#yonder-lens-refract) blur(1px) saturate(1.9) brightness(1.06);
+	backdrop-filter: url(#yonder-lens-refract) blur(1px) saturate(1.9) brightness(1.06);
+}
+
+/* The resting glass is cut out under the lifted lens so the lens bends the page itself, not frosted glass. */
+[data-mobile-tab-pill][data-dragging="true"] > .glass-pill {
+	/* The pill has the nav's 4px padding around the list the variables are measured in. */
+	-webkit-mask-image: linear-gradient(
+		90deg,
+		#000 calc(var(--cut-l) + var(--spacing-1) - 14px),
+		transparent calc(var(--cut-l) + var(--spacing-1)),
+		transparent calc(var(--cut-r) + var(--spacing-1)),
+		#000 calc(var(--cut-r) + var(--spacing-1) + 14px)
+	);
+	mask-image: linear-gradient(
+		90deg,
+		#000 calc(var(--cut-l) + var(--spacing-1) - 14px),
+		transparent calc(var(--cut-l) + var(--spacing-1)),
+		transparent calc(var(--cut-r) + var(--spacing-1)),
+		#000 calc(var(--cut-r) + var(--spacing-1) + 14px)
+	);
+}
+
+/* While the lens is lifted it shows the magnified bar itself, so the real one is cut out underneath. */
+[data-mobile-tab-pill][data-dragging="true"] [data-tab-list] {
+	-webkit-mask-image: linear-gradient(
+		90deg,
+		#000 var(--lens-l),
+		transparent var(--lens-l),
+		transparent var(--lens-r),
+		#000 var(--lens-r)
+	);
+	mask-image: linear-gradient(
+		90deg,
+		#000 var(--lens-l),
+		transparent var(--lens-l),
+		transparent var(--lens-r),
+		#000 var(--lens-r)
+	);
+}
+
+[data-liquid-lens-content] {
+	pointer-events: none;
+	opacity: 0;
+	transition: opacity var(--duration-fast) ease-out;
+}
+
+[data-mobile-tab-pill][data-dragging="true"] [data-liquid-lens-content] {
+	opacity: 1;
 }
 
 .glass-control {
@@ -194,12 +267,6 @@ html[data-platform="android"][data-theme="dark"] {
 	.glass-sheet {
 		background-color: color-mix(in srgb, var(--color-bg-surface) 95%, transparent);
 	}
-}
-
-/* Android & Chrome Chromium engines: enable subtle GPU SVG optical refraction on the floating pill. */
-html[data-engine="chromium"] .glass-pill {
-	-webkit-backdrop-filter: url(#yonder-glass-refract) blur(var(--glass-blur-md)) saturate(var(--glass-saturate));
-	backdrop-filter: url(#yonder-glass-refract) blur(var(--glass-blur-md)) saturate(var(--glass-saturate));
 }
 
 /* Reduced transparency or high contrast: solid surface and crisp hairline border. */
