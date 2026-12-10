@@ -1,10 +1,10 @@
-import { recordingDuration } from "@yonder/feature-meetings";
 import { Button } from "@yonder/ui-components";
 import { meetingAccessLost, useMeeting } from "@yonder/ui-data";
 import { ChevronRight } from "lucide-react";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
+import { recordingDuration } from "../features/meetings/index.ts";
 import { MeetingArchiveImage } from "./item-meeting-photos.tsx";
 import { MeetingReader, orderedPhotos } from "./item-meeting-reader.tsx";
 import { useOpenMeetingDetail } from "./meeting-detail.tsx";

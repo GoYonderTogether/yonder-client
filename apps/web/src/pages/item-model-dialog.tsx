@@ -1,4 +1,3 @@
-import { ModelChoiceList, ModelEffortField } from "@yonder/feature-me";
 import type { ItemDetail, TaskSessionModel } from "@yonder/protocol";
 import { Button } from "@yonder/ui-components";
 import {
@@ -11,6 +10,7 @@ import {
 } from "@yonder/ui-data";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { useTranslation } from "react-i18next";
+import { ModelChoiceList, ModelEffortField } from "../features/shared/index.ts";
 import { useLocalChatGptChoices } from "../lib/local-chatgpt-choices.ts";
 
 export function ItemModelDialog({ item, onClose }: { item: ItemDetail; onClose: () => void }) {

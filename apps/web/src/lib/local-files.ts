@@ -1,7 +1,7 @@
-import type { BrowserStatus, LocalFilesAdapter } from "@yonder/feature-me";
 import { type AndroidConnectorId, type AppleConnectorId, type ConnectorId, isAndroidConnector } from "@yonder/protocol";
 import { useDevices, useMe, useSessionStore, useSessions } from "@yonder/ui-data";
 import { useEffect, useMemo, useState } from "react";
+import type { BrowserStatus, LocalFilesAdapter } from "../features/me/index.ts";
 import {
 	type AndroidPermission,
 	androidResourcesSupported,

@@ -1,4 +1,3 @@
-import { memberFailureText } from "@yonder/feature-members";
 import type { SocialLibrary, SocialLibraryChange } from "@yonder/protocol";
 import { Button, Field, SelectField, TextArea, TextField } from "@yonder/ui-components";
 import { ApiError, useEditSocialLibrary } from "@yonder/ui-data";
@@ -6,6 +5,7 @@ import { ConfirmDialog, Overlay, useShellChrome } from "@yonder/ui-shell";
 import { Trash2 } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { memberFailureText } from "../features/members/index.ts";
 import { receptionFolderTrail, receptionWritablePath, useReceptionFolderName } from "./reception-library-paths.ts";
 
 type Folder = SocialLibrary["folders"][number];

@@ -1,8 +1,8 @@
-import { DownloadList } from "@yonder/feature-landing";
 import { useShellChrome } from "@yonder/ui-shell";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
+import { DownloadList } from "../features/landing/index.ts";
 import { BUILD_VERSION } from "../lib/config.ts";
 import { openDeviceDownload } from "../lib/connect-device-native.ts";
 import { isTauri } from "../lib/keychain.ts";

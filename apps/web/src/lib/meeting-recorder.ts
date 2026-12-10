@@ -1,4 +1,4 @@
-import type { MeetingRecorderState } from "@yonder/feature-meetings";
+import type { MeetingRecorderState } from "../features/meetings/index.ts";
 import { browserMeetingCommand, browserMeetingSupported } from "./browser-meeting-recorder.ts";
 import { isContactWindow } from "./contact-window.ts";
 import { isTauri } from "./keychain.ts";

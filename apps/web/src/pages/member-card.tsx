@@ -1,4 +1,3 @@
-import { MemberProfile, memberFailureText } from "@yonder/feature-members";
 import { Avatar, Button, EmptyState, IconButton } from "@yonder/ui-components";
 import {
 	ApiError,
@@ -13,6 +12,7 @@ import { ICON_SIZE } from "@yonder/ui-tokens";
 import { LockKeyhole, Settings } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { MemberProfile, memberFailureText } from "../features/members/index.ts";
 
 /** What a card can lead to; each caller owns what "open" and "go back" mean for it. */
 export interface MemberCardHandlers {

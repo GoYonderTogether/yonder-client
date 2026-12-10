@@ -1,7 +1,7 @@
-import { automaticResume, resumableMeeting } from "@yonder/feature-meetings";
 import type { Conversation } from "@yonder/protocol";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { automaticResume, resumableMeeting } from "../features/meetings/index.ts";
 import { isTauri } from "../lib/keychain.ts";
 import { isDesktopExperience } from "../lib/platform.ts";
 import { useAppNotice } from "./app-notice.tsx";

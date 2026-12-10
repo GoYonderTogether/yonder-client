@@ -1,4 +1,3 @@
-import { InviteRailButton, isMeSection } from "@yonder/feature-me";
 import { Avatar, Logo } from "@yonder/ui-components";
 import { useBot, useContacts, useConversations, useData, usePerson, useSkills } from "@yonder/ui-data";
 import type { LayoutMode } from "@yonder/ui-shell";
@@ -7,6 +6,7 @@ import type { ReactNode } from "react";
 import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
+import { InviteRailButton, isMeSection } from "../features/me/index.ts";
 import { useLocalFilesAdapter } from "../lib/local-files.ts";
 import { isDesktopExperience, isMacDesktopShell } from "../lib/platform.ts";
 import { primaryConversation, selectedConversation } from "../pages/conversation-presentation.tsx";

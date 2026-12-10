@@ -1,6 +1,6 @@
-import { ME_SECTION_IDS } from "@yonder/feature-me";
 import { MAIN_CONVERSATION, ROUTES } from "@yonder/ui-shell";
 import { Link } from "react-router";
+import { ME_SECTION_IDS } from "../../features/me/index.ts";
 
 const paths = ROUTES.flatMap(({ path }) => {
 	if (path === "/ai/:conversationId") return [path.replace(":conversationId", MAIN_CONVERSATION)];

@@ -1,7 +1,8 @@
-import { memberFailureText } from "@yonder/feature-members";
-import { BotSelector, Button, EmptyState } from "@yonder/ui-components";
+import { Button, EmptyState } from "@yonder/ui-components";
 import { ownedBots, useBot, useContacts, usePerson, useReception, useSetReception } from "@yonder/ui-data";
 import { useTranslation } from "react-i18next";
+import { memberFailureText } from "../features/members/index.ts";
+import { BotSelector } from "../features/shared/index.ts";
 
 function useReceptionBots() {
 	const person = usePerson();

@@ -1,7 +1,7 @@
 import { NetworkError } from "@yonder/api-client";
-import type { MeetingRecorderController, MeetingRecording } from "@yonder/feature-meetings";
 import { keys, useData, useDataQueryClient } from "@yonder/ui-data";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import type { MeetingRecorderController, MeetingRecording } from "../features/meetings/index.ts";
 import { drainMeetingPhotos, listMeetingPhotos } from "../lib/meeting-photos.ts";
 import { mergeMeetingPreview } from "../lib/meeting-preview.ts";
 import { shouldSyncMeeting, syncMeetingLive } from "../lib/sync-meeting-live.ts";

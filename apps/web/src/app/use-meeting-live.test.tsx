@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { act, renderHook } from "@testing-library/react";
-import type { MeetingRecorderController, MeetingRecording } from "@yonder/feature-meetings";
 import type { LiveMeetingProgress } from "@yonder/protocol";
 import { expect, test, vi } from "vitest";
+import type { MeetingRecorderController, MeetingRecording } from "../features/meetings/index.ts";
 import { withPendingRecordings } from "./pending-recordings.ts";
 import { useMeetingLive } from "./use-meeting-live.ts";
 

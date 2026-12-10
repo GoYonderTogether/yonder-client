@@ -1,7 +1,7 @@
-import { GroupAvatar } from "@yonder/feature-members";
 import type { Conversation, Member } from "@yonder/protocol";
 import { ListGroup, ListRow } from "@yonder/ui-components";
 import { useTranslation } from "react-i18next";
+import { GroupAvatar } from "../features/members/index.ts";
 
 import { conversationTitle } from "./conversation-presentation.tsx";
 

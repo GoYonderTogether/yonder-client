@@ -1,8 +1,8 @@
-import { recordingDuration } from "@yonder/feature-meetings";
 import { Avatar, Button } from "@yonder/ui-components";
 import { createI18n, resolveLocale } from "@yonder/ui-i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { I18nextProvider, useTranslation } from "react-i18next";
+import { recordingDuration } from "../../features/meetings/index.ts";
 import {
 	observeTrayActivity,
 	sendTrayAction,

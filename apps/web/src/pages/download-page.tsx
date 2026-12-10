@@ -1,6 +1,6 @@
-import { DownloadView } from "@yonder/feature-landing";
 import { useLocalePreference } from "@yonder/ui-data";
 import { useSearchParams } from "react-router";
+import { DownloadView } from "../features/landing/index.ts";
 import { BUILD_VERSION } from "../lib/config.ts";
 
 export function DownloadPage() {

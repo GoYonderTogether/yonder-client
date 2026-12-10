@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import type { MeetingRecording } from "@yonder/feature-meetings";
 import type { StartLiveMeetingRequest } from "@yonder/protocol";
+import type { MeetingRecording } from "../apps/web/src/features/meetings/index.ts";
 import { conversation, isolateChat } from "./chat-fixture.ts";
 
 const audio = readFileSync("e2e/fixtures/attachment-preview/audio.wav");

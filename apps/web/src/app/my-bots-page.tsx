@@ -1,10 +1,10 @@
-import { BotForm, BotList } from "@yonder/feature-members";
 import { IconButton } from "@yonder/ui-components";
 import { Overlay, PageFrame, useShellChrome } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { BotForm, BotList } from "../features/members/index.ts";
 
 export function MyBotsPage({ onOpen }: { onOpen: (botId: string) => void }) {
 	const { t } = useTranslation();

@@ -5,7 +5,6 @@ import {
 	messageToMarkRead,
 	ownedBotFor,
 } from "@yonder/chat-model";
-import { exhaustedPools, QuotaLowBanner } from "@yonder/feature-me";
 import type { Conversation, Member } from "@yonder/protocol";
 import { Button, EmptyState, Spinner } from "@yonder/ui-components";
 import {
@@ -29,6 +28,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { useAppNotice } from "../app/app-notice.tsx";
 import { PendingRecordingsContext, withPendingRecordings } from "../app/pending-recordings.ts";
+import { exhaustedPools, QuotaLowBanner } from "../features/me/index.ts";
 import { isForeground, useForeground } from "../lib/foreground.ts";
 import { macNotificationSendCallback } from "../lib/notification-permission.ts";
 import { BotWaitingBubble } from "./bot-waiting-bubble.tsx";

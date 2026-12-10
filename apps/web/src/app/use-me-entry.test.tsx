@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { renderHook } from "@testing-library/react";
-import type { MeSectionId } from "@yonder/feature-me";
 import { createMemoryStorage } from "@yonder/ui-data";
 import { expect, test } from "vitest";
+import type { MeSectionId } from "../features/me/index.ts";
 import { useMeEntry } from "./use-me-entry.ts";
 
 test("defaults to profile and remembers each account's last section across mounts", () => {

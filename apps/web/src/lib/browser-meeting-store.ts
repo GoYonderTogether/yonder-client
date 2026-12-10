@@ -1,4 +1,4 @@
-import type { MeetingRecording } from "@yonder/feature-meetings";
+import type { MeetingRecording } from "../features/meetings/index.ts";
 
 let opening: Promise<IDBDatabase> | undefined;
 

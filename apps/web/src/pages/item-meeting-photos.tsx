@@ -1,9 +1,9 @@
-import { recordingDuration } from "@yonder/feature-meetings";
 import type { MeetingPhoto } from "@yonder/protocol";
 import { useApi } from "@yonder/ui-data";
 import { Image } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { recordingDuration } from "../features/meetings/index.ts";
 import { useObjectUrl } from "../lib/use-object-url.ts";
 import { useMediaBlob } from "../preview/use-media-blob.ts";
 

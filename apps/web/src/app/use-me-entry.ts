@@ -1,6 +1,6 @@
-import { isMeSection, type MeSectionId } from "@yonder/feature-me";
 import type { Storage } from "@yonder/ui-data";
 import { useEffect } from "react";
+import { isMeSection, type MeSectionId } from "../features/me/index.ts";
 
 /** Remember a section on this device, never an editor or other nested page. */
 export function useMeEntry(storage: Storage, personId: string | undefined, section: MeSectionId | null): string {

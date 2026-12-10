@@ -1,4 +1,3 @@
-import { memberFailureText } from "@yonder/feature-members";
 import type { SocialLibrary, SocialLibraryFolder } from "@yonder/protocol";
 import { Button, EmptyState } from "@yonder/ui-components";
 import { useMemoryOrganization, useSocialLibrary } from "@yonder/ui-data";
@@ -7,6 +6,7 @@ import { ICON_SIZE } from "@yonder/ui-tokens";
 import { File, FilePen, FilePlus, FileText, FolderPlus, Pencil, Sparkles } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { memberFailureText } from "../features/members/index.ts";
 import { memoryFileDetailKey } from "../pages/memory/memory-file-detail.tsx";
 import { NotFoundPage } from "../pages/not-found-page.tsx";
 import { ReceptionDocumentDetail, ReceptionDraftDetail, ReceptionPane } from "./reception-library-details.tsx";

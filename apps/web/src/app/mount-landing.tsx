@@ -1,8 +1,8 @@
-import { type LandingStorage, LandingView } from "@yonder/feature-landing";
 import { createLandingI18n, isLocale, resolveLocale } from "@yonder/ui-i18n/landing";
 import { StrictMode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
+import { type LandingStorage, LandingView } from "../features/landing/index.ts";
 import { apiBaseUrl, BUILD_VERSION } from "../lib/config.ts";
 import { defaultMessagePath } from "../lib/default-message-path.ts";
 import "../index.css";

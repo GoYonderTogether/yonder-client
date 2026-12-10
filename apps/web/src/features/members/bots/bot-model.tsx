@@ -1,5 +1,5 @@
 import type { Member, UpdateBotRequest } from "@yonder/protocol";
-import { ListGroup, ListRow, ModelChoiceList, ModelEffortField, ModelOrderList } from "@yonder/ui-components";
+import { ListGroup, ListRow } from "@yonder/ui-components";
 import {
 	findModelChoice,
 	type ModelChoice,
@@ -10,6 +10,7 @@ import {
 } from "@yonder/ui-data";
 import { shellHaptic } from "@yonder/ui-shell";
 import { useTranslation } from "react-i18next";
+import { ModelChoiceList, ModelEffortField, ModelOrderList } from "../../shared/index.ts";
 
 export type BotModelSubpage = "default" | "allowed";
 

@@ -17,11 +17,11 @@
 ## 分层依赖图与包地图
 
 ```text
-apps/web                          装配：providers、路由、页面、输入区、预览、本机能力桥
-  packages/ui/features/*          auth | me | members | landing | legal | meetings（彼此隔离）
+apps/web                          装配：providers、路由、页面、输入区、预览、本机能力桥与 Web 业务域（src/features/*）
+  packages/ui/features/legal      法务协议静态文本（Web 与小程序共用）
   packages/ui/data                TanStack Query、/v1/realtime、本地存储、媒体与偏好缓存
   packages/ui/shell               三层导航（tab/detail/overlay）、布局模式、返回手势
-  packages/ui/components          原子组件（含 AmbientField 着色器 vendor，跳过长度/格式检查）
+  packages/ui/components          纯净原子组件（含 AmbientField 着色器 vendor，跳过长度/格式检查）
   packages/ui/tokens              设计变量（packages/ui/i18n 与之并列，提供 zh-CN / en 字典）
   packages/ui/auth-presentation   登录表现层（Web 与小程序共用）
   packages/ui/chat-presentation   聊天/附件/输入区表现与正文解析（Web 与小程序共用）
@@ -30,7 +30,7 @@ apps/web                          装配：providers、路由、页面、输入�
 packages/api-client ──▶ packages/protocol（零外部与零工作区依赖）
 ```
 
-- **单向依赖**：上层只能依赖下层，`features/*` 互不依赖；允许矩阵以 `tools/check-dependency-direction.mjs` 的 `LAYERS` 表为准，新增包须先登记。
+- **单向依赖**：上层只能依赖下层，跨端/跨仓共享包留在 `packages/`，仅 Web 使用的业务域收敛在 `apps/web/src/features/`；允许矩阵以 `tools/check-dependency-direction.mjs` 的 `LAYERS` 表为准，新增包须先登记。
 - **入口约束**：跨包导入必须走根入口或 `package.json` `exports` 公开子入口（`tools/check-entry-imports.mjs`）。
 - **设计系统约束**：用户可见文案同时提供 `zh-CN` 与 `en`，颜色/尺寸/圆角只用 tokens，通用图标用 `lucide-react`（第三方品牌使用官方图标）；受 `tools/check-ui-raw-values.mjs` 与 `tools/check-tailwind-sources.mjs` 校验。
 
@@ -42,7 +42,7 @@ packages/api-client ──▶ packages/protocol（零外部与零工作区依赖
 | macOS / Windows | `apps/desktop`             | Tauri 2 壳，打包同一份 `apps/web` 产物；`src-tauri/` 提供系统钥匙串、4 项桌面连接器、联系人独立窗口、更新入口与重启确认                                                                                                             |
 | iOS / Android   | `apps/desktop`             | 同源 `apps/web` 产物经 `tauri.ios.conf.json` / `tauri.android.conf.json` 打包；适配原生键盘/安全区/触感/PhotoKit 相册（iOS）、系统返回事件 `back-button` 与应用内更新（Android）                                                    |
 | 微信小程序      | `apps/miniprogram`         | 独立 Taro 壳与独立依赖/lockfile（不在 npm workspaces）；复用 `auth-presentation`、`chat-presentation` 与 `chat-model`，由宿主适配键盘、滚动、文件与预览                                                                             |
-| 录音笔记插件    | `plugins/meeting-recorder` | Tauri 原生插件（桌面 Rust、iOS、Android），4 秒分段 WAV 与异常恢复；桌面原生持久上传队列独立于 WebView，界面位于 `packages/ui/features/meetings`                                                                                    |
+| 录音笔记插件    | `plugins/meeting-recorder` | Tauri 原生插件（桌面 Rust、iOS、Android），4 秒分段 WAV 与异常恢复；桌面原生持久上传队列独立于 WebView，界面位于 `apps/web/src/features/meetings`                                                                                   |
 
 - **桌面托盘**：macOS / Windows 固定尺寸独立 Webview，不启动主窗口数据层或会话；仅接收本地刷新信号后经按窗口标签授权的原生命令读取快照，按已认证本地会话与 Bot ID 精确匹配，不猜测当前对话或保留跨账号/断线旧任务。
 - **桌面 Bot MCP**：Tauri 监听固定回环 `127.0.0.1:45973` 提供 Streamable HTTP，在「通用」设置开启后签发凭据；已验证调用经 Tauri Channel 进入主窗口，复用其 API 客户端、权限与计费，目标以 canonical Bot ID 为准。契约见 [contracts/desktop-bot-mcp.md](contracts/desktop-bot-mcp.md)。

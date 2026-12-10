@@ -38,7 +38,7 @@ vi.mock("../lib/platform.ts", async (original) => ({
 }));
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock("@yonder/feature-auth", () => ({ PasswordSetupForm: () => null }));
+vi.mock("../features/auth/index.ts", () => ({ PasswordSetupForm: () => null }));
 vi.mock("../updates/controls.tsx", () => ({ UpdateControls: () => null }));
 vi.mock("@yonder/ui-data", () => {
 	const realtime = { subscribe: () => () => {}, subscribeEvents: () => () => {}, status: "connected" };
@@ -115,7 +115,7 @@ vi.mock("@yonder/ui-shell", async (original) => ({
 		);
 	},
 }));
-vi.mock("@yonder/feature-me", () => ({
+vi.mock("../features/me/index.ts", () => ({
 	InviteRailButton: () => null,
 	isMeSection: (value: string) => value === "account",
 	MeList: ({ onOpen }: { onOpen: (id: string) => void }) => (

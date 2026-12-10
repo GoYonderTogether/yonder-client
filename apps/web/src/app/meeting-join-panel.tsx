@@ -1,9 +1,9 @@
-import { recordingDuration } from "@yonder/feature-meetings";
 import type { MeetingLiveCurrent } from "@yonder/protocol";
 import { keys, useApi, useDataQueryClient, useMessages } from "@yonder/ui-data";
 import { Mic } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { recordingDuration } from "../features/meetings/index.ts";
 import { mergeMeetingPreview } from "../lib/meeting-preview.ts";
 import { liveTranscriptEntries } from "./live-transcript.ts";
 import {

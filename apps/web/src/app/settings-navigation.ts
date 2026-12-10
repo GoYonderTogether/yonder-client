@@ -1,4 +1,4 @@
-import type { MessageChannel } from "@yonder/feature-me";
+import type { MessageChannel } from "../features/me/index.ts";
 
 function settingsPath(detail: readonly string[]) {
 	return `/me/${detail.map(encodeURIComponent).join("/")}`;

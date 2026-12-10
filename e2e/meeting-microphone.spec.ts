@@ -1,5 +1,5 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
-import type { MeetingRecording } from "@yonder/feature-meetings";
+import type { MeetingRecording } from "../apps/web/src/features/meetings/index.ts";
 import { isolateChat } from "./chat-fixture.ts";
 
 const { defaultBrowserType: _browser, ...iphone } = devices["iPhone 13"];

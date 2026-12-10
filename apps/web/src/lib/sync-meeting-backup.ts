@@ -1,6 +1,6 @@
 import { ApiError } from "@yonder/api-client";
-import type { MeetingRecording } from "@yonder/feature-meetings";
 import type { Endpoints } from "@yonder/ui-data";
+import type { MeetingRecording } from "../features/meetings/index.ts";
 
 type BackupApi = Pick<Endpoints, "liveMeeting" | "uploadLiveMeetingSegment">;
 

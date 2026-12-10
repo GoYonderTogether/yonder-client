@@ -1,9 +1,9 @@
-import { MemberRow } from "@yonder/feature-members";
 import { Button, ContactsGlyph, EmptyState, ListGroup } from "@yonder/ui-components";
 import { useContacts, useConversations, usePerson } from "@yonder/ui-data";
 import { PageFrame, useOptionalSidePanel } from "@yonder/ui-shell";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { MemberRow } from "../features/members/index.ts";
 
 import { GroupRows, splitContacts } from "./contacts-sections.tsx";
 import { FriendRequestDetail, FriendRequestRows, NewFriendsRow } from "./friend-requests.tsx";

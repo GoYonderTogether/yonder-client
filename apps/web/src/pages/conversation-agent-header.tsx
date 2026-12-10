@@ -1,5 +1,4 @@
 import { conversationBotOwner } from "@yonder/chat-model";
-import { BotName } from "@yonder/feature-members";
 import type { Conversation, ConversationMember, Member } from "@yonder/protocol";
 import { Avatar, cn, IconButton } from "@yonder/ui-components";
 import { SidebarToggleButton } from "@yonder/ui-shell";
@@ -7,8 +6,8 @@ import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Ellipsis, SlidersHorizontal } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-
 import { WebChatPopover } from "../app/web-chat-popover.tsx";
+import { BotName } from "../features/members/index.ts";
 import { MessageMenu, pauseReplyMenuItem } from "./message-menu.tsx";
 import { type MenuPoint, useLongPress } from "./use-long-press.ts";
 

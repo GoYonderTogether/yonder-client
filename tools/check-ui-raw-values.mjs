@@ -19,7 +19,11 @@ export const BASELINE = "tools/ui-raw-values.baseline.json";
 const SCANNED = ["apps/web/src", "packages/ui"];
 const EXTENSIONS = [".ts", ".tsx", ".css"];
 const SKIP_DIRECTORIES = new Set(["node_modules", "dist", "vendor", ".git"]);
-const SKIP_PATHS = [/^packages\/ui\/tokens\//, /^apps\/web\/src\/dev\//, /^packages\/ui\/features\/landing\/.*\.css$/];
+const SKIP_PATHS = [
+	/^packages\/ui\/tokens\//,
+	/^apps\/web\/src\/dev\//,
+	/^(?:packages\/ui\/features|apps\/web\/src\/features)\/landing\/.*\.css$/,
+];
 const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
 
 /** Each rule: a name for the report, which files it reads, and the pattern it counts. */

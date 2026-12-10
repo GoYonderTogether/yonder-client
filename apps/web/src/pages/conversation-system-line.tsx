@@ -1,6 +1,6 @@
-import { systemEventText } from "@yonder/feature-members";
 import type { CachedMessage } from "@yonder/ui-data";
 import { useTranslation } from "react-i18next";
+import { systemEventText } from "../features/members/index.ts";
 import { MemoryUpdatedLine } from "./memory-updated-line.tsx";
 
 /**

@@ -1,4 +1,4 @@
-import type { MeetingRecorderInputs } from "@yonder/feature-meetings";
+import type { MeetingRecorderInputs } from "../features/meetings/index.ts";
 
 export function isPhysicalInput(id: unknown): id is string {
 	return typeof id === "string" && Boolean(id) && id !== "default" && id !== "communications";

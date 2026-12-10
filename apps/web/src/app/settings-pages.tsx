@@ -1,20 +1,3 @@
-import type { MeSectionPageProps } from "@yonder/feature-me";
-import {
-	ChannelSettings,
-	ChannelsSection,
-	FeishuExternalConversations,
-	isMeSection,
-	isMessageChannel,
-	MeSectionPage,
-} from "@yonder/feature-me";
-import {
-	BotForm,
-	BotList,
-	BotModelPage,
-	type BotModelSubpage,
-	BotSettingsOverview,
-	PrivacySwitches,
-} from "@yonder/feature-members";
 import { Button } from "@yonder/ui-components";
 import {
 	findModelChoice,
@@ -29,6 +12,23 @@ import { locate, PageFrame } from "@yonder/ui-shell";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
+import type { MeSectionPageProps } from "../features/me/index.ts";
+import {
+	ChannelSettings,
+	ChannelsSection,
+	FeishuExternalConversations,
+	isMeSection,
+	isMessageChannel,
+	MeSectionPage,
+} from "../features/me/index.ts";
+import {
+	BotForm,
+	BotList,
+	BotModelPage,
+	type BotModelSubpage,
+	BotSettingsOverview,
+	PrivacySwitches,
+} from "../features/members/index.ts";
 import { useChatGptProvider } from "../lib/chatgpt-provider-native.ts";
 import { BUILD_VERSION } from "../lib/config.ts";
 import { useDeviceModelEndpointRegistration } from "../lib/device-model-native.ts";
@@ -354,4 +354,4 @@ function BotSettingsPage({
 	);
 }
 
-import { PasswordSetupForm } from "@yonder/feature-auth";
+import { PasswordSetupForm } from "../features/auth/index.ts";

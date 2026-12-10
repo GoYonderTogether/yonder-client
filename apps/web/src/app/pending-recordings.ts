@@ -1,6 +1,6 @@
-import type { MeetingRecording } from "@yonder/feature-meetings";
 import type { CachedMessage } from "@yonder/ui-data";
 import { createContext } from "react";
+import type { MeetingRecording } from "../features/meetings/index.ts";
 
 type RecordingSync = NonNullable<CachedMessage["recordingSync"]>;
 export type RecordingConfirmation = "chatConfirmed" | "taskConfirmed";

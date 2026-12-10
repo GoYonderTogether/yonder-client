@@ -1,9 +1,9 @@
 import { conversationDisplayTitle, conversationPeer, visitAvatarOverlay } from "@yonder/chat-model";
-import { GroupAvatar } from "@yonder/feature-members";
 import type { Conversation } from "@yonder/protocol";
 import { Avatar } from "@yonder/ui-components";
 import { MAIN_CONVERSATION } from "@yonder/ui-shell";
 import { Bell, Inbox } from "lucide-react";
+import { GroupAvatar } from "../features/members/index.ts";
 
 export { conversationPeer };
 

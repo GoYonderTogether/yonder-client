@@ -1,4 +1,3 @@
-import { recordingDuration } from "@yonder/feature-meetings";
 import {
 	formatMeetingTime,
 	type MeetingLiveNote,
@@ -14,6 +13,7 @@ import { usePerson } from "@yonder/ui-data";
 import { X } from "lucide-react";
 import { type ReactNode, useId, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { recordingDuration } from "../features/meetings/index.ts";
 import { MeetingAudio, type MeetingAudioControls } from "./item-meeting-audio.tsx";
 import { MeetingArchiveImage } from "./item-meeting-photos.tsx";
 import { renderMeetingArchiveSvg } from "./meeting-archive-svg.tsx";

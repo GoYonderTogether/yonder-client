@@ -1,8 +1,8 @@
-import { memberFailureText } from "@yonder/feature-members";
 import { Button, Field, FormFooter, TextArea } from "@yonder/ui-components";
 import { useBotSoul, useSaveBotSoul, useSaveSocialPersona, useSocialPersona } from "@yonder/ui-data";
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { memberFailureText } from "../features/members/index.ts";
 
 interface EditorProps {
 	label: string;

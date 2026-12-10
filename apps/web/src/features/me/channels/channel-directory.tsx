@@ -1,7 +1,8 @@
 import type { ChannelConnection } from "@yonder/protocol";
-import { BotSelector, BrandIcon, Button, EmptyState, ListGroup, ListRow } from "@yonder/ui-components";
+import { BrandIcon, Button, EmptyState, ListGroup, ListRow } from "@yonder/ui-components";
 import { ownedBots, useBot, useChannels, useContacts, usePerson } from "@yonder/ui-data";
 import { useTranslation } from "react-i18next";
+import { BotSelector } from "../../shared/index.ts";
 
 const CHANNELS = ["feishu", "wechat", "qq"] as const;
 

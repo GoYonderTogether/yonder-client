@@ -3,7 +3,6 @@
  * section as a page. Sections whose features come later show honest empty states.
  */
 
-export { ModelChoiceList, ModelEffortField } from "@yonder/ui-components";
 export {
 	ChannelDirectory,
 	ChannelsSection,

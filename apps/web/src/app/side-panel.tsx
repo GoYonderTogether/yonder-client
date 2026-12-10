@@ -1,5 +1,4 @@
 import { conversationPeer } from "@yonder/chat-model";
-import { GroupInfo } from "@yonder/feature-members";
 import type { Conversation, ConversationMember, Member } from "@yonder/protocol";
 import {
 	DiscardChangesDialog,
@@ -15,6 +14,7 @@ import { Activity, Bot, Mic, Sparkles, UserRound, Users } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
+import { GroupInfo } from "../features/members/index.ts";
 import { BotStatusPanel } from "../pages/bot-status/bot-status-panel.tsx";
 import { conversationTitle } from "../pages/conversation-presentation.tsx";
 import { MemberCardView } from "../pages/member-card.tsx";

@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { renderHook, waitFor } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
 import {
 	MEETING_RESUME_WINDOW_MS,
 	type MeetingRecorderController,
 	type MeetingRecording,
-} from "@yonder/feature-meetings";
-import { afterEach, expect, test, vi } from "vitest";
+} from "../features/meetings/index.ts";
 import { useMeetingUpload } from "./use-meeting-upload.ts";
 
 const { upload } = vi.hoisted(() => ({ upload: vi.fn() }));

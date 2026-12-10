@@ -1,5 +1,5 @@
-import type { BackupRecordingSource, MeetingRecording } from "@yonder/feature-meetings";
 import { expect, test, vi } from "vitest";
+import type { BackupRecordingSource, MeetingRecording } from "../features/meetings/index.ts";
 import { pcm16WavHeader } from "./browser-meeting-wav.ts";
 import { syncMeetingBackup } from "./sync-meeting-backup.ts";
 

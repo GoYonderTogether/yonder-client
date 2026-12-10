@@ -1,9 +1,9 @@
-import { MemberHeader } from "@yonder/feature-members";
 import type { MemberCard } from "@yonder/protocol";
 import { Button, Card, InlineError } from "@yonder/ui-components";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { MemberHeader } from "../features/members/index.ts";
 
 /**
  * The owner's namecard draft: one row that opens the exact visitor card the action would publish.

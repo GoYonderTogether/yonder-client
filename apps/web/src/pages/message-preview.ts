@@ -1,6 +1,6 @@
-import { systemEventText, type Translate } from "@yonder/feature-members";
 import type { Conversation } from "@yonder/protocol";
 import { type MarkdownToJSX, parser, RuleType } from "markdown-to-jsx";
+import { systemEventText, type Translate } from "../features/members/index.ts";
 
 /**
  * A group lifecycle message stores an event, not a sentence, so the conversation row builds its

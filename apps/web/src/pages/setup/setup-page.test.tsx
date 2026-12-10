@@ -51,15 +51,15 @@ vi.mock("@yonder/ui-data", async (original) => ({
 	useUploadBotAvatar: () => ({ mutateAsync: vi.fn() }),
 	useContactActions: () => ({ createBot: { mutateAsync: vi.fn() } }),
 }));
-vi.mock("@yonder/feature-me", () => ({
+vi.mock("../../features/me/index.ts", () => ({
 	ConnectorSetup: () => <p>connector cards</p>,
 	useSetupConnectors: () => ({ device: { id: "d" }, definitions: world.definitions, instances: [], loading: false }),
 }));
 vi.mock("../../lib/local-files.ts", () => ({ useLocalFilesAdapter: () => undefined }));
 vi.mock("../../lib/mac-permissions.ts", () => ({ supportsMacPermissions: () => world.macPermissions }));
 // The page's own frame is not under test here, and the real one reads the locale preference.
-vi.mock("@yonder/feature-auth", async (original) => ({
-	...(await original<typeof import("@yonder/feature-auth")>()),
+vi.mock("../../features/auth/index.ts", async (original) => ({
+	...(await original<typeof import("../../features/auth/index.ts")>()),
 	AuthLayout: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
 }));
 

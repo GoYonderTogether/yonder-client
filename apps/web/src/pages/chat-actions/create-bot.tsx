@@ -1,4 +1,4 @@
-import { BotForm } from "@yonder/feature-members";
+import { BotForm } from "../../features/members/index.ts";
 
 /**
  * 「+」→「新建 Bot」: the same form 「Bot 详情」uses, in create mode (15 第四节). The form itself

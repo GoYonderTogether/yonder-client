@@ -60,7 +60,6 @@ export type { FlatIconProps } from "./flat-icon/flat-icon.tsx";
 export { ChatGlyph, FlatGlyph, MEMORY_KIND_GLYPHS } from "./flat-icon/flat-icon.tsx";
 export type { IconButtonProps } from "./icon-button/icon-button.tsx";
 export { IconButton } from "./icon-button/icon-button.tsx";
-export { BotSelector } from "./list/bot-selector.tsx";
 export type { ConversationRowProps } from "./list/conversation-row.tsx";
 export { ConversationList, ConversationRow } from "./list/conversation-row.tsx";
 export type { ListRowProps } from "./list/list.tsx";
@@ -74,8 +73,6 @@ export {
 	ListSwitch,
 	ListValue,
 } from "./list/list.tsx";
-export { ModelChoiceList, ModelEffortField } from "./list/model-choice.tsx";
-export { ModelOrderList } from "./list/model-order.tsx";
 export type { RowAction } from "./list/row-action-item.tsx";
 export type { LogoProps } from "./logo/logo.tsx";
 export { AppIcon, Logo } from "./logo/logo.tsx";

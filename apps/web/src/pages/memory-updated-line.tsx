@@ -1,4 +1,3 @@
-import { systemEventText } from "@yonder/feature-members";
 import type { MemoryUpdateChange, MemoryUpdatedSystemEvent } from "@yonder/protocol";
 import { Button, cn } from "@yonder/ui-components";
 import { useMemoryFile, useMemoryFileActions, useMemoryFileRevisions } from "@yonder/ui-data";
@@ -6,6 +5,7 @@ import { Overlay, useDismiss, useShellChrome } from "@yonder/ui-shell";
 import { BookmarkCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { systemEventText } from "../features/members/index.ts";
 import { MemoryDiff } from "./memory/memory-diff.tsx";
 import { useOpenMemoryFile } from "./memory/memory-file-detail.tsx";
 import { MemoryError, MemoryLoading } from "./memory/memory-status.tsx";

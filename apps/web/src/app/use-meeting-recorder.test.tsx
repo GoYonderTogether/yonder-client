@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { act, renderHook, screen, waitFor } from "@testing-library/react";
-import type { MeetingRecorderState } from "@yonder/feature-meetings";
 import { createI18n } from "@yonder/ui-i18n";
 import type { ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, test, vi } from "vitest";
+import type { MeetingRecorderState } from "../features/meetings/index.ts";
 import { AppNoticeProvider } from "./app-notice.tsx";
 import { useFrameMeeting } from "./use-frame-meeting.ts";
 import { useMeetingRecorder } from "./use-meeting-recorder.ts";

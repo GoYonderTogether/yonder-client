@@ -1,8 +1,8 @@
-import { PublicLayout } from "@yonder/feature-landing";
 import type { QuotaConfigResponse, QuotaPool, RateCardResponse } from "@yonder/protocol";
 import { Button } from "@yonder/ui-components";
 import { useLocalePreference, useQuotaConfig, useQuotaRates } from "@yonder/ui-data";
 import { useTranslation } from "react-i18next";
+import { PublicLayout } from "../features/landing/index.ts";
 import "./pricing-page.css";
 
 const POOL_ORDER: QuotaPool[] = ["main", "background", "coding", "external", "tools"];

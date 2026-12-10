@@ -1,8 +1,8 @@
 import { ApiError } from "@yonder/api-client";
-import type { BackupRecordingSource, MeetingRecorderController, MeetingRecording } from "@yonder/feature-meetings";
 import { useData } from "@yonder/ui-data";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { BackupRecordingSource, MeetingRecorderController, MeetingRecording } from "../features/meetings/index.ts";
 import { syncMeetingBackup } from "../lib/sync-meeting-backup.ts";
 import { useAppNotice } from "./app-notice.tsx";
 

@@ -1,7 +1,6 @@
 import type { Member } from "@yonder/protocol";
+import { Avatar, cn } from "@yonder/ui-components";
 import { useEffect, useId, useRef } from "react";
-import { Avatar } from "../avatar/avatar.tsx";
-import { cn } from "../cn.ts";
 
 type BotOption = Pick<Member, "id" | "handle" | "displayName" | "avatarUrl" | "avatarColor" | "botRoleLabel">;
 

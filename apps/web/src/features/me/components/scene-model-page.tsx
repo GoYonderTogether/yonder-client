@@ -1,5 +1,5 @@
 import type { SaveSceneRequest, Scene, ScenePayer } from "@yonder/protocol";
-import { ModelChoiceList, ModelOrderList, Segmented } from "@yonder/ui-components";
+import { Segmented } from "@yonder/ui-components";
 import {
 	defaultChoiceId,
 	findModelChoice,
@@ -14,6 +14,7 @@ import {
 import { shellHaptic } from "@yonder/ui-shell";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ModelChoiceList, ModelOrderList } from "../../shared/index.ts";
 import { sceneHasPayer, sceneRadioValue, sceneUsesOwnKey } from "./scene-model.ts";
 
 /**

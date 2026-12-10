@@ -1,9 +1,9 @@
-import { recordingDuration } from "@yonder/feature-meetings";
 import type { MeetingLiveSource } from "@yonder/protocol";
 import { Banner } from "@yonder/ui-components";
 import { MessageSquare, Mic, MonitorSmartphone, NotebookPen, Square, TriangleAlert } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { recordingDuration } from "../features/meetings/index.ts";
 import type { MeetingPhoto } from "../lib/meeting-photos.ts";
 import type { LiveTimelineItem, liveTranscriptEntries } from "./live-transcript.ts";
 import { MeetingChatInput } from "./meeting-chat-input.tsx";

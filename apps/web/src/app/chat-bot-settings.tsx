@@ -1,5 +1,3 @@
-import { ChannelDirectory, ChannelSettings, FeishuExternalConversations } from "@yonder/feature-me";
-import { BotForm, BotModelPage, BotSettingsOverview } from "@yonder/feature-members";
 import type { Member } from "@yonder/protocol";
 import { ListGroup, ListRow } from "@yonder/ui-components";
 import { ApiError, useBot, useContacts, useResetBotConversation } from "@yonder/ui-data";
@@ -7,6 +5,8 @@ import { ConfirmDialog } from "@yonder/ui-shell";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
+import { ChannelDirectory, ChannelSettings, FeishuExternalConversations } from "../features/me/index.ts";
+import { BotForm, BotModelPage, BotSettingsOverview } from "../features/members/index.ts";
 import { useLocalChatGptChoices } from "../lib/local-chatgpt-choices.ts";
 import { useAppNotice } from "./app-notice.tsx";
 import { BotSoulEditor, SocialPersona } from "./social-settings.tsx";

@@ -1,4 +1,3 @@
-import { recordingDuration } from "@yonder/feature-meetings";
 import type { Message } from "@yonder/protocol";
 import { TaskGlyph } from "@yonder/ui-components";
 import type { CachedMessage } from "@yonder/ui-data";
@@ -6,6 +5,7 @@ import { ChevronRight } from "lucide-react";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { RecordingNoteIcon } from "../app/recording-note-icon.tsx";
+import { recordingDuration } from "../features/meetings/index.ts";
 import { useOpenMeetingDetail } from "./meeting-detail.tsx";
 import { recordingNoteDate, recordingNoteDuration } from "./meeting-message-summary.ts";
 import { useOpenTaskDetail } from "./task-detail.tsx";

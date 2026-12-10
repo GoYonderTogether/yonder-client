@@ -1,6 +1,6 @@
-import { MeList } from "@yonder/feature-me";
 import type { MeStack } from "@yonder/ui-shell";
 import type { ComponentProps, ReactNode } from "react";
+import { MeList } from "../features/me/index.ts";
 import { SettingsRoutePage } from "./lazy-tabs.ts";
 import { settingsPagePaths } from "./settings-navigation.ts";
 

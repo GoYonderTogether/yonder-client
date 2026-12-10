@@ -13,15 +13,15 @@ vi.mock("../lib/platform.ts", async (original) => ({
 	isDesktopExperience: () => false,
 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock("@yonder/feature-auth", () => ({ PasswordSetupForm: () => null }));
-vi.mock("@yonder/feature-me", () => ({
+vi.mock("../features/auth/index.ts", () => ({ PasswordSetupForm: () => null }));
+vi.mock("../features/me/index.ts", () => ({
 	InviteRailButton: () => null,
 	isMeSection: () => false,
 	MeList: () => null,
 	MeSectionPage: () => null,
 }));
 // HEAD keeps the real module for its resume helpers; the capsule itself draws nothing here.
-vi.mock("@yonder/feature-meetings", async (original) => ({
+vi.mock("../features/meetings/index.ts", async (original) => ({
 	...(await original<object>()),
 	MeetingRecorderCapsule: () => null,
 }));

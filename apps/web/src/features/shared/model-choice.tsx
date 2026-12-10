@@ -1,9 +1,7 @@
 import type { ModelEffort } from "@yonder/protocol";
+import { Badge, ListGroup, ListOption, SelectField } from "@yonder/ui-components";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Badge } from "../badge/badge.tsx";
-import { SelectField } from "../field/select-field.tsx";
-import { ListGroup, ListOption } from "./list.tsx";
 
 export interface ModelOption {
 	id: string;

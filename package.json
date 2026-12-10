@@ -17,12 +17,7 @@
 		"packages/ui/components",
 		"packages/ui/data",
 		"packages/ui/shell",
-		"packages/ui/features/auth",
-		"packages/ui/features/legal",
-		"packages/ui/features/me",
-		"packages/ui/features/members",
-		"packages/ui/features/landing",
-		"packages/ui/features/meetings"
+		"packages/ui/features/legal"
 	],
 	"scripts": {
 		"dev:web": "npm run dev -w @yonder/web",

@@ -1,8 +1,8 @@
-import type { MeetingRecorderController, MeetingRecorderInputs } from "@yonder/feature-meetings";
 import { Menu, MenuSurface } from "@yonder/ui-components";
 import { Check, ChevronDown, Mic } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { MeetingRecorderController, MeetingRecorderInputs } from "../features/meetings/index.ts";
 import { haptic } from "../lib/haptics.ts";
 
 export function MeetingMicrophonePicker({

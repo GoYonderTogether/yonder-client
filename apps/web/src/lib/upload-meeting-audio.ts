@@ -1,5 +1,5 @@
 import type { createEndpoints } from "@yonder/api-client";
-import type { MeetingRecording } from "@yonder/feature-meetings";
+import type { MeetingRecording } from "../features/meetings/index.ts";
 
 export async function uploadMeetingAudio(
 	api: Pick<ReturnType<typeof createEndpoints>, "createMeeting" | "uploadMeetingSegment" | "processMeeting">,

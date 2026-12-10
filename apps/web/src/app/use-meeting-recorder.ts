@@ -1,5 +1,9 @@
-import type { MeetingRecorderController, MeetingRecorderInputs, MeetingRecorderState } from "@yonder/feature-meetings";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type {
+	MeetingRecorderController,
+	MeetingRecorderInputs,
+	MeetingRecorderState,
+} from "../features/meetings/index.ts";
 import { macPermissionStatus, requestMacMicrophone } from "../lib/mac-permissions.ts";
 import {
 	EMPTY_RECORDER,

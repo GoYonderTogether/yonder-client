@@ -1,6 +1,6 @@
-import { MEETING_RESUME_WINDOW_MS, type MeetingRecording } from "@yonder/feature-meetings";
 import type { LiveMeetingProgress, MeetingRecord } from "@yonder/protocol";
 import { expect, test, vi } from "vitest";
+import { MEETING_RESUME_WINDOW_MS, type MeetingRecording } from "../features/meetings/index.ts";
 import { shouldSyncMeeting, syncMeetingLive } from "./sync-meeting-live.ts";
 
 function setup(patch: Partial<MeetingRecording> = {}) {

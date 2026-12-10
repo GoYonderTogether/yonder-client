@@ -1,12 +1,12 @@
 import type { createEndpoints } from "@yonder/api-client";
+import type { LiveMeetingCaptureState, LiveMeetingProgress } from "@yonder/protocol";
 import {
 	MEETING_MAX_DURATION_MS,
 	MEETING_MAX_SEGMENTS,
 	MEETING_RESUME_WINDOW_MS,
 	type MeetingRecording,
 	meetingUploadReady,
-} from "@yonder/feature-meetings";
-import type { LiveMeetingCaptureState, LiveMeetingProgress } from "@yonder/protocol";
+} from "../features/meetings/index.ts";
 
 import { normalizeRecordingLocality } from "./recording-locality.ts";
 

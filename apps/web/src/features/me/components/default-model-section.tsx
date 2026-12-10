@@ -1,4 +1,3 @@
-import { ModelChoiceList, ModelOrderList } from "@yonder/ui-components";
 import {
 	defaultChoiceId,
 	findModelChoice,
@@ -10,6 +9,7 @@ import {
 } from "@yonder/ui-data";
 import { shellHaptic } from "@yonder/ui-shell";
 import { useTranslation } from "react-i18next";
+import { ModelChoiceList, ModelOrderList } from "../../shared/index.ts";
 
 export function FallbackModelSection({ localModels = [] }: { localModels?: readonly ModelChoice[] | undefined }) {
 	const { t } = useTranslation();

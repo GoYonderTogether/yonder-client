@@ -1,6 +1,10 @@
-import { type MeetingRecorderController, type MeetingUploadJob, meetingUploadReady } from "@yonder/feature-meetings";
 import { keys, useData, useDataQueryClient } from "@yonder/ui-data";
 import { useEffect, useEffectEvent, useRef } from "react";
+import {
+	type MeetingRecorderController,
+	type MeetingUploadJob,
+	meetingUploadReady,
+} from "../features/meetings/index.ts";
 import { apiBaseUrl } from "../lib/config.ts";
 import { isTauri } from "../lib/keychain.ts";
 import { invokeMeetingRecorder } from "../lib/meeting-recorder.ts";

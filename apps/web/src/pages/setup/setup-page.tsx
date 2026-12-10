@@ -1,6 +1,3 @@
-import { AuthLayout, ProfileSetupForm } from "@yonder/feature-auth";
-import { ConnectorSetup, useSetupConnectors } from "@yonder/feature-me";
-import { BotForm } from "@yonder/feature-members";
 import { Button, IconButton } from "@yonder/ui-components";
 import { keys, useApi, useBot, useDataQueryClient, usePerson } from "@yonder/ui-data";
 import { ShellProvider, useShellChrome } from "@yonder/ui-shell";
@@ -8,6 +5,9 @@ import { ChevronLeft } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useNavigate, useParams } from "react-router";
+import { AuthLayout, ProfileSetupForm } from "../../features/auth/index.ts";
+import { ConnectorSetup, useSetupConnectors } from "../../features/me/index.ts";
+import { BotForm } from "../../features/members/index.ts";
 import { useLocalFilesAdapter } from "../../lib/local-files.ts";
 import { supportsMacPermissions } from "../../lib/mac-permissions.ts";
 import { isDesktopExperience } from "../../lib/platform.ts";

@@ -17,7 +17,6 @@
 @source "../../../packages/ui/chat-presentation/src";
 @source "../../../packages/ui/auth-presentation/src";
 @source "../../../packages/ui/chat-model/src";
-@source "../../../packages/ui/features";
 @source "../../src";
 
 /* The tokens package declares the theme; Tailwind reads it through @theme. Nothing here invents a

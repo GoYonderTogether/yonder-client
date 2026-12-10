@@ -1,7 +1,8 @@
 import type { ModelEffort } from "@yonder/protocol";
-import { Button, EmptyState, ModelChoiceList, ModelEffortField } from "@yonder/ui-components";
+import { Button, EmptyState } from "@yonder/ui-components";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ModelChoiceList, ModelEffortField } from "../features/shared/index.ts";
 import type { LocalChatGptChoice } from "../lib/local-chatgpt-choices.ts";
 import type { LocalTask } from "../lib/local-task-history.ts";
 

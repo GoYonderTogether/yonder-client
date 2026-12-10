@@ -1,9 +1,9 @@
 import { conversationBotOwner, ownedBotFor, visitBot } from "@yonder/chat-model";
-import { BotName, type Translate } from "@yonder/feature-members";
 import type { Conversation, Member } from "@yonder/protocol";
 import { ConversationRow, type RowAction } from "@yonder/ui-components";
 import { BellOff } from "lucide-react";
 import { type DragEvent, useRef, useState } from "react";
+import { BotName, type Translate } from "../features/members/index.ts";
 import { isImageFile } from "../lib/prepare-image.ts";
 import { ConversationAvatar, conversationPeer, conversationTitle } from "./conversation-presentation.tsx";
 import { rowPreview } from "./message-preview.ts";

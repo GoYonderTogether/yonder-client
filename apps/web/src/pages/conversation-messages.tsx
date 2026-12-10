@@ -9,8 +9,6 @@ import {
 	ownedBotFor,
 } from "@yonder/chat-model";
 import { MessageRun, MessageTime } from "@yonder/chat-presentation";
-import { FeishuAttemptCard } from "@yonder/feature-me";
-import { BotName, systemEventText } from "@yonder/feature-members";
 import type { Conversation, Member } from "@yonder/protocol";
 import { Avatar } from "@yonder/ui-components";
 import type { CachedMessage } from "@yonder/ui-data";
@@ -20,6 +18,8 @@ import { Fragment, useCallback, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppNotice } from "../app/app-notice.tsx";
 import { ComposerQuoteContext } from "../app/composer-quote.tsx";
+import { FeishuAttemptCard } from "../features/me/index.ts";
+import { BotName, systemEventText } from "../features/members/index.ts";
 import { MessageEntry, type MessageEntryProps, RunFailureNotice } from "./conversation-message-entry.tsx";
 import {
 	isOwnedBotChat,

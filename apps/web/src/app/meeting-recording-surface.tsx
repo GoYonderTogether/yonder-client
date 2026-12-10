@@ -1,14 +1,14 @@
-import {
-	MeetingRecorderCapsule,
-	type MeetingRecorderController,
-	type MeetingRecording,
-	recordingDuration,
-} from "@yonder/feature-meetings";
 import type { Conversation, MeetingLiveCurrent } from "@yonder/protocol";
 import { keys, useApi, useDataQueryClient, useMessages } from "@yonder/ui-data";
 import { ConfirmDialog } from "@yonder/ui-shell";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import {
+	MeetingRecorderCapsule,
+	type MeetingRecorderController,
+	type MeetingRecording,
+	recordingDuration,
+} from "../features/meetings/index.ts";
 import { archiveMeetingPhoto, listMeetingPhotos, type MeetingPhoto } from "../lib/meeting-photos.ts";
 import { liveTranscriptEntries } from "./live-transcript.ts";
 import { MeetingJoinCapsule, MeetingJoinPanel } from "./meeting-join-panel.tsx";

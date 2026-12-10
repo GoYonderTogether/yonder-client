@@ -1,5 +1,5 @@
-import type { MeSectionPageProps } from "@yonder/feature-me";
 import { useMemo } from "react";
+import type { MeSectionPageProps } from "../features/me/index.ts";
 import { waitForDeviceModelScope } from "./device-model-runtime.tsx";
 import { localFilesSupported, useLocalFilesContext } from "./local-files.ts";
 

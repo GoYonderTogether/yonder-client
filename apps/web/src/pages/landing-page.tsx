@@ -1,6 +1,6 @@
-import { LandingView } from "@yonder/feature-landing";
 import { useData, useLocalePreference, useSessionStore } from "@yonder/ui-data";
 import { Navigate } from "react-router";
+import { LandingView } from "../features/landing/index.ts";
 import { BUILD_VERSION } from "../lib/config.ts";
 import { defaultMessagePath } from "../lib/default-message-path.ts";
 import { isTauri } from "../lib/keychain.ts";

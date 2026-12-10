@@ -4,7 +4,7 @@ import {
 	type MeetingRecorderState,
 	type MeetingRecording,
 	resumeDeadline,
-} from "@yonder/feature-meetings";
+} from "../features/meetings/index.ts";
 import {
 	isPhysicalInput,
 	listMeetingInputs,

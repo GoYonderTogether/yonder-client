@@ -1,4 +1,3 @@
-import { memberFailureText } from "@yonder/feature-members";
 import type { MemoryOrganizationPlan } from "@yonder/protocol";
 import { Button, EmptyState } from "@yonder/ui-components";
 import {
@@ -15,6 +14,7 @@ import { PageFrame } from "@yonder/ui-shell";
 import { FolderTree, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { memberFailureText } from "../features/members/index.ts";
 import { primaryConversation } from "../pages/conversation-presentation.tsx";
 import { type OrganizationSelection, ReceptionOrganizationTree } from "./reception-organization-tree.tsx";
 
