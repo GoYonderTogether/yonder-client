@@ -69,9 +69,18 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
-      # The apt step behind --with-deps intermittently exits 100 (mirror lock/race) and took a whole
-      # shard down with it; one retry is enough and the browser download is cached afterwards.
-      - run: npx playwright install --with-deps chromium || npx playwright install --with-deps chromium
+      # The apt step behind --with-deps intermittently exits 100 and took whole shards down with it.
+      # One failure seen repeatedly is `packages.microsoft.com` answering 403 for the runner image's
+      # own source, which makes apt refuse the whole list. Retry without that source, and if apt is
+      # still unusable, download the browser alone: the image already carries Chromium's system libs.
+      - run: |
+          set -u
+          npx playwright install --with-deps chromium && exit 0
+          echo '::warning::playwright --with-deps failed; retrying without the Microsoft apt source'
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
+          npx playwright install --with-deps chromium && exit 0
+          echo '::warning::apt is unusable on this runner; installing the browser without system deps'
+          npx playwright install chromium
       - run: npm run build
       - name: Run this shard
         env:
