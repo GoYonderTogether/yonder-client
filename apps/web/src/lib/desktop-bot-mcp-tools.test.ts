@@ -1,4 +1,5 @@
 import type { Endpoints } from "@yonder/api-client";
+import { ApiError } from "@yonder/api-client";
 import type { ItemDetail, ItemListResponse, ItemSummary, Provider, ProviderList } from "@yonder/protocol";
 import { describe, expect, test, vi } from "vitest";
 import { createBotMcpModels } from "./desktop-bot-mcp-models.ts";
@@ -243,5 +244,28 @@ describe("task tools", () => {
 		expect(
 			await tasks({ name: "manage_task", arguments: { action: "detail", taskId: item.id, query: "npm" } }),
 		).toEqual({ result: { taskId: item.id, matches: [{ seq: 1, kind: "tool:bash", excerpt: "npm test" }] } });
+	});
+});
+
+describe("a refused call names its real reason", () => {
+	test("a key-like note reports secret_like_note_rejected", async () => {
+		const batchUpdateNotes = vi.fn<Endpoints["batchUpdateNotes"]>().mockRejectedValue(
+			new ApiError({
+				code: "invalid_request",
+				status: 400,
+				message: "invalid_request",
+				details: { reason: "secret_like_note_rejected" },
+			}),
+		);
+		const models = createBotMcpModels({
+			...session,
+			api: { batchUpdateNotes } as unknown as Endpoints,
+		});
+		expect(
+			await models({
+				name: "update_model_notes",
+				arguments: { items: [{ targetKind: "model", id: "mdl_x", mode: "replace", note: "sk-proj-1234567890abcdef" }] },
+			}),
+		).toEqual({ error: "Yonder could not complete this operation (invalid_request: secret_like_note_rejected)." });
 	});
 });

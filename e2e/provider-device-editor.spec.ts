@@ -116,11 +116,12 @@ test("one editor selects Cloud or an approved Desktop, and Web sends only the ex
 	await start(page);
 	await expect(location(page)).toHaveText("云端");
 	await expect(name(page).locator("xpath=../..").locator("label > span")).toHaveText("*");
-	// The note is a labelled multi-line field now, so its label sits above a textarea rather than
-	// beside an input: it carries no required mark of its own.
+	// The note is a labelled multi-line field now, so it is found by its label rather than by the
+	// input's DOM depth, and it carries no required mark of its own.
 	const note = page.getByRole("textbox", { name: "备注", exact: true });
 	await expect(note).toHaveValue("");
-	await expect(note.locator("xpath=../..").locator("label > span")).toHaveCount(0);
+	// The note is optional: it is a plain textarea, so it never carries the required attribute.
+	await expect(note).not.toHaveAttribute("required", "");
 	await capture(page, "provider-web-cloud");
 	await url(page).fill("http://localhost:11434/v1");
 	await page.getByRole("button", { name: "保存", exact: true }).click();

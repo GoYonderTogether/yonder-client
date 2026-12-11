@@ -81,6 +81,11 @@ export async function resolveBot(session: McpSession, selector: string): Promise
 export function failure(session: McpSession, error: unknown, fallback: string): McpOutcome {
 	if (session.signal.aborted || !session.isSignedIn())
 		return { error: "Yonder desktop is signed out or local MCP is disabled." };
-	if (error instanceof ApiError) return { error: `Yonder could not complete this operation (${error.code}).` };
+	if (error instanceof ApiError) {
+		// The real reason travels with the code, so a caller can act on it rather than guess: a
+		// key-like note, a device that is offline, a task refused for its burst.
+		const reason = typeof error.details?.reason === "string" ? error.details.reason : null;
+		return { error: `Yonder could not complete this operation (${error.code}${reason ? `: ${reason}` : ""}).` };
+	}
 	return { error: fallback };
 }
