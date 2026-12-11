@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.3.26121101] - 2026-12-11
+
+### Added
+
+- headless：add cross-platform zero-dep headless CLI daemon for Linux/macOS/Windows
+- channels：simplify Feishu settings UI to enabled toggle and disconnect
+- landing：redesign marketing page for proactive context hub & third-person view
+
+### Fixed
+
+- landing：pass lint on the merged redesign
+- ui：one compact message menu instead of five one-row sections
+
 ## [0.3.26121005] - 2026-12-10
 
 ### Fixed
