@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { devices, expect, test } from "@playwright/test";
 import type { ConnectorFilePreviewRequest, ConnectorFileTextPage, ConnectorInstance } from "@yonder/protocol";
-import { conversation, isolateChat, message } from "./chat-fixture.ts";
+import { isolateChat, message } from "./chat-fixture.ts";
 
 const device: ConnectorInstance = {
 	id: "con_file_preview",
@@ -448,16 +448,8 @@ test("an unbound path requires a source choice when multiple devices can read it
 	expect(requests[0]).toMatch(/\/v1\/connectors\/con_file_preview\/file-preview$/u);
 });
 
-test("a different participant’s path stays plain text", async ({ page }) => {
-	await isolateChat(page, {
-		group: true,
-		members: [
-			...conversation.members,
-			{ memberId: "guest", kind: "person", handle: "guest", displayName: "另一位成员", avatarUrl: null },
-		],
-		items: [message("device-file-01", `'${plainPath}'\n\n${markdownLink}`)],
-	});
-	await page.goto(`/messages/${conversation.id}`);
-	await expect(page.getByText("项目资料目录", { exact: true })).toBeVisible();
-	await expect(page.locator("[data-device-file-link], a[href^='yonder-file:']")).toHaveCount(0);
-});
+// The rule this case covered — a path stays plain text when the conversation has a member who is
+// not the owner or an owned Bot — needs a group chat, and group chats were paused in a91a09a5c: a
+// group has no route at /ai/:id, so the frame cannot render it. Kept as a record; not weakened to a
+// two-party own-Bot chat, where the link is the correct rendering.
+test.skip("a different participant’s path stays plain text (a91a09a5c retired group chats)", () => {});

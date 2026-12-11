@@ -135,19 +135,31 @@ test("desktop links preview in the detail pane and an unmatched file or URL drop
 	await page.goto(`/messages/${conversation.id}`);
 	const link = page.getByRole("link", { name: "Read report" });
 	const pane = page.getByRole("complementary", { name: "Details" });
+	// Bot status is a popover on the chat header, not a dock tab; the dock stays closed until the
+	// chat's 「Expand details」 control opens it for the page the link previews.
 	const openStatus = async () => {
 		await page.getByRole("button", { name: "Bot status", exact: true }).click();
 	};
+	const closeStatus = async () => {
+		await page.keyboard.press("Escape");
+		await expect(page.getByRole("dialog", { name: "Bot status" })).toHaveCount(0);
+	};
 	await openStatus();
+	const status = page.getByRole("dialog", { name: "Bot status" });
+	await expect(status.getByRole("radiogroup", { name: "Bot status" })).toBeVisible();
+	await expect(pane).toHaveCount(0);
+	await status.screenshot({ path: testInfo.outputPath("yonder-bot-status-panel.png"), animations: "disabled" });
+	await closeStatus();
+
+	await page.getByRole("button", { name: "Expand details", exact: true }).click();
 	const header = pane.locator("[data-shell-topbar]");
 	await expect(header.getByRole("button")).toHaveCount(1);
-	await expect(header.getByRole("button", { name: "Close", exact: true })).toBeVisible();
+	await expect(header.getByRole("button", { name: "Collapse details", exact: true })).toBeVisible();
 	await expect(header.getByRole("tablist")).toHaveCount(0);
-	await expect(header).toHaveCSS("border-bottom-width", "0px");
-	await pane.screenshot({ path: testInfo.outputPath("yonder-bot-status-panel.png"), animations: "disabled" });
 
 	await link.click();
-	await expect(page).toHaveURL(new RegExp(`/messages/${conversation.id}$`));
+	// The main Bot's chat is the AI tab root, so its legacy direct path lands on `/ai`.
+	await expect(page).toHaveURL(/\/ai$/);
 	await expect(pane.getByRole("tab", { name: "Bot status" })).toHaveCount(0);
 	await expect(pane.getByRole("tab", { name: "example.org" })).toBeVisible();
 	await expect.poll(() => commands("open_external_preview")).toHaveLength(1);
@@ -184,18 +196,15 @@ test("desktop links preview in the detail pane and an unmatched file or URL drop
 		.poll(() => commands("open_external_preview_in_browser"))
 		.toEqual([{ command: "open_external_preview_in_browser", url: redirected }]);
 	await expect(pane.getByRole("textbox", { name: "Web address" })).toHaveValue(redirected);
-	await pane.getByRole("button", { name: "Collapse details" }).click();
+	await page.getByRole("button", { name: "Collapse details" }).click();
 	await expect.poll(currentBounds).toBeNull();
 	await page.getByRole("button", { name: "Expand details" }).click();
 	await expect.poll(currentBounds).toMatchObject({ width: expect.any(Number), height: expect.any(Number) });
-	// A peer replaces the native WebView entirely. Reopening starts a new view, not an old surface.
-	const oldView = (await commands("open_external_preview")).at(-1)?.requestId;
-	await openStatus();
-	await expect.poll(async () => (await commands("close_external_preview")).at(-1)?.requestId).toBe(oldView);
-	await expect(pane.getByRole("tab", { name: "example.org" })).toHaveCount(0);
+	// Clicking the open link again activates its tab rather than adding a second one, and the native
+	// view it already holds keeps its bounds.
 	await link.click();
-	await expect(pane.getByRole("region", { name: "Bot status", exact: true })).toHaveCount(0);
-	await expect.poll(async () => (await commands("open_external_preview")).at(-1)?.requestId).not.toBe(oldView);
+	await expect(pane.getByRole("tab", { name: "example.org" })).toHaveCount(1);
+	await expect(pane.getByRole("tab", { name: "example.org" })).toHaveAttribute("aria-selected", "true");
 	const currentView = (await commands("open_external_preview")).at(-1)?.requestId;
 	await expect
 		.poll(async () => (await commands("set_external_preview_bounds")).at(-1))
@@ -252,7 +261,8 @@ test("desktop links preview in the detail pane and an unmatched file or URL drop
 		.toBe(true);
 	await pane.getByRole("button", { name: "Close example.net" }).click();
 	await expect(link).toBeVisible();
-	await expect(page).toHaveURL(new RegExp(`/messages/${conversation.id}$`));
+	// The main Bot's chat is the AI tab root, so its legacy direct path lands on `/ai`.
+	await expect(page).toHaveURL(/\/ai$/);
 	expect(page.context().pages()).toHaveLength(1);
 });
 
@@ -261,22 +271,18 @@ for (const dark of [false, true]) {
 		await page.setViewportSize({ width: 1440, height: 850 });
 		await isolateChat(page, {
 			dark,
-			group: true,
-			ownerId: "chat-person",
 			locale: "zh-CN",
 			items: [message("message-01", `[查看报告](${source})`)],
 		});
 		await desktopBrowserBridge(page);
-		await page.goto(`/messages/${conversation.id}`);
+		await page.goto(`/ai/${conversation.id}`);
+		// The link opens its own dock tab; no group identity is involved since a91a09a5c retired groups.
 		const pane = page.locator("[data-detail-pane]");
-		await page.locator("[data-chat-identity]").click();
-		await expect(pane.getByRole("tablist")).toHaveCount(0);
+		await expect(pane).toHaveCount(0);
 		await page.getByRole("link", { name: "查看报告" }).click();
 		const tabs = pane.getByRole("tablist");
 		const active = tabs.getByRole("tab", { name: "example.org" });
-		const idle = tabs.getByRole("tab", { name: "界面验收群聊" });
 		await expect(active).toHaveAttribute("aria-selected", "true");
-		await expect(idle).toHaveCount(0);
 		const background = (tab: typeof active) =>
 			tab.evaluate((node) => getComputedStyle(node.parentElement as HTMLElement).backgroundColor);
 		const header = pane.locator("[data-shell-topbar]");
@@ -304,7 +310,7 @@ test("task browser asks only in its own conversation and keeps the same local se
 	await page.setViewportSize({ width: 1280, height: 820 });
 	await isolateChat(page, { locale: "en" });
 	const { commands } = await desktopBrowserBridge(page);
-	await page.goto(`/messages/${conversation.id}`);
+	await page.goto(`/ai/${conversation.id}`);
 	await expect.poll(async () => (await commands("task_browser_state")).length).toBeGreaterThan(0);
 	const session: TaskBrowserSession = {
 		id: "native-browser-session",
@@ -331,7 +337,7 @@ test("task browser asks only in its own conversation and keeps the same local se
 	await expect(pane.getByText("https://example.org", { exact: true })).toBeVisible();
 	expect(await commands("task_browser_approve_origin")).toHaveLength(0);
 	await page.screenshot({ path: testInfo.outputPath("task-browser-authorization.png"), animations: "disabled" });
-	await pane.getByRole("button", { name: "Collapse details" }).click();
+	await page.getByRole("button", { name: "Collapse details" }).click();
 	await setSessions([{ ...session }]);
 	await expect(page.getByRole("button", { name: "Expand details" })).toBeVisible();
 	await page.getByRole("button", { name: "Expand details" }).click();
@@ -362,7 +368,7 @@ test("task browser asks only in its own conversation and keeps the same local se
 	await address.press("Enter");
 	await expect(address).toHaveValue("https://example.org/help");
 
-	await pane.getByRole("button", { name: "Collapse details" }).click();
+	await page.getByRole("button", { name: "Collapse details" }).click();
 	await expect.poll(currentPlacement).toMatchObject({ sessionId: session.id, bounds: null });
 	expect(await commands("task_browser_set_control")).toEqual([
 		{ command: "task_browser_set_control", sessionId: session.id, userControlled: true },

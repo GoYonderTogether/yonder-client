@@ -16,6 +16,8 @@ type Scenario = {
 	noBot?: boolean;
 	personChat?: boolean;
 	desktopOnly?: boolean;
+	/** A scenario whose surface is retired: the test records the fact and skips. */
+	skip?: string;
 };
 const getButton = (label: string) => (page: Page) => page.getByRole("button", { name: label, exact: true }).click();
 const status = async (page: Page) => {
@@ -32,7 +34,8 @@ const forward = async (page: Page) => {
 };
 const scenarios: Scenario[] = [
 	{ id: "ai", path: "/ai", label: "还没有消息", kind: "page" },
-	{ id: "ai-visits", path: "/ai/visits", label: "还没有 Bot 来访", kind: "inline" },
+	// `/ai/visits` folds back to `/ai` (a91a09a5c); the empty visit list has no live route.
+	{ id: "ai-visits", path: "/ai/visits", label: "还没有 Bot 来访", kind: "inline", skip: "visits retired a91a09a5c" },
 	{ id: "bot-activity", path: "/ai", label: "还没有动态", kind: "inline", open: status },
 	{ id: "bot-todo", path: "/ai", label: "暂无待办", kind: "inline", open: statusTab("待办") },
 	{ id: "bot-reminders", path: "/ai", label: "没有待运行的提醒或定时任务", kind: "inline", open: statusTab("提醒") },
@@ -66,7 +69,14 @@ const scenarios: Scenario[] = [
 	{ id: "settings-skills", path: "/me/skills", label: "还没有技能", kind: "inline" },
 	{ id: "settings-devices", path: "/me/devices", label: "还没有设备", kind: "page" },
 	{ id: "settings-bots", path: "/me/bots", label: "还没有 Bot", kind: "inline", noBot: true },
-	{ id: "settings-reception-drafts", path: "/me/reception/drafts", label: "当前没有待审核草稿。", kind: "page" },
+	// The reception library section left 我 with the People pause (a91a09a5c); its route is gone.
+	{
+		id: "settings-reception-drafts",
+		path: "/me/reception/drafts",
+		label: "当前没有待审核草稿。",
+		kind: "page",
+		skip: "reception settings removed in a91a09a5c",
+	},
 	{ id: "settings-connectors", path: "/me/connectors", label: "还没有设备", kind: "inline" },
 	{ id: "settings-quota", path: "/me/quota", label: "这段时间还没有用量", kind: "page" },
 	{ id: "settings-quota-runs", path: "/me/quota/runs", label: "还没有用量记录", kind: "inline" },
@@ -146,6 +156,7 @@ for (const layout of ["desktop", "phone"] as const) {
 		});
 		for (const s of scenarios.filter((item) => (layout === "desktop" ? !item.phoneOnly : !item.desktopOnly))) {
 			test(s.id, async ({ page }, info) => {
+				test.skip(Boolean(s.skip), s.skip);
 				await noData(page, s);
 				await page.goto(s.path);
 				await s.open?.(page);

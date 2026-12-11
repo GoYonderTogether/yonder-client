@@ -2,6 +2,9 @@ import { expect, test } from "@playwright/test";
 import type { Conversation } from "@yonder/protocol";
 import { bot, conversation, isolateChat, person } from "./chat-fixture.ts";
 
+// Group chats and the People surfaces were paused in a91a09a5c; the frame resolves only own-Bot
+// direct chats, so a group has no route at /ai/:id and renders 这个页面不存在.
+test.skip(true, "Group chats paused in a91a09a5c: a group conversation renders 这个页面不存在");
 test("group owner changes the payer and a selected Bot is sent as a mention", async ({ page }, info) => {
 	const api = await isolateChat(page, { group: true, items: [] });
 	const group: Conversation = {

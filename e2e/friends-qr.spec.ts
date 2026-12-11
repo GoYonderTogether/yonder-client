@@ -9,7 +9,11 @@ test.use({
 	userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148",
 });
 
-test("mobile add contacts shows scan, invitation and a decodable branded personal QR", async ({ page }) => {
+// The People list's 「发起聊天」 menu and the `/contacts/add` window were removed in a91a09a5c;
+// `/contacts` redirects to `/ai`, and nothing else mounts the add-contacts card. Kept as a record.
+test.skip("mobile add contacts shows scan, invitation and a decodable branded personal QR (a91a09a5c retired People)", async ({
+	page,
+}) => {
 	await mkdir(previewDir, { recursive: true });
 	await isolateChat(page);
 	await page.goto("/messages");
@@ -51,7 +55,9 @@ async function decodeQr(page: Page, png: Buffer) {
 	}, png.toString("base64"));
 }
 
-test("mobile friend search sends a pending request and clearing search restores the contact card", async ({ page }) => {
+test.skip("mobile friend search sends a pending request and clearing search restores the contact card (a91a09a5c retired People)", async ({
+	page,
+}) => {
 	await isolateChat(page);
 	const friend = { ...person, id: "friend-person", handle: "friendcheck", displayName: "待添加好友" };
 	await page.route("**/v1/contacts/search?*", (route) => route.fulfill({ json: { items: [friend] } }));

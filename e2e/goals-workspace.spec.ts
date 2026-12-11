@@ -1,6 +1,6 @@
 import { devices, expect, type Page, test } from "@playwright/test";
 import type { Goal, Schedule } from "@yonder/protocol";
-import { bot, conversation, isolateChat, openBotStatus } from "./chat-fixture.ts";
+import { bot, conversation, isolateChat } from "./chat-fixture.ts";
 
 const at = "2026-11-20T00:00:00Z";
 /** A goal the Bot keeps working on: the goals tab lists it and its panel has no confirm step. */
@@ -16,7 +16,7 @@ const goal: Goal = {
 	system: null,
 	changedAt: at,
 };
-/** A goal the Bot proposed: it waits in Bot status 「等你」, not in the goals tab (DESIGN 2026-11-29). */
+/** A goal the Bot proposed: 「灵感」 owns it, not the goals tab (DESIGN 2026-11-29). */
 const proposal: Goal = {
 	...goal,
 	id: "proposal-goal",
@@ -94,19 +94,26 @@ test("desktop goal and schedule details fill the space beside the list", async (
 	await page.screenshot({ path: info.outputPath("goal-details-narrow.png"), animations: "disabled" });
 });
 
-test("a proposed goal waits in Bot status and confirms from there", async ({ page }) => {
+test("a proposed goal waits on 灵感 and is adopted from there", async ({ page }) => {
 	await page.setViewportSize({ width: 1178, height: 758 });
 	await isolateChat(page, { items: [] });
-	await page.route("**/v1/goals", (route) =>
-		route.fulfill({ json: { items: [proposal], onboarding: { version: 1, disabled: false } } }),
-	);
-	await page.goto("/messages/main");
-	await openBotStatus(page);
-	// 「待办」 opens by itself when something waits on the owner.
-	const row = page.getByRole("button", { name: new RegExp(proposal.title) });
-	await expect(row).toBeVisible();
-	await row.click();
-	await expect(page.getByRole("button", { name: "确认目标", exact: true })).toBeVisible();
+	let goalItems: Goal[] = [proposal];
+	await page.route("**/v1/goals", (route) => route.fulfill({ json: { items: goalItems } }));
+	const changes: unknown[] = [];
+	await page.route(`**/v1/goals/${proposal.id}`, (route) => {
+		changes.push(route.request().postDataJSON());
+		goalItems = [{ ...proposal, state: "active" }];
+		return route.fulfill({ json: { goal: goalItems[0] } });
+	});
+	await page.goto("/ideas");
+	// 「灵感」 is the Bot's proposals; the goals tab never lists one.
+	const card = page.getByRole("listitem").filter({ hasText: proposal.title });
+	await expect(card).toBeVisible();
+	await expect(page.getByRole("heading", { name: "灵感", exact: true })).toBeVisible();
+	await page.screenshot({ path: "test-results/goals-workspace-idea.png", animations: "disabled" });
+	await card.getByRole("button", { name: "采纳", exact: true }).click();
+	await expect.poll(() => changes).toEqual([{ action: "confirm" }]);
+	await expect(page.getByText("还没有灵感。Bot 发现值得做的事，会放在这里。", { exact: true })).toBeVisible();
 });
 
 test.describe("phone", () => {
