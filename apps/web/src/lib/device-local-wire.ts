@@ -16,7 +16,8 @@ import type {
 type RelayRequest = Extract<ServerEvent, { type: "provider.relay.request" }>;
 export type DeviceLocalRequest = Extract<RelayRequest, { mode: "device-local" }>;
 
-const ENDPOINT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+// A local model file slug maps to a UUIDv5; the shell's own endpoints are v4.
+const ENDPOINT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const RELAY_ID = /^[a-z0-9_-]{1,100}$/iu;
 const LABEL_FORBIDDEN = /[:/@\\]/u;
 
