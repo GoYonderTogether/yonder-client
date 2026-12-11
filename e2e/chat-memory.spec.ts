@@ -89,7 +89,7 @@ test("a file changed again after the reply cannot be undone from chat", async ({
 	const pane = page.locator("[data-detail-pane]");
 	await expect(pane.getByRole("heading", { name: "近期" })).toBeVisible();
 	await expect(dialog).toHaveCount(0);
-	await expect(page).toHaveURL(new RegExp(`/messages/${conversation.id}$`));
+	await expect(page).toHaveURL(/\/ai$/);
 	await page.screenshot({ path: test.info().outputPath("memory-change-detail-desktop.png"), animations: "disabled" });
 });
 

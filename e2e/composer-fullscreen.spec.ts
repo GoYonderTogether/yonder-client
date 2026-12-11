@@ -235,9 +235,9 @@ test.describe("phone conversation", () => {
 	test.use(iphone);
 
 	test("Escape closes fullscreen without leaving a pushed conversation", async ({ page }) => {
-		await isolateChat(page, { group: true });
-		// /people was retired with the people tab; the conversation route is the chat itself now.
-		await page.goto("/messages/main");
+		// Group chats are paused with People and Contacts (a91a09a5c), so this is the main Bot chat.
+		await isolateChat(page);
+		await page.goto("/ai");
 		const input = page.locator("textarea.composer-text");
 		const draft = Array.from({ length: 6 }, (_, i) => `第 ${i + 1} 行`).join("\n");
 		await input.fill(draft);
@@ -246,7 +246,7 @@ test.describe("phone conversation", () => {
 		await expect(modal).toBeVisible();
 		await page.keyboard.press("Escape");
 		await expect(modal).toBeHidden();
-		await expect(page).toHaveURL(/\/messages\/main$/);
+		await expect(page).toHaveURL(/\/ai$/);
 		await expect(input).toHaveValue(draft);
 	});
 });

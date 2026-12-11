@@ -25,6 +25,12 @@ for (const target of ["bot", "person", "group"] as const) {
 	test.describe(target, () => {
 		if (target === "group") test.use({ viewport, userAgent, hasTouch, isMobile, deviceScaleFactor });
 
+		// Group chats were paused with People and Contacts (a91a09a5c): `/ai/:id` resolves only an
+		// own-Bot direct chat, so a group renders 这个页面不存在 and its composer never appears.
+		if (target === "group") test.skip(true, "Group chats paused in a91a09a5c: a group has no reachable chat");
+		// Social (person) chats were paused too; only own-Bot direct chats resolve.
+		if (target === "person") test.skip(true, "People and Contacts paused in a91a09a5c: a person chat is unreachable");
+
 		test("shows both messages before HTTP confirmation and delivers them in order", async ({ page }, testInfo) => {
 			if (target !== "group") await page.setViewportSize({ width: target === "bot" ? 1180 : 800, height: 760 });
 			const api = await isolateChat(page, {

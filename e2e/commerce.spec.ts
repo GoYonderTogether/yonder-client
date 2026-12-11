@@ -132,7 +132,7 @@ test("WeChat sign-in starts directly and uses device metadata and the usual sign
 		});
 	});
 
-	await page.goto("/sign-in?next=%2Fmessages");
+	await page.goto("/sign-in?next=%2Fai");
 	await expect(page.getByRole("checkbox")).toHaveCount(0);
 	await page.getByRole("button", { name: "微信登录" }).click();
 	const dialog = page.getByRole("dialog", { name: "微信登录" });
@@ -177,7 +177,7 @@ test("WeChat sign-in starts directly and uses device metadata and the usual sign
 		location.href = url;
 	}, `${callbackUrl}?code=isolated&state=${state}`);
 	expect((await callback).frame()).toBe(frame);
-	await expect(page).toHaveURL(/\/messages$/);
+	await expect(page).toHaveURL(/\/ai$/);
 	expect(starts).toBe(1);
 	expect(checks).toBe(2);
 	expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(ticket);

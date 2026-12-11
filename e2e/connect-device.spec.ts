@@ -128,8 +128,8 @@ test("Web asks before opening TestFlight and keeps the settings subpage in the o
 	await expect(page).toHaveURL(/\/me\/devices\/connect$/);
 	await expect(confirm).toHaveCount(0);
 	await popup.close();
-	await page.getByRole("link", { name: "用网页版" }).click();
-	await expect(page).toHaveURL(/\/messages$/);
+	await page.getByRole("link", { name: "体验网页版" }).click();
+	await expect(page).toHaveURL(/\/ai$/);
 	expect(context.pages()).toHaveLength(1);
 });
 

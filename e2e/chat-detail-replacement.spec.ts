@@ -63,13 +63,20 @@ test("identity, conversation actions, meeting, task and file share one desktop d
 	await page.route("**/v1/attachments/right-pane-file/content", (route) =>
 		route.fulfill({ contentType: "text/markdown", body: bytes }),
 	);
-	await page.goto("/messages/main");
+	await page.goto("/ai");
 	const pane = page.locator("[data-detail-pane]");
 	const panel = pane.locator("[data-detail-tab-panel]");
 	await page.locator("[data-chat-agent-identity]").click();
 	await expect(panel).toHaveCount(1);
+	// On a wide desktop the header control opens Bot status as a popover, not a dock tab; the Bot
+	// profile row inside it is the entry to the Bot settings tab.
 	await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
-	await expect(pane.getByRole("region", { name: "Bot 状态", exact: true })).toBeVisible();
+	const status = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+	await expect(status).toBeVisible();
+	await expect(status.getByRole("radiogroup", { name: "Bot 状态", exact: true })).toBeVisible();
+	await expect(panel).toHaveCount(1);
+	await status.getByRole("button", { name: "Bot 设置", exact: true }).click();
+	await expect(pane.getByRole("region", { name: bot.displayName, exact: true })).toBeVisible();
 	await expect(panel).toHaveCount(1);
 	await page.getByRole("button", { name: new RegExp(meetingTitle) }).click();
 	await expect(pane.locator("[data-recording-reader]")).toContainText("已核对周会纪要");
@@ -85,5 +92,5 @@ test("identity, conversation actions, meeting, task and file share one desktop d
 	await pane.getByRole("button", { name: "关闭全部", exact: true }).click();
 	await expect(panel).toHaveCount(0);
 	await expect(page.getByRole("log")).toBeVisible();
-	await expect(page).toHaveURL(/\/messages\/main$/);
+	await expect(page).toHaveURL(/\/ai$/);
 });
