@@ -37,8 +37,8 @@ fn same_user_socket_uses_mcp_and_releases_its_path_for_restart() {
         };
         let response = post().send().await.unwrap();
         let response: Value = serde_json::from_str(&response.text().await.unwrap()).unwrap();
-        assert_eq!(response["result"]["tools"][0]["name"], "list_bots");
-        assert_eq!(response["result"]["tools"][3]["name"], "device_diagnostics");
+        assert_eq!(response["result"]["tools"][0]["name"], "get_guide");
+        assert_eq!(response["result"]["tools"][1]["name"], "list_bots");
         let bots = client
             .post("http://localhost/mcp")
             .header("content-type", "application/json")

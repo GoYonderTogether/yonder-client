@@ -1,3 +1,10 @@
+//! The local Bot MCP's HTTP transport: one JSON-RPC endpoint, two ways in (a loopback port with a
+//! bearer token, and on macOS the same user's Unix socket), and the guide served here rather than
+//! through the WebView (SPEC §5.1, §5.3).
+
+use crate::desktop_bot_mcp_check::invalid;
+use crate::desktop_bot_mcp_guide as guide;
+use crate::desktop_bot_mcp_tools::{self as tools, Tool};
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::{
     body::{Bytes, Incoming},
@@ -7,7 +14,7 @@ use hyper::{
     Method, Request, Response, StatusCode,
 };
 use hyper_util::rt::{TokioIo, TokioTimer};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{future::Future, sync::Arc, time::Duration};
 use subtle::ConstantTimeEq;
@@ -18,80 +25,10 @@ use tokio::{
     time::timeout,
 };
 
-const PROTOCOL_VERSION: &str = "2025-06-18";
 pub(super) const MAX_CONNECTIONS: usize = 32;
-const MAX_REQUEST_BYTES: usize = 128 * 1024;
+/// Enough for an 8,000-character instruction plus the JSON around it, and no more.
+const MAX_REQUEST_BYTES: usize = 256 * 1024;
 type Reply = Response<Full<Bytes>>;
-
-#[derive(Deserialize, Serialize)]
-#[serde(
-    tag = "name",
-    content = "arguments",
-    rename_all = "snake_case",
-    deny_unknown_fields
-)]
-pub enum Tool {
-    ListBots(Empty),
-    SendMessage(SendMessage),
-    GetReply(GetReply),
-    DeviceDiagnostics(DeviceDiagnostics),
-    DeviceConnectorCalendarProbe(DeviceConnectorCalendarProbe),
-    #[serde(skip_deserializing)]
-    DiagnosticsAccess(Empty),
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct Empty {}
-
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SendMessage {
-    pub bot_id: String,
-    pub message: String,
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct GetReply {
-    pub message_id: String,
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DeviceDiagnostics {
-    action: DiagnosticsAction,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    device_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    policy: Option<DiagnosticsUpdatePolicy>,
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DeviceConnectorCalendarProbe {
-    device_id: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    connection_id: Option<String>,
-    from: String,
-    to: String,
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "snake_case")]
-enum DiagnosticsAction {
-    List,
-    Status,
-    Logs,
-    Update,
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "snake_case")]
-enum DiagnosticsUpdatePolicy {
-    AfterIdle,
-    InstallNow,
-}
 
 #[derive(Deserialize)]
 #[serde(untagged)]
@@ -300,21 +237,44 @@ where
                 .and_then(Value::as_str);
             let protocol = match requested {
                 Some(version @ ("2025-03-26" | "2025-11-25")) => version,
-                _ => PROTOCOL_VERSION,
+                _ => tools::PROTOCOL_VERSION,
             };
+            // The guide is repeated three ways so every client finds one: the standard
+            // `instructions`, the `yonder://guide` resource, and the `get_guide` tool.
             json!({
                 "protocolVersion": protocol,
-                "capabilities": { "tools": {} },
+                "capabilities": { "tools": {}, "resources": {} },
                 "serverInfo": { "name": "yonder-bot", "version": env!("CARGO_PKG_VERSION") },
+                "instructions": guide::guide(),
             })
         }
         Some("ping") => json!({}),
+        Some("resources/list") => json!({
+            "resources": [{
+                "uri": guide::GUIDE_URI,
+                "name": "Yonder Local MCP Usage Guide",
+                "description": "How to dispatch a task, choose a model, and what is off limits.",
+                "mimeType": "text/markdown",
+            }],
+        }),
+        Some("resources/read") => {
+            if message.pointer("/params/uri").and_then(Value::as_str) != Some(guide::GUIDE_URI) {
+                return rpc_error(StatusCode::OK, id, -32602, "Unknown resource");
+            }
+            json!({
+                "contents": [{
+                    "uri": guide::GUIDE_URI,
+                    "mimeType": "text/markdown",
+                    "text": guide::guide(),
+                }],
+            })
+        }
         Some("tools/list") => {
             let enabled = matches!(
-                call(Tool::DiagnosticsAccess(Empty {})).await,
+                call(Tool::DiagnosticsAccess(tools::Empty {})).await,
                 ToolOutcome::Success { result } if result["enabled"] == true
             );
-            json!({ "tools": tools(enabled) })
+            json!({ "tools": tools::tools(enabled) })
         }
         Some("tools/call") => {
             let mut params = message.get("params").cloned().unwrap_or_default();
@@ -331,46 +291,21 @@ where
                     "Unknown tool or invalid arguments",
                 );
             };
-            match &tool {
-                Tool::SendMessage(input)
-                    if !valid_id(&input.bot_id)
-                        || !(1..=32_000).contains(&input.message.len())
-                        || input.message.trim().is_empty()
-                        || input.message.contains('\0') =>
-                {
-                    return rpc_error(StatusCode::OK, id, -32602, "Invalid Bot ID or message");
-                }
-                Tool::GetReply(input) if !valid_id(&input.message_id) => {
-                    return rpc_error(StatusCode::OK, id, -32602, "Invalid message ID");
-                }
-                Tool::DeviceDiagnostics(input)
-                    if match input.action {
-                        DiagnosticsAction::List => input.device_id.is_some(),
-                        _ => input.device_id.as_deref().is_none_or(|id| !valid_device_ref(id, "dev_")),
-                    } =>
-                {
-                    return rpc_error(StatusCode::OK, id, -32602, "Invalid device ID");
-                }
-                Tool::DeviceDiagnostics(input)
-                    if input.policy.is_some()
-                        && !matches!(input.action, DiagnosticsAction::Update) =>
-                {
-                    return rpc_error(
-                        StatusCode::OK,
-                        id,
-                        -32602,
-                        "Policy is only accepted for update",
-                    );
-                }
-                Tool::DeviceConnectorCalendarProbe(input)
-                    if !valid_device_ref(&input.device_id, "dev_")
-                        || input.connection_id.as_deref().is_some_and(|id| !valid_device_ref(id, "con_"))
-                        || input.from.len() != 10
-                        || input.to.len() != 10 =>
-                {
-                    return rpc_error(StatusCode::OK, id, -32602, "Invalid device, connection or date range");
-                }
-                _ => {}
+            if let Some(message) = invalid(&tool) {
+                return rpc_error(StatusCode::OK, id, -32602, message);
+            }
+            if tool.served_locally() {
+                return json_reply(
+                    StatusCode::OK,
+                    json!({
+                        "jsonrpc": "2.0",
+                        "id": id,
+                        "result": ToolOutcome::Success {
+                            result: json!({ "version": "2", "guide": guide::guide() }),
+                        }
+                        .into_result(),
+                    }),
+                );
             }
             call(tool).await.into_result()
         }
@@ -380,84 +315,6 @@ where
         StatusCode::OK,
         json!({ "jsonrpc": "2.0", "id": id, "result": result }),
     )
-}
-
-fn valid_id(value: &str) -> bool {
-    (1..=180).contains(&value.len())
-        && value
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | '@' | '.'))
-}
-
-fn valid_device_ref(value: &str, prefix: &str) -> bool {
-    value.strip_prefix(prefix).is_some_and(|suffix| {
-        suffix.len() == 26 && suffix.bytes().all(|byte| byte.is_ascii_alphanumeric())
-    })
-}
-
-fn tools(diagnostics: bool) -> Vec<Value> {
-    let mut tools = vec![
-        json!({
-            "name": "list_bots",
-            "description": "List Yonder Bots with a direct chat available to the signed-in user.",
-            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
-        }),
-        json!({
-            "name": "send_message",
-            "description": "Send text to a Yonder Bot in a direct chat. Returns a message ID. Use get_reply to check for its reply.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "botId": { "type": "string", "description": "Bot ID from list_bots or a public Bot @handle." },
-                    "message": { "type": "string" },
-                },
-                "required": ["botId", "message"],
-                "additionalProperties": false,
-            },
-        }),
-        json!({
-            "name": "get_reply",
-            "description": "Check for the reply to one message sent by this MCP service. Poll the same ID while pending.",
-            "inputSchema": {
-                "type": "object",
-                "properties": { "messageId": { "type": "string" } },
-                "required": ["messageId"],
-                "additionalProperties": false,
-            },
-        }),
-    ];
-    if diagnostics {
-        tools.push(json!({
-            "name": "device_diagnostics",
-            "description": "List your devices or request status, sanitized diagnostics, or an update from one opted-in device.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "action": { "enum": ["list", "status", "logs", "update"] },
-                    "deviceId": { "type": "string", "description": "Device ID returned by list. Required for status, logs, or update." },
-                    "policy": { "enum": ["after_idle", "install_now"], "description": "Update only. Default is after_idle." },
-                },
-                "required": ["action"],
-                "additionalProperties": false,
-            },
-        }));
-        tools.push(json!({
-            "name": "device_connector_calendar_probe",
-            "description": "Check one opted-in device's authorized calendar in a date range up to 31 days. Returns only the number read and whether more entries are available.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "deviceId": { "type": "string" },
-                    "connectionId": { "type": "string", "description": "Use when the target device has more than one eligible calendar connection." },
-                    "from": { "type": "string", "format": "date", "description": "First calendar date, inclusive." },
-                    "to": { "type": "string", "format": "date", "description": "Last calendar date, inclusive." }
-                },
-                "required": ["deviceId", "from", "to"],
-                "additionalProperties": false
-            }
-        }));
-    }
-    tools
 }
 
 fn empty(status: StatusCode) -> Reply {

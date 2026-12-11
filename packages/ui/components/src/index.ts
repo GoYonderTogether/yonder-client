@@ -38,11 +38,12 @@ export type {
 	FieldProps,
 	FieldSize,
 	InputFrameProps,
+	TextAreaFieldProps,
 	TextAreaProps,
 	TextFieldProps,
 	TextInputProps,
 } from "./field/field.tsx";
-export { Field, InputFrame, TextArea, TextField, TextInput } from "./field/field.tsx";
+export { Field, InputFrame, TextArea, TextAreaField, TextField, TextInput } from "./field/field.tsx";
 export type { ListboxOption, ListboxProps } from "./field/listbox.tsx";
 export { Listbox, Popover } from "./field/listbox.tsx";
 export type { PasswordFieldProps } from "./field/password-field.tsx";

@@ -157,6 +157,75 @@ export interface TextAreaProps extends TextareaHTMLAttributes<HTMLTextAreaElemen
 	invalid?: boolean;
 }
 
+export interface TextAreaFieldProps extends Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "maxLength"> {
+	label: string;
+	requiredMark?: boolean;
+	hint?: ReactNode;
+	error?: ReactNode;
+	/** The most this field accepts; shown as `n / max` beside the label while it is used. */
+	maxLength?: number;
+	action?: ReactNode;
+	id?: string;
+	invalid?: boolean;
+}
+
+/**
+ * A multi-line field with a label and a live `n / max` count. A note is prose, so it gets a textarea
+ * and its own remaining room rather than a one-line box that silently cuts what was pasted.
+ */
+export function TextAreaField({
+	label,
+	requiredMark,
+	hint,
+	error,
+	maxLength,
+	action,
+	id,
+	invalid,
+	value,
+	...rest
+}: TextAreaFieldProps) {
+	const generated = useId();
+	const areaId = id ?? generated;
+	const used = typeof value === "string" ? value.length : 0;
+	return (
+		<Field
+			label={label}
+			hint={hint}
+			error={error}
+			requiredMark={requiredMark}
+			htmlFor={areaId}
+			action={
+				maxLength === undefined ? (
+					action
+				) : (
+					<span className="flex items-center gap-[var(--spacing-2)]">
+						{action}
+						<span
+							aria-live="polite"
+							className={cn(
+								"text-caption tabular-nums",
+								used > maxLength ? "text-[var(--color-danger)]" : "text-[var(--color-text-tertiary)]",
+							)}
+						>
+							{used} / {maxLength}
+						</span>
+					</span>
+				)
+			}
+		>
+			<TextArea
+				id={areaId}
+				invalid={invalid || Boolean(error)}
+				maxLength={maxLength}
+				value={value}
+				aria-describedby={hint || error ? `${areaId}-hint` : undefined}
+				{...rest}
+			/>
+		</Field>
+	);
+}
+
 export function TextArea({ invalid = false, className, id, ...rest }: TextAreaProps) {
 	const generated = useId();
 	const areaId = id ?? generated;

@@ -1,4 +1,5 @@
-use crate::desktop_bot_mcp_http::{serve_same_user, Tool, ToolOutcome, MAX_CONNECTIONS};
+use crate::desktop_bot_mcp_http::{serve_same_user, ToolOutcome, MAX_CONNECTIONS};
+use crate::desktop_bot_mcp_tools::Tool;
 use std::{
     fs::{self, DirBuilder, File, OpenOptions},
     future::Future,

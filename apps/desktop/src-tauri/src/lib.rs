@@ -13,6 +13,10 @@ mod device_model;
 mod device_model_http;
 #[cfg(desktop)]
 mod device_model_sse;
+#[cfg(desktop)]
+mod local_model_commands;
+#[cfg(desktop)]
+mod local_model_config;
 
 #[cfg(desktop)]
 mod chatgpt_oauth;
@@ -30,7 +34,10 @@ mod desktop_credentials;
 #[cfg(desktop)]
 mod desktop_bot_mcp;
 #[cfg(desktop)]
+mod desktop_bot_mcp_check;
+mod desktop_bot_mcp_guide;
 mod desktop_bot_mcp_http;
+mod desktop_bot_mcp_tools;
 
 #[cfg(target_os = "ios")]
 mod ios_chat_attachments;
@@ -369,7 +376,12 @@ pub fn run() {
             chatgpt_provider::chatgpt_provider_models,
             chatgpt_inference::chatgpt_provider_test,
             chatgpt_inference::chatgpt_provider_run,
-            chatgpt_inference::chatgpt_provider_stop
+            chatgpt_inference::chatgpt_provider_stop,
+            local_model_commands::local_model_status,
+            local_model_commands::local_model_endpoints,
+            local_model_commands::local_model_reload,
+            local_model_commands::local_model_scaffold,
+            local_model_commands::local_model_watch
         ])
         .manage(local_files_store::LocalFilesState::default())
         .manage(custom_connector_support::CustomConnectorState::default())
@@ -378,6 +390,7 @@ pub fn run() {
         .manage(chatgpt_provider_store::ProviderState::default())
         .manage(chatgpt_inference::ChatGptInferenceState::default())
         .manage(desktop_bot_mcp::McpState::default())
+        .manage(local_model_commands::LocalModelState::default())
         .plugin(provider_relay::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_process::init());

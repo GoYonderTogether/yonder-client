@@ -1,4 +1,4 @@
-import { Button, IconButton, SelectField, TextField } from "@yonder/ui-components";
+import { Button, IconButton, SelectField, TextAreaField, TextField } from "@yonder/ui-components";
 import { ChevronDown, Download, ListChecks, Plus, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { EffortField } from "./provider-model-effort-field.tsx";
@@ -50,7 +50,8 @@ function ModelSlotRow({
 	const summary = [shortTokens(slot.contextLength), slot.efforts.length ? t("models.picker.reasoning") : ""]
 		.filter(Boolean)
 		.join(" · ");
-	const advanced = Boolean(slot.contextLength || slot.maxOutput || slot.efforts.length);
+	const advanced = Boolean(slot.contextLength || slot.maxOutput || slot.efforts.length || slot.note.trim());
+	const notePreview = slot.note.trim().split("\n")[0] ?? "";
 	return (
 		<div className="flex min-w-0 flex-col gap-[var(--spacing-2)] rounded-[var(--radius-card)] border border-[var(--color-border-subtle)] p-[var(--spacing-3)]">
 			<div className="flex items-center gap-[var(--spacing-2)]">
@@ -104,6 +105,12 @@ function ModelSlotRow({
 					<Trash2 size={16} aria-hidden="true" />
 				</IconButton>
 			</div>
+			{/* The note is a sticky label a person and a model both read: shown folded, edited under 高级. */}
+			{notePreview ? (
+				<span className="truncate text-caption text-[var(--color-text-tertiary)]" title={slot.note}>
+					{notePreview}
+				</span>
+			) : null}
 			<details open={advanced} className="group flex flex-col gap-[var(--spacing-2)]">
 				<summary className="flex cursor-pointer list-none items-center gap-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)] [&::-webkit-details-marker]:hidden">
 					<ChevronDown size={14} aria-hidden="true" className="transition-transform group-open:rotate-180" />
@@ -135,6 +142,14 @@ function ModelSlotRow({
 					/>
 				</div>
 				<EffortField selected={slot.efforts} disabled={disabled} onChange={(efforts) => onChange({ efforts })} />
+				<TextAreaField
+					label={t("models.slotNote")}
+					value={slot.note}
+					onChange={(event) => onChange({ note: event.target.value })}
+					placeholder={t("models.slotNoteHint")}
+					maxLength={500}
+					disabled={disabled}
+				/>
 			</details>
 			{result ? (
 				<span

@@ -24,6 +24,7 @@ import {
 import { invokeDeviceModel, onDeviceModelEndpointsChanged } from "./device-model-native.ts";
 import { deviceModelStream } from "./device-model-stream.ts";
 import { useLocalFilesContext } from "./local-files.ts";
+import { listenLocalModelConfig, localModelNative, onLocalModelConfigChanged } from "./local-model-config.ts";
 
 /** Native commands run one at a time so activate/reset cannot race a newer session. */
 let nativeLifecycle = Promise.resolve();
@@ -93,6 +94,45 @@ export function DeviceModelRuntime() {
 			void nativeLifetime("reset", context).catch(() => {});
 		};
 	}, [context]);
+
+	// `~/.yonder/local-models.json` (SPEC §6.4): the file's endpoints are announced to the server,
+	// and every reload re-announces the newest good list. A key stays in the shell.
+	const { api } = useData();
+	const refetchProviders = providers.refetch;
+	useEffect(() => {
+		if (!context || !api) return;
+		let active = true;
+		let disposeListener: (() => void) | undefined;
+		let lastSynced = "";
+		const sync = async () => {
+			const status = await localModelNative()
+				.status()
+				.catch(() => null);
+			if (!active || !status) return;
+			const wire = JSON.stringify(status.endpoints);
+			if (wire === lastSynced) return;
+			lastSynced = wire;
+			await api.syncDeviceProviders({ deviceId: context.deviceId, endpoints: status.endpoints }).catch(() => {});
+			// The server's provider rows changed: read them again and re-announce what is ready.
+			if (active) void refetchProviders();
+		};
+		void localModelNative()
+			.watch(context)
+			.catch(() => undefined)
+			.then(sync)
+			.catch(() => undefined);
+		void listenLocalModelConfig()
+			.then((dispose) => {
+				disposeListener = dispose;
+			})
+			.catch(() => undefined);
+		const unsubscribe = onLocalModelConfigChanged(() => void sync());
+		return () => {
+			active = false;
+			unsubscribe();
+			disposeListener?.();
+		};
+	}, [context, api, refetchProviders]);
 
 	// `bound` is compared through `boundKey`; its array identity changes on every render.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: see above

@@ -1,4 +1,5 @@
-use crate::desktop_bot_mcp_http::{self, Tool, ToolOutcome};
+use crate::desktop_bot_mcp_http::{self, ToolOutcome};
+use crate::desktop_bot_mcp_tools::Tool;
 use serde::Serialize;
 use serde_json::json;
 use std::{
@@ -182,10 +183,14 @@ async fn dispatch(
     channel: &Channel<Call>,
     tool: Tool,
 ) -> ToolOutcome {
-    let deadline = if matches!(&tool, Tool::DiagnosticsAccess(_)) {
-        Duration::from_secs(2)
-    } else {
-        Duration::from_secs(40)
+    // The tool's own patience: a developer probe is quick, an `auto` dispatch waits out its
+    // foreground window, and every other call answers well inside 40 s.
+    let deadline = match &tool {
+        Tool::DiagnosticsAccess(_) => Duration::from_secs(2),
+        Tool::DispatchSubtask(input) if matches!(input.mode, Some(crate::desktop_bot_mcp_tools::SubtaskMode::Auto)) => {
+            Duration::from_secs(65)
+        }
+        _ => Duration::from_secs(40),
     };
     let request_id = NEXT_REQUEST_ID.fetch_add(1, Ordering::Relaxed);
     let (answer, receive) = oneshot::channel();
@@ -197,7 +202,7 @@ async fn dispatch(
             request_id,
             Pending {
                 answer,
-                can_send: matches!(&tool, Tool::SendMessage(_)),
+                can_send: tool.can_send(),
             },
         );
     }

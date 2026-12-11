@@ -20,6 +20,10 @@ export interface ModelSlot {
 	/** The most one answer may generate, typed the same way. */
 	maxOutput: string;
 	efforts: EffortLevel[];
+	/** A short note on this model, at most 500 characters, read by people and by models choosing one. */
+	note: string;
+	/** The note the server already stores, so a save that left the box alone does not rewrite it. */
+	savedNote?: string;
 }
 
 export function newSlot(partial: Partial<ModelSlot> = {}): ModelSlot {
@@ -30,6 +34,7 @@ export function newSlot(partial: Partial<ModelSlot> = {}): ModelSlot {
 		contextLength: "",
 		maxOutput: "",
 		efforts: [],
+		note: "",
 		...partial,
 	};
 }
@@ -47,6 +52,7 @@ export function discoveredSlot(id: string, declared: ProviderModelMetadata | und
 		contextLength: defaults.contextLength ? formatTokens(defaults.contextLength) : "",
 		maxOutput: declared?.maxOutput ? formatTokens(declared.maxOutput) : "",
 		efforts: defaults.efforts ?? [],
+		...(declared?.note ? { note: declared.note, savedNote: declared.note } : {}),
 	});
 }
 
@@ -63,6 +69,7 @@ export function slotsFromProvider(
 			contextLength: metadata?.[id]?.contextLength ? formatTokens(metadata[id]?.contextLength as number) : "",
 			maxOutput: metadata?.[id]?.maxOutput ? formatTokens(metadata[id]?.maxOutput as number) : "",
 			efforts: readEfforts(metadata?.[id]?.efforts),
+			...(metadata?.[id]?.note ? { note: metadata[id]?.note as string, savedNote: metadata[id]?.note as string } : {}),
 		}),
 	);
 }
@@ -100,6 +107,9 @@ export function saveMetadata(slots: readonly ModelSlot[]): Record<string, Provid
 			...(contextLength > 0 ? { contextLength } : {}),
 			...(maxOutput > 0 ? { maxOutput } : {}),
 			...(slot.efforts.length ? { efforts: [...slot.efforts] } : {}),
+			// A changed note is a declaration: the form's text replaces it, and an emptied box clears it.
+			// An untouched box is left out, so a save that only renamed a model keeps the note.
+			...((slot.note.trim() || "") !== (slot.savedNote ?? "") ? { note: slot.note.trim() || null } : {}),
 		};
 	}
 	return metadata;

@@ -1,11 +1,15 @@
 import type { ApiClient, Endpoints } from "@yonder/api-client";
 import { useSessionStore } from "@yonder/ui-data";
 import { isContactWindow } from "./contact-window.ts";
+import { type BotMcpCapabilitiesTool, createBotMcpCapabilities } from "./desktop-bot-mcp-capabilities.ts";
 import { type BotMcpTool, createBotMcpChat, createBotMcpRateLimit } from "./desktop-bot-mcp-chat.ts";
+import { type BotMcpModelsTool, createBotMcpModels } from "./desktop-bot-mcp-models.ts";
+import { type BotMcpTasksTool, createBotMcpTasks } from "./desktop-bot-mcp-tasks.ts";
 import { type DiagnosticsTool, runDiagnosticsTool } from "./device-diagnostics-api.ts";
 import { isDesktopExperience, isDesktopShell } from "./platform.ts";
 
-type Call = { requestId: number; tool: BotMcpTool | DiagnosticsTool };
+type Tool = BotMcpTool | BotMcpModelsTool | BotMcpTasksTool | BotMcpCapabilitiesTool | DiagnosticsTool;
+type Call = { requestId: number; tool: Tool };
 type Running = { controller: AbortController; started: Promise<string> };
 
 let running: Running | undefined;
@@ -37,13 +41,26 @@ export async function startDesktopBotMcp(api: Endpoints, client: ApiClient, pers
 		rateLimit,
 		beginSend: (requestId) => invoke("desktop_bot_mcp_begin_send", { requestId }),
 	});
+	const toolSession = { api, personId, signal: controller.signal, isSignedIn };
+	const models = createBotMcpModels(toolSession);
+	const tasks = createBotMcpTasks(toolSession);
+	const capabilities = createBotMcpCapabilities(toolSession);
 	const channel = new Channel<Call>(({ requestId, tool }) => {
 		const action =
 			tool.name === "diagnostics_access" ||
 			tool.name === "device_diagnostics" ||
 			tool.name === "device_connector_calendar_probe"
 				? runDiagnosticsTool(api, client, tool, controller.signal)
-				: chat(requestId, tool);
+				: tool.name === "list_models" || tool.name === "update_model_notes"
+					? models(tool)
+					: tool.name === "dispatch_subtask" ||
+							tool.name === "list_tasks" ||
+							tool.name === "get_task" ||
+							tool.name === "manage_task"
+						? tasks(tool)
+						: tool.name === "list_capabilities"
+							? capabilities()
+							: chat(requestId, tool);
 		void action.then((outcome) => {
 			if (!controller.signal.aborted) return invoke("desktop_bot_mcp_finish", { requestId, outcome }).catch(() => {});
 		});

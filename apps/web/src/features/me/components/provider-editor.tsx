@@ -1,5 +1,14 @@
 import type { DeviceSummary, Provider, ProviderModelMetadata, ProviderProtocol } from "@yonder/protocol";
-import { Button, Field, FormFooter, FormSection, PasswordField, SelectField, TextField } from "@yonder/ui-components";
+import {
+	Button,
+	Field,
+	FormFooter,
+	FormSection,
+	PasswordField,
+	SelectField,
+	TextAreaField,
+	TextField,
+} from "@yonder/ui-components";
 import { DiscardChangesDialog } from "@yonder/ui-shell";
 import { ExternalLink } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -292,24 +301,23 @@ export function ProviderEditor({
 			) : null}
 
 			<FormSection>
-				{/* Name and note read as one line: both describe the provider, neither is an address. */}
-				<div className="grid gap-[var(--spacing-2)] sm:grid-cols-2">
-					<TextField
-						label={t("models.name")}
-						value={name}
-						onChange={(event) => setName(event.target.value)}
-						required
-						requiredMark
-						disabled={saving}
-					/>
-					<TextField
-						label={t("models.note")}
-						value={note}
-						onChange={(event) => setNote(event.target.value)}
-						placeholder={t("models.noteHint")}
-						disabled={saving}
-					/>
-				</div>
+				<TextField
+					label={t("models.name")}
+					value={name}
+					onChange={(event) => setName(event.target.value)}
+					required
+					requiredMark
+					disabled={saving}
+				/>
+				{/* The provider's own note: prose, so a textarea with its own 500-character count. */}
+				<TextAreaField
+					label={t("models.note")}
+					value={note}
+					onChange={(event) => setNote(event.target.value)}
+					placeholder={t("models.noteHint")}
+					maxLength={500}
+					disabled={saving}
+				/>
 
 				{/* Where the call runs and where it is sent belong together: one address, two origins. */}
 				<div className="grid gap-[var(--spacing-2)] sm:grid-cols-2">

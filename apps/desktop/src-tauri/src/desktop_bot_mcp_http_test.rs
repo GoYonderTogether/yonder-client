@@ -97,8 +97,13 @@ fn streamable_http_enforces_the_local_boundary_and_accepts_mcp_calls() {
         assert_eq!(initialized["result"]["protocolVersion"], "2025-11-25");
         assert_eq!(
             initialized["result"]["capabilities"],
-            json!({ "tools": {} })
+            json!({ "tools": {}, "resources": {} })
         );
+        // The guide is in `instructions`, so a client that reads only that still gets it.
+        assert!(initialized["result"]["instructions"]
+            .as_str()
+            .unwrap()
+            .contains("dispatch_subtask"));
         let notification =
             authorized(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))
                 .send()
@@ -112,7 +117,8 @@ fn streamable_http_enforces_the_local_boundary_and_accepts_mcp_calls() {
             .await
             .unwrap();
         let list: Value = serde_json::from_str(&list.text().await.unwrap()).unwrap();
-        assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 3);
+        assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 13);
+        assert_eq!(list["result"]["tools"][0]["name"], "get_guide");
         let mut call = json!({
             "jsonrpc": "2.0", "id": "call", "method": "tools/call",
             "params": {
@@ -134,6 +140,32 @@ fn streamable_http_enforces_the_local_boundary_and_accepts_mcp_calls() {
             "msg_x"
         );
         assert_eq!(calls.load(Ordering::SeqCst), 1);
+        // `resources/read` and the `get_guide` tool return the same guide, served in Rust.
+        let resource = authorized(json!({
+            "jsonrpc": "2.0", "id": "res", "method": "resources/read",
+            "params": { "uri": "yonder://guide" }
+        }))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+        let resource: Value = serde_json::from_str(&resource).unwrap();
+        let via_resource = resource["result"]["contents"][0]["text"].as_str().unwrap();
+        let guide = authorized(json!({
+            "jsonrpc": "2.0", "id": "guide", "method": "tools/call",
+            "params": { "name": "get_guide", "arguments": {} }
+        }))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+        let guide: Value = serde_json::from_str(&guide).unwrap();
+        assert_eq!(guide["result"]["structuredContent"]["guide"], via_resource);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
         diagnostics.store(true, Ordering::SeqCst);
         let list = authorized(json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/list" }))
             .send()
@@ -143,8 +175,8 @@ fn streamable_http_enforces_the_local_boundary_and_accepts_mcp_calls() {
             .await
             .unwrap();
         let list: Value = serde_json::from_str(&list).unwrap();
-        assert_eq!(list["result"]["tools"][3]["name"], "device_diagnostics");
-        assert_eq!(list["result"]["tools"][4]["name"], "device_connector_calendar_probe");
+        assert_eq!(list["result"]["tools"][13]["name"], "device_diagnostics");
+        assert_eq!(list["result"]["tools"][14]["name"], "device_connector_calendar_probe");
         let diagnostic = |arguments: Value| {
             authorized(json!({
                 "jsonrpc": "2.0", "id": 4, "method": "tools/call",

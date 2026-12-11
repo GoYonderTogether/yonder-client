@@ -126,6 +126,10 @@ describe("desktop Bot MCP chat", () => {
 					botId: memberId,
 					handle,
 					displayName,
+					// SPEC §5.2 (2): every bot also says whether it is the owner's and which chat to use.
+					isDefault: false,
+					isOwned: true,
+					conversationId: memberId === work.memberId ? "cnv_work" : "cnv_second",
 				})),
 			},
 		});
@@ -151,7 +155,9 @@ describe("desktop Bot MCP chat", () => {
 		mcp.advance(999);
 		expect(await mcp.send(work.memberId, "limited")).toEqual({ error: "Rate limited for this Bot. Retry in 1 ms." });
 		mcp.advance(1);
-		expect(await mcp.send(work.memberId, "three")).toEqual({ result: { messageId: "msg_three", status: "sent" } });
+		expect(await mcp.send(work.memberId, "three")).toEqual({
+			result: { messageId: "msg_three", conversationId: "cnv_work", status: "sent" },
+		});
 	});
 
 	test("opens a public Bot visit through the normal API and limits the canonical Bot across aliases", async () => {
@@ -175,7 +181,9 @@ describe("desktop Bot MCP chat", () => {
 				},
 			};
 		});
-		expect(await mcp.send("@PUBLIC", "visit")).toEqual({ result: { messageId: "msg_visit", status: "sent" } });
+		expect(await mcp.send("@PUBLIC", "visit")).toEqual({
+			result: { messageId: "msg_visit", conversationId: "cnv_visit", status: "sent" },
+		});
 		expect(mcp.startVisit).toHaveBeenCalledExactlyOnceWith({ handle: "public" });
 		expect(mcp.sendMessage).toHaveBeenCalledExactlyOnceWith("cnv_visit", expect.objectContaining({ body: "visit" }));
 		expect(await mcp.send(visitor.memberId, "again")).toHaveProperty("error", expect.stringContaining("Rate limited"));

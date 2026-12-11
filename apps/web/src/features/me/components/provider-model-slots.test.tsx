@@ -9,8 +9,8 @@ import { type ModelSlot, saveMetadata } from "./provider-model-slots.ts";
 import { ProviderModelSlots } from "./provider-model-slots.tsx";
 
 const initial: ModelSlot[] = [
-	{ key: "one", id: "m1", name: "First", contextLength: "4096", maxOutput: "", efforts: ["medium"] },
-	{ key: "two", id: "m2", name: "Second", contextLength: "8K", maxOutput: "4K", efforts: [] },
+	{ key: "one", id: "m1", name: "First", contextLength: "4096", maxOutput: "", efforts: ["medium"], note: "" },
+	{ key: "two", id: "m2", name: "Second", contextLength: "8K", maxOutput: "4K", efforts: [], note: "" },
 ];
 
 function TestSlots() {
@@ -39,6 +39,7 @@ test.each([
 	["en", "Reasoning levels"],
 	["zh-CN", "思考档位"],
 ] as const)("raw effort codes in %s stay scoped to their row and preserve the saved values", (locale, label) => {
+	const noteLabel = locale === "en" ? "Model note" : "模型备注";
 	render(
 		<I18nextProvider i18n={createI18n(locale)}>
 			<TestSlots />
@@ -69,6 +70,13 @@ test.each([
 		m1: { name: "First", contextLength: 4096, efforts: ["low", "medium", "max"] },
 		m2: { name: "Second", contextLength: 8000, maxOutput: 4000 },
 	});
+	const noteField = screen.getAllByLabelText(noteLabel)[0];
+	if (!noteField) throw new Error("A model note field expected");
+	fireEvent.change(noteField, { target: { value: "Fast for UI work" } });
+	expect(metadata().m1).toMatchObject({ note: "Fast for UI work" });
+	// Nothing was stored, so an emptied box says nothing: the save leaves the model's note alone.
+	fireEvent.change(noteField, { target: { value: "" } });
+	expect(metadata().m1).not.toHaveProperty("note");
 	for (const level of ["low", "medium", "max"]) fireEvent.click(option(level));
 	expect(metadata().m1).toEqual({ name: "First", contextLength: 4096 });
 	fireEvent.keyDown(option("low"), { key: "Escape" });
