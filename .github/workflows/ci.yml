@@ -52,14 +52,16 @@ jobs:
     name: Public browser flows (${{ matrix.shard }}/${{ matrix.shards }})
     runs-on: ubuntu-24.04
     # `playwright install --with-deps chromium` takes ~10 minutes on the runner and the build a few
-    # more; the suite itself grew past the rest of the budget, so it runs in two shards. A shard that
-    # is killed for time is reported as cancelled, which the aggregate job treats as a failure.
+    # more. Two shards were still uneven (one finished in 13 min, the other hit its ceiling because
+    # Playwright's file-based split put the 52-case empty-state sweep beside the 3-minute composer
+    # sweeps). Four shards keep every shard under ~30 minutes. A shard killed for time is reported
+    # as cancelled, which the aggregate job treats as a failure.
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
-        shards: [2]
+        shard: [1, 2, 3, 4]
+        shards: [4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
