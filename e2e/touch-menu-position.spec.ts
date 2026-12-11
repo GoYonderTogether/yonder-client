@@ -15,10 +15,20 @@ test("a touch long press keeps the menu and its first row clear of the finger", 
 	await page.goto("/messages/chat-route-check");
 	const bubble = page.locator('[data-message-id="t2"] .message-bubble');
 	await expect(bubble).toBeVisible();
-	const box = await bubble.boundingBox();
-	if (!box) throw new Error("no bubble");
-	const pressX = box.x + box.width / 2;
-	const pressY = box.y + box.height / 2;
+	// The column still settles onto the newest message after it mounts, so a box read here can be a
+	// few dozen pixels stale by the time the finger lands — and the touch then hits the page root
+	// instead of the bubble. Take the centre only once a touch there would land on the bubble.
+	const pressPoint = () =>
+		bubble.evaluate((node) => {
+			const box = node.getBoundingClientRect();
+			const x = box.x + box.width / 2;
+			const y = box.y + box.height / 2;
+			return node.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+		});
+	await expect.poll(pressPoint).not.toBeNull();
+	const point = await pressPoint();
+	if (!point) throw new Error("the bubble never settled under its own centre");
+	const { x: pressX, y: pressY } = point;
 
 	const cdp = await page.context().newCDPSession(page);
 	await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: pressX, y: pressY }] });
