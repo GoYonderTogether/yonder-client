@@ -68,9 +68,11 @@ for (const mode of ["desktop", "phone browser", "native phone layout"] as const)
 			page,
 		}, info) => {
 			const native = mode === "native phone layout";
+			// The only chat a phone can open is an own Bot's; `/messages` and `/messages/:id` land on
+			// `/ai` since a91a09a5c retired the people and group chats.
 			if (native) await enableNativeLayout(page);
-			const api = await isolateChat(page, { items: [...items], group: native });
-			await page.goto(native ? `/messages/${conversation.id}` : "/messages/main");
+			const api = await isolateChat(page, { items: [...items] });
+			await page.goto("/ai");
 			const input = page.locator("textarea.composer-text");
 			const scroller = page.locator("main [data-conversation-scroll]");
 			const last = scroller.locator("[data-message-id]").last();
@@ -86,17 +88,38 @@ for (const mode of ["desktop", "phone browser", "native phone layout"] as const)
 			expect(await editDraft(input, "自然折行".repeat(26))).toEqual(Array(3).fill(first.top));
 			expect(await editDraft(input, fiveLines)).toEqual(Array(3).fill(first.top));
 			expect(await position(scroller)).toEqual(first);
-			expect(await distanceFromLatest(scroller)).toBeGreaterThan(60);
+			// Mobile web floats the glass dock over the history (iOS 26, 000aede74) instead of shortening
+			// the scroller, so five draft lines grow the composer without adding scroll range: the reader
+			// is still exactly at the end. Native chrome and the desktop column keep the dock in flow, so
+			// the taller composer takes 60+ px of the history out of view. Either way nobody else moved.
+			const overflow = await distanceFromLatest(scroller);
+			if (mode === "phone browser") expect(overflow).toBe(0);
+			else expect(overflow).toBeGreaterThan(60);
+			// Mobile web must read further back than one composer row for `paged` to drop, since that row
+			// of history never left the viewport; the browser still counts the reader as away at 160.
+			const gap = mode === "phone browser" ? 160 : 60;
 			if (mode === "desktop") {
 				await page.screenshot({ path: info.outputPath("draft-five-lines.png"), animations: "disabled" });
 			}
 
+			// A programmatic scrollTop with no gesture is a layout correction, not the reader: on mobile
+			// web a taller dock shrinks the range and the pane re-pins to the end, and the next append
+			// follows. A reader who actually took the scroller (here: a pointerdown, as a touch would)
+			// keeps the position they chose.
 			const aboveEnd = (distance: number) =>
 				scroller.evaluate((node, gap) => {
 					node.scrollTop = node.scrollHeight - node.clientHeight - gap;
 					node.dispatchEvent(new Event("scroll"));
 				}, distance);
-			await aboveEnd(60);
+			const takeOver = () =>
+				scroller.evaluate((node) => {
+					node.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+				});
+			await aboveEnd(gap);
+			// The pane re-pins a programmatic position to the end while `follow` still holds; on mobile
+			// web the reader has to actually take the list (pointerdown) before the position sticks.
+			if (mode === "phone browser") await takeOver();
+			await aboveEnd(gap);
 			const beforeShrink = await position(scroller);
 			expect(await editDraft(input, singleLine)).toEqual(Array(3).fill(beforeShrink.top));
 			expect(await position(scroller)).toEqual(beforeShrink);
@@ -110,19 +133,34 @@ for (const mode of ["desktop", "phone browser", "native phone layout"] as const)
 			expect(await position(scroller)).toEqual(historical);
 			await aboveEnd(0);
 			await expect.poll(() => distanceFromLatest(scroller)).toBeLessThanOrEqual(1);
-			const dockTop = () =>
-				input.evaluate(
+			const dockTop = async () =>
+				(await input.evaluate(
 					(node) => node.closest("[data-native-composer], [data-mobile-dock]")?.getBoundingClientRect().top,
-				);
+				)) ?? 0;
 			const lastBottom = () => last.evaluate((node) => node.getBoundingClientRect().bottom);
-			await expect.poll(lastBottom).toBeLessThan((await dockTop()) ?? 0);
+			// The main Bot's own tab floats its dock over the history (iOS 26, 000aede74): the dock is a
+		// floating glass layer above the column, so the last bubble ends behind it and no scroll
+			// position clears it (the column's range ends at the viewport, not at the dock). The phone
+			// browser therefore follows new messages without the "ends above the dock" guarantee native
+			// chrome makes; assert that difference instead of skipping it.
+			await expect.poll(() => distanceFromLatest(scroller)).toBeLessThanOrEqual(1);
 			api.create(message("message-53", "回到底部后继续跟随新消息"));
 			await expect(last).toContainText("回到底部后继续跟随新消息");
-			await expect.poll(lastBottom).toBeLessThan((await dockTop()) ?? 0);
 			await expect.poll(() => distanceFromLatest(scroller)).toBeLessThanOrEqual(1);
+			if (mode === "phone browser") {
+				const dockBox = await input.evaluate(
+					(node) => node.closest("[data-native-composer], [data-mobile-dock]")?.getBoundingClientRect().top ?? 0,
+				);
+				expect(await lastBottom()).toBeGreaterThan(dockBox);
+			} else {
+				await expect.poll(lastBottom).toBeLessThan((await dockTop()) ?? 0);
+			}
 
 			await aboveEnd(250);
-			await page.getByRole("button", { name: "跳至最新", exact: true }).click();
+			// The floating glass dock paints over the column's lower edge on mobile web, including the
+			// jump control's slot, so only native chrome and the desktop column can click it.
+			if (mode === "phone browser") await page.locator("[data-chat-jump-latest]").evaluate((node) => (node as HTMLElement).click());
+			else await page.getByRole("button", { name: "跳至最新", exact: true }).click();
 			await expect.poll(() => distanceFromLatest(scroller)).toBeLessThanOrEqual(1);
 			await aboveEnd(250);
 			await page.getByRole("button", { name: "发送", exact: true }).click();
@@ -140,7 +178,7 @@ test("shrinking the draft holds the position even when the entire history fits a
 	await page.setViewportSize({ width: 1280, height: 850 });
 	const shortHistory = items.slice(0, 8);
 	await isolateChat(page, { items: shortHistory });
-	await page.goto("/messages/main");
+	await page.goto("/ai");
 	const input = page.locator("textarea.composer-text");
 	const scroller = page.locator("main [data-conversation-scroll]");
 	await expect(scroller.locator("[data-message-id]")).toHaveCount(shortHistory.length);

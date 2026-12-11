@@ -78,19 +78,18 @@ async function close(page: Page) {
 		await overlay.getByRole("button", { name: "关闭预览", exact: true }).click();
 		await expect(overlay).toHaveCount(0);
 		await expect.poll(() => page.evaluate(() => history.state?.attachmentPreview ?? null)).toBeNull();
-	} else {
-		const desktop = page.locator("[data-detail-pane]");
-		const chatToggle = page.locator('[data-bot-chat-toolbar] [data-sidebar-toggle="right"]');
-		if (await chatToggle.isVisible()) {
-			await chatToggle.click();
-			await expect(chatToggle).toHaveAttribute("aria-expanded", "false");
-			await expect(page.locator("[data-detail-dock]")).toHaveAttribute("aria-hidden", "true");
-			return;
-		}
-		if (await desktop.isVisible()) await desktop.getByRole("button", { name: /^(关闭|关闭全部)$/ }).click();
-		else await page.getByRole("dialog").getByRole("button", { name: "返回", exact: true }).click();
-		await expect(page.locator("[data-attachment-pane-reader]")).toHaveCount(0);
+		return;
 	}
+	const desktop = page.locator("[data-detail-pane]");
+	if (await desktop.isVisible()) {
+		// Collapsing keeps the reader (and its PDF worker) alive; closing it retires both. The chat
+		// header can only collapse, so the reader's own close action is what this helper must press.
+		await desktop.getByRole("button", { name: /^(关闭|关闭全部)$/ }).click();
+		await expect(page.locator("[data-attachment-pane-reader]")).toHaveCount(0);
+		return;
+	}
+	await page.getByRole("dialog").getByRole("button", { name: "返回", exact: true }).click();
+	await expect(page.locator("[data-attachment-pane-reader]")).toHaveCount(0);
 }
 
 test("real image gestures and SVG isolation preserve the desktop conversation", async ({ page }) => {

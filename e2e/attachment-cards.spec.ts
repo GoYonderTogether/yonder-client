@@ -181,7 +181,7 @@ test("desktop continuous cards share message alignment; drafts are masked and vi
 }) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
 	const requests = await setup(page);
-	await page.goto(`/messages/${conversation.id}`);
+	await page.goto(`/ai/${conversation.id}`);
 	await expect(page.locator('[data-layout-mode="wide"]')).toBeVisible();
 	await assertCards(page);
 	await warmVideo(page, requests);
@@ -198,7 +198,8 @@ test("real phone context has bottom tabs, functional navigation and the existing
 	const page = await context.newPage();
 	try {
 		const requests = await setup(page);
-		await page.goto("/messages");
+		// `/messages` is `/ai` now; the AI tab opens the main Bot's chat with no list column.
+		await page.goto("/ai");
 		await expect(page.locator('[data-layout-mode="mobile"]')).toBeVisible();
 		expect(await page.evaluate(() => navigator.userAgent)).toMatch(/iPhone/);
 		expect(await page.evaluate(() => navigator.maxTouchPoints)).toBeGreaterThan(0);
@@ -219,35 +220,39 @@ test("real phone context has bottom tabs, functional navigation and the existing
 			),
 		);
 		const dock = page.locator("[data-mobile-dock]");
-		await expect(dock.getByRole("navigation")).toBeVisible();
+		await expect(dock.getByRole("navigation", { name: "主导航" })).toBeVisible();
 		await expect(page.getByRole("navigation")).toHaveCount(1);
-		const bounds = await dock.getByRole("navigation").boundingBox();
+		// The phone bar is the LiquidLensBar: one track of three cells (AI, 记忆, 灵感); tasks are
+		// reached from the sidebar, not a tab (a91a09a5c / af4402011).
+		const bar = dock.getByRole("navigation", { name: "主导航" });
+		await expect(bar.locator("ul[data-liquid-track]")).toBeVisible();
+		await expect(bar.locator("[data-liquid-cell] button")).toHaveCount(3);
+		const bounds = await bar.boundingBox();
 		const height = await page.evaluate(() => innerHeight);
 		if (!bounds) throw new Error("Missing phone tabs");
 		expect(bounds.y).toBeGreaterThanOrEqual(height - 100);
-		expect(bounds.y + bounds.height).toBeCloseTo(height, 0);
+		// The floating glass bar sits above the safe area rather than flush with the viewport edge.
+		expect(bounds.y + bounds.height).toBeLessThanOrEqual(height);
+		expect(height - (bounds.y + bounds.height)).toBeLessThan(40);
 		for (const [label, path] of [
-			["任务", "/tasks"],
 			["记忆", "/memory"],
-			["消息", "/messages"],
+			["灵感", "/ideas"],
+			["AI", "/ai"],
 		]) {
-			await dock.getByRole("button", { name: label, exact: true }).click();
+			await bar.getByRole("button", { name: label, exact: true }).click();
 			await expect(page).toHaveURL(new RegExp(`${path}$`));
-			await expect(dock.getByRole("button", { name: label, exact: true })).toHaveAttribute("aria-current", "page");
+			await expect(bar.getByRole("button", { name: label, exact: true })).toHaveAttribute("aria-current", "page");
 		}
 		await page.screenshot({ scale: "css", path: `${evidence}/mobile-list-bottom-tabs.png` });
-		await dock.getByRole("button", { name: "界面验收 BOT", exact: true }).click();
-		await expect(page).toHaveURL(/\/messages\/main$/);
-		await expect(dock.getByRole("navigation")).toBeVisible();
 		await assertCards(page);
 		await warmVideo(page, requests);
 		await assertVideoFrame(page, '[data-message-id="message-06"] .message-attachment img');
 		await page.screenshot({ scale: "css", path: `${evidence}/mobile-sent-cards.png` });
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 		await draft(page, "mobile");
-		await dock.getByRole("button", { name: "消息", exact: true }).click();
-		await expect(page).toHaveURL(/\/messages$/);
-		await expect(dock.getByRole("navigation")).toBeVisible();
+		await bar.getByRole("button", { name: "记忆", exact: true }).click();
+		await expect(page).toHaveURL(/\/memory$/);
+		await expect(page.locator("[data-mobile-dock]").getByRole("navigation", { name: "主导航" })).toBeVisible();
 	} finally {
 		await context.close();
 	}
@@ -256,7 +261,7 @@ test("real phone context has bottom tabs, functional navigation and the existing
 test("compact sent cards still open real DOCX and PDF readers and video playback", async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await setup(page);
-	await page.goto(`/messages/${conversation.id}`);
+	await page.goto(`/ai/${conversation.id}`);
 	for (const name of ["document.docx", "chinese.pdf", "video.mp4"]) {
 		await page.getByRole("button", { name: `打开 ${name}`, exact: true }).click();
 		await expect(page.locator("[data-attachment-pane-reader]:visible")).toBeVisible();

@@ -13,7 +13,10 @@ test.use({
 	userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148",
 });
 
-test("Bot list prioritizes duty while preserving identity, time and external owner", async ({ page }, info) => {
+// The duty/identity row this spec measured lived in the 「消息」 + 「人」 list columns, retired with the
+// People pause (a91a09a5c) and the AI-first frame. The Bot switcher still shows each Bot's remark,
+// so that fact is asserted below; the row layout itself has no surface to measure.
+test.skip("Bot list prioritizes duty while preserving identity, time and external owner", async ({ page }, info) => {
 	const self = conversation.members.find(({ memberId }) => memberId === person.id) as ConversationMember;
 	const original = conversation.members.find(({ memberId }) => memberId === bot.id) as ConversationMember;
 	const owner = { handle: "owner-name", displayName: "非常长的拥有者姓名及其完整名称".repeat(2) };
@@ -143,4 +146,91 @@ test("Bot list prioritizes duty while preserving identity, time and external own
 	// A streaming reply shows the live step on the name line; the owner line and pill return once it lands.
 	await expect(header.getByRole("status")).toHaveText("正在输入");
 	await expect(header.locator("[data-bot-owner]")).toHaveCount(0);
+});
+
+/**
+ * The same facts on the surfaces that still exist. The wide desktop's Bot switcher (`92060c840`)
+ * heads each own-Bot row with the name and puts the role after a separator as its remark; the
+ * selected Bot's floating header keeps the identity, the 主 Bot / AI pill and the role.
+ */
+test.describe("wide desktop", () => {
+	// A wide desktop is not a phone: the switcher only docks beside the chat without touch emulation.
+	test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false, userAgent: undefined });
+
+	test("the desktop Bot switcher and the chat header keep identity, the 主 Bot pill and the role", async ({
+		page,
+	}, info) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		const self = conversation.members.find(({ memberId }) => memberId === person.id) as ConversationMember;
+		const original = conversation.members.find(({ memberId }) => memberId === bot.id) as ConversationMember;
+		const role = "负责团队每周日程与会议资料整理并跟踪事项落实进度";
+		const ordinaryRole = "整理会议资料";
+		const main = { ...original, displayName: "个人事务和研究工作的协作助手" };
+		const ordinary = { ...original, memberId: "owned-bot", displayName: "跨项目资料整理与研究协作助手" };
+		await isolateChat(page, { items: [message("message-01", "开始整理。", true)] });
+		await page.route("**/v1/me", (route) =>
+			route.fulfill({ json: { member: person, bot: { ...bot, displayName: main.displayName, botRoleLabel: role } } }),
+		);
+		await page.route("**/v1/contacts", (route) =>
+			route.fulfill({
+				json: {
+					items: [
+						{
+							...bot,
+							id: ordinary.memberId,
+							displayName: ordinary.displayName,
+							isDefault: false,
+							botRoleLabel: ordinaryRole,
+						},
+					],
+				},
+			}),
+		);
+		const active = { ...conversation, members: [self, main] };
+		const other: Conversation = { ...conversation, id: "own-chat", members: [self, ordinary], isPrimary: false };
+		await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items: [active, other] } }));
+		await page.goto("/ai");
+		await expect(page.getByRole("log")).toBeVisible();
+
+		const list = page.getByRole("navigation", { name: "切换 Bot" });
+		const ownRow = list.getByRole("button", { name: new RegExp(main.displayName) });
+		const ordinaryRow = list.getByRole("button", { name: new RegExp(ordinary.displayName) });
+		await expect(ownRow).toBeVisible();
+		// Duty is a remark after the name, never the name itself, and its full text stays in `title`.
+		for (const [row, name, duty] of [
+			[ownRow, main.displayName, role],
+			[ordinaryRow, ordinary.displayName, ordinaryRole],
+		] as const) {
+			const remark = row.locator("[data-bot-switcher-remark]");
+			await expect(remark).toHaveText(duty);
+			await expect(remark).toHaveAttribute("title", duty);
+			await expect(row.locator(`[title="${name}"]`)).toBeVisible();
+		}
+		// The selected Bot is current; the other is not, so the switcher says which chat is shown.
+		await expect(ownRow).toHaveAttribute("aria-current", "page");
+		await expect(ordinaryRow).not.toHaveAttribute("aria-current");
+
+		// Its floating header carries the BotName: identity, the 主 Bot pill, then the duty.
+		const header = page.locator("[data-chat-agent-title]");
+		await expect(header.locator("[data-bot-display-name]")).toHaveText(main.displayName);
+		await expect(header.locator("[data-bot-label]")).toHaveText("主 Bot");
+		const pill = header.locator("[data-bot-label]");
+		await expect(pill).toHaveCSS("height", "22px");
+		await expect(pill).toHaveCSS("border-radius", "9999px");
+		await expect(pill).toHaveCSS("flex-shrink", "0");
+		await expect(pill).toHaveCSS("align-items", "center");
+		await expect(pill).toHaveCSS("justify-content", "center");
+		await expect(pill).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+		const duty = header.locator("[data-bot-duty]");
+		await expect(duty).toHaveText(role);
+		await expect(duty).toHaveAttribute("title", role);
+		await expect(duty).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+		await page.screenshot({ path: info.outputPath("duty-priority-desktop.png"), scale: "css" });
+
+		// An ordinary own Bot's chat keeps the same parts with the AI pill.
+		await page.goto("/ai/own-chat");
+		await expect(page.locator("[data-chat-agent-title] [data-bot-display-name]")).toHaveText(ordinary.displayName);
+		await expect(page.locator("[data-chat-agent-title] [data-bot-label]")).toHaveText("AI");
+		await expect(page.locator("[data-chat-agent-title] [data-bot-duty]")).toHaveText(ordinaryRole);
+	});
 });

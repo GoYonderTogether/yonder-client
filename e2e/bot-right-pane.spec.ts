@@ -89,8 +89,9 @@ test("all Bot settings share the same single desktop header; collapse keeps prof
 	await back(page).click();
 	await enter(/^渠道/, "消息渠道", "08-channels.png");
 	await enter(/^飞书/, "飞书", "09-feishu.png");
-	await enter(/^外部会话/, "外部会话", "09b-feishu-conversations.png");
-	await back(page).click();
+	// The Feishu page is now the enabled toggle and disconnect only (19f7927d3); its external
+	// conversations page has no entry from here any more, so there is nothing left to enter.
+	await expect(dock(page).getByRole("button", { name: /^外部会话/ })).toHaveCount(0);
 	await back(page).click();
 	await enter(/^微信 iLink/, "微信 iLink", "10-wechat.png");
 	await back(page).click();
@@ -221,29 +222,33 @@ test("a desktop web preview keeps its address and hides its native surface on co
 	await expect(dock(page).getByRole("tab", { name: "example.org" })).toHaveCount(0);
 });
 
-test("closing the live recording pane does not stop the recording", async ({ page }, info) => {
-	await page.setViewportSize({ width: 1440, height: 875 });
-	await start(page);
-	await page.route("**/v1/meetings/**", (route) =>
-		route.fulfill({
-			json: {
-				meetingId: "isolated-recording",
-				nextSegmentIndex: 0,
-				committedThroughSegmentIndex: -1,
-				transcript: "",
-				captureState: "recording",
-				lastClientSeenAt: Date.now(),
-				errorCode: null,
-				recording: true,
-			},
-		}),
-	);
-	await page.getByRole("button", { name: "添加附件", exact: true }).click();
-	await page.getByRole("button", { name: "录音笔记", exact: true }).click();
-	await expect(dock(page).getByRole("button", { name: "结束录音", exact: true })).toBeVisible();
-	await expect(closeReader(dock(page))).toBeVisible();
-	await page.screenshot({ path: info.outputPath("16-live-recording.png"), animations: "disabled" });
-	await closeReader(dock(page)).click();
-	await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
-	await expect(page.getByRole("button", { name: "展开录音", exact: true })).toBeVisible();
+// Starting a recording asks for the microphone; a fake device lets the console page open it headlessly.
+test.use({ launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } });
+test.describe("live recording", () => {
+	test("closing the live recording pane does not stop the recording", async ({ page }, info) => {
+		await page.setViewportSize({ width: 1440, height: 875 });
+		await start(page);
+		await page.route("**/v1/meetings/**", (route) =>
+			route.fulfill({
+				json: {
+					meetingId: "isolated-recording",
+					nextSegmentIndex: 0,
+					committedThroughSegmentIndex: -1,
+					transcript: "",
+					captureState: "recording",
+					lastClientSeenAt: Date.now(),
+					errorCode: null,
+					recording: true,
+				},
+			}),
+		);
+		await page.getByRole("button", { name: "添加附件", exact: true }).click();
+		await page.getByRole("button", { name: "录音笔记", exact: true }).click();
+		await expect(dock(page).getByRole("button", { name: "结束录音", exact: true })).toBeVisible();
+		await expect(closeReader(dock(page))).toBeVisible();
+		await page.screenshot({ path: info.outputPath("16-live-recording.png"), animations: "disabled" });
+		await closeReader(dock(page)).click();
+		await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
+		await expect(page.getByRole("button", { name: "展开录音", exact: true })).toBeVisible();
+	});
 });

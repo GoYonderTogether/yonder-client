@@ -42,8 +42,11 @@ const outgoing: Conversation = {
 	visit: { ...incoming.visit, id: "visit-visitor", role: "visitor", botId: externalBot.memberId },
 };
 
+// Bot visits lost their surfaces when a91a09a5c paused the social area: legacy-redirects.tsx folds
+// `/messages/bot-visits/*` and `/ai/visits/*` into `/ai`, and bot-switcher.tsx no longer offers the
+// 「来访」 row. The record below stays so the behaviour is restored with the surface.
 for (const phone of [false, true]) {
-	test(`Bot visits open as a dedicated list and the composer relays on ${phone ? "mobile" : "desktop"}`, async ({
+	test.skip(`Bot visits open as a dedicated list and the composer relays on ${phone ? "mobile" : "desktop"} (a91a09a5c)`, async ({
 		page,
 	}, info) => {
 		await page.setViewportSize({ width: phone ? 390 : 1440, height: 844 });
@@ -126,3 +129,31 @@ for (const phone of [false, true]) {
 		await page.screenshot({ path: info.outputPath("bot-visits-relay.png"), animations: "disabled" });
 	});
 }
+
+/**
+ * What the retired folder's rows were: a stranger's Bot visit is a host visit on the owner's Bot,
+ * has no composer, and the visitor's Bot chat never renders. With the folder gone, the same server
+ * facts now show up the only way left: `/ai/visits` lands on the main Bot, and a visitor's chat
+ * (their Bot, no own Bot) is not a page `/ai/:id` resolves, so nothing is drawn and no composer
+ * exists to relay from.
+ */
+test("a visitor's chat has no page and the visits folder folds into the main Bot", async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await simulateDesktopListHost(page);
+	await isolateChat(page, { items: [] });
+	await page.route("**/v1/conversations", (route) =>
+		route.fulfill({ json: { items: [conversation, incoming, friend, outgoing] } }),
+	);
+	await page.goto("/ai/visits");
+	await expect(page).toHaveURL(/\/ai$/);
+	// The main Bot's own chat opens (an empty one here) and no visits folder exists inside it.
+	await expect(page.getByRole("textbox", { name: "和 界面验收 BOT 说…" })).toBeVisible();
+	await expect(page.getByRole("list", { name: "Bot 来访" })).toHaveCount(0);
+	await expect(page.getByRole("button", { name: /^Bot 来访/ })).toHaveCount(0);
+
+	await page.goto(`/ai/${outgoing.id}`);
+	await page.waitForTimeout(500);
+	await expect(page.getByRole("button", { name: "请 Bot 转达" })).toHaveCount(0);
+	await expect(page.getByRole("log")).toHaveCount(0);
+	await expect(page.getByRole("textbox", { name: /说…$/ })).toHaveCount(0);
+});
