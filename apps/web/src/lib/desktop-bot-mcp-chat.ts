@@ -110,6 +110,7 @@ export function createBotMcpChat({ api, client, personId, signal, isSignedIn, be
 				(item) =>
 					item.senderKind === "bot" && item.senderId === target.bot.memberId && item.run?.userMessageId === messageId,
 			);
+			// Only the chosen Bot's own reply counts: another Bot's message in the same chat is not it.
 			if (reply?.run) {
 				const { status, failureReason } = reply.run;
 				if (status === "failed" || status === "cancelled")

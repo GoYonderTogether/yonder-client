@@ -114,6 +114,11 @@ function fixture() {
 		send: (botId: string, body: string) =>
 			handle(++requestId, { name: "send_message", arguments: { botId, message: body } }),
 		reply: (messageId: string) => handle(++requestId, { name: "get_reply", arguments: { messageId } }),
+		replyIn: (messageId: string, conversationId: string) =>
+			handle(++requestId, { name: "get_reply", arguments: { messageId, conversationId } }),
+		listChats: (arguments_ = {}) => handle(++requestId, { name: "list_conversations", arguments: arguments_ }),
+		messages: (arguments_: { conversationId: string; before?: string; limit?: number }) =>
+			handle(++requestId, { name: "get_conversation_messages", arguments: arguments_ }),
 	};
 }
 
@@ -239,5 +244,61 @@ describe("desktop Bot MCP chat", () => {
 			"/v1/conversations/cnv_work/messages?after=msg_5&markRead=false&limit=100",
 			{ signal: mcp.controller.signal },
 		);
+	});
+});
+
+describe("desktop Bot MCP chat history", () => {
+	test("lists only the person's own Bot chats and task sessions", async () => {
+		const mcp = fixture();
+		const answer = await mcp.listChats();
+		if (!("result" in answer)) throw new Error("expected a result");
+		const ids = (answer.result.conversations as { conversationId: string }[]).map((row) => row.conversationId);
+		expect(ids.sort()).toEqual(["cnv_second", "cnv_work"]);
+	});
+
+	test("reads a chat's history with markRead=false and refuses anyone else's chat", async () => {
+		const mcp = fixture();
+		const message = (id: string, sender: ConversationMember, body: string): Message => ({
+			id,
+			conversationId: "cnv_work",
+			senderId: sender.memberId,
+			senderKind: sender.kind,
+			type: "text",
+			body,
+			attachments: [],
+			replyToId: null,
+			createdAt: "2026-11-29T00:00:00Z",
+			editedAt: null,
+			streaming: false,
+			version: 1,
+		});
+		mcp.request.mockResolvedValue(page(message("msg_1", me, "你好"), message("msg_2", work, "在。")));
+		const answer = await mcp.messages({ conversationId: "cnv_work", limit: 10 });
+		if (!("result" in answer)) throw new Error("expected a result");
+		expect(answer.result.messages).toMatchObject([
+			{ messageId: "msg_1", senderKind: "person", body: "你好" },
+			{ messageId: "msg_2", senderKind: "bot", body: "在。" },
+		]);
+		const [path] = mcp.request.mock.calls.at(-1) ?? [];
+		expect(path).toContain("markRead=false");
+		expect(await mcp.messages({ conversationId: "cnv_friend" })).toEqual({
+			error: "No readable Bot chat or task session with that ID.",
+		});
+	});
+
+	test("finds a reply after a restart when given its conversation", async () => {
+		const mcp = fixture();
+		const run: Run = {
+			id: "run_1",
+			conversationId: "cnv_work",
+			messageId: "msg_reply",
+			userMessageId: "msg_sent",
+			status: "completed",
+		};
+		mcp.request.mockResolvedValue(page(message("msg_reply", work, run, "好了。")));
+		// No receipt this time: the message was sent before the service restarted.
+		expect(await mcp.replyIn("msg_sent", "cnv_work")).toEqual({
+			result: { messageId: "msg_sent", status: "completed", reply: "好了。" },
+		});
 	});
 });
