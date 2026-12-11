@@ -89,6 +89,9 @@ export interface DeviceModelInput {
 export interface DeviceAnthropicModelInput {
 	model: string;
 	system: string;
+	/** The reasoning level the model declared, in Anthropic's own field (SPEC §6.4). */
+	thinking?: { type: "enabled"; budget_tokens: number } | { type: "adaptive" };
+	output_config?: { effort: string };
 	messages: {
 		role: "user" | "assistant";
 		content: (
