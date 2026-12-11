@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26121110] - 2026-12-11
+
+### Fixed
+
+- models：a note survives a save, and a v5 endpoint id is accepted
+
 ## [0.3.26121109] - 2026-12-11
 
 ### Fixed
