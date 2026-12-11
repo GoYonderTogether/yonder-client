@@ -354,7 +354,9 @@ for (const [platform, paired] of [
 			await permission(true);
 		}
 		await expect(toggle).toBeChecked();
-		expect([...created].sort()).toEqual([...connectorIds].sort());
+		// The paired switch turns checked as soon as the first grant lands, while the second POST may
+		// still be in flight, so read the created list the same way as the ready list below it.
+		await expect.poll(() => [...created].sort()).toEqual([...connectorIds].sort());
 		await expect.poll(() => ready).toEqual(paired ? ["con_apple", "con_apple_write"] : ["con_apple"]);
 		await expect(dialog.getByRole("button", { name: "试试看" })).toBeVisible();
 		await page.screenshot({ path: info.outputPath(`${platform}-apple-on.png`), animations: "disabled" });
