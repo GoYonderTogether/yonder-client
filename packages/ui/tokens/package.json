@@ -1,7 +1,7 @@
 {
 	"name": "@yonder/ui-tokens",
 	"private": true,
-	"version": "0.3.26121105",
+	"version": "0.3.26121106",
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts",
