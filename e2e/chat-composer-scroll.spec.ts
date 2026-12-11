@@ -1,5 +1,5 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
-import { conversation, isolateChat, message } from "./chat-fixture.ts";
+import { isolateChat, message } from "./chat-fixture.ts";
 
 const { defaultBrowserType: _browser, ...phone } = devices["iPhone 13"];
 const items = Array.from({ length: 42 }, (_, index) =>
@@ -139,7 +139,7 @@ for (const mode of ["desktop", "phone browser", "native phone layout"] as const)
 				)) ?? 0;
 			const lastBottom = () => last.evaluate((node) => node.getBoundingClientRect().bottom);
 			// The main Bot's own tab floats its dock over the history (iOS 26, 000aede74): the dock is a
-		// floating glass layer above the column, so the last bubble ends behind it and no scroll
+			// floating glass layer above the column, so the last bubble ends behind it and no scroll
 			// position clears it (the column's range ends at the viewport, not at the dock). The phone
 			// browser therefore follows new messages without the "ends above the dock" guarantee native
 			// chrome makes; assert that difference instead of skipping it.
@@ -159,7 +159,8 @@ for (const mode of ["desktop", "phone browser", "native phone layout"] as const)
 			await aboveEnd(250);
 			// The floating glass dock paints over the column's lower edge on mobile web, including the
 			// jump control's slot, so only native chrome and the desktop column can click it.
-			if (mode === "phone browser") await page.locator("[data-chat-jump-latest]").evaluate((node) => (node as HTMLElement).click());
+			if (mode === "phone browser")
+				await page.locator("[data-chat-jump-latest]").evaluate((node) => (node as HTMLElement).click());
 			else await page.getByRole("button", { name: "跳至最新", exact: true }).click();
 			await expect.poll(() => distanceFromLatest(scroller)).toBeLessThanOrEqual(1);
 			await aboveEnd(250);
