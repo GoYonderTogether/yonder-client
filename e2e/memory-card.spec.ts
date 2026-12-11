@@ -296,7 +296,9 @@ test("the narrow Memory home preserves the profile entry and file groups", async
 	await screenshot(page, "memory-private-landing-narrow");
 });
 
-test("a group sender's avatar opens their card in the side panel", async ({ page }) => {
+// Group chats have no entry since the People pause (a91a09a5c): /ai/:id resolves own-Bot direct
+// chats only and renders 这个页面不存在, so this card cannot be reached. Restore with that area.
+test.skip("a group sender's avatar opens their card in the side panel", async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 1000 });
 	const stranger = {
 		memberId: "group-stranger",
