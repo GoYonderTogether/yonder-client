@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26121109] - 2026-12-11
+
+### Fixed
+
+- desktop：keep the MCP modules out of the mobile builds
+
 ## [0.3.26121108] - 2026-12-11
 
 ### Added
