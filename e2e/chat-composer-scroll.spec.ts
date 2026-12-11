@@ -133,6 +133,11 @@ for (const mode of ["desktop", "phone browser", "native phone layout"] as const)
 			expect(await position(scroller)).toEqual(historical);
 			await aboveEnd(0);
 			await expect.poll(() => distanceFromLatest(scroller)).toBeLessThanOrEqual(1);
+			// A scripted write to the position the column already holds dispatches a scroll event that
+			// moves nothing; the follower only refreshes on a real move. On the floating mobile dock the
+			// five lines leave no range at all, so move one pixel to re-arm "follow" before appending.
+			if (mode === "phone browser") await aboveEnd(0.5);
+			await expect.poll(() => distanceFromLatest(scroller)).toBeLessThanOrEqual(1);
 			const dockTop = async () =>
 				(await input.evaluate(
 					(node) => node.closest("[data-native-composer], [data-mobile-dock]")?.getBoundingClientRect().top,
