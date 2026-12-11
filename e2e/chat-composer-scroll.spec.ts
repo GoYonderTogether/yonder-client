@@ -133,26 +133,28 @@ for (const mode of ["desktop", "phone browser", "native phone layout"] as const)
 			expect(await position(scroller)).toEqual(historical);
 			await aboveEnd(0);
 			await expect.poll(() => distanceFromLatest(scroller)).toBeLessThanOrEqual(1);
-			// A scripted write to the position the column already holds dispatches a scroll event that
-			// moves nothing; the follower only refreshes on a real move. On the floating mobile dock the
-			// five lines leave no range at all, so move one pixel to re-arm "follow" before appending.
-			if (mode === "phone browser") await aboveEnd(0.5);
-			await expect.poll(() => distanceFromLatest(scroller)).toBeLessThanOrEqual(1);
+			// A scripted write to the position the column already holds fires a scroll event that moves
+			// nothing, so the follower is not re-armed from it. The floating mobile dock has no spare
+			// range to move through, so a wheel push re-arms it the way a reader's own scroll does; the
+			// column then follows the next message exactly as native chrome and the desktop do.
+			if (mode === "phone browser") {
+				const area = await scroller.boundingBox();
+				if (!area) throw new Error("Missing message column");
+				await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2);
+				await page.mouse.wheel(0, area.height);
+				await expect.poll(() => distanceFromLatest(scroller)).toBeLessThanOrEqual(1);
+			}
 			const dockTop = async () =>
 				(await input.evaluate(
 					(node) => node.closest("[data-native-composer], [data-mobile-dock]")?.getBoundingClientRect().top,
 				)) ?? 0;
 			const lastBottom = () => last.evaluate((node) => node.getBoundingClientRect().bottom);
-			// The main Bot's own tab floats its dock over the history (iOS 26, 000aede74): the dock is a
-			// floating glass layer above the column, so the last bubble ends behind it and no scroll
-			// position clears it (the column's range ends at the viewport, not at the dock). The phone
-			// browser therefore follows new messages without the "ends above the dock" guarantee native
-			// chrome makes; assert that difference instead of skipping it.
-			await expect.poll(() => distanceFromLatest(scroller)).toBeLessThanOrEqual(1);
 			api.create(message("message-53", "回到底部后继续跟随新消息"));
 			await expect(last).toContainText("回到底部后继续跟随新消息");
 			await expect.poll(() => distanceFromLatest(scroller)).toBeLessThanOrEqual(1);
 			if (mode === "phone browser") {
+				// The floating glass dock is an overlay (iOS 26, 000aede74): the column's last bubble ends
+				// behind it rather than above it, and the column's range stops at the viewport.
 				const dockBox = await input.evaluate(
 					(node) => node.closest("[data-native-composer], [data-mobile-dock]")?.getBoundingClientRect().top ?? 0,
 				);
