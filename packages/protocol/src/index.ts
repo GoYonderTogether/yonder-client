@@ -129,7 +129,14 @@ export type {
 	ScheduleStatus,
 	UpdateScheduleRequest,
 } from "./chat/schedule.ts";
-export type { SubtaskStatus, SubtaskSummary } from "./chat/subtask.ts";
+export type {
+	DispatchSubtaskRequest,
+	DispatchSubtaskResponse,
+	SearchSubtaskDetailResponse,
+	SubtaskStatus,
+	SubtaskSummary,
+	UpdateSubtaskRequest,
+} from "./chat/subtask.ts";
 export type { ApiErrorBody, ErrorCode, Timestamp } from "./common/error.ts";
 export { ERROR_CODES } from "./common/error.ts";
 export * from "./connectors/android.ts";
@@ -420,10 +427,18 @@ export type {
 	DeviceModelRequest,
 	DeviceModelStreamBatch,
 	DeviceProviderTarget,
+	DeviceSyncEndpoint,
+	DeviceSyncModel,
+	DeviceSyncRequest,
+	DeviceSyncResponse,
 } from "./models/device-provider.ts";
 export type {
+	BatchNoteUpdateItem,
+	BatchUpdateNotesRequest,
+	BatchUpdateNotesResponse,
 	DiscoverModelsRequest,
 	ModelEffort,
+	NoteUpdateMode,
 	PlatformModel,
 	Provider,
 	ProviderList,
@@ -440,6 +455,8 @@ export type {
 	SceneModel,
 	ScenePayer,
 	TaskSessionModel,
+	UpdateNoteRequest,
+	UpdateNoteResponse,
 } from "./models/provider.ts";
 export type { ProviderReference, UpdateTaskSessionModelRequest } from "./models/scene.ts";
 export { MODEL_SCENES } from "./models/scene.ts";

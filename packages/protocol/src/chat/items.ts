@@ -36,6 +36,14 @@ export interface ItemSummary {
 	failureReason: string | null;
 	waitingReason?: string;
 	archived?: boolean;
+	/** The model choice id (mdl_…) a subtask was dispatched with; absent when it follows routing. */
+	modelChoice?: string | null;
+	/** The model a subtask actually declared or last ran with, so other clients can name it. */
+	effectiveModel?: string | null;
+	/** The reasoning level a subtask was dispatched with. */
+	thinkingEffort?: import("../models/provider.ts").ModelEffort | null;
+	/** Which client dispatched it ("claude-code", "claude-desktop", "yonder-chat", …). */
+	sourceClient?: string | null;
 }
 
 export interface UpdateItemRequest {

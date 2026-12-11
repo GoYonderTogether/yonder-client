@@ -1,11 +1,17 @@
 import type {
 	CreateItemResponse,
+	DispatchSubtaskRequest,
+	DispatchSubtaskResponse,
 	ItemDetail,
 	ItemListResponse,
 	ItemSessionResponse,
+	ItemSource,
+	ItemState,
 	ItemSummary,
+	SearchSubtaskDetailResponse,
 	SendMessageRequest,
 	UpdateItemRequest,
+	UpdateSubtaskRequest,
 } from "@yonder/protocol";
 import { chatWrite } from "./chat-write.ts";
 import type { ApiClient } from "./client.ts";
@@ -20,6 +26,12 @@ export function itemEndpoints(client: ApiClient) {
 			activeSubtasks?: boolean;
 			/** `"only"` is the folded 已归档 section; `true` is the same filter expressed as a flag. */
 			archived?: "only" | boolean;
+			/** One or more item states, comma-joined on the wire. */
+			state?: ItemState | ItemState[];
+			/** One source, or several, comma-joined on the wire. */
+			source?: ItemSource | ItemSource[];
+			/** The client that dispatched a subtask ("claude-code", …). */
+			sourceClient?: string;
 		} = {},
 		signal?: AbortSignal,
 	): Promise<ItemListResponse> {
@@ -31,6 +43,9 @@ export function itemEndpoints(client: ApiClient) {
 		// The server accepts both spellings: `archived=only` is HEAD's folded section, `archived=1` is
 		// the row-level archive filter. Send each caller's own spelling through unchanged.
 		if (options.archived) query.set("archived", options.archived === "only" ? "only" : "1");
+		if (options.state) query.set("state", Array.isArray(options.state) ? options.state.join(",") : options.state);
+		if (options.source) query.set("source", Array.isArray(options.source) ? options.source.join(",") : options.source);
+		if (options.sourceClient) query.set("sourceClient", options.sourceClient);
 		const search = query.toString();
 		return client.request(`/v1/items${search ? `?${search}` : ""}`, signal ? { signal } : {});
 	}
@@ -72,6 +87,21 @@ export function itemEndpoints(client: ApiClient) {
 		},
 		createItem(body: SendMessageRequest): Promise<CreateItemResponse> {
 			return chatWrite(client, "/v1/items", { body, idempotencyKey: body.clientNonce });
+		},
+		/** Dispatch a task straight into the shared items system, without a parent chat run. */
+		dispatchSubtask(body: DispatchSubtaskRequest): Promise<DispatchSubtaskResponse> {
+			return chatWrite(client, "/v1/subtasks", {
+				body,
+				...(body.clientNonce ? { idempotencyKey: body.clientNonce } : {}),
+			});
+		},
+		/** Change a running, paused or waiting subtask's requirement. */
+		updateSubtask(id: string, body: UpdateSubtaskRequest): Promise<ItemSummary> {
+			return client.request(`/v1/items/${encodeURIComponent(id)}/update`, { body });
+		},
+		/** Keyword search over a subtask's saved record; no model call. */
+		searchSubtask(id: string, query: string): Promise<SearchSubtaskDetailResponse> {
+			return client.request(`/v1/items/${encodeURIComponent(id)}/search?q=${encodeURIComponent(query)}`);
 		},
 		cancelItem(id: string): Promise<ItemSummary> {
 			return client.request(`/v1/items/${encodeURIComponent(id)}/cancel`, { body: {} });

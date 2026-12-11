@@ -104,6 +104,52 @@ export interface ProviderModelMetadata {
 	 * thinking field: some upstreams answer a 400 for one they do not know.
 	 */
 	efforts?: string[];
+	/**
+	 * The person's or a model's own short note on this model, at most 500 characters: what it is good
+	 * at, which projects it suits, what to watch for. Read by people and by models choosing a model.
+	 */
+	note?: string | null;
+}
+
+/** How one note write treats the stored text: replace it, append to it, or clear it. */
+export type NoteUpdateMode = "replace" | "append" | "clear";
+
+export interface UpdateNoteRequest {
+	mode: NoteUpdateMode;
+	/** replace: the new text (null or "" clears); append: the text to add; clear: ignored. */
+	note?: string | null;
+	/** What append puts between the stored text and the new one; defaults to "\n". */
+	separator?: string;
+}
+
+export interface UpdateNoteResponse {
+	ok: true;
+	note: string | null;
+	updatedAt: string;
+}
+
+export interface BatchNoteUpdateItem {
+	targetKind: "provider" | "model";
+	/** prv_… for a provider, mdl_… for a model. */
+	id: string;
+	mode: NoteUpdateMode;
+	note?: string | null;
+	separator?: string;
+}
+
+export interface BatchUpdateNotesRequest {
+	/** 1..50 items, applied atomically in one transaction across providers and models. */
+	items: BatchNoteUpdateItem[];
+}
+
+export interface BatchUpdateNotesResponse {
+	ok: true;
+	updated: Array<{
+		targetKind: "provider" | "model";
+		id: string;
+		note: string | null;
+		updatedAt: string;
+	}>;
 }
 
 export interface DiscoverModelsRequest {

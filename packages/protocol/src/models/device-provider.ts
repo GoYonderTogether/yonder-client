@@ -40,6 +40,42 @@ export type DeviceModelError =
 	| "cancelled"
 	| "upstream_rejected";
 
+/** One endpoint a device declares in its own `~/.yonder/local-models.json`, as the sync sends it. */
+export interface DeviceSyncModel {
+	id: string;
+	name?: string;
+	contextLength?: number;
+	maxOutput?: number;
+	efforts?: string[];
+	note?: string;
+}
+
+export interface DeviceSyncEndpoint {
+	/** A UUID: the endpoint's own id, stable for the same slug on the same machine. */
+	endpointId: string;
+	revision: number;
+	name: string;
+	protocol: DeviceModelProtocol;
+	note?: string;
+	/** seed_only (default) writes the note only when the server has none; local_override replaces it. */
+	notePolicy?: "seed_only" | "local_override";
+	models: DeviceSyncModel[];
+}
+
+/**
+ * `PUT /v1/providers/device-sync`: a device's own model list, announced so the account can route to
+ * it. It never carries a base URL or a key — those stay on the device.
+ */
+export interface DeviceSyncRequest {
+	deviceId: string;
+	endpoints: DeviceSyncEndpoint[];
+}
+
+export interface DeviceSyncResponse {
+	ok: true;
+	synced: Array<{ endpointId: string; providerId: string; enabled: boolean }>;
+}
+
 export interface DeviceModelInput {
 	model: string;
 	messages: unknown[];

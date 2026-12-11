@@ -1,5 +1,9 @@
 import type {
+	BatchUpdateNotesRequest,
+	BatchUpdateNotesResponse,
 	DeviceModelEndpointView,
+	DeviceSyncRequest,
+	DeviceSyncResponse,
 	DiscoverModelsRequest,
 	Provider,
 	ProviderList,
@@ -12,6 +16,8 @@ import type {
 	SceneList,
 	SceneModel,
 	TaskSessionModel,
+	UpdateNoteRequest,
+	UpdateNoteResponse,
 } from "@yonder/protocol";
 import type { ApiClient } from "./client.ts";
 
@@ -22,8 +28,28 @@ export function providerEndpoints(client: ApiClient) {
 			return client.request("/v1/providers");
 		},
 
+		/** One own provider's note: replace, append to, or clear it. */
+		updateProviderNote(id: string, body: UpdateNoteRequest): Promise<UpdateNoteResponse> {
+			return client.request(`/v1/providers/${encodeURIComponent(id)}/note`, { method: "PATCH", body });
+		},
+
+		/** One own model's note (mdl_…); a platform model is refused with 404. */
+		updateModelNote(id: string, body: UpdateNoteRequest): Promise<UpdateNoteResponse> {
+			return client.request(`/v1/models/${encodeURIComponent(id)}/note`, { method: "PATCH", body });
+		},
+
+		/** 1..50 provider and model notes in one atomic write. */
+		batchUpdateNotes(body: BatchUpdateNotesRequest): Promise<BatchUpdateNotesResponse> {
+			return client.request("/v1/models/notes", { method: "PATCH", body });
+		},
+
 		providerDeviceEndpoints(signal?: AbortSignal): Promise<{ items: DeviceModelEndpointView[] }> {
 			return client.request("/v1/providers/device-endpoints", signal ? { signal } : undefined);
+		},
+
+		/** A device announces its own model list; the server upserts providers and keeps stored notes. */
+		syncDeviceProviders(body: DeviceSyncRequest): Promise<DeviceSyncResponse> {
+			return client.request("/v1/providers/device-sync", { method: "PUT", body });
 		},
 
 		discoverModels(
