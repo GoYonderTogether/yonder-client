@@ -228,15 +228,20 @@ describe("task tools", () => {
 			...session,
 			api: { pauseItem, updateSubtask, searchSubtask } as unknown as Endpoints,
 		});
+		// A pause is accepted now and takes effect at the next step, so the answer says so.
 		expect(await tasks({ name: "manage_task", arguments: { action: "pause", taskId: item.id } })).toEqual({
-			result: { taskId: item.id, item },
+			result: {
+				taskId: item.id,
+				item,
+				note: "Pause takes effect at the task's next step; poll get_task for state=paused.",
+			},
 		});
 		expect(
 			await tasks({
 				name: "manage_task",
 				arguments: { action: "update", taskId: item.id, instruction: "Also fix the tests", strategy: "enqueue" },
 			}),
-		).toEqual({ result: { taskId: item.id, item } });
+		).toEqual({ result: { taskId: item.id, item, note: "The new requirement applies at the task's next step." } });
 		expect(updateSubtask).toHaveBeenCalledExactlyOnceWith(item.id, {
 			instruction: "Also fix the tests",
 			strategy: "enqueue",

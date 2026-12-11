@@ -94,8 +94,17 @@ export function createBotMcpTasks({ api, personId, signal, isSignedIn }: McpSess
 				return { result: { ...item, files: item.files ?? [] } };
 			}
 			switch (tool.arguments.action) {
+				// Pause and update take effect at the task's next step, so the row still says
+				// `running` the moment they return. The answer says so instead of implying the
+				// state already changed; `get_task` reports when it actually has.
 				case "pause":
-					return { result: { taskId, item: await api.pauseItem(taskId) } };
+					return {
+						result: {
+							taskId,
+							item: await api.pauseItem(taskId),
+							note: "Pause takes effect at the task's next step; poll get_task for state=paused.",
+						},
+					};
 				case "resume":
 					return { result: { taskId, item: await api.resumeItem(taskId) } };
 				case "cancel":
@@ -108,7 +117,13 @@ export function createBotMcpTasks({ api, personId, signal, isSignedIn }: McpSess
 						...(tool.arguments.strategy ? { strategy: tool.arguments.strategy } : {}),
 					});
 					checkSession(session);
-					return { result: { taskId, item } };
+					return {
+						result: {
+							taskId,
+							item,
+							note: "The new requirement applies at the task's next step.",
+						},
+					};
 				}
 				case "detail": {
 					const query = tool.arguments.query;
