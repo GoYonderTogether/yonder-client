@@ -134,14 +134,17 @@ for (const mode of ["desktop", "phone browser", "native phone layout"] as const)
 			await aboveEnd(0);
 			await expect.poll(() => distanceFromLatest(scroller)).toBeLessThanOrEqual(1);
 			// A scripted write to the position the column already holds fires a scroll event that moves
-			// nothing, so the follower is not re-armed from it. The floating mobile dock has no spare
-			// range to move through, so a wheel push re-arms it the way a reader's own scroll does; the
-			// column then follows the next message exactly as native chrome and the desktop do.
+			// nothing, so the follower is not re-armed from it. A wheel at the end only interrupts it:
+			// pushing further down moves nothing, so no scroll event ever re-arms it. Read away and come
+			// back with the wheel, the way a reader does; the column then follows the next message
+			// exactly as native chrome and the desktop do.
 			if (mode === "phone browser") {
 				const area = await scroller.boundingBox();
 				if (!area) throw new Error("Missing message column");
 				await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2);
-				await page.mouse.wheel(0, area.height);
+				await page.mouse.wheel(0, -area.height);
+				await expect.poll(() => distanceFromLatest(scroller)).toBeGreaterThan(120);
+				await page.mouse.wheel(0, area.height * 2);
 				await expect.poll(() => distanceFromLatest(scroller)).toBeLessThanOrEqual(1);
 			}
 			const dockTop = async () =>
