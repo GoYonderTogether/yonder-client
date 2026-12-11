@@ -35,8 +35,11 @@ mod desktop_credentials;
 mod desktop_bot_mcp;
 #[cfg(desktop)]
 mod desktop_bot_mcp_check;
+#[cfg(desktop)]
 mod desktop_bot_mcp_guide;
+#[cfg(desktop)]
 mod desktop_bot_mcp_http;
+#[cfg(desktop)]
 mod desktop_bot_mcp_tools;
 
 #[cfg(target_os = "ios")]
