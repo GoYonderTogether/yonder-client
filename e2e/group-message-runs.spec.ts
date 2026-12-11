@@ -44,6 +44,9 @@ async function openGroup(
 	page: Page,
 	options: { dark?: boolean; items?: Message[]; locale?: "en"; ownerId?: string; members?: ConversationMember[] } = {},
 ) {
+	// Group chats and the People surfaces were paused in a91a09a5c; only own-Bot direct chats resolve,
+	// so a group renders 这个页面不存在. Covered message runs, headers and owner badges in groups.
+	test.skip(true, "Group chats paused in a91a09a5c: a group conversation renders 这个页面不存在");
 	await page.route("**/files/group-a.svg", (route) =>
 		route.fulfill({
 			contentType: "image/svg+xml",

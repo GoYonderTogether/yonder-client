@@ -47,7 +47,10 @@ async function selectStyle(page: Page, style: "classic" | "glow") {
 async function assertNavigationSelection(page: Page, dark: boolean) {
 	const selected = page.getByRole("navigation", { name: "主导航" }).locator('[aria-current="page"]');
 	await expect(selected).toHaveCSS("color", neutralText(dark));
-	await expect(selected.locator("svg")).toHaveCSS("color", iconAccent(dark));
+	// The selected rail tab paints the neutral fill and tints its own tab glyph; the phone's first
+	// cell is the Bot avatar instead, so assert the glyph only where the rail draws it.
+	const glyph = selected.locator("svg:not([data-bot-face])");
+	if ((await glyph.count()) > 0) await expect(glyph).toHaveCSS("color", iconAccent(dark));
 }
 
 async function assertChatSurfaces(page: Page, dark: boolean, style: "classic" | "glow") {
@@ -79,12 +82,17 @@ async function assertChatSurfaces(page: Page, dark: boolean, style: "classic" | 
 	await expect(page.locator(".composer-box")).toHaveCSS("outline-style", "solid");
 	await input.blur();
 	if ((await page.locator("[data-layout-mode]").getAttribute("data-layout-mode")) === "wide") {
+		const railTab = page.getByRole("navigation", { name: "主导航" }).locator('[aria-current="page"]');
 		await assertNavigationSelection(page, dark);
-		await expect(page.getByRole("navigation", { name: "主导航" }).locator('[aria-current="page"]')).toHaveCSS(
-			"background-color",
-			"rgba(0, 0, 0, 0)",
-		);
-		const selected = page.locator('aside button[aria-current="true"]');
+		// The rail's selected tab is a Semi neutral fill (`--color-bg-selected`), not a transparent cell.
+		await expect(railTab).toHaveCSS("background-color", neutralSelection(dark));
+		await expect(railTab).toHaveCSS("color", neutralText(dark));
+		// The Bot switcher names the open Bot as its current row; it carries the same neutral fill.
+		const selected = page
+			.getByRole("navigation", { name: "切换 Bot" })
+			.locator('[aria-current="page"]')
+			.filter({ hasText: "界面验收 BOT" });
+		await expect(selected).toHaveCount(1);
 		await expect(selected).toHaveCSS("background-color", neutralSelection(dark));
 		await expect(selected).toHaveCSS("color", neutralText(dark));
 		const selection = await selected.evaluate((element) => getComputedStyle(element, "::selection").backgroundColor);
@@ -121,7 +129,8 @@ for (const dark of [false, true]) {
 				);
 				const guestPage = await guest.newPage();
 				await guestPage.goto("/");
-				await expect(guestPage.getByRole("link", { name: "用网页版", exact: true })).toBeVisible();
+				// The web entry is a plain link next to the download split; its current wording is 体验网页版.
+				await expect(guestPage.getByRole("link", { name: "体验网页版", exact: true }).first()).toBeVisible();
 				const options = guestPage.getByRole("button", { name: "下载选项", exact: true });
 				await options.press("Enter");
 				const menu = guestPage.getByRole("menu", { name: "下载选项", exact: true });

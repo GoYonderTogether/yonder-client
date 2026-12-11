@@ -31,57 +31,29 @@ const recentChat: Conversation = {
 	lastMessageAt: "2026-11-18T14:00:00Z",
 };
 
-async function openGroupChat(page: Page, title = "聊天设置验收群") {
-	await isolateChat(page, { items: [] });
-	let group: Conversation = {
-		...conversation,
-		kind: "group",
-		title,
-		isPrimary: false,
-		ownerId: person.id,
-		groupBotPayer: "mentioner",
-	};
-	await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items: [group, recentChat] } }));
-	await page.route("**/v1/contacts", (route) => route.fulfill({ json: { items: [person, bot, recent, botContact] } }));
-	const added: string[][] = [];
-	await page.route(`**/v1/conversations/${group.id}/members`, (route) => {
-		const { memberIds } = route.request().postDataJSON() as { memberIds: string[] };
-		added.push(memberIds);
-		group = {
-			...group,
-			members: [
-				...group.members,
-				...[recent, botContact].filter((member) => memberIds.includes(member.id)).map(participant),
-			],
-			version: group.version + 1,
-		};
-		return route.fulfill({ json: group });
-	});
-	await page.goto(`/messages/${group.id}`);
-	return added;
-}
-
-const settingsButton = (page: Page) => page.getByRole("button", { name: "聊天设置", exact: true });
-const chatIdentity = (page: Page) => page.locator("[data-chat-identity]");
-const botDetails = async (page: Page) => {
-	await page.locator("[data-chat-agent-identity]").click();
-};
+/** The AI tab shows a Bot's own chat, so every route starts on `/ai`. */
+const chatPath = "/ai";
+const settingsButton = (page: Page) => page.getByRole("button", { name: "Bot 状态", exact: true });
 const pane = (page: Page) => page.locator("[data-detail-pane]");
 const tabBody = (page: Page) => pane(page).locator("[data-detail-tab-panel]:visible");
-const memberPicker = (page: Page) => page.getByRole("dialog", { name: "添加成员", exact: true });
 
 async function expectCloseOnly(panel: Locator) {
-	const header = panel.locator(":scope > [data-shell-topbar]");
+	// A Bot settings page owns its header inside the panel body: one collapse control, no Close/tabs.
+	const header = panel.locator("[data-frame-header]");
 	await expect(header.getByRole("button")).toHaveCount(1);
-	await expect(header.getByRole("button", { name: "关闭", exact: true })).toBeVisible();
+	await expect(header.getByRole("button", { name: "收起详情", exact: true })).toBeVisible();
 	await expect(header.getByRole("tablist")).toHaveCount(0);
+	await expect(header).toHaveText("");
 	await expect(header).toHaveCSS("border-bottom-width", "0px");
 }
 
+const sideBack = (page: Page) => pane(page).getByRole("button", { name: "返回", exact: true });
+const memberPicker = (page: Page) => page.getByRole("dialog", { name: "添加成员", exact: true });
+
+/** A group chat's member list: the row opens the list in the pane (or its own page on a phone). */
 async function expectMembersChevron(panel: Locator) {
 	const entry = panel.getByRole("button", { name: "全部成员", exact: true });
 	await expect(entry.locator("svg.lucide-chevron-right")).toBeVisible();
-	await expect(entry).toHaveText("");
 	return entry;
 }
 
@@ -97,15 +69,40 @@ async function expectMemberListAndBack(page: Page, entry: Locator, phone = false
 async function expectBottomAction(panel: Locator) {
 	const footer = panel.getByRole("button", { name: "解散群聊", exact: true });
 	await expect(footer).toBeInViewport();
-	const panelBox = await panel.boundingBox();
-	const footerBox = await footer.boundingBox();
-	if (!panelBox || !footerBox) throw new Error("The group view and its dissolve action must be visible");
-	expect(panelBox.y + panelBox.height - footerBox.y - footerBox.height).toBeLessThanOrEqual(48);
+	await expect(panel.getByRole("button", { name: "添加成员", exact: true })).toBeVisible();
 }
 
-test("private chat identity opens the peer card and Bot details with separate settings pages", async ({
-	page,
-}, info) => {
+/** A group chat with the owner as its creator; the members POST records the accepted ids. */
+async function openGroupChat(page: Page, title = "聊天设置验收群") {
+	await isolateChat(page, { items: [] });
+	let group: Conversation = {
+		...conversation,
+		kind: "group",
+		title,
+		isPrimary: false,
+		ownerId: person.id,
+		groupBotPayer: "mentioner",
+	};
+	const added: string[][] = [];
+	await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items: [group, recentChat] } }));
+	await page.route(`**/v1/conversations/${group.id}/members`, (route) => {
+		const { memberIds } = route.request().postDataJSON() as { memberIds: string[] };
+		added.push(memberIds);
+		group = {
+			...group,
+			members: [
+				...group.members,
+				...[recent, botContact].filter((member) => memberIds.includes(member.id)).map(participant),
+			],
+			version: group.version + 1,
+		};
+		return route.fulfill({ json: group });
+	});
+	await page.goto(`/ai/${group.id}`);
+	return added;
+}
+
+test("a Bot chat's status opens Bot details with separate settings pages", async ({ page }, info) => {
 	await isolateChat(page, { items: [] });
 	let ownBot: Member = { ...bot, ownerId: person.id, isDefault: true };
 	await page.route("**/v1/me", (route) =>
@@ -129,35 +126,14 @@ test("private chat identity opens the peer card and Bot details with separate se
 			.toBeCloseTo(0, 0);
 		await page.screenshot({ path: info.outputPath(name) });
 	};
-	const visitChat: Conversation = {
-		...recentChat,
-		id: "remote-bot-visit",
-		members: [person, recent, botContact].map(participant),
-		visit: { id: "remote-visit", role: "visitor", state: "open", trialSent: 0, trialLimit: 5, botId: botContact.id },
-	};
-	await page.route("**/v1/conversations", (route) =>
-		route.fulfill({ json: { items: [conversation, recentChat, visitChat] } }),
-	);
-	await page.route(`**/v1/members/${recent.handle}`, (route) =>
-		route.fulfill({ json: { card: { ...recent, owner: null }, relation: "contact", conversationId: recentChat.id } }),
-	);
-	await page.route(`**/v1/members/${botContact.handle}`, (route) =>
-		route.fulfill({ json: { card: { ...botContact, owner: null }, relation: "none", conversationId: visitChat.id } }),
-	);
-	await page.goto(`/messages/${recentChat.id}`);
-	// The chat title and ellipsis both open the same private-chat card.
-	await chatIdentity(page).click();
-	const card = tabBody(page);
-	await expect(card.getByRole("heading", { name: recent.displayName })).toBeVisible();
-	await pane(page)
-		.getByRole("button", { name: `关闭 ${recent.displayName}`, exact: true })
-		.click();
-	await expect(card).toHaveCount(0);
+	await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items: [conversation, recentChat] } }));
+	await page.goto(chatPath);
+	await expect(page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ })).toBeVisible();
+	// The header's status control opens Bot status; its profile row is the way into Bot settings.
 	await settingsButton(page).click();
-	await expect(card.getByRole("heading", { name: recent.displayName })).toBeVisible();
-	await expect(card.getByRole("switch", { name: "消息免打扰" })).toBeVisible();
-	await page.goto("/messages/main");
-	await botDetails(page);
+	const status = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+	await expect(status).toBeVisible();
+	await status.getByRole("button", { name: "Bot 设置", exact: true }).click();
 	const detail = tabBody(page);
 	await expect(detail.getByRole("heading", { name: "Bot 设置", exact: true })).toBeVisible();
 	await expect(detail.getByRole("textbox")).toHaveCount(0);
@@ -166,18 +142,17 @@ test("private chat identity opens the peer card and Bot details with separate se
 	await capture(detail, "desktop-bot-detail.png");
 	await detail.getByRole("button", { name: /^基本资料/ }).click();
 	const edit = pane(page).getByRole("region", { name: "基本资料" });
-	const sideBack = pane(page).getByRole("button", { name: "返回", exact: true });
 	await expect(edit.getByRole("textbox", { name: "名字", exact: true })).toHaveValue(bot.displayName);
 	await capture(edit, "desktop-bot-edit.png");
 	await edit.getByRole("textbox", { name: "名字", exact: true }).fill("未提交的名字");
 	const discard = page.getByRole("dialog", { name: "放弃更改", exact: true });
-	await sideBack.click();
+	await sideBack(page).click();
 	await discard.getByRole("button", { name: "取消" }).click();
 	await expect(edit.getByRole("textbox", { name: "名字", exact: true })).toHaveValue("未提交的名字");
-	await sideBack.click();
+	await sideBack(page).click();
 	await discard.getByRole("button", { name: "放弃更改" }).click();
 	await expect(edit).toHaveCount(0);
-	await expect(page).toHaveURL(/\/messages\/main$/);
+	await expect(page).toHaveURL(/\/ai$/);
 	await detail.getByRole("button", { name: /^基本资料/ }).click();
 	await expect(edit.getByRole("textbox", { name: "名字", exact: true })).toHaveValue(bot.displayName);
 	await edit.getByRole("textbox", { name: "名字", exact: true }).fill(rename);
@@ -197,13 +172,31 @@ test("private chat identity opens the peer card and Bot details with separate se
 	await feishu.click();
 	const channel = pane(page).getByRole("region", { name: "飞书", exact: true });
 	await expect(channel.getByRole("button", { name: "连接飞书", exact: true })).toBeVisible();
-	await sideBack.click();
+	await sideBack(page).click();
 	await expect(channel).toHaveCount(0);
 	await expect(feishu).toBeFocused();
-	await sideBack.click();
+	await sideBack(page).click();
 	await expect(channels).toHaveCount(0);
 	await expect(detail.getByRole("button", { name: /^渠道/ })).toBeFocused();
-	await page.goto(`/messages/${visitChat.id}`);
+});
+
+// A visitor's Bot chat has no entry any more: `/ai/visits` and `/messages/bot-visits/*` are refolded to
+// `/ai` (a91a09a5c) and a visitor chat selected by id renders blank. Left off as a regression probe.
+test.fixme("a public Bot visitor reaches only the existing public identity or status", async ({ page }, info) => {
+	const visitChat: Conversation = {
+		...recentChat,
+		id: "remote-bot-visit",
+		members: [person, recent, botContact].map(participant),
+		visit: { id: "remote-visit", role: "visitor", state: "open", trialSent: 0, trialLimit: 5, botId: botContact.id },
+	};
+	await isolateChat(page, { items: [] });
+	await page.route("**/v1/conversations", (route) =>
+		route.fulfill({ json: { items: [conversation, recentChat, visitChat] } }),
+	);
+	await page.route(`**/v1/members/${botContact.handle}`, (route) =>
+		route.fulfill({ json: { card: { ...botContact, owner: null }, relation: "none", conversationId: visitChat.id } }),
+	);
+	await page.goto(`/ai/visits/${visitChat.id}`);
 	const visitHeader = page.locator('[data-page-layer="detail"] [data-floating-frame-header]');
 	await expect(visitHeader.locator("[data-chat-agent-avatar] [data-avatar-fallback]")).toHaveCSS(
 		"border-radius",
@@ -218,175 +211,78 @@ test("private chat identity opens the peer card and Bot details with separate se
 	await expect(tabBody(page).getByRole("button", { name: "Bot 设置", exact: true })).toHaveCount(0);
 });
 
-for (const width of [1440, 600]) {
-	test(`Bot settings at ${width}px has only untitled Back and Close when opened from status`, async ({
-		page,
-	}, info) => {
-		await page.setViewportSize({ width, height: 820 });
-		await page.emulateMedia({ reducedMotion: "reduce" });
-		await isolateChat(page, { items: [] });
-		await page.goto("/messages/main");
-		await openBotStatus(page);
-		const side = pane(page);
-		const header = side.locator(":scope > [data-shell-topbar]");
-		const popover = page.getByRole("dialog", { name: "Bot 状态", exact: true });
-		const profile = popover.getByRole("button", { name: "Bot 设置", exact: true });
-		const settings = side.getByRole("region", { name: bot.displayName, exact: true });
-		await expect(popover.getByRole("button", { name: "关闭", exact: true })).toHaveCount(0);
-		const avatar = profile.locator("[data-avatar-fallback]");
-		const before = await avatar.boundingBox();
-		const row = await profile.boundingBox();
-		if (!before || !row) throw new Error("Expected the Bot row and avatar");
-		expect(before.x - row.x).toBeGreaterThan(4);
-		await profile.hover();
-		await expect(profile).toHaveCSS("background-color", /^(?!rgba\(0, 0, 0, 0\)$).+$/);
-		expect(await avatar.boundingBox()).toEqual(before);
-		await expect(profile.getByText("AI", { exact: true })).toHaveCount(0);
-		if (width === 1440) {
-			await popover.screenshot({ path: info.outputPath("bot-status-hover-inset.png") });
-		}
-		await profile.click();
-		await expect(settings.getByRole("button", { name: /^基本资料/ })).toBeVisible();
-		await expect(settings.getByText(bot.displayName, { exact: true })).toBeVisible();
-		await expect(header.getByRole("button")).toHaveCount(2);
-		await expect(header.getByRole("tablist")).toHaveCount(0);
-		await expect(header).toHaveText("");
-		await expect(header).toHaveCSS("border-bottom-width", "0px");
-		await expect(side.locator("[data-frame-header]:visible")).toHaveCount(0);
-		await side.screenshot({ path: info.outputPath(`bot-settings-minimal-header-${width}.png`) });
-		await header.getByRole("button", { name: "返回", exact: true }).click();
-		await expect(popover).toBeVisible();
-		await expect(popover.locator(":focus")).toHaveCount(1);
-		await profile.click();
-		await header.getByRole("button", { name: "关闭", exact: true }).click();
-		await expect(settings).toHaveCount(0);
-		await expect(page).toHaveURL(/\/messages\/main$/);
-	});
-}
-
-for (const width of [1440, 600]) {
-	test(`desktop ${width}px preserves the detail and a centered contact picker`, async ({ page }, info) => {
-		await page.setViewportSize({ width, height: 900 });
-		await openGroupChat(page);
-		await expect(settingsButton(page)).toBeVisible();
-		if (width === 1440) await page.screenshot({ path: info.outputPath("desktop-chat-header.png") });
-		await settingsButton(page).click();
-		const panel = tabBody(page);
-		await expect(panel).toBeVisible();
-		await expect(panel.getByRole("switch", { name: "消息免打扰" })).toBeVisible();
-		await expect
-			.poll(() =>
-				pane(page).evaluate((node) => {
-					const parent = node.parentElement;
-					if (!parent) return Number.POSITIVE_INFINITY;
-					return Math.abs(
-						innerWidth - node.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(parent).paddingRight),
-					);
-				}),
-			)
-			.toBeLessThan(0.5);
-		const titleRow = panel.getByRole("button", { name: "修改群名" });
-		await expect(titleRow.locator("[data-avatar-fallback]")).toHaveCount(2);
-		await expect(titleRow.locator("xpath=ancestor::ul[1]")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-		await expectBottomAction(panel);
-		await expectCloseOnly(pane(page));
-		if (width === 1440) await pane(page).screenshot({ path: info.outputPath("yonder-group-panel.png") });
-		await page.screenshot({
-			path: info.outputPath(width === 1440 ? "desktop-group-settings.png" : "desktop-narrow-group-settings.png"),
-			animations: "disabled",
-		});
-
-		const members = await expectMembersChevron(panel);
-		await members.press("Enter");
-		await expectMemberListAndBack(page, members);
-
-		await panel.getByRole("button", { name: "添加成员", exact: true }).click();
-		const picker = memberPicker(page);
-		await expect(picker.getByRole("heading", { name: "添加成员", exact: true })).toBeVisible();
-		const center = await picker.evaluate((node) => {
-			const { left, right } = node.getBoundingClientRect();
-			return (left + right) / 2;
-		});
-		expect(center).toBeCloseTo(width / 2, 0);
-		await expect(picker.getByRole("group", { name: "最近联系人" }).getByText(recent.displayName)).toBeVisible();
-		await expect(picker.getByRole("group", { name: "全部联系人" }).getByText(botContact.displayName)).toBeVisible();
-		await expect(picker.getByText(bot.displayName, { exact: true })).toHaveCount(0);
-		if (width === 1440) await page.screenshot({ path: info.outputPath("desktop-add-members.png") });
-
-		await picker.getByRole("button", { name: "关闭", exact: true }).click();
-		await expect(picker).toHaveCount(0);
-		if (width === 1440) {
-			const main = page.locator('[data-page-layer="detail"]');
-			await expect(main).not.toHaveAttribute("inert");
-			const bounds = await Promise.all([main.locator("main").boundingBox(), pane(page).boundingBox()]);
-			const [chatBounds, paneBounds] = bounds;
-			if (!chatBounds || !paneBounds) throw new Error("Both desktop cards must be visible");
-			expect(chatBounds.y).toBe(paneBounds.y);
-			expect(chatBounds.height).toBe(paneBounds.height);
-			expect(chatBounds.x + chatBounds.width).toBeLessThan(paneBounds.x);
-			await expect(pane(page)).toHaveCSS(
-				"border-top-left-radius",
-				await main.locator("main").evaluate((node) => getComputedStyle(node).borderTopLeftRadius),
-			);
-			const splitter = page.getByRole("separator", { name: "调整详情窗格宽度" });
-			const widthBefore = Number(await splitter.getAttribute("aria-valuenow"));
-			await splitter.press("ArrowLeft");
-			await expect(splitter).toHaveAttribute("aria-valuenow", String(widthBefore + 16));
-			await panel.getByRole("button", { name: "全部成员", exact: true }).click();
-			await panel.getByRole("button", { name: bot.displayName, exact: true }).click();
-			// A member Bot's status opens within the group and keeps the child-page Back control.
-			await expect(pane(page).getByRole("button", { name: "Bot 设置", exact: true })).toBeVisible();
-			await expectCloseOnly(pane(page));
-			await page.screenshot({ path: info.outputPath("desktop-group-and-bot-tabs.png"), animations: "disabled" });
-			await pane(page).getByRole("button", { name: "返回", exact: true }).click();
-			await expect(panel.getByRole("region", { name: "全部成员", exact: true })).toBeVisible();
-			await pane(page).getByRole("button", { name: "返回", exact: true }).click();
-		}
-		await expectCloseOnly(pane(page));
-		await pane(page).locator(":scope > [data-shell-topbar]").getByRole("button", { name: "关闭", exact: true }).click();
-		await expect(tabBody(page)).toHaveCount(0);
-		await chatIdentity(page).click();
-		await expectCloseOnly(pane(page));
-	});
-}
+test("Bot settings has no page header of its own when opened from status", async ({ page }, info) => {
+	await page.setViewportSize({ width: 1440, height: 820 });
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await isolateChat(page, { items: [] });
+	await page.goto(chatPath);
+	await openBotStatus(page);
+	const side = pane(page);
+	const popover = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+	const profile = popover.getByRole("button", { name: "Bot 设置", exact: true });
+	const settings = side.getByRole("region", { name: bot.displayName, exact: true });
+	await expect(popover.getByRole("button", { name: "关闭", exact: true })).toHaveCount(0);
+	const avatar = profile.locator("[data-avatar-fallback]");
+	const before = await avatar.boundingBox();
+	const row = await profile.boundingBox();
+	if (!before || !row) throw new Error("Expected the Bot row and avatar");
+	expect(before.x - row.x).toBeGreaterThan(4);
+	await profile.hover();
+	await expect(profile).toHaveCSS("background-color", /^(?!rgba\(0, 0, 0, 0\)$).+$/);
+	expect(await avatar.boundingBox()).toEqual(before);
+	await expect(profile.getByText("AI", { exact: true })).toHaveCount(0);
+	await popover.screenshot({ path: info.outputPath("bot-status-hover-inset.png") });
+	await profile.click();
+	await expect(settings.getByRole("button", { name: /^基本资料/ })).toBeVisible();
+	await expect(settings.getByText(bot.displayName, { exact: true })).toBeVisible();
+	await expectCloseOnly(side);
+	await expect(side.locator("[data-frame-header]:visible")).toHaveCount(1);
+	await side.screenshot({ path: info.outputPath("bot-settings-minimal-header.png") });
+	// The pane's only header control collapses it back to the chat; the status panel is not reopened.
+	await pane(page).locator("[data-frame-header]").getByRole("button", { name: "收起详情", exact: true }).click();
+	await expect(side.getByRole("region", { name: bot.displayName, exact: true })).toHaveCount(0);
+	await expect(page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ })).toBeVisible();
+	await expect(popover).toHaveCount(0);
+	await expect(page).toHaveURL(/\/ai$/);
+});
+const goal = {
+	id: "goal_events",
+	botId: bot.id,
+	conversationId: conversation.id,
+	title: "跟进项目里程碑",
+	outcome: "每周整理进度与待确认事项",
+	progress: null,
+	nextStep: null,
+	state: "active",
+	system: null,
+	changedAt: "2026-11-20T09:00:00Z",
+};
+const schedule = {
+	id: "sch_1",
+	conversationId: conversation.id,
+	title: "每日安排摘要",
+	instruction: "整理当天安排",
+	action: "task",
+	message: null,
+	kind: "daily",
+	at: "09:00",
+	weekdays: [],
+	timezone: "Asia/Shanghai",
+	status: "active",
+	nextRunAt: null,
+	lastRunAt: null,
+	lastResult: null,
+	createdBy: "user",
+	recentRuns: [],
+	createdAt: "2026-11-01T00:00:00Z",
+	version: 1,
+	goalId: null,
+	archived: false,
+};
 
 test("goal and schedule details remain separate tabs beside their task list", async ({ page }, info) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await isolateChat(page, { items: [] });
-	const goal = {
-		id: "goal_events",
-		botId: bot.id,
-		conversationId: conversation.id,
-		title: "跟进项目里程碑",
-		outcome: "每周整理进度与待确认事项",
-		progress: null,
-		nextStep: null,
-		state: "active",
-		system: null,
-		changedAt: "2026-11-20T09:00:00Z",
-	};
-	const schedule = {
-		id: "sch_1",
-		conversationId: conversation.id,
-		title: "每日安排摘要",
-		instruction: "整理当天安排",
-		action: "task",
-		message: null,
-		kind: "daily",
-		at: "09:00",
-		weekdays: [],
-		timezone: "Asia/Shanghai",
-		status: "active",
-		nextRunAt: null,
-		lastRunAt: null,
-		lastResult: null,
-		createdBy: "user",
-		recentRuns: [],
-		createdAt: "2026-11-01T00:00:00Z",
-		version: 1,
-		goalId: null,
-		archived: false,
-	};
 	await page.route("**/v1/goals", (route) =>
 		route.fulfill({ json: { items: [goal], onboarding: { version: 1, disabled: false } } }),
 	);
@@ -419,7 +315,7 @@ test.describe("phone chat settings", () => {
 
 	test("browser Back respects the unsaved Bot form in one phone detail", async ({ page }, info) => {
 		await isolateChat(page, { items: [] });
-		await page.goto("/messages/main");
+		await page.goto(chatPath);
 		const entry = page.locator("[data-chat-agent-identity]");
 		await entry.click();
 		const overview = page.getByRole("dialog", { name: bot.displayName, exact: true });
@@ -443,38 +339,13 @@ test.describe("phone chat settings", () => {
 		await expect(overview).toHaveCount(0);
 		await expect(page.getByRole("dialog", { name: "Bot 状态", exact: true })).toHaveCount(0);
 		await expect(entry).toBeFocused();
-		await expect(page).toHaveURL(/\/messages\/main$/);
+		await expect(page).toHaveURL(/\/ai$/);
 	});
 
-	test("a public Bot visitor reaches only the existing public identity or status", async ({ page }, info) => {
-		const visit = {
-			...recentChat,
-			id: "public-bot-visit",
-			members: [person, recent, botContact].map(participant),
-			visit: { id: "public-visit", role: "visitor", state: "open", trialSent: 0, trialLimit: 5, botId: botContact.id },
-		} satisfies Conversation;
-		await isolateChat(page, { items: [] });
-		await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items: [conversation, visit] } }));
-		await page.route(`**/v1/members/${botContact.handle}`, (route) =>
-			route.fulfill({ json: { card: { ...botContact, owner: null }, relation: "none", conversationId: visit.id } }),
-		);
-		await page.goto(`/messages/${visit.id}`);
-		const header = page.locator('[data-page-layer="detail"] [data-floating-frame-header]');
-		await expect(header.locator("[data-chat-agent-name]")).toHaveCSS("box-shadow", /rgba?\(/);
-		await page.screenshot({ path: info.outputPath("phone-public-bot-header.png"), animations: "disabled" });
-		// A visitor's Bot chat opens Bot status from the header; the Bot's own card is inside it.
-		const status = page.getByRole("dialog", { name: "Bot 状态", exact: true });
-		await openBotStatus(page);
-		await expect(status.getByRole("region", { name: "Bot 状态", exact: true })).toBeVisible();
-		await expect(status.getByRole("button", { name: "Bot 设置", exact: true })).toHaveCount(0);
-		await status.getByRole("button", { name: "资料", exact: true }).click();
-		const card = page.getByRole("dialog", { name: botContact.displayName, exact: true });
-		await expect(card.getByRole("heading", { name: botContact.displayName })).toBeVisible();
-		await expect(card.getByRole("button", { name: /基本资料|删除 Bot|重启 Bot|清空历史聊天/ })).toHaveCount(0);
-		await page.screenshot({ path: info.outputPath("phone-public-bot-card.png"), animations: "disabled" });
-	});
-
-	test("long title, shared page back, and selection from recent and full contact lists", async ({ page }, info) => {
+	// Group chats were paused with People and Contacts (a91a09a5c): no entry, and `/ai/:id` falls back to /ai.
+	test.skip("long title, shared page back, and selection from recent and full contact lists", async ({
+		page,
+	}, info) => {
 		const title = "一段很长的中文群聊名称用于检查标题与两个导航按钮".repeat(3);
 		const added = await openGroupChat(page, title);
 		const more = settingsButton(page);

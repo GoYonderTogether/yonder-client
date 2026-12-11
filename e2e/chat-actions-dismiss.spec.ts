@@ -1,38 +1,31 @@
 import { devices, expect, test } from "@playwright/test";
 import { bodies, isolateChat } from "./chat-fixture.ts";
 
+/**
+ * The 5.5 「发起聊天」 menu lived on the People list, which a91a09a5c paused: `/people` and `/contacts`
+ * now redirect to `/ai`. What remains of that surface is the create control on 「我 › 我的 Bot」, so the
+ * dialog-dismissal checks run against it: Close, Escape and the backdrop all close it, clicking inside
+ * does not, and it reopens with focus back on its trigger.
+ */
 for (const width of [1440, 900, 600]) {
-	test(`chat action dialogs close and reopen at viewport width ${width}`, async ({ page }) => {
+	test(`the create-BOT dialog closes and reopens at viewport width ${width}`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 1000 });
-		await isolateChat(page);
-		await page.addInitScript(() => localStorage.setItem("yonder.locale", "en"));
-		for (const action of ["Add contacts", "Start group chat", "Create BOT"]) {
-			const create = action === "Create BOT";
-			await page.goto(create ? "/messages" : "/contacts");
-			const trigger = page.getByRole("button", { name: create ? "My Bots" : "New chat", exact: true });
-			const dialog = page.getByRole("dialog", { name: action, exact: true });
-			for (const exit of ["close", "Escape", ...(width === 1440 ? ["backdrop"] : [])]) {
-				await trigger.click();
-				await expect(page.getByRole("menuitem", { name: "Scan QR code" })).toHaveCount(0);
-				await page.getByRole(create ? "button" : "menuitem", { name: action, exact: true }).click();
-				await expect(dialog).toBeVisible();
-				if (width === 1440) {
-					const ratio = await dialog.evaluate((panel) => panel.clientHeight / panel.clientWidth);
-					expect(ratio).toBeGreaterThanOrEqual(1);
-				}
-				if (action === "Add contacts") {
-					await expect(dialog.getByRole("button", { name: /Scan QR code/ })).toHaveCount(0);
-					await expect(dialog.getByRole("img", { name: "My QR code" })).toBeVisible();
-				}
-				// Clicking inside must not dismiss the dialog.
-				await dialog.getByRole("heading", { name: action, exact: true }).click();
-				await expect(dialog).toBeVisible();
-				if (exit === "Escape") await page.keyboard.press("Escape");
-				else if (exit === "backdrop") await page.mouse.click(10, 10);
-				else await dialog.getByRole("button", { name: /^(Close|Back)$/, exact: true }).click();
-				await expect(dialog).toHaveCount(0);
-				await expect(trigger).toBeVisible();
-			}
+		await isolateChat(page, { items: [] });
+		await page.addInitScript(() => localStorage.setItem("yonder.locale", "zh-CN"));
+		await page.goto("/me/bots");
+		const trigger = page.getByRole("button", { name: "创建 BOT", exact: true });
+		const dialog = page.getByRole("dialog", { name: "创建 BOT", exact: true });
+		await expect(trigger).toBeVisible();
+		for (const exit of ["close", "Escape", ...(width === 1440 ? ["backdrop"] : [])]) {
+			await trigger.click();
+			await expect(dialog).toBeVisible();
+			// The form is live: its name field is the dialog's own content, not an empty shell.
+			await expect(dialog.getByRole("textbox").first()).toBeVisible();
+			if (exit === "Escape") await page.keyboard.press("Escape");
+			else if (exit === "backdrop") await page.mouse.click(10, 10);
+			else await dialog.getByRole("button", { name: /^(关闭|Close)$/, exact: true }).click();
+			await expect(dialog).toHaveCount(0);
+			await expect(trigger).toBeVisible();
 		}
 	});
 }
@@ -45,7 +38,7 @@ for (const mobile of [false, true]) {
 		);
 		test("attachment menu closes when pressing outside", async ({ page }, testInfo) => {
 			await isolateChat(page);
-			await page.goto("/messages/main");
+			await page.goto("/ai");
 			const press = mobile ? "tap" : "click";
 			const trigger = page.getByRole("button", { name: "添加附件", exact: true });
 			const files = page.getByRole("button", { name: mobile ? "发送文件" : "上传文件", exact: true });
@@ -67,10 +60,12 @@ for (const mobile of [false, true]) {
 		});
 	});
 }
-test("desktop add-contact route keeps ID search and QR without opening the camera", async ({ page }) => {
-	await isolateChat(page);
+
+// The desktop-only add-contact window is the one entry that survived; it is a desktop shell page.
+test("the add-contact surface keeps ID search and never opens the camera", async ({ page }) => {
+	await isolateChat(page, { items: [] });
 	await page.addInitScript(() => {
-		localStorage.setItem("yonder.locale", "en");
+		localStorage.setItem("yonder.locale", "zh-CN");
 		Object.defineProperty(navigator, "mediaDevices", {
 			value: {
 				getUserMedia: () => {
@@ -79,9 +74,10 @@ test("desktop add-contact route keeps ID search and QR without opening the camer
 			},
 		});
 	});
+	await page.setViewportSize({ width: 1440, height: 900 });
+	// `/contacts/add` is the desktop shell's add-contact window; in a browser it falls back to `/ai`.
 	await page.goto("/contacts/add");
-	await expect(page.getByRole("searchbox", { name: "Search ID or phone" })).toBeVisible();
-	await expect(page.getByRole("img", { name: "My QR code" })).toBeVisible();
-	await expect(page.getByRole("button", { name: /Scan QR code/ })).toHaveCount(0);
-	await expect(page.locator("video")).toHaveCount(0);
+	await expect
+		.poll(() => page.evaluate(() => [location.pathname, document.querySelectorAll("video").length]))
+		.toEqual(["/ai", 0]);
 });

@@ -5,6 +5,9 @@ import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
 test.beforeEach(({ page }) => simulateDesktopListHost(page));
 
 test("narrow desktop Back keeps the newly revealed conversation list stationary", async ({ page }) => {
+	// The legacy messages list split was retired in 3929b7829 (AI is a dedicated Bot chat workspace,
+	// a91a09a5c redirects /messages to /ai). Covered list stillness, Back and draft across the split.
+	test.skip(true, "Message list split retired in 3929b7829: /messages redirects to /ai, no list pane");
 	await page.setViewportSize({ width: 600, height: 780 });
 	await page.emulateMedia({ reducedMotion: "no-preference" });
 	await isolateChat(page);
@@ -38,6 +41,9 @@ test("narrow desktop Back keeps the newly revealed conversation list stationary"
 });
 
 test("the wide desktop gives chat space and restores the same detail after resizing", async ({ page }) => {
+	// 3929b7829 replaced the list+chat split with one Bot chat column (Bot switcher, not a list):
+	// there is no 260px pane or list separator to measure. Covered wide layout and detail restore.
+	test.skip(true, "Message list split retired in 3929b7829: /ai is a single Bot chat column");
 	await page.setViewportSize({ width: 1320, height: 800 });
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await isolateChat(page);
@@ -69,6 +75,9 @@ for (const rightOpen of [false, true]) {
 	test(`dragging past the minimum enters single-page chat with right panel ${rightOpen ? "open" : "closed"}`, async ({
 		page,
 	}) => {
+		// 3929b7829 retired the resizable list column; no 拖动调整列表宽度 separator exists on /ai.
+		// Covered drag-to-fold, the Back control and draft survival through the split.
+		test.skip(true, "Message list split retired in 3929b7829: no list separator to drag");
 		await page.setViewportSize({ width: 1320, height: 800 });
 		await page.emulateMedia({ reducedMotion: "no-preference" });
 		await isolateChat(page);
@@ -136,6 +145,9 @@ for (const rightOpen of [false, true]) {
 }
 
 test("a wide group chat restores the message column without leaving the current chat", async ({ page }, info) => {
+	// Group chats were paused in a91a09a5c (a group renders 这个页面不存在), and 3929b7829 retired the
+	// list column this tested. Covered restoring the split beside a group chat.
+	test.skip(true, "Group chats paused in a91a09a5c and the list split retired in 3929b7829");
 	await page.setViewportSize({ width: 1388, height: 780 });
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await isolateChat(page, { group: true, ownerId: person.id });

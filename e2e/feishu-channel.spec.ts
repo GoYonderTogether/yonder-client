@@ -102,10 +102,12 @@ test("the channel owner can inspect and close an external chat without a compose
 	await expect(page.getByRole("switch")).toHaveCount(0);
 	await page.getByRole("button", { name: "飞书 飞书 QA", exact: true }).click();
 	await expect(page).toHaveURL(/\/me\/channels\/feishu\?bot=chat-bot$/);
-	await expect(page.getByRole("switch", { name: "允许群聊" })).toBeChecked();
+	// 19f7927d3 kept only the enabled switch and disconnect; admission switches live in the server.
+	await expect(page.getByRole("switch", { name: "启用此连接" })).toBeChecked();
 	await expect(page.getByRole("button", { name: /群聊.*已开放/ })).toHaveCount(0);
-	await page.getByRole("button", { name: "外部会话", exact: true }).click();
-	await expect(page).toHaveURL(/\/me\/channels\/feishu\/external\?bot=chat-bot$/);
+	// The external conversations page is still routable, though the settings row that linked it was removed.
+	await page.goto("/me/channels/external?bot=chat-bot");
+	await expect(page).toHaveURL(/\/me\/channels\/external\?bot=chat-bot$/);
 	await page.getByRole("button", { name: /群聊.*已开放/ }).click();
 	await expect(page.getByRole("region", { name: "只读会话" })).toContainText("群内文字");
 	await expect(page.getByRole("textbox")).toHaveCount(0);
@@ -113,11 +115,12 @@ test("the channel owner can inspect and close an external chat without a compose
 	await expect(page.getByRole("button", { name: /群聊.*已关闭/ })).toBeVisible();
 	await expect(page.getByText("群内文字")).toBeVisible();
 	await page.screenshot({ path: info.outputPath("feishu-read-only-closed.png") });
-	await backFrom(page, "/me/channels/feishu/external").click();
+	await backFrom(page, "/me/channels/external").click();
 	await expect(page).toHaveURL(/\/me\/channels\/feishu\?bot=chat-bot$/);
-	await expect(page.getByRole("switch", { name: "允许群聊" })).toBeChecked();
+	await expect(page.getByRole("switch", { name: "启用此连接" })).toBeChecked();
 	await backFrom(page, "/me/channels/feishu").click();
-	await expect(page).toHaveURL(/\/me\/channels$/);
+	// The directory keeps the selected Bot in the query, as the switcher test below asserts.
+	await expect(page).toHaveURL(/\/me\/channels\?bot=chat-bot$/);
 	await expect(page.locator('[data-page-layer="/me/channels"]').getByRole("switch")).toHaveCount(0);
 	await page.goto("/me/channels/external?bot=chat-bot");
 	await expect(page.getByRole("button", { name: /群聊.*已关闭/ })).toBeVisible();
@@ -277,7 +280,8 @@ for (const layout of ["desktop", "narrow", "mobile"] as const) {
 			await feishu.click();
 			await expect(page).toHaveURL(/\/me\/channels\/feishu\?bot=songguo$/);
 			await expect(page.getByRole("switch", { name: "启用此连接", exact: true })).toBeChecked();
-			await expect(page.getByRole("button", { name: "外部会话", exact: true })).toBeVisible();
+			// 19f7927d3 removed the external-conversations row; the page keeps the disconnect action.
+			await expect(page.getByRole("button", { name: "解除连接", exact: true })).toBeVisible();
 			if (layout === "mobile") await page.screenshot({ path: info.outputPath("channels-settings-mobile.png") });
 			await page.reload();
 			await backFrom(page, "/me/channels/feishu").click();

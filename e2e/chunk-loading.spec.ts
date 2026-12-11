@@ -74,7 +74,7 @@ test("features load on navigation while the chat draft survives", async ({ page 
 	await nav.getByRole("button", { name: "记忆", exact: true }).click();
 	await expect.poll(() => loaded(requested, "memory-page")).toBe(true);
 	await page.screenshot({ path: testInfo.outputPath("memory.png") });
-	await nav.getByRole("button", { name: "Yonder", exact: true }).click();
+	await nav.getByRole("button", { name: "AI", exact: true }).click();
 	await expect(draft).toHaveValue("保留这条未发送草稿");
 	expect(chat.sent).toEqual([]);
 });
@@ -125,7 +125,9 @@ test("mobile chat does not warm unrelated tabs during boot", async ({ browser, b
 		await page.goto("/messages/main");
 		await expect(page.getByRole("textbox", { name: "和 界面验收 BOT 说…" })).toBeVisible();
 		for (const chunk of ["tasks-page", "memory-page", "settings-pages"]) expect(loaded(requested, chunk)).toBe(false);
-		await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "任务" }).click();
+		// The phone has no Tasks tab: the left sidebar's 「全部任务」 row is the way in.
+		await page.getByRole("button", { name: "菜单", exact: true }).click();
+		await page.getByRole("button", { name: "全部任务", exact: true }).click();
 		await expect.poll(() => loaded(requested, "tasks-page")).toBe(true);
 		expect(loaded(requested, "memory-page")).toBe(false);
 	} finally {

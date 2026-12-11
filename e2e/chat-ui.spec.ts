@@ -3,7 +3,7 @@ import { devices, expect, type Page, type TestInfo, test } from "@playwright/tes
 import type { ItemSummary, SubtaskSummary } from "@yonder/protocol";
 import { bodies, bot, conversation, isolateChat, message } from "./chat-fixture.ts";
 
-const path = `/messages/${conversation.id}`;
+const path = "/ai";
 async function capture(page: Page, testInfo: TestInfo, name: string) {
 	const directory = testInfo.outputPath("round2");
 	await mkdir(directory, { recursive: true });
@@ -24,26 +24,58 @@ async function openChat(page: Page) {
 		.toBeCloseTo(0, 2);
 }
 async function assertNoShadows(page: Page) {
-	const shadows = await page.locator("#root *").evaluateAll((elements) =>
-		elements.flatMap((element) => {
-			const node = element as HTMLElement;
-			if (!node.getClientRects().length || node.closest("[inert], [aria-hidden=true]")) return [];
-			if (node.matches('[role="dialog"][data-page-layer="me"]')) return [];
-			// The floating header's avatar and name are pills with the shadow `native-mobile.css` gives
-			// them; they sit inside an identity wrapper, so match them where that CSS does.
-			if (
-				node.matches(
-					"[data-floating-frame-header] :is([data-chat-agent-avatar], [data-chat-agent-name]), button[data-chat-jump-latest]",
+	// Both glass controls resolve their shadow from the same material, so compare against it rather
+	// than a fixed string: the desktop Bot switcher (`glass-control`) and the composer box.
+	const glassControl = await page.evaluate(() => {
+		const probe = document.createElement("div");
+		probe.className = "glass-control";
+		document.body.appendChild(probe);
+		const value = getComputedStyle(probe).boxShadow;
+		probe.remove();
+		return value;
+	});
+	const cardShadow = await page.evaluate(() => {
+		const probe = document.createElement("div");
+		probe.style.boxShadow = "var(--shadow-xs)";
+		document.body.appendChild(probe);
+		const value = getComputedStyle(probe).boxShadow;
+		probe.remove();
+		return value;
+	});
+	const shadows = await page.locator("#root *").evaluateAll(
+		(elements, allowed) =>
+			elements.flatMap((element) => {
+				const node = element as HTMLElement;
+				if (!node.getClientRects().length || node.closest("[inert], [aria-hidden=true]")) return [];
+				if (node.matches('[role="dialog"][data-page-layer="me"]')) return [];
+				// The floating header's avatar and name are pills with the shadow `native-mobile.css` gives
+				// them; they sit inside an identity wrapper, so match them where that CSS does.
+				if (
+					node.matches(
+						"[data-floating-frame-header] :is([data-chat-agent-avatar], [data-chat-agent-name]), button[data-chat-jump-latest]",
+					)
 				)
-			)
-				return [];
-			const shadow = getComputedStyle(node).boxShadow;
-			// The glass dock has one inset hairline and casts no drop shadow.
-			const opacity = document.documentElement.dataset.theme === "dark" ? 0.1 : 0.6;
-			const hairline = `rgba(255, 255, 255, ${opacity}) 0px 0.5px 0px 0px inset`;
-			if (node.matches(".material-bar") && shadow === hairline) return [];
-			return shadow === "none" ? [] : [{ tag: node.tagName, className: node.className, shadow }];
-		}),
+					return [];
+				const shadow = getComputedStyle(node).boxShadow;
+				// The glass dock has one inset hairline and casts no drop shadow.
+				const opacity = document.documentElement.dataset.theme === "dark" ? 0.1 : 0.6;
+				const hairline = `rgba(255, 255, 255, ${opacity}) 0px 0.5px 0px 0px inset`;
+				if (node.matches(".material-bar") && shadow === hairline) return [];
+				// The desktop Bot switcher, the composer, and the floating header's own controls are
+				// the chat's glass surfaces: same sheen, rim and drop pair as `glass-control`.
+				if (
+					node.matches(
+						"button[data-bot-switcher], .composer-box, [data-floating-frame-leading] > button, [data-floating-frame-trailing] > button",
+					) &&
+					shadow === allowed.glassControl
+				)
+					return [];
+				// The product card around the chat (`frames.tsx`) is one surface: its own hairline drop.
+				// Tailwind compiles that to ring/inset layers around the token's drop shadow.
+				if (node.matches("main") && shadow.includes(allowed.cardShadow)) return [];
+				return shadow === "none" ? [] : [{ tag: node.tagName, className: node.className, shadow }];
+			}),
+		{ glassControl, cardShadow },
 	);
 	expect(shadows).toEqual([]);
 }
@@ -195,7 +227,7 @@ test("the desktop rail centers the account avatar on the same axis as its tabs",
 		await expect(avatar).toBeVisible();
 		const account = await avatar.boundingBox();
 		if (!account) throw new Error("Expected the desktop avatar button");
-		for (const label of ["Yonder", "联系人", "任务", "记忆"]) {
+		for (const label of ["AI", "记忆", "灵感", "任务"]) {
 			const tab = await nav.getByRole("button", { name: label, exact: true }).boundingBox();
 			if (!tab) throw new Error(`Expected the desktop tab ${label}`);
 			expect(account.x + account.width / 2).toBeCloseTo(tab.x + tab.width / 2, 1);
@@ -228,7 +260,12 @@ test("desktop avatar selection, hover, keyboard focus and action icons keep thei
 		return { x: f.x + f.width / 2 - b.x - b.width / 2, y: f.y + f.height / 2 - b.y - b.height / 2 };
 	});
 	expect(centering).toEqual({ x: 0, y: 0 });
-	await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
+	// 「我 › 我的 Bot」 is where the create control lives now that the chat action menu is paused.
+	await page.getByRole("button", { name: "我", exact: true }).click();
+	await page
+		.getByRole("dialog", { name: "我", exact: true })
+		.getByRole("button", { name: "我的 Bot", exact: true })
+		.click();
 	const icon = await page.getByRole("button", { name: "创建 BOT", exact: true }).evaluate((button) => {
 		const svg = button.querySelector("svg");
 		if (!svg) throw new Error("Expected the existing chat action icon");
@@ -249,7 +286,8 @@ test("desktop avatar selection, hover, keyboard focus and action icons keep thei
 	await page.keyboard.press("Escape");
 	await avatar.focus();
 	await page.keyboard.press("Space");
-	await expect(page).toHaveURL(/\/me\/profile$/);
+	// The account window remembers its last section (here 「我的 Bot」) as its entry.
+	await expect(page).toHaveURL(/\/me\/bots$/);
 	await expect(avatar).toHaveCount(0);
 	await expect(page.getByRole("dialog", { name: "我", exact: true })).not.toHaveCSS("box-shadow", "none");
 	await capture(page, testInfo, "desktop-me-from-keyboard");
@@ -260,6 +298,10 @@ test("desktop avatar selection, hover, keyboard focus and action icons keep thei
 	await expect(avatar).not.toBeFocused();
 	await avatar.hover();
 	await capture(page, testInfo, "desktop-me-hover");
+	// The account window remembers its last section per account; reset it so a later test opens profile.
+	await page.evaluate(() => {
+		for (const key of Object.keys(localStorage)) if (key.startsWith("me-section.")) localStorage.removeItem(key);
+	});
 });
 
 test("actual conversation shows each realtime reply chunk immediately and receives proactive messages", async ({
@@ -300,7 +342,8 @@ test("actual conversation shows each realtime reply chunk immediately and receiv
 	await capture(page, testInfo, "desktop-reply-and-proactive-message");
 });
 
-test("actual group conversation preserves the sender beside their message run", async ({ page }) => {
+// Group chats were paused with People and Contacts (a91a09a5c); their route falls back to /ai.
+test.skip("actual group conversation preserves the sender beside their message run", async ({ page }) => {
 	await isolateChat(page, { group: true });
 	await openChat(page);
 	const incoming = page.locator(`[data-message-run="${bot.id}"]`);
