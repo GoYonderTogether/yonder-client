@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.3.26121108] - 2026-12-11
+
+### Added
+
+- protocol：carry an Anthropic reasoning level on the device wire
+- desktop：local Bot MCP guide, tasks, notes, and the local model file
+- protocol：notes, dispatched subtasks and device sync contracts
+
 ## [0.3.26121107] - 2026-12-11
 
 ## [0.3.26121106] - 2026-12-11
