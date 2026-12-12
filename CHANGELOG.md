@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26121205] - 2026-12-12
+
+### Added
+
+- web：refine landing downloads and media previews
+
 ## [0.3.26121204] - 2026-12-12
 
 ### Fixed
