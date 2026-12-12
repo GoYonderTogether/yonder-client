@@ -22,7 +22,16 @@ export interface Provider {
 	 * type-checks against the same shared package.
 	 */
 	protocol: ProviderProtocol | "openai" | "anthropic";
+	/**
+	 * The models this provider may be asked for: the owner's own list minus anything turned off.
+	 * A disabled model is not here, so no picker, tool or run can choose it.
+	 */
 	models: string[];
+	/**
+	 * The models this provider knows but the owner turned off, with what they declare, so the
+	 * settings page can offer them back. Absent when nothing is off.
+	 */
+	disabledModels?: string[];
 	/** A stable, selectable choice for each model id exposed by the provider. */
 	modelChoices?: Record<string, string>;
 	/** The model this provider answers with; null when it has none. */
@@ -161,6 +170,25 @@ export interface DiscoverModelsRequest {
 	protocol: Provider["protocol"];
 	providerId?: string;
 	apiKey?: string;
+}
+
+/**
+ * `PUT /v1/providers/:id/models/:model/enabled`: the owner's switch for one model. A model turned
+ * off leaves `Provider.models`, every picker, the Bot's `models` tool and any run that would choose
+ * it; turning it back on makes it selectable again. A device sync or a discovery pass never
+ * overrides this.
+ */
+export interface SetModelEnabledRequest {
+	enabled: boolean;
+}
+
+export interface SetModelEnabledResponse {
+	ok: true;
+	providerId: string;
+	model: string;
+	enabled: boolean;
+	/** The provider as it now stands, so the page can redraw without a second read. */
+	provider: Provider;
 }
 
 // --- Scene models (reviews/20261129-scene-models DESIGN §二; docs/design/27-场景模型.md) ---------------
