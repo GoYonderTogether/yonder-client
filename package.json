@@ -52,7 +52,7 @@
 		"typescript": "7.0.2",
 		"vitest": "5.1.0"
 	},
-	"version": "0.3.26121201",
+	"version": "0.3.26121202",
 	"license": "GPL-3.0-only",
 	"repository": {
 		"type": "git",

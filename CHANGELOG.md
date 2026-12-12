@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+## [0.3.26121202] - 2026-12-12
+
+### Changed
+
+- Wave 0-2 guardrails, dead-code removal, and deep-module consolidation
+
+### Added
+
+- models：a model the owner turns off leaves every picker and tool
+- protocol：export the model switch's request and response
+- protocol：a model the owner turns off leaves the provider's list
+- tasks：the task page becomes 任务 | 关注, and a row says what happened
+- protocol：the watch tab's read
+
+### Fixed
+
+- watches：name a connector the way the owner named its grant
+- ios：retry APNs registration after reconnecting
+- ios：keep the installation identity outside webview storage
+- mcp：say which list argument a refusal is about
+
 ## [0.3.26121201] - 2026-12-12
 
 ### Fixed
