@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.3.26121203] - 2026-12-12
+
+### Added
+
+- models：a provider on your Mac can also answer from the cloud
+- protocol：a provider names the channels its calls may leave through
+
 ## [0.3.26121202] - 2026-12-12
 
 ### Changed
