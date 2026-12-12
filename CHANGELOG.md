@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.3.26121201] - 2026-12-12
+
+### Fixed
+
+- mcp：pause and update say when they take effect
+- mcp：a refused call names its real reason
+
 ## [0.3.26121110] - 2026-12-11
 
 ### Fixed
