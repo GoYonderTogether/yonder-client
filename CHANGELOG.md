@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.3.26121204] - 2026-12-12
+
+### Fixed
+
+- landing：commit the phrase module landing-spaces already imports
+
+### Added
+
+- models：the ChatGPT subscription's Codex backend, with its own quota read
+
 ## [0.3.26121203] - 2026-12-12
 
 ### Added
