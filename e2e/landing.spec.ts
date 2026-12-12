@@ -31,7 +31,7 @@ test("the same marketing intro is rendered in Chinese and only at the browser ho
 	await page.route("**/v1/auth/refresh", (route) => route.fulfill({ status: 401, json: {} }));
 	await page.goto("/");
 	const hero = page.locator(".lp-hero");
-	await expect(hero.locator("h1 .yonder-logo-master")).toBeVisible();
+	await expect(hero.locator('h1 img[src="/favicon.svg"]')).toBeVisible();
 	await expect(hero.getByRole("heading", { name: "Yonder 记住你走过的每一天" })).toBeVisible();
 	await expect(hero.getByRole("link", { name: "登录网页端", exact: true })).toHaveAttribute("href", "/sign-in");
 	await page.route("**/assets/*.js", (route) => route.abort());
@@ -316,10 +316,10 @@ test("a restored web session can visit and reload the landing page, then open it
 		refreshes++;
 		await route.fallback();
 	});
-	await page.goto("/#why");
+	await page.goto("/#story");
 	const appLinks = page.getByRole("link", { name: "打开应用", exact: true });
 	await expect(appLinks).toHaveCount(4);
-	await expect(page).toHaveURL(/\/#why$/);
+	await expect(page).toHaveURL(/\/#story$/);
 	await expect(page.getByRole("link", { name: "登录", exact: true })).toHaveCount(0);
 	await expect(page.locator(".lp-nav").getByRole("link", { name: "下载", exact: true })).toHaveAttribute(
 		"href",
@@ -333,7 +333,7 @@ test("a restored web session can visit and reload the landing page, then open it
 	await expect(page).toHaveURL(/\/ai$/);
 	await page.goBack();
 	await expect(appLinks).toHaveCount(4);
-	await expect(page).toHaveURL(/\/#why$/);
+	await expect(page).toHaveURL(/\/#story$/);
 	await page.goto("/messages/main?from=test#item");
 	await expect(page).toHaveURL(/\/ai\?from=test#item$/);
 });

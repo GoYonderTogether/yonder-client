@@ -1,0 +1,284 @@
+:where(.landing) .hero {
+	overflow: visible;
+}
+:where(.landing) .coast {
+	--gull: rgba(58, 64, 65, 0.68);
+	--reflection: #fff7d0;
+	overflow: hidden;
+	background-color: #f4eada;
+}
+:where(.landing) .coast > * {
+	pointer-events: none;
+	position: absolute;
+	inset: 0;
+}
+:where(.landing) .noon {
+	opacity: var(--noon);
+	background: linear-gradient(172deg, #93c6edf0, #fffde960 38%, transparent 53%, #129eaf40 79%, transparent);
+	mix-blend-mode: multiply;
+}
+:where(.landing) .eve {
+	opacity: calc(0.91 * var(--eve));
+	background: linear-gradient(171deg, #a295bb, #f5c1b6 31%, #ffb46e 48%, #ffc586 56%, #995863 72%, #414068 90%);
+	mix-blend-mode: multiply;
+}
+:where(.landing) .vapor {
+	width: 148%;
+	height: 48%;
+	opacity: 0.62;
+	mix-blend-mode: screen;
+}
+:where(.landing) .sun {
+	width: clamp(43px, 4.45vw, 87px);
+	aspect-ratio: 1;
+	border-radius: 100%;
+	left: var(--sun-x);
+	top: var(--sun-y);
+	transform: translate(-50%, -50%);
+	background: linear-gradient(#fffef5, #fffad1);
+	opacity: calc(0.86 - var(--noon) * 0.43);
+	box-shadow:
+		0 0 24px 7px #fffacccd,
+		0 0 76px 27px #ffeca080,
+		0 0 160px 52px #ffe8b467;
+}
+:where(.landing) .air {
+	width: 100%;
+	height: 65%;
+}
+:where(.landing) .intro {
+	position: relative;
+}
+:where(.landing) .daylight {
+	position: absolute;
+	left: 50%;
+	top: calc(100% + 16px);
+	transform: translateX(-50%);
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	color: #32322c;
+	height: 38px;
+	padding-right: 15px;
+	background: #fffcf773;
+	box-shadow:
+		inset 0 0 0 1px #fff9,
+		0 3px 12px #54310a0b;
+	border-radius: 30px;
+	backdrop-filter: blur(15px);
+}
+:where(.landing) .daylight time {
+	font-size: 12px;
+	letter-spacing: 0.015em;
+	font-weight: 500;
+	min-width: 36px;
+	font-variant-numeric: tabular-nums;
+}
+:where(.landing) .daylight button {
+	height: 38px;
+	width: 32px;
+	display: grid;
+	place-items: center;
+	padding-left: 6px;
+	border-radius: 50%;
+}
+/* The whole waveform shares one color strip. Each bar shows its own slice. */
+:where(.landing) .scrub {
+	--step: 4px;
+	position: relative;
+	width: calc(44 * var(--step));
+	height: 38px;
+	margin-left: 6px;
+}
+:where(.landing) .wave {
+	height: 100%;
+	display: flex;
+	align-items: center;
+	pointer-events: none;
+}
+:where(.landing) .wave i {
+	width: var(--step);
+	clip-path: inset(0 1px round 2px);
+	background-image:
+		linear-gradient(90deg, transparent var(--dial), #bcb5aaab var(--dial)),
+		linear-gradient(90deg, #246a93, #168086 32%, #d28138 67%, #ba553f);
+	background-size: 4400% 100%;
+	background-repeat: no-repeat;
+	background-position: calc(var(--i) * 100% / 43) center;
+}
+:where(.landing) .scrub input {
+	opacity: 0;
+	position: absolute;
+	left: -7px;
+	top: 0;
+	width: calc(100% + 14px);
+	height: 100%;
+	cursor: ew-resize;
+	touch-action: pan-y;
+	margin: 0;
+}
+:where(.landing) .scrub:after {
+	content: "";
+	position: absolute;
+	pointer-events: none;
+	left: var(--dial, 0%);
+	top: 8px;
+	width: 3px;
+	height: 22px;
+	transform: translateX(-50%);
+	border-radius: 4px;
+	background: linear-gradient(90deg, #246a93, #168086 32%, #d28138 67%, #ba553f) var(--dial) 50% / 6000% 100%;
+	box-shadow: 0 0 0 1.5px #f8f4ea;
+	transition:
+		height 0.25s,
+		top 0.25s;
+}
+:where(.landing) .scrub:has(:focus-visible) {
+	outline: 1px solid #934526;
+	outline-offset: 3px;
+	border-radius: 5px;
+}
+:where(.landing) .scrub:hover:after,
+:where(.landing) .scrub:active:after {
+	height: 26px;
+	top: 6px;
+}
+:where(.landing) .intro {
+	padding-top: clamp(141px, 10.8vw, 204px);
+}
+:where(.landing) .intro p {
+	margin: 16px 0 22px;
+}
+:where(.landing) .devices {
+	margin-top: 91px;
+	scroll-margin-top: 53px;
+}
+@media (max-width: 779px) {
+	:where(.landing) .intro {
+		padding-top: 106px;
+	}
+	:where(.landing) .daylight {
+		top: calc(100% + 19px);
+	}
+	:where(.landing) .devices {
+		margin-top: 88px;
+		scroll-margin-top: 33px;
+	}
+	:where(.landing) .sun {
+		width: 30px;
+	}
+	:where(.landing) .vapor {
+		height: 32%;
+	}
+	:where(.landing) .scrub {
+		--step: 3.5px;
+	}
+	:where(.landing) .daylight {
+		background: #fffdf8ab;
+	}
+}
+@media (prefers-reduced-motion: no-preference) {
+	:where(.landing) .pill svg,
+	:where(.landing) .steps svg,
+	:where(.landing) .next svg {
+		transition: transform 0.32s;
+	}
+	:where(.landing) .pill:hover svg,
+	:where(.landing) .next:hover svg {
+		transform: translateX(3px);
+	}
+	:where(.landing) .intro .pill:hover svg {
+		transform: translateY(2px);
+	}
+	:where(.landing) .intro .web-login:hover svg {
+		transform: translate(2px, -2px);
+	}
+	:where(.landing) .snapshot,
+	:where(.landing) .note {
+		transition:
+			transform 0.55s cubic-bezier(0.2, 0.7, 0.2, 1),
+			box-shadow 0.48s;
+	}
+	:where(.landing) .snapshot:hover {
+		transform: rotate(-5deg) translate(-3px, -7px);
+	}
+	:where(.landing) .snapshot.second:hover {
+		transform: rotate(6deg) translate(2px, -5px);
+	}
+	:where(.landing) .note:hover {
+		transform: translateY(-4px);
+		box-shadow: 0 10px 28px #4738191f;
+	}
+	:where(.landing) .desktop,
+	:where(.landing) .phone {
+		animation: landing-unfold 0.88s cubic-bezier(0.19, 0.75, 0.12, 1) backwards;
+	}
+	:where(.landing) .phone {
+		animation-delay: 0.12s;
+	}
+	:where(.landing) .bar nav a {
+		position: relative;
+	}
+	:where(.landing) .bar nav a:after {
+		content: "";
+		position: absolute;
+		bottom: 1px;
+		height: 1px;
+		left: 0;
+		right: 0;
+		background: currentColor;
+		transform: scaleX(0);
+		transition: transform 0.28s;
+	}
+	:where(.landing) .bar nav a:hover:after {
+		transform: scaleX(1);
+	}
+	:where(.landing) .chat > * {
+		animation: landing-unfold 0.46s cubic-bezier(0.19, 0.75, 0.12, 1) backwards;
+	}
+	:where(.landing) .chat > :nth-child(3) {
+		animation-delay: 0.12s;
+	}
+	:where(.landing) .chat > :nth-child(n + 4) {
+		animation-delay: 0.22s;
+	}
+	:where(.landing) .chat > :nth-child(n + 5) {
+		animation-delay: 0.32s;
+	}
+	:where(.landing) .steps button:hover svg {
+		transform: rotate(90deg);
+	}
+	:where(.landing) .steps svg,
+	:where(.landing) .trust summary svg {
+		transition: transform 0.3s;
+	}
+	@keyframes landing-unfold {
+		from {
+			translate: 0 18px;
+			opacity: 0.6;
+		}
+		to {
+			translate: 0;
+			opacity: 1;
+		}
+	}
+	@supports (animation-timeline: view()) {
+		:where(.landing) .stage,
+		:where(.landing) .story h2,
+		:where(.landing) .sources h2,
+		:where(.landing) .trust h2,
+		:where(.landing) .outro h2 {
+			animation: landing-unfold linear both;
+			animation-timeline: view();
+			animation-range: entry 0% entry 50%;
+		}
+	}
+}
+
+:where(.landing) .screen[data-seek="dusk"] .tl-day {
+	padding-bottom: 144px;
+}
+:where(.landing) .scrub:has(:focus-visible) {
+	outline-offset: 0;
+	outline-width: 1px;
+}

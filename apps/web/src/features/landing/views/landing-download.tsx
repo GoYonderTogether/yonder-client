@@ -1,5 +1,5 @@
 import { Menu } from "@yonder/ui-components";
-import { ChevronDown, Download } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Download } from "lucide-react";
 import { type MouseEventHandler, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { copyText } from "../../../lib/clipboard.ts";
@@ -50,7 +50,7 @@ export function DownloadControls({
 				{!inApp ? (
 					<div className="lp-download-split">
 						<a
-							className={`lp-action ${appPath ? "lp-action-secondary" : "lp-action-primary"} lp-download-main`}
+							className={`pill lp-action ${appPath ? "lp-action-secondary" : "lp-action-primary"} lp-download-main`}
 							href={href}
 							title={
 								recommended
@@ -82,7 +82,7 @@ export function DownloadControls({
 				) : (
 					<button
 						type="button"
-						className={`lp-action ${appPath ? "lp-action-secondary" : "lp-action-primary"}`}
+						className={`pill lp-action ${appPath ? "lp-action-secondary" : "lp-action-primary"}`}
 						onClick={() =>
 							void copyText(shareUrl, { fallback: true }).then((ok) => setCopyStatus(ok ? "copied" : "failed"))
 						}
@@ -92,10 +92,11 @@ export function DownloadControls({
 				)}
 				{/* A guest's one primary action is getting in (download, or copy-link inside WeChat); a signed-in visitor's is opening the app. */}
 				<a
-					className={`lp-action ${appPath ? "lp-action-primary" : "lp-action-secondary"}`}
+					className={`pill web-login lp-action ${appPath ? "lp-action-primary" : "lp-action-secondary"}`}
 					href={appPath ?? "/sign-in"}
 				>
 					{t(appPath ? "landingPage.openApp" : "landingPage.hero.signIn")}
+					<ArrowUpRight size={17} aria-hidden />
 				</a>
 			</div>
 			{inApp ? (

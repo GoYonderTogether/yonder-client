@@ -1,20 +1,17 @@
-import { IconButton, Logo, Menu } from "@yonder/ui-components";
+import { Menu } from "@yonder/ui-components";
 import type { Locale } from "@yonder/ui-i18n";
-import { ICON_SIZE } from "@yonder/ui-tokens";
-import { Globe } from "lucide-react";
-import { type MouseEvent, useState } from "react";
+import { ArrowRight, Download, Globe, LockKeyhole, Menu as MenuIcon, Plus, X } from "lucide-react";
+import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { PhotoViewer } from "../../../preview/photo-viewer.tsx";
 import { resolveDownload } from "../downloads.ts";
-import { type DownloadListProps, downloadLink } from "./download-view.tsx";
-import { ClosingSection } from "./landing-closing.tsx";
-import { HeroSection } from "./landing-hero.tsx";
-import { SpacesSection } from "./landing-spaces.tsx";
-import { TrustSection } from "./landing-trust.tsx";
-import { WhySection } from "./landing-why.tsx";
+import { DownloadList, type DownloadListProps, downloadLink } from "./download-view.tsx";
+import { Daylight } from "./landing-daylight.tsx";
+import { DownloadControls } from "./landing-download.tsx";
+import { landingPhotos } from "./landing-photos.ts";
+import { Modal, Scene, Story } from "./landing-scene.tsx";
+import { type Copy, type Demo, type Detail, Original, Sources, sources } from "./landing-sources.tsx";
 import "./landing.css";
-
-const SECTIONS = ["why", "spaces", "trust"] as const;
-
 export function LandingView({
 	version,
 	iosUrl,
@@ -25,156 +22,340 @@ export function LandingView({
 	appPath: string | null;
 	setLocale: (locale: Locale) => void;
 }) {
-	const { t } = useTranslation();
-	const language = t("common.language");
-	const download = resolveDownload(version, iosUrl);
+	const { t: translate, i18n } = useTranslation();
+	const en = i18n.language === "en";
+	const language = translate("common.language");
 	const platforms = options.connectDevice ? (options.connectorPlatforms ?? []) : [];
-	if (platforms.length && download.recommended && !platforms.includes(download.recommended.platform)) {
-		download.recommended = null;
-		download.href = "#get";
-	}
+	const download = resolveDownload(version, iosUrl, platforms);
+	const downloadHref = download.href;
 	const [failed, setFailed] = useState(false);
 	const { onNativeOpen, connectDevice } = options;
-	const open = onNativeOpen
+	const openNative = onNativeOpen
 		? (url: string) => {
 				setFailed(false);
 				void onNativeOpen(url).catch(() => setFailed(true));
 			}
 		: undefined;
 	function onDownload(event: MouseEvent<HTMLAnchorElement>) {
-		if (!open || !download.recommended) return;
+		toggle(false);
+		if (!openNative || !download.recommended) return;
 		event.preventDefault();
-		open(download.href);
+		openNative(download.href);
 	}
+	const [menu, toggle] = useState(false);
+	const [value, setValue] = useState<Detail>(null);
+	const [period, setPeriod] = useState(0);
+	const [paused, pause] = useState(() => matchMedia("(prefers-reduced-motion:reduce)").matches);
+	const [scrolled, setScrolled] = useState(false);
+	const phoneClock = useRef<HTMLElement>(null);
+	const origin = useRef<HTMLElement | undefined>(undefined);
+	const open: Demo["open"] = (item, event) => {
+		if (typeof item === "number") {
+			const target = event?.currentTarget;
+			origin.current = target?.querySelector("img") ?? target;
+		}
+		setValue(item === "source" ? sources(t)[0] : item);
+	};
+	const [added, add] = useState(false);
+	const [access, setAccess] = useState(false);
+	const t: Copy = (z, e) => (en ? e : z);
+	const props = {
+		open,
+		t,
+		added,
+		add,
+		access,
+		setAccess,
+		period,
+		phoneClock,
+		paused,
+		pause,
+		blocked: value !== null || menu,
+	};
+	const photos = [
+		t("海边小镇", "Coastal village"),
+		t("开心果冰淇淋", "Pistachio gelato"),
+		t("六月的渡轮", "The June ferry"),
+		t("手工番茄面", "Handmade tomato pasta"),
+	];
+	useEffect(() => {
+		const update = () => setScrolled(window.scrollY > 32);
+		const close = (e: KeyboardEvent | PointerEvent) => {
+			if (
+				("key" in e && e.key === "Escape") ||
+				(e.type === "pointerdown" && e.target instanceof Element && !e.target.closest(".bar"))
+			)
+				toggle(false);
+		};
+		update();
+		window.addEventListener("scroll", update, { passive: true });
+		document.addEventListener("keydown", close);
+		document.addEventListener("pointerdown", close);
+		return () => {
+			window.removeEventListener("scroll", update);
+			document.removeEventListener("keydown", close);
+			document.removeEventListener("pointerdown", close);
+		};
+	}, []);
+	const title = t("记住你走过的每一天", "remembers every day.");
+	useEffect(() => {
+		const lang = en ? "en" : "zh-CN";
 
+		document.documentElement.lang = lang;
+		document.title = `Yonder · ${title}`;
+	}, [en, title]);
+	useEffect(() => {
+		const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+		let y = 0,
+			raf = 0;
+		const update = () => {
+			const next = Math.min(scrollY, 1050);
+			y += (next - y) * 0.125;
+			document.documentElement.style.setProperty("--shift", `${y * 0.12}px`);
+			raf = Math.abs(next - y) > 0.5 ? requestAnimationFrame(update) : 0;
+		};
+		const onScroll = () => {
+			if (reduced.matches) {
+				cancelAnimationFrame(raf);
+				raf = 0;
+				y = 0;
+				document.documentElement.style.removeProperty("--shift");
+			} else if (!raf) update();
+		};
+		onScroll();
+		reduced.addEventListener("change", onScroll);
+		window.addEventListener("scroll", onScroll, { passive: true });
+		return () => {
+			window.removeEventListener("scroll", onScroll);
+			reduced.removeEventListener("change", onScroll);
+			cancelAnimationFrame(raf);
+			document.documentElement.style.removeProperty("--shift");
+		};
+	}, []);
+	const downloadLabel = translate("landingPage.footer.download");
+	const closeMenu = () => toggle(false);
+	const links = (
+		<>
+			<a onClickCapture={closeMenu} href="#demo">
+				{t("时间线", "Timeline")}
+			</a>
+			<a onClickCapture={closeMenu} href="#story">
+				{t("主动整理", "How it works")}
+			</a>
+			<a onClickCapture={closeMenu} href="#sources">
+				{t("消息来源", "Sources")}
+			</a>
+			<a onClickCapture={closeMenu} href="#trust">
+				{t("隐私", "Privacy")}
+			</a>
+		</>
+	);
+	const logo = (
+		<a onClickCapture={closeMenu} href="#top" className="wordmark">
+			<img src="/favicon.svg" alt="" />
+			Yonder
+		</a>
+	);
 	return (
-		<div className="lp">
-			<header className="lp-nav">
-				<div className={appPath ? "lp-container lp-nav-inner lp-nav-signed-in" : "lp-container lp-nav-inner"}>
-					<a className="lp-wordmark" href="/" aria-label={t("landing.backHome")}>
-						<Logo size={24} fit="text" />
-						<span>{t("app.name")}</span>
+		<div className="landing lp">
+			<header className={scrolled || menu ? "bar lp-nav scrolled glass-pill" : "bar lp-nav"}>
+				{logo}
+				<nav>{links}</nav>
+				<div className="tools">
+					<Menu
+						label={language}
+						items={[
+							{ id: "zh-CN", label: translate("common.locale.zhCN") },
+							{ id: "en", label: translate("common.locale.en") },
+						]}
+						onSelect={(id) => {
+							if (id === "zh-CN" || id === "en") setLocale(id);
+						}}
+						trigger={(props) => (
+							<button type="button" {...props} aria-label={language} className="lang">
+								<Globe size={16} aria-hidden="true" />
+							</button>
+						)}
+					/>
+					<a className={appPath ? "nav-login signed-in" : "nav-login"} href={appPath ?? "/sign-in"}>
+						{translate(appPath ? "landingPage.openApp" : "landingPage.nav.signIn")}
 					</a>
-					<nav aria-label={t("landingPage.nav.label")}>
-						<ul className="lp-nav-links">
-							{SECTIONS.map((section) => (
-								<li key={section}>
-									<a href={`#${section}`}>{t(`landingPage.nav.${section}`)}</a>
-								</li>
-							))}
-						</ul>
-					</nav>
-					<div className="lp-nav-tools">
-						<Menu
-							label={language}
-							items={[
-								{ id: "zh-CN", label: t("common.locale.zhCN") },
-								{ id: "en", label: t("common.locale.en") },
-							]}
-							onSelect={(id) => {
-								if (id === "zh-CN" || id === "en") setLocale(id);
-							}}
-							trigger={(props) => (
-								<IconButton {...props} aria-label={language} size="sm">
-									<Globe className="text-[var(--lp-ink-2)]" size={ICON_SIZE.md} aria-hidden="true" />
-								</IconButton>
-							)}
-						/>
-						<a
-							className={appPath ? "lp-action lp-action-primary lp-action-small" : "lp-nav-signin"}
-							href={appPath ?? "/sign-in"}
-						>
-							{t(appPath ? "landingPage.openApp" : "landingPage.nav.signIn")}
-						</a>
-						<a
-							className={`lp-action lp-action-small ${appPath ? "lp-action-secondary" : "lp-action-primary"}`}
-							href={download.href}
-							onClick={onDownload}
-						>
-							{t("landingPage.nav.download")}
-						</a>
-					</div>
+					<a className="pill" href={downloadHref} onClick={onDownload}>
+						<Download size={15} aria-hidden />
+						{translate("landingPage.nav.download")}
+					</a>
+					<button
+						type="button"
+						className="menu"
+						aria-label={t("菜单", "Menu")}
+						aria-expanded={menu}
+						onClick={() => toggle(!menu)}
+					>
+						{menu ? <X size={19} /> : <MenuIcon size={19} />}
+					</button>
 				</div>
-				{failed && (
-					<p className="lp-download-error" role="alert">
-						{t("landing.openDownloadFailed")}
-					</p>
-				)}
+				{menu && <div className="flyout glass-pill">{links}</div>}
+				{failed && <p role="alert">{translate("landing.openDownloadFailed")}</p>}
 			</header>
-
-			<main>
-				<HeroSection
-					download={download}
-					appPath={appPath}
-					onDownload={onDownload}
-					open={open}
-					shareUrl={downloadLink(connectDevice, platforms).href}
-				/>
-				<WhySection />
-				<SpacesSection />
-				<TrustSection />
-				<ClosingSection
-					version={version}
-					iosUrl={iosUrl}
-					appPath={appPath}
-					{...options}
-					connectorPlatforms={platforms}
-				/>
+			<main id="top">
+				<section className="hero lp-hero">
+					<div className="intro">
+						<h1>
+							<span className="wordmark">
+								<img src="/favicon.svg" alt="" />
+								Yonder
+							</span>{" "}
+							<span>
+								{en ? (
+									<>
+										remembers <em>every day.</em>
+									</>
+								) : (
+									title
+								)}
+							</span>
+						</h1>
+						<p>
+							{t("Yonder 主动把聊天、照片和日程整理成时间线。", "Your chats, photos and plans in one timeline.")}
+							<br />
+							{t("它记得你的过去，也帮你安排下一步。", "It learns your story and helps you plan what’s next.")}
+						</p>
+						<div className="hero-actions">
+							<DownloadControls
+								download={download}
+								appPath={appPath}
+								onDownload={onDownload}
+								open={openNative}
+								shareUrl={downloadLink(connectDevice, platforms).href}
+							/>
+						</div>
+						<Daylight t={t} blocked={props.blocked} {...{ paused, pause, setPeriod, phoneClock }} />
+					</div>
+					<Scene {...props} meOpen={value === "settings"} />
+				</section>
+				<div className="caption">
+					{t(
+						"拖动声波，回看这一天。点开照片看大图，点开消息读原文。",
+						"Drag the waveform through the day. Open a photo or read a message.",
+					)}
+				</div>
+				<Story {...props} />
+				<Sources t={t} open={open} />
+				<section id="trust" className="trust">
+					<div>
+						<LockKeyhole size={26} />
+						<h2>
+							{t("你决定，", "You choose")}
+							<br />
+							{t("让它了解多少。", "what to share.")}
+						</h2>
+					</div>
+					<div>
+						{[
+							[
+								t("我需要一次接入所有 App 吗？", "Do I have to connect every app?"),
+								t(
+									"可以从一张照片或一段对话开始。碰到需要其他资料的事，先看看 Yonder 为什么需要它，再决定要不要授权。",
+									"Start with one photo or conversation. When Yonder suggests adding a source, review why it needs it before deciding.",
+								),
+							],
+							[
+								t("记忆会一直留在本地吗？", "Does everything stay on my device?"),
+								t(
+									"Yonder 支持整理本地资料。使用云端模型或跨设备服务时，相关内容可能会传到云端。请按你愿意分享的范围选择资料和服务。",
+									"Yonder can work with local files. Cloud models and cross-device features may send relevant content to cloud services. Choose the sources and services you’re comfortable with.",
+								),
+							],
+							[
+								t("我能核对它记住的事吗？", "Can I check a memory?"),
+								t(
+									"点开时间线里的照片或聊天记录，回到当时的内容。试试看，找到妈妈说「明年生日」的那句话。",
+									"Open a photo or message in the timeline to see the original. Try finding Mum’s birthday wish.",
+								),
+							],
+						].map(([q, a], i) => (
+							<details key={q} open={i === 0}>
+								<summary>
+									{q}
+									<Plus size={19} />
+								</summary>
+								<p>{a}</p>
+								{i === 2 && (
+									<button type="button" className="inline-action" onClick={() => open("source")}>
+										{t("看原话", "View message")}
+										<ArrowRight size={16} />
+									</button>
+								)}
+							</details>
+						))}
+					</div>
+				</section>
+				<section id="get" className="outro" aria-labelledby="download-heading">
+					<h2 id="download-heading">{t("从今天，慢慢懂你。", "Getting to know you, day by day.")}</h2>
+					{connectDevice && <p>{translate("landing.deviceGuide")}</p>}
+					<DownloadList
+						version={version}
+						iosUrl={iosUrl}
+						appPath={appPath}
+						{...options}
+						connectorPlatforms={platforms}
+						webUrl="/sign-in"
+					/>
+				</section>
 			</main>
 
-			<footer className="lp-footer">
-				<div className="lp-container">
-					<div className="lp-footer-grid">
-						<div className="lp-footer-brand">
-							<span className="lp-wordmark">
-								<Logo size={24} fit="text" />
-								<span>{t("app.name")}</span>
-							</span>
-							<p>{t("landingPage.footer.company")}</p>
-						</div>
-						<nav aria-labelledby="lp-footer-product">
-							<h2 id="lp-footer-product">{t("landingPage.footer.product")}</h2>
-							<ul>
-								<li>
-									<a href={download.href} onClick={onDownload}>
-										{t("landingPage.footer.download")}
-									</a>
-								</li>
-								{!appPath && (
-									<li>
-										<a href="/messages">{t("landingPage.footer.web")}</a>
-									</li>
-								)}
-								<li>
-									<a href={appPath ?? "/sign-in"}>{t(appPath ? "landingPage.openApp" : "landingPage.footer.signIn")}</a>
-								</li>
-							</ul>
-						</nav>
-						<nav aria-labelledby="lp-footer-legal">
-							<h2 id="lp-footer-legal">{t("landingPage.footer.legal")}</h2>
-							<ul>
-								<li>
-									<a href="/terms">{t("landingPage.footer.terms")}</a>
-								</li>
-								<li>
-									<a href="/privacy">{t("landingPage.footer.privacy")}</a>
-								</li>
-							</ul>
-						</nav>
+			<footer>
+				<div className="footgrid">
+					<div>
+						{logo}
+						<p>{t("未至之境（武汉）科技有限公司", "Yonder (Wuhan) Technology Co., Ltd.")}</p>
 					</div>
-					<div className="lp-footer-base">
-						<span>
-							© {new Date().getFullYear()} {t("app.name")}
-						</span>
-						{window.location.hostname === "yonderbot.net" ? (
-							<a className="underline" href="https://beian.miit.gov.cn/">
-								{t("landingPage.footer.icp", { number: "鄂ICP备2026027205号-2" })}
-							</a>
-						) : null}
-						<span>{t("landingPage.footer.scenes")}</span>
-					</div>
+					<nav>
+						<h3>{t("产品", "Product")}</h3>
+						<a onClick={onDownload} href={downloadHref}>
+							{downloadLabel}
+						</a>
+						{downloadHref !== "#get" && <a href="#get">{t("其他平台", "Other platforms")}</a>}
+						{!appPath && <a href="/messages">{translate("landingPage.footer.web")}</a>}
+						<a href={appPath ?? "/sign-in"}>
+							{translate(appPath ? "landingPage.openApp" : "landingPage.footer.signIn")}
+						</a>
+					</nav>
+					<nav>
+						<h3>{t("法律信息", "Legal")}</h3>
+						<a href="/terms">{t("服务条款", "Terms of service")}</a>
+						<a href="/privacy">{t("隐私政策", "Privacy policy")}</a>
+						<button type="button" onClick={() => open("settings")}>
+							{t("关于本演示", "About this demo")}
+						</button>
+					</nav>
+				</div>
+				<div className="credit">
+					<span>© {new Date().getFullYear()} Yonder</span>
+					{location.hostname === "yonderbot.net" && (
+						<a href="https://beian.miit.gov.cn/">
+							{translate("landingPage.footer.icp", { number: "鄂ICP备2026027205号-2" })}
+						</a>
+					)}
+					<span>{t("对话、照片与日志均为场景演示。", "Conversations, photos and entries are illustrative.")}</span>
+					<a onClickCapture={closeMenu} href="#top">
+						{t("回到顶部 ↑", "Back to top ↑")}
+					</a>
 				</div>
 			</footer>
+			{typeof value === "number" ? (
+				<PhotoViewer
+					alt={`${photos[value]} · ${value + 1} / 4`}
+					src={landingPhotos[value] ?? landingPhotos[0]}
+					origin={origin.current}
+					onSwipe={(d) => setValue((v) => (typeof v === "number" ? (v + d + 4) % 4 : v))}
+					onClose={() => open(null)}
+				/>
+			) : value && typeof value === "object" ? (
+				<Original source={value} {...{ t, open }} />
+			) : (
+				value !== null && <Modal value={value} {...props} />
+			)}
 		</div>
 	);
 }

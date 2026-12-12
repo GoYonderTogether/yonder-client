@@ -52,22 +52,3 @@
 	align-items: center;
 	gap: var(--spacing-3);
 }
-.lp-closing .downloads-list {
-	padding: 0;
-	background: transparent;
-}
-.lp-closing .downloads-primary {
-	min-height: 52px;
-	padding-inline: 28px;
-	font-size: 17px;
-}
-.lp-closing .downloads-web,
-.lp-closing .downloads-other {
-	font-size: var(--lp-text-small);
-}
-.lp-download-error {
-	color: var(--color-danger);
-	text-align: center;
-	font-size: var(--lp-text-small);
-	padding-block: var(--spacing-2);
-}

@@ -122,7 +122,7 @@ test("one authorized thumbnail survives refresh, a timeline visit and a full bro
 			await assertDecoded(restarted.page, ".memory-thumb img");
 			expect(requests).toEqual([]);
 			await restarted.page.getByRole("button", { name: attachment.name, exact: true }).click();
-			await expect(restarted.page.locator("[data-attachment-pane-reader]")).toBeVisible();
+			await assertDecoded(restarted.page, `.photo-viewer img[alt="${attachment.name}"]`);
 			expect(requests).toEqual(["sign:original", "object:original"]);
 		} finally {
 			await restarted.context.close();

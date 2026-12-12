@@ -135,8 +135,8 @@ test("legacy connector download uses the homepage without a session or incompati
 		requests.push(route.request().url());
 		return route.abort();
 	});
-	await page.goto("/download/?connect-device=1&platform=windows", { waitUntil: "networkidle" });
-	await expect(page).toHaveURL(/\/#get$/);
+	await page.goto("/download/?connect-device=1&platform=windows&unrelated=discard", { waitUntil: "networkidle" });
+	await expect(page).toHaveURL("/?connect-device=1&platform=windows#get");
 	await expect(page.locator("#get")).toBeInViewport();
 	await expect(page.getByText(deviceGuide)).toBeVisible();
 	await expect(page.locator("#get").getByRole("link", { name: "下载 Windows 版" })).toHaveAttribute(
