@@ -1,13 +1,13 @@
 {
 	"name": "@yonder/chat-model",
 	"private": true,
-	"version": "0.3.26121205",
+	"version": "0.3.26121206",
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts"
 	},
 	"dependencies": {
-		"@yonder/protocol": "0.3.26121205"
+		"@yonder/protocol": "0.3.26121206"
 	},
 	"scripts": {
 		"typecheck": "tsc -b"

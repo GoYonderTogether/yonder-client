@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26121206] - 2026-12-12
+
+### Added
+
+- web：ship the Yonder coastal landing with interactive timeline and direct downloads
+
 ## [0.3.26121205] - 2026-12-12
 
 ### Added
