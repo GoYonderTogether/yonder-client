@@ -84,6 +84,13 @@ export const modelMessagesZhCN = {
 	keySaved: "已保存",
 	replaceKey: "更换",
 	location: "运行位置",
+	alsoCloud: "同时允许云端直接请求（先试云端，失败再用本机）",
+	transports: "调用通道",
+	transportsHint:
+		"至少留一个。云端由服务器直接请求；本机转发经你自己的电脑，只有它能连本机地址。两个都选时，先试云端，失败再用本机。",
+	transportCloud: "云端（服务器直接请求）",
+	transportDevice: "本机转发（经你的电脑）",
+	transportDeviceAddress: "本机地址",
 	cloud: "云端",
 	deviceOnline: "在线",
 	deviceOffline: "离线",

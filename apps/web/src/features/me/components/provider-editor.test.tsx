@@ -195,6 +195,8 @@ test("cloud cannot send localhost, and native registers a single exact address b
 			origin: "device",
 			deviceId: myDevice.id,
 			endpointId: nativeEndpoint.endpointId,
+			// The channel the save declares: this one answers on the device only.
+			transports: ["device"],
 		}),
 	);
 	expect(invoke).toHaveBeenCalledTimes(1);
@@ -316,4 +318,26 @@ test("Add Provider reports current asynchronous failures, not validation or succ
 	fireEvent.click(save);
 	await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
 	expect(onAddFailure).toHaveBeenCalledTimes(2);
+});
+
+test("a device provider may also answer from the cloud, and the save names both channels", async () => {
+	const invoke = startLocal({ native: true });
+	chooseDevice(/My Mac.*Online/);
+	// The one address field carries the device's own address once a device is chosen.
+	fireEvent.change(screen.getByRole("textbox", { name: "Request URL" }), {
+		target: { value: "http://localhost:8788/v1" },
+	});
+	const alsoCloud = screen.getByRole("checkbox", { name: /Also call it from the cloud/ });
+	expect(alsoCloud).not.toBeChecked();
+	fireEvent.click(alsoCloud);
+	expect(alsoCloud).toBeChecked();
+	fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Local" } });
+	fireEvent.click(screen.getByRole("button", { name: "Get models" }));
+	await waitFor(() => expect(actions.discoverModels).toHaveBeenCalled());
+	await waitFor(() => expect(screen.getAllByRole("textbox", { name: "Request model" }).length).toBeGreaterThan(0));
+	fireEvent.click(screen.getByRole("button", { name: "Save" }));
+	await waitFor(() => expect(actions.save).toHaveBeenCalled());
+	// Both channels travel, cloud first: a run tries the server's own call, then the device.
+	expect(actions.save.mock.calls[0]?.[1]).toMatchObject({ transports: ["cloud", "device"] });
+	expect(invoke).toHaveBeenCalled();
 });

@@ -1,4 +1,4 @@
-import type { Provider, ProviderModelMetadata, ProviderProtocol } from "@yonder/protocol";
+import type { Provider, ProviderModelMetadata, ProviderProtocol, ProviderTransport } from "@yonder/protocol";
 import { useProviderActions } from "@yonder/ui-data";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -74,6 +74,10 @@ export function useProviderSubmit(options: {
 			name: string;
 			note: string;
 			protocol: ProviderProtocol;
+			/** The channels the owner chose; the server stores exactly these. */
+			transports: ProviderTransport[];
+			/** The cloud address this save stores, when the form's own field names another one. */
+			address?: string;
 		},
 	) {
 		const startedAt = performance.now();
@@ -101,6 +105,7 @@ export function useProviderSubmit(options: {
 						}
 					: {}),
 				metadata: saveMetadata(slots),
+				transports: values.transports,
 				...(target
 					? { origin: "device", ...target, protocol: options.deviceProtocol }
 					: {

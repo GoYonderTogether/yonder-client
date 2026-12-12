@@ -1,6 +1,13 @@
-import type { DeviceSummary, Provider, ProviderModelMetadata, ProviderProtocol } from "@yonder/protocol";
+import type {
+	DeviceSummary,
+	Provider,
+	ProviderModelMetadata,
+	ProviderProtocol,
+	ProviderTransport,
+} from "@yonder/protocol";
 import {
 	Button,
+	Checkbox,
 	Field,
 	FormFooter,
 	FormSection,
@@ -87,6 +94,11 @@ export function ProviderEditor({
 	const [deviceId, setDeviceId] = useState(initialTarget?.deviceId ?? CLOUD_PROVIDER);
 	const [endpointId, setEndpointId] = useState(initialTarget?.endpointId ?? "");
 	const [localUrl, setLocalUrl] = useState("");
+	// A provider on a device may also keep a cloud address: a run tries the cloud first and falls
+	// back to the device, which is what makes an unreachable server survive a working Mac.
+	const [alsoCloud, setAlsoCloud] = useState<boolean>(() =>
+		Boolean(provider?.transports?.includes("device") && provider.transports.includes("cloud")),
+	);
 	const [localKey, setLocalKey] = useState("");
 	const [protocol, setProtocol] = useState<ProviderProtocol>(
 		presetProtocol(provider?.protocol) ?? presetProtocol(preset?.protocol) ?? "openai-chat",
@@ -129,11 +141,13 @@ export function ProviderEditor({
 	const selectedProtocol = presetProtocol(known.find((item) => item.endpointId === selectedEndpointId)?.protocol);
 	// An approved address speaks its registered wire; only a new address takes the form's choice.
 	const deviceProtocol: ProviderProtocol = fixedDeviceProtocol ?? selectedProtocol ?? protocol;
+	// The one address field serves both origins: on a device it is the device's own address.
+	const deviceAddress = localUrl || (onDevice ? baseUrl : "");
 	const binding = useDeviceBinding({
 		deviceId,
 		device,
 		endpointId: selectedEndpointId,
-		localUrl,
+		localUrl: deviceAddress,
 		localKey,
 		deviceProtocol,
 		canRegister,
@@ -148,7 +162,7 @@ export function ProviderEditor({
 	);
 	const needsKey = !onDevice && (replacing || destinationChanged || Boolean(currentTarget));
 	const canSetLocalKey = canRegister && (addEndpoint || Boolean(endpoint));
-	const targetReady = Boolean(endpoint || (addEndpoint && isDeviceProviderAddress(localUrl)));
+	const targetReady = Boolean(endpoint || (addEndpoint && isDeviceProviderAddress(deviceAddress)));
 
 	const locationOptions = [
 		{ value: CLOUD_PROVIDER, label: t("models.cloud") },
@@ -165,10 +179,13 @@ export function ProviderEditor({
 		...(onDevice && !device ? [{ value: deviceId, label: t("models.deviceUnavailable") }] : []),
 	];
 
-	const original = useRef(JSON.stringify({ name, note, baseUrl, protocol, deviceId, endpointId, localUrl, slots }));
+	const original = useRef(
+		JSON.stringify({ name, note, baseUrl, protocol, deviceId, endpointId, localUrl, slots, alsoCloud }),
+	);
 	const dirty =
 		Boolean(apiKey || localKey) ||
-		JSON.stringify({ name, note, baseUrl, protocol, deviceId, endpointId, localUrl, slots }) !== original.current;
+		JSON.stringify({ name, note, baseUrl, protocol, deviceId, endpointId, localUrl, slots, alsoCloud }) !==
+			original.current;
 	useEffect(() => {
 		onDirtyChange?.(dirty);
 	}, [dirty, onDirtyChange]);
@@ -284,7 +301,11 @@ export function ProviderEditor({
 			setError(t("models.deviceUnavailable"));
 			return;
 		}
-		await save(target, apiKey.trim(), { name, note, protocol });
+		const transports: ProviderTransport[] = onDevice ? (alsoCloud ? ["cloud", "device"] : ["device"]) : ["cloud"];
+		// A dual provider needs a public address for its cloud channel; a loopback one stays the
+		// device's address and is not sent as the cloud address.
+		const cloudAddress = onDevice && !isHttpsAddress(baseUrl) ? localUrl : baseUrl;
+		await save(target, apiKey.trim(), { name, note, protocol, transports, address: cloudAddress });
 	}
 
 	return (
@@ -337,6 +358,11 @@ export function ProviderEditor({
 							disabled={saving || !!provider}
 							requiredMark={!onDevice && isLoopbackProviderAddress(baseUrl)}
 						/>
+					) : null}
+					{onDevice ? (
+						<Checkbox checked={alsoCloud} disabled={saving} onChange={(e) => setAlsoCloud(e.target.checked)}>
+							{t("models.alsoCloud")}
+						</Checkbox>
 					) : null}
 					{onDevice && !addEndpoint ? (
 						<SelectField
@@ -445,6 +471,7 @@ export function ProviderEditor({
 					fetching={fetching}
 					canFetch={
 						!saving &&
+						// A device can be asked over its own wire; a cloud address needs a usable one.
 						(onDevice
 							? targetReady && device?.status === "online"
 							: Boolean(baseUrl.trim()) && (!needsKey || Boolean(apiKey.trim()) || isLoopbackProviderAddress(baseUrl)))

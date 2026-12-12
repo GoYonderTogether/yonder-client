@@ -84,6 +84,13 @@ export const modelMessagesEn = {
 	keySaved: "Saved",
 	replaceKey: "Replace",
 	location: "Run on",
+	alsoCloud: "Also call it from the cloud (cloud first, then this device)",
+	transports: "Channels",
+	transportsHint:
+		"Keep at least one. Cloud is called by this server; Device is relayed through your own computer, the only place a local address is reachable. With both, the cloud is tried first and the device next.",
+	transportCloud: "Cloud (called by the server)",
+	transportDevice: "Device (through your computer)",
+	transportDeviceAddress: "Local address",
 	cloud: "Cloud",
 	deviceOnline: "Online",
 	deviceOffline: "Offline",
