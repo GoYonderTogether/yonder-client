@@ -448,6 +448,7 @@ export type {
 	ProviderReferences,
 	ProviderReferencesResponse,
 	ProviderTestResult,
+	ProviderTransport,
 	SaveProviderRequest,
 	SaveSceneRequest,
 	Scene,

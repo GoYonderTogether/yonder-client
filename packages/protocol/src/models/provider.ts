@@ -5,6 +5,8 @@ import type { DeviceProviderTarget } from "./device-provider.ts";
  * stream shape, and each has an adapter file of the same name under `agent/models/src/adapters`.
  * `openai` and `anthropic` are the names older clients send; the server maps them on save.
  */
+export type ProviderTransport = "cloud" | "device";
+
 export type ProviderProtocol = "openai-chat" | "openai-responses" | "anthropic-messages" | "gemini-native";
 
 export type ModelEffort = "off" | "low" | "medium" | "high" | "max";
@@ -43,6 +45,13 @@ export interface Provider {
 	isDefault: boolean;
 	/** cloud = the server calls out directly; device = the call is relayed through a device session. */
 	origin: "cloud" | "device";
+	/**
+	 * The channels a call to this provider may use, in the order they are tried: `cloud` from the
+	 * server, `device` through the owner's own machine. A provider may offer both — useful when the
+	 * server cannot reach an address the owner's machine can, or the other way round. At least one
+	 * is always present.
+	 */
+	transports?: ProviderTransport[];
 	/** Set only when origin is device. */
 	deviceId?: string | null;
 	deviceName?: string | null;
@@ -93,6 +102,12 @@ export interface SaveProviderRequest {
 	metadata?: Record<string, ProviderModelMetadata>;
 	/** Default is cloud. Device requires deviceId and lets baseUrl be a local address. */
 	origin?: "cloud" | "device";
+	/**
+	 * The channels this provider may be called through. Omitted keeps what is stored (or derives
+	 * it from `origin` for a new provider); a save is refused when one named channel has nothing
+	 * behind it — a cloud channel needs an address and a key, a device channel a registered endpoint.
+	 */
+	transports?: ProviderTransport[];
 	/** The device that relays the calls; required when origin is device. */
 	deviceId?: string;
 	endpointId?: string;
