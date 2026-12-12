@@ -13,7 +13,6 @@ use std::{
     task::Poll,
 };
 use tauri::{AppHandle, State, WebviewWindow};
-use tauri_plugin_opener::OpenerExt;
 use tokio::sync::oneshot;
 
 fn required(provider: Option<Provider>) -> Result<Provider, Error> {
@@ -260,17 +259,58 @@ pub async fn chatgpt_provider_delete(
     }
 }
 
+/// The subscription's remaining quota as ChatGPT itself reports it, for one account.
+///
+/// The same read the usage page makes (`/backend-api/wham/usage`), so a Bot or the settings
+/// page can say how much of the five-hour window is left without opening a browser.
 #[tauri::command]
-pub fn chatgpt_provider_open_usage(
+pub async fn chatgpt_provider_quota(
     window: WebviewWindow,
     app: AppHandle,
     device: State<'_, DeviceModelState>,
+    state: State<'_, ProviderState>,
     context: Context,
-) -> Result<(), Error> {
-    device.watch_scope(&window, &context)?;
-    app.opener()
-        .open_url("https://chatgpt.com/settings/usage", None::<&str>)
-        .map_err(|_| "browser_unavailable")
+    account_id: String,
+) -> Result<crate::chatgpt_provider_http::Quota, Error> {
+    let (generation, mut logout) = device.watch_scope(&window, &context)?;
+    let store = Storage::new(&app, &context)?;
+    let (token, workspace) = access_with_account(
+        &device,
+        &state,
+        &store,
+        &context,
+        generation,
+        &account_id,
+        None,
+    )
+    .await?;
+    race(
+        logout.changed(),
+        http::quota(&token, workspace.as_deref()),
+    )
+    .await
+    .ok_or("device_unavailable")?
+}
+
+/// The credential plus the workspace id its ChatGPT backend call must name.
+pub(crate) async fn access_with_account(
+    device: &DeviceModelState,
+    state: &ProviderState,
+    store: &Storage<'_>,
+    context: &Context,
+    generation: u64,
+    account_id: &str,
+    selection: Option<(&str, Option<&str>)>,
+) -> Result<(String, Option<String>), Error> {
+    let token = access(device, state, store, context, generation, account_id, selection).await?;
+    let _disk = store.lock()?;
+    let provider = required(store.read()?)?;
+    let workspace = provider
+        .account(account_id)?
+        .credentials
+        .chatgpt_account_id
+        .clone();
+    Ok((token, workspace))
 }
 
 pub(crate) async fn access(
@@ -349,7 +389,7 @@ pub async fn chatgpt_provider_models(
 ) -> Result<ProviderView, Error> {
     let (generation, mut logout) = device.watch_scope(&window, &context)?;
     let store = Storage::new(&app, &context)?;
-    let token = access(
+    let (token, workspace) = access_with_account(
         &device,
         &state,
         &store,
@@ -359,7 +399,7 @@ pub async fn chatgpt_provider_models(
         None,
     )
     .await?;
-    let result = race(logout.changed(), http::models(&token))
+    let result = race(logout.changed(), http::models(&token, workspace.as_deref()))
         .await
         .ok_or("device_unavailable")?;
     let _mutation = state.mutations.lock().await;

@@ -308,7 +308,7 @@ test("saves ChatGPT on authorization, loads models, and persists account choices
 		test: tryModel,
 		models,
 		remove: vi.fn(),
-		openUsage: vi.fn(),
+		quota: vi.fn(),
 	});
 	const user = userEvent.setup();
 	await user.type(await screen.findByRole("textbox", { name: "Note" }), " Personal ");
@@ -399,7 +399,7 @@ test("reopening a connected ChatGPT account loads a missing catalog and offers o
 		test: vi.fn(),
 		models,
 		remove: vi.fn(),
-		openUsage: vi.fn(),
+		quota: vi.fn(),
 	});
 	expect(await screen.findByRole("alert")).toHaveTextContent("Could not reach OpenAI");
 	expect(screen.getByRole("button", { name: /one@example\.com.*Connected/ })).toBeVisible();

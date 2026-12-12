@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { LandingStorage } from "../environment.ts";
 import { DownloadControls } from "./landing-download.tsx";
+import { HeadingText } from "./landing-phrase.tsx";
 import type { PublicViewProps } from "./public-layout.tsx";
 
 const SCENARIOS = ["think", "gift", "record", "follow"] as const;
@@ -31,7 +32,9 @@ export function HeroSection({
 		<div className="lp-hero-band">
 			<section className="lp-container lp-hero" aria-labelledby="lp-hero-title">
 				<div className="lp-hero-copy">
-					<h1 id="lp-hero-title">{t("landingPage.hero.title")}</h1>
+					<h1 id="lp-hero-title">
+						<HeadingText text={t("landingPage.hero.title")} />
+					</h1>
 					<p className="lp-hero-lead">{t("landingPage.hero.lead")}</p>
 					<DownloadControls version={version} iosUrl={iosUrl} appPath={appPath} storage={storage} />
 				</div>

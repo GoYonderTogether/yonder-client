@@ -56,7 +56,8 @@ export function useChatGptProvider(): MeSectionPageProps["chatGptProvider"] {
 				return request;
 			},
 			remove: () => change("delete"),
-			openUsage: () => call("open_usage"),
+			// The subscription's own remaining quota, read from ChatGPT instead of opening a page.
+			quota: (accountId) => call("quota", { accountId }),
 		};
 	}, [context]);
 }

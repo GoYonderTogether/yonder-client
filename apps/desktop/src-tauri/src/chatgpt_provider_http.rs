@@ -8,8 +8,13 @@ use serde_json::{json, Value};
 use std::time::Duration;
 
 type Error = &'static str;
-const MODELS: &str = "https://api.openai.com/v1/models";
-const RESPONSES: &str = "https://api.openai.com/v1/responses";
+/// ChatGPT's own Codex backend: a subscription's quota is spent here, not on api.openai.com.
+const CODEX_BASE: &str = "https://chatgpt.com/backend-api/codex";
+const MODELS: &str = "https://chatgpt.com/backend-api/codex/models";
+const RESPONSES: &str = "https://chatgpt.com/backend-api/codex/responses";
+/// The client identity ChatGPT gates the Codex catalog by; the same one Codex CLI sends.
+pub(crate) const ORIGINATOR: &str = "codex_cli_rs";
+pub(crate) const CLIENT_VERSION: &str = "0.159.0";
 const MAX_JSON: usize = 1024 * 1024;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -20,11 +25,28 @@ pub(crate) struct Model {
     pub(crate) efforts: Option<Vec<String>>,
 }
 
-pub(crate) async fn models(token: &str) -> Result<Vec<Model>, Error> {
-    let response = client(Duration::from_secs(25))
-        .map_err(|_| "network_error")?
-        .get(MODELS)
+/// ChatGPT's backend takes identity from these headers, not only the bearer: an account id
+/// names the workspace, and the originator/version pair is what the catalog is gated by.
+fn identity(request: reqwest::RequestBuilder, token: &str, account_id: Option<&str>) -> reqwest::RequestBuilder {
+    let request = request
         .bearer_auth(token)
+        .header("originator", ORIGINATOR)
+        .header("version", CLIENT_VERSION)
+        .header("accept", "application/json");
+    match account_id.filter(|id| !id.is_empty()) {
+        Some(id) => request.header("chatgpt-account-id", id),
+        None => request,
+    }
+}
+
+pub(crate) async fn models(token: &str, account_id: Option<&str>) -> Result<Vec<Model>, Error> {
+    let response = identity(
+        client(Duration::from_secs(25))
+            .map_err(|_| "network_error")?
+            .get(MODELS),
+        token,
+        account_id,
+    )
         .send()
         .await
         .map_err(|_| "network_error")?;
@@ -92,12 +114,84 @@ fn efforts(entry: &Value) -> Vec<String> {
     values
 }
 
+/// One rate-limit window the subscription reports: how much is used and when it resets.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct QuotaWindow {
+    pub(crate) used_percent: f64,
+    pub(crate) window_seconds: i64,
+    /// Unix seconds; absent when the window is not time bounded.
+    pub(crate) resets_at: Option<i64>,
+}
+
+/// What one ChatGPT subscription has left: its windows and any credit balance.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Quota {
+    pub(crate) windows: Vec<QuotaWindow>,
+    pub(crate) credits: Option<f64>,
+    pub(crate) unlimited: bool,
+}
+
+const USAGE: &str = "https://chatgpt.com/backend-api/wham/usage";
+
+/// `GET /backend-api/wham/usage`: the subscription's own remaining quota. Read-only.
+pub(crate) async fn quota(token: &str, account_id: Option<&str>) -> Result<Quota, Error> {
+    let response = identity(
+        client(Duration::from_secs(20))
+            .map_err(|_| "network_error")?
+            .get(USAGE)
+            .header("accept", "application/json")
+            .header("user-agent", "codex-cli"),
+        token,
+        account_id,
+    )
+    .send()
+    .await
+    .map_err(|_| "network_error")?;
+    let body = read_json(accepted(response).await?).await?;
+    Ok(quota_of(&body))
+}
+
+fn quota_of(body: &Value) -> Quota {
+    let mut quota = Quota::default();
+    let window = |value: &Value| -> Option<QuotaWindow> {
+        let used = value.get("used_percent").and_then(Value::as_f64)?;
+        let seconds = value.get("limit_window_seconds").and_then(Value::as_i64)?;
+        Some(QuotaWindow {
+            used_percent: used.clamp(0.0, 100.0),
+            window_seconds: seconds,
+            resets_at: value.get("reset_at").and_then(Value::as_i64),
+        })
+    };
+    if let Some(limit) = body.get("rate_limit") {
+        for key in ["primary_window", "secondary_window"] {
+            if let Some(window) = limit.get(key).and_then(window) {
+                quota.windows.push(window);
+            }
+        }
+    }
+    if let Some(credits) = body.get("credits") {
+        quota.unlimited = credits.get("unlimited").and_then(Value::as_bool) == Some(true);
+        if credits.get("has_credits").and_then(Value::as_bool) == Some(true) && !quota.unlimited {
+            quota.credits = match credits.get("balance") {
+                Some(Value::Number(number)) => number.as_f64(),
+                Some(Value::String(text)) => text.trim().parse::<f64>().ok(),
+                _ => None,
+            }
+            .filter(|balance| balance.is_finite() && *balance > 0.0);
+        }
+    }
+    quota
+}
+
 fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 180 && id.bytes().all(|byte| byte.is_ascii_graphic())
 }
 
 pub(crate) async fn stream(
     token: &str,
+    account_id: Option<&str>,
     model: &str,
     input: impl Serialize,
     effort: Option<&str>,
@@ -113,12 +207,15 @@ pub(crate) async fn stream(
     if !valid_id(model) || body.len() > MAX_JSON {
         return Err("invalid_request");
     }
-    let response = client(Duration::from_secs(120))
-        .map_err(|_| "network_error")?
-        .post(RESPONSES)
-        .bearer_auth(token)
-        .header("content-type", "application/json")
-        .header("accept", "text/event-stream")
+    let response = identity(
+        client(Duration::from_secs(120))
+            .map_err(|_| "network_error")?
+            .post(RESPONSES)
+            .header("content-type", "application/json")
+            .header("accept", "text/event-stream"),
+        token,
+        account_id,
+    )
         .body(body)
         .send()
         .await
@@ -282,5 +379,36 @@ mod tests {
             SseFrames::new(Wire::OpenAiResponses).push(b"data: [DONE]\n\n", None, &mut |_| Ok(())),
             Err("invalid_response")
         );
+    }
+
+    #[test]
+    fn quota_reads_both_windows_and_a_positive_credit_balance() {
+        let body = json!({
+            "rate_limit": {
+                "primary_window": {"used_percent": 42.5, "limit_window_seconds": 18000, "reset_at": 1797080000},
+                "secondary_window": {"used_percent": 101.0, "limit_window_seconds": 604800}
+            },
+            "credits": {"has_credits": true, "unlimited": false, "balance": "62500"}
+        });
+        let quota = quota_of(&body);
+        assert_eq!(quota.windows.len(), 2);
+        assert_eq!(quota.windows[0].window_seconds, 18000);
+        assert_eq!(quota.windows[0].resets_at, Some(1797080000));
+        // A reported percentage outside 0..100 is clamped, never shown as negative headroom.
+        assert_eq!(quota.windows[1].used_percent, 100.0);
+        assert_eq!(quota.credits, Some(62_500.0));
+        assert!(!quota.unlimited);
+    }
+
+    #[test]
+    fn quota_stays_empty_when_the_subscription_reports_no_limits() {
+        let quota = quota_of(&json!({ "credits": {"has_credits": false} }));
+        assert!(quota.windows.is_empty());
+        assert_eq!(quota.credits, None);
+        assert!(!quota.unlimited);
+        // An unlimited plan has no balance to show.
+        let unlimited = quota_of(&json!({ "credits": {"has_credits": true, "unlimited": true, "balance": 5} }));
+        assert!(unlimited.unlimited);
+        assert_eq!(unlimited.credits, None);
     }
 }

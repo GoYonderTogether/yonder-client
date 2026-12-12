@@ -1,18 +1,20 @@
 import { Button, FormSection, ListGroup, ListRow, SelectField, TextField } from "@yonder/ui-components";
 import { ConfirmDialog } from "@yonder/ui-shell";
-import { Check, ExternalLink, Trash2 } from "lucide-react";
+import type { TFunction } from "i18next";
+import { Check, Trash2 } from "lucide-react";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
 	type ChatGptAccount,
 	type ChatGptProvider,
 	type ChatGptProviderAdapter,
+	type ChatGptQuota,
 	providerDetails,
 	selectAccount,
 	useChatGptSettings,
 } from "./chatgpt-provider-settings.ts";
 
-type Operation = "authorize" | "test" | "models" | "disconnect" | "remove" | "openUsage";
+type Operation = "authorize" | "test" | "models" | "disconnect" | "remove" | "quota";
 
 function errorCode(cause: unknown): string | undefined {
 	return typeof cause === "string" ? cause : cause instanceof Error ? cause.message : undefined;
@@ -36,6 +38,8 @@ export function ChatGptProviderEditor({
 	const [error, setError] = useState<string | null>(null);
 	const [modelError, setModelError] = useState<{ accountId: string; message: string } | null>(null);
 	const [testResult, setTestResult] = useState<string | null>(null);
+	/** The subscription's own remaining quota, read on demand; null until asked. */
+	const [quota, setQuota] = useState<ChatGptQuota | null>(null);
 	const [confirmation, setConfirmation] = useState<
 		{ type: "test" | "remove" } | { type: "disconnect"; account: ChatGptAccount } | null
 	>(null);
@@ -73,7 +77,7 @@ export function ChatGptProviderEditor({
 			if (accountId) setModelError({ accountId, message });
 			else setError(message);
 		};
-		if (kind !== "openUsage") setTestResult(null);
+		setTestResult(null);
 		try {
 			await waitForSave();
 			if (!active.current) return;
@@ -240,8 +244,13 @@ export function ChatGptProviderEditor({
 				title={t("models.chatGpt.title")}
 				footer={
 					accounts.length ? (
-						<Button variant="link" size="sm" disabled={busy} onClick={() => void run("openUsage", adapter.openUsage)}>
-							{t("models.chatGpt.viewUsage")} <ExternalLink size={12} aria-hidden="true" />
+						<Button
+							variant="link"
+							size="sm"
+							disabled={busy || !selected}
+							onClick={() => selected && void run("quota", () => adapter.quota(selected.id), setQuota)}
+						>
+							{quota ? quotaLine(quota, t) : t("models.chatGpt.viewUsage")}
 						</Button>
 					) : undefined
 				}
@@ -396,4 +405,17 @@ export function ChatGptProviderEditor({
 			) : null}
 		</form>
 	);
+}
+
+/** The quota as one line: the tightest window first, then a credit balance when there is one. */
+function quotaLine(quota: ChatGptQuota, t: TFunction): string {
+	const tightest = [...quota.windows].sort((left, right) => right.usedPercent - left.usedPercent)[0];
+	const parts: string[] = [];
+	if (tightest) {
+		const hours = Math.max(1, Math.round(tightest.windowSeconds / 3600));
+		parts.push(t("models.chatGpt.quotaWindow", { hours, percent: Math.round(tightest.usedPercent) }));
+	}
+	if (quota.unlimited) parts.push(t("models.chatGpt.quotaUnlimited"));
+	else if (typeof quota.credits === "number") parts.push(t("models.chatGpt.quotaCredits", { credits: quota.credits }));
+	return parts.length ? parts.join(" · ") : t("models.chatGpt.quotaEmpty");
 }

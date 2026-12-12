@@ -127,6 +127,7 @@ fn rotates_the_pair_only_with_the_plan_scope_and_honors_refresh_not_before() {
     let mut credentials = Credentials {
         client_id: "old-client".into(),
         subject: "old-subject".into(),
+        chatgpt_account_id: None,
         email: None,
         id_token: "old-id".into(),
         access_token: "old-access".into(),

@@ -1,6 +1,7 @@
 import { Logo } from "@yonder/ui-components";
 import { type CSSProperties, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { HeadingText } from "./landing-phrase.tsx";
 import { LANDING_PLATFORM_ICONS } from "./landing-platform-icons.ts";
 
 /**
@@ -26,7 +27,9 @@ export function ClosingSection({ appPath }: { appPath: string | null }) {
 				<div ref={mark} className="lp-mark" aria-hidden="true">
 					<Logo size={112} fit="text" />
 				</div>
-				<h2 id="lp-get-title">{t("landingPage.closing.title")}</h2>
+				<h2 id="lp-get-title">
+					<HeadingText text={t("landingPage.closing.title")} />
+				</h2>
 				<p className="lp-closing-lead">{t("landingPage.closing.lead")}</p>
 				<ul className="lp-platform-row" aria-label={t("landingPage.closing.platforms")}>
 					{Object.entries(LANDING_PLATFORM_ICONS).map(([key, Icon], index) => (

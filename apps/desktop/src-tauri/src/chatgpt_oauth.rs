@@ -35,6 +35,9 @@ type Error = &'static str;
 pub(crate) struct Credentials {
     pub(crate) client_id: String,
     pub(crate) subject: String,
+    /// The ChatGPT workspace this login belongs to; absent for a key that names none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) chatgpt_account_id: Option<String>,
     pub(crate) email: Option<String>,
     pub(crate) id_token: String,
     pub(crate) access_token: String,
@@ -378,6 +381,10 @@ pub(crate) async fn authorize(
     let mut credentials = Credentials {
         client_id: callback.client_id,
         subject: identity.sub,
+        chatgpt_account_id: identity
+            .auth
+            .and_then(|auth| auth.chatgpt_account_id)
+            .filter(|id| !id.is_empty()),
         email: identity.email,
         id_token: id_token.to_owned(),
         access_token: String::new(),
@@ -427,6 +434,15 @@ struct Identity {
     nonce: String,
     sub: String,
     email: Option<String>,
+    /// OpenAI's auth namespace carries the ChatGPT workspace; it is what `chatgpt-account-id` names.
+    #[serde(rename = "https://api.openai.com/auth")]
+    auth: Option<OpenAiAuth>,
+}
+
+#[derive(Debug, Default, serde::Deserialize)]
+struct OpenAiAuth {
+    #[serde(default)]
+    chatgpt_account_id: Option<String>,
 }
 
 fn decode_segment(segment: &str) -> Result<Vec<u8>, Error> {

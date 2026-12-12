@@ -351,7 +351,7 @@ pub fn run() {
             chatgpt_provider::chatgpt_provider_save,
             chatgpt_provider::chatgpt_provider_disconnect,
             chatgpt_provider::chatgpt_provider_delete,
-            chatgpt_provider::chatgpt_provider_open_usage,
+            chatgpt_provider::chatgpt_provider_quota,
             chatgpt_provider::chatgpt_provider_models,
             chatgpt_inference::chatgpt_provider_test,
             chatgpt_inference::chatgpt_provider_run,

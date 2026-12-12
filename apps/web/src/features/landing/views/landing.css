@@ -38,6 +38,11 @@ body:has(.lp) {
 	text-wrap: pretty;
 }
 
+/* The words of a heading, each followed by a break opportunity: see landing-phrase.tsx. */
+.lp-phrase {
+	word-break: keep-all;
+}
+
 :where(.lp) a {
 	color: inherit;
 }
@@ -268,6 +273,19 @@ body:has(.lp) {
 
 	.lp-capsule {
 		padding-inline: 10px;
+	}
+}
+
+/* Touch targets: on a tablet or a phone every control is at least 44px tall. */
+@media (max-width: 56rem) {
+	.lp-wordmark,
+	.lp-nav-tools > a:not(.lp-action),
+	.lp-action-small {
+		min-height: 44px;
+	}
+
+	.lp-capsule {
+		height: 44px;
 	}
 }
 

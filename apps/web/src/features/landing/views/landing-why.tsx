@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { HeadingText } from "./landing-phrase.tsx";
 
 const STEPS = ["history", "discover", "connector"] as const;
 
@@ -35,22 +36,31 @@ export function WhySection() {
 			<div className="lp-container">
 				<header className="lp-head">
 					<p className="lp-eyebrow">{t("landingPage.nav.why")}</p>
-					<h2 id="lp-why-title">{t("landingPage.why.title")}</h2>
+					<h2 id="lp-why-title">
+						<HeadingText text={t("landingPage.why.title")} />
+					</h2>
 					<p>{t("landingPage.why.lead")}</p>
 				</header>
 
 				<div className="lp-why-grid">
-					<ol className="lp-moments">
-						{STEPS.map((key) => (
-							<li key={key} className="lp-moment">
-								<span className="lp-moment-num">{t(`landingPage.why.steps.${key}.num`)}</span>
-								<div className="lp-moment-copy">
-									<h3>{t(`landingPage.why.steps.${key}.title`)}</h3>
-									<p>{t(`landingPage.why.steps.${key}.body`)}</p>
-								</div>
-							</li>
-						))}
-					</ol>
+					<div className="lp-why-copy">
+						<ol className="lp-moments">
+							{STEPS.map((key) => (
+								<li key={key} className="lp-moment">
+									<span className="lp-moment-num">{t(`landingPage.why.steps.${key}.num`)}</span>
+									<div className="lp-moment-copy">
+										<h3>{t(`landingPage.why.steps.${key}.title`)}</h3>
+										<p>{t(`landingPage.why.steps.${key}.body`)}</p>
+									</div>
+								</li>
+							))}
+						</ol>
+						{/* The note on the drawing belongs in the text column: nothing is captioned under a visual. */}
+						<div className="lp-hub-note">
+							<h3>{t("landingPage.why.hubTitle")}</h3>
+							<p>{t("landingPage.why.hubBody")}</p>
+						</div>
+					</div>
 
 					<figure className="lp-hub">
 						<svg className="lp-hub-svg" viewBox="0 0 640 400" role="img" aria-label={t("landingPage.why.hubBadge")}>
@@ -73,10 +83,6 @@ export function WhySection() {
 								</g>
 							</g>
 						</svg>
-						<figcaption className="lp-hub-caption">
-							<h3>{t("landingPage.why.hubTitle")}</h3>
-							<p>{t("landingPage.why.hubBody")}</p>
-						</figcaption>
 					</figure>
 				</div>
 			</div>

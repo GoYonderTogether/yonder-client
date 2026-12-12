@@ -1,6 +1,7 @@
 import { Lock, LockOpen } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { HeadingText } from "./landing-phrase.tsx";
 
 const PILLARS = ["local", "gradual", "boundary", "neutral"] as const;
 
@@ -15,7 +16,9 @@ export function TrustSection() {
 				<div className="lp-trust-top">
 					<header className="lp-head">
 						<p className="lp-eyebrow">{t("landingPage.nav.trust")}</p>
-						<h2 id="lp-trust-title">{t("landingPage.trust.title")}</h2>
+						<h2 id="lp-trust-title">
+							<HeadingText text={t("landingPage.trust.title")} />
+						</h2>
 						<p>{t("landingPage.trust.lead")}</p>
 					</header>
 

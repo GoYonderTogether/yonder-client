@@ -1,5 +1,5 @@
 use crate::{
-    chatgpt_provider::{access, race, status_for},
+    chatgpt_provider::{access_with_account, race, status_for},
     chatgpt_provider_http as http,
     chatgpt_provider_store::{Error, ProviderState, Storage},
     device_model::{Context, DeviceModelState},
@@ -232,7 +232,7 @@ async fn complete(
         mut logout,
     } = scope;
     let store = Storage::new(app, context)?;
-    let token = access(
+    let (token, workspace) = access_with_account(
         device,
         provider,
         &store,
@@ -247,7 +247,7 @@ async fn complete(
         logout.changed(),
         race(
             cancel,
-            http::stream(&token, model, messages, effort, |delta| {
+            http::stream(&token, workspace.as_deref(), model, messages, effort, |delta| {
                 device.in_scope(context, generation, || {
                     output.push(delta, &token, &mut emit)
                 })

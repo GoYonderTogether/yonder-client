@@ -2,6 +2,7 @@ import { Avatar } from "@yonder/ui-components";
 import { ArrowUp, BookOpen, CheckCircle2, Clock, ListChecks, MessageCircle, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { HeadingText } from "./landing-phrase.tsx";
 
 const SPACES = [
 	{ key: "portrait", Icon: BookOpen },
@@ -22,7 +23,9 @@ export function SpacesSection() {
 			<div className="lp-container">
 				<header className="lp-head">
 					<p className="lp-eyebrow">{t("landingPage.nav.spaces")}</p>
-					<h2 id="lp-spaces-title">{t("landingPage.spaces.title")}</h2>
+					<h2 id="lp-spaces-title">
+						<HeadingText text={t("landingPage.spaces.title")} />
+					</h2>
 					<p>{t("landingPage.spaces.lead")}</p>
 				</header>
 

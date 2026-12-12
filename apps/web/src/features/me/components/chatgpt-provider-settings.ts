@@ -1,5 +1,18 @@
 import { type RefObject, useRef, useState } from "react";
 
+/** One rate-limit window: how much is used and when it resets (unix seconds). */
+export interface ChatGptQuotaWindow {
+	usedPercent: number;
+	windowSeconds: number;
+	resetsAt?: number | null;
+}
+
+export interface ChatGptQuota {
+	windows: ChatGptQuotaWindow[];
+	credits?: number | null;
+	unlimited: boolean;
+}
+
 export interface ChatGptAccount {
 	id: string;
 	email: string | null;
@@ -33,7 +46,8 @@ export interface ChatGptProviderAdapter {
 	test(accountId: string, model: string): Promise<{ text: string }>;
 	models(accountId: string): Promise<ChatGptProvider>;
 	remove(): Promise<void>;
-	openUsage(): Promise<void>;
+	/** How much of the subscription is left, as ChatGPT itself reports it. */
+	quota(accountId: string): Promise<ChatGptQuota>;
 }
 
 function settings(provider: ChatGptProvider | null): ChatGptSettings {
