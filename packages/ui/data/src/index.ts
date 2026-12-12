@@ -131,6 +131,7 @@ export {
 } from "./hooks/social.ts";
 export { type ReleaseChannel, type UpdateChannel, useUpdateChannel } from "./hooks/update-channel.ts";
 export { useOutwardActions, useStartBotChat, useVisitActions } from "./hooks/visits.ts";
+export { useWatches } from "./hooks/watches.ts";
 export {
 	AvatarImageTooLargeError,
 	encodeSmallerImage,

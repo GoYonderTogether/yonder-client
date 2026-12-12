@@ -1,32 +1,38 @@
-/* Shared sections, closing CTA, and footer */
+/* Shared section rhythm, closing CTA, and footer. Sections are separated by air, not by bands. */
 .lp-section {
 	position: relative;
-	padding-block: clamp(72px, 9vw, 124px);
+	padding-block: var(--lp-section);
 }
 
 .lp-section h2 {
 	font-size: var(--lp-text-head);
-	line-height: 1.15;
-	letter-spacing: -0.02em;
+	line-height: 1.14;
+	letter-spacing: -0.028em;
 }
 
 .lp-head {
 	display: flex;
-	max-width: 720px;
+	max-width: 760px;
 	flex-direction: column;
 	gap: 14px;
 	margin-bottom: clamp(36px, 4.5vw, 56px);
 }
 
-.lp-head p {
-	max-width: 48ch;
+.lp-head p:not(.lp-eyebrow) {
+	max-width: 46ch;
 	color: var(--lp-ink-2);
 	font-size: var(--lp-text-lead);
 }
 
+.lp-eyebrow {
+	color: var(--lp-accent);
+	font-size: var(--lp-text-small);
+	font-weight: var(--font-weight-medium);
+}
+
 /* Closing */
 .lp-closing {
-	padding-block: clamp(72px, 9vw, 120px);
+	padding-block: clamp(80px, 10vw, 128px) clamp(64px, 8vw, 96px);
 	border-top: 1px solid var(--lp-line);
 	text-align: center;
 }
@@ -35,24 +41,31 @@
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: 20px;
+	gap: 18px;
 }
 
 .lp-closing h2 {
-	max-width: 20ch;
-	font-size: var(--lp-text-head);
-	line-height: 1.15;
-	letter-spacing: -0.02em;
+	max-width: 18ch;
+	font-size: clamp(34px, 4.4vw, 60px);
+	line-height: 1.1;
+	letter-spacing: -0.03em;
 }
 
 .lp-closing-lead {
+	max-width: 44ch;
 	color: var(--lp-ink-2);
 	font-size: var(--lp-text-lead);
 }
 
 .lp-closing .lp-actions {
 	justify-content: center;
-	margin-top: 8px;
+	margin-top: 10px;
+}
+
+.lp-closing .lp-action {
+	min-height: 52px;
+	padding-inline: 28px;
+	font-size: 17px;
 }
 
 .lp-mark {
@@ -64,7 +77,7 @@
 	display: flex;
 	flex-wrap: wrap;
 	justify-content: center;
-	gap: 8px;
+	gap: 6px 20px;
 	margin: 0;
 	padding: 0;
 	list-style: none;
@@ -73,17 +86,14 @@
 .lp-platform-row li {
 	display: inline-flex;
 	align-items: center;
-	gap: 8px;
-	padding: 8px 16px;
-	border-radius: 999px;
-	background: var(--lp-fill);
+	gap: 6px;
 	color: var(--lp-ink-2);
 	font-size: var(--lp-text-small);
 }
 
 /* Footer */
 .lp-footer {
-	padding-block: 56px 40px;
+	padding-block: 48px 40px;
 	border-top: 1px solid var(--lp-line);
 	font-size: var(--lp-text-small);
 }
@@ -136,7 +146,7 @@
 	flex-wrap: wrap;
 	justify-content: space-between;
 	gap: 8px 24px;
-	margin-top: 48px;
+	margin-top: 40px;
 	padding-top: 20px;
 	border-top: 1px solid var(--lp-line);
 	color: var(--lp-ink-3);

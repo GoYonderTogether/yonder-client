@@ -56,7 +56,10 @@ export function DownloadControls({
 			<div className="lp-actions">
 				{!inApp ? (
 					<div className="lp-download-split">
-						<a className="lp-action lp-action-secondary lp-download-main" href={download ?? "/download"}>
+						<a
+							className={`lp-action ${appPath ? "lp-action-secondary" : "lp-action-primary"} lp-download-main`}
+							href={download ?? "/download"}
+						>
 							<RecommendedIcon size={16} aria-hidden="true" />
 							{download
 								? t("landing.downloadFor", { platform: t(`landing.platforms.${platform}`) })
@@ -79,7 +82,7 @@ export function DownloadControls({
 								<button
 									{...trigger}
 									type="button"
-									className="lp-action lp-action-secondary lp-download-toggle"
+									className={`lp-action ${appPath ? "lp-action-secondary" : "lp-action-primary"} lp-download-toggle`}
 									aria-label={t("landingPage.downloadOptions")}
 								>
 									<ChevronDown size={16} aria-hidden="true" />
@@ -96,8 +99,9 @@ export function DownloadControls({
 						{t("landing.copyLink")}
 					</button>
 				)}
+				{/* A guest's one primary action is getting in (download, or copy-link inside WeChat); a signed-in visitor's is opening the app. */}
 				<a
-					className={`lp-action ${!appPath && inApp ? "lp-action-secondary" : "lp-action-primary"}`}
+					className={`lp-action ${appPath ? "lp-action-primary" : "lp-action-secondary"}`}
 					href={appPath ?? catalog.web.url ?? "/messages"}
 				>
 					{t(appPath ? "landingPage.openApp" : "landing.useWeb")}

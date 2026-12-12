@@ -21,6 +21,7 @@ export function SpacesSection() {
 		<section id="spaces" className="lp-section" aria-labelledby="lp-spaces-title">
 			<div className="lp-container">
 				<header className="lp-head">
+					<p className="lp-eyebrow">{t("landingPage.nav.spaces")}</p>
 					<h2 id="lp-spaces-title">{t("landingPage.spaces.title")}</h2>
 					<p>{t("landingPage.spaces.lead")}</p>
 				</header>

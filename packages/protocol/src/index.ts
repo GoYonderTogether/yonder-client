@@ -137,6 +137,7 @@ export type {
 	SubtaskSummary,
 	UpdateSubtaskRequest,
 } from "./chat/subtask.ts";
+export type { ConnectorWatchItem, WatchesResponse } from "./chat/watches.ts";
 export type { ApiErrorBody, ErrorCode, Timestamp } from "./common/error.ts";
 export { ERROR_CODES } from "./common/error.ts";
 export * from "./connectors/android.ts";

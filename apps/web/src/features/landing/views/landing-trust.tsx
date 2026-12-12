@@ -10,10 +10,11 @@ export function TrustSection() {
 	const [locked, setLocked] = useState(true);
 
 	return (
-		<section id="trust" className="lp-section lp-section-chrome" aria-labelledby="lp-trust-title">
+		<section id="trust" className="lp-section" aria-labelledby="lp-trust-title">
 			<div className="lp-container">
 				<div className="lp-trust-top">
 					<header className="lp-head">
+						<p className="lp-eyebrow">{t("landingPage.nav.trust")}</p>
 						<h2 id="lp-trust-title">{t("landingPage.trust.title")}</h2>
 						<p>{t("landingPage.trust.lead")}</p>
 					</header>

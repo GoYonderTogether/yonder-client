@@ -20,6 +20,7 @@ import { quotaEndpoints } from "./quota.ts";
 import { sceneEndpoints } from "./scenes.ts";
 import { scheduleEndpoints } from "./schedules.ts";
 import { skillEndpoints } from "./skills.ts";
+import { watchEndpoints } from "./watches.ts";
 
 export type { SessionSummary } from "./account.ts";
 
@@ -42,6 +43,7 @@ export function createEndpoints(client: ApiClient) {
 		...accountEndpoints(client),
 		...commerceEndpoints(client),
 		...agentCardEndpoints(client),
+		...watchEndpoints(client),
 	};
 }
 

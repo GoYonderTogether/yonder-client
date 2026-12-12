@@ -19,7 +19,7 @@ body:has(.lp) {
 	color: var(--lp-ink);
 	font-family: var(--lp-font);
 	font-size: var(--lp-text-body);
-	line-height: 1.65;
+	line-height: 1.6;
 	isolation: isolate;
 }
 
@@ -56,14 +56,12 @@ body:has(.lp) {
 	padding-inline: var(--lp-gutter);
 }
 
-/* Navigation */
+/* Navigation: a solid bar, no glass, so the page reads as one sheet of paper. */
 .lp-nav {
 	position: sticky;
 	top: 0;
 	z-index: 20;
-	backdrop-filter: blur(18px) saturate(1.4);
-	background: color-mix(in oklab, var(--lp-paper) 84%, transparent);
-	border-bottom: 1px solid var(--lp-line);
+	background: var(--lp-paper);
 }
 
 .lp-nav-inner {
@@ -183,13 +181,13 @@ body:has(.lp) {
 	font-size: var(--lp-text-small);
 }
 
-/* Capsule selector: compact pill tabs per design-draft/12 */
+/* Capsule selector: the one segmented control the page uses, for switching a mock's subject. */
 .lp-capsules {
 	display: inline-flex;
 	flex-wrap: wrap;
-	gap: 6px;
-	padding: 4px;
-	border-radius: 999px;
+	gap: 2px;
+	padding: 3px;
+	border-radius: var(--lp-radius-control);
 	background: var(--lp-fill);
 }
 
@@ -200,7 +198,7 @@ body:has(.lp) {
 	height: 32px;
 	padding-inline: 14px;
 	border: 0;
-	border-radius: 999px;
+	border-radius: var(--lp-radius-control-sm);
 	background: transparent;
 	color: var(--lp-ink-2);
 	font: inherit;
@@ -268,8 +266,8 @@ body:has(.lp) {
 		flex-direction: column;
 	}
 
-	.lp-capsules {
-		border-radius: var(--lp-radius-card);
+	.lp-capsule {
+		padding-inline: 10px;
 	}
 }
 

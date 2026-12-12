@@ -1,9 +1,9 @@
-/* Interactive Context Hub Comparison Stage */
+/* The hero's product window: one question, two answers, shown the way the app shows a conversation. */
 .lp-stage {
 	width: 100%;
-	max-width: 1040px;
+	max-width: 1080px;
 	padding: clamp(18px, 2.5vw, 28px);
-	border: 1px solid var(--lp-line-strong);
+	border: 1px solid var(--lp-line);
 	border-radius: var(--lp-radius-panel);
 	background: var(--lp-panel);
 	box-shadow: var(--lp-shadow-panel);
@@ -22,7 +22,7 @@
 .lp-memory-strip {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 8px;
+	gap: 6px 14px;
 	margin: 0;
 	padding: 0;
 	list-style: none;
@@ -32,9 +32,6 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
-	padding: 4px 10px;
-	border-radius: 999px;
-	background: var(--lp-fill);
 	color: var(--lp-ink-2);
 	font-size: var(--lp-text-micro);
 }
@@ -76,15 +73,14 @@
 	background: var(--color-memory-ai);
 }
 
+/* The question is the visitor's own bubble, on the right, the way the app draws it. */
 .lp-prompt-bar {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
+	justify-content: space-between;
 	gap: 10px 14px;
-	margin-block: 18px;
-	padding: 14px 18px;
-	border-radius: var(--lp-radius-card);
-	background: var(--lp-paper-2);
+	margin-block: 20px 18px;
 }
 
 .lp-prompt-tag {
@@ -98,6 +94,10 @@
 }
 
 .lp-prompt-text {
+	max-width: 78%;
+	padding: 12px 18px;
+	border-radius: var(--lp-radius-card);
+	background: var(--lp-accent-subtle);
 	color: var(--lp-ink);
 	font-size: var(--lp-text-body);
 	font-weight: var(--font-weight-medium);
@@ -125,18 +125,16 @@
 	display: flex;
 	flex-direction: column;
 	gap: 14px;
-	padding: 20px;
+	padding: 22px;
 	border-radius: var(--lp-radius-card);
-	border: 1px solid var(--lp-line);
 }
 
 .lp-compare-without {
-	background: var(--lp-paper-2);
+	background: var(--lp-fill);
 }
 
 .lp-compare-with {
 	background: var(--lp-accent-subtle);
-	border-color: color-mix(in oklab, var(--lp-accent) 28%, transparent);
 }
 
 .lp-compare-head {
@@ -180,8 +178,6 @@
 
 .lp-compare-foot {
 	margin-top: auto;
-	padding-top: 12px;
-	border-top: 1px solid var(--lp-line);
 	color: var(--lp-ink-3);
 	font-size: var(--lp-text-micro);
 }
@@ -192,8 +188,6 @@
 	align-items: center;
 	gap: 8px;
 	margin-top: auto;
-	padding-top: 12px;
-	border-top: 1px solid color-mix(in oklab, var(--lp-accent) 16%, transparent);
 }
 
 .lp-sources-label {
@@ -216,7 +210,7 @@
 
 .lp-compare-sources li {
 	padding: 2px 10px;
-	border-radius: 999px;
+	border-radius: var(--lp-radius-control-sm);
 	background: var(--lp-panel);
 	color: var(--lp-ink-2);
 	font-size: var(--lp-text-micro);
@@ -225,5 +219,9 @@
 @media (max-width: 48rem) {
 	.lp-compare-grid {
 		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.lp-prompt-text {
+		max-width: 100%;
 	}
 }

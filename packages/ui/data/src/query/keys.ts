@@ -6,6 +6,7 @@ export const keys = {
 	me: () => ["me"] as const,
 	notifications: () => ["notifications"] as const,
 	goals: () => ["goals"] as const,
+	watches: () => ["watches"] as const,
 	sessions: () => ["sessions"] as const,
 	devices: () => ["devices"] as const,
 	deviceRegistration: (installationId: string) => ["device-registration", installationId] as const,

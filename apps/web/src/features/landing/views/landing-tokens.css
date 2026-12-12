@@ -1,6 +1,8 @@
 /*
  * Landing tokens: thin aliases over the app's own tokens, so the page wears the product's
  * white, grey and black in light and dark, and follows any later change to the app's system.
+ * The one thing this file adds is the wash: the six memory colours the product already gives
+ * to sources, thinned until they read as light on paper rather than as labels.
  */
 :root {
 	--lp-paper: var(--color-bg-base);
@@ -23,17 +25,15 @@
 	--lp-shadow-panel: var(--shadow-lg);
 	--lp-shadow-card: var(--shadow-md);
 	--lp-shadow-chip: var(--shadow-sm);
-	--lp-mask: var(--color-text-primary);
-	--lp-blob-a: color-mix(in oklab, var(--color-text-primary) 9%, transparent);
-	--lp-blob-b: color-mix(in oklab, var(--color-accent) 7%, transparent);
-	--lp-blob-c: color-mix(in oklab, var(--color-text-primary) 6%, transparent);
-	--lp-dot: color-mix(in oklab, var(--color-text-primary) 14%, transparent);
-	--lp-dot-lit: color-mix(in oklab, var(--color-text-primary) 38%, transparent);
-	--lp-sheen: color-mix(in oklab, var(--color-bg-base) 70%, transparent);
-	--lp-glass: color-mix(in oklab, var(--color-bg-surface) 78%, transparent);
 	--lp-font: var(--font-sans);
 
-	--lp-text-hero: clamp(44px, 5.4vw, 76px);
+	--lp-aura-photo: color-mix(in oklab, var(--color-memory-photo) 15%, transparent);
+	--lp-aura-voice: color-mix(in oklab, var(--color-memory-voice) 11%, transparent);
+	--lp-aura-chat: color-mix(in oklab, var(--color-memory-chat) 12%, transparent);
+	--lp-aura-place: color-mix(in oklab, var(--color-memory-place) 13%, transparent);
+	--lp-aura-doc: color-mix(in oklab, var(--color-memory-doc) 11%, transparent);
+
+	--lp-text-hero: clamp(42px, 5.6vw, 80px);
 	--lp-text-head: clamp(30px, 3.4vw, 48px);
 	--lp-text-lead: clamp(17px, 1.3vw, 20px);
 	--lp-text-body: 16px;
@@ -43,9 +43,10 @@
 	--lp-container: 1200px;
 	--lp-gutter: clamp(20px, 4vw, 48px);
 	--lp-gap: clamp(24px, 3vw, 40px);
-	--lp-section: clamp(96px, 11vw, 152px);
+	--lp-section: clamp(88px, 10vw, 140px);
 	--lp-nav: 64px;
 	--lp-radius-control: var(--radius-control);
+	--lp-radius-control-sm: var(--radius-control-sm);
 	--lp-radius-card: var(--radius-card);
 	--lp-radius-panel: var(--radius-panel);
 	--lp-control: var(--control-lg);
@@ -53,6 +54,4 @@
 
 	--lp-ease: var(--ease-decelerate);
 	--lp-fast: var(--duration-fast);
-	--lp-base: 420ms;
-	--lp-slow: 800ms;
 }
