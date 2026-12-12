@@ -129,7 +129,7 @@ test.describe("phone", () => {
 		// Leaving the preview restores the empty draft, so the other segment starts its own sentence.
 		await page.keyboard.press("Escape");
 		await expect(drawer).toHaveCount(0);
-		await page.getByRole("radio", { name: "目标", exact: true }).click();
+		await page.getByRole("radio", { name: "关注", exact: true }).click();
 		await expect(page).toHaveURL(/\/tasks\/scheduled$/);
 		await openPreset(page);
 		await expect(drawer.getByRole("textbox", { name: composerName })).toHaveValue(goalPreset);

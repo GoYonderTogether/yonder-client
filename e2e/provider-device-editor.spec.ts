@@ -147,6 +147,7 @@ test("one editor selects Cloud or an approved Desktop, and Web sends only the ex
 		.poll(() => requests.saves)
 		.toEqual([
 			{
+				transports: ["device"],
 				name: "本机模型 Vol.1",
 				note: null,
 				models: ["fixture-model"],
@@ -400,6 +401,7 @@ test("desktop shell uses the same editor and keeps localhost in the current-devi
 			{
 				...target,
 				protocol: "anthropic-messages",
+				transports: ["device"],
 				name: "桌面本地模型",
 				note: null,
 				models: ["fixture-model"],

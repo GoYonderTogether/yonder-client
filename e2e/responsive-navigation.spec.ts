@@ -556,7 +556,7 @@ test.describe("phone", () => {
 		await page.goto("/tasks");
 		for (const [label, option, path, screenshot] of [
 			// Memory has no sections since 11-19: it is one page under its card.
-			["任务", "目标", "/tasks/scheduled", "phone-tasks-zh.png"],
+			["任务", "关注", "/tasks/scheduled", "phone-tasks-zh.png"],
 		]) {
 			const sections = page.getByRole("radiogroup", { name: label, exact: true });
 			await expect(sections).toBeVisible();
