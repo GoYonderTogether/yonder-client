@@ -455,6 +455,8 @@ export type {
 	SceneList,
 	SceneModel,
 	ScenePayer,
+	SetModelEnabledRequest,
+	SetModelEnabledResponse,
 	TaskSessionModel,
 	UpdateNoteRequest,
 	UpdateNoteResponse,
