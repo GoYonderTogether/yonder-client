@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26121207] - 2026-12-12
+
+### Changed
+
+- web：render responsive landing before app scripts
+
 ## [0.3.26121206] - 2026-12-12
 
 ### Added
