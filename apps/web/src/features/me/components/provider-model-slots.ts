@@ -24,6 +24,12 @@ export interface ModelSlot {
 	note: string;
 	/** The note the server already stores, so a save that left the box alone does not rewrite it. */
 	savedNote?: string;
+	/**
+	 * Whether the owner lets this model be used. A stored model turned off stays in the table with
+	 * its switch off, so it can be turned back on; the save sends only the enabled ones as the
+	 * provider's `models`, and the server keeps the owner's own switch.
+	 */
+	enabled?: boolean;
 }
 
 export function newSlot(partial: Partial<ModelSlot> = {}): ModelSlot {
@@ -61,8 +67,13 @@ export function slotsFromProvider(
 	models: readonly string[],
 	metadata: Record<string, ProviderModelMetadata> | undefined,
 	names: Record<string, string> | undefined,
+	disabled: readonly string[] = [],
 ): ModelSlot[] {
-	return models.map((id) =>
+	// A model the owner turned off keeps its row, with the switch off, so it can be turned back on.
+	// Enabled models come first, in the order the provider lists them.
+	const off = new Set(disabled);
+	const ids = [...models, ...disabled.filter((id) => !models.includes(id))];
+	return ids.map((id) =>
 		newSlot({
 			id,
 			name: names?.[id] ?? metadata?.[id]?.name ?? "",
@@ -70,6 +81,7 @@ export function slotsFromProvider(
 			maxOutput: metadata?.[id]?.maxOutput ? formatTokens(metadata[id]?.maxOutput as number) : "",
 			efforts: readEfforts(metadata?.[id]?.efforts),
 			...(metadata?.[id]?.note ? { note: metadata[id]?.note as string, savedNote: metadata[id]?.note as string } : {}),
+			...(off.has(id) ? { enabled: false } : {}),
 		}),
 	);
 }

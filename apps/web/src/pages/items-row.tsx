@@ -32,7 +32,10 @@ export function ItemRow({
 	const detail = useItem(item.state === "running" ? item.id : null);
 	const { cancel } = useItemActions();
 	const reply = useItemPendingReply(item);
-	const running = item.state === "running";
+	// A task is live while it runs and while its reply is still coming: a finished item whose answer
+	// has not arrived yet keeps the same timer it had a moment ago.
+	const startedAt = reply?.createdAt ?? (item.state === "running" ? item.startedAt : null);
+	const running = startedAt !== null;
 	const subtitle = itemSubtitle(item, i18n.language, t, detail.data?.activity?.currentLabel ?? null);
 	return (
 		<ListRow
@@ -66,7 +69,7 @@ export function ItemRow({
 									aria-hidden="true"
 									className="size-[var(--text-micro)] shrink-0 motion-safe:animate-spin text-[var(--color-text-tertiary)]"
 								/>
-								<ItemRuntime startedAt={reply?.createdAt ?? item.startedAt} />
+								<ItemRuntime startedAt={startedAt} />
 							</>
 						) : null}
 						{subtitle ? (

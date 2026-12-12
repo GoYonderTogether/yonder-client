@@ -52,6 +52,10 @@ async function openGoals(page: Page) {
 	);
 	await page.route("**/v1/schedules", (route) => route.fulfill({ json: { items: [schedule] } }));
 	await page.route("**/v1/schedules/sleep-reminder", (route) => route.fulfill({ json: schedule }));
+	// 「关注」 reads the one watch list: the proposed goal stays on 灵感, so only the live one is here.
+	await page.route("**/v1/watches", (route) =>
+		route.fulfill({ json: { connectors: [], schedules: [schedule], goals: [goal] } }),
+	);
 	await page.goto("/tasks/scheduled");
 }
 

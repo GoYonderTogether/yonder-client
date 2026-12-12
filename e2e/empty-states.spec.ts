@@ -52,7 +52,7 @@ const scenarios: Scenario[] = [
 	},
 	{ id: "tasks", path: "/tasks", label: "还没有事项", kind: "page" },
 	{ id: "task-new", path: "/tasks/new", label: "还没有消息", kind: "page" },
-	{ id: "task-goals", path: "/tasks/scheduled", label: "还没有目标", kind: "page" },
+	{ id: "task-goals", path: "/tasks/scheduled", label: "还没有持续关注的内容", kind: "page" },
 	{ id: "task-archive", path: "/tasks", label: "没有已归档的事项", kind: "inline", open: getButton("已归档") },
 	{
 		id: "forward-empty",

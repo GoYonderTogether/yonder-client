@@ -81,6 +81,12 @@ export interface SaveProviderRequest {
 	/** The four wire names, plus the two pre-release names a device-model client may still send. */
 	protocol: Provider["protocol"] | "openai" | "anthropic";
 	models: string[];
+	/**
+	 * Models this provider knows that the owner keeps off. They are not in `models`, so nothing can
+	 * choose them, and the switch survives a later discovery pass or device sync. Their metadata
+	 * travels in `metadata` as usual, so turning one back on shows the window and levels it had.
+	 */
+	disabledModels?: string[];
 	/** Which of `models` this provider answers with; defaults to the first when omitted. */
 	defaultModel?: string | null;
 	apiKey?: string;

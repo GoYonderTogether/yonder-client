@@ -94,7 +94,13 @@ export function ProviderEditor({
 	const [note, setNote] = useState(provider?.note ?? preset?.note ?? "");
 	const [baseUrl, setBaseUrl] = useState(provider?.baseUrl ?? preset?.baseUrl ?? "");
 	const [slots, setSlots] = useState<ModelSlot[]>(() => {
-		if (provider) return slotsFromProvider(provider.models, provider.metadata, namesFrom(provider.metadata));
+		if (provider)
+			return slotsFromProvider(
+				provider.models,
+				provider.metadata,
+				namesFrom(provider.metadata),
+				provider.disabledModels,
+			);
 		const ids = (preset?.models ?? "")
 			.split(",")
 			.map((id) => id.trim())

@@ -61,5 +61,12 @@ export function useProviderActions() {
 			},
 		}),
 		test: useMutation({ mutationFn: ({ id, model }: { id: string; model?: string }) => api.testProvider(id, model) }),
+		// A model turned off leaves every picker at once, and a default that named it may move, so
+		// the inherited scene and task-session reads are refreshed with the provider list.
+		setModelEnabled: useMutation({
+			mutationFn: ({ providerId, model, enabled }: { providerId: string; model: string; enabled: boolean }) =>
+				api.setModelEnabled(providerId, model, enabled),
+			onSuccess: () => Promise.all([refresh(), refreshInheritedModels()]),
+		}),
 	};
 }

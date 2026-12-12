@@ -15,6 +15,7 @@ import type {
 	Scene,
 	SceneList,
 	SceneModel,
+	SetModelEnabledResponse,
 	TaskSessionModel,
 	UpdateNoteRequest,
 	UpdateNoteResponse,
@@ -41,6 +42,14 @@ export function providerEndpoints(client: ApiClient) {
 		/** 1..50 provider and model notes in one atomic write. */
 		batchUpdateNotes(body: BatchUpdateNotesRequest): Promise<BatchUpdateNotesResponse> {
 			return client.request("/v1/models/notes", { method: "PATCH", body });
+		},
+
+		/** The owner's switch for one model: off removes it from every picker, tool and run. */
+		setModelEnabled(providerId: string, model: string, enabled: boolean): Promise<SetModelEnabledResponse> {
+			return client.request(
+				`/v1/providers/${encodeURIComponent(providerId)}/models/${encodeURIComponent(model)}/enabled`,
+				{ method: "PUT", body: { enabled } },
+			);
 		},
 
 		providerDeviceEndpoints(signal?: AbortSignal): Promise<{ items: DeviceModelEndpointView[] }> {

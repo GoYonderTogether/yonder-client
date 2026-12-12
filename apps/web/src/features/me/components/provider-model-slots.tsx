@@ -1,4 +1,4 @@
-import { Button, IconButton, SelectField, TextAreaField, TextField } from "@yonder/ui-components";
+import { Button, IconButton, SelectField, Switch, TextAreaField, TextField } from "@yonder/ui-components";
 import { ChevronDown, Download, ListChecks, Plus, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { EffortField } from "./provider-model-effort-field.tsx";
@@ -52,6 +52,7 @@ function ModelSlotRow({
 		.join(" · ");
 	const advanced = Boolean(slot.contextLength || slot.maxOutput || slot.efforts.length || slot.note.trim());
 	const notePreview = slot.note.trim().split("\n")[0] ?? "";
+	const off = slot.enabled === false;
 	return (
 		<div className="flex min-w-0 flex-col gap-[var(--spacing-2)] rounded-[var(--radius-card)] border border-[var(--color-border-subtle)] p-[var(--spacing-3)]">
 			<div className="flex items-center gap-[var(--spacing-2)]">
@@ -85,6 +86,14 @@ function ModelSlotRow({
 						</span>
 					) : null}
 				</div>
+				{/* The owner's switch: off means no picker, Bot tool or run may choose this model. */}
+				<Switch
+					aria-label={t("models.slotEnabled", { name: slot.name.trim() || slot.id.trim() })}
+					title={off ? t("models.slotDisabledHint") : t("models.slotEnabledHint")}
+					checked={!off}
+					disabled={disabled}
+					onChange={(event) => onChange({ enabled: event.target.checked })}
+				/>
 				<Button
 					type="button"
 					size="sm"

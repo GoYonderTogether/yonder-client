@@ -88,7 +88,19 @@ export function useProviderSubmit(options: {
 			await actions.save(options.provider?.id, {
 				name: values.name.trim(),
 				note: values.note.trim() || null,
-				models: slots.map((slot) => slot.id.trim()),
+				// Only the models the owner left on are offered: a row switched off keeps its metadata
+				// but is not sent as a model, so the server keeps the owner's switch for it.
+				models: slots.filter((slot) => slot.enabled !== false).map((slot) => slot.id.trim()),
+				// A row switched off is not offered, but it is named here so the server keeps it off
+				// through a later discovery pass rather than forgetting the owner's decision.
+				...(slots.some((slot) => slot.enabled === false)
+					? {
+							disabledModels: slots
+								.filter((slot) => slot.enabled === false)
+								.map((slot) => slot.id.trim())
+								.filter(Boolean),
+						}
+					: {}),
 				metadata: saveMetadata(slots),
 				...(target
 					? { origin: "device", ...target, protocol: options.deviceProtocol }

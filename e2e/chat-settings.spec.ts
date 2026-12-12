@@ -288,6 +288,10 @@ test("goal and schedule details remain separate tabs beside their task list", as
 	);
 	await page.route("**/v1/schedules", (route) => route.fulfill({ json: { items: [schedule] } }));
 	await page.route("**/v1/schedules/sch_1", (route) => route.fulfill({ json: schedule }));
+	// 「关注」 reads one list of what keeps running in the background (tasks-redesign SPEC §3.1).
+	await page.route("**/v1/watches", (route) =>
+		route.fulfill({ json: { connectors: [], schedules: [schedule], goals: [goal] } }),
+	);
 	await page.goto("/tasks/scheduled");
 	await page.getByRole("button", { name: /跟进项目里程碑/ }).click();
 	await expect(tabBody(page)).toContainText(goal.outcome);
