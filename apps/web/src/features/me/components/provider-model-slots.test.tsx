@@ -5,7 +5,7 @@ import { createI18n } from "@yonder/ui-i18n";
 import { useState } from "react";
 import { I18nextProvider } from "react-i18next";
 import { expect, test } from "vitest";
-import { type ModelSlot, saveMetadata } from "./provider-model-slots.ts";
+import { type ModelSlot, saveMetadata, slotsFromProvider } from "./provider-model-slots.ts";
 import { ProviderModelSlots } from "./provider-model-slots.tsx";
 
 const initial: ModelSlot[] = [
@@ -85,4 +85,32 @@ test.each([
 	fireEvent.click(second);
 	fireEvent.pointerDown(document.body);
 	expect(screen.queryByRole("menu")).toBeNull();
+});
+
+test("a model the owner turned off keeps its row with the switch off, and the save leaves it out", () => {
+	const slots = slotsFromProvider(["opus", "sonnet"], { sonnet: { name: "Sonnet" } }, undefined, ["haiku"]);
+	expect(slots.map((slot) => slot.id)).toEqual(["opus", "sonnet", "haiku"]);
+	expect(slots.map((slot) => slot.enabled !== false)).toEqual([true, true, false]);
+	// The row is drawn with its own switch, so it can be turned back on without re-adding the model.
+	render(
+		<I18nextProvider i18n={createI18n("zh-CN")}>
+			<ProviderModelSlots
+				slots={slots}
+				available={[]}
+				disabled={false}
+				errorOf={() => undefined}
+				onChange={() => {}}
+				onTest={() => {}}
+				testing={null}
+				onFetch={() => {}}
+				onOpenPicker={() => {}}
+				fetching={false}
+				canFetch
+			/>
+		</I18nextProvider>,
+	);
+	const switches = screen.getAllByRole("switch");
+	expect(switches).toHaveLength(3);
+	expect(switches.map((item) => (item as HTMLInputElement).checked)).toEqual([true, true, false]);
+	expect(screen.getByRole("switch", { name: /让 AI 使用 haiku/ })).not.toBeChecked();
 });
