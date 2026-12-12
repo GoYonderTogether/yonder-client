@@ -36,8 +36,6 @@ mod desktop_bot_mcp;
 #[cfg(desktop)]
 mod desktop_bot_mcp_check;
 #[cfg(desktop)]
-mod desktop_bot_mcp_guide;
-#[cfg(desktop)]
 mod desktop_bot_mcp_http;
 #[cfg(desktop)]
 mod desktop_bot_mcp_tools;
@@ -78,13 +76,9 @@ mod connector_tools;
 #[cfg(desktop)]
 mod custom_connector_commands;
 #[cfg(desktop)]
-mod custom_connector_paths;
-#[cfg(desktop)]
 mod custom_connector_runner;
 #[cfg(desktop)]
 mod custom_connector_store;
-#[cfg(desktop)]
-mod custom_connector_support;
 #[cfg(desktop)]
 mod custom_connectors;
 #[cfg(desktop)]
@@ -93,8 +87,6 @@ mod desktop;
 mod desktop_command;
 #[cfg(target_os = "macos")]
 mod desktop_macos;
-#[cfg(desktop)]
-mod desktop_time;
 #[cfg(windows)]
 mod desktop_windows;
 #[cfg(desktop)]
@@ -104,11 +96,7 @@ mod browser_bsk;
 #[cfg(desktop)]
 mod browser_commands;
 #[cfg(desktop)]
-mod browser_limits;
-#[cfg(desktop)]
 mod browser_ops;
-#[cfg(desktop)]
-mod browser_png;
 #[cfg(windows)]
 mod browser_windows;
 #[cfg(desktop)]
@@ -116,13 +104,9 @@ mod local_files;
 #[cfg(desktop)]
 mod local_files_access;
 #[cfg(desktop)]
-mod local_files_binary;
-#[cfg(desktop)]
 mod local_files_grep;
 #[cfg(desktop)]
 mod local_files_grep_file;
-#[cfg(desktop)]
-mod local_files_limits;
 #[cfg(desktop)]
 mod local_files_mutations;
 #[cfg(windows)]
@@ -155,10 +139,6 @@ mod shell_job;
 #[cfg(desktop)]
 mod shell_jobs;
 #[cfg(desktop)]
-mod shell_limits;
-#[cfg(desktop)]
-mod shell_output;
-#[cfg(desktop)]
 mod shell_process;
 #[cfg(windows)]
 mod shell_process_windows;
@@ -189,11 +169,7 @@ mod env_manifest;
 #[cfg(desktop)]
 mod env_paths;
 #[cfg(desktop)]
-mod env_progress;
-#[cfg(desktop)]
 mod env_scripts;
-#[cfg(desktop)]
-mod env_shell;
 #[cfg(desktop)]
 mod env_shims;
 #[cfg(desktop)]
@@ -387,7 +363,7 @@ pub fn run() {
             local_model_commands::local_model_watch
         ])
         .manage(local_files_store::LocalFilesState::default())
-        .manage(custom_connector_support::CustomConnectorState::default())
+        .manage(custom_connectors::CustomConnectorState::default())
         .manage(browser_commands::BrowserState::local())
         .manage(device_model::DeviceModelState::default())
         .manage(chatgpt_provider_store::ProviderState::default())

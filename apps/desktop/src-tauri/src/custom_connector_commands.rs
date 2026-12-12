@@ -16,9 +16,7 @@
 
 use crate::custom_connector_runner;
 use crate::custom_connector_store::{self, Cursors, Grant};
-use crate::custom_connector_paths as paths;
-use crate::custom_connector_support::{main_window, parse_iso_ms, CustomConnectorState};
-use crate::custom_connectors::{self, Package};
+use crate::custom_connectors::{self, main_window, parse_iso_ms, CustomConnectorState, Package};
 use crate::local_files_store::Context;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -136,11 +134,11 @@ pub fn confirmed_package(packages_root: &std::path::Path, slug: &str, entry_sha2
 }
 
 fn grant_file() -> Result<std::path::PathBuf, String> {
-    paths::grants_file()
+    custom_connectors::grants_file()
 }
 
 fn cursors_file() -> Result<std::path::PathBuf, String> {
-    paths::cursors_file()
+    custom_connectors::cursors_file()
 }
 
 /// confirm / execute / collect / ack share one body: read grants, then act. Kept here so each
@@ -197,7 +195,7 @@ pub async fn custom_connector_confirm(
     main_window(&window)?;
     let revision = confirm.revision;
     off_thread(move || {
-        let (grant, slug) = confirm_in(&grant_file()?, &paths::packages_root()?, &context, &confirm)?;
+        let (grant, slug) = confirm_in(&grant_file()?, &custom_connectors::packages_root()?, &context, &confirm)?;
         let _ = app.emit_to(
             "main",
             "custom-connector-ready",
@@ -258,7 +256,7 @@ pub fn reauth_report(
 
 pub async fn execute_call(app: AppHandle, context: Context, call: &CallInput) -> Result<CallReply, String> {
     let grants_file = grant_file()?;
-    let packages_root = paths::packages_root()?;
+    let packages_root = custom_connectors::packages_root()?;
     let (package, expires_ms) = match check_call(
         &grants_file,
         &packages_root,
@@ -336,7 +334,7 @@ pub async fn custom_connector_poll(
 ) -> Result<Value, String> {
     main_window(&window)?;
     off_thread(move || {
-        let report = poll_in(&grant_file()?, &paths::packages_root()?, &context, connections)?;
+        let report = poll_in(&grant_file()?, &custom_connectors::packages_root()?, &context, connections)?;
         app.state::<CustomConnectorState>().keep(
             &report["installed"]
                 .as_array()
@@ -423,7 +421,7 @@ fn collect_in(app: &AppHandle, context: &Context, connection_id: &str, batch_id:
     else {
         return Err("permission_denied".into());
     };
-    let package = custom_connectors::load(&grant.slug, &paths::package_root(&grant.slug)?)?;
+    let package = custom_connectors::load(&grant.slug, &custom_connectors::package_root(&grant.slug)?)?;
     if package.sha256 != grant.entry_sha256 {
         return Ok(json!({ "blocked": "needs_reauth" }));
     }
@@ -438,7 +436,7 @@ fn collect_in(app: &AppHandle, context: &Context, connection_id: &str, batch_id:
             // The cursor the batch would advance to is recorded before the emit, so a crash between
             // sending and the ack leaves it pending and the same batch is polled again next time.
             let cursor = next.unwrap_or_else(|| custom_connector_store::cursor_of(&cursors, connection_id));
-            remember_batch(&paths::batches_file()?, batch_id, &cursor)?;
+            remember_batch(&custom_connectors::batches_file()?, batch_id, &cursor)?;
             let events = output.as_array().cloned().unwrap_or_default();
             let batch = PolledBatch {
                 connection_id: connection_id.to_owned(),
@@ -474,7 +472,7 @@ pub async fn custom_connector_ack(
         {
             return Err("permission_denied".into());
         }
-        ack_in(&cursors_file()?, &paths::batches_file()?, &connection_id, &batch_id)
+        ack_in(&cursors_file()?, &custom_connectors::batches_file()?, &connection_id, &batch_id)
     })
     .await
 }

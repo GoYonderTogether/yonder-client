@@ -382,3 +382,100 @@ fn now_ms() -> u64 {
         .map(|d| d.as_millis() as u64)
         .unwrap_or(u64::MAX)
 }
+
+// ---------------------------------------------------------------------------
+// Device-side numeric boundaries
+// ---------------------------------------------------------------------------
+
+/// The largest file `edit` will open, 32 MiB.
+pub const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
+/// One page of `read` returns at most this much text.
+pub const MAX_PAGE_BYTES: usize = 65_536;
+/// Bound on one input value (`content`, `oldString`, `newString`), matching the server.
+pub const MAX_INPUT_BYTES: usize = 65_536;
+pub const MAX_READ_LINES: usize = 2_000;
+pub const MAX_OFFSET: usize = 1_000_000;
+/// Bytes `read` and `grep` inspect at the start of a file to decide it is binary.
+pub const SNIFF_BYTES: usize = 65_536;
+pub const SCAN_DEADLINE_MS: u64 = 15_000;
+pub const SCAN_RECEIPT_MARGIN_MS: u64 = 2_000;
+pub const SCAN_VISITS: u64 = 100_000;
+pub const SCAN_QUEUE: usize = 10_000;
+pub const SCAN_RESULTS: usize = 200;
+pub const GREP_LIMIT_MAX: usize = 200;
+pub const GREP_LIMIT_DEFAULT: usize = 100;
+pub const GREP_TEXT_CHARS: usize = 300;
+pub const GREP_TEXT_LEAD: usize = 100;
+pub const GREP_WINDOW_OVERLAP: usize = 4 * 1024;
+pub const GREP_LINE_BYTES: usize = 64 * 1024;
+pub const GREP_SCAN_BYTES: u64 = 256 * 1024 * 1024;
+pub const GREP_PAYLOAD_BYTES: usize = 128 * 1024;
+pub const GREP_MATCH_OVERHEAD: usize = 32;
+pub const PATTERN_CHARS: usize = 500;
+pub const REGEX_SIZE_BYTES: usize = 1 << 20;
+
+// ---------------------------------------------------------------------------
+// Binary file detection
+// ---------------------------------------------------------------------------
+
+/// The kind of a file from its first bytes, or `unknown`.
+pub fn file_type(head: &[u8]) -> &'static str {
+    if head.starts_with(b"SQLite format 3\0") {
+        "sqlite"
+    } else if head.starts_with(b"%PDF-") {
+        "pdf"
+    } else if head.starts_with(&[0x50, 0x4b, 0x03, 0x04]) {
+        "zip"
+    } else if head.starts_with(&[0x1f, 0x8b]) {
+        "gzip"
+    } else if head.starts_with(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]) {
+        "png"
+    } else if head.starts_with(&[0xff, 0xd8, 0xff]) {
+        "jpeg"
+    } else if head.starts_with(b"GIF87a") || head.starts_with(b"GIF89a") {
+        "gif"
+    } else {
+        "unknown"
+    }
+}
+
+/// The size and kind of a file that `read` refused as binary, for the failure receipt.
+pub fn describe_binary(path: &std::path::Path) -> Option<(u64, &'static str)> {
+    use std::io::Read;
+    let mut file = crate::local_files_text::open_regular(path).ok()?;
+    let size = file.metadata().ok()?.len();
+    let mut head = vec![0u8; SNIFF_BYTES];
+    let count = file.read(&mut head).ok()?;
+    Some((size, file_type(&head[..count])))
+}
+
+/// True when the leading bytes hold a NUL or start with a known binary header.
+pub fn is_binary(head: &[u8]) -> bool {
+    head.contains(&0) || file_type(head) != "unknown"
+}
+
+#[cfg(test)]
+mod binary_tests {
+    use super::*;
+
+    #[test]
+    fn names_common_headers_and_flags_nul() {
+        let mut sqlite = b"SQLite format 3\0".to_vec();
+        sqlite.extend_from_slice(&[0u8; 32]);
+        assert_eq!(file_type(&sqlite), "sqlite");
+        assert!(is_binary(&sqlite));
+        assert_eq!(file_type(b"%PDF-1.7\n"), "pdf");
+        assert_eq!(file_type(&[0x50, 0x4b, 0x03, 0x04, 1]), "zip");
+        assert_eq!(file_type(&[0x1f, 0x8b, 8]), "gzip");
+        assert_eq!(
+            file_type(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]),
+            "png"
+        );
+        assert_eq!(file_type(&[0xff, 0xd8, 0xff, 0xe0]), "jpeg");
+        assert_eq!(file_type(b"GIF89a.."), "gif");
+        assert_eq!(file_type(b"plain text"), "unknown");
+        assert!(!is_binary(b"plain text\n{\"a\":1}"));
+        assert!(is_binary(b"text\0more"));
+        assert_eq!(file_type(b"text\0more"), "unknown");
+    }
+}

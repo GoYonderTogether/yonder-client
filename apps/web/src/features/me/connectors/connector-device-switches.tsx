@@ -3,7 +3,7 @@ import { Button, ListSwitch } from "@yonder/ui-components";
 import { useConnectorActions } from "@yonder/ui-data";
 import { useEffect, useEffectEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { deviceDisplayName } from "../components/device-display-name.ts";
+import { deviceDisplayName } from "../components/devices-section.tsx";
 import {
 	browserPresentation,
 	connectorPresentation,

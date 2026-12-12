@@ -1,4 +1,4 @@
-use crate::local_files_binary::describe;
+use crate::local_files::describe_binary as describe;
 use crate::local_files_mutations::nonce;
 use crate::local_files_read::{read_page, Page, Start};
 use crate::local_files_text::hash;

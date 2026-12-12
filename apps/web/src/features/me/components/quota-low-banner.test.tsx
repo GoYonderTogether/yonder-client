@@ -5,7 +5,7 @@ import type { QuotaResponse } from "@yonder/protocol";
 import { createI18n, type Locale } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
-import { exhaustedPools, QuotaLowBanner } from "./quota-low-banner.tsx";
+import { exhaustedPools, QuotaLowBanner } from "./quota-section.tsx";
 
 const pool = (remaining: number, granted = 10_000_000) => ({
 	granted,

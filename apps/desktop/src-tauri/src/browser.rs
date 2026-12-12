@@ -19,11 +19,33 @@
 //! replaced, and `bsk daemon start` runs only when nothing is listening.
 
 use crate::browser_bsk::{Bsk, BskError};
-use crate::browser_limits as limits;
 use crate::browser_ops::{act, clean, navigate, observe, session, strings};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
+
+/// How long each `bsk` invocation may take before the device kills it and answers `bsk_timeout`.
+pub const STATUS_TIMEOUT: Duration = Duration::from_secs(5);
+pub const DAEMON_START_TIMEOUT: Duration = Duration::from_secs(10);
+pub const SESSION_START_TIMEOUT: Duration = Duration::from_secs(15);
+pub const SESSION_STOP_TIMEOUT: Duration = Duration::from_secs(10);
+pub const LIST_TIMEOUT: Duration = Duration::from_secs(10);
+pub const NAVIGATE_TIMEOUT: Duration = Duration::from_secs(35);
+pub const OBSERVE_TIMEOUT: Duration = Duration::from_secs(15);
+pub const ACT_TIMEOUT: Duration = Duration::from_secs(15);
+pub const SCREENSHOT_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// Seconds passed to `bsk`'s `--timeout` flag where supported, kept slightly below the supervisor
+/// deadline so `bsk` has time to print its own JSON failure before the supervisor sends SIGKILL.
+pub const NAVIGATE_CLI_SECONDS: u64 = 30;
+pub const SCREENSHOT_CLI_SECONDS: u64 = 15;
+
+/// Bounds matching the protocol (specs/connectors/browser.md §3) and TOOLS-V3 receipts.
+pub const OBSERVE_TEXT_BYTES: usize = 32 * 1024;
+pub const OBSERVE_ELEMENTS: usize = 100;
+pub const SCREENSHOT_BYTES: usize = 4 * 1024 * 1024;
+pub const SESSIONS: usize = 20;
 
 /// The parts of a real device a caller needs; tests supply their own so nothing shells out to a CLI
 /// that may not be installed.
@@ -70,7 +92,7 @@ impl Device {
     /// but no Chrome or Edge window has the extension attached.
     fn browsers(&self) -> Result<Vec<Value>, BskError> {
         let args = strings(&["--json", "browsers"]);
-        let value = self.bsk.json(&args, limits::STATUS_TIMEOUT)?;
+        let value = self.bsk.json(&args, STATUS_TIMEOUT)?;
         // `bsk --json browsers` prints the array itself on 0.3.x; a newer daemon may wrap it in an
         // object, so both shapes are read.
         Ok(value.as_array().cloned().unwrap_or_default())
@@ -84,7 +106,7 @@ impl Device {
             return Ok(());
         }
         let args = strings(&["daemon", "start"]);
-        self.bsk.run(&args, limits::DAEMON_START_TIMEOUT)
+        self.bsk.run(&args, DAEMON_START_TIMEOUT)
     }
 }
 
@@ -224,6 +246,17 @@ pub fn install_command(platform: &str) -> Option<(&'static str, Vec<String>)> {
     }
 }
 
+/// Width and height of a PNG image from its IHDR chunk, or `None` when not a valid PNG header.
+pub fn png_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    const SIGNATURE: [u8; 8] = [137, 80, 78, 71, 13, 10, 26, 10];
+    if bytes.len() < 24 || bytes[..8] != SIGNATURE || &bytes[12..16] != b"IHDR" {
+        return None;
+    }
+    let width = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
+    let height = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
+    Some((width, height))
+}
+
 #[cfg(test)]
 #[path = "browser_test.rs"]
 mod tests;
@@ -231,3 +264,21 @@ mod tests;
 #[cfg(test)]
 #[path = "browser_argv_test.rs"]
 mod argv_tests;
+
+#[cfg(test)]
+mod png_tests {
+    use super::png_dimensions;
+
+    #[test]
+    fn reads_png_ihdr_dimensions() {
+        let mut bytes = vec![137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, b'I', b'H', b'D', b'R'];
+        bytes.extend_from_slice(&1440u32.to_be_bytes());
+        bytes.extend_from_slice(&900u32.to_be_bytes());
+        assert_eq!(png_dimensions(&bytes), Some((1440, 900)));
+    }
+
+    #[test]
+    fn rejects_non_png() {
+        assert_eq!(png_dimensions(b"not a png"), None);
+    }
+}

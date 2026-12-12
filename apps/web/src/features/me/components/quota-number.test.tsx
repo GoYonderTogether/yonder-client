@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { formatDay, formatExact, formatQuota, formatTokens } from "./quota-number.tsx";
+import { formatDay, formatExact, formatQuota, formatTokens } from "./quota-chart.tsx";
 
 test("every quota figure reads in millions, whatever the language", () => {
 	expect(formatQuota(41_234_567, "zh-CN")).toBe("41.2M");

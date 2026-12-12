@@ -17,7 +17,7 @@
 //! count of matching lines instead of the lines.
 
 use crate::local_files_grep_file::{search_file, Outcome, Progress};
-use crate::local_files_limits::{
+use crate::local_files::{
     GREP_LIMIT_DEFAULT, GREP_LIMIT_MAX, GREP_TEXT_CHARS, GREP_TEXT_LEAD, PATTERN_CHARS,
     REGEX_SIZE_BYTES,
 };
@@ -197,7 +197,7 @@ fn shown_path(shown_root: &str, relative: &Path, is_root: bool) -> String {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
-    use crate::local_files_limits::GREP_LINE_BYTES;
+    use crate::local_files::GREP_LINE_BYTES;
     use std::sync::atomic::AtomicBool;
 
     fn fixture(name: &str) -> std::path::PathBuf {

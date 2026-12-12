@@ -14,9 +14,7 @@
 //! * Every walk ends for one of three stated reasons: the result cap (`results`), a budget
 //!   (`budget`), or an error (cancel, expiry, permission).
 
-use crate::local_files_limits::{
-    SCAN_DEADLINE_MS, SCAN_QUEUE, SCAN_RECEIPT_MARGIN_MS, SCAN_VISITS,
-};
+use crate::local_files::{SCAN_DEADLINE_MS, SCAN_QUEUE, SCAN_RECEIPT_MARGIN_MS, SCAN_VISITS};
 use crate::local_files_text::{check, link_like, now_ms};
 use std::collections::VecDeque;
 use std::fs::File;

@@ -1,4 +1,4 @@
-use crate::local_files_limits::{MAX_FILE_BYTES, MAX_INPUT_BYTES};
+use crate::local_files::{MAX_FILE_BYTES, MAX_INPUT_BYTES};
 use crate::local_files_mutations::nonce;
 use crate::local_files_text::{self as text, check, hash};
 use cap_fs_ext::{FollowSymlinks, OpenOptionsFollowExt};

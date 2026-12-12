@@ -19,11 +19,11 @@ fn the_log_is_appended_and_stays_bounded() {
 #[test]
 fn an_active_download_reports_downloading_with_progress() {
     let fx = crate::env_test_support::fixture("prog");
-    crate::env_progress::set("prog-node", 0.25);
+    crate::env_paths::progress::set("prog-node", 0.25);
     let reports = quick(&fx.layout, &fx.manifest, fx.platform);
     let node = reports.iter().find(|r| r.name == "prog-node").unwrap();
     assert_eq!(node.status, "downloading");
     assert_eq!(node.progress, Some(0.25));
-    crate::env_progress::finish("prog-node");
+    crate::env_paths::progress::finish("prog-node");
     assert_eq!(quick(&fx.layout, &fx.manifest, fx.platform).iter().find(|r| r.name == "prog-node").unwrap().status, "missing");
 }

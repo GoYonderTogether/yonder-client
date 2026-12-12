@@ -4,7 +4,7 @@ import { useConnectorActions } from "@yonder/ui-data";
 import { ConfirmDialog, Overlay, useShellChrome } from "@yonder/ui-shell";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { deviceDisplayName } from "../components/device-display-name.ts";
+import { deviceDisplayName } from "../components/devices-section.tsx";
 import { DeviceSwitches } from "./connector-device-switches.tsx";
 import { applePairKey, type ConnectorGroup, groupKey, TERMINAL_MEMBER } from "./connector-groups.ts";
 import type { LocalFilesAdapter } from "./local-files-adapter.ts";

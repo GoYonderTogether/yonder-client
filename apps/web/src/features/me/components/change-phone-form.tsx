@@ -2,8 +2,7 @@ import { Button, CodeField, Field, TextInput } from "@yonder/ui-components";
 import { useMe, usePhoneChange } from "@yonder/ui-data";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Translate } from "./account-failure.ts";
-import { describeAccountFailure } from "./account-failure.ts";
+import { describeAccountFailure, type Translate } from "./account-section.tsx";
 
 export interface ChangePhoneFormProps {
 	onDone: () => void;

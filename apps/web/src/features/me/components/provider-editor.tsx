@@ -14,7 +14,6 @@ import { ExternalLink } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ProviderReferences, ProviderTryOut } from "./provider-detail-sections.tsx";
-import { useDeviceBinding } from "./provider-device-binding.ts";
 import {
 	CLOUD_PROVIDER,
 	isDeviceProviderAddress,
@@ -22,10 +21,13 @@ import {
 	isLoopbackProviderAddress,
 	localProviderBinding,
 	type NativeProviderBinding,
+	namesFrom,
+	normalise,
 	type ProviderAddFailure,
 	providerDeviceLabel,
 	type RegisterLocalProviderEndpoint,
-} from "./provider-location.ts";
+	useDeviceBinding,
+} from "./provider-helpers.ts";
 import { ModelPickerDialog } from "./provider-model-picker-dialog.tsx";
 import {
 	discoveredSlot,
@@ -36,7 +38,6 @@ import {
 	slotsFromProvider,
 } from "./provider-model-slots.ts";
 import { ProviderModelSlots } from "./provider-model-slots.tsx";
-import { namesFrom, normalise } from "./provider-names.ts";
 import { useProviderSubmit } from "./provider-submit.ts";
 
 export interface ProviderPreset {

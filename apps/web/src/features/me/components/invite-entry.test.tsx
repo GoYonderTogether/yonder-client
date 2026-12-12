@@ -21,7 +21,7 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock("@yonder/ui-data", () => ({ useInvite: () => ({ data: state.data }) }));
 
-import { InviteEntryCard, InviteRailButton } from "./invite-entry.tsx";
+import { InviteEntryCard, InviteRailButton } from "./invite-section.tsx";
 
 function show(node: React.ReactNode) {
 	return render(<I18nextProvider i18n={createI18n("zh-CN")}>{node}</I18nextProvider>);

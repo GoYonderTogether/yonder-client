@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { formatTokens, parseTokens } from "./provider-token-units.ts";
+import { formatTokens, parseTokens } from "./provider-helpers.ts";
 
 test("K, M and plain counts all read as one integer", () => {
 	expect(parseTokens("1M")).toBe(1_000_000);

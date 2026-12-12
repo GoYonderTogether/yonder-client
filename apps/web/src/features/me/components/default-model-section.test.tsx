@@ -38,7 +38,7 @@ vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	useProviderActions: () => ({ setDefault: { mutate: state.setDefault, isPending: state.isPending, isError: false } }),
 }));
 
-import { FallbackModelSection } from "./default-model-section.tsx";
+import { FallbackModelSection } from "./scenes-section.tsx";
 
 function show(locale: "en" | "zh-CN" = "en") {
 	return render(

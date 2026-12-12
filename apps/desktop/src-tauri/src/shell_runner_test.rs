@@ -5,8 +5,9 @@
 
 use super::*;
 use crate::shell_job as ops;
-use crate::shell_limits::{
-    SHELL_FOREGROUND_MS, SHELL_OUTPUT_BYTES, SHELL_OUTPUT_HEAD_BYTES, SHELL_TIMEOUT_MAX_MS,
+use crate::shell::{
+    self as shell_output, SHELL_FOREGROUND_MS, SHELL_OUTPUT_BYTES, SHELL_OUTPUT_HEAD_BYTES,
+    SHELL_TIMEOUT_MAX_MS,
 };
 use crate::shell_test_support::{args, run_job, run_shell, sandbox, wait_done};
 

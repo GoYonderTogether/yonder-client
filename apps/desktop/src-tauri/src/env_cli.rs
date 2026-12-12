@@ -7,8 +7,7 @@
 use crate::env_doctor::{self, Report};
 use crate::env_install;
 use crate::env_manifest::{platform_key, Manifest};
-use crate::env_paths::{self, Layout};
-use crate::env_progress;
+use crate::env_paths::{self, progress as env_progress, Layout};
 use serde_json::json;
 use std::ffi::OsString;
 use std::io::Write;

@@ -7,8 +7,7 @@
 use crate::env_doctor::{self, Report};
 use crate::env_install;
 use crate::env_manifest::{platform_key, Manifest};
-use crate::env_paths::{set_runtime_root, Layout};
-use crate::env_progress;
+use crate::env_paths::{progress as env_progress, set_runtime_root, Layout};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;

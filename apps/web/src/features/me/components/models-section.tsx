@@ -14,7 +14,6 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChatGptProviderEditor } from "./chatgpt-provider-editor.tsx";
 import type { ChatGptProvider, ChatGptProviderAdapter } from "./chatgpt-provider-settings.ts";
-import { FallbackModelSection } from "./default-model-section.tsx";
 import { conflictLines, deleteErrorMessage, ProviderDeleteConflict } from "./provider-detail-sections.tsx";
 import { ProviderEditor } from "./provider-editor.tsx";
 import {
@@ -23,11 +22,9 @@ import {
 	type ProviderAddFailure,
 	type ProviderPreset,
 	type RegisterLocalProviderEndpoint,
-} from "./provider-location.ts";
+} from "./provider-helpers.ts";
 import { ProviderRow } from "./provider-row.tsx";
-import { parseScenePage } from "./scene-model.ts";
-import { SceneModelPage } from "./scene-model-page.tsx";
-import { ScenesSection } from "./scenes-section.tsx";
+import { FallbackModelSection, parseScenePage, SceneModelPage, ScenesSection } from "./scenes-section.tsx";
 
 const PRESETS: ProviderPreset[] = [
 	{ id: "custom", name: "", baseUrl: "", models: "", keyUrl: null },

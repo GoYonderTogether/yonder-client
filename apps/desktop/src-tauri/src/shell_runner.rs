@@ -17,11 +17,10 @@
 use crate::local_files_text::now_ms;
 use crate::shell_elevation::{self, Outcome};
 use crate::shell_jobs::{Job, JobStatus, Jobs};
-use crate::shell_limits::{
-    SHELL_COMMAND_BYTES, SHELL_FOREGROUND_MS, SHELL_MAX_RUNNING, SHELL_TIMEOUT_MAX_MS,
-    SHELL_WORKDIR_BYTES,
+use crate::shell::{
+    self as shell_output, SHELL_COMMAND_BYTES, SHELL_FOREGROUND_MS, SHELL_MAX_RUNNING,
+    SHELL_TIMEOUT_MAX_MS, SHELL_WORKDIR_BYTES,
 };
-use crate::shell_output;
 use crate::shell_process::{self, Running};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};

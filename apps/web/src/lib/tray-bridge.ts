@@ -1,5 +1,10 @@
-import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { isDesktopShell } from "./platform.ts";
+
+function currentWebviewLabel(): string | null {
+	const internals = (globalThis as { __TAURI_INTERNALS__?: { metadata?: { currentWebview?: { label?: string } } } })
+		.__TAURI_INTERNALS__;
+	return internals?.metadata?.currentWebview?.label ?? null;
+}
 
 export type TrayAction =
 	| "open-main"
@@ -42,7 +47,7 @@ export function isTrayPanel() {
 	return (
 		isDesktopShell() &&
 		new URLSearchParams(location.search).get("tray-panel") === "1" &&
-		getCurrentWebviewWindow().label === "tray-panel"
+		currentWebviewLabel() === "tray-panel"
 	);
 }
 
@@ -175,7 +180,7 @@ export async function sendTrayAction(action: TrayAction) {
 }
 
 export async function listenForTrayMainAction(onAction: (action: TrayMainAction) => void) {
-	if (!isDesktopShell() || getCurrentWebviewWindow().label !== "main") return () => undefined;
+	if (!isDesktopShell() || currentWebviewLabel() !== "main") return () => undefined;
 	const { listen } = await import("@tauri-apps/api/event");
 	return listen<TrayMainAction>("tray-main-action", ({ payload }) => onAction(payload));
 }

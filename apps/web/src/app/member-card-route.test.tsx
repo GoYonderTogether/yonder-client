@@ -62,9 +62,8 @@ test("`/@` alone and an ordinary path are not cards", async () => {
 	respond({ card });
 	useSessionStore.setState({ booting: false, status: "signed-out" });
 	const router = renderAt("/@");
-	// With no card to render, `/@` falls through to the routes the app already had; a card heading
-	// would mean the guard had read it as a handle.
-	await screen.findByText(/Sign in|Yonder/i, {}, { timeout: 10000 }).catch(() => {});
+	// With no card to render, `/@` falls through to the session guard and redirects to `/sign-in`.
+	expect(await screen.findByLabelText("Phone number", {}, { timeout: 5000 })).toBeVisible();
 	expect(screen.queryByRole("heading", { name: "A person" })).toBeNull();
 	await router.navigate("/sign-in");
 	expect(screen.queryByRole("heading", { name: "A person" })).toBeNull();

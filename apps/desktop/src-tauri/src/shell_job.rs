@@ -4,11 +4,10 @@
 
 use crate::local_files_text::now_ms;
 use crate::shell_jobs::{Job, JobStatus, Jobs};
-use crate::shell_limits::{
-    SHELL_EVENT_TAIL_BYTES, SHELL_EXIT_GRACE_MS, SHELL_MAX_FINISHED_JOBS, SHELL_STDIN_BYTES,
-    SHELL_WAIT_MS,
+use crate::shell::{
+    self as shell_output, SHELL_EVENT_TAIL_BYTES, SHELL_EXIT_GRACE_MS, SHELL_MAX_FINISHED_JOBS,
+    SHELL_STDIN_BYTES, SHELL_WAIT_MS,
 };
-use crate::shell_output;
 use crate::shell_process;
 use crate::shell_runner::{kill_live, Notify, Runner, State};
 use serde_json::{json, Value};

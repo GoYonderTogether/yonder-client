@@ -1,13 +1,157 @@
 import type { DeviceSummary } from "@yonder/protocol";
-import { Button, EmptyState, IconButton, ListGroup, ListRow } from "@yonder/ui-components";
-import { useDevices } from "@yonder/ui-data";
-import { Laptop, Pencil } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { Button, EmptyState, IconButton, ListGroup, ListRow, TextField } from "@yonder/ui-components";
+import { useDevices, useSignOutDevice, useUpdateDeviceRemark } from "@yonder/ui-data";
+import { ConfirmDialog, Overlay, useShellChrome } from "@yonder/ui-shell";
+import { Globe, Laptop, Pencil, Smartphone } from "lucide-react";
+import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { deviceDisplayName } from "./device-display-name.ts";
-import { DeviceRemarkEditor } from "./device-remark-editor.tsx";
-import { DeviceRow } from "./device-row.tsx";
-import { DeviceSignOutDialog } from "./device-sign-out-dialog.tsx";
+
+export function deviceDisplayName(device: DeviceSummary): string {
+	return device.remark?.trim() || device.name;
+}
+
+export function DeviceRow({
+	name,
+	systemName,
+	platform,
+	showPlatform = true,
+	current,
+	status,
+	lastSeenAt,
+	children,
+}: {
+	name: string;
+	systemName?: string | undefined;
+	platform: string;
+	showPlatform?: boolean;
+	current: boolean;
+	status?: "online" | "offline" | undefined;
+	lastSeenAt?: string;
+	children?: ReactNode;
+}) {
+	const { t, i18n } = useTranslation();
+	const Icon = platform === "web" ? Globe : /ios|android/.test(platform) ? Smartphone : Laptop;
+	const detail = [
+		systemName,
+		showPlatform ? t(`me.devices.platforms.${platform}`, { defaultValue: platform }) : undefined,
+		status ? t(`me.devices.${status}`) : undefined,
+		lastSeenAt
+			? new Intl.DateTimeFormat(i18n.resolvedLanguage ?? i18n.language, {
+					dateStyle: "medium",
+					timeStyle: "short",
+				}).format(new Date(lastSeenAt))
+			: undefined,
+	]
+		.filter(Boolean)
+		.join(" · ");
+	return (
+		<li className="group/row relative flex min-h-[var(--row-height)] items-center gap-[var(--spacing-3)] px-[var(--spacing-4)] py-[var(--spacing-2)]">
+			<Icon size={18} strokeWidth={1.7} className="shrink-0 text-[var(--color-text-tertiary)]" aria-hidden />
+			<span className="flex min-w-0 flex-1 flex-col">
+				<span className="flex items-baseline gap-[var(--spacing-2)] text-body text-[var(--color-text-primary)]">
+					<span className="truncate" title={name}>
+						{name}
+					</span>
+					{current ? (
+						<span className="shrink-0 text-micro text-[var(--color-accent-text)]">
+							{t("me.account.sessionCurrent")}
+						</span>
+					) : null}
+				</span>
+				<span className="wrap-anywhere text-caption text-[var(--color-text-tertiary)]">{detail}</span>
+			</span>
+			{children}
+			<span className="pointer-events-none absolute end-0 bottom-0 start-[var(--spacing-4)] h-px bg-[var(--color-border-subtle)] group-last/row:hidden" />
+		</li>
+	);
+}
+
+function DeviceRemarkEditor({ device, onClose }: { device: DeviceSummary; onClose: () => void }) {
+	const { t } = useTranslation();
+	const { mode } = useShellChrome();
+	const update = useUpdateDeviceRemark();
+	const formId = useId();
+	const [value, setValue] = useState(device.remark ?? "");
+	const next = value.trim();
+	const tooLong = Array.from(next).length > 80;
+	const canSave = !update.isPending && !tooLong && next !== (device.remark ?? "");
+	const error = tooLong ? t("me.devices.remarkTooLong") : update.isError ? t("me.devices.remarkFailed") : undefined;
+	const cancel = () => {
+		if (!update.isPending) onClose();
+	};
+
+	return (
+		<Overlay
+			open
+			mode={mode}
+			size="small"
+			mobilePresentation="sheet"
+			closeLabel={t("app.close")}
+			title={t("me.devices.editRemark")}
+			onClose={cancel}
+			footer={
+				<>
+					<Button variant="secondary" disabled={update.isPending} onClick={cancel}>
+						{t("app.cancel")}
+					</Button>
+					<Button form={formId} type="submit" variant="primary" loading={update.isPending} disabled={!canSave}>
+						{t("app.save")}
+					</Button>
+				</>
+			}
+		>
+			<form
+				id={formId}
+				className="p-[var(--spacing-5)]"
+				onSubmit={(event) => {
+					event.preventDefault();
+					if (canSave) update.mutate({ deviceId: device.id, remark: next || null }, { onSuccess: onClose });
+				}}
+			>
+				<TextField
+					label={t("me.devices.remark")}
+					value={value}
+					placeholder={device.name}
+					hint={t("me.devices.remarkHint")}
+					error={error}
+					disabled={update.isPending}
+					onChange={(event) => {
+						setValue(event.target.value);
+						if (update.isError) update.reset();
+					}}
+				/>
+			</form>
+		</Overlay>
+	);
+}
+
+function DeviceSignOutDialog({ device, onClose }: { device: DeviceSummary; onClose: () => void }) {
+	const { t } = useTranslation();
+	const signOut = useSignOutDevice();
+	return (
+		<ConfirmDialog
+			open
+			title={t("me.devices.signOutTitle", { device: deviceDisplayName(device) })}
+			body={
+				<span className="wrap-anywhere">
+					{t(device.current ? "me.devices.signOutCurrentBody" : "me.devices.signOutBody", {
+						device: deviceDisplayName(device),
+					})}
+				</span>
+			}
+			confirmLabel={t("me.devices.signOut")}
+			cancelLabel={t("app.cancel")}
+			closeLabel={t("app.close")}
+			backLabel={t("app.back")}
+			busy={signOut.isPending}
+			error={signOut.isError ? t("me.devices.signOutFailed") : null}
+			onCancel={() => {
+				if (!signOut.isPending) onClose();
+			}}
+			onConfirm={() => signOut.mutate(device.id, { onSuccess: onClose })}
+		/>
+	);
+}
 
 export function DevicesSection({
 	onAddDevice,

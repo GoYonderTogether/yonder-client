@@ -9,19 +9,25 @@ import {
 	type TraySnapshot,
 } from "./tray-bridge.ts";
 
-const native = vi.hoisted(() => ({ invoke: vi.fn(), window: { label: "main" } }));
+const native = vi.hoisted(() => ({ invoke: vi.fn(), label: "main" }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: native.invoke }));
-vi.mock("@tauri-apps/api/webviewWindow", () => ({ getCurrentWebviewWindow: () => native.window }));
 vi.mock("./platform.ts", () => ({ isDesktopShell: () => true }));
 
+function setWebviewLabel(label: string) {
+	native.label = label;
+	(globalThis as { __TAURI_INTERNALS__?: { metadata?: { currentWebview?: { label?: string } } } }).__TAURI_INTERNALS__ =
+		{ metadata: { currentWebview: { label } } };
+}
+
 test("a URL query cannot turn the main webview into the tray panel", () => {
+	setWebviewLabel("main");
 	history.replaceState(null, "", "/?tray-panel=1");
 	expect(isTrayPanel()).toBe(false);
-	native.window.label = "tray-panel";
+	setWebviewLabel("tray-panel");
 	expect(isTrayPanel()).toBe(true);
 	history.replaceState(null, "", "/");
 	expect(isTrayPanel()).toBe(false);
-	native.window.label = "main";
+	setWebviewLabel("main");
 });
 
 test("publish combines concurrent local work and clears only resolved commands", async () => {

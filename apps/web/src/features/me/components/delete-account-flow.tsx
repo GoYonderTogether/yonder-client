@@ -2,8 +2,7 @@ import { Button, CodeField, Field, TextInput } from "@yonder/ui-components";
 import { useDeleteAccount, useMe } from "@yonder/ui-data";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Translate } from "./account-failure.ts";
-import { describeAccountFailure } from "./account-failure.ts";
+import { describeAccountFailure, type Translate } from "./account-section.tsx";
 
 /** How long the final button stays disabled, so the person has to read what it will do. */
 export const DELETE_COUNTDOWN_SECONDS = 3;

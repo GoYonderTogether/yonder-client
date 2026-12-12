@@ -4,7 +4,7 @@
 
 use crate::shell_job::{cancel as cancel_command, event, resume, settle_all};
 use crate::shell_jobs::{Job, JobStatus, Jobs};
-use crate::shell_limits::SHELL_MAX_FINISHED_JOBS;
+use crate::shell::SHELL_MAX_FINISHED_JOBS;
 use crate::shell_runner::{Notify, Runner};
 use crate::shell_test_support::{args, run_job, run_shell, sandbox, wait_done};
 use serde_json::json;

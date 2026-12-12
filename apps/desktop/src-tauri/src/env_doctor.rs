@@ -3,9 +3,7 @@
 //! runs it and appends the result to `doctor.log`.
 
 use crate::env_manifest::{Component, Manifest};
-use crate::env_paths::Layout;
-use crate::env_progress;
-use crate::env_shell;
+use crate::env_paths::{self as env_shell, progress as env_progress, Layout};
 use crate::env_shims;
 use crate::env_store::{now_iso, EnvJson};
 use serde::Serialize;

@@ -30,7 +30,7 @@
 //! (`command.sh` / `command.ps1`) and run by path, so the bytes the model wrote are the bytes that run.
 
 use crate::local_files_text::now_ms;
-use crate::shell_limits::{SHELL_ELEVATION_PROMPT_MS, SHELL_JUSTIFICATION_CHARS};
+use crate::shell::{SHELL_ELEVATION_PROMPT_MS, SHELL_JUSTIFICATION_CHARS};
 use crate::shell_process::Running;
 use serde_json::Value;
 use std::path::Path;

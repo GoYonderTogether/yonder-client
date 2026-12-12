@@ -1,8 +1,114 @@
-import { MODEL_SCENES } from "@yonder/protocol";
-import { ListGroup, ListRow } from "@yonder/ui-components";
-import { modelChoices, sceneOf, useProviders, useSceneModels } from "@yonder/ui-data";
+import { MODEL_SCENES, type SaveSceneRequest, type Scene, type SceneModel, type ScenePayer } from "@yonder/protocol";
+import { ListGroup, ListRow, Segmented } from "@yonder/ui-components";
+import {
+	defaultChoiceId,
+	findModelChoice,
+	type ModelChoice,
+	modelChoices,
+	orderedModelIds,
+	sceneOf,
+	useProviderActions,
+	useProviders,
+	useSceneActions,
+	useSceneModels,
+} from "@yonder/ui-data";
+import { shellHaptic } from "@yonder/ui-shell";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { sceneModelName } from "./scene-model.ts";
+import { ModelChoiceList, ModelOrderList } from "../../shared/index.ts";
+
+/** Who pays, as one of the three words the row shows. */
+export type ScenePayerWord = "key" | "platform" | "quota";
+
+/**
+ * A scene an own provider answers is paid with the person's key — whether the scene chose it or is
+ * following a fallback that is now that provider; a platform model is paid from the platform pool or
+ * from the person's quota, as the scene records.
+ */
+export function scenePayerWord(scene: SceneModel, choices: readonly ModelChoice[]): ScenePayerWord {
+	const answering = findModelChoice(choices, scene.effective.providerId);
+	if (answering && answering.source !== "platform") return "key";
+	return scene.effective.payer === "quota" ? "quota" : "platform";
+}
+
+/** Display name of the selected model, falling back to the model the server resolved. */
+export function sceneModelName(scene: SceneModel, choices: readonly ModelChoice[]): string {
+	return (
+		findModelChoice(choices, scene.choice)?.name ??
+		choices.find(
+			(choice) => choice.providerId === scene.effective.providerId && choice.modelId === scene.effective.model,
+		)?.name ??
+		findModelChoice(choices, scene.effective.providerId)?.name ??
+		scene.effective.model
+	);
+}
+
+/** A path segment such as `scene-memory`, back to one of the five scenes. */
+export function parseScenePage(page: string | null): Scene | null {
+	if (!page?.startsWith("scene-")) return null;
+	const scene = page.slice(6);
+	return MODEL_SCENES.find((entry) => entry === scene) ?? null;
+}
+
+/** The radio list's checked value: null means following the fallback, its own `""` row. */
+export function sceneRadioValue(scene: SceneModel, choices: readonly ModelChoice[] = []): string {
+	return findModelChoice(choices, scene.choice)?.id ?? scene.choice ?? "";
+}
+
+/** Only the memory and proactive scenes take a payer choice; the other three keep their own pool. */
+export function sceneHasPayer(scene: Scene): boolean {
+	return scene === "memory" || scene === "proactive";
+}
+
+/** A scene that answers with an own provider shows its key instead of a payer choice. */
+export function sceneUsesOwnKey(scene: SceneModel, choices: readonly ModelChoice[]): boolean {
+	return scenePayerWord(scene, choices) === "key";
+}
+
+export function FallbackModelSection({ localModels = [] }: { localModels?: readonly ModelChoice[] | undefined }) {
+	const { t } = useTranslation();
+	const providers = useProviders({ liveDevices: true });
+	const actions = useProviderActions();
+	const choices = modelChoices(providers.data);
+	const current = defaultChoiceId(providers.data);
+	const ordered = providers.data?.modelOrder !== undefined;
+	const action = ordered ? actions.setDefaultOrder : actions.setDefault;
+	const saved = action.isSuccess && !action.isPending;
+	const footer =
+		action.isError || providers.isError ? (
+			<span role="alert" className="text-[var(--color-danger)]">
+				{t(providers.isError ? "app.loadFailed" : "models.modelSaveFailed")}
+			</span>
+		) : saved ? (
+			<span role="status">{t("models.saved")}</span>
+		) : providers.isLoading ? (
+			<span role="status">{t("app.loading")}</span>
+		) : undefined;
+	if (ordered) {
+		return (
+			<ModelOrderList
+				onDragStep={() => shellHaptic("selection")}
+				choices={[...choices, ...localModels]}
+				order={orderedModelIds(choices, providers.data?.modelOrder, current)}
+				keepOne
+				busy={actions.setDefaultOrder.isPending}
+				footer={footer}
+				onChange={(order) => actions.setDefaultOrder.mutateAsync(order)}
+			/>
+		);
+	}
+	return (
+		<ModelChoiceList
+			name="fallback-model"
+			choices={[...choices, ...localModels]}
+			allowDevice={false}
+			value={findModelChoice(choices, current)?.id ?? ""}
+			busy={actions.setDefault.isPending}
+			footer={footer}
+			onSelect={(id) => actions.setDefault.mutate(id)}
+		/>
+	);
+}
 
 /**
  * 「按场景选择」: one row per scene with its selection.
@@ -41,5 +147,129 @@ export function ScenesSection({ onOpenPage }: { onOpenPage: (page: string) => vo
 				);
 			})}
 		</ListGroup>
+	);
+}
+
+/**
+ * One scene's own model: follow the fallback, pick an official model, or pick an own provider.
+ * The memory and proactive scenes also choose who pays: the platform, or the person's quota.
+ */
+export function SceneModelPage({
+	scene,
+	localModels = [],
+}: {
+	scene: Scene;
+	localModels?: readonly ModelChoice[] | undefined;
+}) {
+	const { t } = useTranslation();
+	const scenes = useSceneModels();
+	const providers = useProviders({ liveDevices: true });
+	const actions = useSceneActions();
+	const [notice, setNotice] = useState<string | null>(null);
+	const entry = sceneOf(scenes.data, scene);
+	const choices = modelChoices(providers.data);
+	if (!entry) {
+		return (
+			<p role="status" className="text-caption text-[var(--color-text-secondary)]">
+				{scenes.isError ? t("app.loadFailed") : t("app.loading")}
+			</p>
+		);
+	}
+	const current = sceneRadioValue(entry, choices);
+	const fallback = findModelChoice(choices, defaultChoiceId(providers.data));
+	const ranked = entry.modelOrder ?? (entry.choice === null ? providers.data?.modelOrder : null);
+	const usesOnlyOwnKeys = ranked?.length
+		? !ranked.some((id) => findModelChoice(choices, id)?.source === "platform")
+		: sceneUsesOwnKey(entry, choices);
+	const allowDevice = scene === "chat" || scene === "task";
+	const noticeCallbacks = {
+		onSuccess: () => setNotice("models.saved"),
+		onError: () => setNotice("models.modelSaveFailed"),
+	};
+	const save = (body: SaveSceneRequest) => {
+		setNotice(null);
+		actions.save.mutate({ scene, body }, noticeCallbacks);
+	};
+	const footer: ReactNode =
+		notice === null ? undefined : (
+			<span
+				role={notice === "models.saved" ? "status" : "alert"}
+				className={notice === "models.saved" ? undefined : "text-[var(--color-danger)]"}
+			>
+				{t(notice)}
+			</span>
+		);
+	return (
+		<div className="flex flex-col gap-[var(--spacing-4)]">
+			{entry.modelOrder !== undefined ? (
+				<ModelOrderList
+					onDragStep={() => shellHaptic("selection")}
+					choices={[...choices, ...localModels]}
+					order={orderedModelIds(choices, entry.modelOrder, current)}
+					allowDevice={allowDevice}
+					busy={actions.save.isPending}
+					inherited={{ title: t("models.followFallback"), name: fallback?.name }}
+					footer={footer}
+					onChange={(order) => {
+						setNotice(null);
+						const body = order.length ? { modelOrder: order } : { modelOrder: null, choice: null };
+						return actions.save.mutateAsync({ scene, body }, noticeCallbacks);
+					}}
+				/>
+			) : (
+				<ModelChoiceList
+					name={`scene-${scene}`}
+					followValue=""
+					followTitle={t("models.followFallback")}
+					followSubtitle={fallback?.name}
+					allowDevice={allowDevice}
+					choices={[...choices, ...localModels]}
+					value={current}
+					busy={actions.save.isPending}
+					footer={footer}
+					onSelect={(next) => save({ choice: next || null })}
+				/>
+			)}
+			{sceneHasPayer(scene) ? (
+				usesOnlyOwnKeys ? (
+					<p className="text-caption text-[var(--color-text-secondary)]">{t("models.paidBy.key")}</p>
+				) : (
+					<PayerChoice
+						value={entry.payer}
+						busy={actions.save.isPending}
+						label={t("models.payerTitle")}
+						options={[
+							{ value: "platform", label: t("models.payer.platform") },
+							{ value: "quota", label: t("models.payer.quota") },
+						]}
+						onChange={(payer) => save({ payer })}
+					/>
+				)
+			) : null}
+		</div>
+	);
+}
+
+function PayerChoice({
+	value,
+	label,
+	options,
+	busy,
+	onChange,
+}: {
+	value: ScenePayer;
+	label: string;
+	options: readonly { value: ScenePayer; label: string }[];
+	busy: boolean;
+	onChange: (payer: ScenePayer) => void;
+}) {
+	return (
+		<Segmented
+			aria-label={label}
+			value={value}
+			disabled={busy}
+			options={options}
+			onChange={(next) => onChange(next === "quota" ? "quota" : "platform")}
+		/>
 	);
 }

@@ -5,7 +5,9 @@
 //! `YONDER_RUNTIME_ROOT` overrides the root. It exists for tests and for installing into a
 //! scratch directory; the app never sets it.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::OnceLock;
 
 pub(crate) const LOCAL_DEBUG_PROFILE: bool = matches!(option_env!("YONDER_LOCAL_DEBUG_PROFILE"), Some(value) if matches!(value.as_bytes(), [b'1']));
@@ -192,5 +194,94 @@ mod tests {
                 .to_string_lossy()
                 .contains("Library/Application Support/Yonder/connectors"));
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Child environment setup (`computer_shell`)
+// ---------------------------------------------------------------------------
+
+/// Variables added to a child, given the parent's `PATH`.
+pub fn vars(layout: &Layout, path: Option<OsString>) -> Vec<(&'static str, OsString)> {
+    let mut entries = vec![layout.bin()];
+    if let Some(path) = &path {
+        entries.extend(std::env::split_paths(path));
+    }
+    let joined = std::env::join_paths(entries).unwrap_or_else(|_| layout.bin().into_os_string());
+    vec![
+        ("PATH", joined),
+        ("YONDER_RUNTIME", layout.root.clone().into_os_string()),
+        ("YONDER_ARTIFACT_SCRIPTS", layout.scripts().into_os_string()),
+        ("PLAYWRIGHT_BROWSERS_PATH", layout.browsers().into_os_string()),
+        ("PYTHONNOUSERSITE", OsString::from("1")),
+    ]
+}
+
+pub fn apply_with(command: &mut Command, layout: &Layout) {
+    for (key, value) in vars(layout, std::env::var_os("PATH")) {
+        command.env(key, value);
+    }
+}
+
+/// Add the runtime environment to a command that is about to start.
+pub fn apply(command: &mut Command) {
+    if let Some(root) = runtime_root() {
+        apply_with(command, &Layout::new(root));
+    }
+}
+
+#[cfg(test)]
+#[path = "env_shell_test.rs"]
+mod shell_tests;
+
+// ---------------------------------------------------------------------------
+// Live install progress
+// ---------------------------------------------------------------------------
+
+pub mod progress {
+    use std::collections::BTreeMap;
+    use std::sync::{Mutex, OnceLock};
+
+    type Notifier = Box<dyn Fn() + Send + Sync>;
+
+    static STATE: Mutex<BTreeMap<String, f32>> = Mutex::new(BTreeMap::new());
+    static NOTIFIER: OnceLock<Notifier> = OnceLock::new();
+    static LAST: Mutex<BTreeMap<String, f32>> = Mutex::new(BTreeMap::new());
+
+    pub fn set_notifier(notifier: Notifier) {
+        let _ = NOTIFIER.set(notifier);
+    }
+
+    fn notify() {
+        if let Some(notifier) = NOTIFIER.get() {
+            notifier();
+        }
+    }
+
+    /// Component is being installed, `fraction` in 0..=1.
+    pub fn set(name: &str, fraction: f32) {
+        let fraction = fraction.clamp(0.0, 1.0);
+        STATE.lock().unwrap().insert(name.to_string(), fraction);
+        let mut last = LAST.lock().unwrap();
+        let previous = last.get(name).copied();
+        if previous.is_none_or(|p| (fraction - p).abs() >= 0.03 || fraction >= 1.0) {
+            last.insert(name.to_string(), fraction);
+            drop(last);
+            notify();
+        }
+    }
+
+    pub fn finish(name: &str) {
+        STATE.lock().unwrap().remove(name);
+        LAST.lock().unwrap().remove(name);
+        notify();
+    }
+
+    pub fn get(name: &str) -> Option<f32> {
+        STATE.lock().unwrap().get(name).copied()
+    }
+
+    pub fn any_active() -> bool {
+        !STATE.lock().unwrap().is_empty()
     }
 }

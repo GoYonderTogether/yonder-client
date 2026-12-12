@@ -6,8 +6,7 @@
 //! A first line over the page limit comes back cut at a character boundary with its total length, so
 //! a file that is one huge line can still be read by byte range.
 
-use crate::local_files_binary;
-use crate::local_files_limits::{MAX_PAGE_BYTES, SNIFF_BYTES};
+use crate::local_files::{self as local_files_binary, MAX_PAGE_BYTES, SNIFF_BYTES};
 use crate::local_files_text::{check, link_like, open_regular, same_handle, stamp};
 use sha2::{Digest, Sha256};
 use std::fs;

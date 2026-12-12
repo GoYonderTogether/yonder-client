@@ -11,7 +11,7 @@
 
 use crate::local_files_access;
 use crate::local_files_grep;
-use crate::local_files_limits::{MAX_OFFSET, MAX_READ_LINES, SCAN_RESULTS};
+use crate::local_files::{GREP_PAYLOAD_BYTES, MAX_OFFSET, MAX_READ_LINES, SCAN_RESULTS};
 use crate::local_files_read;
 use crate::local_files_mutations::{delete, restore, write};
 use crate::local_files_scan::{self, NameFilter, Options};
@@ -252,7 +252,7 @@ fn search(
             .map_err(|_| "operation_failed")?
             .len()
             + 1;
-        if payload + size > crate::local_files_limits::GREP_PAYLOAD_BYTES {
+        if payload + size > GREP_PAYLOAD_BYTES {
             stop = Some(local_files_scan::StopReason::Budget);
             break;
         }
@@ -335,7 +335,7 @@ fn grep(
 /// Size and kind of a file `read` refused as binary; `None` when it cannot be described again.
 pub fn binary_detail(grant: &Grant, path: &str) -> Option<(u64, &'static str)> {
     let target = resolve(grant, path, false).ok()?;
-    crate::local_files_binary::describe(&target)
+    crate::local_files::describe_binary(&target)
 }
 
 /// Recover candidate lines only when the file still matches the requested version.

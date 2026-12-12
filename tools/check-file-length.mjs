@@ -1,23 +1,35 @@
 #!/usr/bin/env node
-// File length: warn at 400 lines, fail at 550 lines.
+// File length: warn at 800 lines, fail at 1200 lines.
 //
 // Applies to hand-written production source (ts, tsx, mts, cts, js, jsx, mjs, cjs, rs) in
 // packages, apps, tools and scripts, exempting test files (*.test.ts, *.test.tsx, *.test.mjs,
-// *.spec.ts), stylesheets (*.css), and i18n locale dictionaries (packages/ui/i18n/src/locales/**).
-// Build output, generated platform projects, vendored code and lockfiles are skipped. An over-long
-// file should be split by responsibility, not shortened by reformatting.
+// *.spec.ts, *_test.rs, *_tests.rs), test fixtures/mocks (*.fixtures.ts, *.fixtures.tsx, *.mock.ts),
+// stylesheets (*.css), paused miniprogram archive (apps/miniprogram/**), and i18n locale
+// dictionaries (packages/ui/i18n/src/locales/**).
+// Build output, generated platform projects, vendored code and lockfiles are skipped. High-cohesion
+// deep modules are preferred over artificial splitting; split only when responsibilities diverge.
 //
-// Usage: node tools/check-file-length.mjs [--root <dir>] [--warn-at 400] [--fail-at 550]
+// Usage: node tools/check-file-length.mjs [--root <dir>] [--warn-at 800] [--fail-at 1200]
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const WARN_AT = 400;
-export const FAIL_AT = 550;
+export const WARN_AT = 800;
+export const FAIL_AT = 1200;
 
 const SOURCE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".rs"];
-const EXEMPT_SUFFIXES = [".test.ts", ".test.tsx", ".test.mjs", ".spec.ts"];
-const EXEMPT_PREFIXES = ["packages/ui/i18n/src/locales/"];
+const EXEMPT_SUFFIXES = [
+	".test.ts",
+	".test.tsx",
+	".test.mjs",
+	".spec.ts",
+	"_test.rs",
+	"_tests.rs",
+	".fixtures.ts",
+	".fixtures.tsx",
+	".mock.ts",
+];
+const EXEMPT_PREFIXES = ["packages/ui/i18n/src/locales/", "apps/miniprogram/"];
 const SKIP_DIRECTORIES = new Set(["node_modules", "dist", "gen", "target", ".git", "build", "icons", "vendor"]);
 const SCANNED_DIRECTORIES = ["packages", "apps", "tools", "scripts"];
 

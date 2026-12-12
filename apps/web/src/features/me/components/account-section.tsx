@@ -1,13 +1,108 @@
 import { Button, EmptyState, ListGroup, ListRow } from "@yonder/ui-components";
-import { type SessionSummary, useDevices, useMe, useRevokeSession, useSessions, useSignOut } from "@yonder/ui-data";
+import {
+	ApiError,
+	NetworkError,
+	type SessionSummary,
+	useDevices,
+	useMe,
+	useRevokeSession,
+	useSessions,
+	useSignOut,
+} from "@yonder/ui-data";
 import { ChevronRight, Globe } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DeleteAccountFlow } from "./delete-account-flow.tsx";
-import { deviceDisplayName } from "./device-display-name.ts";
-import { DeviceRow } from "./device-row.tsx";
+import { DeviceRow, deviceDisplayName } from "./devices-section.tsx";
 import { HandleEditor } from "./handle-editor.tsx";
-import { LoginMethods } from "./login-methods.tsx";
+
+export type Translate = (key: string, options?: Record<string, unknown>) => string;
+
+export interface AccountFailure {
+	text: string;
+	field?: "handle" | "target" | "confirmHandle";
+}
+
+function readableDate(iso: unknown): string {
+	if (typeof iso !== "string") return "";
+	const date = new Date(iso);
+	return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString();
+}
+
+export function describeAccountFailure(error: unknown, t: Translate): AccountFailure {
+	if (error instanceof NetworkError) return { text: t("auth.errors.network") };
+	if (!(error instanceof ApiError)) return { text: t("auth.errors.unknown") };
+	switch (error.code) {
+		case "handle_taken":
+			return { text: t("me.handle.errors.taken"), field: "handle" };
+		case "handle_reserved":
+			return { text: t("me.handle.errors.reserved"), field: "handle" };
+		case "handle_cooldown":
+			return {
+				text: t("me.handle.errors.cooldown", { date: readableDate(error.details?.nextChangeAt) }),
+				field: "handle",
+			};
+		case "phone_taken":
+			return { text: t("auth.errors.phoneTaken"), field: "target" };
+		case "code_invalid":
+			return { text: t("auth.errors.codeInvalid", { remaining: Number(error.details?.remainingAttempts ?? 0) }) };
+		case "code_expired":
+			return { text: t("auth.errors.codeExpired") };
+		case "code_rate_limited":
+		case "rate_limited": {
+			const seconds = Number(error.details?.retryAfter ?? 60);
+			return {
+				text: t(error.code === "code_rate_limited" ? "auth.errors.codeRateLimited" : "auth.errors.rateLimited", {
+					seconds,
+				}),
+			};
+		}
+		case "invalid_request": {
+			const field = error.details?.field;
+			if (field === "handle") return { text: t("me.handle.errors.invalid"), field: "handle" };
+			if (field === "newTarget" || field === "target") {
+				return { text: t("auth.errors.invalidPhone"), field: "target" };
+			}
+			if (field === "confirmHandle") {
+				return { text: t("me.account.deleteAccountConfirmMismatch"), field: "confirmHandle" };
+			}
+			return { text: t("auth.errors.unknown") };
+		}
+		default:
+			return { text: t(`errors.${error.code}`) };
+	}
+}
+
+function LoginMethods({ onChangePhone, wechatLink }: { onChangePhone: () => void; wechatLink?: ReactNode }) {
+	const { t } = useTranslation();
+	const me = useMe();
+	const methods = me.data?.signInMethods ?? [];
+	return (
+		<ListGroup title={t("me.loginMethods.title")}>
+			{methods.length === 0 ? <ListRow title="—" disabled className="hover:bg-transparent" /> : null}
+			{methods.map((method) =>
+				method.channel === "sms" ? (
+					<ListRow
+						key="sms"
+						title={t("me.loginMethods.sms")}
+						trailing={<span className="tabular-nums">{method.masked}</span>}
+						chevron
+						onClick={onChangePhone}
+					/>
+				) : (
+					<ListRow
+						key="wechat"
+						title={t("me.loginMethods.wechat")}
+						trailing={t("me.loginMethods.wechatBound")}
+						disabled
+						className="hover:bg-transparent"
+					/>
+				),
+			)}
+			{me.data ? wechatLink : null}
+		</ListGroup>
+	);
+}
 
 export interface AccountSectionProps {
 	/** Opens the change-password page (账号与安全 › 修改密码). */

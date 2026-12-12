@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { defaultsFor, familyOf } from "./provider-model-defaults.ts";
+import { defaultsFor, familyOf } from "./provider-helpers.ts";
 
 /**
  * The defaults a discovered model arrives with. They follow CC Switch's model-mapping table: the

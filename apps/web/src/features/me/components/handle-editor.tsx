@@ -2,8 +2,7 @@ import { Button, Field, TextInput } from "@yonder/ui-components";
 import { useChangeHandle, useMe } from "@yonder/ui-data";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Translate } from "./account-failure.ts";
-import { describeAccountFailure } from "./account-failure.ts";
+import { describeAccountFailure, type Translate } from "./account-section.tsx";
 
 const date = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString() : "");
 

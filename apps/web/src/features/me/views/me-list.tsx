@@ -2,7 +2,7 @@ import { Avatar, cn, IconTile, ListGroup, ListRow } from "@yonder/ui-components"
 import { useMe } from "@yonder/ui-data";
 import { ListFrame, useShellChrome } from "@yonder/ui-shell";
 import { useTranslation } from "react-i18next";
-import { InviteEntryCard } from "../components/invite-entry.tsx";
+import { InviteEntryCard } from "../components/invite-section.tsx";
 import { MeCard } from "../components/me-card.tsx";
 import { ME_GROUPS, sectionLabelKey } from "./sections.tsx";
 

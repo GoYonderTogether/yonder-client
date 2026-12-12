@@ -1,4 +1,4 @@
-use crate::local_files_limits::SCAN_RESULTS;
+use crate::local_files::{MAX_PAGE_BYTES, SCAN_RESULTS};
 use crate::local_files_operations::{home, resolve};
 use crate::local_files_read::read_preview_page;
 use crate::local_files_scan::{open_candidate, scan_io};
@@ -378,7 +378,7 @@ mod tests {
         );
 
         let mut text = b"\xef\xbb\xbf".to_vec();
-        text.resize(crate::local_files_limits::MAX_PAGE_BYTES - 1, b'x');
+        text.resize(MAX_PAGE_BYTES - 1, b'x');
         let tail = "点石\r\n𠮷结束\n";
         text.extend_from_slice(tail.as_bytes());
         let file = grant.root.join("口播稿.md");
@@ -394,7 +394,7 @@ mod tests {
         assert_eq!(first["pageSha256"], hash(first_body.as_bytes()));
         assert_eq!(
             offset as usize,
-            crate::local_files_limits::MAX_PAGE_BYTES - 1
+            MAX_PAGE_BYTES - 1
         );
         let second = request(
             "口播稿.md",

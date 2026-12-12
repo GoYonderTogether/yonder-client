@@ -7,7 +7,7 @@ import {
 	scenePayerWord,
 	sceneRadioValue,
 	sceneUsesOwnKey,
-} from "./scene-model.ts";
+} from "./scenes-section.tsx";
 
 const scene = (overrides: Partial<SceneModel>): SceneModel => ({
 	scene: "chat",

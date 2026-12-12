@@ -2,7 +2,7 @@ import type { DeviceSummary } from "@yonder/protocol";
 import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { deviceDisplayName } from "../components/device-display-name.ts";
+import { deviceDisplayName } from "../components/devices-section.tsx";
 import { DESKTOP_MEMBER } from "./connector-groups.ts";
 import type { ScreenRecordingAccess } from "./local-files-adapter.ts";
 import { ScreenRecordingPermission } from "./screen-recording-permission.tsx";

@@ -65,8 +65,8 @@ packages/api-client ──▶ packages/protocol（零外部与零工作区依赖
 
 ## 验证与门禁规则
 
-- **全量检查**：合入前必须通过 `npm run check`（Biome、`tsc -b`、`vitest`、发布脚本测试、`check-entry-imports.mjs`、`check-dependency-direction.mjs`、`check-file-length.mjs`、`check-tailwind-sources.mjs`、`check-ui-raw-values.mjs` 与 `check:miniprogram`）。
-- **文件长度门禁**：`tools/check-file-length.mjs` 对手写生产源码执行 **400 行警告、550 行失败**；自动豁免测试文件（`*.test.ts`、`*.test.tsx`、`*.test.mjs`、`*.spec.ts`）与 i18n 字典（`packages/ui/i18n/src/locales/**`），并跳过构建产物、生成工程与 `vendor/`。
+- **全量检查**：合入前必须通过 `npm run check`（Biome、`tsc -b`、`vitest`、发布脚本测试、`check-entry-imports.mjs`、`check-dependency-direction.mjs`、`check-file-length.mjs`、`check-dead-code.mjs`、`check-tailwind-sources.mjs`、`check-ui-raw-values.mjs` 与 `check:miniprogram`）。
+- **文件长度门禁**：`tools/check-file-length.mjs` 对手写生产源码执行 **800 行警告、1200 行失败**（鼓励高内聚深模块）；自动豁免测试文件与 fixture/mock（`*.test.ts`、`*.test.tsx`、`*.test.mjs`、`*.spec.ts`、`*_test.rs`、`*_tests.rs`、`*.fixtures.*`、`*.mock.ts`）、已暂停归档 `apps/miniprogram/` 与 i18n 字典（`packages/ui/i18n/src/locales/**`），并跳过构建产物、生成工程与 `vendor/`。
 - **流程验证**：跨端与原生流程补 Playwright（`e2e/`）或隔离原生测试（`scripts/native-*-test/`、`scripts/desktop-updater-test/`），不操作用户屏幕做点击验证。
 
 ## 文档地图

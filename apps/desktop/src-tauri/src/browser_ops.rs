@@ -3,9 +3,8 @@
 //! owns the device state and the four-state check; here are the calls that run `bsk` and the parsing
 //! of what it answers (aria-snapshot lines into elements, a PNG path into an inline image).
 
-use crate::browser::Device;
+use crate::browser::{self as limits, Device};
 use crate::browser_bsk::BskError;
-use crate::browser_limits as limits;
 use serde_json::{json, Value};
 
 /// "upstream" `bsk` browser commands a person's 0.3.x install needs: `--json` is a global that may
@@ -280,7 +279,7 @@ pub(crate) fn screenshot(output: Value) -> Option<Value> {
     if bytes.len() > limits::SCREENSHOT_BYTES {
         return None;
     }
-    let (width, height) = crate::browser_png::dimensions(&bytes).unwrap_or((0, 0));
+    let (width, height) = crate::browser::png_dimensions(&bytes).unwrap_or((0, 0));
     Some(json!({
         "kind": "browser_act",
         "ok": true,

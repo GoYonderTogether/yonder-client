@@ -1,19 +1,120 @@
-import type { QuotaPool, UsageOverview } from "@yonder/protocol";
-import { Button, EmptyState } from "@yonder/ui-components";
+import type { QuotaPool, QuotaResponse, UsageOverview } from "@yonder/protocol";
+import { Button, EmptyState, Segmented } from "@yonder/ui-components";
+import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { POOL_COLOR, POOL_ORDER } from "./quota-meters.tsx";
-import { formatDay, formatQuota } from "./quota-number.tsx";
+
+export type QuotaRange = "cycle" | "7d";
+
+export const POOL_ORDER: readonly QuotaPool[] = ["main", "background", "coding", "external", "tools"];
+
+/** Each pool's colour, validated as a set for both themes (tokens.css, quota pools). */
+export const POOL_COLOR: Record<QuotaPool, string> = {
+	main: "var(--color-pool-main)",
+	background: "var(--color-pool-background)",
+	coding: "var(--color-pool-coding)",
+	external: "var(--color-pool-external)",
+	tools: "var(--color-pool-tools)",
+};
+
+export function formatExact(value: number, locale: string, signed = false): string {
+	return new Intl.NumberFormat(locale, signed ? { signDisplay: "exceptZero" } : {}).format(value);
+}
+
+/**
+ * Every quota figure on every screen reads in one unit, millions (`M`), because one million quota is
+ * one yuan and the published prices are per million tokens.
+ */
+export function formatQuota(value: number, locale: string, signed = false): string {
+	const abs = Math.abs(value);
+	if (abs === 0) return "0";
+	if (abs < 1_000) return `${value < 0 ? "-" : signed ? "+" : ""}<0.001M`;
+	const number = new Intl.NumberFormat(locale, {
+		maximumFractionDigits: abs >= 1_000_000 ? 1 : 3,
+		...(signed ? { signDisplay: "exceptZero" } : {}),
+	}).format(value / 1_000_000);
+	return `${number}M`;
+}
+
+export function formatTokens(value: number, locale: string): string {
+	if (Math.abs(value) < 100_000) return formatExact(Math.round(value), locale);
+	return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value / 1_000_000)}M`;
+}
+
+/** An Asia/Shanghai day (`YYYY-MM-DD`) as the reader writes a date, without a year. */
+export function formatDay(date: string, locale: string, weekday = false): string {
+	return new Intl.DateTimeFormat(locale, {
+		month: "numeric",
+		day: "numeric",
+		...(weekday ? { weekday: "short" } : {}),
+		timeZone: "Asia/Shanghai",
+	}).format(new Date(`${date}T12:00:00+08:00`));
+}
+
+/** A quota figure in millions; hover or tap shows the exact number behind it. */
+export function QuotaNumber({ value, locale, signed = false }: { value: number; locale: string; signed?: boolean }) {
+	const [expanded, setExpanded] = useState(false);
+	const exact = formatExact(value, locale, signed);
+	return (
+		<button
+			type="button"
+			title={exact}
+			aria-label={exact}
+			onClick={(event) => {
+				event.stopPropagation();
+				setExpanded(!expanded);
+			}}
+			className="tabular-nums focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+		>
+			{expanded ? exact : formatQuota(value, locale, signed)}
+		</button>
+	);
+}
+
+/** This quota month or the last seven days; one switch, above the chart it filters. */
+export function RangeSwitch({ range, onRange }: { range: QuotaRange; onRange: (range: QuotaRange) => void }) {
+	const { t } = useTranslation();
+	return (
+		<Segmented
+			aria-label={t("me.quota.rangeLabel")}
+			value={range}
+			onChange={(value) => onRange(value === "7d" ? "7d" : "cycle")}
+			options={[
+				{ value: "cycle", label: t("me.quota.rangeCycle") },
+				{ value: "7d", label: t("me.quota.range7d") },
+			]}
+		/>
+	);
+}
+
+/** What happens when a pool runs out, in one line; the main pool has no such rule. */
+export function poolRule(pool: QuotaPool, quota: QuotaResponse, t: TFunction): string | null {
+	if (pool === "main") return null;
+	const rule = quota.overflow[pool];
+	if (!rule?.overflow) return t("me.quota.poolNoOverflow");
+	return rule.rate === 1 ? t("me.quota.poolOverflowSame") : t("me.quota.poolOverflow", { rate: rule.rate });
+}
+
+/** One pool's bar, in the pool's colour. */
+export function PoolMeter({ pool, percent, large = false }: { pool: QuotaPool; percent: number; large?: boolean }) {
+	return (
+		<div
+			className={`w-full overflow-hidden rounded-[var(--radius-full)] bg-[var(--color-pool-track)] ${large ? "h-[var(--spacing-3)]" : "h-[var(--spacing-1)]"}`}
+		>
+			<div
+				className="h-full rounded-[var(--radius-full)]"
+				style={{ width: `${Math.max(0, Math.min(100, percent))}%`, background: POOL_COLOR[pool] }}
+			/>
+		</div>
+	);
+}
 
 type Day = UsageOverview["daily"][number];
 
 const dayTotal = (day: Day) => POOL_ORDER.reduce((sum, pool) => sum + (day.cost[pool] ?? 0), 0);
 
 /**
- * Daily spending, one stacked column per day in the fixed pool order (main at the base). Two of the
- * four pool colours sit under 3:1 on the light surface, so values are never colour-alone: the
- * legend names every pool, the readout above the plot prints the hovered or focused day pool by
- * pool, and a table view carries every number. Tapping a column opens that day's usage.
+ * Daily spending, one stacked column per day in the fixed pool order (main at the base).
  */
 export function QuotaChart({
 	overview,
@@ -21,7 +122,6 @@ export function QuotaChart({
 	onOpenDay,
 }: {
 	overview: UsageOverview;
-	/** The pools drawn; a pool page draws only its own, in its own colour. */
 	pools?: readonly QuotaPool[];
 	onOpenDay: (date: string) => void;
 }) {
@@ -121,7 +221,6 @@ export function QuotaChart({
 	);
 }
 
-/** The hovered or focused day pool by pool, or the range total when nothing is under the pointer. */
 function Readout({
 	day,
 	pools,
@@ -164,7 +263,6 @@ function Readout({
 	);
 }
 
-/** The same figures as a table: the view for screen readers, print and anyone who wants numbers. */
 function DayTable({
 	days,
 	pools,

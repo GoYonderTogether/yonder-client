@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { normalizeAddress } from "./provider-address.ts";
+import { normalizeAddress } from "./provider-helpers.ts";
 
 test("an OpenAI-style address keeps its /v1 and loses a pasted endpoint path", () => {
 	expect(normalizeAddress("https://api.site/v1/", "openai-chat")).toBe("https://api.site/v1");

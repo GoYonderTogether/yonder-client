@@ -8,11 +8,10 @@
 //! A NUL byte, or a known binary header in the first chunk, ends the file with no matches and is
 //! counted in `binary_skipped`, so the caller can say that a file was not searched.
 
-use crate::local_files_binary;
 use crate::local_files_grep::{window, Query};
-use crate::local_files_limits::{
-    GREP_LINE_BYTES, GREP_MATCH_OVERHEAD, GREP_PAYLOAD_BYTES, GREP_SCAN_BYTES, GREP_WINDOW_OVERLAP,
-    SNIFF_BYTES,
+use crate::local_files::{
+    self as local_files_binary, GREP_LINE_BYTES, GREP_MATCH_OVERHEAD, GREP_PAYLOAD_BYTES,
+    GREP_SCAN_BYTES, GREP_WINDOW_OVERLAP, SNIFF_BYTES,
 };
 use crate::local_files_scan::{Budget, StopReason};
 use crate::local_files_text::check;

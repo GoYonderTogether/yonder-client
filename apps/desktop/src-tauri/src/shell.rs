@@ -16,7 +16,8 @@ use crate::shell_jobs::Job;
 use crate::shell_job as shell_jobs_ops;
 use crate::shell_runner::{self, Runner};
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::{ipc::Response, AppHandle, Emitter, Manager, WebviewWindow};
@@ -206,4 +207,119 @@ pub fn log_path(app: &AppHandle, job_id: &str) -> Option<PathBuf> {
     let shell = app.try_state::<ShellState>()?;
     let state = shell.0.state.lock().ok()?;
     state.jobs.get(job_id).map(|job| job.log_path.clone())
+}
+
+// ---------------------------------------------------------------------------
+// Terminal limits
+// ---------------------------------------------------------------------------
+
+/// How long a foreground `shell` waits before handing the command back as a job, 15 s.
+pub const SHELL_FOREGROUND_MS: u64 = 15_000;
+
+/// The same wait for `shell_job` `wait`. The tool's own words are "wait at most another 15 s".
+pub const SHELL_WAIT_MS: u64 = SHELL_FOREGROUND_MS;
+
+/// Bytes one result hands back to the model: the first 16 KiB and the last 48 KiB.
+pub const SHELL_OUTPUT_BYTES: usize = 65_536;
+pub const SHELL_OUTPUT_HEAD_BYTES: usize = 16 * 1024;
+
+/// Bytes of the finished job's log put into the completion event, 16 KiB.
+pub const SHELL_EVENT_TAIL_BYTES: usize = 16 * 1024;
+
+/// Commands one device runs at once, across every connection, 4.
+pub const SHELL_MAX_RUNNING: usize = 4;
+
+/// Jobs kept in `jobs.json` after they finish, 50.
+pub const SHELL_MAX_FINISHED_JOBS: usize = 50;
+
+/// How long the restart check gives a killed process's wrapper to land its `.exit` file before it
+/// calls the job lost.
+pub const SHELL_EXIT_GRACE_MS: u64 = 100;
+
+/// Longest command line accepted, in bytes.
+pub const SHELL_COMMAND_BYTES: usize = 32_768;
+
+/// Longest `workdir` accepted, in bytes, matching the device-path bound file tools use.
+pub const SHELL_WORKDIR_BYTES: usize = 4_096;
+
+/// Largest `stdin` write accepted in one `shell_job write`.
+pub const SHELL_STDIN_BYTES: usize = SHELL_OUTPUT_BYTES;
+
+/// Largest `shell_job log` page, in bytes.
+pub const SHELL_LOG_BYTES: usize = SHELL_OUTPUT_BYTES;
+
+/// Hard `timeoutMs` clamp (1 hour).
+pub const SHELL_TIMEOUT_MAX_MS: u64 = 60 * 60 * 1000;
+
+/// How long an elevated command's administrator prompt may stay unanswered before
+/// `elevation_timeout` (must stay below the server's 90 s chat-idle watchdog).
+pub const SHELL_ELEVATION_PROMPT_MS: u64 = 60_000;
+
+/// Longest `justification` accepted by the device, in characters.
+pub const SHELL_JUSTIFICATION_CHARS: usize = 300;
+
+// ---------------------------------------------------------------------------
+// Log output slicing & exit code helpers
+// ---------------------------------------------------------------------------
+
+/// Cut `bytes` to at most `max` at a UTF-8 character boundary: `from_end` keeps the tail, else the
+/// head.
+fn cut(bytes: &[u8], max: usize, from_end: bool) -> Vec<u8> {
+    if bytes.len() <= max {
+        return bytes.to_vec();
+    }
+    if from_end {
+        let mut start = bytes.len() - max;
+        while start < bytes.len() && (bytes[start] & 0xC0) == 0x80 {
+            start += 1;
+        }
+        bytes[start..].to_vec()
+    } else {
+        let mut end = max;
+        while end > 0 && (bytes[end] & 0xC0) == 0x80 {
+            end -= 1;
+        }
+        bytes[..end].to_vec()
+    }
+}
+
+/// The result's `output`: the whole log up to the cap, else its first 16 KiB and last 48 KiB.
+pub fn bounded(log: &Path) -> (String, bool) {
+    let bytes = std::fs::read(log).unwrap_or_default();
+    if bytes.len() <= SHELL_OUTPUT_BYTES {
+        return (String::from_utf8_lossy(&bytes).into_owned(), false);
+    }
+    let head = cut(&bytes, SHELL_OUTPUT_HEAD_BYTES, false);
+    let tail = cut(&bytes, SHELL_OUTPUT_BYTES - SHELL_OUTPUT_HEAD_BYTES, true);
+    let mut body = head;
+    body.extend_from_slice(&tail);
+    (String::from_utf8_lossy(&body).into_owned(), true)
+}
+
+/// The completion event's tail, capped at `SHELL_EVENT_TAIL_BYTES`.
+pub fn tail(log: &Path, max: usize) -> String {
+    let bytes = std::fs::read(log).unwrap_or_default();
+    String::from_utf8_lossy(&cut(&bytes, max, true)).into_owned()
+}
+
+/// One page of a log at an absolute byte offset, up to [`SHELL_LOG_BYTES`].
+pub fn page(log: &Path, offset: u64) -> Result<(String, u64, u64, bool), &'static str> {
+    let mut file = std::fs::File::open(log).map_err(|_| "output_unavailable")?;
+    let length = file.metadata().map_err(|_| "output_unavailable")?.len();
+    let start = offset.min(length);
+    file.seek(SeekFrom::Start(start))
+        .map_err(|_| "output_unavailable")?;
+    let mut bytes = Vec::with_capacity(SHELL_LOG_BYTES);
+    (&mut file)
+        .take(SHELL_LOG_BYTES as u64)
+        .read_to_end(&mut bytes)
+        .map_err(|_| "output_unavailable")?;
+    let next = start + bytes.len() as u64;
+    Ok((String::from_utf8_lossy(&bytes).into_owned(), start, next, false))
+}
+
+/// The wrapper's recorded exit code. Absent until the wrapper has written it.
+pub fn exit_code(path: &Path) -> Option<i64> {
+    let text = std::fs::read_to_string(path).ok()?;
+    text.trim().parse().ok()
 }

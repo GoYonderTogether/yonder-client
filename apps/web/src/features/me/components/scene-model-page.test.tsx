@@ -62,7 +62,7 @@ vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	useSceneActions: () => ({ save: { mutate: state.save, isPending: false } }),
 }));
 
-import { SceneModelPage } from "./scene-model-page.tsx";
+import { SceneModelPage } from "./scenes-section.tsx";
 
 function show(scene: "chat" | "memory" | "proactive") {
 	return render(

@@ -2,8 +2,7 @@ import type { Provider, ProviderModelMetadata, ProviderProtocol } from "@yonder/
 import { useProviderActions } from "@yonder/ui-data";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { normalizeAddress } from "./provider-address.ts";
-import type { NativeProviderBinding, ProviderAddFailure } from "./provider-location.ts";
+import { type NativeProviderBinding, normalizeAddress, type ProviderAddFailure } from "./provider-helpers.ts";
 import { completeSlots, type ModelSlot, saveMetadata } from "./provider-model-slots.ts";
 
 /**

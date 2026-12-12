@@ -1,9 +1,8 @@
 //! The exact `bsk` argv each browser operation builds, checked against a supervisor that only records.
 //! Kept apart from `browser_test.rs` so each file has one subject and stays under the length limit.
 
-use crate::browser::{execute, Device};
+use crate::browser::{self as limits, execute, Device};
 use crate::browser_bsk::{Bsk, Output, Spawn, Supervisor};
-use crate::browser_limits as limits;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};

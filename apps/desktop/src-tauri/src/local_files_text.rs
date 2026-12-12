@@ -9,7 +9,7 @@
 //!   change: BOM, untouched line endings, permissions. Matching `oldString` in either LF or CRLF
 //!   form is what makes a multi-line old string work on a CRLF file.
 
-use crate::local_files_limits::{MAX_FILE_BYTES, MAX_INPUT_BYTES};
+use crate::local_files::{MAX_FILE_BYTES, MAX_INPUT_BYTES};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::Read;

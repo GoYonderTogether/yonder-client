@@ -1,22 +1,171 @@
-import type { QuotaPool, UsagePurpose } from "@yonder/protocol";
+import type { QuotaPool, QuotaResponse, UsagePurpose } from "@yonder/protocol";
 import { Button, FormSection, ListGroup, ListRow } from "@yonder/ui-components";
-import { useQuota, useUsageOverview } from "@yonder/ui-data";
+import { useQuota, useQuotaConfig, useQuotaRates, useUsageOverview } from "@yonder/ui-data";
 import type { TFunction } from "i18next";
+import { ChartColumn, ChevronRight, Gift } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { QuotaChart } from "./quota-chart.tsx";
-import { QuotaLedger } from "./quota-ledger.tsx";
-import { POOL_ORDER, QuotaMeters } from "./quota-meters.tsx";
-import { formatDay, formatQuota } from "./quota-number.tsx";
-import { QuotaDayPage, QuotaPoolPage, QuotaPurposePage } from "./quota-pages.tsx";
-import { type QuotaRange, RangeSwitch } from "./quota-range.tsx";
-import { QuotaRatesSection } from "./quota-rates.tsx";
-import { QuotaRunList } from "./quota-runs.tsx";
+import {
+	formatDay,
+	formatQuota,
+	formatTokens,
+	POOL_ORDER,
+	PoolMeter,
+	poolRule,
+	QuotaChart,
+	type QuotaRange,
+	RangeSwitch,
+} from "./quota-chart.tsx";
+import {
+	QuotaDayPage,
+	QuotaLedger,
+	QuotaPoolPage,
+	QuotaPurposePage,
+	QuotaRatesSection,
+	QuotaRunList,
+} from "./quota-details.tsx";
 
-/**
- * The pages under 「我 › 额度」, one level deep: a pool, a day, a purpose, every run, the ledger, the
- * billing explanation. A page is a path segment so back, the browser and a shared link all work.
- */
+// --- Chat low-quota banner ---
+
+export interface QuotaLowBannerProps {
+	quota: QuotaResponse;
+	onOpenInvite: () => void;
+	onOpenUsage: () => void;
+}
+
+export function exhaustedPools(quota: QuotaResponse): QuotaPool[] {
+	if (quota.pools.main.remaining <= 0) return ["main"];
+	return POOL_ORDER.filter((pool) => pool in quota.pools).filter((pool) => {
+		if (pool === "main" || pool === "external" || quota.pools[pool].remaining > 0) return false;
+		return !quota.overflow[pool].overflow;
+	});
+}
+
+export function QuotaLowBanner({ quota, onOpenInvite, onOpenUsage }: QuotaLowBannerProps) {
+	const { t, i18n } = useTranslation();
+	const locale = i18n.resolvedLanguage ?? i18n.language;
+	const pools = exhaustedPools(quota);
+	if (pools.length === 0) return null;
+	const reset = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(
+		new Date(quota.cycle.resetsAt),
+	);
+	const labels = new Intl.ListFormat(locale, { type: "conjunction" }).format(
+		pools.map((pool) => t(`me.quota.pools.${pool}`)),
+	);
+	return (
+		<section
+			role="status"
+			className="flex flex-wrap items-center gap-x-[var(--spacing-3)] gap-y-[var(--spacing-2)] rounded-[var(--radius-control)] bg-[var(--color-bg-subtle)] px-[var(--spacing-4)] py-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]"
+		>
+			<p className="min-w-0 flex-1">
+				<span className="text-[var(--color-text-primary)]">{t("me.quota.bannerUsedUp", { pools: labels })}</span>
+				{" · "}
+				{t("me.quota.bannerResets", { date: reset })}
+			</p>
+			<div className="flex shrink-0 items-center gap-[var(--spacing-1)]">
+				<Button size="sm" variant="link" onClick={onOpenInvite}>
+					<Gift size={16} aria-hidden="true" />
+					{t("me.quota.bannerInvite")}
+				</Button>
+				<Button size="sm" variant="link" onClick={onOpenUsage}>
+					<ChartColumn size={16} aria-hidden="true" />
+					{t("me.quota.bannerUsage")}
+				</Button>
+			</div>
+		</section>
+	);
+}
+
+// --- Pool meters ---
+
+function QuotaMeters({ quota, onOpenPool }: { quota: QuotaResponse; onOpenPool: (pool: QuotaPool) => void }) {
+	const { t, i18n } = useTranslation();
+	const locale = i18n.resolvedLanguage ?? i18n.language;
+	const config = useQuotaConfig(quota.configVersion);
+	const main = quota.pools.main;
+	const reset = new Intl.DateTimeFormat(locale, { month: "long", day: "numeric" }).format(
+		new Date(quota.cycle.resetsAt),
+	);
+	const monthly = config.data?.monthly.main;
+	return (
+		<div className="flex flex-col gap-[var(--spacing-4)]">
+			<button
+				type="button"
+				aria-label={t("me.quota.openPool", { pool: t("me.quota.pools.main") })}
+				onClick={() => onOpenPool("main")}
+				className="group flex flex-col gap-[var(--spacing-2)] rounded-[var(--radius-control)] p-[var(--spacing-1)] text-start hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+			>
+				<span className="flex items-center justify-between gap-[var(--spacing-3)] text-caption text-[var(--color-text-secondary)]">
+					<span className="flex items-center gap-[var(--spacing-1)]">
+						{t("me.quota.pools.main")}
+						<ChevronRight size={16} aria-hidden="true" className="text-[var(--color-text-tertiary)]" />
+					</span>
+					{monthly ? <span>{t("me.quota.refill", { date: reset, amount: formatQuota(monthly, locale) })}</span> : null}
+				</span>
+				<span className="flex flex-wrap items-baseline gap-x-[var(--spacing-2)]">
+					<span className="text-display font-semibold text-[var(--color-text-primary)]">
+						{formatQuota(main.remaining, locale)}
+					</span>
+					<span className="text-body text-[var(--color-text-secondary)]">
+						{t("me.quota.ofGranted", { amount: formatQuota(main.granted, locale) })}
+					</span>
+				</span>
+				<PoolMeter pool="main" percent={main.remainingPercent} large />
+				<span className="flex justify-end gap-[var(--spacing-3)] text-caption text-[var(--color-text-tertiary)]">
+					<span className="tabular-nums">
+						{t("me.quota.remainingPercent", { percent: Math.round(main.remainingPercent) })}
+					</span>
+				</span>
+			</button>
+			<div className="grid grid-cols-4 gap-[var(--spacing-2)]">
+				{POOL_ORDER.filter((pool) => pool !== "main" && pool in quota.pools).map((pool) => (
+					<button
+						key={pool}
+						type="button"
+						aria-label={t("me.quota.openPool", { pool: t(`me.quota.pools.${pool}`) })}
+						onClick={() => onOpenPool(pool)}
+						className="flex min-w-0 flex-col gap-[var(--spacing-1)] rounded-[var(--radius-control)] bg-[var(--color-bg-subtle)] p-[var(--spacing-3)] text-start hover:bg-[var(--color-bg-subtle-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+					>
+						<span className="truncate text-caption text-[var(--color-text-secondary)]">
+							{t(`me.quota.pools.${pool}`)}
+						</span>
+						<span className="text-h3 font-semibold text-[var(--color-text-primary)]">
+							{formatQuota(quota.pools[pool].remaining, locale)}
+						</span>
+						<PoolMeter pool={pool} percent={quota.pools[pool].remainingPercent} />
+						<span className="line-clamp-2 text-micro text-[var(--color-text-tertiary)]">
+							{poolRule(pool, quota, t)}
+						</span>
+					</button>
+				))}
+			</div>
+			<UnitNote />
+		</div>
+	);
+}
+
+function UnitNote() {
+	const { t, i18n } = useTranslation();
+	const locale = i18n.resolvedLanguage ?? i18n.language;
+	const rates = useQuotaRates();
+	if (!rates.data) return null;
+	const yuan = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(1_000_000 / rates.data.quotaPerYuan);
+	const baseline = rates.data.items.find((item) => item.name === rates.data.baseline);
+	return (
+		<p className="px-[var(--spacing-1)] text-caption text-[var(--color-text-tertiary)]">
+			{baseline && baseline.input > 0
+				? t("me.quota.unitNoteTokens", {
+						yuan,
+						name: baseline.name,
+						tokens: formatTokens(1_000_000 / baseline.input, locale),
+					})
+				: t("me.quota.unitNote", { yuan })}
+		</p>
+	);
+}
+
+// --- Section & sub-page routing ---
+
 export type QuotaPage =
 	| { kind: "pool"; pool: QuotaPool }
 	| { kind: "day"; date: string }
@@ -41,9 +190,10 @@ export function parseQuotaPage(page: string | null): QuotaPage | null {
 	if (!page) return null;
 	if (page === "runs" || page === "ledger" || page === "rates") return { kind: page };
 	const [kind, value = ""] = [page.slice(0, page.indexOf("-")), page.slice(page.indexOf("-") + 1)];
-	if (kind === "pool" && (POOL_ORDER as string[]).includes(value)) return { kind, pool: value as QuotaPool };
+	if (kind === "pool" && (POOL_ORDER as readonly string[]).includes(value)) return { kind, pool: value as QuotaPool };
 	if (kind === "day" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return { kind, date: value };
-	if (kind === "purpose" && (PURPOSES as string[]).includes(value)) return { kind, purpose: value as UsagePurpose };
+	if (kind === "purpose" && (PURPOSES as readonly string[]).includes(value))
+		return { kind, purpose: value as UsagePurpose };
 	return null;
 }
 
@@ -77,11 +227,6 @@ export function quotaPageTitle(page: QuotaPage, t: TFunction, locale: string): s
 	}
 }
 
-/**
- * 「我 › 额度」. The first screen answers "how much is left and where did it go" on one phone screen:
- * the pool meters, a month of daily spending by pool, and spending by purpose. Every figure opens
- * the page behind it; per-call detail lives only in the runs, a tap further down.
- */
 export function QuotaSection({
 	page = null,
 	onOpenPage = () => undefined,

@@ -4,7 +4,7 @@ import { useConnectorCatalog, useConnectors, useDevices } from "@yonder/ui-data"
 import { Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { deviceDisplayName } from "../components/device-display-name.ts";
+import { deviceDisplayName } from "../components/devices-section.tsx";
 import { ConnectorCard, ConnectorDeviceIcon } from "./connector-card.tsx";
 import { applePairKey, groupConnectors } from "./connector-groups.ts";
 import { ConnectorPanel } from "./connector-panel.tsx";

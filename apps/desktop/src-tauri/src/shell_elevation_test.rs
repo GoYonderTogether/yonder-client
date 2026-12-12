@@ -7,7 +7,7 @@
 //! process-global and parallel tests must not race on it.
 
 use super::*;
-use crate::shell_limits::SHELL_JUSTIFICATION_CHARS;
+use crate::shell::SHELL_JUSTIFICATION_CHARS;
 use crate::shell_process::{self, Running};
 use crate::shell_test_support::{args as shell_args, run_shell, sandbox};
 use serde_json::json;
