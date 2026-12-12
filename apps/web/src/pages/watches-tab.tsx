@@ -125,7 +125,7 @@ function ConnectorRow({ connector, now }: { connector: ConnectorWatchItem; now: 
 					: `${t("tasks.watchQuiet")}${when ? ` · ${when}` : ""}`;
 	return (
 		<ListRow
-			title={connectorLabel(connector.connectorId, t)}
+			title={connector.name || connector.connectorId}
 			subtitle={body}
 			leading={<NotebookPen size={ICON_SIZE.sm} aria-hidden="true" />}
 		/>
@@ -138,10 +138,4 @@ function planSubtitle(plan: Schedule, now: Date, locale: string, t: TFunction) {
 	if (!next || Number.isNaN(next.getTime())) return plan.status === "paused" ? t("tasks.goalPaused") : undefined;
 	const when = relativeTime(next.toISOString(), now, locale, t("memory.justNow"));
 	return t("tasks.nextRun", { at: when });
-}
-
-/** A connector's name in the reader's language, falling back to its own id. */
-function connectorLabel(connectorId: string, t: TFunction): string {
-	const known = t(`connectors.name.${connectorId}`);
-	return known === `connectors.name.${connectorId}` ? connectorId : known;
 }
