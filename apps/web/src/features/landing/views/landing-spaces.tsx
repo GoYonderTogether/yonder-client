@@ -1,166 +1,93 @@
-import { Avatar } from "@yonder/ui-components";
-import { ArrowUp, BookOpen, CheckCircle2, Clock, ListChecks, MessageCircle, Sparkles } from "lucide-react";
+import { BrandIcon, FileGlyph } from "@yonder/ui-components";
+import { Check } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-const SPACES = [
-	{ key: "portrait", Icon: BookOpen },
-	{ key: "ai", Icon: MessageCircle },
-	{ key: "tasks", Icon: ListChecks },
+const QUEUE_ROWS = [
+	{ key: "deck", tone: "ready", fileType: "pdf" as const, brands: ["wechat", "apple-voice-memos"] as const },
+	{ key: "reminder", tone: "scheduled", fileType: "text" as const, brands: ["apple-calendar", "wechat"] as const },
+	{ key: "recap", tone: "calm", fileType: "word" as const, brands: ["apple-photos", "apple-notes"] as const },
 ] as const;
 
-type SpaceKey = (typeof SPACES)[number]["key"];
+type QueueKey = (typeof QUEUE_ROWS)[number]["key"];
 
-/** Interactive showcase focused on the third-person perspective, main assistant, and restrained follow-ups. */
+/** Scene 2: Real Yonder split-pane background queue + live prepared document preview. */
 export function SpacesSection() {
 	const { t } = useTranslation();
-	const [active, setActive] = useState<SpaceKey>("portrait");
-	const [readingMode, setReadingMode] = useState<"journal" | "portrait">("journal");
+	const [selected, setSelected] = useState<QueueKey>("deck");
+	const [confirmed, setConfirmed] = useState(false);
+
+	const activeRow = QUEUE_ROWS.find((row) => row.key === selected) ?? QUEUE_ROWS[0];
 
 	return (
 		<section id="spaces" className="lp-section" aria-labelledby="lp-spaces-title">
 			<div className="lp-container">
-				<header className="lp-head">
-					<p className="lp-eyebrow">{t("landingPage.nav.spaces")}</p>
-					<h2 id="lp-spaces-title">{t("landingPage.spaces.title")}</h2>
-					<p>{t("landingPage.spaces.lead")}</p>
-				</header>
-
-				<div className="lp-capsules lp-spaces-tabs" role="tablist" aria-label={t("landingPage.spaces.tabsLabel")}>
-					{SPACES.map(({ key, Icon }) => {
-						const isSelected = key === active;
-						return (
-							<button
-								key={key}
-								type="button"
-								role="tab"
-								aria-selected={isSelected}
-								className="lp-capsule"
-								data-active={isSelected || undefined}
-								onClick={() => setActive(key)}
-							>
-								<Icon size={15} aria-hidden="true" />
-								{t(`landingPage.spaces.items.${key}.label`)}
-							</button>
-						);
-					})}
-				</div>
-
-				<div className="lp-space-stage" role="tabpanel">
-					<div className="lp-space-copy">
-						<p className="lp-space-question">{t(`landingPage.spaces.items.${active}.question`)}</p>
-						<h3>{t(`landingPage.spaces.items.${active}.label`)}</h3>
-						<p className="lp-space-body">{t(`landingPage.spaces.items.${active}.body`)}</p>
+				<div className="lp-split lp-split-reverse">
+					<div className="lp-split-copy">
+						<h2 id="lp-spaces-title">{t("landingPage.spaces.title")}</h2>
+						<p>{t("landingPage.spaces.lead")}</p>
 					</div>
 
-					<div className="lp-space-frame">
-						{active === "portrait" && (
-							<div className="lp-mock-memory">
-								{/* biome-ignore lint/a11y/useSemanticElements: two toggle buttons; a fieldset would add a legend the mock does not have. */}
-								<div className="lp-view-switch" role="group" aria-label={t("landingPage.spaces.items.portrait.label")}>
-									<button
-										type="button"
-										className="lp-view-btn"
-										data-active={readingMode === "journal" || undefined}
-										aria-pressed={readingMode === "journal"}
-										onClick={() => setReadingMode("journal")}
-									>
-										{t("landingPage.spaces.items.portrait.modeJournal")}
-									</button>
-									<button
-										type="button"
-										className="lp-view-btn"
-										data-active={readingMode === "portrait" || undefined}
-										aria-pressed={readingMode === "portrait"}
-										onClick={() => setReadingMode("portrait")}
-									>
-										{t("landingPage.spaces.items.portrait.modePortrait")}
-									</button>
-								</div>
-								<div className="lp-timeline-item" key={readingMode}>
-									<span className="lp-timeline-rail" aria-hidden="true" />
-									<div className="lp-timeline-card">
-										<div className="lp-timeline-head">
-											<strong>
-												{t(
-													readingMode === "journal"
-														? "landingPage.spaces.items.portrait.journalTitle"
-														: "landingPage.spaces.items.portrait.portraitTitle",
-												)}
-											</strong>
-											<span>{t("landingPage.spaces.items.portrait.cardAction")}</span>
-										</div>
-										<p>
-											{t(
-												readingMode === "journal"
-													? "landingPage.spaces.items.portrait.journalBody"
-													: "landingPage.spaces.items.portrait.portraitBody",
-											)}
-										</p>
-										<div className="lp-timeline-foot">
-											<span className="lp-mem-dot lp-mem-dot-photo" />
-											<span className="lp-mem-dot lp-mem-dot-voice" />
-											<span className="lp-mem-dot lp-mem-dot-chat" />
-											<span>
-												{t(
-													readingMode === "journal"
-														? "landingPage.spaces.items.portrait.journalSource"
-														: "landingPage.spaces.items.portrait.portraitSource",
-												)}
+					<div className="lp-surface lp-workspace-card">
+						<div className="lp-workspace-list" data-surface="chrome">
+							<header className="lp-queue-head">
+								<strong>{t("landingPage.spaces.streamTitle")}</strong>
+								<span>{t("landingPage.spaces.streamSub")}</span>
+							</header>
+
+							<div className="lp-queue-list" role="tablist" aria-label={t("landingPage.spaces.streamTitle")}>
+								{QUEUE_ROWS.map(({ key, tone }) => {
+									const active = selected === key;
+									return (
+										<button
+											key={key}
+											type="button"
+											role="tab"
+											aria-selected={active}
+											className="lp-queue-btn"
+											data-active={active || undefined}
+											onClick={() => setSelected(key)}
+										>
+											<span className={`lp-queue-status lp-queue-status-${tone}`}>
+												<span className="lp-status-dot" aria-hidden="true" />
+												{t(`landingPage.spaces.rows.${key}.status`)}
 											</span>
-										</div>
-									</div>
+											<strong>{t(`landingPage.spaces.rows.${key}.title`)}</strong>
+											<span className="lp-queue-meta">{t(`landingPage.spaces.rows.${key}.meta`)}</span>
+										</button>
+									);
+								})}
+							</div>
+						</div>
+
+						<div className="lp-workspace-detail" role="tabpanel" key={selected}>
+							<span className="lp-detail-label">{t("landingPage.spaces.detailTitle")}</span>
+							<div className="lp-detail-doc">
+								<FileGlyph type={activeRow.fileType} size={32} />
+								<div>
+									<strong>{t(`landingPage.spaces.rows.${selected}.docName`)}</strong>
+									<span>{t(`landingPage.spaces.rows.${selected}.docTag`)}</span>
 								</div>
 							</div>
-						)}
-
-						{active === "ai" && (
-							<div className="lp-mock-ai">
-								<div className="lp-mock-bar">
-									<Avatar name="Yonder" kind="bot" face={1} size={32} />
-									<div>
-										<strong>{t("landingPage.spaces.items.ai.demoTitle")}</strong>
-										<span>{t("landingPage.spaces.items.ai.demoSub")}</span>
-									</div>
+							<p className="lp-detail-note">{t(`landingPage.spaces.rows.${selected}.preview`)}</p>
+							<div className="lp-detail-foot">
+								<div className="lp-detail-brands" aria-hidden="true">
+									{activeRow.brands.map((brand) => (
+										<BrandIcon key={brand} name={brand} size={20} />
+									))}
 								</div>
-								<div className="lp-mock-thread">
-									<p className="lp-bubble lp-bubble-out">{t("landingPage.spaces.items.ai.demoPrompt")}</p>
-									<p className="lp-bubble lp-bubble-in">{t("landingPage.spaces.items.ai.demoReply")}</p>
-								</div>
-								<div className="lp-mock-composer" aria-hidden="true">
-									<span>{t("landingPage.spaces.items.ai.composerHint")}</span>
-									<span className="lp-mock-send">
-										<ArrowUp size={15} />
-									</span>
-								</div>
+								<button
+									type="button"
+									className="lp-confirm-btn"
+									data-confirmed={confirmed || undefined}
+									aria-pressed={confirmed}
+									onClick={() => setConfirmed((prev) => !prev)}
+								>
+									{confirmed ? <Check size={14} aria-hidden="true" /> : null}
+									{t(confirmed ? "landingPage.spaces.confirmedBtn" : "landingPage.spaces.confirmBtn")}
+								</button>
 							</div>
-						)}
-
-						{active === "tasks" && (
-							<ul className="lp-mock-tasks">
-								<li>
-									<Sparkles size={16} aria-hidden="true" className="lp-task-ask" />
-									<div>
-										<strong>{t("landingPage.spaces.items.tasks.row1Title")}</strong>
-										<span>{t("landingPage.spaces.items.tasks.row1Meta")}</span>
-									</div>
-								</li>
-								<li>
-									<Clock size={16} aria-hidden="true" className="lp-task-watch" />
-									<div>
-										<strong>{t("landingPage.spaces.items.tasks.row2Title")}</strong>
-										<span>{t("landingPage.spaces.items.tasks.row2Meta")}</span>
-									</div>
-								</li>
-								<li>
-									<CheckCircle2 size={16} aria-hidden="true" className="lp-task-ok" />
-									<div>
-										<strong>{t("landingPage.spaces.items.tasks.row3Title")}</strong>
-										<span>{t("landingPage.spaces.items.tasks.row3Meta")}</span>
-									</div>
-								</li>
-							</ul>
-						)}
+						</div>
 					</div>
 				</div>
 			</div>

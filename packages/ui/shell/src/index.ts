@@ -7,10 +7,12 @@
 
 export type { AppShellProps, MeStack, PhoneSidebarSlot, ShellTab } from "./layout/app-shell.tsx";
 export { AppShell } from "./layout/app-shell.tsx";
-export { ListFrame, PageFrame } from "./layout/frames.tsx";
+export { ListFrame, PageFrame, workspaceCardInset, workspaceCardSurface } from "./layout/frames.tsx";
 export type { LiquidLensBarProps, LiquidLensItem, LiquidLensLayer } from "./layout/liquid-lens-bar.tsx";
 export { LiquidLensBar } from "./layout/liquid-lens-bar.tsx";
 export { PhoneSidebarFooter } from "./layout/phone-sidebar.tsx";
+export type { RailProps } from "./layout/rail.tsx";
+export { Rail } from "./layout/rail.tsx";
 export type { ShellChrome } from "./layout/shell-context.tsx";
 export { ShellProvider, useShellChrome } from "./layout/shell-context.tsx";
 export type { SidePage, SideStack } from "./layout/side-layers.tsx";
@@ -18,6 +20,8 @@ export { SideLayers, SidePageActions } from "./layout/side-layers.tsx";
 export type { SidePanelControls } from "./layout/side-panel-context.tsx";
 export { SidePanelProvider, useOptionalSidePanel, useSidePanel } from "./layout/side-panel-context.tsx";
 export { SidebarToggleButton } from "./layout/sidebar-toggle-button.tsx";
+export type { TabIconProps } from "./layout/tab-icons.tsx";
+export { TAB_ICONS } from "./layout/tab-icons.tsx";
 export type { TabUnread, TabUnreadMap } from "./layout/tab-unread.ts";
 export type { WorkView, WorkViewLabels } from "./layout/work-views.tsx";
 export { WorkViews } from "./layout/work-views.tsx";
@@ -33,6 +37,7 @@ export {
 	MAIN_CONVERSATION,
 	MOBILE_TABS,
 	ROUTES,
+	TABS,
 	tabPath,
 } from "./navigation/routes.ts";
 export { useDismiss } from "./navigation/use-dismiss.ts";

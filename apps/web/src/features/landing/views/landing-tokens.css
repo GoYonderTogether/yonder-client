@@ -1,8 +1,6 @@
 /*
- * Landing tokens: thin aliases over the app's own tokens, so the page wears the product's
- * white, grey and black in light and dark, and follows any later change to the app's system.
- * The one thing this file adds is the wash: the six memory colours the product already gives
- * to sources, thinned until they read as light on paper rather than as labels.
+ * Landing tokens: built directly on Yonder's own Semi-based design tokens so the marketing page
+ * and the real desktop / mobile app share one seamless visual language in light and dark themes.
  */
 :root {
 	--lp-paper: var(--color-bg-base);
@@ -21,31 +19,27 @@
 	--lp-on-accent: var(--color-on-accent);
 	--lp-accent-subtle: var(--color-accent-subtle);
 	--lp-success: var(--color-success);
+	--lp-warning: var(--color-warning);
+	--lp-warning-subtle: var(--color-warning-subtle);
 	--lp-focus: var(--color-accent);
 	--lp-shadow-panel: var(--shadow-lg);
 	--lp-shadow-card: var(--shadow-md);
-	--lp-shadow-chip: var(--shadow-sm);
+	--lp-shadow-chip: var(--shadow-xs);
 	--lp-font: var(--font-sans);
 
-	--lp-aura-photo: color-mix(in oklab, var(--color-memory-photo) 15%, transparent);
-	--lp-aura-voice: color-mix(in oklab, var(--color-memory-voice) 11%, transparent);
-	--lp-aura-chat: color-mix(in oklab, var(--color-memory-chat) 12%, transparent);
-	--lp-aura-place: color-mix(in oklab, var(--color-memory-place) 13%, transparent);
-	--lp-aura-doc: color-mix(in oklab, var(--color-memory-doc) 11%, transparent);
-
-	--lp-text-hero: clamp(42px, 5.6vw, 80px);
-	--lp-text-head: clamp(30px, 3.4vw, 48px);
-	--lp-text-lead: clamp(17px, 1.3vw, 20px);
-	--lp-text-body: 16px;
+	--lp-text-hero: clamp(34px, 4.6vw, 60px);
+	--lp-text-head: clamp(26px, 2.8vw, 38px);
+	--lp-text-lead: clamp(16px, 1.25vw, 19px);
+	--lp-text-body: 15.5px;
 	--lp-text-small: 14px;
 	--lp-text-micro: 12px;
 
-	--lp-container: 1200px;
-	--lp-gutter: clamp(20px, 4vw, 48px);
+	--lp-container: 1160px;
+	--lp-gutter: clamp(20px, 4vw, 44px);
 	--lp-gap: clamp(24px, 3vw, 40px);
-	--lp-section: clamp(88px, 10vw, 140px);
+	--lp-section: clamp(84px, 10vw, 136px);
 	--lp-nav: 64px;
-	--lp-radius-control: var(--radius-control);
+	--lp-radius-control: var(--radius-full);
 	--lp-radius-control-sm: var(--radius-control-sm);
 	--lp-radius-card: var(--radius-card);
 	--lp-radius-panel: var(--radius-panel);
@@ -54,4 +48,10 @@
 
 	--lp-ease: var(--ease-decelerate);
 	--lp-fast: var(--duration-fast);
+
+	/* Damped scroll-parallax defaults (updated live by useLandingParallax) */
+	--lp-desktop-y: 0px;
+	--lp-phone-y: 0px;
+	--lp-phone-tilt: 1.5deg;
+	--lp-scroll-progress: 0;
 }

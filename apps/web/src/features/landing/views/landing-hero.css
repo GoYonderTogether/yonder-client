@@ -1,63 +1,45 @@
-/* Hero: a large promise over a wash of the six memory colours, then the product window. */
+/* Hero: crisp typography, one low-friction CTA group, and the live product conversation right above the fold. */
 .lp-hero-band {
 	position: relative;
 	overflow: clip;
-}
-
-/* The wash is light on purpose: colour comes from the product's own source colours, not from a brand gradient. */
-.lp-hero-band::before {
-	content: "";
-	position: absolute;
-	z-index: -1;
-	inset-block-start: 0;
-	inset-inline: 0;
-	height: clamp(680px, 84vw, 1080px);
-	pointer-events: none;
-	background:
-		radial-gradient(44% 40% at 10% 6%, var(--lp-aura-photo), transparent 72%),
-		radial-gradient(42% 38% at 90% 4%, var(--lp-aura-place), transparent 72%),
-		radial-gradient(36% 36% at 2% 64%, var(--lp-aura-voice), transparent 72%),
-		radial-gradient(38% 38% at 98% 60%, var(--lp-aura-chat), transparent 72%),
-		radial-gradient(34% 26% at 50% 0%, var(--lp-aura-doc), transparent 72%);
-	mask-image: linear-gradient(to bottom, transparent 0, #000 14%, #000 60%, transparent 100%);
 }
 
 .lp-hero {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: clamp(40px, 5vw, 64px);
-	padding-block: clamp(64px, 9vh, 112px) clamp(72px, 8vw, 120px);
+	gap: clamp(36px, 5vw, 56px);
+	padding-block: clamp(48px, 7vh, 88px) clamp(56px, 7vw, 96px);
 }
 
 .lp-hero-copy {
 	display: flex;
-	max-width: 880px;
+	max-width: 760px;
 	flex-direction: column;
 	align-items: center;
-	gap: 22px;
+	gap: 18px;
 	text-align: center;
 }
 
 .lp-hero h1 {
 	font-size: var(--lp-text-hero);
-	line-height: 1.08;
-	letter-spacing: -0.035em;
+	line-height: 1.12;
+	letter-spacing: -0.032em;
 }
 
 .lp-hero-lead {
-	max-width: 640px;
+	max-width: 56ch;
 	color: var(--lp-ink-2);
 	font-size: var(--lp-text-lead);
-	line-height: 1.6;
+	line-height: 1.65;
 }
 
 .lp-download {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: 12px;
-	margin-top: 6px;
+	gap: 10px;
+	margin-top: 8px;
 }
 
 .lp-download-hint,
@@ -71,9 +53,9 @@
 }
 
 .lp-hero .lp-action {
-	min-height: 52px;
-	padding-inline: 28px;
-	font-size: 17px;
+	min-height: 48px;
+	padding-inline: 24px;
+	font-size: 15px;
 }
 
 .lp-download-split {
@@ -87,16 +69,15 @@
 }
 
 .lp-download-split .lp-download-toggle {
-	min-width: var(--lp-control-s);
-	padding-inline: var(--spacing-2);
+	min-width: 40px;
+	padding-inline: 10px;
 	border-inline-start: 1px solid var(--lp-line-strong);
 	border-start-start-radius: 0;
 	border-end-start-radius: 0;
 }
 
-/* On the blue button the seam is drawn in the button's own colour, not in the page's border grey. */
 .lp-download-split .lp-action-primary.lp-download-toggle {
-	border-inline-start-color: color-mix(in oklab, var(--lp-paper) 32%, transparent);
+	border-inline-start-color: color-mix(in oklab, var(--lp-on-accent) 26%, transparent);
 }
 
 @media (max-width: 40rem) {

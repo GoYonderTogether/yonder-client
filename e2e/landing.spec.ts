@@ -20,9 +20,7 @@ test.use({ locale: "en-US" });
 test("home renders its headline and navigation before any app scripts load", async ({ page }) => {
 	await page.route("**/assets/*.js", (route) => route.abort());
 	await page.goto("/");
-	await expect(
-		page.getByRole("heading", { name: "The personal context hub that actively understands you" }),
-	).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Remember every day you lived" })).toBeVisible();
 	await expect(page.getByRole("link", { name: "Use web version" })).toHaveAttribute("href", "/messages");
 	await expect(page.getByRole("link", { name: "Download" })).toHaveAttribute("href", "/download");
 });
@@ -33,15 +31,15 @@ test("the same marketing intro is rendered in Chinese and only at the browser ho
 	await page.route("**/v1/auth/refresh", (route) => route.fulfill({ status: 401, json: {} }));
 	await page.goto("/");
 	const hero = page.locator(".lp-hero");
-	await expect(hero.getByRole("heading", { name: "会主动懂你的个人上下文中枢" })).toBeVisible();
+	await expect(hero.getByRole("heading", { name: "记住你走过的每一天" })).toBeVisible();
 	await expect(hero.getByRole("link", { name: "体验网页版", exact: true })).toHaveAttribute("href", "/messages");
 	await page.route("**/assets/*.js", (route) => route.abort());
 	await page.reload();
-	await expect(page.getByRole("heading", { name: "会主动懂你的个人上下文中枢" })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "记住你走过的每一天" })).toBeVisible();
 	await expect(page.getByRole("link", { name: "体验网页版", exact: true })).toHaveAttribute("href", "/messages");
 	await expect(page.getByRole("link", { name: "下载", exact: true })).toHaveAttribute("href", "/download");
 	await page.goto("/messages/main");
-	await expect(page.getByRole("heading", { name: "会主动懂你的个人上下文中枢" })).toHaveCount(0);
+	await expect(page.getByRole("heading", { name: "记住你走过的每一天" })).toHaveCount(0);
 });
 
 test("the filing appears in both languages on the filed host only", async ({ page, baseURL }, info) => {

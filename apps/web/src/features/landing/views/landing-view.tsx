@@ -2,17 +2,20 @@ import { IconButton, Logo, Menu } from "@yonder/ui-components";
 import type { Locale } from "@yonder/ui-i18n";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Globe } from "lucide-react";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { LandingStorage } from "../environment.ts";
 import { ClosingSection } from "./landing-closing.tsx";
+import { ConnectorsSection } from "./landing-connectors.tsx";
 import { HeroSection } from "./landing-hero.tsx";
 import { SpacesSection } from "./landing-spaces.tsx";
 import { TrustSection } from "./landing-trust.tsx";
 import { WhySection } from "./landing-why.tsx";
 import type { PublicViewProps } from "./public-layout.tsx";
+import { useLandingParallax } from "./use-landing-parallax.ts";
 import "./landing.css";
 
-const SECTIONS = ["why", "spaces", "trust"] as const;
+const SECTIONS = ["why", "connectors", "trust"] as const;
 
 export function LandingView({
 	version,
@@ -27,11 +30,14 @@ export function LandingView({
 }) {
 	const { t } = useTranslation();
 	const language = t("common.language");
+	const rootRef = useRef<HTMLDivElement>(null);
+	useLandingParallax(rootRef);
 
 	return (
-		<div className="lp">
+		<div ref={rootRef} className="lp">
+			<div className="lp-scroll-bar" aria-hidden="true" />
 			<header className="lp-nav">
-				<div className={appPath ? "lp-container lp-nav-inner lp-nav-signed-in" : "lp-container lp-nav-inner"}>
+				<div className={appPath ? "lp-nav-pill lp-nav-inner lp-nav-signed-in" : "lp-nav-pill lp-nav-inner"}>
 					<a className="lp-wordmark" href="/" aria-label={t("landing.backHome")}>
 						<Logo size={24} fit="text" />
 						<span>{t("app.name")}</span>
@@ -80,6 +86,7 @@ export function LandingView({
 			<main>
 				<HeroSection version={version} iosUrl={iosUrl} appPath={appPath} storage={storage} />
 				<WhySection />
+				<ConnectorsSection />
 				<SpacesSection />
 				<TrustSection />
 				<ClosingSection appPath={appPath} />

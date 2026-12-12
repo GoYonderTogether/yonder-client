@@ -1,83 +1,164 @@
+import { BrandIcon } from "@yonder/ui-components";
+import { Pause, Play } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-const STEPS = ["history", "discover", "connector"] as const;
+type JournalMode = "journal" | "portrait";
 
-const SOURCES = [
-	{ key: "photo", y: 56, tone: "photo" },
-	{ key: "voice", y: 114, tone: "voice" },
-	{ key: "chat", y: 172, tone: "chat" },
-	{ key: "place", y: 230, tone: "place" },
-	{ key: "doc", y: 288, tone: "doc" },
-	{ key: "ai", y: 346, tone: "ai" },
+interface TraceSource {
+	label: string;
+	detail: string;
+}
+
+const WAVE_BARS = [
+	{ id: "w01", height: 28, delay: 0 },
+	{ id: "w02", height: 52, delay: 65 },
+	{ id: "w03", height: 76, delay: 130 },
+	{ id: "w04", height: 44, delay: 195 },
+	{ id: "w05", height: 88, delay: 260 },
+	{ id: "w06", height: 62, delay: 325 },
+	{ id: "w07", height: 36, delay: 390 },
+	{ id: "w08", height: 94, delay: 455 },
+	{ id: "w09", height: 72, delay: 520 },
+	{ id: "w10", height: 48, delay: 585 },
+	{ id: "w11", height: 84, delay: 650 },
+	{ id: "w12", height: 58, delay: 715 },
+	{ id: "w13", height: 40, delay: 780 },
+	{ id: "w14", height: 68, delay: 845 },
+	{ id: "w15", height: 90, delay: 910 },
+	{ id: "w16", height: 50, delay: 975 },
+	{ id: "w17", height: 34, delay: 1040 },
+	{ id: "w18", height: 60, delay: 1105 },
+];
+const JOURNAL_BRANDS = [
+	"apple-photos",
+	"apple-voice-memos",
+	"wechat",
+	"feishu",
+	"apple-notes",
+	"tencent-meeting",
 ] as const;
 
-/** Where the six source lines meet the mark: just inside its left arm's outer edge, in the 640 × 400 drawing. */
-const MEET = { x: 452, y: 167.5 };
-
-/**
- * The mark, placed in the section's own drawing so the source lines can end on its ink.
- * `MARK_PLACEMENT` maps the logo kit's 512 canvas (mark box x 60.6–434.2, y 73.6–457.8) to a
- * 209 × 215 box at x 400, y 95, so the lines can be drawn in the same coordinates as the mark.
- */
-const MARK_PLACEMENT = "translate(366.06 53.78) scale(0.56)";
-const MARK_GEOMETRY = "translate(-21.431590039136083 42.94053913643775) rotate(12 256 256)";
-const MARK_MASTER =
-	"M 350.05859 57.607422 L 256 151.66797 L 173.25391 68.921875 L 105.37305 136.80469 L 196.28516 227.71484 C 203.79965 235.22934 208 245.3729 208 256 L 208 384 L 248 384 L 248 256 C 248 230.54229 258.11587 206.11851 276.11719 188.11719 L 378.34375 85.892578 L 350.05859 57.607422 z M 389.65625 97.207031 L 287.43164 199.43164 C 272.42656 214.43672 264 234.77961 264 256 L 264 384 L 304 384 L 304 256 C 304 245.3729 308.20035 235.22934 315.71484 227.71484 L 417.94141 125.49023 L 389.65625 97.207031 z ";
-const MARK_REVERSE =
-	"M 351.47266 59.021484 L 256 154.49609 L 171.83984 70.335938 L 106.78711 135.39062 L 197.69922 226.30078 C 205.58824 234.18981 210 244.84323 210 256 L 210 384 L 246 384 L 246 256 C 246 230.01263 256.32728 205.07897 274.70312 186.70312 L 376.92969 84.478516 L 351.47266 59.021484 z M 391.07031 98.621094 L 288.8457 200.8457 C 274.21515 215.47626 266 235.30927 266 256 L 266 384 L 302 384 L 302 256 C 302 244.84323 306.41176 234.18981 314.30078 226.30078 L 416.52734 124.07617 L 391.07031 98.621094 z ";
-
-/** Three proactive-context steps beside the six kinds of trace flowing into the Yonder mark. */
+/** Scene 1: Real Yonder third-person memoir view with playable voice-note waveform and clickable source traces. */
 export function WhySection() {
 	const { t } = useTranslation();
+	const [mode, setMode] = useState<JournalMode>("journal");
+	const [selectedSource, setSelectedSource] = useState(1);
+	const [playing, setPlaying] = useState(false);
+
+	const sources = t(`landingPage.why.${mode}.sources`, { returnObjects: true }) as TraceSource[];
+	const activeSource = Array.isArray(sources) ? (sources[selectedSource] ?? sources[0]) : undefined;
 
 	return (
 		<section id="why" className="lp-section" aria-labelledby="lp-why-title">
 			<div className="lp-container">
-				<header className="lp-head">
-					<p className="lp-eyebrow">{t("landingPage.nav.why")}</p>
-					<h2 id="lp-why-title">{t("landingPage.why.title")}</h2>
-					<p>{t("landingPage.why.lead")}</p>
-				</header>
-
-				<div className="lp-why-grid">
-					<ol className="lp-moments">
-						{STEPS.map((key) => (
-							<li key={key} className="lp-moment">
-								<span className="lp-moment-num">{t(`landingPage.why.steps.${key}.num`)}</span>
-								<div className="lp-moment-copy">
-									<h3>{t(`landingPage.why.steps.${key}.title`)}</h3>
-									<p>{t(`landingPage.why.steps.${key}.body`)}</p>
-								</div>
-							</li>
-						))}
-					</ol>
-
-					<figure className="lp-hub">
-						<svg className="lp-hub-svg" viewBox="0 0 640 400" role="img" aria-label={t("landingPage.why.hubBadge")}>
-							{SOURCES.map(({ key, y, tone }) => (
-								<g key={key}>
-									<path
-										className={`lp-hub-curve lp-hub-curve-${tone}`}
-										d={`M 128 ${y} C 290 ${y}, 330 ${MEET.y}, ${MEET.x} ${MEET.y}`}
-									/>
-									<circle className={`lp-hub-dot lp-hub-dot-${tone}`} cx="6" cy={y} r="5" />
-									<text className="lp-hub-source-text" x="22" y={y + 5}>
-										{t(`landingPage.hero.memoryKinds.${key}`)}
-									</text>
-								</g>
+				<div className="lp-split">
+					<div className="lp-split-copy">
+						<h2 id="lp-why-title">{t("landingPage.why.title")}</h2>
+						<p>{t("landingPage.why.lead")}</p>
+						<div className="lp-source-strip" aria-hidden="true">
+							{JOURNAL_BRANDS.map((brand) => (
+								<BrandIcon key={brand} name={brand} size={24} />
 							))}
-							<g transform={MARK_PLACEMENT}>
-								<g transform={MARK_GEOMETRY}>
-									<path className="lp-hub-mark yonder-logo-master" d={MARK_MASTER} />
-									<path className="lp-hub-mark yonder-logo-reverse" d={MARK_REVERSE} />
-								</g>
-							</g>
-						</svg>
-						<figcaption className="lp-hub-caption">
-							<h3>{t("landingPage.why.hubTitle")}</h3>
-							<p>{t("landingPage.why.hubBody")}</p>
-						</figcaption>
-					</figure>
+						</div>
+					</div>
+
+					<div className="lp-surface lp-journal-card" data-surface="chrome">
+						<div className="lp-journal-sky">
+							{/* biome-ignore lint/a11y/useSemanticElements: compact view toggle inside the journal card. */}
+							<div className="lp-mode-switch lp-mode-switch-light" role="group" aria-label={t("landingPage.nav.why")}>
+								<button
+									type="button"
+									className="lp-mode-btn"
+									data-active={mode === "journal" || undefined}
+									aria-pressed={mode === "journal"}
+									onClick={() => {
+										setMode("journal");
+										setSelectedSource(1);
+									}}
+								>
+									{t("landingPage.why.modeJournal")}
+								</button>
+								<button
+									type="button"
+									className="lp-mode-btn"
+									data-active={mode === "portrait" || undefined}
+									aria-pressed={mode === "portrait"}
+									onClick={() => {
+										setMode("portrait");
+										setSelectedSource(0);
+									}}
+								>
+									{t("landingPage.why.modePortrait")}
+								</button>
+							</div>
+							<span className="lp-journal-date">{t(`landingPage.why.${mode}.date`)}</span>
+						</div>
+
+						<div className="lp-journal-body">
+							<div className="lp-journal-entry" key={mode}>
+								<p>{t(`landingPage.why.${mode}.body`)}</p>
+							</div>
+
+							{/* Interactive voice-memo waveform card */}
+							<div className="lp-audio-card" data-playing={playing || undefined}>
+								<button
+									type="button"
+									className="lp-audio-btn"
+									aria-pressed={playing}
+									aria-label={t(playing ? "landingPage.why.audioPause" : "landingPage.why.audioPlay")}
+									onClick={() => setPlaying((prev) => !prev)}
+								>
+									{playing ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
+								</button>
+								<div className="lp-audio-meta">
+									<div className="lp-audio-head">
+										<strong>{t("landingPage.why.audioTitle")}</strong>
+										<span>28:14 / 42:18</span>
+									</div>
+									<div className="lp-waveform" aria-hidden="true">
+										{WAVE_BARS.map((bar) => (
+											<span
+												key={bar.id}
+												className="lp-wave-bar"
+												style={{ height: `${bar.height}%`, animationDelay: `${bar.delay}ms` }}
+											/>
+										))}
+									</div>
+									<p className="lp-audio-quote">{t("landingPage.why.audioQuote")}</p>
+								</div>
+							</div>
+
+							{Array.isArray(sources) && sources.length > 0 && (
+								<div className="lp-trace-block">
+									<div className="lp-trace-pills" role="tablist" aria-label={t("landingPage.why.traceLabel")}>
+										{sources.map((item, index) => {
+											const active = index === selectedSource;
+											return (
+												<button
+													key={item.label}
+													type="button"
+													role="tab"
+													aria-selected={active}
+													className="lp-trace-pill"
+													data-active={active || undefined}
+													onClick={() => setSelectedSource(index)}
+												>
+													{item.label}
+												</button>
+											);
+										})}
+									</div>
+									{activeSource && (
+										<div className="lp-trace-detail" role="tabpanel">
+											<span>{t("landingPage.why.traceLabel")}</span>
+											<p>{activeSource.detail}</p>
+										</div>
+									)}
+								</div>
+							)}
+						</div>
+					</div>
 				</div>
 			</div>
 		</section>
