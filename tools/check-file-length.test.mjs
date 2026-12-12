@@ -64,15 +64,24 @@ describe("check-file-length", () => {
 		const root = fixture();
 		writeFileSync(join(root, "apps/web/src/too-long.ts"), fileOf(1200));
 		expect(checkFileLength(root).failures).toEqual([{ file: "apps/web/src/too-long.ts", lines: 1200 }]);
-		expect(() => run(root)).toThrow(/file-length check failed: 1 file\(s\) over 1200 lines/);
+		expect(() => run(root)).toThrow(/too-long\.ts is 1200 lines \(fail at 1200\)/);
 	});
 
 	test("supports custom --warn-at and --fail-at flags", () => {
 		const root = fixture();
 		writeFileSync(join(root, "apps/web/src/custom.ts"), fileOf(20));
-		expect(() => run(root, "--warn-at", "10", "--fail-at", "20")).toThrow(
-			/file-length check failed: 1 file\(s\) over 20 lines/,
-		);
+		expect(() => run(root, "--warn-at", "10", "--fail-at", "20")).toThrow(/custom\.ts is 20 lines \(fail at 20\)/);
+	});
+
+	test("limits architecture.md to 179 lines independently of source thresholds", () => {
+		const root = fixture();
+		mkdirSync(join(root, "docs"));
+		const file = join(root, "docs/architecture.md");
+		writeFileSync(join(root, "docs/design.md"), fileOf(900));
+		writeFileSync(file, fileOf(179));
+		expect(run(root, "--fail-at", "100")).toMatch(/file-length check passed/);
+		writeFileSync(file, fileOf(180).trimEnd());
+		expect(() => run(root, "--fail-at", "2000")).toThrow(/architecture\.md is 180 lines \(fail at 180\)/);
 	});
 
 	test("exempts test files, Rust tests, fixtures, stylesheets, miniprogram archive, and i18n locale dictionaries", () => {

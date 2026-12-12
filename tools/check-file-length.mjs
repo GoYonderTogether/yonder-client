@@ -10,12 +10,14 @@
 // deep modules are preferred over artificial splitting; split only when responsibilities diverge.
 //
 // Usage: node tools/check-file-length.mjs [--root <dir>] [--warn-at 800] [--fail-at 1200]
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const WARN_AT = 800;
 export const FAIL_AT = 1200;
+const ARCHITECTURE = "docs/architecture.md";
+const ARCHITECTURE_FAIL_AT = 180;
 
 const SOURCE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".rs"];
 const EXEMPT_SUFFIXES = [
@@ -74,6 +76,10 @@ export function scannedFiles(root) {
 export function checkFileLength(root, { warnAt = WARN_AT, failAt = FAIL_AT } = {}) {
 	const warnings = [];
 	const failures = [];
+	if (existsSync(join(root, ARCHITECTURE))) {
+		const lines = countLines(readFileSync(join(root, ARCHITECTURE), "utf8"));
+		if (lines >= ARCHITECTURE_FAIL_AT) failures.push({ file: ARCHITECTURE, lines });
+	}
 	for (const file of scannedFiles(root)) {
 		const lines = countLines(readFileSync(join(root, file), "utf8"));
 		if (lines >= failAt) failures.push({ file, lines });
@@ -95,10 +101,13 @@ function main(argv) {
 	const { warnings, failures } = checkFileLength(root, { warnAt, failAt });
 
 	for (const { file, lines } of warnings) console.warn(`warning: ${file} is ${lines} lines (warn at ${warnAt})`);
-	for (const { file, lines } of failures) console.error(`error: ${file} is ${lines} lines (fail at ${failAt})`);
+	for (const { file, lines } of failures) {
+		const limit = file === ARCHITECTURE ? ARCHITECTURE_FAIL_AT : failAt;
+		console.error(`error: ${file} is ${lines} lines (fail at ${limit})`);
+	}
 
 	if (failures.length > 0) {
-		console.error(`file-length check failed: ${failures.length} file(s) over ${failAt} lines`);
+		console.error(`file-length check failed: ${failures.length} file(s) at or above their limits`);
 		return 1;
 	}
 	console.log(`file-length check passed (${warnings.length} warning(s), warn at ${warnAt}, fail at ${failAt})`);

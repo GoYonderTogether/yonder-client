@@ -12,7 +12,7 @@
 
 - **公开仓安全红线**：严禁写入生产密钥、数据库地址、模型价目表、供应商地址或类别。
 - **API 端点约定**：新桌面与移动构建默认连接 `https://yonderbot.net`；Web 维持同源 API（自建仅在构建时通过 `VITE_API_BASE` 指定）；旧客户端与微信小程序仍兼容 `https://yonder.zethai.cn`。
-- **跨仓契约同步**：`packages/protocol` 与 `packages/api-client` 以本仓已提交 `HEAD` 为权威源，改动提交后须在 `yonder/` 运行 `npm run sync:shared`；`yonder-admin` 直接别名引用 `@yonder/protocol`、`@yonder/ui-tokens`、`@yonder/ui-components`、`@yonder/chat-model`、`@yonder/chat-presentation`，改动这 5 个包后须在 `yonder-admin/` 同步跑通 `npm run check`。
+- **跨仓契约同步**：`packages/protocol/src` 以本仓已提交 `HEAD` 为权威源，改动提交后须在 `yonder/` 运行 `npm run sync:shared`；`yonder-admin` 直接别名引用 `@yonder/protocol`、`@yonder/ui-tokens`、`@yonder/ui-components`、`@yonder/chat-model`、`@yonder/chat-presentation`，改动这 5 个包后须在 `yonder-admin/` 同步跑通 `npm run check`。
 
 ## 分层依赖图与包地图
 
@@ -65,8 +65,7 @@ packages/api-client ──▶ packages/protocol（零外部与零工作区依赖
 
 ## 验证与门禁规则
 
-- **全量检查**：合入前必须通过 `npm run check`（Biome、`tsc -b`、`vitest`、发布脚本测试、`check-entry-imports.mjs`、`check-dependency-direction.mjs`、`check-file-length.mjs`、`check-dead-code.mjs`、`check-tailwind-sources.mjs`、`check-ui-raw-values.mjs` 与 `check:miniprogram`）。
-- **文件长度门禁**：`tools/check-file-length.mjs` 对手写生产源码执行 **800 行警告、1200 行失败**（鼓励高内聚深模块）；自动豁免测试文件与 fixture/mock（`*.test.ts`、`*.test.tsx`、`*.test.mjs`、`*.spec.ts`、`*_test.rs`、`*_tests.rs`、`*.fixtures.*`、`*.mock.ts`）、已暂停归档 `apps/miniprogram/` 与 i18n 字典（`packages/ui/i18n/src/locales/**`），并跳过构建产物、生成工程与 `vendor/`。
+- 合入前运行 [npm run check](../package.json)。验收缓存命中时，核对媒体、历史、时间线没有重复下载或重复请求签名。
 - **流程验证**：跨端与原生流程补 Playwright（`e2e/`）或隔离原生测试（`scripts/native-*-test/`、`scripts/desktop-updater-test/`），不操作用户屏幕做点击验证。
 
 ## 文档地图

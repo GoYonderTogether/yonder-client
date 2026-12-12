@@ -1,23 +1,14 @@
 # 设计系统
 
-界面用哪个变量、哪个组件、哪种页面骨架，以本文和代码为准。数值的唯一来源是
-`packages/ui/tokens/src/tokens.css`；JS 需要数字的地方（lucide 的 `size`、Motion 弹簧）读
-`packages/ui/tokens/src/scale.ts`，测试保证两边一致。`tools/check-ui-raw-values.mjs` 拦新增的原始值。
+[样式变量](../packages/ui/tokens/src/tokens.css) 和 [JS 尺度](../packages/ui/tokens/src/scale.ts) 的对应关系由[测试](../packages/ui/tokens/src/scale.test.ts)核对。新增裸值见[检查器](../tools/check-ui-raw-values.mjs)。
+
+优先让主 Bot 在当前对话完成操作，确需独立浏览或编辑时再增加页面。Bot 交互卡只承担提问或确认。移动端参照 iOS 手势和反馈，保证取消、返回自然。逐屏核对中英文、桌面宽窄窗和手机。
 
 ## 一、Tokens
 
-### 字号（8 档，不加第九档）
+### 字号
 
-| token          | 字号/行高 | 用在                                                             |
-| -------------- | --------- | ---------------------------------------------------------------- |
-| `text-display` | 40/48     | 额度大数字                                                       |
-| `text-title`   | 30/38     | 公开页（定价、下载）的页面主标题                                 |
-| `text-h1`      | 24/32     | 登录、引导、法律页的主标题                                       |
-| `text-h2`      | 20/28     | 资料头的名字、区块标题                                           |
-| `text-h3`      | 16/24     | TopBar 标题、Overlay 标题、EmptyState 标题，都配 `font-semibold` |
-| `text-body`    | 15/22     | 正文、行标题、按钮 md/lg                                         |
-| `text-caption` | 13/20     | 行副标题、说明、错误、按钮 sm                                    |
-| `text-micro`   | 11/14     | Badge、标签栏文字                                                |
+正文、行标题和常规按钮用 `text-body`，副标题、错误和小按钮用 `text-caption`，徽标与标签栏用 `text-micro`。页头、弹窗和空态标题用 `text-h3 font-semibold`。资料名与分区用 h2，登录与法律页用 h1，公开页主标题用 title，额度大数字用 display。
 
 字重只写 `font-normal/medium/semibold/bold` 或 `var(--font-weight-*)`；深色主题自动减 40（360–660），写数字就跟不上。
 
@@ -31,51 +22,15 @@
 弹窗宽）和 2px 的 `--spacing-hair` 不参与缩放。新 token 写成 `calc(<基准>px * var(--ui-scale))`，
 不在组件里再乘一次。JS 尺寸用 `iconPixels(size, uiScale)`；CSS 图标可用 `.icon-scaled`（`apps/web/src/index.css`）。
 
-### 间距、圆角、尺寸
+### 间距、尺寸与层级
 
-| 类别       | token                         | 值                          | 什么时候用                                   |
-| ---------- | ----------------------------- | --------------------------- | -------------------------------------------- |
-| 间距       | `--spacing-1…16`              | 4 8 12 16 20 24 32 40 48 64 | 一切内外边距、间隙                           |
-| 细间隙     | `--spacing-hair`              | 2                           | 只给上下相邻的列表行、标签图标和文字之间     |
-| 页面内边距 | `--page-padding`              | 24，紧凑 16                 | `PageFrame` 自动使用，页面不再写             |
-| 卡片内边距 | `--card-padding`              | 20，紧凑 16                 | `Card` 自动使用                              |
-| 圆角       | `--radius-xs`                 | 4                           | Badge、Segmented sm 的段                     |
-|            | `--radius-control-sm`         | 8                           | sm 控件、菜单项、IconTile                    |
-|            | `--radius-control`            | 12                          | md/lg 控件、Banner、菜单面板                 |
-|            | `--radius-card`               | 16                          | 卡片、`ListGroup`                            |
-|            | `--radius-panel`              | 22                          | 弹窗、底部面板                               |
-|            | `--radius-full`               | 9999                        | 头像、胶囊、开关                             |
-| 控件高     | `--control-sm/md/lg`          | 32/40/48                    | 同一行的东西同一档                           |
-| 行高       | `--row-height`                | 52，紧凑 60                 | `ListRow`、`LoadingRow`、inline `EmptyState` |
-| 图标       | `--icon-sm/md/lg`             | 16/20/24                    | 见第八节                                     |
-| 描边       | `--icon-stroke` / `-selected` | 1.75 / 2.1                  | 见第八节                                     |
-| 禁用       | `--opacity-disabled`          | 0.6                         | 所有禁用态，含小程序（待对齐）               |
+页面和卡片由 `PageFrame`、`Card` 提供内边距。同一行的控件同档。`--spacing-hair` 只用于相邻列表行或标签图文之间。圆角随控件、卡片或面板类型选择。
 
-### 内容宽度
-
-| token             | 值   | 用在                                 |
-| ----------------- | ---- | ------------------------------------ |
-| `--width-form`    | 400  | 登录、找回密码、引导、换手机号       |
-| `--width-sheet`   | 560  | 普通弹层、成员名片页                 |
-| `--width-reading` | 680  | 「我」的设置页、任务详情、聊天消息列 |
-| `--width-wide`    | 880  | 群资料、建群、附件预览               |
-| `--width-max`     | 1024 | 公开页头尾、定价、下载               |
-
-### 层级（z-index）
-
-| token         | 值  | 用在                         |
-| ------------- | --- | ---------------------------- |
-| `--z-sticky`  | 10  | 吸顶的页头、设备导航         |
-| `--z-dock`    | 20  | 手机底部 dock、「我」面板    |
-| `--z-popover` | 50  | 菜单、下拉、补全             |
-| `--z-overlay` | 60  | `Overlay` 和 `ConfirmDialog` |
-| `--z-toast`   | 70  | 顶部临时提示                 |
-
-同一层内部的先后（1、2、-1）靠文档顺序或局部 `isolate`，不新增数字。
+内容宽度按用途选 form（身份与引导）、sheet（弹层与名片）、reading（设置、任务、聊天）、wide（群资料与预览）、max（公开页）。层级使用 sticky、dock、popover、overlay、toast，同层靠文档顺序或局部 `isolate`。
 
 ### 颜色
 
-只用语义名：`--color-bg-*`（base 页面、chrome 侧栏、surface 浮层、raised 浮起的浮层、subtle 次级块、hover/active/selected 交互）、`--color-text-primary/secondary/tertiary`、`--color-border-subtle/default/strong`、`--color-accent*`、`--color-danger*`、`--color-warning*`、`--color-success`。头像、记忆、媒体有专用色。新增 `--color-warning-subtle`（Banner warning 底）和 `--color-switch-thumb`（开关滑块，两种主题都是白）。
+使用语义颜色，头像、记忆和媒体各有专用色。
 
 **卡片和它所在的面对比，不和自己比。** 页面是白的，页面上的卡片就是灰的；列表列、侧栏是灰的（`.yonder-chrome`），里面的卡片就是白的。组件只读 `--color-bg-card`，由所在容器通过 `data-surface="chrome"` 决定用哪一半，所以同一个组件放进哪一列都自动对；页面和面板用 `--color-bg-page` 表示自己这一面的颜色（时间轴节点的镂空环用它）。`--color-bg-surface` 只留给浮在一切之上的面（对话框、菜单），它不进这个互换，因为浮层永远比底下那一层亮/暗一档。
 
@@ -220,29 +175,7 @@
 
 禁用透明度小程序是 0.5，对齐时改成 `--opacity-disabled`。
 
-## 十二、和设计稿 02 的差异
-
-`yonder/docs/design/02-视觉样式.md` 只声明了「色值以代码为准」。下面这些也**以 `tokens.css` 为准**，02 需要按此更新：
-
-| 项                | 02                                       | tokens.css                                                      |
-| ----------------- | ---------------------------------------- | --------------------------------------------------------------- |
-| h1 / h2 / h3      | 28/36、22/30、18/26                      | 24/32、20/28、16/24                                             |
-| body / micro 行高 | 24、16                                   | 22、14                                                          |
-| `title` 档        | 没有                                     | 30/38；02 的 `body-strong` 在代码里是 `text-body font-semibold` |
-| 圆角              | sm 6、md 10、lg 14、xl 20                | control-sm 8、control 12、card 16、panel 22，按角色命名         |
-| 间距变量名        | `--space-*`                              | `--spacing-*`，另有 `--spacing-hair` 2                          |
-| `duration-slow`   | 320（03 也是）                           | 300；新增 `duration-slower` 480 与 03 一致                      |
-| `ease-decelerate` | `cubic-bezier(0, 0, 0, 1)`               | `cubic-bezier(0.05, 0.7, 0.1, 1)`                               |
-| `ease-accelerate` | `cubic-bezier(0.3, 0, 1, 1)`             | `cubic-bezier(0.3, 0, 0.8, 0.15)`                               |
-| 阴影 sm / md / lg | 0.06；8/24 0.08；16/48 0.12              | 0.05；10/30 0.08；24/64 0.14                                    |
-| 图标描边          | 第八节 1.5（16 时 1.25）；第零节 1.6–2.1 | 1.75，选中 2.1                                                  |
-| 密度              | 行高 48/40、控件 36/32、body 15/14       | 行高 52/60（紧凑更高）、控件固定 32/40/48、字号不随密度变       |
-| 颜色              | 第二节暖灰、`#111`                       | Semi 默认主题（02 已声明以代码为准）                            |
-| 深色字重          | 没写                                     | 360/460/560/660                                                 |
-
-04-组件 第二节的按钮 36/44、IconButton 28/36 同样以代码的 32/40/48、32/40 为准（04 第零节已改）。
-
-## 十三、选中、长按与拖拽（一套规则）
+## 十二、选中、长按与拖拽（一套规则）
 
 同一个节点只有两种身份，二选一：
 

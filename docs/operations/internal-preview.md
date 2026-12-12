@@ -1,5 +1,7 @@
 # Yonder internal preview
 
+Label previews with the exact build SHA. Keep unverified builds out of production feeds, TestFlight and production Web. Verify signing, notarization and the update path before claiming automatic updates.
+
 [Open the successful main-push CI runs](https://github.com/GoYonderTogether/yonder-client/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush+is%3Asuccess).
 Open the newest successful run that has the **Yonder-…-macos-ad-hoc-…** artifact. On that run:
 
