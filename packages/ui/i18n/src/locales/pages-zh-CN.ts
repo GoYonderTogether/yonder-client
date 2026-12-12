@@ -31,6 +31,7 @@ export const pagesZhCN: Shape<typeof pagesEn> = {
 		bots: "我的 Bot",
 		running: "进行中",
 		scheduled: "定时和目标",
+		watches: "关注",
 		allTasks: "全部任务",
 	},
 };

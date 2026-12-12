@@ -4,16 +4,17 @@ import { ListFrame, PageFrame } from "@yonder/ui-shell";
 import { useTranslation } from "react-i18next";
 import { localFilesSupported } from "../lib/local-files.ts";
 import { isLocalTaskId, NEW_LOCAL_TASK } from "../lib/local-task-route.ts";
-import { GoalsTab } from "./goal-records.tsx";
 import { ItemDetailPage } from "./items-detail.tsx";
 import { ItemsList } from "./items-list.tsx";
 import { LocalTaskPage } from "./local-task-page.tsx";
 import { LocalItemsList } from "./local-task-rows.tsx";
 import { TaskActions } from "./task-actions.tsx";
+import { WatchesTab } from "./watches-tab.tsx";
 
 /**
- * 「事项 | 目标」 (16-3 第九节): the items tab is every finished or running piece of work, the goals
- * tab is what the Bot keeps watching. Desktop users can also create a local item with ChatGPT.
+ * 「任务 | 关注」 (tasks-redesign SPEC §3.2): the task tab is every finished or running piece of work,
+ * the watch tab is what keeps running in the background — connectors, recurring plans and goals.
+ * Desktop users can also create a local item with ChatGPT.
  */
 export function TasksList({
 	scheduled,
@@ -60,7 +61,7 @@ export function TasksList({
 		>
 			{scheduled ? (
 				<div className="flex flex-col gap-[var(--spacing-4)]">
-					<GoalsTab />
+					<WatchesTab />
 				</div>
 			) : (
 				<ItemList selectedItemId={selectedItemId} onOpen={onOpenItem} />

@@ -125,3 +125,36 @@ export function upcomingOneOffs(schedules: readonly Schedule[]): Schedule[] {
 		.filter((plan) => plan.kind === "once" && plan.status === "active" && plan.nextRunAt !== null)
 		.sort((left, right) => (left.nextRunAt ?? "").localeCompare(right.nextRunAt ?? ""));
 }
+
+/** Markdown marks stripped and one line: what a person would read as the item's outcome. */
+export function cleanSummary(text: string, limit = 80): string {
+	const flat = text
+		.replace(/```[\s\S]*?```/g, " ")
+		.replace(/`([^`]*)`/g, "$1")
+		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+		.replace(/^\s{0,3}#{1,6}\s+/gm, "")
+		.replace(/^\s{0,3}[-*+]\s+/gm, "")
+		.replace(/[*_~>]/g, "")
+		.replace(/\s+/g, " ")
+		.trim();
+	const characters = Array.from(flat);
+	return characters.length > limit ? `${characters.slice(0, limit).join("")}…` : flat;
+}
+
+/**
+ * The one line under an item's title (tasks-redesign SPEC §3.3): a real outcome, never a status word.
+ * Running shows what it is doing, waiting shows the owner's own question, a finished item shows the
+ * cleaned conclusion, and a failure shows its plain reason. Nothing else gets a line at all.
+ */
+export function itemSubtitle(
+	item: ItemSummary,
+	locale: string,
+	t: (key: string) => string,
+	activityLabel: string | null,
+): string | null {
+	if (item.state === "waiting_user") return item.waitingReason ?? t("tasks.needsYou");
+	if (item.state === "running") return activityLabel;
+	if (item.state === "failed" && item.failureReason) return itemFailure(item.failureReason, locale).text;
+	if (item.result) return cleanSummary(item.result) || null;
+	return null;
+}

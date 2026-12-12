@@ -14,8 +14,8 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
-	useSchedules: () => ({
-		data: state.loading || state.loadError ? undefined : { items: state.schedules },
+	useWatches: () => ({
+		data: state.loading || state.loadError ? undefined : { connectors: [], schedules: state.schedules, goals: [] },
 		isLoading: state.loading,
 		isError: state.loadError,
 		refetch: async () => {},
@@ -69,12 +69,12 @@ function show(scheduled: boolean, onAddItem: () => void, onAddGoal: () => void) 
 	);
 }
 
-test("the goals tab lists recurring and one-off plans under Schedules", () => {
-	state.schedules = [plan, { ...plan, id: "sch_2", title: "一次性提醒", kind: "once" }];
+test("the watch tab lists the recurring plans it is given", () => {
+	// The route already keeps one-off plans out; the tab shows what it is handed.
+	state.schedules = [plan];
 	show(true, vi.fn(), vi.fn());
 	expect(screen.getByText("每日摘要")).toBeVisible();
-	expect(screen.getByText("一次性提醒")).toBeVisible();
-	expect(screen.getByRole("heading", { name: "Schedules" })).toBeVisible();
+	expect(screen.getByRole("heading", { name: "Recurring" })).toBeVisible();
 });
 
 test("「+」 asks the main Bot with the sentence of the segment on screen", () => {
@@ -90,7 +90,7 @@ test("「+」 asks the main Bot with the sentence of the segment on screen", () 
 	expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 });
 
-test("the goals tab still renders while the plan list is loading or failed", () => {
+test("the watch tab still renders while its read is loading or failed", () => {
 	for (const pending of ["loading", "loadError"] as const) {
 		state[pending] = true;
 		try {

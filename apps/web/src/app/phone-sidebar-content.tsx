@@ -14,7 +14,7 @@ const IN_PROGRESS_LIMIT = 5;
 
 /**
  * What the phone's left sidebar holds (12 第三节): the owner's own Bots and incoming visits, the work
- * in progress, the way into the full task list and scheduled tasks, and the account at the foot.
+ * in progress, the way into the full task list and the watch tab, and the account at the foot.
  * Tasks have no tab on a phone, so this is the only way in.
  */
 export function PhoneSidebarContent({
@@ -108,7 +108,7 @@ export function PhoneSidebarContent({
 				<ListGroup>
 					<ListRow
 						leading={<CalendarClock size={ICON_SIZE.md} aria-hidden="true" />}
-						title={t("sidebar.scheduled")}
+						title={t("sidebar.watches")}
 						chevron
 						onClick={() => open("/tasks/scheduled")}
 					/>

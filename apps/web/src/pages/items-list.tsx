@@ -58,7 +58,7 @@ export function ItemsList({
 		);
 	}, [confirm, items, recordings]);
 	const groups = useMemo(() => groupItems(items, now, deviceZone()), [items, now]);
-	const names = useMemo(() => botNames(contacts.data?.items), [contacts.data]);
+	const _names = useMemo(() => botNames(contacts.data?.items), [contacts.data]);
 	const more = useRef<HTMLDivElement>(null);
 	const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
 	const error =
@@ -154,7 +154,6 @@ export function ItemsList({
 								item={item}
 								selected={item.id === selectedItemId}
 								unreadCount={item.id === selectedItemId ? 0 : unreadItems?.get(item.id)}
-								botName={names.get(item.botMemberId) ?? null}
 								actions={rowActions({ id: item.id, title: item.title, upcoming: false })}
 								onOpen={() => onOpen(item.id)}
 							/>
@@ -213,7 +212,6 @@ export function ItemsList({
 								item={item}
 								selected={item.id === selectedItemId}
 								unreadCount={item.id === selectedItemId ? 0 : unreadItems?.get(item.id)}
-								botName={names.get(item.botMemberId) ?? null}
 								actions={rowActions({ id: item.id, title: item.title, upcoming: false })}
 								onOpen={() => onOpen(item.id)}
 							/>

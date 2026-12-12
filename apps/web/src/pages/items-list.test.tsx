@@ -101,7 +101,7 @@ test("items are grouped into today, yesterday and earlier, with earlier collapse
 	expect(screen.getByText("很久以前的事")).toBeVisible();
 });
 
-test("a row shows the title, the word the owner acts on and the Bot, with no preview and no time", () => {
+test("a row shows the title and one line of real life, never the Bot or a status word", () => {
 	const startedAt = "2026-11-27T02:05:00.000Z";
 	show([
 		item({ id: "done", title: "整理会议纪要", state: "completed", result: "纪要已发到对话里。", startedAt }),
@@ -109,19 +109,19 @@ test("a row shows the title, the word the owner acts on and the Bot, with no pre
 	]);
 	const done = screen.getByText("整理会议纪要").closest("li");
 	expect(done).not.toBeNull();
-	// A finished item adds no state word (2026-11-24); its result line is not in the row (2026-11-27).
+	// A finished item shows what it produced, and nothing about which Bot did it (SPEC §3.3).
 	expect(within(done as HTMLElement).queryByText("Completed")).toBeNull();
-	expect(within(done as HTMLElement).queryByText("纪要已发到对话里。")).toBeNull();
-	expect(within(done as HTMLElement).getByText(/我的 Bot/)).toBeVisible();
+	expect(within(done as HTMLElement).getByText("纪要已发到对话里。")).toBeVisible();
+	expect(within(done as HTMLElement).queryByText(/我的 Bot/)).toBeNull();
 	expect(within(done as HTMLElement).queryByText(itemTimeLabel(startedAt, "en"))).toBeNull();
 
-	// A blocked item says it waits, and does not pretend to have a result.
+	// A blocked item says it waits, in the owner's words.
 	const waiting = screen.getByText("等你确认").closest("li");
-	expect(within(waiting as HTMLElement).getByText("Waiting for you")).toBeVisible();
+	expect(within(waiting as HTMLElement).getByText("Needs your reply")).toBeVisible();
 	expect(within(waiting as HTMLElement).queryByText("No result yet")).toBeNull();
 });
 
-test("a failure shows the state word, real reason and the Bot", () => {
+test("a failure shows its plain reason, with no status word and no Bot", () => {
 	show([
 		item({
 			id: "failed",
@@ -132,8 +132,9 @@ test("a failure shows the state word, real reason and the Bot", () => {
 		}),
 	]);
 	const row = screen.getByText("没跑成的事").closest("li") as HTMLElement;
-	expect(within(row).getByText("Failed")).toBeVisible();
-	expect(within(row).getByText(/我的 Bot/)).toBeVisible();
+	// The reason is what the owner needs; the word "Failed" is not (SPEC §3.3).
+	expect(within(row).queryByText("Failed")).toBeNull();
+	expect(within(row).queryByText(/我的 Bot/)).toBeNull();
 	expect(within(row).getByText("Background quota is used up")).toBeVisible();
 	expect(within(row).queryByText("半截")).toBeNull();
 });
@@ -209,13 +210,16 @@ test("a task row offers rename and delete only; the list no longer archives by h
 	);
 });
 
-test("cancelled and paused rows show their state and completed rows stay quiet", () => {
+test("a row without an outcome shows only its title", () => {
 	show([
 		item({ id: "done", title: "做完的事", state: "completed" }),
 		item({ id: "cancelled", title: "取消的事", state: "cancelled" }),
 		item({ id: "paused", title: "暂停的事", state: "paused" }),
 	]);
-	expect(screen.queryByText("Completed")).toBeNull();
-	expect(within(screen.getByText("取消的事").closest("li") as HTMLElement).getByText("Cancelled")).toBeVisible();
-	expect(within(screen.getByText("暂停的事").closest("li") as HTMLElement).getByText("Paused")).toBeVisible();
+	// No status word on any of them: the row says what happened, or nothing (SPEC §3.3).
+	for (const title of ["做完的事", "取消的事", "暂停的事"]) {
+		const row = screen.getByText(title).closest("li") as HTMLElement;
+		for (const word of ["Completed", "Cancelled", "Paused", "Failed", "Todo"])
+			expect(within(row).queryByText(word)).toBeNull();
+	}
 });
