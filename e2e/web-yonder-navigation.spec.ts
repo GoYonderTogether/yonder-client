@@ -306,6 +306,17 @@ for (const width of [1440, 1080, 390]) {
 		expect(box.y).toBeLessThan(moreBox.y + moreBox.height + 48);
 		expect(box.height).toBeLessThan(450);
 		expect(box.x).toBeGreaterThanOrEqual(before.x);
+		if (width === 1080) {
+			// The glass name chip crosses the popover's left edge at this width.
+			const name = await chat.locator("[data-chat-agent-name]").boundingBox();
+			if (!name) throw new Error("Expected a measured Bot name");
+			const overlap = name.x + name.width - box.x;
+			expect(overlap).toBeGreaterThan(0);
+			const point = { x: box.x + overlap / 2, y: name.y + name.height / 2 };
+			expect(await detail.evaluate((panel, { x, y }) => panel.contains(document.elementFromPoint(x, y)), point)).toBe(
+				true,
+			);
+		}
 		await expect.poll(() => chat.boundingBox()).toEqual(before);
 		await expect(dock).toHaveAttribute("aria-hidden", "true");
 		await expect(detail.getByRole("button", { name: "Bot 设置", exact: true })).toBeVisible();

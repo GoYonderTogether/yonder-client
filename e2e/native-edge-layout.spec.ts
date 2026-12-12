@@ -173,7 +173,8 @@ for (const native of [false, true]) {
 		const caption = name.getByText(bot.displayName);
 		await expect(avatarButton).toBeVisible();
 		// The main Bot's tab root has the phone sidebar, not the account avatar.
-		await expect(header.getByRole("button", { name: "菜单", exact: true })).toBeVisible();
+		const menu = header.getByRole("button", { name: "菜单", exact: true });
+		await expect(menu).toBeVisible();
 		await expect(header.getByRole("button", { name: "我", exact: true })).toHaveCount(0);
 		await expect(caption).toHaveCSS("white-space", "nowrap");
 		await expect(name).toHaveCSS("padding-block", "2.2px");
@@ -189,12 +190,16 @@ for (const native of [false, true]) {
 		expect(avatarBox.y - headerBox.y).toBeCloseTo(native ? safeTop : 4, 0);
 		// The local control keeps its own size; it is not stretched by the identity beside it.
 		expect(avatarButtonBox.width).toBeCloseTo(avatarButtonBox.height, 0);
-		// The identity sits in one rounded chip: a plain avatar beside a frosted name plate, both on the
-		// header's own glass rather than the tab-root account control.
-		await expect(avatar).toHaveCSS("border-radius", "9999px");
-		await expect(avatar).toHaveCSS("backdrop-filter", "none");
-		await expect(name).toHaveCSS("border-radius", "9999px");
-		await expect(name).toHaveCSS("backdrop-filter", /blur\(/);
+		// Each floating control owns exactly one glass surface. Keep the image itself sharp.
+		const rim = await name.evaluate((element) => getComputedStyle(element).boxShadow);
+		expect(rim).not.toBe("none");
+		for (const control of [menu, avatar, name, avatarButton]) {
+			await expect(control).toHaveCSS("border-radius", "9999px");
+			await expect(control).toHaveCSS("backdrop-filter", /blur\(/);
+			await expect(control).toHaveCSS("box-shadow", rim);
+			await control.tap({ trial: true });
+		}
+		await expect(avatar.locator("[data-avatar-fallback]")).toHaveCSS("backdrop-filter", "none");
 		await expect(avatar.locator("[data-avatar-fallback]")).toHaveCSS("border-radius", "9999px");
 		await expect
 			.poll(() => scroll.evaluate((element) => Number.parseFloat(getComputedStyle(element).paddingTop)))

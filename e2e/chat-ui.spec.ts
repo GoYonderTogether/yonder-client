@@ -24,8 +24,6 @@ async function openChat(page: Page) {
 		.toBeCloseTo(0, 2);
 }
 async function assertNoShadows(page: Page) {
-	// Both glass controls resolve their shadow from the same material, so compare against it rather
-	// than a fixed string: the desktop Bot switcher (`glass-control`) and the composer box.
 	const glassControl = await page.evaluate(() => {
 		const probe = document.createElement("div");
 		probe.className = "glass-control";
@@ -48,24 +46,15 @@ async function assertNoShadows(page: Page) {
 				const node = element as HTMLElement;
 				if (!node.getClientRects().length || node.closest("[inert], [aria-hidden=true]")) return [];
 				if (node.matches('[role="dialog"][data-page-layer="me"]')) return [];
-				// The floating header's avatar and name are pills with the shadow `native-mobile.css` gives
-				// them; they sit inside an identity wrapper, so match them where that CSS does.
-				if (
-					node.matches(
-						"[data-floating-frame-header] :is([data-chat-agent-avatar], [data-chat-agent-name]), button[data-chat-jump-latest]",
-					)
-				)
-					return [];
+				if (node.matches("button[data-chat-jump-latest]")) return [];
 				const shadow = getComputedStyle(node).boxShadow;
 				// The glass dock has one inset hairline and casts no drop shadow.
 				const opacity = document.documentElement.dataset.theme === "dark" ? 0.1 : 0.6;
 				const hairline = `rgba(255, 255, 255, ${opacity}) 0px 0.5px 0px 0px inset`;
 				if (node.matches(".material-bar") && shadow === hairline) return [];
-				// The desktop Bot switcher, the composer, and the floating header's own controls are
-				// the chat's glass surfaces: same sheen, rim and drop pair as `glass-control`.
 				if (
 					node.matches(
-						"button[data-bot-switcher], .composer-box, [data-floating-frame-leading] > button, [data-floating-frame-trailing] > button",
+						"[data-bot-switcher], .composer-box, [data-chat-agent-avatar], [data-chat-agent-name], [data-bot-chat-toolbar], [data-frame-header] .ghost-icon:not([data-bot-chat-toolbar] *)",
 					) &&
 					shadow === allowed.glassControl
 				)
@@ -195,6 +184,14 @@ for (const dark of [false, true]) {
 		await isolateChat(page, { dark });
 		await openChat(page);
 		await assertBubbles(page);
+		const toolbar = page.locator("[data-bot-chat-toolbar]");
+		await expect(toolbar).toHaveCSS("backdrop-filter", /blur\(/);
+		await expect(toolbar).toHaveCSS("border-radius", "9999px");
+		await expect(toolbar.getByRole("button")).toHaveCount(3);
+		for (const button of await toolbar.getByRole("button").all()) {
+			await expect(button).toHaveCSS("box-shadow", "none");
+			await button.click({ trial: true });
+		}
 		await assertComposer(page, 11, () => capture(page, testInfo, `desktop-${dark ? "dark" : "light"}-multiline`));
 		const inset = await page.locator('[data-page-layer="detail"]').evaluate((element) => {
 			const main = element.querySelector("main");

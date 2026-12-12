@@ -216,7 +216,10 @@ html[data-engine="chromium"] [data-liquid-lens-bar][data-lifted] .glass-lens {
 	);
 }
 
-.glass-control {
+/* A grouped toolbar owns the glass. Buttons inside it and popovers retain their own states. */
+.glass-control,
+.glass-actions .ghost-icon:not(:where(.glass-control *, .menu-surface *)) {
+	border-radius: var(--radius-full);
 	background-color: var(--glass-fill-control);
 	background-image: var(--glass-sheen);
 	-webkit-backdrop-filter: blur(var(--glass-blur-sm)) saturate(var(--glass-saturate));
@@ -226,6 +229,16 @@ html[data-engine="chromium"] [data-liquid-lens-bar][data-lifted] .glass-lens {
 		inset 0 0 0 0.5px var(--glass-rim),
 		0 0 0 0.5px var(--glass-rim-outer),
 		var(--glass-shadow-control);
+
+	@media (hover: hover) {
+		&:enabled:hover {
+			background-color: color-mix(in srgb, var(--color-bg-base), var(--color-text-primary) 6%);
+		}
+	}
+
+	&:is([aria-expanded="true"], [aria-pressed="true"]) {
+		background-color: color-mix(in srgb, var(--color-bg-base), var(--color-text-primary) 12%);
+	}
 }
 
 .glass-sheet {
@@ -250,6 +263,7 @@ html[data-engine="chromium"] [data-liquid-lens-bar][data-lifted] .glass-lens {
 	}
 	.glass-pill,
 	.glass-control,
+	.glass-actions .ghost-icon:not(:where(.glass-control *, .menu-surface *)),
 	.glass-sheet {
 		background-color: color-mix(in srgb, var(--color-bg-surface) 95%, transparent);
 	}
@@ -260,6 +274,7 @@ html[data-engine="chromium"] [data-liquid-lens-bar][data-lifted] .glass-lens {
 	.material,
 	.glass-pill,
 	.glass-control,
+	.glass-actions .ghost-icon:not(:where(.glass-control *, .menu-surface *)),
 	.glass-sheet {
 		-webkit-backdrop-filter: none;
 		backdrop-filter: none;

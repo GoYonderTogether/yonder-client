@@ -43,7 +43,7 @@ export function ListFrame({
 	return (
 		<div data-shell-frame className="relative flex min-h-0 flex-1 flex-col">
 			{standaloneAction ? (
-				<div className="flex shrink-0 justify-end px-[var(--spacing-4)] pt-[calc(var(--safe-area-top,env(safe-area-inset-top))+var(--spacing-3))] pb-[var(--spacing-3)]">
+				<div className="glass-actions flex shrink-0 justify-end px-[var(--spacing-4)] pt-[calc(var(--safe-area-top,env(safe-area-inset-top))+var(--spacing-3))] pb-[var(--spacing-3)]">
 					{shellRight ?? action}
 					{detailAction}
 				</div>
@@ -139,7 +139,10 @@ export function PageFrame({
 					className="shrink-0"
 				>
 					{floatingHeader ? (
-						<div data-floating-frame-controls className="flex items-start justify-between gap-[var(--spacing-2)]">
+						<div
+							data-floating-frame-controls
+							className="glass-actions flex items-start justify-between gap-[var(--spacing-2)]"
+						>
 							{left || leading ? (
 								<div data-floating-frame-leading className="flex min-w-0 items-center gap-[var(--spacing-2)]">
 									{left}

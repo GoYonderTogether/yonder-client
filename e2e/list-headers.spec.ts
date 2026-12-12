@@ -151,6 +151,12 @@ test.describe("phone header", () => {
 			const heading = topBar.getByRole("heading", { name: label, exact: true });
 			await expect(heading).toBeVisible();
 			await expect(topBar.getByText("设置检查", { exact: true })).toHaveCount(0);
+			await expect(topBar.getByRole("button")).toHaveCount(label === "任务" ? 2 : 1);
+			for (const button of await topBar.getByRole("button").all()) {
+				await expect(button).toHaveCSS("border-radius", "9999px");
+				await expect(button).toHaveCSS("backdrop-filter", /blur\(/);
+				await button.tap({ trial: true });
+			}
 			const [bar, title] = await Promise.all([topBar.boundingBox(), heading.boundingBox()]);
 			if (!bar || !title) throw new Error("Expected the phone title row");
 			expect(title.x + title.width / 2).toBeCloseTo(bar.x + bar.width / 2, 0);

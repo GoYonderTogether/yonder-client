@@ -41,7 +41,7 @@ export function TopBar({
 			>
 				<div
 					data-tauri-drag-region
-					className={cn("flex min-w-0 items-center justify-start", start && "gap-[var(--spacing-2)]")}
+					className={cn("glass-actions flex min-w-0 items-center justify-start", start && "gap-[var(--spacing-2)]")}
 				>
 					{left}
 					{start && title ? (
@@ -55,7 +55,7 @@ export function TopBar({
 						{title}
 					</div>
 				)}
-				<div data-tauri-drag-region className="flex min-w-0 items-center justify-end">
+				<div data-tauri-drag-region className="glass-actions flex min-w-0 items-center justify-end">
 					{right}
 				</div>
 			</div>

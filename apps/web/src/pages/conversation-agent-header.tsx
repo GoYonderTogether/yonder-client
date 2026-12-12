@@ -64,19 +64,22 @@ export function ConversationAgentHeader({
 					onOpen && "cursor-pointer",
 				)}
 			>
-				<span data-chat-agent-avatar className="flex">
+				<span
+					data-chat-agent-avatar
+					className={cn("glass-control flex p-[calc(var(--spacing-1)/2)]", inline ? "size-7" : "size-12")}
+				>
 					<Avatar
 						name={title}
 						src={agent.avatarUrl}
 						color={agent.avatarColor}
 						kind="bot"
 						size={inline ? 28 : 48}
-						className="rounded-[var(--radius-full)]!"
+						className="size-full! rounded-[var(--radius-full)]!"
 					/>
 				</span>
 				<span
 					data-chat-agent-name
-					className="w-fit min-w-0 max-w-full text-center text-body font-medium text-[var(--color-text-primary)]"
+					className="glass-control w-fit min-w-0 max-w-full px-[var(--spacing-2)] py-[calc(var(--spacing-1)/2)] text-center text-body font-medium text-[var(--color-text-primary)]"
 					title={workingLabel ?? title}
 				>
 					{workingLabel ? (
@@ -143,7 +146,7 @@ export function ConversationSettingsButton({
 	if (toolbar) {
 		const sideLabel = t(toolbar.sideOpen ? "nav.collapseDetails" : "nav.expandDetails");
 		return (
-			<div data-bot-chat-toolbar className="relative flex items-center gap-[var(--spacing-1)]">
+			<div data-bot-chat-toolbar className="glass-control relative flex items-center gap-[var(--spacing-1)]">
 				<WebChatPopover
 					label={label}
 					role="dialog"
@@ -165,7 +168,13 @@ export function ConversationSettingsButton({
 				>
 					{() => toolbar.status}
 				</WebChatPopover>
-				<IconButton size="sm" aria-label={t("app.more")} title={t("app.more")} onClick={toolbar.openMore}>
+				<IconButton
+					size="sm"
+					className="rounded-full"
+					aria-label={t("app.more")}
+					title={t("app.more")}
+					onClick={toolbar.openMore}
+				>
 					<Ellipsis size={ICON_SIZE.md} aria-hidden="true" />
 				</IconButton>
 				<SidebarToggleButton
@@ -190,7 +199,11 @@ export function ConversationSettingsButton({
 			title={label}
 			onClick={onOpen}
 		>
-			<Ellipsis size={20} aria-hidden="true" className={collapsedTabCount ? "ms-[var(--spacing-2)]" : undefined} />
+			<Ellipsis
+				size={ICON_SIZE.md}
+				aria-hidden="true"
+				className={collapsedTabCount ? "ms-[var(--spacing-2)]" : undefined}
+			/>
 			{collapsedTabCount ? (
 				<span className="me-[var(--spacing-2)] font-medium text-micro tabular-nums">{collapsedTabCount}</span>
 			) : null}

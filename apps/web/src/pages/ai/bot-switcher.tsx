@@ -132,7 +132,7 @@ export function BotSwitcher({
 					aria-label={botLabel}
 					title={botLabel}
 					data-bot-switcher
-					className="flex h-[var(--control-md)] min-w-0 max-w-[var(--width-menu)] cursor-pointer items-center gap-[var(--spacing-2)] rounded-[var(--radius-full)] ps-[var(--spacing-1)] pe-[var(--spacing-3)] text-body font-medium text-[var(--color-text-primary)]  focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+					className="glass-control flex h-[var(--control-md)] min-w-0 max-w-[var(--width-menu)] cursor-pointer items-center gap-[var(--spacing-2)] rounded-[var(--radius-full)] ps-[var(--spacing-1)] pe-[var(--spacing-3)] text-body font-medium text-[var(--color-text-primary)]  focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
 				>
 					{visitsOpen ? (
 						<Inbox size={ICON_SIZE.md} aria-hidden="true" className="icon-scaled mx-[var(--spacing-1)] shrink-0" />

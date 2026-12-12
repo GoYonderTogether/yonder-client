@@ -50,7 +50,7 @@ export function MenuSurface({
 		<div
 			{...rest}
 			className={cn(
-				"absolute z-[var(--z-popover)]",
+				"menu-surface absolute z-[var(--z-popover)]",
 				fitContent && "min-w-max",
 				side === "bottom" ? "top-full mt-[var(--spacing-1)]" : "bottom-full mb-[var(--spacing-1)]",
 				align === "start" ? "start-0" : "end-0",

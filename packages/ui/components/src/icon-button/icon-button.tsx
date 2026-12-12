@@ -18,6 +18,7 @@ export function IconButton({ children, size = "md", variant = "ghost", className
 			variant={variant}
 			size={size}
 			className={cn(
+				variant === "ghost" && "ghost-icon",
 				size === "sm" ? "w-[var(--control-sm)] after:-inset-[6px]" : "w-[var(--control-md)] after:-inset-[2px]",
 				"px-0! after:absolute after:content-['']",
 				className,
