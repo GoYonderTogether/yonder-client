@@ -88,7 +88,7 @@ fn windows_name() -> Option<String> {
     ok.then(|| String::from_utf16_lossy(&name[..size as usize]))
 }
 
-#[cfg(desktop)]
+#[cfg(not(target_os = "android"))]
 const INSTALLATION_ID_FILE: &str = "installation-id";
 
 fn is_valid_installation_id(id: &str) -> bool {
@@ -104,7 +104,7 @@ fn validated_installation_id(raw: Option<&str>) -> Option<String> {
     is_valid_installation_id(trimmed).then(|| trimmed.to_owned())
 }
 
-#[cfg(desktop)]
+#[cfg(not(target_os = "android"))]
 fn generate_uuid_v4() -> Option<String> {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).ok()?;
@@ -131,7 +131,7 @@ fn generate_uuid_v4() -> Option<String> {
     ))
 }
 
-#[cfg(desktop)]
+#[cfg(not(target_os = "android"))]
 fn write_installation_id_atomic(path: &std::path::Path, id: &str) -> Option<()> {
     use std::io::Write;
     let parent = path.parent()?;
@@ -145,8 +145,11 @@ fn write_installation_id_atomic(path: &std::path::Path, id: &str) -> Option<()> 
 
 /// Resolve the stable native installation ID at `path`, migrating a valid `legacy_id` before
 /// generating a fresh UUID v4 so existing installations keep their server device identity.
-#[cfg(desktop)]
+#[cfg(not(target_os = "android"))]
 fn resolve_installation_id_at(path: &std::path::Path, legacy_id: Option<&str>) -> Option<String> {
+    // Development StrictMode may run shell boot twice; both calls must return the same ID.
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _lock = LOCK.lock().ok()?;
     if let Ok(existing) = std::fs::read_to_string(path) {
         if let Some(valid) = validated_installation_id(Some(&existing)) {
             return Some(valid);
@@ -158,17 +161,22 @@ fn resolve_installation_id_at(path: &std::path::Path, legacy_id: Option<&str>) -
 }
 
 /// The device's stable installation identity: a file in the app's own data directory, not WebView
-/// storage, so clearing or switching the WebView origin never registers the same Mac twice
-/// (2026-12-10: two `dev_…` rows for one MacBook Air after storage was cleared). The legacy id the
-/// WebView still holds is migrated into that file on first call, so existing devices keep their row.
+/// storage. The legacy id the WebView still holds is migrated into that file on first call, so
+/// existing desktop and iOS installations keep their row across WebView storage resets.
 #[tauri::command]
 async fn installation_id<R: Runtime>(_app: AppHandle<R>, legacy_id: Option<String>) -> Option<String> {
-    #[cfg(desktop)]
+    #[cfg(not(target_os = "android"))]
     {
-        let path = crate::env_paths::app_local_data_root()?.join(INSTALLATION_ID_FILE);
-        return resolve_installation_id_at(&path, legacy_id.as_deref());
+        #[cfg(desktop)]
+        let root = crate::env_paths::app_local_data_root()?;
+        #[cfg(target_os = "ios")]
+        let root = {
+            use tauri::Manager;
+            _app.path().app_local_data_dir().ok()?
+        };
+        return resolve_installation_id_at(&root.join(INSTALLATION_ID_FILE), legacy_id.as_deref());
     }
-    #[cfg(not(desktop))]
+    #[cfg(target_os = "android")]
     {
         validated_installation_id(legacy_id.as_deref())
     }
@@ -205,6 +213,22 @@ mod tests {
         let second = resolve_installation_id_at(&path, Some("legacy_valid_id_123456"))
             .expect("returns existing id");
         assert_eq!(second, first);
+    }
+
+    #[test]
+    fn simultaneous_shell_boots_share_one_installation_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("installation-id");
+        let start = std::sync::Barrier::new(2);
+        std::thread::scope(|threads| {
+            let resolve = || {
+                start.wait();
+                resolve_installation_id_at(&path, None).unwrap()
+            };
+            let a = threads.spawn(resolve);
+            let b = threads.spawn(resolve);
+            assert_eq!(a.join().unwrap(), b.join().unwrap());
+        });
     }
 
     #[test]

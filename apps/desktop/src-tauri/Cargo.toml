@@ -21,6 +21,11 @@ tauri-plugin-meeting-recorder = { path = "../../../plugins/meeting-recorder" }
 tauri-plugin-opener = "=2.7.3"
 tauri-plugin-clipboard-manager = "=2.5.0"
 
+# Stable native installation identity for desktop and iOS.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+getrandom = "=0.4.3"
+tempfile = "=3.27.0"
+
 # Taps, the keyboard rising and recording play the system haptics (apps/web/src/lib/haptics.ts).
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 tauri-plugin-haptics = "=2.4.2"
@@ -41,13 +46,11 @@ rustls = { version = "=0.23.46", default-features = false, features = ["ring", "
 tokio = { version = "=1.54.1", default-features = false, features = ["net", "sync", "time"] }
 base64 = "=0.22.1"
 ring = "=0.17.14"
-tempfile = "=3.27.0"
 time = { version = "=0.3.55", features = ["parsing"] }
 # The local Bot MCP uses the HTTP stack already in the tree through reqwest.
 hyper = { version = "=1.12.0", features = ["http1", "server"] }
 hyper-util = { version = "=0.1.21", features = ["tokio"] }
 http-body-util = "=0.1.5"
-getrandom = "=0.4.3"
 subtle = "=2.6.1"
 # File discovery and content search for the local file connectors. Both are ripgrep's own crates:
 # `ignore` reads `.gitignore`/`.ignore` (Unlicense OR MIT) and `regex` is the pattern engine
