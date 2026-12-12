@@ -28,7 +28,7 @@ pub(crate) fn invalid(tool: &Tool) -> Option<&'static str> {
             if input.bot_id.as_deref().is_some_and(|id| !valid_id(id))
                 || !within(&input.limit, 1, 100) =>
         {
-            Some("Invalid Bot ID or limit")
+            Some("Invalid Bot ID, or limit outside 1..100")
         }
         Tool::GetConversationMessages(input)
             if !valid_id(&input.conversation_id)
