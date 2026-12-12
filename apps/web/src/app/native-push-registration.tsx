@@ -69,12 +69,15 @@ export function NativePushRegistration() {
 				if (active) sync();
 			});
 		window.addEventListener("focus", sync);
+		// APNs can return a token while its upload fails. Re-read it on reconnect, even without a focus change.
+		if (!android) window.addEventListener("online", sync);
 		window.addEventListener(NATIVE_NOTIFICATION_PERMISSION_CHANGED, sync);
 		document.addEventListener("visibilitychange", sync);
 		return () => {
 			active = false;
 			unlisten?.();
 			window.removeEventListener("focus", sync);
+			if (!android) window.removeEventListener("online", sync);
 			window.removeEventListener(NATIVE_NOTIFICATION_PERMISSION_CHANGED, sync);
 			document.removeEventListener("visibilitychange", sync);
 		};

@@ -1,0 +1,47 @@
+// @vitest-environment jsdom
+import { act, render } from "@testing-library/react";
+import type { PushTokenRegistration } from "@yonder/protocol";
+import { expect, test, vi } from "vitest";
+import { NativePushRegistration } from "./native-push-registration.tsx";
+
+const native = vi.hoisted(() => ({
+	callback: undefined as ((token: PushTokenRegistration) => void) | undefined,
+	read: vi.fn<() => Promise<PushTokenRegistration | null>>(),
+	register: vi.fn<() => Promise<void>>(),
+}));
+
+vi.mock("@yonder/ui-data", () => {
+	const data = { api: { registerPushToken: native.register }, client: {} };
+	return { useData: () => data, usePerson: () => ({ id: "mem_owner" }) };
+});
+vi.mock("../lib/native-notifications.ts", () => ({
+	listenNativePushRegistration: async (callback: typeof native.callback) => {
+		native.callback = callback;
+		return () => {
+			native.callback = undefined;
+		};
+	},
+	nativeNotificationPermission: async () => "granted",
+	nativePushRegistration: native.read,
+}));
+vi.mock("../updates/drivers.ts", () => ({ updatePlatform: () => null }));
+
+test("iOS retries the delayed APNs token when the connection returns without changing focus", async () => {
+	const token = { provider: "apns", token: "0011223344556677", environment: "production" } as const;
+	native.read.mockResolvedValueOnce(null).mockResolvedValue(token);
+	native.register.mockRejectedValueOnce(new TypeError("network unavailable")).mockResolvedValue(undefined);
+
+	render(<NativePushRegistration />);
+	await act(async () => {});
+	expect(native.read).toHaveBeenCalledTimes(1);
+	expect(native.register).not.toHaveBeenCalled();
+
+	await act(async () => native.callback?.(token));
+	expect(native.register).toHaveBeenCalledExactlyOnceWith(token);
+
+	await act(async () => window.dispatchEvent(new Event("online")));
+	expect(native.register.mock.calls).toEqual([[token], [token]]);
+
+	await act(async () => window.dispatchEvent(new Event("online")));
+	expect(native.register).toHaveBeenCalledTimes(2);
+});
