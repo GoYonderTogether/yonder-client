@@ -2,6 +2,10 @@
 	overflow: visible;
 }
 :where(.landing) .coast {
+	--noon: 0;
+	--eve: 0;
+	--sun-x: 91.2%;
+	--sun-y: 35%;
 	--gull: rgba(58, 64, 65, 0.68);
 	--reflection: #fff7d0;
 	overflow: hidden;
@@ -29,12 +33,13 @@
 	mix-blend-mode: screen;
 }
 :where(.landing) .sun {
-	width: clamp(43px, 4.45vw, 87px);
-	aspect-ratio: 1;
+	--sun-size: clamp(43px, 4.45vw, 87px);
+	width: var(--sun-size);
+	height: var(--sun-size);
 	border-radius: 100%;
 	left: var(--sun-x);
 	top: var(--sun-y);
-	transform: translate(-50%, -50%);
+	transform: translate(calc(-50% + var(--sun-dx, 0px)), calc(-50% + var(--sun-dy, 0px)));
 	background: linear-gradient(#fffef5, #fffad1);
 	opacity: calc(0.86 - var(--noon) * 0.43);
 	box-shadow:
@@ -50,6 +55,7 @@
 	position: relative;
 }
 :where(.landing) .daylight {
+	z-index: 1;
 	position: absolute;
 	left: 50%;
 	top: calc(100% + 16px);
@@ -154,6 +160,11 @@
 	scroll-margin-top: 53px;
 }
 @media (max-width: 779px) {
+	:where(.landing) .coast {
+		--sun-x: 94.9%;
+		--sun-y: 27%;
+	}
+
 	:where(.landing) .intro {
 		padding-top: 106px;
 	}
@@ -165,7 +176,7 @@
 		scroll-margin-top: 33px;
 	}
 	:where(.landing) .sun {
-		width: 30px;
+		--sun-size: 30px;
 	}
 	:where(.landing) .vapor {
 		height: 32%;
@@ -281,4 +292,19 @@
 :where(.landing) .scrub:has(:focus-visible) {
 	outline-offset: 0;
 	outline-width: 1px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	@supports (animation-timeline: scroll()) and (animation-range: 0px 1050px) {
+		:where(.landing) .coast {
+			animation: landing-parallax linear both;
+			animation-timeline: scroll(root);
+			animation-range: 0px 1050px;
+		}
+	}
+}
+@keyframes landing-parallax {
+	to {
+		transform: translateY(126px);
+	}
 }

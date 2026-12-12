@@ -5,8 +5,8 @@ import { CalendarDays, Check, MapPin, Plus } from "lucide-react";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { TimelineDaySection, TimelineHostProvider } from "../../../pages/memory/timeline/timeline-cards.tsx";
 import type { TimelineDay, TimelineStep } from "../../../pages/memory/timeline/timeline-types.ts";
-import { landingPhotos } from "./landing-photos.ts";
-import { Brand, type Demo, sources } from "./landing-sources.tsx";
+
+import { Brand, type Demo, sources, thumbnails } from "./landing-sources.tsx";
 
 function Timeline({ t, open, period, paused }: Demo) {
 	const list = sources(t);
@@ -72,7 +72,11 @@ function Timeline({ t, open, period, paused }: Demo) {
 						total: s.photos?.length ?? 0,
 						nodes: (s.photos ?? []).map((n) => (
 							<button type="button" key={n} className="memory-thumb" onClick={(e) => open(Number(n), e)}>
-								<img src={landingPhotos[Number(n)]} alt={`${t("查看照片", "Open photo")} ${Number(n) + 1}`} />
+								<img
+									loading={n === "3" ? "lazy" : "eager"}
+									src={thumbnails[Number(n)]}
+									alt={`${t("查看照片", "Open photo")} ${Number(n) + 1}`}
+								/>
 							</button>
 						)),
 					}),
@@ -145,7 +149,7 @@ function Chat({ t, open, added, add, access, setAccess, period }: Demo) {
 			<Bubble self>{pair[0]}</Bubble>
 			<Bubble>{pair[1]}</Bubble>
 			<button type="button" className="chat-photo" onClick={(e) => open(img, e)}>
-				<img src={landingPhotos[img]} alt={t("旅途照片", "Trip photo")} />
+				<img src={thumbnails[img]} alt={t("旅途照片", "Trip photo")} />
 			</button>
 			{period > 0 && (
 				<button type="button" className="inline-action" onClick={() => open(s)}>
@@ -200,7 +204,7 @@ export function Panel(props: Demo & { tab: TabId }) {
 						onClick={(e) => open(img, e)}
 						title={
 							<>
-								<img src={landingPhotos[img]} alt="" />
+								<img src={thumbnails[img]} alt="" />
 								{idea}
 							</>
 						}

@@ -1,17 +1,22 @@
 import { Menu } from "@yonder/ui-components";
 import type { Locale } from "@yonder/ui-i18n";
 import { ArrowRight, Download, Globe, LockKeyhole, Menu as MenuIcon, Plus, X } from "lucide-react";
-import { type MouseEvent, useEffect, useRef, useState } from "react";
+import { lazy, type MouseEvent, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { PhotoViewer } from "../../../preview/photo-viewer.tsx";
+
 import { resolveDownload } from "../downloads.ts";
 import { DownloadList, type DownloadListProps, downloadLink } from "./download-view.tsx";
 import { Daylight } from "./landing-daylight.tsx";
+import { Scene } from "./landing-devices.tsx";
 import { DownloadControls } from "./landing-download.tsx";
 import { landingPhotos } from "./landing-photos.ts";
-import { Modal, Scene, Story } from "./landing-scene.tsx";
+import { Story } from "./landing-scene.tsx";
 import { type Copy, type Demo, type Detail, Original, Sources, sources } from "./landing-sources.tsx";
 import "./landing.css";
+
+const PhotoViewer = lazy(async () => ({ default: (await import("../../../preview/photo-viewer.tsx")).PhotoViewer }));
+const Modal = lazy(() => import("./landing-modal.tsx"));
+
 export function LandingView({
 	version,
 	iosUrl,
@@ -47,6 +52,8 @@ export function LandingView({
 	const [period, setPeriod] = useState(0);
 	const [paused, pause] = useState(() => matchMedia("(prefers-reduced-motion:reduce)").matches);
 	const [scrolled, setScrolled] = useState(false);
+	const bar = useRef<HTMLElement>(null);
+	const headline = useRef<HTMLHeadingElement>(null);
 	const phoneClock = useRef<HTMLElement>(null);
 	const origin = useRef<HTMLElement | undefined>(undefined);
 	const open: Demo["open"] = (item, event) => {
@@ -79,7 +86,36 @@ export function LandingView({
 		t("手工番茄面", "Handmade tomato pasta"),
 	];
 	useEffect(() => {
-		const update = () => setScrolled(window.scrollY > 32);
+		const header = bar.current;
+		const heading = headline.current;
+		if (!header || !heading) return;
+		// Reload can restore a partial scroll within the static hero before its fragment target exists.
+		// Only complete that jump while the headline is still onscreen, never on history traversal.
+		const { hash, pathname } = window.location;
+		let fragmentFrame = 0;
+		if (pathname === "/" && ["#demo", "#story", "#sources", "#trust"].includes(hash)) {
+			const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+			if (navigation?.type !== "back_forward") {
+				fragmentFrame = requestAnimationFrame(() => {
+					if (window.location.hash === hash && heading.getBoundingClientRect().bottom > 0) {
+						document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: "instant", block: "start" });
+					}
+				});
+			}
+		}
+		// Let the header scroll away with the title, then bring back the compact navigation.
+		let lastOffset = -1;
+		const update = () => {
+			const y = window.scrollY;
+			const offset = Math.max(0, Math.min(y, 84, heading.getBoundingClientRect().bottom + 84));
+			if (offset !== lastOffset) {
+				header.style.setProperty("--bar-offset", `-${offset}px`);
+				lastOffset = offset;
+			}
+			setScrolled(y > 32);
+		};
+		const resize = new ResizeObserver(update);
+		resize.observe(heading);
 		const close = (e: KeyboardEvent | PointerEvent) => {
 			if (
 				("key" in e && e.key === "Escape") ||
@@ -92,6 +128,8 @@ export function LandingView({
 		document.addEventListener("keydown", close);
 		document.addEventListener("pointerdown", close);
 		return () => {
+			cancelAnimationFrame(fragmentFrame);
+			resize.disconnect();
 			window.removeEventListener("scroll", update);
 			document.removeEventListener("keydown", close);
 			document.removeEventListener("pointerdown", close);
@@ -104,34 +142,6 @@ export function LandingView({
 		document.documentElement.lang = lang;
 		document.title = `Yonder · ${title}`;
 	}, [en, title]);
-	useEffect(() => {
-		const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-		let y = 0,
-			raf = 0;
-		const update = () => {
-			const next = Math.min(scrollY, 1050);
-			y += (next - y) * 0.125;
-			document.documentElement.style.setProperty("--shift", `${y * 0.12}px`);
-			raf = Math.abs(next - y) > 0.5 ? requestAnimationFrame(update) : 0;
-		};
-		const onScroll = () => {
-			if (reduced.matches) {
-				cancelAnimationFrame(raf);
-				raf = 0;
-				y = 0;
-				document.documentElement.style.removeProperty("--shift");
-			} else if (!raf) update();
-		};
-		onScroll();
-		reduced.addEventListener("change", onScroll);
-		window.addEventListener("scroll", onScroll, { passive: true });
-		return () => {
-			window.removeEventListener("scroll", onScroll);
-			reduced.removeEventListener("change", onScroll);
-			cancelAnimationFrame(raf);
-			document.documentElement.style.removeProperty("--shift");
-		};
-	}, []);
 	const downloadLabel = translate("landingPage.footer.download");
 	const closeMenu = () => toggle(false);
 	const links = (
@@ -158,7 +168,7 @@ export function LandingView({
 	);
 	return (
 		<div className="landing lp">
-			<header className={scrolled || menu ? "bar lp-nav scrolled glass-pill" : "bar lp-nav"}>
+			<header ref={bar} className={scrolled || menu ? "bar lp-nav scrolled glass-pill" : "bar lp-nav"}>
 				{logo}
 				<nav>{links}</nav>
 				<div className="tools">
@@ -200,7 +210,7 @@ export function LandingView({
 			<main id="top">
 				<section className="hero lp-hero">
 					<div className="intro">
-						<h1>
+						<h1 ref={headline}>
 							<span className="wordmark">
 								<img src="/favicon.svg" alt="" />
 								Yonder
@@ -343,19 +353,21 @@ export function LandingView({
 					</a>
 				</div>
 			</footer>
-			{typeof value === "number" ? (
-				<PhotoViewer
-					alt={`${photos[value]} · ${value + 1} / 4`}
-					src={landingPhotos[value] ?? landingPhotos[0]}
-					origin={origin.current}
-					onSwipe={(d) => setValue((v) => (typeof v === "number" ? (v + d + 4) % 4 : v))}
-					onClose={() => open(null)}
-				/>
-			) : value && typeof value === "object" ? (
-				<Original source={value} {...{ t, open }} />
-			) : (
-				value !== null && <Modal value={value} {...props} />
-			)}
+			<Suspense fallback={null}>
+				{typeof value === "number" ? (
+					<PhotoViewer
+						alt={`${photos[value]} · ${value + 1} / 4`}
+						src={landingPhotos[value] ?? landingPhotos[0]}
+						origin={origin.current}
+						onSwipe={(d) => setValue((v) => (typeof v === "number" ? (v + d + 4) % 4 : v))}
+						onClose={() => open(null)}
+					/>
+				) : value && typeof value === "object" ? (
+					<Original source={value} {...{ t, open }} />
+				) : (
+					value !== null && <Modal value={value} {...props} />
+				)}
+			</Suspense>
 		</div>
 	);
 }

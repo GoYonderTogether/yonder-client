@@ -1,12 +1,40 @@
 import type { BrandId } from "@yonder/protocol";
 import { BrandIcon } from "@yonder/ui-components";
-import { ChatDrawer } from "../../../pages/memory/timeline/timeline-drawer.tsx";
+import { lazy, type RefObject, useEffect, useRef, useState } from "react";
 import chenAvatar from "./media/avatars/chen.jpg";
 import kaiAvatar from "./media/avatars/kai.jpg";
 import lucaAvatar from "./media/avatars/luca.jpg";
 import meAvatar from "./media/avatars/me.jpg";
 import momAvatar from "./media/avatars/mom.jpg";
 import telegram from "./media/telegram.svg";
+import village from "./media/thumbs/0.webp";
+import gelato from "./media/thumbs/1.webp";
+import ferry from "./media/thumbs/2.webp";
+import pasta from "./media/thumbs/3.webp";
+export const thumbnails = [village, gelato, ferry, pasta] as const;
+
+const ChatDrawer = lazy(async () => ({
+	default: (await import("../../../pages/memory/timeline/timeline-drawer.tsx")).ChatDrawer,
+}));
+
+export function useNearViewport(ref: RefObject<HTMLElement | null>) {
+	const [near, setNear] = useState(false);
+	useEffect(() => {
+		if (!ref.current) return;
+		const observer = new IntersectionObserver(
+			([entry]) => {
+				if (!entry?.isIntersecting) return;
+				setNear(true);
+				observer.disconnect();
+			},
+			{ rootMargin: "360px 0px" },
+		);
+		observer.observe(ref.current);
+		return () => observer.disconnect();
+	}, [ref]);
+	return near;
+}
+
 export type Copy = (zh: string, en: string) => string;
 type Source = {
 	brand?: BrandId;
@@ -105,6 +133,8 @@ export function Original({ source, t, open }: Pick<Demo, "t" | "open"> & { sourc
 }
 export function Sources({ t, open }: Pick<Demo, "t" | "open">) {
 	const list = sources(t);
+	const container = useRef<HTMLDivElement>(null);
+	const nearby = useNearViewport(container);
 	return (
 		<section className="sources" id="sources">
 			<div>
@@ -122,11 +152,11 @@ export function Sources({ t, open }: Pick<Demo, "t" | "open">) {
 					)}
 				</small>
 			</div>
-			<div className="notices">
+			<div className="notices" ref={container}>
 				{list.map((s) => (
 					<button type="button" key={s.label} className="notice" onClick={() => open(s)}>
 						<span className="notice-avatar">
-							<img src={s.avatar} alt="" />
+							<img src={nearby ? s.avatar : undefined} alt="" />
 							<Brand source={s} size={17} />
 						</span>
 						<span>

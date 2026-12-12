@@ -1,7 +1,10 @@
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { landingResources } from "@yonder/ui-i18n/landing";
+import { parse } from "postcss";
+import type { IndexHtmlTransformContext } from "vite";
 import { defineConfig } from "vite";
 
 // The version shown in 「我 → 关于」 comes from this package's manifest, so the build, the desktop
@@ -11,21 +14,110 @@ const apiTarget = process.env.YONDER_API_PROXY ?? "http://127.0.0.1:8090";
 // HTTPS virtual hosts need their own Host header. Keep the browser's Origin and cookies as sent.
 const changeOrigin = apiTarget.startsWith("https://");
 
-const escapeText = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+const views = "./src/features/landing/views/";
 
-function landingIntroHtml(html: string) {
+// Keep the static hero in step with the interactive hero at every breakpoint.
+// Only the rules for elements in the snapshot belong in the shared application HTML.
+function criticalCss(coast: string, mobile: string) {
+	const preview = readFileSync(new URL(`${views}coast-preview.webp`, import.meta.url), "base64");
+	const selected =
+		/\.(bar|tools|wordmark|lang|menu|nav-login|pill|hero|intro|hero-actions|coast|sun|daylight|wave|scrub|lp-actions|lp-download-split|lp-download-main|lp-download-toggle)\b/;
+	const rules = ["landing-coast.css", "landing-daylight.css"]
+		.map((file) => {
+			const sheet = parse(readFileSync(new URL(views + file, import.meta.url), "utf8"));
+			sheet.walkComments((comment) => {
+				comment.remove();
+			});
+			sheet.walkRules((rule) => {
+				if (!selected.test(rule.selector) && rule.selector !== ".landing") rule.remove();
+			});
+			sheet.walkAtRules((at) => {
+				if (at.name !== "media" || !at.nodes?.length) at.remove();
+			});
+			return sheet
+				.toString()
+				.replaceAll("./coast.webp", coast)
+				.replaceAll("./coast-mobile.webp", mobile)
+				.replaceAll("./coast-preview.webp", `data:image/webp;base64,${preview}`)
+				.replaceAll(/\s+/g, " ");
+		})
+		.join("");
+	return `
+ body{margin:0}
+ [data-landing-intro]{min-height:100vh;font:400 15px/22px -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","HarmonyOS Sans SC","Microsoft YaHei","Segoe UI","Noto Sans SC","Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;font-variant-numeric:tabular-nums}
+ :where([data-landing-intro]) *{box-sizing:border-box;margin:0;padding:0;border:0 solid}
+ :where([data-landing-intro]) a{color:inherit;text-decoration:none}
+ :where([data-landing-intro]) img,:where([data-landing-intro]) svg{display:block}
+ [data-landing-intro] .daylight>span{display:grid;place-items:center;width:32px;padding-left:6px}
+ ${rules}`;
+}
+
+// Lucide 1.72.0 (ISC). Keep the static shell independent of the React renderer
+// and its runtime mode, including when a development process builds production HTML.
+const ArrowUpRight = '<path d="M7 7h10v10M7 17 17 7"/>';
+const ChevronDown = '<path d="m6 9 6 6 6-6"/>';
+const Download = '<path d="M12 15V3M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5"/>';
+const Globe = '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/>';
+const Menu = '<path d="M4 5h16M4 12h16M4 19h16"/>';
+const Play =
+	'<path fill="currentColor" d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>';
+const icon = (shape: string, size: number) =>
+	`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shape}</svg>`;
+const text = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+const bars = [
+	8, 13, 6, 10, 19, 12, 8, 16, 21, 12, 7, 4, 7, 13, 19, 10, 14, 6, 7, 15, 9, 12, 22, 14, 10, 8, 4, 9, 12, 18, 8, 11, 6,
+	9, 15, 8, 4, 8, 14, 19, 7, 12, 10, 7,
+]
+	.map((height, index) => `M${index * 4 + 2} ${19 - Math.floor(height / 2)}v${height}`)
+	.join("");
+
+function intro(lang: keyof typeof landingResources) {
+	const {
+		app,
+		landingPage: { nav, hero },
+	} = landingResources[lang].translation;
+	const copy = (zh: string, en: string) => (lang === "en" ? en : zh);
+	const brand = `<img src="/favicon.svg" alt="">${text(app.name)}`;
+	const title = text(hero.title).replace("every day.", "<em>every day.</em>");
+	return `<div data-landing-intro class="landing" lang="${lang}">
+ <header class="bar">
+ <a class="wordmark" href="#top">${brand}</a>
+ <nav><a href="#demo">${copy("时间线", "Timeline")}</a><a href="#story">${copy("主动整理", "How it works")}</a><a href="#sources">${copy("消息来源", "Sources")}</a><a href="#trust">${copy("隐私", "Privacy")}</a></nav>
+ <div class="tools"><span class="lang">${icon(Globe, 16)}</span><a class="nav-login" href="/sign-in">${text(nav.signIn)}</a>
+ <a data-intro-download class="pill" href="/download">${icon(Download, 15)}${text(nav.download)}</a>
+ <span class="menu">${icon(Menu, 19)}</span></div></header>
+ <main id="top"><section class="hero">
+ <div class="coast" aria-hidden="true"><div class="sun"></div></div>
+ <div class="intro"><h1><span class="wordmark">${brand}</span> <span>${title}</span></h1>
+ <p>${copy("Yonder 主动把聊天、照片和日程整理成时间线。", "Your chats, photos and plans in one timeline.")}<br>${copy("它记得你的过去，也帮你安排下一步。", "It learns your story and helps you plan what’s next.")}</p>
+ <div class="hero-actions"><div class="lp-actions">
+ <div class="lp-download-split"><a data-intro-download class="pill lp-download-main" href="/download">${icon(Download, 16)}${text(hero.download)}</a>
+ <span class="lp-download-toggle">${icon(ChevronDown, 16)}</span></div>
+ <a class="pill web-login" href="/sign-in">${text(hero.signIn)}${icon(ArrowUpRight, 17)}</a></div></div>
+ <div class="daylight" aria-hidden="true"><span>${icon(Play, 13)}</span><time>08:20</time><div class="scrub" style="--dial:0%"><svg width="100%" height="38" viewBox="0 0 176 38" preserveAspectRatio="none"><path d="${bars}" stroke="#aaa99e" stroke-width="1.6"/></svg></div></div>
+ </div></section></main></div>`;
+}
+
+function landingIntroHtml(html: string, { bundle }: IndexHtmlTransformContext) {
 	const marker = '<template id="landing-intro"></template>';
 	if (!html.includes(marker)) return html;
-	const intros = Object.entries(landingResources).map(([lang, { translation }]) => {
-		const { app, landingPage } = translation;
-		return `<main lang="${lang}" style="padding: 10vh 5vw; text-align: center; font-family: system-ui, sans-serif">
-			<h1><img src="/favicon.svg" alt="" width="32" height="32" style="vertical-align: middle"> ${escapeText(app.name)} ${escapeText(landingPage.hero.title)}</h1>
-			<p>${escapeText(landingPage.hero.lead)}</p>
-			<a data-intro-download href="/download">${escapeText(landingPage.hero.download)}</a>
-			<a href="/sign-in">${escapeText(landingPage.hero.signIn)}</a>
-		</main>`;
-	});
-	return html.replace(marker, () => `<template id="landing-intro">${intros.join("\n")}</template>`);
+	// Reuse the asset emitted by the landing CSS, including its content hash.
+	function image(name: string) {
+		if (!bundle) return `/src/features/landing/views/${name}.webp`;
+		const path = Object.values(bundle).find(
+			(asset) => asset.type === "asset" && asset.names.includes(`${name}.webp`),
+		)?.fileName;
+		if (!path) throw new Error(`Missing landing image: ${name}.webp`);
+		return `/${path}`;
+	}
+	const coast = image("coast");
+	const mobile = image("coast-mobile");
+	return html.replace(
+		marker,
+		() =>
+			`<template id="landing-intro"><link rel="preload" as="image" fetchpriority="high" media="(max-width:779px)" href="${mobile}"><link rel="preload" as="image" fetchpriority="high" media="(min-width:780px)" href="${coast}"><style>${criticalCss(coast, mobile)}</style>${intro("zh-CN")}${intro("en")}</template>`,
+	);
 }
 
 export default defineConfig({

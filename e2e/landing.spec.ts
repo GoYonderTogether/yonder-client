@@ -25,6 +25,59 @@ test("home renders its headline and navigation before any app scripts load", asy
 	await expect(page.getByRole("link", { name: "Download Yonder" })).toHaveAttribute("href", "/download");
 });
 
+for (const width of [390, 1440]) {
+	test(`home at ${width}px paints one responsive coast before modules and retains the hero geometry`, async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width, height: 900 });
+		const images: string[] = [];
+		page.on("request", (request) => {
+			if (/\/coast[^/]*\.webp/.test(request.url())) images.push(new URL(request.url()).pathname);
+		});
+		let resume = () => {};
+		const blocked = new Promise<void>((resolve) => {
+			resume = resolve;
+		});
+		await page.route("**/assets/*.js", async (route) => {
+			await blocked;
+			await route.continue();
+		});
+		await page.route("**/v1/auth/refresh", (route) => route.fulfill({ status: 401, json: {} }));
+		const geometry = () =>
+			page.locator(".bar, .intro h1, .intro p, .lp-download-main, .web-login").evaluateAll((nodes) =>
+				nodes.map((node) => {
+					const { x, y, width, height } = node.getBoundingClientRect();
+					return [x, y, width, height].map(Math.round);
+				}),
+			);
+		await page.goto("/", { waitUntil: "commit" });
+		const hero = page.locator("[data-landing-intro]");
+		try {
+			await expect(hero.locator(".coast")).toBeInViewport();
+			await expect(hero.locator(".coast")).toHaveCSS("background-image", /data:image\/webp;base64,/);
+			for (const cta of await hero.locator("[data-intro-download]").all()) {
+				await expect(cta).toBeInViewport();
+				await expect(cta).toHaveCSS("color", "rgb(255, 255, 255)");
+			}
+			await expect
+				.poll(() => images)
+				.toEqual([
+					width < 780
+						? expect.stringMatching(/^\/assets\/coast-mobile-/)
+						: expect.stringMatching(/^\/assets\/coast-(?!mobile-)/),
+				]);
+			const before = await geometry();
+			resume();
+			await expect(page.locator(".lp-hero")).toBeVisible();
+			await page.waitForLoadState("load");
+			expect(await geometry()).toEqual(before);
+			expect(images).toHaveLength(1);
+		} finally {
+			resume();
+		}
+	});
+}
+
 test("the same marketing intro is rendered in Chinese and only at the browser home", async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.addInitScript(() => localStorage.setItem("yonder.locale", "zh-CN"));
@@ -39,8 +92,16 @@ test("the same marketing intro is rendered in Chinese and only at the browser ho
 	await expect(page.getByRole("heading", { name: "Yonder 记住你走过的每一天" })).toBeVisible();
 	await expect(page.getByRole("link", { name: "登录网页端", exact: true })).toHaveAttribute("href", "/sign-in");
 	await expect(page.getByRole("link", { name: "下载 Yonder", exact: true })).toHaveAttribute("href", "/download");
+	const images: string[] = [];
+	page.on("request", (request) => {
+		if (request.url().includes("coast")) images.push(request.url());
+	});
 	await page.goto("/messages/main");
 	await expect(page.getByRole("heading", { name: "Yonder 记住你走过的每一天" })).toHaveCount(0);
+	await page.addInitScript(() => Object.assign(window, { __TAURI_INTERNALS__: {} }));
+	await page.goto("/");
+	await expect(page.locator("[data-landing-intro]")).toHaveCount(0);
+	expect(images).toEqual([]);
 });
 
 test("the filing appears in both languages on the filed host only", async ({ page, baseURL }, info) => {

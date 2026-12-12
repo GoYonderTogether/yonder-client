@@ -1,129 +1,14 @@
-import { MobileDock, Rail, type TabId, workspaceCardSurface } from "@yonder/ui-shell";
+import { BrandIcon } from "@yonder/ui-components";
+import { ArrowRight, CalendarDays, Check, ChevronRight, Pause, Play, Plus, RotateCcw } from "lucide-react";
 import { type SyntheticEvent, useEffect, useRef, useState } from "react";
-import { landingPhotos } from "./landing-photos.ts";
-import meAvatar from "./media/avatars/me.jpg";
-import "../../../pages/memory/timeline/timeline-cards.css";
-import "../../../pages/memory/timeline/timeline-part-icons.css";
-import { BrandIcon, Switch } from "@yonder/ui-components";
-import {
-	ArrowRight,
-	BatteryFull,
-	CalendarDays,
-	Check,
-	ChevronLeft,
-	ChevronRight,
-	ListChecks,
-	Pause,
-	Play,
-	Plus,
-	RotateCcw,
-	Signal,
-	Wifi,
-	X,
-} from "lucide-react";
-import { Panel } from "./landing-panels.tsx";
-import type { Copy, Demo, Detail } from "./landing-sources.tsx";
 
-const navLabels = (t: Copy) => ({
-	ai: "AI",
-	memory: t("记忆", "Memory"),
-	ideas: t("灵感", "Ideas"),
-	tasks: t("任务", "Tasks"),
-});
-export function Scene(props: Demo & { meOpen: boolean }) {
-	const { t, open } = props;
-	const [desktop, setDesktop] = useState<TabId>("memory");
-	const [phoneTab, setPhone] = useState<TabId>(() => (window.innerWidth < 780 ? "memory" : "ai"));
-	const [tasks, setTasks] = useState(false);
-	const phone = tasks ? "tasks" : phoneTab;
-	useEffect(() => {
-		const width = matchMedia("(max-width:779px)");
-		const reset = () => setPhone(width.matches ? "memory" : "ai");
-		width.addEventListener("change", reset);
-		return () => width.removeEventListener("change", reset);
-	}, []);
-	const labels = navLabels(t);
-	const ariaLabel = t("演示导航", "Demo navigation");
-	function explore(e: SyntheticEvent) {
-		if (!(e.target instanceof Element)) return;
-		const screen = e.target.closest(".screen");
-		if (screen && screen.scrollHeight > screen.clientHeight) props.pause(true);
-	}
-	return (
-		<div className="devices" id="demo" onWheel={explore} onTouchMove={explore}>
-			<div className="desktop yonder-chrome" data-surface="chrome">
-				<div className="lights">
-					<i />
-					<i />
-					<i />
-				</div>
-				<Rail
-					current={desktop}
-					onSelect={setDesktop}
-					labels={labels}
-					ariaLabel={ariaLabel}
-					renderAvatar={() => <img src={meAvatar} className="avatar" alt="" />}
-					meOpen={props.meOpen}
-					onOpenMe={() => open("settings")}
-					meLabel={t("我", "Profile")}
-					settingsLabel={t("设置", "Settings")}
-					titlebarInset
-				/>
-				<div className={`${workspaceCardSurface} pane`} data-surface="base">
-					<div className="screen" key={desktop}>
-						<Panel {...props} tab={desktop} />
-					</div>
-				</div>
-			</div>
-			<div className="phone">
-				<div className="status">
-					<b ref={props.phoneClock}>08:20</b>
-					<i />
-					<span>
-						<Signal size={15} />
-						<Wifi size={14} />
-						<BatteryFull size={19} />
-					</span>
-				</div>
-				<div className="phoneheading">
-					<img src="/favicon.svg" alt="" />
-					{phone === "ai" ? "Yonder" : labels[phone]}
-					<button type="button" className="phone-tasks" onClick={() => setTasks(!tasks)}>
-						{tasks ? (
-							<>
-								<ChevronLeft size={16} />
-								{t("返回", "Back")}
-							</>
-						) : (
-							<>
-								<ListChecks size={16} />
-								{labels.tasks}
-							</>
-						)}
-					</button>
-				</div>
-				<div className="screen" key={phone}>
-					<Panel {...props} tab={phone} />
-				</div>
-				<MobileDock
-					root
-					showTabs
-					composer={null}
-					current={phoneTab}
-					onSelect={(tab) => {
-						setTasks(false);
-						setPhone(tab);
-					}}
-					labels={labels}
-					ariaLabel={ariaLabel}
-				/>
-			</div>
-		</div>
-	);
-}
+import { landingPhotos } from "./landing-photos.ts";
+import { type Demo, thumbnails, useNearViewport } from "./landing-sources.tsx";
+
 export function Story({ t, open, added, add, access, setAccess, blocked }: Demo) {
 	const [step, show] = useState(0);
 	const stage = useRef<HTMLDivElement>(null);
+	const nearby = useNearViewport(stage);
 	const [playing, setPlaying] = useState(() => !matchMedia("(prefers-reduced-motion: reduce)").matches);
 	const [visible, setVisible] = useState(false);
 	const [foreground, setForeground] = useState(!document.hidden);
@@ -212,11 +97,14 @@ export function Story({ t, open, added, add, access, setAccess, blocked }: Demo)
 					{step === 0 ? (
 						<>
 							<button type="button" className="snapshot" onClick={(e) => open(2, e)}>
-								<img src={landingPhotos[2]} alt={t("六月的渡轮", "The June ferry")} />
+								<img src={nearby ? landingPhotos[2] : thumbnails[2]} alt={t("六月的渡轮", "The June ferry")} />
 								<span>Portofino, 14.06.26</span>
 							</button>
 							<button type="button" className="snapshot second" onClick={(e) => open(1, e)}>
-								<img src={landingPhotos[1]} alt={t("两份开心果冰淇淋", "Pistachio gelato for two")} />
+								<img
+									src={nearby ? landingPhotos[1] : thumbnails[1]}
+									alt={t("两份开心果冰淇淋", "Pistachio gelato for two")}
+								/>
 							</button>
 							<button type="button" className="note" onClick={() => open("source")}>
 								<BrandIcon name="wechat" size={32} />
@@ -325,65 +213,5 @@ export function Story({ t, open, added, add, access, setAccess, blocked }: Demo)
 				</div>
 			</div>
 		</section>
-	);
-}
-export function Modal({ value, open, t, access, setAccess, added, add }: Demo & { value: Detail }) {
-	const dialog = useRef<HTMLDialogElement>(null);
-	useEffect(() => {
-		dialog.current?.showModal();
-	}, []);
-	return (
-		<dialog
-			ref={dialog}
-			onClose={() => open(null)}
-			onPointerDown={(e) => {
-				if (e.target === dialog.current) open(null);
-			}}
-			aria-label={t("示例详情", "Demo details")}
-		>
-			<div className="modal">
-				<button type="button" className="close" onClick={() => open(null)} aria-label={t("关闭", "Close")}>
-					<X size={19} />
-				</button>
-				{value === "settings" ? (
-					<>
-						<h3>{t("演示设置", "Demo settings")}</h3>
-						<label htmlFor="sample-calendar">
-							{t("接入示例日历", "Connect sample calendar")}
-							<Switch id="sample-calendar" checked={access} onChange={(e) => setAccess(e.target.checked)} />
-						</label>
-						<p>
-							{t(
-								"本页全部内容均为虚构示例。不会读取你的聊天、相册或日历。",
-								"All examples are fictional. This demo does not read your messages, photos or calendar.",
-							)}
-						</p>
-					</>
-				) : (
-					<>
-						<h3>{t("和妈妈的海边一日游", "A day by the sea with Mum")}</h3>
-						<p>
-							{access ? t("6 月 13 日 · 周日", "Sunday, June 13") : t("日期待定", "Date to be decided")}
-							<br />
-							{t("08:20　坐渡轮去小镇", "08:20　Ferry into town")}
-							<br />
-							{t("09:30　码头的开心果冰淇淋", "09:30　Pistachio gelato on the pier")}
-							<br />
-							{t("12:30　街角的意面小店", "12:30　Pasta at the corner café")}
-						</p>
-						<button
-							type="button"
-							className="pill"
-							onClick={() => {
-								add(!added);
-								open(null);
-							}}
-						>
-							{added ? t("移出计划", "Remove plan") : t("加入计划", "Save plan")}
-						</button>
-					</>
-				)}
-			</div>
-		</dialog>
 	);
 }

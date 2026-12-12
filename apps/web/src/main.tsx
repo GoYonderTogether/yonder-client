@@ -10,8 +10,8 @@ if (!root) throw new Error("index.html has no #root element");
 
 const download = location.pathname === "/download" || location.pathname === "/download/";
 if ((location.pathname === "/" || download) && !isTauri() && !isIosHomeScreenWebApp()) {
-	const intro = root.querySelector<HTMLAnchorElement>("[data-intro-download]");
-	if (intro) intro.href = resolveDownload(BUILD_VERSION, import.meta.env.VITE_IOS_DOWNLOAD_URL).href;
+	const { href } = resolveDownload(BUILD_VERSION, import.meta.env.VITE_IOS_DOWNLOAD_URL);
+	for (const link of root.querySelectorAll<HTMLAnchorElement>("[data-intro-download]")) link.href = href;
 	void import("./app/mount-landing.tsx").then(({ mountLanding }) => mountLanding(root, download));
 } else {
 	void import("./app/mount-app.tsx").then(({ mountApp }) => mountApp(root));

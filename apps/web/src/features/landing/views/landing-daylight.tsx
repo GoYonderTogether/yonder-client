@@ -12,8 +12,8 @@ const smooth = (x: number) => clamp(x) ** 2 * (3 - 2 * clamp(x));
 function clouds(canvas: HTMLCanvasElement) {
 	const ctx = canvas.getContext("2d");
 	if (!ctx) return;
-	canvas.width = 768;
-	canvas.height = 196;
+	canvas.width = 384;
+	canvas.height = 98;
 	const { width: w, height: h } = canvas;
 	const image = ctx.createImageData(w, h);
 	let seed = 102;
@@ -33,17 +33,20 @@ function clouds(canvas: HTMLCanvasElement) {
 			((1 - u) * (samples[j * 256 + a + 256] ?? 0) + u * (samples[j * 256 + b + 256] ?? 0)) * v
 		);
 	}
-	for (let y = 0; y < h; y++)
+	const warp = Float32Array.from({ length: w }, (_, x) => Math.sin((x / w) * Math.PI * 4) * 0.45);
+	for (let y = 0; y < h; y++) {
+		const fade = 230 * Math.sin((y / h) * Math.PI) ** 1.2;
 		for (let x = 0; x < w; x++) {
 			let f = 0;
 			for (let k = 1; k <= 64; k *= 2)
-				f += (noise((x / w) * 4 * k, (y / h) * 3 * k + Math.sin((x / w) * 12.566) * k * 0.45, 4 * k) - 0.5) / k ** 0.68;
+				f += (noise((x / w) * 4 * k, (y / h) * 3 * k + (warp[x] ?? 0) * k, 4 * k) - 0.5) / k ** 0.68;
 			const i = (x + y * w) * 4;
 			image.data[i] = 255;
 			image.data[i + 1] = 251;
 			image.data[i + 2] = 236;
-			image.data[i + 3] = Math.round(230 * smooth(0.34 + f) * Math.sin((y / h) * Math.PI) ** 1.2);
+			image.data[i + 3] = Math.round(fade * smooth(0.34 + f));
 		}
+	}
 	ctx.putImageData(image, 0, 0);
 }
 
@@ -97,7 +100,8 @@ export function Daylight({
 		const styles = getComputedStyle(el);
 		const gullColor = styles.getPropertyValue("--gull").trim();
 		const reflection = styles.getPropertyValue("--reflection").trim();
-		if (cloudLayer.width !== 768) clouds(cloudLayer);
+		if (cloudLayer.width !== 384) clouds(cloudLayer);
+		let displayedMinute = -1;
 		let w = 0,
 			h = 0,
 			frame = 0,
@@ -108,8 +112,10 @@ export function Daylight({
 			w = el.clientWidth;
 			h = el.clientHeight;
 			const scale = Math.min(w < 780 ? 1.7 : 1.2, window.devicePixelRatio || 1);
-			canvas.width = w * scale;
-			canvas.height = h * 0.65 * scale;
+			const width = Math.round(w * scale);
+			const height = Math.round(h * 0.65 * scale);
+			if (canvas.width !== width) canvas.width = width;
+			if (canvas.height !== height) canvas.height = height;
 			ctx.setTransform(scale, 0, 0, scale, 0, 0);
 			paint();
 		};
@@ -124,8 +130,8 @@ export function Daylight({
 			const horizon = mobile ? 0.402 : 0.512;
 			el.style.setProperty("--noon", noon.toFixed(3));
 			el.style.setProperty("--eve", evening.toFixed(3));
-			el.style.setProperty("--sun-x", `${sunX * 100}%`);
-			el.style.setProperty("--sun-y", `${sunY * 100}%`);
+			el.style.setProperty("--sun-dx", `${(sunX - (mobile ? 0.949 : 0.912)) * w}px`);
+			el.style.setProperty("--sun-dy", `${(sunY - (mobile ? 0.27 : 0.35)) * h}px`);
 			cloudLayer.style.transform = `translateX(${-(13 + 12 * Math.sin(t * 0.039 - 1.1) + p * 6)}%)`;
 			const minute = Math.round(m.minute);
 			const next = minute >= 1028 ? 4 : minute >= 865 ? 3 : minute >= 750 ? 2 : minute >= 586 ? 1 : 0;
@@ -133,10 +139,14 @@ export function Daylight({
 				m.period = next;
 				setPeriod(next);
 			}
-			label.textContent = time(minute);
-			if (phoneClock.current) phoneClock.current.textContent = time(minute);
-			input.value = String(minute);
-			input.setAttribute("aria-valuetext", time(minute));
+			if (minute !== displayedMinute) {
+				displayedMinute = minute;
+				const clock = time(minute);
+				label.textContent = clock;
+				if (phoneClock.current) phoneClock.current.textContent = clock;
+				input.value = String(minute);
+				input.setAttribute("aria-valuetext", clock);
+			}
 			dial.style.setProperty("--dial", `${p * 100}%`);
 			ctx.clearRect(0, 0, w, h);
 			ctx.globalAlpha = 1;
@@ -166,6 +176,7 @@ export function Daylight({
 				);
 			}
 			if (!mobile) {
+				ctx.fillStyle = reflection;
 				// Narrow, perspective-scaled wave crests catch the light below the sun.
 				for (let i = 0; i < 178; i++) {
 					const z = (i * 0.61803) % 1;
@@ -173,7 +184,6 @@ export function Daylight({
 					const x = w * (sunX + (0.025 + z * 0.062) * Math.sin(i * 17.917) + 0.002 * Math.sin(t + i));
 					const k = Math.max(0, Math.sin(i * 7.19 + t * (2 + (i % 5) * 0.46))) ** 4;
 					if (k < 0.1 || x / w > 0.98 - 0.14 * z || (x / w > 0.878 && x / w < 0.906 && z < 0.6)) continue;
-					ctx.fillStyle = reflection;
 					ctx.globalAlpha = k * (0.68 + 0.3 * evening);
 					ctx.beginPath();
 					ctx.ellipse(x, y, (1 + z * 6) * k, 0.3 + z * 0.8, 0, 0, Math.PI * 2);

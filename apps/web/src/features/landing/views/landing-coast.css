@@ -4,6 +4,7 @@ body:has(.landing),
 	height: auto;
 }
 .landing {
+	--landing-coast: url("./coast.webp");
 	--paper: #faf9f6;
 	--ink: #20201d;
 	--gray: #666760;
@@ -105,6 +106,9 @@ html:has(.landing) {
 		background-color 0.28s,
 		box-shadow 0.28s;
 }
+:where(.landing) .bar:not(:has(:focus-visible, [aria-expanded="true"])) {
+	translate: 0 var(--bar-offset, 0px);
+}
 :where(.landing) .bar.scrolled {
 	top: 14px;
 	width: min(772px, calc(100% - 24px));
@@ -159,9 +163,10 @@ html:has(.landing) {
 	height: clamp(860px, 70vw, 1140px);
 	background:
 		linear-gradient(#fffdf869, transparent 60%),
-		url("./coast.webp") center top / 100% 100% no-repeat;
+		var(--landing-coast) center top / 100% 100% no-repeat,
+		url("./coast-preview.webp") center top / 100% 100% no-repeat;
 	z-index: -1;
-	transform: translateY(var(--shift, 0px));
+	pointer-events: none;
 	mask-image: linear-gradient(black 77%, transparent);
 }
 :where(.landing) .intro {
@@ -430,7 +435,7 @@ html:has(.landing) {
 :where(.landing) .caption {
 	margin-top: 14px;
 	text-align: center;
-	color: #767670;
+	color: #65655f;
 	font-size: 13px;
 	padding: 0 14px;
 }
@@ -475,7 +480,7 @@ html:has(.landing) {
 	font:
 		italic 17px Georgia,
 		serif;
-	color: #967f67;
+	color: #806648;
 }
 :where(.landing) .steps button strong {
 	font-size: 18px;
@@ -511,7 +516,7 @@ html:has(.landing) {
 	z-index: -1;
 	background:
 		linear-gradient(170deg, #fff8ee35, #fff0e9bb),
-		url("./coast.webp") center / cover;
+		var(--landing-coast) center / cover;
 	filter: blur(20px);
 	opacity: 0.68;
 }
@@ -604,7 +609,7 @@ html:has(.landing) {
 	width: 40px;
 }
 :where(.landing) .story-dots button {
-	width: 22px;
+	width: 32px;
 	transition: width 0.3s;
 }
 :where(.landing) .story-dots button:before,
@@ -825,7 +830,7 @@ html:has(.landing) {
 	padding: 96px 20px 230px;
 	background:
 		linear-gradient(var(--paper), #faf9f6c7 46%, transparent 91%),
-		url("./coast.webp") center 63% / cover;
+		var(--landing-coast) center 63% / cover;
 }
 :where(.landing) .outro .downloads-list {
 	padding: 0;
@@ -991,6 +996,11 @@ body:has(.landing dialog[open]) {
 	}
 }
 @media (max-width: 779px) {
+	/* Crop at x=118 of 1586, keeping 968px centred on the original 19% focal point. */
+	.landing {
+		--landing-coast: url("./coast-mobile.webp");
+	}
+
 	:where(.landing) .bar {
 		width: 100%;
 		padding: 6px 20px;
@@ -1082,9 +1092,11 @@ body:has(.landing dialog[open]) {
 		height: 800px;
 		background-size:
 			100% 100%,
+			auto 100%,
 			auto 100%;
 		background-position:
 			center,
+			19% center,
 			19% center;
 	}
 	:where(.landing) .desktop {
@@ -1260,10 +1272,11 @@ body:has(.landing dialog[open]) {
 	gap: 12px;
 	white-space: nowrap;
 }
-.landing .intro,
+/* Only the controls float above the devices. The intro also contains the backdrop
+   and must not create a stacking context above the demo. */
 .landing .lp-actions {
 	position: relative;
-	z-index: 1;
+	z-index: 2;
 }
 .landing .lp-download-split {
 	gap: 0;

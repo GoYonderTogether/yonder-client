@@ -4,9 +4,9 @@
 		<meta charset="UTF-8" />
 		<meta http-equiv="Content-Security-Policy" content="frame-src 'self' https://open.weixin.qq.com https://yonderbot.net/v1/auth/wechat/web/callback https://yonder.zethai.cn/v1/auth/wechat/web/callback" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-		<meta name="description" content="" />
+		<meta name="description" content="Yonder 记住你走过的每一天。把聊天、照片和日程整理成时间线，帮你回顾过去，安排下一步。" />
 		<meta property="og:title" content="Yonder" />
-		<meta property="og:description" content="" />
+		<meta property="og:description" content="Yonder 记住你走过的每一天。把聊天、照片和日程整理成时间线，帮你回顾过去，安排下一步。" />
 		<meta property="og:image" content="https://yonder.zethai.cn/icon-512.png" />
 		<meta name="color-scheme" content="light dark" />
 		<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
@@ -42,8 +42,14 @@
 			// and protected Web routes keep their own startup and session behavior.
 			if (location.pathname === "/" && !("__TAURI_INTERNALS__" in window) && navigator.standalone !== true) {
 				const lang = document.documentElement.lang === "zh-CN" ? "zh-CN" : "en";
-				const intro = document.getElementById("landing-intro").content.querySelector(`main[lang="${lang}"]`);
-				if (intro) document.getElementById("root").append(intro.cloneNode(true));
+				if (lang === "en") {
+					for (const meta of document.querySelectorAll('meta[name="description"],meta[property="og:description"]')) {
+						meta.content = "Yonder remembers every day. See your chats, photos and plans in one timeline, look back and plan what’s next.";
+					}
+				}
+				const intro = document.getElementById("landing-intro").content;
+				intro.querySelector(`[lang]:not([lang="${lang}"])`).remove();
+				document.getElementById("root").append(intro);
 			}
 		</script>
 		<script type="module" src="/src/main.tsx"></script>
