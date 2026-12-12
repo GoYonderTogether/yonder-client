@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { bodies, isolateChat } from "./chat-fixture.ts";
 
-const signIn = "/sign-in?next=%2Fdownload";
+const signIn = "/sign-in?next=%2Fterms";
 const refresh = "**/v1/auth/refresh";
 
 test.use({ locale: "zh-CN" });
@@ -28,7 +28,7 @@ test("a temporary startup failure lets the user retry with the existing cookie",
 	await expect(page.getByRole("alert")).toHaveText("暂时连不上 Yonder。");
 	await expect(page.locator("#sign-in-phone")).toHaveCount(0);
 	await page.getByRole("button", { name: "重试", exact: true }).click();
-	await expect(page).toHaveURL(/\/download$/, { timeout: 10000 });
+	await expect(page).toHaveURL(/\/terms$/, { timeout: 10000 });
 	expect(attempts).toBe(2);
 });
 
@@ -102,7 +102,7 @@ test("two web tabs refresh the shared cookie in order", async ({ context, page, 
 	} finally {
 		releaseFirst();
 	}
-	await expect(page).toHaveURL(/\/download$/);
-	await expect(second).toHaveURL(/\/download$/);
+	await expect(page).toHaveURL(/\/terms$/);
+	await expect(second).toHaveURL(/\/terms$/);
 	expect(cookies).toEqual(["yonder_rt=start", "yonder_rt=next-1"]);
 });

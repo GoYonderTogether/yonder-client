@@ -1,10 +1,9 @@
+import { Logo } from "@yonder/ui-components";
 import { Check, MessageSquare, Sparkles, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { LandingStorage } from "../environment.ts";
-import { DownloadControls } from "./landing-download.tsx";
+import { DownloadControls, type DownloadProps } from "./landing-download.tsx";
 import { HeadingText } from "./landing-phrase.tsx";
-import type { PublicViewProps } from "./public-layout.tsx";
 
 const SCENARIOS = ["think", "gift", "record", "follow"] as const;
 
@@ -18,12 +17,7 @@ const MEMORY_KINDS = [
 ] as const;
 
 /** Opening promise, download actions, and an interactive four-scenario comparison stage. */
-export function HeroSection({
-	version,
-	iosUrl,
-	appPath,
-	storage,
-}: PublicViewProps & { appPath: string | null; storage: LandingStorage }) {
+export function HeroSection(props: DownloadProps) {
 	const { t } = useTranslation();
 	const [scenario, setScenario] = useState<(typeof SCENARIOS)[number]>("think");
 	const sources = t(`landingPage.hero.scenarios.${scenario}.withSources`, { returnObjects: true }) as string[];
@@ -33,10 +27,16 @@ export function HeroSection({
 			<section className="lp-container lp-hero" aria-labelledby="lp-hero-title">
 				<div className="lp-hero-copy">
 					<h1 id="lp-hero-title">
-						<HeadingText text={t("landingPage.hero.title")} />
+						<span className="lp-hero-brand">
+							<Logo size={64} fit="text" />
+							{t("app.name")}
+						</span>{" "}
+						<span>
+							<HeadingText text={t("landingPage.hero.title")} />
+						</span>
 					</h1>
 					<p className="lp-hero-lead">{t("landingPage.hero.lead")}</p>
-					<DownloadControls version={version} iosUrl={iosUrl} appPath={appPath} storage={storage} />
+					<DownloadControls {...props} />
 				</div>
 
 				<section className="lp-stage" aria-label={t("landingPage.hero.compareLabel")}>

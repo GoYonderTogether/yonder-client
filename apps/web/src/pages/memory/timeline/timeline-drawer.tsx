@@ -1,66 +1,86 @@
-import { X } from "lucide-react";
-import { useEffect, useRef } from "react";
-
-/** Preview only: the drawer that rises from the bottom to show where a reference points. Messages are found by id, not by position, so new ones arriving above never shift the target; the target's background flashes once and settles. */
+import { MessageBubble, MessageRun } from "@yonder/chat-presentation";
+import type { BrandId } from "@yonder/protocol";
+import { Avatar, BrandIcon } from "@yonder/ui-components";
+import { Overlay, useLayoutMode, useShellChrome } from "@yonder/ui-shell";
+import { type ReactNode, useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
 
 export interface DrawerLine {
 	id: string;
 	at: string;
 	who: string;
-	text: string;
+	text: ReactNode;
+	self?: boolean;
+	avatarUrl?: string;
 }
 
+/** Only render supplied lines. A timeline citation may have the quote but no chat history. */
 export function ChatDrawer({
 	title,
+	brand,
+	icon,
 	lines,
 	anchor,
 	onClose,
 }: {
 	title: string;
+	brand?: BrandId | undefined;
+	icon?: ReactNode;
 	lines: DrawerLine[];
 	anchor: string;
 	onClose: () => void;
 }) {
+	const { t } = useTranslation();
 	const target = useRef<HTMLLIElement>(null);
-
+	const mode = useLayoutMode(useRef(document.documentElement), undefined, useShellChrome().desktop);
 	useEffect(() => {
-		target.current?.scrollIntoView({ block: "center" });
-	}, []);
-
-	useEffect(() => {
-		const onKey = (event: KeyboardEvent) => {
-			if (event.key === "Escape") onClose();
-		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, [onClose]);
+		if (anchor && lines.length > 1) target.current?.scrollIntoView({ block: "nearest" });
+	}, [anchor, lines.length]);
 
 	return (
-		<>
-			<button type="button" className="tl-drawer-scrim" aria-label="关闭" onClick={onClose} />
-			<aside className="tl-drawer" aria-label={title}>
-				<header className="tl-drawer-head">
-					<strong>{title}</strong>
-					<button type="button" aria-label="关闭" onClick={onClose}>
-						<X size={16} aria-hidden />
-					</button>
-				</header>
-				<ol className="tl-drawer-lines">
-					{lines.map((line) => (
-						<li
-							key={line.id}
-							ref={line.id === anchor ? target : null}
-							className={line.id === anchor ? "tl-line tl-flash" : "tl-line"}
-						>
-							<time>{line.at}</time>
-							<div>
-								<p className="tl-line-who">{line.who}</p>
-								<p>{line.text}</p>
-							</div>
+		<Overlay
+			open
+			mode={mode}
+			mobilePresentation="sheet"
+			size="small"
+			title={title}
+			closeLabel={t("app.close")}
+			onClose={onClose}
+		>
+			<ol className="tl-drawer-lines">
+				{lines.map((line) => {
+					const self = line.self === true;
+					const source = icon ?? (brand ? <BrandIcon name={brand} size={line.who ? 16 : 32} /> : null);
+					return (
+						<li key={line.id} ref={line.id === anchor ? target : null} aria-current={line.id === anchor}>
+							<MessageRun
+								as="div"
+								self={self}
+								avatar={
+									line.who ? (
+										<span className="tl-line-avatar">
+											<Avatar name={line.who} src={line.avatarUrl} />
+											{source ? <span className="tl-line-badge">{source}</span> : null}
+										</span>
+									) : (
+										source
+									)
+								}
+								sender={
+									<div className="tl-line-who">
+										{line.who}
+										<time>{line.at}</time>
+									</div>
+								}
+							>
+								<MessageBubble as="div" self={self}>
+									<span data-selectable>{line.text}</span>
+								</MessageBubble>
+							</MessageRun>
 						</li>
-					))}
-				</ol>
-			</aside>
-		</>
+					);
+				})}
+			</ol>
+		</Overlay>
 	);
 }

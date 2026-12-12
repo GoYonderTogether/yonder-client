@@ -1,7 +1,6 @@
-import { createMemoryStorage } from "@yonder/ui-data";
-import { describe, expect, test } from "vitest";
-import { createDownloadCatalog } from "./downloads.ts";
-import { detectEnvironment, readPlatformChoice, writePlatformChoice } from "./environment.ts";
+import { describe, expect, test, vi } from "vitest";
+import { createDownloadCatalog, resolveDownload } from "./downloads.ts";
+import { detectEnvironment } from "./environment.ts";
 
 describe("detectEnvironment", () => {
 	test.each([
@@ -33,16 +32,29 @@ describe("detectEnvironment", () => {
 	});
 });
 
-describe("platform choice", () => {
-	test("uses the existing store for seven days and ignores invalid data", () => {
-		const storage = createMemoryStorage();
-		writePlatformChoice(storage, "windows", 100);
-		expect(readPlatformChoice(storage, 100 + 7 * 24 * 60 * 60 * 1000 - 1)).toBe("windows");
-		expect(readPlatformChoice(storage, 100 + 7 * 24 * 60 * 60 * 1000)).toBeNull();
-		storage.set("landing.platform", "not JSON");
-		expect(readPlatformChoice(storage, 100)).toBeNull();
-		storage.set("landing.platform", JSON.stringify({ platform: "unknown", expiresAt: 200 }));
-		expect(readPlatformChoice(storage, 100)).toBeNull();
+describe("resolveDownload", () => {
+	test.each([
+		["Macintosh", 0, "_aarch64.dmg"],
+		["Windows NT 10.0; Win64; x64", 0, "_x64-setup.exe"],
+		["Android 14", 5, "yonder-android.apk"],
+		["iPhone", 5, "/join/8C5Y9KHQ"],
+		["Macintosh", 5, "/join/8C5Y9KHQ"],
+		["Linux", 0, "#get"],
+		["Android MicroMessenger/8.0", 5, "#get"],
+	])("resolves %s with %d touches", (userAgent, maxTouchPoints, ending) => {
+		vi.stubGlobal("navigator", { userAgent, maxTouchPoints });
+		try {
+			const { href, recommended } = resolveDownload("1", "https://testflight.apple.com/join/8C5Y9KHQ");
+			expect(href.endsWith(ending)).toBe(true);
+			expect(recommended?.url ?? "#get").toBe(href);
+			if (recommended?.platform === "macos") {
+				expect(resolveDownload("1", undefined, ["windows"]).href).toBe("#get");
+				expect(resolveDownload("1", undefined, ["macos", "windows"]).href).toBe(href);
+			}
+			if (recommended?.platform === "ios") expect(resolveDownload("1").recommended).toBeNull();
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 });
 

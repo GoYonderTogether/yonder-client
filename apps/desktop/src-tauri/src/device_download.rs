@@ -32,10 +32,36 @@ fn download_url(url: &str) -> Result<Url, &'static str> {
     connect_device.then_some(url).ok_or(invalid)
 }
 
+// Only the opener accepts installers. The clipboard and share sheet keep their
+// narrower connect-device link contract. Both manifests are bumped in release.yml.
+fn open_url(url: &str) -> Result<String, &'static str> {
+    const DESKTOP: &str = concat!(
+        "https://dl.zethai.cn/desktop/",
+        env!("CARGO_PKG_VERSION"),
+        "/Yonder_",
+        env!("CARGO_PKG_VERSION")
+    );
+    if matches!(
+        url.strip_prefix(DESKTOP),
+        Some("_aarch64.dmg" | "_x64-setup.exe")
+    ) || matches!(
+        url,
+        "https://dl.zethai.cn/android/yonder-android.apk"
+            | "https://testflight.apple.com/join/8C5Y9KHQ"
+    ) || url
+        .strip_prefix("https://apps.apple.com/")
+        .and_then(|path| path.strip_suffix("/app/id6829804055"))
+        .is_some_and(|region| region.len() == 2 && region.bytes().all(|c| c.is_ascii_lowercase()))
+    {
+        return Ok(url.to_owned());
+    }
+    download_url(url).map(|url| url.to_string())
+}
+
 #[tauri::command]
 async fn open<R: Runtime>(app: AppHandle<R>, url: String) -> Result<(), String> {
     app.opener()
-        .open_url(download_url(&url)?.to_string(), None::<&str>)
+        .open_url(open_url(&url)?, None::<&str>)
         .map_err(|error| error.to_string())
 }
 
@@ -102,16 +128,45 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
 
 #[cfg(test)]
 mod tests {
-    use super::download_url;
+    use super::{download_url, open_url};
 
     #[test]
-    fn native_actions_only_accept_public_device_download_urls() {
+    fn only_open_accepts_the_installers_from_the_release_catalog() {
+        let version = env!("CARGO_PKG_VERSION");
+        let desktop = format!("https://dl.zethai.cn/desktop/{version}/Yonder_{version}");
+        for url in [
+            &format!("{desktop}_aarch64.dmg"),
+            &format!("{desktop}_x64-setup.exe"),
+            "https://dl.zethai.cn/android/yonder-android.apk",
+            "https://testflight.apple.com/join/8C5Y9KHQ",
+            "https://apps.apple.com/cn/app/id6829804055",
+        ] {
+            assert_eq!(open_url(url).unwrap(), url);
+            assert!(download_url(url).is_err());
+        }
+        for url in [
+            &format!("{desktop}_aarch64.dmg?redirect=1"),
+            &format!("{desktop}_x64-setup.exe.bak"),
+            "https://dl.zethai.cn/desktop/0.1/Yonder_0.2_aarch64.dmg",
+            "https://dl.zethai.cn.evil.invalid/android/yonder-android.apk",
+            "https://dl.zethai.cn/android/yonder-android.apk#fragment",
+            "https://testflight.apple.com/join/AbcD1234",
+            "https://apps.apple.com/us/app/id1",
+            "https://apps.apple.com/@a/app/id6829804055",
+        ] {
+            assert!(open_url(url).is_err(), "{url}");
+        }
+    }
+
+    #[test]
+    fn share_and_copy_only_accept_public_device_download_urls() {
         for url in [
             "https://yonderbot.net/download?connect-device=1&platform=android",
             "https://yonder.zethai.cn/download?connect-device=1",
             "https://yonder.zethai.cn/download?connect-device=1&platform=macos&platform=windows",
         ] {
             assert_eq!(download_url(url).unwrap().as_str(), url);
+            assert_eq!(open_url(url).unwrap(), url);
         }
         for url in [
             "https://yonderbot.net.evil.invalid/download?connect-device=1",

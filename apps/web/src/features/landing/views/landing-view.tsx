@@ -2,14 +2,15 @@ import { IconButton, Logo, Menu } from "@yonder/ui-components";
 import type { Locale } from "@yonder/ui-i18n";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Globe } from "lucide-react";
+import { type MouseEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { LandingStorage } from "../environment.ts";
+import { resolveDownload } from "../downloads.ts";
+import { type DownloadListProps, downloadLink } from "./download-view.tsx";
 import { ClosingSection } from "./landing-closing.tsx";
 import { HeroSection } from "./landing-hero.tsx";
 import { SpacesSection } from "./landing-spaces.tsx";
 import { TrustSection } from "./landing-trust.tsx";
 import { WhySection } from "./landing-why.tsx";
-import type { PublicViewProps } from "./public-layout.tsx";
 import "./landing.css";
 
 const SECTIONS = ["why", "spaces", "trust"] as const;
@@ -18,15 +19,33 @@ export function LandingView({
 	version,
 	iosUrl,
 	appPath,
-	storage,
 	setLocale,
-}: PublicViewProps & {
+	...options
+}: DownloadListProps & {
 	appPath: string | null;
-	storage: LandingStorage;
 	setLocale: (locale: Locale) => void;
 }) {
 	const { t } = useTranslation();
 	const language = t("common.language");
+	const download = resolveDownload(version, iosUrl);
+	const platforms = options.connectDevice ? (options.connectorPlatforms ?? []) : [];
+	if (platforms.length && download.recommended && !platforms.includes(download.recommended.platform)) {
+		download.recommended = null;
+		download.href = "#get";
+	}
+	const [failed, setFailed] = useState(false);
+	const { onNativeOpen, connectDevice } = options;
+	const open = onNativeOpen
+		? (url: string) => {
+				setFailed(false);
+				void onNativeOpen(url).catch(() => setFailed(true));
+			}
+		: undefined;
+	function onDownload(event: MouseEvent<HTMLAnchorElement>) {
+		if (!open || !download.recommended) return;
+		event.preventDefault();
+		open(download.href);
+	}
 
 	return (
 		<div className="lp">
@@ -69,20 +88,38 @@ export function LandingView({
 						</a>
 						<a
 							className={`lp-action lp-action-small ${appPath ? "lp-action-secondary" : "lp-action-primary"}`}
-							href="/download"
+							href={download.href}
+							onClick={onDownload}
 						>
 							{t("landingPage.nav.download")}
 						</a>
 					</div>
 				</div>
+				{failed && (
+					<p className="lp-download-error" role="alert">
+						{t("landing.openDownloadFailed")}
+					</p>
+				)}
 			</header>
 
 			<main>
-				<HeroSection version={version} iosUrl={iosUrl} appPath={appPath} storage={storage} />
+				<HeroSection
+					download={download}
+					appPath={appPath}
+					onDownload={onDownload}
+					open={open}
+					shareUrl={downloadLink(connectDevice, platforms).href}
+				/>
 				<WhySection />
 				<SpacesSection />
 				<TrustSection />
-				<ClosingSection appPath={appPath} />
+				<ClosingSection
+					version={version}
+					iosUrl={iosUrl}
+					appPath={appPath}
+					{...options}
+					connectorPlatforms={platforms}
+				/>
 			</main>
 
 			<footer className="lp-footer">
@@ -99,7 +136,9 @@ export function LandingView({
 							<h2 id="lp-footer-product">{t("landingPage.footer.product")}</h2>
 							<ul>
 								<li>
-									<a href="/download">{t("landingPage.footer.download")}</a>
+									<a href={download.href} onClick={onDownload}>
+										{t("landingPage.footer.download")}
+									</a>
 								</li>
 								{!appPath && (
 									<li>

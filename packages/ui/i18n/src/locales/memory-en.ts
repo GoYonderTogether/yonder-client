@@ -8,6 +8,7 @@ export const memoryMessagesEn = {
 
 	memoir: "Memories",
 	memoirMode: "Memory view",
+	previewQuote: "View quote · {{source}}",
 	memoirOriginal: "Open original",
 	memoirMenu: "Memory actions",
 	memoirHide: "Hide",

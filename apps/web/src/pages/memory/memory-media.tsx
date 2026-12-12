@@ -78,9 +78,9 @@ export function MemoryThumb({
 			ref={ref as React.Ref<HTMLButtonElement>}
 			className={classes}
 			aria-label={media.attachment.name}
-			onClick={async () => {
+			onClick={async ({ currentTarget }) => {
 				const content = await original.load();
-				if (content) onOpen(attachmentFile(media.attachment, content));
+				if (content) onOpen({ ...attachmentFile(media.attachment, content), origin: currentTarget });
 			}}
 		>
 			{body}

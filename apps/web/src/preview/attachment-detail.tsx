@@ -17,6 +17,7 @@ export function useOpenAttachmentDetail() {
 	return (file: PreviewFile | FetchableAttachment, imageNavigation?: ImageNavigation): boolean => {
 		if (!side || !file.id) return false;
 		const image = previewKind(file) === "image";
+		if (image && "origin" in file && file.origin) return false;
 		side.open({
 			key: imageNavigation ? `image-gallery:${imageNavigation.galleryId}` : `attachment:${file.id}`,
 			title: file.name,

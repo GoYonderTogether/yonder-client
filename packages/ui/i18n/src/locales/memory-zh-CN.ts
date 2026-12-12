@@ -10,6 +10,7 @@ export const memoryMessagesZhCN: { [K in keyof typeof memoryMessagesEn]: string 
 
 	memoir: "回忆",
 	memoirMode: "记忆视图",
+	previewQuote: "查看原话 · {{source}}",
 	memoirOriginal: "打开原件",
 	memoirMenu: "回忆操作",
 	memoirHide: "隐藏",

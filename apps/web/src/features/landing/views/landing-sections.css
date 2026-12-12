@@ -32,6 +32,8 @@
 
 /* Closing */
 .lp-closing {
+	scroll-margin-top: var(--lp-nav);
+	min-height: calc(100svh - 320px);
 	padding-block: clamp(80px, 10vw, 128px) clamp(64px, 8vw, 96px);
 	border-top: 1px solid var(--lp-line);
 	text-align: center;
@@ -57,38 +59,9 @@
 	font-size: var(--lp-text-lead);
 }
 
-.lp-closing .lp-actions {
-	justify-content: center;
-	margin-top: 10px;
-}
-
-.lp-closing .lp-action {
-	min-height: 52px;
-	padding-inline: 28px;
-	font-size: 17px;
-}
-
 .lp-mark {
 	color: var(--lp-ink);
 	line-height: 0;
-}
-
-.lp-platform-row {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	gap: 6px 20px;
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-
-.lp-platform-row li {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	color: var(--lp-ink-2);
-	font-size: var(--lp-text-small);
 }
 
 /* Footer */

@@ -1,4 +1,4 @@
-import type { DownloadPlatform } from "./environment.ts";
+import { type DownloadPlatform, detectEnvironment } from "./environment.ts";
 
 export interface DownloadEntry {
 	platform: DownloadPlatform;
@@ -19,4 +19,14 @@ export function createDownloadCatalog(
 		ios: { platform: "ios", version: null, url: options.iosUrl?.trim() || null },
 		web: { platform: "web", version, url: "/messages" },
 	};
+}
+
+/** A manual download for a second device never changes this device’s primary action. */
+export function resolveDownload(version: string, iosUrl?: string, connectorPlatforms: readonly string[] = []) {
+	const environment = detectEnvironment(navigator.userAgent, navigator.maxTouchPoints);
+	const catalog = createDownloadCatalog(version, iosUrl ? { iosUrl } : {});
+	const entry = environment.type === "browser" && environment.platform !== "web" ? catalog[environment.platform] : null;
+	const recommended =
+		entry?.url && (!connectorPlatforms.length || connectorPlatforms.includes(entry.platform)) ? entry : null;
+	return { environment, catalog, recommended, href: recommended?.url ?? "#get" };
 }

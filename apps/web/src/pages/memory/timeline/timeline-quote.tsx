@@ -1,7 +1,11 @@
 import { BRANDS, type BrandId } from "@yonder/protocol";
 import { BrandIcon } from "@yonder/ui-components";
+import { ChevronRight } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EntityText } from "../memory-entity-link.tsx";
+import { memoryFormat } from "../memory-format.ts";
+import { ChatDrawer } from "./timeline-drawer.tsx";
 
 /**
  * The brand a quote came from (§4.1 原话). The source line says who it was said to ("你发给爸爸",
@@ -24,11 +28,16 @@ export function brandOfQuoteSource(source: string): BrandId | undefined {
 export function QuoteBlock({
 	quote,
 	metadata,
+	entryAt,
 }: {
+	entryAt?: string;
 	quote: { text: string; source: string };
 	metadata?: { fromOwner?: boolean | null; sourceUrl?: string; sender?: string; group?: boolean } | undefined;
 }) {
-	const { i18n } = useTranslation();
+	const { t, i18n } = useTranslation();
+	const [opened, setOpened] = useState(false);
+	const self = metadata?.fromOwner === true;
+	const sender = self ? t("members.group.you") : typeof metadata?.sender === "string" ? metadata.sender : "";
 	const brand = brandOfQuoteSource(quote.source);
 	const named = brand ? BRANDS.find((item) => item.id === brand)?.name : undefined;
 	const title = named ? (i18n.language.startsWith("zh") ? named.zh : named.en) : undefined;
@@ -45,9 +54,9 @@ export function QuoteBlock({
 					: undefined
 			}
 		>
-			{metadata?.group && metadata.fromOwner === false && metadata.sender ? (
+			{metadata?.group && metadata.fromOwner === false && sender ? (
 				<figcaption className="tl-quote-source">
-					<EntityText text={metadata.sender} />
+					<EntityText text={sender} />
 				</figcaption>
 			) : null}
 			<blockquote className="tl-quote-text">
@@ -62,7 +71,33 @@ export function QuoteBlock({
 			<figcaption className="tl-quote-source">
 				{brand ? <BrandIcon name={brand} size={16} {...(title ? { title } : {})} /> : null}
 				<EntityText text={quote.source} />
+				<button
+					type="button"
+					className="tl-quote-open"
+					aria-haspopup="dialog"
+					aria-label={t("memory.previewQuote", { source: quote.source })}
+					onClick={() => setOpened(true)}
+				>
+					<ChevronRight aria-hidden size={14} />
+				</button>
 			</figcaption>
+			{opened ? (
+				<ChatDrawer
+					title={quote.source || t("memory.sources")}
+					brand={brand}
+					lines={[
+						{
+							id: "quote",
+							who: sender,
+							self,
+							text: <EntityText text={quote.text} />,
+							at: entryAt ? `${t("memory.timeline")} · ${memoryFormat.time(entryAt, i18n.language)}` : "",
+						},
+					]}
+					anchor="quote"
+					onClose={() => setOpened(false)}
+				/>
+			) : null}
 		</figure>
 	);
 }

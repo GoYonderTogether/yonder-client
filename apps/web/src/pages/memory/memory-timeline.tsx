@@ -190,7 +190,6 @@ export function BasicMemoryTimeline({
 			)),
 			total: step.photoCount ?? step.media?.length ?? 0,
 		}),
-		onMessage: () => {},
 		onJump: setPending,
 		next: (event) => {
 			const from = event.entry;

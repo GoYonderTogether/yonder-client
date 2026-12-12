@@ -5,6 +5,7 @@ import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { MemoryRouter } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
+import { MemoirContext } from "./memoir/memoir-context.tsx";
 import { BasicMemoryTimeline as MemoryTimeline } from "./memory-timeline.tsx";
 import { day, entry, today } from "./memory-timeline-fixture.ts";
 
@@ -55,13 +56,15 @@ const pages = (items: MemoryDay[]) => ({
 	refetch: vi.fn(),
 });
 const sampleDay = (blocks: MemoryDay["blocks"]) => day("2026-11-12", blocks);
-function show() {
+function show(events: React.ContextType<typeof MemoirContext>["events"] = {}) {
 	return render(
 		<I18nextProvider i18n={createI18n("en")}>
 			<MemoryRouter initialEntries={["/memory"]}>
 				<div data-shell-frame>
 					<div data-frame-scroll>
-						<MemoryTimeline />
+						<MemoirContext value={{ events, themes: [], onTheme: vi.fn() }}>
+							<MemoryTimeline />
+						</MemoirContext>
 					</div>
 				</div>
 			</MemoryRouter>
@@ -99,6 +102,36 @@ test("a quote draws inside its card with the source's own brand icon", () => {
 	expect(within(card).getByText("他居然加我了")).toBeVisible();
 	expect(within(card).getByText("你发给爸爸 · 微信")).toBeVisible();
 	expect(within(card).getByRole("img", { name: "WeChat" })).toBeVisible();
+});
+
+test("a citation opens only the supplied words and sender, retaining the original source link", () => {
+	data.query = pages([
+		sampleDay([
+			{
+				type: "entry",
+				entry: entry("trip", "line", "A birthday plan", {
+					at: "2026-11-12T09:46:00",
+					quote: { text: "Let's come back.", source: "Family · WeChat" },
+				}),
+			},
+		]),
+	]);
+	const view = show({
+		trip: {
+			themeIds: [],
+			hasNewFacts: true,
+			quote: { sender: "Mum", fromOwner: false, group: true, sourceUrl: "https://example.com/source" },
+		},
+	});
+	expect(view.getByRole("link", { name: "Let's come back." })).toHaveAttribute("href", "https://example.com/source");
+	fireEvent.click(view.getByRole("button", { name: "View quote · Family · WeChat" }));
+	const detail = within(view.getByRole("dialog", { name: "Family · WeChat" }));
+	expect(detail.getByText("Mum")).toBeVisible();
+	expect(detail.getByText("Let's come back.")).toBeVisible();
+	expect(detail.getByText(/09:46/)).toBeVisible();
+	expect(detail.getAllByRole("listitem")).toHaveLength(1);
+	fireEvent.keyDown(window, { key: "Escape" });
+	expect(view.queryByRole("dialog")).toBeNull();
 });
 
 test("a quote from an unrecognised app keeps plain text and draws no brand", () => {

@@ -17,13 +17,12 @@ function landingIntroHtml(html: string) {
 	const marker = '<template id="landing-intro"></template>';
 	if (!html.includes(marker)) return html;
 	const intros = Object.entries(landingResources).map(([lang, { translation }]) => {
-		const { app, landing, landingPage } = translation;
+		const { app, landingPage } = translation;
 		return `<main lang="${lang}" style="padding: 10vh 5vw; text-align: center; font-family: system-ui, sans-serif">
-			<strong>${escapeText(app.name)}</strong>
-			<h1>${escapeText(landingPage.hero.title)}</h1>
+			<h1><img src="/favicon.svg" alt="" width="32" height="32" style="vertical-align: middle"> ${escapeText(app.name)} ${escapeText(landingPage.hero.title)}</h1>
 			<p>${escapeText(landingPage.hero.lead)}</p>
-			<a href="/messages">${escapeText(landing.useWeb)}</a>
-			<a href="/download">${escapeText(landingPage.nav.download)}</a>
+			<a data-intro-download href="/download">${escapeText(landingPage.hero.download)}</a>
+			<a href="/sign-in">${escapeText(landingPage.hero.signIn)}</a>
 		</main>`;
 	});
 	return html.replace(marker, () => `<template id="landing-intro">${intros.join("\n")}</template>`);

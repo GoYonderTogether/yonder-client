@@ -32,7 +32,7 @@
 
 .lp-hero-copy {
 	display: flex;
-	max-width: 880px;
+	max-width: 100%;
 	flex-direction: column;
 	align-items: center;
 	gap: 22px;
@@ -40,9 +40,31 @@
 }
 
 .lp-hero h1 {
-	font-size: var(--lp-text-hero);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.32em;
+	font-size: min(var(--lp-text-hero), 6.6vw);
 	line-height: 1.08;
 	letter-spacing: -0.035em;
+}
+
+.lp-hero-brand {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.1em;
+}
+
+.lp-hero-brand svg {
+	width: 1em;
+	height: 1em;
+}
+
+@media (max-width: 40rem) {
+	.lp-hero h1 {
+		flex-direction: column;
+		font-size: min(var(--lp-text-hero), 9.6vw);
+	}
 }
 
 .lp-hero-lead {

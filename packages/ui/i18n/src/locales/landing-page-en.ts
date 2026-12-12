@@ -12,6 +12,11 @@ export const connectDeviceDownloadEn = {
 
 export const landingEn = {
 	...connectDeviceDownloadEn,
+	otherPlatforms: "Other platforms",
+	chooseDownload: "Choose a platform",
+	noInstaller: "Install on another device or use the web version.",
+	androidPackage: "Android installer · APK",
+	testFlight: "Install with TestFlight",
 	allDownloads: "All downloads",
 	backHome: "Yonder home",
 	choosePlatform: "Wrong platform? Choose manually",
@@ -55,7 +60,9 @@ export const landingPageEn = {
 		download: "Download",
 	},
 	hero: {
-		title: "The personal context hub that actively understands you",
+		title: "remembers every day.",
+		download: "Download Yonder",
+		signIn: "Log in on the web",
 		lead: "Stop pasting background into every chat. With your permission, Yonder actively gathers and organizes your photos, recordings, chats, and files so every answer fits your real life.",
 		compareLabel: "Interactive comparison: same question, two results",
 		promptLabel: "You ask once",
@@ -210,7 +217,7 @@ export const landingPageEn = {
 	},
 	closing: {
 		title: "Bring your context back to yourself",
-		lead: "One account across macOS, Windows, Android, iPhone, and the web. Currently in early preview.",
+		lead: "Sign in with the same account to sync across devices.",
 		get: "Try early preview",
 		signIn: "Log in",
 		platforms: "Supported platforms",

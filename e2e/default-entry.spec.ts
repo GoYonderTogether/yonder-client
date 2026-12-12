@@ -22,19 +22,18 @@ test("signed-in web entry opens the main Bot on request without overriding direc
 	await expect(page.getByText(bodies.question, { exact: true })).toBeVisible();
 });
 
-test("guest web entry keeps the original sign-in path", async ({ page }) => {
+test("guest web entry opens sign-in directly", async ({ page }) => {
 	await page.addInitScript(() => localStorage.setItem("yonder.locale", "zh-CN"));
 	await page.route("**/v1/auth/refresh", (route) =>
 		route.fulfill({ status: 401, json: { error: { code: "unauthorized" } } }),
 	);
 	await page.goto("/");
-	const web = page.locator(".lp-hero").getByRole("link", { name: "体验网页版", exact: true });
+	const web = page.locator(".lp-hero").getByRole("link", { name: "登录网页端", exact: true });
 	await expect(web).toBeVisible();
 	await expect(page).toHaveURL((url) => url.pathname === "/");
-	// The guest's web entry is the legacy `/messages` link, which lands on sign-in for the AI home.
-	await expect(web).toHaveAttribute("href", "/messages");
+	await expect(web).toHaveAttribute("href", "/sign-in");
 	await web.click();
-	await expect(page).toHaveURL((url) => url.pathname === "/sign-in" && url.searchParams.get("next") === "/messages");
+	await expect(page).toHaveURL((url) => url.pathname === "/sign-in" && !url.searchParams.has("next"));
 	await page.reload();
-	await expect(page).toHaveURL((url) => url.pathname === "/sign-in" && url.searchParams.get("next") === "/messages");
+	await expect(page).toHaveURL((url) => url.pathname === "/sign-in" && !url.searchParams.has("next"));
 });

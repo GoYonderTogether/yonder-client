@@ -1,13 +1,14 @@
 import { IconButton } from "@yonder/ui-components";
 import { GesturePanel, SidePageActions, useShellChrome } from "@yonder/ui-shell";
 import { ChevronLeft, ChevronRight, Download, X } from "lucide-react";
-import { type KeyboardEvent, lazy, type ReactNode, Suspense, useEffect } from "react";
+import { type KeyboardEvent, lazy, type ReactNode, Suspense, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { supportsImagePreviewDownload } from "../lib/image-preview-download.ts";
 import { type PreviewFile, previewKind } from "./file-kind.ts";
 import { ImagePreview } from "./image-preview.tsx";
 import { ImagePreviewDownload } from "./image-preview-download.tsx";
 import { MediaPreview } from "./media-preview.tsx";
+import { PhotoViewer } from "./photo-viewer.tsx";
 import { PreviewBoundary } from "./preview-boundary.tsx";
 import { usePreviewTranslation } from "./preview-i18n.ts";
 import { TextPreview } from "./text-preview.tsx";
@@ -106,6 +107,7 @@ export function AttachmentReader({
 	const t = usePreviewTranslation();
 	const { desktop } = useShellChrome();
 	const kind = previewKind(file);
+	const [origin, expand] = useState<HTMLElement>();
 	const ready = file.blob ? { ...file, blob: file.blob } : undefined;
 	const revoked = useAttachmentRevoked(file.id);
 	if (revoked)
@@ -123,6 +125,10 @@ export function AttachmentReader({
 				file={ready}
 				onClose={onClose}
 				onSwipe={imageNavigation?.move}
+				onExpand={display === "pane" ? expand : undefined}
+				onReady={(image) => {
+					if (origin && !origin.isConnected) expand(image);
+				}}
 				canRotate
 			/>
 		);
@@ -180,6 +186,18 @@ export function AttachmentReader({
 				</div>
 			</SidePageActions>
 			{reader}
+			{origin && kind === "image" ? (
+				<PhotoViewer
+					origin={origin}
+					pending={pending}
+					file={ready}
+					alt={file.name}
+					onSwipe={imageNavigation?.move}
+					canPrevious={imageNavigation?.canPrevious}
+					canNext={imageNavigation?.canNext}
+					onClose={() => expand(undefined)}
+				/>
+			) : null}
 		</section>
 	);
 }
@@ -196,12 +214,31 @@ export function AttachmentPreview({
 	imageNavigation?: ImageNavigation | undefined;
 }) {
 	const t = usePreviewTranslation();
-	usePreviewHistory(onClose);
+	const image = previewKind(file) === "image";
+	usePreviewHistory(onClose, !image);
 	const revoked = useAttachmentRevoked(file.id);
 	useEffect(() => {
 		if (revoked) onClose();
 	}, [revoked, onClose]);
 	if (revoked) return null;
+	if (image)
+		return (
+			<PhotoViewer
+				file={file}
+				alt={file.name}
+				origin={file.origin}
+				onClose={onClose}
+				onSwipe={imageNavigation?.move}
+				canPrevious={imageNavigation?.canPrevious}
+				canNext={imageNavigation?.canNext}
+				actions={
+					<>
+						{actions}
+						<DownloadAttachment file={file} />
+					</>
+				}
+			/>
+		);
 	return createPortal(
 		// biome-ignore lint/a11y/noStaticElementInteractions: Delegate the gallery shortcuts from inside the dialog.
 		<div

@@ -14,6 +14,11 @@ export const connectDeviceDownloadZhCN = {
 
 export const landingZhCN = {
 	...connectDeviceDownloadZhCN,
+	otherPlatforms: "其他平台",
+	chooseDownload: "选择下载平台",
+	noInstaller: "请在其他设备上安装，或使用网页版。",
+	androidPackage: "Android 安装包 · APK",
+	testFlight: "通过 TestFlight 安装",
 	allDownloads: "全部下载",
 	backHome: "Yonder 首页",
 	choosePlatform: "不对？手动选",
@@ -57,7 +62,9 @@ export const landingPageZhCN: LandingPageMessages = {
 		download: "下载",
 	},
 	hero: {
-		title: "会主动懂你的个人上下文中枢",
+		title: "记住你走过的每一天",
+		download: "下载 Yonder",
+		signIn: "登录网页端",
 		lead: "不用每次手打背景。经你授权，Yonder 主动梳理你散落在相册、录音、聊天和电脑里的存量与增量信息，让每一次讨论、决策和提醒都贴合你此刻的真实处境。",
 		compareLabel: "同一句话，两种结果的对比演示",
 		promptLabel: "你只问一句",
@@ -211,7 +218,7 @@ export const landingPageZhCN: LandingPageMessages = {
 	},
 	closing: {
 		title: "把你的上下文，收回到自己手里",
-		lead: "macOS、Windows、Android、iPhone 与网页端一个账号同步，当前开放早期测试体验。",
+		lead: "在不同设备上登录同一账号，即可同步。",
 		get: "体验测试版",
 		signIn: "已有账号，登录",
 		platforms: "支持的平台",

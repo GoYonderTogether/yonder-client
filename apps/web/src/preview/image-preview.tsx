@@ -1,6 +1,6 @@
 import { useShellChrome } from "@yonder/ui-shell";
-import { Maximize, Minus, Plus, RotateCw } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Expand, Maximize, Minus, Plus, RotateCw } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ensureDisplayBlob } from "../lib/image-display.ts";
 import { useObjectUrl } from "../lib/use-object-url.ts";
 import type { PreviewFile } from "./file-kind.ts";
@@ -12,8 +12,12 @@ export function ImagePreview({
 	onClose,
 	onSwipe,
 	canRotate = false,
+	onReady,
+	onExpand,
 }: {
-	file: PreviewFile;
+	file: PreviewFile | { name: string; src: string };
+	onReady?: (image: HTMLImageElement) => void;
+	onExpand?: ((image: HTMLImageElement) => void) | undefined;
 	onClose?: (() => void) | undefined;
 	onSwipe?: ((direction: -1 | 1) => void) | undefined;
 	canRotate?: boolean;
@@ -29,7 +33,13 @@ export function ImagePreview({
 	const [offset, setOffset] = useState({ x: 0, y: 0 });
 	const points = useRef(new Map<number, { x: number; y: number }>());
 	const gesture = useRef({ distance: 0, scale: 1, x: 0, y: 0, moved: false, blank: false });
-	const url = useObjectUrl(display);
+	const original = "blob" in file ? file.blob : undefined;
+	const localUrl = useObjectUrl(display);
+	const url = "src" in file ? file.src : localUrl;
+	useLayoutEffect(() => {
+		const img = area.current?.querySelector("img");
+		if (img && imageSize?.url === url) onReady?.(img);
+	}, [imageSize, url, onReady]);
 	const sideways = quarterTurns % 2 === 1;
 	const availableWidth = sideways ? "100cqh" : "100cqw";
 	const availableHeight = sideways ? "100cqw" : "100cqh";
@@ -49,7 +59,8 @@ export function ImagePreview({
 		setQuarterTurns(0);
 		zoom(1);
 		setOffset({ x: 0, y: 0 });
-		void ensureDisplayBlob(file.blob, file.name)
+		if (!original) return;
+		void ensureDisplayBlob(original, file.name)
 			.then((blob) => {
 				if (active) setDisplay(blob);
 			})
@@ -59,7 +70,7 @@ export function ImagePreview({
 		return () => {
 			active = false;
 		};
-	}, [file.blob, file.name, zoom]);
+	}, [original, file.name, zoom]);
 	if (error)
 		return (
 			<p className="attachment-reader-notice" role="status">
@@ -89,6 +100,19 @@ export function ImagePreview({
 						<RotateCw size={18} aria-hidden="true" />
 					</button>
 				) : null}
+				{onExpand && (
+					<button
+						type="button"
+						aria-label={t("fullscreen")}
+						disabled={!imageSize}
+						onClick={() => {
+							const img = area.current?.querySelector("img");
+							if (img) onExpand(img);
+						}}
+					>
+						<Expand size={18} />
+					</button>
+				)}
 				<button type="button" aria-label={t("fit")} onClick={reset}>
 					<Maximize size={18} />
 				</button>
@@ -168,6 +192,7 @@ export function ImagePreview({
 						src={url}
 						alt={file.name}
 						draggable={false}
+						onError={() => setError(true)}
 						onLoad={({ currentTarget: image }) =>
 							setImageSize({ url, width: image.naturalWidth, height: image.naturalHeight })
 						}

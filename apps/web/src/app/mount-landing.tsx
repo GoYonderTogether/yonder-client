@@ -32,7 +32,7 @@ const storage: LandingStorage = {
 	},
 };
 
-function MarketingPage() {
+function MarketingPage({ download }: { download: boolean }) {
 	const [locale, setLocale] = useState(() => {
 		const saved = storage.get("locale");
 		return isLocale(saved) ? saved : resolveLocale(navigator.language);
@@ -40,6 +40,7 @@ function MarketingPage() {
 	const i18n = useMemo(() => createLandingI18n(locale), [locale]);
 	const [appPath, setAppPath] = useState<string | null>(null);
 	useEffect(() => {
+		if (download) return;
 		let active = true;
 		const check = () => {
 			void import("@yonder/ui-data/web-session")
@@ -57,15 +58,19 @@ function MarketingPage() {
 			if (supportsIdle) window.cancelIdleCallback(task);
 			else window.clearTimeout(task);
 		};
-	}, []);
+	}, [download]);
 
+	const [params] = useState(() => new URLSearchParams(location.search));
+	const connectDevice = download && params.has("connect-device");
 	return (
 		<I18nextProvider i18n={i18n}>
 			<LandingView
 				version={BUILD_VERSION}
 				iosUrl={import.meta.env.VITE_IOS_DOWNLOAD_URL ?? ""}
 				appPath={appPath}
-				storage={storage}
+				arrival={download}
+				connectDevice={connectDevice}
+				connectorPlatforms={connectDevice ? params.getAll("platform") : []}
 				setLocale={(next) => {
 					storage.set("locale", next);
 					document.documentElement.lang = next;
@@ -76,10 +81,10 @@ function MarketingPage() {
 	);
 }
 
-export function mountLanding(root: HTMLElement) {
+export function mountLanding(root: HTMLElement, download: boolean) {
 	createRoot(root).render(
 		<StrictMode>
-			<MarketingPage />
+			<MarketingPage download={download} />
 		</StrictMode>,
 	);
 }

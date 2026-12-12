@@ -27,13 +27,11 @@ import { MemberCardRoute, preloadMemberCard } from "./member-card-route.tsx";
 import { TrayMainActions } from "./tray/main-actions.tsx";
 import { warmableImport } from "./warmable-import.ts";
 
-const loadDownload = warmableImport(() => import("../pages/download-page.tsx"));
 const loadInvite = warmableImport(() => import("../pages/invite-page.tsx"));
 const loadLanding = warmableImport(() => import("../pages/landing-page.tsx"));
 const loadLegal = warmableImport(() => import("../pages/legal-page.tsx"));
 const loadPricing = warmableImport(() => import("../pages/pricing-page.tsx"));
 const loadSignIn = warmableImport(() => import("../pages/sign-in-page.tsx"));
-const DownloadPage = lazy(() => loadDownload().then((module) => ({ default: module.DownloadPage })));
 const InvitePage = lazy(() => loadInvite().then((module) => ({ default: module.InvitePage })));
 const LandingPage = lazy(() => loadLanding().then((module) => ({ default: module.LandingPage })));
 const LegalPage = lazy(() => loadLegal().then((module) => ({ default: module.LegalPage })));
@@ -41,7 +39,7 @@ const PricingPage = lazy(() => loadPricing().then((module) => ({ default: module
 const SignInPage = lazy(() => loadSignIn().then((module) => ({ default: module.SignInPage })));
 const publicRoutes = [
 	{ path: "/", load: loadLanding, element: <LandingPage /> },
-	{ path: "/download", load: loadDownload, element: <DownloadPage /> },
+	{ path: "/download", load: loadLanding, element: <LandingPage download /> },
 	{ path: "/sign-in", load: loadSignIn, element: <SignInPage /> },
 	{ path: "/terms", load: loadLegal, element: <LegalPage kind="terms" /> },
 	{ path: "/privacy", load: loadLegal, element: <LegalPage kind="privacy" /> },

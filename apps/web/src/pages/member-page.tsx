@@ -1,10 +1,14 @@
 import { IconButton } from "@yonder/ui-components";
 import { saveInvite, useData, useSessionStore } from "@yonder/ui-data";
 import { ChevronLeft } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
+import { resolveDownload } from "../features/landing/index.ts";
 import { cardInviteCode } from "../lib/card-link.ts";
+import { BUILD_VERSION } from "../lib/config.ts";
+import { openDeviceDownload } from "../lib/connect-device-native.ts";
+import { isTauri } from "../lib/keychain.ts";
 import { isMacDesktopShell } from "../lib/platform.ts";
 import { MemberCardView, PublicMemberCard } from "./member-card.tsx";
 import { SessionPending } from "./splash.tsx";
@@ -18,6 +22,7 @@ import { SessionPending } from "./splash.tsx";
  */
 export function MemberCardPage({ handle }: { handle: string }) {
 	const { t } = useTranslation();
+	const [downloadFailed, setDownloadFailed] = useState(false);
 	const navigate = useNavigate();
 	const location = useLocation();
 	const status = useSessionStore((state) => state.status);
@@ -32,6 +37,13 @@ export function MemberCardPage({ handle }: { handle: string }) {
 	if (booting || status === "unknown") return <SessionPending booting={booting} />;
 	const signedIn = status === "signed-in";
 	const home = () => navigate(signedIn ? "/ai" : "/", { replace: true });
+	function download() {
+		const { recommended } = resolveDownload(BUILD_VERSION, import.meta.env.VITE_IOS_DOWNLOAD_URL);
+		if (!recommended?.url) return navigate("/download");
+		if (!isTauri()) return window.location.assign(recommended.url);
+		setDownloadFailed(false);
+		void openDeviceDownload(recommended.url).catch(() => setDownloadFailed(true));
+	}
 	const back = () => {
 		if (window.history.state?.idx > 0) navigate(-1);
 		else home();
@@ -63,10 +75,15 @@ export function MemberCardPage({ handle }: { handle: string }) {
 						<PublicMemberCard
 							handle={handle}
 							onSignIn={() => navigate(`/sign-in?next=${encodeURIComponent(`${location.pathname}${location.search}`)}`)}
-							onDownload={() => navigate("/download")}
+							onDownload={download}
 							onHome={home}
 						/>
 					)}
+					{downloadFailed && !signedIn ? (
+						<p role="alert" className="text-center text-caption text-[var(--color-danger)]">
+							{t("landing.openDownloadFailed")}
+						</p>
+					) : null}
 				</div>
 			</div>
 		</main>

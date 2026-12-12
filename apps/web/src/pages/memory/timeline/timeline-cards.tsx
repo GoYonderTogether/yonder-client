@@ -12,6 +12,7 @@ import { DaySummary } from "../memory-day-summary.tsx";
 import { EntityText, EntryEntities } from "../memory-entity-link.tsx";
 import { dayName, daysAgo, memoryFormat } from "../memory-format.ts";
 import { isoWeek, summaryRange } from "./timeline-bands.tsx";
+import { ChatDrawer } from "./timeline-drawer.tsx";
 import { KindIcon } from "./timeline-kinds.tsx";
 import { skyOfPart } from "./timeline-model.ts";
 import { NextArrow, type NextTarget } from "./timeline-next.tsx";
@@ -27,7 +28,7 @@ import { WeekSummary } from "./timeline-week.tsx";
 export interface TimelineHost {
 	/** The pictures of a photo step, at most four, and how many there are in all. */
 	photos: (step: TimelineStep) => { nodes: ReactNode[]; total: number };
-	onMessage: (step: TimelineStep) => void;
+	onMessage?: (step: TimelineStep) => void;
 	onJump?: (id: string) => void;
 	onEvent?: ((event: TimelineEvent) => void) | undefined;
 	/** What an opened event shows under its title: the organized account, materials, sources and delete. */
@@ -42,7 +43,6 @@ export interface TimelineHost {
 
 export const HostContext = createContext<TimelineHost>({
 	photos: () => ({ nodes: [], total: 0 }),
-	onMessage: () => {},
 });
 export const TimelineHostProvider = HostContext.Provider;
 
@@ -288,7 +288,7 @@ function Card({ event }: { event: TimelineEvent }) {
 							</div>
 						) : null}
 						<EntryEntities entities={entry?.entities} />
-						{entry?.quote ? <QuoteBlock quote={entry.quote} metadata={metadata?.quote} /> : null}
+						{entry?.quote ? <QuoteBlock quote={entry.quote} entryAt={entry.at} metadata={metadata?.quote} /> : null}
 						{host.detail?.(event)}
 						{steps.length ? (
 							<ol className="tl-steps">
@@ -357,8 +357,9 @@ function Quiet({ events }: { events: TimelineEvent[] }) {
 }
 
 export function Step({ step, anchor = true }: { step: TimelineStep; anchor?: boolean }) {
-	const { i18n } = useTranslation();
+	const { t, i18n } = useTranslation();
 	const host = useContext(HostContext);
+	const [opened, setOpened] = useState(false);
 	const id = anchor && step.entryId ? `memory-entry-${step.entryId}` : undefined;
 	if (step.kind === "photo") {
 		const { nodes } = host.photos(step);
@@ -391,7 +392,12 @@ export function Step({ step, anchor = true }: { step: TimelineStep; anchor?: boo
 				id={id}
 			>
 				<time className="tl-time">{step.at}</time>
-				<button type="button" className="tl-msg" onClick={() => host.onMessage(step)}>
+				<button
+					type="button"
+					className="tl-msg"
+					aria-haspopup="dialog"
+					onClick={() => (host.onMessage ? host.onMessage(step) : setOpened(true))}
+				>
 					{brand ? (
 						<BrandIcon name={brand} size={28} {...(brandTitle ? { title: brandTitle } : {})} className="tl-msg-icon" />
 					) : null}
@@ -408,6 +414,23 @@ export function Step({ step, anchor = true }: { step: TimelineStep; anchor?: boo
 						) : null}
 					</div>
 				</button>
+				{opened ? (
+					<ChatDrawer
+						title={step.source?.label || brandTitle || t("memory.sourceChat")}
+						brand={brand}
+						lines={[
+							{
+								id: "message",
+								who: step.from.name,
+								at: step.at,
+								self: step.fromOwner === true,
+								text: <EntityText text={step.text} />,
+							},
+						]}
+						anchor="message"
+						onClose={() => setOpened(false)}
+					/>
+				) : null}
 			</li>
 		);
 	}

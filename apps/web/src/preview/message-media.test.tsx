@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import type { Attachment } from "@yonder/protocol";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { getAttachmentDownloadItem, MessageAttachments } from "../pages/message-attachments.tsx";
+import { AttachmentReader } from "./attachment-preview.tsx";
 
 const { cached, fetchContent } = vi.hoisted(() => ({
 	cached: new Map<string, Blob>(),
@@ -227,4 +228,33 @@ test("a folded group withholds other thumbnails and still opens all originals in
 	expect(toggle).toHaveAttribute("aria-expanded", "true");
 	fireEvent.click(toggle);
 	expect(openLabels()).toEqual(["Open first.png", "Open report.txt"]);
+});
+
+test("fullscreen keeps the same gallery and Back entry while the pane loads another image", async () => {
+	const move = vi.fn();
+	const pane = (item: Attachment, blob?: Blob) => (
+		<AttachmentReader
+			file={{ ...item, blob }}
+			pending="loading original"
+			imageNavigation={{ galleryId: "pair", canPrevious: item === second, canNext: item === first, move }}
+		/>
+	);
+	const { rerender } = render(pane(first, new Blob(["a"])));
+	fireEvent.load(await screen.findByRole("img", { name: first.name }));
+	fireEvent.click(screen.getByRole("button", { name: "View fullscreen" }));
+	const dialog = await screen.findByRole("dialog", { name: "Preview first.png" });
+	const token = history.state.attachmentPreview;
+	fireEvent.keyDown(dialog, { key: "ArrowRight" });
+	expect(move).toHaveBeenCalledExactlyOnceWith(1);
+	rerender(pane(second));
+	expect(within(dialog).getByText("loading original")).toBeInTheDocument();
+	rerender(pane(second, new Blob(["b"])));
+	const img = await within(dialog).findByRole("img", { name: second.name });
+	expect(history.state.attachmentPreview).toBe(token);
+	fireEvent.pointerDown(img, { pointerId: 1, pointerType: "touch", isPrimary: true, clientX: 100, clientY: 100 });
+	fireEvent.pointerUp(img, { pointerId: 1, pointerType: "touch", isPrimary: true, clientX: 200, clientY: 100 });
+	expect(move).toHaveBeenLastCalledWith(-1);
+	fireEvent.keyDown(dialog, { key: "Escape" });
+	await waitFor(() => expect(dialog).not.toBeInTheDocument());
+	expect(screen.getByRole("img", { name: second.name })).toBeInTheDocument();
 });

@@ -1,4 +1,4 @@
-import { ArrowUp, Camera, ChevronRight, MoonStar, Sun, X } from "lucide-react";
+import { ArrowUp, Camera, ChevronRight, MoonStar, Sun } from "lucide-react";
 import { createContext, Fragment, useContext, useState } from "react";
 import { Band, isoWeek, summaryRange } from "../pages/memory/timeline/timeline-bands.tsx";
 import { ChatDrawer, type DrawerLine } from "../pages/memory/timeline/timeline-drawer.tsx";
@@ -9,6 +9,7 @@ import { type Sky, SkyIcon, SkyMark } from "../pages/memory/timeline/timeline-sk
 import { SpanCard } from "../pages/memory/timeline/timeline-span.tsx";
 import type { TimelineDay, TimelineEvent, TimelineStep } from "../pages/memory/timeline/timeline-types.ts";
 import { WeekSummary } from "../pages/memory/timeline/timeline-week.tsx";
+import { PhotoViewer } from "../preview/photo-viewer.tsx";
 import wechatIcon from "./icons/wechat.png";
 import { previewDays } from "./timeline-preview-days.ts";
 import "../pages/memory/timeline/timeline-cards.css";
@@ -30,7 +31,9 @@ const skyOf = (marker = ""): Sky => {
 };
 
 /** What a reference can open. The drawer's surrounding lines are sample context for this preview only: the real ones come from the chat archive, found by message id. */
-type Open = { drawer: { title: string; anchor: string; lines: DrawerLine[] } } | { photo: string; from: string };
+type Open =
+	| { drawer: { title: string; anchor: string; lines: DrawerLine[] } }
+	| { photo: string; from: string; origin: HTMLElement };
 const OpenContext = createContext<(target: Open) => void>(() => {});
 
 const sampleLines = (step: TimelineStep): DrawerLine[] => {
@@ -105,16 +108,12 @@ export default function TimelinePreviewPage() {
 					/>
 				) : null}
 				{open && "photo" in open ? (
-					<div className="tl-lightbox" role="dialog" aria-label="图片预览">
-						<img src={photoUrl(open.photo)} alt="" />
-						<div className="tl-lightbox-bar">
-							<span>来自 {open.from}</span>
-							<button type="button" onClick={() => setOpen(null)}>
-								<X size={14} aria-hidden />
-								关闭
-							</button>
-						</div>
-					</div>
+					<PhotoViewer
+						src={photoUrl(open.photo)}
+						alt={`来自 ${open.from}`}
+						origin={open.origin}
+						onClose={() => setOpen(null)}
+					/>
 				) : null}
 			</main>
 		</OpenContext.Provider>
@@ -257,7 +256,7 @@ function Step({ step }: { step: TimelineStep }) {
 							type="button"
 							className="tl-photo"
 							aria-label="查看大图"
-							onClick={() => openTarget({ photo, from: `相册 · ${step.at}` })}
+							onClick={({ currentTarget }) => openTarget({ photo, origin: currentTarget, from: `相册 · ${step.at}` })}
 						>
 							<img src={photoUrl(photo)} alt="" loading="lazy" />
 						</button>

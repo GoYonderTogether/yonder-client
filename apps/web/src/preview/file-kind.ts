@@ -5,6 +5,8 @@ export interface PreviewFile {
 	mimeType: string;
 	blob: Blob;
 	id?: string;
+	/** Live thumbnail for the full-screen transition, never persisted. */
+	origin?: HTMLElement;
 }
 export type PreviewKind = "image" | "pdf" | "docx" | "doc" | "markdown" | "text" | "audio" | "video" | "unsupported";
 
