@@ -1,4 +1,4 @@
-import type { ItemSummary } from "@yonder/protocol";
+import type { Goal, ItemSummary } from "@yonder/protocol";
 import {
 	Button,
 	EmptyState,
@@ -10,12 +10,14 @@ import {
 	type RowAction,
 	TaskGlyph,
 } from "@yonder/ui-components";
-import { ApiError, useArchivedItems, useItemListAction, useItems, useUnreadItems } from "@yonder/ui-data";
+import { ApiError, useArchivedItems, useGoals, useItemListAction, useItems, useUnreadItems } from "@yonder/ui-data";
+import { useSidePanel } from "@yonder/ui-shell";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
-import { Archive, ChevronDown, Pencil, Trash2 } from "lucide-react";
+import { Archive, ChevronDown, Pencil, Target, Trash2 } from "lucide-react";
 import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PendingRecordingsContext } from "../app/pending-recordings.ts";
+import { GoalPanel } from "./goal-panel.tsx";
 import { ItemActionDialog } from "./item-action-dialog.tsx";
 import { groupItems, itemGroupKey } from "./items-format.ts";
 import { ItemRow } from "./items-row.tsx";
@@ -36,6 +38,18 @@ export function ItemsList({
 	const [dialog, setDialog] = useState<(ItemTarget & { action: "rename" | "delete" }) | null>(null);
 	const edit = useItemListAction();
 	const query = useItems();
+	const side = useSidePanel();
+	const goals = (useGoals().data?.items ?? []).filter(
+		(goal) => !goal.system && (goal.state === "active" || goal.state === "paused"),
+	);
+	const openGoal = (goal: Goal) =>
+		side.open({
+			key: `goal:${goal.id}`,
+			title: goal.title,
+			fillWorkspace: true,
+			icon: <Target size={ICON_SIZE.sm} aria-hidden="true" />,
+			content: <GoalPanel goalId={goal.id} />,
+		});
 	const { data: unreadItems } = useUnreadItems();
 	const [showEarlier, setShowEarlier] = useState(false);
 	const [showArchived, setShowArchived] = useState(false);
@@ -139,6 +153,19 @@ export function ItemsList({
 
 	return (
 		<div className="flex flex-col gap-[var(--spacing-4)] py-[var(--spacing-3)]">
+			{goals.length ? (
+				<ListGroup title={t("tasks.watchGoals")}>
+					{goals.map((goal) => (
+						<ListRow
+							key={goal.id}
+							title={goal.title}
+							subtitle={goal.state === "paused" ? t("tasks.paused") : undefined}
+							leading={<Target size={ICON_SIZE.sm} aria-hidden="true" />}
+							onClick={() => openGoal(goal)}
+						/>
+					))}
+				</ListGroup>
+			) : null}
 			{localItems}
 			{pendingRecordings.length ? (
 				<ListGroup>
@@ -154,7 +181,12 @@ export function ItemsList({
 			) : null}
 			{error && !dialog ? <InlineError className="px-[var(--spacing-4)]">{error}</InlineError> : null}
 			{status ? <ListGroup>{status}</ListGroup> : null}
-			{!query.isLoading && !query.isError && items.length === 0 && !localItems && !pendingRecordings.length ? (
+			{!query.isLoading &&
+			!query.isError &&
+			items.length === 0 &&
+			!goals.length &&
+			!localItems &&
+			!pendingRecordings.length ? (
 				<EmptyState
 					icon={<TaskGlyph size={ICON_SIZE.lg} />}
 					title={t("tasks.emptyTitle")}

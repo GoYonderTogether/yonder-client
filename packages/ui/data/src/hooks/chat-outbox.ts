@@ -347,9 +347,11 @@ class ChatOutbox {
 				).catch(() => undefined);
 				if (recovered) return;
 			}
+			// Voice fallback stays on its bubble for an explicit retry using the same upload and message nonces.
 			if (
-				error instanceof NetworkError ||
-				(error instanceof ApiError && (error.status >= 500 || error.code === "compact_busy"))
+				entry.request.type !== "voice" &&
+				(error instanceof NetworkError ||
+					(error instanceof ApiError && (error.status >= 500 || error.code === "compact_busy")))
 			) {
 				this.retryLater();
 				return;

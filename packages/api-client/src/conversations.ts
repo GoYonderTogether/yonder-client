@@ -41,8 +41,14 @@ export function conversationEndpoints(client: ApiClient) {
 			return new WebSocket(url);
 		},
 
-		botStatus(botId: string, conversationId: string | undefined, since: string): Promise<BotStatusHistory> {
-			const search = new URLSearchParams({ since });
+		botStatus(
+			botId: string,
+			conversationId: string | undefined,
+			since: string,
+			before?: string,
+		): Promise<BotStatusHistory & { nextBefore?: string | null }> {
+			const search = new URLSearchParams({ since, view: "activity" });
+			if (before) search.set("before", before);
 			if (conversationId) search.set("conversationId", conversationId);
 			return client.request(`/v1/bots/${encodeURIComponent(botId)}/status?${search}`);
 		},

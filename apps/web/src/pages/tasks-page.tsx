@@ -12,8 +12,8 @@ import { TaskActions } from "./task-actions.tsx";
 import { WatchesTab } from "./watches-tab.tsx";
 
 /**
- * 「任务 | 持续关注」 (tasks-redesign SPEC §3.2): the task tab is every finished or running piece of work,
- * the watch tab is what keeps running in the background — connectors, recurring plans and goals.
+ * 「任务 | 持续关注」 (tasks-redesign SPEC §3.2): the task tab lists ongoing goals and work,
+ * the watch tab shows connected apps and scheduled tasks.
  * Desktop users can also create a local item with ChatGPT.
  */
 export function TasksList({
@@ -30,7 +30,7 @@ export function TasksList({
 	onOpenItem: (id: string) => void;
 	/** 「+」 on 「事项」: the main Bot draft starts an item. */
 	onAddItem: () => void;
-	/** 「+」 on 「目标」: the main Bot draft starts a goal. */
+	/** 「+」 on 「持续关注」 drafts a scheduled task with the main Bot. */
 	onAddGoal: () => void;
 }) {
 	const { t } = useTranslation();

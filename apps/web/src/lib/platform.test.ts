@@ -17,6 +17,26 @@ test("desktop identity survives narrow widths while mobile hosts keep mobile con
 	expect(isDesktopExperience()).toBe(false);
 });
 
+test("only mobile app shells lock the viewport without changing browser zoom", async () => {
+	const { initializeNativeMobile } = await import("./platform.ts");
+	const meta = document.createElement("meta");
+	meta.name = "viewport";
+	meta.content = "width=device-width, initial-scale=1, viewport-fit=cover";
+	document.head.append(meta);
+	try {
+		vi.stubGlobal("navigator", { userAgent: "iPhone", maxTouchPoints: 5 });
+		initializeNativeMobile();
+		expect(meta.content).not.toContain("user-scalable=no");
+		vi.stubGlobal("__TAURI_INTERNALS__", {});
+		initializeNativeMobile();
+		expect(meta.content).toContain("maximum-scale=1");
+		expect(meta.content).toContain("viewport-fit=cover");
+	} finally {
+		meta.remove();
+		delete document.documentElement.dataset.nativeMobile;
+	}
+});
+
 test("native edge geometry requires a mobile Tauri host, including desktop-UA iPads", async () => {
 	const { initializeNativeMobile } = await import("./platform.ts");
 	const root = document.documentElement;

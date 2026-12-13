@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { keys } from "../query/keys.ts";
 import { useApi, useData } from "../query/provider.tsx";
@@ -45,5 +45,21 @@ export function useBotStatus(botId: string, conversationId: string | undefined, 
 			unsubscribe();
 		};
 	}, [enabled, realtime, refetch]);
-	return query;
+	// Refresh the live window independently. Revisiting a long feed must not poll its entire history.
+	const cursor = query.data?.nextBefore;
+	const history = useInfiniteQuery({
+		queryKey: [...keys.botStatus.view(botId, conversationId ?? null, since), "history", cursor],
+		enabled: false,
+		initialPageParam: cursor,
+		queryFn: ({ pageParam }) => api.botStatus(botId, conversationId, since, pageParam ?? undefined),
+		getNextPageParam: (page, _pages, before) =>
+			page.nextBefore && before && page.nextBefore < before ? page.nextBefore : undefined,
+	});
+	return {
+		...query,
+		older: history.data?.pages ?? [],
+		loadOlder: enabled && cursor && (!history.data || history.hasNextPage) ? history.fetchNextPage : undefined,
+		loadingOlder: history.isFetching,
+		olderError: history.isError,
+	};
 }

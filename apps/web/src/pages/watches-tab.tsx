@@ -1,19 +1,15 @@
-import type { ConnectorWatchItem, Goal, Schedule } from "@yonder/protocol";
+import type { ConnectorWatchItem, Schedule } from "@yonder/protocol";
 import { Button, EmptyState, ListGroup, ListRow } from "@yonder/ui-components";
-import { ApiError, useWatches } from "@yonder/ui-data";
+import { ApiError, useSchedules, useWatches } from "@yonder/ui-data";
 import { useSidePanel } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import type { TFunction } from "i18next";
-import { CalendarClock, NotebookPen, Target } from "lucide-react";
+import { CalendarClock, NotebookPen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { connectorPresentation } from "../features/me/connectors/connector-card.tsx";
-import { GoalPanel } from "./goal-panel.tsx";
 import { useMinute } from "./memory/memory-format.ts";
 import { relativeTime } from "./memory/memory-who.ts";
 import { SchedulePanel } from "./schedule-panel.tsx";
-
-/** A goal still in play; a finished one is folded away by the goals page itself. */
-const LIVE = new Set<Goal["state"]>(["active", "paused"]);
 
 type OpenItem = (id: string) => void;
 
@@ -21,28 +17,25 @@ export function WatchesTab({ onOpenItem }: { onOpenItem: OpenItem }) {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.language;
 	const watches = useWatches();
+	const schedules = useSchedules();
 	const side = useSidePanel();
 	const now = useMinute();
-	if (watches.isLoading && !watches.data)
+	if (
+		(watches.isLoading && !watches.data) ||
+		(schedules.isLoading && !schedules.data && !watches.data?.schedules?.length)
+	)
 		return (
 			<ListGroup>
 				<li className="p-[var(--spacing-4)] text-caption text-[var(--color-text-secondary)]">{t("app.loading")}</li>
 			</ListGroup>
 		);
-	const failed = watches.isError && !watches.data;
+	const failed = (watches.isError && !watches.data) || (schedules.isError && !schedules.data);
 	const connectors = new Map(
 		watches.data?.connectors?.map((row) => [JSON.stringify([row.connectorId, row.deviceId ?? row.deviceName]), row]),
 	);
-	const plans = (watches.data?.schedules ?? []).filter((plan) => !plan.archived);
-	const goals = (watches.data?.goals ?? []).filter((goal) => LIVE.has(goal.state));
-	const openGoal = (goal: Goal) =>
-		side.open({
-			key: `goal:${goal.id}`,
-			title: goal.title,
-			fillWorkspace: true,
-			icon: <Target size={ICON_SIZE.sm} aria-hidden="true" />,
-			content: <GoalPanel goalId={goal.id} />,
-		});
+	const plans = (schedules.data?.items ?? watches.data?.schedules ?? [])
+		.filter((plan) => !plan.archived && plan.status !== "ended")
+		.sort((left, right) => (left.nextRunAt ?? "~").localeCompare(right.nextRunAt ?? "~"));
 	const openPlan = (plan: Schedule) =>
 		side.open({
 			key: `schedule:${plan.id}`,
@@ -59,7 +52,14 @@ export function WatchesTab({ onOpenItem }: { onOpenItem: OpenItem }) {
 					className="flex items-center gap-[var(--spacing-2)] px-[var(--spacing-2)] text-caption text-[var(--color-danger)]"
 				>
 					{watches.error instanceof ApiError ? t(watches.error.messageKey) : t("app.loadFailed")}
-					<Button variant="link" size="sm" onClick={() => void watches.refetch()}>
+					<Button
+						variant="link"
+						size="sm"
+						onClick={() => {
+							void watches.refetch();
+							void schedules.refetch();
+						}}
+					>
 						{t("app.retry")}
 					</Button>
 				</p>
@@ -84,20 +84,7 @@ export function WatchesTab({ onOpenItem }: { onOpenItem: OpenItem }) {
 					))}
 				</ListGroup>
 			) : null}
-			{goals.length ? (
-				<ListGroup title={t("tasks.watchGoals")}>
-					{goals.map((goal) => (
-						<ListRow
-							key={goal.id}
-							title={goal.title}
-							subtitle={goal.state === "paused" ? t("tasks.paused") : undefined}
-							leading={<Target size={ICON_SIZE.sm} aria-hidden="true" />}
-							onClick={() => openGoal(goal)}
-						/>
-					))}
-				</ListGroup>
-			) : null}
-			{!connectors.size && !plans.length && !goals.length && !failed ? (
+			{!connectors.size && !plans.length && !failed ? (
 				<ListGroup>
 					<EmptyState as="li" icon={<NotebookPen />} title={t("tasks.watchEmpty")} />
 				</ListGroup>

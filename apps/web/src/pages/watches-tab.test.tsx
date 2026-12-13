@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({ connectors: [] as ConnectorWatchItem[] | undef
 
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
+	useSchedules: () => ({}),
 	useWatches: () => ({
 		data: { connectors: state.connectors, schedules: [], goals: [] },
 		isLoading: false,

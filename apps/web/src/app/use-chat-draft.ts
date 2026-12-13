@@ -11,6 +11,7 @@ import {
 } from "@yonder/ui-data";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { pcm16WavDurationMs } from "../lib/browser-meeting-wav.ts";
+import type { Spoken } from "../lib/chat-voice.ts";
 import { isImageFile, type PreparedImage, prepareImage } from "../lib/prepare-image.ts";
 import { replayVoice, savedVoicePcm } from "../lib/replay-voice.ts";
 import {
@@ -52,6 +53,7 @@ function withPresetFor(key: string, draft: Draft): Draft {
 }
 
 interface Draft {
+	unsentVoice?: { spoken: Spoken; quote: DraftQuote | undefined; recordingId: string | null } | undefined;
 	text: string;
 	files: DraftFile[];
 	clientNonce?: string | undefined;
@@ -349,6 +351,7 @@ export function useChatDraft(
 				for (const attachment of attachments)
 					void removeChatCache(attachmentCacheKey(owner, attachment.id)).catch(() => {});
 			const clearSent = (value = empty()): Draft => ({
+				unsentVoice: value.unsentVoice,
 				text: value.revision === draft.revision ? "" : value.text,
 				quote:
 					value.quote?.replyTo.id === draft.quote?.replyTo.id && value.quote?.excerpt === draft.quote?.excerpt
@@ -404,6 +407,7 @@ export function useChatDraft(
 		preserveBeforeReload,
 		error,
 		sending,
+		setUnsentVoice: (unsentVoice?: Draft["unsentVoice"]) => change((draft) => ({ ...draft, unsentVoice })),
 		setQuote: (quote?: DraftQuote, sentQuoteId?: string) =>
 			void change((draft) =>
 				sentQuoteId && draft.quote?.replyTo.id !== sentQuoteId

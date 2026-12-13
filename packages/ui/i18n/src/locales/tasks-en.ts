@@ -2,7 +2,7 @@ export const tasksMessagesEn = {
 	tabItems: "Tasks",
 	tabWatches: "Watching",
 	watchConnectors: "Connectors",
-	watchSchedules: "Recurring",
+	watchSchedules: "Scheduled tasks",
 	watchGoals: "Ongoing",
 	watchUnchecked: "No checks recorded",
 	watchFailed: "Last check failed",
@@ -105,7 +105,7 @@ export const tasksMessagesEn = {
 	goalsEmptyBody: "Just tell your Bot, for example “remind me to drink water at 8 every day”.",
 	itemsEmptyBody: "Tell your Bot something to do, for example “look up the expense rules for me”.",
 	presetItem: "Help me with: ",
-	presetGoal: "Help me pursue this goal: ",
+	presetGoal: "Schedule this task for me: ",
 	presetGoalEdit: "Change the goal 「{{title}}」 to: ",
 	presetScheduleEdit: "Change the scheduled task 「{{title}}」 to: ",
 	goalState: {

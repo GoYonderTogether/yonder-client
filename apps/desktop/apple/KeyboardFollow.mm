@@ -16,6 +16,8 @@
 - (instancetype)initWithWebView:(WKWebView *)webView {
     if ((self = [super init])) {
         _webView = webView;
+        // Only lock the document. Media viewers still handle their own two-finger gestures.
+        webView.scrollView.pinchGestureRecognizer.enabled = NO;
         [NSNotificationCenter.defaultCenter addObserver:self
                                                selector:@selector(keyboardWillChange:)
                                                    name:UIKeyboardWillChangeFrameNotification

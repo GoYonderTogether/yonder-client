@@ -89,6 +89,10 @@ export function initializeNativeMobile() {
 
 	if (!isTauri() || isDesktopExperience()) return;
 	root.dataset.nativeMobile = "true";
+	// Native shells own the viewport. In a browser the user keeps the browser's zoom controls.
+	const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+	if (viewport)
+		viewport.content = "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover";
 	const bridge = (window as unknown as { YonderInsets?: { getInsets(): string } }).YonderInsets;
 	if (!bridge) return;
 	try {

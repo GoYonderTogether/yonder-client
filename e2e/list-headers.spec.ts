@@ -218,6 +218,6 @@ test.describe("phone header", () => {
 		// The phone previews the sentence in the main Bot's tall sheet; nothing is sent.
 		const drawer = page.getByRole("dialog", { name: "Bot", exact: true });
 		await expect(drawer).toBeVisible();
-		await expect(drawer.getByRole("textbox", { name: "和 Bot 说…" })).toHaveValue("帮我推进这个目标：");
+		await expect(drawer.getByRole("textbox", { name: "和 Bot 说…" })).toHaveValue("帮我安排一个定时任务：");
 	});
 });

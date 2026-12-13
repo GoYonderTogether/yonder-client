@@ -9,6 +9,7 @@ import { Button, RecordingGlyph, Spinner } from "@yonder/ui-components";
 import type { CachedMessage } from "@yonder/ui-data";
 import { resolveLocale } from "@yonder/ui-i18n";
 import { useTranslation } from "react-i18next";
+import { VoiceRetry } from "../app/voice-retry.tsx";
 import { AgentCardMessage } from "./agent-card-message.tsx";
 import { ChannelBadge } from "./channel-source.tsx";
 import { ConnectorIntakeMessageCard } from "./connector-intake-card.tsx";
@@ -33,6 +34,8 @@ export interface MessageEntryProps {
 	sourceOnAvatar?: boolean;
 	showGroupBotStatus?: boolean;
 	disconnected: boolean;
+	onRetry?: (id: string) => void;
+	retrying?: boolean;
 	onResend: (message: CachedMessage) => void;
 	onOpenMeeting?: (id: string) => void;
 	onChooseOption?: ((body: string, cardId: string) => void) | undefined;
@@ -61,6 +64,8 @@ export function MessageEntry({
 	sourceOnAvatar,
 	disconnected,
 	onResend,
+	onRetry,
+	retrying,
 	onOpenMeeting,
 	onChooseOption,
 	optionReply,
@@ -145,14 +150,23 @@ export function MessageEntry({
 						!disconnected && !optionReply && onChooseOption ? (body) => onChooseOption(body, message.id) : undefined
 					}
 				/>
-			) : voice && attachment ? (
-				<VoiceMessage
-					key={attachment.id}
-					attachment={attachment}
-					additional={attachments.slice(1)}
-					durationMs={voice.durationMs}
-					self={self}
-				/>
+			) : voice && attachment && !(voice.transcription === "completed" && message.body?.trim()) ? (
+				<div className="flex items-center gap-[var(--spacing-2)]">
+					{self && message.sendFailed ? (
+						<VoiceRetry retry={() => onResend(message)} />
+					) : self && voice.transcription === "failed" && onRetry && message.run?.canRetry !== false ? (
+						<Button variant="link" size="sm" loading={!!retrying} onClick={() => onRetry(message.id)}>
+							{t("chat.retryVoiceTranscription")}
+						</Button>
+					) : null}
+					<VoiceMessage
+						key={attachment.id}
+						attachment={attachment}
+						additional={attachments.slice(1)}
+						durationMs={voice.durationMs}
+						self={self}
+					/>
+				</div>
 			) : message.body?.trim() || (message.streaming && message.senderKind !== "bot") ? (
 				<MessageBubble as="div" self={self}>
 					{!sourceOnAvatar && self && message.senderKind === "person" && message.channelSource && (
@@ -192,11 +206,6 @@ export function MessageEntry({
 					<RecordingGlyph size={14} aria-hidden="true" />
 					{t("meetingRecorder.quoted")}
 				</button>
-			) : null}
-			{voice?.transcription === "pending" ? (
-				<span role="status" className="text-caption text-[var(--color-text-secondary)]">
-					{t("chat.transcribing")}
-				</span>
 			) : null}
 			{voice ? null : <MessageAttachments attachments={ordinaryAttachments} self={self} />}
 			{runStatus === "queued" || runStatus === "running" ? (
@@ -239,7 +248,7 @@ export function MessageEntry({
 					{...(onOpenMeeting ? { onOpen: onOpenMeeting } : {})}
 				/>
 			) : null}
-			{message.sendFailed ? (
+			{message.sendFailed && !voice ? (
 				<SystemNotice
 					as="div"
 					tone="quiet"

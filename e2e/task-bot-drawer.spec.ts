@@ -2,7 +2,7 @@ import { devices, expect, type Page, test } from "@playwright/test";
 import { bodies, bot, conversation, isolateChat, message } from "./chat-fixture.ts";
 
 const itemPreset = "帮我做一件事：";
-const goalPreset = "帮我推进这个目标：";
+const schedulePreset = "帮我安排一个定时任务：";
 const composerName = /^(?:对|和) 界面验收/;
 const { defaultBrowserType: _browser, ...phone } = devices["iPhone 13"];
 test.use({ launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } });
@@ -92,7 +92,7 @@ test.describe("phone", () => {
 		const botTab = () => page.getByRole("navigation", { name: "主导航" }).getByRole("button").first();
 		await openPreset(page);
 		await expect(page).toHaveURL(/\/tasks\/scheduled$/);
-		await expect(input).toHaveValue(goalPreset);
+		await expect(input).toHaveValue(schedulePreset);
 		await expect(drawer.getByText(bodies.question, { exact: true })).toBeVisible();
 		const identity = drawer.locator("[data-chat-agent-title]");
 		await expect(identity.locator("[data-avatar-fallback]")).toBeVisible();
@@ -176,10 +176,10 @@ test.describe("phone", () => {
 		await page.getByRole("radio", { name: "持续关注", exact: true }).click();
 		await expect(page).toHaveURL(/\/tasks\/scheduled$/);
 		await openPreset(page);
-		await expect(drawer.getByRole("textbox", { name: composerName })).toHaveValue(goalPreset);
+		await expect(drawer.getByRole("textbox", { name: composerName })).toHaveValue(schedulePreset);
 		await drawer.getByRole("button", { name: `展开 ${bot.displayName} 对话` }).press("Enter");
 		await expect(page).toHaveURL(/\/ai$/);
-		await expect(page.getByRole("textbox", { name: composerName })).toHaveValue(goalPreset);
+		await expect(page.getByRole("textbox", { name: composerName })).toHaveValue(schedulePreset);
 		expect(api.sent).toEqual([]);
 	});
 
@@ -202,12 +202,12 @@ test.describe("desktop", () => {
 	test.use({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
 
 	for (const [segment, phrase] of [
-		["目标", goalPreset],
+		["持续关注", schedulePreset],
 		["事项", itemPreset],
 	] as const) {
 		test(`「+」 on 「${segment}」 fills the main Bot composer in the desktop layout`, async ({ page }, info) => {
 			const api = await isolateChat(page);
-			await page.goto(segment === "目标" ? "/tasks/scheduled" : "/tasks");
+			await page.goto(segment === "持续关注" ? "/tasks/scheduled" : "/tasks");
 			await openPreset(page);
 			// A wide desktop fills the chat composer that is already beside the list: the page stays.
 			await expect(page).toHaveURL(/\/tasks(?:\/scheduled)?$/);

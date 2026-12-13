@@ -10,11 +10,14 @@ import {
 	useSendMessage,
 } from "@yonder/ui-data";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { voiceDuration, voiceFiles } from "../lib/chat-voice.ts";
 import { isLocalTaskId } from "../lib/local-task-route.ts";
 import { macNotificationSendCallback } from "../lib/notification-permission.ts";
 import { isDesktopExperience } from "../lib/platform.ts";
 import { conversationTitle } from "../pages/conversation-presentation.tsx";
+import type { ComposerProps } from "./composer-props.ts";
 import { quoteInput } from "./composer-quote.tsx";
+import { draftFile, outgoingFile } from "./draft-file.ts";
 import { useChatDraft } from "./use-chat-draft.ts";
 import { useDirectAttachmentSend } from "./use-direct-attachment-send.ts";
 import type { useFrameMeeting } from "./use-frame-meeting.ts";
@@ -101,9 +104,6 @@ export function useFrameChat({
 	const compact = useCompactConversation(target?.id);
 	const hasBot = creating || (target?.members.some((member) => member.kind === "bot") ?? false);
 
-	const knownVoiceNonce = (nonce: string) =>
-		history.data?.pages.some((page) => page.items.some((message) => message.clientNonce === nonce)) ?? false;
-
 	async function submit() {
 		if (!creating && !target) return;
 		let createdId: string | undefined;
@@ -121,17 +121,69 @@ export function useFrameChat({
 		if (sent && createdId) onCreated(createdId);
 	}
 
-	// Dictation is a separate text message. Do not send or clear an existing typed draft or its files.
-	async function submitVoice(text: string, nonce: string) {
+	// A hold never consumes a typed draft or its files. Only a missing final transcript needs audio.
+	const voiceFlight = useRef<AbortController | null>(null);
+	const [voiceBusy, setVoiceBusy] = useState(false);
+	useEffect(() => {
+		if (!personId || !scope) return;
+		return () => voiceFlight.current?.abort();
+	}, [personId, scope]);
+	const submitVoice: NonNullable<ComposerProps["onSendVoice"]> = async (spoken, signal) => {
+		if (voiceFlight.current || signal.aborted || (draft.unsentVoice && draft.unsentVoice.spoken.nonce !== spoken.nonce))
+			return;
+		const pending = draft.unsentVoice ?? { spoken, quote: draft.quote, recordingId };
+		const controller = new AbortController();
+		voiceFlight.current = controller;
+		setVoiceBusy(true);
+		const abort = () => controller.abort();
+		signal.addEventListener("abort", abort, { once: true });
+		try {
+			// A new task has no outbox until its first message creates the conversation.
+			if (creating && !draft.unsentVoice) await draft.setUnsentVoice(pending);
+			const createdId = await deliverVoice(pending, controller.signal);
+			if (creating || draft.unsentVoice) await draft.setUnsentVoice();
+			if (createdId && !controller.signal.aborted) onCreated(createdId);
+		} catch {
+			if (!controller.signal.aborted) await draft.setUnsentVoice(pending);
+		} finally {
+			signal.removeEventListener("abort", abort);
+			voiceFlight.current = null;
+			setVoiceBusy(false);
+		}
+	};
+	async function deliverVoice(
+		{ spoken, quote: referenced, recordingId }: NonNullable<typeof draft.unsentVoice>,
+		signal: AbortSignal,
+	) {
 		if (!creating && !target) throw new Error("voice_conversation_missing");
-		const input: SendMessageRequest = { type: "text", body: text, clientNonce: nonce };
+		const files =
+			"parts" in spoken
+				? voiceFiles(spoken).map((file, index) => ({
+						...draftFile(file),
+						id: `${spoken.nonce}:${index}`,
+					}))
+				: [];
+		const input: SendMessageRequest =
+			"text" in spoken
+				? { type: "text", body: spoken.text, clientNonce: spoken.nonce }
+				: {
+						type: "voice",
+						body: "",
+						clientNonce: spoken.nonce,
+						voice: { durationMs: voiceDuration(spoken), ...(hasBot ? { transcribe: true } : {}) },
+					};
+		signal.throwIfAborted();
 		if (creating) {
-			const result = await create.mutateAsync(input);
-			onCreated(result.item.id);
+			const ids: string[] = [];
+			for (const file of files) ids.push((await draft.uploadDirectFile(file, signal)).attachment.id);
+			signal.throwIfAborted();
+			const result = await create.mutateAsync(ids.length ? { ...input, attachmentIds: ids } : input);
+			return result.item.id;
 		} else {
-			await send.enqueue({ ...input, recordingId, ...quoteInput(draft.quote, text) }, onDelivered);
+			const quote = input.voice ? quoteInput(referenced) : quoteInput(referenced, input.body);
+			await send.enqueue({ ...input, recordingId, ...quote, files: files.map(outgoingFile) }, onDelivered);
 			clearOmission();
-			if (draft.quote) draft.setQuote(undefined, draft.quote.replyTo.id);
+			if (referenced) draft.setQuote(undefined, referenced.replyTo.id);
 		}
 	}
 
@@ -157,7 +209,10 @@ export function useFrameChat({
 		itemSession,
 		submit,
 		submitVoice,
-		knownVoiceNonce,
+		voiceBusy,
+		retryVoice: () => {
+			if (draft.unsentVoice) void submitVoice(draft.unsentVoice.spoken, new AbortController().signal);
+		},
 		compact,
 		directAttachments,
 		visitRelay:

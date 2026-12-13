@@ -157,8 +157,8 @@ test("a slow microphone shows the pressed effect immediately and late capture ca
 	await expect(body).toHaveAttribute("data-pending-microphone", "3");
 	await page.evaluate(() => window.dispatchEvent(new Event("test:microphone-ready")));
 	await expect(overlay).toHaveAttribute("data-ready", "true");
-	// Wait for the 150 ms minimum before releasing.
-	await expect.poll(capturedBytes).toBeGreaterThan(16_000 * 2 * 0.15);
+	// Wait for the 200 ms minimum before releasing.
+	await expect.poll(capturedBytes).toBeGreaterThan(16_000 * 2 * 0.2);
 	expect(wire.sent).toEqual([]);
 	await press.release();
 	await expect
@@ -222,7 +222,7 @@ test("empty mobile composer holds one line; a held recording sends only final te
 	await expect(overlay.getByText(words)).toHaveCount(0);
 	await expect(overlay.locator(".composer-recording-wave i")).toHaveCount(55);
 	await expect(overlay.locator("button")).toHaveCount(0);
-	const box = await overlay.boundingBox();
+	const box = await label.boundingBox();
 	expect(box?.y).toBeGreaterThan((page.viewportSize()?.height ?? 664) * 0.5);
 	await recording.move(80, 0);
 	await expect(label).toHaveText("松手发送，上移取消");
@@ -324,9 +324,12 @@ test("holding for a minute keeps listening and never auto-sends", async ({ page 
 	expect(wire.uploaded).toHaveLength(0);
 });
 
-test("reconnecting recognition keeps an existing draft separate", async ({ page }) => {
+const fallbackAudio = { id: "audio-01", kind: "audio" as const, name: "voice.wav", mimeType: "audio/wav", size: 12000 };
+
+test("a disconnect sends WAV instead of a partial transcript, leaving the draft untouched", async ({ page }) => {
 	const wire = await speechWire(page);
 	const bytes = await mockRecognition(page, words, 1);
+	await page.route("**/v1/attachments", (route) => route.fulfill({ json: fallbackAudio }));
 	await page.goto("/messages/main");
 	const input = page.locator(".composer-box textarea");
 	await input.fill("原有草稿");
@@ -334,41 +337,74 @@ test("reconnecting recognition keeps an existing draft separate", async ({ page 
 	const press = await pressToTalk(page, page.getByRole("button", { name: "按住说话", exact: true }));
 	await expect.poll(bytes).toBeGreaterThan(7500);
 	await press.release();
-	await expect.poll(() => wire.sent, { timeout: 12000 }).toMatchObject([{ body: { type: "text", body: words } }]);
+	await expect
+		.poll(() => wire.sent)
+		.toMatchObject([
+			{ body: { type: "voice", body: "", voice: { transcribe: true }, attachmentIds: [fallbackAudio.id] } },
+		]);
 	await expect(input).toHaveValue("原有草稿");
-	expect(wire.uploaded).toHaveLength(0);
+	expect(wire.uploaded).toEqual(["/v1/attachments"]);
 });
 
-test("recognition without a final sentence never sends a partial or playable audio", async ({ page }) => {
-	const wire = await speechWire(page);
+test("no final transcript queues audio once and a failed send can play and retry the same clip", async ({ page }) => {
+	const items: Message[] = [];
+	const wire = await speechWire(page, items);
 	const bytes = await mockRecognition(page, "   ");
-	await page.goto("/messages/main");
-	const input = page.locator(".composer-box textarea");
-	const press = await pressToTalk(page, input);
-	await expect.poll(bytes).toBeGreaterThan(7500);
-	await press.release();
-	await expect(page.getByText("未能识别语音，消息未发送。可重试或取消。")).toBeVisible();
-	await expect(page.getByRole("button", { name: "转文字并发送" })).toBeEnabled();
-	await page.getByRole("button", { name: "取消", exact: true }).tap();
-	await expect(page.getByRole("button", { name: "按住说话", exact: true })).toBeEnabled();
-	expect(wire.uploaded).toHaveLength(0);
-	expect(wire.sent).toHaveLength(0);
-});
-
-test("a disconnected recognizer preserves the recording for one explicit retry", async ({ page }) => {
-	const wire = await speechWire(page);
-	const bytes = await mockRecognition(page, words, 2);
+	await page.route("**/v1/attachments", (route) => route.fulfill({ json: fallbackAudio }));
+	await page.route("**/v1/conversations/*/messages", (route) => {
+		if (route.request().method() !== "POST") return route.fallback();
+		if (wire.sent.length === 1)
+			return route.fulfill({ status: 503, json: { error: { code: "upstream_unavailable" } } });
+		const body = route.request().postDataJSON();
+		const sent = {
+			...message("sent-01", "", true),
+			clientNonce: body.clientNonce,
+			voice: { durationMs: body.voice.durationMs },
+			attachments: [fallbackAudio],
+		};
+		items.push(sent);
+		return route.fulfill({ json: { message: sent, clientNonce: body.clientNonce } });
+	});
 	await page.goto("/ai");
 	const press = await pressToTalk(page, page.locator(".composer-text:visible").first());
-	await expect.poll(bytes).toBeGreaterThan(7500);
+	await expect.poll(bytes).toBeGreaterThan(18000);
 	await press.release();
-	const retry = page.getByRole("button", { name: "转文字并发送" });
-	await expect(retry).toBeEnabled({ timeout: 12000 });
-	expect(wire.sent).toHaveLength(0);
+	const retry = page.getByRole("button", { name: "语音未发送，点击重试" });
+	await expect(retry).toBeVisible();
+	await page.reload();
+	await expect(retry).toBeVisible();
+	const play = page.locator("[data-voice-state]");
+	await play.tap();
+	await expect(play).toHaveAttribute("data-voice-state", "playing");
 	await retry.tap();
-	await expect.poll(() => wire.sent, { timeout: 12000 }).toMatchObject([{ body: { type: "text", body: words } }]);
+	await expect.poll(() => wire.sent.length).toBe(2);
 	await expect(retry).toHaveCount(0);
-	expect(wire.uploaded).toHaveLength(0);
+	await expect(play).toHaveCount(1);
+	expect(wire.sent[1]).toEqual(wire.sent[0]);
+	expect(wire.uploaded).toEqual(["/v1/attachments"]);
+});
+
+test("a timed out recognizer preserves an uncreated task through reload for user retry", async ({ page }) => {
+	const wire = await speechWire(page);
+	const bytes = await mockRecognition(page);
+	const nonces: string[] = [];
+	await page.route("**/v1/attachments", (route) => {
+		nonces.push(route.request().headers()["idempotency-key"] ?? "");
+		return route.fulfill({ status: 503, json: { error: { code: "upstream_unavailable" } } });
+	});
+	await page.goto("/tasks/new");
+	const press = await pressToTalk(page, page.locator(".composer-text:visible").first());
+	await expect.poll(bytes).toBeGreaterThan(8000);
+	await press.release();
+	const retry = page.getByRole("button", { name: "语音未发送，点击重试" });
+	await expect(retry).toBeVisible({ timeout: 12000 });
+	await page.reload();
+	await expect(retry).toBeVisible();
+	await retry.tap();
+	await expect.poll(() => nonces.length).toBe(2);
+	expect(nonces[0]).toBeTruthy();
+	expect(nonces[1]).toEqual(nonces[0]);
+	expect(wire.sent).toHaveLength(0);
 });
 
 test("a spoken follow-up references the selected message and clears the quote after sending", async ({ page }) => {
@@ -413,7 +449,7 @@ test("a tap still focuses the empty editor, while a hold sends only recognized t
 	const composer = page.locator(".composer-box");
 	const input = composer.getByRole("textbox");
 	await expect(composer.getByText(/可按住\s*转文字/)).toHaveCount(0);
-	await expect(input).toHaveAccessibleDescription("按住说话，松手发送文字，上移取消");
+	await expect(input).toHaveAccessibleDescription("松手发送文字，识别失败时发送语音，上移取消");
 	await input.tap();
 	await expect(input).toBeFocused();
 	await expect(page.locator("body")).not.toHaveAttribute("data-requested-audio");
@@ -446,7 +482,7 @@ test("the phone draft sits directly on the single composer card and the voice ac
 	const hint = composer.getByText(/可按住\s*转文字/);
 	await expect(hint).toHaveCount(0);
 	await expect(input).toHaveAttribute("data-text-hold", "true");
-	await expect(input).toHaveAccessibleDescription("按住说话，松手发送文字，上移取消");
+	await expect(input).toHaveAccessibleDescription("松手发送文字，识别失败时发送语音，上移取消");
 	// One card: the draft paints nothing of its own, so the text sits inside the box's own radius
 	// instead of in a second, smaller card whose corners cannot match the outer ones.
 	await expect(surface).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");

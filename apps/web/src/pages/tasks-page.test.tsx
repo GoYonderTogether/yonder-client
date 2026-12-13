@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
+	useSchedules: () => ({ data: { items: state.schedules } }),
 	useWatches: () => ({
 		data: state.loading || state.loadError ? undefined : { connectors: [], schedules: state.schedules, goals: [] },
 		isLoading: state.loading,
@@ -70,11 +71,16 @@ function show(scheduled: boolean, onAddItem: () => void, onAddGoal: () => void) 
 }
 
 test("the watch tab lists the recurring plans it is given", () => {
-	// The route already keeps one-off plans out; the tab shows what it is handed.
-	state.schedules = [plan];
+	state.schedules = [
+		plan,
+		{ ...plan, id: "once", kind: "once", title: "取照片" },
+		{ ...plan, id: "old", status: "ended", title: "过去的计划" },
+	];
 	show(true, vi.fn(), vi.fn());
 	expect(screen.getByText("每日摘要")).toBeVisible();
-	expect(screen.getByRole("heading", { name: "Recurring" })).toBeVisible();
+	expect(screen.getByText("取照片")).toBeVisible();
+	expect(screen.queryByText("过去的计划")).toBeNull();
+	expect(screen.getByRole("heading", { name: "Scheduled tasks" })).toBeVisible();
 });
 
 test("「+」 asks the main Bot with the sentence of the segment on screen", () => {

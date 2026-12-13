@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { BotStatusEntry, BotStatusHistory, ItemSummary } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
-import { assert, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import { BotStatusPanel } from "./bot-status-panel.tsx";
 
 const { navigate, push, status } = vi.hoisted(() => ({ navigate: vi.fn(), push: vi.fn(), status: vi.fn() }));
@@ -72,45 +72,35 @@ test("only the exact pending task moves out of recent activity, preserving all t
 	);
 	fireEvent.click(screen.getByRole("button", { name: /整理了 6 张/ }));
 	expect(navigate).toHaveBeenLastCalledWith("/tasks/done", expect.anything());
-	const summary = screen.getByText("待办 · 2");
-	const pending = summary.closest("details");
-	assert(pending);
-	expect(pending.open).toBe(false);
-	expect(summary).toAppearBefore(screen.getByText("整理了 6 张"));
-	fireEvent.click(summary);
-	fireEvent.click(within(pending).getByText(task.title));
+	expect(screen.queryByText(/待办 ·/)).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: /整理相册.*等你确认/ }));
 	expect(navigate).toHaveBeenLastCalledWith("/tasks/waiting", expect.anything());
 });
 
-test("background rows fold by day and only rows with a destination are buttons", () => {
+test("only material changes surface, once per day with every version available", () => {
+	const row: BotStatusEntry = { ...event, id: "one", kind: "background", title: "checkpoint", state: "completed" };
+	const change = { path: "visit.md", title: "行程偏好", version: 2, previousVersion: 1 };
 	const yesterday = new Date(now);
 	yesterday.setDate(now.getDate() - 1);
-	const row: BotStatusEntry = { ...event, id: "one", kind: "background", title: "compact", state: "completed" };
 	show({
-		items: [],
+		items: [
+			{ ...task, id: "tmp", state: "cancelled", title: "临时下载" },
+			{ ...task, id: "empty", state: "completed", title: "空白检查" },
+		],
 		pending: [],
 		activity: [
-			{ ...row, detail: "已整理 3 条" },
-			{
-				...row,
-				id: "two",
-				title: "tidy",
-				memoryChanges: [{ path: "index.md", title: "目录", version: 2, previousVersion: 1 }],
-			},
-			{ ...row, id: "three", title: "digest", messageId: "digest", at: yesterday.toISOString() },
+			row,
+			{ ...row, id: "next", memoryChanges: [change] },
+			{ ...row, id: "older", memoryChanges: [{ ...change, version: 1, previousVersion: 0 }] },
+			{ ...row, id: "prior", at: yesterday.toISOString(), memoryChanges: [{ ...change, title: "家庭相册" }] },
 		],
 	});
-	expect(screen.queryByText(/^待办/)).toBeNull();
-	expect(screen.queryByText("摘要")).toBeNull();
-	fireEvent.click(screen.getByRole("button", { name: /后台整理 · 2 次/ }));
-	expect(screen.getByText("已整理 3 条").closest("button")).toBeNull();
-	expect(screen.queryByText("简报")).toBeNull();
-	fireEvent.click(screen.getByRole("button", { name: /夜间整理/ }));
-	expect(push).toHaveBeenCalledWith(expect.objectContaining({ key: "memory-change:two" }));
-	fireEvent.click(screen.getByRole("button", { name: /后台整理 · 1 次/ }));
-	fireEvent.click(screen.getByRole("button", { name: /简报/ }));
-	expect(navigate).toHaveBeenLastCalledWith(
-		"/messages/thread",
-		expect.objectContaining({ state: { statusMessageId: "digest" } }),
-	);
+	expect(screen.queryByText(/临时下载|空白检查|后台整理|更早的记录/)).toBeNull();
+	expect(screen.getByText("行程偏好")).toBeVisible();
+	expect(screen.getByText("家庭相册")).toBeVisible();
+	expect(screen.getByText("昨天")).toBeVisible();
+	fireEvent.click(screen.getByText("行程偏好"));
+	const detail = push.mock.lastCall?.[0];
+	expect(detail.key).toBe("memory-change:next");
+	expect(detail.content.props.changes).toEqual([{ ...change, previousVersion: 0 }]);
 });

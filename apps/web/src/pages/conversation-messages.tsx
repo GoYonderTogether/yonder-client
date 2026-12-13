@@ -100,8 +100,11 @@ export function ConversationMessages({
 	const showAvatars = !isTwoPartyAgentChat(conversation, person?.id);
 	const optionCards = optionCardState(items, person?.id);
 	const delivered = new Set<string>();
+	const voiceMessages = new Map<string, boolean>();
 	const drafts = new Map<string, string>();
 	for (const item of items) {
+		if (item.senderId === person?.id && item.voice && item.attachments.length)
+			voiceMessages.set(item.id, item.voice.transcription === "failed");
 		if (item.outwardRequest?.result && item.replyToId) delivered.add(item.replyToId);
 		if (
 			item.outwardDraft &&
@@ -185,7 +188,12 @@ export function ConversationMessages({
 		// bubble at all, so the line is the whole of what the owner sees for that turn.
 		const spoken = run.filter((message) => !isSilentFailure(message));
 		const notices = run
-			.filter((message) => message.run?.status === "failed")
+			.filter(({ run }) => {
+				if (run?.status !== "failed") return false;
+				// Retrying creates another run. Old speech failures must stay hidden when the original clip becomes text.
+				const failed = voiceMessages.get(run.userMessageId);
+				return failed === undefined || (!failed && !run.failureReason?.startsWith("speech_"));
+			})
 			.map((message) => (
 				<RunFailureNotice
 					key={message.id}

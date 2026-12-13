@@ -287,10 +287,11 @@ test("goal and schedule details remain separate tabs beside their task list", as
 	await page.route("**/v1/watches", (route) =>
 		route.fulfill({ json: { connectors: [], schedules: [schedule], goals: [goal] } }),
 	);
-	await page.goto("/tasks/scheduled");
+	await page.goto("/tasks");
 	await page.getByRole("button", { name: /跟进项目里程碑/ }).click();
 	await expect(tabBody(page)).toContainText(goal.outcome);
 	await page.screenshot({ path: info.outputPath("desktop-goal-detail.png"), animations: "disabled" });
+	await page.getByRole("radio", { name: "持续关注" }).click();
 	await page
 		.getByRole("button", { name: /每日安排摘要/ })
 		.first()

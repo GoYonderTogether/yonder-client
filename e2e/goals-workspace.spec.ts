@@ -56,7 +56,7 @@ async function openGoals(page: Page) {
 	await page.route("**/v1/watches", (route) =>
 		route.fulfill({ json: { connectors: [], schedules: [schedule], goals: [goal] } }),
 	);
-	await page.goto("/tasks/scheduled");
+	await page.goto("/tasks");
 }
 
 test("desktop goal and schedule details fill the space beside the list", async ({ page }, info) => {
@@ -80,6 +80,7 @@ test("desktop goal and schedule details fill the space beside the list", async (
 	await expect(details.getByRole("separator")).toHaveCount(0);
 	await page.screenshot({ path: info.outputPath("goal-details.png"), animations: "disabled" });
 
+	await list.getByRole("radio", { name: "持续关注" }).click();
 	await list.getByRole("button", { name: new RegExp(schedule.title) }).click();
 	await expect(details.getByRole("tab", { name: schedule.title })).toHaveAttribute("aria-selected", "true");
 	await expect(content).toBeHidden();
@@ -90,6 +91,7 @@ test("desktop goal and schedule details fill the space beside the list", async (
 	await expect(details).toHaveAttribute("aria-hidden", "true");
 	await expect(list.getByRole("button", { name: new RegExp(schedule.title) })).toBeFocused();
 
+	await list.getByRole("radio", { name: "任务", exact: true }).click();
 	await page.setViewportSize({ width: 600, height: 758 });
 	await list.getByRole("button", { name: new RegExp(goal.title) }).click();
 	await expect(details.getByText(goal.outcome, { exact: true })).toBeVisible();

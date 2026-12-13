@@ -528,3 +528,36 @@ test("task previews honour an explicit semantic icon and infer one for older tit
 		[...container.querySelectorAll("[data-task-icon]")].map((node) => node.getAttribute("data-task-icon")),
 	).toEqual(["coffee", "travel"]);
 });
+
+test("voice transcription retries the accepted message and its completed text replaces the clip", () => {
+	const failed = message("voice-1", person.id, {
+		body: "",
+		voice: { durationMs: 1400, transcription: "failed" },
+		attachments: [{ id: "a", kind: "audio", name: "voice.wav", size: 50, mimeType: "audio/wav" }],
+	});
+	const onRetry = vi.fn();
+	const onResend = vi.fn();
+	const notice = message("run", bot.id, {
+		senderKind: "bot",
+		body: "",
+		run: {
+			id: "run",
+			conversationId: conversation.id,
+			messageId: "run",
+			userMessageId: failed.id,
+			status: "failed",
+			failureReason: "speech_no_text",
+		},
+	});
+	const screen = render(view([failed, notice], { onRetry, onResend }));
+	expect(screen.queryByRole("alert")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "重试转写" }));
+	expect(onRetry).toHaveBeenCalledWith(failed.id);
+	expect(onResend).not.toHaveBeenCalled();
+	screen.rerender(
+		view([{ ...failed, body: "已完成识别", voice: { durationMs: 1400, transcription: "completed" } }, notice]),
+	);
+	expect(screen.queryByRole("alert")).toBeNull();
+	expect(screen.getByText("已完成识别")).toBeVisible();
+	expect(screen.queryByRole("button", { name: /^(播放语音|重试转写)/ })).toBeNull();
+});

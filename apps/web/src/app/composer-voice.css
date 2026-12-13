@@ -1,23 +1,36 @@
-/* Keep the reading area unobstructed during a hold. */
+.composer-recording,
+.composer-recording *,
+.composer-hold-to-talk,
+.composer-hold-to-talk *,
 .composer-text[data-text-hold][data-empty]:not(:focus) {
 	touch-action: none;
+	-webkit-user-select: none;
+	user-select: none;
+	-webkit-touch-callout: none;
 }
 
 .composer-recording {
 	--record-color: var(--color-accent);
 	--record-edge: color-mix(in srgb, var(--color-memory-chat) 50%, var(--color-accent));
 	position: fixed;
-	inset: auto 0 0;
+	inset: 0;
 	z-index: 60;
-	pointer-events: none;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	justify-content: flex-end;
-	height: calc(clamp(13rem, 34dvh, 20rem) + var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)));
 	padding-bottom: calc(var(--spacing-16) + var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)) * 0.4);
 	gap: var(--spacing-8);
 	color: var(--color-on-media);
+}
+
+/* Only tint the bottom. The entire overlay intercepts a second finger before it reaches the dock. */
+.composer-recording::before {
+	content: "";
+	position: absolute;
+	inset: auto 0 0;
+	z-index: -1;
+	height: calc(clamp(13rem, 34dvh, 20rem) + var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)));
 	background:
 		radial-gradient(ellipse 89% 71% at 62% 80%, var(--record-color), transparent),
 		linear-gradient(85deg, color-mix(in srgb, var(--record-edge) 80%, var(--color-on-media)), var(--record-color));
@@ -51,56 +64,4 @@
 }
 .composer-recording:not([data-ready]) .composer-recording-wave {
 	opacity: 0.45;
-}
-
-.composer-layout:has(.composer-voice-actions) {
-	grid-template-areas: "voice-actions";
-	grid-template-columns: minmax(0, 1fr);
-}
-
-.composer-layout:has(.composer-voice-actions)
-	> :is(.composer-mobile-toggle, .composer-add, .composer-send, .composer-editor) {
-	visibility: hidden;
-	position: absolute;
-}
-
-.composer-voice-actions {
-	display: flex;
-	grid-area: voice-actions;
-	align-items: center;
-	justify-content: flex-end;
-	gap: var(--spacing-2);
-	min-width: 0;
-}
-
-.composer-voice-actions button {
-	min-height: var(--composer-button-size);
-	padding-inline: var(--spacing-4);
-	border-radius: var(--radius-full);
-	overflow-wrap: anywhere;
-	background: var(--color-bg-surface);
-	color: var(--color-text-primary);
-	font-size: var(--text-body);
-	font-weight: var(--font-weight-medium);
-}
-
-.composer-voice-actions button:last-of-type {
-	background: var(--color-accent);
-	color: var(--color-on-accent);
-}
-
-.composer-voice-actions button:disabled {
-	background: var(--color-bg-surface);
-	color: var(--color-text-tertiary);
-}
-
-.composer-voice-duration {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--spacing-2);
-	margin-inline-end: auto;
-	padding-inline-start: var(--spacing-2);
-	color: var(--color-text-primary);
-	font-size: var(--text-body);
-	font-variant-numeric: tabular-nums;
 }

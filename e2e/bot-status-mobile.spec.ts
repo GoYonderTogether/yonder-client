@@ -152,8 +152,7 @@ test("Bot preferences load only on demand and return to an unsent draft", async 
 	await openBotStatus(page);
 	const dialog = page.getByRole("dialog", { name: "Bot 状态", exact: true });
 	await expect(dialog.getByRole("radio", { name: "动态" })).toBeChecked();
-	await dialog.getByText("提醒 · 1", { exact: true }).click();
-	await expect(dialog.getByText("值机", { exact: true })).toBeVisible();
+	await expect(dialog.getByText("值机", { exact: true })).toHaveCount(0);
 	await expect(dialog.getByText("查机票", { exact: true })).toHaveCount(0);
 	expect(reads).toBe(0);
 	await dialog.getByRole("radio", { name: "设定" }).click();
@@ -164,4 +163,30 @@ test("Bot preferences load only on demand and return to an unsent draft", async 
 	await expect(input).toHaveValue("以后请你记住这个偏好：");
 	await expect(input).toBeFocused();
 	expect(api.sent).toEqual([]);
+});
+
+test("scrolling advances one activity window and stops at the end", async ({ page }) => {
+	await isolateChat(page);
+	const cursor = new Date(Date.now() - 7 * 86400_000).toISOString();
+	const calls: Array<string | null> = [];
+	await page.route(`**/v1/bots/${bot.id}/status?**`, (route) => {
+		const params = new URL(route.request().url()).searchParams;
+		const before = params.get("before");
+		calls.push(before);
+		const activity = Array.from({ length: before ? 1 : 18 }, (_, i) => ({
+			...{ kind: "question", botId: bot.id, conversationId: conversation.id },
+			at: new Date((before ? Date.parse(cursor) : Date.now()) - 60000 * (i + 1)).toISOString(),
+			title: before ? "上周的访谈" : `本周的访谈 ${i}`,
+			id: before ? "end" : String(i),
+		}));
+		return route.fulfill({ json: { items: [], pending: [], activity, nextBefore: before ? null : cursor } });
+	});
+	await page.goto("/ai");
+	await openBotStatus(page);
+	await expect(page.getByText("本周的访谈 0", { exact: true })).toBeVisible();
+	expect(calls).toEqual([null]);
+	await page.getByText("本周的访谈 17", { exact: true }).scrollIntoViewIfNeeded();
+	await expect(page.getByText("上周的访谈", { exact: true })).toHaveCount(1);
+	await expect(page.getByText("本周的访谈 17", { exact: true })).toBeInViewport();
+	expect(calls).toEqual([null, cursor]);
 });

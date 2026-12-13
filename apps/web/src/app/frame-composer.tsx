@@ -1,6 +1,9 @@
 import type { Member, SkillSummary } from "@yonder/protocol";
+import { IconButton } from "@yonder/ui-components";
+import { X } from "lucide-react";
 import type { RefObject } from "react";
 import { useTranslation } from "react-i18next";
+import { voiceDuration } from "../lib/chat-voice.ts";
 import { completionItems } from "./completion/items.ts";
 import { Composer } from "./composer.tsx";
 import type { ComposerProps } from "./composer-props.ts";
@@ -8,6 +11,7 @@ import { ComposerStatus } from "./composer-status.tsx";
 import { ReadingSourceChip } from "./reading-source.tsx";
 import type { useFrameChat } from "./use-frame-chat.ts";
 import { useVisitRelay } from "./visit-relay.tsx";
+import { VoiceRetry } from "./voice-retry.tsx";
 
 type FrameChat = ReturnType<typeof useFrameChat>;
 
@@ -46,6 +50,7 @@ export function FrameComposer({
 }) {
 	const { t } = useTranslation();
 	const { draft, compact } = chat;
+	const unsent = !chat.voiceBusy && draft.unsentVoice?.spoken;
 	const recipientName = chat.recipientName ?? bot?.displayName ?? null;
 	const relay = useVisitRelay(taskSelection ? undefined : chat.visitRelay, disconnected);
 	const editor = sheetEditor ?? chat.editorRef;
@@ -61,8 +66,19 @@ export function FrameComposer({
 					onFocusDraft={focusHistory}
 				/>
 			)}
+			{unsent ? (
+				<div className="flex min-w-0 items-center justify-end gap-[var(--spacing-2)]">
+					<VoiceRetry retry={chat.retryVoice} disabled={chat.blocked || disconnected} />
+					<span className="message-bubble message-bubble-outgoing truncate">
+						{"text" in unsent ? unsent.text : `${t("chat.voiceMessage")} · ${Math.ceil(voiceDuration(unsent) / 1000)}″`}
+					</span>
+					<IconButton size="sm" aria-label={t("app.cancel")} onClick={() => void draft.setUnsentVoice()}>
+						<X size={16} aria-hidden />
+					</IconButton>
+				</div>
+			) : null}
 			<Composer
-				microphoneOccupied={microphoneOccupied}
+				microphoneOccupied={microphoneOccupied || chat.voiceBusy || !!draft.unsentVoice}
 				onVoiceActivityChange={onVoiceActivityChange}
 				recipientName={recipientName}
 				placeholder={onShowHistory && recipientName ? t("chat.composerRecipient", { name: recipientName }) : undefined}
@@ -100,7 +116,7 @@ export function FrameComposer({
 				onCompact={compact.run}
 				commandStatus={<ComposerStatus compact={compact} />}
 				onSendVoice={chat.submitVoice}
-				speech={{ transcription: api, knownNonce: chat.knownVoiceNonce }}
+				speech={{ transcription: api }}
 				onSend={() => {
 					void chat.submit();
 					onShowHistory?.();

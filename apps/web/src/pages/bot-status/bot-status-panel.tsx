@@ -1,6 +1,6 @@
 import type { Conversation, ConversationMember, Member } from "@yonder/protocol";
 import { Avatar, Button, cn, ListGroup, ListRow, Segmented } from "@yonder/ui-components";
-import { useBotSoul, useBotStatus, useGoals, useItems, useMessages, useSchedules } from "@yonder/ui-data";
+import { useBotSoul, useBotStatus, useItems, useMessages } from "@yonder/ui-data";
 import { type SidePage, useShellChrome, useSidePanel } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ChevronRight, MessageCircle, Pencil } from "lucide-react";
@@ -11,7 +11,6 @@ import { BotName } from "../../features/members/bots/bot-name.tsx";
 import { MemoryChangesPane } from "../memory-updated-line.tsx";
 import { SchedulePanel } from "../schedule-panel.tsx";
 import { ActivityList } from "./activity-list.tsx";
-import { pendingEntries, Reminders } from "./status-lists.tsx";
 
 export function BotStatusPanel({
 	bot,
@@ -44,8 +43,6 @@ export function BotStatusPanel({
 	const [preferences, setPreferences] = useState(false);
 	const primary = bot.memberId === defaultBot?.id;
 	const scope = conversation?.kind === "group" ? conversation.id : undefined;
-	const goals = useGoals(owner);
-	const schedules = useSchedules(owner);
 	const history = useMessages(owner ? null : (conversation?.id ?? null));
 	const cutoff = new Date();
 	cutoff.setDate(cutoff.getDate() - 6);
@@ -66,25 +63,19 @@ export function BotStatusPanel({
 		)
 			void fetchNextPage({ cancelRefetch: false });
 	}, [useFallbackItems, hasNextPage, isFetching, isFetchNextPageError, oldestLoaded, cutoffMs, fetchNextPage]);
-	const scopedItems = (status.data?.items ?? items.data?.pages.flatMap((page) => page.items) ?? []).filter(
-		(item) => !scope || item.conversationId === scope,
-	);
-	const scopedGoals = (goals.data?.items ?? []).filter((goal) =>
-		scope ? goal.conversationId === scope && goal.botId === bot.memberId : primary || goal.botId === bot.memberId,
+	const older = status.older ?? [];
+	const cursor = older.length ? older.at(-1)?.nextBefore : status.data?.nextBefore;
+	// Pending tasks can predate the loaded window. Keep them on their actual day.
+	const threshold = cursor ? Date.parse(cursor) : -Infinity;
+	const scopedItems = [
+		...(status.data?.items ?? items.data?.pages.flatMap((page) => page.items) ?? []),
+		...older.flatMap((page) => page.items ?? []),
+	].filter(
+		(item) =>
+			(!scope || item.conversationId === scope) &&
+			(item.state !== "waiting_user" || Date.parse(item.endedAt ?? item.startedAt) >= threshold),
 	);
 	const messages = history.data?.pages.flatMap((page) => page.items) ?? [];
-	const scopedPlans = (schedules.data?.items ?? []).filter((plan) => {
-		if (scope) return plan.conversationId === scope && (!plan.botId || plan.botId === bot.memberId);
-		return (
-			primary ||
-			(plan.botId
-				? plan.botId === bot.memberId
-				: plan.conversationId === conversation?.id || scopedGoals.some((goal) => goal.id === plan.goalId))
-		);
-	});
-	const pending = owner ? pendingEntries(scopedItems, status.data?.pending ?? []) : [];
-	const pendingItemIds = new Set(pending.filter((entry) => entry.kind === "item").map((entry) => entry.id));
-	const appearance = compact ? "plain" : "card";
 	// Full-screen status already has its own browser Back entry.
 	const visit = (path: string, state?: { statusMessageId: string }) => void navigate(path, { replace: full, state });
 	const openItem = (id: string) => visit(`/tasks/${encodeURIComponent(id)}`);
@@ -202,44 +193,16 @@ export function BotStatusPanel({
 						<h2 className={onChangePreferences ? "sr-only" : "px-[var(--spacing-2)] text-body font-medium"}>
 							{t("messages.recentActivity")}
 						</h2>
-						{pending.length ? (
-							<details>
-								<summary className="cursor-pointer px-[var(--spacing-2)] text-body text-[var(--color-text-secondary)]">
-									{t("botStatus.pending")} · {pending.length}
-								</summary>
-								<ListGroup appearance={appearance}>
-									{pending.map((entry) => (
-										<ListRow
-											key={entry.id}
-											title={
-												entry.label ? t(entry.label, { title: entry.title }) : entry.title || t("botStatus.pending")
-											}
-											subtitle={
-												entry.expiresAt && Date.parse(entry.expiresAt) - Date.now() <= 3_600_000
-													? t("botStatus.expiring", {
-															count: Math.max(1, Math.ceil((Date.parse(entry.expiresAt) - Date.now()) / 60_000)),
-														})
-													: undefined
-											}
-											chevron
-											onClick={() => {
-												if (entry.kind === "item") openItem(entry.id);
-												else if (entry.kind === "message") jump(entry.conversationId, entry.messageId);
-												else visit(`/ai/visits/${encodeURIComponent(entry.conversationId)}`);
-											}}
-										/>
-									))}
-								</ListGroup>
-							</details>
-						) : null}
 						<ActivityList
-							appearance={appearance}
+							pending={owner ? (status.data?.pending ?? []).filter((row) => Date.parse(row.at) >= threshold) : []}
 							items={owner ? scopedItems : []}
-							pendingItemIds={pendingItemIds}
+							loadOlder={status.loadOlder}
+							loadingOlder={status.loadingOlder}
+							olderError={status.olderError}
+							openVisit={(id) => visit(`/ai/visits/${encodeURIComponent(id)}`)}
 							messages={messages}
-							entries={status.data?.activity ?? []}
+							entries={[...(status.data?.activity ?? []), ...older.flatMap((page) => page.activity)]}
 							currentConversationId={conversation?.id}
-							plans={owner ? scopedPlans : []}
 							bot={bot}
 							owner={owner}
 							primary={primary && !scope}
@@ -260,11 +223,7 @@ export function BotStatusPanel({
 							}
 							openMessage={jump}
 							openSchedule={openSchedule}
-							openHistory={() => visit("/tasks")}
 						/>
-						{owner && scopedPlans.length ? (
-							<Reminders appearance={appearance} plans={scopedPlans} openSchedule={openSchedule} />
-						) : null}
 					</>
 				)}
 			</div>

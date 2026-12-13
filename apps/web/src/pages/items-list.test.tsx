@@ -7,6 +7,10 @@ import { expect, test, vi } from "vitest";
 import { itemTimeLabel } from "./items-format.ts";
 import { ItemsList } from "./items-list.tsx";
 
+vi.mock("@yonder/ui-shell", async (original) => ({
+	...(await original<typeof import("@yonder/ui-shell")>()),
+	useSidePanel: () => ({ open: vi.fn() }),
+}));
 const state = vi.hoisted(() => ({
 	items: [] as ItemSummary[],
 	archived: [] as ItemSummary[],
@@ -16,6 +20,7 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
+	useGoals: () => ({ data: { items: [] } }),
 	useItems: () => ({
 		data: { pages: [{ items: state.items, nextCursor: null }] },
 		isLoading: false,

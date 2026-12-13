@@ -57,6 +57,7 @@ export function detailScope(path: string, primary: string | undefined): string {
 		const chat = first === BOT_VISITS ? (second ?? BOT_VISITS) : (first ?? primary ?? MAIN_CONVERSATION);
 		return JSON.stringify([route.tab, chat]);
 	}
+	if (route.tab === "tasks" && first === "scheduled") return JSON.stringify([route.tab]);
 	if (route.tab === "memory" && !first) return JSON.stringify([route.tab, "timeline"]);
 	return JSON.stringify(route.tab ? [route.tab, ...route.detail] : ["settings"]);
 }

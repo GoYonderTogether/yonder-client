@@ -144,10 +144,10 @@ export function Composer({
 		if (files.length) setVoiceScope(null);
 		onFiles?.(files);
 	}
-	async function sendVoice(text: string, nonce: string) {
+	async function sendVoice(...args: Parameters<NonNullable<ComposerProps["onSendVoice"]>>) {
 		setVoiceSendingScope(scope);
 		try {
-			await onSendVoice?.(text, nonce);
+			await onSendVoice?.(...args);
 			setVoiceScope((active) => (active === scope ? null : active));
 		} finally {
 			setVoiceSendingScope((pending) => (pending === scope ? null : pending));
@@ -435,14 +435,12 @@ export function Composer({
 						{mobilePicker && onSendVoice ? (
 							<HoldToTalk
 								key={scope}
-								scope={scope}
 								visible={holdMode}
 								{...speech}
 								textEditor={input}
 								disabled={holdDisabled}
 								pendingMicrophonePermission={() => microphonePreparation.current}
 								onSend={sendVoice}
-								onRestore={() => setVoiceScope(scope)}
 								onError={(message) => setHoldError({ scope, message })}
 								onActivityChange={onVoiceActivityChange}
 							/>
