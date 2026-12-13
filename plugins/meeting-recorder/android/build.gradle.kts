@@ -21,3 +21,17 @@ kotlin { compilerOptions { jvmTarget = JvmTarget.JVM_1_8 } }
 dependencies {
     implementation(project(":tauri-android"))
 }
+
+// Supply the two shared libraries used by the native recognizer. The generated
+// Tauri project may be recreated independently of Cargo's target cache.
+val speechLibs = file("src/main/jniLibs")
+val speechTargets = providers.gradleProperty("abiList")
+    .orElse("arm64-v8a,armeabi-v7a,x86,x86_64")
+val stageSpeech by tasks.registering(Exec::class) {
+    val script = file("../engine/stage.mjs")
+    inputs.file(script)
+    inputs.property("abis", speechTargets)
+    outputs.dir(speechLibs)
+    commandLine("node", script, "jni", speechTargets.get(), speechLibs)
+}
+tasks.named("preBuild") { dependsOn(stageSpeech) }

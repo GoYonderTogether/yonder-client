@@ -1,5 +1,7 @@
 import { useApi } from "@yonder/ui-data";
 import { useLayoutEffect, useRef, useState } from "react";
+import { isTauri } from "../lib/keychain.ts";
+import { nativeRecognizer } from "../lib/meeting-device-preview.ts";
 import { readMeetingPreview } from "../lib/meeting-preview.ts";
 import { readMeetingPreviewAudio } from "../lib/meeting-recorder.ts";
 import { MEETING_FINISH_MS, type VoiceSentence } from "../lib/voice-transcript.ts";
@@ -14,10 +16,11 @@ export function useMeetingPreview(
 	meetingId: string | undefined,
 	paused: boolean,
 	closing: Map<string, Promise<unknown>>,
+	cloudAvailable = true,
 ) {
 	const api = useApi();
-	const latest = useRef({ ownerId, recordingId, meetingId, paused });
-	latest.current = { ownerId, recordingId, meetingId, paused };
+	const latest = useRef({ ownerId, recordingId, meetingId, paused, cloudAvailable });
+	latest.current = { ownerId, recordingId, meetingId, paused, cloudAvailable };
 	const [observation, setObservation] = useState<Observation>();
 	const scope = ownerId && recordingId ? JSON.stringify([ownerId, recordingId]) : undefined;
 
@@ -35,6 +38,18 @@ export function useMeetingPreview(
 			);
 		}
 		const close = readMeetingPreview({
+			device: isTauri()
+				? nativeRecognizer(ownerId, readerId, async (id, sentence, signal) => {
+						if (!sameOwner()) throw new Error("meeting_owner_changed");
+						return api.saveDeviceCaption(id, { ...sentence, recordingId }, signal);
+					})
+				: undefined,
+			cloudAvailable: () => latest.current.cloudAvailable,
+			discardDevice: () =>
+				update((previous) => ({
+					...previous,
+					sentences: previous.sentences.filter(({ key, value }) => value.final || !key.startsWith(`${readerId}:0:`)),
+				})),
 			read: () => readMeetingPreviewAudio(ownerId, recordingId, readerId),
 			release: () => readMeetingPreviewAudio(ownerId, recordingId, readerId, true),
 			meetingId: () => (current() ? latest.current.meetingId : undefined),

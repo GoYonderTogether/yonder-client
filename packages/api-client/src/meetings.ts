@@ -70,6 +70,13 @@ export function meetingEndpoints(client: ApiClient) {
 				{ signal },
 			);
 		},
+		saveDeviceCaption(
+			id: string,
+			body: { recordingId: string; startMs: number; endMs: number; text: string },
+			signal: AbortSignal,
+		): Promise<{ durableThroughMs: number }> {
+			return client.request(`/v1/meetings/${encodeURIComponent(id)}/live/captions`, { body, signal });
+		},
 		checkpointLiveMeeting(
 			id: string,
 			captureState: LiveMeetingCaptureState,

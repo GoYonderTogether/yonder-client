@@ -6,3 +6,6 @@
 /ios/.build/
 /.tauri/
 /android/.tauri/
+
+/android/src/main/jniLibs/*/libonnxruntime.so
+/android/src/main/jniLibs/*/libsherpa-onnx-c-api.so

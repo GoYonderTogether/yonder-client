@@ -1,0 +1,26 @@
+Local speech recognition
+
+Native clients use sherpa-onnx v2.0.4 and ONNX Runtime. The model weights
+are optional data downloaded separately. The archives below are mirrored
+byte-for-byte from the sherpa-onnx asr-models release.
+https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models
+
+X-ASR, 480 ms streaming Zipformer, Chinese and English INT8
+https://github.com/Gilgamesh-J/X-ASR
+Apache License 2.0, see X-ASR.txt
+
+Qwen3-ASR-0.6B INT8
+https://huggingface.co/Qwen/Qwen3-ASR-0.6B
+Copyright 2026 Alibaba Cloud
+Apache License 2.0, see Qwen3-ASR.txt
+
+sherpa-onnx
+https://github.com/k2-fsa/sherpa-onnx
+Apache License 2.0, see sherpa-onnx.txt
+The accompanying license files cover Kaldi components, OpenFst, Kiss FFT,
+simple-sentencepiece, utf8proc, hclust-cpp and JSON for Modern C++.
+Component inclusion varies by build and target.
+
+ONNX Runtime
+https://github.com/microsoft/onnxruntime
+MIT, see ONNX-Runtime.txt and ONNX-Runtime-ThirdPartyNotices.txt

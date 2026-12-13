@@ -1,3 +1,5 @@
+mod edge;
+mod edge_engine;
 mod model;
 #[doc(hidden)]
 pub mod persistence;
@@ -47,14 +49,20 @@ async fn set_owner<R: Runtime>(
 ) -> Result<RecorderState, String> {
     main_window(&window)?;
     #[cfg(any(target_os = "android", target_os = "ios"))]
-    return mobile(&app, "setOwner", serde_json::json!({ "ownerId": owner_id }));
+    {
+        let state: RecorderState =
+            mobile(&app, "setOwner", serde_json::json!({ "ownerId": owner_id }))?;
+        edge::owner(&app, owner_id, state.active_id.is_some());
+        return Ok(state);
+    }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
         app.state::<upload::UploadQueue>()
             .retain_owner(owner_id.as_deref());
         let state = app
             .state::<desktop::DesktopRecorder>()
-            .set_owner(owner_id)?;
+            .set_owner(owner_id.clone())?;
+        edge::owner(&app, owner_id, state.active_id.is_some());
         lifecycle::sync_tray(&app, state.active_id.is_some());
         Ok(state)
     }
@@ -68,12 +76,18 @@ async fn get_state<R: Runtime>(
 ) -> Result<RecorderState, String> {
     main_window(&window)?;
     #[cfg(any(target_os = "android", target_os = "ios"))]
-    return mobile(&app, "getState", serde_json::json!({ "ownerId": owner_id }));
+    {
+        let state: RecorderState =
+            mobile(&app, "getState", serde_json::json!({ "ownerId": owner_id }))?;
+        edge::observe(&app, state.active_id.is_some());
+        return Ok(state);
+    }
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     {
         let state = app
             .state::<desktop::DesktopRecorder>()
             .get_state(owner_id)?;
+        edge::observe(&app, state.active_id.is_some());
         lifecycle::sync_tray(&app, state.active_id.is_some());
         Ok(state)
     }
@@ -420,6 +434,11 @@ fn build<R: Runtime>(
 ) -> TauriPlugin<R> {
     Builder::new("meeting-recorder")
         .invoke_handler(tauri::generate_handler![
+            edge::edge_status,
+            edge::edge_start,
+            edge::edge_feed,
+            edge::edge_stop,
+            edge::edge_transcribe,
             set_owner,
             get_state,
             start,
@@ -436,6 +455,11 @@ fn build<R: Runtime>(
             queue_upload
         ])
         .setup(move |app, _api| {
+            app.manage(edge::Edge::new(
+                directory
+                    .as_ref()
+                    .map(|dir| dir.with_file_name("device-models")),
+            ));
             #[cfg(target_os = "android")]
             app.manage(MobileRecorder(_api.register_android_plugin(
                 "net.yonder.meetingrecorder",
@@ -479,6 +503,16 @@ fn build<R: Runtime>(
             Ok(())
         })
         .on_event(move |_app, _event| {
+            if matches!(
+                _event,
+                tauri::RunEvent::Resumed
+                    | tauri::RunEvent::WindowEvent {
+                        event: tauri::WindowEvent::Focused(true),
+                        ..
+                    }
+            ) {
+                edge::wake(_app);
+            }
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             {
                 // The host's setup runs before Ready. Create a recovery menu only if it failed.

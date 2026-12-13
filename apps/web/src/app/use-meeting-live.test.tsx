@@ -109,9 +109,9 @@ test("a legacy server never receives a meeting preview socket and a negotiated s
 	const { unmount } = renderHook(() => useMeetingLive("owner", local));
 	try {
 		await act(async () => undefined);
-		expect(preview).toHaveBeenLastCalledWith("owner", "local", false, undefined, false, expect.any(Map));
+		expect(preview).toHaveBeenLastCalledWith("owner", "local", false, undefined, false, expect.any(Map), false);
 		await act(async () => vi.advanceTimersByTimeAsync(1000));
-		expect(preview).toHaveBeenLastCalledWith("owner", "local", true, "cloud-local", false, expect.any(Map));
+		expect(preview).toHaveBeenLastCalledWith("owner", "local", true, "cloud-local", false, expect.any(Map), true);
 	} finally {
 		unmount();
 		vi.useRealTimers();

@@ -15,7 +15,7 @@ test("iOS preparation writes export compliance and background modes", { skip: pr
 		cpSync(resolve("apps/desktop/prepare-ios.mjs"), join(desktop, "prepare-ios.mjs"));
 		writeFileSync(
 			join(apple, "yonder-desktop.xcodeproj/project.pbxproj"),
-			'INFOPLIST_FILE = "yonder-desktop_iOS/Info.plist"; DEVELOPMENT_TEAM = team;',
+			'INFOPLIST_FILE = "yonder-desktop_iOS/Info.plist"; DEVELOPMENT_TEAM = team;\nOTHER_LDFLAGS = ("$(inherited)", "-framework", "UserNotifications");',
 		);
 		const plist = join(apple, "yonder-desktop_iOS/Info.plist");
 		writeFileSync(plist, '<?xml version="1.0"?><plist version="1.0"><dict/></plist>');
@@ -58,6 +58,10 @@ test("iOS preparation writes export compliance and background modes", { skip: pr
 		run();
 		assert.equal(value(), "false");
 		assert.deepEqual(backgroundModes(), ["remote-notification", "audio"]);
+		const prepared = readFileSync(join(apple, "yonder-desktop.xcodeproj/project.pbxproj"), "utf8");
+		for (const flag of ["CoreML", "Accelerate", "Network", "-lc++"]) {
+			assert.equal(prepared.split(`"${flag}"`).length - 1, 1, flag);
+		}
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

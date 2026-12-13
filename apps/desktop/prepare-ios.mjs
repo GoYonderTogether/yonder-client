@@ -115,10 +115,18 @@ function applyExportCompliance() {
 function applyAppleFrameworks() {
 	const project = readFileSync(projectFile, "utf8");
 	const frameworks = [
-		...["UserNotifications", "EventKit", "Photos", "Vision", "CoreLocation", "MediaPlayer", "Contacts"].map((name) => [
-			"-framework",
-			name,
-		]),
+		...[
+			"UserNotifications",
+			"EventKit",
+			"Photos",
+			"Vision",
+			"CoreLocation",
+			"MediaPlayer",
+			"Contacts",
+			"CoreML",
+			"Accelerate",
+			"Network",
+		].map((name) => ["-framework", name]),
 		// AlarmKit is available from iOS 26. The app still launches on older versions.
 		["-weak_framework", "AlarmKit"],
 		["-weak_framework", "ActivityKit"],
@@ -136,7 +144,13 @@ function applyAppleFrameworks() {
 				/^([\t ]*)CODE_SIGN_ENTITLEMENTS =/gm,
 				(_line, indent) => `${indent}OTHER_LDFLAGS = ("$(inherited)", ${flags});\n${indent}CODE_SIGN_ENTITLEMENTS =`,
 			);
-	if (linked !== project) writeFileSync(projectFile, linked);
+	// libapp.a contains the statically linked C++ speech runtime.
+	const withCpp = linked.replace(/OTHER_LDFLAGS = \((.*)\);/g, (setting, existing) =>
+		existing.includes('"CoreML"') && !existing.includes('"-lc++"')
+			? `OTHER_LDFLAGS = (${existing}, "-lc++");`
+			: setting,
+	);
+	if (withCpp !== project) writeFileSync(projectFile, withCpp);
 }
 
 function applyNotifications() {

@@ -3,6 +3,7 @@ import type { MeetingLiveCurrent } from "@yonder/protocol";
 import { keys, useData, useDataQueryClient } from "@yonder/ui-data";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { MeetingRecorderController, MeetingRecording } from "../features/meetings/index.ts";
+import { isTauri } from "../lib/keychain.ts";
 import { drainMeetingPhotos, listMeetingPhotos } from "../lib/meeting-photos.ts";
 import { mergeMeetingPreview } from "../lib/meeting-preview.ts";
 import { shouldSyncMeeting, syncMeetingLive } from "../lib/sync-meeting-live.ts";
@@ -309,15 +310,16 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 			activeRecord?.transportMode === "live" &&
 			!recorder.state.paused &&
 			chosenPreview(ownerId, activeRecord.id) !== false &&
-			(!active || (live.previewTransport === "stream" && live.previewEnabled !== false)),
+			(!active || ((live.previewTransport === "stream" || isTauri()) && live.previewEnabled !== false)),
 	);
 	const preview = useMeetingPreview(
 		ownerId,
 		activeRecord?.id,
 		wantsPreview,
-		live.previewTransport === "stream" && live.previewServerReady ? (live.meetingId ?? undefined) : undefined,
+		wantsPreview && live.previewServerReady ? (live.meetingId ?? undefined) : undefined,
 		Boolean(recorder.state.paused),
 		previewClosing,
+		live.previewTransport === "stream",
 	);
 	const transcript = preview.sentences.length
 		? mergeMeetingPreview(live.transcript, preview.sentences)

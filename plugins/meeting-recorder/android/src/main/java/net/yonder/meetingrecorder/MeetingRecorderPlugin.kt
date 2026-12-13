@@ -2,6 +2,11 @@ package net.yonder.meetingrecorder
 
 import android.Manifest
 import android.app.Activity
+import android.app.ActivityManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.BatteryManager
+import android.os.PowerManager
 import android.app.NotificationManager
 import android.content.Intent
 import android.os.Build
@@ -66,6 +71,30 @@ class MeetingRecorderPlugin(private val activity: Activity) : Plugin(activity) {
     private fun respond(invoke: Invoke, work: (MeetingArgs) -> JSObject) {
         try { invoke.resolve(work(invoke.parseArgs(MeetingArgs::class.java))) }
         catch (error: Exception) { invoke.reject(error.message ?: "meeting_recorder_failed") }
+    }
+
+    @Command
+    fun edgeCapacity(invoke: Invoke) {
+        val flags = runCatching {
+            val power = requireNotNull(activity.getSystemService(PowerManager::class.java))
+            val battery = requireNotNull(activity.getSystemService(BatteryManager::class.java))
+            val memory = ActivityManager.MemoryInfo()
+            requireNotNull(activity.getSystemService(ActivityManager::class.java)).getMemoryInfo(memory)
+            val thermal = Build.VERSION.SDK_INT >= 29 &&
+                power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
+            val low = !battery.isCharging &&
+                battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) < 20
+            if (thermal || power.isPowerSaveMode || low || memory.lowMemory ||
+                memory.availMem < 768L * 1024 * 1024) return@runCatching 0
+            val cm = requireNotNull(activity.getSystemService(ConnectivityManager::class.java))
+            val network = cm.getNetworkCapabilities(cm.activeNetwork)
+            val cheap = !cm.isActiveNetworkMetered && network != null &&
+                network.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
+                network.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) &&
+                !network.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+            if (cheap) 5 else 1
+        }.getOrDefault(0)
+        invoke.resolve(JSObject().apply { put("flags", flags) })
     }
 
     @Command

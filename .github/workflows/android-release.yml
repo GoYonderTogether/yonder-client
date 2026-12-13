@@ -220,6 +220,12 @@ jobs:
           apksigner="$(find "$sdk/build-tools" -name apksigner -type f | sort -V | tail -1)"
           [ -n "$apksigner" ] || { echo "::error::build-tools 里没有 apksigner，无法核对签名"; exit 1; }
           "$apksigner" verify --print-certs dist-android/yonder-android.apk
+          # A native dependency omitted by Gradle prevents the shell from starting.
+          if [ "${{ inputs.reuse_signed_apk }}" != "true" ]; then
+            for soname in libonnxruntime.so libsherpa-onnx-c-api.so; do
+              unzip -tq dist-android/yonder-android.apk "lib/arm64-v8a/$soname"
+            done
+          fi
           aapt="$(dirname "$apksigner")/aapt"
           [ -x "$aapt" ] || { echo "::error::build-tools 里没有 aapt，无法读取 APK 版本"; exit 1; }
           node scripts/release/android.mjs "$ANDROID_PUBLICATION" --version "$VERSION" --apk dist-android/yonder-android.apk --aapt "$aapt" --dry-run

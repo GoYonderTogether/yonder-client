@@ -1,4 +1,5 @@
 import { parseMeetingTranscript } from "@yonder/protocol";
+import { type DeviceRecognizer, startDevicePreview } from "./meeting-device-preview.ts";
 import { startVoiceTranscript, type VoiceSentence } from "./voice-transcript.ts";
 
 const POLL_MS = 80;
@@ -28,6 +29,9 @@ function audioPacket(packet: Uint8Array): Frame | undefined {
 /** Moves live microphone data only. Closing this reader never touches the durable audio queue. */
 export function readMeetingPreview({
 	read,
+	device,
+	cloudAvailable,
+	discardDevice,
 	release,
 	meetingId,
 	open,
@@ -35,6 +39,9 @@ export function readMeetingPreview({
 	onError,
 }: {
 	read: () => Promise<Uint8Array>;
+	device?: DeviceRecognizer | undefined;
+	cloudAvailable?: () => boolean;
+	discardDevice?: () => void;
 	release: () => Promise<unknown>;
 	meetingId: () => string | undefined;
 	open: (id: string) => WebSocket;
@@ -62,6 +69,21 @@ export function readMeetingPreview({
 		}
 	}
 
+	const local = device
+		? startDevicePreview(
+				device,
+				(sentence) => {
+					if (!stopped) onError(null);
+					onSentence(0, sentence);
+				},
+				(throughMs) => {
+					durableThroughMs = Math.max(durableThroughMs, throughMs);
+					forgetOldFrames();
+				},
+				() => discardDevice?.(),
+			)
+		: undefined;
+
 	function connectionLost(reason = "speech_stream_unavailable") {
 		// Polls outpace the retry timer. A missing packet must not postpone a pending reconnect forever.
 		if (!connection && retryReason) return;
@@ -77,6 +99,7 @@ export function readMeetingPreview({
 	function retain(frame: Frame) {
 		if (lastEnd !== undefined && Math.abs(frame.startMs - lastEnd) <= CLOCK_TOLERANCE_MS) frame.startMs = lastEnd;
 		else if (lastEnd !== undefined) {
+			local?.abandon();
 			connectionLost("speech_preview_gap");
 			retained.length = 0;
 			retainedBytes = 0;
@@ -84,6 +107,7 @@ export function readMeetingPreview({
 		firstStart ??= frame.startMs;
 		lastEnd = endMs(frame);
 		retained.push(frame);
+		local?.push(frame);
 		retainedBytes += frame.pcm.byteLength;
 		forgetOldFrames();
 	}
@@ -147,7 +171,7 @@ export function readMeetingPreview({
 
 	function connectFromRetained(id: string) {
 		const first = retained[0];
-		if (!first) return;
+		if (!first || cloudAvailable?.() === false) return;
 		if (first.startMs > Math.max(durableThroughMs, firstStart ?? 0) + CLOCK_TOLERANCE_MS) {
 			if (!stopped && !retryReason) onError("speech_preview_gap");
 		}
@@ -167,8 +191,11 @@ export function readMeetingPreview({
 				retain(frame);
 			} else if (!retryReason && performance.now() - lastPacketAt > 10_000) onError("speech_preview_read");
 			const id = meetingId();
-			if (id) boundMeeting = id;
-			if (!connection && id && performance.now() >= retryAt) connectFromRetained(id);
+			if (id) {
+				boundMeeting = id;
+				local?.bind(id);
+			}
+			if (!local?.active && !connection && id && performance.now() >= retryAt) connectFromRetained(id);
 			if (connection) sendAvailable(connection);
 		} catch {
 			if (stopped) return;
@@ -183,8 +210,10 @@ export function readMeetingPreview({
 		stopped = true;
 		clearTimeout(timer);
 		try {
-			if (!finish) return;
-			const stopBy = performance.now() + STOP_DRAIN_MS;
+			if (!finish) {
+				local?.abandon();
+				return;
+			}
 			const id = meetingId() ?? boundMeeting;
 			if (drain) {
 				const inFlight = pending && audioPacket(await pending);
@@ -195,6 +224,11 @@ export function readMeetingPreview({
 					retain(frame);
 				}
 			}
+			if (local?.active) {
+				if (id) local.bind(id);
+				if (await local.finish(drain ? retained : [])) return;
+			}
+			const stopBy = performance.now() + STOP_DRAIN_MS;
 			if (
 				!connection &&
 				drain &&
@@ -216,6 +250,7 @@ export function readMeetingPreview({
 		} catch {
 			// The original recording can still be finalized if the preview reader failed.
 		} finally {
+			local?.abandon();
 			connection?.stream.stop();
 			connection = undefined;
 			retained.length = 0;
