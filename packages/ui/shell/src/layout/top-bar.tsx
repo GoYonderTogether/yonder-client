@@ -1,8 +1,20 @@
 import { cn } from "@yonder/ui-components";
 import type { ReactNode } from "react";
 
-/** The one icon spec for a top-bar button (back, sidebar, panel toggles), next to a `size="sm"` IconButton. */
-export const TOP_BAR_ICON = { className: "size-[var(--icon-lg)]", strokeWidth: "var(--icon-stroke)" } as const;
+export function SidebarGlyph() {
+	return (
+		<svg
+			viewBox="0 0 20 20"
+			className="size-[var(--icon-sm)]"
+			stroke="currentColor"
+			strokeLinecap="round"
+			strokeWidth="2"
+			aria-hidden="true"
+		>
+			<path d="M2 6.5h16M2 13.5h10" />
+		</svg>
+	);
+}
 
 /** Shared column header; only its empty space is a window drag region. */
 export function TopBar({

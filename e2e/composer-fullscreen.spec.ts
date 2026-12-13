@@ -1,8 +1,72 @@
 import { devices, expect, type Locator, test } from "@playwright/test";
 import { isolateChat, message } from "./chat-fixture.ts";
+import { expectSolidSurface } from "./fixtures/surface.ts";
 
 const { defaultBrowserType: _browser, ...iphone } = devices["iPhone 13"];
 const sample = "明天记得检查消息气泡和录音笔记。输入几行之后可以展开，写完再收起。";
+
+test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
+
+for (const phone of [false, true]) {
+	test.describe(phone ? "phone typing" : "desktop typing", () => {
+		test.use({ ...(phone ? iphone : { viewport: { width: 760, height: 470 } }), serviceWorkers: "block" });
+
+		test("appending characters preserves completed lines across the scroll threshold", async ({ page }) => {
+			await isolateChat(page);
+			await page.goto("/ai");
+			if (!phone) {
+				// Exercise a classic scrollbar even on a host with overlay scrollbars.
+				await page.addStyleTag({
+					content:
+						".composer-text-style { scrollbar-width:auto; scrollbar-color:auto } .composer-text-style::-webkit-scrollbar { width:17px }",
+				});
+			}
+			const input = page.locator("textarea.composer-text");
+			const history = await input.evaluateHandle((node) => {
+				const read = () => {
+					const mirror = node.parentElement?.querySelector(".composer-highlight");
+					if (!mirror) throw new Error("Missing draft mirror");
+					const range = document.createRange();
+					range.selectNodeContents(mirror);
+					const lines = Array.from(range.getClientRects(), (box) => box.width).filter(Boolean);
+					return {
+						width: node.clientWidth,
+						mirrorWidth: mirror.clientWidth,
+						height: node.clientHeight,
+						completed: lines.slice(0, -1),
+						scrolls: node.scrollHeight > node.clientHeight + 1,
+						expand: Boolean(node.parentElement?.querySelector(".composer-fullscreen-toggle")),
+					};
+				};
+				const frames = [read()];
+				document.addEventListener("input", (event) => {
+					if (event.target === node) queueMicrotask(() => frames.push(read()));
+				});
+				return frames;
+			});
+			// Plain CJK avoids legitimate reflow from punctuation or unfinished words.
+			const draft = "今天天气晴朗空气清新".repeat(phone ? 12 : 19);
+			await input.pressSequentially(draft);
+			const frames = await history.jsonValue();
+			expect(frames).toHaveLength(draft.length + 1);
+			const jumps = frames.filter((frame, index) => {
+				const previous = frames[index - 1];
+				return (
+					frame.width !== frame.mirrorWidth ||
+					frame.expand !== (phone && frame.scrolls) ||
+					(previous &&
+						(frame.height < previous.height || previous.completed.some((width, i) => frame.completed[i] !== width)))
+				);
+			});
+			expect(jumps).toEqual([]);
+			expect(frames.at(-1)?.scrolls).toBe(true);
+			expect(frames.at(-1)?.completed.length).toBeGreaterThan(2);
+			const widths = frames.map(({ width }) => width);
+			expect(widths.filter((width, index) => width !== widths[index - 1])).toHaveLength(phone ? 2 : 1);
+			await expect(input).toBeFocused();
+		});
+	});
+}
 
 function metrics(input: Locator) {
 	return input.evaluate((node) => {
@@ -81,6 +145,7 @@ for (const width of [320, 390]) {
 			await expand.tap();
 			const modal = page.getByRole("dialog", { name: "文字输入" });
 			await expect(modal).toBeVisible();
+			await expectSolidSurface(modal);
 			await expect(input).toBeFocused();
 			expect(await modal.evaluate((node) => node.getBoundingClientRect().width)).toBe(width);
 			expect((await metrics(input)).width).toBeGreaterThan(one.width);
@@ -113,6 +178,7 @@ for (const width of [320, 390]) {
 			await input.evaluate((node) => (node as HTMLTextAreaElement).setSelectionRange(2, 6));
 			await collapse.tap();
 			await expect(modal).toBeHidden();
+			await expectSolidSurface(page.locator(".composer-box"));
 			await expect(input).toBeFocused();
 			await expect(input).toHaveValue(text);
 			expect(await input.evaluate((node, original) => node === original, originalNode)).toBe(true);

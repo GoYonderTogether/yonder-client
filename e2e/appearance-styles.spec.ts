@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { conversation, isolateChat } from "./chat-fixture.ts";
+import { expectSolidSurface } from "./fixtures/surface.ts";
 
 test.use({ reducedMotion: "reduce" });
 
@@ -81,6 +82,7 @@ async function assertChatSurfaces(page: Page, dark: boolean, style: "classic" | 
 	const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 	await input.focus();
 	await expect(page.locator(".composer-box")).toHaveCSS("outline-style", "solid");
+	await expectSolidSurface(page.locator(".composer-box"));
 	await input.blur();
 	if ((await page.locator("[data-layout-mode]").getAttribute("data-layout-mode")) === "wide") {
 		const railTab = page.getByRole("navigation", { name: "主导航" }).locator('[aria-current="page"]');
@@ -90,6 +92,7 @@ async function assertChatSurfaces(page: Page, dark: boolean, style: "classic" | 
 		await expect(railTab).toHaveCSS("color", neutralText(dark));
 		// The Bot switcher names the open Bot as its current row; it carries the same neutral fill.
 		await page.locator("[data-bot-switcher]").click();
+		await expectSolidSurface(page.getByRole("menu", { name: "切换 Bot" }));
 		const selected = page
 			.getByRole("menu", { name: "切换 Bot" })
 			.getByRole("menuitemradio", { checked: true })

@@ -113,6 +113,26 @@ html:has(.landing) {
 	top: 14px;
 	width: min(772px, calc(100% - 24px));
 }
+:where(.landing) .glass-pill {
+	background: linear-gradient(155deg, #ffffff7a, transparent 48%), var(--landing-nav-fill, #ffffff9e);
+	-webkit-backdrop-filter: blur(24px) saturate(1.85);
+	backdrop-filter: blur(24px) saturate(1.85);
+	box-shadow:
+		inset 0 1px 0 #ffffffe6,
+		inset 0 -0.5px 0 #1c1f230d,
+		inset 0 0 0 0.5px #ffffff94,
+		0 0 0 0.5px #1c1f2314,
+		0 10px 30px #1818161c,
+		0 2px 8px #1818160f;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+	:where(.landing) .glass-pill {
+		background: white;
+		-webkit-backdrop-filter: none;
+		backdrop-filter: none;
+		box-shadow: var(--shadow-floating-card);
+	}
+}
 :where(.landing) .wordmark {
 	gap: 6px;
 	font-size: 22px;
@@ -1046,7 +1066,7 @@ body:has(.landing dialog[open]) {
 		left: 0;
 		display: flex;
 		flex-direction: column;
-		--glass-fill-pill: #fffffff2;
+		--landing-nav-fill: #fffffff2;
 		top: 60px;
 		width: 100%;
 		gap: 3px;

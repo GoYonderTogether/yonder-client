@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Conversation, ConversationMember, Run } from "@yonder/protocol";
 import { bot as accountBot, conversation, isolateChat, message, openBotStatus, person } from "./chat-fixture.ts";
+import { expectHeaderFade, expectSolidSurface } from "./fixtures/surface.ts";
 
 // The isolated chat fixture owns /v1 routes, including in WebKit.
 test.use({ serviceWorkers: "block" });
@@ -70,6 +71,52 @@ for (const viewport of ["desktop", "phone"] as const) {
 					}
 				: { viewport: { width: 1440, height: 900 } },
 		);
+		test("the corner controls stay aligned and keep focus through a press", async ({ page }) => {
+			await page.emulateMedia({ reducedMotion: "no-preference" });
+			await isolateChat(page);
+			await page.goto("/ai");
+			const header = page.locator("[data-floating-frame-header]");
+			const avatar = await header.locator("[data-chat-agent-avatar]").boundingBox();
+			if (!avatar) throw new Error("Expected the Bot avatar");
+			const buttons = header.locator("[data-floating-frame-controls] button");
+			await expect(buttons).toHaveCount(2);
+			const diameters: number[] = [];
+			for (const button of await buttons.all()) {
+				const box = await button.boundingBox();
+				const icon = await button.locator("svg").boundingBox();
+				if (!box || !icon) throw new Error("Missing corner control");
+				diameters.push(box.width);
+				expect(box.height).toBeCloseTo(box.width, 1);
+				expect(box.y + box.height / 2).toBeCloseTo(avatar.y + avatar.height / 2, 0);
+				expect(icon.width).toBeCloseTo(box.width / 2, 0);
+				await expect
+					.poll(() =>
+						button.evaluate((node) => {
+							const box = node.getBoundingClientRect();
+							const x = box.x + box.width / 2,
+								y = box.y + box.height / 2;
+							const edges = [
+								[-21, 0],
+								[21, 0],
+								[0, -21],
+								[0, 21],
+							] as const;
+							return edges.every(([dx, dy]) => node.contains(document.elementFromPoint(x + dx, y + dy)));
+						}),
+					)
+					.toBe(true);
+				await button.focus();
+				await page.keyboard.down("Space");
+				await expect.poll(async () => (await button.boundingBox())?.width).toBeLessThan(box.width);
+				await page.keyboard.up("Space");
+				await expect(page.locator('[role="menu"]:visible, [role="dialog"]:visible').first()).toBeVisible();
+				await page.keyboard.press("Escape");
+				await expect(page.locator('[role="menu"]:visible, [role="dialog"]:visible')).toHaveCount(0);
+				await expect(button).toBeFocused();
+				await expect.poll(() => button.boundingBox()).toEqual(box);
+			}
+			expect(diameters[0]).toBe(diameters[1]);
+		});
 		test("owned secondary Bot preserves settings and shares the Bot header", async ({ page }, info) => {
 			const secondaryBot = { ...bot, memberId: "secondary-bot", handle: "secondarybot" };
 			const secondary = {
@@ -387,13 +434,9 @@ test("desktop main Bot opens on the latest messages under its floating heading",
 	await expect(avatar).toHaveCSS("box-shadow", /rgba?\(/);
 	const [headerBox, avatarBox] = await Promise.all([header.boundingBox(), avatar.boundingBox()]);
 	if (!headerBox || !avatarBox) throw new Error("Expected a visible floating Bot avatar");
-	const fade = await header.evaluate((element) => {
-		const style = getComputedStyle(element, "::before");
-		return { height: Number.parseFloat(style.height), maskImage: style.maskImage };
-	});
-	expect(fade.height).toBeGreaterThan(0);
-	expect(headerBox.y + fade.height).toBeCloseTo(avatarBox.y, 0);
-	expect(fade.maskImage).toContain("linear-gradient");
+	await expectSolidSurface(avatar);
+	const inset = await expectHeaderFade(header);
+	expect(headerBox.y + inset).toBeCloseTo(avatarBox.y, 0);
 	await expect
 		.poll(() =>
 			header.evaluate((element) => {

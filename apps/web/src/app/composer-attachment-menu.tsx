@@ -65,7 +65,7 @@ export function ComposerAttachmentMenu({
 	return (
 		<fieldset
 			ref={panel}
-			className={mobile ? "composer-mobile-attachment-grid" : "composer-add-menu"}
+			className={mobile ? "composer-mobile-attachment-grid" : "composer-add-menu glass-sheet"}
 			aria-label={t("chat.attach")}
 			onKeyDown={(event) => {
 				if (event.key === "Escape") onClose();

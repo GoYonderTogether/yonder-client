@@ -92,7 +92,7 @@ export function VisibilityControl({
 				<div
 					role="menu"
 					aria-label={t("memory.visibility")}
-					className="absolute top-full left-0 z-50 mt-[var(--spacing-1)] min-w-max rounded-[var(--radius-control)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-raised)] p-[var(--spacing-1)] shadow-[var(--shadow-lg)]"
+					className="absolute top-full left-0 z-50 mt-[var(--spacing-1)] min-w-max rounded-[var(--radius-control)] glass-sheet p-[var(--spacing-1)]"
 				>
 					{LEVELS.map((level) => {
 						const item = VISIBILITY[level];

@@ -42,8 +42,7 @@
 	justify-items: center;
 	gap: var(--spacing-2);
 	padding-bottom: max(var(--spacing-3), env(safe-area-inset-bottom));
-	background: var(--color-bg-overlay);
-	backdrop-filter: blur(var(--spacing-3));
+	background: var(--color-bg-surface);
 }
 .meeting-camera p {
 	align-self: center;

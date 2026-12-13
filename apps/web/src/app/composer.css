@@ -15,23 +15,28 @@
 	color: var(--color-success);
 	pointer-events: none;
 }
+/* Scroll text and its highlight together inside the line box, keeping the full tap target. */
+.composer-input-surface .composer-text-style {
+	--draft-mask:
+		linear-gradient(var(--color-mask-solid) 0 0) center / 100% calc(100% - 2 * var(--composer-text-inset)) no-repeat;
+	-webkit-mask: var(--draft-mask);
+	mask: var(--draft-mask);
+	scroll-padding-block: var(--composer-text-inset);
+}
 .composer-highlight {
-	position: absolute;
-	inset: 0;
+	min-height: var(--composer-button-size);
+	max-height: var(--composer-max-height, calc(var(--control-md) * 4));
 	overflow: hidden;
 	pointer-events: none;
 	visibility: hidden;
 	color: var(--color-text-primary);
 }
-[data-composer-mobile] .composer-highlight {
-	position: relative;
-	inset: auto;
-	min-height: var(--composer-button-size);
-	max-height: var(--composer-mobile-max-height, calc(var(--control-md) * 4));
-}
 .composer-text {
-	position: relative;
-	display: block;
+	position: absolute;
+	inset: 0;
+	height: 100%;
+	field-sizing: fixed;
+	scrollbar-gutter: stable;
 	color: var(--color-text-primary);
 	caret-color: var(--color-text-primary);
 }
@@ -84,11 +89,14 @@
 [data-composer-mobile] .composer-expanded :is(.composer-text, .composer-highlight) {
 	padding-inline-end: calc(var(--composer-button-size) + var(--spacing-2));
 }
-/* A one-line draft narrows by the voice slot so the expand control's corner stays clear; the moment
-   it wraps it takes the whole row. Only that corner moves, never the wrap width of a single line. */
-[data-composer-mobile] .composer-text[data-empty] {
+/* The second grid column always has the collapsed width, even when the editor spans all four. */
+.composer-inline-probe {
+	grid-area: 1 / 2;
+	visibility: hidden;
+	min-width: 0;
 	height: var(--composer-button-size);
-	field-sizing: fixed;
+	overflow: hidden;
+	pointer-events: none;
 }
 .composer-hold-to-talk {
 	display: grid;
@@ -111,74 +119,6 @@
 .composer-box:has(.composer-hold-to-talk[data-held]) {
 	opacity: 0.28;
 }
-.composer-recording {
-	--recording-glow: var(--color-accent);
-	--recording-tint: color-mix(in srgb, var(--recording-glow) 46%, var(--color-bg-surface));
-	--recording-rim: color-mix(in srgb, var(--color-accent) 15%, var(--color-bg-surface));
-	--recording-base-radius: min(72vw, 42dvh, calc(var(--spacing-16) * 6));
-	--recording-radius: calc(var(--recording-base-radius) * 2);
-	--recording-origin: 50% calc(100% + var(--recording-base-radius) * 1.3);
-	position: fixed;
-	inset: 0;
-	z-index: 60;
-	background: color-mix(in srgb, color-mix(in srgb, var(--color-mask-solid) 78%, var(--color-accent)) 33%, transparent);
-	pointer-events: none;
-}
-.composer-recording[data-cancel] {
-	--recording-glow: var(--color-danger);
-}
-.composer-recording::before,
-.composer-recording::after {
-	position: absolute;
-	inset: auto 0 0;
-	height: var(--recording-base-radius);
-	-webkit-backdrop-filter: blur(var(--recording-blur));
-	backdrop-filter: blur(var(--recording-blur));
-	-webkit-mask-image: var(--recording-mask);
-	mask-image: var(--recording-mask);
-	content: "";
-}
-.composer-recording::before {
-	--recording-blur: calc(var(--system-bar-blur) * 0.3);
-	--recording-mask: radial-gradient(
-		circle var(--recording-radius) at var(--recording-origin),
-		var(--color-mask-solid) 65%,
-		color-mix(in srgb, var(--color-mask-solid) 45%, transparent) 96%,
-		transparent
-	);
-	background:
-		radial-gradient(
-			circle var(--recording-radius) at var(--recording-origin),
-			transparent 93%,
-			color-mix(in srgb, var(--recording-rim) 65%, transparent) 96.5%,
-			transparent 100%
-		),
-		radial-gradient(
-			circle var(--recording-radius) at var(--recording-origin),
-			color-mix(in srgb, var(--recording-tint) 62%, transparent) 65%,
-			color-mix(in srgb, var(--recording-tint) 40%, transparent) 82%,
-			transparent
-		);
-}
-.composer-recording::after {
-	--recording-blur: var(--system-bar-blur);
-	--recording-mask: radial-gradient(
-		circle calc(var(--recording-radius) * 0.9) at var(--recording-origin),
-		var(--color-mask-solid) 68%,
-		transparent
-	);
-}
-.composer-recording-label {
-	width: 100%;
-	color: var(--color-on-media);
-	text-shadow:
-		0 0 var(--spacing-1) var(--color-mask-solid),
-		0 var(--spacing-hair) var(--spacing-1) var(--color-mask-solid);
-	font-size: var(--text-body);
-	font-weight: var(--font-weight-semibold);
-	line-height: var(--text-body--line-height);
-	text-align: center;
-}
 .composer-hold-to-talk:disabled {
 	color: var(--color-text-tertiary);
 }
@@ -192,11 +132,8 @@
 	left: 0;
 	z-index: 50;
 	min-width: calc(var(--control-md) * 4);
-	border: 1px solid var(--color-border);
 	border-radius: var(--radius-card);
-	background: var(--color-bg-raised);
 	padding: var(--spacing-1);
-	box-shadow: var(--shadow-lg);
 }
 .composer-add-menu button {
 	display: flex;
@@ -292,11 +229,6 @@
 [data-message-sender="self"] > .message-attachments {
 	align-items: flex-end;
 }
-@media (prefers-reduced-motion: reduce) {
-	.composer-box {
-		transition: none;
-	}
-}
 
 .composer-mobile-attachment-grid {
 	min-width: 0;
@@ -352,23 +284,19 @@
 	background: transparent;
 	color: inherit;
 }
-[data-composer-mobile] .composer-text {
-	position: absolute;
-	inset: 0;
-	height: 100%;
-	max-height: var(--composer-mobile-max-height, calc(var(--control-md) * 4));
-	field-sizing: fixed;
+[data-composer-mobile] .composer-text-style {
 	scrollbar-width: none;
-	color: var(--color-text-primary);
+	scrollbar-gutter: auto;
 }
 [data-composer-mobile] .composer-text::-webkit-scrollbar {
 	display: none;
 }
 @media (hover: none) and (pointer: coarse) {
 	/* Share the no-zoom minimum with the textarea so their glyphs wrap at the same positions. */
-	.composer-input-surface {
+	.composer-layout {
 		--touch-field-font-size: max(16px, var(--text-body));
 	}
+	.composer-inline-probe,
 	.composer-highlight {
 		font-size: var(--touch-field-font-size);
 	}

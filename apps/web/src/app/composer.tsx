@@ -435,7 +435,7 @@ export function Composer({
 								}}
 								data-empty={mobilePicker && !draft ? true : undefined}
 								data-text-hold={textHoldAvailable || undefined}
-								className="composer-text composer-text-style min-h-[var(--composer-row-height)] min-w-0 w-full resize-none overflow-y-auto overscroll-contain bg-transparent outline-none"
+								className="composer-text composer-text-style min-h-[var(--composer-row-height)] min-w-0 w-full resize-none overflow-y-auto overscroll-none bg-transparent outline-none"
 							/>
 						</ComposerEditor>
 						{mobilePicker && onSendVoice ? (

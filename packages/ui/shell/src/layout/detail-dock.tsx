@@ -40,7 +40,7 @@ export function DetailDock({ side, desktop, layout }: { side: SideStack; desktop
 					aria-hidden="true"
 					tabIndex={-1}
 					data-detail-backdrop
-					className="absolute inset-[var(--spacing-2)] z-30 cursor-default rounded-[var(--radius-card)] bg-[var(--color-bg-overlay)]/15 backdrop-blur-[var(--spacing-1)]"
+					className="material-thick absolute inset-0 z-30 cursor-default"
 					onClick={onCollapse}
 				/>
 			) : null}

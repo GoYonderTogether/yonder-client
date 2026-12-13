@@ -11,7 +11,6 @@ import type { AppShellProps } from "./app-shell.tsx";
 import { PhoneSidebarButton } from "./phone-sidebar.tsx";
 import { SideRevealButton } from "./side-reveal-button.tsx";
 import { SidebarToggleButton } from "./sidebar-toggle-button.tsx";
-import { TOP_BAR_ICON } from "./top-bar.tsx";
 import { useChromeSize } from "./use-chrome-size.ts";
 import { useDesktopListLayout } from "./use-desktop-list-layout.ts";
 import { DETAIL_WIDTH, fitPanes, usePaneLayout } from "./use-pane-layout.ts";
@@ -133,7 +132,7 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 	};
 	const backButton = (
 		<IconButton aria-label={backLabel} size="sm" onClick={onBack}>
-			<ChevronLeft {...TOP_BAR_ICON} aria-hidden="true" />
+			<ChevronLeft aria-hidden="true" />
 		</IconButton>
 	);
 	const toggleMe = meOpen && me ? me.onClose : onOpenMe;

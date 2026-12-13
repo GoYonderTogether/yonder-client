@@ -73,7 +73,6 @@ export function BotSwitcher({
 			onSelect={select}
 			align="start"
 			wide
-			surface="solid"
 			className="min-w-0"
 			surfaceClassName="pointer-events-auto max-h-[min(60dvh,24rem)] overflow-y-auto overscroll-contain [&_[aria-checked=true]]:bg-[var(--color-bg-selected)]"
 			trigger={(props) => (

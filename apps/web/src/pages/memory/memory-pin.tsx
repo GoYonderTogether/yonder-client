@@ -80,13 +80,6 @@ export function MemoryPinBar({
 	const isToday = date === today;
 	return (
 		<div ref={bar} className={cn("memory-pin", day && "memory-pin-shown")} aria-hidden={!day}>
-			<div className="memory-pin-fog" aria-hidden>
-				<i />
-				<i />
-				<i />
-				<i />
-				<i />
-			</div>
 			<div ref={inner} className={cn("memory-pin-inner", isToday && "memory-pin-today")}>
 				{day ? (
 					<>

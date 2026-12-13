@@ -1,5 +1,5 @@
 /*
- * Shell chrome geometry, safe-area insets, translucent edge chrome, touch press feedback,
+ * Shell chrome geometry, safe-area insets, scroll fades, touch press feedback,
  * and tab animations shared across desktop, mobile web, iOS, and Android hosts.
  */
 
@@ -24,26 +24,12 @@ html[data-native-mobile="true"] [data-layout-mode="mobile"] {
 	transition: height var(--keyboard-duration, 0ms) var(--ease-keyboard);
 }
 
-/* --- Floating & translucent frame headers --- */
+/* --- Floating frame headers --- */
 html[data-native-mobile="true"] [data-frame-header],
 [data-floating-frame-header] {
 	position: absolute;
 	inset: 0 0 auto;
 	z-index: 10;
-}
-
-html[data-native-mobile="true"] :is([data-frame-header], [data-native-legal-header])::before,
-[data-floating-frame-header]::before {
-	position: absolute;
-	inset: 0 0 calc(-1 * var(--spacing-6));
-	z-index: -1;
-	background: color-mix(in srgb, var(--color-bg-base) 75%, transparent);
-	-webkit-backdrop-filter: blur(var(--material-regular-blur)) saturate(var(--material-saturate));
-	backdrop-filter: blur(var(--material-regular-blur)) saturate(var(--material-saturate));
-	-webkit-mask-image: linear-gradient(to bottom, var(--color-mask-solid) calc(100% - var(--spacing-6)), transparent);
-	mask-image: linear-gradient(to bottom, var(--color-mask-solid) calc(100% - var(--spacing-6)), transparent);
-	pointer-events: none;
-	content: "";
 }
 
 [data-floating-frame-header] {
@@ -56,39 +42,32 @@ html[data-native-mobile="true"] :is([data-frame-header], [data-native-legal-head
 	pointer-events: none;
 }
 
-/* Fade passing messages without blurring the avatar or intercepting taps. */
-[data-floating-frame-header][data-conversation-header]::after {
-	position: absolute;
-	inset: 0 0 calc(-1 * var(--spacing-4));
-	z-index: -1;
-	background: linear-gradient(
-		to bottom,
-		var(--color-bg-base) var(--floating-frame-top),
-		color-mix(in srgb, var(--color-bg-base) 70%, transparent) 65%,
-		transparent
-	);
-	pointer-events: none;
-	content: "";
-}
-
 [data-native-sheet] [data-floating-frame-header] {
 	--floating-frame-safe-top: 0px;
 }
 
-:is(html[data-native-mobile="true"] [data-floating-frame-header], [data-floating-frame-header])::before {
-	inset: 0 0 auto;
-	height: var(--floating-frame-top);
-	background: color-mix(in srgb, var(--color-bg-base) 65%, transparent);
-	-webkit-backdrop-filter: blur(var(--material-regular-blur));
-	backdrop-filter: blur(var(--material-regular-blur));
-	-webkit-mask-image: linear-gradient(var(--color-mask-solid), transparent);
-	mask-image: linear-gradient(var(--color-mask-solid), transparent);
+/* Keep system icons legible and fade scrolling text underneath the controls. */
+[data-floating-frame-header]::before,
+[data-floating-frame-header]::after {
+	position: absolute;
+	z-index: -1;
+	pointer-events: none;
+	content: "";
 }
 
-html[data-native-mobile="true"] [data-floating-frame-header]::before {
+[data-floating-frame-header]::before {
+	inset: 0 0 auto;
+	height: var(--floating-frame-top);
 	background: var(--color-bg-base);
-	-webkit-mask-image: linear-gradient(var(--color-mask-solid) 50%, transparent);
-	mask-image: linear-gradient(var(--color-mask-solid) 50%, transparent);
+}
+
+[data-floating-frame-header]::after {
+	inset: var(--floating-frame-top) 0 calc(-1 * var(--spacing-4));
+	background: linear-gradient(
+		var(--color-bg-base),
+		color-mix(in srgb, var(--color-bg-base) 70%, transparent) 50%,
+		transparent
+	);
 }
 
 [data-floating-frame-controls] {
@@ -96,6 +75,11 @@ html[data-native-mobile="true"] [data-floating-frame-header]::before {
 	z-index: var(--z-popover);
 	top: var(--floating-frame-top);
 	inset-inline: var(--spacing-3);
+}
+
+/* Keep both controls on the avatar's centre line as the status below it changes. */
+[data-floating-frame-header]:has([data-chat-agent-avatar]) [data-floating-frame-controls] {
+	top: calc(var(--floating-frame-top) + (var(--control-lg) - var(--corner-size)) / 2);
 }
 
 [data-floating-frame-leading] > button {
@@ -138,20 +122,7 @@ html[data-native-mobile="true"] [data-floating-frame-header]::before {
 	z-index: calc(var(--z-popover) - 1);
 }
 
-/* Unified mobile composer pill: identical Liquid Glass surface resting above tabs or expanded with keyboard. */
-[data-mobile-composer-slot] .composer-box {
-	background-color: var(--glass-fill-control);
-	background-image: var(--glass-sheen);
-	-webkit-backdrop-filter: blur(var(--glass-blur-md)) saturate(var(--glass-saturate));
-	backdrop-filter: blur(var(--glass-blur-md)) saturate(var(--glass-saturate));
-	box-shadow:
-		inset 0 1px 0 var(--glass-specular-top),
-		inset 0 0 0 0.5px var(--glass-rim),
-		0 0 0 0.5px var(--glass-rim-outer),
-		var(--glass-shadow-control);
-}
-
-/* Soft bottom vignette behind the floating Liquid Glass dock so scrolling content fades cleanly. */
+/* Let content fade beneath the bottom dock without applying a filter to the controls. */
 [data-layout-mode="mobile"] [data-mobile-dock-floating="true"] {
 	position: absolute;
 	inset: auto 0 0;
@@ -168,6 +139,16 @@ html[data-native-mobile="true"] [data-floating-frame-header]::before {
 	background: linear-gradient(to top, color-mix(in srgb, var(--color-bg-base) 76%, transparent) 24%, transparent);
 	pointer-events: none;
 	content: "";
+}
+
+/* Scrolling text fades to the page colour before reaching the tab glyphs. */
+[data-mobile-dock-floating="true"]:has(> [data-liquid-lens-bar])::before {
+	background: linear-gradient(
+		to top,
+		var(--color-bg-base)
+			calc(var(--tabbar-height) + var(--spacing-4) + var(--dock-bottom-inset, var(--safe-area-bottom, 0px))),
+		transparent
+	);
 }
 
 [data-floating-frame-header] + [data-frame-scroll] {
@@ -236,68 +217,27 @@ html[data-native-mobile="true"] [data-mobile-root-surface] {
 	--native-dock-height: var(--native-root-dock-height, var(--safe-area-bottom));
 }
 
-/* Non-Bot phone conversations keep the message scroller entirely below the app bar. */
+html[data-native-mobile="true"] [data-frame-header]:not([data-floating-frame-header]) {
+	background: var(--page-chrome-bg, var(--color-bg-base));
+}
+
+/* Ordinary chats and settings reserve space above the scroll view. */
 html[data-native-mobile="true"]
-	:where([data-layout-mode="mobile"])
-	[data-conversation-header]:not(:where([data-floating-frame-header])) {
+	:is(
+		[data-layout-mode="mobile"] [data-conversation-header]:not([data-floating-frame-header]),
+		[data-me-layers] [data-frame-header]
+	) {
 	position: relative;
 	inset: auto;
-	background: var(--color-bg-base);
 }
 
+html[data-native-mobile="true"] [data-me-layers] [data-frame-scroll],
 html[data-native-mobile="true"]
-	:where([data-layout-mode="mobile"])
-	[data-conversation-header]:not(:where([data-floating-frame-header]))::before {
-	content: none;
-}
-
-html[data-native-mobile="true"]
-	:where([data-layout-mode="mobile"])
-	[data-conversation-header]:not(:where([data-floating-frame-header]))
+	[data-layout-mode="mobile"]
+	[data-conversation-header]:not([data-floating-frame-header])
 	+ [data-frame-scroll] {
 	padding-top: 0;
 	scroll-padding-top: 0;
-}
-
-/* 「我」 and settings pages are forms, not feeds: keep an opaque header above the page. */
-html[data-native-mobile="true"] [data-me-layers] [data-frame-header] {
-	position: relative;
-	inset: auto;
-	background: var(--color-bg-base);
-}
-
-html[data-native-mobile="true"] [data-me-layers] [data-frame-header]::before {
-	content: none;
-}
-
-html[data-native-mobile="true"] [data-me-layers] [data-frame-scroll] {
-	padding-top: 0;
-	scroll-padding-top: 0;
-}
-
-/* Frost only the system inset on ordinary pages; app bar and content stay crisp. */
-html[data-native-mobile="true"]
-	:is(
-		[data-frame-header]:not(:where([data-conversation-header], [data-floating-frame-header])),
-		[data-native-legal-header]
-	) {
-	background: linear-gradient(
-		to bottom,
-		transparent var(--safe-area-top),
-		var(--page-chrome-bg, var(--color-bg-base)) var(--safe-area-top)
-	);
-}
-
-html[data-native-mobile="true"]
-	:is(
-		[data-frame-header]:not(:where([data-conversation-header], [data-floating-frame-header])),
-		[data-native-legal-header]
-	)::before {
-	inset: 0 0 auto;
-	height: var(--safe-area-top);
-	background: color-mix(in srgb, var(--page-chrome-bg, var(--color-bg-base)) 75%, transparent);
-	-webkit-mask-image: none;
-	mask-image: none;
 }
 
 html[data-native-mobile="true"] [data-native-legal-header] {
@@ -311,10 +251,7 @@ html[data-native-mobile="true"] [data-native-legal] article {
 html[data-native-mobile="true"] [data-native-composer] {
 	z-index: 20;
 	padding-bottom: max(var(--spacing-4), var(--safe-area-bottom));
-	background: var(--material-regular-tint);
-	-webkit-backdrop-filter: blur(var(--material-regular-blur)) saturate(var(--material-saturate));
-	backdrop-filter: blur(var(--material-regular-blur)) saturate(var(--material-saturate));
-	box-shadow: inset 0 0.5px 0 var(--material-edge);
+	background: var(--color-bg-base);
 }
 
 html[data-native-mobile="true"] [data-page-layer="detail"] {
@@ -364,29 +301,8 @@ html[data-native-mobile="true"] [data-surface="chrome"] > [data-shell-frame] > [
 		0 0 0 3.5px var(--color-text-primary);
 }
 
-/* --- Accessibility fallbacks (no !important needed: matching specificity after base rules) --- */
 @media (prefers-reduced-motion: reduce) {
 	html[data-native-mobile="true"] [data-layout-mode="mobile"] {
 		transition: none;
-	}
-}
-
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-	[data-mobile-composer-slot] .composer-box,
-	[data-floating-frame-header]::before,
-	html[data-native-mobile="true"] [data-native-composer],
-	html[data-native-mobile="true"] :is([data-frame-header], [data-native-legal-header])::before,
-	html[data-native-mobile="true"]
-		:is(
-			[data-frame-header]:not(:where([data-conversation-header], [data-floating-frame-header])),
-			[data-native-legal-header]
-		)::before,
-	:is(html[data-native-mobile="true"] [data-floating-frame-header], [data-floating-frame-header])::before,
-	html[data-native-mobile="true"] [data-floating-frame-header]::before {
-		-webkit-backdrop-filter: none;
-		backdrop-filter: none;
-		background: var(--color-bg-base);
-		background-image: none;
-		box-shadow: inset 0 0 0 1px var(--color-border-default);
 	}
 }

@@ -211,9 +211,9 @@
 .composer-box {
 	position: relative;
 	border-radius: var(--composer-radius);
-	background: var(--color-bg-subtle);
 	padding: var(--composer-padding);
-	transition: background var(--duration-fast);
+	background: var(--color-bg-surface);
+	box-shadow: var(--shadow-floating-card);
 }
 
 .composer-layout {
@@ -298,11 +298,12 @@
 }
 
 .composer-text-style {
+	--composer-text-inset: calc((var(--composer-button-size) - var(--text-body--line-height)) / 2);
 	font-family: var(--font-sans);
 	font-size: var(--text-body);
 	line-height: var(--text-body--line-height);
 	letter-spacing: inherit;
-	padding: calc((var(--composer-button-size) - var(--text-body--line-height)) / 2) var(--spacing-2);
+	padding: var(--composer-text-inset) var(--spacing-2);
 	white-space: pre-wrap;
 	overflow-wrap: break-word;
 	tab-size: 8;
@@ -381,7 +382,7 @@
 }
 
 .composer-tool:hover {
-	background: var(--color-bg-base);
+	background: var(--color-bg-hover);
 }
 
 .composer-tool:disabled {

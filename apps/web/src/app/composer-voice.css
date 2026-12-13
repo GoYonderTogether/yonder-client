@@ -1,11 +1,26 @@
-/**
- * Hold-to-talk on the phone: the gesture capsules, the streamed
- * preview and the locked/rerecording action bar. Split out of composer.css, which had grown past the
- * repo's 500-line file limit once both sides' composer work met.
- */
+/* Phone hold-to-talk gestures, live preview and locked recording controls. */
 
 .composer-text[data-text-hold][data-empty]:not(:focus) {
 	touch-action: none;
+}
+
+.composer-recording {
+	position: fixed;
+	inset: 0;
+	z-index: 60;
+	pointer-events: none;
+}
+.composer-recording:not(.composer-recording-locked) {
+	background: color-mix(in srgb, var(--color-mask-solid) 88%, transparent);
+}
+
+.composer-recording-label {
+	width: 100%;
+	color: var(--color-on-media);
+	font-size: var(--text-body);
+	font-weight: var(--font-weight-semibold);
+	line-height: var(--text-body--line-height);
+	text-align: center;
 }
 
 .composer-recording-hint {
@@ -37,15 +52,6 @@
 	align-items: center;
 	justify-content: center;
 	gap: var(--spacing-1);
-}
-
-.composer-recording-locked {
-	background: transparent;
-}
-
-.composer-recording-locked::before,
-.composer-recording-locked::after {
-	content: none;
 }
 
 .composer-recording-transcript,
@@ -159,13 +165,7 @@
 	z-index: -1;
 	inset: 0;
 	border-radius: var(--radius-full);
-	background: color-mix(
-		in srgb,
-		color-mix(in srgb, var(--color-on-media) 16%, var(--color-mask-solid)) 62%,
-		transparent
-	);
-	-webkit-backdrop-filter: blur(var(--spacing-3));
-	backdrop-filter: blur(var(--spacing-3));
+	background: color-mix(in srgb, var(--color-on-media) 28%, var(--color-mask-solid));
 	content: "";
 }
 

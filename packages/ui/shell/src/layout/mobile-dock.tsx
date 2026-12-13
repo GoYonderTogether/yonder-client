@@ -25,10 +25,7 @@ export interface MobileDockProps {
 	onHeightChange?: (height: number) => void;
 }
 
-/**
- * The phone's floating bottom dock: one consistent Liquid Glass composer pill above a short
- * Liquid Glass tab bar whose lens follows the finger (see `LiquidLensBar`).
- */
+/** The composer floats above the tabs. Only the moving selection has a background. */
 export function MobileDock({
 	root = false,
 	inert,

@@ -146,6 +146,7 @@ page,
 	--color-media-scrim: rgba(0, 0, 0, 0.42);
 	--shadow-xs: 0 1px 2px rgba(24, 24, 22, 0.04);
 	--shadow-sm: 0 2px 8px rgba(24, 24, 22, 0.05);
+	--shadow-floating-card: 0 0 0 0.5px var(--color-border-default), var(--shadow-sm);
 	--shadow-md: 0 10px 30px rgba(24, 24, 22, 0.08);
 	--shadow-lg: 0 24px 64px rgba(24, 24, 22, 0.14);
 	--ui-scale: calc(1.1 * var(--web-ui-size-ratio, 1));
@@ -198,7 +199,6 @@ page,
 	--spring-panel-damping: 46;
 	--spring-pane-stiffness: 1200;
 	--spring-pane-damping: 80;
-	--system-bar-blur: 20px;
 	--color-mask-solid: #000;
 	--feedback-duration: 600ms;
 	--feedback-reset: 2500ms;
@@ -310,6 +310,7 @@ page,
 		--color-media-scrim: rgba(0, 0, 0, 0.42);
 		--shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.2);
 		--shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.24);
+		--shadow-floating-card: 0 0 0 0.5px var(--color-border-default), var(--shadow-sm);
 		--shadow-md: 0 10px 30px rgba(0, 0, 0, 0.32);
 		--shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.44);
 	}

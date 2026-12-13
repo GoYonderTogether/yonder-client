@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { isolateChat, message } from "./chat-fixture.ts";
+import { expectSolidSurface } from "./fixtures/surface.ts";
 
 /**
  * The message menu is one compact list: a rule only between kinds of action, a row you can hit on a
@@ -27,6 +28,7 @@ async function openMenu(page: import("@playwright/test").Page, touch: boolean) {
 	}
 	const menu = page.getByRole("menu");
 	await expect(menu).toBeVisible();
+	await expectSolidSurface(menu);
 	return menu;
 }
 

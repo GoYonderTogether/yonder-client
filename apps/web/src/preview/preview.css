@@ -260,8 +260,7 @@ body:has(.photo-viewer) {
 	content: "";
 	position: absolute;
 	inset: 0;
-	background: color-mix(in srgb, var(--color-mask-solid) 95%, transparent);
-	backdrop-filter: blur(var(--spacing-2));
+	background: var(--color-mask-solid);
 }
 .photo-viewer .attachment-reader-header,
 .photo-viewer .attachment-reader-toolbar {

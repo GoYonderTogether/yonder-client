@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { devices, expect, type Locator, type Page, type Request, test } from "@playwright/test";
 import type { Attachment, SendMessageRequest } from "@yonder/protocol";
 import { conversation, isolateChat, message, person } from "./chat-fixture.ts";
+import { expectSolidSurface } from "./fixtures/surface.ts";
 
 const { defaultBrowserType: _browser, ...phone } = devices["iPhone 13"];
 const sample = resolve("e2e/fixtures/attachment-preview/audio.wav");
@@ -244,7 +245,9 @@ test("a slow microphone shows the pressed effect immediately and late capture ca
 	await expect(page.getByRole("button", { name: /^播放语音/ })).toBeVisible();
 });
 
-test("recording feedback shows a shallow arc and changes the glow on an upward swipe", async ({ page }, info) => {
+test("recording feedback highlights only the current target and keeps the same dimmed backdrop", async ({
+	page,
+}, info) => {
 	await mockVoicePreview(page);
 	await page.addInitScript(() => {
 		// Capture a browser-generated tone so this visual test does not wait for the host audio device.
@@ -300,27 +303,23 @@ test("recording feedback shows a shallow arc and changes the glow on an upward s
 	const labelBottom = viewport.height - labelBounds.y - labelBounds.height;
 	expect(labelBounds.y).toBeGreaterThan(viewport.height * 0.3);
 	expect(labelBottom).toBeGreaterThan(viewport.height * 0.4);
-	const glow = () =>
-		overlay.evaluate((element) => {
-			const style = getComputedStyle(element);
-			const wide = getComputedStyle(element, "::before");
-			const center = getComputedStyle(element, "::after");
-			return {
-				color: style.getPropertyValue("--recording-glow").trim(),
-				accent: style.getPropertyValue("--color-accent").trim(),
-				danger: style.getPropertyValue("--color-danger").trim(),
-				shade: style.backgroundColor,
-				gradient: wide.backgroundImage,
-				baseRadius: Number.parseFloat(wide.height),
-				wideMask: wide.maskImage,
-				centerMask: center.maskImage,
-				wideBlur: Number.parseFloat(wide.backdropFilter.slice(5)),
-				centerBlur: Number.parseFloat(center.backdropFilter.slice(5)),
-			};
-		});
-	const normal = await glow();
-	expect(normal.color).toBe(normal.accent);
-	expect(normal.shade).toContain("0.33");
+	const palette = await overlay.evaluate((node) => {
+		const style = getComputedStyle(node);
+		const color = (token: string) => {
+			const probe = document.createElement("span");
+			probe.style.color = style.getPropertyValue(token);
+			return probe.style.color;
+		};
+		for (const layer of ["::before", "::after"]) {
+			if (getComputedStyle(node, layer).content !== "none") throw new Error("Unexpected recording overlay layer");
+		}
+		return { shade: style.backgroundColor, cancel: color("--color-danger"), edit: color("--color-accent") };
+	});
+	await expect(overlay).toHaveCSS("backdrop-filter", "none");
+	await expect(overlay).toHaveCSS("background-image", "none");
+	const alpha = Number(/[,/]\s*([\d.]+)\)$/.exec(palette.shade)?.[1]);
+	expect(alpha).toBeGreaterThanOrEqual(0.85);
+	expect(alpha).toBeLessThanOrEqual(0.9);
 	await expect(label).toHaveCSS("color", "rgb(255, 255, 255)");
 	const leftTarget = overlay.locator(".composer-recording-target-left");
 	const rightTarget = overlay.locator(".composer-recording-target-right");
@@ -333,23 +332,14 @@ test("recording feedback shows a shallow arc and changes the glow on an upward s
 	expect(localSlopes).toHaveLength(2);
 	expect(localSlopes[0]).toBeLessThan(0);
 	expect(localSlopes[1]).toBeGreaterThan(0);
-	// Chromium serializes a circle with a single radius and omits the shape keyword.
-	const radial = /radial-gradient\((?:circle )?(\d+(?:\.\d+)?)px at 50% calc\(100% \+ (\d+(?:\.\d+)?)px\),/g;
-	const [rim, tint] = normal.gradient.matchAll(radial);
-	const [wide] = normal.wideMask.matchAll(radial);
-	const [center] = normal.centerMask.matchAll(radial);
-	if (!rim || !tint || !wide || !center) throw new Error("The recording arc or one of its masks is missing");
-	const radius = Number(wide[1]);
-	const offset = Number(wide[2]);
-	expect(radius).toBeCloseTo(normal.baseRadius * 2, 1);
-	expect(offset).toBeGreaterThan(normal.baseRadius);
-	expect(radius - offset).toBeGreaterThan(100);
-	expect(rim.slice(1)).toEqual(wide.slice(1));
-	expect(tint.slice(1)).toEqual(wide.slice(1));
-	expect(Number(center[1])).toBeCloseTo(radius * 0.9, 1);
-	expect(center[2]).toBe(wide[2]);
-	expect(normal.wideBlur).toBeGreaterThan(0);
-	expect(normal.centerBlur).toBeGreaterThan(normal.wideBlur);
+	const targetColors = () =>
+		overlay
+			.locator(".composer-recording-target")
+			.evaluateAll((targets) => targets.map((element) => getComputedStyle(element, "::before").backgroundColor));
+	const neutral = await targetColors();
+	expect(neutral).toHaveLength(2);
+	expect(neutral[0]).toBe(neutral[1]);
+	expect(neutral[0]).not.toBe("rgba(0, 0, 0, 0)");
 	await recording.move(0, -18);
 	await expect(label).toHaveText("松手发语音");
 	await recording.move(24, 0);
@@ -358,21 +348,20 @@ test("recording feedback shows a shallow arc and changes the glow on an upward s
 	await recording.move(-65, -75);
 	await expect(label).toHaveText("松手取消");
 	await expect(leftTarget).toHaveCSS("color", "rgb(255, 255, 255)");
-	const cancel = await glow();
-	expect(cancel.color).toBe(cancel.danger);
-	expect(cancel).toMatchObject({ shade: normal.shade, wideMask: normal.wideMask, centerMask: normal.centerMask });
-	expect(cancel.gradient.split(", radial-gradient")[0]).toBe(normal.gradient.split(", radial-gradient")[0]);
-	expect(cancel.gradient).not.toBe(normal.gradient);
+	await expect.poll(targetColors).toEqual([palette.cancel, neutral[1]]);
+	await expect(overlay).toHaveCSS("background-color", palette.shade);
 	expect(await label.boundingBox()).toEqual(labelBounds);
 	await page.screenshot({ path: info.outputPath("09-voice-cancel.png"), scale: "css" });
 	await recording.move(75, -80);
 	await expect(label).toHaveText("松手编辑");
 	await expect(rightTarget).toHaveText("编辑");
 	await expect(rightTarget).toHaveCSS("color", "rgb(255, 255, 255)");
+	await expect.poll(targetColors).toEqual([neutral[0], palette.edit]);
+	await expect(overlay).toHaveCSS("background-color", palette.shade);
 	await page.screenshot({ path: info.outputPath("10-voice-edit.png"), scale: "css" });
 	await recording.move(0, -12);
 	await expect(label).toHaveText("松手发语音");
-	expect(await glow()).toEqual(normal);
+	await expect.poll(targetColors).toEqual(neutral);
 	await recording.release("touchCancel");
 	await expect(overlay).toHaveCount(0);
 	await expect(page.locator(".composer-box")).toHaveCSS("opacity", "1");
@@ -670,15 +659,15 @@ test("the phone draft sits directly on the single composer card and the voice ac
 	await expect(surface).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 	await expect(surface).toHaveCSS("border-top-left-radius", "0px");
 	expect(await surface.boundingBox()).toEqual(await input.boundingBox());
-	// The card sits on the white dock and is the grey thing itself; nothing is inverted under it.
+	await expectSolidSurface(composer);
 	await expect(composer).toHaveCSS("border-top-left-radius", "25.3px");
-	await expect(composer).not.toHaveCSS("background-color", "rgb(255, 255, 255)");
+	await expect(composer).toHaveCSS("background-color", "rgb(255, 255, 255)");
 	await page.screenshot({ path: info.outputPath("mobile-text-composer.png"), scale: "css" });
 
 	await composer.getByRole("button", { name: "语音输入", exact: true }).tap();
 	const hold = composer.getByRole("button", { name: "按住说话", exact: true });
 	await expect(hold).toBeVisible();
-	// A control on the grey card: a white pill, which is what makes it read as a button.
+	await expectSolidSurface(hold);
 	await expect(hold).toHaveCSS("background-color", "rgb(255, 255, 255)");
 	await expect(hold).toHaveCSS("color", "rgb(28, 31, 35)");
 	await expect(hold).toHaveCSS("font-weight", "500");
@@ -704,6 +693,7 @@ test("the phone draft sits directly on the single composer card and the voice ac
 		await desktop.goto(new URL("/messages/main", page.url()).href);
 		await expect(desktop.locator(".composer-box").getByRole("textbox")).toBeVisible();
 		await expect(desktop.locator("[data-composer-mobile]")).toHaveCount(0);
+		await expectSolidSurface(desktop.locator(".composer-box"));
 		await expect(desktop.locator(".composer-input-surface")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 		await expect(desktop.locator(".composer-text-hold-hint")).toHaveCount(0);
 	} finally {

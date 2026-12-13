@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { bot, conversation, isolateChat, message } from "./chat-fixture.ts";
+import { expectHeaderFade, expectSolidSurface } from "./fixtures/surface.ts";
 
 test.use({
 	viewport: { width: 390, height: 844 },
@@ -96,7 +97,7 @@ for (const native of [false, true]) {
 		await expect(header.getByRole("button", { name: "Bot 状态", exact: true })).toBeVisible();
 		await expect(scroll.getByRole("log")).toBeVisible();
 		await expect(page.locator("html")).toHaveAttribute("data-theme", native ? "dark" : "light");
-		// Native chrome is opaque; web keeps the frosted fade with the same reserved space.
+		// The native and web insets cover the history without blurring it.
 		await expect(header).toHaveCSS("position", "absolute");
 		await expect(page.locator("[data-mobile-dock]")).toHaveCSS("position", "absolute");
 		const before = await header.evaluate((element) => {
@@ -104,8 +105,8 @@ for (const native of [false, true]) {
 			return { content: style.content, backdrop: style.backdropFilter, bg: style.backgroundColor };
 		});
 		expect(before.content).toBe('""');
-		if (native) expect(before.bg).toBe("rgb(22, 22, 26)");
-		else expect(before.backdrop).toContain("blur(");
+		expect(before.bg).toBe(native ? "rgb(22, 22, 26)" : "rgb(255, 255, 255)");
+		expect(before.backdrop).toBe("none");
 		await scroll.evaluate((element) => {
 			element.scrollTop = element.scrollHeight / 2;
 		});
@@ -121,7 +122,7 @@ for (const native of [false, true]) {
 			headerBox.height,
 			0,
 		);
-		// The header's frosted top stops at the header's own bottom edge, never over the messages.
+		// The top inset never extends into the messages.
 		const fadeHeight = await header.evaluate(
 			(element) => Number.parseFloat(getComputedStyle(element, "::before").height) || 0,
 		);
@@ -192,12 +193,12 @@ for (const native of [false, true]) {
 		expect(avatarBox.y - headerBox.y).toBeCloseTo(native ? safeTop : 4, 0);
 		// The local control keeps its own size; it is not stretched by the identity beside it.
 		expect(avatarButtonBox.width).toBeCloseTo(avatarButtonBox.height, 0);
-		// Each floating control owns exactly one glass surface. Keep the image itself sharp.
+		// All four controls share one opaque surface style. The image stays sharp.
 		const rim = await name.evaluate((element) => getComputedStyle(element).boxShadow);
 		expect(rim).not.toBe("none");
 		for (const control of [menu, avatar, name, avatarButton]) {
 			await expect(control).toHaveCSS("border-radius", "9999px");
-			await expect(control).toHaveCSS("backdrop-filter", /blur\(/);
+			await expectSolidSurface(control);
 			await expect(control).toHaveCSS("box-shadow", rim);
 			await control.tap({ trial: true });
 		}
@@ -206,22 +207,8 @@ for (const native of [false, true]) {
 		await expect
 			.poll(() => scroll.evaluate((element) => Number.parseFloat(getComputedStyle(element).paddingTop)))
 			.toBeCloseTo(headerBox.height, 0);
-		const blur = await header.evaluate((element) => {
-			const style = getComputedStyle(element, "::before");
-			return {
-				blur: style.backdropFilter,
-				mask: style.maskImage,
-				height: Number.parseFloat(style.height),
-				width: Number.parseFloat(style.width),
-				pointerEvents: style.pointerEvents,
-			};
-		});
-		expect(blur.blur).toContain("blur(");
-		expect(blur.mask).toContain("linear-gradient");
-		expect(blur.height).toBeGreaterThan(0);
-		expect(headerBox.y + blur.height).toBeCloseTo(avatarBox.y, 0);
-		expect(blur.width).toBeCloseTo(headerBox.width, 0);
-		expect(blur.pointerEvents).toBe("none");
+		const inset = await expectHeaderFade(header);
+		expect(headerBox.y + inset).toBeCloseTo(avatarBox.y, 0);
 		const first = scroll.locator(".message-bubble").first();
 		await expect(first).toBeAttached();
 		await scroll.evaluate((element) => {
@@ -253,7 +240,7 @@ for (const native of [false, true]) {
 				hit: element.contains(document.elementFromPoint(box.right - 56, box.top + 10)),
 			};
 		});
-		expect(under.top).toBeLessThan(headerBox.y + blur.height);
+		expect(under.top).toBeLessThan(headerBox.y + inset);
 		expect(under.bottom).toBeGreaterThan(avatarBox.y);
 		expect(under.hit).toBe(true);
 		const jump = page.getByRole("button", { name: "跳至最新", exact: true });

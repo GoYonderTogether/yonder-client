@@ -1,5 +1,6 @@
 import { devices, expect, type Page, test } from "@playwright/test";
 import { quota } from "./fixtures/quota.ts";
+import { expectPrivacyCover, expectSolidSurface } from "./fixtures/surface.ts";
 
 async function isolate(page: Page) {
 	await page.emulateMedia({ reducedMotion: "reduce" });
@@ -141,14 +142,13 @@ test.describe("phone header", () => {
 		await expect(sidebar.locator("[data-avatar-fallback]").last()).toBeVisible();
 		await expect(sidebar.locator("[data-bot-label]")).toHaveText("主 Bot");
 		await expect(sidebar.locator("[data-bot-label] svg")).toHaveAttribute("fill", "currentColor");
-		const glass = sidebar.locator(":scope > .material-thick");
-		await expect(glass).toHaveCSS("opacity", "1");
-		await expect(glass).toHaveCSS("backdrop-filter", /blur\(/);
+		const cover = sidebar.locator(":scope > .material-thick");
+		await expectPrivacyCover(cover);
 		await expect(sidebar.locator("[data-overlay-backdrop]")).toHaveCount(0);
 		const menuPanel = sidebar.getByRole("dialog", { name: "菜单" });
 		await expect(menuPanel.getByRole("heading", { name: "我的 Bot" })).toBeVisible();
-		expect(await glass.boundingBox()).toEqual({ x: 0, y: 0, ...phone.viewport });
-		expect(await menuPanel.boundingBox()).toEqual(await glass.boundingBox());
+		expect(await cover.boundingBox()).toEqual({ x: 0, y: 0, ...phone.viewport });
+		expect(await menuPanel.boundingBox()).toEqual(await cover.boundingBox());
 		const close = menuPanel.getByRole("button", { name: "关闭", exact: true });
 		await expect(close).toHaveCSS("border-radius", "9999px");
 		await close.tap();
@@ -165,6 +165,9 @@ test.describe("phone header", () => {
 		await expect(page).toHaveURL(/\/ai$/);
 		await conversationHeader.getByRole("button", { name: "菜单", exact: true }).tap();
 		await expect(menuPanel).toBeVisible();
+		await page.emulateMedia({ contrast: "more", reducedMotion: "reduce" });
+		await expectSolidSurface(cover);
+		await page.emulateMedia({ contrast: "no-preference", reducedMotion: "reduce" });
 		await page.keyboard.press("Escape");
 		await expect(sidebar).toHaveCount(0);
 
@@ -180,7 +183,7 @@ test.describe("phone header", () => {
 			await expect(topBar.getByRole("button")).toHaveCount(label === "任务" ? 2 : 1);
 			for (const button of await topBar.getByRole("button").all()) {
 				await expect(button).toHaveCSS("border-radius", "9999px");
-				await expect(button).toHaveCSS("backdrop-filter", /blur\(/);
+				await expectSolidSurface(button);
 				await button.tap({ trial: true });
 			}
 			const [bar, title] = await Promise.all([topBar.boundingBox(), heading.boundingBox()]);

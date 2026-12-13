@@ -27,11 +27,7 @@
 	height: 100%;
 }
 
-/*
- * The sign-in and setup frame paints its own page colour; with the layer beside it, the frame lets the
- * light through and its column becomes a frosted panel, and the fields get a hairline so they stay
- * readable over a moving background.
- */
+/* Let the ambient light through around the opaque form. */
 .ambient-field ~ .auth-frame {
 	background: transparent;
 }
@@ -40,14 +36,11 @@
 	box-sizing: border-box;
 	padding: var(--spacing-6);
 	border-radius: var(--radius-panel);
-	border: 1px solid var(--color-border-subtle);
-	background: color-mix(in srgb, var(--color-bg-surface) 70%, transparent);
-	-webkit-backdrop-filter: blur(18px);
-	backdrop-filter: blur(18px);
-	box-shadow: var(--shadow-sm);
+	background: var(--color-bg-surface);
+	box-shadow: var(--shadow-floating-card);
 }
 
 .ambient-field ~ .auth-frame .auth-control {
-	background: color-mix(in srgb, var(--color-bg-surface) 80%, transparent);
+	background: var(--color-bg-surface);
 	box-shadow: inset 0 0 0 1px var(--color-border-default);
 }

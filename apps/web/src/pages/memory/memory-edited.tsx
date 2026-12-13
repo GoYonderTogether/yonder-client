@@ -44,7 +44,7 @@ export function UserEditedBadge({ path }: { path: string }) {
 			{open ? (
 				<div
 					role="menu"
-					className="absolute top-full right-0 z-50 mt-[var(--spacing-1)] min-w-max rounded-[var(--radius-control)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-raised)] p-[var(--spacing-1)] shadow-[var(--shadow-lg)]"
+					className="absolute top-full right-0 z-50 mt-[var(--spacing-1)] min-w-max rounded-[var(--radius-control)] glass-sheet p-[var(--spacing-1)]"
 				>
 					<button
 						type="button"

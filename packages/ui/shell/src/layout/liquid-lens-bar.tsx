@@ -1,9 +1,16 @@
 import { cn } from "@yonder/ui-components";
-import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } from "motion/react";
+import {
+	animate,
+	type MotionStyle,
+	motion,
+	useMotionValue,
+	useReducedMotion,
+	useSpring,
+	useTransform,
+} from "motion/react";
 import type { PointerEvent, ReactNode } from "react";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { shellHaptic } from "../navigation/feedback.ts";
-import { LiquidGlassSvgDefs } from "./liquid-glass-filter.tsx";
 
 /** Which of the bar's two coincident layers a cell draws itself in. */
 export type LiquidLensLayer = "base" | "lens";
@@ -34,9 +41,9 @@ export interface LiquidLensBarProps {
 
 /** The lens glides between cells; the press lift takes time, like the system's selection capsule. */
 const GLIDE_SPRING = { stiffness: 460, damping: 34, mass: 0.78 };
-const PRESS_SPRING = { stiffness: 380, damping: 22, mass: 0.7 };
+const PRESS_SPRING = { type: "spring", stiffness: 480, damping: 24, mass: 0.7 } as const;
 const PRESS_LIFT = 1.16;
-const DRAG_THRESHOLD = 6;
+const DRAG_THRESHOLD = 3;
 /** Past the bar's ends the lens is pulled only this share of the way, like rubber. */
 const EDGE_DAMPING = 0.18;
 
@@ -64,7 +71,7 @@ interface DragState {
 }
 
 /**
- * A row of cells with one fixed glass bar and one glass lens that follows the finger.
+ * A transparent row of tabs with a single lens that follows the finger.
  *
  * - Touch down: the lens glides to the pressed cell and lifts (larger, clearer) over about a quarter
  *   of a second.
@@ -89,8 +96,12 @@ export function LiquidLensBar({ items, ariaLabel, cellClassName, className }: Li
 	const trackWidth = useMotionValue(0);
 	const springX = useSpring(0, GLIDE_SPRING);
 	const springWidth = useSpring(0, GLIDE_SPRING);
-	const lift = useSpring(1, PRESS_SPRING);
+	const lift = useMotionValue(1);
+	const highlight = useTransform(lift, [1, PRESS_LIFT], [0, 1]);
+	// Cancel the lens transform around its centre so the two sets of glyphs stay registered mid-drag.
 	const contentX = useTransform(springX, (value) => -value);
+	const contentScale = useTransform(lift, (value) => 1 / value);
+	const contentOrigin = useTransform(() => `${springX.get() + springWidth.get() / 2}px`);
 
 	const position = useCallback(
 		(left: number, width: number, jump = false) => {
@@ -155,7 +166,7 @@ export function LiquidLensBar({ items, ariaLabel, cellClassName, className }: Li
 			currentIndex: index,
 		};
 		position(cell.left - bounds.bar.left, cell.width);
-		if (!reduced) lift.set(PRESS_LIFT);
+		if (!reduced) animate(lift, PRESS_LIFT, PRESS_SPRING);
 		setLifted(true);
 		// Captured from the first touch: the lens keeps following the finger above the bar. Capture is
 		// an enhancement, so a host whose pointer it cannot capture still gets the whole gesture.
@@ -172,6 +183,8 @@ export function LiquidLensBar({ items, ariaLabel, cellClassName, className }: Li
 		if (!state.moved) {
 			if (Math.abs(event.clientX - state.startX) < DRAG_THRESHOLD) return;
 			state.moved = true;
+			// The pressed tab hasn't been selected yet. A small drag within it must still switch tabs.
+			state.currentIndex = selectedIndex;
 		}
 		const { cells, bar } = state.bounds;
 		const index = indexAt(cells, event.clientX);
@@ -179,7 +192,7 @@ export function LiquidLensBar({ items, ariaLabel, cellClassName, className }: Li
 		if (!cell) return;
 		const ideal = event.clientX - bar.left - state.grab * cell.width;
 		const edge = Math.max(0, Math.min(ideal, bar.width - cell.width));
-		position(edge + (ideal - edge) * EDGE_DAMPING, cell.width);
+		position(edge + (ideal - edge) * EDGE_DAMPING, cell.width, true);
 		if (index !== state.currentIndex) {
 			// The finger crossed into another cell: that page shows now, not on release.
 			state.currentIndex = index;
@@ -196,102 +209,95 @@ export function LiquidLensBar({ items, ariaLabel, cellClassName, className }: Li
 		if (!state || state.pointerId !== event.pointerId) return;
 		drag.current = null;
 		setLifted(false);
-		if (reduced) lift.jump(1);
-		else lift.set(1);
+		if (!reduced) {
+			// A quick tap may start and end before the first frame. Complete its pulse without delaying selection.
+			if (commit && lift.get() < 1.1) {
+				animate(lift, [lift.get(), PRESS_LIFT, 1], { duration: 0.26, times: [0, 0.32, 1], ease: "easeOut" });
+			} else animate(lift, 1, PRESS_SPRING);
+		}
 		const item = items[state.currentIndex];
 		if (commit && !state.moved && item) {
 			if (!item.selected) shellHaptic("selection");
 			item.onSelect();
 		}
-		settleOn(commit && !state.moved ? state.currentIndex : selectedIndex);
+		settleOn(commit ? state.currentIndex : selectedIndex);
 	};
 
-	// The lens' own outline in the track's coordinates; the two layers are cut along it (shell-chrome.css).
-	const lensStart = useTransform(() => `${springX.get() + (springWidth.get() * (1 - lift.get())) / 2}px`);
-	const lensEnd = useTransform(() => `${springX.get() + (springWidth.get() * (1 + lift.get())) / 2}px`);
-
 	return (
-		<motion.nav
+		<nav
 			aria-label={ariaLabel}
 			data-liquid-lens-bar
 			data-lifted={lifted || undefined}
-			// A motion element: plain React cannot write a MotionValue into a CSS variable, and both
-			// the bar's glass and the muted layer are cut along these two values.
-			style={{ "--lens-start": lensStart, "--lens-end": lensEnd } as Record<string, unknown>}
 			className={cn(
-				"pointer-events-auto relative mx-auto mb-[var(--spacing-2)] w-full max-w-[var(--width-form)] rounded-[var(--radius-full)] p-[var(--spacing-1)]",
+				"pointer-events-auto relative mx-auto mb-[var(--spacing-2)] w-full max-w-[var(--width-form)] p-[var(--spacing-1)]",
 				className,
 			)}
 		>
-			<LiquidGlassSvgDefs />
-			{/* The glass is a sibling, not an ancestor, of the lens: a nested backdrop-filter would only see
-			    the bar's own pixels instead of the page behind it. */}
-			<span
-				aria-hidden="true"
-				data-liquid-glass
-				className="glass-pill pointer-events-none absolute inset-0 rounded-[var(--radius-full)]"
-			/>
-			<div className="relative">
-				<ul
-					ref={trackRef}
-					data-liquid-track
-					onPointerDown={onPointerDown}
-					onPointerMove={onPointerMove}
-					onPointerUp={(event) => finishDrag(event, true)}
-					onPointerCancel={(event) => finishDrag(event, false)}
-					onLostPointerCapture={(event) => {
-						if (event.target === event.currentTarget) finishDrag(event, false);
-					}}
-					className="relative z-10 flex h-[var(--tabbar-height)] touch-none items-stretch gap-[var(--spacing-1)] select-none [-webkit-touch-callout:none]"
-				>
-					{items.map((item, index) => (
-						<li key={item.id} data-liquid-cell={index} className={cn("min-w-0 flex-1", item.className)}>
-							<button
-								type="button"
-								aria-label={item.label}
-								aria-current={item.selected ? "page" : undefined}
-								onClick={(event) => {
-									// A pointer's click follows its pointer events, which already decided;
-									// detail 0 is the keyboard's Enter or Space, or a scripted click.
-									if (event.detail !== 0) return;
-									if (!item.selected) shellHaptic("selection");
-									item.onSelect();
-								}}
-								className={cn(
-									"flex size-full touch-manipulation items-center justify-center rounded-[var(--radius-full)]",
-									"focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]",
-									cellClassName,
-								)}
-							>
-								{item.render("base")}
-							</button>
-						</li>
-					))}
-				</ul>
-				{ready ? (
-					<motion.span
-						aria-hidden="true"
-						data-liquid-lens
-						style={{ x: springX, width: springWidth, scale: lift }}
-						className="glass-lens pointer-events-none absolute inset-y-0 start-0 z-20 overflow-hidden rounded-[var(--radius-full)]"
-					>
-						{/* The coloured layer, slid under the lens and scaled with it. */}
-						<motion.span
-							data-liquid-layer="lens"
-							style={{ x: contentX, width: trackWidth }}
-							className="absolute inset-y-0 start-0 flex items-stretch gap-[var(--spacing-1)]"
+			<ul
+				ref={trackRef}
+				data-liquid-track
+				onPointerDown={onPointerDown}
+				onPointerMove={onPointerMove}
+				onPointerUp={(event) => finishDrag(event, true)}
+				onPointerCancel={(event) => finishDrag(event, false)}
+				onLostPointerCapture={(event) => {
+					if (event.target === event.currentTarget) finishDrag(event, false);
+				}}
+				className="flex h-[var(--tabbar-height)] touch-none items-stretch gap-[var(--spacing-1)] select-none [-webkit-touch-callout:none]"
+			>
+				{items.map((item, index) => (
+					<li key={item.id} data-liquid-cell={index} className={cn("min-w-0 flex-1", item.className)}>
+						<button
+							type="button"
+							aria-label={item.label}
+							aria-current={item.selected ? "page" : undefined}
+							onClick={(event) => {
+								// A pointer's click follows its pointer events, which already decided;
+								// detail 0 is the keyboard's Enter or Space, or a scripted click.
+								if (event.detail !== 0) return;
+								if (!item.selected) shellHaptic("selection");
+								item.onSelect();
+							}}
+							className={cn(
+								"flex size-full touch-manipulation items-center justify-center rounded-[var(--radius-full)]",
+								"focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)]",
+								cellClassName,
+							)}
 						>
-							{items.map((item) => (
-								<span key={item.id} className={cn("min-w-0 flex-1", item.className)}>
-									<span className={cn("flex size-full items-center justify-center", cellClassName)}>
-										{item.render("lens")}
-									</span>
+							{item.render("base")}
+						</button>
+					</li>
+				))}
+			</ul>
+			{ready ? (
+				<motion.span
+					aria-hidden="true"
+					data-liquid-lens
+					style={
+						{
+							x: springX,
+							width: springWidth,
+							scale: lift,
+							"--lens-light": reduced ? Number(lifted) : highlight,
+						} as MotionStyle
+					}
+					className="glass-lens pointer-events-none absolute inset-y-[var(--spacing-1)] start-[var(--spacing-1)] overflow-hidden rounded-[var(--radius-full)]"
+				>
+					<motion.span
+						data-liquid-layer="lens"
+						style={{ x: contentX, width: trackWidth, scale: contentScale, originX: contentOrigin }}
+						className="absolute inset-y-0 start-0 flex items-stretch gap-[var(--spacing-1)]"
+					>
+						{items.map((item) => (
+							<span key={item.id} className={cn("min-w-0 flex-1", item.className)}>
+								<span className={cn("flex size-full items-center justify-center", cellClassName)}>
+									{item.render("lens")}
 								</span>
-							))}
-						</motion.span>
+							</span>
+						))}
 					</motion.span>
-				) : null}
-			</div>
-		</motion.nav>
+				</motion.span>
+			) : null}
+		</nav>
 	);
 }

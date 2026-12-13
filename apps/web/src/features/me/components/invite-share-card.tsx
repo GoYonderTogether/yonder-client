@@ -76,7 +76,7 @@ export function InviteShareCard({
 	}
 	const shortName = [...name].length > 11 ? `${[...name].slice(0, 10).join("")}…` : name;
 	return (
-		<div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[var(--color-bg-overlay)] p-[var(--spacing-4)] backdrop-blur-[var(--spacing-2)]">
+		<div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[var(--color-bg-overlay)] p-[var(--spacing-4)]">
 			<button type="button" tabIndex={-1} onClick={onClose} aria-label={t("app.close")} className="absolute inset-0" />
 			<GesturePanel
 				open
@@ -93,7 +93,7 @@ export function InviteShareCard({
 					viewBox="0 0 600 800"
 					role="img"
 					aria-label={t("inviteExperience.shareCard")}
-					className="h-auto max-w-full rounded-[var(--radius-card)] shadow-[var(--shadow-lg)]"
+					className="h-auto max-w-full rounded-[var(--radius-card)] shadow-[var(--shadow-floating-card)]"
 					style={{ width: "min(52.5dvh, calc(var(--spacing-16) * 6), calc(100vw - var(--spacing-8)))" }}
 				>
 					<title>{`${name} · ${t("inviteExperience.title")}`}</title>

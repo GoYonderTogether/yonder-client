@@ -11,7 +11,7 @@
 	pointer-events: none;
 }
 
-/* Pinned bar: frosted over the page colour (never white), fading out at its lower edge. */
+/* Keep the pinned date legible as the next day scrolls into view. */
 .memory-pin {
 	position: absolute;
 	inset: 0 0 auto;
@@ -23,11 +23,7 @@
 	position: absolute;
 	inset: 0 0 calc(-1 * var(--spacing-5));
 	z-index: -1;
-	background: color-mix(in srgb, var(--memory-page) 78%, transparent);
-	-webkit-backdrop-filter: blur(var(--system-bar-blur)) saturate(1.4);
-	backdrop-filter: blur(var(--system-bar-blur)) saturate(1.4);
-	-webkit-mask-image: linear-gradient(to bottom, var(--color-mask-solid) calc(100% - var(--spacing-5)), transparent);
-	mask-image: linear-gradient(to bottom, var(--color-mask-solid) calc(100% - var(--spacing-5)), transparent);
+	background: linear-gradient(var(--memory-page) calc(100% - var(--spacing-5)), transparent);
 	content: "";
 }
 .memory-pin-shown {
@@ -199,10 +195,8 @@
 .memory-rail-focus .memory-rail-label {
 	padding: 6px var(--spacing-3);
 	border-radius: var(--radius-control);
-	background: var(--color-bg-raised);
-	box-shadow:
-		var(--shadow-md),
-		0 0 0 0.5px var(--color-border-subtle);
+	background: var(--color-bg-surface);
+	box-shadow: var(--shadow-floating-card);
 }
 .memory-rail-focus .memory-rail-label small {
 	display: block;
@@ -226,102 +220,4 @@
 /* Date index: at rest only short and long bars show, faintly coloured, longer for fuller days; the pointer opens them and the day under it grows and names itself. The old grip is gone, so only one indicator is left on the edge. */
 .memory-rail:not(.memory-rail-open) .memory-rail-label {
 	opacity: 0;
-}
-
-/* Pinned bar, fourth pass: a progressive blur. Five stacked blur layers, strongest right under the date and weaker further down, each faded in and out by its own mask so the blur eases away with no edge; a thin page-colour veil keeps the date readable. */
-.memory-pin::before,
-.memory-pin::after {
-	content: none;
-}
-.memory-pin-fog {
-	position: absolute;
-	inset: 0 0 calc(-1 * var(--spacing-12));
-	z-index: -1;
-	pointer-events: none;
-}
-.memory-pin-fog i {
-	position: absolute;
-	inset: 0;
-}
-.memory-pin-fog::after {
-	position: absolute;
-	inset: 0;
-	background: linear-gradient(
-		to bottom,
-		color-mix(in srgb, var(--memory-page) 82%, transparent),
-		color-mix(in srgb, var(--memory-page) 40%, transparent) 55%,
-		transparent
-	);
-	content: "";
-}
-.memory-pin-fog i:nth-child(1) {
-	-webkit-backdrop-filter: blur(calc(var(--system-bar-blur) * 0.8));
-	backdrop-filter: blur(calc(var(--system-bar-blur) * 0.8));
-	-webkit-mask-image: linear-gradient(
-		to bottom,
-		var(--color-mask-solid) 0%,
-		var(--color-mask-solid) 35%,
-		transparent 50%
-	);
-	mask-image: linear-gradient(to bottom, var(--color-mask-solid) 0%, var(--color-mask-solid) 35%, transparent 50%);
-}
-.memory-pin-fog i:nth-child(2) {
-	-webkit-backdrop-filter: blur(calc(var(--system-bar-blur) * 0.4));
-	backdrop-filter: blur(calc(var(--system-bar-blur) * 0.4));
-	-webkit-mask-image: linear-gradient(
-		to bottom,
-		transparent 15%,
-		var(--color-mask-solid) 30%,
-		var(--color-mask-solid) 45%,
-		transparent 60%
-	);
-	mask-image: linear-gradient(
-		to bottom,
-		transparent 15%,
-		var(--color-mask-solid) 30%,
-		var(--color-mask-solid) 45%,
-		transparent 60%
-	);
-}
-.memory-pin-fog i:nth-child(3) {
-	-webkit-backdrop-filter: blur(calc(var(--system-bar-blur) * 0.2));
-	backdrop-filter: blur(calc(var(--system-bar-blur) * 0.2));
-	-webkit-mask-image: linear-gradient(
-		to bottom,
-		transparent 30%,
-		var(--color-mask-solid) 45%,
-		var(--color-mask-solid) 60%,
-		transparent 75%
-	);
-	mask-image: linear-gradient(
-		to bottom,
-		transparent 30%,
-		var(--color-mask-solid) 45%,
-		var(--color-mask-solid) 60%,
-		transparent 75%
-	);
-}
-.memory-pin-fog i:nth-child(4) {
-	-webkit-backdrop-filter: blur(calc(var(--system-bar-blur) * 0.1));
-	backdrop-filter: blur(calc(var(--system-bar-blur) * 0.1));
-	-webkit-mask-image: linear-gradient(
-		to bottom,
-		transparent 45%,
-		var(--color-mask-solid) 60%,
-		var(--color-mask-solid) 75%,
-		transparent 90%
-	);
-	mask-image: linear-gradient(
-		to bottom,
-		transparent 45%,
-		var(--color-mask-solid) 60%,
-		var(--color-mask-solid) 75%,
-		transparent 90%
-	);
-}
-.memory-pin-fog i:nth-child(5) {
-	-webkit-backdrop-filter: blur(calc(var(--system-bar-blur) * 0.05));
-	backdrop-filter: blur(calc(var(--system-bar-blur) * 0.05));
-	-webkit-mask-image: linear-gradient(to bottom, transparent 60%, var(--color-mask-solid) 75%, transparent 100%);
-	mask-image: linear-gradient(to bottom, transparent 60%, var(--color-mask-solid) 75%, transparent 100%);
 }

@@ -1,9 +1,8 @@
 import { IconButton } from "@yonder/ui-components";
-import { PanelLeft } from "lucide-react";
 import { AnimatePresence, motion, useMotionValue } from "motion/react";
 import type { ReactNode } from "react";
 import { GesturePanel } from "../navigation/gesture-panel.tsx";
-import { TOP_BAR_ICON } from "./top-bar.tsx";
+import { SidebarGlyph } from "./top-bar.tsx";
 
 export interface PhoneSidebarProps {
 	open: boolean;
@@ -25,12 +24,12 @@ export function PhoneSidebarButton({
 }) {
 	return (
 		<IconButton aria-label={label} aria-expanded={expanded} aria-haspopup="dialog" size="sm" onClick={onOpen}>
-			<PanelLeft {...TOP_BAR_ICON} aria-hidden="true" />
+			<SidebarGlyph />
 		</IconButton>
 	);
 }
 
-/** A fixed full-screen material fades with the menu's horizontal travel. */
+/** The full-screen backdrop fades with the menu's horizontal travel. */
 export function PhoneSidebar({ open, onOpenChange, label, content }: PhoneSidebarProps) {
 	const progress = useMotionValue(0);
 	const close = () => onOpenChange(false);
@@ -40,7 +39,7 @@ export function PhoneSidebar({ open, onOpenChange, label, content }: PhoneSideba
 				<div key="phone-sidebar" data-phone-sidebar className="absolute inset-0 z-[var(--z-overlay)] overflow-hidden">
 					<motion.span
 						aria-hidden
-						className="material material-thick pointer-events-none absolute inset-0 shadow-none!"
+						className="material-thick pointer-events-none absolute inset-0"
 						style={{ opacity: progress }}
 					/>
 					<GesturePanel

@@ -24,7 +24,7 @@ export function CompactStatus({ command }: { command: ReturnType<typeof useCompa
 				? "skills.compacted"
 				: "skills.compactUnchanged";
 	return (
-		<div className="absolute bottom-full right-0 z-50 mb-[var(--spacing-2)] flex max-w-full items-center gap-[var(--spacing-2)] rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-bg-raised)] px-[var(--spacing-3)] py-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)] shadow-[var(--shadow-lg)]">
+		<div className="absolute bottom-full right-0 z-50 mb-[var(--spacing-2)] flex max-w-full items-center gap-[var(--spacing-2)] rounded-[var(--radius-control)] glass-sheet px-[var(--spacing-3)] py-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]">
 			<span role={command.isError ? "alert" : "status"}>{t(message)}</span>
 			{command.isError ? (
 				<Button variant="link" onClick={command.run}>

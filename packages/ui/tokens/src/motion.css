@@ -4,7 +4,6 @@
  */
 
 :root {
-	--system-bar-blur: 20px;
 	--color-mask-solid: #000;
 	--feedback-duration: 600ms;
 	--feedback-reset: 2500ms;

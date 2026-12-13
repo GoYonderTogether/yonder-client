@@ -26,7 +26,7 @@ export function CompletionPopup({ completion }: { completion: ReturnType<typeof 
 	const { matches, active, page, id } = completion;
 	const pages = Math.ceil(matches.length / COMPLETION_PAGE_SIZE);
 	return (
-		<div className="composer-completion" ref={completion.popup}>
+		<div className="composer-completion glass-sheet" ref={completion.popup}>
 			<div className="composer-completion-heading">
 				{t(completion.token.prefix === "@" ? "skills.members" : "skills.commandsAndSkills")}
 			</div>

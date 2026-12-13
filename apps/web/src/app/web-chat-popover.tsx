@@ -3,7 +3,7 @@ import { GesturePanel, Overlay, useDismiss, useShellChrome } from "@yonder/ui-sh
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { X } from "lucide-react";
 import { AnimatePresence } from "motion/react";
-import { type ReactNode, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import { type MouseEventHandler, type ReactNode, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
@@ -14,6 +14,7 @@ export type WebChatAnchor = {
 	"aria-expanded": boolean;
 	"aria-controls": string | undefined;
 	"aria-haspopup": "dialog";
+	onMouseDown: MouseEventHandler<HTMLElement>;
 	onClick: () => void;
 };
 
@@ -79,6 +80,10 @@ export function WebChatPopover({
 				"aria-expanded": open,
 				"aria-controls": anchored ? id : undefined,
 				"aria-haspopup": "dialog",
+				// WebKit can focus an ancestor and dismiss the panel before the trigger's click.
+				onMouseDown: (event) => {
+					if (anchored && event.button === 0) event.preventDefault();
+				},
 				onClick: open ? close : () => setOpen(true),
 			})}
 			{fullscreen ? (
@@ -94,7 +99,7 @@ export function WebChatPopover({
 									priority={19}
 									revealFrom={revealFrom}
 									onBack={close}
-									className="glass-sheet pointer-events-auto [--glass-fill-sheet:color-mix(in_srgb,var(--color-bg-base)_98%,transparent)] px-[max(var(--spacing-4),var(--safe-area-left,env(safe-area-inset-left)),var(--safe-area-right,env(safe-area-inset-right)))] pt-[var(--safe-area-top,env(safe-area-inset-top))]"
+									className="pointer-events-auto bg-[var(--color-bg-surface)] px-[max(var(--spacing-4),var(--safe-area-left,env(safe-area-inset-left)),var(--safe-area-right,env(safe-area-inset-right)))] pt-[var(--safe-area-top,env(safe-area-inset-top))]"
 								>
 									<div className="glass-actions absolute z-10 mt-[var(--spacing-3)]">
 										<IconButton size="sm" aria-label={t("app.close")} onClick={close}>

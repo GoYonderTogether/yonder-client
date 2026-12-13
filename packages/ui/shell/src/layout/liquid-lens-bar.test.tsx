@@ -58,13 +58,14 @@ test("tapping the cell already shown is still a request to go there", () => {
 	expect(onSelect.mock.calls).toEqual([["a"]]);
 });
 
-test("a tap selects the pressed cell once", () => {
+test.each([0, 6])("a tap drifting %i pixels inside a new cell selects it once", (drift) => {
 	layout();
 	const { onSelect, track } = bar("a");
-	fireEvent.pointerDown(track, pointer("pointerDown", 250));
-	fireEvent.pointerUp(track, pointer("pointerUp", 250));
-	fireEvent.click(screen.getByRole("button", { name: "C" }), followUpClick);
-	expect(onSelect.mock.calls).toEqual([["c"]]);
+	fireEvent.pointerDown(track, pointer("pointerDown", 150));
+	if (drift) fireEvent.pointerMove(track, pointer("pointerMove", 150 + drift));
+	fireEvent.pointerUp(track, pointer("pointerUp", 150 + drift));
+	fireEvent.click(screen.getByRole("button", { name: "B" }), followUpClick);
+	expect(onSelect.mock.calls).toEqual([["b"]]);
 });
 
 test("crossing into another cell selects it while the finger is still down", () => {
@@ -127,9 +128,14 @@ test("the keyboard still selects a cell", () => {
 	expect(onSelect.mock.calls).toEqual([["b"]]);
 });
 
-test("each cell is drawn in both layers", () => {
+test("the navigation contains only a tab track and its moving selection", () => {
 	layout();
-	bar("a");
+	const { track } = bar("a");
+	const nav = screen.getByRole("navigation", { name: "Tabs" });
+	expect(nav.children).toHaveLength(2);
+	expect(nav.firstElementChild).toBe(track);
+	expect(nav.lastElementChild).toHaveAttribute("data-liquid-lens");
+	expect(nav.lastElementChild).toHaveAttribute("aria-hidden", "true");
 	expect(screen.getAllByText("a-base")).toHaveLength(1);
 	expect(screen.getAllByText("a-lens")).toHaveLength(1);
 	expect(screen.getByRole("button", { name: "A" })).toHaveAttribute("aria-current", "page");

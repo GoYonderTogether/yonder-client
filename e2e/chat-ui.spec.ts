@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { devices, expect, type Page, type TestInfo, test } from "@playwright/test";
 import type { ItemSummary, SubtaskSummary } from "@yonder/protocol";
 import { bodies, bot, conversation, isolateChat, message } from "./chat-fixture.ts";
+import { expectSolidSurface } from "./fixtures/surface.ts";
 
 const path = "/ai";
 async function capture(page: Page, testInfo: TestInfo, name: string) {
@@ -24,21 +25,15 @@ async function openChat(page: Page) {
 		.toBeCloseTo(0, 2);
 }
 async function assertNoShadows(page: Page) {
-	const glassControl = await page.evaluate(() => {
+	const allowed = await page.evaluate(() => {
 		const probe = document.createElement("div");
-		probe.className = "glass-control";
 		document.body.appendChild(probe);
-		const value = getComputedStyle(probe).boxShadow;
-		probe.remove();
-		return value;
-	});
-	const cardShadow = await page.evaluate(() => {
-		const probe = document.createElement("div");
+		probe.style.boxShadow = "var(--shadow-floating-card)";
+		const control = getComputedStyle(probe).boxShadow;
 		probe.style.boxShadow = "var(--shadow-xs)";
-		document.body.appendChild(probe);
-		const value = getComputedStyle(probe).boxShadow;
+		const cardShadow = getComputedStyle(probe).boxShadow;
 		probe.remove();
-		return value;
+		return { control, cardShadow };
 	});
 	const shadows = await page.locator("#root *").evaluateAll(
 		(elements, allowed) =>
@@ -48,15 +43,11 @@ async function assertNoShadows(page: Page) {
 				if (node.matches('[role="dialog"][data-page-layer="me"]')) return [];
 				if (node.matches("button[data-chat-jump-latest]")) return [];
 				const shadow = getComputedStyle(node).boxShadow;
-				// The glass dock has one inset hairline and casts no drop shadow.
-				const opacity = document.documentElement.dataset.theme === "dark" ? 0.1 : 0.6;
-				const hairline = `rgba(255, 255, 255, ${opacity}) 0px 0.5px 0px 0px inset`;
-				if (node.matches(".material-bar") && shadow === hairline) return [];
 				if (
 					node.matches(
 						"[data-bot-switcher], .composer-box, [data-chat-agent-avatar], [data-chat-agent-name], [data-chat-agent-task], [data-frame-header] .ghost-icon",
 					) &&
-					shadow === allowed.glassControl
+					shadow === allowed.control
 				)
 					return [];
 				// The product card around the chat (`frames.tsx`) is one surface: its own hairline drop.
@@ -64,7 +55,7 @@ async function assertNoShadows(page: Page) {
 				if (node.matches("main") && shadow.includes(allowed.cardShadow)) return [];
 				return shadow === "none" ? [] : [{ tag: node.tagName, className: node.className, shadow }];
 			}),
-		{ glassControl, cardShadow },
+		allowed,
 	);
 	expect(shadows).toEqual([]);
 }
@@ -127,7 +118,10 @@ async function assertComposer(page: Page, maxLines: number, onMultiline?: () => 
 	const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 	const initial = await input.boundingBox();
 	expect(initial).not.toBeNull();
+	const card = page.locator(".composer-box").filter({ has: input });
+	await expectSolidSurface(card);
 	await input.fill("单行输入检查");
+	await expectSolidSurface(card);
 	const single = await input.evaluate((element) => {
 		const area = element as HTMLTextAreaElement;
 		const style = getComputedStyle(area);
@@ -165,15 +159,38 @@ async function assertComposer(page: Page, maxLines: number, onMultiline?: () => 
 	expect(single.paddingLeft).toBe(single.spacing2);
 	expect(single.paddingRight).toBe(single.spacing2);
 	expect(single.center).toBeCloseTo(single.buttonCenter, 0);
-	await input.fill("多行文本\n".repeat(30));
+	await input.press("End");
+	await page.keyboard.insertText("\n第二行");
+	await expect(input).toHaveValue("单行输入检查\n第二行");
+	await expectSolidSurface(card);
+	await page.keyboard.insertText("\n多行文本".repeat(30));
+	await expectSolidSurface(card);
 	// At these viewport heights, the desktop or phone line cap is reached before the panel cap.
 	await expect
 		.poll(async () => (await input.boundingBox())?.height)
 		.toBeCloseTo(single.lineHeight * maxLines + single.paddingBlock, 0);
 	await expect.poll(() => input.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
 	await onMultiline?.();
+	// Changing the first offscreen line must not paint a strip of text in the bottom padding.
+	const visibleDraft = async (hiddenLine: string) => {
+		await input.fill(`${"多行文本\n".repeat(maxLines)}${hiddenLine}`);
+		await input.blur();
+		await input.evaluate(async (node) => {
+			(node as HTMLTextAreaElement).setSelectionRange(0, 0);
+			node.scrollTo({ top: 0, behavior: "instant" });
+			// Let the browser finish caret scrolling and the mirror paint the same first line.
+			await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+		});
+		await expect(input).not.toBeFocused();
+		await expect(input).toHaveJSProperty("scrollTop", 0);
+		await expect(card.locator(".composer-highlight")).toHaveJSProperty("scrollTop", 0);
+		return input.screenshot({ animations: "disabled", caret: "hide" });
+	};
+	const plain = await visibleDraft("　　　。");
+	expect((await visibleDraft("冒出残字")).equals(plain), "Only full lines should be visible").toBe(true);
 	await input.fill("");
 	await expect.poll(async () => (await input.boundingBox())?.height).toBe(initial?.height);
+	await expectSolidSurface(card);
 }
 
 for (const dark of [false, true]) {
@@ -186,7 +203,9 @@ for (const dark of [false, true]) {
 		await assertBubbles(page);
 		const toolbar = page.locator("[data-floating-frame-trailing]").getByRole("button");
 		await expect(toolbar).toHaveCount(1);
-		await expect(toolbar).toHaveCSS("backdrop-filter", /blur\(/);
+		await expectSolidSurface(page.locator("[data-bot-switcher]"));
+		await expectSolidSurface(page.locator("[data-chat-agent-avatar]"));
+		await expectSolidSurface(toolbar);
 		await expect(toolbar).toHaveCSS("border-radius", "9999px");
 		await expect(toolbar).toHaveAccessibleName("对话操作");
 		await toolbar.click({ trial: true });

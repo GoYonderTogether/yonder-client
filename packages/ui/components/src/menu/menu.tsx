@@ -2,14 +2,8 @@ import type { KeyboardEvent, MouseEvent, ReactNode, Ref } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "../cn.ts";
 
-/**
- * The one floating surface for menus, listboxes and pickers: control radius, a subtle border, the
- * large shadow, 4px padding. `Popover` and `Menu` both use it, so every anchored panel matches.
- */
-const MENU_BORDER = "border border-[var(--color-border-subtle)]";
-const MENU_FRAME = "rounded-[var(--radius-control)] p-[var(--spacing-1)]";
-const PANEL_FRAME = "rounded-[var(--radius-panel)] p-[var(--spacing-3)]";
-export const MENU_SURFACE = cn(MENU_BORDER, MENU_FRAME, "glass-sheet");
+export const MENU_SURFACE = "glass-sheet rounded-[var(--radius-control)] p-[var(--spacing-1)]";
+const PANEL_FRAME = "glass-sheet rounded-[var(--radius-panel)] p-[var(--spacing-3)]";
 
 /** One row inside the surface: body text, 12/8 padding, the small control radius. */
 export const MENU_ITEM =
@@ -23,8 +17,6 @@ export interface MenuSurfaceProps {
 	align?: "start" | "end";
 	/** A viewport-bounded picker can shrink below its longest row. */
 	fitContent?: boolean;
-	/** An opaque picker can stay readable over content without blurring background colors into the rows. */
-	surface?: "material" | "solid";
 	/** Content panels use the existing panel radius and inset; action menus keep their compact frame. */
 	frame?: "menu" | "panel";
 	className?: string;
@@ -41,7 +33,6 @@ export function MenuSurface({
 	side = "bottom",
 	align = "start",
 	fitContent = true,
-	surface = "material",
 	frame = "menu",
 	className,
 	...rest
@@ -54,9 +45,7 @@ export function MenuSurface({
 				fitContent && "min-w-max",
 				side === "bottom" ? "top-full mt-[var(--spacing-1)]" : "bottom-full mb-[var(--spacing-1)]",
 				align === "start" ? "start-0" : "end-0",
-				MENU_BORDER,
-				frame === "panel" ? PANEL_FRAME : MENU_FRAME,
-				surface === "solid" ? "bg-[var(--color-bg-base)] shadow-[var(--shadow-md)]" : "glass-sheet",
+				frame === "panel" ? PANEL_FRAME : MENU_SURFACE,
 				className,
 			)}
 		>
@@ -103,7 +92,6 @@ export interface MenuProps {
 	align?: "start" | "end";
 	/** Opens at the menu width token instead of the widest label, for rows with an avatar. */
 	wide?: boolean;
-	surface?: MenuSurfaceProps["surface"];
 	surfaceClassName?: string;
 	className?: string;
 }
@@ -121,7 +109,6 @@ export function Menu({
 	side = "bottom",
 	align = "end",
 	wide = false,
-	surface = "material",
 	surfaceClassName,
 	className,
 }: MenuProps) {
@@ -206,7 +193,6 @@ export function Menu({
 					aria-label={label}
 					side={side}
 					align={align}
-					surface={surface}
 					className={cn(wide && "min-w-[var(--width-menu)]!", surfaceClassName)}
 					onKeyDown={onMenuKeyDown}
 					onContextMenu={(event) => event.preventDefault()}

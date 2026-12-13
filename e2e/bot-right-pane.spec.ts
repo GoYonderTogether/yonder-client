@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { bot, isolateChat, message, openBotProfile } from "./chat-fixture.ts";
+import { expectPrivacyCover } from "./fixtures/surface.ts";
 
 const dock = (page: Page) => page.locator("[data-detail-pane]:visible");
 const collapse = (page: Page) => dock(page).getByRole("button", { name: "收起详情", exact: true });
@@ -221,7 +222,9 @@ test("file and image readers can be closed independently of the chat", async ({ 
 		await expect(resume).toBeFocused();
 		await resume.click();
 		await expect(reader).toBeVisible();
-		await page.locator("[data-detail-backdrop]").click({ position: { x: 5, y: 80 } });
+		const cover = page.locator("[data-detail-backdrop]");
+		await expectPrivacyCover(cover);
+		await cover.click({ position: { x: 5, y: 80 } });
 		await expect(resume).toBeVisible();
 		await resume.click();
 		await page.setViewportSize({ width: 1440, height: 875 });

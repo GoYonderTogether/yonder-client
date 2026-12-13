@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { conversation, isolateChat, message } from "./chat-fixture.ts";
+import { expectHeaderFade, expectSolidSurface } from "./fixtures/surface.ts";
 
 for (const native of [false, true]) {
 	test.describe(native ? "native mobile" : "desktop", () => {
@@ -61,14 +62,9 @@ for (const native of [false, true]) {
 			});
 			expect(scrollTop).toBe(40);
 			await page.screenshot({ path: info.outputPath("messages-list.png"), animations: "disabled" });
-			const chrome = await header.evaluate((element) => {
-				const pseudo = getComputedStyle(element, "::before");
-				const top = Number.parseFloat(getComputedStyle(element).paddingTop);
-				return { backdrop: pseudo.backdropFilter, mask: pseudo.maskImage, top };
-			});
-			expect(chrome.top).toBeCloseTo(native ? safeTop : 4.4, 0);
-			expect(chrome.backdrop).toContain("blur(");
-			expect(chrome.mask).toContain("linear-gradient");
+			const top = await header.evaluate((element) => Number.parseFloat(getComputedStyle(element).paddingTop));
+			expect(top).toBeCloseTo(native ? safeTop : 4.4, 0);
+			expect(await expectHeaderFade(header)).toBeCloseTo(top, 0);
 
 			// A non-chat page (the legal text) keeps its own header and the same top inset.
 			await page.goto("/privacy");
@@ -77,9 +73,8 @@ for (const native of [false, true]) {
 			await page.evaluate(() => window.scrollTo(0, 158));
 			await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(158);
 			await page.screenshot({ path: info.outputPath("privacy.png"), animations: "disabled" });
-			expect(await legal.evaluate((element) => getComputedStyle(element, "::before").height)).toBe(
-				native ? `${safeTop}px` : "auto",
-			);
+			await expectSolidSurface(legal);
+			expect(await legal.evaluate((element) => getComputedStyle(element, "::before").content)).toBe("none");
 			expect(await legal.evaluate((element) => getComputedStyle(element).paddingTop)).toBe(
 				native ? `${safeTop}px` : "0px",
 			);
