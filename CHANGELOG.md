@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [0.3.26121304] - 2026-12-13
+
+### Added
+
+- chat：animate Bot listening and live work in the header and verify current interaction flows
+- chat：bundle four SVG families for 30 task topics and choose styles by context
+- chat：restore the Bot caption and show listening status below a centered avatar
+- recordings：move live timer to the header, switch views and return from system controls
+- recordings：simplify live notes, capture and manage media, quote recordings and recover subtitles
+- recordings：carry live summaries and per-message recording references
+- models：order main and delegated work separately and share selected desktop subscriptions
+
+### Changed
+
+- chat：simplify card decisions and show task and channel identity
+- chat：unify card actions, reconcile pending choices and report device failures
+
 ## [0.3.26121303] - 2026-12-13
 
 ### Added
