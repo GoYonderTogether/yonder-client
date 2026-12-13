@@ -1,4 +1,4 @@
-import type { MeetingLiveNote } from "./live-sources.ts";
+import type { MeetingLiveNote, MeetingLiveSummary } from "./live-sources.ts";
 
 /** Long recordings are separate from short voice input; all media remains private. */
 export type MeetingStatus =
@@ -112,6 +112,7 @@ export interface StartLiveMeetingRequest {
 export type LiveMeetingCaptureState = "recording" | "paused" | "interrupted";
 
 export interface LiveMeetingProgress {
+	liveSummary?: MeetingLiveSummary;
 	/** The final seal boundary when reading a source that may finish syncing after stop. */
 	endedAt?: number;
 	meetingId: string;

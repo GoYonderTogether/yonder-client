@@ -41,8 +41,16 @@ export interface MeetingLivePhotoItem {
 
 export type MeetingLiveCaptureState = "recording" | "paused" | "ended";
 
+/** Draft generated from confirmed speech up to this position, measured from recording start. */
+export interface MeetingLiveSummary {
+	title: string;
+	body: string;
+	throughMs: number;
+}
+
 /** Everything the joining device and the panel need about a recording in progress. */
 export interface MeetingLiveCurrent {
+	liveSummary?: MeetingLiveSummary;
 	meetingId: string;
 	clientRecordingId?: string;
 	conversationId: string;

@@ -339,6 +339,8 @@ export interface MessagePage {
 }
 
 export interface SendMessageRequest {
+	/** Pin this message to the active recording in this conversation. Null explicitly opts out. */
+	recordingId?: string | null;
 	type: "text" | "voice";
 	body: string;
 	attachmentIds?: string[];
