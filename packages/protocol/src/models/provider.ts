@@ -301,11 +301,6 @@ export interface ProviderTestResult {
 	error?: { status: number | null; body: string };
 }
 
-/** A fresh reading from the upstream account. Unsupported and failed readings have no numeric value. */
-export type ProviderBalance =
-	| { status: "ok"; checkedAt: string; available: boolean; balances: { currency: string; amount: string }[] }
-	| { status: "unsupported" | "unavailable"; checkedAt: string };
-
 /** Own provider activity. Amounts are decimal strings, grouped by currency and source. */
 export interface ProviderInsights {
 	activeFallback?: { model: string; reason: string; toProvider: string | null; toModel: string | null; until: string };
