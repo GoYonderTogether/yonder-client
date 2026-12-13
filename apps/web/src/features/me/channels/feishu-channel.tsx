@@ -1,9 +1,18 @@
 import { InteractionCard, InteractionCardActions } from "@yonder/chat-presentation";
-import { BrandedQrCode, Button, InlineError, ListGroup, ListRow, ListSwitch, ListValue } from "@yonder/ui-components";
+import {
+	BrandedQrCode,
+	BrandIcon,
+	Button,
+	InlineError,
+	ListGroup,
+	ListRow,
+	ListSwitch,
+	ListValue,
+} from "@yonder/ui-components";
 import { useChannelActions, useChannelAttempt, useChannels } from "@yonder/ui-data";
 import { ConfirmDialog } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { ExternalLink, MessageCircle } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChannelLoadFailure, channelStatus, findBotChannel, type MessageChannel } from "./channel-directory.tsx";
@@ -37,7 +46,8 @@ export function FeishuAttemptCard({ id, onRetry }: { id: string; onRetry?: () =>
 			as="div"
 			title={title}
 			label={title}
-			glyph={<MessageCircle aria-hidden size={ICON_SIZE.md} />}
+			glyph={attempt ? <BrandIcon name={attempt.provider ?? "feishu"} size={32} /> : null}
+			className={attempt && !live && !failed && !retry ? "interaction-card-receipt" : undefined}
 			detail={failed ? undefined : <span role="status">{status}</span>}
 		>
 			{failed ? <InlineError>{status}</InlineError> : null}
@@ -54,7 +64,7 @@ export function FeishuAttemptCard({ id, onRetry }: { id: string; onRetry?: () =>
 							href={link}
 							target="_blank"
 							rel="noopener noreferrer"
-							className="inline-flex min-h-[var(--control-md)] items-center gap-[var(--spacing-2)] rounded-[var(--radius-control)] bg-[var(--color-accent)] px-[var(--spacing-4)] text-body font-medium text-[var(--color-text-inverse)] hover:bg-[var(--color-accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+							className="inline-flex min-h-[var(--control-md)] items-center gap-[var(--spacing-1)] rounded-[var(--radius-control)] border border-[var(--color-border)] px-[var(--spacing-3)] text-body font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
 						>
 							{t("channels.authorize")}
 							<ExternalLink size={ICON_SIZE.sm} aria-hidden />

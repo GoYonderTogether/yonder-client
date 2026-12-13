@@ -508,3 +508,23 @@ test("a person message cannot mount an Agent card alongside its text", () => {
 	expect(getByText("正文 human")).toBeVisible();
 	expect(container.querySelector("[data-interaction-card]")).toBeNull();
 });
+
+test("a channel badge follows the avatar only for a uniform run from the signed-in person", () => {
+	const source = message("via", person.id, { channelSource: "feishu" });
+	const ui = render(view([source]));
+	expect(ui.getByRole("img", { name: "来自飞书" }).closest("[data-message-sender-avatar]")).not.toBeNull();
+	ui.rerender(view([source, message("local", person.id), message("other", "alice", { channelSource: "wechat" })]));
+	expect(ui.getByRole("img", { name: "来自飞书" }).closest("article")).toHaveAttribute("data-message-id", "via");
+	expect(ui.queryByRole("img", { name: "来自微信 iLink" })).toBeNull();
+});
+
+test("task previews honour an explicit semantic icon and infer one for older titles", () => {
+	const card = (id: string, taskSession: NonNullable<CachedMessage["taskSession"]>) =>
+		message(id, bot.id, { senderKind: "bot", body: "", taskSession });
+	const { container } = render(
+		view([card("first", { id: "t1", title: "旅行", iconId: "coffee" }), card("second", { id: "t2", title: "旅行" })]),
+	);
+	expect(
+		[...container.querySelectorAll("[data-task-icon]")].map((node) => node.getAttribute("data-task-icon")),
+	).toEqual(["coffee", "travel"]);
+});

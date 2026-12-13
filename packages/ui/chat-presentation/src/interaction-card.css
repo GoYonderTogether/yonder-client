@@ -1,4 +1,9 @@
+/* Keep the chat's actions neutral. Sender colours and brand assets keep their own identity. */
 .interaction-card {
+	--color-accent: var(--color-text-primary);
+	--color-accent-text: var(--color-text-primary);
+	--color-accent-hover: var(--color-text-secondary);
+	--color-accent-subtle: var(--color-bg-subtle);
 	box-sizing: border-box;
 	display: flex;
 	width: 100%;
@@ -8,13 +13,13 @@
 	gap: var(--spacing-3);
 	padding: var(--spacing-3);
 	border-radius: var(--radius-card);
-	background: var(--color-bg-card);
+	border: 1px solid var(--color-border);
+	background: var(--color-bg-surface);
 	color: var(--color-text-primary);
 }
 
 .interaction-card-link {
 	min-height: var(--control-lg);
-	border: 0;
 	text-align: start;
 	cursor: pointer;
 }
@@ -24,7 +29,7 @@
 }
 
 .interaction-card-link:focus-visible,
-.interaction-card-choice:focus-within,
+.interaction-card-choice:has(:focus-visible),
 .interaction-card-field:focus-visible {
 	outline: 2px solid var(--color-accent);
 	outline-offset: -2px;
@@ -43,9 +48,7 @@
 	min-height: var(--control-sm);
 	align-items: center;
 	justify-content: center;
-	border-radius: var(--radius-control-sm);
-	background: var(--color-accent-subtle);
-	color: var(--color-accent-text);
+	color: var(--color-text-secondary);
 }
 
 .interaction-card-heading {
@@ -66,9 +69,9 @@
 	min-width: 0;
 	margin: 0;
 	color: var(--color-text-primary);
-	font-size: var(--text-h3);
+	font-size: var(--text-body);
 	font-weight: var(--font-weight-semibold);
-	line-height: var(--text-h3--line-height);
+	line-height: var(--text-body--line-height);
 	overflow-wrap: anywhere;
 }
 
@@ -116,6 +119,10 @@
 	border: 0;
 }
 
+.interaction-card-choices {
+	gap: 0;
+}
+
 .interaction-card-choice {
 	cursor: pointer;
 	box-sizing: border-box;
@@ -126,9 +133,9 @@
 	gap: var(--spacing-2);
 	margin: 0;
 	padding: var(--spacing-2) var(--spacing-3);
-	border: 1px solid var(--color-border);
+	border: 0;
 	border-radius: var(--radius-control);
-	background: var(--color-bg-raised);
+	background: transparent;
 	color: var(--color-text-primary);
 	font-size: var(--text-body);
 	line-height: var(--text-body--line-height);
@@ -142,8 +149,8 @@
 }
 
 .interaction-card-choice-selected {
-	border-color: var(--color-accent);
-	background: var(--color-accent-subtle);
+	background: var(--color-bg-subtle);
+	font-weight: var(--font-weight-medium);
 }
 
 .interaction-card-device-list {
@@ -156,6 +163,10 @@
 .interaction-card-device-list .interaction-card-choice {
 	flex: none;
 	align-items: center;
+}
+
+.interaction-card-device-list input {
+	margin-block-start: 0;
 }
 
 .interaction-card-device-name {
@@ -224,7 +235,7 @@
 	}
 
 	.interaction-card-choices:not(:disabled) .interaction-card-choice:hover {
-		border-color: var(--color-accent);
+		background: var(--color-bg-hover);
 	}
 }
 
@@ -247,4 +258,19 @@
 
 .interaction-card-preview .interaction-card-detail {
 	word-break: keep-all;
+}
+
+/* Once a decision has been made it reads like conversation history. */
+.interaction-card-receipt {
+	background: transparent;
+	border: 0;
+	padding: var(--spacing-1) 0;
+	gap: var(--spacing-1);
+}
+
+.interaction-card-receipt .interaction-card-title {
+	font-size: var(--text-caption);
+	line-height: var(--text-caption--line-height);
+	font-weight: var(--font-weight-normal);
+	color: var(--color-text-tertiary);
 }

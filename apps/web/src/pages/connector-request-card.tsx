@@ -110,6 +110,7 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 		<InteractionCard
 			as="div"
 			title={title}
+			className={settled && !canResume ? "interaction-card-receipt" : undefined}
 			label={title}
 			detail={
 				settled ? (row.deviceName ? t("connectors.requestDevice", { device: row.deviceName }) : undefined) : detail

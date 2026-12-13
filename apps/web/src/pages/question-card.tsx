@@ -84,6 +84,7 @@ export function QuestionCard({
 
 	return (
 		<InteractionCard
+			className={settled ? "interaction-card-receipt" : undefined}
 			as="div"
 			label={question.question}
 			title={question.question}

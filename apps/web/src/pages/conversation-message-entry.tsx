@@ -5,11 +5,12 @@ import {
 	scheduleFailureText,
 } from "@yonder/chat-model";
 import { MessageBubble, SystemNotice } from "@yonder/chat-presentation";
-import { BrandIcon, Button, RecordingGlyph, Spinner } from "@yonder/ui-components";
+import { Button, RecordingGlyph, Spinner } from "@yonder/ui-components";
 import type { CachedMessage } from "@yonder/ui-data";
 import { resolveLocale } from "@yonder/ui-i18n";
 import { useTranslation } from "react-i18next";
 import { AgentCardMessage } from "./agent-card-message.tsx";
+import { ChannelBadge } from "./channel-source.tsx";
 import { ConnectorIntakeMessageCard } from "./connector-intake-card.tsx";
 import { ConnectorRequestCard } from "./connector-request-card.tsx";
 import { useOpenMeetingDetail } from "./meeting-detail.tsx";
@@ -29,6 +30,7 @@ import { VoiceMessage } from "./voice-message.tsx";
 export interface MessageEntryProps {
 	message: CachedMessage;
 	self: boolean;
+	sourceOnAvatar?: boolean;
 	showGroupBotStatus?: boolean;
 	disconnected: boolean;
 	onResend: (message: CachedMessage) => void;
@@ -56,6 +58,7 @@ export function MessageEntry({
 	message,
 	self,
 	showGroupBotStatus,
+	sourceOnAvatar,
 	disconnected,
 	onResend,
 	onOpenMeeting,
@@ -152,13 +155,8 @@ export function MessageEntry({
 				/>
 			) : message.body?.trim() || (message.streaming && message.senderKind !== "bot") ? (
 				<MessageBubble as="div" self={self}>
-					{self && message.senderKind === "person" && message.channelSource && (
-						<BrandIcon
-							name={message.channelSource}
-							title={t("channels.via", { channel: t(`channels.${message.channelSource}`) })}
-							size={14}
-							className="pointer-events-none absolute bottom-0 end-0 translate-x-1/4 translate-y-1/4 bg-[var(--color-bg-page)] ring-1 ring-[var(--color-bg-page)]"
-						/>
+					{!sourceOnAvatar && self && message.senderKind === "person" && message.channelSource && (
+						<ChannelBadge source={message.channelSource} />
 					)}
 					{message.questionReply?.question ? (
 						<blockquote className="m-0 mb-[var(--spacing-2)] whitespace-pre-wrap break-words border-s border-[var(--color-border-subtle)] ps-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]">

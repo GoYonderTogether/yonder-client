@@ -9,7 +9,6 @@ import {
 } from "@yonder/chat-model";
 import { MessageRun, MessageTime } from "@yonder/chat-presentation";
 import type { Conversation, Member } from "@yonder/protocol";
-import { Avatar } from "@yonder/ui-components";
 import type { CachedMessage } from "@yonder/ui-data";
 import { resolveLocale } from "@yonder/ui-i18n";
 import { MAIN_CONVERSATION } from "@yonder/ui-shell";
@@ -19,6 +18,7 @@ import { useAppNotice } from "../app/app-notice.tsx";
 import { ComposerQuoteContext, splitExcerpt } from "../app/composer-quote.tsx";
 import { FeishuAttemptCard } from "../features/me/index.ts";
 import { BotName, systemEventText } from "../features/members/index.ts";
+import { SourceAvatar } from "./channel-source.tsx";
 import { MessageEntry, type MessageEntryProps, RunFailureNotice } from "./conversation-message-entry.tsx";
 import {
 	isOwnedBotChat,
@@ -202,6 +202,16 @@ export function ConversationMessages({
 			conversation.kind === "group" && !conversation.closedReason && person && !self && peer && onMention
 				? () => onMention(peer.memberId, name)
 				: undefined;
+		// A single sender run can contain both app and external messages.
+		// A shared badge is accurate only if every message came through the same channel.
+		const source =
+			self &&
+			first.senderKind === "person" &&
+			showAvatars &&
+			first.channelSource &&
+			spoken.every((item) => item.channelSource === first.channelSource)
+				? first.channelSource
+				: undefined;
 		const entries = spoken.map((message) => {
 			if (message.friendRequestId || message.channelAttemptId)
 				return (
@@ -277,6 +287,7 @@ export function ConversationMessages({
 					message={visibleMessage}
 					self={self}
 					{...actions}
+					sourceOnAvatar={Boolean(source)}
 					showGroupBotStatus={conversation.kind === "group" && self}
 					personId={person?.id}
 					deviceFiles={deviceFiles}
@@ -319,7 +330,8 @@ export function ConversationMessages({
 		if (!spoken.length) return <Fragment key={first.id}>{notices}</Fragment>;
 		const owner = first.senderKind === "person" && first.senderId === conversation.ownerId;
 		const face = (
-			<Avatar
+			<SourceAvatar
+				source={source}
 				name={name}
 				src={member?.avatarUrl}
 				color={member?.avatarColor}

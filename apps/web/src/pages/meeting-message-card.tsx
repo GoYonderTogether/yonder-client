@@ -1,6 +1,6 @@
 import { InteractionCard } from "@yonder/chat-presentation";
 import type { Message } from "@yonder/protocol";
-import { RecordingGlyph, TaskGlyph } from "@yonder/ui-components";
+import { RecordingGlyph } from "@yonder/ui-components";
 import type { CachedMessage } from "@yonder/ui-data";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ChevronRight } from "lucide-react";
@@ -10,6 +10,7 @@ import { recordingDuration } from "../features/meetings/index.ts";
 import { useOpenMeetingDetail } from "./meeting-detail.tsx";
 import { recordingNoteDate, recordingNoteDuration } from "./meeting-message-summary.ts";
 import { useOpenTaskDetail } from "./task-detail.tsx";
+import { TaskIcon } from "./task-icon.tsx";
 
 export function MeetingMessageCard({
 	meeting,
@@ -17,7 +18,7 @@ export function MeetingMessageCard({
 	onOpen,
 	sync,
 }: {
-	meeting: NonNullable<Message["meeting"]>;
+	meeting: NonNullable<Message["meeting"]> & Pick<NonNullable<Message["taskSession"]>, "iconId">;
 	/** A task session entry uses the same row with its own icon and label. */
 	task?: boolean;
 	self?: boolean;
@@ -41,7 +42,6 @@ export function MeetingMessageCard({
 	const details = [date, duration ? t(`meetingRecorder.card${duration.unit}`, duration) : null]
 		.filter(Boolean)
 		.join(" · ");
-	const Icon = task ? TaskGlyph : RecordingGlyph;
 	const open =
 		onOpen && !sync
 			? () => {
@@ -59,7 +59,13 @@ export function MeetingMessageCard({
 			as="div"
 			data-meeting-task-card
 			title={title}
-			glyph={<Icon aria-hidden size={ICON_SIZE.md} />}
+			glyph={
+				task ? (
+					<TaskIcon title={title} iconId={meeting.iconId} />
+				) : (
+					<RecordingGlyph aria-hidden size={ICON_SIZE.lg} color="var(--color-avatar-5-fg)" />
+				)
+			}
 			label={open ? t(task ? "chat.openTaskSession" : "meetingRecorder.openResult", { title }) : title}
 			detail={
 				hasDetails ? (

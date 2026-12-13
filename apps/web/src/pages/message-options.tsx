@@ -81,13 +81,25 @@ export function MessageOptions({
 }) {
 	const hasQuestion = Boolean(question?.trim());
 	const { rows, className } = cardOptions(options, images, selected);
+	const receipt = rows[0]?.chosen || !rows.length;
+	const inlineChoice = rows[0]?.chosen && !rows[0].image && !preview && !summary && result;
 	const disabled = !onChoose || !!selected || !!pendingId;
 	return (
 		<section
 			className="w-full max-w-[var(--width-form)]"
 			aria-label={hasQuestion ? (question ?? undefined) : undefined}
 		>
-			<InteractionCard as="div" title={hasQuestion && question ? <MessageContent body={question} /> : null}>
+			<InteractionCard
+				as="div"
+				className={
+					inlineChoice
+						? "interaction-card-receipt message-option-receipt"
+						: receipt
+							? "interaction-card-receipt"
+							: undefined
+				}
+				title={hasQuestion && question ? <MessageContent body={question} /> : null}
+			>
 				{summary?.trim() ? <p className="message-option-card-summary">{summary.trim()}</p> : null}
 				{preview ? (
 					<div className="message-option-card-preview">

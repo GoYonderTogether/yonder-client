@@ -3,7 +3,7 @@ import type { OutwardRequestCard as Card, OutwardRequestAction } from "@yonder/p
 import { Button, InlineError, TextArea } from "@yonder/ui-components";
 import { ApiError, useOutwardActions } from "@yonder/ui-data";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { MessagesSquare } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -25,6 +25,7 @@ export function OutwardRequestCard({
 	const { t } = useTranslation();
 	const { act } = useOutwardActions(conversationId);
 	const [reply, setReply] = useState("");
+	const [composing, setComposing] = useState(false);
 	const [confirmCancel, setConfirmCancel] = useState(false);
 	const current = act.data?.id === card.id && card.state === "open" ? act.data : card;
 	const owner = current.owner;
@@ -46,22 +47,50 @@ export function OutwardRequestCard({
 			as="div"
 			title={owner ? t("visits.relayFrom", { name: owner.visitorName }) : title}
 			label={title}
-			glyph={<MessagesSquare aria-hidden size={ICON_SIZE.md} />}
-			detail={<span role="status">{t(`visits.${stateKey}`)}</span>}
+			className={pending ? undefined : "interaction-card-receipt"}
+			marker={
+				openLinked ? (
+					<Button
+						size="sm"
+						variant="ghost"
+						aria-label={t(owner ? "visits.relayOpenVisit" : "visits.relayOpenMain")}
+						title={t(owner ? "visits.relayOpenVisit" : "visits.relayOpenMain")}
+						onClick={openLinked}
+					>
+						<ArrowUpRight aria-hidden size={ICON_SIZE.md} />
+					</Button>
+				) : null
+			}
+			markerAside
+			detail={pending && owner ? undefined : <span role="status">{t(`visits.${stateKey}`)}</span>}
 		>
 			{owner || body ? (
 				<div className="interaction-card-result whitespace-pre-wrap [overflow-wrap:anywhere]">
 					<p>{owner ? owner.question : body}</p>
-					{owner?.why ? <p>{owner.why}</p> : null}
+					{owner?.why ? <p className="interaction-card-status">{owner.why}</p> : null}
 					{owner?.priorReply ? (
 						<p className="interaction-card-status">{t("visits.relayPrior", { reply: owner.priorReply })}</p>
 					) : null}
 				</div>
 			) : null}
-			{pending && owner ? (
+			{pending && owner && !composing ? (
+				<InteractionCardActions as="div">
+					<Button variant="ghost" disabled={act.isPending} onClick={() => setComposing(true)}>
+						{t("questionCards.reply")}
+					</Button>
+					<Button disabled={act.isPending} onClick={() => submit({ action: "decline" })}>
+						{t("visits.relayDecline")}
+					</Button>
+					<Button variant="primary" disabled={act.isPending} onClick={() => submit({ action: "approve" })}>
+						{t("visits.relayApprove")}
+					</Button>
+				</InteractionCardActions>
+			) : null}
+			{pending && owner && composing ? (
 				<>
 					<TextArea
-						className="min-h-[calc(3*var(--text-body--line-height))]!"
+						className="min-h-[calc(3*var(--text-body--line-height))]! border border-[var(--color-border)] focus:border-[var(--color-text-primary)]"
+						autoFocus
 						rows={2}
 						aria-label={t("visits.relayReply")}
 						placeholder={t("visits.relayReply")}
@@ -71,20 +100,20 @@ export function OutwardRequestCard({
 						onChange={(event) => setReply(event.target.value)}
 					/>
 					<InteractionCardActions as="div">
-						{draft && draft !== reply ? (
-							<Button variant="link" disabled={act.isPending} onClick={() => setReply(draft)}>
+						{draft && !reply ? (
+							<Button variant="ghost" disabled={act.isPending} onClick={() => setReply(draft)}>
 								{t("visits.relayUseDraft")}
 							</Button>
 						) : null}
-						<Button disabled={act.isPending} onClick={() => submit({ action: "decline" })}>
-							{t("visits.relayDecline")}
+						<Button disabled={act.isPending} onClick={() => setComposing(false)}>
+							{t("app.cancel")}
 						</Button>
 						<Button
 							variant="primary"
-							disabled={act.isPending}
-							onClick={() => submit(text ? { action: "reply", text: reply } : { action: "approve" })}
+							disabled={act.isPending || !text}
+							onClick={() => submit({ action: "reply", text: reply })}
 						>
-							{t(text ? "visits.relaySend" : "visits.relayApprove")}
+							{t("visits.relaySend")}
 						</Button>
 					</InteractionCardActions>
 				</>
@@ -110,11 +139,6 @@ export function OutwardRequestCard({
 			) : null}
 			{pending && act.error ? (
 				<InlineError>{t(act.error instanceof ApiError ? act.error.messageKey : "app.loadFailed")}</InlineError>
-			) : null}
-			{openLinked ? (
-				<Button size="sm" variant="link" className="self-start" onClick={openLinked}>
-					{t(owner ? "visits.relayOpenVisit" : "visits.relayOpenMain")}
-				</Button>
 			) : null}
 		</InteractionCard>
 	);

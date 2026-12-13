@@ -19,6 +19,7 @@ export function FriendRequestCard({ id }: { id: string }) {
 	return (
 		<InteractionCard
 			as="div"
+			className={accepted ? "interaction-card-receipt" : undefined}
 			label={title}
 			title={peer?.displayName || title}
 			glyph={peer ? <Avatar name={peer.displayName} src={peer.avatarUrl} kind={peer.kind} size={32} /> : undefined}
@@ -26,7 +27,12 @@ export function FriendRequestCard({ id }: { id: string }) {
 			markerAside
 			marker={
 				canAccept ? (
-					<Button variant="primary" loading={accept.isPending} onClick={() => accept.mutate(id)}>
+					<Button
+						variant="ghost"
+						className="border border-[var(--color-border)] px-[var(--spacing-3)]!"
+						loading={accept.isPending}
+						onClick={() => accept.mutate(id)}
+					>
 						{t("friendRequests.accept")}
 					</Button>
 				) : request ? (

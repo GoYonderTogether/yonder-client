@@ -1,18 +1,15 @@
 import { InteractionCard } from "@yonder/chat-presentation";
 import type { ConnectorIntakeCard as IntakeFacts } from "@yonder/protocol";
+import { BrandIcon } from "@yonder/ui-components";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { AudioLines, CalendarDays, ChevronRight, FolderSearch, Images, NotebookPen } from "lucide-react";
+import { ChevronRight, FolderSearch } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-/**
- * The connector presentation is owned by the connector settings page; the intake card shows the
- * same icon for the same connector so the owner recognises where it came from.
- */
-const PRESENTATION: Record<string, { icon: typeof FolderSearch; key: string }> = {
-	"apple-calendar": { icon: CalendarDays, key: "appleCalendar" },
-	"apple-photos": { icon: Images, key: "applePhotos" },
-	"apple-notes": { icon: NotebookPen, key: "appleNotes" },
-	"apple-voice-memos": { icon: AudioLines, key: "appleVoiceMemos" },
+const PRESENTATION: Record<string, string> = {
+	"apple-calendar": "appleCalendar",
+	"apple-photos": "applePhotos",
+	"apple-notes": "appleNotes",
+	"apple-voice-memos": "appleVoiceMemos",
 };
 
 /**
@@ -32,9 +29,8 @@ export function ConnectorIntakeMessageCard({
 	onOpen?: (id: string) => void;
 }) {
 	const { t } = useTranslation();
-	const known = PRESENTATION[intake.connectorId];
-	const Icon = known?.icon ?? FolderSearch;
-	const name = known ? t(`connectors.${known.key}.name`) : intake.name;
+	const known = Object.hasOwn(PRESENTATION, intake.connectorId) ? PRESENTATION[intake.connectorId] : undefined;
+	const name = known ? t(`connectors.${known}.name`) : intake.name;
 	const range = [
 		intake.window.pastDays ? t("chat.connectorIntake.past", { count: intake.window.pastDays }) : null,
 		intake.window.futureDays ? t("chat.connectorIntake.ahead", { count: intake.window.futureDays }) : null,
@@ -50,7 +46,9 @@ export function ConnectorIntakeMessageCard({
 			as="div"
 			data-connector-intake-card
 			title={title}
-			glyph={<Icon aria-hidden size={ICON_SIZE.md} />}
+			glyph={
+				known ? <BrandIcon name={intake.connectorId} size={32} /> : <FolderSearch aria-hidden size={ICON_SIZE.md} />
+			}
 			detail={details}
 			{...(!open && { label: title })}
 			marker={open ? <ChevronRight aria-hidden size={ICON_SIZE.sm} /> : null}

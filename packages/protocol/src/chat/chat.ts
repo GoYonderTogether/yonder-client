@@ -316,7 +316,7 @@ export interface Message {
 	 */
 	inRecording?: InRecordingMessageRef;
 	/** Server-owned entry to an existing private item conversation. */
-	taskSession?: { id: string; title: string };
+	taskSession?: { id: string; title: string; iconId?: import("./task-icons.ts").TaskIconId };
 	/**
 	 * The head card of a connector's import session (PLAN.md 4.2-G): what is being imported, from
 	 * which device, over what range. A visible system card, never the Bot's own words.

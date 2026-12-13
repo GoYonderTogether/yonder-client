@@ -114,6 +114,8 @@
 /* A system line: the chat's own voice, not anybody's message. Centred and caption sized so it reads
    as a footnote between messages; never on a bubble, never under one. */
 .system-notice {
+	--color-accent-text: var(--color-text-primary);
+	--color-accent: var(--color-text-primary);
 	display: flex;
 	justify-content: center;
 	padding-inline: var(--spacing-4);
