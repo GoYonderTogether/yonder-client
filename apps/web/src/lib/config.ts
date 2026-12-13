@@ -34,9 +34,8 @@ export function apiBaseUrl(options: { shell?: boolean; dev?: boolean; configured
 	const configured = options.configuredBase ?? import.meta.env.VITE_API_BASE;
 	const allowLanHttp =
 		options.dev === true ||
-		(options.dev !== false &&
-			!import.meta.env.VITEST &&
-			(import.meta.env.DEV || import.meta.env.VITE_YONDER_DEV_AUTOLOGIN === "1"));
+		import.meta.env.VITE_YONDER_DEV_AUTOLOGIN === "1" ||
+		(options.dev !== false && !import.meta.env.VITEST && import.meta.env.DEV);
 	if (typeof configured === "string" && configured.trim() !== "") {
 		const url = new URL(configured.trim());
 		const httpAllowed =

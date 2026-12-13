@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { apiBaseUrl } from "./config.ts";
 
 describe("apiBaseUrl", () => {
@@ -25,5 +25,19 @@ describe("apiBaseUrl", () => {
 	test("a self-hosted API must be HTTPS outside localhost and cannot contain credentials", () => {
 		expect(() => apiBaseUrl({ configuredBase: "http://bot.example.com" })).toThrow(/HTTPS/);
 		expect(() => apiBaseUrl({ configuredBase: "https://user:secret@bot.example.com" })).toThrow(/credentials/);
+	});
+
+	test("a bundled preview can reach a LAN server with Vite dev mode off", ({ onTestFinished }) => {
+		onTestFinished(() => {
+			vi.unstubAllEnvs();
+		});
+		const shell = { shell: true, dev: false };
+		vi.stubEnv("VITE_API_BASE", "http://preview.local:8090");
+		vi.stubEnv("VITE_YONDER_DEV_AUTOLOGIN", undefined);
+		expect(() => apiBaseUrl(shell)).toThrow(/HTTPS/);
+		vi.stubEnv("VITE_YONDER_DEV_AUTOLOGIN", "1");
+		expect(apiBaseUrl(shell)).toBe("http://preview.local:8090");
+		expect(apiBaseUrl({ ...shell, configuredBase: "http://192.168.1.2:8090" })).toBe("http://192.168.1.2:8090");
+		expect(() => apiBaseUrl({ ...shell, configuredBase: "http://bot.example.com" })).toThrow(/HTTPS/);
 	});
 });
