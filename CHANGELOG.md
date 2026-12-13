@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.3.26121302] - 2026-12-13
+
+### Fixed
+
+- desktop：make MCP model notes read-only and respect explicit cloud routes
+
+### Changed
+
+- protocol：retire API provider balance readings
+
 ## [0.3.26121301] - 2026-12-13
 
 ### Fixed
