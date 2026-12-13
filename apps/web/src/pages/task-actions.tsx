@@ -1,5 +1,5 @@
-import { IconButton, Menu } from "@yonder/ui-components";
-import { ICON_SIZE } from "@yonder/ui-tokens";
+import { IconButton, Menu, type MenuTriggerProps } from "@yonder/ui-components";
+import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Monitor, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useLocalChatGptChoices } from "../lib/local-chatgpt-choices.ts";
@@ -16,36 +16,31 @@ export function TaskActions({
 	onAddGoal: () => void;
 	onAddLocal?: () => void;
 }) {
-	const { t } = useTranslation();
 	if (!scheduled && onAddLocal && localFilesSupported())
-		return <DesktopTaskActions onAddItem={onAddItem} onAddLocal={onAddLocal} />;
+		return <DesktopTaskActions onAddItem={onAddItem} local={onAddLocal} />;
+	return <CreateButton onClick={scheduled ? onAddGoal : onAddItem} />;
+}
+function CreateButton(props: MenuTriggerProps | { onClick: () => void }) {
+	const { t } = useTranslation();
 	return (
-		<IconButton size="sm" aria-label={t("tasks.create")} onClick={scheduled ? onAddGoal : onAddItem}>
-			<Plus size={ICON_SIZE.md} aria-hidden="true" />
+		<IconButton size="sm" aria-label={t("tasks.create")} {...props}>
+			<Plus size={ICON_SIZE.lg} strokeWidth={ICON_STROKE.normal} aria-hidden="true" />
 		</IconButton>
 	);
 }
-
-function DesktopTaskActions({ onAddItem, onAddLocal }: { onAddItem: () => void; onAddLocal: () => void }) {
+function DesktopTaskActions({ onAddItem, local }: { onAddItem: () => void; local: () => void }) {
 	const { t } = useTranslation();
 	const choices = useLocalChatGptChoices();
-	return choices.some((choice) => choice.usable) ? (
+	if (!choices.some((choice) => choice.usable)) return <CreateButton onClick={onAddItem} />;
+	return (
 		<Menu
 			label={t("tasks.create")}
 			items={[
 				{ id: "cloud", label: t("tasks.newItemHeading") },
 				{ id: "local", label: t("tasks.localNew"), icon: <Monitor size={ICON_SIZE.sm} aria-hidden="true" /> },
 			]}
-			onSelect={(id) => (id === "local" ? onAddLocal : onAddItem)()}
-			trigger={(props) => (
-				<IconButton size="sm" aria-label={t("tasks.create")} {...props}>
-					<Plus size={ICON_SIZE.md} aria-hidden="true" />
-				</IconButton>
-			)}
+			onSelect={(id) => (id === "local" ? local : onAddItem)()}
+			trigger={(props) => <CreateButton {...props} />}
 		/>
-	) : (
-		<IconButton size="sm" aria-label={t("tasks.create")} onClick={onAddItem}>
-			<Plus size={ICON_SIZE.md} aria-hidden="true" />
-		</IconButton>
 	);
 }

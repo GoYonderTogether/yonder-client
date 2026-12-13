@@ -3,7 +3,6 @@ import { Avatar, Button, EmptyState, ListGroup, ListRow } from "@yonder/ui-compo
 import { ownedBots, useContacts, usePerson } from "@yonder/ui-data";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { botColor } from "./bot-avatar-picker.tsx";
 import { BotName } from "./bot-name.tsx";
 
 export interface BotListProps {
@@ -48,7 +47,7 @@ export function BotList({ onOpen, modelSummary }: BotListProps) {
 			{bots.map((bot) => (
 				<ListRow
 					key={bot.id}
-					leading={<Avatar name={bot.displayName} src={bot.avatarUrl} size={40} kind="bot" color={botColor(bot)} />}
+					leading={<Avatar name={bot.displayName} src={bot.avatarUrl} size={40} kind="bot" color={bot.avatarColor} />}
 					title={<BotName name={bot.displayName} ownedBot={bot} />}
 					wrapTitle
 					subtitle={modelSummary ? undefined : `@${bot.handle}`}

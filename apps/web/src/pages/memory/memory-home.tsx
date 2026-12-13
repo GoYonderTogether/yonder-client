@@ -1,8 +1,9 @@
 import type { MemoryEntry, MemoryFileSummary } from "@yonder/protocol";
 import { EmptyState, ListGroup, ListRow } from "@yonder/ui-components";
 import { useMemoryDays, useMemoryFile, useMemoryFiles, useMemoryFolders } from "@yonder/ui-data";
+import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { CalendarRange, FolderOpen, Globe, History, LockKeyhole, NotebookPen } from "lucide-react";
-import { type ReactNode, useId } from "react";
+import { Fragment, type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { documentPreview } from "../message-preview.ts";
@@ -65,10 +66,10 @@ export function useGroupName() {
 	};
 }
 
-export function GroupIcon({ group, size = 18 }: { group: string; size?: number }) {
+function GroupIcon({ group }: { group: string }) {
 	const Icon =
 		group === "notes" ? NotebookPen : group === "digests" ? CalendarRange : group === "public" ? Globe : FolderOpen;
-	return <Icon size={size} aria-hidden="true" />;
+	return <Icon size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} aria-hidden="true" />;
 }
 
 /** The newest entries that have happened, newest first, each with the day it belongs to. */
@@ -116,43 +117,34 @@ function Recent() {
 	);
 	const open = () => navigate("/memory/timeline");
 	return (
-		<ul className="overflow-hidden rounded-[var(--radius-card)] bg-[var(--color-bg-card)]">
+		<ListGroup>
 			{recent.length ? (
 				recent.map(({ date, entry }, index) => (
-					<li key={entry.id} className="border-b border-dashed border-[var(--color-border)]">
+					<Fragment key={entry.id}>
 						{recent[index - 1]?.date !== date ? (
-							<p className="px-[var(--spacing-4)] pt-[var(--spacing-3)] text-caption text-[var(--color-text-tertiary)]">
+							<li className="px-[var(--spacing-4)] pt-[var(--spacing-3)] text-caption text-[var(--color-text-tertiary)]">
 								{dayName(date, now, t, locale).name}
-							</p>
+							</li>
 						) : null}
-						<button
-							type="button"
+						<ListRow
 							onClick={open}
-							className="flex w-full items-center gap-[var(--spacing-3)] px-[var(--spacing-4)] py-[var(--spacing-3)] text-start hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]"
-						>
-							<time
-								dateTime={entry.at}
-								className="w-[3em] shrink-0 text-caption tabular-nums text-[var(--color-text-tertiary)]"
-							>
-								{memoryFormat.time(entry.at, locale)}
-							</time>
-							<span className="min-w-0 flex-1 truncate text-body text-[var(--color-text-primary)]">{entry.title}</span>
-						</button>
-					</li>
+							title={entry.title}
+							leading={
+								<time
+									dateTime={entry.at}
+									className="w-[3em] text-caption tabular-nums text-[var(--color-text-tertiary)]"
+								>
+									{memoryFormat.time(entry.at, locale)}
+								</time>
+							}
+						/>
+					</Fragment>
 				))
 			) : (
 				<EmptyState variant="inline" as="li" title={t("memory.timelineEmpty")} />
 			)}
-			<li>
-				<button
-					type="button"
-					onClick={open}
-					className="flex w-full items-center px-[var(--spacing-4)] py-[var(--spacing-3)] text-start text-body text-[var(--color-accent-text)] hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]"
-				>
-					{t("memory.viewTimeline")}
-				</button>
-			</li>
-		</ul>
+			<ListRow title={t("memory.viewTimeline")} tone="accent" onClick={open} />
+		</ListGroup>
 	);
 }
 
@@ -196,7 +188,7 @@ function Tiles() {
 							onClick={() => navigate(memoryGroupRoute(summary.group))}
 							className="flex min-h-[calc(var(--spacing-16)+var(--spacing-8))] flex-col justify-between gap-[var(--spacing-4)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] p-[var(--spacing-4)] text-start transition-colors hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
 						>
-							<span className="flex size-8 items-center justify-center rounded-[var(--radius-control-sm)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]">
+							<span className="flex size-[var(--control-sm)] items-center justify-center rounded-[var(--radius-control-sm)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]">
 								<GroupIcon group={summary.group} />
 							</span>
 							<span className="flex min-w-0 flex-col">
@@ -226,7 +218,7 @@ function AboutEntry({ selected = false }: { selected?: boolean }) {
 	return (
 		<ListGroup>
 			<ListRow
-				leading={<LockKeyhole size={18} aria-hidden="true" />}
+				leading={<LockKeyhole size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} aria-hidden="true" />}
 				title={t("memory.aboutAiTitle")}
 				aria-label={t("memory.aboutAiTitle")}
 				aria-describedby={preview ? descriptionId : undefined}
@@ -284,7 +276,7 @@ export function MemoryColumn({ view }: { view: MemoryView }) {
 			<AboutEntry selected={selected === "about"} />
 			<ListGroup title={t("memory.allTitle")}>
 				<ListRow
-					leading={<History size={18} aria-hidden="true" />}
+					leading={<History size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} aria-hidden="true" />}
 					title={t("memory.timeline")}
 					selected={selected === "timeline"}
 					onClick={() => navigate("/memory/timeline")}

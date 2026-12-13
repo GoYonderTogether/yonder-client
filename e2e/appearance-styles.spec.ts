@@ -36,7 +36,8 @@ async function selectStyle(page: Page, style: "classic" | "glow") {
 	// The native radio is visually hidden; its label row carries the check mark.
 	const mark = page.locator("label", { has: choice }).locator("svg");
 	await expect(mark).toHaveCount(1);
-	await expect(mark).toHaveCSS("color", neutralText(dark));
+	await expect(mark).toHaveCSS("opacity", "1");
+	await expect(mark).toHaveCSS("color", iconAccent(dark));
 	await page.reload();
 	await expect(
 		page.getByRole("radio", { name: style === "glow" ? "渐变晕染" : "清爽克制", exact: true }),
@@ -88,15 +89,17 @@ async function assertChatSurfaces(page: Page, dark: boolean, style: "classic" | 
 		await expect(railTab).toHaveCSS("background-color", neutralSelection(dark));
 		await expect(railTab).toHaveCSS("color", neutralText(dark));
 		// The Bot switcher names the open Bot as its current row; it carries the same neutral fill.
+		await page.locator("[data-bot-switcher]").click();
 		const selected = page
-			.getByRole("navigation", { name: "切换 Bot" })
-			.locator('[aria-current="page"]')
+			.getByRole("menu", { name: "切换 Bot" })
+			.getByRole("menuitemradio", { checked: true })
 			.filter({ hasText: "界面验收 BOT" });
 		await expect(selected).toHaveCount(1);
 		await expect(selected).toHaveCSS("background-color", neutralSelection(dark));
 		await expect(selected).toHaveCSS("color", neutralText(dark));
 		const selection = await selected.evaluate((element) => getComputedStyle(element, "::selection").backgroundColor);
 		expect(selection).toBe(neutralSelection(dark));
+		await page.keyboard.press("Escape");
 	}
 }
 
@@ -170,7 +173,9 @@ test.describe("phone styles", () => {
 				await expect(page.locator("[data-mobile-dock]")).toHaveCount(1);
 				await capture(page, info, `phone-chat-${style}-${dark ? "dark" : "light"}`);
 				await page.goto("/messages");
-				await expect(page.getByRole("button", { name: /界面验收 BOT/ }).first()).toBeVisible();
+				await expect(
+					page.getByRole("region", { name: "界面验收 BOT" }).locator("[data-chat-agent-identity]"),
+				).toBeVisible();
 				await assertNavigationSelection(page, dark);
 				await capture(page, info, `phone-list-${style}-${dark ? "dark" : "light"}`);
 			});

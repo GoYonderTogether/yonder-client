@@ -97,7 +97,7 @@ test("Mac task list and detail never inherit a Bot status, while returning resto
 	const dock = page.locator("[data-detail-dock]");
 	await openBotStatus(page);
 	await expect(page.getByRole("dialog", { name: "Bot 状态", exact: true })).toBeVisible();
-	await page.locator("[data-bot-chat-toolbar]").getByRole("button", { name: "更多", exact: true }).click();
+	await page.getByRole("button", { name: "Bot 设置", exact: true }).click();
 	await expect(sidebar.getByRole("button", { name: "基本资料", exact: true })).toBeVisible();
 
 	await rail.getByRole("button", { name: "任务", exact: true }).click();

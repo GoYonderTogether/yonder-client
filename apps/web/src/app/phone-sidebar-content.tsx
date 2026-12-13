@@ -1,9 +1,9 @@
 import { conversationPeer } from "@yonder/chat-model";
-import { Avatar, ListGroup, ListRow } from "@yonder/ui-components";
+import { Avatar, IconButton, ListGroup, ListRow } from "@yonder/ui-components";
 import { useItems, usePerson, useUnreadItems } from "@yonder/ui-data";
 import { PhoneSidebarFooter } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { CalendarClock, Clock3, ListChecks, LoaderCircle } from "lucide-react";
+import { CalendarClock, Clock3, ListChecks, LoaderCircle, X } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { UnreadBadge } from "../pages/unread-badge.tsx";
@@ -54,13 +54,20 @@ export function PhoneSidebarContent({
 	};
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
-			<div className="flex min-h-0 flex-1 flex-col gap-[var(--spacing-4)] overflow-y-auto p-[var(--spacing-3)]">
-				<ListGroup title={t("sidebar.bots")}>
+			<header className="glass-actions flex h-[var(--titlebar-height)] shrink-0 items-center justify-between ps-[var(--spacing-5)] pe-[var(--spacing-3)]">
+				<h2 className="min-w-0 truncate text-h3 font-semibold text-[var(--color-text-primary)]">{t("sidebar.bots")}</h2>
+				<IconButton size="sm" aria-label={t("app.close")} onClick={close}>
+					<X className="size-[var(--icon-lg)]" strokeWidth="var(--icon-stroke)" aria-hidden />
+				</IconButton>
+			</header>
+			<div className="flex min-h-0 flex-1 flex-col gap-[var(--spacing-4)] touch-pan-y overflow-y-auto overscroll-contain p-[var(--spacing-3)]">
+				<ListGroup appearance="plain">
 					{own.map((conversation) => {
 						const peer = conversationPeer(conversation, person?.id);
 						return (
 							<ListRow
 								key={conversation.id}
+								selected={conversation.id === activeConversationId}
 								leading={
 									<Avatar
 										name={peer?.displayName ?? ""}
@@ -82,10 +89,11 @@ export function PhoneSidebarContent({
 					})}
 				</ListGroup>
 				{running.length > 0 ? (
-					<ListGroup title={t("sidebar.running")}>
+					<ListGroup appearance="plain" title={t("sidebar.running")}>
 						{running.map((item) => (
 							<ListRow
 								key={item.id}
+								selected={item.id === activeItemId}
 								leading={
 									item.state === "running" ? (
 										<LoaderCircle
@@ -105,7 +113,7 @@ export function PhoneSidebarContent({
 						))}
 					</ListGroup>
 				) : null}
-				<ListGroup>
+				<ListGroup appearance="plain">
 					<ListRow
 						leading={<CalendarClock size={ICON_SIZE.md} aria-hidden="true" />}
 						title={t("sidebar.watches")}

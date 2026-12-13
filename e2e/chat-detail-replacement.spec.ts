@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { ItemDetail, MeetingRecord, Message } from "@yonder/protocol";
-import { bot, conversation, isolateChat, message } from "./chat-fixture.ts";
+import { bot, conversation, isolateChat, message, openBotProfile } from "./chat-fixture.ts";
 
 test("identity, conversation actions, meeting, task and file share one desktop detail without stale Back history", async ({
 	page,
@@ -66,14 +66,26 @@ test("identity, conversation actions, meeting, task and file share one desktop d
 	await page.goto("/ai");
 	const pane = page.locator("[data-detail-pane]");
 	const panel = pane.locator("[data-detail-tab-panel]");
-	await page.locator("[data-chat-agent-identity]").click();
+	for (const [index, title] of [meetingTitle, taskTitle, fileTitle].entries()) {
+		await page.getByRole("button", { name: "对话操作" }).click();
+		const actions = page.getByRole("dialog", { name: "对话操作" });
+		await actions.getByRole("searchbox", { name: "查找聊天记录" }).fill(title);
+		await expect(actions.getByRole("status")).toContainText("已加载的消息中找到 1 条");
+		await actions.getByRole("button", { name: new RegExp(title) }).click();
+		await expect(page.locator(`[data-message-id="peer-detail-0${index + 1}"]`)).toHaveAttribute(
+			"data-message-highlighted",
+		);
+		await expect(actions).toHaveCount(0);
+		await expect(pane).toBeHidden();
+	}
+	await openBotProfile(page);
 	await expect(panel).toHaveCount(1);
 	// On a wide desktop the header control opens Bot status as a popover, not a dock tab; the Bot
 	// profile row inside it is the entry to the Bot settings tab.
 	await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
 	const status = page.getByRole("dialog", { name: "Bot 状态", exact: true });
 	await expect(status).toBeVisible();
-	await expect(status.getByRole("radiogroup", { name: "Bot 状态", exact: true })).toBeVisible();
+	await expect(status.getByRole("heading", { name: "近期动态", exact: true })).toBeVisible();
 	await expect(panel).toHaveCount(1);
 	await status.getByRole("button", { name: "Bot 设置", exact: true }).click();
 	await expect(pane.getByRole("region", { name: bot.displayName, exact: true })).toBeVisible();

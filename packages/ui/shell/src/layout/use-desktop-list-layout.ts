@@ -12,21 +12,19 @@ export function useDesktopListLayout(
 	workspaceContentAvailable: boolean,
 ) {
 	const width = useLayoutWidth(container, 1024);
-	const windowMode = layoutMode(width, desktop);
+	const mode = layoutMode(width, desktop);
 	const [folds, setFolds] = useState<Partial<Record<TabId, boolean>>>({});
 	const requestedFold = Boolean(folds[tab]);
-	const canFold = desktop && hasList && workspaceContentAvailable && windowMode === "wide";
+	const canFold = desktop && hasList && workspaceContentAvailable && mode === "wide";
 	const manualFolded = canFold && requestedFold;
-	const singleChat = false;
+
 	useLayoutEffect(() => {
-		if (requestedFold && (!workspaceContentAvailable || windowMode !== "wide")) {
+		if (requestedFold && !workspaceContentAvailable) {
 			setFolds((previous) => ({ ...previous, [tab]: false }));
 		}
-	}, [requestedFold, tab, windowMode, workspaceContentAvailable]);
+	}, [requestedFold, tab, workspaceContentAvailable]);
 	return {
-		mode: singleChat ? ("compact" as const) : windowMode,
-		windowMode,
-		singleChat,
+		mode,
 		canFold,
 		manualFolded,
 		foldList: () => {

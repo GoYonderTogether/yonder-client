@@ -20,6 +20,22 @@ function dockSize(scroll: HTMLElement) {
 	return { height, overlay };
 }
 
+/** The first message starting below the sticky header, or the long message filling the viewport. */
+function readingAnchor(scroll: HTMLElement, rows: NodeListOf<HTMLElement>) {
+	const top = scroll.getBoundingClientRect().top;
+	const start = top + (parseFloat(getComputedStyle(scroll).paddingTop) || 0);
+	let lo = 0;
+	let hi = rows.length;
+	while (lo < hi) {
+		const mid = (lo + hi) >>> 1;
+		if (rows.item(mid).getBoundingClientRect().top < start) lo = mid + 1;
+		else hi = mid;
+	}
+	const next = rows[lo];
+	const row = next && next.getBoundingClientRect().top < top + scroll.clientHeight ? next : rows[lo - 1];
+	return row && { row, offset: row.getBoundingClientRect().top - top };
+}
+
 /** Follow the reader's position, never the arrival rate of the response. */
 export function useMessageScroll(
 	conversationId: string | null,
@@ -29,6 +45,7 @@ export function useMessageScroll(
 ) {
 	const bottom = useRef<HTMLDivElement>(null);
 	const follow = useRef(true);
+	const rows = useRef<NodeListOf<HTMLElement> | null>(null);
 	const scrollPosition = useRef(0);
 	const retainedSpace = useRef(0);
 	const previous = useRef<{
@@ -105,6 +122,7 @@ export function useMessageScroll(
 		setNewCount(0);
 		const log = bottom.current?.parentElement;
 		let dock = dockSize(scroll);
+		let anchor: ReturnType<typeof readingAnchor>;
 		let layout: { windowHeight: number; logWidth: number; logHeight: number } | undefined;
 		const naturalEnd = () => Math.max(0, scroll.scrollHeight - scroll.clientHeight - retainedSpace.current);
 		const syncDock = () => {
@@ -136,11 +154,16 @@ export function useMessageScroll(
 			scrollPosition.current = top;
 			if (previous.current) previous.current.scrollTop = top;
 			if (top <= naturalEnd()) retainSpace(scroll, 0);
-			// Both a clamp and its correction may emit events for the same preserved position.
-			if (!dockChanged && moved) {
+			// Reflow can clamp the scroll range before ResizeObserver runs. That is not a user scroll.
+			if (!dockChanged && moved && log && (!layout || log.offsetWidth === layout.logWidth)) {
 				follow.current = isAtEnd(scroll);
-				// Coming back to the end by hand reads everything that arrived while away.
-				if (follow.current) setNewCount(0);
+				if (follow.current) {
+					anchor = undefined;
+					setNewCount(0);
+				} else {
+					rows.current ??= log.querySelectorAll<HTMLElement>("[data-message-id]");
+					anchor = readingAnchor(scroll, rows.current);
+				}
 			}
 			measure(scroll);
 		};
@@ -169,10 +192,15 @@ export function useMessageScroll(
 				Math.abs(next.windowHeight - layout.windowHeight) > 1 ||
 				next.logWidth !== layout.logWidth ||
 				next.logHeight !== layout.logHeight;
+			const reflow = layout && next.logWidth !== layout.logWidth && next.logWidth > 0;
 			layout = next;
 			if (contentResized && follow.current) scrollToEnd(scroll);
-			else if (scroll.scrollTop <= naturalEnd()) retainSpace(scroll, 0);
+			else if (reflow && anchor?.row.isConnected) {
+				const offset = anchor.row.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
+				writePosition(scroll, scroll.scrollTop + offset - anchor.offset);
+			} else if (scroll.scrollTop <= naturalEnd()) retainSpace(scroll, 0);
 			if (previous.current) {
+				previous.current.scrollTop = scroll.scrollTop;
 				previous.current.height = scroll.scrollHeight - retainedSpace.current;
 				previous.current.firstOffset = offsetOfMessage(scroll, previous.current.first);
 			}
@@ -201,6 +229,7 @@ export function useMessageScroll(
 
 	useLayoutEffect(() => {
 		const scroll = viewport();
+		rows.current = null;
 		if (!scroll || !items?.length) return;
 		const old = previous.current;
 		const first = items[0]?.id ?? "";

@@ -339,3 +339,27 @@ test("Enter on a chat button keeps the reading position when the message grows",
 	act(() => resize?.());
 	expect(box.top).toBe(840);
 });
+
+test("a width clamp before ResizeObserver never turns reading history into following the end", () => {
+	const view = render(<Harness items={[]} />);
+	const scroll = screen.getByTestId("scroll");
+	const box = scrollBox(scroll);
+	let width = 400;
+	let offset = 550;
+	Object.defineProperty(scroll, "offsetWidth", { get: () => width });
+	view.rerender(<Harness items={[theirs("1"), theirs("2")]} offset={(id) => (id === "1" ? 200 : offset)} />);
+	act(() => resize?.());
+	box.top = 500;
+	fireEvent.scroll(scroll);
+	width = 800;
+	offset = 320;
+	box.height = 600;
+	fireEvent.scroll(scroll);
+	act(() => resize?.());
+	expect(box.top).toBe(270);
+	width = 400;
+	offset = 550;
+	box.height = 1000;
+	act(() => resize?.());
+	expect(box.top).toBe(500);
+});

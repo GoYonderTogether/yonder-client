@@ -5,8 +5,8 @@ import { useContactActions, useUpdateBot, useUploadBotAvatar } from "@yonder/ui-
 import { Check, Plus, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { BotAvatarPicker, botColor } from "./bot-avatar-picker.tsx";
-import { BOT_NAME_MAX, randomBotName } from "./bot-defaults.ts";
+import { BotAvatarPicker } from "./bot-avatar-picker.tsx";
+import { BOT_AVATAR_COLORS, BOT_NAME_MAX, randomBotName } from "./bot-defaults.ts";
 import { describeBotError } from "./bot-error.ts";
 
 export interface BotFormProps {
@@ -37,7 +37,8 @@ export function BotForm({ mode, bot, onCreated, onSaved, settings: settingsPage,
 	const [name, setName] = useState(() =>
 		mode === "create" ? randomBotName(i18n.resolvedLanguage ?? "en") : (bot?.displayName ?? ""),
 	);
-	const [color, setColor] = useState(() => botColor(mode === "create" ? undefined : bot));
+	const storedColor = mode === "create" ? BOT_AVATAR_COLORS[0] : (bot?.avatarColor ?? "");
+	const [color, setColor] = useState(storedColor);
 	const [file, setFile] = useState<File | null>(null);
 	const [preview, setPreview] = useState<string | null>(null);
 	const [cleared, setCleared] = useState(false);
@@ -90,7 +91,7 @@ export function BotForm({ mode, bot, onCreated, onSaved, settings: settingsPage,
 	const roleError = roleProblem === "length" ? t("bots.roleTooLong") : roleProblem ? t("bots.roleControls") : null;
 	const roleChanged = Boolean(settings && role !== storedRole);
 	const renamed = trimmed !== bot?.displayName;
-	const recoloured = color !== botColor(bot);
+	const recoloured = color !== storedColor;
 	const savedNicknames = canAddNickname ? [...nicknames, nickname] : nicknames;
 	const nicknamesChanged =
 		JSON.stringify(savedNicknames) !== JSON.stringify(storedNicknames) ||

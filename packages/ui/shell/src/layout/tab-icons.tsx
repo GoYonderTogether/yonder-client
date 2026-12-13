@@ -5,8 +5,6 @@ import type { TabId } from "../navigation/routes.ts";
 
 export interface TabIconProps {
 	selected: boolean;
-	size: number;
-	className?: string | undefined;
 }
 
 /**
@@ -17,8 +15,6 @@ export interface TabIconProps {
  */
 function TabGlyph({
 	selected,
-	size,
-	className,
 	nudge,
 	back,
 	front,
@@ -32,13 +28,11 @@ function TabGlyph({
 	outline: ReactNode;
 }) {
 	const mask = useId().replace(/[^a-zA-Z0-9_-]/g, "");
-	const box = `calc(${size}px * var(--ui-scale, 1))`;
 	return (
 		<svg
 			viewBox="0 0 48 48"
 			aria-hidden="true"
-			className={className}
-			style={{ zoom: 1, width: box, height: box, flexShrink: 0, color: selected ? "var(--color-accent)" : undefined }}
+			className="size-[var(--icon-tab)] shrink-0 data-selected:text-[var(--color-accent)]"
 			data-selected={selected || undefined}
 		>
 			<g transform={`translate(${nudge[0]} ${nudge[1]})`}>

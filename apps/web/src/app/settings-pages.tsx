@@ -250,6 +250,7 @@ function BotSettingsPage({
 	const { t } = useTranslation();
 	const person = usePerson();
 	const defaultBot = useBot();
+	const navigate = useNavigate();
 	const contacts = useContacts();
 	const candidate = defaultBot?.id === botId ? defaultBot : contacts.data?.items.find((item) => item.id === botId);
 	const bot =
@@ -325,6 +326,7 @@ function BotSettingsPage({
 			<BotSettingsOverview
 				bot={bot}
 				showHandle
+				onMemory={() => void navigate("/memory/about")}
 				onEdit={() => onOpen(`${path}/profile`)}
 				onPersona={() => onOpen(`${path}/persona`)}
 				onModel={() => onOpen(`${path}/model`)}

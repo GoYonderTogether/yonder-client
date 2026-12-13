@@ -1,7 +1,8 @@
-import { Check } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { useId } from "react";
 import { cn } from "../cn.ts";
+import { Switch } from "../switch/switch.tsx";
 import { type RowAction, RowActionItem } from "./row-action-item.tsx";
 
 /**
@@ -149,7 +150,9 @@ export function ListRow({
 				{trailing ? (
 					<span className="max-w-[55%] shrink-0 truncate text-body text-[var(--color-text-tertiary)]">{trailing}</span>
 				) : null}
-				{chevron ? <Chevron /> : null}
+				{chevron ? (
+					<ChevronRight aria-hidden className="size-[var(--icon-sm)] shrink-0 text-[var(--color-text-tertiary)]" />
+				) : null}
 			</button>
 		</RowActionItem>
 	);
@@ -232,22 +235,12 @@ export function ListSwitch({
 					<span className="text-body text-[var(--color-text-primary)]">{title}</span>
 					{subtitle ? <span className="text-caption text-[var(--color-text-tertiary)]">{subtitle}</span> : null}
 				</span>
-				<input
+				<Switch
 					id={id}
-					type="checkbox"
-					role="switch"
-					aria-checked={checked}
-					aria-busy={busy || undefined}
 					checked={checked}
-					disabled={disabled || busy}
+					disabled={disabled}
+					busy={busy}
 					onChange={(event) => onChange(event.target.checked)}
-					className={cn(
-						"relative h-[var(--spacing-6)] w-[var(--spacing-10)] shrink-0 cursor-pointer appearance-none rounded-[var(--radius-full)] bg-[var(--color-border-strong)] transition-colors duration-[var(--duration-fast)]",
-						"checked:bg-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-60",
-						"before:absolute before:top-[var(--spacing-1)] before:left-[var(--spacing-1)] before:size-[var(--spacing-4)] before:rounded-[var(--radius-full)] before:bg-[var(--color-switch-thumb)] before:transition-transform before:duration-[var(--duration-fast)] before:content-['']",
-						"checked:before:translate-x-[var(--spacing-4)]",
-						"focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]",
-					)}
 				/>
 			</label>
 			{error ? (
@@ -323,10 +316,8 @@ export function ListOption({
 						)}
 					/>
 					<Check
-						size={20}
-						strokeWidth={2.4}
 						aria-hidden="true"
-						className="pointer-events-none text-[var(--color-accent)] opacity-0 peer-checked:opacity-100"
+						className="pointer-events-none size-[var(--icon-md)] stroke-[length:var(--icon-stroke-selected)] text-[var(--color-accent)] opacity-0 peer-checked:opacity-100"
 					/>
 				</span>
 			</label>
@@ -334,35 +325,18 @@ export function ListOption({
 	);
 }
 
-/** A rounded tile holding a line icon: the leading slot of a settings row. */
 /** A rounded tile behind an icon; with a `tone` (a --color-* token name) it is a solid colour tile with a light glyph. */
 export function IconTile({ children, tone }: { children: ReactNode; tone?: string | undefined }) {
 	return (
 		<span
 			aria-hidden
-			className={
-				tone
-					? "flex size-8 items-center justify-center rounded-[var(--radius-control-sm)] text-[var(--color-on-accent)]"
-					: "flex size-8 items-center justify-center rounded-[var(--radius-control-sm)] bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)]"
-			}
+			className={cn(
+				"flex size-[var(--control-sm)] items-center justify-center rounded-[var(--radius-control-sm)]",
+				tone ? "text-[var(--color-on-accent)]" : "bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)]",
+			)}
 			style={tone ? { backgroundColor: `var(--color-${tone})` } : undefined}
 		>
 			{children}
 		</span>
-	);
-}
-
-function Chevron() {
-	return (
-		<svg
-			width="14"
-			height="14"
-			viewBox="0 0 16 16"
-			fill="none"
-			aria-hidden="true"
-			className="shrink-0 text-[var(--color-text-tertiary)]"
-		>
-			<path d="m6 3 5 5-5 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-		</svg>
 	);
 }

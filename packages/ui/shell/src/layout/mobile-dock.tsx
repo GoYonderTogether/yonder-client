@@ -75,7 +75,7 @@ export function MobileDock({
 				data-liquid-layer={layer}
 				className={cn(
 					"flex flex-col items-center justify-center gap-[var(--spacing-hair)]",
-					"text-[length:var(--text-tab)] font-medium leading-[var(--text-tab--line-height)]",
+					"text-tab font-medium",
 					selected ? "text-[var(--color-text-primary)]" : "text-[var(--color-text-tertiary)]",
 				)}
 			>
@@ -111,12 +111,7 @@ export function MobileDock({
 							{unread?.label}
 						</span>
 					) : null}
-					{cell(
-						<Icon className="icon-scaled" size={22} selected={layer === "lens"} />,
-						labels[tab],
-						layer === "lens",
-						layer,
-					)}
+					{cell(<Icon selected={layer === "lens"} />, labels[tab], layer === "lens", layer)}
 				</>
 			),
 		};

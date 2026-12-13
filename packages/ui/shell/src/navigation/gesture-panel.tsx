@@ -1,6 +1,14 @@
 import { cn } from "@yonder/ui-components";
 import { SPRING } from "@yonder/ui-tokens";
-import { animate, motion, useMotionValue, usePresence, useReducedMotion, useTransform } from "motion/react";
+import {
+	animate,
+	type MotionValue,
+	motion,
+	useMotionValue,
+	usePresence,
+	useReducedMotion,
+	useTransform,
+} from "motion/react";
 import type { PointerEvent, ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
@@ -25,6 +33,9 @@ export interface GesturePanelProps {
 	instantBack?: boolean;
 	/** A desktop list is a stationary layout surface, not another stack page. */
 	recedeBackground?: boolean;
+	/** Fraction on screen, shared with a backdrop that tracks the same spring and finger. */
+	progress?: MotionValue<number>;
+	swipeAnywhere?: boolean;
 	active?: boolean;
 	side?: "left" | "right" | "bottom";
 	layerKey: string;
@@ -51,7 +62,7 @@ interface Drag {
 	fromBackdrop: boolean;
 	dragging: boolean;
 	samples: Sample[];
-	lastTime: number;
+	armed: boolean;
 }
 
 /**
@@ -66,6 +77,8 @@ export function GesturePanel({
 	initial = true,
 	instantBack = false,
 	recedeBackground = true,
+	progress,
+	swipeAnywhere = false,
 	active = true,
 	side = "right",
 	layerKey,
@@ -93,8 +106,6 @@ export function GesturePanel({
 	const openRef = useRef(shown);
 	openRef.current = shown;
 	const initialized = useRef(false);
-	const animation = useRef<ReturnType<typeof animate> | null>(null);
-	const settle = useRef<ReturnType<typeof animate> | null>(null);
 	const direction = side === "left" ? -1 : 1;
 	const vertical = side === "bottom";
 	const gesture = useRef<Drag | null>(null);
@@ -108,9 +119,6 @@ export function GesturePanel({
 		!shown &&
 		(!initialized.current || inline || reduced || handedOff.current || (instantBack && handoff.current === null));
 	const dragged = useRef(false);
-	const armed = useRef(false);
-	const dismiss = useRef(onBack);
-	dismiss.current = onBack;
 	useDismiss(shown && active && !inline, onBack, priority);
 	// A layer removed mid-transition must not leave the page it revealed held aside.
 	useEffect(() => () => clearRecede(under.current), []);
@@ -119,8 +127,12 @@ export function GesturePanel({
 	const distance = () => direction * x.get();
 	/** The share of the page beneath that this layer currently exposes: 0 covered, 1 gone. */
 	const showUnder = useCallback(
-		(moved: number) => recede(under.current, size.current ? moved / size.current : 1, size.current, direction),
-		[direction],
+		(moved: number) => {
+			const exposed = size.current ? moved / size.current : 0;
+			progress?.set(Math.max(0, Math.min(1, 1 - exposed)));
+			recede(under.current, exposed, size.current, direction);
+		},
+		[direction, progress],
 	);
 	const hideUnder = useCallback(() => clearRecede(under.current), []);
 	const attachUnder = useCallback(
@@ -133,6 +145,26 @@ export function GesturePanel({
 		return Math.max(0, (element.parentElement?.clientHeight ?? height) - height - Math.min(0, x.get()));
 	}
 
+	// One MotionValue owns all transitions. Starting a spring interrupts its predecessor.
+	const animateTo = useCallback(
+		(target: number, velocity: number, onComplete: () => void) => {
+			if (reduced) {
+				x.jump(target);
+				showUnder(direction * target);
+				onComplete();
+				return;
+			}
+			animate(x, target, {
+				type: "spring",
+				...SPRING.panel,
+				velocity,
+				onUpdate: (value) => showUnder(direction * value),
+				onComplete,
+			});
+		},
+		[x, reduced, direction, showUnder],
+	);
+
 	function expand(velocity = 0) {
 		const element = panel.current;
 		if (!element || !onExpand) return;
@@ -141,10 +173,10 @@ export function GesturePanel({
 			onExpand();
 		};
 		const room = expansionRoom(element, element.getBoundingClientRect().height);
-		animation.current?.stop();
-		settle.current?.stop();
-		if (reduced || !room) complete();
-		else animation.current = animate(x, -room, { type: "spring", ...SPRING.panel, velocity, onComplete: complete });
+		if (reduced || !room) {
+			x.stop();
+			complete();
+		} else animateTo(-room, velocity, complete);
 	}
 
 	useLayoutEffect(() => {
@@ -153,16 +185,17 @@ export function GesturePanel({
 		const bounds = element.getBoundingClientRect();
 		const width = vertical ? bounds.height : bounds.width;
 		size.current = width;
-		animation.current?.stop();
 		if (inline) {
 			hideUnder();
-			x.set(0);
+			x.jump(0);
+			progress?.set(1);
 			setVisible(true);
 			initialized.current = true;
 			return;
 		}
 		if (skipExit) {
 			x.jump(direction * width);
+			progress?.set(0);
 			hideUnder();
 			setVisible(false);
 			return;
@@ -175,27 +208,29 @@ export function GesturePanel({
 			handoff.current = null;
 		}
 		initialized.current = true;
-		if (reduced) {
-			x.set(0);
+		animateTo(shown ? 0 : direction * width, velocity, () => {
 			hideUnder();
-			return;
-		}
-		animation.current = animate(x, shown ? 0 : direction * width, {
-			type: "spring",
-			...SPRING.panel,
-			velocity,
-			onUpdate: (value) => showUnder(direction * value),
-			onComplete: () => {
-				hideUnder();
-				// The layer may have been reopened while this exit was still animating.
-				if (!openRef.current) {
-					setVisible(false);
-					remove?.();
-				}
-			},
+			if (!openRef.current) {
+				setVisible(false);
+				remove?.();
+			}
 		});
-		return () => animation.current?.stop();
-	}, [shown, inline, initial, direction, vertical, reduced, remove, skipExit, x, attachUnder, hideUnder, showUnder]);
+		return () => x.stop();
+	}, [
+		shown,
+		inline,
+		initial,
+		direction,
+		vertical,
+		reduced,
+		remove,
+		skipExit,
+		x,
+		attachUnder,
+		hideUnder,
+		animateTo,
+		progress,
+	]);
 
 	// Complete immediate exits after motion has committed its presence bookkeeping.
 	useEffect(() => {
@@ -211,23 +246,6 @@ export function GesturePanel({
 		};
 	}, [shown, active, role]);
 
-	/** Settles a layer the finger let go of, toward where it now sits: open or gone. */
-	function animateTo(target: number, speed: number, done?: () => void) {
-		settle.current?.stop();
-		if (reduced) {
-			x.set(target);
-			done?.();
-			return;
-		}
-		settle.current = animate(x, target, {
-			type: "spring",
-			...SPRING.panel,
-			velocity: speed,
-			onUpdate: (value) => showUnder(direction * value),
-			onComplete: () => done?.(),
-		});
-	}
-
 	function finish(event: PointerEvent<HTMLElement>, cancel: boolean) {
 		const current = gesture.current;
 		if (!current || current.id !== event.pointerId) return;
@@ -235,10 +253,7 @@ export function GesturePanel({
 		if (!current.dragging) return;
 		if (event.currentTarget.hasPointerCapture(event.pointerId))
 			event.currentTarget.releasePointerCapture(event.pointerId);
-		current.dragging = false;
-		armed.current = false;
-		const now = performance.now();
-		const speed = cancel ? 0 : direction * releaseVelocity(current.samples, now);
+		const speed = cancel ? 0 : direction * releaseVelocity(current.samples, performance.now());
 		const moved = distance();
 		const room = current.room;
 		// A tall sheet expands on an upward pull before a short downward one can close it.
@@ -258,7 +273,7 @@ export function GesturePanel({
 			return;
 		}
 		handoff.current = direction * speed;
-		dismiss.current();
+		onBack();
 		// A router blocker can reject the exit. If the route stayed, settle back from here.
 		requestAnimationFrame(() => {
 			if (!panel.current?.isConnected) return;
@@ -317,8 +332,7 @@ export function GesturePanel({
 					: direction > 0
 						? event.clientX - rect.left
 						: rect.right - event.clientX;
-				if (edge > EDGE_WIDTH && !(vertical && onExpand)) return;
-				armed.current = false;
+				if (!swipeAnywhere && edge > EDGE_WIDTH && !(vertical && onExpand)) return;
 				gesture.current = {
 					id: event.pointerId,
 					startX: event.clientX,
@@ -329,7 +343,7 @@ export function GesturePanel({
 					fromBackdrop,
 					dragging: false,
 					samples: [],
-					lastTime: performance.now(),
+					armed: false,
 				};
 			}}
 			onPointerMove={(event) => {
@@ -341,24 +355,24 @@ export function GesturePanel({
 					const acrossOther = (vertical ? event.clientX : event.clientY) - (vertical ? current.startX : current.startY);
 					// Sideways, deliberate, and mostly along this layer's axis: a tap, a scroll or a drag the
 					// other way stays whatever it was. A sheet moves both ways, so either one arms it.
+					if (swipeAnywhere && Math.abs(acrossOther) >= SLOP && Math.abs(acrossOther) > Math.abs(across)) {
+						gesture.current = null;
+						return;
+					}
 					const along = vertical ? Math.abs(across) : direction * across;
 					if (along < SLOP || Math.abs(across) <= Math.abs(acrossOther) * SLOP_RATIO) return;
-					animation.current?.stop();
-					settle.current?.stop();
+					x.stop();
+					size.current = current.size;
 					attachUnder(event.currentTarget);
 					current.moved = direction * x.get();
 					current.startX = event.clientX;
 					current.startY = event.clientY;
 					current.dragging = true;
 					dragged.current = true;
-					current.lastTime = performance.now();
-					current.samples = [];
-					track(current.samples, { time: current.lastTime, point });
 					event.currentTarget.setPointerCapture(event.pointerId);
 				}
 				event.preventDefault();
-				const now = performance.now();
-				track(current.samples, { time: now, point });
+				track(current.samples, { time: performance.now(), point });
 				const start = vertical ? current.startY : current.startX;
 				// Stored as distance toward closing, so the same arithmetic serves both edges: a layer that
 				// leaves toward the left travels the same positive distance as one that leaves right.
@@ -366,8 +380,8 @@ export function GesturePanel({
 				x.set(direction * Math.min(current.size, Math.max(-current.room, moved)));
 				showUnder(distance());
 				// One tick when the page would leave on release; drifting back and over again stays quiet.
-				if (!armed.current && distance() > closeDistance(current.size)) {
-					armed.current = true;
+				if (!current.armed && distance() > closeDistance(current.size)) {
+					current.armed = true;
 					shellHaptic("selection");
 				}
 			}}

@@ -1,13 +1,14 @@
 import { MessageBubble, MessageRun, SystemNotice } from "@yonder/chat-presentation";
 import type { ItemDetail } from "@yonder/protocol";
-import { Button, EmptyState, TaskGlyph } from "@yonder/ui-components";
+import { Button, EmptyState, IconButton, Menu, type MenuItem, TaskGlyph } from "@yonder/ui-components";
 import { ApiError, useItem, useItemActions, type useItemSession } from "@yonder/ui-data";
 import { PageFrame } from "@yonder/ui-shell";
+import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { CircleCheck, CircleX, Clock3, Ellipsis } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ItemMeetingCard } from "./item-meeting-card.tsx";
-import { ItemModelDialog, ItemModelMenuButton } from "./item-model-dialog.tsx";
+import { ItemModelDialog, ItemModelSummary } from "./item-model-dialog.tsx";
 import { ItemSessionTitle } from "./item-session-title.tsx";
 import { itemActions, itemFailure, itemGroup, itemTimeLabel, itemTrailingKey, localDay } from "./items-format.ts";
 import { MessageContent } from "./message-content.tsx";
@@ -32,7 +33,6 @@ export function ItemDetailPage({
 	const query = useItem(itemId);
 	const actions = useItemActions();
 	const [modelOpen, setModelOpen] = useState(false);
-	const [menuOpen, setMenuOpen] = useState(false);
 	const item = query.data;
 	const locale = i18n.resolvedLanguage ?? i18n.language;
 	if (!item)
@@ -40,7 +40,7 @@ export function ItemDetailPage({
 			<PageFrame title={t("tasks.itemHeading")}>
 				{query.isError ? (
 					<EmptyState
-						icon={<TaskGlyph size={24} />}
+						icon={<TaskGlyph size={ICON_SIZE.lg} />}
 						title={
 							query.error instanceof ApiError && query.error.code === "not_found"
 								? t("tasks.itemNotFound")
@@ -71,49 +71,37 @@ export function ItemDetailPage({
 	const allowed = itemActions(item);
 	const subtaskAction = item.pausable ? (item.state === "paused" ? "resume" : "pause") : undefined;
 	const busy = disconnected || actions.cancel.isPending || actions.subtask.isPending;
-	const hasSession = Boolean(session.data);
-	const menu =
-		allowed.cancel || subtaskAction || hasSession ? (
-			<details className="relative z-10" onToggle={(event) => setMenuOpen(event.currentTarget.open)}>
-				<summary
-					aria-label={t("tasks.itemActions")}
-					className="flex size-[var(--control-md)] cursor-pointer list-none items-center justify-center rounded-[var(--radius-full)] text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] [&::-webkit-details-marker]:hidden"
-				>
-					<Ellipsis size={20} aria-hidden="true" />
-				</summary>
-				<div className="absolute end-0 top-full flex min-w-max flex-col gap-[var(--spacing-2)] rounded-[var(--radius-card)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-raised)] p-[var(--spacing-3)] shadow-[var(--shadow-lg)]">
-					{hasSession ? (
-						<ItemModelMenuButton itemId={item.id} enabled={menuOpen} onOpen={() => setModelOpen(true)} />
-					) : null}
-					{subtaskAction ? (
-						<Button
-							variant="ghost"
-							size="sm"
-							disabled={busy}
-							onClick={() => {
-								actions.cancel.reset();
-								actions.subtask.mutate({ id: item.id, action: subtaskAction });
-							}}
-						>
-							{t(subtaskAction === "pause" ? "tasks.itemPause" : "tasks.itemResume")}
-						</Button>
-					) : null}
-					{allowed.cancel ? (
-						<Button
-							variant="danger"
-							size="sm"
-							disabled={busy}
-							onClick={() => {
-								actions.subtask.reset();
-								actions.cancel.mutate(item.id);
-							}}
-						>
-							{t("tasks.itemCancel")}
-						</Button>
-					) : null}
-				</div>
-			</details>
-		) : null;
+	const options: MenuItem[] = [];
+	if (session.data)
+		options.push({ id: "model", label: t("models.taskModel"), trailing: <ItemModelSummary itemId={item.id} /> });
+	if (subtaskAction)
+		options.push({
+			id: "subtask",
+			label: t(subtaskAction === "pause" ? "tasks.itemPause" : "tasks.itemResume"),
+			disabled: busy,
+		});
+	if (allowed.cancel) options.push({ id: "cancel", label: t("tasks.itemCancel"), tone: "danger", disabled: busy });
+	const menu = options.length ? (
+		<Menu
+			label={t("tasks.itemActions")}
+			items={options}
+			trigger={(props) => (
+				<IconButton {...props} size="sm" aria-label={t("tasks.itemActions")}>
+					<Ellipsis size={ICON_SIZE.lg} strokeWidth={ICON_STROKE.normal} aria-hidden />
+				</IconButton>
+			)}
+			onSelect={(id) => {
+				if (id === "model") setModelOpen(true);
+				else if (id === "subtask" && subtaskAction) {
+					actions.cancel.reset();
+					actions.subtask.mutate({ id: item.id, action: subtaskAction });
+				} else if (id === "cancel") {
+					actions.subtask.reset();
+					actions.cancel.mutate(item.id);
+				}
+			}}
+		/>
+	) : null;
 	const action = (
 		<>
 			{menu}
@@ -160,7 +148,7 @@ export function ItemDetailPage({
 				{intro}
 				{session.isError ? (
 					<EmptyState
-						icon={<TaskGlyph size={24} />}
+						icon={<TaskGlyph size={ICON_SIZE.lg} />}
 						title={t("app.loadFailed")}
 						action={
 							<Button variant="secondary" onClick={() => void session.refetch()}>

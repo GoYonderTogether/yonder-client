@@ -143,6 +143,7 @@ test("selects exact models for the global default, scenes, and a Bot's allowed l
 	await expect(layer("/me/models").getByRole("button", { name: "Bot 模型" })).toHaveCount(0);
 	await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
 	await page.getByRole("button", { name: /^模型助手/ }).click();
+	await layer(`/me/bots/${helper.id}`).getByRole("button", { name: "更多设置", exact: true }).click();
 	await layer(`/me/bots/${helper.id}`).getByRole("button", { name: "模型", exact: true }).click();
 	await page.getByRole("button", { name: /^默认模型/ }).click();
 	await expect(page.getByRole("radio", { name: "跟随场景设置" })).toBeChecked();

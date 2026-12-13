@@ -1,48 +1,55 @@
 import { cn, MenuSurface } from "@yonder/ui-components";
-import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef } from "react";
+import { Overlay, useDismiss, useShellChrome } from "@yonder/ui-shell";
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
-type AnchorProps = {
-	ref: RefObject<HTMLButtonElement | null>;
+export type WebChatAnchor = {
+	ref: (node: HTMLElement | null) => void;
 	"aria-expanded": boolean;
 	"aria-controls": string | undefined;
-	"aria-haspopup": "dialog" | undefined;
+	"aria-haspopup": "dialog";
 	onClick: () => void;
 };
 
-/** Shared anchored surface for the desktop Web chat corners. It never occupies layout space. */
+/** Status belongs to this chat, independent of the currently open reader or settings page. */
 export function WebChatPopover({
 	label,
-	open,
-	onOpenChange,
-	align = "start",
-	role = "region",
-	roomy = false,
+	trailing,
 	trigger,
 	children,
 }: {
 	label: string;
-	open: boolean;
-	onOpenChange: (open: boolean) => void;
-	align?: "start" | "end";
-	role?: "region" | "dialog";
-	roomy?: boolean;
-	trigger: (anchor: AnchorProps) => ReactNode;
+	trailing?: boolean;
+	trigger: (anchor: WebChatAnchor) => ReactNode;
 	children: (close: () => void) => ReactNode;
 }) {
+	const { t } = useTranslation();
+	const { desktop, mode } = useShellChrome();
+	const [open, setOpen] = useState(false);
+	const sheet = trailing && !desktop;
+	const anchored = open && !sheet;
 	const root = useRef<HTMLDivElement>(null);
-	const anchor = useRef<HTMLButtonElement>(null);
+	const anchor = useRef<HTMLElement>(null);
 	const content = useRef<HTMLDivElement>(null);
 	const id = useId();
+	const close = () => {
+		setOpen(false);
+		anchor.current?.focus({ preventScroll: true });
+	};
 
-	useEffect(() => {
-		if (open) content.current?.focus({ preventScroll: true });
-	}, [open]);
+	useDismiss(anchored, close, 19);
 
-	// Tear down dismissal before an opened child pane moves focus during the same commit.
 	useLayoutEffect(() => {
-		if (!open) return;
+		if (!anchored) return;
+		content.current?.focus({ preventScroll: true });
 		const dismiss = (event: Event) => {
-			if (event.target instanceof Node && !root.current?.contains(event.target)) onOpenChange(false);
+			if (root.current?.contains(event.target as Node)) return;
+			setOpen(false);
+			// Let a tapped control take focus. Only restore it if the click landed on blank space.
+			if (event.type === "pointerdown")
+				requestAnimationFrame(() => {
+					if (document.activeElement === document.body) anchor.current?.focus({ preventScroll: true });
+				});
 		};
 		document.addEventListener("pointerdown", dismiss);
 		document.addEventListener("focusin", dismiss);
@@ -50,49 +57,49 @@ export function WebChatPopover({
 			document.removeEventListener("pointerdown", dismiss);
 			document.removeEventListener("focusin", dismiss);
 		};
-	}, [open, onOpenChange]);
+	}, [anchored]);
 
-	const close = () => {
-		onOpenChange(false);
-		anchor.current?.focus({ preventScroll: true });
-	};
 	return (
-		<div ref={root} data-web-chat-popover className={cn("pointer-events-auto", !roomy && "relative")}>
+		<div ref={root} data-web-chat-popover className={trailing ? "relative" : "contents"}>
 			{trigger({
-				ref: anchor,
+				ref: (node) => {
+					anchor.current = node;
+				},
 				"aria-expanded": open,
-				"aria-controls": open ? id : undefined,
-				"aria-haspopup": role === "dialog" ? "dialog" : undefined,
-				onClick: open ? close : () => onOpenChange(true),
+				"aria-controls": anchored ? id : undefined,
+				"aria-haspopup": "dialog",
+				onClick: open ? close : () => setOpen(true),
 			})}
-			{open ? (
+			{sheet ? (
+				<Overlay
+					open={open}
+					mode={mode}
+					mobilePresentation="sheet"
+					title={label}
+					closeLabel={t("app.close")}
+					onClose={close}
+				>
+					<div className="px-[var(--spacing-4)] pb-[var(--spacing-4)]">{open ? children(close) : null}</div>
+				</Overlay>
+			) : open ? (
 				<MenuSurface
 					id={id}
-					role={role}
+					role="dialog"
 					aria-label={label}
-					align={align}
+					align="end"
 					fitContent={false}
-					surface="solid"
 					frame="panel"
 					className={cn(
-						roomy
-							? "w-[min(var(--width-form),calc(100vw_-_var(--rail-width)_-_var(--spacing-8)))]"
-							: "w-[min(calc(var(--dialog-width-min)_-_var(--spacing-5)),calc(100vw_-_var(--rail-width)_-_var(--spacing-8)))]",
+						"pointer-events-auto",
+						trailing
+							? "origin-top-right animate-pop-in w-[min(var(--width-form),calc(100cqi_-_var(--spacing-8)))]"
+							: "origin-[50%_calc(-1*var(--control-lg))] motion-safe:starting:scale-75 motion-safe:starting:opacity-0 motion-safe:transition-[scale,opacity] duration-[var(--duration-base)] ease-[var(--ease-decelerate)] start-0 mx-auto w-[min(var(--width-form),calc(100%_-_var(--spacing-6)))]",
 					)}
-					onKeyDown={(event) => {
-						if (event.key !== "Escape" || event.defaultPrevented) return;
-						event.preventDefault();
-						event.stopPropagation();
-						close();
-					}}
 				>
 					<div
 						ref={content}
 						tabIndex={-1}
-						className={cn(
-							"overflow-y-auto overscroll-contain outline-none",
-							roomy ? "max-h-[min(70dvh,32rem)]" : "max-h-[min(52dvh,24rem)]",
-						)}
+						className="max-h-[min(70dvh,32rem,calc(100dvh_-_var(--frame-header-height,var(--control-lg))_-_var(--native-dock-height,0px)_-_var(--spacing-12)))] overflow-y-auto overscroll-contain outline-none"
 					>
 						{children(close)}
 					</div>

@@ -166,8 +166,8 @@ for (const native of [false, true]) {
 		await expect(header).toHaveCSS("position", "absolute");
 		// The phone dock floats over the page whether or not the native runtime is simulated.
 		await expect(page.locator("[data-mobile-dock]")).toHaveCSS("position", "absolute");
-		// The header separates Bot status from the avatar/name identity.
-		const avatarButton = header.getByRole("button", { name: "Bot 状态", exact: true });
+		// The avatar opens status and the corner button opens conversation actions.
+		const avatarButton = header.getByRole("button", { name: "对话操作", exact: true });
 		const avatar = header.locator("[data-chat-agent-avatar]");
 		const name = header.locator("[data-chat-agent-name]");
 		const caption = name.getByText(bot.displayName);

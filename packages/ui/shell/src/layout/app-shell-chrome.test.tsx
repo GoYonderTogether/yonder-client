@@ -5,6 +5,7 @@ import { setShellHaptics } from "../navigation/feedback.ts";
 import type { AppShellProps } from "./app-shell.tsx";
 import { AppShell } from "./app-shell.tsx";
 import { ListFrame, PageFrame } from "./frames.tsx";
+import { fitPanes } from "./use-pane-layout.ts";
 
 afterEach(() => {
 	setShellHaptics(null);
@@ -304,4 +305,31 @@ test("the phone's 「我」 root closes with a round button at the trailing edge
 	expect(slots?.[slots.length - 1]).toContainElement(button);
 	fireEvent.click(button);
 	expect(close).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+	[840, undefined, false, 300],
+	[944, undefined, true, 300],
+	[1024, undefined, true, 320],
+	[1080, undefined, true, 332],
+	[1440, undefined, true, 452],
+	[2048, undefined, true, 520],
+	[1440, 400, true, 400],
+	[1440, 630, true, 630],
+	[1080, 630, true, 436],
+] as const)("reader budget at %i with preference %s", (width, preferredSideWidth, inline, expectedWidth) => {
+	const available = width - 84;
+	const result = fitPanes({
+		desktop: true,
+		wide: width >= 1024,
+		hasList: false,
+		sideOpen: true,
+		cover: false,
+		fill: false,
+		preferredSideWidth,
+		pane: { available, width: 260, collapsed: false },
+	});
+	expect(result.splitSide).toBe(inline);
+	expect(result.sideWidth).toBe(expectedWidth);
+	expect(available - (inline ? result.sideWidth : 0)).toBeGreaterThanOrEqual(560);
 });

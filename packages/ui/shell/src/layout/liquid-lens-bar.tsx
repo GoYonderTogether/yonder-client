@@ -1,7 +1,7 @@
 import { cn } from "@yonder/ui-components";
 import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } from "motion/react";
 import type { PointerEvent, ReactNode } from "react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { shellHaptic } from "../navigation/feedback.ts";
 import { LiquidGlassSvgDefs } from "./liquid-glass-filter.tsx";
 
@@ -32,7 +32,6 @@ export interface LiquidLensBarProps {
 	className?: string;
 }
 
-const INSTANT = { stiffness: 1000, damping: 100 };
 /** The lens glides between cells; the press lift takes time, like the system's selection capsule. */
 const GLIDE_SPRING = { stiffness: 460, damping: 34, mass: 0.78 };
 const PRESS_SPRING = { stiffness: 380, damping: 22, mass: 0.7 };
@@ -41,13 +40,25 @@ const DRAG_THRESHOLD = 6;
 /** Past the bar's ends the lens is pulled only this share of the way, like rubber. */
 const EDGE_DAMPING = 0.18;
 
+function measure(track: HTMLUListElement) {
+	return {
+		bar: track.getBoundingClientRect(),
+		cells: Array.from(track.children, (cell) => cell.getBoundingClientRect()),
+	};
+}
+
+function indexAt(cells: DOMRect[], x: number) {
+	const index = cells.findIndex((cell) => x < cell.right);
+	return index < 0 ? cells.length - 1 : index;
+}
+
 interface DragState {
+	bounds: ReturnType<typeof measure>;
 	pointerId: number;
 	startX: number;
-	/** Where in the lens the finger took hold, -0.5 (start edge) to 0.5 (end edge). */
+	/** Where in the lens the finger took hold, 0 (start edge) to 1 (end edge). */
 	grab: number;
 	moved: boolean;
-	pressedIndex: number;
 	/** The cell the finger last crossed into; its page is already showing. */
 	currentIndex: number;
 }
@@ -67,9 +78,6 @@ interface DragState {
 export function LiquidLensBar({ items, ariaLabel, cellClassName, className }: LiquidLensBarProps) {
 	const reduced = useReducedMotion();
 	const trackRef = useRef<HTMLUListElement>(null);
-	const cellRefs = useRef<(HTMLLIElement | null)[]>([]);
-	const itemsRef = useRef(items);
-	itemsRef.current = items;
 	const selectedIndex = Math.max(
 		0,
 		items.findIndex((item) => item.selected),
@@ -78,98 +86,76 @@ export function LiquidLensBar({ items, ariaLabel, cellClassName, className }: Li
 	const [lifted, setLifted] = useState(false);
 	const drag = useRef<DragState | null>(null);
 
-	const rawX = useMotionValue(0);
-	const rawWidth = useMotionValue(0);
-	const rawLift = useMotionValue(1);
 	const trackWidth = useMotionValue(0);
-	const springX = useSpring(rawX, reduced ? INSTANT : GLIDE_SPRING);
-	const springWidth = useSpring(rawWidth, reduced ? INSTANT : GLIDE_SPRING);
-	const lift = useSpring(rawLift, reduced ? INSTANT : PRESS_SPRING);
+	const springX = useSpring(0, GLIDE_SPRING);
+	const springWidth = useSpring(0, GLIDE_SPRING);
+	const lift = useSpring(1, PRESS_SPRING);
 	const contentX = useTransform(springX, (value) => -value);
 
-	useEffect(() => {
-		rawLift.set(lifted ? PRESS_LIFT : 1);
-	}, [lifted, rawLift]);
-
-	const measureIndex = useCallback(
-		(index: number) => {
-			const track = trackRef.current;
-			const cell = cellRefs.current[index];
-			if (!track || !cell) return null;
-			const trackRect = track.getBoundingClientRect();
-			const cellRect = cell.getBoundingClientRect();
-			if (!(trackRect.width > 0) || !(cellRect.width > 0)) return null;
-			trackWidth.set(trackRect.width);
-			return {
-				left: Number.isFinite(cellRect.left) && Number.isFinite(trackRect.left) ? cellRect.left - trackRect.left : 0,
-				width: cellRect.width,
-			};
+	const position = useCallback(
+		(left: number, width: number, jump = false) => {
+			if (reduced || jump) {
+				springX.jump(left);
+				springWidth.jump(width);
+			} else {
+				springX.set(left);
+				springWidth.set(width);
+			}
 		},
-		[trackWidth],
+		[reduced, springWidth, springX],
 	);
 
 	const settleOn = useCallback(
-		(index: number, jump: boolean) => {
-			const box = measureIndex(index);
-			if (!box) return;
-			if (jump) {
-				rawX.jump(box.left);
-				rawWidth.jump(box.width);
-				springX.jump(box.left);
-				springWidth.jump(box.width);
-				setReady(true);
-			} else {
-				rawX.set(box.left);
-				rawWidth.set(box.width);
-			}
+		(index: number, jump = false) => {
+			const track = trackRef.current;
+			if (!track) return;
+			const cell = track.children[index]?.getBoundingClientRect();
+			const bar = track.getBoundingClientRect();
+			if (!cell?.width || !bar.width) return;
+			trackWidth.set(bar.width);
+			position(cell.left - bar.left, cell.width, jump);
+			setReady(true);
 		},
-		[measureIndex, rawWidth, rawX, springWidth, springX],
+		[position, trackWidth],
 	);
 
 	// At rest the lens sits on the selected cell; a drag in progress owns its position.
 	useLayoutEffect(() => {
-		if (drag.current?.moved) return;
+		if (drag.current) return;
 		settleOn(selectedIndex, !ready);
 	}, [ready, selectedIndex, settleOn]);
+
+	const resize = useEffectEvent((track: HTMLUListElement) => {
+		if (drag.current) {
+			drag.current.bounds = measure(track);
+			trackWidth.set(drag.current.bounds.bar.width);
+		} else settleOn(selectedIndex, true);
+	});
 
 	useEffect(() => {
 		const track = trackRef.current;
 		if (!track || typeof ResizeObserver !== "function") return;
-		const observer = new ResizeObserver(() => {
-			if (drag.current?.moved) return;
-			settleOn(selectedIndex, true);
-		});
+		const observer = new ResizeObserver(() => resize(track));
 		observer.observe(track);
 		return () => observer.disconnect();
-	}, [selectedIndex, settleOn]);
-
-	const indexAtClientX = (clientX: number) => {
-		const count = itemsRef.current.length;
-		for (let index = 0; index < count; index++) {
-			const cell = cellRefs.current[index];
-			if (cell && clientX < cell.getBoundingClientRect().right) return index;
-		}
-		const track = trackRef.current;
-		return track && clientX < track.getBoundingClientRect().left ? 0 : count - 1;
-	};
+	}, []);
 
 	const onPointerDown = (event: PointerEvent<HTMLUListElement>) => {
-		if (event.button !== 0) return;
-		const index = indexAtClientX(event.clientX);
-		const track = trackRef.current;
-		const box = measureIndex(index);
-		if (!track || !box) return;
-		const offset = event.clientX - track.getBoundingClientRect().left - box.left;
+		if (event.button !== 0 || drag.current) return;
+		const bounds = measure(event.currentTarget);
+		const index = indexAt(bounds.cells, event.clientX);
+		const cell = bounds.cells[index];
+		if (!cell?.width || !bounds.bar.width) return;
 		drag.current = {
+			bounds,
 			pointerId: event.pointerId,
 			startX: event.clientX,
-			grab: Math.max(-0.5, Math.min(0.5, offset / box.width - 0.5)),
+			grab: Math.max(0, Math.min(1, (event.clientX - cell.left) / cell.width)),
 			moved: false,
-			pressedIndex: index,
 			currentIndex: index,
 		};
-		rawX.set(box.left);
-		rawWidth.set(box.width);
+		position(cell.left - bounds.bar.left, cell.width);
+		if (!reduced) lift.set(PRESS_LIFT);
 		setLifted(true);
 		// Captured from the first touch: the lens keeps following the finger above the bar. Capture is
 		// an enhancement, so a host whose pointer it cannot capture still gets the whole gesture.
@@ -187,21 +173,17 @@ export function LiquidLensBar({ items, ariaLabel, cellClassName, className }: Li
 			if (Math.abs(event.clientX - state.startX) < DRAG_THRESHOLD) return;
 			state.moved = true;
 		}
-		const track = trackRef.current;
-		if (!track) return;
-		const trackRect = track.getBoundingClientRect();
-		const index = indexAtClientX(event.clientX);
-		const box = measureIndex(index);
-		if (box) {
-			const ideal = event.clientX - trackRect.left - (state.grab + 0.5) * box.width;
-			const maxLeft = Math.max(0, trackRect.width - box.width);
-			rawX.set(ideal < 0 ? ideal * EDGE_DAMPING : ideal > maxLeft ? maxLeft + (ideal - maxLeft) * EDGE_DAMPING : ideal);
-			rawWidth.set(box.width);
-		}
+		const { cells, bar } = state.bounds;
+		const index = indexAt(cells, event.clientX);
+		const cell = cells[index];
+		if (!cell) return;
+		const ideal = event.clientX - bar.left - state.grab * cell.width;
+		const edge = Math.max(0, Math.min(ideal, bar.width - cell.width));
+		position(edge + (ideal - edge) * EDGE_DAMPING, cell.width);
 		if (index !== state.currentIndex) {
 			// The finger crossed into another cell: that page shows now, not on release.
 			state.currentIndex = index;
-			const item = itemsRef.current[index];
+			const item = items[index];
 			if (item) {
 				shellHaptic("selection");
 				item.onSelect();
@@ -214,32 +196,19 @@ export function LiquidLensBar({ items, ariaLabel, cellClassName, className }: Li
 		if (!state || state.pointerId !== event.pointerId) return;
 		drag.current = null;
 		setLifted(false);
-		if (state.moved) {
-			// A crossing that did not take (the page refused it) puts the lens back on what is selected.
-			settleOn(itemsRef.current[state.currentIndex]?.selected ? state.currentIndex : selectedIndex, false);
-			return;
+		if (reduced) lift.jump(1);
+		else lift.set(1);
+		const item = items[state.currentIndex];
+		if (commit && !state.moved && item) {
+			if (!item.selected) shellHaptic("selection");
+			item.onSelect();
 		}
-		if (commit) {
-			const item = itemsRef.current[state.pressedIndex];
-			if (item) {
-				// Tapping the cell already shown is still a request to go there: a list scrolled away
-				// comes back, and the page decides. Selection haptics stay for real changes only.
-				if (!item.selected) shellHaptic("selection");
-				item.onSelect();
-			}
-		}
-		settleOn(commit ? state.pressedIndex : selectedIndex, false);
+		settleOn(commit && !state.moved ? state.currentIndex : selectedIndex);
 	};
 
 	// The lens' own outline in the track's coordinates; the two layers are cut along it (shell-chrome.css).
-	const lensStart = useTransform([springX, springWidth, lift], ([x, w, s]: number[]) => {
-		const width = (w ?? 0) * (s ?? 1);
-		return `${(x ?? 0) + (w ?? 0) / 2 - width / 2}px`;
-	});
-	const lensEnd = useTransform([springX, springWidth, lift], ([x, w, s]: number[]) => {
-		const width = (w ?? 0) * (s ?? 1);
-		return `${(x ?? 0) + (w ?? 0) / 2 + width / 2}px`;
-	});
+	const lensStart = useTransform(() => `${springX.get() + (springWidth.get() * (1 - lift.get())) / 2}px`);
+	const lensEnd = useTransform(() => `${springX.get() + (springWidth.get() * (1 + lift.get())) / 2}px`);
 
 	return (
 		<motion.nav
@@ -270,17 +239,13 @@ export function LiquidLensBar({ items, ariaLabel, cellClassName, className }: Li
 					onPointerMove={onPointerMove}
 					onPointerUp={(event) => finishDrag(event, true)}
 					onPointerCancel={(event) => finishDrag(event, false)}
+					onLostPointerCapture={(event) => {
+						if (event.target === event.currentTarget) finishDrag(event, false);
+					}}
 					className="relative z-10 flex h-[var(--tabbar-height)] touch-none items-stretch gap-[var(--spacing-1)] select-none [-webkit-touch-callout:none]"
 				>
 					{items.map((item, index) => (
-						<li
-							key={item.id}
-							ref={(node) => {
-								cellRefs.current[index] = node;
-							}}
-							data-liquid-cell={index}
-							className={cn("min-w-0 flex-1", item.className)}
-						>
+						<li key={item.id} data-liquid-cell={index} className={cn("min-w-0 flex-1", item.className)}>
 							<button
 								type="button"
 								aria-label={item.label}

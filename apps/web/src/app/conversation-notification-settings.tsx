@@ -2,12 +2,20 @@ import { ListGroup, ListSwitch } from "@yonder/ui-components";
 import { useSetConversationMuted } from "@yonder/ui-data";
 import { useTranslation } from "react-i18next";
 
-export function ConversationNotificationSettings({ id, muted }: { id: string; muted: boolean }) {
+export function ConversationNotificationSettings({
+	id,
+	muted,
+	compact,
+}: {
+	id: string;
+	muted: boolean;
+	compact?: boolean;
+}) {
 	const { t } = useTranslation();
 	const setMuted = useSetConversationMuted(id);
 	const checked = setMuted.isPending ? (setMuted.variables ?? muted) : muted;
 	return (
-		<ListGroup title={t("messages.notificationsSection")}>
+		<ListGroup appearance={compact ? "plain" : "card"} title={compact ? undefined : t("messages.notificationsSection")}>
 			<ListSwitch
 				title={t("messages.muted")}
 				checked={checked}

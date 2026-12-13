@@ -338,3 +338,33 @@ test("English readers see the same count in their own words", async ({ page }) =
 	await expect(jump(page)).toHaveText("2");
 	await expect(jump(page)).toHaveAccessibleName("2 new messages");
 });
+
+test("reflow keeps the same message under the chat header across pane and window changes", async ({ page }) => {
+	const items = Array.from({ length: 34 }, (_, i) =>
+		message(
+			`message-${String(i).padStart(2, "0")}`,
+			`第${i}条。那天参加的会议上我找到了一些和这周计划有关的线索，你帮我整理一下，然后核对一下我原来说的那几点。`.repeat(
+				i % 2 ? 3 : 1,
+			),
+			i % 2 === 0,
+		),
+	);
+	await page.setViewportSize({ width: 1080, height: 875 });
+	await isolateChat(page, { items });
+	await openChat(page);
+	await expectAtEnd(page);
+	await scroller(page).evaluate((el) => {
+		el.scrollTop = 1970;
+	});
+	await expect.poll(() => scrollTop(page)).toBe(1970);
+	const row = page.locator('[data-message-id="message-17"]');
+	const top = () => row.evaluate((el) => el.getBoundingClientRect().top);
+	const y = await top();
+	await page.locator("[data-chat-agent-identity]").click();
+	await page.getByRole("button", { name: "Bot 设置", exact: true }).click();
+	await expect(page.getByRole("button", { name: "更多设置", exact: true })).toBeVisible();
+	for (const width of [1080, 840, 1440]) {
+		await page.setViewportSize({ width, height: 875 });
+		await expect.poll(async () => Math.abs((await top()) - y)).toBeLessThan(2);
+	}
+});

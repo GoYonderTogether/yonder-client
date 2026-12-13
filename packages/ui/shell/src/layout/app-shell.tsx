@@ -64,8 +64,6 @@ export interface AppShellProps {
 	readingChat?: boolean;
 	list: ReactNode | null;
 	content: ReactNode;
-	/** Optional leading content that can share the workspace with the content and composer. */
-	workspaceStart?: ReactNode;
 	detailOpen: boolean;
 	/** Whether the center is useful on its own, not just a placeholder beside the list. */
 	workspaceContentAvailable?: boolean;
@@ -114,7 +112,6 @@ function AppShellBody(props: AppShellProps) {
 		readingChat = false,
 		list,
 		content,
-		workspaceStart,
 		detailOpen,
 		composer,
 		composerAttachmentOpen = false,
@@ -127,9 +124,7 @@ function AppShellBody(props: AppShellProps) {
 	const {
 		meTrigger,
 		pane,
-		windowMode,
 		mode,
-		singleChat,
 		canFold,
 		manualFolded,
 		scrollPositions,
@@ -146,14 +141,9 @@ function AppShellBody(props: AppShellProps) {
 		inlineSide,
 		sideCover,
 		fillWorkspace,
-		splitSide,
 		floating,
 		sideWidth,
-		rightLimit,
 		sideDragging,
-		setSideWidth,
-		setSideDragging,
-		foldedList,
 		listCollapsed,
 		listLimit,
 		listWidth,
@@ -162,18 +152,18 @@ function AppShellBody(props: AppShellProps) {
 		floatingLayer,
 		desktopSettingsOpen,
 		keepChatRail,
+		chatOverlay,
+		resumeInChat,
 		railBlocked,
 		keyboard,
 		rootDock,
 		floatingBottom,
 		foldWorkspaceList,
-		backFromContent,
 		backButton,
 		toggleMe,
 		revealSide,
 		listChrome,
 		contentChrome,
-		collapseSide,
 	} = layout;
 
 	const panesClass = cn("flex min-h-0 min-w-0 flex-1", (fillWorkspace || keepChatRail || floating) && "relative");
@@ -182,7 +172,7 @@ function AppShellBody(props: AppShellProps) {
 		<div
 			ref={container}
 			data-layout-mode={mode}
-			data-window-layout={windowMode}
+			data-window-layout={mode}
 			data-keyboard={keyboard || undefined}
 			className="relative h-[var(--app-height,100dvh)] w-full overflow-hidden"
 			style={{ top: "var(--app-offset-top, 0px)" }}
@@ -193,7 +183,7 @@ function AppShellBody(props: AppShellProps) {
 					<div
 						inert={railBlocked}
 						aria-hidden={railBlocked || undefined}
-						className={desktopSettingsOpen && windowMode !== "wide" ? "invisible shrink-0" : "shrink-0"}
+						className={desktopSettingsOpen && mode !== "wide" ? "invisible shrink-0" : "shrink-0"}
 					>
 						<Rail
 							current={tab.current}
@@ -215,12 +205,14 @@ function AppShellBody(props: AppShellProps) {
 						/>
 					</div>
 				) : null}
-				<div ref={pane.panes} className={panesClass}>
+				<div ref={pane.panes} className={panesClass} data-chat-overlay={chatOverlay || undefined}>
 					<div className={fillWorkspace ? "contents" : "relative flex min-w-0 flex-1"}>
 						{list ? (
 							<WorkspaceListPane
 								blocked={meOpen || covering || sideCover}
-								hidden={manualFolded || foldedList || (desktop && covering)}
+								hidden={desktop && covering}
+								folded={manualFolded}
+								dragging={pane.dragging}
 								mobileRoot={rootDock && !mainBotOpen}
 								wide={wide && desktop}
 								fillWidth={!wide || listCollapsed}
@@ -238,22 +230,21 @@ function AppShellBody(props: AppShellProps) {
 						<GesturePanel
 							key={mainBotOpen ? "main-bot-tab" : "detail"}
 							open={detailOpen || !list}
-							inline={wide || mainBotOpen}
+							inline={wide || mainBotOpen || (desktop && !list)}
 							instantBack={phone}
 							active={
 								!meOpen &&
-								(!sideCover || side?.externalToggle === true) &&
+								(!sideCover || chatOverlay) &&
 								(wide ? !listCollapsed && !fillWorkspace : detailOpen || !list)
 							}
 							layerKey="detail"
 							recedeBackground={!desktop}
-							onBack={backFromContent}
+							onBack={onBack}
 							label={backLabel}
 							className={cn(
-								"z-10",
+								(!desktop || Boolean(list)) && "z-10",
 								(listCollapsed || fillWorkspace) && "hidden",
 								!phone && workspaceCardInset,
-								Boolean(workspaceStart) && "[container:workspace-start/inline-size]",
 							)}
 						>
 							<main
@@ -264,11 +255,6 @@ function AppShellBody(props: AppShellProps) {
 									phone ? "bg-[var(--color-bg-base)]" : workspaceCardSurface,
 								)}
 							>
-								{workspaceStart ? (
-									<div data-workspace-start className="hidden">
-										{workspaceStart}
-									</div>
-								) : null}
 								<ShellProvider value={contentChrome}>{content}</ShellProvider>
 								{!phone && composer ? (
 									<div
@@ -282,6 +268,9 @@ function AppShellBody(props: AppShellProps) {
 												readingChat ? "max-w-[var(--width-reading)]" : "max-w-[var(--width-wide)]",
 											)}
 										>
+											{resumeInChat ? (
+												<div className="flex justify-end pb-[var(--spacing-2)]">{resumeInChat}</div>
+											) : null}
 											{composer}
 										</div>
 									</div>
@@ -315,28 +304,7 @@ function AppShellBody(props: AppShellProps) {
 							containerRef={floatingLayer}
 						/>
 					</div>
-					{side ? (
-						<DetailDock
-							{...{
-								side,
-								mode,
-								desktop,
-								singleChat,
-								keepChatRail,
-								inlineSide,
-								splitSide,
-								fillWorkspace,
-								sideOpen,
-								floating,
-								sideWidth,
-								rightLimit,
-								sideDragging,
-								setSideWidth,
-								setSideDragging,
-							}}
-							onCollapse={collapseSide}
-						/>
-					) : null}
+					{side ? <DetailDock side={side} desktop={desktop} layout={layout} /> : null}
 				</div>
 				{rootDock ? (
 					<MobileDock
@@ -359,7 +327,7 @@ function AppShellBody(props: AppShellProps) {
 							key="me"
 							me={me}
 							listLabels={labels}
-							mode={windowMode}
+							mode={mode}
 							desktop={desktop}
 							titlebarInset={titlebarInset}
 							statusVisible={Boolean(status)}

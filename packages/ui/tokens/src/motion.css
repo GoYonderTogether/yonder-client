@@ -56,3 +56,59 @@
 		--duration-slower: 0ms;
 	}
 }
+
+/* Keep the halo inside the tile, clear of the surrounding glass. */
+[data-bot-presence]::before {
+	content: "";
+	position: absolute;
+	inset: -12% -24%;
+	background: radial-gradient(
+		ellipse 60% 70% at 50% 100%,
+		color-mix(in srgb, var(--color-accent) 70%, currentColor),
+		transparent
+	);
+	opacity: 0.55;
+}
+
+[data-bot-presence] > svg {
+	position: relative;
+	transform-origin: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	[data-bot-presence]::before {
+		animation: bot-glow 4.8s ease-in-out infinite alternate;
+	}
+	[data-bot-presence="working"]::before {
+		animation-duration: 1.4s;
+	}
+	[data-bot-presence] > svg {
+		animation: bot-blink 7s ease-in-out infinite;
+	}
+}
+
+@keyframes bot-glow {
+	from {
+		opacity: 0.42;
+		transform: translate(-12%, 12%);
+	}
+	to {
+		opacity: 0.84;
+		transform: translate(12%, -6%);
+	}
+}
+
+@keyframes bot-blink {
+	0%,
+	38%,
+	41%,
+	96%,
+	99%,
+	100% {
+		transform: scaleY(1);
+	}
+	39.5%,
+	97.5% {
+		transform: scaleY(0.12);
+	}
+}

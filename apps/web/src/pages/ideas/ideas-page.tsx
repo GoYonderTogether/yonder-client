@@ -1,10 +1,18 @@
 import type { Goal } from "@yonder/protocol";
-import { EmptyState, InlineError, LoadingRow } from "@yonder/ui-components";
+import {
+	Button,
+	Card,
+	CardBody,
+	CardFooter,
+	CardHeader,
+	EmptyState,
+	InlineError,
+	LoadingRow,
+} from "@yonder/ui-components";
 import { ApiError, useChangeGoal, useGoals } from "@yonder/ui-data";
 import { ListFrame } from "@yonder/ui-shell";
 import { useTranslation } from "react-i18next";
 import { useAskMainBot } from "../../app/ask-main-bot.tsx";
-import { IdeaCard } from "./idea-card.tsx";
 
 /**
  * 「灵感」 (12 第四节): what the Bot suggests the owner take on, taken from the goals it proposed.
@@ -37,13 +45,30 @@ export function IdeasPage() {
 						<ul className="flex flex-col gap-[var(--spacing-3)]">
 							{ideas.map((goal) => (
 								<li key={goal.id}>
-									<IdeaCard
-										goal={goal}
-										busy={change.isPending}
-										onAdopt={() => act(goal, "confirm")}
-										onIgnore={() => act(goal, "stop")}
-										onTalk={() => ask(t("ideas.discuss", { title: goal.title }), true)}
-									/>
+									<Card className="[overflow-wrap:anywhere]">
+										<CardHeader title={goal.title} />
+										<CardBody className="line-clamp-2">{goal.outcome}</CardBody>
+										<CardFooter>
+											<Button
+												size="sm"
+												variant="secondary"
+												disabled={change.isPending}
+												onClick={() => act(goal, "confirm")}
+											>
+												{t("ideas.adopt")}
+											</Button>
+											<Button size="sm" variant="ghost" disabled={change.isPending} onClick={() => act(goal, "stop")}>
+												{t("ideas.ignore")}
+											</Button>
+											<Button
+												size="sm"
+												variant="ghost"
+												onClick={() => ask(t("ideas.discuss", { title: goal.title }), true)}
+											>
+												{t("ideas.talk")}
+											</Button>
+										</CardFooter>
+									</Card>
 								</li>
 							))}
 						</ul>

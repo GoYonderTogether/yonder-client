@@ -1,5 +1,6 @@
 import { devices, expect, type Page, test } from "@playwright/test";
-import { bot, conversation, isolateChat, message, person } from "./chat-fixture.ts";
+import type { BotStatusEntry, Schedule } from "@yonder/protocol";
+import { bot, conversation, isolateChat, message, openBotStatus, person } from "./chat-fixture.ts";
 
 const before = process.env.EMPTY_STATE_REVIEW === "before";
 
@@ -20,13 +21,7 @@ type Scenario = {
 	skip?: string;
 };
 const getButton = (label: string) => (page: Page) => page.getByRole("button", { name: label, exact: true }).click();
-const status = async (page: Page) => {
-	await getButton("Bot 状态")(page);
-};
-const statusTab = (name: string) => async (page: Page) => {
-	await status(page);
-	await page.getByRole("radio", { name, exact: true }).press("Space", { timeout: 3000 });
-};
+const status = (page: Page) => page.getByRole("dialog", { name: "Bot 状态", exact: true });
 const forward = async (page: Page) => {
 	await page.locator(".message-bubble").filter({ hasText: "转发入口测试" }).click({ button: "right", timeout: 3000 });
 	await page.getByRole("menuitem", { name: "转发", exact: true }).click({ timeout: 3000 });
@@ -36,9 +31,7 @@ const scenarios: Scenario[] = [
 	{ id: "ai", path: "/ai", label: "还没有消息", kind: "page" },
 	// `/ai/visits` folds back to `/ai` (a91a09a5c); the empty visit list has no live route.
 	{ id: "ai-visits", path: "/ai/visits", label: "还没有 Bot 来访", kind: "inline", skip: "visits retired a91a09a5c" },
-	{ id: "bot-activity", path: "/ai", label: "还没有动态", kind: "inline", open: status },
-	{ id: "bot-todo", path: "/ai", label: "暂无待办", kind: "inline", open: statusTab("待办") },
-	{ id: "bot-reminders", path: "/ai", label: "没有待运行的提醒或定时任务", kind: "inline", open: statusTab("提醒") },
+	{ id: "bot-activity", path: "/ai", label: "还没有动态", kind: "inline", open: openBotStatus },
 	{ id: "memory", path: "/memory", label: "还没有记忆文件", kind: "inline", phoneOnly: true },
 	{ id: "memory-desktop", path: "/memory", label: "暂无时间线条目", kind: "page", desktopOnly: true },
 	{ id: "memory-timeline", path: "/memory/timeline", label: "暂无时间线条目", kind: "page" },
@@ -154,6 +147,72 @@ for (const layout of ["desktop", "phone"] as const) {
 			deviceScaleFactor: 1,
 			reducedMotion: "reduce",
 		});
+		test("bot-todo opens its original message", async ({ page }) => {
+			const source = message("pending-01", "确认明早九点开会吗？");
+			const pending: BotStatusEntry = {
+				id: "pending",
+				kind: "question",
+				title: "确认会议时间",
+				at: source.createdAt,
+				botId: bot.id,
+				conversationId: conversation.id,
+				messageId: source.id,
+			};
+			await isolateChat(page, { items: [source] });
+			await page.route(`**/v1/bots/${bot.id}/status?**`, (route) =>
+				route.fulfill({ json: { items: [], activity: [], pending: [pending] } }),
+			);
+			await page.goto("/ai");
+			await openBotStatus(page);
+			await status(page).getByText("待办 · 1", { exact: true }).click();
+			await status(page).getByRole("button", { name: "确认会议时间" }).click();
+			await expect(status(page)).toBeHidden();
+			await expect(page.locator(`[data-message-id="${source.id}"]`)).toHaveAttribute("data-message-highlighted");
+		});
+
+		test("bot-reminders opens the active schedule", async ({ page }) => {
+			const schedule: Schedule = {
+				id: "walk",
+				conversationId: conversation.id,
+				goalId: null,
+				title: "晚间散步",
+				instruction: "散步提醒",
+				action: "reminder",
+				message: "出去走一走吧",
+				kind: "daily",
+				at: "19:00",
+				weekdays: [],
+				timezone: "Asia/Shanghai",
+				status: "active",
+				nextRunAt: "2030-01-02T11:00:00Z",
+				lastRunAt: null,
+				lastResult: null,
+				createdBy: "user",
+				recentRuns: [],
+				createdAt: "2026-12-01T00:00:00Z",
+				version: 1,
+			};
+			await isolateChat(page, { items: [] });
+			const items = [
+				schedule,
+				{ ...schedule, id: "archived", title: "已归档散步", archived: true },
+				{ ...schedule, id: "finished", title: "无下次运行", nextRunAt: null },
+				{ ...schedule, id: "paused", title: "已暂停散步", status: "paused", nextRunAt: null },
+			];
+			await page.route("**/v1/schedules", (route) => route.fulfill({ json: { items } }));
+			await page.route(`**/v1/schedules/${schedule.id}`, (route) => route.fulfill({ json: schedule }));
+			await page.goto("/ai");
+			await openBotStatus(page);
+			await status(page).getByText("提醒 · 2", { exact: true }).click();
+			await expect(status(page).getByRole("button", { name: /已暂停散步/ })).toBeVisible();
+			await expect(status(page).getByText(/已归档散步|无下次运行/)).toHaveCount(0);
+			await status(page)
+				.getByRole("button", { name: /晚间散步/ })
+				.click();
+			await expect(status(page)).toBeHidden();
+			await expect(page.getByText("出去走一走吧", { exact: true })).toBeVisible();
+		});
+
 		for (const s of scenarios.filter((item) => (layout === "desktop" ? !item.phoneOnly : !item.desktopOnly))) {
 			test(s.id, async ({ page }, info) => {
 				test.skip(Boolean(s.skip), s.skip);
@@ -173,6 +232,11 @@ for (const layout of ["desktop", "phone"] as const) {
 					const empty = page.locator(`[data-empty-state="${s.kind}"]`).filter({ hasText: s.label }).first();
 					await expect(empty).toBeVisible({ timeout: 3500 });
 					expect(await empty.textContent()).toContain(s.label);
+					if (s.id === "bot-activity") {
+						await expect(status(page).locator("summary")).toHaveCount(0);
+						await expect(status(page).getByRole("radio")).toHaveCount(0);
+						await expect(status(page).getByRole("button", { name: "Bot 设置" })).toBeVisible();
+					}
 					if (s.id === "memory-timeline" || s.id === "memory-desktop") {
 						await expect(page.locator("[data-day], .tl-now, .memory-pin, .memory-rail")).toHaveCount(0);
 					}

@@ -139,11 +139,11 @@ test("iPhone conversation notifications only show the mute switch", async ({ pag
 		return route.fulfill({ json: { ok: true } });
 	});
 	await page.goto("/messages/main");
-	// Main Bot notification settings are in its settings, not the status overview.
-	await page.locator("[data-chat-agent-identity]").click();
+	// Notification settings belong to this conversation.
+	await page.getByRole("button", { name: "对话操作", exact: true }).click();
 	const toggle = page.getByRole("switch", { name: "消息免打扰" });
 	await expect(toggle).toBeVisible();
-	const card = toggle.locator("xpath=ancestor::section[1]");
+	const card = page.getByRole("dialog", { name: "对话操作", exact: true });
 	await expect(card.locator("li")).toHaveCount(1);
 	await expect(card.getByText(/允许系统通知|打开通知设置|设备或浏览器/u)).toHaveCount(0);
 	const saved = page.waitForRequest(

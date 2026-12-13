@@ -45,7 +45,6 @@ export interface FrameScreenContext {
 }
 
 export interface FrameScreens {
-	workspaceStart?: ReactNode;
 	list: ReactNode | null;
 	content: ReactNode;
 }

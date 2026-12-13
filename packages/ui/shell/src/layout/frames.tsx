@@ -124,7 +124,7 @@ export function PageFrame({
 	conversationHeader?: boolean;
 	showDetailAction?: boolean;
 }) {
-	const { mode, left, detailAction: shellDetailAction } = useShellChrome();
+	const { mode, left, detailAction: shellDetailAction, contentCovered } = useShellChrome();
 	const detailAction = showDetailAction ? shellDetailAction : null;
 	const phone = mode === "mobile";
 	const header = useChromeSize("--frame-header-height", !hideHeader, undefined, floatingHeader);
@@ -188,12 +188,14 @@ export function PageFrame({
 			<div
 				data-frame-scroll={!hideHeader || undefined}
 				data-conversation-scroll={conversationHeader || undefined}
+				inert={contentCovered}
+				aria-hidden={contentCovered || undefined}
 				className={cn("flex min-h-0 flex-1 flex-col", scroll && "overflow-y-auto overscroll-contain")}
 			>
 				<div
 					className={cn(
 						"flex w-full flex-1 flex-col",
-						width === "reading" && "mx-auto max-w-[680px]",
+						width === "reading" && "mx-auto max-w-[var(--width-reading)]",
 						phone ? "px-[var(--spacing-4)] py-[var(--spacing-4)]" : "px-[var(--spacing-8)] py-[var(--spacing-6)]",
 					)}
 				>

@@ -1,7 +1,10 @@
 import type { Conversation } from "@yonder/protocol";
 import { ListGroup, ListRow } from "@yonder/ui-components";
+import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Bot, LogOut, Trash2, UserPlus, UserRoundCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
+
+const ROW_ICON = { size: ICON_SIZE.sm, strokeWidth: ICON_STROKE.normal, "aria-hidden": true } as const;
 
 /** Group-owner operations. Members add their own Bot alongside the member list instead. */
 export function GroupActions({
@@ -24,14 +27,14 @@ export function GroupActions({
 	return (
 		<ListGroup title={t("members.group.manage")}>
 			<ListRow
-				leading={<UserPlus size={18} aria-hidden />}
+				leading={<UserPlus {...ROW_ICON} />}
 				title={t("members.group.addMembers")}
 				onClick={onAddMembers}
 				disabled={busy}
 			/>
 			{canTransfer ? (
 				<ListRow
-					leading={<UserRoundCheck size={18} aria-hidden />}
+					leading={<UserRoundCheck {...ROW_ICON} />}
 					title={t("members.group.transfer")}
 					onClick={onTransfer}
 					disabled={busy}
@@ -39,7 +42,7 @@ export function GroupActions({
 			) : null}
 			{conversation.groupBotPayer !== undefined ? (
 				<ListRow
-					leading={<Bot size={18} aria-hidden />}
+					leading={<Bot {...ROW_ICON} />}
 					title={t("members.group.botSettings")}
 					chevron
 					onClick={onBotSettings}
@@ -52,11 +55,12 @@ export function GroupActions({
 
 export function GroupExit({ owner, busy, onClick }: { owner: boolean; busy: boolean; onClick: () => void }) {
 	const { t } = useTranslation();
+	const Icon = owner ? Trash2 : LogOut;
 	return (
 		<div className="mt-auto">
 			<ListGroup>
 				<ListRow
-					leading={owner ? <Trash2 size={18} aria-hidden /> : <LogOut size={18} aria-hidden />}
+					leading={<Icon {...ROW_ICON} />}
 					title={t(owner ? "members.group.dissolve" : "members.group.leave")}
 					tone="danger"
 					disabled={busy}

@@ -58,8 +58,8 @@ test("the header's Bot status control opens the Bot's own pane", async ({ page }
 	await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
 	const pane = page.getByRole("dialog", { name: "Bot 状态", exact: true });
 	await expect(pane.getByRole("button", { name: "Bot 设置", exact: true })).toBeVisible();
-	await expect(pane.getByRole("radiogroup", { name: "Bot 状态", exact: true })).toBeVisible();
-	await expect(pane.getByRole("radio", { name: "动态", exact: true })).toBeChecked();
+	await expect(pane.getByRole("heading", { name: "近期动态", exact: true })).toBeVisible();
+	await expect(pane.getByRole("radio")).toHaveCount(0);
 });
 
 test("the message menu is the consolidated copy, quote, forward, select, feedback and delete list", async ({

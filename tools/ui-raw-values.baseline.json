@@ -4,7 +4,7 @@
 		"hex-color": 6,
 		"rgb-color": 0,
 		"text-px": 0,
-		"radius-raw": 5,
+		"radius-raw": 4,
 		"font-weight-number": 9,
 		"window-confirm": 2
 	},
@@ -32,9 +32,6 @@
 			"hex-color": 6
 		},
 		"packages/ui/components/src/avatar/avatar.tsx": {
-			"radius-raw": 1
-		},
-		"packages/ui/components/src/checkbox/checkbox.tsx": {
 			"radius-raw": 1
 		},
 		"packages/ui/components/src/logo/logo.tsx": {

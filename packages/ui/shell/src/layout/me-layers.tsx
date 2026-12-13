@@ -54,6 +54,11 @@ export function MeLayers({
 		entering.current = false;
 	}, []);
 	useDismiss(floating && present && !covered && !sideWidth, me.onClose, 10);
+	const closeButton = (
+		<IconButton aria-label={me.closeLabel} size="sm" className="rounded-[var(--radius-full)]" onClick={me.onClose}>
+			<X className="size-[var(--icon-md)]" aria-hidden />
+		</IconButton>
+	);
 	const panel = (
 		<GesturePanel
 			open
@@ -103,9 +108,7 @@ export function MeLayers({
 							left:
 								(wide && !desktop) || settingsMode === "mobile" ? null : (
 									<>
-										<IconButton aria-label={me.closeLabel} size="sm" onClick={me.onClose}>
-											<X size={20} aria-hidden="true" />
-										</IconButton>
+										{closeButton}
 										{canFoldList ? (
 											<SidebarToggleButton
 												side="left"
@@ -116,18 +119,7 @@ export function MeLayers({
 										) : null}
 									</>
 								),
-							right:
-								settingsMode === "mobile" ? (
-									<IconButton
-										aria-label={me.closeLabel}
-										size="sm"
-										variant="secondary"
-										className="rounded-[var(--radius-full)]"
-										onClick={me.onClose}
-									>
-										<X size={18} strokeWidth={2} aria-hidden="true" />
-									</IconButton>
-								) : undefined,
+							right: settingsMode === "mobile" ? closeButton : undefined,
 							meOpen: true,
 							scroll: { key: "me", positions: scrollPositions },
 						}}

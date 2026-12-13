@@ -181,37 +181,39 @@ test("desktop clipping, folding past 55%, and restoring preserve the live draft"
 	fireEvent.pointerDown(splitter, { button: 0, clientX: 400 });
 	expect(container.querySelector("[data-pane-drag-shield]")).not.toBeNull();
 	fireEvent.pointerMove(splitter, { clientX: 257 });
-	expect(list).not.toHaveClass("hidden");
+	expect(list).not.toHaveAttribute("inert");
 	expect(splitter).toHaveAttribute("aria-valuenow", "260");
 	fireEvent.pointerMove(splitter, { clientX: 256 });
-	expect(list).toHaveClass("hidden");
+	expect(list).toHaveAttribute("inert");
+	expect(list).toHaveStyle({ width: "0px" });
 	expect(container.querySelector("[data-pane-drag-shield]")).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "Show list" }));
-	expect(list).not.toHaveClass("hidden");
+	expect(list).not.toHaveAttribute("inert");
 	expect(onBack).not.toHaveBeenCalled();
 	expect(screen.getByRole("textbox", { name: "Draft" })).toBe(input);
 	expect(input).toHaveValue("draft");
 	fireEvent.keyDown(screen.getByRole("separator"), { key: "End" });
 	expect(screen.getByRole("separator")).toHaveAttribute("aria-valuenow", "560");
 	fireEvent.click(screen.getByRole("button", { name: "Hide list" }));
-	expect(list).toHaveClass("hidden");
+	expect(list).toHaveAttribute("inert");
+	expect(list).toHaveStyle({ width: "0px" });
 	fireEvent.click(screen.getByRole("button", { name: "Show list" }));
 	expect(screen.getByRole("separator")).toHaveAttribute("aria-valuenow", "560");
 
 	// An empty conversation frame is still a React node; it must not qualify as workspace content.
 	fireEvent.click(screen.getByRole("button", { name: "Hide list" }));
 	rerender(shell(false, false));
-	expect(list).not.toHaveClass("hidden");
+	expect(list).not.toHaveAttribute("inert");
 	expect(screen.queryByRole("button", { name: "Hide list" })).not.toBeInTheDocument();
 	const emptySplitter = screen.getByRole("separator");
 	fireEvent.keyDown(emptySplitter, { key: "Home" });
 	fireEvent.pointerDown(emptySplitter, { button: 0, clientX: 400 });
 	fireEvent.pointerMove(emptySplitter, { clientX: 100 });
 	fireEvent.pointerUp(emptySplitter, { clientX: 100 });
-	expect(list).not.toHaveClass("hidden");
+	expect(list).not.toHaveAttribute("inert");
 	expect(emptySplitter).toHaveAttribute("aria-valuenow", "260");
 	rerender(shell(true));
-	expect(list).not.toHaveClass("hidden");
+	expect(list).not.toHaveAttribute("inert");
 	expect(screen.getByRole("button", { name: "Hide list" })).toBeInTheDocument();
 });
 
@@ -321,6 +323,7 @@ test("a departing Me child stops consuming Escape before its animation finishes"
 });
 
 test.each([
+	{ name: "an ordinary right detail already open before the resize", initial: true, root: {} },
 	{ name: "a right detail opened with the resize", initial: false, root: {} },
 	{
 		name: "a browser preview already open before the resize",
@@ -358,8 +361,8 @@ test.each([
 			meOpen={false}
 			onBack={vi.fn()}
 			backLabel="Back"
-			list={<span>Chats</span>}
-			content={<span>Conversation</span>}
+			list={<ListFrame title="Chats">Chats</ListFrame>}
+			content={<PageFrame>Conversation</PageFrame>}
 			detailOpen
 			composer={null}
 			titlebarInset={false}
@@ -404,6 +407,14 @@ test.each([
 		/>
 	);
 	const { rerender } = render(shell(initial));
+	if (initial) {
+		const pane = screen.getByText("Link result");
+		fireEvent.click(screen.getByRole("button", { name: "Hide list" }));
+		expect(screen.getByText("Link result")).toBe(pane);
+		fireEvent.click(screen.getByRole("button", { name: "Show list" }));
+		expect(screen.getByText("Link result")).toBe(pane);
+		expect(onCollapse).not.toHaveBeenCalled();
+	}
 	const owner = document.querySelector("[data-layout-mode]");
 	if (!owner) throw new Error("Shell layout root not found");
 	expect(owner).toHaveAttribute("data-layout-mode", "wide");

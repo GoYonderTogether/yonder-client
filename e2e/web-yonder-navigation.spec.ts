@@ -98,14 +98,6 @@ async function setup(page: Page) {
 	return posts;
 }
 
-/** The AI page's Bot control: the in-flow list on a wide desktop, the header menu below it. */
-function botPicker(page: Page) {
-	return {
-		inline: page.getByRole("navigation", { name: "切换 Bot" }),
-		menu: page.getByRole("menu", { name: "切换 Bot" }),
-	};
-}
-
 for (const width of [1440, 880, 390]) {
 	test(`desktop Web at ${width}px opens the main Bot and switches without a message column`, async ({ page }, info) => {
 		await page.setViewportSize({ width, height: 900 });
@@ -123,68 +115,51 @@ for (const width of [1440, 880, 390]) {
 		// AI is a chat workspace, not a conversation list: there is no message column beside it.
 		await expect(page.locator('[data-work-views-area="list"]')).toHaveCount(0);
 		await expect(page.getByRole("log")).toBeVisible();
-		const { inline, menu } = botPicker(page);
-		const wide = width >= 1190;
-		await expect(inline).toHaveCount(wide ? 1 : 0);
+		const menu = page.getByRole("menu", { name: "切换 Bot" });
+		await expect(page.getByRole("navigation", { name: "切换 Bot" })).toHaveCount(0);
 		const input = page.getByRole("textbox", { name: /(?:对|和) Yonder/ });
 		await input.fill("先写下这段草稿");
-		if (wide) {
-			// The wide desktop lists the owner's Bots in flow, with the open one marked.
-			expect(await inline.getByRole("button").allTextContents()).toEqual([
-				"Yonder",
-				"Willow 做饭管家",
-				"Gizmo 记录问题和改进建议",
-				"Misty",
-				"管理 Bot",
-			]);
-			await expect(inline.getByRole("button", { name: /^Yonder$/ })).toHaveAttribute("aria-current", "page");
-			await expect(inline.getByText("做饭管家", { exact: true })).toBeVisible();
-			await expect(inline.getByText("访客 Bot", { exact: true })).toHaveCount(0);
-		} else {
-			const trigger = page.locator("[data-bot-switcher]");
-			await expect(trigger).toBeVisible();
+		const trigger = page.locator("[data-bot-switcher]");
+		await expect(trigger).toBeVisible();
+		await trigger.click();
+		await expect(menu).toBeVisible();
+		// The menu opens below its trigger, on screen; the page never scrolls sideways to show it.
+		const box = await menu.boundingBox();
+		const frameBox = await page.locator("[data-shell-frame]").boundingBox();
+		const triggerBox = await trigger.boundingBox();
+		if (!box || !frameBox || !triggerBox) throw new Error("Expected a measured Bot menu");
+		expect(box.y).toBeGreaterThanOrEqual(triggerBox.y + triggerBox.height);
+		expect(box.x).toBeGreaterThanOrEqual(frameBox.x - 1);
+		expect(box.x).toBeLessThan(width);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+		const pickerColor = await menu.evaluate((node) => getComputedStyle(node).backgroundColor);
+		const chatColor = await page.getByRole("main").evaluate((node) => getComputedStyle(node).backgroundColor);
+		expect(pickerColor).toBe(chatColor);
+		await expect(menu.getByRole("menuitemradio", { name: /^Yonder$/ })).toHaveAttribute("aria-checked", "true");
+		await expect(menu.getByRole("menuitemradio", { name: /^Willow/ })).toBeVisible();
+		await expect(menu.getByRole("menuitem", { name: "管理 Bot" })).toBeVisible();
+		await expect(menu.getByText("访客 Bot", { exact: true })).toHaveCount(0);
+		if (width === 880) {
+			await page.screenshot({ path: info.outputPath("01-yonder-web-bots.png"), animations: "disabled" });
+			await page.keyboard.press("Escape");
+			await expect(menu).toHaveCount(0);
+			await expect(trigger).toBeFocused();
 			await trigger.click();
-			await expect(menu).toBeVisible();
-			// The menu opens below its trigger, on screen; the page never scrolls sideways to show it.
-			const box = await menu.boundingBox();
-			const frameBox = await page.locator("[data-shell-frame]").boundingBox();
-			const triggerBox = await trigger.boundingBox();
-			if (!box || !frameBox || !triggerBox) throw new Error("Expected a measured Bot menu");
-			expect(box.y).toBeGreaterThanOrEqual(triggerBox.y + triggerBox.height);
-			expect(box.x).toBeGreaterThanOrEqual(frameBox.x - 1);
-			expect(box.x).toBeLessThan(width);
-			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-			const pickerColor = await menu.evaluate((node) => getComputedStyle(node).backgroundColor);
-			const chatColor = await page.getByRole("main").evaluate((node) => getComputedStyle(node).backgroundColor);
-			expect(pickerColor).toBe(chatColor);
-			await expect(menu.getByRole("menuitemradio", { name: /^Yonder$/ })).toHaveAttribute("aria-checked", "true");
-			await expect(menu.getByRole("menuitemradio", { name: /^Willow/ })).toBeVisible();
-			await expect(menu.getByRole("menuitem", { name: "管理 Bot" })).toBeVisible();
-			await expect(menu.getByText("访客 Bot", { exact: true })).toHaveCount(0);
-			if (width === 880) {
-				await page.screenshot({ path: info.outputPath("01-yonder-web-bots.png"), animations: "disabled" });
-				await page.keyboard.press("Escape");
-				await expect(menu).toHaveCount(0);
-				await expect(trigger).toBeFocused();
-				await trigger.click();
-			}
 		}
-		if (wide) await inline.getByRole("button", { name: /^Willow/ }).click();
-		else await menu.getByRole("menuitemradio", { name: /^Willow/ }).click();
+		await expect(menu.getByRole("menuitemradio")).toHaveCount(4);
+		await expect(menu.getByText("做饭管家", { exact: true })).toBeVisible();
+		await menu.getByRole("menuitemradio", { name: /^Willow/ }).click();
 		await expect(page).toHaveURL(/\/ai\/willow$/);
 		await expect(page.getByRole("textbox", { name: /(?:对|和) Willow/ })).toBeVisible();
-		if (!wide) {
-			await page.locator("[data-bot-switcher]").click();
-			await expect(menu.getByRole("menuitemradio", { name: /^Willow/ })).toHaveAttribute("aria-checked", "true");
-			await expect(menu.getByRole("menuitemradio", { name: /^Yonder$/ })).not.toHaveAttribute("aria-checked", "true");
-			await menu.getByRole("menuitemradio", { name: /^Yonder$/ }).click();
-		} else {
-			await inline.getByRole("button", { name: /^Yonder$/ }).click();
-		}
+
+		await page.locator("[data-bot-switcher]").click();
+		await expect(menu.getByRole("menuitemradio", { name: /^Willow/ })).toHaveAttribute("aria-checked", "true");
+		await expect(menu.getByRole("menuitemradio", { name: /^Yonder$/ })).not.toHaveAttribute("aria-checked", "true");
+		await menu.getByRole("menuitemradio", { name: /^Yonder$/ }).click();
+
 		await expect(page.getByRole("textbox", { name: /(?:对|和) Yonder/ })).toHaveValue("先写下这段草稿");
 		await openBotStatus(page);
-		if (width === 390) await expect(page.getByRole("region", { name: "Bot 状态", exact: true })).toBeVisible();
-		else await expect(page.getByRole("dialog", { name: "Bot 状态", exact: true })).toBeVisible();
+		await expect(page.getByRole("dialog", { name: "Bot 状态", exact: true })).toBeVisible();
 	});
 }
 
@@ -267,7 +242,7 @@ for (const width of [1440, 1080, 390]) {
 		const dock = page.locator("[data-detail-dock]");
 		const more = page.getByRole("button", { name: "Bot 状态", exact: true });
 		const detail = page.getByRole("dialog", { name: "Bot 状态", exact: true });
-		const compact = width === 390;
+
 		await expect(detail).toHaveCount(0);
 		await expect(dock).toHaveAttribute("aria-hidden", "true");
 		// A wide or medium desktop chat reads at 840px; a compact window is narrower than that column.
@@ -277,20 +252,6 @@ for (const width of [1440, 1080, 390]) {
 				await chat.getByRole("log").evaluate((node) => node.getBoundingClientRect().width < window.innerWidth),
 			).toBe(true);
 		const before = await chat.boundingBox();
-		if (compact) {
-			// A compact desktop opens Bot status as a covering page, not an anchored card.
-			const statusPage = page.getByRole("region", { name: "Bot 状态", exact: true });
-			await more.click();
-			await expect(statusPage).toBeVisible();
-			await expect(detail).toHaveCount(0);
-			await expect(page.getByRole("button", { name: "Bot 设置", exact: true })).toBeVisible();
-			// On this width the status control keeps its place in the chat header; the page has its own close.
-			await expect(page.getByRole("button", { name: "关闭", exact: true })).toBeVisible();
-			await page.getByRole("button", { name: "关闭", exact: true }).click();
-			await expect(statusPage).toHaveCount(0);
-			await expect(input).toHaveValue("测试草稿保留");
-			return;
-		}
 		await more.click();
 		await expect(detail).toBeVisible();
 		await expect(more).toHaveAttribute("aria-expanded", "true");
@@ -300,23 +261,14 @@ for (const width of [1440, 1080, 390]) {
 		const box = await detail.boundingBox();
 		const moreBox = await more.boundingBox();
 		if (!box || !moreBox || !before) throw new Error("Expected visible chat and anchored status");
-		const frameBox = await page.locator("[data-shell-frame]").boundingBox();
-		expect(Math.abs(box.x + box.width - (frameBox ? frameBox.x + frameBox.width : 0))).toBeLessThan(16);
+		expect(box.x + box.width / 2).toBeCloseTo(moreBox.x + moreBox.width / 2, 0);
 		expect(box.y).toBeGreaterThanOrEqual(moreBox.y + moreBox.height);
 		expect(box.y).toBeLessThan(moreBox.y + moreBox.height + 48);
 		expect(box.height).toBeLessThan(450);
 		expect(box.x).toBeGreaterThanOrEqual(before.x);
-		if (width === 1080) {
-			// The glass name chip crosses the popover's left edge at this width.
-			const name = await chat.locator("[data-chat-agent-name]").boundingBox();
-			if (!name) throw new Error("Expected a measured Bot name");
-			const overlap = name.x + name.width - box.x;
-			expect(overlap).toBeGreaterThan(0);
-			const point = { x: box.x + overlap / 2, y: name.y + name.height / 2 };
-			expect(await detail.evaluate((panel, { x, y }) => panel.contains(document.elementFromPoint(x, y)), point)).toBe(
-				true,
-			);
-		}
+		expect(box.x + box.width).toBeLessThanOrEqual(before.x + before.width);
+		await expect(detail).toBeInViewport({ ratio: 1 });
+		await detail.getByRole("button", { name: "Bot 设置", exact: true }).click({ trial: true });
 		await expect.poll(() => chat.boundingBox()).toEqual(before);
 		await expect(dock).toHaveAttribute("aria-hidden", "true");
 		await expect(detail.getByRole("button", { name: "Bot 设置", exact: true })).toBeVisible();
@@ -335,6 +287,7 @@ for (const width of [1440, 1080, 390]) {
 		await input.click();
 		await expect(detail).toHaveCount(0);
 		await expect(input).toBeFocused();
+		if (width === 390) await expect(input).toHaveValue("测试草稿保留");
 
 		await more.click();
 		await page.reload();

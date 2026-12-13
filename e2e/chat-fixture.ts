@@ -206,7 +206,15 @@ export async function isolateChat(
 	};
 }
 
-/** The Bot chat ellipsis opens status directly. */
+/** The Bot's avatar and name are one status trigger on phone and desktop. */
 export async function openBotStatus(page: Page) {
 	await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
+}
+
+export async function openBotProfile(page: Page) {
+	await openBotStatus(page);
+	await page
+		.getByRole("dialog", { name: "Bot 状态", exact: true })
+		.getByRole("button", { name: "Bot 设置", exact: true })
+		.click();
 }

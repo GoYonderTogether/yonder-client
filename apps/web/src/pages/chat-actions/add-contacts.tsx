@@ -1,6 +1,7 @@
-import { Avatar, BrandedQrCode, Button, EmptyState, SearchInput } from "@yonder/ui-components";
+import { Avatar, BrandedQrCode, Button, EmptyState, ListGroup, ListRow, SearchInput } from "@yonder/ui-components";
 import { useContactActions, useContactSearch, useContacts, useFriendRequestActions, usePerson } from "@yonder/ui-data";
-import { ChevronRight, Gift, ScanLine } from "lucide-react";
+import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
+import { Gift, ScanLine } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { cardLink, cardOrigin } from "../../lib/card-link.ts";
@@ -26,6 +27,8 @@ export function AddContacts({
 	const { addContact } = useContactActions();
 	const { request } = useFriendRequestActions();
 	const contacts = useContacts();
+	const empty = !query && !input.trim();
+	const scan = empty && onScan && shouldShowScanner();
 	const [sent, setSent] = useState<Record<string, boolean>>({});
 	const [added, setAdded] = useState<Record<string, string>>({});
 	return (
@@ -56,25 +59,27 @@ export function AddContacts({
 					</Button>
 				) : null}
 			</form>
-			{!query && !input.trim() ? (
-				<div className="flex flex-col">
-					{onScan && shouldShowScanner() ? (
-						<ContactEntry
-							icon={ScanLine}
+			{empty && (scan || onInvite) ? (
+				<ListGroup appearance="plain">
+					{scan ? (
+						<ListRow
+							chevron
+							leading={<ScanLine size={ICON_SIZE.sm} strokeWidth={ICON_STROKE.normal} aria-hidden />}
 							title={t("chatActions.scan")}
-							description={t("friendQr.scanDescription")}
+							subtitle={t("friendQr.scanDescription")}
 							onClick={onScan}
 						/>
 					) : null}
 					{onInvite ? (
-						<ContactEntry
-							icon={Gift}
+						<ListRow
+							chevron
+							leading={<Gift size={ICON_SIZE.sm} strokeWidth={ICON_STROKE.normal} aria-hidden />}
 							title={t("friendQr.inviteTitle")}
-							description={t("friendQr.inviteDescription")}
+							subtitle={t("friendQr.inviteDescription")}
 							onClick={onInvite}
 						/>
 					) : null}
-				</div>
+				</ListGroup>
 			) : null}
 			<ActionError error={results.error ?? addContact.error ?? request.error} />
 			{query && results.isSuccess && !results.data.items.length ? (
@@ -128,7 +133,7 @@ export function AddContacts({
 					)}
 				</div>
 			))}
-			{!query && !input.trim() && person?.handle ? (
+			{empty && person?.handle ? (
 				<div className="flex flex-col items-center gap-[var(--spacing-2)] py-[var(--spacing-8)]">
 					<BrandedQrCode value={cardLink(person.handle, cardOrigin())} label={t("friendQr.myCode")} />
 					<p className="text-body font-medium">{person.displayName}</p>
@@ -136,32 +141,5 @@ export function AddContacts({
 				</div>
 			) : null}
 		</div>
-	);
-}
-
-function ContactEntry({
-	icon: Icon,
-	title,
-	description,
-	onClick,
-}: {
-	icon: typeof ScanLine;
-	title: string;
-	description: string;
-	onClick: () => void;
-}) {
-	return (
-		<button
-			type="button"
-			onClick={onClick}
-			className="flex w-full items-center gap-[var(--spacing-5)] border-b border-[var(--color-border-subtle)] py-[var(--spacing-6)] text-start hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
-		>
-			<Icon size={24} aria-hidden="true" className="shrink-0 text-[var(--color-accent)]" />
-			<span className="min-w-0 flex-1">
-				<span className="block text-h2 text-[var(--color-text-primary)]">{title}</span>
-				<span className="mt-[var(--spacing-1)] block text-body text-[var(--color-text-secondary)]">{description}</span>
-			</span>
-			<ChevronRight size={20} aria-hidden="true" className="shrink-0 text-[var(--color-text-tertiary)]" />
-		</button>
 	);
 }

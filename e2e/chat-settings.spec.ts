@@ -37,14 +37,9 @@ const settingsButton = (page: Page) => page.getByRole("button", { name: "Bot 状
 const pane = (page: Page) => page.locator("[data-detail-pane]");
 const tabBody = (page: Page) => pane(page).locator("[data-detail-tab-panel]:visible");
 
-async function expectCloseOnly(panel: Locator) {
-	// A Bot settings page owns its header inside the panel body: one collapse control, no Close/tabs.
-	const header = panel.locator("[data-frame-header]");
-	await expect(header.getByRole("button")).toHaveCount(1);
-	await expect(header.getByRole("button", { name: "收起详情", exact: true })).toBeVisible();
-	await expect(header.getByRole("tablist")).toHaveCount(0);
-	await expect(header).toHaveText("");
-	await expect(header).toHaveCSS("border-bottom-width", "0px");
+async function expectSingleToggle(page: Page) {
+	await expect(pane(page).locator("[data-frame-header]")).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "收起详情", exact: true })).toHaveCount(1);
 }
 
 const sideBack = (page: Page) => pane(page).getByRole("button", { name: "返回", exact: true });
@@ -135,7 +130,7 @@ test("a Bot chat's status opens Bot details with separate settings pages", async
 	await expect(status).toBeVisible();
 	await status.getByRole("button", { name: "Bot 设置", exact: true }).click();
 	const detail = tabBody(page);
-	await expect(detail.getByRole("heading", { name: "Bot 设置", exact: true })).toBeVisible();
+	await expect(detail.getByRole("button", { name: "基本资料", exact: true })).toBeVisible();
 	await expect(detail.getByRole("textbox")).toHaveCount(0);
 	await expect(detail.getByRole("button", { name: "删除 Bot" })).toHaveCount(0);
 	expect(channelReads).toBe(0);
@@ -160,8 +155,9 @@ test("a Bot chat's status opens Bot details with separate settings pages", async
 	await edit.getByRole("button", { name: "保存资料", exact: true }).click();
 	await expect(edit).toHaveCount(0);
 	// The rename lands on the identity detail without opening Bot status.
-	await expectCloseOnly(pane(page));
+	await expectSingleToggle(page);
 	await expect(detail.getByRole("region", { name: rename, exact: true })).toBeVisible();
+	await detail.getByRole("button", { name: "更多设置" }).click();
 	await detail.getByRole("button", { name: /^渠道/ }).click();
 	const channels = pane(page).getByRole("region", { name: "消息渠道" });
 	const feishu = channels.getByRole("button", { name: "飞书 连接", exact: true });
@@ -235,11 +231,10 @@ test("Bot settings has no page header of its own when opened from status", async
 	await profile.click();
 	await expect(settings.getByRole("button", { name: /^基本资料/ })).toBeVisible();
 	await expect(settings.getByText(bot.displayName, { exact: true })).toBeVisible();
-	await expectCloseOnly(side);
-	await expect(side.locator("[data-frame-header]:visible")).toHaveCount(1);
+	await expectSingleToggle(page);
 	await side.screenshot({ path: info.outputPath("bot-settings-minimal-header.png") });
-	// The pane's only header control collapses it back to the chat; the status panel is not reopened.
-	await pane(page).locator("[data-frame-header]").getByRole("button", { name: "收起详情", exact: true }).click();
+	// The chat's single right toggle collapses it back to the chat; the status panel is not reopened.
+	await page.getByRole("button", { name: "收起详情", exact: true }).click();
 	await expect(side.getByRole("region", { name: bot.displayName, exact: true })).toHaveCount(0);
 	await expect(page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ })).toBeVisible();
 	await expect(popover).toHaveCount(0);
@@ -320,7 +315,8 @@ test.describe("phone chat settings", () => {
 	test("browser Back respects the unsaved Bot form in one phone detail", async ({ page }, info) => {
 		await isolateChat(page, { items: [] });
 		await page.goto(chatPath);
-		const entry = page.locator("[data-chat-agent-identity]");
+		await openBotStatus(page);
+		const entry = page.getByRole("button", { name: "Bot 设置", exact: true });
 		await entry.click();
 		const overview = page.getByRole("dialog", { name: bot.displayName, exact: true });
 		const editRow = overview.getByRole("button", { name: /^基本资料/ });
@@ -341,8 +337,8 @@ test.describe("phone chat settings", () => {
 		await expect(editRow).toBeFocused();
 		await page.goBack();
 		await expect(overview).toHaveCount(0);
+		await expect(settingsButton(page)).toBeFocused();
 		await expect(page.getByRole("dialog", { name: "Bot 状态", exact: true })).toHaveCount(0);
-		await expect(entry).toBeFocused();
 		await expect(page).toHaveURL(/\/ai$/);
 	});
 

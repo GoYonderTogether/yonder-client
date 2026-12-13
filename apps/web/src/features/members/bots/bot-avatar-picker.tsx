@@ -1,4 +1,3 @@
-import type { Member } from "@yonder/protocol";
 import { Avatar, Button, cn, IconButton } from "@yonder/ui-components";
 import { Check, Shuffle } from "lucide-react";
 import { useRef, useState } from "react";
@@ -64,7 +63,7 @@ export function BotAvatarPicker({
 	return (
 		<div className={cn("flex flex-col gap-[var(--spacing-3)]", align === "start" ? "items-start" : "items-center")}>
 			<div className="relative">
-				<Avatar name={name} src={shown} size={80} kind="bot" color={shown ? null : color} />
+				<Avatar name={name} src={shown} size={80} kind="bot" color={color} />
 				{onShuffle ? (
 					<IconButton
 						size="sm"
@@ -133,9 +132,4 @@ export function BotAvatarPicker({
 			) : null}
 		</div>
 	);
-}
-
-/** A Bot that has a picture but should be shown with its colour: used when it only has a name. */
-export function botColor(bot: Pick<Member, "avatarColor"> | undefined): string {
-	return bot?.avatarColor && /^[1-6]$/.test(bot.avatarColor) ? bot.avatarColor : BOT_AVATAR_COLORS[0];
 }

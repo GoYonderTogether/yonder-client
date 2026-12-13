@@ -1,10 +1,10 @@
 import type { Conversation, ConversationMember, Member } from "@yonder/protocol";
-import { Avatar, cn, EmptyState, ListGroup, ListRow, LoadingRow, Segmented } from "@yonder/ui-components";
+import { Avatar, cn, ListGroup, ListRow } from "@yonder/ui-components";
 import { useBotStatus, useGoals, useItems, useMessages, useSchedules } from "@yonder/ui-data";
 import { useShellChrome, useSidePanel } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { Activity, Bell, ChevronRight, ListTodo } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ChevronRight } from "lucide-react";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { SchedulePanel } from "../schedule-panel.tsx";
@@ -57,7 +57,6 @@ export function BotStatusPanel({
 		)
 			void fetchNextPage({ cancelRefetch: false });
 	}, [useFallbackItems, hasNextPage, isFetching, isFetchNextPageError, oldestLoaded, cutoffMs, fetchNextPage]);
-	const [selected, setSelected] = useState<string>();
 	const scopedItems = (status.data?.items ?? items.data?.pages.flatMap((page) => page.items) ?? []).filter(
 		(item) => !scope || item.conversationId === scope,
 	);
@@ -75,7 +74,6 @@ export function BotStatusPanel({
 		);
 	});
 	const pending = owner ? pendingEntries(scopedItems, status.data?.pending ?? []) : [];
-	const current = selected ?? (pending.length ? "pending" : "activity");
 	const appearance = compact ? "plain" : "card";
 	const jump = (conversationId: string, messageId: string) => {
 		if (conversationId === conversation?.id) {
@@ -98,140 +96,73 @@ export function BotStatusPanel({
 				compact ? "gap-[var(--spacing-3)]" : "gap-[var(--spacing-4)] px-[var(--spacing-4)] pb-[var(--spacing-4)]",
 			)}
 		>
+			<h2 className="px-[var(--spacing-2)] text-body font-medium">{t("messages.recentActivity")}</h2>
+			<ActivityList
+				appearance={appearance}
+				items={owner ? scopedItems : []}
+				messages={messages}
+				entries={status.data?.activity ?? []}
+				currentConversationId={conversation?.id}
+				plans={owner ? scopedPlans : []}
+				bot={bot}
+				owner={owner}
+				primary={primary && !scope}
+				contacts={contacts}
+				visit={owner ? undefined : conversation?.visit}
+				loading={
+					(owner && ((useFallbackItems && items.isPending) || status.isPending)) ||
+					(!owner && Boolean(conversation) && history.isPending)
+				}
+				error={(owner && (items.isError || status.isError)) || history.isError}
+				openItem={(id) => void navigate(`/tasks/${encodeURIComponent(id)}`)}
+				openMessage={jump}
+				openSchedule={openSchedule}
+				openHistory={() => void navigate("/tasks")}
+			/>
+			{pending.length ? (
+				<details>
+					<summary className="cursor-pointer px-[var(--spacing-2)] text-body text-[var(--color-text-secondary)]">
+						{t("botStatus.pending")} · {pending.length}
+					</summary>
+					<ListGroup appearance={appearance}>
+						{pending.map((entry) => (
+							<ListRow
+								key={entry.id}
+								title={entry.label ? t(entry.label, { title: entry.title }) : entry.title || t("botStatus.pending")}
+								subtitle={
+									entry.expiresAt && Date.parse(entry.expiresAt) - Date.now() <= 3_600_000
+										? t("botStatus.expiring", {
+												count: Math.max(1, Math.ceil((Date.parse(entry.expiresAt) - Date.now()) / 60_000)),
+											})
+										: undefined
+								}
+								chevron
+								onClick={() => {
+									if (entry.kind === "item") void navigate(`/tasks/${encodeURIComponent(entry.id)}`);
+									else if (entry.kind === "message") jump(entry.conversationId, entry.messageId);
+									else void navigate(`/ai/visits/${encodeURIComponent(entry.conversationId)}`);
+								}}
+							/>
+						))}
+					</ListGroup>
+				</details>
+			) : null}
+			{owner && scopedPlans.length ? (
+				<Reminders appearance={appearance} plans={scopedPlans} openSchedule={openSchedule} />
+			) : null}
 			<button
 				type="button"
 				onClick={onOpenIdentity}
-				className={cn(
-					"flex min-w-0 items-center rounded-[var(--radius-card)] p-[var(--spacing-2)] text-start hover:bg-[var(--color-bg-hover)]",
-					compact ? "w-full gap-[var(--spacing-3)]" : "w-full gap-[var(--spacing-4)]",
-				)}
 				aria-label={t(owner ? "bots.settings" : "members.card.title")}
+				className="flex w-full min-w-0 items-center gap-[var(--spacing-2)] rounded-[var(--radius-control)] p-[var(--spacing-2)] text-start text-body hover:bg-[var(--color-bg-hover)]"
 			>
-				<Avatar
-					name={bot.displayName}
-					src={bot.avatarUrl}
-					kind="bot"
-					color={bot.avatarColor ?? "6"}
-					size={compact ? 48 : 64}
-				/>
-				<span className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-1)]">
-					<span className="flex min-w-0 items-center gap-[var(--spacing-2)]">
-						<span className={cn("truncate font-semibold", compact ? "text-body" : "text-h2")}>{bot.displayName}</span>
-						{!compact ? (
-							<span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--color-bg-subtle)] px-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]">
-								AI
-							</span>
-						) : null}
-					</span>
+				<Avatar name={bot.displayName} src={bot.avatarUrl} kind="bot" color={bot.avatarColor} size={32} />
+				<span className="min-w-0 flex-1 truncate">{bot.displayName}</span>
+				<span className="shrink-0 text-caption text-[var(--color-text-secondary)]">
+					{t(owner ? "messages.botProfile" : "members.card.title")}
 				</span>
 				<ChevronRight size={ICON_SIZE.sm} aria-hidden />
 			</button>
-			<Segmented
-				aria-label={t("botStatus.title")}
-				size="lg"
-				raised
-				value={current}
-				onChange={setSelected}
-				options={[
-					{ value: "activity", label: <StatusIcon label={t("botStatus.activity")} Icon={Activity} /> },
-					...(owner
-						? [
-								{
-									value: "pending",
-									label: <StatusIcon label={t("botStatus.pending")} Icon={ListTodo} count={pending.length} />,
-								},
-								{ value: "reminders", label: <StatusIcon label={t("botStatus.reminders")} Icon={Bell} /> },
-							]
-						: []),
-				]}
-			/>
-			{current === "activity" ? (
-				<ActivityList
-					appearance={appearance}
-					items={owner ? scopedItems : []}
-					messages={messages}
-					entries={status.data?.activity ?? []}
-					currentConversationId={conversation?.id}
-					plans={owner ? scopedPlans : []}
-					bot={bot}
-					owner={owner}
-					primary={primary && !scope}
-					contacts={contacts}
-					visit={owner ? undefined : conversation?.visit}
-					loading={
-						(owner && ((useFallbackItems && items.isPending) || status.isPending)) ||
-						(!owner && Boolean(conversation) && history.isPending)
-					}
-					error={(owner && (items.isError || status.isError)) || history.isError}
-					openItem={(id) => void navigate(`/tasks/${encodeURIComponent(id)}`)}
-					openMessage={jump}
-					openSchedule={openSchedule}
-					openHistory={() => void navigate("/tasks")}
-				/>
-			) : current === "pending" ? (
-				<ListGroup appearance={appearance}>
-					{pending.map((entry) => (
-						<ListRow
-							key={entry.id}
-							title={entry.label ? t(entry.label, { title: entry.title }) : entry.title || t("botStatus.pending")}
-							subtitle={
-								entry.expiresAt && Date.parse(entry.expiresAt) - Date.now() <= 3_600_000
-									? t("botStatus.expiring", {
-											count: Math.max(1, Math.ceil((Date.parse(entry.expiresAt) - Date.now()) / 60_000)),
-										})
-									: undefined
-							}
-							chevron
-							onClick={() => {
-								if (entry.kind === "item") void navigate(`/tasks/${encodeURIComponent(entry.id)}`);
-								else if (entry.kind === "message") jump(entry.conversationId, entry.messageId);
-								else void navigate(`/ai/visits/${encodeURIComponent(entry.conversationId)}`);
-							}}
-						/>
-					))}
-					{!pending.length ? (
-						status.isError || items.isError || goals.isError ? (
-							<li role="alert" className="p-[var(--spacing-4)] text-caption text-[var(--color-text-secondary)]">
-								{t("app.loadFailed")}
-							</li>
-						) : status.isPending || (useFallbackItems && items.isPending) || goals.isPending ? (
-							<li>
-								<LoadingRow label={t("app.loading")} />
-							</li>
-						) : (
-							<EmptyState variant="inline" as="li" title={t("botStatus.noPending")} />
-						)
-					) : null}
-				</ListGroup>
-			) : (
-				<Reminders
-					appearance={appearance}
-					plans={scopedPlans}
-					loading={schedules.isPending}
-					error={schedules.isError}
-					openSchedule={openSchedule}
-				/>
-			)}
 		</div>
-	);
-}
-
-function StatusIcon({ label, Icon, count = 0 }: { label: string; Icon: typeof Activity; count?: number }) {
-	return (
-		<span className="relative inline-flex" title={count ? `${label} ${count}` : label}>
-			<Icon size={ICON_SIZE.md} aria-hidden />
-			<span className="sr-only">
-				{label}
-				{count ? ` ${count}` : ""}
-			</span>
-			{count ? (
-				<span
-					aria-hidden
-					className="absolute -end-[var(--spacing-2)] -top-[var(--spacing-2)] rounded-full bg-[var(--color-accent)] px-[var(--spacing-1)] text-micro leading-none text-[var(--color-on-accent)]"
-				>
-					{count}
-				</span>
-			) : null}
-		</span>
 	);
 }

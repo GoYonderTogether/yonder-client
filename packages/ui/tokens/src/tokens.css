@@ -48,6 +48,9 @@
 	--text-caption--line-height: calc(20px * var(--ui-scale));
 	--text-micro: calc(11px * var(--ui-scale));
 	--text-micro--line-height: calc(14px * var(--ui-scale));
+	/* The tab bar's label and the rail's: one step below `text-micro`, so a scaled literal. */
+	--text-tab: calc(10px * var(--ui-scale));
+	--text-tab--line-height: calc(12px * var(--ui-scale));
 
 	--radius-xs: calc(4px * var(--ui-scale));
 	--radius-control-sm: calc(8px * var(--ui-scale));
@@ -425,7 +428,6 @@
 	--width-reading: 680px;
 	--width-wide: 880px;
 	--width-max: 1024px;
-	--width-sidebar: min(85%, calc(352px * var(--ui-scale)));
 	--width-menu: calc(256px * var(--ui-scale));
 	--width-segment-label: 8em;
 
@@ -433,9 +435,7 @@
 	--icon-sm: calc(16px * var(--ui-scale));
 	--icon-md: calc(20px * var(--ui-scale));
 	--icon-lg: calc(24px * var(--ui-scale));
-	/* The tab bar's label and the rail's: one step below `text-micro`, so a scaled literal. */
-	--text-tab: calc(10px * var(--ui-scale));
-	--text-tab--line-height: calc(12px * var(--ui-scale));
+	--icon-tab: calc(22px * var(--ui-scale));
 	/* An avatar's initial letter: it fills a 16 or 24px tile, so it is a glyph size, not a text role. */
 	--text-avatar-sm: calc(8px * var(--ui-scale));
 	--text-avatar-md: calc(10px * var(--ui-scale));

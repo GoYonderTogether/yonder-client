@@ -56,7 +56,7 @@ export function ConversationRow({
 				<span className="pointer-events-none flex shrink-0 select-none items-center [-webkit-touch-callout:none]">
 					{leading}
 				</span>
-				<span className="flex min-w-0 flex-1 flex-col gap-[2px]">
+				<span className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-hair)]">
 					<span className="flex items-baseline gap-[var(--spacing-2)]">
 						<span className="min-w-0 flex-1 truncate text-body font-medium text-[var(--color-text-primary)]">
 							{title}
@@ -92,7 +92,10 @@ export function ConversationList({
 	fullWidth?: boolean;
 }) {
 	return (
-		<ul aria-label={label} className={cn("flex flex-col gap-[2px]", !fullWidth && "px-[var(--spacing-2)]")}>
+		<ul
+			aria-label={label}
+			className={cn("flex flex-col gap-[var(--spacing-hair)]", !fullWidth && "px-[var(--spacing-2)]")}
+		>
 			{children}
 		</ul>
 	);

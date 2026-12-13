@@ -1,10 +1,10 @@
 import type { Conversation, Member, Schedule } from "@yonder/protocol";
-import { Avatar, ListGroup, ListRow } from "@yonder/ui-components";
+import { Avatar, Button, ListGroup, ListRow } from "@yonder/ui-components";
 import { useConversations, useDeleteBot, useSchedules } from "@yonder/ui-data";
+import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "../group/confirm-dialog.tsx";
-import { botColor } from "./bot-avatar-picker.tsx";
 import { describeBotError } from "./bot-error.ts";
 import { BotName } from "./bot-name.tsx";
 
@@ -29,52 +29,90 @@ export function plansInConversation(
 	return schedules.filter((plan) => plan.conversationId === conversationId).length;
 }
 
-/**
- * A Bot's settings home, the same in 「我 › 我的 Bot」 and in its chat's drawer: who it is, the
- * pages that change it, then whatever the caller adds (the chat's mute switch), then delete on its
- * own at the end (docs/settings-forms.md).
- */
+/** One overview for a Bot in settings and in the conversation drawer. */
 export function BotSettingsOverview({
 	bot,
-	showHandle = false,
+	showHandle,
 	onEdit,
 	onPersona,
 	onModel,
 	onChannels,
 	onDeleted,
+	onMemory,
+	onSoul,
+	onTellBot,
 	children,
 }: {
 	bot: Member;
-	/** Only the dedicated Bot settings screen shows the ID. */
 	showHandle?: boolean;
 	onEdit: () => void;
 	onPersona: () => void;
 	onModel: () => void;
 	onChannels: () => void;
 	onDeleted: (conversationId: string | undefined) => void;
-	/** Sections the caller adds between the settings and delete. */
+	onMemory: () => void;
+	onSoul?: () => void;
+	onTellBot?: (() => void) | undefined;
 	children?: ReactNode;
 }) {
 	const { t } = useTranslation();
+	const [expanded, setExpanded] = useState(false);
 	return (
-		<div className="flex flex-col gap-[var(--spacing-4)]">
-			<div className="flex min-w-0 items-center gap-[var(--spacing-4)] px-[var(--spacing-1)] py-[var(--spacing-2)]">
-				<Avatar name={bot.displayName} src={bot.avatarUrl} color={botColor(bot)} kind="bot" size={64} />
-				<div className="flex min-w-0 flex-col gap-[var(--spacing-1)]">
-					<p className="text-h2 font-semibold text-[var(--color-text-primary)]">
-						<BotName name={bot.displayName} ownedBot={bot} />
-					</p>
-					{showHandle ? <p className="truncate text-caption text-[var(--color-text-tertiary)]">@{bot.handle}</p> : null}
-				</div>
-			</div>
-			<ListGroup title={t("bots.settings")}>
-				<ListRow title={t("bots.basicProfile")} chevron onClick={onEdit} />
-				<ListRow title={t("members.social.personaTitle")} chevron onClick={onPersona} />
-				<ListRow title={t("models.botModelTitle")} chevron onClick={onModel} />
-				<ListRow title={t("bots.channels")} chevron onClick={onChannels} />
+		<div className="flex flex-col gap-[var(--spacing-3)]">
+			<ListGroup appearance="plain">
+				<ListRow
+					aria-label={t("bots.basicProfile")}
+					leading={<Avatar name={bot.displayName} src={bot.avatarUrl} color={bot.avatarColor} kind="bot" size={48} />}
+					title={<BotName name={bot.displayName} ownedBot={bot} compact="list" />}
+					subtitle={showHandle ? `@${bot.handle}` : t("bots.basicProfile")}
+					chevron
+					onClick={onEdit}
+				/>
 			</ListGroup>
-			{children}
-			<BotRemoval bot={bot} onDeleted={onDeleted} />
+			{bot.isDefault && onTellBot ? (
+				<Button
+					variant="link"
+					size="sm"
+					onClick={onTellBot}
+					className="min-h-[var(--hit-target)] self-start text-start"
+				>
+					{t("bots.tellMe")}
+					<ArrowUpRight aria-hidden className="size-[var(--icon-sm)] shrink-0" />
+				</Button>
+			) : null}
+			<ListGroup>
+				{bot.isDefault ? <ListRow title={t("botStatus.whatBotKnows")} chevron onClick={onMemory} /> : null}
+				<ListRow
+					title={t("bots.moreSettings")}
+					aria-expanded={expanded}
+					onClick={() => setExpanded(!expanded)}
+					trailing={
+						<ChevronDown
+							aria-hidden
+							className={`size-[var(--icon-sm)] motion-safe:transition-transform duration-[var(--duration-fast)] ${expanded ? "rotate-180" : ""}`}
+						/>
+					}
+				/>
+				{expanded ? (
+					<>
+						{onSoul ? <ListRow title={t("botStatus.soul")} chevron onClick={onSoul} /> : null}
+						<ListRow title={t("models.botModelTitle")} chevron onClick={onModel} />
+						<ListRow
+							title={t("members.social.personaTitle")}
+							subtitle={t("bots.externalPersonaSummary")}
+							chevron
+							onClick={onPersona}
+						/>
+						<ListRow title={t("bots.channels")} chevron onClick={onChannels} />
+					</>
+				) : null}
+			</ListGroup>
+			{expanded ? (
+				<>
+					{children}
+					<BotRemoval bot={bot} onDeleted={onDeleted} />
+				</>
+			) : null}
 		</div>
 	);
 }

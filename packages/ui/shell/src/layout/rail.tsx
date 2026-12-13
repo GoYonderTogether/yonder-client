@@ -1,4 +1,4 @@
-import { cn, UnreadBadge } from "@yonder/ui-components";
+import { cn, IconButton, UnreadBadge } from "@yonder/ui-components";
 import { Settings } from "lucide-react";
 import type { MouseEventHandler, ReactNode } from "react";
 import { useId } from "react";
@@ -42,18 +42,14 @@ export function Rail({
 }: RailProps) {
 	const badgeBase = useId();
 	const avatar = (
-		<button
-			type="button"
-			onClick={onOpenMe}
+		<IconButton
 			aria-label={meLabel}
 			aria-expanded={meOpen}
-			className={cn(
-				"flex items-center justify-center rounded-full p-[3px] transition-colors duration-[var(--duration-fast)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]",
-				meOpen ? "bg-[var(--color-bg-selected)]" : "hover:bg-[var(--color-bg-hover)]",
-			)}
+			onClick={onOpenMe}
+			className="rounded-full! aria-expanded:bg-[var(--color-bg-selected)]"
 		>
 			{renderAvatar(32)}
-		</button>
+		</IconButton>
 	);
 
 	return (
@@ -93,7 +89,7 @@ export function Rail({
 								)}
 							>
 								<span className="relative">
-									<Icon className="icon-scaled" size={22} selected={selected} />
+									<Icon selected={selected} />
 									{unread ? (
 										<>
 											<span id={`${badgeBase}-${tab}`} className="sr-only">
@@ -108,9 +104,7 @@ export function Rail({
 										</>
 									) : null}
 								</span>
-								<span className="text-[length:var(--text-tab)] font-medium leading-[var(--text-tab--line-height)]">
-									{labels[tab]}
-								</span>
+								<span className="text-tab font-medium">{labels[tab]}</span>
 							</button>
 						</li>
 					);
@@ -119,21 +113,15 @@ export function Rail({
 			<div className="mt-auto flex flex-col items-center gap-[var(--spacing-2)]">
 				{updateAction}
 				{inviteAction}
-				<button
-					type="button"
+				<IconButton
 					onClick={onOpenMe}
 					aria-label={settingsLabel}
 					title={settingsLabel}
 					aria-expanded={meOpen}
-					className={cn(
-						"flex size-[var(--control-md)] items-center justify-center rounded-[var(--radius-control)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]",
-						meOpen
-							? "bg-[var(--color-bg-selected)] text-[var(--color-text-primary)]"
-							: "text-[var(--color-text-tertiary)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text-secondary)]",
-					)}
+					className="aria-expanded:bg-[var(--color-bg-selected)]"
 				>
-					<Settings className="icon-scaled" size={20} strokeWidth={1.7} aria-hidden="true" />
-				</button>
+					<Settings className="size-[var(--icon-md)]" strokeWidth="var(--icon-stroke)" aria-hidden="true" />
+				</IconButton>
 			</div>
 		</nav>
 	);

@@ -83,6 +83,21 @@ test("crossing into another cell selects it while the finger is still down", () 
 	expect(onSelect.mock.calls).toEqual([["b"], ["c"]]);
 });
 
+test("a second finger cannot steal the lens, and moves use the geometry measured at press", () => {
+	layout();
+	const { track, onSelect } = bar("a");
+	fireEvent.pointerDown(track, pointer("pointerDown", 50));
+	fireEvent.pointerDown(track, { ...pointer("pointerDown", 250), pointerId: 2 });
+	const reads = vi.mocked(HTMLElement.prototype.getBoundingClientRect);
+	reads.mockClear();
+	fireEvent.pointerMove(track, pointer("pointerMove", 150));
+	fireEvent.pointerMove(track, pointer("pointerMove", 160));
+	expect(reads).not.toHaveBeenCalled();
+	expect(onSelect.mock.calls).toEqual([["b"]]);
+	fireEvent.lostPointerCapture(track, pointer("pointerMove", 160));
+	expect(screen.getByRole("navigation")).not.toHaveAttribute("data-lifted");
+});
+
 test("the lens lifts on touch down and drops on release, including a cancelled touch", () => {
 	layout();
 	const { track } = bar("a");

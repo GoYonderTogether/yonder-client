@@ -43,6 +43,22 @@ describe("Avatar", () => {
 		expect(screen.queryByText("A")).not.toBeInTheDocument();
 	});
 
+	test("only animates the current conversation’s default Bot", () => {
+		const { container, rerender } = render(<Avatar name="Aster" kind="bot" presence="idle" />);
+		expect(container.firstChild).toHaveAttribute("data-bot-presence", "idle");
+		rerender(<Avatar name="Aster" kind="bot" presence="working" />);
+		expect(container.firstChild).toHaveAttribute("data-bot-presence", "working");
+		for (const avatar of [
+			<Avatar key="list" name="Aster" kind="bot" />,
+			<Avatar key="other" name="Aster" kind="bot" presence="idle" face={2} />,
+			<Avatar key="photo" name="Aster" kind="bot" presence="working" src="/photo.jpg" />,
+			<Avatar key="person" name="Aster" presence="idle" />,
+		]) {
+			rerender(avatar);
+			expect(container.firstChild).not.toHaveAttribute("data-bot-presence");
+		}
+	});
+
 	test("draws the face a Bot asks for, and the same key always picks the same face", () => {
 		const { container } = render(<Avatar name="Aster" kind="bot" face={4} />);
 		expect(container.querySelector("[data-bot-face='4']")).toBeInTheDocument();

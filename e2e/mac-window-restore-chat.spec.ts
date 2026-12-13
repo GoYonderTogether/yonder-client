@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { conversation, isolateChat, openBotStatus } from "./chat-fixture.ts";
+import { bot, conversation, isolateChat, openBotStatus } from "./chat-fixture.ts";
 
 async function simulateMacShell(page: Page) {
 	await page.addInitScript(() => {
@@ -34,34 +34,61 @@ test("Mac narrow Bot status leaves the navigation rail and traffic-light zone un
 	await expect(rail).toBeVisible();
 	await expect(rail.getByRole("button", { name: "任务" })).toBeEnabled();
 	expect(await rail.boundingBox()).toEqual(before);
-	for (const item of [dock, status, status.getByRole("button", { name: "返回", exact: true })]) {
+	await expect(dock).toHaveAttribute("aria-hidden", "true");
+	for (const item of [status, status.getByRole("button", { name: "Bot 设置", exact: true })]) {
 		const box = await item.boundingBox();
 		if (!box) throw new Error("Expected bounded details");
 		expect(box.x).toBeGreaterThanOrEqual(before.x + before.width - 1);
 	}
 	expect(await page.evaluate(() => Boolean(document.elementFromPoint(20, 20)?.closest("nav")))).toBe(true);
 	await page.screenshot({ path: info.outputPath("mac-narrow-status.png"), animations: "disabled" });
-	await status.getByRole("button", { name: "返回", exact: true }).click();
+	await page.keyboard.press("Escape");
+	await expect(page.locator("[data-chat-agent-identity]")).toBeFocused();
 	await expect(status).toBeHidden();
 	await expect(page.getByRole("log")).toBeVisible();
 });
 
-test("a grown Mac window keeps the list width, and a narrow one returns to the list with the chat draft", async ({
+test("Mac keeps a draft when switching Bots in a narrow window and restores the Memory list width", async ({
 	page,
 }, info) => {
 	await page.setViewportSize({ width: 480, height: 780 });
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await simulateMacShell(page);
 	await isolateChat(page);
-	const other = { ...conversation, id: "other-recent-chat", isPrimary: false, pinned: false, title: "刚才打开的会话" };
+	const secondary = {
+		...bot,
+		id: "secondary-bot",
+		handle: "secondary",
+		displayName: "刚才打开的会话",
+		isDefault: false,
+	};
+	const other = {
+		...conversation,
+		id: "other-recent-chat",
+		isPrimary: false,
+		pinned: false,
+		title: secondary.displayName,
+		members: conversation.members.map((member) =>
+			member.kind === "bot"
+				? { ...member, memberId: secondary.id, handle: secondary.handle, displayName: secondary.displayName }
+				: member,
+		),
+	};
+	await page.route("**/v1/contacts", (route) => route.fulfill({ json: { items: [secondary] } }));
 	await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items: [conversation, other] } }));
 	// AI is the Bot chat itself; the list belongs to Memory, whose selection is the detail beside it.
 	await page.goto(`/ai/${other.id}`);
 	await expect(page.getByRole("log")).toBeVisible();
 	const chatInput = page.getByRole("textbox", { name: new RegExp(other.title) });
 	await chatInput.fill("切换宽度时保留草稿");
-	await page.getByRole("button", { name: "返回", exact: true }).click();
+	const switchBot = async (name: string) => {
+		await page.getByRole("button", { name: "切换 Bot", exact: true }).click();
+		await page.getByRole("menuitemradio", { name, exact: true }).click();
+	};
+	await switchBot(bot.displayName);
 	await expect(page).toHaveURL(/\/ai$/);
+	await switchBot(secondary.displayName);
+	await expect(chatInput).toHaveValue("切换宽度时保留草稿");
 
 	await page.goto("/memory");
 	const list = page.locator('[data-work-views-area="list"]');

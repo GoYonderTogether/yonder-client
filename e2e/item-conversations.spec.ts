@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { devices, expect, type Page, test } from "@playwright/test";
 import type { Conversation, ItemDetail, MeetingRecord, Message, SendMessageRequest } from "@yonder/protocol";
 import { pcm16WavHeader } from "../apps/web/src/lib/browser-meeting-wav.ts";
-import { bodies, bot, conversation, isolateChat, message, person } from "./chat-fixture.ts";
+import { bodies, bot, conversation, isolateChat, message, openBotProfile, person } from "./chat-fixture.ts";
 
 const meetingId = "mtg_01KB0ANQFMWYK4RG97RVMFE0YF";
 const newItemId = "cnv_01KB0ARAWXPFTM03DCVG0SNB2H";
@@ -462,10 +462,16 @@ for (const layout of ["desktop", "mobile"] as const) {
 			await page.route(`**/v1/meetings/${recording.id}`, (route) => route.fulfill({ json: recording }));
 			await page.goto("/ai");
 			if (layout === "desktop") {
-				await page.locator("[data-chat-agent-identity]").click();
-				await expect(page.locator("[data-detail-pane]").getByRole("heading", { name: "Bot 设置" })).toBeVisible();
+				await openBotProfile(page);
+				await expect(
+					page.locator("[data-detail-pane]").getByRole("button", { name: "基本资料", exact: true }),
+				).toBeVisible();
 				await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
-				await expect(page.locator("[data-detail-pane]").getByRole("heading", { name: "Bot 设置" })).toHaveCount(0);
+				await expect(
+					page.locator("[data-detail-pane]").getByRole("button", { name: "基本资料", exact: true }),
+				).toBeVisible();
+				await page.keyboard.press("Escape");
+				await expect(page.getByRole("button", { name: "Bot 状态", exact: true })).toBeFocused();
 				await page.getByRole("button", { name: `查看录音笔记 · ${recording.title}` }).click();
 				await expect(page.locator("[data-recording-reader]")).toContainText(recording.summary ?? "");
 			}

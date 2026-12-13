@@ -1,4 +1,4 @@
-import { cn } from "@yonder/ui-components";
+import { cn, IconButton } from "@yonder/ui-components";
 import { ChevronLeft, X } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { type ReactNode, useRef } from "react";
@@ -56,6 +56,7 @@ export function Overlay({
 	const centered = alert
 		? mode !== "mobile"
 		: landscape || mode === "wide" || (mode !== "mobile" && mobilePresentation !== "page");
+	const back = !centered && mobileBackLabel;
 	const square = desktop && centered && !alert && !landscape;
 	// A confirmation is never a full page on a phone: without a header it would have no exit.
 	const sheet = !centered && (mobilePresentation !== "page" || alert);
@@ -188,29 +189,28 @@ export function Overlay({
 										className={cn(
 											"min-w-0 text-h3 text-[var(--color-text-primary)] [overflow-wrap:anywhere]",
 											hideTitle && "sr-only",
-											!centered && mobileBackLabel && "w-full px-[var(--spacing-8)] text-center",
+											back && "w-full px-[var(--spacing-8)] text-center",
 										)}
 									>
 										{title}
 									</h2>
-									<button
-										type="button"
+									<IconButton
+										size={back ? "md" : "sm"}
 										onClick={onClose}
-										aria-label={!centered && mobileBackLabel ? mobileBackLabel : closeLabel}
+										aria-label={back || closeLabel}
+										variant={hideTitle ? "secondary" : "ghost"}
 										className={cn(
-											"shrink-0 rounded-[var(--radius-control-sm)] p-[var(--spacing-1)] text-[var(--color-text-tertiary)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text-primary)]",
-											hideTitle && "ms-auto rounded-[var(--radius-full)] bg-[var(--color-bg-subtle)]",
-											!centered &&
-												mobileBackLabel &&
-												"absolute left-[max(var(--spacing-4),var(--safe-area-left,0px))] inline-flex size-[var(--control-md)] items-center justify-center",
+											"shrink-0",
+											hideTitle && "ms-auto rounded-full!",
+											back && "absolute! left-[max(var(--spacing-4),var(--safe-area-left,0px))]",
 										)}
 									>
-										{!centered && mobileBackLabel ? (
-											<ChevronLeft size={24} aria-hidden="true" />
+										{back ? (
+											<ChevronLeft className="size-[var(--icon-lg)]" aria-hidden />
 										) : (
-											<X size={18} aria-hidden="true" />
+											<X className="size-[var(--icon-md)]" aria-hidden />
 										)}
-									</button>
+									</IconButton>
 								</div>
 							) : alert ? (
 								/* An alert has no visible header row: the accessible name comes from a hidden heading,

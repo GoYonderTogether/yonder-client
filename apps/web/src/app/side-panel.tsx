@@ -11,7 +11,7 @@ import {
 } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Activity, Bot, Mic, Sparkles, UserRound, Users } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { MeetingPanelSlot, RECORDING_PAGE_KEY } from "../features/meetings/meeting-recording-host.tsx";
@@ -50,6 +50,7 @@ export function useSideStack({
 	recordingCover,
 	onRecordingCollapse,
 	botStatusMode,
+	onTellBot,
 	onBotDeleted,
 	onLeftGroup,
 }: {
@@ -63,6 +64,7 @@ export function useSideStack({
 	recordingCover: boolean;
 	onRecordingCollapse: () => Promise<boolean>;
 	botStatusMode: "manual" | "inline" | "cover";
+	onTellBot: () => void;
 	onBotDeleted: (chatId: string | undefined) => boolean;
 	onLeftGroup: (conversationId: string) => void;
 }) {
@@ -132,39 +134,10 @@ export function useSideStack({
 			? { kind: "bot-status" as const, id: peer.memberId, conversationId: currentConversation.id }
 			: null;
 	const identity = peer?.kind === "bot" ? chatMemberDetail(peer.memberId) : null;
-	const activeBotStatus = botDetail !== null && side.active === entryKey(botDetail);
-	const foreground = useRef<{ personId: string | undefined; conversationId: string | undefined; statusOpen: boolean }>(
-		undefined,
-	);
-	const conversationId = currentConversation?.id;
-	const statusOpen = activeBotStatus && side.expanded;
-	useLayoutEffect(() => {
-		const previous = foreground.current;
-		foreground.current = { personId, conversationId, statusOpen };
-		if (
-			botStatusMode === "manual" ||
-			!previous?.statusOpen ||
-			previous.personId !== personId ||
-			previous.conversationId === conversationId ||
-			!botDetail ||
-			statusOpen
-		)
-			return;
-		layers.open(botDetail);
-	}, [botDetail, botStatusMode, conversationId, layers, personId, statusOpen]);
-	// The status card is transient. Opening it never replaces a file or a settings tab.
-	const [statusFor, setStatusFor] = useState<string>();
-	const toolbar = botStatusMode === "manual";
-	const popupOpen = toolbar && !settings && conversationId !== undefined && statusFor === conversationId;
-	useLayoutEffect(() => {
-		if (!toolbar || settings || statusFor !== conversationId) setStatusFor(undefined);
-	}, [toolbar, settings, statusFor, conversationId]);
-	const closeStatus = () => setStatusFor(undefined);
-	const legacyStatusRoot = toolbar && activeBotStatus && active?.pages.length === 1;
+	const legacyStatusRoot = botDetail && side.active === entryKey(botDetail) && active?.pages.length === 1;
 	const dock: SideStack = {
 		...side,
 		...(legacyStatusRoot ? { active: null, expanded: false } : {}),
-		externalToggle: toolbar && !settings && identity !== null,
 	};
 	return {
 		side: dock,
@@ -176,49 +149,22 @@ export function useSideStack({
 			else if (detail) layers.open(detail);
 		},
 		botSettings:
-			botDetail && identity
-				? {
-						active: activeBotStatus,
-						expanded: activeBotStatus && side.expanded,
-						collapsedTabCount: activeBotStatus && !side.expanded && side.tabs.length > 1 ? side.tabs.length : undefined,
-						toolbar:
-							toolbar && peer?.kind === "bot"
-								? {
-										status: popupOpen ? (
-											<BotStatusPanel
-												bot={peer}
-												owner={identity.kind === "bot"}
-												primary={peer.memberId === defaultBot?.id}
-												compact
-												conversation={currentConversation}
-												contacts={contacts ?? []}
-												onDismiss={closeStatus}
-												onOpenIdentity={() => {
-													closeStatus();
-													layers.open(identity);
-												}}
-											/>
-										) : null,
-										openStatus: () => {
-											if (dock.expanded) dock.onCollapse();
-											setStatusFor(conversationId);
-										},
-										closeStatus,
-										openMore: () => {
-											closeStatus();
-											layers.open(identity);
-										},
-										sideOpen: dock.expanded,
-										toggleSide: () => {
-											closeStatus();
-											if (dock.expanded) dock.onCollapse();
-											else if (dock.active) dock.onActivate(dock.active);
-											else layers.open(identity);
-										},
-									}
-								: undefined,
-						toggle: () => (activeBotStatus && side.expanded ? layers.collapse() : layers.open(botDetail)),
-					}
+			!settings && identity && peer?.kind === "bot"
+				? (closeStatus: () => void) => (
+						<BotStatusPanel
+							bot={peer}
+							owner={identity.kind === "bot"}
+							primary={peer.memberId === defaultBot?.id}
+							compact
+							conversation={currentConversation}
+							contacts={contacts ?? []}
+							onDismiss={closeStatus}
+							onOpenIdentity={() => {
+								closeStatus();
+								layers.open(identity);
+							}}
+						/>
+					)
 				: undefined,
 	};
 
@@ -282,13 +228,16 @@ export function useSideStack({
 							icon: <Bot size={ICON_SIZE.sm} aria-hidden="true" />,
 							content: (
 								<ChatBotSettings
+									onTellBot={() => {
+										layers.close(tab, { restoreFocus: false });
+										requestAnimationFrame(onTellBot);
+									}}
 									bot={bot}
 									conversationId={
 										peer?.memberId === bot.id && !conversation?.visit && !conversation?.closedReason
 											? conversation?.id
 											: undefined
 									}
-									preferences={peer?.memberId === bot.id ? preferences : undefined}
 									onOpenPage={openBotPage}
 									onDeleted={(chatId) => {
 										const leftContacts = onBotDeleted(chatId);

@@ -59,10 +59,12 @@ for (const phone of [false, true]) {
 			});
 			await page.goto("/ai");
 			if (phone) await page.getByRole("button", { name: "菜单", exact: true }).click();
+			if (!phone) await page.locator("[data-bot-switcher]").click();
 			const list = phone
-				? page.getByRole("dialog", { name: "菜单" }).getByRole("heading", { name: "我的 Bot" }).locator("..")
-				: page.getByRole("navigation", { name: "切换 Bot" });
-			const row = list.getByRole("button", { name: /第二个 BOT/ });
+				? page.getByRole("dialog", { name: "菜单", exact: true })
+				: page.getByRole("menu", { name: "切换 Bot" });
+			if (phone) await expect(list.getByRole("heading", { name: "我的 Bot", exact: true })).toBeVisible();
+			const row = list.getByRole(phone ? "button" : "menuitemradio", { name: /第二个 BOT/ });
 			await expect(row).toBeVisible();
 			// A muted Bot's unread is a dot, as in the retired row: no count, the rail's AI cell skips
 			// the active Bot, and the muted dot is the fact this conversation contributes.

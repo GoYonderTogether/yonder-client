@@ -154,7 +154,7 @@ test.skip("Bot list prioritizes duty while preserving identity, time and externa
  * selected Bot's floating header keeps the identity, the 主 Bot / AI pill and the role.
  */
 test.describe("wide desktop", () => {
-	// A wide desktop is not a phone: the switcher only docks beside the chat without touch emulation.
+	// Use desktop chrome for the Bot menu.
 	test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false, userAgent: undefined });
 
 	test("the desktop Bot switcher and the chat header keep identity, the 主 Bot pill and the role", async ({
@@ -192,9 +192,10 @@ test.describe("wide desktop", () => {
 		await page.goto("/ai");
 		await expect(page.getByRole("log")).toBeVisible();
 
-		const list = page.getByRole("navigation", { name: "切换 Bot" });
-		const ownRow = list.getByRole("button", { name: new RegExp(main.displayName) });
-		const ordinaryRow = list.getByRole("button", { name: new RegExp(ordinary.displayName) });
+		await page.locator("[data-bot-switcher]").click();
+		const list = page.getByRole("menu", { name: "切换 Bot" });
+		const ownRow = list.getByRole("menuitemradio", { name: new RegExp(main.displayName) });
+		const ordinaryRow = list.getByRole("menuitemradio", { name: new RegExp(ordinary.displayName) });
 		await expect(ownRow).toBeVisible();
 		// Duty is a remark after the name, never the name itself, and its full text stays in `title`.
 		for (const [row, name, duty] of [
@@ -207,8 +208,9 @@ test.describe("wide desktop", () => {
 			await expect(row.locator(`[title="${name}"]`)).toBeVisible();
 		}
 		// The selected Bot is current; the other is not, so the switcher says which chat is shown.
-		await expect(ownRow).toHaveAttribute("aria-current", "page");
-		await expect(ordinaryRow).not.toHaveAttribute("aria-current");
+		await expect(ownRow).toHaveAttribute("aria-checked", "true");
+		await expect(ordinaryRow).toHaveAttribute("aria-checked", "false");
+		await page.keyboard.press("Escape");
 
 		// Its floating header carries the BotName: identity, the 主 Bot pill, then the duty.
 		const header = page.locator("[data-chat-agent-title]");

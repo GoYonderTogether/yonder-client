@@ -135,10 +135,9 @@ test("desktop links preview in the detail pane and an unmatched file or URL drop
 	await page.goto(`/messages/${conversation.id}`);
 	const link = page.getByRole("link", { name: "Read report" });
 	const pane = page.getByRole("complementary", { name: "Details" });
-	// Bot status is a popover on the chat header, not a dock tab; the dock stays closed until the
-	// chat's 「Expand details」 control opens it for the page the link previews.
+	// A status popover leaves the reader closed until the user opens a link.
 	const openStatus = async () => {
-		await page.getByRole("button", { name: "Bot status", exact: true }).click();
+		await page.locator("[data-chat-agent-identity]").click();
 	};
 	const closeStatus = async () => {
 		await page.keyboard.press("Escape");
@@ -146,18 +145,18 @@ test("desktop links preview in the detail pane and an unmatched file or URL drop
 	};
 	await openStatus();
 	const status = page.getByRole("dialog", { name: "Bot status" });
-	await expect(status.getByRole("radiogroup", { name: "Bot status" })).toBeVisible();
+	await expect(status.getByRole("heading", { name: "Recent activity" })).toBeVisible();
 	await expect(pane).toHaveCount(0);
 	await status.screenshot({ path: testInfo.outputPath("yonder-bot-status-panel.png"), animations: "disabled" });
 	await closeStatus();
 
-	await page.getByRole("button", { name: "Expand details", exact: true }).click();
-	const header = pane.locator("[data-shell-topbar]");
-	await expect(header.getByRole("button")).toHaveCount(1);
-	await expect(header.getByRole("button", { name: "Collapse details", exact: true })).toBeVisible();
-	await expect(header.getByRole("tablist")).toHaveCount(0);
-
+	await expect(page.getByRole("button", { name: "Expand details", exact: true })).toHaveCount(0);
 	await link.click();
+	const header = pane.locator("[data-shell-topbar]");
+	await expect(header.getByRole("button")).toHaveCount(3);
+	await expect(header.getByRole("button", { name: "Open webpage in a separate window" })).toBeVisible();
+	await expect(header.getByRole("button", { name: "Collapse details", exact: true })).toBeVisible();
+	await expect(header.getByRole("button", { name: "Close all details", exact: true })).toBeVisible();
 	// The main Bot's chat is the AI tab root, so its legacy direct path lands on `/ai`.
 	await expect(page).toHaveURL(/\/ai$/);
 	await expect(pane.getByRole("tab", { name: "Bot status" })).toHaveCount(0);
@@ -225,7 +224,7 @@ test("desktop links preview in the detail pane and an unmatched file or URL drop
 	await expect.poll(currentBounds).toMatchObject({ width: expect.any(Number), height: expect.any(Number) });
 
 	const previousCloses = (await commands("close_external_preview")).length;
-	await pane.getByRole("button", { name: "Close example.org" }).click();
+	await pane.getByRole("button", { name: "Close all details", exact: true }).click();
 	await expect.poll(() => commands("close_external_preview")).toHaveLength(previousCloses + 1);
 	await expect(pane.getByRole("tab", { name: "example.org" })).toHaveCount(0);
 	await expect(pane.getByRole("region", { name: "Bot status" })).toHaveCount(0);
@@ -259,7 +258,7 @@ test("desktop links preview in the detail pane and an unmatched file or URL drop
 			return Boolean(bounds && bounds.x + bounds.width <= narrow.width && bounds.y + bounds.height <= narrow.height);
 		})
 		.toBe(true);
-	await pane.getByRole("button", { name: "Close example.net" }).click();
+	await pane.getByRole("button", { name: "Close all details", exact: true }).click();
 	await expect(link).toBeVisible();
 	// The main Bot's chat is the AI tab root, so its legacy direct path lands on `/ai`.
 	await expect(page).toHaveURL(/\/ai$/);
@@ -393,7 +392,7 @@ test("task browser asks only in its own conversation and keeps the same local se
 			command: "task_browser_open_in_browser",
 			sessionId: session.id,
 		});
-	await pane.getByRole("button", { name: "Close Task browser" }).click();
+	await pane.getByRole("button", { name: "Close all details", exact: true }).click();
 	await page.evaluate(
 		(id) => window.dispatchEvent(new CustomEvent("yonder:open-task-browser", { detail: id })),
 		session.id,

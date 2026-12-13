@@ -1,6 +1,7 @@
 import { FolderGlyph, ListGroup, ListRow } from "@yonder/ui-components";
 import { useMemoryFiles, useMemoryFolders } from "@yonder/ui-data";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
+import { Archive } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
@@ -33,27 +34,20 @@ export function ArchivedGroup() {
 	if (!entries.folders.length && !entries.files.length) return null;
 	return (
 		<ListGroup>
-			<li className="border-b border-dashed border-[var(--color-border)] last:border-b-0">
-				<button
-					type="button"
-					aria-expanded={open}
-					onClick={() => setOpen(!open)}
-					className="flex min-h-[var(--row-height)] w-full items-center gap-[var(--spacing-2)] px-[var(--spacing-4)] text-start text-body text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]"
-				>
-					{open ? (
-						<ChevronDown size={16} strokeWidth={1.75} aria-hidden />
-					) : (
-						<ChevronRight size={16} strokeWidth={1.75} aria-hidden />
-					)}
-					{folderName("/archive")}
-				</button>
-			</li>
+			<ListRow
+				title={folderName("/archive")}
+				leading={<Archive size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} aria-hidden />}
+				aria-expanded={open}
+				chevron
+				className="aria-expanded:[&>svg]:rotate-90 [&>svg]:motion-safe:transition-transform"
+				onClick={() => setOpen(!open)}
+			/>
 			{open
 				? entries.folders.map((folder) => (
 						<ListRow
 							key={`folder:${folder}`}
 							title={archivedFolderName(folder, folderName)}
-							leading={<FolderGlyph size={20} aria-hidden />}
+							leading={<FolderGlyph size={ICON_SIZE.md} aria-hidden />}
 							chevron
 							onClick={() => navigate(memoryFolderRoute("archived", folder))}
 						/>

@@ -54,7 +54,7 @@ async function assertNoShadows(page: Page) {
 				if (node.matches(".material-bar") && shadow === hairline) return [];
 				if (
 					node.matches(
-						"[data-bot-switcher], .composer-box, [data-chat-agent-avatar], [data-chat-agent-name], [data-bot-chat-toolbar], [data-frame-header] .ghost-icon:not([data-bot-chat-toolbar] *)",
+						"[data-bot-switcher], .composer-box, [data-chat-agent-avatar], [data-chat-agent-name], [data-frame-header] .ghost-icon",
 					) &&
 					shadow === allowed.glassControl
 				)
@@ -184,14 +184,12 @@ for (const dark of [false, true]) {
 		await isolateChat(page, { dark });
 		await openChat(page);
 		await assertBubbles(page);
-		const toolbar = page.locator("[data-bot-chat-toolbar]");
+		const toolbar = page.locator("[data-floating-frame-trailing]").getByRole("button");
+		await expect(toolbar).toHaveCount(1);
 		await expect(toolbar).toHaveCSS("backdrop-filter", /blur\(/);
 		await expect(toolbar).toHaveCSS("border-radius", "9999px");
-		await expect(toolbar.getByRole("button")).toHaveCount(3);
-		for (const button of await toolbar.getByRole("button").all()) {
-			await expect(button).toHaveCSS("box-shadow", "none");
-			await button.click({ trial: true });
-		}
+		await expect(toolbar).toHaveAccessibleName("对话操作");
+		await toolbar.click({ trial: true });
 		await assertComposer(page, 11, () => capture(page, testInfo, `desktop-${dark ? "dark" : "light"}-multiline`));
 		const inset = await page.locator('[data-page-layer="detail"]').evaluate((element) => {
 			const main = element.querySelector("main");

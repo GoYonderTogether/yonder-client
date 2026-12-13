@@ -74,7 +74,7 @@ export function AppFrame() {
 	const skills = useSkills();
 	const contacts = useContacts();
 	const [layoutMode, setLayoutMode] = useState<LayoutMode | null>(null);
-	const desktopBotToolbar = desktop && (layoutMode === "wide" || layoutMode === "medium");
+
 	const [sideCover, setSideCover] = useState(false);
 	const [composerAttachmentOpen, setComposerAttachmentOpen] = useState(false);
 	const [chatOpen, setChatOpen] = useState(0);
@@ -162,7 +162,7 @@ export function AppFrame() {
 		meOpen,
 		[conversation?.id ?? primary?.id, layoutMode === "wide"],
 		tab === "ai",
-		desktopBotToolbar,
+		desktop,
 	);
 	const {
 		modelDirty,
@@ -220,14 +220,15 @@ export function AppFrame() {
 		contacts: contacts.data?.items,
 		recordingCover: useRecordingCover(),
 		onRecordingCollapse: recordingSurface.collapse,
-		botStatusMode: desktopBotToolbar ? "manual" : layoutMode === "wide" ? "inline" : "cover",
+		botStatusMode: desktop ? "manual" : layoutMode === "wide" ? "inline" : "cover",
+		onTellBot: () => chat.editorRef.current?.focus({ preventScroll: true }),
 		onBotDeleted: removedConversation,
 		onLeftGroup: (id) => {
 			if (conversation?.id === id) navigation.back(AI_PATH);
 		},
 	});
 	const back = useFrameBack({ navigation, tabs, tab, tabLocation, splitMe, search: location.search, phone });
-	const { list, content, workspaceStart } = base
+	const { list, content } = base
 		? frameScreens(tab, {
 				phone,
 				desktop,
@@ -389,7 +390,6 @@ export function AppFrame() {
 							backLabel={t(visitsRoute ? "visits.incomingBack" : "app.back")}
 							showContentBack={showsMemoryBack(memoryView) || visitsRoute}
 							list={list ? deferred(list) : null}
-							workspaceStart={workspaceStart}
 							content={
 								chatTab ? (
 									<FileDropZone

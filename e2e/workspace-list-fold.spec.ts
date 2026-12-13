@@ -181,11 +181,14 @@ test("narrow desktop and phone use their regular navigation rather than a folded
 	await page.waitForTimeout(300);
 	await expect(restore).toBeVisible();
 	await page.setViewportSize({ width: 850, height: 900 });
-	// Below the wide breakpoint the fold is reset, not kept: the regular medium layout returns.
+	// Medium navigation takes over temporarily. Returning to wide restores the previous choice.
 	await expect(seam).toHaveCount(0);
 	await expect(restore).toHaveCount(0);
 	await expect(page.getByRole("button", { name: "返回", exact: true })).toBeVisible();
 	await page.setViewportSize({ width: 1440, height: 900 });
+	await expect(restore).toBeVisible();
+	await expect(list).toBeHidden();
+	await restore.click();
 	await expect(seam).toBeVisible();
 	await expect(list).toBeVisible();
 	const phone = await browser.newContext({ ...devices["iPhone 13"], serviceWorkers: "block" });

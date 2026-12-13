@@ -1,5 +1,5 @@
 import type { BotStatusEntry, ItemSummary, Schedule } from "@yonder/protocol";
-import { EmptyState, ListGroup, ListRow, LoadingRow } from "@yonder/ui-components";
+import { ListGroup, ListRow } from "@yonder/ui-components";
 import { useScheduleActions } from "@yonder/ui-data";
 import { ConfirmDialog } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
@@ -51,14 +51,10 @@ export function pendingEntries(items: ItemSummary[], entries: BotStatusEntry[]):
 export function Reminders({
 	appearance = "card",
 	plans,
-	loading,
-	error,
 	openSchedule,
 }: {
 	appearance?: "card" | "plain";
 	plans: Schedule[];
-	loading: boolean;
-	error: boolean;
 	openSchedule: (id: string, title: string) => void;
 }) {
 	const { t, i18n } = useTranslation();
@@ -77,18 +73,12 @@ export function Reminders({
 		const day = localDay(new Date(plan.nextRunAt ?? ""));
 		return day === localDay(today) ? "today" : day === localDay(tomorrow) ? "tomorrow" : "later";
 	};
-	if (!listed.length) {
-		if (error)
-			return (
-				<p role="alert" className="text-caption text-[var(--color-text-secondary)]">
-					{t("app.loadFailed")}
-				</p>
-			);
-		if (loading) return <LoadingRow label={t("app.loading")} />;
-		return <EmptyState variant="inline" title={t("botStatus.noReminders")} />;
-	}
+	if (!listed.length) return null;
 	return (
-		<>
+		<details>
+			<summary className="cursor-pointer px-[var(--spacing-2)] text-body text-[var(--color-text-secondary)]">
+				{t("botStatus.reminders")} · {listed.length}
+			</summary>
 			{groups.map((key) => {
 				const rows = listed.filter((plan) => group(plan) === key);
 				return rows.length ? (
@@ -149,6 +139,6 @@ export function Reminders({
 					if (deleting) actions.remove.mutate(deleting.id, { onSuccess: () => setDeleting(undefined) });
 				}}
 			/>
-		</>
+		</details>
 	);
 }

@@ -1,5 +1,5 @@
 import type { PrivacySettings } from "@yonder/protocol";
-import { ListGroup, ListSwitch } from "@yonder/ui-components";
+import { Button, ListGroup, ListSwitch, LoadingRow } from "@yonder/ui-components";
 import { usePrivacy, useUpdatePrivacy } from "@yonder/ui-data";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -21,29 +21,16 @@ export function PrivacySwitches() {
 	const [draft, setDraft] = useState<Partial<PrivacySettings>>({});
 	const [error, setError] = useState<string | null>(null);
 
-	if (settings.isLoading) {
-		return (
-			<p
-				role="status"
-				className="px-[var(--spacing-4)] py-[var(--spacing-3)] text-caption text-[var(--color-text-tertiary)]"
-			>
-				{t("app.loading")}
-			</p>
-		);
-	}
+	if (settings.isLoading) return <LoadingRow label={t("app.loading")} />;
 	if (!settings.data) {
 		return (
 			<div className="flex flex-col gap-[var(--spacing-2)] px-[var(--spacing-4)] py-[var(--spacing-3)]">
 				<p role="alert" className="text-caption text-[var(--color-danger)]">
 					{memberFailureText(settings.error, t)}
 				</p>
-				<button
-					type="button"
-					onClick={() => void settings.refetch()}
-					className="self-start rounded-[var(--radius-control-sm)] text-caption text-[var(--color-accent-text)] hover:underline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
-				>
+				<Button variant="link" size="sm" className="self-start" onClick={() => void settings.refetch()}>
 					{t("app.retry")}
-				</button>
+				</Button>
 			</div>
 		);
 	}

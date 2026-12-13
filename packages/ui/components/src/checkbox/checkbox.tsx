@@ -17,19 +17,18 @@ export function Checkbox({ children, className, disabled, ref, ...props }: Check
 				className,
 			)}
 		>
-			<span className="relative mt-px flex size-[18px] shrink-0">
+			<span className="relative flex size-[var(--icon-md)] shrink-0 items-center justify-center">
 				<input
 					{...props}
 					ref={ref}
 					type="checkbox"
 					disabled={disabled}
-					className="peer size-[18px] appearance-none rounded-[5px] border-2 border-[var(--color-text-tertiary)] bg-[var(--color-bg-subtle)] checked:border-[var(--color-text-primary)] checked:bg-[var(--color-bg-selected)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] focus-visible:shadow-[var(--focus-ring)] disabled:cursor-not-allowed"
+					className="peer size-full appearance-none rounded-[var(--radius-xs)] border-2 border-[var(--color-text-tertiary)] bg-[var(--color-bg-subtle)] checked:border-[var(--color-text-primary)] checked:bg-[var(--color-bg-selected)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] focus-visible:shadow-[var(--focus-ring)] disabled:cursor-not-allowed"
 				/>
 				<Check
 					aria-hidden
-					size={14}
 					strokeWidth={3}
-					className="pointer-events-none absolute inset-[2px] text-[var(--color-text-primary)] opacity-0 peer-checked:opacity-100"
+					className="pointer-events-none absolute size-[var(--icon-sm)] text-[var(--color-text-primary)] opacity-0 peer-checked:opacity-100"
 				/>
 			</span>
 			{children ? <span>{children}</span> : null}

@@ -270,7 +270,7 @@ html[data-engine="chromium"] [data-liquid-lens-bar][data-lifted] .glass-lens {
 }
 
 /* Reduced transparency or high contrast: solid surface and crisp hairline border. */
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
 	.material,
 	.glass-pill,
 	.glass-control,

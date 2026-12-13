@@ -1,5 +1,12 @@
 export const messagesEn = {
 	title: "Messages",
+	actions: "Conversation actions",
+	recentActivity: "Recent activity",
+	botProfile: "Profile",
+	searchHistory: "Find in conversation",
+	loadedMatches_one: "{{count}} match in loaded messages",
+	loadedMatches_other: "{{count}} matches in loaded messages",
+	searchEarlier: "Search earlier messages",
 	pinned: "Pinned",
 	pin: "Pin conversation",
 	unpin: "Unpin conversation",
@@ -35,6 +42,13 @@ export const messagesEn = {
 
 export const messagesZhCN = {
 	title: "消息",
+	actions: "对话操作",
+	recentActivity: "近期动态",
+	botProfile: "资料与偏好",
+	searchHistory: "查找聊天记录",
+	loadedMatches_one: "在已加载的消息中找到 {{count}} 条",
+	loadedMatches_other: "在已加载的消息中找到 {{count}} 条",
+	searchEarlier: "查找更早的消息",
 	pinned: "置顶",
 	pin: "置顶会话",
 	unpin: "取消置顶",

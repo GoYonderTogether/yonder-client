@@ -1,5 +1,6 @@
 import { Button, IconButton, Menu } from "@yonder/ui-components";
 import { useBot, useConversations, useMe, useMemoryFileActions } from "@yonder/ui-data";
+import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { MoreHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
@@ -191,8 +192,8 @@ function ThemeView({
 					]}
 					onSelect={(id) => (id === "hide" ? hide() : correct())}
 					trigger={(props) => (
-						<IconButton {...props} aria-label={t("memory.memoirMenu")}>
-							<MoreHorizontal aria-hidden size={20} />
+						<IconButton size="sm" {...props} aria-label={t("memory.memoirMenu")}>
+							<MoreHorizontal aria-hidden size={ICON_SIZE.lg} strokeWidth={ICON_STROKE.normal} />
 						</IconButton>
 					)}
 				/>

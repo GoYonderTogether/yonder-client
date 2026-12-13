@@ -239,9 +239,9 @@ export function ConversationPage({
 				? t("chat.agentStatus.typing")
 				: undefined);
 	const openPeer = peer && onOpenMember ? () => onOpenMember(peer.memberId) : undefined;
-	const desktopBotSettings = desktop && agent ? botSettings : undefined;
+
 	const openIdentity = conversation.kind === "group" ? onOpenGroup : openPeer;
-	const openSettings = conversation.kind === "group" ? onOpenGroup : (botSettings?.toggle ?? openPeer);
+
 	const agentHeader =
 		agent && showAgentIdentity ? (
 			<ConversationAgentHeader
@@ -253,6 +253,7 @@ export function ConversationPage({
 				working={showReplyDots}
 				reply={activeReply && stopActiveReply ? { id: activeReply.id, stop: stopActiveReply } : undefined}
 				onOpen={item ? undefined : openIdentity}
+				status={item ? undefined : botSettings}
 				inline={Boolean(item)}
 			/>
 		) : null;
@@ -270,7 +271,6 @@ export function ConversationPage({
 				floatingHeader={floatingHeader}
 				conversationHeader
 				leading={leading}
-				showDetailAction={!desktopBotSettings?.toolbar && !desktopBotSettings?.active}
 				title={
 					item ? (
 						<div className="flex min-w-0 items-center gap-[var(--spacing-2)]">
@@ -299,14 +299,19 @@ export function ConversationPage({
 				action={
 					item ? (
 						item.action
-					) : openSettings || header?.trailing ? (
+					) : openIdentity || header?.trailing ? (
 						<div className="flex items-center gap-[var(--spacing-2)]">
 							{header?.trailing}
-							{openSettings ? (
+							{openIdentity ? (
 								<ConversationSettingsButton
-									onOpen={openSettings}
-									botStatus={Boolean(botSettings)}
-									botSettings={desktopBotSettings}
+									onOpen={openIdentity}
+									conversation={conversation}
+									messages={serverItems ?? []}
+									onJump={jumpToQuote}
+									loadEarlier={messages.hasNextPage ? loadEarlier : undefined}
+									loading={messages.isFetching}
+									failed={messages.isFetchNextPageError}
+									bot={Boolean(agent)}
 								/>
 							) : null}
 						</div>

@@ -106,9 +106,7 @@ for (const viewport of ["desktop", "phone"] as const) {
 			const header = detail.locator("[data-frame-header]");
 			await expect(header.locator("[data-chat-agent-avatar] [data-avatar-fallback]")).toBeVisible();
 			await expect(header.locator("[data-chat-agent-name] [data-bot-display-name]")).toHaveText(bot.displayName);
-			const more = header
-				.locator("[data-floating-frame-trailing]")
-				.getByRole("button", { name: "Bot 状态", exact: true });
+			const more = header.getByRole("button", { name: "Bot 状态", exact: true });
 			await expect(more).toBeInViewport();
 			await expect(header).toHaveAttribute("data-floating-frame-header");
 			for (const control of [
@@ -156,15 +154,24 @@ for (const viewport of ["desktop", "phone"] as const) {
 			for (const identity of [avatar, name]) {
 				if (phone) await identity.tap();
 				else await identity.click();
-				await expect(identityPanel.getByRole("heading", { name: "Bot 设置", exact: true })).toBeVisible();
-				// The phone's pushed page leaves with its back arrow; the desktop's dock collapses into
-				// the chat with 收起详情, the only close control the Bot settings root carries there.
-				await identityPanel.getByRole("button", { name: phone ? "返回" : "收起详情", exact: true }).click();
-				await expect(identityPanel.getByRole("heading", { name: "Bot 设置", exact: true })).toHaveCount(0);
-				await expect(more).toHaveCount(1);
+				await expect(secondaryName).toBeVisible();
+				if (phone) {
+					const anchorBox = await more.boundingBox();
+					const box = await statusPanel.boundingBox();
+					if (!anchorBox || !box) throw new Error("Bot activity should be attached to the identity");
+					expect(box.x + box.width / 2).toBeCloseTo(anchorBox.x + anchorBox.width / 2, 0);
+					expect(box.y - anchorBox.y - anchorBox.height).toBeGreaterThanOrEqual(0);
+					expect(box.y - anchorBox.y - anchorBox.height).toBeLessThan(16);
+					await expect(statusPanel).toBeInViewport({ ratio: 1 });
+					await expect(statusPanel).not.toHaveAttribute("aria-modal", "true");
+					await identity.tap();
+				} else await page.keyboard.press("Escape");
+				await expect(statusPanel).toHaveCount(0);
+				await expect(more).toBeFocused();
 			}
+			await expect(header.getByRole("button", { name: "对话操作" })).toHaveCount(1);
 			const identityMenu = page.getByRole("menu");
-			await expect(header.locator("[data-chat-agent-identity]")).not.toHaveAttribute("aria-haspopup");
+			await expect(more).toHaveAttribute("aria-haspopup", "dialog");
 			if (phone) {
 				const box = await avatar.boundingBox();
 				if (!box) throw new Error("Expected a visible Bot avatar");
@@ -183,17 +190,18 @@ for (const viewport of ["desktop", "phone"] as const) {
 				await avatar.click({ button: "right" });
 			}
 			await expect(identityMenu).toHaveCount(0);
-			await expect(identityPanel.getByRole("heading", { name: "Bot 设置", exact: true })).toHaveCount(0);
+			await expect(identityPanel.getByRole("button", { name: "基本资料", exact: true })).toHaveCount(0);
 			if (!phone) {
 				await openBotStatus(page);
 				await expect(secondaryName).toBeVisible();
-				// Bot 状态's segmented tablist is gone; the panel itself is the only tab-like control now.
-				await expect(statusPanel.getByRole("radiogroup", { name: "Bot 状态", exact: true })).toBeVisible();
+				// Status opens directly on recent work.
+				await expect(statusPanel.getByRole("heading", { name: "近期动态", exact: true })).toBeVisible();
 				// Switching Bots is the AI page's switcher, not a list inside the status panel.
-				const switcher = page.getByRole("navigation", { name: "切换 Bot", exact: true });
-				const mainChat = switcher.getByRole("button", { name: accountBot.displayName, exact: true });
-				const secondaryChat = switcher.getByRole("button", { name: secondaryBot.displayName, exact: true });
-				await mainChat.click();
+				const switchBot = async (name: string) => {
+					await page.getByRole("button", { name: "切换 Bot", exact: true }).click();
+					await page.getByRole("menuitemradio", { name, exact: true }).click();
+				};
+				await switchBot(accountBot.displayName);
 				await expect(page).toHaveURL(/\/ai$/);
 				await openBotStatus(page);
 				await expect(mainName).toBeVisible();
@@ -202,7 +210,7 @@ for (const viewport of ["desktop", "phone"] as const) {
 				await expect(mainName).toHaveCount(0);
 				await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
 				await expect(statusPanel).toBeVisible();
-				await secondaryChat.click();
+				await switchBot(secondaryBot.displayName);
 				await expect(page).toHaveURL(/\/ai\/secondary-chat$/);
 				await openBotStatus(page);
 				await expect(secondaryName).toBeVisible();
@@ -215,7 +223,7 @@ for (const viewport of ["desktop", "phone"] as const) {
 				await ownProfile.click();
 				await expect(identityPanel.getByRole("button", { name: /^基本资料/ })).toBeVisible();
 				await identityPanel.getByRole("button", { name: "收起详情", exact: true }).click();
-				await mainChat.click();
+				await switchBot(accountBot.displayName);
 				await expect(mainName).toHaveCount(0);
 				await openBotStatus(page);
 				await expect(mainName).toBeVisible();
@@ -225,12 +233,12 @@ for (const viewport of ["desktop", "phone"] as const) {
 			await expect(secondaryName).toBeVisible();
 			await ownProfile.click();
 			// The phone pushes the Bot's settings as a dialog; it leaves with its back arrow.
-			await expect(identityPanel.getByRole("heading", { name: "Bot 设置", exact: true })).toBeVisible();
+			await expect(identityPanel.getByRole("button", { name: "基本资料", exact: true })).toBeVisible();
 			const settings = identityPanel.getByRole("region", { name: secondaryBot.displayName, exact: true });
 			await expect(settings.getByRole("button", { name: /^基本资料/ })).toBeVisible();
 			await identityPanel.getByRole("button", { name: "返回", exact: true }).click();
 			await expect(identityPanel).toHaveCount(0);
-			await statusPanel.getByRole("button", { name: "返回", exact: true }).click();
+			await expect(statusPanel).toHaveCount(0);
 			// Back from the phone's status page lands on the Bot's own chat, which keeps its own address.
 			await expect(page).toHaveURL(/\/ai\/secondary-chat$/);
 		});
@@ -261,13 +269,11 @@ for (const viewport of ["desktop", "phone"] as const) {
 				await expect
 					.poll(() => detail.evaluate((element) => new DOMMatrixReadOnly(getComputedStyle(element).transform).m41))
 					.toBeCloseTo(0, 2);
-				// The Bot chat is the floating header: its identity, then Bot 状态 in the trailing group.
+				// The Bot identity is the status trigger in the floating header.
 				// The regular shell top bar no longer opens a chat.
 				await expect(topbar).toHaveCount(0);
 				const header = detail.locator("[data-floating-frame-header]");
-				const more = header
-					.locator("[data-floating-frame-trailing]")
-					.getByRole("button", { name: "Bot 状态", exact: true });
+				const more = header.getByRole("button", { name: "Bot 状态", exact: true });
 				// The phone's 「我」 is the sidebar at the foot of the left menu, not a header control.
 				await expect(header.getByRole("button", { name: "我", exact: true })).toHaveCount(0);
 				await expect(more).toBeInViewport();
@@ -341,7 +347,7 @@ for (const viewport of ["desktop", "phone"] as const) {
 					await page.screenshot({ path: info.outputPath("phone-agent-bot-settings.png"), animations: "disabled" });
 					await botBack.click();
 					await expect(botDetail).toHaveCount(0);
-					await statusPanel.getByRole("button", { name: "返回", exact: true }).click();
+					await expect(statusPanel).toHaveCount(0);
 					await expect(page).toHaveURL(/\/ai$/);
 					await expect(name).toBeVisible();
 					await expect(status).toHaveCount(0);
@@ -363,7 +369,7 @@ test("desktop main Bot opens on the latest messages under its floating heading",
 	await page.goto("/messages");
 	const detail = page.locator('[data-page-layer="detail"]');
 	const header = detail.locator("[data-floating-frame-header]");
-	const more = header.locator("[data-floating-frame-trailing]").getByRole("button", { name: "Bot 状态", exact: true });
+	const more = header.getByRole("button", { name: "Bot 状态", exact: true });
 	await expect(more).toBeVisible();
 	await expect(detail.getByText(history.at(-1)?.body ?? "", { exact: true })).toBeInViewport();
 	const avatar = header.locator("[data-chat-agent-avatar]");

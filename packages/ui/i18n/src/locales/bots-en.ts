@@ -15,6 +15,8 @@ export const botMessagesEn = {
 	roleTooLong: "Use no more than 24 characters.",
 	roleControls: "Enter plain text on one line.",
 	settings: "Bot settings",
+	moreSettings: "More settings",
+	tellMe: "Change my name, photo, or tone in chat",
 	basicProfile: "Basic profile",
 	basicProfileSummary: "Avatar, names and responsibility note",
 	externalPersonaSummary: "How this Bot speaks with outside contacts",

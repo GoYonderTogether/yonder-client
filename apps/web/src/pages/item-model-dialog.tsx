@@ -1,5 +1,4 @@
 import type { ItemDetail, TaskSessionModel } from "@yonder/protocol";
-import { Button } from "@yonder/ui-components";
 import {
 	findModelChoice,
 	type ModelChoice,
@@ -79,29 +78,14 @@ export function ItemModelDialog({ item, onClose }: { item: ItemDetail; onClose: 
 	);
 }
 
-export function ItemModelMenuButton({
-	itemId,
-	enabled,
-	onOpen,
-}: {
-	itemId: string;
-	enabled: boolean;
-	onOpen: () => void;
-}) {
+export function ItemModelSummary({ itemId }: { itemId: string }) {
 	const { t } = useTranslation();
-	const providers = useProviders({ enabled });
-	const model = useTaskSessionModel(enabled ? itemId : null);
+	const providers = useProviders();
+	const model = useTaskSessionModel(itemId);
 	const summary = taskModelSummary(model.data, modelChoices(providers.data), t);
-	return (
-		<Button variant="secondary" size="sm" onClick={onOpen}>
-			{t("models.taskModel")}
-			{summary ? (
-				<span className="ml-[var(--spacing-2)] max-w-[20ch] truncate text-caption text-[var(--color-text-secondary)]">
-					{summary}
-				</span>
-			) : null}
-		</Button>
-	);
+	return summary ? (
+		<span className="max-w-[20ch] truncate text-caption text-[var(--color-text-secondary)]">{summary}</span>
+	) : null;
 }
 
 function taskModelSummary(

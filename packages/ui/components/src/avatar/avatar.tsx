@@ -15,6 +15,8 @@ export interface AvatarProps {
 	kind?: "person" | "bot" | undefined;
 	/** Which default face a Bot without a picture shows; the main Bot is 1. */
 	face?: BotFaceId | undefined;
+	/** Only the active conversation should bring its default face to life. */
+	presence?: "idle" | "working" | undefined;
 	color?: string | null | undefined;
 	/** Adds a ring, used when the avatar is the trigger for a menu. */
 	interactive?: boolean | undefined;
@@ -46,6 +48,7 @@ function AvatarSurface({
 	size = 32,
 	kind = "person",
 	face = 1,
+	presence,
 	color,
 	interactive = false,
 	className,
@@ -74,6 +77,7 @@ function AvatarSurface({
 			style={loaded ? undefined : { backgroundColor: tint.background, color: tint.foreground }}
 			aria-hidden="true"
 			data-avatar-fallback={loaded ? undefined : "true"}
+			data-bot-presence={kind === "bot" && face === 1 && !src ? presence : undefined}
 		>
 			{!loaded && (kind === "bot" ? <BotFace id={face} /> : initial)}
 			{src ? (

@@ -1,5 +1,6 @@
 import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
+import { IconButton } from "../icon-button/icon-button.tsx";
 import { TextInput, type TextInputProps } from "./field.tsx";
 
 export interface PasswordFieldProps extends Omit<TextInputProps, "type" | "trailing"> {
@@ -9,22 +10,23 @@ export interface PasswordFieldProps extends Omit<TextInputProps, "type" | "trail
 
 export function PasswordField({ showLabel, hideLabel, disabled, ...props }: PasswordFieldProps) {
 	const [visible, setVisible] = useState(false);
+	const Icon = visible ? EyeOff : Eye;
 	return (
 		<TextInput
 			{...props}
 			disabled={disabled}
 			type={visible ? "text" : "password"}
 			trailing={
-				<button
-					type="button"
+				<IconButton
+					size="sm"
 					aria-label={visible ? hideLabel : showLabel}
 					disabled={disabled}
 					onMouseDown={(event) => event.preventDefault()}
 					onClick={() => setVisible(!visible)}
-					className="relative inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--radius-control-sm)] text-[var(--color-text-secondary)] transition-[background-color,color,scale] duration-[var(--duration-fast)] ease-[var(--ease-standard)] after:absolute after:-inset-1.5 hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text-primary)] motion-safe:active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] disabled:cursor-not-allowed"
+					className="shrink-0 text-[var(--color-text-secondary)]! enabled:hover:text-[var(--color-text-primary)]!"
 				>
-					{visible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
-				</button>
+					<Icon className="size-[var(--icon-sm)]" aria-hidden />
+				</IconButton>
 			}
 		/>
 	);

@@ -45,11 +45,13 @@ for (const phone of [false, true]) {
 		if (phone) {
 			await page.getByRole("button", { name: "菜单", exact: true }).click();
 		}
+		if (!phone) await page.locator("[data-bot-switcher]").click();
 		const list = phone
-			? page.getByRole("dialog", { name: "菜单" }).getByRole("heading", { name: "我的 Bot" }).locator("..")
-			: page.getByRole("navigation", { name: "切换 Bot" });
-		const first = list.getByRole("button", { name: /界面验收 BOT/ });
-		const second = list.getByRole("button", { name: /第二个 BOT/ });
+			? page.getByRole("dialog", { name: "菜单", exact: true })
+			: page.getByRole("menu", { name: "切换 Bot" });
+		if (phone) await expect(list.getByRole("heading", { name: "我的 Bot", exact: true })).toBeVisible();
+		const first = list.getByRole(phone ? "button" : "menuitemradio", { name: /界面验收 BOT/ });
+		const second = list.getByRole(phone ? "button" : "menuitemradio", { name: /第二个 BOT/ });
 		await expect(first).toBeVisible();
 		await expect(second).toBeVisible();
 		const bounds = await Promise.all(

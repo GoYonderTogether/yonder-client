@@ -32,33 +32,28 @@ export function ChatBotSettings({
 	conversationId,
 	onDeleted,
 	onOpenPage,
-	preferences,
+	onTellBot,
 }: {
 	bot: Member;
 	conversationId?: string | undefined;
 	onDeleted: (chatId: string | undefined) => void;
 	onOpenPage: (page: ChatBotPage) => void;
-	preferences?: ReactNode;
+	onTellBot?: (() => void) | undefined;
 }) {
-	const { t } = useTranslation();
 	const navigate = useNavigate();
 	return (
 		<ChatSettingsBody>
 			<BotSettingsOverview
 				bot={bot}
 				onEdit={() => onOpenPage("profile")}
+				onTellBot={conversationId ? onTellBot : undefined}
+				onSoul={() => onOpenPage("soul")}
+				onMemory={() => void navigate("/memory/about")}
 				onPersona={() => onOpenPage("persona")}
 				onModel={() => onOpenPage("model")}
 				onChannels={() => onOpenPage("channels")}
 				onDeleted={onDeleted}
 			>
-				<ListGroup>
-					<ListRow title={t("botStatus.soul")} chevron onClick={() => onOpenPage("soul")} />
-					{bot.isDefault ? (
-						<ListRow title={t("botStatus.whatBotKnows")} chevron onClick={() => void navigate("/memory/about")} />
-					) : null}
-				</ListGroup>
-				{preferences}
 				{conversationId ? <BotConversationActions key={conversationId} conversationId={conversationId} /> : null}
 			</BotSettingsOverview>
 		</ChatSettingsBody>

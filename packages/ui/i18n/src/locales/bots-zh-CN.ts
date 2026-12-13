@@ -14,6 +14,8 @@ export const botMessagesZhCN: Messages["bots"] = {
 	roleTooLong: "最多输入 24 个字。",
 	roleControls: "请输入单行文字。",
 	settings: "Bot 设置",
+	moreSettings: "更多设置",
+	tellMe: "想改名字、头像或语气？跟我说",
 	basicProfile: "基本资料",
 	basicProfileSummary: "头像、名字、昵称和职责备注",
 	externalPersonaSummary: "设置这个 Bot 与外部联系人的交流方式",

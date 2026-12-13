@@ -229,6 +229,7 @@ function overview(member: Member, onDeleted = vi.fn()) {
 		<BotSettingsOverview
 			bot={member}
 			onEdit={vi.fn()}
+			onMemory={vi.fn()}
 			onPersona={vi.fn()}
 			onModel={vi.fn()}
 			onChannels={vi.fn()}
@@ -239,6 +240,10 @@ function overview(member: Member, onDeleted = vi.fn()) {
 
 test("the default Bot has no delete button at all", () => {
 	render(overview(bot({ isDefault: true })));
+	expect(screen.getByRole("button", { name: "What it knows about you" })).toBeVisible();
+	expect(screen.queryByRole("button", { name: "Channels" })).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "More settings", expanded: false }));
+	expect(screen.getByRole("button", { name: "Channels" })).toBeVisible();
 	expect(screen.queryByRole("button", { name: "Delete Bot" })).toBeNull();
 });
 
@@ -252,6 +257,7 @@ test("deleting asks first and names the number of plans in the Bot's own chat", 
 	api.deleteBot.mockImplementation((_id: string, options?: { onSuccess?: () => void }) => options?.onSuccess?.());
 	const onDeleted = vi.fn();
 	render(overview(bot(), onDeleted));
+	fireEvent.click(screen.getByRole("button", { name: "More settings" }));
 	fireEvent.click(screen.getByRole("button", { name: "Delete Bot" }));
 	// The confirmation is the shared dialog, not an inline card, and it names both consequences.
 	const dialog = screen.getByRole("dialog", { name: /^Delete Bot “/ });
@@ -268,6 +274,7 @@ test("a refused deletion shows the server's reason and keeps the Bot", () => {
 		options?.onError?.(new ApiError({ code: "default_bot_protected", status: 409, message: "protected" })),
 	);
 	render(overview(bot()));
+	fireEvent.click(screen.getByRole("button", { name: "More settings" }));
 	fireEvent.click(screen.getByRole("button", { name: "Delete Bot" }));
 	fireEvent.click(screen.getByRole("button", { name: "Delete" }));
 	expect(screen.getByRole("alert")).toHaveTextContent("The default Bot cannot be deleted.");

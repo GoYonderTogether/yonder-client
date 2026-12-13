@@ -14,16 +14,8 @@ import { SidebarToggleButton } from "./sidebar-toggle-button.tsx";
 import { TOP_BAR_ICON } from "./top-bar.tsx";
 import { useChromeSize } from "./use-chrome-size.ts";
 import { useDesktopListLayout } from "./use-desktop-list-layout.ts";
-import {
-	DETAIL_MIN,
-	DETAIL_WIDTH,
-	fitPanes,
-	READING_CHAT_PANE_MIN,
-	usePaneLayout,
-	WORKSPACE_MIN,
-} from "./use-pane-layout.ts";
-import { useSideResizeVisibility } from "./use-side-resize-visibility.ts";
-import { RestoreWorkspaceList, useWorkspaceListFocus } from "./workspace-list-pane.tsx";
+import { DETAIL_WIDTH, fitPanes, usePaneLayout } from "./use-pane-layout.ts";
+import { useWorkspaceListFocus } from "./workspace-list-pane.tsx";
 
 const FLOATING_STATUS_HEADER_MIN = 560;
 
@@ -60,7 +52,7 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 
 	const meTrigger = useRef<HTMLButtonElement>(null);
 	const pane = usePaneLayout(desktop);
-	const { windowMode, mode, singleChat, canFold, manualFolded, foldList, unfoldList } = useDesktopListLayout(
+	const { mode, canFold, manualFolded, foldList, unfoldList } = useDesktopListLayout(
 		container,
 		desktop,
 		tab.current,
@@ -77,42 +69,33 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 	const nativeComposer = useChromeSize("--native-dock-height", !phone && Boolean(composer), setDockHeight);
 	const covering = !wide && detailOpen;
 	const sideRoot = side?.tabs.find((item) => item.key === side.active)?.pages[0];
-	const readingSideFits = !readingChat || pane.available >= READING_CHAT_PANE_MIN + DETAIL_WIDTH;
-	const sideOpen = useSideResizeVisibility(desktop, wide && readingSideFits, meOpen, side, sideRoot);
-	const inlineSide =
-		desktop &&
-		!singleChat &&
-		!sideRoot?.cover &&
-		readingSideFits &&
-		pane.available >= DETAIL_MIN + WORKSPACE_MIN &&
-		(!meOpen || wide);
-	const sideCover = sideOpen && !inlineSide;
-	const fillWorkspace = wide && inlineSide && sideOpen && !meOpen && Boolean(list && sideRoot?.fillWorkspace);
-	const splitSide = inlineSide && !fillWorkspace;
-	const floating = !inlineSide && !meOpen && (side?.externalToggle || (readingChat && !sideRoot?.preserveOnResize));
+	const sideOpen = Boolean(side?.expanded);
 	const [preferredSideWidth, setSideWidth] = useState<number>();
 	const [sideDragging, setSideDragging] = useState(false);
 
-	const { rightLimit, sideWidth, foldedList, listCollapsed, listLimit, listWidth } = fitPanes({
+	const { rightLimit, sideWidth, splitSide, fillWorkspace, listCollapsed, listLimit, listWidth } = fitPanes({
 		desktop,
 		wide,
 		hasList: Boolean(list) && !manualFolded,
-		allowListFold: workspaceContentAvailable,
 		sideOpen,
-		splitSide,
-		inlineSide,
-		fillWorkspace,
-		preferredSideWidth: preferredSideWidth ?? sideRoot?.preferredWidth ?? DETAIL_WIDTH,
-		workspaceMin: readingChat ? READING_CHAT_PANE_MIN : WORKSPACE_MIN,
+		cover: Boolean(sideRoot?.cover) || (meOpen && !wide),
+		fill: Boolean(list && sideRoot?.fillWorkspace && !meOpen),
+		preferredSideWidth:
+			preferredSideWidth ?? sideRoot?.preferredWidth ?? (tab.current === "ai" ? undefined : DETAIL_WIDTH),
+		...(readingChat ? { workspaceMin: 800 } : {}),
 		pane,
 	});
+	const inlineSide = splitSide || fillWorkspace;
+	const sideCover = sideOpen && !inlineSide;
+	const floating = desktop && !inlineSide && !meOpen && !sideRoot?.cover && !sideRoot?.preserveOnResize;
 
-	const statusStartInset = wide && list && !manualFolded && !foldedList && !listCollapsed ? listWidth : 0;
+	const statusStartInset = wide && list && !manualFolded && !listCollapsed ? listWidth : 0;
 	const statusWidth = pane.available - statusStartInset - (splitSide && sideOpen ? sideWidth : 0);
 	const statusInHeader = wide && !fillWorkspace && statusWidth >= FLOATING_STATUS_HEADER_MIN;
 	const floatingLayer = useChromeSize("--floating-status-height", !statusInHeader, undefined, true);
 	const desktopSettingsOpen = desktop && meOpen && Boolean(me);
-	const keepChatRail = sideCover && titlebarInset && tab.current === "ai";
+	const chatOverlay = floating && tab.current === "ai" && !list;
+	const keepChatRail = sideCover && tab.current === "ai" && (titlebarInset || chatOverlay);
 	const railBlocked = desktopSettingsOpen || (sideCover && !keepChatRail);
 	const overDock = !meOpen && !sideCover && (phone || (!!composer && (wide ? !listCollapsed : detailOpen || !list)));
 	const keyboard = useVisualViewport(container, phone);
@@ -127,7 +110,7 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 		: "calc(var(--dock-bottom-inset, var(--safe-area-bottom, env(safe-area-inset-bottom))) + var(--spacing-2))";
 
 	useKeyboardDismiss(container, keyboard);
-	useEffect(() => onModeChange?.(windowMode), [onModeChange, windowMode]);
+	useEffect(() => onModeChange?.(mode), [onModeChange, mode]);
 	useEffect(() => onSideCoverChange?.(sideCover), [onSideCoverChange, sideCover]);
 	useSystemBack();
 	useEffect(() => {
@@ -136,38 +119,35 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 		meTrigger.current = null;
 	}, [desktopSettingsOpen]);
 
-	const focusAfterLayout = useWorkspaceListFocus(container, manualFolded, foldedList);
+	const focusAfterLayout = useWorkspaceListFocus(container, manualFolded);
 	const restoreList = () => {
 		focusAfterLayout("splitter");
-		if (manualFolded) unfoldList();
-		else side?.onCollapse();
+		unfoldList();
 	};
 	const foldWorkspaceList = () => {
 		if (!canFold) return;
 		focusAfterLayout("restore");
-		if (sideOpen) side?.onCollapse();
 		foldList();
 	};
-	const backFromContent = singleChat ? restoreList : onBack;
 	const backButton = (
-		<IconButton aria-label={backLabel} size="sm" onClick={backFromContent}>
+		<IconButton aria-label={backLabel} size="sm" onClick={onBack}>
 			<ChevronLeft {...TOP_BAR_ICON} aria-hidden="true" />
 		</IconButton>
 	);
 	const toggleMe = meOpen && me ? me.onClose : onOpenMe;
 	const revealSide =
-		desktop && side && !side.externalToggle && !sideOpen && side.active ? (
-			<SideRevealButton side={side} container={container} />
-		) : null;
+		desktop && side && !sideOpen && side.active ? <SideRevealButton side={side} container={container} /> : null;
+	const resumeInChat = !meOpen && tab.current === "ai" && composer ? revealSide : null;
 	const revealOnList = Boolean(list && (listCollapsed || (!wide && !detailOpen) || !content));
-	const showListButton =
-		list && (manualFolded || foldedList) ? (
-			<RestoreWorkspaceList
-				label={singleChat ? backLabel : labels.showList}
-				back={singleChat}
-				onRestore={restoreList}
-			/>
-		) : null;
+	const showListButton = manualFolded ? (
+		<SidebarToggleButton
+			data-restore-workspace-list
+			side="left"
+			label={labels.showList}
+			expanded={false}
+			onClick={restoreList}
+		/>
+	) : null;
 	const sidebarButton = sidebar ? (
 		<PhoneSidebarButton label={sidebar.label} expanded={sidebarOpen} onOpen={() => setSidebarOpen(true)} />
 	) : (
@@ -183,7 +163,7 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 			) : (
 				backButton
 			)
-		) : canFold && !manualFolded && !foldedList ? (
+		) : canFold && !manualFolded ? (
 			<SidebarToggleButton side="left" label={labels.hideList} expanded onClick={foldWorkspaceList} />
 		) : null,
 		detailAction: !meOpen && revealOnList ? revealSide : null,
@@ -191,6 +171,7 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 		scroll: { key: tab.current, positions: scrollPositions },
 	};
 	const contentChrome = {
+		contentCovered: chatOverlay && sideOpen,
 		readingChat,
 		mode,
 		desktop,
@@ -200,10 +181,10 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 				? showListButton
 				: mainBotOpen
 					? sidebarButton
-					: !wide || showContentBack
+					: (!wide && (!desktop || list)) || showContentBack
 						? backButton
-						: showListButton),
-		detailAction: !meOpen && !revealOnList ? revealSide : null,
+						: null),
+		detailAction: !meOpen && !revealOnList && !resumeInChat ? revealSide : null,
 		meOpen: false,
 	};
 
@@ -217,9 +198,7 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 	return {
 		meTrigger,
 		pane,
-		windowMode,
 		mode,
-		singleChat,
 		canFold,
 		manualFolded,
 		scrollPositions,
@@ -243,7 +222,6 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 		sideDragging,
 		setSideWidth,
 		setSideDragging,
-		foldedList,
 		listCollapsed,
 		listLimit,
 		listWidth,
@@ -252,12 +230,13 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 		floatingLayer,
 		desktopSettingsOpen,
 		keepChatRail,
+		chatOverlay,
+		resumeInChat,
 		railBlocked,
 		keyboard,
 		rootDock,
 		floatingBottom,
 		foldWorkspaceList,
-		backFromContent,
 		backButton,
 		toggleMe,
 		revealSide,

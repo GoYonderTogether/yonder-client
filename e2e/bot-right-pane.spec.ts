@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { bot, isolateChat, message } from "./chat-fixture.ts";
+import { bot, isolateChat, message, openBotProfile } from "./chat-fixture.ts";
 
 const dock = (page: Page) => page.locator("[data-detail-pane]:visible");
-const toggle = (page: Page) => page.locator('[data-bot-chat-toolbar] [data-sidebar-toggle="right"]');
+const collapse = (page: Page) => dock(page).getByRole("button", { name: "收起详情", exact: true });
+const reveal = (page: Page) => page.locator("[data-detail-reveal]");
 const back = (page: Page) => dock(page).getByRole("button", { name: "返回", exact: true });
 const buttons = (page: Page, label: RegExp) => dock(page).getByRole("button", { name: label });
 const closeReader = (panel: Locator, image = false) =>
@@ -36,27 +37,26 @@ async function start(page: Page, items = [message("review-01", "帮我整理本�
 	);
 	await page.goto("/ai");
 }
-async function inSettings(page: Page, root = false) {
-	await expect(dock(page).locator(":scope > [data-shell-topbar]")).toHaveCount(0);
-	await expect(dock(page).getByRole("tablist")).toHaveCount(0);
-	await expect(dock(page).getByRole("button", { name: /^(关闭|全部关闭)/ })).toHaveCount(0);
-	await expect(dock(page).getByRole("button", { name: "收起详情", exact: true })).toHaveCount(root ? 1 : 0);
+async function inSettings(page: Page) {
+	await expect(dock(page).locator(":scope > [data-shell-topbar]")).toHaveCount(1);
+	await expect(collapse(page)).toHaveCount(1);
+	await expect(reveal(page)).toHaveCount(0);
 }
 test("all Bot settings share the same single desktop header; collapse keeps profile drafts", async ({ page }, info) => {
 	await page.setViewportSize({ width: 1440, height: 875 });
 	await start(page);
-	await toggle(page).click();
-	await expect(dock(page).getByRole("heading", { name: "Bot 设置", exact: true })).toBeVisible();
-	await inSettings(page, true);
+	await openBotProfile(page);
+	await expect(dock(page).getByRole("button", { name: "基本资料", exact: true })).toBeVisible();
+	await inSettings(page);
 	const shot = async (file: string) => {
 		await page.mouse.move(60, 545);
 		await page.screenshot({ path: info.outputPath(file), animations: "disabled" });
 	};
 	await shot("01-bot-settings.png");
-	await dock(page).getByRole("button", { name: "收起详情", exact: true }).click();
-	await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
-	await expect(toggle(page)).toBeFocused();
-	await toggle(page).click();
+	await collapse(page).click();
+	await expect(reveal(page)).toHaveAttribute("aria-expanded", "false");
+	await expect(reveal(page)).toBeFocused();
+	await reveal(page).click();
 	const enter = async (label: RegExp, region: string, file: string) => {
 		await buttons(page, label).click();
 		await expect(dock(page).getByRole("region", { name: region, exact: true })).toBeVisible();
@@ -68,15 +68,16 @@ test("all Bot settings share the same single desktop header; collapse keeps prof
 	const name = dock(page).getByRole("textbox", { name: "名字", exact: true });
 	await expect(name).toHaveValue(bot.displayName);
 	await name.fill("草稿名称");
-	await toggle(page).click();
-	await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
-	await expect(toggle(page)).toBeFocused();
+	await collapse(page).click();
+	await expect(reveal(page)).toHaveAttribute("aria-expanded", "false");
+	await expect(reveal(page)).toBeFocused();
 	await expect(page.getByRole("dialog", { name: "放弃更改" })).toHaveCount(0);
-	await toggle(page).click();
+	await reveal(page).click();
 	await expect(name).toHaveValue("草稿名称");
 	await back(page).click();
 	await page.getByRole("dialog", { name: "放弃更改" }).getByRole("button", { name: "放弃更改" }).click();
 
+	await buttons(page, /^更多设置/).click();
 	await enter(/^对外人格/, "对外人格", "03-persona.png");
 	await back(page).click();
 	await enter(/^灵魂/, "灵魂", "04-soul.png");
@@ -98,26 +99,51 @@ test("all Bot settings share the same single desktop header; collapse keeps prof
 	await enter(/^QQ/, "QQ", "11-qq.png");
 });
 
-test("the single chat-header toggle stays clickable beside a narrow floating profile", async ({ page }, info) => {
+test("a narrow floating profile can be collapsed and resumed", async ({ page }, info) => {
 	await page.setViewportSize({ width: 680, height: 830 });
 	await start(page);
-	await toggle(page).click();
+	await openBotProfile(page);
 	await buttons(page, /^基本资料/).click();
 	await inSettings(page);
 	await expect(back(page)).toBeVisible();
-	await expect(toggle(page)).toBeInViewport();
-	await expect(toggle(page)).toBeEnabled();
+	await expect(collapse(page)).toBeInViewport();
+	await expect(collapse(page)).toBeEnabled();
 	await page.screenshot({ path: info.outputPath("12-narrow-basic-profile.png"), animations: "disabled" });
-	await toggle(page).click();
-	await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
+	await collapse(page).click();
+	await expect(reveal(page)).toHaveAttribute("aria-expanded", "false");
 	await expect(dock(page)).toHaveCount(0);
-	await toggle(page).click();
+	await reveal(page).click();
 	await expect(back(page)).toBeVisible();
 	await dock(page).getByRole("textbox", { name: "名字", exact: true }).press("Escape");
-	await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
-	await expect(toggle(page)).toBeFocused();
+	await expect(reveal(page)).toHaveAttribute("aria-expanded", "false");
+	await expect(reveal(page)).toBeFocused();
 });
 
+test("Bot activity and conversation actions are separate; returning to the chat keeps the draft", async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 820 });
+	await start(page);
+	const input = page.getByRole("textbox", { name: /界面验收/ });
+	await input.fill("保留我的话");
+	const identity = page.locator("[data-chat-agent-identity]");
+	const status = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+	const color = await identity
+		.locator("[data-avatar-fallback]")
+		.evaluate((node) => getComputedStyle(node).backgroundColor);
+	await identity.click();
+	await expect(status.locator("[data-avatar-fallback]")).toHaveCSS("background-color", color);
+	const actions = page.getByRole("button", { name: "对话操作" });
+	await actions.click();
+	await expect(status).toHaveCount(0);
+	await expect(dock(page)).toHaveCount(0);
+	await expect(page.getByRole("switch", { name: "消息免打扰" })).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(actions).toBeFocused();
+	await openBotProfile(page);
+	await expect(dock(page).locator("[data-avatar-fallback]").first()).toHaveCSS("background-color", color);
+	await buttons(page, /^想改名字/).click();
+	await expect(input).toBeFocused();
+	await expect(input).toHaveValue("保留我的话");
+});
 test("file and image readers can be closed independently of the chat", async ({ page }, info) => {
 	await page.setViewportSize({ width: 1440, height: 875 });
 	const files = {
@@ -140,6 +166,10 @@ test("file and image readers can be closed independently of the chat", async ({ 
 		const file = files[id as keyof typeof files];
 		return route.fulfill({ contentType: file.mime, body: file.bytes });
 	});
+	const editor = page.locator("[data-native-composer] textarea");
+	await editor.fill("保留这条草稿");
+	const trigger = page.locator("[data-bot-switcher]");
+	const startPosition = await trigger.boundingBox();
 	for (const { name } of attachments) {
 		await page.getByRole("button", { name: `打开 ${name}`, exact: true }).click();
 		const reader = dock(page).locator("[data-attachment-pane-reader]");
@@ -150,6 +180,52 @@ test("file and image readers can be closed independently of the chat", async ({ 
 		} else {
 			await expect(dock(page).getByRole("heading", { name: "项目进度" })).toBeVisible();
 		}
+		const panel = page.locator("[data-detail-dock]");
+		for (const width of [1440, 1024, 1023, 840, 820, 639]) {
+			await page.setViewportSize({ width, height: 875 });
+			if (width <= 840) {
+				await expect(panel).toHaveAttribute("data-detail-floating", "true");
+				await expect(page.locator("[data-conversation-scroll]")).toHaveAttribute("inert", "");
+				await expect(page.locator('[data-conversation-scroll][inert] [role="log"]')).toHaveCount(1);
+				expect(
+					await page
+						.locator("[data-conversation-scroll] button")
+						.first()
+						.evaluate((button) => {
+							button.focus();
+							return document.activeElement === button;
+						}),
+				).toBe(false);
+				const paneBox = await dock(page).boundingBox();
+				const headerBox = await page.locator("[data-chat-agent-identity]").boundingBox();
+				const composerBox = await editor.boundingBox();
+				if (!paneBox || !headerBox || !composerBox) throw new Error("Missing chat controls");
+				expect(paneBox.y).toBeGreaterThanOrEqual(headerBox.y + headerBox.height);
+				expect(paneBox.y + paneBox.height).toBeLessThanOrEqual(composerBox.y);
+			} else await expect(panel).not.toHaveAttribute("data-detail-floating");
+			await expect(page.locator('[data-sidebar-toggle="right"]:visible')).toHaveCount(1);
+			await expect(reader).toBeVisible();
+			await expect(editor).toHaveValue("保留这条草稿");
+		}
+		const resume = page.locator("[data-detail-reveal]");
+		await page.locator("[data-chat-agent-identity]").click();
+		await expect(page.getByRole("dialog", { name: "Bot 状态" })).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(reader).toBeVisible();
+		await editor.click();
+		await expect(editor).toBeFocused();
+		await page.keyboard.press("Escape");
+		await expect(page.getByRole("log")).toBeVisible();
+		await expect(editor).toHaveValue("保留这条草稿");
+		await expect(resume).toHaveText(name);
+		await expect(resume).toBeFocused();
+		await resume.click();
+		await expect(reader).toBeVisible();
+		await page.locator("[data-detail-backdrop]").click({ position: { x: 5, y: 80 } });
+		await expect(resume).toBeVisible();
+		await resume.click();
+		await page.setViewportSize({ width: 1440, height: 875 });
+		await expect.poll(() => trigger.boundingBox()).toEqual(startPosition);
 		const close = closeReader(dock(page), name.endsWith(".png"));
 		await expect(close).toBeVisible();
 		await page.mouse.move(60, 545);
@@ -158,7 +234,7 @@ test("file and image readers can be closed independently of the chat", async ({ 
 			animations: "disabled",
 		});
 		await close.click();
-		await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
+		await expect(page.locator("[data-detail-reveal]")).toHaveCount(0);
 		await expect(reader).toHaveCount(0);
 	}
 });
@@ -212,13 +288,15 @@ test("a desktop web preview keeps its address and hides its native surface on co
 		page.evaluate(() => (window as unknown as { previewVisibility: unknown[] }).previewVisibility.at(-1));
 	await expect.poll(bounds).toMatchObject({ width: expect.any(Number), height: expect.any(Number) });
 	await page.screenshot({ path: info.outputPath("15-web-preview-simulated.png"), animations: "disabled" });
-	await toggle(page).click();
+	await dock(page).getByRole("button", { name: "收起详情", exact: true }).click();
 	await expect.poll(bounds).toBeNull();
-	await toggle(page).click();
+	const resume = page.locator("[data-detail-reveal]");
+	await expect(resume).toContainText("example.org");
+	await resume.click();
 	await expect(address).toHaveValue("https://example.org/weekly");
 	await expect.poll(bounds).toMatchObject({ width: expect.any(Number) });
-	await dock(page).getByRole("button", { name: "关闭 example.org", exact: true }).click();
-	await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
+	await closeReader(dock(page)).click();
+	await expect(page.locator("[data-detail-reveal]")).toHaveCount(0);
 	await expect(dock(page).getByRole("tab", { name: "example.org" })).toHaveCount(0);
 });
 
@@ -248,7 +326,7 @@ test.describe("live recording", () => {
 		await expect(closeReader(dock(page))).toBeVisible();
 		await page.screenshot({ path: info.outputPath("16-live-recording.png"), animations: "disabled" });
 		await closeReader(dock(page)).click();
-		await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
+		await expect(page.locator("[data-detail-reveal]")).toHaveCount(0);
 		await expect(page.getByRole("button", { name: "展开录音", exact: true })).toBeVisible();
 	});
 });

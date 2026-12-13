@@ -79,18 +79,26 @@ function stack(titles: string[], onBack = vi.fn(), onClose = vi.fn()): SideStack
 	};
 }
 
-test("wide desktop shows a tabbed region beside a live chat with three distinct close actions", () => {
+test("a single reader has one close action and keeps the chat interactive", () => {
 	const side = stack(["Bot"]);
 	render(shell(1280, side));
 	expect(screen.queryByRole("dialog")).toBeNull();
 	expect(screen.getByRole("tab", { name: "Bot" })).toHaveAttribute("aria-selected", "true");
 	expect(document.querySelector('[data-page-layer="detail"]')).not.toHaveAttribute("inert");
-	fireEvent.click(screen.getByRole("button", { name: "Close Bot" }));
+	expect(screen.queryByRole("button", { name: "Close Bot" })).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "Close all details" }));
 	fireEvent.click(screen.getByRole("button", { name: "Collapse details" }));
-	expect(side.onClose).toHaveBeenCalledWith("Bot");
+	expect(side.onClose).not.toHaveBeenCalled();
 	expect(side.onCloseAll).toHaveBeenCalledTimes(1);
 	expect(side.onCollapse).toHaveBeenCalledTimes(1);
+});
+
+test("multiple details can close individually without losing the rest", () => {
+	const side = stack(["Notebook"]);
+	render(shell(1280, { ...side, tabs: [...side.tabs, ...stack(["Photo"]).tabs] }));
+	fireEvent.click(screen.getByRole("button", { name: "Close Notebook" }));
+	expect(side.onClose).toHaveBeenCalledWith("Notebook");
+	expect(side.onCloseAll).not.toHaveBeenCalled();
 });
 
 test("a close-only desktop page replaces the tab strip without taking its close action away", () => {

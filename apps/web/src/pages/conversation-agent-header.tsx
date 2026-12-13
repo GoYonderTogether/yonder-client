@@ -1,16 +1,15 @@
 import { conversationBotOwner } from "@yonder/chat-model";
-import type { Conversation, ConversationMember, Member } from "@yonder/protocol";
-import { Avatar, cn, IconButton } from "@yonder/ui-components";
-import { SidebarToggleButton } from "@yonder/ui-shell";
+import type { Conversation, ConversationMember, Member, Message } from "@yonder/protocol";
+import { Avatar, Button, cn, IconButton, MENU_ITEM, SearchInput } from "@yonder/ui-components";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { Ellipsis, SlidersHorizontal } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { WebChatPopover } from "../app/web-chat-popover.tsx";
+import { ConversationNotificationSettings } from "../app/conversation-notification-settings.tsx";
+import { type WebChatAnchor, WebChatPopover } from "../app/web-chat-popover.tsx";
 import { BotName } from "../features/members/index.ts";
 import { MessageMenu, pauseReplyMenuItem } from "./message-menu.tsx";
 import { type MenuPoint, useLongPress } from "./use-long-press.ts";
-import "./conversation-agent-header.css";
 
 export function ConversationAgentHeader({
 	agent,
@@ -20,6 +19,7 @@ export function ConversationAgentHeader({
 	statusText,
 	working,
 	reply,
+	status,
 	onOpen,
 	inline = false,
 }: {
@@ -31,6 +31,7 @@ export function ConversationAgentHeader({
 	/** The Bot has an accepted reply still running: the name line says so until the reply lands. */
 	working: boolean;
 	reply: { id: string; stop: () => void } | undefined;
+	status?: ConversationBotSettings | undefined;
 	onOpen?: (() => void) | undefined;
 	inline?: boolean;
 }) {
@@ -42,60 +43,72 @@ export function ConversationAgentHeader({
 	const { handlers } = useLongPress(
 		reply ? (point) => setMenu({ point, replyId: reply.id }) : onOpen ? () => undefined : undefined,
 	);
+	const label = t("botStatus.title");
 	const Identity = onOpen ? "button" : "div";
+	const trigger = (anchor?: WebChatAnchor) => (
+		<Identity
+			data-chat-agent-identity
+			{...(onOpen ? { type: "button" as const, onClick: onOpen, "aria-label": label } : {})}
+			{...handlers}
+			aria-haspopup={reply ? "menu" : undefined}
+			{...anchor}
+			tabIndex={!onOpen && reply ? 0 : undefined}
+			className={cn(
+				"flex items-center gap-[var(--spacing-1)] rounded-[var(--radius-full)] select-none [-webkit-touch-callout:none] [touch-action:manipulation] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]",
+				inline ? "min-w-0 max-w-full" : "w-fit max-w-[75%] flex-col",
+				onOpen && "cursor-pointer",
+			)}
+		>
+			<span
+				data-chat-agent-avatar
+				className={cn("glass-control flex p-[calc(var(--spacing-1)/2)]", inline ? "size-7" : "size-12")}
+			>
+				<Avatar
+					name={title}
+					src={agent.avatarUrl}
+					color={agent.avatarColor}
+					kind="bot"
+					presence={inline || conversation.isPrimary === false ? undefined : workingLabel ? "working" : "idle"}
+					size={inline ? 28 : 48}
+					className="size-full! rounded-[var(--radius-full)]!"
+				/>
+			</span>
+			<span
+				data-chat-agent-name
+				className="glass-control w-fit min-w-0 max-w-full px-[var(--spacing-2)] py-[calc(var(--spacing-1)/2)] text-center text-body font-medium text-[var(--color-text-primary)]"
+				title={workingLabel ?? title}
+			>
+				{workingLabel ? (
+					<span role="status" className="block truncate">
+						{workingLabel}
+					</span>
+				) : (
+					<BotName
+						name={title}
+						ownedBot={ownedAgent}
+						owner={conversationBotOwner(agent, conversation)}
+						compact="header"
+					/>
+				)}
+			</span>
+		</Identity>
+	);
 	return (
 		<section
 			data-chat-agent-title
 			aria-label={title}
 			className={cn(
 				"flex flex-col items-center gap-[var(--spacing-1)]",
-				inline ? "min-w-0 max-w-[min(20vi,16em)]" : "px-[var(--spacing-4)]",
+				inline ? "min-w-0 max-w-[min(20vi,16em)]" : "relative px-[var(--spacing-4)]",
 			)}
 		>
-			<Identity
-				data-chat-agent-identity
-				{...(onOpen ? { type: "button" as const, onClick: onOpen, "aria-label": title } : {})}
-				{...handlers}
-				aria-haspopup={reply ? "menu" : undefined}
-				tabIndex={!onOpen && reply ? 0 : undefined}
-				className={cn(
-					"flex items-center gap-[var(--spacing-1)] rounded-[var(--radius-full)] select-none [-webkit-touch-callout:none] [touch-action:manipulation] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]",
-					inline ? "min-w-0 max-w-full" : "w-fit max-w-[75%] flex-col",
-					onOpen && "cursor-pointer",
-				)}
-			>
-				<span
-					data-chat-agent-avatar
-					className={cn("glass-control flex p-[calc(var(--spacing-1)/2)]", inline ? "size-7" : "size-12")}
-				>
-					<Avatar
-						name={title}
-						src={agent.avatarUrl}
-						color={agent.avatarColor}
-						kind="bot"
-						size={inline ? 28 : 48}
-						className="size-full! rounded-[var(--radius-full)]!"
-					/>
-				</span>
-				<span
-					data-chat-agent-name
-					className="glass-control w-fit min-w-0 max-w-full px-[var(--spacing-2)] py-[calc(var(--spacing-1)/2)] text-center text-body font-medium text-[var(--color-text-primary)]"
-					title={workingLabel ?? title}
-				>
-					{workingLabel ? (
-						<span role="status" className="block truncate">
-							{workingLabel}
-						</span>
-					) : (
-						<BotName
-							name={title}
-							ownedBot={ownedAgent}
-							owner={conversationBotOwner(agent, conversation)}
-							compact="header"
-						/>
-					)}
-				</span>
-			</Identity>
+			{status ? (
+				<WebChatPopover label={label} trigger={trigger}>
+					{status}
+				</WebChatPopover>
+			) : (
+				trigger()
+			)}
 			{menu && reply?.id === menu.replyId ? (
 				<MessageMenu
 					target={{ ...menu.point, items: [pauseReplyMenuItem(t("botStatus.pauseReply"), reply.stop)] }}
@@ -114,99 +127,96 @@ export function ConversationAgentStatus({ text }: { text: string }) {
 	);
 }
 
-export type ConversationBotSettings = {
-	active: boolean;
-	expanded: boolean;
-	collapsedTabCount: number | undefined;
-	toolbar?:
-		| {
-				status: ReactNode;
-				openStatus: () => void;
-				closeStatus: () => void;
-				openMore: () => void;
-				sideOpen: boolean;
-				toggleSide: () => void;
-		  }
-		| undefined;
-	toggle: () => void;
+export type ConversationBotSettings = (close: () => void) => ReactNode;
+
+type HistoryProps = {
+	conversation: Conversation;
+	messages: readonly Message[];
+	onJump: (id: string) => void;
+	loadEarlier: (() => void) | undefined;
+	loading: boolean;
+	failed: boolean;
 };
 
 export function ConversationSettingsButton({
 	onOpen,
-	botStatus,
-	botSettings,
-}: {
+	bot,
+	...history
+}: HistoryProps & {
 	onOpen: () => void;
-	botStatus: boolean;
-	botSettings: ConversationBotSettings | undefined;
+	bot: boolean;
 }) {
 	const { t } = useTranslation();
-	const label = t(botStatus ? "botStatus.title" : "chat.settings");
-	const toolbar = botSettings?.toolbar;
-	if (toolbar) {
-		const sideLabel = t(toolbar.sideOpen ? "nav.collapseDetails" : "nav.expandDetails");
-		return (
-			<div data-bot-chat-toolbar className="glass-control relative flex items-center gap-[var(--spacing-1)]">
-				<WebChatPopover
-					label={label}
-					role="dialog"
-					align="end"
-					roomy
-					open={Boolean(toolbar.status)}
-					onOpenChange={(open) => (open ? toolbar.openStatus() : toolbar.closeStatus())}
-					trigger={(anchor) => (
-						<IconButton
-							{...anchor}
-							size="sm"
-							aria-label={label}
-							title={label}
-							className="rounded-full aria-expanded:bg-[var(--color-bg-selected)]"
-						>
-							<SlidersHorizontal size={ICON_SIZE.md} aria-hidden="true" />
-						</IconButton>
-					)}
-				>
-					{() => toolbar.status}
-				</WebChatPopover>
-				<IconButton
-					size="sm"
-					className="rounded-full"
-					aria-label={t("app.more")}
-					title={t("app.more")}
-					onClick={toolbar.openMore}
-				>
-					<Ellipsis size={ICON_SIZE.md} aria-hidden="true" />
-				</IconButton>
-				<SidebarToggleButton
-					data-detail-reveal
-					side="right"
-					label={sideLabel}
-					expanded={toolbar.sideOpen}
-					onClick={toolbar.toggleSide}
-				/>
-			</div>
-		);
-	}
-	const collapsedTabCount = botSettings?.collapsedTabCount;
-	return (
-		<IconButton
-			size="sm"
-			aria-label={label}
-			aria-expanded={botSettings?.expanded}
-			aria-haspopup={botSettings ? undefined : "dialog"}
-			data-detail-reveal={botSettings?.active && !botSettings.expanded ? "" : undefined}
-			className={collapsedTabCount ? "w-auto!" : undefined}
-			title={label}
-			onClick={onOpen}
-		>
-			<Ellipsis
-				size={ICON_SIZE.md}
-				aria-hidden="true"
-				className={collapsedTabCount ? "ms-[var(--spacing-2)]" : undefined}
-			/>
-			{collapsedTabCount ? (
-				<span className="me-[var(--spacing-2)] font-medium text-micro tabular-nums">{collapsedTabCount}</span>
-			) : null}
+	const label = t(bot ? "messages.actions" : "chat.settings");
+	const trigger = (anchor?: WebChatAnchor) => (
+		<IconButton size="sm" aria-label={label} aria-haspopup="dialog" title={label} onClick={onOpen} {...anchor}>
+			<Ellipsis size={ICON_SIZE.md} aria-hidden="true" />
 		</IconButton>
+	);
+	if (!bot) return trigger();
+	return (
+		<WebChatPopover label={label} trailing trigger={trigger}>
+			{(close) => (
+				<ConversationActions
+					{...history}
+					onJump={(id) => {
+						close();
+						history.onJump(id);
+					}}
+				/>
+			)}
+		</WebChatPopover>
+	);
+}
+
+function ConversationActions({ conversation, messages, loadEarlier, loading, failed, onJump }: HistoryProps) {
+	const { t, i18n } = useTranslation();
+	const [query, setQuery] = useState("");
+	const search = query.trim().toLowerCase();
+	const results = search
+		? messages
+				.flatMap(({ id, body, attachments, createdAt, meeting, taskSession, recalled }) => {
+					if (recalled) return [];
+					const text = [body, meeting?.title, taskSession?.title, ...attachments.map((file) => file.name)]
+						.filter(Boolean)
+						.join(" ");
+					const at = text.toLowerCase().indexOf(search);
+					if (at < 0) return [];
+					const start = Math.max(0, at - 18);
+					return [{ id, createdAt, excerpt: (start ? "…" : "") + text.slice(start, at + search.length + 60) }];
+				})
+				.reverse()
+		: [];
+	return (
+		<div className="flex flex-col gap-[var(--spacing-2)]">
+			<SearchInput
+				placeholder={t("messages.searchHistory")}
+				value={query}
+				onChange={(event) => setQuery(event.target.value)}
+			/>
+			{!search && !conversation.closedReason ? (
+				<ConversationNotificationSettings id={conversation.id} muted={Boolean(conversation.muted)} compact />
+			) : null}
+			{search ? (
+				<>
+					<p role="status" className="px-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]">
+						{t("messages.loadedMatches", { count: results.length })}
+					</p>
+					{loadEarlier ? (
+						<Button variant="link" size="sm" disabled={loading} onClick={loadEarlier}>
+							{t(loading ? "chat.loadingEarlier" : failed ? "chat.retryEarlier" : "messages.searchEarlier")}
+						</Button>
+					) : null}
+					{results.map(({ id, createdAt, excerpt }) => (
+						<button type="button" key={id} onClick={() => onJump(id)} className={cn(MENU_ITEM, "flex-col items-start")}>
+							<time className="text-caption text-[var(--color-text-secondary)]" dateTime={createdAt}>
+								{new Date(createdAt).toLocaleString(i18n.language, { dateStyle: "short", timeStyle: "short" })}
+							</time>
+							<span className="line-clamp-2 wrap-anywhere">{excerpt}</span>
+						</button>
+					))}
+				</>
+			) : null}
+		</div>
 	);
 }

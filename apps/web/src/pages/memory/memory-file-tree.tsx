@@ -1,7 +1,7 @@
 import type { MemoryFileSummary } from "@yonder/protocol";
 import { ListRow } from "@yonder/ui-components";
 import { useMemoryFolders } from "@yonder/ui-data";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
@@ -18,7 +18,7 @@ function indent(depth: number) {
 
 function Slot({ children }: { children?: ReactNode }) {
 	return (
-		<span className="flex size-4 shrink-0 items-center justify-center text-[var(--color-text-tertiary)]">
+		<span className="flex size-[var(--icon-sm)] shrink-0 items-center justify-center text-[var(--color-text-tertiary)]">
 			{children}
 		</span>
 	);
@@ -86,18 +86,21 @@ export function MemoryFileTree({
 					.toSorted(([a], [b]) => folderName(a).localeCompare(folderName(b), locale))
 					.map(([child, items]) => {
 						const open = expanded.has(child);
-						const Chevron = open ? ChevronDown : ChevronRight;
+
 						return (
 							<li key={child}>
 								<button
 									type="button"
 									aria-expanded={open}
-									className={ROW}
+									className={`group ${ROW}`}
 									style={indent(depth)}
 									onClick={() => toggle(child)}
 								>
 									<Slot>
-										<Chevron size={14} aria-hidden />
+										<ChevronRight
+											className="size-full group-aria-expanded:rotate-90 motion-safe:transition-transform"
+											aria-hidden
+										/>
 									</Slot>
 									<span className="min-w-0 flex-1 truncate">{folderName(child)}</span>
 								</button>
@@ -133,19 +136,16 @@ export function MemoryFileTree({
 	}
 
 	const open = expanded.has(prefix);
-	const Chevron = open ? ChevronDown : ChevronRight;
+
 	return (
 		<li className="border-b border-dashed border-[var(--color-border)] last:border-b-0">
 			<ul>
 				<ListRow
 					title={title}
 					leading={icon}
-					trailing={
-						<span className="flex items-center gap-[var(--spacing-2)]">
-							{meta}
-							<Chevron size={16} aria-hidden />
-						</span>
-					}
+					trailing={meta}
+					chevron
+					className="aria-expanded:[&>svg]:rotate-90 [&>svg]:motion-safe:transition-transform"
 					aria-expanded={open}
 					onClick={() => toggle(prefix)}
 				/>
