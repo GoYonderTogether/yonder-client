@@ -8,6 +8,7 @@ import { Menu as MenuIcon, Settings2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { conversationPath } from "../../app/conversation-path.ts";
 import { useConversationGroups } from "../../app/use-conversation-groups.ts";
+import { BotSwitchLabel } from "../../features/members/bots/bot-name.tsx";
 import { UnreadBadge } from "../unread-badge.tsx";
 
 const MANAGE = "manage";
@@ -39,30 +40,13 @@ export function BotSwitcher({
 		...own.map((conversation) => {
 			const peer = peerOf(conversation);
 			const name = peer?.displayName ?? "";
-			const remark = peer
-				? ownedBotFor(peer.memberId, person?.id, ctx.bot ?? undefined, ctx.contacts)?.botRoleLabel?.trim()
-				: undefined;
+			const owned = peer && ownedBotFor(peer.memberId, person?.id, ctx.bot ?? undefined, ctx.contacts);
+			const remark = owned?.botRoleLabel?.trim();
 			return {
 				id: conversation.id,
 				label: remark ? `${name} ${remark}` : name,
-				...(remark
-					? {
-							labelContent: (
-								<span className="flex min-w-0 items-center gap-[var(--spacing-1)]">
-									<span className="min-w-0 max-w-1/2 shrink-0 truncate" title={name}>
-										{name}
-									</span>{" "}
-									<span
-										data-bot-switcher-remark
-										title={remark}
-										className="min-w-0 truncate border-s border-[var(--color-border-default)] ps-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)]"
-									>
-										{remark}
-									</span>
-								</span>
-							),
-						}
-					: {}),
+				...(owned?.isDefault && { description: t("bots.mainLabel") }),
+				labelContent: <BotSwitchLabel name={name} primary={owned?.isDefault} remark={remark} />,
 				checked: !visitsOpen && conversation.id === current?.id,
 				leading: (
 					<Avatar name={peer?.displayName ?? ""} src={peer?.avatarUrl} color={peer?.avatarColor} kind="bot" size={32} />

@@ -67,10 +67,8 @@ export function MeList({ current, onOpen }: MeListProps) {
 												onClick={() => onOpen(section.id)}
 											>
 												<Icon
-													size={16}
-													strokeWidth={1.6}
 													aria-hidden="true"
-													className="shrink-0 text-[var(--color-text-secondary)]"
+													className="size-[var(--icon-sm)] shrink-0 text-[var(--color-text-secondary)]"
 												/>
 												<span className="truncate">{t(sectionLabelKey(section))}</span>
 											</button>
@@ -102,7 +100,7 @@ export function MeList({ current, onOpen }: MeListProps) {
 										key={section.id}
 										leading={
 											<IconTile>
-												<Icon size={17} strokeWidth={1.8} />
+												<Icon />
 											</IconTile>
 										}
 										title={t(sectionLabelKey(section))}

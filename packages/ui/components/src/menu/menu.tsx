@@ -13,7 +13,7 @@ export const MENU_SURFACE = cn(MENU_BORDER, MENU_FRAME, "glass-sheet");
 
 /** One row inside the surface: body text, 12/8 padding, the small control radius. */
 export const MENU_ITEM =
-	"flex w-full items-center gap-[var(--spacing-3)] rounded-[var(--radius-control-sm)] px-[var(--spacing-3)] py-[var(--spacing-2)] text-start text-body hover:bg-[var(--color-bg-hover)] focus-visible:bg-[var(--color-bg-hover)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-[var(--opacity-disabled)]";
+	"icons-sm flex w-full items-center gap-[var(--spacing-3)] rounded-[var(--radius-control-sm)] px-[var(--spacing-3)] py-[var(--spacing-2)] text-start text-body hover:bg-[var(--color-bg-hover)] focus-visible:bg-[var(--color-bg-hover)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-[var(--opacity-disabled)]";
 
 export interface MenuSurfaceProps {
 	children: ReactNode;
@@ -70,6 +70,7 @@ export interface MenuItem {
 	label: string;
 	/** Inline label markup when part of a row needs distinct styling. Keep the same text as label. */
 	labelContent?: ReactNode;
+	description?: string;
 	/** A lucide icon at `ICON_SIZE.sm`. */
 	icon?: ReactNode;
 	/** Replaces `icon` where the row needs an avatar; decorative, the label names the row. */
@@ -220,6 +221,8 @@ export function Menu({
 							{...(item.checked === undefined
 								? { role: "menuitem" }
 								: { role: "menuitemradio", "aria-checked": item.checked })}
+							aria-label={item.description ? item.label : undefined}
+							aria-description={item.description}
 							disabled={item.disabled}
 							tabIndex={index === active ? 0 : -1}
 							onFocus={() => setActive(index)}
@@ -233,12 +236,12 @@ export function Menu({
 							)}
 						>
 							{item.leading || item.icon ? (
-								<span aria-hidden className="flex shrink-0 items-center">
+								<span aria-hidden className="icons-sm flex shrink-0 items-center">
 									{item.leading ?? item.icon}
 								</span>
 							) : null}
 							<span className="min-w-0 flex-1 truncate">{item.labelContent ?? item.label}</span>
-							{item.trailing ? <span className="flex shrink-0 items-center">{item.trailing}</span> : null}
+							{item.trailing ? <span className="icons-sm flex shrink-0 items-center">{item.trailing}</span> : null}
 						</button>
 					))}
 				</MenuSurface>

@@ -29,6 +29,8 @@ export interface GesturePanelProps {
 	open: boolean;
 	inline?: boolean;
 	initial?: boolean;
+	/** Reveal a full page from its trigger, keeping the text at reading size throughout the gesture. */
+	revealFrom?: () => Element | null;
 	/** Let a history-backed page exit immediately unless this panel already owns the drag. */
 	instantBack?: boolean;
 	/** A desktop list is a stationary layout surface, not another stack page. */
@@ -75,6 +77,7 @@ export function GesturePanel({
 	open,
 	inline = false,
 	initial = true,
+	revealFrom,
 	instantBack = false,
 	recedeBackground = true,
 	progress,
@@ -113,6 +116,7 @@ export function GesturePanel({
 	const size = useRef(0);
 	/** The page under this one, while a gesture or a transition shows it. */
 	const under = useRef<HTMLElement | null>(null);
+	const reveal = useRef<((progress: number) => void) | null>(null);
 	/** A drag's release speed, including zero. Button and system Back have no drag to hand off. */
 	const handoff = useRef<number | null>(null);
 	const skipExit =
@@ -129,6 +133,7 @@ export function GesturePanel({
 	const showUnder = useCallback(
 		(moved: number) => {
 			const exposed = size.current ? moved / size.current : 0;
+			reveal.current?.(exposed);
 			progress?.set(Math.max(0, Math.min(1, 1 - exposed)));
 			recede(under.current, exposed, size.current, direction);
 		},
@@ -137,9 +142,37 @@ export function GesturePanel({
 	const hideUnder = useCallback(() => clearRecede(under.current), []);
 	const attachUnder = useCallback(
 		(element: HTMLElement) => {
+			const anchor = revealFrom?.()?.getBoundingClientRect();
+			if (anchor) {
+				// Read the anchor once per transition, including after rotation. Drag frames only paint.
+				const bounds = element.getBoundingClientRect();
+				const insets = [
+					anchor.top - bounds.top,
+					bounds.right - anchor.right,
+					bounds.bottom - anchor.bottom,
+					anchor.left - bounds.left,
+				];
+				const radius = Math.min(anchor.width, anchor.height) / 2;
+				const target = element.querySelector<HTMLElement>("[data-reveal-target]");
+				if (target) target.style.transform = "";
+				const full = target?.getBoundingClientRect();
+				reveal.current = (progress) => {
+					const ratio = Math.max(0, Math.min(1, progress));
+					if (target && full?.width) {
+						const dx = anchor.left + anchor.width / 2 - full.left - full.width / 2;
+						const dy = anchor.top + anchor.height / 2 - full.top - full.height / 2;
+						target.style.transform = ratio
+							? `translate(${dx * ratio}px, ${dy * ratio}px) scale(${1 + (anchor.width / full.width - 1) * ratio})`
+							: "";
+					}
+					element.style.clipPath = ratio
+						? `inset(${insets.map((n) => `${n * ratio}px`).join(" ")} round ${radius * ratio}px)`
+						: "";
+				};
+			}
 			under.current = recedeBackground && !vertical && coversPageBelow(element) ? pageBelow(element) : null;
 		},
-		[recedeBackground, vertical],
+		[recedeBackground, revealFrom, vertical],
 	);
 	function expansionRoom(element: HTMLElement, height: number) {
 		return Math.max(0, (element.parentElement?.clientHeight ?? height) - height - Math.min(0, x.get()));
@@ -208,6 +241,7 @@ export function GesturePanel({
 			handoff.current = null;
 		}
 		initialized.current = true;
+		reveal.current?.(width ? x.get() / width : 0);
 		animateTo(shown ? 0 : direction * width, velocity, () => {
 			hideUnder();
 			if (!openRef.current) {
@@ -298,7 +332,7 @@ export function GesturePanel({
 			inert={(!shown && !inline) || !active}
 			tabIndex={-1}
 			style={{
-				...(vertical ? { y: onExpand ? sheetOffset : x } : { x }),
+				...(revealFrom ? {} : vertical ? { y: onExpand ? sheetOffset : x } : { x }),
 				...(onExpand ? { "--sheet-expansion": sheetExpansion } : {}),
 				visibility: visible || inline ? "visible" : "hidden",
 				touchAction: inline || vertical ? "auto" : "pan-y",

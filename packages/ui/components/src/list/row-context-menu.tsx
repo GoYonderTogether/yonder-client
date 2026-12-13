@@ -102,7 +102,7 @@ export function RowContextMenu({
 					onPointerDown={onPointerDown}
 					onClick={(event) => onSelect(event, action)}
 				>
-					<span aria-hidden className="flex size-[var(--icon-sm)] shrink-0 items-center [&>svg]:size-full">
+					<span aria-hidden className="icons-sm flex shrink-0 items-center">
 						{action.icon}
 					</span>
 					<span className="min-w-0 truncate">{action.label}</span>

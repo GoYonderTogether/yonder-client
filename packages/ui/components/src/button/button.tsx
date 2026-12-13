@@ -78,7 +78,9 @@ export function Button({
 			{...rest}
 		>
 			{loading ? <Spinner size="sm" className="absolute" /> : null}
-			<span className={cn("inline-flex min-w-0 items-center justify-center gap-[inherit]", loading && "opacity-0")}>
+			<span
+				className={cn("icons-sm inline-flex min-w-0 items-center justify-center gap-[inherit]", loading && "opacity-0")}
+			>
 				{children}
 			</span>
 		</button>

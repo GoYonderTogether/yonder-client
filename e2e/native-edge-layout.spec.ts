@@ -151,6 +151,7 @@ for (const native of [false, true]) {
 				`message-${String(index).padStart(2, "0")}`,
 				preview[index] ?? `后续进展 ${index}。具体事项和负责人已补入记录。`,
 				index % 2 === 0,
+				index === 31,
 			),
 		);
 		await isolateChat(page, {
@@ -169,8 +170,9 @@ for (const native of [false, true]) {
 		// The avatar opens status and the corner button opens conversation actions.
 		const avatarButton = header.getByRole("button", { name: "对话操作", exact: true });
 		const avatar = header.locator("[data-chat-agent-avatar]");
-		const name = header.locator("[data-chat-agent-name]");
-		const caption = name.getByText(bot.displayName);
+		await expect(avatar).toHaveAttribute("title", bot.displayName);
+		const name = header.locator("[data-chat-agent-task]");
+		const caption = name.getByText("正在输入");
 		await expect(avatarButton).toBeVisible();
 		// The main Bot's tab root has the phone sidebar, not the account avatar.
 		const menu = header.getByRole("button", { name: "菜单", exact: true });
@@ -294,14 +296,16 @@ for (const native of [false, true]) {
 			return;
 		}
 		await page.setViewportSize({ width: 844, height: 390 });
-		// Landscape turns the phone frame into the medium desktop layout: the composer sits in the frame.
-		await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", "medium");
-		const landscapeComposer = page.locator("[data-native-composer]");
+		// A phone keeps its navigation tree and dock when rotated.
+		await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", "mobile");
+		const landscapeComposer = page.locator("[data-mobile-dock]");
 		await expect(landscapeComposer).toBeVisible();
+		await expect(landscapeComposer.getByRole("textbox")).toBeVisible();
+		await expect(menu).toBeInViewport();
+		await expect(avatarButton).toBeInViewport();
 		await expect(page.locator('[data-page-layer="detail"]')).toHaveCSS("padding-top", "0px");
 		await expect(page.locator('[data-page-layer="detail"] > main')).toHaveCSS("border-top-left-radius", "0px");
-		// The medium frame keeps the rail, so the reading column starts beside it, not at x=0.
-		expect((await scroll.boundingBox())?.x).toBeGreaterThan(0);
+		expect((await scroll.boundingBox())?.x).toBe(0);
 		await scroll.evaluate((element) => {
 			element.scrollTop = element.scrollHeight;
 		});

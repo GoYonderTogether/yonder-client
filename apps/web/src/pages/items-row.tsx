@@ -6,6 +6,7 @@ import { LoaderCircle, Square } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppNotice } from "../app/app-notice.tsx";
+import { useReadingSource } from "../app/reading-source.tsx";
 import { itemSubtitle } from "./items-format.ts";
 import { UnreadBadge } from "./unread-badge.tsx";
 
@@ -28,6 +29,7 @@ export function ItemRow({
 	actions: readonly RowAction[];
 }) {
 	const { t, i18n } = useTranslation();
+	const reading = useReadingSource();
 	const notice = useAppNotice();
 	const detail = useItem(item.state === "running" ? item.id : null);
 	const { cancel } = useItemActions();
@@ -58,7 +60,7 @@ export function ItemRow({
 			}
 			selected={selected}
 			onClick={onOpen}
-			title={item.title}
+			title={<span ref={reading(subtitle ? item.title : t("nav.tasks"), subtitle || item.title)}>{item.title}</span>}
 			trailing={<UnreadBadge count={unreadCount} />}
 			subtitle={
 				running || subtitle ? (

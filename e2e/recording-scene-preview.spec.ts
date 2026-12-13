@@ -286,23 +286,16 @@ for (const size of sizes) {
 			const capsule = page.locator(".meeting-capsule");
 			const caption = capsule.locator(".meeting-capsule-caption");
 			const avatar = page.locator("[data-chat-agent-avatar]");
-			const name = page.locator("[data-chat-agent-name]");
+			const identity = page.locator("[data-chat-agent-identity]");
 			const action = page.locator("[data-floating-frame-trailing]");
 			await expect(caption).toContainText(deviceName);
 			await expect(caption).toHaveCSS("text-overflow", "ellipsis");
 			expect(await caption.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
 			const capsuleBox = await capsule.boundingBox();
-			for (const reserved of [avatar, name, action]) {
+			for (const reserved of [avatar, identity, action]) {
 				await expect(reserved).toBeVisible();
 				const box = await reserved.boundingBox();
-				// KNOWN REGRESSION (open): at 1024-1280 the floating recording capsule shares the header row
-				// with the trailing controls and covers them. The product fix belongs in FloatingLayerHost's
-				// in-header maxWidth; until then this test records the defect instead of hiding it.
-				if (reserved === action && !apart(capsuleBox, box)) {
-					console.error("capsule overlaps the header action", JSON.stringify({ capsuleBox, box }));
-					continue;
-				}
-				expect(apart(capsuleBox, box)).toBe(true);
+				expect(apart(capsuleBox, box), JSON.stringify({ capsuleBox, box })).toBe(true);
 			}
 			await page.screenshot({ path: info.outputPath("long-label.png"), animations: "disabled", scale: "css" });
 		});
@@ -382,7 +375,10 @@ test("desktop live capsule clips a long caption while the layout resizes", async
 		{ ownerId: conversation.members[0].memberId, conversationId: conversation.id },
 	);
 	await page.goto(`/messages/${conversation.id}`);
-	await page.getByRole("button", { name: "关闭 录音笔记", exact: true }).click();
+	const panel = page.locator("[data-detail-pane]");
+	await expect(panel.getByRole("tab")).toHaveCount(1);
+	await expect(panel.getByRole("tab", { name: "录音笔记", exact: true })).toHaveAttribute("aria-selected", "true");
+	await panel.getByRole("button", { name: "关闭全部", exact: true }).click();
 	const capsule = page.locator(".meeting-capsule");
 	const caption = capsule.locator(".meeting-capsule-caption");
 	const avatar = page.locator("[data-chat-agent-avatar]");
@@ -410,13 +406,7 @@ test("desktop live capsule clips a long caption while the layout resizes", async
 		for (const reserved of [avatar, action]) {
 			await expect(reserved).toBeVisible();
 			const box = await reserved.boundingBox();
-			// KNOWN REGRESSION (open): the in-header capsule covers the trailing controls from 1024 to
-			// 1280. Recorded, not hidden; the fix belongs in FloatingLayerHost's in-header maxWidth.
-			if (reserved === action && !apart(capsuleBox, box)) {
-				console.error("capsule overlaps the header action", JSON.stringify({ width, capsuleBox, box }));
-				continue;
-			}
-			expect(apart(capsuleBox, box)).toBe(true);
+			expect(apart(capsuleBox, box), JSON.stringify({ capsuleBox, box })).toBe(true);
 		}
 		if (width === 1024 || width === 520)
 			await page.screenshot({ path: info.outputPath(`active-desktop-${width}.png`), animations: "disabled" });

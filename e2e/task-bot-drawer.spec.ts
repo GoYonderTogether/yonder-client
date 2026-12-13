@@ -1,5 +1,5 @@
 import { devices, expect, type Page, test } from "@playwright/test";
-import { bodies, bot, conversation, isolateChat } from "./chat-fixture.ts";
+import { bodies, bot, conversation, isolateChat, message } from "./chat-fixture.ts";
 
 const itemPreset = "帮我做一件事：";
 const goalPreset = "帮我推进这个目标：";
@@ -37,12 +37,49 @@ test.describe("phone", () => {
 		reducedMotion: "reduce",
 	});
 
+	test("expanding a page draft stays with the selected secondary Bot", async ({ page }) => {
+		const api = await isolateChat(page);
+		const other = { ...bot, id: "other", displayName: "Willow", isDefault: false };
+		const chat = {
+			...conversation,
+			id: "willow-chat",
+			isPrimary: false,
+			members: conversation.members.map((member) =>
+				member.kind === "bot" ? { ...member, memberId: other.id, displayName: other.displayName } : member,
+			),
+		};
+		await page.route("**/v1/contacts", (route) => route.fulfill({ json: { items: [other] } }));
+		await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items: [conversation, chat] } }));
+		const body = "这里只属于 Willow";
+		await page.route("**/v1/conversations/willow-chat/messages*", (route) =>
+			route.fulfill({
+				json: {
+					items: [{ ...message("willow-1", body), senderId: other.id, conversationId: chat.id }],
+					nextCursor: null,
+					hasMore: false,
+				},
+			}),
+		);
+		await page.goto("/ai/willow-chat");
+		await expect(page.getByRole("log")).toContainText(body);
+		await page.getByRole("button", { name: "记忆", exact: true }).tap();
+		await page.getByRole("textbox", { name: /和 Willow/ }).tap();
+		const sheet = page.getByRole("dialog", { name: other.displayName });
+		await expect(sheet.getByRole("log")).toContainText(body);
+		await expect(sheet.getByRole("textbox")).toBeFocused();
+		await sheet.getByRole("textbox").fill("下一次再讨论");
+		await sheet.getByRole("button", { name: "展开 Willow 对话" }).press("Enter");
+		await expect(page).toHaveURL(/\/ai\/willow-chat$/);
+		await expect(page.getByRole("textbox", { name: /和 Willow/ })).toHaveValue("下一次再讨论");
+		expect(api.sent).toEqual([]);
+	});
+
 	test("prompt preview follows the main Bot flow and supports swipe in both directions", async ({ page }, info) => {
 		const api = await isolateChat(page);
 		await page.goto("/tasks/scheduled");
 		const drawer = page.getByRole("dialog", { name: bot.displayName, exact: true });
 		const input = drawer.getByRole("textbox", { name: composerName });
-		const handle = drawer.getByRole("button", { name: "展开主 Bot 对话" });
+		const handle = drawer.getByRole("button", { name: `展开 ${bot.displayName} 对话` });
 		// The first phone cell is the main Bot's tab; its visible label is the Bot's avatar (the name
 		// is left to the chat's own header).
 		const botTab = () => page.getByRole("navigation", { name: "主导航" }).getByRole("button").first();
@@ -52,7 +89,7 @@ test.describe("phone", () => {
 		await expect(drawer.getByText(bodies.question, { exact: true })).toBeVisible();
 		const identity = drawer.locator("[data-chat-agent-title]");
 		await expect(identity.locator("[data-avatar-fallback]")).toBeVisible();
-		await expect(identity.locator("[data-chat-agent-name]")).toContainText(bot.displayName);
+		await expect(identity.locator("[data-chat-agent-avatar]")).toHaveAttribute("title", bot.displayName);
 		await expect(
 			drawer
 				.getByRole("button", { name: "关闭", exact: true })
@@ -133,7 +170,7 @@ test.describe("phone", () => {
 		await expect(page).toHaveURL(/\/tasks\/scheduled$/);
 		await openPreset(page);
 		await expect(drawer.getByRole("textbox", { name: composerName })).toHaveValue(goalPreset);
-		await drawer.getByRole("button", { name: "展开主 Bot 对话" }).press("Enter");
+		await drawer.getByRole("button", { name: `展开 ${bot.displayName} 对话` }).press("Enter");
 		await expect(page).toHaveURL(/\/ai$/);
 		await expect(page.getByRole("textbox", { name: composerName })).toHaveValue(goalPreset);
 		expect(api.sent).toEqual([]);

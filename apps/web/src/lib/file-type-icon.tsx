@@ -1,19 +1,28 @@
-import { FileGlyph, type FileGlyphType } from "@yonder/ui-components";
-import "./file-type-icon.css";
+import {
+	File,
+	FileAudio,
+	FileChartColumn,
+	FileImage,
+	FilePenLine,
+	FileSpreadsheet,
+	FileText,
+	FileType,
+	FileVideo,
+} from "lucide-react";
 
-const COLORS: Record<FileGlyphType, string> = {
-	pdf: "text-secondary",
-	word: "text-secondary",
-	spreadsheet: "text-secondary",
-	slides: "text-secondary",
-	video: "text-secondary",
-	audio: "text-secondary",
-	image: "text-secondary",
-	text: "text-secondary",
-	generic: "text-secondary",
+const icons = {
+	pdf: FileType,
+	word: FilePenLine,
+	spreadsheet: FileSpreadsheet,
+	slides: FileChartColumn,
+	video: FileVideo,
+	audio: FileAudio,
+	image: FileImage,
+	text: FileText,
+	generic: File,
 };
 
-function fileType(name: string, mime: string): FileGlyphType {
+function fileType(name: string, mime: string): keyof typeof icons {
 	if (mime === "application/pdf" || name.endsWith(".pdf")) return "pdf";
 	if (/\.(docx?)$/.test(name) || /msword|wordprocessingml/.test(mime)) return "word";
 	if (/\.(xlsx?|csv|ods)$/.test(name) || /spreadsheet|ms-excel|text\/csv/.test(mime)) return "spreadsheet";
@@ -25,17 +34,15 @@ function fileType(name: string, mime: string): FileGlyphType {
 	return "generic";
 }
 
-/** A folded page in the file type's own colour; what is cut out of it says what the file is. */
 export function FileTypeIcon({ file, size = 30 }: { file: { name: string; mimeType: string }; size?: number }) {
 	const type = fileType(file.name.toLowerCase(), file.mimeType.toLowerCase());
+	const Icon = icons[type];
 	return (
-		<span
-			className="file-type-icon"
+		<Icon
+			className="file-type-icon shrink-0 text-[var(--color-text-secondary)]"
 			data-file-type={type}
-			aria-hidden="true"
-			style={{ width: size, height: size, color: `var(--color-${COLORS[type]})` }}
-		>
-			<FileGlyph type={type} size={size} />
-		</span>
+			size={size}
+			aria-hidden
+		/>
 	);
 }

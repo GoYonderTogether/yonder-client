@@ -105,7 +105,7 @@ export function MemoryPage({
 		);
 	return (
 		<div className="flex flex-1 items-center justify-center">
-			<EmptyState icon={<FileText size={24} strokeWidth={1.6} />} title={t("nav.memory")} />
+			<EmptyState icon={<FileText />} title={t("nav.memory")} />
 		</div>
 	);
 }

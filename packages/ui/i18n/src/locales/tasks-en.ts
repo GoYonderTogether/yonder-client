@@ -20,7 +20,7 @@ export const tasksMessagesEn = {
 	emptyTitle: "No items yet",
 	selectItem: "Select an item to view",
 	emptyScheduled: "Nothing tracked or planned yet",
-	expandBotConversation: "Expand main Bot conversation",
+	expandBotConversation: "Expand conversation with {{name}}",
 	scheduleTitle: "Title",
 	kindOnce: "Once",
 	kindDaily: "Every day",

@@ -131,7 +131,7 @@ export function Listbox({
 				)}
 			>
 				{children ?? <span className="min-w-0 flex-1 truncate text-start">{selected?.label ?? value}</span>}
-				<ChevronDown size={16} aria-hidden="true" className="shrink-0" />
+				<ChevronDown aria-hidden="true" className="size-[var(--icon-sm)] shrink-0" />
 			</button>
 			{open && !disabled ? (
 				<Popover>

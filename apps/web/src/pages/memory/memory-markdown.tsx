@@ -1,6 +1,7 @@
 import { messageMarkdownOptions } from "@yonder/chat-presentation";
 import type { MemoryFileContent } from "@yonder/protocol";
 import Markdown, { type MarkdownToJSX, RuleType } from "markdown-to-jsx";
+import { useReadingSource } from "../../app/reading-source.tsx";
 import { EntityLink, entityIdOf } from "./memory-entity-link.tsx";
 
 /**
@@ -16,6 +17,7 @@ export function MemoryMarkdown({
 	onOpen: (path: string) => void;
 	onEntry?: (id: string) => void;
 }) {
+	const reading = useReadingSource();
 	return (
 		<div className="memory-file-body">
 			<Markdown
@@ -23,8 +25,15 @@ export function MemoryMarkdown({
 				options={{
 					...messageMarkdownOptions,
 					forceWrapper: true,
+					forceBlock: true,
 					overrides: { img: () => null },
 					renderRule(next, node, renderChildren, state) {
+						if (node.type === RuleType.paragraph && file.title)
+							return (
+								<p key={state.key} ref={reading(file.title, plainText(node.children))}>
+									{renderChildren(node.children, state)}
+								</p>
+							);
 						if (node.type === RuleType.link && node.target) {
 							const entry = /^#memory-entry-([^\s]+)$/u.exec(node.target)?.[1];
 							if (entry && onEntry)

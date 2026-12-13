@@ -28,6 +28,8 @@ page,
 	--text-caption--line-height: calc(20px * var(--ui-scale));
 	--text-micro: calc(11px * var(--ui-scale));
 	--text-micro--line-height: calc(14px * var(--ui-scale));
+	--text-tab: calc(10px * var(--ui-scale));
+	--text-tab--line-height: calc(12px * var(--ui-scale));
 	--radius-xs: calc(4px * var(--ui-scale));
 	--radius-control-sm: calc(8px * var(--ui-scale));
 	--radius-control: calc(12px * var(--ui-scale));
@@ -77,6 +79,7 @@ page,
 	--color-border-strong: #c6cacd;
 	--color-border: var(--color-border-default);
 	--color-success: #25772f;
+	--color-bot-star: #e8a713;
 	--color-warning: #a84a00;
 	--color-warning-subtle: #fff8ea;
 	--color-danger: #d52515;
@@ -166,7 +169,7 @@ page,
 	--settings-window-width: 1120px;
 	--settings-window-height: 900px;
 	--group-form-column-min: 224px;
-	--tabbar-height: calc(54px * var(--ui-scale));
+	--tabbar-height: calc(48px * var(--ui-scale));
 	--row-height: calc(52px * var(--ui-scale));
 	--conversation-row-height: calc(60px * var(--ui-scale));
 	--card-padding: calc(20px * var(--ui-scale));
@@ -176,14 +179,11 @@ page,
 	--width-reading: 680px;
 	--width-wide: 880px;
 	--width-max: 1024px;
-	--width-sidebar: min(85%, calc(352px * var(--ui-scale)));
 	--width-menu: calc(256px * var(--ui-scale));
 	--width-segment-label: 8em;
 	--icon-sm: calc(16px * var(--ui-scale));
 	--icon-md: calc(20px * var(--ui-scale));
 	--icon-lg: calc(24px * var(--ui-scale));
-	--text-tab: calc(10px * var(--ui-scale));
-	--text-tab--line-height: calc(12px * var(--ui-scale));
 	--text-avatar-sm: calc(8px * var(--ui-scale));
 	--text-avatar-md: calc(10px * var(--ui-scale));
 	--icon-stroke: 1.75;
@@ -243,6 +243,7 @@ page,
 		--color-border-default: #41464c;
 		--color-border-strong: #555b61;
 		--color-success: #5dc264;
+		--color-bot-star: #ffcf56;
 		--color-warning: #ffae43;
 		--color-warning-subtle: rgba(255, 174, 67, 0.2);
 		--color-danger: #fc725a;

@@ -174,7 +174,7 @@ export function MemberCardView({ handle, ...handlers }: MemberCardHandlers & { h
 						title={t("members.privacy.title")}
 						onClick={handlers.onOpenPrivacy}
 					>
-						<Settings size={18} strokeWidth={1.8} aria-hidden="true" />
+						<Settings aria-hidden="true" />
 					</IconButton>
 				</div>
 			) : null}

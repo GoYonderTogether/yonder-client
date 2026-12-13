@@ -1,58 +1,22 @@
-/** Preview only: the part-of-day marks, drawn here instead of taken from an icon set. Strokes and fills use currentColor, so the chip and the card's watermark take their colour from CSS. */
+import { CloudMoon, CloudSun, type LucideIcon, Moon, MoonStar, Sun, SunMedium, Sunrise, Sunset } from "lucide-react";
+import type { DayPart } from "./timeline-types.ts";
 
 export type Sky = "dawn" | "day" | "dusk" | "night";
 
-const RAYS = [0, 45, 90, 135, 180, 225, 270, 315];
+export const partIcons = {
+	predawn: MoonStar,
+	dawn: Sunrise,
+	morning: CloudSun,
+	noon: Sun,
+	afternoon: SunMedium,
+	dusk: Sunset,
+	evening: CloudMoon,
+	night: Moon,
+} satisfies Record<DayPart, LucideIcon>;
 
-/** A 24-unit mark for the chip: sun, rising sun, setting sun, moon. */
-export function SkyIcon({ sky, size = 14 }: { sky: Sky; size?: number }) {
-	return (
-		<svg
-			width={size}
-			height={size}
-			viewBox="0 0 24 24"
-			fill="none"
-			stroke="currentColor"
-			strokeWidth={1.8}
-			strokeLinecap="round"
-			strokeLinejoin="round"
-			aria-hidden
-		>
-			{sky === "day" ? (
-				<>
-					<circle cx="12" cy="12" r="4" />
-					{RAYS.map((deg) => (
-						<line key={deg} x1="12" y1="2.5" x2="12" y2="5" transform={`rotate(${deg} 12 12)`} />
-					))}
-				</>
-			) : null}
-			{sky === "dawn" ? (
-				<>
-					<path d="M6 17a6 6 0 0 1 12 0" />
-					<path d="M3 17h18" />
-					<path d="M12 7v2.5" />
-					<path d="M5.6 10.6l1.8 1.8" />
-					<path d="M18.4 10.6l-1.8 1.8" />
-					<path d="M9.5 5L12 2.5 14.5 5" />
-				</>
-			) : null}
-			{sky === "dusk" ? (
-				<>
-					<path d="M6 15a6 6 0 0 1 12 0" />
-					<path d="M3 15h18" />
-					<path d="M7 19h10" />
-					<path d="M12 5v2.5" />
-					<path d="M9.5 5.5L12 8l2.5-2.5" />
-				</>
-			) : null}
-			{sky === "night" ? (
-				<>
-					<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" />
-					<path d="M17 3v3M15.5 4.5h3" />
-				</>
-			) : null}
-		</svg>
-	);
+export function SkyIcon({ sky }: { sky: Sky | DayPart }) {
+	const Icon = partIcons[sky === "day" ? "noon" : sky];
+	return <Icon aria-hidden className="size-[var(--icon-sm)] shrink-0" />;
 }
 
 /** The watermark behind a whole card: a big, plain shape for the sky, kept faint by CSS so it never fights the text. */

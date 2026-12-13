@@ -55,6 +55,7 @@
 
 .mini-agent-title-line {
 	display: block;
+	min-height: var(--text-caption--line-height);
 	max-width: 75%;
 	overflow: hidden;
 	font-size: var(--text-caption);
@@ -63,17 +64,6 @@
 	text-align: center;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-}
-
-.mini-agent-title-status {
-	display: -webkit-box;
-	max-width: calc(100% - var(--spacing-4) * 2);
-	color: var(--color-text-secondary);
-	font-weight: var(--font-weight-normal);
-	white-space: normal;
-	overflow-wrap: anywhere;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
 }
 
 .mini-chat-plus-icon,

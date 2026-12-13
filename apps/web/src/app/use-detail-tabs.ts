@@ -58,7 +58,7 @@ export function useDetailTabs(
 	account: string | undefined,
 	path: string,
 	settings: boolean,
-	[primary, wide]: readonly [string | undefined, boolean],
+	primary: string | undefined,
 	replaceChatPeers = locate(path.split(/[?#]/, 1)[0] ?? "")?.tab === "ai",
 	manualChatStatus = false,
 ) {
@@ -67,9 +67,9 @@ export function useDetailTabs(
 	const location = useLocation();
 	const navigationType = useNavigationType();
 	const historyId = useId();
-	const scope = multiple ? detailScope(path, primary, wide) : null;
+	const scope = multiple ? detailScope(path, primary) : null;
 	const scopeKey = account && scope ? `detail-tabs.v1.${account}.${scope}` : null;
-	const resourceScope = account ? JSON.stringify([account, scope ?? detailScope(path, primary, wide)]) : undefined;
+	const resourceScope = account ? JSON.stringify([account, scope ?? detailScope(path, primary)]) : undefined;
 	const snapshots = useRef(new Map<string, State>());
 	const restore = () => {
 		if (!scopeKey) return emptyDetail;
@@ -375,7 +375,7 @@ export function useDetailTabs(
 		[historyId],
 	);
 	const blocksScope = (nextPath: string) =>
-		latest.current.multiple && dirty.current.size > 0 && detailScope(nextPath, primary, wide) !== latest.current.scope;
+		latest.current.multiple && dirty.current.size > 0 && detailScope(nextPath, primary) !== latest.current.scope;
 	return {
 		...state,
 		scopeKey,

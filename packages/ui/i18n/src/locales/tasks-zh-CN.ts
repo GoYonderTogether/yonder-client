@@ -20,7 +20,7 @@ export const tasksMessagesZhCN = {
 	emptyTitle: "还没有事项",
 	selectItem: "选择一个事项查看",
 	emptyScheduled: "还没有关注或目标",
-	expandBotConversation: "展开主 Bot 对话",
+	expandBotConversation: "展开 {{name}} 对话",
 	scheduleTitle: "标题",
 	kindOnce: "一次",
 	kindDaily: "每天",

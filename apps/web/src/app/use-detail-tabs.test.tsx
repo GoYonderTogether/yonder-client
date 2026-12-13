@@ -17,7 +17,7 @@ function Harness({ desktop }: { desktop: boolean }) {
 	const { pathname } = useLocation();
 	const [owner, setOwner] = useState("owner-a");
 	const [recording, setRecording] = useState(false);
-	const tabs = useDetailTabs(desktop, owner, pathname, false, ["a", true]);
+	const tabs = useDetailTabs(desktop, owner, pathname, false, "a");
 	const guard = useModelDirtyGuard(desktop ? "wide" : "mobile", desktop, tabs);
 	useRecordingSidePage(tabs, recording && pathname === "/ai/a", recording);
 	return (

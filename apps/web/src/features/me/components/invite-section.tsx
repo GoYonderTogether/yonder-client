@@ -113,21 +113,21 @@ export function InviteSection() {
 								</span>
 							</span>
 							<Button size="sm" disabled={full} onClick={() => void copy(code, "code")} className={pill}>
-								<Copy size={14} aria-hidden="true" />
+								<Copy aria-hidden="true" />
 								{copied === "code" ? t("app.copied") : t("inviteExperience.copyCode")}
 							</Button>
 						</div>
 						<div className="grid grid-cols-3 gap-[var(--spacing-2)]">
 							<Button disabled={full} onClick={() => void copy(link, "link")} className={pill}>
-								<Link2 size={16} aria-hidden="true" />
+								<Link2 aria-hidden="true" />
 								{copied === "link" ? t("app.copied") : t("inviteExperience.copyLink")}
 							</Button>
 							<Button disabled={full} onClick={() => setDialog("card")} className={pill}>
-								<QrCode size={16} aria-hidden="true" />
+								<QrCode aria-hidden="true" />
 								{t("inviteExperience.shareCard")}
 							</Button>
 							<Button disabled={full} variant="primary" onClick={() => void share()} className={pill}>
-								<Share2 size={16} aria-hidden="true" />
+								<Share2 aria-hidden="true" />
 								{t("inviteExperience.shareNow")}
 							</Button>
 						</div>
@@ -238,7 +238,11 @@ function InviteTrack({ spots, joined, reward }: { spots: number; joined: number;
 										: "border border-dashed border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] text-[var(--color-text-tertiary)]",
 								)}
 							>
-								{done ? <Check size={15} strokeWidth={2.4} /> : <UserRoundPlus size={15} strokeWidth={1.8} />}
+								{done ? (
+									<Check className="size-[var(--icon-sm)]" strokeWidth="var(--icon-stroke-selected)" />
+								) : (
+									<UserRoundPlus className="size-[var(--icon-sm)]" />
+								)}
 							</span>
 							<span
 								className={cn(
@@ -288,7 +292,7 @@ export function InviteRailButton({ section, onOpen }: { section: string | null; 
 					: "text-[var(--color-text-tertiary)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text-secondary)]",
 			)}
 		>
-			<Gift className="icon-scaled" size={20} strokeWidth={1.7} aria-hidden="true" />
+			<Gift className="size-[var(--icon-md)]" aria-hidden="true" />
 			{reward ? (
 				<span
 					aria-hidden="true"
@@ -313,7 +317,7 @@ export function InviteEntryCard({ selected, onOpen }: { selected: boolean; onOpe
 			className="flex w-full items-center gap-[var(--spacing-3)] rounded-[var(--radius-card)] bg-[var(--color-accent)] p-[var(--spacing-4)] text-start text-[var(--color-on-accent)] shadow-[var(--shadow-xs)] transition-transform duration-[var(--duration-fast)] active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
 		>
 			<span className="flex size-[var(--control-md)] shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--color-on-accent)_18%,transparent)]">
-				<Gift size={18} strokeWidth={1.9} aria-hidden="true" />
+				<Gift className="size-[var(--icon-md)]" aria-hidden="true" />
 			</span>
 			<span className="flex min-w-0 flex-1 flex-col">
 				<span className="truncate text-body font-semibold">{t("inviteExperience.entryTitle")}</span>

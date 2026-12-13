@@ -128,7 +128,7 @@ export function ListRow({
 				)}
 				{...rest}
 			>
-				{leading ? <span className="flex shrink-0 items-center">{leading}</span> : null}
+				{leading ? <span className="icons-sm flex shrink-0 items-center">{leading}</span> : null}
 				<span className="flex min-w-0 flex-1 flex-col">
 					<span
 						className={cn(
@@ -148,7 +148,9 @@ export function ListRow({
 					) : null}
 				</span>
 				{trailing ? (
-					<span className="max-w-[55%] shrink-0 truncate text-body text-[var(--color-text-tertiary)]">{trailing}</span>
+					<span className="icons-sm max-w-[55%] shrink-0 truncate text-body text-[var(--color-text-tertiary)]">
+						{trailing}
+					</span>
 				) : null}
 				{chevron ? (
 					<ChevronRight aria-hidden className="size-[var(--icon-sm)] shrink-0 text-[var(--color-text-tertiary)]" />
@@ -284,7 +286,7 @@ export function ListOption({
 	return (
 		<li className={ROW_LINE}>
 			<label className={cn(ROW_BODY, "cursor-pointer hover:bg-[var(--color-bg-hover)]", disabled && "cursor-default")}>
-				{leading ? <span className="flex shrink-0 items-center">{leading}</span> : null}
+				{leading ? <span className="icons-sm flex shrink-0 items-center">{leading}</span> : null}
 				<span className="flex min-w-0 flex-1 flex-col">
 					<span className="truncate text-body text-[var(--color-text-primary)]">{title}</span>
 					{subtitle ? (
@@ -294,7 +296,7 @@ export function ListOption({
 					) : null}
 				</span>
 				{trailing ? (
-					<span id={`${id}-trailing`} className="shrink-0 text-caption text-[var(--color-text-tertiary)]">
+					<span id={`${id}-trailing`} className="icons-sm shrink-0 text-caption text-[var(--color-text-tertiary)]">
 						{trailing}
 					</span>
 				) : null}
@@ -331,7 +333,7 @@ export function IconTile({ children, tone }: { children: ReactNode; tone?: strin
 		<span
 			aria-hidden
 			className={cn(
-				"flex size-[var(--control-sm)] items-center justify-center rounded-[var(--radius-control-sm)]",
+				"icons-md flex size-[var(--control-sm)] shrink-0 items-center justify-center rounded-[var(--radius-control-sm)]",
 				tone ? "text-[var(--color-on-accent)]" : "bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)]",
 			)}
 			style={tone ? { backgroundColor: `var(--color-${tone})` } : undefined}

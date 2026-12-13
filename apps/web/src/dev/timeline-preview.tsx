@@ -212,7 +212,7 @@ function Card({ event }: { event: TimelineEvent }) {
 		<li className="tl-card" data-sky={sky}>
 			<SkyMark sky={sky} />
 			<span className="tl-chip">
-				<SkyIcon sky={sky} size={16} />
+				<SkyIcon sky={sky} />
 				{event.marker}
 			</span>
 			<h3 className="tl-card-title">{event.headline}</h3>
@@ -294,13 +294,12 @@ function Step({ step }: { step: TimelineStep }) {
 			</li>
 		);
 	}
-	const kind = step.kind === "recording" || step.kind === "decision" || step.kind === "thought" ? step.kind : null;
 	return (
 		<li className={`tl-step tl-step-${step.kind}`}>
 			<time className="tl-time">{step.at}</time>
 			<div className="tl-step-body">
 				<p className="tl-step-text">
-					{kind ? <KindIcon kind={kind} size={14} /> : null}
+					<KindIcon kind={step.kind} />
 					{step.text}
 				</p>
 				{step.detail ? <p className="tl-step-detail">{step.detail}</p> : null}

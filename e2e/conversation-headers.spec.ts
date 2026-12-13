@@ -2,6 +2,9 @@ import { expect, test } from "@playwright/test";
 import type { Conversation, ConversationMember, Run } from "@yonder/protocol";
 import { bot as accountBot, conversation, isolateChat, message, openBotStatus, person } from "./chat-fixture.ts";
 
+// The isolated chat fixture owns /v1 routes, including in WebKit.
+test.use({ serviceWorkers: "block" });
+
 const [self, botMember] = conversation.members as [ConversationMember, ConversationMember];
 const bot = { ...botMember, displayName: "Yonder 助理" };
 const friend = { ...self, memberId: "lin", handle: "lin", displayName: "林知夏" };
@@ -156,15 +159,9 @@ for (const viewport of ["desktop", "phone"] as const) {
 				else await identity.click();
 				await expect(secondaryName).toBeVisible();
 				if (phone) {
-					const anchorBox = await more.boundingBox();
-					const box = await statusPanel.boundingBox();
-					if (!anchorBox || !box) throw new Error("Bot activity should be attached to the identity");
-					expect(box.x + box.width / 2).toBeCloseTo(anchorBox.x + anchorBox.width / 2, 0);
-					expect(box.y - anchorBox.y - anchorBox.height).toBeGreaterThanOrEqual(0);
-					expect(box.y - anchorBox.y - anchorBox.height).toBeLessThan(16);
-					await expect(statusPanel).toBeInViewport({ ratio: 1 });
-					await expect(statusPanel).not.toHaveAttribute("aria-modal", "true");
-					await identity.tap();
+					await expect(statusPanel).toHaveAttribute("aria-modal", "true");
+					expect(await statusPanel.boundingBox()).toEqual({ x: 0, y: 0, ...page.viewportSize() });
+					await statusPanel.getByRole("button", { name: "关闭", exact: true }).tap();
 				} else await page.keyboard.press("Escape");
 				await expect(statusPanel).toHaveCount(0);
 				await expect(more).toBeFocused();
@@ -288,35 +285,47 @@ for (const viewport of ["desktop", "phone"] as const) {
 				// The Bot's own chat carries no per-message sender avatars or names.
 				await expect(log.locator("[data-message-sender-avatar]")).toHaveCount(0);
 				await expect(log.locator("[data-message-sender-name]")).toHaveCount(0);
-				const name = heading.locator("[data-chat-agent-name]");
 				const status = heading.getByRole("status");
-				await expect(name).toBeVisible();
-				await expect(name).toContainText(bot.displayName);
-				await expect(name.locator("[data-bot-label]")).toHaveText("主 Bot");
+				await expect(heading.locator("[data-chat-agent-name]")).toHaveCount(0);
+				await expect(more).toHaveAccessibleDescription(bot.displayName);
 				await expect(status).toHaveCount(0);
-				const [headerBox, avatarBox, nameBox, logBox] = await Promise.all([
+				const [headerBox, avatarBox, logBox] = await Promise.all([
 					header.boundingBox(),
 					avatar.boundingBox(),
-					name.boundingBox(),
 					log.boundingBox(),
 				]);
-				if (!headerBox || !avatarBox || !nameBox || !logBox) throw new Error("Expected a visible Agent identity");
+				if (!headerBox || !avatarBox || !logBox) throw new Error("Expected a visible Agent identity");
 				const center = headerBox.x + headerBox.width / 2;
 				expect(avatarBox.x + avatarBox.width / 2).toBeCloseTo(center, 0);
-				expect(nameBox.x + nameBox.width / 2).toBeCloseTo(center, 0);
 				expect(avatarBox.y).toBeGreaterThanOrEqual(headerBox.y);
-				expect(nameBox.y).toBeGreaterThanOrEqual(avatarBox.y + avatarBox.height);
-				expect(logBox.y).toBeGreaterThan(nameBox.y + nameBox.height);
+				expect(logBox.y).toBeGreaterThan(avatarBox.y + avatarBox.height);
+				const original = await avatar.elementHandle();
+				const unchanged = async () => {
+					expect(await avatar.evaluate((node, initial) => node === initial, original)).toBe(true);
+					expect(await avatar.boundingBox()).toEqual(avatarBox);
+					expect((await header.boundingBox())?.height).toBeCloseTo(headerBox.height, 0);
+					expect((await log.boundingBox())?.y).toBeCloseTo(logBox.y, 0);
+				};
 				await page.screenshot({ path: info.outputPath(`${viewport}-agent-idle.png`), animations: "disabled" });
 				api.update({ ...reply, streaming: true, version: 2, run: { ...run, status: "running" } });
 				await expect(status).toHaveText("正在输入");
-				await expect(name).toBeVisible();
 				await expect(status.locator("[aria-hidden=true]")).toHaveCount(0);
-				await expect(name.locator('[role="status"]')).toHaveText("正在输入");
+				await expect(avatar).toHaveAttribute("data-bot-presence", "working");
+				const caption = await status.boundingBox();
+				if (!caption) throw new Error("Missing Bot progress");
+				expect(caption.x + caption.width / 2).toBeCloseTo(center, 0);
+				expect(caption.y).toBeGreaterThanOrEqual(avatarBox.y + avatarBox.height);
+				expect(logBox.y).toBeGreaterThan(caption.y + caption.height);
+				await unchanged();
+				api.updateRun({ ...run, status: "running", current: { label: "正在整理今天的会议纪要" } });
+				await expect(status).toHaveText("正在整理今天的会议纪要");
 				await expect(more).toBeInViewport();
+				await unchanged();
 				await page.screenshot({ path: info.outputPath(`${viewport}-agent.png`), animations: "disabled" });
 				api.updateRun({ ...run, status: "completed" });
 				await expect(status).toHaveCount(0);
+				await expect(avatar).toHaveAttribute("data-bot-presence", "idle");
+				await unchanged();
 				if (phone) {
 					// The tab root has no 「我」 in its header: the account sits at the foot of the left
 					// menu, which the header's 菜单 opens. Leaving 「我」 returns to the AI tab at /ai.
@@ -349,7 +358,7 @@ for (const viewport of ["desktop", "phone"] as const) {
 					await expect(botDetail).toHaveCount(0);
 					await expect(statusPanel).toHaveCount(0);
 					await expect(page).toHaveURL(/\/ai$/);
-					await expect(name).toBeVisible();
+					await expect(avatar).toBeVisible();
 					await expect(status).toHaveCount(0);
 				}
 			});
@@ -373,11 +382,9 @@ test("desktop main Bot opens on the latest messages under its floating heading",
 	await expect(more).toBeVisible();
 	await expect(detail.getByText(history.at(-1)?.body ?? "", { exact: true })).toBeInViewport();
 	const avatar = header.locator("[data-chat-agent-avatar]");
-	const name = header.locator("[data-chat-agent-name]");
-	for (const control of [avatar, name]) {
-		await expect(control).toHaveCSS("border-radius", "9999px");
-		await expect(control).toHaveCSS("box-shadow", /rgba?\(/);
-	}
+	await expect(header.locator("[data-chat-agent-name]")).toHaveCount(0);
+	await expect(avatar).toHaveCSS("border-radius", "9999px");
+	await expect(avatar).toHaveCSS("box-shadow", /rgba?\(/);
 	const [headerBox, avatarBox] = await Promise.all([header.boundingBox(), avatar.boundingBox()]);
 	if (!headerBox || !avatarBox) throw new Error("Expected a visible floating Bot avatar");
 	const fade = await header.evaluate((element) => {
@@ -453,4 +460,37 @@ test("Agent visit with an owner keeps participant avatars", async ({ page }) => 
 	await expect(identity.locator("[data-bot-display-name]")).toHaveText(bot.displayName);
 	await expect(identity.locator("[data-bot-owner]")).toHaveAttribute("title", "他人的 Bot");
 	await expect(page.getByRole("log").locator("[data-message-sender-avatar]")).toHaveCount(3);
+});
+
+test("a long live step never moves or reloads a custom avatar on a small screen", async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 568 });
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	const assistant = { ...bot, avatarUrl: "/favicon.svg" };
+	const api = await isolateChat(page, {
+		locale: "en",
+		members: [self, assistant],
+		items: [message("message-01", "Plan", true), message("message-02", "Ready")],
+	});
+	await page.goto("/ai");
+	const heading = page.locator("[data-chat-agent-title]");
+	const image = heading.locator("[data-chat-agent-avatar] img");
+	await expect(page.getByRole("log")).toBeVisible();
+	await expect.poll(api.connected).toBe(true);
+	await expect(image).toBeVisible();
+	await expect(image).toHaveCSS("opacity", "1");
+	const initial = await image.elementHandle();
+	const box = await image.boundingBox();
+	const label = "Reading the notes left after last week’s meetings ".repeat(6).trim();
+	api.update({
+		...message("message-02", "Working", false, true),
+		version: 2,
+		run: { ...run, conversationId: conversation.id, status: "running", current: { label } },
+	});
+	const status = heading.getByRole("status");
+	await expect(status).toHaveAccessibleName(label);
+	await expect(status).toBeInViewport({ ratio: 1 });
+	expect(await status.evaluate((node) => node.scrollHeight <= node.clientHeight)).toBe(true);
+	expect(await image.evaluate((node, prior) => node === prior, initial)).toBe(true);
+	expect(await image.boundingBox()).toEqual(box);
+	await expect(heading.locator("[data-chat-agent-avatar] > span + span")).toHaveCSS("animation-name", "none");
 });

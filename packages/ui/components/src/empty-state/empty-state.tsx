@@ -41,7 +41,7 @@ export function EmptyState({
 				)}
 			>
 				{icon ? (
-					<span aria-hidden className="flex shrink-0 items-center">
+					<span aria-hidden className="icons-sm flex shrink-0 items-center">
 						{icon}
 					</span>
 				) : null}
@@ -64,7 +64,7 @@ export function EmptyState({
 			{icon ? (
 				<span
 					aria-hidden
-					className="mb-[var(--spacing-2)] flex size-14 items-center justify-center rounded-[var(--radius-card)] bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)]"
+					className="icons-lg mb-[var(--spacing-2)] flex size-14 items-center justify-center rounded-[var(--radius-card)] bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)]"
 				>
 					{icon}
 				</span>

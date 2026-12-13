@@ -56,7 +56,7 @@ export function MemberCardPage({ handle }: { handle: string }) {
 			>
 				<div className="mx-auto w-full max-w-[560px] px-[var(--spacing-4)] py-[var(--spacing-2)]">
 					<IconButton aria-label={t("app.back")} onClick={back} autoFocus>
-						<ChevronLeft size={24} strokeWidth={1.8} aria-hidden="true" />
+						<ChevronLeft className="size-[var(--icon-lg)]" aria-hidden="true" />
 					</IconButton>
 				</div>
 			</header>

@@ -11,12 +11,16 @@ import { BotName } from "../features/members/index.ts";
 import { MessageMenu, pauseReplyMenuItem } from "./message-menu.tsx";
 import { type MenuPoint, useLongPress } from "./use-long-press.ts";
 
+const caption =
+	"glass-control flex w-fit min-w-0 max-w-full items-center gap-[var(--spacing-1)] px-[var(--spacing-2)] py-[calc(var(--spacing-1)/2)] text-center text-body font-medium text-[var(--color-text-primary)]";
+
 export function ConversationAgentHeader({
 	agent,
 	conversation,
 	ownedAgent,
 	title,
 	statusText,
+	work,
 	working,
 	reply,
 	status,
@@ -28,6 +32,7 @@ export function ConversationAgentHeader({
 	ownedAgent: Member | undefined;
 	title: string;
 	statusText: string | undefined;
+	work?: { titles: string[]; step: string | undefined } | undefined;
 	/** The Bot has an accepted reply still running: the name line says so until the reply lands. */
 	working: boolean;
 	reply: { id: string; stop: () => void } | undefined;
@@ -37,6 +42,8 @@ export function ConversationAgentHeader({
 }) {
 	const { t } = useTranslation();
 	const workingLabel = !inline ? (statusText ?? (working ? t("chat.agentStatus.working") : undefined)) : undefined;
+	const primary = !inline && ownedAgent?.isDefault && !conversation.visit;
+	const moreTasks = (work?.titles.length ?? 0) - 1;
 	const [menu, setMenu] = useState<{ point: MenuPoint; replyId: string } | null>(null);
 	if (menu && menu.replyId !== reply?.id) setMenu(null);
 	// A touch hold must not synthesize an identity click on release, even when there is no active-reply menu.
@@ -48,6 +55,7 @@ export function ConversationAgentHeader({
 	const trigger = (anchor?: WebChatAnchor) => (
 		<Identity
 			data-chat-agent-identity
+			aria-description={workingLabel ? `${title} · ${workingLabel}` : title}
 			{...(onOpen ? { type: "button" as const, onClick: onOpen, "aria-label": label } : {})}
 			{...handlers}
 			aria-haspopup={reply ? "menu" : undefined}
@@ -61,36 +69,47 @@ export function ConversationAgentHeader({
 		>
 			<span
 				data-chat-agent-avatar
-				className={cn("glass-control flex p-[calc(var(--spacing-1)/2)]", inline ? "size-7" : "size-12")}
+				title={title}
+				className={cn(
+					"glass-control relative flex shrink-0 p-[calc(var(--spacing-1)/2)]",
+					inline ? "size-7" : "size-12",
+				)}
 			>
 				<Avatar
 					name={title}
 					src={agent.avatarUrl}
 					color={agent.avatarColor}
 					kind="bot"
-					presence={inline || conversation.isPrimary === false ? undefined : workingLabel ? "working" : "idle"}
+					presence={workingLabel ? "working" : primary ? "idle" : undefined}
 					size={inline ? 28 : 48}
 					className="size-full! rounded-[var(--radius-full)]!"
 				/>
+				{workingLabel && agent.avatarUrl && (
+					<span
+						aria-hidden
+						className="pointer-events-none absolute inset-0 rounded-full border border-[var(--color-accent)] motion-safe:animate-pulse"
+					/>
+				)}
 			</span>
-			<span
-				data-chat-agent-name
-				className="glass-control w-fit min-w-0 max-w-full px-[var(--spacing-2)] py-[calc(var(--spacing-1)/2)] text-center text-body font-medium text-[var(--color-text-primary)]"
-				title={workingLabel ?? title}
-			>
-				{workingLabel ? (
-					<span role="status" className="block truncate">
-						{workingLabel}
-					</span>
-				) : (
+			{workingLabel ? (
+				<span data-chat-agent-task role="status" aria-label={workingLabel} title={workingLabel} className={caption}>
+					<span className="min-w-0 truncate">{work?.step ?? work?.titles[0] ?? workingLabel}</span>
+					{moreTasks > 0 && (
+						<span aria-hidden className="shrink-0 text-caption tabular-nums text-[var(--color-text-secondary)]">
+							+{moreTasks}
+						</span>
+					)}
+				</span>
+			) : primary ? null : (
+				<span data-chat-agent-name className={caption} title={title}>
 					<BotName
 						name={title}
 						ownedBot={ownedAgent}
 						owner={conversationBotOwner(agent, conversation)}
 						compact="header"
 					/>
-				)}
-			</span>
+				</span>
+			)}
 		</Identity>
 	);
 	return (
@@ -99,11 +118,12 @@ export function ConversationAgentHeader({
 			aria-label={title}
 			className={cn(
 				"flex flex-col items-center gap-[var(--spacing-1)]",
+				primary && !workingLabel && "pb-[calc(var(--text-body--line-height)+var(--spacing-2))]",
 				inline ? "min-w-0 max-w-[min(20vi,16em)]" : "relative px-[var(--spacing-4)]",
 			)}
 		>
 			{status ? (
-				<WebChatPopover label={label} trigger={trigger}>
+				<WebChatPopover label={label} statusText={workingLabel} trigger={trigger}>
 					{status}
 				</WebChatPopover>
 			) : (
@@ -127,7 +147,7 @@ export function ConversationAgentStatus({ text }: { text: string }) {
 	);
 }
 
-export type ConversationBotSettings = (close: () => void) => ReactNode;
+export type ConversationBotSettings = (close: () => void, statusText?: string) => ReactNode;
 
 type HistoryProps = {
 	conversation: Conversation;

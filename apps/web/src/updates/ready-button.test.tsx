@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createI18n } from "@yonder/ui-i18n";
+import { ICON_STROKE } from "@yonder/ui-tokens";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, test, vi } from "vitest";
 import { UpdateReadyButtonView } from "./ready-button.tsx";
@@ -26,7 +27,7 @@ test("ready shortcut requires explicit restart consent and supports installation
 	expect(button).toHaveClass("size-11", "rounded-full");
 	expect(button.firstElementChild).toHaveClass("size-[var(--control-sm)]", "rounded-full", "bg-[var(--color-accent)]");
 	expect(button.querySelector("svg")).toHaveAttribute("width", "20");
-	expect(button.querySelector("svg")).toHaveAttribute("stroke-width", "1.7");
+	expect(button.querySelector("svg")).toHaveAttribute("stroke-width", String(ICON_STROKE.normal));
 	fireEvent.click(button);
 	expect(screen.getByRole("dialog")).toHaveTextContent("正在录音会先保存，重启后自动接着录");
 	expect(confirm).not.toHaveBeenCalled();

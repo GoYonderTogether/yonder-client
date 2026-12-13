@@ -4,7 +4,7 @@ import type { MouseEventHandler, ReactNode } from "react";
 import { useId } from "react";
 import type { TabId } from "../navigation/routes.ts";
 import { TABS } from "../navigation/routes.ts";
-import { TAB_ICONS } from "./tab-icons.tsx";
+import { TabIcon } from "./tab-icons.tsx";
 import type { TabUnreadMap } from "./tab-unread.ts";
 
 export interface RailProps {
@@ -68,7 +68,6 @@ export function Rail({
 			) : null}
 			<ul className="mt-[var(--spacing-2)] flex flex-col items-center gap-[var(--spacing-1)]">
 				{TABS.map((tab) => {
-					const Icon = TAB_ICONS[tab];
 					const selected = tab === current && !meOpen;
 					const tabUnread = unreadByTab?.[tab];
 					const unread = tabUnread?.count || tabUnread?.dot ? tabUnread : undefined;
@@ -89,7 +88,7 @@ export function Rail({
 								)}
 							>
 								<span className="relative">
-									<Icon selected={selected} />
+									<TabIcon tab={tab} selected={selected} />
 									{unread ? (
 										<>
 											<span id={`${badgeBase}-${tab}`} className="sr-only">

@@ -178,6 +178,7 @@
 
 	/* Deeper Semi palette steps preserve caption contrast; feedback hues are unchanged. */
 	--color-success: #25772f; /* green-7 */
+	--color-bot-star: #e8a713;
 	--color-warning: #a84a00; /* orange-7 */
 	--color-warning-subtle: #fff8ea; /* orange-0 */
 	--color-danger: #d52515; /* red-6 */
@@ -295,6 +296,7 @@
 	--color-border-strong: #555b61; /* grey-3 */
 
 	--color-success: #5dc264; /* green-5 */
+	--color-bot-star: #ffcf56;
 	--color-warning: #ffae43; /* orange-5 */
 	--color-warning-subtle: rgba(255, 174, 67, 0.2);
 	--color-danger: #fc725a; /* red-5 */
@@ -435,7 +437,6 @@
 	--icon-sm: calc(16px * var(--ui-scale));
 	--icon-md: calc(20px * var(--ui-scale));
 	--icon-lg: calc(24px * var(--ui-scale));
-	--icon-tab: calc(22px * var(--ui-scale));
 	/* An avatar's initial letter: it fills a 16 or 24px tile, so it is a glyph size, not a text role. */
 	--text-avatar-sm: calc(8px * var(--ui-scale));
 	--text-avatar-md: calc(10px * var(--ui-scale));

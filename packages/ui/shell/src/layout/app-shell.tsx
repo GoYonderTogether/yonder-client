@@ -15,6 +15,7 @@ import { Rail } from "./rail.tsx";
 import { ShellProvider } from "./shell-context.tsx";
 import type { SideStack } from "./side-layers.tsx";
 import type { TabUnreadMap } from "./tab-unread.ts";
+import { useChromeSize } from "./use-chrome-size.ts";
 import { useShellLayout } from "./use-shell-layout.tsx";
 import { WorkViewsHost } from "./work-views.tsx";
 import { WorkspaceListPane } from "./workspace-list-pane.tsx";
@@ -135,7 +136,8 @@ function AppShellBody(props: AppShellProps) {
 		setSidebarOpen,
 		dockTab,
 		setDockHeight,
-		nativeComposer,
+		composerOnList,
+		composerOnSide,
 		covering,
 		sideOpen,
 		inlineSide,
@@ -166,6 +168,13 @@ function AppShellBody(props: AppShellProps) {
 		contentChrome,
 	} = layout;
 
+	const dock =
+		!phone && composer ? (
+			<WorkspaceComposer onHeightChange={setDockHeight} reading={readingChat}>
+				{resumeInChat ? <div className="flex justify-end pb-[var(--spacing-2)]">{resumeInChat}</div> : null}
+				{composer}
+			</WorkspaceComposer>
+		) : null;
 	const panesClass = cn("flex min-h-0 min-w-0 flex-1", (fillWorkspace || keepChatRail || floating) && "relative");
 
 	return (
@@ -225,6 +234,7 @@ function AppShellBody(props: AppShellProps) {
 								resizeLabel={labels.resizeList}
 							>
 								<ShellProvider value={listChrome}>{list}</ShellProvider>
+								{composerOnList && !composerOnSide ? dock : null}
 							</WorkspaceListPane>
 						) : null}
 						<GesturePanel
@@ -256,25 +266,7 @@ function AppShellBody(props: AppShellProps) {
 								)}
 							>
 								<ShellProvider value={contentChrome}>{content}</ShellProvider>
-								{!phone && composer ? (
-									<div
-										ref={nativeComposer}
-										data-native-composer
-										className="relative shrink-0 px-[var(--spacing-4)] pb-[var(--spacing-4)]"
-									>
-										<div
-											className={cn(
-												"mx-auto w-full",
-												readingChat ? "max-w-[var(--width-reading)]" : "max-w-[var(--width-wide)]",
-											)}
-										>
-											{resumeInChat ? (
-												<div className="flex justify-end pb-[var(--spacing-2)]">{resumeInChat}</div>
-											) : null}
-											{composer}
-										</div>
-									</div>
-								) : null}
+								{!composerOnList && !composerOnSide ? dock : null}
 								{phone && !mainBotOpen && !meOpen && (detailOpen || !list) ? (
 									<MobileDock
 										composer={composer}
@@ -304,7 +296,9 @@ function AppShellBody(props: AppShellProps) {
 							containerRef={floatingLayer}
 						/>
 					</div>
-					{side ? <DetailDock side={side} desktop={desktop} layout={layout} /> : null}
+					{side ? (
+						<DetailDock side={composerOnSide ? { ...side, composer: dock } : side} desktop={desktop} layout={layout} />
+					) : null}
 				</div>
 				{rootDock ? (
 					<MobileDock
@@ -355,6 +349,26 @@ function AppShellBody(props: AppShellProps) {
 					{workViews}
 				</WorkViewsHost>
 			) : null}
+		</div>
+	);
+}
+
+/** Measure the visible slot, including when a resize moves it between panels. */
+function WorkspaceComposer({
+	children,
+	reading,
+	onHeightChange,
+}: {
+	children: ReactNode;
+	reading: boolean;
+	onHeightChange: (height: number) => void;
+}) {
+	const ref = useChromeSize("--native-dock-height", true, onHeightChange);
+	return (
+		<div ref={ref} data-native-composer className="relative shrink-0 px-[var(--spacing-4)] pb-[var(--spacing-4)]">
+			<div className={cn("mx-auto w-full", reading ? "max-w-[var(--width-reading)]" : "max-w-[var(--width-wide)]")}>
+				{children}
+			</div>
 		</div>
 	);
 }

@@ -27,7 +27,7 @@ export function Checkbox({ children, className, disabled, ref, ...props }: Check
 				/>
 				<Check
 					aria-hidden
-					strokeWidth={3}
+					strokeWidth="var(--icon-stroke-selected)"
 					className="pointer-events-none absolute size-[var(--icon-sm)] text-[var(--color-text-primary)] opacity-0 peer-checked:opacity-100"
 				/>
 			</span>

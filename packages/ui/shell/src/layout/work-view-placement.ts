@@ -6,6 +6,7 @@ const DOCKS = "[data-native-composer], [data-mobile-dock]";
 const BLOCKERS = [
 	"[data-chat-agent-avatar]",
 	"[data-chat-agent-name]",
+	"[data-chat-agent-task]",
 	"[data-floating-status] > *",
 	"[data-chat-jump-latest]",
 	"[data-detail-dock]",

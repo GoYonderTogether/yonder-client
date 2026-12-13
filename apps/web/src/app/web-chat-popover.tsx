@@ -1,7 +1,13 @@
-import { cn, MenuSurface } from "@yonder/ui-components";
-import { Overlay, useDismiss, useShellChrome } from "@yonder/ui-shell";
-import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
+import { cn, IconButton, MenuSurface } from "@yonder/ui-components";
+import { GesturePanel, Overlay, useDismiss, useShellChrome } from "@yonder/ui-shell";
+import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
+import { X } from "lucide-react";
+import { AnimatePresence } from "motion/react";
+import { type ReactNode, useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+
+import { usePreviewHistory } from "../preview/use-preview-history.ts";
 
 export type WebChatAnchor = {
 	ref: (node: HTMLElement | null) => void;
@@ -15,19 +21,22 @@ export type WebChatAnchor = {
 export function WebChatPopover({
 	label,
 	trailing,
+	statusText,
 	trigger,
 	children,
 }: {
 	label: string;
 	trailing?: boolean;
+	statusText?: string | undefined;
 	trigger: (anchor: WebChatAnchor) => ReactNode;
-	children: (close: () => void) => ReactNode;
+	children: (close: () => void, statusText?: string) => ReactNode;
 }) {
 	const { t } = useTranslation();
 	const { desktop, mode } = useShellChrome();
 	const [open, setOpen] = useState(false);
 	const sheet = trailing && !desktop;
-	const anchored = open && !sheet;
+	const fullscreen = !trailing && !desktop;
+	const anchored = open && desktop === true;
 	const root = useRef<HTMLDivElement>(null);
 	const anchor = useRef<HTMLElement>(null);
 	const content = useRef<HTMLDivElement>(null);
@@ -37,6 +46,8 @@ export function WebChatPopover({
 		anchor.current?.focus({ preventScroll: true });
 	};
 
+	const revealFrom = useCallback(() => anchor.current?.querySelector("[data-chat-agent-avatar]") ?? anchor.current, []);
+	usePreviewHistory(close, fullscreen && open);
 	useDismiss(anchored, close, 19);
 
 	useLayoutEffect(() => {
@@ -70,7 +81,34 @@ export function WebChatPopover({
 				"aria-haspopup": "dialog",
 				onClick: open ? close : () => setOpen(true),
 			})}
-			{sheet ? (
+			{fullscreen ? (
+				createPortal(
+					<AnimatePresence>
+						{open ? (
+							<div className="pointer-events-none fixed inset-0 z-50">
+								<GesturePanel
+									open
+									modal
+									layerKey="bot-status"
+									label={label}
+									priority={19}
+									revealFrom={revealFrom}
+									onBack={close}
+									className="glass-sheet pointer-events-auto [--glass-fill-sheet:color-mix(in_srgb,var(--color-bg-base)_98%,transparent)] px-[max(var(--spacing-4),var(--safe-area-left,env(safe-area-inset-left)),var(--safe-area-right,env(safe-area-inset-right)))] pt-[var(--safe-area-top,env(safe-area-inset-top))]"
+								>
+									<div className="glass-actions absolute z-10 mt-[var(--spacing-3)]">
+										<IconButton size="sm" aria-label={t("app.close")} onClick={close}>
+											<X size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} aria-hidden />
+										</IconButton>
+									</div>
+									{children(close, statusText)}
+								</GesturePanel>
+							</div>
+						) : null}
+					</AnimatePresence>,
+					document.body,
+				)
+			) : sheet ? (
 				<Overlay
 					open={open}
 					mode={mode}
@@ -101,7 +139,7 @@ export function WebChatPopover({
 						tabIndex={-1}
 						className="max-h-[min(70dvh,32rem,calc(100dvh_-_var(--frame-header-height,var(--control-lg))_-_var(--native-dock-height,0px)_-_var(--spacing-12)))] overflow-y-auto overscroll-contain outline-none"
 					>
-						{children(close)}
+						{children(close, statusText)}
 					</div>
 				</MenuSurface>
 			) : null}

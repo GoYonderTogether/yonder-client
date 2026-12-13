@@ -1,4 +1,6 @@
 import { setShellHaptics } from "@yonder/ui-shell";
+import { ICON_STROKE } from "@yonder/ui-tokens";
+import { LucideProvider } from "lucide-react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { preventUnhandledDropNavigation } from "../lib/document-navigation.ts";
@@ -23,5 +25,9 @@ export function mountApp(root: HTMLElement) {
 	setShellHaptics(haptic);
 	const tray = isTrayPanel();
 	if (!tray) preloadPublicEntry(location.pathname);
-	createRoot(root).render(<StrictMode>{tray ? <TrayPanel /> : <App />}</StrictMode>);
+	createRoot(root).render(
+		<StrictMode>
+			<LucideProvider strokeWidth={ICON_STROKE.normal}>{tray ? <TrayPanel /> : <App />}</LucideProvider>
+		</StrictMode>,
+	);
 }

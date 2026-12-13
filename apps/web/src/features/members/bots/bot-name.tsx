@@ -1,7 +1,50 @@
 import type { ConversationMember, Member } from "@yonder/protocol";
 import { cn } from "@yonder/ui-components";
+import { Star } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+
+function MainBotStar() {
+	const { t } = useTranslation();
+	return (
+		<span
+			data-bot-label
+			title={t("bots.mainLabel")}
+			className="inline-flex h-[var(--spacing-5)] shrink-0 items-center justify-center text-[var(--color-bot-star)]"
+		>
+			<Star aria-hidden className="size-[var(--icon-sm)]" fill="currentColor" />
+			<span className="sr-only">{t("bots.mainLabel")}</span>
+		</span>
+	);
+}
+
+export function BotSwitchLabel({
+	name,
+	primary,
+	remark,
+}: {
+	name: string;
+	primary: boolean | undefined;
+	remark?: string | undefined;
+}) {
+	return (
+		<span className="flex min-w-0 items-center gap-[var(--spacing-1)]">
+			<span className={remark ? "min-w-0 max-w-1/2 shrink-0 truncate" : "min-w-0 truncate"} title={name}>
+				{name}
+			</span>{" "}
+			{primary && <MainBotStar />}
+			{remark && (
+				<span
+					data-bot-switcher-remark
+					title={remark}
+					className="min-w-0 truncate border-s border-[var(--color-border-default)] ps-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)]"
+				>
+					{remark}
+				</span>
+			)}
+		</span>
+	);
+}
 
 export function BotName({
 	name,
@@ -18,7 +61,7 @@ export function BotName({
 	const showOwner = owner !== undefined;
 	const role = showOwner ? undefined : ownedBot?.botRoleLabel;
 	const primary = !showOwner && ownedBot?.isDefault;
-	const label = primary ? t("bots.mainLabel") : t("bots.aiLabel");
+
 	const ownerText = owner?.displayName.trim() || t("bots.externalOwner");
 	return (
 		<span
@@ -61,17 +104,16 @@ export function BotName({
 					</span>{" "}
 				</>
 			) : null}
-			<span
-				data-bot-label
-				className={cn(
-					"inline-flex h-[var(--spacing-5)] shrink-0 items-center justify-center whitespace-nowrap rounded-[var(--radius-full)] px-[var(--spacing-2)] text-caption font-medium",
-					primary
-						? "bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]"
-						: "bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)]",
-				)}
-			>
-				{label}
-			</span>
+			{primary ? (
+				<MainBotStar />
+			) : (
+				<span
+					data-bot-label
+					className="inline-flex h-[var(--spacing-5)] shrink-0 items-center justify-center whitespace-nowrap rounded-[var(--radius-full)] bg-[var(--color-bg-subtle)] px-[var(--spacing-2)] text-caption font-medium text-[var(--color-text-secondary)]"
+				>
+					{t("bots.aiLabel")}
+				</span>
+			)}
 			{role ? (
 				<>
 					{" "}

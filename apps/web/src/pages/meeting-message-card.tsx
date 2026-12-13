@@ -1,10 +1,9 @@
 import type { Message } from "@yonder/protocol";
-import { TaskGlyph } from "@yonder/ui-components";
+import { RecordingGlyph, TaskGlyph } from "@yonder/ui-components";
 import type { CachedMessage } from "@yonder/ui-data";
 import { ChevronRight } from "lucide-react";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
-import { RecordingNoteIcon } from "../app/recording-note-icon.tsx";
 import { recordingDuration } from "../features/meetings/index.ts";
 import { useOpenMeetingDetail } from "./meeting-detail.tsx";
 import { recordingNoteDate, recordingNoteDuration } from "./meeting-message-summary.ts";
@@ -42,6 +41,7 @@ export function MeetingMessageCard({
 		.filter(Boolean)
 		.join(" · ");
 	const clickable = Boolean(onOpen) && !sync;
+	const Icon = task ? TaskGlyph : RecordingGlyph;
 	const Card = clickable ? "button" : "div";
 	return (
 		<Card
@@ -63,11 +63,7 @@ export function MeetingMessageCard({
 			className={`flex min-h-[var(--control-lg)] w-full flex-col justify-center gap-[var(--spacing-2)] rounded-[var(--radius-card)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-raised)] px-[var(--spacing-3)] py-[var(--spacing-2)] text-start text-[var(--color-text-primary)] ${self ? "max-w-[min(var(--message-bubble-width),calc(var(--control-lg)*7))]" : "max-w-[calc(var(--control-lg)*7)]"} ${clickable ? "hover:bg-[var(--color-bg-hover)]" : ""}`}
 		>
 			<span className="flex items-center gap-[var(--spacing-3)]">
-				{task ? (
-					<TaskGlyph aria-hidden="true" size={20} className="shrink-0" />
-				) : (
-					<RecordingNoteIcon aria-hidden="true" className="shrink-0" />
-				)}
+				<Icon aria-hidden className="size-[var(--icon-md)] shrink-0" />
 				<span className="min-w-0 flex-1 text-body font-medium">
 					<span className="block truncate">{title}</span>
 					{task ? (
@@ -87,7 +83,10 @@ export function MeetingMessageCard({
 					) : null}
 				</span>
 				{clickable ? (
-					<ChevronRight aria-hidden="true" size={18} className="shrink-0 text-[var(--color-text-secondary)]" />
+					<ChevronRight
+						aria-hidden="true"
+						className="size-[var(--icon-sm)] shrink-0 text-[var(--color-text-secondary)]"
+					/>
 				) : null}
 			</span>
 			{transcript ? (

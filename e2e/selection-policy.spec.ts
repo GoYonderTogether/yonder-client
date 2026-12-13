@@ -69,8 +69,8 @@ test("chrome is not selectable and content is", async ({ page }) => {
 	expect(facts.messageBody?.select).not.toBe("none");
 	expect(facts.selectable?.select).toBe("text");
 
-	// Dragging across the avatar name selects nothing; dragging across the body selects the text.
-	const name = page.locator("[data-chat-agent-name], [data-message-avatar-button]").first();
+	// Dragging across the avatar selects nothing; dragging across the body selects the text.
+	const name = page.locator("[data-chat-agent-avatar], [data-message-avatar-button]").first();
 	const nameBox = await name.boundingBox();
 	if (nameBox && nameBox.width > 10) {
 		await page.mouse.move(nameBox.x + 2, nameBox.y + nameBox.height / 2);

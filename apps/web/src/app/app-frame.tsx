@@ -5,6 +5,7 @@ import type { LayoutMode } from "@yonder/ui-shell";
 import { AppShell, BOT_VISITS, locate, MAIN_CONVERSATION, SidePanelProvider, tabPath } from "@yonder/ui-shell";
 import type { ReactNode } from "react";
 import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { InviteRailButton, isMeSection } from "../features/me/index.ts";
@@ -18,6 +19,7 @@ import { useLocalFilesAdapter } from "../lib/local-files.ts";
 import { isDesktopExperience, isMacDesktopShell } from "../lib/platform.ts";
 import { primaryConversation, selectedConversation } from "../pages/conversation-presentation.tsx";
 import { readMemoryView, showsMemoryBack } from "../pages/memory/memory-view.ts";
+import { ConversationPage } from "../pages/messages-page.tsx";
 import { NotFoundPage } from "../pages/not-found-page.tsx";
 import { BotTabAvatar } from "../pages/unread-badge.tsx";
 import { UpdateReadyButton } from "../updates/ready-button.tsx";
@@ -31,12 +33,13 @@ import { ComposerQuoteContext } from "./composer-quote.tsx";
 import { AI_PATH, conversationPath } from "./conversation-path.ts";
 import { FileDropZone } from "./file-drop-zone.tsx";
 import { chatDockFor, frameTabLabels } from "./frame-chrome.tsx";
-import { type ComposerKind, FrameComposer } from "./frame-composer.tsx";
+import { FrameComposer } from "./frame-composer.tsx";
 import { FrameEffects } from "./frame-effects.tsx";
 import { frameMeStack } from "./frame-me-stack.tsx";
 import { frameScreens } from "./frame-screens/index.tsx";
 import { MessageNotifications, notificationDestination } from "./message-notifications.tsx";
 import { PhoneSidebarContent } from "./phone-sidebar-content.tsx";
+import { ReadingSourceProvider } from "./reading-source.tsx";
 import { DetailDiscardDialog, useSideStack } from "./side-panel.tsx";
 import { BotPresetOverlay } from "./task-bot-drawer.tsx";
 import { useConversationGroups } from "./use-conversation-groups.ts";
@@ -54,6 +57,14 @@ import { MAIN_BOT_PATH, usePhoneTabs } from "./use-phone-tabs.ts";
 import { useTaskPreset } from "./use-task-preset.ts";
 import { useTrayRecordingActions } from "./use-tray-recording-actions.ts";
 export function AppFrame() {
+	return (
+		<ReadingSourceProvider>
+			<Frame />
+		</ReadingSourceProvider>
+	);
+}
+
+function Frame() {
 	const localFiles = useLocalFilesAdapter();
 	const { t } = useTranslation();
 	const navigate = useNavigate();
@@ -123,17 +134,8 @@ export function AppFrame() {
 	const watchingVisit = tab === "ai" && conversation?.visit?.role === "host";
 	const chatTab = tab === "ai";
 	const taskSelection = tab === "tasks" && selection !== "scheduled" ? selection : null;
-	// The frame assembles a composer for a chat, a contact chat and a task session; the Memory
-	// timeline only assembles the timeline (docs/architecture.md, kept since 905e5bdba).
-	const memoryTimeline =
-		tab === "memory" && (memoryView.kind === "timeline" || (memoryView.kind === "home" && layoutMode === "wide"));
-	const composerKind: ComposerKind | null = taskSelection
-		? "item"
-		: memoryTimeline
-			? null
-			: tab === "ai" && (visitsRoute || watchingVisit)
-				? null
-				: "ai";
+	const composerKind = taskSelection ? "item" : visitsRoute || watchingVisit ? null : "ai";
+	const sheetEditor = useRef<HTMLTextAreaElement>(null);
 	const chat = useFrameChat({
 		personId: person?.id,
 		conversation,
@@ -142,7 +144,7 @@ export function AppFrame() {
 			if (navigation.current() === "/tasks/new") navigate(`/tasks/${encodeURIComponent(id)}`, { replace: true });
 		},
 	});
-	const { draft, compact } = chat;
+	const { draft } = chat;
 	const primary = primaryConversation(items, bot?.id);
 	const mobileBot = phone && tab === "ai" && !visitsRoute;
 	const tabs = usePhoneTabs(navigation, phone, mobileBot);
@@ -160,7 +162,7 @@ export function AppFrame() {
 		person?.id,
 		path,
 		meOpen,
-		[conversation?.id ?? primary?.id, layoutMode === "wide"],
+		conversation?.id ?? primary?.id,
 		tab === "ai",
 		desktop,
 	);
@@ -190,8 +192,22 @@ export function AppFrame() {
 		mobile: phone && !taskSelection,
 		path: location.pathname,
 		composerHere: aiDockHere,
+		drawerTarget: conversation ? conversationPath(conversation, groupsContext) : AI_PATH,
 		onAi: tab === "ai",
 	});
+	const pageConversation = aiDockHere && !chatTab ? conversation : undefined;
+	const historyVisible =
+		!meOpen && !!pageConversation && (phone ? preset.drawerOpen : layers.expanded && layers.active === "ai-panel");
+	const history = pageConversation ? (
+		<ConversationPage
+			key={pageConversation.id}
+			conversationId={pageConversation.id}
+			disconnected={disconnected}
+			contacts={contacts.data?.items}
+			mainBotHome={phone}
+			readActive={historyVisible}
+		/>
+	) : null;
 	const primaryResource =
 		taskSelection && taskSelection !== "new"
 			? `task:${taskSelection}`
@@ -215,6 +231,7 @@ export function AppFrame() {
 		settings: meOpen,
 		// The workspace composer may use a Bot even when no chat is foregrounded.
 		currentConversation: chatTab ? conversation : undefined,
+		history,
 		personId: person?.id,
 		defaultBot: bot,
 		contacts: contacts.data?.items,
@@ -289,32 +306,43 @@ export function AppFrame() {
 			</ChunkBoundary>
 		);
 	}
+	function showHistory(focus = false) {
+		if (!pageConversation) return;
+		const editor = chat.editorRef.current;
+		if (historyVisible) {
+			if (focus) editor?.focus({ preventScroll: true });
+			return;
+		}
+		const open = () => {
+			if (phone) preset.openSheet();
+			else layers.open({ kind: "ai" });
+		};
+		if (!focus) return open();
+		// The sheet moves the editor. Keep focus inside this tap for the iOS keyboard.
+		flushSync(open);
+		const next = phone ? sheetEditor.current : chat.editorRef.current;
+		next?.focus({ preventScroll: true });
+		if (editor && next && next !== editor && next.value === editor.value)
+			next.setSelectionRange(editor.selectionStart, editor.selectionEnd);
+	}
 	const composer =
 		chat.localTask || composerKind === null ? null : (
 			<FrameComposer
-				draft={draft}
 				chat={chat}
-				compact={compact}
 				microphoneOccupied={Boolean(meeting.active || meeting.interrupted || meeting.recorder.busy)}
 				onVoiceActivityChange={meeting.setShortVoiceActive}
-				recipientName={chat.recipientName ?? bot?.displayName ?? null}
 				mobilePicker={!desktop}
 				onAttachmentPanelChange={mobileBot && !preset.drawerOpen ? setComposerAttachmentOpen : undefined}
 				onMeeting={recordingConversation ? () => recordingSurface.start(recordingConversation) : undefined}
 				disconnected={disconnected}
-				sendOnEnter={desktop}
 				skills={skills.data?.items}
 				contacts={contacts.data?.items}
 				bot={bot}
-				kind={composerKind}
 				personId={person?.id}
 				taskSelection={taskSelection}
 				api={api}
-				onAfterSend={
-					composerKind === "ai" && tab !== "ai" && conversation
-						? () => (desktop ? layers.open({ kind: "ai", conversationId: conversation.id }) : preset.openSheet())
-						: undefined
-				}
+				sheetEditor={preset.drawerOpen ? sheetEditor : undefined}
+				onShowHistory={pageConversation ? showHistory : undefined}
 			/>
 		);
 	const dock =
@@ -323,7 +351,9 @@ export function AppFrame() {
 	useReconnectNotice(disconnected, chatVisible, person?.id);
 	const workViewsContext = { ownerId: person?.id, conversationId: meOpen ? undefined : chat.target?.id };
 	const openConversationId =
-		chatTab && !visitFolder && !meOpen && !sideCover && !preset.drawerOpen ? conversation?.id : undefined;
+		historyVisible || (chatTab && !visitFolder && !meOpen && !sideCover && !preset.drawerOpen)
+			? conversation?.id
+			: undefined;
 	const activeItemId = !meOpen && !sideCover ? taskSelection : null;
 	const watchedConversationId =
 		openConversationId ?? (activeItemId ? chat.itemSession.data?.conversation.id : undefined);
@@ -425,9 +455,8 @@ export function AppFrame() {
 						/>
 						<BotPresetOverlay
 							preset={preset}
-							title={bot?.displayName ?? ""}
-							conversationId={conversation?.id ?? null}
-							disconnected={disconnected}
+							title={chat.recipientName ?? bot?.displayName ?? ""}
+							history={history}
 							status={preset.drawerOpen ? recordingSurface.status : null}
 						>
 							{composer}

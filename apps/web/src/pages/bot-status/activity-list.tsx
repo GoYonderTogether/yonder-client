@@ -9,7 +9,6 @@ import type {
 } from "@yonder/protocol";
 import { Button, cn, EmptyState, ListGroup, ListRow, ListValue, LoadingRow } from "@yonder/ui-components";
 import { useItem } from "@yonder/ui-data";
-import { useOptionalSidePanel } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Bell, BookmarkCheck, ChevronDown, FileText, Layers } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
@@ -18,7 +17,6 @@ import { supportsDesktopBrowser } from "../../lib/platform.ts";
 import { observeTaskBrowserState, openTaskBrowserSession, type TaskBrowserSession } from "../../lib/task-browser.ts";
 import { itemFailure, itemGroup, itemGroupKey, itemTimeLabel, localDay } from "../items-format.ts";
 import { useMinute } from "../memory/memory-format.ts";
-import { MemoryChangesPane } from "../memory-updated-line.tsx";
 import { resultWord } from "../schedule-format.ts";
 
 type Entry = {
@@ -48,6 +46,7 @@ export function ActivityList({
 	openItem,
 	openMessage,
 	openSchedule,
+	openChanges,
 	openHistory,
 }: {
 	appearance?: "card" | "plain";
@@ -66,10 +65,10 @@ export function ActivityList({
 	openItem: (id: string) => void;
 	openMessage: (conversationId: string, messageId: string) => void;
 	openSchedule: (id: string, title: string) => void;
+	openChanges: (row: BotStatusEntry) => void;
 	openHistory: () => void;
 }) {
 	const { t, i18n } = useTranslation();
-	const side = useOptionalSidePanel();
 	const [workViews, setWorkViews] = useState<readonly TaskBrowserSession[]>([]);
 	useEffect(() => {
 		if (!owner || !supportsDesktopBrowser()) return;
@@ -117,17 +116,11 @@ export function ActivityList({
 	}
 	for (const row of serverEntries) {
 		if (row.kind === "background") continue;
-		let open =
-			row.memoryChanges?.length && side
-				? () =>
-						side.push({
-							key: `memory-change:${row.id}`,
-							title: t("chat.memoryUpdated"),
-							content: <MemoryChangesPane changes={row.memoryChanges ?? []} />,
-						})
-				: row.messageId
-					? () => openMessage(row.conversationId, row.messageId ?? "")
-					: undefined;
+		let open = row.memoryChanges?.length
+			? () => openChanges(row)
+			: row.messageId
+				? () => openMessage(row.conversationId, row.messageId ?? "")
+				: undefined;
 		let title = row.title ?? "";
 		let detail = row.detail;
 		if (row.kind === "schedule") {
@@ -228,7 +221,7 @@ export function ActivityList({
 							/>
 						))}
 						{background.map(([day, list]) => (
-							<BackgroundRows key={day} rows={list} />
+							<BackgroundRows key={day} rows={list} openChanges={openChanges} />
 						))}
 					</ListGroup>
 				) : null;
@@ -308,10 +301,9 @@ function RunningItem({
 	);
 }
 
-function BackgroundRows({ rows }: { rows: BotStatusEntry[] }) {
+function BackgroundRows({ rows, openChanges }: { rows: BotStatusEntry[]; openChanges: (row: BotStatusEntry) => void }) {
 	const { t, i18n } = useTranslation();
 	const [open, setOpen] = useState(false);
-	const side = useOptionalSidePanel();
 	return (
 		<>
 			<ListRow
@@ -326,15 +318,9 @@ function BackgroundRows({ rows }: { rows: BotStatusEntry[] }) {
 				? rows.map((row) => (
 						<ListRow
 							key={row.id}
-							disabled={!row.memoryChanges?.length || !side}
-							chevron={Boolean(row.memoryChanges?.length && side)}
-							onClick={() =>
-								side?.push({
-									key: `memory-change:${row.id}`,
-									title: t("chat.memoryUpdated"),
-									content: <MemoryChangesPane changes={row.memoryChanges ?? []} />,
-								})
-							}
+							disabled={!row.memoryChanges?.length}
+							chevron={Boolean(row.memoryChanges?.length)}
+							onClick={() => openChanges(row)}
 							title={t(`botStatus.backgroundWork.${row.title}`, { defaultValue: t("botStatus.automaticWork") })}
 							trailing={itemTimeLabel(row.at, i18n.language)}
 							subtitle={

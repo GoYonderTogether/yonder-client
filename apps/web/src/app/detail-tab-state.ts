@@ -15,8 +15,7 @@ export type SideEntry =
 	  }
 	| { kind: "group"; conversationId: string }
 	| { kind: "recording" }
-	/** The AI conversation beside a page that is not the AI page, opened by sending from its composer. */
-	| { kind: "ai"; conversationId: string }
+	| { kind: "ai" }
 	| { kind: "page"; page: SidePage };
 
 export function entryKey(entry: SideEntry): string {
@@ -50,7 +49,7 @@ export type DetailTab = {
 export type DetailState = { tabs: readonly DetailTab[]; active: string | null; expanded: boolean };
 export const emptyDetail: DetailState = { tabs: [], active: null, expanded: false };
 
-export function detailScope(path: string, primary: string | undefined, wide: boolean): string {
+export function detailScope(path: string, primary: string | undefined): string {
 	const route = locate(path.split(/[?#]/, 1)[0] ?? "");
 	if (!route) return JSON.stringify(["route", path]);
 	const [first, second] = route.detail;
@@ -58,7 +57,7 @@ export function detailScope(path: string, primary: string | undefined, wide: boo
 		const chat = first === BOT_VISITS ? (second ?? BOT_VISITS) : (first ?? primary ?? MAIN_CONVERSATION);
 		return JSON.stringify([route.tab, chat]);
 	}
-	if (route.tab === "memory" && !first && wide) return JSON.stringify([route.tab, "timeline"]);
+	if (route.tab === "memory" && !first) return JSON.stringify([route.tab, "timeline"]);
 	return JSON.stringify(route.tab ? [route.tab, ...route.detail] : ["settings"]);
 }
 

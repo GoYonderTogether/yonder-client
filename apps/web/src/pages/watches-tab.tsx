@@ -99,7 +99,7 @@ export function WatchesTab() {
 			) : null}
 			{!connectors.length && !plans.length && !goals.length && !failed ? (
 				<ListGroup>
-					<EmptyState as="li" icon={<NotebookPen size={24} strokeWidth={1.6} />} title={t("tasks.watchEmpty")} />
+					<EmptyState as="li" icon={<NotebookPen />} title={t("tasks.watchEmpty")} />
 				</ListGroup>
 			) : null}
 		</div>

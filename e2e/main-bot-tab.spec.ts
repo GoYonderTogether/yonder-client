@@ -46,7 +46,10 @@ test("the first phone tab opens the existing primary chat and keeps only its own
 	await expect(mainBot.locator(".bot-tab-avatar")).toBeVisible();
 	// The chat is already the AI tab's own page; the header keeps the Bot's own name.
 	await expect(page.getByRole("log")).toBeVisible();
-	await expect(page.locator("[data-floating-frame-header] [data-chat-agent-name]")).toContainText(bot.displayName);
+	await expect(page.locator("[data-floating-frame-header] [data-chat-agent-avatar]")).toHaveAttribute(
+		"title",
+		bot.displayName,
+	);
 	// The AI page is its own tab root, so the open chat is already read and carries no mark.
 	await expect(mainBot).toHaveAttribute("aria-current", "page");
 	await expect(mainBot.getByRole("img", { name: /未读消息/ })).toHaveCount(0);
@@ -173,8 +176,11 @@ test("an existing primary conversation deep link lands on the AI tab, not a seco
 	await expect(firstTab).toHaveAccessibleName("AI");
 	await expect(firstTab).toHaveAttribute("aria-current", "page");
 	await expect(page).toHaveURL(/\/ai\/chat-route-check$/);
-	// The main Bot's own header names it (its label reads "主 Bot", not the chosen nickname).
-	await expect(page.locator("[data-floating-frame-header] [data-chat-agent-name]")).toContainText(bot.displayName);
+	// The header identifies the main Bot through its avatar tooltip.
+	await expect(page.locator("[data-floating-frame-header] [data-chat-agent-avatar]")).toHaveAttribute(
+		"title",
+		bot.displayName,
+	);
 	await expect(page.getByRole("textbox", { name: /和 界面验收 BOT 说/ })).toBeVisible();
 });
 

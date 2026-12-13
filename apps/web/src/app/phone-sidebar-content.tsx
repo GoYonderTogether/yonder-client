@@ -6,6 +6,7 @@ import { ICON_SIZE } from "@yonder/ui-tokens";
 import { CalendarClock, Clock3, ListChecks, LoaderCircle, X } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { BotSwitchLabel } from "../features/members/bots/bot-name.tsx";
 import { UnreadBadge } from "../pages/unread-badge.tsx";
 import { conversationPath } from "./conversation-path.ts";
 import { useConversationGroups } from "./use-conversation-groups.ts";
@@ -77,7 +78,7 @@ export function PhoneSidebarContent({
 										size={32}
 									/>
 								}
-								title={peer?.displayName ?? ""}
+								title={<BotSwitchLabel name={peer?.displayName ?? ""} primary={conversation.isPrimary} />}
 								trailing={
 									conversation.id === activeConversationId ? null : (
 										<UnreadBadge count={conversation.unreadCount} dot={Boolean(conversation.muted)} />

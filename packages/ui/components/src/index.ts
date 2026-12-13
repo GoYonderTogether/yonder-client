@@ -5,6 +5,13 @@
  * no device checks.
  */
 
+export {
+	AudioLines as RecordingGlyph,
+	ContactRound as ContactsGlyph,
+	Folder as FolderGlyph,
+	ListChecks as TaskGlyph,
+	MessageCircle as ChatGlyph,
+} from "lucide-react";
 export type { AmbientFieldProps } from "./ambient/ambient-field.tsx";
 export { AmbientField, DEFAULT_VEIL } from "./ambient/ambient-field.tsx";
 export type { AvatarProps, AvatarSize } from "./avatar/avatar.tsx";
@@ -54,11 +61,6 @@ export type { SearchInputProps } from "./field/search-input.tsx";
 export { SearchInput } from "./field/search-input.tsx";
 export type { SelectFieldProps } from "./field/select-field.tsx";
 export { SelectField } from "./field/select-field.tsx";
-export { ACTIVITY_GLYPHS, ContactsGlyph, RecordingGlyph, TaskGlyph } from "./flat-icon/activity-glyphs.tsx";
-export type { FileGlyphProps, FileGlyphType } from "./flat-icon/file-glyphs.tsx";
-export { FileGlyph, FolderGlyph } from "./flat-icon/file-glyphs.tsx";
-export type { FlatIconProps } from "./flat-icon/flat-icon.tsx";
-export { ChatGlyph, FlatGlyph, MEMORY_KIND_GLYPHS } from "./flat-icon/flat-icon.tsx";
 export type { IconButtonProps } from "./icon-button/icon-button.tsx";
 export { IconButton } from "./icon-button/icon-button.tsx";
 export type { ConversationRowProps } from "./list/conversation-row.tsx";

@@ -329,7 +329,9 @@ function GestureRow({
 							setExpanded(false);
 						}}
 					>
-						<span aria-hidden="true">{action.icon}</span>
+						<span aria-hidden className="icons-md inline-flex">
+							{action.icon}
+						</span>
 					</Button>
 				))}
 			</div>

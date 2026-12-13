@@ -66,9 +66,9 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 	const [sidebarOpen, setSidebarOpen] = useState(false);
 	const dockTab = (MOBILE_TABS as readonly TabId[]).includes(tab.current);
 	const [dockHeight, setDockHeight] = useState(0);
-	const nativeComposer = useChromeSize("--native-dock-height", !phone && Boolean(composer), setDockHeight);
 	const covering = !wide && detailOpen;
-	const sideRoot = side?.tabs.find((item) => item.key === side.active)?.pages[0];
+	const sidePages = side?.tabs.find((item) => item.key === side.active)?.pages;
+	const sideRoot = sidePages?.[0];
 	const sideOpen = Boolean(side?.expanded);
 	const [preferredSideWidth, setSideWidth] = useState<number>();
 	const [sideDragging, setSideDragging] = useState(false);
@@ -97,7 +97,9 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 	const chatOverlay = floating && tab.current === "ai" && !list;
 	const keepChatRail = sideCover && tab.current === "ai" && (titlebarInset || chatOverlay);
 	const railBlocked = desktopSettingsOpen || (sideCover && !keepChatRail);
-	const overDock = !meOpen && !sideCover && (phone || (!!composer && (wide ? !listCollapsed : detailOpen || !list)));
+	const composerOnSide = sideOpen && sidePages?.at(-1)?.useComposer;
+	const overDock = !meOpen && !sideCover && !composerOnSide && (phone || Boolean(composer));
+	const composerOnList = Boolean(list && !manualFolded && (listCollapsed || fillWorkspace || (!wide && !detailOpen)));
 	const keyboard = useVisualViewport(container, phone);
 	const rootDock = phone && !meOpen && (mainBotOpen || (!covering && Boolean(list)));
 	const statusBottom = phone
@@ -189,10 +191,17 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 	};
 
 	const collapseSide = () => {
+		const editor = () => container.current?.querySelector<HTMLTextAreaElement>("[data-native-composer] textarea");
+		const previous = composerOnSide ? editor() : null;
 		side?.onCollapse();
-		requestAnimationFrame(() =>
-			container.current?.querySelector<HTMLButtonElement>("[data-detail-reveal]")?.focus({ preventScroll: true }),
-		);
+		requestAnimationFrame(() => {
+			if (previous) {
+				const next = editor();
+				next?.focus({ preventScroll: true });
+				if (next?.value === previous.value) next.setSelectionRange(previous.selectionStart, previous.selectionEnd);
+			} else
+				container.current?.querySelector<HTMLButtonElement>("[data-detail-reveal]")?.focus({ preventScroll: true });
+		});
 	};
 
 	return {
@@ -209,7 +218,8 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 		setSidebarOpen,
 		dockTab,
 		setDockHeight,
-		nativeComposer,
+		composerOnList,
+		composerOnSide,
 		covering,
 		sideOpen,
 		inlineSide,

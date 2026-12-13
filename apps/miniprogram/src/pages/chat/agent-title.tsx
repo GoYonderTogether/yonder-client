@@ -37,7 +37,7 @@ export function AgentTitle({
 	const status = agentChatStatus(messages, bot.memberId, data);
 	const label =
 		status?.kind === "processing"
-			? t(`正在处理：${status.titles.join("、")}`, `Working on: ${status.titles.join(", ")}`)
+			? (status.step ?? status.titles[0]) + (status.titles.length > 1 ? ` +${status.titles.length - 1}` : "")
 			: status?.kind === "typing"
 				? t("正在输入", "Typing")
 				: undefined;
@@ -45,12 +45,13 @@ export function AgentTitle({
 	return (
 		<View className="mini-agent-title" ariaRole="group" ariaLabel={bot.displayName}>
 			<ChatAvatar name={bot.displayName} kind="bot" src={avatar} color={bot.avatarColor} size={48} />
-			<MiniBotName name={bot.displayName} ownedBot={owned} owner={owner} compact="header" />
-			{label ? (
-				<Text className="mini-agent-title-line mini-agent-title-status" ariaRole="status">
+			{label || (owned?.isDefault && !owner) ? (
+				<Text className="mini-agent-title-line" ariaRole="status">
 					{label}
 				</Text>
-			) : null}
+			) : (
+				<MiniBotName name={bot.displayName} ownedBot={owned} owner={owner} compact="header" />
+			)}
 		</View>
 	);
 }

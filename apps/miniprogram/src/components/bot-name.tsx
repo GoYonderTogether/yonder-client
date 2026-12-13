@@ -34,8 +34,8 @@ export function MiniBotName({
 					</Text>{" "}
 				</>
 			) : null}
-			<Text className={main ? "mini-bot-label mini-bot-label-main" : "mini-bot-label"} ariaLabel={label}>
-				{label}
+			<Text className={main ? "mini-bot-label-main" : "mini-bot-label"} ariaLabel={label}>
+				{main ? "★" : label}
 			</Text>
 			{role ? (
 				<Text className="mini-bot-duty" ariaLabel={role}>

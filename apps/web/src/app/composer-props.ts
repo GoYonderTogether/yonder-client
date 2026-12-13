@@ -16,6 +16,7 @@ export interface ComposerProps {
 	draft: string;
 	onDraftChange: (value: string, edit?: TextEditRange) => void;
 	onSend: () => void;
+	onEditorTap?: (() => void) | undefined;
 	onSendVoice?: (recording: ChatVoice, signal: AbortSignal) => Promise<unknown>;
 	speech?: {
 		transcription?: Pick<Endpoints, "openVoiceSocket"> | undefined;

@@ -1,114 +1,111 @@
 import type { Member, SkillSummary } from "@yonder/protocol";
+import type { RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { completionItems } from "./completion/items.ts";
 import { Composer } from "./composer.tsx";
 import type { ComposerProps } from "./composer-props.ts";
 import { ComposerStatus } from "./composer-status.tsx";
+import { ReadingSourceChip } from "./reading-source.tsx";
 import type { useFrameChat } from "./use-frame-chat.ts";
 import { useVisitRelay } from "./visit-relay.tsx";
 
 type FrameChat = ReturnType<typeof useFrameChat>;
 
-/** Whose composer this is: the AI's, a person's chat, or an item's own conversation. */
-export type ComposerKind = "ai" | "person" | "item";
-
-/**
- * The composer element. Its twenty props each come from a different hook; gathering them here keeps
- * the frame's own body about layout. The frame still decides when the dock shows it.
- */
 export function FrameComposer({
-	draft,
 	chat,
-	compact,
 	microphoneOccupied,
 	onVoiceActivityChange,
-	recipientName,
 	mobilePicker,
 	onAttachmentPanelChange,
 	onMeeting,
 	disconnected,
-	sendOnEnter,
 	skills,
 	contacts,
 	bot,
-	kind,
 	personId,
 	taskSelection,
 	api,
-	onAfterSend,
+	sheetEditor,
+	onShowHistory,
 }: {
-	draft: FrameChat["draft"];
 	chat: FrameChat;
-	compact: FrameChat["compact"];
 	microphoneOccupied: boolean;
 	onVoiceActivityChange: (active: boolean) => void;
-	recipientName: string | null;
 	mobilePicker: boolean;
 	onAttachmentPanelChange: ((open: boolean) => void) | undefined;
 	onMeeting: (() => void) | undefined;
 	disconnected: boolean;
-	sendOnEnter: boolean;
 	skills: readonly SkillSummary[] | undefined;
 	contacts: readonly Member[] | undefined;
 	bot: Member | undefined;
-	kind: ComposerKind;
 	personId: string | undefined;
 	taskSelection: string | null;
 	api: NonNullable<ComposerProps["speech"]>["transcription"];
-	/** Runs after a send is submitted: a page that is not the AI's shows the conversation. */
-	onAfterSend?: (() => void) | undefined;
+	sheetEditor?: RefObject<HTMLTextAreaElement | null> | undefined;
+	onShowHistory?: ((focus?: boolean) => void) | undefined;
 }) {
 	const { t } = useTranslation();
-	const relay = useVisitRelay(kind === "item" ? undefined : chat.visitRelay, disconnected);
+	const { draft, compact } = chat;
+	const recipientName = chat.recipientName ?? bot?.displayName ?? null;
+	const relay = useVisitRelay(taskSelection ? undefined : chat.visitRelay, disconnected);
+	const editor = sheetEditor ?? chat.editorRef;
+	const focusHistory = () => (sheetEditor ? editor.current?.focus({ preventScroll: true }) : onShowHistory?.(true));
 	return (
-		<Composer
-			microphoneOccupied={microphoneOccupied}
-			onVoiceActivityChange={onVoiceActivityChange}
-			recipientName={recipientName}
-			inputLabel={
-				kind === "ai"
-					? t("chat.composerAi", { name: recipientName ?? bot?.displayName ?? "" })
-					: kind === "person"
-						? t("chat.composerPerson")
-						: undefined
-			}
-			draft={draft.text}
-			onDraftChange={draft.setText}
-			readOnly={!draft.loaded}
-			editorRef={chat.editorRef}
-			files={draft.files}
-			onFiles={draft.addFiles}
-			pickedFiles={chat.directAttachments.enabled ? chat.directAttachments : undefined}
-			onRemoveFile={draft.removeFile}
-			onRetryFile={draft.retryFile}
-			onOriginalFileChange={draft.toggleOriginal}
-			scope={`${personId}:${chat.scope}`}
-			mobilePicker={mobilePicker}
-			onAttachmentPanelChange={onAttachmentPanelChange}
-			onMeeting={onMeeting}
-			error={draft.error || chat.directAttachments.error}
-			disabled={chat.blocked || (taskSelection === "new" && disconnected)}
-			disconnected={disconnected}
-			sendOnEnter={sendOnEnter}
-			completionItems={completionItems(
-				chat.hasBot ? (skills ?? []) : [],
-				contacts ?? [],
-				chat.target?.members ?? [],
-				bot,
-				chat.target ? t("skills.compact") : undefined,
+		<>
+			{onShowHistory && (
+				<ReadingSourceChip
+					draft={draft.text}
+					onDraft={draft.setText}
+					conversationId={chat.scope}
+					recipientName={recipientName ?? ""}
+					disabled={chat.blocked || !draft.loaded}
+					onFocusDraft={focusHistory}
+				/>
 			)}
-			selectedSkillIds={draft.skillIds}
-			bindings={draft.bindings ?? []}
-			visitRelay={relay.action ? { action: relay.action, status: relay.status } : undefined}
-			onAcceptCompletion={draft.acceptCompletion}
-			onCompact={compact.run}
-			commandStatus={<ComposerStatus compact={compact} />}
-			onSendVoice={chat.submitVoice}
-			speech={{ transcription: api, knownNonce: chat.knownVoiceNonce }}
-			onSend={() => {
-				void chat.submit();
-				onAfterSend?.();
-			}}
-		/>
+			<Composer
+				microphoneOccupied={microphoneOccupied}
+				onVoiceActivityChange={onVoiceActivityChange}
+				recipientName={recipientName}
+				inputLabel={taskSelection ? undefined : t("chat.composerAi", { name: recipientName ?? "" })}
+				draft={draft.text}
+				onDraftChange={draft.setText}
+				readOnly={!draft.loaded}
+				editorRef={editor}
+				onEditorTap={onShowHistory && !sheetEditor ? focusHistory : undefined}
+				files={draft.files}
+				onFiles={draft.addFiles}
+				pickedFiles={chat.directAttachments.enabled ? chat.directAttachments : undefined}
+				onRemoveFile={draft.removeFile}
+				onRetryFile={draft.retryFile}
+				onOriginalFileChange={draft.toggleOriginal}
+				scope={`${personId}:${chat.scope}`}
+				mobilePicker={mobilePicker}
+				onAttachmentPanelChange={onAttachmentPanelChange}
+				onMeeting={onMeeting}
+				error={draft.error || chat.directAttachments.error}
+				disabled={chat.blocked || (taskSelection === "new" && disconnected)}
+				disconnected={disconnected}
+				sendOnEnter={!mobilePicker}
+				completionItems={completionItems(
+					chat.hasBot ? (skills ?? []) : [],
+					contacts ?? [],
+					chat.target?.members ?? [],
+					bot,
+					chat.target ? t("skills.compact") : undefined,
+				)}
+				selectedSkillIds={draft.skillIds}
+				bindings={draft.bindings ?? []}
+				visitRelay={relay.action ? { action: relay.action, status: relay.status } : undefined}
+				onAcceptCompletion={draft.acceptCompletion}
+				onCompact={compact.run}
+				commandStatus={<ComposerStatus compact={compact} />}
+				onSendVoice={chat.submitVoice}
+				speech={{ transcription: api, knownNonce: chat.knownVoiceNonce }}
+				onSend={() => {
+					void chat.submit();
+					onShowHistory?.();
+				}}
+			/>
+		</>
 	);
 }

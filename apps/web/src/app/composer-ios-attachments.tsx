@@ -1,11 +1,10 @@
-import { Button } from "@yonder/ui-components";
+import { Button, RecordingGlyph } from "@yonder/ui-components";
 import { Camera, CornerUpRight, FileText, Images } from "lucide-react";
 import { type RefObject, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type IosAttachmentIssue, isIphoneAttachmentHost, pickIphoneAttachments } from "../lib/ios-chat-attachments.ts";
 import { IosComposerPhotoBrowser } from "./composer-ios-photo-browser.tsx";
 import type { ComposerProps } from "./composer-props.ts";
-import { RecordingNoteIcon } from "./recording-note-icon.tsx";
 import type { VisitRelayAction } from "./visit-relay.tsx";
 
 type PickerMode = "photos" | "camera" | "documents";
@@ -162,15 +161,15 @@ export function IosComposerAttachmentPanel({
 			>
 				<div className="composer-attachment-icons">
 					<button type="button" disabled={picker.picking} onClick={picker.showAlbum}>
-						<Images size={24} aria-hidden="true" />
+						<Images className="size-[var(--icon-lg)]" aria-hidden="true" />
 						{t("composerAttachments.album")}
 					</button>
 					<button type="button" disabled={picker.picking} onClick={() => picker.choose("camera")}>
-						<Camera size={24} aria-hidden="true" />
+						<Camera className="size-[var(--icon-lg)]" aria-hidden="true" />
 						{t("composerAttachments.camera")}
 					</button>
 					<button type="button" disabled={picker.picking} onClick={() => picker.choose("documents")}>
-						<FileText size={24} aria-hidden="true" />
+						<FileText className="size-[var(--icon-lg)]" aria-hidden="true" />
 						{t(picker.direct ? "composerAttachments.sendFile" : "composerAttachments.files")}
 					</button>
 					{onMeeting ? (
@@ -182,7 +181,7 @@ export function IosComposerAttachmentPanel({
 								onMeeting();
 							}}
 						>
-							<RecordingNoteIcon size={24} aria-hidden="true" />
+							<RecordingGlyph className="size-[var(--icon-lg)]" aria-hidden="true" />
 							{t("chatActions.recordMeeting")}
 						</button>
 					) : null}
@@ -195,7 +194,7 @@ export function IosComposerAttachmentPanel({
 								relay.run();
 							}}
 						>
-							<CornerUpRight size={24} aria-hidden="true" />
+							<CornerUpRight className="size-[var(--icon-lg)]" aria-hidden="true" />
 							{t("visits.relayAsk")}
 						</button>
 					) : null}

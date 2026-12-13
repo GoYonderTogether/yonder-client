@@ -215,12 +215,7 @@ export function AccountSection({
 							<li>
 								<details className="group">
 									<summary className="flex min-h-[var(--row-height)] cursor-pointer list-none items-center gap-[var(--spacing-3)] rounded-[var(--radius-control-sm)] px-[var(--spacing-4)] py-[var(--spacing-2)] text-body text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)] [&::-webkit-details-marker]:hidden">
-										<Globe
-											size={18}
-											strokeWidth={1.7}
-											className="shrink-0 text-[var(--color-text-tertiary)]"
-											aria-hidden
-										/>
+										<Globe className="size-[var(--icon-sm)] shrink-0 text-[var(--color-text-tertiary)]" aria-hidden />
 										{t("me.devices.platforms.web")}
 										<ChevronRight
 											size={14}

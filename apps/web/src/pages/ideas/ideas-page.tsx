@@ -13,6 +13,7 @@ import { ApiError, useChangeGoal, useGoals } from "@yonder/ui-data";
 import { ListFrame } from "@yonder/ui-shell";
 import { useTranslation } from "react-i18next";
 import { useAskMainBot } from "../../app/ask-main-bot.tsx";
+import { useReadingSource } from "../../app/reading-source.tsx";
 
 /**
  * 「灵感」 (12 第四节): what the Bot suggests the owner take on, taken from the goals it proposed.
@@ -21,6 +22,7 @@ import { useAskMainBot } from "../../app/ask-main-bot.tsx";
  */
 export function IdeasPage() {
 	const { t } = useTranslation();
+	const reading = useReadingSource();
 	const goals = useGoals();
 	const change = useChangeGoal();
 	const ask = useAskMainBot();
@@ -44,7 +46,7 @@ export function IdeasPage() {
 					<>
 						<ul className="flex flex-col gap-[var(--spacing-3)]">
 							{ideas.map((goal) => (
-								<li key={goal.id}>
+								<li key={goal.id} ref={reading(goal.title, goal.outcome || t("nav.ideas"))}>
 									<Card className="[overflow-wrap:anywhere]">
 										<CardHeader title={goal.title} />
 										<CardBody className="line-clamp-2">{goal.outcome}</CardBody>

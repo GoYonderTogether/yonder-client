@@ -125,20 +125,22 @@ test.describe("phone header", () => {
 	test("shows account identity on Messages and centered titles on Tasks and Memory", async ({ page }, info) => {
 		await isolate(page);
 		// A phone tab root has no top bar of its own: the conversation header carries the menu button
-		// and the Bot identity (the main Bot's caption), and the account lives at the foot of the menu.
+		// and the Bot avatar, and the account lives at the foot of the menu.
 		await page.goto("/ai");
 		await expect(page.locator('[data-layout-mode="mobile"]')).toBeVisible();
 		const conversationHeader = page.locator("[data-conversation-header]");
 		await expect(conversationHeader.getByRole("button", { name: "菜单", exact: true })).toBeVisible();
 		// The Bot identity is the chat's own header, not a top bar of the phone's.
-		await expect(page.getByText("主 Bot", { exact: true })).toBeVisible();
-		await expect(page.locator("[data-chat-agent-name]")).toContainText("Bot");
+		await expect(conversationHeader.locator("[data-chat-agent-name]")).toHaveCount(0);
+		await expect(conversationHeader.locator("[data-chat-agent-avatar]")).toHaveAttribute("title", "Bot");
 		await expect(conversationHeader.locator("[data-avatar-fallback]")).toBeVisible();
 		await page.screenshot({ path: info.outputPath("phone-messages-header.png") });
 		await conversationHeader.getByRole("button", { name: "菜单", exact: true }).click();
 		const sidebar = page.locator("[data-phone-sidebar]");
 		await expect(sidebar.getByText("设置检查", { exact: true })).toBeVisible();
 		await expect(sidebar.locator("[data-avatar-fallback]").last()).toBeVisible();
+		await expect(sidebar.locator("[data-bot-label]")).toHaveText("主 Bot");
+		await expect(sidebar.locator("[data-bot-label] svg")).toHaveAttribute("fill", "currentColor");
 		const glass = sidebar.locator(":scope > .material-thick");
 		await expect(glass).toHaveCSS("opacity", "1");
 		await expect(glass).toHaveCSS("backdrop-filter", /blur\(/);

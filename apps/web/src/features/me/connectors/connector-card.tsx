@@ -11,15 +11,18 @@ import {
 	ContactRound,
 	FolderSearch,
 	Images,
+	Laptop,
 	ListTodo,
 	Loader,
 	LocateFixed,
 	Mail,
 	MessageSquare,
+	Monitor,
 	MonitorCog,
 	Music,
 	NotebookPen,
 	Plus,
+	Smartphone,
 	SquareTerminal as TerminalIcon,
 	WifiOff,
 } from "lucide-react";
@@ -64,21 +67,6 @@ export const desktopPresentation = { key: "desktop", Icon: MonitorCog } as const
 /** The browser-control row's copy and icon: also a capability of `computer-control`. */
 export const browserPresentation = { key: "browser", Icon: Compass } as const;
 
-const folderGlyph = new URL("./assets/folder.svg", import.meta.url).href;
-const desktopGlyph = new URL("./assets/desktop.svg", import.meta.url).href;
-const laptopGlyph = new URL("./assets/laptop.svg", import.meta.url).href;
-const phoneGlyph = new URL("./assets/phone.svg", import.meta.url).href;
-
-function Glyph({ src }: { src: string }) {
-	return (
-		<span
-			aria-hidden
-			className="block size-full bg-current"
-			style={{ maskImage: `url("${src}")`, maskSize: "contain" }}
-		/>
-	);
-}
-
 /**
  * A Bot-written connector has no entry in `connectorPresentation`: its manifest carries a `brand`,
  * which the registry draws. With no brand either it falls back to the generic folder glyph, never
@@ -96,10 +84,6 @@ export function ConnectorArtwork({ id, brand }: { id: ConnectorDefinition["id"];
 					// A connector that names a brand draws that brand's official icon, the same component the
 					// channels page and a person's material index use (04 图标登记表 展示).
 					<BrandIcon name={brand} size={24} />
-				) : id === "local-files" ? (
-					<Glyph src={folderGlyph} />
-				) : id === "computer-control" ? (
-					<Glyph src={desktopGlyph} />
 				) : (
 					<Icon aria-hidden className="size-full" />
 				)}
@@ -109,15 +93,8 @@ export function ConnectorArtwork({ id, brand }: { id: ConnectorDefinition["id"];
 }
 
 export function ConnectorDeviceIcon({ platform }: { platform: DeviceSummary["platform"] }) {
-	return (
-		<span className="block size-[var(--spacing-4)] shrink-0 text-[var(--color-text-secondary)]">
-			<Glyph
-				src={
-					platform === "ios" || platform === "android" ? phoneGlyph : platform === "macos" ? laptopGlyph : desktopGlyph
-				}
-			/>
-		</span>
-	);
+	const Icon = platform === "ios" || platform === "android" ? Smartphone : platform === "macos" ? Laptop : Monitor;
+	return <Icon aria-hidden className="size-[var(--icon-sm)] shrink-0 text-[var(--color-text-secondary)]" />;
 }
 
 export type ConnectorStatus = "none" | "connected" | "waiting" | "partial";

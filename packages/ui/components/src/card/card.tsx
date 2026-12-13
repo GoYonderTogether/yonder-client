@@ -28,8 +28,8 @@ export function Card({ variant = "plain", className, children, ...rest }: CardPr
 
 export function CardHeader({ title, meta, action }: { title: ReactNode; meta?: ReactNode; action?: ReactNode }) {
 	return (
-		<div className="mb-[var(--spacing-3)] flex items-start justify-between gap-[var(--spacing-3)]">
-			<div className="flex flex-col gap-[var(--spacing-1)]">
+		<div className="icons-md mb-[var(--spacing-3)] flex items-center justify-between gap-[var(--spacing-3)]">
+			<div className="min-w-0 flex flex-col gap-[var(--spacing-1)]">
 				{meta ? (
 					<span className="text-micro font-medium tracking-wide text-[var(--color-text-tertiary)]">{meta}</span>
 				) : null}
@@ -45,5 +45,7 @@ export function CardBody({ children, className }: { children: ReactNode; classNa
 }
 
 export function CardFooter({ children }: { children: ReactNode }) {
-	return <div className="mt-[var(--spacing-4)] flex flex-wrap items-center gap-[var(--spacing-2)]">{children}</div>;
+	return (
+		<div className="icons-sm mt-[var(--spacing-4)] flex flex-wrap items-center gap-[var(--spacing-2)]">{children}</div>
+	);
 }

@@ -19,7 +19,6 @@ import { GroupInfo } from "../features/members/index.ts";
 import { BotStatusPanel } from "../pages/bot-status/bot-status-panel.tsx";
 import { conversationTitle } from "../pages/conversation-presentation.tsx";
 import { MemberCardView } from "../pages/member-card.tsx";
-import { AiPanel } from "./ai-panel.tsx";
 import { CHAT_BOT_PAGE_TITLE, type ChatBotPage, ChatBotSettings, ChatBotSettingsChild } from "./chat-bot-settings.tsx";
 import { ConversationNotificationSettings } from "./conversation-notification-settings.tsx";
 import { type DetailTabs, entryKey, type SideEntry } from "./use-detail-tabs.ts";
@@ -44,6 +43,7 @@ export function useSideStack({
 	layers,
 	settings,
 	currentConversation,
+	history,
 	personId,
 	defaultBot,
 	contacts,
@@ -57,6 +57,7 @@ export function useSideStack({
 	layers: DetailTabs;
 	settings: boolean;
 	currentConversation: Conversation | undefined;
+	history: ReactNode;
 	personId: string | undefined;
 	defaultBot: Member | undefined;
 	contacts: readonly Member[] | undefined;
@@ -75,13 +76,7 @@ export function useSideStack({
 		for (const { key, value } of tab.entries) {
 			// A cached chat descriptor is only eligible in its owning foreground conversation.
 			// Stop at a missing parent rather than promoting one of its children to a new root.
-			if (
-				value.kind !== "ai" &&
-				"conversationId" in value &&
-				value.conversationId &&
-				value.conversationId !== currentConversation?.id
-			)
-				break;
+			if ("conversationId" in value && value.conversationId && value.conversationId !== currentConversation?.id) break;
 			const resolved = render(tab.key, key, value);
 			if (!resolved) break;
 			pages.push({
@@ -150,14 +145,15 @@ export function useSideStack({
 		},
 		botSettings:
 			!settings && identity && peer?.kind === "bot"
-				? (closeStatus: () => void) => (
+				? (closeStatus: () => void, statusText?: string) => (
 						<BotStatusPanel
 							bot={peer}
 							owner={identity.kind === "bot"}
-							primary={peer.memberId === defaultBot?.id}
+							defaultBot={defaultBot}
 							compact
 							conversation={currentConversation}
 							contacts={contacts ?? []}
+							statusText={statusText}
 							onDismiss={closeStatus}
 							onOpenIdentity={() => {
 								closeStatus();
@@ -184,13 +180,15 @@ export function useSideStack({
 			) : undefined;
 		switch (entry.kind) {
 			case "ai":
+				if (!history) return null;
 				return {
 					key,
-					title: peer?.displayName ?? t("nav.ai"),
+					useComposer: true,
+					title: t("nav.ai"),
 					desktopHeader: "close-only",
 					icon: <Sparkles size={ICON_SIZE.sm} aria-hidden="true" />,
 					preferredWidth: 400,
-					content: <AiPanel conversationId={entry.conversationId} />,
+					content: history,
 				};
 			case "bot-status": {
 				const member = conversation?.members.find((candidate) => candidate.memberId === entry.id);
@@ -207,7 +205,7 @@ export function useSideStack({
 						<BotStatusPanel
 							bot={member}
 							owner={identity.kind === "bot"}
-							primary={member.memberId === defaultBot?.id}
+							defaultBot={defaultBot}
 							conversation={conversation}
 							contacts={contacts ?? []}
 							onOpenIdentity={() => layers.push(identity, tab)}

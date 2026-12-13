@@ -39,7 +39,7 @@ export function Banner({ tone = "info", icon, children, action, className, role,
 			)}
 		>
 			{icon ? (
-				<span data-banner-icon aria-hidden className="flex shrink-0 items-center">
+				<span data-banner-icon aria-hidden className="icons-sm flex shrink-0 items-center">
 					{icon}
 				</span>
 			) : null}

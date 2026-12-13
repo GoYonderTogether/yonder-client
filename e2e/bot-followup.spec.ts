@@ -149,8 +149,8 @@ for (const [layout, viewport] of Object.entries({
 			const next = replyFor(14, "queued");
 			addMessage(next);
 			await expect(waiting).toBeVisible();
-			if (layout === "phone") await touchMenu(page, identity.locator("[data-chat-agent-avatar]"));
-			else await identity.locator("[data-chat-agent-avatar]").click({ button: "right" });
+			if (layout === "phone") await touchMenu(page, identity.locator("[data-chat-agent-task]"));
+			else await identity.locator("[data-chat-agent-task]").click({ button: "right" });
 			await expect(stop).toBeVisible();
 			await expect(page.getByRole("menu").getByRole("menuitem")).toHaveCount(1);
 			await screenshot("03-bot-pause-menu");

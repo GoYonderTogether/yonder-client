@@ -1,21 +1,18 @@
 import { Overlay, ShellProvider } from "@yonder/ui-shell";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ConversationPage } from "../pages/messages-page.tsx";
 import type { useTaskPreset } from "./use-task-preset.ts";
 
 export function BotPresetOverlay({
 	preset,
 	title,
-	conversationId,
-	disconnected,
+	history,
 	status,
 	children,
 }: {
 	preset: Pick<ReturnType<typeof useTaskPreset>, "drawerOpen" | "closeDrawer" | "expandDrawer">;
 	title: string;
-	conversationId: string | null;
-	disconnected: boolean;
+	history: ReactNode;
 	status?: ReactNode;
 	children: ReactNode;
 }) {
@@ -29,18 +26,9 @@ export function BotPresetOverlay({
 			mode="mobile"
 			mobilePresentation="tall-sheet"
 			onExpand={preset.expandDrawer}
-			expandLabel={t("tasks.expandBotConversation")}
+			expandLabel={t("tasks.expandBotConversation", { name: title })}
 		>
-			<ShellProvider value={{ mode: "mobile", left: null, meOpen: false }}>
-				{/* The sheet has no title bar of its own: the chat's floating header is its Bot identity,
-				    which the preview carries into the full conversation when the sheet expands. */}
-				<ConversationPage
-					conversationId={conversationId}
-					disconnected={disconnected}
-					mainBotHome
-					readActive={preset.drawerOpen}
-				/>
-			</ShellProvider>
+			<ShellProvider value={{ mode: "mobile", left: null, meOpen: false }}>{history}</ShellProvider>
 			<div data-preset-composer className="shrink-0 px-[var(--spacing-3)] pb-[var(--spacing-2)] pt-[var(--spacing-1)]">
 				<div className="pb-[var(--spacing-2)] empty:hidden">{status}</div>
 				{children}

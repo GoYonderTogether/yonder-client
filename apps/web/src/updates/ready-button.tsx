@@ -1,3 +1,4 @@
+import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { AlertCircle, ArrowUp, LoaderCircle } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
@@ -38,7 +39,7 @@ function UpdateReadyButtonViewContent({ updater, onRestart }: { updater: Updater
 					className="relative flex size-[var(--control-sm)] items-center justify-center rounded-full bg-[var(--color-update-download-bg)] text-micro font-medium text-[var(--color-update-download-fg)]"
 				>
 					{percent === undefined ? (
-						<LoaderCircle size={20} className="motion-safe:animate-spin" aria-hidden="true" />
+						<LoaderCircle size={ICON_SIZE.md} className="motion-safe:animate-spin" aria-hidden="true" />
 					) : (
 						<>
 							<svg viewBox="0 0 32 32" className="absolute inset-0 size-full -rotate-90" aria-hidden="true">
@@ -66,9 +67,9 @@ function UpdateReadyButtonViewContent({ updater, onRestart }: { updater: Updater
 		return (
 			<div role="status" title={label} className="flex size-11 items-center justify-center text-[var(--color-accent)]">
 				{state.status === "installing" ? (
-					<LoaderCircle size={20} className="motion-safe:animate-spin" aria-hidden="true" />
+					<LoaderCircle size={ICON_SIZE.md} className="motion-safe:animate-spin" aria-hidden="true" />
 				) : (
-					<AlertCircle size={20} className="text-[var(--color-danger)]" aria-hidden="true" />
+					<AlertCircle size={ICON_SIZE.md} className="text-[var(--color-danger)]" aria-hidden="true" />
 				)}
 				<span className="sr-only">{label}</span>
 			</div>
@@ -90,7 +91,7 @@ function UpdateReadyButtonViewContent({ updater, onRestart }: { updater: Updater
 			}}
 		>
 			<span className="flex size-[var(--control-sm)] items-center justify-center rounded-full bg-[var(--color-accent)] group-hover:bg-[var(--color-accent-hover)]">
-				<ArrowUp size={20} strokeWidth={1.7} aria-hidden="true" />
+				<ArrowUp size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} aria-hidden="true" />
 			</span>
 		</button>
 	);

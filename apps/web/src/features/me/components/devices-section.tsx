@@ -46,7 +46,7 @@ export function DeviceRow({
 		.join(" · ");
 	return (
 		<li className="group/row relative flex min-h-[var(--row-height)] items-center gap-[var(--spacing-3)] px-[var(--spacing-4)] py-[var(--spacing-2)]">
-			<Icon size={18} strokeWidth={1.7} className="shrink-0 text-[var(--color-text-tertiary)]" aria-hidden />
+			<Icon className="size-[var(--icon-sm)] shrink-0 text-[var(--color-text-tertiary)]" aria-hidden />
 			<span className="flex min-w-0 flex-1 flex-col">
 				<span className="flex items-baseline gap-[var(--spacing-2)] text-body text-[var(--color-text-primary)]">
 					<span className="truncate" title={name}>
@@ -228,7 +228,7 @@ export function DevicesSection({
 			))}
 			{groups.size === 0 ? (
 				<EmptyState
-					icon={<Laptop size={24} strokeWidth={1.6} />}
+					icon={<Laptop />}
 					title={t("me.devices.emptyTitle")}
 					action={
 						onAddDevice ? (

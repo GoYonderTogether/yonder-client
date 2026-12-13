@@ -14,7 +14,21 @@ export function agentChatStatus(
 	items: readonly Message[] | undefined,
 	botId: string,
 	subtasks: readonly ItemSummary[] | undefined,
-): { kind: "typing" } | { kind: "processing"; titles: string[] } | undefined {
+): { kind: "typing" } | { kind: "processing"; titles: string[]; step: string | undefined } | undefined {
+	const titles = (subtasks ?? [])
+		.filter(
+			(task) => task.botMemberId === botId && task.source === "subtask" && task.state === "running" && !task.archived,
+		)
+		.map((task) => task.title.trim())
+		.filter(Boolean);
+	let step: string | undefined;
+	for (let index = (items?.length ?? 0) - 1; index >= 0; index--) {
+		const message = items?.[index];
+		if (message?.senderId !== botId || message.run?.status !== "running") continue;
+		step = message.run.current?.label.trim();
+		if (step) break;
+	}
+	if (step) return { kind: "processing", titles, step };
 	if (
 		items?.some(
 			({ senderId, run, streaming, body }) =>
@@ -22,8 +36,5 @@ export function agentChatStatus(
 		)
 	)
 		return { kind: "typing" };
-	const titles = subtasks
-		?.filter((task) => task.botMemberId === botId && task.source === "subtask" && task.state === "running")
-		.map((task) => task.title);
-	return titles?.length ? { kind: "processing", titles } : undefined;
+	if (titles.length) return { kind: "processing", titles, step };
 }

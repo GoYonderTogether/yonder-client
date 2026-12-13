@@ -54,7 +54,7 @@ async function assertNoShadows(page: Page) {
 				if (node.matches(".material-bar") && shadow === hairline) return [];
 				if (
 					node.matches(
-						"[data-bot-switcher], .composer-box, [data-chat-agent-avatar], [data-chat-agent-name], [data-frame-header] .ghost-icon",
+						"[data-bot-switcher], .composer-box, [data-chat-agent-avatar], [data-chat-agent-name], [data-chat-agent-task], [data-frame-header] .ghost-icon",
 					) &&
 					shadow === allowed.glassControl
 				)
@@ -377,7 +377,8 @@ test("Bot header names its active child tasks and shows typing only for a real r
 	const header = page.locator("[data-chat-agent-title]");
 	const name = header.getByText(bot.displayName, { exact: true });
 	const status = header.getByRole("status");
-	await expect(name).toBeVisible();
+	await expect(name).toHaveCount(0);
+	await expect(header.locator("[data-chat-agent-avatar]")).toHaveAttribute("title", bot.displayName);
 	await expect(status).toHaveCount(0);
 
 	const first: ItemSummary = {
@@ -409,7 +410,8 @@ test("Bot header names its active child tasks and shows typing only for a real r
 	};
 	api.updateSubtask(subtask);
 	// The single name line is the live step while the Bot works; the name itself is its tooltip.
-	await expect(status).toHaveText("正在处理：整理会议记录、核对待办");
+	await expect(status).toHaveAccessibleName("正在处理：整理会议记录、核对待办");
+	await expect(status).toHaveText("整理会议记录+1");
 	await expect(name).toHaveCount(0);
 	await expect(header.locator('[aria-hidden="true"].rounded-full')).toHaveCount(0);
 	await capture(page, testInfo, "bot-processing");
@@ -419,7 +421,8 @@ test("Bot header names its active child tasks and shows typing only for a real r
 	await expect(name).toHaveCount(0);
 	await capture(page, testInfo, "bot-typing");
 	api.update({ ...reply, body: "整理结果已经准备好了。", version: 3, streaming: false });
-	await expect(status).toHaveText("正在处理：整理会议记录、核对待办");
+	await expect(status).toHaveAccessibleName("正在处理：整理会议记录、核对待办");
+	await expect(status).toHaveText("整理会议记录+1");
 
 	const { defaultBrowserType: _browser, ...phoneOptions } = devices["iPhone 13"];
 	const phone = await browser.newContext({ ...phoneOptions, baseURL });
@@ -429,7 +432,8 @@ test("Bot header names its active child tasks and shows typing only for a real r
 		await routeTasks(mobile);
 		await mobile.goto("/messages/main");
 		const mobileStatus = mobile.locator("[data-floating-frame-header] [data-chat-agent-title]").getByRole("status");
-		await expect(mobileStatus).toHaveText("正在处理：整理会议记录、核对待办");
+		await expect(mobileStatus).toHaveAccessibleName("正在处理：整理会议记录、核对待办");
+		await expect(mobileStatus).toHaveText("整理会议记录+1");
 		expect(await mobileStatus.evaluate((label) => label.scrollHeight <= label.clientHeight)).toBe(true);
 		await capture(mobile, testInfo, "bot-processing-mobile");
 	} finally {

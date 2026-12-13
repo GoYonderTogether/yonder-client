@@ -100,7 +100,7 @@ const timeline: MemoryDayPage = {
 };
 
 async function memoryApi(page: Page) {
-	await isolateChat(page, { items: [] });
+	await isolateChat(page);
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await page.route("**/v1/meetings/meeting-1", (route) => route.fulfill({ json: meeting }));
 	await page.route("**/v1/attachments/memory-records/content", (route) =>
@@ -304,7 +304,7 @@ async function exerciseMemory(page: Page, testInfo: TestInfo, phone: boolean) {
 	if (phone) await page.screenshot({ path: testInfo.outputPath("memory-file-error.png") });
 }
 
-test("desktop timeline omits the chat composer at both memory URLs", async ({ page }, testInfo) => {
+test("desktop timeline opens Bot history beside both memory URLs", async ({ page }, testInfo) => {
 	await page.setViewportSize({ width: 1380, height: 918 });
 	await memoryApi(page);
 	await page.goto("/messages/main");
@@ -313,7 +313,13 @@ test("desktop timeline omits the chat composer at both memory URLs", async ({ pa
 	for (const path of ["/memory", "/memory/timeline"]) {
 		await page.goto(path);
 		await expect(page.getByRole("region", { name: "时间线", exact: true })).toBeVisible();
-		await expect(page.locator(".composer-box")).toHaveCount(0);
+		const field = page.locator(".composer-box textarea");
+		await field.click();
+		await expect(field).toBeFocused();
+		await expect(page.locator("[data-reading-source]:visible").last()).toContainText("会后决定");
+		await expect(page.getByRole("log")).toBeVisible();
+		await expect(page.getByRole("region", { name: "时间线", exact: true })).toBeVisible();
+		await expect(page).toHaveURL(new URL(path, page.url()).href);
 	}
 	await page.screenshot({ path: testInfo.outputPath("desktop-timeline.png") });
 });
@@ -361,13 +367,26 @@ test("expands nested notes in the wide sidebar while keeping the current detail"
 test.describe("memory on a phone", () => {
 	const { defaultBrowserType: _browser, ...phone } = devices["iPhone 13"];
 	test.use(phone);
-	test("phone timeline omits the chat composer", async ({ page }, testInfo) => {
+	test("phone timeline opens Bot history without losing the draft or page", async ({ page }, testInfo) => {
 		await memoryApi(page);
 		await page.goto("/memory");
 		await page.getByRole("button", { name: "查看全部时间线" }).click();
 		await expect(page).toHaveURL(/\/memory\/timeline$/);
 		await expect(page.getByRole("region", { name: "时间线", exact: true })).toBeVisible();
-		await expect(page.locator(".composer-box")).toHaveCount(0);
+		const field = page.locator(".composer-box textarea");
+		await field.tap();
+		const sheet = page.getByRole("dialog");
+		const editor = sheet.locator("textarea");
+		await expect(sheet.getByRole("log")).toBeVisible();
+		await expect(editor).toBeFocused();
+		await editor.fill("追问这周的计划");
+		await page.keyboard.press("Escape");
+		await expect(sheet).toHaveCount(0);
+		await expect(field).toHaveValue("追问这周的计划");
+		await expect(page).toHaveURL(/\/memory\/timeline$/);
+		await field.tap();
+		await expect(editor).toBeFocused();
+		await expect(editor).toHaveValue("追问这周的计划");
 		await page.screenshot({ path: testInfo.outputPath("phone-timeline.png") });
 	});
 

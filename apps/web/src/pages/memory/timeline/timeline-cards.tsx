@@ -2,8 +2,9 @@ import { BRANDS } from "@yonder/protocol";
 import { BrandIcon, cn } from "@yonder/ui-components";
 import { Footprints, Images, MapPin } from "lucide-react";
 import type { ReactNode } from "react";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useReadingSource } from "../../../app/reading-source.tsx";
 import { useMemoirContext } from "../memoir/memoir-context.tsx";
 import { isMediaTag } from "../memoir/memoir-data.ts";
 import { FoldedMemoirEvents, organizeMemoirDay, ThemeBacklinks } from "../memoir/memoir-events.tsx";
@@ -16,10 +17,9 @@ import { ChatDrawer } from "./timeline-drawer.tsx";
 import { KindIcon } from "./timeline-kinds.tsx";
 import { skyOfPart } from "./timeline-model.ts";
 import { NextArrow, type NextTarget } from "./timeline-next.tsx";
-import { PartIcon, partOfSky } from "./timeline-part-icons.tsx";
 import { QuestionRow } from "./timeline-question.tsx";
 import { QuoteBlock } from "./timeline-quote.tsx";
-import type { Sky } from "./timeline-sky.tsx";
+import { partIcons, type Sky, SkyIcon } from "./timeline-sky.tsx";
 import { SpanCard } from "./timeline-span.tsx";
 import type { DayPart, TimelineDay, TimelineEvent, TimelineStep } from "./timeline-types.ts";
 import { WeekSummary } from "./timeline-week.tsx";
@@ -218,6 +218,7 @@ function Card({ event }: { event: TimelineEvent }) {
 	const host = useContext(HostContext);
 	const state = host.state?.(event) ?? { open: false, flash: false };
 	const next = host.next?.(event);
+	const reading = useReadingSource();
 	const sky = skyOf(event);
 	const from = event.part ? t(`memory.part_${event.part}`) : "";
 	const to = event.endPart ? t(`memory.part_${event.endPart}`) : "";
@@ -235,6 +236,7 @@ function Card({ event }: { event: TimelineEvent }) {
 				state.flash && "memory-flash",
 				event.span && "tl-card-span",
 			)}
+			ref={reading(t("memory.timeline"), event.headline)}
 			data-sky={sky}
 			data-size={entry?.size}
 			data-part={event.part}
@@ -311,6 +313,8 @@ function Card({ event }: { event: TimelineEvent }) {
 
 /** Small things: one grey line each, no card, so they read as small. */
 function Quiet({ events }: { events: TimelineEvent[] }) {
+	const { t } = useTranslation();
+	const reading = useReadingSource();
 	const host = useContext(HostContext);
 	return (
 		<li className="tl-quiet">
@@ -321,6 +325,7 @@ function Quiet({ events }: { events: TimelineEvent[] }) {
 					return (
 						<li
 							key={eventKey(event, index)}
+							ref={reading(t("memory.timeline"), event.headline)}
 							id={event.entry ? `memory-entry-${event.entry.id}` : undefined}
 							className={cn(
 								event.upcoming && "memory-upcoming",
@@ -434,13 +439,12 @@ export function Step({ step, anchor = true }: { step: TimelineStep; anchor?: boo
 			</li>
 		);
 	}
-	const kind = step.kind === "recording" || step.kind === "decision" || step.kind === "thought" ? step.kind : null;
 	return (
 		<li className={`tl-step tl-step-${step.kind}`} id={id}>
 			<time className="tl-time">{step.at}</time>
 			<div className="tl-step-body">
 				<p className="tl-step-text">
-					{kind ? <KindIcon kind={kind} size={14} /> : null}
+					<KindIcon kind={step.kind} />
 					<EntityText text={step.text} />
 				</p>
 				{step.detail ? (
@@ -453,37 +457,12 @@ export function Step({ step, anchor = true }: { step: TimelineStep; anchor?: boo
 	);
 }
 
-const PART_NAMES = ["predawn", "dawn", "morning", "noon", "afternoon", "dusk", "evening", "night"];
-
-/** The head of a part-of-day group: a small coloured scene for that part, moving only while it is on screen, then its name. */
 function PartHead({ part }: { part: string }) {
 	const { t } = useTranslation();
-	const named = PART_NAMES.includes(part);
-	const kind = named ? (part as DayPart) : partOfSky[skyOfMarker(part)];
-	const mark = useRef<HTMLSpanElement>(null);
-	const [live, setLive] = useState(false);
-	useEffect(() => {
-		const element = mark.current;
-		if (!element || typeof IntersectionObserver === "undefined") return;
-		const observer = new IntersectionObserver((entries) => setLive(entries.some((entry) => entry.isIntersecting)));
-		observer.observe(element);
-		return () => observer.disconnect();
-	}, []);
+	const named = Object.hasOwn(partIcons, part);
 	return (
 		<>
-			<span
-				ref={mark}
-				className="tl-part-mark"
-				data-live={live || undefined}
-				style={
-					{
-						"--part-top": `var(--color-sky-part-${kind}-top)`,
-						"--part-bottom": `var(--color-sky-part-${kind}-bottom)`,
-					} as React.CSSProperties
-				}
-			>
-				<PartIcon part={kind} size={22} />
-			</span>
+			<SkyIcon sky={named ? (part as DayPart) : skyOfMarker(part)} />
 			{named ? t(`memory.part_${part}`) : part}
 		</>
 	);

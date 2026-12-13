@@ -1,7 +1,7 @@
+import { RecordingGlyph } from "@yonder/ui-components";
 import { Camera, CornerUpRight, FileText, Image } from "lucide-react";
 import type { ChangeEvent, RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { RecordingNoteIcon } from "./recording-note-icon.tsx";
 import type { VisitRelayAction } from "./visit-relay.tsx";
 
 export function ComposerAttachmentMenu({
@@ -34,29 +34,29 @@ export function ComposerAttachmentMenu({
 		<>
 			{onImages ? (
 				<button type="button" onClick={() => choose(onImages)}>
-					<Image size={18} aria-hidden="true" />
+					<Image className="size-[var(--icon-md)]" aria-hidden="true" />
 					{t("composerAttachments.album")}
 				</button>
 			) : null}
 			{onCamera ? (
 				<button type="button" onClick={() => choose(onCamera)}>
-					<Camera size={18} aria-hidden="true" />
+					<Camera className="size-[var(--icon-md)]" aria-hidden="true" />
 					{t("composerAttachments.camera")}
 				</button>
 			) : null}
 			<button type="button" onClick={() => choose(onFiles)}>
-				<FileText size={18} aria-hidden="true" />
+				<FileText className="size-[var(--icon-md)]" aria-hidden="true" />
 				{t(direct ? "composerAttachments.sendFile" : "chat.uploadFiles")}
 			</button>
 			{onMeeting ? (
 				<button type="button" onClick={() => choose(onMeeting)}>
-					<RecordingNoteIcon size={18} aria-hidden="true" />
+					<RecordingGlyph className="size-[var(--icon-md)]" aria-hidden="true" />
 					{t("chatActions.recordMeeting")}
 				</button>
 			) : null}
 			{relay ? (
 				<button type="button" disabled={relay.disabled} onClick={() => choose(relay.run)}>
-					<CornerUpRight size={18} aria-hidden="true" />
+					<CornerUpRight className="size-[var(--icon-md)]" aria-hidden="true" />
 					{t("visits.relayAsk")}
 				</button>
 			) : null}

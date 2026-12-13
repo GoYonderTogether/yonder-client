@@ -1,8 +1,7 @@
-import { IconButton, Menu } from "@yonder/ui-components";
+import { IconButton, Menu, RecordingGlyph } from "@yonder/ui-components";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Bot, ContactRound, Inbox, Plus, ScanLine, UserPlus, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { RecordingNoteIcon } from "../../app/recording-note-icon.tsx";
 
 export type ChatAction = "createBot" | "addContact" | "createGroup" | "scan" | "recordMeeting" | "contacts" | "visits";
 const ICONS = {
@@ -12,7 +11,7 @@ const ICONS = {
 	addContact: UserPlus,
 	createGroup: Users,
 	scan: ScanLine,
-	recordMeeting: RecordingNoteIcon,
+	recordMeeting: RecordingGlyph,
 };
 
 export function ChatMenu({

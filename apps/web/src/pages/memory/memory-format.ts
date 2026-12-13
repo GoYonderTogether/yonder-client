@@ -1,20 +1,17 @@
-import type { MemoryActivity, MemoryBlock, MemoryEntry, MemoryKind } from "@yonder/protocol";
-import { ACTIVITY_GLYPHS, MEMORY_KIND_GLYPHS } from "@yonder/ui-components";
-import type { ComponentType } from "react";
+import type { MemoryBlock, MemoryKind } from "@yonder/protocol";
+import { ChatGlyph, RecordingGlyph } from "@yonder/ui-components";
+import { Ellipsis, FileText, Image, type LucideIcon, MapPin, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 
-export type IconComponent = ComponentType<{
-	className?: string | undefined;
-	"aria-hidden"?: boolean | "true" | "false" | undefined;
-}>;
-
-/** Flat glyphs; the ink comes from the surrounding --memory-* variables. */
-export const KIND_ICONS: Record<MemoryKind, IconComponent> = MEMORY_KIND_GLYPHS;
-
-const ACTIVITY_ICONS: Record<MemoryActivity, IconComponent> = ACTIVITY_GLYPHS;
-
-export const entryIcon = (entry: MemoryEntry) =>
-	entry.activity ? ACTIVITY_ICONS[entry.activity] : KIND_ICONS[entry.kind];
+export const KIND_ICONS = {
+	place: MapPin,
+	photo: Image,
+	doc: FileText,
+	voice: RecordingGlyph,
+	chat: ChatGlyph,
+	ai: Sparkles,
+	other: Ellipsis,
+} satisfies Record<MemoryKind, LucideIcon>;
 
 export const blockAt = (block: MemoryBlock) =>
 	Date.parse(block.type === "entry" ? block.entry.at : block.stay.startsAt);

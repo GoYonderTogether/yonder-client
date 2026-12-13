@@ -155,8 +155,9 @@ button {
 	font-size: var(--text-caption);
 }
 .mini-bot-label-main {
-	background-color: var(--color-accent-subtle);
-	color: var(--color-accent-text);
+	flex-shrink: 0;
+	font-size: var(--icon-sm);
+	color: var(--color-bot-star);
 }
 .mini-bot-owner {
 	font-size: var(--text-caption);

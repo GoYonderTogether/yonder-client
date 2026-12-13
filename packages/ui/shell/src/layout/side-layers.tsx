@@ -26,6 +26,8 @@ export interface SidePage {
 	cover?: boolean;
 	/** On wide desktop layouts, use the whole space beside the list. */
 	fillWorkspace?: boolean;
+	/** The workspace editor sits under this page while it is open. */
+	useComposer?: boolean;
 	/** A live surface keeps its controls visible while the shell changes presentation. */
 	preserveOnResize?: boolean;
 	/** A wider starting width for a page with dense controls. */
@@ -68,6 +70,7 @@ interface SideTab {
 }
 
 export interface SideStack {
+	composer?: ReactNode;
 	tabs: readonly SideTab[];
 	active: string | null;
 	expanded: boolean;
@@ -132,6 +135,7 @@ export function SideLayers({
 						onBack={side.onBack}
 						backLabel={side.labels.back}
 					/>
+					{side.composer}
 				</GesturePanel>
 			) : null}
 		</AnimatePresence>
@@ -377,6 +381,7 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 					/>
 				</div>
 			))}
+			{side.composer}
 		</aside>
 	);
 }

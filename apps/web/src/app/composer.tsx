@@ -38,6 +38,7 @@ export function Composer({
 	draft,
 	onDraftChange: setDraft,
 	onSend,
+	onEditorTap,
 	onSendVoice,
 	speech,
 	sending = false,
@@ -365,6 +366,10 @@ export function Composer({
 									if (edit) setDraft(event.target.value, edit);
 									else setDraft(event.target.value);
 									completion.sync(event.currentTarget, composing.current);
+								}}
+								onClick={(event) => {
+									if (!readOnly && !composing.current && event.currentTarget === document.activeElement)
+										onEditorTap?.();
 								}}
 								onFocus={() => {
 									iosAttachments.close();

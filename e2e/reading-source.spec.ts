@@ -1,0 +1,87 @@
+import { devices, expect, test } from "@playwright/test";
+import { memoryFileRoute } from "../apps/web/src/pages/memory/memory-view.ts";
+import { bot, conversation, isolateChat } from "./chat-fixture.ts";
+
+const { defaultBrowserType: _browser, ...phone } = devices["iPhone 13"];
+for (const mobile of [true, false])
+	test.describe(mobile ? "phone" : "desktop", () => {
+		test.use({
+			...(mobile ? phone : { viewport: { width: 1440, height: 875 } }),
+			reducedMotion: "reduce",
+			deviceScaleFactor: 1,
+		});
+		test("quoting an idea is explicit and reversible; only confirmed draft text reaches the conversation", async ({
+			page,
+		}, info) => {
+			const api = await isolateChat(page);
+			const idea = {
+				id: "idea-1",
+				state: "proposed",
+				botId: bot.id,
+				conversationId: conversation.id,
+				title: "准备季度复盘",
+				outcome: "把三月的决定整理出来",
+				system: null,
+				changedAt: new Date().toISOString(),
+			};
+			await page.route("**/v1/goals", (route) =>
+				route.fulfill({ json: { items: [idea], onboarding: { version: 1, disabled: false } } }),
+			);
+			await page.goto("/ideas");
+			const source = page.locator("[data-reading-source]:visible").last();
+			const editor = page.locator("textarea.composer-text:visible").last();
+			await expect(source).toContainText(idea.title);
+			await page.screenshot({ path: info.outputPath("suggestion.png") });
+			await editor.fill("帮我核对");
+			await source.click();
+			const quoted = `【${idea.title}】${idea.outcome}\n帮我核对`;
+			await expect(editor).toHaveValue(quoted);
+			await expect(source).toHaveAttribute("aria-pressed", "true");
+			await expect(source).toHaveText("取消引用");
+			await page.screenshot({ path: info.outputPath("quoted.png") });
+			await source.click();
+			await expect(editor).toHaveValue("帮我核对");
+			expect(api.sent).toHaveLength(0);
+			await source.click();
+			await expect(editor).toHaveValue(quoted);
+			await page.getByRole("button", { name: "发送", exact: true }).last().click();
+			await expect.poll(() => api.sent.map((item) => item.body)).toEqual([quoted]);
+		});
+		test("memory paragraphs suggest visible text, never hidden link destinations", async ({ page }) => {
+			const api = await isolateChat(page);
+			const file = {
+				path: "/notes/visit.md",
+				title: "开会记录",
+				kind: "note",
+				content: "会议设在[楼下](https://example.com/private)的小花园。\n\n<!-- contact-member:abc -->",
+				updatedAt: new Date().toISOString(),
+				updatedBy: "user",
+				userEdited: false,
+				draft: false,
+				visibility: "private",
+				version: 1,
+				sources: [],
+				links: [],
+			};
+			await page.route("**/v1/memory/files/content?*", (route) => route.fulfill({ json: file }));
+			await page.route("**/v1/memory/files", (route) => route.fulfill({ json: { items: [file] } }));
+			const url = memoryFileRoute(file.path);
+			await page.route(url, async (route) =>
+				route.fulfill({ response: await route.fetch({ url: new URL("/memory", route.request().url()).href }) }),
+			);
+			await page.goto(url);
+			const source = page.locator("[data-reading-source]:visible").last();
+			await expect(source).toContainText("会议设在楼下的小花园。");
+			const editor = page.locator("textarea.composer-text:visible").last();
+			await editor.click();
+			await expect(editor).toBeFocused();
+			await expect(source).toContainText("会议设在楼下的小花园。");
+			await source.click();
+			await expect(editor).toHaveValue("【开会记录】会议设在楼下的小花园。\n");
+			await source.click();
+			await expect(editor).toHaveValue("");
+			await editor.fill("只发这句话");
+			await page.getByRole("button", { name: "发送", exact: true }).last().click();
+			await expect.poll(() => api.sent.map((item) => item.body)).toEqual(["只发这句话"]);
+		});
+	});

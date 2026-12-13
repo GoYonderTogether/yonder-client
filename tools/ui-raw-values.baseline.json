@@ -4,8 +4,8 @@
 		"hex-color": 6,
 		"rgb-color": 0,
 		"text-px": 0,
-		"radius-raw": 4,
-		"font-weight-number": 9,
+		"radius-raw": 3,
+		"font-weight-number": 8,
 		"window-confirm": 2
 	},
 	"files": {
@@ -14,10 +14,6 @@
 		},
 		"apps/web/src/features/me/skills/skill-detail.tsx": {
 			"window-confirm": 1
-		},
-		"apps/web/src/lib/file-type-icon.css": {
-			"radius-raw": 1,
-			"font-weight-number": 1
 		},
 		"apps/web/src/pages/memory/memory-drawer.css": {
 			"radius-raw": 1

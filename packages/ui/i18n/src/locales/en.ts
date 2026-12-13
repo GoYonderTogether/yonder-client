@@ -269,7 +269,7 @@ export const en = {
 		viewProfile: "View profile",
 		mentionTa: "Mention",
 		settings: "Chat settings",
-		agentStatus: { working: "Working hard", typing: "Typing", processing: "Working on: {{titles}}", separator: ", " },
+		agentStatus: { working: "Working", typing: "Typing", processing: "Working on: {{titles}}", separator: ", " },
 		activityMore: "{{count}} activities",
 		uploadFiles: "Upload files",
 		uploadImages: "Upload images",

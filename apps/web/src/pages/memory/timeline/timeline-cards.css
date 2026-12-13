@@ -174,21 +174,6 @@
 	font-size: var(--text-micro);
 	color: var(--color-text-tertiary);
 }
-.tl-part {
-	display: flex;
-	align-items: center;
-	gap: var(--spacing-1);
-	margin: var(--spacing-3) 0 var(--spacing-1);
-	font-size: var(--text-micro);
-	color: var(--color-text-secondary);
-}
-.tl-part::after {
-	flex: 1;
-	height: 1px;
-	margin-left: var(--spacing-2);
-	background: linear-gradient(to right, var(--color-border-default), transparent);
-	content: "";
-}
 .tl-body {
 	min-width: 0;
 	padding: var(--spacing-2) var(--spacing-3);
@@ -245,9 +230,6 @@
 	-webkit-line-clamp: 1;
 	-webkit-box-orient: vertical;
 }
-.tl-step-text svg {
-	display: none;
-}
 .tl-step-detail {
 	display: -webkit-box;
 	margin: 2px 0 0;
@@ -260,23 +242,6 @@
 	-webkit-line-clamp: 1;
 	-webkit-box-orient: vertical;
 }
-.tl-step-text .tl-kind-thought {
-	color: var(--color-memory-ai);
-}
-.tl-step-text .tl-kind-task,
-.tl-step-text .tl-kind-decision {
-	color: var(--color-accent-text);
-}
-.tl-step-text .tl-kind-recording {
-	color: var(--color-memory-voice);
-}
-.tl-step-text .tl-kind-doc {
-	color: var(--color-memory-doc);
-}
-.tl-step-text .tl-kind-place {
-	color: var(--color-memory-place);
-}
-
 /* --- Inline details, places, facts, quiet lines & current marker --- */
 .tl-detail {
 	order: 9;
@@ -952,8 +917,10 @@
 }
 .tl-next {
 	position: absolute;
-	top: var(--spacing-2);
-	right: var(--spacing-2);
+	width: var(--control-sm);
+	height: var(--control-sm);
+	top: var(--spacing-1);
+	right: var(--spacing-1);
 	display: grid;
 	place-items: center;
 	padding: 0;
@@ -962,22 +929,6 @@
 	color: var(--color-text-tertiary);
 	font: inherit;
 	cursor: pointer;
-}
-.tl-next svg {
-	fill: none;
-	stroke: currentColor;
-	stroke-width: 1.5;
-	stroke-linecap: round;
-	stroke-linejoin: round;
-}
-.tl-next-line {
-	stroke-dasharray: 3 3;
-}
-.tl-next[data-live] svg {
-	animation: tl-next-float 2.4s ease-in-out 2;
-}
-.tl-next[data-live] .tl-next-line {
-	animation: tl-next-march 1.2s linear 3;
 }
 .tl-next-tip {
 	position: absolute;
@@ -1015,22 +966,14 @@
 }
 .tl-quiet li > .tl-next {
 	position: relative;
+	inset: auto;
+	align-self: center;
 	flex: none;
 	margin-left: var(--spacing-2);
 }
 .tl-quiet li > .tl-next .tl-next-tip {
 	right: auto;
 	left: 0;
-}
-@keyframes tl-next-float {
-	50% {
-		transform: translateY(2px);
-	}
-}
-@keyframes tl-next-march {
-	to {
-		stroke-dashoffset: -12;
-	}
 }
 .tl-card.memory-flash,
 .tl-step.memory-flash,
@@ -1070,9 +1013,7 @@
 	}
 }
 @media (prefers-reduced-motion: reduce) {
-	.tl-pulse,
-	.tl-next[data-live] svg,
-	.tl-next[data-live] .tl-next-line {
+	.tl-pulse {
 		animation: none;
 	}
 	.tl-card.memory-flash,

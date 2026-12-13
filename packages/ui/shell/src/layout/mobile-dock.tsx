@@ -4,7 +4,7 @@ import { useEffect, useId, useRef } from "react";
 import type { TabId } from "../navigation/routes.ts";
 import { MOBILE_TABS } from "../navigation/routes.ts";
 import { LiquidLensBar, type LiquidLensItem } from "./liquid-lens-bar.tsx";
-import { TAB_ICONS } from "./tab-icons.tsx";
+import { TabIcon } from "./tab-icons.tsx";
 import type { TabUnreadMap } from "./tab-unread.ts";
 import { useChromeSize } from "./use-chrome-size.ts";
 
@@ -98,7 +98,6 @@ export function MobileDock({
 				render: (layer) => cell(botTab.icon, displayLabel, layer === "lens", layer),
 			};
 		}
-		const Icon = TAB_ICONS[tab];
 		return {
 			id: tab,
 			label: labels[tab],
@@ -111,7 +110,7 @@ export function MobileDock({
 							{unread?.label}
 						</span>
 					) : null}
-					{cell(<Icon selected={layer === "lens"} />, labels[tab], layer === "lens", layer)}
+					{cell(<TabIcon tab={tab} selected={layer === "lens"} />, labels[tab], layer === "lens", layer)}
 				</>
 			),
 		};

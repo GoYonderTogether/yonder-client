@@ -92,7 +92,7 @@ test.skip("Bot list prioritizes duty while preserving identity, time and externa
 	for (const row of [ownRow, ordinaryRow, foreignRow]) {
 		const pill = row.locator("[data-bot-label]");
 		await expect(pill).toHaveCSS("height", "22px");
-		await expect(pill).toHaveCSS("border-radius", "9999px");
+		if (row !== ownRow) await expect(pill).toHaveCSS("border-radius", "9999px");
 		await expect(pill).toHaveCSS("flex-shrink", "0");
 		await expect(pill).toHaveCSS("align-items", "center");
 		await expect(pill).toHaveCSS("justify-content", "center");
@@ -151,13 +151,13 @@ test.skip("Bot list prioritizes duty while preserving identity, time and externa
 /**
  * The same facts on the surfaces that still exist. The wide desktop's Bot switcher (`92060c840`)
  * heads each own-Bot row with the name and puts the role after a separator as its remark; the
- * selected Bot's floating header keeps the identity, the 主 Bot / AI pill and the role.
+ * selected Bot's floating header keeps the identity, the main star or AI pill and the role.
  */
 test.describe("wide desktop", () => {
 	// Use desktop chrome for the Bot menu.
 	test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false, userAgent: undefined });
 
-	test("the desktop Bot switcher and the chat header keep identity, the 主 Bot pill and the role", async ({
+	test("the desktop Bot switcher keeps the main star and the role with a quiet primary header", async ({
 		page,
 	}, info) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
@@ -210,29 +210,27 @@ test.describe("wide desktop", () => {
 		// The selected Bot is current; the other is not, so the switcher says which chat is shown.
 		await expect(ownRow).toHaveAttribute("aria-checked", "true");
 		await expect(ordinaryRow).toHaveAttribute("aria-checked", "false");
+		await expect(ownRow).toHaveAccessibleDescription("主 Bot");
+		const star = ownRow.locator("[data-bot-label]");
+		await expect(star).toHaveText("主 Bot");
+		await expect(star).toHaveCSS("height", "22px");
+		await expect(star.locator("svg")).toHaveAttribute("fill", "currentColor");
+		await expect(star).toHaveCSS("flex-shrink", "0");
+		await expect(star).toHaveCSS("align-items", "center");
+		await expect(star).toHaveCSS("justify-content", "center");
+		await expect(star).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+		await expect(ordinaryRow.locator("[data-bot-label]")).toHaveCount(0);
 		await page.keyboard.press("Escape");
-
-		// Its floating header carries the BotName: identity, the 主 Bot pill, then the duty.
 		const header = page.locator("[data-chat-agent-title]");
-		await expect(header.locator("[data-bot-display-name]")).toHaveText(main.displayName);
-		await expect(header.locator("[data-bot-label]")).toHaveText("主 Bot");
-		const pill = header.locator("[data-bot-label]");
-		await expect(pill).toHaveCSS("height", "22px");
-		await expect(pill).toHaveCSS("border-radius", "9999px");
-		await expect(pill).toHaveCSS("flex-shrink", "0");
-		await expect(pill).toHaveCSS("align-items", "center");
-		await expect(pill).toHaveCSS("justify-content", "center");
-		await expect(pill).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-		const duty = header.locator("[data-bot-duty]");
-		await expect(duty).toHaveText(role);
-		await expect(duty).toHaveAttribute("title", role);
-		await expect(duty).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+		await expect(header.locator("[data-chat-agent-avatar]")).toHaveAttribute("title", main.displayName);
+		await expect(header.locator("[data-chat-agent-name]")).toHaveCount(0);
 		await page.screenshot({ path: info.outputPath("duty-priority-desktop.png"), scale: "css" });
 
 		// An ordinary own Bot's chat keeps the same parts with the AI pill.
 		await page.goto("/ai/own-chat");
 		await expect(page.locator("[data-chat-agent-title] [data-bot-display-name]")).toHaveText(ordinary.displayName);
 		await expect(page.locator("[data-chat-agent-title] [data-bot-label]")).toHaveText("AI");
+		await expect(page.locator("[data-chat-agent-title] [data-bot-label] svg")).toHaveCount(0);
 		await expect(page.locator("[data-chat-agent-title] [data-bot-duty]")).toHaveText(ordinaryRole);
 	});
 });

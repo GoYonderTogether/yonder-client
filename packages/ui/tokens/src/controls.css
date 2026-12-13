@@ -8,3 +8,25 @@
 	--segmented-lg: calc(36px * var(--ui-scale));
 	--hit-target: 44px;
 }
+
+/* Only a slot's direct Lucide glyph belongs to the control. Explicit size utilities,
+   e.g. a back chevron, still win. Nested avatars, brands and media size themselves. */
+@layer components {
+	.icons-sm > .lucide {
+		width: var(--icon-sm);
+		height: var(--icon-sm);
+	}
+	.icons-md > .lucide,
+	:where(.icon-button) > .icons-sm > .lucide {
+		width: var(--icon-md);
+		height: var(--icon-md);
+	}
+	.icons-lg > .lucide {
+		width: var(--icon-lg);
+		height: var(--icon-lg);
+	}
+	:is(.icons-sm, .icons-md, .icons-lg) > .lucide {
+		flex: none;
+		align-self: center;
+	}
+}

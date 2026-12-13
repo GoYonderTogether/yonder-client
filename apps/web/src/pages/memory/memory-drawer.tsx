@@ -1,17 +1,16 @@
 import type { MemoryEntry as Entry, MemorySource, MemoryTarget } from "@yonder/protocol";
-import { Button, ChatGlyph, MEMORY_KIND_GLYPHS, TaskGlyph } from "@yonder/ui-components";
-import { CornerDownRight } from "lucide-react";
+import { Button, ChatGlyph, RecordingGlyph, TaskGlyph } from "@yonder/ui-components";
+import { CornerDownRight, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { EntryActions } from "./memory-actions.ts";
-import type { IconComponent } from "./memory-format.ts";
 import { Material } from "./memory-material.tsx";
 import { MemoryThumb } from "./memory-media.tsx";
 import { useErrorText } from "./memory-status.tsx";
 
-const SOURCE_ICONS: Record<MemorySource["kind"], IconComponent> = {
+const SOURCE_ICONS: Record<MemorySource["kind"], LucideIcon> = {
 	chat: ChatGlyph,
-	meeting: MEMORY_KIND_GLYPHS.voice,
+	meeting: RecordingGlyph,
 	task: TaskGlyph,
 };
 

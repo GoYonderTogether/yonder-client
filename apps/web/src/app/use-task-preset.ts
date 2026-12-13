@@ -19,6 +19,7 @@ export function useTaskPreset({
 	mobile = false,
 	path = "",
 	composerHere = false,
+	drawerTarget = MAIN_BOT_PATH,
 	onAi = false,
 }: {
 	person: { id: string } | null | undefined;
@@ -30,6 +31,7 @@ export function useTaskPreset({
 	path?: string;
 	/** This page's dock shows the AI composer for `conversation`. */
 	composerHere?: boolean;
+	drawerTarget?: string;
 	/** The AI page itself, where the composer needs no sheet. */
 	onAi?: boolean;
 }) {
@@ -100,7 +102,8 @@ export function useTaskPreset({
 	function expandDrawer() {
 		const phrase = pendingDrawerPreset.current;
 		closeDrawer(true);
-		openMain(phrase);
+		if (phrase && person && conversationId) requestPreset(person.id, conversationId, phrase);
+		open(drawerTarget);
 	}
 
 	function openPreset(phrase: string) {
@@ -111,7 +114,7 @@ export function useTaskPreset({
 		} else if (person) requestPreset(person.id, conversation.id, phrase);
 	}
 
-	/** The tall sheet over a phone page, opened after sending from its AI composer. */
+	/** The tall sheet over a phone page, opened by its AI composer. */
 	function openSheet() {
 		if (mobile && !onAi) setDrawerPath(path);
 	}

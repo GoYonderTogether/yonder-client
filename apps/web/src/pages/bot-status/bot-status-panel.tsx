@@ -1,12 +1,14 @@
 import type { Conversation, ConversationMember, Member } from "@yonder/protocol";
 import { Avatar, cn, ListGroup, ListRow } from "@yonder/ui-components";
 import { useBotStatus, useGoals, useItems, useMessages, useSchedules } from "@yonder/ui-data";
-import { useShellChrome, useSidePanel } from "@yonder/ui-shell";
+import { type SidePage, useShellChrome, useSidePanel } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Pencil } from "lucide-react";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
+import { BotName } from "../../features/members/bots/bot-name.tsx";
+import { MemoryChangesPane } from "../memory-updated-line.tsx";
 import { SchedulePanel } from "../schedule-panel.tsx";
 import { ActivityList } from "./activity-list.tsx";
 import { pendingEntries, Reminders } from "./status-lists.tsx";
@@ -14,8 +16,9 @@ import { pendingEntries, Reminders } from "./status-lists.tsx";
 export function BotStatusPanel({
 	bot,
 	owner,
-	primary,
+	defaultBot,
 	compact = false,
+	statusText,
 	conversation,
 	contacts,
 	onDismiss,
@@ -23,8 +26,9 @@ export function BotStatusPanel({
 }: {
 	bot: ConversationMember;
 	owner: boolean;
-	primary: boolean;
+	defaultBot: Member | undefined;
 	compact?: boolean;
+	statusText?: string | undefined;
 	conversation: Conversation | undefined;
 	contacts: readonly Member[];
 	onDismiss?: () => void;
@@ -33,7 +37,9 @@ export function BotStatusPanel({
 	const { t } = useTranslation();
 	const navigate = useNavigate();
 	const side = useSidePanel();
-	const { mode } = useShellChrome();
+	const { mode, desktop } = useShellChrome();
+	const full = compact && !desktop;
+	const primary = bot.memberId === defaultBot?.id;
 	const scope = conversation?.kind === "group" ? conversation.id : undefined;
 	const goals = useGoals(owner);
 	const schedules = useSchedules(owner);
@@ -75,94 +81,160 @@ export function BotStatusPanel({
 	});
 	const pending = owner ? pendingEntries(scopedItems, status.data?.pending ?? []) : [];
 	const appearance = compact ? "plain" : "card";
+	// Full-screen status already has its own browser Back entry.
+	const visit = (path: string, state?: { statusMessageId: string }) => void navigate(path, { replace: full, state });
+	const openItem = (id: string) => visit(`/tasks/${encodeURIComponent(id)}`);
 	const jump = (conversationId: string, messageId: string) => {
 		if (conversationId === conversation?.id) {
 			window.dispatchEvent(new CustomEvent("yonder:message-jump", { detail: { conversationId, messageId } }));
 			if (onDismiss) onDismiss();
 			else if (mode !== "wide") side.close();
-		} else void navigate(`/messages/${encodeURIComponent(conversationId)}`, { state: { statusMessageId: messageId } });
+		} else visit(`/messages/${encodeURIComponent(conversationId)}`, { statusMessageId: messageId });
 	};
-	const openSchedule = (id: string, title: string) => {
-		const page = { key: `status-schedule:${id}`, title, content: <SchedulePanel scheduleId={id} /> };
+	const openPanel = (page: SidePage) => {
 		if (onDismiss) {
 			onDismiss();
 			side.open(page);
 		} else side.push(page);
 	};
+	const openSchedule = (id: string, title: string) =>
+		openPanel({ key: `status-schedule:${id}`, title, content: <SchedulePanel scheduleId={id} /> });
 	return (
 		<div
 			className={cn(
 				"flex flex-col",
+				full && "mx-auto min-h-0 w-full max-w-[var(--width-reading)] flex-1",
 				compact ? "gap-[var(--spacing-3)]" : "gap-[var(--spacing-4)] px-[var(--spacing-4)] pb-[var(--spacing-4)]",
 			)}
 		>
-			<h2 className="px-[var(--spacing-2)] text-body font-medium">{t("messages.recentActivity")}</h2>
-			<ActivityList
-				appearance={appearance}
-				items={owner ? scopedItems : []}
-				messages={messages}
-				entries={status.data?.activity ?? []}
-				currentConversationId={conversation?.id}
-				plans={owner ? scopedPlans : []}
-				bot={bot}
-				owner={owner}
-				primary={primary && !scope}
-				contacts={contacts}
-				visit={owner ? undefined : conversation?.visit}
-				loading={
-					(owner && ((useFallbackItems && items.isPending) || status.isPending)) ||
-					(!owner && Boolean(conversation) && history.isPending)
-				}
-				error={(owner && (items.isError || status.isError)) || history.isError}
-				openItem={(id) => void navigate(`/tasks/${encodeURIComponent(id)}`)}
-				openMessage={jump}
-				openSchedule={openSchedule}
-				openHistory={() => void navigate("/tasks")}
-			/>
-			{pending.length ? (
-				<details>
-					<summary className="cursor-pointer px-[var(--spacing-2)] text-body text-[var(--color-text-secondary)]">
-						{t("botStatus.pending")} · {pending.length}
-					</summary>
-					<ListGroup appearance={appearance}>
-						{pending.map((entry) => (
-							<ListRow
-								key={entry.id}
-								title={entry.label ? t(entry.label, { title: entry.title }) : entry.title || t("botStatus.pending")}
-								subtitle={
-									entry.expiresAt && Date.parse(entry.expiresAt) - Date.now() <= 3_600_000
-										? t("botStatus.expiring", {
-												count: Math.max(1, Math.ceil((Date.parse(entry.expiresAt) - Date.now()) / 60_000)),
-											})
-										: undefined
-								}
-								chevron
-								onClick={() => {
-									if (entry.kind === "item") void navigate(`/tasks/${encodeURIComponent(entry.id)}`);
-									else if (entry.kind === "message") jump(entry.conversationId, entry.messageId);
-									else void navigate(`/ai/visits/${encodeURIComponent(entry.conversationId)}`);
-								}}
-							/>
-						))}
-					</ListGroup>
-				</details>
-			) : null}
-			{owner && scopedPlans.length ? (
-				<Reminders appearance={appearance} plans={scopedPlans} openSchedule={openSchedule} />
-			) : null}
 			<button
 				type="button"
 				onClick={onOpenIdentity}
 				aria-label={t(owner ? "bots.settings" : "members.card.title")}
-				className="flex w-full min-w-0 items-center gap-[var(--spacing-2)] rounded-[var(--radius-control)] p-[var(--spacing-2)] text-start text-body hover:bg-[var(--color-bg-hover)]"
+				className={cn(
+					"flex min-w-0 items-center gap-[var(--spacing-2)] rounded-[var(--radius-control)] p-[var(--spacing-2)] text-body hover:bg-[var(--color-bg-hover)]",
+					full
+						? "mx-auto max-w-[calc(100%_-_2*var(--control-lg))] shrink-0 flex-col gap-[var(--spacing-1)]!"
+						: "order-last w-full text-start",
+				)}
 			>
-				<Avatar name={bot.displayName} src={bot.avatarUrl} kind="bot" color={bot.avatarColor} size={32} />
-				<span className="min-w-0 flex-1 truncate">{bot.displayName}</span>
-				<span className="shrink-0 text-caption text-[var(--color-text-secondary)]">
-					{t(owner ? "messages.botProfile" : "members.card.title")}
+				<span data-reveal-target={full || undefined} className="relative inline-flex shrink-0">
+					<Avatar
+						name={bot.displayName}
+						src={bot.avatarUrl}
+						kind="bot"
+						color={bot.avatarColor}
+						size={full ? 48 : 32}
+						presence={full && primary ? (statusText ? "working" : "idle") : undefined}
+						className={cn(full && "size-14! rounded-full!")}
+					/>
+					{full && owner ? (
+						<span
+							aria-hidden
+							className="glass-control absolute -bottom-[var(--spacing-1)] -end-[var(--spacing-1)] grid size-[var(--icon-lg)] place-items-center"
+						>
+							<Pencil size={ICON_SIZE.sm} />
+						</span>
+					) : null}
 				</span>
-				<ChevronRight size={ICON_SIZE.sm} aria-hidden />
+				<span className={cn("min-w-0 max-w-full truncate", full ? "text-h3 font-semibold" : "flex-1")}>
+					{primary ? (
+						<BotName name={bot.displayName} ownedBot={defaultBot} compact={full ? "header" : "list"} />
+					) : (
+						bot.displayName
+					)}
+				</span>
+				<span
+					className={cn(
+						"flex shrink-0 items-center text-caption text-[var(--color-text-secondary)]",
+						full && "sr-only",
+					)}
+				>
+					{t(owner ? "messages.botProfile" : "members.card.title")}
+					<ChevronRight size={ICON_SIZE.sm} aria-hidden />
+				</span>
 			</button>
+			<div
+				data-bot-status-scroll={full || undefined}
+				className={
+					full
+						? "flex min-h-0 flex-1 flex-col gap-[var(--spacing-3)] overflow-y-auto overscroll-contain pb-[calc(var(--spacing-6)+var(--safe-area-bottom,env(safe-area-inset-bottom)))] [&>*]:shrink-0"
+						: "contents"
+				}
+			>
+				{statusText ? (
+					<p
+						role="status"
+						className={cn(
+							"text-body text-[var(--color-text-secondary)] wrap-anywhere",
+							full ? "text-center" : "px-[var(--spacing-2)]",
+						)}
+					>
+						{statusText}
+					</p>
+				) : null}
+				<h2 className="px-[var(--spacing-2)] text-body font-medium">{t("messages.recentActivity")}</h2>
+				<ActivityList
+					appearance={appearance}
+					items={owner ? scopedItems : []}
+					messages={messages}
+					entries={status.data?.activity ?? []}
+					currentConversationId={conversation?.id}
+					plans={owner ? scopedPlans : []}
+					bot={bot}
+					owner={owner}
+					primary={primary && !scope}
+					contacts={contacts}
+					visit={owner ? undefined : conversation?.visit}
+					loading={
+						(owner && ((useFallbackItems && items.isPending) || status.isPending)) ||
+						(!owner && Boolean(conversation) && history.isPending)
+					}
+					error={(owner && (items.isError || status.isError)) || history.isError}
+					openItem={openItem}
+					openChanges={(row) =>
+						openPanel({
+							key: `memory-change:${row.id}`,
+							title: t("chat.memoryUpdated"),
+							content: <MemoryChangesPane changes={row.memoryChanges ?? []} />,
+						})
+					}
+					openMessage={jump}
+					openSchedule={openSchedule}
+					openHistory={() => visit("/tasks")}
+				/>
+				{pending.length ? (
+					<details>
+						<summary className="cursor-pointer px-[var(--spacing-2)] text-body text-[var(--color-text-secondary)]">
+							{t("botStatus.pending")} · {pending.length}
+						</summary>
+						<ListGroup appearance={appearance}>
+							{pending.map((entry) => (
+								<ListRow
+									key={entry.id}
+									title={entry.label ? t(entry.label, { title: entry.title }) : entry.title || t("botStatus.pending")}
+									subtitle={
+										entry.expiresAt && Date.parse(entry.expiresAt) - Date.now() <= 3_600_000
+											? t("botStatus.expiring", {
+													count: Math.max(1, Math.ceil((Date.parse(entry.expiresAt) - Date.now()) / 60_000)),
+												})
+											: undefined
+									}
+									chevron
+									onClick={() => {
+										if (entry.kind === "item") openItem(entry.id);
+										else if (entry.kind === "message") jump(entry.conversationId, entry.messageId);
+										else visit(`/ai/visits/${encodeURIComponent(entry.conversationId)}`);
+									}}
+								/>
+							))}
+						</ListGroup>
+					</details>
+				) : null}
+				{owner && scopedPlans.length ? (
+					<Reminders appearance={appearance} plans={scopedPlans} openSchedule={openSchedule} />
+				) : null}
+			</div>
 		</div>
 	);
 }

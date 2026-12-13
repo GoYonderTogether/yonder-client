@@ -70,9 +70,15 @@ export function DetailDock({ side, desktop, layout }: { side: SideStack; desktop
 					desktop && !sideOpen && "invisible pointer-events-none",
 					floating && !sideOpen && "translate-y-[var(--spacing-2)] opacity-0",
 					fillWorkspace && "min-w-0 flex-1",
+					// The opening tap must be able to focus the editor before the first animation frame.
 					desktop &&
 						!sideDragging &&
-						"motion-safe:transition-[width,translate,opacity,visibility] duration-[var(--duration-base)] ease-[var(--ease-standard)]",
+						cn(
+							"motion-safe:duration-[var(--duration-base)] ease-[var(--ease-standard)]",
+							sideOpen
+								? "motion-safe:transition-[width,translate,opacity]"
+								: "motion-safe:transition-[width,translate,opacity,visibility]",
+						),
 					"[&:has([role=menu])>[data-layout-splitter]]:pointer-events-none",
 				)}
 				style={splitSide ? { width: sideOpen ? sideWidth : 0 } : undefined}

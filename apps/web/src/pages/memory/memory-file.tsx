@@ -1,5 +1,5 @@
 import type { MemoryFileContent } from "@yonder/protocol";
-import { Button, ChatGlyph, InlineError, MEMORY_KIND_GLYPHS, TaskGlyph } from "@yonder/ui-components";
+import { Button, ChatGlyph, InlineError, RecordingGlyph, TaskGlyph } from "@yonder/ui-components";
 import { ApiError, useEntityProfile, useMemoryFile, useMemoryFileActions } from "@yonder/ui-data";
 import { useOptionalSidePanel } from "@yonder/ui-shell";
 import { ArchiveRestore, Pencil, Trash2 } from "lucide-react";
@@ -16,7 +16,7 @@ import { archivedOriginalPath, isAboutMemoryFile, isArchivedMemoryFile } from ".
 import { VisibilityControl } from "./memory-visibility.tsx";
 import { relativeTime, useAuthorName } from "./memory-who.ts";
 
-const SOURCE_ICONS = { meeting: MEMORY_KIND_GLYPHS.voice, subtask: TaskGlyph, schedule: TaskGlyph } as const;
+const SOURCE_ICONS = { meeting: RecordingGlyph, subtask: TaskGlyph, schedule: TaskGlyph } as const;
 const SOURCE_LABELS: Record<string, string> = {
 	chat: "memory.sourceChat",
 	meeting: "memory.sourceMeeting",

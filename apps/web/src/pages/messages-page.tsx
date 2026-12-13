@@ -226,18 +226,19 @@ export function ConversationPage({
 		);
 	const activeReply = replyWithStatus("running") ?? replyWithStatus("queued");
 	const stopActiveReply = activeReply && stopFor(activeReply);
-	const activeTool = items?.findLast(
-		(message) =>
-			message.senderId === agent?.memberId && message.run?.status === "running" && message.run.current?.label,
-	)?.run?.current?.label;
 	const status = agent && !disconnected ? agentChatStatus(items, agent.memberId, subtasks) : undefined;
-	const statusText =
-		activeTool ??
-		(status?.kind === "processing"
-			? t("chat.agentStatus.processing", { titles: status.titles.join(t("chat.agentStatus.separator")) })
-			: status?.kind === "typing"
-				? t("chat.agentStatus.typing")
-				: undefined);
+	const work = status?.kind === "processing" ? status : undefined;
+	const statusText = work
+		? [
+				work.titles.length &&
+					t("chat.agentStatus.processing", { titles: work.titles.join(t("chat.agentStatus.separator")) }),
+				work.step,
+			]
+				.filter(Boolean)
+				.join(" · ")
+		: status?.kind === "typing"
+			? t("chat.agentStatus.typing")
+			: undefined;
 	const openPeer = peer && onOpenMember ? () => onOpenMember(peer.memberId) : undefined;
 
 	const openIdentity = conversation.kind === "group" ? onOpenGroup : openPeer;
@@ -250,7 +251,8 @@ export function ConversationPage({
 				ownedAgent={ownedAgent}
 				title={title}
 				statusText={item ? undefined : statusText}
-				working={showReplyDots}
+				work={work}
+				working={showReplyDots && !disconnected}
 				reply={activeReply && stopActiveReply ? { id: activeReply.id, stop: stopActiveReply } : undefined}
 				onOpen={item ? undefined : openIdentity}
 				status={item ? undefined : botSettings}

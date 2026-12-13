@@ -89,3 +89,33 @@ test("desktop composer grows upward, then scrolls at the line or panel limit", a
 	await expect.poll(async () => (await geometry()).dockShare).toBeLessThanOrEqual(0.4);
 	expect((await geometry()).height).toBe(one.height);
 });
+
+for (const path of ["/tasks", "/ideas", "/memory"]) {
+	test(`the desktop editor follows AI history across widths on ${path} without duplicating the draft`, async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 840, height: 760 });
+		const api = await isolateChat(page);
+		await page.goto(path);
+		const input = page.locator("[data-native-composer] textarea.composer-text");
+		const panel = page.locator("[data-detail-floating]");
+		await expect(input).toBeEditable();
+		await input.fill("记住");
+		await input.click();
+		await expect(panel.locator("textarea.composer-text")).toBeFocused();
+		await expect(input).toHaveValue("记住");
+		await input.press("End");
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await expect(panel).toHaveCount(0);
+		await expect(page.locator("[data-detail-pane] textarea.composer-text")).toBeFocused();
+		await page.keyboard.insertText("这件事");
+		await page.keyboard.press("Escape");
+		await expect(panel).toHaveCount(0);
+		await expect(page.locator("main [data-native-composer] textarea.composer-text")).toBeFocused();
+		await expect(input).toBeInViewport();
+		await expect(input).toHaveValue("记住这件事");
+		await page.keyboard.insertText("。");
+		await expect(input).toHaveValue("记住这件事。");
+		expect(api.sent).toHaveLength(0);
+	});
+}
