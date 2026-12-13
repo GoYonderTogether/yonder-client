@@ -47,7 +47,7 @@ describe("resolveDownload", () => {
 			const { href, recommended } = resolveDownload("1", "https://testflight.apple.com/join/8C5Y9KHQ");
 			expect(href.endsWith(ending)).toBe(true);
 			if (recommended?.platform === "ios") {
-				expect(recommended.url).toBe("https://testflight.apple.com/join/8C5Y9KHQ");
+				expect(recommended.url).toBe("/download?platform=ios");
 				expect(resolveDownload("1", "https://example.com/ios").href).toBe("https://example.com/ios");
 			} else expect(recommended?.url ?? "#get").toBe(href);
 			if (recommended?.platform === "macos") {
@@ -68,7 +68,7 @@ describe("download catalog", () => {
 		expect(catalog.windows.url).toBe("https://dl.zethai.cn/desktop/0.3.26111401/Yonder_0.3.26111401_x64-setup.exe");
 		expect(catalog.android.url).toBe("https://dl.zethai.cn/android/yonder-android.apk");
 		expect(catalog.ios.url).toBeNull();
-		expect(catalog.web.url).toBe("/messages");
+		expect(catalog.web.url).toBeNull();
 		const configured = createDownloadCatalog("1", { iosUrl: " " });
 		expect(configured.ios.url).toBeNull();
 		expect(createDownloadCatalog("1", { iosUrl: " https://example.com/ios " }).ios.url).toBe("https://example.com/ios");

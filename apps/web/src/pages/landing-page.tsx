@@ -21,8 +21,8 @@ export function LandingPage({ download = false }: { download?: boolean }) {
 	return (
 		<LandingView
 			version={BUILD_VERSION}
-			iosUrl={import.meta.env.VITE_IOS_DOWNLOAD_URL ?? ""}
-			appPath={status === "signed-in" ? defaultMessagePath() : null}
+			iosUrl={__YONDER_IOS_DOWNLOAD__}
+			signedIn={status === "signed-in"}
 			setLocale={setLocale}
 			arrival={download}
 			connectDevice={connectDevice}

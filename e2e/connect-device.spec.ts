@@ -111,7 +111,7 @@ test("Web opens each TestFlight step and keeps the original settings tab", async
 	const context = page.context();
 	await context.route(iosUrl, (route) => route.fulfill({ body: "TestFlight" }));
 	await page.goto("/me/devices/connect");
-	await expect(page.getByRole("status").filter({ hasText: "暂不接收新测试员" })).toBeVisible();
+	await expect(page.getByRole("link", { name: "加入 Yonder 内测" })).toHaveAttribute("href", iosUrl);
 	const store = "https://apps.apple.com/app/testflight/id899247664";
 	await context.route(store, (route) => route.fulfill({ body: "App Store" }));
 	for (const url of [store, iosUrl]) {
@@ -215,8 +215,8 @@ for (const [label, platform, userAgent, path, target, suffix] of [
 		await expect(page.getByRole("dialog", { name: /连接其他设备|在浏览器中打开/ })).toHaveCount(0);
 		if (platform === "ios") {
 			expect(await calls()).toEqual([]);
-			await page.getByRole("button", { name: "在 App Store 下载 TestFlight" }).click();
-			await page.getByRole("button", { name: "打开 Yonder 公测邀请" }).click();
+			await page.getByRole("button", { name: "下载 TestFlight" }).click();
+			await page.getByRole("button", { name: "加入 Yonder 内测" }).click();
 			await expect.poll(calls).toEqual([
 				{ action: "open", url: "https://apps.apple.com/app/testflight/id899247664" },
 				{ action: "open", url: `https://testflight.apple.com${suffix}` },

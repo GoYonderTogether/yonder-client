@@ -27,11 +27,11 @@ test("public pages and protected redirects defer the application chunks", async 
 	await page.addInitScript(() => localStorage.setItem("yonder.locale", "en"));
 	const requested = observeChunks(page);
 	await page.goto("/");
-	await expect(page.locator(".lp-nav").getByRole("link", { name: "Log in", exact: true })).toBeVisible();
+	await expect(page.locator(".lp-download-main")).toBeVisible();
 	for (const chunk of ["app-frame", "models-section", "skills-section", "memory-page"])
 		expect(loaded(requested, chunk)).toBe(false);
 	await page.screenshot({ path: testInfo.outputPath("landing.png") });
-	await page.locator(".lp-nav").getByRole("link", { name: "Log in", exact: true }).click();
+	await page.goto("/sign-in");
 	await expect(page.locator("#sign-in-phone")).toBeVisible();
 	await page.locator("#sign-in-phone").fill("13800138000");
 	await page.getByRole("link", { name: "Terms of service", exact: true }).click();

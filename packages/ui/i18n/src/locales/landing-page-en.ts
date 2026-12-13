@@ -15,11 +15,9 @@ export const landingEn = {
 	otherPlatforms: "Other platforms",
 	chooseDownload: "Choose a platform",
 	noInstaller: "Choose the device you want to install Yonder on.",
-	testFlightPaused: "The Yonder beta isn’t accepting new testers. Try the invitation link again later.",
-	testFlightStore: "Get TestFlight on the App Store",
-	testFlightFirst: "Install Apple’s TestFlight on the iPhone you’ll use for Yonder.",
-	testFlightInvite: "Open the Yonder beta invitation",
-	testFlightSecond: "Open the link on that iPhone, accept the invitation and install Yonder. No code needed.",
+	testFlightStore: "Download TestFlight",
+	testFlightLogin: "Sign in to get the beta link",
+	testFlightInvite: "Join the Yonder beta",
 	androidPackage: "Android installer · APK",
 	allDownloads: "All downloads",
 	backHome: "Yonder home",
@@ -30,11 +28,9 @@ export const landingEn = {
 	downloadFor: "Download for {{platform}}",
 	inApp: "In {{app}}, tap ··· and choose Open in browser.",
 	macRequirement: "Apple silicon",
-	macNote: "If macOS blocks the app, right-click it and choose Open.",
 	unavailable: "Not available",
 	version: "Version {{version}}",
 	windowsRequirement: "64-bit Windows 10+",
-	windowsNote: "If SmartScreen appears, choose More info → Run anyway.",
 	platforms: { macos: "macOS", windows: "Windows", android: "Android", ios: "iOS", web: "Web" },
 	apps: {
 		wechat: "WeChat",
@@ -52,14 +48,12 @@ export const landingEn = {
  * and local-first trust. No invented people; conversations and entries are illustrative scenes.
  */
 export const landingPageEn = {
-	openApp: "Open app",
 	downloadOptions: "Download options",
 	nav: {
 		label: "Page sections",
 		why: "Proactive Hub",
 		spaces: "Perspective",
 		trust: "Control",
-		signIn: "Log in",
 		download: "Download",
 	},
 	hero: {
@@ -221,13 +215,11 @@ export const landingPageEn = {
 		title: "Bring your context back to yourself",
 		lead: "Sign in with the same account to sync across devices.",
 		get: "Try early preview",
-		signIn: "Log in",
 		platforms: "Supported platforms",
 	},
 	footer: {
 		product: "Product",
 		download: "Download",
-		signIn: "Log in",
 		legal: "Legal",
 		terms: "Terms of service",
 		privacy: "Privacy policy",

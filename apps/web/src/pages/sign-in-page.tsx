@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { WechatWebEntry } from "../app/wechat-web.tsx";
 import { AuthLayout, ForgotPasswordForm, SignInForm } from "../features/auth/index.ts";
+import { IOS_DOWNLOAD_PATH } from "../features/landing/downloads.ts";
 import { BUILD_VERSION } from "../lib/config.ts";
 import { defaultMessagePath } from "../lib/default-message-path.ts";
 import { useDeviceInfo } from "../lib/device-info.ts";
@@ -44,7 +45,8 @@ export function SignInPage() {
 		async (result: { isNewAccount: boolean; accessToken: string; refreshToken?: string }) => {
 			// The previous account's cache must not be visible for a moment under the new one.
 			await startSession(result);
-			if (result.isNewAccount) navigate("/setup/you", { replace: true });
+			if (next === IOS_DOWNLOAD_PATH) navigate(IOS_DOWNLOAD_PATH, { replace: true });
+			else if (result.isNewAccount) navigate("/setup/you", { replace: true });
 			else navigate(next?.startsWith("/") && !next.startsWith("//") ? next : defaultMessagePath(), { replace: true });
 		},
 		[navigate, next, startSession],
@@ -66,7 +68,7 @@ export function SignInPage() {
 					onCancel={() => setForgot(false)}
 					onDone={() => {
 						setForgot(false);
-						navigate("/sign-in", { replace: true });
+						navigate(next === IOS_DOWNLOAD_PATH ? location.pathname + location.search : "/sign-in", { replace: true });
 					}}
 				/>
 			) : (

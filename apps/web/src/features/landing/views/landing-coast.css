@@ -856,10 +856,6 @@ html:has(.landing) {
 	background: #fffdf8ed;
 	box-shadow: 0 3px 12px #54310a0b;
 }
-:where(.landing) .outro .downloads-ios p {
-	text-wrap: pretty;
-	line-height: 1.55;
-}
 :where(.landing) .outro .downloads-list .downloads-primary {
 	display: inline-flex;
 	align-items: center;
@@ -1346,13 +1342,8 @@ body:has(.landing dialog[open]) {
 	color: var(--color-danger);
 	white-space: normal;
 }
-.landing .nav-login {
-	font-weight: 500;
-}
+
 @media (max-width: 779px) {
-	.landing .tools:has(.signed-in) :has(> .lang) > [role="menu"] {
-		inset-inline: 0 auto;
-	}
 	.landing .lp-actions {
 		position: relative;
 		gap: 8px;
@@ -1376,13 +1367,6 @@ body:has(.landing dialog[open]) {
 		min-inline-size: 0;
 		inline-size: max-content;
 		max-inline-size: calc(100vw - 30px);
-	}
-	.landing .bar:has(.signed-in) .wordmark {
-		font-size: 0;
-		gap: 0;
-	}
-	.landing .nav-login {
-		font-size: 12px;
 	}
 }
 @media (max-width: 365px) {

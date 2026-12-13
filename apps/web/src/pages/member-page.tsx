@@ -38,8 +38,9 @@ export function MemberCardPage({ handle }: { handle: string }) {
 	const signedIn = status === "signed-in";
 	const home = () => navigate(signedIn ? "/ai" : "/", { replace: true });
 	function download() {
-		const { recommended } = resolveDownload(BUILD_VERSION, import.meta.env.VITE_IOS_DOWNLOAD_URL);
+		const { recommended, testFlightPath } = resolveDownload(BUILD_VERSION, __YONDER_IOS_DOWNLOAD__);
 		if (!recommended?.url) return navigate("/download");
+		if (recommended.url === testFlightPath) return navigate(testFlightPath);
 		if (!isTauri()) return window.location.assign(recommended.url);
 		setDownloadFailed(false);
 		void openDeviceDownload(recommended.url).catch(() => setDownloadFailed(true));

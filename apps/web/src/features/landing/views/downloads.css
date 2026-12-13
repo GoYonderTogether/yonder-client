@@ -49,8 +49,8 @@
 }
 
 .downloads-ios {
-	width: min(100%, 28rem);
-	padding: var(--spacing-4) var(--spacing-5);
+	max-width: 100%;
+	padding: var(--spacing-2) var(--spacing-6);
 	text-align: start;
 	border-radius: var(--radius-card);
 	background: var(--color-bg-base);
@@ -63,7 +63,7 @@
 	font-weight: var(--font-weight-semibold);
 }
 .downloads-ios li + li {
-	margin-top: var(--spacing-2);
+	border-top: 1px solid var(--color-border);
 }
 .downloads-ios a,
 .downloads-ios button {
@@ -76,8 +76,4 @@
 }
 .downloads-ios :is(a, button):hover {
 	text-decoration: underline;
-}
-.downloads-ios [role="status"] {
-	padding-bottom: var(--spacing-3);
-	border-bottom: 1px solid var(--color-border);
 }

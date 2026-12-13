@@ -1,17 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { bodies, conversation, isolateChat } from "./chat-fixture.ts";
 
-test("signed-in web entry opens the main Bot on request without overriding direct conversation routes", async ({
-	page,
-}) => {
+test("direct signed-in routes still open the main Bot and specific conversations", async ({ page }) => {
 	await isolateChat(page);
-	await page.goto("/");
-	const open = page.locator(".lp-nav").getByRole("link", { name: "打开应用", exact: true });
-	await expect(open).toBeVisible();
-	await expect(open).toHaveAttribute("href", "/ai");
-	await expect(page).toHaveURL((url) => url.pathname === "/");
-	await open.click();
-	// The signed-in entry opens the main Bot; `/messages/main` is the retired spelling of `/ai`.
+	await page.goto("/ai");
 	await expect(page).toHaveURL(/\/ai$/);
 	await expect(page.getByText(bodies.question, { exact: true })).toBeVisible();
 	// A direct conversation route keeps its own query and hash.
@@ -22,17 +14,13 @@ test("signed-in web entry opens the main Bot on request without overriding direc
 	await expect(page.getByText(bodies.question, { exact: true })).toBeVisible();
 });
 
-test("guest web entry opens sign-in directly", async ({ page }) => {
+test("direct sign-in still works for guests", async ({ page }) => {
 	await page.addInitScript(() => localStorage.setItem("yonder.locale", "zh-CN"));
 	await page.route("**/v1/auth/refresh", (route) =>
 		route.fulfill({ status: 401, json: { error: { code: "unauthorized" } } }),
 	);
-	await page.goto("/");
-	const web = page.locator(".lp-nav").getByRole("link", { name: "登录", exact: true });
-	await expect(web).toBeVisible();
-	await expect(page).toHaveURL((url) => url.pathname === "/");
-	await expect(web).toHaveAttribute("href", "/sign-in");
-	await web.click();
+	await page.goto("/sign-in");
+	await expect(page.locator("#sign-in-phone")).toBeVisible();
 	await expect(page).toHaveURL((url) => url.pathname === "/sign-in" && !url.searchParams.has("next"));
 	await page.reload();
 	await expect(page).toHaveURL((url) => url.pathname === "/sign-in" && !url.searchParams.has("next"));

@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 
+declare const __YONDER_IOS_DOWNLOAD__: string;
 declare const __YONDER_VERSION__: string;
 declare const __YONDER_PILOT_API_LOCAL__: boolean;
 

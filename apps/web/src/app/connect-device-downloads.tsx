@@ -1,3 +1,4 @@
+import { useSessionStore } from "@yonder/ui-data";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 import { DownloadList } from "../features/landing/index.ts";
@@ -8,6 +9,7 @@ import { isTauri } from "../lib/keychain.ts";
 export function ConnectDeviceDownloads() {
 	const { t } = useTranslation();
 	const [params] = useSearchParams();
+	const signedIn = useSessionStore((state) => state.status === "signed-in");
 
 	return (
 		<>
@@ -16,7 +18,8 @@ export function ConnectDeviceDownloads() {
 			</p>
 			<DownloadList
 				version={BUILD_VERSION}
-				iosUrl={import.meta.env.VITE_IOS_DOWNLOAD_URL}
+				iosUrl={__YONDER_IOS_DOWNLOAD__}
+				signedIn={signedIn}
 				connectorPlatforms={params.getAll("platform")}
 				onNativeOpen={isTauri() ? openDeviceDownload : undefined}
 			/>

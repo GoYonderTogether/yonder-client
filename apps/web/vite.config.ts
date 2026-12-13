@@ -5,7 +5,8 @@ import react from "@vitejs/plugin-react";
 import { landingResources } from "@yonder/ui-i18n/landing";
 import { parse } from "postcss";
 import type { IndexHtmlTransformContext } from "vite";
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
+import { publicIosDownload } from "./src/features/landing/downloads.ts";
 
 // The version shown in 「我 → 关于」 comes from this package's manifest, so the build, the desktop
 // bundle and the release all agree without a second source of truth.
@@ -21,7 +22,7 @@ const views = "./src/features/landing/views/";
 function criticalCss(coast: string, mobile: string) {
 	const preview = readFileSync(new URL(`${views}coast-preview.webp`, import.meta.url), "base64");
 	const selected =
-		/\.(bar|tools|wordmark|lang|menu|nav-login|pill|hero|intro|hero-actions|coast|sun|daylight|wave|scrub|lp-actions|lp-download-split|lp-download-main|lp-download-toggle)\b/;
+		/\.(bar|tools|wordmark|lang|menu|pill|hero|intro|hero-actions|coast|sun|daylight|wave|scrub|lp-actions|lp-download-split|lp-download-main|lp-download-toggle)\b/;
 	const rules = ["landing-coast.css", "landing-daylight.css"]
 		.map((file) => {
 			const sheet = parse(readFileSync(new URL(views + file, import.meta.url), "utf8"));
@@ -83,7 +84,7 @@ function intro(lang: keyof typeof landingResources) {
  <header class="bar">
  <a class="wordmark" href="#top">${brand}</a>
  <nav><a href="#demo">${copy("时间线", "Timeline")}</a><a href="#story">${copy("主动整理", "How it works")}</a><a href="#sources">${copy("消息来源", "Sources")}</a><a href="#trust">${copy("隐私", "Privacy")}</a></nav>
- <div class="tools"><span class="lang">${icon(Globe, 16)}</span><a class="nav-login" href="/sign-in">${text(nav.signIn)}</a>
+ <div class="tools"><span class="lang">${icon(Globe, 16)}</span>
  <a data-intro-download class="pill" href="/download">${icon(Download, 15)}${text(nav.download)}</a>
  <span class="menu">${icon(Menu, 19)}</span></div></header>
  <main id="top"><section class="hero">
@@ -119,7 +120,18 @@ function landingIntroHtml(html: string, { bundle }: IndexHtmlTransformContext) {
 }
 
 export default defineConfig({
-	plugins: [react(), tailwindcss(), { name: "yonder-landing-intro", transformIndexHtml: landingIntroHtml }],
+	plugins: [
+		react(),
+		tailwindcss(),
+		{
+			name: "yonder-landing-intro",
+			transformIndexHtml: landingIntroHtml,
+			config(_, { mode }) {
+				const { VITE_IOS_DOWNLOAD_URL } = loadEnv(mode, process.cwd(), "VITE_IOS_DOWNLOAD_URL");
+				return { define: { __YONDER_IOS_DOWNLOAD__: JSON.stringify(publicIosDownload(VITE_IOS_DOWNLOAD_URL) ?? "") } };
+			},
+		},
+	],
 	resolve: {
 		// The legacy Word worker uses the same OLE reader as the server, with browser streams.
 		alias: [

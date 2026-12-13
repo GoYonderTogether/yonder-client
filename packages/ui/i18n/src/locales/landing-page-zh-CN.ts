@@ -17,11 +17,9 @@ export const landingZhCN = {
 	otherPlatforms: "其他平台",
 	chooseDownload: "选择下载平台",
 	noInstaller: "请选择要安装 Yonder 的设备。",
-	testFlightPaused: "Yonder 公测暂不接收新测试员。请稍后再打开邀请链接。",
-	testFlightStore: "在 App Store 下载 TestFlight",
-	testFlightFirst: "请在要安装 Yonder 的 iPhone 上下载 Apple 的 TestFlight。",
-	testFlightInvite: "打开 Yonder 公测邀请",
-	testFlightSecond: "在同一部 iPhone 上打开链接，接受邀请并安装 Yonder。无需另填邀请码。",
+	testFlightStore: "下载 TestFlight",
+	testFlightLogin: "登录后获取内测链接",
+	testFlightInvite: "加入 Yonder 内测",
 	androidPackage: "Android 安装包 · APK",
 	allDownloads: "全部下载",
 	backHome: "Yonder 首页",
@@ -32,11 +30,9 @@ export const landingZhCN = {
 	downloadFor: "下载 {{platform}} 版",
 	inApp: "在{{app}}中，点右上角 ···，选在浏览器打开。",
 	macRequirement: "Apple silicon",
-	macNote: "若 macOS 阻止打开，右键选择「打开」。",
 	unavailable: "暂未提供",
 	version: "版本 {{version}}",
 	windowsRequirement: "64 位 Windows 10 及以上",
-	windowsNote: "遇到 SmartScreen 时，选择「更多信息」→「仍要运行」。",
 	platforms: { macos: "macOS", windows: "Windows", android: "Android", ios: "iOS", web: "网页版" },
 	apps: {
 		wechat: "微信",
@@ -54,14 +50,12 @@ export const landingZhCN = {
  * 不虚构人物，页面中的对话与日志均为场景演示。
  */
 export const landingPageZhCN: LandingPageMessages = {
-	openApp: "打开应用",
 	downloadOptions: "下载选项",
 	nav: {
 		label: "页面导航",
 		why: "主动收集",
 		spaces: "第三人称视角",
 		trust: "控制权",
-		signIn: "登录",
 		download: "下载",
 	},
 	hero: {
@@ -222,13 +216,11 @@ export const landingPageZhCN: LandingPageMessages = {
 		title: "把你的上下文，收回到自己手里",
 		lead: "在不同设备上登录同一账号，即可同步。",
 		get: "体验测试版",
-		signIn: "已有账号，登录",
 		platforms: "支持的平台",
 	},
 	footer: {
 		product: "产品",
 		download: "下载客户端",
-		signIn: "登录",
 		legal: "条款",
 		terms: "用户协议",
 		privacy: "隐私政策",

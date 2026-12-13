@@ -10,9 +10,9 @@ Yonder 名称、标志、官方托管服务及官方签名安装包不由本许�
 
 ## 使用官方服务
 
-官方网页使用同源 API，**不需要填写服务器地址**。本源码构建的桌面和移动客户端默认连接 [yonderbot.net](https://yonderbot.net)；已发布的旧客户端仍连接 [yonder.zethai.cn](https://yonder.zethai.cn)。安装包仍可从[下载页](https://yonder.zethai.cn/download)获取。
+前往[官方下载页](https://yonderbot.net/download)获取 Windows、macOS 或 Android 客户端。当前源码构建的客户端默认连接 yonderbot.net，部分旧版仍连接 yonder.zethai.cn。
 
-iPhone 使用 [TestFlight 公测](https://testflight.apple.com/join/8C5Y9KHQ)。
+iPhone 内测开放后，先[下载 TestFlight](https://apps.apple.com/app/testflight/id899247664)，再在同一台 iPhone 上登录 [Yonder 下载页](https://yonderbot.net/download?platform=ios)，点击「加入 Yonder 内测」。
 
 桌面端可让本机 AI 通过 [Yonder Bot MCP](docs/contracts/desktop-bot-mcp.md) 发送 Bot 私聊并查询回复。
 

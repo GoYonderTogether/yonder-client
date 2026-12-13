@@ -20,11 +20,9 @@ const Modal = lazy(() => import("./landing-modal.tsx"));
 export function LandingView({
 	version,
 	iosUrl,
-	appPath,
 	setLocale,
 	...options
 }: DownloadListProps & {
-	appPath: string | null;
 	setLocale: (locale: Locale) => void;
 }) {
 	const { t: translate, i18n } = useTranslation();
@@ -33,7 +31,9 @@ export function LandingView({
 	const platforms = options.connectDevice ? (options.connectorPlatforms ?? []) : [];
 	const download = resolveDownload(version, iosUrl, platforms);
 	const downloadHref = download.href;
-	const testFlightSelection = useState(false);
+	const [showTestFlight, setShowTestFlight] = useState(
+		() => !options.connectDevice && new URLSearchParams(window.location.search).get("platform") === "ios",
+	);
 	const [failed, setFailed] = useState(false);
 	const { onNativeOpen, connectDevice } = options;
 	const openNative = onNativeOpen
@@ -188,9 +188,6 @@ export function LandingView({
 							</button>
 						)}
 					/>
-					<a className={appPath ? "nav-login signed-in" : "nav-login"} href={appPath ?? "/sign-in"}>
-						{translate(appPath ? "landingPage.openApp" : "landingPage.nav.signIn")}
-					</a>
 					<a className="pill" href={downloadHref} onClick={onDownload}>
 						<Download size={15} aria-hidden />
 						{translate("landingPage.nav.download")}
@@ -235,7 +232,7 @@ export function LandingView({
 							<DownloadControls
 								download={download}
 								onTestFlight={() => {
-									testFlightSelection[1](true);
+									setShowTestFlight(true);
 									window.location.hash = "get";
 								}}
 								onDownload={onDownload}
@@ -310,7 +307,7 @@ export function LandingView({
 					<DownloadList
 						version={version}
 						iosUrl={iosUrl}
-						testFlightSelection={testFlightSelection}
+						testFlightSelection={[showTestFlight, setShowTestFlight]}
 						{...options}
 						connectorPlatforms={platforms}
 					/>
@@ -329,9 +326,6 @@ export function LandingView({
 							{downloadLabel}
 						</a>
 						{downloadHref !== "#get" && <a href="#get">{t("其他平台", "Other platforms")}</a>}
-						<a href={appPath ?? "/sign-in"}>
-							{translate(appPath ? "landingPage.openApp" : "landingPage.footer.signIn")}
-						</a>
 					</nav>
 					<nav>
 						<h3>{t("法律信息", "Legal")}</h3>

@@ -19,7 +19,7 @@ export function DownloadControls({
 	shareUrl,
 	onDownload,
 	open,
-	download: { catalog, environment, recommended, href, testFlightUrl },
+	download: { catalog, environment, recommended, href, testFlightPath },
 }: DownloadProps) {
 	const { t } = useTranslation();
 	const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
@@ -67,7 +67,7 @@ export function DownloadControls({
 							label={t("landingPage.downloadOptions")}
 							items={downloadOptions}
 							onSelect={(url) => {
-								if (url === testFlightUrl) onTestFlight();
+								if (url === testFlightPath) onTestFlight();
 								else if (open) open(url);
 								else window.location.assign(url);
 							}}

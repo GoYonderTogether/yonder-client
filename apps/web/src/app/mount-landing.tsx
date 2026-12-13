@@ -1,10 +1,9 @@
 import { createLandingI18n, isLocale, resolveLocale } from "@yonder/ui-i18n/landing";
-import { StrictMode, useEffect, useMemo, useState } from "react";
+import { StrictMode, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
 import { type LandingStorage, LandingView } from "../features/landing/index.ts";
-import { apiBaseUrl, BUILD_VERSION } from "../lib/config.ts";
-import { defaultMessagePath } from "../lib/default-message-path.ts";
+import { BUILD_VERSION } from "../lib/config.ts";
 import "../index.css";
 
 // These public preferences are available before the application data modules load.
@@ -38,36 +37,13 @@ function MarketingPage({ download }: { download: boolean }) {
 		return isLocale(saved) ? saved : resolveLocale(navigator.language);
 	});
 	const i18n = useMemo(() => createLandingI18n(locale), [locale]);
-	const [appPath, setAppPath] = useState<string | null>(null);
-	useEffect(() => {
-		if (download) return;
-		let active = true;
-		const check = () => {
-			void import("@yonder/ui-data/web-session")
-				.then(async ({ createWebSessionProbe }) => {
-					if (!active) return;
-					const signedIn = await createWebSessionProbe(apiBaseUrl({}), BUILD_VERSION, storage)();
-					if (active && signedIn) setAppPath(defaultMessagePath());
-				})
-				.catch(() => {});
-		};
-		const supportsIdle = typeof window.requestIdleCallback === "function";
-		const task = supportsIdle ? window.requestIdleCallback(check, { timeout: 1_000 }) : window.setTimeout(check, 0);
-		return () => {
-			active = false;
-			if (supportsIdle) window.cancelIdleCallback(task);
-			else window.clearTimeout(task);
-		};
-	}, [download]);
-
 	const [params] = useState(() => new URLSearchParams(location.search));
 	const connectDevice = download && params.has("connect-device");
 	return (
 		<I18nextProvider i18n={i18n}>
 			<LandingView
 				version={BUILD_VERSION}
-				iosUrl={import.meta.env.VITE_IOS_DOWNLOAD_URL ?? ""}
-				appPath={appPath}
+				iosUrl={__YONDER_IOS_DOWNLOAD__}
 				arrival={download}
 				connectDevice={connectDevice}
 				connectorPlatforms={connectDevice ? params.getAll("platform") : []}
