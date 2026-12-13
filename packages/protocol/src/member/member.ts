@@ -21,6 +21,8 @@ export interface Member {
 	modelChoice?: string | null;
 	/** The Bot's own ordered choices, starting with its primary model. Owner only. */
 	modelOrder?: string[] | null;
+	/** Ordered subtask allowlist, default first. Null inherits the account's selection. */
+	subtaskModelOrder?: string[] | null;
 	modelEffort?: ModelEffort | null;
 	/** Null permits all models. */
 	allowedModelChoices?: string[] | null;

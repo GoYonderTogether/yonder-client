@@ -78,6 +78,10 @@ export interface ProviderList {
 	defaultChoice?: string | null;
 	/** The account's ordered model choices. Missing on servers that predate ordered choices. */
 	modelOrder?: string[] | null;
+	/** Ordered subtask allowlist, default first. Null uses the platform baseline. */
+	subtaskModelOrder?: string[] | null;
+	/** Official fallback model ID, independent of the account's selected primary. */
+	baselineChoice?: string | null;
 }
 
 /** Keys only travel from the user's form to the server; they are absent from Provider. */

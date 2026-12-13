@@ -112,7 +112,8 @@ export interface DeviceAnthropicModelInput {
  */
 export type DeviceLocalRelayInput =
 	| { operation: "discover"; protocol: DeviceModelProtocol }
-	| { operation: "chat"; protocol: "openai-chat" | "openai-responses"; body: DeviceModelInput }
+	| { operation: "chat"; protocol: "openai-chat"; body: DeviceModelInput }
+	| { operation: "chat"; protocol: "openai-responses"; body: Record<string, unknown> }
 	| { operation: "chat"; protocol: "anthropic-messages"; body: DeviceAnthropicModelInput }
 	// Gemini's own body shape: `contents` rather than `messages`. The node forwards it unchanged.
 	| { operation: "chat"; protocol: "gemini-native"; body: Record<string, unknown> };
