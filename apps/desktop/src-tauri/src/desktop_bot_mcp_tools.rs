@@ -22,7 +22,6 @@ pub enum Tool {
     SendMessage(SendMessage),
     GetReply(GetReply),
     ListModels(ListModels),
-    UpdateModelNotes(UpdateModelNotes),
     DispatchSubtask(DispatchSubtask),
     ListTasks(ListTasks),
     GetTask(GetTask),
@@ -109,39 +108,6 @@ pub enum NoteMode {
     Auto,
     Full,
     Brief,
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct UpdateModelNotes {
-    pub items: Vec<NoteItem>,
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct NoteItem {
-    pub target_kind: NoteTarget,
-    pub id: String,
-    pub mode: NoteUpdate,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub note: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub separator: Option<String>,
-}
-
-#[derive(Deserialize, Serialize, Clone, Copy)]
-#[serde(rename_all = "snake_case")]
-pub enum NoteTarget {
-    Provider,
-    Model,
-}
-
-#[derive(Deserialize, Serialize, Clone, Copy)]
-#[serde(rename_all = "snake_case")]
-pub enum NoteUpdate {
-    Replace,
-    Append,
-    Clear,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -352,7 +318,7 @@ pub(super) fn tools(diagnostics: bool) -> Vec<Value> {
         }),
         json!({
             "name": "list_models",
-            "description": "Read the models this account can run, their choice ids, effort levels, online status, and each provider's and model's note. Read the notes before choosing a model for a task.",
+            "description": "Read the models this account can run, their choice ids, effort levels, online status, and each provider's and model's note. Notes are read-only preferences. Check current availability separately.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -362,34 +328,6 @@ pub(super) fn tools(diagnostics: bool) -> Vec<Value> {
                     "choiceIds": { "type": "array", "items": { "type": "string" }, "description": "Only these exact choices (mdl_…)." },
                     "noteMode": { "enum": ["auto", "full", "brief"], "description": "auto: full notes up to 20 models, previews above. brief: every note at 100 characters. full: every note in full." },
                 },
-                "additionalProperties": false,
-            },
-        }),
-        json!({
-            "name": "update_model_notes",
-            "description": "Write one or many provider and model notes in one transaction (replace, append or clear). At most 500 characters each; a key-like text is refused. Takes effect at once.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "items": {
-                        "type": "array",
-                        "minItems": 1,
-                        "maxItems": 50,
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "targetKind": { "enum": ["provider", "model"] },
-                                "id": { "type": "string", "description": "prv_… or mdl_…" },
-                                "mode": { "enum": ["replace", "append", "clear"] },
-                                "note": { "type": "string" },
-                                "separator": { "type": "string" },
-                            },
-                            "required": ["targetKind", "id", "mode"],
-                            "additionalProperties": false,
-                        },
-                    },
-                },
-                "required": ["items"],
                 "additionalProperties": false,
             },
         }),

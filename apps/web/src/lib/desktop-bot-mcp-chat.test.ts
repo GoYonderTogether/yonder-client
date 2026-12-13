@@ -100,6 +100,7 @@ function fixture() {
 	});
 	let requestId = 0;
 	return {
+		handle,
 		conversations,
 		sendMessage,
 		startVisit,
@@ -123,6 +124,16 @@ function fixture() {
 }
 
 describe("desktop Bot MCP chat", () => {
+	test("an obsolete tool cannot fall through to sending a chat message", async () => {
+		const mcp = fixture();
+		const oldTool = { name: "update_model_notes", arguments: { botId: work.memberId, message: "invalid" } };
+		// @ts-expect-error An outdated client may still send a retired tool name at runtime.
+		expect(await mcp.handle(1, oldTool)).toEqual({ error: "Unknown chat tool." });
+		expect(mcp.conversations).not.toHaveBeenCalled();
+		expect(mcp.beginSend).not.toHaveBeenCalled();
+		expect(mcp.sendMessage).not.toHaveBeenCalled();
+	});
+
 	test("allows owned Bot direct chats and refuses person, group, observer and unrelated IDs", async () => {
 		const mcp = fixture();
 		expect(await mcp.list()).toEqual({

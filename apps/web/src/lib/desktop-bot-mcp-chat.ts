@@ -207,6 +207,7 @@ export function createBotMcpChat({ api, client, personId, signal, isSignedIn, be
 					},
 				};
 			}
+			if (tool.name !== "send_message") return { error: "Unknown chat tool." };
 			const target = await resolveBot(session, tool.arguments.botId);
 			checkSession(session);
 			if (!target) return { error: "No available direct chat with that Bot." };

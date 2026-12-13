@@ -117,7 +117,26 @@ fn streamable_http_enforces_the_local_boundary_and_accepts_mcp_calls() {
             .await
             .unwrap();
         let list: Value = serde_json::from_str(&list.text().await.unwrap()).unwrap();
-        assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 13);
+        let tools = list["result"]["tools"].as_array().unwrap();
+        assert_eq!(tools.len(), 12);
+        assert!(tools.iter().any(|tool| tool["name"] == "list_models"));
+        assert!(tools.iter().all(|tool| tool["name"] != "update_model_notes"));
+        assert!(matches!(
+            serde_json::from_value::<Tool>(json!({"name": "list_models", "arguments":{"noteMode":"full"}})),
+            Ok(Tool::ListModels(_))
+        ));
+        let obsolete = authorized(json!({
+            "jsonrpc": "2.0", "id": "obsolete", "method": "tools/call",
+            "params": { "name": "update_model_notes", "arguments": {
+                "items": [{"targetKind":"model", "id":"mdl_00000000000000000000000001", "mode":"clear"}]
+            } }
+        }))
+        .send()
+        .await
+        .unwrap();
+        let obsolete: Value = serde_json::from_str(&obsolete.text().await.unwrap()).unwrap();
+        assert_eq!(obsolete["error"]["code"], -32602);
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
         assert_eq!(list["result"]["tools"][0]["name"], "get_guide");
         let mut call = json!({
             "jsonrpc": "2.0", "id": "call", "method": "tools/call",
@@ -175,8 +194,8 @@ fn streamable_http_enforces_the_local_boundary_and_accepts_mcp_calls() {
             .await
             .unwrap();
         let list: Value = serde_json::from_str(&list).unwrap();
-        assert_eq!(list["result"]["tools"][13]["name"], "device_diagnostics");
-        assert_eq!(list["result"]["tools"][14]["name"], "device_connector_calendar_probe");
+        assert_eq!(list["result"]["tools"][12]["name"], "device_diagnostics");
+        assert_eq!(list["result"]["tools"][13]["name"], "device_connector_calendar_probe");
         let diagnostic = |arguments: Value| {
             authorized(json!({
                 "jsonrpc": "2.0", "id": 4, "method": "tools/call",

@@ -1,22 +1,17 @@
-import type { Endpoints } from "@yonder/api-client";
-import type { BatchNoteUpdateItem, ProviderList } from "@yonder/protocol";
+import type { ProviderList } from "@yonder/protocol";
 import { checkSession, failure, type McpOutcome, type McpSession } from "./desktop-bot-mcp-shared.ts";
 
-/** The model tools of the local Bot MCP: the catalog with its notes, and notes written back. */
-export type BotMcpModelsTool =
-	| {
-			name: "list_models";
-			arguments: {
-				includeOffline?: boolean;
-				includePlatform?: boolean;
-				providerId?: string;
-				choiceIds?: string[];
-				noteMode?: "auto" | "full" | "brief";
-			};
-	  }
-	| { name: "update_model_notes"; arguments: { items: BatchNoteUpdateItem[] } };
-
-type ModelsApi = Pick<Endpoints, "providers" | "batchUpdateNotes">;
+/** Read the model catalog and user notes through the local Bot MCP. */
+export type BotMcpModelsTool = {
+	name: "list_models";
+	arguments: {
+		includeOffline?: boolean;
+		includePlatform?: boolean;
+		providerId?: string;
+		choiceIds?: string[];
+		noteMode?: "auto" | "full" | "brief";
+	};
+};
 
 /** Above this many models, `auto` previews model notes instead of returning all of them. */
 const AUTO_FULL_LIMIT = 20;
@@ -31,17 +26,9 @@ function preview(note: string | null | undefined, limit: number): { note: string
 	return { note: characters.slice(0, limit).join(""), noteTruncated: true };
 }
 
-export function createBotMcpModels({ api, personId, signal, isSignedIn }: McpSession & { api: ModelsApi }) {
-	const session: McpSession = { api: api as Endpoints, personId, signal, isSignedIn };
-
-	function listModels(args: {
-		includeOffline?: boolean;
-		includePlatform?: boolean;
-		providerId?: string;
-		choiceIds?: string[];
-		noteMode?: "auto" | "full" | "brief";
-	}): Promise<McpOutcome> {
-		return api.providers().then((catalog: ProviderList) => {
+export function createBotMcpModels(session: McpSession) {
+	function listModels(args: BotMcpModelsTool["arguments"]): Promise<McpOutcome> {
+		return session.api.providers().then((catalog: ProviderList) => {
 			checkSession(session);
 			const includeOffline = args.includeOffline === true;
 			const includePlatform = args.includePlatform !== false;
@@ -49,7 +36,16 @@ export function createBotMcpModels({ api, personId, signal, isSignedIn }: McpSes
 			const providers = catalog.items
 				.filter((provider) => provider.scope === "user")
 				.filter((provider) => !args.providerId || provider.id === args.providerId)
-				.filter((provider) => includeOffline || provider.deviceStatus !== "offline")
+				// An offline device does not take down an explicitly configured cloud route.
+				.filter(
+					(provider) =>
+						includeOffline ||
+						provider.deviceStatus !== "offline" ||
+						(provider.enabled &&
+							provider.transports?.includes("cloud") &&
+							provider.keyConfigured &&
+							/^https:\/\//i.test(provider.baseUrl)),
+				)
 				.map((provider) => {
 					const models = provider.models
 						.map((model) => ({ model, choice: provider.modelChoices?.[model] }))
@@ -85,6 +81,7 @@ export function createBotMcpModels({ api, personId, signal, isSignedIn }: McpSes
 						providerId: provider.id,
 						name: provider.name,
 						origin: provider.origin,
+						transports: provider.transports ?? [provider.origin],
 						protocol: provider.protocol,
 						enabled: provider.enabled,
 						keyConfigured: provider.keyConfigured,
@@ -123,14 +120,10 @@ export function createBotMcpModels({ api, personId, signal, isSignedIn }: McpSes
 	return async (tool: BotMcpModelsTool): Promise<McpOutcome> => {
 		try {
 			checkSession(session);
-			if (tool.name === "update_model_notes") {
-				const updated = await api.batchUpdateNotes({ items: tool.arguments.items });
-				checkSession(session);
-				return { result: { ok: true, updated: updated.updated } };
-			}
+			if (tool.name !== "list_models") return { error: "Unknown model tool." };
 			return await listModels(tool.arguments);
 		} catch (error) {
-			return failure(session, error, "Yonder could not read or write model notes.");
+			return failure(session, error, "Yonder could not read the model catalog.");
 		}
 	};
 }

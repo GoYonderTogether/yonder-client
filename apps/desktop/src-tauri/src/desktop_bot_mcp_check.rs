@@ -48,20 +48,6 @@ pub(crate) fn invalid(tool: &Tool) -> Option<&'static str> {
         {
             Some("Invalid model filter")
         }
-        Tool::UpdateModelNotes(input)
-            if input.items.is_empty()
-                || input.items.len() > 50
-                || input.items.iter().any(|item| {
-                    !valid_id(&item.id)
-                        || item.note.as_deref().is_some_and(|text| text.len() > 500 || text.contains('\0'))
-                        || item
-                            .separator
-                            .as_deref()
-                            .is_some_and(|separator| separator.len() > 8)
-                }) =>
-        {
-            Some("Invalid note update")
-        }
         Tool::DispatchSubtask(input)
             if input.title.trim().is_empty()
                 || input.title.len() > 120

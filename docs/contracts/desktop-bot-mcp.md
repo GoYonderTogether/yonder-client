@@ -18,7 +18,11 @@
 - `resources/list` 里的 `yonder://guide`（`text/markdown`），用 `resources/read` 读取；
 - 无参工具 `get_guide`，返回 `{ version: "2", guide: "…" }`。
 
-三种内容逐字一致，说明派发子任务的流程、如何按备注挑模型，以及禁止事项。不需要另装 Skill。
+三种内容逐字一致，说明如何派发子任务、选择可用模型和保护私人信息。不需要另装 Skill。
+
+桌面 MCP 只读供应商和模型备注。旧版 `update_model_notes` 已移除。用户可在「我 › 模型」编辑备注。备注仅供了解长期用途，不能用来推断余额、限流或可用性。
+
+`list_models` 返回按优先顺序排列的 `transports`。`deviceStatus` 只说明设备状态。设备离线时，已启用且配好云端通道的供应商仍在默认列表中。出现在列表中不代表已经测试连通。
 
 ## 工具
 
@@ -31,7 +35,6 @@
 | `send_message`              | `botId`、`message`                                                                                                          | 向一个 Bot 发送纯文本，返回 `messageId`、`conversationId` 和 `status: "sent"`。`botId` 接受列表中的 ID 或带 `@` 的 Bot 公开号。文本最多 32,000 UTF-8 字节。                                                                                                                 |
 | `get_reply`                 | `messageId`、`conversationId?`                                                                                              | 返回 `pending`、`completed`、`failed` 或 `cancelled`，主回复文本在 `reply` 中。带上 `conversationId` 后，Yonder 重启前发出的消息也能查到。                                                                                                                                  |
 | `list_models`               | `includeOffline?`、`includePlatform?`、`providerId?`、`choiceIds?`、`noteMode?`                                             | 模型清单：`choiceId`、`efforts`、`deviceStatus`，以及每个供应商和每个模型一一对应的备注。`noteMode` 默认 `auto`：≤20 个模型或指定了 `providerId`／`choiceIds` 时返回完整备注，否则模型备注截到 120 字并标 `noteTruncated`；`brief` 截到 100 字；`full` 全量。永远不含密钥。 |
-| `update_model_notes`        | `items`（1..50 条，每条 `targetKind`、`id`、`mode`、`note?`、`separator?`）                                                 | 一次事务内 `replace`／`append`／`clear` 多条供应商或模型备注，直接生效。单条（含 append 拼接后）最多 500 字符，疑似密钥的文本被拒绝。                                                                                                                                       |
 | `dispatch_subtask`          | `title`、`instruction`，可选 `botId`、`conversationId`、`context`、`mode`、`model`、`effort`、`sourceClient`、`clientNonce` | 直接派发一个子任务，落入全端共享的任务列表。`mode` 默认 `background`，立即返回 `taskId`；`auto` 等前台窗口。返回 `taskId`、`itemId`、`modelChoice`、`thinkingEffort`、`sourceClient`。                                                                                      |
 | `list_tasks`                | `botId?`、`state?`、`source?`、`sourceClient?`、`includeArchived?`、`cursor?`、`limit?`                                     | 当前账号的全部任务与事项，所有客户端派发的都在内，最新在前。                                                                                                                                                                                                                |
 | `get_task`                  | `taskId`                                                                                                                    | 单个任务：状态、步骤、进度、当前工具、结论、失败原因，以及派发时的 `modelChoice`、`thinkingEffort`、`sourceClient`。                                                                                                                                                        |
@@ -53,7 +56,7 @@
 
 - 不提供任何记忆接口：没有 `/v1/memory/*` 路由、记忆资源或 `memory` 工具，设置页也没有“允许 MCP 读记忆”的开关。
 - `dispatch_subtask` 派发的任务（`parent_run_id IS NULL`）运行时不注入主人私人记忆、也没有记忆工具；它在任务列表里正常显示进度和结论，但不往聊天窗发唤醒气泡，也不产生未读红点。
-- 不提供明文密钥：任何工具都不接受 `apiKey`，备注里疑似密钥的文本会被拒绝。
+- 任何工具都不接受 `apiKey`。
 
 ## 访问和限流
 

@@ -1,5 +1,4 @@
 import type { Endpoints } from "@yonder/api-client";
-import { ApiError } from "@yonder/api-client";
 import type { ItemDetail, ItemListResponse, ItemSummary, Provider, ProviderList } from "@yonder/protocol";
 import { describe, expect, test, vi } from "vitest";
 import { createBotMcpModels } from "./desktop-bot-mcp-models.ts";
@@ -41,7 +40,7 @@ describe("list_models", () => {
 		);
 		const models = createBotMcpModels({
 			...session,
-			api: { providers, batchUpdateNotes: vi.fn() } as unknown as Endpoints,
+			api: { providers } as unknown as Endpoints,
 		});
 		expect(await models({ name: "list_models", arguments: {} })).toEqual({
 			result: {
@@ -53,6 +52,7 @@ describe("list_models", () => {
 						providerId: "prv_one",
 						name: "Local gateway",
 						origin: "device",
+						transports: ["device"],
 						protocol: "anthropic-messages",
 						enabled: true,
 						keyConfigured: true,
@@ -70,6 +70,38 @@ describe("list_models", () => {
 					},
 				],
 				platformModels: [],
+			},
+		});
+	});
+
+	test("device offline leaves only explicitly configured cloud routes in the default catalog", async () => {
+		const dual = provider({
+			models: ["chat"],
+			deviceStatus: "offline",
+			transports: ["device", "cloud"],
+			baseUrl: "https://example.test/v1",
+		});
+		const providers = vi
+			.fn<Endpoints["providers"]>()
+			.mockResolvedValue(
+				catalog([
+					dual,
+					{ ...dual, id: "prv_off", enabled: false },
+					{ ...dual, id: "prv_device", transports: ["device"] },
+					{ ...dual, id: "prv_unset", keyConfigured: false },
+					{ ...dual, id: "prv_no_address", baseUrl: "" },
+				]),
+			);
+		const models = createBotMcpModels({ ...session, api: { providers } as unknown as Endpoints });
+		const answer = await models({ name: "list_models", arguments: {} });
+		expect(answer).toMatchObject({
+			result: { providers: [{ providerId: dual.id, deviceStatus: "offline", transports: ["device", "cloud"] }] },
+		});
+		expect(JSON.stringify(answer)).not.toContain(dual.baseUrl);
+		const all = await models({ name: "list_models", arguments: { includeOffline: true } });
+		expect(all).toMatchObject({
+			result: {
+				providers: expect.arrayContaining([expect.objectContaining({ providerId: "prv_off", enabled: false })]),
 			},
 		});
 	});
@@ -92,7 +124,7 @@ describe("list_models", () => {
 		const providers = vi.fn<Endpoints["providers"]>().mockResolvedValue(catalog([online, offline]));
 		const models = createBotMcpModels({
 			...session,
-			api: { providers, batchUpdateNotes: vi.fn() } as unknown as Endpoints,
+			api: { providers } as unknown as Endpoints,
 		});
 		const answer = await models({ name: "list_models", arguments: {} });
 		if (!("result" in answer)) throw new Error("expected a result");
@@ -123,7 +155,7 @@ describe("list_models", () => {
 		);
 		const models = createBotMcpModels({
 			...session,
-			api: { providers, batchUpdateNotes: vi.fn() } as unknown as Endpoints,
+			api: { providers } as unknown as Endpoints,
 		});
 		const answer = await models({ name: "list_models", arguments: { providerId: "prv_a" } });
 		if (!("result" in answer)) throw new Error("expected a result");
@@ -252,25 +284,15 @@ describe("task tools", () => {
 	});
 });
 
-describe("a refused call names its real reason", () => {
-	test("a key-like note reports secret_like_note_rejected", async () => {
-		const batchUpdateNotes = vi.fn<Endpoints["batchUpdateNotes"]>().mockRejectedValue(
-			new ApiError({
-				code: "invalid_request",
-				status: 400,
-				message: "invalid_request",
-				details: { reason: "secret_like_note_rejected" },
-			}),
-		);
-		const models = createBotMcpModels({
-			...session,
-			api: { batchUpdateNotes } as unknown as Endpoints,
-		});
-		expect(
-			await models({
-				name: "update_model_notes",
-				arguments: { items: [{ targetKind: "model", id: "mdl_x", mode: "replace", note: "sk-proj-1234567890abcdef" }] },
-			}),
-		).toEqual({ error: "Yonder could not complete this operation (invalid_request: secret_like_note_rejected)." });
-	});
+test("the retired MCP note write cannot reach either the catalog or the note API", async () => {
+	const api = { providers: vi.fn(), batchUpdateNotes: vi.fn() };
+	const models = createBotMcpModels({ ...session, api: api as unknown as Endpoints });
+	const oldTool = {
+		name: "update_model_notes",
+		arguments: { items: [{ targetKind: "model", id: "mdl_x", mode: "clear" }] },
+	};
+	// @ts-expect-error An old WebView message is not part of the current tool contract.
+	expect(await models(oldTool)).toEqual({ error: "Unknown model tool." });
+	expect(api.providers).not.toHaveBeenCalled();
+	expect(api.batchUpdateNotes).not.toHaveBeenCalled();
 });

@@ -51,7 +51,7 @@ export async function startDesktopBotMcp(api: Endpoints, client: ApiClient, pers
 			tool.name === "device_diagnostics" ||
 			tool.name === "device_connector_calendar_probe"
 				? runDiagnosticsTool(api, client, tool, controller.signal)
-				: tool.name === "list_models" || tool.name === "update_model_notes"
+				: tool.name === "list_models"
 					? models(tool)
 					: tool.name === "dispatch_subtask" ||
 							tool.name === "list_tasks" ||
