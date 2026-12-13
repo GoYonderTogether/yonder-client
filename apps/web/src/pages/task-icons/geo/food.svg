@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <title>美食</title>
+  <path d="M35 29 46 6M40 30 56 11" stroke="#253da2" stroke-width="3.8" fill="none"/>
+  <circle cx="19" cy="28" r="12" fill="#28b48a"/>
+  <circle cx="35" cy="24" r="13" fill="#ffe3a2"/>
+  <circle cx="35" cy="24" r="7" fill="#fc6647"/>
+  <path d="M4 29H60A28 26 0 0 1 4 29" fill="#4568f1"/>
+  <path d="M17 49H47L44 57H20Z" fill="#253da2"/>
+  <path d="M4 29H21Q21 46 31 49H14Q4 41 4 29" fill="#83d6ff"/>
+</svg>

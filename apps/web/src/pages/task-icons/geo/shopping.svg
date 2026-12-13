@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <title>购物</title>
+  <path d="M20 22V17a12 12 0 0 1 24 0v5" stroke="#253da2" stroke-width="5" fill="none"/>
+  <path d="M12 19H52L57 56H7Z" fill="#fc6647"/>
+  <path d="M12 19H23L20 56H7Z" fill="#ffb84d"/>
+  <path d="M25 31q1 12 11 12t11-12" stroke="#fff" stroke-width="4" fill="none"/>
+</svg>

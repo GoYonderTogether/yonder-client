@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <title>旅行</title>
+  <path d="M4 29 59 6 41 58 28 38Z" fill="#4568f1"/>
+  <path d="M59 6 28 38l-6 15-2-18Z" fill="#78d7ff"/>
+  <path d="M22 53 28 38 34 46Z" fill="#213ba7"/>
+  <circle cx="12" cy="13" r="6" fill="#fc6647"/>
+</svg>

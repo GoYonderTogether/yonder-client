@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <title>记账</title>
+  <path d="M9 18 40 7q4-1 5 3l2 7M54 30v-8q0-5-5-5H12q-6 0-6 6v25q0 6 6 6h37q5 0 5-5v-6" stroke="#252e35" stroke-width="2.6" fill="none"/>
+  <path d="M58 30H44a6.5 6.5 0 0 0 0 13h14Z" stroke="#ef7028" stroke-width="2.6" fill="none"/>
+  <circle cx="45" cy="36.5" r="2" fill="#ef7028"/>
+</svg>

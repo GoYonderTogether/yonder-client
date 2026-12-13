@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linejoin="round" stroke-linecap="round">
+<title>居家</title>
+<defs>
+<filter id="shadow" x="0" y="0" width="64" height="64" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feDropShadow dx="0" dy="1" stdDeviation="0" flood-color="#fff" flood-opacity="1"/>
+<feDropShadow dx="0" dy="-1" stdDeviation="0" flood-color="#fff" flood-opacity="1"/>
+<feDropShadow dx="0" dy="2" stdDeviation="1.3" flood-color="#55472a" flood-opacity=".208"/>
+</filter>
+</defs>
+<g filter="url(#shadow)">
+<g transform="rotate(-4 32 32)">
+<path d="M43 25V10H51V31Z" fill="#98d6fb" stroke="#32261d" stroke-width="2.75"/>
+<path d="M12 27 32 9 52 27V55H12Z" fill="#ffcf61" stroke="#32261d" stroke-width="2.75"/>
+<path d="M5 29L27 8Q32 3 37 8L59 29Q64 34 58 37Q55 38 52 35L32 16L12 35Q9 38 6 37Q0 34 5 29Z" fill="#ff9269" stroke="#32261d" stroke-width="2.75"/>
+<g transform="translate(32 33) scale(1)">
+<circle cx="-6" cy="-1" r="1.8" fill="#32261d"/>
+<circle cx="6" cy="-1" r="1.8" fill="#32261d"/>
+<path d="M-3 2q3 5 6 0" fill="none" stroke="#32261d" stroke-width="2"/>
+<path d="M-11 3l2 0m18 0 2 0" fill="none" stroke="#ff815b" stroke-width="2.8"/>
+</g>
+<path d="M25 55V48Q25 42 32 42T39 48V55Z" fill="#98d6fb" stroke="#32261d" stroke-width="2.75"/>
+<path d="M7 56h51" fill="none" stroke="#32261d" stroke-width="2.7"/>
+</g>
+</g>
+</svg>

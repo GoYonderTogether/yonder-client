@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linejoin="round" stroke-linecap="round">
+<title>录音</title>
+<defs>
+<filter id="shadow" x="0" y="0" width="64" height="64" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feDropShadow dx="0" dy="1" stdDeviation="0" flood-color="#fff" flood-opacity="1"/>
+<feDropShadow dx="0" dy="-1" stdDeviation="0" flood-color="#fff" flood-opacity="1"/>
+<feDropShadow dx="0" dy="2" stdDeviation="1.3" flood-color="#55472a" flood-opacity=".208"/>
+</filter>
+</defs>
+<g filter="url(#shadow)">
+<g transform="rotate(-14 32 32)">
+<path d="M21 47L17 57Q30 61 46 57L41 47Z" fill="#749ce4" stroke="#32261d" stroke-width="2.75"/>
+<path d="M11 26Q14 31 19 30H45Q50 30 53 26Q54 49 32 49T11 26Z" fill="#ffda96" stroke="#32261d" stroke-width="2.75"/>
+<path d="M19 18Q18 4 31 4T45 18V29Q45 42 32 42T19 29Z" fill="#ff94a4" stroke="#32261d" stroke-width="2.75"/>
+<g transform="translate(32 29) scale(0.9)">
+<circle cx="-6" cy="-1" r="1.8" fill="#32261d"/>
+<circle cx="6" cy="-1" r="1.8" fill="#32261d"/>
+<path d="M-3 2q3 5 6 0" fill="none" stroke="#32261d" stroke-width="2"/>
+<path d="M-11 3l2 0m18 0 2 0" fill="none" stroke="#ff815b" stroke-width="2.8"/>
+</g>
+<path d="M21 16h8m-9 5h6m11-5h6m-4 5h5" fill="none" stroke="#32261d" stroke-width="2.7"/>
+</g>
+<path d="M6 16l-2-6m50 11 6-4" fill="none" stroke="#32261d" stroke-width="2.7"/>
+</g>
+</svg>

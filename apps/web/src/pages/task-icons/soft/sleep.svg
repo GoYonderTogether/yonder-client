@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linejoin="round" stroke-linecap="round">
+<title>睡眠</title>
+<defs>
+<radialGradient id="gold" cx=".27" cy=".16" r=".92">
+<stop offset="0" stop-color="#fffbe6"/>
+<stop offset="0.37" stop-color="#ffe36e"/>
+<stop offset="0.79" stop-color="#ffad26"/>
+<stop offset="1" stop-color="#f98720"/>
+</radialGradient>
+<radialGradient id="purple" cx=".27" cy=".16" r=".92">
+<stop offset="0" stop-color="#fff5fe"/>
+<stop offset="0.37" stop-color="#d0a0ff"/>
+<stop offset="0.79" stop-color="#9359ff"/>
+<stop offset="1" stop-color="#6834c5"/>
+</radialGradient>
+<radialGradient id="blue" cx=".27" cy=".16" r=".92">
+<stop offset="0" stop-color="#e6feff"/>
+<stop offset="0.37" stop-color="#89d9ff"/>
+<stop offset="0.79" stop-color="#368cff"/>
+<stop offset="1" stop-color="#2057cd"/>
+</radialGradient>
+<radialGradient id="rose" cx=".27" cy=".16" r=".92">
+<stop offset="0" stop-color="#fff3ec"/>
+<stop offset="0.37" stop-color="#ffab95"/>
+<stop offset="0.79" stop-color="#ff645a"/>
+<stop offset="1" stop-color="#d2345f"/>
+</radialGradient>
+<filter id="shadow" x="0" y="0" width="64" height="64" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feDropShadow dx="0" dy="2" stdDeviation="1" flood-color="#373373" flood-opacity=".169"/>
+</filter>
+</defs>
+<g filter="url(#shadow)">
+<g transform="rotate(-5 32 32)">
+<path d="M32 5A27 27 0 1 0 58 39Q42 45 32 34T32 5Z" fill="url(#purple)"/>
+<path d="M10 34q-1-11 9-18" fill="none" stroke="#ffffffaa" stroke-width="3"/>
+<path d="M18 38q5 6 10 0" fill="none" stroke="#452589" stroke-width="3"/>
+</g>
+<g transform="translate(47 15) scale(1.35)">
+<path d="M0 -10Q1 -1 9 0Q1 1 0 10Q-1 1 -9 0Q-1 -1 0 -10" fill="url(#gold)"/>
+</g>
+<g transform="translate(36 26) scale(0.57)">
+<path d="M0 -10Q1 -1 9 0Q1 1 0 10Q-1 1 -9 0Q-1 -1 0 -10" fill="url(#rose)"/>
+</g>
+<g transform="translate(56 29) scale(0.51)">
+<path d="M0 -10Q1 -1 9 0Q1 1 0 10Q-1 1 -9 0Q-1 -1 0 -10" fill="url(#blue)"/>
+</g>
+</g>
+</svg>

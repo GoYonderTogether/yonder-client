@@ -1,38 +1,66 @@
 import { type TaskIconId, taskIconFor } from "@yonder/protocol";
-import { ICON_SIZE } from "@yonder/ui-tokens";
-import {
-	AudioLines,
-	CalendarDays,
-	Camera,
-	CodeXml,
-	Coffee,
-	Lightbulb,
-	ListChecks,
-	Mail,
-	NotebookPen,
-	Search,
-	Map as TravelMap,
-	Wallet,
-} from "lucide-react";
 
-const assets = {
-	idea: [Lightbulb, 3],
-	travel: [TravelMap, 6],
-	checklist: [ListChecks, 2],
-	writing: [NotebookPen, 4],
-	recording: [AudioLines, 5],
-	coffee: [Coffee, 3],
-	calendar: [CalendarDays, 5],
-	research: [Search, 6],
-	code: [CodeXml, 4],
-	photo: [Camera, 6],
-	mail: [Mail, 1],
-	finance: [Wallet, 2],
-} as const satisfies Record<TaskIconId, readonly [typeof ListChecks, number]>;
+type Variant = "line" | "geo" | "soft" | "sticker";
 
-/** A task hint can only select a bundled glyph. It cannot supply a URL or SVG markup. */
-export function TaskIcon({ title, iconId }: { title: string; iconId?: TaskIconId | undefined }) {
+const defaults = {
+	checklist: "line",
+	calendar: "line",
+	mail: "line",
+	finance: "line",
+	code: "line",
+	cleaning: "line",
+	package: "line",
+	travel: "geo",
+	research: "geo",
+	writing: "geo",
+	study: "geo",
+	shopping: "geo",
+	transport: "geo",
+	fitness: "geo",
+	home: "geo",
+	idea: "soft",
+	recording: "soft",
+	photo: "soft",
+	music: "soft",
+	movie: "soft",
+	book: "soft",
+	weather: "soft",
+	health: "soft",
+	coffee: "sticker",
+	food: "sticker",
+	game: "sticker",
+	pet: "sticker",
+	plant: "sticker",
+	gift: "sticker",
+	sleep: "sticker",
+} satisfies Record<TaskIconId, Variant>;
+
+// Bundle only the local URL index. The browser loads the actual artwork on demand.
+const assets = import.meta.glob<string>("./task-icons/*/*.svg", {
+	eager: true,
+	query: "?url&no-inline",
+	import: "default",
+});
+
+export function TaskIcon({
+	title,
+	iconId,
+	variant,
+}: {
+	title: string;
+	iconId?: TaskIconId | undefined;
+	variant?: Variant;
+}) {
 	const id = taskIconFor(title, iconId);
-	const [Glyph, tint] = assets[id];
-	return <Glyph data-task-icon={id} aria-hidden size={ICON_SIZE.lg} color={`var(--color-avatar-${tint}-fg)`} />;
+	const style = variant ?? defaults[id];
+	return (
+		<img
+			alt=""
+			draggable={false}
+			data-task-icon={id}
+			data-task-style={style}
+			className="size-[var(--control-sm)] [[data-theme=dark]_&[data-task-style=line]]:invert [[data-theme=dark]_&[data-task-style=line]]:hue-rotate-180"
+			src={assets[`./task-icons/${style}/${id}.svg`]}
+		/>
+	);
 }

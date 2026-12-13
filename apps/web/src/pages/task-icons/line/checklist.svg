@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <title>清单</title>
+  <path d="M22 11h-6a5 5 0 0 0-5 5v36a5 5 0 0 0 5 5h32a5 5 0 0 0 5-5V16a5 5 0 0 0-5-5h-6M22 9q0-3 3-3h14q3 0 3 3v7H22ZM33 28h11M33 43h11" fill="none" stroke="#252e35" stroke-width="2.6"/>
+  <path d="M18 27l3 3 6-7m-9 19 3 3 6-7" fill="none" stroke="#ef7028" stroke-width="2.6"/>
+</svg>

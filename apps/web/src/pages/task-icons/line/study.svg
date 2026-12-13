@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <title>学习</title>
+  <path d="M4 23 32 10 60 23 32 36ZM15 29V45Q32 57 49 45V29" stroke="#252e35" stroke-width="2.6" fill="none"/>
+  <path d="M32 23h25V44m-2 5 2-5 2 5" stroke="#ef7028" stroke-width="2.6" fill="none"/>
+</svg>

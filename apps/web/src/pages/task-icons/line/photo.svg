@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <title>摄影</title>
+  <path d="M5 23Q5 18 10 18H19L23 11H41L45 18H54Q59 18 59 23V48Q59 53 54 53H10Q5 53 5 48Z" stroke="#252e35" stroke-width="2.6" fill="none"/>
+  <circle cx="32" cy="35" r="11" stroke="#252e35" stroke-width="2.6" fill="none"/>
+  <circle cx="50" cy="25" r="2.5" fill="#ef7028"/>
+  <path d="M26 35a6 6 0 0 1 6-6" stroke="#ef7028" stroke-width="2.6" fill="none"/>
+</svg>

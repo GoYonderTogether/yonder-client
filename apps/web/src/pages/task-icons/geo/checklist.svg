@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <title>清单</title>
+  <g transform="rotate(-7 32 32)">
+  <path d="M10 10h39v48H10Z" fill="#4568f1"/>
+  <path d="M16 17h33v41H16Z" fill="#a6d4ff"/>
+  <path d="M19 5h19v12H19Z" fill="#fc6647"/>
+  <path d="M22 30h15M22 39h11" fill="none" stroke="#4568f1" stroke-width="4"/>
+  </g>
+  <circle cx="46" cy="44" r="14" fill="#28b48a"/>
+  <path d="M39 44l5 5 9-11" fill="none" stroke="#fff" stroke-width="4"/>
+</svg>

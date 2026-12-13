@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linejoin="round" stroke-linecap="round">
+<title>邮件</title>
+<defs>
+<filter id="shadow" x="0" y="0" width="64" height="64" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feDropShadow dx="0" dy="1" stdDeviation="0" flood-color="#fff" flood-opacity="1"/>
+<feDropShadow dx="0" dy="-1" stdDeviation="0" flood-color="#fff" flood-opacity="1"/>
+<feDropShadow dx="0" dy="2" stdDeviation="1.3" flood-color="#55472a" flood-opacity=".208"/>
+</filter>
+</defs>
+<g filter="url(#shadow)">
+<g transform="rotate(-9 32 32)">
+<path d="M9 14Q6 14 6 19L5 48Q5 52 10 52L54 51Q58 51 58 46V19Q58 14 54 14Z" fill="#98d6fb" stroke="#32261d" stroke-width="2.75"/>
+<path d="M7 50l15-17m34 16L42 33" fill="none" stroke="#32261d" stroke-width="2.7"/>
+<path d="M8 15L29 36Q32 39 35 36L56 15Q57 12 52 12H12Q7 12 8 15Z" fill="#fff5dc" stroke="#32261d" stroke-width="2.75"/>
+<g transform="translate(32 22) scale(0.88)">
+<circle cx="-6" cy="-1" r="1.8" fill="#32261d"/>
+<circle cx="6" cy="-1" r="1.8" fill="#32261d"/>
+<path d="M-3 2q3 5 6 0" fill="none" stroke="#32261d" stroke-width="2"/>
+<path d="M-11 3l2 0m18 0 2 0" fill="none" stroke="#ff815b" stroke-width="2.8"/>
+</g>
+<circle cx="32" cy="38" r="5" fill="#ff9da3" stroke="#32261d" stroke-width="2.7"/>
+</g>
+<path d="M9 12 4 9M6 16H2" fill="none" stroke="#32261d" stroke-width="2.7"/>
+</g>
+</svg>

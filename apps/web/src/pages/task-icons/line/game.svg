@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <title>游戏</title>
+  <path d="M20 15C12 15 10 21 8 30L5 44C4 51 10 54 16 49L24 41H40L48 49C54 54 60 51 59 44L56 30C54 21 52 15 44 15Z" stroke="#252e35" stroke-width="2.6" fill="none"/>
+  <path d="M14 28H26M20 22V34" stroke="#ef7028" stroke-width="3.4" fill="none"/>
+  <circle cx="41" cy="31" r="2.6" fill="#ef7028"/>
+  <circle cx="48" cy="25" r="2.6" fill="#ef7028"/>
+</svg>

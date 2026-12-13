@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linejoin="round" stroke-linecap="round">
+<title>旅行</title>
+<defs>
+<radialGradient id="gold" cx=".27" cy=".16" r=".92">
+<stop offset="0" stop-color="#fffbe6"/>
+<stop offset="0.37" stop-color="#ffe36e"/>
+<stop offset="0.79" stop-color="#ffad26"/>
+<stop offset="1" stop-color="#f98720"/>
+</radialGradient>
+<radialGradient id="blue" cx=".27" cy=".16" r=".92">
+<stop offset="0" stop-color="#e6feff"/>
+<stop offset="0.37" stop-color="#89d9ff"/>
+<stop offset="0.79" stop-color="#368cff"/>
+<stop offset="1" stop-color="#2057cd"/>
+</radialGradient>
+<radialGradient id="metal" cx=".27" cy=".16" r=".92">
+<stop offset="0" stop-color="#b5c8e6"/>
+<stop offset="0.37" stop-color="#8091b5"/>
+<stop offset="0.79" stop-color="#414b78"/>
+<stop offset="1" stop-color="#292e51"/>
+</radialGradient>
+<filter id="shadow" x="0" y="0" width="64" height="64" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feDropShadow dx="0" dy="2" stdDeviation="1" flood-color="#373373" flood-opacity=".169"/>
+</filter>
+</defs>
+<g filter="url(#shadow)">
+<g transform="rotate(-10 32 32)">
+<rect x="22" y="4" width="20" height="26" rx="6" fill="url(#metal)"/>
+<rect x="26" y="8" width="12" height="18" rx="2" fill="#fff"/>
+<rect x="17" y="48" width="7" height="13" rx="3" fill="url(#metal)"/>
+<rect x="41" y="48" width="7" height="13" rx="3" fill="url(#metal)"/>
+<rect x="7" y="15" width="50" height="42" rx="12" fill="url(#blue)"/>
+<path d="M12 30q0-10 10-10h12" fill="none" stroke="#ffffffaa" stroke-width="3"/>
+<path d="M22 29v17m10-17v17m10-17v17" fill="none" stroke="#5637842a" stroke-width="3"/>
+<path d="M20 29v17m10-17v17m10-17v17" fill="none" stroke="#a9eaff" stroke-width="3"/>
+<g transform="translate(38 29) rotate(15)">
+<rect x="0" y="0" width="17" height="12" rx="3" fill="url(#gold)"/>
+<path d="M3 9 8 3 12 9Z" fill="#fffad7"/>
+</g>
+</g>
+</g>
+</svg>

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linejoin="round" stroke-linecap="round">
+<title>快递</title>
+<defs>
+<radialGradient id="gold" cx=".27" cy=".16" r=".92">
+<stop offset="0" stop-color="#fffbe6"/>
+<stop offset="0.37" stop-color="#ffe36e"/>
+<stop offset="0.79" stop-color="#ffad26"/>
+<stop offset="1" stop-color="#f98720"/>
+</radialGradient>
+<radialGradient id="purple" cx=".27" cy=".16" r=".92">
+<stop offset="0" stop-color="#fff5fe"/>
+<stop offset="0.37" stop-color="#d0a0ff"/>
+<stop offset="0.79" stop-color="#9359ff"/>
+<stop offset="1" stop-color="#6834c5"/>
+</radialGradient>
+<filter id="shadow" x="0" y="0" width="64" height="64" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feDropShadow dx="0" dy="2" stdDeviation="1" flood-color="#373373" flood-opacity=".169"/>
+</filter>
+</defs>
+<g filter="url(#shadow)">
+<g transform="rotate(5 32 32)">
+<path d="M7 18 32 6 57 18V46L32 59 7 46Z" fill="url(#gold)"/>
+<path d="M7 18 32 31V59L7 46Z" fill="#ffb643"/>
+<path d="M32 31 57 18V46L32 59Z" fill="#fa8332"/>
+<path d="M17 13 40 26V39L48 35V23L24 10Z" fill="url(#purple)"/>
+<path d="M12 17l18 9" fill="none" stroke="#ffffffaa" stroke-width="3"/>
+<path d="M14 36l10 5m-10 1 6 3" fill="none" stroke="#fff3d8" stroke-width="3"/>
+</g>
+</g>
+</svg>

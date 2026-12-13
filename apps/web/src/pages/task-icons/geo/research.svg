@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <title>调研</title>
+  <path d="M37 37 53 53" stroke="#253da2" stroke-width="12" fill="none"/>
+  <circle cx="26" cy="26" r="22" fill="#4568f1"/>
+  <circle cx="26" cy="26" r="15" fill="#83d6ff"/>
+  <path d="M18 27l6 6 11-13" stroke="#fff" stroke-width="4" fill="none"/>
+  <g transform="translate(49 11) scale(0.9)">
+  <path d="M0 -10Q1 -1 9 0Q1 1 0 10Q-1 1 -9 0Q-1 -1 0 -10" fill="#fc6647"/>
+  </g>
+</svg>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <title>邮件</title>
+  <path d="M5 13H59V52H5Z" fill="#4568f1"/>
+  <path d="M5 52 32 24 59 52Z" fill="#a6d4ff"/>
+  <path d="M5 13 32 39 59 13Z" fill="#83d6ff"/>
+  <circle cx="51" cy="15" r="10" fill="#fc6647"/>
+</svg>

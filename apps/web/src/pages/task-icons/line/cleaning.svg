@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <title>清洁</title>
+  <g transform="rotate(27 32 32)">
+  <path d="M28 28V9a4 4 0 0 1 8 0v19M20 35V31Q20 28 23 28H41Q44 28 44 31V35ZM20 35 14 53Q32 61 50 53L44 35M26 47 24 56M35 48 36 57" stroke="#252e35" stroke-width="2.6" fill="none"/>
+  </g>
+  <g transform="translate(11 18) scale(1)">
+  <path d="M0 -10Q1 -1 9 0Q1 1 0 10Q-1 1 -9 0Q-1 -1 0 -10" fill="#ef7028"/>
+  </g>
+  <g transform="translate(52 41) scale(0.7)">
+  <path d="M0 -10Q1 -1 9 0Q1 1 0 10Q-1 1 -9 0Q-1 -1 0 -10" fill="#ef7028"/>
+  </g>
+</svg>

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <title>居家</title>
+  <path d="M12 27H52V56H12Z" fill="#ffe3a2"/>
+  <path d="M12 27H22V56H12Z" fill="#ffb84d"/>
+  <path d="M43 11H51V28H43Z" fill="#253da2"/>
+  <path d="M3 31 32 6 61 31Z" fill="#fc6647"/>
+  <path d="M28 38H42V56H28Z" fill="#4568f1"/>
+  <circle cx="38" cy="47" r="1.5" fill="#fff"/>
+</svg>

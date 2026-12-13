@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <title>灵感</title>
+  <path d="M25 44C25 37 16 36 16 25a16 16 0 1 1 32 0c0 11-9 12-9 19ZM25 50h14m-11 6h8M32 44V31l-6-6m6 6 6-6" fill="none" stroke="#252e35" stroke-width="2.6"/>
+  <path d="M9 25H5m7-11-4-3m47 14h4m-7-11 4-3" fill="none" stroke="#ef7028" stroke-width="2.6"/>
+  <g transform="translate(43 9) scale(0.78)">
+  <path d="M0 -10Q1 -1 9 0Q1 1 0 10Q-1 1 -9 0Q-1 -1 0 -10" fill="#ef7028"/>
+  </g>
+</svg>

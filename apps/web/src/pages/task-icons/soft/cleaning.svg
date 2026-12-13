@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linejoin="round" stroke-linecap="round">
+<title>清洁</title>
+<defs>
+<radialGradient id="gold" cx=".27" cy=".16" r=".92">
+<stop offset="0" stop-color="#fffbe6"/>
+<stop offset="0.37" stop-color="#ffe36e"/>
+<stop offset="0.79" stop-color="#ffad26"/>
+<stop offset="1" stop-color="#f98720"/>
+</radialGradient>
+<radialGradient id="jade" cx=".27" cy=".16" r=".92">
+<stop offset="0" stop-color="#d6fff0"/>
+<stop offset="0.37" stop-color="#85f6d7"/>
+<stop offset="0.79" stop-color="#14c7b0"/>
+<stop offset="1" stop-color="#069790"/>
+</radialGradient>
+<radialGradient id="purple" cx=".27" cy=".16" r=".92">
+<stop offset="0" stop-color="#fff5fe"/>
+<stop offset="0.37" stop-color="#d0a0ff"/>
+<stop offset="0.79" stop-color="#9359ff"/>
+<stop offset="1" stop-color="#6834c5"/>
+</radialGradient>
+<radialGradient id="blue" cx=".27" cy=".16" r=".92">
+<stop offset="0" stop-color="#e6feff"/>
+<stop offset="0.37" stop-color="#89d9ff"/>
+<stop offset="0.79" stop-color="#368cff"/>
+<stop offset="1" stop-color="#2057cd"/>
+</radialGradient>
+<radialGradient id="rose" cx=".27" cy=".16" r=".92">
+<stop offset="0" stop-color="#fff3ec"/>
+<stop offset="0.37" stop-color="#ffab95"/>
+<stop offset="0.79" stop-color="#ff645a"/>
+<stop offset="1" stop-color="#d2345f"/>
+</radialGradient>
+<filter id="shadow" x="0" y="0" width="64" height="64" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feDropShadow dx="0" dy="2" stdDeviation="1" flood-color="#373373" flood-opacity=".169"/>
+</filter>
+</defs>
+<g filter="url(#shadow)">
+<g transform="rotate(15 32 32)">
+<rect x="27" y="3" width="10" height="41" rx="5" fill="url(#purple)"/>
+<path d="M31 9v15" fill="none" stroke="#ffffffaa" stroke-width="3"/>
+<path d="M19 34H45L55 55Q35 63 9 55Z" fill="url(#gold)"/>
+<path d="M23 45l-5 11m16-9v10m8-11 4 10" fill="none" stroke="#ed9232" stroke-width="3"/>
+<rect x="16" y="29" width="32" height="13" rx="6" fill="url(#blue)"/>
+<path d="M22 34h12" fill="none" stroke="#ffffffaa" stroke-width="3"/>
+</g>
+<g transform="translate(12 16) scale(1.12)">
+<path d="M0 -10Q1 -1 9 0Q1 1 0 10Q-1 1 -9 0Q-1 -1 0 -10" fill="url(#jade)"/>
+</g>
+<g transform="translate(51 23) scale(0.76)">
+<path d="M0 -10Q1 -1 9 0Q1 1 0 10Q-1 1 -9 0Q-1 -1 0 -10" fill="url(#rose)"/>
+</g>
+</g>
+</svg>

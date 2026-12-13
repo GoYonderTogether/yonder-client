@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linejoin="round" stroke-linecap="round">
+<title>绿植</title>
+<defs>
+<radialGradient id="gold" cx=".27" cy=".16" r=".92">
+<stop offset="0" stop-color="#fffbe6"/>
+<stop offset="0.37" stop-color="#ffe36e"/>
+<stop offset="0.79" stop-color="#ffad26"/>
+<stop offset="1" stop-color="#f98720"/>
+</radialGradient>
+<radialGradient id="jade" cx=".27" cy=".16" r=".92">
+<stop offset="0" stop-color="#d6fff0"/>
+<stop offset="0.37" stop-color="#85f6d7"/>
+<stop offset="0.79" stop-color="#14c7b0"/>
+<stop offset="1" stop-color="#069790"/>
+</radialGradient>
+<radialGradient id="rose" cx=".27" cy=".16" r=".92">
+<stop offset="0" stop-color="#fff3ec"/>
+<stop offset="0.37" stop-color="#ffab95"/>
+<stop offset="0.79" stop-color="#ff645a"/>
+<stop offset="1" stop-color="#d2345f"/>
+</radialGradient>
+<filter id="shadow" x="0" y="0" width="64" height="64" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feDropShadow dx="0" dy="2" stdDeviation="1" flood-color="#373373" flood-opacity=".169"/>
+</filter>
+</defs>
+<g filter="url(#shadow)">
+<g transform="rotate(-6 32 32)">
+<path d="M31 39Q34 18 44 13M32 31 19 21" fill="none" stroke="#139e7f" stroke-width="4"/>
+<path d="M33 29Q29 4 57 4Q59 28 33 29Z" fill="url(#jade)"/>
+<path d="M29 33Q32 12 7 11Q6 33 29 33Z" fill="url(#jade)"/>
+<path d="M37 18q1-6 10-8M14 16l7 4" fill="none" stroke="#ffffffaa" stroke-width="3"/>
+<path d="M13 37H51L47 53Q46 59 40 59H24Q18 59 17 53Z" fill="url(#rose)"/>
+<rect x="10" y="32" width="44" height="10" rx="5" fill="url(#gold)"/>
+<path d="M15 36h20M22 46l1 6" fill="none" stroke="#ffffffaa" stroke-width="3"/>
+</g>
+</g>
+</svg>

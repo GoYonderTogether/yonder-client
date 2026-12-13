@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <title>礼物</title>
+  <path d="M7 20H57V31H7ZM12 31V56H52V31" stroke="#252e35" stroke-width="2.6" fill="none"/>
+  <path d="M32 20Q11 20 16 10Q23 0 32 20Q41 0 48 10Q53 20 32 20ZM32 20V56" stroke="#ef7028" stroke-width="2.6" fill="none"/>
+</svg>

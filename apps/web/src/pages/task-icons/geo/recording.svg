@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <title>录音</title>
+  <path d="M21 28V16a11 11 0 1 1 22 0v12a11 11 0 1 1-22 0Z" fill="#fc6647"/>
+  <path d="M13 26v3a19 19 0 0 0 38 0v-3M32 48v10M23 58h18" fill="none" stroke="#3343a7" stroke-width="5"/>
+  <path d="M22 17h7m-7 8h7" fill="none" stroke="#ffcc71" stroke-width="3"/>
+</svg>

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linejoin="round" stroke-linecap="round">
+<title>礼物</title>
+<defs>
+<radialGradient id="gold" cx=".27" cy=".16" r=".92">
+<stop offset="0" stop-color="#fffbe6"/>
+<stop offset="0.37" stop-color="#ffe36e"/>
+<stop offset="0.79" stop-color="#ffad26"/>
+<stop offset="1" stop-color="#f98720"/>
+</radialGradient>
+<radialGradient id="purple" cx=".27" cy=".16" r=".92">
+<stop offset="0" stop-color="#fff5fe"/>
+<stop offset="0.37" stop-color="#d0a0ff"/>
+<stop offset="0.79" stop-color="#9359ff"/>
+<stop offset="1" stop-color="#6834c5"/>
+</radialGradient>
+<radialGradient id="blue" cx=".27" cy=".16" r=".92">
+<stop offset="0" stop-color="#e6feff"/>
+<stop offset="0.37" stop-color="#89d9ff"/>
+<stop offset="0.79" stop-color="#368cff"/>
+<stop offset="1" stop-color="#2057cd"/>
+</radialGradient>
+<radialGradient id="rose" cx=".27" cy=".16" r=".92">
+<stop offset="0" stop-color="#fff3ec"/>
+<stop offset="0.37" stop-color="#ffab95"/>
+<stop offset="0.79" stop-color="#ff645a"/>
+<stop offset="1" stop-color="#d2345f"/>
+</radialGradient>
+<filter id="shadow" x="0" y="0" width="64" height="64" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feDropShadow dx="0" dy="2" stdDeviation="1" flood-color="#373373" flood-opacity=".169"/>
+</filter>
+</defs>
+<g filter="url(#shadow)">
+<g transform="rotate(6 32 32)">
+<path d="M32 21C31-2 3 5 17 17Q21 22 32 21C33-2 61 5 47 17Q43 22 32 21Z" fill="none" stroke="#e64758" stroke-width="6"/>
+<rect x="9" y="22" width="46" height="35" rx="7" fill="url(#blue)"/>
+<rect x="5" y="18" width="54" height="14" rx="5" fill="url(#purple)"/>
+<rect x="26" y="18" width="12" height="39" rx="3" fill="url(#rose)"/>
+<path d="M11 22h10M30 23v24" fill="none" stroke="#ffffffaa" stroke-width="3"/>
+<circle cx="32" cy="18" r="7" fill="url(#gold)"/>
+</g>
+<g transform="translate(55 9) scale(0.76)">
+<path d="M0 -10Q1 -1 9 0Q1 1 0 10Q-1 1 -9 0Q-1 -1 0 -10" fill="url(#gold)"/>
+</g>
+</g>
+</svg>

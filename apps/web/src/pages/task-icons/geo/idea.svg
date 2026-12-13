@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <title>灵感</title>
+  <circle cx="28" cy="25" r="19" fill="#ffbf24"/>
+  <path d="M16 32h24l-5 16H21Z" fill="#ffbf24"/>
+  <path d="M19 45h18v5a9 9 0 0 1-18 0Z" fill="#4568f1"/>
+  <path d="M22 24l6 6 6-6m-6 6v15" fill="none" stroke="#94410a" stroke-width="3.5"/>
+  <g transform="translate(49 14) scale(1.12)">
+  <path d="M0 -10Q1 -1 9 0Q1 1 0 10Q-1 1 -9 0Q-1 -1 0 -10" fill="#fc6647"/>
+  </g>
+  <g transform="translate(56 29) scale(0.47)">
+  <path d="M0 -10Q1 -1 9 0Q1 1 0 10Q-1 1 -9 0Q-1 -1 0 -10" fill="#4568f1"/>
+  </g>
+</svg>

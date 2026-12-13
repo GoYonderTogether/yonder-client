@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <title>快递</title>
+  <path d="M6 18 32 5 58 18 32 32Z" fill="#ffe3a2"/>
+  <path d="M6 18 32 32V59L6 45Z" fill="#ffb84d"/>
+  <path d="M58 18 32 32V59L58 45Z" fill="#fa903e"/>
+  <path d="M15 13 24 9 50 22V36L41 41V27Z" fill="#fc6647"/>
+  <path d="M12 32 24 38V44L12 38Z" fill="#fff"/>
+</svg>

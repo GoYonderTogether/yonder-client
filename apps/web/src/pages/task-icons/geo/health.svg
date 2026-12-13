@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <title>健康</title>
+  <path d="M32 56C29 54 6 38 6 23A14 14 0 0 1 32 16A14 14 0 0 1 58 23C58 38 35 54 32 56Z" fill="#fc6647"/>
+  <path d="M32 56C29 54 6 38 6 23A14 14 0 0 1 32 16Z" fill="#ff8d69"/>
+  <path d="M28 20h8v8h8v8h-8v8h-8v-8h-8v-8h8Z" fill="#fff"/>
+</svg>

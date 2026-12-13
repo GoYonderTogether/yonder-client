@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <title>绿植</title>
+  <path d="M32 41V23" stroke="#253da2" stroke-width="4" fill="none"/>
+  <path d="M32 33Q32 11 6 11Q6 33 32 33" fill="#28b48a"/>
+  <path d="M32 27Q32 5 58 5Q58 27 32 27" fill="#66d8a0"/>
+  <path d="M12 38H52L47 58H17Z" fill="#fc6647"/>
+  <path d="M12 38H52V45H12Z" fill="#ffb84d"/>
+</svg>

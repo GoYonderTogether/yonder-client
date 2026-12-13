@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linejoin="round" stroke-linecap="round">
+<title>摄影</title>
+<defs>
+<radialGradient id="gold" cx=".27" cy=".16" r=".92">
+<stop offset="0" stop-color="#fffbe6"/>
+<stop offset="0.37" stop-color="#ffe36e"/>
+<stop offset="0.79" stop-color="#ffad26"/>
+<stop offset="1" stop-color="#f98720"/>
+</radialGradient>
+<radialGradient id="jade" cx=".27" cy=".16" r=".92">
+<stop offset="0" stop-color="#d6fff0"/>
+<stop offset="0.37" stop-color="#85f6d7"/>
+<stop offset="0.79" stop-color="#14c7b0"/>
+<stop offset="1" stop-color="#069790"/>
+</radialGradient>
+<radialGradient id="blue" cx=".27" cy=".16" r=".92">
+<stop offset="0" stop-color="#e6feff"/>
+<stop offset="0.37" stop-color="#89d9ff"/>
+<stop offset="0.79" stop-color="#368cff"/>
+<stop offset="1" stop-color="#2057cd"/>
+</radialGradient>
+<radialGradient id="rose" cx=".27" cy=".16" r=".92">
+<stop offset="0" stop-color="#fff3ec"/>
+<stop offset="0.37" stop-color="#ffab95"/>
+<stop offset="0.79" stop-color="#ff645a"/>
+<stop offset="1" stop-color="#d2345f"/>
+</radialGradient>
+<radialGradient id="paper" cx=".27" cy=".16" r=".92">
+<stop offset="0" stop-color="#ffffff"/>
+<stop offset="0.37" stop-color="#fffbfc"/>
+<stop offset="0.79" stop-color="#e9ecfa"/>
+<stop offset="1" stop-color="#bcc7ec"/>
+</radialGradient>
+<filter id="shadow" x="0" y="0" width="64" height="64" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feDropShadow dx="0" dy="2" stdDeviation="1" flood-color="#373373" flood-opacity=".169"/>
+</filter>
+</defs>
+<g filter="url(#shadow)">
+<g transform="rotate(-8 32 32)">
+<rect x="10" y="14" width="46" height="44" rx="9" fill="url(#blue)"/>
+<rect x="7" y="7" width="46" height="48" rx="9" fill="url(#paper)"/>
+<rect x="11" y="11" width="38" height="36" rx="6" fill="#a5deff"/>
+<circle cx="21" cy="21" r="6" fill="url(#gold)"/>
+<path d="M11 36L19 28Q23 24 27 29L40 47H17Q11 47 11 41Z" fill="url(#jade)"/>
+<path d="M20 47L36 25Q39 21 42 25L49 35V41Q49 47 43 47Z" fill="url(#blue)"/>
+<path d="M15 52h16" fill="none" stroke="#ffffffaa" stroke-width="3"/>
+</g>
+<g transform="translate(54 13) scale(0.86)">
+<path d="M0 -10Q1 -1 9 0Q1 1 0 10Q-1 1 -9 0Q-1 -1 0 -10" fill="url(#rose)"/>
+</g>
+</g>
+</svg>

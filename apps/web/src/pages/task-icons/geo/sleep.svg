@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <title>睡眠</title>
+  <path d="M29 7A25 25 0 1 0 57 37A21 21 0 0 1 29 7Z" fill="#4568f1"/>
+  <path d="M29 7A25 25 0 0 0 14 49A30 30 0 0 1 29 7Z" fill="#83d6ff"/>
+  <g transform="translate(44 15) scale(1.2)">
+  <path d="M0 -10Q1 -1 9 0Q1 1 0 10Q-1 1 -9 0Q-1 -1 0 -10" fill="#ffbf24"/>
+  </g>
+  <g transform="translate(54 26) scale(0.65)">
+  <path d="M0 -10Q1 -1 9 0Q1 1 0 10Q-1 1 -9 0Q-1 -1 0 -10" fill="#fc6647"/>
+  </g>
+</svg>

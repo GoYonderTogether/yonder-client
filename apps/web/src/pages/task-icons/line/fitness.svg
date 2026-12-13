@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <title>健身</title>
+  <g transform="rotate(-38 32 32)">
+  <path d="M8 21h9v22H8ZM17 15h9v34h-9ZM38 15h9v34h-9ZM47 21h9v22h-9Z" stroke="#252e35" stroke-width="2.6" fill="none"/>
+  <path d="M26 28h12m-12 8h12M4 32h4M56 32h4" stroke="#ef7028" stroke-width="3.3" fill="none"/>
+  </g>
+</svg>

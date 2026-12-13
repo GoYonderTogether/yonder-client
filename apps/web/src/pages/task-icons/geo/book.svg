@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <title>阅读</title>
+  <path d="M4 15H60V54H4Z" fill="#4568f1"/>
+  <path d="M8 9Q23 9 32 16V53Q22 46 8 46Z" fill="#a6d4ff"/>
+  <path d="M56 9Q41 9 32 16V53Q42 46 56 46Z" fill="#ffe3a2"/>
+  <path d="M40 11 50 9V34L45 29 40 34Z" fill="#fc6647"/>
+</svg>

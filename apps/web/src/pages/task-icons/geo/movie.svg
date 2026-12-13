@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <title>影视</title>
+  <path d="M6 25H58V56H6Z" fill="#4568f1"/>
+  <path d="M6 25H19V56H6Z" fill="#253da2"/>
+  <path d="M6 24 4 14 55 4 57 14Z" fill="#2b3051"/>
+  <path d="M14 22 19 11 27 9 22 21ZM32 19 37 8 45 6 40 17Z" fill="#ffb84d"/>
+  <path d="M28 31 44 40 28 50Z" fill="#fff"/>
+</svg>

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linejoin="round" stroke-linecap="round">
+<title>礼物</title>
+<defs>
+<filter id="shadow" x="0" y="0" width="64" height="64" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feDropShadow dx="0" dy="1" stdDeviation="0" flood-color="#fff" flood-opacity="1"/>
+<feDropShadow dx="0" dy="-1" stdDeviation="0" flood-color="#fff" flood-opacity="1"/>
+<feDropShadow dx="0" dy="2" stdDeviation="1.3" flood-color="#55472a" flood-opacity=".208"/>
+</filter>
+</defs>
+<g filter="url(#shadow)">
+<g transform="rotate(6 32 32)">
+<path d="M32 21Q0 20 13 7Q23 0 32 21Q39 0 53 8Q60 19 32 21Z" fill="#ff9da3" stroke="#32261d" stroke-width="2.75"/>
+<path d="M9 23H55V56H9Z" fill="#ffcf61" stroke="#32261d" stroke-width="2.75"/>
+<path d="M5 18H59V31H5Z" fill="#98d6fb" stroke="#32261d" stroke-width="2.75"/>
+<path d="M26 18H38V31H26Z" fill="#ff9da3" stroke="#32261d" stroke-width="2.75"/>
+<g transform="translate(32 43) scale(1.17)">
+<circle cx="-6" cy="-1" r="1.8" fill="#32261d"/>
+<circle cx="6" cy="-1" r="1.8" fill="#32261d"/>
+<path d="M-3 2q3 5 6 0" fill="none" stroke="#32261d" stroke-width="2"/>
+<path d="M-11 3l2 0m18 0 2 0" fill="none" stroke="#ff815b" stroke-width="2.8"/>
+</g>
+<path d="M21 11l8 7m15-7-8 7" fill="none" stroke="#32261d" stroke-width="2.7"/>
+</g>
+<path d="M5 11l-2-4m54 9 4-2" fill="none" stroke="#32261d" stroke-width="2.7"/>
+</g>
+</svg>

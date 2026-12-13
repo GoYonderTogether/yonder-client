@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <title>写作</title>
+  <path d="M7 8h35v49H7Z" fill="#ffe3a2"/>
+  <path d="M13 16h16M13 24h10" fill="none" stroke="#fe8941" stroke-width="3"/>
+  <path d="M23 35 47 6 59 16 35 45Z" fill="#fc6647"/>
+  <path d="M23 35 35 45 19 51Z" fill="#2b3051"/>
+  <path d="M47 6 59 16 52 24 40 14Z" fill="#4568f1"/>
+</svg>

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <title>天气</title>
+  <path d="M31 19a11 11 0 1 1 18 12M42 5v4M28 10l3 3M56 10l-3 3M60 23h-4" stroke="#ef7028" stroke-width="2.6" fill="none"/>
+  <path d="M17 54a11 11 0 0 1-1-22A16 16 0 0 1 47 34a10 10 0 0 1 0 20Z" stroke="#252e35" stroke-width="2.6" fill="none"/>
+</svg>

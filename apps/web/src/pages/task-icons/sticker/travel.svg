@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linejoin="round" stroke-linecap="round">
+<title>旅行</title>
+<defs>
+<filter id="shadow" x="0" y="0" width="64" height="64" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feDropShadow dx="0" dy="1" stdDeviation="0" flood-color="#fff" flood-opacity="1"/>
+<feDropShadow dx="0" dy="-1" stdDeviation="0" flood-color="#fff" flood-opacity="1"/>
+<feDropShadow dx="0" dy="2" stdDeviation="1.3" flood-color="#55472a" flood-opacity=".208"/>
+</filter>
+</defs>
+<g filter="url(#shadow)">
+<g transform="rotate(7 32 32)">
+<path d="M22 20q-3-14 5-15h11q6 0 4 14h-5l-1-9h-8l-1 10Z" fill="#efa575" stroke="#32261d" stroke-width="2.75"/>
+<path d="M6 21q0-5 6-5l40-1q6 0 6 6l-1 28q-1 5-6 5H12q-7 0-7-7Z" fill="#87c9f1" stroke="#32261d" stroke-width="2.75"/>
+<path d="M15 17v36m33-36v36M17 55l-2 4m34-4 1 4" fill="none" stroke="#32261d" stroke-width="2.7"/>
+<path d="M32 15l5 15 10-4-4-12Z" fill="#fc885c" stroke="#32261d" stroke-width="2.75"/>
+<g transform="translate(31 37) scale(1.1)">
+<circle cx="-6" cy="-1" r="1.8" fill="#32261d"/>
+<circle cx="6" cy="-1" r="1.8" fill="#32261d"/>
+<path d="M-3 2q3 5 6 0" fill="none" stroke="#32261d" stroke-width="2"/>
+<path d="M-11 3l2 0m18 0 2 0" fill="none" stroke="#ff815b" stroke-width="2.8"/>
+</g>
+</g>
+</g>
+</svg>

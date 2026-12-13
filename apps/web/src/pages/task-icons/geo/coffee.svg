@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" stroke-linecap="round" stroke-linejoin="round">
+  <title>咖啡</title>
+  <circle cx="47" cy="33" r="10" fill="none" stroke="#fc6647" stroke-width="6"/>
+  <path d="M6 22h40v10a20 20 0 0 1-40 0Z" fill="#fc6647"/>
+  <path d="M5 51h48q-4 8-12 8H17Q9 59 5 51" fill="#4568f1"/>
+  <path d="M18 15Q28 11 22 4M31 15Q41 11 35 4" fill="none" stroke="#ffb84d" stroke-width="4"/>
+</svg>
