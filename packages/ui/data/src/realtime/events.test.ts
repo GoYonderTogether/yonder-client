@@ -398,6 +398,10 @@ test("a member update reaches contacts, conversation rows and me.bot, not only m
 	expect(row?.members[1]).toMatchObject({ displayName: "Researcher", avatarUrl: "https://cdn.example/new.png" });
 	expect(row?.members[0]?.displayName).toBe("Old name");
 	expect(reported?.id).toBe("bot_1");
+	// A delayed profile event cannot bring the previous picture back in the chat header.
+	applyServerEvent(client, { type: "member.updated", eventId: "e0", at: "earlier", member: yakko });
+	const after = client.getQueryData<{ items: Conversation[] }>(keys.conversations.list());
+	expect(after?.items[0]?.members[1]).toMatchObject({ displayName: renamed.displayName, avatarUrl: renamed.avatarUrl });
 });
 
 test("an older member payload never replaces the newer copy already cached", () => {

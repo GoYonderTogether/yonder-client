@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { bodies, bot, conversation, isolateChat, person } from "./chat-fixture.ts";
+import { bodies, bot, conversation, isolateChat, message, person } from "./chat-fixture.ts";
 
 test.use({
 	viewport: { width: 320, height: 700 },
@@ -67,6 +67,33 @@ test("the first phone tab opens the existing primary chat and keeps only its own
 	await expect(page.getByRole("button", { name: "返回", exact: true })).toBeVisible();
 	await page.screenshot({ path: testInfo.outputPath("phone-unread-dots.png") });
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test("the phone's AI tab keeps the selected Bot while only its header reacts to typing", async ({ page }) => {
+	const cat = {
+		...bot,
+		id: "cat",
+		displayName: "小橘",
+		isDefault: false,
+		avatarUrl: "/files/avatars/account/8e3d23ec70c004de.png?v=8e3d23ec70c0",
+	};
+	const chat = {
+		...conversation,
+		id: "cat-chat",
+		isPrimary: false,
+		members: [conversation.members[0], { ...cat, memberId: cat.id }],
+	};
+	const reply = { ...message("reply-02", "我在整理。", false, true), conversationId: chat.id, senderId: cat.id };
+	await isolateChat(page, { items: [reply] });
+	await page.route("**/v1/contacts", (route) => route.fulfill({ json: { items: [cat] } }));
+	await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items: [conversation, chat] } }));
+	await page.goto(`/ai/${chat.id}`);
+	const header = page.locator("[data-chat-agent-avatar]");
+	await expect(header.locator("[data-bot-look=cat]")).toHaveAttribute("data-bot-action", "typing");
+	await expect(header.locator(".bot-motion")).toHaveCount(0);
+	const tab = page.getByRole("navigation", { name: "主导航" });
+	await expect(tab.locator("[data-bot-tab-state=working] [data-bot-look=cat]")).toHaveCount(2);
+	await expect(tab.locator("[data-bot-action]")).toHaveCount(0);
 });
 
 test("the phone AI badge counts the owner's other Bots separately from the open chat", async ({ page }) => {

@@ -39,15 +39,20 @@ function newer(current: Member | undefined, member: Member): Member {
 	return current && current.version > member.version ? current : member;
 }
 
-export function writeMember(client: QueryClient, member: Member): void {
+export function writeMember(client: QueryClient, incoming: Member): void {
+	// Conversation rows omit the member version. Resolve it once before fanning out to every cache.
+	const me = client.getQueryData<MeResponse>(keys.me());
+	const profile = me?.bot.id === incoming.id ? me.bot : me?.member.id === incoming.id ? me.member : undefined;
+	const contact = client.getQueryData<ContactList>(keys.contacts())?.items.find((item) => item.id === incoming.id);
+	const member = newer(profile, newer(contact, incoming));
 	client.setQueryData<MeResponse>(keys.me(), (current) => {
 		if (!current) return current;
-		const person = current.member.id === member.id ? newer(current.member, member) : current.member;
-		const bot = current.bot.id === member.id ? newer(current.bot, member) : current.bot;
+		const person = current.member.id === member.id ? member : current.member;
+		const bot = current.bot.id === member.id ? member : current.bot;
 		return person === current.member && bot === current.bot ? current : { ...current, member: person, bot };
 	});
 	client.setQueryData<ContactList>(keys.contacts(), (current) =>
-		current ? { items: current.items.map((item) => (item.id === member.id ? newer(item, member) : item)) } : current,
+		current ? { items: current.items.map((item) => (item.id === member.id ? member : item)) } : current,
 	);
 	client.setQueryData<ConversationList>(keys.conversations.list(), (current) =>
 		current ? { items: current.items.map((item) => patchConversation(item, member)) } : current,

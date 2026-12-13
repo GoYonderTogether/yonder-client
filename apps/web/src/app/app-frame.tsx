@@ -13,11 +13,11 @@ import { MeetingPanelProvider, useRecordingInFrame } from "../features/meetings/
 import { eligibleMeetingTarget, openMeetingSource } from "../features/meetings/meeting-recording-surface.tsx";
 import { useLocalFilesAdapter, useLocalFilesContext } from "../lib/local-files.ts";
 import { isDesktopExperience, isMacDesktopShell } from "../lib/platform.ts";
-import { primaryConversation, selectedConversation } from "../pages/conversation-presentation.tsx";
+import { conversationPeer, primaryConversation, selectedConversation } from "../pages/conversation-presentation.tsx";
 import { readMemoryView, showsMemoryBack } from "../pages/memory/memory-view.ts";
 import { ConversationPage } from "../pages/messages-page.tsx";
 import { NotFoundPage } from "../pages/not-found-page.tsx";
-import { BotTabAvatar } from "../pages/unread-badge.tsx";
+import { BotTabAvatar, BotTabWork } from "../pages/unread-badge.tsx";
 import { UpdateReadyButton } from "../updates/ready-button.tsx";
 import { UpdateTopNotice } from "../updates/top-notice.tsx";
 import { useReconnectNotice } from "./app-notice.tsx";
@@ -145,6 +145,9 @@ function Frame() {
 	const { draft } = chat;
 	const primary = primaryConversation(items, bot?.id);
 	const mobileBot = phone && tab === "ai" && !visitsRoute;
+	const activePeer =
+		mobileBot && conversation?.kind === "direct" ? conversationPeer(conversation, person?.id) : undefined;
+	const [botWorking, setBotWorking] = useState(false);
 	const tabs = usePhoneTabs(navigation, phone, mobileBot);
 	const recordingConversation = eligibleMeetingTarget(
 		!taskSelection ? conversation : undefined,
@@ -229,6 +232,7 @@ function Frame() {
 				tabs.go,
 			),
 	});
+	const listening = recordingSurface.listeningConversationId;
 	const { side, openMember, openHandle, botSettings } = useSideStack({
 		layers,
 		settings: meOpen,
@@ -395,7 +399,15 @@ function Frame() {
 								mobileBot: {
 									label: t("nav.ai"),
 									active: mobileBot,
-									icon: <BotTabAvatar bot={bot} unreadCount={unread.ai?.count} muted={unread.ai?.dot} />,
+									icon: (
+										<BotTabAvatar
+											bot={activePeer?.kind === "bot" ? activePeer : bot}
+											listening={!!listening && listening === (activePeer ? conversation?.id : primary?.id)}
+											working={mobileBot && botWorking}
+											unreadCount={unread.ai?.count}
+											muted={unread.ai?.dot}
+										/>
+									),
 									onSelect: () => tabs.go(MAIN_BOT_PATH),
 								},
 							}}
@@ -441,7 +453,7 @@ function Frame() {
 											composerKind === null
 										}
 									>
-										{deferred(content)}
+										<BotTabWork value={mobileBot ? setBotWorking : undefined}>{deferred(content)}</BotTabWork>
 									</FileDropZone>
 								) : (
 									content && deferred(content)

@@ -3,13 +3,16 @@ import type { Conversation, ConversationMember, Member, Message } from "@yonder/
 import { Avatar, Button, cn, IconButton, MENU_ITEM, SearchInput } from "@yonder/ui-components";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Ellipsis } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useContext, useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConversationNotificationSettings } from "../app/conversation-notification-settings.tsx";
 import { type WebChatAnchor, WebChatPopover } from "../app/web-chat-popover.tsx";
 import { BotName } from "../features/members/index.ts";
+import { BotArt } from "../features/shared/bot-art.tsx";
+import { botAvatarLook } from "../features/shared/bot-avatar-art.ts";
 import { BotMotion } from "./bot-motion.tsx";
 import { MessageMenu, pauseReplyMenuItem } from "./message-menu.tsx";
+import { BotTabWork } from "./unread-badge.tsx";
 import { type BotActivity, useBotAction } from "./use-bot-action.ts";
 import { type MenuPoint, useLongPress } from "./use-long-press.ts";
 
@@ -46,9 +49,18 @@ export function ConversationAgentHeader({
 }) {
 	const { t } = useTranslation();
 	const workingLabel = !inline ? (statusText ?? (working ? t("chat.agentStatus.working") : undefined)) : undefined;
-	const primary = !inline && ownedAgent?.isDefault && !conversation.visit;
+	const animate = !inline && !!ownedAgent && !conversation.visit;
+	const primary = animate && ownedAgent.isDefault;
 	const action = useBotAction(conversation.id, activity);
-	const overlay = primary && Boolean(agent.avatarUrl);
+	const showWork = useContext(BotTabWork);
+	const busy = animate && (action === "working" || action === "typing");
+	useLayoutEffect(() => {
+		if (!showWork || !busy) return;
+		showWork(true);
+		return () => showWork(false);
+	}, [showWork, busy]);
+	const look = botAvatarLook(agent.avatarUrl);
+	const overlay = primary && !!agent.avatarUrl && !look;
 	const moreTasks = (work?.titles.length ?? 0) - 1;
 	const [menu, setMenu] = useState<{ point: MenuPoint; replyId: string } | null>(null);
 	if (menu && menu.replyId !== reply?.id) setMenu(null);
@@ -81,13 +93,17 @@ export function ConversationAgentHeader({
 					inline ? "size-7" : "size-12",
 				)}
 			>
-				{!inline && ownedAgent && !conversation.visit && !agent.avatarUrl && !agent.avatarColor ? (
+				{look && look !== "classic" ? (
+					<span className="size-full overflow-hidden rounded-[var(--radius-full)]">
+						<BotArt look={look} action={animate ? action : undefined} />
+					</span>
+				) : animate && (look === "classic" || (!agent.avatarUrl && !agent.avatarColor)) ? (
 					<BotMotion action={action} />
 				) : (
 					<Avatar
 						name={title}
-						src={agent.avatarUrl}
-						color={agent.avatarColor}
+						src={look ? undefined : agent.avatarUrl}
+						color={look ? undefined : agent.avatarColor}
 						kind="bot"
 						presence={workingLabel ? "working" : primary ? "idle" : undefined}
 						size={inline ? 28 : 48}
@@ -110,6 +126,7 @@ export function ConversationAgentHeader({
 					</span>
 				) : (
 					workingLabel &&
+					!look &&
 					agent.avatarUrl && (
 						<span
 							aria-hidden

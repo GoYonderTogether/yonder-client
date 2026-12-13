@@ -1,0 +1,63 @@
+<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100%" height="100%" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <linearGradient id="portrait-petal" x1="0" y1="0" x2=".5" y2="1">
+      <stop offset="0" stop-color="#fffce5" />
+      <stop offset="0.3333333333333333" stop-color="#84e0ff" />
+      <stop offset="0.6666666666666666" stop-color="#795dfb" />
+      <stop offset="1" stop-color="#27166b" />
+    </linearGradient>
+    <linearGradient id="portrait-gold" x1="0" y1="0" x2=".5" y2="1">
+      <stop offset="0" stop-color="#fff" />
+      <stop offset="0.3333333333333333" stop-color="#ffc6a7" />
+      <stop offset="0.6666666666666666" stop-color="#dc61b6" />
+      <stop offset="1" stop-color="#7920b4" />
+    </linearGradient>
+    <linearGradient id="portrait-glass" x1="0" y1="0" x2=".5" y2="1">
+      <stop offset="0" stop-color="#251663" />
+      <stop offset="0.5" stop-color="#864ceb" />
+      <stop offset="1" stop-color="#fb93b8" />
+    </linearGradient>
+    <radialGradient id="portrait-heart" cx=".4" cy=".26" r=".76">
+      <stop offset="0" stop-color="#fff" />
+      <stop offset="0.3333333333333333" stop-color="#ccfafa" />
+      <stop offset="0.6666666666666666" stop-color="#ff95d2" />
+      <stop offset="1" stop-color="#7316aa" />
+    </radialGradient>
+  </defs>
+  <rect x="0" y="0" width="100" height="100" rx="0" fill="url(#portrait-glass)" />
+  <g transform="rotate(0 50 50)">
+    <path d="M50 56C21 44 31 2 58 8Q89 16 50 56Z" fill="url(#portrait-petal)" stroke="#f7dcff" stroke-width=".55" />
+    <path d="M41 19Q48 7 60 12" fill="none" stroke="#fff9ee" stroke-width="1.5" />
+  </g>
+  <g transform="rotate(51.42857142857143 50 50)">
+    <path d="M50 56C21 44 31 2 58 8Q89 16 50 56Z" fill="url(#portrait-gold)" stroke="#f7dcff" stroke-width=".55" />
+    <path d="M41 19Q48 7 60 12" fill="none" stroke="#fff9ee" stroke-width="1.5" />
+  </g>
+  <g transform="rotate(102.85714285714286 50 50)">
+    <path d="M50 56C21 44 31 2 58 8Q89 16 50 56Z" fill="url(#portrait-petal)" stroke="#f7dcff" stroke-width=".55" />
+    <path d="M41 19Q48 7 60 12" fill="none" stroke="#fff9ee" stroke-width="1.5" />
+  </g>
+  <g transform="rotate(154.28571428571428 50 50)">
+    <path d="M50 56C21 44 31 2 58 8Q89 16 50 56Z" fill="url(#portrait-gold)" stroke="#f7dcff" stroke-width=".55" />
+    <path d="M41 19Q48 7 60 12" fill="none" stroke="#fff9ee" stroke-width="1.5" />
+  </g>
+  <g transform="rotate(205.71428571428572 50 50)">
+    <path d="M50 56C21 44 31 2 58 8Q89 16 50 56Z" fill="url(#portrait-petal)" stroke="#f7dcff" stroke-width=".55" />
+    <path d="M41 19Q48 7 60 12" fill="none" stroke="#fff9ee" stroke-width="1.5" />
+  </g>
+  <g transform="rotate(257.14285714285717 50 50)">
+    <path d="M50 56C21 44 31 2 58 8Q89 16 50 56Z" fill="url(#portrait-gold)" stroke="#f7dcff" stroke-width=".55" />
+    <path d="M41 19Q48 7 60 12" fill="none" stroke="#fff9ee" stroke-width="1.5" />
+  </g>
+  <g transform="rotate(308.57142857142856 50 50)">
+    <path d="M50 56C21 44 31 2 58 8Q89 16 50 56Z" fill="url(#portrait-petal)" stroke="#f7dcff" stroke-width=".55" />
+    <path d="M41 19Q48 7 60 12" fill="none" stroke="#fff9ee" stroke-width="1.5" />
+  </g>
+  <circle cx="50" cy="50" r="16" fill="url(#portrait-heart)" />
+  <g transform="translate(46 44) scale(0.48)">
+    <path d="M0 -10 Q1 -1 9 0 Q1 1 0 10 Q-1 1 -9 0 Q-1 -1 0 -10" fill="#fff" />
+  </g>
+  <g transform="translate(83 23) scale(0.65)">
+    <path d="M0 -10 Q1 -1 9 0 Q1 1 0 10 Q-1 1 -9 0 Q-1 -1 0 -10" fill="#fff" />
+  </g>
+</svg>

@@ -1,123 +1,104 @@
 import { Avatar, Button, cn, IconButton } from "@yonder/ui-components";
-import { Check, Shuffle } from "lucide-react";
+import { ChevronDown, ImagePlus, Palette, Shuffle, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { BotArt } from "../../shared/bot-art.tsx";
+import { BOT_AVATAR_LOOKS, type BotAvatarLook } from "../../shared/bot-avatar-art.ts";
 import { BOT_AVATAR_COLORS, BOT_AVATAR_MAX_BYTES, BOT_AVATAR_TYPES } from "./bot-defaults.ts";
 
-export interface BotAvatarPickerProps {
+interface BotAvatarPickerProps {
 	name: string;
 	color: string;
-	/** The stored picture, if the Bot has one. */
 	avatarUrl: string | null;
+	look: BotAvatarLook | undefined;
 	onColor: (color: string) => void;
 	onFile: (file: File) => void;
-	onClear: () => void;
-	/** Set while the upload runs; the picker stays usable but shows the work. */
-	uploading?: boolean;
-	/** A local object URL shown instead of `avatarUrl` while the upload is in flight. */
-	preview?: string | null;
-	error?: string | null;
-	/** Create mode also offers the name-shuffling control beside the preview. */
-	onShuffle?: (() => void) | undefined;
-	align?: "center" | "start";
-	disabled?: boolean;
+	onLook: (look: BotAvatarLook | null) => void;
+	onShuffle?: () => void;
+	disabled: boolean;
 }
 
-/**
- * How a Bot looks: a colour from the six the server accepts, or an uploaded picture, which wins
- * while it exists (15 第三节). Choosing a colour does not touch the picture; clearing the picture
- * is what returns the Bot to its colour, so the two actions are separate buttons.
- */
+const tile =
+	"grid aspect-square w-full max-w-14 place-items-center rounded-[var(--radius-card)] border-2 border-transparent p-0.5 transition-colors enabled:hover:border-[var(--color-border-strong)] aria-pressed:border-[var(--color-text-primary)] aria-pressed:enabled:hover:border-[var(--color-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]";
+
 export function BotAvatarPicker({
 	name,
 	color,
 	avatarUrl,
+	look,
 	onColor,
 	onFile,
-	onClear,
-	uploading = false,
-	preview,
-	error,
+	onLook,
 	onShuffle,
-	align = "center",
-	disabled = false,
+	disabled,
 }: BotAvatarPickerProps) {
 	const { t } = useTranslation();
 	const input = useRef<HTMLInputElement>(null);
-	const [localError, setLocalError] = useState<string | null>(null);
-	const shown = preview ?? avatarUrl;
+	const [error, setError] = useState<string | null>(null);
+	const [palette, setPalette] = useState(false);
+	const selected = look ?? (!avatarUrl && !color ? "classic" : null);
 
-	const choose = (file: File) => {
-		if (!(BOT_AVATAR_TYPES as readonly string[]).includes(file.type)) {
-			setLocalError(t("bots.avatarWrongType"));
-			return;
-		}
-		if (file.size > BOT_AVATAR_MAX_BYTES) {
-			setLocalError(t("bots.avatarTooLarge"));
-			return;
-		}
-		setLocalError(null);
+	function choose(file: File) {
+		if (!(BOT_AVATAR_TYPES as readonly string[]).includes(file.type)) return setError(t("bots.avatarWrongType"));
+		if (file.size > BOT_AVATAR_MAX_BYTES) return setError(t("bots.avatarTooLarge"));
+		setError(null);
+		setPalette(false);
 		onFile(file);
-	};
+	}
+
+	function pick(value: BotAvatarLook | null) {
+		setError(null);
+		setPalette(false);
+		onLook(value);
+	}
 
 	return (
-		<div className={cn("flex flex-col gap-[var(--spacing-3)]", align === "start" ? "items-start" : "items-center")}>
-			<div className="relative">
-				<Avatar name={name} src={shown} size={80} kind="bot" color={color} />
-				{onShuffle ? (
-					<IconButton
-						size="sm"
-						aria-label={t("bots.shuffleName")}
-						onClick={onShuffle}
-						className="absolute -end-10 top-0"
-					>
-						<Shuffle size={16} aria-hidden="true" />
-					</IconButton>
-				) : null}
-			</div>
-			<fieldset
-				aria-label={t("bots.avatarColor")}
-				className={cn("flex flex-wrap", align === "start" ? "gap-[var(--spacing-2)]" : "gap-[var(--spacing-3)]")}
-				disabled={disabled}
-			>
-				{BOT_AVATAR_COLORS.map((value) => (
-					<button
-						key={value}
-						type="button"
-						aria-label={t(`bots.color${value}` as "bots.color1")}
-						aria-pressed={value === color}
-						onClick={() => onColor(value)}
-						className="flex size-[var(--control-sm)] items-center justify-center rounded-full border-2 border-transparent aria-pressed:border-[var(--color-text-primary)]"
-						style={{ backgroundColor: `var(--color-avatar-${value}-bg)`, color: `var(--color-avatar-${value}-fg)` }}
-					>
-						{value === color ? (
-							<Check size={16} className="text-[var(--color-text-primary)]" aria-hidden="true" />
-						) : null}
-					</button>
-				))}
-			</fieldset>
-			<div className="flex flex-wrap items-center gap-[var(--spacing-2)]">
-				<Button
+		<fieldset disabled={disabled} className="@container min-w-0" aria-label={t("bots.avatarSection")}>
+			<div className="grid grid-cols-5 justify-items-center gap-1 @[27rem]:grid-cols-10">
+				{BOT_AVATAR_LOOKS.map((value) => {
+					const label = t(`bots.portraits.${value}`);
+					return (
+						<button
+							key={value}
+							type="button"
+							title={label}
+							aria-label={label}
+							aria-pressed={value === selected}
+							className={tile}
+							onClick={() => pick(value)}
+						>
+							<span className="grid size-full rounded-[var(--radius-control)]">
+								{value === "classic" ? (
+									<Avatar name="Yonder" size={40} className="size-full" kind="bot" />
+								) : (
+									<BotArt look={value} />
+								)}
+							</span>
+						</button>
+					);
+				})}
+				<button
 					type="button"
-					variant="link"
+					className={tile}
+					title={t("bots.changeAvatar")}
+					aria-label={t("bots.changeAvatar")}
+					aria-pressed={!!avatarUrl}
 					onClick={() => input.current?.click()}
-					loading={uploading}
-					disabled={disabled}
 				>
-					{t("bots.changeAvatar")}
-				</Button>
-				{shown ? (
-					<Button type="button" variant="link" onClick={onClear} disabled={disabled}>
-						{t("bots.removeAvatar")}
-					</Button>
-				) : null}
+					{avatarUrl ? (
+						<Avatar name={name} src={avatarUrl} size={40} className="size-full" kind="bot" />
+					) : (
+						<span className="grid size-full place-items-center rounded-[var(--radius-control)] border border-dashed border-[var(--color-border-strong)] text-[var(--color-text-secondary)]">
+							<ImagePlus size={20} aria-hidden="true" />
+						</span>
+					)}
+				</button>
 			</div>
 			<input
 				ref={input}
 				type="file"
-				disabled={disabled}
 				accept={BOT_AVATAR_TYPES.join(",")}
-				className="sr-only"
+				hidden
 				aria-label={t("bots.avatar")}
 				onChange={(event) => {
 					const file = event.target.files?.[0];
@@ -125,11 +106,60 @@ export function BotAvatarPicker({
 					event.target.value = "";
 				}}
 			/>
-			{localError || error ? (
+			<div className="mt-1 flex items-center justify-between">
+				{look || avatarUrl ? (
+					<Button variant="ghost" size="sm" className="text-[var(--color-text-secondary)]" onClick={() => pick(null)}>
+						<X size={14} aria-hidden="true" />
+						{t("bots.removeAvatar")}
+					</Button>
+				) : (
+					<Button
+						variant="ghost"
+						size="sm"
+						className="text-[var(--color-text-secondary)]"
+						aria-expanded={palette}
+						onClick={() => setPalette(!palette)}
+					>
+						{color ? (
+							<Avatar name={name} size={24} kind="bot" color={color} />
+						) : (
+							<Palette size={16} aria-hidden="true" />
+						)}
+						{t("bots.avatarColor")}
+						<ChevronDown size={14} className={cn(palette && "rotate-180")} aria-hidden="true" />
+					</Button>
+				)}
+				{onShuffle && (
+					<IconButton size="sm" aria-label={t("bots.shuffleName")} onClick={onShuffle}>
+						<Shuffle size={16} aria-hidden="true" />
+					</IconButton>
+				)}
+			</div>
+			{palette && !look && !avatarUrl && (
+				<div className="grid max-w-72 grid-cols-6">
+					{BOT_AVATAR_COLORS.map((value) => (
+						<button
+							key={value}
+							type="button"
+							aria-label={t(`bots.color${value}`)}
+							aria-pressed={value === color}
+							className={tile}
+							onClick={() => {
+								setError(null);
+								setPalette(false);
+								onColor(value);
+							}}
+						>
+							<Avatar name={name} kind="bot" color={value} size={32} className="size-full" />
+						</button>
+					))}
+				</div>
+			)}
+			{error && (
 				<p role="alert" className="text-caption text-[var(--color-danger)]">
-					{localError ?? error}
+					{error}
 				</p>
-			) : null}
-		</div>
+			)}
+		</fieldset>
 	);
 }

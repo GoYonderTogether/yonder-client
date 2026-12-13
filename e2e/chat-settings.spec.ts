@@ -151,6 +151,7 @@ test("a Bot chat's status opens Bot details with separate settings pages", async
 	await detail.getByRole("button", { name: /^基本资料/ }).click();
 	await expect(edit.getByRole("textbox", { name: "名字", exact: true })).toHaveValue(bot.displayName);
 	await edit.getByRole("textbox", { name: "名字", exact: true }).fill(rename);
+	await edit.getByRole("button", { name: "头像颜色" }).click();
 	await edit.getByRole("button", { name: "沙色" }).click();
 	await edit.getByRole("button", { name: "保存资料", exact: true }).click();
 	await expect(edit).toHaveCount(0);

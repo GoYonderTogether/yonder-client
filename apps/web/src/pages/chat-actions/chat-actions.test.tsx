@@ -88,6 +88,7 @@ test("a BOT can be created without editing any field, using a library name and d
 	fireEvent.click(screen.getByRole("button", { name: "Create" }));
 	await waitFor(() => expect(onCreated).toHaveBeenCalledWith("conversation-new"));
 	expect(createBot).toHaveBeenCalledWith({ displayName: name.value, avatarColor: "1" });
+	fireEvent.click(screen.getByRole("button", { name: "Avatar color" }));
 	fireEvent.click(screen.getByRole("button", { name: "Lilac" }));
 	fireEvent.click(screen.getByRole("button", { name: "Create" }));
 	await waitFor(() => expect(createBot).toHaveBeenCalledTimes(2));
