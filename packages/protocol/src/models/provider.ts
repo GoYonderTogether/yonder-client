@@ -319,7 +319,7 @@ export interface ProviderInsights {
 	/** One-based candidate positions before Bot and task overrides. */
 	expected: { scene: Scene; model: string; position: number; transport: ProviderTransport }[];
 	recent: {
-		tttransport?: ProviderTransport | null;
+		transport?: ProviderTransport | null;
 		at: string;
 		model: string;
 		ok: boolean;
