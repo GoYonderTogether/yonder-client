@@ -64,7 +64,7 @@ test("mobile swaps the empty composer between typing and holding to talk", async
 		</I18nextProvider>
 	);
 	const view = render(composer(""));
-	expect(screen.getByRole("textbox")).not.toHaveAttribute("placeholder");
+	expect(screen.getByRole("textbox")).toHaveAttribute("placeholder", "Message or hold to talk…");
 	expect(screen.queryByRole("button", { name: "Send" })).not.toBeInTheDocument();
 	fireEvent.click(screen.getByRole("button", { name: "Voice input" }));
 	expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
@@ -267,28 +267,32 @@ test("an in-flight submission keeps the send arrow and offers cancellation separ
 	expect(send).toHaveBeenCalledOnce();
 });
 
-test.each([false, true])("the empty editor is visually blank and still named (mobile=%s)", (mobilePicker) => {
-	const props = {
-		recipientName: null,
-		draft: "",
-		onDraftChange: vi.fn(),
-		onSend: vi.fn(),
-		disabled: false,
-		disconnected: false,
-		sendOnEnter: false,
-		mobilePicker,
-	};
-	const i18n = createI18n("en");
-	const view = render(
-		<I18nextProvider i18n={i18n}>
-			<Composer {...props} inputLabel="Message Yonder…" onSendVoice={vi.fn()} />
-		</I18nextProvider>,
-	);
-	const textbox = screen.getByRole("textbox", { name: "Message Yonder…" });
-	expect(textbox).not.toHaveAttribute("placeholder");
-	expect(textbox).toHaveValue("");
-	expect(screen.queryByText("Hold to dictate")).not.toBeInTheDocument();
-	if (mobilePicker) expect(textbox).toHaveAccessibleDescription("Hold to dictate");
-	expect(textbox.closest(".composer-editor")?.querySelector("svg")).toBeNull();
-	view.unmount();
-});
+test.each([false, true])(
+	"the empty mobile editor advertises dictation and keeps its accessible name (mobile=%s)",
+	(mobilePicker) => {
+		const props = {
+			recipientName: null,
+			draft: "",
+			onDraftChange: vi.fn(),
+			onSend: vi.fn(),
+			disabled: false,
+			disconnected: false,
+			sendOnEnter: false,
+			mobilePicker,
+		};
+		const i18n = createI18n("en");
+		const view = render(
+			<I18nextProvider i18n={i18n}>
+				<Composer {...props} inputLabel="Message Yonder…" onSendVoice={vi.fn()} />
+			</I18nextProvider>,
+		);
+		const textbox = screen.getByRole("textbox", { name: "Message Yonder…" });
+		expect(textbox.getAttribute("placeholder") ?? "").toBe(mobilePicker ? "Message or hold to talk…" : "");
+		expect(textbox).toHaveValue("");
+		expect(screen.queryByText("Hold to dictate")).not.toBeInTheDocument();
+		if (mobilePicker)
+			expect(textbox).toHaveAccessibleDescription("Hold, then release to send text. Slide up to cancel.");
+		expect(textbox.closest(".composer-editor")?.querySelector("svg")).toBeNull();
+		view.unmount();
+	},
+);

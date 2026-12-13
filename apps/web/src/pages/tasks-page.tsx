@@ -12,7 +12,7 @@ import { TaskActions } from "./task-actions.tsx";
 import { WatchesTab } from "./watches-tab.tsx";
 
 /**
- * 「任务 | 关注」 (tasks-redesign SPEC §3.2): the task tab is every finished or running piece of work,
+ * 「任务 | 持续关注」 (tasks-redesign SPEC §3.2): the task tab is every finished or running piece of work,
  * the watch tab is what keeps running in the background — connectors, recurring plans and goals.
  * Desktop users can also create a local item with ChatGPT.
  */
@@ -50,22 +50,16 @@ export function TasksList({
 				<Segmented
 					size="page"
 					options={[
-						{ value: "items", label: t("tasks.title") },
-						{ value: "goals", label: t("tasks.goals") },
+						{ value: "items", label: t("tasks.tabItems") },
+						{ value: "watch", label: t("tasks.tabWatches") },
 					]}
-					value={scheduled ? "goals" : "items"}
-					onChange={(value) => onChange(value === "goals")}
+					value={scheduled ? "watch" : "items"}
+					onChange={(value) => onChange(value === "watch")}
 					aria-label={t("nav.tasks")}
 				/>
 			}
 		>
-			{scheduled ? (
-				<div className="flex flex-col gap-[var(--spacing-4)]">
-					<WatchesTab />
-				</div>
-			) : (
-				<ItemList selectedItemId={selectedItemId} onOpen={onOpenItem} />
-			)}
+			{scheduled ? <WatchesTab /> : <ItemList selectedItemId={selectedItemId} onOpen={onOpenItem} />}
 		</ListFrame>
 	);
 }

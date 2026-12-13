@@ -28,7 +28,6 @@ export const pagesEn = {
 		bots: "My Bots",
 		running: "In progress",
 		scheduled: "Schedules and goals",
-		watches: "Watching",
 		allTasks: "All tasks",
 	},
 };

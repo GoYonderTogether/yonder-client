@@ -1,6 +1,11 @@
 export const botStatusZhCN = {
 	title: "Bot 状态",
 	activity: "动态",
+	preferences: "设定",
+	behavior: "对话偏好",
+	defaultBehavior: "尚未添加个人设定。你可以告诉我怎么称呼你、希望我怎样回答。",
+	editByChat: "通过对话修改设定",
+	changePreset: "以后请你记住这个偏好：",
 	pending: "待办",
 	reminders: "提醒",
 	reminder: "提醒",

@@ -1,4 +1,4 @@
-import { MessageBubble, MessageRun } from "@yonder/chat-presentation";
+import { MessageRun } from "@yonder/chat-presentation";
 import type { ChannelConversationAction, ExternalChannelConversation } from "@yonder/protocol";
 import {
 	Avatar,
@@ -16,6 +16,7 @@ import { PageFrame, useOptionalSidePanel } from "@yonder/ui-shell";
 import { Ellipsis, Users } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { StaticMessageBubble } from "../../../pages/static-message-bubble.tsx";
 import { ChannelLoadFailure, findBotChannel } from "./channel-directory.tsx";
 
 type Props = {
@@ -223,9 +224,9 @@ function ExternalTranscript({ chat }: { chat: ExternalChannelConversation }) {
 										{date.format(new Date(item.createdAt))}
 									</time>
 								</header>
-								<MessageBubble as="div" self={bot}>
-									<p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{item.text}</p>
-								</MessageBubble>
+								<StaticMessageBubble self={bot}>
+									<p className="message-content whitespace-pre-wrap [overflow-wrap:anywhere]">{item.text}</p>
+								</StaticMessageBubble>
 								{bot && (
 									<span
 										className={cn(

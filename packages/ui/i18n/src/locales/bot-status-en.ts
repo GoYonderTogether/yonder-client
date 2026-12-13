@@ -1,6 +1,11 @@
 export const botStatusEn = {
 	title: "Bot status",
 	activity: "Activity",
+	preferences: "Preferences",
+	behavior: "Conversation preferences",
+	defaultBehavior: "No custom preferences yet. Tell me how to address you or how you like me to respond.",
+	editByChat: "Change preferences in chat",
+	changePreset: "Please remember this preference: ",
 	pending: "To-dos",
 	reminders: "Reminders",
 	reminder: "Reminder",

@@ -95,9 +95,9 @@ for (const width of [1280, 820, 390]) {
 		const plus = header.getByRole("button", { name: "新建", exact: true });
 		await expect(plus).toBeVisible();
 		// Selection is controlled by an asynchronous router transition, not native radio state.
-		await group.getByRole("radio", { name: "关注", exact: true }).click();
+		await group.getByRole("radio", { name: "持续关注", exact: true }).click();
 		await expect(page).toHaveURL(/\/tasks\/scheduled$/);
-		await expect(group.getByRole("radio", { name: "关注", exact: true })).toBeChecked();
+		await expect(group.getByRole("radio", { name: "持续关注", exact: true })).toBeChecked();
 		// The plus is one button that asks the main Bot (2026-11-24), not a menu: where the page has an
 		// AI composer it fills that draft, and where it has none (goals) it opens the AI home for it.
 		await plus.click();
@@ -154,6 +154,7 @@ test.describe("phone header", () => {
 		await close.tap();
 		await expect(sidebar).toHaveCount(0);
 		await conversationHeader.getByRole("button", { name: "菜单", exact: true }).tap();
+		await expect(menuPanel.getByRole("button", { name: /关注/ })).toHaveCount(0);
 		const tasks = await menuPanel.getByRole("button", { name: "全部任务" }).boundingBox();
 		if (!tasks) throw new Error("Expected the task row");
 		const y = tasks.y + tasks.height / 2;
@@ -209,9 +210,9 @@ test.describe("phone header", () => {
 			.filter({ has: page.getByRole("heading", { name: "任务", exact: true }) });
 		await expect(header.getByRole("button", { name: "新建", exact: true })).toBeVisible();
 		await expect(header.getByRole("radiogroup", { name: "任务" })).toBeVisible();
-		await header.getByRole("radio", { name: "关注", exact: true }).click();
+		await header.getByRole("radio", { name: "持续关注", exact: true }).click();
 		await expect(page).toHaveURL(/\/tasks\/scheduled$/);
-		await expect(header.getByRole("radio", { name: "关注", exact: true })).toBeChecked();
+		await expect(header.getByRole("radio", { name: "持续关注", exact: true })).toBeChecked();
 		await header.getByRole("button", { name: "新建", exact: true }).click();
 		await expect(page.getByRole("menu")).toHaveCount(0);
 		// The phone previews the sentence in the main Bot's tall sheet; nothing is sent.

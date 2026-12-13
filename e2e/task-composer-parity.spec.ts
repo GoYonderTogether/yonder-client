@@ -47,12 +47,12 @@ test("mobile task and Messages use the same composer affordance, while task send
 	const textbox = page.getByRole("textbox", { name: /^(?:对 .*说点什么|和 .*说…)$/u });
 	await page.goto("/messages/main");
 	await expect(textbox).toBeVisible();
-	expect(await textbox.getAttribute("placeholder")).toBeNull();
+	await expect(textbox).toHaveAttribute("placeholder", "发消息或按住说话…");
 	await page.screenshot({ path: testInfo.outputPath("01-messages-composer.png"), animations: "disabled" });
 
 	await page.goto(`/tasks/${task.id}`);
 	await expect(textbox).toBeVisible();
-	expect(await textbox.getAttribute("placeholder")).toBeNull();
+	await expect(textbox).toHaveAttribute("placeholder", "发消息或按住说话…");
 	await page.screenshot({ path: testInfo.outputPath("02-task-composer.png"), animations: "disabled" });
 	await textbox.fill("只在这个事项中记录");
 	const submission = page.waitForRequest(
@@ -63,7 +63,7 @@ test("mobile task and Messages use the same composer affordance, while task send
 	expect((await submission).postDataJSON()).toMatchObject({ body: "只在这个事项中记录" });
 });
 
-test("the 320px phone composer keeps dictation without showing an idle hint", async ({ page }, testInfo) => {
+test("the 320px phone composer keeps dictation within the editor", async ({ page }, testInfo) => {
 	await page.setViewportSize({ width: 320, height: 700 });
 	await isolateChat(page, { items: [message("chat-reply-01", "消息示例")] });
 	await page.goto("/messages/main");
@@ -71,8 +71,8 @@ test("the 320px phone composer keeps dictation without showing an idle hint", as
 	await expect(hint).toHaveCount(0);
 	const textbox = page.getByRole("textbox", { name: /^和 界面验收/u });
 	await expect(textbox).toHaveAttribute("data-text-hold", "true");
-	await expect(textbox).toHaveAccessibleDescription("可按住 转文字");
-	expect(await textbox.getAttribute("placeholder")).toBeNull();
+	await expect(textbox).toHaveAccessibleDescription("按住说话，松手发送文字，上移取消");
+	await expect(textbox).toHaveAttribute("placeholder", "发消息或按住说话…");
 	const viewport = await page.evaluate(() => document.documentElement.scrollWidth);
 	expect(viewport).toBe(320);
 	await page.screenshot({ path: testInfo.outputPath("03-mobile-dictation-320.png"), animations: "disabled" });

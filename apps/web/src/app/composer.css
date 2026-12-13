@@ -136,11 +136,9 @@
 	user-select: none;
 	-webkit-touch-callout: none;
 }
-.composer-hold-to-talk[data-held] {
-	background: var(--color-bg-subtle-hover);
-}
-.composer-box:has(.composer-hold-to-talk[data-held]) {
-	opacity: 0.28;
+/* Keep the active touch target and quote geometry while the voice layer owns the surface. */
+body:has(> .composer-recording) [data-composer-mobile] .composer-box {
+	opacity: 0;
 }
 .composer-hold-to-talk:disabled {
 	color: var(--color-text-tertiary);

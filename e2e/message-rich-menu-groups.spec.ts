@@ -141,7 +141,7 @@ test.describe("320px phone", () => {
 		await session.detach();
 		// content, feedback and manage: a Bot's message in the Bot's own chat.
 		await expect(actionGroups(page)).toHaveCount(3);
-		await expect(actionGroups(page)).toHaveText(["复制引用转发多选", "点赞点踩", "删除"]);
+		await expect(actionGroups(page)).toHaveText(["复制引用选取文字转发多选", "点赞点踩", "删除"]);
 		expect(
 			await actionGroups(page)
 				.first()

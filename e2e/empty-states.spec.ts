@@ -170,7 +170,7 @@ for (const layout of ["desktop", "phone"] as const) {
 			await expect(page.locator(`[data-message-id="${source.id}"]`)).toHaveAttribute("data-message-highlighted");
 		});
 
-		test("bot-reminders opens the active schedule", async ({ page }) => {
+		test("bot-reminders opens a one-off reminder", async ({ page }) => {
 			const schedule: Schedule = {
 				id: "walk",
 				conversationId: conversation.id,
@@ -179,8 +179,8 @@ for (const layout of ["desktop", "phone"] as const) {
 				instruction: "散步提醒",
 				action: "reminder",
 				message: "出去走一走吧",
-				kind: "daily",
-				at: "19:00",
+				kind: "once",
+				at: "2030-01-02T11:00:00Z",
 				weekdays: [],
 				timezone: "Asia/Shanghai",
 				status: "active",
@@ -234,7 +234,8 @@ for (const layout of ["desktop", "phone"] as const) {
 					expect(await empty.textContent()).toContain(s.label);
 					if (s.id === "bot-activity") {
 						await expect(status(page).locator("summary")).toHaveCount(0);
-						await expect(status(page).getByRole("radio")).toHaveCount(0);
+						await expect(status(page).getByRole("radio", { name: "动态" })).toBeChecked();
+						await expect(status(page).getByRole("radio", { name: "设定" })).toBeVisible();
 						await expect(status(page).getByRole("button", { name: "Bot 设置" })).toBeVisible();
 					}
 					if (s.id === "memory-timeline" || s.id === "memory-desktop") {

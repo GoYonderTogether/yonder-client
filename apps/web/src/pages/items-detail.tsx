@@ -1,4 +1,4 @@
-import { MessageBubble, MessageRun, SystemNotice } from "@yonder/chat-presentation";
+import { MessageRun, SystemNotice } from "@yonder/chat-presentation";
 import type { ItemDetail } from "@yonder/protocol";
 import { Button, EmptyState, IconButton, Menu, type MenuItem, TaskGlyph } from "@yonder/ui-components";
 import { ApiError, useItem, useItemActions, type useItemSession } from "@yonder/ui-data";
@@ -14,6 +14,7 @@ import { itemActions, itemFailure, itemGroup, itemTimeLabel, itemTrailingKey, lo
 import { MessageContent } from "./message-content.tsx";
 import { ConversationPage } from "./messages-page.tsx";
 import { OutwardRequestCard } from "./outward-request-card.tsx";
+import { StaticMessageBubble } from "./static-message-bubble.tsx";
 import { TaskOutputFiles } from "./task-detail.tsx";
 
 export function ItemDetailPage({
@@ -128,7 +129,9 @@ export function ItemDetailPage({
 						{reason instanceof ApiError ? ` ${t(reason.messageKey)}` : null}
 					</p>
 				) : null}
-				{hasSeed ? <ItemIntroduction item={item} onOpenConversation={onOpenConversation} /> : null}
+				{hasSeed ? (
+					<ItemIntroduction scope={session.data?.conversation.id} item={item} onOpenConversation={onOpenConversation} />
+				) : null}
 				{conversationFailure ? <ItemFailureNotice reason={conversationFailure} /> : null}
 			</>
 		) : null;
@@ -215,9 +218,11 @@ function ItemTiming({
 }
 
 function ItemIntroduction({
+	scope,
 	item,
 	onOpenConversation,
 }: {
+	scope: string | undefined;
 	item: ItemDetail;
 	onOpenConversation: (id: string) => void;
 }) {
@@ -227,11 +232,9 @@ function ItemIntroduction({
 				<ItemMeetingCard id={item.id} title={item.title} />
 			) : item.source !== "conversation" && item.instruction ? (
 				<MessageRun as="div" self>
-					<div className="flex justify-end">
-						<MessageBubble as="div" self>
-							<MessageContent body={item.instruction} />
-						</MessageBubble>
-					</div>
+					<StaticMessageBubble self scope={scope} id={`${item.id}-instruction`}>
+						<MessageContent body={item.instruction} />
+					</StaticMessageBubble>
 				</MessageRun>
 			) : null}
 			{item.outwardRequest ? (
@@ -248,11 +251,9 @@ function ItemIntroduction({
 			{item.source !== "conversation" && item.failureReason ? <ItemFailureNotice reason={item.failureReason} /> : null}
 			{item.source !== "meeting" && item.source !== "conversation" && item.result ? (
 				<MessageRun as="div" self={false}>
-					<div className="flex justify-start">
-						<MessageBubble as="div" self={false}>
-							<MessageContent body={item.result} />
-						</MessageBubble>
-					</div>
+					<StaticMessageBubble self={false} scope={scope} id={`${item.id}-result`}>
+						<MessageContent body={item.result} />
+					</StaticMessageBubble>
 				</MessageRun>
 			) : null}
 			{item.files?.length ? <TaskOutputFiles paths={item.files} /> : null}

@@ -10,6 +10,7 @@ import {
 	MessageSquareQuote,
 	Pause,
 	Square,
+	TextSelect,
 	ThumbsDown,
 	ThumbsUp,
 	Trash2,
@@ -18,6 +19,7 @@ import {
 } from "lucide-react";
 
 const glyphs = {
+	text: TextSelect,
 	copy: Copy,
 	quote: MessageSquareQuote,
 	forward: Forward,

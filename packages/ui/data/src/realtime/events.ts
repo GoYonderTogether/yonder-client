@@ -42,6 +42,7 @@ export function reconcileRealtime(queryClient: QueryClient): void {
 	void queryClient.invalidateQueries({ queryKey: keys.agentCards.all() });
 	void queryClient.invalidateQueries({ queryKey: keys.quota() });
 	void queryClient.invalidateQueries({ queryKey: ["usage"] });
+	void queryClient.invalidateQueries({ queryKey: keys.goals() });
 	void queryClient.invalidateQueries({ queryKey: keys.schedules.all() });
 	void queryClient.invalidateQueries({ queryKey: keys.items.all() });
 	void queryClient.invalidateQueries({ queryKey: keys.memory.all() });
@@ -187,9 +188,6 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 			break;
 		}
 		case "goals.changed":
-			void queryClient.invalidateQueries({ queryKey: keys.goals() });
-			void queryClient.invalidateQueries({ queryKey: keys.schedules.all() });
-			break;
 		case "schedule.changed": {
 			void queryClient.invalidateQueries({ queryKey: keys.goals() });
 			// The plan list carries next times and recent results, so it is refetched rather than patched.

@@ -15,7 +15,7 @@ import { SchedulePanel } from "./schedule-panel.tsx";
 const LIVE = new Set<Goal["state"]>(["active", "paused"]);
 
 /**
- * 「关注」 (tasks-redesign SPEC §3.2): what keeps running in the background — the connectors watching
+ * 「持续关注」 (tasks-redesign SPEC §3.2): what keeps running in the background — the connectors watching
  * a source, the plans on their own schedule, and the goals still being followed. Nothing here raises
  * a red dot; a row says its quiet state in one line and opens in the side panel.
  */

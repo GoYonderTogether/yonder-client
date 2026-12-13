@@ -59,7 +59,8 @@ test("the header's Bot status control opens the Bot's own pane", async ({ page }
 	const pane = page.getByRole("dialog", { name: "Bot 状态", exact: true });
 	await expect(pane.getByRole("button", { name: "Bot 设置", exact: true })).toBeVisible();
 	await expect(pane.getByRole("heading", { name: "近期动态", exact: true })).toBeVisible();
-	await expect(pane.getByRole("radio")).toHaveCount(0);
+	await expect(pane.getByRole("radio", { name: "动态", exact: true })).toBeChecked();
+	await expect(pane.getByRole("radio", { name: "设定", exact: true })).toBeVisible();
 });
 
 test("the message menu is the consolidated copy, quote, forward, select, feedback and delete list", async ({
@@ -177,12 +178,21 @@ test.describe("touch", () => {
 		});
 	});
 
-	test("holding a message bubble opens the same menu before the finger lifts", async ({ page }) => {
+	test("holding a message bubble opens the touch menu before the finger lifts", async ({ page }) => {
 		const { incoming } = await openChat(page);
 		const { session } = await beginTouch(page, incoming.locator(".message-bubble"));
 		const menu = messageMenu(page);
 		try {
-			await expect(menu.getByRole("menuitem")).toHaveText(["复制", "引用", "转发", "多选", "点赞", "点踩", "删除"]);
+			await expect(menu.getByRole("menuitem")).toHaveText([
+				"复制",
+				"引用",
+				"选取文字",
+				"转发",
+				"多选",
+				"点赞",
+				"点踩",
+				"删除",
+			]);
 			await expectInsideViewport(menu, page);
 		} finally {
 			await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
@@ -204,5 +214,65 @@ test.describe("touch", () => {
 		} finally {
 			await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 		}
+	});
+});
+
+test.describe("touch excerpts", () => {
+	const { viewport, userAgent } = devices["iPhone 13"];
+	test.use({ viewport, userAgent, isMobile: true, hasTouch: true });
+	test("double tap, resize, follow up with the selected text and original id", async ({ page }) => {
+		const source = message("quote-source", "下周二再见一次，之后写一份记录。");
+		const api = await isolateChat(page, { items: [source] });
+		await page.goto("/ai");
+		const entry = page.locator("[data-message-id=quote-source] .message-bubble");
+		const composer = page.locator(".composer-text:visible").first();
+		await composer.fill("那天几点？");
+		await entry.tap();
+		await entry.tap();
+		const preview = page.locator("[data-message-quote-draft]");
+		await expect(preview).toContainText(source.body ?? "");
+		await expect(page.locator("[data-excerpt-menu] button")).toHaveText(["复制", "追问"]);
+		const end = page.locator("[data-excerpt-handle=end]");
+		const point = await entry.locator(".message-content").evaluate((el) => {
+			const range = document.createRange();
+			range.setStart(document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode() as Text, 3);
+			range.collapse(true);
+			const r = range.getBoundingClientRect();
+			return { x: r.left, y: r.top + r.height / 2 };
+		});
+		const box = await end.boundingBox();
+		if (!box) throw Error("selection end missing");
+		const session = await page.context().newCDPSession(page);
+		await session.send("Input.dispatchTouchEvent", {
+			type: "touchStart",
+			touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+		});
+		await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [point] });
+		await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+		await session.detach();
+		await expect(preview).toContainText("下周二");
+		await expect(preview).not.toContainText("再见");
+		await page.getByRole("button", { name: "追问", exact: true }).tap();
+		await expect(composer).toBeFocused();
+		await expect(composer).toHaveValue("那天几点？");
+		expect(api.sent).toHaveLength(0);
+		await page.getByRole("button", { name: "发送", exact: true }).tap();
+		await expect.poll(() => api.sent).toHaveLength(1);
+		expect(api.sent[0]).toMatchObject({ replyToId: source.id, body: "> 「下周二」\n\n那天几点？" });
+		await expect(preview).toBeHidden();
+	});
+	test("select text from own message menu without rating controls or losing the draft", async ({ page }) => {
+		const { own } = await openChat(page);
+		const { session } = await beginTouch(page, own.locator(".message-bubble"));
+		const menu = messageMenu(page);
+		await expect(menu).toBeVisible();
+		await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+		await session.detach();
+		await expect(menu.getByRole("menuitem", { name: "点赞" })).toHaveCount(0);
+		await menu.getByRole("menuitem", { name: "选取文字" }).tap();
+		await expect(page.locator("[data-excerpt-menu]")).toBeVisible();
+		await expect(page.locator("[data-message-quote-draft]")).toContainText("这条仍由我发送。");
+		await page.getByRole("button", { name: "取消引用" }).tap();
+		await expect(page.locator("[data-excerpt-menu],[data-message-quote-draft]")).toHaveCount(0);
 	});
 });

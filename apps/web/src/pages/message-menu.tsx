@@ -1,8 +1,10 @@
 import { MENU_ITEM, MENU_SURFACE } from "@yonder/ui-components";
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { haptic } from "../lib/haptics.ts";
 import { MessageActionIcon } from "./message-action-icon.tsx";
+import { MessageExcerpt } from "./message-excerpt.tsx";
 import type { MenuPoint } from "./use-long-press.ts";
 import "./message-menu.css";
 
@@ -14,7 +16,7 @@ import "./message-menu.css";
  */
 const MENU_GROUPS = [
 	{ id: "control", actions: ["stop"] },
-	{ id: "content", actions: ["download", "copy", "quote", "forward", "select", "mention", "profile"] },
+	{ id: "content", actions: ["download", "copy", "quote", "text", "forward", "select", "mention", "profile"] },
 	{ id: "feedback", actions: ["like", "dislike"] },
 	{ id: "manage", actions: ["recall", "delete"] },
 ] as const;
@@ -31,6 +33,7 @@ export interface MessageMenuItem {
 
 export interface MessageMenuTarget extends MenuPoint {
 	items: readonly MessageMenuItem[];
+	onQuote?: ((selection?: string) => void) | undefined;
 }
 
 export function mentionMenuItem(label: string, run: () => void): MessageMenuItem {
@@ -57,17 +60,43 @@ const TOUCH_LIFT = 56;
 export function MessageMenu({ target, onClose }: { target: MessageMenuTarget; onClose: () => void }) {
 	const { t } = useTranslation();
 	const panel = useRef<HTMLDivElement>(null);
+	const touch = target.pointerType === "touch" || target.pointerType === "pen";
+	const content =
+		touch &&
+		target.items.some((item) => item.id === "copy") &&
+		target.target instanceof Element &&
+		target.target.closest(".message-bubble")?.querySelector<HTMLElement>(".message-content");
+	const self = target.from.dataset.messageSender === "self";
+	const [selecting, setSelecting] = useState(Boolean(target.selectText));
+	const excerpt = selecting && content;
+	const items = [...target.items];
+	if (content)
+		items.push({
+			id: "text",
+			label: t("chat.selectText"),
+			icon: <MessageActionIcon name="text" />,
+			run: () => setSelecting(true),
+		});
+	const quick =
+		self && content ? items.filter(({ id }) => id === "quote" || id === "copy" || id === "forward") : undefined;
+	const buzz = useRef(false);
+
 	const previousFocus = useRef(target.from);
 	const groups = MENU_GROUPS.map(({ id, actions }) => ({
 		id,
-		items: actions.flatMap((action) => target.items.filter((item) => item.id === action)),
+		items: actions.flatMap((action) => items.filter((item) => item.id === action && !quick?.includes(item))),
 	})).filter(({ items }) => items.length);
+	if (quick?.length) groups.unshift({ id: "content", items: quick });
 	const close = (restoreFocus: boolean) => {
 		onClose();
 		if (restoreFocus) previousFocus.current.focus({ preventScroll: true });
 	};
 
 	useLayoutEffect(() => {
+		if (excerpt) {
+			if (target.from === document.activeElement) target.from.blur();
+			return;
+		}
 		const element = panel.current;
 		if (!element) return;
 		const previous = document.activeElement;
@@ -75,12 +104,18 @@ export function MessageMenu({ target, onClose }: { target: MessageMenuTarget; on
 			previousFocus.current = previous instanceof HTMLElement && previous !== document.body ? previous : target.from;
 
 		const viewport = window.visualViewport;
-		const touch = target.pointerType === "touch" || target.pointerType === "pen";
+		if (touch && !buzz.current) {
+			if (target.from === document.activeElement) target.from.blur();
+			buzz.current = true;
+			haptic("medium");
+		}
 		const position = () => {
 			const left = (viewport?.offsetLeft ?? 0) + EDGE_PX;
-			const top = (viewport?.offsetTop ?? 0) + EDGE_PX;
+			const safe = getComputedStyle(document.documentElement);
+			const inset = (side: string) => (touch ? parseFloat(safe.getPropertyValue(`--safe-area-${side}`)) || 0 : 0);
+			const top = (viewport?.offsetTop ?? 0) + EDGE_PX + inset("top");
 			const width = Math.max(0, (viewport?.width ?? window.innerWidth) - 2 * EDGE_PX);
-			const height = (viewport?.height ?? window.innerHeight) - 2 * EDGE_PX;
+			const height = (viewport?.height ?? window.innerHeight) - 2 * EDGE_PX - inset("top") - inset("bottom");
 			const panelWidth = element.offsetWidth;
 			const panelHeight = element.offsetHeight;
 			element.style.setProperty("--message-menu-available-width", `${width}px`);
@@ -91,17 +126,20 @@ export function MessageMenu({ target, onClose }: { target: MessageMenuTarget; on
 				// the finger instead and keep it inside the viewport.
 				const above = target.y - TOUCH_LIFT - panelHeight;
 				const below = target.y + TOUCH_LIFT;
-				const preferred = above >= top ? above : below + panelHeight <= top + height ? below : top;
+				const preferred =
+					above >= top ? above : below + panelHeight <= top + height ? below : target.y - panelHeight / 2;
 				element.style.top = `${Math.max(top, Math.min(preferred, top + height - panelHeight))}px`;
 			} else {
 				element.style.top = `${Math.max(top, Math.min(target.y, top + height - panelHeight))}px`;
 			}
-			element.style.left = `${Math.max(left, Math.min(target.x, left + width - panelWidth))}px`;
+			const x = content ? (self ? target.x - panelWidth * 0.5 : target.from.getBoundingClientRect().left) : target.x;
+			element.style.left = `${Math.max(left, Math.min(x, left + width - panelWidth))}px`;
 		};
 		position();
 		const trigger = target.from.closest("[data-message-quick-actions]") ? target.from : undefined;
 		trigger?.setAttribute("aria-expanded", "true");
-		element.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus({ preventScroll: true });
+		if (touch) element.focus({ preventScroll: true });
+		else element.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus({ preventScroll: true });
 
 		const outside = (event: Event) => {
 			if (event.target instanceof Node && !element.contains(event.target)) onClose();
@@ -119,68 +157,80 @@ export function MessageMenu({ target, onClose }: { target: MessageMenuTarget; on
 			viewport?.removeEventListener("resize", position);
 			viewport?.removeEventListener("scroll", position);
 		};
-	}, [target, onClose]);
+	}, [target, onClose, self, content, excerpt, touch]);
+	if (excerpt) return <MessageExcerpt content={excerpt} onQuote={target.onQuote} onClose={onClose} />;
 
 	return createPortal(
-		<div
-			ref={panel}
-			role="menu"
-			aria-label={t("chat.messageMenu")}
-			className={`message-context-menu fixed z-[var(--z-popover)] w-max overflow-auto ${MENU_SURFACE}`}
-			onContextMenu={(event) => event.preventDefault()}
-			onKeyDown={(event) => {
-				const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-				const active = document.activeElement;
-				const index = active instanceof HTMLButtonElement ? buttons.indexOf(active) : -1;
-				const length = buttons.length;
-				switch (event.key) {
-					case "Escape":
-						event.preventDefault();
-						event.stopPropagation();
-						close(true);
-						break;
-					case "ArrowDown":
-					case "ArrowUp": {
-						event.preventDefault();
-						const step = event.key === "ArrowDown" ? 1 : -1;
-						buttons[(index + step + length) % length]?.focus();
-						break;
+		<>
+			{touch && <div aria-hidden className="message-context-shade" />}
+			<div
+				ref={panel}
+				role="menu"
+				tabIndex={-1}
+				aria-label={t("chat.messageMenu")}
+				data-touch-menu={touch || undefined}
+				className={`message-context-menu fixed z-[var(--z-popover)] w-max overflow-auto ${MENU_SURFACE}`}
+				onContextMenu={(event) => event.preventDefault()}
+				onKeyDown={(event) => {
+					const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+					const active = document.activeElement;
+					const index = active instanceof HTMLButtonElement ? buttons.indexOf(active) : -1;
+					const length = buttons.length;
+					switch (event.key) {
+						case "Escape":
+							event.preventDefault();
+							event.stopPropagation();
+							close(!touch);
+							break;
+						case "ArrowDown":
+						case "ArrowUp": {
+							event.preventDefault();
+							const step = event.key === "ArrowDown" ? 1 : -1;
+							buttons[(index + step + length) % length]?.focus();
+							break;
+						}
+						case "Home":
+						case "End":
+							event.preventDefault();
+							buttons[event.key === "Home" ? 0 : length - 1]?.focus();
+							break;
+						case "Tab":
+							close(false);
+							break;
 					}
-					case "Home":
-					case "End":
-						event.preventDefault();
-						buttons[event.key === "Home" ? 0 : length - 1]?.focus();
-						break;
-					case "Tab":
-						close(false);
-						break;
-				}
-			}}
-		>
-			{groups.map(({ id, items }) => (
-				// biome-ignore lint/a11y/useSemanticElements: WAI-ARIA groups menuitems; this is not a form fieldset.
-				<div key={id} role="group" aria-label={t(`chat.messageMenuGroup.${id}`)} data-message-menu-group={id}>
-					{items.map((item) => (
-						<button
-							key={item.key ?? item.id}
-							type="button"
-							role="menuitem"
-							tabIndex={-1}
-							onClick={() => {
-								close(true);
-								item.run();
-							}}
-							className={`${MENU_ITEM} ${item.id === "delete" || item.id === "recall" ? "text-[var(--color-danger)]" : "text-[var(--color-text-primary)]"}`}
-						>
-							<span aria-hidden className="message-context-icon-slot">
-								{item.icon}
-							</span>
-							<span className="min-w-0 wrap-anywhere">{item.label}</span>
-						</button>
-					))}
-				</div>
-			))}
-		</div>,
+				}}
+			>
+				{groups.map(({ id, items }, index) => (
+					// biome-ignore lint/a11y/useSemanticElements: WAI-ARIA groups menuitems; this is not a form fieldset.
+					<div
+						key={items[0]?.id}
+						data-quick={(quick && index === 0) || undefined}
+						role="group"
+						aria-label={t(`chat.messageMenuGroup.${id}`)}
+						data-message-menu-group={id}
+					>
+						{items.map((item) => (
+							<button
+								key={item.key ?? item.id}
+								type="button"
+								role="menuitem"
+								tabIndex={-1}
+								onClick={() => {
+									if (item.id !== "text") close(!touch);
+									item.run();
+								}}
+								className={`${MENU_ITEM} ${item.id === "delete" || item.id === "recall" ? "text-[var(--color-danger)]" : "text-[var(--color-text-primary)]"}`}
+							>
+								<span aria-hidden className="message-context-icon-slot">
+									{item.icon}
+								</span>
+								<span className="min-w-0 wrap-anywhere">{item.label}</span>
+							</button>
+						))}
+					</div>
+				))}
+			</div>
+		</>,
 		document.body,
 	);
 }

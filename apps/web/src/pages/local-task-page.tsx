@@ -6,6 +6,7 @@ import { ArrowUp, ChevronDown } from "lucide-react";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
+import { ComposerQuoteBar, ComposerQuoteContext, type DraftQuote, quoteInput } from "../app/composer-quote.tsx";
 import { type LocalChatGptChoice, useLocalChatGptChoices } from "../lib/local-chatgpt-choices.ts";
 import type { LocalFilesContext } from "../lib/local-files.ts";
 import { type LocalTask, type LocalTaskHistory, useLocalTaskHistory } from "../lib/local-task-history.ts";
@@ -13,6 +14,7 @@ import { NEW_LOCAL_TASK } from "../lib/local-task-route.ts";
 import { sendLocalTask, stopLocalTask, useLocalTaskActivity } from "../lib/local-task-run.ts";
 import { LocalTaskModel } from "./local-task-model.tsx";
 import { MessageMenu, type MessageMenuTarget, stopReplyMenuItem } from "./message-menu.tsx";
+import { StaticMessageBubble } from "./static-message-bubble.tsx";
 import { type MenuPoint, useLongPress } from "./use-long-press.ts";
 
 export function LocalTaskPage({ id }: { id: string }) {
@@ -76,6 +78,7 @@ function LocalTranscript({
 	const { mode } = useShellChrome();
 	const [modelOpen, setModelOpen] = useState(false);
 	const [draft, setDraft] = useState("");
+	const [quote, setQuote] = useState<DraftQuote>();
 	const [stopMenu, setStopMenu] = useState<(MessageMenuTarget & { requestId: string }) | null>(null);
 	const activity = useLocalTaskActivity(context, task.id);
 	const running = activity?.inProgress ? activity : undefined;
@@ -104,7 +107,10 @@ function LocalTranscript({
 	const send = () => {
 		if (!choice?.usable || !prompt) return;
 		follow.current = true;
-		void sendLocalTask(context, history, task.id, prompt, choice, () => setDraft(""));
+		void sendLocalTask(context, history, task.id, quoteInput(quote, prompt).body, choice, () => {
+			setDraft((current) => (current === draft ? "" : current));
+			setQuote((current) => (current === quote ? undefined : current));
+		});
 	};
 
 	return (
@@ -147,72 +153,77 @@ function LocalTranscript({
 				</Button>
 			}
 		>
-			<div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-				<div
-					ref={messages}
-					className="flex min-h-0 flex-1 flex-col gap-[var(--spacing-4)] overflow-y-auto overscroll-contain"
-					onScroll={(event) => {
-						const view = event.currentTarget;
-						follow.current = view.scrollHeight - view.clientHeight - view.scrollTop < 48;
-					}}
-				>
-					{task.messages.map((message) => (
-						<LocalMessageBubble key={message.id} self={message.role === "user"} text={message.content} />
-					))}
-					{running?.text ? <LocalMessageBubble self={false} text={running.text} /> : null}
-					{running && !running.text ? (
-						<div role="status" aria-label={t("app.loading")}>
-							<Spinner size="sm" />
-						</div>
-					) : null}
-					{activity?.error ? (
-						<SystemNotice as="div" role="alert" tone="action">
-							{t(activity.error)}
-						</SystemNotice>
-					) : null}
+			<ComposerQuoteContext value={{ conversationId: task.id, quote, setQuote }}>
+				<div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+					<div
+						ref={messages}
+						className="flex min-h-0 flex-1 flex-col gap-[var(--spacing-4)] overflow-y-auto overscroll-contain"
+						onScroll={(event) => {
+							const view = event.currentTarget;
+							follow.current = view.scrollHeight - view.clientHeight - view.scrollTop < 48;
+						}}
+					>
+						{task.messages.map((message) => (
+							<StaticMessageBubble key={message.id} scope={task.id} id={message.id} self={message.role === "user"}>
+								<p className="message-content whitespace-pre-wrap">{message.content}</p>
+							</StaticMessageBubble>
+						))}
+						{running?.text ? <LocalMessageBubble self={false} text={running.text} /> : null}
+						{running && !running.text ? (
+							<div role="status" aria-label={t("app.loading")}>
+								<Spinner size="sm" />
+							</div>
+						) : null}
+						{activity?.error ? (
+							<SystemNotice as="div" role="alert" tone="action">
+								{t(activity.error)}
+							</SystemNotice>
+						) : null}
+					</div>
+					<form
+						className="mt-[var(--spacing-4)] shrink-0"
+						onSubmit={(event) => {
+							event.preventDefault();
+							send();
+						}}
+					>
+						<ComposerFrame as="div">
+							<ComposerQuoteBar />
+							<div className="grid grid-cols-[minmax(0,1fr)_var(--control-md)] items-end gap-[var(--spacing-2)]">
+								<textarea
+									rows={2}
+									aria-label={t("tasks.localPrompt")}
+									placeholder={t("tasks.localPrompt")}
+									value={draft}
+									onChange={(event) => setDraft(event.currentTarget.value)}
+									onKeyDown={(event) => {
+										if (
+											event.key !== "Enter" ||
+											event.shiftKey ||
+											event.nativeEvent.isComposing ||
+											event.nativeEvent.keyCode === 229
+										)
+											return;
+										event.preventDefault();
+										if (!event.repeat) send();
+									}}
+									className="composer-text-style min-w-0 resize-none bg-transparent outline-none placeholder:text-[var(--color-text-tertiary)]"
+								/>
+								{prompt && (
+									<IconButton
+										type="submit"
+										variant="primary"
+										aria-label={t("chat.disabledSend")}
+										disabled={!choice?.usable}
+									>
+										<ArrowUp size={ICON_SIZE.md} aria-hidden="true" />
+									</IconButton>
+								)}
+							</div>
+						</ComposerFrame>
+					</form>
 				</div>
-				<form
-					className="mt-[var(--spacing-4)] shrink-0"
-					onSubmit={(event) => {
-						event.preventDefault();
-						send();
-					}}
-				>
-					<ComposerFrame as="div">
-						<div className="grid grid-cols-[minmax(0,1fr)_var(--control-md)] items-end gap-[var(--spacing-2)]">
-							<textarea
-								rows={2}
-								aria-label={t("tasks.localPrompt")}
-								placeholder={t("tasks.localPrompt")}
-								value={draft}
-								onChange={(event) => setDraft(event.currentTarget.value)}
-								onKeyDown={(event) => {
-									if (
-										event.key !== "Enter" ||
-										event.shiftKey ||
-										event.nativeEvent.isComposing ||
-										event.nativeEvent.keyCode === 229
-									)
-										return;
-									event.preventDefault();
-									if (!event.repeat) send();
-								}}
-								className="composer-text-style min-w-0 resize-none bg-transparent outline-none placeholder:text-[var(--color-text-tertiary)]"
-							/>
-							{prompt && (
-								<IconButton
-									type="submit"
-									variant="primary"
-									aria-label={t("chat.disabledSend")}
-									disabled={!choice?.usable}
-								>
-									<ArrowUp size={ICON_SIZE.md} aria-hidden="true" />
-								</IconButton>
-							)}
-						</div>
-					</ComposerFrame>
-				</form>
-			</div>
+			</ComposerQuoteContext>
 			{stopMenuOpen && stopMenu ? <MessageMenu target={stopMenu} onClose={closeStopMenu} /> : null}
 			{modelOpen ? (
 				<Overlay

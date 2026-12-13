@@ -21,7 +21,11 @@ export function useSchedules(enabled = true) {
 export function useScheduleActions() {
 	const api = useApi();
 	const client = useQueryClient();
-	const refresh = () => client.invalidateQueries({ queryKey: keys.schedules.all() });
+	const refresh = () =>
+		Promise.all([
+			client.invalidateQueries({ queryKey: keys.schedules.all() }),
+			client.invalidateQueries({ queryKey: keys.watches() }),
+		]);
 	return {
 		remove: useMutation({ mutationFn: (id: string) => api.deleteSchedule(id), onSuccess: refresh }),
 	};

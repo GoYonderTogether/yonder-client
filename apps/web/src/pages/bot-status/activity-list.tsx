@@ -81,10 +81,7 @@ export function ActivityList({
 	const locale = i18n.language;
 	const running = items.filter((item) => item.state === "running");
 	const name = (id: string) =>
-		primary
-			? (contacts.find((contact) => contact.id === id)?.displayName ??
-				(id === bot.memberId ? bot.displayName : undefined))
-			: undefined;
+		primary && id !== bot.memberId ? contacts.find((contact) => contact.id === id)?.displayName : undefined;
 	const entries: Entry[] = [];
 	for (const item of items) {
 		if (!item.endedAt || item.source === "schedule_run" || item.state === "running") continue;

@@ -13,6 +13,7 @@ export interface MenuPoint {
 	target: EventTarget | null;
 	/** A finger opened this (long press), not a mouse; the menu is lifted off the finger. */
 	pointerType?: "touch" | "pen" | "mouse";
+	selectText?: boolean;
 }
 
 type Press = {
@@ -33,8 +34,10 @@ function clearPress(press: Press | null) {
 export function useLongPress(
 	onOpen: ((point: MenuPoint) => void) | undefined,
 	ignore?: (target: EventTarget) => boolean,
+	doubleTap = false,
 ) {
 	const press = useRef<Press | null>(null);
+	const tap = useRef<{ at: number; x: number; y: number } | null>(null);
 	const clickGuard = useRef<AbortController | null>(null);
 	const touchPointer = useRef(false);
 	const [pressed, setPressed] = useState(false);
@@ -98,7 +101,19 @@ export function useLongPress(
 					if (start?.id === event.pointerId && Math.hypot(event.clientX - start.x, event.clientY - start.y) > MOVE_PX)
 						cancel();
 				},
-				onPointerUp: finish,
+				onPointerUp: (event: PointerEvent<HTMLElement>) => {
+					const wasTap = press.current?.id === event.pointerId;
+					finish(event);
+					if (!doubleTap || !wasTap || !(event.target instanceof Element) || !event.target.closest(".message-bubble"))
+						return;
+					const { clientX: x, clientY: y, timeStamp: at, currentTarget: from, target, pointerType } = event;
+					const last = tap.current;
+					if (last && at - last.at < 330 && Math.hypot(x - last.x, y - last.y) < 28) {
+						tap.current = null;
+						swallowClick();
+						onOpen({ from, target, pointerType, x, y, selectText: true });
+					} else tap.current = { at, x, y };
+				},
 				onPointerCancel: finish,
 				onLostPointerCapture: finish,
 				onPointerLeave: finish,

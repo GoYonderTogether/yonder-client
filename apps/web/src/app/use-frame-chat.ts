@@ -1,5 +1,5 @@
 import { conversationPeer, visitRelayTarget } from "@yonder/chat-model";
-import type { Attachment, Conversation, SendMessageRequest } from "@yonder/protocol";
+import type { Conversation, SendMessageRequest } from "@yonder/protocol";
 import {
 	keys,
 	useCompactConversation,
@@ -10,13 +10,11 @@ import {
 	useSendMessage,
 } from "@yonder/ui-data";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { type ChatVoice, voiceDuration, voiceFiles } from "../lib/chat-voice.ts";
 import { isLocalTaskId } from "../lib/local-task-route.ts";
 import { macNotificationSendCallback } from "../lib/notification-permission.ts";
 import { isDesktopExperience } from "../lib/platform.ts";
 import { conversationTitle } from "../pages/conversation-presentation.tsx";
 import { quoteInput } from "./composer-quote.tsx";
-import { draftFile, outgoingFile } from "./draft-file.ts";
 import { useChatDraft } from "./use-chat-draft.ts";
 import { useDirectAttachmentSend } from "./use-direct-attachment-send.ts";
 
@@ -93,32 +91,17 @@ export function useFrameChat({
 		if (sent && createdId) onCreated(createdId);
 	}
 
-	async function submitVoice(recording: ChatVoice, signal: AbortSignal) {
+	// Dictation is a separate text message. Do not send or clear an existing typed draft or its files.
+	async function submitVoice(text: string, nonce: string) {
 		if (!creating && !target) throw new Error("voice_conversation_missing");
-		const files = voiceFiles(recording, 240_000).map((file, index) => ({
-			...draftFile(file),
-			id: `${recording.nonce}:${index}`,
-		}));
-		const voice: SendMessageRequest = {
-			type: "voice",
-			body: "",
-			clientNonce: recording.nonce,
-			voice: { durationMs: voiceDuration(recording), ...(hasBot ? { transcribe: true } : {}) },
-		};
-		signal.throwIfAborted();
+		const input: SendMessageRequest = { type: "text", body: text, clientNonce: nonce };
 		if (creating) {
-			const attachments: Attachment[] = [];
-			for (const file of files) {
-				signal.throwIfAborted();
-				attachments.push((await draft.uploadDirectFile(file, signal)).attachment);
-			}
-			signal.throwIfAborted();
-			const result = await create.mutateAsync({ ...voice, attachmentIds: attachments.map(({ id }) => id) });
+			const result = await create.mutateAsync(input);
 			onCreated(result.item.id);
 		} else {
-			await send.enqueue({ ...voice, ...quoteInput(draft.quote), files: files.map(outgoingFile) }, onDelivered);
+			await send.enqueue({ ...input, ...quoteInput(draft.quote, text) }, onDelivered);
+			if (draft.quote) draft.setQuote(undefined, draft.quote.replyTo.id);
 		}
-		if (draft.quote) draft.setQuote(undefined, draft.quote.replyTo.id);
 	}
 
 	/** A plain text line into the same conversation, used by the recording panel's phone composer. */

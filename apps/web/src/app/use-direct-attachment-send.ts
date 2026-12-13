@@ -82,10 +82,9 @@ export function useDirectAttachmentSend({
 		try {
 			await send({
 				type: "text",
-				body: "",
+				...quoteInput(upload.quote, ""),
 				clientNonce: upload.nonce,
 				files: upload.files.map(outgoingFile),
-				...quoteInput(upload.quote),
 			});
 			if (visible()) {
 				if (upload.quote) onQuotedSend?.(upload.quote.replyTo.id);

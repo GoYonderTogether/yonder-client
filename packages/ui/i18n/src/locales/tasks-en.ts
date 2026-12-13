@@ -1,7 +1,4 @@
 export const tasksMessagesEn = {
-	title: "Tasks",
-	scheduled: "Watching",
-	goals: "Watching",
 	tabItems: "Tasks",
 	tabWatches: "Watching",
 	watchConnectors: "Connectors",

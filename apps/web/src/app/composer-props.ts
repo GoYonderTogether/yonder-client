@@ -1,6 +1,5 @@
 import type { Endpoints } from "@yonder/api-client";
 import type { ReactNode, RefObject } from "react";
-import type { ChatVoice } from "../lib/chat-voice.ts";
 import type { CompletionBinding, CompletionMarker, TextEditRange } from "./completion/bindings.ts";
 import type { CompletionItem } from "./completion/tokens.ts";
 import type { DraftFile } from "./use-chat-draft.ts";
@@ -18,7 +17,7 @@ export interface ComposerProps {
 	onDraftChange: (value: string, edit?: TextEditRange) => void;
 	onSend: () => void;
 	onEditorTap?: (() => void) | undefined;
-	onSendVoice?: (recording: ChatVoice, signal: AbortSignal) => Promise<unknown>;
+	onSendVoice?: (text: string, nonce: string) => Promise<unknown>;
 	speech?: {
 		transcription?: Pick<Endpoints, "openVoiceSocket"> | undefined;
 		knownNonce?: ((nonce: string) => boolean) | undefined;

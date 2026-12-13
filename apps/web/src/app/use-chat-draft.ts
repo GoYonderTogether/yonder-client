@@ -328,7 +328,7 @@ export function useChatDraft(
 			pending.preparingVoiceKey = undefined;
 			await send({
 				type: "text",
-				body: [draft.text.trim(), ...transcripts].filter(Boolean).join("\n"),
+				...quoteInput(draft.quote, [draft.text.trim(), ...transcripts].filter(Boolean).join("\n")),
 				clientNonce: nonce,
 				attachmentIds: attachments.map((file) => file.id),
 				attachments,
@@ -336,7 +336,6 @@ export function useChatDraft(
 				...(durationMs > 0 && durationMs <= 120_000 && attachments[0]?.kind === "audio"
 					? { voice: { durationMs } }
 					: {}),
-				...quoteInput(draft.quote),
 				...(skillIds?.length ? { skillIds } : {}),
 				...(mentionedMemberIds.length ? { mentionedMemberIds } : {}),
 			});
@@ -351,7 +350,10 @@ export function useChatDraft(
 					void removeChatCache(attachmentCacheKey(owner, attachment.id)).catch(() => {});
 			const clearSent = (value = empty()): Draft => ({
 				text: value.revision === draft.revision ? "" : value.text,
-				quote: value.quote?.replyTo.id === draft.quote?.replyTo.id ? undefined : value.quote,
+				quote:
+					value.quote?.replyTo.id === draft.quote?.replyTo.id && value.quote?.excerpt === draft.quote?.excerpt
+						? undefined
+						: value.quote,
 				files: value.files.filter((file) => !sentIds.has(file.id)),
 				bindings:
 					value.revision === draft.revision

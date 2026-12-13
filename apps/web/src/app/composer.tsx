@@ -24,7 +24,6 @@ import { useComposerVoice } from "./use-composer-voice.ts";
 import { VoiceControl } from "./voice-control.tsx";
 import "./composer.css";
 import "./composer-voice.css";
-import type { ChatVoice } from "../lib/chat-voice.ts";
 import { useFilePicker } from "./composer-file-picker.ts";
 import type { ComposerProps } from "./composer-props.ts";
 import { ComposerQuoteBar } from "./composer-quote.tsx";
@@ -145,13 +144,13 @@ export function Composer({
 		if (files.length) setVoiceScope(null);
 		onFiles?.(files);
 	}
-	async function sendVoice(recording: ChatVoice, signal: AbortSignal) {
+	async function sendVoice(text: string, nonce: string) {
 		setVoiceSendingScope(scope);
 		try {
-			await onSendVoice?.(recording, signal);
+			await onSendVoice?.(text, nonce);
+			setVoiceScope((active) => (active === scope ? null : active));
 		} finally {
 			setVoiceSendingScope((pending) => (pending === scope ? null : pending));
-			if (hasContent) setVoiceScope((active) => (active === scope ? null : active));
 		}
 	}
 	const {
@@ -205,11 +204,6 @@ export function Composer({
 	useEffect(() => {
 		if (visibleError) haptic("error");
 	}, [visibleError]);
-	function fillVoiceDraft(text: string) {
-		setDraft([latestDraft.current, text].filter(Boolean).join("\n"));
-		setVoiceScope(null);
-	}
-
 	const attachmentMenu =
 		!iosAttachments.iphone && menu ? (
 			<ComposerAttachmentMenu
@@ -395,7 +389,7 @@ export function Composer({
 									}
 								}}
 								aria-label={editorLabel}
-								placeholder={placeholder}
+								placeholder={placeholder ?? (mobilePicker && onSendVoice ? t("chat.holdPlaceholder") : undefined)}
 								aria-description={textHoldAvailable ? t("chat.holdToTranscribe") : undefined}
 								rows={1}
 								aria-autocomplete="list"
@@ -448,7 +442,6 @@ export function Composer({
 								disabled={holdDisabled}
 								pendingMicrophonePermission={() => microphonePreparation.current}
 								onSend={sendVoice}
-								onText={fillVoiceDraft}
 								onRestore={() => setVoiceScope(scope)}
 								onError={(message) => setHoldError({ scope, message })}
 								onActivityChange={onVoiceActivityChange}

@@ -7,7 +7,7 @@ import { createI18n } from "@yonder/ui-i18n";
 import type { ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
-import { ComposerQuoteContext } from "../app/composer-quote.tsx";
+import { ComposerQuoteBar, ComposerQuoteContext } from "../app/composer-quote.tsx";
 import { ConversationMessages, isOwnedBotChat, messageMenuRows } from "./conversation-messages.tsx";
 
 const self: ConversationMember = {
@@ -227,14 +227,18 @@ test("recalled lines break sender runs and have no avatar, bubble, text or menu"
 	}
 });
 
-test("reopening a menu rechecks recall expiry and starts a quote with the visible sender", () => {
+test.each([direct, group])("reopening a $kind menu rechecks recall expiry and quotes the correct sender", (chat) => {
 	vi.useFakeTimers({ toFake: ["Date"] });
 	try {
 		vi.setSystemTime(now);
-		const item = message(self, { body: "你".repeat(81), createdAt: new Date(now - 299_999).toISOString() });
+		const item = message(self, {
+			conversationId: chat.id,
+			body: "你".repeat(81),
+			createdAt: new Date(now - 299_999).toISOString(),
+		});
 		const setQuote = vi.fn();
-		const { container } = renderMessages([item], direct, (content) => (
-			<ComposerQuoteContext value={{ conversationId: direct.id, quote: undefined, setQuote }}>
+		const { container } = renderMessages([item], chat, (content) => (
+			<ComposerQuoteContext value={{ conversationId: chat.id, quote: undefined, setQuote }}>
 				{content}
 			</ComposerQuoteContext>
 		));
@@ -245,8 +249,19 @@ test("reopening a menu rechecks recall expiry and starts a quote with the visibl
 		fireEvent.click(screen.getByRole("menuitem", { name: "引用" }));
 		expect(setQuote).toHaveBeenCalledWith({
 			senderName: self.displayName,
+			direct: chat.kind === "direct",
 			replyTo: { id: item.id, senderId: self.memberId, snippet: "你".repeat(80) },
 		});
+		render(
+			<I18nextProvider i18n={i18n}>
+				<ComposerQuoteContext value={{ conversationId: chat.id, quote: setQuote.mock.calls[0]?.[0], setQuote }}>
+					<ComposerQuoteBar />
+				</ComposerQuoteContext>
+			</I18nextProvider>,
+		);
+		const byline = screen.getByText(self.displayName, { selector: "strong" });
+		if (chat.kind === "direct") expect(byline).toHaveClass("sr-only");
+		else expect(byline).not.toHaveClass("sr-only");
 		vi.setSystemTime(now + 1);
 		fireEvent.contextMenu(bubble);
 		expect(screen.queryByRole("menuitem", { name: "撤回" })).toBeNull();

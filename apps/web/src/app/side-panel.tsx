@@ -21,6 +21,7 @@ import { conversationTitle } from "../pages/conversation-presentation.tsx";
 import { MemberCardView } from "../pages/member-card.tsx";
 import { CHAT_BOT_PAGE_TITLE, type ChatBotPage, ChatBotSettings, ChatBotSettingsChild } from "./chat-bot-settings.tsx";
 import { ConversationNotificationSettings } from "./conversation-notification-settings.tsx";
+import { requestPreset } from "./draft-preset.ts";
 import { type DetailTabs, entryKey, type SideEntry } from "./use-detail-tabs.ts";
 
 function memberDetail(
@@ -155,6 +156,19 @@ export function useSideStack({
 							contacts={contacts ?? []}
 							statusText={statusText}
 							onDismiss={closeStatus}
+							onChangePreferences={
+								identity.kind === "bot" &&
+								personId &&
+								currentConversation?.kind === "direct" &&
+								!currentConversation.visit &&
+								!currentConversation.closedReason
+									? () => {
+											closeStatus();
+											requestPreset(personId, currentConversation.id, t("botStatus.changePreset"));
+											requestAnimationFrame(onTellBot);
+										}
+									: undefined
+							}
 							onOpenIdentity={() => {
 								closeStatus();
 								layers.open(identity);

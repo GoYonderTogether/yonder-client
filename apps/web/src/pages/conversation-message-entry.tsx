@@ -106,6 +106,7 @@ export function MessageEntry({
 				}
 			: undefined,
 		isInteractiveMessagePart,
+		Boolean(menuRows?.some((row) => row.id === "copy")),
 	);
 	return (
 		<article
@@ -164,7 +165,7 @@ export function MessageEntry({
 					) : null}
 					{message.body ? (
 						message.questionReply ? (
-							<span className="whitespace-pre-wrap break-words">{message.body}</span>
+							<span className="message-content whitespace-pre-wrap break-words">{message.body}</span>
 						) : (
 							<MessageContent body={message.body} streaming={message.streaming} deviceFiles={deviceFiles} />
 						)

@@ -123,3 +123,45 @@ test("a memory change replaces full-screen Bot status and returns directly to ch
 	await expect(page.getByText(change.title, { exact: true })).toHaveCount(0);
 	await expect(page).toHaveURL(/\/ai$/);
 });
+
+test("Bot preferences load only on demand and return to an unsent draft", async ({ page }) => {
+	const api = await isolateChat(page);
+	let reads = 0;
+	await page.route(`**/v1/bots/${bot.id}/soul`, (route) => {
+		reads++;
+		return route.fulfill({ json: { content: "只考虑直飞航班" } });
+	});
+	const plan = {
+		conversationId: conversation.id,
+		botId: bot.id,
+		status: "active",
+		timezone: "Asia/Shanghai",
+		nextRunAt: new Date(Date.now() + 60_000).toISOString(),
+	};
+	await page.route("**/v1/schedules", (route) =>
+		route.fulfill({
+			json: {
+				items: [
+					{ ...plan, id: "once", kind: "once", title: "值机" },
+					{ ...plan, id: "repeat", kind: "daily", title: "查机票" },
+				],
+			},
+		}),
+	);
+	await page.goto("/ai");
+	await openBotStatus(page);
+	const dialog = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+	await expect(dialog.getByRole("radio", { name: "动态" })).toBeChecked();
+	await dialog.getByText("提醒 · 1", { exact: true }).click();
+	await expect(dialog.getByText("值机", { exact: true })).toBeVisible();
+	await expect(dialog.getByText("查机票", { exact: true })).toHaveCount(0);
+	expect(reads).toBe(0);
+	await dialog.getByRole("radio", { name: "设定" }).click();
+	await expect(dialog.getByText("只考虑直飞航班")).toBeVisible();
+	await dialog.getByRole("button", { name: "通过对话修改设定" }).click();
+	await expect(dialog).toHaveCount(0);
+	const input = page.getByRole("textbox", { name: /和 界面验收/ });
+	await expect(input).toHaveValue("以后请你记住这个偏好：");
+	await expect(input).toBeFocused();
+	expect(api.sent).toEqual([]);
+});

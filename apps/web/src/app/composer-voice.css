@@ -1,121 +1,56 @@
-/* Phone hold-to-talk gestures, live preview and locked recording controls. */
-
+/* Keep the reading area unobstructed during a hold. */
 .composer-text[data-text-hold][data-empty]:not(:focus) {
 	touch-action: none;
 }
 
 .composer-recording {
+	--record-color: var(--color-accent);
+	--record-edge: color-mix(in srgb, var(--color-memory-chat) 50%, var(--color-accent));
 	position: fixed;
-	inset: 0;
+	inset: auto 0 0;
 	z-index: 60;
 	pointer-events: none;
-}
-.composer-recording:not(.composer-recording-locked) {
-	top: auto;
-	display: grid;
-	gap: var(--spacing-6);
-	padding: var(--spacing-16) var(--spacing-4)
-		calc(
-			min(22dvh, var(--spacing-16) * 2 + var(--spacing-6)) +
-			var(--safe-area-bottom, env(safe-area-inset-bottom, 0px))
-		);
-	background: linear-gradient(
-		transparent,
-		color-mix(in srgb, var(--color-mask-solid) 94%, transparent) var(--spacing-16),
-		var(--color-mask-solid)
-	);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: flex-end;
+	height: calc(clamp(13rem, 34dvh, 20rem) + var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)));
+	padding-bottom: calc(var(--spacing-16) + var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)) * 0.4);
+	gap: var(--spacing-8);
+	color: var(--color-on-media);
+	background:
+		radial-gradient(ellipse 89% 71% at 62% 80%, var(--record-color), transparent),
+		linear-gradient(85deg, color-mix(in srgb, var(--record-edge) 80%, var(--color-on-media)), var(--record-color));
+	mask-image: radial-gradient(ellipse 98% 93% at 54% 100%, black 53%, transparent);
+	backdrop-filter: blur(var(--spacing-2));
 }
 
+.composer-recording[data-cancel] {
+	--record-color: var(--color-danger);
+	--record-edge: var(--color-danger);
+}
 .composer-recording-label {
-	width: 100%;
-	color: var(--color-on-media);
-	font-size: var(--text-body);
-	font-weight: var(--font-weight-semibold);
-	line-height: var(--text-body--line-height);
-	text-align: center;
-}
-
-.composer-recording-hint {
-	display: grid;
-	justify-items: center;
-	gap: var(--spacing-3);
-}
-
-.composer-recording-locked .composer-recording-hint {
-	position: absolute;
-	z-index: 1;
-	inset-inline: var(--spacing-4);
-	top: 45%;
-	transform: translateY(-50%);
-}
-
-.composer-recording-gestures {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: clamp(var(--spacing-4), 10vw, var(--spacing-12));
-	color: var(--color-on-media);
 	font-size: var(--text-caption);
+	font-weight: var(--font-weight-medium);
+	opacity: 0.9;
 }
-
-.composer-recording-gestures > span,
-.composer-recording-target-phrase {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	gap: var(--spacing-1);
-}
-
-.composer-recording-transcript,
 .composer-recording-wave {
 	display: flex;
-	align-items: flex-end;
-	width: fit-content;
-	max-width: min(100%, calc(var(--spacing-16) * 6));
-	overflow: hidden;
-	padding: var(--spacing-2) var(--spacing-3);
-	border-radius: var(--radius-card);
-	background: var(--color-bg-surface);
-	color: var(--color-text-primary);
-	font-size: var(--text-body);
-	line-height: var(--text-body--line-height);
-	overflow-wrap: anywhere;
-}
-
-.composer-recording-transcript > span {
-	display: flex;
-	align-items: end;
-	max-height: 3lh;
-	overflow: hidden;
-}
-
-@media (width <= 360px) {
-	.composer-recording-target-phrase > :first-child {
-		display: none;
-	}
-}
-
-.composer-recording-wave {
 	align-items: center;
-	justify-content: center;
-	gap: var(--spacing-1);
-	min-width: calc(var(--spacing-8) * 3);
-	min-height: var(--spacing-12);
-	border-radius: var(--radius-full);
+	justify-content: space-between;
+	width: min(68vw, 18rem);
+	height: var(--spacing-6);
+	mask-image: linear-gradient(to right, transparent, black 10% 90%, transparent);
 }
-
 .composer-recording-wave i {
-	width: var(--spacing-1);
-	height: var(--spacing-1);
+	height: calc(var(--spacing-1) + var(--level, 0) * var(--spacing-6));
+	width: var(--spacing-hair);
 	background: currentColor;
 	border-radius: var(--radius-full);
-	transform: scaleY(calc(1 + var(--level, 0) * 2));
-	transition: transform var(--duration-fast) var(--ease-standard);
+	transition: height var(--duration-fast) linear;
 }
-.composer-recording-wave i:nth-child(even) {
-	transform: scaleY(calc(1 + var(--level, 0) * 4));
-}
-.composer-recording-wave i:nth-child(3) {
-	transform: scaleY(calc(1 + var(--level, 0) * 6));
+.composer-recording:not([data-ready]) .composer-recording-wave {
+	opacity: 0.45;
 }
 
 .composer-layout:has(.composer-voice-actions) {
@@ -124,8 +59,7 @@
 }
 
 .composer-layout:has(.composer-voice-actions)
-	> :is(.composer-mobile-toggle, .composer-add, .composer-send, .composer-editor),
-.composer-hold-to-talk[data-locked] {
+	> :is(.composer-mobile-toggle, .composer-add, .composer-send, .composer-editor) {
 	visibility: hidden;
 	position: absolute;
 }
@@ -169,71 +103,4 @@
 	color: var(--color-text-primary);
 	font-size: var(--text-body);
 	font-variant-numeric: tabular-nums;
-}
-
-.composer-voice-duration[data-live]::before {
-	width: var(--spacing-2);
-	height: var(--spacing-2);
-	border-radius: var(--radius-full);
-	background: var(--color-danger);
-	content: "";
-	animation: composer-voice-dot 1.2s ease-in-out infinite;
-}
-
-@keyframes composer-voice-dot {
-	50% {
-		opacity: 0.25;
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.composer-voice-duration[data-live]::before {
-		animation: none;
-	}
-}
-
-.composer-recording-target {
-	position: relative;
-	isolation: isolate;
-	transition: scale var(--duration-fast) var(--ease-spring);
-	min-height: var(--spacing-12);
-	padding: var(--spacing-2) var(--spacing-3);
-}
-
-.composer-recording-target::before {
-	position: absolute;
-	z-index: -1;
-	inset: 0;
-	border-radius: var(--radius-full);
-	background: color-mix(in srgb, var(--color-on-media) 28%, var(--color-mask-solid));
-	content: "";
-	transition: background-color var(--duration-fast) var(--ease-standard);
-}
-.composer-recording-target-left {
-	transform: rotate(-6deg);
-}
-
-.composer-recording-target-right {
-	transform: rotate(6deg);
-}
-
-.composer-recording-target-phrase > :first-child {
-	transform: translateY(calc(var(--spacing-hair) / -2)) rotate(-2deg);
-}
-
-.composer-recording-target-phrase > :last-child {
-	transform: translateY(calc(var(--spacing-hair) / -2)) rotate(2deg);
-}
-
-.composer-recording[data-to-text] .composer-recording-target-right::before {
-	background: var(--color-accent);
-}
-
-.composer-recording[data-cancel] .composer-recording-target-left::before {
-	background: var(--color-danger);
-}
-
-.composer-recording[data-to-text] .composer-recording-target-right,
-.composer-recording[data-cancel] .composer-recording-target-left {
-	scale: 1.08;
 }

@@ -8,24 +8,23 @@ import {
 	voiceBytes,
 	voiceDuration,
 } from "../lib/chat-voice.ts";
+import { replayVoice } from "../lib/replay-voice.ts";
 import { voiceMicrophone, voiceWorklet } from "../lib/voice-input.ts";
 import { startVoiceTranscript } from "../lib/voice-transcript.ts";
 
-type Phase = "loading" | "idle" | "starting" | "held" | "locked" | "saved" | "sending" | "transcribing";
+type Phase = "loading" | "idle" | "starting" | "held" | "saved" | "transcribing";
 type Capture = {
 	recording: ChatVoice;
 	generation: number;
 	bytes: number;
-	resumed: boolean;
 	pending: ArrayBuffer[];
 	pendingBytes: number;
 	path: string;
 	context?: AudioContext;
 	stream?: MediaStream;
 	node?: AudioWorkletNode;
-	preview?: ReturnType<typeof startVoiceTranscript>;
+	recognition?: ReturnType<typeof startVoiceTranscript>;
 	flush?: () => void;
-	locked: boolean;
 };
 
 function release(capture: Capture) {
@@ -73,7 +72,6 @@ export function useChatVoiceCapture({
 	const key = `chat-voice:${scope}`;
 	const [phase, setPhase] = useState<Phase>("loading");
 	const [duration, setDuration] = useState(0);
-	const [preview, setPreview] = useState("");
 	const current = useRef<Capture | null>(null);
 	const prepared = useRef<ReturnType<typeof prepareAudio> | null>(null);
 	const wave = useRef<HTMLDivElement>(null);
@@ -138,7 +136,7 @@ export function useChatVoiceCapture({
 			if (current.current !== capture) return;
 			current.current = null;
 			capture.flush?.();
-			capture.preview?.stop();
+			capture.recognition?.stop();
 			release(capture);
 			callbacks.current.onActivityChange?.(false);
 			if (keep && capture.bytes >= VOICE_MIN_BYTES) {
@@ -154,7 +152,6 @@ export function useChatVoiceCapture({
 				});
 			}
 			if (mounted.current) {
-				setPreview("");
 				setPhase(restored.current ? "saved" : "idle");
 			}
 		},
@@ -162,8 +159,9 @@ export function useChatVoiceCapture({
 	);
 
 	const interrupt = useCallback(() => {
+		operation.current?.abort();
 		const capture = current.current;
-		if (capture) end(capture, capture.locked);
+		if (capture) end(capture, capture.bytes >= VOICE_CHECKPOINT_BYTES);
 	}, [end]);
 
 	useLayoutEffect(() => {
@@ -188,7 +186,6 @@ export function useChatVoiceCapture({
 			},
 		);
 		return () => {
-			operation.current?.abort();
 			interrupt();
 			active = false;
 			mounted.current = false;
@@ -197,15 +194,8 @@ export function useChatVoiceCapture({
 		};
 	}, [interrupt, key]);
 
-	function lock() {
-		const capture = current.current;
-		if (!capture || capture.locked) return;
-		capture.locked = true;
-		setPhase("locked");
-	}
-
-	async function start(resume = false, preparedContext?: AudioContext) {
-		if (current.current || operation.current || !mounted.current || (restored.current && !resume)) {
+	async function start(preparedContext?: AudioContext) {
+		if (current.current || operation.current || !mounted.current || restored.current) {
 			void preparedContext?.close().catch(() => {});
 			return;
 		}
@@ -214,26 +204,18 @@ export function useChatVoiceCapture({
 			onError("chat.voiceUnsupported");
 			return;
 		}
-		const recording = (resume && restored.current) || { nonce: crypto.randomUUID(), parts: [] };
-		const bytes = voiceBytes(recording);
+		const recording = { nonce: crypto.randomUUID(), parts: [] };
 		const capture: Capture = {
 			recording,
 			generation: chatCacheGeneration(),
-			bytes,
-			resumed: bytes > 0,
+			bytes: 0,
 			pending: [],
 			pendingBytes: 0,
 			path: window.location.pathname,
-			locked: resume,
 		};
-		if (recording.frozen || capture.bytes >= VOICE_MAX_BYTES) {
-			void preparedContext?.close().catch(() => {});
-			return;
-		}
 		current.current = capture;
-		setDuration(voiceDuration(recording));
-		setPreview("");
-		setPhase(resume ? "locked" : "starting");
+		setDuration(0);
+		setPhase("starting");
 		onError("");
 		onActivityChange?.(true);
 		try {
@@ -262,7 +244,7 @@ export function useChatVoiceCapture({
 			capture.node = node;
 			const interrupted = () => {
 				if (current.current !== capture) return;
-				end(capture, capture.locked);
+				end(capture, capture.bytes >= VOICE_CHECKPOINT_BYTES);
 			};
 			stream.getAudioTracks().forEach((track) => {
 				track.onended = interrupted;
@@ -280,14 +262,19 @@ export function useChatVoiceCapture({
 				const frame = data.byteLength > capacity ? data.slice(0, capacity) : data;
 				if (!frame.byteLength) return;
 				// First 20 ms prove that the audio thread is actually delivering PCM.
-				if (!capture.bytes && !capture.locked && !operation.current) setPhase("held");
+				if (!capture.bytes && !operation.current) setPhase("held");
 				if (wave.current) {
 					const samples = new Int16Array(frame);
-					let power = 0;
-					for (const sample of samples) power += sample * sample;
-					wave.current.style.setProperty("--level", String(Math.min(1, Math.sqrt(power / samples.length) / 4000)));
+					const bars = wave.current.children;
+					for (let i = 0; i < bars.length; i++) {
+						const start = Math.floor((i * samples.length) / bars.length);
+						const end = Math.floor(((i + 1) * samples.length) / bars.length);
+						let peak = 0;
+						for (let j = start; j < end; j++) peak = Math.max(peak, Math.abs(samples[j] ?? 0));
+						(bars[i] as HTMLElement).style.setProperty("--level", String(Math.min(1, peak / 7000)));
+					}
 				}
-				capture.preview?.frame(frame);
+				capture.recognition?.frame(frame);
 				capture.bytes += frame.byteLength;
 				capture.pending.push(frame);
 				capture.pendingBytes += frame.byteLength;
@@ -300,14 +287,9 @@ export function useChatVoiceCapture({
 				setDuration(Math.floor(capture.bytes / 32_000) * 1000);
 				if (operation.current) return;
 				if (capture.bytes >= VOICE_MAX_BYTES) end(capture, true);
-				else if (capture.bytes >= 60_000 * 32) lock();
 			};
 			context.createMediaStreamSource(stream).connect(node).connect(context.destination);
-			if (openVoiceSocket) {
-				capture.preview = startVoiceTranscript(openVoiceSocket, (text) => {
-					if (current.current === capture) setPreview(text);
-				});
-			}
+			if (openVoiceSocket) capture.recognition = startVoiceTranscript(openVoiceSocket, () => {});
 		} catch (error) {
 			if (current.current !== capture) return;
 			onError(
@@ -315,7 +297,7 @@ export function useChatVoiceCapture({
 					? "chat.microphoneDenied"
 					: "chat.recordingFailed",
 			);
-			end(capture, resume);
+			end(capture, false);
 		}
 	}
 
@@ -331,23 +313,22 @@ export function useChatVoiceCapture({
 		);
 	}, [acceptedRecording, discard]);
 
-	async function finish(
-		action: (recording: ChatVoice, signal: AbortSignal, liveText?: string) => Promise<unknown>,
-		destination: "send" | "text" = "send",
-	) {
+	async function finish(send: (text: string, nonce: string) => Promise<unknown>) {
 		const capture = current.current;
 		const recording = capture?.recording ?? restored.current;
-		if (!recording || operation.current || (recording.frozen && destination === "text")) return;
-		if (capture && capture.path !== window.location.pathname) {
-			end(capture, capture.locked);
+		if (!recording || operation.current) return;
+		const path = capture?.path ?? window.location.pathname;
+		if (capture && path !== window.location.pathname) {
+			interrupt();
 			return;
 		}
 		const controller = new AbortController();
 		operation.current = controller;
-		setPhase(destination === "text" ? "transcribing" : "sending");
+		onError("");
+		setPhase("transcribing");
 		const generation = capture?.generation ?? chatCacheGeneration();
-		const stopPreview = capture?.preview?.stop;
-		if (stopPreview) controller.signal.addEventListener("abort", stopPreview, { once: true });
+		const stop = capture?.recognition?.stop;
+		if (stop) controller.signal.addEventListener("abort", stop, { once: true });
 		try {
 			let flushed = false;
 			if (capture?.node) {
@@ -367,29 +348,43 @@ export function useChatVoiceCapture({
 				release(capture);
 				callbacks.current.onActivityChange?.(false);
 			}
-			setPreview("");
 			if (voiceBytes(recording) < VOICE_MIN_BYTES) {
 				await discard(recording, generation);
 				return;
 			}
-			// A resumed draft includes PCM from before this socket opened.
-			const final = destination === "text" && flushed && !capture?.resumed ? capture?.preview?.finish() : undefined;
-			if (!final) stopPreview?.();
-			const frozen = destination === "send" ? { ...recording, frozen: true as const } : recording;
-			restored.current = frozen;
-			const saved = await persist(frozen, generation);
-			if (saved?.nonce !== frozen.nonce) throw new Error("voice_draft_changed");
-			const liveText = final ? await final : undefined;
+			restored.current = recording;
+			const final = flushed ? capture?.recognition?.finish() : undefined;
+			if (!final) stop?.();
+			const saved = await persist(recording, generation);
+			if (saved?.nonce !== recording.nonce) throw new Error("voice_draft_changed");
 			controller.signal.throwIfAborted();
-			if (chatCacheGeneration() !== generation) return;
-			await action(frozen, controller.signal, liveText);
-			await discard(frozen, generation);
+			const live = await final;
+			if (!openVoiceSocket) throw new Error("voice_text_unavailable");
+			const text = (
+				recording.text ??
+				live ??
+				(await replayVoice(new Blob(recording.parts), openVoiceSocket, controller.signal))
+			).trim();
+			if (!text) throw new Error("voice_text_empty");
+			// Keep the nonce and final text together through retries. No audio attachment leaves this path.
+			recording.text = text;
+			const ready = await persist(recording, generation);
+			controller.signal.throwIfAborted();
+			if (
+				ready?.nonce !== recording.nonce ||
+				chatCacheGeneration() !== generation ||
+				document.hidden ||
+				path !== window.location.pathname
+			)
+				return;
+			await send(text, recording.nonce);
+			await discard(recording, generation);
 		} catch {
 			if (mounted.current && !controller.signal.aborted)
-				callbacks.current.onError(destination === "text" ? "chat.voiceFailed" : "chat.sendPreserved");
+				callbacks.current.onError(recording.text ? "chat.sendPreserved" : "chat.dictationFailed");
 		} finally {
-			if (stopPreview) controller.signal.removeEventListener("abort", stopPreview);
-			stopPreview?.();
+			if (stop) controller.signal.removeEventListener("abort", stop);
+			stop?.();
 			if (operation.current === controller) operation.current = undefined;
 			if (mounted.current && !current.current) setPhase(restored.current ? "saved" : "idle");
 		}
@@ -399,6 +394,7 @@ export function useChatVoiceCapture({
 		const capture = current.current;
 		if (capture) end(capture, false);
 		else if (restored.current) {
+			callbacks.current.onError("");
 			void discard(restored.current).then(
 				() => {
 					if (mounted.current) setPhase("idle");
@@ -412,14 +408,8 @@ export function useChatVoiceCapture({
 		phase,
 		wave,
 		duration,
-		preview,
 		start,
-		lock,
 		finish,
 		cancel,
-		isLocked: () => current.current?.locked === true,
-		hasAudio: () => (current.current?.bytes ?? 0) >= VOICE_MIN_BYTES,
-		atLimit: duration >= 600_000,
-		sendingRetry: phase === "saved" && restored.current?.frozen === true,
 	};
 }

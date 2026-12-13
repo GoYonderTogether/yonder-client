@@ -17,7 +17,7 @@ import { MAIN_CONVERSATION } from "@yonder/ui-shell";
 import { Fragment, useCallback, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppNotice } from "../app/app-notice.tsx";
-import { ComposerQuoteContext } from "../app/composer-quote.tsx";
+import { ComposerQuoteContext, splitExcerpt } from "../app/composer-quote.tsx";
 import { FeishuAttemptCard } from "../features/me/index.ts";
 import { BotName, systemEventText } from "../features/members/index.ts";
 import { MessageEntry, type MessageEntryProps, RunFailureNotice } from "./conversation-message-entry.tsx";
@@ -237,6 +237,22 @@ export function ConversationMessages({
 				);
 			}
 			const onStop = onStopFor?.(message);
+			const excerpt = message.replyTo && message.body ? splitExcerpt(message.body) : undefined;
+			const visibleMessage = excerpt ? { ...message, body: excerpt.text } : message;
+			const onQuote =
+				draft?.conversationId === conversation.id
+					? (selected?: string) =>
+							draft.setQuote({
+								senderName: senderName(message.senderId),
+								direct: conversation.kind === "direct",
+								replyTo: {
+									id: message.id,
+									senderId: message.senderId,
+									snippet: selected ?? quoteSnippet(visibleMessage),
+								},
+								...(selected ? { excerpt: selected } : {}),
+							})
+					: undefined;
 			const menuContext = {
 				onStop,
 				conversation,
@@ -244,14 +260,7 @@ export function ConversationMessages({
 				ownedBotChat,
 				mention,
 				actions: messageActions,
-				onQuote:
-					draft?.conversationId === conversation.id
-						? () =>
-								draft.setQuote({
-									senderName: senderName(message.senderId),
-									replyTo: { id: message.id, senderId: message.senderId, snippet: quoteSnippet(message) },
-								})
-						: undefined,
+				onQuote: onQuote ? () => onQuote() : undefined,
 				onCopied: (ok: boolean) =>
 					notice({
 						key: "message-menu-copy",
@@ -259,9 +268,9 @@ export function ConversationMessages({
 						tone: ok ? "info" : "error",
 					}),
 			};
-			const replyTo = message.replyTo;
+			const replyTo = message.replyTo && excerpt ? { ...message.replyTo, snippet: excerpt.excerpt } : message.replyTo;
 			const selectable = Boolean(messageActions?.forwardMany && messageCanForward(message));
-			const rows = messageMenuRows(message, t, menuContext);
+			const rows = messageMenuRows(visibleMessage, t, menuContext);
 			if (selectable)
 				rows.push({
 					id: "select",
@@ -272,7 +281,7 @@ export function ConversationMessages({
 			const entry = (
 				<DecoratedMessageEntry
 					key={message.id}
-					message={message}
+					message={visibleMessage}
 					self={self}
 					{...actions}
 					showGroupBotStatus={conversation.kind === "group" && self}
@@ -288,7 +297,7 @@ export function ConversationMessages({
 									const items = target.items.filter(
 										({ id }) => id === "download" || id === "select" || fresh.some((item) => item.id === id),
 									);
-									if (items.length) setMenu({ ...target, items });
+									if (items.length) setMenu({ ...target, items, onQuote });
 								},
 							}
 						: {})}

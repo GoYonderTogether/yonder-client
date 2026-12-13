@@ -1,9 +1,10 @@
-import { MessageBubble, MessageRun } from "@yonder/chat-presentation";
+import { MessageRun } from "@yonder/chat-presentation";
 import type { BrandId } from "@yonder/protocol";
 import { Avatar, BrandIcon } from "@yonder/ui-components";
 import { Overlay, useLayoutMode, useShellChrome } from "@yonder/ui-shell";
 import { type ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { StaticMessageBubble } from "../../static-message-bubble.tsx";
 
 export interface DrawerLine {
 	id: string;
@@ -73,9 +74,11 @@ export function ChatDrawer({
 									</div>
 								}
 							>
-								<MessageBubble as="div" self={self}>
-									<span data-selectable>{line.text}</span>
-								</MessageBubble>
+								<StaticMessageBubble self={self}>
+									<span className="message-content" data-selectable>
+										{line.text}
+									</span>
+								</StaticMessageBubble>
 							</MessageRun>
 						</li>
 					);

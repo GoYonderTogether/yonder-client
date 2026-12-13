@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
-import { devices, expect, type Locator, type Page, type Request, test } from "@playwright/test";
-import type { Attachment, SendMessageRequest } from "@yonder/protocol";
-import { conversation, isolateChat, message, person } from "./chat-fixture.ts";
+import { devices, expect, type Locator, type Page, test } from "@playwright/test";
+import type { Message, SendMessageRequest } from "@yonder/protocol";
+import { conversation, isolateChat, message } from "./chat-fixture.ts";
 import { expectSolidSurface } from "./fixtures/surface.ts";
 
 const { defaultBrowserType: _browser, ...phone } = devices["iPhone 13"];
@@ -19,106 +19,24 @@ test.use({
 });
 
 const words = "请把这一段语音记下来";
-const friend = {
-	...conversation,
-	id: "chat-with-friend",
-	isPrimary: false,
-	pinned: false,
-	members: [
-		{
-			memberId: person.id,
-			kind: "person" as const,
-			handle: person.handle,
-			displayName: person.displayName,
-			avatarUrl: null,
-		},
-		{ memberId: "chat-friend", kind: "person" as const, handle: "friend", displayName: "验收好友", avatarUrl: null },
-	],
-};
 
-async function speechWire(page: Page) {
-	await isolateChat(page, { items: [] });
-	await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items: [conversation, friend] } }));
-	const recognized: Buffer[] = [];
-	const uploaded = new Map<string, { attachment: Attachment; bytes: Buffer }>();
+async function speechWire(page: Page, items: Message[] = []) {
+	await isolateChat(page, { items });
+	const uploaded: string[] = [];
 	const sent: { path: string; body: SendMessageRequest }[] = [];
-	await page.route("**/v1/audio/transcriptions", async (route) => {
-		recognized.push((await wav(route.request())).bytes);
-		await route.fulfill({ json: { text: words } });
-	});
-	await page.route("**/v1/attachments", async (route) => {
-		const { bytes, name } = await wav(route.request());
-		const attachment: Attachment = {
-			id: `voice-${uploaded.size + 1}`,
-			kind: "audio",
-			name,
-			mimeType: "audio/wav",
-			size: bytes.length,
-		};
-		uploaded.set(attachment.id, { attachment, bytes });
-		await route.fulfill({ json: attachment });
-	});
-	await page.route("**/v1/attachments/*/content", async (route) => {
-		const id = new URL(route.request().url()).pathname.split("/").at(-2) ?? "";
-		const file = uploaded.get(id);
-		if (!file) throw new Error(`Missing uploaded audio ${id}`);
-		await route.fulfill({ body: file.bytes, contentType: file.attachment.mimeType });
-	});
-	await page.route("**/v1/conversations/*/messages", async (route) => {
-		const request = route.request();
-		if (request.method() !== "POST") return route.fallback();
+	page.on("request", (request) => {
+		if (request.method() !== "POST") return;
 		const path = new URL(request.url()).pathname;
-		const body = request.postDataJSON() as SendMessageRequest;
-		const items = (body.attachmentIds ?? []).map((id) => {
-			const file = uploaded.get(id);
-			if (!file) throw new Error(`Unknown attachment ${id}`);
-			return file.attachment;
-		});
-		sent.push({ path, body });
-		await route.fulfill({
-			json: {
-				message: {
-					...message(`sent-${sent.length + 10}`, body.body || null, true),
-					conversationId: path.split("/").at(-2),
-					attachments: items,
-					clientNonce: body.clientNonce,
-					voice: body.voice?.transcribe ? { durationMs: body.voice.durationMs, transcription: "pending" } : body.voice,
-				},
-				clientNonce: body.clientNonce,
-			},
-		});
+		if (path === "/v1/attachments" || path === "/v1/audio/transcriptions") uploaded.push(path);
+		if (path.endsWith("/messages")) sent.push({ path, body: request.postDataJSON() });
 	});
-	return { recognized, uploaded, sent };
+	return { sent, uploaded };
 }
 
-async function wav(request: Request) {
-	const body = request.postDataBuffer();
-	const type = request.headers()["content-type"];
-	if (!body || !type) throw new Error("Voice request did not have a multipart body");
-	const form = await new globalThis.Request(request.url(), {
-		method: "POST",
-		headers: { "content-type": type },
-		body: new Uint8Array(body),
-	}).formData();
-	const file = form.get("file");
-	if (!(file instanceof File)) throw new Error("Voice request did not contain a file");
-	const bytes = Buffer.from(await file.arrayBuffer());
-	expect(file.type).toBe("audio/wav");
-	expect(bytes.toString("ascii", 0, 12)).toMatch(/^RIFF.{4}WAVE$/s);
-	expect(bytes.readUInt32LE(4)).toBe(bytes.length - 8);
-	expect(bytes.readUInt16LE(20)).toBe(1);
-	expect(bytes.readUInt16LE(22)).toBe(1);
-	expect(bytes.readUInt32LE(24)).toBe(16_000);
-	expect(bytes.readUInt16LE(34)).toBe(16);
-	expect(bytes.length).toBeGreaterThan(44 + 16_000 * 2 * 0.15);
-	expect(bytes.subarray(44).some((byte) => byte !== 0)).toBe(true);
-	return { bytes, name: file.name };
-}
-
-async function mockVoicePreview(
+async function mockRecognition(
 	page: Page,
 	finalText?: string,
-	replayAfterDisconnect = false,
+	disconnectAttempts = 0,
 	firstFrame?: (pcm: Buffer) => void,
 ) {
 	let pcmBytes = 0;
@@ -136,7 +54,7 @@ async function mockVoicePreview(
 				}
 				const event = JSON.parse(message);
 				if (event.type === "finish" && finalText) {
-					if (replayAfterDisconnect && attempt === 1) {
+					if (attempt <= disconnectAttempts) {
 						socket.close({ code: 1011 });
 						return;
 					}
@@ -161,7 +79,7 @@ async function mockVoicePreview(
 	return () => pcmBytes;
 }
 
-async function pressToTalk(page: Page, button: Locator, hint = "松手发语音") {
+async function pressToTalk(page: Page, button: Locator, hint = "松手发送，上移取消") {
 	await expect(button).toBeEnabled();
 	const box = await button.boundingBox();
 	if (!box) throw new Error("Press-to-talk button is outside the screen");
@@ -203,7 +121,7 @@ test("a slow microphone shows the pressed effect immediately and late capture ca
 	});
 	const wire = await speechWire(page);
 	let firstPcm: Buffer | undefined;
-	const capturedBytes = await mockVoicePreview(page, undefined, false, (frame) => {
+	const capturedBytes = await mockRecognition(page, words, 0, (frame) => {
 		firstPcm = frame;
 	});
 	await page.goto("/messages/main");
@@ -212,9 +130,10 @@ test("a slow microphone shows the pressed effect immediately and late capture ca
 	const overlay = page.locator(".composer-recording");
 	const body = page.locator("body");
 	for (const attempt of ["1", "2"]) {
-		const press = await pressToTalk(page, hold, "正在启动录音…");
+		const press = await pressToTalk(page, hold);
 		await expect(hold).toHaveText("按住说话");
 		await expect(body).toHaveAttribute("data-pending-microphone", attempt);
+		await expect(overlay).not.toHaveAttribute("data-ready", "true");
 		await expect(overlay).toBeVisible();
 		if (attempt === "1") {
 			await page.screenshot({ path: info.outputPath("06-voice-starting.png"), scale: "css" });
@@ -232,165 +151,37 @@ test("a slow microphone shows the pressed effect immediately and late capture ca
 		await expect(body).toHaveAttribute("data-stopped-microphone", attempt);
 	}
 	expect(wire.sent).toEqual([]);
-	expect(wire.uploaded.size).toBe(0);
-	expect(wire.recognized).toEqual([]);
+	expect(wire.uploaded).toHaveLength(0);
 	expect(capturedBytes()).toBe(0);
-	const press = await pressToTalk(page, hold, "正在启动录音…");
+	const press = await pressToTalk(page, hold);
 	await expect(body).toHaveAttribute("data-pending-microphone", "3");
 	await page.evaluate(() => window.dispatchEvent(new Event("test:microphone-ready")));
-	await expect(overlay.locator(".composer-recording-label")).toHaveText("松手发语音");
+	await expect(overlay).toHaveAttribute("data-ready", "true");
 	// Wait for the 150 ms minimum before releasing.
 	await expect.poll(capturedBytes).toBeGreaterThan(16_000 * 2 * 0.15);
 	expect(wire.sent).toEqual([]);
 	await press.release();
 	await expect
 		.poll(() => wire.sent)
-		.toMatchObject([
-			{
-				path: `/v1/conversations/${conversation.id}/messages`,
-				body: { body: "", voice: { durationMs: expect.any(Number), transcribe: true } },
-			},
-		]);
-	await expect(page.getByRole("button", { name: /^播放语音/ })).toBeVisible();
-	expect(firstPcm?.length).toBe(640); // 20 ms at 16 kHz, 16-bit mono.
-	expect(wire.uploaded.get("voice-1")?.bytes.subarray(44, 44 + 640)).toEqual(firstPcm);
+		.toMatchObject([{ path: `/v1/conversations/${conversation.id}/messages`, body: { type: "text", body: words } }]);
+	expect(firstPcm?.length).toBe(640);
+	expect(wire.uploaded).toHaveLength(0);
+	await expect(page.getByRole("button", { name: /^播放语音/ })).toHaveCount(0);
 });
 
-test("recording feedback highlights only the current target and keeps the same dimmed backdrop", async ({
-	page,
-}, info) => {
-	await mockVoicePreview(page);
-	await page.addInitScript(() => {
-		// Capture a browser-generated tone so this visual test does not wait for the host audio device.
-		navigator.mediaDevices.getUserMedia = async () => {
-			const context = new AudioContext();
-			const output = context.createMediaStreamDestination();
-			const tone = context.createOscillator();
-			tone.connect(output);
-			tone.start();
-			const [track] = output.stream.getAudioTracks();
-			if (!track) throw new Error("Synthetic audio track is missing");
-			const stop = track.stop.bind(track);
-			track.stop = () => {
-				stop();
-				tone.stop();
-				void context.close();
-			};
-			await context.resume();
-			return output.stream;
-		};
-	});
-	const history = [
-		"把明天的评审安排整理一下。",
-		"首页、账单页和上线顺序都列好了。",
-		"账单页要等新版截图，放到最后。",
-		"好。首页先确认移动端导航和输入栏，再确认桌面布局。",
-		"数据就用上次准备好的那一份。",
-		"我会把评审清单补到任务里。",
-		"开会时间改到下午三点。",
-	];
-	await isolateChat(page, {
-		items: history.map((body, index) => message(`message-0${index}`, body, index % 2 === 0)),
-	});
-	await page.goto("/messages/main");
-	await page.getByRole("button", { name: "语音输入", exact: true }).tap();
-	const hold = page.getByRole("button", { name: "按住说话", exact: true });
-	const overlay = page.locator(".composer-recording");
-	const label = overlay.locator(".composer-recording-label");
-	await expect(overlay).toHaveCount(0);
-	const recording = await pressToTalk(page, hold);
-	await expect(hold).toHaveText("按住说话");
-	await expect(overlay.locator(".composer-recording-transcript")).toHaveText(words);
-	await expect(overlay.locator(".composer-recording-target-right")).toHaveText("滑到这里 转文字");
-	await expect(page.locator(".composer-box")).toHaveCSS("opacity", "0.28");
-	await expect(label.locator("*")).toHaveCount(0);
-	await expect(overlay).toHaveCSS("position", "fixed");
-	await expect(overlay).toHaveCSS("pointer-events", "none");
-	const viewport = page.viewportSize();
-	if (!viewport) throw new Error("Mobile viewport is missing");
-	const bounds = await overlay.boundingBox();
-	if (!bounds) throw new Error("Recording overlay is missing");
-	expect(bounds.y).toBeGreaterThan(viewport.height * 0.35);
-	expect(bounds.y + bounds.height).toBeCloseTo(viewport.height, 0);
-	const labelBounds = await label.boundingBox();
-	if (!labelBounds) throw new Error("Recording label is missing");
-	expect(labelBounds.y).toBeGreaterThan(viewport.height / 2);
-	const palette = await overlay.evaluate((node) => {
-		const style = getComputedStyle(node);
-		const color = (token: string) => {
-			const probe = document.createElement("span");
-			probe.style.color = style.getPropertyValue(token);
-			return probe.style.color;
-		};
-		for (const layer of ["::before", "::after"]) {
-			if (getComputedStyle(node, layer).content !== "none") throw new Error("Unexpected recording overlay layer");
-		}
-		return { shade: style.backgroundImage, cancel: color("--color-danger"), edit: color("--color-accent") };
-	});
-	await expect(overlay).toHaveCSS("backdrop-filter", "none");
-	expect(palette.shade).toContain("linear-gradient");
-	await expect(label).toHaveCSS("color", "rgb(255, 255, 255)");
-	const leftTarget = overlay.locator(".composer-recording-target-left");
-	const rightTarget = overlay.locator(".composer-recording-target-right");
-	await expect(leftTarget).toHaveCSS("color", "rgb(255, 255, 255)");
-	await expect(rightTarget).toHaveCSS("color", "rgb(255, 255, 255)");
-	const phrase = overlay.locator(".composer-recording-target-phrase > span");
-	const localSlopes = await phrase.evaluateAll((elements) =>
-		elements.map((element) => new DOMMatrix(getComputedStyle(element).transform).b),
-	);
-	expect(localSlopes).toHaveLength(2);
-	expect(localSlopes[0]).toBeLessThan(0);
-	expect(localSlopes[1]).toBeGreaterThan(0);
-	const targetColors = () =>
-		overlay
-			.locator(".composer-recording-target")
-			.evaluateAll((targets) => targets.map((element) => getComputedStyle(element, "::before").backgroundColor));
-	const neutral = await targetColors();
-	expect(neutral).toHaveLength(2);
-	expect(neutral[0]).toBe(neutral[1]);
-	expect(neutral[0]).not.toBe("rgba(0, 0, 0, 0)");
-	await recording.move(0, -18);
-	await expect(label).toHaveText("松手发语音");
-	await recording.move(24, 0);
-	await expect(label).toHaveText("松手发语音");
-	await page.screenshot({ path: info.outputPath("08-voice-live-transcript.png"), scale: "css" });
-	await recording.move(-65, -75);
-	await expect(label).toHaveText("松手取消");
-	await expect(leftTarget).toHaveCSS("color", "rgb(255, 255, 255)");
-	await expect.poll(targetColors).toEqual([palette.cancel, neutral[1]]);
-	await expect(overlay).toHaveCSS("background-image", palette.shade);
-	expect(await label.boundingBox()).toEqual(labelBounds);
-	await page.screenshot({ path: info.outputPath("09-voice-cancel.png"), scale: "css" });
-	await recording.move(-50, -12);
-	await expect(label).toHaveText("松手取消");
-	await recording.move(75, -80);
-	await expect(label).toHaveText("松手编辑");
-	await recording.move(50, -12);
-	await expect(label).toHaveText("松手编辑");
-	await expect(rightTarget).toHaveText("编辑");
-	await expect(rightTarget).toHaveCSS("color", "rgb(255, 255, 255)");
-	await expect.poll(targetColors).toEqual([neutral[0], palette.edit]);
-	await expect(overlay).toHaveCSS("background-image", palette.shade);
-	await page.screenshot({ path: info.outputPath("10-voice-edit.png"), scale: "css" });
-	await recording.move(0, -12);
-	await expect(label).toHaveText("松手发语音");
-	await expect.poll(targetColors).toEqual(neutral);
-	await recording.release("touchCancel");
-	await expect(overlay).toHaveCount(0);
-	await expect(page.locator(".composer-box")).toHaveCSS("opacity", "1");
-});
-
-test("empty mobile composer holds one line; a held recording sends one playable voice message on release", async ({
+test("empty mobile composer holds one line; a held recording sends only final text on release", async ({
 	page,
 }, info) => {
 	const wire = await speechWire(page);
+	const finalText = `${words}，追加尾句。`;
+	const bytes = await mockRecognition(page, finalText);
 	await page.goto("/messages/main");
 	const composer = page.locator(".composer-box");
 	const input = composer.getByRole("textbox");
 	const mic = composer.getByRole("button", { name: "语音输入", exact: true });
 	const send = composer.getByRole("button", { name: "发送", exact: true });
 	await expect(input).toHaveValue("");
-	await expect(input).toHaveJSProperty("placeholder", "");
+	await expect(input).toHaveJSProperty("placeholder", "发消息或按住说话…");
 	await expect(mic).toBeEnabled();
 	await expect(send).toHaveCount(0);
 	await expect(composer.getByRole("button")).toHaveCount(2);
@@ -427,62 +218,35 @@ test("empty mobile composer holds one line; a held recording sends one playable 
 	const recording = await pressToTalk(page, hold);
 	await expect(overlay.locator(".composer-recording-wave")).toBeVisible();
 	await page.screenshot({ path: info.outputPath("07-voice-waveform.png"), scale: "css" });
-	await page.waitForTimeout(2200); // Leave time to observe play, pause and resume in the recorded fixture audio.
-	expect(wire.sent).toHaveLength(1);
-	expect(wire.uploaded.size).toBe(0);
-	expect(wire.recognized).toHaveLength(0);
-	await recording.move(0, -56);
+	await expect.poll(bytes).toBeGreaterThan(8000);
+	await expect(overlay.getByText(words)).toHaveCount(0);
+	await expect(overlay.locator(".composer-recording-wave i")).toHaveCount(55);
+	await expect(overlay.locator("button")).toHaveCount(0);
+	const box = await overlay.boundingBox();
+	expect(box?.y).toBeGreaterThan((page.viewportSize()?.height ?? 664) * 0.5);
+	await recording.move(80, 0);
+	await expect(label).toHaveText("松手发送，上移取消");
+	await recording.move(0, -58);
+	await expect(label).toHaveText("松手取消");
+	await recording.move(0, -46);
 	await expect(label).toHaveText("松手取消");
 	await recording.move(0, -12);
-	await expect(label).toHaveText("松手发语音");
+	await expect(label).toHaveText("松手发送，上移取消");
+	expect(wire.sent).toHaveLength(1);
 	await recording.release();
-	await expect(overlay).toHaveCount(0);
 	await expect
 		.poll(() => wire.sent)
-		.toMatchObject([
-			{ body: { body: text } },
-			{
-				path: `/v1/conversations/${conversation.id}/messages`,
-				body: {
-					type: "voice",
-					body: "",
-					attachmentIds: ["voice-1"],
-					voice: { durationMs: expect.any(Number), transcribe: true },
-				},
-			},
-		]);
-	expect(wire.recognized).toHaveLength(0);
-	const audio = wire.uploaded.get("voice-1");
-	if (!audio) throw new Error("No uploaded audio");
-	const durationMs = wire.sent[1]?.body.voice?.durationMs;
-	expect(durationMs).toBeGreaterThan(150);
-	const voice = page.getByRole("button", { name: /^播放语音/ });
-	await expect(voice).toBeVisible();
-	await expect(voice).toHaveText(`${Math.ceil((durationMs ?? 0) / 1000)}″`);
-	await expect(page.getByRole("button", { name: `打开 ${audio.attachment.name}`, exact: true })).toHaveCount(0);
-	await expect(page.getByRole("log").getByText(words, { exact: true })).toHaveCount(0);
-	await page.screenshot({ path: info.outputPath("mobile-voice-sent.png"), scale: "css" });
-	const pause = page.getByRole("button", { name: /^暂停语音/ });
-	// The sent voice bar is re-rendered once the server confirms the message; on a slow runner the
-	// first tap can land on the copy being replaced. Tap again until playback starts.
-	await expect(async () => {
-		if (await voice.isVisible()) await voice.tap({ timeout: 2_000 });
-		await expect(pause).toHaveAttribute("data-voice-state", "playing", { timeout: 4_000 });
-	}).toPass({ timeout: 20_000 });
-	await pause.tap();
-	await expect(voice).toHaveAttribute("data-voice-state", "paused");
-	await Promise.all([expect(pause).toHaveAttribute("data-voice-state", "playing"), voice.tap()]);
-	await expect(voice).toHaveAttribute("data-voice-state", "idle");
-	await keyboard.tap();
+		.toMatchObject([{ body: { body: text } }, { body: { type: "text", body: finalText } }]);
+	await expect(page.getByRole("log").getByText(finalText, { exact: true })).toBeVisible();
+	expect(wire.uploaded).toHaveLength(0);
+	expect(wire.sent[1]?.body.voice).toBeUndefined();
 	await expect(input).toHaveValue("");
-	await expect(mic).toBeVisible();
-	expect(wire.sent).toHaveLength(2);
+	await page.screenshot({ path: info.outputPath("mobile-voice-sent.png"), scale: "css" });
 });
 
-test("cancelled or departed presses stay local; a held recording sends audio without a transcription request", async ({
-	page,
-}, info) => {
+test("sliding up, cancelling a touch or changing tabs cannot send", async ({ page }) => {
 	const wire = await speechWire(page);
+	await mockRecognition(page, words);
 	await page.goto("/messages/main");
 	const mic = page.getByRole("button", { name: "语音输入", exact: true });
 	const hold = page.getByRole("button", { name: "按住说话", exact: true });
@@ -512,41 +276,20 @@ test("cancelled or departed presses stay local; a held recording sends audio wit
 	await releaseAfterNavigation.release();
 	await expect(overlay).toHaveCount(0);
 	expect(wire.sent).toEqual([]);
-	expect(wire.uploaded.size).toBe(0);
-	expect(wire.recognized).toHaveLength(0);
+	expect(wire.uploaded).toHaveLength(0);
 
 	await page.locator("[data-liquid-lens-bar]").getByRole("button", { name: "AI", exact: true }).tap();
 	await expect(page).toHaveURL(/\/ai$/);
-	// Human-to-human chats retired with the people/social pause (a91a09a5c); the main Bot's chat is the
-	// one that stays, so the held voice goes into it as an audio message with no transcription request.
-	// The composer is still in hold-to-talk mode here; switch back to the editor first.
-	await page.getByRole("button", { name: "文字输入", exact: true }).click();
-	await mic.tap();
-	const sendToFriend = await pressToTalk(page, hold);
-	await page.waitForTimeout(2200);
-	await sendToFriend.release();
-	await expect
-		.poll(() => wire.sent)
-		.toMatchObject([
-			{
-				path: `/v1/conversations/${conversation.id}/messages`,
-				body: { type: "voice", body: "", attachmentIds: ["voice-1"], voice: { durationMs: expect.any(Number) } },
-			},
-		]);
-	expect(wire.uploaded.size).toBe(1);
-	expect(wire.recognized).toHaveLength(0);
-	const voice = page.getByRole("button", { name: /^播放语音/ });
-	await expect(voice).toBeVisible();
-	await page.screenshot({ path: info.outputPath("mobile-friend-voice.png"), scale: "css" });
-	await Promise.all([
-		expect(page.getByRole("button", { name: /^暂停语音/ })).toBeVisible({ timeout: 15_000 }),
-		voice.tap(),
-	]);
+
+	await expect(hold).toBeVisible();
+	const fresh = await pressToTalk(page, hold);
+	await page.waitForTimeout(650);
+	await fresh.release();
+	await expect.poll(() => wire.sent).toMatchObject([{ body: { type: "text", body: words } }]);
+	expect(wire.uploaded).toHaveLength(0);
 });
 
-test("reaching 60 seconds locks one recording, restores it in the same chat, and only sends on tap", async ({
-	page,
-}, info) => {
+test("holding for a minute keeps listening and never auto-sends", async ({ page }) => {
 	await page.addInitScript(() => {
 		const Worklet = AudioWorkletNode;
 		window.AudioWorkletNode = class extends Worklet {
@@ -565,62 +308,97 @@ test("reaching 60 seconds locks one recording, restores it in the same chat, and
 		};
 	});
 	const wire = await speechWire(page);
+	await mockRecognition(page, words);
 	await page.goto("/messages/main");
 	await page.getByRole("button", { name: "语音输入", exact: true }).tap();
 	const hold = page.getByRole("button", { name: "按住说话", exact: true });
 	const press = await pressToTalk(page, hold);
 	await page.evaluate(() => window.dispatchEvent(new Event("test:voice-minute")));
-	const locked = page.getByRole("group", { name: "已锁定录音" });
-	await expect(locked).toBeVisible();
-	await expect(locked.getByText("1:00")).toBeVisible();
+
+	await expect(page.locator(".composer-recording-label")).toHaveText("松手发送，上移取消");
+	expect(wire.sent).toHaveLength(0);
+	await press.move(0, -92);
 	await press.release();
-	await expect(locked).toBeVisible();
+	await expect(page.locator(".composer-recording")).toHaveCount(0);
 	expect(wire.sent).toHaveLength(0);
-	await page.screenshot({ path: info.outputPath("11-voice-locked.png"), scale: "css" });
-	await page.reload();
-	const recovered = page.getByRole("group", { name: "已恢复录音" });
-	await expect(recovered.getByRole("button", { name: "继续录音" })).toBeVisible();
-	await page.screenshot({ path: info.outputPath("12-voice-recovered.png"), scale: "css" });
-	expect(wire.sent).toHaveLength(0);
-	await recovered.getByRole("button", { name: "结束并发送" }).tap();
-	await expect
-		.poll(() => wire.sent)
-		.toMatchObject([{ body: { body: "", voice: { transcribe: true, durationMs: expect.any(Number) } } }]);
-	const duration = wire.sent[0]?.body.voice?.durationMs ?? 0;
-	expect(duration).toBeGreaterThanOrEqual(60_000);
-	const upload = wire.uploaded.values().next().value;
-	expect(Math.ceil((upload?.bytes.readUInt32LE(40) ?? 0) / 32)).toBe(duration);
-	expect(wire.recognized).toHaveLength(0);
-	await expect(page.getByText("正在转成文字…", { exact: true })).toBeVisible();
-	await page.screenshot({ path: info.outputPath("13-voice-transcribing.png"), scale: "css" });
+	expect(wire.uploaded).toHaveLength(0);
 });
 
-test("a right swipe edits the transcript and leaves sending up to the user", async ({ page }, info) => {
+test("reconnecting recognition keeps an existing draft separate", async ({ page }) => {
 	const wire = await speechWire(page);
-	await mockVoicePreview(page, words, true);
+	const bytes = await mockRecognition(page, words, 1);
 	await page.goto("/messages/main");
-	const composer = page.locator(".composer-box");
-	await composer.getByRole("textbox").fill("原有草稿");
-	await composer.getByRole("button", { name: "语音输入", exact: true }).tap();
-	const press = await pressToTalk(page, composer.getByRole("button", { name: "按住说话", exact: true }));
-	await page.waitForTimeout(500);
-	await press.move(75, -80);
-	await expect(page.locator(".composer-recording-label")).toHaveText("松手编辑");
-	await expect(page.locator(".composer-recording-target-right")).toHaveText("编辑");
-	await press.move(0, 0);
-	await expect(page.locator(".composer-recording-label")).toHaveText("松手发语音");
-	await press.move(75, 0);
-	await expect(page.locator(".composer-recording-label")).toHaveText("松手编辑");
-	await page.screenshot({ path: info.outputPath("voice-to-text.png"), scale: "css" });
+	const input = page.locator(".composer-box textarea");
+	await input.fill("原有草稿");
+	await page.getByRole("button", { name: "语音输入", exact: true }).tap();
+	const press = await pressToTalk(page, page.getByRole("button", { name: "按住说话", exact: true }));
+	await expect.poll(bytes).toBeGreaterThan(7500);
 	await press.release();
-	await expect(composer.getByRole("textbox")).toHaveValue(`原有草稿\n${words}`);
-	await page.screenshot({ path: info.outputPath("14-voice-edited-draft.png"), scale: "css" });
-	expect(wire.recognized).toHaveLength(0);
-	expect(wire.uploaded.size).toBe(0);
+	await expect.poll(() => wire.sent, { timeout: 12000 }).toMatchObject([{ body: { type: "text", body: words } }]);
+	await expect(input).toHaveValue("原有草稿");
+	expect(wire.uploaded).toHaveLength(0);
+});
+
+test("recognition without a final sentence never sends a partial or playable audio", async ({ page }) => {
+	const wire = await speechWire(page);
+	const bytes = await mockRecognition(page, "   ");
+	await page.goto("/messages/main");
+	const input = page.locator(".composer-box textarea");
+	const press = await pressToTalk(page, input);
+	await expect.poll(bytes).toBeGreaterThan(7500);
+	await press.release();
+	await expect(page.getByText("未能识别语音，消息未发送。可重试或取消。")).toBeVisible();
+	await expect(page.getByRole("button", { name: "转文字并发送" })).toBeEnabled();
+	await page.getByRole("button", { name: "取消", exact: true }).tap();
+	await expect(page.getByRole("button", { name: "按住说话", exact: true })).toBeEnabled();
+	expect(wire.uploaded).toHaveLength(0);
 	expect(wire.sent).toHaveLength(0);
 });
 
-test("a tap still focuses the empty editor, while a hold dictates without sending", async ({ page }, info) => {
+test("a disconnected recognizer preserves the recording for one explicit retry", async ({ page }) => {
+	const wire = await speechWire(page);
+	const bytes = await mockRecognition(page, words, 2);
+	await page.goto("/ai");
+	const press = await pressToTalk(page, page.locator(".composer-text:visible").first());
+	await expect.poll(bytes).toBeGreaterThan(7500);
+	await press.release();
+	const retry = page.getByRole("button", { name: "转文字并发送" });
+	await expect(retry).toBeEnabled({ timeout: 12000 });
+	expect(wire.sent).toHaveLength(0);
+	await retry.tap();
+	await expect.poll(() => wire.sent, { timeout: 12000 }).toMatchObject([{ body: { type: "text", body: words } }]);
+	await expect(retry).toHaveCount(0);
+	expect(wire.uploaded).toHaveLength(0);
+});
+
+test("a spoken follow-up references the selected message and clears the quote after sending", async ({ page }) => {
+	const source = message("source-01", "下次什么时候再见？");
+	const wire = await speechWire(page, [source]);
+	const bytes = await mockRecognition(page, words);
+	await page.goto("/ai");
+	const entry = page.locator("[data-message-id=source-01] .message-bubble");
+	await expect(entry).toBeVisible();
+	const box = await entry.boundingBox();
+	if (!box) throw new Error("missing source bubble");
+	for (let tap = 0; tap < 2; tap++) await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+	const quote = page.locator("[data-message-quote-draft]");
+	await expect(quote).toContainText(source.body ?? "");
+	await page.getByRole("button", { name: "追问", exact: true }).tap();
+	await page.getByRole("button", { name: "语音输入", exact: true }).tap();
+	const card = page.locator(".composer-box:visible").first();
+	const rect = await card.boundingBox();
+	const press = await pressToTalk(page, page.getByRole("button", { name: "按住说话", exact: true }));
+	await expect(card).toHaveCSS("opacity", "0");
+	expect(await card.boundingBox()).toEqual(rect);
+	await expect.poll(bytes).toBeGreaterThan(7500);
+	await press.release();
+	await expect(card).toHaveCSS("opacity", "1");
+	await expect.poll(() => wire.sent).toMatchObject([{ body: { type: "text", body: words, replyToId: source.id } }]);
+	await expect(quote).toHaveCount(0);
+	expect(wire.uploaded).toHaveLength(0);
+});
+
+test("a tap still focuses the empty editor, while a hold sends only recognized text", async ({ page }, info) => {
 	await page.addInitScript(() => {
 		const microphone = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
 		navigator.mediaDevices.getUserMedia = (options) => {
@@ -630,33 +408,31 @@ test("a tap still focuses the empty editor, while a hold dictates without sendin
 	});
 	const wire = await speechWire(page);
 	const finalText = `${words}，不要遗漏尾句。`;
-	await mockVoicePreview(page, finalText);
+	await mockRecognition(page, finalText);
 	await page.goto("/messages/main");
 	const composer = page.locator(".composer-box");
 	const input = composer.getByRole("textbox");
-	// The idle 「可按住 转文字」 prompt was removed (74c5a0c2f); the textbox still advertises dictation.
 	await expect(composer.getByText(/可按住\s*转文字/)).toHaveCount(0);
-	await expect(input).toHaveAccessibleDescription("可按住 转文字");
+	await expect(input).toHaveAccessibleDescription("按住说话，松手发送文字，上移取消");
 	await input.tap();
 	await expect(input).toBeFocused();
 	await expect(page.locator("body")).not.toHaveAttribute("data-requested-audio");
 	await page.screenshot({ path: info.outputPath("02-text-focus.png"), caret: "initial", scale: "css" });
 	await input.blur();
-	const held = await pressToTalk(page, input, "松手编辑");
+	const held = await pressToTalk(page, input);
 	await page.waitForTimeout(500);
-	await held.move(-65, -45);
+
+	await held.move(-65, -72);
 	await expect(page.locator(".composer-recording-label")).toHaveText("松手取消");
-	await expect(page.locator(".composer-recording-target-right")).toHaveText("编辑");
 	await page.screenshot({ path: info.outputPath("03a-text-cancel.png"), scale: "css" });
 	await held.move(0, 0);
-	await expect(page.locator(".composer-recording-label")).toHaveText("松手编辑");
-	await expect(page.locator(".composer-recording-transcript")).toHaveText(words);
+	await expect(page.locator(".composer-recording-label")).toHaveText("松手发送，上移取消");
+	await expect(page.getByText(words, { exact: true })).toHaveCount(0);
 	await page.screenshot({ path: info.outputPath("03-text-recording.png"), scale: "css" });
 	await held.release();
-	await expect(input).toHaveValue(finalText);
-	await page.screenshot({ path: info.outputPath("04-text-draft.png"), scale: "css" });
-	expect(wire.recognized).toHaveLength(0);
-	expect(wire.sent).toHaveLength(0);
+	await expect.poll(() => wire.sent).toMatchObject([{ body: { type: "text", body: finalText } }]);
+	await expect(input).toHaveValue("");
+	expect(wire.uploaded).toHaveLength(0);
 });
 
 test("the phone draft sits directly on the single composer card and the voice action remains a pill", async ({
@@ -667,12 +443,10 @@ test("the phone draft sits directly on the single composer card and the voice ac
 	const composer = page.locator(".composer-box");
 	const input = composer.getByRole("textbox");
 	const surface = composer.locator(".composer-input-surface");
-	// The idle 「可按住 转文字」 prompt was removed (74c5a0c2f, "Hide the idle dictation prompt"); dictation
-	// now advertises itself on the textbox instead, with data-text-hold and the same accessible description.
 	const hint = composer.getByText(/可按住\s*转文字/);
 	await expect(hint).toHaveCount(0);
 	await expect(input).toHaveAttribute("data-text-hold", "true");
-	await expect(input).toHaveAccessibleDescription("可按住 转文字");
+	await expect(input).toHaveAccessibleDescription("按住说话，松手发送文字，上移取消");
 	// One card: the draft paints nothing of its own, so the text sits inside the box's own radius
 	// instead of in a second, smaller card whose corners cannot match the outer ones.
 	await expect(surface).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");

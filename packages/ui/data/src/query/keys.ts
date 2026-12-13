@@ -6,7 +6,8 @@ export const keys = {
 	me: () => ["me"] as const,
 	notifications: () => ["notifications"] as const,
 	goals: () => ["goals"] as const,
-	watches: () => ["watches"] as const,
+	// Each connector, plan and goal change invalidates the goals prefix.
+	watches: () => ["goals", "watches"] as const,
 	sessions: () => ["sessions"] as const,
 	devices: () => ["devices"] as const,
 	deviceRegistration: (installationId: string) => ["device-registration", installationId] as const,

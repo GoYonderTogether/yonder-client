@@ -194,7 +194,16 @@ test.describe("phone", () => {
 			type: "touchStart",
 			touchPoints: [{ x: box.x + 30, y: box.y + 12 }],
 		});
-		await expect(menu(page).getByRole("menuitem")).toHaveText(["复制", "引用", "转发", "多选", "点赞", "点踩", "删除"]);
+		await expect(menu(page).getByRole("menuitem")).toHaveText([
+			"复制",
+			"引用",
+			"选取文字",
+			"转发",
+			"多选",
+			"点赞",
+			"点踩",
+			"删除",
+		]);
 		await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 		await session.detach();
 		await page.screenshot({ path: info.outputPath("04-phone-menu.png") });

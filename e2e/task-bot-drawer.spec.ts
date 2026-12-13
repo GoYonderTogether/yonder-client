@@ -71,6 +71,13 @@ test.describe("phone", () => {
 		await sheet.getByRole("button", { name: "展开 Willow 对话" }).press("Enter");
 		await expect(page).toHaveURL(/\/ai\/willow-chat$/);
 		await expect(page.getByRole("textbox", { name: /和 Willow/ })).toHaveValue("下一次再讨论");
+		await page.route("**/v1/bots/other/soul", (route) => route.fulfill({ json: { content: "多给实例" } }));
+		await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
+		await page.getByRole("radio", { name: "设定" }).click();
+		await expect(page.getByText("多给实例")).toBeVisible();
+		await page.getByRole("button", { name: "通过对话修改设定" }).click();
+		await expect(page.getByRole("textbox", { name: /和 Willow/ })).toHaveValue("下一次再讨论");
+		await expect(page).toHaveURL(/\/ai\/willow-chat$/);
 		expect(api.sent).toEqual([]);
 	});
 
@@ -166,7 +173,7 @@ test.describe("phone", () => {
 		// Leaving the preview restores the empty draft, so the other segment starts its own sentence.
 		await page.keyboard.press("Escape");
 		await expect(drawer).toHaveCount(0);
-		await page.getByRole("radio", { name: "关注", exact: true }).click();
+		await page.getByRole("radio", { name: "持续关注", exact: true }).click();
 		await expect(page).toHaveURL(/\/tasks\/scheduled$/);
 		await openPreset(page);
 		await expect(drawer.getByRole("textbox", { name: composerName })).toHaveValue(goalPreset);

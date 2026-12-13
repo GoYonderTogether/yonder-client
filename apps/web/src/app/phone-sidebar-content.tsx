@@ -3,7 +3,7 @@ import { Avatar, IconButton, ListGroup, ListRow } from "@yonder/ui-components";
 import { useItems, usePerson, useUnreadItems } from "@yonder/ui-data";
 import { PhoneSidebarFooter } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { CalendarClock, Clock3, ListChecks, LoaderCircle, X } from "lucide-react";
+import { Clock3, ListChecks, LoaderCircle, X } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { BotSwitchLabel } from "../features/members/bots/bot-name.tsx";
@@ -15,7 +15,7 @@ const IN_PROGRESS_LIMIT = 5;
 
 /**
  * What the phone's left sidebar holds (12 第三节): the owner's own Bots and incoming visits, the work
- * in progress, the way into the full task list and the watch tab, and the account at the foot.
+ * in progress, the way into all tasks, and the account at the foot.
  * Tasks have no tab on a phone, so this is the only way in.
  */
 export function PhoneSidebarContent({
@@ -115,12 +115,6 @@ export function PhoneSidebarContent({
 					</ListGroup>
 				) : null}
 				<ListGroup appearance="plain">
-					<ListRow
-						leading={<CalendarClock size={ICON_SIZE.md} aria-hidden="true" />}
-						title={t("sidebar.watches")}
-						chevron
-						onClick={() => open("/tasks/scheduled")}
-					/>
 					<ListRow
 						leading={<ListChecks size={ICON_SIZE.md} aria-hidden="true" />}
 						title={t("sidebar.allTasks")}

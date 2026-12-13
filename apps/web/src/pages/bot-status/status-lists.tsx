@@ -1,12 +1,6 @@
 import type { BotStatusEntry, ItemSummary, Schedule } from "@yonder/protocol";
 import { ListGroup, ListRow } from "@yonder/ui-components";
-import { useScheduleActions } from "@yonder/ui-data";
-import { ConfirmDialog } from "@yonder/ui-shell";
-import { ICON_SIZE } from "@yonder/ui-tokens";
-import { Pencil, Trash2 } from "lucide-react";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useAskMainBot } from "../../app/ask-main-bot.tsx";
 import { itemFailure, localDay } from "../items-format.ts";
 import { formatInstant } from "../schedule-format.ts";
 
@@ -58,15 +52,18 @@ export function Reminders({
 	openSchedule: (id: string, title: string) => void;
 }) {
 	const { t, i18n } = useTranslation();
-	const actions = useScheduleActions();
-	const ask = useAskMainBot();
-	const [deleting, setDeleting] = useState<Schedule>();
+	// Recurring plans live in Tasks. The watch list excludes one-off reminders.
 	const today = new Date();
 	const tomorrow = new Date(today);
 	tomorrow.setDate(today.getDate() + 1);
 	const groups = ["today", "tomorrow", "later", "paused"] as const;
 	const listed = plans
-		.filter((plan) => !plan.archived && (plan.status === "paused" || (plan.status === "active" && plan.nextRunAt)))
+		.filter(
+			(plan) =>
+				plan.kind === "once" &&
+				!plan.archived &&
+				(plan.status === "paused" || (plan.status === "active" && plan.nextRunAt)),
+		)
 		.sort((left, right) => (left.nextRunAt ?? "").localeCompare(right.nextRunAt ?? ""));
 	const group = (plan: Schedule) => {
 		if (plan.status === "paused") return "paused";
@@ -102,43 +99,11 @@ export function Reminders({
 								}
 								trailing={t(plan.action === "reminder" ? "botStatus.reminder" : "nav.tasks")}
 								onClick={() => openSchedule(plan.id, plan.title)}
-								actions={[
-									{
-										label: t("app.edit"),
-										icon: <Pencil size={ICON_SIZE.sm} />,
-										onSelect: () => ask(t("tasks.presetScheduleEdit", { title: plan.title })),
-									},
-									{
-										label: t("tasks.delete"),
-										icon: <Trash2 size={ICON_SIZE.sm} />,
-										tone: "danger",
-										onSelect: () => setDeleting(plan),
-									},
-								]}
 							/>
 						))}
 					</ListGroup>
 				) : null;
 			})}
-			{actions.remove.isError ? (
-				<p role="alert" className="text-caption text-[var(--color-danger)]">
-					{t("tasks.actionFailed")}
-				</p>
-			) : null}
-			<ConfirmDialog
-				open={Boolean(deleting)}
-				title={t("tasks.delete")}
-				body={deleting?.title ?? ""}
-				confirmLabel={t("tasks.delete")}
-				cancelLabel={t("app.cancel")}
-				closeLabel={t("app.close")}
-				backLabel={t("app.back")}
-				busy={actions.remove.isPending}
-				onCancel={() => setDeleting(undefined)}
-				onConfirm={() => {
-					if (deleting) actions.remove.mutate(deleting.id, { onSuccess: () => setDeleting(undefined) });
-				}}
-			/>
 		</details>
 	);
 }

@@ -163,10 +163,19 @@ describe("applyServerEvent", () => {
 		for (const key of [keys.devices(), keys.sessions()])
 			expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
 	});
-	test("opening the realtime connection marks profile, conversation, message and quota caches for reconciliation", () => {
+	test("changes to connected sources and goals refresh ongoing watches", () => {
+		const client = new QueryClient();
+		for (const type of ["goals.changed", "connectors.changed"] as const) {
+			client.setQueryData(keys.watches(), {});
+			applyServerEvent(client, { type, eventId: type, at: "2026-12-12T00:00:00Z" });
+			expect(client.getQueryState(keys.watches())?.isInvalidated).toBe(true);
+		}
+	});
+	test("opening the realtime connection marks active caches for reconciliation", () => {
 		const queryClient = new QueryClient();
 		const refreshed = [
 			keys.me(),
+			keys.watches(),
 			keys.conversations.list(),
 			keys.messages.latest("c"),
 			keys.quota(),
