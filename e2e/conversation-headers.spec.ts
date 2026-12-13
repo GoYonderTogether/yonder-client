@@ -523,6 +523,10 @@ test("a long live step never moves or reloads a custom avatar on a small screen"
 	await expect.poll(api.connected).toBe(true);
 	await expect(image).toBeVisible();
 	await expect(image).toHaveCSS("opacity", "1");
+	const photo = heading.locator("[data-chat-agent-avatar] > span").first();
+	const motion = heading.locator("[data-bot-action]");
+	await expect(photo).toHaveCSS("opacity", "1");
+	await expect(motion).toHaveAttribute("data-bot-action", "idle");
 	const initial = await image.elementHandle();
 	const box = await image.boundingBox();
 	const label = "Reading the notes left after last week’s meetings ".repeat(6).trim();
@@ -538,4 +542,11 @@ test("a long live step never moves or reloads a custom avatar on a small screen"
 	expect(await image.evaluate((node, prior) => node === prior, initial)).toBe(true);
 	expect(await image.boundingBox()).toEqual(box);
 	await expect(heading.locator("[data-chat-agent-avatar] > span + span")).toHaveCSS("animation-name", "none");
+	await expect(photo).toHaveCSS("opacity", "0");
+	await expect(motion).toHaveAttribute("data-bot-action", "working");
+	api.updateRun({ ...run, conversationId: conversation.id, status: "cancelled" });
+	await expect(photo).toHaveCSS("opacity", "1");
+	await expect(motion).toHaveAttribute("data-bot-action", "idle");
+	expect(await image.evaluate((node, prior) => node === prior, initial)).toBe(true);
+	expect(await image.boundingBox()).toEqual(box);
 });

@@ -225,13 +225,23 @@ test.describe("touch excerpts", () => {
 		const api = await isolateChat(page, { items: [source] });
 		await page.goto("/ai");
 		const entry = page.locator("[data-message-id=quote-source] .message-bubble");
-		const composer = page.locator(".composer-text:visible").first();
+		const composer = page.locator(".composer-text:visible");
+		// The selection handles use viewport coordinates. Finish the route slide before the gesture.
+		await expect
+			.poll(() =>
+				page
+					.locator('[data-page-layer="detail"]')
+					.evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).m41),
+			)
+			.toBeCloseTo(0, 2);
 		await composer.fill("那天几点？");
+		await expect(composer).toBeFocused();
 		await entry.tap();
 		await entry.tap();
 		const preview = page.locator("[data-message-quote-draft]");
 		await expect(preview).toContainText(source.body ?? "");
-		await expect(page.locator("[data-excerpt-menu] button")).toHaveText(["复制", "追问"]);
+		const menu = page.locator("[data-excerpt-menu]");
+		await expect(menu.locator("button")).toHaveText(["复制", "追问"]);
 		const end = page.locator("[data-excerpt-handle=end]");
 		const point = await entry.locator(".message-content").evaluate((el) => {
 			const range = document.createRange();
@@ -252,7 +262,9 @@ test.describe("touch excerpts", () => {
 		await session.detach();
 		await expect(preview).toContainText("下周二");
 		await expect(preview).not.toContainText("再见");
-		await page.getByRole("button", { name: "追问", exact: true }).tap();
+		await expect(menu).toBeVisible();
+		await menu.getByRole("button", { name: "追问", exact: true }).tap();
+		await expect(menu).toBeHidden();
 		await expect(composer).toBeFocused();
 		await expect(composer).toHaveValue("那天几点？");
 		expect(api.sent).toHaveLength(0);

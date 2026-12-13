@@ -95,6 +95,8 @@ export interface RecordingSurface {
 	/** The host places the confirmation above the current recording. */
 	endConfirm: ReactNode;
 	recordingPresent: boolean;
+	/** The capsule follows the user across tabs. The listening pose belongs only to its source chat. */
+	listeningConversationId: string | undefined;
 	/** Below 960 the panel covers the chat as another side page does; at ≥960 it shares the window. */
 	cover: boolean;
 	/** The key the panel is open under — the recording scope, or the join scope. */
@@ -376,6 +378,13 @@ export function useMeetingRecordingSurface(
 			panel: joinPanel,
 			endConfirm: joinable && joinForeground ? joinEndConfirm(joinable) : null,
 			recordingPresent: Boolean(joinable && !recovery),
+			listeningConversationId:
+				!recovery &&
+				!networkOffline &&
+				joinable?.captureState === "recording" &&
+				joinable.sources.some((source) => source.role === "primary_audio" && source.leftAt === null)
+					? joinable.conversationId
+					: undefined,
 			cover: fullScreen,
 			openKey: joinPanel ? joinScope : undefined,
 			collapse,
@@ -465,6 +474,7 @@ export function useMeetingRecordingSurface(
 		panel,
 		endConfirm: recorderEndConfirm(),
 		recordingPresent: true,
+		listeningConversationId: active.state === "recording" && !paused && !offline ? (source ?? undefined) : undefined,
 		cover: fullScreen,
 		openKey: foreground && expanded === scope ? scope : undefined,
 		collapse,

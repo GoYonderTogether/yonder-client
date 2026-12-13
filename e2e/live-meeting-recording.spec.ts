@@ -231,6 +231,7 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 	await recordingPage.getByRole("button", { name: "返回", exact: true }).click();
 	const compact = page.locator(".meeting-capsule");
 	await expect(compact.getByText(caption)).toHaveCount(0);
+	await expect(compact.getByText("正在听", { exact: true })).toBeVisible();
 	await expect(compact.getByRole("status", { name: "录制时长" })).toHaveCSS("white-space", "nowrap");
 	await expect
 		.poll(async () => {
@@ -238,7 +239,12 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 				compact.boundingBox(),
 				page.locator("[data-chat-agent-avatar]").boundingBox(),
 			]);
-			return Boolean(box && avatar && box.x >= avatar.x + avatar.width && box.y < avatar.y + avatar.height);
+			return Boolean(
+				box &&
+					avatar &&
+					Math.abs(box.x + box.width / 2 - avatar.x - avatar.width / 2) < 1 &&
+					box.y >= avatar.y + avatar.height,
+			);
 		})
 		.toBe(true);
 	await page.screenshot({ path: info.outputPath("05-collapsed.png"), animations: "disabled", scale: "css" });

@@ -1,5 +1,5 @@
 import { type ContextType, createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useRef } from "react";
-import { PendingRecordingsContext } from "../../app/pending-recordings.ts";
+import { ListeningConversationContext, PendingRecordingsContext } from "../../app/pending-recordings.ts";
 import type { DetailTabs } from "../../app/use-detail-tabs.ts";
 import { useMediaQuery } from "../../app/use-media-query.ts";
 import { isDesktopShell } from "../../lib/platform.ts";
@@ -13,15 +13,19 @@ const MeetingPanelContext = createContext<ReactNode>(null);
 export function MeetingPanelProvider({
 	value,
 	pending,
+	listeningConversationId,
 	children,
 }: {
 	value: ReactNode;
 	pending?: ContextType<typeof PendingRecordingsContext> | undefined;
+	listeningConversationId: string | undefined;
 	children: ReactNode;
 }) {
 	return (
 		<MeetingPanelContext value={value}>
-			{pending ? <PendingRecordingsContext value={pending}>{children}</PendingRecordingsContext> : children}
+			<ListeningConversationContext value={listeningConversationId}>
+				{pending ? <PendingRecordingsContext value={pending}>{children}</PendingRecordingsContext> : children}
+			</ListeningConversationContext>
 		</MeetingPanelContext>
 	);
 }

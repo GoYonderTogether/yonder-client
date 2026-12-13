@@ -396,7 +396,9 @@ test("Bot header names its active child tasks and shows typing only for a real r
 	const header = page.locator("[data-chat-agent-title]");
 	const name = header.getByText(bot.displayName, { exact: true });
 	const status = header.getByRole("status");
-	await expect(name).toHaveCount(0);
+	const face = header.locator("[data-bot-action]");
+	await expect(name).toBeVisible();
+	await expect(face).toHaveAttribute("data-bot-action", "idle");
 	await expect(header.locator("[data-chat-agent-avatar]")).toHaveAttribute("title", bot.displayName);
 	await expect(status).toHaveCount(0);
 
@@ -431,12 +433,14 @@ test("Bot header names its active child tasks and shows typing only for a real r
 	// The single name line is the live step while the Bot works; the name itself is its tooltip.
 	await expect(status).toHaveAccessibleName("正在处理：整理会议记录、核对待办");
 	await expect(status).toHaveText("整理会议记录+1");
+	await expect(face).toHaveAttribute("data-bot-action", "working");
 	await expect(name).toHaveCount(0);
 	await expect(header.locator('[aria-hidden="true"].rounded-full')).toHaveCount(0);
 	await capture(page, testInfo, "bot-processing");
 
 	api.update({ ...reply, body: "整理结果已经准备好了。", version: 2 });
 	await expect(status).toHaveText("正在输入");
+	await expect(face).toHaveAttribute("data-bot-action", "typing");
 	await expect(name).toHaveCount(0);
 	await capture(page, testInfo, "bot-typing");
 	api.update({ ...reply, body: "整理结果已经准备好了。", version: 3, streaming: false });
@@ -462,6 +466,8 @@ test("Bot header names its active child tasks and shows typing only for a real r
 	tasks = [];
 	api.updateSubtask({ ...subtask, status: "completed" });
 	await expect(status).toHaveCount(0);
+	await expect(name).toBeVisible();
+	await expect(face).toHaveAttribute("data-bot-action", "idle");
 });
 
 test("desktop blocks the IME Enter and sends the committed message on the next Enter", async ({ page }) => {

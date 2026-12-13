@@ -96,6 +96,7 @@ function Harness({
 	);
 	return (
 		<>
+			<span data-testid="listening-chat">{surface.listeningConversationId}</span>
 			{surface.status}
 			{surface.panel ? (
 				<button type="button" onClick={() => void surface.collapse()}>
@@ -110,6 +111,29 @@ function Harness({
 
 const i18n = createI18n("en");
 const showSource = vi.fn();
+
+test("the listening pose stays with its source chat and stops during pause or a live outage", () => {
+	const recorder = controller(active);
+	const view = (offline = false) => (
+		<I18nextProvider i18n={i18n}>
+			<Harness source="another-bot" recorder={recorder} offline={offline} />
+		</I18nextProvider>
+	);
+	const { rerender } = render(view());
+	const source = screen.getByTestId("listening-chat");
+	expect(source).toHaveTextContent("source");
+	recorder.state.paused = true;
+	rerender(view());
+	expect(source).toBeEmptyDOMElement();
+	recorder.state.paused = false;
+	rerender(view(true));
+	expect(source).toBeEmptyDOMElement();
+	rerender(view());
+	expect(source).toHaveTextContent("source");
+	recorder.state.activeId = null;
+	rerender(view());
+	expect(source).toBeEmptyDOMElement();
+});
 
 test("transcript reads in its source; elsewhere the capsule returns there to open it", async () => {
 	const recorder = controller(active);
@@ -252,6 +276,7 @@ test("a locally stopped recording cannot reappear as a live scene while its last
 			</I18nextProvider>,
 		);
 		expect(screen.queryByRole("button", { name: "Expand recording" })).not.toBeInTheDocument();
+		expect(screen.getByTestId("listening-chat")).toBeEmptyDOMElement();
 		expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 	} finally {
 		liveScene.value = null;

@@ -49,7 +49,7 @@ for (const mobile of [false, true])
 			await expect(dialog.getByRole("button", { name: "收起录音", exact: true })).toHaveCount(0);
 			await page.getByRole("button", { name: mobile ? "返回" : "收起详情", exact: true }).click();
 			const capsule = page.getByRole("region", { name: "正在录音", exact: true });
-			await expect(capsule).toBeVisible();
+			await expect(capsule.getByText("正在听", { exact: true })).toBeVisible();
 			await expect(meter).toHaveCount(0);
 			await expect
 				.poll(async () => {
@@ -59,8 +59,8 @@ for (const mobile of [false, true])
 					const avatar = await page.locator("[data-chat-agent-avatar]").boundingBox();
 					return Boolean(
 						avatar &&
-							box.x >= avatar.x + avatar.width &&
-							box.y < avatar.y + avatar.height &&
+							Math.abs(box.x + box.width / 2 - avatar.x - avatar.width / 2) < 1 &&
+							box.y >= avatar.y + avatar.height &&
 							box.y + box.height < composer.y,
 					);
 				})

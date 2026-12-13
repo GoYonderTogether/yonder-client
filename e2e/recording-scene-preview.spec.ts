@@ -412,6 +412,7 @@ test("live timer replaces the Bot caption without moving the avatar across deskt
 		await page.setViewportSize({ width, height: 820 });
 		await expect.poll(inHeader).toBe(true);
 		await expect(capsule.getByText("正在听", { exact: true })).toBeVisible();
+		await expect(avatar.locator("[data-bot-action]")).toHaveAttribute("data-bot-action", "listening");
 		await expect(page.locator("[data-chat-agent-name], [data-chat-agent-task]")).toBeHidden();
 		await expect(capsule.getByRole("status", { name: "录制时长" })).toHaveText("00:12");
 		await expect(capsule.getByRole("button", { name: "结束录音" })).toHaveCount(0);

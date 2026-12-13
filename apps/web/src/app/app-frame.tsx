@@ -379,7 +379,11 @@ function Frame() {
 	return (
 		<ComposerQuoteContext value={chat.quote}>
 			<AskMainBotProvider value={preset.ask}>
-				<MeetingPanelProvider value={recordingSurface.panel} pending={meeting.live.pendingRecordings}>
+				<MeetingPanelProvider
+					value={recordingSurface.panel}
+					pending={meeting.live.pendingRecordings}
+					listeningConversationId={recordingSurface.listeningConversationId}
+				>
 					<SidePanelProvider value={sideControls}>
 						<AppShell
 							tab={{

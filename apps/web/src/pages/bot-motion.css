@@ -1,0 +1,199 @@
+.bot-motion {
+	--bot-edge: color-mix(in srgb, var(--color-mask-solid) 42%, var(--color-on-media));
+	--bot-silver: color-mix(in srgb, var(--color-on-media) 76%, var(--color-mask-solid));
+	width: 100%;
+	height: 100%;
+	flex: none;
+
+	border-radius: var(--radius-full);
+	overflow: visible;
+	pointer-events: none;
+}
+
+.bot-motion-body,
+.bot-motion-eyes,
+.bot-motion-left,
+.bot-motion-right {
+	transform-origin: center;
+}
+
+.bot-motion-halo {
+	opacity: 0.5;
+}
+
+.bot-motion-prop {
+	transform-origin: 50% 80%;
+	transform: translateY(8%) scale(0.72);
+	opacity: 0;
+}
+
+.bot-motion[data-bot-action="idle"] :is(.bot-motion-left, .bot-motion-right) {
+	transform: translateY(18%) scale(0.1);
+	opacity: 0;
+}
+
+.bot-motion:is([data-bot-action="typing"], [data-bot-action="waiting"], [data-bot-action="working"]) .bot-motion-body {
+	transform: translateY(-9%) scale(0.8);
+}
+
+.bot-motion-left {
+	transform: translate(-30%, 26%);
+}
+.bot-motion-right {
+	transform: translate(30%, 26%);
+}
+
+.bot-motion[data-bot-action="listening"] .bot-motion-body {
+	transform: translate(-8%, -2%) scale(0.8);
+}
+.bot-motion[data-bot-action="listening"] .bot-motion-left {
+	transform: translate(-30%, 24%);
+}
+.bot-motion[data-bot-action="listening"] .bot-motion-right {
+	transform: translate(24%, 10%);
+}
+
+.bot-motion[data-bot-action="done"] .bot-motion-body {
+	transform: translateY(5%) scale(0.85);
+}
+.bot-motion[data-bot-action="done"] .bot-motion-left {
+	transform: translate(-37%, -7%);
+}
+.bot-motion[data-bot-action="done"] .bot-motion-right {
+	transform: translate(37%, -7%);
+}
+
+.bot-motion[data-bot-action="listening"] [data-prop="listening"],
+.bot-motion[data-bot-action="typing"] [data-prop="typing"],
+.bot-motion[data-bot-action="working"] [data-prop="working"],
+.bot-motion[data-bot-action="waiting"] [data-prop="waiting"],
+.bot-motion[data-bot-action="done"] [data-prop="done"] {
+	opacity: 1;
+	transform: translateY(0) scale(1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.bot-motion :is(.bot-motion-body, .bot-motion-left, .bot-motion-right, .bot-motion-prop) {
+		transition:
+			transform 380ms var(--ease-standard),
+			opacity 180ms ease;
+	}
+	.bot-motion-halo {
+		animation: bot-breathe 3.2s ease-in-out infinite alternate;
+	}
+	.bot-motion-eyes {
+		animation: bot-wink 6.6s ease-in-out infinite;
+	}
+	.bot-motion[data-bot-action="listening"] .bot-motion-echo {
+		animation: bot-echo 1.6s ease-in-out infinite;
+	}
+	.bot-motion[data-bot-action="typing"] :is(.bot-motion-left, .bot-motion-right) circle {
+		animation: bot-tap 0.52s ease-in-out infinite;
+	}
+	.bot-motion[data-bot-action="typing"] .bot-motion-right circle {
+		animation-delay: 0.26s;
+	}
+	.bot-motion[data-bot-action="working"] .bot-motion-scan {
+		animation: bot-scan 1.9s ease-in-out infinite;
+	}
+	.bot-motion[data-bot-action="waiting"] :is(.bot-motion-tea, circle) {
+		animation: bot-sip 4.6s ease-in-out infinite;
+	}
+	.bot-motion[data-bot-action="waiting"] .bot-motion-steam {
+		animation: bot-steam 2.3s ease-in-out infinite;
+	}
+	.bot-motion[data-bot-action="done"] :is(.bot-motion-stars, circle) {
+		animation: bot-cheer 0.8s ease-out;
+	}
+}
+
+@keyframes bot-breathe {
+	from {
+		opacity: 0.35;
+	}
+	to {
+		opacity: 0.78;
+	}
+}
+@keyframes bot-wink {
+	0%,
+	48%,
+	51%,
+	100% {
+		transform: scaleY(1);
+	}
+	49.5% {
+		transform: scaleY(0.15);
+	}
+}
+@keyframes bot-echo {
+	0%,
+	100% {
+		opacity: 0.25;
+		transform: translateX(-3%);
+	}
+	50% {
+		opacity: 1;
+		transform: translateX(0);
+	}
+}
+@keyframes bot-tap {
+	0%,
+	62%,
+	100% {
+		transform: translateY(0);
+	}
+	28% {
+		transform: translateY(-10%);
+	}
+}
+@keyframes bot-scan {
+	0%,
+	100% {
+		transform: translateY(0);
+	}
+	60%,
+	75% {
+		transform: translateY(18%);
+	}
+}
+@keyframes bot-sip {
+	0%,
+	40%,
+	95%,
+	100% {
+		transform: translateY(0);
+	}
+	63%,
+	74% {
+		transform: translateY(-6%);
+	}
+}
+@keyframes bot-steam {
+	0%,
+	100% {
+		opacity: 0;
+	}
+	10% {
+		opacity: 0.8;
+	}
+	80%,
+	100% {
+		transform: translateY(-6%);
+	}
+}
+@keyframes bot-cheer {
+	0%,
+	100% {
+		transform: translateY(0);
+	}
+	40% {
+		transform: translateY(-6%);
+	}
+}
+
+/* This avatar already draws its glow inside the face, independently of the static Avatar tile. */
+.bot-motion[data-bot-presence]::before {
+	content: none;
+	animation: none;
+}

@@ -13,22 +13,30 @@ async function openMenu(page: import("@playwright/test").Page, touch: boolean) {
 	await page.goto("/messages/chat-route-check");
 	const bubble = page.locator('[data-message-id="d2"] .message-bubble');
 	await expect(bubble).toBeVisible();
-	const box = await bubble.boundingBox();
-	if (!box) throw new Error("no bubble");
+	const menu = page.getByRole("menu");
 	if (touch) {
+		await bubble.tap({ trial: true });
+		const box = await bubble.boundingBox();
+		if (!box) throw new Error("no bubble");
 		const cdp = await page.context().newCDPSession(page);
 		await cdp.send("Input.dispatchTouchEvent", {
 			type: "touchStart",
 			touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
 		});
-		await page.waitForTimeout(700);
+		await expect(menu).toBeVisible();
 		await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 	} else {
 		await bubble.click({ button: "right" });
 	}
-	const menu = page.getByRole("menu");
 	await expect(menu).toBeVisible();
-	await expectSolidSurface(menu);
+	if (touch) {
+		await expect(menu).toHaveAttribute("data-touch-menu", "true");
+		await expect(page.locator(".message-context-shade")).toBeVisible();
+		await expect(menu).toHaveCSS("background-color", /color\(srgb [^/]+\/ 0\.56\)/);
+		await expect(menu).toHaveCSS("backdrop-filter", /blur\([1-9][\d.]*px\) saturate\(1\.45\)/);
+		await expect(menu).toHaveCSS("opacity", "1");
+		await expect(menu).toHaveCSS("background-image", "none");
+	} else await expectSolidSurface(menu);
 	return menu;
 }
 

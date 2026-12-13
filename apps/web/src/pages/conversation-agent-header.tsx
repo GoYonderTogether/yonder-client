@@ -8,7 +8,9 @@ import { useTranslation } from "react-i18next";
 import { ConversationNotificationSettings } from "../app/conversation-notification-settings.tsx";
 import { type WebChatAnchor, WebChatPopover } from "../app/web-chat-popover.tsx";
 import { BotName } from "../features/members/index.ts";
+import { BotMotion } from "./bot-motion.tsx";
 import { MessageMenu, pauseReplyMenuItem } from "./message-menu.tsx";
+import { type BotActivity, useBotAction } from "./use-bot-action.ts";
 import { type MenuPoint, useLongPress } from "./use-long-press.ts";
 
 const caption =
@@ -20,6 +22,7 @@ export function ConversationAgentHeader({
 	ownedAgent,
 	title,
 	statusText,
+	activity,
 	work,
 	working,
 	reply,
@@ -32,6 +35,7 @@ export function ConversationAgentHeader({
 	ownedAgent: Member | undefined;
 	title: string;
 	statusText: string | undefined;
+	activity: BotActivity;
 	work?: { titles: string[]; step: string | undefined } | undefined;
 	/** The Bot has an accepted reply still running: the name line says so until the reply lands. */
 	working: boolean;
@@ -43,6 +47,8 @@ export function ConversationAgentHeader({
 	const { t } = useTranslation();
 	const workingLabel = !inline ? (statusText ?? (working ? t("chat.agentStatus.working") : undefined)) : undefined;
 	const primary = !inline && ownedAgent?.isDefault && !conversation.visit;
+	const action = useBotAction(conversation.id, activity);
+	const overlay = primary && Boolean(agent.avatarUrl);
 	const moreTasks = (work?.titles.length ?? 0) - 1;
 	const [menu, setMenu] = useState<{ point: MenuPoint; replyId: string } | null>(null);
 	if (menu && menu.replyId !== reply?.id) setMenu(null);
@@ -75,20 +81,41 @@ export function ConversationAgentHeader({
 					inline ? "size-7" : "size-12",
 				)}
 			>
-				<Avatar
-					name={title}
-					src={agent.avatarUrl}
-					color={agent.avatarColor}
-					kind="bot"
-					presence={workingLabel ? "working" : primary ? "idle" : undefined}
-					size={inline ? 28 : 48}
-					className="size-full! rounded-[var(--radius-full)]!"
-				/>
-				{workingLabel && agent.avatarUrl && (
+				{!inline && ownedAgent && !conversation.visit && !agent.avatarUrl && !agent.avatarColor ? (
+					<BotMotion action={action} />
+				) : (
+					<Avatar
+						name={title}
+						src={agent.avatarUrl}
+						color={agent.avatarColor}
+						kind="bot"
+						presence={workingLabel ? "working" : primary ? "idle" : undefined}
+						size={inline ? 28 : 48}
+						className={cn(
+							"size-full! rounded-[var(--radius-full)]!",
+							overlay && "transition-opacity duration-[var(--duration-base)]",
+							overlay && action !== "idle" && "opacity-0",
+						)}
+					/>
+				)}
+				{overlay ? (
 					<span
 						aria-hidden
-						className="pointer-events-none absolute inset-0 rounded-full border border-[var(--color-accent)] motion-safe:animate-pulse"
-					/>
+						className={cn(
+							"pointer-events-none absolute inset-[calc(var(--spacing-1)/2)] transition-opacity duration-[var(--duration-base)]",
+							action === "idle" && "opacity-0",
+						)}
+					>
+						<BotMotion action={action} overlay />
+					</span>
+				) : (
+					workingLabel &&
+					agent.avatarUrl && (
+						<span
+							aria-hidden
+							className="pointer-events-none absolute inset-0 rounded-full border border-[var(--color-accent)] motion-safe:animate-pulse"
+						/>
+					)
 				)}
 			</span>
 			{workingLabel ? (

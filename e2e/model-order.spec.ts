@@ -212,6 +212,8 @@ test("main and subtask preferences are independent, and a Bot can return to acco
 	await expect.poll(() => globalWrites.at(-1)).toEqual({ subtaskModelOrder: [qwen, glm] });
 	await grip(page, "GLM Flash").press("Home");
 	await expect.poll(() => globalWrites.at(-1)).toEqual({ subtaskModelOrder: [glm, qwen] });
+	await expect(page.getByRole("listitem").filter({ has: grip(page, "GLM Flash") })).toContainText("默认");
+	await expect(page.getByText("已保存", { exact: true })).toBeVisible();
 	await page.goto(`/me/bots/${helper.id}/model`);
 	await button(/^子任务/).click();
 	await expect(page.getByText("GLM Flash", { exact: true }).first()).toBeVisible();
@@ -219,6 +221,7 @@ test("main and subtask preferences are independent, and a Bot can return to acco
 	await expect.poll(() => botWrites.at(-1)).toEqual({ subtaskModelOrder: [qwen] });
 	await button("跟随全局").click();
 	await expect.poll(() => botWrites.at(-1)).toEqual({ subtaskModelOrder: null });
+	await expect(button("添加 Qwen")).toBeVisible();
 	await page.goto("/me/models/default");
 	await expect(button("添加 DeepSeek Flash")).toHaveCount(0);
 	await expect(grip(page, "DeepSeek Flash")).toBeVisible();
@@ -226,6 +229,8 @@ test("main and subtask preferences are independent, and a Bot can return to acco
 	await expect.poll(() => globalWrites.at(-1)).toEqual({ modelOrder: [deepseek, qwen, glm] });
 	await button("恢复平台默认").click();
 	await expect.poll(() => globalWrites.at(-1)).toEqual({ modelOrder: null });
+	await expect(button("恢复平台默认")).toHaveCount(0);
+	await expect(page.getByText("已保存", { exact: true })).toBeVisible();
 	await page.goto("/me/models");
 	await expect(button(/^子任务/)).toContainText("GLM Flash");
 });

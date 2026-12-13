@@ -2,6 +2,8 @@ import type { CachedMessage } from "@yonder/ui-data";
 import { createContext } from "react";
 import type { MeetingRecording } from "../features/meetings/index.ts";
 
+export const ListeningConversationContext = createContext<string | undefined>(undefined);
+
 type RecordingSync = NonNullable<CachedMessage["recordingSync"]>;
 export type RecordingConfirmation = "chatConfirmed" | "taskConfirmed";
 

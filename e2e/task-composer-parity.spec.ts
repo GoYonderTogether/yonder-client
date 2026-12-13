@@ -71,7 +71,7 @@ test("the 320px phone composer keeps dictation within the editor", async ({ page
 	await expect(hint).toHaveCount(0);
 	const textbox = page.getByRole("textbox", { name: /^和 界面验收/u });
 	await expect(textbox).toHaveAttribute("data-text-hold", "true");
-	await expect(textbox).toHaveAccessibleDescription("按住说话，松手发送文字，上移取消");
+	await expect(textbox).toHaveAccessibleDescription("松手发送文字，识别失败时发送语音，上移取消");
 	await expect(textbox).toHaveAttribute("placeholder", "发消息或按住说话…");
 	const viewport = await page.evaluate(() => document.documentElement.scrollWidth);
 	expect(viewport).toBe(320);

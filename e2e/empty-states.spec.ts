@@ -164,8 +164,10 @@ for (const layout of ["desktop", "phone"] as const) {
 			);
 			await page.goto("/ai");
 			await openBotStatus(page);
-			await status(page).getByText("待办 · 1", { exact: true }).click();
-			await status(page).getByRole("button", { name: "确认会议时间" }).click();
+			await expect(status(page).getByRole("radio", { name: "动态" })).toBeChecked();
+			const question = status(page).getByRole("button", { name: /确认会议时间.*等你确认/ });
+			await expect(question).toHaveCount(1);
+			await question.click();
 			await expect(status(page)).toBeHidden();
 			await expect(page.locator(`[data-message-id="${source.id}"]`)).toHaveAttribute("data-message-highlighted");
 		});
@@ -196,16 +198,35 @@ for (const layout of ["desktop", "phone"] as const) {
 			const items = [
 				schedule,
 				{ ...schedule, id: "archived", title: "已归档散步", archived: true },
-				{ ...schedule, id: "finished", title: "无下次运行", nextRunAt: null },
+				{ ...schedule, id: "finished", title: "无下次运行", status: "ended", nextRunAt: null },
 				{ ...schedule, id: "paused", title: "已暂停散步", status: "paused", nextRunAt: null },
 			];
 			await page.route("**/v1/schedules", (route) => route.fulfill({ json: { items } }));
+			await page.route("**/v1/watches", (route) =>
+				route.fulfill({ json: { connectors: [], schedules: items, goals: [] } }),
+			);
 			await page.route(`**/v1/schedules/${schedule.id}`, (route) => route.fulfill({ json: schedule }));
+			// Plans are managed in 持续关注. Bot activity links directly to a reported run.
+			await page.goto("/tasks/scheduled");
+			await expect(page.getByRole("button", { name: /已暂停散步/ })).toBeVisible();
+			await expect(page.getByRole("button", { name: /散步/ })).toHaveCount(2);
+			await expect(page.getByText(/已归档散步|无下次运行/)).toHaveCount(0);
+			const event: BotStatusEntry = {
+				id: "walk-run",
+				kind: "schedule",
+				title: schedule.title,
+				targetId: schedule.id,
+				state: "reported",
+				at: new Date().toISOString(),
+				botId: bot.id,
+				conversationId: conversation.id,
+			};
+			await page.route(`**/v1/bots/${bot.id}/status?**`, (route) =>
+				route.fulfill({ json: { items: [], activity: [event], pending: [] } }),
+			);
 			await page.goto("/ai");
 			await openBotStatus(page);
-			await status(page).getByText("提醒 · 2", { exact: true }).click();
-			await expect(status(page).getByRole("button", { name: /已暂停散步/ })).toBeVisible();
-			await expect(status(page).getByText(/已归档散步|无下次运行/)).toHaveCount(0);
+			await expect(status(page).getByRole("radio", { name: "动态" })).toBeChecked();
 			await status(page)
 				.getByRole("button", { name: /晚间散步/ })
 				.click();

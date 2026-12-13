@@ -251,6 +251,12 @@ export function ConversationPage({
 				ownedAgent={ownedAgent}
 				title={title}
 				statusText={item ? undefined : statusText}
+				activity={{
+					status: status?.kind,
+					run: activeReply?.run ?? undefined,
+					items,
+					visible: readActive && foreground && !disconnected,
+				}}
 				work={work}
 				working={showReplyDots && !disconnected}
 				reply={activeReply && stopActiveReply ? { id: activeReply.id, stop: stopActiveReply } : undefined}
