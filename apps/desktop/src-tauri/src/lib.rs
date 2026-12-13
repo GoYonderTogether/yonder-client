@@ -204,9 +204,9 @@ mod keyboard_ios;
 /// apps/web/src/lib/keychain.ts for what the mobile shells do instead.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     let meeting_recorder = tauri_plugin_meeting_recorder::init_with_host_tray(desktop_tray::TRAY);
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let meeting_recorder = tauri_plugin_meeting_recorder::init();
     let builder = tauri::Builder::default()
         .plugin(meeting_recorder)
@@ -431,6 +431,15 @@ pub fn run() {
     #[cfg(target_os = "ios")]
     notifications::install_ios_delegate();
     app.run(|app, event| {
+        #[cfg(target_os = "ios")]
+        if let tauri::RunEvent::Opened { ref urls } = event {
+            let target = format!("{}.recording://open", app.config().identifier);
+            if urls.iter().any(|url| url.as_str() == target) {
+                if let Some(main) = app.get_webview_window("main") {
+                    let _ = main.eval("window.dispatchEvent(new Event('yonder-open-recording'))");
+                }
+            }
+        }
         #[cfg(target_os = "macos")]
         if let tauri::RunEvent::Reopen { has_visible_windows: false, .. } = event {
             let _ = desktop_tray::show_main(app);

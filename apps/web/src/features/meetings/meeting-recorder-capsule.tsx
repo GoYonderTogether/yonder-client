@@ -1,4 +1,4 @@
-import { Play, Square } from "lucide-react";
+import { Pause, Play, Square } from "lucide-react";
 import type { Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { resumeDeadline, useResumableMeeting } from "./meeting-resume.ts";
@@ -14,23 +14,14 @@ export function recordingDuration(ms: number): string {
 
 export function MeetingRecorderCapsule({
 	recorder,
-	caption,
 	offline,
-	live,
-	hiddenWhileExpanded,
 	onExpand,
-	onEndRequest,
 	capsuleRef,
 }: {
 	recorder: MeetingRecorderController;
-	caption?: string | undefined;
 	offline?: boolean;
-	live?: boolean;
-	hiddenWhileExpanded?: boolean;
-	onExpand?: (() => void) | undefined;
-	/** When the panel asks to confirm before ending, the capsule's own end button asks the same way. */
-	onEndRequest?: (() => void) | undefined;
-	capsuleRef?: Ref<HTMLElement>;
+	onExpand?: () => void;
+	capsuleRef?: Ref<HTMLElement> | undefined;
 }) {
 	const { t } = useTranslation();
 	const { activeId, recordings } = recorder.state;
@@ -75,51 +66,64 @@ export function MeetingRecorderCapsule({
 			</div>
 		);
 	}
-	if (!active) return null;
-	const readout = (
-		<>
-			<span className="meeting-recording-dot" aria-hidden="true" />
-			<output aria-label={t("meetingRecorder.elapsed")} aria-live="off">
-				{recordingDuration(active.durationMs)}
-			</output>
-			<span className="meeting-capsule-caption">
-				{offline
-					? t("meetingRecorder.offlineLive")
-					: caption || t(live ? "meetingRecorder.liveTitle" : "meetingRecorder.recording")}
-			</span>
-		</>
-	);
+	if (!active || !onExpand) return null;
 	return (
-		<div
-			className="meeting-capsule-stack"
-			data-measure-only={hiddenWhileExpanded || undefined}
-			aria-hidden={hiddenWhileExpanded || undefined}
-			inert={hiddenWhileExpanded}
+		<RecordingIndicator
+			durationMs={active.durationMs}
+			paused={Boolean(recorder.state.paused)}
+			label={t(
+				recorder.state.paused
+					? "meetingRecorder.paused"
+					: offline
+						? "meetingRecorder.offlineLive"
+						: "meetingRecorder.recording",
+			)}
+			onOpen={onExpand}
+			capsuleRef={capsuleRef}
+		/>
+	);
+}
+
+export function RecordingIndicator({
+	durationMs,
+	paused,
+	label,
+	onOpen,
+	capsuleRef,
+}: {
+	durationMs: number;
+	paused?: boolean;
+	label: string;
+	onOpen: () => void;
+	capsuleRef?: Ref<HTMLElement> | undefined;
+}) {
+	const { t } = useTranslation();
+	const duration = recordingDuration(durationMs).replace(/^00:/, "");
+	return (
+		<section
+			ref={capsuleRef}
+			className="meeting-capsule meeting-indicator"
+			data-paused={paused || undefined}
+			aria-label={label}
 		>
-			<section ref={capsuleRef} className="meeting-capsule" aria-label={t("meetingRecorder.recording")}>
-				{onExpand ? (
-					<button
-						type="button"
-						className="meeting-capsule-expand"
-						onClick={onExpand}
-						aria-label={t("meetingRecorder.expand")}
-						aria-haspopup="dialog"
-					>
-						{readout}
-					</button>
+			<button
+				type="button"
+				className="meeting-capsule-expand"
+				onClick={onOpen}
+				title={label}
+				aria-label={t("meetingRecorder.expand")}
+				aria-description={label}
+				aria-haspopup="dialog"
+			>
+				{paused ? (
+					<Pause size={12} fill="currentColor" aria-hidden="true" />
 				) : (
-					<div className="meeting-capsule-readout">{readout}</div>
+					<span className="meeting-recording-dot" aria-hidden="true" />
 				)}
-				<button
-					type="button"
-					className="meeting-capsule-control"
-					aria-label={t("meetingRecorder.stop")}
-					disabled={recorder.busy}
-					onClick={onEndRequest ? () => onEndRequest() : () => void recorder.stop(active.id)}
-				>
-					<Square size={12} fill="currentColor" aria-hidden="true" />
-				</button>
-			</section>
-		</div>
+				<output aria-label={t("meetingRecorder.elapsed")} aria-live="off">
+					{duration}
+				</output>
+			</button>
+		</section>
 	);
 }

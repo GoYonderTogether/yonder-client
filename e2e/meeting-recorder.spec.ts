@@ -158,13 +158,14 @@ for (const mobile of [false, true]) {
 				await page.getByRole("button", { name: "任务", exact: true }).click();
 			}
 			await expect(page).toHaveURL(/\/tasks$/);
-			await expect(stop).toBeVisible();
+			await expect(stop).toHaveCount(0);
 			await expect(page.getByRole("button", { name: "展开录音", exact: true })).toBeVisible();
 			await expect(page.locator("[data-recording-panel]")).toHaveCount(0);
 			const meButton = page.getByRole("button", { name: "我", exact: true });
 			await meButton.click();
 			await expect(page).toHaveURL(/\/me(?:\/|$)/);
-			await expect(stop).toBeVisible();
+			await page.getByRole("button", { name: "展开录音", exact: true }).click();
+			await expect(page.locator("[data-recording-panel]")).toBeVisible();
 			await expect.poll(() => accepted).toBe(true);
 			expect(
 				await page.evaluate(() =>

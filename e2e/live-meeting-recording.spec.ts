@@ -230,14 +230,17 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 	await expect(recorder.getByText("网络已断开，联网后自动同步。")).toHaveCount(0, { timeout: 15_000 });
 	await recordingPage.getByRole("button", { name: "返回", exact: true }).click();
 	const compact = page.locator(".meeting-capsule");
-	await expect(compact.getByText(caption)).toBeVisible();
+	await expect(compact.getByText(caption)).toHaveCount(0);
 	await expect(compact.getByRole("status", { name: "录制时长" })).toHaveCSS("white-space", "nowrap");
 	await expect
 		.poll(async () => {
-			const [box, composer] = await Promise.all([compact.boundingBox(), page.locator(".composer-box").boundingBox()]);
-			return box && composer ? Math.abs(box.x + box.width / 2 - (composer.x + composer.width / 2)) : Infinity;
+			const [box, avatar] = await Promise.all([
+				compact.boundingBox(),
+				page.locator("[data-chat-agent-avatar]").boundingBox(),
+			]);
+			return Boolean(box && avatar && box.x >= avatar.x + avatar.width && box.y < avatar.y + avatar.height);
 		})
-		.toBeLessThan(3);
+		.toBe(true);
 	await page.screenshot({ path: info.outputPath("05-collapsed.png"), animations: "disabled", scale: "css" });
 	await page.getByRole("button", { name: "展开录音" }).click();
 	await recorder.getByRole("button", { name: "结束录音" }).click();

@@ -119,6 +119,7 @@ test("browser recording starts live immediately, resumes a saved upload and skip
 	await expect.poll(savedDuration, { timeout: 10_000 }).toBeGreaterThan(3000);
 	await expect.poll(() => uploadedByteLengths.size).toBeGreaterThan(0);
 	expect(creates).toBe(1);
+	await page.getByRole("button", { name: "展开录音", exact: true }).click();
 	await page.getByRole("button", { name: "结束录音", exact: true }).click();
 	await page
 		.getByRole("dialog", { name: "结束这次录音？", exact: true })
@@ -126,6 +127,8 @@ test("browser recording starts live immediately, resumes a saved upload and skip
 		.click();
 	await expect(page.locator(".meeting-capsule")).toHaveCount(0);
 	await expect.poll(() => processingAttempts).toBe(1);
+	await page.getByRole("button", { name: "任务", exact: true }).click();
+	await expect(page).toHaveURL(/\/tasks$/);
 	await page.reload();
 	await expect.poll(() => submitted).toBe(true);
 	expect(finalizedSegments).toBeGreaterThanOrEqual(1);

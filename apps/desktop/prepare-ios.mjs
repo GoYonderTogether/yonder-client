@@ -82,6 +82,17 @@ function applySigning() {
 				`PROVISIONING_PROFILE_SPECIFIER = "${profile}";`,
 			];
 	source = source.replace(/CODE_SIGN_IDENTITY = "iPhone Developer";/g, settings.join("\n\t\t\t\t"));
+	if (!development && process.env.IOS_RECORDING_PROFILE_NAME?.trim()) {
+		const widgetProfile = process.env.IOS_RECORDING_PROFILE_NAME.trim();
+		source = source.replace(/buildSettings = \{[^}]*\};/g, (settings) =>
+			settings.includes(".recording;")
+				? settings.replace(
+						/PROVISIONING_PROFILE_SPECIFIER = [^;]+;/,
+						`PROVISIONING_PROFILE_SPECIFIER = ${JSON.stringify(widgetProfile)};`,
+					)
+				: settings,
+		);
+	}
 	writeFileSync(projectFile, source);
 	console.log(
 		development
@@ -110,6 +121,7 @@ function applyAppleFrameworks() {
 		]),
 		// AlarmKit is available from iOS 26. The app still launches on older versions.
 		["-weak_framework", "AlarmKit"],
+		["-weak_framework", "ActivityKit"],
 	];
 	const linkFlags = (entries) => entries.map(([flag, name]) => `"${flag}", "${name}"`).join(", ");
 	const flags = linkFlags(frameworks);
@@ -188,7 +200,9 @@ function applySharedKeychainAndIdentity() {
 	const bundleId = process.env.IOS_BUNDLE_ID?.trim() || (development ? "net.yonderbot.app" : "");
 	if (bundleId) {
 		const project = readFileSync(projectFile, "utf8");
-		const updated = project.replace(/PRODUCT_BUNDLE_IDENTIFIER = [^;]+;/g, `PRODUCT_BUNDLE_IDENTIFIER = ${bundleId};`);
+		const updated = project.replace(/PRODUCT_BUNDLE_IDENTIFIER = [^;]+;/g, (setting) =>
+			setting.endsWith(".recording;") ? setting : `PRODUCT_BUNDLE_IDENTIFIER = ${bundleId};`,
+		);
 		if (updated !== project) writeFileSync(projectFile, updated);
 		console.log(`prepare-ios: bundle id -> ${bundleId}`);
 	}
@@ -199,6 +213,71 @@ function applySharedKeychainAndIdentity() {
 	}
 }
 
+// The widget lives in its own signed .appex. Development can provision it
+// automatically. Manual distribution requires a separate, installed profile.
+function prepareRecordingWidget() {
+	const development = process.env.IOS_SIGNING_STYLE === "development";
+	const widgetProfile = process.env.IOS_RECORDING_PROFILE_NAME?.trim();
+	if (!development && !widgetProfile) return;
+	const bundleId = process.env.IOS_BUNDLE_ID?.trim() || process.env.BUNDLE_ID || "net.yonderbot.app";
+	const widgetId = `${bundleId}.recording`;
+	const version =
+		process.env.MARKETING_VERSION || JSON.parse(readFileSync(join(root, "src-tauri/tauri.conf.json"), "utf8")).version;
+	const build = process.env.BUILD_NUMBER || version.split(".").pop();
+	const spec = readFileSync(join(apple, "project.yml"), "utf8");
+	const dependencies = "    dependencies:\n      - framework: libapp.a";
+	if (!spec.includes(dependencies)) throw new Error("prepare-ios: missing Tauri app dependencies");
+	const widgetSpec = spec.replace(
+		dependencies,
+		"    dependencies:\n      - target: RecordingWidget\n      - framework: libapp.a",
+	);
+	const path = join(apple, "project-recording.yml");
+	const schemes = existsSync(infoPlist)
+		? (JSON.parse(execFileSync("/usr/bin/plutil", ["-convert", "json", "-o", "-", infoPlist], { encoding: "utf8" }))
+				.CFBundleURLTypes ?? [])
+		: [];
+	writeFileSync(
+		path,
+		`${widgetSpec}
+  RecordingWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "16.2"
+    sources:
+      - path: ../../../apple/RecordingWidget
+      - path: ../../../../../plugins/meeting-recorder/ios/Sources/RecordingActivityAttributes.swift
+    settings:
+      base:
+        CODE_SIGN_IDENTITY: "iPhone Developer"
+        PRODUCT_BUNDLE_IDENTIFIER: ${JSON.stringify(widgetId)}
+        SKIP_INSTALL: YES
+        SWIFT_VERSION: "5.0"
+        APPLICATION_EXTENSION_API_ONLY: YES
+    info:
+      path: RecordingWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Yonder
+        CFBundleShortVersionString: ${JSON.stringify(version)}
+        CFBundleVersion: ${JSON.stringify(build)}
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+`,
+	);
+	execFileSync("xcodegen", ["generate", "--spec", path], { cwd: apple, stdio: "inherit" });
+	execFileSync("/usr/bin/plutil", ["-replace", "NSSupportsLiveActivities", "-bool", "true", infoPlist]);
+	execFileSync("/usr/bin/plutil", [
+		"-replace",
+		"CFBundleURLTypes",
+		"-json",
+		JSON.stringify([
+			...schemes.filter((item) => item.CFBundleURLName !== widgetId),
+			{ CFBundleURLName: widgetId, CFBundleURLSchemes: [widgetId] },
+		]),
+		infoPlist,
+	]);
+}
+
+prepareRecordingWidget();
 applyIcons();
 applySigning();
 applyExportCompliance();

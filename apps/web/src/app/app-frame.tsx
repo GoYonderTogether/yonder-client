@@ -221,7 +221,13 @@ function Frame() {
 		foregroundConversationId: !meOpen && chatTab && !preset.drawerOpen ? conversation?.id : undefined,
 		target: primaryRecordingTarget?.id,
 		session: meeting,
-		showSource: (target) => openMeetingSource(chatTab ? conversation?.id : undefined, target.id, primary?.id, tabs.go),
+		showSource: (target) =>
+			openMeetingSource(
+				!meOpen && chatTab && !preset.drawerOpen ? conversation?.id : undefined,
+				target.id,
+				primary?.id,
+				tabs.go,
+			),
 	});
 	const { side, openMember, openHandle, botSettings } = useSideStack({
 		layers,
@@ -441,7 +447,8 @@ function Frame() {
 							workspaceContentAvailable={workspaceContentAvailable}
 							composer={preset.drawerOpen ? null : dock}
 							composerAttachmentOpen={composerAttachmentOpen}
-							status={preset.drawerOpen ? null : recordingSurface.status}
+							headerStatus={!preset.drawerOpen && recordingSurface.recordingPresent ? recordingSurface.status : null}
+							status={!preset.drawerOpen && !recordingSurface.recordingPresent ? recordingSurface.status : null}
 							workViews={<AppWorkViews {...workViewsContext} open={layers.open} />}
 							titlebarInset={isMacDesktopShell()}
 							brand={<Logo size={32} title="Yonder" />}

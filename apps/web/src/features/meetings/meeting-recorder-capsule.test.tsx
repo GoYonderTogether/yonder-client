@@ -7,7 +7,7 @@ import { expect, test, vi } from "vitest";
 import { MeetingRecorderCapsule, recordingDuration } from "./meeting-recorder-capsule.tsx";
 import type { MeetingRecorderController } from "./types.ts";
 
-test("the source capsule shows only time, latest text, expand, and end", () => {
+test("the source indicator shows time and one action that returns to the recorder", () => {
 	const recorder: MeetingRecorderController = {
 		state: {
 			supported: true,
@@ -43,17 +43,20 @@ test("the source capsule shows only time, latest text, expand, and end", () => {
 	const expand = vi.fn();
 	const capsule = () => (
 		<I18nextProvider i18n={createI18n("en")}>
-			<MeetingRecorderCapsule recorder={recorder} caption="Most recent line" onExpand={expand} />
+			<MeetingRecorderCapsule recorder={recorder} onExpand={expand} />
 		</I18nextProvider>
 	);
 	const view = render(capsule());
-	expect(screen.getByRole("status", { name: "Recording duration" })).toHaveTextContent("00:00:08");
-	expect(screen.getByText("Most recent line")).toBeVisible();
+	expect(screen.getByRole("status", { name: "Recording duration" })).toHaveTextContent("00:08");
+	expect(screen.getAllByRole("button")).toHaveLength(1);
 	expect(screen.queryByRole("button", { name: "Pause recording" })).not.toBeInTheDocument();
 	fireEvent.click(screen.getByRole("button", { name: "Expand recording" }));
 	expect(expand).toHaveBeenCalledOnce();
-	fireEvent.click(screen.getByRole("button", { name: "End recording" }));
-	expect(recorder.stop).toHaveBeenCalledWith("active");
+	expect(recorder.stop).not.toHaveBeenCalled();
+	recorder.state.paused = true;
+	if (recorder.state.recordings[0]) recorder.state.recordings[0].durationMs = 3_661_999;
+	view.rerender(capsule());
+	expect(screen.getByRole("status", { name: "Recording duration" })).toHaveTextContent("01:01:01");
 	recorder.state.activeId = null;
 	view.rerender(capsule());
 	expect(view.container).toBeEmptyDOMElement();

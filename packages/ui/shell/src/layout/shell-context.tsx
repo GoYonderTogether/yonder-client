@@ -9,6 +9,7 @@ export interface ShellChrome {
 	readingChat?: boolean;
 	contentCovered?: boolean;
 	left: ReactNode;
+	headerStatusHost?: ((host: HTMLDivElement | null) => void) | undefined;
 	/** A control the shell owns at the trailing edge, such as the round close of a layer entered from the side. */
 	right?: ReactNode;
 	/** Opens the window's retained detail tabs when the pane is collapsed. */

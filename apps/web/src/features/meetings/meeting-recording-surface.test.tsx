@@ -55,11 +55,13 @@ function Harness({
 	source,
 	recovery,
 	offline,
+	liveSummary,
 	recorder,
 }: {
 	source: string;
 	recovery?: boolean;
 	offline?: boolean;
+	liveSummary?: MeetingLiveCurrent["liveSummary"];
 	recorder: MeetingRecorderController;
 }) {
 	const surface = useMeetingRecordingSurface(
@@ -71,6 +73,7 @@ function Harness({
 			interrupted: recovery ? { ...active, state: "interrupted" } : undefined,
 			start: vi.fn(),
 			live: {
+				liveSummary,
 				transcript: [
 					"00:00:00.000–00:00:01.500 第1段说话人1：First line.",
 					"00:00:01.600–00:00:02.900 归属待确认：我说了归属待确认。",
@@ -141,7 +144,7 @@ test("transcript reads in its source; elsewhere the capsule returns there to ope
 	fireEvent.click(screen.getByRole("button", { name: "Close detail" }));
 	await waitFor(() => expect(screen.queryByRole("dialog", { name: "Meeting" })).not.toBeInTheDocument());
 	const compact = screen.getByRole("region", { name: "Recording" });
-	expect(compact).toHaveTextContent("Last line.");
+	expect(compact).not.toHaveTextContent("Last line.");
 	expect(compact).not.toHaveTextContent("归属待确认");
 	screenView.rerender(view("another-bot"));
 	expect(screen.queryByText("Last line.")).not.toBeInTheDocument();
@@ -151,19 +154,78 @@ test("transcript reads in its source; elsewhere the capsule returns there to ope
 	fireEvent.click(screen.getByRole("button", { name: "Expand recording" }));
 	expect(showSource).toHaveBeenCalledWith({ id: "source" });
 	expect(screen.queryByRole("dialog", { name: "Meeting" })).not.toBeInTheDocument();
-	expect(screen.getByRole("status", { name: "Recording duration" })).toHaveTextContent("00:00:12");
-	// Ending asks first (DESIGN 3.4): the capsule's end raises the same confirmation the panel does.
-	fireEvent.click(screen.getByRole("button", { name: "End recording" }));
-	expect(recorder.stop).not.toHaveBeenCalled();
-	fireEvent.click(
-		within(await screen.findByRole("dialog", { name: "End this recording?" })).getByRole("button", {
-			name: "End recording",
-		}),
-	);
-	await waitFor(() => expect(recorder.stop).toHaveBeenCalledWith("recording"));
-	// Back in the recording's chat, the panel the capsule asked for is open.
+	expect(screen.getByRole("status", { name: "Recording duration" })).toHaveTextContent("00:12");
+	expect(screen.queryByRole("button", { name: "End recording" })).not.toBeInTheDocument();
 	screenView.rerender(view("source"));
 	expect(await screen.findByRole("dialog", { name: "Meeting" })).toBeInTheDocument();
+	fireEvent.click(screen.getByRole("button", { name: "End recording" }));
+	expect(recorder.stop).not.toHaveBeenCalled();
+	const confirm = await screen.findByRole("dialog", { name: "End this recording?" });
+	expect(confirm).toHaveTextContent("Latest transcript");
+	expect(confirm).toHaveTextContent("Last line.");
+	expect(confirm).not.toHaveTextContent("First line.");
+	fireEvent.click(within(confirm).getByRole("button", { name: "End recording" }));
+	await waitFor(() => expect(recorder.stop).toHaveBeenCalledWith("recording"));
+});
+
+test("the native return action opens the source conversation, and never starts a recording", async () => {
+	const recorder = controller(active);
+	const view = (source: string) => (
+		<I18nextProvider i18n={i18n}>
+			<Harness source={source} recorder={recorder} />
+		</I18nextProvider>
+	);
+	const screenView = render(view("source"));
+	fireEvent.click(await screen.findByRole("button", { name: "Close detail" }));
+	await screen.findByRole("button", { name: "Expand recording" });
+	screenView.rerender(view("another-bot"));
+	showSource.mockClear();
+	fireEvent(window, new Event("yonder-open-recording"));
+	expect(showSource).toHaveBeenCalledWith({ id: "source" });
+	expect(recorder.start).not.toHaveBeenCalled();
+	screenView.rerender(view("source"));
+	expect(await screen.findByRole("dialog", { name: "Meeting" })).toBeInTheDocument();
+});
+
+test("end preview uses the most advanced draft as scene and upload responses arrive independently", async () => {
+	const recorder = controller(active);
+	liveScene.value = {
+		clientRecordingId: active.id,
+		meetingId: "cloud-recording",
+		conversationId: "source",
+		title: "Meeting",
+		startedAtMs: 1,
+		captureState: "recording",
+		pausedBy: null,
+		endedBy: null,
+		sources: [],
+		photos: [],
+		clips: [],
+		transcript: "Saved text",
+		liveSummary: { title: "Scene topic", body: "Scene draft", throughMs: 8000 },
+	};
+	const view = (throughMs: number) => (
+		<I18nextProvider i18n={i18n}>
+			<Harness
+				source="source"
+				recorder={recorder}
+				liveSummary={{ title: "Upload topic", body: "Upload draft", throughMs }}
+			/>
+		</I18nextProvider>
+	);
+	try {
+		const screenView = render(view(4000));
+		fireEvent.click(await screen.findByRole("button", { name: "End recording" }));
+		const preview = await screen.findByRole("dialog", { name: "Scene topic" });
+		expect(preview).toHaveTextContent("Scene draft");
+		expect(preview).toHaveTextContent("00:00:12 · Updated through 00:00:08");
+		screenView.rerender(view(11000));
+		const refreshed = await screen.findByRole("dialog", { name: "Upload topic" });
+		expect(refreshed).toHaveTextContent("Upload draft");
+		expect(refreshed).toHaveTextContent("00:00:12 · Updated through 00:00:11");
+	} finally {
+		liveScene.value = null;
+	}
 });
 
 test("a locally stopped recording cannot reappear as a live scene while its last chunks are uploading", () => {

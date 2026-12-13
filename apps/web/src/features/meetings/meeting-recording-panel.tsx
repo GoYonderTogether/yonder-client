@@ -68,7 +68,6 @@ export function MeetingRecordingPanel({
 	onMessageOpen,
 	cameraAvailable = true,
 	ticking = false,
-	headerExtra,
 	micPicker,
 }: {
 	title: string;
@@ -107,7 +106,6 @@ export function MeetingRecordingPanel({
 	cameraAvailable?: boolean;
 	/** A joined device is not the recorder, so its clock comes from the server start, not the local one. */
 	ticking?: boolean;
-	headerExtra?: ReactNode;
 	/** The recording device's input picker (main's microphone switcher); absent on a joined device. */
 	micPicker?: ReactNode;
 }) {
@@ -184,17 +182,12 @@ export function MeetingRecordingPanel({
 					value={view}
 					onChange={(next) => setView(next === "summary" ? "summary" : "speech")}
 				/>
-				<div className="meeting-wide-labels">
-					<strong>{t("meetingRecorder.liveTitle")}</strong>
-					<strong>{t("meetingRecorder.liveSummary")}</strong>
-				</div>
 				<div className="meeting-recording-status" data-paused={paused || undefined}>
 					<span className="sr-only">{t(paused ? "meetingRecorder.paused" : "meetingRecorder.recording")}</span>
 					{audioLevel !== undefined ? <MeetingWaveform elapsedMs={durationMs} level={audioLevel} /> : null}
 					<output aria-live="off" aria-label={t("meetingRecorder.elapsed")} className="meeting-recording-clock">
 						{recordingDuration(durationMs)}
 					</output>
-					{headerExtra}
 				</div>
 			</header>
 			<div className="meeting-recording-center">

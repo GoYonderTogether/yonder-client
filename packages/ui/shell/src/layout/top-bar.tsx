@@ -22,6 +22,7 @@ export function TopBar({
 	center,
 	right,
 	titleAlign = "center",
+	headerStatusHost,
 	phone = false,
 }: {
 	left?: ReactNode;
@@ -29,6 +30,7 @@ export function TopBar({
 	right?: ReactNode;
 	titleAlign?: "start" | "center";
 	phone?: boolean;
+	headerStatusHost?: ((host: HTMLDivElement | null) => void) | undefined;
 }) {
 	const start = titleAlign === "start";
 	const title =
@@ -45,9 +47,11 @@ export function TopBar({
 				data-tauri-drag-region
 				className={cn(
 					"grid h-[var(--titlebar-height)] items-center ps-[var(--topbar-padding-start,var(--spacing-3))] pe-[var(--spacing-3)]",
-					start
-						? "grid-cols-[minmax(0,1fr)_auto] gap-[var(--spacing-2)]"
-						: "grid-cols-[minmax(var(--control-md),1fr)_minmax(0,auto)_minmax(var(--control-md),1fr)]",
+					headerStatusHost && !start
+						? "grid-cols-[minmax(min-content,1fr)_minmax(0,auto)_minmax(min-content,1fr)] gap-[var(--spacing-2)]"
+						: start
+							? "grid-cols-[minmax(0,1fr)_auto] gap-[var(--spacing-2)]"
+							: "grid-cols-[minmax(var(--control-md),1fr)_minmax(0,auto)_minmax(var(--control-md),1fr)]",
 				)}
 			>
 				<div
@@ -66,7 +70,14 @@ export function TopBar({
 						{title}
 					</div>
 				)}
-				<div data-tauri-drag-region className="glass-actions flex min-w-0 items-center justify-end">
+				<div
+					data-tauri-drag-region
+					className={cn(
+						"glass-actions flex min-w-0 items-center justify-end",
+						headerStatusHost && "gap-[var(--spacing-2)]",
+					)}
+				>
+					{headerStatusHost ? <div ref={headerStatusHost} data-header-status /> : null}
 					{right}
 				</div>
 			</div>

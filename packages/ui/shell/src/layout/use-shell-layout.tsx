@@ -152,7 +152,10 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 		<AccountAvatarButton label={meLabel} expanded={meOpen} onOpen={toggleMe} avatar={renderAvatar(28)} />
 	);
 
+	const [headerHost, setHeaderHost] = useState<HTMLDivElement | null>(null);
+	const statusHost = props.headerStatus && !meOpen && !sideCover ? setHeaderHost : undefined;
 	const listChrome = {
+		headerStatusHost: revealOnList ? statusHost : undefined,
 		mode,
 		desktop,
 		left: phone ? (
@@ -169,6 +172,7 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 		scroll: { key: tab.current, positions: scrollPositions },
 	};
 	const contentChrome = {
+		headerStatusHost: revealOnList ? undefined : statusHost,
 		contentCovered: chatOverlay && sideOpen,
 		readingChat,
 		mode,
@@ -246,6 +250,7 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 		backButton,
 		toggleMe,
 		revealSide,
+		headerHost,
 		listChrome,
 		contentChrome,
 		collapseSide,

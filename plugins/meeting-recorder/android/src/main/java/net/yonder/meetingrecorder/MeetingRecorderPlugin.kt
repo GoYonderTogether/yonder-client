@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.NotificationManager
 import android.content.Intent
 import android.os.Build
+import android.webkit.WebView
 import app.tauri.PermissionState
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -45,6 +46,23 @@ class MeetingArgs {
     Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications")
 ])
 class MeetingRecorderPlugin(private val activity: Activity) : Plugin(activity) {
+    private var recordingView: WebView? = null
+    @Volatile private var openRequested = false
+
+    override fun load(webView: WebView) {
+        recordingView = webView
+        // A foreground service can outlive the activity. Wait until setOwner has
+        // restored the recording in the new webview before opening its surface.
+        openRequested = activity.intent?.action == MeetingRecorderService.OPEN_RECORDING
+        if (openRequested) activity.intent.action = null
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        if (intent.action != MeetingRecorderService.OPEN_RECORDING) return
+        intent.action = null
+        openRequested = true
+    }
+
     private fun respond(invoke: Invoke, work: (MeetingArgs) -> JSObject) {
         try { invoke.resolve(work(invoke.parseArgs(MeetingArgs::class.java))) }
         catch (error: Exception) { invoke.reject(error.message ?: "meeting_recorder_failed") }
@@ -54,7 +72,16 @@ class MeetingRecorderPlugin(private val activity: Activity) : Plugin(activity) {
     fun setOwner(invoke: Invoke) = respond(invoke) { args -> JSObject(MeetingRecorderRuntime.setOwner(activity, args.ownerId).toString()) }
 
     @Command
-    fun getState(invoke: Invoke) = respond(invoke) { args -> JSObject(MeetingRecorderRuntime.state(activity, args.ownerId).toString()) }
+    fun getState(invoke: Invoke) = respond(invoke) { args ->
+        val state = MeetingRecorderRuntime.state(activity, args.ownerId)
+        if (openRequested) {
+            openRequested = false
+            if (!state.isNull("activeId")) recordingView?.post {
+                recordingView?.evaluateJavascript("window.dispatchEvent(new Event('yonder-open-recording'))", null)
+            }
+        }
+        JSObject(state.toString())
+    }
 
     @Command
     fun listInputs(invoke: Invoke) = respond(invoke) { args ->

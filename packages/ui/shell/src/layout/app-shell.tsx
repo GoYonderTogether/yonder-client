@@ -1,6 +1,7 @@
 import { cn } from "@yonder/ui-components";
 import { AnimatePresence } from "motion/react";
 import { type ReactNode, useRef } from "react";
+import { createPortal } from "react-dom";
 import { GesturePanel } from "../navigation/gesture-panel.tsx";
 import type { TabId } from "../navigation/routes.ts";
 import type { LayoutMode } from "../responsive/layout-mode.ts";
@@ -71,6 +72,8 @@ export interface AppShellProps {
 	composer: ReactNode | null;
 	composerAttachmentOpen?: boolean;
 	status?: ReactNode;
+	/** Compact action next to the current page title. Pages without a title reserve their own row. */
+	headerStatus?: ReactNode;
 	workViews?: ReactNode;
 	titlebarInset: boolean;
 	brand: ReactNode;
@@ -117,6 +120,7 @@ function AppShellBody(props: AppShellProps) {
 		composer,
 		composerAttachmentOpen = false,
 		status,
+		headerStatus,
 		workViews,
 		titlebarInset,
 		labels,
@@ -183,11 +187,23 @@ function AppShellBody(props: AppShellProps) {
 			data-layout-mode={mode}
 			data-window-layout={mode}
 			data-keyboard={keyboard || undefined}
-			className="relative h-[var(--app-height,100dvh)] w-full overflow-hidden"
+			className="relative flex h-[var(--app-height,100dvh)] w-full flex-col overflow-hidden"
 			style={{ top: "var(--app-offset-top, 0px)" }}
 		>
 			{status ? <FloatingLayerSlot id="status" priority={0} content={status} collapsed={null} /> : null}
-			<div className={cn("yonder-chrome relative flex h-full w-full", phone && "flex-col")}>
+			{headerStatus ? (
+				layout.headerHost ? (
+					createPortal(headerStatus, layout.headerHost)
+				) : (
+					<div
+						data-header-status-fallback
+						className="flex shrink-0 justify-center pt-[var(--safe-area-top,env(safe-area-inset-top))]"
+					>
+						{headerStatus}
+					</div>
+				)
+			) : null}
+			<div className={cn("yonder-chrome relative flex min-h-0 w-full flex-1", phone && "flex-col")}>
 				{!phone ? (
 					<div
 						inert={railBlocked}

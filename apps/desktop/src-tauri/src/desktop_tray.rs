@@ -19,10 +19,10 @@ pub struct TrayState {
     activity: Mutex<serde_json::Value>,
     /// The title currently written to the tray, so a per-second elapsed update only calls the
     /// platform when the visible text actually changes.
-    recording_title: Mutex<Option<String>>,
+    recording_title: Mutex<Option<(bool, String)>>,
 }
 
-/// `● mm:ss`, or `● h:mm:ss` past an hour — the menu bar shows whatever the platform allows.
+/// Elapsed recording time excluding pauses.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 fn short_duration(ms: u64) -> String {
     let total = ms / 1000;
@@ -34,29 +34,56 @@ fn short_duration(ms: u64) -> String {
     }
 }
 
-/// The recording title the tray should show now, or `None` when nothing is recording or it is paused.
+/// Keep a paused recording accessible until its owner actually ends it.
 /// A missing or explicitly null `recording` field — the default from older publishers — means no recording.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-fn recording_title(activity: &serde_json::Value) -> Option<String> {
+fn recording_title(activity: &serde_json::Value) -> Option<(bool, String)> {
     let recording = activity.get("recording")?;
     if recording.get("active").and_then(serde_json::Value::as_bool) != Some(true) {
         return None;
     }
-    // A paused recording keeps its card in the panel but leaves the menu bar, matching the page title.
-    if recording.get("paused").and_then(serde_json::Value::as_bool) == Some(true) {
-        return None;
-    }
+    let paused = recording.get("paused").and_then(serde_json::Value::as_bool) == Some(true);
     let elapsed = recording
         .get("elapsedMs")
         .and_then(serde_json::Value::as_u64)
         .unwrap_or(0);
-    Some(format!("● {}", short_duration(elapsed)))
+    Some((paused, short_duration(elapsed)))
+}
+
+// One status glyph on both platforms. The OS downsamples the RGBA image for the tray.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn recording_icon(paused: bool) -> tauri::image::Image<'static> {
+    let mut pixels = Vec::with_capacity(64 * 64 * 4);
+    for y in 0..64 {
+        for x in 0..64 {
+            let x = (x as f32 - 31.5).abs();
+            let y = (y as f32 - 31.5).abs();
+            let mark = if paused {
+                (5.0..13.0).contains(&x) && y < 14.0
+            } else {
+                (x < 3.0 && y < 18.0)
+                    || ((7.0..13.0).contains(&x) && y < 12.0)
+                    || ((17.0..23.0).contains(&x) && y < 6.0)
+            };
+            let color = if mark {
+                [255, 255, 255, 255]
+            } else if x * x + y * y > 30.0 * 30.0 {
+                [0, 0, 0, 0]
+            } else if paused {
+                [108, 117, 131, 255]
+            } else {
+                [227, 50, 66, 255]
+            };
+            pixels.extend(color);
+        }
+    }
+    tauri::image::Image::new_owned(pixels, 64, 64)
 }
 
 /// macOS shows the title beside the icon; Windows has no tray title, so the same text goes in the
 /// tooltip. Only call the platform when the text changed — the elapsed time ticks every second.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-fn apply_recording_title(state: &TrayState, app: &AppHandle, title: Option<String>) {
+fn apply_recording_title(state: &TrayState, app: &AppHandle, title: Option<(bool, String)>) {
     let Ok(mut current) = state.recording_title.lock() else {
         return;
     };
@@ -66,10 +93,22 @@ fn apply_recording_title(state: &TrayState, app: &AppHandle, title: Option<Strin
     let Some(tray) = app.tray_by_id(TRAY) else {
         return;
     };
+    if current.as_ref().map(|v| v.0) != title.as_ref().map(|v| v.0) {
+        let icon = match title.as_ref() {
+            Some((paused, _)) => Some(recording_icon(*paused)),
+            None => app.default_window_icon().cloned(),
+        };
+        if tray.set_icon(icon).is_err() {
+            return;
+        }
+    }
     #[cfg(target_os = "macos")]
-    let result = tray.set_title(title.as_deref());
+    let result = tray.set_title(title.as_ref().map(|v| v.1.as_str()));
     #[cfg(target_os = "windows")]
-    let result = tray.set_tooltip(title.clone().or_else(|| Some("Yonder".to_string())));
+    let result = tray.set_tooltip(Some(match title.as_ref() {
+        Some((paused, elapsed)) => format!("Yonder  {} {elapsed}", if *paused { "Ⅱ" } else { "●" }),
+        None => "Yonder".to_string(),
+    }));
     if result.is_ok() {
         *current = title;
     }
@@ -125,9 +164,9 @@ fn recording_title_is_short_and_clears_when_not_active() {
     assert_eq!(short_duration(3_600_000), "1:00:00");
     assert_eq!(short_duration(3_723_000), "1:02:03");
     let active = serde_json::json!({ "recording": { "active": true, "paused": false, "elapsedMs": 183_000 } });
-    assert_eq!(recording_title(&active).as_deref(), Some("● 03:03"));
+    assert_eq!(recording_title(&active), Some((false, "03:03".into())));
     let paused = serde_json::json!({ "recording": { "active": true, "paused": true, "elapsedMs": 5_000 } });
-    assert_eq!(recording_title(&paused), None);
+    assert_eq!(recording_title(&paused), Some((true, "00:05".into())));
     let ended = serde_json::json!({ "recording": { "active": false, "paused": false, "elapsedMs": 5_000 } });
     assert_eq!(recording_title(&ended), None);
     assert_eq!(recording_title(&serde_json::json!({ "groups": [] })), None);
@@ -291,6 +330,22 @@ pub fn setup(app: &AppHandle) {
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
+fn open_recording_on_click(button: MouseButton, activity: &serde_json::Value) -> bool {
+    button == MouseButton::Left && recording_title(activity).is_some()
+}
+
+#[cfg(all(test, any(target_os = "macos", target_os = "windows")))]
+#[test]
+fn only_left_click_on_an_active_recording_bypasses_the_panel() {
+    for paused in [true, false] {
+        let activity = serde_json::json!({ "recording": { "active": true, "paused": paused } });
+        assert!(open_recording_on_click(MouseButton::Left, &activity));
+        assert!(!open_recording_on_click(MouseButton::Right, &activity));
+    }
+    assert!(!open_recording_on_click(MouseButton::Left, &serde_json::json!({})));
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 fn setup_native(app: &AppHandle) -> Result<(), String> {
     let icon = app.default_window_icon().ok_or("desktop icon is unavailable")?;
     WebviewWindowBuilder::new(app, PANEL, WebviewUrl::App("index.html?tray-panel=1".into()))
@@ -310,14 +365,27 @@ fn setup_native(app: &AppHandle) -> Result<(), String> {
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
-                button: MouseButton::Left,
+                button,
                 button_state: MouseButtonState::Up,
                 position,
                 rect,
                 ..
             } = event {
                 let app = tray.app_handle();
-                if toggle_panel(app, position, rect).is_err() {
+                // Keep the regular panel (including stop and quit) reachable by right click.
+                let open_recording = app.state::<TrayState>().activity.lock()
+                    .is_ok_and(|activity| open_recording_on_click(button, &activity));
+                if open_recording {
+                    if let Some(panel) = app.get_webview_window(PANEL) {
+                        let _ = panel.hide();
+                    }
+                    let _ = show_main(app);
+                    if let Some(main) = app.get_webview_window(MAIN) {
+                        let _ = main.eval("window.dispatchEvent(new Event('yonder-open-recording'))");
+                    }
+                } else if matches!(button, MouseButton::Left | MouseButton::Right)
+                    && toggle_panel(app, position, rect).is_err()
+                {
                     // If the panel fails, clicking the tray remains a way to recover the main UI.
                     let _ = show_main(app);
                 }

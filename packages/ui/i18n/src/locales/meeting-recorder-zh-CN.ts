@@ -32,8 +32,6 @@ export const meetingRecorderZhCN: typeof meetingRecorderEn = {
 		viewer: "已加入",
 		left: "已断开",
 	},
-	dock: "收回侧栏",
-	enlarge: "并排查看转写和纪要",
 	liveSummary: "实时纪要",
 	summaryThrough: "已整理至 {{time}}",
 	summaryWaiting: "有足够的转写内容后，纪要会在这里更新。",

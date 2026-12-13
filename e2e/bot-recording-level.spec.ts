@@ -56,9 +56,13 @@ for (const mobile of [false, true])
 					const box = await capsule.boundingBox();
 					const composer = await page.locator(".composer-box").boundingBox();
 					if (!box || !composer) return false;
-					if (!mobile)
-						return box.x + box.width / 2 > composer.x + composer.width / 2 && box.y + box.height < composer.y;
-					return Math.abs(box.x + box.width / 2 - (composer.x + composer.width / 2)) < 3;
+					const avatar = await page.locator("[data-chat-agent-avatar]").boundingBox();
+					return Boolean(
+						avatar &&
+							box.x >= avatar.x + avatar.width &&
+							box.y < avatar.y + avatar.height &&
+							box.y + box.height < composer.y,
+					);
 				})
 				.toBe(true);
 			await page.screenshot({ path: testInfo.outputPath("collapsed.png") });

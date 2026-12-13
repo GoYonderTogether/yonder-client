@@ -28,9 +28,9 @@ export function BotPresetOverlay({
 			onExpand={preset.expandDrawer}
 			expandLabel={t("tasks.expandBotConversation", { name: title })}
 		>
+			<div className="flex shrink-0 justify-center empty:hidden">{status}</div>
 			<ShellProvider value={{ mode: "mobile", left: null, meOpen: false }}>{history}</ShellProvider>
 			<div data-preset-composer className="shrink-0 px-[var(--spacing-3)] pb-[var(--spacing-2)] pt-[var(--spacing-1)]">
-				<div className="pb-[var(--spacing-2)] empty:hidden">{status}</div>
 				{children}
 			</div>
 		</Overlay>

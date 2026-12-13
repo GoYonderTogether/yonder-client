@@ -238,6 +238,13 @@ for (const size of sizes) {
 			const panel = await joinedPanel(page);
 			await expect(panel.getByRole("log")).toContainText("先把手机端录音流程走一遍");
 			await expect(panel.getByRole("log").locator("img")).toHaveCount(1);
+			const summary = panel.locator(".meeting-live-summary");
+			await expect(summary).toBeHidden();
+			await panel.getByRole("radio", { name: "实时纪要" }).check();
+			await expect(summary).toBeVisible();
+			await expect(panel.locator(".meeting-transcript-log")).toBeHidden();
+			await panel.getByRole("radio", { name: "实时转写" }).check();
+			await expect(summary).toBeHidden();
 			await expect(panel.getByRole("log")).toContainText("三台设备，一条时间轴");
 			await expect(panel.getByRole("log")).toContainText("已记，第 3 页");
 			await expect(panel.getByRole("log")).toContainText("视频 · 14秒");
@@ -258,8 +265,6 @@ for (const size of sizes) {
 			await page.goto(`/messages/${conversation.id}`);
 			const capsule = page.getByRole("button", { name: "展开录音" });
 			await expect(capsule).toBeVisible();
-			// The list follows the newest line while it is open; the capsule (top-right when wide, above the
-			// composer otherwise) must never cover it.
 			const newest = page.getByText("已记，第 3 页");
 			await expect(newest).toBeVisible();
 			const capsuleBox = await capsule.boundingBox();
@@ -272,7 +277,7 @@ for (const size of sizes) {
 			});
 		});
 
-		test("long capsule label truncates clear of the Bot header", async ({ page }, info) => {
+		test("long recorder names remain accessible without overlapping the Bot header", async ({ page }, info) => {
 			// Exercise the narrow end of the wide layout, where the list still occupies a separate column.
 			if (size.name === "1280") await page.setViewportSize({ width: 1024, height: size.viewport.height });
 			const deviceName = "一台名字特别特别长的录音设备".repeat(12);
@@ -284,13 +289,13 @@ for (const size of sizes) {
 			);
 			await page.goto(`/messages/${conversation.id}`);
 			const capsule = page.locator(".meeting-capsule");
-			const caption = capsule.locator(".meeting-capsule-caption");
 			const avatar = page.locator("[data-chat-agent-avatar]");
 			const identity = page.locator("[data-chat-agent-identity]");
 			const action = page.locator("[data-floating-frame-trailing]");
-			await expect(caption).toContainText(deviceName);
-			await expect(caption).toHaveCSS("text-overflow", "ellipsis");
-			expect(await caption.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+			await expect(capsule.getByRole("button", { name: "展开录音" })).toHaveAccessibleDescription(
+				new RegExp(deviceName),
+			);
+			await expect(capsule).not.toContainText(deviceName);
 			const capsuleBox = await capsule.boundingBox();
 			for (const reserved of [avatar, identity, action]) {
 				await expect(reserved).toBeVisible();
@@ -335,7 +340,7 @@ for (const size of sizes) {
 	});
 }
 
-test("desktop live capsule clips a long caption while the layout resizes", async ({ page }, info) => {
+test("live timer stays by the Bot avatar across desktop and phone widths", async ({ page }, info) => {
 	await stageScene(page, null, [
 		...Array.from({ length: 16 }, (_, index) => ({
 			...message(`history-${index}`, "调整窗口大小时保持最新消息可见。", index % 2 === 0),
@@ -380,41 +385,33 @@ test("desktop live capsule clips a long caption while the layout resizes", async
 	await expect(panel.getByRole("tab", { name: "录音笔记", exact: true })).toHaveAttribute("aria-selected", "true");
 	await panel.getByRole("button", { name: "关闭全部", exact: true }).click();
 	const capsule = page.locator(".meeting-capsule");
-	const caption = capsule.locator(".meeting-capsule-caption");
 	const avatar = page.locator("[data-chat-agent-avatar]");
 	const action = page.locator("[data-floating-frame-trailing]");
 	const inHeader = async () => {
 		const [status, identity] = await Promise.all([capsule.boundingBox(), avatar.boundingBox()]);
 		return Boolean(status && identity && Math.abs(status.y - identity.y) < identity.height);
 	};
-	const longLabel = "长文本省略号检查".repeat(30);
-	for (const width of [1280, 1100, 1024, 800, 520, 1024]) {
+	for (const width of [1280, 1100, 1024, 800, 520, 390, 320, 1024]) {
 		await page.setViewportSize({ width, height: 820 });
-		await expect.poll(inHeader).toBe(width >= 1024);
-		await caption.evaluate((element, text) => {
-			element.textContent = text;
-		}, longLabel);
-		await expect(caption).toHaveCSS("text-overflow", "ellipsis");
-		await expect
-			.poll(() => caption.evaluate((element) => element.scrollWidth > element.clientWidth && element.clientWidth > 0), {
-				message: `caption width at ${width}px`,
-			})
-			.toBe(true);
-		await expect(capsule.getByRole("status", { name: "录制时长" })).toHaveText("00:00:12");
-		await expect(capsule.getByRole("button", { name: "结束录音" })).toBeVisible();
+		await expect.poll(inHeader).toBe(true);
+		await expect(capsule.getByRole("status", { name: "录制时长" })).toHaveText("00:12");
+		await expect(capsule.getByRole("button", { name: "结束录音" })).toHaveCount(0);
 		const capsuleBox = await capsule.boundingBox();
 		for (const reserved of [avatar, action]) {
 			await expect(reserved).toBeVisible();
 			const box = await reserved.boundingBox();
 			expect(apart(capsuleBox, box), JSON.stringify({ capsuleBox, box })).toBe(true);
 		}
-		if (width === 1024 || width === 520)
+		if (width === 320) {
+			const leading = page.locator("[data-floating-frame-leading]");
+			await expect(leading).toBeVisible();
+			const avatarBox = await avatar.boundingBox();
+			expect(apart(avatarBox, await leading.boundingBox())).toBe(true);
+			expect(apart(avatarBox, await action.boundingBox())).toBe(true);
+		}
+		if (width === 1024 || width === 520 || width === 320)
 			await page.screenshot({ path: info.outputPath(`active-desktop-${width}.png`), animations: "disabled" });
 	}
-	// The AI frame has one chat and no list column, so there is no list-width splitter to press; the
-	// in-header placement is already covered by the sweep above at every width.
-	//
-	// (kept out: page.getByRole("separator", { name: "拖动调整列表宽度" }))
 	const capsuleBox = await capsule.boundingBox();
 	const composerBox = await page.locator(".composer-box").boundingBox();
 	const scroll = page.locator("[data-conversation-scroll]");
@@ -435,8 +432,7 @@ test.describe("iPhone 13 preview", () => {
 		await page.goto(`/messages/${conversation.id}`);
 		const capsule = page.getByRole("button", { name: "展开录音" });
 		await expect(capsule).toBeVisible();
-		await expect(page.getByText(/Mac 正在录音/)).toBeVisible();
-		// The capsule floats above the tab bar; the newest line must stay fully above it.
+		await expect(capsule).toHaveAccessibleDescription(/Mac 正在录音/);
 		const newest = page.getByText("已记，第 3 页");
 		await expect(newest).toBeVisible();
 		const capsuleBox = await capsule.boundingBox();

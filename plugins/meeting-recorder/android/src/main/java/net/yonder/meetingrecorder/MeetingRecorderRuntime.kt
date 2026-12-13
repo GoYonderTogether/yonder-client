@@ -37,6 +37,7 @@ internal object MeetingRecorderRuntime {
     @Volatile private var paused = false
     @Volatile private var pausing = false
     var didStop: (() -> Unit)? = null
+    var didChangeClock: ((Long, Boolean) -> Unit)? = null
 
     private fun storage(context: Context): RecordingStore {
         return store ?: RecordingStore(File(context.filesDir, "meeting-recorder")).also { store = it }
@@ -209,6 +210,7 @@ internal object MeetingRecorderRuntime {
             preview = if (transportMode == "live") PreviewPcm("") else null
             watchSilencing(context, recorder)
             worker = thread(name = "meeting-audio-writer") { capture(context, recorder, record) }
+            didChangeClock?.invoke(record.optLong("savedDurationMs"), false)
         } catch (error: Exception) {
             running.set(false)
             active?.let { record ->
@@ -284,6 +286,7 @@ internal object MeetingRecorderRuntime {
             preview = if (record.optString("transportMode") == "live") PreviewPcm("") else null
             watchSilencing(context, recorder)
             worker = thread(name = "meeting-audio-writer") { capture(context, recorder, record) }
+            didChangeClock?.invoke(record.optLong("savedDurationMs"), false)
         } catch (error: Exception) {
             running.set(false); active = null; audio = null; worker = null; inputId = null
             preview = null
@@ -309,6 +312,7 @@ internal object MeetingRecorderRuntime {
             audio = recorder; paused = false; pausing = false; stopReason = null; running.set(true)
             watchSilencing(context, recorder)
             worker = thread(name = "meeting-audio-writer") { capture(context, recorder, record) }
+            didChangeClock?.invoke(record.optLong("savedDurationMs"), false)
         } catch (error: Exception) { recorder.release(); throw error }
     }
 
@@ -378,6 +382,7 @@ internal object MeetingRecorderRuntime {
                     try { storage(context).save(record); paused = true } catch (_: Exception) { stopReason = "audio_capture_or_storage_failed" }
                 }
                 if (paused) {
+                    didChangeClock?.invoke(record.optLong("savedDurationMs"), true)
                     audio = null; worker = null; pendingBytes = 0; audioLevel = 0.0; pausing = false
                     return
                 }

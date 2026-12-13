@@ -26,7 +26,7 @@ export function ListFrame({
 	fullWidthOnPhone?: boolean;
 	children: ReactNode;
 }) {
-	const { mode, left, right: shellRight, detailAction, meOpen, scroll } = useShellChrome();
+	const { mode, left, right: shellRight, detailAction, meOpen, scroll, headerStatusHost } = useShellChrome();
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const scrollKey = scroll?.key;
 	const positions = scroll?.positions;
@@ -50,6 +50,7 @@ export function ListFrame({
 			) : (
 				<div ref={header} data-frame-header className="shrink-0">
 					<TopBar
+						headerStatusHost={headerStatusHost}
 						left={
 							meOpen || phone ? (
 								left
@@ -124,7 +125,7 @@ export function PageFrame({
 	conversationHeader?: boolean;
 	showDetailAction?: boolean;
 }) {
-	const { mode, left, detailAction: shellDetailAction, contentCovered } = useShellChrome();
+	const { mode, left, detailAction: shellDetailAction, contentCovered, headerStatusHost } = useShellChrome();
 	const detailAction = showDetailAction ? shellDetailAction : null;
 	const phone = mode === "mobile";
 	const header = useChromeSize("--frame-header-height", !hideHeader, undefined, floatingHeader);
@@ -158,6 +159,7 @@ export function PageFrame({
 						</div>
 					) : (
 						<TopBar
+							headerStatusHost={headerStatusHost}
 							left={
 								leading ? (
 									<div
@@ -182,7 +184,14 @@ export function PageFrame({
 							phone={phone}
 						/>
 					)}
-					{afterTopBar}
+					{floatingHeader && headerStatusHost ? (
+						<div data-floating-title>
+							{afterTopBar}
+							<div ref={headerStatusHost} data-header-status />
+						</div>
+					) : (
+						afterTopBar
+					)}
 				</div>
 			)}
 			<div

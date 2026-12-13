@@ -173,7 +173,7 @@ cmd_build() {
 
 	echo "==> 准备 iOS 工程（${version} / ${build_number} / ${LAUNCH_BUNDLE}）"
 	(cd "$DESKTOP" && npx --no-install tauri ios init --ci)
-	(cd "$DESKTOP" && IOS_SIGNING_STYLE=development IOS_BUNDLE_ID="${bundle_id_override}" IOS_APP_NAME="${app_name_override}" node prepare-ios.mjs)
+	(cd "$DESKTOP" && MARKETING_VERSION="$version" BUILD_NUMBER="$build_number" IOS_SIGNING_STYLE=development IOS_BUNDLE_ID="${bundle_id_override}" IOS_APP_NAME="${app_name_override}" node prepare-ios.mjs)
 
 	# Homebrew 的 cargo 没有 iOS std；只在这次命令里借用 rustup 的工具链。
 	local toolchain_bin="$HOME/.rustup/toolchains/${RUST_TOOLCHAIN}-aarch64-apple-darwin/bin"

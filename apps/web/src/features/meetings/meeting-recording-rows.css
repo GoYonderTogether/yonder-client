@@ -58,15 +58,6 @@ button.meeting-transcript-message:hover {
 	background: var(--color-bg-hover);
 }
 
-/* A joined device's capsule names the recorder and its duration (DESIGN 3.3). */
-.meeting-capsule-join .meeting-capsule-expand {
-	flex: 1;
-	color: var(--color-text-primary);
-}
-.meeting-capsule[data-measure-only] {
-	visibility: hidden;
-}
-
 /*
  * When the panel is a side page rather than the full-screen dialog, the tab body gives it the full
  * height and the page background; the body then fills it instead of being a dialog card.

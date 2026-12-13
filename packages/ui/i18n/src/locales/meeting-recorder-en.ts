@@ -30,8 +30,6 @@ export const meetingRecorderEn = {
 		viewer: "Joined",
 		left: "Disconnected",
 	},
-	dock: "Dock recording",
-	enlarge: "Read transcript and notes side by side",
 	liveSummary: "Live notes",
 	summaryThrough: "Updated through {{time}}",
 	summaryWaiting: "Notes will appear here once enough speech is transcribed.",

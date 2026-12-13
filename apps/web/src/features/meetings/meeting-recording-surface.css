@@ -461,50 +461,9 @@
 	width: 100%;
 	justify-content: center;
 }
-.meeting-wide-labels {
-	display: none;
-}
 .meeting-recording-status[data-paused] .meeting-level-bars {
 	color: var(--color-text-tertiary);
 }
-@container (min-width: 40rem) {
-	.meeting-recording-header {
-		position: relative;
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-	}
-	.meeting-wide-labels {
-		position: absolute;
-		inset-inline: 0;
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		pointer-events: none;
-	}
-	.meeting-wide-labels strong {
-		padding-inline-start: var(--spacing-6);
-		font-size: var(--text-body);
-		font-weight: var(--font-weight-semibold);
-	}
-	.meeting-recording-tabs {
-		display: none;
-	}
-	.meeting-recording-content .meeting-transcript-panel,
-	.meeting-recording-content[data-summary] .meeting-transcript-panel {
-		display: grid;
-		min-width: 0;
-	}
-	.meeting-recording-content .meeting-live-summary,
-	.meeting-recording-content:not([data-summary]) .meeting-live-summary {
-		display: block;
-		border-inline-start: 1px solid var(--color-border-subtle);
-	}
-	.meeting-recording-content {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-	}
-}
-
 @container (min-width: 22rem) {
 	.meeting-recording-status:has(.meeting-level-bars)::before {
 		display: none;

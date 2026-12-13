@@ -397,8 +397,8 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
     build(None, None)
 }
 
-/// Let the macOS host own the recording menu when its shared tray has been created.
-#[cfg(target_os = "macos")]
+/// Let the desktop host own the recording menu when its shared tray has been created.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 pub fn init_with_host_tray<R: Runtime>(tray_id: &'static str) -> TauriPlugin<R> {
     build(None, Some(tray_id))
 }

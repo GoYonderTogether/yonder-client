@@ -8,6 +8,8 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Bundle
+import java.util.Locale
 import android.os.IBinder
 import org.json.JSONObject
 import kotlin.concurrent.thread
@@ -19,6 +21,7 @@ class MeetingRecorderService : Service() {
         internal var startResult: ((Result<Unit>) -> Unit)? = null
         private const val CHANNEL = "meeting-recording"
         private const val TITLE = "录音笔记 / Recording notes"
+        internal const val OPEN_RECORDING = "net.yonder.meetingrecorder.OPEN"
         private const val NOTIFICATION = 7381
         internal fun startArguments(intent: Intent?): StartArguments? {
             if (intent?.action != "start" && intent?.action != "resume") return null
@@ -49,7 +52,45 @@ class MeetingRecorderService : Service() {
         if (Build.VERSION.SDK_INT >= 26) {
             notifications.createNotificationChannel(NotificationChannel(CHANNEL, TITLE, NotificationManager.IMPORTANCE_LOW))
         }
+        MeetingRecorderRuntime.didChangeClock = { elapsedMs, paused ->
+            // Never interrupt capture if notification permission changes in the background.
+            try { notifications.notify(NOTIFICATION, notification(elapsedMs, paused)) } catch (_: RuntimeException) { }
+        }
         MeetingRecorderRuntime.didStop = { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
+    }
+
+    private fun notification(elapsedMs: Long, paused: Boolean): Notification {
+        val chinese = resources.configuration.locales[0].language == "zh"
+        val label = when {
+            !paused -> if (chinese) "录音中" else "Recording"
+            chinese -> "已暂停"
+            else -> "Paused"
+        }
+        val seconds = elapsedMs / 1000
+        val duration = String.format(Locale.ROOT, "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+        @Suppress("DEPRECATION")
+        val builder = (if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this))
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle(if (paused) "$label · $duration" else label)
+            .setContentText(if (chinese) "点按返回录音笔记" else "Tap to return to recording notes")
+            .setWhen(System.currentTimeMillis() - elapsedMs)
+            .setShowWhen(!paused)
+            .setUsesChronometer(!paused)
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+        if (Build.VERSION.SDK_INT >= 31) builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        if (Build.VERSION.SDK_INT >= 36 && !paused) {
+            // Notification.EXTRA_REQUEST_PROMOTED_ONGOING is named only in newer SDKs.
+            builder.addExtras(Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
+        }
+        packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
+            launch.action = OPEN_RECORDING
+            launch.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            builder.setContentIntent(PendingIntent.getActivity(this, 0, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+        }
+        val stop = PendingIntent.getService(this, 1, Intent(this, MeetingRecorderService::class.java).setAction("stop"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        builder.addAction(Notification.Action.Builder(null, if (chinese) "结束" else "Stop", stop).build())
+        return builder.build()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -62,22 +103,12 @@ class MeetingRecorderService : Service() {
         // Never restart the microphone after process death or a service restart without a new user start.
         val arguments = startArguments(intent)
         if (arguments == null) { stopSelf(); return START_NOT_STICKY }
-        @Suppress("DEPRECATION")
-        val builder = (if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this))
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle(TITLE)
-            .setContentText("Audio is saved on this device / 音频保存在本机")
-            .setOngoing(true)
-        packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
-            builder.setContentIntent(PendingIntent.getActivity(this, 0, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-        }
-        val stop = PendingIntent.getService(this, 1, Intent(this, MeetingRecorderService::class.java).setAction("stop"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        builder.addAction(Notification.Action.Builder(null, "Stop / 结束", stop).build())
+        val foreground = notification(0, false)
         val callback = startResult
         startResult = null
         try {
-            if (Build.VERSION.SDK_INT >= 30) startForeground(NOTIFICATION, builder.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-            else startForeground(NOTIFICATION, builder.build())
+            if (Build.VERSION.SDK_INT >= 30) startForeground(NOTIFICATION, foreground, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            else startForeground(NOTIFICATION, foreground)
             if (arguments.resumeId != null && arguments.inputId != null) {
                 thread(name = "meeting-audio-route") {
                     val result = runCatching {
@@ -102,6 +133,7 @@ class MeetingRecorderService : Service() {
     override fun onDestroy() {
         MeetingRecorderRuntime.stop("service_stopped")
         MeetingRecorderRuntime.didStop = null
+        MeetingRecorderRuntime.didChangeClock = null
         super.onDestroy()
     }
 }

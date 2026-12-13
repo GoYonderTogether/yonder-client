@@ -1,8 +1,6 @@
 import type { Conversation, MeetingLiveCurrent } from "@yonder/protocol";
-import { IconButton } from "@yonder/ui-components";
 import { keys, useApi, useDataQueryClient, useMessages } from "@yonder/ui-data";
 import { ConfirmDialog } from "@yonder/ui-shell";
-import { Maximize2, Minimize2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { liveTranscriptEntries } from "../../app/live-transcript.ts";
@@ -132,8 +130,6 @@ export function useMeetingRecordingSurface(
 	const capsule = useRef<HTMLElement>(null);
 	const seen = useRef<string | undefined>(undefined);
 	const [expanded, setExpanded] = useState<string>();
-	const [wideScope, setWideScope] = useState<string>();
-	// Ending asks once, from the panel's end button and from the capsule's, on any device (DESIGN 3.4).
 	const [confirmingEnd, setConfirmingEnd] = useState(false);
 	const [ending, setEnding] = useState(false);
 	const [confirmingJoinEnd, setConfirmingJoinEnd] = useState(false);
@@ -163,7 +159,12 @@ export function useMeetingRecordingSurface(
 	// belongs to the account, not to the open chat, so it shows on every tab (FLOATING-LAYER 2.1).
 	const joinScene = useMeetingLiveScene(ownerId ?? undefined);
 	const ownerScene = isLive && id && joinScene?.clientRecordingId === id ? joinScene : undefined;
-	const liveSummary = live?.liveSummary ?? ownerScene?.liveSummary;
+	// The scene and upload cursor refresh independently. Keep the draft that covers more speech.
+	const sceneSummary = ownerScene?.liveSummary;
+	const liveSummary =
+		sceneSummary && (!live?.liveSummary || sceneSummary.throughMs > live.liveSummary.throughMs)
+			? sceneSummary
+			: live?.liveSummary;
 	const primarySource = ownerScene?.sources.find((item) => item.role === "primary_audio");
 	const scenePhotos = useScenePhotos(ownerScene?.meetingId, ownerScene?.photos);
 	const sceneMessages = useMessages(ownerScene?.conversationId ?? null);
@@ -193,18 +194,18 @@ export function useMeetingRecordingSurface(
 	const joinScope = joinable ? `join:${joinable.meetingId}` : undefined;
 	const joinForeground = Boolean(joinable && joinable.conversationId === foregroundConversationId);
 
-	const wide = Boolean(expanded && expanded === wideScope);
-	const resizeLabel = t(wide ? "meetingRecorder.dock" : "meetingRecorder.enlarge");
-	const resizeControl = fullScreen ? null : (
-		<IconButton
-			size="sm"
-			aria-label={resizeLabel}
-			title={resizeLabel}
-			onClick={() => setWideScope(wide ? undefined : expanded)}
-		>
-			{wide ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-		</IconButton>
-	);
+	const openRecording = useCallback(() => {
+		const target = id ? source : joinable?.conversationId;
+		const key = id ? scope : joinScope;
+		if (!target || !key) return;
+		if (target !== foregroundConversationId) showSource({ id: target });
+		setExpanded(key);
+	}, [foregroundConversationId, id, source, scope, joinable?.conversationId, joinScope, showSource]);
+	useEffect(() => {
+		window.addEventListener("yonder-open-recording", openRecording);
+		return () => window.removeEventListener("yonder-open-recording", openRecording);
+	}, [openRecording]);
+
 	function startNew(target: Conversation | undefined) {
 		if (!ownerId || !target || recorder.state.activeId || interrupted || recorder.busy) return;
 		showSource(target);
@@ -252,7 +253,6 @@ export function useMeetingRecordingSurface(
 			// The open panel shows the upload failure and its retry action.
 			return false;
 		}
-		setWideScope(undefined);
 		setExpanded((current) => (current === expanded ? undefined : current));
 		requestAnimationFrame(() => capsule.current?.querySelector("button")?.focus({ preventScroll: true }));
 		return true;
@@ -285,6 +285,10 @@ export function useMeetingRecordingSurface(
 	}
 
 	function recorderEndConfirm() {
+		const excerpt = liveSummary?.body || transcript.at(-1)?.text;
+		const coverage = liveSummary?.body
+			? t("meetingRecorder.summaryThrough", { time: recordingDuration(liveSummary.throughMs) })
+			: t("meetingRecorder.latestTranscript");
 		return (
 			<ConfirmDialog
 				open={confirmingEnd}
@@ -294,16 +298,13 @@ export function useMeetingRecordingSurface(
 					<>
 						<span className="meeting-end-duration">
 							{recordingDuration(active?.durationMs ?? 0)}
+							{excerpt ? ` · ${coverage}` : null}
 							{photos.length > 0 ? ` · ${t("meetingRecorder.endPhotos", { count: photos.length })}` : null}
 							{ownerScene?.clips?.length
 								? ` · ${t("meetingRecorder.endClips", { count: ownerScene.clips.length })}`
 								: null}
 						</span>
-						{liveSummary?.body ? (
-							<span className="meeting-end-excerpt">{liveSummary.body}</span>
-						) : transcript[0]?.text ? (
-							<span className="meeting-end-excerpt">{transcript[0].text}</span>
-						) : null}
+						{excerpt ? <span className="meeting-end-excerpt">{excerpt}</span> : null}
 						{(ownerScene?.sources.filter((source) => !source.leftAt).length ?? 0) > 1 ? (
 							<span className="block">{t("meetingRecorder.confirmEndBody")}</span>
 						) : null}
@@ -354,23 +355,14 @@ export function useMeetingRecordingSurface(
 			interrupted.conversationId === foregroundConversationId ? (
 				<MeetingRecovery recorder={recorder} recording={interrupted} />
 			) : null;
-		const joinStatus = joinable ? (
-			<MeetingJoinCapsule
-				scene={joinable}
-				onOpen={() => {
-					// Opening from another tab or chat goes back to the recording's chat first, so a message
-					// typed in the panel lands in the conversation the Bot is reading.
-					showSource({ id: joinable.conversationId });
-					setExpanded(joinScope);
-				}}
-				hidden={joinForeground && expanded === joinScope}
-			/>
-		) : null;
+		const joinStatus =
+			joinable && !(joinForeground && expanded === joinScope) ? (
+				<MeetingJoinCapsule scene={joinable} onOpen={openRecording} capsuleRef={capsule} />
+			) : null;
 		const joinPanel =
 			joinable && joinForeground && expanded === joinScope ? (
 				<MeetingJoinPanel
 					key={joinable.meetingId}
-					headerExtra={resizeControl}
 					scene={joinable}
 					ownerId={ownerId ?? undefined}
 					offline={offline}
@@ -383,8 +375,8 @@ export function useMeetingRecordingSurface(
 			status: recovery ?? joinStatus,
 			panel: joinPanel,
 			endConfirm: joinable && joinForeground ? joinEndConfirm(joinable) : null,
-			recordingPresent: Boolean(joinable),
-			cover: fullScreen || wide,
+			recordingPresent: Boolean(joinable && !recovery),
+			cover: fullScreen,
 			openKey: joinPanel ? joinScope : undefined,
 			collapse,
 			start: startNew,
@@ -418,26 +410,13 @@ export function useMeetingRecordingSurface(
 		);
 		if (ownerId) void queryClient.invalidateQueries({ queryKey: keys.storageQuota(ownerId) });
 	}
-	const status = (
-		<MeetingRecorderCapsule
-			recorder={recorder}
-			caption={foreground ? transcript.at(-1)?.text : undefined}
-			offline={foreground && offline}
-			live={foreground && isLive}
-			hiddenWhileExpanded={foreground && expanded === scope}
-			onExpand={() => {
-				// Away from the recording's chat, the capsule first returns to it; the panel then opens there.
-				if (!foreground && source) showSource({ id: source });
-				setExpanded(scope);
-			}}
-			onEndRequest={requestEnd}
-			capsuleRef={capsule}
-		/>
-	);
+	const status =
+		foreground && expanded === scope ? null : (
+			<MeetingRecorderCapsule recorder={recorder} offline={offline} onExpand={openRecording} capsuleRef={capsule} />
+		);
 	const panel =
 		foreground && expanded === scope ? (
 			<MeetingRecordingPanel
-				headerExtra={resizeControl}
 				title={active.title?.trim() || t("meetingRecorder.panelTitle")}
 				durationMs={active.durationMs}
 				micPicker={recorder ? <MeetingMicrophonePicker compact recorder={recorder} recordingId={active.id} /> : null}
@@ -486,7 +465,7 @@ export function useMeetingRecordingSurface(
 		panel,
 		endConfirm: recorderEndConfirm(),
 		recordingPresent: true,
-		cover: fullScreen || wide,
+		cover: fullScreen,
 		openKey: foreground && expanded === scope ? scope : undefined,
 		collapse,
 		start: (target: Conversation | undefined) => {

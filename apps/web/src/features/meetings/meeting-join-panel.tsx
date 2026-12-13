@@ -1,12 +1,10 @@
 import type { MeetingLiveCurrent } from "@yonder/protocol";
 import { keys, useApi, useDataQueryClient, useMessages } from "@yonder/ui-data";
-import { Mic } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type Ref, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { liveTranscriptEntries } from "../../app/live-transcript.ts";
 import type { MeetingBackup } from "../../app/use-meeting-backup.ts";
 import { mergeMeetingPreview } from "../../lib/meeting-preview.ts";
-import { recordingDuration } from "./index.ts";
 import {
 	deviceIdentity,
 	deviceShortName,
@@ -16,6 +14,7 @@ import {
 	useLiveSource,
 	useScenePhotos,
 } from "./meeting-live-scene.ts";
+import { RecordingIndicator, recordingDuration } from "./meeting-recorder-capsule.tsx";
 import { MeetingRecordingPanel } from "./meeting-recording-panel.tsx";
 
 /**
@@ -24,7 +23,6 @@ import { MeetingRecordingPanel } from "./meeting-recording-panel.tsx";
  * device's own role is viewer until the person taps to record or to take photos.
  */
 export function MeetingJoinPanel({
-	headerExtra,
 	scene,
 	ownerId,
 	offline,
@@ -32,7 +30,6 @@ export function MeetingJoinPanel({
 	backup,
 	onLocalMediaFinish,
 }: {
-	headerExtra?: ReactNode;
 	scene: MeetingLiveCurrent;
 	ownerId?: string | undefined;
 	offline: boolean;
@@ -135,7 +132,6 @@ export function MeetingJoinPanel({
 	const deviceLeftName = primary?.leftAt ? primary.deviceName : undefined;
 	return (
 		<MeetingRecordingPanel
-			headerExtra={headerExtra}
 			title={scene.title?.trim() || t("meetingRecorder.panelTitle")}
 			durationMs={Math.max(0, Date.now() - scene.startedAtMs)}
 			paused={scene.captureState === "paused"}
@@ -188,11 +184,11 @@ export function MeetingJoinPanel({
 export function MeetingJoinCapsule({
 	scene,
 	onOpen,
-	hidden,
+	capsuleRef,
 }: {
 	scene: MeetingLiveCurrent;
 	onOpen: () => void;
-	hidden?: boolean;
+	capsuleRef: Ref<HTMLElement>;
 }) {
 	const { t } = useTranslation();
 	const audio = scene.sources.find((source) => source.role === "primary_audio");
@@ -202,24 +198,13 @@ export function MeetingJoinCapsule({
 		const timer = setInterval(() => setNow(Date.now()), 1000);
 		return () => clearInterval(timer);
 	}, []);
-	const duration = recordingDuration(Math.max(0, now - scene.startedAtMs));
+	const durationMs = Math.max(0, now - scene.startedAtMs);
 	return (
-		<section
-			className="meeting-capsule meeting-capsule-join"
-			aria-label={t("meetingRecorder.recording")}
-			data-measure-only={hidden || undefined}
-			aria-hidden={hidden || undefined}
-			inert={hidden}
-		>
-			<button
-				type="button"
-				className="meeting-capsule-expand"
-				onClick={onOpen}
-				aria-label={t("meetingRecorder.expand")}
-			>
-				<Mic size={14} aria-hidden="true" />
-				<span className="meeting-capsule-caption">{t("meetingRecorder.joinRecording", { device, duration })}</span>
-			</button>
-		</section>
+		<RecordingIndicator
+			durationMs={durationMs}
+			label={t("meetingRecorder.joinRecording", { device, duration: recordingDuration(durationMs) })}
+			onOpen={onOpen}
+			capsuleRef={capsuleRef}
+		/>
 	);
 }

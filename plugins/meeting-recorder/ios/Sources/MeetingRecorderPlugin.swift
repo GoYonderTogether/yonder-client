@@ -24,6 +24,7 @@ private struct PreviewArgs: Decodable {
 
 final class MeetingRecorderPlugin: Plugin {
   private let queue = DispatchQueue(label: "net.yonder.meeting-recorder")
+  private let activity = RecordingActivity()
   private var owner: String?
   private var store: RecordingStore?
   private var engine: AVAudioEngine?
@@ -39,6 +40,7 @@ final class MeetingRecorderPlugin: Plugin {
 
   override init() {
     super.init()
+    activity.end() // Remove an interrupted session after process death.
     let center = NotificationCenter.default
     observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: nil) { [weak self] note in
       guard (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue else { return }
@@ -262,6 +264,7 @@ final class MeetingRecorderPlugin: Plugin {
         try self.installCapture(engine, record: record, start: true)
         let result = try self.state(args.ownerId)
         started = true
+        self.activity.update(elapsedMs: 0)
         return result
       }
     }
@@ -351,6 +354,7 @@ final class MeetingRecorderPlugin: Plugin {
     }
     defer { deactivateAudio() }
     discardEngine()
+    activity.end()
     active = nil
     if let preview = preview, !preview.readerId.isEmpty { previewTail = (record.id, preview) }
     preview = nil
@@ -392,6 +396,7 @@ final class MeetingRecorderPlugin: Plugin {
         catch { try? self.finish(state: "interrupted", reason: "audio_storage_failed"); throw error }
       }
       if record.remainingMs == 0 { try self.finish(state: "ended", reason: nil) }
+      else { self.activity.update(elapsedMs: record.savedDurationMs, paused: true) }
       return try self.state(args.ownerId)
     }
   }
@@ -443,6 +448,7 @@ final class MeetingRecorderPlugin: Plugin {
         throw RecorderFailure.inputUnavailable
       }
       try storage().save(record)
+      activity.update(elapsedMs: record.savedDurationMs)
     } catch {
       discardEngine()
       active = nil
@@ -463,6 +469,7 @@ final class MeetingRecorderPlugin: Plugin {
       self.discardEngine()
       try self.installCapture(AVAudioEngine(), record: record, start: true)
       self.paused = false
+      self.activity.update(elapsedMs: record.savedDurationMs)
       return try self.state(args.ownerId)
     }
   }
