@@ -163,9 +163,11 @@ test("Bot activity and conversation actions are separate; returning to the chat 
 	await input.fill("保留我的话");
 	const identity = page.locator("[data-chat-agent-identity]");
 	const status = page.getByRole("dialog", { name: "Bot 状态", exact: true });
-	const color = await identity
-		.locator("[data-avatar-fallback]")
-		.evaluate((node) => getComputedStyle(node).backgroundColor);
+	// The animated face paints its body inside a transparent SVG so its hands can move around it.
+	const shell = identity.locator("[data-avatar-fallback] .bot-motion-shell");
+	await expect(shell).toBeVisible();
+	const color = await shell.evaluate((node) => getComputedStyle(node).fill);
+	expect(color).toMatch(/^rgb\(/);
 	await identity.click();
 	await expect(status.locator("[data-avatar-fallback]")).toHaveCSS("background-color", color);
 	const actions = page.getByRole("button", { name: "对话操作" });

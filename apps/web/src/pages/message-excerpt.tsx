@@ -1,8 +1,47 @@
-import { type PointerEvent, useLayoutEffect, useRef, useState } from "react";
+import { type PointerEvent, type ReactNode, type Touch, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { copyText } from "../lib/clipboard.ts";
 import { MessageActionIcon } from "./message-action-icon.tsx";
+
+function sameTap(start: Touch | null, point: Touch) {
+	return (
+		start?.identifier === point.identifier &&
+		Math.hypot(point.clientX - start.clientX, point.clientY - start.clientY) <= 8
+	);
+}
+
+function ExcerptAction({ children, onClick }: { children: ReactNode; onClick: () => void }) {
+	const tap = useRef<Touch | null>(null);
+	return (
+		<button
+			type="button"
+			onClick={onClick}
+			onTouchStart={({ touches }) => {
+				tap.current = touches.length === 1 ? touches.item(0) : null;
+			}}
+			onTouchMove={({ touches }) => {
+				if (touches.length !== 1 || !sameTap(tap.current, touches.item(0))) tap.current = null;
+			}}
+			onTouchCancel={() => {
+				tap.current = null;
+			}}
+			onTouchEnd={(event) => {
+				// A handle drag can suppress the next compatibility click. Consume the tap here
+				// so a delayed click cannot land on the chat after the panel has closed.
+				if (!event.cancelable) return;
+				event.preventDefault();
+				const start = tap.current;
+				tap.current = null;
+				const end = event.changedTouches.item(0);
+				if (event.touches.length || !sameTap(start, end)) return;
+				if (event.currentTarget.contains(document.elementFromPoint(end.clientX, end.clientY))) onClick();
+			}}
+		>
+			{children}
+		</button>
+	);
+}
 
 function dragBoundary(range: Range, content: HTMLElement, edge: "start" | "end", event: PointerEvent) {
 	const x = event.clientX,
@@ -154,8 +193,7 @@ export function MessageExcerpt({
 				className="bubble-glass"
 				style={{ visibility: drag ? "hidden" : "visible" }}
 			>
-				<button
-					type="button"
+				<ExcerptAction
 					onClick={() => {
 						void copyText(text);
 						onClose();
@@ -163,10 +201,9 @@ export function MessageExcerpt({
 				>
 					<MessageActionIcon name="copy" />
 					{t("app.copy")}
-				</button>
+				</ExcerptAction>
 				{onQuote && (
-					<button
-						type="button"
+					<ExcerptAction
 						onClick={() => {
 							onClose();
 							document
@@ -176,7 +213,7 @@ export function MessageExcerpt({
 					>
 						<MessageActionIcon name="quote" />
 						{t("chat.followUp")}
-					</button>
+					</ExcerptAction>
 				)}
 			</div>
 			{(["start", "end"] as const).map((edge) => (

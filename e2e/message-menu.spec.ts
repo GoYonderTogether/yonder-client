@@ -273,6 +273,31 @@ test.describe("touch excerpts", () => {
 		expect(api.sent[0]).toMatchObject({ replyToId: source.id, body: "> 「下周二」\n\n那天几点？" });
 		await expect(preview).toBeHidden();
 	});
+	test("follow-up ignores cancelled or sliding touches and works without a compatibility click", async ({ page }) => {
+		const { incoming } = await openChat(page);
+		const bubble = incoming.locator(".message-bubble");
+		await bubble.tap();
+		await bubble.tap();
+		const follow = page.locator("[data-excerpt-menu]").getByRole("button", { name: "追问" });
+		const { session, point } = await beginTouch(page, follow);
+		await session.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+		await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+		await session.send("Input.dispatchTouchEvent", {
+			type: "touchMove",
+			touchPoints: [{ x: point.x, y: point.y - 46 }],
+		});
+		await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+		await session.detach();
+		await expect(follow).toBeVisible();
+		// Model a browser suppressing the synthesized mouse click after a drag.
+		await follow.evaluate((button) => {
+			button.addEventListener("touchstart", (e) => e.preventDefault(), { once: true, passive: false });
+		});
+		await follow.tap();
+		await expect(follow).toBeHidden();
+		await expect(page.locator(".composer-text:visible")).toBeFocused();
+		await expect(page.locator("[data-message-quote-draft]")).toContainText(incomingText);
+	});
 	test("select text from own message menu without rating controls or losing the draft", async ({ page }) => {
 		const { own } = await openChat(page);
 		const { session } = await beginTouch(page, own.locator(".message-bubble"));
