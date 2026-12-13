@@ -38,6 +38,7 @@ const ERRORS = new Set<DeviceModelError>([
 	"invalid_response",
 	"timeout",
 	"cancelled",
+	"quota_exhausted",
 	"upstream_rejected",
 ]);
 
@@ -71,6 +72,20 @@ export function deviceLocalRequest(event: unknown): DeviceLocalRequest | null {
 	)
 		return null;
 	return value as unknown as DeviceLocalRequest;
+}
+
+/** The native command accepts only these fields; timestamps and IDs use IPC names. */
+export function nativeRelayRequest(request: DeviceLocalRequest) {
+	const { relayId, endpointId, revision, expiresAt, operation, protocol } = request;
+	return {
+		requestId: relayId,
+		endpointId,
+		revision,
+		expiresAtMs: Date.parse(expiresAt),
+		operation,
+		protocol,
+		...(request.operation === "chat" ? { body: request.body } : {}),
+	};
 }
 
 /**

@@ -61,13 +61,17 @@ pub(crate) fn unix_now() -> u64 {
 }
 
 pub(crate) fn new_host_id() -> Result<String, Error> {
+    Ok(format!("urn:uuid:{}", random_uuid()?))
+}
+
+pub(crate) fn random_uuid() -> Result<String, Error> {
     let mut bytes = [0; 16];
     getrandom::fill(&mut bytes).map_err(|_| FAILED)?;
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
     let id = format!("{:032x}", u128::from_be_bytes(bytes));
     Ok(format!(
-        "urn:uuid:{}-{}-{}-{}-{}",
+        "{}-{}-{}-{}-{}",
         &id[..8],
         &id[8..12],
         &id[12..16],

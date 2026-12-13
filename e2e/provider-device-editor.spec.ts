@@ -289,9 +289,7 @@ test("desktop shell uses the same editor and keeps localhost in the current-devi
 	});
 	await page.goto("/me/models/add");
 	await page.getByRole("button", { name: "自定义供应商", exact: true }).click();
-	await expect(location(page)).toHaveText("云端");
-	await location(page).click();
-	await page.getByRole("option", { name: /工作 Mac.*在线/ }).click();
+	await expect(location(page)).toHaveText("工作 Mac · 在线");
 	await expect(page.getByRole("button", { name: /^请求地址:/ })).toHaveCount(0);
 	await expect(url(page)).toHaveCount(1);
 	await expect(url(page)).toBeEditable();

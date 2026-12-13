@@ -22,7 +22,14 @@ function provider(overrides: Partial<Provider> & { models: string[] }): Provider
 }
 
 function catalog(items: Provider[]): ProviderList {
-	return { items, platformModels: [], defaultChoice: null, modelOrder: null };
+	return {
+		items,
+		platformModels: [],
+		defaultChoice: null,
+		modelOrder: null,
+		subtaskModelOrder: ["mdl_opus"],
+		baselineChoice: "mdl_official",
+	};
 }
 
 describe("list_models", () => {
@@ -46,6 +53,8 @@ describe("list_models", () => {
 			result: {
 				defaultChoice: null,
 				modelOrder: null,
+				subtaskModelOrder: ["mdl_opus"],
+				baselineChoice: "mdl_official",
 				noteModeApplied: "full",
 				providers: [
 					{

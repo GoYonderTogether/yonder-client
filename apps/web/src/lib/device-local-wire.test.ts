@@ -98,5 +98,6 @@ test("a failure the server does not recognise becomes the one it does", () => {
 	expect(deviceModelError(new Error("timeout"))).toBe("timeout");
 	expect(deviceModelError("upstream_rejected")).toBe("upstream_rejected");
 	expect(deviceModelError(new Error("connect_failed"))).toBe("endpoint_unavailable");
+	expect(deviceModelError("quota_exhausted")).toBe("quota_exhausted");
 	expect(deviceModelError(undefined)).toBe("endpoint_unavailable");
 });

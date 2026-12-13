@@ -14,13 +14,21 @@ const qwen = "mdl_qwen";
 const backup = "mdl_backup";
 const helper = { ...bot, id: "model-order-bot", ownerId: person.id, isDefault: false, displayName: "排序 Bot" };
 
-async function setup(page: Page, initial: string[] | null = null) {
+async function setup(page: Page, initial: string[] | null = null, roles = false) {
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await isolateChat(page, { items: [] });
 	let global = initial;
+	let children: string[] | null = null;
 	let relayOnline = true;
-	let member: Member = { ...helper, modelChoice: glm, modelOrder: [glm, deepseek], modelEffort: "high" };
-	const globalWrites: Array<{ modelOrder: string[] }> = [];
+	let member: Member = {
+		...helper,
+		...(roles ? { subtaskModelOrder: null } : {}),
+		modelChoice: glm,
+		modelOrder: [glm, deepseek],
+		modelEffort: "high",
+	};
+	type AccountOrder = { modelOrder?: string[] | null; subtaskModelOrder?: string[] | null };
+	const globalWrites: AccountOrder[] = [];
 	const sceneWrites: SaveSceneRequest[] = [];
 	const botWrites: UpdateBotRequest[] = [];
 	const models = [
@@ -30,6 +38,7 @@ async function setup(page: Page, initial: string[] | null = null) {
 	const providers = () => ({
 		defaultChoice: global?.[0] ?? deepseek,
 		modelOrder: global,
+		...(roles ? { baselineChoice: deepseek, subtaskModelOrder: children } : {}),
 		items: [
 			{
 				id: "prv_device",
@@ -68,9 +77,10 @@ async function setup(page: Page, initial: string[] | null = null) {
 	await page.route("**/v1/providers", (route) => route.fulfill({ json: providers() }));
 	await page.route("**/v1/models/default-order", (route) => {
 		expect(route.request().method()).toBe("PUT");
-		const body = route.request().postDataJSON() as { modelOrder: string[] };
+		const body = route.request().postDataJSON() as AccountOrder;
 		globalWrites.push(body);
-		global = body.modelOrder;
+		if (body.modelOrder !== undefined) global = body.modelOrder;
+		if (body.subtaskModelOrder !== undefined) children = body.subtaskModelOrder;
 		return route.fulfill({ json: providers() });
 	});
 	await page.route("**/v1/models/scenes", (route) => route.fulfill({ json: { scenes } }));
@@ -184,6 +194,40 @@ test("global, scene and Bot orders save independently with keyboard and scope be
 			modelOrder: [glm, qwen],
 			modelEffort: null,
 		});
+});
+
+test("main and subtask preferences are independent, and a Bot can return to account defaults", async ({ page }) => {
+	const { globalWrites, botWrites } = await setup(page, [qwen, glm], true);
+	const button = (name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" }).last();
+	await page.goto("/me/models");
+	await expect(button(/^主模型/)).toContainText("Qwen");
+	await expect(button(/^子任务/)).toContainText("DeepSeek Flash");
+	await expect(button(/^记忆整理/)).toHaveCount(0);
+	await button(/^高级/).click();
+	await expect(button(/^记忆整理/)).toBeVisible();
+	await button(/^子任务/).click();
+	await button("添加 Qwen").click();
+	await expect.poll(() => globalWrites.at(-1)).toEqual({ subtaskModelOrder: [qwen] });
+	await button("添加 GLM Flash").click();
+	await expect.poll(() => globalWrites.at(-1)).toEqual({ subtaskModelOrder: [qwen, glm] });
+	await grip(page, "GLM Flash").press("Home");
+	await expect.poll(() => globalWrites.at(-1)).toEqual({ subtaskModelOrder: [glm, qwen] });
+	await page.goto(`/me/bots/${helper.id}/model`);
+	await button(/^子任务/).click();
+	await expect(page.getByText("GLM Flash", { exact: true }).first()).toBeVisible();
+	await button("添加 Qwen").click();
+	await expect.poll(() => botWrites.at(-1)).toEqual({ subtaskModelOrder: [qwen] });
+	await button("跟随全局").click();
+	await expect.poll(() => botWrites.at(-1)).toEqual({ subtaskModelOrder: null });
+	await page.goto("/me/models/default");
+	await expect(button("添加 DeepSeek Flash")).toHaveCount(0);
+	await expect(grip(page, "DeepSeek Flash")).toBeVisible();
+	await grip(page, "DeepSeek Flash").press("Home");
+	await expect.poll(() => globalWrites.at(-1)).toEqual({ modelOrder: [deepseek, qwen, glm] });
+	await button("恢复平台默认").click();
+	await expect.poll(() => globalWrites.at(-1)).toEqual({ modelOrder: null });
+	await page.goto("/me/models");
+	await expect(button(/^子任务/)).toContainText("GLM Flash");
 });
 
 test.describe("phone", () => {

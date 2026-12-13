@@ -28,6 +28,8 @@ mod chatgpt_provider;
 mod chatgpt_provider_http;
 #[cfg(desktop)]
 mod chatgpt_provider_store;
+#[cfg(desktop)]
+mod chatgpt_relay;
 
 #[cfg(desktop)]
 mod desktop_credentials;
@@ -350,6 +352,8 @@ pub fn run() {
             chatgpt_provider::chatgpt_provider_authorize,
             chatgpt_provider::chatgpt_provider_cancel,
             chatgpt_provider::chatgpt_provider_save,
+            chatgpt_relay::chatgpt_provider_share,
+            chatgpt_relay::device_model_subscriptions,
             chatgpt_provider::chatgpt_provider_disconnect,
             chatgpt_provider::chatgpt_provider_delete,
             chatgpt_provider::chatgpt_provider_quota,

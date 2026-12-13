@@ -203,8 +203,23 @@ pub(crate) async fn stream(
     if let Some(effort) = effort {
         body["reasoning"] = json!({ "effort": effort });
     }
-    let body = serde_json::to_vec(&body).map_err(|_| "invalid_request")?;
-    if !valid_id(model) || body.len() > MAX_JSON {
+    if !valid_id(model) { return Err("invalid_request"); }
+    response_frames(token,account_id,&body, |frame| {
+        let payload = frame.strip_prefix("data: ").ok_or("invalid_response")?;
+        let event = serde_json::from_str(payload).map_err(|_| "invalid_response")?;
+        response_event(&event, &mut emit)
+    }).await
+}
+
+/// Both local tasks and explicitly approved Bot endpoints use the same fixed subscription API.
+pub(crate) async fn response_frames(
+    token: &str,
+    account_id: Option<&str>,
+    body: &Value,
+    mut emit: impl FnMut(String) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let body = serde_json::to_vec(body).map_err(|_| "invalid_request")?;
+    if body.len() > MAX_JSON {
         return Err("invalid_request");
     }
     let response = identity(
@@ -230,16 +245,54 @@ pub(crate) async fn stream(
         return Err("invalid_response");
     }
     let mut parser = SseFrames::new(Wire::OpenAiResponses);
+    let mut guard = ResponseGuard::default();
     while let Some(bytes) = response.chunk().await.map_err(|_| "network_error")? {
         if parser.push(&bytes, Some(token), &mut |frame| {
-            let payload = frame.strip_prefix("data: ").ok_or("invalid_response")?;
-            let event = serde_json::from_str(payload).map_err(|_| "invalid_response")?;
-            response_event(&event, &mut emit)
+            guard.forward(frame, token, account_id, &mut emit)
         })? {
             return Ok(());
         }
     }
     Err("invalid_response")
+}
+
+/// Keep a possible echoed credential prefix across text and tool argument deltas. Whole
+/// events are emitted in input order only after the prefix is known to be harmless.
+#[derive(Default)]
+struct ResponseGuard {
+    held: Vec<String>,
+    prefix: String,
+}
+
+impl ResponseGuard {
+    fn forward(&mut self, frame: String, token: &str, workspace: Option<&str>,
+        emit: &mut impl FnMut(String) -> Result<(), Error>) -> Result<(), Error> {
+        let payload = frame.strip_prefix("data: ").ok_or("invalid_response")?;
+        let event: Value = serde_json::from_str(payload).map_err(|_| "invalid_response")?;
+        // Error bodies can mention account details. Map their code locally and never forward them.
+        response_event(&event, &mut |_| Ok(()))?;
+        let keys = [Some(token), workspace];
+        let secrets = keys.into_iter().flatten().filter(|s| !s.is_empty());
+        if let Some(delta) = event.get("delta").and_then(Value::as_str) {
+            self.prefix.push_str(delta);
+        }
+        let mut held = 0;
+        for secret in secrets {
+            if crate::device_model_http::contains_credential(&event, secret) || self.prefix.contains(secret) {
+                return Err("invalid_response");
+            }
+            let n = self.prefix.len().min(secret.len().saturating_sub(1));
+            held = held.max((1..=n).rev().find(|n| self.prefix.as_bytes().ends_with(&secret.as_bytes()[..*n])).unwrap_or(0));
+        }
+        if held > 0 && event["type"] != "response.completed" {
+            self.prefix.drain(..self.prefix.len()-held);
+            self.held.push(frame);
+            return Ok(());
+        }
+        self.prefix.clear();
+        for pending in self.held.drain(..) { emit(pending)?; }
+        emit(frame)
+    }
 }
 
 fn response_event(
@@ -379,6 +432,26 @@ mod tests {
             SseFrames::new(Wire::OpenAiResponses).push(b"data: [DONE]\n\n", None, &mut |_| Ok(())),
             Err("invalid_response")
         );
+    }
+
+    #[test]
+    fn relay_keeps_tool_events_but_never_echoes_credentials_or_untrusted_errors() {
+        let mut guard = ResponseGuard::default();
+        let mut seen = vec![];
+        let mut emit = |data| { seen.push(data); Ok(()) };
+        let mut send = |event: Value| guard.forward(format!("data: {event}\n\n"), "fixture-key", Some("test-workspace"), &mut emit);
+        let tool = json!({"type":"response.output_item.added","item":{"type":"function_call","name":"lookup"}});
+        send(tool.clone()).unwrap();
+        let arg = json!({"type":"response.function_call_arguments.delta","delta":"{}"});
+        send(arg.clone()).unwrap();
+        for code in ["subscription_sharing_usage_limit_exceeded","subscription_sharing_workplace_individual_usage_limit_exceeded"] {
+            assert_eq!(send(json!({"type":"response.failed","response":{"error":{"code":code}}})), Err("usage_limit"));
+        }
+        assert_eq!(upstream_error(None,429),"upstream_rejected");
+        assert_eq!(send(json!({"type":"response.created","workspace":"test-workspace"})),Err("invalid_response"));
+        send(json!({"type":"response.output_text.delta","delta":"fixture-"})).unwrap();
+        assert_eq!(send(json!({"type":"response.output_text.delta","delta":"key"})),Err("invalid_response"));
+        assert_eq!(seen,[format!("data: {tool}\n\n"),format!("data: {arg}\n\n")]);
     }
 
     #[test]

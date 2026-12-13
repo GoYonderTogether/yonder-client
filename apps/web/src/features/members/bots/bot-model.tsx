@@ -9,10 +9,11 @@ import {
 	useUpdateBot,
 } from "@yonder/ui-data";
 import { shellHaptic } from "@yonder/ui-shell";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ModelChoiceList, ModelEffortField, ModelOrderList } from "../../shared/index.ts";
+import { AdvancedModelsRow, ModelChoiceList, ModelEffortField, ModelOrderList } from "../../shared/index.ts";
 
-export type BotModelSubpage = "default" | "allowed";
+export type BotModelSubpage = "default" | "subtask" | "allowed";
 
 export function BotModelPage({
 	bot,
@@ -28,12 +29,23 @@ export function BotModelPage({
 	const { t } = useTranslation();
 	const providers = useProviders({ liveDevices: Boolean(page) });
 	const update = useUpdateBot();
+	const [advanced, setAdvanced] = useState(false);
+	const roles = bot.subtaskModelOrder !== undefined;
 	const choices = modelChoices(providers.data);
+	const subtasks = orderedModelIds(choices, bot.subtaskModelOrder);
 	const chosen = findModelChoice(choices, bot.modelChoice);
 	const hasOrder = bot.modelOrder !== undefined;
 	const order = orderedModelIds(choices, bot.modelOrder, bot.modelChoice);
 	const allowed = bot.allowedModelChoices?.map((id) => findModelChoice(choices, id)?.id ?? id);
 	const selectedValues = allowed ?? choices.map((choice) => choice.id);
+	const eligible = choices.filter((choice) => !allowed || allowed.includes(choice.id));
+	const baseline = findModelChoice(eligible, providers.data?.baselineChoice);
+	const inheritedSubtasks = orderedModelIds(choices, providers.data?.subtaskModelOrder);
+	const inheritedDefault = inheritedSubtasks.length
+		? inheritedSubtasks.find((id) => !allowed || allowed.includes(id))
+		: (baseline?.id ?? allowed?.[0]);
+	const subtask = findModelChoice(eligible, subtasks[0] ?? inheritedDefault);
+	const blocked = providers.data && !subtask;
 	const footer =
 		update.isError || providers.isError ? (
 			<span role="alert" className="text-[var(--color-danger)]">
@@ -59,8 +71,12 @@ export function BotModelPage({
 			const every = choices.every((choice) => next.has(choice.id));
 			const clearsDefault = chosen && !next.has(chosen.id);
 			const remaining = order.filter((id) => next.has(id));
+			const remainingSubtasks = subtasks.filter((id) => next.has(id));
 			save({
 				allowedModelChoices: every ? null : [...next],
+				...(remainingSubtasks.length !== subtasks.length
+					? { subtaskModelOrder: remainingSubtasks.length ? remainingSubtasks : null }
+					: {}),
 				...(hasOrder
 					? remaining.length !== order.length
 						? orderPatch(remaining)
@@ -82,8 +98,23 @@ export function BotModelPage({
 			/>
 		);
 	}
+	if (page === "subtask") {
+		if (!roles) return <p role="status">{t("errors.not_found")}</p>;
+		return (
+			<ModelOrderList
+				onDragStep={() => shellHaptic("selection")}
+				choices={[...eligible, ...localModels]}
+				order={subtasks}
+				busy={update.isPending}
+				inherited={{ title: t("models.followGlobal"), name: blocked ? t("models.noEligibleModels") : subtask?.name }}
+				resetLabel={t("models.followGlobal")}
+				hint={subtasks.length ? t("models.subtaskHint") : undefined}
+				footer={footer}
+				onChange={(next) => update.mutateAsync({ id: bot.id, subtaskModelOrder: next.length ? next : null })}
+			/>
+		);
+	}
 	if (page === "default") {
-		const eligible = choices.filter((choice) => !allowed || allowed.includes(choice.id));
 		return (
 			<div className="flex flex-col gap-[var(--spacing-4)]">
 				{hasOrder ? (
@@ -92,7 +123,9 @@ export function BotModelPage({
 						choices={[...eligible, ...localModels]}
 						order={order}
 						busy={update.isPending}
-						inherited={{ title: t("models.botModelFollowScene") }}
+						inherited={{ title: t(roles ? "models.followGlobal" : "models.botModelFollowScene") }}
+						resetLabel={roles ? t("models.followGlobal") : undefined}
+						fallbackId={roles ? baseline?.id : undefined}
 						footer={footer}
 						onChange={(next) => update.mutateAsync({ id: bot.id, ...orderPatch(next) })}
 					/>
@@ -120,17 +153,28 @@ export function BotModelPage({
 	return (
 		<ListGroup>
 			<ListRow
-				title={t("models.botModelDefault")}
-				trailing={chosen?.name ?? t("models.botModelFollowScene")}
+				title={t(roles ? "models.primaryTitle" : "models.botModelDefault")}
+				trailing={chosen?.name ?? t(roles ? "models.followGlobal" : "models.botModelFollowScene")}
 				chevron
 				onClick={() => onOpenPage?.("default")}
 			/>
-			<ListRow
-				title={t("models.botModelAllowed")}
-				trailing={allowed ? t("models.modelCount", { count: allowed.length }) : t("models.botModelAll")}
-				chevron
-				onClick={() => onOpenPage?.("allowed")}
-			/>
+			{roles && (
+				<ListRow
+					title={t("models.subtaskTitle")}
+					trailing={blocked ? t("models.noEligibleModels") : subtasks.length ? subtask?.name : t("models.followGlobal")}
+					chevron
+					onClick={() => onOpenPage?.("subtask")}
+				/>
+			)}
+			{roles && <AdvancedModelsRow expanded={advanced} toggle={() => setAdvanced(!advanced)} />}
+			{(!roles || advanced) && (
+				<ListRow
+					title={t("models.botModelAllowed")}
+					trailing={allowed ? t("models.modelCount", { count: allowed.length }) : t("models.botModelAll")}
+					chevron
+					onClick={() => onOpenPage?.("allowed")}
+				/>
+			)}
 		</ListGroup>
 	);
 }

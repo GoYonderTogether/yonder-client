@@ -193,3 +193,37 @@ fn native_anthropic_uses_exact_routes_and_credential_scheme() {
     assert_eq!(check_anthropic_body(&bad), Err("upstream_rejected"));
 }
 
+
+#[test]
+fn responses_preserves_typed_tools_and_requires_native_completion() {
+    let body=serde_json::json!({
+        "model":"approved","stream":true,"store":false,"instructions":"Answer",
+        "input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"Hi"}]},
+            {"type":"function_call","name":"lookup","arguments":"{}","call_id":"call"},
+            {"type":"function_call_output","call_id":"call","output":"ok"}],
+        "tools":[{"type":"function","name":"lookup","parameters":{"type":"object"}}],
+        "reasoning":{"effort":"low"}
+    });
+    assert!(check_openai_body(&body).is_err());
+    for (field,value) in [("store",serde_json::json!(true)),("stream",serde_json::json!(false)),
+        ("url",serde_json::json!("https://example.invalid")),("headers",serde_json::json!({})),
+        ("input",serde_json::json!([{"type":"item_reference","id":"stored"}])),
+        ("tools",serde_json::json!([{"type":"web_search"}]))] {
+        let mut bad=body.clone();
+        bad[field]=value;
+        assert!(check_responses_body(&bad).is_err());
+    }
+    let (base,worker)=synthetic_upstream(concat!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n",
+        "event: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"item\":{\"type\":\"function_call\"}}\n\n",
+        "data: {\"type\":\"response.function_call_arguments.delta\",\"delta\":\"{}\"}\n\n",
+        "data: {\"type\":\"response.completed\"}\n\n"), Protocol::OpenaiResponses,None);
+    let mut frames=vec![];
+    tauri::async_runtime::block_on(chat(base,Duration::from_secs(3),Protocol::OpenaiResponses,None,body,|value|{
+        frames.push(value);Ok(())
+    })).unwrap();
+    assert_eq!(worker.join().unwrap(),"POST /v1/responses HTTP/1.1\r\n");
+    assert_eq!(frames.len(),3);
+    assert!(frames[1].contains("function_call_arguments.delta"));
+    assert!(frames[2].contains("response.completed"));
+}

@@ -65,7 +65,13 @@ export function sceneUsesOwnKey(scene: SceneModel, choices: readonly ModelChoice
 	return scenePayerWord(scene, choices) === "key";
 }
 
-export function FallbackModelSection({ localModels = [] }: { localModels?: readonly ModelChoice[] | undefined }) {
+export function FallbackModelSection({
+	subtask = false,
+	localModels = [],
+}: {
+	subtask?: boolean;
+	localModels?: readonly ModelChoice[] | undefined;
+}) {
 	const { t } = useTranslation();
 	const providers = useProviders({ liveDevices: true });
 	const actions = useProviderActions();
@@ -84,16 +90,30 @@ export function FallbackModelSection({ localModels = [] }: { localModels?: reado
 		) : providers.isLoading ? (
 			<span role="status">{t("app.loading")}</span>
 		) : undefined;
-	if (ordered) {
+	const list = providers.data;
+	const roles = list?.subtaskModelOrder !== undefined;
+	if (subtask && !roles) return footer ?? <p role="status">{t("errors.not_found")}</p>;
+	if (ordered && list) {
+		const baseline = findModelChoice(choices, list.baselineChoice);
+		const order = subtask
+			? orderedModelIds(choices, list.subtaskModelOrder)
+			: orderedModelIds(choices, list.modelOrder, roles && current === baseline?.id ? null : current);
 		return (
 			<ModelOrderList
 				onDragStep={() => shellHaptic("selection")}
 				choices={[...choices, ...localModels]}
-				order={orderedModelIds(choices, providers.data?.modelOrder, current)}
-				keepOne
+				order={order}
+				keepOne={!roles}
+				fallbackId={roles && !subtask ? baseline?.id : undefined}
+				inherited={subtask ? { title: t("models.platformDefault"), name: baseline?.name } : undefined}
+				hint={subtask && order.length ? t("models.subtaskHint") : undefined}
+				resetLabel={roles ? t("models.resetOrder") : undefined}
 				busy={actions.setDefaultOrder.isPending}
 				footer={footer}
-				onChange={(order) => actions.setDefaultOrder.mutateAsync(order)}
+				onChange={(next) => {
+					const value = next.length && (subtask || next.length !== 1 || next[0] !== baseline?.id) ? next : null;
+					return actions.setDefaultOrder.mutateAsync(subtask ? { subtaskModelOrder: value } : value);
+				}}
 			/>
 		);
 	}

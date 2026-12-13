@@ -143,9 +143,14 @@ export function ProviderEditor({
 	const { t, i18n } = useTranslation();
 	const currentTarget = localProviderBinding(provider);
 	const initialTarget = currentTarget ?? preset?.target;
-	const [deviceId, setDeviceId] = useState(initialTarget?.deviceId ?? CLOUD_PROVIDER);
+	const supportsDesktop = (candidate: DeviceSummary) => ["macos", "windows", "linux"].includes(candidate.platform);
+	const localDefault =
+		!provider && !initialTarget && preset?.id !== "copy" && registerEndpoint
+			? devices.find((candidate) => candidate.current && candidate.status === "online" && supportsDesktop(candidate))
+			: undefined;
+	const [deviceId, setDeviceId] = useState(initialTarget?.deviceId ?? localDefault?.id ?? CLOUD_PROVIDER);
 	const [endpointId, setEndpointId] = useState(initialTarget?.endpointId ?? "");
-	const [localUrl, setLocalUrl] = useState("");
+	const [localUrl, setLocalUrl] = useState(localDefault ? (preset?.baseUrl ?? "") : "");
 	// A provider on a device may also keep a cloud address: a run tries the cloud first and falls
 	// back to the device, which is what makes an unreachable server survive a working Mac.
 	const [alsoCloud, setAlsoCloud] = useState<boolean>(() =>
@@ -185,7 +190,6 @@ export function ProviderEditor({
 
 	const onDevice = deviceId !== CLOUD_PROVIDER;
 	const device = onDevice ? devices.find(({ id }) => id === deviceId) : undefined;
-	const supportsDesktop = (candidate: DeviceSummary) => ["macos", "windows", "linux"].includes(candidate.platform);
 	const canRegister = !!(registerEndpoint && device?.current && supportsDesktop(device));
 	const fixedDeviceProtocol = currentTarget ? presetProtocol(provider?.protocol) : undefined;
 	const known = device?.modelEndpoints ?? [];

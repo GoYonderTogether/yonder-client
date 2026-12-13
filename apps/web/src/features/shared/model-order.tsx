@@ -1,5 +1,5 @@
-import { cn, IconButton, ListGroup, ListRow, ListValue } from "@yonder/ui-components";
-import { GripVertical, Plus, X } from "lucide-react";
+import { Button, cn, IconButton, ListGroup, ListRow, ListValue } from "@yonder/ui-components";
+import { ChevronDown, GripVertical, Plus, X } from "lucide-react";
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type ModelOption, modelChoicePresentation } from "./model-choice.tsx";
@@ -12,32 +12,57 @@ interface Drag {
 	over: number;
 }
 
+export function AdvancedModelsRow({ expanded, toggle }: { expanded: boolean; toggle: () => void }) {
+	const { t } = useTranslation();
+	return (
+		<ListRow
+			title={t("models.advanced")}
+			aria-expanded={expanded}
+			onClick={toggle}
+			trailing={<ChevronDown size={16} className={expanded ? "rotate-180" : ""} aria-hidden="true" />}
+		/>
+	);
+}
+
 /** An ordered model list and the remaining catalog. Only committed moves reach the server. */
 export function ModelOrderList({
 	choices,
-	order,
+	order: selected,
+	fallbackId,
 	onChange,
 	onDragStep,
 	allowDevice = true,
 	keepOne = false,
 	busy = false,
 	inherited,
+	hint,
+	resetLabel,
 	footer,
 }: {
 	choices: readonly ModelOption[];
 	order: readonly string[];
+	fallbackId?: string | undefined;
 	onChange: (order: string[]) => Promise<unknown>;
 	onDragStep?: () => void;
 	allowDevice?: boolean;
 	keepOne?: boolean;
 	busy?: boolean;
-	inherited?: { title: string; name?: string | undefined };
+	inherited?: { title: string; name?: string | undefined } | undefined;
+	hint?: string | undefined;
+	resetLabel?: string | undefined;
 	footer?: ReactNode;
 }) {
 	const { t } = useTranslation();
 	const instance = useId();
 	const catalog = new Map(choices.map((choice) => [choice.id, choice]));
+	const order =
+		fallbackId && !selected.includes(fallbackId) && (!inherited || selected.length)
+			? [...selected, fallbackId]
+			: selected;
 	const ordered = new Set(order);
+	const first = selected[0];
+	const add = (id: string) =>
+		fallbackId && order.at(-1) === fallbackId ? [...order.slice(0, -1), id, fallbackId] : [...order, id];
 	const remaining = choices.filter((choice) => !ordered.has(choice.id));
 	const drag = useRef<Drag | null>(null);
 	const saving = useRef(false);
@@ -128,7 +153,30 @@ export function ModelOrderList({
 
 	return (
 		<div>
-			<ListGroup title={t("models.order.selected")} footer={footer}>
+			<ListGroup
+				title={t("models.order.selected")}
+				footer={
+					hint || (resetLabel && first) ? (
+						<span className="flex flex-wrap items-center gap-x-[var(--spacing-2)]">
+							{hint && <span>{hint}</span>}
+							{footer}
+							{resetLabel && first ? (
+								<Button
+									variant="link"
+									size="sm"
+									className="ms-auto"
+									disabled={busy}
+									onClick={(event) => save([], event.currentTarget, first, true)}
+								>
+									{resetLabel}
+								</Button>
+							) : null}
+						</span>
+					) : (
+						footer
+					)
+				}
+			>
 				{order.length === 0 && inherited ? <ListValue title={inherited.title} value={inherited.name ?? ""} /> : null}
 				{order.map((id, index) => {
 					const choice = catalog.get(id);
@@ -190,7 +238,7 @@ export function ModelOrderList({
 								) : null}
 							</div>
 							{display?.badges}
-							{!keepOne || order.length > 1 ? (
+							{id !== fallbackId && (!keepOne || order.length > 1) ? (
 								<IconButton
 									size="sm"
 									className="shrink-0"
@@ -229,7 +277,7 @@ export function ModelOrderList({
 								aria-disabled={busy || display.scopeBlocked || !choice.usable}
 								aria-label={t("models.order.add", { name: choice.name })}
 								aria-description={display.subtitle}
-								onClick={(event) => save([...order, choice.id], event.currentTarget, choice.id)}
+								onClick={(event) => save(add(choice.id), event.currentTarget, choice.id)}
 							/>
 						);
 					})}

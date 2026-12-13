@@ -17,6 +17,10 @@ export function onDeviceModelEndpointsChanged(listener: () => void) {
 	return () => void changed.delete(listener);
 }
 
+export function notifyDeviceModelEndpointsChanged() {
+	for (const listener of changed) listener();
+}
+
 export async function invokeDeviceModel<T>(name: string, args: Record<string, unknown>): Promise<T> {
 	const { invoke } = await import("@tauri-apps/api/core");
 	return invoke<T>(`device_model_${name}`, args);
@@ -47,7 +51,7 @@ export function useDeviceModelEndpointRegistration() {
 						protocol: input.protocol ?? "openai",
 						...(input.apiKey ? { apiKey: input.apiKey } : {}),
 					});
-		for (const listener of changed) listener();
+		notifyDeviceModelEndpointsChanged();
 		return endpoint;
 	};
 }

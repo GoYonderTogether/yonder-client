@@ -294,6 +294,15 @@ test("saves ChatGPT on authorization, loads models, and persists account choices
 		snapshot = { ...snapshot, ...settings };
 		return snapshot;
 	});
+	const share = vi.fn(async (accountId: string, model: string | null) => {
+		snapshot = {
+			...snapshot,
+			accounts: snapshot.accounts.map((account) =>
+				account.id === accountId ? { ...account, botModel: model } : account,
+			),
+		};
+		return snapshot;
+	});
 	const tryModel = vi.fn<ChatGptProviderAdapter["test"]>(async () => {
 		snapshot = { ...snapshot, accounts: snapshot.accounts.map((account) => ({ ...account, status: "connected" })) };
 		return { text: "Ready" };
@@ -306,6 +315,7 @@ test("saves ChatGPT on authorization, loads models, and persists account choices
 		cancel: vi.fn(),
 		save,
 		disconnect: vi.fn(),
+		share,
 		test: tryModel,
 		models,
 		remove: vi.fn(),
@@ -323,6 +333,12 @@ test("saves ChatGPT on authorization, loads models, and persists account choices
 	expect(save).not.toHaveBeenCalled();
 	finishModels();
 	await screen.findByRole("button", { name: "Try it" });
+	const toggle = () => screen.getByRole("switch", { name: "Allow Bot access" });
+	expect(toggle()).not.toBeChecked();
+	expect(share).not.toHaveBeenCalled();
+	await user.click(toggle());
+	await waitFor(() => expect(toggle()).toBeChecked());
+	expect(share).toHaveBeenCalledWith("one", "gpt-one");
 	await user.click(await screen.findByRole("button", { name: "Add ChatGPT account" }));
 	const target = await screen.findByRole("button", { name: /two@example\.com/ });
 	await waitFor(() => expect(target).toBeEnabled());
@@ -348,6 +364,17 @@ test("saves ChatGPT on authorization, loads models, and persists account choices
 			selectedModel: "gpt-alt",
 		}),
 	);
+	expect(toggle()).not.toBeChecked();
+	expect(share).toHaveBeenCalledTimes(1);
+	await user.click(toggle());
+	await waitFor(() => expect(toggle()).toBeChecked());
+	expect(share).toHaveBeenLastCalledWith("two", "gpt-alt");
+	expect(screen.getByText("ChatGPT 1 · gpt-one")).toBeVisible();
+	expect(screen.getByText("ChatGPT 2 · gpt-alt")).toBeVisible();
+	await user.click(toggle());
+	await waitFor(() => expect(toggle()).not.toBeChecked());
+	expect(share).toHaveBeenLastCalledWith("two", null);
+	expect(screen.getByText("ChatGPT 1 · gpt-one")).toBeVisible();
 	await user.click(screen.getByRole("button", { name: "Try it" }));
 	const dialog = screen.getByRole("dialog");
 	await user.click(within(dialog).getByRole("button", { name: "Try it" }));

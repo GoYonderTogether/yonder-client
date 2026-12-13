@@ -77,12 +77,30 @@ pub struct DeviceModelState(Mutex<Active>);
 #[derive(Default)]
 struct Active {
     context: Option<Context>,
-    pending: HashMap<String, Option<oneshot::Sender<()>>>,
+    pending: HashMap<String, Pending>,
     generation: u64,
     scope_change: Option<watch::Sender<()>>,
 }
 
+struct Pending {
+    endpoint_id: String,
+    revision: u32,
+    cancel: Option<oneshot::Sender<()>>,
+}
+
 impl DeviceModelState {
+    pub(crate) fn revoke(&self, context: &Context, grant: &crate::chatgpt_relay::Grant) {
+        if let Ok(mut active) = self.0.lock() {
+            if scope(&active, context).is_err() { return; }
+            for pending in active.pending.values_mut() {
+                if pending.endpoint_id == grant.endpoint_id && pending.revision == grant.revision {
+                    if let Some(sender) = pending.cancel.take() { let _ = sender.send(()); }
+                }
+            }
+        }
+    }
+
+
     pub(crate) fn watch_scope(
         &self, window: &WebviewWindow, context: &Context,
     ) -> Result<(u64, watch::Receiver<()>), Error> {
@@ -225,11 +243,21 @@ pub fn device_model_reset(window: WebviewWindow, state: State<'_, DeviceModelSta
 #[tauri::command]
 pub fn device_model_ready(
     window: WebviewWindow, app: AppHandle, state: State<'_, DeviceModelState>, context: Context,
+    include_subscriptions: Option<bool>,
 ) -> Result<Vec<Ready>, Error> {
     main_window(&window)?;
     let active = state.0.lock().map_err(|_| "endpoint_unavailable")?;
     scope(&active, &context)?;
-    Ok(profiles(&app)?.into_iter().filter(|p| p.owned(&context)).map(Profile::ready).collect())
+    let mut ready: Vec<_> = profiles(&app)?.into_iter().filter(|p| p.owned(&context)).map(Profile::ready).collect();
+    if include_subscriptions != Some(true) { return Ok(ready); }
+    // A locked subscription store must not take unrelated device endpoints offline.
+    if let Ok(Some(provider)) = crate::chatgpt_provider_store::Storage::new(&app,&context).and_then(|store| store.read()) {
+        ready.extend(provider.approved().map(|(_, grant, _, label)| Ready {
+            protocol: Some(http::Protocol::OpenaiResponses),
+            endpoint_id: grant.endpoint_id.clone(), revision: grant.revision, label,
+        }));
+    }
+    Ok(ready)
 }
 
 #[tauri::command]
@@ -332,38 +360,49 @@ pub async fn device_model_execute(
     {
         return Err("endpoint_unavailable");
     }
-    let (base, key, cancel, generation) = {
+    let (local, cancel, generation) = {
         let mut active = state.0.lock().map_err(|_| "endpoint_unavailable")?;
         scope(&active, &context)?;
         if active.pending.len() >= MAX_PENDING || active.pending.contains_key(&request.request_id) {
             return Err("endpoint_unavailable");
         }
-        let profile = profiles(&app)?.into_iter().find(|p| p.matches_request(&context, &request))
-            .ok_or("endpoint_unavailable")?;
-        let base = http::local_base(&profile.base_url)?;
-        let key = if profile.uses_api_key {
-            Some(credentials::read_model_key(&profile.owner_id, &profile.device_id, &profile.endpoint_id)?
-                .ok_or("endpoint_unavailable")?)
-        } else {
-            None
+        let local = match profiles(&app)?.into_iter().find(|p| p.matches_request(&context, &request)) {
+            Some(profile) => {
+                let base = http::local_base(&profile.base_url)?;
+                let key = if profile.uses_api_key {
+                    Some(credentials::read_model_key(&profile.owner_id, &profile.device_id, &profile.endpoint_id)?
+                        .ok_or("endpoint_unavailable")?)
+                } else { None };
+                Some((base,key))
+            }
+            None if request.protocol == http::Protocol::OpenaiResponses && matches!(request.operation, Operation::Chat) => None,
+            None => return Err("endpoint_unavailable"),
         };
         let (sender, receiver) = oneshot::channel();
-        active.pending.insert(request.request_id.clone(), Some(sender));
-        (base, key, receiver, active.generation)
+        active.pending.insert(request.request_id.clone(), Pending {
+            endpoint_id: request.endpoint_id.clone(), revision:request.revision, cancel:Some(sender),
+        });
+        (local, receiver, active.generation)
     };
     let deadline = Duration::from_millis(remaining);
     let result = {
         let mut cancel = pin!(cancel);
         let mut work = pin!(async {
-            match request.operation {
-                Operation::Discover if request.body.is_none() => {
+            match (local, request.operation) {
+                (Some((base,key)),Operation::Discover) if request.body.is_none() => {
                     let models = http::discover(base, deadline.min(Duration::from_secs(30)), request.protocol, key.as_deref()).await?;
                     Ok(ResultData { models: Some(models) })
                 }
-                Operation::Chat => {
-                    http::chat(base, deadline.min(Duration::from_secs(120)), request.protocol, key.as_deref(), request.body.ok_or("upstream_rejected")?,
-                        |data| channel.send(NativeFrame::Data { data }).map_err(|_| "cancelled")
-                    ).await?;
+                (target, Operation::Chat) => {
+                    let emit = |data| channel.send(NativeFrame::Data { data }).map_err(|_| "cancelled");
+                    let body = request.body.ok_or("upstream_rejected")?;
+                    if let Some((base,key)) = target {
+                        http::chat(base, deadline.min(Duration::from_secs(120)), request.protocol, key.as_deref(), body, emit).await?;
+                    } else {
+                        let provider = app.state::<crate::chatgpt_provider_store::ProviderState>();
+                        tokio::time::timeout(deadline, crate::chatgpt_relay::run(&app,&state,&provider,&context,generation,
+                            &request.endpoint_id,request.revision,request.protocol,body,emit)).await.map_err(|_|"timeout")??;
+                    }
                     channel.send(NativeFrame::Done).map_err(|_| "cancelled")?;
                     Ok(ResultData { models: None })
                 }
@@ -390,7 +429,7 @@ pub fn device_model_cancel(
     main_window(&window)?;
     let mut active = state.0.lock().map_err(|_| "endpoint_unavailable")?;
     scope(&active, &context)?;
-    if let Some(sender) = active.pending.get_mut(&request_id).and_then(Option::take) {
+    if let Some(sender) = active.pending.get_mut(&request_id).and_then(|pending|pending.cancel.take()) {
         let _ = sender.send(());
     }
     Ok(())
@@ -399,6 +438,28 @@ pub fn device_model_cancel(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn withdrawing_a_grant_cancels_just_its_active_revision_in_the_owning_session() {
+        let context = Context { owner_id:"owner".into(), device_id:"device".into(), session_id:"session".into() };
+        let mut active = Active {context:Some(context.clone()), ..Default::default()};
+        let mut handles = vec![];
+        for (endpoint, revision) in [("A",1), ("B",1), ("A",2)] {
+            let (send, receive) = oneshot::channel();
+            active.pending.insert(format!("{endpoint}-{revision}"), Pending{
+                endpoint_id: endpoint.into(), revision, cancel:Some(send)
+            });
+            handles.push(receive);
+        }
+        let device = DeviceModelState(Mutex::new(active));
+        let old = crate::chatgpt_relay::Grant{endpoint_id:"A".into(),revision:1,model:Some("one".into())};
+        device.revoke(&Context{session_id:"different".into(), ..context.clone()}, &old);
+        assert!(handles[0].try_recv().is_err());
+        device.revoke(&context,&old);
+        assert!(handles[0].try_recv().is_ok());
+        assert!(handles[1].try_recv().is_err());
+        assert!(handles[2].try_recv().is_err());
+    }
 
     #[test]
     fn accepts_only_explicit_v4_endpoint_ids() {

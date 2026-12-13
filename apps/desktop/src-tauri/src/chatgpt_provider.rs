@@ -6,7 +6,6 @@ use crate::{
     },
     device_model::{Context, DeviceModelState},
 };
-use sha2::{Digest, Sha256};
 use std::{
     future::{poll_fn, Future},
     pin::pin,
@@ -110,8 +109,6 @@ pub async fn chatgpt_provider_authorize(
         }
     };
     let reconnecting = account_id.is_some();
-    let id = account_id
-        .unwrap_or_else(|| format!("{:x}", Sha256::digest(credentials.client_id.as_bytes())));
     let result = async {
         let _mutation = state.mutations.lock().await;
         let _disk = store.lock()?;
@@ -130,6 +127,7 @@ pub async fn chatgpt_provider_authorize(
                 None if !had_provider => start,
                 _ => return Err("provider_changed"),
             };
+            let id = account_id.unwrap_or_else(|| provider.login_id(&credentials));
             provider.connect(id, credentials.clone(), reconnecting, details)?;
             store.write(&provider)?;
             Ok(provider.into())
@@ -201,7 +199,7 @@ pub async fn chatgpt_provider_disconnect(
     account_id: String,
 ) -> Result<ProviderView, Error> {
     let (generation, _) = device.watch_scope(&window, &context)?;
-    let (provider, credentials) = {
+    let (provider, credentials, grant) = {
         let _mutation = state.mutations.lock().await;
         let store = Storage::new(&app, &context)?;
         let _disk = store.lock()?;
@@ -215,9 +213,10 @@ pub async fn chatgpt_provider_disconnect(
             let removed = provider.accounts.remove(index);
             provider.reconcile_selection();
             store.write(&provider)?;
-            Ok((provider, removed.credentials))
+            Ok((provider, removed.credentials, removed.relay))
         })?
     };
+    if let Some(grant) = grant { device.revoke(&context, &grant); }
     if !credentials.refresh_token.is_empty() {
         oauth::revoke(&credentials).await?;
     }
@@ -244,6 +243,9 @@ pub async fn chatgpt_provider_delete(
             Ok(provider)
         })?
     };
+    for grant in provider.iter().flat_map(|p| &p.accounts).filter_map(|account| account.relay.as_ref()) {
+        device.revoke(&context, grant);
+    }
     let mut revoke_failed = false;
     for account in provider.into_iter().flat_map(|provider| provider.accounts) {
         if !account.credentials.refresh_token.is_empty()

@@ -12,6 +12,7 @@ import { ConfirmDialog } from "@yonder/ui-shell";
 import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AdvancedModelsRow } from "../../shared/index.ts";
 import { ChatGptProviderEditor } from "./chatgpt-provider-editor.tsx";
 import type { ChatGptProvider, ChatGptProviderAdapter } from "./chatgpt-provider-settings.ts";
 import { ChatGptQuotaButton } from "./chatgpt-quota.tsx";
@@ -53,28 +54,44 @@ export function ModelsSection(props: ModelsSectionProps) {
 	const { page, onOpenPage, localModels } = props;
 	const scene = parseScenePage(page);
 	if (scene) return <SceneModelPage key={scene} scene={scene} localModels={localModels} />;
-	if (page === "default") return <FallbackModelSection localModels={localModels} />;
+	if (page === "default" || page === "subtask")
+		return <FallbackModelSection key={page} subtask={page === "subtask"} localModels={localModels} />;
 	return page ? <ProviderSettings {...props} /> : <ModelSettingsHome onOpenPage={onOpenPage} />;
 }
 
 function ModelSettingsHome({ onOpenPage }: Pick<ModelsSectionProps, "onOpenPage">) {
 	const { t } = useTranslation();
 	const providers = useProviders();
-	const current = findModelChoice(modelChoices(providers.data), defaultChoiceId(providers.data));
+	const [advanced, setAdvanced] = useState(false);
+	const list = providers.data;
+	const roles = list?.subtaskModelOrder !== undefined;
+	const choices = modelChoices(list);
+	const current = findModelChoice(choices, defaultChoiceId(list));
+	const subtask = findModelChoice(choices, list?.subtaskModelOrder?.[0] ?? list?.baselineChoice);
 	return (
 		<div>
 			<ListGroup>
 				<ListRow
-					title={t("models.fallbackTitle")}
+					title={t(roles ? "models.primaryTitle" : "models.fallbackTitle")}
 					trailing={current?.name}
 					chevron
 					onClick={() => onOpenPage("default")}
 				/>
+				{roles && (
+					<ListRow
+						title={t("models.subtaskTitle")}
+						trailing={subtask?.name ?? t("models.order.unavailable")}
+						chevron
+						onClick={() => onOpenPage("subtask")}
+					/>
+				)}
 			</ListGroup>
-			<ScenesSection onOpenPage={onOpenPage} />
+			{list && !roles && <ScenesSection onOpenPage={onOpenPage} />}
 			<ListGroup>
 				<ListRow title={t("models.suppliers")} chevron onClick={() => onOpenPage("suppliers")} />
+				{roles && <AdvancedModelsRow expanded={advanced} toggle={() => setAdvanced(!advanced)} />}
 			</ListGroup>
+			{roles && advanced && <ScenesSection onOpenPage={onOpenPage} />}
 		</div>
 	);
 }
@@ -151,6 +168,7 @@ function ProviderSettings({
 		);
 	}
 	if (page === "add") {
+		if (preset && registerEndpoint && devices.isLoading) return <p role="status">{t("app.loading")}</p>;
 		if (preset)
 			return (
 				<ProviderEditor

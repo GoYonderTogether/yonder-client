@@ -53,7 +53,7 @@ export function useProviderActions() {
 			onSuccess: () => Promise.all([refresh(), refreshInheritedModels()]),
 		}),
 		setDefaultOrder: useMutation({
-			mutationFn: (order: string[]) => api.setDefaultModelOrder(order),
+			mutationFn: (order: Parameters<typeof api.setDefaultModelOrder>[0]) => api.setDefaultModelOrder(order),
 			onSuccess: async (list) => {
 				await client.cancelQueries({ queryKey: keys.providers() });
 				client.setQueryData(keys.providers(), list);

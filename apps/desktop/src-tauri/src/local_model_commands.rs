@@ -1,6 +1,7 @@
 //! The local model file's commands (SPEC §6.3): the file's status, the debounced watcher that
 //! reloads it, and the payload the page syncs to the server. The key never leaves this process.
 
+use crate::device_model::{Context, DeviceModelState};
 use crate::local_model_config::{
     self, endpoint_uuid, LoadError, Loaded, Protocol, DEBOUNCE_WINDOW,
 };
@@ -34,6 +35,8 @@ pub struct LocalModelState(Mutex<Inner>);
 
 #[derive(Default)]
 struct Inner {
+    owner: Option<(String,String)>,
+    watcher: u64,
     /// The last good list, kept in service while a newer file is broken.
     endpoints: Vec<Value>,
     last_error: Option<String>,
@@ -133,6 +136,13 @@ fn protocol_name(protocol: Protocol) -> &'static str {
 fn reload(app: &AppHandle, state: &LocalModelState, owner_id: &str, device_id: &str) -> LocalModelStatus {
     let path = local_model_config::config_path();
     let mut inner = state.0.lock().expect("local model state");
+    if !inner.owner.as_ref().is_some_and(|(owner,device)| owner==owner_id && device==device_id) {
+        // A cached last-good declaration belongs to the owner/device that derived its IDs.
+        inner.endpoints.clear();
+        inner.fingerprint = None;
+        inner.last_synced_at = None;
+        inner.owner = Some((owner_id.into(),device_id.into()));
+    }
     let mut last_error = None;
     if let Some(path) = path.as_deref() {
         match local_model_config::load(path) {
@@ -228,9 +238,16 @@ pub fn local_model_scaffold() -> Result<String, String> {
 /// Start the file watcher: poll the fingerprint every second and reload 500 ms after a change
 /// settles. A broken file never clears what is in service (SPEC §6.3).
 #[tauri::command]
-pub async fn local_model_watch(app: AppHandle, owner_id: String, device_id: String) -> Result<(), String> {
+pub async fn local_model_watch(window: WebviewWindow, app: AppHandle, context: Context) -> Result<(), String> {
+    let device = app.state::<DeviceModelState>();
+    let (generation, logout) = device.watch_scope(&window,&context)?;
     let state = app.state::<LocalModelState>();
-    reload(&app, &state, &owner_id, &device_id);
+    let watcher = device.in_scope(&context,generation,||{
+        reload(&app, &state, &context.owner_id, &context.device_id);
+        let mut inner = state.0.lock().map_err(|_|"device_unavailable")?;
+        inner.watcher = inner.watcher.wrapping_add(1);
+        Ok(inner.watcher)
+    })?;
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
         let mut seen = local_model_config::config_path()
@@ -239,6 +256,10 @@ pub async fn local_model_watch(app: AppHandle, owner_id: String, device_id: Stri
         let mut pending: Option<std::time::Instant> = None;
         loop {
             tokio::time::sleep(Duration::from_millis(250)).await;
+            let state = handle.state::<LocalModelState>();
+            if logout.has_changed().is_err() || !state.0.lock().is_ok_and(|inner|inner.watcher==watcher) {
+                return;
+            }
             let Some(path) = local_model_config::config_path() else {
                 return;
             };
@@ -251,9 +272,13 @@ pub async fn local_model_watch(app: AppHandle, owner_id: String, device_id: Stri
             }
             if pending.is_some_and(|started| started.elapsed() >= DEBOUNCE_WINDOW) {
                 pending = None;
-                let state = handle.state::<LocalModelState>();
-                let status = reload(&handle, &state, &owner_id, &device_id);
-                let _ = handle.emit("device-model-config-changed", status);
+                let device = handle.state::<DeviceModelState>();
+                if device.in_scope(&context,generation,||{
+                    reload(&handle, &state, &context.owner_id, &context.device_id);
+                    Ok(())
+                }).is_err() {
+                    return;
+                }
             }
         }
     });

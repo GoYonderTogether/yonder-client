@@ -1,0 +1,161 @@
+// @vitest-environment jsdom
+import { render, waitFor } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
+import { notifyDeviceModelEndpointsChanged } from "./device-model-native.ts";
+import { DeviceModelRuntime } from "./device-model-runtime.tsx";
+
+const fixture = vi.hoisted(() => ({
+	context: { ownerId: "owner", deviceId: "device", sessionId: "session" },
+	endpointId: "6adb6e15-c7e3-4234-8e3b-3eede765d836",
+	send: vi.fn(),
+	invoke: vi.fn(),
+	sync: vi.fn(),
+	refetch: vi.fn(),
+	receive: (_event: unknown) => {},
+}));
+vi.mock("./local-files.ts", () => ({ useLocalFilesContext: () => fixture.context }));
+vi.mock("./device-work.ts", () => ({ beginDeviceWork: () => vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({
+	invoke: fixture.invoke,
+	Channel: class {
+		constructor(public emit: (frame: unknown) => void) {}
+	},
+}));
+vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
+vi.mock("@yonder/ui-data", () => ({
+	useProviders: () => ({
+		data: { items: [{ endpointId: fixture.endpointId, deviceId: "device", protocol: "openai-responses" }] },
+		refetch: fixture.refetch,
+	}),
+	useData: () => ({
+		api: { syncDeviceProviders: fixture.sync },
+		realtime: {
+			status: "open",
+			send: fixture.send,
+			subscribe: () => () => {},
+			subscribeEvents: (cb: typeof fixture.receive) => {
+				fixture.receive = cb;
+				return () => {};
+			},
+		},
+	}),
+}));
+
+test("file and subscription announcements replace together; malformed reads never erase either source", async () => {
+	const file = { endpointId: "file", name: "Local", models: [{ id: "one" }] };
+	const grant = {
+		endpointId: fixture.endpointId,
+		revision: 2,
+		name: "ChatGPT 1",
+		protocol: "openai-responses",
+		models: [{ id: "same" }],
+	};
+	let corrupt = false;
+	let revoked = false;
+	let attempts = 0;
+	fixture.invoke.mockImplementation(async (name: string) => {
+		if (name === "local_model_status")
+			return { endpoints: corrupt ? [] : [file], lastError: corrupt ? "bad file" : null, lastSyncedAt: "loaded" };
+		if (name === "device_model_subscriptions") {
+			attempts++;
+			return revoked ? [] : [grant];
+		}
+		if (name === "device_model_ready") return [];
+	});
+	const { unmount } = render(<DeviceModelRuntime />);
+	await waitFor(() =>
+		expect(fixture.sync).toHaveBeenCalledExactlyOnceWith({ deviceId: "device", endpoints: [file, grant] }),
+	);
+	revoked = true;
+	corrupt = true;
+	notifyDeviceModelEndpointsChanged();
+	await waitFor(() => expect(attempts).toBeGreaterThan(1));
+	expect(fixture.sync).toHaveBeenCalledTimes(1);
+	corrupt = false;
+	notifyDeviceModelEndpointsChanged();
+	await waitFor(() => expect(fixture.sync).toHaveBeenLastCalledWith({ deviceId: "device", endpoints: [file] }));
+	unmount();
+});
+
+test("Responses IPC is strictly shaped, streams before completion, and cancels by native request ID", async () => {
+	const { context, endpointId } = fixture;
+	const protocol = "openai-responses";
+	const body = { model: "same", stream: true, store: false, input: [] };
+	const endpoint = { endpointId, revision: 2, protocol, label: "ChatGPT 1" };
+	const data = 'data: {"type":"response.output_text.delta","delta":"hello"}\n\n';
+	const completed = 'data: {"type":"response.completed"}\n\n';
+	let finish = () => {};
+	fixture.invoke.mockClear().mockImplementation(async (name: string, args) => {
+		if (name === "device_model_ready") return [endpoint];
+		if (name === "device_model_execute") {
+			args.channel.emit({ type: "data", data });
+			await new Promise<void>((resolve) => {
+				finish = resolve;
+			});
+			args.channel.emit({ type: "data", data: completed });
+			args.channel.emit({ type: "done" });
+			return {};
+		}
+	});
+	fixture.send.mockClear();
+	const { unmount } = render(<DeviceModelRuntime />);
+	await waitFor(() =>
+		expect(fixture.send).toHaveBeenCalledWith({ type: "provider.relay.ready", endpoints: [endpoint] }),
+	);
+	const expiresAt = new Date(Date.now() + 90000).toISOString();
+	const event = {
+		type: "provider.relay.request",
+		mode: "device-local",
+		eventId: "event",
+		relayId: "request",
+		operation: "chat",
+		endpointId,
+		revision: 2,
+		protocol,
+		expiresAt,
+		body,
+	};
+	fixture.receive(event);
+	await waitFor(() =>
+		expect(fixture.send).toHaveBeenCalledWith(
+			expect.objectContaining({ type: "provider.relay.chunk", part: data, seq: 0 }),
+		),
+	);
+	expect(fixture.invoke).toHaveBeenCalledWith("device_model_execute", {
+		context,
+		channel: expect.anything(),
+		request: {
+			requestId: "request",
+			operation: "chat",
+			endpointId,
+			revision: 2,
+			protocol,
+			expiresAtMs: Date.parse(expiresAt),
+			body,
+		},
+	});
+	finish();
+	await waitFor(() =>
+		expect(fixture.send).toHaveBeenCalledWith(expect.objectContaining({ type: "provider.relay.end", nextSeq: 3 })),
+	);
+	expect(fixture.send.mock.calls.map(([m]) => m.type)).toEqual([
+		"provider.relay.ready",
+		"provider.relay.head",
+		"provider.relay.chunk",
+		"provider.relay.chunk",
+		"provider.relay.chunk",
+		"provider.relay.end",
+	]);
+	fixture.receive({ ...event, relayId: "cancel-me" });
+	await waitFor(() =>
+		expect(fixture.send).toHaveBeenCalledWith(
+			expect.objectContaining({ type: "provider.relay.chunk", relayId: "cancel-me" }),
+		),
+	);
+	fixture.receive({ type: "provider.relay.cancel", mode: "device-local", relayId: "cancel-me" });
+	await waitFor(() =>
+		expect(fixture.invoke).toHaveBeenCalledWith("device_model_cancel", { context, requestId: "cancel-me" }),
+	);
+	finish();
+	unmount();
+});

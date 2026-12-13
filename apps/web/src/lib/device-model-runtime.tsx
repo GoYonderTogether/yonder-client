@@ -2,6 +2,7 @@ import type {
 	ClientEvent,
 	DeviceModelEndpoint,
 	DeviceModelProtocol,
+	DeviceSyncEndpoint,
 	ProviderProtocol,
 	ServerEvent,
 } from "@yonder/protocol";
@@ -17,6 +18,7 @@ import {
 	headMessage,
 	MAX_DISCOVER_BYTES,
 	MAX_LIFETIME_MS,
+	nativeRelayRequest,
 	OPENAI_TERMINAL,
 	readyEndpoints,
 	readyMessage,
@@ -58,7 +60,6 @@ function openAiTerminal(protocol: DeviceModelProtocol, body: unknown): string | 
  * point this device at an address the owner did not approve. Only the main window of a desktop
  * device runs this.
  */
-/** The two wire names a device endpoint can advertise, from the provider's own protocol name. */
 /** A device endpoint speaks the provider's own wire; only the two pre-release names are mapped. */
 export function deviceWire(protocol: ProviderProtocol | "openai" | "anthropic"): DeviceModelProtocol {
 	if (protocol === "openai") return "openai-chat";
@@ -68,7 +69,7 @@ export function deviceWire(protocol: ProviderProtocol | "openai" | "anthropic"):
 
 export function DeviceModelRuntime() {
 	const context = useLocalFilesContext();
-	const { realtime } = useData();
+	const { api, realtime } = useData();
 	const providers = useProviders({ enabled: context !== null });
 	/**
 	 * Endpoint id to wire protocol: the only endpoints this account has pointed at this device. The
@@ -77,10 +78,11 @@ export function DeviceModelRuntime() {
 	const bound = useMemo(
 		() =>
 			(providers.data?.items ?? [])
-				.filter((provider) => provider.target?.deviceId === context?.deviceId)
-				// A device endpoint is announced on one of the two device wires; the upstream's four
-				// names are the server's business, not this relay's.
-				.map((provider) => [provider.target?.endpointId ?? "", deviceWire(provider.protocol)] as const)
+				.filter((provider) => (provider.target?.deviceId ?? provider.deviceId) === context?.deviceId)
+				.map(
+					(provider) =>
+						[provider.target?.endpointId ?? provider.endpointId ?? "", deviceWire(provider.protocol)] as const,
+				)
 				.filter(([endpointId]) => endpointId)
 				.sort(),
 		[providers.data, context?.deviceId],
@@ -96,41 +98,69 @@ export function DeviceModelRuntime() {
 		};
 	}, [context]);
 
-	// `~/.yonder/local-models.json` (SPEC §6.4): the file's endpoints are announced to the server,
-	// and every reload re-announces the newest good list. A key stays in the shell.
-	const { api } = useData();
+	// One replace-all sync for the file and approved subscriptions. A failed read of either
+	// source must never look like the owner removed all of its endpoints.
 	const refetchProviders = providers.refetch;
 	useEffect(() => {
 		if (!context || !api) return;
 		let active = true;
 		let disposeListener: (() => void) | undefined;
 		let lastSynced = "";
-		const sync = async () => {
-			const status = await localModelNative()
-				.status()
-				.catch(() => null);
-			if (!active || !status) return;
-			const wire = JSON.stringify(status.endpoints);
-			if (wire === lastSynced) return;
-			lastSynced = wire;
-			await api.syncDeviceProviders({ deviceId: context.deviceId, endpoints: status.endpoints }).catch(() => {});
-			// The server's provider rows changed: read them again and re-announce what is ready.
-			if (active) void refetchProviders();
+		let version = 0;
+		let retry: ReturnType<typeof setTimeout> | undefined;
+		let watching = false;
+		let writes = Promise.resolve();
+		const sync = () => {
+			clearTimeout(retry);
+			const current = ++version;
+			writes = writes
+				.then(async () => {
+					if (!active || current !== version) return;
+					if (!watching) {
+						await waitForDeviceModelScope();
+						if (!active) return;
+						await localModelNative().watch(context);
+						watching = true;
+					}
+					const [file, subscriptions] = await Promise.all([
+						localModelNative().status(),
+						invokeDeviceModel<DeviceSyncEndpoint[]>("subscriptions", { context }),
+					]);
+					if (
+						!active ||
+						current !== version ||
+						!Array.isArray(file?.endpoints) ||
+						file.lastError ||
+						!file.lastSyncedAt ||
+						file.reloading ||
+						!Array.isArray(subscriptions)
+					)
+						return;
+					const endpoints = [...file.endpoints, ...subscriptions];
+					const wire = JSON.stringify(endpoints);
+					if (wire === lastSynced) return;
+					await api.syncDeviceProviders({ deviceId: context.deviceId, endpoints });
+					lastSynced = wire;
+					if (active) void refetchProviders();
+				})
+				.catch(() => {
+					if (active && current === version) retry = setTimeout(sync, 15_000);
+				});
 		};
-		void localModelNative()
-			.watch(context)
-			.catch(() => undefined)
-			.then(sync)
-			.catch(() => undefined);
 		void listenLocalModelConfig()
 			.then((dispose) => {
-				disposeListener = dispose;
+				if (active) disposeListener = dispose;
+				else dispose();
 			})
 			.catch(() => undefined);
-		const unsubscribe = onLocalModelConfigChanged(() => void sync());
+		const unsubscribe = onLocalModelConfigChanged(sync);
+		const unsubscribeEndpoints = onDeviceModelEndpointsChanged(sync);
+		sync();
 		return () => {
 			active = false;
+			clearTimeout(retry);
 			unsubscribe();
+			unsubscribeEndpoints();
 			disposeListener?.();
 		};
 	}, [context, api, refetchProviders]);
@@ -154,7 +184,10 @@ export function DeviceModelRuntime() {
 			if (!active || realtime.status !== "open") return;
 			await waitForDeviceModelScope();
 			if (!active || version !== readiness) return;
-			const entries = await invokeDeviceModel<DeviceModelEndpoint[]>("ready", { context }).catch(() => []);
+			const entries = await invokeDeviceModel<DeviceModelEndpoint[]>("ready", {
+				context,
+				includeSubscriptions: true,
+			}).catch(() => []);
 			if (!active || version !== readiness) return;
 			known = entries;
 			const endpoints = readyEndpoints(known).filter(({ endpointId }) => protocols.current.has(endpointId));
@@ -175,6 +208,7 @@ export function DeviceModelRuntime() {
 			const title = known.find((item) => item.endpointId === endpointId)?.label;
 			const finishWork = beginDeviceWork({ context, id: relayId, title });
 			let ended = false;
+			let finishNative: (() => void) | undefined;
 			let releaseHead!: () => void;
 			/** The server drops a chunk that arrives before the head, so parts wait for it. */
 			const headed = new Promise<void>((resolve) => {
@@ -183,6 +217,7 @@ export function DeviceModelRuntime() {
 			const stream = deviceModelStream(
 				async (seq, part) => {
 					await headed;
+					if (!active || ended) return;
 					if (byteLength(part) > 65_536) throw new Error("invalid_response");
 					send(chunkMessage(relayId, seq, part));
 				},
@@ -195,34 +230,40 @@ export function DeviceModelRuntime() {
 				running.delete(relayId);
 				stream.stop();
 			};
+			let sentHead = false;
 			const head = (contentType: "application/json" | "text/event-stream") => {
+				if (sentHead) return;
+				sentHead = true;
 				send(headMessage(relayId, contentType));
 				releaseHead();
 			};
 			running.set(relayId, () => {
 				finishWork();
 				ended = true;
+				finishNative?.();
 				releaseHead();
 				stream.stop();
 				running.delete(relayId);
 				// The server already forgot this call; stopping the work here is all that is left.
-				void invokeDeviceModel("cancel", { context, relayId }).catch(() => {});
+				void invokeDeviceModel("cancel", { context, requestId: relayId }).catch(() => {});
 			});
 			try {
 				const { Channel } = await import("@tauri-apps/api/core");
-				if (!active) return;
-				let finishNative: (() => void) | undefined;
+				if (!active || ended) return;
 				const nativeDone = new Promise<void>((resolve) => {
 					finishNative = resolve;
 				});
 				const channel = new Channel<{ type: "data"; data: string } | { type: "done" }>((frame) => {
 					if (!active || ended) return;
-					if (frame.type === "data") stream.push(frame.data);
+					if (frame.type === "data") {
+						head("text/event-stream");
+						stream.push(frame.data);
+					}
 					if (frame.type === "done") finishNative?.();
 				});
 				const response = await invokeDeviceModel<{ models?: string[] }>("execute", {
 					context,
-					request: { ...request, expiresAtMs: Date.parse(expiresAt) },
+					request: nativeRelayRequest(request),
 					channel,
 				});
 				if (!active || ended) return;

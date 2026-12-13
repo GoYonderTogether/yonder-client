@@ -42,6 +42,7 @@ export function useUpdateBot() {
 			if (
 				change.modelChoice !== undefined ||
 				change.modelOrder !== undefined ||
+				change.subtaskModelOrder !== undefined ||
 				change.modelEffort !== undefined ||
 				change.allowedModelChoices !== undefined
 			) {

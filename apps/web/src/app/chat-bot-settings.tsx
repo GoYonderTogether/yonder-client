@@ -17,6 +17,8 @@ export const CHAT_BOT_PAGE_TITLE = {
 	soul: "botStatus.soul",
 	model: "models.botModelTitle",
 	"model-default": "models.botModelDefault",
+	"model-primary": "models.primaryTitle",
+	"model-subtask": "models.subtaskTitle",
 	"model-allowed": "models.botModelAllowed",
 	channels: "channels.title",
 	feishu: "channels.feishu",
@@ -147,7 +149,9 @@ export function ChatBotSettingsChild({
 	onOpenPage: (page: ChatBotPage) => void;
 }) {
 	const { t } = useTranslation();
-	const localModels = useLocalChatGptChoices(page === "model-default" || page === "model-allowed");
+	const localModels = useLocalChatGptChoices(
+		page === "model-default" || page === "model-primary" || page === "model-subtask" || page === "model-allowed",
+	);
 	return <ChatSettingsBody>{body()}</ChatSettingsBody>;
 
 	function body() {
@@ -166,7 +170,17 @@ export function ChatBotSettingsChild({
 					</>
 				);
 			case "model":
-				return <BotModelPage bot={bot} onOpenPage={(next) => onOpenPage(`model-${next}`)} />;
+				return (
+					<BotModelPage
+						bot={bot}
+						onOpenPage={(next) =>
+							onOpenPage(next === "default" && bot.subtaskModelOrder !== undefined ? "model-primary" : `model-${next}`)
+						}
+					/>
+				);
+			case "model-subtask":
+				return <BotModelPage bot={bot} page="subtask" localModels={localModels} />;
+			case "model-primary":
 			case "model-default":
 				return <BotModelPage bot={bot} page="default" localModels={localModels} />;
 			case "model-allowed":

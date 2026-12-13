@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import type { MeSectionPageProps } from "../features/me/index.ts";
+import { notifyDeviceModelEndpointsChanged } from "./device-model-native.ts";
 import { waitForDeviceModelScope } from "./device-model-runtime.tsx";
 import { localFilesSupported, useLocalFilesContext } from "./local-files.ts";
 
@@ -9,6 +10,7 @@ const modelRequests = new Map<string, ReturnType<Adapter["models"]>>();
 
 export function notifyChatGptProviderChanged(scope: string) {
 	for (const listener of listeners) listener(scope);
+	notifyDeviceModelEndpointsChanged();
 }
 
 export function useChatGptProvider(): MeSectionPageProps["chatGptProvider"] {
@@ -43,6 +45,7 @@ export function useChatGptProvider(): MeSectionPageProps["chatGptProvider"] {
 			authorize: (accountId, details) => change("authorize", { accountId, details }),
 			cancel: () => call("cancel"),
 			save: (settings) => change("save", { settings }),
+			share: (accountId, model) => change("share", { accountId, model }),
 			disconnect: (accountId) => change("disconnect", { accountId }),
 			test: (accountId, model) => change("test", { accountId, model }),
 			models(accountId) {

@@ -71,6 +71,8 @@ export function createBotMcpModels(session: McpSession) {
 				result: {
 					defaultChoice: catalog.defaultChoice ?? null,
 					modelOrder: catalog.modelOrder ?? null,
+					subtaskModelOrder: catalog.subtaskModelOrder ?? null,
+					baselineChoice: catalog.baselineChoice ?? null,
 					noteModeApplied: mode === "brief" ? "brief" : mode === "full" ? "full" : "auto",
 					...(mode === "preview"
 						? {

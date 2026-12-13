@@ -38,6 +38,7 @@ export type DeviceModelError =
 	| "invalid_response"
 	| "timeout"
 	| "cancelled"
+	| "quota_exhausted"
 	| "upstream_rejected";
 
 /** One endpoint a device declares in its own `~/.yonder/local-models.json`, as the sync sends it. */

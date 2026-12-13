@@ -14,6 +14,7 @@ export interface ChatGptQuota {
 }
 
 export interface ChatGptAccount {
+	botModel?: string | null;
 	id: string;
 	email: string | null;
 	status: "connected" | "needs_reauth" | "usage_limit";
@@ -42,6 +43,7 @@ export interface ChatGptProviderAdapter {
 	authorize(accountId?: string, details?: ChatGptDetails): Promise<ChatGptProvider>;
 	cancel(): Promise<void>;
 	save(settings: ChatGptSettings): Promise<ChatGptProvider>;
+	share?(accountId: string, model: string | null): Promise<ChatGptProvider>;
 	disconnect(accountId: string): Promise<ChatGptProvider>;
 	test(accountId: string, model: string): Promise<{ text: string }>;
 	models(accountId: string): Promise<ChatGptProvider>;

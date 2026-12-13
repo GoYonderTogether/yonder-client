@@ -1,7 +1,7 @@
-import { Button, FormSection, ListGroup, ListRow, SelectField, TextField } from "@yonder/ui-components";
+import { Button, FormSection, ListGroup, ListRow, SelectField, Switch, TextField } from "@yonder/ui-components";
 import { ConfirmDialog } from "@yonder/ui-shell";
 import { Check, Trash2 } from "lucide-react";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
 	type ChatGptAccount,
@@ -13,7 +13,7 @@ import {
 } from "./chatgpt-provider-settings.ts";
 import { ChatGptQuotaButton } from "./chatgpt-quota.tsx";
 
-type Operation = "authorize" | "test" | "models" | "disconnect" | "remove";
+type Operation = "share" | "authorize" | "test" | "models" | "disconnect" | "remove";
 
 function errorCode(cause: unknown): string | undefined {
 	return typeof cause === "string" ? cause : cause instanceof Error ? cause.message : undefined;
@@ -33,6 +33,7 @@ export function ChatGptProviderEditor({
 	onDirtyChange: ((dirty: boolean) => void) | undefined;
 }) {
 	const { t } = useTranslation();
+	const shareId = useId();
 	const [pending, setPending] = useState<Operation | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [modelError, setModelError] = useState<{ accountId: string; message: string } | null>(null);
@@ -121,6 +122,21 @@ export function ChatGptProviderEditor({
 			operation.current = null;
 			if (active.current) setPending(null);
 		}
+	}
+
+	function share(model: string | null) {
+		const update = adapter.share;
+		if (!selected || !update) return;
+		void run(
+			"share",
+			async () => {
+				if (model && !(await persist(draft))) return;
+				return update(selected.id, model);
+			},
+			(next) => {
+				if (next) accept(next);
+			},
+		);
 	}
 
 	function finish() {
@@ -233,19 +249,26 @@ export function ChatGptProviderEditor({
 						disabled={busy}
 					/>
 				</div>
-				<div className="flex justify-between gap-[var(--spacing-2)] text-body">
-					<span>{t("models.location")}</span>
-					<span className="text-[var(--color-text-tertiary)]">{t("models.chatGpt.local")}</span>
-				</div>
 			</FormSection>
 			<ListGroup
-				title={t("models.chatGpt.title")}
-				footer={selected ? <ChatGptQuotaButton adapter={adapter} accountId={selected.id} disabled={busy} /> : undefined}
+				title={
+					<span className="flex flex-wrap items-center justify-between gap-x-[var(--spacing-2)]">
+						<span>
+							{t("models.chatGpt.title")} · {t("models.chatGpt.local")}
+						</span>
+						{selected ? <ChatGptQuotaButton adapter={adapter} accountId={selected.id} disabled={busy} inline /> : null}
+					</span>
+				}
 			>
-				{accounts.map((account) => (
+				{accounts.map((account, index) => (
 					<ListRow
 						key={account.id}
 						title={account.email ?? t("models.chatGpt.account")}
+						subtitle={
+							account.botModel
+								? t("models.chatGpt.sharedModel", { number: index + 1, model: account.botModel })
+								: undefined
+						}
 						trailing={
 							<span className="inline-flex items-center gap-[var(--spacing-2)]">
 								{t(`models.chatGpt.status.${account.status}`)}
@@ -285,13 +308,13 @@ export function ChatGptProviderEditor({
 					}}
 				/>
 			</ListGroup>
-			{selected && (selected.models.length > 0 || selected.status !== "needs_reauth") ? (
+			{selected && (selected.botModel || selected.models.length > 0 || selected.status !== "needs_reauth") ? (
 				<FormSection
 					title={selected.models.length ? undefined : t("models.modelsTitle")}
 					footer={testResult ? <span role="status">{testResult}</span> : undefined}
 				>
-					{selected.models.length > 0 ? (
-						<>
+					<div className="grid items-end gap-x-[var(--spacing-4)] gap-y-[var(--spacing-3)] sm:grid-cols-[1fr_auto]">
+						{selected.models.length > 0 ? (
 							<SelectField
 								label={t("models.modelsTitle")}
 								value={draft.selectedModel ?? ""}
@@ -302,18 +325,50 @@ export function ChatGptProviderEditor({
 									setTestResult(null);
 								}}
 							/>
-							<div>
+						) : null}
+						{adapter.share && (selected.botModel || draft.selectedModel) ? (
+							<label
+								htmlFor={shareId}
+								className="flex min-h-[var(--control-md)] items-center justify-between gap-[var(--spacing-3)] text-body"
+							>
+								{t("models.chatGpt.share")}
+								<Switch
+									id={shareId}
+									checked={!!selected.botModel}
+									busy={pending === "share"}
+									disabled={
+										busy || (!selected.botModel && (!draft.selectedModel || selected.status === "needs_reauth"))
+									}
+									onChange={(event) => share(event.currentTarget.checked ? draft.selectedModel : null)}
+								/>
+							</label>
+						) : null}
+					</div>
+					{selected.models.length > 0 ? (
+						<div className="flex items-center justify-between gap-[var(--spacing-2)]">
+							<Button
+								variant="secondary"
+								size="sm"
+								loading={pending === "test"}
+								disabled={busy || !draft.selectedModel || selected.status === "needs_reauth"}
+								onClick={() => setConfirmation({ type: "test" })}
+							>
+								{t("models.tryTitle")}
+							</Button>
+							{selected.botModel &&
+							draft.selectedModel &&
+							selected.botModel !== draft.selectedModel &&
+							adapter.share ? (
 								<Button
-									variant="secondary"
+									variant="link"
 									size="sm"
-									loading={pending === "test"}
-									disabled={busy || !draft.selectedModel || selected.status === "needs_reauth"}
-									onClick={() => setConfirmation({ type: "test" })}
+									disabled={busy || selected.status === "needs_reauth"}
+									onClick={() => share(draft.selectedModel)}
 								>
-									{t("models.tryTitle")}
+									{t("models.chatGpt.changeShared")}
 								</Button>
-							</div>
-						</>
+							) : null}
+						</div>
 					) : null}
 					{selected.status !== "needs_reauth" && (catalogError || !selected.models.length) ? (
 						loadingModels ? (

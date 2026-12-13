@@ -139,12 +139,14 @@ export function MeSectionPage({
 					: section === "models" && page
 						? t(
 								page === "default"
-									? "models.fallbackTitle"
-									: page === "suppliers"
-										? "models.suppliers"
-										: page === "add" || page === "add-openai" || page.startsWith("duplicate-")
-											? "models.add"
-											: "models.edit",
+									? "models.primaryTitle"
+									: page === "subtask"
+										? "models.subtaskTitle"
+										: page === "suppliers"
+											? "models.suppliers"
+											: page === "add" || page === "add-openai" || page.startsWith("duplicate-")
+												? "models.add"
+												: "models.edit",
 							)
 						: t(`me.sections.${section}`);
 	return (

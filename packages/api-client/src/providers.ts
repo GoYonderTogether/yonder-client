@@ -109,8 +109,9 @@ export function providerEndpoints(client: ApiClient) {
 			return client.request(`/v1/providers/${encodeURIComponent(id)}/default`, { body: {} });
 		},
 
-		setDefaultModelOrder(modelOrder: string[] | null): Promise<ProviderList> {
-			return client.request("/v1/models/default-order", { method: "PUT", body: { modelOrder } });
+		setDefaultModelOrder(order: string[] | null | { subtaskModelOrder: string[] | null }): Promise<ProviderList> {
+			const body = Array.isArray(order) || order === null ? { modelOrder: order } : order;
+			return client.request("/v1/models/default-order", { method: "PUT", body });
 		},
 
 		/** Which of the provider's models it answers with; the server keeps it in `default_model`. */

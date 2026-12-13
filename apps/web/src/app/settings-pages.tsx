@@ -84,9 +84,9 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 	const ask = useAskMainBot();
 	const detail = locate(path)?.detail ?? [];
 	const [section, page, leaf, extra] = detail;
-	const botModelPage = extra === "default" || extra === "allowed" ? extra : undefined;
+	const botModelPage = extra === "default" || extra === "subtask" || extra === "allowed" ? extra : undefined;
 	const localModels = useLocalChatGptChoices(
-		(section === "models" && (page === "default" || page?.startsWith("scene-"))) ||
+		(section === "models" && (page === "default" || page === "subtask" || page?.startsWith("scene-"))) ||
 			(!!botModelPage && ((section === "models" && page === "bots") || (section === "bots" && leaf === "model"))),
 	);
 	const connectDevice = useConnectDevice(section === "connectors" ? "connectors" : "devices", props.onOpen);
@@ -310,9 +310,11 @@ function BotSettingsPage({
 		const title =
 			modelPage === "allowed"
 				? t("models.botModelAllowed")
-				: modelPage === "default"
-					? t("models.botModelDefault")
-					: bot.displayName;
+				: modelPage === "subtask"
+					? t("models.subtaskTitle")
+					: modelPage === "default"
+						? t(bot.subtaskModelOrder !== undefined ? "models.primaryTitle" : "models.botModelDefault")
+						: bot.displayName;
 		return (
 			<SettingsPage title={title}>
 				<BotModelPage

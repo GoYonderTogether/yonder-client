@@ -146,6 +146,8 @@ function chooseDevice(name: RegExp) {
 }
 test("cloud cannot send localhost, and native registers a single exact address before device discovery and save", async () => {
 	const invoke = startLocal({ native: true });
+	expect(screen.getByRole("button", { name: /^Run on:/ })).toHaveTextContent(/My Mac.*Online/);
+	chooseDevice(/^Cloud$/);
 	const request = screen.getByRole("textbox", { name: "Request URL" });
 	fireEvent.change(request, { target: { value: "http://localhost:11434/v1/" } });
 	fireEvent.click(screen.getByRole("button", { name: "Save" }));

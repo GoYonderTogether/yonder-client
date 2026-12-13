@@ -207,6 +207,43 @@ fn check_openai_body(body: &Value) -> Result<(), Error> {
     Ok(())
 }
 
+/// Responses carries typed input items and only function tools; never accept another origin,
+/// stored history or a server-side connector through this endpoint.
+pub(crate) fn check_responses_body(body: &Value) -> Result<(), Error> {
+    if !only_fields(body, &["model", "input", "instructions", "stream", "store", "tools", "reasoning", "max_output_tokens", "tool_choice", "parallel_tool_calls"])
+        || !body.get("model").and_then(Value::as_str).is_some_and(model_id)
+        || body.get("stream").and_then(Value::as_bool) != Some(true)
+        || body.get("store").and_then(Value::as_bool) != Some(false)
+        || body.get("instructions").is_some_and(|s| !s.is_string())
+        || body.get("max_output_tokens").is_some_and(|n| !n.as_u64().is_some_and(|n| (1..=10_000_000).contains(&n)))
+        || body.get("reasoning").is_some_and(|r| !only_fields(r, &["effort"]) || !string_field(r,"effort"))
+        || body.get("tool_choice").is_some_and(|c| !matches!(c.as_str(), Some("auto" | "none" | "required")))
+        || body.get("parallel_tool_calls").is_some_and(|c| !c.is_boolean())
+        || !body.get("input").and_then(Value::as_array).is_some_and(|input| !input.is_empty() && input.iter().all(|item| {
+            match item.get("type").and_then(Value::as_str) {
+                Some("message") | None => matches!(item.get("role").and_then(Value::as_str), Some("user" | "assistant"))
+                    && only_fields(item, &["type","role","content"])
+                    && item.get("content").is_some_and(|c| c.is_string() || c.as_array().is_some_and(|parts| parts.iter().all(|part| match part.get("type").and_then(Value::as_str) {
+                        Some("input_text"|"output_text") => string_field(part,"text"),
+                        Some("input_image") => part.get("image_url").and_then(Value::as_str).is_some_and(|url| url.starts_with("data:image/")),
+                        _ => false
+                    }))),
+                Some("function_call") => string_field(item,"name") && string_field(item,"call_id") && string_field(item,"arguments"),
+                Some("function_call_output") => string_field(item,"call_id") && string_field(item,"output"),
+                _ => false,
+            }
+        }))
+        || body.get("tools").is_some_and(|tools| !tools.as_array().is_some_and(|tools| tools.iter().all(|tool|
+            tool.get("type").and_then(Value::as_str) == Some("function")
+                && string_field(tool, "name") && tool.get("parameters").is_some_and(Value::is_object)
+        )))
+        || serde_json::to_vec(body).map_err(|_| "upstream_rejected")?.len() > MAX_REQUEST
+    {
+        return Err("upstream_rejected");
+    }
+    Ok(())
+}
+
 fn only_fields(value: &Value, fields: &[&str]) -> bool {
     value.as_object().is_some_and(|object| object.keys().all(|key| fields.contains(&key.as_str())))
 }
@@ -286,7 +323,7 @@ pub async fn chat(
     let gemini_route;
     let route = match protocol {
         Protocol::OpenaiChat => { check_openai_body(&body)?; "chat/completions" }
-        Protocol::OpenaiResponses => { check_openai_body(&body)?; "responses" }
+        Protocol::OpenaiResponses => { check_responses_body(&body)?; "responses" }
         Protocol::AnthropicMessages => { check_anthropic_body(&body)?; "messages" }
         Protocol::GeminiNative => {
             check_gemini_body(&body)?;
@@ -309,7 +346,8 @@ pub async fn chat(
         return Err("invalid_response");
     }
     let mut frames = crate::device_model_sse::SseFrames::new(match protocol {
-        Protocol::OpenaiChat | Protocol::OpenaiResponses | Protocol::GeminiNative => Wire::OpenAi,
+        Protocol::OpenaiChat | Protocol::GeminiNative => Wire::OpenAi,
+        Protocol::OpenaiResponses => Wire::OpenAiResponses,
         Protocol::AnthropicMessages => Wire::Anthropic,
     });
     while let Some(chunk) = res.chunk().await.map_err(request_error)? {

@@ -32,8 +32,7 @@ export function localModelNative() {
 			invoke<LocalModelStatus>("reload", { ownerId: context.ownerId, deviceId: context.deviceId }),
 		scaffold: () => invoke<string>("scaffold"),
 		/** Starts the debounced watcher; a second call for the same session is harmless. */
-		watch: (context: { ownerId: string; deviceId: string }) =>
-			invoke<void>("watch", { ownerId: context.ownerId, deviceId: context.deviceId }),
+		watch: (context: { ownerId: string; deviceId: string; sessionId: string }) => invoke<void>("watch", { context }),
 	};
 }
 

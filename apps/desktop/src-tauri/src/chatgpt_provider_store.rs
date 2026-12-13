@@ -72,6 +72,8 @@ pub(crate) struct Account {
     pub(crate) credentials: Credentials,
     pub(crate) status: Status,
     pub(crate) models: Vec<Model>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) relay: Option<crate::chatgpt_relay::Grant>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -93,6 +95,8 @@ pub struct ProviderView {
 
 #[derive(Serialize)]
 struct AccountView {
+    #[serde(rename = "botModel", skip_serializing_if = "Option::is_none")]
+    bot_model: Option<String>,
     id: String,
     email: Option<String>,
     status: Status,
@@ -108,6 +112,7 @@ impl From<Provider> for ProviderView {
                 .accounts
                 .into_iter()
                 .map(|account| AccountView {
+                    bot_model: account.relay.and_then(|grant| grant.model),
                     id: account.id,
                     email: account.credentials.email,
                     status: account.status,
@@ -148,6 +153,20 @@ impl Provider {
             .ok_or("account_not_found")
     }
 
+    /// A registration can be shared by multiple logins. Preserve an existing local ID, but
+    /// never replace another subject or workspace just because it has the same OAuth client.
+    pub(crate) fn login_id(&self, credentials: &Credentials) -> String {
+        if let Some(account) = self.accounts.iter().find(|a| {
+            a.credentials.subject == credentials.subject
+                && a.credentials.chatgpt_account_id == credentials.chatgpt_account_id
+        }) {
+            return account.id.clone();
+        }
+        let identity = format!("{}\0{}\0{}", self.host_id, credentials.subject,
+            credentials.chatgpt_account_id.as_deref().unwrap_or_default());
+        format!("{:x}", Sha256::digest(identity.as_bytes()))
+    }
+
     pub(crate) fn connect(
         &mut self,
         id: String,
@@ -156,6 +175,9 @@ impl Provider {
         details: Option<ProviderDetails>,
     ) -> Result<(), Error> {
         if let Some(account) = self.accounts.iter_mut().find(|account| account.id == id) {
+            if account.credentials.subject != credentials.subject || account.credentials.chatgpt_account_id != credentials.chatgpt_account_id {
+                return Err("authorization_account_mismatch");
+            }
             account.credentials = credentials;
             account.status = Status::Connected;
         } else {
@@ -170,6 +192,7 @@ impl Provider {
                 credentials,
                 status: Status::Connected,
                 models: Vec::new(),
+                relay: None,
             });
         }
         if let Some(details) = details {
@@ -329,6 +352,25 @@ mod tests {
             "scopes": "test"
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn logins_sharing_an_oauth_client_do_not_replace_another_subscription() {
+        let mut provider = Provider::new().unwrap();
+        let first = credentials("first");
+        let mut second = credentials("second");
+        second.subject = "other".into();
+        let mut workspace = credentials("team");
+        workspace.chatgpt_account_id = Some("team".into());
+        provider.connect("legacy".into(), first.clone(), false, None).unwrap();
+        assert_eq!(provider.login_id(&first), "legacy");
+        assert_ne!(provider.login_id(&second), "legacy");
+        assert_ne!(provider.login_id(&second), provider.login_id(&workspace));
+        assert_eq!(provider.connect("legacy".into(), second.clone(), true, None), Err("authorization_account_mismatch"));
+        provider.connect(provider.login_id(&second), second, false, None).unwrap();
+        provider.connect(provider.login_id(&workspace), workspace, false, None).unwrap();
+        assert_eq!(provider.accounts.len(),3);
+        assert_eq!(provider.account("legacy").unwrap().credentials.access_token,"first");
     }
 
     #[test]
