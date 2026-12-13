@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26121305] - 2026-12-13
+
+### Fixed
+
+- chat：keep touch excerpt actions usable after dragging and verify the animated avatar fill
+
 ## [0.3.26121304] - 2026-12-13
 
 ### Added
