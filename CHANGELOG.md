@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.3.26121306] - 2026-12-13
+
+### Added
+
+- recordings：prepare verified device models and transcribe independently of audio capture
+- bot：offer nine portraits, sync chat and tab states, and simplify Bot profiles
+
 ## [0.3.26121305] - 2026-12-13
 
 ### Fixed
