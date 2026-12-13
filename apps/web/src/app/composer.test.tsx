@@ -65,21 +65,23 @@ test("mobile swaps the empty composer between typing and holding to talk", async
 	);
 	const view = render(composer(""));
 	expect(screen.getByRole("textbox")).not.toHaveAttribute("placeholder");
-	expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+	expect(screen.queryByRole("button", { name: "Send" })).not.toBeInTheDocument();
 	fireEvent.click(screen.getByRole("button", { name: "Voice input" }));
 	expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
 	await waitFor(() => expect(screen.getByRole("button", { name: "Hold to talk" })).toBeEnabled());
 	fireEvent.click(screen.getByRole("button", { name: "Text input" }));
 	expect(screen.getByRole("textbox")).toHaveFocus();
+	view.rerender(composer("  "));
+	expect(screen.queryByRole("button", { name: "Send" })).not.toBeInTheDocument();
+	expect(screen.getByRole("button", { name: "Attach" })).toBeEnabled();
 	view.rerender(composer("A message"));
 	const toggle = screen.getByRole("button", { name: "Voice input" });
-	const attach = screen.getByRole("button", { name: "Attach" });
-	const sendButton = screen.getByRole("button", { name: "Send" });
+	expect(screen.queryByRole("button", { name: "Attach" })).not.toBeInTheDocument();
+	expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
 	expect(toggle.compareDocumentPosition(screen.getByRole("textbox"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-	expect(sendButton.compareDocumentPosition(attach)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 	fireEvent.click(toggle);
 	await waitFor(() => expect(screen.getByRole("button", { name: "Hold to talk" })).toBeEnabled());
-	expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+	expect(screen.queryByRole("button", { name: "Send" })).not.toBeInTheDocument();
 	fireEvent.click(screen.getByRole("button", { name: "Text input" }));
 	expect(screen.getByRole("textbox")).toHaveValue("A message");
 	fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
@@ -184,11 +186,12 @@ test.each([
 			<Composer {...state} recipientName={null} onDraftChange={vi.fn()} onSend={send} sendOnEnter />
 		</I18nextProvider>,
 	);
-	const button = screen.getByRole("button", { name: state.label });
-	expect(button).toHaveProperty("disabled", state.blocked);
+	const button = screen.queryByRole("button", { name: state.label });
+	if (!state.draft.trim()) expect(button).toBeNull();
+	else expect(button).toHaveProperty("disabled", state.blocked);
 	fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
 	expect(send).toHaveBeenCalledTimes(state.blocked ? 0 : 1);
-	fireEvent.click(button);
+	if (button) fireEvent.click(button);
 	expect(send).toHaveBeenCalledTimes(state.blocked ? 0 : 2);
 });
 

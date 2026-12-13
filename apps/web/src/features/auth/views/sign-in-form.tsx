@@ -2,6 +2,7 @@ import { AuthActions, AuthConsent, AuthStack, AuthTitle } from "@yonder/auth-pre
 import type { DeviceInfo } from "@yonder/protocol";
 import { Button, cn, Field, IconButton, PasswordField, PhoneField } from "@yonder/ui-components";
 import { clearInvite, readInvite, useApi, useData, useResolvedInvite } from "@yonder/ui-data";
+import { ICON_SIZE } from "@yonder/ui-tokens";
 import { X } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -190,11 +191,7 @@ export function SignInForm({
 
 	return (
 		<form
-			className={cn(
-				"w-full max-w-[400px]",
-				"[&+button]:w-full [&+button]:max-w-[400px] [&+button]:text-left",
-				mode === "code" && "[&+button]:hidden",
-			)}
+			className={cn("[&+button]:text-start", mode === "code" && "[&+button]:hidden")}
 			onSubmit={(event) => {
 				event.preventDefault();
 				if (mode === "password") void submitPassword();
@@ -291,7 +288,7 @@ export function SignInForm({
 									setInviteCode(null);
 								}}
 							>
-								<X size={16} aria-hidden="true" />
+								<X size={ICON_SIZE.sm} aria-hidden="true" />
 							</IconButton>
 						</div>
 					) : null}

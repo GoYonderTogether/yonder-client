@@ -217,7 +217,8 @@ pub fn run() {
         .plugin(ios_keychain::init())
         .plugin(ios_liquid_glass::init())
         .invoke_handler(tauri::generate_handler![
-            ios_chat_microphone::prepare_chat_microphone
+            ios_chat_microphone::prepare_chat_microphone,
+            ios_chat_microphone::chat_recording_haptics
         ]);
     #[cfg(target_os = "macos")]
     let builder = builder

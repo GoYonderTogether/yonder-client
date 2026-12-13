@@ -29,7 +29,7 @@
 .auth-column {
 	display: flex;
 	width: 100%;
-	max-width: 400px;
+	max-width: var(--width-form);
 	flex-direction: column;
 }
 .auth-brand {

@@ -4,9 +4,9 @@ export const voiceMicrophone = { echoCancellation: true, noiseSuppression: true,
 // The worklet averages each source interval into 16 kHz samples and emits 100 ms PCM frames.
 export const voiceWorklet = `
 class VoiceProcessor extends AudioWorkletProcessor {
-  constructor() {
+  constructor(options) {
     super();
-    this.sum = 0; this.weight = 0; this.frame = new Int16Array(1600); this.index = 0;
+    this.sum = 0; this.weight = 0; this.frame = new Int16Array(options?.processorOptions?.firstFrameSamples ?? 1600); this.index = 0;
     this.stopped = false; this.paused = false;
     this.port.onmessage = ({ data } = {}) => {
       if (this.stopped) return;

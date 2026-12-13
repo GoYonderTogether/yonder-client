@@ -70,7 +70,7 @@ export function ForgotPasswordForm({ onDone, onCancel }: ForgotPasswordFormProps
 
 	return (
 		<form
-			className="flex w-full max-w-[400px] flex-col gap-[var(--spacing-6)]"
+			className="auth-stack"
 			onSubmit={(event) => {
 				event.preventDefault();
 				if (stage === "phone") void sendCode();

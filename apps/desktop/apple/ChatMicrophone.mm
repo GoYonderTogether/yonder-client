@@ -11,3 +11,15 @@ extern "C" void yonder_ios_prepare_chat_microphone(void *context, void (*complet
         [AVAudioSession.sharedInstance requestRecordPermission:respond];
     }
 }
+
+// The session normally silences feedback during recording. Restore it as soon as the finger lifts.
+extern "C" void yonder_ios_chat_haptics(bool active) {
+    static BOOL changed = NO;
+    AVAudioSession *session = AVAudioSession.sharedInstance;
+    if (active && !session.allowHapticsAndSystemSoundsDuringRecording) {
+        changed = [session setAllowHapticsAndSystemSoundsDuringRecording:YES error:nil];
+    } else if (!active && changed) {
+        [session setAllowHapticsAndSystemSoundsDuringRecording:NO error:nil];
+        changed = NO;
+    }
+}

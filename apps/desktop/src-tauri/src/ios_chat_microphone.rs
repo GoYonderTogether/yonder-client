@@ -2,6 +2,7 @@ use std::ffi::c_void;
 use tauri::{async_runtime, Runtime, WebviewWindow};
 
 extern "C" {
+    fn yonder_ios_chat_haptics(active: bool);
     fn yonder_ios_prepare_chat_microphone(
         context: *mut c_void,
         complete: extern "C" fn(*mut c_void),
@@ -28,4 +29,17 @@ pub async fn prepare_chat_microphone<R: Runtime>(
         })
         .map_err(|_| "main_thread_unavailable")?;
     receiver.recv().await.ok_or("microphone_request_failed")
+}
+
+#[tauri::command]
+pub fn chat_recording_haptics<R: Runtime>(
+    window: WebviewWindow<R>,
+    active: bool,
+) -> Result<(), &'static str> {
+    if window.label() != "main" {
+        return Err("window_not_allowed");
+    }
+    window
+        .run_on_main_thread(move || unsafe { yonder_ios_chat_haptics(active) })
+        .map_err(|_| "main_thread_unavailable")
 }

@@ -115,7 +115,12 @@ async function wav(request: Request) {
 	return { bytes, name: file.name };
 }
 
-async function mockVoicePreview(page: Page, finalText?: string, replayAfterDisconnect = false) {
+async function mockVoicePreview(
+	page: Page,
+	finalText?: string,
+	replayAfterDisconnect = false,
+	firstFrame?: (pcm: Buffer) => void,
+) {
 	let pcmBytes = 0;
 	let sessions = 0;
 	await page.routeWebSocket(
@@ -125,6 +130,7 @@ async function mockVoicePreview(page: Page, finalText?: string, replayAfterDisco
 			let sessionId: string;
 			socket.onMessage((message) => {
 				if (typeof message !== "string") {
+					if (pcmBytes === 0) firstFrame?.(message);
 					pcmBytes += message.length;
 					return;
 				}
@@ -196,7 +202,10 @@ test("a slow microphone shows the pressed effect immediately and late capture ca
 		};
 	});
 	const wire = await speechWire(page);
-	const capturedBytes = await mockVoicePreview(page);
+	let firstPcm: Buffer | undefined;
+	const capturedBytes = await mockVoicePreview(page, undefined, false, (frame) => {
+		firstPcm = frame;
+	});
 	await page.goto("/messages/main");
 	await page.getByRole("button", { name: "语音输入", exact: true }).tap();
 	const hold = page.getByRole("button", { name: "按住说话", exact: true });
@@ -230,7 +239,7 @@ test("a slow microphone shows the pressed effect immediately and late capture ca
 	await expect(body).toHaveAttribute("data-pending-microphone", "3");
 	await page.evaluate(() => window.dispatchEvent(new Event("test:microphone-ready")));
 	await expect(overlay.locator(".composer-recording-label")).toHaveText("松手发语音");
-	// The recording label appears before the audio thread delivers samples.
+	// Wait for the 150 ms minimum before releasing.
 	await expect.poll(capturedBytes).toBeGreaterThan(16_000 * 2 * 0.15);
 	expect(wire.sent).toEqual([]);
 	await press.release();
@@ -243,6 +252,8 @@ test("a slow microphone shows the pressed effect immediately and late capture ca
 			},
 		]);
 	await expect(page.getByRole("button", { name: /^播放语音/ })).toBeVisible();
+	expect(firstPcm?.length).toBe(640); // 20 ms at 16 kHz, 16-bit mono.
+	expect(wire.uploaded.get("voice-1")?.bytes.subarray(44, 44 + 640)).toEqual(firstPcm);
 });
 
 test("recording feedback highlights only the current target and keeps the same dimmed backdrop", async ({
@@ -297,12 +308,13 @@ test("recording feedback highlights only the current target and keeps the same d
 	await expect(overlay).toHaveCSS("pointer-events", "none");
 	const viewport = page.viewportSize();
 	if (!viewport) throw new Error("Mobile viewport is missing");
-	expect(await overlay.boundingBox()).toEqual({ x: 0, y: 0, ...viewport });
+	const bounds = await overlay.boundingBox();
+	if (!bounds) throw new Error("Recording overlay is missing");
+	expect(bounds.y).toBeGreaterThan(viewport.height * 0.35);
+	expect(bounds.y + bounds.height).toBeCloseTo(viewport.height, 0);
 	const labelBounds = await label.boundingBox();
 	if (!labelBounds) throw new Error("Recording label is missing");
-	const labelBottom = viewport.height - labelBounds.y - labelBounds.height;
-	expect(labelBounds.y).toBeGreaterThan(viewport.height * 0.3);
-	expect(labelBottom).toBeGreaterThan(viewport.height * 0.4);
+	expect(labelBounds.y).toBeGreaterThan(viewport.height / 2);
 	const palette = await overlay.evaluate((node) => {
 		const style = getComputedStyle(node);
 		const color = (token: string) => {
@@ -313,13 +325,10 @@ test("recording feedback highlights only the current target and keeps the same d
 		for (const layer of ["::before", "::after"]) {
 			if (getComputedStyle(node, layer).content !== "none") throw new Error("Unexpected recording overlay layer");
 		}
-		return { shade: style.backgroundColor, cancel: color("--color-danger"), edit: color("--color-accent") };
+		return { shade: style.backgroundImage, cancel: color("--color-danger"), edit: color("--color-accent") };
 	});
 	await expect(overlay).toHaveCSS("backdrop-filter", "none");
-	await expect(overlay).toHaveCSS("background-image", "none");
-	const alpha = Number(/[,/]\s*([\d.]+)\)$/.exec(palette.shade)?.[1]);
-	expect(alpha).toBeGreaterThanOrEqual(0.85);
-	expect(alpha).toBeLessThanOrEqual(0.9);
+	expect(palette.shade).toContain("linear-gradient");
 	await expect(label).toHaveCSS("color", "rgb(255, 255, 255)");
 	const leftTarget = overlay.locator(".composer-recording-target-left");
 	const rightTarget = overlay.locator(".composer-recording-target-right");
@@ -349,15 +358,19 @@ test("recording feedback highlights only the current target and keeps the same d
 	await expect(label).toHaveText("松手取消");
 	await expect(leftTarget).toHaveCSS("color", "rgb(255, 255, 255)");
 	await expect.poll(targetColors).toEqual([palette.cancel, neutral[1]]);
-	await expect(overlay).toHaveCSS("background-color", palette.shade);
+	await expect(overlay).toHaveCSS("background-image", palette.shade);
 	expect(await label.boundingBox()).toEqual(labelBounds);
 	await page.screenshot({ path: info.outputPath("09-voice-cancel.png"), scale: "css" });
+	await recording.move(-50, -12);
+	await expect(label).toHaveText("松手取消");
 	await recording.move(75, -80);
+	await expect(label).toHaveText("松手编辑");
+	await recording.move(50, -12);
 	await expect(label).toHaveText("松手编辑");
 	await expect(rightTarget).toHaveText("编辑");
 	await expect(rightTarget).toHaveCSS("color", "rgb(255, 255, 255)");
 	await expect.poll(targetColors).toEqual([neutral[0], palette.edit]);
-	await expect(overlay).toHaveCSS("background-color", palette.shade);
+	await expect(overlay).toHaveCSS("background-image", palette.shade);
 	await page.screenshot({ path: info.outputPath("10-voice-edit.png"), scale: "css" });
 	await recording.move(0, -12);
 	await expect(label).toHaveText("松手发语音");
@@ -379,9 +392,8 @@ test("empty mobile composer holds one line; a held recording sends one playable 
 	await expect(input).toHaveValue("");
 	await expect(input).toHaveJSProperty("placeholder", "");
 	await expect(mic).toBeEnabled();
-	await expect(send).toBeVisible();
-	await expect(send).toBeDisabled();
-	await expect(composer.getByRole("button")).toHaveCount(3);
+	await expect(send).toHaveCount(0);
+	await expect(composer.getByRole("button")).toHaveCount(2);
 	const emptyHeight = (await composer.boundingBox())?.height ?? 0;
 	expect(emptyHeight).toBeGreaterThan(32);
 	expect(emptyHeight).toBeLessThan(58);
@@ -390,7 +402,7 @@ test("empty mobile composer holds one line; a held recording sends one playable 
 	const text = "手机文字输入";
 	await input.fill(text);
 	await expect(send).toBeEnabled();
-	// Typing enables the existing Send button without shifting the row or replacing the microphone.
+	// Typing replaces the add button with Send without shifting the row or replacing the microphone.
 	await expect(mic).toBeVisible();
 	await expect(mic).toBeEnabled();
 	expect((await composer.boundingBox())?.height).toBeCloseTo(emptyHeight, 0);
@@ -408,8 +420,7 @@ test("empty mobile composer holds one line; a held recording sends one playable 
 	await expect(overlay).toHaveCount(0);
 	await expect(keyboard).toBeVisible();
 	await expect(input).not.toBeVisible();
-	await expect(send).toBeVisible();
-	await expect(send).toBeDisabled();
+	await expect(send).toHaveCount(0);
 	expect((await composer.boundingBox())?.height).toBeCloseTo(emptyHeight, 0);
 	await page.screenshot({ path: info.outputPath("05-voice-idle.png"), scale: "css" });
 
@@ -610,6 +621,13 @@ test("a right swipe edits the transcript and leaves sending up to the user", asy
 });
 
 test("a tap still focuses the empty editor, while a hold dictates without sending", async ({ page }, info) => {
+	await page.addInitScript(() => {
+		const microphone = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+		navigator.mediaDevices.getUserMedia = (options) => {
+			document.body.dataset.requestedAudio = "yes";
+			return microphone(options);
+		};
+	});
 	const wire = await speechWire(page);
 	const finalText = `${words}，不要遗漏尾句。`;
 	await mockVoicePreview(page, finalText);
@@ -621,6 +639,7 @@ test("a tap still focuses the empty editor, while a hold dictates without sendin
 	await expect(input).toHaveAccessibleDescription("可按住 转文字");
 	await input.tap();
 	await expect(input).toBeFocused();
+	await expect(page.locator("body")).not.toHaveAttribute("data-requested-audio");
 	await page.screenshot({ path: info.outputPath("02-text-focus.png"), caret: "initial", scale: "css" });
 	await input.blur();
 	const held = await pressToTalk(page, input, "松手编辑");

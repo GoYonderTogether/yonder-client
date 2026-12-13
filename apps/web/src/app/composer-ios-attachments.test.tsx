@@ -54,6 +54,10 @@ function renderIphone(major: number, overrides: Partial<ComposerProps> = {}, nat
 			disconnect() {}
 		},
 	);
+	// jsdom has no layout. Simulate a wrapped draft with the attachment action on its own row.
+	vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
+		return this.classList.contains("composer-inline-probe") ? 64 : 0;
+	});
 	const onFiles = vi.fn();
 	const props: ComposerProps = {
 		recipientName: null,

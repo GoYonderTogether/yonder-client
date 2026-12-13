@@ -1,5 +1,5 @@
 import { chatCacheGeneration, readChatCache, updateChatCache } from "@yonder/ui-data";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
 	type ChatVoice,
 	VOICE_CHECKPOINT_BYTES,
@@ -44,7 +44,17 @@ function checkpoint(capture: Capture) {
 	capture.pendingBytes = 0;
 }
 
+// Only prepare the processor. No microphone stream or WebSocket until a deliberate hold.
+function prepareAudio(context = new AudioContext()) {
+	const script = URL.createObjectURL(new Blob([voiceWorklet], { type: "text/javascript" }));
+	const ready = Promise.resolve()
+		.then(() => context.audioWorklet.addModule(script))
+		.finally(() => URL.revokeObjectURL(script));
+	return { context, ready };
+}
+
 export function useChatVoiceCapture({
+	visible,
 	scope,
 	pendingPermission,
 	onError,
@@ -52,6 +62,7 @@ export function useChatVoiceCapture({
 	knownNonce,
 	openVoiceSocket,
 }: {
+	visible: boolean;
 	scope: string;
 	pendingPermission: () => Promise<void> | undefined;
 	onError: (key: string) => void;
@@ -64,6 +75,32 @@ export function useChatVoiceCapture({
 	const [duration, setDuration] = useState(0);
 	const [preview, setPreview] = useState("");
 	const current = useRef<Capture | null>(null);
+	const prepared = useRef<ReturnType<typeof prepareAudio> | null>(null);
+	const wave = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (!visible || !globalThis.AudioWorkletNode || !globalThis.AudioContext) return;
+		let audio: ReturnType<typeof prepareAudio>;
+		try {
+			audio = prepareAudio();
+		} catch {
+			return; // Restricted WebViews may only allow creating a context on press.
+		}
+		prepared.current = audio;
+		const dispose = () => {
+			if (prepared.current !== audio) return;
+			prepared.current = null;
+			void audio.context.close().catch(() => {});
+		};
+		void audio.ready.catch(dispose);
+		void audio.context.suspend?.().catch(dispose);
+		const timer = setTimeout(dispose, 8000);
+		document.addEventListener("visibilitychange", dispose);
+		return () => {
+			clearTimeout(timer);
+			document.removeEventListener("visibilitychange", dispose);
+			dispose();
+		};
+	}, [visible]);
 	const restored = useRef<ChatVoice | undefined>(undefined);
 	const mounted = useRef(false);
 	const operation = useRef<AbortController | undefined>(undefined);
@@ -200,15 +237,9 @@ export function useChatVoiceCapture({
 		onError("");
 		onActivityChange?.(true);
 		try {
-			const context = preparedContext ?? new AudioContext();
-			capture.context = context;
-			const script = URL.createObjectURL(new Blob([voiceWorklet], { type: "text/javascript" }));
-			const graph = Promise.all([
-				context.resume(),
-				context.audioWorklet.addModule(script).finally(() => URL.revokeObjectURL(script)),
-			]);
 			const microphone = (async () => {
-				await pendingPermission();
+				const permission = pendingPermission();
+				if (permission) await permission;
 				if (current.current !== capture) return;
 				const stream = await navigator.mediaDevices.getUserMedia({ audio: voiceMicrophone });
 				if (current.current !== capture) {
@@ -218,9 +249,16 @@ export function useChatVoiceCapture({
 				capture.stream = stream;
 				return stream;
 			})();
-			const [, stream] = await Promise.all([graph, microphone]);
+			const graph = (async () => {
+				const { context, ready } = prepared.current ?? prepareAudio(preparedContext);
+				prepared.current = null;
+				capture.context = context;
+				await Promise.all([context.resume(), ready]);
+				return context;
+			})();
+			const [stream, context] = await Promise.all([microphone, graph]);
 			if (!stream || current.current !== capture) return;
-			const node = new AudioWorkletNode(context, "voice-input");
+			const node = new AudioWorkletNode(context, "voice-input", { processorOptions: { firstFrameSamples: 320 } });
 			capture.node = node;
 			const interrupted = () => {
 				if (current.current !== capture) return;
@@ -241,6 +279,14 @@ export function useChatVoiceCapture({
 				const capacity = VOICE_MAX_BYTES - capture.bytes;
 				const frame = data.byteLength > capacity ? data.slice(0, capacity) : data;
 				if (!frame.byteLength) return;
+				// First 20 ms prove that the audio thread is actually delivering PCM.
+				if (!capture.bytes && !capture.locked && !operation.current) setPhase("held");
+				if (wave.current) {
+					const samples = new Int16Array(frame);
+					let power = 0;
+					for (const sample of samples) power += sample * sample;
+					wave.current.style.setProperty("--level", String(Math.min(1, Math.sqrt(power / samples.length) / 4000)));
+				}
 				capture.preview?.frame(frame);
 				capture.bytes += frame.byteLength;
 				capture.pending.push(frame);
@@ -257,7 +303,6 @@ export function useChatVoiceCapture({
 				else if (capture.bytes >= 60_000 * 32) lock();
 			};
 			context.createMediaStreamSource(stream).connect(node).connect(context.destination);
-			if (!capture.locked) setPhase("held");
 			if (openVoiceSocket) {
 				capture.preview = startVoiceTranscript(openVoiceSocket, (text) => {
 					if (current.current === capture) setPreview(text);
@@ -365,6 +410,7 @@ export function useChatVoiceCapture({
 
 	return {
 		phase,
+		wave,
 		duration,
 		preview,
 		start,

@@ -1,10 +1,10 @@
 import type { Endpoints } from "@yonder/api-client";
-import { ArrowLeft, ArrowRight, AudioLines } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { type ReactNode, type RefObject, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { ChatVoice } from "../lib/chat-voice.ts";
-import { haptic } from "../lib/haptics.ts";
+import { chatRecordingHaptics, haptic } from "../lib/haptics.ts";
 import { replayVoice } from "../lib/replay-voice.ts";
 import { useChatVoiceCapture } from "./use-chat-voice-capture.ts";
 import { useTextHold } from "./use-text-hold.ts";
@@ -12,11 +12,12 @@ import { useTextHold } from "./use-text-hold.ts";
 type Gesture = "send" | "cancel" | "text";
 type Press = { id: number | string; x: number; y: number; text?: boolean };
 
-function gesture(press: Press, x: number, y: number): Gesture {
+function gesture(press: Press, x: number, y: number, previous: Gesture): Gesture {
 	const dx = x - press.x;
-	if (dx <= -56) return "cancel";
-	if (dx >= 56) return "text";
-	if (y <= press.y - 44) return "cancel";
+	// Exit a little closer to the origin so a trembling finger cannot toggle the release action.
+	if (dx <= (previous === "cancel" ? -44 : -56)) return "cancel";
+	if (dx >= (previous === "text" && !press.text ? 44 : 56)) return "text";
+	if (y <= press.y - (previous === "cancel" ? 34 : 44)) return "cancel";
 	return press.text ? "text" : "send";
 }
 
@@ -86,6 +87,7 @@ export function HoldToTalk({
 }) {
 	const { t } = useTranslation();
 	const voice = useChatVoiceCapture({
+		visible: visible && !disabled,
 		scope,
 		pendingPermission: pendingMicrophonePermission,
 		onError,
@@ -97,18 +99,18 @@ export function HoldToTalk({
 	const [direction, setDirection] = useState<Gesture>("send");
 	const [replayPreview, setReplayPreview] = useState("");
 	const held = voice.phase === "starting" || voice.phase === "held";
-	const recording = voice.phase === "held";
-	const cancelling = held && direction === "cancel";
-	const wasRecording = useRef(false);
-	const wasCancelling = useRef(false);
-	// HEAD's tactile feedback, kept on top of main's gesture UI: recording starts with a medium bump and
-	// crossing the cancel line with a selection tick, once per crossing rather than per pointer move.
+	const pressedAt = useRef(0);
 	useLayoutEffect(() => {
-		if (recording && !wasRecording.current) haptic("medium");
-		if (held && cancelling !== wasCancelling.current) haptic("selection");
-		wasRecording.current = recording;
-		wasCancelling.current = cancelling;
-	}, [held, recording, cancelling]);
+		if (!held) return;
+		pressedAt.current = performance.now();
+		chatRecordingHaptics(true);
+		haptic("medium");
+		return () => chatRecordingHaptics(false);
+	}, [held]);
+	useLayoutEffect(() => {
+		// A slow OS grant needs a separate ready cue. Fast starts feel like one press.
+		if (voice.phase === "held" && performance.now() - pressedAt.current > 300) haptic("light");
+	}, [voice.phase]);
 	const finishing = voice.phase === "sending" || voice.phase === "transcribing";
 	const transcribing = voice.phase === "transcribing";
 	const locked = voice.phase === "locked";
@@ -154,6 +156,21 @@ export function HoldToTalk({
 		if (disabled && held) cancelWhenDisabled();
 	}, [disabled, held]);
 
+	function move(event: PointerEvent) {
+		const active = press.current;
+		if (active?.id !== event.pointerId || voice.isLocked()) return;
+		const next = gesture(active, event.clientX, event.clientY, direction);
+		if (next === direction) return;
+		haptic("selection");
+		setDirection(next);
+	}
+	function up(event: PointerEvent) {
+		const active = press.current;
+		if (active) release(event.pointerId, gesture(active, event.clientX, event.clientY, direction));
+	}
+	function cancel(event: PointerEvent) {
+		if (press.current?.id === event.pointerId) cancelPress();
+	}
 	useTextHold(textEditor, {
 		allowed: () => !visible && !disabled && voice.phase === "idle",
 		start: (event, context) => {
@@ -161,18 +178,9 @@ export function HoldToTalk({
 			setDirection("text");
 			void voice.start(false, context);
 		},
-		move: (event) => {
-			const active = press.current;
-			if (active?.id === event.pointerId && !voice.isLocked())
-				setDirection(gesture(active, event.clientX, event.clientY));
-		},
-		release: (event) => {
-			const active = press.current;
-			if (active) release(event.pointerId, gesture(active, event.clientX, event.clientY));
-		},
-		cancel: (event) => {
-			if (press.current?.id === event.pointerId) cancelPress();
-		},
+		move,
+		release: up,
+		cancel,
 	});
 	const hint = t(
 		direction === "cancel"
@@ -202,8 +210,12 @@ export function HoldToTalk({
 									<span>{voice.preview || replayPreview}</span>
 								</div>
 							) : held ? (
-								<div className="composer-recording-wave">
-									<AudioLines aria-hidden="true" />
+								<div className="composer-recording-wave" ref={voice.wave}>
+									<i />
+									<i />
+									<i />
+									<i />
+									<i />
 								</div>
 							) : null}
 							{held ? <span className="composer-recording-label">{hint}</span> : null}
@@ -270,21 +282,10 @@ export function HoldToTalk({
 						setDirection("send");
 						void voice.start();
 					}}
-					onPointerMove={(event) => {
-						const active = press.current;
-						if (!active || active.id !== event.pointerId || voice.isLocked()) return;
-						setDirection(gesture(active, event.clientX, event.clientY));
-					}}
-					onPointerUp={(event) => {
-						const active = press.current;
-						if (active) release(event.pointerId, gesture(active, event.clientX, event.clientY));
-					}}
-					onPointerCancel={(event) => {
-						if (press.current?.id === event.pointerId) cancelPress();
-					}}
-					onLostPointerCapture={(event) => {
-						if (press.current?.id === event.pointerId) cancelPress();
-					}}
+					onPointerMove={(event) => move(event.nativeEvent)}
+					onPointerUp={(event) => up(event.nativeEvent)}
+					onPointerCancel={(event) => cancel(event.nativeEvent)}
+					onLostPointerCapture={(event) => cancel(event.nativeEvent)}
 					onBlur={cancelPress}
 					onKeyDown={(event) => {
 						if (event.key === "Escape") {

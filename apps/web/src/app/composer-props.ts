@@ -12,6 +12,7 @@ export interface ComposerProps {
 	recipientName: string | null;
 	/** Overrides the accessible name without adding visible text to the empty field. */
 	inputLabel?: string | undefined;
+	placeholder?: string | undefined;
 	/** The draft lives in the frame, so it survives the composer leaving the screen (「我」, a resize). */
 	draft: string;
 	onDraftChange: (value: string, edit?: TextEditRange) => void;

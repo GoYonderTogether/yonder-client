@@ -296,6 +296,7 @@ export const zhCN: Messages = {
 		emptyTitle: "还没有消息",
 		composerPlaceholder: "对 Bot 说点什么",
 		composerTo: "对 {{name}} 说点什么",
+		composerRecipient: "给 {{name}} 发送消息",
 		composerAi: "和 {{name}} 说…",
 		composerPerson: "发消息",
 		attach: "添加附件",

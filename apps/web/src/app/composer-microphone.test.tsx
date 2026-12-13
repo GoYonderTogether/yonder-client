@@ -5,6 +5,9 @@ import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
 import { Composer } from "./composer.tsx";
 
+const feedback = vi.hoisted(() => ({ haptic: vi.fn(), chatRecordingHaptics: vi.fn() }));
+vi.mock("../lib/haptics.ts", () => feedback);
+
 const voice = vi.hoisted(() => ({
 	isListening: false,
 	error: "",
@@ -94,7 +97,10 @@ test("entering mobile voice mode prepares permission, and release during permiss
 		await act(async () => {});
 		fireEvent.keyDown(hold, { key: " " });
 		expect(hold).toHaveAttribute("data-held", "true");
+		expect(feedback.chatRecordingHaptics).toHaveBeenLastCalledWith(true);
+		expect(feedback.haptic).toHaveBeenLastCalledWith("medium");
 		fireEvent.keyUp(hold, { key: " " });
+		expect(feedback.chatRecordingHaptics).toHaveBeenLastCalledWith(false);
 		await act(async () => grant());
 		expect(hold).not.toHaveAttribute("data-held");
 		expect(getUserMedia).not.toHaveBeenCalled();

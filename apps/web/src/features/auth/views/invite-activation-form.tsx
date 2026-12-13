@@ -60,7 +60,7 @@ export function InviteActivationForm({
 
 	return (
 		<form
-			className="w-full max-w-[400px] [&+button]:hidden"
+			className="[&+button]:hidden"
 			onSubmit={(event) => {
 				event.preventDefault();
 				void submit();

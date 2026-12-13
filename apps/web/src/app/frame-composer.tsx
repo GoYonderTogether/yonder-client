@@ -57,7 +57,6 @@ export function FrameComposer({
 					draft={draft.text}
 					onDraft={draft.setText}
 					conversationId={chat.scope}
-					recipientName={recipientName ?? ""}
 					disabled={chat.blocked || !draft.loaded}
 					onFocusDraft={focusHistory}
 				/>
@@ -66,6 +65,7 @@ export function FrameComposer({
 				microphoneOccupied={microphoneOccupied}
 				onVoiceActivityChange={onVoiceActivityChange}
 				recipientName={recipientName}
+				placeholder={onShowHistory && recipientName ? t("chat.composerRecipient", { name: recipientName }) : undefined}
 				inputLabel={taskSelection ? undefined : t("chat.composerAi", { name: recipientName ?? "" })}
 				draft={draft.text}
 				onDraftChange={draft.setText}

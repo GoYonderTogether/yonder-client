@@ -61,7 +61,9 @@ for (const [layout, viewport] of Object.entries({
 })) {
 	test.describe(layout, () => {
 		if (layout === "phone") test.use({ userAgent, isMobile, hasTouch, deviceScaleFactor });
-		test("keeps Send available and only pauses the current reply from the Bot menu", async ({ page }, testInfo) => {
+		test("offers Send for follow-up drafts and only pauses the current reply from the Bot menu", async ({
+			page,
+		}, testInfo) => {
 			await page.setViewportSize(viewport);
 			const history: Message[] = [];
 			const api = await isolateChat(page, { items: history });
@@ -97,21 +99,22 @@ for (const [layout, viewport] of Object.entries({
 			const identity = page.locator("[data-chat-agent-identity]");
 			const status = page.getByRole("button", { name: "Bot 状态", exact: true });
 			await expect(input).toBeVisible();
-			await expect(send).toBeVisible();
-			await expect(send).toBeDisabled();
+			await expect(input).toHaveValue("");
+			await expect(send).toHaveCount(0);
 			await expect.poll(api.connected).toBe(true);
 			await expect(identity.getByRole("status")).toContainText(task.title);
 			await expect(identity).toHaveAttribute("aria-haspopup", "dialog");
 			await expect(status).toBeVisible();
 
 			await input.fill(initial);
+			await expect(send).toBeEnabled();
 			await send.click();
 			await expect(log.locator('[data-message-id="sent-11"]')).toContainText(initial);
 			const queued = replyFor(11, "queued");
 			addMessage(queued);
 			await expect(waiting).toBeVisible();
-			await expect(send).toBeVisible();
-			await expect(send).toBeDisabled();
+			await expect(input).toHaveValue("");
+			await expect(send).toHaveCount(0);
 			await expect(waiting).not.toHaveAttribute("aria-haspopup");
 			await expect(page.getByRole("button", { name: "暂停", exact: true })).toHaveCount(0);
 			await screenshot("00-queued-empty-draft");
@@ -137,7 +140,7 @@ for (const [layout, viewport] of Object.entries({
 			expect(api.sent.map(({ body }) => body)).toEqual([initial, whileWaiting, whileStreaming]);
 			finishReply(running, "cancelled");
 			await expect(incoming).toContainText("已停止");
-			await expect(send).toBeVisible();
+			await expect(send).toHaveCount(0);
 
 			const current = replyFor(13, "running", "我正在核对移动端验证。");
 			await page.route(`**/v1/messages/${current.id}/stop`, (route) => {
@@ -161,7 +164,7 @@ for (const [layout, viewport] of Object.entries({
 			await expect(paused).toContainText("已停止");
 			await expect(waiting).toBeVisible();
 			await expect(identity.getByRole("status")).toContainText(task.title);
-			await expect(send).toBeVisible();
+			await expect(send).toHaveCount(0);
 		});
 	});
 }

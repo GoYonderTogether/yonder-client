@@ -89,7 +89,7 @@ export function ProfileSetupForm({
 
 	return (
 		<form
-			className="flex w-full max-w-[400px] flex-col gap-[var(--spacing-6)]"
+			className="auth-stack"
 			onSubmit={(event) => {
 				event.preventDefault();
 				void save();

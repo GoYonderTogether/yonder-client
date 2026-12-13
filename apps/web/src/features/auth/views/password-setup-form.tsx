@@ -45,7 +45,7 @@ export function PasswordSetupForm({ onDone, onSkip, mode = "set", showHeading = 
 
 	return (
 		<form
-			className="flex w-full max-w-[400px] flex-col gap-[var(--spacing-6)]"
+			className="flex w-full max-w-[var(--width-form)] flex-col gap-[var(--spacing-6)]"
 			onSubmit={(event) => {
 				event.preventDefault();
 				void submit();

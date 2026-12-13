@@ -131,7 +131,7 @@ export function BotStatusPanel({
 					{full && owner ? (
 						<span
 							aria-hidden
-							className="glass-control absolute -bottom-[var(--spacing-1)] -end-[var(--spacing-1)] grid size-[var(--icon-lg)] place-items-center"
+							className="glass-control absolute -bottom-[var(--spacing-1)] -end-[var(--spacing-1)] grid size-[var(--icon-lg)] place-items-center [[inert]_&]:invisible [[data-revealing]_&]:invisible"
 						>
 							<Pencil size={ICON_SIZE.sm} />
 						</span>

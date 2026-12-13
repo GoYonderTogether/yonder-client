@@ -11,7 +11,19 @@
 	pointer-events: none;
 }
 .composer-recording:not(.composer-recording-locked) {
-	background: color-mix(in srgb, var(--color-mask-solid) 88%, transparent);
+	top: auto;
+	display: grid;
+	gap: var(--spacing-6);
+	padding: var(--spacing-16) var(--spacing-4)
+		calc(
+			min(22dvh, var(--spacing-16) * 2 + var(--spacing-6)) +
+			var(--safe-area-bottom, env(safe-area-inset-bottom, 0px))
+		);
+	background: linear-gradient(
+		transparent,
+		color-mix(in srgb, var(--color-mask-solid) 94%, transparent) var(--spacing-16),
+		var(--color-mask-solid)
+	);
 }
 
 .composer-recording-label {
@@ -24,24 +36,23 @@
 }
 
 .composer-recording-hint {
-	position: absolute;
-	z-index: 1;
-	inset-inline: var(--spacing-4);
-	top: 45%;
-	transform: translateY(-50%);
 	display: grid;
 	justify-items: center;
 	gap: var(--spacing-3);
 }
 
-.composer-recording-gestures {
+.composer-recording-locked .composer-recording-hint {
 	position: absolute;
 	z-index: 1;
-	inset-inline: var(--spacing-3);
-	bottom: calc(var(--spacing-16) + var(--spacing-10) + var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)));
+	inset-inline: var(--spacing-4);
+	top: 45%;
+	transform: translateY(-50%);
+}
+
+.composer-recording-gestures {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: var(--spacing-12);
+	gap: clamp(var(--spacing-4), 10vw, var(--spacing-12));
 	color: var(--color-on-media);
 	font-size: var(--text-caption);
 }
@@ -60,23 +71,51 @@
 	align-items: flex-end;
 	width: fit-content;
 	max-width: min(100%, calc(var(--spacing-16) * 6));
-	max-height: calc(var(--spacing-8) * 3);
 	overflow: hidden;
 	padding: var(--spacing-2) var(--spacing-3);
 	border-radius: var(--radius-card);
-	background: var(--color-accent);
-	color: var(--color-on-accent);
+	background: var(--color-bg-surface);
+	color: var(--color-text-primary);
 	font-size: var(--text-body);
 	line-height: var(--text-body--line-height);
 	overflow-wrap: anywhere;
 }
 
+.composer-recording-transcript > span {
+	display: flex;
+	align-items: end;
+	max-height: 3lh;
+	overflow: hidden;
+}
+
+@media (width <= 360px) {
+	.composer-recording-target-phrase > :first-child {
+		display: none;
+	}
+}
+
 .composer-recording-wave {
 	align-items: center;
 	justify-content: center;
+	gap: var(--spacing-1);
 	min-width: calc(var(--spacing-8) * 3);
 	min-height: var(--spacing-12);
 	border-radius: var(--radius-full);
+}
+
+.composer-recording-wave i {
+	width: var(--spacing-1);
+	height: var(--spacing-1);
+	background: currentColor;
+	border-radius: var(--radius-full);
+	transform: scaleY(calc(1 + var(--level, 0) * 2));
+	transition: transform var(--duration-fast) var(--ease-standard);
+}
+.composer-recording-wave i:nth-child(even) {
+	transform: scaleY(calc(1 + var(--level, 0) * 4));
+}
+.composer-recording-wave i:nth-child(3) {
+	transform: scaleY(calc(1 + var(--level, 0) * 6));
 }
 
 .composer-layout:has(.composer-voice-actions) {
@@ -156,6 +195,7 @@
 .composer-recording-target {
 	position: relative;
 	isolation: isolate;
+	transition: scale var(--duration-fast) var(--ease-spring);
 	min-height: var(--spacing-12);
 	padding: var(--spacing-2) var(--spacing-3);
 }
@@ -167,30 +207,8 @@
 	border-radius: var(--radius-full);
 	background: color-mix(in srgb, var(--color-on-media) 28%, var(--color-mask-solid));
 	content: "";
+	transition: background-color var(--duration-fast) var(--ease-standard);
 }
-
-@supports (clip-path: shape(from 0 0, curve to 100% 0 with 50% 0, arc to 0 0 of 24px cw, close)) {
-	.composer-recording-target::before {
-		--cap: calc(var(--spacing-12) / 2);
-		--bow: calc(var(--spacing-1) * 0.75);
-		--top: var(--spacing-1);
-		--bowed-top: calc(var(--top) - var(--bow));
-		--bowed-bottom: calc(100% - var(--bow));
-		inset-block-start: calc(-1 * var(--spacing-1));
-		border-radius: 0;
-		clip-path: shape(
-			from var(--cap) var(--top),
-			curve to calc(100% - var(--cap)) var(--top) with 35% var(--bowed-top) /
-			65% var(--bowed-top),
-			arc to calc(100% - var(--cap)) 100% of var(--cap) cw,
-			curve to var(--cap) 100% with 65% var(--bowed-bottom) /
-			35% var(--bowed-bottom),
-			arc to var(--cap) var(--top) of var(--cap) cw,
-			close
-		);
-	}
-}
-
 .composer-recording-target-left {
 	transform: rotate(-6deg);
 }
@@ -213,4 +231,9 @@
 
 .composer-recording[data-cancel] .composer-recording-target-left::before {
 	background: var(--color-danger);
+}
+
+.composer-recording[data-to-text] .composer-recording-target-right,
+.composer-recording[data-cancel] .composer-recording-target-left {
+	scale: 1.08;
 }

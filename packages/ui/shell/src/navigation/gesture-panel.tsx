@@ -165,6 +165,7 @@ export function GesturePanel({
 							? `translate(${dx * ratio}px, ${dy * ratio}px) scale(${1 + (anchor.width / full.width - 1) * ratio})`
 							: "";
 					}
+					element.toggleAttribute("data-revealing", ratio > 0);
 					element.style.clipPath = ratio
 						? `inset(${insets.map((n) => `${n * ratio}px`).join(" ")} round ${radius * ratio}px)`
 						: "";

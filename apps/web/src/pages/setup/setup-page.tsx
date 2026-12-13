@@ -1,6 +1,7 @@
 import { Button, IconButton } from "@yonder/ui-components";
 import { keys, useApi, useBot, useDataQueryClient, usePerson } from "@yonder/ui-data";
 import { ShellProvider, useShellChrome } from "@yonder/ui-shell";
+import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ChevronLeft } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -69,7 +70,7 @@ export function SetupPage() {
 
 	return (
 		<AuthLayout>
-			<div className="flex w-full max-w-[400px] flex-col gap-[var(--spacing-6)]">
+			<div className="auth-stack">
 				<div className="flex items-center justify-between">
 					<IconButton
 						size="sm"
@@ -78,7 +79,7 @@ export function SetupPage() {
 						className={back ? undefined : "invisible"}
 						disabled={!back || completion === "pending"}
 					>
-						<ChevronLeft size={20} aria-hidden="true" />
+						<ChevronLeft size={ICON_SIZE.md} aria-hidden="true" />
 					</IconButton>
 					<ol className="flex items-center gap-[var(--spacing-2)]" aria-label={t("setup.progress")}>
 						{steps.map((item, index) => (

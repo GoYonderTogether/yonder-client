@@ -291,6 +291,7 @@ export const en = {
 		emptyTitle: "No messages yet",
 		composerPlaceholder: "Message your Bot",
 		composerTo: "Message {{name}}",
+		composerRecipient: "Message {{name}}",
 		composerAi: "Message {{name}}…",
 		composerPerson: "Message",
 		attach: "Attach",

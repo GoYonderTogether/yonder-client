@@ -80,14 +80,12 @@ export function ReadingSourceChip({
 	draft,
 	onDraft,
 	conversationId,
-	recipientName,
 	disabled,
 	onFocusDraft,
 }: {
 	draft: string;
 	onDraft: (text: string) => void;
 	conversationId: string | undefined;
-	recipientName: string;
 	disabled: boolean;
 	onFocusDraft?: () => void;
 }) {
@@ -96,40 +94,36 @@ export function ReadingSourceChip({
 	// Only remove our exact addition. Text the user edits belongs to their draft.
 	const active = attached && attached.scope === conversationId && draft.startsWith(attached.prefix) ? attached : null;
 	const source = active?.source ?? reading;
+	if (!source || !conversationId) return null;
 	return (
-		<div className="flex min-w-0 items-center gap-[var(--spacing-2)] px-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]">
-			<span className="max-w-[40%] shrink-0 truncate">{recipientName}</span>
-			{source && conversationId ? (
-				<button
-					type="button"
-					data-reading-source
-					aria-pressed={Boolean(active)}
-					aria-label={t(active ? "chat.cancelQuote" : "chat.quote")}
-					aria-description={`${source.label} · ${source.text}`}
-					disabled={disabled}
-					title={active ? undefined : `${source.label} · ${source.text}`}
-					className="flex min-h-[var(--control-sm)] min-w-0 items-center gap-[var(--spacing-1)] rounded-[var(--radius-control-sm)] px-[var(--spacing-2)] hover:bg-[var(--color-bg-hover)] aria-pressed:text-[var(--color-accent-text)]"
-					onMouseDown={(event) => event.preventDefault()}
-					onClick={() => {
-						const prefix = `【${source.label}】${source.text}\n`;
-						setAttached(active ? null : { scope: conversationId, source, prefix });
-						onDraft(active ? draft.slice(active.prefix.length) : prefix + draft);
-						onFocusDraft?.();
-					}}
-				>
-					{active ? (
-						<X size={ICON_SIZE.sm} className="shrink-0" aria-hidden />
-					) : (
-						<Quote size={ICON_SIZE.sm} className="shrink-0" aria-hidden />
-					)}
-					<span className="shrink-0">{t(active ? "chat.cancelQuote" : "chat.quote")}</span>
-					{!active && (
-						<span className="truncate">
-							{source.label} · {source.text}
-						</span>
-					)}
-				</button>
-			) : null}
-		</div>
+		<button
+			type="button"
+			data-reading-source
+			aria-pressed={Boolean(active)}
+			aria-label={t(active ? "chat.cancelQuote" : "chat.quote")}
+			aria-description={`${source.label} · ${source.text}`}
+			disabled={disabled}
+			title={active ? undefined : `${source.label} · ${source.text}`}
+			className="flex self-start max-w-full text-caption text-[var(--color-text-secondary)] min-h-[var(--control-sm)] min-w-0 items-center gap-[var(--spacing-1)] rounded-[var(--radius-control-sm)] px-[var(--spacing-2)] hover:bg-[var(--color-bg-hover)] aria-pressed:text-[var(--color-accent-text)]"
+			onMouseDown={(event) => event.preventDefault()}
+			onClick={() => {
+				const prefix = `【${source.label}】${source.text}\n`;
+				setAttached(active ? null : { scope: conversationId, source, prefix });
+				onDraft(active ? draft.slice(active.prefix.length) : prefix + draft);
+				onFocusDraft?.();
+			}}
+		>
+			{active ? (
+				<X size={ICON_SIZE.sm} className="shrink-0" aria-hidden />
+			) : (
+				<Quote size={ICON_SIZE.sm} className="shrink-0" aria-hidden />
+			)}
+			<span className="shrink-0">{t(active ? "chat.cancelQuote" : "chat.quote")}</span>
+			{!active && (
+				<span className="truncate">
+					{source.label} · {source.text}
+				</span>
+			)}
+		</button>
 	);
 }

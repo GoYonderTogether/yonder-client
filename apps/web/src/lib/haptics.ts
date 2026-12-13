@@ -24,3 +24,11 @@ export function haptic(kind: Haptic) {
 		// Feedback is a garnish: a missing plugin or permission never interrupts the action itself.
 		.catch(() => undefined);
 }
+
+/** iOS mutes feedback during capture by default. Only opt in for the held gesture. */
+export function chatRecordingHaptics(active: boolean) {
+	if (!nativeMobile() || /Android/i.test(navigator.userAgent)) return;
+	void import("@tauri-apps/api/core")
+		.then(({ invoke }) => invoke("chat_recording_haptics", { active }))
+		.catch(() => undefined);
+}

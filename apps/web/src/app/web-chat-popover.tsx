@@ -90,7 +90,7 @@ export function WebChatPopover({
 				createPortal(
 					<AnimatePresence>
 						{open ? (
-							<div className="pointer-events-none fixed inset-0 z-50">
+							<div className="pointer-events-none fixed inset-0 z-50 has-data-[revealing]:[filter:drop-shadow(var(--shadow-sm))_drop-shadow(var(--shadow-md))]">
 								<GesturePanel
 									open
 									modal

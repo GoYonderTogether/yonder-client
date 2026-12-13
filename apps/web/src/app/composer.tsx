@@ -35,6 +35,7 @@ import { ComposerQuoteBar } from "./composer-quote.tsx";
 export function Composer({
 	recipientName,
 	inputLabel,
+	placeholder,
 	draft,
 	onDraftChange: setDraft,
 	onSend,
@@ -123,7 +124,7 @@ export function Composer({
 	const holdMode = mobilePicker && voiceScope === scope;
 	const editor = useComposerEditor(input, draft, mobilePicker, scope, holdMode);
 	const voiceUnavailable = disabled || readOnly || microphoneOccupied || !onSendVoice;
-	const canSend = !disabled && hasContent;
+	const expanded = !holdMode && (files.length > 0 || (mobilePicker && editor.multiline));
 	function toggleVoiceMode() {
 		setHoldError(undefined);
 		if (holdMode) {
@@ -170,7 +171,7 @@ export function Composer({
 		editor: input,
 		sending,
 		disabled,
-		canSend,
+		canSend: !disabled && hasContent,
 		hasFiles: files.length > 0,
 		microphoneOccupied,
 		onActivityChange: mobilePicker ? undefined : onVoiceActivityChange,
@@ -223,6 +224,7 @@ export function Composer({
 				onClose={() => setMenuScope(undefined)}
 			/>
 		) : null;
+	const showSend = !holdMode && (hasContent || voiceActive);
 	const holdDisabled = voiceUnavailable || menu || iosAttachments.busy || sending;
 	const textHoldAvailable = Boolean(mobilePicker && onSendVoice && !holdMode && !holdDisabled);
 	const showAttachmentGrid = mobilePicker && !attachmentPickerBlocked && attachmentMenu !== null;
@@ -321,10 +323,7 @@ export function Composer({
 							{t("chat.dropFiles")}
 						</div>
 					) : null}
-					<ComposerLayout
-						as="div"
-						expanded={mobilePicker ? !holdMode && (editor.multiline || files.length > 0) : files.length > 0}
-					>
+					<ComposerLayout as="div" expanded={expanded}>
 						{mobilePicker ? (
 							<button
 								type="button"
@@ -396,6 +395,7 @@ export function Composer({
 									}
 								}}
 								aria-label={editorLabel}
+								placeholder={placeholder}
 								aria-description={textHoldAvailable ? t("chat.holdToTranscribe") : undefined}
 								rows={1}
 								aria-autocomplete="list"
@@ -462,16 +462,18 @@ export function Composer({
 								onPause={pauseVoice}
 							/>
 						) : null}
-						<button
-							type="button"
-							disabled={sending || holdMode || voiceSending || iosAttachments.importing || (!canSend && !voiceActive)}
-							onClick={send}
-							aria-label={t("chat.disabledSend")}
-							className="composer-send flex size-[var(--composer-button-size)] shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent)] transition-colors hover:bg-[var(--color-accent-hover)] focus-visible:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:bg-[var(--color-bg-subtle)] disabled:text-[var(--color-text-tertiary)]"
-						>
-							<ArrowUp className="icon-scaled" size={18} strokeWidth={2.2} aria-hidden="true" />
-						</button>
-						{mobilePicker ? addControl : null}
+						{mobilePicker && (!showSend || expanded) ? addControl : null}
+						{showSend && (
+							<button
+								type="button"
+								disabled={sending || voiceSending || iosAttachments.importing || (disabled && !voiceActive)}
+								onClick={send}
+								aria-label={t("chat.disabledSend")}
+								className="composer-send flex size-[var(--composer-button-size)] shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent)] transition-colors hover:bg-[var(--color-accent-hover)] focus-visible:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:bg-[var(--color-bg-subtle)] disabled:text-[var(--color-text-tertiary)]"
+							>
+								<ArrowUp className="icon-scaled" size={18} strokeWidth={2.2} aria-hidden="true" />
+							</button>
+						)}
 					</ComposerLayout>
 				</ComposerFrame>
 			</fieldset>

@@ -104,7 +104,22 @@ for (const width of [320, 390]) {
 			await expect(voice).toBeVisible();
 			const voiceLeft = await voice.evaluate((node) => node.getBoundingClientRect().left);
 			expect(voiceLeft).toBe((await layout.boundingBox())?.x);
+			const attach = layout.getByRole("button", { name: "添加附件", exact: true });
+			const send = layout.getByRole("button", { name: "发送", exact: true });
+			const slot = (action: Locator) =>
+				action.evaluate((node) => {
+					const box = node.getBoundingClientRect();
+					return [box.x + box.width / 2, box.y + box.height / 2].map(Math.round);
+				});
+			const initial = await slot(attach);
+			const initialWidth = (await metrics(input)).width;
+			await input.fill("  ");
+			await expect(send).toHaveCount(0);
+			expect(await slot(attach)).toEqual(initial);
 			await input.fill("明");
+			await expect(attach).toHaveCount(0);
+			expect(await slot(send)).toEqual(initial);
+			expect((await metrics(input)).width).toBe(initialWidth);
 			await expect(expand).toHaveCount(0);
 			const one = await metrics(input);
 			expect((await voice.boundingBox())?.x).toBe(voiceLeft);
@@ -291,6 +306,11 @@ test("desktop keeps voice controls on the right without a fullscreen toggle", as
 		await expect(page.getByRole("button", { name: "展开输入框" })).toHaveCount(0);
 		const voiceBox = await voice.boundingBox();
 		const inputBox = await input.boundingBox();
+		if (!text) {
+			await expect(send).toHaveCount(0);
+			expect(voiceBox && inputBox && inputBox.x < voiceBox.x).toBe(true);
+			continue;
+		}
 		const sendBox = await send.boundingBox();
 		expect(voiceBox && inputBox && sendBox && inputBox.x < voiceBox.x && voiceBox.x < sendBox.x).toBe(true);
 	}

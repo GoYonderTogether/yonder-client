@@ -23,6 +23,8 @@ test("phone Bot status follows the avatar, cancels an interrupted swipe, and sur
 	await page.goto("/ai");
 	const trigger = page.getByRole("button", { name: "Bot 状态", exact: true });
 	const dialog = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+	const pencil = dialog.locator("[data-reveal-target] .glass-control");
+	const frame = dialog.locator("..");
 	const scroll = dialog.locator("[data-bot-status-scroll]");
 	await openBotStatus(page);
 	await expect(dialog).toHaveCSS("clip-path", "none");
@@ -37,10 +39,14 @@ test("phone Bot status follows the avatar, cancels an interrupted swipe, and sur
 			});
 		await expect(dialog).toHaveCSS("clip-path", /^inset/);
 		await expect(dialog).toHaveCSS("transform", "none");
+		await expect(pencil).toBeHidden();
+		await expect(frame).toHaveCSS("filter", /^drop-shadow\(/);
 		await session.send("Input.dispatchTouchEvent", { type: end, touchPoints: [] });
 	};
 	await drag("touchCancel");
 	await expect(dialog).toHaveCSS("clip-path", "none");
+	await expect(pencil).toBeVisible();
+	await expect(frame).toHaveCSS("filter", "none");
 	await page.setViewportSize({ width: 844, height: 390 });
 	await expect(dialog).toHaveCSS("width", "844px");
 	await scroll.evaluate((element) => {

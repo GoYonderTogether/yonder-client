@@ -30,6 +30,7 @@ for (const mobile of [true, false])
 			await page.goto("/ideas");
 			const source = page.locator("[data-reading-source]:visible").last();
 			const editor = page.locator("textarea.composer-text:visible").last();
+			await expect(editor).toHaveAttribute("placeholder", `给 ${bot.displayName} 发送消息`);
 			await expect(source).toContainText(idea.title);
 			await page.screenshot({ path: info.outputPath("suggestion.png") });
 			await editor.fill("帮我核对");

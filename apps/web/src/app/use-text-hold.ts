@@ -38,6 +38,8 @@ export function useTextHold(
 				input?.value
 			)
 				return;
+			// Include context creation in the hold threshold. A normal tap never requests a microphone.
+			const pressedAt = performance.now();
 			let context: AudioContext;
 			try {
 				context = new AudioContext();
@@ -46,16 +48,19 @@ export function useTextHold(
 				return;
 			}
 			event.preventDefault();
-			const timer = setTimeout(() => {
-				if (hold?.event !== event) return;
-				if (!allowed()) {
-					take();
-					void context.close().catch(() => {});
-					return;
-				}
-				hold.started = true;
-				start(event, context);
-			}, 350);
+			const timer = setTimeout(
+				() => {
+					if (hold?.event !== event) return;
+					if (!allowed() || document.hidden || input?.value || input === document.activeElement) {
+						take();
+						void context.close().catch(() => {});
+						return;
+					}
+					hold.started = true;
+					start(event, context);
+				},
+				Math.max(0, 220 - (performance.now() - pressedAt)),
+			);
 			hold = { event, context, timer, started: false };
 		}
 		function moved(event: PointerEvent) {
@@ -83,19 +88,17 @@ export function useTextHold(
 			else void active?.context.close().catch(() => {});
 		}
 		function hide() {
-			if (document.hidden) {
-				const active = take();
-				if (active?.started) cancel(active.event);
-				else void active?.context.close().catch(() => {});
-			}
+			if (document.hidden && hold) cancelled(hold.event);
 		}
 		input.addEventListener("pointerdown", down);
+		input.addEventListener("lostpointercapture", cancelled);
 		document.addEventListener("pointermove", moved);
 		document.addEventListener("pointerup", up);
 		document.addEventListener("pointercancel", cancelled);
 		document.addEventListener("visibilitychange", hide);
 		return () => {
 			input.removeEventListener("pointerdown", down);
+			input.removeEventListener("lostpointercapture", cancelled);
 			document.removeEventListener("pointermove", moved);
 			document.removeEventListener("pointerup", up);
 			document.removeEventListener("pointercancel", cancelled);

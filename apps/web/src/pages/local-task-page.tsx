@@ -100,8 +100,8 @@ function LocalTranscript({
 		const view = messages.current;
 		if (view && follow.current && (count || delta)) view.scrollTop = view.scrollHeight;
 	}, [count, delta]);
+	const prompt = draft.trim();
 	const send = () => {
-		const prompt = draft.trim();
 		if (!choice?.usable || !prompt) return;
 		follow.current = true;
 		void sendLocalTask(context, history, task.id, prompt, choice, () => setDraft(""));
@@ -179,7 +179,7 @@ function LocalTranscript({
 					}}
 				>
 					<ComposerFrame as="div">
-						<div className="flex items-end gap-[var(--spacing-2)]">
+						<div className="grid grid-cols-[minmax(0,1fr)_var(--control-md)] items-end gap-[var(--spacing-2)]">
 							<textarea
 								rows={2}
 								aria-label={t("tasks.localPrompt")}
@@ -197,16 +197,18 @@ function LocalTranscript({
 									event.preventDefault();
 									if (!event.repeat) send();
 								}}
-								className="composer-text-style min-w-0 flex-1 resize-none bg-transparent outline-none placeholder:text-[var(--color-text-tertiary)]"
+								className="composer-text-style min-w-0 resize-none bg-transparent outline-none placeholder:text-[var(--color-text-tertiary)]"
 							/>
-							<IconButton
-								type="submit"
-								variant="primary"
-								aria-label={t("chat.disabledSend")}
-								disabled={!choice?.usable || !draft.trim()}
-							>
-								<ArrowUp size={ICON_SIZE.md} aria-hidden="true" />
-							</IconButton>
+							{prompt && (
+								<IconButton
+									type="submit"
+									variant="primary"
+									aria-label={t("chat.disabledSend")}
+									disabled={!choice?.usable}
+								>
+									<ArrowUp size={ICON_SIZE.md} aria-hidden="true" />
+								</IconButton>
+							)}
 						</div>
 					</ComposerFrame>
 				</form>

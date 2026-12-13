@@ -77,19 +77,42 @@
 	outline: 2px solid var(--color-accent);
 	outline-offset: 2px;
 }
-[data-composer-mobile] .composer-layout {
-	grid-template-columns: var(--composer-button-size) minmax(0, 1fr) repeat(2, var(--composer-button-size));
-	grid-template-areas: "voice text send plus";
+/* Keep the typing column invariant when the trailing action changes. */
+.composer-layout > .composer-tool:last-child,
+[data-composer-mobile] .composer-add:last-child {
+	grid-area: send;
 }
-/* An expanded draft spans the whole row; only the expand control's own width is kept clear on the
-   right, so a draft wraps as wide as the empty field instead of in a 61% column. */
+[data-composer-mobile] .composer-layout {
+	grid-template-columns: var(--composer-button-size) minmax(0, 1fr) var(--composer-button-size);
+	grid-template-areas: "voice text send";
+}
 [data-composer-mobile] .composer-expanded {
-	grid-template-areas: "text text text text" "voice . send plus";
+	grid-template-areas: "text text text" "voice plus send";
+}
+[data-composer-mobile] .composer-add {
+	justify-self: start;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.composer-send,
+	[data-composer-mobile] .composer-add:last-child > button {
+		animation: composer-action-in var(--duration-fast) var(--ease-standard);
+	}
+}
+@keyframes composer-action-in {
+	from {
+		opacity: 0;
+		scale: 0.85;
+	}
+}
+.composer-text::placeholder {
+	color: var(--color-text-tertiary);
+	white-space: nowrap;
+	text-overflow: ellipsis;
 }
 [data-composer-mobile] .composer-expanded :is(.composer-text, .composer-highlight) {
 	padding-inline-end: calc(var(--composer-button-size) + var(--spacing-2));
 }
-/* The second grid column always has the collapsed width, even when the editor spans all four. */
+/* The second grid column always has the collapsed width, even when the editor spans all three. */
 .composer-inline-probe {
 	grid-area: 1 / 2;
 	visibility: hidden;
