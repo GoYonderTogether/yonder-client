@@ -18,14 +18,24 @@ export type ChannelConversationAction = "allow" | "temporary" | "close" | "reset
 
 export interface ExternalChannelConversation {
 	id: string;
-	kind: "direct" | "group";
+	kind: "owner" | "direct" | "group";
+	title?: string | null;
+	lastMessage?: string | null;
 	state: "pending" | "open" | "temporary" | "closed";
 	expiresAt: string | null;
 	lastMessageAt: string;
 }
 
 export interface ExternalChannelMessagePage {
-	items: { id: string; sender: "bot" | "external"; name: string | null; text: string; createdAt: string }[];
+	items: {
+		id: string;
+		sender: "bot" | "owner" | "external";
+		name: string | null;
+		text: string;
+		createdAt: string;
+		/** Bot messages only. Sent means accepted by the channel, not read by the recipient. */
+		delivery?: "sent" | "failed" | "unknown";
+	}[];
 	before: string | null;
 }
 
