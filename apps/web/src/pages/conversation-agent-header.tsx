@@ -100,7 +100,13 @@ export function ConversationAgentHeader({
 						</span>
 					)}
 				</span>
-			) : primary ? null : (
+			) : primary ? (
+				<span data-chat-agent-name className={caption} title={title}>
+					<span data-bot-display-name className="min-w-0 truncate">
+						{title}
+					</span>
+				</span>
+			) : (
 				<span data-chat-agent-name className={caption} title={title}>
 					<BotName
 						name={title}
@@ -118,7 +124,6 @@ export function ConversationAgentHeader({
 			aria-label={title}
 			className={cn(
 				"flex flex-col items-center gap-[var(--spacing-1)]",
-				primary && !workingLabel && "pb-[calc(var(--text-body--line-height)+var(--spacing-2))]",
 				inline ? "min-w-0 max-w-[min(20vi,16em)]" : "relative px-[var(--spacing-4)]",
 			)}
 		>

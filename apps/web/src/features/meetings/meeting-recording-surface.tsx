@@ -357,7 +357,7 @@ export function useMeetingRecordingSurface(
 			) : null;
 		const joinStatus =
 			joinable && !(joinForeground && expanded === joinScope) ? (
-				<MeetingJoinCapsule scene={joinable} onOpen={openRecording} capsuleRef={capsule} />
+				<MeetingJoinCapsule scene={joinable} offline={networkOffline} onOpen={openRecording} capsuleRef={capsule} />
 			) : null;
 		const joinPanel =
 			joinable && joinForeground && expanded === joinScope ? (

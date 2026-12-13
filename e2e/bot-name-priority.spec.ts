@@ -157,7 +157,7 @@ test.describe("wide desktop", () => {
 	// Use desktop chrome for the Bot menu.
 	test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false, userAgent: undefined });
 
-	test("the desktop Bot switcher keeps the main star and the role with a quiet primary header", async ({
+	test("the desktop Bot switcher keeps the main star and the role with just the name in the primary header", async ({
 		page,
 	}, info) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
@@ -223,7 +223,7 @@ test.describe("wide desktop", () => {
 		await page.keyboard.press("Escape");
 		const header = page.locator("[data-chat-agent-title]");
 		await expect(header.locator("[data-chat-agent-avatar]")).toHaveAttribute("title", main.displayName);
-		await expect(header.locator("[data-chat-agent-name]")).toHaveCount(0);
+		await expect(header.locator("[data-chat-agent-name]")).toHaveText(main.displayName);
 		await page.screenshot({ path: info.outputPath("duty-priority-desktop.png"), scale: "css" });
 
 		// An ordinary own Bot's chat keeps the same parts with the AI pill.

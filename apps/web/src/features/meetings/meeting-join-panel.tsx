@@ -183,26 +183,40 @@ export function MeetingJoinPanel({
  */
 export function MeetingJoinCapsule({
 	scene,
+	offline,
 	onOpen,
 	capsuleRef,
 }: {
 	scene: MeetingLiveCurrent;
+	offline?: boolean;
 	onOpen: () => void;
 	capsuleRef: Ref<HTMLElement>;
 }) {
 	const { t } = useTranslation();
 	const audio = scene.sources.find((source) => source.role === "primary_audio");
 	const device = audio?.deviceName || t("meetingRecorder.name");
+	const paused = scene.captureState === "paused";
 	const [now, setNow] = useState(() => Date.now());
 	useEffect(() => {
+		if (paused || offline || audio?.leftAt) return;
 		const timer = setInterval(() => setNow(Date.now()), 1000);
 		return () => clearInterval(timer);
-	}, []);
-	const durationMs = Math.max(0, now - scene.startedAtMs);
+	}, [paused, offline, audio?.leftAt]);
+	const durationMs = Math.max(0, (audio?.leftAt ?? now) - scene.startedAtMs);
 	return (
 		<RecordingIndicator
 			durationMs={durationMs}
-			label={t("meetingRecorder.joinRecording", { device, duration: recordingDuration(durationMs) })}
+			paused={paused}
+			offline={Boolean(offline || audio?.leftAt)}
+			label={
+				paused
+					? t("meetingRecorder.paused")
+					: audio?.leftAt
+						? t("meetingRecorder.otherDeviceLeft", { device })
+						: offline
+							? t("meetingRecorder.offlineLive")
+							: t("meetingRecorder.joinRecording", { device, duration: recordingDuration(durationMs) })
+			}
 			onOpen={onOpen}
 			capsuleRef={capsuleRef}
 		/>

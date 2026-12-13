@@ -333,7 +333,7 @@ for (const viewport of ["desktop", "phone"] as const) {
 				await expect(log.locator("[data-message-sender-avatar]")).toHaveCount(0);
 				await expect(log.locator("[data-message-sender-name]")).toHaveCount(0);
 				const status = heading.getByRole("status");
-				await expect(heading.locator("[data-chat-agent-name]")).toHaveCount(0);
+				await expect(heading.locator("[data-chat-agent-name]")).toHaveText(bot.displayName);
 				await expect(more).toHaveAccessibleDescription(bot.displayName);
 				await expect(status).toHaveCount(0);
 				const [headerBox, avatarBox, logBox] = await Promise.all([
@@ -356,6 +356,7 @@ for (const viewport of ["desktop", "phone"] as const) {
 				await page.screenshot({ path: info.outputPath(`${viewport}-agent-idle.png`), animations: "disabled" });
 				api.update({ ...reply, streaming: true, version: 2, run: { ...run, status: "running" } });
 				await expect(status).toHaveText("正在输入");
+				await expect(heading.locator("[data-chat-agent-name]")).toHaveCount(0);
 				await expect(status.locator("[aria-hidden=true]")).toHaveCount(0);
 				await expect(avatar).toHaveAttribute("data-bot-presence", "working");
 				const caption = await status.boundingBox();
@@ -372,6 +373,7 @@ for (const viewport of ["desktop", "phone"] as const) {
 				api.updateRun({ ...run, status: "completed" });
 				await expect(status).toHaveCount(0);
 				await expect(avatar).toHaveAttribute("data-bot-presence", "idle");
+				await expect(heading.locator("[data-chat-agent-name]")).toHaveText(bot.displayName);
 				await unchanged();
 				if (phone) {
 					// The tab root has no 「我」 in its header: the account sits at the foot of the left
@@ -429,7 +431,7 @@ test("desktop main Bot opens on the latest messages under its floating heading",
 	await expect(more).toBeVisible();
 	await expect(detail.getByText(history.at(-1)?.body ?? "", { exact: true })).toBeInViewport();
 	const avatar = header.locator("[data-chat-agent-avatar]");
-	await expect(header.locator("[data-chat-agent-name]")).toHaveCount(0);
+	await expect(header.locator("[data-chat-agent-name]")).toHaveText(accountBot.displayName);
 	await expect(avatar).toHaveCSS("border-radius", "9999px");
 	await expect(avatar).toHaveCSS("box-shadow", /rgba?\(/);
 	const [headerBox, avatarBox] = await Promise.all([header.boundingBox(), avatar.boundingBox()]);

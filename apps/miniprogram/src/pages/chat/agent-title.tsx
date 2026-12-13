@@ -47,7 +47,7 @@ export function AgentTitle({
 			<ChatAvatar name={bot.displayName} kind="bot" src={avatar} color={bot.avatarColor} size={48} />
 			{label || (owned?.isDefault && !owner) ? (
 				<Text className="mini-agent-title-line" ariaRole="status">
-					{label}
+					{label ?? bot.displayName}
 				</Text>
 			) : (
 				<MiniBotName name={bot.displayName} ownedBot={owned} owner={owner} compact="header" />

@@ -41,9 +41,9 @@ test("the source indicator shows time and one action that returns to the recorde
 		readAudio: vi.fn(),
 	};
 	const expand = vi.fn();
-	const capsule = () => (
+	const capsule = (offline = false) => (
 		<I18nextProvider i18n={createI18n("en")}>
-			<MeetingRecorderCapsule recorder={recorder} onExpand={expand} />
+			<MeetingRecorderCapsule recorder={recorder} offline={offline} onExpand={expand} />
 		</I18nextProvider>
 	);
 	const view = render(capsule());
@@ -53,9 +53,14 @@ test("the source indicator shows time and one action that returns to the recorde
 	fireEvent.click(screen.getByRole("button", { name: "Expand recording" }));
 	expect(expand).toHaveBeenCalledOnce();
 	expect(recorder.stop).not.toHaveBeenCalled();
+	expect(screen.getByText("Listening")).toBeInTheDocument();
+	view.rerender(capsule(true));
+	expect(screen.getByText("Offline")).toBeInTheDocument();
+	expect(screen.queryByText("Listening")).not.toBeInTheDocument();
 	recorder.state.paused = true;
 	if (recorder.state.recordings[0]) recorder.state.recordings[0].durationMs = 3_661_999;
-	view.rerender(capsule());
+	view.rerender(capsule(true));
+	expect(screen.getByText("Paused")).toBeInTheDocument();
 	expect(screen.getByRole("status", { name: "Recording duration" })).toHaveTextContent("01:01:01");
 	recorder.state.activeId = null;
 	view.rerender(capsule());

@@ -108,6 +108,31 @@
 .meeting-indicator .meeting-capsule-expand:hover::before {
 	background: color-mix(in srgb, currentColor 16%, var(--color-bg-base));
 }
-.meeting-indicator[data-paused] .meeting-capsule-expand {
+.meeting-indicator:is([data-paused], [data-offline]) .meeting-capsule-expand {
 	color: var(--color-text-secondary);
+}
+
+.meeting-indicator-state {
+	display: none;
+}
+
+/* Match the Bot name chip's height; keep the regular compact timer in page toolbars. */
+[data-floating-title] .meeting-indicator-state {
+	display: inline;
+	white-space: nowrap;
+}
+
+[data-floating-title] .meeting-indicator,
+[data-floating-title] .meeting-indicator .meeting-capsule-expand {
+	min-height: calc(var(--text-body--line-height) + var(--spacing-1));
+}
+
+[data-floating-title] .meeting-capsule-expand::before {
+	inset-block: 0;
+}
+
+[data-floating-title] .meeting-capsule-expand::after {
+	position: absolute;
+	inset: 0 0 calc(-1 * var(--spacing-2));
+	content: "";
 }

@@ -150,8 +150,9 @@ export function PageFrame({
 									{leading}
 								</div>
 							) : null}
-							{action || detailAction ? (
+							{action || detailAction || (headerStatusHost && !afterTopBar) ? (
 								<div data-floating-frame-trailing className="ms-auto flex shrink-0 items-center gap-[var(--spacing-2)]">
+									{headerStatusHost && !afterTopBar ? <div ref={headerStatusHost} data-header-status /> : null}
 									{action}
 									{detailAction}
 								</div>
@@ -184,10 +185,10 @@ export function PageFrame({
 							phone={phone}
 						/>
 					)}
-					{floatingHeader && headerStatusHost ? (
+					{floatingHeader && afterTopBar ? (
 						<div data-floating-title>
 							{afterTopBar}
-							<div ref={headerStatusHost} data-header-status />
+							{headerStatusHost ? <div ref={headerStatusHost} data-header-status /> : null}
 						</div>
 					) : (
 						afterTopBar

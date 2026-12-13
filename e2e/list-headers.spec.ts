@@ -132,7 +132,7 @@ test.describe("phone header", () => {
 		const conversationHeader = page.locator("[data-conversation-header]");
 		await expect(conversationHeader.getByRole("button", { name: "菜单", exact: true })).toBeVisible();
 		// The Bot identity is the chat's own header, not a top bar of the phone's.
-		await expect(conversationHeader.locator("[data-chat-agent-name]")).toHaveCount(0);
+		await expect(conversationHeader.locator("[data-chat-agent-name]")).toHaveText("Bot");
 		await expect(conversationHeader.locator("[data-chat-agent-avatar]")).toHaveAttribute("title", "Bot");
 		await expect(conversationHeader.locator("[data-avatar-fallback]")).toBeVisible();
 		await page.screenshot({ path: info.outputPath("phone-messages-header.png") });

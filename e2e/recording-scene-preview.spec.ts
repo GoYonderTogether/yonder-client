@@ -314,6 +314,14 @@ for (const size of sizes) {
 			await expect(page).toHaveURL(/\/tasks/);
 			await expect(page.getByRole("heading", { name: "任务", exact: true }).first()).toBeVisible();
 			await expect(page.getByRole("button", { name: "展开录音" })).toBeVisible();
+			const entry = page.locator(".meeting-indicator");
+			await expect(entry.locator(".meeting-indicator-state")).toBeHidden();
+			const timer = await entry.boundingBox();
+			const plus = await page.getByRole("button", { name: "新建", exact: true }).boundingBox();
+			if (!timer || !plus) throw Error("Missing header actions");
+			// A split workspace owns its timer in the right pane. On a shared bar it sits immediately before Create.
+			if (size.name === "1280") expect(timer.x).toBeGreaterThan(plus.x + plus.width);
+			else expect(timer.x + timer.width).toBeLessThanOrEqual(plus.x);
 			await page.screenshot({
 				path: info.outputPath(`${size.name}-tasks-tab.png`),
 				animations: "disabled",
@@ -340,7 +348,9 @@ for (const size of sizes) {
 	});
 }
 
-test("live timer stays by the Bot avatar across desktop and phone widths", async ({ page }, info) => {
+test("live timer replaces the Bot caption without moving the avatar across desktop and phone widths", async ({
+	page,
+}, info) => {
 	await stageScene(page, null, [
 		...Array.from({ length: 16 }, (_, index) => ({
 			...message(`history-${index}`, "调整窗口大小时保持最新消息可见。", index % 2 === 0),
@@ -389,11 +399,20 @@ test("live timer stays by the Bot avatar across desktop and phone widths", async
 	const action = page.locator("[data-floating-frame-trailing]");
 	const inHeader = async () => {
 		const [status, identity] = await Promise.all([capsule.boundingBox(), avatar.boundingBox()]);
-		return Boolean(status && identity && Math.abs(status.y - identity.y) < identity.height);
+		const header = await page.locator("[data-floating-frame-header]").boundingBox();
+		if (!status || !identity || !header) return false;
+		const center = header.x + header.width / 2;
+		return (
+			status.y >= identity.y + identity.height &&
+			Math.abs(status.x + status.width / 2 - center) < 1 &&
+			Math.abs(identity.x + identity.width / 2 - center) < 1
+		);
 	};
 	for (const width of [1280, 1100, 1024, 800, 520, 390, 320, 1024]) {
 		await page.setViewportSize({ width, height: 820 });
 		await expect.poll(inHeader).toBe(true);
+		await expect(capsule.getByText("正在听", { exact: true })).toBeVisible();
+		await expect(page.locator("[data-chat-agent-name], [data-chat-agent-task]")).toBeHidden();
 		await expect(capsule.getByRole("status", { name: "录制时长" })).toHaveText("00:12");
 		await expect(capsule.getByRole("button", { name: "结束录音" })).toHaveCount(0);
 		const capsuleBox = await capsule.boundingBox();
@@ -422,6 +441,15 @@ test("live timer stays by the Bot avatar across desktop and phone widths", async
 	expect(apart(capsuleBox, composerBox)).toBe(true);
 	expect(apart(capsuleBox, newestBox)).toBe(true);
 	await page.screenshot({ path: info.outputPath("active-desktop-narrow-pane.png"), animations: "disabled" });
+	const botStatus = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+	await avatar.click();
+	await expect(botStatus).toBeVisible();
+	await expect(page.locator("[data-recording-panel]")).toHaveCount(0);
+	await avatar.click();
+	await expect(botStatus).toBeHidden();
+	await capsule.getByRole("button", { name: "展开录音" }).click();
+	await expect(page.locator("[data-recording-panel]")).toBeVisible();
+	await expect(botStatus).toBeHidden();
 });
 
 test.describe("iPhone 13 preview", () => {

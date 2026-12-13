@@ -71,6 +71,7 @@ export function MeetingRecorderCapsule({
 		<RecordingIndicator
 			durationMs={active.durationMs}
 			paused={Boolean(recorder.state.paused)}
+			offline={Boolean(offline)}
 			label={t(
 				recorder.state.paused
 					? "meetingRecorder.paused"
@@ -87,12 +88,14 @@ export function MeetingRecorderCapsule({
 export function RecordingIndicator({
 	durationMs,
 	paused,
+	offline,
 	label,
 	onOpen,
 	capsuleRef,
 }: {
 	durationMs: number;
 	paused?: boolean;
+	offline?: boolean;
 	label: string;
 	onOpen: () => void;
 	capsuleRef?: Ref<HTMLElement> | undefined;
@@ -104,6 +107,7 @@ export function RecordingIndicator({
 			ref={capsuleRef}
 			className="meeting-capsule meeting-indicator"
 			data-paused={paused || undefined}
+			data-offline={offline || undefined}
 			aria-label={label}
 		>
 			<button
@@ -120,6 +124,15 @@ export function RecordingIndicator({
 				) : (
 					<span className="meeting-recording-dot" aria-hidden="true" />
 				)}
+				<span className="meeting-indicator-state">
+					{t(
+						paused
+							? "meetingRecorder.timerPaused"
+							: offline
+								? "meetingRecorder.timerOffline"
+								: "meetingRecorder.listening",
+					)}
+				</span>
 				<output aria-label={t("meetingRecorder.elapsed")} aria-live="off">
 					{duration}
 				</output>
