@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, test, vi } from "vitest";
 import { UpdateControls, UpdateControlsView } from "./controls.tsx";
-import { updatePlatform } from "./drivers.ts";
+import * as drivers from "./drivers.ts";
 import { UpdateProvider } from "./provider.tsx";
 import { createUpdater, type UpdateCandidate } from "./state.ts";
+import { UpdateTopNotice } from "./top-notice.tsx";
 
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -24,13 +25,13 @@ function renderControls(updater: ReturnType<typeof createUpdater>) {
 
 test("web and iOS have no updater controls or check", () => {
 	vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0", maxTouchPoints: 0 });
-	expect(updatePlatform()).toBeNull();
+	expect(drivers.updatePlatform()).toBeNull();
 	Object.defineProperty(window, "__TAURI_INTERNALS__", { configurable: true, value: {} });
 	vi.stubGlobal("navigator", {
 		userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X)",
 		maxTouchPoints: 5,
 	});
-	expect(updatePlatform()).toBeNull();
+	expect(drivers.updatePlatform()).toBeNull();
 	const view = render(
 		<I18nextProvider i18n={createI18n("zh-CN")}>
 			<UpdateProvider>
@@ -45,19 +46,22 @@ test("desktop shows the downloaded version and a user-controlled restart", async
 	const confirm = vi.spyOn(window, "confirm");
 	const install = vi.fn(async () => {});
 	const candidate: UpdateCandidate = { version: "0.3.12", required: false, download: async () => {}, install };
-	const updater = createUpdater({ platform: "desktop", check: async () => candidate });
-	renderControls(updater);
+	vi.spyOn(drivers, "updatePlatform").mockReturnValue("desktop");
+	vi.spyOn(drivers, "updateDriver").mockReturnValue({ platform: "desktop", check: async () => candidate });
+	render(
+		<I18nextProvider i18n={createI18n("zh-CN")}>
+			<UpdateProvider>
+				<UpdateControls />
+				<UpdateTopNotice recording={false} shortVoice={false} busy={() => false} persist={async () => true} />
+			</UpdateProvider>
+		</I18nextProvider>,
+	);
 	fireEvent.click(screen.getByRole("button", { name: "检查更新" }));
 	expect(await screen.findByText("版本 0.3.12 已下载")).toBeInTheDocument();
 	expect(install).not.toHaveBeenCalled();
 	fireEvent.click(screen.getByRole("button", { name: "重启并安装" }));
-	expect(install).not.toHaveBeenCalled();
 	expect(confirm).not.toHaveBeenCalled();
-	expect(screen.getByRole("dialog")).toHaveTextContent("正在录音会先保存，重启后自动接着录");
-	fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "取消" }));
-	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-	fireEvent.click(screen.getByRole("button", { name: "重启并安装" }));
-	fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "重启并安装" }));
+	expect(screen.queryByRole("dialog")).toBeNull();
 	await waitFor(() => expect(install).toHaveBeenCalledOnce());
 });
 

@@ -19,6 +19,8 @@ export interface ConfirmDialogProps {
 	onCancel: () => void;
 	/** `danger` commits something that cannot be undone; `primary` is an ordinary yes (restart, continue). */
 	tone?: "danger" | "primary";
+	/** Omit the icon for compact confirmations. */
+	compact?: boolean;
 	busy?: boolean | undefined;
 	error?: string | null | undefined;
 }
@@ -38,6 +40,7 @@ export function ConfirmDialog({
 	onConfirm,
 	onCancel,
 	tone = "danger",
+	compact = false,
 	busy = false,
 	error,
 }: ConfirmDialogProps) {
@@ -65,17 +68,21 @@ export function ConfirmDialog({
 			}
 		>
 			<div className="flex flex-col items-center p-[var(--spacing-5)] text-center [overflow-wrap:anywhere]">
-				<span
-					aria-hidden="true"
-					className={
-						danger
-							? "flex size-[var(--control-lg)] shrink-0 items-center justify-center rounded-[var(--radius-full)] bg-[var(--color-danger-subtle)] text-[var(--color-danger)]"
-							: "flex size-[var(--control-lg)] shrink-0 items-center justify-center rounded-[var(--radius-full)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]"
-					}
-				>
-					<Icon className="size-[var(--icon-lg)]" />
-				</span>
-				<p className="mt-[var(--spacing-4)] text-h3 font-semibold text-[var(--color-text-primary)]">{title}</p>
+				{!compact ? (
+					<span
+						aria-hidden="true"
+						className={
+							danger
+								? "flex size-[var(--control-lg)] shrink-0 items-center justify-center rounded-[var(--radius-full)] bg-[var(--color-danger-subtle)] text-[var(--color-danger)]"
+								: "flex size-[var(--control-lg)] shrink-0 items-center justify-center rounded-[var(--radius-full)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]"
+						}
+					>
+						<Icon className="size-[var(--icon-lg)]" />
+					</span>
+				) : null}
+				<p className="text-h3 font-semibold text-[var(--color-text-primary)] not-first:mt-[var(--spacing-4)]">
+					{title}
+				</p>
 				<p className="mt-[var(--spacing-1)] text-body text-[var(--color-text-secondary)]">{body}</p>
 				{error ? (
 					<p role="alert" className="mt-[var(--spacing-3)] text-caption text-[var(--color-danger)]">

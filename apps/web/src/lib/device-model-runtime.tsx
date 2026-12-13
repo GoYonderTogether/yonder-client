@@ -23,6 +23,7 @@ import {
 } from "./device-local-wire.ts";
 import { invokeDeviceModel, onDeviceModelEndpointsChanged } from "./device-model-native.ts";
 import { deviceModelStream } from "./device-model-stream.ts";
+import { beginDeviceWork } from "./device-work.ts";
 import { useLocalFilesContext } from "./local-files.ts";
 import { listenLocalModelConfig, localModelNative, onLocalModelConfigChanged } from "./local-model-config.ts";
 
@@ -142,6 +143,7 @@ export function DeviceModelRuntime() {
 		let active = true;
 		let readiness = 0;
 		let announced = "";
+		let known: DeviceModelEndpoint[] = [];
 		/** Calls running here, by relay id, with the way to stop one. */
 		const running = new Map<string, () => void>();
 		const send = (message: ClientEvent) => realtime.send(message as Parameters<typeof realtime.send>[0]);
@@ -152,8 +154,9 @@ export function DeviceModelRuntime() {
 			if (!active || realtime.status !== "open") return;
 			await waitForDeviceModelScope();
 			if (!active || version !== readiness) return;
-			const known = await invokeDeviceModel<DeviceModelEndpoint[]>("ready", { context }).catch(() => []);
+			const entries = await invokeDeviceModel<DeviceModelEndpoint[]>("ready", { context }).catch(() => []);
 			if (!active || version !== readiness) return;
+			known = entries;
 			const endpoints = readyEndpoints(known).filter(({ endpointId }) => protocols.current.has(endpointId));
 			const wire = JSON.stringify(endpoints);
 			if (wire === announced) return;
@@ -163,12 +166,14 @@ export function DeviceModelRuntime() {
 
 		async function model(request: DeviceLocalRequest) {
 			const { relayId, endpointId, expiresAt, operation, protocol } = request;
-			if (!active || running.has(relayId) || realtime.status !== "open" || running.size >= 4) return;
+			if (!context || !active || running.has(relayId) || realtime.status !== "open" || running.size >= 4) return;
 			const remaining = Date.parse(expiresAt) - Date.now();
 			if (remaining <= 0 || remaining > MAX_LIFETIME_MS || protocols.current.get(endpointId) !== protocol) {
 				send(endMessage(relayId, 0, remaining <= 0 ? "timeout" : "endpoint_unavailable"));
 				return;
 			}
+			const title = known.find((item) => item.endpointId === endpointId)?.label;
+			const finishWork = beginDeviceWork({ context, id: relayId, title });
 			let ended = false;
 			let releaseHead!: () => void;
 			/** The server drops a chunk that arrives before the head, so parts wait for it. */
@@ -195,6 +200,7 @@ export function DeviceModelRuntime() {
 				releaseHead();
 			};
 			running.set(relayId, () => {
+				finishWork();
 				ended = true;
 				releaseHead();
 				stream.stop();
@@ -234,6 +240,7 @@ export function DeviceModelRuntime() {
 			} catch (error) {
 				if (active && !ended) finish(deviceModelError(error));
 			} finally {
+				finishWork();
 				releaseHead();
 				running.delete(relayId);
 			}

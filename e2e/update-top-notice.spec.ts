@@ -304,6 +304,12 @@ test.describe("desktop", () => {
 		await page.screenshot({ path: info.outputPath("desktop-passive-only.png"), animations: "disabled" });
 		await expect(status).toBeEmpty({ timeout: 7_000 });
 	});
+	test("idle desktop restarts without a modal", async ({ page }) => {
+		const { notice } = await prepare(page, "windows");
+		await notice.getByRole("button", { name: "重启更新" }).click();
+		await expect.poll(() => calls(page)).toContain("plugin:updater|install");
+		await expect(page.getByRole("dialog")).toHaveCount(0);
+	});
 	test("signed desktop candidate stages during capture and checkpoints only after restart consent", async ({
 		page,
 	}, info) => {
@@ -317,15 +323,20 @@ test.describe("desktop", () => {
 			scale: "css",
 		});
 		await allowDownload(page);
-		await assertSingleLine(notice, "重启后更新");
+		await assertSingleLine(notice, "重启更新");
 		expect(await calls(page)).not.toContain("plugin:updater|install");
 		await expect(page.getByRole("button", { name: /已下载.*重启/ })).toHaveCount(0);
 		await page.mouse.click(30, 334);
 		await expect(notice).toBeVisible();
 		await page.screenshot({ path: info.outputPath("02-desktop-ready.png"), animations: "disabled", scale: "css" });
-		await notice.getByRole("button", { name: "重启后更新" }).click();
+		await notice.getByRole("button", { name: "重启更新" }).click();
 		expect(await calls(page)).not.toContain("plugin:updater|install");
-		const restart = page.getByRole("dialog", { name: "重启并安装" });
+		const restart = page.getByRole("dialog", { name: "重启会中断录音" });
+		await expect(restart).toContainText("先保存「录音笔记」，重启后尝试续录");
+		await expect(notice).toBeHidden();
+		await restart.getByRole("button", { name: "取消" }).click();
+		await expect(notice).toBeVisible();
+		await notice.getByRole("button", { name: "重启更新" }).click();
 		await restart.getByRole("button", { name: "重启并安装" }).click();
 		await expect.poll(() => calls(page)).toContain("plugin:meeting-recorder|interrupt_for_restart");
 		await expect.poll(() => calls(page)).toContain("plugin:updater|install");

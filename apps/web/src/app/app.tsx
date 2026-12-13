@@ -165,7 +165,7 @@ function Localised() {
 					devicePlatform={device.platform}
 					activePreview={!isTauri() && browserBeta(window.location.pathname)}
 				>
-					<UpdateProvider>
+					<UpdateProvider owner={signedIn ? personId : undefined}>
 						{signedIn && personId && registration.isSuccess && supportsDeviceDiagnostics() ? (
 							<DeviceDiagnosticsRuntime
 								key={personId}

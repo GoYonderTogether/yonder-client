@@ -1,17 +1,16 @@
+import { Spinner } from "@yonder/ui-components";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useTopNoticeTarget } from "../app/app-notice.tsx";
 import { useForeground } from "../lib/foreground.ts";
 import { browserBeta, releasePath } from "./channel-path.ts";
-import { registerDeviceUpdateGuard } from "./device-update-runtime.ts";
+import { type DeviceUpdateGuard as Guard, registerDeviceUpdateGuard } from "./device-update-runtime.ts";
 import { useOfferedUpdate, useUpdater, useUpdateSettings } from "./provider.tsx";
-import { RestartUpdateDialog } from "./restart-dialog.tsx";
+import { canRestart, useRestartAction, useRestartDialog } from "./restart-dialog.tsx";
 import type { Updater, UpdateState } from "./state.ts";
 import type { UpdateOffer } from "./update-offer.ts";
 import "./top-notice.css";
-
-type Guard = { recording: boolean; shortVoice: boolean; busy: () => boolean; persist: () => Promise<boolean> };
 
 const IDLE: UpdateState = { status: "idle" };
 const readIdle = () => IDLE;
@@ -70,11 +69,12 @@ export function UpdateTopNotice(guard: Guard) {
 		void updater.check(offer.version);
 	}, [native, offer, updater, snapshot]);
 
+	const staged = canRestart(snapshot) || snapshot.status === "installing";
+	const restartDialog = useRestartDialog(snapshot, latest);
+	if (restartDialog) return restartDialog;
 	if (!context || !offer || (native && !updater)) return null;
 	if (native && snapshot.version === offer.version && snapshot.status === "installerOpened") return null;
-	const ready =
-		snapshot.version === offer.version &&
-		(snapshot.status === "ready" || snapshot.status === "installing" || snapshot.error === "install");
+	const ready = snapshot.version === offer.version && staged;
 	const webChannel = browserBeta(window.location.pathname) ? "beta" : "stable";
 	const action = native
 		? ready
@@ -95,6 +95,7 @@ export function UpdateTopNotice(guard: Guard) {
 	return createPortal(
 		<TopNotice
 			key={offer.id}
+			snapshot={snapshot}
 			offer={offer}
 			guard={guard}
 			action={action}
@@ -107,6 +108,7 @@ export function UpdateTopNotice(guard: Guard) {
 }
 
 function TopNotice({
+	snapshot,
 	offer,
 	guard,
 	action,
@@ -114,6 +116,7 @@ function TopNotice({
 	dismiss,
 	updater,
 }: {
+	snapshot: UpdateState;
 	offer: UpdateOffer;
 	guard: Guard;
 	action:
@@ -138,7 +141,8 @@ function TopNotice({
 	const element = useRef<HTMLElement>(null);
 	const start = useRef<{ pointer: number; x: number; y: number } | undefined>(undefined);
 	const [working, setWorking] = useState(false);
-	const [confirming, setConfirming] = useState(false);
+	const restart = useRestartAction(snapshot);
+	const restarting = action === "noticeRestart";
 	const desktop = offer.platform === "macos" || offer.platform === "windows";
 	const blocked = (current: Guard) => (desktop ? current.shortVoice : current.recording) || current.busy();
 
@@ -169,7 +173,8 @@ function TopNotice({
 			if (!point || event.pointerId !== point.pointer) return;
 			start.current = undefined;
 			const dy = point.y - event.clientY;
-			if (!inFlight.current && dy > 24 && Math.abs(point.x - event.clientX) < dy) dismiss(offer.id);
+			if (!inFlight.current && !restart.busy && !restart.waiting && dy > 24 && Math.abs(point.x - event.clientX) < dy)
+				dismiss(offer.id);
 		};
 		const cancel = () => {
 			start.current = undefined;
@@ -180,20 +185,18 @@ function TopNotice({
 			document.removeEventListener("pointerup", up);
 			document.removeEventListener("pointercancel", cancel);
 		};
-	}, [dismiss, offer.id]);
+	}, [dismiss, offer.id, restart.busy, restart.waiting]);
 
-	async function update(restartDesktop = false) {
+	async function update() {
 		if (inFlight.current || blocked(latest.current)) return;
 		inFlight.current = true;
 		setWorking(true);
 		try {
 			if (updater && !(await updater.prepare(offer.version))) return;
-			if (desktop && !restartDesktop) return;
+			if (desktop) return;
 			if (!mounted.current || blocked(latest.current)) return;
-			if (offer.platform === "web" || offer.platform === "macos" || offer.platform === "windows") {
-				if (!(await latest.current.persist()) || !mounted.current || blocked(latest.current)) return;
-			}
 			if (offer.platform === "web") {
+				if (!(await latest.current.persist()) || !mounted.current || blocked(latest.current)) return;
 				// A reload may still reach this build. Only “Later” persistently dismisses its offer.
 				const channel = offer.channel === "beta" ? "beta" : "stable";
 				if (browserBeta(window.location.pathname) === (channel === "beta")) window.location.reload();
@@ -201,8 +204,8 @@ function TopNotice({
 			} else if (offer.platform === "ios" && offer.url) {
 				await openTestFlight(offer.url);
 				if (mounted.current) dismiss(offer.id);
-			} else if ((await updater?.install(offer.version)) && mounted.current && offer.platform !== "android") {
-				dismiss(offer.id);
+			} else if (offer.platform === "android") {
+				await updater?.install(offer.version);
 			}
 		} catch {
 			// Leave the same action available for retry, without dismissing or reloading.
@@ -213,49 +216,45 @@ function TopNotice({
 	}
 
 	return (
-		<>
-			<aside
-				className="update-top-notice app-notice-surface"
-				ref={element}
-				aria-label={t("me.update.notice")}
-				onPointerDown={(event) => {
-					if (!event.isPrimary || event.button !== 0 || (event.target as Element).closest("button")) return;
-					start.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY };
-					event.preventDefault();
-				}}
-			>
-				<h2>{t("me.update.notice")}</h2>
+		<aside
+			className="update-top-notice app-notice-surface"
+			data-waiting={(restarting && restart.waiting) || undefined}
+			ref={element}
+			aria-label={t("me.update.notice")}
+			onPointerDown={(event) => {
+				if (!event.isPrimary || event.button !== 0 || (event.target as Element).closest("button")) return;
+				start.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY };
+				event.preventDefault();
+			}}
+		>
+			<h2 aria-live="polite">{(restarting && restart.message) || t("me.update.notice")}</h2>
+			{restarting && restart.busy ? (
+				<Spinner size="sm" />
+			) : (
 				<div className="update-top-notice__actions">
 					<button
 						type="button"
 						className="update-top-notice__primary"
-						disabled={working || blocked(guard)}
+						disabled={working || (!restarting && blocked(guard))}
 						onClick={() => {
-							if (action === "noticeRestart") setConfirming(true);
+							if (restarting) restart.run();
 							else void update();
 						}}
 					>
-						{t(`me.update.${action}`)}
+						{(restarting && restart.action) || t(`me.update.${action}`)}
 					</button>
-					<button
-						type="button"
-						className="update-top-notice__later"
-						disabled={working}
-						onClick={() => dismiss(offer.id)}
-					>
-						{t("me.update.noticeLater")}
-					</button>
+					{!(restarting && restart.waiting) ? (
+						<button
+							type="button"
+							className="update-top-notice__later"
+							disabled={working}
+							onClick={() => dismiss(offer.id)}
+						>
+							{t("me.update.noticeLater")}
+						</button>
+					) : null}
 				</div>
-			</aside>
-			{desktop && updater ? (
-				<RestartUpdateDialog
-					updater={updater}
-					open={confirming}
-					preparing={working}
-					onCancel={() => setConfirming(false)}
-					onConfirm={() => void update(true)}
-				/>
-			) : null}
-		</>
+			)}
+		</aside>
 	);
 }

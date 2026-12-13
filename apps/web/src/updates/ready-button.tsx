@@ -1,9 +1,9 @@
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
-import { AlertCircle, ArrowUp, LoaderCircle } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { AlertCircle, ArrowUp, LoaderCircle, X } from "lucide-react";
+import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useUpdater } from "./provider.tsx";
-import { RestartUpdateDialog } from "./restart-dialog.tsx";
+import { canRestart, useRestartAction } from "./restart-dialog.tsx";
 import type { Updater } from "./state.ts";
 
 export function UpdateReadyButton() {
@@ -12,18 +12,9 @@ export function UpdateReadyButton() {
 }
 
 export function UpdateReadyButtonView({ updater }: { updater: Updater }) {
-	const [confirming, setConfirming] = useState(false);
-	return (
-		<>
-			<UpdateReadyButtonViewContent updater={updater} onRestart={() => setConfirming(true)} />
-			<RestartUpdateDialog updater={updater} open={confirming} onCancel={() => setConfirming(false)} />
-		</>
-	);
-}
-
-function UpdateReadyButtonViewContent({ updater, onRestart }: { updater: Updater; onRestart: () => void }) {
 	const { t } = useTranslation();
 	const state = useSyncExternalStore(updater.subscribe, updater.getSnapshot, updater.getSnapshot);
+	const restart = useRestartAction(state);
 	if (updater.platform !== "desktop" || state.notice) return null;
 	if (state.status === "downloading") {
 		const percent = state.progress;
@@ -62,11 +53,11 @@ function UpdateReadyButtonViewContent({ updater, onRestart }: { updater: Updater
 			</div>
 		);
 	}
-	if (state.status === "installing" || (state.status === "error" && state.error !== "install")) {
-		const label = t(state.status === "installing" ? "me.update.installing" : `me.update.${state.error}Failed`);
+	if (restart.busy || (state.status === "error" && state.error !== "install")) {
+		const label = t(restart.busy ? "me.update.installing" : `me.update.${state.error}Failed`);
 		return (
 			<div role="status" title={label} className="flex size-11 items-center justify-center text-[var(--color-accent)]">
-				{state.status === "installing" ? (
+				{restart.busy ? (
 					<LoaderCircle size={ICON_SIZE.md} className="motion-safe:animate-spin" aria-hidden="true" />
 				) : (
 					<AlertCircle size={ICON_SIZE.md} className="text-[var(--color-danger)]" aria-hidden="true" />
@@ -75,23 +66,21 @@ function UpdateReadyButtonViewContent({ updater, onRestart }: { updater: Updater
 			</div>
 		);
 	}
-	if (!(state.status === "ready" || (state.status === "error" && state.error === "install"))) return null;
-	const label =
-		state.status === "error"
-			? `${t("me.update.installFailed")} · ${t("me.update.restart")}`
-			: `${t("me.update.ready", { version: state.version })} · ${t("me.update.restart")}`;
+	if (!canRestart(state)) return null;
+	const Icon = restart.waiting ? X : restart.failed ? AlertCircle : ArrowUp;
+	const label = restart.message
+		? `${restart.message} · ${restart.action}`
+		: `${t("me.update.ready", { version: state.version })} · ${t("me.update.restart")}`;
 	return (
 		<button
 			type="button"
 			aria-label={label}
 			title={label}
 			className="group flex size-11 items-center justify-center rounded-full text-[var(--color-text-inverse)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-			onClick={() => {
-				onRestart();
-			}}
+			onClick={restart.run}
 		>
 			<span className="flex size-[var(--control-sm)] items-center justify-center rounded-full bg-[var(--color-accent)] group-hover:bg-[var(--color-accent-hover)]">
-				<ArrowUp size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} aria-hidden="true" />
+				<Icon size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} aria-hidden="true" />
 			</span>
 		</button>
 	);

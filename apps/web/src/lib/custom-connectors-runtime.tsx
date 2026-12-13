@@ -176,7 +176,8 @@ export function CustomConnectorsRuntime(): null {
 				return;
 			}
 			running.add(request.callId);
-			const finishWork = beginDeviceWork();
+			const title = connectionsRef.current.find((item) => item.id === request.connectionId)?.name;
+			const finishWork = beginDeviceWork({ context, id: request.callId, title });
 			try {
 				const reply = await invokeLocalFiles<CustomCallReply>("custom_connector_execute", { context, call: request });
 				if (active) {

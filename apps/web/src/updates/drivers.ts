@@ -1,6 +1,7 @@
+import { ApiError, NetworkError } from "@yonder/api-client";
 import { BUILD_VERSION, NATIVE_BUILD_CHANNEL } from "../lib/config.ts";
 import { isTauri } from "../lib/keychain.ts";
-import type { UpdateCandidate, UpdateDriver, UpdatePlatform } from "./state.ts";
+import { type UpdateCandidate, type UpdateDriver, UpdateInstallError, type UpdatePlatform } from "./state.ts";
 import type { UpdateOffer } from "./update-offer.ts";
 import { compareVersions } from "./version.ts";
 
@@ -25,10 +26,35 @@ async function checkOffer(readOffer: ReadOffer): Promise<UpdateOffer | null> {
 	});
 	try {
 		// The request may be waiting for a shared session refresh, which is not cancelled by its signal.
-		return await Promise.race([readOffer(controller.signal), timeout]);
+		const read = readOffer(controller.signal).catch((error) => {
+			if (
+				!controller.signal.aborted &&
+				(error instanceof NetworkError || (error instanceof ApiError && [502, 503, 504].includes(error.status)))
+			)
+				return readOffer(controller.signal);
+			throw error;
+		});
+		return await Promise.race([read, timeout]);
 	} finally {
 		clearTimeout(timer);
 	}
+}
+
+// Promotion changes the release ID, but can keep the exact signed artifact.
+function packageKey(offer: UpdateOffer | null) {
+	if (!offer?.manifest || offer.manifest.version !== offer.version) return null;
+	const { platform, version, manifest } = offer;
+	if (platform === "android") {
+		const { url, sha256, versionCode } = parseAndroidManifest(manifest);
+		return JSON.stringify([platform, version, url, sha256, versionCode]);
+	}
+	if (platform !== "macos" && platform !== "windows") return null;
+	const target = platform === "macos" ? "darwin-aarch64" : "windows-x86_64";
+	const entry = (manifest.platforms as Record<string, unknown> | undefined)?.[target];
+	if (!entry || typeof entry !== "object" || !("url" in entry) || !("signature" in entry)) return null;
+	const { url, signature } = entry;
+	if (typeof url !== "string" || !url.trim() || typeof signature !== "string" || !signature.trim()) return null;
+	return JSON.stringify([platform, version, url, signature]);
 }
 
 export function updateDriver(platform: UpdatePlatform, readOffer?: ReadOffer): UpdateDriver {
@@ -39,14 +65,21 @@ export function updateDriver(platform: UpdatePlatform, readOffer?: ReadOffer): U
 			if (readOffer && !offer?.manifest) return null;
 			const candidate = await (platform === "desktop" ? checkDesktop(offer) : checkAndroid(offer));
 			if (!candidate || !offer || !readOffer) return candidate;
-			if (candidate.version !== offer.version) {
+			const key = packageKey(offer);
+			if (!key || candidate.version !== offer.version) {
 				await candidate.close?.();
-				throw new Error("Update version changed");
+				throw new Error("Invalid update package");
 			}
 			return {
 				...candidate,
+				packageKey: key,
 				async install(isCurrent) {
-					if ((await checkOffer(readOffer))?.id !== offer.id) throw new Error("Update is no longer available");
+					if (!candidate.isInstalled?.()) {
+						const current = await checkOffer(readOffer)
+							.then(packageKey)
+							.catch(() => null);
+						if (current !== key) throw new UpdateInstallError("offer");
+					}
 					await candidate.install?.(isCurrent);
 				},
 			};
@@ -74,6 +107,7 @@ async function checkDesktop(offer: UpdateOffer | null): Promise<UpdateCandidate 
 	let installed = false;
 	return {
 		version: update.version,
+		isInstalled: () => installed,
 		required: false,
 		async download(progress) {
 			await update.download((event) => {
@@ -86,7 +120,9 @@ async function checkDesktop(offer: UpdateOffer | null): Promise<UpdateCandidate 
 			// Save the recording so the user can continue it after restarting.
 			const { invokeMeetingRecorder } = await import("../lib/meeting-recorder.ts");
 			if (isCurrent && !isCurrent()) throw new Error("Update cancelled");
-			await invokeMeetingRecorder("interrupt_for_restart", {});
+			await invokeMeetingRecorder("interrupt_for_restart", {}).catch(() => {
+				throw new UpdateInstallError("recording");
+			});
 			try {
 				if (isCurrent && !isCurrent()) throw new Error("Update cancelled");
 				if (!installed) {
@@ -94,9 +130,10 @@ async function checkDesktop(offer: UpdateOffer | null): Promise<UpdateCandidate 
 					installed = true;
 				}
 				const { relaunch } = await import("@tauri-apps/plugin-process");
-				await relaunch();
+				await relaunch().catch(() => relaunch());
 			} catch (error) {
 				await invokeMeetingRecorder("interrupt_for_restart", { restore: true }).catch(() => undefined);
+				if (installed) throw new UpdateInstallError("restart");
 				throw error;
 			}
 		},

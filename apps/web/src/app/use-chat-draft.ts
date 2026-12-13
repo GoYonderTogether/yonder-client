@@ -398,6 +398,7 @@ export function useChatDraft(
 		...value,
 		skillIds: boundSkillIds(value.text, value.bindings ?? []),
 		loaded: state.key === key && state.loaded,
+		reloadSnapshot: state,
 		preserveBeforeReload,
 		error,
 		sending,

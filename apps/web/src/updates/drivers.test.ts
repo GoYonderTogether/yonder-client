@@ -1,3 +1,4 @@
+import { NetworkError } from "@yonder/api-client";
 import { expect, test, vi } from "vitest";
 import { updateDriver } from "./drivers.ts";
 import { createUpdater } from "./state.ts";
@@ -8,8 +9,15 @@ vi.mock("@tauri-apps/api/core", () => ({
 		constructor(public onmessage: (value: unknown) => void) {}
 	},
 }));
-vi.mock("@tauri-apps/plugin-updater", () => ({ check: vi.fn() }));
-vi.mock("@tauri-apps/plugin-process", () => ({ relaunch: vi.fn() }));
+vi.mock("@tauri-apps/plugin-updater", () => ({
+	check: vi.fn(),
+	Update: class {
+		constructor(metadata: object) {
+			Object.assign(this, metadata);
+		}
+	},
+}));
+vi.mock("@tauri-apps/plugin-process", () => ({ relaunch: vi.fn(async () => {}) }));
 vi.mock("../lib/meeting-recorder.ts", () => ({ invokeMeetingRecorder: vi.fn() }));
 
 test("Android uses the installed versionCode and passes the verified manifest to its native downloader", async () => {
@@ -54,16 +62,21 @@ test("desktop uses Tauri download then user-initiated install and relaunch", asy
 		close: vi.fn(async () => {}),
 	};
 	vi.mocked(check).mockResolvedValue(update as never);
-	const candidate = await updateDriver("desktop").check();
-	await candidate?.download(() => {});
+	const updater = createUpdater(updateDriver("desktop"));
+	await updater.check();
+	expect(update.download).toHaveBeenCalledOnce();
 	expect(update.install).not.toHaveBeenCalled();
 	vi.mocked(invokeMeetingRecorder).mockRejectedValueOnce(new Error("local storage failed"));
-	await expect(candidate?.install?.()).rejects.toThrow("local storage failed");
+	expect(await updater.install()).toBe(false);
+	expect(updater.getSnapshot().installIssue).toBe("recording");
 	expect(update.install).not.toHaveBeenCalled();
 	update.install.mockRejectedValueOnce(new Error("installer failed"));
-	await expect(candidate?.install?.()).rejects.toThrow("installer failed");
+	expect(await updater.install()).toBe(false);
+	expect(updater.getSnapshot().error).toBe("install");
+	expect(updater.getSnapshot().installIssue).toBeUndefined();
+	expect(JSON.stringify(updater.getSnapshot())).not.toContain("installer failed");
 	expect(invokeMeetingRecorder).toHaveBeenCalledWith("interrupt_for_restart", { restore: true });
-	await candidate?.install?.();
+	expect(await updater.install()).toBe(true);
 	expect(update.install).toHaveBeenCalledTimes(2);
 	expect(relaunch).toHaveBeenCalledOnce();
 });
@@ -83,12 +96,21 @@ test.each(["stable", "beta"] as const)(
 			sha256: "b".repeat(64),
 		};
 		const offer = { id: channel, channel, platform: "android", version: manifest.version, manifest } as const;
-		const read = vi.fn().mockResolvedValueOnce(offer).mockResolvedValueOnce(null);
+		const read = vi.fn().mockResolvedValueOnce(offer);
 		const candidate = await updateDriver("android", read).check();
 		expect(candidate).toBeTruthy();
 		await candidate?.download(() => {});
 		expect(invoke).not.toHaveBeenCalledWith("plugin:android-update|latest");
-		await expect(candidate?.install?.()).rejects.toThrow("Update is no longer available");
+		for (const change of [
+			null,
+			{ sha256: "a".repeat(64) },
+			{ versionCode: manifest.versionCode + 1 },
+			{ url: `${manifest.url}2` },
+		]) {
+			read.mockResolvedValueOnce(change && { ...offer, manifest: { ...manifest, ...change } });
+			await expect(candidate?.install?.()).rejects.toMatchObject({ stage: "offer" });
+		}
+		expect(read).toHaveBeenCalledTimes(5);
 		expect(invoke).not.toHaveBeenCalledWith("plugin:android-update|install", expect.anything());
 	},
 );
@@ -124,4 +146,53 @@ test("a stalled offer recheck leaves the staged installer available for another 
 	} finally {
 		vi.useRealTimers();
 	}
+});
+
+test("desktop promotion reuses only the authorized signed package, even when the release ID changes", async () => {
+	const { invoke } = await import("@tauri-apps/api/core");
+	const { invokeMeetingRecorder } = await import("../lib/meeting-recorder.ts");
+	vi.mocked(invokeMeetingRecorder).mockClear().mockResolvedValue(undefined);
+	const version = "1.0.2";
+	const url = "https://dl.zethai.cn/desktop/1.0.2/Yonder.app.tar.gz";
+	const manifest = (signature: string, path = url) => ({
+		version,
+		platforms: { "darwin-aarch64": { url: path, signature } },
+	});
+	const beta = { id: "one", version, platform: "macos", channel: "beta", manifest: manifest("signed") };
+	const read = vi.fn().mockResolvedValueOnce(beta);
+	const update = { version, download: vi.fn(), install: vi.fn() };
+	vi.mocked(invoke).mockResolvedValueOnce(update);
+	const updater = createUpdater(updateDriver("desktop", read));
+	await updater.prepare(version);
+	for (const change of [
+		null,
+		{ ...beta, version: "1.0.3" },
+		{ ...beta, platform: "windows" },
+		{ ...beta, manifest: manifest("") },
+		{ ...beta, manifest: manifest("other") },
+		{ ...beta, manifest: manifest("signed", `${url}2`) },
+	]) {
+		read.mockResolvedValueOnce(change);
+		expect(await updater.install(version)).toBe(false);
+		expect(updater.getSnapshot().installIssue).toBe("offer");
+	}
+	expect(invokeMeetingRecorder).not.toHaveBeenCalled();
+	expect(update.install).not.toHaveBeenCalled();
+	read
+		.mockRejectedValueOnce(new NetworkError("offline"))
+		.mockResolvedValueOnce({ ...beta, id: "two", channel: "stable" });
+	const { relaunch } = await import("@tauri-apps/plugin-process");
+	vi.mocked(relaunch)
+		.mockClear()
+		.mockRejectedValueOnce("failure")
+		.mockRejectedValueOnce("failure")
+		.mockResolvedValue(undefined);
+	expect(await updater.install(version)).toBe(false);
+	expect(updater.getSnapshot().installIssue).toBe("restart");
+	expect(relaunch).toHaveBeenCalledTimes(2);
+	await updater.check();
+	expect(await updater.install(version)).toBe(true);
+	expect(read).toHaveBeenCalledTimes(9);
+	expect(update.download).toHaveBeenCalledOnce();
+	expect(update.install).toHaveBeenCalledOnce();
 });

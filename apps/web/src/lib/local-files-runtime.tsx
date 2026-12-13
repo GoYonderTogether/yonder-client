@@ -248,7 +248,8 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 				revision: command.revision,
 			};
 			pending.set(command.id, state);
-			const finishWork = beginDeviceWork();
+			const work = { context, id: command.id, title: "", botName: "" };
+			const finishWork = beginDeviceWork(work);
 			try {
 				let result: ConnectorCommandResult;
 				const expiresAtMs = Date.parse(command.expiresAt);
@@ -268,11 +269,13 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 					const activity = activityLabel.current(
 						`tray.connector.${appleCommand ? (command.operation.endsWith("_list") ? "list" : "read") : readsOriginal ? "read" : browserCommand ? browserActivityKey(command.operation) : command.operation}`,
 					);
+					work.title = terminalCommand ? activityLabel.current("connectors.terminal.name") : activity;
 					const identify = (items: Conversation[] | undefined) => {
 						const conversation = items?.find((item) => item.id === origin?.conversationId);
 						const bot = conversation?.members.find(
 							(member) => member.kind === "bot" && member.memberId === origin?.botId,
 						);
+						work.botName = bot?.displayName ?? "";
 						const title = conversation?.title || (conversation?.kind === "direct" ? bot?.displayName : null);
 						return conversation && bot && title
 							? {
@@ -408,7 +411,8 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 				if (appleCommand && !result.ok && result.error === "permission_denied") void refreshReady();
 				if (active && !state.cancelled && realtime.status === "open") {
 					if (!result.ok && result.error !== "cancelled") reportDeviceDiagnostic("connector_call_failed", result.error);
-					state.tray?.update(activityLabel.current("tray.connector.report"));
+					if (work.title) work.title = activityLabel.current("tray.connector.report");
+					state.tray?.update(work.title);
 					await api.submitConnectorResult(command.id, result);
 				}
 			} catch {

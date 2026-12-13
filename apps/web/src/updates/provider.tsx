@@ -1,15 +1,29 @@
 import { useUpdateChannel } from "@yonder/ui-data";
-import { createContext, type ReactNode, useContext, useMemo } from "react";
+import { createContext, type Dispatch, type ReactNode, useContext, useMemo, useState } from "react";
 import { NATIVE_BUILD_CHANNEL } from "../lib/config.ts";
+import type { RestartItem } from "./device-update-runtime.ts";
 import { updateDriver, updatePlatform } from "./drivers.ts";
 import { createUpdater, type Updater } from "./state.ts";
 import { useUpdateOffer } from "./update-offer.ts";
 
-const UpdateContext = createContext<Updater | null>(null);
+type Restart = {
+	updater: Updater;
+	version: string;
+	owner: string | undefined;
+	phase: "check" | "waiting" | "confirm" | "saving" | "draftFailed";
+	items: RestartItem[];
+};
+const UpdateContext = createContext<{
+	updater: Updater | null;
+	owner: string | undefined;
+	restart: Restart | undefined;
+	setRestart: Dispatch<Restart | undefined>;
+}>({ updater: null, owner: undefined, restart: undefined, setRestart: () => {} });
 const ChannelContext = createContext<ReturnType<typeof useUpdateChannel> | null>(null);
 const OfferContext = createContext<ReturnType<typeof useUpdateOffer> | null>(null);
 
-export function UpdateProvider({ children }: { children: ReactNode }) {
+export function UpdateProvider({ children, owner }: { children: ReactNode; owner?: string | undefined }) {
+	const [restart, setRestart] = useState<Restart>();
 	const settings = useUpdateSettings();
 	const readOffer = useOfferedUpdate()?.readOffer;
 	const channel = settings?.state.data?.channel;
@@ -18,7 +32,9 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
 		const platform = updatePlatform();
 		return platform ? createUpdater(updateDriver(platform, remote)) : null;
 	}, [remote]);
-	return <UpdateContext.Provider value={updater}>{children}</UpdateContext.Provider>;
+	if (restart && (restart.updater !== updater || restart.owner !== owner)) setRestart(undefined);
+	const value = useMemo(() => ({ updater, owner, restart, setRestart }), [updater, owner, restart]);
+	return <UpdateContext.Provider value={value}>{children}</UpdateContext.Provider>;
 }
 
 export function UpdateOfferProvider({
@@ -49,8 +65,12 @@ export function UpdateOfferProvider({
 	);
 }
 
-export function useUpdater() {
+export function useUpdateSession() {
 	return useContext(UpdateContext);
+}
+
+export function useUpdater() {
+	return useUpdateSession().updater;
 }
 
 export function useOfferedUpdate() {

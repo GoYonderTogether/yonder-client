@@ -6,7 +6,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { expect, test, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ items: [] as Conversation[] }));
-vi.mock("../lib/local-files.ts", () => ({ useLocalFilesAdapter: () => null }));
+vi.mock("../lib/local-files.ts", () => ({ useLocalFilesAdapter: () => null, useLocalFilesContext: () => null }));
 vi.mock("../lib/contact-window.ts", () => ({ listenForContactAdded: async () => () => {} }));
 vi.mock("../lib/platform.ts", async (original) => ({
 	...(await original<object>()),

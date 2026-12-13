@@ -85,7 +85,7 @@ export function DeviceModelWireRuntime() {
 		if (!context) return;
 		let active = true;
 		let readiness = 0;
-		let ready = new Map<string, number>();
+		let ready = new Map<string, DeviceModelEndpoint>();
 		const pending = new Map<string, AbortController>();
 		const nativeCancel = (requestId: string) =>
 			void invokeDeviceModel("cancel", { context, requestId }).catch(() => {});
@@ -103,7 +103,7 @@ export function DeviceModelWireRuntime() {
 			if (!active || realtime.status !== "open") return;
 			const endpoints = await invokeDeviceModel<DeviceModelEndpoint[]>("ready", { context }).catch(() => []);
 			if (!active || realtime.status !== "open" || version !== readiness) return;
-			ready = new Map(endpoints.map((entry) => [entry.endpointId, entry.revision]));
+			ready = new Map(endpoints.map((entry) => [entry.endpointId, entry]));
 			const message = {
 				type: "device_model.ready" as const,
 				endpoints: endpoints.map(({ endpointId, revision, label, protocol }) => ({
@@ -118,7 +118,7 @@ export function DeviceModelWireRuntime() {
 
 		async function run(request: DeviceModelWireRequest) {
 			const { requestId, endpointId, revision, operation, expiresAtMs } = request;
-			if (!active || pending.has(requestId) || realtime.status !== "open") return;
+			if (!context || !active || pending.has(requestId) || realtime.status !== "open") return;
 			const path = `/v1/device-model/requests/${encodeURIComponent(requestId)}`;
 			const controller = new AbortController();
 			const { signal } = controller;
@@ -127,14 +127,14 @@ export function DeviceModelWireRuntime() {
 			if (
 				remaining <= 0 ||
 				remaining > MAX_LIFETIME_MS ||
-				ready.get(endpointId) !== revision ||
+				ready.get(endpointId)?.revision !== revision ||
 				pending.size >= MAX_PENDING
 			) {
 				await result({ error: remaining <= 0 ? "timeout" : "endpoint_unavailable" }).catch(() => {});
 				return;
 			}
 			pending.set(requestId, controller);
-			const finishWork = beginDeviceWork();
+			const finishWork = beginDeviceWork({ context, id: requestId, title: ready.get(endpointId)?.label });
 			const stream = deviceModelBatches(
 				async (body) => {
 					await client.request(`${path}/stream`, { body, signal });

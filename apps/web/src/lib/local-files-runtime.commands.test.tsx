@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { act, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
+import { deviceWorkForUpdate } from "./device-work.ts";
 import { setup } from "./local-files-runtime.mock.ts";
-
 import { LocalFilesRuntime } from "./local-files-runtime.tsx";
 
 afterEach(() => {
@@ -117,11 +117,15 @@ test("only accepted local commands appear in the tray, using their exact Bot and
 		conversationTitle: "Work chat",
 		activity: expect.any(String),
 	});
+	expect(deviceWorkForUpdate(setup.context)).toEqual([
+		{ id: "cmd_local", botName: "Bot A", title: expect.any(String) },
+	]);
 	const released = setup.beginTrayWork.mock.results[0]?.value.finish;
 	expect(released).not.toHaveBeenCalled();
 	await act(async () => finish?.({ ok: false, error: "cancelled" }));
 	expect(setup.beginTrayWork.mock.results[0]?.value.update).toHaveBeenCalledOnce();
 	expect(released).toHaveBeenCalledOnce();
+	expect(deviceWorkForUpdate(setup.context)).toEqual([]);
 	unmount();
 });
 

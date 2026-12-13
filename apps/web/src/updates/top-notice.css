@@ -49,3 +49,11 @@
 .update-top-notice__later:enabled:hover {
 	background: var(--color-bg-subtle);
 }
+
+.update-top-notice[data-waiting] h2 {
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+	max-block-size: 40dvh;
+	overflow-y: auto;
+	font-weight: var(--font-weight-normal);
+}

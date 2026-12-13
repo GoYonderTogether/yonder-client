@@ -1,17 +1,67 @@
 import { useRef } from "react";
 import type { DiagnosticSignal } from "../lib/device-diagnostics-signals.ts";
-import { hasDeviceWork } from "../lib/device-work.ts";
-import { useLocalFilesContext } from "../lib/local-files.ts";
+import { deviceWorkForUpdate, hasDeviceWork } from "../lib/device-work.ts";
+import { type LocalFilesContext, useLocalFilesContext } from "../lib/local-files.ts";
 import { localTasksForUpdate } from "../lib/local-task-run.ts";
 import { type DeviceUpdatePolicy, type DeviceUpdateState, executeDeviceUpdate } from "./device-update.ts";
 import { useOfferedUpdate, useUpdater, useUpdateSettings } from "./provider.tsx";
 
 export type DeviceUpdateGuard = {
 	recording: boolean;
+	recordingInfo?: { id: string; title: string; paused: boolean } | undefined;
+	context?: LocalFilesContext | null;
+	draft?: unknown;
 	shortVoice: boolean;
 	busy: () => boolean;
 	persist: () => Promise<boolean>;
 };
+
+export type RestartItem = {
+	id: string;
+	title: string;
+	kind: "recording" | "task" | "background";
+	botName?: string;
+	recovery: "resume" | "wait";
+};
+
+export function readRestartImpact(guard: DeviceUpdateGuard) {
+	const { context, recordingInfo } = guard;
+	const tasks = context ? localTasksForUpdate(context) : [];
+	const items: RestartItem[] = deviceWorkForUpdate(context).map((work) => ({
+		...work,
+		kind: "background",
+		recovery: "wait",
+	}));
+	for (const { id, title } of tasks) {
+		if (title.trim()) items.push({ id, title, kind: "task", recovery: "wait" });
+	}
+	if (guard.recording && recordingInfo && !recordingInfo.paused && recordingInfo.title.trim()) {
+		items.push({ id: recordingInfo.id, title: recordingInfo.title, kind: "recording", recovery: "resume" });
+	}
+	const blocked =
+		guard.shortVoice ||
+		guard.busy() ||
+		hasDeviceWork() ||
+		tasks.length > 0 ||
+		(guard.recording && !recordingInfo?.paused && !recordingInfo?.title.trim());
+	return { blocked, items };
+}
+
+export function canRestartWith(guard: DeviceUpdateGuard, confirmed: readonly RestartItem[]) {
+	const { blocked, items } = readRestartImpact(guard);
+	return (
+		!blocked &&
+		items.every((item) =>
+			confirmed.some(
+				(previous) =>
+					item.id === previous.id &&
+					item.kind === previous.kind &&
+					item.recovery === previous.recovery &&
+					item.title === previous.title,
+			),
+		)
+	);
+}
 
 let readGuard: (() => DeviceUpdateGuard) | undefined;
 export function registerDeviceUpdateGuard(read: () => DeviceUpdateGuard) {

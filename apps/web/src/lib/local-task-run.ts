@@ -10,6 +10,7 @@ type Request = {
 	scope: string;
 	id: string;
 	requestId: string;
+	title: string;
 	stopping: boolean;
 	text: string;
 	stop: (() => Promise<boolean>) | undefined;
@@ -71,7 +72,9 @@ export async function stopLocalTask(context: LocalFilesContext, id: string) {
 export function localTasksForUpdate(context: LocalFilesContext) {
 	const scope = scopeId(context);
 	return [...activity.values()].flatMap((item) =>
-		item.inProgress && item.scope === scope ? [{ id: item.id, stop: () => stopLocalTask(context, item.id) }] : [],
+		item.inProgress && item.scope === scope
+			? [{ id: item.id, title: item.title, stop: () => stopLocalTask(context, item.id) }]
+			: [],
 	);
 }
 
@@ -104,10 +107,11 @@ export async function sendLocalTask(
 	const messages: LocalMessage[] = [...task.messages];
 	if (previous?.text.trim()) messages.push({ id: previous.requestId, role: "assistant", content: previous.text });
 	messages.push({ id: crypto.randomUUID(), role: "user", content: prompt });
+	const title = task.messages.length ? task.title : [...prompt.replace(/\s+/g, " ")].slice(0, 80).join("");
 	try {
 		history.update(id, () => ({
 			...task,
-			title: task.messages.length ? task.title : [...prompt.replace(/\s+/g, " ")].slice(0, 80).join(""),
+			title,
 			messages,
 		}));
 	} catch {
@@ -123,6 +127,7 @@ export async function sendLocalTask(
 		scope: scopeId(context),
 		id,
 		requestId,
+		title,
 		stopping: false,
 		text: "",
 		stop: undefined,

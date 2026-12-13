@@ -160,3 +160,26 @@ test.each([
 	expect(install).toHaveBeenCalledTimes(2);
 	expect(updater.getSnapshot().status).toBe("installerOpened");
 });
+
+test("checking a different package for the same version replaces the old download", async () => {
+	const initial = {
+		packageKey: "first",
+		version: "1.0.2",
+		required: false,
+		download: vi.fn(),
+		install: vi.fn(),
+		close: vi.fn(async () => {}),
+	};
+	const fresh = { ...initial, packageKey: "second", download: vi.fn(), install: vi.fn(), close: vi.fn() };
+	const updater = createUpdater({
+		platform: "desktop",
+		check: vi.fn().mockResolvedValueOnce(initial).mockResolvedValueOnce(fresh),
+	});
+	await updater.check(initial.version);
+	await updater.check(fresh.version);
+	expect(initial.close).toHaveBeenCalledOnce();
+	expect(fresh.download).toHaveBeenCalledOnce();
+	await expect(updater.install(fresh.version)).resolves.toBe(true);
+	expect(initial.install).not.toHaveBeenCalled();
+	expect(fresh.install).toHaveBeenCalledOnce();
+});

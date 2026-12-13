@@ -10,7 +10,17 @@ export type UpdateStatus =
 	| "installerOpened"
 	| "error";
 
+type InstallStage = "offer" | "recording" | "restart";
+
+export class UpdateInstallError extends Error {
+	constructor(readonly stage: InstallStage) {
+		super(`Update failed at ${stage}`);
+	}
+}
+
 export interface UpdateCandidate {
+	packageKey?: string;
+	isInstalled?: () => boolean;
 	version: string;
 	required: boolean;
 	download: (progress: (downloaded: number, total: number) => void) => Promise<void>;
@@ -30,7 +40,7 @@ export interface UpdateState {
 	progress?: number;
 	notice?: true;
 	error?: "check" | "download" | "install";
-	installIssue?: "permission" | "settingsUnavailable";
+	installIssue?: InstallStage | "permission" | "settingsUnavailable";
 }
 
 export function createUpdater(driver: UpdateDriver) {
@@ -59,7 +69,7 @@ export function createUpdater(driver: UpdateDriver) {
 	};
 
 	async function check(expectedVersion?: string) {
-		if (checkFlight || busy()) return;
+		if (checkFlight || busy() || candidate?.isInstalled?.()) return;
 		checkFlight = checkAndDownload(expectedVersion);
 		try {
 			await checkFlight;
@@ -86,7 +96,7 @@ export function createUpdater(driver: UpdateDriver) {
 			return;
 		}
 		notice = Boolean(expectedVersion);
-		if (old && staged(previous) && next?.version === old.version) {
+		if (old && staged(previous) && next?.version === old.version && next.packageKey === old.packageKey) {
 			await next.close?.().catch(() => undefined);
 			set({ status: "ready", ...info() });
 			return;
@@ -101,12 +111,17 @@ export function createUpdater(driver: UpdateDriver) {
 			set({ status: "available", ...info() });
 			return;
 		}
+		if (await download(candidate)) set({ status: "ready", ...info() });
+	}
+
+	async function download(update: UpdateCandidate) {
 		set({ status: "downloading", ...info() });
 		try {
-			await candidate.download(progress);
-			set({ status: "ready", ...info() });
+			await update.download(progress);
+			return true;
 		} catch {
 			set({ status: "error", error: "download", ...info() });
+			return false;
 		}
 	}
 
@@ -125,13 +140,7 @@ export function createUpdater(driver: UpdateDriver) {
 		if (!candidate.install) return false;
 		if (!staged(state)) {
 			if (driver.platform !== "android" || expectedVersion) return false;
-			set({ status: "downloading", ...info() });
-			try {
-				await candidate.download(progress);
-			} catch {
-				set({ status: "error", error: "download", ...info() });
-				return false;
-			}
+			if (!(await download(candidate))) return false;
 		}
 		set({ status: "installing", ...info() });
 		try {
@@ -144,11 +153,13 @@ export function createUpdater(driver: UpdateDriver) {
 					? failure.code
 					: undefined;
 			const installIssue =
-				code === "android_install_permission_required"
-					? "permission"
-					: code === "android_install_settings_unavailable"
-						? "settingsUnavailable"
-						: undefined;
+				failure instanceof UpdateInstallError
+					? failure.stage
+					: code === "android_install_permission_required"
+						? "permission"
+						: code === "android_install_settings_unavailable"
+							? "settingsUnavailable"
+							: undefined;
 			set({ status: "error", error: "install", ...info(), ...(installIssue ? { installIssue } : {}) });
 			return false;
 		}

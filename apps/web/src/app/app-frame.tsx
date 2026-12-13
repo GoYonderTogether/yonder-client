@@ -15,7 +15,7 @@ import {
 	useRecordingInFrame,
 } from "../features/meetings/meeting-recording-host.tsx";
 import { eligibleMeetingTarget, openMeetingSource } from "../features/meetings/meeting-recording-surface.tsx";
-import { useLocalFilesAdapter } from "../lib/local-files.ts";
+import { useLocalFilesAdapter, useLocalFilesContext } from "../lib/local-files.ts";
 import { isDesktopExperience, isMacDesktopShell } from "../lib/platform.ts";
 import { primaryConversation, selectedConversation } from "../pages/conversation-presentation.tsx";
 import { readMemoryView, showsMemoryBack } from "../pages/memory/memory-view.ts";
@@ -66,6 +66,7 @@ export function AppFrame() {
 
 function Frame() {
 	const localFiles = useLocalFilesAdapter();
+	const localContext = useLocalFilesContext();
 	const { t } = useTranslation();
 	const navigate = useNavigate();
 	const location = useLocation();
@@ -462,6 +463,17 @@ function Frame() {
 							{composer}
 						</BotPresetOverlay>
 						<UpdateTopNotice
+							context={localContext}
+							draft={draft.reloadSnapshot}
+							recordingInfo={
+								meeting.active
+									? {
+											id: meeting.active.id,
+											title: meeting.active.title,
+											paused: Boolean(meeting.recorder.state.paused),
+										}
+									: undefined
+							}
 							recording={Boolean(meeting.recorder.state.activeId || meeting.shortVoiceActive)}
 							shortVoice={meeting.shortVoiceActive}
 							busy={() => !meeting.recorder.ready || meeting.recorder.busy || draft.sending || isDirty()}

@@ -2,7 +2,7 @@ import { ListGroup, ListRow, ListSwitch } from "@yonder/ui-components";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useOfferedUpdate, useUpdater, useUpdateSettings } from "./provider.tsx";
-import { RestartUpdateDialog } from "./restart-dialog.tsx";
+import { canRestart, useRestartAction } from "./restart-dialog.tsx";
 import type { Updater } from "./state.ts";
 
 export function UpdateControls() {
@@ -59,22 +59,13 @@ export function UpdateControls() {
 }
 
 export function UpdateControlsView({ updater }: { updater: Updater }) {
-	const [confirming, setConfirming] = useState(false);
-	return (
-		<>
-			<UpdateControlsViewContent updater={updater} onRestart={() => setConfirming(true)} />
-			<RestartUpdateDialog updater={updater} open={confirming} onCancel={() => setConfirming(false)} />
-		</>
-	);
-}
-
-function UpdateControlsViewContent({ updater, onRestart }: { updater: Updater; onRestart: () => void }) {
 	const { t } = useTranslation();
 	const state = useSyncExternalStore(updater.subscribe, updater.getSnapshot, updater.getSnapshot);
-	const busy = ["checking", "downloading", "installing"].includes(state.status);
+	const restart = useRestartAction(state);
+	const busy = restart.busy || restart.waiting || ["checking", "downloading", "installing"].includes(state.status);
 	const canInstall =
 		updater.platform === "desktop"
-			? state.status === "ready" || (state.status === "error" && state.error === "install")
+			? canRestart(state)
 			: state.status === "available" ||
 				state.status === "ready" ||
 				state.status === "installerOpened" ||
@@ -115,20 +106,25 @@ function UpdateControlsViewContent({ updater, onRestart }: { updater: Updater; o
 			);
 			break;
 	}
+	if (updater.platform === "desktop" && restart.message) message = restart.message;
 	return (
 		<ListGroup footer={message ? <span role="status">{message}</span> : undefined}>
 			<ListRow title={t("me.update.check")} disabled={busy} onClick={() => void updater.check()} />
 			{canInstall ? (
 				<ListRow
-					title={t(
-						updater.platform === "desktop"
-							? "me.update.restart"
-							: state.status === "ready" || state.status === "installerOpened" || state.error === "install"
-								? "me.update.androidInstall"
-								: "me.update.download",
-					)}
+					disabled={restart.busy}
+					title={
+						(updater.platform === "desktop" && restart.action) ||
+						t(
+							updater.platform === "desktop"
+								? "me.update.restart"
+								: state.status === "ready" || state.status === "installerOpened" || state.error === "install"
+									? "me.update.androidInstall"
+									: "me.update.download",
+						)
+					}
 					onClick={() => {
-						if (updater.platform === "desktop") onRestart();
+						if (updater.platform === "desktop") restart.run();
 						else void updater.install();
 					}}
 				/>
