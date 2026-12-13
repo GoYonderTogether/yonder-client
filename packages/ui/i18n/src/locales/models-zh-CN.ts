@@ -11,6 +11,7 @@ export const modelMessagesZhCN = {
 	balanceLabel: "余额",
 	unsupported: "不支持查询",
 	unavailable: "暂不可用",
+	callCount: "{{calls}} 次",
 	usageSummary: "{{calls}} 次调用，含系统 {{system}} 次",
 	unknownCost: "{{count}} 次费用未知",
 	measured: "上游报告",

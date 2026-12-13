@@ -30,10 +30,11 @@ export function ProviderRow({
 		(provider.transports?.length ? provider.transports : [provider.origin])
 			.map((v) => t(v === "cloud" ? "models.cloudNet" : "models.deviceNet"))
 			.join(" → "),
-		provider.origin === "device" ? provider.deviceName : null,
+
 		provider.origin === "device"
 			? t(provider.deviceStatus === "online" ? "models.deviceOnline" : "models.deviceOffline")
 			: null,
+		provider.origin === "device" ? provider.deviceName : null,
 		!configured ? t("models.notConfigured") : !provider.enabled ? t("models.disabled") : null,
 	]
 		.filter(Boolean)

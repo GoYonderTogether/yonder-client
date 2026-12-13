@@ -33,19 +33,20 @@ export function ProviderActivity({ provider }: { provider: Provider }) {
 	const period = t("models.lastDays", { days: stats?.days ?? 30 });
 	const summary =
 		stats || loaded
-			? `${period} ${spend || t("models.usageSummary", { calls: stats?.calls ?? 0, system: stats?.systemCalls ?? 0 })}`
+			? `${period} ${spend || t("models.callCount", { calls: stats?.calls ?? 0 })}`
 			: t("models.activity");
 	const fallback = data?.activeFallback;
 	const balanceLine = `${t("models.balanceLabel")} ${status}`;
 	return (
 		<>
 			<button
-				className="block w-full truncate text-left text-caption tabular-nums text-[var(--color-accent-text)]"
+				className="flex w-full items-center gap-[var(--spacing-1)] text-left text-caption tabular-nums text-[var(--color-accent-text)]"
 				type="button"
 				onClick={() => setOpen(true)}
 				aria-label={`${t("models.activity")} · ${provider.name}`}
 			>
-				{[summary, funds ? balanceLine : t("models.checkBalance")].filter(Boolean).join(" · ")}
+				<span className="min-w-0 truncate">{summary}</span>
+				<span className="shrink-0">· {funds?.status === "ok" ? balanceLine : t("models.checkBalance")}</span>
 			</button>
 			{open ? (
 				<Overlay

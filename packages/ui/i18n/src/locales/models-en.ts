@@ -11,6 +11,7 @@ export const modelMessagesEn = {
 	balanceLabel: "Balance",
 	unsupported: "Unsupported",
 	unavailable: "Unavailable",
+	callCount: "{{calls}} calls",
 	usageSummary: "{{calls}} calls including {{system}} system calls",
 	unknownCost: "{{count}} calls with unknown costs",
 	measured: "Reported",

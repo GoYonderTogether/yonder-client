@@ -166,7 +166,7 @@ test("one editor selects Cloud or an approved Desktop, and Web sends only the ex
 	const bound = page.getByRole("listitem").filter({
 		has: page.getByText("本机模型 Vol.1", { exact: true }),
 	});
-	await expect(bound.getByText(/工作 Mac · 在线/)).toBeVisible();
+	await expect(bound.getByText(/在线 · 工作 Mac/)).toBeVisible();
 	await expect(bound.getByText("密钥未配置", { exact: true })).toHaveCount(0);
 	await capture(page, "provider-web-list-device");
 	await bound.getByRole("button", { name: "编辑供应商", exact: true }).click();
