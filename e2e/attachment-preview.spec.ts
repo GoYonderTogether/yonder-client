@@ -189,7 +189,8 @@ for (const viewport of [
 		await expect(next).toBeEnabled();
 		if (viewport.width === 1440) {
 			const header = page.locator("[data-detail-pane] [data-shell-topbar]");
-			await expect(header.getByRole("button")).toHaveCount(4);
+			await expect(header.getByRole("button")).toHaveCount(5);
+			await expect(header.getByRole("button", { name: "收起详情", exact: true })).toBeVisible();
 			await expect(header.getByRole("button", { name: "下载原文件" })).toBeVisible();
 			await expect(header.getByRole("button", { name: "关闭", exact: true })).toBeVisible();
 			await page.mouse.move(775, 100);

@@ -244,7 +244,9 @@ test("desktop work views stay in the real app shell and open the existing native
 	await expect(composer).toBeEditable();
 	await page.screenshot({ path: info.outputPath("work-views-desktop-local-sidebar.png"), animations: "disabled" });
 
-	await pane.getByRole("button", { name: `关闭 ${localTitles[0]}` }).click();
+	await expect(pane.getByRole("tab")).toHaveCount(1);
+	await pane.getByRole("button", { name: "关闭全部", exact: true }).click();
+	await expect(pane).toBeHidden();
 	await page.getByRole("button", { name: "任务", exact: true }).click();
 	await expect(page).toHaveURL(/\/tasks$/);
 	await page.getByText(task.title, { exact: true }).click();

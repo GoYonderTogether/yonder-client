@@ -94,7 +94,15 @@ test("desktop goal and schedule details fill the space beside the list", async (
 	await list.getByRole("button", { name: new RegExp(goal.title) }).click();
 	await expect(details.getByText(goal.outcome, { exact: true })).toBeVisible();
 	await expect(list).toHaveAttribute("inert", "");
-	expect((await details.boundingBox())?.width).toBe(600);
+	await expect(details).toHaveAttribute("data-detail-floating", "true");
+	const narrowList = await list.boundingBox();
+	const floating = await details.boundingBox();
+	if (!narrowList || !floating) throw new Error("Missing the narrow workspace or its floating goal");
+	// The dialog is centred over the list, leaving the navigation rail uncovered.
+	const inset = floating.x - narrowList.x;
+	expect(inset).toBeGreaterThan(0);
+	expect(floating.width + 2 * inset).toBeCloseTo(narrowList.width, 1);
+	expect(floating.width).toBeGreaterThan(narrowList.width * 0.9);
 	await page.screenshot({ path: info.outputPath("goal-details-narrow.png"), animations: "disabled" });
 });
 
