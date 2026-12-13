@@ -1,6 +1,7 @@
+import { choiceCardView } from "@yonder/chat-model";
 import type { AgentCard } from "@yonder/protocol";
 import { expect, test } from "vitest";
-import { choiceCardView, newerCard, previewHeightLines } from "./agent-card-view";
+import { newerCard, previewHeightLines } from "./agent-card-view";
 
 const options = [
 	{ id: "group-confirm", label: "执行" },
@@ -16,12 +17,12 @@ const card = (extra: Partial<AgentCard> = {}): AgentCard => ({
 	...extra,
 });
 
-test("an open card shows its question and lets each label be tapped", () => {
+test("an open card shows its question and lets each action be tapped by ID", () => {
 	const view = choiceCardView(card(), true);
 	expect(view).toMatchObject({ question: "爬山群", result: undefined, selected: null });
-	expect(view?.options).toEqual(["执行", "不执行"]);
-	expect(view?.actionFor("执行")).toBe("group-confirm");
-	expect(view?.actionFor("没有这一项")).toBeUndefined();
+	expect(view?.options).toEqual(options);
+	expect(view?.canChoose("group-confirm")).toBe(true);
+	expect(view?.canChoose("没有这一项")).toBe(false);
 });
 
 test("a card answered shows the choice and what became of it, and nothing can be tapped", () => {
@@ -34,12 +35,19 @@ test("a card answered shows the choice and what became of it, and nothing can be
 		true,
 	);
 	expect(view?.result).toBe("没有执行：你现在不是这个群的群主");
-	expect(view?.selected).toBe("执行");
-	expect(view?.actionFor("执行")).toBeUndefined();
+	expect(view?.selected).toBe("group-confirm");
+	expect(view?.canChoose("group-confirm")).toBe(false);
+});
+
+test("an answer hides only the redundant label, keeping a failure or waiting explanation", () => {
+	const answered = card({ state: "done", body: { type: "choices", options, selected: "group-confirm" } });
+	expect(choiceCardView({ ...answered, result: "执行" }, true)?.result).toBeUndefined();
+	expect(choiceCardView({ ...answered, result: "执行", failure: "操作失败" }, true)?.result).toBe("操作失败");
+	expect(choiceCardView({ ...answered, result: "等待恢复后执行" }, true)?.result).toBe("等待恢复后执行");
 });
 
 test("nothing can be tapped while disconnected or while an answer is in flight", () => {
-	expect(choiceCardView(card(), false)?.actionFor("执行")).toBeUndefined();
+	expect(choiceCardView(card(), false)?.canChoose("group-confirm")).toBe(false);
 });
 
 test("a kind with no choices is not drawn", () => {

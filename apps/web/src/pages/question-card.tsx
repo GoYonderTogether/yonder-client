@@ -25,6 +25,7 @@ export function QuestionCard({
 }) {
 	const { t } = useTranslation();
 	const mutation = useQuestionCardAction(id, conversationId, personId);
+	const submitting = useRef(false);
 	const attempt = useRef<{ signature: string; nonce: string } | null>(null);
 	const remaining = useQuestionCountdown(card.state === "waiting" ? card.deadlineAt : undefined);
 	const settled = card.state !== "waiting" && card.state !== "open";
@@ -69,10 +70,16 @@ export function QuestionCard({
 	);
 
 	function submit(action: "answer" | "skip") {
+		if (submitting.current || settled || disconnected || disabled || (action === "answer" && !canSubmit)) return;
 		const signature = JSON.stringify(action === "answer" ? outgoing : action);
 		if (attempt.current?.signature !== signature) attempt.current = { signature, nonce: crypto.randomUUID() };
 		const core = { version: card.version, clientNonce: attempt.current.nonce };
-		mutation.mutate(action === "answer" ? { ...core, action, answers: outgoing } : { ...core, action });
+		submitting.current = true;
+		mutation.mutate(action === "answer" ? { ...core, action, answers: outgoing } : { ...core, action }, {
+			onSettled: () => {
+				submitting.current = false;
+			},
+		});
 	}
 
 	return (
@@ -106,7 +113,7 @@ export function QuestionCard({
 					/>
 					<InteractionCardActions as="div">
 						<Button
-							variant="ghost"
+							variant="secondary"
 							disabled={disabled || disconnected}
 							loading={mutation.isPending && mutation.variables?.action === "skip"}
 							onClick={() => submit("skip")}

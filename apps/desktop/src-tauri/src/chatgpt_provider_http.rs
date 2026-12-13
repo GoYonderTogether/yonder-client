@@ -1,5 +1,5 @@
 use crate::{
-    device_model_http::{client, Wire},
+    device_model_http::{client, rejection, request_error, Wire},
     device_model_sse::SseFrames,
 };
 use reqwest::Response;
@@ -234,7 +234,7 @@ pub(crate) async fn response_frames(
         .body(body)
         .send()
         .await
-        .map_err(|_| "network_error")?;
+        .map_err(request_error)?;
     let mut response = accepted(response).await?;
     if !response
         .headers()
@@ -244,9 +244,9 @@ pub(crate) async fn response_frames(
     {
         return Err("invalid_response");
     }
-    let mut parser = SseFrames::new(Wire::OpenAiResponses);
+    let mut parser = SseFrames::new(Wire::OpenAiResponses).with_errors(upstream_error);
     let mut guard = ResponseGuard::default();
-    while let Some(bytes) = response.chunk().await.map_err(|_| "network_error")? {
+    while let Some(bytes) = response.chunk().await.map_err(request_error)? {
         if parser.push(&bytes, Some(token), &mut |frame| {
             guard.forward(frame, token, account_id, &mut emit)
         })? {
@@ -312,7 +312,9 @@ fn response_event(
                 .and_then(Value::as_str),
             0,
         )),
-        Some("error") => Err(upstream_error(event.get("code").and_then(Value::as_str), 0)),
+        Some("error") => Err(upstream_error(
+            event["code"].as_str().or_else(|| event.pointer("/error/code").and_then(Value::as_str)), 0,
+        )),
         Some("response.incomplete") => Err("upstream_rejected"),
         _ => Ok(()),
     }
@@ -326,8 +328,7 @@ async fn accepted(response: Response) -> Result<Response, Error> {
     let body = read_json(response).await.ok();
     let code = body
         .as_ref()
-        .and_then(|value| value.pointer("/error/code"))
-        .and_then(Value::as_str);
+        .and_then(|value| value["error"]["code"].as_str().or_else(|| value["error"]["type"].as_str()));
     Err(upstream_error(code, status))
 }
 
@@ -356,8 +357,8 @@ fn upstream_error(code: Option<&str>, status: u16) -> Error {
         }
         (Some("subscription_sharing_usage_unavailable"), _) | (_, 503) => "network_error",
         (_, 401) => "needs_reauth",
-        (Some("model_not_found"), _) | (_, 404) => "model_unavailable",
-        _ => "upstream_rejected",
+        (Some("model_not_found"), _) => "model_unavailable",
+        _ => rejection(code, status),
     }
 }
 
@@ -401,7 +402,7 @@ mod tests {
 
     #[test]
     fn responses_require_completion_and_report_limit_events() {
-        let mut parser = SseFrames::new(Wire::OpenAiResponses);
+        let mut parser = SseFrames::new(Wire::OpenAiResponses).with_errors(upstream_error);
         let mut text = String::new();
         let mut on_event = |frame: String| {
             response_event(
@@ -421,6 +422,8 @@ mod tests {
             )
             .unwrap());
         assert_eq!(text, "ok");
+        let failed = b"data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"subscription_sharing_usage_limit_exceeded\"}}}\n\n";
+        assert_eq!(parser.push(failed, None, &mut |_| panic!("forwarded error")), Err("usage_limit"));
         assert_eq!(
             response_event(
                 &json!({"type":"response.failed","response":{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}}),
@@ -447,7 +450,11 @@ mod tests {
         for code in ["subscription_sharing_usage_limit_exceeded","subscription_sharing_workplace_individual_usage_limit_exceeded"] {
             assert_eq!(send(json!({"type":"response.failed","response":{"error":{"code":code}}})), Err("usage_limit"));
         }
-        assert_eq!(upstream_error(None,429),"upstream_rejected");
+        assert_eq!(upstream_error(None, 429), "rate_limited");
+        assert_eq!(upstream_error(Some("insufficient_quota"), 429), "insufficient_quota");
+        assert_eq!(upstream_error(None, 504), "timeout");
+        assert_eq!(upstream_error(None, 500), "upstream_rejected");
+        assert_eq!(send(json!({"type":"error","error":{"code":"rate_limit_exceeded"}})), Err("rate_limited"));
         assert_eq!(send(json!({"type":"response.created","workspace":"test-workspace"})),Err("invalid_response"));
         send(json!({"type":"response.output_text.delta","delta":"fixture-"})).unwrap();
         assert_eq!(send(json!({"type":"response.output_text.delta","delta":"key"})),Err("invalid_response"));

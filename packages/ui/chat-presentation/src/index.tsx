@@ -3,7 +3,13 @@ import "./message.css";
 import "./option-card.css";
 import "./interaction-card.css";
 
-export { InteractionCard, InteractionCardActions, useQuestionCountdown } from "./interaction-card.tsx";
+export {
+	type CardOption,
+	cardOptions,
+	InteractionCard,
+	InteractionCardActions,
+	useQuestionCountdown,
+} from "./interaction-card.tsx";
 
 import { type MarkdownToJSX, parser, RuleType } from "markdown-to-jsx";
 import { type ComponentType, type JSX, type ReactNode, type Ref, useEffect, useReducer } from "react";

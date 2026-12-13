@@ -134,6 +134,23 @@ fn no_key_does_not_send_an_authorization_header() {
 }
 
 #[test]
+fn relay_reports_only_verified_error_conditions() {
+    for (reply, expected) in [
+        ("HTTP/1.1 429 Busy\r\nConnection: close\r\n\r\n", "rate_limited"),
+        ("HTTP/1.1 429 Busy\r\nConnection: close\r\n\r\n{\"error\":{\"code\":\"insufficient_quota\"}}", "insufficient_quota"),
+        ("HTTP/1.1 402 Payment\r\nConnection: close\r\n\r\n{\"error\":{\"type\":\"quota_exhausted\"}}", "quota_exhausted"),
+        ("HTTP/1.1 402 Payment\r\nConnection: close\r\n\r\nprivate account details", "upstream_rejected"),
+        ("HTTP/1.1 500 Error\r\nConnection: close\r\n\r\n", "upstream_rejected"),
+        ("HTTP/1.1 504 Timeout\r\nConnection: close\r\n\r\n", "timeout"),
+    ] {
+        let (base, worker) = synthetic_upstream(reply, Protocol::OpenaiChat, None);
+        let result = tauri::async_runtime::block_on(discover(base, Duration::from_secs(3), Protocol::OpenaiChat, None));
+        assert_eq!(result, Err(expected));
+        worker.join().unwrap();
+    }
+}
+
+#[test]
 fn redirects_are_refused_instead_of_followed() {
     const FIXTURE_KEY: &str = "synthetic-test-key";
     let (base, worker) = synthetic_upstream(

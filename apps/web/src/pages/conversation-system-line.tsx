@@ -1,3 +1,4 @@
+import { SystemNotice } from "@yonder/chat-presentation";
 import type { CachedMessage } from "@yonder/ui-data";
 import { useTranslation } from "react-i18next";
 import { systemEventText } from "../features/members/index.ts";
@@ -15,14 +16,8 @@ export function SystemLine({ message, recalledText }: { message: CachedMessage; 
 	const text = recalledText ?? (message.system ? systemEventText(message.system, t) : "");
 	if (!text) return null;
 	return (
-		<p
-			key={message.id}
-			data-message-id={message.id}
-			data-message-system
-			role="note"
-			className="mx-auto max-w-full px-[var(--spacing-4)] text-center text-caption wrap-anywhere text-[var(--color-text-tertiary)]"
-		>
+		<SystemNotice as="div" role="note" messageId={message.id}>
 			{text}
-		</p>
+		</SystemNotice>
 	);
 }

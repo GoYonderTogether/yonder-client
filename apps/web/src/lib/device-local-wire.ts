@@ -39,6 +39,9 @@ const ERRORS = new Set<DeviceModelError>([
 	"timeout",
 	"cancelled",
 	"quota_exhausted",
+	"insufficient_quota",
+	"rate_limited",
+	"connection_interrupted",
 	"upstream_rejected",
 ]);
 

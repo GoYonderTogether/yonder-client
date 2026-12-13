@@ -18,7 +18,7 @@ type Proposal = NonNullable<ConnectorRequestView["proposal"]>;
  * main window of the target device, and uses the device's own confirmation command — the same
  * local-write-then-report step the built-in flow ends in.
  */
-export function CustomConnectorRequestCard({ row }: { row: ConnectorRequestView }) {
+export function CustomConnectorRequestCard({ row, onRefresh }: { row: ConnectorRequestView; onRefresh?: () => void }) {
 	const { t } = useTranslation();
 	const proposal = row.proposal as Proposal;
 	const context = useLocalFilesContext();
@@ -26,9 +26,9 @@ export function CustomConnectorRequestCard({ row }: { row: ConnectorRequestView 
 	// the card normally names none: the device then makes the id itself and its ready report creates
 	// the row with it (03 §3). A connection the card does name is reused.
 	const connectionId = row.connectionIds[0];
-	const [busy, setBusy] = useState(false);
-	const [error, setError] = useState<string>();
-	const settled = row.state === "granted" || row.state === "cancelled";
+	const [phase, setPhase] = useState<"idle" | "confirming" | "reported" | "changed" | "error">("idle");
+	const settled = row.state !== "pending" && row.state !== "dispatched";
+	const busy = phase === "confirming";
 	const onTarget = context !== null && proposal.deviceId === context.deviceId;
 	const Glyph = row.state === "granted" ? Check : row.state === "cancelled" ? X : LockKeyhole;
 	const toolMode = (mode: "query" | "act") =>
@@ -37,9 +37,8 @@ export function CustomConnectorRequestCard({ row }: { row: ConnectorRequestView 
 		});
 
 	async function confirm() {
-		if (!context || !proposal.deviceId) return;
-		setBusy(true);
-		setError(undefined);
+		if (!context || !onTarget || settled || (phase !== "idle" && phase !== "error")) return;
+		setPhase("confirming");
 		try {
 			// The shell re-reads the package, checks the hash against this card's value, writes the
 			// grant at the proposal's revision and emits `connector.custom.ready`, which the runtime
@@ -54,33 +53,29 @@ export function CustomConnectorRequestCard({ row }: { row: ConnectorRequestView 
 					entrySha256: proposal.entrySha256,
 				},
 			});
+			setPhase("reported");
 		} catch (failure) {
 			// A hash mismatch is the one refusal the owner must act on: re-propose, then confirm again.
 			const code = failure instanceof Error ? failure.message : String(failure);
-			setError(t(code === "needs_reauth" ? "connectors.requestCustomChanged" : "connectors.requestFailed"));
-		} finally {
-			setBusy(false);
+			setPhase(code === "needs_reauth" ? "changed" : "error");
 		}
 	}
 
-	const title = settled
-		? t(`connectors.requestState.${row.state}`)
-		: t("connectors.requestCustomTitle", { name: proposal.manifest.name, device: proposal.deviceName ?? "" });
+	const name = t("connectors.requestCustomTitle", { name: proposal.manifest.name, device: proposal.deviceName ?? "" });
+	const title = settled ? t(`connectors.requestState.${row.state}`) : name;
 	return (
 		<InteractionCard
 			as="div"
 			title={title}
 			label={title}
-			detail={
-				settled ? undefined : row.reason ? t("connectors.requestCustomDetail", { reason: row.reason }) : undefined
-			}
+			detail={settled ? name : row.reason ? t("connectors.requestCustomDetail", { reason: row.reason }) : undefined}
 			glyph={<Glyph aria-hidden size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} />}
 		>
 			{!settled ? (
 				<ul className="interaction-card-choices">
-					{proposal.manifest.tools.map((tool) => (
-						<li key={tool.name} className="interaction-card-choice">
-							{toolMode(tool.mode)}
+					{Array.from(new Set(proposal.manifest.tools.map((tool) => tool.mode)), (mode) => (
+						<li key={mode} className="interaction-card-choice">
+							{toolMode(mode)}
 						</li>
 					))}
 				</ul>
@@ -88,20 +83,34 @@ export function CustomConnectorRequestCard({ row }: { row: ConnectorRequestView 
 			{!settled && Object.keys(proposal.manifest.events).length ? (
 				<p className="interaction-card-status">{t("connectors.requestCustomEvents")}</p>
 			) : null}
-			{row.state === "pending" || row.state === "dispatched" ? (
-				<InteractionCardActions as="div">
-					{onTarget && customConnectorsSupported() ? (
-						<Button variant="primary" loading={busy} disabled={busy} onClick={() => void confirm()}>
-							{t("connectors.requestAllow")}
-						</Button>
-					) : (
-						<p className="interaction-card-status" role="status">
-							{t("connectors.requestCustomConfirmOnDevice", { device: proposal.deviceName ?? "" })}
-						</p>
-					)}
-				</InteractionCardActions>
-			) : null}
-			{error ? <InlineError>{error}</InlineError> : null}
+			{!settled &&
+				(!onTarget || !customConnectorsSupported() ? (
+					<p className="interaction-card-status" role="status">
+						{t("connectors.requestCustomConfirmOnDevice", { device: proposal.deviceName ?? "" })}
+					</p>
+				) : phase === "reported" ? (
+					<InteractionCardActions as="div">
+						<span className="interaction-card-status self-center" role="status">
+							{t("connectors.requestState.dispatched")}
+						</span>
+						{onRefresh ? (
+							<Button variant="link" onClick={onRefresh}>
+								{t("app.retry")}
+							</Button>
+						) : null}
+					</InteractionCardActions>
+				) : phase === "changed" ? (
+					<InlineError>{t("connectors.requestCustomChanged")}</InlineError>
+				) : (
+					<>
+						{phase === "error" ? <InlineError>{t("connectors.requestFailed")}</InlineError> : null}
+						<InteractionCardActions as="div">
+							<Button variant="primary" loading={busy} onClick={() => void confirm()}>
+								{t(phase === "error" ? "connectors.requestRetry" : "connectors.requestAllow")}
+							</Button>
+						</InteractionCardActions>
+					</>
+				))}
 		</InteractionCard>
 	);
 }

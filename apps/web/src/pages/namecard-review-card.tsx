@@ -1,6 +1,9 @@
+import { InteractionCard } from "@yonder/chat-presentation";
 import type { MemberCard } from "@yonder/protocol";
-import { Button, Card, InlineError } from "@yonder/ui-components";
+import { Button, InlineError } from "@yonder/ui-components";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
+import { ICON_SIZE } from "@yonder/ui-tokens";
+import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MemberHeader } from "../features/members/index.ts";
@@ -34,24 +37,18 @@ export function NamecardReviewCard({
 	const [reviewing, setReviewing] = useState(false);
 	return (
 		<section className="w-full min-w-0 max-w-[var(--width-form)]" aria-label={title}>
-			<Card className={canPublish ? "p-0" : undefined}>
-				{canPublish ? (
-					<Button
-						variant="ghost"
-						block
-						aria-haspopup="dialog"
-						className="h-auto min-h-[var(--control-lg)] justify-start rounded-[var(--radius-card)] p-[var(--card-padding)] text-start"
-						onClick={() => setReviewing(true)}
-					>
-						<span className="flex flex-col items-start gap-[var(--spacing-1)]">
-							<span className="wrap-anywhere text-body font-semibold">{title}</span>
-							<span className="text-caption text-[var(--color-accent-text)]">{t("me.namecard.review")}</span>
-						</span>
-					</Button>
-				) : (
-					<p className="wrap-anywhere text-body font-semibold">{title}</p>
-				)}
-			</Card>
+			<InteractionCard
+				as="div"
+				title={title}
+				{...(canPublish
+					? {
+							onOpen: () => setReviewing(true),
+							"aria-haspopup": "dialog" as const,
+							detail: t("me.namecard.review"),
+							marker: <ChevronRight aria-hidden size={ICON_SIZE.sm} />,
+						}
+					: {})}
+			/>
 			<Overlay
 				open={reviewing && canPublish}
 				onClose={() => !busy && setReviewing(false)}

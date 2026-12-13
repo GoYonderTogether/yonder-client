@@ -24,7 +24,7 @@ export function useVisibleRead(
 		...state,
 		personId,
 		items,
-		support: { agentCards: true },
+		support: { agentCards: true, miniProgram: true },
 	});
 	useEffect(() => {
 		if (!conversationId || !personId || !messageId) return;

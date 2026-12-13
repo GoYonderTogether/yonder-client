@@ -2,6 +2,7 @@ export { agentChatStatus, isTwoPartyAgentChat } from "./agent-chat.ts";
 export { BOT_FACE_IDS, type BotFaceId, botFaceFor, botFacePaths, firstCharacter, tintFor } from "./avatar.ts";
 export { BOT_ROLE_LIMIT, botRoleProblem, conversationBotOwner, ownedBotFor } from "./bot-label.ts";
 export { chatHistoryTimeOffset, isNewChatHistoryCutoff } from "./chat-history-clear.ts";
+export { choiceCardView } from "./choice-card.ts";
 export { connectorRequestReason } from "./connector-requests.ts";
 export { conversationDisplayTitle } from "./conversation-display-title.ts";
 export * from "./conversation-groups.ts";
@@ -49,8 +50,7 @@ export { isTextAttachment, splitTextAttachment } from "./text-attachment.ts";
 export { visitAvatarOverlay, visitBot, visitRelayTarget } from "./visit-presentation.ts";
 
 import type { Message } from "@yonder/protocol";
-import { emptyRowReason, isAgentCardId, type RowRendering } from "./rendered-row.ts";
-import { runSources } from "./run-sources.ts";
+import { emptyRowReason, type RowRendering } from "./rendered-row.ts";
 
 /** Preserve a newer server message and an already received run when a snapshot omits it. */
 export function mergeMessage<T extends Message>(old: T, incoming: T): T {
@@ -72,13 +72,6 @@ export function mergeMessage<T extends Message>(old: T, incoming: T): T {
 	};
 }
 
-type MessageCapabilities = {
-	agentCards?: boolean;
-	recordingNotes?: boolean;
-	taskSessions?: boolean;
-	connectorIntakeOwnerLayout?: boolean;
-};
-
 /** A system-owned card caused by the owner's grant, not a message authored by the owner. */
 export function isConnectorIntakeCard(message: Message): boolean {
 	return (
@@ -97,14 +90,11 @@ export function isRecordingNoteCard(message: Message): boolean {
 	);
 }
 
-const hasAgentCard = (message: Message, support: MessageCapabilities) =>
-	support.agentCards && message.senderKind === "bot" && isAgentCardId(message.cardId);
-
 /** A finished Bot reply can become readable after a message sent later in the chat. */
 export function newestReadableMessage(
 	items: readonly Message[],
 	personId: string,
-	support: MessageCapabilities = {},
+	support: RowRendering = {},
 ): string | undefined {
 	let newest: Message | undefined;
 	for (const message of items) {
@@ -113,16 +103,12 @@ export function newestReadableMessage(
 			message.senderId === personId ||
 			message.streaming ||
 			message.system?.event === "memory_updated" ||
+			// A failure can draw a retry control without having delivered a reply.
 			(message.type === "text" &&
+				message.run?.status === "failed" &&
 				!message.body?.trim() &&
-				!message.attachments.length &&
-				!message.outwardRequest &&
-				!message.friendRequestId &&
-				!message.connectorRequestId &&
-				!message.questionCard &&
-				!(support.recordingNotes && message.meeting) &&
-				!(support.taskSessions && message.taskSession) &&
-				!hasAgentCard(message, support))
+				!message.attachments.length) ||
+			emptyRowReason(message, support)
 		)
 			continue;
 		const at = message.readableAt ?? message.createdAt;
@@ -149,7 +135,7 @@ export function messageToMarkRead(input: {
 	unread: boolean;
 	personId: string | undefined;
 	items: readonly Message[] | undefined;
-	support?: MessageCapabilities;
+	support?: RowRendering;
 }): string | undefined {
 	const { active, foreground, loaded, unread, personId, items, support } = input;
 	if (!active || !foreground || !loaded || !unread || !personId || !items?.length) return undefined;
@@ -259,30 +245,9 @@ export function findPendingBotReply(
 			(message.run?.status === "queued" || message.run?.status === "running") &&
 			message.run.messageId === message.id &&
 			accepted.has(message.run.userMessageId) &&
-			isEmptyBotReply(message) &&
-			!message.cardId &&
-			!message.meeting &&
-			!message.taskSession &&
-			!message.channelAttemptId,
-	);
-}
-
-/** A reply record can exist before it has content and stay empty after a run finishes. */
-function isEmptyBotReply(message: Message): boolean {
-	return (
-		message.type === "text" &&
-		message.senderKind === "bot" &&
-		(message.streaming || message.run?.messageId === message.id) &&
-		!message.body?.trim() &&
-		!message.attachments.length &&
-		!message.reaction &&
-		!message.outwardRequest &&
-		!message.friendRequestId &&
-		!message.connectorRequestId &&
-		!message.questionCard &&
-		!message.options?.length &&
-		message.run?.status !== "failed" &&
-		!runSources(message.run).length
+			message.type === "text" &&
+			message.senderKind === "bot" &&
+			emptyRowReason(message, { agentCards: true, recordingNotes: true, taskSessions: true }) === "no-content",
 	);
 }
 

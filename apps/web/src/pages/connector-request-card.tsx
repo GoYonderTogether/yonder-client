@@ -20,26 +20,47 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 	const row = request.data;
 	const retry = row?.state === "expired" || row?.state === "failed";
 	// A custom proposal is confirmed on its device, so this card never fetches a device list for it.
-	const confirmable = (row?.state === "pending" || retry) && !row?.proposal;
+	const confirmable = !request.isError && (row?.state === "pending" || retry) && !row?.proposal;
 	const devices = useConnectorRequestDevices(id, confirmable);
-	if (request.isPending) return <LoadingRow label={t("app.loading")} />;
+
 	// A Bot-written connector's card is its own shape: it shows the manifest and is confirmed on
 	// the target device, never by the in-app allow that this card pushes (03 §2).
-	if (row?.proposal) return <CustomConnectorRequestCard row={row} />;
+	if (row?.proposal && !request.isError)
+		return (
+			<CustomConnectorRequestCard
+				key={`${id}:${row.proposal.revision}:${row.proposal.entrySha256}`}
+				row={row}
+				onRefresh={() => void request.refetch()}
+			/>
+		);
 	const connectorIds = row?.connectorIds;
 	if (
+		request.isError ||
 		!row ||
 		!Array.isArray(connectorIds) ||
 		connectorIds.length === 0 ||
 		connectorIds.some((id) => id !== "local-files" && id !== "computer-control")
 	)
 		return (
-			<InlineError onRetry={() => void request.refetch()} retryLabel={t("app.retry")}>
-				{t("connectors.requestFailed")}
-			</InlineError>
+			<InteractionCard
+				as="div"
+				title={t("connectors.requestCardTitle")}
+				label={t("connectors.requestCardTitle")}
+				glyph={<LockKeyhole aria-hidden size={ICON_SIZE.md} />}
+			>
+				{request.isPending ? (
+					<LoadingRow label={t("app.loading")} />
+				) : (
+					<InlineError onRetry={() => void request.refetch()} retryLabel={t("app.retry")}>
+						{t("connectors.requestFailed")}
+					</InlineError>
+				)}
+			</InteractionCard>
 		);
 
-	const selectable = (devices.data?.items ?? []).filter((device) => device.online && device.supported);
+	const selectable = devices.isError
+		? []
+		: (devices.data?.items ?? []).filter((device) => device.online && device.supported);
 	const preferred = row.deviceHintId ?? (retry ? row.deviceId : null);
 	const device =
 		selected === undefined
@@ -63,6 +84,7 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 	const range = t(`connectors.requestScope.${scope}`);
 	const detail = deviceName ? (reason ? t("connectors.requestDetail", { reason, scope: range }) : range) : undefined;
 	const canResume = row.state === "granted" && row.continuation === "failed" && !row.continuationFailure;
+	const cancellable = row.state === "pending" || row.state === "dispatched";
 	const busy = actions.confirm.isPending || actions.cancel.isPending;
 	const failure = actions.confirm.error ?? actions.cancel.error;
 	const storedFailure = row.failure;
@@ -89,7 +111,9 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 			as="div"
 			title={title}
 			label={title}
-			detail={settled ? undefined : detail}
+			detail={
+				settled ? (row.deviceName ? t("connectors.requestDevice", { device: row.deviceName }) : undefined) : detail
+			}
 			glyph={
 				row.state === "dispatched" ? (
 					<Spinner size="sm" label={t("connectors.requestState.dispatched")} />
@@ -98,10 +122,11 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 				)
 			}
 		>
-			{retry ? (
-				<p className="interaction-card-status" role="status">
-					{t(`connectors.requestState.${row.state}`)}
-				</p>
+			{row.state === "granted" && row.continuation === "failed" ? (
+				<InlineError>{t(`connectors.requestContinuation.${row.continuationFailure ?? "failed"}`)}</InlineError>
+			) : null}
+			{retry || row.state === "dispatched" ? (
+				<p className="interaction-card-status">{t(`connectors.requestState.${row.state}`)}</p>
 			) : null}
 			{row.state === "failed" && storedFailure ? (
 				<InlineError>
@@ -150,7 +175,7 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 					</fieldset>
 				)
 			) : null}
-			{row.state === "pending" || row.state === "dispatched" || (confirmable && device) || canResume ? (
+			{cancellable || (confirmable && device) || canResume ? (
 				<InteractionCardActions as="div">
 					{confirmable && device && !showPicker && selectable.length > 1 ? (
 						<Button
@@ -164,7 +189,7 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 							{t("connectors.requestSwitchDevice")}
 						</Button>
 					) : null}
-					{row.state === "pending" || row.state === "dispatched" ? (
+					{cancellable ? (
 						<Button
 							loading={actions.cancel.isPending}
 							disabled={actions.confirm.isPending}

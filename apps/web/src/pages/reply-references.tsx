@@ -7,19 +7,17 @@ import { useNavigate } from "react-router";
 import { GoalPanel } from "./goal-panel.tsx";
 import { SchedulePanel } from "./schedule-panel.tsx";
 
+type Reference = NonNullable<NonNullable<Run["activity"]>[number]["ref"]>;
+
 export function ReplyReferences({ run }: { run: Run | null | undefined }) {
-	const unique = new Map<string, NonNullable<NonNullable<Run["activity"]>[number]["ref"]>>();
+	const unique = new Map<string, Reference>();
 	for (const step of run?.activity ?? []) {
 		if (step.ref) unique.set(`${step.ref.kind}:${step.ref.id}`, step.ref);
 	}
 	return unique.size ? <ReferenceLinks entries={[...unique]} /> : null;
 }
 
-function ReferenceLinks({
-	entries,
-}: {
-	entries: [string, NonNullable<NonNullable<Run["activity"]>[number]["ref"]>][];
-}) {
+function ReferenceLinks({ entries }: { entries: [string, Reference][] }) {
 	const { t, i18n } = useTranslation();
 	const navigate = useNavigate();
 	const side = useOptionalSidePanel();
@@ -45,7 +43,7 @@ function ReferenceLinks({
 			<button
 				key={key}
 				type="button"
-				className="inline-flex max-w-full items-center gap-[var(--spacing-1)] text-start text-caption text-[var(--color-text-secondary)] hover:underline"
+				className="inline-flex min-h-[var(--control-sm)] max-w-full cursor-pointer items-center gap-[var(--spacing-1)] text-start text-caption text-[var(--color-text-secondary)] hover:underline focus-visible:underline"
 				onClick={open}
 			>
 				<span className="truncate">

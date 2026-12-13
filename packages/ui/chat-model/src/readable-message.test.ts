@@ -94,6 +94,23 @@ test("only a capable renderer keeps a card-only Bot output and marks it readable
 	};
 	const card = { ...blank, cardId: "acd_card" };
 	const supported = { agentCards: true };
+	const mini = { ...supported, miniProgram: true };
+	const options = { ...blank, options: ["A", "B"] };
+	expect(newestReadableMessage([options], "mem_reader", mini)).toBe(blank.id);
+	expect(newestReadableMessage([options], "mem_reader")).toBe(blank.id);
+	for (const webOnly of [
+		{ ...blank, memberCard: { handle: "friend" } },
+		{ ...blank, channelAttemptId: "attempt" },
+	]) {
+		expect(newestReadableMessage([webOnly], "mem_reader")).toBe(blank.id);
+		expect(newestReadableMessage([webOnly], "mem_reader", mini)).toBeUndefined();
+		expect(groupMessages([webOnly], false, mini)).toEqual([]);
+	}
+	if (!blank.run) throw new Error("missing run");
+	const failed: Message = { ...blank, run: { ...blank.run, status: "failed" } };
+	expect(newestReadableMessage([failed], "mem_reader", supported)).toBeUndefined();
+	expect(groupMessages([failed], false, supported)).toHaveLength(1);
+	expect(newestReadableMessage([{ ...card, senderKind: "person" }], "mem_reader", supported)).toBeUndefined();
 	expect(groupMessages([card])).toEqual([]);
 	expect(newestReadableMessage([card], "mem_reader")).toBeUndefined();
 	expect(groupMessages([card], false, supported)).toEqual([{ run: [card] }]);

@@ -7,6 +7,8 @@ import { useNavigate } from "react-router";
 
 import { useOpenMemoryFile } from "./memory/memory-file-detail.tsx";
 
+const sourceButton =
+	"flex max-w-full cursor-pointer items-center gap-[var(--spacing-1)] text-start hover:underline focus-visible:underline";
 function sourceHost(url: string) {
 	try {
 		return new URL(url).host;
@@ -51,7 +53,7 @@ export function MessageSources({ run }: { run: Run | null | undefined }) {
 	return (
 		<div className="min-w-0 max-w-full text-caption text-[var(--color-text-secondary)]">
 			<button
-				className="cursor-pointer hover:underline focus-visible:underline"
+				className={`${sourceButton} min-h-[var(--control-sm)]`}
 				id={id}
 				type="button"
 				aria-expanded={open}
@@ -72,13 +74,7 @@ export function MessageSources({ run }: { run: Run | null | undefined }) {
 						const title = source.title?.trim() || source.site?.trim() || sourceHost(source.url) || source.url;
 						return (
 							<li key={JSON.stringify([source.url, source.title, source.site])}>
-								<a
-									className="flex items-center gap-[var(--spacing-1)] hover:underline focus-visible:underline"
-									href={source.url}
-									target="_blank"
-									rel="noopener noreferrer"
-									title={title}
-								>
+								<a className={sourceButton} href={source.url} target="_blank" rel="noopener noreferrer" title={title}>
 									<SourceFavicon url={source.url} />
 									<span className="truncate">{title}</span>
 								</a>
@@ -115,7 +111,7 @@ function MemorySources({
 						{source.messageId && source.conversationId ? (
 							<button
 								type="button"
-								className="cursor-pointer hover:underline focus-visible:underline"
+								className={sourceButton}
 								onClick={() => {
 									const id = source.conversationId;
 									if (!id) return;
@@ -131,17 +127,17 @@ function MemorySources({
 										});
 								}}
 							>
-								{source.title}
+								<span className="truncate">{source.title}</span>
 							</button>
 						) : source.path ? (
 							<button
 								type="button"
-								className="cursor-pointer hover:underline focus-visible:underline"
+								className={sourceButton}
 								onClick={() => {
 									if (source.path) void openFile(source.path, source.title);
 								}}
 							>
-								{source.title}
+								<span className="truncate">{source.title}</span>
 							</button>
 						) : (
 							<span>{source.title}</span>

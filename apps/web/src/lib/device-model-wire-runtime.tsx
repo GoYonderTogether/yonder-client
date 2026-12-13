@@ -5,9 +5,10 @@
  * (`device-model-runtime.tsx`), which serves the same endpoints to providers bound through the
  * device-local request. Both may run at once; the server routes each request by wire.
  */
-import type { DeviceModelError, ServerEvent } from "@yonder/protocol";
+import type { ServerEvent } from "@yonder/protocol";
 import { useData } from "@yonder/ui-data";
 import { useEffect } from "react";
+import { deviceModelError } from "./device-local-wire.ts";
 import { deviceModelBatches } from "./device-model-batches.ts";
 import { type DeviceModelEndpoint, invokeDeviceModel, onDeviceModelEndpointsChanged } from "./device-model-native.ts";
 import { beginDeviceWork } from "./device-work.ts";
@@ -15,14 +16,6 @@ import { useLocalFilesContext } from "./local-files.ts";
 
 const REQUEST_IDS = /^[a-z0-9_-]{1,100}$/iu;
 const ENDPOINT_IDS = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
-const ERRORS = new Set<DeviceModelError>([
-	"endpoint_unavailable",
-	"model_not_found",
-	"invalid_response",
-	"timeout",
-	"cancelled",
-	"upstream_rejected",
-]);
 const MAX_LIFETIME_MS = 125_000;
 const MAX_PENDING = 4;
 
@@ -66,11 +59,6 @@ export function deviceModelWireRequest(event: unknown): DeviceModelWireRequest |
 		operation,
 		...(operation === "chat" ? { body } : {}),
 	};
-}
-
-function reason(error: unknown): DeviceModelError {
-	const code = error instanceof Error ? error.message : String(error);
-	return ERRORS.has(code as DeviceModelError) ? (code as DeviceModelError) : "endpoint_unavailable";
 }
 
 /**
@@ -167,10 +155,10 @@ export function DeviceModelWireRuntime() {
 				}
 			} catch (error) {
 				if (signal.aborted) return;
-				if (operation === "chat" && stream.hasStreamed()) await stream.finish(reason(error));
+				if (operation === "chat" && stream.hasStreamed()) await stream.finish(deviceModelError(error));
 				else {
 					stream.stop();
-					await result({ error: reason(error) }).catch(() => {});
+					await result({ error: deviceModelError(error) }).catch(() => {});
 				}
 			} finally {
 				clearTimeout(timer);

@@ -1,5 +1,6 @@
-import { Avatar, Button } from "@yonder/ui-components";
-import { useFriendRequest, useFriendRequestActions, usePerson } from "@yonder/ui-data";
+import { InteractionCard } from "@yonder/chat-presentation";
+import { Avatar, Button, InlineError, LoadingRow } from "@yonder/ui-components";
+import { ApiError, useFriendRequest, useFriendRequestActions, usePerson } from "@yonder/ui-data";
 import { useTranslation } from "react-i18next";
 import { ActionError } from "./chat-actions/action-error.tsx";
 
@@ -9,36 +10,38 @@ export function FriendRequestCard({ id }: { id: string }) {
 	const person = usePerson();
 	const query = useFriendRequest(id);
 	const { accept } = useFriendRequestActions();
-	const request = query.data?.request;
+	const request = query.isError ? undefined : query.data?.request;
 	const incoming = request?.recipient.id === person?.id;
 	const peer = incoming ? request?.sender : request?.recipient;
+	const title = t("friendRequests.title");
+	const accepted = request?.status === "accepted";
+	const canAccept = request?.status === "pending" && incoming;
 	return (
-		<section className="rounded-[var(--radius-card)] bg-[var(--color-bg-subtle)] p-[var(--spacing-4)]">
-			{query.isPending ? <p role="status">{t("app.loading")}</p> : null}
+		<InteractionCard
+			as="div"
+			label={title}
+			title={peer?.displayName || title}
+			glyph={peer ? <Avatar name={peer.displayName} src={peer.avatarUrl} kind={peer.kind} size={32} /> : undefined}
+			detail={peer ? title : undefined}
+			markerAside
+			marker={
+				canAccept ? (
+					<Button variant="primary" loading={accept.isPending} onClick={() => accept.mutate(id)}>
+						{t("friendRequests.accept")}
+					</Button>
+				) : request ? (
+					<span role="status">{t(accepted ? "friendRequests.accepted" : "friendRequests.sent")}</span>
+				) : null
+			}
+		>
+			{query.isPending ? <LoadingRow label={t("app.loading")} /> : null}
 			{query.isError ? (
-				<Button variant="link" onClick={() => void query.refetch()}>
-					{t("app.retry")}
-				</Button>
+				<InlineError onRetry={() => void query.refetch()} retryLabel={t("app.retry")}>
+					{t(query.error instanceof ApiError ? query.error.messageKey : "app.loadFailed")}
+				</InlineError>
+			) : canAccept ? (
+				<ActionError error={accept.error} />
 			) : null}
-			<ActionError error={query.error ?? accept.error} />
-			{request && peer ? (
-				<div className="flex items-center gap-[var(--spacing-3)]">
-					<Avatar name={peer.displayName} src={peer.avatarUrl} kind={peer.kind} size={40} />
-					<div className="min-w-0 flex-1">
-						<p className="truncate text-body font-medium">{peer.displayName}</p>
-						<p className="text-caption text-[var(--color-text-secondary)]">{t("friendRequests.title")}</p>
-					</div>
-					{request.status === "accepted" ? (
-						<span role="status">{t("friendRequests.accepted")}</span>
-					) : incoming ? (
-						<Button size="sm" loading={accept.isPending} disabled={accept.isPending} onClick={() => accept.mutate(id)}>
-							{t("friendRequests.accept")}
-						</Button>
-					) : (
-						<span role="status">{t("friendRequests.sent")}</span>
-					)}
-				</div>
-			) : null}
-		</section>
+		</InteractionCard>
 	);
 }

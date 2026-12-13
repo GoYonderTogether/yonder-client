@@ -1,5 +1,4 @@
 import {
-	emptyRowReason,
 	groupMessages,
 	isConnectorIntakeCard,
 	isRecordingNoteCard,
@@ -100,9 +99,10 @@ export function ConversationMessages({
 	);
 	const showAvatars = !isTwoPartyAgentChat(conversation, person?.id);
 	const optionCards = optionCardState(items, person?.id);
-	const delivered = new Set(items.filter((item) => item.outwardRequest?.result).map((item) => item.replyToId));
+	const delivered = new Set<string>();
 	const drafts = new Map<string, string>();
 	for (const item of items) {
+		if (item.outwardRequest?.result && item.replyToId) delivered.add(item.replyToId);
 		if (
 			item.outwardDraft &&
 			item.run?.status === "completed" &&
@@ -123,9 +123,7 @@ export function ConversationMessages({
 			</div>
 		));
 	const visibleItems = delivered.size ? items.filter((item) => item.recalled || !delivered.has(item.id)) : items;
-	// The one rule for rows this entry draws nothing for, shared with `groupMessages` so an empty row
-	// leaves neither a divider nor a run behind. A system sentence comes from the shipped tables here,
-	// so an event this build does not know yet is dropped rather than left as a blank line.
+	// groupMessages skips unrenderable rows before it decides dividers and sender runs.
 	const rendering = {
 		systemText: (event: NonNullable<CachedMessage["system"]>) => systemEventText(event, t),
 		agentCards: true,
@@ -135,9 +133,7 @@ export function ConversationMessages({
 		recordingNoteOwnerLayout: ownedBotChat,
 	};
 	// Keep a recalled message in the same timeline position, outside any sender run.
-	const timeline = visibleItems
-		.filter((item) => emptyRowReason(item, rendering) === null)
-		.map((item): CachedMessage => (item.recalled ? { ...item, type: "system" } : item));
+	const timeline = visibleItems.map((item): CachedMessage => (item.recalled ? { ...item, type: "system" } : item));
 	const blocks = groupMessages(timeline, hasFullHistory, rendering).map((block) => {
 		if ("time" in block)
 			return (
@@ -175,16 +171,10 @@ export function ConversationMessages({
 				/>
 			);
 		if (first.type === "system") return <SystemLine key={first.id} message={first} />;
-		if (person && ownedBotChat && isRecordingNoteCard(first)) {
+		const ownerNote = ownedBotChat && isRecordingNoteCard(first);
+		if (person && (ownerNote || isConnectorIntakeCard(first))) {
 			return (
-				<MessageRun key={first.id} as="div" self senderId={person.id}>
-					<MessageEntry message={first} self {...actions} personId={person.id} />
-				</MessageRun>
-			);
-		}
-		if (person && isConnectorIntakeCard(first)) {
-			return (
-				<MessageRun key={first.id} as="div" self senderId={first.senderId}>
+				<MessageRun key={first.id} as="div" self senderId={ownerNote ? person.id : first.senderId}>
 					<MessageEntry message={first} self {...actions} personId={person.id} />
 				</MessageRun>
 			);
@@ -193,7 +183,7 @@ export function ConversationMessages({
 		// A failed run is the chat's own fact, never a caption on a message: one centred system line
 		// after the run, whether the reply wrote nothing or stopped partway. A silent failure draws no
 		// bubble at all, so the line is the whole of what the owner sees for that turn.
-		const spoken = run.filter((message) => !isSilentFailure(message) && emptyRowReason(message, rendering) === null);
+		const spoken = run.filter((message) => !isSilentFailure(message));
 		const notices = run
 			.filter((message) => message.run?.status === "failed")
 			.map((message) => (
@@ -213,11 +203,14 @@ export function ConversationMessages({
 				? () => onMention(peer.memberId, name)
 				: undefined;
 		const entries = spoken.map((message) => {
-			if (message.friendRequestId) return <FriendRequestCard key={message.id} id={message.friendRequestId} />;
-			if (message.channelAttemptId)
+			if (message.friendRequestId || message.channelAttemptId)
 				return (
 					<div key={message.id} data-message-id={message.id}>
-						<FeishuAttemptCard id={message.channelAttemptId} />
+						{message.friendRequestId ? (
+							<FriendRequestCard id={message.friendRequestId} />
+						) : message.channelAttemptId ? (
+							<FeishuAttemptCard id={message.channelAttemptId} />
+						) : null}
 					</div>
 				);
 			const request = message.outwardRequest;

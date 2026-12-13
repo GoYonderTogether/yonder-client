@@ -218,7 +218,8 @@ test("recalled lines break sender runs and have no avatar, bubble, text or menu"
 	expect(timeline.queryByText("removed text")).toBeNull();
 	expect([...container.querySelectorAll("[data-message-run]")]).toHaveLength(2);
 	for (const text of ["你撤回了一条消息", "小陈撤回了一条消息", "群主撤回了向导 Bot的一条消息"]) {
-		const line = timeline.getByText(text);
+		const line = timeline.getByText(text).closest('[data-message-system][role="note"]');
+		if (!line) throw new Error("Missing recall notice");
 		expect(line).toHaveAttribute("data-message-system");
 		expect(line.closest("[data-message-run]")).toBeNull();
 		expect(line.querySelector(".message-bubble, button, [data-message-sender-avatar]")).toBeNull();

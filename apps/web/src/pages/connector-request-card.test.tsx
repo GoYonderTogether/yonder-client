@@ -9,6 +9,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 const state = vi.hoisted(() => ({
 	request: null as unknown,
 	devices: { items: [] as ConnectorRequestDevice[] },
+	devicesError: false,
 	confirm: vi.fn(),
 	cancel: vi.fn(),
 	resume: vi.fn(),
@@ -22,7 +23,7 @@ vi.mock("@yonder/ui-data", async (original) => {
 		useConnectorRequest: () => ({ data: state.request, isPending: false, refetch: state.refetch }),
 		useConnectorRequestDevices: () => ({
 			data: state.devices,
-			isError: false,
+			isError: state.devicesError,
 			isPending: false,
 			refetch: state.refreshDevices,
 		}),
@@ -74,6 +75,7 @@ const pc: ConnectorRequestDevice = {
 };
 beforeEach(() => {
 	state.request = view();
+	state.devicesError = false;
 	state.devices = { items: [mac] };
 	vi.resetAllMocks();
 });
@@ -223,5 +225,21 @@ test("cancelled is final", () => {
 	state.request = view({ state: "cancelled" });
 	show();
 	expect(screen.getByText("Cancelled")).toBeVisible();
+	expect(screen.queryByRole("button")).toBeNull();
+});
+
+test("a failed refresh cannot authorize a previously cached device", () => {
+	state.devicesError = true;
+	show();
+	expect(choose("Allow")).toBeNull();
+	click("Try again");
+	expect(state.refreshDevices).toHaveBeenCalledOnce();
+	expect(state.confirm).not.toHaveBeenCalled();
+});
+
+test("a permanent continuation failure explains why the granted task cannot restart", () => {
+	state.request = view({ state: "granted", continuation: "failed", continuationFailure: "grant_changed" });
+	show();
+	expect(screen.getByRole("alert")).toHaveTextContent("Device permissions changed");
 	expect(screen.queryByRole("button")).toBeNull();
 });

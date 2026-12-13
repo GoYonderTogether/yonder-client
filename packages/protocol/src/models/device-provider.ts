@@ -39,6 +39,9 @@ export type DeviceModelError =
 	| "timeout"
 	| "cancelled"
 	| "quota_exhausted"
+	| "insufficient_quota"
+	| "rate_limited"
+	| "connection_interrupted"
 	| "upstream_rejected";
 
 /** One endpoint a device declares in its own `~/.yonder/local-models.json`, as the sync sends it. */

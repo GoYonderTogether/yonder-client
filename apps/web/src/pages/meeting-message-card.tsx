@@ -1,6 +1,8 @@
+import { InteractionCard } from "@yonder/chat-presentation";
 import type { Message } from "@yonder/protocol";
 import { RecordingGlyph, TaskGlyph } from "@yonder/ui-components";
 import type { CachedMessage } from "@yonder/ui-data";
+import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ChevronRight } from "lucide-react";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,7 +14,6 @@ import { useOpenTaskDetail } from "./task-detail.tsx";
 export function MeetingMessageCard({
 	meeting,
 	task = false,
-	self = false,
 	onOpen,
 	sync,
 }: {
@@ -40,61 +41,48 @@ export function MeetingMessageCard({
 	const details = [date, duration ? t(`meetingRecorder.card${duration.unit}`, duration) : null]
 		.filter(Boolean)
 		.join(" · ");
-	const clickable = Boolean(onOpen) && !sync;
 	const Icon = task ? TaskGlyph : RecordingGlyph;
-	const Card = clickable ? "button" : "div";
+	const open =
+		onOpen && !sync
+			? () => {
+					const opened = task
+						? openTask(meeting.id, title)
+						: openMeeting(meeting.id, title, transcript ? { mode: "original" } : undefined);
+					if (!opened) onOpen(meeting.id);
+				}
+			: undefined;
+	const hasDetails = task || details || status;
+	const description = [hasDetails && detailsId, transcript && transcriptId].filter(Boolean).join(" ");
 	return (
-		<Card
+		<InteractionCard
+			className="interaction-card-preview"
+			as="div"
 			data-meeting-task-card
-			{...(clickable
-				? {
-						type: "button" as const,
-						"aria-describedby":
-							[details && detailsId, transcript && transcriptId].filter(Boolean).join(" ") || undefined,
-						"aria-label": t(task ? "chat.openTaskSession" : "meetingRecorder.openResult", { title }),
-						onClick: () => {
-							const opened = task
-								? openTask(meeting.id, title)
-								: openMeeting(meeting.id, title, transcript ? { mode: "original" } : undefined);
-							if (!opened) onOpen?.(meeting.id);
-						},
-					}
-				: {})}
-			className={`flex min-h-[var(--control-lg)] w-full flex-col justify-center gap-[var(--spacing-2)] rounded-[var(--radius-card)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-raised)] px-[var(--spacing-3)] py-[var(--spacing-2)] text-start text-[var(--color-text-primary)] ${self ? "max-w-[min(var(--message-bubble-width),calc(var(--control-lg)*7))]" : "max-w-[calc(var(--control-lg)*7)]"} ${clickable ? "hover:bg-[var(--color-bg-hover)]" : ""}`}
+			title={title}
+			glyph={<Icon aria-hidden size={ICON_SIZE.md} />}
+			label={open ? t(task ? "chat.openTaskSession" : "meetingRecorder.openResult", { title }) : title}
+			detail={
+				hasDetails ? (
+					<span id={detailsId} className="tabular-nums">
+						{task ? <MeetingMetadata {...meeting} /> : details}
+						{status ? (
+							<span role="status" className="block">
+								{status}
+							</span>
+						) : null}
+					</span>
+				) : undefined
+			}
+			onOpen={open}
+			aria-describedby={description || undefined}
+			marker={open ? <ChevronRight aria-hidden size={ICON_SIZE.sm} /> : null}
 		>
-			<span className="flex items-center gap-[var(--spacing-3)]">
-				<Icon aria-hidden className="size-[var(--icon-md)] shrink-0" />
-				<span className="min-w-0 flex-1 text-body font-medium">
-					<span className="block truncate">{title}</span>
-					{task ? (
-						<MeetingMetadata {...meeting} />
-					) : details ? (
-						<span
-							id={detailsId}
-							className="block truncate text-caption font-normal tabular-nums text-[var(--color-text-secondary)]"
-						>
-							{details}
-						</span>
-					) : null}
-					{status ? (
-						<span role="status" className="block text-caption font-normal text-[var(--color-text-secondary)]">
-							{status}
-						</span>
-					) : null}
-				</span>
-				{clickable ? (
-					<ChevronRight
-						aria-hidden="true"
-						className="size-[var(--icon-sm)] shrink-0 text-[var(--color-text-secondary)]"
-					/>
-				) : null}
-			</span>
 			{transcript ? (
 				<span id={transcriptId} className="line-clamp-6 whitespace-pre-wrap wrap-anywhere text-body">
 					{transcript}
 				</span>
 			) : null}
-		</Card>
+		</InteractionCard>
 	);
 }
 

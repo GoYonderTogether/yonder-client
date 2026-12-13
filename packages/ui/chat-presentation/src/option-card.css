@@ -1,12 +1,4 @@
-/* A card's own state line, above its question: what stands now, in the server's words. */
-.message-option-card-summary {
-	margin: 0;
-	overflow-wrap: anywhere;
-	font-size: var(--text-caption);
-	line-height: var(--text-caption--line-height);
-	color: var(--color-text-secondary);
-}
-
+.message-option-card-summary,
 .message-option-card-result {
 	margin: 0;
 	overflow-wrap: anywhere;
@@ -26,32 +18,58 @@
 }
 
 .message-option-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--spacing-2);
 	margin: 0;
 	padding: 0;
 	list-style: none;
 }
 
-.message-option-list > * + * {
-	margin-block-start: var(--spacing-1);
-}
-
 .message-option-row {
+	position: relative;
 	box-sizing: border-box;
 	display: flex;
 	width: 100%;
-	min-height: var(--control-lg);
-	align-items: flex-start;
-	gap: var(--spacing-3);
+	min-width: 0;
+	min-height: var(--control-md);
+	align-items: center;
+	gap: var(--spacing-2);
 	margin: 0;
-	padding: var(--spacing-3) var(--spacing-4);
-	border: 0;
-	border-radius: 0;
-	background: transparent;
+	padding: var(--spacing-2) var(--spacing-3);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-control);
+	background: var(--color-bg-raised);
 	color: var(--color-text-primary);
 	font-size: var(--text-body);
 	line-height: var(--text-body--line-height);
 	text-align: start;
 	white-space: normal;
+}
+
+.message-option-pair {
+	flex-direction: row;
+}
+
+.message-option-pair > * {
+	flex: 1;
+	min-width: 0;
+}
+
+.message-option-pair .message-option-row {
+	height: 100%;
+	padding-inline: var(--spacing-1);
+	font-weight: var(--font-weight-medium);
+	text-align: center;
+	text-wrap: balance;
+}
+
+.message-option-loading {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
 }
 
 .message-option-row::after {
@@ -62,8 +80,11 @@
 	cursor: pointer;
 }
 
-.message-option-row:not([disabled]):hover {
-	background: var(--color-bg-hover);
+@media (hover: hover) {
+	.message-option-row:not([disabled]):hover {
+		border-color: var(--color-border-strong);
+		background: var(--color-bg-subtle-hover);
+	}
 }
 
 .message-option-row:not([disabled]):active {
@@ -76,15 +97,25 @@
 }
 
 .message-option-row[disabled] {
-	opacity: 1;
-	background: transparent;
-	color: var(--color-text-secondary);
+	background: var(--color-bg-subtle);
+	color: var(--color-text-tertiary);
+}
+
+.message-option-row[aria-busy="true"] {
+	color: var(--color-text-primary);
 }
 
 .message-option-row.message-option-row-chosen {
-	background: var(--color-accent-subtle);
 	color: var(--color-accent-text);
+	background: var(--color-accent-subtle);
+	border-color: transparent;
 	font-weight: var(--font-weight-medium);
+}
+
+@media (pointer: coarse) {
+	.message-option-row {
+		min-height: var(--control-lg);
+	}
 }
 
 .message-option-choice {
@@ -105,13 +136,16 @@
 	color: var(--color-text-secondary);
 }
 
-.message-option-row-chosen .message-option-indicator {
-	color: var(--color-accent-text);
+.message-option-pair .message-option-indicator {
+	display: none;
 }
 
-/* Only the chosen answer carries a mark; an unchosen row is just its words. */
-.message-option-row:not(.message-option-row-chosen) .message-option-indicator {
-	display: none;
+.message-option-row[aria-busy="true"] .message-option-choice {
+	visibility: hidden;
+}
+
+.message-option-row-chosen .message-option-indicator {
+	color: var(--color-accent-text);
 }
 
 .message-option-image {

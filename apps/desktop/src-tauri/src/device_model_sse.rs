@@ -6,7 +6,7 @@
 //! answer ends at `message_stop`, which must be a real frame whose `event:` name matches its body;
 //! only then does the parser report the terminal.
 
-use crate::device_model_http::{Wire, contains_credential};
+use crate::device_model_http::{Wire, contains_credential, rejection};
 use serde_json::Value;
 
 pub type Error = &'static str;
@@ -17,6 +17,7 @@ const MAX_STREAM: usize = 2 * 1024 * 1024;
 /// events, never a credential the endpoint reflected back.
 pub struct SseFrames {
     wire: Wire,
+    reject: fn(Option<&str>, u16) -> Error,
     line: Vec<u8>,
     event: Option<(String, Option<String>)>,
     event_name: Option<String>,
@@ -25,7 +26,12 @@ pub struct SseFrames {
 
 impl SseFrames {
     pub fn new(wire: Wire) -> Self {
-        Self { wire, line: Vec::new(), event: None, event_name: None, total: 0 }
+        Self { wire, reject: rejection, line: Vec::new(), event: None, event_name: None, total: 0 }
+    }
+
+    pub fn with_errors(mut self, reject: fn(Option<&str>, u16) -> Error) -> Self {
+        self.reject = reject;
+        self
     }
 
     pub fn push(&mut self, chunk: &[u8], key: Option<&str>, emit: &mut impl FnMut(String) -> Result<(), Error>) -> Result<bool, Error> {
@@ -68,6 +74,14 @@ impl SseFrames {
                     let parsed: Value = serde_json::from_str(data).map_err(|_| "invalid_response")?;
                     if !parsed.is_object() || key.is_some_and(|key| contains_credential(&parsed, key)) {
                         return Err("invalid_response");
+                    }
+                    // A provider can end the stream right after an error. Return the safe
+                    // code now, before the frame can be buffered or forwarded as output.
+                    if !parsed["error"].is_null() || matches!(parsed["type"].as_str(), Some("error" | "response.failed")) {
+                        let error = parsed.pointer("/response/error").or_else(|| parsed.get("error")).unwrap_or(&parsed);
+                        let code = error["code"].as_str().or_else(|| error["type"].as_str());
+                        let status = error["code"].as_u64().and_then(|n| u16::try_from(n).ok()).unwrap_or(0);
+                        return Err((self.reject)(code, status));
                     }
                     if self.wire != Wire::OpenAi {
                         let name = parsed.get("type").and_then(Value::as_str).ok_or("invalid_response")?;
@@ -131,6 +145,21 @@ mod tests {
         assert_eq!(frame("data: [DONE]\n\n"), Err("invalid_response"));
         assert_eq!(frame("event: message_stop\ndata: {\"type\":\"ping\"}\n\n"), Err("invalid_response"));
         assert_eq!(frame("event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"), Ok(true));
+    }
+
+    #[test]
+    fn error_frames_never_enter_output_or_lose_their_cause_on_eof() {
+        for (wire, payload, expected) in [
+            (Wire::OpenAi, r#"{"error":{"code":"insufficient_quota","message":"private"}}"#, "insufficient_quota"),
+            (Wire::OpenAi, r#"{"error":{"code":429,"status":"RESOURCE_EXHAUSTED"}}"#, "rate_limited"),
+            (Wire::OpenAiResponses, r#"{"type":"response.failed","response":{"error":{"code":"request_timeout"}}}"#, "timeout"),
+            (Wire::Anthropic, r#"{"type":"error","error":{"type":"rate_limit_error"}}"#, "rate_limited"),
+            (Wire::Anthropic, r#"{"type":"error","error":{"message":"private"}}"#, "upstream_rejected"),
+        ] {
+            let input = format!("data: {payload}\n\n");
+            let result = SseFrames::new(wire).push(input.as_bytes(), None, &mut |_| panic!("forwarded error"));
+            assert_eq!(result, Err(expected));
+        }
     }
 
     #[test]

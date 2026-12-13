@@ -146,10 +146,25 @@ test("a changed package is a plain sentence, not an error code", async () => {
 	show(view());
 	fireEvent.click(screen.getByRole("button", { name: "Allow" }));
 	await waitFor(() => expect(screen.getByText(/files changed since this card was written/)).toBeVisible());
+	expect(screen.queryByRole("button")).toBeNull();
 });
 
 test("a settled card shows its state and no action", () => {
 	show(view({ state: "granted" }));
 	expect(screen.getByText("Allowed")).toBeVisible();
 	expect(screen.queryByRole("button", { name: "Allow" })).toBeNull();
+});
+
+test("after local confirmation retry only refreshes the server receipt", async () => {
+	const refresh = vi.fn();
+	state.invoke.mockResolvedValue("ok");
+	render(
+		<I18nextProvider i18n={createI18n("en")}>
+			<CustomConnectorRequestCard row={view()} onRefresh={refresh} />
+		</I18nextProvider>,
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+	fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+	expect(state.invoke).toHaveBeenCalledOnce();
+	expect(refresh).toHaveBeenCalledOnce();
 });

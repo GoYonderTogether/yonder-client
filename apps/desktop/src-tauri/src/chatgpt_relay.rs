@@ -205,7 +205,8 @@ pub(crate) async fn run(
             "model_unavailable" => "model_not_found",
             "network_error" => "endpoint_unavailable",
             "usage_limit" => "quota_exhausted",
-            "invalid_response" | "cancelled" => error,
+            "invalid_response" | "cancelled" | "endpoint_unavailable" | "timeout" |
+            "quota_exhausted" | "insufficient_quota" | "rate_limited" | "connection_interrupted" => error,
             _ => "upstream_rejected",
         })
 }

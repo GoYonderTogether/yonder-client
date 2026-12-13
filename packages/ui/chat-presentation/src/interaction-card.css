@@ -6,10 +6,28 @@
 	min-width: 0;
 	flex-direction: column;
 	gap: var(--spacing-3);
-	padding: var(--spacing-4);
+	padding: var(--spacing-3);
 	border-radius: var(--radius-card);
 	background: var(--color-bg-card);
 	color: var(--color-text-primary);
+}
+
+.interaction-card-link {
+	min-height: var(--control-lg);
+	border: 0;
+	text-align: start;
+	cursor: pointer;
+}
+
+.interaction-card .interaction-card-header-aside {
+	align-items: center;
+}
+
+.interaction-card-link:focus-visible,
+.interaction-card-choice:focus-within,
+.interaction-card-field:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: -2px;
 }
 
 .interaction-card-header {
@@ -20,8 +38,9 @@
 
 .interaction-card-glyph {
 	display: flex;
-	flex: 0 0 var(--control-sm);
-	height: var(--control-sm);
+	flex: none;
+	min-width: var(--control-sm);
+	min-height: var(--control-sm);
 	align-items: center;
 	justify-content: center;
 	border-radius: var(--radius-control-sm);
@@ -30,6 +49,7 @@
 }
 
 .interaction-card-heading {
+	display: block;
 	flex: 1;
 	min-width: 0;
 }
@@ -67,7 +87,13 @@
 	white-space: nowrap;
 }
 
+.interaction-card-link .interaction-card-marker {
+	display: flex;
+	color: var(--color-text-tertiary);
+}
+
 .interaction-card-detail {
+	display: block;
 	margin-block-start: var(--spacing-1);
 }
 
@@ -91,6 +117,7 @@
 }
 
 .interaction-card-choice {
+	cursor: pointer;
 	box-sizing: border-box;
 	display: flex;
 	width: 100%;
@@ -99,9 +126,9 @@
 	gap: var(--spacing-2);
 	margin: 0;
 	padding: var(--spacing-2) var(--spacing-3);
-	border: 0;
-	border-radius: var(--radius-control-sm);
-	background: var(--color-bg-subtle);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius-control);
+	background: var(--color-bg-raised);
 	color: var(--color-text-primary);
 	font-size: var(--text-body);
 	line-height: var(--text-body--line-height);
@@ -115,6 +142,7 @@
 }
 
 .interaction-card-choice-selected {
+	border-color: var(--color-accent);
 	background: var(--color-accent-subtle);
 }
 
@@ -143,9 +171,9 @@
 	min-width: 0;
 	min-height: var(--control-md);
 	padding: var(--spacing-2) var(--spacing-3);
-	border: 1px solid var(--color-border-subtle);
-	border-radius: var(--radius-control-sm);
-	background: var(--color-bg-card);
+	border: 1px solid var(--color-border-strong);
+	border-radius: var(--radius-control);
+	background: var(--color-bg-raised);
 	color: var(--color-text-primary);
 	font-size: var(--text-body);
 	line-height: var(--text-body--line-height);
@@ -179,4 +207,44 @@
 	.interaction-card-field {
 		min-height: var(--control-lg);
 	}
+}
+
+.interaction-card-breakdown[hidden] {
+	display: none;
+}
+
+.interaction-card-choices:disabled .interaction-card-choice {
+	cursor: default;
+	opacity: var(--opacity-disabled);
+}
+
+@media (hover: hover) {
+	.interaction-card-link:hover {
+		background: var(--color-bg-hover);
+	}
+
+	.interaction-card-choices:not(:disabled) .interaction-card-choice:hover {
+		border-color: var(--color-accent);
+	}
+}
+
+.interaction-card-link:active {
+	background: var(--color-bg-active);
+}
+
+/* Keep the sender's edge visible for detail links and their pending or offline states. */
+.interaction-card-preview {
+	max-width: min(var(--message-bubble-width), var(--width-form));
+}
+
+.interaction-card-preview .interaction-card-title {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	text-wrap: balance;
+}
+
+.interaction-card-preview .interaction-card-detail {
+	word-break: keep-all;
 }

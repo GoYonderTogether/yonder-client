@@ -145,6 +145,7 @@ pub fn run(
     }
     let mut response = match call.send() {
         Ok(response) => response,
+        Err(error) if error.is_timeout() => return end(emit, "relay_timeout"),
         Err(error) if error.is_connect() => return end(emit, "connect_failed"),
         Err(_) => return end(emit, "request_failed"),
     };
@@ -175,7 +176,11 @@ pub fn run(
                     carry.drain(..valid);
                 }
             }
-            Err(_) => return end(emit, "read_failed"),
+            Err(error) => return end(emit, match error.kind() {
+                std::io::ErrorKind::TimedOut => "relay_timeout",
+                std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::ConnectionAborted | std::io::ErrorKind::BrokenPipe => "connection_interrupted",
+                _ => "read_failed",
+            }),
         }
     }
     if !carry.is_empty() {

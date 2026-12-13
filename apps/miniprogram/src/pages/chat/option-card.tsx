@@ -1,5 +1,5 @@
 import { Image, Button as NativeButton, ScrollView, Text, View } from "@tarojs/components";
-import { InteractionCard } from "@yonder/chat-presentation";
+import { type CardOption, cardOptions, InteractionCard } from "@yonder/chat-presentation";
 import type { Attachment } from "@yonder/protocol";
 import { useEffect, useState } from "react";
 import { useVisibleImage } from "../../components/visible-image";
@@ -59,6 +59,7 @@ export function MessageOptions({
 	options,
 	images,
 	selected,
+	pendingId,
 	onChoose,
 }: {
 	question: string | null;
@@ -68,11 +69,13 @@ export function MessageOptions({
 	summary?: string | undefined;
 	/** What became of the choice, one line under the options: done, or why it was not. */
 	result?: string | undefined;
-	options: string[];
+	options: readonly CardOption[];
 	images: (Attachment | undefined)[];
 	selected: string | null;
+	pendingId?: string | null;
 	onChoose: ((body: string) => void) | undefined;
 }) {
+	const { rows, className } = cardOptions(options, images, selected);
 	const previewLines = preview ? previewHeightLines(preview) : null;
 	return (
 		<InteractionCard
@@ -99,30 +102,31 @@ export function MessageOptions({
 					</View>
 				)
 			) : null}
-			<View className="message-option-list">
-				{options.map((option, index) => {
-					const file = images[index];
-					const chosen = option === selected;
-					return (
-						<View key={option}>
-							<NativeButton
-								className={`message-option-row ${chosen ? "message-option-row-chosen" : ""}`}
-								ariaLabel={chosen ? t(`已选择 ${option}`, `Selected ${option}`) : option}
-								disabled={!onChoose || undefined}
-								onClick={() => onChoose?.(option)}
-							>
-								<View className="message-option-choice">
-									<Text>{option}</Text>
-									{file ? <OptionImage key={file.id} file={file} /> : null}
-								</View>
-								<Text className="message-option-indicator" ariaHidden>
-									{chosen ? "✓" : onChoose ? "›" : ""}
-								</Text>
-							</NativeButton>
-						</View>
-					);
-				})}
-			</View>
+			{rows.length ? (
+				<View className={className}>
+					{rows.map(({ id, label: option, image: file, chosen }) => {
+						return (
+							<View key={id}>
+								<NativeButton
+									className={`message-option-row ${chosen ? "message-option-row-chosen" : ""}`}
+									ariaLabel={chosen ? t(`已选择 ${option}`, `Selected ${option}`) : option}
+									loading={pendingId === id}
+									disabled={!onChoose || Boolean(selected) || undefined}
+									onClick={() => onChoose?.(id)}
+								>
+									<View className="message-option-choice">
+										<Text>{option}</Text>
+										{file ? <OptionImage key={file.id} file={file} /> : null}
+									</View>
+									<Text className="message-option-indicator" ariaHidden>
+										{chosen ? "✓" : onChoose ? "›" : ""}
+									</Text>
+								</NativeButton>
+							</View>
+						);
+					})}
+				</View>
+			) : null}
 			{result ? <Text className="message-option-card-result">{result}</Text> : null}
 		</InteractionCard>
 	);

@@ -116,7 +116,7 @@ export default function Chat() {
 						)))) ||
 		t("聊天", "Chat");
 	const blocks = useMemo(
-		() => groupMessages(chat.messages, chat.hasFullHistory, { agentCards: true }),
+		() => groupMessages(chat.messages, chat.hasFullHistory, { agentCards: true, miniProgram: true }),
 		[chat.messages, chat.hasFullHistory],
 	);
 	const presentation = { showMessageAvatars, showSenderNames: isGroup, locale, contacts: useCachedBots() };

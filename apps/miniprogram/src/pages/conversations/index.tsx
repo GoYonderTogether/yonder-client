@@ -101,7 +101,9 @@ export default function Conversations({ visitsOnly = false }: { visitsOnly?: boo
 			if (markRead) {
 				const personId = me?.member.id;
 				const page = await api.messages(item.id, undefined, { markRead: false });
-				const newest = personId ? newestReadableMessage(page.items, personId, { agentCards: true }) : undefined;
+				const newest = personId
+					? newestReadableMessage(page.items, personId, { agentCards: true, miniProgram: true })
+					: undefined;
 				if (newest) await api.markConversationRead(item.id, newest);
 			} else await api.markConversationUnread(item.id);
 			await load();

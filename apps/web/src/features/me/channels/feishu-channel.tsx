@@ -1,6 +1,9 @@
-import { BrandedQrCode, Button, ListGroup, ListRow, ListSwitch, ListValue } from "@yonder/ui-components";
+import { InteractionCard, InteractionCardActions } from "@yonder/chat-presentation";
+import { BrandedQrCode, Button, InlineError, ListGroup, ListRow, ListSwitch, ListValue } from "@yonder/ui-components";
 import { useChannelActions, useChannelAttempt, useChannels } from "@yonder/ui-data";
 import { ConfirmDialog } from "@yonder/ui-shell";
+import { ICON_SIZE } from "@yonder/ui-tokens";
+import { ExternalLink, MessageCircle } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChannelLoadFailure, channelStatus, findBotChannel, type MessageChannel } from "./channel-directory.tsx";
@@ -9,43 +12,63 @@ export function FeishuAttemptCard({ id, onRetry }: { id: string; onRetry?: () =>
 	const { t } = useTranslation();
 	const result = useChannelAttempt(id);
 	const { cancel } = useChannelActions();
-	const attempt = cancel.data ?? result?.attempt;
+	const attempt = cancel.data?.id === id ? cancel.data : result?.attempt;
 	const live = attempt?.state === "awaiting" || attempt?.state === "connecting";
 	const wechat = attempt?.provider === "wechat";
+	const title = t(!attempt ? "channels.title" : wechat ? "channels.wechat" : "channels.feishu");
 	const link =
-		attempt?.state === "awaiting" && attempt.link && Date.parse(attempt.link.expiresAt) > Date.now()
+		attempt?.state === "awaiting" &&
+		!attempt.verificationRequired &&
+		attempt.link &&
+		Date.parse(attempt.link.expiresAt) > Date.now()
 			? attempt.link.url
 			: null;
+	const failed = (!attempt && result?.error) || attempt?.state === "failed";
+	const status = t(
+		attempt?.verificationRequired
+			? "channels.wechatVerification"
+			: wechat && attempt?.state === "completed"
+				? "channels.wechatCompleted"
+				: `channels.${failed ? "failed" : (attempt?.state ?? "loading")}`,
+	);
+	const retry = onRetry && attempt && !live && attempt.state !== "completed" ? onRetry : undefined;
 	return (
-		<section className="flex flex-col gap-[var(--spacing-2)] rounded-[var(--radius-control)] border border-[var(--color-border)] p-[var(--spacing-3)]">
-			{onRetry ? null : <strong>{t(wechat ? "channels.wechat" : "channels.feishu")}</strong>}
-			<p role="status">
-				{t(
-					attempt?.verificationRequired
-						? "channels.wechatVerification"
-						: wechat && attempt?.state === "completed"
-							? "channels.wechatCompleted"
-							: `channels.${result?.error ? "failed" : (attempt?.state ?? "loading")}`,
-				)}
-			</p>
-			{link && wechat && <BrandedQrCode value={link} label={t("channels.wechatScan")} />}
-			{link && !wechat && (
-				<a href={link} target="_blank" rel="noopener noreferrer">
-					{t("channels.authorize")}
-				</a>
-			)}
-			{live && (
-				<Button size="sm" loading={cancel.isPending} onClick={() => cancel.mutate(id)}>
-					{t("app.cancel")}
-				</Button>
-			)}
-			{onRetry && attempt && !live && attempt.state !== "completed" ? (
-				<Button size="sm" onClick={onRetry}>
-					{t("app.retry")}
-				</Button>
+		<InteractionCard
+			as="div"
+			title={title}
+			label={title}
+			glyph={<MessageCircle aria-hidden size={ICON_SIZE.md} />}
+			detail={failed ? undefined : <span role="status">{status}</span>}
+		>
+			{failed ? <InlineError>{status}</InlineError> : null}
+			{link && wechat ? <BrandedQrCode value={link} label={t("channels.wechatScan")} /> : null}
+			{live || retry ? (
+				<InteractionCardActions as="div">
+					{live ? (
+						<Button loading={cancel.isPending} onClick={() => cancel.mutate(id)}>
+							{t("app.cancel")}
+						</Button>
+					) : null}
+					{link && !wechat && !cancel.isPending ? (
+						<a
+							href={link}
+							target="_blank"
+							rel="noopener noreferrer"
+							className="inline-flex min-h-[var(--control-md)] items-center gap-[var(--spacing-2)] rounded-[var(--radius-control)] bg-[var(--color-accent)] px-[var(--spacing-4)] text-body font-medium text-[var(--color-text-inverse)] hover:bg-[var(--color-accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+						>
+							{t("channels.authorize")}
+							<ExternalLink size={ICON_SIZE.sm} aria-hidden />
+						</a>
+					) : null}
+					{retry ? (
+						<Button variant="primary" onClick={retry}>
+							{t("app.retry")}
+						</Button>
+					) : null}
+				</InteractionCardActions>
 			) : null}
-			{cancel.isError && <p role="alert">{t("channels.failed")}</p>}
-		</section>
+			{live && cancel.isError ? <InlineError>{t("channels.failed")}</InlineError> : null}
+		</InteractionCard>
 	);
 }
 

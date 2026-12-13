@@ -99,18 +99,47 @@ pub(crate) fn client(timeout: Duration) -> Result<Client, Error> {
         .map_err(|_| "endpoint_unavailable")
 }
 
-fn request_error(error: reqwest::Error) -> Error {
-    if error.is_timeout() { "timeout" } else { "endpoint_unavailable" }
+pub(crate) fn request_error(error: reqwest::Error) -> Error {
+    use std::{error::Error as _, io::ErrorKind};
+    if error.is_timeout() { return "timeout"; }
+    let mut cause = error.source();
+    while let Some(source) = cause {
+        if let Some(io) = source.downcast_ref::<std::io::Error>() {
+            match io.kind() {
+                ErrorKind::TimedOut => return "timeout",
+                ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted | ErrorKind::BrokenPipe => return "connection_interrupted",
+                _ => {}
+            }
+        }
+        cause = source.source();
+    }
+    "endpoint_unavailable"
 }
 
-fn accepted(response: Response) -> Result<Response, Error> {
-    if response.status().is_success() {
-        Ok(response)
-    } else if response.status().as_u16() == 404 {
-        Err("model_not_found")
-    } else {
-        Err("upstream_rejected")
+pub(crate) fn rejection(code: Option<&str>, status: u16) -> Error {
+    match (code, status) {
+        (Some("insufficient_quota" | "insufficient_balance"), _) => "insufficient_quota",
+        (Some("quota_exhausted" | "usage_limit_reached"), _) => "quota_exhausted",
+        (Some("model_not_found"), _) => "model_not_found",
+        (Some("request_timeout"), _) | (_, 408 | 504) => "timeout",
+        (Some("rate_limit_error" | "rate_limit_exceeded"), _) | (_, 429) => "rate_limited",
+        _ => "upstream_rejected",
     }
+}
+
+async fn accepted(mut response: Response) -> Result<Response, Error> {
+    if response.status().is_success() { return Ok(response); }
+    // Only inspect a bounded JSON error locally. No provider text crosses the relay.
+    let status = response.status().as_u16();
+    let mut bytes = Vec::new();
+    while let Ok(Some(chunk)) = response.chunk().await {
+        if bytes.len() + chunk.len() > 4096 { break; }
+        bytes.extend_from_slice(&chunk);
+    }
+    let body = serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null);
+    let error = body.get("error").unwrap_or(&body);
+    let code = error["code"].as_str().or_else(|| error["type"].as_str());
+    Err(rejection(code, status))
 }
 
 fn model_id(value: &str) -> bool {
@@ -156,7 +185,7 @@ pub(crate) fn contains_credential(value: &Value, key: &str) -> bool {
 
 pub async fn discover(base: Url, timeout: Duration, protocol: Protocol, key: Option<&str>) -> Result<Vec<String>, Error> {
     let request = base.join("models").map_err(|_| "endpoint_unavailable")?;
-    let mut res = accepted(authorize(client(timeout)?.get(request), protocol, key)?.send().await.map_err(request_error)?)?;
+    let mut res = accepted(authorize(client(timeout)?.get(request), protocol, key)?.send().await.map_err(request_error)?).await?;
     if !json_content(res.headers().get("content-type")) { return Err("invalid_response"); }
     let mut bytes = Vec::new();
     while let Some(chunk) = res.chunk().await.map_err(request_error)? {
@@ -339,7 +368,7 @@ pub async fn chat(
         .body(serde_json::to_vec(&body).map_err(|_| "upstream_rejected")?)
         .send()
         .await
-        .map_err(request_error)?)?;
+        .map_err(request_error)?).await?;
     if !res.headers().get("content-type").and_then(|v| v.to_str().ok())
         .is_some_and(|v| v.split(';').next().is_some_and(|kind| kind.trim().eq_ignore_ascii_case("text/event-stream")))
     {

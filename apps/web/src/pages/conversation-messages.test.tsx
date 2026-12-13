@@ -461,3 +461,50 @@ test("the connector import card states the device and range, and opens its own s
 	fireEvent.click(getByRole("button", { name: /Studio Mac/ }));
 	expect(onOpenMeeting).toHaveBeenCalledWith("cnv_import");
 });
+
+test("a local recording offers one destination only after sync and preserves its transcript description", () => {
+	const onOpenMeeting = vi.fn();
+	const recording = message("local-note", person.id, {
+		body: "",
+		meeting: { id: "meeting-1", title: "Meeting", transcriptPreview: "Transcript preview" },
+	});
+	const { container, rerender, getByRole } = render(
+		view([{ ...recording, recordingSync: "uploading" }], { onOpenMeeting }),
+	);
+	const pending = container.querySelector("[data-meeting-task-card]");
+	expect(pending?.tagName).toBe("DIV");
+	expect(pending?.querySelector('[role="status"]')).toBeTruthy();
+	expect(pending?.querySelector("button")).toBeNull();
+	rerender(view([recording], { onOpenMeeting }));
+	const opened = getByRole("button", { name: /Meeting/, description: /Transcript preview/ });
+	expect(opened).toHaveAttribute("data-meeting-task-card");
+	fireEvent.click(opened);
+	expect(onOpenMeeting).toHaveBeenCalledExactlyOnceWith("meeting-1");
+});
+
+test("an intake with no task session is a status without a navigation affordance", () => {
+	const { container } = render(
+		view([
+			message("no-link", bot.id, {
+				body: "",
+				senderKind: "bot",
+				connectorIntake: {
+					connectorId: "apple-calendar",
+					name: "Calendar",
+					deviceId: "dev_x",
+					deviceName: "Mac",
+					window: { pastDays: 30, futureDays: 0 },
+				},
+			}),
+		]),
+	);
+	const card = container.querySelector("[data-connector-intake-card]");
+	expect(card?.tagName).toBe("DIV");
+	expect(card?.querySelector("button,.interaction-card-marker")).toBeNull();
+});
+
+test("a person message cannot mount an Agent card alongside its text", () => {
+	const { container, getByText } = render(view([message("human", "alice", { cardId: "agc_untrusted" })]));
+	expect(getByText("正文 human")).toBeVisible();
+	expect(container.querySelector("[data-interaction-card]")).toBeNull();
+});

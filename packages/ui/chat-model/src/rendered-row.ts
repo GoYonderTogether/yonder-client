@@ -23,6 +23,8 @@ export function isAgentCardId(id: unknown): id is string {
  * has no sentence, draws nothing rather than a blank line, and must not leave a divider either.
  */
 export type RowRendering = {
+	/** The mini program lacks Web's contact, channel, import and task notice rows. */
+	miniProgram?: boolean;
 	/** The words a system row shows in this reader's language; empty when the event has no wording. */
 	systemText?: ((event: SystemEvent) => string | undefined) | undefined;
 	/** The surface draws an owner-only Agent card. */
@@ -59,12 +61,20 @@ function drawsNothing(message: Row, rendering: RowRendering): boolean {
 	if (message.body?.trim()) return false;
 	if (message.attachments.length) return false;
 	if (message.reaction) return false;
-	if (message.outwardRequest || message.outwardDraft) return false;
-	if (message.friendRequestId || message.connectorRequestId || message.channelAttemptId) return false;
+	if (message.outwardRequest || message.friendRequestId || message.connectorRequestId) return false;
 	if (message.questionCard || message.options?.length) return false;
-	if (message.memberCard || message.connectorIntake) return false;
-	if (message.taskNotice || message.scheduleNotice || message.burstNotice || message.sendFailed) return false;
-	if (message.cardId && rendering.agentCards && isAgentCardId(message.cardId)) return false;
+	if (message.scheduleNotice || message.sendFailed) return false;
+	if (
+		!rendering.miniProgram &&
+		(message.outwardDraft ||
+			message.channelAttemptId ||
+			message.memberCard ||
+			message.connectorIntake ||
+			message.taskNotice ||
+			message.burstNotice)
+	)
+		return false;
+	if (message.senderKind === "bot" && rendering.agentCards && isAgentCardId(message.cardId)) return false;
 	if (message.meeting && rendering.recordingNotes) return false;
 	if (message.taskSession && rendering.taskSessions) return false;
 	if (message.run?.status === "failed") return false;

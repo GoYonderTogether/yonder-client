@@ -233,3 +233,53 @@ test("a real load failure says why and offers a retry", () => {
 	expect(state.refetch).toHaveBeenCalledOnce();
 	act(() => undefined);
 });
+
+test("identical labels keep distinct IDs, and a pending answer disables both buttons", () => {
+	const options = [
+		{ id: "switch", label: "Same" },
+		{ id: "wait", label: "Same" },
+	];
+	state.card = { ...question, body: { type: "choices", options } };
+	const view = show();
+	const [, wait] = screen.getAllByRole("button", { name: "Same" });
+	if (!wait) throw new Error("second action missing");
+	fireEvent.click(wait);
+	expect(state.mutate).toHaveBeenCalledExactlyOnceWith({ actionId: "wait", version: 3 });
+	state.mutation = { isPending: true, error: null, variables: { actionId: "wait", version: 3 } };
+	rerenderCard(view);
+	for (const button of screen.getAllByRole("button", { name: "Same" })) expect(button).toBeDisabled();
+	expect(wait).toHaveAttribute("aria-busy", "true");
+	state.card = { ...question, state: "done", version: 4, body: { type: "choices", options, selected: "wait" } };
+	rerenderCard(view);
+	expect(screen.getByRole("button", { name: "Same" })).toHaveAttribute("aria-current", "true");
+});
+
+test("a version conflict refreshes without replaying a choice and expiry retires the controls", () => {
+	state.mutation = {
+		isPending: false,
+		error: new ApiError({ status: 409, code: "conflict_version", message: "Changed" }),
+		variables: { actionId: "yes", version: 3 },
+	};
+	const view = show();
+	expect(screen.getByRole("button", { name: "Keep it" })).toBeDisabled();
+	fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+	expect(state.refetch).toHaveBeenCalledOnce();
+	expect(state.mutate).not.toHaveBeenCalled();
+	state.card = { ...question, state: "expired", result: "Already closed", version: 4 };
+	rerenderCard(view);
+	expect(screen.getByRole("status")).toHaveTextContent("Already closed");
+	expect(screen.queryByRole("button")).toBeNull();
+	expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a disconnected owner can read cached details but cannot answer or retry", () => {
+	state.error = new Error("offline");
+	const view = show();
+	view.rerender(
+		<I18nextProvider i18n={createI18n("en")}>
+			<AgentCardMessage id="acd_question" disconnected />
+		</I18nextProvider>,
+	);
+	expect(screen.getByRole("button", { name: "Keep it" })).toBeDisabled();
+	expect(screen.queryByRole("alert")).toBeNull();
+});

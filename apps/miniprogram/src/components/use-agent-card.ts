@@ -1,68 +1,68 @@
+import { choiceCardView } from "@yonder/chat-model";
 import type { AgentCard } from "@yonder/protocol";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { newerCard } from "../lib/agent-card-view";
-import { api, subscribeEvents, useRealtimeRevision, useSession } from "../lib/runtime";
+import { api, subscribeEvents, useRealtimeRevision } from "../lib/runtime";
 import { errorText } from "./ui";
 
-type Hidden = { status?: number };
-
-/**
- * One owner-only Agent card, kept current: it loads by id, and a card the owner answered on another
- * device, or one the server expired, replaces it in place. A card the server no longer shows this
- * account (not theirs, gone) is absent, not an error: `card` stays null and `error` stays empty.
- */
+/** Mounted once per signed-in owner and card. Older fetches cannot undo an answer from another device. */
 export function useAgentCard(id: string) {
-	const { status, me } = useSession();
-	const owner = status === "signed-in" ? me?.member.id : undefined;
 	const revision = useRealtimeRevision();
 	const [card, setCard] = useState<AgentCard | null>(null);
 	const [error, setError] = useState("");
-	const [pending, setPending] = useState(false);
-	const [failedAction, setFailedAction] = useState<string | null>(null);
+	const [failure, setFailure] = useState<{ version: number; conflict: boolean }>();
+	const [pending, setPending] = useState<string | null>(null);
+	const lock = useRef(false);
+	const receive = useCallback(
+		(value: AgentCard) => {
+			if (value.id !== id) return;
+			setCard((current) => newerCard(current, value));
+			setError("");
+		},
+		[id],
+	);
+
+	const fail = useCallback((cause: unknown) => {
+		const status = (cause as { status?: number })?.status;
+		if (status && [401, 403, 404].includes(status)) {
+			setCard(null);
+			setError("");
+		} else setError(errorText(cause));
+	}, []);
+
+	const reload = useCallback(() => api.agentCard(id).then(receive, fail), [id, receive, fail]);
 	useEffect(() => {
-		// A reconnect bumps the revision: an update may have been missed, so the card is read again.
-		if (!owner || revision < 0) return;
-		let active = true;
-		void api.agentCard(id).then(
-			(value) => {
-				if (active) setCard(value);
-			},
-			(cause: Hidden & Error) => {
-				if (!active) return;
-				if (cause.status === 401 || cause.status === 403 || cause.status === 404) setCard(null);
-				else setError(errorText(cause));
-			},
-		);
-		return () => {
-			active = false;
-		};
-	}, [id, owner, revision]);
+		if (revision >= 0) void reload();
+	}, [reload, revision]);
 	useEffect(
 		() =>
 			subscribeEvents((event) => {
-				if (event.type === "agent-card.updated" && event.card.id === id)
-					setCard((current) => newerCard(current, event.card));
+				if (event.type === "agent-card.updated") receive(event.card);
 			}),
-		[id],
+		[receive],
 	);
-	return {
-		card,
-		error,
-		pending,
-		failedAction,
-		act: async (actionId: string) => {
-			if (!card || pending) return;
-			setPending(true);
-			setFailedAction(null);
-			try {
-				const result = await api.actOnAgentCard(id, { actionId, version: card.version });
-				setCard(result.card);
-			} catch (cause) {
-				setFailedAction(actionId);
-				setError(errorText(cause));
-			} finally {
-				setPending(false);
+
+	async function act(actionId: string) {
+		if (lock.current || !card || !choiceCardView(card, !error)?.canChoose(actionId)) return;
+		lock.current = true;
+		setFailure(undefined);
+		setPending(actionId);
+		try {
+			const result = await api.actOnAgentCard(id, { actionId, version: card.version });
+			receive(result.card);
+		} catch (cause) {
+			const status = (cause as { status?: number })?.status;
+			if (status && [401, 403, 404].includes(status)) fail(cause);
+			else {
+				// Resolve conflicts and lost replies by reading, never by replaying a decision.
+				setFailure({ version: card.version, conflict: status === 409 });
+				await reload();
 			}
-		},
-	};
+		} finally {
+			lock.current = false;
+			setPending(null);
+		}
+	}
+	const failed = card?.state === "open" && failure?.version === card.version;
+	return { card, error, failed, stale: failed && failure?.conflict, pending, reload, act };
 }

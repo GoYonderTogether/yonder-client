@@ -223,7 +223,9 @@ export function MessageEntry({
 				<span className="text-caption text-[var(--color-text-secondary)]">{t("botStatus.stopped")}</span>
 			) : null}
 			{message.connectorRequestId ? <ConnectorRequestCard id={message.connectorRequestId} /> : null}
-			{message.cardId ? <AgentCardMessage id={message.cardId} disconnected={disconnected} /> : null}
+			{message.senderKind === "bot" && message.cardId ? (
+				<AgentCardMessage id={message.cardId} disconnected={disconnected} />
+			) : null}
 			{message.memberCard ? <MemberCardMessage handle={message.memberCard.handle} /> : null}
 			{meeting && (onOpenMeeting || message.recordingSync) ? (
 				<MeetingMessageCard meeting={meeting} onOpen={onOpenMeeting} self={self} sync={message.recordingSync} />

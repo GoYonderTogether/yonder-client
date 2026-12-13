@@ -1,6 +1,9 @@
-import { Avatar } from "@yonder/ui-components";
-import { useMemberProfile } from "@yonder/ui-data";
+import { InteractionCard } from "@yonder/chat-presentation";
+import { Avatar, InlineError, LoadingRow } from "@yonder/ui-components";
+import { ApiError, useMemberProfile } from "@yonder/ui-data";
 import { useOptionalSidePanel } from "@yonder/ui-shell";
+import { ICON_SIZE } from "@yonder/ui-tokens";
+import { ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 
@@ -15,14 +18,19 @@ export function MemberCardMessage({ handle }: { handle: string }) {
 	const profile = useMemberProfile(handle);
 	const openMember = useOptionalSidePanel()?.openMember;
 	const navigate = useNavigate();
-	if (profile.isPending)
-		return (
-			<span role="status" className="text-caption text-[var(--color-text-secondary)]">
-				{t("app.loading")}
+	if (profile.isPending) return <LoadingRow label={t("app.loading")} />;
+	if (profile.isError || !profile.data) {
+		const missing = profile.error instanceof ApiError && (profile.error.status === 403 || profile.error.status === 404);
+		return missing ? (
+			<span role="status" className="interaction-card-status">
+				{t("notFound.title")}
 			</span>
+		) : (
+			<InlineError onRetry={() => void profile.refetch()} retryLabel={t("app.retry")}>
+				{t("app.loadFailed")}
+			</InlineError>
 		);
-	if (profile.isError || !profile.data)
-		return <p className="text-caption text-[var(--color-text-secondary)]">{t("notFound.title")}</p>;
+	}
 	const { card } = profile.data;
 	const facts = [card.namecard?.city, ...(card.namecard?.projects ?? []).slice(0, 3)].filter(
 		(value): value is string => typeof value === "string" && value !== "",
@@ -32,20 +40,24 @@ export function MemberCardMessage({ handle }: { handle: string }) {
 		else navigate(`/@${encodeURIComponent(card.handle)}`);
 	};
 	return (
-		<button
-			type="button"
-			aria-label={t("members.openOwner", { name: card.displayName })}
-			onClick={open}
-			className="flex w-full max-w-[var(--width-form)] items-center gap-[var(--spacing-3)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] p-[var(--card-padding)] text-start hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
-		>
-			<Avatar name={card.displayName} src={card.avatarUrl} color={card.avatarColor} kind={card.kind} size={48} />
-			<span className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-1)]">
-				<span className="truncate text-body font-semibold text-[var(--color-text-primary)]">{card.displayName}</span>
-				{card.bio ? <span className="truncate text-caption text-[var(--color-text-secondary)]">{card.bio}</span> : null}
-				{facts.length ? (
-					<span className="truncate text-caption text-[var(--color-text-tertiary)]">{facts.join(" · ")}</span>
-				) : null}
-			</span>
-		</button>
+		<InteractionCard
+			className="interaction-card-preview"
+			as="div"
+			label={t("members.openOwner", { name: card.displayName })}
+			onOpen={open}
+			title={card.displayName}
+			glyph={
+				<Avatar name={card.displayName} src={card.avatarUrl} color={card.avatarColor} kind={card.kind} size={32} />
+			}
+			marker={<ChevronRight aria-hidden size={ICON_SIZE.sm} />}
+			detail={
+				card.bio || facts.length ? (
+					<>
+						{card.bio ? <span className="block truncate">{card.bio}</span> : null}
+						{facts.length ? <span className="block truncate">{facts.join(" · ")}</span> : null}
+					</>
+				) : null
+			}
+		/>
 	);
 }
