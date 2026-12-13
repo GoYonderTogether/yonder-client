@@ -137,11 +137,33 @@ cmd_query() {
 	echo "下一步： scripts/dev/ios-install.sh install${device_wanted:+ --device $device_wanted}"
 }
 
+build_config() {
+	node - "$TAURI_CONF" "$1" "$LAUNCH_BUNDLE" "$2" "$dev_api_url" <<'JS'
+const [file, version, identifier, bundleVersion, api] = process.argv.slice(2);
+const config = { version, identifier, bundle: { iOS: { bundleVersion } } };
+if (api) {
+	const fail = () => { console.error("--dev-api 需要局域网 HTTP 或 HTTPS 源地址"); process.exit(2); };
+	if (!/^https?:\/\/[a-z0-9.-]+(?::\d+)?\/?$/i.test(api) || !URL.canParse(api)) fail();
+	const { hostname, origin, protocol } = new URL(api);
+	const local = hostname === "localhost" || hostname.endsWith(".local") || hostname === "127.0.0.1" ||
+		/^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(hostname) && require("node:net").isIPv4(hostname);
+	if (protocol === "http:" && !local) fail();
+	const csp = require(file).app.security.csp
+		.replace(/connect-src [^;]+/, "connect-src 'self' ipc: http://ipc.localhost " + origin + " " + origin.replace(/^http/, "ws"))
+		.replace(/(img-src|media-src) [^;]+/g, directive => directive + " " + origin);
+	config.app = { security: { csp, devCsp: csp } };
+}
+console.log(JSON.stringify(config));
+JS
+}
+
 cmd_build() {
 	local version="${version_override:-$(read_config_version)}"
 	local build_number="${version##*.}"
 	[ -n "$build_number" ] || die "版本号无法取出构建号：$version"
 	command -v node >/dev/null || die "缺少 node"
+	local cfg_json
+	cfg_json="$(build_config "$version" "$build_number")"
 	[ -d "$DESKTOP/node_modules" ] || (cd "$DESKTOP" && npm install)
 	if [ -n "$dev_api_url" ]; then
 		(cd "$ROOT" && VITE_API_BASE="${dev_api_url}" VITE_YONDER_DEV_AUTOLOGIN=1 VITE_YONDER_GLASS_VARIANT="${glass_variant}" npm run build)
@@ -161,7 +183,6 @@ cmd_build() {
 		rustup target add aarch64-apple-ios >/dev/null 2>&1 || true
 
 	echo "==> 编译（${configuration}）"
-	local cfg_json="{\"version\":\"$version\",\"identifier\":\"$LAUNCH_BUNDLE\",\"bundle\":{\"iOS\":{\"bundleVersion\":\"$build_number\"}}}"
 	local args=(ios build --target aarch64 --config "$cfg_json")
 	[ "$configuration" = debug ] && args+=(--debug)
 	(cd "$DESKTOP" && npx --no-install tauri "${args[@]}" --export-method debugging)
@@ -194,8 +215,9 @@ cmd_install() {
 }
 
 case "$action" in
+config) version="${version_override:-$(read_config_version)}"; build_config "$version" "${version##*.}" ;;
 query) cmd_query ;;
 build) cmd_build ;;
 install) cmd_install ;;
-*) die "未知动作：$action（可用：query / build / install）" ;;
+*) die "未知动作：$action（可用：query / config / build / install）" ;;
 esac

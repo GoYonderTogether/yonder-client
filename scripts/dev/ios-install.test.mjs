@@ -1,12 +1,45 @@
 // 本机 iOS 直装脚本的离线检查：脚本存在、可执行、参数和关键命令都还在。
 // 真正跑构建和安装很慢，且需要已配对真机，所以这里只锁住「改坏了会静默装错包」的部分。
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const scriptPath = fileURLToPath(new URL("./ios-install.sh", import.meta.url));
 const script = readFileSync(scriptPath, "utf8");
+
+const config = (...args) =>
+	JSON.parse(execFileSync(scriptPath, ["config", ...args], { encoding: "utf8", stdio: "pipe" }));
+
+test("ios-install: 仅预览包放行指定的内网地址和对应的 WebSocket", () => {
+	assert.equal(config().app, undefined);
+	const { csp, devCsp } = config("--dev-api", "http://Preview.local:47321/").app.security;
+	assert.equal(csp, devCsp);
+	assert.match(
+		csp,
+		/connect-src 'self' ipc: http:\/\/ipc\.localhost http:\/\/preview\.local:47321 ws:\/\/preview\.local:47321;/,
+	);
+	for (const directive of ["img-src", "media-src"]) {
+		assert.ok(
+			csp
+				.split("; ")
+				.find((rule) => rule.startsWith(directive))
+				.includes("http://preview.local:47321"),
+		);
+	}
+});
+
+test("ios-install: 拒绝公网 HTTP、伪造内网域名和 CSP 注入", () => {
+	for (const origin of [
+		"http://example.org",
+		"http://10.example.org",
+		"http://*.local",
+		"http://a.local; script-src *",
+	]) {
+		assert.throws(() => config("--dev-api", origin), /--dev-api 需要/);
+	}
+});
 
 test("ios-install: 只装开发签名，不碰分发证书和 TestFlight", () => {
 	// 去掉注释再断言：说明文字里会提到 TestFlight，只有真正执行的命令才算数。
