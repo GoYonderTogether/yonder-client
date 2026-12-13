@@ -7,10 +7,12 @@ export function ChatGptQuotaButton({
 	adapter,
 	accountId,
 	disabled,
+	inline,
 }: {
 	adapter: ChatGptProviderAdapter;
 	accountId: string;
 	disabled?: boolean;
+	inline?: boolean;
 }) {
 	return (
 		<Quota
@@ -18,6 +20,7 @@ export function ChatGptQuotaButton({
 			adapter={adapter}
 			accountId={accountId}
 			disabled={!!disabled}
+			inline={!!inline}
 		/>
 	);
 }
@@ -25,10 +28,12 @@ function Quota({
 	adapter,
 	accountId,
 	disabled,
+	inline,
 }: {
 	adapter: ChatGptProviderAdapter;
 	accountId: string;
 	disabled: boolean;
+	inline: boolean;
 }) {
 	const { t, i18n } = useTranslation();
 	const [quota, setQuota] = useState<ChatGptQuota | null>(null);
@@ -58,8 +63,20 @@ function Quota({
 	if (quota?.unlimited) lines.push(t("models.chatGpt.quotaUnlimited"));
 	else if (typeof quota?.credits === "number") lines.push(t("models.chatGpt.quotaCredits", { credits: quota.credits }));
 	return (
-		<span className="flex items-center justify-between gap-[var(--spacing-2)] pb-[var(--spacing-2)] text-caption">
-			<span className="flex min-w-0 flex-col gap-[var(--spacing-1)] empty:hidden">
+		<span
+			className={
+				inline
+					? "contents"
+					: "flex items-center justify-between gap-[var(--spacing-2)] pb-[var(--spacing-2)] text-caption"
+			}
+		>
+			<span
+				className={
+					inline
+						? "order-last flex w-full flex-col gap-[var(--spacing-1)] pb-[var(--spacing-3)] text-caption empty:hidden"
+						: "flex min-w-0 flex-col gap-[var(--spacing-1)] empty:hidden"
+				}
+			>
 				{error ? (
 					<span role="alert" className="text-[var(--color-danger)]">
 						{t("models.unavailable")}

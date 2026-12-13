@@ -1,10 +1,11 @@
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import type { Provider } from "@yonder/protocol";
-import { Button, IconButton } from "@yonder/ui-components";
+import { cn, IconButton, MENU_ITEM, MENU_SURFACE } from "@yonder/ui-components";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
-import { MoreHorizontal, Pencil } from "lucide-react";
-import { useState } from "react";
+import { MoreHorizontal } from "lucide-react";
+import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ProviderActivity } from "./provider-activity.tsx";
+import { NetworkIcon, ProviderActivity } from "./provider-activity.tsx";
 
 export function ProviderRow({
 	provider,
@@ -22,100 +23,188 @@ export function ProviderRow({
 	onDelete: () => void;
 }) {
 	const { t } = useTranslation();
-	const { mode, desktop } = useShellChrome();
-	const [actionsOpen, setActionsOpen] = useState(false);
-	if (provider.scope !== "user") return null;
-	const configured = provider.keyConfigured || (provider.origin === "device" && !!provider.endpointId);
-	const description = [
-		(provider.transports?.length ? provider.transports : [provider.origin])
-			.map((v) => t(v === "cloud" ? "models.cloudNet" : "models.deviceNet"))
-			.join(" → "),
+	const { mode } = useShellChrome();
 
-		provider.origin === "device"
-			? t(provider.deviceStatus === "online" ? "models.deviceOnline" : "models.deviceOffline")
-			: null,
-		provider.origin === "device" ? provider.deviceName : null,
-		!configured ? t("models.notConfigured") : !provider.enabled ? t("models.disabled") : null,
-	]
-		.filter(Boolean)
-		.join(" · ");
-	const closeActions = () => setActionsOpen(false);
-	function runAction(action: () => void) {
-		closeActions();
-		action();
-	}
+	const [panel, setPanel] = useState<"actions" | "activity" | null>(null);
+
+	if (provider.scope !== "user") return null;
+
+	const configured = provider.keyConfigured || !!provider.endpointId;
+	const status = !configured
+		? t("models.notConfigured")
+		: !provider.enabled
+			? t("models.disabled")
+			: provider.deviceStatus === "offline"
+				? t("models.deviceUnavailableShort")
+				: null;
+	const model = provider.defaultModel ?? (provider.models.length === 1 ? provider.models[0] : null);
+	const actions = [
+		{ label: t("models.activity"), run: () => setPanel("activity") },
+		{ label: t("models.test"), run: onTest },
+		...(onDuplicate ? [{ label: t("models.duplicate"), run: onDuplicate }] : []),
+		{
+			label: t(provider.isDefault ? "models.cannotDeleteDefault" : "models.delete"),
+			run: onDelete,
+			disabled: provider.isDefault,
+			danger: true,
+		},
+	];
+	const more = t("models.moreActions");
 	return (
-		<li className="border-b border-dashed border-[var(--color-border)] last:border-b-0">
-			<div className="flex min-h-[var(--row-height)] items-center gap-[var(--spacing-1)] px-[var(--spacing-3)] py-[var(--spacing-2)]">
-				<div className="min-w-0 flex-1">
-					<p className="truncate text-body" title={provider.defaultModel ?? undefined}>
-						{provider.name}{" "}
-						{provider.defaultModel ? (
-							<span className="text-caption text-[var(--color-text-secondary)]">· {provider.defaultModel}</span>
-						) : null}
-						{provider.note ? (
-							<span className="text-caption text-[var(--color-text-tertiary)]"> · {provider.note}</span>
-						) : null}
-					</p>
-					{description ? (
-						<p className="truncate text-caption text-[var(--color-text-tertiary)]">{description}</p>
-					) : null}
-					<ProviderActivity provider={provider} />
-					{notice !== null ? (
-						<p
-							role="status"
-							className={
-								notice ? "text-caption text-[var(--color-success)]" : "text-caption text-[var(--color-danger)]"
-							}
-						>
-							{t(notice ? "models.testPassed" : "models.testFailed")}
-						</p>
-					) : null}
-				</div>
-				<span className="shrink-0 text-caption text-[var(--color-text-tertiary)]">
-					{t("models.modelCount", { count: provider.models.length })}
-				</span>
-				<div className="flex shrink-0 items-center">
-					{onEdit ? (
-						<IconButton size="sm" aria-label={t("models.editAction")} title={t("models.editAction")} onClick={onEdit}>
-							<Pencil size={16} aria-hidden="true" />
+		<ProviderItem
+			name={provider.name}
+			channels={provider.transports?.length ? provider.transports : [provider.origin]}
+			deviceName={provider.deviceName}
+			model={model}
+			notice={notice}
+			status={status}
+			onEdit={onEdit}
+		>
+			{mode === "mobile" ? (
+				<IconButton
+					size="sm"
+					aria-label={more}
+					aria-description={provider.name}
+					aria-expanded={panel === "actions"}
+					aria-haspopup="dialog"
+					onClick={() => setPanel("actions")}
+				>
+					<MoreHorizontal size={16} aria-hidden />
+				</IconButton>
+			) : (
+				<DropdownMenu.Root modal={false}>
+					<DropdownMenu.Trigger asChild>
+						<IconButton size="sm" aria-label={more} aria-description={provider.name} title={more}>
+							<MoreHorizontal size={16} aria-hidden />
 						</IconButton>
-					) : null}
-					<IconButton
-						size="sm"
-						aria-label={t("models.moreActions")}
-						title={t("models.moreActions")}
-						aria-haspopup="dialog"
-						aria-expanded={actionsOpen}
-						onClick={() => setActionsOpen(true)}
-					>
-						<MoreHorizontal size={16} aria-hidden="true" />
-					</IconButton>
-				</div>
-			</div>
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Portal>
+						<DropdownMenu.Content
+							align="end"
+							sideOffset={4}
+							collisionPadding={8}
+							aria-label={provider.name}
+							className={cn(
+								MENU_SURFACE,
+								"z-[var(--z-overlay)] min-w-[var(--width-menu)] max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto",
+							)}
+						>
+							{actions.map((action) => (
+								<DropdownMenu.Item
+									key={action.label}
+									disabled={!!action.disabled}
+									onSelect={action.run}
+									className={cn(
+										MENU_ITEM,
+										"cursor-pointer outline-none data-[highlighted]:bg-[var(--color-bg-hover)] data-[disabled]:cursor-not-allowed data-[disabled]:opacity-[var(--opacity-disabled)]",
+										action.danger && "text-[var(--color-danger)]",
+									)}
+								>
+									{action.label}
+								</DropdownMenu.Item>
+							))}
+						</DropdownMenu.Content>
+					</DropdownMenu.Portal>
+				</DropdownMenu.Root>
+			)}
 			<Overlay
-				open={actionsOpen}
-				onClose={closeActions}
-				title={provider.name}
-				mode={desktop && mode === "mobile" ? "compact" : mode}
-				size="small"
+				open={panel !== null}
+				onClose={() => setPanel(null)}
+				title={panel === "activity" ? [provider.name, t("models.activity")].join(" · ") : provider.name}
+				mode={mode}
 				mobilePresentation="sheet"
 				closeLabel={t("app.close")}
 			>
-				<div className="grid gap-[var(--spacing-2)] p-[var(--spacing-4)]">
-					{onDuplicate ? (
-						<Button variant="ghost" onClick={() => runAction(onDuplicate)}>
-							{t("models.duplicate")}
-						</Button>
-					) : null}
-					<Button variant="ghost" onClick={() => runAction(onTest)}>
-						{t("models.test")}
-					</Button>
-					<Button variant="danger" disabled={provider.isDefault} onClick={() => runAction(onDelete)}>
-						{t(provider.isDefault ? "models.cannotDeleteDefault" : "models.delete")}
-					</Button>
-				</div>
+				{panel === "activity" ? (
+					<ProviderActivity provider={provider} />
+				) : (
+					<div className="p-[var(--spacing-2)]">
+						{actions.map((action) => (
+							<button
+								type="button"
+								key={action.label}
+								disabled={!!action.disabled}
+								onClick={() => {
+									setPanel(null);
+									action.run();
+								}}
+								className={cn(MENU_ITEM, "min-h-[var(--row-height)]", action.danger && "text-[var(--color-danger)]")}
+							>
+								{action.label}
+							</button>
+						))}
+					</div>
+				)}
 			</Overlay>
+		</ProviderItem>
+	);
+}
+
+export function ProviderItem({
+	name,
+	channels,
+	deviceName,
+	model,
+	status,
+	notice = null,
+	onEdit,
+	children,
+}: {
+	name: string;
+	channels: string[];
+	deviceName?: string | null | undefined;
+	model: string | null | undefined;
+	status?: string | null;
+	notice?: boolean | null;
+	onEdit?: (() => void) | undefined;
+	children: ReactNode;
+}) {
+	const { t } = useTranslation();
+	const label = useId();
+	const title = (
+		<>
+			<NetworkIcon channels={channels} deviceName={deviceName} />
+			<span id={label} className="min-w-0 flex-1 truncate text-body">
+				{name}
+			</span>
+			{notice !== null ? (
+				<span
+					role="status"
+					className={cn("text-caption", notice ? "text-[var(--color-success)]" : "text-[var(--color-danger)]")}
+				>
+					{t(notice ? "models.testPassed" : "models.testFailed")}
+				</span>
+			) : status ? (
+				<span className="text-caption text-[var(--color-text-secondary)]">{status}</span>
+			) : null}
+			{model ? (
+				<span className="max-w-[42%] truncate text-caption text-[var(--color-text-tertiary)]" title={model}>
+					{model}
+				</span>
+			) : null}
+		</>
+	);
+	const row =
+		"flex min-w-0 flex-1 items-center gap-[var(--spacing-2)] min-h-[var(--row-height)] py-[var(--spacing-2)] text-start";
+	return (
+		<li className="flex flex-wrap items-center gap-[var(--spacing-2)] border-b border-[var(--color-border-subtle)] ps-[var(--spacing-4)] pe-[var(--spacing-2)] last:border-b-0">
+			{onEdit ? (
+				<button
+					type="button"
+					aria-label={t("models.editAction")}
+					aria-describedby={label}
+					className={cn(
+						row,
+						"rounded-[var(--radius-control)] hover:bg-[var(--color-bg-hover)] focus-visible:outline-[var(--color-accent)]",
+					)}
+					onClick={onEdit}
+				>
+					{title}
+				</button>
+			) : (
+				<div className={row}>{title}</div>
+			)}
+			{children}
 		</li>
 	);
 }

@@ -1,30 +1,15 @@
-import { Button, IconButton, SelectField, Switch, TextAreaField, TextField } from "@yonder/ui-components";
+import { Button, IconButton, Switch, TextAreaField, TextField, TextInput } from "@yonder/ui-components";
 import { ChevronDown, Download, ListChecks, Plus, Trash2 } from "lucide-react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EffortField } from "./provider-model-effort-field.tsx";
 import { type ModelSlot, newSlot } from "./provider-model-slots.ts";
 
 type SlotResult = { ok: boolean; message: string } | undefined;
 
-/** 262144 → 256K, 1000000 → 1M: powers of two in 1024s, others in 1000s, three significant digits. */
-function shortTokens(value: string): string {
-	const tokens = Number(value.replace(/,/g, ""));
-	if (!Number.isSafeInteger(tokens) || tokens < 1) return "";
-	const base = tokens % 1024 === 0 ? 1024 : 1000;
-	if (tokens >= base * base) return `${Number((tokens / (base * base)).toPrecision(3))}M`;
-	if (tokens >= base) return `${Number((tokens / base).toPrecision(3))}K`;
-	return String(tokens);
-}
-
-/**
- * One row per upstream model. The row reads `id · 256K · 推理`; the context window, the output limit
- * and the reasoning levels are editable, folded into 「高级」 the way CC Switch keeps per-model
- * declarations out of the way until someone needs them.
- */
+/** Keep common edits on one line. The parent owns every field, so folding never loses a draft. */
 function ModelSlotRow({
 	slot,
-	index,
-	available,
 	disabled,
 	removable,
 	busy,
@@ -35,8 +20,6 @@ function ModelSlotRow({
 	onTest,
 }: {
 	slot: ModelSlot;
-	index: number;
-	available: readonly string[];
 	disabled: boolean;
 	removable: boolean;
 	busy: boolean;
@@ -47,136 +30,122 @@ function ModelSlotRow({
 	onTest: () => void;
 }) {
 	const { t } = useTranslation();
-	const summary = [shortTokens(slot.contextLength), slot.efforts.length ? t("models.picker.reasoning") : ""]
-		.filter(Boolean)
-		.join(" · ");
-
-	const notePreview = slot.note.trim().split("\n")[0] ?? "";
+	const [expanded, setExpanded] = useState(false);
+	const panel = useId();
 	const off = slot.enabled === false;
+	const model = slot.id.trim();
+	const name = slot.name.trim() || model;
 	return (
-		<div className="flex min-w-0 flex-col gap-[var(--spacing-2)] rounded-[var(--radius-card)] border border-[var(--color-border-subtle)] p-[var(--spacing-2)]">
-			<div className="flex items-center gap-[var(--spacing-2)]">
-				<span className="w-4 shrink-0 text-caption text-[var(--color-text-tertiary)] tabular-nums">{index + 1}</span>
-				<div className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-2)] @md:flex-row">
-					{slot.id.trim() || !available.length ? (
-						<TextField
-							label={t("models.slotModelId")}
-							placeholder={t("models.slotModelIdHint")}
-							value={slot.id}
-							onChange={(event) => onChange({ id: event.target.value })}
-							disabled={disabled}
-							required
-							requiredMark
-						/>
-					) : (
-						<SelectField
-							label={t("models.slotModelId")}
-							value={slot.id}
-							onChange={(id) => onChange({ id })}
-							options={[
-								{ value: "", label: t("models.slotModelIdHint") },
-								...available.map((id) => ({ value: id, label: id })),
-							]}
-							disabled={disabled}
-						/>
-					)}
-				</div>
-				{/* The owner's switch: off means no picker, Bot tool or run may choose this model. */}
+		<fieldset
+			className="min-w-0 border-t border-[var(--color-border-subtle)]"
+			aria-label={name || t("models.slotModelId")}
+		>
+			<div className="flex min-h-[var(--control-md)] min-w-0 items-center gap-[var(--spacing-2)]">
+				<TextInput
+					className="flex-1 rounded-none! bg-transparent! px-0! focus-within:outline-none! focus-within:shadow-[inset_0_-1px_var(--color-accent)]"
+					aria-label={t("models.slotModelId")}
+					placeholder={t("models.slotModelId")}
+					title={model || t("models.slotModelIdHint")}
+					value={slot.id}
+					onChange={(event) => onChange({ id: event.target.value })}
+					autoComplete="off"
+					autoCapitalize="none"
+					spellCheck={false}
+					disabled={disabled}
+					required
+				/>
 				<Switch
-					aria-label={t("models.slotEnabled", { name: slot.name.trim() || slot.id.trim() })}
+					aria-label={t("models.slotEnabled", { name })}
 					title={off ? t("models.slotDisabledHint") : t("models.slotEnabledHint")}
 					checked={!off}
 					disabled={disabled}
 					onChange={(event) => onChange({ enabled: event.target.checked })}
 				/>
-				<Button
-					type="button"
-					size="sm"
-					variant="ghost"
-					loading={loading}
-					disabled={disabled || busy || !slot.id.trim()}
-					onClick={onTest}
-				>
-					{t("models.testSlot")}
-				</Button>
 				<IconButton
 					size="sm"
-					aria-label={t("models.removeSlot")}
-					title={t("models.removeSlot")}
-					disabled={disabled || !removable}
-					onClick={onRemove}
+					aria-label={t("models.advanced")}
+					title={t("models.advanced")}
+					aria-expanded={expanded}
+					aria-controls={expanded ? panel : undefined}
+					onClick={() => setExpanded(!expanded)}
 				>
-					<Trash2 size={16} aria-hidden="true" />
+					<ChevronDown size={16} aria-hidden="true" className={expanded ? "rotate-180" : undefined} />
 				</IconButton>
 			</div>
-			{/* The note is a sticky label a person and a model both read: shown folded, edited under 高级. */}
-			{notePreview ? (
-				<span className="truncate text-caption text-[var(--color-text-tertiary)]" title={slot.note}>
-					{notePreview}
+			{result ? (
+				<span
+					role={result.ok ? "status" : "alert"}
+					className={`mt-[var(--spacing-1)] block min-w-0 break-words text-caption ${result.ok ? "text-[var(--color-success)]" : "text-[var(--color-danger)]"}`}
+				>
+					{result.message || t(result.ok ? "models.testPassed" : "models.testFailed")}
 				</span>
 			) : null}
-			<details className="group flex flex-col gap-[var(--spacing-2)]">
-				<summary className="flex cursor-pointer list-none items-center gap-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)] [&::-webkit-details-marker]:hidden">
-					<ChevronDown size={14} aria-hidden="true" className="transition-transform group-open:rotate-180" />
-					{t("models.advanced")}
-					{summary ? (
-						<span className="shrink-0 self-center text-caption tabular-nums text-[var(--color-text-tertiary)]">
-							{summary}
-						</span>
-					) : null}
-				</summary>
-				<div className="mt-[var(--spacing-2)] grid min-w-0 gap-[var(--spacing-2)] @md:grid-cols-3">
-					<TextField
-						label={t("models.slotName")}
-						value={slot.name}
-						onChange={(event) => onChange({ name: event.target.value })}
-						placeholder={t("models.slotNameHint")}
-						disabled={disabled}
-					/>
-					<TextField
-						label={t("models.slotContext")}
-						inputMode="text"
-						value={slot.contextLength}
-						onChange={(event) => onChange({ contextLength: event.target.value })}
-						placeholder={t("models.slotContextHint")}
-						disabled={disabled}
-					/>
-					<TextField
-						label={t("models.slotMaxOutput")}
-						inputMode="text"
-						value={slot.maxOutput}
-						onChange={(event) => onChange({ maxOutput: event.target.value })}
-						placeholder={t("models.slotMaxOutputHint")}
+			{expanded ? (
+				<div id={panel} className="@container flex min-w-0 flex-col gap-[var(--spacing-3)] py-[var(--spacing-3)]">
+					<div className="flex items-center justify-between gap-[var(--spacing-2)]">
+						<Button
+							type="button"
+							size="sm"
+							variant="secondary"
+							loading={loading}
+							disabled={disabled || busy || !model}
+							onClick={onTest}
+						>
+							{t("models.testSlot")}
+						</Button>
+						{removable ? (
+							<Button
+								size="sm"
+								variant="ghost"
+								className="text-[var(--color-danger)]!"
+								disabled={disabled}
+								onClick={onRemove}
+							>
+								<Trash2 size={16} aria-hidden="true" />
+								{t("models.removeSlot")}
+							</Button>
+						) : null}
+					</div>
+					<div className="grid min-w-0 gap-[var(--spacing-2)] @md:grid-cols-3">
+						<TextField
+							label={t("models.slotName")}
+							value={slot.name}
+							onChange={(event) => onChange({ name: event.target.value })}
+							placeholder={t("models.slotNameHint")}
+							disabled={disabled}
+						/>
+						<TextField
+							label={t("models.slotContext")}
+							inputMode="text"
+							value={slot.contextLength}
+							onChange={(event) => onChange({ contextLength: event.target.value })}
+							placeholder={t("models.slotContextHint")}
+							disabled={disabled}
+						/>
+						<TextField
+							label={t("models.slotMaxOutput")}
+							inputMode="text"
+							value={slot.maxOutput}
+							onChange={(event) => onChange({ maxOutput: event.target.value })}
+							placeholder={t("models.slotMaxOutputHint")}
+							disabled={disabled}
+						/>
+					</div>
+					<EffortField selected={slot.efforts} disabled={disabled} onChange={(efforts) => onChange({ efforts })} />
+					<TextAreaField
+						label={t("models.slotNote")}
+						value={slot.note}
+						onChange={(event) => onChange({ note: event.target.value })}
+						placeholder={t("models.slotNoteHint")}
+						maxLength={500}
 						disabled={disabled}
 					/>
 				</div>
-				<EffortField selected={slot.efforts} disabled={disabled} onChange={(efforts) => onChange({ efforts })} />
-				<TextAreaField
-					label={t("models.slotNote")}
-					value={slot.note}
-					onChange={(event) => onChange({ note: event.target.value })}
-					placeholder={t("models.slotNoteHint")}
-					maxLength={500}
-					disabled={disabled}
-				/>
-			</details>
-			{result ? (
-				<span
-					role="status"
-					className={`min-w-0 break-words text-caption ${result.ok ? "text-[var(--color-success)]" : "text-[var(--color-danger)]"}`}
-				>
-					{result.ok ? t("models.testPassed") : result.message || t("models.testFailed")}
-				</span>
 			) : null}
-		</div>
+		</fieldset>
 	);
 }
 
-/**
- * One row per upstream model; an empty effort selection never sends a thinking field. The header
- * button follows CC Switch: a download icon fetches the list when there is none, and once there is
- * one it becomes 「选择模型」 and opens the picker.
- */
 export function ProviderModelSlots({
 	slots,
 	available,
@@ -205,12 +174,12 @@ export function ProviderModelSlots({
 	const { t } = useTranslation();
 	const hasModels = available.length > 0;
 	return (
-		<div className="flex min-w-0 flex-col gap-[var(--spacing-2)]">
-			<div className="flex items-center justify-between gap-[var(--spacing-2)]">
+		<div className="min-w-0">
+			<div className="flex min-h-[var(--control-md)] items-center justify-between gap-[var(--spacing-2)]">
 				<Button
 					type="button"
 					size="sm"
-					variant="ghost"
+					variant="link"
 					disabled={disabled}
 					onClick={() => onChange([...slots, newSlot()])}
 				>
@@ -219,22 +188,20 @@ export function ProviderModelSlots({
 				</Button>
 				<Button
 					type="button"
-					variant="secondary"
+					variant="link"
 					size="sm"
 					loading={fetching}
 					disabled={disabled || !canFetch}
 					onClick={hasModels ? onOpenPicker : onFetch}
 				>
-					{hasModels ? <ListChecks size={14} aria-hidden="true" /> : <Download size={14} aria-hidden="true" />}
+					{hasModels ? <ListChecks size={16} aria-hidden="true" /> : <Download size={16} aria-hidden="true" />}
 					{hasModels ? t("models.picker.title") : t("models.fetchModels")}
 				</Button>
 			</div>
-			{slots.map((slot, index) => (
+			{slots.map((slot) => (
 				<ModelSlotRow
 					key={slot.key}
 					slot={slot}
-					index={index}
-					available={available}
 					disabled={disabled}
 					removable={slots.length > 1}
 					busy={testing !== null}

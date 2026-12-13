@@ -1,4 +1,4 @@
-import { Button, EmptyState, ListGroup, ListRow, SearchInput } from "@yonder/ui-components";
+import { Button, EmptyState, IconButton, ListGroup, ListRow, SearchInput } from "@yonder/ui-components";
 import {
 	defaultChoiceId,
 	findModelChoice,
@@ -24,7 +24,7 @@ import {
 	type ProviderPreset,
 	type RegisterLocalProviderEndpoint,
 } from "./provider-helpers.ts";
-import { ProviderRow } from "./provider-row.tsx";
+import { ProviderItem, ProviderRow } from "./provider-row.tsx";
 import { FallbackModelSection, parseScenePage, SceneModelPage, ScenesSection } from "./scenes-section.tsx";
 
 const PRESETS: ProviderPreset[] = [
@@ -254,18 +254,17 @@ function ProviderSettings({
 						onChange={(event) => setSearch(event.target.value)}
 					/>
 				</div>
-				<Button
+				<IconButton
 					variant="primary"
+					aria-label={t("models.add")}
+					title={t("models.add")}
 					onClick={() => {
 						setPreset(null);
 						onOpenPage("add");
 					}}
 				>
-					<span className="inline-flex items-center gap-[var(--spacing-2)]">
-						<Plus size={16} aria-hidden="true" />
-						{t("models.add")}
-					</span>
-				</Button>
+					<Plus size={18} aria-hidden="true" />
+				</IconButton>
 			</div>
 			{providers.isLoading ? <p role="status">{t("app.loading")}</p> : null}
 			{providers.isError ? (
@@ -287,26 +286,18 @@ function ProviderSettings({
 			{filtered.length > 0 || localMatches ? (
 				<ListGroup>
 					{localMatches ? (
-						<ListRow
-							title={local.name}
-							subtitle={local.note ?? undefined}
-							trailing={[
-								t("models.chatGpt.local"),
-								t("models.modelCount", {
-									count: local.accounts.reduce((count, account) => count + account.models.length, 0),
-								}),
-							].join(" · ")}
-							chevron
-							onClick={() => onOpenPage("edit-openai")}
-						/>
-					) : null}
-					{localMatches &&
-					chatGptProvider &&
-					local.selectedAccountId &&
-					local.accounts.some((a) => a.id === local.selectedAccountId) ? (
-						<li className="px-[var(--spacing-3)]">
-							<ChatGptQuotaButton adapter={chatGptProvider} accountId={local.selectedAccountId} />
-						</li>
+						<ProviderItem
+							name={local.name}
+							channels={["device"]}
+							model={local.selectedModel}
+							onEdit={() => onOpenPage("edit-openai")}
+						>
+							{chatGptProvider &&
+							local.selectedAccountId &&
+							local.accounts.some((a) => a.id === local.selectedAccountId) ? (
+								<ChatGptQuotaButton inline adapter={chatGptProvider} accountId={local.selectedAccountId} />
+							) : null}
+						</ProviderItem>
 					) : null}
 					{filtered.map((provider) => (
 						<ProviderRow
@@ -338,7 +329,8 @@ function ProviderSettings({
 					open
 					title={t("models.deleteConfirm", { name: userProviders.find((item) => item.id === deleting)?.name ?? "" })}
 					body={t("models.deleteBody")}
-					confirmLabel={t("models.delete")}
+					compact
+					confirmLabel={t("models.deleteAction")}
 					cancelLabel={t("app.cancel")}
 					closeLabel={t("app.close")}
 					busy={actions.remove.isPending}

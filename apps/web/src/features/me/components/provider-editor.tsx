@@ -8,18 +8,18 @@ import type {
 import {
 	Button,
 	Checkbox,
-	Field,
 	FormFooter,
+	Listbox,
+	type ListboxProps,
 	PasswordField,
-	SelectField,
-	TextAreaField,
-	TextField,
+	TextArea,
+	TextInput,
+	type TextInputProps,
 } from "@yonder/ui-components";
 import { DiscardChangesDialog } from "@yonder/ui-shell";
 import { ExternalLink } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ProviderReferences, ProviderTryOut } from "./provider-detail-sections.tsx";
 import {
 	CLOUD_PROVIDER,
 	isDeviceProviderAddress,
@@ -67,6 +67,60 @@ export function presetProtocol(
 	return value;
 }
 
+const settingRow = "flex min-h-[var(--control-md)] min-w-0 items-center gap-[var(--spacing-2)]";
+const settingLabel = "w-[5.5rem] shrink-0 text-caption text-[var(--color-text-secondary)]";
+const settingInput =
+	"min-w-0 flex-1 rounded-none! bg-transparent! px-0! focus-within:outline-none! focus-within:shadow-[inset_0_-1px_var(--color-accent)]";
+
+function Setting({
+	id,
+	label,
+	required,
+	children,
+}: {
+	id: string;
+	label: string;
+	required?: boolean | undefined;
+	children: ReactNode;
+}) {
+	return (
+		<div className={settingRow}>
+			<label htmlFor={id} className={settingLabel}>
+				{label}
+				{required ? (
+					<span aria-hidden="true" className="ms-[var(--spacing-1)] text-[var(--color-danger)]">
+						*
+					</span>
+				) : null}
+			</label>
+			{children}
+		</div>
+	);
+}
+
+function TextSetting({ label, ...props }: TextInputProps & { label: string }) {
+	const id = useId();
+	return (
+		<Setting label={label} id={id} required={props.required}>
+			<TextInput id={id} className={settingInput} {...props} />
+		</Setting>
+	);
+}
+
+function ChoiceSetting({ requiredMark, ...props }: ListboxProps & { requiredMark?: boolean }) {
+	const id = useId();
+	return (
+		<Setting id={id} label={props.label} required={requiredMark}>
+			<Listbox
+				{...props}
+				id={id}
+				className="h-[var(--control-md)] flex-1"
+				triggerClassName="w-full disabled:cursor-default! disabled:[&>svg]:hidden"
+			/>
+		</Setting>
+	);
+}
+
 export function ProviderEditor({
 	provider,
 	preset,
@@ -102,6 +156,7 @@ export function ProviderEditor({
 		presetProtocol(provider?.protocol) ?? presetProtocol(preset?.protocol) ?? "openai-chat",
 	);
 	const [name, setName] = useState(provider?.name ?? preset?.name ?? "");
+	const noteId = useId();
 	const [note, setNote] = useState(provider?.note ?? preset?.note ?? "");
 	const [baseUrl, setBaseUrl] = useState(provider?.baseUrl ?? preset?.baseUrl ?? "");
 	const [slots, setSlots] = useState<ModelSlot[]>(() => {
@@ -296,16 +351,73 @@ export function ProviderEditor({
 		await save(target, apiKey.trim(), { name, note, transports });
 	}
 
+	function keySetting(kind: "device" | "cloud" | "dual-cloud") {
+		const cloud = kind === "dual-cloud";
+		const required = cloud ? needsCloudKey : needsKey;
+		const label = t(cloud ? "models.cloudKey" : "models.apiKey");
+		const id = cloud ? "dual-cloud-key" : "provider-key";
+		if (kind !== "device" && !required)
+			return (
+				<div className={settingRow}>
+					<span className={settingLabel}>{label}</span>
+					<span className="flex-1 text-body">{t("models.keySaved")}</span>
+					<Button
+						variant="link"
+						size="sm"
+						disabled={saving}
+						onClick={() => {
+							setReplacing(true);
+							resetDiscovery();
+						}}
+					>
+						{t("models.replaceKey")}
+					</Button>
+				</div>
+			);
+		const local = kind === "device";
+		return (
+			<Setting label={label} id={id} required={required}>
+				<PasswordField
+					id={id}
+					className={settingInput}
+					aria-label={label}
+					value={local ? localKey : apiKey}
+					disabled={saving}
+					onChange={(event) => {
+						if (local) setLocalKey(event.target.value);
+						else setApiKey(event.target.value);
+						resetDiscovery();
+					}}
+					showLabel={t("models.showKey")}
+					hideLabel={t("models.hideKey")}
+					autoComplete="off"
+					autoCapitalize="off"
+					required={required}
+				/>
+				{!onDevice && preset?.keyUrl ? (
+					<a
+						className="inline-flex items-center gap-[var(--spacing-1)] text-caption text-[var(--color-accent-text)]"
+						href={preset.keyUrl}
+						target="_blank"
+						rel="noreferrer"
+					>
+						{t("models.getKey")} <ExternalLink size={12} aria-hidden="true" />
+					</a>
+				) : null}
+			</Setting>
+		);
+	}
+
 	return (
 		<form
 			noValidate
 			onSubmit={(event) => void startSave(event)}
 			className="flex min-w-0 flex-col gap-[var(--spacing-2)]"
 		>
-			<div className="grid min-w-0 grid-cols-2 gap-[var(--spacing-2)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] p-[var(--spacing-2)] [&>*]:min-w-0">
-				<TextField
+			<div className="min-w-0 divide-y divide-[var(--color-border-subtle)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] px-[var(--spacing-3)] sm:[--control-md:calc(var(--control-sm)_+_var(--spacing-1))]">
+				<TextSetting
 					label={t("models.name")}
-					action={
+					trailing={
 						preset && onChangePreset ? (
 							<button
 								type="button"
@@ -323,93 +435,87 @@ export function ProviderEditor({
 					value={name}
 					onChange={(event) => setName(event.target.value)}
 					required
-					requiredMark
 					disabled={saving}
 				/>
-				{/* The provider's own note: prose, so a textarea with its own 500-character count. */}
-				<TextAreaField
-					rows={1}
-					style={{ minHeight: "var(--control-md)" }}
-					className="h-[var(--control-md)] py-[var(--spacing-2)] focus:h-auto"
-					label={t("models.note")}
-					value={note}
-					onChange={(event) => setNote(event.target.value)}
-					placeholder={t("models.noteHint")}
-					maxLength={500}
-					disabled={saving}
-				/>
-
-				{/* Where the call runs and where it is sent belong together: one address, two origins. */}
-				<div className="contents">
-					<SelectField
-						label={t("models.location")}
-						value={deviceId}
-						options={locationOptions}
-						onChange={chooseLocation}
-						disabled={saving || !!provider}
-						requiredMark={!onDevice && isLoopbackProviderAddress(baseUrl)}
+				<Setting id={noteId} label={t("models.note")}>
+					<TextArea
+						id={noteId}
+						rows={1}
+						className={`${settingInput} h-[var(--control-md)] min-h-0! resize-none! overflow-hidden py-0! leading-[var(--control-md)] focus:h-[calc(3*var(--control-md))] focus:overflow-auto focus:leading-[var(--text-body--line-height)]`}
+						value={note}
+						onChange={(event) => setNote(event.target.value)}
+						placeholder={t("models.noteHint")}
+						maxLength={500}
+						disabled={saving}
 					/>
-					{onDevice ? (
-						<Checkbox
-							className="self-end items-center min-h-[var(--control-md)]"
-							checked={alsoCloud}
-							disabled={saving}
-							onChange={(e) => {
-								setAlsoCloud(e.target.checked);
-								setApiKey("");
-								resetDiscovery();
-							}}
-						>
-							{t("models.alsoCloud")}
-						</Checkbox>
-					) : null}
-					{onDevice && !addEndpoint ? (
-						<SelectField
-							label={t("models.baseUrl")}
-							requiredMark
-							disabled={saving || !!currentTarget}
-							value={selectedEndpointId}
-							onChange={(value) => {
-								setEndpointId(value);
-								setLocalKey("");
-								setApiKey("");
-								resetDiscovery();
-							}}
-							options={[
-								{ value: "", label: t("models.chooseEndpoint") },
-								...known.map((entry) => ({ value: entry.endpointId, label: entry.label })),
-								...(selectedEndpointId && !endpoint
-									? [{ value: selectedEndpointId, label: t("models.deviceUnavailable") }]
-									: []),
-							]}
-						/>
-					) : (
-						<TextField
-							label={t("models.baseUrl")}
-							type="url"
-							value={onDevice ? localUrl : baseUrl}
-							onChange={(event) => {
-								if (onDevice) {
-									setLocalKey("");
-									setLocalUrl(event.target.value);
-								} else {
-									setApiKey("");
-									setBaseUrl(event.target.value);
-								}
-								resetDiscovery();
-							}}
-							placeholder={PROTOCOL_EXAMPLES[onDevice ? deviceProtocol : protocol].placeholder}
-							title={onDevice ? undefined : t("models.baseUrlHint", { path: PROTOCOL_EXAMPLES[protocol].path })}
-							required
-							requiredMark
-							disabled={saving}
-						/>
-					)}
-				</div>
+				</Setting>
 
+				<ChoiceSetting
+					label={t("models.location")}
+					value={deviceId}
+					options={locationOptions}
+					onChange={chooseLocation}
+					disabled={saving || !!provider}
+					requiredMark={!onDevice && isLoopbackProviderAddress(baseUrl)}
+				/>
+				{onDevice ? (
+					<Checkbox
+						className="flex! min-h-[var(--control-md)] items-center!"
+						checked={alsoCloud}
+						disabled={saving}
+						onChange={(e) => {
+							setAlsoCloud(e.target.checked);
+							setApiKey("");
+							resetDiscovery();
+						}}
+					>
+						{t("models.alsoCloud")}
+					</Checkbox>
+				) : null}
+				{onDevice && !addEndpoint ? (
+					<ChoiceSetting
+						label={t("models.baseUrl")}
+						requiredMark
+						disabled={saving || !!currentTarget}
+						value={selectedEndpointId}
+						onChange={(value) => {
+							setEndpointId(value);
+							setLocalKey("");
+							setApiKey("");
+							resetDiscovery();
+						}}
+						options={[
+							{ value: "", label: t("models.chooseEndpoint") },
+							...known.map((entry) => ({ value: entry.endpointId, label: entry.label })),
+							...(selectedEndpointId && !endpoint
+								? [{ value: selectedEndpointId, label: t("models.deviceUnavailable") }]
+								: []),
+						]}
+					/>
+				) : (
+					<TextSetting
+						label={t("models.baseUrl")}
+						type="url"
+						value={onDevice ? localUrl : baseUrl}
+						onChange={(event) => {
+							if (onDevice) {
+								setLocalKey("");
+								setLocalUrl(event.target.value);
+							} else {
+								setApiKey("");
+								setBaseUrl(event.target.value);
+							}
+							resetDiscovery();
+						}}
+						placeholder={PROTOCOL_EXAMPLES[onDevice ? deviceProtocol : protocol].placeholder}
+						title={onDevice ? undefined : t("models.baseUrlHint", { path: PROTOCOL_EXAMPLES[protocol].path })}
+						required
+						disabled={saving}
+					/>
+				)}
 				{dual ? (
 					<>
-						<SelectField
+						<ChoiceSetting
 							label={t("models.transports")}
 							disabled={saving}
 							value={cloudFirst ? "cloud" : "device"}
@@ -422,11 +528,10 @@ export function ProviderEditor({
 								resetDiscovery();
 							}}
 						/>
-						<TextField
+						<TextSetting
 							label={t("models.cloudUrl")}
 							value={baseUrl}
 							required
-							requiredMark
 							type="url"
 							disabled={saving}
 							onChange={(e) => {
@@ -435,40 +540,11 @@ export function ProviderEditor({
 								resetDiscovery();
 							}}
 						/>
-						{needsCloudKey ? (
-							<Field label={t("models.cloudKey")} htmlFor="dual-cloud-key" requiredMark>
-								<PasswordField
-									id="dual-cloud-key"
-									aria-label={t("models.cloudKey")}
-									value={apiKey}
-									autoComplete="off"
-									autoCapitalize="off"
-									disabled={saving}
-									onChange={(e) => {
-										setApiKey(e.target.value);
-										resetDiscovery();
-									}}
-									showLabel={t("models.showKey")}
-									hideLabel={t("models.hideKey")}
-								/>
-							</Field>
-						) : (
-							<Button
-								type="button"
-								variant="link"
-								size="sm"
-								onClick={() => {
-									setReplacing(true);
-									resetDiscovery();
-								}}
-							>
-								{t("models.cloudKey")} · {t("models.replaceKey")}
-							</Button>
-						)}
+						{keySetting("dual-cloud")}
 					</>
 				) : null}
 
-				<SelectField
+				<ChoiceSetting
 					label={t("models.protocol")}
 					value={onDevice ? deviceProtocol : protocol}
 					disabled={saving || (onDevice && (Boolean(endpoint) || Boolean(fixedDeviceProtocol)))}
@@ -481,60 +557,16 @@ export function ProviderEditor({
 					options={PROTOCOL_OPTIONS.map((value) => ({ value, label: t(`models.protocolName.${value}`) }))}
 				/>
 
-				{canSetLocalKey || needsKey ? (
-					<Field
-						label={t("models.apiKey")}
-						htmlFor="provider-key"
-						requiredMark={needsKey}
-						action={
-							!onDevice && preset?.keyUrl ? (
-								<a
-									className="inline-flex items-center gap-[var(--spacing-1)] text-caption text-[var(--color-accent-text)] underline"
-									href={preset.keyUrl}
-									target="_blank"
-									rel="noreferrer"
-								>
-									{t("models.getKey")} <ExternalLink size={12} aria-hidden="true" />
-								</a>
-							) : undefined
-						}
-					>
-						<PasswordField
-							id="provider-key"
-							aria-label={t("models.apiKey")}
-							value={onDevice ? localKey : apiKey}
-							disabled={saving}
-							onChange={(event) => {
-								if (onDevice) setLocalKey(event.target.value);
-								else setApiKey(event.target.value);
-								resetDiscovery();
-							}}
-							showLabel={t("models.showKey")}
-							hideLabel={t("models.hideKey")}
-							autoComplete="off"
-							autoCapitalize="off"
-							required={needsKey}
-						/>
-					</Field>
-				) : !onDevice ? (
-					<div className="flex items-center justify-between self-end min-h-[var(--control-md)]">
-						<span className="text-caption text-[var(--color-text-secondary)]">
-							{t("models.apiKey")} · {t("models.keySaved")}
-						</span>
-						<Button variant="link" size="sm" onClick={() => setReplacing(true)}>
-							{t("models.replaceKey")}
-						</Button>
-					</div>
-				) : null}
+				{!onDevice ? keySetting("cloud") : canSetLocalKey ? keySetting("device") : null}
 			</div>
 
-			<div className="min-w-0 rounded-[var(--radius-card)] bg-[var(--color-bg-card)] p-[var(--spacing-2)]">
+			<div className="min-w-0 rounded-[var(--radius-card)] bg-[var(--color-bg-card)] px-[var(--spacing-3)]">
 				<ProviderModelSlots
 					slots={slots}
 					available={available}
 					disabled={saving}
 					testing={testing}
-					errorOf={(key) => results[key]}
+					errorOf={(key) => (testing === key ? undefined : results[key])}
 					fetching={fetching}
 					canFetch={
 						!saving &&
@@ -548,6 +580,7 @@ export function ProviderEditor({
 					onOpenPicker={() => setPickerOpen(true)}
 					onChange={(next) => {
 						setSlots(next);
+						setResults({});
 						nextVersion();
 					}}
 					onTest={(slot) => {
@@ -557,9 +590,10 @@ export function ProviderEditor({
 							setResults((current) => ({ ...current, [slot.key]: { ok: false, message: t("models.testSaveFirst") } }));
 							return;
 						}
+						const requestedVersion = version.current;
 						setTesting(slot.key);
 						void test(model).then((result) => {
-							setResults((current) => ({ ...current, [slot.key]: result }));
+							if (requestedVersion === version.current) setResults((current) => ({ ...current, [slot.key]: result }));
 							setTesting(null);
 						});
 					}}
@@ -578,8 +612,6 @@ export function ProviderEditor({
 					</Button>
 				</FormFooter>
 			</div>
-			{provider && !dirty ? <ProviderTryOut provider={provider} /> : null}
-			{provider ? <ProviderReferences provider={provider} /> : null}
 
 			{pickerOpen && (
 				<ModelPickerDialog
@@ -590,6 +622,7 @@ export function ProviderEditor({
 					slots={slots}
 					onApply={(next) => {
 						setSlots(next);
+						setResults({});
 						nextVersion();
 					}}
 				/>

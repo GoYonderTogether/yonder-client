@@ -14,14 +14,7 @@ const actions = vi.hoisted(() => ({
 vi.mock("@yonder/ui-data", () => ({
 	useProviderActions: () => actions,
 	useDevices: () => ({ data: { items: [] }, isLoading: false, isError: false }),
-	// The editor's lower sections: the try-out and the read-only reference list.
-	useProviderTest: () => ({ mutate: vi.fn(), isPending: false }),
-	useProviderReferences: () => ({
-		data: { references: { scenes: [], bots: [], taskSessions: [] } },
-		isLoading: false,
-		isError: false,
-		refetch: vi.fn(),
-	}),
+	useProviderTest: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
 import { ProviderEditor } from "./provider-editor.tsx";
@@ -64,7 +57,8 @@ test("editing never displays a stored key and discovery reuses it only by provid
 			<ProviderEditor provider={provider} onDone={() => {}} />
 		</I18nextProvider>,
 	);
-	expect(screen.getByText("API key · Saved")).toBeInTheDocument();
+	expect(screen.getByText("API key")).toBeInTheDocument();
+	expect(screen.getByText("Saved")).toBeInTheDocument();
 	expect(screen.queryByLabelText("API key")).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "Get models" }));
 	await waitFor(() =>
@@ -391,6 +385,7 @@ test("existing device-first routes keep their order, switches and private model 
 		}),
 	);
 	fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
+	fireEvent.click(screen.getAllByRole("button", { name: "Advanced" })[0] as HTMLElement);
 	expect(screen.getByDisplayValue("project")).toBeInTheDocument();
 	fireEvent.click(screen.getByRole("button", { name: "Save" }));
 	await waitFor(() => expect(actions.save).toHaveBeenCalled());

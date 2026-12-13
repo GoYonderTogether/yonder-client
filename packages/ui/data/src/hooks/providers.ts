@@ -71,30 +71,13 @@ export function useProviderActions() {
 	};
 }
 
-export function useProviderActivity(id: string, open: boolean) {
+export function useProviderActivity(id: string) {
 	const api = useApi();
-	const opts = { retry: false, refetchOnWindowFocus: false, staleTime: 60_000, gcTime: 120_000 };
-	const usage = useQuery({
-		...opts,
-		queryKey: [...keys.providers(), "usage"],
-		queryFn: ({ signal }) => api.providerUsage(signal),
-	});
-	const insights = useQuery({
-		enabled: open,
-		...opts,
+	return useQuery({
 		queryKey: [...keys.providers(), id, "insights"],
 		queryFn: ({ signal }) => api.providerInsights(id, signal),
+		staleTime: 60_000,
+		retry: false,
+		refetchOnWindowFocus: false,
 	});
-	const balance = useQuery({
-		enabled: open,
-		...opts,
-		queryKey: [...keys.providers(), id, "balance"],
-		queryFn: ({ signal }) => api.providerBalance(id, signal),
-	});
-	return {
-		insights,
-		balance,
-		usage: usage.data?.items?.find((row) => row.providerId === id),
-		loaded: !!usage.data?.items,
-	};
 }

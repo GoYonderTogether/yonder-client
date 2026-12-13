@@ -1,42 +1,31 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
-import type { Provider, ProviderTestResult } from "@yonder/protocol";
+import type { Provider } from "@yonder/protocol";
 import { ApiError } from "@yonder/ui-data";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
-	mutate: vi.fn(),
-	pending: false,
-	references: {
-		data: {
-			references: {
-				scenes: [] as string[],
-				bots: [] as { id: string; name: string }[],
-				taskSessions: [] as { id: string; title: string | null }[],
-			},
-		},
-		isLoading: false,
-		isError: false,
-		refetch: vi.fn(),
-	},
+	probe: vi.fn(),
+	save: vi.fn(),
+	references: vi.fn(),
 }));
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
-	useProviderTest: () => ({ mutate: state.mutate, isPending: state.pending }),
-	useProviderReferences: () => state.references,
+	useProviderActions: () => ({ save: state.save }),
+	useProviderTest: () => ({ mutateAsync: state.probe }),
+	useProviderReferences: state.references,
 }));
 
-import {
-	conflictLines,
-	deleteErrorMessage,
-	ProviderDeleteConflict,
-	ProviderReferences,
-	ProviderTryOut,
-} from "./provider-detail-sections.tsx";
+import { conflictLines, deleteErrorMessage, ProviderDeleteConflict } from "./provider-detail-sections.tsx";
+import { ProviderEditor } from "./provider-editor.tsx";
+
+beforeEach(() => {
+	vi.clearAllMocks();
+});
 
 const provider: Provider = {
 	id: "prv_1",
@@ -56,79 +45,72 @@ function show(node: React.ReactNode) {
 	return render(<I18nextProvider i18n={createI18n("en")}>{node}</I18nextProvider>);
 }
 
-test("a successful try-out shows the model and how long the first token took", async () => {
-	const result: ProviderTestResult = { ok: true, model: "m", firstTokenMs: 420 };
-	state.mutate.mockImplementation(
-		(_body: unknown, { onSuccess }: { onSuccess: (answer: ProviderTestResult) => void }) => onSuccess(result),
-	);
-	show(<ProviderTryOut provider={provider} />);
-	await userEvent.click(screen.getByRole("button", { name: "Try it" }));
-	expect(state.mutate).toHaveBeenCalledWith({ id: "prv_1", model: "m" }, expect.anything());
+async function expandModel() {
+	show(<ProviderEditor provider={provider} onDone={vi.fn()} />);
+	await userEvent.click(screen.getByRole("button", { name: "Advanced" }));
+	return screen.getByRole("button", { name: "Test" });
+}
+
+test("the editor uses only the selected model's probe and never loads references", async () => {
+	state.probe.mockResolvedValueOnce({ ok: true, model: "m", firstTokenMs: 420 });
+	const button = await expandModel();
+	expect(screen.queryByRole("button", { name: "Try it" })).toBeNull();
+	expect(state.references).not.toHaveBeenCalled();
+	await userEvent.click(button);
+	expect(state.probe).toHaveBeenCalledExactlyOnceWith({ id: "prv_1", model: "m" });
 	expect(await screen.findByRole("status")).toHaveTextContent("Worked · m · first token 420 ms");
 });
 
-test("a failed try-out shows the upstream's own status and body, in the danger colour", async () => {
-	state.mutate.mockImplementation(
-		(_body: unknown, { onSuccess }: { onSuccess: (answer: ProviderTestResult) => void }) =>
-			onSuccess({ ok: false, model: "m", firstTokenMs: null, error: { status: 401, body: "invalid api key" } }),
-	);
-	show(<ProviderTryOut provider={provider} />);
-	await userEvent.click(screen.getByRole("button", { name: "Try it" }));
-	const alert = await screen.findByRole("alert");
-	expect(alert).toHaveTextContent("The provider returned 401");
-	expect(alert).toHaveTextContent("invalid api key");
-});
-
-test("an upstream that answered nothing shows its body alone, with no invented status", async () => {
-	state.mutate.mockImplementation(
-		(_body: unknown, { onSuccess }: { onSuccess: (answer: ProviderTestResult) => void }) =>
-			onSuccess({ ok: false, model: "m", firstTokenMs: null, error: { status: null, body: "provider_unavailable" } }),
-	);
-	show(<ProviderTryOut provider={provider} />);
-	await userEvent.click(screen.getByRole("button", { name: "Try it" }));
+test("a rejected model shows the upstream status and body, without inventing missing statuses", async () => {
+	state.probe
+		.mockResolvedValueOnce({ ok: false, error: { status: 401, body: "invalid api key" } })
+		.mockResolvedValueOnce({ ok: false, error: { status: null, body: "provider_unavailable" } });
+	const button = await expandModel();
+	await userEvent.click(button);
+	expect(await screen.findByRole("alert")).toHaveTextContent("The provider returned 401 · invalid api key");
+	await userEvent.click(button);
 	const alert = await screen.findByRole("alert");
 	expect(alert).not.toHaveTextContent("The provider returned");
 	expect(alert).toHaveTextContent("provider_unavailable");
 });
 
-test("a rejected request still ends the try-out with a real failure line", async () => {
-	state.mutate.mockImplementation((_body: unknown, { onError }: { onError: (cause: unknown) => void }) =>
-		onError(new ApiError({ code: "upstream_unavailable", status: 502, message: "failed" })),
-	);
-	show(<ProviderTryOut provider={provider} />);
-	await userEvent.click(screen.getByRole("button", { name: "Try it" }));
+test("an offline device and a failed request without details both end the probe", async () => {
+	state.probe
+		.mockRejectedValueOnce(
+			new ApiError({
+				code: "upstream_unavailable",
+				status: 503,
+				message: "offline",
+				details: { reason: "device_offline" },
+			}),
+		)
+		.mockRejectedValueOnce(new ApiError({ code: "upstream_unavailable", status: 502, message: "failed" }));
+	const button = await expandModel();
+	await userEvent.click(button);
+	expect(await screen.findByRole("alert")).toHaveTextContent("Device or endpoint unavailable.");
+	await userEvent.click(button);
 	expect(await screen.findByRole("alert")).toHaveTextContent("Connection failed");
 });
 
-test("the reference list names the scenes, Bots and task sessions that use the provider", () => {
-	state.references = {
-		data: {
-			references: {
-				scenes: ["memory"],
-				bots: [{ id: "bot_1", name: "Alpha" }],
-				taskSessions: [{ id: "cnv_1", title: "Weekly report" }],
-			},
-		},
-		isLoading: false,
-		isError: false,
-		refetch: vi.fn(),
-	};
-	show(<ProviderReferences provider={provider} />);
-	expect(screen.getByText("Used by")).toBeVisible();
-	expect(screen.getByText("Scene · Memory")).toBeVisible();
-	expect(screen.getByText("Bot · Alpha")).toBeVisible();
-	expect(screen.getByText("Task session · Weekly report")).toBeVisible();
+test("editing a model clears its previous result and keeps unsaved changes out of probes", async () => {
+	state.probe.mockResolvedValueOnce({ ok: true, model: "m", firstTokenMs: null });
+	const button = await expandModel();
+	await userEvent.click(button);
+	expect(await screen.findByRole("status")).toHaveTextContent("Connection succeeded");
+	fireEvent.change(screen.getByRole("textbox", { name: "Request model" }), { target: { value: "new" } });
+	expect(screen.queryByRole("status")).toBeNull();
+	await userEvent.click(button);
+	expect(await screen.findByRole("alert")).toHaveTextContent("Save your changes before testing.");
+	expect(state.probe).toHaveBeenCalledTimes(1);
 });
 
-test("a provider nothing uses says so rather than hiding the section", () => {
-	state.references = {
-		data: { references: { scenes: [], bots: [], taskSessions: [] } },
-		isLoading: false,
-		isError: false,
-		refetch: vi.fn(),
-	};
-	show(<ProviderReferences provider={provider} />);
-	expect(screen.getByText("No scene, Bot or task session uses it.")).toBeVisible();
+test("saving a renamed provider preserves the owner's multi-line note verbatim", async () => {
+	const note = "  daily work\nbackup for travel\n";
+	show(<ProviderEditor provider={{ ...provider, note }} onDone={vi.fn()} />);
+	expect(screen.getByDisplayValue(/backup for travel/)).toHaveValue(note);
+	fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "New name" } });
+	await userEvent.click(screen.getByRole("button", { name: "Save" }));
+	expect(state.save).toHaveBeenCalledExactlyOnceWith(provider.id, expect.objectContaining({ name: "New name", note }));
 });
 
 test("a 409 lists the references the server returned, and any other failure is the plain sentence", () => {
@@ -167,33 +149,26 @@ test("a 409 lists the references the server returned, and any other failure is t
 	expect(deleteErrorMessage(new Error("x"), t)).toBe("models.saveFailed");
 });
 
-test("a refused delete with no lines in its body reads the reference list instead", () => {
-	state.references = {
-		data: { references: { scenes: ["memory"], bots: [], taskSessions: [] } },
-		isLoading: false,
-		isError: false,
-		refetch: vi.fn(),
-	};
-	render(
-		<I18nextProvider i18n={createI18n("en")}>
-			<ProviderDeleteConflict provider={provider} lines={[]} onClose={vi.fn()} />
-		</I18nextProvider>,
-	);
+test("an incomplete delete conflict loads the scene, Bot and task names only on demand", () => {
+	state.references.mockReturnValue({
+		data: {
+			references: {
+				scenes: ["memory"],
+				bots: [{ id: "bot_1", name: "Alpha" }],
+				taskSessions: [{ id: "cnv_1", title: "Weekly report" }],
+			},
+		},
+	});
+	show(<ProviderDeleteConflict provider={provider} lines={[]} onClose={vi.fn()} />);
+	expect(state.references).toHaveBeenCalledWith(provider.id);
 	expect(screen.getByRole("alert")).toHaveTextContent("Cannot delete: these still use it.");
 	expect(screen.getByText("Scene · Memory")).toBeVisible();
+	expect(screen.getByText("Bot · Alpha")).toBeVisible();
+	expect(screen.getByText("Task session · Weekly report")).toBeVisible();
 });
 
-test("the conflict shows the server's own lines when the body carried them", () => {
-	state.references = {
-		data: { references: { scenes: [], bots: [], taskSessions: [] } },
-		isLoading: false,
-		isError: false,
-		refetch: vi.fn(),
-	};
-	render(
-		<I18nextProvider i18n={createI18n("en")}>
-			<ProviderDeleteConflict provider={provider} lines={["Bot · Alpha"]} onClose={vi.fn()} />
-		</I18nextProvider>,
-	);
+test("the conflict shows the server's own lines without a second request", () => {
+	show(<ProviderDeleteConflict provider={provider} lines={["Bot · Alpha"]} onClose={vi.fn()} />);
 	expect(screen.getByText("Bot · Alpha")).toBeVisible();
+	expect(state.references).not.toHaveBeenCalled();
 });

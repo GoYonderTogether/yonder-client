@@ -1,18 +1,32 @@
 import type { Provider } from "@yonder/protocol";
-import { Button } from "@yonder/ui-components";
+import { IconButton } from "@yonder/ui-components";
 import { useProviderActivity } from "@yonder/ui-data";
-import { Overlay } from "@yonder/ui-shell";
-import { useState } from "react";
+import { ArrowRightLeft, Check, Cloud, Monitor, RefreshCw, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
+
+export function NetworkIcon({ channels, deviceName }: { channels: string[]; deviceName?: string | null | undefined }) {
+	const { t } = useTranslation();
+	const Icon = channels.length > 1 ? ArrowRightLeft : channels[0] === "device" ? Monitor : Cloud;
+	const title = [
+		channels.map((v) => t(v === "device" ? "models.deviceNet" : "models.cloudNet")).join(" → "),
+		deviceName,
+	]
+		.filter(Boolean)
+		.join(" · ");
+	return (
+		<span role="img" aria-label={title} title={title} className="shrink-0 text-[var(--color-text-tertiary)]">
+			<Icon size={16} aria-hidden />
+		</span>
+	);
+}
+
+const line = "flex min-w-0 items-center gap-[var(--spacing-2)] py-[var(--spacing-1)]";
+const detail = "text-caption text-[var(--color-text-secondary)]";
 
 export function ProviderActivity({ provider }: { provider: Provider }) {
 	const { t, i18n } = useTranslation();
-	const [open, setOpen] = useState(false);
-	const { insights, balance, usage, loaded } = useProviderActivity(provider.id, open);
-	const data = insights.data;
-	const funds = balance.isError || balance.isFetching ? undefined : balance.data;
-	const network = (value: string) => t(value === "device" ? "models.deviceNet" : "models.cloudNet");
-	const stamp = (date: string) =>
+	const { data, isFetching, isError, refetch } = useProviderActivity(provider.id);
+	const time = (date: string) =>
 		new Date(date).toLocaleString(i18n.language, {
 			month: "numeric",
 			day: "numeric",
@@ -20,141 +34,129 @@ export function ProviderActivity({ provider }: { provider: Provider }) {
 			minute: "2-digit",
 		});
 	const scene = (name: string) => t(`models.scene.${name}`, { defaultValue: name });
-	const status =
-		funds?.status === "ok"
-			? funds.balances.map((b) => `${b.amount} ${b.currency}`).join(" / ") || t("models.noRecords")
-			: balance.isFetching
-				? "…"
-				: t(funds?.status === "unsupported" ? "models.unsupported" : "models.unavailable");
-	const stats = data ?? usage;
-	const spend = stats?.costs
-		.map((c) => `${(c.source === "computed" ? "≈ " : "") + c.amount} ${c.currency}`)
-		.join(" / ");
-	const period = t("models.lastDays", { days: stats?.days ?? 30 });
-	const summary =
-		stats || loaded
-			? `${period} ${spend || t("models.callCount", { calls: stats?.calls ?? 0 })}`
-			: t("models.activity");
 	const fallback = data?.activeFallback;
-	const balanceLine = `${t("models.balanceLabel")} ${status}`;
 	return (
-		<>
-			<button
-				className="flex w-full items-center gap-[var(--spacing-1)] text-left text-caption tabular-nums text-[var(--color-accent-text)]"
-				type="button"
-				onClick={() => setOpen(true)}
-				aria-label={`${t("models.activity")} · ${provider.name}`}
-			>
-				<span className="min-w-0 truncate">{summary}</span>
-				<span className="shrink-0">· {funds?.status === "ok" ? balanceLine : t("models.checkBalance")}</span>
-			</button>
-			{open ? (
-				<Overlay
-					open
-					onClose={() => setOpen(false)}
-					title={`${provider.name} · ${t("models.activity")}`}
-					mode="wide"
-					mobilePresentation="tall-sheet"
-					closeLabel={t("app.close")}
-				>
-					<div className="grid min-w-0 gap-[var(--spacing-3)] p-[var(--spacing-4)] text-body break-words">
-						<div className="flex items-center justify-between gap-[var(--spacing-2)]">
-							<strong>{balanceLine}</strong>
-							<Button
-								size="sm"
-								variant="link"
-								disabled={insights.isFetching || balance.isFetching}
-								onClick={() => {
-									void insights.refetch();
-									void balance.refetch();
-								}}
-							>
-								{t("models.refreshStats")}
-							</Button>
-						</div>
-						{funds ? (
-							<p className="text-caption text-[var(--color-text-secondary)]">
-								{stamp(funds.checkedAt)} {funds.status === "ok" && !funds.available ? t("models.paidStatus") : ""}
-							</p>
-						) : null}
-						{data ? (
-							<>
-								<div>
-									<strong>{period}</strong> ·{" "}
-									{t("models.usageSummary", { calls: data.calls, system: data.systemCalls })}
-									{data.costs.map((c) => (
-										<p key={c.currency + c.source}>
-											{t(c.source === "computed" ? "models.estimated" : "models.measured")} · {c.amount} {c.currency}
-										</p>
-									))}
-									{data.unknownCostCalls ? <p>{t("models.unknownCost", { count: data.unknownCostCalls })}</p> : null}
-								</div>
-								{fallback ? (
-									<div>
-										{t("models.fallbackUntil", { until: stamp(fallback.until) })} · {fallback.reason} · {fallback.model}{" "}
-										→ {fallback.toProvider} {fallback.toModel ?? t("models.officialBadge")}
-									</div>
-								) : null}
-								<Section
-									title={t("models.configReferences")}
-									rows={data.references.map((r) =>
-										[t(`models.refKind.${r.kind}`), r.kind === "scene" ? scene(r.name) : r.name, r.model]
-											.filter(Boolean)
-											.join(" · "),
-									)}
-								/>
-								<Section
-									title={t("models.predicted")}
-									rows={data.expected.map((e) =>
-										[
-											scene(e.scene),
-											t("models.fallbackAttempt", { n: e.position }),
-											e.model,
-											network(e.transport),
-										].join(" · "),
-									)}
-								/>
-								<Section
-									title={t("models.recentCalls")}
-									rows={data.recent.map((c) =>
-										[
-											stamp(c.at),
-											c.scene && scene(c.scene),
-											c.model,
-											c.transport && network(c.transport),
-											t("models.fallbackAttempt", { n: c.fallbackIndex + 1 }),
-											c.ok ? t("models.success") : c.reason || t("models.failed"),
-										]
-											.filter(Boolean)
-											.join(" · "),
-									)}
-								/>
-							</>
-						) : (
-							<p>{t(insights.isLoading ? "app.loading" : "models.unavailable")}</p>
-						)}
-					</div>
-				</Overlay>
-			) : null}
-		</>
-	);
-}
-
-function Section({ title, rows }: { title: string; rows: string[] }) {
-	const { t } = useTranslation();
-	return (
-		<section>
-			<strong>{title}</strong>
-			{rows.length ? (
-				rows.map((row, i) => (
-					// biome-ignore lint/suspicious/noArrayIndexKey: Immutable, identical readings can occur in the same minute.
-					<p key={row + i} className="py-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)]">
-						{row}
+		<div className="grid min-w-0 gap-[var(--spacing-3)] p-[var(--spacing-4)] text-body tabular-nums [overflow-wrap:anywhere]">
+			<div>
+				<div className="flex items-center gap-[var(--spacing-2)]">
+					{data ? (
+						<>
+							<span className="min-w-[7ch] text-caption text-[var(--color-text-secondary)]">
+								{t("models.lastDays", { days: data.days })}
+							</span>
+							<span className="flex-1">
+								{data.systemCalls
+									? t("models.usageSummary", { calls: data.calls, system: data.systemCalls })
+									: t("models.callCount", { calls: data.calls })}
+							</span>
+						</>
+					) : null}
+					<IconButton
+						size="sm"
+						aria-label={t("models.refreshStats")}
+						title={t("models.refreshStats")}
+						disabled={isFetching}
+						onClick={() => void refetch()}
+					>
+						<RefreshCw size={15} aria-hidden className={isFetching ? "animate-spin" : undefined} />
+					</IconButton>
+				</div>
+				{isError ? (
+					<p role="alert" className="text-[var(--color-danger)]">
+						{t("app.loadFailed")}
 					</p>
-				))
-			) : (
-				<p>{t("models.noRecords")}</p>
-			)}
-		</section>
+				) : null}
+				{data?.costs.map((c) => (
+					<div key={c.currency + c.source} className={line}>
+						<span className="min-w-[7ch] text-caption text-[var(--color-text-secondary)]">
+							{t(c.source === "computed" ? "models.estimated" : "models.measured")}
+						</span>
+						<span>
+							{c.amount} {c.currency}
+						</span>
+					</div>
+				))}
+				{data?.unknownCostCalls ? (
+					<p className={detail}>{t("models.unknownCost", { count: data.unknownCostCalls })}</p>
+				) : null}
+			</div>
+			{fallback ? (
+				<div>
+					<p>
+						{fallback.model} → {fallback.toProvider} {fallback.toModel ?? t("models.officialBadge")}
+					</p>
+					<p className={detail}>
+						{t("models.fallbackUntil", { until: time(fallback.until) })} {fallback.reason}
+					</p>
+				</div>
+			) : null}
+			{data?.recent.length ? (
+				<section>
+					<h3 className={detail}>{t("models.recentCalls")}</h3>
+					{data.recent.map((c, i) => (
+						// biome-ignore lint/suspicious/noArrayIndexKey: One run can have multiple calls at the same time.
+						<div key={c.at + i}>
+							<div className={line}>
+								<time dateTime={c.at} className={detail}>
+									{time(c.at)}
+								</time>
+								<span className="min-w-0 flex-1 truncate" title={c.model}>
+									{c.model}
+								</span>
+								{c.transport ? <NetworkIcon channels={[c.transport]} /> : null}
+								{c.ok ? (
+									<Check
+										size={16}
+										className="shrink-0 text-[var(--color-success)]"
+										role="img"
+										aria-label={t("models.success")}
+									/>
+								) : (
+									<X
+										size={16}
+										className="shrink-0 text-[var(--color-danger)]"
+										role="img"
+										aria-label={t("models.failed")}
+									/>
+								)}
+							</div>
+							{c.scene || c.fallbackIndex > 0 ? (
+								<div className="flex gap-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]">
+									{c.scene ? <span>{scene(c.scene)}</span> : null}
+									{c.fallbackIndex > 0 ? <span>{t("models.switched")}</span> : null}
+								</div>
+							) : null}
+							{!c.ok && c.reason ? <p className="text-caption text-[var(--color-danger)]">{c.reason}</p> : null}
+						</div>
+					))}
+				</section>
+			) : null}
+			{data?.references.length ? (
+				<details>
+					<summary className="cursor-pointer">{t("models.configReferences")}</summary>
+					{data.references.map((r, i) => (
+						// biome-ignore lint/suspicious/noArrayIndexKey: Different Bots can have the same name and model. No IDs are exposed.
+						<div key={r.kind + r.name + i} className={line}>
+							<span className={detail}>{t(`models.refKind.${r.kind}`)}</span>
+							<span className="flex-1">{r.kind === "scene" ? scene(r.name) : r.name}</span>
+							<span className={detail}>{r.model}</span>
+						</div>
+					))}
+				</details>
+			) : null}
+			{data?.expected.length ? (
+				<details>
+					<summary className="cursor-pointer">{t("models.predicted")}</summary>
+					{data.expected.map((e) => (
+						<div key={e.scene + e.position} className={line}>
+							<span className={detail}>{scene(e.scene)}</span>
+							<span className="flex-1">{e.model}</span>
+							{e.position > 1 ? <span className={detail}>{t("models.backup")}</span> : null}
+							<NetworkIcon channels={[e.transport]} />
+						</div>
+					))}
+				</details>
+			) : null}
+		</div>
 	);
 }

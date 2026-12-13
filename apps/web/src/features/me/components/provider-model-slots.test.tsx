@@ -4,7 +4,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { createI18n } from "@yonder/ui-i18n";
 import { useState } from "react";
 import { I18nextProvider } from "react-i18next";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { type ModelSlot, saveMetadata, slotsFromProvider } from "./provider-model-slots.ts";
 import { ProviderModelSlots } from "./provider-model-slots.tsx";
 
@@ -13,17 +13,25 @@ const initial: ModelSlot[] = [
 	{ key: "two", id: "m2", name: "Second", contextLength: "8K", maxOutput: "4K", efforts: [], note: "" },
 ];
 
-function TestSlots() {
+function TestSlots({
+	onTest = () => {},
+	available = [],
+	result,
+}: {
+	onTest?: (slot: ModelSlot) => void;
+	available?: string[];
+	result?: { ok: boolean; message: string };
+}) {
 	const [slots, setSlots] = useState(initial);
 	return (
 		<>
 			<ProviderModelSlots
 				slots={slots}
-				available={[]}
+				available={available}
 				disabled={false}
-				errorOf={() => undefined}
+				errorOf={(id) => (id === "one" ? result : undefined)}
 				onChange={setSlots}
-				onTest={() => {}}
+				onTest={onTest}
 				testing={null}
 				onFetch={() => {}}
 				onOpenPicker={() => {}}
@@ -45,7 +53,8 @@ test.each([
 			<TestSlots />
 		</I18nextProvider>,
 	);
-	for (const detail of screen.getAllByText(locale === "en" ? "Advanced" : "高级")) fireEvent.click(detail);
+	for (const detail of screen.getAllByRole("button", { name: locale === "en" ? "Advanced" : "高级" }))
+		fireEvent.click(detail);
 	const [first, second] = screen.getAllByRole("button", { name: label });
 	if (!first || !second) throw new Error("Two model slots expected");
 	expect(first).toHaveTextContent("medium");
@@ -114,4 +123,54 @@ test("a model the owner turned off keeps its row with the switch off, and the sa
 	expect(switches).toHaveLength(3);
 	expect(switches.map((item) => (item as HTMLInputElement).checked)).toEqual([true, true, false]);
 	expect(screen.getByRole("switch", { name: /让 AI 使用 haiku/ })).not.toBeChecked();
+});
+
+test("a collapsed row shows only the id, switch and disclosure, preserving every advanced edit", () => {
+	const onTest = vi.fn();
+	render(
+		<I18nextProvider i18n={createI18n("zh-CN")}>
+			<TestSlots onTest={onTest} available={["discovered"]} />
+		</I18nextProvider>,
+	);
+	const row = within(screen.getByRole("group", { name: "First" }));
+	const request = row.getByRole("textbox", { name: "请求模型" });
+	expect(row.getAllByRole("textbox")).toHaveLength(1);
+	const toggle = row.getByRole("button", { name: "高级" });
+	expect(toggle).toHaveAttribute("aria-expanded", "false");
+	expect(row.getAllByRole("button")).toEqual([toggle]);
+	fireEvent.change(request, { target: { value: "" } });
+	fireEvent.click(toggle);
+	expect(row.getByRole("button", { name: "测试" })).toBeDisabled();
+	fireEvent.change(request, { target: { value: "custom-id" } });
+	fireEvent.click(row.getByRole("switch"));
+	expect(toggle).toHaveAttribute("aria-expanded", "true");
+	fireEvent.change(row.getByLabelText("模型备注"), { target: { value: "For coding" } });
+	fireEvent.click(toggle);
+	expect(row.getAllByRole("textbox")).toHaveLength(1);
+	fireEvent.click(toggle);
+	fireEvent.click(row.getByRole("button", { name: "测试" }));
+	expect(onTest).toHaveBeenCalledWith(
+		expect.objectContaining({ id: "custom-id", enabled: false, note: "For coding", efforts: ["medium"] }),
+	);
+	expect(row.getByLabelText("模型备注")).toHaveValue("For coding");
+	fireEvent.click(row.getByRole("button", { name: "删除这个模型" }));
+	expect(screen.getByRole("textbox", { name: "请求模型" })).toHaveValue("m2");
+});
+
+test.each([
+	[true, "status", "成功 · m1 · 首字 213 ms"],
+	[false, "alert", "设备不在线"],
+] as const)("a probe with ok=%s keeps its result visible after folding", (ok, role, message) => {
+	render(
+		<I18nextProvider i18n={createI18n("zh-CN")}>
+			<TestSlots result={{ ok, message }} />
+		</I18nextProvider>,
+	);
+	const row = within(screen.getByRole("group", { name: "First" }));
+	const toggle = row.getByRole("button", { name: "高级" });
+	fireEvent.click(toggle);
+	expect(row.getByRole(role)).toHaveTextContent(message);
+	fireEvent.click(toggle);
+	expect(row.getByRole(role)).toBeVisible();
+	expect(within(screen.getByRole("group", { name: "Second" })).queryByRole(role)).toBeNull();
 });

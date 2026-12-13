@@ -1,5 +1,5 @@
 import { mkdir } from "node:fs/promises";
-import { expect, type Page, test } from "@playwright/test";
+import { devices, expect, type Page, test } from "@playwright/test";
 import type { DeviceSummary, DiscoverModelsRequest, Provider, SaveProviderRequest } from "@yonder/protocol";
 import { isolateChat } from "./chat-fixture.ts";
 
@@ -166,7 +166,7 @@ test("one editor selects Cloud or an approved Desktop, and Web sends only the ex
 	const bound = page.getByRole("listitem").filter({
 		has: page.getByText("本机模型 Vol.1", { exact: true }),
 	});
-	await expect(bound.getByText(/在线 · 工作 Mac/)).toBeVisible();
+	await expect(bound.getByRole("img", { name: /工作 Mac/ })).toBeVisible();
 	await expect(bound.getByText("密钥未配置", { exact: true })).toHaveCount(0);
 	await capture(page, "provider-web-list-device");
 	await bound.getByRole("button", { name: "编辑供应商", exact: true }).click();
@@ -339,7 +339,7 @@ test("desktop shell uses the same editor and keeps localhost in the current-devi
 	};
 	expect(registrations).toEqual([registerLocal]);
 	await expect(keyField).toHaveValue("synthetic-local-key");
-	await page.locator("summary").filter({ hasText: "高级" }).first().click();
+	await page.getByRole("button", { name: "高级", exact: true }).first().click();
 	const effort = page.getByRole("button", { name: "思考档位", exact: true }).first();
 	await effort.click();
 	const menu = page.getByRole("menu", { name: "思考档位" });
@@ -379,7 +379,7 @@ test("desktop shell uses the same editor and keeps localhost in the current-devi
 	await expect(protocol).toHaveText("Anthropic Messages");
 	await expect(url(page)).toHaveCount(0);
 	await expect(keyField).toHaveValue("");
-	await page.locator("summary").filter({ hasText: "高级" }).first().click();
+	await page.getByRole("button", { name: "高级", exact: true }).first().click();
 	await expect(effort).toContainText("low");
 	await expect(effort).toContainText("high");
 	await capture(page, "provider-canonical-desktop-bound-edit");
@@ -457,14 +457,14 @@ test("existing relay providers retain device identity and can be tested, but nev
 	await page.goto("/me/models/suppliers");
 	const custom = page.getByRole("listitem").filter({ hasText: "既有设备供应商" });
 	await expect(custom.getByText("既有设备供应商", { exact: true })).toBeVisible();
-	await expect(custom.getByText(/工作 Mac/)).toBeVisible();
+	await expect(custom.getByRole("img", { name: /工作 Mac/ })).toBeVisible();
 	await expect(custom.locator("svg.lucide-cloud")).toHaveCount(0);
 	await expect(custom.getByRole("button", { name: "编辑供应商" })).toHaveCount(0);
 	await expect(page.getByText("http://127.0.0.1:9012/v1", { exact: true })).toHaveCount(0);
 	await custom.getByRole("button", { name: "更多操作", exact: true }).click();
-	await expect(page.getByRole("button", { name: "复制", exact: true })).toHaveCount(0);
-	await expect(page.getByRole("button", { name: "删除供应商", exact: true })).toBeEnabled();
-	await page.getByRole("button", { name: "检测连通", exact: true }).click();
+	await expect(page.getByRole("menuitem", { name: "复制", exact: true })).toHaveCount(0);
+	await expect(page.getByRole("menuitem", { name: "删除供应商", exact: true })).toBeEnabled();
+	await page.getByRole("menuitem", { name: "检测连通", exact: true }).click();
 	await expect(custom.getByText("连接成功", { exact: true })).toBeVisible();
 	await capture(page, "provider-legacy-relay-list");
 });
@@ -569,73 +569,72 @@ for (const [width, height] of [
 	[1140, 760],
 	[390, 844],
 ] as const) {
-	test(`provider activity and editor at ${width}`, async ({ page }) => {
-		await setup(page, { configured: true });
-		await page.setViewportSize({ width, height });
-		await page.route("**/v1/providers/usage", (route) =>
-			route.fulfill({
-				json: {
-					items: [
-						{
-							providerId: savedCloud.id,
-							days: 30,
-							calls: 18,
-							systemCalls: 1,
-							unknownCostCalls: 0,
-							costs: [{ currency: "USD", amount: "2.12", source: "computed" }],
-						},
-					],
-				},
-			}),
-		);
-		await page.route("**/v1/providers/*/balance", (route) =>
-			route.fulfill({
-				json: {
-					status: "ok",
-					checkedAt: "2026-12-13T01:00:00Z",
-					available: true,
-					balances: [{ currency: "USD", amount: "12.75" }],
-				},
-			}),
-		);
-		await page.route("**/v1/providers/*/insights", (route) =>
-			route.fulfill({
-				json: {
-					providerId: savedCloud.id,
-					days: 30,
-					calls: 18,
-					systemCalls: 1,
-					unknownCostCalls: 0,
-					costs: [{ source: "computed", currency: "USD", amount: "2.12" }],
-					references: [{ kind: "bot", name: "工作助手", model: "legacy" }],
-					expected: [{ scene: "task", model: "legacy", position: 1, transport: "cloud" }],
-					recent: [
-						{
-							scene: "task",
-							ok: true,
-							at: "2026-12-13T01:00:00Z",
-							model: "legacy",
-							fallbackIndex: 1,
-							transport: "cloud",
-							reason: null,
-							runId: null,
-						},
-					],
-				},
-			}),
-		);
-		await page.goto("/me/models/suppliers");
-		await expect(page.getByText(savedCloud.name, { exact: true })).toBeVisible();
-		await expect(page.getByText(/2.12 USD/)).toBeVisible();
-		await capture(page, `list-${width}`);
-		await page.getByRole("button", { name: /用量与调用/ }).click();
-		await expect(page.getByText(/12.75 USD/).last()).toBeVisible();
-		await expect(page.getByText(/工作助手/)).toBeVisible();
-		await capture(page, `activity-${width}`);
-		await page.keyboard.press("Escape");
-		await page.getByRole("button", { name: "编辑供应商", exact: true }).click();
-		await expect(name(page)).toHaveValue(savedCloud.name);
-		await capture(page, `edit-${width}`);
+	test.describe(`width ${width}`, () => {
+		if (width === 390) test.use({ isMobile: true, hasTouch: true, userAgent: devices["iPhone 15"].userAgent });
+		test(`provider activity and editor at ${width}`, async ({ page }) => {
+			await setup(page, { configured: true });
+			await page.setViewportSize({ width, height });
+			const reads: string[] = [];
+			page.on("request", (request) => {
+				const path = new URL(request.url()).pathname;
+				if (path.startsWith("/v1/providers/")) reads.push(path);
+			});
+			await page.route("**/v1/providers/*/insights", (route) =>
+				route.fulfill({
+					json: {
+						providerId: savedCloud.id,
+						days: 30,
+						calls: 18,
+						systemCalls: 1,
+						unknownCostCalls: 0,
+						costs: [{ source: "computed", currency: "USD", amount: "2.12" }],
+						references: [{ kind: "bot", name: "工作助手", model: "legacy" }],
+						expected: [{ scene: "task", model: "legacy", position: 1, transport: "cloud" }],
+						recent: [
+							{
+								scene: "task",
+								ok: true,
+								at: "2026-12-13T01:00:00Z",
+								model: "legacy",
+								fallbackIndex: 1,
+								transport: "cloud",
+								reason: null,
+								runId: null,
+							},
+						],
+					},
+				}),
+			);
+			await page.goto("/me/models/suppliers");
+			await expect(page.getByText(savedCloud.name, { exact: true })).toBeVisible();
+			expect(reads).toEqual([]);
+			await capture(page, `list-${width}`);
+			const more = page.getByRole("button", { name: "更多操作", exact: true });
+			if (width === 1140) {
+				await more.focus();
+				await page.keyboard.press("ArrowDown");
+				await expect(page.getByRole("menuitem", { name: "用量与调用" })).toBeFocused();
+				await page.keyboard.press("Escape");
+				await expect(more).toBeFocused();
+			}
+			await more.click();
+			const activity = page.getByRole(width === 1140 ? "menuitem" : "button", { name: "用量与调用", exact: true });
+			await expect(activity).toBeVisible();
+			await capture(page, `menu-${width}`);
+			await activity.click();
+			await expect(page.getByText(/2.12 USD/)).toBeVisible();
+			expect(reads).toEqual([`/v1/providers/${savedCloud.id}/insights`]);
+			await expect(page.getByText(/工作助手/)).not.toBeVisible();
+			await capture(page, `activity-${width}`);
+			await page.getByText("配置引用", { exact: true }).click();
+			await expect(page.getByText(/工作助手/)).toBeVisible();
+			await page.getByText("场景路由", { exact: true }).click();
+			await capture(page, `routes-${width}`);
+			await page.keyboard.press("Escape");
+			await page.getByRole("button", { name: "编辑供应商", exact: true }).click();
+			await expect(name(page)).toHaveValue(savedCloud.name);
+			await capture(page, `edit-${width}`);
+		});
 	});
 }
 
@@ -711,45 +710,41 @@ for (const [width, height] of [
 	[1140, 760],
 	[390, 844],
 ] as const) {
-	test(`multiple providers at ${width}`, async ({ page }) => {
-		await setup(page);
-		await page.setViewportSize({ width, height });
-		const providers: Provider[] = ["个人账号", "本机推理", "项目备用", "团队订阅", "研发网关"].map((name, index) => {
-			const model = ["chat-flash", "qwen-32b", "coder-v2", "chat-pro", "reasoning-v3"][index] ?? "chat";
-			return {
-				...savedCloud,
-				id: savedCloud.id + index,
-				name,
-				models: [model, `${model}-mini`],
-				defaultModel: model,
-				...(index === 1 || index === 4
-					? {
-							...expectedTarget,
-							deviceName: device.name,
-							deviceStatus: index === 1 ? "online" : "offline",
-							transports: index === 1 ? ["device"] : ["cloud", "device"],
-						}
-					: {}),
-			};
+	test.describe(`width ${width}`, () => {
+		if (width === 390) test.use({ isMobile: true, hasTouch: true, userAgent: devices["iPhone 15"].userAgent });
+		test(`multiple providers at ${width}`, async ({ page }) => {
+			await setup(page);
+			await page.setViewportSize({ width, height });
+			const providers: Provider[] = ["个人账号", "本机推理", "项目备用", "团队订阅", "研发网关"].map((name, index) => {
+				const model = ["chat-flash", "qwen-32b", "coder-v2", "chat-pro", "reasoning-v3"][index] ?? "chat";
+				return {
+					...savedCloud,
+					id: savedCloud.id + index,
+					name,
+					models: [model, `${model}-mini`],
+					defaultModel: model,
+					...(index === 1 || index === 4
+						? {
+								...expectedTarget,
+								deviceName: device.name,
+								deviceStatus: index === 1 ? "online" : "offline",
+								transports: index === 1 ? ["device"] : ["cloud", "device"],
+							}
+						: {}),
+				};
+			});
+			await page.route("**/v1/providers", (route) => route.fulfill({ json: { items: providers, platformModels: [] } }));
+			await page.goto("/me/models/suppliers");
+			await expect(page.getByText("研发网关")).toBeVisible();
+			await capture(page, `multi-${width}`);
+			await page.getByRole("button", { name: "更多操作", exact: true }).last().click();
+			const remove = page.getByRole(width === 1140 ? "menuitem" : "button", { name: "删除供应商", exact: true });
+			await expect(remove).toBeInViewport();
+			await capture(page, `edge-menu-${width}`);
+			await remove.click();
+			await expect(page.getByRole("dialog", { name: /删除.*研发网关/ })).toBeVisible();
+			await capture(page, `delete-${width}`);
 		});
-		await page.route("**/v1/providers", (route) => route.fulfill({ json: { items: providers, platformModels: [] } }));
-		await page.route("**/v1/providers/usage", (route) =>
-			route.fulfill({
-				json: {
-					items: providers.map((p, i) => ({
-						providerId: p.id,
-						days: 30,
-						calls: i * 8,
-						systemCalls: 0,
-						unknownCostCalls: i * 8,
-						costs: i === 3 ? [{ currency: "USD", amount: "12.82", source: "reported" }] : [],
-					})),
-				},
-			}),
-		);
-		await page.goto("/me/models/suppliers");
-		await expect(page.getByText("研发网关")).toBeVisible();
-		await capture(page, `multi-${width}`);
 	});
 }
 
@@ -773,3 +768,32 @@ test("300 discovered models stay candidates, only two explicitly selected models
 	await expect.poll(() => requests.saves[0]?.models).toEqual(["candidate-1", "candidate-299"]);
 	expect(Object.keys(requests.saves[0]?.metadata ?? {})).toEqual(["candidate-1", "candidate-299"]);
 });
+
+for (const [width, height] of [
+	[1140, 760],
+	[390, 844],
+] as const) {
+	test.describe(`width ${width}`, () => {
+		if (width === 390) test.use({ isMobile: true, hasTouch: true, userAgent: devices["iPhone 15"].userAgent });
+		test(`edit several models at ${width}`, async ({ page }) => {
+			await setup(page);
+			await page.setViewportSize({ width, height });
+			const models = ["chat-flash", "chat-pro", "reasoning-mini", "coder-v2", "coder-fast"];
+			const provider = {
+				...savedCloud,
+				name: "个人账号",
+				models,
+				defaultModel: models[0],
+				metadata: { "chat-pro": { contextLength: 128000, note: "项目文档" } },
+			};
+			await page.route("**/v1/providers", (route) =>
+				route.fulfill({ json: { items: [provider], platformModels: [] } }),
+			);
+			await page.goto("/me/models/suppliers");
+			await page.getByRole("button", { name: "编辑供应商" }).click();
+			await expect(name(page)).toHaveValue("个人账号");
+			await expect(page.getByRole("textbox", { name: "请求模型" })).toHaveCount(5);
+			await capture(page, `many-edit-${width}`);
+		});
+	});
+}

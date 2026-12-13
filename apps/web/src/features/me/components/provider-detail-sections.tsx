@@ -1,12 +1,11 @@
-import type { Provider, ProviderReference, ProviderReferencesResponse, ProviderTestResult } from "@yonder/protocol";
-import { Button, EmptyState, FormSection, ListGroup, ListValue } from "@yonder/ui-components";
-import { ApiError, useProviderReferences, useProviderTest } from "@yonder/ui-data";
+import type { Provider, ProviderReference, ProviderReferencesResponse } from "@yonder/protocol";
+import { Button, EmptyState, ListGroup, ListValue } from "@yonder/ui-components";
+import { ApiError, useProviderReferences } from "@yonder/ui-data";
 import type { TFunction } from "i18next";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 /** One reference as a line: what kind of place, and its own name. */
-export function referenceLine(reference: ProviderReference, t: TFunction): string {
+function referenceLine(reference: ProviderReference, t: TFunction): string {
 	switch (reference.kind) {
 		case "global":
 			return t("models.fallbackTitle");
@@ -24,7 +23,7 @@ export function referenceLine(reference: ProviderReference, t: TFunction): strin
  * scenes, then Bots, then task sessions. A task session with no title is named by its id, because a
  * blank line would hide which one it is.
  */
-export function referenceLinesOf(references: ProviderReferencesResponse["references"]): ProviderReference[] {
+function referenceLinesOf(references: ProviderReferencesResponse["references"]): ProviderReference[] {
 	return [
 		...(references.global ? [{ kind: "global" as const }] : []),
 		...references.scenes.map((scene): ProviderReference => ({ kind: "scene", scene })),
@@ -37,8 +36,7 @@ export function referenceLinesOf(references: ProviderReferencesResponse["referen
 
 /**
  * The references a refused delete carries, as lines. The server sends them in `details.reason` as a
- * JSON string of the same three lists the read-only section shows; anything it omitted is read from
- * the references endpoint instead.
+ * JSON string. Only a conflict with no lines needs a separate references request.
  */
 export function conflictLines(cause: unknown, t: TFunction): string[] {
 	if (!(cause instanceof ApiError) || cause.status !== 409) return [];
@@ -79,107 +77,23 @@ export function deleteErrorMessage(cause: unknown, t: TFunction): string {
 	return t("models.saveFailed");
 }
 
-/** Whether the server's grouped lists hold anything at all. */
-export function referencesHasItems(references: ProviderReferencesResponse["references"] | undefined): boolean {
-	if (!references) return false;
-	return Boolean(
-		references.global || references.scenes.length || references.bots.length || references.taskSessions.length,
-	);
-}
-
-/**
- * 「试一下」: one real sentence through this saved provider. Success names the model and how soon the
- * first token came back; a failure shows the upstream's own status and body, in the danger colour,
- * with no friendlier substitute. Only a saved provider can be tried, so the server has the key.
- */
-export function ProviderTryOut({ provider }: { provider: Provider }) {
+/** Only mounted for an incomplete delete conflict. Opening the editor never fetches references. */
+function ConflictReferences({ provider }: { provider: Provider }) {
 	const { t } = useTranslation();
-	const test = useProviderTest();
-	const [result, setResult] = useState<ProviderTestResult | null>(null);
-	const failed = result !== null && !result.ok;
-	const footer =
-		result === null ? undefined : failed ? (
-			<span role="alert" className="text-[var(--color-danger)]">
-				{/* A null status means nothing upstream answered; the body alone is all the server has to say. */}
-				{result.error === undefined ? t("models.testFailed") : null}
-				{result.error && result.error.status !== null ? t("models.tryStatus", { status: result.error.status }) : null}
-				{result.error?.body ? (
-					<span className="mt-[var(--spacing-1)] block break-words whitespace-pre-wrap">{result.error.body}</span>
-				) : null}
-			</span>
-		) : (
-			<span role="status">{t("models.trySucceeded", { model: result.model, ms: result.firstTokenMs ?? 0 })}</span>
-		);
+	const references = useProviderReferences(provider.id);
+	if (references.isLoading) return <p>{t("app.loading")}</p>;
+	if (references.isError) return <p>{t("app.loadFailed")}</p>;
+	const lines = references.data ? referenceLinesOf(references.data.references) : [];
+	if (!lines.length) return <EmptyState variant="inline" title={t("models.referencesEmpty")} />;
 	return (
-		<FormSection footer={footer}>
-			<div>
-				<Button
-					variant="secondary"
-					size="sm"
-					loading={test.isPending}
-					disabled={test.isPending}
-					onClick={() => {
-						setResult(null);
-						test.mutate(
-							{ id: provider.id, ...(provider.defaultModel ? { model: provider.defaultModel } : {}) },
-							{
-								onSuccess: (answer) => setResult(answer),
-								onError: (cause) =>
-									// A rejected request (device offline, network) has no upstream body; the model it
-									// would have tried still names what failed.
-									setResult({
-										ok: false,
-										model: provider.defaultModel ?? "",
-										firstTokenMs: null,
-										...(cause instanceof ApiError && typeof cause.details?.status === "number"
-											? { error: { status: cause.details.status as number, body: String(cause.details.body ?? "") } }
-											: {}),
-									}),
-							},
-						);
-					}}
-				>
-					{test.isPending ? t("models.tryRunning") : t("models.tryTitle")}
-				</Button>
-			</div>
-		</FormSection>
-	);
-}
-
-/**
- * 「被这些场景用着」: a read-only list of every place that answers with this provider, so deleting it
- * is a decision made with the consequences in view. The server refuses a delete while any remain.
- */
-export function ProviderReferences({ provider }: { provider: Provider }) {
-	const { t } = useTranslation();
-	// A saved provider id is `prv_…`; the add/duplicate form has none yet, so nothing is requested.
-	const references = useProviderReferences(provider.id.startsWith("prv") ? provider.id : null);
-	return (
-		<ListGroup
-			title={t("models.referencesTitle")}
-			footer={
-				references.isError ? (
-					<span role="alert" className="text-[var(--color-danger)]">
-						{t("app.loadFailed")}
-					</span>
-				) : undefined
-			}
-		>
-			{references.isLoading ? (
-				<ListValue title={t("app.loading")} value="" />
-			) : references.isError ? (
-				<ListValue title={t("app.loadFailed")} value={t("app.retry")} />
-			) : references.data && referencesHasItems(references.data.references) ? (
-				referenceLinesOf(references.data.references).map((reference) => (
-					<ListValue
-						key={`${reference.kind}-${reference.kind === "scene" ? reference.scene : "id" in reference ? reference.id : ""}`}
-						title={referenceLine(reference, t)}
-						value={t("models.inUse")}
-					/>
-				))
-			) : (
-				<EmptyState variant="inline" as="li" title={t("models.referencesEmpty")} />
-			)}
+		<ListGroup>
+			{lines.map((reference) => (
+				<ListValue
+					key={`${reference.kind}-${reference.kind === "scene" ? reference.scene : "id" in reference ? reference.id : ""}`}
+					title={referenceLine(reference, t)}
+					value={t("models.inUse")}
+				/>
+			))}
 		</ListGroup>
 	);
 }
@@ -210,7 +124,7 @@ export function ProviderDeleteConflict({
 					))}
 				</ListGroup>
 			) : (
-				<ProviderReferences provider={provider} />
+				<ConflictReferences provider={provider} />
 			)}
 			<div>
 				<Button variant="secondary" size="sm" onClick={onClose}>

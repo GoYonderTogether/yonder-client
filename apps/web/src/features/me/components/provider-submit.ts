@@ -1,14 +1,12 @@
 import type { Provider, ProviderModelMetadata, ProviderProtocol, ProviderTransport } from "@yonder/protocol";
-import { useProviderActions } from "@yonder/ui-data";
+import { ApiError, useProviderActions, useProviderTest } from "@yonder/ui-data";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type NativeProviderBinding, normalizeAddress, type ProviderAddFailure } from "./provider-helpers.ts";
 import { completeSlots, type ModelSlot, saveMetadata } from "./provider-model-slots.ts";
 
 /**
- * Discover and save, the two calls that touch the network.
- *
- * Both share one rule: a call that started before the form changed is discarded, because its
+ * A call that started before the form changed is discarded, because its
  * answer would describe a provider the form no longer shows. The version counter is that guard,
  * and every field change bumps it.
  */
@@ -28,6 +26,7 @@ export function useProviderSubmit(options: {
 }) {
 	const { t } = useTranslation();
 	const actions = useProviderActions();
+	const probe = useProviderTest();
 	const setError = options.setError;
 	const [fetching, setFetching] = useState(false);
 	const [saving, setSaving] = useState(false);
@@ -88,7 +87,7 @@ export function useProviderSubmit(options: {
 		try {
 			await actions.save(options.provider?.id, {
 				name: values.name.trim(),
-				note: values.note.trim() || null,
+				note: values.note === options.provider?.note ? values.note : values.note.trim() || null,
 				// Only the models the owner left on are offered: a row switched off keeps its metadata
 				// but is not sent as a model, so the server keeps the owner's switch for it.
 				models: slots.filter((slot) => slot.enabled !== false).map((slot) => slot.id.trim()),
@@ -120,11 +119,31 @@ export function useProviderSubmit(options: {
 	 */
 	async function test(modelId: string): Promise<{ ok: boolean; message: string }> {
 		if (!options.provider) return { ok: false, message: t("models.testSaveFirst") };
+		function failure(status?: unknown, body?: unknown) {
+			const message = [
+				typeof status === "number" ? t("models.tryStatus", { status }) : "",
+				typeof body === "string" ? body : "",
+			]
+				.filter(Boolean)
+				.join(" · ");
+			return { ok: false, message: message || t("models.testFailed") };
+		}
 		try {
-			const { ok } = await actions.test.mutateAsync({ id: options.provider.id, model: modelId });
-			return { ok, message: ok ? "" : t("models.testFailed") };
+			const result = await probe.mutateAsync({ id: options.provider.id, model: modelId });
+			if (!result.ok) return failure(result.error?.status, result.error?.body);
+			return {
+				ok: true,
+				message:
+					result.firstTokenMs == null
+						? t("models.testPassed")
+						: t("models.trySucceeded", { model: result.model, ms: result.firstTokenMs }),
+			};
 		} catch (cause) {
-			return { ok: false, message: cause instanceof Error ? cause.message : t("models.testFailed") };
+			if (cause instanceof ApiError) {
+				if (cause.details?.reason === "device_offline") return { ok: false, message: t("models.deviceUnavailable") };
+				return failure(cause.details?.status, cause.details?.body ?? cause.details?.reason);
+			}
+			return failure(null, cause instanceof Error ? cause.message : undefined);
 		}
 	}
 

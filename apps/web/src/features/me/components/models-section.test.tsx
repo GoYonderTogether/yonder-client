@@ -30,7 +30,7 @@ const providerData = vi.hoisted(() => ({
 }));
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
-	useProviderActivity: () => ({ insights: {}, balance: {} }),
+	useProviderActivity: () => ({}),
 	useProviders: () => ({
 		data: {
 			// A stale response from an older server must not expose platform details either.
@@ -151,7 +151,7 @@ test("searches the person's own providers, without searching hidden vendor metad
 	await user.type(search, "personal-model");
 	const row = screen.getByText("Personal provider").closest("li");
 	if (!row) throw new Error("provider row missing");
-	expect(within(row).getByText("2 models")).toBeVisible();
+	expect(within(row).getByText("personal-model-cheap")).toBeVisible();
 	expect(within(row).getByRole("button", { name: "Edit provider" })).toBeVisible();
 	expect(within(row).queryByText("https://personal.example.net")).toBeNull();
 	await user.clear(search);
@@ -186,16 +186,16 @@ test("provider actions open outside the clipped list and return focus on Escape"
 	show("en", "suppliers", onOpenPage);
 	const trigger = screen.getByRole("button", { name: "More actions" });
 	await user.click(trigger);
-	const dialog = screen.getByRole("dialog", { name: "Personal provider" });
+	const dialog = screen.getByRole("menu", { name: "More actions" });
 	expect(dialog.closest("ul")).toBeNull();
-	expect(within(dialog).getByRole("button", { name: "Test connection" })).toBeVisible();
-	expect(within(dialog).getByRole("button", { name: "Delete provider" })).toBeEnabled();
+	expect(within(dialog).getByRole("menuitem", { name: "Test connection" })).toBeVisible();
+	expect(within(dialog).getByRole("menuitem", { name: "Delete provider" })).toBeEnabled();
 	await user.keyboard("{Escape}");
 	expect(trigger).toHaveAttribute("aria-expanded", "false");
 	expect(trigger).toHaveFocus();
 	await user.keyboard("{Enter}");
 	await user.click(
-		within(screen.getByRole("dialog", { name: "Personal provider" })).getByRole("button", { name: "Duplicate" }),
+		within(screen.getByRole("menu", { name: "More actions" })).getByRole("menuitem", { name: "Duplicate" }),
 	);
 	expect(onOpenPage).toHaveBeenCalledWith("duplicate-user");
 });
@@ -230,13 +230,13 @@ test("deleting asks first, then a 409 lists the places still using the provider"
 	show("en", "suppliers");
 	await user.click(screen.getByRole("button", { name: "More actions" }));
 	await user.click(
-		within(screen.getByRole("dialog", { name: "Personal provider" })).getByRole("button", {
+		within(screen.getByRole("menu", { name: "More actions" })).getByRole("menuitem", {
 			name: "Delete provider",
 		}),
 	);
-	const confirm = screen.getByRole("dialog", { name: "Delete provider Personal provider? This cannot be undone." });
+	const confirm = screen.getByRole("dialog", { name: "Delete “Personal provider”?" });
 	expect(remove).not.toHaveBeenCalled();
-	await user.click(within(confirm).getByRole("button", { name: "Delete provider" }));
+	await user.click(within(confirm).getByRole("button", { name: "Delete" }));
 	expect(remove).toHaveBeenCalledWith("user", expect.anything());
 	expect(await screen.findByText("Cannot delete: these still use it.")).toBeVisible();
 	expect(screen.getByText("Bot · Alpha")).toBeVisible();
