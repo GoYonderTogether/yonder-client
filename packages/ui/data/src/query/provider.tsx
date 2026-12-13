@@ -6,9 +6,9 @@
 import { useIsRestoring, useQueryClient } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import type { Endpoints } from "@yonder/api-client";
-import { ApiClient, createEndpoints } from "@yonder/api-client";
+import { ApiClient, ApiError, createEndpoints, NetworkError } from "@yonder/api-client";
 import type { MeResponse } from "@yonder/protocol";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { createContext, useContext, useEffect, useMemo, useRef } from "react";
 import { useSessionStore } from "../auth/session-store.ts";
 import { createMemoryTokenStore } from "../auth/token-store.ts";
@@ -80,6 +80,7 @@ export function DataProvider({
 		persister.activate();
 		return () => persister.dispose();
 	}, [persister]);
+	const cancelBootstrap = useRef<(() => void) | undefined>(undefined);
 	const clientParts = useMemo(() => {
 		const realtime: RealtimeConnection = new RealtimeConnection({
 			baseUrl,
@@ -99,6 +100,7 @@ export function DataProvider({
 			appVersion,
 			...(refreshAccessToken ? { refreshAccessToken } : {}),
 			onSessionLost: () => {
+				cancelBootstrap.current?.();
 				void onSessionChange?.();
 				void clearChatCache().catch(() => {});
 				if (clientKind === "web") storage.set(WEB_SESSION_EXPIRY, "0");
@@ -123,6 +125,7 @@ export function DataProvider({
 			storage,
 			flushQueryCache: persister.flush,
 			async startSession(session) {
+				cancelBootstrap.current?.();
 				await onSessionChange?.();
 				await clearChatCache();
 				realtime.stop();
@@ -133,6 +136,7 @@ export function DataProvider({
 				useSessionStore.setState({ status: "signed-in", booting: false });
 			},
 			signOutLocal() {
+				cancelBootstrap.current?.();
 				// An explicit sign-out and the realtime revocation can arrive together.
 				pendingSignOut.current ??= Promise.resolve()
 					.then(async () => {
@@ -168,6 +172,7 @@ export function DataProvider({
 				}}
 			>
 				<SessionBootstrapper
+					cancelBootstrap={cancelBootstrap}
 					web={clientKind === "web"}
 					refreshTokenStorage={refreshTokenStorage}
 					restoreUnmarkedWebSession={restoreUnmarkedWebSession}
@@ -183,10 +188,12 @@ export function DataProvider({
  * This lets the existing cache open for returning users while offline.
  */
 function SessionBootstrapper({
+	cancelBootstrap,
 	web,
 	refreshTokenStorage,
 	restoreUnmarkedWebSession,
 }: {
+	cancelBootstrap: RefObject<(() => void) | undefined>;
 	web: boolean;
 	refreshTokenStorage: DataProviderProps["refreshTokenStorage"];
 	restoreUnmarkedWebSession: boolean;
@@ -217,20 +224,44 @@ function SessionBootstrapper({
 		};
 		// Bound the visible wait without interrupting a cookie rotation already in flight.
 		const timeout = known ? undefined : setTimeout(finishWaiting, 8_000);
-		void client
-			.refreshSession({ throwOnUnavailable: true })
-			.then((ok) => {
+		const delays = [1_000, 3_000, 10_000, 30_000];
+		let attempt = 0;
+		let retry: ReturnType<typeof setTimeout> | undefined;
+		function clearRetry() {
+			clearTimeout(retry);
+			window.removeEventListener("online", restore);
+			window.removeEventListener("focus", restore);
+		}
+		function stop() {
+			cancelled = true;
+			clearTimeout(timeout);
+			clearRetry();
+			if (cancelBootstrap.current === stop) cancelBootstrap.current = undefined;
+		}
+		async function restore() {
+			// Only listen between attempts. An in-flight refresh owns cookie rotation.
+			clearRetry();
+			if (cancelled || useSessionStore.getState().status === "signed-out") return;
+			try {
+				const ok = Boolean(client.accessToken) || (await client.refreshSession({ throwOnUnavailable: true }));
 				if (cancelled || ok !== Boolean(client.accessToken)) return;
 				if (!ok && web) storage.set(WEB_SESSION_EXPIRY, "0");
 				useSessionStore.setState({ status: ok ? "signed-in" : "signed-out", booting: false });
-			})
-			.catch(finishWaiting)
-			.finally(() => clearTimeout(timeout));
-		return () => {
-			cancelled = true;
-			clearTimeout(timeout);
-		};
-	}, [client, queryClient, refreshTokenStorage, restoreUnmarkedWebSession, restoring, storage, web]);
+			} catch (error) {
+				finishWaiting();
+				if (cancelled || !(error instanceof NetworkError || (error instanceof ApiError && error.status >= 500))) return;
+				const delay = delays[attempt++];
+				if (delay !== undefined) retry = setTimeout(restore, delay);
+				window.addEventListener("online", restore);
+				window.addEventListener("focus", restore);
+			} finally {
+				clearTimeout(timeout);
+			}
+		}
+		cancelBootstrap.current = stop;
+		void restore();
+		return stop;
+	}, [cancelBootstrap, client, queryClient, refreshTokenStorage, restoreUnmarkedWebSession, restoring, storage, web]);
 
 	return null;
 }

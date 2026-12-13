@@ -112,3 +112,104 @@ test("a legacy web profile can open offline until the server confirms that its s
 	expect(retried.result.current.client.accessToken).toBe("restored-access");
 	retried.unmount();
 });
+
+function offlineBootstrap(known: boolean) {
+	vi.useFakeTimers();
+	vi.stubGlobal("WebSocket", undefined);
+	const fetch = vi.fn().mockRejectedValue(new TypeError("offline"));
+	vi.stubGlobal("fetch", fetch);
+	const storage = createMemoryStorage();
+	if (known) storage.set(WEB_SESSION_EXPIRY, String(Date.now() + 60_000));
+	const wrapper = ({ children }: { children: ReactNode }) => (
+		<StrictMode>
+			<DataProvider baseUrl="" appVersion="test" clientKind="web" storage={storage}>
+				{children}
+			</DataProvider>
+		</StrictMode>
+	);
+	return { ...renderHook(() => useData(), { wrapper }), fetch };
+}
+
+test.each([true, false])("offline bootstrap recovers without remounting, cached session: %s", async (known) => {
+	const { result, fetch, unmount } = offlineBootstrap(known);
+	await act(() => vi.advanceTimersByTimeAsync(1));
+	expect(fetch).toHaveBeenCalledOnce();
+	expect(useSessionStore.getState()).toMatchObject({ status: known ? "signed-in" : "unknown", booting: false });
+	try {
+		fetch.mockResolvedValueOnce(new Response(JSON.stringify({ accessToken: "restored" })));
+		await act(async () => {
+			if (known) {
+				window.dispatchEvent(new Event("online"));
+				window.dispatchEvent(new Event("focus"));
+			}
+			await vi.advanceTimersByTimeAsync(60_000);
+		});
+		expect(result.current.client.accessToken).toBe("restored");
+		expect(useSessionStore.getState().status).toBe("signed-in");
+		expect(fetch).toHaveBeenCalledTimes(2);
+	} finally {
+		unmount();
+		vi.useRealTimers();
+	}
+});
+
+test.each(["sign out", "sign in", "unmount", "rejection"])("bootstrap retries stop on %s", async (action) => {
+	const { result, fetch, unmount } = offlineBootstrap(true);
+	await act(() => vi.advanceTimersByTimeAsync(1));
+	expect(fetch).toHaveBeenCalledOnce();
+	try {
+		if (action === "sign out") await act(() => result.current.signOutLocal());
+		if (action === "sign in") await act(() => result.current.startSession({ accessToken: "other" }));
+		if (action === "unmount") unmount();
+		if (action === "rejection") {
+			fetch.mockResolvedValueOnce(new Response("{}", { status: 401 }));
+			await act(() => vi.advanceTimersByTimeAsync(2_000));
+			expect(useSessionStore.getState().status).toBe("signed-out");
+		}
+		window.dispatchEvent(new Event("focus"));
+		await act(() => vi.advanceTimersByTimeAsync(60_000));
+		expect(fetch).toHaveBeenCalledTimes(action === "rejection" ? 2 : 1);
+		if (action === "sign in") expect(result.current.client.accessToken).toBe("other");
+	} finally {
+		unmount();
+		vi.useRealTimers();
+	}
+});
+
+test("shell startup stops polling, then recovers on focus and rotates its token once", async () => {
+	vi.useFakeTimers();
+	vi.stubGlobal("WebSocket", undefined);
+	const fetch = vi.fn().mockResolvedValue({ ok: false, status: 503, json: async () => ({}) });
+	vi.stubGlobal("fetch", fetch);
+	const storage = createMemoryStorage();
+	const refreshTokenStorage = { get: () => "first", set: vi.fn() };
+	const wrapper = ({ children }: { children: ReactNode }) => (
+		<DataProvider
+			baseUrl=""
+			appVersion="test"
+			clientKind="shell"
+			storage={storage}
+			refreshTokenStorage={refreshTokenStorage}
+		>
+			{children}
+		</DataProvider>
+	);
+	const { result, unmount } = renderHook(() => useData(), { wrapper });
+	try {
+		await act(() => vi.advanceTimersByTimeAsync(1));
+		await act(() => vi.advanceTimersByTimeAsync(120_000));
+		expect(fetch).toHaveBeenCalledTimes(5);
+		expect(refreshTokenStorage.set).not.toHaveBeenCalled();
+		const connect = vi.spyOn(result.current.realtime, "connect");
+		fetch.mockResolvedValueOnce(new Response(JSON.stringify({ accessToken: "active", refreshToken: "second" })));
+		await act(async () => {
+			window.dispatchEvent(new Event("focus"));
+		});
+		expect(fetch).toHaveBeenCalledTimes(6);
+		expect(connect).toHaveBeenCalledOnce();
+		expect(refreshTokenStorage.set).toHaveBeenCalledExactlyOnceWith("second");
+	} finally {
+		unmount();
+		vi.useRealTimers();
+	}
+});
