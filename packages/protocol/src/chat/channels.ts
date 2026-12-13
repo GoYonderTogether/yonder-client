@@ -18,8 +18,9 @@ export type ChannelConversationAction = "allow" | "temporary" | "close" | "reset
 
 export interface ExternalChannelConversation {
 	id: string;
-	kind: "owner" | "direct" | "group";
+	kind: "direct" | "group";
 	title?: string | null;
+	avatarUrl?: string | null;
 	lastMessage?: string | null;
 	state: "pending" | "open" | "temporary" | "closed";
 	expiresAt: string | null;
@@ -29,7 +30,7 @@ export interface ExternalChannelConversation {
 export interface ExternalChannelMessagePage {
 	items: {
 		id: string;
-		sender: "bot" | "owner" | "external";
+		sender: "bot" | "external";
 		name: string | null;
 		text: string;
 		createdAt: string;
