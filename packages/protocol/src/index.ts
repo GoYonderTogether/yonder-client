@@ -442,6 +442,8 @@ export type {
 	NoteUpdateMode,
 	PlatformModel,
 	Provider,
+	ProviderBalance,
+	ProviderInsights,
 	ProviderList,
 	ProviderModelMetadata,
 	ProviderProtocol,

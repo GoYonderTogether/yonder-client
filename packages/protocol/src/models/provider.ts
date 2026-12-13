@@ -96,7 +96,7 @@ export interface SaveProviderRequest {
 	 * travels in `metadata` as usual, so turning one back on shows the window and levels it had.
 	 */
 	disabledModels?: string[];
-	/** Which of `models` this provider answers with; defaults to the first when omitted. */
+	/** Which of `models` this provider answers with; omitting it preserves an existing enabled default, otherwise picks the first. */
 	defaultModel?: string | null;
 	apiKey?: string;
 	metadata?: Record<string, ProviderModelMetadata>;
@@ -299,4 +299,33 @@ export interface ProviderTestResult {
 	/** Milliseconds from the request to the first streamed token; null when nothing arrived. */
 	firstTokenMs: number | null;
 	error?: { status: number | null; body: string };
+}
+
+/** A fresh reading from the upstream account. Unsupported and failed readings have no numeric value. */
+export type ProviderBalance =
+	| { status: "ok"; checkedAt: string; available: boolean; balances: { currency: string; amount: string }[] }
+	| { status: "unsupported" | "unavailable"; checkedAt: string };
+
+/** Own provider activity. Amounts are decimal strings, grouped by currency and source. */
+export interface ProviderInsights {
+	activeFallback?: { model: string; reason: string; toProvider: string | null; toModel: string | null; until: string };
+	providerId: string;
+	days: number;
+	calls: number;
+	systemCalls: number;
+	unknownCostCalls: number;
+	costs: { currency: string; amount: string; source: "reported" | "computed" }[];
+	references: { kind: "account" | "bot" | "task" | "scene" | "bot_scope"; name: string; model: string | null }[];
+	/** One-based candidate positions before Bot and task overrides. */
+	expected: { scene: Scene; model: string; position: number; transport: ProviderTransport }[];
+	recent: {
+		tttransport?: ProviderTransport | null;
+		at: string;
+		model: string;
+		ok: boolean;
+		reason: string | null;
+		fallbackIndex: number;
+		scene: string | null;
+		runId: string | null;
+	}[];
 }
