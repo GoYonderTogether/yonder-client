@@ -7,6 +7,7 @@ use crate::browser_bsk::{extract_json, Bsk, Output, Spawn, Supervisor};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -71,12 +72,22 @@ impl Supervisor for Fake {
     }
 }
 
-fn device(fake: Fake, daemon_running: bool) -> (Device, PathBuf) {
-    let file = std::env::temp_dir().join(format!(
-        "yonder-bsk-daemon-{}-{}.json",
+fn daemon_path() -> PathBuf {
+    // Parallel tests can read the same clock tick, including tests that expect no file.
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    std::env::temp_dir().join(format!(
+        "yonder-bsk-daemon-{}-{timestamp}-{}.json",
         std::process::id(),
-        now_nonce()
-    ));
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ))
+}
+
+fn device(fake: Fake, daemon_running: bool) -> (Device, PathBuf) {
+    let file = daemon_path();
     if daemon_running {
         std::fs::write(&file, r#"{"pid": 42}"#).unwrap();
     }
@@ -99,11 +110,7 @@ fn device(fake: Fake, daemon_running: bool) -> (Device, PathBuf) {
 
 /// Test-only constructions of [`Device`] and [`Bsk`] with a fake supervisor in place of a real CLI.
 fn fake_device(installed: bool, answers: Vec<Result<Output, Spawn>>) -> Device {
-    let file = std::env::temp_dir().join(format!(
-        "yonder-bsk-daemon-{}-{}.json",
-        std::process::id(),
-        now_nonce()
-    ));
+    let file = daemon_path();
     std::fs::write(&file, r#"{"pid": 42}"#).unwrap();
     Device {
         bsk: Bsk {
@@ -118,13 +125,6 @@ fn fake_device(installed: bool, answers: Vec<Result<Output, Spawn>>) -> Device {
         daemon_file: file,
         alive: std::sync::Arc::new(|pid| pid == 42),
     }
-}
-
-fn now_nonce() -> u128 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_nanos())
-        .unwrap_or_default()
 }
 
 fn ok(stdout: &str) -> Result<Output, Spawn> {
