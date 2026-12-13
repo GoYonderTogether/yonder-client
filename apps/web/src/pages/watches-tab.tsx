@@ -6,6 +6,7 @@ import { ICON_SIZE } from "@yonder/ui-tokens";
 import type { TFunction } from "i18next";
 import { CalendarClock, NotebookPen, Target } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { connectorPresentation } from "../features/me/connectors/connector-card.tsx";
 import { GoalPanel } from "./goal-panel.tsx";
 import { useMinute } from "./memory/memory-format.ts";
 import { relativeTime } from "./memory/memory-who.ts";
@@ -14,12 +15,9 @@ import { SchedulePanel } from "./schedule-panel.tsx";
 /** A goal still in play; a finished one is folded away by the goals page itself. */
 const LIVE = new Set<Goal["state"]>(["active", "paused"]);
 
-/**
- * 「持续关注」 (tasks-redesign SPEC §3.2): what keeps running in the background — the connectors watching
- * a source, the plans on their own schedule, and the goals still being followed. Nothing here raises
- * a red dot; a row says its quiet state in one line and opens in the side panel.
- */
-export function WatchesTab() {
+type OpenItem = (id: string) => void;
+
+export function WatchesTab({ onOpenItem }: { onOpenItem: OpenItem }) {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.language;
 	const watches = useWatches();
@@ -32,7 +30,9 @@ export function WatchesTab() {
 			</ListGroup>
 		);
 	const failed = watches.isError && !watches.data;
-	const connectors = watches.data?.connectors ?? [];
+	const connectors = new Map(
+		watches.data?.connectors?.map((row) => [JSON.stringify([row.connectorId, row.deviceId ?? row.deviceName]), row]),
+	);
 	const plans = (watches.data?.schedules ?? []).filter((plan) => !plan.archived);
 	const goals = (watches.data?.goals ?? []).filter((goal) => LIVE.has(goal.state));
 	const openGoal = (goal: Goal) =>
@@ -64,10 +64,10 @@ export function WatchesTab() {
 					</Button>
 				</p>
 			) : null}
-			{connectors.length ? (
+			{connectors.size ? (
 				<ListGroup title={t("tasks.watchConnectors")}>
-					{connectors.map((connector) => (
-						<ConnectorRow key={connector.connectorId} connector={connector} now={now} />
+					{[...connectors].map(([key, connector]) => (
+						<ConnectorRow key={key} connector={connector} now={now} onOpenItem={onOpenItem} />
 					))}
 				</ListGroup>
 			) : null}
@@ -97,7 +97,7 @@ export function WatchesTab() {
 					))}
 				</ListGroup>
 			) : null}
-			{!connectors.length && !plans.length && !goals.length && !failed ? (
+			{!connectors.size && !plans.length && !goals.length && !failed ? (
 				<ListGroup>
 					<EmptyState as="li" icon={<NotebookPen />} title={t("tasks.watchEmpty")} />
 				</ListGroup>
@@ -106,29 +106,47 @@ export function WatchesTab() {
 	);
 }
 
-/** One watched connector: what it last saw, in the owner's words, with its device when it is another's. */
-function ConnectorRow({ connector, now }: { connector: ConnectorWatchItem; now: Date }) {
+function ConnectorRow({
+	connector,
+	now,
+	onOpenItem,
+}: {
+	connector: ConnectorWatchItem;
+	now: Date;
+	onOpenItem: OpenItem;
+}) {
 	const { t, i18n } = useTranslation();
-	const locale = i18n.language;
-	const when = connector.lastCheckedAt ? relativeTime(connector.lastCheckedAt, now, locale, t("memory.justNow")) : null;
-	const offline = connector.status === "paused" || !connector.online;
-	const body = offline
-		? connector.deviceName
-			? t("tasks.watchOfflineWithDevice", { device: connector.deviceName })
-			: t("tasks.watchPaused")
-		: connector.status === "syncing"
-			? t("tasks.watchSyncing")
-			: connector.status === "idle"
-				? t("tasks.watchIdle")
-				: connector.lastCheckOutcome === "enqueued"
-					? `${t("tasks.watchEnqueued", { count: connector.lastCheckCount })}${when ? ` · ${when}` : ""}`
-					: `${t("tasks.watchQuiet")}${when ? ` · ${when}` : ""}`;
+	const { connectorId, deviceName, sessionId, status, lastCheckedAt, lastCheckOutcome } = connector;
+	const source = connectorPresentation[connectorId as keyof typeof connectorPresentation];
+	const title = source ? t(`connectors.${source.key}.name`) : connector.name || connectorId;
+	const Icon = source?.Icon ?? NotebookPen;
+	const icon = <Icon size={ICON_SIZE.sm} aria-hidden />;
+	const subtitle = () => {
+		if (!connector.online || status === "paused" || lastCheckOutcome === "device_offline")
+			return deviceName ? t("tasks.watchOfflineWithDevice", { device: deviceName }) : t("tasks.watchPaused");
+		const device = (when: string) =>
+			deviceName ? t("tasks.watchCheckedWithDevice", { device: deviceName, when }) : when;
+		if (status === "syncing") return device(t("tasks.watchSyncing"));
+		if (status === "idle") return device(t("tasks.watchIdle"));
+		if (!lastCheckedAt || !Number.isFinite(Date.parse(lastCheckedAt)) || !lastCheckOutcome)
+			return device(t("tasks.watchUnchecked"));
+		const when = relativeTime(lastCheckedAt, now, i18n.language, t("memory.justNow"));
+		const result =
+			lastCheckOutcome === "enqueued"
+				? t("tasks.watchEnqueued", { count: connector.lastCheckCount })
+				: t(lastCheckOutcome === "error" ? "tasks.watchFailed" : "tasks.watchQuiet");
+		return device([result, when].filter(Boolean).join(" · "));
+	};
+	if (sessionId)
+		return <ListRow title={title} leading={icon} subtitle={subtitle()} chevron onClick={() => onOpenItem(sessionId)} />;
 	return (
-		<ListRow
-			title={connector.name || connector.connectorId}
-			subtitle={body}
-			leading={<NotebookPen size={ICON_SIZE.sm} aria-hidden="true" />}
-		/>
+		<li className="flex min-h-[var(--row-height)] items-center gap-[var(--spacing-3)] border-b border-dashed border-[var(--color-border)] px-[var(--spacing-4)] py-[var(--spacing-2)] last:border-b-0">
+			<span className="icons-sm shrink-0">{icon}</span>
+			<span className="flex min-w-0 flex-col">
+				<span className="truncate text-body">{title}</span>
+				<span className="truncate text-caption text-[var(--color-text-tertiary)]">{subtitle()}</span>
+			</span>
+		</li>
 	);
 }
 

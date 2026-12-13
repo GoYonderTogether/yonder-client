@@ -25,13 +25,14 @@ type Entry = {
 	title: string;
 	detail?: string | undefined;
 	failed?: boolean;
-	icon: ReactNode;
+	icon?: ReactNode;
 	open?: (() => void) | undefined;
 };
 
 export function ActivityList({
 	appearance = "card",
 	items,
+	pendingItemIds,
 	messages,
 	entries: serverEntries,
 	currentConversationId,
@@ -51,6 +52,7 @@ export function ActivityList({
 }: {
 	appearance?: "card" | "plain";
 	items: ItemSummary[];
+	pendingItemIds: ReadonlySet<string>;
 	messages: Message[];
 	entries: BotStatusEntry[];
 	currentConversationId: string | undefined;
@@ -84,14 +86,15 @@ export function ActivityList({
 		primary && id !== bot.memberId ? contacts.find((contact) => contact.id === id)?.displayName : undefined;
 	const entries: Entry[] = [];
 	for (const item of items) {
-		if (!item.endedAt || item.source === "schedule_run" || item.state === "running") continue;
+		if (!item.endedAt || item.source === "schedule_run" || item.state === "running" || pendingItemIds.has(item.id))
+			continue;
 		const result = item.failureReason
 			? itemFailure(item.failureReason, locale).text
 			: item.state === "cancelled"
 				? t("tasks.itemStateCancelled")
 				: item.result;
 		entries.push({
-			id: item.id,
+			id: `item:${item.id}`,
 			at: item.endedAt,
 			title: item.title,
 			detail: [name(item.botMemberId), result].filter(Boolean).join(" · "),
@@ -111,13 +114,15 @@ export function ActivityList({
 				open: () => openMessage(message.conversationId, message.id),
 			});
 	}
-	for (const row of serverEntries) {
-		if (row.kind === "background") continue;
-		let open = row.memoryChanges?.length
+	const detailAction = (row: BotStatusEntry) =>
+		row.memoryChanges?.length
 			? () => openChanges(row)
 			: row.messageId
 				? () => openMessage(row.conversationId, row.messageId ?? "")
 				: undefined;
+	for (const row of serverEntries) {
+		if (row.kind === "background") continue;
+		let open = detailAction(row);
 		let title = row.title ?? "";
 		let detail = row.detail;
 		if (row.kind === "schedule") {
@@ -201,24 +206,10 @@ export function ActivityList({
 				return rows.length || background.length ? (
 					<ListGroup appearance={appearance} separate key={group} title={t(itemGroupKey(group))}>
 						{rows.map((row) => (
-							<ListRow
-								key={row.id}
-								leading={row.icon}
-								title={row.title}
-								wrapTitle
-								subtitle={
-									row.detail ? (
-										<span className={cn(row.failed && "text-[var(--color-danger)]")}>{row.detail}</span>
-									) : undefined
-								}
-								trailing={itemTimeLabel(row.at, locale)}
-								chevron={Boolean(row.open)}
-								disabled={!row.open}
-								onClick={row.open}
-							/>
+							<ActivityRow key={row.id} {...row} />
 						))}
 						{background.map(([day, list]) => (
-							<BackgroundRows key={day} rows={list} openChanges={openChanges} />
+							<BackgroundRows key={day} rows={list} detailAction={detailAction} />
 						))}
 					</ListGroup>
 				) : null;
@@ -235,7 +226,7 @@ export function ActivityList({
 					)}
 				</ListGroup>
 			) : null}
-			{!running.length && !recent.length && !backgrounds.size && !visit && !error ? (
+			{!pendingItemIds.size && !running.length && !recent.length && !backgrounds.size && !visit && !error ? (
 				loading ? (
 					<LoadingRow label={t("app.loading")} />
 				) : (
@@ -298,7 +289,33 @@ function RunningItem({
 	);
 }
 
-function BackgroundRows({ rows, openChanges }: { rows: BotStatusEntry[]; openChanges: (row: BotStatusEntry) => void }) {
+function ActivityRow({ title, detail, at, failed, icon, open }: Omit<Entry, "id">) {
+	const { i18n } = useTranslation();
+	const time = itemTimeLabel(at, i18n.language);
+	const subtitle = detail && <span className={cn(failed && "text-[var(--color-danger)]")}>{detail}</span>;
+	if (open)
+		return (
+			<ListRow leading={icon} title={title} wrapTitle subtitle={subtitle} trailing={time} chevron onClick={open} />
+		);
+	return (
+		<li className="flex items-start gap-[var(--spacing-3)] px-[var(--spacing-4)] py-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]">
+			{icon}
+			<span className="min-w-0 flex-1 wrap-anywhere">
+				{title}
+				{subtitle && <span className="block">{subtitle}</span>}
+			</span>
+			<time dateTime={at}>{time}</time>
+		</li>
+	);
+}
+
+function BackgroundRows({
+	rows,
+	detailAction,
+}: {
+	rows: BotStatusEntry[];
+	detailAction: (row: BotStatusEntry) => Entry["open"];
+}) {
 	const { t, i18n } = useTranslation();
 	const [open, setOpen] = useState(false);
 	return (
@@ -313,23 +330,18 @@ function BackgroundRows({ rows, openChanges }: { rows: BotStatusEntry[]; openCha
 			/>
 			{open
 				? rows.map((row) => (
-						<ListRow
+						<ActivityRow
 							key={row.id}
-							disabled={!row.memoryChanges?.length}
-							chevron={Boolean(row.memoryChanges?.length)}
-							onClick={() => openChanges(row)}
+							open={detailAction(row)}
 							title={t(`botStatus.backgroundWork.${row.title}`, { defaultValue: t("botStatus.automaticWork") })}
-							trailing={itemTimeLabel(row.at, i18n.language)}
-							subtitle={
-								row.state === "completed" ? (
-									row.detail || t("botStatus.completed")
-								) : row.state === "cancelled" ? (
-									t("tasks.itemStateCancelled")
-								) : (
-									<span className="text-[var(--color-danger)]">
-										{itemFailure(row.detail ?? null, i18n.language).text}
-									</span>
-								)
+							at={row.at}
+							failed={row.state !== "completed" && row.state !== "cancelled"}
+							detail={
+								row.state === "completed"
+									? row.detail || t("botStatus.completed")
+									: row.state === "cancelled"
+										? t("tasks.itemStateCancelled")
+										: itemFailure(row.detail ?? null, i18n.language).text
 							}
 						/>
 					))

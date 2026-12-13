@@ -4,6 +4,8 @@ export const tasksMessagesZhCN = {
 	watchConnectors: "接入的应用",
 	watchSchedules: "定时计划",
 	watchGoals: "长期目标",
+	watchUnchecked: "暂无检查记录",
+	watchFailed: "最近检查失败",
 	watchQuiet: "最近检查无新内容",
 	watchEnqueued: "最近同步了 {{count}} 条新内容",
 	watchSyncing: "正在整理新增内容…",

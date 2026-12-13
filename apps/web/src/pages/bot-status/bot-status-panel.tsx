@@ -83,6 +83,7 @@ export function BotStatusPanel({
 		);
 	});
 	const pending = owner ? pendingEntries(scopedItems, status.data?.pending ?? []) : [];
+	const pendingItemIds = new Set(pending.filter((entry) => entry.kind === "item").map((entry) => entry.id));
 	const appearance = compact ? "plain" : "card";
 	// Full-screen status already has its own browser Back entry.
 	const visit = (path: string, state?: { statusMessageId: string }) => void navigate(path, { replace: full, state });
@@ -201,35 +202,6 @@ export function BotStatusPanel({
 						<h2 className={onChangePreferences ? "sr-only" : "px-[var(--spacing-2)] text-body font-medium"}>
 							{t("messages.recentActivity")}
 						</h2>
-						<ActivityList
-							appearance={appearance}
-							items={owner ? scopedItems : []}
-							messages={messages}
-							entries={status.data?.activity ?? []}
-							currentConversationId={conversation?.id}
-							plans={owner ? scopedPlans : []}
-							bot={bot}
-							owner={owner}
-							primary={primary && !scope}
-							contacts={contacts}
-							visit={owner ? undefined : conversation?.visit}
-							loading={
-								(owner && ((useFallbackItems && items.isPending) || status.isPending)) ||
-								(!owner && Boolean(conversation) && history.isPending)
-							}
-							error={(owner && (items.isError || status.isError)) || history.isError}
-							openItem={openItem}
-							openChanges={(row) =>
-								openPanel({
-									key: `memory-change:${row.id}`,
-									title: t("chat.memoryUpdated"),
-									content: <MemoryChangesPane changes={row.memoryChanges ?? []} />,
-								})
-							}
-							openMessage={jump}
-							openSchedule={openSchedule}
-							openHistory={() => visit("/tasks")}
-						/>
 						{pending.length ? (
 							<details>
 								<summary className="cursor-pointer px-[var(--spacing-2)] text-body text-[var(--color-text-secondary)]">
@@ -260,6 +232,36 @@ export function BotStatusPanel({
 								</ListGroup>
 							</details>
 						) : null}
+						<ActivityList
+							appearance={appearance}
+							items={owner ? scopedItems : []}
+							pendingItemIds={pendingItemIds}
+							messages={messages}
+							entries={status.data?.activity ?? []}
+							currentConversationId={conversation?.id}
+							plans={owner ? scopedPlans : []}
+							bot={bot}
+							owner={owner}
+							primary={primary && !scope}
+							contacts={contacts}
+							visit={owner ? undefined : conversation?.visit}
+							loading={
+								(owner && ((useFallbackItems && items.isPending) || status.isPending)) ||
+								(!owner && Boolean(conversation) && history.isPending)
+							}
+							error={(owner && (items.isError || status.isError)) || history.isError}
+							openItem={openItem}
+							openChanges={(row) =>
+								openPanel({
+									key: `memory-change:${row.id}`,
+									title: t("chat.memoryUpdated"),
+									content: <MemoryChangesPane changes={row.memoryChanges ?? []} />,
+								})
+							}
+							openMessage={jump}
+							openSchedule={openSchedule}
+							openHistory={() => visit("/tasks")}
+						/>
 						{owner && scopedPlans.length ? (
 							<Reminders appearance={appearance} plans={scopedPlans} openSchedule={openSchedule} />
 						) : null}

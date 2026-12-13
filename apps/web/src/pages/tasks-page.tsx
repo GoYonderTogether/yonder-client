@@ -59,7 +59,11 @@ export function TasksList({
 				/>
 			}
 		>
-			{scheduled ? <WatchesTab /> : <ItemList selectedItemId={selectedItemId} onOpen={onOpenItem} />}
+			{scheduled ? (
+				<WatchesTab onOpenItem={onOpenItem} />
+			) : (
+				<ItemList selectedItemId={selectedItemId} onOpen={onOpenItem} />
+			)}
 		</ListFrame>
 	);
 }

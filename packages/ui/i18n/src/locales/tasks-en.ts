@@ -4,6 +4,8 @@ export const tasksMessagesEn = {
 	watchConnectors: "Connectors",
 	watchSchedules: "Recurring",
 	watchGoals: "Ongoing",
+	watchUnchecked: "No checks recorded",
+	watchFailed: "Last check failed",
 	watchQuiet: "No new content on the last check",
 	watchEnqueued: "Synced {{count}} new items on the last check",
 	watchSyncing: "Organizing new content…",
