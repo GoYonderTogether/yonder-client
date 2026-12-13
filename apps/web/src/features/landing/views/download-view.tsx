@@ -12,8 +12,7 @@ import "./downloads.css";
 export type DownloadListProps = PublicViewProps & {
 	arrival?: boolean;
 	connectDevice?: boolean;
-	appPath?: string | null;
-	webUrl?: string;
+	testFlightSelection?: [boolean, (show: boolean) => void];
 	connectorPlatforms?: readonly string[];
 	onNativeOpen?: ((url: string) => Promise<void>) | undefined;
 };
@@ -58,27 +57,22 @@ export function DownloadList({
 	onNativeOpen,
 	arrival = false,
 	connectDevice,
-	appPath,
-	webUrl = "/messages",
+	testFlightSelection,
 }: DownloadListProps) {
 	const { t } = useTranslation();
-	const { catalog, environment, recommended } = resolveDownload(version, iosUrl);
+	const localSelection = useState(false);
+	const [showTestFlight, setShowTestFlight] = testFlightSelection ?? localSelection;
+	const { catalog, environment, recommended, testFlightUrl, href } = resolveDownload(version, iosUrl);
 	const supports =
 		connectorPlatforms.length === 0 || (recommended && connectorPlatforms.includes(recommended.platform));
 	const share = downloadLink(connectDevice, connectorPlatforms);
 	const [failed, setFailed] = useDownloadArrival(
 		arrival,
 		share.search,
-		supports ? recommended?.url : null,
+		supports && href !== "#get" ? href : null,
 		onNativeOpen,
 	);
 	const [copied, setCopied] = useState<boolean | null>(null);
-	const web = (
-		<a className="downloads-web" href={appPath ?? webUrl}>
-			{t(appPath ? "landingPage.openApp" : webUrl === "/sign-in" ? "landingPage.closing.signIn" : "landing.useWeb")}
-			<ArrowUpRight size={15} aria-hidden />
-		</a>
-	);
 
 	if (environment.type === "in-app" && !onNativeOpen) {
 		return (
@@ -95,7 +89,6 @@ export function DownloadList({
 					{t("landing.copyDownloadLink")}
 				</Button>
 				{copied !== null && <p role="status">{t(copied ? "landing.copied" : "landing.copyFailed")}</p>}
-				{web}
 			</div>
 		);
 	}
@@ -104,18 +97,19 @@ export function DownloadList({
 		platform !== "web" && url ? [{ platform, url, version }] : [],
 	);
 	const compatible = installers.filter((entry) => connectorPlatforms.includes(entry.platform));
-	const chosen = supports ? recommended : compatible[0];
+	const chosen = showTestFlight && testFlightUrl ? catalog.ios : supports ? recommended : compatible[0];
+	const invitation = chosen?.url === testFlightUrl ? testFlightUrl : null;
 	const requirements = {
 		macos: t("landing.macRequirement"),
 		windows: t("landing.windowsRequirement"),
 		android: t("landing.androidPackage"),
-		ios: catalog.ios.url?.startsWith("https://testflight.apple.com/") ? t("landing.testFlight") : null,
+		ios: null,
 		web: null,
 	};
 	const meta = [
 		chosen?.version && t("landing.version", { version: chosen.version }),
 		chosen && requirements[chosen.platform],
-		compatible.length > 0 && t("landing.supportsConnector"),
+		chosen && connectorPlatforms.includes(chosen.platform) && t("landing.supportsConnector"),
 	]
 		.filter(Boolean)
 		.join(" · ");
@@ -149,7 +143,10 @@ export function DownloadList({
 		<div className="downloads-list">
 			{!chosen && <p>{t("landing.noInstaller")}</p>}
 			{meta && <p>{meta}</p>}
-			{chosen &&
+			{invitation ? (
+				<TestFlightSteps invitation={invitation} onOpen={onNativeOpen ? open : undefined} />
+			) : (
+				chosen &&
 				url &&
 				(onNativeOpen ? (
 					<Button variant="primary" size="lg" pill className="downloads-primary" onClick={() => open(url)}>
@@ -164,13 +161,18 @@ export function DownloadList({
 					>
 						{action}
 					</a>
-				))}
+				))
+			)}
 			{failed && <p role="alert">{t("landing.openDownloadFailed")}</p>}
 			<div className={chosen ? "downloads-links" : "downloads-choice"}>
 				<Menu
 					label={menuLabel}
 					items={options}
-					onSelect={open}
+					onSelect={(url) => {
+						setFailed(false);
+						setShowTestFlight(url === testFlightUrl);
+						if (url !== testFlightUrl) open(url);
+					}}
 					align="start"
 					trigger={(props) => (
 						<Button
@@ -185,8 +187,45 @@ export function DownloadList({
 						</Button>
 					)}
 				/>
-				{web}
 			</div>
+		</div>
+	);
+}
+
+// Remove the pause notice once Apple accepts new testers through the public link again.
+const acceptingTesters = false;
+const testFlightStore = "https://apps.apple.com/app/testflight/id899247664";
+
+function TestFlightSteps({ invitation, onOpen }: { invitation: string; onOpen: ((url: string) => void) | undefined }) {
+	const { t } = useTranslation();
+	return (
+		<div className="downloads-ios">
+			{!acceptingTesters && <p role="status">{t("landing.testFlightPaused")}</p>}
+			<ol>
+				{[testFlightStore, invitation].map((url, index) => {
+					const label = t(index === 0 ? "landing.testFlightStore" : "landing.testFlightInvite");
+					const action = (
+						<>
+							{label}
+							<ArrowUpRight size={16} aria-hidden />
+						</>
+					);
+					return (
+						<li key={url}>
+							{onOpen ? (
+								<button type="button" onClick={() => onOpen(url)}>
+									{action}
+								</button>
+							) : (
+								<a href={url} target="_blank" rel="noopener noreferrer">
+									{action}
+								</a>
+							)}
+							<p>{t(index === 0 ? "landing.testFlightFirst" : "landing.testFlightSecond")}</p>
+						</li>
+					);
+				})}
+			</ol>
 		</div>
 	);
 }

@@ -104,23 +104,26 @@ test("desktop web opens the settings download subpage and Back returns to device
 	await expect(page.getByRole("button", { name: connectLabel })).toBeVisible();
 });
 
-test("Web opens TestFlight immediately and keeps the original settings tab", async ({ page }, info) => {
+test("Web opens each TestFlight step and keeps the original settings tab", async ({ page }, info) => {
 	await isolate(page, "web");
 	await page.addInitScript((ua) => Object.defineProperty(navigator, "userAgent", { value: ua }), iPhone);
 	const iosUrl = "https://testflight.apple.com/join/8C5Y9KHQ";
 	const context = page.context();
 	await context.route(iosUrl, (route) => route.fulfill({ body: "TestFlight" }));
 	await page.goto("/me/devices/connect");
-	const ios = page.getByRole("link", { name: "下载 iOS 版" });
-	await expect(ios).toHaveAttribute("href", iosUrl);
-	const [popup] = await Promise.all([context.waitForEvent("page"), ios.click()]);
-	await expect(popup).toHaveURL(iosUrl);
+	await expect(page.getByRole("status").filter({ hasText: "暂不接收新测试员" })).toBeVisible();
+	const store = "https://apps.apple.com/app/testflight/id899247664";
+	await context.route(store, (route) => route.fulfill({ body: "App Store" }));
+	for (const url of [store, iosUrl]) {
+		const link = page.locator(`.downloads-ios a[href="${url}"]`);
+		const [popup] = await Promise.all([context.waitForEvent("page"), link.click()]);
+		await expect(popup).toHaveURL(url);
+		await popup.close();
+	}
 	await expect(page).toHaveURL(/\/me\/devices\/connect$/);
 	await expect(page.getByRole("dialog")).toHaveCount(0);
 	await page.screenshot({ path: info.outputPath("web-testflight.png") });
-	await popup.close();
-	await page.getByRole("link", { name: "体验网页版" }).click();
-	await expect(page).toHaveURL(/\/ai$/);
+	await expect(page.getByRole("link", { name: "体验网页版" })).toHaveCount(0);
 	expect(context.pages()).toHaveLength(1);
 });
 
@@ -210,6 +213,17 @@ for (const [label, platform, userAgent, path, target, suffix] of [
 		await expect(page).toHaveURL(new RegExp(`${path}/connect`));
 		await expect(page.getByText(deviceGuide)).toBeVisible();
 		await expect(page.getByRole("dialog", { name: /连接其他设备|在浏览器中打开/ })).toHaveCount(0);
+		if (platform === "ios") {
+			expect(await calls()).toEqual([]);
+			await page.getByRole("button", { name: "在 App Store 下载 TestFlight" }).click();
+			await page.getByRole("button", { name: "打开 Yonder 公测邀请" }).click();
+			await expect.poll(calls).toEqual([
+				{ action: "open", url: "https://apps.apple.com/app/testflight/id899247664" },
+				{ action: "open", url: `https://testflight.apple.com${suffix}` },
+			]);
+			await page.screenshot({ path: info.outputPath("iOS-device-downloads.png") });
+			return;
+		}
 		const action = page.getByRole("button", { name: `下载 ${target} 版` });
 		await expect(action).toBeVisible();
 		expect(await calls()).toEqual([]);

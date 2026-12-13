@@ -1,5 +1,5 @@
 import { Menu } from "@yonder/ui-components";
-import { ArrowUpRight, ChevronDown, Download } from "lucide-react";
+import { ChevronDown, Download } from "lucide-react";
 import { type MouseEventHandler, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { copyText } from "../../../lib/clipboard.ts";
@@ -7,7 +7,7 @@ import type { resolveDownload } from "../downloads.ts";
 import { LANDING_PLATFORM_ICONS } from "./landing-platform-icons.ts";
 
 export type DownloadProps = {
-	appPath: string | null;
+	onTestFlight: () => void;
 	shareUrl: string;
 	download: ReturnType<typeof resolveDownload>;
 	onDownload: MouseEventHandler<HTMLAnchorElement>;
@@ -15,11 +15,11 @@ export type DownloadProps = {
 };
 /** Installer options are public; embedded browsers only get the copy-to-browser action. */
 export function DownloadControls({
-	appPath,
+	onTestFlight,
 	shareUrl,
 	onDownload,
 	open,
-	download: { catalog, environment, recommended, href },
+	download: { catalog, environment, recommended, href, testFlightUrl },
 }: DownloadProps) {
 	const { t } = useTranslation();
 	const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
@@ -50,7 +50,7 @@ export function DownloadControls({
 				{!inApp ? (
 					<div className="lp-download-split">
 						<a
-							className={`pill lp-action ${appPath ? "lp-action-secondary" : "lp-action-primary"} lp-download-main`}
+							className="pill lp-action lp-action-primary lp-download-main"
 							href={href}
 							title={
 								recommended
@@ -66,12 +66,16 @@ export function DownloadControls({
 							className="lp-download-menu"
 							label={t("landingPage.downloadOptions")}
 							items={downloadOptions}
-							onSelect={open ?? ((url) => window.location.assign(url))}
+							onSelect={(url) => {
+								if (url === testFlightUrl) onTestFlight();
+								else if (open) open(url);
+								else window.location.assign(url);
+							}}
 							trigger={(trigger) => (
 								<button
 									{...trigger}
 									type="button"
-									className={`lp-action ${appPath ? "lp-action-secondary" : "lp-action-primary"} lp-download-toggle`}
+									className="lp-action lp-action-primary lp-download-toggle"
 									aria-label={t("landingPage.downloadOptions")}
 								>
 									<ChevronDown size={16} aria-hidden="true" />
@@ -82,7 +86,7 @@ export function DownloadControls({
 				) : (
 					<button
 						type="button"
-						className={`pill lp-action ${appPath ? "lp-action-secondary" : "lp-action-primary"}`}
+						className="pill lp-action lp-action-primary"
 						onClick={() =>
 							void copyText(shareUrl, { fallback: true }).then((ok) => setCopyStatus(ok ? "copied" : "failed"))
 						}
@@ -90,14 +94,6 @@ export function DownloadControls({
 						{t("landing.copyLink")}
 					</button>
 				)}
-				{/* A guest's one primary action is getting in (download, or copy-link inside WeChat); a signed-in visitor's is opening the app. */}
-				<a
-					className={`pill web-login lp-action ${appPath ? "lp-action-primary" : "lp-action-secondary"}`}
-					href={appPath ?? "/sign-in"}
-				>
-					{t(appPath ? "landingPage.openApp" : "landingPage.hero.signIn")}
-					<ArrowUpRight size={17} aria-hidden />
-				</a>
 			</div>
 			{inApp ? (
 				<span className="lp-download-note" role="status">

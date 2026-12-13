@@ -23,15 +23,13 @@
 	padding-inline: var(--spacing-6);
 }
 .downloads-links,
-.downloads-choice,
-.downloads-web {
+.downloads-choice {
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	gap: var(--spacing-1);
 	flex-wrap: wrap;
 }
-.downloads-web,
 .downloads-other {
 	min-height: var(--control-md);
 	padding-inline: var(--spacing-3);
@@ -39,9 +37,6 @@
 	font-size: var(--text-caption);
 	font-weight: var(--font-weight-medium);
 	text-decoration: none;
-}
-.downloads-web:hover {
-	color: var(--color-text-primary);
 }
 .downloads-other[aria-expanded="true"] svg {
 	transform: rotate(180deg);
@@ -51,4 +46,38 @@
 	flex-direction: column;
 	align-items: center;
 	gap: var(--spacing-3);
+}
+
+.downloads-ios {
+	width: min(100%, 28rem);
+	padding: var(--spacing-4) var(--spacing-5);
+	text-align: start;
+	border-radius: var(--radius-card);
+	background: var(--color-bg-base);
+}
+.downloads-ios ol {
+	list-style: decimal;
+	padding-inline-start: var(--spacing-5);
+}
+.downloads-ios li::marker {
+	font-weight: var(--font-weight-semibold);
+}
+.downloads-ios li + li {
+	margin-top: var(--spacing-2);
+}
+.downloads-ios a,
+.downloads-ios button {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--spacing-1);
+	min-height: var(--control-lg);
+	font-weight: var(--font-weight-semibold);
+	text-align: start;
+}
+.downloads-ios :is(a, button):hover {
+	text-decoration: underline;
+}
+.downloads-ios [role="status"] {
+	padding-bottom: var(--spacing-3);
+	border-bottom: 1px solid var(--color-border);
 }

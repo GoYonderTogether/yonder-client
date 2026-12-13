@@ -6,7 +6,7 @@ test("signed-in web entry opens the main Bot on request without overriding direc
 }) => {
 	await isolateChat(page);
 	await page.goto("/");
-	const open = page.locator(".lp-hero").getByRole("link", { name: "打开应用", exact: true });
+	const open = page.locator(".lp-nav").getByRole("link", { name: "打开应用", exact: true });
 	await expect(open).toBeVisible();
 	await expect(open).toHaveAttribute("href", "/ai");
 	await expect(page).toHaveURL((url) => url.pathname === "/");
@@ -28,7 +28,7 @@ test("guest web entry opens sign-in directly", async ({ page }) => {
 		route.fulfill({ status: 401, json: { error: { code: "unauthorized" } } }),
 	);
 	await page.goto("/");
-	const web = page.locator(".lp-hero").getByRole("link", { name: "登录网页端", exact: true });
+	const web = page.locator(".lp-nav").getByRole("link", { name: "登录", exact: true });
 	await expect(web).toBeVisible();
 	await expect(page).toHaveURL((url) => url.pathname === "/");
 	await expect(web).toHaveAttribute("href", "/sign-in");

@@ -28,5 +28,8 @@ export function resolveDownload(version: string, iosUrl?: string, connectorPlatf
 	const entry = environment.type === "browser" && environment.platform !== "web" ? catalog[environment.platform] : null;
 	const recommended =
 		entry?.url && (!connectorPlatforms.length || connectorPlatforms.includes(entry.platform)) ? entry : null;
-	return { environment, catalog, recommended, href: recommended?.url ?? "#get" };
+	const testFlightUrl = catalog.ios.url?.startsWith("https://testflight.apple.com/join/") ? catalog.ios.url : null;
+	// A public invitation needs the two installation steps before leaving the page.
+	const directUrl = recommended?.url === testFlightUrl ? null : recommended?.url;
+	return { environment, catalog, recommended, testFlightUrl, href: directUrl ?? "#get" };
 }

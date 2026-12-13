@@ -135,8 +135,7 @@ for (const dark of [false, true]) {
 				);
 				const guestPage = await guest.newPage();
 				await guestPage.goto("/");
-				// The web entry is a plain link next to the download split; its current wording is 登录网页端.
-				await expect(guestPage.getByRole("link", { name: "登录网页端", exact: true }).first()).toBeVisible();
+				await expect(guestPage.locator(".lp-hero .lp-download-main")).toBeVisible();
 				const options = guestPage.getByRole("button", { name: "下载选项", exact: true });
 				await options.press("Enter");
 				const menu = guestPage.getByRole("menu", { name: "下载选项", exact: true });

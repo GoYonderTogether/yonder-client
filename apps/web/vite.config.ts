@@ -54,7 +54,6 @@ function criticalCss(coast: string, mobile: string) {
 
 // Lucide 1.72.0 (ISC). Keep the static shell independent of the React renderer
 // and its runtime mode, including when a development process builds production HTML.
-const ArrowUpRight = '<path d="M7 7h10v10M7 17 17 7"/>';
 const ChevronDown = '<path d="m6 9 6 6 6-6"/>';
 const Download = '<path d="M12 15V3M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5"/>';
 const Globe = '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/>';
@@ -93,8 +92,7 @@ function intro(lang: keyof typeof landingResources) {
  <p>${copy("Yonder 主动把聊天、照片和日程整理成时间线。", "Your chats, photos and plans in one timeline.")}<br>${copy("它记得你的过去，也帮你安排下一步。", "It learns your story and helps you plan what’s next.")}</p>
  <div class="hero-actions"><div class="lp-actions">
  <div class="lp-download-split"><a data-intro-download class="pill lp-download-main" href="/download">${icon(Download, 16)}${text(hero.download)}</a>
- <span class="lp-download-toggle">${icon(ChevronDown, 16)}</span></div>
- <a class="pill web-login" href="/sign-in">${text(hero.signIn)}${icon(ArrowUpRight, 17)}</a></div></div>
+ <span class="lp-download-toggle">${icon(ChevronDown, 16)}</span></div></div></div>
  <div class="daylight" aria-hidden="true"><span>${icon(Play, 13)}</span><time>08:20</time><div class="scrub" style="--dial:0%"><svg width="100%" height="38" viewBox="0 0 176 38" preserveAspectRatio="none"><path d="${bars}" stroke="#aaa99e" stroke-width="1.6"/></svg></div></div>
  </div></section></main></div>`;
 }

@@ -201,9 +201,6 @@
 	:where(.landing) .intro .pill:hover svg {
 		transform: translateY(2px);
 	}
-	:where(.landing) .intro .web-login:hover svg {
-		transform: translate(2px, -2px);
-	}
 	:where(.landing) .snapshot,
 	:where(.landing) .note {
 		transition:

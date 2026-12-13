@@ -33,6 +33,7 @@ export function LandingView({
 	const platforms = options.connectDevice ? (options.connectorPlatforms ?? []) : [];
 	const download = resolveDownload(version, iosUrl, platforms);
 	const downloadHref = download.href;
+	const testFlightSelection = useState(false);
 	const [failed, setFailed] = useState(false);
 	const { onNativeOpen, connectDevice } = options;
 	const openNative = onNativeOpen
@@ -43,7 +44,7 @@ export function LandingView({
 		: undefined;
 	function onDownload(event: MouseEvent<HTMLAnchorElement>) {
 		toggle(false);
-		if (!openNative || !download.recommended) return;
+		if (!openNative || downloadHref === "#get") return;
 		event.preventDefault();
 		openNative(download.href);
 	}
@@ -233,7 +234,10 @@ export function LandingView({
 						<div className="hero-actions">
 							<DownloadControls
 								download={download}
-								appPath={appPath}
+								onTestFlight={() => {
+									testFlightSelection[1](true);
+									window.location.hash = "get";
+								}}
 								onDownload={onDownload}
 								open={openNative}
 								shareUrl={downloadLink(connectDevice, platforms).href}
@@ -306,10 +310,9 @@ export function LandingView({
 					<DownloadList
 						version={version}
 						iosUrl={iosUrl}
-						appPath={appPath}
+						testFlightSelection={testFlightSelection}
 						{...options}
 						connectorPlatforms={platforms}
-						webUrl="/sign-in"
 					/>
 				</section>
 			</main>
@@ -326,7 +329,6 @@ export function LandingView({
 							{downloadLabel}
 						</a>
 						{downloadHref !== "#get" && <a href="#get">{t("其他平台", "Other platforms")}</a>}
-						{!appPath && <a href="/messages">{translate("landingPage.footer.web")}</a>}
 						<a href={appPath ?? "/sign-in"}>
 							{translate(appPath ? "landingPage.openApp" : "landingPage.footer.signIn")}
 						</a>

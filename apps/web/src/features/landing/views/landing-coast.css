@@ -244,17 +244,6 @@ html:has(.landing) {
 	padding: 0 24px;
 	height: 50px;
 }
-:where(.landing) .intro .web-login {
-	background: #fffdf899;
-	color: var(--ink);
-	backdrop-filter: blur(16px);
-	box-shadow:
-		inset 0 0 0 1px #fff9,
-		0 3px 12px #54310a0b;
-}
-:where(.landing) .intro .web-login:hover {
-	background: #fffdf8;
-}
 :where(.landing) .intro .pill:active {
 	transform: scale(0.97);
 }
@@ -863,6 +852,14 @@ html:has(.landing) {
 	color: #484740;
 	text-wrap: balance;
 }
+:where(.landing) .outro .downloads-ios {
+	background: #fffdf8ed;
+	box-shadow: 0 3px 12px #54310a0b;
+}
+:where(.landing) .outro .downloads-ios p {
+	text-wrap: pretty;
+	line-height: 1.55;
+}
 :where(.landing) .outro .downloads-list .downloads-primary {
 	display: inline-flex;
 	align-items: center;
@@ -884,8 +881,7 @@ html:has(.landing) {
 	background: #42423d;
 	transform: translateY(-2px);
 }
-:where(.landing) .outro .downloads-links,
-:where(.landing) .outro .downloads-list > .downloads-web {
+:where(.landing) .outro .downloads-links {
 	border-radius: 24px;
 	padding-inline: 6px;
 	background: #fffcf782;
@@ -894,14 +890,9 @@ html:has(.landing) {
 		inset 0 0 0 1px #fff8,
 		0 3px 12px #54310a0b;
 }
-:where(.landing) .outro .downloads-other,
-:where(.landing) .outro .downloads-web {
+:where(.landing) .outro .downloads-other {
 	color: #35342f;
 	padding-inline: 10px;
-}
-:where(.landing) .outro .downloads-web:hover {
-	text-decoration: underline;
-	text-underline-offset: 4px;
 }
 :where(.landing) footer {
 	padding: 60px 0 28px;
@@ -1362,9 +1353,6 @@ body:has(.landing dialog[open]) {
 	.landing .tools:has(.signed-in) :has(> .lang) > [role="menu"] {
 		inset-inline: 0 auto;
 	}
-	.landing .nav-login:not(.signed-in) {
-		display: none;
-	}
 	.landing .lp-actions {
 		position: relative;
 		gap: 8px;
@@ -1404,7 +1392,7 @@ body:has(.landing dialog[open]) {
 	.landing .lp-actions .pill svg {
 		display: none;
 	}
-	.landing .bar:has(.signed-in) .tools {
+	.landing .bar .tools {
 		gap: 7px;
 	}
 }

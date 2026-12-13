@@ -37,8 +37,8 @@ describe("resolveDownload", () => {
 		["Macintosh", 0, "_aarch64.dmg"],
 		["Windows NT 10.0; Win64; x64", 0, "_x64-setup.exe"],
 		["Android 14", 5, "yonder-android.apk"],
-		["iPhone", 5, "/join/8C5Y9KHQ"],
-		["Macintosh", 5, "/join/8C5Y9KHQ"],
+		["iPhone", 5, "#get"],
+		["Macintosh", 5, "#get"],
 		["Linux", 0, "#get"],
 		["Android MicroMessenger/8.0", 5, "#get"],
 	])("resolves %s with %d touches", (userAgent, maxTouchPoints, ending) => {
@@ -46,7 +46,10 @@ describe("resolveDownload", () => {
 		try {
 			const { href, recommended } = resolveDownload("1", "https://testflight.apple.com/join/8C5Y9KHQ");
 			expect(href.endsWith(ending)).toBe(true);
-			expect(recommended?.url ?? "#get").toBe(href);
+			if (recommended?.platform === "ios") {
+				expect(recommended.url).toBe("https://testflight.apple.com/join/8C5Y9KHQ");
+				expect(resolveDownload("1", "https://example.com/ios").href).toBe("https://example.com/ios");
+			} else expect(recommended?.url ?? "#get").toBe(href);
 			if (recommended?.platform === "macos") {
 				expect(resolveDownload("1", undefined, ["windows"]).href).toBe("#get");
 				expect(resolveDownload("1", undefined, ["macos", "windows"]).href).toBe(href);

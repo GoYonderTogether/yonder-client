@@ -48,6 +48,7 @@ fn open_url(url: &str) -> Result<String, &'static str> {
         url,
         "https://dl.zethai.cn/android/yonder-android.apk"
             | "https://testflight.apple.com/join/8C5Y9KHQ"
+            | "https://apps.apple.com/app/testflight/id899247664"
     ) || url
         .strip_prefix("https://apps.apple.com/")
         .and_then(|path| path.strip_suffix("/app/id6829804055"))
@@ -139,6 +140,7 @@ mod tests {
             &format!("{desktop}_x64-setup.exe"),
             "https://dl.zethai.cn/android/yonder-android.apk",
             "https://testflight.apple.com/join/8C5Y9KHQ",
+            "https://apps.apple.com/app/testflight/id899247664",
             "https://apps.apple.com/cn/app/id6829804055",
         ] {
             assert_eq!(open_url(url).unwrap(), url);
@@ -151,6 +153,7 @@ mod tests {
             "https://dl.zethai.cn.evil.invalid/android/yonder-android.apk",
             "https://dl.zethai.cn/android/yonder-android.apk#fragment",
             "https://testflight.apple.com/join/AbcD1234",
+            "https://apps.apple.com/app/testflight/id899247664?redirect=1",
             "https://apps.apple.com/us/app/id1",
             "https://apps.apple.com/@a/app/id6829804055",
         ] {
