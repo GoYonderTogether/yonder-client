@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.3.26121303] - 2026-12-13
+
+### Added
+
+- protocol：distinguish subtask orders and Responses device requests
+- channels：browse Feishu chats and mark incoming owner messages in place
+- chat：distinguish owner message origins and external chat avatars
+- channels：expose conversation summaries and reply delivery status to owners
+
 ## [0.3.26121302] - 2026-12-13
 
 ### Fixed
