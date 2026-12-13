@@ -50,83 +50,174 @@ test("settings and a Bot message render the shared Feishu authorization card", a
 	await expect(page.getByText("授权已取消")).toBeVisible();
 });
 
-test("the channel owner can inspect and close an external chat without a composer", async ({ page }, info) => {
-	await isolateChat(page, { items: [] });
-	await page.route("**/v1/channels", (route) =>
-		route.fulfill({
-			json: {
-				available: true,
+for (const mobile of [true, false]) {
+	test.describe(mobile ? "phone" : "desktop", () => {
+		const phone = devices["iPhone 15"];
+		if (mobile) test.use({ viewport: phone.viewport, userAgent: phone.userAgent, isMobile: true, hasTouch: true });
+		test("only inbound owner messages have a Feishu badge", async ({ page }, info) => {
+			await isolateChat(page, {
 				items: [
-					{
-						id: "feishu-qa",
-						botId: "chat-bot",
-						brand: "feishu",
-						name: "飞书 QA",
-						enabled: true,
-						status: "connected",
-						credentialState: "valid",
-						allowExternalDm: true,
-						allowGroups: true,
-						missingPermissions: [],
+					{ ...message("owner-01", "明天的会议", true), channelSource: "feishu" },
+					{ ...message("reply-02", "十点开始"), channelSource: "feishu" },
+					message("owner-03", "收到", true),
+					{ ...message("owner-04", "还有别的安排吗", true), channelSource: "wechat" },
+				],
+			});
+			await page.goto("/ai");
+			const badge = page.getByRole("img", { name: "来自飞书" });
+			await expect(badge).toHaveCount(1);
+			await expect(page.getByRole("img", { name: "来自微信 iLink" })).toHaveCount(1);
+			await expect(page.locator(".message-bubble-outgoing").filter({ has: badge })).toContainText("明天的会议");
+			await expect(badge).toHaveCSS("position", "absolute");
+			await page.screenshot({ path: info.outputPath("feishu-owner-badge.png") });
+		});
+		test("the owner can find, read and control Feishu chats in the selected Bot", async ({ page }, info) => {
+			await isolateChat(page, { items: [] });
+			const connection = {
+				id: "feishu-qa",
+				botId: bot.id,
+				brand: "feishu",
+				name: "飞书 QA",
+				enabled: true,
+				status: "connected",
+				credentialState: "valid",
+				allowExternalDm: true,
+				allowGroups: true,
+				missingPermissions: [],
+			};
+			await page.route("**/v1/channels", (route) => route.fulfill({ json: { available: true, items: [connection] } }));
+			const avatar = "https://avatar.feishucdn.com/isolated-avatar.svg";
+			const broken = "https://img.larksuitecdn.com/missing-avatar.svg";
+			let closed = false;
+			const stamp = new Date().toISOString();
+			const base = { state: "open", expiresAt: null, lastMessageAt: stamp };
+			await page.route("**/v1/channels/feishu-qa/conversations", (route) =>
+				route.fulfill({
+					json: {
+						items: [
+							{
+								...base,
+								id: "group",
+								state: closed ? "closed" : "open",
+								kind: "group",
+								title: `产品协作群${"MobileProductionLaunch".repeat(4)}`,
+								avatarUrl: avatar,
+								lastMessage: "周会改期",
+							},
+							{ ...base, id: "other_A7B8C9", kind: "group" },
+							{ ...base, id: "direct", kind: "direct", title: "林宇", avatarUrl: broken },
+						],
 					},
-				],
-			},
-		}),
-	);
-	let closed = false;
-	const stamp = "2026-11-17T09:00:00Z";
-	await page.route("**/v1/channels/feishu-qa/conversations", (route) =>
-		route.fulfill({
-			json: {
-				items: [
-					{ id: "group", state: closed ? "closed" : "open", kind: "group", expiresAt: null, lastMessageAt: stamp },
-					{ id: "direct", state: "pending", kind: "direct", expiresAt: null, lastMessageAt: stamp },
-				],
-			},
-		}),
-	);
-	await page.route("**/v1/channel-conversations/group/messages", (route) =>
-		route.fulfill({
-			json: {
-				before: null,
-				items: [{ id: "incoming", sender: "external", name: null, createdAt: stamp, text: "群内文字" }],
-			},
-		}),
-	);
-	await page.route("**/v1/channel-conversations/group", (route) => {
-		expect(route.request().postDataJSON()).toEqual({ action: "close" });
-		closed = true;
-		return route.fulfill({ json: { ok: true } });
+				}),
+			);
+			const external = { id: "incoming", sender: "external", name: "林宇", createdAt: stamp, text: "群内文字" };
+			const reply = { id: "reply", sender: "bot", name: null, createdAt: stamp, text: "周会改期", delivery: "sent" };
+			const history = Array.from({ length: 18 }, (_, i) => ({
+				...external,
+				id: `message-${i}`,
+				text: `群内文字 ${i}`,
+			}));
+			await page.route("**/v1/channel-conversations/group/messages*", (route) => {
+				const earlier = new URL(route.request().url()).searchParams.get("before");
+				return route.fulfill({
+					json:
+						earlier === "cursor/1"
+							? { before: null, items: [{ ...external, id: "older", text: "更早的文字" }] }
+							: { before: "cursor/1", items: [...history, reply] },
+				});
+			});
+			await page.route("**/v1/channel-conversations/direct/messages", (route) =>
+				route.fulfill({
+					json: {
+						before: null,
+						items: [
+							{ ...reply, delivery: undefined },
+							{ ...reply, id: "failed", text: "未发出", delivery: "failed" },
+						],
+					},
+				}),
+			);
+			await page.route("**/v1/channel-conversations/group", (route) => {
+				expect(route.request().postDataJSON()).toEqual({ action: "close" });
+				closed = true;
+				return route.fulfill({ json: { ok: true } });
+			});
+			await page.goto("/me/channels?bot=chat-bot");
+			await page.getByRole("button", { name: "飞书 飞书 QA", exact: true }).click();
+			await expect(page).toHaveURL(/\/me\/channels\/feishu\?bot=chat-bot$/);
+			await expect(page.getByRole("switch")).toHaveCount(1);
+			await page.route(broken, (route) => route.fulfill({ status: 404 }));
+			await page.route(avatar, (route) =>
+				route.fulfill({
+					contentType: "image/svg+xml",
+					body: '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"><circle cx="25" cy="25" r="24" fill="orange"/></svg>',
+				}),
+			);
+			await page.getByRole("button", { name: "会话记录", exact: true }).click();
+			await expect(page).toHaveURL(/\/me\/channels\/feishu\/external\?bot=chat-bot$/);
+			const search = page.getByRole("searchbox", { name: /搜索名称/ });
+			const group = page.getByRole("button", { name: /产品协作群/ });
+			const fallback = page.getByRole("button", { name: /群聊.*A7B8C9/ });
+			await expect(fallback).toBeVisible();
+			await expect(group.locator("time")).toHaveText(/^\d{2}:\d{2}$/);
+			await expect(group.locator("img")).toHaveAttribute("src", avatar);
+			await expect(group.locator("img")).toHaveJSProperty("naturalWidth", 50);
+			await expect(group.locator("[data-avatar-fallback]")).toHaveCount(0);
+			const direct = page.getByRole("button", { name: /林宇/ });
+			await expect(direct.locator("img")).toHaveJSProperty("complete", true);
+			await expect(direct.locator("img")).toHaveJSProperty("naturalWidth", 0);
+			await expect(direct.locator("[data-avatar-fallback]")).toHaveText("林");
+			await expect(page.getByRole("list", { name: "会话记录" }).getByRole("button")).toHaveCount(3);
+			await search.fill("MobileProductionLaunch");
+			await expect(group).toBeVisible();
+			await expect(fallback).toBeHidden();
+			await expect(page.getByRole("list", { name: "会话记录" })).toHaveJSProperty(
+				"scrollWidth",
+				await page.getByRole("list", { name: "会话记录" }).evaluate((el) => el.clientWidth),
+			);
+			await search.fill("改期");
+			await expect(fallback).toBeHidden();
+			await group.click();
+			const log = page.getByRole("region", { name: "只读会话" });
+			await expect(log.getByRole("article")).toHaveCount(history.length + 1);
+			await expect(log.getByRole("article").last()).toBeInViewport();
+			await expect(log.getByRole("article").first()).not.toBeInViewport();
+			await expect(log.locator("time").first()).toHaveAttribute("datetime", stamp);
+			await expect(log.getByRole("article").last()).toContainText("Bot");
+			await expect(log).toContainText("已发送");
+			await expect(page.getByRole("textbox")).toHaveCount(0);
+			await log.getByRole("button", { name: "更早的消息" }).click();
+			await expect(log.getByRole("article").first()).toContainText("更早的文字");
+			await expect(log.getByRole("article")).toHaveCount(history.length + 2);
+			await expect(log.getByRole("article").first()).toBeInViewport();
+			await expect(log.getByRole("article").last()).not.toBeInViewport();
+			await page.getByRole("button", { name: "会话权限" }).click();
+			await page.getByRole("menuitem", { name: "关闭会话" }).click();
+			await expect(page.getByText("已关闭", { exact: true })).toBeVisible();
+			await expect(log).toContainText("群内文字");
+			await page.screenshot({ path: info.outputPath("feishu-read-only-closed.png") });
+			await backFrom(page, "/me/channels/feishu/external/group").click();
+			await expect(log).toHaveCount(0);
+			await expect(search).toHaveValue("改期");
+			await search.fill("");
+			await page.getByRole("button", { name: /林宇/ }).click();
+			await expect(log).toContainText("发送状态未知");
+			await expect(log).toContainText("发送失败");
+			await expect(log).not.toContainText("群内文字");
+			await backFrom(page, "/me/channels/feishu/external/direct").click();
+			await backFrom(page, "/me/channels/feishu/external").click();
+			await expect(page).toHaveURL(/\/me\/channels\/feishu\?bot=chat-bot$/);
+			await expect(page.getByRole("switch", { name: "启用此连接" })).toBeChecked();
+			await backFrom(page, "/me/channels/feishu").click();
+			await expect(page).toHaveURL(/\/me\/channels\?bot=chat-bot$/);
+			await expect(page.locator('[data-page-layer="/me/channels"]').getByRole("switch")).toHaveCount(0);
+			await page.goto("/me/channels/external?bot=chat-bot");
+			await expect(group).toBeVisible();
+			await backFrom(page, "/me/channels/external").click();
+			await expect(page).toHaveURL(/\/me\/channels\/feishu\?bot=chat-bot$/);
+		});
 	});
-	await page.goto("/me/channels");
-	await expect(page.getByRole("switch")).toHaveCount(0);
-	await page.getByRole("button", { name: "飞书 飞书 QA", exact: true }).click();
-	await expect(page).toHaveURL(/\/me\/channels\/feishu\?bot=chat-bot$/);
-	// 19f7927d3 kept only the enabled switch and disconnect; admission switches live in the server.
-	await expect(page.getByRole("switch", { name: "启用此连接" })).toBeChecked();
-	await expect(page.getByRole("button", { name: /群聊.*已开放/ })).toHaveCount(0);
-	// The external conversations page is still routable, though the settings row that linked it was removed.
-	await page.goto("/me/channels/external?bot=chat-bot");
-	await expect(page).toHaveURL(/\/me\/channels\/external\?bot=chat-bot$/);
-	await page.getByRole("button", { name: /群聊.*已开放/ }).click();
-	await expect(page.getByRole("region", { name: "只读会话" })).toContainText("群内文字");
-	await expect(page.getByRole("textbox")).toHaveCount(0);
-	await page.getByRole("button", { name: "关闭会话" }).click();
-	await expect(page.getByRole("button", { name: /群聊.*已关闭/ })).toBeVisible();
-	await expect(page.getByText("群内文字")).toBeVisible();
-	await page.screenshot({ path: info.outputPath("feishu-read-only-closed.png") });
-	await backFrom(page, "/me/channels/external").click();
-	await expect(page).toHaveURL(/\/me\/channels\/feishu\?bot=chat-bot$/);
-	await expect(page.getByRole("switch", { name: "启用此连接" })).toBeChecked();
-	await backFrom(page, "/me/channels/feishu").click();
-	// The directory keeps the selected Bot in the query, as the switcher test below asserts.
-	await expect(page).toHaveURL(/\/me\/channels\?bot=chat-bot$/);
-	await expect(page.locator('[data-page-layer="/me/channels"]').getByRole("switch")).toHaveCount(0);
-	await page.goto("/me/channels/external?bot=chat-bot");
-	await expect(page.getByRole("button", { name: /群聊.*已关闭/ })).toBeVisible();
-	await backFrom(page, "/me/channels/external").click();
-	await expect(page).toHaveURL(/\/me\/channels\/feishu\?bot=chat-bot$/);
-});
+}
 
 test.describe("phone authorization", () => {
 	const phone = devices["iPhone 15"];
@@ -280,7 +371,7 @@ for (const layout of ["desktop", "narrow", "mobile"] as const) {
 			await feishu.click();
 			await expect(page).toHaveURL(/\/me\/channels\/feishu\?bot=songguo$/);
 			await expect(page.getByRole("switch", { name: "启用此连接", exact: true })).toBeChecked();
-			// 19f7927d3 removed the external-conversations row; the page keeps the disconnect action.
+			await expect(page.getByRole("button", { name: "会话记录", exact: true })).toBeVisible();
 			await expect(page.getByRole("button", { name: "解除连接", exact: true })).toBeVisible();
 			if (layout === "mobile") await page.screenshot({ path: info.outputPath("channels-settings-mobile.png") });
 			await page.reload();

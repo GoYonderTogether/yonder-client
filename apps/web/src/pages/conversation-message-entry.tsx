@@ -5,7 +5,7 @@ import {
 	scheduleFailureText,
 } from "@yonder/chat-model";
 import { MessageBubble, SystemNotice } from "@yonder/chat-presentation";
-import { Button, Spinner } from "@yonder/ui-components";
+import { BrandIcon, Button, Spinner } from "@yonder/ui-components";
 import type { CachedMessage } from "@yonder/ui-data";
 import { resolveLocale } from "@yonder/ui-i18n";
 import { useTranslation } from "react-i18next";
@@ -149,6 +149,14 @@ export function MessageEntry({
 				/>
 			) : message.body?.trim() || (message.streaming && message.senderKind !== "bot") ? (
 				<MessageBubble as="div" self={self}>
+					{self && message.senderKind === "person" && message.channelSource && (
+						<BrandIcon
+							name={message.channelSource}
+							title={t("channels.via", { channel: t(`channels.${message.channelSource}`) })}
+							size={14}
+							className="pointer-events-none absolute bottom-0 end-0 translate-x-1/4 translate-y-1/4 bg-[var(--color-bg-page)] ring-1 ring-[var(--color-bg-page)]"
+						/>
+					)}
 					{message.questionReply?.question ? (
 						<blockquote className="m-0 mb-[var(--spacing-2)] whitespace-pre-wrap break-words border-s border-[var(--color-border-subtle)] ps-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]">
 							{message.questionReply.question}

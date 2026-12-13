@@ -91,9 +91,45 @@ test("all Bot settings share the same single desktop header; collapse keeps prof
 	await back(page).click();
 	await enter(/^渠道/, "消息渠道", "08-channels.png");
 	await enter(/^飞书/, "飞书", "09-feishu.png");
-	// The Feishu page is now the enabled toggle and disconnect only (19f7927d3); its external
-	// conversations page has no entry from here any more, so there is nothing left to enter.
-	await expect(dock(page).getByRole("button", { name: /^外部会话/ })).toHaveCount(0);
+	await page.route("**/v1/channels/example-feishu/conversations", (route) =>
+		route.fulfill({
+			json: {
+				items: [
+					{
+						id: "test-dm",
+						title: "林宇",
+						kind: "direct",
+						state: "open",
+						lastMessageAt: new Date().toISOString(),
+						lastMessage: "上午十点见",
+					},
+				],
+			},
+		}),
+	);
+	await page.route("**/v1/channel-conversations/test-dm/messages", (route) =>
+		route.fulfill({
+			json: {
+				items: [
+					{
+						id: "test-reply",
+						sender: "bot",
+						text: "上午十点见",
+						delivery: "sent",
+						createdAt: new Date().toISOString(),
+					},
+				],
+				before: null,
+			},
+		}),
+	);
+	await enter(/^会话记录/, "会话记录", "09a-chat-history.png");
+	await enter(/林宇/, "林宇", "09b-read-only.png");
+	await expect(dock(page).getByRole("region", { name: "只读会话" })).toContainText("上午十点见");
+	await back(page).click();
+	await expect(buttons(page, /林宇/)).toBeVisible();
+	await back(page).click();
+	await expect(buttons(page, /^会话记录/)).toBeVisible();
 	await back(page).click();
 	await enter(/^微信 iLink/, "微信 iLink", "10-wechat.png");
 	await back(page).click();

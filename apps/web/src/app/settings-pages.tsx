@@ -133,11 +133,15 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 	if (section === "channels") {
 		const botId = new URLSearchParams(location.search).get("bot") ?? undefined;
 		const state = location.state as PageNavigationState | null;
-		if (botId && !extra && ((page === "external" && !leaf) || (page === "feishu" && leaf === "external"))) {
+		if (botId && ((page === "external" && !leaf) || (page === "feishu" && leaf === "external" && detail.length <= 4))) {
 			return (
-				<SettingsPage title={t("channels.externalConversations")}>
-					<FeishuExternalConversations botId={botId} />
-				</SettingsPage>
+				<FeishuExternalConversations
+					botId={botId}
+					chatId={extra}
+					onOpen={(id) =>
+						props.onOpen(`/me/channels/feishu/external/${encodeURIComponent(id)}${location.search}`, state ?? undefined)
+					}
+				/>
 			);
 		}
 		if (botId && isMessageChannel(page) && !leaf) {

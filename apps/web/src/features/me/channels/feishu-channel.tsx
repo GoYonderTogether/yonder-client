@@ -52,6 +52,7 @@ export function FeishuAttemptCard({ id, onRetry }: { id: string; onRetry?: () =>
 export function ChannelSettings({
 	botId,
 	provider,
+	onOpenExternal,
 }: {
 	botId: string;
 	provider: MessageChannel;
@@ -65,7 +66,7 @@ export function ChannelSettings({
 					<ListValue title={t("channels.status")} value={t("channels.unavailableShort")} />
 				</ListGroup>
 			) : (
-				<ChannelControls botId={botId} provider={provider} />
+				<ChannelControls botId={botId} provider={provider} onOpenExternal={onOpenExternal} />
 			)}
 		</div>
 	);
@@ -76,7 +77,15 @@ export function ChannelSettings({
  * decide who may reach the Bot through it, the page of its conversations, then disconnect, which
  * asks first. Before it is connected the section holds one action row.
  */
-function ChannelControls({ botId, provider }: { botId: string; provider: "feishu" | "wechat" }) {
+function ChannelControls({
+	botId,
+	provider,
+	onOpenExternal,
+}: {
+	botId: string;
+	provider: "feishu" | "wechat";
+	onOpenExternal: (() => void) | undefined;
+}) {
 	const { t } = useTranslation();
 	const channels = useChannels();
 	const actions = useChannelActions();
@@ -122,6 +131,9 @@ function ChannelControls({ botId, provider }: { botId: string; provider: "feishu
 								busy={actions.toggle.isPending}
 								onChange={(enabled) => actions.toggle.mutate({ id: connection.id, enabled })}
 							/>
+							{!wechat && onOpenExternal && (
+								<ListRow title={t("channels.externalConversations")} chevron onClick={onOpenExternal} />
+							)}
 							<ListRow
 								title={t("channels.disconnect")}
 								tone="danger"

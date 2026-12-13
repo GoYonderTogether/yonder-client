@@ -162,17 +162,25 @@ for (const { name, viewport, dark, mode } of layouts) {
 	});
 }
 
-test("native CSP permits external favicons and blocks other external image paths", async ({ page }) => {
+test("native CSP permits favicons and Feishu avatars but blocks unrelated external images", async ({ page }) => {
 	const { app } = JSON.parse(
 		await readFile(new URL("../apps/desktop/src-tauri/tauri.conf.json", import.meta.url), "utf8"),
 	);
 	const host = `https://${examples[0].host}`;
+	const avatars = ["https://avatar.feishucdn.com/sample.svg", "https://img.larksuitecdn.com/sample.svg"];
+	for (const url of avatars) {
+		await page.route(url, (route) => route.fulfill({ contentType: "image/svg+xml", body: mockIcon("#3867a1") }));
+	}
 	for (const key of ["csp", "devCsp"]) {
+		const rules = app.security[key].split("; ").filter((rule: string) => /feishucdn|larksuitecdn/.test(rule));
+		expect(rules).toHaveLength(1);
+		expect(rules[0]).toMatch(/^img-src /);
 		await page.route(`**/favicon-policy-${key}`, (route) =>
 			route.fulfill({
 				contentType: "text/html",
 				headers: { "content-security-policy": app.security[key] },
-				body: `<img id="favicon" src="${host}/favicon.ico"><img id="blocked" src="${host}/other-image.svg">`,
+				body: `<img id="favicon" src="${host}/favicon.ico"><img id="blocked" src="${host}/other-image.svg">
+					${avatars.map((url, i) => `<img id="avatar-${i}" src="${url}">`).join("")}`,
 			}),
 		);
 	}
@@ -180,6 +188,7 @@ test("native CSP permits external favicons and blocks other external image paths
 	for (const key of ["csp", "devCsp"]) {
 		await page.goto(`/favicon-policy-${key}`);
 		await expect(page.locator("#favicon")).toHaveJSProperty("naturalWidth", 16);
+		for (const i of avatars.keys()) await expect(page.locator(`#avatar-${i}`)).toHaveJSProperty("naturalWidth", 16);
 		await expect(page.locator("#blocked")).toHaveJSProperty("complete", true);
 		await expect(page.locator("#blocked")).toHaveJSProperty("naturalWidth", 0);
 	}
