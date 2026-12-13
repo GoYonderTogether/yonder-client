@@ -242,23 +242,40 @@ test("desktop pinch changes the actual image size before release, without swappi
 		})
 		.toBeGreaterThan(initial.width * 1.7);
 	await expect(page.locator(".attachment-reader-toolbar output")).toHaveText("180%");
-	const during = await image.evaluate((img: HTMLImageElement) => ({
-		width: img.offsetWidth,
-		source: img.currentSrc,
-		naturalWidth: img.naturalWidth,
-		transform: getComputedStyle(img).transform,
-	}));
+	const readImage = () =>
+		area.evaluate((viewport) => {
+			const img = viewport.querySelector("img");
+			if (!img) throw new Error("Missing image during pinch");
+			return {
+				width: img.offsetWidth,
+				source: img.currentSrc,
+				naturalWidth: img.naturalWidth,
+				naturalHeight: img.naturalHeight,
+				transform: getComputedStyle(img).transform,
+				image: img.getBoundingClientRect().toJSON(),
+				viewport: viewport.getBoundingClientRect().toJSON(),
+			};
+		});
+	const during = await readImage();
 	expect(during.source).toBe(initial.source);
 	expect(during.naturalWidth).toBe(initial.naturalWidth);
 	expect(during.transform).toBe("none");
-	const duringPixels = await area.screenshot({ animations: "disabled" });
+	// The rounded pane corners can repaint independently of the photo. Round the intersection
+	// outwards to compare every visible image pixel, including both partially clipped edges.
+	const x = Math.floor(Math.max(during.image.left, during.viewport.left));
+	const y = Math.floor(Math.max(during.image.top, during.viewport.top));
+	const width = Math.ceil(Math.min(during.image.right, during.viewport.right)) - x;
+	const height = Math.ceil(Math.min(during.image.bottom, during.viewport.bottom)) - y;
+	const capture = () => page.screenshot({ clip: { x, y, width, height }, animations: "disabled" });
+	const duringPixels = await capture();
 	await page.locator("[data-detail-pane]").screenshot({
 		path: `${evidence}/image-gallery-during-pinch.png`,
 		animations: "disabled",
 	});
 	expect(await gesture("gestureend", 1.8)).toBe(true);
 	await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.offsetWidth)).toBe(during.width);
-	const afterPixels = await area.screenshot({ animations: "disabled" });
+	expect(await readImage()).toEqual(during);
+	const afterPixels = await capture();
 	expect(afterPixels.equals(duringPixels)).toBe(true);
 	await close(page);
 });
