@@ -13,7 +13,7 @@ const { api, preview, submitted } = vi.hoisted(() => ({
 		uploadLiveMeetingSegment: vi.fn(),
 		finalizeLiveMeeting: vi.fn(),
 	},
-	preview: vi.fn(() => ({ sentences: [], failed: false })),
+	preview: vi.fn(() => ({ sentences: [], error: null })),
 	submitted: vi.fn(),
 }));
 vi.mock("@yonder/ui-data", () => ({

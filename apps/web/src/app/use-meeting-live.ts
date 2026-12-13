@@ -1,4 +1,5 @@
 import { NetworkError } from "@yonder/api-client";
+import type { MeetingLiveCurrent } from "@yonder/protocol";
 import { keys, useData, useDataQueryClient } from "@yonder/ui-data";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { MeetingRecorderController, MeetingRecording } from "../features/meetings/index.ts";
@@ -14,6 +15,7 @@ import {
 import { useMeetingPreview } from "./use-meeting-preview.ts";
 
 export interface MeetingLiveStatus {
+	liveSummary?: MeetingLiveCurrent["liveSummary"];
 	caption: { recordingId: string; conversationId: string; text: string; isFinal: boolean; segmentIndex: number } | null;
 	transcript: string;
 	asrErrorCode: string | null;
@@ -221,6 +223,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 								meetingId: progress.meetingId,
 								transcript,
 								asrErrorCode: progress.errorCode,
+								liveSummary: progress.liveSummary,
 								previewEnabled:
 									typeof progress.previewEnabled === "boolean"
 										? (chosenPreview(id, recording.id) ?? progress.previewEnabled)
@@ -329,7 +332,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 			confirm: confirmRecording,
 		},
 		transcript,
-		asrErrorCode: live.asrErrorCode ?? (preview.failed ? "speech_stream_unavailable" : null),
+		asrErrorCode: preview.error ?? live.asrErrorCode,
 		caption:
 			activeRecord?.conversationId && latestText && transcript !== live.transcript
 				? {

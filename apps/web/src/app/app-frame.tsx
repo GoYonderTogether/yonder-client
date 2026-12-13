@@ -9,11 +9,7 @@ import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { InviteRailButton, isMeSection } from "../features/me/index.ts";
-import {
-	MeetingPanelProvider,
-	useRecordingCover,
-	useRecordingInFrame,
-} from "../features/meetings/meeting-recording-host.tsx";
+import { MeetingPanelProvider, useRecordingInFrame } from "../features/meetings/meeting-recording-host.tsx";
 import { eligibleMeetingTarget, openMeetingSource } from "../features/meetings/meeting-recording-surface.tsx";
 import { useLocalFilesAdapter, useLocalFilesContext } from "../lib/local-files.ts";
 import { isDesktopExperience, isMacDesktopShell } from "../lib/platform.ts";
@@ -138,6 +134,7 @@ function Frame() {
 	const composerKind = taskSelection ? "item" : visitsRoute || watchingVisit ? null : "ai";
 	const sheetEditor = useRef<HTMLTextAreaElement>(null);
 	const chat = useFrameChat({
+		meeting,
 		personId: person?.id,
 		conversation,
 		task: taskSelection,
@@ -225,7 +222,6 @@ function Frame() {
 		target: primaryRecordingTarget?.id,
 		session: meeting,
 		showSource: (target) => openMeetingSource(chatTab ? conversation?.id : undefined, target.id, primary?.id, tabs.go),
-		onSendMessage: (text) => chat.sendText(text),
 	});
 	const { side, openMember, openHandle, botSettings } = useSideStack({
 		layers,
@@ -236,7 +232,7 @@ function Frame() {
 		personId: person?.id,
 		defaultBot: bot,
 		contacts: contacts.data?.items,
-		recordingCover: useRecordingCover(),
+		recordingCover: recordingSurface.cover,
 		onRecordingCollapse: recordingSurface.collapse,
 		botStatusMode: desktop ? "manual" : layoutMode === "wide" ? "inline" : "cover",
 		onTellBot: () => chat.editorRef.current?.focus({ preventScroll: true }),

@@ -5,13 +5,14 @@ import {
 	scheduleFailureText,
 } from "@yonder/chat-model";
 import { MessageBubble, SystemNotice } from "@yonder/chat-presentation";
-import { BrandIcon, Button, Spinner } from "@yonder/ui-components";
+import { BrandIcon, Button, RecordingGlyph, Spinner } from "@yonder/ui-components";
 import type { CachedMessage } from "@yonder/ui-data";
 import { resolveLocale } from "@yonder/ui-i18n";
 import { useTranslation } from "react-i18next";
 import { AgentCardMessage } from "./agent-card-message.tsx";
 import { ConnectorIntakeMessageCard } from "./connector-intake-card.tsx";
 import { ConnectorRequestCard } from "./connector-request-card.tsx";
+import { useOpenMeetingDetail } from "./meeting-detail.tsx";
 import { MeetingMessageCard } from "./meeting-message-card.tsx";
 import { MemberCardMessage } from "./member-card-message.tsx";
 import { getAttachmentDownloadItem, MessageAttachments } from "./message-attachments.tsx";
@@ -66,6 +67,7 @@ export function MessageEntry({
 	onMenu,
 }: MessageEntryProps) {
 	const { t } = useTranslation();
+	const openRecording = useOpenMeetingDetail();
 	const { attachments, images } = optionCardAttachments(message);
 	const attachment = attachments[0];
 	const voice = attachment && attachments.every(({ kind }) => kind === "audio") ? message.voice : undefined;
@@ -178,6 +180,20 @@ export function MessageEntry({
 						<MessageQuickActions items={quickActions} rows={menuRows} onMenu={onMenu} />
 					) : null}
 				</MessageBubble>
+			) : null}
+			{message.inRecording && !message.channelSource ? (
+				<button
+					type="button"
+					aria-label={t("meetingRecorder.openResult", { title: t("meetingRecorder.quoted") })}
+					className="inline-flex items-center gap-[var(--spacing-1)] text-caption text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)]"
+					onClick={() => {
+						const id = message.inRecording?.meetingId;
+						if (id && !openRecording(id)) onOpenMeeting?.(id);
+					}}
+				>
+					<RecordingGlyph size={14} aria-hidden="true" />
+					{t("meetingRecorder.quoted")}
+				</button>
 			) : null}
 			{voice?.transcription === "pending" ? (
 				<span role="status" className="text-caption text-[var(--color-text-secondary)]">

@@ -13,16 +13,8 @@
 	z-index: -1;
 	width: 100%;
 	height: 100%;
-	object-fit: contain;
-}
-.meeting-camera-inline {
-	height: auto;
-	aspect-ratio: 16 / 9;
-}
-.meeting-camera-switch-inline {
-	position: absolute;
-	inset-inline-end: var(--spacing-2);
-	inset-block-end: var(--spacing-2);
+	object-fit: cover;
+	touch-action: none;
 }
 .meeting-camera header,
 .meeting-camera footer {
@@ -33,7 +25,7 @@
 	display: grid;
 	grid-template-columns: 1fr auto 1fr;
 	align-items: center;
-	padding-top: max(var(--spacing-3), env(safe-area-inset-top));
+	padding-top: max(var(--spacing-3), var(--safe-area-top, env(safe-area-inset-top)));
 	background: linear-gradient(var(--color-bg-overlay), transparent);
 }
 .meeting-camera footer {
@@ -41,8 +33,8 @@
 	display: grid;
 	justify-items: center;
 	gap: var(--spacing-2);
-	padding-bottom: max(var(--spacing-3), env(safe-area-inset-bottom));
-	background: var(--color-bg-surface);
+	padding-bottom: max(var(--spacing-3), var(--safe-area-bottom, env(safe-area-inset-bottom)));
+	background: linear-gradient(transparent, var(--color-bg-overlay));
 }
 .meeting-camera p {
 	align-self: center;
@@ -160,41 +152,10 @@
 	}
 }
 
-.meeting-photo-gallery {
-	inset: 0;
-	width: min(100%, var(--width-reading));
-	max-width: 100%;
-	height: 100%;
-	max-height: 100%;
-	box-sizing: border-box;
-	margin: auto;
-	padding: var(--spacing-3);
-	border: 0;
-	background: var(--color-bg-base);
-	color: var(--color-text-primary);
-}
-.meeting-photo-gallery[open] {
-	display: grid;
-	grid-template-rows: auto minmax(0, 1fr) auto;
-	gap: var(--spacing-3);
-}
-.meeting-photo-gallery header {
-	display: grid;
-	grid-template-columns: 1fr auto 1fr;
-	align-items: center;
-	padding-top: max(var(--spacing-2), env(safe-area-inset-top));
-}
-.meeting-photo-gallery footer {
-	display: flex;
-	justify-content: center;
-	gap: var(--spacing-4);
-	padding-bottom: max(var(--spacing-2), env(safe-area-inset-bottom));
-}
-.meeting-photo-gallery button:disabled,
 .meeting-camera button:disabled {
 	opacity: var(--opacity-disabled);
 }
-.meeting-photo-gallery button:focus-visible {
+.meeting-camera button:focus-visible {
 	outline: 2px solid var(--color-accent);
 	outline-offset: 2px;
 }
@@ -205,4 +166,85 @@
 	.meeting-camera-flash {
 		display: none;
 	}
+}
+
+.meeting-camera-layer {
+	position: fixed;
+	inset: 0;
+	z-index: 70;
+}
+.meeting-camera-cc {
+	justify-self: end;
+}
+.meeting-camera-cc[aria-pressed="false"] {
+	opacity: var(--opacity-disabled);
+}
+.meeting-camera-modes {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-3);
+	padding: 0 var(--spacing-3);
+	background: var(--color-bg-overlay);
+	border-radius: var(--radius-full);
+}
+.meeting-camera-modes button {
+	min-height: var(--control-md);
+	font-size: var(--text-caption);
+	color: var(--color-text-secondary);
+}
+.meeting-camera-modes button[aria-pressed="true"] {
+	color: var(--color-text-primary);
+	font-weight: var(--font-weight-semibold);
+}
+.meeting-camera-caption {
+	max-width: min(100%, var(--width-reading));
+	border-radius: var(--radius-control);
+	background: var(--color-bg-overlay);
+	padding: var(--spacing-1) var(--spacing-3);
+	margin-bottom: var(--spacing-2);
+	font-size: var(--text-body);
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+	display: flex;
+	align-items: end;
+	max-height: calc(3em + 2 * var(--spacing-1));
+	overflow: hidden;
+}
+.meeting-camera-shutter {
+	touch-action: none;
+	user-select: none;
+	-webkit-touch-callout: none;
+	padding: var(--spacing-1);
+}
+.meeting-camera-shutter span {
+	background: var(--color-text-primary);
+	border-radius: var(--radius-full);
+	width: 100%;
+	aspect-ratio: 1;
+}
+.meeting-camera-shutter[data-video] span {
+	background: var(--color-danger);
+}
+.meeting-camera-shutter[data-recording-clip] span {
+	width: 50%;
+	border-radius: var(--radius-control-sm);
+}
+.meeting-remove-media {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--spacing-2);
+	margin-inline-start: var(--spacing-2);
+}
+.meeting-remove-media button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--color-text-secondary);
+	min-height: var(--control-md);
+	min-width: var(--control-md);
+	font-size: var(--text-caption);
+}
+.meeting-remove-media .meeting-remove-confirm,
+.meeting-remove-media [role="alert"] {
+	color: var(--color-danger);
 }

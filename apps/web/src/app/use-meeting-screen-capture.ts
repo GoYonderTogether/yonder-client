@@ -22,7 +22,7 @@ interface ScreenSource {
 	stop?: Promise<void>;
 }
 
-function recordScreen(stream: MediaStream): Recording {
+export function recordMeetingClip(stream: MediaStream): Recording {
 	const mimeType = ["video/webm;codecs=vp8", "video/webm", "video/mp4"].find((type) =>
 		MediaRecorder.isTypeSupported(type),
 	);
@@ -166,7 +166,7 @@ export function useMeetingScreenCapture(onClip?: SaveMeetingClip | undefined) {
 		for (const source of entries.current.values()) {
 			if (source.phase !== "preview") continue;
 			try {
-				source.recording = recordScreen(source.stream);
+				source.recording = recordMeetingClip(source.stream);
 				source.phase = "recording";
 			} catch {
 				setError("screenUnavailable");

@@ -165,7 +165,7 @@ test("opens the recording sidebar menus with a pointer and saves two local scree
 	const menu = footer.getByRole("menu", { name: "录屏", exact: true });
 	const stage = panel.getByRole("region", { name: "本机画面预览" });
 	await expect(stage).toHaveCount(0);
-	await expect(panel.getByText("2 台设备", { exact: true })).toBeVisible();
+	await expect(panel.getByText("2 台设备", { exact: true })).toHaveCount(0);
 	for (const count of [1, 2]) {
 		await screen.click();
 		await menu.getByRole("menuitem", { name: "添加屏幕预览", exact: true }).click({ timeout: 5000 });
@@ -211,11 +211,14 @@ test("opens the recording sidebar menus with a pointer and saves two local scree
 	await expect(stage.locator("video")).toHaveCount(1);
 	await expect(panel.getByRole("log").locator(".meeting-transcript-clip")).toHaveCount(1);
 	await panel.getByRole("button", { name: "结束录音", exact: true }).click();
-	await page.getByRole("button", { name: "取消", exact: true }).click();
+	await page.getByRole("button", { name: "继续录音", exact: true }).click();
 	await expect(stage.locator("video")).toHaveCount(1);
 	expect(clips).toHaveLength(1);
 	await panel.getByRole("button", { name: "结束录音", exact: true }).click();
-	await page.getByRole("button", { name: "所有设备一起结束", exact: true }).click();
+	await page
+		.getByRole("dialog", { name: "结束这次录音？", exact: true })
+		.getByRole("button", { name: "结束录音", exact: true })
+		.click();
 	await expect.poll(() => calls).toEqual(["put:clip-1", "commit:clip-1", "put:clip-2", "commit:clip-2", "finalize"]);
 	await expect(panel).toHaveCount(0);
 });

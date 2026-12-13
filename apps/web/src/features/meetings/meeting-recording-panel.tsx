@@ -1,12 +1,11 @@
-import type { MeetingLiveSource } from "@yonder/protocol";
-import { Banner } from "@yonder/ui-components";
-import { MessageSquare, Mic, MonitorSmartphone, NotebookPen, Square, TriangleAlert } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import type { MeetingLiveCurrent, MeetingLiveSource } from "@yonder/protocol";
+import { Banner, Segmented } from "@yonder/ui-components";
+import { Mic, Square, TriangleAlert } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { LiveTimelineItem, liveTranscriptEntries } from "../../app/live-transcript.ts";
 import type { MeetingPhoto } from "../../lib/meeting-photos.ts";
 import { recordingDuration } from "./index.ts";
-import { MeetingChatInput } from "./meeting-chat-input.tsx";
 import { useMeetingLocalMedia } from "./meeting-local-media.tsx";
 import { MeetingPhotoGallery } from "./meeting-photo-gallery.tsx";
 import { MeetingDevices } from "./meeting-sources.tsx";
@@ -14,12 +13,31 @@ import { MeetingTimeline } from "./meeting-timeline.tsx";
 import { MeetingTranscriptScroll } from "./meeting-transcript-scroll.tsx";
 import { MeetingWaveform } from "./meeting-waveform.tsx";
 
-/**
- * The recording panel shared by all three presentations (DESIGN 3.2): a side page on a desktop, a
- * covering side page in a mid-size window, and the full-screen page on a phone. Only the frame
- * around it changes, so the header, timeline and toolbar are built once here. A joined device can
- * explicitly start its own backup audio, while the media stage shows only this device's preview.
- */
+function recordingNotice(reason: string) {
+	switch (reason) {
+		case "sync":
+			return "meetingRecorder.syncRetry";
+		case "background_quota_exhausted":
+		case "main_quota_exhausted":
+			return "meetingRecorder.previewQuota";
+		case "speech_rate_limited":
+		case "rate_limited":
+			return "meetingRecorder.previewRate";
+		case "speech_preview_read":
+			return "meetingRecorder.previewRead";
+		case "speech_preview_gap":
+			return "meetingRecorder.previewGap";
+		case "speech_stream_unavailable":
+			return "meetingRecorder.previewReconnect";
+		case "speech_timeout":
+			return "meetingRecorder.previewTimeout";
+		case "speech_not_configured":
+			return "meetingRecorder.previewNotConfigured";
+		default:
+			return "meetingRecorder.liveUnavailable";
+	}
+}
+
 export function MeetingRecordingPanel({
 	title,
 	durationMs,
@@ -32,7 +50,9 @@ export function MeetingRecordingPanel({
 	photos,
 	items,
 	offline,
-	asrUnavailable,
+	previewError,
+	liveSummary,
+	onRemoveMedia,
 	photoArchiveError,
 	deviceLeftName,
 	onEndRequest,
@@ -46,9 +66,6 @@ export function MeetingRecordingPanel({
 	onCamera,
 	onSendToBot,
 	onMessageOpen,
-	onSendMessage,
-	onAddRecordingNote,
-	showComposer = false,
 	cameraAvailable = true,
 	ticking = false,
 	headerExtra,
@@ -65,7 +82,9 @@ export function MeetingRecordingPanel({
 	photos: MeetingPhoto[];
 	items?: readonly LiveTimelineItem[] | undefined;
 	offline: boolean;
-	asrUnavailable: boolean;
+	previewError?: string | undefined;
+	liveSummary?: MeetingLiveCurrent["liveSummary"];
+	onRemoveMedia?: ((kind: "photo" | "clip", id: string) => Promise<void>) | undefined;
 	photoArchiveError?: boolean | undefined;
 	deviceLeftName?: string | undefined;
 	/** Ending a recording asks first (DESIGN 3.4), so the panel only raises the request. */
@@ -85,9 +104,6 @@ export function MeetingRecordingPanel({
 	onCamera?: (() => void | Promise<void>) | undefined;
 	onSendToBot?: ((photoId: string) => void) | undefined;
 	onMessageOpen?: ((messageId: string) => void) | undefined;
-	onSendMessage?: ((text: string) => Promise<void>) | undefined;
-	onAddRecordingNote?: ((text: string, clientNoteId: string) => Promise<void>) | undefined;
-	showComposer?: boolean;
 	cameraAvailable?: boolean;
 	/** A joined device is not the recorder, so its clock comes from the server start, not the local one. */
 	ticking?: boolean;
@@ -101,12 +117,7 @@ export function MeetingRecordingPanel({
 	const [photoNotice, setPhotoNotice] = useState(false);
 	const [recordHereBusy, setRecordHereBusy] = useState(false);
 	const [recordHereError, setRecordHereError] = useState(false);
-	const [notesOpen, setNotesOpen] = useState(false);
-	const notesId = useId();
-	const notes = useRef<HTMLFieldSetElement>(null);
-	const notesButton = useRef<HTMLButtonElement>(null);
-	const composerSend = showComposer ? (onAddRecordingNote ?? onSendMessage) : undefined;
-	const ComposerIcon = onAddRecordingNote ? NotebookPen : MessageSquare;
+	const [view, setView] = useState<"speech" | "summary">("speech");
 	const [, tick] = useState(0);
 	useEffect(() => {
 		if (!ticking) return;
@@ -127,8 +138,12 @@ export function MeetingRecordingPanel({
 		sources.filter((source) => source.leftAt == null).length,
 		Number(Boolean(localAudioRole)),
 	);
-	const { stage, cameraControl, screenControl, snapshotControl, finish } = useMeetingLocalMedia({
+	const { stage, cameraControl, screenControl, finish } = useMeetingLocalMedia({
 		elapsedMs: durationMs,
+		caption: transcript
+			.slice(-2)
+			.map(({ text }) => text)
+			.join(" "),
 		photos,
 		cameraAvailable,
 		onCamera,
@@ -142,11 +157,6 @@ export function MeetingRecordingPanel({
 		onLocalMediaFinish?.(finish);
 		return () => onLocalMediaFinish?.(null);
 	}, [finish, onLocalMediaFinish]);
-
-	function closeNotes() {
-		setNotesOpen(false);
-		notesButton.current?.focus();
-	}
 
 	async function changeBackup() {
 		if (!backupAction) return;
@@ -164,92 +174,95 @@ export function MeetingRecordingPanel({
 	return (
 		<section className="meeting-recording-body" role="dialog" aria-label={title} data-recording-panel>
 			<header className="meeting-recording-header">
+				<Segmented
+					className="meeting-recording-tabs min-w-0 justify-self-start"
+					aria-label={t("meetingRecorder.panelTitle")}
+					options={[
+						{ value: "speech", label: t("meetingRecorder.liveTitle") },
+						{ value: "summary", label: t("meetingRecorder.liveSummary") },
+					]}
+					value={view}
+					onChange={(next) => setView(next === "summary" ? "summary" : "speech")}
+				/>
+				<div className="meeting-wide-labels">
+					<strong>{t("meetingRecorder.liveTitle")}</strong>
+					<strong>{t("meetingRecorder.liveSummary")}</strong>
+				</div>
 				<div className="meeting-recording-status" data-paused={paused || undefined}>
-					<span>{t(paused ? "meetingRecorder.paused" : "meetingRecorder.recording")}</span>
+					<span className="sr-only">{t(paused ? "meetingRecorder.paused" : "meetingRecorder.recording")}</span>
+					{audioLevel !== undefined ? <MeetingWaveform elapsedMs={durationMs} level={audioLevel} /> : null}
 					<output aria-live="off" aria-label={t("meetingRecorder.elapsed")} className="meeting-recording-clock">
 						{recordingDuration(durationMs)}
 					</output>
-				</div>
-				<div className="meeting-recording-header-end">
-					{audioLevel !== undefined ? <MeetingWaveform elapsedMs={durationMs} level={audioLevel} /> : null}
-					{deviceCount > 0 ? (
-						<span className="meeting-recording-device-count">
-							<MonitorSmartphone size={14} aria-hidden="true" />
-							{t("meetingRecorder.devicesCount", { count: deviceCount })}
-						</span>
-					) : null}
 					{headerExtra}
 				</div>
 			</header>
 			<div className="meeting-recording-center">
 				{stage}
-				<MeetingTranscriptScroll transcript={transcript} photos={photos}>
-					{deviceLeftName ? (
-						<div className="meeting-recording-banner">
-							<Banner tone="warning" icon={<TriangleAlert size={16} aria-hidden="true" />} role="status">
-								{t("meetingRecorder.otherDeviceLeft", { device: deviceLeftName })}
-							</Banner>
-						</div>
-					) : null}
-					{offline ? (
-						<p className="meeting-recording-notice" role="status">
-							{t("meetingRecorder.offlineLive")}
-						</p>
-					) : null}
-					{!offline && asrUnavailable ? (
-						<p className="meeting-recording-notice" role="status">
-							{t("meetingRecorder.liveUnavailable")}
-						</p>
-					) : null}
-					{photoArchiveError ? (
-						<p className="meeting-recording-notice" role="status">
-							{t("meetingRecorder.photoArchiveFailed")}
-						</p>
-					) : null}
-					{recordHereError ? (
-						<p className="meeting-recording-notice" role="alert">
-							{t("meetingRecorder.backupRecordingFailed")}
-						</p>
-					) : null}
-					{photoNotice ? (
-						<span className="sr-only" role="status">
-							{t("meetingRecorder.photoSaved")}
-						</span>
-					) : null}
-					<div className="meeting-transcript-log" role="log" aria-live="off">
-						<MeetingTimeline
-							transcript={transcript}
-							photos={photos}
-							items={items}
-							onPhotoOpen={(photoId, button) => {
-								photoPreviewButton.current = button;
-								setPhotoPreview(photoId);
-							}}
-							onSendToBot={onSendToBot}
-							onMessageOpen={onMessageOpen}
-						/>
+
+				{deviceLeftName ? (
+					<div className="meeting-recording-banner">
+						<Banner tone="warning" icon={<TriangleAlert size={16} aria-hidden="true" />} role="status">
+							{t("meetingRecorder.otherDeviceLeft", { device: deviceLeftName })}
+						</Banner>
 					</div>
-				</MeetingTranscriptScroll>
+				) : null}
+				{offline ? (
+					<p className="meeting-recording-notice" role="status">
+						{t("meetingRecorder.offlineLive")}
+					</p>
+				) : null}
+				{!offline && previewError ? (
+					<p className="meeting-recording-notice" role="status">
+						{t(recordingNotice(previewError))}
+					</p>
+				) : null}
+				{photoArchiveError ? (
+					<p className="meeting-recording-notice" role="status">
+						{t("meetingRecorder.photoArchiveFailed")}
+					</p>
+				) : null}
+				{recordHereError ? (
+					<p className="meeting-recording-notice" role="alert">
+						{t("meetingRecorder.backupRecordingFailed")}
+					</p>
+				) : null}
+				{photoNotice ? (
+					<span className="sr-only" role="status">
+						{t("meetingRecorder.photoSaved")}
+					</span>
+				) : null}
+				<div className="meeting-recording-content" data-summary={view === "summary" || undefined}>
+					<MeetingTranscriptScroll transcript={transcript} photos={photos}>
+						<div className="meeting-transcript-log" role="log" aria-live="off">
+							<MeetingTimeline
+								transcript={transcript}
+								photos={photos}
+								items={items}
+								onPhotoOpen={(photoId, button) => {
+									photoPreviewButton.current = button;
+									setPhotoPreview(photoId);
+								}}
+								onSendToBot={onSendToBot}
+								onRemoveMedia={onRemoveMedia}
+								onMessageOpen={onMessageOpen}
+							/>
+						</div>
+					</MeetingTranscriptScroll>
+					<section className="meeting-live-summary" aria-label={t("meetingRecorder.liveSummary")}>
+						{liveSummary ? (
+							<>
+								<h3>{liveSummary.title}</h3>
+								<small>{t("meetingRecorder.summaryThrough", { time: recordingDuration(liveSummary.throughMs) })}</small>
+								<p>{liveSummary.body}</p>
+							</>
+						) : (
+							<p className="meeting-summary-empty">{t("meetingRecorder.summaryWaiting")}</p>
+						)}
+					</section>
+				</div>
 			</div>
 			<footer className="meeting-recording-footer">
-				{composerSend ? (
-					<fieldset
-						id={notesId}
-						ref={notes}
-						hidden={!notesOpen}
-						onKeyDown={(event) => {
-							if (event.key !== "Escape") return;
-							event.stopPropagation();
-							closeNotes();
-						}}
-					>
-						<MeetingChatInput
-							key={onAddRecordingNote ? "note" : "chat"}
-							onSend={composerSend}
-							recordingNote={Boolean(onAddRecordingNote)}
-						/>
-					</fieldset>
-				) : null}
 				<div className="meeting-recording-actions">
 					{micPicker ??
 						(backupAction ? (
@@ -264,42 +277,10 @@ export function MeetingRecordingPanel({
 							>
 								<Mic size={18} aria-hidden="true" />
 							</button>
-						) : localAudioRole ? (
-							<span
-								className="meeting-recording-tool meeting-recording-mic-status"
-								role="status"
-								aria-label={t(
-									localAudioRole === "backup_audio"
-										? "meetingRecorder.backupRecording"
-										: "meetingRecorder.localMicrophone",
-								)}
-							>
-								<Mic size={18} aria-hidden="true" />
-							</span>
 						) : null)}
 					{cameraControl}
 					{screenControl}
-					{snapshotControl}
-					{composerSend ? (
-						<button
-							type="button"
-							ref={notesButton}
-							className="meeting-recording-button meeting-recording-tool"
-							aria-label={t(onAddRecordingNote ? "meetingRecorder.quickNote" : "meetingRecorder.recordingDuringChat")}
-							aria-expanded={notesOpen}
-							aria-controls={notesId}
-							onClick={() => {
-								if (notesOpen) closeNotes();
-								else {
-									setNotesOpen(true);
-									requestAnimationFrame(() => notes.current?.querySelector("textarea")?.focus());
-								}
-							}}
-						>
-							<ComposerIcon size={18} aria-hidden="true" />
-						</button>
-					) : null}
-					<MeetingDevices sources={sources} localAudioRole={localAudioRole} />
+					{deviceCount > 1 ? <MeetingDevices sources={sources} localAudioRole={localAudioRole} /> : null}
 					<button
 						type="button"
 						className="meeting-recording-button meeting-recording-tool meeting-recording-end"
@@ -307,7 +288,8 @@ export function MeetingRecordingPanel({
 						disabled={busy}
 						onClick={onEndRequest}
 					>
-						<Square size={16} fill="currentColor" aria-hidden="true" />
+						<Square size={12} fill="currentColor" aria-hidden="true" />
+						{t("meetingRecorder.endShort")}
 					</button>
 				</div>
 			</footer>
@@ -315,6 +297,7 @@ export function MeetingRecordingPanel({
 				<MeetingPhotoGallery
 					photos={photos}
 					initialPhotoId={photoPreview}
+					origin={photoPreviewButton.current}
 					onClose={() => {
 						setPhotoPreview(undefined);
 						requestAnimationFrame(() => photoPreviewButton.current?.focus({ preventScroll: true }));

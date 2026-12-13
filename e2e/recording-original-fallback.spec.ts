@@ -17,6 +17,7 @@ const meeting: MeetingRecord = {
 	status: "failed",
 	segments: [{ index: 0, durationMs: 12_000, byteLength: 384_044, uploaded: true }],
 	batches: [],
+	clips: [{ id: "primary.demo", elapsedMs: 8000, durationMs: 3000 }],
 	transcript: [
 		"00:00:01.150–00:00:02.650 第1段说话人1：今天先复盘发布。",
 		"00:00:02.900–00:00:04.400 第1段说话人1：周五前补完回归。",
@@ -48,6 +49,7 @@ for (const width of [1280, 760, 390]) {
 		await expect(reader.getByRole("button", { name: "跳到录音的 00:02" })).toHaveCount(0);
 		await reader.getByRole("button", { name: "跳到录音的 00:05" }).click();
 		await expect(reader.getByRole("slider", { name: "播放进度" })).toHaveValue("5100");
+		await expect(reader.locator(".meeting-transcript-clip")).toHaveText(/视频.*3秒/);
 		await reader.screenshot({ path: info.outputPath("original.png"), animations: "disabled" });
 	});
 }

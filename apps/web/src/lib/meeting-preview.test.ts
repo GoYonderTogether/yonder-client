@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { mergeMeetingPreview, readMeetingPreview } from "./meeting-preview.ts";
-import type { VoiceStreamPosition } from "./voice-transcript.ts";
+import type { VoiceSentence, VoiceStreamPosition } from "./voice-transcript.ts";
 
 type Position = (kind: "ready" | "ack", data: VoiceStreamPosition) => void;
 const { openTransport, peers } = vi.hoisted(() => {
@@ -9,23 +9,33 @@ const { openTransport, peers } = vi.hoisted(() => {
 		stop: ReturnType<typeof vi.fn>;
 		finish: ReturnType<typeof vi.fn>;
 		position: Position;
+		sentence: (value: VoiceSentence) => void;
+		error: (reason: string) => void;
 		disconnected: () => void;
 	}[] = [];
-	const openTransport = vi.fn((_open: unknown, _onText: unknown, options: { onPosition: Position }) => {
-		let disconnected = () => {};
-		const result = new Promise<void>((resolve) => {
-			disconnected = resolve;
-		});
-		const peer = {
-			frame: vi.fn(),
-			stop: vi.fn(),
-			finish: vi.fn().mockResolvedValue(undefined),
-			position: options.onPosition,
-			disconnected,
-		};
-		peers.push(peer);
-		return { ...peer, result };
-	});
+	const openTransport = vi.fn(
+		(
+			_open: unknown,
+			_onText: unknown,
+			options: { onPosition: Position; onSentence: (value: VoiceSentence) => void; onError: (reason: string) => void },
+		) => {
+			let disconnected = () => {};
+			const result = new Promise<void>((resolve) => {
+				disconnected = resolve;
+			});
+			const peer = {
+				frame: vi.fn(),
+				stop: vi.fn(),
+				finish: vi.fn().mockResolvedValue(undefined),
+				position: options.onPosition,
+				sentence: options.onSentence,
+				error: options.onError,
+				disconnected,
+			};
+			peers.push(peer);
+			return { ...peer, result };
+		},
+	);
 	return { openTransport, peers };
 });
 vi.mock("./voice-transcript.ts", () => ({ startVoiceTranscript: openTransport }));
@@ -182,4 +192,62 @@ test("corrected spans replace their original preview without deleting repeated w
 		"00:00:05.000–00:00:05.500 归属待确认：为什么会这样？",
 		durable.split("\n")[2],
 	]);
+});
+
+test("intermittent native reads cannot defer the first connection until stop; new speech clears the gap notice", async () => {
+	vi.useFakeTimers();
+	peers.length = 0;
+	let sample = 0;
+	const onError = vi.fn();
+	const onSentence = vi.fn();
+	const close = readMeetingPreview({
+		read: async () => {
+			sample++;
+			if (sample % 2 === 1) throw new Error("read_failed");
+			return packet(sample * 80, 1);
+		},
+		release: vi.fn().mockResolvedValue(undefined),
+		meetingId: () => "bound",
+		open: vi.fn(),
+		onError,
+		onSentence,
+	});
+	try {
+		await vi.advanceTimersByTimeAsync(1200);
+		expect(peers.length).toBeGreaterThan(0);
+		expect(onError).toHaveBeenCalledWith("speech_preview_gap");
+		await vi.advanceTimersByTimeAsync(160);
+		expect(peers).toHaveLength(2);
+		peers[1]?.sentence({ sentenceId: 1, text: "现在能听见了。", final: true });
+		expect(onSentence).toHaveBeenCalledOnce();
+		expect(onError).toHaveBeenLastCalledWith(null);
+	} finally {
+		await close(false);
+		vi.useRealTimers();
+	}
+});
+
+test("a quota rejection is not replaced with a generic connection error or retried on every tick", async () => {
+	vi.useFakeTimers();
+	peers.length = 0;
+	const onError = vi.fn();
+	const close = readMeetingPreview({
+		read: vi.fn().mockResolvedValue(new Uint8Array()).mockResolvedValueOnce(packet(0, 1)),
+		release: vi.fn().mockResolvedValue(undefined),
+		meetingId: () => "bound",
+		open: vi.fn(),
+		onError,
+		onSentence: vi.fn(),
+	});
+	try {
+		await vi.advanceTimersByTimeAsync(0);
+		peers[0]?.error("background_quota_exhausted");
+		peers[0]?.disconnected();
+		await vi.advanceTimersByTimeAsync(12000);
+		expect(onError).toHaveBeenLastCalledWith("background_quota_exhausted");
+		expect(peers).toHaveLength(1);
+	} finally {
+		await close(false);
+		vi.useRealTimers();
+	}
 });

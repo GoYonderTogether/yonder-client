@@ -28,25 +28,17 @@ export function MeetingMicrophonePicker({
 			const next = await load(recordingId).catch(() => null);
 			if (disposed) return;
 			setDevices(next);
-			if (open) timer = setTimeout(refresh, 1000);
+			if (open || compact) timer = setTimeout(refresh, open ? 1000 : 5000);
 		}
 		void refresh();
 		return () => {
 			disposed = true;
 			clearTimeout(timer);
 		};
-	}, [busy, listInputs, open, recordingId, supported]);
+	}, [busy, compact, listInputs, open, recordingId, supported]);
 
-	if (!supported || !listInputs || !setInput)
-		return compact ? (
-			<span
-				className="meeting-recording-tool meeting-recording-mic-status"
-				role="status"
-				aria-label={t("meetingRecorder.localMicrophone")}
-			>
-				<Mic size={18} aria-hidden="true" />
-			</span>
-		) : null;
+	if (!supported || !listInputs || !setInput) return null;
+	if (compact && !open && !switchFailed && (devices?.inputs.length ?? 0) < 2) return null;
 	const label = t("meetingRecorder.microphone");
 	const inputs = (devices?.inputs ?? []).map((input, index) => ({
 		...input,

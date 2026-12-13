@@ -1,6 +1,6 @@
 /*
  * The rows the multi-device recording adds to the timeline (DESIGN 3.2–3.5): the photo's send action,
- * a video clip, a chat line sent while recording, the phone composer, and the joined device's
+ * a video clip, a chat line sent while recording, and the joined device's
  * capsule. Split from the panel's frame so each file stays about one surface.
  */
 /* Photo rows: the thumbnail and the explicit send-to-Bot action (DESIGN 3.5). */
@@ -56,32 +56,6 @@
 }
 button.meeting-transcript-message:hover {
 	background: var(--color-bg-hover);
-}
-
-/* The phone's composer while the panel is full screen (DESIGN 3.2 / A6). */
-.meeting-chat-input {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
-	align-items: end;
-	gap: var(--spacing-2);
-	padding: var(--spacing-2) var(--spacing-4) max(var(--spacing-3), env(safe-area-inset-bottom));
-	background: var(--color-bg-base);
-}
-.meeting-chat-input textarea {
-	min-height: var(--control-md);
-	max-height: calc(var(--control-md) * 3);
-	padding: var(--spacing-2) var(--spacing-3);
-	border: 1px solid var(--color-border-subtle);
-	border-radius: var(--radius-control);
-	background: var(--color-bg-subtle);
-	font-size: var(--text-body);
-	resize: none;
-}
-.meeting-chat-input-error {
-	grid-column: 1 / -1;
-	margin: 0;
-	font-size: var(--text-caption);
-	color: var(--color-danger);
 }
 
 /* A joined device's capsule names the recorder and its duration (DESIGN 3.3). */

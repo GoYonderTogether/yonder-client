@@ -1,3 +1,4 @@
+export { MeetingClip } from "./meeting-clip.tsx";
 export { MeetingRecorderCapsule, recordingDuration } from "./meeting-recorder-capsule.tsx";
 export {
 	automaticResume,

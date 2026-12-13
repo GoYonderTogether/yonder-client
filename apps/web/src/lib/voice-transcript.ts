@@ -6,6 +6,7 @@ const MAX_BACKLOG_BYTES = (SAMPLE_RATE * 2 * STARTUP_MS) / 1000;
 
 type TranscriptEvent = {
 	type?: unknown;
+	reason?: unknown;
 	sessionId?: unknown;
 	sentenceId?: unknown;
 	text?: unknown;
@@ -37,6 +38,7 @@ export function startVoiceTranscript(
 	options?: {
 		startMs: number;
 		onSentence: (sentence: VoiceSentence) => void;
+		onError?: (reason: string) => void;
 		onPosition?: (kind: "ready" | "ack", position: VoiceStreamPosition) => void;
 	},
 ) {
@@ -121,6 +123,8 @@ export function startVoiceTranscript(
 		try {
 			const message: TranscriptEvent | null = JSON.parse(event.data);
 			if (message?.type === "error") {
+				if (typeof message.reason === "string" && /^[a-z0-9_]{1,80}$/u.test(message.reason))
+					options?.onError?.(message.reason);
 				stop();
 				return;
 			}

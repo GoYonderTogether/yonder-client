@@ -13,7 +13,7 @@ import { usePerson } from "@yonder/ui-data";
 import { X } from "lucide-react";
 import { type ReactNode, useId, useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { recordingDuration } from "../features/meetings/index.ts";
+import { MeetingClip, recordingDuration } from "../features/meetings/index.ts";
 import { MeetingAudio, type MeetingAudioControls } from "./item-meeting-audio.tsx";
 import { MeetingArchiveImage } from "./item-meeting-photos.tsx";
 import { renderMeetingArchiveSvg } from "./meeting-archive-svg.tsx";
@@ -27,6 +27,7 @@ export function orderedPhotos(photos: MeetingRecord["photos"]): MeetingPhoto[] {
 type Entry = { elapsedMs: number } & (
 	| { kind: "batch"; batch: MeetingTranscriptBatch; paragraphs: MeetingTranscriptParagraph[]; paragraphIndex?: number }
 	| { kind: "photo"; photo: MeetingPhoto }
+	| { kind: "clip"; clip: NonNullable<MeetingRecord["clips"]>[number] }
 	| { kind: "note"; note: MeetingLiveNote }
 );
 
@@ -47,7 +48,7 @@ function recordingEntries(meeting: MeetingRecord): Entry[] {
 			paragraphs: meetingTranscriptParagraphs(parseMeetingTranscript(batch.text ?? "")),
 		}));
 	return [
-		...(meeting.notes?.length
+		...(meeting.notes?.length || meeting.clips?.length
 			? batches.flatMap((entry) =>
 					entry.kind === "batch" && entry.paragraphs.length
 						? entry.paragraphs.map((paragraph, paragraphIndex) => ({
@@ -59,6 +60,7 @@ function recordingEntries(meeting: MeetingRecord): Entry[] {
 						: [entry],
 				)
 			: batches),
+		...(meeting.clips ?? []).map((clip) => ({ kind: "clip" as const, clip, elapsedMs: clip.elapsedMs })),
 		...orderedPhotos(meeting.photos).map((photo) => ({ kind: "photo" as const, photo, elapsedMs: photo.elapsedMs })),
 		...(meeting.notes ?? []).map((note) => ({
 			kind: "note" as const,
@@ -69,6 +71,7 @@ function recordingEntries(meeting: MeetingRecord): Entry[] {
 }
 
 function entryId(entry: Entry) {
+	if (entry.kind === "clip") return `clip-${entry.clip.id}`;
 	if (entry.kind === "photo") return `photo-${entry.photo.clientPhotoId}`;
 	if (entry.kind === "note") return `note-${entry.note.id}`;
 	return `batch-${entry.batch.firstSegment}${entry.paragraphIndex ? `-paragraph-${entry.paragraphIndex}` : ""}`;
@@ -306,6 +309,25 @@ export function MeetingReading({
 									</section>
 								);
 							}
+							if (entry.kind === "clip")
+								return (
+									<section
+										key={id}
+										id={header ? id : undefined}
+										data-recording-source={id}
+										tabIndex={-1}
+										className="recording-reader-entry"
+									>
+										<MeetingClip
+											item={{
+												id: entry.clip.id,
+												meetingId: meeting.id,
+												atMs: entry.elapsedMs,
+												durationMs: entry.clip.durationMs,
+											}}
+										/>
+									</section>
+								);
 							if (entry.kind === "note") {
 								return (
 									<section

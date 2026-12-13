@@ -114,11 +114,11 @@ export function TrayPanelView({
 					{t(confirm === "quit" ? "tray.quitTitle" : "meetingRecorder.confirmEndTitle")}
 				</h2>
 				<p id="tray-confirm-body" className="mt-2 text-caption text-[var(--color-text-secondary)]">
-					{t(confirm === "quit" ? "tray.quitWarning" : "meetingRecorder.confirmEndBody")}
+					{confirm === "quit" ? t("tray.quitWarning") : recordingDuration(recording?.elapsedMs ?? 0)}
 				</p>
 				<div className="mt-auto grid grid-cols-2 gap-2 pt-3">
 					<Button ref={cancelButton} pill block onClick={() => setConfirm(null)}>
-						{t("app.cancel")}
+						{t(confirm === "quit" ? "app.cancel" : "meetingRecorder.continue")}
 					</Button>
 					<Button
 						pill

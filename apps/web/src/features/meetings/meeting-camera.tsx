@@ -1,10 +1,12 @@
-import { Camera, Pause, Play, SwitchCamera, X } from "lucide-react";
-import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { Captions, Pause, Play, SwitchCamera, X } from "lucide-react";
+import { type Ref, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { recordMeetingClip, type SaveMeetingClip } from "../../app/use-meeting-screen-capture.ts";
 import type { MeetingPhoto } from "../../lib/meeting-photos.ts";
 import { isDesktopExperience } from "../../lib/platform.ts";
 import { useObjectUrl } from "../../lib/use-object-url.ts";
 import { MeetingPhotoGallery } from "./meeting-photo-gallery.tsx";
+import { recordingDuration } from "./meeting-recorder-capsule.tsx";
 import "./meeting-camera.css";
 
 const MAX_PHOTO_EDGE = 1920;
@@ -23,9 +25,8 @@ export function MeetingCamera({
 	onClose,
 	onPhoto,
 	onClip,
-	inline = false,
-	captureRef,
-	onCaptureReady,
+	caption,
+	finishRef,
 }: {
 	elapsedMs: number;
 	photoLimitReached: boolean;
@@ -35,22 +36,16 @@ export function MeetingCamera({
 	onTogglePause?: (() => Promise<void>) | undefined;
 	onClose: () => void;
 	onPhoto: (image: Promise<Blob>, elapsedMs: number) => Promise<void>;
-	inline?: boolean | undefined;
-	captureRef?: Ref<() => Promise<void>> | undefined;
-	onCaptureReady?: ((ready: boolean) => void) | undefined;
-	/**
-	 * A recorded video clip, offered only while a joined recording can take one (DESIGN 4.3). The
-	 * bytes go straight to object storage; `startedAtMs` is the clip's start on the recording's
-	 * server clock. Absent on a device that only takes photos.
-	 */
-	onClip?: (clip: Blob, info: { startedAtMs: number; durationMs: number; contentType: string }) => Promise<void>;
+	caption?: string | undefined;
+	finishRef?: Ref<() => Promise<void>>;
+	onClip?: SaveMeetingClip | undefined;
 }) {
 	const { t } = useTranslation();
 	const video = useRef<HTMLVideoElement>(null);
 	const close = useRef<HTMLButtonElement>(null);
 	useLayoutEffect(() => {
-		if (!inline) close.current?.focus();
-	}, [inline]);
+		close.current?.focus();
+	}, []);
 	const track = useRef<MediaStreamTrack | null>(null);
 	const active = useRef(true);
 	const previous = useRef<{ facing: Facing; deviceId: string | undefined } | undefined>(undefined);
@@ -58,20 +53,20 @@ export function MeetingCamera({
 	const [deviceIds, setDeviceIds] = useState<string[]>([]);
 	const mobile = !isDesktopExperience();
 	const [canSwitch, setCanSwitch] = useState(false);
-	const [error, setError] = useState<"cameraUnavailable" | "cameraPermission" | "photoFailed">();
+	const [error, setError] = useState<"cameraUnavailable" | "cameraPermission" | "photoFailed" | "clipSaveFailed">();
 	const [ready, setReady] = useState(false);
 	const [saving, setSaving] = useState(false);
 	const [zoom, setZoom] = useState<Zoom>();
 	const [zoomValue, setZoomValue] = useState<number>();
 	const [zoomBusy, setZoomBusy] = useState(false);
+	const pinch = useRef<{ distance: number; zoom: number } | undefined>(undefined);
+	const zoomTarget = useRef<number | undefined>(undefined);
+	const zoomApplying = useRef(false);
 	const [flash, setFlash] = useState(0);
 	const [animatePhoto, setAnimatePhoto] = useState(false);
 	const [gallery, setGallery] = useState<string>();
 	const thumbnail = useRef<HTMLButtonElement>(null);
 	const latest = photos.at(-1);
-	useEffect(() => {
-		onCaptureReady?.(ready && !saving && !photoLimitReached);
-	}, [onCaptureReady, ready, saving, photoLimitReached]);
 	const presets = [0.5, 1, 2, 3, 5].filter((value) => {
 		if (!zoom || value < zoom.min || value > zoom.max) return false;
 		const offset = zoom.step ? (value - zoom.min) / zoom.step : 0;
@@ -91,6 +86,9 @@ export function MeetingCamera({
 		setReady(false);
 		setError(undefined);
 		setZoom(undefined);
+		pinch.current = undefined;
+		zoomTarget.current = undefined;
+		zoomApplying.current = false;
 		setZoomValue(undefined);
 		setZoomBusy(false);
 		const last = previous.current;
@@ -193,15 +191,30 @@ export function MeetingCamera({
 
 	async function changeZoom(value: number) {
 		const camera = track.current;
-		if (!camera || zoomBusy) return;
+		if (!camera || !zoom) return;
+		const step = zoom.step || 0.01;
+		zoomTarget.current = Math.min(
+			zoom.max,
+			Math.max(zoom.min, zoom.min + Math.round((value - zoom.min) / step) * step),
+		);
+		if (zoomApplying.current) return;
+		zoomApplying.current = true;
 		setZoomBusy(true);
 		try {
-			await camera.applyConstraints({ advanced: [{ zoom: value } as MediaTrackConstraintSet] });
-			if (track.current === camera) setZoomValue((camera.getSettings() as MediaTrackSettings & { zoom?: number }).zoom);
+			while (track.current === camera && zoomTarget.current !== undefined) {
+				const target = zoomTarget.current;
+				zoomTarget.current = undefined;
+				await camera.applyConstraints({ advanced: [{ zoom: target } as MediaTrackConstraintSet] });
+				if (track.current === camera)
+					setZoomValue((camera.getSettings() as MediaTrackSettings & { zoom?: number }).zoom);
+			}
 		} catch {
 			if (track.current === camera) setZoom(undefined);
 		} finally {
-			if (track.current === camera) setZoomBusy(false);
+			if (track.current === camera) {
+				zoomApplying.current = false;
+				setZoomBusy(false);
+			}
 		}
 	}
 
@@ -238,99 +251,108 @@ export function MeetingCamera({
 			if (active.current) setSaving(false);
 		}
 	}
-	useImperativeHandle(captureRef, () => capture);
 
-	// A video clip is recorded from the same camera stream when the recording can take one (DESIGN
-	// 4.3). The clip starts at the shutter's server time and is handed off whole; there is no
-	// application-level duration cap, only the single object-storage PUT it will become.
-	const clipRecorder = useRef<{
-		recorder: MediaRecorder;
-		chunks: Blob[];
-		startedAtMs: number;
-		contentType: string;
-	} | null>(null);
-	const clipRecording = useRef(false);
-	/** Set while a hold is recording a clip, so the click that ends the hold is not also a photo. */
-	const clipGesture = useRef(false);
+	const [showCaptions, setShowCaptions] = useState(true);
+	const [videoMode, setVideoMode] = useState(false);
 	const [recordingClip, setRecordingClip] = useState(false);
-
+	const recording = useRef<ReturnType<typeof recordMeetingClip> | null>(null);
+	const pending = useRef<Promise<void> | null>(null);
+	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+	const held = useRef(false);
+	function pinchDistance(touches: React.TouchList) {
+		const a = touches[0],
+			b = touches[1];
+		return a && b ? Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) : 0;
+	}
+	const supportsClip = Boolean(onClip) && typeof MediaRecorder !== "undefined";
 	function startClip() {
 		const stream = video.current?.srcObject as MediaStream | undefined;
-		if (saving || clipRecording.current || !onClip || !stream || typeof MediaRecorder === "undefined") return false;
-		const contentType = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"].find(
-			(type) => MediaRecorder.isTypeSupported?.(type) ?? false,
-		);
-		if (!contentType) return false;
+		if (!stream || recording.current || pending.current || !supportsClip || !ready || saving) return;
 		try {
-			const recorder = new MediaRecorder(stream, { mimeType: contentType });
-			const chunks: Blob[] = [];
-			recorder.ondataavailable = (event) => {
-				if (event.data.size) chunks.push(event.data);
-			};
-			// Device clock at the shutter; the caller converts it to server time with its measured offset.
-			clipRecorder.current = { recorder, chunks, startedAtMs: Date.now(), contentType };
-			recorder.start();
-			clipRecording.current = true;
-			clipGesture.current = true;
+			setError(undefined);
+			recording.current = recordMeetingClip(stream);
 			setRecordingClip(true);
-			return true;
+			recording.current.recorder.addEventListener(
+				"stop",
+				() => {
+					void stopClip().catch(() => {});
+				},
+				{ once: true },
+			);
 		} catch {
-			clipRecorder.current = null;
-			return false;
+			setError("clipSaveFailed");
 		}
 	}
-
-	async function stopClip() {
-		const current = clipRecorder.current;
-		if (!current) return;
-		clipRecorder.current = null;
-		clipRecording.current = false;
+	function stopClip(): Promise<void> {
+		clearTimeout(timer.current);
+		if (pending.current) return pending.current;
+		const current = recording.current;
+		if (!current || !onClip) return Promise.resolve();
+		recording.current = null;
+		setSaving(true);
 		setRecordingClip(false);
-		const durationMs = Math.max(0, Date.now() - current.startedAtMs);
-		const blob = await new Promise<Blob>((resolve) => {
-			current.recorder.onstop = () => resolve(new Blob(current.chunks, { type: current.contentType }));
-			current.recorder.stop();
-		});
-		if (!blob.size || !onClip) return;
-		try {
-			await onClip(blob, { startedAtMs: current.startedAtMs, durationMs, contentType: blob.type });
-		} catch {
-			if (active.current) setError("photoFailed");
-		}
+		const save = async () => {
+			if (current.recorder.state !== "inactive") current.recorder.stop();
+			const clip = await current.clip;
+			if (!clip.blob.size) throw new Error("empty_clip");
+			await onClip(clip.blob, {
+				startedAtMs: clip.startedAtMs,
+				durationMs: clip.durationMs,
+				contentType: clip.contentType,
+			});
+		};
+		pending.current = save()
+			.catch((cause) => {
+				if (active.current) setError("clipSaveFailed");
+				throw cause;
+			})
+			.finally(() => {
+				pending.current = null;
+				if (active.current) setSaving(false);
+			});
+		return pending.current;
 	}
-
-	if (inline) {
-		return (
-			<section
-				className="meeting-camera meeting-camera-inline"
-				data-theme="dark"
-				aria-label={t("meetingRecorder.camera")}
-			>
-				<video ref={video} autoPlay muted playsInline aria-label={t("meetingRecorder.camera")} />
-				{flash ? <span key={flash} className="meeting-camera-flash" aria-hidden="true" /> : null}
-				{error ? (
-					<p role="status">{t(`meetingRecorder.${error}`)}</p>
-				) : !ready ? (
-					<p role="status">{t("app.loading")}</p>
-				) : null}
-				{canSwitch ? (
-					<button
-						type="button"
-						className="meeting-camera-control meeting-camera-switch-inline"
-						disabled={!ready || saving || zoomBusy}
-						aria-label={t("meetingRecorder.cameraSwitch")}
-						onClick={switchCamera}
-					>
-						<SwitchCamera size={18} aria-hidden="true" />
-					</button>
-				) : null}
-			</section>
-		);
+	const finishOnUnmount = useEffectEvent(stopClip);
+	useEffect(
+		() => () => {
+			void finishOnUnmount().catch(() => {});
+		},
+		[],
+	);
+	useImperativeHandle(finishRef, () => stopClip);
+	function release() {
+		clearTimeout(timer.current);
+		if (held.current) void stopClip().catch(() => {});
+	}
+	function exitCamera() {
+		if (recording.current || pending.current) void stopClip().then(onClose, () => {});
+		else onClose();
 	}
 
 	return (
 		<section className="meeting-camera" data-theme="dark" aria-label={t("meetingRecorder.camera")}>
-			<video ref={video} autoPlay muted playsInline aria-label={t("meetingRecorder.camera")} />
+			<video
+				ref={video}
+				autoPlay
+				muted
+				playsInline
+				aria-label={t("meetingRecorder.camera")}
+				onTouchStart={({ touches }) => {
+					const distance = pinchDistance(touches);
+					pinch.current = zoom && distance ? { distance, zoom: zoomValue ?? zoom.min } : undefined;
+				}}
+				onTouchMove={({ touches }) => {
+					const from = pinch.current;
+					const distance = pinchDistance(touches);
+					if (from && distance) void changeZoom((from.zoom * distance) / from.distance);
+				}}
+				onTouchEnd={() => {
+					pinch.current = undefined;
+				}}
+				onTouchCancel={() => {
+					pinch.current = undefined;
+				}}
+			/>
 			{flash ? <span key={flash} className="meeting-camera-flash" aria-hidden="true" /> : null}
 			<header>
 				<button
@@ -338,13 +360,13 @@ export function MeetingCamera({
 					type="button"
 					className="meeting-camera-control"
 					aria-label={t("app.close")}
-					onClick={onClose}
+					onClick={exitCamera}
 				>
 					<X size={22} aria-hidden="true" />
 				</button>
 				<output aria-live="off" className="meeting-camera-recording" aria-label={t("meetingRecorder.elapsed")}>
 					<span aria-hidden="true" data-paused={paused} />
-					{t("meetingRecorder.cardSeconds", { seconds: Math.floor(elapsedMs / 1000) })}
+					{recordingDuration(elapsedMs)}
 					<span className="sr-only">{t(paused ? "meetingRecorder.paused" : "meetingRecorder.recording")}</span>
 				</output>
 				{onTogglePause ? (
@@ -358,7 +380,15 @@ export function MeetingCamera({
 						{paused ? <Play size={18} aria-hidden="true" /> : <Pause size={18} aria-hidden="true" />}
 					</button>
 				) : (
-					<span />
+					<button
+						type="button"
+						className="meeting-camera-control meeting-camera-cc"
+						aria-label={t("meetingRecorder.captions")}
+						aria-pressed={showCaptions}
+						onClick={() => setShowCaptions(!showCaptions)}
+					>
+						<Captions size={22} />
+					</button>
 				)}
 			</header>
 			{error ? (
@@ -367,6 +397,11 @@ export function MeetingCamera({
 				<p role="status">{t("app.loading")}</p>
 			) : null}
 			<footer>
+				{showCaptions && caption ? (
+					<div className="meeting-camera-caption">
+						<span>{caption}</span>
+					</div>
+				) : null}
 				{ready && presets.length > 1 ? (
 					<fieldset className="meeting-camera-zoom" aria-label={t("meetingRecorder.cameraZoom")}>
 						{presets.map((value) => (
@@ -382,6 +417,26 @@ export function MeetingCamera({
 						))}
 					</fieldset>
 				) : null}
+				{supportsClip ? (
+					<div className="meeting-camera-modes">
+						<button
+							type="button"
+							disabled={recordingClip || saving}
+							aria-pressed={!videoMode}
+							onClick={() => setVideoMode(false)}
+						>
+							{t("meetingRecorder.photoMode")}
+						</button>
+						<button
+							type="button"
+							disabled={recordingClip || saving}
+							aria-pressed={videoMode}
+							onClick={() => setVideoMode(true)}
+						>
+							{t("meetingRecorder.videoMode")}
+						</button>
+					</div>
+				) : null}
 				<div className="meeting-camera-actions">
 					{latest ? (
 						<button
@@ -389,6 +444,7 @@ export function MeetingCamera({
 							type="button"
 							className="meeting-camera-thumbnail"
 							aria-label={t("meetingRecorder.photosOnDevice")}
+							disabled={recordingClip}
 							onClick={() => setGallery(latest.id)}
 						>
 							<CameraThumbnail key={latest.id} image={latest.image} animate={animatePhoto} />
@@ -400,28 +456,49 @@ export function MeetingCamera({
 						type="button"
 						className="meeting-camera-shutter"
 						data-recording-clip={recordingClip || undefined}
-						disabled={!ready || saving || photoLimitReached}
-						aria-label={t("meetingRecorder.cameraCapture")}
-						// Tap takes a photo (unchanged). Where the recording can take a video clip, holding the
-						// same shutter records one: the click that ends a hold is suppressed so it is not also a
-						// photo. The event wiring adds no markup, no text and no style.
-						onPointerDown={() => {
-							if (onClip) startClip();
+						data-video={videoMode || recordingClip || undefined}
+						disabled={!recordingClip && (!ready || saving || (!videoMode && photoLimitReached))}
+						aria-label={t(
+							recordingClip
+								? "meetingRecorder.stopClip"
+								: videoMode
+									? "meetingRecorder.startClip"
+									: "meetingRecorder.cameraCapture",
+						)}
+						onContextMenu={(event) => event.preventDefault()}
+						onPointerDown={(event) => {
+							if (!event.isPrimary || event.button !== 0) return;
+							held.current = false;
+							if (videoMode || !supportsClip) return;
+							event.currentTarget.setPointerCapture?.(event.pointerId);
+							timer.current = setTimeout(() => {
+								held.current = true;
+								startClip();
+							}, 400);
 						}}
-						onPointerUp={() => void stopClip()}
-						onPointerLeave={() => void stopClip()}
+						onPointerUp={release}
+						onPointerCancel={() => {
+							release();
+							held.current = true;
+						}}
+						onLostPointerCapture={release}
 						onClick={() => {
-							if (clipGesture.current) clipGesture.current = false;
+							if (held.current) {
+								held.current = false;
+								return;
+							}
+							if (recording.current) void stopClip().catch(() => {});
+							else if (videoMode) startClip();
 							else void capture();
 						}}
 					>
-						<Camera size={23} aria-hidden="true" />
+						<span aria-hidden="true" />
 					</button>
 					{canSwitch ? (
 						<button
 							type="button"
 							className="meeting-camera-control"
-							disabled={!ready || saving || zoomBusy}
+							disabled={!ready || saving || zoomBusy || recordingClip}
 							aria-label={t("meetingRecorder.cameraSwitch")}
 							onClick={switchCamera}
 						>
@@ -434,6 +511,7 @@ export function MeetingCamera({
 				<MeetingPhotoGallery
 					photos={photos}
 					initialPhotoId={gallery}
+					origin={thumbnail.current}
 					onClose={() => {
 						setGallery(undefined);
 						requestAnimationFrame(() => thumbnail.current?.focus({ preventScroll: true }));

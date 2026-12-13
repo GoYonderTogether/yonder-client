@@ -181,7 +181,7 @@ function apart(a: Box | null, b: Box | null) {
 type Box = { x: number; y: number; width: number; height: number };
 
 async function expectReadOnlyDevices(panel: Locator) {
-	await expect(panel.locator("header").getByText("3 台设备", { exact: true })).toBeVisible();
+	await expect(panel.locator("header").getByText("3 台设备", { exact: true })).toHaveCount(0);
 	const trigger = panel.getByRole("button", { name: "设备", exact: true });
 	await trigger.click();
 	const list = panel.getByRole("group", { name: "设备", exact: true });
@@ -213,7 +213,7 @@ async function endLocalCapture(page: Page, screenshotPath: string) {
 	await panel.getByRole("button", { name: "结束录音", exact: true }).click();
 	const confirm = page.getByRole("dialog", { name: "结束本机采集", exact: true });
 	await expect(confirm.getByText("其他设备的录音会继续。", { exact: true })).toBeVisible();
-	await expect(page.getByRole("dialog", { name: "所有设备一起结束这场录音？", exact: true })).toHaveCount(0);
+	await expect(page.getByRole("dialog", { name: "结束这次录音？", exact: true })).toHaveCount(0);
 	await page.screenshot({ path: screenshotPath, animations: "disabled", scale: "css" });
 	await confirm.getByRole("button", { name: "结束本机采集", exact: true }).click();
 	await expect(confirm).toHaveCount(0);
@@ -445,27 +445,24 @@ test.describe("iPhone 13 preview", () => {
 		await page.screenshot({ path: info.outputPath("iphone-join-capsule.png"), animations: "disabled", scale: "css" });
 	});
 
-	test("in progress with three sources and an explicit quick note", async ({ page }, info) => {
-		const { quickNotes, sentMessages } = await stageScene(page, scene());
+	test("three sources, synchronized notes and no separate quick-note composer", async ({ page }, info) => {
+		const { quickNotes, sentMessages } = await stageScene(
+			page,
+			scene({ liveSummary: { title: "产品评审", body: "手机端优先验证录音流程。", throughMs: 9000 } }),
+		);
 		const panel = await joinedPanel(page);
 		const timeline = panel.getByRole("log");
 		await expect(timeline).toContainText("先把手机端录音流程走一遍");
 		await expect(timeline.getByRole("button", { name: "发给 Bot", exact: true }).first()).toBeVisible();
 		await expectReadOnlyDevices(panel);
 		const footer = panel.locator("footer");
-		const quickNote = footer.getByRole("button", { name: "随手记", exact: true });
-		const input = footer.getByRole("textbox", { name: "随手记", exact: true });
-		await expect(quickNote).toHaveAttribute("aria-expanded", "false");
-		await expect(input).toBeHidden();
-		await quickNote.click();
-		await expect(quickNote).toHaveAttribute("aria-expanded", "true");
-		await expect(input).toBeFocused();
-		const note = "补记：把产品评审里的三个结论放在纪要开头。";
-		await input.fill(note);
-		await footer.getByRole("button", { name: "保存", exact: true }).click();
-		await expect(timeline.getByText(note, { exact: true })).toBeVisible();
-		await expect(input).toHaveValue("");
-		expect(quickNotes).toEqual([{ clientNoteId: expect.any(String), text: note }]);
+		await expect(footer.getByRole("button", { name: "随手记" })).toHaveCount(0);
+		await panel.getByRole("radio", { name: "实时纪要" }).check();
+		await expect(panel.getByText("手机端优先验证录音流程。")).toBeVisible();
+		await expect(panel.getByText("已整理至 00:00:09")).toBeVisible();
+		await panel.getByRole("radio", { name: "实时转写" }).check();
+		await expect(timeline).toBeVisible();
+		expect(quickNotes).toEqual([]);
 		expect(sentMessages).toEqual([]);
 		await page.screenshot({ path: info.outputPath("iphone-in-progress.png"), animations: "disabled", scale: "css" });
 	});

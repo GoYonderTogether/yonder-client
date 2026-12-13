@@ -1,5 +1,6 @@
 import { formatMeetingTime } from "@yonder/protocol";
-import { useMemo } from "react";
+import { Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
 	type LiveTimelineItem,
@@ -10,6 +11,7 @@ import {
 } from "../../app/live-transcript.ts";
 import type { MeetingPhoto } from "../../lib/meeting-photos.ts";
 import { useObjectUrl } from "../../lib/use-object-url.ts";
+import { MeetingClip } from "./meeting-clip.tsx";
 
 /**
  * The recording timeline. In the single-source case it is the plain transcript-plus-photos list it
@@ -24,6 +26,7 @@ export function MeetingTimeline({
 	onPhotoOpen,
 	onSendToBot,
 	onMessageOpen,
+	onRemoveMedia,
 }: {
 	transcript: ReturnType<typeof liveTranscriptEntries>;
 	photos: MeetingPhoto[];
@@ -31,6 +34,7 @@ export function MeetingTimeline({
 	onPhotoOpen: (id: string, button: HTMLButtonElement) => void;
 	onSendToBot?: ((photoId: string) => void) | undefined;
 	onMessageOpen?: ((messageId: string) => void) | undefined;
+	onRemoveMedia?: RemoveMedia | undefined;
 }) {
 	const rows = useMemo(
 		() => (items?.length ? liveRecordingRows(transcript, items) : legacyRows(transcript, photos)),
@@ -38,15 +42,17 @@ export function MeetingTimeline({
 	);
 	const batches = new Set(transcript.flatMap(({ timing }) => (timing?.speaker ? [timing.speaker.batch] : [])));
 	const latest = rows.findLast((entry) => entry.kind === "speech");
-	return rows.map((row) => (
+	return rows.map((row, index) => (
 		<Row
 			key={rowKey(row)}
 			row={row}
+			previous={rows[index - 1]}
 			current={row === latest}
 			showBatch={batches.size > 1}
 			onPhotoOpen={onPhotoOpen}
 			onSendToBot={onSendToBot}
 			onMessageOpen={onMessageOpen}
+			onRemoveMedia={onRemoveMedia}
 		/>
 	));
 }
@@ -66,25 +72,38 @@ function legacyRows(transcript: ReturnType<typeof liveTranscriptEntries>, photos
 }
 
 function Row({
+	previous,
 	row,
 	current,
 	showBatch,
 	onPhotoOpen,
 	onSendToBot,
 	onMessageOpen,
+	onRemoveMedia,
 }: {
 	row: RecordingRow;
+	previous: RecordingRow | undefined;
 	current: boolean;
 	showBatch: boolean;
 	onPhotoOpen: (id: string, button: HTMLButtonElement) => void;
 	onSendToBot?: ((photoId: string) => void) | undefined;
 	onMessageOpen?: ((messageId: string) => void) | undefined;
+	onRemoveMedia?: RemoveMedia | undefined;
 }) {
-	if (row.kind === "photo") return <PhotoRow item={row.item} onOpen={onPhotoOpen} onSendToBot={onSendToBot} />;
-	if (row.kind === "clip") return <ClipRow item={row.item} />;
+	if (row.kind === "photo")
+		return <PhotoRow onRemoveMedia={onRemoveMedia} item={row.item} onOpen={onPhotoOpen} onSendToBot={onSendToBot} />;
+	if (row.kind === "clip") return <ClipRow onRemoveMedia={onRemoveMedia} item={row.item} />;
 	if (row.kind === "message") return <MessageRow item={row.item} onOpen={onMessageOpen} />;
 	if (row.kind === "note") return <NoteRow item={row.item} />;
-	return <SpeechRow entry={row} current={current} showBatch={showBatch} />;
+	const last = previous?.kind === "speech" ? previous.timing : undefined;
+	const sameSpeaker = Boolean(
+		last?.speaker &&
+			row.timing?.speaker &&
+			row.timing.speaker.batch === last.speaker.batch &&
+			row.timing.speaker.number === last.speaker.number &&
+			row.timing.startMs - last.endMs < 30_000,
+	);
+	return <SpeechRow entry={row} current={current} showBatch={showBatch} sameSpeaker={sameSpeaker} />;
 }
 
 function NoteRow({ item }: { item: Extract<LiveTimelineItem, { kind: "note" }> }) {
@@ -101,25 +120,27 @@ function NoteRow({ item }: { item: Extract<LiveTimelineItem, { kind: "note" }> }
 }
 
 function SpeechRow({
+	sameSpeaker,
 	entry,
 	current,
 	showBatch,
 }: {
 	entry: Extract<RecordingRow, { kind: "speech" }>;
+	sameSpeaker: boolean;
 	current: boolean;
 	showBatch: boolean;
 }) {
 	const { t } = useTranslation();
 	return (
 		<div className="meeting-transcript-entry" data-current={current || undefined}>
-			{entry.timing ? (
+			{entry.timing && !sameSpeaker ? (
 				<div className="meeting-transcript-meta">
-					<time>[{formatMeetingTime(entry.timing.startMs)}]</time>
 					{entry.timing.speaker ? (
 						<span>
 							{t(showBatch ? "meetingRecorder.scopedSpeaker" : "meetingRecorder.liveSpeaker", entry.timing.speaker)}
 						</span>
 					) : null}
+					<time>{formatMeetingTime(entry.timing.startMs)}</time>
 				</div>
 			) : null}
 			<p>
@@ -134,12 +155,55 @@ function SpeechRow({
 	);
 }
 
+type RemoveMedia = (kind: "photo" | "clip", id: string) => Promise<void>;
+function RemoveButton({ onRemove, kind, id }: { onRemove: RemoveMedia; kind: "photo" | "clip"; id: string }) {
+	const { t } = useTranslation();
+	const [state, setState] = useState<"idle" | "confirm" | "removing" | "failed">("idle");
+	const busy = state === "removing";
+	return (
+		<span className="meeting-remove-media">
+			{state === "idle" ? (
+				<button
+					type="button"
+					aria-label={t(kind === "photo" ? "meetingRecorder.removePhoto" : "meetingRecorder.removeClip")}
+					onClick={() => setState("confirm")}
+				>
+					<Trash2 size={16} />
+				</button>
+			) : (
+				<>
+					<button type="button" disabled={busy} onClick={() => setState("idle")}>
+						{t("app.cancel")}
+					</button>
+					<button
+						type="button"
+						className="meeting-remove-confirm"
+						disabled={busy}
+						onClick={() => {
+							setState("removing");
+							void onRemove(kind, id).then(
+								() => setState("idle"),
+								() => setState("failed"),
+							);
+						}}
+					>
+						{t("meetingRecorder.removeMedia")}
+					</button>
+					{state === "failed" ? <span role="alert">{t("meetingRecorder.removeFailed")}</span> : null}
+				</>
+			)}
+		</span>
+	);
+}
+
 function PhotoRow({
+	onRemoveMedia,
 	item,
 	onOpen,
 	onSendToBot,
 }: {
 	item: Extract<LiveTimelineItem, { kind: "photo" }>;
+	onRemoveMedia?: RemoveMedia | undefined;
 	onOpen: (id: string, button: HTMLButtonElement) => void;
 	onSendToBot?: ((photoId: string) => void) | undefined;
 }) {
@@ -150,7 +214,10 @@ function PhotoRow({
 	const time = `[${formatMeetingTime(item.atMs)}]`;
 	return (
 		<figure className="meeting-transcript-entry">
-			<time>{time}</time>
+			<div className="flex items-center">
+				<time>{time}</time>
+				{onRemoveMedia ? <RemoveButton kind="photo" id={item.id} onRemove={onRemoveMedia} /> : null}
+			</div>
 			{url ? (
 				<button
 					type="button"
@@ -175,18 +242,18 @@ function PhotoRow({
 	);
 }
 
-function ClipRow({ item }: { item: Extract<LiveTimelineItem, { kind: "clip" }> }) {
-	const { t } = useTranslation();
+function ClipRow({
+	item,
+	onRemoveMedia,
+}: {
+	onRemoveMedia?: RemoveMedia | undefined;
+	item: Extract<LiveTimelineItem, { kind: "clip" }>;
+}) {
 	return (
-		<figure className="meeting-transcript-entry">
-			<time>[{formatMeetingTime(item.atMs)}]</time>
-			<span className="meeting-transcript-clip">
-				<span className="meeting-transcript-clip-cover" aria-hidden="true" />
-				{t("meetingRecorder.videoClip", {
-					duration: t("meetingRecorder.cardSeconds", { seconds: Math.round(item.durationMs / 1000) }),
-				})}
-			</span>
-		</figure>
+		<MeetingClip
+			item={item}
+			action={onRemoveMedia ? <RemoveButton kind="clip" id={item.id} onRemove={onRemoveMedia} /> : null}
+		/>
 	);
 }
 

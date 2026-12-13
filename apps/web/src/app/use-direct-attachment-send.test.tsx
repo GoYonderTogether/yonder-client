@@ -74,6 +74,7 @@ test("a direct send hands off the original Blob to its conversation even if the 
 	expect(send).toHaveBeenCalledWith({
 		type: "text",
 		body: "",
+		recordingId: null,
 		clientNonce: expect.any(String),
 		files: [expect.objectContaining({ name: photo.name, blob: photo, optimize: false })],
 	});

@@ -4,8 +4,8 @@ import { readMeetingPreview } from "../lib/meeting-preview.ts";
 import { readMeetingPreviewAudio } from "../lib/meeting-recorder.ts";
 import { MEETING_FINISH_MS, type VoiceSentence } from "../lib/voice-transcript.ts";
 
-const EMPTY: { sentences: VoiceSentence[]; failed: boolean } = { sentences: [], failed: false };
-type Observation = { scope: string; failed: boolean; sentences: { key: string; value: VoiceSentence }[] };
+const EMPTY: { sentences: VoiceSentence[]; error: string | null } = { sentences: [], error: null };
+type Observation = { scope: string; error: string | null; sentences: { key: string; value: VoiceSentence }[] };
 
 export function useMeetingPreview(
 	ownerId: string | null,
@@ -31,7 +31,7 @@ export function useMeetingPreview(
 			setObservation((previous) =>
 				previous && previous.scope === scope
 					? change(previous)
-					: change({ scope: scope as string, failed: false, sentences: [] }),
+					: change({ scope: scope as string, error: null, sentences: [] }),
 			);
 		}
 		const close = readMeetingPreview({
@@ -52,14 +52,14 @@ export function useMeetingPreview(
 					].slice(-32),
 				}));
 			},
-			onError(failed) {
+			onError(error) {
 				update((previous) =>
-					previous.failed === failed
+					previous.error === error
 						? previous
 						: {
 								...previous,
-								failed,
-								sentences: failed ? previous.sentences.filter(({ value }) => value.final) : previous.sentences,
+								error,
+								sentences: error ? previous.sentences.filter(({ value }) => value.final) : previous.sentences,
 							},
 				);
 			},
@@ -89,6 +89,6 @@ export function useMeetingPreview(
 	}, [api, closing, enabled, ownerId, recordingId, scope]);
 
 	return observation?.scope === scope && observation
-		? { sentences: observation.sentences.map((sentence) => sentence.value), failed: enabled && observation.failed }
+		? { sentences: observation.sentences.map((sentence) => sentence.value), error: enabled ? observation.error : null }
 		: EMPTY;
 }

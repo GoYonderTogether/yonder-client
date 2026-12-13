@@ -1,7 +1,7 @@
 import type { MeetingLiveCurrent } from "@yonder/protocol";
 import { keys, useApi, useDataQueryClient, useMessages } from "@yonder/ui-data";
 import { Mic } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { liveTranscriptEntries } from "../../app/live-transcript.ts";
 import type { MeetingBackup } from "../../app/use-meeting-backup.ts";
@@ -10,7 +10,7 @@ import { recordingDuration } from "./index.ts";
 import {
 	deviceIdentity,
 	deviceShortName,
-	saveLiveNote,
+	removeRecordingMedia,
 	sceneTimelineItems,
 	uploadLiveClip,
 	useLiveSource,
@@ -18,31 +18,27 @@ import {
 } from "./meeting-live-scene.ts";
 import { MeetingRecordingPanel } from "./meeting-recording-panel.tsx";
 
-const NO_PHOTOS: never[] = [];
-
 /**
  * The panel a joined device sees: the same body, with the recording's transcript, the photos and
  * clips other devices added, and the chat lines sent while it ran, all on the server clock. This
  * device's own role is viewer until the person taps to record or to take photos.
  */
 export function MeetingJoinPanel({
+	headerExtra,
 	scene,
 	ownerId,
 	offline,
-	onSendMessage,
 	onEndRequest,
 	backup,
 	onLocalMediaFinish,
-	showComposer,
 }: {
+	headerExtra?: ReactNode;
 	scene: MeetingLiveCurrent;
 	ownerId?: string | undefined;
 	offline: boolean;
 	onEndRequest: () => void;
 	backup?: MeetingBackup | undefined;
 	onLocalMediaFinish?: ((finish: (() => Promise<void>) | null) => void) | undefined;
-	onSendMessage?: ((text: string) => Promise<void>) | undefined;
-	showComposer: boolean;
 }) {
 	const { t } = useTranslation();
 	const api = useApi();
@@ -51,7 +47,6 @@ export function MeetingJoinPanel({
 	const messages = useMessages(scene.conversationId);
 	const source = useLiveSource(scene.meetingId);
 	const [sent, setSent] = useState<ReadonlySet<string>>(new Set());
-	const pendingNote = useRef<{ text: string; id: string } | undefined>(undefined);
 	const activeBackup = backup?.active?.backup.meetingId === scene.meetingId ? backup.active : undefined;
 	const knownLocalSource = scene.sources.find((entry) => entry.deviceId === deviceIdentity() && entry.leftAt === null);
 	const currentSourceId = activeBackup?.backup.sourceId ?? source.sourceId ?? knownLocalSource?.id;
@@ -90,12 +85,6 @@ export function MeetingJoinPanel({
 	async function takePhotos() {
 		// An audio source can also contribute photos without changing its original recording role.
 		await visualSource();
-	}
-	async function addNote(text: string) {
-		const note = pendingNote.current?.text === text ? pendingNote.current : { text, id: crypto.randomUUID() };
-		pendingNote.current = note;
-		await saveLiveNote(api, queryClient, scene.meetingId, text, note.id);
-		if (pendingNote.current === note) pendingNote.current = undefined;
 	}
 	// A video clip recorded on this device goes straight to object storage (DESIGN 4.3), placed on the
 	// recording by server time: the camera reports a device-clock start, and the clock offset measured
@@ -146,6 +135,7 @@ export function MeetingJoinPanel({
 	const deviceLeftName = primary?.leftAt ? primary.deviceName : undefined;
 	return (
 		<MeetingRecordingPanel
+			headerExtra={headerExtra}
 			title={scene.title?.trim() || t("meetingRecorder.panelTitle")}
 			durationMs={Math.max(0, Date.now() - scene.startedAtMs)}
 			paused={scene.captureState === "paused"}
@@ -167,10 +157,11 @@ export function MeetingJoinPanel({
 			}
 			currentSourceId={currentSourceId ?? null}
 			transcript={transcript}
-			photos={NO_PHOTOS}
+			photos={items.flatMap((item) => (item.kind === "photo" && item.photo ? [item.photo] : []))}
 			items={items.map((item) => (item.kind === "photo" ? { ...item, sentToBot: sent.has(item.id) } : item))}
 			offline={offline || Boolean(source.error)}
-			asrUnavailable={false}
+			liveSummary={scene.liveSummary}
+			onRemoveMedia={(kind, id) => removeRecordingMedia(api, queryClient, scene.meetingId, kind, id)}
 			deviceLeftName={deviceLeftName}
 			onEndRequest={onEndRequest}
 			onPhoto={uploadPhoto}
@@ -183,10 +174,7 @@ export function MeetingJoinPanel({
 			cameraAvailable
 			onCamera={takePhotos}
 			onSendToBot={sendPhotoToBot}
-			onSendMessage={onSendMessage}
-			onAddRecordingNote={addNote}
 			ticking
-			showComposer={showComposer}
 		/>
 	);
 }

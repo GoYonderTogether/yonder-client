@@ -1,6 +1,8 @@
 import { Menu } from "@yonder/ui-components";
-import { Camera, Ellipsis, Monitor, Video, VideoOff } from "lucide-react";
+import { GesturePanel } from "@yonder/ui-shell";
+import { Camera, Ellipsis, Monitor } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { type SaveMeetingClip, useMeetingScreenCapture } from "../../app/use-meeting-screen-capture.ts";
 import { MEETING_PHOTO_LIMIT, type MeetingPhoto } from "../../lib/meeting-photos.ts";
@@ -11,6 +13,7 @@ const toolbarButton = "meeting-recording-button meeting-recording-tool";
 
 export function useMeetingLocalMedia({
 	elapsedMs,
+	caption,
 	photos,
 	onPhoto,
 	onClip,
@@ -18,6 +21,7 @@ export function useMeetingLocalMedia({
 	cameraAvailable,
 }: {
 	elapsedMs: number;
+	caption?: string | undefined;
 	photos: readonly MeetingPhoto[];
 	onPhoto: (image: Promise<Blob>, elapsedMs: number) => Promise<void>;
 	onClip?: SaveMeetingClip | undefined;
@@ -26,29 +30,26 @@ export function useMeetingLocalMedia({
 }) {
 	const { t } = useTranslation();
 	const [camera, setCamera] = useState(false);
-	const [cameraReady, setCameraReady] = useState(false);
 	const [openingCamera, setOpeningCamera] = useState(false);
 	const [cameraFailed, setCameraFailed] = useState(false);
 	const [layout, setLayout] = useState<"focus" | "grid">("focus");
 	const [selected, setSelected] = useState<string>();
 	const [showThumbnails, setShowThumbnails] = useState(true);
-	const capture = useRef<() => Promise<void>>(null);
+	const finishCamera = useRef<() => Promise<void>>(null);
 	const cameraRequest = useRef(0);
 	const screen = useMeetingScreenCapture(onClip);
 	const recordings = screen.sources.filter(({ phase }) => phase === "recording");
 	const canStart = screen.sources.some(({ phase }) => phase === "preview");
 	const cameraAllowed =
 		cameraAvailable && typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia);
-	const sourceIds = [...(camera ? ["camera"] : []), ...screen.sources.map(({ id }) => id)];
+	const sourceIds = screen.sources.map(({ id }) => id);
 	const focused = selected && sourceIds.includes(selected) ? selected : sourceIds[0];
 	const screenLabel = (source: (typeof screen.sources)[number]) =>
 		source.label || t("meetingRecorder.media.screenNumber", { number: Number(source.id) });
-	const cameraLabel = t("meetingRecorder.media.camera");
 
 	function closeCamera() {
 		cameraRequest.current++;
 		setCamera(false);
-		setCameraReady(false);
 		setOpeningCamera(false);
 		setCameraFailed(false);
 	}
@@ -65,7 +66,6 @@ export function useMeetingLocalMedia({
 			await onCamera?.();
 			if (request !== cameraRequest.current) return;
 			setCamera(true);
-			setSelected("camera");
 		} catch {
 			if (request === cameraRequest.current) setCameraFailed(true);
 		} finally {
@@ -74,6 +74,7 @@ export function useMeetingLocalMedia({
 	}
 
 	async function finish() {
+		await finishCamera.current?.();
 		closeCamera();
 		await screen.finish();
 	}
@@ -118,7 +119,6 @@ export function useMeetingLocalMedia({
 			: []),
 		...(sourceIds.length > 1 && layout === "focus" && !showThumbnails
 			? [
-					...(camera ? [{ id: "show:camera", label: cameraLabel, checked: focused === "camera" }] : []),
 					...screen.sources.map((source) => ({
 						id: `show:${source.id}`,
 						label: screenLabel(source),
@@ -126,11 +126,10 @@ export function useMeetingLocalMedia({
 					})),
 				]
 			: []),
-		...(camera ? [{ id: "closeCamera", label: t("meetingRecorder.media.closeCamera") }] : []),
 		...screenItems.filter(({ id }) => id.startsWith("stop:") || id.startsWith("discard:")),
 	];
 
-	const stage =
+	const screenStage =
 		sourceIds.length > 0 || screen.error || cameraFailed ? (
 			<section className="meeting-local-media" aria-label={t("meetingRecorder.media.previewRegion")}>
 				{sourceIds.length > 0 ? (
@@ -143,7 +142,6 @@ export function useMeetingLocalMedia({
 								items={sourceItems}
 								onSelect={(id) => {
 									if (id === "focus" || id === "grid") setLayout(id);
-									else if (id === "closeCamera") closeCamera();
 									else if (id === "thumbnails") setShowThumbnails((previous) => !previous);
 									else if (id.startsWith("show:")) selectSource(id.slice(5));
 									else selectScreenAction(id);
@@ -165,28 +163,6 @@ export function useMeetingLocalMedia({
 							data-layout={sourceIds.length > 1 ? layout : "single"}
 							data-thumbnails={showThumbnails}
 						>
-							{camera ? (
-								<div className="meeting-local-media-tile" data-focused={focused === "camera"}>
-									<MeetingCamera
-										inline
-										elapsedMs={elapsedMs}
-										photoLimitReached={photos.length >= MEETING_PHOTO_LIMIT}
-										onPhoto={onPhoto}
-										onClose={closeCamera}
-										captureRef={capture}
-										onCaptureReady={setCameraReady}
-									/>
-									{layout === "grid" || focused !== "camera" ? (
-										<button type="button" className="meeting-local-media-label" onClick={() => selectSource("camera")}>
-											<span className="meeting-local-media-name">{cameraLabel}</span>
-										</button>
-									) : (
-										<div className="meeting-local-media-label">
-											<span className="meeting-local-media-name">{cameraLabel}</span>
-										</div>
-									)}
-								</div>
-							) : null}
 							{screen.sources.map((source) => (
 								<div key={source.id} className="meeting-local-media-tile" data-focused={focused === source.id}>
 									{source.phase === "preview" || source.phase === "recording" ? (
@@ -219,7 +195,7 @@ export function useMeetingLocalMedia({
 			disabled={openingCamera}
 			onClick={() => void toggleCamera()}
 		>
-			{camera ? <Video size={18} aria-hidden="true" /> : <VideoOff size={18} aria-hidden="true" />}
+			<Camera size={20} aria-hidden="true" />
 		</button>
 	) : null;
 	const screenControl = screen.supported ? (
@@ -244,20 +220,40 @@ export function useMeetingLocalMedia({
 			)}
 		/>
 	) : null;
-	const snapshotControl = cameraAllowed ? (
-		<button
-			type="button"
-			className={toolbarButton}
-			aria-label={t("meetingRecorder.cameraCapture")}
-			title={t("meetingRecorder.cameraCapture")}
-			disabled={!camera || !cameraReady}
-			onClick={() => void capture.current?.()}
-		>
-			<Camera size={18} aria-hidden="true" />
-		</button>
-	) : null;
-
-	return { stage, cameraControl, screenControl, snapshotControl, finish };
+	const stage = (
+		<>
+			{screenStage}
+			{camera
+				? createPortal(
+						<GesturePanel
+							open
+							initial={false}
+							layerKey="recording-camera"
+							modal
+							priority={35}
+							label={t("meetingRecorder.camera")}
+							className="meeting-camera-layer"
+							onBack={() => {
+								void (finishCamera.current?.() ?? Promise.resolve()).then(closeCamera, () => {});
+							}}
+						>
+							<MeetingCamera
+								elapsedMs={elapsedMs}
+								photoLimitReached={photos.length >= MEETING_PHOTO_LIMIT}
+								photos={photos}
+								caption={caption}
+								onPhoto={onPhoto}
+								onClip={onClip}
+								onClose={closeCamera}
+								finishRef={finishCamera}
+							/>
+						</GesturePanel>,
+						document.body,
+					)
+				: null}
+		</>
+	);
+	return { stage, cameraControl, screenControl, finish };
 }
 
 function MeetingScreenPreview({ stream, label }: { stream: MediaStream; label: string }) {

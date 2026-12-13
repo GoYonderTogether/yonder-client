@@ -11,7 +11,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type DraftQuote, quoteInput } from "./composer-quote.tsx";
 import { CHAT_ATTACHMENT_LIMIT, canAttachFile, type DraftFile, draftFile, outgoingFile } from "./draft-file.ts";
 
-type Upload = { nonce: string; files: DraftFile[]; quote?: DraftQuote | undefined };
+type Upload = { recordingId?: string | null; nonce: string; files: DraftFile[]; quote?: DraftQuote | undefined };
 type Failure = { key: string; upload: Upload };
 
 function removeUpload(key: string, nonce: string, generation = chatCacheGeneration()) {
@@ -22,10 +22,14 @@ export function useDirectAttachmentSend({
 	owner,
 	conversation,
 	send,
+	recordingId,
+	onSent,
 	quote,
 	onQuotedSend,
 	knownNonce,
 }: {
+	recordingId?: string | null;
+	onSent?: () => void;
 	owner: string | undefined;
 	conversation: string | undefined;
 	send: (request: SendMessageRequest & { files: OutgoingFile[] } & ReturnType<typeof quoteInput>) => Promise<unknown>;
@@ -84,9 +88,11 @@ export function useDirectAttachmentSend({
 				type: "text",
 				...quoteInput(upload.quote, ""),
 				clientNonce: upload.nonce,
+				recordingId: upload.recordingId ?? null,
 				files: upload.files.map(outgoingFile),
 			});
 			if (visible()) {
+				onSent?.();
 				if (upload.quote) onQuotedSend?.(upload.quote.replyTo.id);
 				setFailed(undefined);
 			}
@@ -114,6 +120,7 @@ export function useDirectAttachmentSend({
 			}
 			void run({
 				nonce: crypto.randomUUID(),
+				recordingId: recordingId ?? null,
 				quote,
 				files: files.map((file) => ({ ...draftFile(file), sendOriginal })),
 			});

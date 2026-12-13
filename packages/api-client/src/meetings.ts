@@ -155,6 +155,15 @@ export function meetingEndpoints(client: ApiClient) {
 				`/v1/meetings/${encodeURIComponent(id)}/live/photos/${encodeURIComponent(photoId)}/download?variant=${variant}`,
 			);
 		},
+		recordingClipDownload(id: string, clipId: string): Promise<{ url: string }> {
+			return client.request(`/v1/meetings/${encodeURIComponent(id)}/live/clips/${encodeURIComponent(clipId)}/download`);
+		},
+		removeRecordingMedia(id: string, kind: "photo" | "clip", mediaId: string): Promise<{ ok: true }> {
+			return client.request(
+				`/v1/meetings/${encodeURIComponent(id)}/live/media/${kind}/${encodeURIComponent(mediaId)}`,
+				{ method: "DELETE" },
+			);
+		},
 		deleteMeeting(id: string): Promise<{ ok: true }> {
 			return client.request(`/v1/meetings/${encodeURIComponent(id)}`, { method: "DELETE" });
 		},

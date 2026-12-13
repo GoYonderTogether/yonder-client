@@ -152,9 +152,10 @@ test("ending a recording confirms first and only then sends recording-stop", () 
 	);
 	fireEvent.click(screen.getByRole("button", { name: "End recording" }));
 	const dialog = screen.getByRole("alertdialog");
-	expect(dialog).toHaveTextContent("End this recording for every device?");
+	expect(dialog).toHaveTextContent("End this recording?");
+	expect(dialog).toHaveTextContent("00:00:30");
 	expect(onAction).not.toHaveBeenCalled();
-	fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+	fireEvent.click(within(dialog).getByRole("button", { name: "Continue recording" }));
 	expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
 	expect(onAction).not.toHaveBeenCalled();
 	fireEvent.click(screen.getByRole("button", { name: "End recording" }));

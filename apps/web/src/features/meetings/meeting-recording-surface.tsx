@@ -1,6 +1,8 @@
 import type { Conversation, MeetingLiveCurrent } from "@yonder/protocol";
+import { IconButton } from "@yonder/ui-components";
 import { keys, useApi, useDataQueryClient, useMessages } from "@yonder/ui-data";
 import { ConfirmDialog } from "@yonder/ui-shell";
+import { Maximize2, Minimize2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { liveTranscriptEntries } from "../../app/live-transcript.ts";
@@ -15,7 +17,7 @@ import {
 } from "./index.ts";
 import { MeetingJoinCapsule, MeetingJoinPanel } from "./meeting-join-panel.tsx";
 import {
-	saveLiveNote,
+	removeRecordingMedia,
 	sceneTimelineItems,
 	uploadLiveClip,
 	useMeetingLiveScene,
@@ -35,6 +37,7 @@ export interface LiveMeetingCaption {
 	isFinal: boolean;
 }
 interface LiveMeetingView {
+	liveSummary?: MeetingLiveCurrent["liveSummary"];
 	meetingId?: string | null | undefined;
 	caption: LiveMeetingCaption | null;
 	transcript: string;
@@ -91,7 +94,7 @@ export interface RecordingSurface {
 	status: ReactNode;
 	/** The panel's body when it is open; the host places it in a side page or a full-screen dialog. */
 	panel: ReactNode;
-	/** The 「所有设备一起结束」 confirmation, when ending was requested; the host draws it. */
+	/** The host places the confirmation above the current recording. */
 	endConfirm: ReactNode;
 	recordingPresent: boolean;
 	/** Below 960 the panel covers the chat as another side page does; at ≥960 it shares the window. */
@@ -113,12 +116,12 @@ export function useMeetingRecordingSurface(
 	foregroundConversationId: string | undefined,
 	{ active, interrupted, recorder, backup, live, start }: Session,
 	showSource: (target: Pick<Conversation, "id">) => void,
-	options: { fullScreen: boolean; onSendMessage?: (text: string) => Promise<void> },
+	options: { fullScreen: boolean },
 ): RecordingSurface {
 	const { t } = useTranslation();
 	const api = useApi();
 	const queryClient = useDataQueryClient();
-	const { fullScreen, onSendMessage } = options;
+	const { fullScreen } = options;
 	const id = active?.ownerId === ownerId ? active?.id : undefined;
 	const source = active?.conversationId;
 	const scope = id ? JSON.stringify([ownerId, id]) : undefined;
@@ -129,6 +132,7 @@ export function useMeetingRecordingSurface(
 	const capsule = useRef<HTMLElement>(null);
 	const seen = useRef<string | undefined>(undefined);
 	const [expanded, setExpanded] = useState<string>();
+	const [wideScope, setWideScope] = useState<string>();
 	// Ending asks once, from the panel's end button and from the capsule's, on any device (DESIGN 3.4).
 	const [confirmingEnd, setConfirmingEnd] = useState(false);
 	const [ending, setEnding] = useState(false);
@@ -147,12 +151,19 @@ export function useMeetingRecordingSurface(
 	const latest = isLive && caption && caption.recordingId === id && caption.conversationId === source ? caption : null;
 	const original = latest ? (live?.transcript ?? "") : "";
 	const transcript = useMemo(() => liveTranscriptEntries(original), [original]);
-	const asrUnavailable = isLive && Boolean(live?.syncFailed || (live?.previewEnabled !== false && live?.asrErrorCode));
+	const previewError = !isLive
+		? undefined
+		: live?.syncFailed
+			? "sync"
+			: live?.previewEnabled !== false
+				? (live?.asrErrorCode ?? undefined)
+				: undefined;
 
 	// The account's recording in progress, so a device that did not start it can join (DESIGN 3.3). It
 	// belongs to the account, not to the open chat, so it shows on every tab (FLOATING-LAYER 2.1).
 	const joinScene = useMeetingLiveScene(ownerId ?? undefined);
 	const ownerScene = isLive && id && joinScene?.clientRecordingId === id ? joinScene : undefined;
+	const liveSummary = live?.liveSummary ?? ownerScene?.liveSummary;
 	const primarySource = ownerScene?.sources.find((item) => item.role === "primary_audio");
 	const scenePhotos = useScenePhotos(ownerScene?.meetingId, ownerScene?.photos);
 	const sceneMessages = useMessages(ownerScene?.conversationId ?? null);
@@ -182,6 +193,18 @@ export function useMeetingRecordingSurface(
 	const joinScope = joinable ? `join:${joinable.meetingId}` : undefined;
 	const joinForeground = Boolean(joinable && joinable.conversationId === foregroundConversationId);
 
+	const wide = Boolean(expanded && expanded === wideScope);
+	const resizeLabel = t(wide ? "meetingRecorder.dock" : "meetingRecorder.enlarge");
+	const resizeControl = fullScreen ? null : (
+		<IconButton
+			size="sm"
+			aria-label={resizeLabel}
+			title={resizeLabel}
+			onClick={() => setWideScope(wide ? undefined : expanded)}
+		>
+			{wide ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+		</IconButton>
+	);
 	function startNew(target: Conversation | undefined) {
 		if (!ownerId || !target || recorder.state.activeId || interrupted || recorder.busy) return;
 		showSource(target);
@@ -229,6 +252,7 @@ export function useMeetingRecordingSurface(
 			// The open panel shows the upload failure and its retry action.
 			return false;
 		}
+		setWideScope(undefined);
 		setExpanded((current) => (current === expanded ? undefined : current));
 		requestAnimationFrame(() => capsule.current?.querySelector("button")?.focus({ preventScroll: true }));
 		return true;
@@ -264,10 +288,29 @@ export function useMeetingRecordingSurface(
 		return (
 			<ConfirmDialog
 				open={confirmingEnd}
-				title={t("meetingRecorder.confirmEndTitle")}
-				body={t("meetingRecorder.confirmEndBody")}
-				confirmLabel={t("meetingRecorder.confirmEnd")}
-				cancelLabel={t("app.cancel")}
+				compact
+				title={liveSummary?.title.trim() || t("meetingRecorder.confirmEndTitle")}
+				body={
+					<>
+						<span className="meeting-end-duration">
+							{recordingDuration(active?.durationMs ?? 0)}
+							{photos.length > 0 ? ` · ${t("meetingRecorder.endPhotos", { count: photos.length })}` : null}
+							{ownerScene?.clips?.length
+								? ` · ${t("meetingRecorder.endClips", { count: ownerScene.clips.length })}`
+								: null}
+						</span>
+						{liveSummary?.body ? (
+							<span className="meeting-end-excerpt">{liveSummary.body}</span>
+						) : transcript[0]?.text ? (
+							<span className="meeting-end-excerpt">{transcript[0].text}</span>
+						) : null}
+						{(ownerScene?.sources.filter((source) => !source.leftAt).length ?? 0) > 1 ? (
+							<span className="block">{t("meetingRecorder.confirmEndBody")}</span>
+						) : null}
+					</>
+				}
+				confirmLabel={t("meetingRecorder.stop")}
+				cancelLabel={t("meetingRecorder.continue")}
 				closeLabel={t("app.close")}
 				backLabel={t("app.back")}
 				busy={ending}
@@ -327,12 +370,11 @@ export function useMeetingRecordingSurface(
 			joinable && joinForeground && expanded === joinScope ? (
 				<MeetingJoinPanel
 					key={joinable.meetingId}
+					headerExtra={resizeControl}
 					scene={joinable}
 					ownerId={ownerId ?? undefined}
 					offline={offline}
 					onEndRequest={() => setConfirmingJoinEnd(true)}
-					onSendMessage={onSendMessage}
-					showComposer={fullScreen}
 					backup={backup}
 					onLocalMediaFinish={registerJoinMediaFinish}
 				/>
@@ -342,7 +384,7 @@ export function useMeetingRecordingSurface(
 			panel: joinPanel,
 			endConfirm: joinable && joinForeground ? joinEndConfirm(joinable) : null,
 			recordingPresent: Boolean(joinable),
-			cover: !fullScreen,
+			cover: fullScreen || wide,
 			openKey: joinPanel ? joinScope : undefined,
 			collapse,
 			start: startNew,
@@ -395,6 +437,7 @@ export function useMeetingRecordingSurface(
 	const panel =
 		foreground && expanded === scope ? (
 			<MeetingRecordingPanel
+				headerExtra={resizeControl}
 				title={active.title?.trim() || t("meetingRecorder.panelTitle")}
 				durationMs={active.durationMs}
 				micPicker={recorder ? <MeetingMicrophonePicker compact recorder={recorder} recordingId={active.id} /> : null}
@@ -407,16 +450,27 @@ export function useMeetingRecordingSurface(
 				photos={photos}
 				items={items}
 				offline={offline}
-				asrUnavailable={asrUnavailable}
+				previewError={previewError}
+				liveSummary={liveSummary}
 				photoArchiveError={photoArchive?.id === scope && photoArchive.error}
 				onEndRequest={requestEnd}
 				onClip={isLive ? uploadOwnerClip : undefined}
-				showComposer={fullScreen && Boolean(ownerScene)}
-				onAddRecordingNote={
-					ownerScene
-						? (text, clientNoteId) => saveLiveNote(api, queryClient, ownerScene.meetingId, text, clientNoteId)
-						: undefined
-				}
+				onRemoveMedia={async (kind, mediaId) => {
+					await removeRecordingMedia(
+						api,
+						queryClient,
+						ownerScene?.meetingId ?? live?.meetingId ?? undefined,
+						kind,
+						mediaId,
+						{ ownerId, recordingId: id },
+					);
+					if (kind === "photo")
+						setPhotoArchive((previous) =>
+							previous && previous.id === scope
+								? { ...previous, photos: previous.photos.filter((photo) => photo.id !== mediaId) }
+								: previous,
+						);
+				}}
 				onLocalMediaFinish={registerOwnerMediaFinish}
 				onPhoto={async (image, elapsedMs) => {
 					const photo = await archiveMeetingPhoto(ownerId, id, elapsedMs, image);
@@ -432,7 +486,7 @@ export function useMeetingRecordingSurface(
 		panel,
 		endConfirm: recorderEndConfirm(),
 		recordingPresent: true,
-		cover: !fullScreen,
+		cover: fullScreen || wide,
 		openKey: foreground && expanded === scope ? scope : undefined,
 		collapse,
 		start: (target: Conversation | undefined) => {

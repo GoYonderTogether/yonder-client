@@ -89,7 +89,10 @@ for (const mobile of [false, true])
 			expect(expanded.id).toBe(collapsed.id);
 			expect(expanded.count).toBeGreaterThan(collapsed.count);
 			await dialog.getByRole("button", { name: "结束录音", exact: true }).click();
-			await page.getByRole("button", { name: "所有设备一起结束", exact: true }).click();
+			await page
+				.getByRole("dialog", { name: "结束这次录音？", exact: true })
+				.getByRole("button", { name: "结束录音", exact: true })
+				.click();
 			await expect(meter).toHaveCount(0);
 			const ended = await page.evaluate(async (id) => {
 				const db = await new Promise<IDBDatabase>((resolve, reject) => {

@@ -125,12 +125,8 @@ test("transcript reads in its source; elsewhere the capsule returns there to ope
 		"12:30 is the next checkpoint.",
 		"Last line.",
 	]);
-	// The same `[mm:ss]` the reader and the write-up use.
-	expect([...log.querySelectorAll("time")].map((entry) => entry.textContent)).toEqual([
-		"[00:00]",
-		"[00:01]",
-		"[00:12]",
-	]);
+	// Live rows keep their times but omit brackets.
+	expect([...log.querySelectorAll("time")].map((entry) => entry.textContent)).toEqual(["00:00", "00:01", "00:12"]);
 	expect(
 		[...log.querySelectorAll("[data-transcript-start-ms]")].map((span) =>
 			span.getAttribute("data-transcript-start-ms"),
@@ -159,7 +155,11 @@ test("transcript reads in its source; elsewhere the capsule returns there to ope
 	// Ending asks first (DESIGN 3.4): the capsule's end raises the same confirmation the panel does.
 	fireEvent.click(screen.getByRole("button", { name: "End recording" }));
 	expect(recorder.stop).not.toHaveBeenCalled();
-	fireEvent.click(await screen.findByRole("button", { name: "End for all devices" }));
+	fireEvent.click(
+		within(await screen.findByRole("dialog", { name: "End this recording?" })).getByRole("button", {
+			name: "End recording",
+		}),
+	);
 	await waitFor(() => expect(recorder.stop).toHaveBeenCalledWith("recording"));
 	// Back in the recording's chat, the panel the capsule asked for is open.
 	screenView.rerender(view("source"));
@@ -204,7 +204,7 @@ test("network loss keeps recording, but interrupted recovery offers saved durati
 		</I18nextProvider>,
 	);
 	const dialog = await screen.findByRole("dialog", { name: "Meeting" });
-	expect(within(dialog).getByText("Recording continues. Transcription is paused offline.")).toBeVisible();
+	expect(within(dialog).getByText("Offline. Sync will resume when connected.")).toBeVisible();
 	const ended = controller(undefined);
 	view.rerender(
 		<I18nextProvider i18n={i18n}>

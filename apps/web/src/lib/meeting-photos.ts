@@ -90,3 +90,14 @@ export async function drainMeetingPhotos(
 	for (const photo of photos) await upload(photo);
 	return photos.length;
 }
+
+// The primary device only drains these local photos at finalize.
+export async function removeLocalPhoto(ownerId: string, recordingId: string, photoId: string) {
+	const db = await database();
+	const tx = db.transaction("photos", "readwrite", { durability: "strict" });
+	return new Promise<void>((resolve, reject) => {
+		tx.oncomplete = () => resolve();
+		tx.onabort = () => reject(tx.error);
+		tx.objectStore("photos").delete([ownerId, recordingId, photoId]);
+	});
+}

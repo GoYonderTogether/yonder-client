@@ -1,5 +1,5 @@
 import { devices, expect, test } from "@playwright/test";
-import { isolateChat } from "./chat-fixture.ts";
+import { conversation, isolateChat } from "./chat-fixture.ts";
 
 const { defaultBrowserType: _browser, ...iphone } = devices["iPhone 13"];
 
@@ -17,7 +17,84 @@ for (const mobile of [false, true]) {
 		test("supports repeated captures and scoped photo review without closing the recording", async ({ page }, info) => {
 			await isolateChat(page, { items: [] });
 			let next = 0;
-			await page.route("**/v1/meetings/**", (route) => {
+			let clientRecordingId = "";
+			let startedAtMs = 0;
+			const started = Promise.withResolvers<void>();
+			const clips: Array<{ id: string; sourceId: string; serverAtMs: number; durationMs: number; byteLength: number }> =
+				[];
+			let signed = 0;
+			const uploads = new Map<string, Buffer>();
+			await page.route("**/camera-upload/*", (route) => {
+				const id = route.request().url().split("/").at(-1) ?? "";
+				uploads.set(id, route.request().postDataBuffer() ?? Buffer.alloc(0));
+				return route.fulfill({ status: 200 });
+			});
+			await page.route("**/camera-play/*", (route) =>
+				route.fulfill({
+					contentType: "video/webm",
+					body: uploads.get(route.request().url().split("/").at(-1) ?? "") ?? Buffer.alloc(0),
+				}),
+			);
+			await page.route("**/v1/meetings/**", async (route) => {
+				const request = route.request();
+				const url = new URL(request.url());
+				if (url.pathname === "/v1/meetings/live") {
+					const body = request.postDataJSON();
+					clientRecordingId = body.clientRecordingId;
+					startedAtMs = body.startedAt;
+					started.resolve();
+				}
+				if (url.pathname === "/v1/meetings/live/current") {
+					await started.promise;
+					return route.fulfill({
+						json: {
+							live: {
+								meetingId: "camera-fixture",
+								clientRecordingId,
+								conversationId: conversation.id,
+								title: "录音笔记",
+								startedAtMs,
+								captureState: "recording",
+								photos: [],
+								clips,
+								transcript: "",
+								sources: [
+									{
+										id: "primary",
+										deviceId: "phone",
+										deviceName: "iPhone",
+										role: "primary_audio",
+										joinedAt: startedAtMs,
+										leftAt: null,
+										clockOffsetMs: 0,
+									},
+								],
+							},
+						},
+					});
+				}
+				if (url.pathname.endsWith("/live/clips")) {
+					expect(request.postDataJSON().contentType).toMatch(/^video\/(webm|mp4)$/);
+					const clipId = `clip-${++signed}`;
+					return route.fulfill({ json: { clipId, uploadUrl: `${url.origin}/camera-upload/${clipId}`, headers: {} } });
+				}
+				if (url.pathname.endsWith("/download"))
+					return route.fulfill({ json: { url: `${url.origin}/camera-play/${url.pathname.split("/").at(-2)}` } });
+				const id = url.pathname.match(/clips\/(.+)\/commit$/)?.[1];
+				if (id) {
+					const clip = { id, sourceId: "primary", ...request.postDataJSON() };
+					expect(uploads.get(id)?.length).toBe(clip.byteLength);
+					expect(clip.byteLength).toBeGreaterThan(0);
+					clips.push(clip);
+					return route.fulfill({ json: clip });
+				}
+				if (request.method() === "DELETE" && url.pathname.includes("/media/clip/")) {
+					const index = clips.findIndex((item) => url.pathname.endsWith(`/${item.id}`));
+					expect(index).toBeGreaterThanOrEqual(0);
+					clips.splice(index, 1);
+					return route.fulfill({ json: { ok: true } });
+				}
+
 				const segment = /\/segments\/(\d+)$/.exec(new URL(route.request().url()).pathname);
 				if (segment) next = Math.max(next, Number(segment[1]) + 1);
 				return route.fulfill({
@@ -41,7 +118,7 @@ for (const mobile of [false, true]) {
 				.locator(".meeting-recording-actions")
 				.getByRole("button", { name: "摄像头", exact: true })
 				.click();
-			const shutter = recording.getByRole("button", { name: "拍摄照片" });
+			const shutter = page.locator(".meeting-camera").getByRole("button", { name: "拍摄照片" });
 			await expect(shutter).toBeEnabled();
 			const photos = recording.getByRole("log").getByRole("button", { name: /录音照片/ });
 			await expect(photos).toHaveCount(0);
@@ -51,14 +128,14 @@ for (const mobile of [false, true]) {
 			await shutter.click();
 			await expect(shutter).toBeEnabled();
 			await expect(photos).toHaveCount(2);
-			await expect(recording.locator(".meeting-camera video")).toBeVisible();
+			await expect(page.locator(".meeting-camera video")).toBeVisible();
 			await page.screenshot({ path: info.outputPath("camera-timeline.png"), animations: "disabled", scale: "css" });
 
-			await photos.last().click();
-			const gallery = page.locator(".meeting-photo-gallery");
+			await page.locator(".meeting-camera-thumbnail").click();
+			const gallery = page.locator(".photo-viewer");
 			await expect(gallery).toBeVisible();
 			if (mobile) expect((await gallery.boundingBox())?.width).toBe(page.viewportSize()?.width);
-			await expect(gallery.locator("output").first()).toHaveText("2 / 2");
+			await expect(gallery.getByRole("button", { name: "下一张" })).toHaveAttribute("aria-disabled", "true");
 			const image = gallery.locator(".attachment-image-area img");
 			await expect(image).toBeVisible();
 			const bounds = await image.boundingBox();
@@ -69,20 +146,55 @@ for (const mobile of [false, true]) {
 			await page.mouse.down();
 			await page.mouse.move(startX + bounds.width * 0.4, y, { steps: 5 });
 			await page.mouse.up();
-			await expect(gallery.locator("output").first()).toHaveText("1 / 2");
+			await expect(gallery.getByRole("button", { name: "上一张" })).toHaveAttribute("aria-disabled", "true");
 			await page.screenshot({
 				path: info.outputPath("camera-session-gallery.png"),
 				animations: "disabled",
 				scale: "css",
 			});
-			await gallery.getByRole("button", { name: "关闭", exact: true }).first().click();
+			await gallery.getByRole("button", { name: "关闭预览", exact: true }).first().click();
 			await expect(shutter).toBeEnabled();
-			await recording
-				.locator(".meeting-recording-actions")
-				.getByRole("button", { name: "摄像头", exact: true })
-				.click();
+			expect(signed).toBe(0);
+			await shutter.hover();
+			await page.mouse.down();
+			await shutter.dispatchEvent("pointercancel", { pointerId: 1, isPrimary: true });
+			await page.mouse.move(1, 1);
+			await page.mouse.up();
+			await expect(photos).toHaveCount(2);
+			await shutter.click({ delay: 800 });
+			await expect.poll(() => clips.length).toBe(1);
+			await expect(shutter).toBeEnabled();
+			const camera = page.locator(".meeting-camera");
+			await camera.getByRole("button", { name: "视频", exact: true }).click();
+			await camera.getByRole("button", { name: "开始录像" }).click();
+			const stop = camera.getByRole("button", { name: "停止录像" });
+			await expect(stop).toBeVisible();
+			await page.screenshot({ path: info.outputPath("video-mode.png"), animations: "disabled", scale: "css" });
+			await stop.click();
+			await expect.poll(() => clips.length).toBe(2);
+			await camera.getByRole("button", { name: "开始录像" }).click();
+			await expect(stop).toBeVisible();
+			await camera.getByRole("button", { name: "关闭", exact: true }).click();
+			await expect.poll(() => clips.length).toBe(3);
 			await expect(recording.getByRole("button", { name: "结束录音", exact: true })).toBeVisible();
 			await expect(recording.locator(".meeting-transcript-entry img")).toHaveCount(2);
+			await recording.getByRole("button", { name: "移除照片" }).first().click();
+			await recording.getByRole("button", { name: "从录音中移除" }).click();
+			await expect(photos).toHaveCount(1);
+			await recording.locator(".meeting-transcript-clip").first().click();
+			await expect
+				.poll(() =>
+					recording
+						.locator("video")
+						.first()
+						.evaluate((video: HTMLVideoElement) => video.videoWidth),
+				)
+				.toBeGreaterThan(0);
+			await page.screenshot({ path: info.outputPath("clip-preview.png"), animations: "disabled", scale: "css" });
+			await recording.getByRole("button", { name: "移除视频" }).first().click();
+			await recording.getByRole("button", { name: "从录音中移除" }).click();
+			await expect(recording.getByRole("button", { name: "移除视频" })).toHaveCount(2);
+			expect(clips).toHaveLength(2);
 		});
 	});
 }

@@ -134,3 +134,17 @@ test.each(["partial", "timeout", "closed"] as const)("finish falls back after a 
 	else socket.onclose?.();
 	await expect(final).resolves.toBeUndefined();
 });
+
+test("recording preview exposes only a reason code on admission failure", async () => {
+	const socket = new TestSocket();
+	const onError = vi.fn();
+	const stream = startVoiceTranscript(() => socket as unknown as WebSocket, vi.fn(), {
+		startMs: 0,
+		onSentence: vi.fn(),
+		onError,
+	});
+	socket.open();
+	socket.receive({ type: "error", reason: "background_quota_exhausted", message: "internal diagnostic" });
+	expect(onError).toHaveBeenCalledWith("background_quota_exhausted");
+	expect(await stream.result).toBeUndefined();
+});

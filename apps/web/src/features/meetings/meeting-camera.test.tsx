@@ -135,7 +135,7 @@ test("camera switch requests the opposite facing, restores the previous side on 
 			/>
 		</I18nextProvider>,
 	);
-	expect(screen.getByLabelText("Recording duration")).toHaveTextContent("8 sec");
+	expect(screen.getByLabelText("Recording duration")).toHaveTextContent("00:00:08");
 	fireEvent.click(screen.getByRole("button", { name: "Pause recording" }));
 	expect(pause).toHaveBeenCalledOnce();
 	const switcher = await screen.findByRole("button", { name: "Switch camera" });
@@ -144,6 +144,17 @@ test("camera switch requests the opposite facing, restores the previous side on 
 	fireEvent.click(screen.getByRole("button", { name: "2×" }));
 	await waitFor(() => expect(screen.getByRole("button", { name: "2×" })).toHaveAttribute("aria-pressed", "true"));
 	expect(applyConstraints).toHaveBeenCalledWith({ advanced: [{ zoom: 2 }] });
+	const lens = view.container.querySelector("video");
+	if (!lens) throw new Error("camera missing");
+	const touches = (distance: number) => [
+		{ clientX: 0, clientY: 0 },
+		{ clientX: distance, clientY: 0 },
+	];
+	fireEvent.touchStart(lens, { touches: touches(100) });
+	fireEvent.touchMove(lens, { touches: touches(75) });
+	fireEvent.touchEnd(lens, { touches: [] });
+	await waitFor(() => expect(applyConstraints).toHaveBeenLastCalledWith({ advanced: [{ zoom: 1.5 }] }));
+	await waitFor(() => expect(switcher).toBeEnabled());
 	fireEvent.click(switcher);
 	await waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(3));
 	expect(getUserMedia).toHaveBeenNthCalledWith(2, { audio: false, video: { facingMode: { exact: "user" } } });

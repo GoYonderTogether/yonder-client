@@ -103,26 +103,20 @@ for (const mobile of [false, true]) {
 			const camera = dialog.locator(".meeting-recording-actions").getByRole("button", { name: "摄像头", exact: true });
 			const stop = dialog.getByRole("button", { name: "结束录音", exact: true });
 			await expect(camera).toHaveText("");
-			await expect(stop).toHaveText("");
+			await expect(stop).toHaveText("结束");
 			await expect(stop).toHaveCSS("border-radius", "9999px");
-			const devices = dialog.getByRole("button", { name: "设备", exact: true });
-			await expect(dialog.locator("header").getByText("1 台设备", { exact: true })).toBeVisible();
-			await devices.click();
-			const deviceList = dialog.getByRole("group", { name: "设备", exact: true });
-			await expect(deviceList.getByText("主录音", { exact: true })).toBeVisible();
-			await expect(deviceList.getByRole("button")).toHaveCount(0);
-			await devices.press("Escape");
-			await expect(deviceList).toHaveCount(0);
+			await expect(dialog.getByRole("button", { name: "设备", exact: true })).toHaveCount(0);
+			await expect(dialog.locator("header").getByText("1 台设备", { exact: true })).toHaveCount(0);
 			const log = dialog.getByRole("log");
 			await expect(log.locator("p")).toHaveText(speech);
 			await expect(dialog.locator("footer").getByRole("button", { name: "实时转写", exact: true })).toHaveCount(0);
-			await expect(log.locator("time")).toHaveText(["[00:00]", "[00:03]"]);
+			await expect(log.locator("time")).toHaveText(["00:00", "00:03"]);
 			await expect(log.getByText("说话人 1", { exact: true })).toHaveCount(1);
 			await expect(log).not.toContainText(/说话人归属待确认|归属待确认：/);
 			await page.screenshot({ path: info.outputPath("before-photo.png"), animations: "disabled", scale: "css" });
 
 			await camera.click();
-			const shutter = dialog.getByRole("button", { name: "拍摄照片" });
+			const shutter = page.locator(".meeting-camera").getByRole("button", { name: "拍摄照片" });
 			await expect(shutter).toBeEnabled();
 			// Start the photo after the last timed speech so their timeline order is meaningful.
 			const clock = dialog.getByLabel("录制时长", { exact: true });
@@ -134,7 +128,7 @@ for (const mobile of [false, true]) {
 				.toBeGreaterThan(lastSpeechEndMs);
 			await shutter.click();
 			await expect(shutter).toBeEnabled();
-			await camera.click();
+			await page.locator(".meeting-camera").getByRole("button", { name: "关闭", exact: true }).click();
 			const photo = dialog.getByRole("img", { name: /录音照片/ });
 			await expect(photo).toBeVisible();
 			photoElapsed = await page.evaluate(
@@ -171,13 +165,16 @@ for (const mobile of [false, true]) {
 
 			const photoButton = log.getByRole("button", { name: /录音照片/ });
 			await photoButton.click();
-			const gallery = page.getByRole("dialog", { name: "本机照片" });
+			const gallery = page.locator(".photo-viewer");
 			await expect(gallery.getByRole("img")).toBeVisible();
-			await gallery.getByRole("button", { name: "关闭", exact: true }).click();
+			await gallery.locator("header").getByRole("button", { name: "关闭预览", exact: true }).click();
 			await expect(gallery).toHaveCount(0);
 			await expect(photoButton).toBeFocused();
 			await stop.click();
-			await page.getByRole("button", { name: "所有设备一起结束", exact: true }).click();
+			await page
+				.getByRole("dialog", { name: "结束这次录音？", exact: true })
+				.getByRole("button", { name: "结束录音", exact: true })
+				.click();
 			await expect(dialog).toHaveCount(0);
 		});
 	});

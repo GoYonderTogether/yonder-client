@@ -77,6 +77,8 @@ export interface MeetingRecord {
 	/** Whether uploaded segments remain available from cloud storage. Local recordings are independent. */
 	audioRetained?: boolean;
 	photos?: MeetingPhoto[];
+	/** Only the recording owner can request playback URLs. */
+	clips?: Array<{ id: string; elapsedMs: number; durationMs: number }>;
 	notes?: MeetingLiveNote[];
 	batches: MeetingTranscriptBatch[];
 	/** Completed batches in source order; batch coverage remains authoritative. */

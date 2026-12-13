@@ -1,5 +1,5 @@
 import type { Message } from "@yonder/protocol";
-import { IconButton } from "@yonder/ui-components";
+import { IconButton, RecordingGlyph } from "@yonder/ui-components";
 import { X } from "lucide-react";
 import { createContext, useContext } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,6 +8,7 @@ type ReplyTo = NonNullable<Message["replyTo"]>;
 export type DraftQuote = { replyTo: ReplyTo; senderName: string; excerpt?: string; local?: boolean; direct?: boolean };
 
 export const ComposerQuoteContext = createContext<{
+	recording?: { id: string; dismiss: () => void } | undefined;
 	conversationId: string | undefined;
 	quote: DraftQuote | undefined;
 	setQuote: (quote?: DraftQuote) => void;
@@ -31,7 +32,33 @@ export function splitExcerpt(body: string) {
 export function ComposerQuoteBar() {
 	const { t } = useTranslation();
 	const draft = useContext(ComposerQuoteContext);
-	if (!draft?.quote) return null;
+	if (!draft) return null;
+	const recording = draft.recording;
+	return (
+		<>
+			{recording ? (
+				<div
+					data-recording-quote-draft
+					className="flex w-full min-w-0 items-center gap-[var(--spacing-2)] border-b border-[var(--color-border-subtle)] px-[var(--spacing-2)] py-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)]"
+				>
+					<RecordingGlyph size={16} aria-hidden="true" />
+					<span className="min-w-0 flex-1 truncate">{t("meetingRecorder.quoting")}</span>
+					<IconButton
+						size="sm"
+						aria-label={t("meetingRecorder.omitQuote")}
+						title={t("meetingRecorder.omitQuote")}
+						onClick={recording.dismiss}
+					>
+						<X size={16} aria-hidden="true" />
+					</IconButton>
+				</div>
+			) : null}
+			{draft.quote ? <MessageQuote draft={{ quote: draft.quote, setQuote: draft.setQuote }} /> : null}
+		</>
+	);
+}
+function MessageQuote({ draft }: { draft: { quote: DraftQuote; setQuote: (quote?: DraftQuote) => void } }) {
+	const { t } = useTranslation();
 	const { replyTo, senderName } = draft.quote;
 	return (
 		<div

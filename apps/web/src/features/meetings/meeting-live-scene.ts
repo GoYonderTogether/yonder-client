@@ -6,23 +6,42 @@ import type {
 	MeetingSourceRole,
 	Message,
 } from "@yonder/protocol";
-import { applyLiveItemAdded, type Endpoints, keys, useApi, useData, useDataQueryClient } from "@yonder/ui-data";
+import { type Endpoints, keys, useApi, useData, useDataQueryClient } from "@yonder/ui-data";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { type LiveTimelineItem, liveTranscriptEntries } from "../../app/live-transcript.ts";
 
+import { listMeetingPhotos, removeLocalPhoto } from "../../lib/meeting-photos.ts";
+
+export async function removeRecordingMedia(
+	api: Endpoints,
+	client: ReturnType<typeof useDataQueryClient>,
+	meetingId: string | undefined,
+	kind: "photo" | "clip",
+	mediaId: string,
+	local?: { ownerId: string; recordingId: string },
+) {
+	const scene = client.getQueryData<MeetingLiveCurrent | null>(keys.meetings.liveScene());
+	const localPhoto =
+		kind === "photo" &&
+		local &&
+		(await listMeetingPhotos(local.ownerId, local.recordingId)).some((p) => p.id === mediaId);
+	const synced = scene?.meetingId === meetingId && scene?.photos?.some((p) => p.id === mediaId);
+	if (!localPhoto || synced) {
+		if (!meetingId) throw new Error("missing_live_meeting");
+		await api.removeRecordingMedia(meetingId, kind, mediaId);
+	}
+	if (localPhoto && local) await removeLocalPhoto(local.ownerId, local.recordingId, mediaId);
+	if (meetingId)
+		client.setQueryData<MeetingLiveCurrent | null>(keys.meetings.liveScene(), (current) => {
+			if (current?.meetingId !== meetingId) return current;
+			return kind === "photo"
+				? { ...current, photos: (current.photos ?? []).filter((p) => p.id !== mediaId) }
+				: { ...current, clips: (current.clips ?? []).filter((c) => c.id !== mediaId) };
+		});
+}
+
 const REFRESH_MS = 2000;
 const SCENE_CHECK_MS = 60_000;
-
-export async function saveLiveNote(
-	api: Endpoints,
-	queryClient: ReturnType<typeof useDataQueryClient>,
-	meetingId: string,
-	text: string,
-	clientNoteId: string,
-) {
-	const note = await api.addLiveMeetingNote(meetingId, { clientNoteId, text });
-	applyLiveItemAdded(queryClient, { meetingId, item: { kind: "note", note } });
-}
 
 function refreshScene(previous: MeetingLiveCurrent | null | undefined, next: MeetingLiveCurrent | null) {
 	if (!next || previous?.meetingId !== next.meetingId) return next;
@@ -298,6 +317,7 @@ export function sceneTimelineItems(
 	for (const clip of scene.clips ?? []) {
 		items.push({
 			kind: "clip",
+			meetingId: scene.meetingId,
 			id: clip.id,
 			atMs: Math.max(0, clip.serverAtMs - origin),
 			durationMs: clip.durationMs,

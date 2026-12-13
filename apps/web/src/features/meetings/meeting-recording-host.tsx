@@ -57,19 +57,6 @@ export function useRecordingSidePage(layers: DetailTabs, open: boolean, recordin
 	}, [open, openLayer, recordingPresent, remove, removeEverywhere, scopeKey]);
 }
 
-/**
- * One call that wires the recording surface into the frame: it runs the surface, opens or closes its
- * side page, and reports whether the phone's full-screen layer is the current home. Keeping it here
- * leaves the frame itself about layout rather than about recording.
- */
-/**
- * Whether the recording side page covers the chat instead of sharing the window: DESIGN 3.1 puts
- * the shared side page at ≥ 960 px (60rem) and the covering side page between 640 and 960.
- */
-export function useRecordingCover(): boolean {
-	return !useMediaQuery("(min-width: 60rem)");
-}
-
 export function useRecordingInFrame({
 	layers,
 	ownerId,
@@ -77,7 +64,6 @@ export function useRecordingInFrame({
 	target,
 	session,
 	showSource,
-	onSendMessage,
 }: {
 	layers: DetailTabs;
 	ownerId: string | null;
@@ -86,12 +72,10 @@ export function useRecordingInFrame({
 	target: string | undefined;
 	session: Parameters<typeof useMeetingRecordingSurface>[2];
 	showSource: Parameters<typeof useMeetingRecordingSurface>[3];
-	onSendMessage: (text: string) => Promise<void>;
 }) {
-	const fullScreen = !useMediaQuery("(min-width: 40rem)");
+	const fullScreen = !useMediaQuery("(min-width: 60rem)");
 	const surface = useMeetingRecordingSurface(ownerId, foregroundConversationId, session, showSource, {
 		fullScreen,
-		onSendMessage,
 	});
 	useRecordingSidePage(layers, Boolean(surface.panel), surface.recordingPresent);
 	useRecordingSystemStatus(session, ownerId, target);

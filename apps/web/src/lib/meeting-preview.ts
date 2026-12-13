@@ -39,7 +39,7 @@ export function readMeetingPreview({
 	meetingId: () => string | undefined;
 	open: (id: string) => WebSocket;
 	onSentence: (session: number, sentence: VoiceSentence) => void;
-	onError: (failed: boolean) => void;
+	onError: (reason: string | null) => void;
 }) {
 	let stopped = false;
 	let timer: ReturnType<typeof setTimeout>;
@@ -51,7 +51,8 @@ export function readMeetingPreview({
 	let durableThroughMs = 0;
 	let retryAt = 0;
 	let session = 0;
-	let gap = false;
+	let lastPacketAt = performance.now();
+	let retryReason: string | null = null;
 	let retainedBytes = 0;
 	const retained: Frame[] = [];
 
@@ -61,19 +62,22 @@ export function readMeetingPreview({
 		}
 	}
 
-	function connectionLost() {
+	function connectionLost(reason = "speech_stream_unavailable") {
+		// Polls outpace the retry timer. A missing packet must not postpone a pending reconnect forever.
+		if (!connection && retryReason) return;
 		const peer = connection;
 		connection = undefined;
 		peer?.stream.stop();
-		retryAt = performance.now() + RETRY_MS;
-		if (!stopped) onError(true);
+		retryReason = reason;
+		const blocked = reason.endsWith("_quota_exhausted") || reason === "speech_rate_limited";
+		retryAt = performance.now() + (blocked ? 60_000 : RETRY_MS);
+		if (!stopped) onError(reason);
 	}
 
 	function retain(frame: Frame) {
 		if (lastEnd !== undefined && Math.abs(frame.startMs - lastEnd) <= CLOCK_TOLERANCE_MS) frame.startMs = lastEnd;
 		else if (lastEnd !== undefined) {
-			gap = true;
-			connectionLost();
+			connectionLost("speech_preview_gap");
 			retained.length = 0;
 			retainedBytes = 0;
 		}
@@ -104,11 +108,16 @@ export function readMeetingPreview({
 
 	function connect(id: string, startMs: number) {
 		const generation = ++session;
+		retryReason = null;
+		let rejection: string | undefined;
 		const stream = startVoiceTranscript(
 			() => open(id),
 			() => {},
 			{
 				startMs,
+				onError(reason) {
+					rejection = reason;
+				},
 				onPosition(kind, position) {
 					if (connection !== peer) return;
 					if (position.durableThroughMs !== undefined) {
@@ -124,7 +133,7 @@ export function readMeetingPreview({
 				},
 				onSentence(sentence) {
 					if (connection !== peer || (stopped && !sentence.final)) return;
-					if (!stopped) onError(gap);
+					if (!stopped) onError(null);
 					onSentence(generation, sentence);
 				},
 			},
@@ -132,7 +141,7 @@ export function readMeetingPreview({
 		const peer = { stream, nextMs: startMs, throughMs: startMs, ready: false };
 		connection = peer;
 		void stream.result.then(() => {
-			if (connection === peer) connectionLost();
+			if (connection === peer) connectionLost(rejection);
 		});
 	}
 
@@ -140,8 +149,7 @@ export function readMeetingPreview({
 		const first = retained[0];
 		if (!first) return;
 		if (first.startMs > Math.max(durableThroughMs, firstStart ?? 0) + CLOCK_TOLERANCE_MS) {
-			gap = true;
-			if (!stopped) onError(true);
+			if (!stopped && !retryReason) onError("speech_preview_gap");
 		}
 		connect(id, Math.floor(Math.max(durableThroughMs, first.startMs)));
 	}
@@ -154,14 +162,18 @@ export function readMeetingPreview({
 			if (stopped) return;
 			pending = undefined;
 			const frame = audioPacket(packet);
-			if (frame) retain(frame);
+			if (frame) {
+				lastPacketAt = performance.now();
+				retain(frame);
+			} else if (!retryReason && performance.now() - lastPacketAt > 10_000) onError("speech_preview_read");
 			const id = meetingId();
 			if (id) boundMeeting = id;
 			if (!connection && id && performance.now() >= retryAt) connectFromRetained(id);
 			if (connection) sendAvailable(connection);
 		} catch {
 			if (stopped) return;
-			connectionLost();
+			// Native empty reads and transient bridge errors do not tear down a healthy socket.
+			if (!retryReason) onError("speech_preview_read");
 		}
 		if (!stopped) timer = setTimeout(tick, POLL_MS);
 	}
@@ -183,7 +195,14 @@ export function readMeetingPreview({
 					retain(frame);
 				}
 			}
-			if (!connection && drain && id) connectFromRetained(id);
+			if (
+				!connection &&
+				drain &&
+				id &&
+				!retryReason?.endsWith("_quota_exhausted") &&
+				retryReason !== "speech_rate_limited"
+			)
+				connectFromRetained(id);
 			while (connection) {
 				const peer = connection;
 				if (sendAvailable(peer)) {

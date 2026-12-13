@@ -236,3 +236,26 @@ test.each([
 	rerender(view(false, new ApiError({ code: "not_allowed", status: 403, message: "Forbidden" })));
 	expect(dialog.getByRole("alert")).toHaveTextContent("You don’t have permission to do that.");
 });
+
+test("a recording quote can be dismissed independently of a quoted message", () => {
+	const dismiss = vi.fn();
+	const setQuote = vi.fn();
+	render(
+		english(
+			<ComposerQuoteContext
+				value={{
+					conversationId: source.conversationId,
+					quote: { replyTo: quoted, senderName: "Alice" },
+					setQuote,
+					recording: { id: "mtg_test", dismiss },
+				}}
+			>
+				<ComposerQuoteBar />
+			</ComposerQuoteContext>,
+		),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Omit recording for this message" }));
+	expect(dismiss).toHaveBeenCalledOnce();
+	expect(setQuote).not.toHaveBeenCalled();
+	expect(screen.getByText(quoted.snippet)).toBeVisible();
+});

@@ -24,6 +24,7 @@
 	background: var(--color-bg-overlay);
 }
 .meeting-recording-body {
+	container-type: inline-size;
 	position: relative;
 }
 .meeting-recording-body:not([hidden]) {
@@ -40,8 +41,7 @@
 	border-bottom: 1px solid var(--color-border-subtle);
 	background: var(--color-bg-base);
 }
-.meeting-recording-status,
-.meeting-recording-device-count {
+.meeting-recording-status {
 	display: flex;
 	align-items: center;
 	gap: var(--spacing-1);
@@ -65,19 +65,18 @@
 }
 .meeting-recording-footer {
 	border-top: 1px solid var(--color-border-subtle);
-	padding: var(--spacing-2) var(--spacing-2) max(var(--spacing-2), env(safe-area-inset-bottom));
+	padding: var(--spacing-2) var(--spacing-3);
 	background: var(--color-bg-base);
 }
 .meeting-recording-actions {
 	position: relative;
-	display: grid;
-	grid-auto-flow: column;
-	grid-auto-columns: minmax(0, 1fr);
+	display: flex;
 	align-items: center;
 	gap: var(--spacing-1);
 }
 .meeting-recording-actions > * {
 	min-width: 0;
+	flex: 0 1 var(--control-md);
 }
 .meeting-recording-tool[aria-pressed="true"] {
 	background: var(--color-accent-subtle);
@@ -91,9 +90,6 @@
 	width: 100%;
 	min-height: var(--control-md);
 	padding-inline: 0;
-}
-.meeting-recording-mic-status {
-	color: var(--color-danger);
 }
 .meeting-microphone-picker {
 	position: relative;
@@ -172,10 +168,15 @@
 .meeting-recording-stop {
 	color: var(--color-danger);
 }
-.meeting-recording-end {
+.meeting-recording-actions .meeting-recording-end {
+	margin-inline-start: auto;
+	flex: 0 0 auto;
+	width: auto;
+	padding-inline: var(--spacing-5);
+	font-weight: var(--font-weight-medium);
 	border-radius: var(--radius-full);
 }
-.meeting-recording-end,
+.meeting-recording-actions .meeting-recording-end,
 .meeting-recording-end:enabled:hover {
 	background: var(--color-danger);
 	color: var(--color-danger-inverse);
@@ -198,11 +199,11 @@
 	padding: var(--spacing-5) var(--spacing-6) var(--spacing-12);
 }
 .meeting-recording-notice {
-	margin-block: var(--spacing-3);
+	margin: var(--spacing-2) var(--spacing-4);
 	padding: var(--spacing-2) var(--spacing-3);
 	border-radius: var(--radius-control);
 	background: var(--color-bg-subtle);
-	color: var(--color-text-secondary);
+	color: var(--color-danger);
 	font-size: var(--text-caption);
 }
 .meeting-transcript-log {
@@ -215,12 +216,12 @@
 /* The panel is one column 400 px wide, not the reading page; its photo and end padding are smaller
    so a short window still shows several kinds of row at once. */
 [data-recording-panel] .meeting-transcript-inner {
-	padding: var(--spacing-2) var(--spacing-5) var(--spacing-6);
+	padding: var(--spacing-5);
 }
 
 /* One side page is narrower than the reading column; rows keep a tighter rhythm there. */
 [data-recording-panel] .meeting-transcript-log {
-	gap: var(--spacing-2);
+	gap: var(--spacing-5);
 }
 /* The send action sits under the thumbnail at the same width, so it never jumps to the far edge. */
 .meeting-transcript-entry:has(.meeting-transcript-photo) {
@@ -244,7 +245,7 @@
 .meeting-transcript-entry p {
 	margin: var(--spacing-1) 0 0;
 	font-size: var(--text-body);
-	line-height: var(--text-body--line-height);
+	line-height: 1.75;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }
@@ -333,32 +334,72 @@
 	background: var(--color-bg-raised);
 	box-shadow: var(--shadow-app-icon);
 }
-.meeting-transcript-entry[data-current] {
-	position: relative;
-	isolation: isolate;
+[data-recording-panel] .meeting-transcript-entry[data-current] .meeting-transcript-meta {
+	color: var(--color-accent-text);
 }
-.meeting-transcript-entry[data-current]::before {
-	position: absolute;
-	z-index: -1;
-	inset: calc(-1 * var(--spacing-2));
-	border-radius: var(--radius-control);
-	background: var(--color-accent-subtle);
-	content: "";
+
+.meeting-recording-content {
+	display: flex;
+	flex: 1 1 0;
+	min-height: 0;
+}
+
+.meeting-live-summary {
+	flex: 1 1 0;
+	min-width: 0;
+	overflow-y: auto;
+	overflow-wrap: anywhere;
+	padding: var(--spacing-5);
+}
+.meeting-live-summary h3 {
+	font-size: var(--text-h3);
+	font-weight: var(--font-weight-semibold);
+}
+.meeting-live-summary small,
+.meeting-summary-empty,
+.meeting-end-duration {
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+	font-variant-numeric: tabular-nums;
+}
+.meeting-live-summary p {
+	margin-top: var(--spacing-3);
+	white-space: pre-wrap;
+	line-height: 1.75;
+}
+.meeting-recording-content:not([data-summary]) .meeting-live-summary,
+.meeting-recording-content[data-summary] .meeting-transcript-panel {
+	display: none;
+}
+.meeting-end-excerpt {
+	margin-top: var(--spacing-3);
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	overflow: hidden;
+	text-align: start;
 }
 
 @media (max-width: 40rem) {
 	[data-recording-panel] .meeting-recording-header {
 		padding-block: var(--spacing-2);
 	}
+	.meeting-recording-actions > * {
+		flex-basis: var(--control-lg);
+	}
+	.meeting-recording-actions .meeting-recording-end {
+		padding-inline: var(--spacing-6);
+	}
+	.meeting-recording-actions svg {
+		width: var(--icon-md);
+		height: var(--icon-md);
+	}
+	.meeting-recording-actions .meeting-recording-end svg {
+		width: var(--spacing-3);
+		height: var(--spacing-3);
+	}
 }
 
-.meeting-recording-header-end {
-	display: flex;
-	align-items: center;
-	justify-content: flex-end;
-	gap: var(--spacing-2);
-	white-space: nowrap;
-}
 .meeting-recording-device-menu {
 	position: relative;
 }
@@ -404,4 +445,68 @@
 }
 [data-recording-panel] .meeting-recording-banner {
 	margin-bottom: var(--spacing-4);
+}
+
+@container (max-width: 22rem) {
+	.meeting-recording-status .meeting-level-bars {
+		display: none;
+	}
+}
+
+.meeting-recording-tabs > label {
+	flex: 1 1 0;
+	min-width: 0;
+}
+.meeting-recording-tabs > label > span {
+	width: 100%;
+	justify-content: center;
+}
+.meeting-wide-labels {
+	display: none;
+}
+.meeting-recording-status[data-paused] .meeting-level-bars {
+	color: var(--color-text-tertiary);
+}
+@container (min-width: 40rem) {
+	.meeting-recording-header {
+		position: relative;
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+	}
+	.meeting-wide-labels {
+		position: absolute;
+		inset-inline: 0;
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		pointer-events: none;
+	}
+	.meeting-wide-labels strong {
+		padding-inline-start: var(--spacing-6);
+		font-size: var(--text-body);
+		font-weight: var(--font-weight-semibold);
+	}
+	.meeting-recording-tabs {
+		display: none;
+	}
+	.meeting-recording-content .meeting-transcript-panel,
+	.meeting-recording-content[data-summary] .meeting-transcript-panel {
+		display: grid;
+		min-width: 0;
+	}
+	.meeting-recording-content .meeting-live-summary,
+	.meeting-recording-content:not([data-summary]) .meeting-live-summary {
+		display: block;
+		border-inline-start: 1px solid var(--color-border-subtle);
+	}
+	.meeting-recording-content {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	}
+}
+
+@container (min-width: 22rem) {
+	.meeting-recording-status:has(.meeting-level-bars)::before {
+		display: none;
+	}
 }

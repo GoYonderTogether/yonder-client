@@ -101,11 +101,8 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 	const composerOnList = Boolean(list && !manualFolded && (listCollapsed || fillWorkspace || (!wide && !detailOpen)));
 	const keyboard = useVisualViewport(container, phone);
 	const rootDock = phone && !meOpen && (mainBotOpen || (!covering && Boolean(list)));
-	const statusBottom = phone
-		? rootDock
-			? "var(--native-root-dock-height, 0px)"
-			: dockHeight
-		: `calc(${dockHeight}px + var(--spacing-4))`;
+	// The measured dock also includes the mobile tabs and the growing composer on the web.
+	const statusBottom = phone ? `${dockHeight}px` : `calc(${dockHeight}px + var(--spacing-4))`;
 	const floatingBottom = overDock
 		? String(statusBottom)
 		: "calc(var(--dock-bottom-inset, var(--safe-area-bottom, env(safe-area-inset-bottom))) + var(--spacing-2))";

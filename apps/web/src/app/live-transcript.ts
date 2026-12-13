@@ -12,7 +12,7 @@ type TimelineEntry = (LiveTranscriptEntry & { turns?: LiveTranscriptEntry[] }) |
  */
 export type LiveTimelineItem =
 	| { kind: "photo"; id: string; atMs: number; sourceId?: string; photo?: MeetingPhoto; sentToBot?: boolean }
-	| { kind: "clip"; id: string; atMs: number; durationMs: number; sourceId: string }
+	| { kind: "clip"; meetingId?: string; id: string; atMs: number; durationMs: number; sourceId: string }
 	| { kind: "note"; id: string; atMs: number; text: string }
 	| {
 			kind: "message";
