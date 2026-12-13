@@ -43,7 +43,7 @@ export function useProviderActions() {
 		// Do not put a key into the mutation cache or its persisted state.
 		async save(id: string | undefined, body: SaveProviderRequest) {
 			const result = id ? await api.updateProvider(id, body) : await api.createProvider(body);
-			await refresh();
+			await Promise.all([refresh(), refreshInheritedModels()]);
 			if (body.origin === "device" && body.endpointId) void client.invalidateQueries({ queryKey: keys.devices() });
 			return result;
 		},
@@ -68,5 +68,33 @@ export function useProviderActions() {
 				api.setModelEnabled(providerId, model, enabled),
 			onSuccess: () => Promise.all([refresh(), refreshInheritedModels()]),
 		}),
+	};
+}
+
+export function useProviderActivity(id: string, open: boolean) {
+	const api = useApi();
+	const opts = { retry: false, refetchOnWindowFocus: false, staleTime: 60_000, gcTime: 120_000 };
+	const usage = useQuery({
+		...opts,
+		queryKey: [...keys.providers(), "usage"],
+		queryFn: ({ signal }) => api.providerUsage(signal),
+	});
+	const insights = useQuery({
+		enabled: open,
+		...opts,
+		queryKey: [...keys.providers(), id, "insights"],
+		queryFn: ({ signal }) => api.providerInsights(id, signal),
+	});
+	const balance = useQuery({
+		enabled: open,
+		...opts,
+		queryKey: [...keys.providers(), id, "balance"],
+		queryFn: ({ signal }) => api.providerBalance(id, signal),
+	});
+	return {
+		insights,
+		balance,
+		usage: usage.data?.items?.find((row) => row.providerId === id),
+		loaded: !!usage.data?.items,
 	};
 }

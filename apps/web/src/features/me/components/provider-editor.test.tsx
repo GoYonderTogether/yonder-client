@@ -74,9 +74,9 @@ test("editing never displays a stored key and discovery reuses it only by provid
 			providerId: "p1",
 		}),
 	);
-	// A discovered model becomes its own row, with the id as both its display name and the model the
-	// endpoint is sent, so the row is complete before the person edits anything.
-	expect(await screen.findAllByDisplayValue("m2")).toHaveLength(2);
+	expect(await screen.findByRole("checkbox", { name: "m2" })).not.toBeChecked();
+	fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+	expect(screen.queryByDisplayValue("m2")).toBeNull();
 	fireEvent.change(screen.getByRole("textbox", { name: "Request URL" }), {
 		target: { value: "https://other.example.org" },
 	});
@@ -179,18 +179,17 @@ test("cloud cannot send localhost, and native registers a single exact address b
 		protocol: "openai-chat",
 	});
 	fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Local" } });
-	// Discovery added a row; the first one is the one this test fills.
-	fireEvent.change(screen.getAllByRole("textbox", { name: "Request model" })[0] as HTMLElement, {
-		target: { value: "m1" },
-	});
+	fireEvent.click(await screen.findByRole("checkbox", { name: "m1" }));
+	fireEvent.click(screen.getByRole("button", { name: "Apply" }));
 	fireEvent.click(screen.getByRole("button", { name: "Save" }));
 	await waitFor(() =>
 		expect(actions.save).toHaveBeenCalledWith(undefined, {
 			name: "Local",
 			note: null,
-			models: ["m1", "m2"],
+			models: ["m1"],
+			disabledModels: [],
 			// Each discovered row arrives with the id as its display name, so a save states it.
-			metadata: { m1: { name: "m1" }, m2: { name: "m2" } },
+			metadata: { m1: { name: "m1" } },
 			protocol: "openai-chat",
 			origin: "device",
 			deviceId: myDevice.id,
@@ -222,7 +221,7 @@ test("Web shows only advertised exact endpoints and never accepts an address or 
 	expect(actions.readDevices).not.toHaveBeenCalled();
 });
 
-test("a local key is discarded when its address changes, and switching where the call runs keeps what was typed", () => {
+test("a local key is discarded when its address changes, and switching to cloud never copies the local credential or address", () => {
 	const invoke = startLocal({ native: true });
 	chooseDevice(/My Mac.*Online/);
 	fireEvent.change(screen.getByRole("textbox", { name: "Request URL" }), {
@@ -232,12 +231,12 @@ test("a local key is discarded when its address changes, and switching where the
 	fireEvent.change(screen.getByRole("textbox", { name: "Request URL" }), {
 		target: { value: "http://localhost:11434/v1" },
 	});
-	expect(screen.getByLabelText("API key")).toHaveValue("synthetic-a");
+	expect(screen.getByLabelText("API key")).toHaveValue("");
 	fireEvent.change(screen.getByLabelText("API key"), { target: { value: "synthetic-b" } });
 	chooseDevice(/^Cloud$/);
-	// Choosing where the call runs keeps the key and the address the person typed.
-	expect(screen.getByLabelText("API key")).toHaveValue("synthetic-b");
-	expect(screen.getByRole("textbox", { name: "Request URL" })).toHaveValue("http://localhost:11434/v1");
+
+	expect(screen.getByLabelText("API key")).toHaveValue("");
+	expect(screen.getByRole("textbox", { name: "Request URL" })).toHaveValue("");
 	expect(invoke).not.toHaveBeenCalled();
 	expect(actions.discoverModels).not.toHaveBeenCalled();
 });
@@ -255,12 +254,13 @@ test("changing protocol at the same local URL requires a separately approved end
 	});
 	fireEvent.click(screen.getByRole("button", { name: "Get models" }));
 	await waitFor(() => expect(actions.discoverModels).toHaveBeenCalledTimes(1));
+	fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
 
 	fireEvent.change(screen.getByLabelText("API key"), { target: { value: "synthetic-old-protocol-key" } });
 	fireEvent.click(screen.getByRole("button", { name: /^Protocol:/ }));
 	fireEvent.click(screen.getByRole("option", { name: "Anthropic Messages" }));
-	// Changing the protocol keeps the key the person typed.
-	expect(screen.getByLabelText("API key")).toHaveValue("synthetic-old-protocol-key");
+
+	expect(screen.getByLabelText("API key")).toHaveValue("");
 	fireEvent.click(screen.getByRole("button", { name: "Get models" }));
 	await waitFor(() =>
 		expect(actions.discoverModels).toHaveBeenLastCalledWith({
@@ -277,8 +277,6 @@ test("changing protocol at the same local URL requires a separately approved end
 		baseUrl: "http://127.0.0.1:8788/v1",
 		label: "Local model",
 		protocol: "anthropic-messages",
-		// The key typed before the protocol changed travels with the new registration.
-		apiKey: "synthetic-old-protocol-key",
 	});
 });
 
@@ -331,13 +329,77 @@ test("a device provider may also answer from the cloud, and the save names both 
 	expect(alsoCloud).not.toBeChecked();
 	fireEvent.click(alsoCloud);
 	expect(alsoCloud).toBeChecked();
+	fireEvent.change(screen.getByRole("textbox", { name: "Cloud URL" }), {
+		target: { value: "https://api.example.org" },
+	});
+	fireEvent.change(screen.getByLabelText("Cloud API key"), { target: { value: "fixture-cloud" } });
+	fireEvent.change(screen.getByLabelText("API key"), { target: { value: "fixture-local" } });
 	fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Local" } });
 	fireEvent.click(screen.getByRole("button", { name: "Get models" }));
-	await waitFor(() => expect(actions.discoverModels).toHaveBeenCalled());
-	await waitFor(() => expect(screen.getAllByRole("textbox", { name: "Request model" }).length).toBeGreaterThan(0));
+	await waitFor(() =>
+		expect(actions.discoverModels).toHaveBeenCalledWith({
+			protocol: "openai-chat",
+			baseUrl: "https://api.example.org",
+			apiKey: "fixture-cloud",
+		}),
+	);
+	fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
+
 	fireEvent.click(screen.getByRole("button", { name: "Save" }));
 	await waitFor(() => expect(actions.save).toHaveBeenCalled());
 	// Both channels travel, cloud first: a run tries the server's own call, then the device.
-	expect(actions.save.mock.calls[0]?.[1]).toMatchObject({ transports: ["cloud", "device"] });
+	expect(actions.save.mock.calls[0]?.[1]).toMatchObject({
+		transports: ["cloud", "device"],
+		apiKey: "fixture-cloud",
+		baseUrl: "https://api.example.org",
+		endpointId: nativeEndpoint.endpointId,
+	});
+	expect(invoke).toHaveBeenCalledWith(expect.objectContaining({ apiKey: "fixture-local" }));
 	expect(invoke).toHaveBeenCalled();
+});
+
+test("existing device-first routes keep their order, switches and private model metadata on rediscovery", async () => {
+	actions.save.mockClear();
+	actions.discoverModels.mockClear();
+	const existing: Provider = {
+		...provider,
+		origin: "device",
+		transports: ["device", "cloud"],
+		deviceId: remote.id,
+		endpointId: remoteEndpoint.endpointId,
+		models: ["m1"],
+		disabledModels: ["m2"],
+		metadata: { m1: { note: "project" }, m2: { name: "Manual" } },
+	};
+	render(
+		<I18nextProvider i18n={createI18n("en")}>
+			<ProviderEditor
+				provider={existing}
+				devices={[{ ...remote, modelEndpoints: [remoteEndpoint] }]}
+				onDone={() => {}}
+			/>
+		</I18nextProvider>,
+	);
+	expect(screen.getByText("Device → cloud")).toBeVisible();
+	fireEvent.click(screen.getByRole("button", { name: "Get models" }));
+	await waitFor(() =>
+		expect(actions.discoverModels).toHaveBeenCalledWith({
+			origin: "device",
+			deviceId: remote.id,
+			endpointId: remoteEndpoint.endpointId,
+			protocol: "openai-chat",
+		}),
+	);
+	fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
+	expect(screen.getByDisplayValue("project")).toBeInTheDocument();
+	fireEvent.click(screen.getByRole("button", { name: "Save" }));
+	await waitFor(() => expect(actions.save).toHaveBeenCalled());
+	expect(actions.save.mock.calls[0]?.[1]).toMatchObject({
+		baseUrl: provider.baseUrl,
+		models: ["m1"],
+		disabledModels: ["m2"],
+		metadata: { m2: { name: "Manual" } },
+		transports: ["device", "cloud"],
+	});
+	expect(actions.save.mock.calls[0]?.[1]).not.toHaveProperty("apiKey");
 });

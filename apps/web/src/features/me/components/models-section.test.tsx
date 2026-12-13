@@ -30,6 +30,7 @@ const providerData = vi.hoisted(() => ({
 }));
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
+	useProviderActivity: () => ({ insights: {}, balance: {} }),
 	useProviders: () => ({
 		data: {
 			// A stale response from an older server must not expose platform details either.

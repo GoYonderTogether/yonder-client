@@ -50,15 +50,15 @@ function ModelSlotRow({
 	const summary = [shortTokens(slot.contextLength), slot.efforts.length ? t("models.picker.reasoning") : ""]
 		.filter(Boolean)
 		.join(" · ");
-	const advanced = Boolean(slot.contextLength || slot.maxOutput || slot.efforts.length || slot.note.trim());
+
 	const notePreview = slot.note.trim().split("\n")[0] ?? "";
 	const off = slot.enabled === false;
 	return (
-		<div className="flex min-w-0 flex-col gap-[var(--spacing-2)] rounded-[var(--radius-card)] border border-[var(--color-border-subtle)] p-[var(--spacing-3)]">
+		<div className="flex min-w-0 flex-col gap-[var(--spacing-2)] rounded-[var(--radius-card)] border border-[var(--color-border-subtle)] p-[var(--spacing-2)]">
 			<div className="flex items-center gap-[var(--spacing-2)]">
 				<span className="w-4 shrink-0 text-caption text-[var(--color-text-tertiary)] tabular-nums">{index + 1}</span>
 				<div className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-2)] @md:flex-row">
-					{available.includes(slot.id.trim()) || !available.length ? (
+					{slot.id.trim() || !available.length ? (
 						<TextField
 							label={t("models.slotModelId")}
 							placeholder={t("models.slotModelIdHint")}
@@ -80,11 +80,6 @@ function ModelSlotRow({
 							disabled={disabled}
 						/>
 					)}
-					{summary ? (
-						<span className="shrink-0 self-center text-caption tabular-nums text-[var(--color-text-tertiary)]">
-							{summary}
-						</span>
-					) : null}
 				</div>
 				{/* The owner's switch: off means no picker, Bot tool or run may choose this model. */}
 				<Switch
@@ -120,10 +115,15 @@ function ModelSlotRow({
 					{notePreview}
 				</span>
 			) : null}
-			<details open={advanced} className="group flex flex-col gap-[var(--spacing-2)]">
+			<details className="group flex flex-col gap-[var(--spacing-2)]">
 				<summary className="flex cursor-pointer list-none items-center gap-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)] [&::-webkit-details-marker]:hidden">
 					<ChevronDown size={14} aria-hidden="true" className="transition-transform group-open:rotate-180" />
 					{t("models.advanced")}
+					{summary ? (
+						<span className="shrink-0 self-center text-caption tabular-nums text-[var(--color-text-tertiary)]">
+							{summary}
+						</span>
+					) : null}
 				</summary>
 				<div className="mt-[var(--spacing-2)] grid min-w-0 gap-[var(--spacing-2)] @md:grid-cols-3">
 					<TextField
@@ -207,7 +207,16 @@ export function ProviderModelSlots({
 	return (
 		<div className="flex min-w-0 flex-col gap-[var(--spacing-2)]">
 			<div className="flex items-center justify-between gap-[var(--spacing-2)]">
-				<span className="text-caption text-[var(--color-text-secondary)]">{t("models.modelsTitle")}</span>
+				<Button
+					type="button"
+					size="sm"
+					variant="ghost"
+					disabled={disabled}
+					onClick={() => onChange([...slots, newSlot()])}
+				>
+					<Plus size={16} aria-hidden="true" />
+					{t("models.addSlot")}
+				</Button>
 				<Button
 					type="button"
 					variant="secondary"
@@ -236,16 +245,6 @@ export function ProviderModelSlots({
 					onTest={() => onTest(slot)}
 				/>
 			))}
-			<Button
-				type="button"
-				size="sm"
-				variant="ghost"
-				disabled={disabled}
-				onClick={() => onChange([...slots, newSlot()])}
-			>
-				<Plus size={16} aria-hidden="true" />
-				{t("models.addSlot")}
-			</Button>
 		</div>
 	);
 }

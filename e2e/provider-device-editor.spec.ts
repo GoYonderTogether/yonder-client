@@ -102,6 +102,11 @@ async function setup(page: Page, { configured = false }: { configured?: boolean 
 const name = (page: Page) => page.getByRole("textbox", { name: "名称", exact: true });
 const url = (page: Page) => page.getByRole("textbox", { name: "请求地址", exact: true });
 const location = (page: Page) => page.getByRole("button", { name: /^运行位置:/ });
+async function chooseFixture(page: Page) {
+	const option = page.getByRole("checkbox", { name: "fixture-model" });
+	await option.check();
+	await page.getByRole("button", { name: "应用", exact: true }).click();
+}
 const discoveredModel = (page: Page) => page.getByRole("textbox", { name: "请求模型", exact: true }).first();
 const discover = (page: Page) => page.getByRole("button", { name: "获取模型列表", exact: true });
 async function start(page: Page) {
@@ -139,6 +144,7 @@ test("one editor selects Cloud or an approved Desktop, and Web sends only the ex
 	await page.getByRole("option", { name: "本地模型 A" }).click();
 	await name(page).fill("本机模型 Vol.1");
 	await discover(page).click();
+	await chooseFixture(page);
 	await expect(discoveredModel(page)).toHaveValue("fixture-model");
 	expect(requests.discovery).toEqual([{ protocol: "openai-chat", ...expectedTarget }]);
 	await capture(page, "provider-web-device-bound");
@@ -148,6 +154,7 @@ test("one editor selects Cloud or an approved Desktop, and Web sends only the ex
 		.toEqual([
 			{
 				transports: ["device"],
+				disabledModels: [],
 				name: "本机模型 Vol.1",
 				note: null,
 				models: ["fixture-model"],
@@ -159,7 +166,7 @@ test("one editor selects Cloud or an approved Desktop, and Web sends only the ex
 	const bound = page.getByRole("listitem").filter({
 		has: page.getByText("本机模型 Vol.1", { exact: true }),
 	});
-	await expect(bound.getByText("工作 Mac · 在线", { exact: true })).toBeVisible();
+	await expect(bound.getByText(/工作 Mac · 在线/)).toBeVisible();
 	await expect(bound.getByText("密钥未配置", { exact: true })).toHaveCount(0);
 	await capture(page, "provider-web-list-device");
 	await bound.getByRole("button", { name: "编辑供应商", exact: true }).click();
@@ -177,6 +184,7 @@ test("one editor selects Cloud or an approved Desktop, and Web sends only the ex
 	await expect(page.getByLabel("API Key")).toHaveCount(0);
 	await capture(page, "provider-web-anthropic-bound");
 	await discover(page).click();
+	await chooseFixture(page);
 	await expect(discoveredModel(page)).toHaveValue("fixture-model");
 	expect(requests.discovery.at(-1)).toEqual({
 		protocol: "anthropic-messages",
@@ -191,7 +199,8 @@ test("existing cloud key is not revealed and uses the stored key by provider ID"
 	await expect(name(page)).toHaveValue("既有云端供应商");
 	await expect(page.getByLabel("API Key")).toHaveCount(0);
 	await discover(page).click();
-	await expect(discoveredModel(page)).toHaveValue("fixture-model");
+	await chooseFixture(page);
+	await expect(discoveredModel(page)).toHaveValue("legacy");
 	expect(requests.discovery).toEqual([
 		{ protocol: "openai-chat", baseUrl: savedCloud.baseUrl, providerId: savedCloud.id },
 	]);
@@ -314,6 +323,7 @@ test("desktop shell uses the same editor and keeps localhost in the current-devi
 	await capture(page, "provider-desktop-anthropic-loopback");
 	await keyField.fill("synthetic-local-key");
 	await discover(page).click();
+	await chooseFixture(page);
 	await expect(discoveredModel(page)).toHaveValue("fixture-model");
 	expect(checks).toBeGreaterThan(1);
 	const target = { origin: "device", deviceId: device.id, endpointId: "00000000-0000-4000-8000-000000000005" } as const;
@@ -329,6 +339,7 @@ test("desktop shell uses the same editor and keeps localhost in the current-devi
 	};
 	expect(registrations).toEqual([registerLocal]);
 	await expect(keyField).toHaveValue("synthetic-local-key");
+	await page.locator("summary").filter({ hasText: "高级" }).first().click();
 	const effort = page.getByRole("button", { name: "思考档位", exact: true }).first();
 	await effort.click();
 	const menu = page.getByRole("menu", { name: "思考档位" });
@@ -368,10 +379,12 @@ test("desktop shell uses the same editor and keeps localhost in the current-devi
 	await expect(protocol).toHaveText("Anthropic Messages");
 	await expect(url(page)).toHaveCount(0);
 	await expect(keyField).toHaveValue("");
+	await page.locator("summary").filter({ hasText: "高级" }).first().click();
 	await expect(effort).toContainText("low");
 	await expect(effort).toContainText("high");
 	await capture(page, "provider-canonical-desktop-bound-edit");
 	await discover(page).click();
+	await chooseFixture(page);
 	await expect(discoveredModel(page)).toHaveValue("fixture-model");
 	await expect.poll(() => requests.discovery).toHaveLength(2);
 	await expect(effort).toContainText("low");
@@ -379,6 +392,7 @@ test("desktop shell uses the same editor and keeps localhost in the current-devi
 	expect(registrations).toHaveLength(2);
 	await keyField.fill("synthetic-replacement-key");
 	await discover(page).click();
+	await chooseFixture(page);
 	await expect(discoveredModel(page)).toHaveValue("fixture-model");
 	await expect(keyField).toHaveValue("synthetic-replacement-key");
 	await expect
@@ -402,6 +416,7 @@ test("desktop shell uses the same editor and keeps localhost in the current-devi
 				...target,
 				protocol: "anthropic-messages",
 				transports: ["device"],
+				disabledModels: [],
 				name: "桌面本地模型",
 				note: null,
 				models: ["fixture-model"],
@@ -530,6 +545,7 @@ for (const width of [1280, 390]) {
 		await url(page).fill("https://models.example.test");
 		await page.getByLabel("API Key").fill("synthetic-fixture-only");
 		await discover(page).click();
+		await chooseFixture(page);
 		await expect(discoveredModel(page)).toHaveValue("fixture-model");
 		await page.getByRole("button", { name: "保存", exact: true }).click();
 		await expect(page).toHaveURL(/\/me\/models\/suppliers$/);
@@ -548,3 +564,212 @@ for (const width of [1280, 390]) {
 		await expect(entry).toBeFocused();
 	});
 }
+
+for (const [width, height] of [
+	[1140, 760],
+	[390, 844],
+] as const) {
+	test(`provider activity and editor at ${width}`, async ({ page }) => {
+		await setup(page, { configured: true });
+		await page.setViewportSize({ width, height });
+		await page.route("**/v1/providers/usage", (route) =>
+			route.fulfill({
+				json: {
+					items: [
+						{
+							providerId: savedCloud.id,
+							days: 30,
+							calls: 18,
+							systemCalls: 1,
+							unknownCostCalls: 0,
+							costs: [{ currency: "USD", amount: "2.12", source: "computed" }],
+						},
+					],
+				},
+			}),
+		);
+		await page.route("**/v1/providers/*/balance", (route) =>
+			route.fulfill({
+				json: {
+					status: "ok",
+					checkedAt: "2026-12-13T01:00:00Z",
+					available: true,
+					balances: [{ currency: "USD", amount: "12.75" }],
+				},
+			}),
+		);
+		await page.route("**/v1/providers/*/insights", (route) =>
+			route.fulfill({
+				json: {
+					providerId: savedCloud.id,
+					days: 30,
+					calls: 18,
+					systemCalls: 1,
+					unknownCostCalls: 0,
+					costs: [{ source: "computed", currency: "USD", amount: "2.12" }],
+					references: [{ kind: "bot", name: "工作助手", model: "legacy" }],
+					expected: [{ scene: "task", model: "legacy", position: 1, transport: "cloud" }],
+					recent: [
+						{
+							scene: "task",
+							ok: true,
+							at: "2026-12-13T01:00:00Z",
+							model: "legacy",
+							fallbackIndex: 1,
+							transport: "cloud",
+							reason: null,
+							runId: null,
+						},
+					],
+				},
+			}),
+		);
+		await page.goto("/me/models/suppliers");
+		await expect(page.getByText(savedCloud.name, { exact: true })).toBeVisible();
+		await expect(page.getByText(/2.12 USD/)).toBeVisible();
+		await capture(page, `list-${width}`);
+		await page.getByRole("button", { name: /用量与调用/ }).click();
+		await expect(page.getByText(/12.75 USD/).last()).toBeVisible();
+		await expect(page.getByText(/工作助手/)).toBeVisible();
+		await capture(page, `activity-${width}`);
+		await page.keyboard.press("Escape");
+		await page.getByRole("button", { name: "编辑供应商", exact: true }).click();
+		await expect(name(page)).toHaveValue(savedCloud.name);
+		await capture(page, `edit-${width}`);
+	});
+}
+
+test("selected local subscription uses only desktop quota", async ({ page }) => {
+	await setup(page);
+	await page.setViewportSize({ width: 1140, height: 760 });
+	await page.route("**/v1/me/sessions", (route) =>
+		route.fulfill({
+			json: {
+				items: [
+					{
+						id: "local-browser-session",
+						deviceId: device.id,
+						deviceName: device.name,
+						platform: "macos",
+						appVersion: "0.3.0",
+						lastSeenAt: device.lastSeenAt,
+						createdAt: device.lastSeenAt,
+						current: true,
+					},
+				],
+			},
+		}),
+	);
+	await page.route("**/v1/devices", (route) => route.fulfill({ json: { items: [{ ...device, current: true }] } }));
+	await page.addInitScript(() => {
+		Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0)" });
+		localStorage.setItem("dev.yonder.desktop.refresh-token", "browser-fixture");
+		Object.assign(window, {
+			__TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
+			__TAURI_INTERNALS__: {
+				metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
+				transformCallback: () => 1,
+				unregisterCallback() {},
+				async invoke(command: string, args: { accountId?: string }) {
+					if (command === "get_desktop_refresh_token") return "browser-fixture";
+					if (command === "chatgpt_provider_read")
+						return {
+							name: "OpenAI",
+							saved: true,
+							selectedAccountId: "selected",
+							selectedModel: "local-model",
+							accounts: ["another", "selected"].map((id) => ({
+								id,
+								email: `${id}@example.test`,
+								status: "connected",
+								models: [{ id: "local-model", label: "Local" }],
+							})),
+						};
+					if (command === "chatgpt_provider_quota" && args.accountId === "selected")
+						return {
+							unlimited: false,
+							windows: [
+								{ windowSeconds: 18000, usedPercent: 31, resetsAt: 1797184800 },
+								{ windowSeconds: 604800, usedPercent: 21, resetsAt: 1797284800 },
+							],
+						};
+					return null;
+				},
+			},
+		});
+	});
+	await page.goto("/me/models/suppliers");
+	await expect(page.getByText("OpenAI", { exact: true })).toBeVisible();
+	await capture(page, "local-subscription");
+	await page.getByRole("button", { name: "查询订阅余量", exact: true }).click();
+	await expect(page.getByText(/剩余 79%/)).toBeVisible();
+	await expect(page.getByText(/剩余 69%/)).toBeVisible();
+	await capture(page, "local-quota");
+});
+
+for (const [width, height] of [
+	[1140, 760],
+	[390, 844],
+] as const) {
+	test(`multiple providers at ${width}`, async ({ page }) => {
+		await setup(page);
+		await page.setViewportSize({ width, height });
+		const providers: Provider[] = ["个人账号", "本机推理", "项目备用", "团队订阅", "研发网关"].map((name, index) => {
+			const model = ["chat-flash", "qwen-32b", "coder-v2", "chat-pro", "reasoning-v3"][index] ?? "chat";
+			return {
+				...savedCloud,
+				id: savedCloud.id + index,
+				name,
+				models: [model, `${model}-mini`],
+				defaultModel: model,
+				...(index === 1 || index === 4
+					? {
+							...expectedTarget,
+							deviceName: device.name,
+							deviceStatus: index === 1 ? "online" : "offline",
+							transports: index === 1 ? ["device"] : ["cloud", "device"],
+						}
+					: {}),
+			};
+		});
+		await page.route("**/v1/providers", (route) => route.fulfill({ json: { items: providers, platformModels: [] } }));
+		await page.route("**/v1/providers/usage", (route) =>
+			route.fulfill({
+				json: {
+					items: providers.map((p, i) => ({
+						providerId: p.id,
+						days: 30,
+						calls: i * 8,
+						systemCalls: 0,
+						unknownCostCalls: i * 8,
+						costs: i === 3 ? [{ currency: "USD", amount: "12.82", source: "reported" }] : [],
+					})),
+				},
+			}),
+		);
+		await page.goto("/me/models/suppliers");
+		await expect(page.getByText("研发网关")).toBeVisible();
+		await capture(page, `multi-${width}`);
+	});
+}
+
+test("300 discovered models stay candidates, only two explicitly selected models are saved", async ({ page }) => {
+	const requests = await setup(page);
+	await page.route("**/v1/providers/models", (route) =>
+		route.fulfill({ json: { models: Array.from({ length: 300 }, (_, i) => `candidate-${i}`) } }),
+	);
+	await start(page);
+	await name(page).fill("批量选择");
+	await url(page).fill("https://models.example.test");
+	await page.getByLabel("API Key").fill("synthetic-fixture-only");
+	await discover(page).click();
+	await expect(page.getByText("已选 0 / 共 300", { exact: true })).toBeVisible();
+	await page.getByRole("checkbox", { name: "candidate-1", exact: true }).check();
+	await page.getByRole("checkbox", { name: "candidate-299", exact: true }).check();
+	await expect(page.getByText("已选 2 / 共 300", { exact: true })).toBeVisible();
+	await capture(page, "two-of-300");
+	await page.getByRole("button", { name: "应用", exact: true }).click();
+	await page.getByRole("button", { name: "保存", exact: true }).click();
+	await expect.poll(() => requests.saves[0]?.models).toEqual(["candidate-1", "candidate-299"]);
+	expect(Object.keys(requests.saves[0]?.metadata ?? {})).toEqual(["candidate-1", "candidate-299"]);
+});

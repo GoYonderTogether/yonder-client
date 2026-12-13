@@ -10,7 +10,6 @@ import {
 	Checkbox,
 	Field,
 	FormFooter,
-	FormSection,
 	PasswordField,
 	SelectField,
 	TextAreaField,
@@ -37,7 +36,6 @@ import {
 } from "./provider-helpers.ts";
 import { ModelPickerDialog } from "./provider-model-picker-dialog.tsx";
 import {
-	discoveredSlot,
 	type ModelSlot,
 	newSlot,
 	PROTOCOL_EXAMPLES,
@@ -142,7 +140,7 @@ export function ProviderEditor({
 	// An approved address speaks its registered wire; only a new address takes the form's choice.
 	const deviceProtocol: ProviderProtocol = fixedDeviceProtocol ?? selectedProtocol ?? protocol;
 	// The one address field serves both origins: on a device it is the device's own address.
-	const deviceAddress = localUrl || (onDevice ? baseUrl : "");
+	const deviceAddress = localUrl;
 	const binding = useDeviceBinding({
 		deviceId,
 		device,
@@ -160,7 +158,11 @@ export function ProviderEditor({
 	const destinationChanged = Boolean(
 		provider && (normalise(baseUrl) !== normalise(provider.baseUrl) || protocol !== presetProtocol(provider.protocol)),
 	);
-	const needsKey = !onDevice && (replacing || destinationChanged || Boolean(currentTarget));
+	const needsKey = !onDevice && (replacing || destinationChanged);
+	const [cloudFirst, setCloudFirst] = useState(provider?.transports?.[0] !== "device" || !alsoCloud);
+	const dual = onDevice && alsoCloud;
+	const needsCloudKey = dual && (replacing || destinationChanged);
+	const discoverOnDevice = onDevice && !(dual && cloudFirst);
 	const canSetLocalKey = canRegister && (addEndpoint || Boolean(endpoint));
 	const targetReady = Boolean(endpoint || (addEndpoint && isDeviceProviderAddress(deviceAddress)));
 
@@ -180,11 +182,11 @@ export function ProviderEditor({
 	];
 
 	const original = useRef(
-		JSON.stringify({ name, note, baseUrl, protocol, deviceId, endpointId, localUrl, slots, alsoCloud }),
+		JSON.stringify({ name, note, baseUrl, protocol, deviceId, endpointId, localUrl, slots, alsoCloud, cloudFirst }),
 	);
 	const dirty =
 		Boolean(apiKey || localKey) ||
-		JSON.stringify({ name, note, baseUrl, protocol, deviceId, endpointId, localUrl, slots, alsoCloud }) !==
+		JSON.stringify({ name, note, baseUrl, protocol, deviceId, endpointId, localUrl, slots, alsoCloud, cloudFirst }) !==
 			original.current;
 	useEffect(() => {
 		onDirtyChange?.(dirty);
@@ -201,59 +203,42 @@ export function ProviderEditor({
 		onAddFailure,
 		onDone,
 		setError,
-		setAvailable,
+		setAvailable: (models) => {
+			setAvailable([...new Set(models)]);
+			setPickerOpen(models.length > 0);
+		},
 		setMetadata,
 		version,
 		nextVersion,
 	});
 
-	// Discovery's answer fills the rows it names; a row the person is still typing is kept as it is.
-	useEffect(() => {
-		if (!available.length) return;
-		setSlots((current) => {
-			const named = new Set(available);
-			const previous = new Map(current.map((slot) => [slot.id.trim(), slot]));
-			const kept = current.filter((slot) => !slot.id.trim() || !named.has(slot.id.trim()));
-			// Each discovered model arrives filled in: display name, window and levels from its family,
-			// with whatever the endpoint declared taking precedence.
-			const fresh = available.map((id) => {
-				const next = discoveredSlot(id, metadata[id]);
-				const existing = previous.get(id);
-				return existing ? { ...next, key: existing.key, efforts: existing.efforts } : next;
-			});
-			return fresh.length || kept.length ? [...fresh, ...kept] : current;
-		});
-	}, [available, metadata]);
-
 	function resetDiscovery() {
+		setResults({});
 		nextVersion();
 		setAvailable([]);
 		setMetadata({});
 		setError(null);
 		binding.reset();
 	}
-	/**
-	 * A device change starts a new destination. An address the person typed on the cloud form carries
-	 * over when it is a loopback address, because that is exactly the local gateway they meant.
-	 */
+	// Never carry a device key or address into a cloud request, including after a location change.
 	function chooseLocation(value: string) {
-		// Choosing where the call runs never throws away what the person already typed.
-		const address = onDevice ? localUrl : baseUrl;
-		const key = onDevice ? localKey : apiKey;
+		if ((!onDevice || dual) && isLoopbackProviderAddress(baseUrl)) {
+			setLocalUrl(baseUrl);
+			setBaseUrl("");
+		}
+		setLocalKey("");
+		setApiKey("");
+		setAlsoCloud(false);
 		setDeviceId(value);
 		setEndpointId("");
-		setLocalKey(key);
-		setApiKey(key);
-		setLocalUrl(address);
-		setBaseUrl(address);
 		resetDiscovery();
 	}
 
 	async function startDiscover() {
-		if (onDevice ? !targetReady || device?.status !== "online" : !isHttpsAddress(baseUrl)) {
+		if (discoverOnDevice ? !targetReady || device?.status !== "online" : !isHttpsAddress(baseUrl)) {
 			setError(
 				t(
-					onDevice
+					discoverOnDevice
 						? "models.deviceUnavailable"
 						: isLoopbackProviderAddress(baseUrl)
 							? "models.chooseDevice"
@@ -263,18 +248,18 @@ export function ProviderEditor({
 			return;
 		}
 		const requestedVersion = version.current;
-		const target = onDevice ? await binding.resolveTarget(requestedVersion).catch(() => null) : null;
+		const target = discoverOnDevice ? await binding.resolveTarget(requestedVersion).catch(() => null) : null;
 		if (version.current !== requestedVersion) return;
-		if (onDevice && !target) {
+		if (discoverOnDevice && !target) {
 			setError(t("models.deviceUnavailable"));
 			return;
 		}
-		await discover(target, onDevice ? "" : apiKey.trim());
+		await discover(target, discoverOnDevice ? "" : apiKey.trim());
 	}
 
 	async function startSave(event: React.FormEvent) {
 		event.preventDefault();
-		if (!onDevice && isLoopbackProviderAddress(baseUrl)) {
+		if ((!onDevice || dual) && isLoopbackProviderAddress(baseUrl)) {
 			setError(t("models.chooseDevice"));
 			return;
 		}
@@ -286,11 +271,11 @@ export function ProviderEditor({
 			setError(t("models.deviceUnavailable"));
 			return;
 		}
-		if (!onDevice && !isHttpsAddress(baseUrl)) {
+		if ((!onDevice || dual) && !isHttpsAddress(baseUrl)) {
 			setError(t("models.invalidUrl"));
 			return;
 		}
-		if (needsKey && !apiKey.trim()) {
+		if ((needsKey || needsCloudKey) && !apiKey.trim()) {
 			setError(t("models.invalid"));
 			return;
 		}
@@ -301,36 +286,40 @@ export function ProviderEditor({
 			setError(t("models.deviceUnavailable"));
 			return;
 		}
-		const transports: ProviderTransport[] = onDevice ? (alsoCloud ? ["cloud", "device"] : ["device"]) : ["cloud"];
-		// A dual provider needs a public address for its cloud channel; a loopback one stays the
-		// device's address and is not sent as the cloud address.
-		const cloudAddress = onDevice && !isHttpsAddress(baseUrl) ? localUrl : baseUrl;
-		await save(target, apiKey.trim(), { name, note, protocol, transports, address: cloudAddress });
+		const transports: ProviderTransport[] = !onDevice
+			? ["cloud"]
+			: !dual
+				? ["device"]
+				: cloudFirst
+					? ["cloud", "device"]
+					: ["device", "cloud"];
+		await save(target, apiKey.trim(), { name, note, transports });
 	}
 
 	return (
-		<form noValidate onSubmit={(event) => void startSave(event)} className="flex flex-col gap-[var(--spacing-4)]">
-			{preset ? (
-				<div className="flex items-center justify-between gap-[var(--spacing-2)] text-body">
-					<span>{preset.name || t("models.custom")}</span>
-					{onChangePreset ? (
-						<Button
-							variant="link"
-							size="sm"
-							onClick={() => {
-								if (dirty) setConfirmPreset(true);
-								else onChangePreset();
-							}}
-						>
-							{t("models.chooseAgain")}
-						</Button>
-					) : null}
-				</div>
-			) : null}
-
-			<FormSection>
+		<form
+			noValidate
+			onSubmit={(event) => void startSave(event)}
+			className="flex min-w-0 flex-col gap-[var(--spacing-2)]"
+		>
+			<div className="grid min-w-0 grid-cols-2 gap-[var(--spacing-2)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] p-[var(--spacing-2)] [&>*]:min-w-0">
 				<TextField
 					label={t("models.name")}
+					action={
+						preset && onChangePreset ? (
+							<button
+								type="button"
+								className="text-caption text-[var(--color-accent-text)]"
+								disabled={saving}
+								onClick={() => {
+									if (dirty) setConfirmPreset(true);
+									else onChangePreset();
+								}}
+							>
+								{t("models.chooseAgain")}
+							</button>
+						) : null
+					}
 					value={name}
 					onChange={(event) => setName(event.target.value)}
 					required
@@ -339,6 +328,9 @@ export function ProviderEditor({
 				/>
 				{/* The provider's own note: prose, so a textarea with its own 500-character count. */}
 				<TextAreaField
+					rows={1}
+					style={{ minHeight: "var(--control-md)" }}
+					className="h-[var(--control-md)] py-[var(--spacing-2)] focus:h-auto"
 					label={t("models.note")}
 					value={note}
 					onChange={(event) => setNote(event.target.value)}
@@ -348,19 +340,26 @@ export function ProviderEditor({
 				/>
 
 				{/* Where the call runs and where it is sent belong together: one address, two origins. */}
-				<div className="grid gap-[var(--spacing-2)] sm:grid-cols-2">
-					{locationOptions.length > 1 || isLoopbackProviderAddress(baseUrl) ? (
-						<SelectField
-							label={t("models.location")}
-							value={deviceId}
-							options={locationOptions}
-							onChange={chooseLocation}
-							disabled={saving || !!provider}
-							requiredMark={!onDevice && isLoopbackProviderAddress(baseUrl)}
-						/>
-					) : null}
+				<div className="contents">
+					<SelectField
+						label={t("models.location")}
+						value={deviceId}
+						options={locationOptions}
+						onChange={chooseLocation}
+						disabled={saving || !!provider}
+						requiredMark={!onDevice && isLoopbackProviderAddress(baseUrl)}
+					/>
 					{onDevice ? (
-						<Checkbox checked={alsoCloud} disabled={saving} onChange={(e) => setAlsoCloud(e.target.checked)}>
+						<Checkbox
+							className="self-end items-center min-h-[var(--control-md)]"
+							checked={alsoCloud}
+							disabled={saving}
+							onChange={(e) => {
+								setAlsoCloud(e.target.checked);
+								setApiKey("");
+								resetDiscovery();
+							}}
+						>
 							{t("models.alsoCloud")}
 						</Checkbox>
 					) : null}
@@ -372,6 +371,8 @@ export function ProviderEditor({
 							value={selectedEndpointId}
 							onChange={(value) => {
 								setEndpointId(value);
+								setLocalKey("");
+								setApiKey("");
 								resetDiscovery();
 							}}
 							options={[
@@ -389,12 +390,16 @@ export function ProviderEditor({
 							value={onDevice ? localUrl : baseUrl}
 							onChange={(event) => {
 								if (onDevice) {
+									setLocalKey("");
 									setLocalUrl(event.target.value);
-								} else setBaseUrl(event.target.value);
+								} else {
+									setApiKey("");
+									setBaseUrl(event.target.value);
+								}
 								resetDiscovery();
 							}}
 							placeholder={PROTOCOL_EXAMPLES[onDevice ? deviceProtocol : protocol].placeholder}
-							hint={onDevice ? undefined : t("models.baseUrlHint", { path: PROTOCOL_EXAMPLES[protocol].path })}
+							title={onDevice ? undefined : t("models.baseUrlHint", { path: PROTOCOL_EXAMPLES[protocol].path })}
 							required
 							requiredMark
 							disabled={saving}
@@ -402,15 +407,77 @@ export function ProviderEditor({
 					)}
 				</div>
 
+				{dual ? (
+					<>
+						<SelectField
+							label={t("models.transports")}
+							disabled={saving}
+							value={cloudFirst ? "cloud" : "device"}
+							options={[
+								{ value: "cloud", label: t("models.cloudFirst") },
+								{ value: "device", label: t("models.deviceFirst") },
+							]}
+							onChange={(v) => {
+								setCloudFirst(v === "cloud");
+								resetDiscovery();
+							}}
+						/>
+						<TextField
+							label={t("models.cloudUrl")}
+							value={baseUrl}
+							required
+							requiredMark
+							type="url"
+							disabled={saving}
+							onChange={(e) => {
+								setBaseUrl(e.target.value);
+								setApiKey("");
+								resetDiscovery();
+							}}
+						/>
+						{needsCloudKey ? (
+							<Field label={t("models.cloudKey")} htmlFor="dual-cloud-key" requiredMark>
+								<PasswordField
+									id="dual-cloud-key"
+									aria-label={t("models.cloudKey")}
+									value={apiKey}
+									autoComplete="off"
+									autoCapitalize="off"
+									disabled={saving}
+									onChange={(e) => {
+										setApiKey(e.target.value);
+										resetDiscovery();
+									}}
+									showLabel={t("models.showKey")}
+									hideLabel={t("models.hideKey")}
+								/>
+							</Field>
+						) : (
+							<Button
+								type="button"
+								variant="link"
+								size="sm"
+								onClick={() => {
+									setReplacing(true);
+									resetDiscovery();
+								}}
+							>
+								{t("models.cloudKey")} · {t("models.replaceKey")}
+							</Button>
+						)}
+					</>
+				) : null}
+
 				<SelectField
 					label={t("models.protocol")}
 					value={onDevice ? deviceProtocol : protocol}
 					disabled={saving || (onDevice && (Boolean(endpoint) || Boolean(fixedDeviceProtocol)))}
 					onChange={(value) => {
+						setLocalKey("");
+						setApiKey("");
 						setProtocol(value as ProviderProtocol);
 						resetDiscovery();
 					}}
-					hint={onDevice ? undefined : t("models.protocolHint")}
 					options={PROTOCOL_OPTIONS.map((value) => ({ value, label: t(`models.protocolName.${value}`) }))}
 				/>
 
@@ -450,7 +517,7 @@ export function ProviderEditor({
 						/>
 					</Field>
 				) : !onDevice ? (
-					<div className="flex items-center justify-between">
+					<div className="flex items-center justify-between self-end min-h-[var(--control-md)]">
 						<span className="text-caption text-[var(--color-text-secondary)]">
 							{t("models.apiKey")} · {t("models.keySaved")}
 						</span>
@@ -459,9 +526,9 @@ export function ProviderEditor({
 						</Button>
 					</div>
 				) : null}
-			</FormSection>
+			</div>
 
-			<FormSection title={t("models.modelsTitle")}>
+			<div className="min-w-0 rounded-[var(--radius-card)] bg-[var(--color-bg-card)] p-[var(--spacing-2)]">
 				<ProviderModelSlots
 					slots={slots}
 					available={available}
@@ -472,9 +539,10 @@ export function ProviderEditor({
 					canFetch={
 						!saving &&
 						// A device can be asked over its own wire; a cloud address needs a usable one.
-						(onDevice
+						(discoverOnDevice
 							? targetReady && device?.status === "online"
-							: Boolean(baseUrl.trim()) && (!needsKey || Boolean(apiKey.trim()) || isLoopbackProviderAddress(baseUrl)))
+							: Boolean(baseUrl.trim()) &&
+								(!(needsKey || needsCloudKey) || Boolean(apiKey.trim()) || isLoopbackProviderAddress(baseUrl)))
 					}
 					onFetch={() => void startDiscover()}
 					onOpenPicker={() => setPickerOpen(true)}
@@ -485,6 +553,10 @@ export function ProviderEditor({
 					onTest={(slot) => {
 						const model = slot.id.trim();
 						if (!model) return;
+						if (dirty) {
+							setResults((current) => ({ ...current, [slot.key]: { ok: false, message: t("models.testSaveFirst") } }));
+							return;
+						}
 						setTesting(slot.key);
 						void test(model).then((result) => {
 							setResults((current) => ({ ...current, [slot.key]: result }));
@@ -492,31 +564,36 @@ export function ProviderEditor({
 						});
 					}}
 				/>
-			</FormSection>
+			</div>
 
 			{error ? (
 				<p role="alert" className="text-caption text-[var(--color-danger)]">
 					{error}
 				</p>
 			) : null}
-			{provider ? <ProviderTryOut provider={provider} /> : null}
+			<div className="sticky bottom-0 z-10 bg-[var(--color-bg-base)] pb-[var(--spacing-2)]">
+				<FormFooter>
+					<Button type="submit" variant="primary" disabled={fetching} loading={saving}>
+						{t("app.save")}
+					</Button>
+				</FormFooter>
+			</div>
+			{provider && !dirty ? <ProviderTryOut provider={provider} /> : null}
 			{provider ? <ProviderReferences provider={provider} /> : null}
-			<FormFooter>
-				<Button type="submit" variant="primary" disabled={fetching} loading={saving}>
-					{t("app.save")}
-				</Button>
-			</FormFooter>
-			<ModelPickerDialog
-				open={pickerOpen}
-				onClose={() => setPickerOpen(false)}
-				available={available}
-				metadata={metadata}
-				slots={slots}
-				onApply={(next) => {
-					setSlots(next);
-					nextVersion();
-				}}
-			/>
+
+			{pickerOpen && (
+				<ModelPickerDialog
+					open={pickerOpen}
+					onClose={() => setPickerOpen(false)}
+					available={available}
+					metadata={metadata}
+					slots={slots}
+					onApply={(next) => {
+						setSlots(next);
+						nextVersion();
+					}}
+				/>
+			)}
 			<DiscardChangesDialog
 				open={confirmPreset}
 				body={t("models.discard")}

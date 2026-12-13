@@ -111,7 +111,7 @@ export function ProviderTryOut({ provider }: { provider: Provider }) {
 			<span role="status">{t("models.trySucceeded", { model: result.model, ms: result.firstTokenMs ?? 0 })}</span>
 		);
 	return (
-		<FormSection title={t("models.tryTitle")} footer={footer}>
+		<FormSection footer={footer}>
 			<div>
 				<Button
 					variant="secondary"

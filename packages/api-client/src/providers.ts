@@ -6,6 +6,8 @@ import type {
 	DeviceSyncResponse,
 	DiscoverModelsRequest,
 	Provider,
+	ProviderBalance,
+	ProviderInsights,
 	ProviderList,
 	ProviderModelMetadata,
 	ProviderReferencesResponse,
@@ -25,6 +27,17 @@ import type { ApiClient } from "./client.ts";
 /** The account's own model providers. */
 export function providerEndpoints(client: ApiClient) {
 	return {
+		providerUsage(signal?: AbortSignal): Promise<{
+			items: Pick<ProviderInsights, "providerId" | "days" | "calls" | "systemCalls" | "costs" | "unknownCostCalls">[];
+		}> {
+			return client.request("/v1/providers/usage", signal ? { signal } : undefined);
+		},
+		providerInsights(id: string, signal?: AbortSignal): Promise<ProviderInsights> {
+			return client.request(`/v1/providers/${encodeURIComponent(id)}/insights`, signal ? { signal } : undefined);
+		},
+		providerBalance(id: string, signal?: AbortSignal): Promise<ProviderBalance> {
+			return client.request(`/v1/providers/${encodeURIComponent(id)}/balance`, signal ? { signal } : undefined);
+		},
 		providers(): Promise<ProviderList> {
 			return client.request("/v1/providers");
 		},

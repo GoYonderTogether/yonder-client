@@ -1,6 +1,6 @@
 import type { Provider, ProviderModelMetadata, ProviderProtocol, ProviderTransport } from "@yonder/protocol";
 import { useProviderActions } from "@yonder/ui-data";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type NativeProviderBinding, normalizeAddress, type ProviderAddFailure } from "./provider-helpers.ts";
 import { completeSlots, type ModelSlot, saveMetadata } from "./provider-model-slots.ts";
@@ -31,7 +31,7 @@ export function useProviderSubmit(options: {
 	const setError = options.setError;
 	const [fetching, setFetching] = useState(false);
 	const [saving, setSaving] = useState(false);
-	const writing = { current: false };
+	const writing = useRef(false);
 
 	/** Discover needs only the address and key, not the model rows: it is how those rows are filled. */
 	async function discover(target: NativeProviderBinding | null, key: string) {
@@ -73,11 +73,9 @@ export function useProviderSubmit(options: {
 		values: {
 			name: string;
 			note: string;
-			protocol: ProviderProtocol;
+
 			/** The channels the owner chose; the server stores exactly these. */
 			transports: ProviderTransport[];
-			/** The cloud address this save stores, when the form's own field names another one. */
-			address?: string;
 		},
 	) {
 		const startedAt = performance.now();
@@ -94,25 +92,14 @@ export function useProviderSubmit(options: {
 				// Only the models the owner left on are offered: a row switched off keeps its metadata
 				// but is not sent as a model, so the server keeps the owner's switch for it.
 				models: slots.filter((slot) => slot.enabled !== false).map((slot) => slot.id.trim()),
-				// A row switched off is not offered, but it is named here so the server keeps it off
-				// through a later discovery pass rather than forgetting the owner's decision.
-				...(slots.some((slot) => slot.enabled === false)
-					? {
-							disabledModels: slots
-								.filter((slot) => slot.enabled === false)
-								.map((slot) => slot.id.trim())
-								.filter(Boolean),
-						}
-					: {}),
+				disabledModels: slots.filter((s) => s.enabled === false).map((s) => s.id.trim()),
 				metadata: saveMetadata(slots),
 				transports: values.transports,
-				...(target
-					? { origin: "device", ...target, protocol: options.deviceProtocol }
-					: {
-							baseUrl: normalizeAddress(options.baseUrl, options.deviceProtocol),
-							protocol: values.protocol,
-							...(key ? { apiKey: key } : {}),
-						}),
+				protocol: options.deviceProtocol,
+				...(target ? { origin: "device" as const, ...target } : {}),
+				...(values.transports.includes("cloud")
+					? { baseUrl: normalizeAddress(options.baseUrl, options.deviceProtocol), ...(key ? { apiKey: key } : {}) }
+					: {}),
 			});
 			saved = true;
 			options.onDone();

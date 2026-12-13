@@ -45,6 +45,7 @@ test.each([
 			<TestSlots />
 		</I18nextProvider>,
 	);
+	for (const detail of screen.getAllByText(locale === "en" ? "Advanced" : "高级")) fireEvent.click(detail);
 	const [first, second] = screen.getAllByRole("button", { name: label });
 	if (!first || !second) throw new Error("Two model slots expected");
 	expect(first).toHaveTextContent("medium");

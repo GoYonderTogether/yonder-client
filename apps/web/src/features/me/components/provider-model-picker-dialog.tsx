@@ -62,7 +62,10 @@ export function ModelPickerDialog({
 		});
 	const apply = () => {
 		// A kept row keeps what the person declared; a newly picked one starts from what the endpoint said.
-		const next = allIds.filter((id) => draft.has(id)).map((id) => byId.get(id) ?? discoveredSlot(id, metadata[id]));
+		const next = [
+			...slots.filter((slot) => draft.has(slot.id.trim())),
+			...available.filter((id) => draft.has(id) && !byId.has(id)).map((id) => discoveredSlot(id, metadata[id])),
+		];
 		onApply(completeSlots(next));
 		onClose();
 	};

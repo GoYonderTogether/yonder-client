@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChatGptProviderEditor } from "./chatgpt-provider-editor.tsx";
 import type { ChatGptProvider, ChatGptProviderAdapter } from "./chatgpt-provider-settings.ts";
+import { ChatGptQuotaButton } from "./chatgpt-quota.tsx";
 import { conflictLines, deleteErrorMessage, ProviderDeleteConflict } from "./provider-detail-sections.tsx";
 import { ProviderEditor } from "./provider-editor.tsx";
 import {
@@ -245,7 +246,14 @@ function ProviderSettings({
 	const total = userProviders.length + Number(local?.saved ?? false);
 	return (
 		<div className="flex flex-col gap-[var(--spacing-4)]">
-			<div className="flex justify-end">
+			<div className="flex items-center gap-[var(--spacing-2)]">
+				<div className="min-w-0 flex-1">
+					<SearchInput
+						placeholder={t("models.search")}
+						value={search}
+						onChange={(event) => setSearch(event.target.value)}
+					/>
+				</div>
 				<Button
 					variant="primary"
 					onClick={() => {
@@ -259,11 +267,6 @@ function ProviderSettings({
 					</span>
 				</Button>
 			</div>
-			<SearchInput
-				placeholder={t("models.search")}
-				value={search}
-				onChange={(event) => setSearch(event.target.value)}
-			/>
 			{providers.isLoading ? <p role="status">{t("app.loading")}</p> : null}
 			{providers.isError ? (
 				<Button variant="link" onClick={() => void providers.refetch()}>
@@ -296,6 +299,14 @@ function ProviderSettings({
 							chevron
 							onClick={() => onOpenPage("edit-openai")}
 						/>
+					) : null}
+					{localMatches &&
+					chatGptProvider &&
+					local.selectedAccountId &&
+					local.accounts.some((a) => a.id === local.selectedAccountId) ? (
+						<li className="px-[var(--spacing-3)]">
+							<ChatGptQuotaButton adapter={chatGptProvider} accountId={local.selectedAccountId} />
+						</li>
 					) : null}
 					{filtered.map((provider) => (
 						<ProviderRow
