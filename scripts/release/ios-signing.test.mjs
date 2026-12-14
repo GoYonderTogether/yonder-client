@@ -236,10 +236,64 @@ test("both export modes require the production marker and actual signature entit
 	}
 	// Failed validation in the export step must not be overridden or upload a GitHub asset via the internal lane.
 	assert.doesNotMatch(workflow, /continue-on-error|if:.*always.*\n.*上传 TestFlight/);
-	assert.match(
-		workflow,
-		/上传 GitHub Release 资产\n +if: \$\{\{ !inputs\.testflight_internal && github\.ref_type == 'tag' \}\}/,
-	);
+	assert.doesNotMatch(workflow, /gh release upload .*\.ipa/);
+	assert.match(workflow, /保存正式版 TestFlight 上传回执\n +if: inputs\.stable_testflight/);
+});
+
+test("tag beta and stable use the same version and SHA but distinct verified IPA builds", mac, (t) => {
+	const verify = "核对 tag → 提交并确定版本";
+	const ref = "refs/tags/v0.3.26112399";
+	const internal = { GITHUB_REF: ref, TESTFLIGHT_INTERNAL: "true" };
+	const stable = { STABLE_TESTFLIGHT: "true", TESTFLIGHT_INTERNAL: "false" };
+	for (const [mode, number] of [
+		[internal, "26112399"],
+		[stable, "26112399.1"],
+	]) {
+		const { step, env, ipa, run } = fixture(t);
+		assertOk(step(verify, mode));
+		const output = Object.fromEntries(
+			readFileSync(env.GITHUB_ENV, "utf8")
+				.trim()
+				.split("\n")
+				.map((line) => line.split("=")),
+		);
+		assert.equal(output.BUILD_NUMBER, number);
+		assert.equal(output.MARKETING_VERSION, "0.3.26112399");
+		assert.equal(output.TAG, "v0.3.26112399");
+		ipa({ build: number });
+		assertOk(step("导出 IPA", { ...mode, ...output }));
+		const plist = execFileSync("/usr/bin/plutil", ["-convert", "json", "-o", "-", join(run, "ExportOptions.plist")]);
+		assert.equal(JSON.parse(plist).testFlightInternalTestingOnly, mode === internal ? true : undefined);
+		for (const expected of ["", "b".repeat(40)]) {
+			assert.notEqual(step(verify, { ...mode, EXPECTED_COMMIT: expected }).status, 0);
+		}
+	}
+	const { step } = fixture(t);
+	for (const invalid of [
+		{ ...internal, GITHUB_REF: "refs/tags/v0.3.26112398" },
+		{ ...stable, GITHUB_REF: ref },
+		{ ...stable, INPUT_MARKETING_VERSION: "1.0.0" },
+		{ ...stable, TESTFLIGHT_INTERNAL: "true" },
+		{ ...stable, BUNDLE_ID: nextBundle, IOS_APP: "next" },
+	])
+		assert.notEqual(step(verify, invalid).status, 0);
+});
+
+test("manual uploads cannot request public distribution or create a stable receipt", mac, (t) => {
+	const dispatch = workflow.split("  workflow_dispatch:")[1].split("  release:")[0];
+	assert.doesNotMatch(dispatch, /stable_testflight|beta-review/);
+	assert.doesNotMatch(workflow, /testflight-review|betaAppReviewSubmissions/);
+	assert.match(workflow, /保存正式版 TestFlight 上传回执\n +if: inputs\.stable_testflight/);
+	for (const flags of [
+		{},
+		{ TESTFLIGHT_INTERNAL: "true" },
+		{ INPUT_MARKETING_VERSION: "1.0.0" },
+		{ IOS_APP: "next", BUNDLE_ID: nextBundle },
+	]) {
+		const { step, env } = fixture(t);
+		assertOk(step("核对 tag → 提交并确定版本", flags));
+		assert.match(readFileSync(env.GITHUB_ENV, "utf8"), /BUILD_NUMBER=26112399\n/);
+	}
 });
 
 test(
@@ -263,7 +317,10 @@ test(
 		assert.throws(() => readFileSync(join(candidate.run, "uploaded")), { code: "ENOENT" });
 		assertOk(candidate.step("上传 TestFlight", formal));
 		assert.equal(readFileSync(join(candidate.run, "uploaded"), "utf8"), "uploaded\n");
-		assert.match(workflow, /交给内部测试组并确认可以测试\n +if: \$\{\{ !inputs\.marketing_version \}\}/);
+		assert.match(
+			workflow,
+			/交给内部测试组并确认可以测试\n +if: \$\{\{ !inputs\.marketing_version && !inputs\.stable_testflight \}\}/,
+		);
 		for (const invalid of [
 			{ INPUT_MARKETING_VERSION: "1.0" },
 			{ INPUT_MARKETING_VERSION: "1.0.0", TESTFLIGHT_INTERNAL: "true" },

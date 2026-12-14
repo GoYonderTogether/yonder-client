@@ -19,7 +19,15 @@ test("TestFlight gives eligible builds to the internal group and checks Apple's 
 	const run = (
 		automatic,
 		state,
-		{ groupName = "", otherName, existing = [], inputBuild = "26112604", returnedBuild = "26112604" } = {},
+		{
+			groupName = "",
+			otherName,
+			existing = [],
+			inputBuild = "26112604",
+			returnedBuild = "26112604",
+			audience,
+			outside = false,
+		} = {},
 	) => {
 		const fixture = `
 			import assert from "node:assert/strict";
@@ -30,11 +38,20 @@ test("TestFlight gives eligible builds to the internal group and checks Apple's 
 			globalThis.fetch = async (url, init) => {
 				const { pathname, searchParams } = new URL(url);
 				switch (pathname) {
-					case "/v1/apps": return Response.json({ data: [{ id: "app" }] });
+					case "/v1/apps": return Response.json({ data: [{ id: "app", attributes: { bundleId: "net.yonderbot.app" } }] });
 					case "/v1/builds":
-						assert.equal(searchParams.get("include"), "betaGroups");
+						assert.equal(searchParams.get("include"), process.env.TESTFLIGHT_INTERNAL === "true" ? "betaGroups,preReleaseVersion" : "betaGroups");
 						assert.equal(searchParams.get("filter[version]"), "26112604");
-						return Response.json({ data: [{ id: "build", attributes: { version: ${JSON.stringify(returnedBuild)}, processingState: "VALID", usesNonExemptEncryption: false } }], included: [external, other, group].filter(({ id }) => id === "external" || attached.has(id)) });
+						return Response.json({
+							data: [{ id: "build", attributes: {
+								version: ${JSON.stringify(returnedBuild)}, processingState: "VALID", usesNonExemptEncryption: false,
+								expired: false, buildAudienceType: ${JSON.stringify(audience)}
+							}, relationships: { preReleaseVersion: { data: { id: "train" } } } }],
+							included: [
+								{ type: "preReleaseVersions", id: "train", attributes: { platform: "IOS", version: "0.3.26112604" } },
+								...[external, other, group].filter(({ id }) => (id === "external" && ${outside}) || attached.has(id)),
+							],
+						});
 					case "/v1/betaGroups": return Response.json({ data: other.attributes.name ? [other, group, external] : [group, external] });
 					case "/v1/builds/build/relationships/betaGroups":
 						assert.equal(init.method, "POST");
@@ -68,6 +85,8 @@ test("TestFlight gives eligible builds to the internal group and checks Apple's 
 					BUNDLE_ID: "net.yonderbot.app",
 					BUILD_NUMBER: inputBuild,
 					INTERNAL_GROUP_NAME: groupName,
+					TESTFLIGHT_INTERNAL: String(Boolean(audience)),
+					MARKETING_VERSION: "0.3.26112604",
 				},
 			},
 		);
@@ -76,7 +95,14 @@ test("TestFlight gives eligible builds to the internal group and checks Apple's 
 	for (const automatic of [false, true]) {
 		const result = run(automatic, "IN_BETA_TESTING");
 		assert.equal(result.status, 0, result.stderr);
-		assert.match(result.stdout, /testable in Internal \(internal=IN_BETA_TESTING\)/);
+		assert.match(result.stdout, /testable in the internal group \(internal=IN_BETA_TESTING\)/);
+	}
+	const internal = { audience: "INTERNAL_ONLY", groupName: "Internal" };
+	assert.equal(run(false, "IN_BETA_TESTING", internal).status, 0);
+	for (const override of [{ audience: "APP_STORE_ELIGIBLE" }, { outside: true }]) {
+		const wrong = run(false, "IN_BETA_TESTING", { ...internal, ...override });
+		assert.equal(wrong.status, 1);
+		assert.match(wrong.stderr, /Expected unexpired INTERNAL_ONLY/);
 	}
 	const blocked = run(true, "IN_EXPORT_COMPLIANCE_REVIEW");
 	assert.equal(blocked.status, 1);
@@ -84,8 +110,8 @@ test("TestFlight gives eligible builds to the internal group and checks Apple's 
 
 	const named = run(false, "IN_BETA_TESTING", { groupName: "Internal", otherName: "Different", existing: ["other"] });
 	assert.equal(named.status, 0, named.stderr);
-	assert.match(named.stdout, /assigned build 26112604 to internal group Internal/);
-	assert.match(named.stdout, /testable in Internal/);
+	assert.match(named.stdout, /assigned build 26112604 to internal group/);
+	assert.match(named.stdout, /testable in the internal group/);
 
 	const alreadyAssigned = run(false, "IN_BETA_TESTING", {
 		groupName: "Internal",

@@ -20,26 +20,35 @@ const betaStates = [
 ];
 const safeState = (value, allowed) => (allowed.includes(value) ? value : null);
 const reviewStates = ["WAITING_FOR_REVIEW", "IN_REVIEW", "APPROVED", "REJECTED"];
-class StatusError extends Error {}
+export class StatusError extends Error {}
 
 export function appStoreConnectApi(jwt, request = fetch) {
-	return async function get(label, path, allowMissing = false) {
+	return async function api(label, path, allowMissing = false, write) {
 		let response;
 		try {
 			response = await request(`https://api.appstoreconnect.apple.com${path}`, {
-				headers: { Authorization: `Bearer ${jwt}` },
+				headers: {
+					Authorization: `Bearer ${typeof jwt === "function" ? jwt() : jwt}`,
+					...(write && { "Content-Type": "application/json" }),
+				},
+				...(write && { method: write.method, body: JSON.stringify({ data: write.data }) }),
 				redirect: "error",
 				signal: AbortSignal.timeout(30_000),
 			});
 		} catch {
 			throw new StatusError(`${label}: request failed`);
 		}
-		if (allowMissing && response.status === 404) return {};
+		if ((allowMissing && response.status === 404) || (write && response.status === 204)) return {};
 		const body = await response.json().catch(() => null);
 		if (!response.ok) {
 			const code = body?.errors?.[0]?.code;
 			const safeCode = typeof code === "string" && /^[A-Z][A-Z0-9_.]{1,120}$/.test(code) ? ` ${code}` : "";
-			throw new StatusError(`${label}: HTTP ${response.status}${safeCode}`);
+			const error = new StatusError(`${label}: HTTP ${response.status}${safeCode}`);
+			// Never print ASC error details, which may contain reviewer or account data.
+			error.reviewLimit = /(?:24 hours?|24-hour|per day|daily limit|submission limit)/i.test(
+				body?.errors?.[0]?.detail ?? "",
+			);
+			throw error;
 		}
 		if (!body) throw new StatusError(`${label}: invalid response`);
 		return body;
@@ -50,13 +59,13 @@ export function isExactBuildNumber(value) {
 	return typeof value === "string" && value.length <= 18 && /^\d+(?:\.\d+){0,2}$/.test(value);
 }
 
-async function findAppId(get, bundleId) {
+export async function findAppId(get, bundleId) {
 	if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(bundleId ?? "")) throw new StatusError("Expected an app bundle ID");
-	const { data: apps } = await get(
+	const { data: apps, links } = await get(
 		"Find app",
 		`/v1/apps?filter[bundleId]=${encodeURIComponent(bundleId)}&fields[apps]=bundleId&limit=2`,
 	);
-	if (apps?.length !== 1 || !apps[0].id || apps[0].attributes?.bundleId !== bundleId) {
+	if (links?.next || apps?.length !== 1 || !apps[0].id || apps[0].attributes?.bundleId !== bundleId) {
 		throw new StatusError("Bundle ID did not match exactly one app");
 	}
 	return encodeURIComponent(apps[0].id);

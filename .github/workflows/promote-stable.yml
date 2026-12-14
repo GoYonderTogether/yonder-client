@@ -25,6 +25,10 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    outputs:
+      version: ${{ steps.candidate.outputs.version }}
+      sha: ${{ steps.candidate.outputs.sha }}
+      uploaded: ${{ steps.candidate.outputs.uploaded }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,6 +37,7 @@ jobs:
         with:
           node-version: "22"
       - name: 核对候选版本、产物与发布提交
+        id: candidate
         env:
           TAG: ${{ inputs.tag }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -59,6 +64,10 @@ jobs:
               { echo "::error::缺少已验收的候选产物 $asset"; exit 1; }
           done
           node scripts/release/ci-status.mjs --sha "$sha"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "uploaded=$(jq -r '.assets | any(.name == "testflight-upload.json")' <<< "$release")" >> "$GITHUB_OUTPUT"
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "WEB_RELEASE=$version-${sha:0:12}" >> "$GITHUB_ENV"
       - name: 确认服务器保有该 Web 候选构建
@@ -92,3 +101,58 @@ jobs:
           TAG: ${{ inputs.tag }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release edit "$TAG" --draft=false --prerelease=false --latest
+
+  # Both a staged draft and a promoted beta reach this point only after Latest.
+  # Keep the internal binary isolated. The stable binary uses the same SHA and a distinct build number.
+  ios:
+    needs: promote
+    if: needs.promote.outputs.uploaded == 'false'
+    uses: ./.github/workflows/ios-release.yml
+    with:
+      version: ${{ needs.promote.outputs.version }}
+      expected_commit: ${{ needs.promote.outputs.sha }}
+      stable_testflight: true
+    secrets:
+      IOS_DISTRIBUTION_CERT_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_CERT_P12_BASE64 }}
+      IOS_DISTRIBUTION_CERT_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERT_PASSWORD }}
+      IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+      IOS_TESTFLIGHT_PUSH_PROFILE_BASE64: ${{ secrets.IOS_TESTFLIGHT_PUSH_PROFILE_BASE64 }}
+      IOS_RECORDING_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_RECORDING_PROVISIONING_PROFILE_BASE64 }}
+      IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+      ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+      ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+      ASC_API_PRIVATE_KEY_BASE64: ${{ secrets.ASC_API_PRIVATE_KEY_BASE64 }}
+
+  beta-review:
+    needs: [promote, ios]
+    if: >-
+      !cancelled() && needs.promote.result == 'success' &&
+      (needs.ios.result == 'success' || (needs.ios.result == 'skipped' && needs.promote.outputs.uploaded == 'true'))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 45
+    env:
+      TAG: ${{ inputs.tag }}
+      EXPECTED_COMMIT: ${{ needs.promote.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: 核对仍是当前正式版及同一提交的上传回执
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          [ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$TAG" ]
+          [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$EXPECTED_COMMIT" ]
+          gh release download "$TAG" --pattern testflight-upload.json --dir "$RUNNER_TEMP"
+      - name: 提交 TestFlight Beta App Review 并核对公测组与通知
+        env:
+          KEY_BASE64: ${{ secrets.ASC_API_PRIVATE_KEY_BASE64 }}
+          KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+        run: node scripts/release/testflight-review.mjs "$RUNNER_TEMP/testflight-upload.json"

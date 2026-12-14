@@ -187,12 +187,16 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      # 安卓 APK、iOS TestFlight 与桌面安装包在各自的原生 runner 上构建后追加到同一个 Release，
-      # 并上传 OSS。GITHUB_TOKEN 创建的 Release 不会触发 release: published，所以和 CI 一样在这里
-      # 显式派发；派发后仍未完成的构建只记警告，不回滚已发布的版本。
+      - name: Dispatch beta web deployment
+        if: ${{ !inputs.stable_only && !inputs.android_only }}
+        continue-on-error: true
+        run: gh workflow run web-deploy.yml --ref "v$VERSION" -f "tag=v$VERSION"
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # GITHUB_TOKEN 创建的 Release 不触发 release: published。iOS 只派发内测，不公开 IPA。
       - name: 派发安卓 APK、iOS TestFlight 与桌面安装包构建
         if: ${{ !inputs.stable_only }}
-        continue-on-error: true
         run: |
           sha="$(git rev-parse HEAD)"
           failed=""
@@ -204,8 +208,10 @@ jobs:
             ref="v$VERSION"
             # 签名 runner 只接受 main 上的桌面工作流，实际构建仍锁定版本 tag 的 SHA。
             if [ "$workflow" = desktop-release.yml ]; then ref=main; fi
+            extra=()
+            if [ "$workflow" = ios-release.yml ]; then extra=(-f testflight_internal=true); fi
             if ! gh workflow run "$workflow" --ref "$ref" \
-              -f "version=$VERSION" -f "expected_commit=$sha"; then
+              -f "version=$VERSION" -f "expected_commit=$sha" "${extra[@]}"; then
               failed="$failed $workflow"
             fi
           done
@@ -215,6 +221,10 @@ jobs:
             echo "sha=$sha"
             if [ -z "$failed" ]; then echo "packages=dispatched"; else echo "packages=pending:$failed"; fi
           } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$failed" == *ios-release.yml* ]]; then
+            echo "::error::Retry ios-release.yml for v$VERSION with expected_commit=$sha and testflight_internal=true. Pending:$failed"
+            exit 1
+          fi
           if [ -n "$failed" ]; then
             echo "::warning::Release v$VERSION is public but these builds were not dispatched:$failed. Dispatch desktop-release.yml on main and the other workflows on tag v$VERSION; use the existing release."
           fi
@@ -222,13 +232,6 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ANDROID_ONLY: ${{ inputs.android_only }}
-      - name: Dispatch beta web deployment
-        if: ${{ !inputs.stable_only && !inputs.android_only }}
-        continue-on-error: true
-        run: gh workflow run web-deploy.yml --ref "v$VERSION" -f "tag=v$VERSION"
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: 派发正式候选的桌面、Android 和 Web 构建
         if: ${{ inputs.stable_only }}
         run: |

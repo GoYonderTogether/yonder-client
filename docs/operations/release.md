@@ -35,10 +35,9 @@ An installed stable build from before the channel setting needs the first-use We
 promoted, eligible accounts can choose beta directly in stable **检查更新**.
 
 The Web executor keeps the newest five snapshots plus both channels' current and previous
-snapshots. Promote the accepted build while it is retained. TestFlight and the WeChat experience
-build keep their own eligibility and distribution. For a public iOS or WeChat release, confirm the
-matching candidate from the intended group and complete that platform's formal publishing
-process separately.
+snapshots. Promote the accepted build while it is retained. An ordinary release distributes
+iOS builds to internal testers only. Stable promotion requests TestFlight Beta App Review for
+the matching iOS build. App Store publication and WeChat publication require separate approval.
 
 ## Flow
 
@@ -48,6 +47,9 @@ process separately.
    the release commit and tag. The GitHub Release is a prerelease and never becomes Latest here.
 3. It dispatches CI on the tagged commit and builds the candidate packages. It deploys the Web
    candidate to `/beta/` and advances the beta native update manifests after verification.
+4. After stable promotion, verify the TestFlight result for the promoted tag. Apple may accept
+   a submission while the public link still refuses new testers. Announce the invitation only
+   after the intended build is available and a non-team device can join and install it.
 
 ## Workflows
 
@@ -59,7 +61,7 @@ process separately.
 | `android-release.yml`       | Release dispatch                                                       | Signed APK, with beta updates for beta releases                        |
 | `ios-release.yml`           | Beta release dispatch or dedicated iOS dispatch                        | TestFlight delivery                                                    |
 | `web-deploy.yml`            | Release dispatch                                                       | Web snapshot staged for stable or deployed to beta                     |
-| `promote-stable.yml`        | Manual dispatch for a verified candidate                               | Stable Web, OSS and GitHub Latest                                      |
+| `promote-stable.yml`        | Manual dispatch for a verified candidate                               | Stable Web, OSS, GitHub Latest and TestFlight Beta App Review          |
 | `retain-native.yml`         | Successful native publication, beta Web deployment or stable promotion | Prune superseded native release files from OSS                         |
 | `windows-install-check.yml` | Manual dispatch for a tag                                              | Authenticode and clean Windows install/launch                          |
 | `auto-release.yml`          | Manual dispatch                                                        | No publication                                                         |
@@ -84,8 +86,35 @@ read from the root `package.json`; the date and sequence come from `scripts/rele
   `apps/desktop/src-tauri/Cargo.toml` — `scripts/release/sync-desktop-version.mjs`, because
   `apps/desktop` is not an npm workspace
 
-`android-release.yml` derives `versionCode` from the same version (`YYMMDDNN`), and
-`ios-release.yml` derives `CFBundleVersion` from it, so all three platforms agree on one number.
+`android-release.yml` uses `YYMMDDNN` for `versionCode`. iOS keeps the same marketing version
+for the internal and external builds. Their TestFlight build numbers differ.
+
+## TestFlight distribution
+
+| Release action                     | iOS build          | Distribution                                |
+| ---------------------------------- | ------------------ | ------------------------------------------- |
+| Regular beta tag                   | `YYMMDDNN`         | TestFlight Internal Only, internal team     |
+| Prepare a stable-only draft        | None at this stage | No invitations                              |
+| Promote either candidate to stable | `YYMMDDNN.1`       | Beta App Review for the existing 公测 group |
+
+[Apple restricts internal-only uploads to internal groups](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/).
+Promotion builds the eligible iOS package from the promoted commit. The workflow saves
+`testflight-upload.json` on that release after upload. Match the tag, commit, bundle, version
+and build before acting. Keep the existing public link and 100-person limit. Check the
+[Apple review limits](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers/)
+when scheduling multiple promotions.
+
+If the review job fails, rerun just that job after correcting the reported issue. Reuse the
+upload receipt. If upload status is uncertain, inspect the exact build before any new upload.
+For example, to check the external candidate for `v0.3.26121501` without changing distribution:
+
+```sh
+gh workflow run testflight-status.yml --ref main -f bundle_id=net.yonderbot.app -f build_number=26121501.1
+```
+
+An accepted review submission can be waiting or in review. For a tester who sees a removal
+message, check the specific build, tester membership, and newest invitation email before
+changing any access. A team role alone does not establish that a device accepted an invitation.
 
 ## Secrets
 
@@ -97,7 +126,7 @@ read from the root `package.json`; the date and sequence come from `scripts/rele
 | `IOS_DISTRIBUTION_CERT_P12_BASE64`, `IOS_DISTRIBUTION_CERT_PASSWORD`                   | ios-release                                                                    |
 | `IOS_PROVISIONING_PROFILE_BASE64`, `IOS_TEAM_ID`                                       | ios-release                                                                    |
 | `MACOS_CERTIFICATE_P12_BASE64`, `MACOS_CERTIFICATE_PASSWORD`, `MACOS_SIGNING_IDENTITY` | desktop-release (Developer ID Application for team `D4UZU32UN9`)               |
-| `ASC_API_ISSUER_ID`, `ASC_API_KEY_ID`, `ASC_API_PRIVATE_KEY_BASE64`                    | ios-release (TestFlight), desktop-release (notarization)                       |
+| `ASC_API_ISSUER_ID`, `ASC_API_KEY_ID`, `ASC_API_PRIVATE_KEY_BASE64`                    | ios-release, promote-stable, testflight-status, desktop-release                |
 | `TAURI_UPDATER_PUBKEY`                                                                 | desktop-release (contents of the updater `.pub` file)                          |
 | `TAURI_UPDATER_PRIVATE_KEY`, `TAURI_UPDATER_KEY_PASSWORD`                              | desktop-release (Tauri updater artifact signatures)                            |
 | `DEPLOY_SSH_KEY`                                                                       | web-deploy (restricted key, see `docs/operations/web-deploy.md`)               |

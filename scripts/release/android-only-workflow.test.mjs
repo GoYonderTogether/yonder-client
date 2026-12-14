@@ -47,7 +47,7 @@ for (const androidOnly of ["true", "false"]) {
 			calls,
 			androidOnly === "true"
 				? [dispatch("android")]
-				: [dispatch("android"), dispatch("desktop", "main"), dispatch("ios")],
+				: [dispatch("android"), dispatch("desktop", "main"), `${dispatch("ios")} -f testflight_internal=true`],
 		);
 	});
 }
