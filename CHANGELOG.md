@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.3.26121402] - 2026-12-14
+
+### Added
+
+- notifications：show sender and task below the safe area and restore Android builds
+- items：create any item in one composer and switch models inline for sessions
+- notifications：distinguish private foreground previews from system content
+- items：carry the session model and effort on the first message
+
 ## [0.3.26121401] - 2026-12-14
 
 ### Fixed
