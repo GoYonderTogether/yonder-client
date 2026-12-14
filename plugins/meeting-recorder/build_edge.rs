@@ -86,6 +86,9 @@ pub fn link() {
     let search = |dir: &Path| println!("cargo:rustc-link-search=native={}", dir.display());
     match os.as_str() {
         "android" => {
+            // The NDK's libc++.a linker script loads both c++_static and c++abi.
+            // cc names the first archive directly, so include the exception and allocation runtime too.
+            println!("cargo:rustc-link-lib=c++abi");
             search(&out.join(arch));
             println!("cargo:rustc-link-lib=dylib=sherpa-onnx-c-api");
             println!("cargo:rustc-link-lib=dylib=onnxruntime");

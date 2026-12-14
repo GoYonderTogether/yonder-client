@@ -1,6 +1,10 @@
 mod build_alarms;
 
 fn main() {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
+        // Fail at link time instead of crashing when Android loads the app library.
+        println!("cargo:rustc-link-arg-cdylib=-Wl,--no-undefined");
+    }
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         println!("cargo:rerun-if-changed=../apple/MacPermissions.mm");
         println!("cargo:rerun-if-changed=../apple/ExternalPreview.mm");
