@@ -124,6 +124,20 @@ impl From<Provider> for ProviderView {
 }
 
 impl Provider {
+    // Never send a token issued to another OAuth client to the Codex backend.
+    // Keep the local ID and preferences, but require explicit consent to share again.
+    fn require_codex_login(&mut self) {
+        for account in &mut self.accounts {
+            if !account.credentials.is_codex() {
+                account.status = Status::NeedsReauth;
+                if let Some(grant) = &mut account.relay {
+                    grant.model = None;
+                }
+            }
+        }
+    }
+
+
     pub(crate) fn new() -> Result<Self, Error> {
         Ok(Self {
             // Keep the on-disk field so earlier desktop builds can still read this profile.
@@ -174,8 +188,22 @@ impl Provider {
         reconnecting: bool,
         details: Option<ProviderDetails>,
     ) -> Result<(), Error> {
+        if self.accounts.iter().any(|other| {
+            other.id != id
+                && other.credentials.subject == credentials.subject
+                && other.credentials.chatgpt_account_id == credentials.chatgpt_account_id
+        }) {
+            return Err("authorization_account_mismatch");
+        }
         if let Some(account) = self.accounts.iter_mut().find(|account| account.id == id) {
-            if account.credentials.subject != credentials.subject || account.credentials.chatgpt_account_id != credentials.chatgpt_account_id {
+            let current = &account.credentials;
+            let joining_workspace = !current.is_codex()
+                && current.chatgpt_account_id.is_none()
+                && credentials.is_codex()
+                && credentials.chatgpt_account_id.is_some();
+            if current.subject != credentials.subject
+                || (current.chatgpt_account_id != credentials.chatgpt_account_id && !joining_workspace)
+            {
                 return Err("authorization_account_mismatch");
             }
             account.credentials = credentials;
@@ -290,7 +318,9 @@ impl<'a> Storage<'a> {
             .key(false)?
             .open_in_place(nonce, aead::Aad::from(self.scope.as_bytes()), &mut payload)
             .map_err(|_| STORAGE)?;
-        serde_json::from_slice(plain).map(Some).map_err(|_| STORAGE)
+        let mut provider: Provider = serde_json::from_slice(plain).map_err(|_| STORAGE)?;
+        provider.require_codex_login();
+        Ok(Some(provider))
     }
 
     pub(crate) fn write(&self, provider: &Provider) -> Result<(), Error> {
@@ -413,6 +443,35 @@ mod tests {
         );
         assert_eq!(reopened.account(id).unwrap().models[0].id, "model");
         assert_eq!(reopened.settings.selected_model.as_deref(), Some("model"));
+    }
+
+    #[test]
+    fn legacy_access_and_bot_grants_require_new_consent_without_losing_preferences() {
+        let mut provider = Provider::new().unwrap();
+        provider.connect("one".into(), credentials("legacy"), false, None).unwrap();
+        let account = provider.account_mut("one").unwrap();
+        account.models.push(serde_json::from_value(json!({"id":"gpt","label":"GPT"})).unwrap());
+        account.relay = Some(crate::chatgpt_relay::Grant {
+            endpoint_id: "old".into(),
+            revision: 1,
+            model: Some("gpt".into()),
+        });
+        provider.reconcile_selection();
+        provider.require_codex_login();
+        assert!(matches!(provider.account("one").unwrap().status, Status::NeedsReauth));
+        assert!(provider.approved().next().is_none());
+
+        let mut fresh = credentials("new");
+        fresh.client_id = chatgpt_oauth::CODEX_CLIENT_ID.into();
+        fresh.chatgpt_account_id = Some("workspace".into());
+        provider.connect("one".into(), fresh.clone(), true, None).unwrap();
+        provider.require_codex_login();
+        assert!(matches!(provider.account("one").unwrap().status, Status::Connected));
+        assert!(provider.approved().next().is_none());
+        assert_eq!(provider.settings.selected_account_id.as_deref(), Some("one"));
+        assert_eq!(provider.settings.selected_model.as_deref(), Some("gpt"));
+        fresh.chatgpt_account_id = Some("other".into());
+        assert_eq!(provider.connect("one".into(), fresh, true, None), Err("authorization_account_mismatch"));
     }
 
     #[test]

@@ -243,7 +243,7 @@ export const modelMessagesZhCN = {
 		deleteBody: "本机将移除此供应商并断开其 ChatGPT 账号。",
 		status: {
 			connected: "已连接",
-			needs_reauth: "重新授权",
+			needs_reauth: "重新登录",
 			usage_limit: "已达用量限制",
 		},
 		error: {
@@ -257,12 +257,18 @@ export const modelMessagesZhCN = {
 			openUsage: "无法打开 ChatGPT 用量页面。",
 			quotaWindow: "{{hours}} 小时窗口已用 {{percent}}%",
 
-			needs_reauth: "请重新授权此 ChatGPT 账号。",
+			needs_reauth: "请点击账号重新登录 ChatGPT。",
 			usage_limit: "已达用量限制，请查询订阅余量。",
 			revocation_unconfirmed: "已尝试撤销，请在 ChatGPT 安全设置中确认连接状态。",
 			authorization_timeout: "授权已超时，请重试。",
 			authorization_scope_denied: "请在授权时允许使用 ChatGPT 套餐用量。",
 			authorization_account_mismatch: "请选择原来的 ChatGPT 账号和工作区。",
+			authorization_port_busy: "登录回调端口 1455 被占用，请结束其他登录后重试。",
+			upstream_rejected: "OpenAI 拒绝了请求，请检查账号权限。",
+			invalid_response: "OpenAI 返回的数据无法读取。",
+			rate_limited: "请求过于频繁，请稍后重试。",
+			timeout: "连接 OpenAI 超时，请重试。",
+			quota: "未能读取订阅余量，请重试。",
 			authorization_browser_unavailable: "无法打开系统浏览器，请重试。",
 			authorization_code_expired: "授权码已失效，请重新授权。",
 			refresh_too_early: "ChatGPT 授权暂时无法续期，请稍后重试。",

@@ -304,26 +304,6 @@ pub(crate) async fn access_with_account(
     account_id: &str,
     selection: Option<(&str, Option<&str>)>,
 ) -> Result<(String, Option<String>), Error> {
-    let token = access(device, state, store, context, generation, account_id, selection).await?;
-    let _disk = store.lock()?;
-    let provider = required(store.read()?)?;
-    let workspace = provider
-        .account(account_id)?
-        .credentials
-        .chatgpt_account_id
-        .clone();
-    Ok((token, workspace))
-}
-
-pub(crate) async fn access(
-    device: &DeviceModelState,
-    state: &ProviderState,
-    store: &Storage<'_>,
-    context: &Context,
-    generation: u64,
-    account_id: &str,
-    selection: Option<(&str, Option<&str>)>,
-) -> Result<String, Error> {
     let _mutation = state.mutations.lock().await;
     let _disk = store.lock()?;
     let mut provider = device.in_scope(context, generation, || required(store.read()?))?;
@@ -357,7 +337,7 @@ pub(crate) async fn access(
             }
             Err(error) => return Err(error),
         }
-        let token = account.credentials.access_token.clone();
+        let token = (account.credentials.access_token.clone(), account.credentials.chatgpt_account_id.clone());
         let needs_reauth = matches!(account.status, Status::NeedsReauth);
         device.in_scope(context, generation, || store.write(&provider))?;
         if needs_reauth {
@@ -368,7 +348,7 @@ pub(crate) async fn access(
     if now >= account.credentials.expires_at {
         return Err("refresh_too_early");
     }
-    Ok(account.credentials.access_token.clone())
+    Ok((account.credentials.access_token.clone(), account.credentials.chatgpt_account_id.clone()))
 }
 
 pub(crate) fn status_for<T>(result: &Result<T, Error>) -> Option<Status> {

@@ -199,7 +199,7 @@ pub(crate) async fn run(
     if approved()? != account_id {
         return Err("endpoint_unavailable");
     }
-    response_frames(&token, workspace.as_deref(), &body, emit)
+    response_frames(&token, workspace.as_deref(), body, emit)
         .await
         .map_err(|error| match error {
             "model_unavailable" => "model_not_found",

@@ -8,7 +8,6 @@ use std::{
     net::Ipv4Addr,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use subtle::ConstantTimeEq;
 use tauri::AppHandle;
 use tauri_plugin_opener::OpenerExt;
 use tokio::{net::TcpListener, time::timeout};
@@ -18,15 +17,15 @@ mod callback;
 use callback::{receive_callback, Callback, CALLBACK};
 
 const ISSUER: &str = "https://auth.openai.com";
-const AUTHORIZE: &str = "https://auth.openai.com/api/accounts/authorize";
-const TOKEN: &str = "https://auth.openai.com/api/accounts/oauth/token";
+const AUTHORIZE: &str = "https://auth.openai.com/oauth/authorize";
+const TOKEN: &str = "https://auth.openai.com/oauth/token";
 const REVOKE: &str = "https://auth.openai.com/api/accounts/oauth/revoke";
 const JWKS: &str = "https://auth.openai.com/.well-known/jwks.json";
-const RESOURCE: &str = "https://api.openai.com/v1";
-const REGISTRATION: &str = "dynamic_agent_client";
-const PLAN_SCOPE: &str = "chatgpt.tokens.use.direct";
+// Public identifier for the Codex loopback PKCE grant, not a client secret.
+pub(crate) const CODEX_CLIENT_ID: &str = "app_EMoamEEZ73f0CkXaXp7hrann";
+const PORT: u16 = 1455;
 const SCOPES: &str =
-    "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct";
+    "openid profile email offline_access api.connectors.read api.connectors.invoke";
 const FAILED: &str = "authorization_failed";
 type Error = &'static str;
 
@@ -48,6 +47,14 @@ pub(crate) struct Credentials {
 }
 
 impl Credentials {
+    pub(crate) fn is_codex(&self) -> bool {
+        self.client_id == CODEX_CLIENT_ID
+            && self
+                .chatgpt_account_id
+                .as_deref()
+                .is_some_and(|id| !id.trim().is_empty())
+    }
+
     pub(crate) fn refresh_due(&self, now: u64) -> bool {
         now.saturating_add(60) >= self.expires_at && now >= self.earliest_refresh_at.unwrap_or(0)
     }
@@ -101,8 +108,8 @@ struct TokenReply {
     access_token: String,
     refresh_token: Option<String>,
     id_token: Option<String>,
-    token_type: String,
-    expires_in: u64,
+    token_type: Option<String>,
+    expires_in: Option<u64>,
     #[serde(default, deserialize_with = "refresh_time")]
     earliest_refresh_at: Option<u64>,
     scope: Option<String>,
@@ -129,32 +136,70 @@ fn refresh_time<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<u64
 
 impl TokenReply {
     fn apply(self, credentials: &mut Credentials) -> Result<(), Error> {
-        let scope = self.scope.as_deref().unwrap_or(&credentials.scopes);
-        if !scope
-            .split_ascii_whitespace()
-            .any(|value| value == PLAN_SCOPE)
-        {
-            return Err("authorization_scope_denied");
-        }
+        // Some refresh responses rotate only the access token. An initial exchange
+        // still requires a refresh token; never reuse credentials from the old grant.
         let refresh_token = self
             .refresh_token
-            .filter(|token| !token.is_empty())
-            .ok_or(FAILED)?;
-        if self.access_token.is_empty()
-            || self.expires_in == 0
-            || !self.token_type.eq_ignore_ascii_case("bearer")
+            .unwrap_or_else(|| credentials.refresh_token.clone());
+        if self.access_token.trim().is_empty()
+            || refresh_token.trim().is_empty()
+            || self
+                .token_type
+                .as_deref()
+                .is_some_and(|t| !t.eq_ignore_ascii_case("bearer"))
         {
+            return Err(FAILED);
+        }
+        // The TLS token endpoint may omit expires_in. Never use access-token
+        // claims as an identity: the subject comes from the verified ID token.
+        let claims = self
+            .access_token
+            .split('.')
+            .nth(1)
+            .and_then(|s| jwt_json::<Value>(s).ok());
+        if let Some(id) = claims.as_ref().and_then(workspace) {
+            if credentials
+                .chatgpt_account_id
+                .as_deref()
+                .is_some_and(|current| current != id)
+            {
+                return Err("authorization_account_mismatch");
+            }
+            credentials.chatgpt_account_id = Some(id.into());
+        }
+        if !credentials.is_codex() {
+            return Err(FAILED);
+        }
+        let now = unix_now();
+        let expires_at = self
+            .expires_in
+            .map(|secs| now.saturating_add(secs))
+            .or_else(|| claims.as_ref()?.get("exp")?.as_u64())
+            .unwrap_or_else(|| now.saturating_add(3600));
+        if expires_at <= now {
             return Err(FAILED);
         }
         credentials.access_token = self.access_token;
         credentials.refresh_token = refresh_token;
-        credentials.expires_at = unix_now().saturating_add(self.expires_in);
+        credentials.expires_at = expires_at;
         credentials.earliest_refresh_at = self.earliest_refresh_at;
         if let Some(scope) = self.scope {
             credentials.scopes = scope;
         }
         Ok(())
     }
+}
+
+fn workspace(claims: &Value) -> Option<&str> {
+    claims
+        .get("chatgpt_account_id")
+        .or_else(|| {
+            claims
+                .get("https://api.openai.com/auth")?
+                .get("chatgpt_account_id")
+        })?
+        .as_str()
+        .filter(|id| !id.trim().is_empty())
 }
 
 fn post_form(client: &Client, endpoint: &'static str, form: &[(&str, &str)]) -> RequestBuilder {
@@ -181,7 +226,12 @@ async fn token_request(
         return serde_json::from_slice(&bytes).map_err(|_| FAILED);
     }
     let failure = serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null);
-    match failure.get("error").and_then(Value::as_str) {
+    match failure
+        .get("error")
+        .and_then(Value::as_str)
+        .or_else(|| failure.pointer("/error/code").and_then(Value::as_str))
+        .or_else(|| failure.get("code").and_then(Value::as_str))
+    {
         Some("invalid_grant") if !refreshing => Err("authorization_code_expired"),
         Some(
             "invalid_grant"
@@ -191,6 +241,7 @@ async fn token_request(
             | "refresh_token_invalidated"
             | "refresh_token_reused",
         ) if refreshing => Err("needs_reauth"),
+        _ if refreshing && status.as_u16() == 401 => Err("needs_reauth"),
         Some("invalid_client") => Err("authorization_client_invalid"),
         _ if status.is_server_error() || status.as_u16() == 429 => Err("network_error"),
         _ => Err(FAILED),
@@ -198,6 +249,9 @@ async fn token_request(
 }
 
 pub(crate) async fn refresh(credentials: &Credentials) -> Result<Credentials, Error> {
+    if !credentials.is_codex() || credentials.refresh_token.is_empty() {
+        return Err("needs_reauth");
+    }
     if unix_now() < credentials.earliest_refresh_at.unwrap_or(0) {
         return Err("refresh_too_early");
     }
@@ -207,17 +261,13 @@ pub(crate) async fn refresh(credentials: &Credentials) -> Result<Credentials, Er
             ("grant_type", "refresh_token"),
             ("client_id", &credentials.client_id),
             ("refresh_token", &credentials.refresh_token),
-            ("resource", RESOURCE),
+            ("scope", "openid profile email"),
         ],
         true,
     )
     .await?;
     let mut renewed = credentials.clone();
-    // Keep the ID token already verified at sign-in as the reauthorization hint.
-    reply.apply(&mut renewed).map_err(|error| match error {
-        "authorization_scope_denied" => "needs_reauth",
-        error => error,
-    })?;
+    reply.apply(&mut renewed)?;
     Ok(renewed)
 }
 
@@ -247,45 +297,33 @@ pub(crate) async fn revoke(credentials: &Credentials) -> Result<(), Error> {
     Err("revocation_unconfirmed")
 }
 
+// The Codex code exchange binds the callback to a fresh state and PKCE verifier.
+// Identity is checked against the signed ID token received directly over TLS.
 struct Attempt {
     state: String,
-    nonce: String,
     verifier: String,
     redirect: String,
 }
 
 impl Attempt {
-    fn authorization_url(
-        &self,
-        host_id: &str,
-        client_id: &str,
-        previous: Option<&Credentials>,
-    ) -> Url {
+    fn authorization_url(&self, previous: Option<&Credentials>) -> Url {
         let mut url = Url::parse(AUTHORIZE).expect("fixed OpenAI authorization URL");
         let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(self.verifier.as_bytes()));
         let mut query = url.query_pairs_mut();
         query.extend_pairs([
             ("response_type", "code"),
-            ("client_id", client_id),
-            ("ext_agent_host_id", host_id),
+            ("client_id", CODEX_CLIENT_ID),
             ("redirect_uri", &self.redirect),
             ("scope", SCOPES),
-            ("resource", RESOURCE),
             ("state", &self.state),
-            ("nonce", &self.nonce),
             ("code_challenge_method", "S256"),
             ("code_challenge", &challenge),
+            ("id_token_add_organizations", "true"),
+            ("codex_cli_simplified_flow", "true"),
+            ("originator", "codex_cli_rs"),
         ]);
-        if client_id == REGISTRATION {
-            query.append_pair("agent_name_hint", "Yonder");
-        }
-        if let Some(previous) = previous {
-            if !previous.id_token.is_empty() {
-                query.append_pair("id_token_hint", &previous.id_token);
-            }
-            if let Some(email) = &previous.email {
-                query.append_pair("login_hint", email);
-            }
+        if let Some(email) = previous.and_then(|old| old.email.as_deref()) {
+            query.append_pair("login_hint", email);
         }
         drop(query);
         url
@@ -294,36 +332,29 @@ impl Attempt {
 
 async fn start_attempt(
     app: &AppHandle,
-    host_id: &str,
-    client_id: &str,
     previous: Option<&Credentials>,
 ) -> Result<(Attempt, Callback), Error> {
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, PORT))
         .await
-        .map_err(|_| FAILED)?;
-    let authority = listener.local_addr().map_err(|_| FAILED)?.to_string();
+        .map_err(|e| {
+            if e.kind() == std::io::ErrorKind::AddrInUse {
+                "authorization_port_busy"
+            } else {
+                FAILED
+            }
+        })?;
+    let authority = format!("localhost:{PORT}");
     let attempt = Attempt {
         state: challenge_secret()?,
-        nonce: challenge_secret()?,
         verifier: challenge_secret()?,
         redirect: format!("http://{authority}{CALLBACK}"),
     };
     app.opener()
-        .open_url(
-            attempt
-                .authorization_url(host_id, client_id, previous)
-                .as_str(),
-            None::<&str>,
-        )
+        .open_url(attempt.authorization_url(previous).as_str(), None::<&str>)
         .map_err(|_| "authorization_browser_unavailable")?;
     let callback = timeout(
         Duration::from_secs(180),
-        receive_callback(
-            listener,
-            authority,
-            attempt.state.clone(),
-            client_id.to_owned(),
-        ),
+        receive_callback(listener, authority, attempt.state.clone()),
     )
     .await
     .map_err(|_| "authorization_timeout")??;
@@ -339,11 +370,10 @@ async fn exchange(
         client,
         &[
             ("grant_type", "authorization_code"),
-            ("client_id", &callback.client_id),
+            ("client_id", CODEX_CLIENT_ID),
             ("code", &callback.code),
             ("code_verifier", &attempt.verifier),
             ("redirect_uri", &attempt.redirect),
-            ("resource", RESOURCE),
         ],
         false,
     )
@@ -352,18 +382,12 @@ async fn exchange(
 
 pub(crate) async fn authorize(
     app: &AppHandle,
-    host_id: &str,
+    _host_id: &str,
     previous: Option<&Credentials>,
 ) -> Result<Credentials, Error> {
     let client = client()?;
-    let seed_id = previous.map_or(REGISTRATION, |record| record.client_id.as_str());
-    let (mut attempt, mut callback) = start_attempt(app, host_id, seed_id, previous).await?;
-    let mut token = exchange(&client, &attempt, &callback).await;
-    if matches!(&token, Err("authorization_code_expired")) {
-        (attempt, callback) = start_attempt(app, host_id, &callback.client_id, previous).await?;
-        token = exchange(&client, &attempt, &callback).await;
-    }
-    let token = token?;
+    let (attempt, callback) = start_attempt(app, previous).await?;
+    let token = exchange(&client, &attempt, &callback).await?;
     let id_token = token.id_token.as_deref().ok_or(FAILED)?;
     let response = client.get(JWKS).send().await.map_err(|_| "network_error")?;
     if !response.status().is_success() {
@@ -372,22 +396,16 @@ pub(crate) async fn authorize(
     let keys =
         serde_json::from_slice::<Jwks>(&response.bytes().await.map_err(|_| "network_error")?)
             .map_err(|_| FAILED)?;
-    let identity = verify_id_token(
-        id_token,
-        &keys,
-        &callback.client_id,
-        &attempt.nonce,
-        unix_now(),
-    )?;
+    let identity = verify_id_token(id_token, &keys, CODEX_CLIENT_ID, unix_now())?;
     if previous.is_some_and(|record| record.subject != identity.sub) {
         return Err("authorization_account_mismatch");
     }
     let mut credentials = Credentials {
-        client_id: callback.client_id,
+        client_id: CODEX_CLIENT_ID.into(),
         subject: identity.sub,
         chatgpt_account_id: identity
-            .auth
-            .and_then(|auth| auth.chatgpt_account_id)
+            .chatgpt_account_id
+            .or_else(|| identity.auth.and_then(|auth| auth.chatgpt_account_id))
             .filter(|id| !id.is_empty()),
         email: identity.email,
         id_token: id_token.to_owned(),
@@ -395,9 +413,15 @@ pub(crate) async fn authorize(
         refresh_token: String::new(),
         expires_at: 0,
         earliest_refresh_at: None,
-        scopes: String::new(),
+        scopes: SCOPES.into(),
     };
     token.apply(&mut credentials)?;
+    if previous
+        .and_then(|old| old.chatgpt_account_id.as_ref())
+        .is_some_and(|old| Some(old) != credentials.chatgpt_account_id.as_ref())
+    {
+        return Err("authorization_account_mismatch");
+    }
     Ok(credentials)
 }
 
@@ -435,9 +459,9 @@ struct Identity {
     azp: Option<String>,
     exp: u64,
     nbf: Option<u64>,
-    nonce: String,
     sub: String,
     email: Option<String>,
+    chatgpt_account_id: Option<String>,
     /// OpenAI's auth namespace carries the ChatGPT workspace; it is what `chatgpt-account-id` names.
     #[serde(rename = "https://api.openai.com/auth")]
     auth: Option<OpenAiAuth>,
@@ -461,7 +485,6 @@ fn verify_id_token(
     id_token: &str,
     keys: &Jwks,
     client_id: &str,
-    nonce: &str,
     now: u64,
 ) -> Result<Identity, Error> {
     let (signed, signature) = id_token.rsplit_once('.').ok_or(FAILED)?;
@@ -502,7 +525,6 @@ fn verify_id_token(
         || identity.nbf.is_some_and(|not_before| not_before > now)
         || identity.azp.as_deref().is_some_and(|azp| azp != client_id)
         || identity.sub.trim().is_empty()
-        || !bool::from(identity.nonce.as_bytes().ct_eq(nonce.as_bytes()))
     {
         return Err(FAILED);
     }

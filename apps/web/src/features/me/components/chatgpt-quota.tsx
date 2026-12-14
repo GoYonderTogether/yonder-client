@@ -1,7 +1,7 @@
 import { Button } from "@yonder/ui-components";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { ChatGptProviderAdapter, ChatGptQuota } from "./chatgpt-provider-settings.ts";
+import { type ChatGptProviderAdapter, type ChatGptQuota, chatGptError } from "./chatgpt-provider-settings.ts";
 
 export function ChatGptQuotaButton({
 	adapter,
@@ -38,7 +38,7 @@ function Quota({
 	const { t, i18n } = useTranslation();
 	const [quota, setQuota] = useState<ChatGptQuota | null>(null);
 	const [busy, setBusy] = useState(false);
-	const [error, setError] = useState(false);
+	const [error, setError] = useState<string>();
 	const lines =
 		quota?.windows.map((w) => {
 			const hours = w.windowSeconds / 3600;
@@ -79,7 +79,7 @@ function Quota({
 			>
 				{error ? (
 					<span role="alert" className="text-[var(--color-danger)]">
-						{t("models.unavailable")}
+						{t(`models.chatGpt.error.${error}`)}
 					</span>
 				) : null}
 				{quota
@@ -99,12 +99,12 @@ function Quota({
 				disabled={busy || disabled}
 				onClick={async () => {
 					setBusy(true);
-					setError(false);
+					setError(undefined);
 					try {
 						setQuota(await adapter.quota(accountId));
-					} catch {
+					} catch (cause) {
 						setQuota(null);
-						setError(true);
+						setError(chatGptError(cause) ?? "quota");
 					} finally {
 						setBusy(false);
 					}

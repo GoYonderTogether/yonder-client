@@ -7,6 +7,7 @@ import {
 	type ChatGptAccount,
 	type ChatGptProvider,
 	type ChatGptProviderAdapter,
+	chatGptError,
 	providerDetails,
 	selectAccount,
 	useChatGptSettings,
@@ -14,10 +15,6 @@ import {
 import { ChatGptQuotaButton } from "./chatgpt-quota.tsx";
 
 type Operation = "share" | "authorize" | "test" | "models" | "disconnect" | "remove";
-
-function errorCode(cause: unknown): string | undefined {
-	return typeof cause === "string" ? cause : cause instanceof Error ? cause.message : undefined;
-}
 
 export function ChatGptProviderEditor({
 	adapter,
@@ -73,7 +70,7 @@ export function ChatGptProviderEditor({
 		setError(null);
 		const report = (code: string) => {
 			const message = t(`models.chatGpt.error.${code}`);
-			if (accountId) setModelError({ accountId, message });
+			if (accountId && code !== "needs_reauth") setModelError({ accountId, message });
 			else setError(message);
 		};
 		setTestResult(null);
@@ -85,7 +82,7 @@ export function ChatGptProviderEditor({
 			return result;
 		} catch (cause) {
 			if (!active.current) return;
-			const code = errorCode(cause);
+			const code = chatGptError(cause);
 			switch (code) {
 				case "authorization_cancelled":
 				case "cancelled":
@@ -102,21 +99,8 @@ export function ChatGptProviderEditor({
 					}
 					break;
 				}
-				case "authorization_timeout":
-				case "authorization_ineligible":
-				case "authorization_scope_denied":
-				case "authorization_account_mismatch":
-				case "authorization_browser_unavailable":
-				case "authorization_code_expired":
-				case "refresh_too_early":
-				case "too_many_accounts":
-				case "invalid_settings":
-				case "network_error":
-				case "model_unavailable":
-					report(code);
-					break;
 				default:
-					report(kind);
+					report(code ?? kind);
 			}
 		} finally {
 			operation.current = null;
@@ -202,9 +186,10 @@ export function ChatGptProviderEditor({
 			: confirmation?.type === "remove"
 				? t("models.deleteConfirm", { name: provider?.name ?? draft.name })
 				: t("models.tryTitle");
-	const feedback = error ? (
+	const notice = error ?? (catalogError ? null : modelError?.message);
+	const feedback = notice ? (
 		<span role="alert" className="text-[var(--color-danger)]">
-			{error}
+			{notice}
 		</span>
 	) : undefined;
 
@@ -256,7 +241,9 @@ export function ChatGptProviderEditor({
 						<span>
 							{t("models.chatGpt.title")} · {t("models.chatGpt.local")}
 						</span>
-						{selected ? <ChatGptQuotaButton adapter={adapter} accountId={selected.id} disabled={busy} inline /> : null}
+						{selected && selected.status !== "needs_reauth" ? (
+							<ChatGptQuotaButton adapter={adapter} accountId={selected.id} disabled={busy} inline />
+						) : null}
 					</span>
 				}
 			>
@@ -308,7 +295,7 @@ export function ChatGptProviderEditor({
 					}}
 				/>
 			</ListGroup>
-			{selected && (selected.botModel || selected.models.length > 0 || selected.status !== "needs_reauth") ? (
+			{selected && selected.status !== "needs_reauth" ? (
 				<FormSection
 					title={selected.models.length ? undefined : t("models.modelsTitle")}
 					footer={testResult ? <span role="status">{testResult}</span> : undefined}
@@ -336,9 +323,7 @@ export function ChatGptProviderEditor({
 									id={shareId}
 									checked={!!selected.botModel}
 									busy={pending === "share"}
-									disabled={
-										busy || (!selected.botModel && (!draft.selectedModel || selected.status === "needs_reauth"))
-									}
+									disabled={busy || (!selected.botModel && !draft.selectedModel)}
 									onChange={(event) => share(event.currentTarget.checked ? draft.selectedModel : null)}
 								/>
 							</label>
@@ -350,7 +335,7 @@ export function ChatGptProviderEditor({
 								variant="secondary"
 								size="sm"
 								loading={pending === "test"}
-								disabled={busy || !draft.selectedModel || selected.status === "needs_reauth"}
+								disabled={busy || !draft.selectedModel}
 								onClick={() => setConfirmation({ type: "test" })}
 							>
 								{t("models.tryTitle")}
@@ -359,18 +344,13 @@ export function ChatGptProviderEditor({
 							draft.selectedModel &&
 							selected.botModel !== draft.selectedModel &&
 							adapter.share ? (
-								<Button
-									variant="link"
-									size="sm"
-									disabled={busy || selected.status === "needs_reauth"}
-									onClick={() => share(draft.selectedModel)}
-								>
+								<Button variant="link" size="sm" disabled={busy} onClick={() => share(draft.selectedModel)}>
 									{t("models.chatGpt.changeShared")}
 								</Button>
 							) : null}
 						</div>
 					) : null}
-					{selected.status !== "needs_reauth" && (catalogError || !selected.models.length) ? (
+					{catalogError || !selected.models.length ? (
 						loadingModels ? (
 							<span role="status">{t("app.loading")}</span>
 						) : (

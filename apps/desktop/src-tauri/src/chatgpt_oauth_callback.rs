@@ -1,4 +1,4 @@
-use super::{Error, FAILED, REGISTRATION};
+use super::{Error, CODEX_CLIENT_ID, FAILED};
 use http_body_util::Full;
 use hyper::{
     body::{Bytes, Incoming},
@@ -28,15 +28,10 @@ pub(super) const CALLBACK: &str = "/auth/callback";
 
 pub(super) struct Callback {
     pub(super) code: String,
-    pub(super) client_id: String,
 }
 
 // Requests without the pending state cannot complete or cancel this attempt.
-pub(super) fn callback_query(
-    url: &Url,
-    state: &str,
-    client_id: &str,
-) -> Option<Result<Callback, Error>> {
+pub(super) fn callback_query(url: &Url, state: &str) -> Option<Result<Callback, Error>> {
     let mut values = HashMap::new();
     for (key, value) in url.query_pairs() {
         if values.insert(key, value).is_some() {
@@ -53,27 +48,18 @@ pub(super) fn callback_query(
             FAILED
         }));
     }
-    let returned = values.get("client_id").map(|value| value.as_ref());
-    let issued = match (client_id == REGISTRATION, returned) {
-        (true, Some(value))
-            if value != REGISTRATION
-                && !value.is_empty()
-                && value.len() <= 256
-                && value.bytes().all(|byte| byte.is_ascii_graphic()) =>
-        {
-            value
-        }
-        (false, None) => client_id,
-        (false, Some(value)) if value == client_id => value,
-        _ => return Some(Err("authorization_account_mismatch")),
-    };
+    if values
+        .get("client_id")
+        .is_some_and(|value| value != CODEX_CLIENT_ID)
+    {
+        return Some(Err("authorization_account_mismatch"));
+    }
     Some(
         values
             .get("code")
             .filter(|code| !code.is_empty() && code.len() <= 4096)
             .map(|code| Callback {
                 code: code.to_string(),
-                client_id: issued.to_owned(),
             })
             .ok_or(FAILED),
     )
@@ -83,7 +69,6 @@ pub(super) async fn receive_callback(
     listener: TcpListener,
     authority: String,
     state: String,
-    client_id: String,
 ) -> Result<Callback, Error> {
     enum Ready {
         Callback(Result<Callback, Error>),
@@ -91,7 +76,6 @@ pub(super) async fn receive_callback(
     }
     let authority = Arc::new(authority);
     let state = Arc::new(state);
-    let client_id = Arc::new(client_id);
     let mut connections = JoinSet::new();
     loop {
         let next = poll_fn(|context| {
@@ -118,7 +102,6 @@ pub(super) async fn receive_callback(
                     socket,
                     authority.clone(),
                     state.clone(),
-                    client_id.clone(),
                 ));
             }
         }
@@ -129,7 +112,6 @@ async fn callback_connection(
     socket: TcpStream,
     authority: Arc<String>,
     state: Arc<String>,
-    client_id: Arc<String>,
 ) -> Option<Result<Callback, Error>> {
     let captured = Arc::new(Mutex::new(None));
     let output = captured.clone();
@@ -143,7 +125,7 @@ async fn callback_connection(
                 .is_some_and(|host| host.as_bytes() == authority.as_bytes()))
         .then(|| Url::parse(&format!("http://{authority}{}", request.uri())).ok())
         .flatten()
-        .and_then(|url| callback_query(&url, &state, &client_id));
+        .and_then(|url| callback_query(&url, &state));
         let (status, message) = match parsed {
             Some(result) => {
                 let accepted = result.is_ok();

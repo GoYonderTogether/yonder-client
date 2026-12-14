@@ -437,3 +437,54 @@ test("reopening a connected ChatGPT account loads a missing catalog and offers o
 	expect(models).toHaveBeenCalledTimes(2);
 	expect(save).not.toHaveBeenCalled();
 });
+
+test("a legacy account signs in once before fetching models or subscription usage", async () => {
+	const old: ChatGptProvider = {
+		saved: true,
+		name: "OpenAI",
+		note: "Personal",
+		selectedAccountId: "one",
+		selectedModel: null,
+		accounts: [{ id: "one", email: "one@example.com", status: "needs_reauth", models: [] }],
+	};
+	const active: ChatGptProvider = {
+		...old,
+		accounts: old.accounts.map((account) => ({ ...account, status: "connected" })),
+	};
+	const authorize = vi.fn().mockResolvedValue(active);
+	const models = vi.fn().mockResolvedValue({
+		...active,
+		accounts: [{ ...active.accounts[0], models: [{ id: "gpt-one", label: "One" }] }],
+		selectedModel: "gpt-one",
+	});
+	const quota = vi
+		.fn()
+		.mockRejectedValueOnce("rate_limited")
+		.mockRejectedValueOnce(new Error("private upstream error"));
+	show("en", "edit-openai", vi.fn(), {
+		scope: "device",
+		read: vi.fn().mockResolvedValue(old),
+		subscribe: () => () => {},
+		authorize,
+		cancel: vi.fn(),
+		save: vi.fn(),
+		disconnect: vi.fn(),
+		test: vi.fn(),
+		models,
+		remove: vi.fn(),
+		quota,
+	});
+	const login = await screen.findByRole("button", { name: /one@example\.com.*Sign in again/ });
+	expect(models).not.toHaveBeenCalled();
+	expect(screen.queryByRole("button", { name: "Check subscription usage" })).toBeNull();
+	await userEvent.click(login);
+	expect(await screen.findByRole("button", { name: "Try it" })).toBeEnabled();
+	expect(authorize).toHaveBeenCalledWith("one", { name: "OpenAI", note: "Personal" });
+	expect(models).toHaveBeenCalledTimes(1);
+	const check = screen.getByRole("button", { name: "Check subscription usage" });
+	await userEvent.click(check);
+	expect(await screen.findByRole("alert")).toHaveTextContent("Too many requests");
+	await userEvent.click(check);
+	expect(await screen.findByRole("alert")).toHaveTextContent("Could not load subscription usage");
+	expect(screen.queryByText(/private upstream/)).toBeNull();
+});

@@ -1,5 +1,6 @@
 use crate::{
-    device_model_http::{client, rejection, request_error, Wire},
+    chatgpt_oauth::client,
+    device_model_http::{rejection, request_error, Wire},
     device_model_sse::SseFrames,
 };
 use reqwest::Response;
@@ -9,12 +10,11 @@ use std::time::Duration;
 
 type Error = &'static str;
 /// ChatGPT's own Codex backend: a subscription's quota is spent here, not on api.openai.com.
-const CODEX_BASE: &str = "https://chatgpt.com/backend-api/codex";
 const MODELS: &str = "https://chatgpt.com/backend-api/codex/models";
 const RESPONSES: &str = "https://chatgpt.com/backend-api/codex/responses";
 /// The client identity ChatGPT gates the Codex catalog by; the same one Codex CLI sends.
 pub(crate) const ORIGINATOR: &str = "codex_cli_rs";
-pub(crate) const CLIENT_VERSION: &str = "0.159.0";
+pub(crate) const CLIENT_VERSION: &str = "0.177.3";
 const MAX_JSON: usize = 1024 * 1024;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -25,28 +25,49 @@ pub(crate) struct Model {
     pub(crate) efforts: Option<Vec<String>>,
 }
 
-/// ChatGPT's backend takes identity from these headers, not only the bearer: an account id
-/// names the workspace, and the originator/version pair is what the catalog is gated by.
-fn identity(request: reqwest::RequestBuilder, token: &str, account_id: Option<&str>) -> reqwest::RequestBuilder {
-    let request = request
+// Use the login transport (device proxy settings and no redirects) for every subscription request.
+fn request(
+    endpoint: &'static str,
+    token: &str,
+    account_id: Option<&str>,
+) -> Result<reqwest::RequestBuilder, Error> {
+    let workspace = account_id
+        .filter(|id| !id.trim().is_empty())
+        .ok_or("needs_reauth")?;
+    let client = client()?;
+    let builder = match endpoint {
+        MODELS => client.get(format!("{MODELS}?client_version={CLIENT_VERSION}")),
+        USAGE => client
+            .get(USAGE)
+            .header("user-agent", "codex-cli")
+            .timeout(Duration::from_secs(15)),
+        RESPONSES => client
+            .post(RESPONSES)
+            .header("content-type", "application/json")
+            .timeout(Duration::from_secs(120)),
+        _ => return Err("invalid_request"),
+    };
+    let mut builder = builder
         .bearer_auth(token)
-        .header("originator", ORIGINATOR)
-        .header("version", CLIENT_VERSION)
-        .header("accept", "application/json");
-    match account_id.filter(|id| !id.is_empty()) {
-        Some(id) => request.header("chatgpt-account-id", id),
-        None => request,
+        .header("chatgpt-account-id", workspace)
+        .header(
+            "accept",
+            if endpoint == RESPONSES {
+                "text/event-stream"
+            } else {
+                "application/json"
+            },
+        );
+    if endpoint != USAGE {
+        builder = builder
+            .header("originator", ORIGINATOR)
+            .header("version", CLIENT_VERSION);
     }
+    Ok(builder)
 }
 
 pub(crate) async fn models(token: &str, account_id: Option<&str>) -> Result<Vec<Model>, Error> {
-    let response = identity(
-        client(Duration::from_secs(25))
-            .map_err(|_| "network_error")?
-            .get(MODELS),
-        token,
-        account_id,
-    )
+    let response = request(MODELS, token, account_id)?
         .send()
         .await
         .map_err(|_| "network_error")?;
@@ -55,18 +76,37 @@ pub(crate) async fn models(token: &str, account_id: Option<&str>) -> Result<Vec<
 }
 
 fn catalog(body: &Value, token: &str) -> Result<Vec<Model>, Error> {
-    let models = body
-        .get("models")
-        .and_then(Value::as_array)
-        .ok_or("invalid_response")?;
+    let entries = ["models", "data", "items"]
+        .iter()
+        .find_map(|k| body[*k].as_array())
+        .or_else(|| body.as_array());
+    let map = body["models"].as_object();
+    if entries.is_none() && map.is_none() {
+        return Err("invalid_response");
+    }
+    let models = entries
+        .into_iter()
+        .flatten()
+        .map(|item| (None, item))
+        .chain(
+            map.into_iter()
+                .flatten()
+                .map(|(key, item)| (Some(key.as_str()), item)),
+        );
     let mut available: Vec<Model> = Vec::new();
-    for entry in models {
-        if entry.get("visibility").and_then(Value::as_str) != Some("list") {
+    for (key, entry) in models {
+        if entry.get("visibility").is_some_and(|value| value != "list") {
             continue;
         }
         let Some(id) = entry
-            .get("slug")
-            .and_then(Value::as_str)
+            .as_str()
+            .or_else(|| {
+                ["slug", "id", "model", "name"]
+                    .iter()
+                    .find_map(|field| entry[*field].as_str())
+            })
+            .or(key)
+            .map(str::trim)
             .filter(|id| valid_id(id))
         else {
             continue;
@@ -91,6 +131,9 @@ fn catalog(body: &Value, token: &str) -> Result<Vec<Model>, Error> {
         if available.len() == 100 {
             break;
         }
+    }
+    if available.is_empty() {
+        return Err("model_unavailable");
     }
     Ok(available)
 }
@@ -137,18 +180,10 @@ const USAGE: &str = "https://chatgpt.com/backend-api/wham/usage";
 
 /// `GET /backend-api/wham/usage`: the subscription's own remaining quota. Read-only.
 pub(crate) async fn quota(token: &str, account_id: Option<&str>) -> Result<Quota, Error> {
-    let response = identity(
-        client(Duration::from_secs(20))
-            .map_err(|_| "network_error")?
-            .get(USAGE)
-            .header("accept", "application/json")
-            .header("user-agent", "codex-cli"),
-        token,
-        account_id,
-    )
-    .send()
-    .await
-    .map_err(|_| "network_error")?;
+    let response = request(USAGE, token, account_id)?
+        .send()
+        .await
+        .map_err(|_| "network_error")?;
     let body = read_json(accepted(response).await?).await?;
     Ok(quota_of(&body))
 }
@@ -203,44 +238,85 @@ pub(crate) async fn stream(
     if let Some(effort) = effort {
         body["reasoning"] = json!({ "effort": effort });
     }
-    if !valid_id(model) { return Err("invalid_request"); }
-    response_frames(token,account_id,&body, |frame| {
+    if !valid_id(model) {
+        return Err("invalid_request");
+    }
+    response_frames(token, account_id, body, |frame| {
         let payload = frame.strip_prefix("data: ").ok_or("invalid_response")?;
         let event = serde_json::from_str(payload).map_err(|_| "invalid_response")?;
         response_event(&event, &mut emit)
-    }).await
+    })
+    .await
+}
+
+// The Codex backend is stateless. Adapt only after validating the incoming relay request.
+fn codex_body(mut body: Value) -> Result<Vec<u8>, Error> {
+    let fields = body.as_object_mut().ok_or("invalid_request")?;
+    fields.remove("max_output_tokens");
+    fields.insert("store".into(), json!(false));
+    fields.insert("stream".into(), json!(true));
+    fields.insert("include".into(), json!(["reasoning.encrypted_content"]));
+    fields.entry("tools").or_insert(json!([]));
+    fields.entry("parallel_tool_calls").or_insert(json!(true));
+    fields.entry("instructions").or_insert(json!(""));
+    if matches!(
+        fields.get("model").and_then(Value::as_str),
+        Some("gpt-6.2-sol" | "gpt-6.2-astra" | "gpt-6.3-astra")
+    ) && fields["instructions"]
+        .as_str()
+        .is_some_and(|text| !text.trim().is_empty())
+    {
+        let content = fields
+            .insert("instructions".into(), json!(""))
+            .ok_or("invalid_request")?;
+        let input = fields
+            .get_mut("input")
+            .and_then(Value::as_array_mut)
+            .ok_or("invalid_request")?;
+        input.insert(
+            0,
+            json!({"type":"message","role":"developer","content":content}),
+        );
+    }
+    let bytes = serde_json::to_vec(&body).map_err(|_| "invalid_request")?;
+    if bytes.len() > MAX_JSON {
+        return Err("invalid_request");
+    }
+    Ok(bytes)
 }
 
 /// Both local tasks and explicitly approved Bot endpoints use the same fixed subscription API.
 pub(crate) async fn response_frames(
     token: &str,
     account_id: Option<&str>,
-    body: &Value,
-    mut emit: impl FnMut(String) -> Result<(), Error>,
+    body: Value,
+    emit: impl FnMut(String) -> Result<(), Error>,
 ) -> Result<(), Error> {
-    let body = serde_json::to_vec(body).map_err(|_| "invalid_request")?;
-    if body.len() > MAX_JSON {
-        return Err("invalid_request");
-    }
-    let response = identity(
-        client(Duration::from_secs(120))
-            .map_err(|_| "network_error")?
-            .post(RESPONSES)
-            .header("content-type", "application/json")
-            .header("accept", "text/event-stream"),
-        token,
-        account_id,
-    )
-        .body(body)
+    let response = request(RESPONSES, token, account_id)?
+        .body(codex_body(body)?)
         .send()
         .await
         .map_err(request_error)?;
+    receive(response, token, account_id, emit).await
+}
+
+async fn receive(
+    response: Response,
+    token: &str,
+    account_id: Option<&str>,
+    mut emit: impl FnMut(String) -> Result<(), Error>,
+) -> Result<(), Error> {
     let mut response = accepted(response).await?;
     if !response
         .headers()
         .get("content-type")
         .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.split(';').next() == Some("text/event-stream"))
+        .is_some_and(|value| {
+            value
+                .split(';')
+                .next()
+                .is_some_and(|mime| mime.trim().eq_ignore_ascii_case("text/event-stream"))
+        })
     {
         return Err("invalid_response");
     }
@@ -265,8 +341,13 @@ struct ResponseGuard {
 }
 
 impl ResponseGuard {
-    fn forward(&mut self, frame: String, token: &str, workspace: Option<&str>,
-        emit: &mut impl FnMut(String) -> Result<(), Error>) -> Result<(), Error> {
+    fn forward(
+        &mut self,
+        frame: String,
+        token: &str,
+        workspace: Option<&str>,
+        emit: &mut impl FnMut(String) -> Result<(), Error>,
+    ) -> Result<(), Error> {
         let payload = frame.strip_prefix("data: ").ok_or("invalid_response")?;
         let event: Value = serde_json::from_str(payload).map_err(|_| "invalid_response")?;
         // Error bodies can mention account details. Map their code locally and never forward them.
@@ -278,19 +359,28 @@ impl ResponseGuard {
         }
         let mut held = 0;
         for secret in secrets {
-            if crate::device_model_http::contains_credential(&event, secret) || self.prefix.contains(secret) {
+            if crate::device_model_http::contains_credential(&event, secret)
+                || self.prefix.contains(secret)
+            {
                 return Err("invalid_response");
             }
             let n = self.prefix.len().min(secret.len().saturating_sub(1));
-            held = held.max((1..=n).rev().find(|n| self.prefix.as_bytes().ends_with(&secret.as_bytes()[..*n])).unwrap_or(0));
+            held = held.max(
+                (1..=n)
+                    .rev()
+                    .find(|n| self.prefix.as_bytes().ends_with(&secret.as_bytes()[..*n]))
+                    .unwrap_or(0),
+            );
         }
         if held > 0 && event["type"] != "response.completed" {
-            self.prefix.drain(..self.prefix.len()-held);
+            self.prefix.drain(..self.prefix.len() - held);
             self.held.push(frame);
             return Ok(());
         }
         self.prefix.clear();
-        for pending in self.held.drain(..) { emit(pending)?; }
+        for pending in self.held.drain(..) {
+            emit(pending)?;
+        }
         emit(frame)
     }
 }
@@ -313,7 +403,10 @@ fn response_event(
             0,
         )),
         Some("error") => Err(upstream_error(
-            event["code"].as_str().or_else(|| event.pointer("/error/code").and_then(Value::as_str)), 0,
+            event["code"]
+                .as_str()
+                .or_else(|| event.pointer("/error/code").and_then(Value::as_str)),
+            0,
         )),
         Some("response.incomplete") => Err("upstream_rejected"),
         _ => Ok(()),
@@ -326,9 +419,13 @@ async fn accepted(response: Response) -> Result<Response, Error> {
     }
     let status = response.status().as_u16();
     let body = read_json(response).await.ok();
-    let code = body
-        .as_ref()
-        .and_then(|value| value["error"]["code"].as_str().or_else(|| value["error"]["type"].as_str()));
+    let code = body.as_ref().and_then(|value| {
+        let error = value
+            .get("error")
+            .or_else(|| value.get("detail"))
+            .unwrap_or(value);
+        error["code"].as_str().or_else(|| error["type"].as_str())
+    });
     Err(upstream_error(code, status))
 }
 
@@ -347,16 +444,18 @@ fn upstream_error(code: Option<&str>, status: u16) -> Error {
     match (code, status) {
         (
             Some(
-                "subscription_sharing_usage_limit_exceeded"
+                "usage_limit_reached"
+                | "quota_exhausted"
+                | "subscription_sharing_usage_limit_exceeded"
                 | "subscription_sharing_workplace_individual_usage_limit_exceeded",
             ),
             _,
         ) => "usage_limit",
-        (Some("subscription_sharing_user_not_eligible"), _) | (_, 403) => {
-            "authorization_ineligible"
-        }
+        (Some("subscription_sharing_user_not_eligible"), _) => "authorization_ineligible",
         (Some("subscription_sharing_usage_unavailable"), _) | (_, 503) => "network_error",
-        (_, 401) => "needs_reauth",
+        (Some("token_expired" | "token_invalidated" | "invalid_token" | "invalid_api_key"), _) => {
+            "needs_reauth"
+        }
         (Some("model_not_found"), _) => "model_unavailable",
         _ => rejection(code, status),
     }
@@ -372,6 +471,144 @@ pub(crate) fn verified_text(text: String, token: &str) -> Result<String, Error> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn requests_bind_workspace_and_negotiate_one_content_type() {
+        for endpoint in [MODELS, USAGE, RESPONSES] {
+            let request = request(endpoint, "fake", Some("workspace"))
+                .unwrap()
+                .build()
+                .unwrap();
+            assert_eq!(request.headers()["authorization"], "Bearer fake");
+            assert_eq!(request.headers()["chatgpt-account-id"], "workspace");
+            assert_eq!(request.headers().get_all("accept").iter().count(), 1);
+            assert_eq!(
+                request.headers()["accept"],
+                if endpoint == RESPONSES {
+                    "text/event-stream"
+                } else {
+                    "application/json"
+                }
+            );
+            assert_eq!(request.url().host_str(), Some("chatgpt.com"));
+            if endpoint == MODELS {
+                assert_eq!(
+                    request.url().as_str(),
+                    format!("{MODELS}?client_version={CLIENT_VERSION}")
+                );
+                assert_eq!(request.headers()["originator"], ORIGINATOR);
+                assert_eq!(request.headers()["version"], CLIENT_VERSION);
+            } else {
+                assert_eq!(request.url().as_str(), endpoint);
+            }
+            if endpoint == USAGE {
+                assert_eq!(request.headers()["user-agent"], "codex-cli");
+            }
+        }
+        assert!(matches!(request(MODELS, "fake", None), Err("needs_reauth")));
+    }
+
+    #[test]
+    fn accepts_catalog_variants_without_exposing_hidden_models() {
+        for body in [
+            json!({"models":{"example":{}}}),
+            json!({"data":[{"id":"example"}]}),
+            json!({"items":["example"]}),
+            json!(["example", "example"]),
+        ] {
+            let entries = catalog(&body, "secret").unwrap();
+            assert_eq!(entries.len(), 1);
+            assert_eq!(entries[0].id, "example");
+        }
+        assert_eq!(
+            catalog(&json!({"models":[]}), "secret").err(),
+            Some("model_unavailable")
+        );
+    }
+
+    #[test]
+    fn codex_body_preserves_tool_exchange_and_satisfies_local_trial_defaults() {
+        let trial = json!({"model":"test","input":[{"role":"user","content":"OK"}]});
+        let sent: Value = serde_json::from_slice(&codex_body(trial).unwrap()).unwrap();
+        assert_eq!(sent["instructions"], "");
+        assert_eq!(sent["tools"], json!([]));
+        assert_eq!(sent["stream"], true);
+        assert_eq!(sent["store"], false);
+        assert_eq!(sent["parallel_tool_calls"], true);
+        let relay = json!({
+            "model":"gpt-6.3-astra","instructions":"answer carefully","stream":true,"store":false,
+            "max_output_tokens":1024, "parallel_tool_calls":false,"reasoning":{"effort":"high"},
+            "tools":[{"type":"function","name":"lookup","parameters":{"type":"object"}}],
+            "input":[{"role":"user","content":"find"},
+                {"type":"function_call","name":"lookup","call_id":"a","arguments":"{}"},
+                {"type":"function_call_output","call_id":"a","output":"ok"}]
+        });
+        crate::device_model_http::check_responses_body(&relay).unwrap();
+        let sent: Value = serde_json::from_slice(&codex_body(relay.clone()).unwrap()).unwrap();
+        assert_eq!(sent["input"][0]["role"], "developer");
+        assert_eq!(sent["input"][0]["content"], relay["instructions"]);
+        assert_eq!(
+            &sent["input"].as_array().unwrap()[1..],
+            relay["input"].as_array().unwrap()
+        );
+        for field in ["tools", "parallel_tool_calls", "reasoning"] {
+            assert_eq!(sent[field], relay[field]);
+        }
+        assert_eq!(sent["include"], json!(["reasoning.encrypted_content"]));
+        assert!(sent.get("max_output_tokens").is_none());
+    }
+
+    #[test]
+    fn codex_stream_and_rejections_use_the_same_transport_as_the_relay() {
+        tauri::async_runtime::block_on(async {
+            let response = |status, data: &str| -> Response {
+                tauri::http::Response::builder()
+                    .status(status)
+                    .header("content-type", "text/event-stream; charset=utf-8")
+                    .body(data.to_owned())
+                    .unwrap()
+                    .into()
+            };
+            let data = concat!(
+                "data: {\"type\":\"response.output_item.added\",\"item\":{\"type\":\"function_call\",\"name\":\"lookup\"}}\n\n",
+                "data: {\"type\":\"response.function_call_arguments.delta\",\"delta\":\"{}\"}\n\n",
+                "data: {\"type\":\"response.completed\"}\n\n"
+            );
+            let mut frames = String::new();
+            receive(response(200, data), "fake", Some("workspace"), |s| {
+                frames.push_str(&s);
+                Ok(())
+            })
+            .await
+            .unwrap();
+            assert_eq!(frames, data);
+            for (status, body, expected) in [
+                (401, "gateway", "upstream_rejected"),
+                (403, "gateway", "upstream_rejected"),
+                (
+                    401,
+                    r#"{"error":{"code":"token_invalidated"}}"#,
+                    "needs_reauth",
+                ),
+                (
+                    429,
+                    r#"{"detail":{"type":"usage_limit_reached"}}"#,
+                    "usage_limit",
+                ),
+                (
+                    429,
+                    r#"{"error":{"type":"rate_limit_exceeded"}}"#,
+                    "rate_limited",
+                ),
+            ] {
+                let error = receive(response(status, body), "fake", None, |_| {
+                    panic!("upstream error forwarded")
+                })
+                .await;
+                assert_eq!(error, Err(expected));
+            }
+        });
+    }
 
     #[test]
     fn catalog_preserves_visible_model_order_and_uses_only_advertised_efforts() {
@@ -423,7 +660,10 @@ mod tests {
             .unwrap());
         assert_eq!(text, "ok");
         let failed = b"data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"subscription_sharing_usage_limit_exceeded\"}}}\n\n";
-        assert_eq!(parser.push(failed, None, &mut |_| panic!("forwarded error")), Err("usage_limit"));
+        assert_eq!(
+            parser.push(failed, None, &mut |_| panic!("forwarded error")),
+            Err("usage_limit")
+        );
         assert_eq!(
             response_event(
                 &json!({"type":"response.failed","response":{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}}),
@@ -441,24 +681,55 @@ mod tests {
     fn relay_keeps_tool_events_but_never_echoes_credentials_or_untrusted_errors() {
         let mut guard = ResponseGuard::default();
         let mut seen = vec![];
-        let mut emit = |data| { seen.push(data); Ok(()) };
-        let mut send = |event: Value| guard.forward(format!("data: {event}\n\n"), "fixture-key", Some("test-workspace"), &mut emit);
+        let mut emit = |data| {
+            seen.push(data);
+            Ok(())
+        };
+        let mut send = |event: Value| {
+            guard.forward(
+                format!("data: {event}\n\n"),
+                "fixture-key",
+                Some("test-workspace"),
+                &mut emit,
+            )
+        };
         let tool = json!({"type":"response.output_item.added","item":{"type":"function_call","name":"lookup"}});
         send(tool.clone()).unwrap();
         let arg = json!({"type":"response.function_call_arguments.delta","delta":"{}"});
         send(arg.clone()).unwrap();
-        for code in ["subscription_sharing_usage_limit_exceeded","subscription_sharing_workplace_individual_usage_limit_exceeded"] {
-            assert_eq!(send(json!({"type":"response.failed","response":{"error":{"code":code}}})), Err("usage_limit"));
+        for code in [
+            "subscription_sharing_usage_limit_exceeded",
+            "subscription_sharing_workplace_individual_usage_limit_exceeded",
+        ] {
+            assert_eq!(
+                send(json!({"type":"response.failed","response":{"error":{"code":code}}})),
+                Err("usage_limit")
+            );
         }
         assert_eq!(upstream_error(None, 429), "rate_limited");
-        assert_eq!(upstream_error(Some("insufficient_quota"), 429), "insufficient_quota");
+        assert_eq!(
+            upstream_error(Some("insufficient_quota"), 429),
+            "insufficient_quota"
+        );
         assert_eq!(upstream_error(None, 504), "timeout");
         assert_eq!(upstream_error(None, 500), "upstream_rejected");
-        assert_eq!(send(json!({"type":"error","error":{"code":"rate_limit_exceeded"}})), Err("rate_limited"));
-        assert_eq!(send(json!({"type":"response.created","workspace":"test-workspace"})),Err("invalid_response"));
+        assert_eq!(
+            send(json!({"type":"error","error":{"code":"rate_limit_exceeded"}})),
+            Err("rate_limited")
+        );
+        assert_eq!(
+            send(json!({"type":"response.created","workspace":"test-workspace"})),
+            Err("invalid_response")
+        );
         send(json!({"type":"response.output_text.delta","delta":"fixture-"})).unwrap();
-        assert_eq!(send(json!({"type":"response.output_text.delta","delta":"key"})),Err("invalid_response"));
-        assert_eq!(seen,[format!("data: {tool}\n\n"),format!("data: {arg}\n\n")]);
+        assert_eq!(
+            send(json!({"type":"response.output_text.delta","delta":"key"})),
+            Err("invalid_response")
+        );
+        assert_eq!(
+            seen,
+            [format!("data: {tool}\n\n"), format!("data: {arg}\n\n")]
+        );
     }
 
     #[test]
@@ -487,7 +758,8 @@ mod tests {
         assert_eq!(quota.credits, None);
         assert!(!quota.unlimited);
         // An unlimited plan has no balance to show.
-        let unlimited = quota_of(&json!({ "credits": {"has_credits": true, "unlimited": true, "balance": 5} }));
+        let unlimited =
+            quota_of(&json!({ "credits": {"has_credits": true, "unlimited": true, "balance": 5} }));
         assert!(unlimited.unlimited);
         assert_eq!(unlimited.credits, None);
     }

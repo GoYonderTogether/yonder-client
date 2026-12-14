@@ -171,3 +171,39 @@ export function useChatGptSettings(
 		dirty: !same(normalized, settings(provider)) && (!writing || !same(normalized, writing)),
 	};
 }
+
+/** Only translate known local error codes. Never display raw upstream details. */
+export function chatGptError(cause: unknown): string | undefined {
+	const code = typeof cause === "string" ? cause : cause instanceof Error ? cause.message : undefined;
+	switch (code) {
+		case "authorization_cancelled":
+		case "cancelled":
+		case "needs_reauth":
+		case "usage_limit":
+		case "revocation_unconfirmed":
+		case "authorization_timeout":
+		case "authorization_ineligible":
+		case "authorization_scope_denied":
+		case "authorization_account_mismatch":
+		case "authorization_browser_unavailable":
+		case "authorization_code_expired":
+		case "authorization_port_busy":
+		case "refresh_too_early":
+		case "too_many_accounts":
+		case "invalid_settings":
+		case "network_error":
+		case "model_unavailable":
+		case "rate_limited":
+		case "upstream_rejected":
+		case "invalid_response":
+		case "timeout":
+			return code;
+		case "connection_interrupted":
+		case "endpoint_unavailable":
+			return "network_error";
+		case "insufficient_quota":
+			return "usage_limit";
+		default:
+			return undefined;
+	}
+}
