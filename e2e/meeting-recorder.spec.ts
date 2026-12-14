@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import type { StartLiveMeetingRequest } from "@yonder/protocol";
 import type { MeetingRecording } from "../apps/web/src/features/meetings/index.ts";
-import { conversation, isolateChat } from "./chat-fixture.ts";
+import { conversation, isolateChat, person } from "./chat-fixture.ts";
 
 const audio = readFileSync("e2e/fixtures/attachment-preview/audio.wav");
 
@@ -19,11 +19,8 @@ for (const mobile of [false, true]) {
 					}
 				: { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0)" }),
 		});
-		// A simulated Tauri shell resolves its API against PRODUCTION_API_ORIGIN (config.ts), which this
-		// fixture cannot intercept, so the shell path stops at sign-in. The recording itself is proven by
-		// the browser recorder spec until the shell harness can point the API at the test server.
+		// Inject the native bridge after the isolated browser session has loaded.
 		test("starts from the chat menu and stays available across app navigation", async ({ page }) => {
-			test.skip(mobile, "simulated iOS shell boots against the production API origin");
 			await isolateChat(page, { items: [] });
 			let manifest: StartLiveMeetingRequest | undefined;
 			let accepted = false;
@@ -55,6 +52,11 @@ for (const mobile of [false, true]) {
 			});
 			await page.goto("/messages/main");
 			await expect(page.getByRole("button", { name: "语音输入", exact: true })).toBeVisible();
+			// Leave the attachment menu in the browser; only mock native recording commands.
+			if (mobile) {
+				await page.getByRole("button", { name: "添加附件", exact: true }).click();
+				await expect(page.getByRole("button", { name: "录音笔记", exact: true })).toBeVisible();
+			}
 			await page.evaluate(
 				(audio) => {
 					const owner = "chat-person";
@@ -76,15 +78,18 @@ for (const mobile of [false, true]) {
 						error: null,
 					};
 					const recordings: MeetingRecording[] = [];
+					const health = { inputRecovering: false, audioSilent: false, inputFallback: false };
 					const calls: string[] = [];
 					const state = () => ({
 						supported: true,
 						activeId,
 						pauseSupported: true,
 						paused,
+						...health,
 						recordings: structuredClone(recordings),
 					});
 					Object.assign(window, {
+						__inputHealth: health,
 						__meetingRecorderCalls: calls,
 						__TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
 						__TAURI_INTERNALS__: {
@@ -135,20 +140,29 @@ for (const mobile of [false, true]) {
 				},
 				[...audio],
 			);
-			const openRecorder = async () => {
-				// Recording notes live in the composer's 添加附件 menu now (the old 发起聊天 menu retired).
-				await page.getByRole("button", { name: "添加附件", exact: true }).click();
-				await page.getByRole("button", { name: "录音笔记", exact: true }).click();
-			};
-			await openRecorder();
+			if (!mobile) await page.getByRole("button", { name: "添加附件", exact: true }).click();
+			await page.getByRole("button", { name: "录音笔记", exact: true }).click();
 			const stop = page.getByRole("button", { name: "结束录音", exact: true });
 			await expect(stop).toBeVisible();
 			await expect(page.getByRole("status", { name: "录制时长" })).toHaveText("00:00:12");
 			await expect(page.locator("[data-recording-panel]")).toBeVisible();
 			await expect(page.getByRole("textbox", { name: "录音标题" })).toHaveCount(0);
 			await expect(page.getByRole("button", { name: "暂停录音", exact: true })).toHaveCount(0);
+			const setInput = (flags: Record<string, boolean>) =>
+				page.evaluate((flags) => {
+					Object.assign((window as unknown as { __inputHealth: object }).__inputHealth, flags);
+				}, flags);
+			await setInput({ inputRecovering: true });
+			await expect(page.getByText("正在恢复收音", { exact: true })).toBeVisible();
+			await setInput({ inputRecovering: false, inputFallback: true });
+			await expect(page.getByText("已切至内置麦克风", { exact: true })).toBeVisible();
+			await setInput({ audioSilent: true });
+			await expect(page.getByText("未检测到声音，请检查麦克风", { exact: true })).toBeVisible();
 			await page.getByRole("button", { name: mobile ? "返回" : "收起详情", exact: true }).click();
 			await expect(page.getByRole("button", { name: "展开录音", exact: true })).toBeVisible();
+			await expect(page.locator(".meeting-indicator[data-input=audioSilent]")).toBeVisible();
+			await setInput({ audioSilent: false, inputFallback: false });
+			await expect(page.locator(".meeting-indicator[data-input]")).toHaveCount(0);
 			await expect(page.getByRole("button", { name: "语音输入", exact: true })).toBeDisabled();
 			if (mobile) {
 				// Tasks have no phone tab any more; the 菜单 sidebar's 全部任务 is the way in.
@@ -161,8 +175,16 @@ for (const mobile of [false, true]) {
 			await expect(stop).toHaveCount(0);
 			await expect(page.getByRole("button", { name: "展开录音", exact: true })).toBeVisible();
 			await expect(page.locator("[data-recording-panel]")).toHaveCount(0);
-			const meButton = page.getByRole("button", { name: "我", exact: true });
-			await meButton.click();
+			if (mobile) {
+				await page.getByRole("button", { name: "返回", exact: true }).click();
+				await page.getByRole("button", { name: "菜单", exact: true }).click();
+				await page
+					.getByRole("dialog", { name: "菜单", exact: true })
+					.getByRole("button", { name: person.displayName, exact: true })
+					.click();
+			} else {
+				await page.getByRole("button", { name: "我", exact: true }).click();
+			}
 			await expect(page).toHaveURL(/\/me(?:\/|$)/);
 			await page.getByRole("button", { name: "展开录音", exact: true }).click();
 			await expect(page.locator("[data-recording-panel]")).toBeVisible();

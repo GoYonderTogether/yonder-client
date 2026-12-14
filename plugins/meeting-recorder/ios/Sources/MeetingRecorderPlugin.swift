@@ -34,8 +34,10 @@ final class MeetingRecorderPlugin: Plugin {
   private var previewTail: (recordingId: String, pcm: PreviewPcm)?
   private var audioLevel: Float = 0
   private var paused = false
+  private var health = CaptureHealth()
+  private var watchdog: DispatchSourceTimer?
   private var inputId: String?
-  private var inputChange: UUID?
+  private var inputChange = InputChange()
   private var observers: [NSObjectProtocol] = []
 
   override init() {
@@ -84,6 +86,8 @@ final class MeetingRecorderPlugin: Plugin {
     }
     let data = try JSONEncoder().encode(records)
     return ["supported": true, "activeId": active?.id as Any? ?? NSNull(), "audioLevel": active == nil ? 0 : audioLevel, "paused": paused, "pauseSupported": true,
+      "inputRecovering": active != nil && !paused && inputChange.pending,
+      "inputFallback": active != nil && health.fallback, "audioSilent": active != nil && !paused && health.silent,
       "inputSelectionSupported": active != nil || AVAudioSession.sharedInstance().availableInputs?.isEmpty == false,
       "recordings": try JSONSerialization.jsonObject(with: data)]
   }
@@ -126,7 +130,7 @@ final class MeetingRecorderPlugin: Plugin {
       let session = AVAudioSession.sharedInstance()
       let inputs = session.availableInputs ?? []
       let actual = session.currentRoute.inputs.first?.uid
-      let current = self.paused ? self.inputId : (self.active != nil && self.inputChange == nil ? actual : nil)
+      let current = self.paused ? self.inputId : (self.active != nil && !self.inputChange.pending ? actual : nil)
       return ["currentId": inputs.first(where: { $0.uid == current })?.uid as Any? ?? NSNull(),
         "inputs": inputs.map { ["id": $0.uid, "label": $0.portName] }]
     }
@@ -137,7 +141,7 @@ final class MeetingRecorderPlugin: Plugin {
     queue.async {
       do {
         _ = try self.requireOwner(args.ownerId)
-        guard self.inputChange == nil else { invoke.reject("recording_busy"); return }
+        guard !self.inputChange.pending else { invoke.reject("recording_busy"); return }
         let session = AVAudioSession.sharedInstance()
         guard session.availableInputs?.contains(where: { $0.uid == args.inputId }) == true else {
           invoke.reject("input_unavailable"); return
@@ -145,9 +149,11 @@ final class MeetingRecorderPlugin: Plugin {
         guard let active = self.active else { try self.resumeInterrupted(args, invoke: invoke); return }
         guard active.id == args.recordingId else { throw RecorderFailure.missingRecording }
         if self.inputId == args.inputId && session.currentRoute.inputs.first?.uid == args.inputId && self.engine != nil {
+          self.health.fallback = false
+          self.refreshActivity()
           invoke.resolve(try self.state(args.ownerId)); return
         }
-        self.changeInput(to: args.inputId, fallback: self.inputId) { success in
+        self.changeInput(to: args.inputId, fallback: self.inputId, manual: true) { success in
           guard success else { invoke.reject("input_unavailable"); return }
           do { invoke.resolve(try self.state(args.ownerId)) } catch { invoke.reject("meeting_recorder_\(error)") }
         }
@@ -155,26 +161,64 @@ final class MeetingRecorderPlugin: Plugin {
     }
   }
 
-  private func pinCurrentInput(_ session: AVAudioSession) {
-    let actual = session.currentRoute.inputs.first
-    inputId = actual?.uid
-    if let port = session.availableInputs?.first(where: { $0.uid == actual?.uid }) {
+  private func builtIn(_ session: AVAudioSession) -> AVAudioSessionPortDescription? {
+    session.availableInputs?.first { $0.portType == .builtInMic }
+  }
+
+  private func selectDefaultInput(_ session: AVAudioSession) {
+    if let local = builtIn(session), (try? session.setPreferredInput(local)) != nil {
+      inputId = local.uid
+      return
+    }
+    inputId = session.currentRoute.inputs.first?.uid
+    if let port = session.availableInputs?.first(where: { $0.uid == inputId }) {
       try? session.setPreferredInput(port)
     }
   }
 
-  private func reconcileInput() throws {
-    guard active != nil, inputChange == nil else { return }
+  private func refreshActivity() {
+    guard let record = active else { return }
+    let elapsed = record.savedDurationMs + pending.count * 1000 / (record.sampleRate * 2)
+    activity.update(elapsedMs: elapsed, paused: paused, inputRecovering: inputChange.pending,
+                    inputFallback: health.fallback, audioSilent: health.silent)
+  }
+
+  private func armWatchdog() {
+    health.arm(now: ProcessInfo.processInfo.systemUptime)
+    guard watchdog == nil else { return }
+    let timer = DispatchSource.makeTimerSource(queue: queue)
+    timer.schedule(deadline: .now() + 1, repeating: 1, leeway: .milliseconds(100))
+    timer.setEventHandler { [weak self] in
+      guard let self = self, self.active != nil, !self.paused, !self.inputChange.pending else { return }
+      switch self.health.check(now: ProcessInfo.processInfo.systemUptime) {
+      case .wait: break
+      case .rebuild: try? self.reconcileInput(stalled: true)
+      case .interrupt: try? self.finish(state: "interrupted", reason: "meeting_audio_capture_interrupted")
+      }
+    }
+    watchdog = timer
+    timer.resume()
+  }
+
+  private func reconcileInput(stalled: Bool = false) throws {
+    guard active != nil, !inputChange.pending else { return }
     let session = AVAudioSession.sharedInstance()
     if paused {
       if session.currentRoute.inputs.first?.uid != inputId { discardEngine() }
       return
     }
-    if inputId == nil && engine?.isRunning == true { pinCurrentInput(session) }
-    if let inputId = inputId {
-      if session.currentRoute.inputs.first?.uid == inputId && engine?.isRunning == true { return }
-      changeInput(to: inputId, fallback: nil) { _ in }
-    } else if engine?.isRunning != true {
+    guard session.recordPermission == .granted else {
+      try finish(state: "interrupted", reason: "microphone_denied")
+      return
+    }
+    if inputId == nil && engine?.isRunning == true { selectDefaultInput(session) }
+    if let selected = inputId {
+      if !stalled && session.currentRoute.inputs.first?.uid == selected && engine?.isRunning == true { return }
+      let local = builtIn(session)?.uid
+      let targets = CaptureHealth.recoveryInputs(pinned: selected,
+        available: session.availableInputs?.map { $0.uid } ?? [], builtIn: local)
+      changeInput(to: stalled ? local ?? selected : targets[0], fallback: targets.dropFirst().first) { _ in }
+    } else if stalled || engine?.isRunning != true {
       try finish(state: "interrupted", reason: "audio_configuration_changed")
     }
   }
@@ -184,7 +228,7 @@ final class MeetingRecorderPlugin: Plugin {
     let deadline = DispatchTime.now() + .seconds(2)
     var requested = false
     func verifyRoute() {
-      guard inputChange == change else { completion(false); return }
+      guard inputChange.accepts(change) else { completion(false); return }
       if !requested, let port = session.availableInputs?.first(where: { $0.uid == id }) {
         do { try session.setPreferredInput(port); requested = true } catch { }
       }
@@ -199,10 +243,10 @@ final class MeetingRecorderPlugin: Plugin {
     verifyRoute()
   }
 
-  private func changeInput(to selected: String, fallback: String?, completion: @escaping (Bool) -> Void) {
+  private func changeInput(to selected: String, fallback: String?, manual: Bool = false, completion: @escaping (Bool) -> Void) {
     let session = AVAudioSession.sharedInstance()
-    let change = UUID()
-    inputChange = change
+    let change = inputChange.begin()
+    refreshActivity()
     discardEngine()
     audioLevel = 0
 
@@ -211,19 +255,27 @@ final class MeetingRecorderPlugin: Plugin {
         if !restoring, let fallback = fallback, fallback != id {
           request(fallback, restoring: true)
         } else {
-          inputChange = nil
+          inputChange.cancel()
           if !paused { try? finish(state: "interrupted", reason: "input_disconnected") }
           completion(false)
         }
       }
       requestInput(id, change: change) { ready in
-        guard self.inputChange == change, let record = self.active else { completion(false); return }
+        guard self.inputChange.accepts(change), let record = self.active else { completion(false); return }
+        guard session.recordPermission == .granted else {
+          try? self.finish(state: "interrupted", reason: "microphone_denied")
+          completion(false)
+          return
+        }
         guard ready else { fail(); return }
         do {
           try self.installCapture(AVAudioEngine(), record: record, start: !self.paused)
           guard session.currentRoute.inputs.first?.uid == id else { self.discardEngine(); fail(); return }
+          if manual && !restoring { self.health.fallback = false }
+          else if !manual && id != self.inputId { self.health.fallback = true }
           self.inputId = id
-          self.inputChange = nil
+          self.inputChange.cancel()
+          self.refreshActivity()
           completion(!restoring)
         } catch { fail() }
       }
@@ -237,7 +289,7 @@ final class MeetingRecorderPlugin: Plugin {
       guard granted else { invoke.reject("microphone_denied"); return }
       self.respond(invoke) {
         _ = try self.requireOwner(args.ownerId)
-        guard self.active == nil, self.inputChange == nil else { throw RecorderFailure.invalidAudio }
+        guard self.active == nil, !self.inputChange.pending else { throw RecorderFailure.invalidAudio }
         let session = AVAudioSession.sharedInstance()
         try self.activateAudio(session)
         var started = false
@@ -247,7 +299,7 @@ final class MeetingRecorderPlugin: Plugin {
             else { self.deactivateAudio() }
           }
         }
-        self.pinCurrentInput(session)
+        self.selectDefaultInput(session)
         let engine = AVAudioEngine()
         let node = engine.inputNode
         let format = node.outputFormat(forBus: 0)
@@ -264,7 +316,8 @@ final class MeetingRecorderPlugin: Plugin {
         try self.installCapture(engine, record: record, start: true)
         let result = try self.state(args.ownerId)
         started = true
-        self.activity.update(elapsedMs: 0)
+        self.armWatchdog()
+        self.refreshActivity()
         return result
       }
     }
@@ -311,8 +364,11 @@ final class MeetingRecorderPlugin: Plugin {
   }
 
   private func deactivateAudio() {
+    watchdog?.cancel()
+    watchdog = nil
+    health = CaptureHealth()
     inputId = nil
-    inputChange = nil
+    inputChange.cancel()
     let session = AVAudioSession.sharedInstance()
     try? session.setPreferredInput(nil)
     try? session.setActive(false, options: .notifyOthersOnDeactivation)
@@ -320,6 +376,10 @@ final class MeetingRecorderPlugin: Plugin {
 
   private func received(_ bytes: Data, liveBytes: Data?, level: Float, id: String) {
     guard var record = active, record.id == id, !paused else { return }
+    let wasSilent = health.silent
+    health.received(frames: bytes.count / 2, rate: record.sampleRate, zero: level < 1 / Float(32767),
+                    now: ProcessInfo.processInfo.systemUptime)
+    if wasSilent != health.silent { refreshActivity() }
     audioLevel = level
     let accepted = bytes.prefix(max(0, record.bytesFor(ms: record.remainingMs) - pending.count))
     if let liveBytes = liveBytes, preview != nil {
@@ -349,7 +409,7 @@ final class MeetingRecorderPlugin: Plugin {
 
   private func finish(state: String, reason: String?) throws {
     guard var record = active else {
-      if inputChange != nil { deactivateAudio() }
+      if inputChange.pending { deactivateAudio() }
       return
     }
     defer { deactivateAudio() }
@@ -385,8 +445,11 @@ final class MeetingRecorderPlugin: Plugin {
     respond(invoke) {
       _ = try self.requireOwner(args.ownerId)
       guard var record = self.active, record.id == args.recordingId, !self.paused,
-        self.inputChange == nil, let engine = self.engine else { throw RecorderFailure.missingRecording }
-      engine.pause()
+        self.engine != nil || self.inputChange.pending else { throw RecorderFailure.missingRecording }
+      self.inputChange.cancel()
+      self.watchdog?.cancel()
+      self.watchdog = nil
+      self.engine?.pause()
       self.paused = true
       self.audioLevel = 0
       if self.pending.count >= record.bytesFor(ms: 1) {
@@ -404,13 +467,13 @@ final class MeetingRecorderPlugin: Plugin {
   /// Continues an interrupted recording into the same record. Nothing is written until the engine runs.
   private func resumeInterrupted(_ args: StopArgs) throws -> JsonObject {
     _ = try requireOwner(args.ownerId)
-    guard active == nil, inputChange == nil else { throw RecorderFailure.invalidAudio }
+    guard active == nil, !inputChange.pending else { throw RecorderFailure.invalidAudio }
     let record = try storage().resumable(owner: args.ownerId, id: args.recordingId)
     let session = AVAudioSession.sharedInstance()
     try activateAudio(session)
     var started = false
     defer { if !started { deactivateAudio() } }
-    pinCurrentInput(session)
+    selectDefaultInput(session)
     try continueCapture(record)
     started = true
     return try state(args.ownerId)
@@ -420,11 +483,10 @@ final class MeetingRecorderPlugin: Plugin {
     let record = try storage().resumable(owner: args.ownerId, id: args.recordingId)
     let session = AVAudioSession.sharedInstance()
     try activateAudio(session)
-    let change = UUID()
-    inputChange = change
+    let change = inputChange.begin()
     requestInput(args.inputId, change: change) { ready in
-      guard self.inputChange == change else { invoke.reject("input_unavailable"); return }
-      self.inputChange = nil
+      guard self.inputChange.accepts(change) else { invoke.reject("input_unavailable"); return }
+      self.inputChange.cancel()
       guard ready else { self.deactivateAudio(); invoke.reject("input_unavailable"); return }
       self.inputId = args.inputId
       do { try self.continueCapture(record) }
@@ -448,7 +510,8 @@ final class MeetingRecorderPlugin: Plugin {
         throw RecorderFailure.inputUnavailable
       }
       try storage().save(record)
-      activity.update(elapsedMs: record.savedDurationMs)
+      armWatchdog()
+      refreshActivity()
     } catch {
       discardEngine()
       active = nil
@@ -463,13 +526,23 @@ final class MeetingRecorderPlugin: Plugin {
       if self.active == nil { return try self.resumeInterrupted(args) }
       _ = try self.requireOwner(args.ownerId)
       guard let record = self.active, record.id == args.recordingId, self.paused,
-        self.inputChange == nil else { throw RecorderFailure.missingRecording }
-      guard self.inputId == nil || AVAudioSession.sharedInstance().currentRoute.inputs.first?.uid == self.inputId
-        else { throw RecorderFailure.inputUnavailable }
+        !self.inputChange.pending else { throw RecorderFailure.missingRecording }
+      let session = AVAudioSession.sharedInstance()
+      guard session.recordPermission == .granted else { throw RecorderFailure.inputUnavailable }
+      if let selected = self.inputId, session.currentRoute.inputs.first?.uid != selected {
+        guard let local = self.builtIn(session), local.uid == session.currentRoute.inputs.first?.uid,
+              session.availableInputs?.contains(where: { $0.uid == selected }) != true else {
+          throw RecorderFailure.inputUnavailable
+        }
+        try session.setPreferredInput(local)
+        self.inputId = local.uid
+        self.health.fallback = true
+      }
       self.discardEngine()
       try self.installCapture(AVAudioEngine(), record: record, start: true)
       self.paused = false
-      self.activity.update(elapsedMs: record.savedDurationMs)
+      self.armWatchdog()
+      self.refreshActivity()
       return try self.state(args.ownerId)
     }
   }
@@ -479,7 +552,7 @@ final class MeetingRecorderPlugin: Plugin {
     respond(invoke) {
       _ = try self.requireOwner(args.ownerId)
       if self.active == nil {
-        if self.inputChange != nil { self.deactivateAudio() }
+        if self.inputChange.pending { self.deactivateAudio() }
         try self.storage().conclude(owner: args.ownerId, id: args.recordingId)
         return try self.state(args.ownerId)
       }

@@ -135,6 +135,38 @@ test("the listening pose stays with its source chat and stops during pause or a 
 	expect(source).toBeEmptyDOMElement();
 });
 
+test("real input faults take priority over a fallback notice and clear when capture recovers", async () => {
+	const recorder = controller(active);
+	Object.assign(recorder.state, { inputFallback: true, inputRecovering: true, audioSilent: true });
+	const view = (source = "source") => (
+		<I18nextProvider i18n={i18n}>
+			<Harness source={source} recorder={recorder} />
+		</I18nextProvider>
+	);
+	const { rerender } = render(view());
+	expect(await screen.findByText("Reconnecting microphone…")).toBeVisible();
+	expect(screen.queryByText(/Switched to/)).not.toBeInTheDocument();
+	expect(screen.getByTestId("listening-chat")).toBeEmptyDOMElement();
+	recorder.state.inputRecovering = false;
+	rerender(view());
+	expect(screen.getByText("No sound detected. Check your microphone.")).toBeVisible();
+	rerender(view("another"));
+	expect(screen.getByRole("button", { name: "Expand recording" })).toHaveAccessibleDescription(
+		"No sound detected. Check your microphone.",
+	);
+	recorder.state.paused = true;
+	rerender(view("another"));
+	expect(screen.getByText("Paused")).toBeVisible();
+	recorder.state.paused = false;
+	recorder.state.audioSilent = false;
+	rerender(view("another"));
+	expect(screen.getByText("Built-in mic")).toBeVisible();
+	expect(screen.getByTestId("listening-chat")).toHaveTextContent("source");
+	recorder.state.inputFallback = false;
+	rerender(view("another"));
+	expect(screen.getByText("Listening")).toBeVisible();
+});
+
 test("transcript reads in its source; elsewhere the capsule returns there to open it", async () => {
 	const recorder = controller(active);
 	const view = (source: string) => (

@@ -22,6 +22,7 @@ import {
 	useScenePhotos,
 } from "./meeting-live-scene.ts";
 import { MeetingMicrophonePicker } from "./meeting-microphone-picker.tsx";
+import { inputStatus } from "./meeting-recorder-capsule.tsx";
 import { MeetingRecordingPanel } from "./meeting-recording-panel.tsx";
 import "./meeting-recording-surface.css";
 import "./meeting-recording-rows.css";
@@ -392,6 +393,7 @@ export function useMeetingRecordingSurface(
 		};
 	}
 	const paused = Boolean(recorder.state.paused);
+	const input = inputStatus(recorder.state);
 	async function uploadOwnerClip(clip: Blob, info: { startedAtMs: number; durationMs: number; contentType: string }) {
 		const scene = ownerScene ?? (await api.currentLiveMeeting()).live;
 		const primary = scene?.sources.find((item) => item.role === "primary_audio");
@@ -431,6 +433,7 @@ export function useMeetingRecordingSurface(
 				micPicker={recorder ? <MeetingMicrophonePicker compact recorder={recorder} recordingId={active.id} /> : null}
 				paused={paused}
 				audioLevel={recorder.state.audioLevel}
+				input={input}
 				sources={ownerScene?.sources ?? []}
 				currentSourceId={primarySource?.id}
 				busy={recorder.busy}
@@ -474,7 +477,10 @@ export function useMeetingRecordingSurface(
 		panel,
 		endConfirm: recorderEndConfirm(),
 		recordingPresent: true,
-		listeningConversationId: active.state === "recording" && !paused && !offline ? (source ?? undefined) : undefined,
+		listeningConversationId:
+			active.state === "recording" && !paused && !offline && (!input || input === "inputFallback")
+				? (source ?? undefined)
+				: undefined,
 		cover: fullScreen,
 		openKey: foreground && expanded === scope ? scope : undefined,
 		collapse,

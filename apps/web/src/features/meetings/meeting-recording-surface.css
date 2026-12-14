@@ -206,6 +206,17 @@
 	color: var(--color-danger);
 	font-size: var(--text-caption);
 }
+.meeting-input-notice {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-2);
+	margin: var(--spacing-2) var(--spacing-5);
+	font-size: var(--text-caption);
+	color: var(--color-warning);
+}
+.meeting-input-notice[data-input="inputFallback"] {
+	color: var(--color-text-secondary);
+}
 .meeting-transcript-log {
 	display: grid;
 	gap: var(--spacing-4);

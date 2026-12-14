@@ -10,9 +10,15 @@ use std::sync::{
 };
 use std::time::Duration;
 
+pub enum InputStream {
+    Hardware(cpal::Stream),
+    #[cfg(test)]
+    Fixture,
+}
+
 pub struct Capture {
     pub input_id: String,
-    pub stream: cpal::Stream,
+    pub stream: InputStream,
     pub receiver: mpsc::Receiver<(Vec<i16>, Duration)>,
     pub failed: Arc<AtomicBool>,
     disconnected: Arc<AtomicBool>,
@@ -25,6 +31,34 @@ pub struct Capture {
     last_format_probe: Duration,
     pub sample_rate: u32,
     pub channels: u16,
+}
+
+// CPAL on CoreAudio reports Unknown even for Apple's integrated microphone.
+// Match the stable hardware UID, never a user-editable display name or a headset jack.
+#[cfg(target_os = "macos")]
+fn built_in(device: &cpal::Device) -> bool {
+    device
+        .id()
+        .is_ok_and(|id| id.1 == "BuiltInMicrophoneDevice")
+}
+
+#[cfg(windows)]
+fn built_in(device: &cpal::Device) -> bool {
+    // WASAPI must identify both the built-in bus and microphone form factor.
+    // In particular a headset, an unknown endpoint or a USB mic is not a fallback.
+    device.description().is_ok_and(|info| {
+        info.interface_type() == cpal::InterfaceType::BuiltIn
+            && info.device_type() == cpal::DeviceType::Microphone
+    })
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+fn built_in(_: &cpal::Device) -> bool {
+    false
+}
+
+fn built_in_device(host: &cpal::Host) -> Option<cpal::Device> {
+    host.input_devices().ok()?.find(built_in)
 }
 
 fn recording_format(rate: u32, channels: u16) -> (u32, u16) {
@@ -101,6 +135,29 @@ where
 }
 
 impl Capture {
+    #[cfg(test)]
+    pub fn fixture(id: &str, disconnected: bool, packets: Vec<Vec<i16>>) -> Self {
+        let (sender, receiver) = mpsc::channel();
+        for packet in packets {
+            sender.send((packet, crate::capture_clock::now())).unwrap();
+        }
+        Self {
+            input_id: id.into(),
+            stream: InputStream::Fixture,
+            receiver,
+            failed: Arc::new(AtomicBool::new(disconnected)),
+            disconnected: Arc::new(AtomicBool::new(disconnected)),
+            accepting_samples: Arc::new(AtomicBool::new(true)),
+            #[cfg(target_os = "macos")]
+            observed_input_rate: Arc::new(AtomicU32::new(0)),
+            #[cfg(target_os = "macos")]
+            input_format: (8000, 1),
+            #[cfg(target_os = "macos")]
+            last_format_probe: Duration::ZERO,
+            sample_rate: 8000,
+            channels: 1,
+        }
+    }
     fn device(host: &cpal::Host, id: &str) -> Option<cpal::Device> {
         host.device_by_id(&id.parse().ok()?)
             .filter(DeviceTrait::supports_input)
@@ -125,10 +182,24 @@ impl Capture {
         let host = cpal::default_host();
         let device = match input_id {
             Some(id) => Self::device(&host, id).ok_or("input_unavailable")?,
-            None => host
-                .default_input_device()
+            None => built_in_device(&host)
+                .or_else(|| host.default_input_device())
                 .ok_or("meeting_microphone_unavailable")?,
         };
+        Self::open(device, format)
+    }
+
+    pub fn fallback(previous: &str, format: (u32, u16)) -> Option<Self> {
+        let device = built_in_device(&cpal::default_host())?;
+        if device.id().ok()?.to_string() == previous {
+            return None;
+        }
+        let capture = Self::open(device, Some(format)).ok()?;
+        capture.prepare().ok()?;
+        Some(capture)
+    }
+
+    fn open(device: cpal::Device, format: Option<(u32, u16)>) -> Result<Self, String> {
         let input_id = device
             .id()
             .map_err(|_| "meeting_microphone_unavailable")?
@@ -175,7 +246,7 @@ impl Capture {
         }?;
         Ok(Self {
             input_id,
-            stream,
+            stream: InputStream::Hardware(stream),
             receiver,
             failed,
             disconnected,
@@ -245,7 +316,12 @@ impl Capture {
     }
 
     pub fn prepare(&self) -> Result<(), String> {
-        self.stream
+        let stream = match &self.stream {
+            InputStream::Hardware(stream) => stream,
+            #[cfg(test)]
+            InputStream::Fixture => return Ok(()),
+        };
+        stream
             .play()
             .map_err(|e| format!("meeting_microphone_unavailable: {e}"))
     }
@@ -255,9 +331,13 @@ impl Capture {
     }
 
     pub fn pause(&self) -> Result<(), String> {
-        self.stream
-            .pause()
-            .map_err(|e| format!("meeting_microphone_unavailable: {e}"))?;
+        match &self.stream {
+            InputStream::Hardware(stream) => stream
+                .pause()
+                .map_err(|e| format!("meeting_microphone_unavailable: {e}"))?,
+            #[cfg(test)]
+            InputStream::Fixture => (),
+        }
         self.accepting_samples.store(false, Ordering::Release);
         Ok(())
     }

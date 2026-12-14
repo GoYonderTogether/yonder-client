@@ -1,9 +1,18 @@
-import { Pause, Play, Square } from "lucide-react";
+import { Mic, Pause, Play, Square, TriangleAlert } from "lucide-react";
 import type { Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { resumeDeadline, useResumableMeeting } from "./meeting-resume.ts";
-import type { MeetingRecorderController } from "./types.ts";
+import type { MeetingRecorderController, MeetingRecorderState } from "./types.ts";
 import "./meeting-recorder.css";
+
+export type InputStatus = "inputRecovering" | "audioSilent" | "inputFallback";
+
+export function inputStatus(state: MeetingRecorderState): InputStatus | undefined {
+	if (!state.activeId || state.paused) return;
+	if (state.inputRecovering) return "inputRecovering";
+	if (state.audioSilent) return "audioSilent";
+	if (state.inputFallback) return "inputFallback";
+}
 
 export function recordingDuration(ms: number): string {
 	const seconds = Math.floor(Math.max(0, ms) / 1000);
@@ -67,17 +76,21 @@ export function MeetingRecorderCapsule({
 		);
 	}
 	if (!active || !onExpand) return null;
+	const input = inputStatus(recorder.state);
 	return (
 		<RecordingIndicator
 			durationMs={active.durationMs}
 			paused={Boolean(recorder.state.paused)}
 			offline={Boolean(offline)}
+			input={input}
 			label={t(
-				recorder.state.paused
-					? "meetingRecorder.paused"
-					: offline
-						? "meetingRecorder.offlineLive"
-						: "meetingRecorder.recording",
+				input
+					? `meetingRecorder.${input}`
+					: recorder.state.paused
+						? "meetingRecorder.paused"
+						: offline
+							? "meetingRecorder.offlineLive"
+							: "meetingRecorder.recording",
 			)}
 			onOpen={onExpand}
 			capsuleRef={capsuleRef}
@@ -89,6 +102,7 @@ export function RecordingIndicator({
 	durationMs,
 	paused,
 	offline,
+	input,
 	label,
 	onOpen,
 	capsuleRef,
@@ -96,6 +110,7 @@ export function RecordingIndicator({
 	durationMs: number;
 	paused?: boolean;
 	offline?: boolean;
+	input?: InputStatus | undefined;
 	label: string;
 	onOpen: () => void;
 	capsuleRef?: Ref<HTMLElement> | undefined;
@@ -108,6 +123,7 @@ export function RecordingIndicator({
 			className="meeting-capsule meeting-indicator"
 			data-paused={paused || undefined}
 			data-offline={offline || undefined}
+			data-input={input}
 			aria-label={label}
 		>
 			<button
@@ -121,16 +137,22 @@ export function RecordingIndicator({
 			>
 				{paused ? (
 					<Pause size={12} fill="currentColor" aria-hidden="true" />
+				) : input === "inputFallback" ? (
+					<Mic size={14} aria-hidden="true" />
+				) : input ? (
+					<TriangleAlert size={14} aria-hidden="true" />
 				) : (
 					<span className="meeting-recording-dot" aria-hidden="true" />
 				)}
-				<span className="meeting-indicator-state">
+				<span className="meeting-indicator-state" aria-live="polite">
 					{t(
 						paused
 							? "meetingRecorder.timerPaused"
-							: offline
-								? "meetingRecorder.timerOffline"
-								: "meetingRecorder.listening",
+							: input
+								? `meetingRecorder.inputShort.${input}`
+								: offline
+									? "meetingRecorder.timerOffline"
+									: "meetingRecorder.listening",
 					)}
 				</span>
 				<output aria-label={t("meetingRecorder.elapsed")} aria-live="off">

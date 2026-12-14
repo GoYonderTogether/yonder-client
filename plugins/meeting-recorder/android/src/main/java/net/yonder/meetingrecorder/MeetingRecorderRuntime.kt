@@ -30,6 +30,9 @@ internal object MeetingRecorderRuntime {
     private var worker: Thread? = null
     private var inputId: Int? = null
     private var switchingInputId: Int? = null
+    private var inputFallback = false
+    private var recovering = false
+    private var audioSilent = false
     private val running = AtomicBoolean(false)
     @Volatile private var pendingBytes = 0
     @Volatile private var audioLevel = 0.0
@@ -37,7 +40,19 @@ internal object MeetingRecorderRuntime {
     @Volatile private var paused = false
     @Volatile private var pausing = false
     var didStop: (() -> Unit)? = null
-    var didChangeClock: ((Long, Boolean) -> Unit)? = null
+    var didChangeClock: ((Long, Boolean, InputStatus) -> Unit)? = null
+
+    private fun inputStatus(): InputStatus = when {
+        recovering -> InputStatus.RECOVERING
+        audioSilent -> InputStatus.SILENT
+        inputFallback -> InputStatus.FALLBACK
+        else -> InputStatus.NORMAL
+    }
+
+    private fun publishClock(record: JSONObject) {
+        val elapsed = record.optLong("savedDurationMs") + pendingBytes * 500L / record.getInt("sampleRate")
+        didChangeClock?.invoke(elapsed, paused, inputStatus())
+    }
 
     private fun storage(context: Context): RecordingStore {
         return store ?: RecordingStore(File(context.filesDir, "meeting-recorder")).also { store = it }
@@ -67,6 +82,9 @@ internal object MeetingRecorderRuntime {
         }
         JSONObject().put("supported", true).put("activeId", current?.getString("id") ?: JSONObject.NULL)
             .put("audioLevel", if (current == null) 0.0 else audioLevel).put("paused", paused).put("pauseSupported", true)
+            .put("inputFallback", current != null && inputFallback && !recovering)
+            .put("inputRecovering", current != null && !paused && (recovering || switchingInputId != null))
+            .put("audioSilent", current != null && !paused && audioSilent)
             .put("inputSelectionSupported", requested != null && (current == null || paused || inputId != null)).put("recordings", records)
     }
 
@@ -118,11 +136,16 @@ internal object MeetingRecorderRuntime {
             selected = inputs(context).firstOrNull { it.id.toString() == selectedId } ?: error("input_unavailable")
             if (paused) {
                 inputId = selected.id
+                inputFallback = false
                 return state(context, requested)
             }
             check(running.get() && switchingInputId == null) { "recording_busy" }
             val capture = checkNotNull(audio) { "input_unavailable" }
-            if (inputId == selected.id && capture.routedDevice?.id == selected.id) return state(context, requested)
+            if (inputId == selected.id && capture.routedDevice?.id == selected.id) {
+                inputFallback = false
+                publishClock(active!!)
+                return state(context, requested)
+            }
             check(inputId != null && capture.setPreferredDevice(selected)) { "input_unavailable" }
             switchingInputId = selected.id
             capture
@@ -135,6 +158,9 @@ internal object MeetingRecorderRuntime {
                     check(audio === recorder && running.get()) { "input_unavailable" }
                     if (recorder.routedDevice?.id == selected.id) {
                         inputId = selected.id
+                        inputFallback = false
+                        switchingInputId = null
+                        publishClock(active!!)
                         return state(context, requested)
                     }
                 }
@@ -172,7 +198,9 @@ internal object MeetingRecorderRuntime {
         }
     }
 
-    private fun openRecorder(context: Context, rate: Int, preferredId: Int? = inputId): AudioRecord {
+    private fun builtIn(context: Context) = inputs(context).firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
+
+    private fun openRecorder(context: Context, rate: Int, preferredId: Int? = null): AudioRecord {
         val preferred = preferredId?.let { id -> inputs(context).firstOrNull { it.id == id } ?: error("input_unavailable") }
         val minimum = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         check(minimum > 0) { "microphone_unavailable" }
@@ -180,10 +208,19 @@ internal object MeetingRecorderRuntime {
             AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum * 2, 8192))
         try {
             check(recorder.state == AudioRecord.STATE_INITIALIZED) { "microphone_unavailable" }
-            if (preferred != null) check(recorder.setPreferredDevice(preferred)) { "input_unavailable" }
+            val local = if (preferred == null) builtIn(context) else null
+            val pinned = when {
+                preferred != null -> {
+                    check(recorder.setPreferredDevice(preferred)) { "input_unavailable" }
+                    preferred.id
+                }
+                local != null && recorder.setPreferredDevice(local) -> local.id
+                else -> null
+            }
             recorder.startRecording()
             check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "microphone_unavailable" }
-            if (preferredId == null) pinInput(recorder)
+            inputId = pinned
+            if (pinned == null) pinInput(recorder)
             return recorder
         } catch (error: Exception) {
             recorder.release()
@@ -206,11 +243,12 @@ internal object MeetingRecorderRuntime {
         val recorder = openRecorder(context, rate)
         try {
             val record = storage(context).create(requested, title, rate, conversationId, separateSpeakers, transportMode, backup)
+            inputFallback = false; recovering = false; audioSilent = false
             active = record; audio = recorder; pendingBytes = 0; stopReason = null; running.set(true)
             preview = if (transportMode == "live") PreviewPcm("") else null
             watchSilencing(context, recorder)
             worker = thread(name = "meeting-audio-writer") { capture(context, recorder, record) }
-            didChangeClock?.invoke(record.optLong("savedDurationMs"), false)
+            publishClock(record)
         } catch (error: Exception) {
             running.set(false)
             active?.let { record ->
@@ -282,11 +320,12 @@ internal object MeetingRecorderRuntime {
             }
             record.put("state", "recording").put("endedAt", JSONObject.NULL).put("error", JSONObject.NULL)
             storage(context).save(record)
+            inputFallback = false; recovering = false; audioSilent = false
             active = record; audio = recorder; pendingBytes = 0; stopReason = null; running.set(true)
             preview = if (record.optString("transportMode") == "live") PreviewPcm("") else null
             watchSilencing(context, recorder)
             worker = thread(name = "meeting-audio-writer") { capture(context, recorder, record) }
-            didChangeClock?.invoke(record.optLong("savedDurationMs"), false)
+            publishClock(record)
         } catch (error: Exception) {
             running.set(false); active = null; audio = null; worker = null; inputId = null
             preview = null
@@ -307,49 +346,113 @@ internal object MeetingRecorderRuntime {
         require(owner == requested && active?.optString("id") == id && paused) { "wrong_recording" }
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) throw SecurityException("microphone_denied")
         val record = active!!
-        val recorder = openRecorder(context, record.getInt("sampleRate"))
+        val selected = inputId
+        val absent = selected != null && inputs(context).none { it.id == selected }
+        val target = if (absent) checkNotNull(builtIn(context)) { "input_unavailable" }.id else selected
+        val recorder = openRecorder(context, record.getInt("sampleRate"), target)
         try {
+            if (absent) inputFallback = true
+            recovering = false; audioSilent = false
             audio = recorder; paused = false; pausing = false; stopReason = null; running.set(true)
             watchSilencing(context, recorder)
             worker = thread(name = "meeting-audio-writer") { capture(context, recorder, record) }
-            didChangeClock?.invoke(record.optLong("savedDurationMs"), false)
-        } catch (error: Exception) { recorder.release(); throw error }
+            publishClock(record)
+        } catch (error: Exception) {
+            running.set(false)
+            paused = true
+            audio = null
+            recorder.release()
+            throw error
+        }
     }
 
-    private fun capture(context: Context, recorder: AudioRecord, record: JSONObject) {
+    // Reopen only a live, still-authorized writer. The old writer retains its pending, unflushed PCM,
+    // and the replacement is accepted only after the system reports the actual built-in route.
+    private fun rebuild(context: Context, previous: AudioRecord, rate: Int, record: JSONObject): AudioRecord? = synchronized(lock) {
+        if (audio !== previous || !running.get() || switchingInputId != null || pausing || paused) return null
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return null
+        val manager = context.getSystemService(AudioManager::class.java)
+        if (manager.mode == AudioManager.MODE_IN_CALL || manager.mode == AudioManager.MODE_IN_COMMUNICATION) return null
+        if (Build.VERSION.SDK_INT >= 29 && previous.activeRecordingConfiguration?.isClientSilenced == true) return null
+        val local = builtIn(context) ?: return null
+        val changed = local.id != inputId
+        try { previous.stop() } catch (_: IllegalStateException) { }
+        val next = openRecorder(context, rate, local.id)
+        try { watchSilencing(context, next) } catch (error: Exception) { next.release(); throw error }
+        previous.release()
+        audio = next
+        recovering = true
+        if (changed) inputFallback = true
+        audioLevel = 0.0
+        publishClock(record)
+        next
+    }
+
+    private fun capture(context: Context, initial: AudioRecord, record: JSONObject) {
+        var recorder = initial
         val pending = ByteArrayOutputStream()
         val buffer = ByteArray(3200)
         val rate = record.getInt("sampleRate")
         fun bytesFor(ms: Long): Int = ((rate * ms + 999) / 1000).toInt() * 2
-        var missingInputSince: Long? = null
+        val health = CaptureHealth(SystemClock.elapsedRealtime())
         try {
             captureLoop@ while (running.get() && RecordingStore.remainingMs(record) > 0) {
-                val count = recorder.read(buffer, 0, buffer.size)
+                // A blocking read can hang forever after a Bluetooth handoff.
+                val count = recorder.read(buffer, 0, buffer.size, AudioRecord.READ_NON_BLOCKING)
                 if (!running.get()) break
-                if (count <= 0 || count % 2 != 0) {
-                    val lostInput = synchronized(lock) { inputId != null && recorder.routedDevice?.id != inputId }
-                    stopReason = if (lostInput) "input_disconnected" else "audio_capture_or_storage_failed"
-                    break
-                }
-                val matchingInput = synchronized(lock) {
+                val action = synchronized(lock) {
                     if (inputId == null && switchingInputId == null) pinInput(recorder)
                     val routed = recorder.routedDevice?.id
-                    if (switchingInputId != null) missingInputSince = null
-                    inputId == null || routed == inputId || (routed != null && routed == switchingInputId)
+                    var matching = inputId == null || routed == inputId || (routed != null && routed == switchingInputId)
+                    if (!matching && switchingInputId == null && !recovering) {
+                        // A route may already have switched when a Bluetooth headset disconnects.
+                        // Pin the built-in input immediately instead of dropping two seconds of PCM.
+                        val devices = inputs(context)
+                        val local = devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
+                        if (local != null && devices.none { it.id == inputId } && recorder.setPreferredDevice(local)) {
+                            inputId = local.id
+                            inputFallback = true
+                            matching = routed == local.id
+                        }
+                        recovering = !matching
+                        publishClock(record)
+                    }
+                    health.check(SystemClock.elapsedRealtime(), count, matching, switchingInputId != null)
                 }
-                if (!matchingInput) {
-                    val now = SystemClock.elapsedRealtime()
-                    val since = missingInputSince ?: now.also { missingInputSince = it }
-                    if (now - since >= ROUTE_TIMEOUT_MS) { stopReason = "input_disconnected"; break }
-                    continue
+                when (action) {
+                    CaptureHealth.Action.WAIT -> {
+                        if (count == 0) Thread.sleep(20)
+                        continue
+                    }
+                    CaptureHealth.Action.REBUILD -> {
+                        val next = try { rebuild(context, recorder, rate, record) } catch (_: Exception) { null }
+                        if (next == null) {
+                            if (running.get()) stopReason = "input_disconnected"
+                            break
+                        }
+                        recorder = next
+                        continue
+                    }
+                    CaptureHealth.Action.INTERRUPT -> {
+                        if (running.get()) stopReason = if (recovering) "input_disconnected" else "audio_interrupted"
+                        break
+                    }
+                    CaptureHealth.Action.ACCEPT -> Unit
                 }
-                missingInputSince = null
                 var peak = 0
                 for (index in 0 until count step 2) {
                     val sample = (buffer[index + 1].toInt() shl 8) or (buffer[index].toInt() and 255)
                     peak = maxOf(peak, kotlin.math.abs(sample))
                 }
                 audioLevel = peak / 32768.0
+                health.received(count / 2, rate, peak)
+                synchronized(lock) {
+                    if (audioSilent != health.silent || recovering) {
+                        audioSilent = health.silent
+                        recovering = false
+                        publishClock(record)
+                    }
+                }
                 var offset = 0
                 while (offset < count) {
                     val remainingMs = RecordingStore.remainingMs(record)
@@ -382,7 +485,7 @@ internal object MeetingRecorderRuntime {
                     try { storage(context).save(record); paused = true } catch (_: Exception) { stopReason = "audio_capture_or_storage_failed" }
                 }
                 if (paused) {
-                    didChangeClock?.invoke(record.optLong("savedDurationMs"), true)
+                    publishClock(record)
                     audio = null; worker = null; pendingBytes = 0; audioLevel = 0.0; pausing = false
                     return
                 }

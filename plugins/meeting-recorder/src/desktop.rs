@@ -10,6 +10,8 @@ use std::path::PathBuf;
 use std::sync::{atomic::Ordering, mpsc};
 use std::time::Duration;
 
+mod input;
+
 enum Action {
     Owner(Option<String>),
     State(String),
@@ -54,6 +56,9 @@ struct Active {
     pending: Vec<i16>,
     last_audio: Duration,
     audio_level: f32,
+    zero_samples: u64,
+    input_fallback: bool,
+    probed_gap: bool,
     paused: bool,
     preview: Option<PreviewPcm>,
 }
@@ -72,6 +77,12 @@ enum Restart {
 }
 
 impl Active {
+    fn silent(&self) -> bool {
+        !self.paused
+            && self.zero_samples
+                >= u64::from(self.recording.sample_rate) * u64::from(self.recording.channels) * 10
+    }
+
     fn append_samples(&mut self, samples: Vec<i16>) {
         push_preview(
             &self.recording,
@@ -91,6 +102,8 @@ impl Active {
             self.append_samples(samples);
         }
         self.audio_level = 0.0;
+        self.zero_samples = 0;
+        self.probed_gap = false;
         self.last_audio = crate::capture_clock::now();
         if !self.paused {
             self.capture.accept_samples();
@@ -318,6 +331,13 @@ impl Worker {
             paused: self.active.as_ref().is_some_and(|active| active.paused),
             pause_supported: true,
             input_selection_supported,
+            input_fallback: self.active.as_ref().is_some_and(|a| a.input_fallback),
+            input_recovering: self.active.as_ref().is_some_and(|a| {
+                !a.paused
+                    && crate::capture_clock::now().saturating_sub(a.last_audio)
+                        >= Duration::from_secs(1)
+            }),
+            audio_silent: self.active.as_ref().is_some_and(Active::silent),
             audio_level: self
                 .active
                 .as_ref()
@@ -376,6 +396,9 @@ impl Worker {
                     pending: Vec::new(),
                     last_audio: crate::capture_clock::now(),
                     audio_level: 0.0,
+                    zero_samples: 0,
+                    input_fallback: false,
+                    probed_gap: false,
                     paused: false,
                     preview,
                 });
@@ -419,6 +442,8 @@ impl Worker {
                 } else {
                     active.paused = true;
                     active.audio_level = 0.0;
+                    active.zero_samples = 0;
+                    active.probed_gap = false;
                 }
             }
             Action::Resume(owner, id) if self.active.is_none() => {
@@ -582,6 +607,9 @@ impl Worker {
             pending: Vec::new(),
             last_audio: crate::capture_clock::now(),
             audio_level: 0.0,
+            zero_samples: 0,
+            input_fallback: false,
+            probed_gap: false,
             paused: false,
             preview,
         });
@@ -596,6 +624,7 @@ impl Worker {
             .filter(|active| active.recording.id == id)
             .ok_or("meeting_not_recording")?;
         if active.capture.input_id == input_id {
+            active.input_fallback = false;
             return Ok(());
         }
         let format = (active.recording.sample_rate, active.recording.channels);
@@ -608,44 +637,24 @@ impl Worker {
         }
         .map_err(|_| "input_unavailable")?;
 
-        let mut updated = active.recording.clone();
-        updated.input_id = Some(replacement.input_id.clone());
-        self.store.save(&updated)?;
-        active.recording = updated;
-        active.replace_capture(replacement);
-        Ok(())
+        active.switch(&self.store, replacement, false)
     }
 
     fn drain(&mut self) -> Result<(), String> {
+        self.drain_with(Capture::fallback)
+    }
+
+    fn drain_with(
+        &mut self,
+        fallback: impl FnOnce(&str, (u32, u16)) -> Option<Capture>,
+    ) -> Result<(), String> {
         let Some(active) = self.active.as_mut() else {
             return Ok(());
         };
-        if active.capture.failed.load(Ordering::Acquire) {
-            return Err(active.capture.interruption());
-        }
         if active.paused {
             return Ok(());
         }
-        #[cfg(target_os = "macos")]
-        if let Some(replacement) = active.capture.reconfigure(active.last_audio)? {
-            active.replace_capture(replacement);
-        }
-        while let Ok((samples, received_at)) = active.capture.receiver.try_recv() {
-            if received_at.saturating_sub(active.last_audio) > Duration::from_secs(5) {
-                return Err(active.capture.interruption());
-            }
-            active.audio_level = samples
-                .iter()
-                .map(|sample| sample.unsigned_abs())
-                .max()
-                .unwrap_or(0) as f32
-                / 32768.0;
-            active.append_samples(samples);
-            active.last_audio = received_at;
-        }
-        if crate::capture_clock::now().saturating_sub(active.last_audio) > Duration::from_secs(5) {
-            return Err(active.capture.interruption());
-        }
+        active.read_input(&self.store, fallback)?;
         flush_pending(
             &self.store,
             &mut active.recording,

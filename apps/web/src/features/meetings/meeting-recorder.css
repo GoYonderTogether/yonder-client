@@ -116,6 +116,10 @@
 	display: none;
 }
 
+.meeting-indicator:is([data-input="audioSilent"], [data-input="inputRecovering"]) .meeting-capsule-expand {
+	color: var(--color-warning);
+}
+
 /* Match the Bot name chip's height; keep the regular compact timer in page toolbars. */
 [data-floating-title] .meeting-indicator-state {
 	display: inline;

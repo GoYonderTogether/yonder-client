@@ -9,6 +9,7 @@
 #   IOS_DISTRIBUTION_CERT_P12_BASE64  Apple Distribution 证书 + 私钥（p12，导出密码见下）
 #   IOS_DISTRIBUTION_CERT_PASSWORD    p12 的导出密码
 #   IOS_PROVISIONING_PROFILE_BASE64   App Store 分发 profile（优先用于常规发布，需 production APNs）
+#   IOS_RECORDING_PROVISIONING_PROFILE_BASE64  可选，独立录音扩展的 App Store profile，缺省时只读查找
 #   IOS_TESTFLIGHT_PUSH_PROFILE_BASE64  优先用于内部测试的 App Store profile（带 production APNs）
 #   IOS_TEAM_ID                       团队 ID（D4UZU32UN9）
 #   ASC_API_KEY_ID / ASC_API_ISSUER_ID / ASC_API_PRIVATE_KEY_BASE64
@@ -51,6 +52,10 @@ on:
         required: false
         default: false
         type: boolean
+      require_recording_widget:
+        description: 当前 App 必须通过灵动岛与锁屏录音扩展验证
+        default: false
+        type: boolean
   release:
     types: [published]
 
@@ -85,6 +90,7 @@ jobs:
           INPUT_MARKETING_VERSION: ${{ inputs.marketing_version }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           IOS_APP: ${{ inputs.ios_app }}
+          REQUIRE_RECORDING_WIDGET: ${{ inputs.require_recording_widget }}
           TESTFLIGHT_INTERNAL: ${{ inputs.testflight_internal }}
         run: |
           set -eu
@@ -100,6 +106,10 @@ jobs:
           }
           head_sha="$(git rev-parse HEAD)"
           if [ "${IOS_APP:-legacy}" = next ]; then
+            if [ "${REQUIRE_RECORDING_WIDGET:-false}" = true ]; then
+              echo "::error::recording widget verification only supports the current iOS app"
+              exit 1
+            fi
             if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] || [ "$GITHUB_REF" != refs/heads/main ] ||
               [ -z "$EXPECTED_COMMIT" ] || [ "${TESTFLIGHT_INTERNAL:-false}" = true ]; then
               echo "::error::the new iOS app requires a manual App Store eligible dispatch from main with a verified commit SHA"
@@ -219,6 +229,16 @@ jobs:
           echo "YONDER_IOS_PUSH=1" >> "$GITHUB_ENV"
           security find-identity -v -p codesigning "$keychain"
 
+      - name: 选择录音扩展的独立分发描述文件
+        if: ${{ inputs.ios_app != 'next' }}
+        env:
+          RECORDING_PROFILE_BASE64: ${{ secrets.IOS_RECORDING_PROVISIONING_PROFILE_BASE64 }}
+          REQUIRE_RECORDING_WIDGET: ${{ inputs.require_recording_widget }}
+          KEY_BASE64: ${{ secrets.ASC_API_PRIVATE_KEY_BASE64 }}
+          KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+        run: node scripts/release/ios-recording.mjs install
+
       - name: 初始化 iOS 工程并重放图标与签名设置
         run: |
           set -eu
@@ -243,6 +263,9 @@ jobs:
           [ "$(plutil -extract ITSAppUsesNonExemptEncryption raw "$app/Info.plist")" = false ] || {
             echo "::error::archived app is missing the export compliance declaration"; exit 1
           }
+          if [ -n "${IOS_RECORDING_PROFILE_NAME:-}" ]; then
+            node ../../scripts/release/ios-recording.mjs verify "$app"
+          fi
           # 绝对路径：后面的导出步骤在仓库根目录跑，相对 apps/desktop 的路径会失效。
           echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
           # 上传前就把上传会用到的值打出来，失败时不必再猜 Info.plist 里是什么。
@@ -276,6 +299,10 @@ jobs:
           PLIST
           /usr/libexec/PlistBuddy -c "Add :provisioningProfiles:$BUNDLE_ID string $IOS_PROFILE_NAME" \
             "$RUNNER_TEMP/ExportOptions.plist"
+          if [ -n "${IOS_RECORDING_PROFILE_NAME:-}" ]; then
+            /usr/libexec/PlistBuddy -c "Add :provisioningProfiles:$BUNDLE_ID.recording string $IOS_RECORDING_PROFILE_NAME" \
+              "$RUNNER_TEMP/ExportOptions.plist"
+          fi
           if [ "${TESTFLIGHT_INTERNAL:-false}" = true ]; then
             plutil -insert testFlightInternalTestingOnly -bool true "$RUNNER_TEMP/ExportOptions.plist"
           fi
@@ -303,6 +330,10 @@ jobs:
           expect_value "$check/entitlements.plist" 'com\.apple\.developer\.team-identifier' "$TEAM_ID"
           expect_value "$app/Info.plist" CFBundleShortVersionString "$MARKETING_VERSION"
           expect_value "$app/Info.plist" CFBundleVersion "$BUILD_NUMBER"
+          if [ -n "${IOS_RECORDING_PROFILE_NAME:-}" ]; then
+            node scripts/release/ios-recording.mjs verify "$app"
+            echo "### 灵动岛与锁屏录音扩展已通过归档和 IPA 校验" >> "$GITHUB_STEP_SUMMARY"
+          fi
           ls -l dist-ios/yonder-ios.ipa
 
       - name: 上传 TestFlight

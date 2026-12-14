@@ -14,6 +14,8 @@ import android.os.IBinder
 import org.json.JSONObject
 import kotlin.concurrent.thread
 
+internal enum class InputStatus { NORMAL, RECOVERING, SILENT, FALLBACK }
+
 class MeetingRecorderService : Service() {
     internal data class StartArguments(val ownerId: String, val title: String, val conversationId: String?, val separateSpeakers: Boolean = false, val resumeId: String? = null, val transportMode: String? = null, val inputId: String? = null, val backup: JSONObject? = null)
 
@@ -52,19 +54,21 @@ class MeetingRecorderService : Service() {
         if (Build.VERSION.SDK_INT >= 26) {
             notifications.createNotificationChannel(NotificationChannel(CHANNEL, TITLE, NotificationManager.IMPORTANCE_LOW))
         }
-        MeetingRecorderRuntime.didChangeClock = { elapsedMs, paused ->
+        MeetingRecorderRuntime.didChangeClock = { elapsedMs, paused, status ->
             // Never interrupt capture if notification permission changes in the background.
-            try { notifications.notify(NOTIFICATION, notification(elapsedMs, paused)) } catch (_: RuntimeException) { }
+            try { notifications.notify(NOTIFICATION, notification(elapsedMs, paused, status)) } catch (_: RuntimeException) { }
         }
         MeetingRecorderRuntime.didStop = { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
     }
 
-    private fun notification(elapsedMs: Long, paused: Boolean): Notification {
+    private fun notification(elapsedMs: Long, paused: Boolean, status: InputStatus = InputStatus.NORMAL): Notification {
         val chinese = resources.configuration.locales[0].language == "zh"
         val label = when {
-            !paused -> if (chinese) "录音中" else "Recording"
-            chinese -> "已暂停"
-            else -> "Paused"
+            paused -> if (chinese) "已暂停" else "Paused"
+            status == InputStatus.RECOVERING -> if (chinese) "正在恢复收音" else "Restoring microphone"
+            status == InputStatus.SILENT -> if (chinese) "未收到声音" else "No audio detected"
+            status == InputStatus.FALLBACK -> if (chinese) "已切回内置麦克风" else "Using built-in microphone"
+            else -> if (chinese) "录音中" else "Recording"
         }
         val seconds = elapsedMs / 1000
         val duration = String.format(Locale.ROOT, "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)

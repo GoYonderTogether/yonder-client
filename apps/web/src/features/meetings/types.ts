@@ -36,6 +36,9 @@ export interface MeetingRecorderState {
 	paused?: boolean;
 	pauseSupported?: boolean;
 	inputSelectionSupported?: boolean;
+	inputRecovering?: boolean;
+	inputFallback?: boolean;
+	audioSilent?: boolean;
 	/** Peak absolute microphone amplitude, normalized to 0–1. */
 	audioLevel?: number;
 	recordings: MeetingRecording[];

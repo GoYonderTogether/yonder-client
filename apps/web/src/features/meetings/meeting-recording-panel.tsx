@@ -8,6 +8,7 @@ import type { MeetingPhoto } from "../../lib/meeting-photos.ts";
 import { recordingDuration } from "./index.ts";
 import { useMeetingLocalMedia } from "./meeting-local-media.tsx";
 import { MeetingPhotoGallery } from "./meeting-photo-gallery.tsx";
+import type { InputStatus } from "./meeting-recorder-capsule.tsx";
 import { MeetingDevices } from "./meeting-sources.tsx";
 import { MeetingTimeline } from "./meeting-timeline.tsx";
 import { MeetingTranscriptScroll } from "./meeting-transcript-scroll.tsx";
@@ -44,6 +45,7 @@ export function MeetingRecordingPanel({
 	paused,
 	busy = false,
 	audioLevel,
+	input,
 	sources,
 	currentSourceId,
 	transcript,
@@ -75,6 +77,7 @@ export function MeetingRecordingPanel({
 	paused: boolean;
 	busy?: boolean;
 	audioLevel?: number | undefined;
+	input?: InputStatus | undefined;
 	sources: readonly MeetingLiveSource[];
 	currentSourceId?: string | null | undefined;
 	transcript: ReturnType<typeof liveTranscriptEntries>;
@@ -192,6 +195,16 @@ export function MeetingRecordingPanel({
 			</header>
 			<div className="meeting-recording-center">
 				{stage}
+				{input && (
+					<p className="meeting-input-notice" role="status" data-input={input}>
+						{input === "inputFallback" ? (
+							<Mic size={16} aria-hidden="true" />
+						) : (
+							<TriangleAlert size={16} aria-hidden="true" />
+						)}
+						{t(`meetingRecorder.${input}`)}
+					</p>
+				)}
 
 				{deviceLeftName ? (
 					<div className="meeting-recording-banner">

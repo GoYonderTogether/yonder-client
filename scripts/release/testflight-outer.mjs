@@ -154,11 +154,10 @@ export async function testFlightStatus(get, { bundleId, buildNumber }) {
 	};
 }
 
-function tokenFromEnvironment({ KEY_ID, ISSUER_ID, KEY_PATH }) {
+export function tokenFromEnvironment({ KEY_ID, ISSUER_ID, KEY_PATH }, key = readFileSync(KEY_PATH, "utf8")) {
 	const now = Math.floor(Date.now() / 1000);
 	const b64 = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
 	const input = `${b64({ alg: "ES256", kid: KEY_ID, typ: "JWT" })}.${b64({ iss: ISSUER_ID, iat: now, exp: now + 900, aud: "appstoreconnect-v1" })}`;
-	const key = readFileSync(KEY_PATH, "utf8");
 	return `${input}.${createSign("SHA256").update(input).sign({ key, dsaEncoding: "ieee-p1363" }, "base64url")}`;
 }
 

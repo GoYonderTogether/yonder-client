@@ -95,3 +95,159 @@ fn a_missing_pinned_microphone_never_reopens_on_the_system_default() {
     );
     std::fs::remove_dir_all(root).unwrap();
 }
+
+fn fixture_worker(name: &str, capture: Capture) -> (Worker, PathBuf) {
+    let root = std::env::temp_dir().join(format!("yonder-{name}-{}", std::process::id()));
+    let store = Store::new(root.clone()).unwrap();
+    let recording = store.create("owner", "Fixture", 8000, 1).unwrap();
+    let worker = Worker {
+        store,
+        owner: Some("owner".into()),
+        active: Some(Active {
+            capture,
+            recording,
+            pending: Vec::new(),
+            last_audio: crate::capture_clock::now(),
+            audio_level: 0.0,
+            zero_samples: 0,
+            input_fallback: false,
+            probed_gap: false,
+            paused: false,
+            preview: None,
+        }),
+        preview_tail: None,
+        restart: None,
+        on_active: Box::new(|_| {}),
+    };
+    (worker, root)
+}
+
+#[test]
+fn unplug_flushes_the_headset_tail_then_records_the_internal_mic_in_the_same_wav() {
+    let headset = Capture::fixture("headset", true, vec![vec![111; 24_000]]);
+    let (mut worker, root) = fixture_worker("input-fallback", headset);
+    let id = worker.state().unwrap().active_id.unwrap();
+    worker
+        .drain_with(|previous, format| {
+            assert_eq!((previous, format), ("headset", (8000, 1)));
+            Some(Capture::fixture("internal", false, vec![vec![222; 16_000]]))
+        })
+        .unwrap();
+    worker.drain_with(|_, _| panic!("second fallback")).unwrap();
+    let state = worker.state().unwrap();
+    assert_eq!(state.active_id.as_ref(), Some(&id));
+    assert!(state.input_fallback);
+    assert_eq!(state.recordings[0].input_id.as_deref(), Some("internal"));
+    assert_eq!(state.recordings[0].duration_ms, 5000);
+    worker.set_input(&id, "internal").unwrap();
+    assert!(!worker.state().unwrap().input_fallback);
+    worker.finish(None).unwrap();
+    let first = worker.store.read_audio("owner", &id, 0).unwrap();
+    let second = worker.store.read_audio("owner", &id, 1).unwrap();
+    let mut before = vec![111; 24_000];
+    before.extend(vec![222; 8_000]);
+    assert_eq!(first, crate::wav::encode(&before, 8000, 1));
+    assert_eq!(second, crate::wav::encode(&[222; 8_000], 8000, 1));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_callback_stall_only_probes_once_until_new_samples_arrive() {
+    let (mut worker, root) =
+        fixture_worker("input-stall", Capture::fixture("headset", false, vec![]));
+    let active = worker.active.as_mut().unwrap();
+    let mut probes = 0;
+    for ms in [0, 999, 1999, 2000, 2020, 4999] {
+        active
+            .recover_input(&worker.store, None, Duration::from_millis(ms), |_, _| {
+                probes += 1;
+                None
+            })
+            .unwrap();
+        assert_eq!(probes, usize::from(ms >= 2000));
+    }
+    // A callback ends the dry spell and permits one new attempt on a later stall.
+    active.capture = Capture::fixture("headset", false, vec![vec![100; 800]]);
+    active
+        .read_input(&worker.store, |_, _| panic!("audio is flowing"))
+        .unwrap();
+    active
+        .recover_input(&worker.store, None, Duration::from_secs(2), |_, _| {
+            Some(Capture::fixture("internal", false, vec![vec![200; 800]]))
+        })
+        .unwrap();
+    assert!(active.input_fallback);
+    active
+        .recover_input(&worker.store, None, Duration::from_secs(3), |_, _| {
+            panic!("loop")
+        })
+        .unwrap();
+    worker.finish(None).unwrap();
+    assert_eq!(worker.state().unwrap().recordings[0].saved_duration_ms, 200);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn paused_or_ended_recordings_never_open_another_input() {
+    let (mut worker, root) =
+        fixture_worker("paused-input", Capture::fixture("headset", true, vec![]));
+    worker.active.as_mut().unwrap().paused = true;
+    worker.drain_with(|_, _| panic!("paused")).unwrap();
+    worker.handle(Action::Owner(None)).unwrap();
+    worker.drain_with(|_, _| panic!("signed out")).unwrap();
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn missing_built_in_interrupts_safely_and_preserves_already_received_audio() {
+    let (mut worker, root) = fixture_worker(
+        "no-fallback",
+        Capture::fixture("headset", true, vec![vec![321; 8000]]),
+    );
+    let error = worker.drain_with(|_, _| None).unwrap_err();
+    assert_eq!(error, "input_disconnected");
+    worker.finish(Some(error)).unwrap();
+    let state = worker.state().unwrap();
+    assert!(!state.input_fallback);
+    assert_eq!(state.recordings[0].state, "interrupted");
+    assert_eq!(state.recordings[0].saved_duration_ms, 1000);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn ten_seconds_of_digital_zero_warns_without_switching_and_room_tone_clears_it() {
+    let (mut worker, root) = fixture_worker(
+        "input-silent",
+        Capture::fixture("headset", false, vec![vec![0; 79_999]]),
+    );
+    worker
+        .drain_with(|_, _| panic!("silence is not device loss"))
+        .unwrap();
+    assert!(!worker.state().unwrap().audio_silent);
+    worker.active.as_mut().unwrap().capture = Capture::fixture("headset", false, vec![vec![0]]);
+    worker
+        .drain_with(|_, _| panic!("silence is not device loss"))
+        .unwrap();
+    assert!(worker.state().unwrap().audio_silent);
+    worker.active.as_mut().unwrap().capture = Capture::fixture("headset", false, vec![vec![-1]]);
+    worker.drain_with(|_, _| panic!("quiet input")).unwrap();
+    assert!(!worker.state().unwrap().audio_silent);
+    worker.finish(None).unwrap();
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn mobile_health_survives_the_native_bridge_and_old_clients_default_to_normal() {
+    let mut payload =
+        serde_json::json!({"supported":true,"activeId":"recording","audioLevel":0,"recordings":[]});
+    let old: RecorderState = serde_json::from_value(payload.clone()).unwrap();
+    assert!(!old.input_recovering && !old.input_fallback && !old.audio_silent);
+    for key in ["inputRecovering", "inputFallback", "audioSilent"] {
+        payload[key] = true.into();
+    }
+    let new: RecorderState = serde_json::from_value(payload).unwrap();
+    let serialized = serde_json::to_value(new).unwrap();
+    for key in ["inputRecovering", "inputFallback", "audioSilent"] {
+        assert_eq!(serialized[key], true);
+    }
+}

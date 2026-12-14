@@ -120,6 +120,24 @@ test("the start button calls the independent native recorder, not speech transcr
 	expect(invoke).toHaveBeenLastCalledWith("start", { ownerId: "person", title: "Planning" });
 });
 
+test("input diagnostics follow only the active unpaused recording for the current owner", async () => {
+	const diagnostics = { audioSilent: true, inputRecovering: true, inputFallback: true };
+	const active = { ...saved, activeId: "saved", ...diagnostics };
+	invoke.mockResolvedValue(active);
+	const { result, rerender } = renderHook(({ owner }) => useMeetingRecorder(owner), {
+		initialProps: { owner: "person" },
+	});
+	await waitFor(() => expect(result.current.state).toMatchObject(diagnostics));
+	invoke.mockResolvedValue({ ...active, paused: true });
+	await act(() => result.current.reload());
+	expect(result.current.state.inputRecovering).toBeUndefined();
+	expect(result.current.state.audioSilent).toBeUndefined();
+	invoke.mockResolvedValue({ ...saved, ...diagnostics });
+	rerender({ owner: "other" });
+	await waitFor(() => expect(result.current.ready).toBe(true));
+	expect(result.current.state.inputFallback).toBeUndefined();
+});
+
 test("old owner responses cannot populate the next owner's recordings", async () => {
 	let finish: (state: MeetingRecorderState) => void = () => {};
 	invoke

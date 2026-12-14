@@ -53,7 +53,12 @@ function fixture(t) {
 	stub("xcrun", 'test "$1" = altool && echo uploaded > "$RUNNER_TEMP/uploaded"');
 	stub(
 		"node",
-		'test "$1" = scripts/release/testflight-outer.mjs && test "$2" = --verify-no-automatic-internal-testflight && test -s "$KEY_PATH"\nexit "$APP_STORE_PREFLIGHT_EXIT"',
+		`if [ "$1" = scripts/release/ios-recording.mjs ]; then
+ test "$2" = verify && test -d "$3" && exit "$WIDGET_CHECK_EXIT"
+ exit 1
+fi
+test "$1" = scripts/release/testflight-outer.mjs && test "$2" = --verify-no-automatic-internal-testflight && test -s "$KEY_PATH"
+exit "$APP_STORE_PREFLIGHT_EXIT"`,
 	);
 	stub("git", 'test "$1" = rev-parse && printf "%s\\n" "$HEAD_SHA"');
 	const env = {
@@ -61,6 +66,7 @@ function fixture(t) {
 		HOME: home,
 		RUNNER_TEMP: run,
 		GITHUB_ENV: join(run, "env"),
+		GITHUB_STEP_SUMMARY: join(run, "summary"),
 		TEAM_ID: team,
 		BUNDLE_ID: bundle,
 		CERT_BASE64: Buffer.from("synthetic certificate placeholder").toString("base64"),
@@ -268,6 +274,31 @@ test(
 		}
 	},
 );
+
+test("recording extension is checked at archive and export and uses a separate profile", mac, (t) => {
+	assert.match(workflow, /选择录音扩展的独立分发描述文件\n +if: \$\{\{ inputs.ios_app != 'next' \}\}/);
+	assert.match(workflow, /node \.\.\/\.\.\/scripts\/release\/ios-recording.mjs verify "\$app"/);
+	for (const shouldPass of [true, false]) {
+		const { step, ipa, env, run } = fixture(t);
+		ipa();
+		const result = step("导出 IPA", {
+			IOS_RECORDING_PROFILE_NAME: "Synthetic Recording",
+			WIDGET_CHECK_EXIT: shouldPass ? "0" : "1",
+		});
+		if (!shouldPass) {
+			assert.notEqual(result.status, 0);
+			assert.throws(() => readFileSync(env.GITHUB_STEP_SUMMARY), { code: "ENOENT" });
+			continue;
+		}
+		assertOk(result);
+		assert.match(readFileSync(env.GITHUB_STEP_SUMMARY, "utf8"), /灵动岛/);
+		const opts = execFileSync("/usr/bin/plutil", ["-convert", "json", "-o", "-", join(run, "ExportOptions.plist")]);
+		assert.deepEqual(JSON.parse(opts).provisioningProfiles, {
+			[bundle]: env.IOS_PROFILE_NAME,
+			[`${bundle}.recording`]: "Synthetic Recording",
+		});
+	}
+});
 
 test("each iOS app selects its own credential names before reading secrets", () => {
 	for (const suffix of [

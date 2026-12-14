@@ -67,6 +67,12 @@ pub struct RecorderState {
     pub pause_supported: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub input_selection_supported: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub input_fallback: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub input_recovering: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub audio_silent: bool,
     pub recordings: Vec<Recording>,
 }
 

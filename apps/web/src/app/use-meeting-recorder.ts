@@ -23,6 +23,13 @@ function recorderState(value: unknown): MeetingRecorderState {
 				paused: Boolean(candidate.activeId && candidate.paused),
 				pauseSupported: Boolean(candidate.pauseSupported),
 				inputSelectionSupported: Boolean(candidate.inputSelectionSupported),
+				...(candidate.activeId && !candidate.paused
+					? {
+							inputRecovering: candidate.inputRecovering === true,
+							audioSilent: candidate.audioSilent === true,
+							inputFallback: candidate.inputFallback === true,
+						}
+					: {}),
 				...(candidate.activeId && typeof candidate.audioLevel === "number" && Number.isFinite(candidate.audioLevel)
 					? { audioLevel: Math.max(0, Math.min(1, candidate.audioLevel)) }
 					: {}),

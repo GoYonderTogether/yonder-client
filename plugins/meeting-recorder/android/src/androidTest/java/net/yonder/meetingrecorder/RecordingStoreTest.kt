@@ -8,17 +8,58 @@ import java.util.UUID
 import org.json.JSONObject
 
 class RecordingStoreTest : Instrumentation() {
-    override fun onCreate(arguments: Bundle?) { super.onCreate(arguments); start() }
+    private var emulatorCapture = false
+    override fun onCreate(arguments: Bundle?) {
+        super.onCreate(arguments)
+        emulatorCapture = arguments?.getString("capture") == "isolated-no-audio-emulator"
+        start()
+    }
 
     override fun onStart() {
+        if (emulatorCapture) {
+            val report = Bundle()
+            val result = runCatching { verifyEmulatorCapture(targetContext, report) }
+            result.exceptionOrNull()?.let { report.putString("failure", it.toString()) }
+            finish(if (result.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, report)
+            return
+        }
         var passed = 0
         val errors = mutableListOf<String>()
-        for (test in listOf(::recoverDurableAudioAfterManifestFailureAndBadTail, ::serviceDoesNotRestartRecordingWithoutExplicitStart)) {
+        val tests = listOf(::recoverDurableAudioAfterManifestFailureAndBadTail,
+            ::serviceDoesNotRestartRecordingWithoutExplicitStart, ::routingAndStalls, ::silencePreservesRecording)
+        for (test in tests) {
             try { test(); passed++ } catch (error: Throwable) { errors.add(error.toString()) }
         }
-        finish(if (passed == 2) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
-            putInt("tests", 2); putInt("passed", passed); putInt("failed", errors.size); putString("errors", errors.joinToString("\n"))
+        finish(if (passed == tests.size) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
+            putInt("tests", tests.size); putInt("passed", passed); putInt("failed", errors.size); putString("errors", errors.joinToString("\n"))
         })
+    }
+
+    private fun routingAndStalls() {
+        repeat(100) {
+            val health = CaptureHealth(0)
+            check(health.check(100, 3200, false, false) == CaptureHealth.Action.WAIT)
+            check(health.check(2100, 3200, false, false) == CaptureHealth.Action.REBUILD)
+            check(health.check(2150, 3200, true, false) == CaptureHealth.Action.ACCEPT)
+            check(health.check(7150, 0, true, false) == CaptureHealth.Action.REBUILD)
+            check(health.check(12150, 0, true, false) == CaptureHealth.Action.INTERRUPT)
+        }
+        val switch = CaptureHealth(0)
+        check(switch.check(100, -6, false, true) == CaptureHealth.Action.INTERRUPT)
+        val lost = CaptureHealth(0)
+        check(lost.check(100, -6, false, false) == CaptureHealth.Action.REBUILD)
+        check(lost.check(200, -6, false, false) == CaptureHealth.Action.INTERRUPT)
+    }
+
+    private fun silencePreservesRecording() {
+        val health = CaptureHealth(0)
+        repeat(100) { frame ->
+            check(health.check((frame + 1) * 100L, 3200, true, false) == CaptureHealth.Action.ACCEPT)
+            health.received(1600, 16000, 0)
+            check(health.silent == (frame == 99))
+        }
+        health.received(1600, 16000, 1)
+        check(!health.silent)
     }
 
     private fun recoverDurableAudioAfterManifestFailureAndBadTail() {
