@@ -19,31 +19,34 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-test("a task alert carries only text and navigation ids, even if its source has a portrait", async () => {
-	const fetch = vi.fn();
-	vi.stubGlobal("fetch", fetch);
-	const source = {
-		...notification,
-		title: "小卓 · 调研报告",
-		itemId: "task",
-		recipientMemberId: "owner",
-		avatarUrl: "https://example.invalid/portrait.png",
-	};
-	await showDesktopNotification(source);
-	expect(invoke).toHaveBeenCalledExactlyOnceWith("plugin:yonder-notifications|show_desktop", {
-		title: "小卓 · 调研报告",
-		body: "Message",
-		sound: false,
-		target: {
-			notificationId: "notice",
-			conversationId: "chat",
-			messageId: "message",
+test.each(["小卓 · 🔎 调研报告", "小卓 · 调研报告"])(
+	"desktop keeps task title %s without forwarding portrait data",
+	async (title) => {
+		const fetch = vi.fn();
+		vi.stubGlobal("fetch", fetch);
+		const source = {
+			...notification,
+			title,
 			itemId: "task",
 			recipientMemberId: "owner",
-		},
-	});
-	expect(fetch).not.toHaveBeenCalled();
-});
+			avatarUrl: "https://example.invalid/portrait.png",
+		};
+		await showDesktopNotification(source);
+		expect(invoke).toHaveBeenCalledExactlyOnceWith("plugin:yonder-notifications|show_desktop", {
+			title,
+			body: "Message",
+			sound: false,
+			target: {
+				notificationId: "notice",
+				conversationId: "chat",
+				messageId: "message",
+				itemId: "task",
+				recipientMemberId: "owner",
+			},
+		});
+		expect(fetch).not.toHaveBeenCalled();
+	},
+);
 
 test("a private message alert still opens the originating conversation", async () => {
 	await showDesktopNotification(notification);

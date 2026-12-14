@@ -42,10 +42,6 @@ const assets = import.meta.glob<string>("./task-icons/*/*.svg", {
 	import: "default",
 });
 
-export function taskIconUrl(id: TaskIconId, style: Variant = defaults[id]) {
-	return assets[`./task-icons/${style}/${id}.svg`];
-}
-
 export function TaskIcon({
 	title,
 	iconId,
@@ -64,7 +60,7 @@ export function TaskIcon({
 			data-task-icon={id}
 			data-task-style={style}
 			className="size-[var(--control-sm)] [[data-theme=dark]_&[data-task-style=line]]:invert [[data-theme=dark]_&[data-task-style=line]]:hue-rotate-180"
-			src={taskIconUrl(id, style)}
+			src={assets[`./task-icons/${style}/${id}.svg`]}
 		/>
 	);
 }

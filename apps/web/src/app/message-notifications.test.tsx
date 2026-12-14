@@ -241,7 +241,7 @@ test("internal work state changes never duplicate a user-facing message", async 
 	expect(notificationDestination("cnv_main", "run_subtask", "cnv_main")).toBe("/tasks/run_subtask");
 });
 
-test("an explicit task icon replaces the portrait and the foreground preview stays inside the app", async () => {
+test("an explicit task icon sits between sender and task names and the foreground preview stays inside the app", async () => {
 	const profileFor = vi.fn(() => ({ avatarUrl: "/files/test.png" }));
 	const onOpen = vi.fn();
 	const view = render(
@@ -275,16 +275,17 @@ test("an explicit task icon replaces the portrait and the foreground preview sta
 			},
 		});
 	await act(async () => send("foreground"));
-	expect(view.container.querySelector('img[src="/files/test.png"]')).toBeNull();
+	expect(view.container.querySelector('.notification-portrait img[src="/files/test.png"]')).toBeTruthy();
 	expect(view.container.querySelectorAll(".notification-portrait img")).toHaveLength(2);
 	expect(view.container.querySelector(".notification-badge")).toBeTruthy();
-	expect(view.getByText("Lin · Trip")).toBeDefined();
-	expect(view.container.querySelector('[data-task-icon="travel"]')).toBeTruthy();
+	const icon = view.container.querySelector('strong > [data-task-icon="travel"]');
+	expect(icon).toBeTruthy();
+	expect(icon?.parentElement?.textContent).toMatch(/^Lin\s+Trip$/);
 	fireEvent.click(view.getByRole("button", { name: /Lin.*Trip.*Private itinerary/ }));
 	expect(onOpen).toHaveBeenCalledExactlyOnceWith("cnv_1", "task_1");
 	desktop.foreground = false;
 	await act(async () => send("background"));
-	expect(profileFor).not.toHaveBeenCalled();
+	expect(profileFor).toHaveBeenCalledTimes(1);
 	expect(desktop.show).toHaveBeenCalledExactlyOnceWith({
 		notificationId: "background",
 		conversationId: "cnv_1",

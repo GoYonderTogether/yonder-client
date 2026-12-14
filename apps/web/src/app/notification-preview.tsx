@@ -22,8 +22,9 @@ export function previewFor(
 	const name = hidden ? "Yonder" : source.senderName;
 	const detail = subject && subject !== name ? subject : undefined;
 	const body = hidden && source.senderKind !== "system" ? fallback : source.body.trim() || fallback;
-	const icon = task ? source.taskIconId : undefined;
-	const portrait = visible && source.senderKind !== "system" && !icon;
+	const icon = task && detail ? source.taskIconId : undefined;
+	const symbol = !foreground && icon && notice.taskSymbol ? `${notice.taskSymbol} ` : "";
+	const portrait = visible && source.senderKind !== "system";
 	const profile =
 		portrait && source.senderId && !source.senderAvatarUrl
 			? lookup?.(source.senderId, notice.conversationId)
@@ -34,29 +35,34 @@ export function previewFor(
 		avatarUrl: portrait ? source.senderAvatarUrl || profile?.avatarUrl || undefined : undefined,
 		color: profile?.avatarColor,
 		icon,
-		title: detail ? `${name} · ${detail}` : name,
+		detail,
+		title: detail ? `${name} · ${symbol}${detail}` : name,
 		body,
 	};
 }
 
 export function NotificationPreview({ preview }: { preview: ReturnType<typeof previewFor> }) {
-	const { kind, avatarUrl, name, color, title, icon, body } = preview;
+	const { kind, avatarUrl, name, color, title, detail, icon, body } = preview;
 	return (
 		<>
 			{kind === "system" ? (
 				<img src="/icon-192.png" alt="" className="size-10 shrink-0 rounded-[var(--radius-control)]" />
 			) : (
 				<span className="notification-portrait relative size-10 shrink-0" aria-hidden="true">
-					{icon ? (
-						<TaskIcon title={title} iconId={icon} />
-					) : (
-						<Avatar name={name} kind={kind} src={avatarUrl} color={color} size={40} />
-					)}
+					<Avatar name={name} kind={kind} src={avatarUrl} color={color} size={40} />
 					<img className="notification-badge" src="/icon-192.png" alt="" />
 				</span>
 			)}
 			<span className="flex min-w-0 flex-1 flex-col">
-				<strong className="truncate font-semibold">{title}</strong>
+				<strong className="truncate font-semibold">
+					{icon && detail ? (
+						<>
+							{name} <TaskIcon title={detail} iconId={icon} /> {detail}
+						</>
+					) : (
+						title
+					)}
+				</strong>
 				<span className="truncate text-caption text-[var(--color-text-secondary)]">{body}</span>
 			</span>
 		</>

@@ -53,9 +53,11 @@
 	margin-block-start: var(--spacing-2);
 }
 
-.notification-portrait > [data-task-icon] {
-	inline-size: 100%;
-	block-size: 100%;
+.notification-banner strong > [data-task-icon] {
+	display: inline-block;
+	vertical-align: middle;
+	inline-size: var(--icon-sm);
+	block-size: var(--icon-sm);
 }
 
 .notification-badge {

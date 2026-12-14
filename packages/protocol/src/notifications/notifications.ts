@@ -37,6 +37,8 @@ export interface MessageNotification {
 	senderAvatarUrl?: string;
 	taskTitle?: string;
 	taskIconId?: import("../chat/task-icons.ts").TaskIconId;
+	/** Text fallback for an explicit task icon in a full system preview. */
+	taskSymbol?: string;
 	/** WebSocket only. Never include this object in a native or browser system notification. */
 	foregroundPreview?: {
 		senderName: string;

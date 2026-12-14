@@ -59,12 +59,11 @@ self.addEventListener("fetch", (event) => {
 // The page shares only local, build-hashed artwork. Pushes never choose an arbitrary asset URL.
 async function artwork(payload) {
 	const logo = "/icon-192.png";
-	if (payload.preview !== "full" || payload.senderKind === "system") return { icon: logo };
+	if (payload.preview !== "full" || payload.senderKind !== "bot") return { icon: logo };
 	try {
 		const cache = await caches.open("yonder-notification-artwork");
 		const assets = await (await cache.match("/notification-artwork"))?.json();
-		const task = typeof payload.taskIconId === "string" ? assets?.tasks?.[payload.taskIconId] : undefined;
-		const icon = task || (payload.senderKind === "bot" ? assets?.bot : undefined);
+		const icon = assets?.bot;
 		if (typeof icon === "string" && new URL(icon, self.location.origin).origin === self.location.origin)
 			return { icon, badge: logo };
 	} catch {
