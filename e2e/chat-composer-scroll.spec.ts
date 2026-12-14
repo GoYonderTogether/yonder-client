@@ -88,24 +88,10 @@ for (const mode of ["desktop", "phone browser", "native phone layout"] as const)
 			expect(await editDraft(input, "自然折行".repeat(26))).toEqual(Array(3).fill(first.top));
 			expect(await editDraft(input, fiveLines)).toEqual(Array(3).fill(first.top));
 			expect(await position(scroller)).toEqual(first);
-			// Mobile web floats the glass dock over the history (iOS 26, 000aede74) instead of shortening
-			// the scroller, so five draft lines grow the composer without adding scroll range: the reader
-			// is still exactly at the end. Native chrome and the desktop column keep the dock in flow, so
-			// the taller composer takes 60+ px of the history out of view. Either way nobody else moved.
-			const overflow = await distanceFromLatest(scroller);
-			if (mode === "phone browser") expect(overflow).toBe(0);
-			else expect(overflow).toBeGreaterThan(60);
-			// Mobile web must read further back than one composer row for `paged` to drop, since that row
-			// of history never left the viewport; the browser still counts the reader as away at 160.
-			const gap = mode === "phone browser" ? 160 : 60;
-			if (mode === "desktop") {
-				await page.screenshot({ path: info.outputPath("draft-five-lines.png"), animations: "disabled" });
-			}
+			// Growing the composer must extend the scroll range without moving the reader.
+			expect(await distanceFromLatest(scroller)).toBeGreaterThan(60);
+			const gap = 60;
 
-			// A programmatic scrollTop with no gesture is a layout correction, not the reader: on mobile
-			// web a taller dock shrinks the range and the pane re-pins to the end, and the next append
-			// follows. A reader who actually took the scroller (here: a pointerdown, as a touch would)
-			// keeps the position they chose.
 			const aboveEnd = (distance: number) =>
 				scroller.evaluate((node, gap) => {
 					node.scrollTop = node.scrollHeight - node.clientHeight - gap;
@@ -116,8 +102,7 @@ for (const mode of ["desktop", "phone browser", "native phone layout"] as const)
 					node.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
 				});
 			await aboveEnd(gap);
-			// The pane re-pins a programmatic position to the end while `follow` still holds; on mobile
-			// web the reader has to actually take the list (pointerdown) before the position sticks.
+			// A deliberate scroll takes the reader out of follow mode.
 			if (mode === "phone browser") await takeOver();
 			await aboveEnd(gap);
 			const beforeShrink = await position(scroller);
@@ -141,7 +126,8 @@ for (const mode of ["desktop", "phone browser", "native phone layout"] as const)
 			if (mode === "phone browser") {
 				const area = await scroller.boundingBox();
 				if (!area) throw new Error("Missing message column");
-				await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2);
+				// Keep the wheel over history, clear of the centered jump button.
+				await page.mouse.move(area.x + area.width / 4, area.y + area.height / 2);
 				await page.mouse.wheel(0, -area.height);
 				await expect.poll(() => distanceFromLatest(scroller)).toBeGreaterThan(120);
 				await page.mouse.wheel(0, area.height * 2);
@@ -155,23 +141,10 @@ for (const mode of ["desktop", "phone browser", "native phone layout"] as const)
 			api.create(message("message-53", "回到底部后继续跟随新消息"));
 			await expect(last).toContainText("回到底部后继续跟随新消息");
 			await expect.poll(() => distanceFromLatest(scroller)).toBeLessThanOrEqual(1);
-			if (mode === "phone browser") {
-				// The floating glass dock is an overlay (iOS 26, 000aede74): the column's last bubble ends
-				// behind it rather than above it, and the column's range stops at the viewport.
-				const dockBox = await input.evaluate(
-					(node) => node.closest("[data-native-composer], [data-mobile-dock]")?.getBoundingClientRect().top ?? 0,
-				);
-				expect(await lastBottom()).toBeGreaterThan(dockBox);
-			} else {
-				await expect.poll(lastBottom).toBeLessThan((await dockTop()) ?? 0);
-			}
+			await expect.poll(lastBottom).toBeLessThan(await dockTop());
 
 			await aboveEnd(250);
-			// The floating glass dock paints over the column's lower edge on mobile web, including the
-			// jump control's slot, so only native chrome and the desktop column can click it.
-			if (mode === "phone browser")
-				await page.locator("[data-chat-jump-latest]").evaluate((node) => (node as HTMLElement).click());
-			else await page.getByRole("button", { name: "跳至最新", exact: true }).click();
+			await page.getByRole("button", { name: "跳至最新", exact: true }).click();
 			await expect.poll(() => distanceFromLatest(scroller)).toBeLessThanOrEqual(1);
 			await aboveEnd(250);
 			await page.getByRole("button", { name: "发送", exact: true }).click();

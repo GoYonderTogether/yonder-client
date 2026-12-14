@@ -39,7 +39,7 @@ export function MobileDock({
 	unread: unreadByTab,
 	onHeightChange,
 }: MobileDockProps) {
-	const ref = useChromeSize(root ? "--native-root-dock-height" : "--native-dock-height", true, onHeightChange);
+	const ref = useChromeSize(root ? "--native-root-dock-height" : "--native-dock-height", true, onHeightChange, true);
 	const badgeBase = useId();
 	const nativeGlassMode =
 		typeof window !== "undefined"

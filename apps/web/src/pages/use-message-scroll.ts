@@ -9,8 +9,10 @@ function dockSize(scroll: HTMLElement) {
 	const dock = panel?.hasAttribute("data-mobile-root-surface")
 		? panel.closest(".yonder-chrome")?.querySelector(":scope > [data-mobile-dock-root]")
 		: panel?.querySelector(":scope > :is([data-mobile-dock], [data-native-composer])");
-	const overlay = document.documentElement.dataset.nativeMobile === "true";
-	// On native phones the padding is applied by the dock's own observer. Read the applied inset
+	const overlay =
+		document.documentElement.dataset.nativeMobile === "true" ||
+		dock?.hasAttribute("data-mobile-dock-floating") === true;
+	// On phones the padding is applied by the dock's own observer. Read the applied inset
 	// so we see the range change on the same frame, even if the dock already changed size earlier.
 	const height = dock
 		? overlay

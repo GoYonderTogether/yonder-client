@@ -257,25 +257,28 @@ for (const native of [false, true]) {
 		});
 		await expect(jump).toHaveCount(0);
 		const last = scroll.getByText(items.at(-1)?.body ?? "", { exact: true });
-		if (native) {
-			// Native chrome reserves the floating dock: the last message ends above it.
-			const lastBox = await last.boundingBox();
-			const dockBox = await page.locator("[data-mobile-dock]").boundingBox();
-			expect(lastBox && dockBox && lastBox.y + lastBox.height <= dockBox.y).toBe(true);
-		} else {
-			// Mobile web floats the glass dock (iOS 26) and does not reserve that height for history;
-			// the reader can scroll the last message clear of it.
-			const lastBox = await last.boundingBox();
-			const dockBox = await page.locator("[data-mobile-dock]").boundingBox();
-			expect(lastBox && dockBox).toBeTruthy();
-			await scroll.evaluate((element) => {
-				element.scrollTop = element.scrollHeight;
-			});
-			const raised = await last.boundingBox();
-			expect(raised && lastBox && raised.y <= lastBox.y).toBe(true);
+		// A floating composer must clear the last line even as browser controls resize the viewport.
+		const sizes = native
+			? [null]
+			: [
+					{ width: 390, height: 670 },
+					{ width: 390, height: 820 },
+					{ width: 320, height: 568 },
+				];
+		for (const size of sizes) {
+			if (size) await page.setViewportSize(size);
+			await expect
+				.poll(async () => {
+					await scroll.evaluate((node) => {
+						node.scrollTop = node.scrollHeight;
+					});
+					const lastBox = await last.boundingBox();
+					const dockBox = await page.locator("[data-mobile-dock]").boundingBox();
+					return lastBox && dockBox && lastBox.y + lastBox.height <= dockBox.y;
+				})
+				.toBe(true);
 		}
 		if (!native) {
-			await page.setViewportSize({ width: 320, height: 568 });
 			await expect(avatarButton).toBeInViewport();
 			await expect(name).toBeInViewport();
 			await expect(name).toHaveCSS("border-radius", "9999px");
