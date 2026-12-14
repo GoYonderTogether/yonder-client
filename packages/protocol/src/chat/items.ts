@@ -1,5 +1,20 @@
 import type { Conversation } from "./chat.ts";
 
+/** One completed desktop reply shared with the main Bot by the task owner's choice. */
+export interface LocalTaskResultRequest {
+	ownerId: string;
+	deviceId: string;
+	sessionId: string;
+	taskId: string;
+	resultId: string;
+	/** One-based position of the completed reply in this task's local transcript. */
+	turn: number;
+	model: string;
+	request: string;
+	latestRequest?: string;
+	result: string;
+}
+
 /**
  * The item list (16-3 事项与 Bot 分工 第八节): one user-visible list merged from the three records
  * that already carry an owner and a lifecycle — a Bot's subtask, one firing of a schedule, and a

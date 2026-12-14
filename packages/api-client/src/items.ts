@@ -8,6 +8,7 @@ import type {
 	ItemSource,
 	ItemState,
 	ItemSummary,
+	LocalTaskResultRequest,
 	SearchSubtaskDetailResponse,
 	SendMessageRequest,
 	UpdateItemRequest,
@@ -87,6 +88,9 @@ export function itemEndpoints(client: ApiClient) {
 		},
 		createItem(body: SendMessageRequest): Promise<CreateItemResponse> {
 			return chatWrite(client, "/v1/items", { body, idempotencyKey: body.clientNonce });
+		},
+		shareLocalTaskResult(body: LocalTaskResultRequest, signal?: AbortSignal): Promise<{ ok: true }> {
+			return client.request("/v1/items/local-result", { body, ...(signal ? { signal } : {}) });
 		},
 		/** Dispatch a task straight into the shared items system, without a parent chat run. */
 		dispatchSubtask(body: DispatchSubtaskRequest): Promise<DispatchSubtaskResponse> {

@@ -104,6 +104,7 @@ export type {
 	ItemState,
 	ItemStep,
 	ItemSummary,
+	LocalTaskResultRequest,
 	UpdateItemRequest,
 } from "./chat/items.ts";
 export type { OutwardRequestAction, OutwardRequestCard, OutwardRequestState } from "./chat/outward.ts";
