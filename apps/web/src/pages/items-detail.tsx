@@ -115,19 +115,32 @@ export function ItemDetailPage({
 			? "tasks.itemCancelFailed"
 			: failed && (actions.subtask.variables?.action === "resume" ? "tasks.itemResumeFailed" : "tasks.itemPauseFailed");
 	const reason = failed?.error;
+	const waiting = item.state === "waiting_user";
+	const handIn =
+		item.source === "conversation" && item.resultDisplay === "standalone" && (waiting || item.state === "completed")
+			? item.result?.trim() || (waiting && item.waitingReason?.trim())
+			: null;
 	const hasSeed =
 		Boolean(item.files?.length) ||
 		(item.source !== "conversation" &&
 			(item.source === "meeting" || item.instruction || item.outwardRequest || item.failureReason || item.result));
 	const conversationFailure = item.source === "conversation" && item.state === "failed" && item.failureReason;
 	const intro =
-		hasSeed || actionError || conversationFailure ? (
+		hasSeed || handIn || actionError || conversationFailure ? (
 			<>
 				{actionError ? (
 					<p role="alert" className="text-caption text-[var(--color-danger)]">
 						{t(actionError)}
 						{reason instanceof ApiError ? ` ${t(reason.messageKey)}` : null}
 					</p>
+				) : null}
+				{handIn ? (
+					<section className="flex min-w-0 flex-col gap-[var(--spacing-2)] [overflow-wrap:anywhere]">
+						<h2 className="text-caption font-medium text-[var(--color-text-secondary)]">
+							{t(waiting ? "tasks.needsYou" : "tasks.itemResult")}
+						</h2>
+						<MessageContent body={handIn} />
+					</section>
 				) : null}
 				{hasSeed ? (
 					<ItemIntroduction scope={session.data?.conversation.id} item={item} onOpenConversation={onOpenConversation} />

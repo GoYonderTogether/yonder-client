@@ -87,6 +87,8 @@ export interface ItemActivity {
 
 /** `GET /v1/items/:id`: everything the item page shows. */
 export interface ItemDetail extends ItemSummary {
+	/** Show the result separately when the conversation has no corresponding reply. */
+	resultDisplay?: "standalone";
 	outwardRequest?: import("./outward.ts").OutwardRequestCard;
 	/** What was asked for; null for a source with no instruction (a meeting). */
 	instruction: string | null;

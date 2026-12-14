@@ -64,3 +64,39 @@ test("an empty failed conversation task shows only a sanitized reason, not the i
 	view.rerender(page());
 	expect(screen.queryByRole("note")).toBeNull();
 });
+
+test("a task hand-in appears independently of chat and updates when the task finishes", () => {
+	state.item = { ...initial, state: "running", failureReason: null };
+	const view = render(page());
+	expect(screen.queryByText("Task result")).toBeNull();
+
+	state.item = { ...state.item, state: "completed", resultDisplay: "standalone", result: "Verified **128 orders**." };
+	view.rerender(page());
+	expect(screen.getByRole("heading", { name: "Task result" })).toBeVisible();
+	expect(screen.getByText("128 orders").tagName).toBe("STRONG");
+	expect(screen.queryByText("internal seed")).toBeNull();
+
+	// A regular chat or a legacy hand-in already has its own messages.
+	state.item = { ...initial, state: "completed", failureReason: null, result: "Verified **128 orders**." };
+	view.rerender(page());
+	expect(screen.queryByText("128 orders")).toBeNull();
+});
+
+test("a pending decision shows the work and never exposes the internal reason or seed", () => {
+	state.item = {
+		...initial,
+		state: "waiting_user",
+		resultDisplay: "standalone",
+		result: "The two totals differ by 1,700.",
+		waitingReason: "Choose the refund month.",
+	};
+	const view = render(page());
+	expect(screen.getByRole("heading", { name: "Needs your reply" })).toBeVisible();
+	expect(screen.getByText("The two totals differ by 1,700.")).toBeVisible();
+	expect(screen.queryByText("internal seed")).toBeNull();
+	expect(screen.queryByText("provider-private-diagnostic")).toBeNull();
+
+	state.item = { ...state.item, result: null };
+	view.rerender(page());
+	expect(screen.getByText("Choose the refund month.")).toBeVisible();
+});

@@ -85,6 +85,7 @@ export const tasksMessagesEn = {
 	itemStartedAt: "Started {{at}}",
 	itemEndedAt: "Ended {{at}}",
 	itemNoResult: "No result yet",
+	itemResult: "Task result",
 	itemCancel: "Stop this item",
 	itemCancelFailed: "Could not stop this item.",
 	itemPause: "Pause this item",
