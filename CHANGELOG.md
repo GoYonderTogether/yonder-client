@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+## [0.3.26121401] - 2026-12-14
+
+### Fixed
+
+- notifications：recover device enrollment, show other chats and test delivery
+- bot：keep custom avatars static and offer only the classic Yonder portrait
+- tasks：show work results and pending decisions outside chat history
+- recordings：recover lost microphones and surface capture health on device and Live Activities
+
+### Added
+
+- tasks：share completed local work with the main Bot by choice
+- tasks：define opt-in desktop result sharing with the main Bot
+- open the web app from the landing header and sync Apple marketing URLs
+- recording：show the recording Bot's own portrait in live activities, notifications and notes
+
 ## [0.3.26121306] - 2026-12-13
 
 ### Added
