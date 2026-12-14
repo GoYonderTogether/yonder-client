@@ -101,6 +101,12 @@ async fn permission_status<R: Runtime>(app: AppHandle<R>) -> Result<String, Stri
     }
 }
 
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn open_settings<R: Runtime>(app: AppHandle<R>) -> Result<bool, String> {
+    android(&app, "openSettings").await
+}
+
 #[cfg(target_os = "ios")]
 #[tauri::command]
 async fn open_settings() -> bool {
@@ -147,10 +153,12 @@ async fn show_desktop<R: Runtime>(
     if apple::permission(false).await != "granted" {
         return Ok(false);
     }
-    if app
-        .webview_windows()
-        .values()
-        .any(|window| window.is_focused().unwrap_or(false))
+    // The explicit settings check must work while its own window is in front.
+    if target.get("notificationId").and_then(Value::as_str) != Some("notification-test")
+        && app
+            .webview_windows()
+            .values()
+            .any(|window| window.is_focused().unwrap_or(false))
     {
         return Ok(false);
     }
@@ -191,7 +199,7 @@ async fn show_desktop<R: Runtime>(
 
 /// A stable id per conversation, so a later read can take the notification down and a newer
 /// message replaces the older one instead of stacking.
-#[cfg(desktop)]
+#[cfg(all(desktop, not(target_os = "macos")))]
 fn notification_id(conversation_id: &str) -> i32 {
     let hash = conversation_id
         .bytes()
@@ -199,15 +207,26 @@ fn notification_id(conversation_id: &str) -> i32 {
     (hash & 0x7fff_ffff) as i32
 }
 
-/// Closes the notification shown for a conversation. The plugin can only do this on Linux; on
-/// macOS and Windows it does nothing.
+/// Remove only the conversation that was read.
 #[cfg(desktop)]
 #[tauri::command]
-async fn dismiss_desktop<R: Runtime>(app: AppHandle<R>, conversation_id: String) -> Result<(), String> {
-    use tauri_plugin_notification::NotificationExt;
-    app.notification()
-        .remove_active(vec![notification_id(&conversation_id)])
-        .map_err(|error| error.to_string())
+async fn dismiss_desktop<R: Runtime>(
+    app: AppHandle<R>,
+    conversation_id: String,
+) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = app;
+        macos::dismiss(&conversation_id);
+        Ok(())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        use tauri_plugin_notification::NotificationExt;
+        app.notification()
+            .remove_active(vec![notification_id(&conversation_id)])
+            .map_err(|error| error.to_string())
+    }
 }
 
 #[cfg(target_os = "android")]
@@ -250,6 +269,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
     let builder = builder.invoke_handler(tauri::generate_handler![
         request_permission,
         permission_status,
+        open_settings,
         push_registration,
         take_open
     ]);

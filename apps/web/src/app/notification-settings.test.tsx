@@ -6,6 +6,8 @@ import { NotificationSettings } from "./notification-settings.tsx";
 
 const native = vi.hoisted(() => ({
 	ios: true,
+	requestTest: vi.fn(async () => ({ ok: true })),
+	show: vi.fn(async () => true),
 	mac: false,
 	permission: "default" as NotificationPermission,
 	preferences: undefined as { content: "full"; version: number } | undefined,
@@ -19,6 +21,7 @@ const native = vi.hoisted(() => ({
 
 vi.mock("@yonder/ui-data", () => ({
 	useData: () => ({
+		client: { request: native.requestTest },
 		api: { unregisterPushToken: native.unregister },
 		storage: {
 			get: (key: string) => native.stored.get(key) ?? null,
@@ -43,7 +46,8 @@ vi.mock("../lib/native-notifications.ts", () => ({
 	isNativeIosNotifications: () => native.ios,
 	isNativeMobileNotifications: () => native.ios,
 	nativeNotificationPermission: async () => native.permission,
-	openIosNotificationSettings: native.openSettings,
+	openMobileNotificationSettings: native.openSettings,
+	showDesktopNotification: native.show,
 	requestNativeNotificationPermission: native.request,
 }));
 
@@ -132,4 +136,26 @@ test("a computer offers the sound switch and keeps the choice on this device", a
 	expect(sound.checked).toBe(false);
 	await act(async () => fireEvent.click(sound));
 	expect(native.stored.has("notification-sound")).toBe(false);
+});
+
+test("the phone requests a real device push test and reports a failed attempt", async () => {
+	native.permission = "granted";
+	native.requestTest.mockRejectedValueOnce(new Error("no registration"));
+	render(<NotificationSettings />);
+	fireEvent.click(await screen.findByRole("button", { name: /notifications.test/ }));
+	expect(await screen.findByText("notifications.testFailed")).toBeDefined();
+	expect(native.requestTest).toHaveBeenCalledExactlyOnceWith("/v1/devices/push-test", { method: "POST" });
+	expect(native.show).not.toHaveBeenCalled();
+});
+test("the desktop check invokes the native system alert, not a synthetic chat event", async () => {
+	native.permission = "granted";
+	native.ios = false;
+	native.mac = true;
+	render(<NotificationSettings />);
+	fireEvent.click(await screen.findByRole("button", { name: /notifications.test/ }));
+	expect(await screen.findByText("notifications.testSent")).toBeDefined();
+	expect(native.show).toHaveBeenCalledExactlyOnceWith(
+		expect.objectContaining({ notificationId: "notification-test", conversationId: "", recipientMemberId: "member" }),
+	);
+	expect(native.requestTest).not.toHaveBeenCalled();
 });

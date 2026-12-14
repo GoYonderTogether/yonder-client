@@ -1,6 +1,7 @@
-import type { MessageNotification, NotificationOutcome, ServerEvent } from "@yonder/protocol";
+import type { MessageNotification } from "@yonder/protocol";
 import { useData } from "@yonder/ui-data";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { isForeground, subscribeForeground } from "../lib/foreground.ts";
 import { isTauri } from "../lib/keychain.ts";
@@ -11,8 +12,8 @@ import {
 	listenNativeNotificationOpen,
 	showDesktopNotification,
 } from "../lib/native-notifications.ts";
-import { isMacDesktopShell } from "../lib/platform.ts";
-import { hasWebPushSubscription, listenWebPushOpen } from "../lib/web-push.ts";
+import { hasWebPushSubscription, listenWebPushOpen, webPushEnabled } from "../lib/web-push.ts";
+import { useTopNoticeTarget } from "./app-notice.tsx";
 import { MAIN_BOT_PATH } from "./use-phone-tabs.ts";
 
 export function notificationDestination(id: string, itemId: string | undefined, primaryId: string | undefined): string {
@@ -20,42 +21,50 @@ export function notificationDestination(id: string, itemId: string | undefined, 
 	return id === primaryId ? MAIN_BOT_PATH : `/messages/${encodeURIComponent(id)}`;
 }
 
-/**
- * Presents a notification the server pushed over the socket (docs/notifications.md 第二节).
- *
- * The server already decided what may be shown; this only decides whether *this* screen should
- * show it. A phone is quiet about the chat it is showing and speaks up about any other; a desk is
- * quiet whenever its window is in front, because the badge is enough there.
- */
+/** Only user-facing deliveries reach this surface. Internal work events never create a second alert. */
 export function MessageNotifications({
 	personId,
 	conversationId,
-	isChatConversation,
 	onOpen,
 }: {
 	personId: string | undefined;
 	/** The conversation on screen, when the person is in a chat. */
 	conversationId: string | null;
-	isChatConversation?: (id: string) => boolean;
 	onOpen: (conversationId: string, itemId?: string) => void;
 }) {
 	const { t } = useTranslation();
-	const { api, realtime, storage } = useData();
+	const { realtime, storage } = useData();
 	const active = useRef(false);
 	const seen = useRef(new Set<string>());
 	// Each shown notice with the conversation it belongs to, so a read can take it down.
 	const browserNotices = useRef(new Map<Notification, string>());
-	const current = useRef(conversationId);
+	const viewport = useTopNoticeTarget();
+	const [banner, setBanner] = useState<{
+		id: string;
+		title: string;
+		body: string;
+		conversationId: string;
+		itemId?: string;
+	}>();
 	useEffect(() => {
-		current.current = conversationId;
-	}, [conversationId]);
+		if (!banner) return;
+		if (banner.conversationId === conversationId) {
+			setBanner(undefined);
+			return;
+		}
+		const hide = () => setBanner(undefined);
+		const timer = window.setTimeout(hide, 5000);
+		const stop = subscribeForeground(() => {
+			if (!isForeground()) hide();
+		});
+		return () => {
+			window.clearTimeout(timer);
+			stop();
+		};
+	}, [banner, conversationId]);
 	const receive = useEffectEvent((notification: MessageNotification) => {
 		if (!personId || !remember(seen.current, notification.id)) return;
 		const phone = isNativeMobileNotifications();
-		// A phone showing this very conversation needs nothing; a desk in front needs nothing either.
-		if (phone) {
-			if (isForeground() && notification.conversationId === current.current) return;
-		} else if (isForeground()) return;
 		const title =
 			notification.conversationTitle && notification.senderKind !== "bot"
 				? `${notification.senderName} · ${notification.conversationTitle}`
@@ -68,15 +77,20 @@ export function MessageNotifications({
 			recipientMemberId: personId,
 			...(notification.itemId ? { itemId: notification.itemId } : {}),
 		};
+		if (isForeground()) {
+			if (target.conversationId && target.conversationId !== conversationId)
+				setBanner({ ...target, id: notification.id, title, body });
+			return;
+		}
 		const sound = messageSoundEnabled(storage);
 		if (isTauri()) {
 			// APNs and FCM own mobile delivery. Desktop requests include sound in the system notification.
 			if (!phone) void showDesktopNotification({ title, body, ...target, sound }).catch(() => {});
 			return;
 		}
-		if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+		if (typeof Notification === "undefined" || Notification.permission !== "granted" || !webPushEnabled()) return;
 		const show = async () => {
-			if (!active.current || isForeground() || Notification.permission !== "granted") return;
+			if (!active.current || isForeground() || Notification.permission !== "granted" || !webPushEnabled()) return;
 			const options = { body, tag: notification.id, silent: !sound };
 			try {
 				const notice = new Notification(title, options);
@@ -92,7 +106,7 @@ export function MessageNotifications({
 				await navigator.serviceWorker
 					?.getRegistration("/")
 					.then((registration) => {
-						if (!active.current || isForeground() || Notification.permission !== "granted") return;
+						if (!active.current || isForeground() || Notification.permission !== "granted" || !webPushEnabled()) return;
 						return registration?.showNotification(title, {
 							...options,
 							icon: "/icon-192.png",
@@ -122,49 +136,14 @@ export function MessageNotifications({
 			if (!subscribed) present();
 		});
 	});
-	// The person who taps a notification is the person signed in here, so the tap needs no recipient
-	// check; it only needs someone to be signed in.
-	const openFromSystem = useEffectEvent((target: string, itemId?: string) => {
-		if (!personId) return;
+	const openFromSystem = useEffectEvent((target: string, itemId?: string, recipient?: string) => {
+		if (!personId || (recipient && recipient !== personId)) return;
 		if (itemId) onOpen(target, itemId);
 		else if (target) onOpen(target);
 	});
-	const receiveTask = useEffectEvent(async (event: ServerEvent) => {
-		if (!isMacDesktopShell() || isNativeMobileNotifications()) return;
-		const report = (itemId: string, conversationId: string, ending: string, outcome: NotificationOutcome) =>
-			receive({
-				id: `task:${itemId}:${ending}`,
-				kind: "item_ended",
-				itemId,
-				conversationId,
-				senderName: t("nav.tasks"),
-				senderKind: "system",
-				outcome,
-				body: "",
-			});
-		if (event.type === "subtask.updated") {
-			const { id, conversationId, status } = event.subtask;
-			if (taskNotificationOutcome(status)) report(id, conversationId, status, status);
-		} else if (event.type === "run.updated") {
-			const { id, conversationId, status, userMessageId, messageId } = event.run;
-			if (
-				!userMessageId ||
-				(status === "completed" && Boolean(messageId)) ||
-				!taskNotificationOutcome(status) ||
-				isChatConversation?.(conversationId) ||
-				!remember(seen.current, `run:${id}:${status}`) ||
-				isForeground()
-			)
-				return;
-			// A manual task's item id is its private conversation id. Confirm its settled state
-			// with the owner-scoped item API; an ordinary chat run has no such item.
-			const item = await api.item(conversationId).catch(() => null);
-			if (active.current && item?.source === "conversation" && item.state === status && item.endedAt)
-				report(item.id, item.conversationId, item.endedAt, status);
-		}
-	});
 	// A read on another device (or this one) takes down what was shown for that conversation.
 	const dismiss = useEffectEvent((target: string) => {
+		setBanner((notice) => (notice?.conversationId === target ? undefined : notice));
 		for (const [notice, id] of browserNotices.current) {
 			if (id !== target) continue;
 			notice.close();
@@ -182,7 +161,6 @@ export function MessageNotifications({
 		const unsubscribe = realtime.subscribeEvents((event) => {
 			if (event.type === "notification.created") receive(event.notification);
 			else if (event.type === "conversation.state_changed") dismiss(event.conversationId);
-			else if (event.type === "run.updated" || event.type === "subtask.updated") void receiveTask(event);
 		});
 		return () => {
 			active.current = false;
@@ -197,8 +175,8 @@ export function MessageNotifications({
 		if (!personId || !isTauri()) return;
 		let active = true;
 		let unlisten: (() => void) | undefined;
-		void listenNativeNotificationOpen(({ conversationId, itemId }) => {
-			if (active) openFromSystem(conversationId, itemId);
+		void listenNativeNotificationOpen(({ conversationId, itemId, recipientMemberId }) => {
+			if (active) openFromSystem(conversationId, itemId, recipientMemberId);
 		})
 			.then((dispose) => {
 				if (active) unlisten = dispose;
@@ -213,10 +191,28 @@ export function MessageNotifications({
 	// A tap on a Web Push notification, forwarded by the service worker.
 	useEffect(() => {
 		if (!personId || isTauri()) return;
-		return listenWebPushOpen((id, itemId) => openFromSystem(id, itemId));
+		return listenWebPushOpen((id, itemId, recipient) => openFromSystem(id, itemId, recipient));
 	}, [personId]);
 
-	return null;
+	if (!viewport || !banner || banner.conversationId === conversationId) return null;
+	return createPortal(
+		<div role="status" aria-atomic="true">
+			<button
+				key={banner.id}
+				type="button"
+				className="app-notice-surface pointer-events-auto w-full flex-col gap-[var(--spacing-1)] text-start"
+				onClick={() => {
+					setBanner(undefined);
+					if (banner.itemId) onOpen(banner.conversationId, banner.itemId);
+					else onOpen(banner.conversationId);
+				}}
+			>
+				<strong className="truncate font-medium">{banner.title}</strong>
+				<span className="line-clamp-2 break-words text-[var(--color-text-secondary)]">{banner.body}</span>
+			</button>
+		</div>,
+		viewport,
+	);
 }
 
 async function closeWorkerNotices(personId: string, conversationId?: string) {
@@ -230,10 +226,6 @@ async function closeWorkerNotices(personId: string, conversationId?: string) {
 				notice.close();
 		}
 	} catch {}
-}
-
-function taskNotificationOutcome(status: string): status is NotificationOutcome {
-	return status === "completed" || status === "failed" || status === "waiting_user";
 }
 
 function remember(seen: Set<string>, id: string): boolean {

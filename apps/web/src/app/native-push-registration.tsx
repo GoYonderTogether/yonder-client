@@ -6,7 +6,7 @@ import {
 	nativeNotificationPermission,
 	nativePushRegistration,
 } from "../lib/native-notifications.ts";
-import { NATIVE_NOTIFICATION_PERMISSION_CHANGED } from "../lib/notification-permission.ts";
+import { NATIVE_NOTIFICATION_PERMISSION_CHANGED, setPushStatus } from "../lib/notification-permission.ts";
 import { updatePlatform } from "../updates/drivers.ts";
 
 /** Mounted only after this installation's device registration is acknowledged by the server. */
@@ -22,6 +22,20 @@ export function NativePushRegistration() {
 		let granted = false;
 		const android = updatePlatform() === "android";
 		let pending: Promise<void> = Promise.resolve();
+		let timer: number | undefined;
+		let failures = 0;
+		const retry = () => {
+			if (!active || timer !== undefined) return;
+			setPushStatus("unavailable");
+			if (failures >= 4) return;
+			timer = window.setTimeout(
+				() => {
+					timer = undefined;
+					sync();
+				},
+				2000 * 2 ** failures++,
+			);
+		};
 		const register = (token: PushTokenRegistration | null) => {
 			pending = pending
 				.then(async () => {
@@ -32,17 +46,25 @@ export function NativePushRegistration() {
 						else await api.unregisterPushToken();
 						saved = key;
 					}
-					if (!active || !android) return;
-					const enabled = granted && token?.provider === "fcm";
-					if (enabled === enrollment) return;
-					// This uses the existing system permission, not a new prompt, and binds to the current registered FCM installation only.
-					await client.request("/v1/devices/update", {
-						method: "POST",
-						body: { channel: "stable", systemPush: enabled },
-					});
-					enrollment = enabled;
+					if (!active) return;
+					if (android) {
+						const enabled = granted && token?.provider === "fcm";
+						if (enabled !== enrollment) {
+							// This uses the existing system permission, not a new prompt, and binds to the current registered FCM installation only.
+							await client.request("/v1/devices/update", {
+								method: "POST",
+								body: { channel: "stable", systemPush: enabled },
+							});
+							enrollment = enabled;
+						}
+					}
+					if (!active) return;
+					window.clearTimeout(timer);
+					timer = undefined;
+					failures = 0;
+					setPushStatus(token ? "ready" : "pending");
 				})
-				.catch(() => {});
+				.catch(retry);
 		};
 		const sync = () => {
 			if (document.visibilityState !== "visible") return;
@@ -51,15 +73,20 @@ export function NativePushRegistration() {
 					if (!active) return;
 					granted = status === "granted";
 					if (!granted) {
-						if (status === "denied" || android) register(null);
+						if (status === "denied") register(null);
 						return;
 					}
 					const token = await nativePushRegistration();
-					if (active && (token || android)) register(token);
+					if (!active || !granted) return;
+					// An unavailable token often means the platform is still registering. Keep the last valid one.
+					if (token) register(token);
+					else retry();
 				})
-				.catch(() => {});
+				.catch(retry);
 		};
-		void listenNativePushRegistration(register)
+		void listenNativePushRegistration((token) => {
+			if (granted) register(token);
+		})
 			.then((dispose) => {
 				if (active) unlisten = dispose;
 				else dispose();
@@ -68,17 +95,24 @@ export function NativePushRegistration() {
 			.finally(() => {
 				if (active) sync();
 			});
+		const refresh = () => {
+			saved = undefined;
+			failures = 0;
+			sync();
+		};
 		window.addEventListener("focus", sync);
 		// APNs can return a token while its upload fails. Re-read it on reconnect, even without a focus change.
-		if (!android) window.addEventListener("online", sync);
-		window.addEventListener(NATIVE_NOTIFICATION_PERMISSION_CHANGED, sync);
+		window.addEventListener("online", sync);
+		window.addEventListener(NATIVE_NOTIFICATION_PERMISSION_CHANGED, refresh);
 		document.addEventListener("visibilitychange", sync);
 		return () => {
 			active = false;
+			window.clearTimeout(timer);
+			setPushStatus("pending");
 			unlisten?.();
 			window.removeEventListener("focus", sync);
-			if (!android) window.removeEventListener("online", sync);
-			window.removeEventListener(NATIVE_NOTIFICATION_PERMISSION_CHANGED, sync);
+			window.removeEventListener("online", sync);
+			window.removeEventListener(NATIVE_NOTIFICATION_PERMISSION_CHANGED, refresh);
 			document.removeEventListener("visibilitychange", sync);
 		};
 	}, [api, client, personId]);

@@ -30,7 +30,7 @@ import { useAppNotice } from "../app/app-notice.tsx";
 import { PendingRecordingsContext, withPendingRecordings } from "../app/pending-recordings.ts";
 import { exhaustedPools, QuotaLowBanner } from "../features/me/index.ts";
 import { isForeground, useForeground } from "../lib/foreground.ts";
-import { macNotificationSendCallback } from "../lib/notification-permission.ts";
+import { notificationSendCallback } from "../lib/notification-permission.ts";
 import { BotWaitingBubble } from "./bot-waiting-bubble.tsx";
 import {
 	ConversationAgentHeader,
@@ -399,7 +399,7 @@ export function ConversationPage({
 								{...(openItem ? { onOpenMeeting: openItem } : {})}
 								onResend={async (message) => {
 									const nonce = message.clientNonce;
-									const onDelivered = item ? undefined : macNotificationSendCallback();
+									const onDelivered = notificationSendCallback();
 									const generation = onDelivered ? chatCacheGeneration() : undefined;
 									if (nonce && (await send.retryQueued(nonce, onDelivered).catch(() => true))) return;
 									if (message.queuedLocally) return;

@@ -184,6 +184,7 @@ fn main() {
                         "open_settings",
                         "take_open",
                         "show_desktop",
+                        "dismiss_desktop",
                         "prepare_place_reminder",
                         "schedule_place_reminder",
                         "place_reminder_pending",

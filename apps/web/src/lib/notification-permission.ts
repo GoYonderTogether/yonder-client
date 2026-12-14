@@ -11,7 +11,6 @@ import { isTauri } from "./keychain.ts";
 import {
 	isNativeMobileNotifications,
 	nativeNotificationPermission,
-	nativePushRegistration,
 	requestNativeNotificationPermission,
 } from "./native-notifications.ts";
 import { isMacDesktopShell } from "./platform.ts";
@@ -27,8 +26,25 @@ import {
 export type NotificationPermissionState = "granted" | "denied" | "default" | "unsupported";
 export const NATIVE_NOTIFICATION_PERMISSION_CHANGED = "yonder:notification-permission-changed";
 
+// Permission and server enrollment are separate. Never store the token in UI state.
+type PushStatus = "pending" | "ready" | "unavailable";
+let pushStatus: PushStatus = "pending";
+const listeners = new Set<() => void>();
+export function observePushStatus(listener: () => void) {
+	listeners.add(listener);
+	return () => {
+		listeners.delete(listener);
+	};
+}
+export const readPushStatus = () => pushStatus;
+export function setPushStatus(status: PushStatus) {
+	if (pushStatus === status) return;
+	pushStatus = status;
+	for (const listener of listeners) listener();
+}
+
 let pendingNativeRequest: Promise<boolean> | undefined;
-let checkedAfterMacSend = false;
+let checkedAfterSend = false;
 
 function requestNativePermission(): Promise<boolean> {
 	pendingNativeRequest ??= requestNativeNotificationPermission().finally(() => {
@@ -37,24 +53,24 @@ function requestNativePermission(): Promise<boolean> {
 	return pendingNativeRequest;
 }
 
-export function macNotificationSendCallback() {
-	if (isMacDesktopShell() && !isNativeMobileNotifications()) return requestMacNotificationsAfterSend;
+export function notificationSendCallback() {
+	if (isMacDesktopShell() || isNativeMobileNotifications()) return requestNotificationsAfterSend;
 }
 
 /** Called after the server confirms a send or retry initiated in this window. */
-export async function requestMacNotificationsAfterSend(): Promise<void> {
-	if (checkedAfterMacSend || !isForeground()) return;
-	checkedAfterMacSend = true;
+export async function requestNotificationsAfterSend(): Promise<void> {
+	if (checkedAfterSend || !isForeground()) return;
+	checkedAfterSend = true;
 	try {
 		if ((await nativeNotificationPermission()) !== "default") return;
 		if (!isForeground()) {
-			checkedAfterMacSend = false;
+			checkedAfterSend = false;
 			return;
 		}
 		await requestNativePermission();
 		window.dispatchEvent(new Event(NATIVE_NOTIFICATION_PERMISSION_CHANGED));
 	} catch {
-		checkedAfterMacSend = false;
+		checkedAfterSend = false;
 	}
 }
 
@@ -79,9 +95,8 @@ export async function enableNotifications(publicKey: () => Promise<string | null
 	if (isTauri()) {
 		const granted = await requestNativePermission();
 		if (!granted) return { state: await notificationPermissionState(), registration: null };
-		if (!isNativeMobileNotifications()) return { state: "granted", registration: null };
-		const registration = await nativePushRegistration().catch(() => null);
-		return { state: "granted", registration };
+		// NativePushRegistration owns token reads and retries once the installation is bound.
+		return { state: "granted", registration: null };
 	}
 	const permission = await requestBrowserNotificationPermission();
 	if (permission !== "granted") return { state: permission, registration: null };

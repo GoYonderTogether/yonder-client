@@ -106,6 +106,19 @@ class YonderNotificationsPlugin(private val host: Activity) : Plugin(host) {
   }
 
   @Command
+  fun openSettings(invoke: Invoke) {
+    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, host.packageName)
+    } else {
+      Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${host.packageName}"))
+    }
+    host.runOnUiThread {
+      invoke.resolveObject(runCatching { host.startActivity(intent) }.isSuccess)
+    }
+  }
+
+  @Command
   fun permissionStatus(invoke: Invoke) {
     invoke.resolveObject(status())
   }

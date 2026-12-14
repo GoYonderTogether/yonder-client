@@ -7,6 +7,7 @@ import { MessageNotifications } from "./message-notifications.tsx";
 const page = vi.hoisted(() => ({
 	foreground: false,
 	subscribed: false,
+	enabled: true,
 	listener: undefined as ((event: ServerEvent) => void) | undefined,
 	pushOpen: undefined as ((id: string) => void) | undefined,
 	soundEnabled: true,
@@ -39,6 +40,7 @@ vi.mock("../lib/native-notifications.ts", () => ({
 vi.mock("../lib/message-sound.ts", () => ({ messageSoundEnabled: () => page.soundEnabled }));
 vi.mock("../lib/web-push.ts", () => ({
 	hasWebPushSubscription: async () => page.subscribed,
+	webPushEnabled: () => page.enabled,
 	listenWebPushOpen: (callback: (id: string) => void) => {
 		page.pushOpen = callback;
 		return () => {};
@@ -51,6 +53,7 @@ beforeEach(() => {
 	shown.length = 0;
 	page.foreground = false;
 	page.subscribed = false;
+	page.enabled = true;
 	page.soundEnabled = true;
 	class FakeNotification {
 		static permission = "granted";
@@ -128,7 +131,7 @@ test("a tab whose browser holds a Web Push subscription leaves the notification 
 	expect(shown).toHaveLength(0);
 });
 
-test("a focused tab shows nothing and stays silent", async () => {
+test("a focused tab never shows a system notification", async () => {
 	page.foreground = true;
 	render(<MessageNotifications personId="mem_owner" conversationId={null} onOpen={vi.fn()} />);
 	await act(async () => send("three"));
@@ -158,4 +161,11 @@ test("a read conversation takes its shown browser notification down", async () =
 		}),
 	);
 	expect(close).toHaveBeenCalledTimes(1);
+});
+
+test("the socket fallback respects the browser notification switch", async () => {
+	page.enabled = false;
+	render(<MessageNotifications personId="mem_owner" conversationId={null} onOpen={vi.fn()} />);
+	await act(async () => send("turned-off"));
+	expect(shown).toHaveLength(0);
 });

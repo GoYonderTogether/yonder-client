@@ -11,6 +11,7 @@ static ON_OPEN: OnceLock<OpenListener> = OnceLock::new();
 
 extern "C" {
     fn yonder_macos_install_notifications();
+    fn yonder_macos_dismiss_notification(payload: *const u8, length: usize);
     fn yonder_macos_show_notification(
         payload: *const u8,
         length: usize,
@@ -30,6 +31,11 @@ extern "C" fn show_result(context: *mut c_void, accepted: bool) {
     let _ = sender.try_send(accepted);
 }
 
+pub fn dismiss(conversation: &str) {
+    // The native method copies the identifier before returning.
+    unsafe { yonder_macos_dismiss_notification(conversation.as_ptr(), conversation.len()) };
+}
+
 pub async fn show(title: String, body: String, target: Value, sound: bool) -> Result<bool, String> {
     let identifier = request_identifier(&target).ok_or("notification_invalid_target")?;
     let payload = json!({
@@ -37,6 +43,7 @@ pub async fn show(title: String, body: String, target: Value, sound: bool) -> Re
         "body": body,
         "sound": sound,
         "identifier": identifier,
+        "conversationId": target_id(&target, "conversationId"),
         "target": target.to_string(),
     })
     .to_string();

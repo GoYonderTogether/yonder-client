@@ -36,7 +36,7 @@ extern "C" void yonder_ios_open_notification_settings(void *context, void (*call
             UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionSound));
         return;
     }
-    // The app updates messages and unread counts without showing a foreground reminder.
+    // Foreground messages use the in-app banner, except in the conversation already on screen.
     completion(static_cast<UNNotificationPresentationOptions>(0));
 }
 
@@ -129,8 +129,7 @@ extern "C" void yonder_ios_install_notifications() {
     // Add only the system callbacks that Tao does not implement.
     Class taoDelegate = NSClassFromString(@"AppDelegate");
     if (taoDelegate) {
-        // The silent read push arrives here, not at the notification center: the Tauri notification
-        // plugin owns that delegate on iOS and ignores push triggers. Tao does not implement this one.
+        // Silent reads and token registration go to UIApplicationDelegate, not the alert delegate.
         class_addMethod(taoDelegate, @selector(application:didReceiveRemoteNotification:fetchCompletionHandler:),
                         reinterpret_cast<IMP>(didReceiveRead), "v@:@@@?");
         class_addMethod(taoDelegate, @selector(application:didRegisterForRemoteNotificationsWithDeviceToken:),
@@ -197,6 +196,23 @@ extern "C" void yonder_macos_install_notifications() {
     }
 }
 
+extern "C" void yonder_macos_dismiss_notification(const uint8_t *payload, size_t length) {
+    if (@available(macOS 10.14, *)) {
+        if (!isNotificationApp() || !length) return;
+        NSString *conversation = [[NSString alloc] initWithBytes:payload length:length encoding:NSUTF8StringEncoding];
+        if (!conversation) return;
+        UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
+        [center getDeliveredNotificationsWithCompletionHandler:^(NSArray<UNNotification *> *notices) {
+            NSMutableArray *matches = [NSMutableArray array];
+            for (UNNotification *notice in notices) {
+                if ([notice.request.content.threadIdentifier isEqualToString:conversation])
+                    [matches addObject:notice.request.identifier];
+            }
+            if (matches.count) [center removeDeliveredNotificationsWithIdentifiers:matches];
+        }];
+    }
+}
+
 extern "C" void yonder_macos_show_notification(const uint8_t *payload, size_t length, void *context,
                                               void (*callback)(void *, bool)) {
     if (@available(macOS 10.14, *)) {
@@ -211,6 +227,8 @@ extern "C" void yonder_macos_show_notification(const uint8_t *payload, size_t le
             return;
         }
         UNMutableNotificationContent *content = [UNMutableNotificationContent new];
+        if ([request[@"conversationId"] isKindOfClass:NSString.class])
+            content.threadIdentifier = request[@"conversationId"];
         content.title = request[@"title"];
         content.body = request[@"body"];
         if ([request[@"sound"] boolValue]) content.sound = UNNotificationSound.defaultSound;

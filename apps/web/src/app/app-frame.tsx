@@ -508,7 +508,6 @@ function Frame() {
 							key={person?.id}
 							personId={person?.id}
 							conversationId={watchedConversationId ?? null}
-							isChatConversation={(id) => items?.some((item) => item.id === id) ?? false}
 							onOpen={(id, itemId) => {
 								const target = items?.find((entry) => entry.id === id);
 								tabs.go(

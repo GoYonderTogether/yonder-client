@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { act, render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import type { ServerEvent } from "@yonder/protocol";
 import { beforeEach, expect, test, vi } from "vitest";
+import { AppNoticeProvider } from "./app-notice.tsx";
 import { MessageNotifications, notificationDestination } from "./message-notifications.tsx";
 
 const desktop = vi.hoisted(() => ({
@@ -29,7 +30,10 @@ vi.mock("@yonder/ui-data", () => ({
 	}),
 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock("../lib/foreground.ts", () => ({ isForeground: () => desktop.foreground }));
+vi.mock("../lib/foreground.ts", () => ({
+	isForeground: () => desktop.foreground,
+	subscribeForeground: () => () => {},
+}));
 vi.mock("../lib/keychain.ts", () => ({ isTauri: () => true }));
 vi.mock("../lib/platform.ts", () => ({ isMacDesktopShell: () => desktop.mac }));
 vi.mock("../lib/native-notifications.ts", () => ({
@@ -55,7 +59,7 @@ beforeEach(() => {
 	desktop.soundEnabled = true;
 });
 
-test("foreground never presents an alert and the background presents each new notification once", async () => {
+test("current chat stays quiet, another chat shows one clickable in-app alert, background uses the system", async () => {
 	const send = (id: string) =>
 		desktop.listener?.({
 			type: "notification.created",
@@ -71,9 +75,27 @@ test("foreground never presents an alert and the background presents each new no
 				body: "See you at nine.",
 			},
 		});
-	const view = render(<MessageNotifications personId="mem_owner" conversationId={null} onOpen={vi.fn()} />);
-	await act(async () => send("foreground"));
-	expect(view.container.childElementCount).toBe(0);
+	const onOpen = vi.fn();
+	const chat = (id: string) => (
+		<AppNoticeProvider scope="mem_owner">
+			<MessageNotifications personId="mem_owner" conversationId={id} onOpen={onOpen} />
+		</AppNoticeProvider>
+	);
+	const view = render(chat("cnv_chat"));
+	await act(async () => send("current"));
+	expect(view.queryByText("Friend")).toBeNull();
+	view.rerender(chat("cnv_other"));
+	await act(async () => {
+		send("foreground");
+		send("foreground");
+	});
+	fireEvent.click(view.getByRole("button", { name: /Friend/ }));
+	expect(onOpen).toHaveBeenCalledExactlyOnceWith("cnv_chat");
+	expect(view.queryByText("Friend")).toBeNull();
+	await act(async () => send("new"));
+	expect(view.getByText("Friend")).toBeDefined();
+	view.rerender(chat("cnv_chat"));
+	expect(view.queryByText("Friend")).toBeNull();
 	expect(desktop.show).not.toHaveBeenCalled();
 
 	desktop.foreground = false;
@@ -93,7 +115,7 @@ test("foreground never presents an alert and the background presents each new no
 	});
 });
 
-test("a tapped system notification opens its conversation whatever recipient the payload names", async () => {
+test("a notification for a different signed-in member cannot open its conversation", async () => {
 	const onOpen = vi.fn();
 	render(<MessageNotifications personId="mem_owner" conversationId={null} onOpen={onOpen} />);
 	await act(async () => {});
@@ -101,7 +123,7 @@ test("a tapped system notification opens its conversation whatever recipient the
 	await act(async () =>
 		desktop.open?.({ notificationId: "n", conversationId: "cnv_other", messageId: "m", recipientMemberId: "mem_x" }),
 	);
-	expect(onOpen.mock.calls).toEqual([["cnv_tap"], ["cnv_other"]]);
+	expect(onOpen.mock.calls).toEqual([["cnv_tap"]]);
 });
 
 test("a tap with nobody signed in opens nothing", async () => {
@@ -176,30 +198,11 @@ test("a completed Task chat reply uses the normal notification and opens the ite
 	expect(onOpen).toHaveBeenCalledExactlyOnceWith("cnv_task_chat", "run_task");
 });
 
-test("macOS alerts for live settled tasks once and taps go to the corresponding Task page", async () => {
+test("internal work state changes never duplicate a user-facing message", async () => {
 	desktop.mac = true;
 	desktop.foreground = false;
 	const at = "2026-12-01T00:00:00Z";
-	desktop.item.mockResolvedValue({
-		source: "conversation",
-		id: "cnv_task",
-		conversationId: "cnv_task",
-		state: "completed",
-		endedAt: at,
-		title: "Private briefing",
-		result: "Private output",
-	});
-	const onOpen = vi.fn((conversationId: string, itemId?: string) =>
-		notificationDestination(conversationId, itemId, "cnv_main"),
-	);
-	render(
-		<MessageNotifications
-			personId="mem_owner"
-			conversationId={null}
-			isChatConversation={(id) => id === "cnv_main"}
-			onOpen={onOpen}
-		/>,
-	);
+	render(<MessageNotifications personId="mem_owner" conversationId={null} onOpen={vi.fn()} />);
 	const run: Extract<ServerEvent, { type: "run.updated" }> = {
 		type: "run.updated",
 		at,
@@ -233,26 +236,7 @@ test("macOS alerts for live settled tasks once and taps go to the corresponding 
 		desktop.listener?.(subtask);
 		desktop.listener?.({ ...subtask, eventId: "repeat-subtask" });
 	});
-	expect(desktop.item).toHaveBeenCalledExactlyOnceWith("cnv_task");
-	expect(desktop.show).toHaveBeenCalledTimes(2);
-	for (const [itemId, conversationId, body] of [
-		["cnv_task", "cnv_task", "messages.itemCompleted"],
-		["run_subtask", "cnv_main", "messages.itemWaiting"],
-	] as const) {
-		expect(desktop.show).toHaveBeenCalledWith(
-			expect.objectContaining({ itemId, conversationId, body, title: "nav.tasks" }),
-		);
-		await act(async () => desktop.open?.({ notificationId: "n", conversationId, itemId, messageId: "" }));
-	}
-	expect(onOpen.mock.results.map(({ value }) => value)).toEqual(["/tasks/cnv_task", "/tasks/run_subtask"]);
-	desktop.foreground = true;
-	const finishedSubtask = {
-		...subtask,
-		eventId: "foreground-subtask",
-		subtask: { ...subtask.subtask, status: "completed" },
-	} as const;
-	await act(async () => desktop.listener?.(finishedSubtask));
-	desktop.foreground = false;
-	await act(async () => desktop.listener?.({ ...finishedSubtask, eventId: "repeated-foreground-subtask" }));
-	expect(desktop.show).toHaveBeenCalledTimes(2);
+	expect(desktop.item).not.toHaveBeenCalled();
+	expect(desktop.show).not.toHaveBeenCalled();
+	expect(notificationDestination("cnv_main", "run_subtask", "cnv_main")).toBe("/tasks/run_subtask");
 });

@@ -25,34 +25,35 @@ beforeEach(() => {
 test("the first successful foreground send and manual settings share a single macOS request", async () => {
 	let allow: (value: boolean) => void = () => {};
 	native.request.mockImplementation(() => new Promise((resolve) => (allow = resolve)));
-	const { enableNotifications, NATIVE_NOTIFICATION_PERMISSION_CHANGED, requestMacNotificationsAfterSend } =
-		await import("./notification-permission.ts");
+	const { enableNotifications, NATIVE_NOTIFICATION_PERMISSION_CHANGED, requestNotificationsAfterSend } = await import(
+		"./notification-permission.ts"
+	);
 	const changed = vi.fn();
 	window.addEventListener(NATIVE_NOTIFICATION_PERMISSION_CHANGED, changed, { once: true });
-	const first = requestMacNotificationsAfterSend();
-	const second = requestMacNotificationsAfterSend();
+	const first = requestNotificationsAfterSend();
+	const second = requestNotificationsAfterSend();
 	const manual = enableNotifications(async () => null);
 	await vi.waitFor(() => expect(native.request).toHaveBeenCalledOnce());
 	allow(true);
 	await Promise.all([first, second]);
 	await expect(manual).resolves.toEqual({ state: "granted", registration: null });
-	await requestMacNotificationsAfterSend();
+	await requestNotificationsAfterSend();
 	expect(native.request).toHaveBeenCalledOnce();
 	expect(changed).toHaveBeenCalledOnce();
 });
 
 test.each(["granted", "denied"] as const)("a Mac whose decision is %s never asks after send", async (status) => {
 	native.status.mockResolvedValue(status);
-	const { requestMacNotificationsAfterSend } = await import("./notification-permission.ts");
-	await requestMacNotificationsAfterSend();
+	const { requestNotificationsAfterSend } = await import("./notification-permission.ts");
+	await requestNotificationsAfterSend();
 	expect(native.request).not.toHaveBeenCalled();
 });
 
 test("a send whose permission check finishes in the background leaves the next foreground send eligible", async () => {
 	native.foreground.mockReturnValueOnce(true).mockReturnValueOnce(false);
-	const { requestMacNotificationsAfterSend } = await import("./notification-permission.ts");
-	await requestMacNotificationsAfterSend();
+	const { requestNotificationsAfterSend } = await import("./notification-permission.ts");
+	await requestNotificationsAfterSend();
 	expect(native.request).not.toHaveBeenCalled();
-	await requestMacNotificationsAfterSend();
+	await requestNotificationsAfterSend();
 	expect(native.request).toHaveBeenCalledOnce();
 });

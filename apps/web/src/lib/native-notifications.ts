@@ -42,8 +42,8 @@ export async function nativeNotificationPermission(): Promise<"granted" | "denie
 	return isTauri() ? command("permission_status") : "default";
 }
 
-export async function openIosNotificationSettings(): Promise<boolean> {
-	return isNativeIosNotifications() && (await command<boolean>("open_settings"));
+export async function openMobileNotificationSettings(): Promise<boolean> {
+	return isNativeMobileNotifications() && (await command<boolean>("open_settings"));
 }
 
 export async function nativePushRegistration(): Promise<NativePushRegistration | null> {
@@ -95,10 +95,7 @@ export async function showDesktopNotification({
 	return command("show_desktop", { title, body, target, sound });
 }
 
-/**
- * Takes down the desktop notification shown for a conversation once it has been read. Linux can
- * close it; macOS and Windows cannot remove a shown notification, so there it is a no-op.
- */
+/** Remove the conversation on desktop systems that support notification withdrawal. */
 export async function dismissDesktopNotification(conversationId: string): Promise<void> {
 	if (!isTauri() || isNativeMobileNotifications()) return;
 	await command("dismiss_desktop", { conversationId });
