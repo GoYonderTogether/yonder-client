@@ -1,6 +1,6 @@
-import type { Conversation } from "./chat.ts";
+import type { Conversation, SendMessageRequest } from "./chat.ts";
 
-/** One completed desktop reply shared with the main Bot by the task owner's choice. */
+/** One completed desktop reply shared with the main Bot. */
 export interface LocalTaskResultRequest {
 	ownerId: string;
 	deviceId: string;
@@ -136,6 +136,12 @@ export interface ItemListResponse {
 
 export interface ItemSessionResponse {
 	conversation: Conversation;
+}
+
+export interface CreateItemRequest extends SendMessageRequest {
+	/** Apply the selected model to the first turn. Omit to follow the Bot. */
+	modelChoice?: string;
+	effort?: import("../models/provider.ts").ModelEffort | null;
 }
 
 export interface CreateItemResponse extends ItemSessionResponse {

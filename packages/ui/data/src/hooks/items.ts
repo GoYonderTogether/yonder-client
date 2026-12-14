@@ -1,11 +1,11 @@
 import { type InfiniteData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { findPendingBotReply } from "@yonder/chat-model";
 import type {
+	CreateItemRequest,
 	ItemDetail,
 	ItemSummary,
 	MeResponse,
 	MessagePage,
-	SendMessageRequest,
 	UpdateItemRequest,
 } from "@yonder/protocol";
 import { keys } from "../query/keys.ts";
@@ -159,7 +159,7 @@ export function useCreateItem(personId: string | undefined) {
 	const api = useApi();
 	const client = useQueryClient();
 	return useMutation({
-		mutationFn: (input: SendMessageRequest) => api.createItem(input),
+		mutationFn: (input: CreateItemRequest) => api.createItem(input),
 		onSuccess: ({ item, conversation }) => {
 			if (client.getQueryData<MeResponse>(keys.me())?.member.id !== personId) return;
 			client.setQueryData(keys.items.session(item.id), { conversation });

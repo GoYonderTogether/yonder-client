@@ -1,4 +1,5 @@
 import type {
+	CreateItemRequest,
 	CreateItemResponse,
 	DispatchSubtaskRequest,
 	DispatchSubtaskResponse,
@@ -10,7 +11,6 @@ import type {
 	ItemSummary,
 	LocalTaskResultRequest,
 	SearchSubtaskDetailResponse,
-	SendMessageRequest,
 	UpdateItemRequest,
 	UpdateSubtaskRequest,
 } from "@yonder/protocol";
@@ -86,7 +86,7 @@ export function itemEndpoints(client: ApiClient) {
 		deleteUpcomingItem(id: string): Promise<{ ok: true }> {
 			return client.request(`/v1/schedules/${encodeURIComponent(id)}/item`, { method: "DELETE" });
 		},
-		createItem(body: SendMessageRequest): Promise<CreateItemResponse> {
+		createItem(body: CreateItemRequest): Promise<CreateItemResponse> {
 			return chatWrite(client, "/v1/items", { body, idempotencyKey: body.clientNonce });
 		},
 		shareLocalTaskResult(body: LocalTaskResultRequest, signal?: AbortSignal): Promise<{ ok: true }> {

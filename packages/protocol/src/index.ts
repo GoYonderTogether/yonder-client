@@ -94,6 +94,7 @@ export { GROUP_REMARK_MAX_LENGTH } from "./chat/chat.ts";
 export type { CompactConversationRequest, CompactConversationResponse } from "./chat/compaction.ts";
 export type { Goal, GoalAction, GoalChange, GoalProgress, GoalState, OnboardingStep } from "./chat/goals.ts";
 export type {
+	CreateItemRequest,
 	CreateItemResponse,
 	ItemActivity,
 	ItemDetail,
