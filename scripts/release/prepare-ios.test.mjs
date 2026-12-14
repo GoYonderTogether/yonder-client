@@ -82,6 +82,7 @@ test("recording widget uses its own bundle, tap URL, version and profile", {
 		for (const file of [
 			"apps/desktop/prepare-ios.mjs",
 			"apps/desktop/apple/RecordingWidget",
+			"apps/web/src/features/shared/bot-portraits/classic.9cc9461519bfa928.png",
 			"plugins/meeting-recorder/ios/Sources/RecordingActivityAttributes.swift",
 		])
 			cpSync(resolve(file), join(root, file), { recursive: true });
@@ -125,6 +126,7 @@ targets:
 		assert.equal(get(plist, "CFBundleURLTypes.0.CFBundleURLSchemes.0"), "net.test.preview.recording");
 		assert.equal(get(join(apple, "RecordingWidget/Info.plist"), "CFBundleVersion"), "127");
 		assert.match(readFileSync(project, "utf8"), /RecordingWidget.appex in Embed/);
+		assert.match(readFileSync(project, "utf8"), /RecordingBot.png in Resources/);
 		run("distribution");
 		const settings = readFileSync(project, "utf8").match(/buildSettings = \{[^}]*\};/g);
 		const extension = settings.filter((block) => block.includes("net.test.preview.recording;"));

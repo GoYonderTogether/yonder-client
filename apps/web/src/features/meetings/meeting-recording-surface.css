@@ -48,14 +48,28 @@
 	font-size: var(--text-caption);
 	color: var(--color-text-secondary);
 }
-.meeting-recording-status::before {
+.meeting-recording-bot {
+	position: relative;
+	display: inline-flex;
+	margin-inline-start: var(--spacing-1);
+}
+.meeting-recording-status:not(:has(.meeting-recording-bot))::before,
+.meeting-recording-bot::after {
 	content: "";
 	inline-size: var(--spacing-1);
 	aspect-ratio: 1;
 	border-radius: var(--radius-full);
 	background: var(--color-danger);
 }
-.meeting-recording-status[data-paused]::before {
+.meeting-recording-bot::after {
+	position: absolute;
+	inset-inline-end: 0;
+	inset-block-end: 0;
+	inline-size: calc(1.5 * var(--spacing-1));
+	box-shadow: 0 0 0 1px var(--color-bg-base);
+}
+.meeting-recording-status[data-paused]::before,
+.meeting-recording-status[data-paused] .meeting-recording-bot::after {
 	background: var(--color-text-tertiary);
 }
 .meeting-recording-center {

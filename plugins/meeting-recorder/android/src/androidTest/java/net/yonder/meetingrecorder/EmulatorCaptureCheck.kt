@@ -31,7 +31,10 @@ internal fun verifyEmulatorCapture(context: Context, report: Bundle) {
 
     recorder.setOwner(context, owner)
     try {
-        val id = recorder.start(context, owner, "Capture probe", null, false, "live").getString("activeId")
+        val id = recorder.start(context, owner, "Capture probe", "bot", false, "live").getString("activeId")
+        val avatar = sampleAvatar()
+        check(!recorder.setAvatar(owner, id, "other", avatar))
+        check(recorder.setAvatar(owner, id, "bot", avatar))
         val before = awaitState { record(it).getInt("durationMs") >= 1500 }
         check(!before.getBoolean("inputFallback") && !before.getBoolean("audioSilent"))
         report.putInt("beforeMs", record(before).getInt("durationMs"))
@@ -59,6 +62,8 @@ internal fun verifyEmulatorCapture(context: Context, report: Bundle) {
         recorder.resume(context, owner, id)
         awaitState { record(it).getInt("durationMs") >= pausedMs + 1200 }
         recorder.stop(null, owner, id)
+        check(!recorder.setAvatar(owner, id, "bot", avatar))
+        report.putBoolean("lateAvatarRejected", true)
         val last = state()
         val saved = record(last)
         check(last.isNull("activeId") && !last.getBoolean("inputFallback"))

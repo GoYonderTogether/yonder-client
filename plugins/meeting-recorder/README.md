@@ -20,6 +20,13 @@ iOS 的锁屏和灵动岛需要主应用包含 `RecordingWidget.appex` 并开启
 
 `ownerId` 是当前 `person.id` 对应的本机归属键，**不是服务端鉴权凭据**。只有主窗口可以调用，先 `set_owner` 再操作；命令的 owner 必须匹配已激活账号。账号变更先停止旧录音；磁盘中的旧文件不转移到新账号。
 
+## 录音中的 Bot 头像
+
+按照录音保存的 `conversationId` 查找本人和 Bot 的单聊。切换聊天时保留原 Bot 的头像。开始采集不等待头像。iOS 实时活动和 Android 通知先用随包的经典头像，收到自定义缩略图后更新。头像加载失败、会话归属无法确认时使用经典头像。备份设备不接收主设备的头像。
+
+- 移动端 `read_avatar({ownerId,recordingId,conversationId,avatarPath})` 只读取固定图片域名下按内容哈希命名的公开头像。请求不带账号凭据，不跟随跳转，限 2 MiB 和 5 秒。读取前后检查录音归属，并校验内容哈希。
+- 移动端 `set_avatar({ownerId,recordingId,conversationId,avatar})` 只更新匹配的当前录音。传入不超过 64 × 64 像素、1900 字节的正方形 JPEG 字节数组，空数组恢复经典头像。缩略图不写入录音文件，系统展示不需要原图地址或聊天内容。
+
 ## 命令
 
 命令前缀为 `plugin:meeting-recorder|`，参数为 camelCase：

@@ -11,6 +11,7 @@ import { useLocation, useNavigate } from "react-router";
 import { InviteRailButton, isMeSection } from "../features/me/index.ts";
 import { MeetingPanelProvider, useRecordingInFrame } from "../features/meetings/meeting-recording-host.tsx";
 import { eligibleMeetingTarget, openMeetingSource } from "../features/meetings/meeting-recording-surface.tsx";
+import { useRecordingBot } from "../features/meetings/recording-bot.ts";
 import { useLocalFilesAdapter, useLocalFilesContext } from "../lib/local-files.ts";
 import { isDesktopExperience, isMacDesktopShell } from "../lib/platform.ts";
 import { conversationPeer, primaryConversation, selectedConversation } from "../pages/conversation-presentation.tsx";
@@ -218,12 +219,13 @@ function Frame() {
 	const sideControls = useMemo(() => ({ ...layers.controls, primaryResource }), [layers.controls, primaryResource]);
 	const segmentRoot = tab === "tasks" && selection === "scheduled";
 	const detailOpen = tab === "ai" || tab === "ideas" ? false : selection !== null && !segmentRoot;
+	const recordingBot = useRecordingBot(meeting.active, items, groupsContext);
 	const { surface: recordingSurface } = useRecordingInFrame({
 		layers,
 		ownerId: person?.id ?? null,
 		foregroundConversationId: !meOpen && chatTab && !preset.drawerOpen ? conversation?.id : undefined,
 		target: primaryRecordingTarget?.id,
-		session: meeting,
+		session: { ...meeting, recordingBot },
 		showSource: (target) =>
 			openMeetingSource(
 				!meOpen && chatTab && !preset.drawerOpen ? conversation?.id : undefined,

@@ -13,6 +13,12 @@ private struct StartArgs: Decodable {
   let backup: BackupSource?
 }
 private struct StopArgs: Decodable { let ownerId: String; let recordingId: String }
+private struct AvatarArgs: Decodable {
+  let ownerId: String
+  let recordingId: String
+  let conversationId: String
+  let avatar: [UInt8]
+}
 private struct InputArgs: Decodable { let ownerId: String; let recordingId: String; let inputId: String }
 private struct ReadArgs: Decodable { let ownerId: String; let recordingId: String; let segmentIndex: Int }
 private struct PreviewArgs: Decodable {
@@ -29,6 +35,7 @@ final class MeetingRecorderPlugin: Plugin {
   private var store: RecordingStore?
   private var engine: AVAudioEngine?
   private var active: MeetingRecording?
+  private var portrait = RecordingPortrait()
   private var pending = Data()
   private var preview: PreviewPcm?
   private var previewTail: (recordingId: String, pcm: PreviewPcm)?
@@ -136,6 +143,17 @@ final class MeetingRecorderPlugin: Plugin {
     }
   }
 
+  @objc func setAvatar(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(AvatarArgs.self)
+    respond(invoke) {
+      guard self.owner == args.ownerId,
+            self.portrait.update(owner: args.ownerId, id: args.recordingId, conversation: args.conversationId,
+                                 bytes: args.avatar, active: self.active) else { return ["accepted": false] }
+      self.refreshActivity()
+      return ["accepted": true]
+    }
+  }
+
   @objc func setInput(_ invoke: Invoke) throws {
     let args = try invoke.parseArgs(InputArgs.self)
     queue.async {
@@ -180,7 +198,7 @@ final class MeetingRecorderPlugin: Plugin {
     guard let record = active else { return }
     let elapsed = record.savedDurationMs + pending.count * 1000 / (record.sampleRate * 2)
     activity.update(elapsedMs: elapsed, paused: paused, inputRecovering: inputChange.pending,
-                    inputFallback: health.fallback, audioSilent: health.silent)
+                    inputFallback: health.fallback, audioSilent: health.silent, avatar: portrait.jpeg)
   }
 
   private func armWatchdog() {
@@ -415,6 +433,7 @@ final class MeetingRecorderPlugin: Plugin {
     defer { deactivateAudio() }
     discardEngine()
     activity.end()
+    portrait = RecordingPortrait()
     active = nil
     if let preview = preview, !preview.readerId.isEmpty { previewTail = (record.id, preview) }
     preview = nil
@@ -459,7 +478,7 @@ final class MeetingRecorderPlugin: Plugin {
         catch { try? self.finish(state: "interrupted", reason: "audio_storage_failed"); throw error }
       }
       if record.remainingMs == 0 { try self.finish(state: "ended", reason: nil) }
-      else { self.activity.update(elapsedMs: record.savedDurationMs, paused: true) }
+      else { self.refreshActivity() }
       return try self.state(args.ownerId)
     }
   }

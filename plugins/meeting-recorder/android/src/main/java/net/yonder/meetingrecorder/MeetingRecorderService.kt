@@ -5,6 +5,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -46,6 +48,10 @@ class MeetingRecorderService : Service() {
         }
     }
 
+    private val classic by lazy {
+        BitmapFactory.decodeResource(resources, R.drawable.yonder_classic, BitmapFactory.Options().apply { inSampleSize = 4 })
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -54,14 +60,15 @@ class MeetingRecorderService : Service() {
         if (Build.VERSION.SDK_INT >= 26) {
             notifications.createNotificationChannel(NotificationChannel(CHANNEL, TITLE, NotificationManager.IMPORTANCE_LOW))
         }
-        MeetingRecorderRuntime.didChangeClock = { elapsedMs, paused, status ->
+        MeetingRecorderRuntime.didChangeClock = { elapsedMs, paused, status, portrait ->
             // Never interrupt capture if notification permission changes in the background.
-            try { notifications.notify(NOTIFICATION, notification(elapsedMs, paused, status)) } catch (_: RuntimeException) { }
+            try { notifications.notify(NOTIFICATION, notification(elapsedMs, paused, status, portrait)) } catch (_: RuntimeException) { }
         }
         MeetingRecorderRuntime.didStop = { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
     }
 
-    private fun notification(elapsedMs: Long, paused: Boolean, status: InputStatus = InputStatus.NORMAL): Notification {
+    private fun notification(elapsedMs: Long, paused: Boolean, status: InputStatus = InputStatus.NORMAL,
+                             portrait: Bitmap? = null): Notification {
         val chinese = resources.configuration.locales[0].language == "zh"
         val label = when {
             paused -> if (chinese) "已暂停" else "Paused"
@@ -75,8 +82,9 @@ class MeetingRecorderService : Service() {
         @Suppress("DEPRECATION")
         val builder = (if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this))
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setLargeIcon(portrait ?: classic)
             .setContentTitle(if (paused) "$label · $duration" else label)
-            .setContentText(if (chinese) "点按返回录音笔记" else "Tap to return to recording notes")
+            .setContentText(if (chinese) "Yonder · 点按返回" else "Yonder · Tap to return")
             .setWhen(System.currentTimeMillis() - elapsedMs)
             .setShowWhen(!paused)
             .setUsesChronometer(!paused)

@@ -29,6 +29,8 @@ fn main() {
         "resume",
         "list_inputs",
         "set_input",
+        "set_avatar",
+        "read_avatar",
         "interrupt_for_restart",
         "read_audio",
         "read_preview_audio",

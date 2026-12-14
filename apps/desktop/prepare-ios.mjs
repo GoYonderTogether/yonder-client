@@ -15,7 +15,7 @@
 //   IOS_SIGNING_STYLE=development node apps/desktop/prepare-ios.mjs
 // 不设这个变量时行为不变（Manual + 分发证书 + App Store profile），CI 走的就是这条路。
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -246,6 +246,10 @@ function prepareRecordingWidget() {
 		"    dependencies:\n      - target: RecordingWidget\n      - framework: libapp.a",
 	);
 	const path = join(apple, "project-recording.yml");
+	copyFileSync(
+		join(root, "../web/src/features/shared/bot-portraits/classic.9cc9461519bfa928.png"),
+		join(apple, "RecordingBot.png"),
+	);
 	const schemes = existsSync(infoPlist)
 		? (JSON.parse(execFileSync("/usr/bin/plutil", ["-convert", "json", "-o", "-", infoPlist], { encoding: "utf8" }))
 				.CFBundleURLTypes ?? [])
@@ -259,6 +263,7 @@ function prepareRecordingWidget() {
     deploymentTarget: "16.2"
     sources:
       - path: ../../../apple/RecordingWidget
+      - path: RecordingBot.png
       - path: ../../../../../plugins/meeting-recorder/ios/Sources/RecordingActivityAttributes.swift
     settings:
       base:

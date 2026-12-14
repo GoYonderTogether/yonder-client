@@ -42,6 +42,7 @@ class MeetingArgs {
     var recordingId: String = ""
     var inputId: String = ""
     var segmentIndex: Int = -1
+    var avatar: IntArray? = null
     var readerId: String = ""
     var release: Boolean = false
 }
@@ -99,6 +100,16 @@ class MeetingRecorderPlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun setOwner(invoke: Invoke) = respond(invoke) { args -> JSObject(MeetingRecorderRuntime.setOwner(activity, args.ownerId).toString()) }
+
+    @Command
+    fun setAvatar(invoke: Invoke) {
+        val accepted = runCatching {
+            val args = invoke.parseArgs(MeetingArgs::class.java)
+            MeetingRecorderRuntime.setAvatar(requireNotNull(args.ownerId), args.recordingId,
+                requireNotNull(args.conversationId), requireNotNull(args.avatar))
+        }.getOrDefault(false)
+        invoke.resolve(JSObject().apply { put("accepted", accepted) })
+    }
 
     @Command
     fun getState(invoke: Invoke) = respond(invoke) { args ->

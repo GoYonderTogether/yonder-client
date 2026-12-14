@@ -5,6 +5,14 @@ import type { MeetingRecording } from "../apps/web/src/features/meetings/index.t
 import { conversation, isolateChat, person } from "./chat-fixture.ts";
 
 const audio = readFileSync("e2e/fixtures/attachment-preview/audio.wav");
+const portrait = readFileSync("brand/assets/png/yonder-tile-ink-1024.png");
+const avatarPath = "/files/avatars/chat-person/2f8413f5c2bb362b.png";
+const avatarUrl = `https://cdn.yonder.zethai.cn${avatarPath}?v=2f8413f5c2bb`;
+type PortraitBridge = {
+	__releasePortrait(): void;
+	__portraits: { avatar: number[] }[];
+	__reads: unknown[];
+};
 
 // Mock-native validates app-to-plugin wiring without opening a physical microphone.
 for (const mobile of [false, true]) {
@@ -21,7 +29,9 @@ for (const mobile of [false, true]) {
 		});
 		// Inject the native bridge after the isolated browser session has loaded.
 		test("starts from the chat menu and stays available across app navigation", async ({ page }) => {
-			await isolateChat(page, { items: [] });
+			const members = conversation.members.map((member) => (member.kind === "bot" ? { ...member, avatarUrl } : member));
+			const chat = await isolateChat(page, { items: [], members });
+			await page.route(avatarUrl, (route) => route.fulfill({ contentType: "image/png", body: portrait }));
 			let manifest: StartLiveMeetingRequest | undefined;
 			let accepted = false;
 			let submitted = false;
@@ -58,7 +68,7 @@ for (const mobile of [false, true]) {
 				await expect(page.getByRole("button", { name: "录音笔记", exact: true })).toBeVisible();
 			}
 			await page.evaluate(
-				(audio) => {
+				({ audio, portrait }) => {
 					const owner = "chat-person";
 					let activeId: string | null = null;
 					let paused = false;
@@ -88,7 +98,14 @@ for (const mobile of [false, true]) {
 						...health,
 						recordings: structuredClone(recordings),
 					});
+					const reads: unknown[] = [];
+					const portraits: unknown[] = [];
+					const delayedPortrait = new Promise<number[]>((resolve) => {
+						Object.assign(window, { __releasePortrait: () => resolve(portrait) });
+					});
 					Object.assign(window, {
+						__portraits: portraits,
+						__reads: reads,
 						__inputHealth: health,
 						__meetingRecorderCalls: calls,
 						__TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
@@ -104,6 +121,14 @@ for (const mobile of [false, true]) {
 								if (!command.startsWith("plugin:meeting-recorder|")) return null;
 								const action = command.split("|")[1] ?? "";
 								calls.push(action);
+								if (action === "read_avatar") {
+									reads.push(args);
+									return delayedPortrait;
+								}
+								if (action === "set_avatar") {
+									portraits.push(args);
+									return true;
+								}
 								if (action === "get_upload_jobs") return [];
 								if (action === "configure_upload") return null;
 								if (action === "read_audio") return audio;
@@ -138,7 +163,7 @@ for (const mobile of [false, true]) {
 						},
 					});
 				},
-				[...audio],
+				{ audio: [...audio], portrait: [...portrait] },
 			);
 			if (!mobile) await page.getByRole("button", { name: "添加附件", exact: true }).click();
 			await page.getByRole("button", { name: "录音笔记", exact: true }).click();
@@ -146,6 +171,7 @@ for (const mobile of [false, true]) {
 			await expect(stop).toBeVisible();
 			await expect(page.getByRole("status", { name: "录制时长" })).toHaveText("00:00:12");
 			await expect(page.locator("[data-recording-panel]")).toBeVisible();
+			await expect(page.locator(".meeting-recording-bot img")).toHaveAttribute("src", avatarUrl);
 			await expect(page.getByRole("textbox", { name: "录音标题" })).toHaveCount(0);
 			await expect(page.getByRole("button", { name: "暂停录音", exact: true })).toHaveCount(0);
 			const setInput = (flags: Record<string, boolean>) =>
@@ -175,6 +201,26 @@ for (const mobile of [false, true]) {
 			await expect(stop).toHaveCount(0);
 			await expect(page.getByRole("button", { name: "展开录音", exact: true })).toBeVisible();
 			await expect(page.locator("[data-recording-panel]")).toHaveCount(0);
+			// A late native download must not block recording, or depend on the panel staying open.
+			const scope = { ownerId: person.id, recordingId: "new-recording", conversationId: conversation.id };
+			const reads = await page.evaluate(() => (window as unknown as PortraitBridge).__reads);
+			expect(reads).toEqual(mobile ? [{ ...scope, avatarPath }] : []);
+			const portraits = () => page.evaluate(() => (window as unknown as PortraitBridge).__portraits);
+			expect(await portraits()).toEqual([]);
+			if (mobile) {
+				await page.evaluate(() => (window as unknown as PortraitBridge).__releasePortrait());
+				await expect.poll(portraits).toHaveLength(1);
+				expect((await portraits())[0]).toMatchObject(scope);
+				const details = await page.evaluate(async () => {
+					const bytes = (window as unknown as PortraitBridge).__portraits[0]?.avatar ?? [];
+					const image = await createImageBitmap(new Blob([new Uint8Array(bytes)]));
+					return { start: bytes.slice(0, 3), size: bytes.length, width: image.width, height: image.height };
+				});
+				expect(details.start).toEqual([255, 216, 255]);
+				expect(details.size).toBeLessThanOrEqual(1900);
+				expect(details.width).toBe(details.height);
+				expect(details.width).toBeLessThanOrEqual(56);
+			}
 			if (mobile) {
 				await page.getByRole("button", { name: "返回", exact: true }).click();
 				await page.getByRole("button", { name: "菜单", exact: true }).click();
@@ -189,6 +235,19 @@ for (const mobile of [false, true]) {
 			await page.getByRole("button", { name: "展开录音", exact: true }).click();
 			await expect(page.locator("[data-recording-panel]")).toBeVisible();
 			await expect.poll(() => accepted).toBe(true);
+			await expect(page.locator(".meeting-recording-bot img")).toHaveAttribute("src", avatarUrl);
+			if (mobile) {
+				const agent = members.find((member) => member.kind === "bot");
+				Object.assign(agent ?? {}, { avatarUrl: null, avatarColor: "3" });
+				chat.reloadConversation();
+				await expect(page.locator(".meeting-recording-bot [data-bot-face]")).toBeVisible();
+				await expect.poll(portraits).toHaveLength(2);
+				expect((await portraits())[1]?.avatar.slice(0, 3)).toEqual([255, 216, 255]);
+				Object.assign(agent ?? {}, { avatarColor: null });
+				chat.reloadConversation();
+				await expect.poll(portraits).toHaveLength(3);
+				expect((await portraits())[2]).toEqual({ ...scope, avatar: [] });
+			}
 			expect(
 				await page.evaluate(() =>
 					(window as unknown as { __meetingRecorderCalls: string[] }).__meetingRecorderCalls.filter((command) =>

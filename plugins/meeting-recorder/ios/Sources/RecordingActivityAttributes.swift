@@ -1,7 +1,7 @@
 import ActivityKit
 import Foundation
 
-// Only timing and capture state may appear on a locked device.
+// Never include conversation identifiers, names, or transcript text on a locked device.
 @available(iOS 16.2, *)
 struct RecordingActivityAttributes: ActivityAttributes {
   struct ContentState: Codable, Hashable {
@@ -11,5 +11,6 @@ struct RecordingActivityAttributes: ActivityAttributes {
     var input: Input?
     // Use the host's language even if the extension has a different system default.
     var chinese: Bool?
+    var avatar: Data?
   }
 }

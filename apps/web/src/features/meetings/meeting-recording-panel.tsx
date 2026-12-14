@@ -1,5 +1,5 @@
 import type { MeetingLiveCurrent, MeetingLiveSource } from "@yonder/protocol";
-import { Banner, Segmented } from "@yonder/ui-components";
+import { Avatar, Banner, Segmented } from "@yonder/ui-components";
 import { Mic, Square, TriangleAlert } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,6 +13,7 @@ import { MeetingDevices } from "./meeting-sources.tsx";
 import { MeetingTimeline } from "./meeting-timeline.tsx";
 import { MeetingTranscriptScroll } from "./meeting-transcript-scroll.tsx";
 import { MeetingWaveform } from "./meeting-waveform.tsx";
+import type { RecordingBot } from "./recording-bot.ts";
 
 function recordingNotice(reason: string) {
 	switch (reason) {
@@ -40,6 +41,7 @@ function recordingNotice(reason: string) {
 }
 
 export function MeetingRecordingPanel({
+	bot,
 	title,
 	durationMs,
 	paused,
@@ -72,6 +74,7 @@ export function MeetingRecordingPanel({
 	ticking = false,
 	micPicker,
 }: {
+	bot?: RecordingBot | undefined;
 	title: string;
 	durationMs: number;
 	paused: boolean;
@@ -191,6 +194,18 @@ export function MeetingRecordingPanel({
 					<output aria-live="off" aria-label={t("meetingRecorder.elapsed")} className="meeting-recording-clock">
 						{recordingDuration(durationMs)}
 					</output>
+					{bot && (
+						<span className="meeting-recording-bot" role="img" aria-label={bot.name} title={bot.name}>
+							<Avatar
+								name={bot.name}
+								kind="bot"
+								src={bot.portrait}
+								color={bot.color}
+								size={24}
+								className="rounded-full!"
+							/>
+						</span>
+					)}
 				</div>
 			</header>
 			<div className="meeting-recording-center">

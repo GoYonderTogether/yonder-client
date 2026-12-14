@@ -2,6 +2,8 @@ package net.yonder.meetingrecorder
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.graphics.Bitmap
+import java.io.ByteArrayOutputStream
 import android.os.Bundle
 import java.io.File
 import java.util.UUID
@@ -26,13 +28,39 @@ class RecordingStoreTest : Instrumentation() {
         var passed = 0
         val errors = mutableListOf<String>()
         val tests = listOf(::recoverDurableAudioAfterManifestFailureAndBadTail,
-            ::serviceDoesNotRestartRecordingWithoutExplicitStart, ::routingAndStalls, ::silencePreservesRecording)
+            ::serviceDoesNotRestartRecordingWithoutExplicitStart, ::routingAndStalls, ::silencePreservesRecording,
+            ::thumbnailScopeAndValidation)
         for (test in tests) {
             try { test(); passed++ } catch (error: Throwable) { errors.add(error.toString()) }
         }
         finish(if (passed == tests.size) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply {
             putInt("tests", tests.size); putInt("passed", passed); putInt("failed", errors.size); putString("errors", errors.joinToString("\n"))
         })
+    }
+
+    private fun thumbnailScopeAndValidation() {
+        val portrait = RecordingPortrait()
+        val record = JSONObject().put("ownerId", "owner").put("id", "first")
+            .put("conversationId", "bot").put("state", "recording")
+        val valid = sampleAvatar()
+        fun apply(bytes: IntArray, owner: String = "owner", id: String = "first", bot: String = "bot") =
+            portrait.update(record, owner, id, bot, bytes)
+        check(apply(valid))
+        val first = checkNotNull(portrait.bitmap)
+        check(first.width == 56 && first.height == 56)
+        check(!apply(intArrayOf(), owner = "other"))
+        check(!apply(intArrayOf(), id = "old"))
+        check(!apply(intArrayOf(), bot = "wrong"))
+        check(!apply(sampleAvatar(width = 65, height = 65)))
+        check(!apply(sampleAvatar(width = 48)))
+        check(!apply(sampleAvatar(format = Bitmap.CompressFormat.PNG)))
+        check(!apply(intArrayOf(255, 216, 255, 217)))
+        check(!apply(valid + IntArray(1901)))
+        check(portrait.bitmap === first && !record.has("avatar"))
+        check(apply(intArrayOf()) && portrait.bitmap == null)
+        record.put("state", "ended")
+        check(!apply(valid))
+        check(!portrait.update(null, "owner", "first", "bot", valid))
     }
 
     private fun routingAndStalls() {
@@ -126,4 +154,14 @@ class RecordingStoreTest : Instrumentation() {
         val resumed = MeetingRecorderService.startArguments(explicit)
         check(resumed?.resumeId == "saved-note" && resumed.inputId == "7")
     }
+}
+
+internal fun sampleAvatar(width: Int = 56, height: Int = 56,
+                          format: Bitmap.CompressFormat = Bitmap.CompressFormat.JPEG): IntArray {
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    bitmap.eraseColor(android.graphics.Color.BLUE)
+    val output = ByteArrayOutputStream()
+    check(bitmap.compress(format, 75, output))
+    val bytes = output.toByteArray()
+    return IntArray(bytes.size) { bytes[it].toInt() and 255 }
 }

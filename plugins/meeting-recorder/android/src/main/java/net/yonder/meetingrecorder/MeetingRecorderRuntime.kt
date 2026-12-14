@@ -3,6 +3,7 @@ package net.yonder.meetingrecorder
 import android.content.Context
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -40,7 +41,16 @@ internal object MeetingRecorderRuntime {
     @Volatile private var paused = false
     @Volatile private var pausing = false
     var didStop: (() -> Unit)? = null
-    var didChangeClock: ((Long, Boolean, InputStatus) -> Unit)? = null
+    private val portrait = RecordingPortrait()
+    var didChangeClock: ((Long, Boolean, InputStatus, Bitmap?) -> Unit)? = null
+
+    fun setAvatar(requested: String, id: String, conversation: String, bytes: IntArray): Boolean = synchronized(lock) {
+        val record = active ?: return false
+        if (owner != requested || (!paused && !running.get())) return false
+        if (!portrait.update(record, requested, id, conversation, bytes)) return false
+        publishClock(record)
+        true
+    }
 
     private fun inputStatus(): InputStatus = when {
         recovering -> InputStatus.RECOVERING
@@ -51,7 +61,7 @@ internal object MeetingRecorderRuntime {
 
     private fun publishClock(record: JSONObject) {
         val elapsed = record.optLong("savedDurationMs") + pendingBytes * 500L / record.getInt("sampleRate")
-        didChangeClock?.invoke(elapsed, paused, inputStatus())
+        didChangeClock?.invoke(elapsed, paused, inputStatus(), portrait.bitmap)
     }
 
     private fun storage(context: Context): RecordingStore {
@@ -243,6 +253,7 @@ internal object MeetingRecorderRuntime {
         val recorder = openRecorder(context, rate)
         try {
             val record = storage(context).create(requested, title, rate, conversationId, separateSpeakers, transportMode, backup)
+            portrait.clear()
             inputFallback = false; recovering = false; audioSilent = false
             active = record; audio = recorder; pendingBytes = 0; stopReason = null; running.set(true)
             preview = if (transportMode == "live") PreviewPcm("") else null
@@ -275,6 +286,7 @@ internal object MeetingRecorderRuntime {
                     preview?.takeIf { it.readerId.isNotEmpty() }?.let { previewTail = record.getString("id") to it }
                 }
                 preview = null
+                portrait.clear()
                 active = null; paused = false; inputId = null; switchingInputId = null
                 didStop?.invoke()
                 return
@@ -320,6 +332,7 @@ internal object MeetingRecorderRuntime {
             }
             record.put("state", "recording").put("endedAt", JSONObject.NULL).put("error", JSONObject.NULL)
             storage(context).save(record)
+            portrait.clear()
             inputFallback = false; recovering = false; audioSilent = false
             active = record; audio = recorder; pendingBytes = 0; stopReason = null; running.set(true)
             preview = if (record.optString("transportMode") == "live") PreviewPcm("") else null
@@ -494,6 +507,7 @@ internal object MeetingRecorderRuntime {
                 record.put("state", if (stopReason == null) "ended" else "interrupted")
                     .put("endedAt", System.currentTimeMillis()).put("error", stopReason ?: JSONObject.NULL)
                 try { storage(context).save(record) } catch (_: Exception) { }
+                portrait.clear()
                 active = null; audio = null; worker = null; pendingBytes = 0; audioLevel = 0.0
                 inputId = null
                 pausing = false

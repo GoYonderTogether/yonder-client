@@ -24,6 +24,7 @@ import {
 import { MeetingMicrophonePicker } from "./meeting-microphone-picker.tsx";
 import { inputStatus } from "./meeting-recorder-capsule.tsx";
 import { MeetingRecordingPanel } from "./meeting-recording-panel.tsx";
+import type { RecordingBot } from "./recording-bot.ts";
 import "./meeting-recording-surface.css";
 import "./meeting-recording-rows.css";
 
@@ -48,6 +49,7 @@ interface LiveMeetingView {
 const NO_PHOTOS: MeetingPhoto[] = [];
 
 type Session = {
+	recordingBot?: RecordingBot | undefined;
 	recorder: MeetingRecorderController;
 	backup?: MeetingBackup | undefined;
 	active?: MeetingRecording | undefined;
@@ -115,7 +117,7 @@ export interface RecordingSurface {
 export function useMeetingRecordingSurface(
 	ownerId: string | null,
 	foregroundConversationId: string | undefined,
-	{ active, interrupted, recorder, backup, live, start }: Session,
+	{ active, interrupted, recorder, backup, live, start, recordingBot }: Session,
 	showSource: (target: Pick<Conversation, "id">) => void,
 	options: { fullScreen: boolean },
 ): RecordingSurface {
@@ -428,6 +430,7 @@ export function useMeetingRecordingSurface(
 	const panel =
 		foreground && expanded === scope ? (
 			<MeetingRecordingPanel
+				bot={recordingBot}
 				title={active.title?.trim() || t("meetingRecorder.panelTitle")}
 				durationMs={active.durationMs}
 				micPicker={recorder ? <MeetingMicrophonePicker compact recorder={recorder} recordingId={active.id} /> : null}

@@ -1,3 +1,4 @@
+mod avatar;
 mod edge;
 mod edge_engine;
 mod model;
@@ -236,6 +237,53 @@ async fn list_inputs<R: Runtime>(
         .list_inputs(owner_id, recording_id)
 }
 
+// Only the current native recorder may use a thumbnail. No upload or persistence.
+// Keep the binary payload bounded before crossing the mobile JSON bridge.
+#[tauri::command]
+async fn set_avatar<R: Runtime>(
+    app: AppHandle<R>,
+    window: WebviewWindow<R>,
+    owner_id: String,
+    recording_id: String,
+    conversation_id: String,
+    avatar: Vec<u8>,
+) -> Result<bool, String> {
+    main_window(&window)?;
+    model::valid_key(&owner_id)?;
+    model::valid_key(&recording_id)?;
+    model::valid_key(&conversation_id)?;
+    if avatar.len() > 1900
+        || (!avatar.is_empty()
+            && (!avatar.starts_with(&[0xff, 0xd8, 0xff]) || !avatar.ends_with(&[0xff, 0xd9])))
+    {
+        return Ok(false);
+    }
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        #[derive(serde::Deserialize)]
+        struct Response {
+            accepted: bool,
+        }
+        let response: Response = mobile(
+            &app,
+            "setAvatar",
+            serde_json::json!({
+                "ownerId": owner_id,
+                "recordingId": recording_id,
+                "conversationId": conversation_id,
+                "avatar": avatar
+            }),
+        )
+        .map_err(|_| "meeting_avatar_unavailable".to_owned())?;
+        Ok(response.accepted)
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let _ = app;
+        Ok(false)
+    }
+}
+
 #[tauri::command]
 async fn set_input<R: Runtime>(
     app: AppHandle<R>,
@@ -447,6 +495,8 @@ fn build<R: Runtime>(
             resume,
             list_inputs,
             set_input,
+            set_avatar,
+            avatar::read_avatar,
             interrupt_for_restart,
             read_audio,
             read_preview_audio,
