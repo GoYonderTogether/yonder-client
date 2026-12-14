@@ -16,6 +16,7 @@ import { hasWebPushSubscription, listenWebPushOpen, webPushEnabled } from "../li
 import { useTopNoticeTarget } from "./app-notice.tsx";
 import { NotificationPreview, type ProfileLookup, previewFor } from "./notification-preview.tsx";
 import { MAIN_BOT_PATH } from "./use-phone-tabs.ts";
+import { webNotificationArtwork } from "./web-notification-artwork.ts";
 
 export function notificationDestination(id: string, itemId: string | undefined, primaryId: string | undefined): string {
 	if (itemId) return `/tasks/${encodeURIComponent(itemId)}`;
@@ -87,7 +88,7 @@ export function MessageNotifications({
 				setBanner({ ...target, id: notification.id, preview });
 			return;
 		}
-		const { title, body, avatarUrl } = preview;
+		const { title, body } = preview;
 		const sound = messageSoundEnabled(storage);
 		if (isTauri()) {
 			// APNs and FCM own mobile delivery. Desktop requests include sound in the system notification.
@@ -97,14 +98,13 @@ export function MessageNotifications({
 					body,
 					...target,
 					sound,
-					...(avatarUrl ? { avatarUrl } : preview.kind === "bot" ? { defaultBotAvatar: true } : {}),
 				}).catch(() => {});
 			return;
 		}
 		if (typeof Notification === "undefined" || Notification.permission !== "granted" || !webPushEnabled()) return;
 		const show = async () => {
 			if (!active.current || isForeground() || Notification.permission !== "granted" || !webPushEnabled()) return;
-			const options = { body, tag: notification.id, silent: !sound, icon: avatarUrl ?? "/icon-192.png" };
+			const options = { body, tag: notification.id, silent: !sound, ...webNotificationArtwork(preview) };
 			try {
 				const notice = new Notification(title, options);
 				browserNotices.current.set(notice, notification.conversationId ?? "");

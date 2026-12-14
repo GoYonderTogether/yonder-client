@@ -241,7 +241,7 @@ test("internal work state changes never duplicate a user-facing message", async 
 	expect(notificationDestination("cnv_main", "run_subtask", "cnv_main")).toBe("/tasks/run_subtask");
 });
 
-test("an in-app preview shows a sender and task icon but never enters a background notification", async () => {
+test("an explicit task icon replaces the portrait and the foreground preview stays inside the app", async () => {
 	const profileFor = vi.fn(() => ({ avatarUrl: "/files/test.png" }));
 	const onOpen = vi.fn();
 	const view = render(
@@ -275,13 +275,16 @@ test("an in-app preview shows a sender and task icon but never enters a backgrou
 			},
 		});
 	await act(async () => send("foreground"));
-	expect(view.container.querySelector('img[src="/files/test.png"]')).toBeTruthy();
+	expect(view.container.querySelector('img[src="/files/test.png"]')).toBeNull();
+	expect(view.container.querySelectorAll(".notification-portrait img")).toHaveLength(2);
+	expect(view.container.querySelector(".notification-badge")).toBeTruthy();
+	expect(view.getByText("Lin · Trip")).toBeDefined();
 	expect(view.container.querySelector('[data-task-icon="travel"]')).toBeTruthy();
 	fireEvent.click(view.getByRole("button", { name: /Lin.*Trip.*Private itinerary/ }));
 	expect(onOpen).toHaveBeenCalledExactlyOnceWith("cnv_1", "task_1");
 	desktop.foreground = false;
 	await act(async () => send("background"));
-	expect(profileFor).toHaveBeenCalledTimes(1);
+	expect(profileFor).not.toHaveBeenCalled();
 	expect(desktop.show).toHaveBeenCalledExactlyOnceWith({
 		notificationId: "background",
 		conversationId: "cnv_1",
@@ -327,4 +330,6 @@ test("an explicit hidden preview never resolves a cached photo or renders a task
 	expect(view.container.textContent).not.toContain("Private");
 	expect(view.container.querySelector('[data-task-icon],img[src="/private.png"]')).toBeNull();
 	expect(view.getByText("Yonder")).toBeDefined();
+	expect(view.container.querySelectorAll("img")).toHaveLength(1);
+	expect(view.container.querySelector(".notification-badge")).toBeNull();
 });

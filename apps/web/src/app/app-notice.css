@@ -53,20 +53,20 @@
 	margin-block-start: var(--spacing-2);
 }
 
-.notification-topic {
-	display: inline-flex;
-	min-inline-size: 0;
-	max-inline-size: 65%;
-	align-items: center;
-	gap: var(--spacing-1);
-	font-size: var(--text-caption);
-	color: var(--color-text-secondary);
+.notification-portrait > [data-task-icon] {
+	inline-size: 100%;
+	block-size: 100%;
 }
 
-.notification-topic > img {
-	flex: none;
+.notification-badge {
+	position: absolute;
+	inset-inline-end: calc(-1 * var(--spacing-1));
+	inset-block-end: calc(-1 * var(--spacing-1));
 	inline-size: var(--icon-sm);
 	block-size: var(--icon-sm);
+	border-radius: 30%;
+	background: white;
+	box-shadow: 0 0 0 1px var(--color-border-subtle);
 }
 
 .app-notice {

@@ -10,6 +10,8 @@ import {
 	webPushSupported,
 } from "../lib/web-push.ts";
 
+import { shareNotificationArtwork } from "./web-notification-artwork.ts";
+
 /** One writer per signed-in browser. Permission alone never confirms server delivery. */
 export function WebPushRegistration() {
 	const { api, realtime } = useData();
@@ -43,6 +45,7 @@ export function WebPushRegistration() {
 				if (!active || browserNotificationPermission() !== "granted") return;
 				if (registration) await api.registerPushToken(registration);
 				if (!active || browserNotificationPermission() !== "granted") return;
+				if (registration) void shareNotificationArtwork().catch(() => undefined);
 				confirmWebPush(registration?.token);
 				setPushStatus(registration ? "ready" : "unavailable");
 			} catch {

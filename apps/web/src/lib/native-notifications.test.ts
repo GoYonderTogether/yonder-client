@@ -5,7 +5,6 @@ import { showDesktopNotification } from "./native-notifications.ts";
 const invoke = vi.hoisted(() => vi.fn(async (_command: string, _args: unknown) => true));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("./keychain.ts", () => ({ isTauri: () => true }));
-vi.mock("./platform.ts", () => ({ isMacDesktopShell: () => true }));
 
 const notification = {
 	title: "Yonder",
@@ -20,27 +19,36 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-test("only an explicit default Bot receives the bundled portrait", async () => {
-	await showDesktopNotification({ ...notification, defaultBotAvatar: true });
-	expect(invoke).toHaveBeenCalledWith(
-		"plugin:yonder-notifications|show_desktop",
-		expect.objectContaining({
-			target: expect.objectContaining({ avatarPng: expect.stringMatching(/^iVBORw0KGgo/) }),
-		}),
-	);
-});
-
-test("private or unavailable images never cause network requests or leak a URL into the tap target", async () => {
+test("a task alert carries only text and navigation ids, even if its source has a portrait", async () => {
 	const fetch = vi.fn();
 	vi.stubGlobal("fetch", fetch);
-	for (const avatarUrl of [undefined, "https://example.invalid/portrait.png"]) {
-		await showDesktopNotification({ ...notification, avatarUrl });
-		expect(invoke).toHaveBeenLastCalledWith(
-			"plugin:yonder-notifications|show_desktop",
-			expect.objectContaining({
-				target: { notificationId: "notice", conversationId: "chat", messageId: "message" },
-			}),
-		);
-	}
+	const source = {
+		...notification,
+		title: "小卓 · 调研报告",
+		itemId: "task",
+		recipientMemberId: "owner",
+		avatarUrl: "https://example.invalid/portrait.png",
+	};
+	await showDesktopNotification(source);
+	expect(invoke).toHaveBeenCalledExactlyOnceWith("plugin:yonder-notifications|show_desktop", {
+		title: "小卓 · 调研报告",
+		body: "Message",
+		sound: false,
+		target: {
+			notificationId: "notice",
+			conversationId: "chat",
+			messageId: "message",
+			itemId: "task",
+			recipientMemberId: "owner",
+		},
+	});
 	expect(fetch).not.toHaveBeenCalled();
+});
+
+test("a private message alert still opens the originating conversation", async () => {
+	await showDesktopNotification(notification);
+	expect(invoke).toHaveBeenCalledExactlyOnceWith(
+		"plugin:yonder-notifications|show_desktop",
+		expect.objectContaining({ target: { notificationId: "notice", conversationId: "chat", messageId: "message" } }),
+	);
 });

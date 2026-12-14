@@ -56,6 +56,23 @@ self.addEventListener("fetch", (event) => {
 	);
 });
 
+// The page shares only local, build-hashed artwork. Pushes never choose an arbitrary asset URL.
+async function artwork(payload) {
+	const logo = "/icon-192.png";
+	if (payload.preview !== "full" || payload.senderKind === "system") return { icon: logo };
+	try {
+		const cache = await caches.open("yonder-notification-artwork");
+		const assets = await (await cache.match("/notification-artwork"))?.json();
+		const task = typeof payload.taskIconId === "string" ? assets?.tasks?.[payload.taskIconId] : undefined;
+		const icon = task || (payload.senderKind === "bot" ? assets?.bot : undefined);
+		if (typeof icon === "string" && new URL(icon, self.location.origin).origin === self.location.origin)
+			return { icon, badge: logo };
+	} catch {
+		// Storage-restricted browsers can still show the standard app icon.
+	}
+	return { icon: logo };
+}
+
 self.addEventListener("push", (event) => {
 	if (!event.data) return;
 	let payload;
@@ -71,14 +88,14 @@ self.addEventListener("push", (event) => {
 	const conversationId = typeof payload.conversationId === "string" ? payload.conversationId : "";
 	const itemId = typeof payload.itemId === "string" ? payload.itemId : undefined;
 	event.waitUntil(
-		self.registration.showNotification(title, {
-			body,
-			tag: typeof payload.notificationId === "string" ? payload.notificationId : undefined,
-			data: { conversationId, itemId, socketRecipient },
-			// The app draws its own icon set; the system shows the same mark it shows in the task bar.
-			icon: "/icon-192.png",
-			badge: "/icon-192.png",
-		}),
+		artwork(payload).then((image) =>
+			self.registration.showNotification(title, {
+				body,
+				tag: typeof payload.notificationId === "string" ? payload.notificationId : undefined,
+				data: { conversationId, itemId, socketRecipient },
+				...image,
+			}),
+		),
 	);
 });
 

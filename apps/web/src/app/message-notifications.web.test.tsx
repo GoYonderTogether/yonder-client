@@ -169,3 +169,33 @@ test("the socket fallback respects the browser notification switch", async () =>
 	await act(async () => send("turned-off"));
 	expect(shown).toHaveLength(0);
 });
+
+test("a task uses its artwork, falling back to the sender portrait when there is no icon", async () => {
+	render(<MessageNotifications personId="mem_owner" conversationId={null} onOpen={vi.fn()} />);
+	for (const id of ["task", "plain"]) {
+		await act(async () =>
+			page.listener?.({
+				type: "notification.created",
+				at: "2026-12-14T01:00:00Z",
+				eventId: id,
+				notification: {
+					id,
+					kind: "bot_reply",
+					conversationId: "cnv_task",
+					senderKind: "bot",
+					senderName: "Lin",
+					preview: "full",
+					senderAvatarUrl: "/files/test.png",
+					itemId: id,
+					taskTitle: "Trip",
+					...(id === "task" ? { taskIconId: "travel" as const } : {}),
+					body: "Ready",
+				},
+			}),
+		);
+	}
+	expect(shown[0]?.title).toBe("Lin · Trip");
+	expect(shown[0]?.options?.icon).toContain("task-icons/geo/travel.svg");
+	expect(shown[1]?.options?.icon).toBe("/files/test.png");
+	for (const alert of shown) expect(alert.options?.badge).toBe("/icon-192.png");
+});

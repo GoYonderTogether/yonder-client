@@ -36,16 +36,9 @@ pub fn dismiss(conversation: &str) {
     unsafe { yonder_macos_dismiss_notification(conversation.as_ptr(), conversation.len()) };
 }
 
-pub async fn show(
-    title: String,
-    body: String,
-    mut target: Value,
-    sound: bool,
-) -> Result<bool, String> {
+pub async fn show(title: String, body: String, target: Value, sound: bool) -> Result<bool, String> {
     let identifier = request_identifier(&target).ok_or("notification_invalid_target")?;
-    let avatar = take_portrait(&mut target);
     let payload = json!({
-        "avatarPng": avatar,
         "title": title,
         "body": body,
         "sound": sound,
@@ -68,11 +61,6 @@ pub async fn show(
         Some(true) => Ok(true),
         _ => Err("notification_delivery_failed".into()),
     }
-}
-
-// The portrait belongs to presentation only. Never send it back through the click callback.
-fn take_portrait(target: &mut Value) -> Option<Value> {
-    target.as_object_mut()?.remove("avatarPng")
 }
 
 fn target_id<'a>(target: &'a Value, field: &str) -> Option<&'a str> {
@@ -112,7 +100,7 @@ extern "C" fn yonder_macos_notification_open(payload: *const c_char) {
 
 #[cfg(test)]
 mod tests {
-    use super::{open_target, request_identifier, take_portrait};
+    use super::{open_target, request_identifier};
     use serde_json::json;
 
     #[test]
@@ -137,14 +125,7 @@ mod tests {
 
     #[test]
     fn a_task_notification_keeps_the_task_instead_of_opening_its_parent_conversation() {
-        let mut payload =
-            json!({ "avatarPng": "image", "conversationId": "parent-chat", "itemId": "run-42" });
-        assert_eq!(take_portrait(&mut payload), Some(json!("image")));
-        assert_eq!(
-            payload,
-            json!({"conversationId":"parent-chat","itemId":"run-42"})
-        );
-        assert_eq!(take_portrait(&mut payload), None);
+        let payload = json!({ "conversationId": "parent-chat", "itemId": "run-42", "recipientMemberId": "owner" });
         assert_eq!(request_identifier(&payload).as_deref(), Some("task:run-42"));
         assert_eq!(open_target(payload.to_string().as_bytes()), Some(payload));
     }

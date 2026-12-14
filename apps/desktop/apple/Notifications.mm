@@ -213,41 +213,6 @@ extern "C" void yonder_macos_dismiss_notification(const uint8_t *payload, size_t
     }
 }
 
-// A local, bounded PNG only. Never fetch a URL or attach avatar bytes to the tap target.
-API_AVAILABLE(macos(10.14))
-static NSURL *attachPortrait(UNMutableNotificationContent *content, id encoded) {
-    if (![encoded isKindOfClass:NSString.class] || [encoded length] > 65536) return nil;
-    NSData *image = [[NSData alloc] initWithBase64EncodedString:encoded options:0];
-    const unsigned char *bytes = static_cast<const unsigned char *>(image.bytes);
-    if (image.length < 24 || memcmp(bytes, "\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR", 16) ||
-        bytes[16] || bytes[17] || bytes[18] > 1 || memcmp(bytes + 16, bytes + 20, 4)) return nil;
-    NSString *file = [NSUUID.UUID.UUIDString stringByAppendingPathExtension:@"png"];
-    NSURL *url = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:file]];
-    if (![image writeToURL:url options:NSDataWritingWithoutOverwriting error:nil]) return nil;
-    UNNotificationAttachment *attachment = [UNNotificationAttachment attachmentWithIdentifier:@"sender" URL:url
-                                                                                     options:nil error:nil];
-    if (attachment) content.attachments = @[attachment];
-    return url;
-}
-
-API_AVAILABLE(macos(10.14))
-static void enqueueMac(NSString *identifier, UNMutableNotificationContent *content, NSURL *portrait,
-                       void *context, void (*callback)(void *, bool)) {
-    UNNotificationRequest *notification = [UNNotificationRequest requestWithIdentifier:identifier
-                                                                              content:content trigger:nil];
-    [UNUserNotificationCenter.currentNotificationCenter addNotificationRequest:notification
-                                                         withCompletionHandler:^(NSError *error) {
-        if (portrait) [NSFileManager.defaultManager removeItemAtURL:portrait error:nil];
-        if (error && content.attachments.count) {
-            content.attachments = @[];
-            enqueueMac(identifier, content, nil, context, callback);
-            return;
-        }
-        if (error) NSLog(@"Yonder notification delivery failed (%@ %ld)", error.domain, (long)error.code);
-        callback(context, error == nil);
-    }];
-}
-
 extern "C" void yonder_macos_show_notification(const uint8_t *payload, size_t length, void *context,
                                               void (*callback)(void *, bool)) {
     if (@available(macOS 10.14, *)) {
@@ -268,8 +233,14 @@ extern "C" void yonder_macos_show_notification(const uint8_t *payload, size_t le
         content.body = request[@"body"];
         if ([request[@"sound"] boolValue]) content.sound = UNNotificationSound.defaultSound;
         content.userInfo = @{@"yonderTarget": request[@"target"]};
-        NSURL *portrait = attachPortrait(content, request[@"avatarPng"]);
-        enqueueMac(request[@"identifier"], content, portrait, context, callback);
+        // macOS supplies the app icon. An image attachment adds a second thumbnail on the right.
+        UNNotificationRequest *notification = [UNNotificationRequest requestWithIdentifier:request[@"identifier"]
+                                                                                  content:content trigger:nil];
+        [UNUserNotificationCenter.currentNotificationCenter addNotificationRequest:notification
+                                                             withCompletionHandler:^(NSError *error) {
+            if (error) NSLog(@"Yonder notification delivery failed (%@ %ld)", error.domain, (long)error.code);
+            callback(context, error == nil);
+        }];
     } else {
         callback(context, false);
     }
