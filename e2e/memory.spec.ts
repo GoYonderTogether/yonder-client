@@ -99,7 +99,7 @@ const timeline: MemoryDayPage = {
 	nextCursor: null,
 };
 
-async function memoryApi(page: Page) {
+async function memoryApi(page: Page, extraRecordings = 0) {
 	await isolateChat(page);
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await page.route("**/v1/meetings/meeting-1", (route) => route.fulfill({ json: meeting }));
@@ -132,6 +132,15 @@ async function memoryApi(page: Page) {
 		[nestedNotePath]: file(nestedNotePath, "项目决定", "note", "先确认发布时间。"),
 		[digestPath]: file(digestPath, "日总结", "digest", "接口约定和发布窗口已记录。"),
 	};
+	for (let i = 0; i < extraRecordings; i++) {
+		const path = `/sources/recordings/${i}.md`;
+		records[path] = {
+			...note,
+			path,
+			title: `会议 ${i}`,
+			updatedAt: new Date(Date.parse(at) + 1000 * (i + 1)).toISOString(),
+		};
+	}
 	const revisions: MemoryFileRevision[] = [
 		{ version: 2, content: note.content, by: "bot:weekly", at },
 		{ version: 1, content: "确认发布窗口。", by: "router", at },
@@ -367,6 +376,33 @@ test("expands nested notes in the wide sidebar while keeping the current detail"
 test.describe("memory on a phone", () => {
 	const { defaultBrowserType: _browser, ...phone } = devices["iPhone 13"];
 	test.use(phone);
+	test("a file swipe reveals its scrolled directory and never moves the memory root", async ({ page }) => {
+		await memoryApi(page, 25);
+		await page.emulateMedia({ reducedMotion: "no-preference" });
+		await page.goto("/memory");
+		await page.getByRole("button", { name: /^录音/ }).click();
+		const row = page.getByRole("button", { name: /周会纪要/ });
+		await row.scrollIntoViewIfNeeded();
+		const scroll = page.locator("main [data-frame-scroll]").first();
+		const offset = await scroll.evaluate((el) => el.scrollTop);
+		expect(offset).toBeGreaterThan(0);
+		await row.click();
+		const child = page.locator("main [data-page-layer]");
+		await expect(child).toHaveCSS("transform", "none");
+		await page.mouse.move(6, 300);
+		await page.mouse.down();
+		await page.mouse.move(186, 300, { steps: 6 });
+		await expect.poll(() => child.evaluate((el) => Math.round(el.getBoundingClientRect().x))).toBe(180);
+		await expect(scroll).toContainText("周会纪要");
+		expect(await scroll.evaluate((el) => el.scrollTop)).toBe(offset);
+		await page.mouse.up();
+		await expect(child).toHaveCount(0);
+		await expect(row).toBeInViewport();
+		expect(await scroll.evaluate((el) => el.scrollTop)).toBe(offset);
+		await page.keyboard.press("Escape");
+		await expect(page).toHaveURL(/\/memory$/);
+	});
+
 	test("phone timeline opens Bot history without losing the draft or page", async ({ page }, testInfo) => {
 		await memoryApi(page);
 		await page.goto("/memory");

@@ -31,6 +31,12 @@ export function closeDistance(size: number): number {
 	return Math.max(64, size / 4);
 }
 
+/** Seconds to finish the remaining travel, shortening it for a flick toward the destination. */
+export function slideDuration(remaining: number, width: number, velocity: number): number {
+	const speed = Math.max(1, width * 4, Math.sign(remaining) * velocity);
+	return Math.min(0.21, Math.max(0.09, Math.abs(remaining) / speed));
+}
+
 export interface Sample {
 	time: number;
 	point: number;
@@ -51,8 +57,16 @@ export function track(samples: Sample[], sample: Sample): Sample[] {
 export function releaseVelocity(samples: readonly Sample[], now: number): number {
 	const last = samples.at(-1);
 	if (!last || now - last.time > REST_AFTER_MS) return 0;
-	const first = samples.find((sample) => last.time - sample.time <= WINDOW_MS);
-	if (!first || last.time - first.time < 8) return 0;
+	// A deliberate reversal starts a new throw. Ignore jitter smaller than the initial slop.
+	let first = last;
+	for (let i = samples.length - 2; i >= 0; i--) {
+		const sample = samples[i];
+		if (!sample || last.time - sample.time > WINDOW_MS) break;
+		const travel = last.point - first.point;
+		if (Math.abs(travel) >= SLOP && (sample.point - first.point) * Math.sign(travel) > 0) break;
+		first = sample;
+	}
+	if (last.time - first.time < 8) return 0;
 	return ((last.point - first.point) / (last.time - first.time)) * 1000;
 }
 

@@ -625,6 +625,26 @@ test.describe("phone", () => {
 		await expect(page.locator("[data-liquid-cell] button")).toHaveCount(3);
 	});
 
+	test("the sidebar tracks even a single touch move and respects system cancellation", async ({ page }) => {
+		await page.goto("/ai");
+		await page.getByRole("button", { name: "Menu", exact: true }).click();
+		const sidebar = page.locator('[data-page-layer="phone-sidebar"]');
+		await settled(sidebar);
+		const session = await page.context().newCDPSession(page);
+		try {
+			for (const type of ["touchCancel", "touchEnd"] as const) {
+				await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 310, y: 215 }] });
+				await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 150, y: 215 }] });
+				await expect.poll(() => translation(sidebar)).toBeCloseTo(-160, 0);
+				await session.send("Input.dispatchTouchEvent", { type, touchPoints: [] });
+				if (type === "touchCancel") await settled(sidebar);
+			}
+			await expect(sidebar).not.toBeVisible();
+		} finally {
+			await session.detach();
+		}
+	});
+
 	test("a wrong-direction swipe on a child page does not dismiss the settings stack", async ({ page }) => {
 		await page.goto("/ai");
 		await openMe(page);
@@ -636,11 +656,16 @@ test.describe("phone", () => {
 		await drag(page, about, -190);
 		await expect(page).toHaveURL(/\/me\/about$/);
 		await expect.poll(() => translation(panel(page, "left"))).toBeCloseTo(0, 0);
-		await drag(page, about, 260);
+		await page.mouse.move(12, 215);
+		await page.mouse.down();
+		await page.mouse.move(76, 215);
+		await expect.poll(() => translation(about)).toBeCloseTo(64, 0);
+		await page.mouse.move(172, 215);
+		await page.mouse.up();
 		await expect(page).toHaveURL(/\/me$/);
 	});
 
-	test("settings enter left, child pages enter right, and plain phone Back does not slide out", async ({
+	test("button and system Back slide each phone settings page out towards its entry edge", async ({
 		page,
 	}, testInfo) => {
 		await page.goto("/ai");
@@ -665,14 +690,14 @@ test.describe("phone", () => {
 		await page.getByRole("button", { name: "Back", exact: true }).click();
 		await expect(page.locator('[data-page-layer="/me/about"]')).not.toBeVisible();
 		const childExit = await stopCapture(page);
-		expect(Math.max(0, ...childExit.values.map(Math.abs))).toBeLessThan(1);
+		expect(Math.max(...childExit.values)).toBeGreaterThan(20);
 		await startCapture(page, "me");
 		await page.keyboard.press("Escape");
 		await expect(page.locator('[data-page-layer="me"]')).not.toBeVisible();
 		// The stack returns to where it was opened from: the chat at /ai.
 		await expect(page).toHaveURL(/\/ai$/);
 		const meExit = await stopCapture(page);
-		expect(Math.max(0, ...meExit.values.map(Math.abs))).toBeLessThan(1);
+		expect(Math.min(...meExit.values)).toBeLessThan(-20);
 		const capturePath = testInfo.outputPath("actual-transform-frames.json");
 		await writeFile(capturePath, JSON.stringify({ meEntry, childEntry, childExit, meExit }));
 		await testInfo.attach("actual-transform-frames", { path: capturePath, contentType: "application/json" });

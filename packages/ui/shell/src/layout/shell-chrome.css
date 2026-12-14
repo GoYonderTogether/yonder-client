@@ -24,6 +24,11 @@ html[data-native-mobile="true"] [data-layout-mode="mobile"] {
 	transition: height var(--keyboard-duration, 0ms) var(--ease-keyboard);
 }
 
+/* At rest the full-width page clips its outer shadow beyond the viewport. */
+:is(html[data-native-mobile="true"], html:has([data-layout-mode="mobile"])) .slide-page {
+	box-shadow: var(--shadow-md);
+}
+
 /* --- Floating frame headers --- */
 html[data-native-mobile="true"] [data-frame-header],
 [data-floating-frame-header] {

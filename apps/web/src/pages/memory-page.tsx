@@ -1,9 +1,9 @@
 import { EmptyState } from "@yonder/ui-components";
 import { useMemoryFolders, usePerson } from "@yonder/ui-data";
-import { ListFrame, PageFrame, useShellChrome } from "@yonder/ui-shell";
+import { ListFrame, locate, PageFrame, PageLayers, ShellProvider, useShellChrome } from "@yonder/ui-shell";
 import { FileText } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { MemoryAbout } from "./memory/memory-about.tsx";
 import { MemoryFilePage } from "./memory/memory-file.tsx";
 import { MemoryFileList } from "./memory/memory-file-list.tsx";
@@ -14,10 +14,12 @@ import {
 	groupPrefix,
 	isInlineMemoryGroup,
 	type MemoryView,
+	memoryDetailParent,
 	memoryFileParent,
 	memoryFileRoute,
 	memoryFolderNames,
 	memoryFolderRoute,
+	readMemoryView,
 } from "./memory/memory-view.ts";
 import "./memory/memory.css";
 import "./memory/memory-entry.css";
@@ -58,16 +60,49 @@ export function MemoryList({ view }: { view: MemoryView }) {
 	);
 }
 
-export function MemoryPage({
-	view,
-	onFileDirtyChange,
-}: {
+interface MemoryPageProps {
 	view: MemoryView;
 	onFileDirtyChange?: (dirty: boolean) => void;
-}) {
+}
+
+export function MemoryPage(props: MemoryPageProps) {
+	const chrome = useShellChrome();
+	const { detail } = chrome;
+	const { state } = useLocation();
+	if (!detail || chrome.mode !== "mobile" || chrome.desktop || props.view.kind === "home")
+		return <MemoryContent {...props} />;
+	const parent = state?.memoryParent as string | undefined;
+	const pages = [];
+	if (parent) {
+		const route = locate(parent)?.detail ?? [];
+		pages.push({
+			key: parent,
+			base: memoryDetailParent(route) === "/memory",
+			content: (
+				<ShellProvider value={{ ...chrome, headerStatusHost: undefined }}>
+					<MemoryContent view={readMemoryView(route[0] ?? null, route[1] ?? null)} />
+				</ShellProvider>
+			),
+		});
+	}
+	pages.push({
+		key: detail.path,
+		base: !parent,
+		content: (
+			<ShellProvider value={chrome}>
+				<MemoryContent {...props} />
+			</ShellProvider>
+		),
+	});
+	return <PageLayers pages={pages} active={detail.active} onBack={detail.onBack} />;
+}
+
+function MemoryContent({ view, onFileDirtyChange }: MemoryPageProps) {
 	const { t } = useTranslation();
-	const { mode } = useShellChrome();
+	const { mode, desktop, detail } = useShellChrome();
 	const navigate = useNavigate();
+	const openChild = (path: string) =>
+		navigate(path, mode === "mobile" && !desktop ? { state: { memoryParent: detail?.path } } : undefined);
 	const person = usePerson();
 	const groupName = useGroupName();
 	const folders = useMemoryFolders();
@@ -92,8 +127,8 @@ export function MemoryPage({
 					group={view.group}
 					directory={view.directory}
 					current={null}
-					onOpen={(path) => navigate(memoryFileRoute(path))}
-					onFolder={(path) => navigate(memoryFolderRoute(view.group, path))}
+					onOpen={(path) => openChild(memoryFileRoute(path))}
+					onFolder={(path) => openChild(memoryFolderRoute(view.group, path))}
 				/>
 			</PageFrame>
 		);

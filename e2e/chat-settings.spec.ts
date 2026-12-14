@@ -329,7 +329,17 @@ test.describe("phone chat settings", () => {
 		await expect(edit.locator("header button")).toHaveCount(1);
 		await expect(page.getByRole("tablist", { name: "详情", exact: true })).toHaveCount(0);
 		await page.screenshot({ path: info.outputPath("phone-bot-draft-detail.png"), animations: "disabled" });
-		await page.goBack();
+		// The selected page moves alone. A blocked swipe must restore the form before browser Back.
+		await expect(edit).toHaveCSS("transform", "none");
+		await page.mouse.move(6, 370);
+		await page.mouse.down();
+		await page.mouse.move(186, 370, { steps: 6 });
+		await expect.poll(() => edit.evaluate((el) => Math.round(el.getBoundingClientRect().x))).toBe(180);
+		const parent = page.locator('[role="dialog"][inert]').filter({ hasText: "基本资料" }).first();
+		await expect(parent).toBeVisible();
+		expect(await parent.evaluate((el) => el.getBoundingClientRect().x)).toBe(0);
+		await page.mouse.up();
+
 		const discard = page.getByRole("dialog", { name: "放弃更改", exact: true });
 		await discard.getByRole("button", { name: "取消" }).click();
 		await expect(field).toHaveValue("保留的草稿");

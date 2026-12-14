@@ -172,6 +172,7 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 		scroll: { key: tab.current, positions: scrollPositions },
 	};
 	const contentChrome = {
+		detail: { path: props.locationKey, onBack, active: !meOpen && !sideCover && detailOpen },
 		headerStatusHost: revealOnList ? undefined : statusHost,
 		contentCovered: chatOverlay && sideOpen,
 		readingChat,

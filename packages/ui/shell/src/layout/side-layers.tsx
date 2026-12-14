@@ -1,13 +1,12 @@
 import { cn, IconButton } from "@yonder/ui-components";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ChevronDown, ChevronLeft, X } from "lucide-react";
-import { AnimatePresence } from "motion/react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { GesturePanel } from "../navigation/gesture-panel.tsx";
 import type { LayoutMode } from "../responsive/layout-mode.ts";
 import { workspaceCardSurface } from "./frames.tsx";
+import { PageLayers } from "./page-layers.tsx";
 import { ShellProvider } from "./shell-context.tsx";
 import { SidebarToggleButton } from "./sidebar-toggle-button.tsx";
 import { TopBar } from "./top-bar.tsx";
@@ -112,33 +111,30 @@ export function SideLayers({
 	return desktop ? (
 		<DesktopSide side={side} mode={mode} />
 	) : (
-		<AnimatePresence>
-			{side.expanded && active ? (
-				<GesturePanel
-					key="side"
-					open
-					instantBack={mode === "mobile"}
-					modal={!keepRail}
-					role="dialog"
-					recedeBackground={!keepRail}
-					layerKey="side"
-					onBack={side.onBack}
-					label={active.pages.at(-1)?.title ?? side.labels.pane}
-					priority={SIDE_PRIORITY}
-					className="z-40"
-				>
-					<SidePages
-						tab={active}
-						mode={mode}
-						desktop={desktop}
-						mobile
-						onBack={side.onBack}
-						backLabel={side.labels.back}
-					/>
-					{side.composer}
-				</GesturePanel>
-			) : null}
-		</AnimatePresence>
+		<PageLayers
+			initial
+			modal={!keepRail}
+			role="dialog"
+			activeKey="side"
+			recedeBackground={!keepRail}
+			onBack={side.onBack}
+			priority={SIDE_PRIORITY}
+			className="z-40"
+			pages={
+				side.expanded && active
+					? active.pages.map((page, index) => ({
+							key: page.key,
+							title: page.title,
+							content: (
+								<>
+									<SidePages page={page} mode={mode} onBack={side.onBack} backLabel={side.labels.back} />
+									{index === active.pages.length - 1 ? side.composer : null}
+								</>
+							),
+						}))
+					: []
+			}
+		/>
 	);
 }
 
@@ -374,7 +370,6 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 					<SidePages
 						tab={tab}
 						mode={mode}
-						desktop
 						onBack={side.onBack}
 						backLabel={side.labels.back}
 						titleActions={tab.key === side.active ? titleActions : null}
@@ -388,33 +383,24 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 
 function SidePages({
 	tab,
+	page,
 	mode,
-	desktop,
-	mobile,
 	onBack,
 	backLabel,
 	titleActions = null,
 }: {
-	tab: SideTab;
+	tab?: SideTab;
+	page?: SidePage;
 	mode: LayoutMode;
-	desktop: boolean;
-	mobile?: boolean;
 	onBack: () => void;
 	backLabel: string;
 	titleActions?: HTMLElement | null;
 }) {
-	const active = tab.pages.at(-1);
-	const frame = useRef<HTMLDivElement>(null);
-	const previous = useRef({ key: tab.key, depth: 0 });
-	useEffect(() => {
-		const opened = previous.current.key !== tab.key || tab.pages.length > previous.current.depth;
-		previous.current = { key: tab.key, depth: tab.pages.length };
-		if (mobile && opened) frame.current?.closest<HTMLElement>('[role="dialog"]')?.focus({ preventScroll: true });
-	}, [mobile, tab.key, tab.pages.length]);
-	const showBack = Boolean(mobile || (tab.pages.length > 1 && active?.desktopHeader !== "back-close"));
+	const active = page ?? tab?.pages.at(-1);
+	const showBack = !tab || (tab.pages.length > 1 && active?.desktopHeader !== "back-close");
 	const header = useChromeSize("--frame-header-height", showBack);
 	return (
-		<div ref={frame} data-shell-frame className="relative flex min-h-0 flex-1 flex-col">
+		<div data-shell-frame className="relative flex min-h-0 flex-1 flex-col">
 			{showBack ? (
 				<div ref={header} data-frame-header className="shrink-0">
 					<TopBar
@@ -425,20 +411,24 @@ function SidePages({
 						}
 						center={active?.title}
 						titleAlign="start"
-						phone={Boolean(mobile)}
+						phone={!tab}
 					/>
 				</div>
 			) : null}
-			{tab.pages.map((page) => (
-				<SidePageFrame
-					key={page.key}
-					page={page}
-					active={page === active}
-					mode={mode}
-					desktop={desktop}
-					titleActions={page === active ? titleActions : null}
-				/>
-			))}
+			{page ? (
+				<SidePageFrame page={page} active mode={mode} desktop={false} titleActions={null} />
+			) : (
+				tab?.pages.map((page) => (
+					<SidePageFrame
+						key={page.key}
+						page={page}
+						active={page === active}
+						mode={mode}
+						desktop
+						titleActions={page === active ? titleActions : null}
+					/>
+				))
+			)}
 		</div>
 	);
 }

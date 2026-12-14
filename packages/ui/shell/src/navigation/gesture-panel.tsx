@@ -19,6 +19,7 @@ import {
 	type Sample,
 	SLOP,
 	SLOP_RATIO,
+	slideDuration,
 	track,
 } from "./back-gesture.ts";
 import { shellHaptic } from "./feedback.ts";
@@ -31,8 +32,6 @@ export interface GesturePanelProps {
 	initial?: boolean;
 	/** Reveal a full page from its trigger, keeping the text at reading size throughout the gesture. */
 	revealFrom?: () => Element | null;
-	/** Let a history-backed page exit immediately unless this panel already owns the drag. */
-	instantBack?: boolean;
 	/** A desktop list is a stationary layout surface, not another stack page. */
 	recedeBackground?: boolean;
 	/** Fraction on screen, shared with a backdrop that tracks the same spring and finger. */
@@ -41,6 +40,8 @@ export interface GesturePanelProps {
 	active?: boolean;
 	side?: "left" | "right" | "bottom";
 	layerKey: string;
+	/** A stable name for the foreground page of a stack. */
+	activeKey?: string;
 	onBack: () => void;
 	onExpand?: (() => void) | undefined;
 	children: ReactNode;
@@ -78,13 +79,13 @@ export function GesturePanel({
 	inline = false,
 	initial = true,
 	revealFrom,
-	instantBack = false,
 	recedeBackground = true,
 	progress,
 	swipeAnywhere = false,
 	active = true,
 	side = "right",
 	layerKey,
+	activeKey,
 	onBack,
 	onExpand,
 	children,
@@ -111,6 +112,7 @@ export function GesturePanel({
 	const initialized = useRef(false);
 	const direction = side === "left" ? -1 : 1;
 	const vertical = side === "bottom";
+	const slidePage = !inline && !vertical && !swipeAnywhere && !revealFrom;
 	const gesture = useRef<Drag | null>(null);
 	/** The size the layer is measured at, for the page beneath and for release distances. */
 	const size = useRef(0);
@@ -120,8 +122,7 @@ export function GesturePanel({
 	/** A drag's release speed, including zero. Button and system Back have no drag to hand off. */
 	const handoff = useRef<number | null>(null);
 	const skipExit =
-		!shown &&
-		(!initialized.current || inline || reduced || handedOff.current || (instantBack && handoff.current === null));
+		!shown && (!initialized.current || (present === false && !active) || inline || reduced || handedOff.current);
 	const dragged = useRef(false);
 	useDismiss(shown && active && !inline, onBack, priority);
 	// A layer removed mid-transition must not leave the page it revealed held aside.
@@ -179,24 +180,27 @@ export function GesturePanel({
 		return Math.max(0, (element.parentElement?.clientHeight ?? height) - height - Math.min(0, x.get()));
 	}
 
-	// One MotionValue owns all transitions. Starting a spring interrupts its predecessor.
+	// A phone page never overshoots its edge. Sheets and desktop keep their existing spring.
 	const animateTo = useCallback(
 		(target: number, velocity: number, onComplete: () => void) => {
+			const remaining = target - x.get();
 			if (reduced) {
 				x.jump(target);
 				showUnder(direction * target);
 				onComplete();
 				return;
 			}
+			// Portal pages sit outside the shell. The menu and avatar keep their own transitions.
+			const slide = slidePage && document.querySelector('[data-layout-mode="mobile"], html[data-native-mobile="true"]');
 			animate(x, target, {
-				type: "spring",
-				...SPRING.panel,
-				velocity,
+				...(slide
+					? { type: "tween", ease: "easeOut", duration: slideDuration(remaining, size.current, velocity) }
+					: { type: "spring", ...SPRING.panel, velocity }),
 				onUpdate: (value) => showUnder(direction * value),
 				onComplete,
 			});
 		},
-		[x, reduced, direction, showUnder],
+		[x, reduced, direction, showUnder, slidePage],
 	);
 
 	function expand(velocity = 0) {
@@ -281,6 +285,16 @@ export function GesturePanel({
 		};
 	}, [shown, active, role]);
 
+	function move(current: Drag, event: PointerEvent<HTMLElement>) {
+		const point = vertical ? event.clientY : event.clientX;
+		if (point === current.samples.at(-1)?.point) return;
+		track(current.samples, { time: event.timeStamp, point });
+		const start = vertical ? current.startY : current.startX;
+		const moved = current.moved + direction * (point - start);
+		x.set(direction * Math.min(current.size, Math.max(-current.room, moved)));
+		showUnder(distance());
+	}
+
 	function finish(event: PointerEvent<HTMLElement>, cancel: boolean) {
 		const current = gesture.current;
 		if (!current || current.id !== event.pointerId) return;
@@ -288,7 +302,9 @@ export function GesturePanel({
 		if (!current.dragging) return;
 		if (event.currentTarget.hasPointerCapture(event.pointerId))
 			event.currentTarget.releasePointerCapture(event.pointerId);
-		const speed = cancel ? 0 : direction * releaseVelocity(current.samples, performance.now());
+		// A coalesced touch can report its final travel only on pointerup.
+		if (!cancel && !vertical) move(current, event);
+		const speed = cancel ? 0 : direction * releaseVelocity(current.samples, event.timeStamp);
 		const moved = distance();
 		const room = current.room;
 		// A tall sheet expands on an upward pull before a short downward one can close it.
@@ -309,27 +325,25 @@ export function GesturePanel({
 		}
 		handoff.current = direction * speed;
 		onBack();
-		// A router blocker can reject the exit. If the route stayed, settle back from here.
-		requestAnimationFrame(() => {
-			if (!panel.current?.isConnected) return;
-			if (!openRef.current) {
-				hideUnder();
-				return;
-			}
-			handoff.current = null;
-			animateTo(0, 0, hideUnder);
-		});
+		// History may commit after the first paint. Only roll back a rejected exit, never delay a real one.
+		requestAnimationFrame(() =>
+			requestAnimationFrame(() => {
+				if (!panel.current?.isConnected || !openRef.current || gesture.current?.dragging) return;
+				handoff.current = null;
+				animateTo(0, 0, hideUnder);
+			}),
+		);
 	}
 
 	return (
 		<motion.section
 			ref={panel}
-			data-page-layer={layerKey}
+			data-page-layer={shown && active ? (activeKey ?? layerKey) : layerKey}
 			data-page-side={side}
 			aria-label={label}
 			role={role}
 			aria-modal={modal && shown && active ? true : undefined}
-			aria-hidden={!visible || !active || undefined}
+			aria-hidden={!visible || !active || (!shown && !inline) || undefined}
 			inert={(!shown && !inline) || !active}
 			tabIndex={-1}
 			style={{
@@ -339,6 +353,8 @@ export function GesturePanel({
 				touchAction: inline || vertical ? "auto" : "pan-y",
 			}}
 			className={cn(
+				slidePage && "slide-page",
+				!shown && slidePage && "z-10",
 				inline
 					? "relative flex min-h-0 min-w-0 flex-1 flex-col"
 					: "absolute inset-0 flex min-h-0 flex-col overflow-hidden bg-[var(--color-bg-base)]",
@@ -377,7 +393,7 @@ export function GesturePanel({
 					size: vertical ? rect.height : rect.width,
 					fromBackdrop,
 					dragging: false,
-					samples: [],
+					samples: vertical ? [] : [{ time: event.timeStamp, point: event.clientX }],
 					armed: false,
 				};
 			}}
@@ -390,30 +406,27 @@ export function GesturePanel({
 					const acrossOther = (vertical ? event.clientX : event.clientY) - (vertical ? current.startX : current.startY);
 					// Sideways, deliberate, and mostly along this layer's axis: a tap, a scroll or a drag the
 					// other way stays whatever it was. A sheet moves both ways, so either one arms it.
-					if (swipeAnywhere && Math.abs(acrossOther) >= SLOP && Math.abs(acrossOther) > Math.abs(across)) {
+					if (
+						!vertical &&
+						(direction * across <= -SLOP || (Math.abs(acrossOther) >= SLOP && Math.abs(acrossOther) > Math.abs(across)))
+					) {
 						gesture.current = null;
 						return;
 					}
 					const along = vertical ? Math.abs(across) : direction * across;
 					if (along < SLOP || Math.abs(across) <= Math.abs(acrossOther) * SLOP_RATIO) return;
 					x.stop();
+					handoff.current = null;
 					size.current = current.size;
 					attachUnder(event.currentTarget);
-					current.moved = direction * x.get();
-					current.startX = event.clientX;
-					current.startY = event.clientY;
+					current.moved = distance();
+					if (vertical) current.startY = event.clientY;
 					current.dragging = true;
 					dragged.current = true;
 					event.currentTarget.setPointerCapture(event.pointerId);
 				}
 				event.preventDefault();
-				track(current.samples, { time: performance.now(), point });
-				const start = vertical ? current.startY : current.startX;
-				// Stored as distance toward closing, so the same arithmetic serves both edges: a layer that
-				// leaves toward the left travels the same positive distance as one that leaves right.
-				const moved = current.moved + direction * (point - start);
-				x.set(direction * Math.min(current.size, Math.max(-current.room, moved)));
-				showUnder(distance());
+				move(current, event);
 				// One tick when the page would leave on release; drifting back and over again stays quiet.
 				if (!current.armed && distance() > closeDistance(current.size)) {
 					current.armed = true;

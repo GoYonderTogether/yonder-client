@@ -6,6 +6,7 @@ import {
 	releasedToClose,
 	releaseVelocity,
 	SLOP,
+	slideDuration,
 	track,
 } from "./back-gesture.ts";
 
@@ -25,6 +26,16 @@ test("a short flick closes from anywhere, but a nudge that barely moved does not
 
 test("a finger that is coming back keeps the page, however far it had gone", () => {
 	expect(releasedToClose({ distance: 300, speed: -FLICK_SPEED - 100, closeThreshold: 97.5 })).toBe(false);
+	expect(releaseVelocity(smooth([0, 80, 150, 190, 155]), 65)).toBeLessThan(-FLICK_SPEED);
+	expect(releaseVelocity(smooth([390, 270, 200, 210, 226]), 65)).toBeGreaterThan(FLICK_SPEED);
+});
+
+test("a phone slide finishes sooner for a shorter trip or a flick toward its destination", () => {
+	const full = slideDuration(390, 390, 0);
+	expect(full).toBeLessThanOrEqual(0.21);
+	expect(slideDuration(140, 390, 0)).toBeLessThan(full);
+	expect(slideDuration(-390, 390, -3000)).toBeLessThan(full);
+	expect(slideDuration(-390, 390, 3000)).toBe(full);
 });
 
 test("a page held still at rest is judged only by where it is", () => {

@@ -32,15 +32,15 @@ test("the full-screen glass follows a drag from the list, resets on cancel and l
 	panel.setPointerCapture = vi.fn();
 	panel.hasPointerCapture = () => false;
 	const point = { button: 0, pointerId: 1, isPrimary: true, pointerType: "touch", clientX: 210, clientY: 300 };
+	const half = { ...point, clientX: 50 };
 	const drag = () => {
 		fireEvent.pointerDown(row, point);
-		fireEvent.pointerMove(panel, { ...point, clientX: 195 });
-		fireEvent.pointerMove(panel, { ...point, clientX: 35 });
+		fireEvent.pointerMove(panel, half);
 	};
 	await waitFor(() => expect(progress()).toBe(1));
 	fireEvent.pointerDown(row, point);
 	fireEvent.pointerMove(panel, { ...point, clientX: 205, clientY: 180 });
-	fireEvent.pointerUp(panel, point);
+	fireEvent.pointerUp(panel, { ...point, clientX: 205, clientY: 180 });
 	expect(panel.setPointerCapture).not.toHaveBeenCalled();
 	fireEvent.click(row);
 	expect(select).toHaveBeenCalledTimes(1);
@@ -50,7 +50,7 @@ test("the full-screen glass follows a drag from the list, resets on cancel and l
 	await waitFor(() => expect(progress()).toBe(1));
 	expect(close).not.toHaveBeenCalled();
 	drag();
-	fireEvent.pointerUp(panel, point);
+	fireEvent.pointerUp(panel, half);
 	fireEvent.click(row);
 	expect(select).toHaveBeenCalledTimes(1);
 	expect(close).toHaveBeenCalledExactlyOnceWith(false);

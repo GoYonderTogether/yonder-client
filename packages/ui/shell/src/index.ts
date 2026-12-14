@@ -11,6 +11,7 @@ export { ListFrame, PageFrame, workspaceCardSurface } from "./layout/frames.tsx"
 export type { LiquidLensBarProps, LiquidLensItem, LiquidLensLayer } from "./layout/liquid-lens-bar.tsx";
 export { LiquidLensBar } from "./layout/liquid-lens-bar.tsx";
 export { MobileDock } from "./layout/mobile-dock.tsx";
+export { PageLayers } from "./layout/page-layers.tsx";
 export { PhoneSidebarFooter } from "./layout/phone-sidebar.tsx";
 export { Rail } from "./layout/rail.tsx";
 export type { ShellChrome } from "./layout/shell-context.tsx";

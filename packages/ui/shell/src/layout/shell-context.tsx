@@ -7,6 +7,7 @@ export interface ShellChrome {
 	mode: LayoutMode;
 	desktop?: boolean;
 	readingChat?: boolean;
+	detail?: { path: string; onBack: () => void; active: boolean };
 	contentCovered?: boolean;
 	left: ReactNode;
 	headerStatusHost?: ((host: HTMLDivElement | null) => void) | undefined;

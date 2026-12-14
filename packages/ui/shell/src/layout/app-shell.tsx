@@ -257,7 +257,6 @@ function AppShellBody(props: AppShellProps) {
 							key={mainBotOpen ? "main-bot-tab" : "detail"}
 							open={detailOpen || !list}
 							inline={wide || mainBotOpen || (desktop && !list)}
-							instantBack={phone}
 							active={
 								!meOpen &&
 								(!sideCover || chatOverlay) &&

@@ -1,13 +1,14 @@
 import { cn, IconButton } from "@yonder/ui-components";
 import { X } from "lucide-react";
-import { AnimatePresence, useIsPresent } from "motion/react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useIsPresent } from "motion/react";
+import { type ReactNode, useState } from "react";
 import { GesturePanel } from "../navigation/gesture-panel.tsx";
 import { useDismiss } from "../navigation/use-dismiss.ts";
 import { OverlayBackdrop } from "../overlay/overlay-backdrop.tsx";
 import type { LayoutMode } from "../responsive/layout-mode.ts";
 import type { MeStack } from "./app-shell.tsx";
 import { workspaceCardInset, workspaceCardSurface } from "./frames.tsx";
+import { PageLayers } from "./page-layers.tsx";
 import { ShellProvider } from "./shell-context.tsx";
 import { SidebarToggleButton } from "./sidebar-toggle-button.tsx";
 
@@ -49,10 +50,6 @@ export function MeLayers({
 	const canFoldList = floating && hasPage;
 	const showList = !canFoldList || !listFolded;
 	const present = useIsPresent();
-	const entering = useRef(true);
-	useEffect(() => {
-		entering.current = false;
-	}, []);
 	useDismiss(floating && present && !covered && !sideWidth, me.onClose, 10);
 	const closeButton = (
 		<IconButton aria-label={me.closeLabel} size="sm" className="rounded-[var(--radius-full)]" onClick={me.onClose}>
@@ -63,7 +60,6 @@ export function MeLayers({
 		<GesturePanel
 			open
 			inline={floating}
-			instantBack={mode === "mobile"}
 			active={!covered && (!desktop || present)}
 			side="left"
 			layerKey="me"
@@ -136,19 +132,14 @@ export function MeLayers({
 						!hasPage && "pointer-events-none",
 					)}
 				>
-					<AnimatePresence>
-						{me.pages.map((page, index) => (
-							<GesturePanel
-								key={page.key}
-								open
-								initial={!entering.current}
-								instantBack={mode === "mobile"}
-								active={present && !covered && index === me.pages.length - 1}
-								layerKey={page.key}
-								onBack={onBack}
-								priority={11 + index}
-								label={label}
-							>
+					<PageLayers
+						active={!covered}
+						onBack={onBack}
+						priority={11}
+						pages={me.pages.map((page, index) => ({
+							key: page.key,
+							title: label,
+							content: (
 								<ShellProvider
 									value={{
 										mode: settingsMode,
@@ -172,9 +163,9 @@ export function MeLayers({
 								>
 									{page.content}
 								</ShellProvider>
-							</GesturePanel>
-						))}
-					</AnimatePresence>
+							),
+						}))}
+					/>
 				</div>
 			</div>
 		</GesturePanel>
