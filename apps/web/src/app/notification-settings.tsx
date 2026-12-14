@@ -1,4 +1,4 @@
-import { ListGroup, ListRow, ListSwitch, ListValue } from "@yonder/ui-components";
+import { ListGroup, ListOption, ListRow, ListSwitch, ListValue } from "@yonder/ui-components";
 import { useData, useNotificationPreferences, usePerson, useUpdateNotificationPreferences } from "@yonder/ui-data";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
@@ -77,7 +77,8 @@ export function NotificationSettings() {
 		};
 	}, [mac, refresh]);
 
-	const content = update.isPending ? (update.variables?.content ?? preferences?.content) : preferences?.content;
+	const choice = update.isPending ? update.variables : preferences;
+	const content = choice?.configured === false ? "inside" : choice?.content;
 
 	async function turnOn() {
 		if (busy) return;
@@ -239,16 +240,34 @@ export function NotificationSettings() {
 					/>
 				</ListGroup>
 			) : null}
-			{on && preferences ? (
-				<ListGroup title={t("notifications.contentTitle")} footer={t("notifications.contentFooter")}>
-					<ListSwitch
-						title={t("notifications.showContent")}
-						subtitle={t("notifications.showContentDescription")}
-						checked={content !== "hidden"}
-						busy={update.isPending}
-						onChange={(next) => update.mutate({ content: next ? "full" : "hidden", version: preferences.version })}
-						error={update.isError ? t("notifications.contentFailed") : undefined}
-					/>
+			{preferences ? (
+				<ListGroup
+					title={t("notifications.contentTitle")}
+					footer={
+						update.isError ? (
+							<span role="alert">{t("notifications.contentFailed")}</span>
+						) : (
+							t("notifications.contentFooter")
+						)
+					}
+				>
+					{(["inside", "full", "hidden"] as const).map((mode) => (
+						<ListOption
+							key={mode}
+							name="notification-preview"
+							value={mode}
+							title={t(`notifications.preview.${mode}`)}
+							checked={content === mode}
+							disabled={update.isPending}
+							onSelect={() =>
+								update.mutate({
+									version: preferences.version,
+									content: mode === "full" ? "full" : "hidden",
+									...(mode === "inside" ? { configured: false as const } : {}),
+								})
+							}
+						/>
+					))}
 				</ListGroup>
 			) : null}
 		</div>

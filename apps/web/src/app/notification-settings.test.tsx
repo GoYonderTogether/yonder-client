@@ -10,7 +10,8 @@ const native = vi.hoisted(() => ({
 	show: vi.fn(async () => true),
 	mac: false,
 	permission: "default" as NotificationPermission,
-	preferences: undefined as { content: "full"; version: number } | undefined,
+	preferences: undefined as { content: "full" | "hidden"; version: number; configured?: boolean } | undefined,
+	save: vi.fn(),
 	request: vi.fn(async () => false),
 	openSettings: vi.fn(async () => true),
 	openMacSettings: vi.fn(async (_permission: string) => undefined),
@@ -32,7 +33,7 @@ vi.mock("@yonder/ui-data", () => ({
 	}),
 	usePerson: () => ({ id: "member" }),
 	useNotificationPreferences: () => ({ data: native.preferences }),
-	useUpdateNotificationPreferences: () => ({}),
+	useUpdateNotificationPreferences: () => ({ mutate: native.save }),
 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("../lib/message-sound.ts", async (original) => ({
@@ -79,10 +80,10 @@ test("iOS requests once and uses Settings for later permission changes", async (
 	native.permission = "granted";
 	await act(async () => window.dispatchEvent(new Event("focus")));
 	expect(screen.getByText("notifications.allowed")).toBeDefined();
-	expect(screen.queryByRole("switch", { name: /notifications\.showContent/ })).toBeNull();
+	expect(screen.queryByRole("radio", { name: /notifications\.preview\.full/ })).toBeNull();
 	native.preferences = { content: "full", version: 1 };
 	view.rerender(<NotificationSettings />);
-	expect(screen.getByRole("switch", { name: /notifications\.showContent/ })).toBeDefined();
+	expect(screen.getByRole("radio", { name: /notifications\.preview\.full/ })).toBeDefined();
 	// A phone has no sound of its own to configure.
 	expect(screen.queryByRole("switch", { name: /^notifications\.sound(?!Description)/ })).toBeNull();
 	await act(async () => fireEvent.click(settings));
@@ -158,4 +159,22 @@ test("the desktop check invokes the native system alert, not a synthetic chat ev
 		expect.objectContaining({ notificationId: "notification-test", conversationId: "", recipientMemberId: "member" }),
 	);
 	expect(native.requestTest).not.toHaveBeenCalled();
+});
+
+test("preview choices remain reversible even when OS notification permission is off", async () => {
+	native.permission = "denied";
+	native.preferences = { content: "hidden", configured: false, version: 1 };
+	const view = render(<NotificationSettings />);
+	await act(async () => {});
+	expect(screen.getByRole<HTMLInputElement>("radio", { name: "notifications.preview.inside" }).checked).toBe(true);
+	fireEvent.click(screen.getByRole("radio", { name: "notifications.preview.hidden" }));
+	expect(native.save).toHaveBeenLastCalledWith({ content: "hidden", version: 1 });
+	native.preferences = { content: "hidden", configured: true, version: 2 };
+	view.rerender(<NotificationSettings />);
+	fireEvent.click(screen.getByRole("radio", { name: "notifications.preview.full" }));
+	expect(native.save).toHaveBeenLastCalledWith({ content: "full", version: 2 });
+	native.preferences = { content: "full", configured: true, version: 3 };
+	view.rerender(<NotificationSettings />);
+	fireEvent.click(screen.getByRole("radio", { name: "notifications.preview.inside" }));
+	expect(native.save).toHaveBeenLastCalledWith({ content: "hidden", version: 3, configured: false });
 });

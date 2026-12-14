@@ -240,3 +240,91 @@ test("internal work state changes never duplicate a user-facing message", async 
 	expect(desktop.show).not.toHaveBeenCalled();
 	expect(notificationDestination("cnv_main", "run_subtask", "cnv_main")).toBe("/tasks/run_subtask");
 });
+
+test("an in-app preview shows a sender and task icon but never enters a background notification", async () => {
+	const profileFor = vi.fn(() => ({ avatarUrl: "/files/test.png" }));
+	const onOpen = vi.fn();
+	const view = render(
+		<AppNoticeProvider scope="mem_owner">
+			<MessageNotifications personId="mem_owner" conversationId={null} onOpen={onOpen} profileFor={profileFor} />
+		</AppNoticeProvider>,
+	);
+	const send = (id: string) =>
+		desktop.listener?.({
+			type: "notification.created",
+			eventId: id,
+			at: "2026-12-14T01:00:00Z",
+			notification: {
+				id,
+				kind: "bot_reply",
+				conversationId: "cnv_1",
+				itemId: "task_1",
+				messageId: "m",
+				preview: "hidden",
+				senderKind: "system",
+				senderName: "Yonder",
+				body: "New message",
+				foregroundPreview: {
+					senderId: "bot_1",
+					senderKind: "bot",
+					senderName: "Lin",
+					taskTitle: "Trip",
+					taskIconId: "travel",
+					body: "Private itinerary",
+				},
+			},
+		});
+	await act(async () => send("foreground"));
+	expect(view.container.querySelector('img[src="/files/test.png"]')).toBeTruthy();
+	expect(view.container.querySelector('[data-task-icon="travel"]')).toBeTruthy();
+	fireEvent.click(view.getByRole("button", { name: /Lin.*Trip.*Private itinerary/ }));
+	expect(onOpen).toHaveBeenCalledExactlyOnceWith("cnv_1", "task_1");
+	desktop.foreground = false;
+	await act(async () => send("background"));
+	expect(profileFor).toHaveBeenCalledTimes(1);
+	expect(desktop.show).toHaveBeenCalledExactlyOnceWith({
+		notificationId: "background",
+		conversationId: "cnv_1",
+		messageId: "m",
+		recipientMemberId: "mem_owner",
+		itemId: "task_1",
+		title: "Yonder",
+		body: "New message",
+		sound: true,
+	});
+});
+
+test("an explicit hidden preview never resolves a cached photo or renders a task identity", async () => {
+	const profileFor = vi.fn();
+	const view = render(
+		<AppNoticeProvider scope="mem_owner">
+			<MessageNotifications personId="mem_owner" conversationId={null} onOpen={vi.fn()} profileFor={profileFor} />
+		</AppNoticeProvider>,
+	);
+	await act(async () =>
+		desktop.listener?.({
+			type: "notification.created",
+			eventId: "n",
+			at: "2026-12-14T01:00:00Z",
+			notification: {
+				id: "n",
+				kind: "bot_reply",
+				preview: "hidden",
+				senderId: "private",
+				senderName: "Private sender",
+				senderKind: "bot",
+				senderAvatarUrl: "/private.png",
+				body: "Private reply",
+				conversationTitle: "Private group",
+				taskIconId: "travel",
+				taskTitle: "Private trip",
+				itemId: "t",
+				conversationId: "c",
+			},
+		}),
+	);
+	expect(profileFor).not.toHaveBeenCalled();
+	expect(view.container.textContent).not.toContain("Private");
+	expect(view.container.querySelector('[data-task-icon],img[src="/private.png"]')).toBeNull();
+	expect(view.getByText("Yonder")).toBeDefined();
+});

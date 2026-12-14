@@ -1,4 +1,6 @@
+import classicPortrait from "../features/shared/bot-portraits/classic.9cc9461519bfa928.png?inline";
 import { isTauri } from "./keychain.ts";
+import { isMacDesktopShell } from "./platform.ts";
 
 export interface NativeNotificationTarget {
 	notificationId: string;
@@ -85,14 +87,57 @@ export async function listenNativePushRegistration(
 	return isNativeMobileNotifications() ? listen("token", callback) : () => undefined;
 }
 
+// A notification must never cause a network request. The recipient has already opted in to
+// previews. For a custom portrait, use an image the WebView has finished displaying.
+function cachedPortrait(url?: string, classic?: boolean): string | undefined {
+	const prefix = "data:image/png;base64,";
+	if (classic && classicPortrait.startsWith(prefix)) return classicPortrait.slice(prefix.length);
+	if (!url) return;
+	try {
+		const source = new URL(url, location.href).href;
+		const image = Array.from(document.images).find((entry) => entry.complete && entry.currentSrc === source);
+		if (!image) return;
+		const side = Math.min(image.naturalWidth, image.naturalHeight);
+		if (!side) return;
+		const canvas = document.createElement("canvas");
+		canvas.width = canvas.height = 96;
+		const context = canvas.getContext("2d");
+		if (!context) return;
+		context.drawImage(
+			image,
+			(image.naturalWidth - side) / 2,
+			(image.naturalHeight - side) / 2,
+			side,
+			side,
+			0,
+			0,
+			96,
+			96,
+		);
+		const png = canvas.toDataURL("image/png");
+		if (png.startsWith(prefix)) return png.slice(prefix.length);
+	} catch {
+		// A cross-origin portrait can be visible but unreadable by canvas.
+	}
+}
+
 export async function showDesktopNotification({
 	title,
 	body,
 	sound,
+	avatarUrl,
+	defaultBotAvatar,
 	...target
-}: NativeNotificationTarget & { title: string; body: string; sound: boolean }): Promise<boolean> {
+}: NativeNotificationTarget & {
+	title: string;
+	body: string;
+	sound: boolean;
+	avatarUrl?: string | undefined;
+	defaultBotAvatar?: boolean | undefined;
+}): Promise<boolean> {
 	if (!isTauri() || isNativeMobileNotifications()) return false;
-	return command("show_desktop", { title, body, target, sound });
+	const avatarPng = isMacDesktopShell() ? cachedPortrait(avatarUrl, defaultBotAvatar) : undefined;
+	return command("show_desktop", { title, body, target: avatarPng ? { ...target, avatarPng } : target, sound });
 }
 
 /** Remove the conversation on desktop systems that support notification withdrawal. */

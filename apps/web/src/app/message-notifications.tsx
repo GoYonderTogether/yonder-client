@@ -14,6 +14,7 @@ import {
 } from "../lib/native-notifications.ts";
 import { hasWebPushSubscription, listenWebPushOpen, webPushEnabled } from "../lib/web-push.ts";
 import { useTopNoticeTarget } from "./app-notice.tsx";
+import { NotificationPreview, type ProfileLookup, previewFor } from "./notification-preview.tsx";
 import { MAIN_BOT_PATH } from "./use-phone-tabs.ts";
 
 export function notificationDestination(id: string, itemId: string | undefined, primaryId: string | undefined): string {
@@ -25,11 +26,13 @@ export function notificationDestination(id: string, itemId: string | undefined, 
 export function MessageNotifications({
 	personId,
 	conversationId,
+	profileFor,
 	onOpen,
 }: {
 	personId: string | undefined;
 	/** The conversation on screen, when the person is in a chat. */
 	conversationId: string | null;
+	profileFor?: ProfileLookup;
 	onOpen: (conversationId: string, itemId?: string) => void;
 }) {
 	const { t } = useTranslation();
@@ -41,8 +44,7 @@ export function MessageNotifications({
 	const viewport = useTopNoticeTarget();
 	const [banner, setBanner] = useState<{
 		id: string;
-		title: string;
-		body: string;
+		preview: ReturnType<typeof previewFor>;
 		conversationId: string;
 		itemId?: string;
 	}>();
@@ -65,11 +67,14 @@ export function MessageNotifications({
 	const receive = useEffectEvent((notification: MessageNotification) => {
 		if (!personId || !remember(seen.current, notification.id)) return;
 		const phone = isNativeMobileNotifications();
-		const title =
-			notification.conversationTitle && notification.senderKind !== "bot"
-				? `${notification.senderName} · ${notification.conversationTitle}`
-				: notification.senderName;
-		const body = notification.body || t(fallbackBody(notification));
+		const foreground = isForeground();
+		const preview = previewFor(
+			notification,
+			foreground,
+			profileFor,
+			t(notification.preview === "hidden" ? "messages.newMessage" : fallbackBody(notification)),
+			t("nav.tasks"),
+		);
 		const target = {
 			notificationId: notification.id,
 			conversationId: notification.conversationId ?? "",
@@ -77,21 +82,29 @@ export function MessageNotifications({
 			recipientMemberId: personId,
 			...(notification.itemId ? { itemId: notification.itemId } : {}),
 		};
-		if (isForeground()) {
+		if (foreground) {
 			if (target.conversationId && target.conversationId !== conversationId)
-				setBanner({ ...target, id: notification.id, title, body });
+				setBanner({ ...target, id: notification.id, preview });
 			return;
 		}
+		const { title, body, avatarUrl } = preview;
 		const sound = messageSoundEnabled(storage);
 		if (isTauri()) {
 			// APNs and FCM own mobile delivery. Desktop requests include sound in the system notification.
-			if (!phone) void showDesktopNotification({ title, body, ...target, sound }).catch(() => {});
+			if (!phone)
+				void showDesktopNotification({
+					title,
+					body,
+					...target,
+					sound,
+					...(avatarUrl ? { avatarUrl } : preview.kind === "bot" ? { defaultBotAvatar: true } : {}),
+				}).catch(() => {});
 			return;
 		}
 		if (typeof Notification === "undefined" || Notification.permission !== "granted" || !webPushEnabled()) return;
 		const show = async () => {
 			if (!active.current || isForeground() || Notification.permission !== "granted" || !webPushEnabled()) return;
-			const options = { body, tag: notification.id, silent: !sound };
+			const options = { body, tag: notification.id, silent: !sound, icon: avatarUrl ?? "/icon-192.png" };
 			try {
 				const notice = new Notification(title, options);
 				browserNotices.current.set(notice, notification.conversationId ?? "");
@@ -109,7 +122,6 @@ export function MessageNotifications({
 						if (!active.current || isForeground() || Notification.permission !== "granted" || !webPushEnabled()) return;
 						return registration?.showNotification(title, {
 							...options,
-							icon: "/icon-192.png",
 							data: {
 								conversationId: target.conversationId,
 								socketRecipient: personId,
@@ -200,15 +212,14 @@ export function MessageNotifications({
 			<button
 				key={banner.id}
 				type="button"
-				className="app-notice-surface pointer-events-auto w-full flex-col gap-[var(--spacing-1)] text-start"
+				className="app-notice-surface notification-banner pointer-events-auto w-full items-center text-start"
 				onClick={() => {
 					setBanner(undefined);
 					if (banner.itemId) onOpen(banner.conversationId, banner.itemId);
 					else onOpen(banner.conversationId);
 				}}
 			>
-				<strong className="truncate font-medium">{banner.title}</strong>
-				<span className="line-clamp-2 break-words text-[var(--color-text-secondary)]">{banner.body}</span>
+				<NotificationPreview preview={banner.preview} />
 			</button>
 		</div>,
 		viewport,

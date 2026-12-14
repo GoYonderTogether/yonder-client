@@ -509,6 +509,10 @@ function Frame() {
 							key={person?.id}
 							personId={person?.id}
 							conversationId={watchedConversationId ?? null}
+							profileFor={(id, chatId) =>
+								contacts.data?.items.find((member) => member.id === id) ??
+								items?.find((entry) => entry.id === chatId)?.members.find((member) => member.memberId === id)
+							}
 							onOpen={(id, itemId) => {
 								const target = items?.find((entry) => entry.id === id);
 								tabs.go(

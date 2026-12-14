@@ -377,8 +377,9 @@ pub fn run() {
         .manage(local_model_commands::LocalModelState::default())
         .plugin(provider_relay::init())
         .plugin(tauri_plugin_process::init());
-    // The iOS notification center has a single delegate. Only Yonder handles its remote and local taps.
-    #[cfg(not(target_os = "ios"))]
+    // The shared notification plugin is a desktop dependency. Android uses the Firebase
+    // plugin, and iOS registers its own UNUserNotificationCenter delegate.
+    #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_notification::init());
     #[cfg(any(target_os = "macos", windows))]
     let builder = builder.manage(browser_skill::BrowserSkillState::default());
