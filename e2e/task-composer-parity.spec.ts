@@ -44,22 +44,58 @@ test("mobile task and Messages use the same composer affordance, while task send
 		});
 	});
 
+	const choices = [
+		{ id: "mdl_flash", name: "DeepSeek Flash", enabled: true, isDefault: true, efforts: ["low", "high"] },
+		{ id: "mdl_glm", name: "GLM Flash", enabled: true, isDefault: false, efforts: ["high"] },
+	];
+	await page.route("**/v1/providers", (route) => route.fulfill({ json: { items: [], platformModels: choices } }));
+	let choice = "mdl_flash";
+	let finishSave!: () => void;
+	const saving = new Promise<void>((resolve) => {
+		finishSave = resolve;
+	});
+	await page.route(`**/v1/models/task-sessions/${task.id}`, async (route) => {
+		if (route.request().method() === "PUT") {
+			const body = route.request().postDataJSON();
+			expect(body).toEqual({ choice: "mdl_glm", effort: null });
+			await saving;
+			choice = body.choice;
+		}
+		return route.fulfill({
+			json: { choice, effectiveChoice: choice, effective: { model: choice, providerId: choice, payer: "platform" } },
+		});
+	});
+	const model = page.locator(".composer-layout").getByRole("button", { name: /^模型 / });
 	const textbox = page.getByRole("textbox", { name: /^(?:对 .*说点什么|和 .*说…)$/u });
 	await page.goto("/messages/main");
 	await expect(textbox).toBeVisible();
 	await expect(textbox).toHaveAttribute("placeholder", "发消息或按住说话…");
 	await page.screenshot({ path: testInfo.outputPath("01-messages-composer.png"), animations: "disabled" });
 
+	await expect(model).toHaveCount(0);
 	await page.goto(`/tasks/${task.id}`);
 	await expect(textbox).toBeVisible();
 	await expect(textbox).toHaveAttribute("placeholder", "发消息或按住说话…");
 	await page.screenshot({ path: testInfo.outputPath("02-task-composer.png"), animations: "disabled" });
 	await textbox.fill("只在这个事项中记录");
+	await expect(model).toHaveText("DeepSeek Flash");
+	await model.click();
+	await expect(page.getByRole("dialog")).toHaveCount(0);
+	await page.getByRole("menuitemradio", { name: "GLM Flash" }).click();
+	const send = page.getByRole("button", { name: "发送" });
+	try {
+		await expect(send).toBeDisabled();
+		await expect(textbox).toHaveValue("只在这个事项中记录");
+	} finally {
+		finishSave();
+	}
+	await expect(model).toHaveText("GLM Flash");
+	await expect(send).toBeEnabled();
 	const submission = page.waitForRequest(
 		(request) =>
 			request.method() === "POST" && new URL(request.url()).pathname.endsWith(`/conversations/${task.id}/messages`),
 	);
-	await page.getByRole("button", { name: "发送" }).click();
+	await send.click();
 	expect((await submission).postDataJSON()).toMatchObject({ body: "只在这个事项中记录" });
 });
 

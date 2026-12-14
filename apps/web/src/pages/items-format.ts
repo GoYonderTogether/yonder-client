@@ -11,9 +11,9 @@ export type ItemGroup = "today" | "yesterday" | "earlier";
 /** The translator shape a pure helper needs: one key, one sentence. */
 export type Translate = (key: string) => string;
 
-export interface ItemGroupSection {
+export interface ItemGroupSection<T = ItemSummary> {
 	group: ItemGroup;
-	items: ItemSummary[];
+	items: T[];
 }
 
 /**
@@ -81,9 +81,13 @@ export function itemGroup(startsAt: string, now: Date, timeZone?: string): ItemG
  * The list as 今天 / 昨天 / 更早, each newest first, with empty groups left out. The server already
  * sends newest first; grouping preserves that order inside each section.
  */
-export function groupItems(items: readonly ItemSummary[], now: Date, timeZone?: string): ItemGroupSection[] {
+export function groupItems<T extends { startedAt: string }>(
+	items: readonly T[],
+	now: Date,
+	timeZone?: string,
+): ItemGroupSection<T>[] {
 	const order: ItemGroup[] = ["today", "yesterday", "earlier"];
-	const buckets = new Map<ItemGroup, ItemSummary[]>();
+	const buckets = new Map<ItemGroup, T[]>();
 	for (const item of items) {
 		const group = itemGroup(item.startedAt, now, timeZone);
 		const bucket = buckets.get(group) ?? [];

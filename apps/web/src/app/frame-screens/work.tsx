@@ -24,7 +24,7 @@ export function tasksScreens(ctx: FrameScreenContext & { phone: boolean }): Fram
 				selectedItemId={ctx.desktop ? taskSelection : null}
 				onChange={(value) => (ctx.phone ? navigation.replace : navigation.open)(value ? "/tasks/scheduled" : "/tasks")}
 				onOpenItem={(id) => navigation.open(`/tasks/${encodeURIComponent(id)}`)}
-				onAddItem={ctx.preset.addItem}
+				onAddItem={() => navigation.open("/tasks/new")}
 				onAddGoal={ctx.preset.addGoal}
 			/>
 		),

@@ -1,16 +1,11 @@
 import { devices, expect, type Page, test } from "@playwright/test";
 import { bodies, bot, conversation, isolateChat, message } from "./chat-fixture.ts";
 
-const itemPreset = "帮我做一件事：";
 const schedulePreset = "帮我安排一个定时任务：";
 const composerName = /^(?:对|和) 界面验收/;
 const { defaultBrowserType: _browser, ...phone } = devices["iPhone 13"];
 test.use({ launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } });
 
-/**
- * 「+」 is one button on both segments (2026-11-24, Meta Muse as the reference): it asks the main Bot
- * with the sentence the segment starts, so a test only has to click it.
- */
 async function openPreset(page: Page) {
 	await page.getByRole("button", { name: "新建", exact: true }).click();
 }
@@ -114,13 +109,9 @@ test.describe("phone", () => {
 		await swipe(page, viewport.width / 2, box.y / 4, box.y / 2);
 		await expect(drawer).toHaveCount(0);
 		await expect(page).toHaveURL(/\/tasks\/scheduled$/);
-		// The 「任务」 segment starts an item sentence instead, from the same button.
-		await page.getByRole("radiogroup", { name: "任务" }).getByRole("radio", { name: "任务", exact: true }).click();
-		await expect(page).toHaveURL(/\/tasks$/);
 		await openPreset(page);
-		await expect(input).toHaveValue(itemPreset);
-
-		const body = `${itemPreset}每周五提醒我写周报`;
+		await expect(input).toHaveValue(schedulePreset);
+		const body = `${schedulePreset}每周五提醒我写周报`;
 		await input.fill(body);
 		const grip = await handle.boundingBox();
 		if (!grip) throw new Error("The mobile prompt preview must have a visible drag handle");
@@ -140,7 +131,7 @@ test.describe("phone", () => {
 		await page.screenshot({ path: info.outputPath("mobile-main-tab.png"), animations: "disabled", scale: "css" });
 
 		await page.goBack();
-		await expect(page).toHaveURL(/\/tasks$/);
+		await expect(page).toHaveURL(/\/tasks\/scheduled$/);
 		// The draft already has words, so the preset never overwrites it.
 		await openPreset(page);
 		await expect(input).toHaveValue(body);
@@ -152,7 +143,7 @@ test.describe("phone", () => {
 		await drawer.getByRole("button", { name: "发送", exact: true }).click();
 		await sent;
 		await expect(drawer.getByRole("log").getByText(body, { exact: true })).toBeVisible();
-		await expect(page).toHaveURL(/\/tasks$/);
+		await expect(page).toHaveURL(/\/tasks\/scheduled$/);
 		expect(api.sent).toEqual([expect.objectContaining({ body, type: "text" })]);
 		await page.keyboard.press("Escape");
 		await expect(drawer).toHaveCount(0);
@@ -163,16 +154,15 @@ test.describe("phone", () => {
 		await expect(page.getByRole("log").getByText(body, { exact: true })).toBeVisible();
 	});
 
-	test("「+」 starts the sentence of the segment on screen and never sends it", async ({ page }) => {
+	test("items open a fresh draft and scheduled work still uses the main Bot", async ({ page }) => {
 		const api = await isolateChat(page);
 		await page.goto("/tasks");
 		const drawer = page.getByRole("dialog", { name: bot.displayName, exact: true });
 		await openPreset(page);
-		await expect(page).toHaveURL(/\/tasks$/);
-		await expect(drawer.getByRole("textbox", { name: composerName })).toHaveValue(itemPreset);
-		// Leaving the preview restores the empty draft, so the other segment starts its own sentence.
-		await page.keyboard.press("Escape");
+		await expect(page).toHaveURL(/\/tasks\/new$/);
+		await expect(page.getByRole("textbox", { name: composerName })).toHaveValue("");
 		await expect(drawer).toHaveCount(0);
+		await page.goBack();
 		await page.getByRole("radio", { name: "持续关注", exact: true }).click();
 		await expect(page).toHaveURL(/\/tasks\/scheduled$/);
 		await openPreset(page);
@@ -193,7 +183,10 @@ test.describe("phone", () => {
 		await page.locator("[data-phone-sidebar]").getByText("全部任务", { exact: true }).click();
 		await expect(page).toHaveURL(/\/tasks$/);
 		await openPreset(page);
-		await expect(page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ })).toHaveValue(original);
+		await expect(page).toHaveURL(/\/tasks\/new$/);
+		await expect(page.getByRole("textbox", { name: composerName })).toHaveValue("");
+		await page.goto("/ai");
+		await expect(page.getByRole("textbox", { name: composerName })).toHaveValue(original);
 		expect(api.sent).toEqual([]);
 	});
 });
@@ -201,21 +194,14 @@ test.describe("phone", () => {
 test.describe("desktop", () => {
 	test.use({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
 
-	for (const [segment, phrase] of [
-		["持续关注", schedulePreset],
-		["事项", itemPreset],
-	] as const) {
-		test(`「+」 on 「${segment}」 fills the main Bot composer in the desktop layout`, async ({ page }, info) => {
-			const api = await isolateChat(page);
-			await page.goto(segment === "持续关注" ? "/tasks/scheduled" : "/tasks");
-			await openPreset(page);
-			// A wide desktop fills the chat composer that is already beside the list: the page stays.
-			await expect(page).toHaveURL(/\/tasks(?:\/scheduled)?$/);
-			await expect(page.locator('[data-layout-mode="wide"]')).toBeVisible();
-			await expect(page.getByRole("textbox", { name: composerName })).toHaveValue(phrase);
-			await expect(page.getByRole("button", { name: "任务", exact: true })).toBeVisible();
-			expect(api.sent).toEqual([]);
-			await page.screenshot({ path: info.outputPath(`desktop-main-bot-${segment}.png`), animations: "disabled" });
-		});
-	}
+	test("the scheduled tab still prepares the main Bot draft", async ({ page }, info) => {
+		const api = await isolateChat(page);
+		await page.goto("/tasks/scheduled");
+		await openPreset(page);
+		await expect(page).toHaveURL(/\/tasks\/scheduled$/);
+		await expect(page.locator('[data-layout-mode="wide"]')).toBeVisible();
+		await expect(page.getByRole("textbox", { name: composerName })).toHaveValue(schedulePreset);
+		expect(api.sent).toEqual([]);
+		await page.screenshot({ path: info.outputPath("desktop-main-bot-scheduled.png"), animations: "disabled" });
+	});
 });

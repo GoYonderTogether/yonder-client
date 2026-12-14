@@ -135,6 +135,7 @@ function Frame() {
 	const composerKind = taskSelection ? "item" : visitsRoute || watchingVisit ? null : "ai";
 	const sheetEditor = useRef<HTMLTextAreaElement>(null);
 	const chat = useFrameChat({
+		localContext,
 		meeting,
 		personId: person?.id,
 		conversation,

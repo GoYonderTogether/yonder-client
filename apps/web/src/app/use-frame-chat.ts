@@ -11,6 +11,7 @@ import {
 } from "@yonder/ui-data";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { voiceDuration, voiceFiles } from "../lib/chat-voice.ts";
+import type { LocalFilesContext } from "../lib/local-files.ts";
 import { isLocalTaskId } from "../lib/local-task-route.ts";
 import { notificationSendCallback } from "../lib/notification-permission.ts";
 import { isDesktopExperience } from "../lib/platform.ts";
@@ -21,14 +22,17 @@ import { draftFile, outgoingFile } from "./draft-file.ts";
 import { useChatDraft } from "./use-chat-draft.ts";
 import { useDirectAttachmentSend } from "./use-direct-attachment-send.ts";
 import type { useFrameMeeting } from "./use-frame-meeting.ts";
+import { useNewTaskModel } from "./use-new-task-model.ts";
 
 export function useFrameChat({
+	localContext,
 	meeting,
 	personId,
 	conversation,
 	task: requestedTask,
 	onCreated,
 }: {
+	localContext: LocalFilesContext | null;
 	meeting: ReturnType<typeof useFrameMeeting>;
 	personId: string | undefined;
 	conversation: Conversation | undefined;
@@ -101,22 +105,28 @@ export function useFrameChat({
 			history.data?.pages.some((page) => page.items.some((message) => message.clientNonce === nonce)) ?? false,
 	});
 	const create = useCreateItem(personId);
+	const model = useNewTaskModel(creating, personId, localContext);
 	const compact = useCompactConversation(target?.id);
 	const hasBot = creating || (target?.members.some((member) => member.kind === "bot") ?? false);
 
 	async function submit() {
 		if (!creating && !target) return;
+		if (creating && !model.accepts(!draft.files.length && !draft.bindings?.length)) return;
 		let createdId: string | undefined;
 		const sent = await draft.submit(
 			async (input) => {
 				if (!creating) return send.enqueue({ ...input, recordingId }, onDelivered);
+				if (model.local) {
+					createdId = model.startLocal(input.body);
+					return;
+				}
 				const { attachments: _attachments, files: _files, replyTo: _replyTo, ...body } = input;
-				const result = await create.mutateAsync(body);
+				const result = await create.mutateAsync({ ...body, ...model.params });
 				createdId = result.item.id;
 				void onDelivered?.();
 			},
 			undefined,
-			!creating,
+			!creating || model.local,
 		);
 		if (sent) clearOmission();
 		if (sent && createdId) onCreated(createdId);
@@ -175,10 +185,16 @@ export function useFrameChat({
 					};
 		signal.throwIfAborted();
 		if (creating) {
+			if (!model.accepts(input.type === "text")) throw new Error("unsupported_input");
+			if (model.local) return model.startLocal(input.body);
 			const ids: string[] = [];
 			for (const file of files) ids.push((await draft.uploadDirectFile(file, signal)).attachment.id);
 			signal.throwIfAborted();
-			const result = await create.mutateAsync(ids.length ? { ...input, attachmentIds: ids } : input);
+			const result = await create.mutateAsync({
+				...input,
+				...model.params,
+				...(ids.length ? { attachmentIds: ids } : {}),
+			});
 			void onDelivered?.();
 			return result.item.id;
 		} else {
@@ -191,6 +207,7 @@ export function useFrameChat({
 
 	return {
 		draft,
+		newTaskModel: model.picker && { ...model.picker, busy: draft.sending || voiceBusy },
 		editorRef,
 		queueImageDrop: (drop: { conversationId: string; files: File[] }) => {
 			if (personId) setImageDrop({ ...drop, personId });

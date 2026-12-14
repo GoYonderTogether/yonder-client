@@ -34,6 +34,7 @@ export interface ComposerProps {
 	onAcceptCompletion?: (text: string, marker: CompletionMarker, edit: TextEditRange) => void;
 	onCompact?: () => void;
 	commandStatus?: ReactNode;
+	modelPicker?: ReactNode;
 	visitRelay?: { action: VisitRelayAction; status: ReactNode } | undefined;
 	files?: DraftFile[];
 	onFiles?: (files: File[]) => void;

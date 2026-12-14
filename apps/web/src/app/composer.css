@@ -82,12 +82,15 @@
 [data-composer-mobile] .composer-add:last-child {
 	grid-area: send;
 }
-[data-composer-mobile] .composer-layout {
+[data-composer-mobile] .composer-layout:not(.composer-with-model) {
 	grid-template-columns: var(--composer-button-size) minmax(0, 1fr) var(--composer-button-size);
 	grid-template-areas: "voice text send";
 }
-[data-composer-mobile] .composer-expanded {
+[data-composer-mobile] .composer-expanded:not(.composer-with-model) {
 	grid-template-areas: "text text text" "voice plus send";
+}
+[data-composer-mobile] .composer-with-model:not(:has(.composer-send)) > .composer-mobile-toggle {
+	grid-area: send;
 }
 [data-composer-mobile] .composer-add {
 	justify-self: start;

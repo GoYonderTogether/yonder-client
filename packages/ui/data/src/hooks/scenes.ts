@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
 	ProviderReferencesResponse,
 	ProviderTestResult,
@@ -80,10 +80,15 @@ export function useTaskSessionModel(itemId: string | null) {
 	});
 }
 
+export function useTaskSessionModelSaving(itemId: string | null) {
+	return useIsMutating({ mutationKey: keys.taskSessionModel(itemId ?? "") }) > 0;
+}
+
 export function useTaskSessionModelActions(itemId: string) {
 	const api = useApi();
 	const client = useQueryClient();
 	const save = useMutation({
+		mutationKey: keys.taskSessionModel(itemId),
 		mutationFn: (body: UpdateTaskSessionModelRequest) => api.updateTaskSessionModel(itemId, body),
 		onSuccess: (model: TaskSessionModel) => {
 			client.setQueryData(keys.taskSessionModel(itemId), model);

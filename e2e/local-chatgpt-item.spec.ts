@@ -180,28 +180,34 @@ async function localDesktop(page: Page) {
 	};
 }
 
-test("desktop items run through the selected local ChatGPT account and keep their transcript on this device", async ({
+async function chooseLocal(page: Page) {
+	await expect(page).toHaveURL(/\/tasks\/new$/);
+	await page.getByRole("button", { name: /^Model / }).click();
+	await page.getByRole("menuitemradio").filter({ hasText: "tester-two@example.test" }).click();
+	await page.getByRole("button", { name: /Reasoning effort/ }).click();
+	await page.getByRole("menuitemradio", { name: "High" }).click();
+	await expect(page.getByRole("dialog")).toHaveCount(0);
+	await expect(page.getByRole("checkbox", { name: /Sync with my main Bot/ })).toHaveCount(0);
+}
+
+test("desktop items run through the selected ChatGPT account and deliver only completed replies", async ({
 	page,
 }, testInfo) => {
 	const { sent, received, stopped, cloudWrites, previewFetches, scope: switchTo } = await localDesktop(page);
 	await page.goto("/tasks");
 	const create = page.getByRole("button", { name: "Create", exact: true });
-	await expect(create).toHaveAttribute("aria-haspopup", "menu");
+	await page.route("**/v1/items/local-result", (route) => route.fulfill({ json: { ok: true } }));
+	await expect(create).not.toHaveAttribute("aria-haspopup", "menu");
 	await create.click();
-	await page.getByRole("menuitem", { name: "New local item" }).click();
-	const secondAccount = page.getByRole("listitem").filter({ hasText: "tester-two@example.test" }).getByRole("radio");
-	await expect(secondAccount).toHaveAccessibleDescription(/tester-two@example.test/);
-	await secondAccount.check();
-	await page.getByRole("button", { name: /Reasoning effort/ }).click();
-	await page.getByRole("option", { name: "High" }).click();
+	await chooseLocal(page);
+	const first = page.getByRole("textbox").last();
+	await first.fill(sensitive);
 	await page.screenshot({ path: testInfo.outputPath("local-model-picker.png"), animations: "disabled" });
-	await page.getByRole("main").getByRole("button", { name: "Create", exact: true }).click();
+	await first.press("Enter");
 	await expect(page).toHaveURL(/\/tasks\/local-[a-f\d-]+$/);
 	const created = page.url();
 	const composer = page.getByRole("textbox", { name: "Message ChatGPT" });
-	await composer.fill(sensitive);
-	await composer.press("Enter");
-	await expect(page.getByText(response, { exact: true })).toBeVisible();
+	await expect(page.getByRole("main").getByText(response, { exact: true })).toBeVisible();
 	expect(received[0]).toMatchObject({
 		accountId: "local-account-two",
 		model: "test-chatgpt",
@@ -209,7 +215,7 @@ test("desktop items run through the selected local ChatGPT account and keep thei
 		messages: [{ role: "user", content: sensitive }],
 	});
 	await page.reload();
-	await expect(page.getByText(response, { exact: true })).toBeVisible();
+	await expect(page.getByRole("main").getByText(response, { exact: true })).toBeVisible();
 	await page.screenshot({ path: testInfo.outputPath("local-task.png"), animations: "disabled" });
 	const send = page.getByRole("button", { name: "Send", exact: true });
 	await expect(send).toHaveCount(0);
@@ -227,7 +233,7 @@ test("desktop items run through the selected local ChatGPT account and keep thei
 	await expect(send).toBeEnabled();
 	await page.screenshot({ path: testInfo.outputPath("local-task-follow-up.png"), animations: "disabled" });
 	await send.click();
-	await expect(page.getByText(replacementResponse, { exact: true })).toBeVisible();
+	await expect(page.getByRole("main").getByText(replacementResponse, { exact: true })).toBeVisible();
 	await expect(page.getByText(interruptedPartial, { exact: true })).toBeVisible();
 	await expect(page.getByText(staleDelta)).toHaveCount(0);
 	await expect(page.getByRole("alert")).toHaveCount(0);
@@ -255,7 +261,7 @@ test("desktop items run through the selected local ChatGPT account and keep thei
 	expect(stopped).toEqual([received[1]?.id, received[3]?.id]);
 	await page.reload();
 	await expect(page.getByText(interruptedPartial, { exact: true })).toBeVisible();
-	await expect(page.getByText(replacementResponse, { exact: true })).toBeVisible();
+	await expect(page.getByRole("main").getByText(replacementResponse, { exact: true })).toBeVisible();
 	await expect(page.getByText(manualPartial, { exact: true })).toBeVisible();
 	const cloudOutbox = await page.evaluate(async () => {
 		if (!(await indexedDB.databases()).some(({ name }) => name === "yonder-chat")) return [];
@@ -280,14 +286,14 @@ test("desktop items run through the selected local ChatGPT account and keep thei
 			scope === "device" ? "local-device-two" : "local-device-one",
 		);
 		await page.reload();
-		await expect(page.getByText("This local item is unavailable on this device.")).toBeVisible();
-		await expect(create).toHaveAttribute("aria-haspopup", "menu");
+		await expect(page.getByText("This item is unavailable on this device.")).toBeVisible();
+		await expect(create).toBeVisible();
 		await expect(page.getByText(sensitive, { exact: true })).toHaveCount(0);
 	}
 
 	switchTo(person.id, "local-device-one");
 	await page.goto(created);
-	await expect(page.getByText(response, { exact: true })).toBeVisible();
+	await expect(page.getByRole("main").getByText(response, { exact: true })).toBeVisible();
 	const row = page.getByRole("button", { name: /Private local prompt GPT Local/ });
 	await row.click({ button: "right" });
 	await page.getByRole("button", { name: "Delete", exact: true }).click();
@@ -295,11 +301,11 @@ test("desktop items run through the selected local ChatGPT account and keep thei
 	await expect(page).toHaveURL(/\/tasks$/);
 	await expect(row).toHaveCount(0);
 	expect(sent).toEqual([]);
-	expect(cloudWrites).toEqual([]);
+	expect(cloudWrites).toEqual(["/v1/items/local-result", "/v1/items/local-result"]);
 	expect(previewFetches).toEqual([]);
 });
 
-test("a local item shares only completed replies by choice, retaining a failed delivery for retry", async ({
+test("a local item link opens the shared composer and a failed delivery can be retried after reload", async ({
 	page,
 }) => {
 	const { received } = await localDesktop(page);
@@ -309,22 +315,14 @@ test("a local item shares only completed replies by choice, retaining a failed d
 		return route.fulfill(shared.length === 1 ? { status: 503, json: {} } : { json: { ok: true } });
 	});
 	await page.goto("/tasks/local-new");
-	const permission = page.getByRole("checkbox", { name: /Sync with my main Bot/ });
-	await expect(permission).not.toBeChecked();
-	await page.getByRole("main").getByRole("button", { name: "Create", exact: true }).click();
-	const composer = page.getByRole("textbox", { name: "Message ChatGPT" });
+	await chooseLocal(page);
 	async function send(text: string) {
+		const composer = page.getByRole("textbox").last();
 		await composer.fill(text);
 		await composer.press("Enter");
 	}
 	await send(sensitive);
-	await expect(page.getByText(response, { exact: true })).toBeVisible();
-	expect(shared).toEqual([]);
-	const model = page.getByRole("button", { name: "Model", exact: true });
-	const save = page.getByRole("button", { name: "Save", exact: true });
-	await model.click();
-	await permission.check();
-	await save.click();
+	await expect(page.getByRole("main").getByText(response, { exact: true })).toBeVisible();
 	const retry = page.getByRole("button", { name: "Try again", exact: true });
 	await expect(retry).toBeVisible();
 	await page.reload();
@@ -342,11 +340,17 @@ test("a local item shares only completed replies by choice, retaining a failed d
 		result: response,
 	};
 	expect(shared).toEqual([first, first]);
+	await page.getByRole("button", { name: /^Model GPT Local/ }).click();
+	await page.getByRole("menuitemradio").filter({ hasText: "tester-one@example.test" }).click();
+	await page.getByRole("button", { name: /^Reasoning effort/ }).click();
+	await page.getByRole("menuitemradio", { name: "Low" }).click();
+	await expect(page.getByRole("dialog")).toHaveCount(0);
 	await send(interruptedPrompt);
 	await expect(page.getByText(interruptedPartial, { exact: true })).toBeVisible();
 	await send(replacementPrompt);
-	await expect(page.getByText(replacementResponse, { exact: true })).toBeVisible();
+	await expect(page.getByRole("main").getByText(replacementResponse, { exact: true })).toBeVisible();
 	await expect.poll(() => shared.length).toBe(3);
+	expect(received[2]).toMatchObject({ accountId: "local-account-one", effort: "low" });
 	expect(shared[2]).toEqual({
 		...first,
 		resultId: received[2]?.id,
@@ -354,10 +358,29 @@ test("a local item shares only completed replies by choice, retaining a failed d
 		latestRequest: replacementPrompt,
 		result: replacementResponse,
 	});
-	await model.click();
-	await permission.uncheck();
-	await save.click();
-	await send("Keep this new reply local");
-	await expect(page.getByText(response, { exact: true })).toHaveCount(2);
-	expect(shared).toHaveLength(3);
+});
+
+test("an unsupported attachment remains in the draft without any cloud upload or run", async ({ page }) => {
+	const { received, cloudWrites } = await localDesktop(page);
+	const uploads: string[] = [];
+	page.on("request", (request) => {
+		const url = new URL(request.url());
+		if (request.method() === "POST" && /upload|attachment|\/v1\/items/.test(url.pathname)) uploads.push(url.pathname);
+	});
+	await page.goto("/tasks/new");
+	await chooseLocal(page);
+	const composer = page.getByRole("textbox").last();
+	await composer.fill(sensitive);
+	await page
+		.getByLabel("Upload files", { exact: true })
+		.setInputFiles({ name: "sample.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") });
+	await expect(page.locator(".composer-file")).toHaveCount(1);
+	await composer.press("Enter");
+	await expect(page.getByText(/This model accepts text only/)).toBeVisible();
+	await expect(page).toHaveURL(/\/tasks\/new$/);
+	await expect(composer).toHaveValue(sensitive);
+	await expect(page.locator(".composer-file")).toHaveCount(1);
+	expect(received).toEqual([]);
+	expect(cloudWrites).toEqual([]);
+	expect(uploads).toEqual([]);
 });

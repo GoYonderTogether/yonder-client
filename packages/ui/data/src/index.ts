@@ -118,6 +118,7 @@ export {
 	useSceneModels,
 	useTaskSessionModel,
 	useTaskSessionModelActions,
+	useTaskSessionModelSaving,
 } from "./hooks/scenes.ts";
 export { useSchedule, useScheduleActions, useSchedules } from "./hooks/schedules.ts";
 export { useSkill, useSkillActions, useSkillFile, useSkills } from "./hooks/skills.ts";

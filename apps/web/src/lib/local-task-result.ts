@@ -1,8 +1,8 @@
 import type { LocalTaskResultRequest, MeResponse } from "@yonder/protocol";
 import { keys, type SessionSummary, useApi, useDataQueryClient, useSessionStore } from "@yonder/ui-data";
-import { useState } from "react";
+import { useSyncExternalStore } from "react";
 import type { LocalFilesContext } from "./local-files.ts";
-import type { LocalTask, LocalTaskHistory } from "./local-task-history.ts";
+import { type LocalTask, type LocalTaskHistory, notifyLocalTasks, subscribeLocalTasks } from "./local-task-history.ts";
 
 function excerpt(text: string, limit: number) {
 	const chars = Array.from(text);
@@ -17,7 +17,6 @@ export function localTaskResult(context: LocalFilesContext, task: LocalTask): Lo
 	const latest = task.messages.at(-2);
 	const reply = task.messages.at(-1);
 	if (
-		task.shareWithBot !== true ||
 		first?.role !== "user" ||
 		latest?.role !== "user" ||
 		reply?.role !== "assistant" ||
@@ -39,13 +38,23 @@ export function localTaskResult(context: LocalFilesContext, task: LocalTask): Lo
 	};
 }
 
-/** A local run can finish after navigation or a new login. Read the current grant and identity at send time. */
-export function useLocalTaskResult(context: LocalFilesContext, history: LocalTaskHistory, id: string) {
+// The composer may unmount before the task viewer mounts.
+const inFlight = new Map<string, string>();
+const keyFor = (context: LocalFilesContext, id: string) =>
+	JSON.stringify([context.ownerId, context.deviceId, context.sessionId, id]);
+
+/** A local run can finish after navigation or a new login. Check the current identity at send time. */
+export function useLocalTaskResult(context: LocalFilesContext | null, history: LocalTaskHistory | null, id?: string) {
 	const api = useApi();
 	const query = useDataQueryClient();
-	const [sending, setSending] = useState<string>();
-	async function share(resultId: string) {
-		const task = history.snapshot().find((item) => item.id === id);
+	const sending = useSyncExternalStore(
+		subscribeLocalTasks,
+		() => (context && id ? inFlight.get(keyFor(context, id)) : undefined),
+		() => undefined,
+	);
+	async function share(resultId: string, taskId = id) {
+		if (!context || !history || !taskId) return;
+		const task = history.snapshot().find((item) => item.id === taskId);
 		const body = task && localTaskResult(context, task);
 		if (!body || body.resultId !== resultId) return;
 		const session = query
@@ -58,11 +67,14 @@ export function useLocalTaskResult(context: LocalFilesContext, history: LocalTas
 			session.deviceId !== context.deviceId
 		)
 			return;
-		setSending(resultId);
+		const key = keyFor(context, taskId);
+		if (inFlight.get(key) === resultId) return;
+		inFlight.set(key, resultId);
+		notifyLocalTasks();
 		try {
 			const response = await api.shareLocalTaskResult(body);
 			if (response.ok === true)
-				history.update(id, (current) => {
+				history.update(taskId, (current) => {
 					const latest = current?.messages.at(-1);
 					if (!current || latest?.id !== resultId) return current;
 					return { ...current, messages: [...current.messages.slice(0, -1), { ...latest, shared: true }] };
@@ -70,7 +82,10 @@ export function useLocalTaskResult(context: LocalFilesContext, history: LocalTas
 		} catch {
 			// A completed reply with no acknowledgement keeps its retry affordance, including after restart.
 		} finally {
-			setSending((pending) => (pending === resultId ? undefined : pending));
+			if (inFlight.get(key) === resultId) {
+				inFlight.delete(key);
+				notifyLocalTasks();
+			}
 		}
 	}
 	return { share, sending };

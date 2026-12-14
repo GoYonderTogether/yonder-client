@@ -740,12 +740,33 @@ for (const layout of ["desktop", "mobile"] as const) {
 			expect(api.renames).toEqual(["登录页 交付确认"]);
 		});
 
+		test("a selected model and effort apply to the first turn of a new item", async ({ page }) => {
+			const api = await isolateItems(page, false);
+			await page.route("**/v1/providers", (route) =>
+				route.fulfill({
+					json: {
+						items: [],
+						platformModels: [{ id: "mdl_selected", name: "Test Reasoner", enabled: true, efforts: ["high"] }],
+					},
+				}),
+			);
+			await page.goto("/tasks/new");
+			await page.getByRole("button", { name: /^模型 / }).click();
+			await page.getByRole("menuitemradio", { name: "Test Reasoner" }).click();
+			await page.getByRole("button", { name: /^思考强度/ }).click();
+			await page.getByRole("menuitemradio", { name: "高", exact: true }).click();
+			await page.getByRole("textbox").last().fill(firstMessage);
+			await page.getByRole("button", { name: "发送", exact: true }).click();
+			await expect(page).toHaveURL(new RegExp(`/tasks/${newItemId}$`));
+			expect(api.newRequests).toMatchObject([{ body: firstMessage, modelChoice: "mdl_selected", effort: "high" }]);
+		});
+
 		test("adding an item opens a fresh composer and saves the first message under Tasks", async ({ page }, info) => {
 			const api = await isolateItems(page, false);
 			await page.goto("/ai");
 			await page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ }).fill(priorDraft);
-			// 「+」 asks the main Bot now (2026-11-24); the blank session route is still reachable directly.
-			await page.goto("/tasks/new");
+			await page.goto("/tasks");
+			await page.getByRole("button", { name: "新建", exact: true }).click();
 			await expect(page).toHaveURL(/\/tasks\/new$/);
 			await expect(page.getByRole("heading", { name: "新事项", exact: true })).toBeVisible();
 			const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
@@ -773,6 +794,8 @@ for (const layout of ["desktop", "mobile"] as const) {
 			expect(api.newRequests).toEqual([
 				expect.objectContaining({ body: firstMessage, type: "text", clientNonce: expect.any(String) }),
 			]);
+			expect(api.newRequests[0]).not.toHaveProperty("modelChoice");
+			expect(api.newRequests[0]).not.toHaveProperty("effort");
 			await page.screenshot({
 				path: info.outputPath(`item-conversation-${layout}.png`),
 				animations: "disabled",

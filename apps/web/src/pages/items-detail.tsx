@@ -5,10 +5,8 @@ import { ApiError, useItem, useItemActions, type useItemSession } from "@yonder/
 import { PageFrame } from "@yonder/ui-shell";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { CircleCheck, CircleX, Clock3, Ellipsis } from "lucide-react";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ItemMeetingCard } from "./item-meeting-card.tsx";
-import { ItemModelDialog, ItemModelSummary } from "./item-model-dialog.tsx";
 import { ItemSessionTitle } from "./item-session-title.tsx";
 import { itemActions, itemFailure, itemGroup, itemTimeLabel, itemTrailingKey, localDay } from "./items-format.ts";
 import { MessageContent } from "./message-content.tsx";
@@ -33,7 +31,6 @@ export function ItemDetailPage({
 	const { t, i18n } = useTranslation();
 	const query = useItem(itemId);
 	const actions = useItemActions();
-	const [modelOpen, setModelOpen] = useState(false);
 	const item = query.data;
 	const locale = i18n.resolvedLanguage ?? i18n.language;
 	if (!item)
@@ -73,8 +70,6 @@ export function ItemDetailPage({
 	const subtaskAction = item.pausable ? (item.state === "paused" ? "resume" : "pause") : undefined;
 	const busy = disconnected || actions.cancel.isPending || actions.subtask.isPending;
 	const options: MenuItem[] = [];
-	if (session.data)
-		options.push({ id: "model", label: t("models.taskModel"), trailing: <ItemModelSummary itemId={item.id} /> });
 	if (subtaskAction)
 		options.push({
 			id: "subtask",
@@ -82,7 +77,7 @@ export function ItemDetailPage({
 			disabled: busy,
 		});
 	if (allowed.cancel) options.push({ id: "cancel", label: t("tasks.itemCancel"), tone: "danger", disabled: busy });
-	const menu = options.length ? (
+	const action = options.length ? (
 		<Menu
 			label={t("tasks.itemActions")}
 			items={options}
@@ -92,8 +87,7 @@ export function ItemDetailPage({
 				</IconButton>
 			)}
 			onSelect={(id) => {
-				if (id === "model") setModelOpen(true);
-				else if (id === "subtask" && subtaskAction) {
+				if (id === "subtask" && subtaskAction) {
 					actions.cancel.reset();
 					actions.subtask.mutate({ id: item.id, action: subtaskAction });
 				} else if (id === "cancel") {
@@ -103,12 +97,6 @@ export function ItemDetailPage({
 			}}
 		/>
 	) : null;
-	const action = (
-		<>
-			{menu}
-			{modelOpen ? <ItemModelDialog item={item} onClose={() => setModelOpen(false)} /> : null}
-		</>
-	);
 	const failed = [actions.cancel, actions.subtask].find((action) => action.isError);
 	const actionError =
 		failed === actions.cancel

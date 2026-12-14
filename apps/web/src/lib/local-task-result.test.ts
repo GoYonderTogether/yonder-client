@@ -1,8 +1,15 @@
 // @vitest-environment jsdom
-import { renderHook } from "@testing-library/react";
-import { expect, test, vi } from "vitest";
-import type { LocalTask } from "./local-task-history.ts";
+import { act, renderHook } from "@testing-library/react";
+import { beforeEach, expect, test, vi } from "vitest";
+import { type LocalTask, localTaskHistoryFor } from "./local-task-history.ts";
 import { localTaskResult, useLocalTaskResult } from "./local-task-result.ts";
+
+import { sendLocalTask } from "./local-task-run.ts";
+
+const native = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ Channel: class {}, invoke: native }));
+vi.mock("./device-model-runtime.tsx", () => ({ waitForDeviceModelScope: async () => {} }));
+vi.mock("./chatgpt-provider-native.ts", () => ({ notifyChatGptProviderChanged: vi.fn() }));
 
 const context = { ownerId: "owner", sessionId: "session", deviceId: "device" };
 const active = { ...context };
@@ -19,13 +26,16 @@ vi.mock("@yonder/ui-data", () => ({
 	}),
 }));
 
+beforeEach(() => {
+	post.mockReset();
+});
+
 const task: LocalTask = {
 	id: "local-task",
 	title: "local title",
 	choiceId: "private account",
 	modelName: "new model",
 	effort: null,
-	shareWithBot: true,
 	messages: [
 		{ id: "a", role: "user", content: `A${"🐾".repeat(10_000)}Z` },
 		{ id: "b", role: "assistant", content: "old draft" },
@@ -34,14 +44,14 @@ const task: LocalTask = {
 	],
 };
 
-test("only a confirmed full reply can be shared, with bounded Unicode and its original model", () => {
+test("only the latest completed reply follows the owner, with bounded Unicode and its original model", () => {
 	const body = localTaskResult(context, task);
 	expect(body).toMatchObject({ turn: 4, model: "original model", latestRequest: "revised" });
 	expect(body?.request).toMatch(/^A🐾+\n\[…omitted…\]\n🐾+Z$/u);
 	expect(body?.result).toMatch(/^B🪴+\n\[…omitted…\]\n🪴+Y$/u);
 	expect(Array.from(body?.request ?? "")).toHaveLength(4_000);
 	expect(Array.from(body?.result ?? "")).toHaveLength(20_000);
-	expect(localTaskResult(context, { ...task, shareWithBot: false })).toBeUndefined();
+
 	expect(localTaskResult(context, { ...task, messages: task.messages.slice(0, 2) })).toBeUndefined();
 });
 
@@ -59,3 +69,89 @@ test.each(["ownerId", "sessionId", "deviceId"] as const)(
 		}
 	},
 );
+
+test("a new task hands in the first completed reply, never the rest of the device history", async () => {
+	const draft: LocalTask = { ...task, id: "local-new", effort: "medium", messages: [] };
+	const history = localTaskHistoryFor(context.ownerId, context.deviceId);
+	history.update(task.id, () => task);
+	const model = {
+		id: draft.choiceId,
+		name: "selected",
+		usable: true,
+		source: "local" as const,
+		accountId: "local-only",
+		modelId: "example",
+		nativeEfforts: { medium: "medium" },
+	};
+	native.mockResolvedValueOnce({ text: "new result" });
+	const pending = sendLocalTask(context, history, draft.id, "actual request", model, () => {}, draft);
+	expect(history.snapshot()[0]?.messages).toMatchObject([{ role: "user", content: "actual request" }]);
+	const resultId = await pending;
+	if (!resultId) throw new Error("missing reply");
+	expect(native).toHaveBeenCalledWith(
+		"chatgpt_provider_run",
+		expect.objectContaining({ request: expect.objectContaining({ effort: "medium", model: "example" }) }),
+	);
+	expect(history.snapshot()[0]?.updatedAt).toBeTruthy();
+	const { result } = renderHook(() => useLocalTaskResult(context, history));
+	expect(post).not.toHaveBeenCalled();
+	post.mockResolvedValueOnce({ ok: true });
+	await act(async () => {
+		await result.current.share(resultId, draft.id);
+	});
+	expect(post).toHaveBeenCalledWith({
+		...context,
+		taskId: "local-new",
+		resultId,
+		turn: 2,
+		model: "selected",
+		request: "actual request",
+		result: "new result",
+	});
+	expect(history.snapshot()[0]?.messages.at(-1)?.shared).toBe(true);
+	expect(history.snapshot()[1]).toEqual(task);
+	await act(async () => {
+		await result.current.share(resultId, draft.id);
+	});
+	expect(post).toHaveBeenCalledTimes(1);
+});
+
+test("a resumed task retries a failed handoff without resending older replies", async () => {
+	const history = { snapshot: () => [task], update: vi.fn() };
+	const { result } = renderHook(() => useLocalTaskResult(context, history, task.id));
+	post.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({ ok: true });
+	await act(async () => {
+		await result.current.share("b");
+		await result.current.share("d");
+	});
+	expect(post).toHaveBeenCalledTimes(1);
+	expect(history.update).not.toHaveBeenCalled();
+	await act(async () => {
+		await result.current.share("d");
+	});
+	expect(post).toHaveBeenCalledTimes(2);
+	expect(history.update).toHaveBeenCalledTimes(1);
+});
+
+test("the task viewer sees the new composer handoff in flight and does not post twice", async () => {
+	const history = { snapshot: () => [task], update: vi.fn() };
+	const composer = renderHook(() => useLocalTaskResult(context, history));
+	let resolve!: (value: { ok: boolean }) => void;
+	post.mockReturnValueOnce(
+		new Promise((done) => {
+			resolve = done;
+		}),
+	);
+	const sent = composer.result.current.share("d", task.id);
+	composer.unmount();
+	const viewer = renderHook(() => useLocalTaskResult(context, history, task.id));
+	expect(viewer.result.current.sending).toBe("d");
+	await viewer.result.current.share("d");
+	expect(post).toHaveBeenCalledTimes(1);
+	await act(async () => {
+		resolve({ ok: true });
+		await sent;
+	});
+	expect(viewer.result.current.sending).toBeUndefined();
+	expect(history.update).toHaveBeenCalledTimes(1);
+});

@@ -16,7 +16,7 @@ function show(scheduled: boolean) {
 	return { addItem, addGoal, plus: screen.getByRole("button", { name: "Create" }) };
 }
 
-test("the plus is one button, not a menu: 「事项」 starts an item sentence", () => {
+test("「事项」 opens one fresh draft directly", () => {
 	const { addItem, addGoal, plus } = show(false);
 	fireEvent.click(plus);
 	expect(addItem).toHaveBeenCalledOnce();

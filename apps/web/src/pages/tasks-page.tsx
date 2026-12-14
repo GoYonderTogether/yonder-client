@@ -2,6 +2,7 @@ import { EmptyState, Segmented, TaskGlyph } from "@yonder/ui-components";
 import type { useItemSession } from "@yonder/ui-data";
 import { ListFrame, PageFrame } from "@yonder/ui-shell";
 import { useTranslation } from "react-i18next";
+import { Navigate } from "react-router";
 import { localFilesSupported } from "../lib/local-files.ts";
 import { isLocalTaskId, NEW_LOCAL_TASK } from "../lib/local-task-route.ts";
 import { ItemDetailPage } from "./items-detail.tsx";
@@ -14,7 +15,6 @@ import { WatchesTab } from "./watches-tab.tsx";
 /**
  * 「任务 | 持续关注」 (tasks-redesign SPEC §3.2): the task tab lists ongoing goals and work,
  * the watch tab shows connected apps and scheduled tasks.
- * Desktop users can also create a local item with ChatGPT.
  */
 export function TasksList({
 	scheduled,
@@ -28,7 +28,7 @@ export function TasksList({
 	selectedItemId?: string | null;
 	onChange: (scheduled: boolean) => void;
 	onOpenItem: (id: string) => void;
-	/** 「+」 on 「事项」: the main Bot draft starts an item. */
+	/** 「+」 on 「事项」: open one new draft for all models. */
 	onAddItem: () => void;
 	/** 「+」 on 「持续关注」 drafts a scheduled task with the main Bot. */
 	onAddGoal: () => void;
@@ -38,14 +38,7 @@ export function TasksList({
 	return (
 		<ListFrame
 			title={t("nav.tasks")}
-			action={
-				<TaskActions
-					scheduled={scheduled}
-					onAddItem={onAddItem}
-					onAddGoal={onAddGoal}
-					onAddLocal={() => onOpenItem(NEW_LOCAL_TASK)}
-				/>
-			}
+			action={<TaskActions scheduled={scheduled} onAddItem={onAddItem} onAddGoal={onAddGoal} />}
 			afterTopBar={
 				<Segmented
 					size="page"
@@ -82,6 +75,7 @@ export function TaskPage({
 	onOpenConversation: (id: string) => void;
 }) {
 	const { t } = useTranslation();
+	if (taskId === NEW_LOCAL_TASK) return <Navigate to="/tasks/new" replace />;
 	if (taskId && isLocalTaskId(taskId)) return <LocalTaskPage id={taskId} />;
 	if (taskId === "new")
 		return (

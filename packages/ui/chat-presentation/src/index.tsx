@@ -151,8 +151,19 @@ export function AttachmentTile({
 export function ComposerFrame({ as: Element, children, dragging }: Props & { dragging?: boolean }) {
 	return <Element className={`composer-box ${dragging ? "composer-dragging" : ""}`}>{children}</Element>;
 }
-export function ComposerLayout({ as: Element, expanded, children }: Props & { expanded: boolean }) {
-	return <Element className={`composer-layout ${expanded ? "composer-expanded" : ""}`}>{children}</Element>;
+export function ComposerLayout({
+	as: Element,
+	expanded,
+	modelPicker,
+	children,
+}: Props & { expanded: boolean; modelPicker?: boolean }) {
+	return (
+		<Element
+			className={`composer-layout ${expanded ? "composer-expanded" : ""}${modelPicker ? " composer-with-model" : ""}`}
+		>
+			{children}
+		</Element>
+	);
 }
 export function UploadTile({ as: Element, children, name, kind }: Props & { name?: string; kind?: string }) {
 	return (

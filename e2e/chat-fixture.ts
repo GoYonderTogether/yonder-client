@@ -115,6 +115,10 @@ export async function isolateChat(
 			// An empty fallback list, so no model can be picked on a page whose test is not about models.
 			return route.fulfill({ json: { items: [], platformModels: [] } });
 		}
+		if (path.startsWith("/v1/models/task-sessions/"))
+			return route.fulfill({
+				json: { choice: null, effective: { providerId: "prv_platform", model: "m", payer: "platform" } },
+			});
 		// Scenes are read by the model page; a test that set its own answers here first.
 		if (path === "/v1/models/scenes")
 			return route.fulfill({

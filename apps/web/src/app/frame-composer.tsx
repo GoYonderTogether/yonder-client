@@ -1,13 +1,16 @@
 import type { Member, SkillSummary } from "@yonder/protocol";
 import { IconButton } from "@yonder/ui-components";
+import { useTaskSessionModelSaving } from "@yonder/ui-data";
 import { X } from "lucide-react";
 import type { RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { voiceDuration } from "../lib/chat-voice.ts";
+import { ItemModelPicker } from "../pages/item-model-picker.tsx";
 import { completionItems } from "./completion/items.ts";
 import { Composer } from "./composer.tsx";
 import type { ComposerProps } from "./composer-props.ts";
 import { ComposerStatus } from "./composer-status.tsx";
+import { ModelPicker } from "./model-picker.tsx";
 import { ReadingSourceChip } from "./reading-source.tsx";
 import type { useFrameChat } from "./use-frame-chat.ts";
 import { useVisitRelay } from "./visit-relay.tsx";
@@ -50,6 +53,7 @@ export function FrameComposer({
 }) {
 	const { t } = useTranslation();
 	const { draft, compact } = chat;
+	const savingModel = useTaskSessionModelSaving(taskSelection);
 	const unsent = !chat.voiceBusy && draft.unsentVoice?.spoken;
 	const recipientName = chat.recipientName ?? bot?.displayName ?? null;
 	const relay = useVisitRelay(taskSelection ? undefined : chat.visitRelay, disconnected);
@@ -68,7 +72,7 @@ export function FrameComposer({
 			)}
 			{unsent ? (
 				<div className="flex min-w-0 items-center justify-end gap-[var(--spacing-2)]">
-					<VoiceRetry retry={chat.retryVoice} disabled={chat.blocked || disconnected} />
+					<VoiceRetry retry={chat.retryVoice} disabled={savingModel || chat.blocked || disconnected} />
 					<span className="message-bubble message-bubble-outgoing truncate">
 						{"text" in unsent ? unsent.text : `${t("chat.voiceMessage")} · ${Math.ceil(voiceDuration(unsent) / 1000)}″`}
 					</span>
@@ -78,6 +82,13 @@ export function FrameComposer({
 				</div>
 			) : null}
 			<Composer
+				modelPicker={
+					taskSelection === "new" ? (
+						chat.newTaskModel && <ModelPicker {...chat.newTaskModel} allowLocal />
+					) : taskSelection && chat.target ? (
+						<ItemModelPicker key={taskSelection} itemId={taskSelection} />
+					) : null
+				}
 				microphoneOccupied={microphoneOccupied || chat.voiceBusy || !!draft.unsentVoice}
 				onVoiceActivityChange={onVoiceActivityChange}
 				recipientName={recipientName}
@@ -99,7 +110,7 @@ export function FrameComposer({
 				onAttachmentPanelChange={onAttachmentPanelChange}
 				onMeeting={onMeeting}
 				error={draft.error || chat.directAttachments.error}
-				disabled={chat.blocked || (taskSelection === "new" && disconnected)}
+				disabled={savingModel || chat.blocked || (taskSelection === "new" && disconnected)}
 				disconnected={disconnected}
 				sendOnEnter={!mobilePicker}
 				completionItems={completionItems(

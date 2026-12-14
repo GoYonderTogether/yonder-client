@@ -232,6 +232,16 @@
 	grid-template-areas: "text text text text" "plus . voice send";
 }
 
+.composer-with-model {
+	grid-template-areas: "text text text text" "plus model voice send";
+}
+
+.composer-model {
+	grid-area: model;
+	min-width: 0;
+	align-self: center;
+}
+
 .composer-file {
 	position: relative;
 	display: flex;

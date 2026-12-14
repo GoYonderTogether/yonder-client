@@ -3,7 +3,7 @@ import { notifyChatGptProviderChanged } from "./chatgpt-provider-native.ts";
 import { waitForDeviceModelScope } from "./device-model-runtime.tsx";
 import type { LocalChatGptChoice } from "./local-chatgpt-choices.ts";
 import type { LocalFilesContext } from "./local-files.ts";
-import type { LocalMessage, LocalTaskHistory } from "./local-task-history.ts";
+import type { LocalMessage, LocalTask, LocalTaskHistory } from "./local-task-history.ts";
 
 type Request = {
 	inProgress: true;
@@ -85,6 +85,7 @@ export async function sendLocalTask(
 	prompt: string,
 	choice: LocalChatGptChoice,
 	onAccepted: () => void,
+	newTask?: LocalTask,
 ) {
 	const key = keyFor(context, id);
 	if (!choice.usable || !prompt.trim()) return;
@@ -96,8 +97,8 @@ export async function sendLocalTask(
 		reportSendError("tasks.localPromptTooLong");
 		return;
 	}
-	const task = history.snapshot().find((item) => item.id === id);
-	if (!task || task.choiceId !== choice.id) return;
+	const task = history.snapshot().find((item) => item.id === id) ?? newTask;
+	if (!task || task.id !== id || task.choiceId !== choice.id) return;
 	const effort = task.effort ? choice.nativeEfforts[task.effort] : undefined;
 	if (task.effort && !effort) {
 		reportSendError("tasks.localModelChanged");
@@ -111,6 +112,7 @@ export async function sendLocalTask(
 	try {
 		history.update(id, () => ({
 			...task,
+			updatedAt: new Date().toISOString(),
 			title,
 			messages,
 		}));
@@ -188,6 +190,7 @@ export async function sendLocalTask(
 				(current) =>
 					current && {
 						...current,
+						updatedAt: new Date().toISOString(),
 						messages: [
 							...current.messages,
 							{ id: requestId, role: "assistant", content: text, ...(failure ? {} : { completedWith: choice.name }) },
@@ -201,7 +204,7 @@ export async function sendLocalTask(
 		key,
 		failure && history.snapshot().some((task) => task.id === id) ? { inProgress: false, error: failure } : undefined,
 	);
-	if (!failure && text.trim() && task.shareWithBot) return requestId;
+	if (!failure && text.trim()) return requestId;
 }
 
 function errorMessage(error: unknown) {

@@ -16,7 +16,7 @@ export type LocalTask = {
 	choiceId: string;
 	modelName: string;
 	effort: ModelEffort | null;
-	shareWithBot?: boolean;
+	updatedAt?: string;
 	messages: LocalMessage[];
 };
 
@@ -37,7 +37,7 @@ export function notifyLocalTasks() {
 	window.dispatchEvent(new Event(changed));
 }
 
-function historyFor(ownerId: string, deviceId: string) {
+export function localTaskHistoryFor(ownerId: string, deviceId: string) {
 	const key = `yonder.desktop.local-tasks.v1:${JSON.stringify([ownerId, deviceId])}`;
 	let previous: string | null = null;
 	let snapshot = empty;
@@ -73,7 +73,7 @@ function historyFor(ownerId: string, deviceId: string) {
 	};
 }
 
-export type LocalTaskHistory = ReturnType<typeof historyFor>;
+export type LocalTaskHistory = ReturnType<typeof localTaskHistoryFor>;
 
 export function useLocalTaskHistory(): {
 	tasks: LocalTask[];
@@ -84,7 +84,10 @@ export function useLocalTaskHistory(): {
 	const context = localFilesSupported() ? localContext : null;
 	const ownerId = context?.ownerId;
 	const deviceId = context?.deviceId;
-	const history = useMemo(() => (ownerId && deviceId ? historyFor(ownerId, deviceId) : null), [ownerId, deviceId]);
+	const history = useMemo(
+		() => (ownerId && deviceId ? localTaskHistoryFor(ownerId, deviceId) : null),
+		[ownerId, deviceId],
+	);
 	const tasks = useSyncExternalStore(subscribeLocalTasks, history?.snapshot ?? noHistory, noHistory);
 	return { tasks, context, history };
 }

@@ -51,6 +51,7 @@ export function Composer({
 	onAcceptCompletion,
 	onCompact,
 	commandStatus,
+	modelPicker,
 	visitRelay,
 	files = [],
 	onFiles,
@@ -123,7 +124,8 @@ export function Composer({
 	const holdMode = mobilePicker && voiceScope === scope;
 	const editor = useComposerEditor(input, draft, mobilePicker, scope, holdMode);
 	const voiceUnavailable = disabled || readOnly || microphoneOccupied || !onSendVoice;
-	const expanded = !holdMode && (files.length > 0 || (mobilePicker && editor.multiline));
+	const showModel = !holdMode && Boolean(modelPicker);
+	const expanded = showModel || (!holdMode && (files.length > 0 || (mobilePicker && editor.multiline)));
 	function toggleVoiceMode() {
 		setHoldError(undefined);
 		if (holdMode) {
@@ -317,7 +319,7 @@ export function Composer({
 							{t("chat.dropFiles")}
 						</div>
 					) : null}
-					<ComposerLayout as="div" expanded={expanded}>
+					<ComposerLayout as="div" expanded={expanded} modelPicker={showModel}>
 						{mobilePicker ? (
 							<button
 								type="button"
@@ -454,6 +456,7 @@ export function Composer({
 							/>
 						) : null}
 						{mobilePicker && (!showSend || expanded) ? addControl : null}
+						{showModel ? <div className="composer-model">{modelPicker}</div> : null}
 						{showSend && (
 							<button
 								type="button"

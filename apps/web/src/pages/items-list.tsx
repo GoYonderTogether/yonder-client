@@ -32,7 +32,7 @@ export function ItemsList({
 }: {
 	selectedItemId?: string | null;
 	onOpen: (id: string) => void;
-	localItems?: ReactNode;
+	localItems?: { startedAt: string; row: ReactNode }[];
 }) {
 	const { t } = useTranslation();
 	const [dialog, setDialog] = useState<(ItemTarget & { action: "rename" | "delete" }) | null>(null);
@@ -73,7 +73,12 @@ export function ItemsList({
 			),
 		);
 	}, [confirm, known, recordings]);
-	const groups = useMemo(() => groupItems(items, now, deviceZone()), [items, now]);
+	const groups = useMemo(() => {
+		const ordered = localItems?.length
+			? [...items, ...localItems].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))
+			: items;
+		return groupItems(ordered, now, deviceZone());
+	}, [items, localItems, now]);
 	const more = useRef<HTMLDivElement>(null);
 	const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
 	const error =
@@ -166,7 +171,6 @@ export function ItemsList({
 					))}
 				</ListGroup>
 			) : null}
-			{localItems}
 			{pendingRecordings.length ? (
 				<ListGroup>
 					{pendingRecordings.map((recording) => (
@@ -185,7 +189,7 @@ export function ItemsList({
 			!query.isError &&
 			items.length === 0 &&
 			!goals.length &&
-			!localItems &&
+			!localItems?.length &&
 			!pendingRecordings.length ? (
 				<EmptyState
 					icon={<TaskGlyph size={ICON_SIZE.lg} />}
@@ -198,7 +202,7 @@ export function ItemsList({
 				const shown = earlier && !showEarlier ? section.items.slice(0, EARLIER_PREVIEW) : section.items;
 				return (
 					<ListGroup key={section.group} title={t(itemGroupKey(section.group))}>
-						{shown.map(row)}
+						{shown.map((item) => ("row" in item ? item.row : row(item)))}
 						{shown.length < section.items.length ? loadMore(() => setShowEarlier(true)) : null}
 					</ListGroup>
 				);

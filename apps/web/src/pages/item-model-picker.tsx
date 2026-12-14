@@ -1,0 +1,66 @@
+import {
+	findModelChoice,
+	modelChoices,
+	useProviders,
+	useTaskSessionModel,
+	useTaskSessionModelActions,
+} from "@yonder/ui-data";
+import { useTranslation } from "react-i18next";
+import { ModelPicker } from "../app/model-picker.tsx";
+
+export function ItemModelPicker({ itemId }: { itemId: string }) {
+	const { t } = useTranslation();
+	const providers = useProviders({ liveDevices: true });
+	const current = useTaskSessionModel(itemId);
+	const { save } = useTaskSessionModelActions(itemId);
+	const model = current.data;
+	if (current.isError || providers.isError || (model && !model.effective))
+		return (
+			<span role="alert" className="text-caption text-[var(--color-danger)]">
+				{t("app.loadFailed")}
+			</span>
+		);
+	if (!model || !providers.data)
+		return (
+			<span role="status" className="text-caption text-[var(--color-text-secondary)]">
+				{t("app.loading")}
+			</span>
+		);
+	const choices = modelChoices(providers.data);
+	const allowed = model.allowedModelChoices?.map((id) => findModelChoice(choices, id)?.id ?? id);
+	const eligible = choices.filter((choice) => choice.usable && (!allowed || allowed.includes(choice.id)));
+	const selected = findModelChoice(eligible, model.choice);
+	const assigned = findModelChoice(eligible, model.assignedChoice);
+	const effective =
+		findModelChoice(choices, model.effectiveChoice) ??
+		choices.find(
+			(choice) => choice.providerId === model.effective.providerId && choice.modelId === model.effective.model,
+		) ??
+		selected ??
+		(assigned?.usable ? assigned : undefined) ??
+		findModelChoice(choices, model.effective.providerId);
+	const effort =
+		model.effectiveEffort === undefined ? (model.choice ? model.effort : model.assignedEffort) : model.effectiveEffort;
+
+	return (
+		<>
+			<ModelPicker
+				choices={eligible}
+				choice={selected}
+				effort={model.effort ?? null}
+				effectiveName={effective?.name ?? model.effective.model}
+				effectiveEffort={effort ?? null}
+				followLabel={t(assigned?.usable ? "models.taskModelAssigned" : "models.taskModelFollow")}
+				busy={save.isPending}
+				onChange={(next, effort) =>
+					save.mutate(next && next.id === selected?.id ? { effort } : { choice: next?.id ?? null, effort })
+				}
+			/>
+			{save.isError && (
+				<span role="alert" className="text-caption text-[var(--color-danger)]">
+					{t("models.modelSaveFailed")}
+				</span>
+			)}
+		</>
+	);
+}
