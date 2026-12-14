@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.3.26121405] - 2026-12-14
+
+### Fixed
+
+- desktop：use one Codex browser grant for ChatGPT models, quota and local inference
+- notifications：keep sender portrait and show task icon inline in title
+- notifications：show one badged portrait and drop duplicate attachments
+
 ## [0.3.26121404] - 2026-12-14
 
 ### Fixed

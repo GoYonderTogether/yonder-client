@@ -1,7 +1,7 @@
 {
 	"name": "@yonder/protocol",
 	"private": true,
-	"version": "0.3.26121404",
+	"version": "0.3.26121405",
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts"
