@@ -1,5 +1,5 @@
 import type { ModelEffort } from "@yonder/protocol";
-import { Button, EmptyState } from "@yonder/ui-components";
+import { Button, Checkbox, EmptyState } from "@yonder/ui-components";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ModelChoiceList, ModelEffortField } from "../features/shared/index.ts";
@@ -13,12 +13,14 @@ export function LocalTaskModel({
 }: {
 	choices: LocalChatGptChoice[];
 	task?: LocalTask;
-	onSave: (choice: LocalChatGptChoice, effort: ModelEffort | null) => void;
+	onSave: (choice: LocalChatGptChoice, effort: ModelEffort | null, shareWithBot: boolean) => void;
 }) {
 	const { t } = useTranslation();
 	const [value, setValue] = useState<string | undefined>(task?.choiceId);
 	const [effort, setEffort] = useState<ModelEffort | null>(task?.effort ?? null);
 	const [failed, setFailed] = useState(false);
+	const [share, setShare] = useState(task?.shareWithBot === true);
+	const last = task?.messages.at(-1);
 	const choice =
 		choices.find((model) => model.id === value) ??
 		(value === undefined ? choices.find((model) => model.usable) : undefined);
@@ -38,6 +40,10 @@ export function LocalTaskModel({
 				}}
 			/>
 			<ModelEffortField efforts={choice?.efforts} value={resolved} onChange={setEffort} />
+			<Checkbox checked={share} onChange={(event) => setShare(event.currentTarget.checked)}>
+				<span className="block text-body text-[var(--color-text-primary)]">{t("tasks.localShare")}</span>
+				{t(last?.completedWith && !last.shared ? "tasks.localShareCurrent" : "tasks.localShareNext")}
+			</Checkbox>
 			{failed ? (
 				<p role="alert" className="text-caption text-[var(--color-danger)]">
 					{t("tasks.localStorageFailed")}
@@ -50,7 +56,7 @@ export function LocalTaskModel({
 				onClick={() => {
 					if (!choice?.usable) return;
 					try {
-						onSave(choice, resolved);
+						onSave(choice, resolved, share);
 					} catch {
 						setFailed(true);
 					}

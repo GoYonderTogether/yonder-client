@@ -2,13 +2,21 @@ import type { ModelEffort } from "@yonder/protocol";
 import { useMemo, useSyncExternalStore } from "react";
 import { type LocalFilesContext, localFilesSupported, useLocalFilesContext } from "./local-files.ts";
 
-export type LocalMessage = { id: string; role: "user" | "assistant"; content: string };
+export type LocalMessage = {
+	id: string;
+	role: "user" | "assistant";
+	content: string;
+	/** Only successful replies carry their model. Stopped streams and older transcripts may be partial. */
+	completedWith?: string;
+	shared?: true;
+};
 export type LocalTask = {
 	id: string;
 	title: string;
 	choiceId: string;
 	modelName: string;
 	effort: ModelEffort | null;
+	shareWithBot?: boolean;
 	messages: LocalMessage[];
 };
 

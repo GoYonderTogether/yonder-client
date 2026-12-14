@@ -10,6 +10,7 @@ import { ComposerQuoteBar, ComposerQuoteContext, type DraftQuote, quoteInput } f
 import { type LocalChatGptChoice, useLocalChatGptChoices } from "../lib/local-chatgpt-choices.ts";
 import type { LocalFilesContext } from "../lib/local-files.ts";
 import { type LocalTask, type LocalTaskHistory, useLocalTaskHistory } from "../lib/local-task-history.ts";
+import { useLocalTaskResult } from "../lib/local-task-result.ts";
 import { NEW_LOCAL_TASK } from "../lib/local-task-route.ts";
 import { sendLocalTask, stopLocalTask, useLocalTaskActivity } from "../lib/local-task-run.ts";
 import { LocalTaskModel } from "./local-task-model.tsx";
@@ -28,7 +29,7 @@ export function LocalTaskPage({ id }: { id: string }) {
 			<PageFrame title={t("tasks.localNew")} titleAlign="start">
 				<LocalTaskModel
 					choices={choices}
-					onSave={(choice, effort) => {
+					onSave={(choice, effort, shareWithBot) => {
 						const id = `local-${crypto.randomUUID()}`;
 						history.update(id, () => ({
 							id,
@@ -36,6 +37,7 @@ export function LocalTaskPage({ id }: { id: string }) {
 							choiceId: choice.id,
 							modelName: choice.name,
 							effort,
+							shareWithBot,
 							messages: [],
 						}));
 						navigate(`/tasks/${id}`, { replace: true });
@@ -81,6 +83,8 @@ function LocalTranscript({
 	const [quote, setQuote] = useState<DraftQuote>();
 	const [stopMenu, setStopMenu] = useState<(MessageMenuTarget & { requestId: string }) | null>(null);
 	const activity = useLocalTaskActivity(context, task.id);
+	const { share, sending } = useLocalTaskResult(context, history, task.id);
+	const latest = task.messages.at(-1);
 	const running = activity?.inProgress ? activity : undefined;
 	const canStop = running && !running.stopping;
 	const openStopMenu = (point: MenuPoint) => {
@@ -110,6 +114,8 @@ function LocalTranscript({
 		void sendLocalTask(context, history, task.id, quoteInput(quote, prompt).body, choice, () => {
 			setDraft((current) => (current === draft ? "" : current));
 			setQuote((current) => (current === quote ? undefined : current));
+		}).then((resultId) => {
+			if (resultId) void share(resultId);
 		});
 	};
 
@@ -179,6 +185,14 @@ function LocalTranscript({
 								{t(activity.error)}
 							</SystemNotice>
 						) : null}
+						{task.shareWithBot && latest?.completedWith && !latest.shared && sending !== latest.id ? (
+							<SystemNotice as="div" role="alert" tone="action">
+								{t("tasks.localShareFailed")}
+								<Button size="sm" variant="link" onClick={() => void share(latest.id)}>
+									{t("app.retry")}
+								</Button>
+							</SystemNotice>
+						) : null}
 					</div>
 					<form
 						className="mt-[var(--spacing-4)] shrink-0"
@@ -238,11 +252,13 @@ function LocalTranscript({
 						<LocalTaskModel
 							choices={choices}
 							task={task}
-							onSave={(model, effort) => {
+							onSave={(model, effort, shareWithBot) => {
 								history.update(
 									task.id,
-									(current) => current && { ...current, choiceId: model.id, modelName: model.name, effort },
+									(current) =>
+										current && { ...current, choiceId: model.id, modelName: model.name, effort, shareWithBot },
 								);
+								if (shareWithBot && !task.shareWithBot && latest?.completedWith) void share(latest.id);
 								setModelOpen(false);
 							}}
 						/>

@@ -57,6 +57,11 @@ export const tasksMessagesEn = {
 	localOnly: "This local item is unavailable on this device.",
 	localNoModels: "No ChatGPT models available on this device.",
 	localStorageFailed: "Couldn’t save this item on this device.",
+	localShare: "Sync with my main Bot",
+	localShareNext: "Send the first request, latest instructions and result to the cloud after each completed reply.",
+	localShareCurrent:
+		"Send the first request, latest instructions and result to the cloud on save and after each completed reply.",
+	localShareFailed: "Saved locally. Delivery to your main Bot is unconfirmed.",
 	localPromptTooLong: "This message is too long. Send it in parts.",
 	localPrompt: "Message ChatGPT",
 	localStop: "Stop response",

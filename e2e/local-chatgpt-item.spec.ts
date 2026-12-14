@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { isolateChat, person } from "./chat-fixture.ts";
 
 const sensitive = "Private local prompt";
@@ -15,9 +15,7 @@ const manualPartial = "This line remains after a manual stop.";
 
 test.use({ actionTimeout: 5000 });
 
-test("desktop items run through the selected local ChatGPT account and keep their transcript on this device", async ({
-	page,
-}, testInfo) => {
+async function localDesktop(page: Page) {
 	const { sent } = await isolateChat(page, { locale: "en" });
 	let deviceId = "local-device-one";
 	let ownerId = person.id;
@@ -169,6 +167,23 @@ test("desktop items run through the selected local ChatGPT account and keep thei
 			manualPartial,
 		},
 	);
+	return {
+		sent,
+		received,
+		stopped,
+		cloudWrites,
+		previewFetches,
+		scope(owner: string, device: string) {
+			ownerId = owner;
+			deviceId = device;
+		},
+	};
+}
+
+test("desktop items run through the selected local ChatGPT account and keep their transcript on this device", async ({
+	page,
+}, testInfo) => {
+	const { sent, received, stopped, cloudWrites, previewFetches, scope: switchTo } = await localDesktop(page);
 	await page.goto("/tasks");
 	const create = page.getByRole("button", { name: "Create", exact: true });
 	await expect(create).toHaveAttribute("aria-haspopup", "menu");
@@ -260,15 +275,17 @@ test("desktop items run through the selected local ChatGPT account and keep thei
 	expect(cloudOutbox).toEqual([]);
 
 	for (const scope of ["device", "owner"] as const) {
-		deviceId = scope === "device" ? "local-device-two" : "local-device-one";
-		ownerId = scope === "owner" ? "other-local-owner" : person.id;
+		switchTo(
+			scope === "owner" ? "other-local-owner" : person.id,
+			scope === "device" ? "local-device-two" : "local-device-one",
+		);
 		await page.reload();
 		await expect(page.getByText("This local item is unavailable on this device.")).toBeVisible();
 		await expect(create).toHaveAttribute("aria-haspopup", "menu");
 		await expect(page.getByText(sensitive, { exact: true })).toHaveCount(0);
 	}
 
-	ownerId = person.id;
+	switchTo(person.id, "local-device-one");
 	await page.goto(created);
 	await expect(page.getByText(response, { exact: true })).toBeVisible();
 	const row = page.getByRole("button", { name: /Private local prompt GPT Local/ });
@@ -280,4 +297,67 @@ test("desktop items run through the selected local ChatGPT account and keep thei
 	expect(sent).toEqual([]);
 	expect(cloudWrites).toEqual([]);
 	expect(previewFetches).toEqual([]);
+});
+
+test("a local item shares only completed replies by choice, retaining a failed delivery for retry", async ({
+	page,
+}) => {
+	const { received } = await localDesktop(page);
+	const shared: unknown[] = [];
+	await page.route("**/v1/items/local-result", (route) => {
+		shared.push(route.request().postDataJSON());
+		return route.fulfill(shared.length === 1 ? { status: 503, json: {} } : { json: { ok: true } });
+	});
+	await page.goto("/tasks/local-new");
+	const permission = page.getByRole("checkbox", { name: /Sync with my main Bot/ });
+	await expect(permission).not.toBeChecked();
+	await page.getByRole("main").getByRole("button", { name: "Create", exact: true }).click();
+	const composer = page.getByRole("textbox", { name: "Message ChatGPT" });
+	async function send(text: string) {
+		await composer.fill(text);
+		await composer.press("Enter");
+	}
+	await send(sensitive);
+	await expect(page.getByText(response, { exact: true })).toBeVisible();
+	expect(shared).toEqual([]);
+	const model = page.getByRole("button", { name: "Model", exact: true });
+	const save = page.getByRole("button", { name: "Save", exact: true });
+	await model.click();
+	await permission.check();
+	await save.click();
+	const retry = page.getByRole("button", { name: "Try again", exact: true });
+	await expect(retry).toBeVisible();
+	await page.reload();
+	await retry.click();
+	await expect(page.getByRole("alert")).toHaveCount(0);
+	const first = {
+		ownerId: person.id,
+		deviceId: "local-device-one",
+		sessionId: `session-${person.id}-local-device-one`,
+		taskId: page.url().split("/").at(-1),
+		resultId: received[0]?.id,
+		turn: 2,
+		model: "GPT Local",
+		request: sensitive,
+		result: response,
+	};
+	expect(shared).toEqual([first, first]);
+	await send(interruptedPrompt);
+	await expect(page.getByText(interruptedPartial, { exact: true })).toBeVisible();
+	await send(replacementPrompt);
+	await expect(page.getByText(replacementResponse, { exact: true })).toBeVisible();
+	await expect.poll(() => shared.length).toBe(3);
+	expect(shared[2]).toEqual({
+		...first,
+		resultId: received[2]?.id,
+		turn: 6,
+		latestRequest: replacementPrompt,
+		result: replacementResponse,
+	});
+	await model.click();
+	await permission.uncheck();
+	await save.click();
+	await send("Keep this new reply local");
+	await expect(page.getByText(response, { exact: true })).toHaveCount(2);
+	expect(shared).toHaveLength(3);
 });

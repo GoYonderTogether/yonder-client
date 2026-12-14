@@ -188,7 +188,10 @@ export async function sendLocalTask(
 				(current) =>
 					current && {
 						...current,
-						messages: [...current.messages, { id: requestId, role: "assistant", content: text }],
+						messages: [
+							...current.messages,
+							{ id: requestId, role: "assistant", content: text, ...(failure ? {} : { completedWith: choice.name }) },
+						],
 					},
 			);
 	} catch {
@@ -198,6 +201,7 @@ export async function sendLocalTask(
 		key,
 		failure && history.snapshot().some((task) => task.id === id) ? { inProgress: false, error: failure } : undefined,
 	);
+	if (!failure && text.trim() && task.shareWithBot) return requestId;
 }
 
 function errorMessage(error: unknown) {
