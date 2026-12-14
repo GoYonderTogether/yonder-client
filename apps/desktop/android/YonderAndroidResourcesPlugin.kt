@@ -132,6 +132,26 @@ class YonderAndroidResourcesPlugin(private val host: Activity) : Plugin(host) {
     invoke.resolveObject(true)
   }
 
+  private fun permissionSettings(id: String): Intent = when (id) {
+    "usage" -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+    "notifications" -> Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+    "calendar", "contacts", "location", "sms" ->
+      Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${host.packageName}"))
+    else -> throw AndroidResourceFailure("unavailable")
+  }
+
+  @Command
+  fun openSettings(invoke: Invoke) {
+    host.runOnUiThread {
+      onTool(invoke) {
+        if (!host.hasWindowFocus()) denied()
+        val id = connector(invoke.getArgs().getString("connectorId"))
+        host.startActivity(permissionSettings(id))
+        invoke.resolve()
+      }
+    }
+  }
+
   @Command
   fun prepare(invoke: Invoke) {
     host.runOnUiThread {
@@ -144,8 +164,7 @@ class YonderAndroidResourcesPlugin(private val host: Activity) : Plugin(host) {
             if (id == "sms" && !smsSupported()) throw AndroidResourceFailure("unavailable")
             requestPermissionForAlias(id, invoke, "permissionResult")
           }
-          "usage", "notifications" -> startActivityForResult(invoke, Intent(if (id == "usage")
-            Settings.ACTION_USAGE_ACCESS_SETTINGS else Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), "settingsResult")
+          "usage", "notifications" -> startActivityForResult(invoke, permissionSettings(id), "settingsResult")
           "files" -> startActivityForResult(invoke, Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
             treeFlags or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), "treeResult")
           else -> throw AndroidResourceFailure("unavailable")
@@ -164,6 +183,7 @@ class YonderAndroidResourcesPlugin(private val host: Activity) : Plugin(host) {
   fun treeResult(invoke: Invoke, result: ActivityResult) = onTool(invoke) {
     val data = result.data
     val uri = data?.data
+    if (result.resultCode == Activity.RESULT_CANCELED) throw AndroidResourceFailure("cancelled")
     if (result.resultCode != Activity.RESULT_OK || data == null || uri == null || data.flags and treeFlags != treeFlags)
       throw AndroidResourceFailure("permission_denied")
     prepared(invoke, uri)

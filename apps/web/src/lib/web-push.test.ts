@@ -65,3 +65,15 @@ test("explicitly turning off Web Push survives reconnection despite granted brow
 	expect(await requestBrowserNotificationPermission()).toBe("granted");
 	expect(browserNotificationPermission()).toBe("granted");
 });
+
+test("a stalled worker cannot hold enrollment indefinitely", async () => {
+	vi.useFakeTimers();
+	try {
+		vi.stubGlobal("navigator", { serviceWorker: { ...serviceWorker, ready: new Promise(() => {}) } });
+		const attempt = subscribeWebPush("AQID");
+		await vi.advanceTimersByTimeAsync(10001);
+		expect(await attempt).toBeNull();
+	} finally {
+		vi.useRealTimers();
+	}
+});

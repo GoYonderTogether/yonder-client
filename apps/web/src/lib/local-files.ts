@@ -6,6 +6,7 @@ import {
 	type AndroidPermission,
 	androidResourcesSupported,
 	androidStatuses,
+	openAndroidResourceSettings,
 	prepareAndroidConnector,
 	revokeAndroidGrant,
 	writeAndroidGrant,
@@ -148,7 +149,8 @@ export function createLocalFilesAdapter(
 			);
 		},
 		async openPermissionSettings(connectorId) {
-			if (isAppleConnector(connectorId)) await openAppleResourceSettings(connectorId);
+			if (isAndroidConnector(connectorId)) await openAndroidResourceSettings(connectorId);
+			else if (isAppleConnector(connectorId)) await openAppleResourceSettings(connectorId);
 		},
 		async authorize(config) {
 			if (isAndroidConnector(config.connectorId)) {
@@ -214,38 +216,26 @@ export function useLocalFilesAdapter(): LocalFilesAdapter | undefined {
 	const [androidPermissions, setAndroidPermissions] = useState<Partial<Record<AndroidConnectorId, AndroidPermission>>>(
 		{},
 	);
-	useEffect(() => {
-		if (!android) return;
-		let active = true;
-		const refresh = () => {
-			if (isForeground())
-				void androidStatuses()
-					.then((result) => {
-						if (active) setAndroidPermissions(result);
-					})
-					.catch(() => {});
-		};
-		const stopForeground = subscribeForeground(refresh);
-		const stopGrants = onLocalFilesChanged(refresh);
-		refresh();
-		return () => {
-			active = false;
-			stopForeground();
-			stopGrants();
-		};
-	}, [android]);
 	const [statuses, setStatuses] = useState<Partial<Record<AppleConnectorId, AppleResourcePermission>>>({});
 	useEffect(() => {
-		if (!apple) return;
+		if (!apple && !android) return;
 		let active = true;
 		let revision = 0;
 		const refresh = () => {
 			const current = ++revision;
-			void appleResourceStatuses()
-				.then((result) => {
-					if (active && current === revision) setStatuses(result);
-				})
-				.catch(() => {});
+			if (android) {
+				void androidStatuses()
+					.then((result) => {
+						if (active && current === revision) setAndroidPermissions(result);
+					})
+					.catch(() => {});
+			} else {
+				void appleResourceStatuses()
+					.then((result) => {
+						if (active && current === revision) setStatuses(result);
+					})
+					.catch(() => {});
+			}
 		};
 		const stop = subscribeForeground(() => {
 			if (isForeground()) refresh();
@@ -259,7 +249,7 @@ export function useLocalFilesAdapter(): LocalFilesAdapter | undefined {
 			stopNativeFocus();
 			stopChanges();
 		};
-	}, [apple]);
+	}, [apple, android]);
 	return useMemo(
 		() => (context ? createLocalFilesAdapter(context, statuses, androidPermissions) : undefined),
 		[context, statuses, androidPermissions],

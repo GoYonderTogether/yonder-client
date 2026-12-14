@@ -2,12 +2,17 @@ import { Button, RecordingGlyph } from "@yonder/ui-components";
 import { Camera, CornerUpRight, FileText, Images } from "lucide-react";
 import { type RefObject, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type IosAttachmentIssue, isIphoneAttachmentHost, pickIphoneAttachments } from "../lib/ios-chat-attachments.ts";
+import {
+	getIphonePhotoAccess,
+	type IosAttachmentIssue,
+	isIphoneAttachmentHost,
+	pickIphoneAttachments,
+} from "../lib/ios-chat-attachments.ts";
 import { IosComposerPhotoBrowser } from "./composer-ios-photo-browser.tsx";
 import type { ComposerProps } from "./composer-props.ts";
 import type { VisitRelayAction } from "./visit-relay.tsx";
 
-type PickerMode = "photos" | "camera" | "documents";
+type PickerMode = "album" | "photos" | "camera" | "documents";
 type PickerRequest = { scope: string; mode: PickerMode; photoIds?: string[]; limit: number; sendOriginal: boolean };
 
 export function useIosComposerAttachments({
@@ -16,6 +21,7 @@ export function useIosComposerAttachments({
 	enabled,
 	direct,
 	limit,
+	draftLimit,
 	addButton,
 	onFiles,
 }: {
@@ -24,8 +30,9 @@ export function useIosComposerAttachments({
 	enabled: boolean;
 	direct: boolean;
 	limit: number;
+	draftLimit: number;
 	addButton: RefObject<HTMLDivElement | null>;
-	onFiles: (files: File[], original: boolean) => void;
+	onFiles: (files: File[], original: boolean, draft: boolean) => void;
 }) {
 	const iphone = mobile && isIphoneAttachmentHost();
 	const [panelScope, setPanelScope] = useState<string>();
@@ -44,27 +51,45 @@ export function useIosComposerAttachments({
 		setImportedRequest(undefined);
 	}
 	const report = useEffectEvent((value: IosAttachmentIssue) => setIssue({ scope, value }));
-	const receive = useEffectEvent((files: File[], original: boolean) => onFiles(files, original));
+	const receive = useEffectEvent((files: File[], original: boolean, draft: boolean) => onFiles(files, original, draft));
 
 	useLayoutEffect(() => {
 		if (!active) return;
 		const controller = new AbortController();
-		void pickIphoneAttachments({
-			documents: active.mode === "documents",
-			camera: active.mode === "camera",
-			photoIds: active.photoIds,
-			allowPhotoFit: direct && active.mode === "photos" && !active.sendOriginal,
-			limit: active.limit,
-			signal: controller.signal,
-			onImport: () => setImportedRequest(active),
-		}).then(
+		const select = async () => {
+			if (active.mode === "album") {
+				// Only a pre-existing grant enables in-app browsing. PHPicker selects individual
+				// items without access, and its Add button must never send a message.
+				const permission = await getIphonePhotoAccess().catch(() => "undetermined");
+				if (controller.signal.aborted) return;
+				if (permission === "full" || permission === "limited") {
+					setAlbumOpen(true);
+					return;
+				}
+				if (!draftLimit) {
+					report("tooManyFiles");
+					return;
+				}
+			}
+			return pickIphoneAttachments({
+				documents: active.mode === "documents",
+				camera: active.mode === "camera",
+				photoIds: active.photoIds,
+				allowPhotoFit: direct && active.mode === "photos" && !active.sendOriginal,
+				limit: active.mode === "album" ? draftLimit : active.limit,
+				signal: controller.signal,
+				onImport: () => setImportedRequest(active),
+			});
+		};
+		void select().then(
 			(result) => {
 				if (controller.signal.aborted) return;
 				setRequest(undefined);
 				setImportedRequest(undefined);
-				if (result.files.length && (!direct || !result.issue)) {
+				if (!result) return;
+				if (result.files.length && (active.mode === "album" || !direct || !result.issue)) {
 					setPanelScope(undefined);
-					receive(result.files, active.sendOriginal);
+					receive(result.files, active.sendOriginal, active.mode === "album");
 				}
 				if (result.issue) report(result.issue);
 			},
@@ -76,7 +101,7 @@ export function useIosComposerAttachments({
 			},
 		);
 		return () => controller.abort();
-	}, [active, direct]);
+	}, [active, direct, draftLimit]);
 
 	useLayoutEffect(() => {
 		if (!open || active || albumOpen) return;
@@ -112,10 +137,7 @@ export function useIosComposerAttachments({
 		direct,
 		open,
 		albumOpen,
-		showAlbum: () => {
-			setIssue(undefined);
-			setAlbumOpen(true);
-		},
+		showAlbum: () => choose("album"),
 		busy: open,
 		picking: Boolean(active),
 		importing,
@@ -207,6 +229,7 @@ export function IosComposerAttachmentPanel({
 					limit={picker.limit}
 					issue={picker.issue}
 					onClose={picker.close}
+					onSelectOnce={picker.showAlbum}
 					onSend={(ids, original) => picker.choose("photos", ids, original)}
 				/>
 			) : null}

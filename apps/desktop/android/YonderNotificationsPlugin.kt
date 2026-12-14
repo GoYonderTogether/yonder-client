@@ -18,6 +18,8 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailabilityLight
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -90,11 +92,23 @@ class YonderNotificationsPlugin(private val host: Activity) : Plugin(host) {
     }
   }
 
+  private fun channelBlocked() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+    manager.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE
+
+  private fun pushSupported(): Boolean {
+    if (FirebaseApp.getApps(host).none { it.name == FirebaseApp.DEFAULT_APP_NAME }) return false
+    // The app still receives live messages over its socket. Don't solicit a system
+    // permission for a channel this build or this device cannot register.
+    return when (GoogleApiAvailabilityLight.getInstance().isGooglePlayServicesAvailable(host)) {
+      ConnectionResult.SERVICE_MISSING, ConnectionResult.SERVICE_INVALID, ConnectionResult.SERVICE_DISABLED -> false
+      else -> true // During updates, keep the current registration and allow the normal retry.
+    }
+  }
+
   private fun status(): String {
+    if (!pushSupported()) return "unsupported"
     if (NotificationManagerCompat.from(host).areNotificationsEnabled()) {
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-        manager.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE
-      ) return "denied"
+      if (channelBlocked()) return "denied"
       permissionHistory.edit().putBoolean("requested", true).apply()
       return "granted"
     }
@@ -108,7 +122,11 @@ class YonderNotificationsPlugin(private val host: Activity) : Plugin(host) {
   @Command
   fun openSettings(invoke: Invoke) {
     val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-      Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+      if (NotificationManagerCompat.from(host).areNotificationsEnabled() && channelBlocked()) {
+        Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+          .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, host.packageName)
+          .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, CHANNEL)
+      } else Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
         .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, host.packageName)
     } else {
       Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${host.packageName}"))
@@ -125,8 +143,9 @@ class YonderNotificationsPlugin(private val host: Activity) : Plugin(host) {
 
   @Command
   fun requestPermission(invoke: Invoke) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || status() == "granted") {
-      invoke.resolveObject(status() == "granted")
+    val current = status()
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || current != "default") {
+      invoke.resolveObject(current == "granted")
       return
     }
     permissionHistory.edit().putBoolean("requested", true).apply()
@@ -140,7 +159,7 @@ class YonderNotificationsPlugin(private val host: Activity) : Plugin(host) {
 
   @Command
   fun pushRegistration(invoke: Invoke) {
-    if (FirebaseApp.getApps(host).isEmpty()) {
+    if (!pushSupported()) {
       invoke.resolve()
       return
     }

@@ -17,7 +17,11 @@ import {
 	requestMacMicrophone,
 	supportsMacPermissions,
 } from "../lib/mac-permissions.ts";
-import { nativeNotificationPermission, requestNativeNotificationPermission } from "../lib/native-notifications.ts";
+import {
+	nativeNotificationPermission,
+	openNativeNotificationSettings,
+	requestNativeNotificationPermission,
+} from "../lib/native-notifications.ts";
 import { NATIVE_NOTIFICATION_PERMISSION_CHANGED } from "../lib/notification-permission.ts";
 import { isDesktopShell } from "../lib/platform.ts";
 
@@ -73,7 +77,9 @@ function AuthorizationCards() {
 		const current = ++revision.current;
 		const states = await (mac
 			? macPermissionStatus({ includeDiskAccess: true })
-			: nativeNotificationPermission().then((notifications) => ({ notifications }))
+			: nativeNotificationPermission().then((notifications) => ({
+					notifications: notifications === "unsupported" ? ("unknown" as const) : notifications,
+				}))
 		).catch(() => ({}));
 		if (current === revision.current) setStatuses(states ?? {});
 	}, [mac]);
@@ -111,6 +117,8 @@ function AuthorizationCards() {
 			} else if (permission === "notifications" && status === "default") {
 				await requestNativeNotificationPermission();
 				window.dispatchEvent(new Event(NATIVE_NOTIFICATION_PERMISSION_CHANGED));
+			} else if (permission === "notifications") {
+				if (!(await openNativeNotificationSettings())) setError("me.macPermissions.failed");
 			} else if (
 				status === "off" &&
 				(permission === "screenRecording" || permission === "accessibility") &&

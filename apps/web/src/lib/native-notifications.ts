@@ -40,12 +40,14 @@ export async function requestNativeNotificationPermission(): Promise<boolean> {
 	return isTauri() && (await command<boolean>("request_permission"));
 }
 
-export async function nativeNotificationPermission(): Promise<"granted" | "denied" | "default"> {
+export async function nativeNotificationPermission(): Promise<
+	"granted" | "denied" | "default" | "unknown" | "unsupported"
+> {
 	return isTauri() ? command("permission_status") : "default";
 }
 
-export async function openMobileNotificationSettings(): Promise<boolean> {
-	return isNativeMobileNotifications() && (await command<boolean>("open_settings"));
+export async function openNativeNotificationSettings(): Promise<boolean> {
+	return isTauri() && (await command<boolean>("open_settings"));
 }
 
 export async function nativePushRegistration(): Promise<NativePushRegistration | null> {

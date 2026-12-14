@@ -1,11 +1,43 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+export function firebaseResources(json) {
+	// Do not pass JSON parser errors (which quote the input) through to CI.
+	let config;
+	try {
+		config = JSON.parse(json);
+	} catch {
+		throw new Error("Invalid Firebase Android configuration");
+	}
+	const client = Array.isArray(config?.client)
+		? config.client.find((item) => item?.client_info?.android_client_info?.package_name === "net.yonderbot.app")
+		: null;
+	const project = config?.project_info;
+	const appId = client?.client_info?.mobilesdk_app_id;
+	const apiKey = client?.api_key?.[0]?.current_key;
+	const sender = project?.project_number;
+	if (
+		typeof sender !== "string" ||
+		!/^\d+$/u.test(sender) ||
+		typeof appId !== "string" ||
+		!appId.startsWith(`1:${sender}:android:`) ||
+		!/^1:\d+:android:[a-f0-9]+$/iu.test(appId) ||
+		typeof project?.project_id !== "string" ||
+		!project.project_id.trim() ||
+		typeof apiKey !== "string" ||
+		!/^A[\w-]{38}$/u.test(apiKey)
+	)
+		throw new Error("Expected Firebase Android client configuration for net.yonderbot.app");
+	return { google_app_id: appId, project_id: project.project_id, gcm_defaultSenderId: sender, google_api_key: apiKey };
+}
+
 export function prepareAndroidNotifications(android, source) {
 	const app = join(android, "app");
 	const firebaseConfig = join(app, "google-services.json");
-	if (process.env.YONDER_FIREBASE_ANDROID_CONFIG) {
-		copyFileSync(process.env.YONDER_FIREBASE_ANDROID_CONFIG, firebaseConfig);
+	const config = process.env.YONDER_FIREBASE_ANDROID_CONFIG || firebaseConfig;
+	if (process.env.YONDER_FIREBASE_ANDROID_CONFIG || existsSync(config)) {
+		firebaseResources(readFileSync(config, "utf8"));
+		if (config !== firebaseConfig) copyFileSync(config, firebaseConfig);
 	}
 
 	const gradle = join(app, "build.gradle.kts");

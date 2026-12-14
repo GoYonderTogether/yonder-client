@@ -45,7 +45,7 @@ sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
 xcrun --sdk iphonesimulator clang++ -isysroot "$sdk" -target "$(uname -m)-apple-ios18.0-simulator" \
     -std=c++17 -fobjc-arc -framework Contacts -framework UIKit -framework Photos \
     -framework Vision -framework ImageIO -framework UniformTypeIdentifiers \
-    AppleConnectorsCheck.mm ../../apps/desktop/apple/Apple{Contacts,Photos}.mm "${action_sources[@]}" -o "$app/AppleConnectorsFixture"
+    AppleConnectorsCheck.mm ../../apps/desktop/apple/Apple{Contacts,Photos}.mm ${action_sources[@]+"${action_sources[@]}"} -o "$app/AppleConnectorsFixture"
 codesign --force --sign - "$app"
 xcrun simctl bootstatus "$simulator" -b
 xcrun simctl install "$simulator" "$app"

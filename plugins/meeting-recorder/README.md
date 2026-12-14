@@ -16,7 +16,7 @@
 
 UI 先显示恢复状态，其次是无声提示，最后是回退结果。转写是否出字不参与收音判定。计时器和麦克风权限都不能单独证明正在收到声音。
 
-iOS 的锁屏和灵动岛需要主应用包含 `RecordingWidget.appex` 并开启 `NSSupportsLiveActivities`。通过 `ios-release.yml` 验收此能力时，对当前应用选择 `require_recording_widget=true`。工作流可用独立的 `IOS_RECORDING_PROVISIONING_PROFILE_BASE64`，或从 App Store Connect 只读查找与扩展、团队、发行证书匹配的描述文件。缺少匹配文件时普通构建会在摘要中告警，严格构建会失败。检查归档和导出包后，仍需在系统允许实时活动的设备上验证点击返回、暂停和结束。
+iOS 的锁屏和灵动岛需要主应用包含 `RecordingWidget.appex` 并开启 `NSSupportsLiveActivities`。当前应用的发行包必须通过扩展签名、版本和回跳地址校验。工作流优先使用独立的 `IOS_RECORDING_PROVISIONING_PROFILE_BASE64`。未配置时查找与团队和现有发行证书匹配的描述文件，缺少时通过 App Store Connect 注册录音扩展标识并创建独立描述文件。若账号权限不足，需手工提供该描述文件。检查归档和导出包后，仍需在系统允许实时活动的设备上验证点击返回、暂停和结束。
 
 `ownerId` 是当前 `person.id` 对应的本机归属键，**不是服务端鉴权凭据**。只有主窗口可以调用，先 `set_owner` 再操作；命令的 owner 必须匹配已激活账号。账号变更先停止旧录音；磁盘中的旧文件不转移到新账号。
 

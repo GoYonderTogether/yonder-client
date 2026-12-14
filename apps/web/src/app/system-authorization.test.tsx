@@ -22,6 +22,7 @@ const native = vi.hoisted(() => ({
 	requestDesktop: vi.fn(),
 	openDisk: vi.fn(),
 	notificationStatus: vi.fn(),
+	openNotification: vi.fn(),
 	requestNotification: vi.fn(),
 	listen: vi.fn(),
 }));
@@ -38,6 +39,7 @@ vi.mock("../lib/mac-permissions.ts", () => ({
 }));
 vi.mock("../lib/native-notifications.ts", () => ({
 	nativeNotificationPermission: native.notificationStatus,
+	openNativeNotificationSettings: native.openNotification,
 	requestNativeNotificationPermission: native.requestNotification,
 }));
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ listen: native.listen }) }));
@@ -148,4 +150,14 @@ test("an older shell without a disk status shows a neutral link to its settings"
 	native.openDisk.mockRejectedValueOnce(new Error("blocked"));
 	fireEvent.click(disk.getByRole("button", { name: "打开设置" }));
 	expect(await dialog.findByRole("alert")).toHaveTextContent("无法打开此权限，请重试。");
+});
+
+test("Windows notification controls open Windows settings when status is unknown", async () => {
+	world.notification = "unknown";
+	native.openNotification.mockResolvedValue(true);
+	const dialog = await open("windows", "en");
+	const row = within(dialog.getByRole("group", { name: "Notifications for new messages" }));
+	fireEvent.click(await row.findByRole("button", { name: /Open settings/i }));
+	await waitFor(() => expect(native.openNotification).toHaveBeenCalledOnce());
+	expect(native.openSettings).not.toHaveBeenCalled();
 });

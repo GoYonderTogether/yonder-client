@@ -20,6 +20,7 @@ export function NativePushRegistration() {
 		let saved: string | null | undefined;
 		let enrollment: boolean | undefined;
 		let granted = false;
+		let revision = 0;
 		const android = updatePlatform() === "android";
 		let pending: Promise<void> = Promise.resolve();
 		let timer: number | undefined;
@@ -40,13 +41,13 @@ export function NativePushRegistration() {
 			pending = pending
 				.then(async () => {
 					const key = token ? JSON.stringify(token) : null;
-					if (!active) return;
+					if (!active || !!token !== granted) return;
 					if (key !== saved) {
 						if (token) await api.registerPushToken(token);
 						else await api.unregisterPushToken();
 						saved = key;
 					}
-					if (!active) return;
+					if (!active || !!token !== granted) return;
 					if (android) {
 						const enabled = granted && token?.provider === "fcm";
 						if (enabled !== enrollment) {
@@ -62,27 +63,31 @@ export function NativePushRegistration() {
 					window.clearTimeout(timer);
 					timer = undefined;
 					failures = 0;
-					setPushStatus(token ? "ready" : "pending");
+					setPushStatus(token && granted ? "ready" : "pending");
 				})
 				.catch(retry);
 		};
 		const sync = () => {
 			if (document.visibilityState !== "visible") return;
+			const current = ++revision;
 			void nativeNotificationPermission()
 				.then(async (status) => {
-					if (!active) return;
+					if (!active || current !== revision) return;
 					granted = status === "granted";
 					if (!granted) {
-						if (status === "denied") register(null);
+						setPushStatus("pending");
+						if (status === "denied" || status === "unsupported" || (status === "default" && saved)) register(null);
 						return;
 					}
 					const token = await nativePushRegistration();
-					if (!active || !granted) return;
+					if (!active || current !== revision || !granted) return;
 					// An unavailable token often means the platform is still registering. Keep the last valid one.
 					if (token) register(token);
 					else retry();
 				})
-				.catch(retry);
+				.catch(() => {
+					if (current === revision) retry();
+				});
 		};
 		void listenNativePushRegistration((token) => {
 			if (granted) register(token);

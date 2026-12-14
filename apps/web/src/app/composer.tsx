@@ -191,10 +191,11 @@ export function Composer({
 		enabled: !disabled && !readOnly && !sending && !attachmentPickerBlocked,
 		direct: Boolean(pickedFiles),
 		limit: pickedFiles ? CHAT_ATTACHMENT_LIMIT : Math.max(0, CHAT_ATTACHMENT_LIMIT - files.length),
+		draftLimit: Math.max(0, CHAT_ATTACHMENT_LIMIT - files.length),
 		addButton: addMenu,
-		onFiles: (selected, original) => {
+		onFiles: (selected, original, draftOnly) => {
 			interrupt();
-			if (pickedFiles) pickedFiles.send(selected, original);
+			if (pickedFiles && !draftOnly) pickedFiles.send(selected, original);
 			else addDraftFiles(selected);
 		},
 	});

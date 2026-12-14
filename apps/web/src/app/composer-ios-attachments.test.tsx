@@ -181,15 +181,39 @@ test("Files opens directly without requesting photo access and discards a stale 
 	expect(htmlFileClick).not.toHaveBeenCalled();
 });
 
+test.each(["undetermined", "denied", "restricted"])(
+	"one-off photos with %s library access go to the draft without opening Photos or sending",
+	async (permission) => {
+		invoke.mockImplementation(async (name: string, args) => {
+			if (name === command("photo_access")) return permission;
+			if (name === command("pick"))
+				args.result.onmessage({ files: [{ index: 0, name: "picked.jpg", mime: "image/jpeg" }] });
+			if (name === command("take")) return [1, 2, 3];
+		});
+		const send = vi.fn();
+		const { attach, onFiles } = renderIphone(17, {
+			pickedFiles: { send, retry: vi.fn(), discard: vi.fn(), failed: false },
+		});
+		attach();
+		fireEvent.click(screen.getByRole("button", { name: "Album" }));
+		await waitFor(() =>
+			expect(onFiles).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ name: "picked.jpg" })]),
+		);
+		expect(send).not.toHaveBeenCalled();
+		expect(invoke).toHaveBeenCalledWith(command("photo_access"), undefined);
+		expect(invoke).toHaveBeenCalledWith(
+			command("pick"),
+			expect.objectContaining({ documents: false, camera: false, photoIds: undefined, limit: 10 }),
+		);
+		expect(invoke.mock.calls.some(([key]) => key === command("photo_page"))).toBe(false);
+	},
+);
+
 test("an open Album refreshes after limited Photos access changes", async () => {
-	let permission = "undetermined";
 	let permitted = false;
 	vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
-	invoke.mockImplementation(async (name: string, args) => {
-		if (name === command("photo_access")) {
-			if (args.request) permission = "limited";
-			return permission;
-		}
+	invoke.mockImplementation(async (name: string, _args) => {
+		if (name === command("photo_access")) return "limited";
 		if (name === command("photo_albums")) return [];
 		if (name === command("photo_page"))
 			return { assets: permitted ? [{ id: "permitted", createdAt: null }] : [], more: false };
@@ -199,14 +223,11 @@ test("an open Album refreshes after limited Photos access changes", async () => 
 	attach();
 	expect(invoke).not.toHaveBeenCalled();
 	fireEvent.click(screen.getByRole("button", { name: "Album" }));
-	const allow = await screen.findByRole("button", { name: "Allow recent photos" });
-	expect(invoke).not.toHaveBeenCalledWith(command("photo_access"), { request: true });
-	fireEvent.click(allow);
 	expect(await screen.findByRole("button", { name: "Manage access" })).toBeEnabled();
 	permitted = true;
 	act(() => void window.dispatchEvent(new Event("yonder-ios-photo-library-change")));
 	expect(await screen.findByRole("button", { name: "Select photo 1" })).toBeEnabled();
-	expect(invoke).toHaveBeenCalledWith(command("photo_access"), { request: true });
+	expect(invoke).not.toHaveBeenCalledWith(command("photo_access"), { request: true });
 	expect(invoke).toHaveBeenCalledWith(command("photo_page"), { albumId: null, offset: 0, limit: 36 });
 });
 

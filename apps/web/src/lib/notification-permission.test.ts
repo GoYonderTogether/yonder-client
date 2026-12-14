@@ -32,11 +32,11 @@ test("the first successful foreground send and manual settings share a single ma
 	window.addEventListener(NATIVE_NOTIFICATION_PERMISSION_CHANGED, changed, { once: true });
 	const first = requestNotificationsAfterSend();
 	const second = requestNotificationsAfterSend();
-	const manual = enableNotifications(async () => null);
+	const manual = enableNotifications();
 	await vi.waitFor(() => expect(native.request).toHaveBeenCalledOnce());
 	allow(true);
 	await Promise.all([first, second]);
-	await expect(manual).resolves.toEqual({ state: "granted", registration: null });
+	await expect(manual).resolves.toBe("granted");
 	await requestNotificationsAfterSend();
 	expect(native.request).toHaveBeenCalledOnce();
 	expect(changed).toHaveBeenCalledOnce();

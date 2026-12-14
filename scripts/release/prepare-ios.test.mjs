@@ -59,7 +59,7 @@ test("iOS preparation writes export compliance and background modes", { skip: pr
 		assert.equal(value(), "false");
 		assert.deepEqual(backgroundModes(), ["remote-notification", "audio"]);
 		const prepared = readFileSync(join(apple, "yonder-desktop.xcodeproj/project.pbxproj"), "utf8");
-		for (const flag of ["CoreML", "Accelerate", "Network", "-lc++"]) {
+		for (const flag of ["CoreML", "Accelerate", "Network", "PhotosUI", "-lc++"]) {
 			assert.equal(prepared.split(`"${flag}"`).length - 1, 1, flag);
 		}
 	} finally {
@@ -106,7 +106,7 @@ targets:
         embed: false
 `,
 		);
-		const run = (style) =>
+		const run = (style, build = "127", version = "1.2.7") =>
 			execFileSync(process.execPath, [join(desktop, "prepare-ios.mjs")], {
 				env: {
 					...process.env,
@@ -114,8 +114,8 @@ targets:
 					IOS_BUNDLE_ID: "net.test.preview",
 					IOS_PROFILE_NAME: "Fixture App",
 					IOS_RECORDING_PROFILE_NAME: "Fixture Widget",
-					BUILD_NUMBER: "127",
-					MARKETING_VERSION: "1.2.7",
+					BUILD_NUMBER: build,
+					MARKETING_VERSION: version,
 					YONDER_IOS_PUSH: "0",
 				},
 			});
@@ -127,7 +127,38 @@ targets:
 		assert.equal(get(join(apple, "RecordingWidget/Info.plist"), "CFBundleVersion"), "127");
 		assert.match(readFileSync(project, "utf8"), /RecordingWidget.appex in Embed/);
 		assert.match(readFileSync(project, "utf8"), /RecordingBot.png in Resources/);
-		run("distribution");
+		const spec = readFileSync(join(apple, "project-yonder.yml"), "utf8");
+		const script = spec.split("script: |\n")[1].split("\n    dependencies:")[0];
+		const mac = resolve("apps/desktop/src-tauri/Info.plist");
+		const filtered = join(root, "Yonder-iOS.plist");
+		const desktopKeys = [
+			"NSAccessibilityUsageDescription",
+			"NSAppleEventsUsageDescription",
+			"NSAppDataUsageDescription",
+			"NSScreenCaptureUsageDescription",
+		];
+		execFileSync("/bin/sh", ["-c", script], {
+			env: { ...process.env, SCRIPT_INPUT_FILE_0: mac, SCRIPT_OUTPUT_FILE_0: filtered },
+		});
+		for (const key of desktopKeys) {
+			assert.ok(get(mac, key));
+			assert.doesNotMatch(readFileSync(filtered, "utf8"), new RegExp(key));
+		}
+		assert.equal(get(filtered, "NSContactsUsageDescription"), get(mac, "NSContactsUsageDescription"));
+		assert.match(readFileSync(project, "utf8"), /INFOPLIST_FILE = "\$\(DERIVED_FILE_DIR\)\/Yonder-iOS.plist"/);
+
+		for (const [style, build] of [
+			["development", ""],
+			["distribution", "26121402"],
+			["distribution", "26121402.1"],
+		]) {
+			const version = "0.3.26121402";
+			run(style, build, version);
+			for (const file of [plist, join(apple, "RecordingWidget/Info.plist")]) {
+				assert.equal(get(file, "CFBundleShortVersionString"), version);
+				assert.equal(get(file, "CFBundleVersion"), build || version);
+			}
+		}
 		const settings = readFileSync(project, "utf8").match(/buildSettings = \{[^}]*\};/g);
 		const extension = settings.filter((block) => block.includes("net.test.preview.recording;"));
 		assert.equal(extension.length, 2);

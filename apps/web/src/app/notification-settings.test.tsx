@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
-import { NATIVE_NOTIFICATION_PERMISSION_CHANGED } from "../lib/notification-permission.ts";
+import { NATIVE_NOTIFICATION_PERMISSION_CHANGED, setPushStatus } from "../lib/notification-permission.ts";
 import { NotificationSettings } from "./notification-settings.tsx";
 
 const native = vi.hoisted(() => ({
@@ -9,7 +9,7 @@ const native = vi.hoisted(() => ({
 	requestTest: vi.fn(async () => ({ ok: true })),
 	show: vi.fn(async () => true),
 	mac: false,
-	permission: "default" as NotificationPermission,
+	permission: "default" as NotificationPermission | "unsupported" | "unknown",
 	preferences: undefined as { content: "full" | "hidden"; version: number; configured?: boolean } | undefined,
 	save: vi.fn(),
 	request: vi.fn(async () => false),
@@ -47,13 +47,14 @@ vi.mock("../lib/native-notifications.ts", () => ({
 	isNativeIosNotifications: () => native.ios,
 	isNativeMobileNotifications: () => native.ios,
 	nativeNotificationPermission: async () => native.permission,
-	openMobileNotificationSettings: native.openSettings,
+	openNativeNotificationSettings: native.openSettings,
 	showDesktopNotification: native.show,
 	requestNativeNotificationPermission: native.request,
 }));
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	setPushStatus("ready");
 	native.ios = true;
 	native.mac = false;
 	native.permission = "default";
@@ -177,4 +178,50 @@ test("preview choices remain reversible even when OS notification permission is 
 	view.rerender(<NotificationSettings />);
 	fireEvent.click(screen.getByRole("radio", { name: "notifications.preview.inside" }));
 	expect(native.save).toHaveBeenLastCalledWith({ content: "hidden", version: 3, configured: false });
+});
+
+test.each(["unknown", "denied"] as const)(
+	"Windows %s status opens system settings without claiming success",
+	async (status) => {
+		vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Windows NT 10.0");
+		try {
+			native.ios = false;
+			native.permission = status;
+			render(<NotificationSettings />);
+			const open = await screen.findByRole("button", { name: /^notifications.systemSettings/ });
+			expect(screen.queryByText("notifications.on")).toBeNull();
+			expect(!!screen.queryByText("notifications.test")).toBe(status === "unknown");
+			await act(async () => fireEvent.click(open));
+			expect(native.openSettings).toHaveBeenCalledOnce();
+			expect(native.openMacSettings).not.toHaveBeenCalled();
+			native.permission = "granted";
+			await act(async () => window.dispatchEvent(new Event("focus")));
+			expect(screen.getByText("notifications.on")).toBeDefined();
+		} finally {
+			vi.restoreAllMocks();
+		}
+	},
+);
+
+test("a phone with permission but no token retries registration before offering a test", async () => {
+	native.permission = "granted";
+	setPushStatus("unavailable");
+	render(<NotificationSettings />);
+	const retry = await screen.findByRole("button", { name: /notifications.retry/ });
+	expect(screen.queryByText("notifications.test")).toBeNull();
+	const sync = vi.fn();
+	window.addEventListener(NATIVE_NOTIFICATION_PERMISSION_CHANGED, sync, { once: true });
+	await act(async () => fireEvent.click(retry));
+	expect(sync).toHaveBeenCalledOnce();
+	await act(async () => setPushStatus("ready"));
+	expect(screen.getByText("notifications.test")).toBeDefined();
+});
+
+test("a phone without a push provider cannot request notifications", async () => {
+	native.permission = "unsupported";
+	render(<NotificationSettings />);
+	expect(await screen.findByText("notifications.mobileUnsupported")).toBeDefined();
+	expect(screen.getByRole<HTMLInputElement>("switch", { name: /notifications.enable/ }).disabled).toBe(true);
+	expect(screen.queryByText("notifications.test")).toBeNull();
+	expect(native.request).not.toHaveBeenCalled();
 });

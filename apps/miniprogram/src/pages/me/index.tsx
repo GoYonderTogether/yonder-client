@@ -3,6 +3,7 @@ import { RemoteAvatar } from "../../components/remote-avatar";
 import { action, Button, go, Page, Row } from "../../components/ui";
 import { t, useLocale } from "../../lib/i18n";
 import { api, useSession } from "../../lib/runtime";
+import { SubscriptionRow } from "./subscription-row";
 
 export default function Me() {
 	const { me, signOut } = useSession();
@@ -38,6 +39,7 @@ export default function Me() {
 						void action(() => api.updateMe({ settings: { locale: next } }));
 					}}
 				/>
+				{me?.member.id && <SubscriptionRow key={me.member.id} />}
 				<Row title={t("隐私政策", "Privacy policy")} onClick={() => go("/pages/legal/index?kind=privacy")} />
 				<Row title={t("用户协议", "Terms of service")} onClick={() => go("/pages/legal/index?kind=terms")} />
 			</View>

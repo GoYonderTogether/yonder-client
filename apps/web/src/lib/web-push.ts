@@ -74,7 +74,19 @@ function decodeBase64url(value: string): ArrayBuffer {
 export async function subscribeWebPush(publicKey: string): Promise<PushTokenRegistration | null> {
 	if (!webPushSupported() || browserNotificationPermission() !== "granted") return null;
 	const registration = await registerWebAppWorker();
-	await navigator.serviceWorker.ready;
+	// A failed worker install can leave ready pending forever. Free the retry path.
+	let timer: number | undefined;
+	try {
+		const ready = await Promise.race([
+			navigator.serviceWorker.ready,
+			new Promise<null>((resolve) => {
+				timer = window.setTimeout(() => resolve(null), 10000);
+			}),
+		]);
+		if (!ready || browserNotificationPermission() !== "granted") return null;
+	} finally {
+		window.clearTimeout(timer);
+	}
 	const existing = await registration.pushManager.getSubscription();
 	const key = decodeBase64url(publicKey);
 	const bound = existing?.options?.applicationServerKey;
@@ -103,9 +115,14 @@ export async function unsubscribeWebPush(): Promise<void> {
 	setDisabled(true);
 	confirmWebPush(undefined);
 	if (!webPushSupported()) return;
-	const registration = await navigator.serviceWorker.getRegistration(SCOPE);
-	const subscription = await registration?.pushManager.getSubscription();
-	await subscription?.unsubscribe().catch(() => {});
+	// Even if the browser cannot remove its copy, the login must still unregister.
+	try {
+		const registration = await navigator.serviceWorker.getRegistration(SCOPE);
+		const subscription = await registration?.pushManager.getSubscription();
+		await subscription?.unsubscribe();
+	} catch {
+		// The local opt-out prevents renewed enrollment on focus or reconnect.
+	}
 }
 
 /** A tap on a pushed notification, forwarded by the worker to the open window. */

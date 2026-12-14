@@ -73,6 +73,37 @@ the matching iOS build. App Store publication and WeChat publication require sep
 | `ci-windows.yml`     | it installed the old product with `scripts/install.ps1` and verified the installed CLI. That CLI does not exist any more, and the shell's Windows artifact is the Tauri nsis installer, which `desktop-release.yml` builds. |
 | `windows-native.yml` | it built `packages/sdk/native/*` — the old product's Node native addon. Nothing in the shell has native Node code.                                                                                                          |
 
+## Notification acceptance
+
+Record the tag, build number and installation used for each check. Separate OS permission,
+registration on the current session, provider acceptance and actual display. Keep tokens,
+subscription URLs, device identifiers and personal messages out of logs and screenshots.
+
+- For the current iOS app, verify production APNs on the exported app and the signed
+  `RecordingWidget.appex` in both archive and IPA. A matching distribution profile for
+  `net.yonderbot.app.recording` can be supplied in `IOS_RECORDING_PROVISIONING_PROFILE_BASE64`.
+  Otherwise the workflow uses the existing App Store Connect automation identity to match
+  the signing certificate and provision the extension. On a supported iPhone start a recording,
+  lock the screen, pause, resume, open it and finish. Repeat with Live Activities disabled.
+  Audio capture must continue without the activity.
+- For Android, configure `YONDER_FIREBASE_ANDROID_CONFIG_BASE64` with the base64-encoded
+  Android client configuration for `net.yonderbot.app`. Keep service-account files out of
+  the client build. Verify the APK and test with Google Play services available and unavailable.
+  Mark background push unverified when the build lacks configuration.
+- On the Web, subscribe through a direct gesture. Test the current subscription, then close
+  all tabs and verify a new notification opens its original conversation. On iOS use the
+  Home Screen app. Disable notifications and verify reconnecting preserves that choice.
+- On macOS and Windows, keep the installed app running in the background. Check a local
+  notification, block it in system settings and return. Verify the status after restoring
+  access. Test a message in a muted conversation and a hidden preview separately.
+- For each device connector, check cancellation, limited access where available, revocation
+  during use, restoration in system settings and disconnect. A previously authorized device
+  must stop answering after disconnect or account switch.
+
+The archived WeChat build keeps one-time subscription requests disabled unless the operator
+sets `YONDER_MINI_SUBSCRIBE_TEMPLATE_ID` for an approved template. Check accept, reject,
+settings and retry in WeChat. Consent to one request provides no evidence of delivery.
+
 ## Version scheme
 
 `0.<minor>.<YYMMDDNN>` — for example `0.3.26111201` (minor 3, 2026-11-12, sequence 01). `minor` is

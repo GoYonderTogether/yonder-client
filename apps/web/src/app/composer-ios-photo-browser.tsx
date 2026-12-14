@@ -25,6 +25,7 @@ export function IosComposerPhotoBrowser({
 	limit,
 	issue,
 	onClose,
+	onSelectOnce,
 	onSend,
 }: {
 	direct: boolean;
@@ -32,6 +33,7 @@ export function IosComposerPhotoBrowser({
 	limit: number;
 	issue: IosAttachmentIssue | undefined;
 	onClose: () => void;
+	onSelectOnce: () => void;
 	onSend: (ids: string[], original: boolean) => void;
 }) {
 	const { t } = useTranslation();
@@ -57,7 +59,7 @@ export function IosComposerPhotoBrowser({
 	const moreControl = useRef<HTMLDivElement>(null);
 	const grid = useRef<HTMLDivElement>(null);
 
-	const refresh = useCallback(async function recheck(action?: "request" | "manage" | "retry") {
+	const refresh = useCallback(async function recheck(action?: "manage" | "retry") {
 		if (permissionAction.current) {
 			refreshQueued.current = true;
 			return;
@@ -69,7 +71,7 @@ export function IosComposerPhotoBrowser({
 		}
 		try {
 			if (action === "manage") await manageIphonePhotoAccess();
-			const permission = await getIphonePhotoAccess(action === "request");
+			const permission = await getIphonePhotoAccess();
 			const permitted = permission === "full" || permission === "limited";
 			const available = permitted ? await listIphonePhotoAlbums().catch(() => []) : [];
 			if (epoch !== accessEpoch.current) return;
@@ -186,17 +188,10 @@ export function IosComposerPhotoBrowser({
 			? { label: t("app.retry"), run: () => void refresh("retry") }
 			: pageFailed
 				? { label: t("app.retry"), run: () => void loadPage(albumId, photos.length ? nextOffset : 0) }
-				: access === "undetermined"
-					? { label: t("composerAttachments.allowRecentPhotos"), run: () => void refresh("request") }
-					: access === "limited" || access === "denied"
-						? {
-								label: t(
-									access === "limited"
-										? "composerAttachments.manageRecentPhotos"
-										: "composerAttachments.openPhotoSettings",
-								),
-								run: () => void refresh("manage"),
-							}
+				: access === "limited"
+					? { label: t("composerAttachments.manageRecentPhotos"), run: () => void refresh("manage") }
+					: access === "undetermined" || access === "denied" || access === "restricted"
+						? { label: t("composerAttachments.pickPhotos"), run: onSelectOnce }
 						: undefined;
 	const previewId = preview === null ? undefined : selected[preview];
 	const errorKey =

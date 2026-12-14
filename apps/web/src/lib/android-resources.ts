@@ -23,6 +23,8 @@ async function androidResource<T>(command: string, args?: Record<string, unknown
 
 export const androidStatuses = () =>
 	androidResource<Partial<Record<AndroidConnectorId, AndroidPermission>>>("statuses");
+export const openAndroidResourceSettings = (connectorId: AndroidConnectorId) =>
+	androidResource<void>("openSettings", { connectorId });
 export const prepareAndroidConnector = (context: LocalFilesContext, connectorId: AndroidConnectorId) =>
 	androidResource<void>("prepare", { context, connectorId });
 export const writeAndroidGrant = (context: LocalFilesContext, grant: Revision & { connectorId: AndroidConnectorId }) =>

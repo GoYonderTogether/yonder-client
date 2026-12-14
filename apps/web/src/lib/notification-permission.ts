@@ -5,7 +5,6 @@
  * - macOS / Windows shell: the native permission; the app presents its own banners.
  * - Browser: `Notification.requestPermission`, then a Web Push subscription.
  */
-import type { PushTokenRegistration } from "@yonder/protocol";
 import { isForeground } from "./foreground.ts";
 import { isTauri } from "./keychain.ts";
 import {
@@ -18,12 +17,11 @@ import {
 	browserNotificationPermission,
 	listenWebPushOpen,
 	requestBrowserNotificationPermission,
-	subscribeWebPush,
 	unsubscribeWebPush,
 	webPushSupported,
 } from "./web-push.ts";
 
-export type NotificationPermissionState = "granted" | "denied" | "default" | "unsupported";
+export type NotificationPermissionState = Awaited<ReturnType<typeof nativeNotificationPermission>>;
 export const NATIVE_NOTIFICATION_PERMISSION_CHANGED = "yonder:notification-permission-changed";
 
 // Permission and server enrollment are separate. Never store the token in UI state.
@@ -81,29 +79,10 @@ export async function notificationPermissionState(): Promise<NotificationPermiss
 	return browserNotificationPermission();
 }
 
-export interface NotificationEnableResult {
-	state: NotificationPermissionState;
-	/** What to register with the server; null when this platform needs no token (desktop) or failed. */
-	registration: PushTokenRegistration | null;
-}
-
-/**
- * Ask for permission and produce the registration the server needs. Must be called from a direct
- * gesture on browsers: the permission prompt is refused otherwise.
- */
-export async function enableNotifications(publicKey: () => Promise<string | null>): Promise<NotificationEnableResult> {
-	if (isTauri()) {
-		const granted = await requestNativePermission();
-		if (!granted) return { state: await notificationPermissionState(), registration: null };
-		// NativePushRegistration owns token reads and retries once the installation is bound.
-		return { state: "granted", registration: null };
-	}
-	const permission = await requestBrowserNotificationPermission();
-	if (permission !== "granted") return { state: permission, registration: null };
-	const key = await publicKey().catch(() => null);
-	if (!key) return { state: "granted", registration: null };
-	const registration = await subscribeWebPush(key).catch(() => null);
-	return { state: "granted", registration };
+/** Ask on the user gesture. Only the registration mounted after device binding may enroll. */
+export async function enableNotifications(): Promise<NotificationPermissionState> {
+	if (!isTauri()) return requestBrowserNotificationPermission();
+	return (await requestNativePermission()) ? "granted" : notificationPermissionState();
 }
 
 /** Turning notifications off: drop the browser's subscription; the server row goes with it. */

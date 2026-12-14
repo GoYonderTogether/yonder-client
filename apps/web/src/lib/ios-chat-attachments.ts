@@ -19,8 +19,8 @@ async function call<T>(name: string, args?: Record<string, unknown>) {
 	return invoke<T>(plugin + name, args);
 }
 
-export function getIphonePhotoAccess(request = false) {
-	return call<IosPhotoAccess>("photo_access", { request });
+export function getIphonePhotoAccess() {
+	return call<IosPhotoAccess>("photo_access");
 }
 
 export function manageIphonePhotoAccess() {

@@ -36,6 +36,9 @@ export default defineConfig({
 			resolveApiBase(process.env.YONDER_MINI_API_BASE || (preview ? "http://127.0.0.1:8098" : undefined)),
 		),
 		YONDER_APP_VERSION: JSON.stringify(appVersion),
+		YONDER_MINI_SUBSCRIBE_TEMPLATE_ID: JSON.stringify(
+			preview ? "" : process.env.YONDER_MINI_SUBSCRIBE_TEMPLATE_ID?.trim() || "",
+		),
 	},
 	h5: {
 		publicPath: "/",

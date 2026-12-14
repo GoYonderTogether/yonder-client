@@ -402,3 +402,94 @@ for (const [platform, paired] of [
 		await expect.poll(() => [...removed].sort()).toEqual([...connectorIds].sort());
 	});
 }
+
+test("Android contacts: denied, grant from settings, focus, connect once, revoke", async ({ page }, info) => {
+	await isolateChat(page, { items: [] });
+	await page.setViewportSize({ width: 390, height: 770 });
+	await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
+	const target = device("dev_android", "Pixel", "android", true);
+	const connector = "android-contacts";
+	const instance = { ...grant("con_android", connector, target), currentDevice: true };
+	await page.route("**/v1/devices", (route) => route.fulfill({ json: { items: [target] } }));
+	await page.route("**/v1/me/sessions", (route) =>
+		route.fulfill({ json: { items: [{ id: "ses_android", current: true }] } }),
+	);
+	await page.route(
+		(url) => url.pathname === "/v1/connectors/catalog",
+		(route) =>
+			route.fulfill({
+				json: { items: [{ id: connector, name: "", description: "", kind: "device", platforms: ["android"] }] },
+			}),
+	);
+	let creates = 0;
+	let connected = false;
+	await page.route(
+		(url) => url.pathname === "/v1/connectors",
+		(route) => {
+			if (route.request().method() === "POST") {
+				expect(route.request().postDataJSON()).toMatchObject({ connectorId: connector, deviceId: target.id });
+				creates++;
+				connected = true;
+				return route.fulfill({ json: instance });
+			}
+			return route.fulfill({ json: { items: connected ? [instance] : [] } });
+		},
+	);
+	await page.route("**/v1/connectors/con_android", (route) => {
+		connected = false;
+		return route.fulfill({ json: { ok: true } });
+	});
+	await page.addInitScript(() => {
+		Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Linux; Android 14; Pixel)" });
+		localStorage.setItem("dev.yonder.desktop.refresh-token", "android-fixture");
+		localStorage.setItem("yonder.auto-connect:chat-person:dev_android", "1");
+		let system = "undetermined";
+		let authorized = false;
+		const actions: string[] = [];
+		Object.assign(window, {
+			androidActions: actions,
+			__TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
+			__TAURI_INTERNALS__: {
+				metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
+				transformCallback: () => 1,
+				unregisterCallback() {},
+				invoke: async (command: string, args: { connections?: { id: string }[] }) => {
+					if (command === "get_desktop_refresh_token") return "android-fixture";
+					if (!command.startsWith("plugin:yonder-android-resources|")) return null;
+					const action = command.split("|")[1];
+					if (action === "statuses") return { "android-contacts": system };
+					if (action === "ready") return { connections: authorized ? args.connections : [] };
+					actions.push(action);
+					if (action === "prepare" && system !== "granted") throw new Error("permission_denied");
+					if (action === "openSettings") system = "granted";
+					if (action === "authorize") authorized = true;
+					if (action === "revoke") authorized = false;
+					return true;
+				},
+			},
+		});
+	});
+	const actions = () => page.evaluate(() => (window as unknown as { androidActions: string[] }).androidActions);
+	await page.goto("/me/connectors");
+	await page.getByRole("button", { name: "连接 · 通讯录" }).click();
+	const dialog = page.getByRole("dialog", { name: "通讯录" });
+	const toggle = dialog.getByRole("switch", { name: /Pixel/ });
+	await page.screenshot({ path: info.outputPath("initial.png"), animations: "disabled" });
+	await toggle.click();
+	await expect(dialog.getByRole("alert")).toContainText("请到系统设置");
+	expect(creates).toBe(0);
+	await page.screenshot({ path: info.outputPath("denied.png"), animations: "disabled" });
+	await dialog.getByRole("button", { name: "打开系统设置" }).click();
+	await expect.poll(actions).toEqual(["prepare", "openSettings"]);
+	await page.evaluate(() => {
+		window.dispatchEvent(new Event("focus"));
+		window.dispatchEvent(new Event("focus"));
+	});
+	await expect(toggle).toBeChecked();
+	await expect.poll(actions).toEqual(["prepare", "openSettings", "prepare", "authorize"]);
+	expect(creates).toBe(1);
+	await page.screenshot({ path: info.outputPath("restored.png"), animations: "disabled" });
+	await toggle.click();
+	await expect(toggle).not.toBeChecked();
+	await expect.poll(actions).toContain("revoke");
+});

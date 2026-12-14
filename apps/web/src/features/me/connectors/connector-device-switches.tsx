@@ -41,6 +41,10 @@ export interface DeviceSwitchesProps {
 /** How long a grant may sit unready on an online device before the row says it is taking long. */
 export const WAITING_TIMEOUT_MS = 60_000;
 
+function hasPermissionSettings(id?: ConnectorId) {
+	return id?.startsWith("apple-") || (id?.startsWith("android-") && id !== "android-files" && id !== "android-clock");
+}
+
 type SwitchError = {
 	id: string;
 	key: string;
@@ -109,6 +113,16 @@ export function DeviceSwitches({
 
 	const granted = instances.filter((item) => members.some((member) => member.id === item.connectorId));
 	const waiting = device.status === "online" && granted.some((item) => item.status === "offline");
+	const needsSettings =
+		waiting && device.current && localFiles?.openPermissionSettings
+			? granted.find(
+					({ connectorId, status }) =>
+						status === "offline" &&
+						connectorId.startsWith("android-") &&
+						hasPermissionSettings(connectorId) &&
+						localFiles.permissionStatus?.(connectorId) === "undetermined",
+				)
+			: undefined;
 	const voiceMemos = granted.find((item) => item.connectorId === "apple-voice-memos" && item.status === "offline");
 	const voiceMemosStatus = localFiles?.permissionStatus?.("apple-voice-memos");
 	const canRestoreVoiceMemos =
@@ -129,7 +143,7 @@ export function DeviceSwitches({
 		} catch (failure) {
 			setError({
 				id: voiceMemos.connectorId,
-				key: applePermissionError(failure),
+				key: permissionError(failure),
 				permissionTarget: voiceMemos.connectorId,
 			});
 		} finally {
@@ -193,17 +207,18 @@ export function DeviceSwitches({
 			}
 			for (const member of prepared) await enable(member);
 		} catch (failure) {
+			if (permissionTarget === "android-files" && failure instanceof Error && failure.message === "cancelled") return;
 			const key = !on
 				? "connectors.disconnectFailed"
 				: targets.some((member) => member.id.startsWith("apple-") || member.id.startsWith("android-"))
-					? applePermissionError(failure)
+					? permissionError(failure)
 					: "connectors.connectFailed";
 			setError({
 				id,
 				key,
 				permissionTarget,
 				retry:
-					mayResume && key === "connectors.systemPermissionDenied" && permissionTarget?.startsWith("apple-")
+					mayResume && key === "connectors.systemPermissionDenied" && hasPermissionSettings(permissionTarget)
 						? targets
 						: undefined,
 			});
@@ -224,7 +239,7 @@ export function DeviceSwitches({
 
 	const deviceLine = `${t(`me.devices.platforms.${device.platform}`)}${device.current ? ` · ${t("me.account.sessionCurrent")}` : ""}${device.status === "offline" ? ` · ${t("me.devices.offline")}` : ""}`;
 
-	function applePermissionError(failure: unknown) {
+	function permissionError(failure: unknown) {
 		switch (failure instanceof Error ? failure.message : "") {
 			case "permission_denied":
 				return "connectors.systemPermissionDenied";
@@ -239,6 +254,14 @@ export function DeviceSwitches({
 		}
 	}
 
+	async function openSettings(id: ConnectorId) {
+		try {
+			await localFiles?.openPermissionSettings?.(id);
+		} catch {
+			setError({ id, key: "connectors.connectFailed" });
+		}
+	}
+
 	function errorOf(id: string) {
 		if (error?.id !== id) return undefined;
 		const permissionTarget =
@@ -246,7 +269,7 @@ export function DeviceSwitches({
 			(members.find((member) => member.id.startsWith("apple-"))?.id as ConnectorId | undefined);
 		const settings =
 			error.key === "connectors.systemPermissionDenied" &&
-			permissionTarget?.startsWith("apple-") &&
+			hasPermissionSettings(permissionTarget) &&
 			device.current &&
 			localFiles?.openPermissionSettings;
 		if (error.retry && (recoveredPermission === "granted" || recoveredPermission === "limited")) return undefined;
@@ -257,7 +280,7 @@ export function DeviceSwitches({
 					<button
 						type="button"
 						className="ms-[var(--spacing-2)] text-[var(--color-accent-text)] underline"
-						onClick={() => void settings(permissionTarget).catch(() => {})}
+						onClick={() => void openSettings(permissionTarget)}
 					>
 						{t("connectors.openSystemSettings")}
 					</button>
@@ -369,13 +392,19 @@ export function DeviceSwitches({
 			{waiting ? (
 				<li className={noteClass}>
 					<span className="min-w-0 flex-1">
-						{canRestoreVoiceMemos
-							? t("connectors.appleVoiceMemos.restoreHint")
-							: slow
-								? t("connectors.sheet.waitingTimeout")
-								: t("connectors.sheet.waitingAuth")}
+						{needsSettings
+							? t("connectors.sheet.permissionNeeded")
+							: canRestoreVoiceMemos
+								? t("connectors.appleVoiceMemos.restoreHint")
+								: slow
+									? t("connectors.sheet.waitingTimeout")
+									: t("connectors.sheet.waitingAuth")}
 					</span>
-					{canRestoreVoiceMemos ? (
+					{needsSettings ? (
+						<Button size="sm" disabled={busy !== null} onClick={() => void openSettings(needsSettings.connectorId)}>
+							{t("connectors.openSystemSettings")}
+						</Button>
+					) : canRestoreVoiceMemos ? (
 						<Button
 							size="sm"
 							loading={busy === "apple-voice-memos"}
@@ -398,7 +427,7 @@ export function DeviceSwitches({
 					{t(error.key)}
 				</li>
 			) : null}
-			{!applePair && connectButton && !granted.length && addable.some(masterMember) ? (
+			{!applePair && device.platform !== "android" && connectButton && !granted.length && addable.some(masterMember) ? (
 				<li className="px-[var(--spacing-4)] py-[var(--spacing-3)]">
 					<Button
 						variant="primary"

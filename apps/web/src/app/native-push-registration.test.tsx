@@ -6,13 +6,15 @@ import { readPushStatus } from "../lib/notification-permission.ts";
 import { NativePushRegistration } from "./native-push-registration.tsx";
 
 const native = vi.hoisted(() => ({
+	status: vi.fn(async () => "granted"),
+	unregister: vi.fn(),
 	callback: undefined as ((token: PushTokenRegistration) => void) | undefined,
 	read: vi.fn<() => Promise<PushTokenRegistration | null>>(),
 	register: vi.fn<() => Promise<void>>(),
 }));
 
 vi.mock("@yonder/ui-data", () => {
-	const data = { api: { registerPushToken: native.register }, client: {} };
+	const data = { api: { registerPushToken: native.register, unregisterPushToken: native.unregister }, client: {} };
 	return { useData: () => data, usePerson: () => ({ id: "mem_owner" }) };
 });
 vi.mock("../lib/native-notifications.ts", () => ({
@@ -22,7 +24,7 @@ vi.mock("../lib/native-notifications.ts", () => ({
 			native.callback = undefined;
 		};
 	},
-	nativeNotificationPermission: async () => "granted",
+	nativeNotificationPermission: native.status,
 	nativePushRegistration: native.read,
 }));
 vi.mock("../updates/drivers.ts", () => ({ updatePlatform: () => null }));
@@ -70,4 +72,15 @@ test("a temporarily unavailable token retries without a focus change, then stops
 	} finally {
 		vi.useRealTimers();
 	}
+});
+
+test.each(["unsupported", "denied"])("an installation with %s permission drops its old token", async (state) => {
+	native.status.mockResolvedValueOnce(state);
+	native.unregister.mockReset();
+	native.read.mockClear();
+	render(<NativePushRegistration />);
+	await act(async () => {});
+	expect(native.unregister).toHaveBeenCalledOnce();
+	expect(native.read).not.toHaveBeenCalled();
+	expect(readPushStatus()).toBe("pending");
 });

@@ -25,7 +25,6 @@ type DataSender = tauri::async_runtime::Sender<Option<Vec<u8>>>;
 
 extern "C" {
     fn yonder_apple_photos_status() -> i32;
-    fn yonder_apple_photos_request(context: *mut c_void, callback: extern "C" fn(*mut c_void, i32));
     fn yonder_ios_observe_chat_photos(webview: *mut c_void);
     fn yonder_ios_chat_photo_albums(context: *mut c_void, callback: DataCallback);
     fn yonder_ios_chat_photo_page(
@@ -61,31 +60,13 @@ extern "C" {
     fn yonder_ios_close_chat_attachments(webview: *mut c_void, session: *const c_char);
 }
 
-extern "C" fn complete_access(context: *mut c_void, status: i32) {
-    let channel = unsafe { Box::from_raw(context.cast::<tauri::async_runtime::Sender<i32>>()) };
-    let _ = channel.try_send(status);
-}
-
-// AppleResourceBridge.h defines the permission values shared with the Photos connector.
+// Chat reads existing access only. The Photos connector owns library authorization.
 #[tauri::command]
-async fn photo_access<R: Runtime>(
-    window: WebviewWindow<R>,
-    request: bool,
-) -> Result<&'static str, String> {
+fn photo_access<R: Runtime>(window: WebviewWindow<R>) -> Result<&'static str, String> {
     window
         .with_webview(|webview| unsafe { yonder_ios_observe_chat_photos(webview.inner()) })
         .map_err(|error| error.to_string())?;
-    let mut status = unsafe { yonder_apple_photos_status() };
-    if request && status == 0 {
-        let (send, mut receive) = tauri::async_runtime::channel::<i32>(1);
-        unsafe {
-            yonder_apple_photos_request(Box::into_raw(Box::new(send)).cast(), complete_access)
-        };
-        status = receive
-            .recv()
-            .await
-            .ok_or("photo authorization unavailable")?;
-    }
+    let status = unsafe { yonder_apple_photos_status() };
     Ok(match status {
         0 => "undetermined",
         1 => "full",
@@ -220,7 +201,7 @@ fn pick<R: Runtime>(
     let allow_photo_fit = allow_photo_fit.unwrap_or(false) && !documents && !camera;
     let photo_ids = photo_ids.unwrap_or_default();
     if (documents && camera)
-        || ((documents || camera) != photo_ids.is_empty())
+        || ((documents || camera) && !photo_ids.is_empty())
         || photo_ids.len() > limit as usize
         || photo_ids.iter().any(|id| id.is_empty() || id.len() > 256)
     {

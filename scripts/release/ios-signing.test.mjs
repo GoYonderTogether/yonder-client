@@ -84,6 +84,8 @@ exit "$APP_STORE_PREFLIGHT_EXIT"`,
 		KEY_ID: "synthetic",
 		ISSUER_ID: "synthetic",
 		APP_STORE_PREFLIGHT_EXIT: "0",
+		IOS_RECORDING_PROFILE_NAME: "Synthetic Recording",
+		WIDGET_CHECK_EXIT: "0",
 		FAKE_IPA: join(root, "fixture.ipa"),
 	};
 	function step(name, overrides) {
@@ -335,6 +337,9 @@ test(
 test("recording extension is checked at archive and export and uses a separate profile", mac, (t) => {
 	assert.match(workflow, /选择录音扩展的独立分发描述文件\n +if: \$\{\{ inputs.ios_app != 'next' \}\}/);
 	assert.match(workflow, /node \.\.\/\.\.\/scripts\/release\/ios-recording.mjs verify "\$app"/);
+	const missing = fixture(t);
+	missing.ipa();
+	assert.notEqual(missing.step("导出 IPA", { IOS_RECORDING_PROFILE_NAME: "" }).status, 0);
 	for (const shouldPass of [true, false]) {
 		const { step, ipa, env, run } = fixture(t);
 		ipa();

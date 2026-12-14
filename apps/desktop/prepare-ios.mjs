@@ -119,6 +119,7 @@ function applyAppleFrameworks() {
 			"UserNotifications",
 			"EventKit",
 			"Photos",
+			"PhotosUI",
 			"Vision",
 			"CoreLocation",
 			"MediaPlayer",
@@ -227,25 +228,69 @@ function applySharedKeychainAndIdentity() {
 	}
 }
 
-// The widget lives in its own signed .appex. Development can provision it
-// automatically. Manual distribution requires a separate, installed profile.
-function prepareRecordingWidget() {
+// Tauri merges Info.plist (also required by macOS debug builds) into Info.ios.plist
+// *after* this script runs. Keep the original input and filter only the host build copy.
+const privacyStep = `    preBuildScripts:
+      - name: Prepare iOS permissions
+        inputFiles: ["$(SRCROOT)/yonder-desktop_iOS/Info.plist"]
+        outputFiles: ["$(DERIVED_FILE_DIR)/Yonder-iOS.plist"]
+        script: |
+          set -eu
+          cp "$SCRIPT_INPUT_FILE_0" "$SCRIPT_OUTPUT_FILE_0"
+          for key in NSAccessibilityUsageDescription NSAppleEventsUsageDescription NSAppDataUsageDescription NSScreenCaptureUsageDescription; do
+            if plutil -extract "$key" raw "$SCRIPT_OUTPUT_FILE_0" >/dev/null 2>&1; then
+              plutil -remove "$key" "$SCRIPT_OUTPUT_FILE_0"
+            fi
+          done`;
+
+function generateProject(spec, version, build) {
+	const path = join(apple, "project-yonder.yml");
+	const prepared = spec.includes("    preBuildScripts:")
+		? spec.replace("    preBuildScripts:", privacyStep)
+		: spec.replace("    dependencies:", `${privacyStep}\n    dependencies:`);
+	writeFileSync(path, prepared);
+	execFileSync("xcodegen", ["generate", "--spec", path], { cwd: apple, stdio: "inherit" });
+	const project = readFileSync(projectFile, "utf8");
+	const filtered = project.replace(
+		/INFOPLIST_FILE = "?yonder-desktop_iOS\/Info\.plist"?;/g,
+		'INFOPLIST_FILE = "$(DERIVED_FILE_DIR)/Yonder-iOS.plist";',
+	);
+	if (filtered === project) throw new Error("prepare-ios: missing host plist");
+	writeFileSync(projectFile, filtered);
+	// The generated project.yml can outlive several releases. Tauri may rewrite
+	// either target, so initialize the host to the exact same values as the extension.
+	for (const [key, value] of [
+		["CFBundleShortVersionString", version],
+		["CFBundleVersion", build],
+	]) {
+		execFileSync("/usr/bin/plutil", ["-replace", key, "-string", value, infoPlist]);
+	}
+}
+
+function prepareProject() {
 	const development = process.env.IOS_SIGNING_STYLE === "development";
 	const widgetProfile = process.env.IOS_RECORDING_PROFILE_NAME?.trim();
-	if (!development && !widgetProfile) return;
-	const bundleId = process.env.IOS_BUNDLE_ID?.trim() || process.env.BUNDLE_ID || "net.yonderbot.app";
-	const widgetId = `${bundleId}.recording`;
+	const specPath = join(apple, "project.yml");
+	if (!existsSync(specPath)) return;
 	const version =
 		process.env.MARKETING_VERSION || JSON.parse(readFileSync(join(root, "src-tauri/tauri.conf.json"), "utf8")).version;
-	const build = process.env.BUILD_NUMBER || version.split(".").pop();
-	const spec = readFileSync(join(apple, "project.yml"), "utf8");
+	// Tauri defaults to its complete version locally. CI sets BUILD_NUMBER and bundle.iOS.bundleVersion together.
+	const build = process.env.BUILD_NUMBER || version;
+	if (!development && !widgetProfile) {
+		if (process.env.BUNDLE_ID === "net.yonderbot.app") throw new Error("Recording widget profile required");
+		generateProject(readFileSync(specPath, "utf8"), version, build);
+		return;
+	}
+	const bundleId = process.env.IOS_BUNDLE_ID?.trim() || process.env.BUNDLE_ID || "net.yonderbot.app";
+	const widgetId = `${bundleId}.recording`;
+	const spec = readFileSync(specPath, "utf8");
 	const dependencies = "    dependencies:\n      - framework: libapp.a";
 	if (!spec.includes(dependencies)) throw new Error("prepare-ios: missing Tauri app dependencies");
 	const widgetSpec = spec.replace(
 		dependencies,
 		"    dependencies:\n      - target: RecordingWidget\n      - framework: libapp.a",
 	);
-	const path = join(apple, "project-recording.yml");
+
 	copyFileSync(
 		join(root, "../web/src/features/shared/bot-portraits/classic.9cc9461519bfa928.png"),
 		join(apple, "RecordingBot.png"),
@@ -254,8 +299,7 @@ function prepareRecordingWidget() {
 		? (JSON.parse(execFileSync("/usr/bin/plutil", ["-convert", "json", "-o", "-", infoPlist], { encoding: "utf8" }))
 				.CFBundleURLTypes ?? [])
 		: [];
-	writeFileSync(
-		path,
+	generateProject(
 		`${widgetSpec}
   RecordingWidget:
     type: app-extension
@@ -281,8 +325,9 @@ function prepareRecordingWidget() {
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
 `,
+		version,
+		build,
 	);
-	execFileSync("xcodegen", ["generate", "--spec", path], { cwd: apple, stdio: "inherit" });
 	execFileSync("/usr/bin/plutil", ["-replace", "NSSupportsLiveActivities", "-bool", "true", infoPlist]);
 	execFileSync("/usr/bin/plutil", [
 		"-replace",
@@ -296,7 +341,7 @@ function prepareRecordingWidget() {
 	]);
 }
 
-prepareRecordingWidget();
+prepareProject();
 applyIcons();
 applySigning();
 applyExportCompliance();

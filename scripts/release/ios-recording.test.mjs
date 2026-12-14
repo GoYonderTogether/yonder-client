@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { inspectProfile, installWidget, widgetProfiles } from "./ios-recording.mjs";
+import { createWidgetProfile, inspectProfile, installWidget, widgetProfiles } from "./ios-recording.mjs";
 
 const mac = { skip: process.platform !== "darwin" };
 const bundle = "net.yonderbot.app";
@@ -82,19 +82,54 @@ test("profile discovery scopes the bundle, follows its pages and ignores develop
 	await assert.rejects(widgetProfiles(async () => ({ data: [{ id: "wrong", attributes: { identifier: bundle } }] })));
 });
 
-test("unavailable profile warns in ordinary builds, stops a required build and never borrows next", async (t) => {
+test("unavailable profile always blocks the current app and never borrows next", async (t) => {
 	const { env } = fixture(t);
 	const output = t.mock.method(console, "log", () => {});
-	await installWidget(env, async () => {
-		throw new Error("HTTP 403 private detail");
-	});
+	await assert.rejects(
+		installWidget(env, async () => {
+			throw new Error("HTTP 403 private detail");
+		}),
+	);
 	const report = readFileSync(env.GITHUB_STEP_SUMMARY, "utf8");
-	assert.match(report, /不含灵动岛.*\n.*403/);
+	assert.match(report, /录音扩展.*403/);
 	assert.doesNotMatch(report, /private detail/);
-	assert.match(output.mock.calls[0].arguments[0], /^::warning::/);
-	await assert.rejects(installWidget({ ...env, REQUIRE_RECORDING_WIDGET: "true" }, async () => []));
-	assert.match(output.mock.calls[1].arguments[0], /^::error::/);
+	assert.match(output.mock.calls[0].arguments[0], /^::error::/);
 	await assert.rejects(installWidget({ ...env, BUNDLE_ID: "net.yonderbot.ios" }, async () => []));
+});
+
+test("provision only the recording bundle and the exact imported distribution certificate", async () => {
+	const writes = [];
+	const api = async (_, path, _missing, write) => {
+		if (path.startsWith("/v1/certificates?"))
+			return {
+				data: [
+					{
+						id: "dev",
+						attributes: { certificateContent: "YWJj", certificateType: "DEVELOPMENT", expirationDate: "2050-01-01" },
+					},
+					{
+						id: "dist",
+						attributes: { certificateContent: "YWJj", certificateType: "DISTRIBUTION", expirationDate: "2050-01-01" },
+					},
+				],
+			};
+		if (path.startsWith("/v1/bundleIds?")) return { data: [] };
+		assert.equal(write.method, "POST");
+		writes.push(write.data);
+		if (path === "/v1/bundleIds") return { data: { id: "ext", attributes: { identifier: id } } };
+		assert.equal(path, "/v1/profiles");
+		return { data: { attributes: { profileContent: "fixture" } } };
+	};
+	await assert.rejects(createWidgetProfile(api, ["wrong"]));
+	assert.deepEqual(writes, []);
+	assert.deepEqual(await createWidgetProfile(api, [cert]), ["fixture"]);
+	assert.equal(writes.length, 2);
+	assert.equal(writes[0].attributes.identifier, id);
+	assert.equal(writes[1].attributes.profileType, "IOS_APP_STORE");
+	assert.deepEqual(writes[1].relationships, {
+		bundleId: { data: { type: "bundleIds", id: "ext" } },
+		certificates: { data: [{ type: "certificates", id: "dist" }] },
+	});
 });
 
 test("widget requires matching team, certificate, bundle, scope, platform and expiry", mac, () => {
@@ -134,7 +169,22 @@ test("workflow installs only an eligible sidecar and checks archived and exporte
 	const host = join(root, "Info.plist");
 	const info = join(ext, "Info.plist");
 	const signed = join(ext, "signature.plist");
-	const properties = `<key>NSSupportsLiveActivities</key><true/><key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key><array><string>${id}</string></array></dict></array>`;
+	const descriptions = [
+		"AlarmKit",
+		"AppleMusic",
+		"Calendars",
+		"CalendarsFullAccess",
+		"Camera",
+		"Contacts",
+		"LocationWhenInUse",
+		"Microphone",
+		"PhotoLibrary",
+		"Reminders",
+		"RemindersFullAccess",
+	]
+		.map((key) => str(`NS${key}UsageDescription`, "Synthetic"))
+		.join("");
+	const properties = `${descriptions}<key>NSSupportsLiveActivities</key><true/><key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key><array><string>${id}</string></array></dict></array>`;
 	write(host, properties);
 	assert.notEqual(check(), 0);
 	writeFileSync(
@@ -150,6 +200,11 @@ test("workflow installs only an eligible sidecar and checks archived and exporte
 	write(info, valid);
 	write(signed, entitlements(id));
 	assert.equal(check(), 0);
+	write(host, properties + str("NSAppleEventsUsageDescription", "desktop"));
+	assert.notEqual(check(), 0);
+	write(host, properties.replace("NSContactsUsageDescription", "Missing"));
+	assert.notEqual(check(), 0);
+	write(host, properties);
 	write(info, valid.replace("123", "111"));
 	assert.notEqual(check(), 0);
 	write(info, valid);

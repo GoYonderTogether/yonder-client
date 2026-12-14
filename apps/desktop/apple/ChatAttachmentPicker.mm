@@ -60,7 +60,7 @@ static void replyData(void *context, DataCallback reply, NSData *data) {
 
 extern "C" void yonder_ios_observe_chat_photos(void *webview) {
     WKWebView *view = (__bridge WKWebView *)webview;
-    if (objc_getAssociatedObject(view, &photoObserverKey)) return;
+    if (!hasPhotoAccess() || objc_getAssociatedObject(view, &photoObserverKey)) return;
     YonderChatPhotoObserver *observer = [YonderChatPhotoObserver new];
     observer.webView = view;
     [PHPhotoLibrary.sharedPhotoLibrary registerChangeObserver:observer];
@@ -182,7 +182,7 @@ extern "C" void yonder_ios_manage_chat_photo_access(void *webview, void *context
     }
 }
 
-@interface YonderChatAttachmentPicker : NSObject <UIImagePickerControllerDelegate, UINavigationControllerDelegate, UIDocumentPickerDelegate>
+@interface YonderChatAttachmentPicker : NSObject <UIImagePickerControllerDelegate, UINavigationControllerDelegate, UIDocumentPickerDelegate, PHPickerViewControllerDelegate>
 @property(nonatomic, weak) WKWebView *webView;
 @property(nonatomic, copy) NSString *session;
 @property(nonatomic, copy) NSString *directory;
@@ -190,6 +190,7 @@ extern "C" void yonder_ios_manage_chat_photo_access(void *webview, void *context
 @property(nonatomic) BOOL allowPhotoFit;
 @property(nonatomic, strong) UIViewController *picker;
 @property(nonatomic) PHAssetResourceDataRequestID resourceRequest;
+@property(nonatomic, strong) NSProgress *selectionProgress;
 @property(nonatomic, copy) PickCompletion completion;
 @property(nonatomic, strong) NSMutableArray<NSDictionary *> *files;
 @property(nonatomic, copy) NSString *issue;
@@ -205,6 +206,8 @@ extern "C" void yonder_ios_manage_chat_photo_access(void *webview, void *context
     PickCompletion complete = self.completion;
     if (!complete) return;
     self.completion = nil;
+    [self.selectionProgress cancel];
+    self.selectionProgress = nil;
     if (self.resourceRequest) {
         [PHAssetResourceManager.defaultManager cancelDataRequest:self.resourceRequest];
         self.resourceRequest = PHInvalidAssetResourceDataRequestID;
@@ -358,6 +361,41 @@ extern "C" void yonder_ios_manage_chat_photo_access(void *webview, void *context
     }];
 }
 
+// The system gives this app a temporary URL for each selected item, even without
+// Photos access. Stage it before its provider callback returns. Never resolve asset IDs.
+- (void)importSelection:(NSArray<PHPickerResult *> *)results at:(NSUInteger)index {
+    if (!self.completion) return;
+    if (index == results.count) {
+        [self finish:NO];
+        return;
+    }
+    NSItemProvider *provider = results[index].itemProvider;
+    self.selectionProgress = [provider loadFileRepresentationForTypeIdentifier:UTTypeImage.identifier
+        completionHandler:^(NSURL *url, NSError *error) {
+            NSDictionary *item = error || !url ? @{ @"issue": @"pickFailed" } :
+                [self stageURL:url name:url.lastPathComponent index:index];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                self.selectionProgress = nil;
+                if (!self.completion) return;
+                [self record:item];
+                [self importSelection:results at:index + 1];
+            });
+        }];
+}
+
+- (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
+    if (picker != self.picker) return;
+    if (!results.count) { [self finish:YES]; return; }
+    if (results.count > self.limit) {
+        self.issue = @"tooManyFiles";
+        [self finish:NO];
+        return;
+    }
+    self.completion(@{ @"importing": @YES });
+    [self closePicker];
+    [self importSelection:results at:0];
+}
+
 - (void)showCamera:(UIViewController *)parent {
     if (![UIImagePickerController isSourceTypeAvailable:UIImagePickerControllerSourceTypeCamera]) {
         self.issue = @"cameraUnavailable";
@@ -483,6 +521,15 @@ extern "C" void yonder_ios_pick_chat_attachments(void *webview, const char *sess
     } else if (camera) {
         [sessionPicker showCamera:parent];
         return;
+    } else if (!photoIds.count) {
+        PHPickerConfiguration *config = [PHPickerConfiguration new];
+        config.filter = PHPickerFilter.imagesFilter;
+        config.selectionLimit = limit;
+        config.selection = PHPickerConfigurationSelectionOrdered;
+        config.preferredAssetRepresentationMode = PHPickerConfigurationAssetRepresentationModeCurrent;
+        PHPickerViewController *picker = [[PHPickerViewController alloc] initWithConfiguration:config];
+        picker.delegate = sessionPicker;
+        sessionPicker.picker = picker;
     } else {
         sessionPicker.completion(@{ @"importing": @YES });
         [sessionPicker importPhotos:photoIds at:0];

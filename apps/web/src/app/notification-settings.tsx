@@ -7,7 +7,7 @@ import { openMacPermissionSettings } from "../lib/mac-permissions.ts";
 import { messageSoundAvailable, messageSoundEnabled, setMessageSoundEnabled } from "../lib/message-sound.ts";
 import {
 	isNativeMobileNotifications,
-	openMobileNotificationSettings,
+	openNativeNotificationSettings,
 	showDesktopNotification,
 } from "../lib/native-notifications.ts";
 import {
@@ -19,12 +19,12 @@ import {
 	observePushStatus,
 	readPushStatus,
 } from "../lib/notification-permission.ts";
-import { isMacDesktopShell } from "../lib/platform.ts";
+import { currentPlatform, isIosHomeScreenWebApp, isMacDesktopShell } from "../lib/platform.ts";
 
 /** 「我 › 消息通知」 manages device delivery and the account's message preview preference. */
 export function NotificationSettings() {
 	const { t } = useTranslation();
-	const { api, client, storage } = useData();
+	const { client, storage } = useData();
 	const [soundOn, setSoundOn] = useState(() => messageSoundEnabled(storage));
 	const personId = usePerson()?.id;
 	const { data: preferences } = useNotificationPreferences();
@@ -35,7 +35,11 @@ export function NotificationSettings() {
 	const [test, setTest] = useState<"idle" | "testing" | "sent" | "failed">("idle");
 	const mobile = isNativeMobileNotifications();
 	const push = useSyncExternalStore(observePushStatus, readPushStatus);
-	const mac = !mobile && isMacDesktopShell();
+	const web = !isTauri();
+	const desktop = !web && !mobile;
+	const mac = desktop && isMacDesktopShell();
+	const windows = desktop && /Windows/i.test(navigator.userAgent);
+	const install = web && state === "unsupported" && currentPlatform() === "ios" && !isIosHomeScreenWebApp();
 	const revision = useRef(0);
 	const refresh = useCallback(() => {
 		const current = ++revision.current;
@@ -47,7 +51,7 @@ export function NotificationSettings() {
 			},
 			() => {
 				if (current !== revision.current) return;
-				setState((previous) => previous ?? "default");
+				setState("unknown");
 				setFailed(true);
 			},
 		);
@@ -58,7 +62,7 @@ export function NotificationSettings() {
 		window.addEventListener(NATIVE_NOTIFICATION_PERMISSION_CHANGED, refresh);
 		document.addEventListener("visibilitychange", refresh);
 		let active = true;
-		const nativeFocus = mac
+		const nativeFocus = desktop
 			? import("@tauri-apps/api/window")
 					.then(({ getCurrentWindow }) =>
 						getCurrentWindow().listen("tauri://focus", () => {
@@ -75,7 +79,7 @@ export function NotificationSettings() {
 			document.removeEventListener("visibilitychange", refresh);
 			void nativeFocus?.then((unlisten) => unlisten?.()).catch(() => undefined);
 		};
-	}, [mac, refresh]);
+	}, [desktop, refresh]);
 
 	const choice = update.isPending ? update.variables : preferences;
 	const content = choice?.configured === false ? "inside" : choice?.content;
@@ -85,10 +89,9 @@ export function NotificationSettings() {
 		setBusy(true);
 		setFailed(false);
 		try {
-			const result = await enableNotifications(() => api.pushKey().then((key) => key.publicKey));
-			if (result.registration) await api.registerPushToken(result.registration);
+			const result = await enableNotifications();
 			revision.current++;
-			setState(result.state);
+			setState(result);
 			window.dispatchEvent(new Event(NATIVE_NOTIFICATION_PERMISSION_CHANGED));
 		} catch {
 			setFailed(true);
@@ -103,8 +106,8 @@ export function NotificationSettings() {
 		setFailed(false);
 		try {
 			await disableNotifications();
-			await api.unregisterPushToken();
-			refresh();
+			setTest("idle");
+			window.dispatchEvent(new Event(NATIVE_NOTIFICATION_PERMISSION_CHANGED));
 		} catch {
 			setFailed(true);
 		} finally {
@@ -117,7 +120,7 @@ export function NotificationSettings() {
 		setFailed(false);
 		try {
 			if (mac) await openMacPermissionSettings("notifications");
-			else setFailed(!(await openMobileNotificationSettings()));
+			else setFailed(!(await openNativeNotificationSettings()));
 		} catch {
 			setFailed(true);
 		} finally {
@@ -129,66 +132,72 @@ export function NotificationSettings() {
 		if (!personId || test === "testing") return;
 		setTest("testing");
 		try {
-			if (mobile) {
-				// The server targets this installation only. Acceptance does not prove system presentation.
+			if (!desktop) {
+				// Only this login's registration. Provider acceptance cannot prove system presentation.
 				const response = await client.request<{ ok: boolean }>("/v1/devices/push-test", { method: "POST" });
 				if (!response.ok) throw new Error("push_test_failed");
 			} else {
-				const body = t("notifications.testBody");
-				if (isTauri()) {
-					const sent = await showDesktopNotification({
-						title: "Yonder",
-						body,
-						sound: soundOn,
-						notificationId: "notification-test",
-						conversationId: "",
-						messageId: "",
-						recipientMemberId: personId,
-					});
-					if (!sent) throw new Error("notification_unavailable");
-				} else {
-					const options = { body, tag: "notification-test", silent: !soundOn };
-					try {
-						new Notification("Yonder", options);
-					} catch {
-						const registration = await navigator.serviceWorker?.getRegistration("/");
-						if (!registration) throw new Error("notification_unavailable");
-						await registration.showNotification("Yonder", options);
-					}
-				}
+				const sent = await showDesktopNotification({
+					title: "Yonder",
+					body: t("notifications.testBody"),
+					sound: soundOn,
+					notificationId: "notification-test",
+					conversationId: "",
+					messageId: "",
+					recipientMemberId: personId,
+				});
+				if (!sent) throw new Error("notification_unavailable");
 			}
 			setTest("sent");
 		} catch {
 			setTest("failed");
-			if (mobile) window.dispatchEvent(new Event(NATIVE_NOTIFICATION_PERMISSION_CHANGED));
+			window.dispatchEvent(new Event(NATIVE_NOTIFICATION_PERMISSION_CHANGED));
 		}
 	}
 
 	if (!personId) return null;
-	const on = state === "granted";
+	const allowed = state === "granted";
+	const waiting = !desktop && allowed && push !== "ready";
+	const on = allowed && !waiting;
+	const canTest = on || (desktop && state === "unknown");
 	const testSubtitle =
-		test === "testing" && mobile
+		test === "testing" && !desktop
 			? "notifications.testBackground"
 			: test === "failed"
 				? "notifications.testFailed"
 				: test === "sent"
 					? "notifications.testSent"
-					: mobile
-						? push === "ready"
-							? "notifications.testMobile"
-							: push === "unavailable"
-								? "notifications.registrationFailed"
-								: "notifications.registering"
-						: "notifications.testLocal";
-	const useSystemSettings = (mobile && on) || ((mobile || mac) && state === "denied");
+					: desktop
+						? "notifications.testLocal"
+						: web
+							? "notifications.testWeb"
+							: "notifications.testMobile";
+	const useSystemSettings =
+		(mobile && allowed) || ((mobile || mac || windows) && state === "denied") || (windows && state === "unknown");
 	const showAction = mac || useSystemSettings;
-	const systemSettingsLabel = mac ? "notifications.systemSettings" : "messages.openNotificationSettings";
-	const systemStatus = mac ? "notifications.systemDisabled" : on ? "notifications.allowed" : "notifications.denied";
+	const systemSettingsLabel = desktop ? "notifications.systemSettings" : "messages.openNotificationSettings";
+	const systemStatus =
+		state === "unknown"
+			? "notifications.unknown"
+			: desktop
+				? "notifications.systemDisabled"
+				: allowed
+					? "notifications.allowed"
+					: "notifications.denied";
 	const actionDescription = useSystemSettings ? systemStatus : "notifications.enableDescription";
+	const disabledReason = install
+		? "notifications.iosInstall"
+		: state === "unsupported"
+			? mobile
+				? "notifications.mobileUnsupported"
+				: "notifications.unsupported"
+			: state === "denied"
+				? "notifications.denied"
+				: undefined;
 	return (
 		<div className="flex flex-col gap-[var(--spacing-3)]">
 			<ListGroup footer={showAction && failed ? <span role="alert">{t("notifications.failed")}</span> : undefined}>
-				{isTauri() && !mobile && on ? (
+				{desktop && on ? (
 					<ListValue title={t("notifications.enable")} value={t("notifications.on")} tone="success" />
 				) : showAction ? (
 					<ListRow
@@ -200,24 +209,34 @@ export function NotificationSettings() {
 						aria-busy={busy}
 						onClick={() => void (useSystemSettings ? openSystemSettings() : turnOn())}
 					/>
-				) : (
+				) : waiting ? null : (
 					<ListSwitch
 						title={t("notifications.enable")}
-						subtitle={
-							state === "unsupported"
-								? t("notifications.unsupported")
-								: state === "denied"
-									? t("notifications.denied")
-									: t("notifications.enableDescription")
-						}
+						subtitle={t(disabledReason ?? "notifications.enableDescription")}
 						checked={on}
 						busy={busy}
-						disabled={state === null || state === "unsupported" || (state === "denied" && isTauri())}
+						disabled={state === null || !!disabledReason}
 						onChange={(next) => void (next ? turnOn() : turnOff())}
-						error={failed ? t("notifications.failed") : undefined}
+						error={failed || (web && !allowed && push === "unavailable") ? t("notifications.failed") : undefined}
 					/>
 				)}
-				{on && (
+				{waiting && (
+					<ListRow
+						title={t("notifications.retry")}
+						subtitle={
+							<span role="status">
+								{t(push === "unavailable" ? "notifications.registrationFailed" : "notifications.registering")}
+							</span>
+						}
+						disabled={busy || push === "pending"}
+						onClick={() => {
+							setTest("idle");
+							window.dispatchEvent(new Event(NATIVE_NOTIFICATION_PERMISSION_CHANGED));
+						}}
+					/>
+				)}
+				{web && waiting && <ListRow title={t("notifications.stop")} onClick={() => void turnOff()} disabled={busy} />}
+				{canTest && (
 					<ListRow
 						title={t("notifications.test")}
 						subtitle={<span role="status">{t(testSubtitle)}</span>}
@@ -227,7 +246,7 @@ export function NotificationSettings() {
 					/>
 				)}
 			</ListGroup>
-			{on && messageSoundAvailable() ? (
+			{canTest && messageSoundAvailable() ? (
 				<ListGroup title={t("notifications.soundTitle")} footer={t("notifications.soundFooter")}>
 					<ListSwitch
 						title={t("notifications.sound")}

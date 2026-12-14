@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, copyFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { appStoreConnectApi, tokenFromEnvironment } from "./testflight-outer.mjs";
@@ -24,14 +24,19 @@ function has(plist, key) {
 	}
 }
 
-export async function widgetProfiles(get) {
+async function widgetBundle(get) {
 	const { data } = await get(
 		"Recording bundle",
 		`/v1/bundleIds?filter[identifier]=${widgetId}&fields[bundleIds]=identifier&limit=2`,
 	);
-	if (!data?.length) return [];
+	if (data?.length === 0) return null;
 	if (data.length !== 1 || !data[0].id || data[0].attributes?.identifier !== widgetId) throw new Error("Wrong bundle");
-	const base = `/v1/bundleIds/${encodeURIComponent(data[0].id)}/profiles`;
+	return data[0].id;
+}
+export async function widgetProfiles(get) {
+	const id = await widgetBundle(get);
+	if (!id) return [];
+	const base = `/v1/bundleIds/${encodeURIComponent(id)}/profiles`;
 	const profiles = [];
 	let path = `${base}?fields[profiles]=profileType,profileState,profileContent,expirationDate&limit=200`;
 	while (path) {
@@ -49,6 +54,72 @@ export async function widgetProfiles(get) {
 	return profiles
 		.sort((a, b) => Date.parse(b.expirationDate) - Date.parse(a.expirationDate))
 		.map((a) => a.profileContent);
+}
+
+const fingerprint = (encoded) => createHash("sha1").update(Buffer.from(encoded, "base64")).digest("hex").toUpperCase();
+
+async function matchingCertificate(api, identities) {
+	let path = "/v1/certificates?fields[certificates]=certificateContent,certificateType,expirationDate&limit=200";
+	while (path) {
+		const page = await api("Distribution certificates", path);
+		for (const { id, attributes: a } of page.data) {
+			if (
+				id &&
+				["DISTRIBUTION", "IOS_DISTRIBUTION"].includes(a?.certificateType) &&
+				Date.parse(a.expirationDate) > Date.now() &&
+				a.certificateContent &&
+				identities.includes(fingerprint(a.certificateContent))
+			)
+				return id;
+		}
+		path = page.links?.next ? `/v1/certificates${new URL(page.links.next).search}` : "";
+	}
+	throw new Error("No distribution certificate");
+}
+
+// Only create the fixed recording extension. Reconcile uncertain writes by reading back,
+// never by retrying a POST or replacing another signing asset.
+export async function createWidgetProfile(api, identities) {
+	const cert = await matchingCertificate(api, identities);
+	let id = await widgetBundle(api);
+	if (!id) {
+		try {
+			const { data } = await api("Register recording extension", "/v1/bundleIds", false, {
+				method: "POST",
+				data: {
+					type: "bundleIds",
+					attributes: { name: "Yonder Recording", identifier: widgetId, platform: "IOS" },
+				},
+			});
+			if (!data?.id || data.attributes?.identifier !== widgetId) throw new Error("Unexpected extension bundle");
+			id = data.id;
+		} catch (error) {
+			id = await widgetBundle(api);
+			if (!id) throw error;
+		}
+	}
+	try {
+		const { data } = await api("Create recording profile", "/v1/profiles", false, {
+			method: "POST",
+			data: {
+				type: "profiles",
+				attributes: {
+					name: `Yonder Recording ${new Date().toISOString().slice(0, 10)} ${cert}`,
+					profileType: "IOS_APP_STORE",
+				},
+				relationships: {
+					bundleId: { data: { type: "bundleIds", id } },
+					certificates: { data: [{ type: "certificates", id: cert }] },
+				},
+			},
+		});
+		if (data?.attributes?.profileContent) return [data.attributes.profileContent];
+	} catch (error) {
+		const profiles = await widgetProfiles(api);
+		if (profiles.length) return profiles;
+		throw error;
+	}
+	return widgetProfiles(api);
 }
 
 // Code signing identities are reported by security as SHA-1 fingerprints. Only an identity
@@ -71,52 +142,56 @@ export function inspectProfile(plist, team, identities) {
 	)
 		return null;
 	for (let index = 0; has(plist, `DeveloperCertificates.${index}`); index++) {
-		const der = Buffer.from(value(plist, `DeveloperCertificates.${index}`), "base64");
-		if (identities.includes(createHash("sha1").update(der).digest("hex").toUpperCase())) return { name, uuid };
+		if (identities.includes(fingerprint(value(plist, `DeveloperCertificates.${index}`)))) return { name, uuid };
 	}
 	return null;
 }
 
-export async function installWidget(env, discover) {
+export async function installWidget(env, api) {
 	const { RUNNER_TEMP, HOME, GITHUB_ENV, GITHUB_STEP_SUMMARY, TEAM_ID, BUNDLE_ID, RECORDING_PROFILE_BASE64 } = env;
 	if (`${BUNDLE_ID}.recording` !== widgetId) throw new Error("Unexpected bundle");
 	const dir = join(RUNNER_TEMP, "yonder-signing");
 	const keychain = join(dir, "yonder.keychain-db");
 	const path = join(dir, "recording.mobileprovision");
-	let profiles;
-	let reason = "未找到匹配的 App Store 描述文件";
-	if (RECORDING_PROFILE_BASE64) profiles = [RECORDING_PROFILE_BASE64];
-	else {
-		try {
-			profiles = await discover();
-		} catch (err) {
-			const status = err.message?.match(/HTTP (\d{3})/)?.[1];
-			reason = `无法读取 App Store Connect 描述文件${status ? ` (HTTP ${status})` : ""}`;
-			profiles = [];
-		}
-	}
-	if (profiles.length) {
+	try {
+		const profiles = RECORDING_PROFILE_BASE64 ? [RECORDING_PROFILE_BASE64] : await widgetProfiles(api);
 		const identities =
 			run("security", ["find-identity", "-v", "-p", "codesigning", keychain])
 				.toString()
 				.match(/\b[A-F0-9]{40}\b/g) ?? [];
-		for (const encoded of profiles) {
-			writeFileSync(path, Buffer.from(encoded, "base64"), { mode: 0o600 });
-			const plist = run("security", ["cms", "-D", "-k", keychain, "-i", path]);
-			const profile = inspectProfile(plist, TEAM_ID, identities);
-			if (!profile) continue;
-			copyFileSync(path, join(HOME, "Library/MobileDevice/Provisioning Profiles", `${profile.uuid}.mobileprovision`));
-			appendFileSync(GITHUB_ENV, `IOS_RECORDING_PROFILE_NAME=${profile.name}\n`);
-			return;
+		const install = (profiles) => {
+			for (const encoded of profiles) {
+				writeFileSync(path, Buffer.from(encoded, "base64"), { mode: 0o600 });
+				const plist = run("security", ["cms", "-D", "-k", keychain, "-i", path]);
+				const profile = inspectProfile(plist, TEAM_ID, identities);
+				if (!profile) continue;
+				copyFileSync(path, join(HOME, "Library/MobileDevice/Provisioning Profiles", `${profile.uuid}.mobileprovision`));
+				appendFileSync(GITHUB_ENV, `IOS_RECORDING_PROFILE_NAME=${profile.name}\n`);
+				return true;
+			}
+			return false;
+		};
+		if (install(profiles)) return;
+		if (!RECORDING_PROFILE_BASE64) {
+			// Bind any new asset to the actual host profile and this job's isolated keychain.
+			const host = readFileSync(join(dir, "profile.plist"));
+			if (value(host, "Entitlements.application-identifier") !== `${TEAM_ID}.${BUNDLE_ID}`)
+				throw new Error("Wrong host");
+			const eligible = [];
+			for (let i = 0; has(host, `DeveloperCertificates.${i}`); i++) {
+				const sha = fingerprint(value(host, `DeveloperCertificates.${i}`));
+				if (identities.includes(sha)) eligible.push(sha);
+			}
+			if (eligible.length && install(await createWidgetProfile(api, eligible))) return;
 		}
-		if (RECORDING_PROFILE_BASE64) throw new Error("Invalid widget profile");
-		reason = "没有符合当前签名团队和发行证书的描述文件";
+		throw new Error("No matching profile");
+	} catch (err) {
+		const status = err.message?.match(/HTTP \d{3}/)?.[0];
+		const note = `录音扩展 ${widgetId} 未取得匹配的发行描述文件${status ? ` (${status})` : ""}。请检查证书与 App Store Connect 权限，或设置 IOS_RECORDING_PROVISIONING_PROFILE_BASE64。`;
+		appendFileSync(GITHUB_STEP_SUMMARY, `### ${note}\n`);
+		console.log(`::error::${note}`);
+		throw new Error("Recording widget required");
 	}
-	const note = `本次构建不含灵动岛及锁屏录音状态。\n${widgetId} ${reason}。请配置 IOS_RECORDING_PROVISIONING_PROFILE_BASE64 或授权读取已有描述文件。`;
-	appendFileSync(GITHUB_STEP_SUMMARY, `### ⚠️ ${note}\n`);
-	const required = env.REQUIRE_RECORDING_WIDGET === "true";
-	console.log(`::${required ? "error" : "warning"}::${note.replace("\n", " ")}`);
-	if (required) throw new Error("Recording widget required");
 }
 
 export function verifyWidget(app, env) {
@@ -125,6 +200,25 @@ export function verifyWidget(app, env) {
 	const host = join(app, "Info.plist");
 	const info = join(ext, "Info.plist");
 	const get = (path, key) => run("plutil", ["-extract", key, "raw", path]).toString().trim();
+	const metadata = JSON.parse(run("plutil", ["-convert", "json", "-o", "-", host]));
+	for (const source of [
+		"AlarmKit",
+		"AppleMusic",
+		"Calendars",
+		"CalendarsFullAccess",
+		"Camera",
+		"Contacts",
+		"LocationWhenInUse",
+		"Microphone",
+		"PhotoLibrary",
+		"Reminders",
+		"RemindersFullAccess",
+	]) {
+		if (!metadata[`NS${source}UsageDescription`]?.trim()) throw new Error("Missing iOS privacy declaration");
+	}
+	for (const source of ["Accessibility", "AppleEvents", "AppData", "ScreenCapture"]) {
+		if (`NS${source}UsageDescription` in metadata) throw new Error("Unexpected desktop privacy declaration");
+	}
 	const schemes = JSON.parse(run("plutil", ["-extract", "CFBundleURLTypes", "json", "-o", "-", host]));
 	if (
 		get(host, "NSSupportsLiveActivities") !== "true" ||
@@ -147,10 +241,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 	try {
 		if (process.argv[2] === "verify") verifyWidget(process.argv[3], process.env);
 		else if (process.argv[2] === "install")
-			await installWidget(process.env, () =>
-				widgetProfiles(
-					appStoreConnectApi(tokenFromEnvironment(process.env, Buffer.from(process.env.KEY_BASE64, "base64"))),
-				),
+			await installWidget(
+				process.env,
+				appStoreConnectApi(() => tokenFromEnvironment(process.env, Buffer.from(process.env.KEY_BASE64, "base64"))),
 			);
 		else throw new Error("Unexpected command");
 	} catch {

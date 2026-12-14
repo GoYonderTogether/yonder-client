@@ -111,7 +111,7 @@ fn main() {
             .plugin(
                 "yonder-android-resources",
                 tauri_build::InlinedPlugin::new()
-                    .commands(&["statuses", "prepare", "authorize", "revoke", "ready", "execute", "cancel"])
+                    .commands(&["statuses", "prepare", "openSettings", "authorize", "revoke", "ready", "execute", "cancel"])
                     .default_permission(tauri_build::DefaultPermissionRule::AllowAllCommands),
             )
             .plugin(

@@ -76,12 +76,21 @@ async fn request_permission<R: Runtime>(app: AppHandle<R>) -> Result<bool, Strin
         Ok(apple::permission(true).await == "granted")
     }
     #[cfg(all(desktop, not(target_os = "macos")))]
+    return Ok(permission_status(app).await? == "granted");
+}
+
+// Query the same AppUserModelID used by the installed Tauri notification plugin.
+// A failed query (e.g. an unregistered development binary) says nothing about permission.
+#[cfg(windows)]
+fn windows_permission(identifier: &str) -> &'static str {
+    use windows::core::HSTRING;
+    use windows::UI::Notifications::{NotificationSetting, ToastNotificationManager};
+    match ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(identifier))
+        .and_then(|notifier| notifier.Setting())
     {
-        use tauri_plugin_notification::NotificationExt;
-        app.notification()
-            .request_permission()
-            .map(|state| state == tauri::plugin::PermissionState::Granted)
-            .map_err(|error| error.to_string())
+        Ok(NotificationSetting::Enabled) => "granted",
+        Ok(_) => "denied",
+        Err(_) => "unknown",
     }
 }
 
@@ -94,10 +103,29 @@ async fn permission_status<R: Runtime>(app: AppHandle<R>) -> Result<String, Stri
         let _ = app;
         Ok(apple::permission(false).await.into())
     }
-    #[cfg(all(desktop, not(target_os = "macos")))]
+    #[cfg(windows)]
+    return Ok(windows_permission(&app.config().identifier).into());
+    #[cfg(all(desktop, not(any(windows, target_os = "macos"))))]
     {
         let _ = app;
-        Ok("granted".into())
+        Ok("unknown".into())
+    }
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+async fn open_settings<R: Runtime>(app: AppHandle<R>) -> bool {
+    #[cfg(windows)]
+    {
+        use tauri_plugin_opener::OpenerExt;
+        app.opener()
+            .open_url("ms-settings:notifications", None::<&str>)
+            .is_ok()
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        false
     }
 }
 
@@ -151,6 +179,10 @@ async fn show_desktop<R: Runtime>(
 ) -> Result<bool, String> {
     #[cfg(target_os = "macos")]
     if apple::permission(false).await != "granted" {
+        return Ok(false);
+    }
+    #[cfg(windows)]
+    if windows_permission(&app.config().identifier) == "denied" {
         return Ok(false);
     }
     // The explicit settings check must work while its own window is in front.
@@ -260,6 +292,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
     let builder = builder.invoke_handler(tauri::generate_handler![
         request_permission,
         permission_status,
+        open_settings,
         push_registration,
         take_open,
         show_desktop,
