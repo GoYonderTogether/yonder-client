@@ -5,6 +5,7 @@ import { ComposerQuoteContext } from "../app/composer-quote.tsx";
 import { copyText } from "../lib/clipboard.ts";
 import { MessageActionIcon } from "./message-action-icon.tsx";
 import { MessageMenu, type MessageMenuItem, type MessageMenuTarget } from "./message-menu.tsx";
+import { ignoreMessagePart } from "./message-press-target.ts";
 import { useLongPress } from "./use-long-press.ts";
 
 // Task introductions and external transcripts have no server message id or mutation permissions.
@@ -22,7 +23,7 @@ export function StaticMessageBubble({
 	const { t } = useTranslation();
 	const composer = useContext(ComposerQuoteContext);
 	const [menu, setMenu] = useState<MessageMenuTarget | null>(null);
-	const { handlers } = useLongPress(
+	const { handlers, pressed } = useLongPress(
 		(point) => {
 			const body = point.from.querySelector(".message-content")?.textContent?.trim();
 			if (!body) return;
@@ -49,11 +50,12 @@ export function StaticMessageBubble({
 				});
 			setMenu({ ...point, items, onQuote });
 		},
-		(target) => target instanceof Element && Boolean(target.closest("button,a,input,textarea,[role=button]")),
+		ignoreMessagePart,
 		true,
 	);
 	return (
 		<div
+			data-long-press={pressed || undefined}
 			data-message-sender={self ? "self" : "other"}
 			className={`flex min-w-0 ${self ? "justify-end" : "justify-start"} [@media(pointer:coarse)]:[&_.message-content]:select-none [@media(pointer:coarse)]:[-webkit-touch-callout:none]`}
 			{...handlers}

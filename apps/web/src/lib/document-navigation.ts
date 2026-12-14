@@ -35,7 +35,7 @@ export function webPreviewUrl(value: string, current = window.location): URL | u
 		return url;
 }
 
-export function interceptDesktopLinks(open: (url: string) => void) {
+export function interceptExternalLinks(open: (url: string) => void) {
 	function onClick(event: MouseEvent) {
 		if (
 			event.defaultPrevented ||

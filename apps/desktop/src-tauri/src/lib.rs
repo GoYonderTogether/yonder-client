@@ -4,6 +4,7 @@ use tauri::Manager;
 mod apple_resources;
 
 mod device_download;
+mod web_navigation;
 #[cfg(target_os = "macos")]
 mod image_preview_download;
 mod device_info;
@@ -219,6 +220,7 @@ pub fn run() {
         .plugin(ios_keychain::init())
         .plugin(ios_liquid_glass::init())
         .invoke_handler(tauri::generate_handler![
+            web_navigation::open_external_preview_in_browser,
             ios_chat_microphone::prepare_chat_microphone,
             ios_chat_microphone::chat_recording_haptics
         ]);
@@ -226,6 +228,8 @@ pub fn run() {
     let builder = builder
         .plugin(mac_permissions::init())
         .plugin(image_preview_download::init());
+    #[cfg(target_os = "android")]
+    let builder = builder.invoke_handler(tauri::generate_handler![web_navigation::open_external_preview_in_browser]);
     #[cfg(target_os = "android")]
     let builder = builder.plugin(android_update::init()).plugin(
         tauri::plugin::Builder::<tauri::Wry, ()>::new("yonder-android-resources")
@@ -261,8 +265,7 @@ pub fn run() {
             external_preview::set_external_preview_bounds,
             #[cfg(any(target_os = "macos", windows))]
             external_preview::close_external_preview,
-            #[cfg(any(target_os = "macos", windows))]
-            external_preview::open_external_preview_in_browser,
+            web_navigation::open_external_preview_in_browser,
             #[cfg(any(target_os = "macos", windows))]
             external_preview::standalone::open_external_preview_window,
             #[cfg(any(target_os = "macos", windows))]
@@ -387,6 +390,8 @@ pub fn run() {
     let mut context = tauri::generate_context!();
     #[cfg(any(target_os = "macos", windows))]
     external_preview::defer_main_window(&mut context);
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let builder = builder.plugin(web_navigation::guard());
     let app = builder
         .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
         .plugin(tauri_plugin_clipboard_manager::init())

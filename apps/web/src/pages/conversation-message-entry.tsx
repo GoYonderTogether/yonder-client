@@ -21,6 +21,7 @@ import { getAttachmentDownloadItem, MessageAttachments } from "./message-attachm
 import { MessageContent } from "./message-content.tsx";
 import type { MessageMenuItem, MessageMenuTarget } from "./message-menu.tsx";
 import { MessageOptions } from "./message-options.tsx";
+import { ignoreMessagePart } from "./message-press-target.ts";
 import { MessageQuickActions, messageQuickActions } from "./message-quick-actions.tsx";
 import { MessageSources } from "./message-sources.tsx";
 import { QuestionCard } from "./question-card.tsx";
@@ -44,17 +45,6 @@ export interface MessageEntryProps {
 	deviceFiles?: boolean;
 	menuRows?: readonly MessageMenuItem[] | undefined;
 	onMenu?: (target: MessageMenuTarget) => void;
-}
-
-function isInteractiveMessagePart(target: EventTarget) {
-	// An attachment tile is a button, but pressing it is how its own download row is reached.
-	if (target instanceof Element && target.closest("[data-attachment-id]")) return false;
-	return (
-		target instanceof Element &&
-		Boolean(
-			target.closest("a, button, input, textarea, select, [role=button], [contenteditable], img, .message-attachments"),
-		)
-	);
 }
 
 export function MessageEntry({
@@ -115,7 +105,7 @@ export function MessageEntry({
 					if (items.length) onMenu({ ...point, items });
 				}
 			: undefined,
-		isInteractiveMessagePart,
+		ignoreMessagePart,
 		Boolean(menuRows?.some((row) => row.id === "copy")),
 	);
 	return (
@@ -128,7 +118,7 @@ export function MessageEntry({
 			aria-haspopup={menuEnabled ? "menu" : undefined}
 			tabIndex={menuEnabled ? 0 : undefined}
 			{...handlers}
-			className={`group flex min-w-0 flex-col gap-[var(--spacing-1)] rounded-[var(--radius-control-sm)] ${menuEnabled ? "[@media(pointer:coarse)]:[&>.message-bubble]:select-none [@media(pointer:coarse)]:[&>.message-bubble]:[-webkit-touch-callout:none]" : ""} focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-accent)] ${pressed ? "bg-[var(--color-bg-hover)] [&>.message-bubble]:bg-[var(--color-bg-hover)]!" : ""} ${self ? "items-end" : "items-start"}`}
+			className={`group flex min-w-0 flex-col gap-[var(--spacing-1)] rounded-[var(--radius-control-sm)] ${menuEnabled ? "[@media(pointer:coarse)]:[&>.message-bubble]:select-none [@media(pointer:coarse)]:[&>.message-bubble]:[-webkit-touch-callout:none]" : ""} focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-accent)] ${self ? "items-end" : "items-start"}`}
 		>
 			{message.outwardDraft ? <p className="text-caption">{t("visits.relayPrivateDraft")}</p> : null}
 			{question ? (
@@ -181,7 +171,12 @@ export function MessageEntry({
 						message.questionReply ? (
 							<span className="message-content whitespace-pre-wrap break-words">{message.body}</span>
 						) : (
-							<MessageContent body={message.body} streaming={message.streaming} deviceFiles={deviceFiles} />
+							<MessageContent
+								body={message.body}
+								fromPerson={message.senderKind === "person"}
+								streaming={message.streaming}
+								deviceFiles={deviceFiles}
+							/>
 						)
 					) : (
 						<span role="status" className="text-caption text-[var(--color-text-secondary)]">

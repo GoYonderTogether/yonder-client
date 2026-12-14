@@ -75,7 +75,12 @@ test("a long press opens the menu before the finger lifts, and a tap does not", 
 		const { container } = renderEntry(true, onMenu);
 		const article = container.querySelector("[data-message-id]");
 		if (!article) throw new Error("message entry missing");
-		fireEvent.pointerDown(article, {
+		const bubble = article.querySelector(".message-bubble");
+		if (!bubble) throw new Error("message bubble missing");
+		fireEvent.pointerDown(article, { pointerId: 2, pointerType: "touch", button: 0, isPrimary: true });
+		vi.advanceTimersByTime(500);
+		expect(onMenu).not.toHaveBeenCalled();
+		fireEvent.pointerDown(bubble, {
 			pointerId: 1,
 			pointerType: "touch",
 			button: 0,

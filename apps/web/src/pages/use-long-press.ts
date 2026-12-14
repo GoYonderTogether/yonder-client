@@ -33,7 +33,7 @@ function clearPress(press: Press | null) {
 /** One context-menu gesture for touch, pen, mouse and keyboard. */
 export function useLongPress(
 	onOpen: ((point: MenuPoint) => void) | undefined,
-	ignore?: (target: EventTarget) => boolean,
+	ignore?: (target: EventTarget, touch: boolean) => boolean,
 	doubleTap = false,
 ) {
 	const press = useRef<Press | null>(null);
@@ -79,16 +79,27 @@ export function useLongPress(
 	const handlers = onOpen
 		? {
 				onPointerDown: (event: PointerEvent<HTMLElement>) => {
-					if (!event.isPrimary) return;
+					if (!event.isPrimary) {
+						cancel();
+						tap.current = null;
+						return;
+					}
 					touchPointer.current = event.pointerType !== "mouse";
-					if (!touchPointer.current || event.button !== 0 || ignore?.(event.target)) return;
+					if (!touchPointer.current || event.button !== 0 || ignore?.(event.target, true)) {
+						tap.current = null;
+						return;
+					}
 					cancel();
 					const { clientX: x, clientY: y, currentTarget: from, pointerId: id, target } = event;
 					press.current = {
 						id,
 						x,
 						y,
-						feedback: setTimeout(() => setPressed(true), PRESS_MS),
+						feedback: setTimeout(() => {
+							if (target instanceof Element && target.closest("a, pre, [data-message-reference], [data-attachment-id]"))
+								return;
+							setPressed(true);
+						}, PRESS_MS),
 						hold: setTimeout(() => {
 							cancel();
 							swallowClick();
@@ -104,8 +115,16 @@ export function useLongPress(
 				onPointerUp: (event: PointerEvent<HTMLElement>) => {
 					const wasTap = press.current?.id === event.pointerId;
 					finish(event);
-					if (!doubleTap || !wasTap || !(event.target instanceof Element) || !event.target.closest(".message-bubble"))
+					if (
+						!doubleTap ||
+						!wasTap ||
+						!(event.target instanceof Element) ||
+						!event.target.closest(".message-bubble") ||
+						event.target.closest("a,button,pre")
+					) {
+						tap.current = null;
 						return;
+					}
 					const { clientX: x, clientY: y, timeStamp: at, currentTarget: from, target, pointerType } = event;
 					const last = tap.current;
 					if (last && at - last.at < 330 && Math.hypot(x - last.x, y - last.y) < 28) {
@@ -118,7 +137,7 @@ export function useLongPress(
 				onLostPointerCapture: finish,
 				onPointerLeave: finish,
 				onContextMenu: (event: MouseEvent<HTMLElement>) => {
-					if (event.defaultPrevented || ignore?.(event.target)) return;
+					if (event.defaultPrevented || ignore?.(event.target, touchPointer.current)) return;
 					event.preventDefault();
 					event.stopPropagation();
 					if (touchPointer.current) return;

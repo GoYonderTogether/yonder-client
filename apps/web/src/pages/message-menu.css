@@ -130,11 +130,12 @@
 	background: var(--color-bg-hover);
 }
 .bubble-glass {
+	background: var(--color-bg-surface);
 	width: min(15rem, 85vi);
 }
 
 ::highlight(bubble-excerpt) {
-	background: color-mix(in srgb, var(--color-accent) 24%, transparent);
+	background-color: color-mix(in srgb, var(--color-accent) 24%, transparent);
 }
 [data-excerpt-handle] {
 	position: fixed;
@@ -158,4 +159,74 @@
 [data-excerpt-handle="end"]::before {
 	bottom: auto;
 	top: 100%;
+}
+
+/* WebKit can extend a selection started in an empty gutter across the whole log.
+   Real editors keep the platform's selection and loupe. */
+@media (pointer: coarse), (hover: none) {
+	[role="log"],
+	[data-message-sender],
+	[data-message-sender] :not(input, textarea, [contenteditable], [contenteditable] *),
+	.message-context-menu,
+	.bubble-glass {
+		-webkit-user-select: none;
+		user-select: none;
+		-webkit-touch-callout: none;
+		touch-action: manipulation;
+	}
+	[data-message-sender] a {
+		-webkit-user-drag: none;
+	}
+}
+[data-message-lifted] {
+	opacity: 0;
+}
+.message-menu-preview {
+	position: fixed;
+	z-index: var(--z-popover);
+	max-width: none;
+	transform-origin: top left;
+	box-shadow: var(--shadow-floating-card);
+	pointer-events: none;
+}
+.message-context-menu[data-touch-menu] {
+	overscroll-behavior: contain;
+}
+@media (prefers-reduced-motion: no-preference) {
+	[data-message-sender] > .message-bubble {
+		transition: scale 140ms ease-out;
+	}
+	[data-message-sender][data-long-press] > .message-bubble {
+		scale: 0.97;
+	}
+	.message-menu-preview {
+		animation: message-lift 290ms ease-out;
+	}
+	@keyframes message-lift {
+		from {
+			scale: 0.94;
+		}
+		65% {
+			scale: 1.012;
+		}
+		to {
+			scale: 1;
+		}
+	}
+}
+.message-excerpt-fallback > span {
+	position: fixed;
+	z-index: var(--z-popover);
+	pointer-events: none;
+	background: color-mix(in srgb, var(--color-accent) 24%, transparent);
+}
+
+/* The in-flow fills are translucent. Composite them on an opaque base above the dimmed log. */
+.message-menu-preview.message-bubble,
+.message-menu-preview.message-attachment {
+	--preview-fill: var(--color-bg-subtle);
+	background: linear-gradient(var(--preview-fill), var(--preview-fill)), var(--color-bg-base);
+}
+.message-menu-preview.message-bubble-outgoing {
+	--preview-fill: var(--color-accent-subtle);
 }

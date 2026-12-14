@@ -218,6 +218,8 @@ export const modelMessagesEn = {
 	referenceTask: "Task session · {{title}}",
 	deleteBlocked: "Cannot delete: these still use it.",
 	taskModel: "Model",
+	retryTaskModel: "Retry loading models",
+	taskModelUnavailable: "Model unavailable",
 	taskModelFollow: "Follow the Bot",
 	botModelTitle: "Model",
 	botModelHint: "The model {{name}} answers with. Pick “Follow the main model” to go back to the default.",

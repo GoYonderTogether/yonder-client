@@ -5,6 +5,27 @@ import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
 import { MessageContent } from "./message-content.tsx";
 
+test.each([false, true])(
+	"preserves pasted separators and soft breaks in person messages (deviceFiles=%s)",
+	(deviceFiles) => {
+		const url = "https://example.org/status";
+		const body = `1: updated: 123\n=== 4. 检查地址 ===\n${url}\n=== 5. 查看结果 ===\n200`;
+		const { container } = render(<MessageContent body={body} fromPerson deviceFiles={deviceFiles} />);
+		expect(container.querySelector("mark")).toBeNull();
+		expect(container.textContent).toBe(body);
+		expect(container.querySelector("a")?.getAttribute("href")).toBe(url);
+		expect(container.querySelector(".message-content-paragraph")?.classList.contains("whitespace-pre-wrap")).toBe(true);
+	},
+);
+
+test("preserves person Markdown and code, and keeps intentional highlights in bot replies", () => {
+	const { container, rerender } = render(<MessageContent fromPerson body={"**标题** `a == b`"} />);
+	expect(container.querySelector("strong")?.textContent).toBe("标题");
+	expect(container.querySelector("code")?.textContent).toBe("a == b");
+	rerender(<MessageContent body="==重点==" />);
+	expect(container.querySelector("mark")?.textContent).toBe("重点");
+});
+
 test("renders Markdown without executing raw HTML, unsafe links or loading images", () => {
 	const { container, getByText } = render(
 		<MessageContent

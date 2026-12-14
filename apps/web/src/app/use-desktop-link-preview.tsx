@@ -1,14 +1,29 @@
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Globe } from "lucide-react";
 import { useEffect } from "react";
-import { interceptDesktopLinks, webPreviewUrl } from "../lib/document-navigation.ts";
+import { useTranslation } from "react-i18next";
+import { interceptExternalLinks, webPreviewUrl } from "../lib/document-navigation.ts";
+import { isTauri } from "../lib/keychain.ts";
 import { supportsDesktopBrowser } from "../lib/platform.ts";
+import { useAppNotice } from "./app-notice.tsx";
 import { ExternalWebPreview } from "./external-web-preview.tsx";
 import type { DetailTabs } from "./use-detail-tabs.ts";
 
-export function useDesktopLinkPreview(open: DetailTabs["open"]) {
+export function useExternalLinks(open: DetailTabs["open"]) {
+	const notify = useAppNotice();
+	const { t } = useTranslation();
 	useEffect(() => {
-		if (!supportsDesktopBrowser()) return;
+		if (!supportsDesktopBrowser()) {
+			return interceptExternalLinks((url) => {
+				if (!isTauri()) {
+					window.open(url, "_blank", "noopener,noreferrer");
+					return;
+				}
+				void import("@tauri-apps/api/core")
+					.then(({ invoke }) => invoke("open_external_preview_in_browser", { url }))
+					.catch(() => notify({ key: "browser-action", tone: "error", text: t("nav.openInBrowserFailed") }));
+			});
+		}
 		const openUrl = (value: string) => {
 			const url = webPreviewUrl(value);
 			if (!url) return;
@@ -26,7 +41,7 @@ export function useDesktopLinkPreview(open: DetailTabs["open"]) {
 				{ replaceStandalone: "bot-status" },
 			);
 		};
-		const stopClick = interceptDesktopLinks(openUrl);
+		const stopClick = interceptExternalLinks(openUrl);
 		let disposed = false;
 		let stopNative: (() => void) | undefined;
 		void import("@tauri-apps/api/event")
@@ -41,5 +56,5 @@ export function useDesktopLinkPreview(open: DetailTabs["open"]) {
 			stopClick();
 			stopNative?.();
 		};
-	}, [open]);
+	}, [notify, open, t]);
 }

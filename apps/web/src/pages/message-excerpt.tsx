@@ -2,6 +2,7 @@ import { type PointerEvent, type ReactNode, type Touch, useLayoutEffect, useRef,
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { copyText } from "../lib/clipboard.ts";
+import { currentPlatform } from "../lib/platform.ts";
 import { MessageActionIcon } from "./message-action-icon.tsx";
 
 function sameTap(start: Touch | null, point: Touch) {
@@ -43,14 +44,58 @@ function ExcerptAction({ children, onClick }: { children: ReactNode; onClick: ()
 	);
 }
 
-function dragBoundary(range: Range, content: HTMLElement, edge: "start" | "end", event: PointerEvent) {
-	const x = event.clientX,
-		y = event.clientY;
+function caret(content: HTMLElement, x: number, y: number) {
 	const point = document.caretPositionFromPoint?.(x, y);
 	const fallback = point ? null : document.caretRangeFromPoint?.(x, y);
 	const node = point?.offsetNode ?? fallback?.startContainer;
 	const offset = point?.offset ?? fallback?.startOffset;
 	if (!node || offset === undefined || !content.contains(node)) return;
+	return { node, offset };
+}
+
+type PressPoint = { x: number; y: number; selectText?: boolean };
+
+function initialExcerpt(content: HTMLElement, point: PressPoint) {
+	const range = document.createRange();
+	// Keep explicit selection of a short message convenient. Double taps start at a word,
+	// and a long transcript never creates a full-message selection or an enormous quote.
+	if (!point.selectText && content.offsetHeight < window.innerHeight / 2 && content.textContent.length <= 1024) {
+		range.selectNodeContents(content);
+		return range;
+	}
+	const rect = content.getBoundingClientRect();
+	const hit = caret(
+		content,
+		Math.max(rect.left + 1, Math.min(point.x, rect.right - 1)),
+		Math.max(rect.top + 1, Math.min(point.y, rect.bottom - 1)),
+	);
+	const text =
+		hit?.node instanceof Text ? hit.node : document.createTreeWalker(content, NodeFilter.SHOW_TEXT).nextNode();
+	if (!(text instanceof Text) || !text.length) return range;
+	let index = Math.min(hit?.node === text ? hit.offset : 0, text.length - 1);
+	// A pasted log can be a single, very long unbroken token. Segment only near the tap.
+	const base = Math.max(0, index - 64);
+	const nearby = text.substringData(base, 129);
+	if (/\s/.test(nearby[index - base] ?? "")) {
+		const before = nearby.slice(0, index - base).trimEnd().length;
+		const after = nearby.slice(index - base).search(/\S/);
+		if (before) index = base + before - 1;
+		else if (after >= 0) index += after;
+	}
+	const word =
+		typeof Intl.Segmenter === "function"
+			? new Intl.Segmenter(undefined, { granularity: "word" }).segment(nearby).containing(index - base)
+			: null;
+	const start = word ? base + word.index : index;
+	range.setStart(text, start);
+	range.setEnd(text, start + (word?.segment.length ?? 1));
+	return range;
+}
+
+function dragBoundary(range: Range, content: HTMLElement, edge: "start" | "end", event: PointerEvent) {
+	const hit = caret(content, event.clientX, event.clientY);
+	if (!hit) return;
+	const { node, offset } = hit;
 	const next = range.cloneRange();
 	if (edge === "start") next.setStart(node, offset);
 	else next.setEnd(node, offset);
@@ -58,43 +103,43 @@ function dragBoundary(range: Range, content: HTMLElement, edge: "start" | "end",
 }
 
 export function MessageExcerpt({
+	point,
 	content,
 	onQuote,
 	onClose,
 }: {
+	point: PressPoint;
 	content: HTMLElement;
 	onQuote: ((text?: string) => void) | undefined;
 	onClose: () => void;
 }) {
 	const { t } = useTranslation();
-	const [range, setRange] = useState(() => {
-		const all = document.createRange();
-		all.selectNodeContents(content);
-		return all;
-	});
+	const [range, setRange] = useState<Range>();
+	// Hit-test after React removes the raised preview and shade. During render they still
+	// cover the original text, so a caret lookup would jump to the first word off screen.
+	useLayoutEffect(() => {
+		setRange(initialExcerpt(content, point));
+	}, [content, point]);
+	// iOS WebKit can register a Highlight on user-select:none text without painting it.
+	const paintRects = currentPlatform() === "ios" || !globalThis.Highlight;
+	const fallback = useRef<HTMLDivElement>(null);
 	const [drag, setDrag] = useState(false);
 	const panel = useRef<HTMLDivElement>(null);
 	const layer = useRef<HTMLDivElement>(null);
-	const text = range.toString().trim();
+	const text = range?.toString().trim() ?? "";
 	useLayoutEffect(() => {
 		const quote = text === content.textContent?.trim() ? undefined : text;
-		if (!drag) onQuote?.(quote);
+		if (!drag && text) onQuote?.(quote);
 	}, [content, text, onQuote, drag]);
 	useLayoutEffect(() => {
-		if (globalThis.Highlight) {
+		if (range && !paintRects) {
 			const highlight = new Highlight(range);
 			CSS.highlights.set("bubble-excerpt", highlight);
 			return () => {
 				if (CSS.highlights.get("bubble-excerpt") === highlight) CSS.highlights.delete("bubble-excerpt");
 			};
 		}
-		const selection = window.getSelection();
-		selection?.removeAllRanges();
-		selection?.addRange(range);
-		return () => {
-			if (selection?.rangeCount && selection.getRangeAt(0) === range) selection.removeAllRanges();
-		};
-	}, [range]);
+	}, [range, paintRects]);
 	useLayoutEffect(() => {
 		// A floating composer can overlap even a list already at its scroll limit.
 		const log = content.closest<HTMLElement>('[role="log"]');
@@ -121,7 +166,7 @@ export function MessageExcerpt({
 	useLayoutEffect(() => {
 		const container = layer.current,
 			menu = panel.current;
-		if (!container || !menu) return;
+		if (!container || !menu || !range) return;
 		const position = () => {
 			const rects = Array.from(range.getClientRects()).filter((r) => r.width && r.height);
 			const first = rects[0],
@@ -129,6 +174,23 @@ export function MessageExcerpt({
 			if (!content.isConnected || !first || !last) {
 				onClose();
 				return;
+			}
+			// Never put the selection into WebKit's system edit / speech menu.
+			if (fallback.current) {
+				fallback.current.replaceChildren(
+					...rects
+						.filter((r) => r.bottom >= 0 && r.top <= innerHeight)
+						.map((r) => {
+							const mark = document.createElement("span");
+							Object.assign(mark.style, {
+								left: `${r.left}px`,
+								top: `${r.top}px`,
+								width: `${r.width}px`,
+								height: `${r.height}px`,
+							});
+							return mark;
+						}),
+				);
 			}
 			const bounds = range.getBoundingClientRect();
 			const editor = document.querySelector("[data-message-quote-draft]");
@@ -185,8 +247,10 @@ export function MessageExcerpt({
 			window.removeEventListener("resize", position);
 		};
 	}, [range, onClose, content]);
+	if (!range) return null;
 	return createPortal(
 		<div ref={layer}>
+			{paintRects && <div aria-hidden className="message-excerpt-fallback" ref={fallback} />}
 			<div
 				ref={panel}
 				data-excerpt-menu=""

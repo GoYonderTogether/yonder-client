@@ -218,6 +218,8 @@ export const modelMessagesZhCN = {
 	referenceTask: "任务会话 · {{title}}",
 	deleteBlocked: "不能删除：以下位置还在用它。",
 	taskModel: "模型",
+	retryTaskModel: "重试加载模型",
+	taskModelUnavailable: "模型暂不可用",
 	taskModelFollow: "跟随 Bot",
 	botModelTitle: "模型",
 	botModelHint: "{{name}} 用哪个模型回答。选「跟随主模型」就回到默认。",

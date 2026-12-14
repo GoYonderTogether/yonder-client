@@ -14,10 +14,26 @@ export function ItemModelPicker({ itemId }: { itemId: string }) {
 	const current = useTaskSessionModel(itemId);
 	const { save } = useTaskSessionModelActions(itemId);
 	const model = current.data;
-	if (current.isError || providers.isError || (model && !model.effective))
+	const retryModel = current.isError && !model?.effective?.model;
+	const retryProviders = providers.isError && !providers.data;
+	if (retryModel || retryProviders)
 		return (
-			<span role="alert" className="text-caption text-[var(--color-danger)]">
-				{t("app.loadFailed")}
+			<button
+				type="button"
+				className="h-[var(--composer-button-size)] truncate text-caption text-[var(--color-accent-text)]"
+				disabled={(retryModel && current.isFetching) || (retryProviders && providers.isFetching)}
+				onClick={() => {
+					if (retryModel) void current.refetch();
+					if (retryProviders) void providers.refetch();
+				}}
+			>
+				{t("models.retryTaskModel")}
+			</button>
+		);
+	if (model !== undefined && !model?.effective?.model)
+		return (
+			<span role="status" className="truncate text-caption text-[var(--color-text-secondary)]">
+				{t("models.taskModelUnavailable")}
 			</span>
 		);
 	if (!model || !providers.data)

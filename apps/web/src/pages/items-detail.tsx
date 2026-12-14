@@ -234,7 +234,7 @@ function ItemIntroduction({
 			) : item.source !== "conversation" && item.instruction ? (
 				<MessageRun as="div" self>
 					<StaticMessageBubble self scope={scope} id={`${item.id}-instruction`}>
-						<MessageContent body={item.instruction} />
+						<MessageContent body={item.instruction} fromPerson />
 					</StaticMessageBubble>
 				</MessageRun>
 			) : null}

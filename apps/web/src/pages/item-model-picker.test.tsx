@@ -5,24 +5,38 @@ import { userEvent } from "@testing-library/user-event";
 import type { TaskSessionModel } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
 	save: vi.fn(),
-	model: {} as TaskSessionModel,
+	model: undefined as TaskSessionModel | undefined,
+	modelError: false,
+	providersError: false,
+	missingProviders: false,
+	refetchModel: vi.fn(),
+	refetchProviders: vi.fn(),
 }));
+beforeEach(() => {
+	state.modelError = state.providersError = state.missingProviders = false;
+	state.refetchModel.mockReset();
+	state.refetchProviders.mockReset();
+});
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
 	useProviders: () => ({
-		data: {
-			platformModels: [
-				{ id: "mdl_standard", name: "DeepSeek", enabled: true, isDefault: true, efforts: ["low", "high"] },
-				{ id: "mdl_alternative", name: "GLM", enabled: true, isDefault: false },
-			],
-			items: [],
-		},
+		isError: state.providersError,
+		refetch: state.refetchProviders,
+		data: state.missingProviders
+			? undefined
+			: {
+					platformModels: [
+						{ id: "mdl_standard", name: "DeepSeek", enabled: true, isDefault: true, efforts: ["low", "high"] },
+						{ id: "mdl_alternative", name: "GLM", enabled: true, isDefault: false },
+					],
+					items: [],
+				},
 	}),
-	useTaskSessionModel: () => ({ data: state.model, isError: false }),
+	useTaskSessionModel: () => ({ data: state.model, isError: state.modelError, refetch: state.refetchModel }),
 	useTaskSessionModelActions: () => ({ save: { mutate: state.save, isPending: false } }),
 }));
 
@@ -83,9 +97,34 @@ test("following shows the effective model and effort without writing a choice", 
 	expect(state.save).not.toHaveBeenCalled();
 });
 
-test("an incomplete session response leaves the composer mounted with a local error", () => {
+test("an incomplete session response identifies only the model as unavailable", () => {
 	state.model = {} as TaskSessionModel;
 	renderPicker();
-	expect(screen.getByRole("alert")).toBeVisible();
+	expect(screen.getByRole("status")).toHaveTextContent("Model unavailable");
 	expect(screen.queryByRole("button")).not.toBeInTheDocument();
+});
+
+test("retry only fetches the failed session when providers are cached", async () => {
+	state.model = undefined;
+	state.modelError = state.providersError = true;
+	renderPicker();
+	await userEvent.click(screen.getByRole("button", { name: "Retry loading models" }));
+	expect(state.refetchModel).toHaveBeenCalledTimes(1);
+	expect(state.refetchProviders).not.toHaveBeenCalled();
+});
+
+test("retry only fetches missing providers when the session is cached", async () => {
+	state.missingProviders = state.providersError = true;
+	show({});
+	await userEvent.click(screen.getByRole("button", { name: "Retry loading models" }));
+	expect(state.refetchProviders).toHaveBeenCalledTimes(1);
+	expect(state.refetchModel).not.toHaveBeenCalled();
+});
+
+test("a background refresh failure keeps cached choices usable", async () => {
+	state.providersError = state.modelError = true;
+	show({ choice: "mdl_standard" });
+	await userEvent.click(screen.getByRole("button", { name: "Model DeepSeek" }));
+	await userEvent.click(screen.getByRole("menuitemradio", { name: "GLM" }));
+	expect(state.save).toHaveBeenCalledWith({ choice: "mdl_alternative", effort: null });
 });

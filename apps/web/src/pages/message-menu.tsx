@@ -2,9 +2,12 @@ import { MENU_ITEM, MENU_SURFACE } from "@yonder/ui-components";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { copyText } from "../lib/clipboard.ts";
 import { haptic } from "../lib/haptics.ts";
 import { MessageActionIcon } from "./message-action-icon.tsx";
 import { MessageExcerpt } from "./message-excerpt.tsx";
+import { liftMessage } from "./message-menu-preview.ts";
+import { messageLink } from "./message-press-target.ts";
 import type { MenuPoint } from "./use-long-press.ts";
 import "./message-menu.css";
 
@@ -16,7 +19,7 @@ import "./message-menu.css";
  */
 const MENU_GROUPS = [
 	{ id: "control", actions: ["stop"] },
-	{ id: "content", actions: ["download", "copy", "quote", "text", "forward", "select", "mention", "profile"] },
+	{ id: "content", actions: ["open", "download", "copy", "quote", "text", "forward", "select", "mention", "profile"] },
 	{ id: "feedback", actions: ["like", "dislike"] },
 	{ id: "manage", actions: ["recall", "delete"] },
 ] as const;
@@ -61,15 +64,46 @@ export function MessageMenu({ target, onClose }: { target: MessageMenuTarget; on
 	const { t } = useTranslation();
 	const panel = useRef<HTMLDivElement>(null);
 	const touch = target.pointerType === "touch" || target.pointerType === "pen";
+	const hit = touch && target.target instanceof Element ? target.target : null;
+	const link = hit && messageLink(hit);
+	const reference = hit?.closest<HTMLButtonElement>("[data-message-reference]");
+	const code = hit?.closest<HTMLElement>(".message-code-block pre");
+	const attachment = hit?.closest<HTMLElement>("[data-attachment-id]");
+	const bubble = !link && !code && !reference && !attachment ? hit?.closest<HTMLElement>(".message-bubble") : null;
 	const content =
-		touch &&
-		target.items.some((item) => item.id === "copy") &&
-		target.target instanceof Element &&
-		target.target.closest(".message-bubble")?.querySelector<HTMLElement>(".message-content");
+		target.items.some((item) => item.id === "copy") && bubble?.querySelector<HTMLElement>(".message-content");
+	const surface = bubble ?? attachment;
 	const self = target.from.dataset.messageSender === "self";
 	const [selecting, setSelecting] = useState(Boolean(target.selectText));
 	const excerpt = selecting && content;
-	const items = [...target.items];
+	const items: MessageMenuItem[] = [];
+	if (link || reference) {
+		const trigger = link ?? reference;
+		items.push({
+			id: "open",
+			label: t(link ? "chat.openLink" : "chat.openReference"),
+			icon: <MessageActionIcon name="open" />,
+			run: () => trigger?.click(),
+		});
+		if (link)
+			items.push({
+				id: "copy",
+				label: t("chat.copyLink"),
+				icon: <MessageActionIcon name="copy" />,
+				run: () => void copyText(link.href),
+			});
+	} else if (code) {
+		items.push({
+			id: "copy",
+			label: t("chat.copyCode"),
+			icon: <MessageActionIcon name="copy" />,
+			run: () => void copyText(code.textContent ?? ""),
+		});
+	} else if (attachment) {
+		items.push(
+			...target.items.filter(({ id }) => id === "download" || id === "forward" || id === "select" || id === "quote"),
+		);
+	} else items.push(...target.items);
 	if (content)
 		items.push({
 			id: "text",
@@ -109,6 +143,7 @@ export function MessageMenu({ target, onClose }: { target: MessageMenuTarget; on
 			buzz.current = true;
 			haptic("medium");
 		}
+		const preview = surface && liftMessage(surface, element);
 		const position = () => {
 			const left = (viewport?.offsetLeft ?? 0) + EDGE_PX;
 			const safe = getComputedStyle(document.documentElement);
@@ -116,11 +151,13 @@ export function MessageMenu({ target, onClose }: { target: MessageMenuTarget; on
 			const top = (viewport?.offsetTop ?? 0) + EDGE_PX + inset("top");
 			const width = Math.max(0, (viewport?.width ?? window.innerWidth) - 2 * EDGE_PX);
 			const height = (viewport?.height ?? window.innerHeight) - 2 * EDGE_PX - inset("top") - inset("bottom");
-			const panelWidth = element.offsetWidth;
-			const panelHeight = element.offsetHeight;
+
 			element.style.setProperty("--message-menu-available-width", `${width}px`);
 			element.style.maxWidth = `${width}px`;
-			element.style.maxHeight = `${height}px`;
+			element.style.maxHeight = `${preview ? height * 0.62 : height}px`;
+			if (preview) return preview.position(left, top, width, height, target.y, self);
+			const panelWidth = element.offsetWidth;
+			const panelHeight = element.offsetHeight;
 			if (touch) {
 				// Keep the panel's top edge above the fingertip; if there is no room above, drop it below
 				// the finger instead and keep it inside the viewport.
@@ -132,7 +169,7 @@ export function MessageMenu({ target, onClose }: { target: MessageMenuTarget; on
 			} else {
 				element.style.top = `${Math.max(top, Math.min(target.y, top + height - panelHeight))}px`;
 			}
-			const x = content ? (self ? target.x - panelWidth * 0.5 : target.from.getBoundingClientRect().left) : target.x;
+			const x = touch ? target.x - panelWidth / 2 : target.x;
 			element.style.left = `${Math.max(left, Math.min(x, left + width - panelWidth))}px`;
 		};
 		position();
@@ -150,6 +187,7 @@ export function MessageMenu({ target, onClose }: { target: MessageMenuTarget; on
 		viewport?.addEventListener("resize", position);
 		viewport?.addEventListener("scroll", position);
 		return () => {
+			preview?.dispose();
 			trigger?.removeAttribute("aria-expanded");
 			document.removeEventListener("pointerdown", outside, true);
 			document.removeEventListener("focusin", outside);
@@ -157,8 +195,8 @@ export function MessageMenu({ target, onClose }: { target: MessageMenuTarget; on
 			viewport?.removeEventListener("resize", position);
 			viewport?.removeEventListener("scroll", position);
 		};
-	}, [target, onClose, self, content, excerpt, touch]);
-	if (excerpt) return <MessageExcerpt content={excerpt} onQuote={target.onQuote} onClose={onClose} />;
+	}, [target, onClose, self, surface, excerpt, touch]);
+	if (excerpt) return <MessageExcerpt point={target} content={excerpt} onQuote={target.onQuote} onClose={onClose} />;
 
 	return createPortal(
 		<>
@@ -200,6 +238,11 @@ export function MessageMenu({ target, onClose }: { target: MessageMenuTarget; on
 					}
 				}}
 			>
+				{link && (
+					<div className="truncate px-[var(--spacing-3)] py-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]">
+						{link.hostname}
+					</div>
+				)}
 				{groups.map(({ id, items }, index) => (
 					// biome-ignore lint/a11y/useSemanticElements: WAI-ARIA groups menuitems; this is not a form fieldset.
 					<div

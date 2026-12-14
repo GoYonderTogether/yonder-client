@@ -4,26 +4,54 @@ import { bot, conversation, isolateChat, message } from "./chat-fixture.ts";
 
 test.use({ ...devices["iPhone 14"], defaultBrowserType: "chromium" });
 
+const task = {
+	id: "cnv-synthetic-task",
+	source: "conversation",
+	title: "验收事项",
+	state: "completed",
+	botMemberId: bot.id,
+	conversationId: "cnv-synthetic-task",
+	startedAt: "2026-11-24T00:00:00Z",
+	endedAt: "2026-11-24T00:01:00Z",
+	failureReason: null,
+	result: null,
+	instruction: null,
+	steps: [],
+	cancellable: false,
+	pausable: false,
+} satisfies ItemDetail;
+
+test("a run in an existing chat never requests independent task model settings", async ({ page }) => {
+	const chat = { ...conversation, id: "cnv_existing" };
+	const run = { ...task, id: "run_network", conversationId: chat.id };
+	await isolateChat(page, { items: [] });
+	await page.route(`**/v1/items/${run.id}`, (route) => route.fulfill({ json: run }));
+	await page.route(`**/v1/items/${run.id}/session`, (route) => route.fulfill({ json: { conversation: chat } }));
+	await page.route(`**/v1/conversations/${chat.id}/messages**`, (route) =>
+		route.fulfill({
+			json: {
+				items: [{ ...message("run-01", "检查完成"), conversationId: chat.id }],
+				hasMore: false,
+				nextCursor: null,
+			},
+		}),
+	);
+	const requests: string[] = [];
+	page.on("request", (request) => {
+		if (request.url().includes("/v1/models/task-sessions/")) requests.push(request.url());
+	});
+	await page.goto(`/tasks/${run.id}`);
+	await expect(page.getByText("检查完成")).toBeVisible();
+	await page.locator("textarea.composer-text").fill("继续");
+	await expect(page.getByRole("button", { name: "发送", exact: true })).toBeEnabled();
+	await expect(page.locator(".composer-layout").getByRole("button", { name: /^模型 / })).toHaveCount(0);
+	expect(requests).toEqual([]);
+});
+
 test("mobile task and Messages use the same composer affordance, while task sends to itself", async ({
 	page,
 }, testInfo) => {
 	await isolateChat(page, { items: [message("chat-reply-01", "消息示例")] });
-	const task = {
-		id: "cnv-synthetic-task",
-		source: "conversation",
-		title: "验收事项",
-		state: "completed",
-		botMemberId: bot.id,
-		conversationId: "cnv-synthetic-task",
-		startedAt: "2026-11-24T00:00:00Z",
-		endedAt: "2026-11-24T00:01:00Z",
-		failureReason: null,
-		result: null,
-		instruction: null,
-		steps: [],
-		cancellable: false,
-		pausable: false,
-	} satisfies ItemDetail;
 	await page.route("**/v1/items/cnv-synthetic-task", (route) => route.fulfill({ json: task }));
 	await page.route("**/v1/items/cnv-synthetic-task/session", (route) =>
 		route.fulfill({ json: { conversation: { ...conversation, id: task.id, isPrimary: false, title: task.title } } }),

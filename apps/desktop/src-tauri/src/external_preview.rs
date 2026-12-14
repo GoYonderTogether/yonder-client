@@ -5,7 +5,7 @@ use tauri::{
     webview::NewWindowResponse, AppHandle, Emitter, Manager, Url, WebviewWindow,
     WebviewWindowBuilder,
 };
-use tauri_plugin_opener::OpenerExt;
+use crate::web_navigation::{app_dev_url, app_url, parse_website, website};
 use wry::{
     dpi::{LogicalPosition, LogicalSize},
     Rect, WebContext, WebView, WebViewBuilder,
@@ -62,42 +62,6 @@ impl Bounds {
             position: LogicalPosition::new(self.x, self.y).into(),
             size: LogicalSize::new(self.width, self.height).into(),
         })
-    }
-}
-
-fn app_url(url: &Url, scheme: &str, dev_url: Option<&Url>) -> bool {
-    if !url.username().is_empty() || url.password().is_some() {
-        return false;
-    }
-    let host = if scheme == "tauri" {
-        "localhost"
-    } else {
-        "tauri.localhost"
-    };
-    (url.scheme() == scheme && url.host_str() == Some(host) && url.port().is_none())
-        || is_dev_url(url, dev_url)
-}
-
-fn is_dev_url(url: &Url, dev_url: Option<&Url>) -> bool {
-    dev_url.is_some_and(|dev| url.origin() == dev.origin())
-}
-
-fn website(url: &Url, dev_url: Option<&Url>) -> bool {
-    matches!(url.scheme(), "https" | "http")
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.host_str().is_some_and(|host| {
-            let host = host.trim_end_matches('.');
-            !host.ends_with(".localhost")
-        })
-        && !is_dev_url(url, dev_url)
-}
-
-fn app_dev_url(app: &AppHandle) -> Option<Url> {
-    if tauri::is_dev() {
-        app.config().build.dev_url.clone()
-    } else {
-        None
     }
 }
 
@@ -200,13 +164,6 @@ async fn on_main_thread(
         })
         .map_err(|error| error.to_string())?;
     receive.await.map_err(|error| error.to_string())?
-}
-
-fn parse_website(app: &AppHandle, url: &str) -> Result<Url, String> {
-    Url::parse(url)
-        .ok()
-        .filter(|url| website(url, app_dev_url(app).as_ref()))
-        .ok_or_else(|| "Only external HTTP and HTTPS links can be opened".into())
 }
 
 #[tauri::command]
@@ -395,59 +352,4 @@ pub async fn close_external_preview(window: WebviewWindow, request_id: u64) -> R
         Ok(())
     })
     .await
-}
-
-#[tauri::command]
-pub fn open_external_preview_in_browser(window: WebviewWindow, url: String) -> Result<(), String> {
-    if window.label() != MAIN {
-        return Err("Web preview is available in the main window".into());
-    }
-    let app = window.app_handle();
-    let url = parse_website(app, &url)?;
-    app.opener()
-        .open_url(url.as_str(), None::<&str>)
-        .map_err(|error| error.to_string())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn external_webviews_and_the_app_have_disjoint_navigation() {
-        let dev: Url = "http://127.0.0.1:5173/".parse().unwrap();
-        for (target, scheme) in [
-            ("tauri://localhost/messages/main", "tauri"),
-            ("http://tauri.localhost/", "http"),
-            ("http://127.0.0.1:5173/messages/main", "tauri"),
-        ] {
-            let url = target.parse().unwrap();
-            assert!(app_url(&url, scheme, Some(&dev)), "{target}");
-            assert!(!website(&url, Some(&dev)), "{target}");
-        }
-        assert!(!app_url(
-            &"http://tauri.localhost/".parse().unwrap(),
-            "tauri",
-            None
-        ));
-        assert!(!app_url(
-            &"http://tauri.localhost/".parse().unwrap(),
-            "https",
-            None
-        ));
-        for target in ["https://github.com/", "http://127.0.0.1:5174/"] {
-            let url = target.parse().unwrap();
-            assert!(website(&url, Some(&dev)), "{target}");
-            assert!(!app_url(&url, "tauri", Some(&dev)), "{target}");
-        }
-        for target in [
-            "file:///tmp/a.png",
-            "data:text/html,hello",
-            "javascript:alert(1)",
-            "https://user:pass@example.com",
-            "http://asset.localhost./tmp/a.png",
-        ] {
-            assert!(!website(&target.parse().unwrap(), Some(&dev)), "{target}");
-        }
-    }
 }

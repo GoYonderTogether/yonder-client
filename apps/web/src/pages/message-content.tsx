@@ -16,12 +16,14 @@ import "./message-content.css";
 /** Raw HTML and images are not loaded from untrusted model output. */
 export function MessageContent({
 	body,
+	fromPerson = false,
 	streaming = false,
 	deviceFiles = false,
 	sourceAction,
 	renderCodeBlock,
 }: {
 	body: string;
+	fromPerson?: boolean;
 	streaming?: boolean;
 	deviceFiles?: boolean;
 	sourceAction?: (source: string) => (() => void) | undefined;
@@ -39,7 +41,11 @@ export function MessageContent({
 		overrides: {
 			img: () => null,
 			pre: MessageCodeBlock,
-			p: { props: { className: "message-content-block message-content-paragraph" } },
+			p: {
+				props: {
+					className: `message-content-block message-content-paragraph${fromPerson ? " whitespace-pre-wrap" : ""}`,
+				},
+			},
 			h1: { props: { className: "message-content-block message-content-heading" } },
 			h2: { props: { className: "message-content-block message-content-heading" } },
 			h3: { props: { className: "message-content-block message-content-heading" } },
@@ -88,6 +94,10 @@ export function MessageContent({
 		};
 	}
 	options.renderRule = (next, node, renderChildren, state) => {
+		// Pasted terminal separators like "=== Status ===" otherwise become a yellow Markdown highlight.
+		if (fromPerson && node.type === RuleType.textFormatted && node.tag === "mark") {
+			return <Fragment key={state.key}>=={renderChildren(node.children, state)}==</Fragment>;
+		}
 		if (node.type === RuleType.link && node.target && /^file:/iu.test(node.target.trim())) {
 			return <Fragment key={state.key}>{renderChildren(node.children, state)}</Fragment>;
 		}

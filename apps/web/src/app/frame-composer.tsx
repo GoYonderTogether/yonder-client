@@ -53,7 +53,9 @@ export function FrameComposer({
 }) {
 	const { t } = useTranslation();
 	const { draft, compact } = chat;
-	const savingModel = useTaskSessionModelSaving(taskSelection);
+	// A run linked to an existing chat has no task-session model settings of its own.
+	const modelSession = taskSelection === chat.target?.id ? taskSelection : null;
+	const savingModel = useTaskSessionModelSaving(modelSession);
 	const unsent = !chat.voiceBusy && draft.unsentVoice?.spoken;
 	const recipientName = chat.recipientName ?? bot?.displayName ?? null;
 	const relay = useVisitRelay(taskSelection ? undefined : chat.visitRelay, disconnected);
@@ -85,8 +87,8 @@ export function FrameComposer({
 				modelPicker={
 					taskSelection === "new" ? (
 						chat.newTaskModel && <ModelPicker {...chat.newTaskModel} allowLocal />
-					) : taskSelection && chat.target ? (
-						<ItemModelPicker key={taskSelection} itemId={taskSelection} />
+					) : modelSession ? (
+						<ItemModelPicker key={modelSession} itemId={modelSession} />
 					) : null
 				}
 				microphoneOccupied={microphoneOccupied || chat.voiceBusy || !!draft.unsentVoice}

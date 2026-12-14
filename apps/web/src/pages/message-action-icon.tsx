@@ -6,6 +6,7 @@ import {
 	Copy,
 	Download,
 	Ellipsis,
+	ExternalLink,
 	Forward,
 	MessageSquareQuote,
 	Pause,
@@ -19,6 +20,7 @@ import {
 } from "lucide-react";
 
 const glyphs = {
+	open: ExternalLink,
 	text: TextSelect,
 	copy: Copy,
 	quote: MessageSquareQuote,

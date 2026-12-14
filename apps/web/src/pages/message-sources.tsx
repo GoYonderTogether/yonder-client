@@ -53,6 +53,7 @@ export function MessageSources({ run }: { run: Run | null | undefined }) {
 	return (
 		<div className="min-w-0 max-w-full text-caption text-[var(--color-text-secondary)]">
 			<button
+				data-message-reference=""
 				className={`${sourceButton} min-h-[var(--control-sm)]`}
 				id={id}
 				type="button"
@@ -110,6 +111,7 @@ function MemorySources({
 					<li key={key}>
 						{source.messageId && source.conversationId ? (
 							<button
+								data-message-reference=""
 								type="button"
 								className={sourceButton}
 								onClick={() => {
@@ -131,6 +133,7 @@ function MemorySources({
 							</button>
 						) : source.path ? (
 							<button
+								data-message-reference=""
 								type="button"
 								className={sourceButton}
 								onClick={() => {

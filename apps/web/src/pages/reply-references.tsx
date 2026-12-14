@@ -44,6 +44,7 @@ function ReferenceLinks({ entries }: { entries: [string, Reference][] }) {
 				key={key}
 				type="button"
 				className="inline-flex min-h-[var(--control-sm)] max-w-full cursor-pointer items-center gap-[var(--spacing-1)] text-start text-caption text-[var(--color-text-secondary)] hover:underline focus-visible:underline"
+				data-message-reference=""
 				onClick={open}
 			>
 				<span className="truncate">

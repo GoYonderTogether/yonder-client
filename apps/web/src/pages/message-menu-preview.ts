@@ -1,0 +1,47 @@
+/**
+ * The original stays in the scrolling log so lifting it never shifts nearby messages. Only
+ * the pressed surface is duplicated, never the article, its controls or neighbouring cards.
+ */
+export function liftMessage(source: HTMLElement, panel: HTMLElement) {
+	const preview = source.cloneNode(true) as HTMLElement;
+	preview.querySelector("[data-message-quick-actions]")?.remove();
+	for (const node of [preview, ...preview.querySelectorAll("[id], [data-attachment-id]")]) {
+		node.removeAttribute("id");
+		node.removeAttribute("data-attachment-id");
+	}
+	preview.inert = true;
+	preview.setAttribute("aria-hidden", "true");
+	preview.classList.add("message-menu-preview");
+	preview.style.width = `${source.offsetWidth}px`;
+	preview.style.fontSize = getComputedStyle(source).fontSize;
+	panel.before(preview);
+	source.setAttribute("data-message-lifted", "");
+	return {
+		position(left: number, top: number, width: number, height: number, finger: number, self: boolean) {
+			const gap = 12;
+			const panelHeight = panel.offsetHeight;
+			const room = Math.max(1, height - panelHeight - gap);
+			const scale = Math.min(1.03, width / preview.offsetWidth, room / preview.offsetHeight);
+			const w = preview.offsetWidth * scale;
+			const h = preview.offsetHeight * scale;
+			const rect = source.getBoundingClientRect();
+			const bottom = top + height;
+			const x = Math.max(left, Math.min(self ? rect.right - w : rect.left, left + width - w));
+			// Prefer the original location, with the menu on the side furthest from the finger.
+			const above = finger > top + height / 2;
+			const minY = top + (above ? panelHeight + gap : 0);
+			const maxY = bottom - h - (above ? 0 : panelHeight + gap);
+			const y = Math.max(minY, Math.min(rect.top, maxY));
+			preview.style.left = `${x}px`;
+			preview.style.top = `${y}px`;
+			preview.style.transform = `scale(${scale})`;
+			panel.style.top = `${above ? y - panelHeight - gap : y + h + gap}px`;
+			const menuX = self ? x + w - panel.offsetWidth : x;
+			panel.style.left = `${Math.max(left, Math.min(menuX, left + width - panel.offsetWidth))}px`;
+		},
+		dispose() {
+			source.removeAttribute("data-message-lifted");
+			preview.remove();
+		},
+	};
+}

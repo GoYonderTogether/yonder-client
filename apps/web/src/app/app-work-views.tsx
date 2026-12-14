@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useWorkViews } from "../lib/work-views.ts";
 
 import { TaskBrowserEntry } from "./task-browser-entry.tsx";
-import { useDesktopLinkPreview } from "./use-desktop-link-preview.tsx";
+import { useExternalLinks } from "./use-desktop-link-preview.tsx";
 import type { DetailTabs } from "./use-detail-tabs.ts";
 
 export function AppWorkViews({
@@ -15,7 +15,7 @@ export function AppWorkViews({
 	conversationId: string | undefined;
 	open: DetailTabs["open"];
 }) {
-	useDesktopLinkPreview(open);
+	useExternalLinks(open);
 	const { t } = useTranslation();
 	const views = useWorkViews(ownerId);
 	return (

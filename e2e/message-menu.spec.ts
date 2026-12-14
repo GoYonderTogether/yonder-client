@@ -220,8 +220,57 @@ test.describe("touch", () => {
 test.describe("touch excerpts", () => {
 	const { viewport, userAgent } = devices["iPhone 13"];
 	test.use({ viewport, userAgent, isMobile: true, hasTouch: true });
+	test("a link hold keeps the app in place and copies only that destination", async ({ page }) => {
+		const href = "https://example.org/info?q=123";
+		await page.addInitScript(() => {
+			Object.defineProperty(navigator, "clipboard", {
+				value: { writeText: async (value: string) => document.body.setAttribute("data-copied-text", value) },
+			});
+		});
+		await isolateChat(page, { items: [message("external", `访问 [这个地址](${href}) 阅读。`)] });
+		await page.goto("/ai");
+		const link = page.locator(".message-content a");
+		const { session } = await beginTouch(page, link);
+		const menu = messageMenu(page);
+		await expect(menu.getByRole("menuitem")).toHaveText(["打开链接", "复制链接"]);
+		await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+		await session.detach();
+		await expect(menu).toBeVisible();
+		await menu.getByRole("menuitem", { name: "复制链接" }).tap();
+		await expect(page.locator("body")).toHaveAttribute("data-copied-text", href);
+		await expect(page).toHaveURL(/\/ai$/);
+	});
+	test("only the bubble lifts and fits between the safe edges and menu", async ({ page }) => {
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		await isolateChat(page, { items: [message("overflow", longText.repeat(28))] });
+		await page.goto("/ai");
+		const bubble = page.locator("[data-message-id=overflow] .message-bubble");
+		await expect(bubble).toBeVisible();
+		const point = { x: 180, y: 412 };
+		await expect
+			.poll(() => bubble.evaluate((el, p) => el.contains(document.elementFromPoint(p.x, p.y)), point))
+			.toBe(true);
+		const session = await page.context().newCDPSession(page);
+		await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+		const menu = messageMenu(page);
+		const preview = page.locator(".message-menu-preview");
+		await expectInsideViewport(menu, page);
+		await expectInsideViewport(preview, page);
+		await expect(preview).toHaveText(longText.repeat(28));
+		const a = await menu.boundingBox(),
+			b = await preview.boundingBox();
+		if (!a || !b) throw Error("Missing preview or panel");
+		expect(a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true);
+		await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+		await session.detach();
+		await menu.getByRole("menuitem", { name: "选取文字" }).tap();
+		await expect(preview).toHaveCount(0);
+		await expect(page.locator("[data-excerpt-handle=start]")).toBeVisible();
+		await expect(page.locator("[data-excerpt-menu]")).toBeVisible();
+		expect(await page.evaluate(() => getSelection()?.toString())).toBe("");
+	});
 	test("double tap, resize, follow up with the selected text and original id", async ({ page }) => {
-		const source = message("quote-source", "下周二再见一次，之后写一份记录。");
+		const source = message("quote-source", "Tuesday morning, then another visit.");
 		const api = await isolateChat(page, { items: [source] });
 		await page.goto("/ai");
 		const entry = page.locator("[data-message-id=quote-source] .message-bubble");
@@ -236,16 +285,19 @@ test.describe("touch excerpts", () => {
 			.toBeCloseTo(0, 2);
 		await composer.fill("那天几点？");
 		await expect(composer).toBeFocused();
-		await entry.tap();
-		await entry.tap();
+		const body = entry.locator(".message-content");
+		await body.tap({ position: { x: 8, y: 12 } });
+		await body.tap({ position: { x: 8, y: 12 } });
 		const preview = page.locator("[data-message-quote-draft]");
-		await expect(preview).toContainText(source.body ?? "");
+		await expect(preview).toContainText("Tuesday");
+		await expect(preview).not.toContainText("morning");
+		expect(await page.evaluate(() => getSelection()?.toString())).toBe("");
 		const menu = page.locator("[data-excerpt-menu]");
 		await expect(menu.locator("button")).toHaveText(["复制", "追问"]);
 		const end = page.locator("[data-excerpt-handle=end]");
 		const point = await entry.locator(".message-content").evaluate((el) => {
 			const range = document.createRange();
-			range.setStart(document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode() as Text, 3);
+			range.setStart(document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode() as Text, 15);
 			range.collapse(true);
 			const r = range.getBoundingClientRect();
 			return { x: r.left, y: r.top + r.height / 2 };
@@ -260,8 +312,8 @@ test.describe("touch excerpts", () => {
 		await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [point] });
 		await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 		await session.detach();
-		await expect(preview).toContainText("下周二");
-		await expect(preview).not.toContainText("再见");
+		await expect(preview).toContainText("Tuesday morning");
+		await expect(preview).not.toContainText("then");
 		await expect(menu).toBeVisible();
 		await menu.getByRole("button", { name: "追问", exact: true }).tap();
 		await expect(menu).toBeHidden();
@@ -270,7 +322,7 @@ test.describe("touch excerpts", () => {
 		expect(api.sent).toHaveLength(0);
 		await page.getByRole("button", { name: "发送", exact: true }).tap();
 		await expect.poll(() => api.sent).toHaveLength(1);
-		expect(api.sent[0]).toMatchObject({ replyToId: source.id, body: "> 「下周二」\n\n那天几点？" });
+		expect(api.sent[0]).toMatchObject({ replyToId: source.id, body: "> 「Tuesday morning」\n\n那天几点？" });
 		await expect(preview).toBeHidden();
 	});
 	test("follow-up ignores cancelled or sliding touches and works without a compatibility click", async ({ page }) => {
@@ -296,7 +348,8 @@ test.describe("touch excerpts", () => {
 		await follow.tap();
 		await expect(follow).toBeHidden();
 		await expect(page.locator(".composer-text:visible")).toBeFocused();
-		await expect(page.locator("[data-message-quote-draft]")).toContainText(incomingText);
+		await expect(page.locator("[data-message-quote-draft]")).toContainText("一段");
+		await expect(page.locator("[data-message-quote-draft]")).not.toContainText(incomingText);
 	});
 	test("select text from own message menu without rating controls or losing the draft", async ({ page }) => {
 		const { own } = await openChat(page);
