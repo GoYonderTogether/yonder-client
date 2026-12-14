@@ -31,6 +31,25 @@ export interface MessageNotification {
 	messageId?: string;
 	/** Whose words these are: the sender's display name, or the account's own Bot. */
 	senderName: string;
+	/** Older senders omit this. Only explicit full previews may enrich the notice from a cached profile. */
+	preview?: NotificationContent;
+	senderId?: string;
+	senderAvatarUrl?: string;
+	taskTitle?: string;
+	taskIconId?: import("../chat/task-icons.ts").TaskIconId;
+	/** Text-only equivalent for operating systems without inline task artwork. */
+	taskSymbol?: string;
+	/** WebSocket only. Never include this object in a native or browser system notification. */
+	foregroundPreview?: {
+		senderName: string;
+		senderKind: "person" | "bot" | "system";
+		senderId?: string;
+		senderAvatarUrl?: string;
+		conversationTitle?: string;
+		taskTitle?: string;
+		taskIconId?: import("../chat/task-icons.ts").TaskIconId;
+		body: string;
+	};
 	/** The group's or the chat's title; absent for a direct chat with no title of its own. */
 	conversationTitle?: string;
 	senderKind: "person" | "bot" | "system";
@@ -62,7 +81,7 @@ export const CONVERSATION_READ_PUSH_TYPE = "read";
 export const NOTIFICATION_BODY_MAX = 120;
 
 /**
- * How much of a message a notification may show. `full` is the default: the push reads like the
+ * How much of a message a notification may show. With `full` the push reads like the
  * message. `hidden` says only that something arrived, for an account that shares a lock screen.
  * This is the account's setting; iOS and Android have their own per-app preview switches on top.
  */
@@ -70,11 +89,14 @@ export type NotificationContent = "full" | "hidden";
 
 /** `GET`/`PATCH /v1/me/notifications`. */
 export interface NotificationPreferences {
+	/** False when the default shows a preview inside the app only. */
+	configured?: boolean;
 	content: NotificationContent;
 	version: number;
 }
 
 export interface UpdateNotificationPreferencesRequest {
+	configured?: false;
 	content: NotificationContent;
 	version: number;
 }
