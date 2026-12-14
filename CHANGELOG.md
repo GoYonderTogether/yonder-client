@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26121406] - 2026-12-14
+
+### Added
+
+- models：show remaining ChatGPT quota inline and refresh per account on tap
+
 ## [0.3.26121405] - 2026-12-14
 
 ### Fixed
