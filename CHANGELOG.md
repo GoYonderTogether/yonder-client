@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26121404] - 2026-12-14
+
+### Fixed
+
+- android：link the C++ runtime and verify native imports before publishing APKs
+
 ## [0.3.26121403] - 2026-12-14
 
 ### Fixed
