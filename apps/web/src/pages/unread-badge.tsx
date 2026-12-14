@@ -1,5 +1,5 @@
 import type { Member } from "@yonder/protocol";
-import { Avatar, UnreadBadge as CountBadge, cn } from "@yonder/ui-components";
+import { Avatar, UnreadBadge as CountBadge } from "@yonder/ui-components";
 import { createContext } from "react";
 import { useTranslation } from "react-i18next";
 import { botAvatarLook } from "../features/shared/bot-avatar-art.ts";
@@ -21,6 +21,7 @@ export function BotTabAvatar({
 	muted?: boolean | undefined;
 }) {
 	const classic = botAvatarLook(bot?.avatarUrl) === "classic";
+	const mark = listening ? "M3 6v4m5-7v10m5-8v6" : "M8 1C9 6 10 7 15 8C10 9 9 10 8 15C7 10 6 9 1 8C6 7 7 6 8 1Z";
 	return (
 		<span className="relative inline-flex" data-bot-tab-state={listening ? "listening" : working ? "working" : "idle"}>
 			<Avatar
@@ -32,13 +33,22 @@ export function BotTabAvatar({
 				className="bot-tab-avatar"
 			/>
 			{(listening || working) && (
-				<span
+				<svg
 					aria-hidden
-					className={cn(
-						"absolute -bottom-[var(--spacing-hair)] -start-[var(--spacing-hair)] size-2 rounded-full ring-2 ring-[var(--color-bg-base)]",
-						listening ? "bg-[var(--color-danger)]" : "bg-[var(--color-accent)]",
-					)}
-				/>
+					className="absolute -bottom-1 -start-1 size-3 overflow-visible"
+					viewBox="0 0 16 16"
+					strokeLinecap="round"
+					strokeLinejoin="round"
+				>
+					<path d={mark} stroke="var(--color-bg-base)" strokeWidth={listening ? 7 : 4} fill="var(--color-bg-base)" />
+					<path
+						d={mark}
+						className="motion-safe:animate-pulse"
+						fill={listening ? "none" : "var(--color-warning)"}
+						stroke={listening ? "var(--color-danger)" : "none"}
+						strokeWidth="3"
+					/>
+				</svg>
 			)}
 			<span className="absolute -top-[var(--spacing-1)] -end-[var(--spacing-2)]">
 				<UnreadBadge count={unreadCount} dot={Boolean(muted)} />

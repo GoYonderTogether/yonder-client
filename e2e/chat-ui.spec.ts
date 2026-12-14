@@ -433,7 +433,7 @@ test("Bot header names its active child tasks and shows typing only for a real r
 	// The single name line is the live step while the Bot works; the name itself is its tooltip.
 	await expect(status).toHaveAccessibleName("正在处理：整理会议记录、核对待办");
 	await expect(status).toHaveText("整理会议记录+1");
-	await expect(face).toHaveAttribute("data-bot-action", "working");
+	await expect(face).toHaveAttribute("data-bot-action", "parallel");
 	await expect(name).toHaveCount(0);
 	await expect(header.locator('[aria-hidden="true"].rounded-full')).toHaveCount(0);
 	await capture(page, testInfo, "bot-processing");

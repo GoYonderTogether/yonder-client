@@ -50,9 +50,10 @@ export function ConversationAgentHeader({
 	const workingLabel = !inline ? (statusText ?? (working ? t("chat.agentStatus.working") : undefined)) : undefined;
 	const ownChat = !inline && !!ownedAgent && !conversation.visit;
 	const primary = ownChat && ownedAgent.isDefault;
-	const action = useBotAction(conversation.id, activity);
+	const action = useBotAction(conversation.id, activity, (work?.titles.length ?? 0) > 1);
 	const showWork = useContext(BotTabWork);
-	const busy = ownChat && (action === "working" || action === "typing");
+	const busy =
+		ownChat && activity.visible && action !== "listening" && (!!activity.status || activity.run?.status === "running");
 	useLayoutEffect(() => {
 		if (!showWork || !busy) return;
 		showWork(true);
