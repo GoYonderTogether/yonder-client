@@ -4,6 +4,8 @@ import { ArrowRight, Download, Globe, LockKeyhole, Menu as MenuIcon, Plus, X } f
 import { lazy, type MouseEvent, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { defaultMessagePath } from "../../../lib/default-message-path.ts";
+import { BETA_PATH, browserBeta } from "../../../updates/channel-path.ts";
 import { resolveDownload } from "../downloads.ts";
 import { DownloadList, type DownloadListProps, downloadLink } from "./download-view.tsx";
 import { Daylight } from "./landing-daylight.tsx";
@@ -36,6 +38,7 @@ export function LandingView({
 	);
 	const [failed, setFailed] = useState(false);
 	const { onNativeOpen, connectDevice } = options;
+	const webAppHref = (browserBeta(window.location.pathname) ? BETA_PATH : "") + defaultMessagePath();
 	const openNative = onNativeOpen
 		? (url: string) => {
 				setFailed(false);
@@ -188,6 +191,12 @@ export function LandingView({
 							</button>
 						)}
 					/>
+					{!connectDevice && !onNativeOpen && (
+						<a className="web-app" href={webAppHref}>
+							<span>{translate("landingPage.nav.webApp")}</span>
+							<span>{translate("landingPage.nav.webAppCompact")}</span>
+						</a>
+					)}
 					<a className="pill" href={downloadHref} onClick={onDownload}>
 						<Download size={15} aria-hidden />
 						{translate("landingPage.nav.download")}

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
-import { isolateChat } from "./chat-fixture.ts";
+import { bodies, isolateChat } from "./chat-fixture.ts";
 
 const { version } = JSON.parse(readFileSync(new URL("../apps/web/package.json", import.meta.url), "utf8")) as {
 	version: string;
@@ -17,26 +17,31 @@ const androidApk = "https://dl.zethai.cn/android/yonder-android.apk";
 
 test.use({ locale: "en-US", userAgent: mac });
 
-async function expectNativeOnly(page: Page) {
+async function expectPublicNavigation(page: Page) {
+	await expect(page.locator('a[href^="/ai"]')).toHaveCount(1);
+	const web = page.locator(".bar .tools").getByRole("link", { name: /^(打开网页版|网页版|Web app)$/ });
+	await expect(web).toBeVisible();
+	await expect(web).toHaveAttribute("href", "/ai");
 	await expect(
-		page.locator(
-			'a[href^="/sign-in"]:not(.downloads-ios a), a[href^="/ai"], a[href^="/messages"], .nav-login, .web-login',
-		),
+		page.locator('a[href^="/sign-in"]:not(.downloads-ios a), a[href^="/messages"], .nav-login, .web-login'),
 	).toHaveCount(0);
 	await expect(
 		page.getByRole("link", { name: /^(登录|打开应用|体验网页版|Log in|Open app|Web preview)$/i }),
 	).toHaveCount(0);
 }
 
-test("home renders its headline and navigation before any app scripts load", async ({ page }) => {
-	await page.route("**/assets/*.js", (route) => route.abort());
-	await page.goto("/");
-	await expect(page.getByRole("heading", { name: "Yonder remembers every day." })).toBeVisible();
-	await expectNativeOnly(page);
-	await expect(page.getByRole("link", { name: "Download Yonder" })).toHaveAttribute("href", "/download");
-});
+for (const path of ["/", "/download", "/download/"]) {
+	test(`${path} renders the web entry before application modules load`, async ({ page }) => {
+		await page.route("**/assets/*.js", (route) => route.abort());
+		await page.goto(path);
+		await expect(page.getByRole("heading", { name: "Yonder remembers every day." })).toBeVisible();
+		await expect(page.getByRole("link", { name: "Web app", exact: true })).toHaveAttribute("href", "/ai");
+		await expectPublicNavigation(page);
+		await expect(page.getByRole("link", { name: "Download Yonder" })).toHaveAttribute("href", "/download");
+	});
+}
 
-for (const width of [390, 1440]) {
+for (const width of [320, 390, 1440]) {
 	test(`home at ${width}px paints one responsive coast before modules and retains the hero geometry`, async ({
 		page,
 	}) => {
@@ -55,12 +60,14 @@ for (const width of [390, 1440]) {
 		});
 		await page.route("**/v1/auth/refresh", (route) => route.fulfill({ status: 401, json: {} }));
 		const geometry = () =>
-			page.locator(".bar, .intro h1, .intro p, .lp-download-main").evaluateAll((nodes) =>
-				nodes.map((node) => {
-					const { x, y, width, height } = node.getBoundingClientRect();
-					return [x, y, width, height].map(Math.round);
-				}),
-			);
+			page
+				.locator(".bar, .bar .lang, .bar .web-app, .bar .pill, .intro h1, .intro p, .lp-download-main")
+				.evaluateAll((nodes) =>
+					nodes.map((node) => {
+						const { x, y, width, height } = node.getBoundingClientRect();
+						return [x, y, width, height].map(Math.round);
+					}),
+				);
 		await page.goto("/", { waitUntil: "commit" });
 		const hero = page.locator("[data-landing-intro]");
 		try {
@@ -77,6 +84,7 @@ for (const width of [390, 1440]) {
 						? expect.stringMatching(/^\/assets\/coast-mobile-/)
 						: expect.stringMatching(/^\/assets\/coast-(?!mobile-)/),
 				]);
+			await expect(hero.getByRole("link", { name: "Web app", exact: true })).toBeInViewport({ ratio: 1 });
 			const before = await geometry();
 			resume();
 			await expect(page.locator(".lp-hero")).toBeVisible();
@@ -89,7 +97,7 @@ for (const width of [390, 1440]) {
 	});
 }
 
-test("the same marketing intro is rendered in Chinese and only at the browser home", async ({ page }) => {
+test("the Chinese marketing intro stays off protected routes and native shells", async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.addInitScript(() => localStorage.setItem("yonder.locale", "zh-CN"));
 	await page.route("**/v1/auth/refresh", (route) => route.fulfill({ status: 401, json: {} }));
@@ -97,11 +105,15 @@ test("the same marketing intro is rendered in Chinese and only at the browser ho
 	const hero = page.locator(".lp-hero");
 	await expect(hero.locator('h1 img[src="/favicon.svg"]')).toBeVisible();
 	await expect(hero.getByRole("heading", { name: "Yonder 记住你走过的每一天" })).toBeVisible();
-	await expectNativeOnly(page);
+	const web = page.getByRole("link", { name: "打开网页版", exact: true });
+	await expect(web).toBeVisible();
+	const before = await web.boundingBox();
+	await expectPublicNavigation(page);
 	await page.route("**/assets/*.js", (route) => route.abort());
 	await page.reload();
 	await expect(page.getByRole("heading", { name: "Yonder 记住你走过的每一天" })).toBeVisible();
-	await expectNativeOnly(page);
+	await expectPublicNavigation(page);
+	expect(await web.boundingBox()).toEqual(before);
 	await expect(page.getByRole("link", { name: "下载 Yonder", exact: true })).toHaveAttribute("href", "/download");
 	const images: string[] = [];
 	page.on("request", (request) => {
@@ -171,7 +183,7 @@ test.describe("desktop landing", () => {
 		await expect(page.locator(":focus-visible")).toHaveCount(1);
 		const actions = page.locator(".lp-hero .lp-download");
 		await expect(actions.getByRole("link")).toHaveCount(1);
-		await expectNativeOnly(page);
+		await expectPublicNavigation(page);
 		await expect(actions.locator(".lp-download-note, .lp-download-links, details")).toHaveCount(0);
 		await page.screenshot({ path: info.outputPath("public-desktop-buttons.png") });
 		const windows = `${downloadRoot}_x64-setup.exe`;
@@ -259,7 +271,7 @@ test("iPhone shows both TestFlight steps without automatically leaving the page"
 		await page.goto("/download");
 		await expect(page).toHaveURL(/\/#get$/);
 		const steps = page.locator("#get");
-		await expectNativeOnly(page);
+		await expectPublicNavigation(page);
 		await expect(steps.getByRole("link", { name: "Sign in to get the beta link" })).toHaveAttribute(
 			"href",
 			"/sign-in?next=%2Fdownload%3Fplatform%3Dios",
@@ -298,7 +310,7 @@ test("Android offers only native downloads", async ({ browser }) => {
 	const context = await browser.newContext({ userAgent: android, locale: "en-US" });
 	const page = await context.newPage();
 	await page.goto("/");
-	await expectNativeOnly(page);
+	await expectPublicNavigation(page);
 	await expect(page.locator(".lp-hero").getByRole("link", { name: "Download Yonder" })).toHaveAttribute(
 		"href",
 		androidApk,
@@ -344,7 +356,7 @@ test("Windows x64 downloads directly without web or security bypass prompts", as
 		await request;
 		await expect(page.locator("#get .downloads-primary")).toHaveAttribute("href", installer);
 		await expect(page.locator("#get")).not.toContainText(/SmartScreen|Run anyway|仍要运行/i);
-		await expectNativeOnly(page);
+		await expectPublicNavigation(page);
 	} finally {
 		await page.close();
 	}
@@ -382,7 +394,7 @@ test("a shell with stored credentials enters the app while session refresh hangs
 	}
 });
 
-test("a returning visitor sees only downloads and can still follow direct app URLs", async ({
+test("a returning visitor opens the web app directly without checking the session on the landing page", async ({
 	page,
 	context,
 	baseURL,
@@ -402,11 +414,19 @@ test("a returning visitor sees only downloads and can still follow direct app UR
 		"href",
 		`${downloadRoot}_aarch64.dmg`,
 	);
-	await expectNativeOnly(page);
+	await expectPublicNavigation(page);
 	await page.reload({ waitUntil: "networkidle" });
 	await expect(page).toHaveURL(/\/#story$/);
-	await expectNativeOnly(page);
+	await expectPublicNavigation(page);
 	expect(refreshes).toBe(0);
+	const signIns: string[] = [];
+	page.on("framenavigated", (frame) => {
+		if (frame === page.mainFrame() && new URL(frame.url()).pathname === "/sign-in") signIns.push(frame.url());
+	});
+	await page.getByRole("link", { name: "打开网页版", exact: true }).click();
+	await expect(page).toHaveURL("/ai");
+	await expect(page.getByText(bodies.question)).toBeVisible();
+	expect(signIns).toEqual([]);
 	await page.goto("/messages/main?from=test#item");
 	await expect(page).toHaveURL(/\/ai\?from=test#item$/);
 });
@@ -428,7 +448,7 @@ for (const [device, userAgent, platform, installer, icon] of [
 			await expect(installerLink).toHaveAttribute("href", installer);
 			await expect(installerLink).toHaveAttribute("title", `下载 ${platform} 版`);
 			await expect(installerLink.locator(`svg.lucide-${icon}`)).toHaveAttribute("aria-hidden", "true");
-			await expectNativeOnly(page);
+			await expectPublicNavigation(page);
 			await expect(actions.getByRole("link")).toHaveCount(1);
 			await expect(actions.locator(".lp-download-note, .lp-download-links, details")).toHaveCount(0);
 			if (device === "iOS") {
@@ -517,22 +537,81 @@ test("the mobile split opens by touch and selects the Android package without re
 });
 
 for (const lang of ["zh-CN", "en"] as const) {
-	test(`mobile navigation and download menus stay native in ${lang}`, async ({ page }) => {
+	test(`mobile navigation keeps the web app separate from native download menus in ${lang}`, async ({ page }) => {
 		await page.addInitScript((language) => localStorage.setItem("yonder.locale", language), lang);
 		await page.setViewportSize({ width: 390, height: 844 });
 		await page.goto("/");
 		await page.locator(".bar .menu").click();
 		await expect(page.locator(".flyout")).toBeVisible();
-		await expectNativeOnly(page);
+		await expectPublicNavigation(page);
 		await page.keyboard.press("Escape");
 		await page.locator(".lp-download-toggle").click();
 		await expect(page.getByRole("menuitem")).toHaveCount(4);
 		await expect(page.getByRole("menuitem", { name: /网页|登录|web|log in/i })).toHaveCount(0);
 		await page.getByRole("menuitem", { name: "iOS" }).click();
 		await expect(page.locator("#get .downloads-ios")).toBeInViewport();
-		await expectNativeOnly(page);
+		await expectPublicNavigation(page);
 	});
 }
+
+test("a guest opens the web app in this tab and returns to /ai after signing in", async ({ page }) => {
+	await isolateChat(page);
+	await page.route("**/v1/auth/refresh", (route) => route.fulfill({ status: 401, json: {} }), { times: 1 });
+	await page.route("**/v1/auth/password", (route) =>
+		route.fulfill({ json: { accessToken: "isolated-landing-session", expiresIn: 3600, isNewAccount: false } }),
+	);
+	await page.goto("/?next=%2Fother");
+	await page.locator(".lp-nav").getByRole("link", { name: "打开网页版", exact: true }).click();
+	await expect(page).toHaveURL("/sign-in?next=%2Fai");
+	await page.locator("#sign-in-phone").fill("13800138000");
+	await page.getByRole("button", { name: "用密码登录" }).click();
+	await page.locator("#sign-in-password").fill("fixture-only");
+	await page.locator("form .auth-primary").click();
+	await expect(page).toHaveURL("/ai");
+	await expect(page.getByText(bodies.question)).toBeVisible();
+});
+
+test("the beta landing keeps the web entry and sign-in on the beta channel", async ({ page }) => {
+	await page.route("**/v1/auth/refresh", (route) => route.fulfill({ status: 401, json: {} }));
+	await page.goto("/beta/");
+	const web = page.locator(".lp-nav").getByRole("link", { name: "Web app", exact: true });
+	await expect(web).toHaveAttribute("href", "/beta/ai");
+	await web.click();
+	await expect(page).toHaveURL("/beta/sign-in?next=%2Fai");
+});
+
+test.describe("compact web entry", () => {
+	test.use({ hasTouch: true, userAgent: iphone, viewport: { width: 320, height: 700 } });
+
+	for (const locale of ["en", "zh-CN"]) {
+		test(`the scrolled download header fits and opens the web app by touch in ${locale}`, async ({ page }) => {
+			await page.addInitScript((lang) => localStorage.setItem("yonder.locale", lang), locale);
+			await page.route("**/v1/auth/refresh", (route) => route.fulfill({ status: 401, json: {} }));
+			await page.goto("/download");
+			await expect(page).toHaveURL("/#get");
+			const header = page.locator(".lp-nav.scrolled");
+			const web = header.getByRole("link", { name: locale === "en" ? "Web app" : "网页版", exact: true });
+			await expect(web).toBeInViewport({ ratio: 1 });
+			const boxes = await header.evaluate(async (bar) => {
+				await Promise.all(bar.getAnimations().map((animation) => animation.finished));
+				return Array.from(bar.querySelectorAll(".wordmark, .lang, .web-app, .pill, .menu"), (node) =>
+					node.getBoundingClientRect().toJSON(),
+				);
+			});
+			await expect(header.locator(".wordmark img")).toHaveCSS("width", "24px");
+			expect(boxes).toHaveLength(5);
+			for (const [index, box] of boxes.entries()) {
+				expect(box.left).toBeGreaterThan(boxes[index - 1]?.right ?? 0);
+				expect(box.right).toBeLessThan(320);
+				expect(box.top + box.height / 2).toBeCloseTo(boxes[0].top + boxes[0].height / 2, 0);
+			}
+			expect(boxes[2].width).toBeGreaterThanOrEqual(44);
+			expect(boxes[2].height).toBeGreaterThanOrEqual(38);
+			await web.tap();
+			await expect(page).toHaveURL("/sign-in?next=%2Fai");
+		});
+	}
+});
 
 test("direct guest sign-in and protected deep-link redirect remain intact", async ({ page }) => {
 	await page.route("**/v1/auth/refresh", (route) =>
@@ -540,7 +619,7 @@ test("direct guest sign-in and protected deep-link redirect remain intact", asyn
 	);
 	await page.goto("/");
 	await expect(page.locator(".lp-nav")).toBeVisible();
-	await expectNativeOnly(page);
+	await expectPublicNavigation(page);
 	await page.goto("/sign-in");
 	await expect(page).toHaveURL(/\/sign-in$/);
 	await page.goto("/messages/main?from=test#item");
@@ -548,7 +627,7 @@ test("direct guest sign-in and protected deep-link redirect remain intact", asyn
 	expect(new URL(page.url()).searchParams.get("next")).toBe("/messages/main?from=test#item");
 });
 
-test("the header keeps download and the language menu usable at 320 px", async ({ page }) => {
+test("the header keeps web, download and language controls usable at 320 px", async ({ page }) => {
 	await page.setViewportSize({ width: 320, height: 700 });
 	await isolateChat(page);
 	await page.goto("/");
@@ -557,7 +636,8 @@ test("the header keeps download and the language menu usable at 320 px", async (
 	const menu = header.getByRole("menu", { name: "语言", exact: true });
 	const chineseDownload = header.getByRole("link", { name: "下载", exact: true });
 	const englishDownload = header.getByRole("link", { name: "Download", exact: true });
-	await expectNativeOnly(page);
+	await expectPublicNavigation(page);
+	await expect(header.getByRole("link", { name: "网页版", exact: true })).toBeInViewport({ ratio: 1 });
 	await expect(chineseDownload).toBeInViewport({ ratio: 1 });
 	await expect(chineseDownload).toHaveAttribute("href", `${downloadRoot}_aarch64.dmg`);
 	await expect(language).toBeInViewport({ ratio: 1 });
@@ -574,7 +654,8 @@ test("the header keeps download and the language menu usable at 320 px", async (
 	await menu.getByRole("menuitem", { name: "English", exact: true }).click();
 	const englishLanguage = header.getByRole("button", { name: "Language", exact: true });
 	await expect(englishLanguage).toBeInViewport({ ratio: 1 });
-	await expectNativeOnly(page);
+	await expect(header.getByRole("link", { name: "Web app", exact: true })).toBeInViewport({ ratio: 1 });
+	await expectPublicNavigation(page);
 	await expect(englishDownload).toBeInViewport({ ratio: 1 });
 	await expect(englishDownload).toHaveAttribute("href", `${downloadRoot}_aarch64.dmg`);
 	await englishLanguage.click();

@@ -54,6 +54,8 @@ export const landingPageEn = {
 		why: "Proactive Hub",
 		spaces: "Perspective",
 		trust: "Control",
+		webApp: "Web app",
+		webAppCompact: "Web app",
 		download: "Download",
 	},
 	hero: {

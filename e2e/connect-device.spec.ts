@@ -123,7 +123,7 @@ test("Web opens each TestFlight step and keeps the original settings tab", async
 	await expect(page).toHaveURL(/\/me\/devices\/connect$/);
 	await expect(page.getByRole("dialog")).toHaveCount(0);
 	await page.screenshot({ path: info.outputPath("web-testflight.png") });
-	await expect(page.getByRole("link", { name: "体验网页版" })).toHaveCount(0);
+	await expect(page.getByRole("link", { name: /^(体验网页版|打开网页版|网页版|Web app)$/ })).toHaveCount(0);
 	expect(context.pages()).toHaveLength(1);
 });
 
@@ -140,6 +140,7 @@ test("legacy connector download uses the homepage without a session or incompati
 	});
 	await page.goto("/download/?connect-device=1&platform=windows&unrelated=discard", { waitUntil: "networkidle" });
 	await expect(page).toHaveURL("/?connect-device=1&platform=windows#get");
+	await expect(page.locator('.lp-nav a[href="/ai"]')).toHaveCount(0);
 	await expect(page.locator("#get")).toBeInViewport();
 	await expect(page.getByText(deviceGuide)).toBeVisible();
 	await expect(page.locator("#get").getByRole("link", { name: "下载 Windows 版" })).toHaveAttribute(
@@ -155,6 +156,7 @@ test("native /download opens once and a failed handoff can be retried without le
 	await page.route("https://dl.zethai.cn/**", (route) => route.abort());
 	await page.goto("/download");
 	await expect(page).toHaveURL(/\/#get$/);
+	await expect(page.locator('.lp-nav a[href="/ai"]')).toHaveCount(0);
 	const get = page.locator("#get");
 	await expect(get.getByRole("alert")).toBeVisible();
 	const handoff = {

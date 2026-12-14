@@ -7,6 +7,7 @@ import { parse } from "postcss";
 import type { IndexHtmlTransformContext } from "vite";
 import { defineConfig, loadEnv } from "vite";
 import { publicIosDownload } from "./src/features/landing/downloads.ts";
+import { defaultMessagePath } from "./src/lib/default-message-path.ts";
 
 // The version shown in 「我 → 关于」 comes from this package's manifest, so the build, the desktop
 // bundle and the release all agree without a second source of truth.
@@ -85,6 +86,7 @@ function intro(lang: keyof typeof landingResources) {
  <a class="wordmark" href="#top">${brand}</a>
  <nav><a href="#demo">${copy("时间线", "Timeline")}</a><a href="#story">${copy("主动整理", "How it works")}</a><a href="#sources">${copy("消息来源", "Sources")}</a><a href="#trust">${copy("隐私", "Privacy")}</a></nav>
  <div class="tools"><span class="lang">${icon(Globe, 16)}</span>
+ <a class="web-app" href="${defaultMessagePath()}"><span>${text(nav.webApp)}</span><span>${text(nav.webAppCompact)}</span></a>
  <a data-intro-download class="pill" href="/download">${icon(Download, 15)}${text(nav.download)}</a>
  <span class="menu">${icon(Menu, 19)}</span></div></header>
  <main id="top"><section class="hero">

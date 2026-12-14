@@ -155,6 +155,16 @@ html:has(.landing) {
 :where(.landing) .tools {
 	gap: 19px;
 }
+:where(.landing) .bar .web-app {
+	display: grid;
+	place-items: center;
+	min-width: 44px;
+	height: 38px;
+	font-weight: 500;
+}
+:where(.landing .bar) .web-app span:last-child {
+	display: none;
+}
 :where(.landing) .lang {
 	width: 28px;
 	font-size: 13px;
@@ -1029,6 +1039,9 @@ body:has(.landing dialog[open]) {
 	:where(.landing) .tools {
 		gap: 12px;
 	}
+	:where(.landing) .bar .web-app {
+		font-size: 13px;
+	}
 	:where(.landing) .menu {
 		display: grid;
 		place-items: center;
@@ -1237,6 +1250,17 @@ body:has(.landing dialog[open]) {
 		width: 100%;
 	}
 }
+@media (max-width: 389px) {
+	:where(.landing .bar) .web-app span:first-child {
+		display: none;
+	}
+	:where(.landing .bar) .web-app span:last-child {
+		display: block;
+	}
+	:where(.landing) .tools:has(.web-app) {
+		gap: 8px;
+	}
+}
 @media (max-width: 365px) {
 	:where(.landing) .paper {
 		padding: 17px;
@@ -1244,8 +1268,11 @@ body:has(.landing dialog[open]) {
 	:where(.landing) .paper img {
 		height: 94px;
 	}
-	:where(.landing) .tools {
-		gap: 8px;
+	:where(.landing) .bar .web-app {
+		font-size: 12px;
+	}
+	:where(.landing) .bar .tools {
+		gap: 7px;
 	}
 	:where(.landing) .phone .screen {
 		padding: 10px;
@@ -1258,6 +1285,18 @@ body:has(.landing dialog[open]) {
 	}
 	:where(.landing) .menu {
 		width: 19px;
+	}
+}
+@media (max-width: 349px) {
+	:where(.landing) .bar:has(.web-app) {
+		gap: 6px;
+		padding-inline: 12px 8px;
+	}
+	:where(.landing) .bar.scrolled:has(.web-app) {
+		width: calc(100% - 12px);
+	}
+	:where(.landing) .bar .tools:has(.web-app) {
+		gap: 6px;
 	}
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1375,8 +1414,5 @@ body:has(.landing dialog[open]) {
 	}
 	.landing .lp-actions .pill svg {
 		display: none;
-	}
-	.landing .bar .tools {
-		gap: 7px;
 	}
 }
