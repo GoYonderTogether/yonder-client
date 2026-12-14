@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26121403] - 2026-12-14
+
+### Fixed
+
+- permissions：verify recording widget and push delivery, recover device access and use private photo selection
+
 ## [0.3.26121402] - 2026-12-14
 
 ### Added
