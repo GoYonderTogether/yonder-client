@@ -375,3 +375,46 @@ test("a conclusive server refresh rejection stops recovery just like an explicit
 	expect(TestSocket.instances).toHaveLength(1);
 	expect(onSessionLost).toHaveBeenCalledOnce();
 });
+
+test("a cached session without a token keeps retrying and connects once the refresh succeeds", async () => {
+	vi.useFakeTimers();
+	TestSocket.instances = [];
+	let token: string | null = null;
+	let fail = true;
+	const onSessionLost = vi.fn();
+	const refreshSession = vi.fn(async () => {
+		if (fail) throw new Error("offline");
+		token = "restored";
+		return true;
+	});
+	const connection = new RealtimeConnection({
+		baseUrl: "http://localhost",
+		getAccessToken: () => token,
+		refreshSession,
+		WebSocketImpl: TestSocket as unknown as typeof WebSocket,
+		onSessionLost,
+	});
+	try {
+		connection.connect();
+		expect(connection.status).toBe("reconnecting");
+		expect(TestSocket.instances).toHaveLength(0);
+		await vi.advanceTimersByTimeAsync(0);
+		const attempts = refreshSession.mock.calls.length;
+		expect(attempts).toBeGreaterThan(0);
+		// While the refresh keeps failing the socket is not rebuilt.
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(TestSocket.instances).toHaveLength(0);
+		fail = false;
+		for (let elapsed = 0; elapsed < 60_000 && TestSocket.instances.length === 0; elapsed += 1_000)
+			await vi.advanceTimersByTimeAsync(1_000);
+		expect(refreshSession.mock.calls.length).toBeGreaterThan(attempts);
+		expect(TestSocket.instances).toHaveLength(1);
+		expect(new URL(currentSocket().url).searchParams.get("token")).toBe("restored");
+		expect(onSessionLost).not.toHaveBeenCalled();
+		currentSocket().dispatchEvent(new Event("open"));
+		expect(connection.status).toBe("open");
+	} finally {
+		connection.stop();
+		vi.useRealTimers();
+	}
+});

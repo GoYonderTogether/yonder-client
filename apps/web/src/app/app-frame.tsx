@@ -358,7 +358,8 @@ function Frame() {
 	const dock =
 		composerKind === null ? null : chatDockFor(composer, composerKind === "item", Boolean(conversation), conversation);
 	const chatVisible = !meOpen && dock === composer && Boolean(chat.target || taskSelection === "new");
-	useReconnectNotice(disconnected, chatVisible, person?.id);
+	// Every signed-in page reports an outage once; the conversation pane also marks its live replies.
+	useReconnectNotice(disconnected, chatVisible, person?.id, { page: true });
 	const workViewsContext = { ownerId: person?.id, conversationId: meOpen ? undefined : chat.target?.id };
 	const openConversationId =
 		historyVisible || (chatTab && !visitFolder && !meOpen && !sideCover && !preset.drawerOpen)

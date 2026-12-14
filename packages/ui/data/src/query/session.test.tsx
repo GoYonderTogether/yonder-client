@@ -176,7 +176,7 @@ test.each(["sign out", "sign in", "unmount", "rejection"])("bootstrap retries st
 	}
 });
 
-test("shell startup stops polling, then recovers on focus and rotates its token once", async () => {
+test("shell startup keeps polling after its short delays and recovers without a focus event", async () => {
 	vi.useFakeTimers();
 	vi.stubGlobal("WebSocket", undefined);
 	const fetch = vi.fn().mockResolvedValue({ ok: false, status: 503, json: async () => ({}) });
@@ -198,14 +198,15 @@ test("shell startup stops polling, then recovers on focus and rotates its token 
 	try {
 		await act(() => vi.advanceTimersByTimeAsync(1));
 		await act(() => vi.advanceTimersByTimeAsync(120_000));
-		expect(fetch).toHaveBeenCalledTimes(5);
+		const stalled = fetch.mock.calls.length;
+		expect(stalled).toBeGreaterThanOrEqual(5);
 		expect(refreshTokenStorage.set).not.toHaveBeenCalled();
 		const connect = vi.spyOn(result.current.realtime, "connect");
 		fetch.mockResolvedValueOnce(new Response(JSON.stringify({ accessToken: "active", refreshToken: "second" })));
-		await act(async () => {
-			window.dispatchEvent(new Event("focus"));
-		});
-		expect(fetch).toHaveBeenCalledTimes(6);
+		// No `online` or `focus` event: the longest retry interval has to recover on its own.
+		await act(() => vi.advanceTimersByTimeAsync(60_000));
+		expect(fetch.mock.calls.length).toBeGreaterThan(stalled);
+		expect(result.current.client.accessToken).toBe("active");
 		expect(connect).toHaveBeenCalledOnce();
 		expect(refreshTokenStorage.set).toHaveBeenCalledExactlyOnceWith("second");
 	} finally {

@@ -125,10 +125,16 @@ export class RealtimeConnection {
 
 	#open(): void {
 		if (this.#socket) return;
-		const token = this.#options.getAccessToken();
-		if (!token || !this.#wanted) {
-			// Without a token there is nothing to authenticate with; a later `connect` retries.
+		if (!this.#wanted) {
 			this.#setStatus("idle");
+			return;
+		}
+		const token = this.#options.getAccessToken();
+		if (!token) {
+			// A session opened from its cache has no access token until the first refresh answers.
+			// Ask for it again and keep retrying: an offline start must recover without a new event.
+			this.#refreshAfterUpgradeFailure(null);
+			this.#scheduleReconnect();
 			return;
 		}
 		const url = websocketUrl(this.#options.baseUrl, token);
@@ -191,7 +197,7 @@ export class RealtimeConnection {
 		});
 	}
 
-	#refreshAfterUpgradeFailure(token: string): void {
+	#refreshAfterUpgradeFailure(token: string | null): void {
 		const refresh = this.#options.refreshSession;
 		// A rejected HTTP upgrade looks like any other abnormal close to WebSocket.
 		if (!this.#wanted || !refresh || this.#refreshing || Date.now() < this.#nextAuthRetryAt) return;

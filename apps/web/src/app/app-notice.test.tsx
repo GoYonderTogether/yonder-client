@@ -29,8 +29,8 @@ function Controls() {
 	);
 }
 
-function Chat({ disconnected, active }: { disconnected: boolean; active: boolean }) {
-	useReconnectNotice(disconnected, active, "person");
+function Chat({ disconnected, active, page }: { disconnected: boolean; active: boolean; page?: boolean }) {
+	useReconnectNotice(disconnected, active, "person", page === undefined ? {} : { page });
 	return null;
 }
 
@@ -113,5 +113,25 @@ test("realtime notices skip brief disconnects, hide at recovery, and appear only
 	act(() => vi.advanceTimersByTime(3000));
 	expect(notice).toHaveTextContent("Connection lost. Reconnecting.");
 	rerender(tree(false));
+	expect(notice).toBeEmptyDOMElement();
+});
+
+test("an outage is reported on any signed-in page, not only inside a conversation", () => {
+	vi.useFakeTimers();
+	vi.spyOn(document, "hasFocus").mockReturnValue(true);
+	vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+	const i18n = createI18n("en");
+	const tree = (disconnected: boolean, active: boolean) => (
+		<I18nextProvider i18n={i18n}>
+			<AppNoticeProvider scope="person">
+				<Chat disconnected={disconnected} active={active} page />
+			</AppNoticeProvider>
+		</I18nextProvider>
+	);
+	const { rerender } = render(tree(true, false));
+	const notice = screen.getByRole("status");
+	act(() => vi.advanceTimersByTime(3000));
+	expect(notice).toHaveTextContent("Connection lost. Reconnecting.");
+	rerender(tree(false, false));
 	expect(notice).toBeEmptyDOMElement();
 });

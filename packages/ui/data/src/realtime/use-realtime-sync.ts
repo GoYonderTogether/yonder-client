@@ -9,6 +9,9 @@ import { keys } from "../query/keys.ts";
 import { useData, useDataQueryClient } from "../query/provider.tsx";
 import { applyServerEvent, reconcileRealtime } from "./events.ts";
 
+/** How often an interrupted connection is retried when no focus, visibility or online event arrives. */
+const RECOVERY_POLL_MS = 15_000;
+
 export function useRealtimeSync(prepareOutgoingFile?: PrepareOutgoingFile): void {
 	const { api, client, realtime, signOutLocal } = useData();
 	const queryClient = useDataQueryClient();
@@ -41,10 +44,18 @@ export function useRealtimeSync(prepareOutgoingFile?: PrepareOutgoingFile): void
 			if (event.type === "updated" && event.action.type === "success" && event.query.queryKey[0] === keys.me()[0])
 				outbox.resume();
 		});
+		// A network can come back while the window never lost focus, and a desktop shell does not
+		// always deliver `online`. Keep retrying slowly until the socket is really open again.
+		const recovery = setInterval(() => {
+			if (realtime.status === "open" || document.visibilityState === "hidden") return;
+			realtime.resume();
+			outbox.resume();
+		}, RECOVERY_POLL_MS);
 		window.addEventListener("online", online);
 		window.addEventListener("focus", resume);
 		document.addEventListener("visibilitychange", visible);
 		return () => {
+			clearInterval(recovery);
 			stopOutbox();
 			unsubscribe();
 			window.removeEventListener("online", online);

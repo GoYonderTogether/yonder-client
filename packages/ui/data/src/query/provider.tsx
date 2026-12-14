@@ -227,10 +227,14 @@ function SessionBootstrapper({
 		const delays = [1_000, 3_000, 10_000, 30_000];
 		let attempt = 0;
 		let retry: ReturnType<typeof setTimeout> | undefined;
+		const visible = () => {
+			if (document.visibilityState === "visible") restore();
+		};
 		function clearRetry() {
 			clearTimeout(retry);
 			window.removeEventListener("online", restore);
 			window.removeEventListener("focus", restore);
+			document.removeEventListener("visibilitychange", visible);
 		}
 		function stop() {
 			cancelled = true;
@@ -250,10 +254,13 @@ function SessionBootstrapper({
 			} catch (error) {
 				finishWaiting();
 				if (cancelled || !(error instanceof NetworkError || (error instanceof ApiError && error.status >= 500))) return;
-				const delay = delays[attempt++];
-				if (delay !== undefined) retry = setTimeout(restore, delay);
+				// A desktop shell does not always deliver `online`, so the wait keeps going at the
+				// longest interval instead of ending after the first minute without a session.
+				const delay = delays[attempt++] ?? delays[delays.length - 1] ?? 30_000;
+				retry = setTimeout(restore, delay);
 				window.addEventListener("online", restore);
 				window.addEventListener("focus", restore);
+				document.addEventListener("visibilitychange", visible);
 			} finally {
 				clearTimeout(timeout);
 			}
