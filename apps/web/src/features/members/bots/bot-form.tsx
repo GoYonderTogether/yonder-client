@@ -4,7 +4,7 @@ import { Button, cn, FormFooter, FormSection, TextField } from "@yonder/ui-compo
 import { useContactActions, useUpdateBot, useUploadBotAvatar } from "@yonder/ui-data";
 import { Fragment, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type BotAvatarLook, botAvatarFile, botAvatarLook } from "../../shared/bot-avatar-art.ts";
+import { botAvatarLook, classicAvatarFile } from "../../shared/bot-avatar-art.ts";
 import { BotAvatarPicker } from "./bot-avatar-picker.tsx";
 import { BOT_AVATAR_COLORS, BOT_NAME_MAX, randomBotName } from "./bot-defaults.ts";
 import { describeBotError } from "./bot-error.ts";
@@ -25,7 +25,7 @@ export interface BotFormProps {
 }
 
 // Undefined keeps the stored picture, null restores the underlying face.
-type Picture = BotAvatarLook | { file: File; url: string } | null;
+type Picture = "classic" | { file: File; url: string } | null;
 
 /** The setup, chat and settings flows share the same Bot profile fields and mutations. */
 export function BotForm({ mode, bot, onCreated, onSaved, settings: settingsPage, onDirtyChange }: BotFormProps) {
@@ -46,7 +46,7 @@ export function BotForm({ mode, bot, onCreated, onSaved, settings: settingsPage,
 	const storedLook = botAvatarLook(bot?.avatarUrl);
 	const look = picture === undefined ? storedLook : typeof picture === "string" ? picture : undefined;
 	const custom = picture === undefined && !storedLook ? bot?.avatarUrl : preview;
-	const newLook = look !== storedLook ? look : undefined;
+	const useClassicFile = look === "classic" && !storedLook;
 	const clear = Boolean(bot?.avatarUrl && picture === null);
 	const [error, setError] = useState<string | null>(null);
 	const [saving, setSaving] = useState(false);
@@ -84,7 +84,7 @@ export function BotForm({ mode, bot, onCreated, onSaved, settings: settingsPage,
 	const roleChanged = Boolean(showRole && role !== storedRole);
 	const renamed = trimmed !== existing?.displayName;
 	const recoloured = color !== storedColor;
-	const changed = renamed || recoloured || roleChanged || Boolean(preview || newLook) || clear;
+	const changed = renamed || recoloured || roleChanged || Boolean(preview) || useClassicFile || clear;
 	useEffect(() => {
 		onDirtyChange?.(changed);
 	}, [changed, onDirtyChange]);
@@ -94,7 +94,7 @@ export function BotForm({ mode, bot, onCreated, onSaved, settings: settingsPage,
 		setError(null);
 		setColor(storedColor);
 		// Without a legacy tint the built-in Yonder face needs no file.
-		setPicture(value === "classic" && !storedColor ? null : value);
+		setPicture(value === "classic" && !storedColor ? (storedLook ? undefined : null) : value);
 	}
 
 	async function submit() {
@@ -108,7 +108,7 @@ export function BotForm({ mode, bot, onCreated, onSaved, settings: settingsPage,
 		setSaving(true);
 		let step: "save" | "upload" = "upload";
 		try {
-			const file = newLook ? await botAvatarFile(newLook) : typeof picture === "object" ? picture?.file : null;
+			const file = useClassicFile ? await classicAvatarFile() : typeof picture === "object" ? picture?.file : null;
 			step = "save";
 			let created = createBot.data;
 			if (mode === "create" && !created) {
@@ -166,7 +166,7 @@ export function BotForm({ mode, bot, onCreated, onSaved, settings: settingsPage,
 				<BotAvatarPicker
 					name={trimmed}
 					color={color}
-					look={look}
+					classic={look === "classic"}
 					avatarUrl={custom ?? null}
 					onColor={(value) => {
 						setColor(value);

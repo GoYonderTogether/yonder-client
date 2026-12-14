@@ -69,7 +69,7 @@ test("the first phone tab opens the existing primary chat and keeps only its own
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
-test("the phone's AI tab keeps the selected Bot while only its header reacts to typing", async ({ page }) => {
+test("a retired portrait remains a static photo in the header and AI tab during typing", async ({ page }) => {
 	const cat = {
 		...bot,
 		id: "cat",
@@ -85,14 +85,20 @@ test("the phone's AI tab keeps the selected Bot while only its header reacts to 
 	};
 	const reply = { ...message("reply-02", "我在整理。", false, true), conversationId: chat.id, senderId: cat.id };
 	await isolateChat(page, { items: [reply] });
+	await page.route(`**${cat.avatarUrl}`, (route) =>
+		route.fulfill({ path: "brand/assets/png/yonder-tile-ink-1024.png" }),
+	);
 	await page.route("**/v1/contacts", (route) => route.fulfill({ json: { items: [cat] } }));
 	await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items: [conversation, chat] } }));
 	await page.goto(`/ai/${chat.id}`);
 	const header = page.locator("[data-chat-agent-avatar]");
-	await expect(header.locator("[data-bot-look=cat]")).toHaveAttribute("data-bot-action", "typing");
-	await expect(header.locator(".bot-motion")).toHaveCount(0);
+	await expect(header.locator("img")).toHaveAttribute("src", cat.avatarUrl);
+	await expect(header.locator("img")).toHaveCSS("opacity", "1");
+	await expect(header.locator("[data-bot-action]")).toHaveCount(0);
 	const tab = page.getByRole("navigation", { name: "主导航" });
-	await expect(tab.locator("[data-bot-tab-state=working] [data-bot-look=cat]")).toHaveCount(2);
+	const photos = tab.locator("[data-bot-tab-state=working] img");
+	await expect(photos).toHaveCount(2);
+	await expect(photos.first()).toHaveAttribute("src", cat.avatarUrl);
 	await expect(tab.locator("[data-bot-action]")).toHaveCount(0);
 });
 

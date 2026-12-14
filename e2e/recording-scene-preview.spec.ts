@@ -348,17 +348,7 @@ for (const size of sizes) {
 	});
 }
 
-test("live timer replaces the Bot caption without moving the avatar across desktop and phone widths", async ({
-	page,
-}, info) => {
-	await stageScene(page, null, [
-		...Array.from({ length: 16 }, (_, index) => ({
-			...message(`history-${index}`, "调整窗口大小时保持最新消息可见。", index % 2 === 0),
-			createdAt: new Date(start - (16 - index) * 60_000).toISOString(),
-		})),
-		...chatLines,
-	]);
-	await page.emulateMedia({ reducedMotion: "reduce" });
+async function openRecorder(page: Page) {
 	await page.setViewportSize({ width: 1280, height: 820 });
 	await page.addInitScript(
 		({ ownerId, conversationId }) => {
@@ -394,6 +384,33 @@ test("live timer replaces the Bot caption without moving the avatar across deskt
 	await expect(panel.getByRole("tab")).toHaveCount(1);
 	await expect(panel.getByRole("tab", { name: "录音笔记", exact: true })).toHaveAttribute("aria-selected", "true");
 	await panel.getByRole("button", { name: "关闭全部", exact: true }).click();
+}
+
+test("an active recorder keeps the uploaded Bot photo beside the live timer", async ({ page }) => {
+	const avatarUrl = "/favicon.svg";
+	await isolateChat(page, {
+		members: conversation.members.map((member) => (member.kind === "bot" ? { ...member, avatarUrl } : member)),
+	});
+	await openRecorder(page);
+	await expect(page.locator(".meeting-capsule").getByRole("status", { name: "录制时长" })).toHaveText("00:12");
+	const avatar = page.locator("[data-chat-agent-avatar]");
+	await expect(avatar.locator("img")).toHaveAttribute("src", avatarUrl);
+	await expect(avatar.locator("img")).toHaveCSS("opacity", "1");
+	await expect(avatar.locator("[data-bot-action]")).toHaveCount(0);
+});
+
+test("live timer replaces the Bot caption without moving the avatar across desktop and phone widths", async ({
+	page,
+}, info) => {
+	await stageScene(page, null, [
+		...Array.from({ length: 16 }, (_, index) => ({
+			...message(`history-${index}`, "调整窗口大小时保持最新消息可见。", index % 2 === 0),
+			createdAt: new Date(start - (16 - index) * 60_000).toISOString(),
+		})),
+		...chatLines,
+	]);
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await openRecorder(page);
 	const capsule = page.locator(".meeting-capsule");
 	const avatar = page.locator("[data-chat-agent-avatar]");
 	const action = page.locator("[data-floating-frame-trailing]");

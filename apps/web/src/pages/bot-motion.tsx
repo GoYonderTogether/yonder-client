@@ -7,7 +7,7 @@ export type BotAction = "idle" | "listening" | "typing" | "working" | "waiting" 
 const eyes = botFacePaths(1);
 
 /** One persistent face and pair of hands. A new action moves them from their current pose. */
-export function BotMotion({ action, overlay = false }: { action: BotAction; overlay?: boolean }) {
+export function BotMotion({ action }: { action: BotAction }) {
 	const id = useId();
 	const palm = `url(#${id}-palm)`;
 	return (
@@ -15,7 +15,7 @@ export function BotMotion({ action, overlay = false }: { action: BotAction; over
 			className="bot-motion"
 			viewBox="0 0 64 64"
 			aria-hidden="true"
-			data-avatar-fallback={overlay ? undefined : "true"}
+			data-avatar-fallback="true"
 			data-bot-presence={action === "idle" || action === "done" ? "idle" : "working"}
 			data-bot-action={action}
 		>

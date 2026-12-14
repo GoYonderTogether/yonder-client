@@ -509,7 +509,7 @@ test("Agent visit with an owner keeps participant avatars", async ({ page }) => 
 
 test("a long live step never moves or reloads a custom avatar on a small screen", async ({ page }) => {
 	await page.setViewportSize({ width: 320, height: 568 });
-	await page.emulateMedia({ reducedMotion: "reduce" });
+	await page.emulateMedia({ reducedMotion: "no-preference" });
 	const assistant = { ...bot, avatarUrl: "/favicon.svg" };
 	const api = await isolateChat(page, {
 		locale: "en",
@@ -526,7 +526,7 @@ test("a long live step never moves or reloads a custom avatar on a small screen"
 	const photo = heading.locator("[data-chat-agent-avatar] > span").first();
 	const motion = heading.locator("[data-bot-action]");
 	await expect(photo).toHaveCSS("opacity", "1");
-	await expect(motion).toHaveAttribute("data-bot-action", "idle");
+	await expect(motion).toHaveCount(0);
 	const initial = await image.elementHandle();
 	const box = await image.boundingBox();
 	const label = "Reading the notes left after last week’s meetings ".repeat(6).trim();
@@ -541,12 +541,15 @@ test("a long live step never moves or reloads a custom avatar on a small screen"
 	expect(await status.evaluate((node) => node.scrollHeight <= node.clientHeight)).toBe(true);
 	expect(await image.evaluate((node, prior) => node === prior, initial)).toBe(true);
 	expect(await image.boundingBox()).toEqual(box);
-	await expect(heading.locator("[data-chat-agent-avatar] > span + span")).toHaveCSS("animation-name", "none");
-	await expect(photo).toHaveCSS("opacity", "0");
-	await expect(motion).toHaveAttribute("data-bot-action", "working");
-	api.updateRun({ ...run, conversationId: conversation.id, status: "cancelled" });
 	await expect(photo).toHaveCSS("opacity", "1");
-	await expect(motion).toHaveAttribute("data-bot-action", "idle");
+	await expect(motion).toHaveCount(0);
+	expect(
+		await heading.locator("[data-chat-agent-avatar]").evaluate((node) => node.getAnimations({ subtree: true }).length),
+	).toBe(0);
+	api.updateRun({ ...run, conversationId: conversation.id, status: "completed" });
+	await expect(status).toHaveCount(0);
+	await expect(photo).toHaveCSS("opacity", "1");
+	await expect(motion).toHaveCount(0);
 	expect(await image.evaluate((node, prior) => node === prior, initial)).toBe(true);
 	expect(await image.boundingBox()).toEqual(box);
 });

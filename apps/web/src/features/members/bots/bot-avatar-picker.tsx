@@ -2,18 +2,16 @@ import { Avatar, Button, cn, IconButton } from "@yonder/ui-components";
 import { ChevronDown, ImagePlus, Palette, Shuffle, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { BotArt } from "../../shared/bot-art.tsx";
-import { BOT_AVATAR_LOOKS, type BotAvatarLook } from "../../shared/bot-avatar-art.ts";
 import { BOT_AVATAR_COLORS, BOT_AVATAR_MAX_BYTES, BOT_AVATAR_TYPES } from "./bot-defaults.ts";
 
 interface BotAvatarPickerProps {
 	name: string;
 	color: string;
 	avatarUrl: string | null;
-	look: BotAvatarLook | undefined;
+	classic: boolean;
 	onColor: (color: string) => void;
 	onFile: (file: File) => void;
-	onLook: (look: BotAvatarLook | null) => void;
+	onLook: (look: "classic" | null) => void;
 	onShuffle?: () => void;
 	disabled: boolean;
 }
@@ -25,7 +23,7 @@ export function BotAvatarPicker({
 	name,
 	color,
 	avatarUrl,
-	look,
+	classic,
 	onColor,
 	onFile,
 	onLook,
@@ -36,7 +34,7 @@ export function BotAvatarPicker({
 	const input = useRef<HTMLInputElement>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [palette, setPalette] = useState(false);
-	const selected = look ?? (!avatarUrl && !color ? "classic" : null);
+	const selected = classic || (!avatarUrl && !color);
 
 	function choose(file: File) {
 		if (!(BOT_AVATAR_TYPES as readonly string[]).includes(file.type)) return setError(t("bots.avatarWrongType"));
@@ -46,37 +44,25 @@ export function BotAvatarPicker({
 		onFile(file);
 	}
 
-	function pick(value: BotAvatarLook | null) {
+	function pick(value: "classic" | null) {
 		setError(null);
 		setPalette(false);
 		onLook(value);
 	}
 
 	return (
-		<fieldset disabled={disabled} className="@container min-w-0" aria-label={t("bots.avatarSection")}>
-			<div className="grid grid-cols-5 justify-items-center gap-1 @[27rem]:grid-cols-10">
-				{BOT_AVATAR_LOOKS.map((value) => {
-					const label = t(`bots.portraits.${value}`);
-					return (
-						<button
-							key={value}
-							type="button"
-							title={label}
-							aria-label={label}
-							aria-pressed={value === selected}
-							className={tile}
-							onClick={() => pick(value)}
-						>
-							<span className="grid size-full rounded-[var(--radius-control)]">
-								{value === "classic" ? (
-									<Avatar name="Yonder" size={40} className="size-full" kind="bot" />
-								) : (
-									<BotArt look={value} />
-								)}
-							</span>
-						</button>
-					);
-				})}
+		<fieldset disabled={disabled} className="min-w-0" aria-label={t("bots.avatarSection")}>
+			<div className="flex flex-wrap items-center gap-1">
+				<button
+					type="button"
+					title={t("bots.classicAvatar")}
+					aria-label={t("bots.classicAvatar")}
+					aria-pressed={selected}
+					className={tile}
+					onClick={() => pick("classic")}
+				>
+					<Avatar name="Yonder" size={40} className="size-full" kind="bot" />
+				</button>
 				<button
 					type="button"
 					className={tile}
@@ -93,21 +79,7 @@ export function BotAvatarPicker({
 						</span>
 					)}
 				</button>
-			</div>
-			<input
-				ref={input}
-				type="file"
-				accept={BOT_AVATAR_TYPES.join(",")}
-				hidden
-				aria-label={t("bots.avatar")}
-				onChange={(event) => {
-					const file = event.target.files?.[0];
-					if (file) choose(file);
-					event.target.value = "";
-				}}
-			/>
-			<div className="mt-1 flex items-center justify-between">
-				{look || avatarUrl ? (
+				{classic || avatarUrl ? (
 					<Button variant="ghost" size="sm" className="text-[var(--color-text-secondary)]" onClick={() => pick(null)}>
 						<X size={14} aria-hidden="true" />
 						{t("bots.removeAvatar")}
@@ -130,12 +102,24 @@ export function BotAvatarPicker({
 					</Button>
 				)}
 				{onShuffle && (
-					<IconButton size="sm" aria-label={t("bots.shuffleName")} onClick={onShuffle}>
+					<IconButton size="sm" className="ms-auto" aria-label={t("bots.shuffleName")} onClick={onShuffle}>
 						<Shuffle size={16} aria-hidden="true" />
 					</IconButton>
 				)}
 			</div>
-			{palette && !look && !avatarUrl && (
+			<input
+				ref={input}
+				type="file"
+				accept={BOT_AVATAR_TYPES.join(",")}
+				hidden
+				aria-label={t("bots.avatar")}
+				onChange={(event) => {
+					const file = event.target.files?.[0];
+					if (file) choose(file);
+					event.target.value = "";
+				}}
+			/>
+			{palette && !classic && !avatarUrl && (
 				<div className="grid max-w-72 grid-cols-6">
 					{BOT_AVATAR_COLORS.map((value) => (
 						<button

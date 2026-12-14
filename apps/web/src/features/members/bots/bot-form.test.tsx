@@ -200,6 +200,20 @@ test("an upload rejects the wrong type and an oversized image before any request
 	expect(api.uploadBot).not.toHaveBeenCalled();
 });
 
+test("retired portraits remain ordinary photos when editing a Bot", async () => {
+	const avatarUrl = "/files/avatars/bot_a/8e3d23ec70c004de.png";
+	render(localised(<BotForm mode="edit" settings bot={bot({ avatarUrl })} />));
+	const upload = screen.getByRole("button", { name: "Upload picture" });
+	expect(upload).toHaveAttribute("aria-pressed", "true");
+	expect(upload.querySelector("img")).toHaveAttribute("src", avatarUrl);
+	expect(screen.getAllByRole("button").filter((button) => button.hasAttribute("aria-pressed"))).toHaveLength(2);
+	expect(screen.getByRole("button", { name: "Save profile" })).toBeDisabled();
+	fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Beta" } });
+	fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+	await waitFor(() => expect(api.updateBot).toHaveBeenCalledWith({ id: "bot_a", displayName: "Beta" }));
+	expect(api.uploadBot).not.toHaveBeenCalled();
+});
+
 test("choosing Classic over a photo on a tinted Bot replaces it without exposing its previous color", async ({
 	onTestFinished,
 }) => {
@@ -231,7 +245,7 @@ test("retrying a failed portrait upload reuses the Bot already created", async (
 	api.uploadBot.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(bot());
 	const onCreated = vi.fn();
 	render(localised(<BotForm mode="create" onCreated={onCreated} />));
-	fireEvent.click(screen.getByRole("button", { name: "Ginger" }));
+	fireEvent.click(screen.getByRole("button", { name: "Classic" }));
 	const save = screen.getByRole("button", { name: "Create" });
 	fireEvent.click(save);
 	expect(await screen.findByRole("alert")).toHaveTextContent("Could not upload the picture");

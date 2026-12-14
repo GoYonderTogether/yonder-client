@@ -8,7 +8,6 @@ import { useTranslation } from "react-i18next";
 import { ConversationNotificationSettings } from "../app/conversation-notification-settings.tsx";
 import { type WebChatAnchor, WebChatPopover } from "../app/web-chat-popover.tsx";
 import { BotName } from "../features/members/index.ts";
-import { BotArt } from "../features/shared/bot-art.tsx";
 import { botAvatarLook } from "../features/shared/bot-avatar-art.ts";
 import { BotMotion } from "./bot-motion.tsx";
 import { MessageMenu, pauseReplyMenuItem } from "./message-menu.tsx";
@@ -49,18 +48,17 @@ export function ConversationAgentHeader({
 }) {
 	const { t } = useTranslation();
 	const workingLabel = !inline ? (statusText ?? (working ? t("chat.agentStatus.working") : undefined)) : undefined;
-	const animate = !inline && !!ownedAgent && !conversation.visit;
-	const primary = animate && ownedAgent.isDefault;
+	const ownChat = !inline && !!ownedAgent && !conversation.visit;
+	const primary = ownChat && ownedAgent.isDefault;
 	const action = useBotAction(conversation.id, activity);
 	const showWork = useContext(BotTabWork);
-	const busy = animate && (action === "working" || action === "typing");
+	const busy = ownChat && (action === "working" || action === "typing");
 	useLayoutEffect(() => {
 		if (!showWork || !busy) return;
 		showWork(true);
 		return () => showWork(false);
 	}, [showWork, busy]);
-	const look = botAvatarLook(agent.avatarUrl);
-	const overlay = primary && !!agent.avatarUrl && !look;
+	const classic = botAvatarLook(agent.avatarUrl) === "classic" || (!agent.avatarUrl && !agent.avatarColor);
 	const moreTasks = (work?.titles.length ?? 0) - 1;
 	const [menu, setMenu] = useState<{ point: MenuPoint; replyId: string } | null>(null);
 	if (menu && menu.replyId !== reply?.id) setMenu(null);
@@ -93,46 +91,18 @@ export function ConversationAgentHeader({
 					inline ? "size-7" : "size-12",
 				)}
 			>
-				{look && look !== "classic" ? (
-					<span className="size-full overflow-hidden rounded-[var(--radius-full)]">
-						<BotArt look={look} action={animate ? action : undefined} />
-					</span>
-				) : animate && (look === "classic" || (!agent.avatarUrl && !agent.avatarColor)) ? (
+				{ownChat && classic ? (
 					<BotMotion action={action} />
 				) : (
 					<Avatar
 						name={title}
-						src={look ? undefined : agent.avatarUrl}
-						color={look ? undefined : agent.avatarColor}
+						src={classic ? undefined : agent.avatarUrl}
+						color={classic ? undefined : agent.avatarColor}
 						kind="bot"
 						presence={workingLabel ? "working" : primary ? "idle" : undefined}
 						size={inline ? 28 : 48}
-						className={cn(
-							"size-full! rounded-[var(--radius-full)]!",
-							overlay && "transition-opacity duration-[var(--duration-base)]",
-							overlay && action !== "idle" && "opacity-0",
-						)}
+						className="size-full! rounded-[var(--radius-full)]!"
 					/>
-				)}
-				{overlay ? (
-					<span
-						aria-hidden
-						className={cn(
-							"pointer-events-none absolute inset-[calc(var(--spacing-1)/2)] transition-opacity duration-[var(--duration-base)]",
-							action === "idle" && "opacity-0",
-						)}
-					>
-						<BotMotion action={action} overlay />
-					</span>
-				) : (
-					workingLabel &&
-					!look &&
-					agent.avatarUrl && (
-						<span
-							aria-hidden
-							className="pointer-events-none absolute inset-0 rounded-full border border-[var(--color-accent)] motion-safe:animate-pulse"
-						/>
-					)
 				)}
 			</span>
 			{workingLabel ? (
