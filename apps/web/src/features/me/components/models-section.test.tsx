@@ -319,7 +319,7 @@ test("saves ChatGPT on authorization, loads models, and persists account choices
 		test: tryModel,
 		models,
 		remove: vi.fn(),
-		quota: vi.fn(),
+		quota: vi.fn().mockResolvedValue({ windows: [], unlimited: true }),
 	});
 	const user = userEvent.setup();
 	await user.type(await screen.findByRole("textbox", { name: "Note" }), " Personal ");
@@ -427,7 +427,7 @@ test("reopening a connected ChatGPT account loads a missing catalog and offers o
 		test: vi.fn(),
 		models,
 		remove: vi.fn(),
-		quota: vi.fn(),
+		quota: vi.fn().mockResolvedValue({ windows: [], unlimited: true }),
 	});
 	expect(await screen.findByRole("alert")).toHaveTextContent("Could not reach OpenAI");
 	expect(screen.getByRole("button", { name: /one@example\.com.*Connected/ })).toBeVisible();
@@ -462,7 +462,7 @@ test("a legacy account signs in once before fetching models or subscription usag
 		.mockRejectedValueOnce("rate_limited")
 		.mockRejectedValueOnce(new Error("private upstream error"));
 	show("en", "edit-openai", vi.fn(), {
-		scope: "device",
+		scope: "legacy",
 		read: vi.fn().mockResolvedValue(old),
 		subscribe: () => () => {},
 		authorize,
@@ -476,15 +476,70 @@ test("a legacy account signs in once before fetching models or subscription usag
 	});
 	const login = await screen.findByRole("button", { name: /one@example\.com.*Sign in again/ });
 	expect(models).not.toHaveBeenCalled();
-	expect(screen.queryByRole("button", { name: "Check subscription usage" })).toBeNull();
+	expect(screen.queryByRole("button", { name: "Refresh subscription usage" })).toBeNull();
+	expect(quota).not.toHaveBeenCalled();
 	await userEvent.click(login);
 	expect(await screen.findByRole("button", { name: "Try it" })).toBeEnabled();
 	expect(authorize).toHaveBeenCalledWith("one", { name: "OpenAI", note: "Personal" });
 	expect(models).toHaveBeenCalledTimes(1);
-	const check = screen.getByRole("button", { name: "Check subscription usage" });
-	await userEvent.click(check);
+	const check = screen.getByRole("button", { name: "Refresh subscription usage" });
 	expect(await screen.findByRole("alert")).toHaveTextContent("Too many requests");
 	await userEvent.click(check);
 	expect(await screen.findByRole("alert")).toHaveTextContent("Could not load subscription usage");
 	expect(screen.queryByText(/private upstream/)).toBeNull();
+});
+
+test("quota stays per session and account, dedupes remounts and preserves stale windows after a failed refresh", async () => {
+	const current: ChatGptProvider = {
+		saved: true,
+		name: "OpenAI",
+		note: null,
+		selectedAccountId: "one",
+		selectedModel: "gpt",
+		accounts: ["one", "two"].map((id) => ({
+			id,
+			email: `${id}@example.com`,
+			status: "connected",
+			models: [{ id: "gpt", label: "Model" }],
+		})),
+	};
+	const quota = vi.fn(async (accountId: string) => ({
+		unlimited: false,
+		credits: 50,
+		windows: [{ usedPercent: accountId === "one" ? 20 : 68, windowSeconds: 18000, resetsAt: 1797284800 }],
+	}));
+	const adapter = {
+		scope: "quota-session-1",
+		read: vi.fn().mockResolvedValue(current),
+		subscribe: () => () => {},
+		authorize: vi.fn(),
+		cancel: vi.fn(),
+		save: vi.fn(),
+		disconnect: vi.fn(),
+		test: vi.fn(),
+		models: vi.fn(),
+		remove: vi.fn(),
+		quota,
+	};
+	const list = show("en", "suppliers", vi.fn(), adapter);
+	await screen.findByText("80%");
+	expect(quota).toHaveBeenCalledTimes(1);
+	list.unmount();
+	const editor = show("en", "edit-openai", vi.fn(), adapter);
+	const refresh = await screen.findByRole("button", {
+		name: "Refresh subscription usage",
+		description: /32% left.*Resets.*50 credits/s,
+	});
+	expect(quota).toHaveBeenCalledTimes(2);
+	quota.mockRejectedValueOnce("network_error");
+	await userEvent.click(refresh);
+	expect(await screen.findByRole("alert")).toHaveTextContent("Could not reach OpenAI");
+	expect(screen.getByText("32%")).toBeVisible();
+	await userEvent.click(refresh);
+	expect(quota).toHaveBeenCalledTimes(3);
+	expect(quota).toHaveBeenLastCalledWith("two");
+	expect(adapter.save).not.toHaveBeenCalled();
+	editor.unmount();
+	show("en", "suppliers", vi.fn(), { ...adapter, scope: "quota-session-2" });
+	await waitFor(() => expect(quota).toHaveBeenCalledTimes(4));
 });

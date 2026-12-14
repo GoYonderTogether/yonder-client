@@ -141,6 +141,7 @@ export function ProviderRow({
 }
 
 export function ProviderItem({
+	stackModel = false,
 	name,
 	channels,
 	deviceName,
@@ -150,6 +151,7 @@ export function ProviderItem({
 	onEdit,
 	children,
 }: {
+	stackModel?: boolean;
 	name: string;
 	channels: string[];
 	deviceName?: string | null | undefined;
@@ -164,8 +166,15 @@ export function ProviderItem({
 	const title = (
 		<>
 			<NetworkIcon channels={channels} deviceName={deviceName} />
-			<span id={label} className="min-w-0 flex-1 truncate text-body">
-				{name}
+			<span className="min-w-0 flex-1">
+				<span id={label} className="block truncate text-body" title={name}>
+					{name}
+				</span>
+				{stackModel && model ? (
+					<span className="block truncate text-caption text-[var(--color-text-tertiary)]" title={model}>
+						{model}
+					</span>
+				) : null}
 			</span>
 			{notice !== null ? (
 				<span
@@ -177,7 +186,7 @@ export function ProviderItem({
 			) : status ? (
 				<span className="text-caption text-[var(--color-text-secondary)]">{status}</span>
 			) : null}
-			{model ? (
+			{!stackModel && model ? (
 				<span className="max-w-[42%] truncate text-caption text-[var(--color-text-tertiary)]" title={model}>
 					{model}
 				</span>

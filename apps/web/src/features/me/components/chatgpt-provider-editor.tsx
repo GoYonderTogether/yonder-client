@@ -1,4 +1,4 @@
-import { Button, FormSection, ListGroup, ListRow, SelectField, Switch, TextField } from "@yonder/ui-components";
+import { Button, cn, FormSection, ListGroup, ListRow, SelectField, Switch, TextField } from "@yonder/ui-components";
 import { ConfirmDialog } from "@yonder/ui-shell";
 import { Check, Trash2 } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
@@ -15,6 +15,19 @@ import {
 import { ChatGptQuotaButton } from "./chatgpt-quota.tsx";
 
 type Operation = "share" | "authorize" | "test" | "models" | "disconnect" | "remove";
+
+function accountLabel(email: string) {
+	const at = email.lastIndexOf("@");
+	return at < 1 ? (
+		email
+	) : (
+		<>
+			{email.slice(0, at)}
+			<wbr />
+			{email.slice(at)}
+		</>
+	);
+}
 
 export function ChatGptProviderEditor({
 	adapter,
@@ -235,52 +248,72 @@ export function ChatGptProviderEditor({
 					/>
 				</div>
 			</FormSection>
-			<ListGroup
-				title={
-					<span className="flex flex-wrap items-center justify-between gap-x-[var(--spacing-2)]">
-						<span>
-							{t("models.chatGpt.title")} · {t("models.chatGpt.local")}
-						</span>
-						{selected && selected.status !== "needs_reauth" ? (
-							<ChatGptQuotaButton adapter={adapter} accountId={selected.id} disabled={busy} inline />
-						) : null}
-					</span>
-				}
-			>
+			<ListGroup title={`${t("models.chatGpt.title")} · ${t("models.chatGpt.local")}`}>
 				{accounts.map((account, index) => (
-					<ListRow
+					<li
 						key={account.id}
-						title={account.email ?? t("models.chatGpt.account")}
-						subtitle={
-							account.botModel
-								? t("models.chatGpt.sharedModel", { number: index + 1, model: account.botModel })
-								: undefined
-						}
-						trailing={
-							<span className="inline-flex items-center gap-[var(--spacing-2)]">
-								{t(`models.chatGpt.status.${account.status}`)}
-								{selected?.id === account.id ? <Check size={16} aria-hidden="true" /> : null}
-							</span>
-						}
-						selected={selected?.id === account.id}
-						disabled={busy}
-						onClick={() => {
-							if (account.status === "needs_reauth") void authorize(account.id);
-							else if (selected?.id !== account.id) {
-								const saved = persist(selectAccount(draft, account));
-								refreshModels(account.id, saved);
-							}
-						}}
-						actions={[
-							{
-								label: t("models.chatGpt.disconnect"),
-								icon: <Trash2 size={16} />,
-								tone: "danger",
-								disabled: busy,
-								onSelect: () => setConfirmation({ type: "disconnect", account }),
-							},
-						]}
-					/>
+						className={cn(
+							"flex items-center border-b border-dashed border-[var(--color-border)] pe-2",
+							selected?.id === account.id && "bg-[var(--color-bg-selected)]",
+						)}
+					>
+						<ul className="min-w-0 flex-1">
+							<ListRow
+								className="gap-1 pe-1"
+								title={
+									<span
+										className="line-clamp-2 whitespace-normal text-start [overflow-wrap:anywhere]"
+										title={account.email ?? undefined}
+									>
+										{account.email ? accountLabel(account.email) : t("models.chatGpt.account")}
+									</span>
+								}
+								subtitle={
+									account.status !== "connected" || account.botModel ? (
+										<span className="flex gap-2">
+											{account.status !== "connected" ? (
+												<span>{t(`models.chatGpt.status.${account.status}`)}</span>
+											) : null}
+											{account.botModel ? (
+												<span className="truncate">
+													{t("models.chatGpt.sharedModel", { number: index + 1, model: account.botModel })}
+												</span>
+											) : null}
+										</span>
+									) : undefined
+								}
+								trailing={
+									<span className="inline-flex items-center">
+										{account.status === "connected" ? (
+											<span className="sr-only">{t("models.chatGpt.status.connected")}</span>
+										) : null}
+										{selected?.id === account.id ? <Check size={16} aria-hidden="true" /> : null}
+									</span>
+								}
+								aria-current={selected?.id === account.id ? "true" : undefined}
+								disabled={busy}
+								onClick={() => {
+									if (account.status === "needs_reauth") void authorize(account.id);
+									else if (selected?.id !== account.id) {
+										const saved = persist(selectAccount(draft, account));
+										refreshModels(account.id, saved);
+									}
+								}}
+								actions={[
+									{
+										label: t("models.chatGpt.disconnect"),
+										icon: <Trash2 size={16} />,
+										tone: "danger",
+										disabled: busy,
+										onSelect: () => setConfirmation({ type: "disconnect", account }),
+									},
+								]}
+							/>
+						</ul>
+						{account.status !== "needs_reauth" ? (
+							<ChatGptQuotaButton adapter={adapter} accountId={account.id} disabled={busy} />
+						) : null}
+					</li>
 				))}
 				<ListRow
 					title={t(

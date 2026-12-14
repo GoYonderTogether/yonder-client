@@ -305,6 +305,7 @@ function ProviderSettings({
 				<ListGroup>
 					{localMatches ? (
 						<ProviderItem
+							stackModel
 							name={local.name}
 							channels={["device"]}
 							model={local.selectedModel}
@@ -312,8 +313,8 @@ function ProviderSettings({
 						>
 							{chatGptProvider &&
 							local.selectedAccountId &&
-							local.accounts.some((a) => a.id === local.selectedAccountId) ? (
-								<ChatGptQuotaButton inline adapter={chatGptProvider} accountId={local.selectedAccountId} />
+							local.accounts.some((a) => a.id === local.selectedAccountId && a.status !== "needs_reauth") ? (
+								<ChatGptQuotaButton adapter={chatGptProvider} accountId={local.selectedAccountId} />
 							) : null}
 						</ProviderItem>
 					) : null}

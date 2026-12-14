@@ -207,6 +207,20 @@ test("existing cloud key is not revealed and uses the stored key by provider ID"
 	expect(requests.saves).toEqual([]);
 });
 
+async function localSession(page: Page) {
+	const session = {
+		id: "local-browser-session",
+		deviceId: device.id,
+		deviceName: device.name,
+		platform: device.platform,
+		appVersion: device.appVersion,
+		lastSeenAt: device.lastSeenAt,
+		createdAt: device.lastSeenAt,
+		current: true,
+	};
+	await page.route("**/v1/me/sessions", (route) => route.fulfill({ json: { items: [session] } }));
+}
+
 test("desktop shell uses the same editor and keeps localhost in the current-device IPC", async ({ page }) => {
 	const requests = await setup(page);
 	const patches: SaveProviderRequest[] = [];
@@ -257,24 +271,7 @@ test("desktop shell uses the same editor and keeps localhost in the current-devi
 			},
 		});
 	});
-	await page.route("**/v1/me/sessions", (route) =>
-		route.fulfill({
-			json: {
-				items: [
-					{
-						id: "local-browser-session",
-						deviceId: device.id,
-						deviceName: device.name,
-						platform: "macos",
-						appVersion: "0.3.0",
-						lastSeenAt: device.lastSeenAt,
-						createdAt: device.lastSeenAt,
-						current: true,
-					},
-				],
-			},
-		}),
-	);
+	await localSession(page);
 	let checks = 0;
 	await page.route("**/v1/devices", (route) => {
 		checks++;
@@ -563,10 +560,11 @@ for (const width of [1280, 390]) {
 	});
 }
 
-for (const [width, height] of [
+const providerSizes = [
 	[1140, 760],
 	[390, 844],
-] as const) {
+] as const;
+for (const [width, height] of providerSizes) {
 	test.describe(`width ${width}`, () => {
 		if (width === 390) test.use({ isMobile: true, hasTouch: true, userAgent: devices["iPhone 15"].userAgent });
 		test(`provider activity and editor at ${width}`, async ({ page }) => {
@@ -634,80 +632,87 @@ for (const [width, height] of [
 			await capture(page, `edit-${width}`);
 		});
 	});
-}
 
-test("selected local subscription uses only desktop quota", async ({ page }) => {
-	await setup(page);
-	await page.setViewportSize({ width: 1140, height: 760 });
-	await page.route("**/v1/me/sessions", (route) =>
-		route.fulfill({
-			json: {
-				items: [
-					{
-						id: "local-browser-session",
-						deviceId: device.id,
-						deviceName: device.name,
-						platform: "macos",
-						appVersion: "0.3.0",
-						lastSeenAt: device.lastSeenAt,
-						createdAt: device.lastSeenAt,
-						current: true,
-					},
-				],
-			},
-		}),
-	);
-	await page.route("**/v1/devices", (route) => route.fulfill({ json: { items: [{ ...device, current: true }] } }));
-	await page.addInitScript(() => {
-		Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0)" });
-		localStorage.setItem("dev.yonder.desktop.refresh-token", "browser-fixture");
-		Object.assign(window, {
-			__TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
-			__TAURI_INTERNALS__: {
-				metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
-				transformCallback: () => 1,
-				unregisterCallback() {},
-				async invoke(command: string, args: { accountId?: string }) {
-					if (command === "get_desktop_refresh_token") return "browser-fixture";
-					if (command === "chatgpt_provider_read")
-						return {
-							name: "OpenAI",
-							saved: true,
-							selectedAccountId: "selected",
-							selectedModel: "local-model",
-							accounts: ["another", "selected"].map((id) => ({
-								id,
-								email: `${id}@example.test`,
-								status: "connected",
-								models: [{ id: "local-model", label: "Local" }],
-							})),
-						};
-					if (command === "chatgpt_provider_quota" && args.accountId === "selected")
-						return {
-							unlimited: false,
-							windows: [
-								{ windowSeconds: 18000, usedPercent: 31, resetsAt: 1797184800 },
-								{ windowSeconds: 604800, usedPercent: 21, resetsAt: 1797284800 },
-							],
-						};
-					return null;
-				},
-			},
+	test(`selected local subscription uses only desktop quota at ${width}`, async ({ page }) => {
+		await setup(page);
+		await page.setViewportSize({ width, height });
+		await localSession(page);
+		await page.route("**/v1/devices", (route) => route.fulfill({ json: { items: [{ ...device, current: true }] } }));
+		const calls: string[] = [];
+		await page.exposeFunction("quotaUsage", (id: string) => {
+			calls.push(id);
+			return (id === "selected" ? 30 : 60) + calls.filter((x) => x === id).length;
 		});
+		await page.addInitScript(() => {
+			Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0)" });
+			localStorage.setItem("dev.yonder.desktop.refresh-token", "browser-fixture");
+			Object.assign(window, {
+				__TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
+				__TAURI_INTERNALS__: {
+					metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
+					transformCallback: () => 1,
+					unregisterCallback() {},
+					async invoke(command: string, args: { accountId?: string }) {
+						if (command === "get_desktop_refresh_token") return "browser-fixture";
+						if (command === "chatgpt_provider_read")
+							return {
+								name: "OpenAI",
+								saved: true,
+								selectedAccountId: "selected",
+								selectedModel: "local-model",
+								accounts: ["another", "selected"].map((id) => ({
+									id,
+									email: `${id}@example.test`,
+									status: "connected",
+									models: [{ id: "local-model", label: "Local" }],
+								})),
+							};
+						if (command === "chatgpt_provider_quota" && args.accountId) {
+							const api = window as Window & { quotaUsage: (id: string) => Promise<number> };
+							const usedPercent = await api.quotaUsage(args.accountId);
+							return {
+								unlimited: false,
+								windows: [
+									{ windowSeconds: 18000, usedPercent, resetsAt: 1797184800 },
+									{ windowSeconds: 604800, usedPercent: usedPercent - 10, resetsAt: 1797284800 },
+								],
+							};
+						}
+						return null;
+					},
+				},
+			});
+		});
+		await page.goto("/me/models/suppliers");
+		const provider = page.getByText("OpenAI", { exact: true });
+		const quota = page.getByRole("button", { name: "刷新订阅余量", exact: true });
+		const assertFits = async () => {
+			await expect(quota.first()).toBeInViewport({ ratio: 1 });
+			expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+		};
+		await expect(quota).toHaveAccessibleDescription(/5 小时剩余 69%.*7 天剩余 79%/s);
+		expect(await provider.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+		await assertFits();
+		expect(calls).toEqual(["selected"]);
+		await capture(page, `quota-after-list-${width}`);
+		await quota.click();
+		await expect(quota).toHaveAccessibleDescription(/5 小时剩余 68%/);
+		expect(calls).toEqual(["selected", "selected"]);
+		await page.getByRole("button", { name: "编辑供应商", exact: true }).click();
+		const account = (id: string) => page.getByRole("listitem").filter({ hasText: `${id}@example.test`, has: quota });
+		const first = account("another").getByRole("button", { name: "刷新订阅余量", exact: true });
+		await expect(first).toHaveAccessibleDescription(/5 小时剩余 39%.*7 天剩余 49%/s);
+		const current = account("selected");
+		for (const value of ["68%", "78%"]) await expect(current.getByText(value, { exact: true })).toBeVisible();
+		await expect(quota).toHaveCount(2);
+		await assertFits();
+		await capture(page, `quota-after-edit-${width}`);
+		await first.click();
+		await expect(first).toHaveAccessibleDescription(/5 小时剩余 38%/);
+		await expect(current).toContainText("68%");
+		await expect(current.locator('[aria-current="true"]')).toContainText("selected@example.test");
+		expect(calls).toEqual(["selected", "selected", "another", "another"]);
 	});
-	await page.goto("/me/models/suppliers");
-	await expect(page.getByText("OpenAI", { exact: true })).toBeVisible();
-	await capture(page, "local-subscription");
-	await page.getByRole("button", { name: "查询订阅余量", exact: true }).click();
-	await expect(page.getByText(/剩余 79%/)).toBeVisible();
-	await expect(page.getByText(/剩余 69%/)).toBeVisible();
-	await capture(page, "local-quota");
-});
-
-for (const [width, height] of [
-	[1140, 760],
-	[390, 844],
-] as const) {
 	test.describe(`width ${width}`, () => {
 		if (width === 390) test.use({ isMobile: true, hasTouch: true, userAgent: devices["iPhone 15"].userAgent });
 		test(`multiple providers at ${width}`, async ({ page }) => {
@@ -767,10 +772,7 @@ test("300 discovered models stay candidates, only two explicitly selected models
 	expect(Object.keys(requests.saves[0]?.metadata ?? {})).toEqual(["candidate-1", "candidate-299"]);
 });
 
-for (const [width, height] of [
-	[1140, 760],
-	[390, 844],
-] as const) {
+for (const [width, height] of providerSizes) {
 	test.describe(`width ${width}`, () => {
 		if (width === 390) test.use({ isMobile: true, hasTouch: true, userAgent: devices["iPhone 15"].userAgent });
 		test(`edit several models at ${width}`, async ({ page }) => {
