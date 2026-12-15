@@ -100,9 +100,11 @@ export function ConversationMessages({
 	const showAvatars = !isTwoPartyAgentChat(conversation, person?.id);
 	const optionCards = optionCardState(items, person?.id);
 	const delivered = new Set<string>();
+	const sourceMessages = new Map<string, CachedMessage>();
 	const voiceMessages = new Map<string, boolean>();
 	const drafts = new Map<string, string>();
 	for (const item of items) {
+		if (!item.recalled) sourceMessages.set(item.id, item);
 		if (item.senderId === person?.id && item.voice && item.attachments.length)
 			voiceMessages.set(item.id, item.voice.transcription === "failed");
 		if (item.outwardRequest?.result && item.replyToId) delivered.add(item.replyToId);
@@ -296,6 +298,7 @@ export function ConversationMessages({
 					self={self}
 					{...actions}
 					sourceOnAvatar={Boolean(source)}
+					sourceMessages={sourceMessages}
 					showGroupBotStatus={conversation.kind === "group" && self}
 					personId={person?.id}
 					deviceFiles={deviceFiles}

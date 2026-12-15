@@ -3,7 +3,8 @@ import { fireEvent, render } from "@testing-library/react";
 import type { Run } from "@yonder/protocol";
 import { createI18n, type Locale } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
-import { expect, test } from "vitest";
+import { MemoryRouter } from "react-router";
+import { expect, test, vi } from "vitest";
 import { MessageSources } from "./message-sources.tsx";
 
 const run: Run = { id: "r1", conversationId: "c1", messageId: "m1", userMessageId: "u1", status: "running" };
@@ -24,7 +25,7 @@ test("no tool labels, progress, or empty controls remain without sources", () =>
 test("the collapsed count reflects distinct source entries and expands into links", () => {
 	const screen = render(view({ ...run, activity: [{ label: "搜索网页", sources: [source, source] }] }));
 	expect(screen.queryByRole("link")).toBeNull();
-	expect(screen.queryByAltText("")).toBeNull();
+	expect(screen.getByAltText("").getAttribute("src")).toBe("https://example.com/favicon.ico");
 	const button = screen.getByRole("button", { name: "1 个来源" });
 	expect(button.getAttribute("aria-expanded")).toBe("false");
 	fireEvent.click(button);
@@ -36,12 +37,12 @@ test("the collapsed count reflects distinct source entries and expands into link
 	const link = screen.getByRole("link", { name: "Page title" });
 	expect(link.getAttribute("href")).toBe(source.url);
 	expect(link.getAttribute("rel")).toBe("noopener noreferrer");
-	const icon = screen.getByAltText("");
+	const icon = link.querySelector("img") as HTMLImageElement;
 	expect(icon.getAttribute("src")).toBe("https://example.com/favicon.ico");
 	expect(icon.getAttribute("referrerpolicy")).toBe("no-referrer");
 	expect(icon.getAttribute("loading")).toBe("lazy");
 	fireEvent.error(icon);
-	expect(screen.queryByAltText("")).toBeNull();
+	expect(link.querySelector("img")).toBeNull();
 	expect(link.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
 	expect(screen.queryByText("搜索网页")).toBeNull();
 	fireEvent.click(button);
@@ -71,4 +72,54 @@ test("subscribed updates keep same-run sources and reset disclosure for another 
 	);
 	screen.rerender(view({ ...value, id: "r2" }, "en"));
 	expect(screen.queryByRole("link")).toBeNull();
+});
+
+test("groups references from loaded channels and explicit folders, keeping one row per unique source", () => {
+	const first = { messageId: "m2", conversationId: "c1", factId: "f2", title: "收到" };
+	const messages = new Map(
+		["m2", "m3"].map((id) => [
+			id,
+			{ conversationId: "c1", createdAt: "2026-01-01T12:00:00Z", channelSource: "wechat" as const },
+		]),
+	);
+	const memorySources = [
+		first,
+		first,
+		{ ...first, messageId: "m3", factId: "f3", title: "确认" },
+		{ path: "/sources/apple-notes/x.md", title: "日程" },
+		{ path: "/sources/photos/p.md", title: "照片原文" },
+		{ path: "/notes/m.md", title: "微信 · 普通文件" },
+		{ path: "/notes/q.md", title: "普通笔记" },
+	];
+	const screen = render(
+		<MemoryRouter>
+			<I18nextProvider i18n={createI18n("zh-CN")}>
+				<MessageSources run={{ ...run, activity: [{ label: "", memorySources }] }} messages={messages} />
+			</I18nextProvider>
+		</MemoryRouter>,
+	);
+	const button = screen.getByRole("button", { name: "6 个来源" });
+	expect(button.title).toBe("微信 2 · 备忘录 1 · 照片 1 · 记忆 2");
+	expect(button.querySelectorAll("img")).toHaveLength(3);
+	expect(screen.getByText("+2")).toBeTruthy();
+	fireEvent.click(button);
+	expect(screen.getAllByRole("listitem")).toHaveLength(6);
+	const jump = vi.fn();
+	window.addEventListener("yonder:message-jump", jump, { once: true });
+	fireEvent.click(screen.getByText("收到"));
+	expect(jump.mock.calls[0]?.[0].detail).toEqual({ conversationId: "c1", messageId: "m2" });
+});
+
+test("never infers another conversation's channel from its title or a colliding cached id", () => {
+	const memorySources = [{ messageId: "m2", conversationId: "other", title: "微信 · 收到" }];
+	const messages = new Map([
+		["m2", { conversationId: "c1", createdAt: "2026-01-01T12:00:00Z", channelSource: "wechat" as const }],
+	]);
+	const screen = render(
+		<I18nextProvider i18n={createI18n("zh-CN")}>
+			<MessageSources run={{ ...run, activity: [{ label: "", memorySources }] }} messages={messages} />
+		</I18nextProvider>,
+	);
+	expect(screen.getByRole("button").title).toBe("消息 1");
+	expect(screen.queryByAltText("")).toBeNull();
 });

@@ -33,6 +33,7 @@ export interface MessageEntryProps {
 	message: CachedMessage;
 	self: boolean;
 	sourceOnAvatar?: boolean;
+	sourceMessages?: ReadonlyMap<string, CachedMessage>;
 	showGroupBotStatus?: boolean;
 	disconnected: boolean;
 	onRetry?: (id: string) => void;
@@ -52,6 +53,7 @@ export function MessageEntry({
 	self,
 	showGroupBotStatus,
 	sourceOnAvatar,
+	sourceMessages,
 	disconnected,
 	onResend,
 	onRetry,
@@ -220,7 +222,7 @@ export function MessageEntry({
 			) : null}
 			{message.reaction ? <span>{message.reaction}</span> : null}
 			<ReplyReferences run={message.run} />
-			<MessageSources run={message.run} />
+			<MessageSources run={message.run} messages={sourceMessages} />
 			{message.run?.status === "cancelled" && message.body?.trim() ? (
 				<span className="text-caption text-[var(--color-text-secondary)]">{t("botStatus.stopped")}</span>
 			) : null}

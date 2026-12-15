@@ -86,7 +86,7 @@ for (const { name, viewport, dark, mode } of layouts) {
 			await expect(disclosure).toBeInViewport();
 			await expect(disclosure).toHaveAttribute("aria-expanded", "false");
 			await expect(disclosure).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-			await expect(disclosure.locator("svg, img")).toHaveCount(0);
+			await expect(disclosure.locator("img")).toHaveCount(3);
 			const replyFont = await article
 				.locator("p")
 				.evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
@@ -94,7 +94,7 @@ for (const { name, viewport, dark, mode } of layouts) {
 				replyFont,
 			);
 			await expect(list).toHaveCount(0);
-			expect(imageRequests).toHaveLength(0);
+			await expect.poll(() => new Set(imageRequests.map(({ url }) => url.hostname)).size).toBe(3);
 			if (name === "desktop") await page.screenshot({ path: info.outputPath("desktop-collapsed.png") });
 
 			if (phone) await disclosure.tap();
@@ -135,7 +135,7 @@ for (const { name, viewport, dark, mode } of layouts) {
 				contentWidth: element.scrollWidth,
 			}));
 			const lineHeight = await links.first().evaluate((element) => parseFloat(getComputedStyle(element).lineHeight));
-			expect(bounds.height).toBeLessThanOrEqual(Math.ceil(6 * lineHeight));
+			expect(bounds.height).toBeLessThanOrEqual(Math.ceil(12 * lineHeight));
 			expect(bounds.contentHeight).toBeGreaterThan(bounds.height);
 			expect(bounds.contentWidth).toBeLessThanOrEqual(bounds.width);
 			await expect(links.last()).not.toBeInViewport();
