@@ -92,10 +92,18 @@ test("desktop web opens the settings download subpage and Back returns to device
 	await expect(page.getByText("支持连接器")).toHaveCount(0);
 	expect(page.context().pages()).toHaveLength(1);
 	const installer = page.getByRole("link", { name: "下载 macOS 版" });
-	await page.route("**/desktop/**/*.dmg", (route) =>
-		route.fulfill({ headers: { "content-disposition": "attachment; filename=yonder.dmg" }, body: "fixture" }),
+	await expect(installer).toHaveAttribute(
+		"href",
+		/^https:\/\/dl\.zethai\.cn\/desktop\/([\d.]+)\/Yonder_\1_aarch64\.dmg$/,
 	);
+	// The external link opens a new tab. Its first request belongs to the browser context.
+	await page
+		.context()
+		.route("https://dl.zethai.cn/desktop/**/*.dmg", (route) =>
+			route.fulfill({ headers: { "content-disposition": "attachment; filename=yonder.dmg" }, body: "fixture" }),
+		);
 	const [download] = await Promise.all([page.waitForEvent("download"), installer.click()]);
+	expect(download.url()).toBe(await installer.getAttribute("href"));
 	expect(download.suggestedFilename()).toBe("yonder.dmg");
 	await expect(page).toHaveURL(/\/me\/devices\/connect$/);
 	await page.screenshot({ path: info.outputPath("web-all-downloads.png") });

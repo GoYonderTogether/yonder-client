@@ -412,14 +412,13 @@ test("a spoken follow-up references the selected message and clears the quote af
 	const wire = await speechWire(page, [source]);
 	const bytes = await mockRecognition(page, words);
 	await page.goto("/ai");
-	const entry = page.locator("[data-message-id=source-01] .message-bubble");
-	await expect(entry).toBeVisible();
-	const box = await entry.boundingBox();
-	if (!box) throw new Error("missing source bubble");
-	for (let tap = 0; tap < 2; tap++) await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+	const body = page.locator("[data-message-id=source-01] .message-content");
+	await body.tap({ position: { x: 8, y: 12 } });
+	await body.tap({ position: { x: 8, y: 12 } });
 	const quote = page.locator("[data-message-quote-draft]");
-	await expect(quote).toContainText(source.body ?? "");
-	await page.getByRole("button", { name: "追问", exact: true }).tap();
+	await expect(quote).toContainText("下次");
+	await expect(quote).not.toContainText("什么时候");
+	await page.locator("[data-excerpt-menu]").getByRole("button", { name: "追问", exact: true }).tap();
 	await page.getByRole("button", { name: "语音输入", exact: true }).tap();
 	const card = page.locator(".composer-box:visible").first();
 	const rect = await card.boundingBox();
@@ -429,7 +428,9 @@ test("a spoken follow-up references the selected message and clears the quote af
 	await expect.poll(bytes).toBeGreaterThan(7500);
 	await press.release();
 	await expect(card).toHaveCSS("opacity", "1");
-	await expect.poll(() => wire.sent).toMatchObject([{ body: { type: "text", body: words, replyToId: source.id } }]);
+	await expect
+		.poll(() => wire.sent)
+		.toMatchObject([{ body: { type: "text", body: `> 「下次」\n\n${words}`, replyToId: source.id } }]);
 	await expect(quote).toHaveCount(0);
 	expect(wire.uploaded).toHaveLength(0);
 });
