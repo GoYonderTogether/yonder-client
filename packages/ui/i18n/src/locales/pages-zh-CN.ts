@@ -4,6 +4,17 @@ type Shape<T> = { [K in keyof T]: T[K] extends string ? string : Shape<T[K]> };
 
 export const pagesZhCN: Shape<typeof pagesEn> = {
 	ideas: {
+		draft: "写入草稿",
+		voteFailed: "反馈未保存，请重试。",
+		explore: "探索记录",
+		snapshot: "上下文快照 · {{date}}",
+		reason: "为什么推荐",
+		like: "喜欢",
+		more: "更多",
+		hide: "不感兴趣",
+		sourceDate: "原文 {{date}}",
+		original: "查看原文",
+		feedback: "赞和踩会调整本次预览中还没看过的同类内容的顺序。再点一次可以撤销。",
 		adopt: "采纳",
 		ignore: "忽略",
 		talk: "聊聊",

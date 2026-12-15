@@ -5,6 +5,7 @@
 export const keys = {
 	me: () => ["me"] as const,
 	notifications: () => ["notifications"] as const,
+	inspiration: () => ["inspiration"] as const,
 	goals: () => ["goals"] as const,
 	// Each connector, plan and goal change invalidates the goals prefix.
 	watches: () => ["goals", "watches"] as const,

@@ -23,6 +23,24 @@ import type {
 } from "@yonder/protocol";
 import type { ApiClient } from "./client.ts";
 
+export interface Inspiration {
+	id: string;
+	title: string;
+	body: string;
+	topic: string;
+	source: string;
+	kind: "idea" | "article";
+	date: string;
+	vote: "like" | "dislike" | null;
+	why: string;
+	evidence: string[];
+	url?: string;
+	action?: string;
+	prompt?: string;
+	type?: "watch" | "workflow" | "connector" | "organize" | "insight";
+	preview?: { title: string; rows: { label: string; text: string; url?: string }[]; note: string };
+}
+
 export interface SessionSummary {
 	id: string;
 	deviceId: string | null;
@@ -52,6 +70,14 @@ export function accountEndpoints(client: ApiClient) {
 
 		completeOnboarding(skippedSteps: OnboardingStep[] = []): Promise<{ conversationId: string }> {
 			return client.request("/v1/me/onboarding/complete", { body: { skippedSteps } });
+		},
+
+		inspiration(signal: AbortSignal): Promise<{ items: Inspiration[] }> {
+			return client.request("/v1/inspiration", { signal });
+		},
+
+		rateInspiration(id: string, vote: NonNullable<Inspiration["vote"]> | "clear"): Promise<{ ok: true }> {
+			return client.request(`/v1/inspiration/${encodeURIComponent(id)}`, { method: "PATCH", body: { vote } });
 		},
 
 		goals(): Promise<{ items: Goal[]; onboarding: { version: number; disabled: boolean } }> {

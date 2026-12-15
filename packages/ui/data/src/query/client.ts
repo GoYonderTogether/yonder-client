@@ -38,6 +38,7 @@ export const dehydrateOptions: DehydrateOptions = {
 			"channel-conversations",
 			"member-profile",
 			"agent-card",
+			"inspiration",
 			"bot-status",
 			"bot-soul",
 			"provider-device-endpoints",

@@ -1,6 +1,17 @@
 /** The five pages (AI, Memory, Ideas, Tasks, People) and the phone's left sidebar. */
 export const pagesEn = {
 	ideas: {
+		draft: "Draft message",
+		voteFailed: "Feedback not saved. Try again.",
+		explore: "Exploration log",
+		snapshot: "Context snapshot · {{date}}",
+		reason: "Why this?",
+		like: "Like",
+		more: "More",
+		hide: "Not interested",
+		sourceDate: "Published {{date}}",
+		original: "View source",
+		feedback: "Votes reorder unread stories on similar topics in this preview. Tap again to undo.",
 		adopt: "Adopt",
 		ignore: "Ignore",
 		talk: "Talk it over",
