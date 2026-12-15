@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.3.26121501] - 2026-12-15
+
+### Fixed
+
+- session：renew signed-in clients before expiry and recover after network loss
+- session：keep recovering an offline client and show the outage
+
 ## [0.3.26121406] - 2026-12-14
 
 ### Added
