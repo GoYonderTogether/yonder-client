@@ -17,8 +17,6 @@ export const pagesZhCN: Shape<typeof pagesEn> = {
 		feedback: "赞和踩会调整本次预览中还没看过的同类内容的顺序。再点一次可以撤销。",
 		adopt: "采纳",
 		ignore: "忽略",
-		talk: "聊聊",
-		discuss: "关于灵感「{{title}}」：",
 		end: "今天就这些",
 		empty: "还没有灵感。Bot 发现值得做的事，会放在这里。",
 		loadFailed: "灵感加载失败",

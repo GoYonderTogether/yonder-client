@@ -14,8 +14,6 @@ export const pagesEn = {
 		feedback: "Votes reorder unread stories on similar topics in this preview. Tap again to undo.",
 		adopt: "Adopt",
 		ignore: "Ignore",
-		talk: "Talk it over",
-		discuss: "About the idea “{{title}}”: ",
 		end: "That's all for now",
 		empty: "No ideas yet. When your Bot notices something worth doing, it shows up here.",
 		loadFailed: "Could not load ideas",

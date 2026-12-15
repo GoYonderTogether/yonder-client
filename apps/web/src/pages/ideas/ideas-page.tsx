@@ -13,8 +13,7 @@ import { ApiError, useChangeGoal, useGoals, useInspiration } from "@yonder/ui-da
 import { ListFrame } from "@yonder/ui-shell";
 import { lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
-import { useAskMainBot } from "../../app/ask-main-bot.tsx";
-import { useReadingSource } from "../../app/reading-source.tsx";
+import { IdeaQuote } from "./idea-quote.tsx";
 import { isLocalPreview } from "./is-local-preview.ts";
 import { Stories } from "./stories.tsx";
 
@@ -54,10 +53,8 @@ export function IdeasPage() {
 
 function ProposedGoals({ showEmpty }: { showEmpty: boolean }) {
 	const { t } = useTranslation();
-	const reading = useReadingSource();
 	const goals = useGoals();
 	const change = useChangeGoal();
-	const ask = useAskMainBot();
 	const ideas = (goals.data?.items ?? []).filter((goal) => goal.state === "proposed" && !goal.system);
 	const failure = change.error;
 	const act = (goal: Goal, action: "confirm" | "stop") => change.mutate({ id: goal.id, action });
@@ -77,7 +74,7 @@ function ProposedGoals({ showEmpty }: { showEmpty: boolean }) {
 				<>
 					<ul className="flex flex-col gap-[var(--spacing-3)]">
 						{ideas.map((goal) => (
-							<li key={goal.id} ref={reading(goal.title, goal.outcome || t("nav.ideas"))}>
+							<li key={goal.id}>
 								<Card className="[overflow-wrap:anywhere]">
 									<CardHeader title={goal.title} />
 									<CardBody className="line-clamp-2">{goal.outcome}</CardBody>
@@ -93,13 +90,7 @@ function ProposedGoals({ showEmpty }: { showEmpty: boolean }) {
 										<Button size="sm" variant="ghost" disabled={change.isPending} onClick={() => act(goal, "stop")}>
 											{t("ideas.ignore")}
 										</Button>
-										<Button
-											size="sm"
-											variant="ghost"
-											onClick={() => ask(t("ideas.discuss", { title: goal.title }), true)}
-										>
-											{t("ideas.talk")}
-										</Button>
+										<IdeaQuote id={goal.id} title={goal.title} body={goal.outcome || t("nav.ideas")} compact />
 									</CardFooter>
 								</Card>
 							</li>

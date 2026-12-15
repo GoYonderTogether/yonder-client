@@ -217,6 +217,7 @@ export function useFrameChat({
 			conversationId: draft.loaded && !target?.closedReason && target?.visit?.role !== "host" ? target?.id : undefined,
 			quote: draft.quote,
 			setQuote: draft.setQuote,
+			focusEditor: () => editorRef.current?.focus({ preventScroll: true }),
 		},
 		recipientName: task
 			? target && conversationPeer(target, personId)?.displayName

@@ -7,6 +7,7 @@ import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AskMainBotProvider } from "../../app/ask-main-bot.tsx";
+import { ComposerQuoteContext, quoteInput } from "../../app/composer-quote.tsx";
 import { IdeasPage } from "./ideas-page.tsx";
 
 const model = vi.hoisted(() => ({
@@ -15,6 +16,8 @@ const model = vi.hoisted(() => ({
 	goals: [] as Goal[],
 	change: vi.fn(),
 	ask: vi.fn(),
+	setQuote: vi.fn(),
+	focus: vi.fn(),
 }));
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
@@ -42,7 +45,11 @@ function show() {
 	return render(
 		<I18nextProvider i18n={createI18n("en")}>
 			<AskMainBotProvider value={model.ask}>
-				<IdeasPage />
+				<ComposerQuoteContext
+					value={{ conversationId: "main", quote: undefined, setQuote: model.setQuote, focusEditor: model.focus }}
+				>
+					<IdeasPage />
+				</ComposerQuoteContext>
 			</AskMainBotProvider>
 		</I18nextProvider>,
 	);
@@ -53,10 +60,12 @@ beforeEach(() => {
 	model.rate.mockReset();
 	model.change.mockReset();
 	model.ask.mockReset();
+	model.setQuote.mockReset();
+	model.focus.mockReset();
 });
 afterEach(cleanup);
 
-test("only proposed goals are ideas; each can be adopted, ignored or talked over with the main Bot", () => {
+test("only proposed goals are ideas; each can be adopted, ignored or quoted in the composer", () => {
 	model.goals = [goal("a", "proposed"), goal("b", "active"), goal("c", "proposed", { system: "onboarding" })];
 	show();
 	expect(screen.getByText("Goal a")).toBeVisible();
@@ -66,8 +75,10 @@ test("only proposed goals are ideas; each can be adopted, ignored or talked over
 	expect(model.change).toHaveBeenLastCalledWith({ id: "a", action: "confirm" });
 	fireEvent.click(screen.getByRole("button", { name: "Ignore" }));
 	expect(model.change).toHaveBeenLastCalledWith({ id: "a", action: "stop" });
-	fireEvent.click(screen.getByRole("button", { name: "Talk it over" }));
-	expect(model.ask).toHaveBeenCalledWith(expect.stringContaining("Goal a"), true);
+	fireEvent.click(screen.getByRole("button", { name: "Quote" }));
+	expect(model.ask).not.toHaveBeenCalled();
+	expect(model.setQuote).toHaveBeenCalledWith(expect.objectContaining({ local: true, excerpt: "Goal a · Outcome a" }));
+	expect(model.focus).toHaveBeenCalledOnce();
 	expect(screen.getByText("That's all for now")).toBeVisible();
 });
 
@@ -151,6 +162,13 @@ test("local exploration is opt-in and keeps sources, draft, feedback and proposa
 		expect(screen.getByText("Published 2022-04-13")).toBeVisible();
 		expect(document.querySelectorAll("article time")).toHaveLength(1);
 
+		const row = screen.getByText(idea.title).closest("article");
+		if (!row) throw Error("missing article");
+		fireEvent.click(within(row).getByRole("button", { name: "Quote" }));
+		expect(model.setQuote).toHaveBeenCalledWith(
+			expect.objectContaining({ local: true, excerpt: "Reading list · See this article\nhttps://example.com/story" }),
+		);
+		expect(model.ask).not.toHaveBeenCalled();
 		const order = () => screen.getAllByRole("article").map((el) => el.querySelector("h2")?.textContent);
 		const original = order();
 		click("Like");
@@ -181,12 +199,12 @@ test("local exploration is opt-in and keeps sources, draft, feedback and proposa
 	}
 });
 
-test("published ideas use account feedback and only open a main Bot draft with the source", () => {
+test("published ideas use account feedback and quote only visible text and the cited source", () => {
 	model.goals = [goal("a", "proposed")];
 	const article: Inspiration = {
 		id: "post",
 		title: "A recipe",
-		body: "Try basil",
+		body: "Try **basil** [here](https://other.example/hidden)",
 		source: "Journal",
 		url: "https://example.org/basil",
 		topic: "food",
@@ -201,7 +219,7 @@ test("published ideas use account feedback and only open a main Bot draft with t
 	expect(screen.getByText("Goal a")).toBeVisible();
 	expect(screen.queryByText("That's all for now")).toBeNull();
 	expect(screen.queryByText(/No ideas yet/)).toBeNull();
-	expect(screen.getByRole("article").querySelector("h2 svg")).toBeTruthy();
+	expect(screen.getByRole("article").querySelector("img")).toHaveAttribute("src", "https://example.org/favicon.ico");
 	const like = screen.getByRole("button", { name: "Like" });
 	expect(like).toHaveAttribute("aria-pressed", "true");
 	fireEvent.click(like);
@@ -209,9 +227,12 @@ test("published ideas use account feedback and only open a main Bot draft with t
 	fireEvent.click(screen.getByRole("button", { name: "Not interested" }));
 	expect(model.rate).toHaveBeenCalledWith({ id: article.id, vote: "dislike" });
 	expect(model.ask).not.toHaveBeenCalled();
-	fireEvent.click(within(screen.getByRole("article")).getByRole("button", { name: "Talk it over" }));
-	expect(model.ask).toHaveBeenCalledWith(expect.stringContaining(article.title), true);
-	expect(model.ask).toHaveBeenCalledWith(expect.stringContaining("https://example.org/basil"), true);
+	fireEvent.click(within(screen.getByRole("article")).getByRole("button", { name: "Quote" }));
+	expect(quoteInput(model.setQuote.mock.calls[0]?.[0], "My question")).toEqual({
+		body: "> 「A recipe · Try basil here\n> https://example.org/basil」\n\nMy question",
+	});
+	expect(model.ask).not.toHaveBeenCalled();
+	expect(model.focus).toHaveBeenCalledOnce();
 	expect(model.change).not.toHaveBeenCalled();
 });
 

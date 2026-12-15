@@ -22,9 +22,10 @@ import Markdown, { type MarkdownToJSX } from "markdown-to-jsx/react";
 import { createElement, type ReactNode, type Ref, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAskMainBot } from "../../app/ask-main-bot.tsx";
-import { useReadingSource } from "../../app/reading-source.tsx";
 import { itemGroup, itemGroupKey, localDay } from "../items-format.ts";
 import { memoryFormat, useMinute } from "../memory/memory-format.ts";
+import { IdeaQuote } from "./idea-quote.tsx";
+import { StorySource } from "./story-source.tsx";
 
 const symbols = {
 	article: Newspaper,
@@ -210,9 +211,9 @@ function Feedback({ item }: { item: Idea }) {
 
 export function Stories({ items, local, list }: { items: Idea[]; local?: LocalFeedback; list?: Ref<HTMLDivElement> }) {
 	const { t } = useTranslation();
-	const ask = useAskMainBot();
+
 	const { mode } = useShellChrome();
-	const reading = useReadingSource();
+
 	const [detail, setDetail] = useState<Idea>();
 	const [more, setMore] = useState<Idea>();
 	const now = useMinute();
@@ -224,7 +225,8 @@ export function Stories({ items, local, list }: { items: Idea[]; local?: LocalFe
 					const url = item.url?.startsWith("https://") ? item.url : undefined;
 					const at = local ? item.recommendedAt : item.date;
 					const cover = local?.cover(item);
-					const Icon = cover ? undefined : symbols[item.type ?? item.kind];
+					const Icon =
+						cover || (url && item.kind === "article" && !item.type) ? undefined : symbols[item.type ?? item.kind];
 					const content = (
 						<>
 							<div className="flex flex-col gap-[var(--spacing-1)] sm:flex-row sm:items-center sm:justify-between sm:gap-[var(--spacing-3)]">
@@ -240,7 +242,7 @@ export function Stories({ items, local, list }: { items: Idea[]; local?: LocalFe
 										{url && (
 											<>
 												{at && <span aria-hidden>·</span>}
-												<span className="truncate">{item.source}</span>
+												<StorySource url={url} source={item.source} />
 												<ArrowUpRight size={ICON_SIZE.sm} className="shrink-0" aria-hidden />
 												{local && item.date && (
 													<time dateTime={item.date} className="shrink-0">
@@ -263,12 +265,7 @@ export function Stories({ items, local, list }: { items: Idea[]; local?: LocalFe
 						</>
 					);
 					return (
-						<article
-							key={item.id}
-							data-index={index}
-							ref={reading(item.title, item.body)}
-							className="pt-[var(--spacing-4)] pb-[var(--spacing-3)]"
-						>
+						<article key={item.id} data-index={index} className="pt-[var(--spacing-4)] pb-[var(--spacing-3)]">
 							{url ? (
 								<a
 									href={url}
@@ -295,20 +292,10 @@ export function Stories({ items, local, list }: { items: Idea[]; local?: LocalFe
 										<span className="truncate">{item.action}</span>
 										<ChevronRight size={ICON_SIZE.sm} aria-hidden />
 									</Button>
-								) : (
-									<Button
-										size="sm"
-										variant="link"
-										className="me-auto"
-										onClick={() => {
-											const phrase = [t("ideas.discuss", { title: item.title }), url].filter(Boolean).join("\n");
-											if (local) ask(phrase);
-											else ask(phrase, true);
-										}}
-									>
-										{t("ideas.talk")}
-									</Button>
-								)}
+								) : null}
+								<div className={item.preview && item.action ? undefined : "me-auto"}>
+									<IdeaQuote id={item.id} title={item.title} body={item.body} url={url} />
+								</div>
 								{local ? (
 									<VoteButtons current={local.votes[item.id] ?? 0} onVote={(value) => local.vote(item, index, value)} />
 								) : (

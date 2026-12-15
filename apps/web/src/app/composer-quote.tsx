@@ -12,6 +12,7 @@ export const ComposerQuoteContext = createContext<{
 	conversationId: string | undefined;
 	quote: DraftQuote | undefined;
 	setQuote: (quote?: DraftQuote) => void;
+	focusEditor?: () => void;
 } | null>(null);
 
 // Only a message id crosses the API. A narrower selection travels as an ordinary Markdown quote.
