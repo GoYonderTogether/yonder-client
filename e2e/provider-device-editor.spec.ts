@@ -18,12 +18,14 @@ const device: DeviceSummary = {
 	lastSeenAt: "2026-11-22T10:00:00.000Z",
 	current: false,
 };
+const lastOnlineAt = "2026-11-19T02:15:00.000Z";
 const offline: DeviceSummary = {
 	...device,
 	id: "dev_00000000000000000000000002",
 	name: "另一台 Windows",
 	platform: "windows",
 	status: "offline",
+	lastOnlineAt,
 };
 const phone: DeviceSummary = { ...device, id: "dev_00000000000000000000000003", name: "不支持的手机", platform: "ios" };
 const endpoint = {
@@ -64,6 +66,13 @@ async function setup(page: Page, { configured = false }: { configured?: boolean 
 					{
 						...offline,
 						modelEndpoints: [{ ...endpoint, endpointId: "00000000-0000-4000-8000-000000000003", label: "备用地址" }],
+					},
+					{
+						...offline,
+						id: "dev_00000000000000000000000004",
+						name: "家用电脑",
+						lastOnlineAt: null,
+						modelEndpoints: [{ ...endpoint, endpointId: "00000000-0000-4000-8000-000000000005" }],
 					},
 					{
 						...phone,
@@ -134,7 +143,11 @@ test("one editor selects Cloud or an approved Desktop, and Web sends only the ex
 	expect(requests).toEqual({ discovery: [], saves: [] });
 	await location(page).click();
 	await expect(page.getByRole("option", { name: /工作 Mac.*在线/ })).toBeVisible();
-	await expect(page.getByRole("option", { name: /另一台 Windows.*上次在线/ })).toBeVisible();
+	const at = new Intl.DateTimeFormat("zh-CN", { dateStyle: "short", timeStyle: "short" }).format(
+		new Date(lastOnlineAt),
+	);
+	await expect(page.getByRole("option", { name: `另一台 Windows · 上次在线 ${at}` })).toBeVisible();
+	await expect(page.getByRole("option", { name: "家用电脑 · 离线" })).toBeVisible();
 	await expect(page.getByRole("option", { name: /不支持的手机/ })).toHaveCount(0);
 	await capture(page, "provider-web-device-options");
 	await page.getByRole("option", { name: /工作 Mac.*在线/ }).click();

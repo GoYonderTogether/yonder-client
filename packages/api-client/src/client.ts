@@ -5,7 +5,7 @@
  * Token storage is injected, because it differs per platform: an httpOnly cookie on the web, the
  * OS keychain in a shell. The client never touches `localStorage` for a token (10-质量 第四节).
  */
-import type { ApiErrorBody, ErrorCode } from "@yonder/protocol";
+import type { ApiErrorBody, ErrorCode, RefreshResponse } from "@yonder/protocol";
 
 export interface TokenStore {
 	/** The access token, kept in memory by the caller. */
@@ -95,6 +95,10 @@ export class ApiClient {
 	readonly #options: ApiClientOptions;
 	#refreshing: Promise<boolean> | null = null;
 	#generation = 0;
+	#expiresAt = Infinity;
+	#renewAt = Infinity;
+	#renewing = false;
+	#renewTimer: ReturnType<typeof setTimeout> | undefined;
 
 	constructor(options: ApiClientOptions) {
 		this.#options = options;
@@ -146,7 +150,7 @@ export class ApiClient {
 		if (this.#options.clientKind !== "web") headers["x-yonder-client"] = this.#options.clientKind;
 
 		if (options.authenticated !== false) {
-			const token = this.#options.tokens.getAccessToken();
+			const token = this.accessToken;
 			if (token) headers.authorization = `Bearer ${token}`;
 		}
 
@@ -197,7 +201,7 @@ export class ApiClient {
 			try {
 				const token = await this.#options.refreshAccessToken();
 				if (generation !== this.#generation) return false;
-				this.#options.tokens.setAccessToken(token);
+				this.#setAccessToken(token);
 				return token !== null;
 			} catch {
 				return false;
@@ -205,11 +209,26 @@ export class ApiClient {
 		}
 		const refreshToken = this.#options.tokens.getRefreshToken?.() ?? null;
 		if (this.#options.clientKind !== "web" && !refreshToken) return false;
+		// A stalled fetch otherwise owns every future refresh, including the cross-tab cookie lock.
+		const controller = typeof AbortController === "undefined" ? undefined : new AbortController();
+		const timeout = controller && setTimeout(() => controller.abort(), 30_000);
+		try {
+			return await this.#rotate(refreshToken, generation, controller?.signal);
+		} catch (error) {
+			if (controller?.signal.aborted) throw new NetworkError(error);
+			throw error;
+		} finally {
+			clearTimeout(timeout);
+		}
+	}
+
+	async #rotate(refreshToken: string | null, generation: number, signal?: AbortSignal): Promise<boolean> {
 		const response = await this.#send("/v1/auth/refresh", {
 			method: "POST",
 			body: refreshToken ? { refreshToken } : {},
 			authenticated: false,
 			retried: true,
+			...(signal ? { signal } : {}),
 		});
 		if (generation !== this.#generation) return false;
 		if (!response.ok) {
@@ -221,11 +240,11 @@ export class ApiClient {
 					error.code === "account_deleted" ||
 					error.code === "account_pending_deletion");
 			if (error.status !== 401 && !accountUnavailable) throw error;
-			this.#options.tokens.setAccessToken(null);
+			this.#setAccessToken(null);
 			await this.#options.tokens.setRefreshToken?.(null);
 			return false;
 		}
-		const body = (await response.json().catch(() => null)) as { accessToken?: string; refreshToken?: string } | null;
+		const body = (await response.json().catch(() => null)) as Partial<RefreshResponse> | null;
 		if (generation !== this.#generation) return false;
 		if (typeof body?.accessToken !== "string" || !body.accessToken) {
 			throw new ApiError({
@@ -238,7 +257,7 @@ export class ApiClient {
 			await this.#options.tokens.setRefreshToken?.(body.refreshToken);
 		}
 		if (generation !== this.#generation) return false;
-		this.#options.tokens.setAccessToken(body.accessToken);
+		this.#setAccessToken(body.accessToken, body.expiresIn);
 		return true;
 	}
 
@@ -250,21 +269,59 @@ export class ApiClient {
 	clearTokens(): void | Promise<void> {
 		this.#generation += 1;
 		this.#refreshing = null;
-		this.#options.tokens.setAccessToken(null);
+		this.#setAccessToken(null);
 		return this.#options.tokens.setRefreshToken?.(null);
 	}
 
 	/** Save the newly authenticated session after the previous account's cache is cleared. */
-	setSession(session: { accessToken: string; refreshToken?: string }): void | Promise<void> {
+	setSession(session: { accessToken: string; refreshToken?: string; expiresIn?: number }): void | Promise<void> {
 		this.#generation += 1;
 		this.#refreshing = null;
-		this.#options.tokens.setAccessToken(session.accessToken);
+		this.#setAccessToken(session.accessToken, session.expiresIn);
 		return this.#options.tokens.setRefreshToken?.(session.refreshToken ?? null);
 	}
 
 	/** The current access token, for the realtime handshake. Never logged. */
 	get accessToken(): string | null {
-		return this.#options.tokens.getAccessToken();
+		return Date.now() < this.#expiresAt ? this.#options.tokens.getAccessToken() : null;
+	}
+
+	#setAccessToken(token: string | null, expiresIn?: number) {
+		const lifetime = typeof expiresIn === "number" && expiresIn > 0 ? expiresIn * 1000 : Infinity;
+		this.#expiresAt = Date.now() + lifetime;
+		this.#renewAt = this.#expiresAt - Math.min(120_000, lifetime / 2);
+		this.#options.tokens.setAccessToken(token);
+		this.#scheduleRenewal();
+	}
+
+	/** Only the application owns a renewal loop. One-shot cookie probes must not start one. */
+	startSessionRenewal(): () => void {
+		this.#renewing = true;
+		this.#scheduleRenewal();
+		return () => {
+			this.#renewing = false;
+			clearTimeout(this.#renewTimer);
+		};
+	}
+
+	#scheduleRenewal(delay = this.#renewAt - Date.now()) {
+		clearTimeout(this.#renewTimer);
+		if (this.#renewing && Number.isFinite(delay))
+			this.#renewTimer = setTimeout(() => this.renewSessionIfDue(), Math.max(0, delay));
+	}
+
+	/** A wake or network change may arrive before a suspended timer gets to run. */
+	renewSessionIfDue(): void {
+		if (!this.#renewing || Date.now() < this.#renewAt || !this.#options.tokens.getAccessToken()) return;
+		const generation = this.#generation;
+		void this.#refreshOnce().then(
+			(ok) => {
+				if (!ok && this.#renewing && generation === this.#generation) this.#options.onSessionLost?.();
+			},
+			() => {
+				if (generation === this.#generation) this.#scheduleRenewal(30_000);
+			},
+		);
 	}
 
 	/**

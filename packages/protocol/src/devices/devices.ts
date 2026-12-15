@@ -8,7 +8,11 @@ export interface DeviceSummary {
 	platform: DeviceInfo["platform"];
 	appVersion: string;
 	status: "online" | "offline";
+	/** Legacy timestamp, including credential refreshes. */
 	lastSeenAt: string;
+	lastLoginAt?: string;
+	/** Last confirmed realtime activity, or null until the device connects. */
+	lastOnlineAt?: string | null;
 	current: boolean;
 	modelEndpoints?: DeviceModelEndpoint[];
 }

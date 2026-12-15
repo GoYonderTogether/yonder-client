@@ -176,7 +176,7 @@ Taro.onNetworkStatusChange?.(({ isConnected }) => {
 configureRealtime({
 	baseUrl,
 	token: () => client.accessToken,
-	refresh: () => client.refreshSession(),
+	refresh: () => client.refreshSession({ throwOnUnavailable: true }),
 	lost: clearLocal,
 });
 
@@ -231,6 +231,7 @@ export async function resumeRealtime(): Promise<void> {
 		return;
 	}
 	if (session.status !== "signed-in") return;
+	client.renewSessionIfDue();
 	try {
 		await refreshMe();
 		await connectRealtime();
@@ -248,6 +249,7 @@ export async function refreshMe(): Promise<void> {
 
 export async function startSession(value: {
 	accessToken: string;
+	expiresIn?: number;
 	refreshToken?: string;
 	me?: MeResponse;
 }): Promise<void> {

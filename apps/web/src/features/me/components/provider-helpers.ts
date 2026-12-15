@@ -148,10 +148,11 @@ export function isDeviceProviderAddress(address: string): boolean {
 }
 
 export function providerDeviceLabel(device: DeviceSummary, t: ReturnType<typeof useTranslation>["t"], locale: string) {
-	const when = new Date(device.lastSeenAt);
-	const at = Number.isNaN(when.getTime())
-		? ""
-		: new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(when);
+	const when = device.lastOnlineAt ? new Date(device.lastOnlineAt) : null;
+	const at =
+		when && !Number.isNaN(when.getTime())
+			? new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(when)
+			: "";
 	const status =
 		device.status === "online"
 			? t("models.deviceOnline")

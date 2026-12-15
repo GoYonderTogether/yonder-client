@@ -57,7 +57,7 @@ export interface DataContextValue {
 	/** Drop every trace of the signed-in user: token, cache, stored preferences. */
 	signOutLocal: () => Promise<void>;
 	/** Replace the previous account's data with a newly authenticated session. */
-	startSession: (session: { accessToken: string; refreshToken?: string }) => Promise<void>;
+	startSession: (session: { accessToken: string; refreshToken?: string; expiresIn?: number }) => Promise<void>;
 }
 
 const DataContext = createContext<DataContextValue | null>(null);
@@ -84,7 +84,7 @@ export function DataProvider({
 	const clientParts = useMemo(() => {
 		const realtime: RealtimeConnection = new RealtimeConnection({
 			baseUrl,
-			getAccessToken: () => tokens.getAccessToken(),
+			getAccessToken: () => client.accessToken,
 			refreshSession: () => client.refreshSession({ throwOnUnavailable: true }),
 		});
 		const tokens = createMemoryTokenStore((firstToken) => {
@@ -101,6 +101,7 @@ export function DataProvider({
 			...(refreshAccessToken ? { refreshAccessToken } : {}),
 			onSessionLost: () => {
 				cancelBootstrap.current?.();
+				realtime.stop();
 				void onSessionChange?.();
 				void clearChatCache().catch(() => {});
 				if (clientKind === "web") storage.set(WEB_SESSION_EXPIRY, "0");
@@ -114,6 +115,17 @@ export function DataProvider({
 			: { client, realtime };
 	}, [baseUrl, clientKind, appVersion, refreshTokenStorage, refreshAccessToken, onSessionChange, queryClient, storage]);
 	const { client, realtime } = clientParts;
+	useEffect(() => {
+		const stop = client.startSessionRenewal();
+		const resume = () => client.renewSessionIfDue();
+		window.addEventListener("online", resume);
+		window.addEventListener("focus", resume);
+		return () => {
+			stop();
+			window.removeEventListener("online", resume);
+			window.removeEventListener("focus", resume);
+		};
+	}, [client]);
 
 	const api = useMemo(() => createEndpoints(client), [client]);
 	const pendingSignOut = useRef<Promise<void> | undefined>(undefined);

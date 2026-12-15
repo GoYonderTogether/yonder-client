@@ -56,7 +56,8 @@ export function suspendRealtime(): void {
 
 export async function resumeRealtime(): Promise<void> {
 	wanted = true;
-	if (socket || !connection?.token()) return;
+	if (socket || !connection) return;
+	if (!connection.token()) return schedule();
 	if (!opening) {
 		const pending = open().finally(() => {
 			if (opening === pending) opening = null;
@@ -113,9 +114,10 @@ async function open(): Promise<void> {
 			}
 			if (code === 4401) {
 				void connection.refresh().then((ok) => {
+					if (!wanted || generation !== connectionGeneration) return;
 					if (ok || connection.token()) schedule();
 					else connection.lost();
-				});
+				}, schedule);
 			} else schedule();
 		});
 		task.onError(() => {

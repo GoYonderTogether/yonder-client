@@ -30,6 +30,7 @@ export interface SessionSummary {
 	platform: string;
 	appVersion: string;
 	lastSeenAt: string;
+	lastOnlineAt?: string | null;
 	createdAt: string;
 	current: boolean;
 }
