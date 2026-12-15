@@ -1,18 +1,18 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from "@testing-library/react";
-import type { ConnectorWatchItem } from "@yonder/protocol";
+import type { ConnectorWatchItem, Schedule } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
 import { WatchesTab } from "./watches-tab.tsx";
 
-const state = vi.hoisted(() => ({ connectors: [] as ConnectorWatchItem[] | undefined }));
+const state = vi.hoisted(() => ({ connectors: [] as ConnectorWatchItem[] | undefined, plans: [] as Schedule[] }));
 
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
 	useSchedules: () => ({}),
 	useWatches: () => ({
-		data: { connectors: state.connectors, schedules: [], goals: [] },
+		data: { connectors: state.connectors, schedules: state.plans, goals: [] },
 		isLoading: false,
 		isError: false,
 		refetch: async () => {},
@@ -49,8 +49,8 @@ const connector = (overrides: Partial<ConnectorWatchItem> = {}): ConnectorWatchI
 test("a quiet connector says when it last looked and found nothing", () => {
 	state.connectors = [connector()];
 	show("en");
-	expect(screen.getByRole("heading", { name: "Connectors" })).toBeVisible();
-	expect(screen.getByText(/No new content on the last check/)).toBeVisible();
+	expect(screen.getByRole("heading", { name: "Automatic imports" })).toBeVisible();
+	expect(screen.getByText(/No changes · 20 minutes ago/)).toBeVisible();
 	// A quiet watch never raises a dot (SPEC §3.2).
 	expect(screen.queryByText("1")).toBeNull();
 });
@@ -58,13 +58,21 @@ test("a quiet connector says when it last looked and found nothing", () => {
 test("a connector on another device names it, so the phone does not read it as its own fault", () => {
 	state.connectors = [connector({ online: false, status: "paused" })];
 	show("en");
-	expect(screen.getByText(/MacBook Pro · offline, checks resume on reconnect/)).toBeVisible();
+	expect(screen.getByText(/Device offline · MacBook Pro/)).toBeVisible();
 });
 
-test("a check that imported something says how many", () => {
+test("a probe may discover new items but cannot claim they were imported", () => {
 	state.connectors = [connector({ lastCheckOutcome: "enqueued", lastCheckCount: 3, status: "syncing" })];
 	show("zh-CN");
-	expect(screen.getByText(/正在整理新增内容/)).toBeVisible();
+	expect(screen.getByText(/发现新内容 · 20分钟前/)).toBeVisible();
+	expect(screen.queryByText(/正在整理|同步了/)).toBeNull();
+});
+
+test("a second change after the daily pass is pending, not already imported", () => {
+	state.connectors = [connector({ lastCheckOutcome: null, lastCheckCount: 2 })];
+	show("zh-CN");
+	expect(screen.getByText("发现变化，待整理")).toBeVisible();
+	expect(screen.queryByText(/暂无检查记录|正在整理|同步了/)).toBeNull();
 });
 
 test("an account with nothing watched says so", () => {
@@ -73,34 +81,63 @@ test("an account with nothing watched says so", () => {
 	expect(screen.getByText("Nothing being watched yet")).toBeVisible();
 });
 
-test("connector history opens the given session, distinct devices survive duplicate grants", () => {
+test("one history per source, hiding query-only and write grants from older responses", () => {
 	const open = vi.fn();
 	state.connectors = [
-		connector({ name: "Apple" }),
-		connector({ name: "Apple" }),
-		connector({ deviceId: "dev_2", deviceName: "iPhone", sessionId: null, lastCheckedAt: null }),
-		connector({ connectorId: "apple-calendar", name: "Apple", sessionId: null, status: "idle" }),
+		connector({ online: false, status: "paused", lastCheckedAt: null }),
+		connector({ deviceId: "dev_2", deviceName: "iPhone" }),
+		connector({ connectorId: "apple-notes-write", sessionId: null }),
+		connector({ connectorId: "apple-contacts", sessionId: null }),
+		connector({ connectorId: "apple-calendar", status: "idle", sessionId: "cnv_2", lastCheckedAt: null }),
 	];
 	show("zh-CN", open);
-	expect(screen.getAllByText("Apple 备忘录")).toHaveLength(2);
+	expect(screen.getAllByText("Apple 备忘录")).toHaveLength(1);
 	expect(screen.getByText("Apple 日历")).toBeVisible();
-	expect(screen.getByText("iPhone · 暂无检查记录")).toBeVisible();
-	expect(screen.getByText(/MacBook Pro · 还没开始第一次同步/)).toBeVisible();
-	fireEvent.click(screen.getByRole("button", { name: /Apple 备忘录.*MacBook Pro/ }));
+	expect(screen.getByText("首次整理尚未完成")).toBeVisible();
+	expect(screen.queryByText(/设备离线|通讯录|修改 Apple/)).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: /Apple 备忘录.*没有新变化/ }));
 	expect(open).toHaveBeenCalledWith("cnv_1");
-	expect(screen.getAllByRole("button")).toHaveLength(1);
+	expect(screen.getAllByRole("button")).toHaveLength(2);
 });
 
-test("an errored check never claims it found no new content", () => {
-	state.connectors = [connector({ lastCheckOutcome: "error", sessionId: null })];
+test("a paused import or failed probe does not imply the device is currently offline", () => {
+	state.connectors = [
+		connector({ status: "paused" }),
+		connector({ connectorId: "apple-calendar", lastCheckOutcome: "device_offline" }),
+	];
+	show("zh-CN");
+	expect(screen.getByText(/已暂停 · MacBook Pro/)).toBeVisible();
+	expect(screen.getByText(/上次未能连接/)).toBeVisible();
+	expect(screen.queryByText(/离线/)).toBeNull();
+});
+
+test("a failed check is distinct from no changes", () => {
+	state.connectors = [connector({ lastCheckOutcome: "error" })];
 	show("en");
 	expect(screen.getByText(/Last check failed/)).toBeVisible();
-	expect(screen.queryByText(/No new content/)).toBeNull();
-	expect(screen.queryByRole("button")).toBeNull();
+	expect(screen.queryByText(/No changes/)).toBeNull();
 });
 
 test("a response without connectors still renders the empty watch list", () => {
 	state.connectors = undefined;
 	show("en");
 	expect(screen.getByText("Nothing being watched yet")).toBeVisible();
+});
+
+test("plans precede sources and a paused plan does not promise a next run", () => {
+	state.plans = [
+		{
+			id: "plan",
+			title: "检查报名",
+			kind: "daily",
+			at: "12:00",
+			status: "paused",
+			nextRunAt: "2040-12-01T00:00:00Z",
+		} as Schedule,
+	];
+	state.connectors = [connector()];
+	show("zh-CN");
+	expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual(["计划与提醒", "自动整理"]);
+	expect(screen.getByText("已暂停 · 每天 12:00")).toBeVisible();
+	expect(screen.queryByText(/下次/)).toBeNull();
 });

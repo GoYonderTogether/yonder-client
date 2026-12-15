@@ -80,7 +80,7 @@ test("the watch tab lists the recurring plans it is given", () => {
 	expect(screen.getByText("每日摘要")).toBeVisible();
 	expect(screen.getByText("取照片")).toBeVisible();
 	expect(screen.queryByText("过去的计划")).toBeNull();
-	expect(screen.getByRole("heading", { name: "Scheduled tasks" })).toBeVisible();
+	expect(screen.getByRole("heading", { name: "Plans and reminders" })).toBeVisible();
 });
 
 test("「+」 asks the main Bot with the sentence of the segment on screen", () => {
