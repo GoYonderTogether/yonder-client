@@ -42,7 +42,8 @@ export function setPushStatus(status: PushStatus) {
 }
 
 let pendingNativeRequest: Promise<boolean> | undefined;
-let checkedAfterSend = false;
+export const NOTIFICATION_PREVIEW_ELIGIBLE = "yonder:notification-preview-eligible";
+const checkedAfterSend = new Set<string>();
 
 function requestNativePermission(): Promise<boolean> {
 	pendingNativeRequest ??= requestNativeNotificationPermission().finally(() => {
@@ -51,24 +52,30 @@ function requestNativePermission(): Promise<boolean> {
 	return pendingNativeRequest;
 }
 
-export function notificationSendCallback() {
-	if (isMacDesktopShell() || isNativeMobileNotifications()) return requestNotificationsAfterSend;
+export function notificationSendCallback(personId: string | undefined) {
+	if (personId && !checkedAfterSend.has(personId)) return () => requestNotificationsAfterSend(personId);
 }
 
 /** Called after the server confirms a send or retry initiated in this window. */
-export async function requestNotificationsAfterSend(): Promise<void> {
-	if (checkedAfterSend || !isForeground()) return;
-	checkedAfterSend = true;
+export async function requestNotificationsAfterSend(personId: string): Promise<void> {
+	if (checkedAfterSend.has(personId) || !isForeground()) return;
+	checkedAfterSend.add(personId);
 	try {
-		if ((await nativeNotificationPermission()) !== "default") return;
+		const permission = await (isTauri() ? nativeNotificationPermission() : notificationPermissionState());
+		let granted = permission === "granted";
 		if (!isForeground()) {
-			checkedAfterSend = false;
+			checkedAfterSend.delete(personId);
 			return;
 		}
-		await requestNativePermission();
-		window.dispatchEvent(new Event(NATIVE_NOTIFICATION_PERMISSION_CHANGED));
+		if (permission === "default" && (isMacDesktopShell() || isNativeMobileNotifications())) {
+			granted = await requestNativePermission();
+			window.dispatchEvent(new Event(NATIVE_NOTIFICATION_PERMISSION_CHANGED));
+		}
+		if (!granted) return;
+		if (!isForeground()) checkedAfterSend.delete(personId);
+		else window.dispatchEvent(new CustomEvent(NOTIFICATION_PREVIEW_ELIGIBLE, { detail: personId }));
 	} catch {
-		checkedAfterSend = false;
+		checkedAfterSend.delete(personId);
 	}
 }
 

@@ -7,6 +7,7 @@ import { openMacPermissionSettings } from "../lib/mac-permissions.ts";
 import { messageSoundAvailable, messageSoundEnabled, setMessageSoundEnabled } from "../lib/message-sound.ts";
 import {
 	isNativeMobileNotifications,
+	macNotificationAlertsEnabled,
 	openNativeNotificationSettings,
 	showDesktopNotification,
 } from "../lib/native-notifications.ts";
@@ -32,7 +33,7 @@ export function NotificationSettings() {
 	const [state, setState] = useState<NotificationPermissionState | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [failed, setFailed] = useState(false);
-	const [test, setTest] = useState<"idle" | "testing" | "sent" | "failed">("idle");
+	const [test, setTest] = useState<"idle" | "testing" | "sent" | "quiet" | "failed">("idle");
 	const mobile = isNativeMobileNotifications();
 	const push = useSyncExternalStore(observePushStatus, readPushStatus);
 	const web = !isTauri();
@@ -147,6 +148,10 @@ export function NotificationSettings() {
 					recipientMemberId: personId,
 				});
 				if (!sent) throw new Error("notification_unavailable");
+				if (mac && (await macNotificationAlertsEnabled().catch(() => undefined)) === false) {
+					setTest("quiet");
+					return;
+				}
 			}
 			setTest("sent");
 		} catch {
@@ -165,13 +170,17 @@ export function NotificationSettings() {
 			? "notifications.testBackground"
 			: test === "failed"
 				? "notifications.testFailed"
-				: test === "sent"
-					? "notifications.testSent"
-					: desktop
-						? "notifications.testLocal"
-						: web
-							? "notifications.testWeb"
-							: "notifications.testMobile";
+				: test === "quiet"
+					? "notifications.testQuiet"
+					: test === "sent"
+						? desktop
+							? "notifications.testDesktopSent"
+							: "notifications.testSent"
+						: desktop
+							? "notifications.testLocal"
+							: web
+								? "notifications.testWeb"
+								: "notifications.testMobile";
 	const useSystemSettings =
 		(mobile && allowed) || ((mobile || mac || windows) && state === "denied") || (windows && state === "unknown");
 	const showAction = mac || useSystemSettings;
@@ -239,11 +248,18 @@ export function NotificationSettings() {
 				{canTest && (
 					<ListRow
 						title={t("notifications.test")}
-						subtitle={<span role="status">{t(testSubtitle)}</span>}
+						subtitle={
+							<span className="block whitespace-normal" role="status">
+								{t(testSubtitle)}
+							</span>
+						}
 						disabled={busy || test === "testing"}
 						aria-busy={test === "testing"}
 						onClick={() => void testNotification()}
 					/>
+				)}
+				{mac && canTest && (test === "sent" || test === "quiet") && (
+					<ListRow title={t("notifications.systemSettings")} chevron onClick={() => void openSystemSettings()} />
 				)}
 			</ListGroup>
 			{canTest && messageSoundAvailable() ? (
@@ -270,6 +286,21 @@ export function NotificationSettings() {
 						)
 					}
 				>
+					<li
+						className="flex items-center gap-3 border-b border-dashed border-[var(--color-border)] px-4 py-3"
+						aria-live="polite"
+					>
+						<img className="size-9 rounded-[var(--radius-control)]" src="/icon-192.png" alt="" />
+						<span className="min-w-0 flex-1">
+							<strong className="block font-semibold">
+								{content === "full" ? t("notifications.sampleSender") : "Yonder"}
+							</strong>
+							<span className="text-caption text-[var(--color-text-secondary)]">
+								{t(content === "full" ? "notifications.sampleMessage" : "messages.newMessage")}
+							</span>
+						</span>
+						<span className="text-caption text-[var(--color-text-tertiary)]">{t("notifications.sampleLabel")}</span>
+					</li>
 					{(["inside", "full", "hidden"] as const).map((mode) => (
 						<ListOption
 							key={mode}

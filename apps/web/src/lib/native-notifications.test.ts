@@ -1,9 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from "vitest";
-import { showDesktopNotification } from "./native-notifications.ts";
+import {
+	macNotificationAlertsEnabled,
+	nativeNotificationPermission,
+	showDesktopNotification,
+} from "./native-notifications.ts";
 
-const invoke = vi.hoisted(() => vi.fn(async (_command: string, _args: unknown) => true));
+const invoke = vi.hoisted(() => vi.fn(async (_command: string, _args: unknown): Promise<boolean | string> => true));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("./platform.ts", () => ({ isMacDesktopShell: () => true }));
 vi.mock("./keychain.ts", () => ({ isTauri: () => true }));
 
 const notification = {
@@ -54,4 +59,30 @@ test("a private message alert still opens the originating conversation", async (
 		"plugin:yonder-notifications|show_desktop",
 		expect.objectContaining({ target: { notificationId: "notice", conversationId: "chat", messageId: "message" } }),
 	);
+});
+
+test("a quiet Mac can still receive notifications without banners", async () => {
+	invoke.mockResolvedValueOnce("quiet").mockResolvedValueOnce("quiet");
+	expect(await nativeNotificationPermission()).toBe("granted");
+	expect(await macNotificationAlertsEnabled()).toBe(false);
+	expect(await showDesktopNotification(notification)).toBe(true);
+});
+
+test("the Mac alert check distinguishes allowed settings from unknown without requesting permission", async () => {
+	invoke.mockResolvedValueOnce("granted").mockResolvedValueOnce("denied").mockRejectedValueOnce(new Error());
+	expect(await macNotificationAlertsEnabled()).toBe(true);
+	expect(await macNotificationAlertsEnabled()).toBeUndefined();
+	expect(await macNotificationAlertsEnabled()).toBeUndefined();
+	expect(invoke.mock.calls.every(([name]) => name === "plugin:yonder-notifications|permission_status")).toBe(true);
+});
+
+test("a rejected desktop command leaves a local diagnostic without leaking its payload", async () => {
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	try {
+		invoke.mockRejectedValueOnce(new Error("private message"));
+		await expect(showDesktopNotification(notification)).rejects.toThrow("notification_delivery_failed");
+		expect(warn).toHaveBeenCalledExactlyOnceWith("Yonder desktop notification request failed");
+	} finally {
+		warn.mockRestore();
+	}
 });

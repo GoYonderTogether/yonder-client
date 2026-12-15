@@ -92,7 +92,7 @@ export function useFrameChat({
 	}, [imageDrop, personId, scope, draft.loaded]);
 	const history = useMessages(target?.id ?? null);
 	const send = useSendMessage(target?.id ?? null, personId);
-	const onDelivered = notificationSendCallback();
+	const onDelivered = notificationSendCallback(personId);
 	const directAttachments = useDirectAttachmentSend({
 		owner: isDesktopExperience() ? undefined : personId,
 		conversation: target?.id,

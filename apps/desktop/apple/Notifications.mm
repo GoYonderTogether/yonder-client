@@ -282,6 +282,15 @@ static void notificationPermission(bool request, void *context, void (*callback)
                 complete(0);
             }
         } else {
+#if TARGET_OS_OSX
+            // Authorized notifications may still be delivered quietly. Focus and screen sharing
+            // can suppress a banner dynamically even when both of these settings allow one.
+            if (settings.authorizationStatus != UNAuthorizationStatusDenied &&
+                (settings.alertSetting == UNNotificationSettingDisabled || settings.alertStyle == UNAlertStyleNone)) {
+                complete(3);
+                return;
+            }
+#endif
             complete(settings.authorizationStatus == UNAuthorizationStatusDenied ? 1 : 2);
         }
     }];

@@ -101,7 +101,7 @@ async fn permission_status<R: Runtime>(app: AppHandle<R>) -> Result<String, Stri
     #[cfg(any(target_os = "ios", target_os = "macos"))]
     {
         let _ = app;
-        Ok(apple::permission(false).await.into())
+        Ok(apple::settings(false).await.into())
     }
     #[cfg(windows)]
     return Ok(windows_permission(&app.config().identifier).into());

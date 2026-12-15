@@ -1,4 +1,5 @@
 import { isTauri } from "./keychain.ts";
+import { isMacDesktopShell } from "./platform.ts";
 
 export interface NativeNotificationTarget {
 	notificationId: string;
@@ -41,7 +42,19 @@ export async function requestNativeNotificationPermission(): Promise<boolean> {
 export async function nativeNotificationPermission(): Promise<
 	"granted" | "denied" | "default" | "unknown" | "unsupported"
 > {
-	return isTauri() ? command("permission_status") : "default";
+	if (!isTauri()) return "default";
+	const status = await command<"granted" | "denied" | "default" | "unknown" | "unsupported" | "quiet">(
+		"permission_status",
+	);
+	return status === "quiet" ? "granted" : status;
+}
+
+/** This describes the system settings only, never whether a particular banner appeared. */
+export async function macNotificationAlertsEnabled(): Promise<boolean | undefined> {
+	if (!isMacDesktopShell() || isNativeMobileNotifications()) return;
+	const status = await command<string>("permission_status").catch(() => undefined);
+	if (status === "quiet") return false;
+	if (status === "granted") return true;
 }
 
 export async function openNativeNotificationSettings(): Promise<boolean> {
@@ -100,7 +113,13 @@ export async function showDesktopNotification({
 	if (!isTauri() || isNativeMobileNotifications()) return false;
 	// Only navigation identifiers belong in the system's click payload.
 	const target = { notificationId, conversationId, messageId, itemId, recipientMemberId };
-	return command("show_desktop", { title, body, target, sound });
+	try {
+		return await command<boolean>("show_desktop", { title, body, target, sound });
+	} catch {
+		// Background callers have no error surface. Keep the local diagnostic free of message and account data.
+		console.warn("Yonder desktop notification request failed");
+		throw new Error("notification_delivery_failed");
+	}
 }
 
 /** Remove the conversation on desktop systems that support notification withdrawal. */

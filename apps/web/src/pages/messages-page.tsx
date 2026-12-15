@@ -399,7 +399,7 @@ export function ConversationPage({
 								{...(openItem ? { onOpenMeeting: openItem } : {})}
 								onResend={async (message) => {
 									const nonce = message.clientNonce;
-									const onDelivered = notificationSendCallback();
+									const onDelivered = notificationSendCallback(person?.id);
 									const generation = onDelivered ? chatCacheGeneration() : undefined;
 									if (nonce && (await send.retryQueued(nonce, onDelivered).catch(() => true))) return;
 									if (message.queuedLocally) return;

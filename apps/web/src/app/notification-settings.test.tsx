@@ -1,13 +1,21 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
-import { NATIVE_NOTIFICATION_PERMISSION_CHANGED, setPushStatus } from "../lib/notification-permission.ts";
+import {
+	NATIVE_NOTIFICATION_PERMISSION_CHANGED,
+	NOTIFICATION_PREVIEW_ELIGIBLE,
+	requestNotificationsAfterSend,
+	setPushStatus,
+} from "../lib/notification-permission.ts";
+import { AppNoticeProvider } from "./app-notice.tsx";
+import { NotificationPreviewOffer } from "./notification-preview-offer.tsx";
 import { NotificationSettings } from "./notification-settings.tsx";
 
 const native = vi.hoisted(() => ({
 	ios: true,
 	requestTest: vi.fn(async () => ({ ok: true })),
 	show: vi.fn(async () => true),
+	alerts: vi.fn(async () => true),
 	mac: false,
 	permission: "default" as NotificationPermission | "unsupported" | "unknown",
 	preferences: undefined as { content: "full" | "hidden"; version: number; configured?: boolean } | undefined,
@@ -32,7 +40,10 @@ vi.mock("@yonder/ui-data", () => ({
 		},
 	}),
 	usePerson: () => ({ id: "member" }),
-	useNotificationPreferences: () => ({ data: native.preferences }),
+	useNotificationPreferences: () => ({
+		data: native.preferences,
+		refetch: async () => ({ isSuccess: true, data: native.preferences }),
+	}),
 	useUpdateNotificationPreferences: () => ({ mutate: native.save }),
 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -42,13 +53,14 @@ vi.mock("../lib/message-sound.ts", async (original) => ({
 }));
 vi.mock("../lib/keychain.ts", () => ({ isTauri: () => true }));
 vi.mock("../lib/mac-permissions.ts", () => ({ openMacPermissionSettings: native.openMacSettings }));
-vi.mock("../lib/platform.ts", () => ({ isMacDesktopShell: () => native.mac }));
+vi.mock("../lib/platform.ts", () => ({ isDesktopExperience: () => false, isMacDesktopShell: () => native.mac }));
 vi.mock("../lib/native-notifications.ts", () => ({
 	isNativeIosNotifications: () => native.ios,
 	isNativeMobileNotifications: () => native.ios,
 	nativeNotificationPermission: async () => native.permission,
 	openNativeNotificationSettings: native.openSettings,
 	showDesktopNotification: native.show,
+	macNotificationAlertsEnabled: native.alerts,
 	requestNativeNotificationPermission: native.request,
 }));
 
@@ -155,7 +167,7 @@ test("the desktop check invokes the native system alert, not a synthetic chat ev
 	native.mac = true;
 	render(<NotificationSettings />);
 	fireEvent.click(await screen.findByRole("button", { name: /notifications.test/ }));
-	expect(await screen.findByText("notifications.testSent")).toBeDefined();
+	expect(await screen.findByText("notifications.testDesktopSent")).toBeDefined();
 	expect(native.show).toHaveBeenCalledExactlyOnceWith(
 		expect.objectContaining({ notificationId: "notification-test", conversationId: "", recipientMemberId: "member" }),
 	);
@@ -167,6 +179,7 @@ test("preview choices remain reversible even when OS notification permission is 
 	native.preferences = { content: "hidden", configured: false, version: 1 };
 	const view = render(<NotificationSettings />);
 	await act(async () => {});
+	expect(screen.getByText("messages.newMessage")).toBeDefined();
 	expect(screen.getByRole<HTMLInputElement>("radio", { name: "notifications.preview.inside" }).checked).toBe(true);
 	fireEvent.click(screen.getByRole("radio", { name: "notifications.preview.hidden" }));
 	expect(native.save).toHaveBeenLastCalledWith({ content: "hidden", version: 1 });
@@ -176,6 +189,8 @@ test("preview choices remain reversible even when OS notification permission is 
 	expect(native.save).toHaveBeenLastCalledWith({ content: "full", version: 2 });
 	native.preferences = { content: "full", configured: true, version: 3 };
 	view.rerender(<NotificationSettings />);
+	expect(screen.getByText("notifications.sampleSender")).toBeDefined();
+	expect(screen.getByText("notifications.sampleMessage")).toBeDefined();
 	fireEvent.click(screen.getByRole("radio", { name: "notifications.preview.inside" }));
 	expect(native.save).toHaveBeenLastCalledWith({ content: "hidden", version: 3, configured: false });
 });
@@ -224,4 +239,59 @@ test("a phone without a push provider cannot request notifications", async () =>
 	expect(screen.getByRole<HTMLInputElement>("switch", { name: /notifications.enable/ }).disabled).toBe(true);
 	expect(screen.queryByText("notifications.test")).toBeNull();
 	expect(native.request).not.toHaveBeenCalled();
+});
+
+test("a Mac with banners turned off offers the system shortcut after submission", async () => {
+	native.permission = "granted";
+	native.ios = false;
+	native.mac = true;
+	native.alerts.mockResolvedValueOnce(false);
+	render(<NotificationSettings />);
+	fireEvent.click(await screen.findByRole("button", { name: /notifications.test/ }));
+	expect(await screen.findByText("notifications.testQuiet")).toBeDefined();
+	await act(async () => fireEvent.click(screen.getByText("notifications.systemSettings")));
+	expect(native.openMacSettings).toHaveBeenCalledWith("notifications");
+});
+
+function offer(personId: string) {
+	return (
+		<AppNoticeProvider scope={personId}>
+			<NotificationPreviewOffer key={personId} personId={personId} />
+		</AppNoticeProvider>
+	);
+}
+
+test("an authorized send offers previews once for an unconfigured account and never opts in silently", async () => {
+	native.permission = "granted";
+	native.preferences = { content: "hidden", configured: false, version: 4 };
+	const view = render(offer("a"));
+	expect(screen.queryByText("notifications.offerTitle")).toBeNull();
+	await act(async () => requestNotificationsAfterSend("a"));
+	expect(screen.getByText("notifications.offerDetail")).toBeDefined();
+	fireEvent.click(screen.getByText("notifications.keep"));
+	expect(native.save).not.toHaveBeenCalled();
+	act(() => {
+		window.dispatchEvent(new CustomEvent(NOTIFICATION_PREVIEW_ELIGIBLE, { detail: "a" }));
+	});
+	expect(screen.queryByText("notifications.offerTitle")).toBeNull();
+	view.rerender(offer("b"));
+	await act(async () => requestNotificationsAfterSend("b"));
+	fireEvent.click(screen.getByText("notifications.show"));
+	expect(native.save).toHaveBeenCalledWith({ version: 4, content: "full" }, expect.anything());
+	view.rerender(offer("c"));
+	expect(screen.queryByText("notifications.offerTitle")).toBeNull();
+});
+
+test("prior choices, stale accounts and denied permission do not trigger the offer", async () => {
+	native.permission = "granted";
+	native.preferences = { content: "hidden", configured: true, version: 5 };
+	const view = render(offer("d"));
+	await act(async () => requestNotificationsAfterSend("d"));
+	expect(screen.queryByText("notifications.offerTitle")).toBeNull();
+	native.preferences = { content: "hidden", configured: false, version: 2 };
+	view.rerender(offer("e"));
+	await act(async () => requestNotificationsAfterSend("old"));
+	native.permission = "denied";
+	await act(async () => requestNotificationsAfterSend("e"));
+	expect(screen.queryByText("notifications.offerTitle")).toBeNull();
 });
