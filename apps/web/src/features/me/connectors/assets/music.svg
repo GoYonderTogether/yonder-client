@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>Music</title>
+  <defs>
+    <linearGradient id="ink" x1="0" y1="0" x2=".35" y2="1">
+      <stop stop-color="#FF8276"/>
+      <stop offset="1" stop-color="#DC2B72"/>
+    </linearGradient>
+  </defs>
+  <path d="M13 10q0-2 2-2.5L33 2q3-.8 3 2v22c0 7-13 10-13 3 0-4 5-6 9-6V11l-15 4v16c0 7-14 10-14 3 0-4 5-6 10-7z" fill="url(#ink)"/>
+</svg>

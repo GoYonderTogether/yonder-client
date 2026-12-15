@@ -1,0 +1,192 @@
+import type { ConnectorId, ConnectorInstance, DeviceSummary } from "@yonder/protocol";
+import { Button } from "@yonder/ui-components";
+import { useConnectorActions } from "@yonder/ui-data";
+import { Overlay, useShellChrome } from "@yonder/ui-shell";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { deviceDisplayName } from "../components/devices-section.tsx";
+import { ConnectorArtwork } from "./connector-artwork.tsx";
+import { deviceGrantActions } from "./connector-device-grants.ts";
+import { type ConnectorGroup, computerCapability, memberGrant, memberKey } from "./connector-groups.ts";
+import { canConfigureConnector, type LocalFilesAdapter } from "./local-files-adapter.ts";
+
+export function DeviceAccess({
+	device,
+	groups,
+	instances,
+	localFiles,
+}: {
+	device: DeviceSummary;
+	groups: readonly ConnectorGroup[];
+	instances: readonly ConnectorInstance[];
+	localFiles: LocalFilesAdapter;
+}) {
+	const { t } = useTranslation();
+	const { mode } = useShellChrome();
+	const actions = useConnectorActions();
+	const [choice, setChoice] = useState<Set<string> | null>(null);
+	const [busy, setBusy] = useState(false);
+	const [failed, setFailed] = useState<string[]>([]);
+	const blocked = (id: ConnectorId) =>
+		["denied", "restricted", "unavailable", "unsupported"].includes(localFiles.permissionStatus?.(id) ?? "");
+	const available = groups
+		.flatMap((group) => group.members)
+		.filter((member) => {
+			if (!canConfigureConnector(device, member, localFiles) || memberGrant(member, instances)) return false;
+			if (!member.id.startsWith("apple-") && !member.id.startsWith("android-")) return !member.id.startsWith("custom:");
+			if (!localFiles.prepare || blocked(member.id as ConnectorId)) return false;
+			if (member.id.endsWith("-write") && blocked(member.id.slice(0, -6) as ConnectorId)) return false;
+			return member.id !== "apple-contacts-write" || localFiles.permissionStatus?.("apple-contacts") !== "limited";
+		});
+	const selected = available.filter((member) => choice?.has(member.id));
+	if (!device.current || (!choice && (device.status !== "online" || !available.length))) return null;
+
+	async function allow() {
+		if (busy || !selected.length || device.status !== "online") return;
+		setBusy(true);
+		const failures: string[] = [];
+		const { enable } = deviceGrantActions(device, instances, localFiles, actions);
+		const controls = selected.filter(computerCapability);
+		const other = selected.filter((member) => !computerCapability(member));
+		const skippedWrites = new Set<string>();
+		try {
+			for (const member of other) {
+				try {
+					if (skippedWrites.has(member.id)) throw new Error("permission_denied");
+					if (member.id.startsWith("apple-") || member.id.startsWith("android-")) {
+						const result = await localFiles.prepare?.(member.id as ConnectorId);
+						if (member.id === "apple-contacts" && result === "limited") skippedWrites.add("apple-contacts-write");
+					}
+					await enable(member);
+				} catch {
+					skippedWrites.add(`${member.id}-write`);
+					failures.push(memberKey(member));
+				}
+			}
+			// All four computer capabilities share one revision and must be written together.
+			const [first, ...rest] = controls;
+			if (first) {
+				try {
+					await enable(first, rest);
+				} catch {
+					failures.push(...controls.map(memberKey));
+				}
+			}
+		} finally {
+			setBusy(false);
+			setFailed(failures);
+			if (!failures.length) setChoice(null);
+			else
+				setChoice(
+					new Set(selected.filter((member) => failures.includes(memberKey(member))).map((member) => member.id)),
+				);
+		}
+	}
+	const all = () => new Set(available.map((member) => member.id));
+	return (
+		<>
+			<Button
+				size="sm"
+				className="shrink-0"
+				onClick={() => {
+					setChoice(all());
+					setFailed([]);
+				}}
+			>
+				{t("connectors.sheet.select")}
+			</Button>
+			{choice && (
+				<Overlay
+					open
+					mode={mode}
+					title={t("connectors.sheet.batch")}
+					mobilePresentation={available.length > 4 ? "large-sheet" : "sheet"}
+					footer={
+						<Button
+							className="w-full"
+							size="lg"
+							variant="primary"
+							loading={busy}
+							disabled={busy || !selected.length || device.status !== "online"}
+							onClick={() => void allow()}
+						>
+							{device.status === "offline"
+								? t("me.devices.offline")
+								: t("connectors.sheet.allowSelected", { total: selected.length })}
+						</Button>
+					}
+					closeLabel={t("app.close")}
+					onClose={() => {
+						if (!busy) setChoice(null);
+					}}
+				>
+					<div className="flex flex-col gap-[var(--spacing-3)] p-[var(--spacing-4)]">
+						<div className="flex items-center justify-between gap-[var(--spacing-2)]">
+							<strong className="truncate">{deviceDisplayName(device)}</strong>
+							<Button
+								size="sm"
+								disabled={busy || !available.length}
+								onClick={() => setChoice(selected.length === available.length ? new Set() : all())}
+							>
+								{t(selected.length === available.length ? "connectors.sheet.clear" : "connectors.sheet.all")}
+							</Button>
+						</div>
+						<p className="text-caption text-[var(--color-text-secondary)]">
+							{t("connectors.sheet.review")}
+							{selected.some(
+								({ id }) =>
+									id.endsWith("-write") ||
+									id === "computer-control" ||
+									["android-clock", "android-files", "android-contacts", "android-calendar"].includes(id),
+							) && <> {t("connectors.sheet.writeRisk")}</>}
+							{selected.some((member) => computerCapability(member) && member.id !== "computer-control") && (
+								<> {t("connectors.sheet.controlRisk")}</>
+							)}
+						</p>
+						{failed.length > 0 && (
+							<p role="alert" className="text-caption text-[var(--color-danger)]">
+								{t("connectors.sheet.skipped", { names: failed.map((key) => t(`connectors.${key}.name`)).join(", ") })}
+							</p>
+						)}
+						{available.map((member) => {
+							const key = memberKey(member);
+							const description =
+								member.id === "local-files"
+									? "readScope"
+									: member.id === "computer-control"
+										? "fileToolsScope"
+										: `${key}.description`;
+							return (
+								<label
+									key={member.id}
+									className="flex items-center gap-[var(--spacing-3)] border-b border-[var(--color-border-subtle)] py-[var(--spacing-2)]"
+								>
+									<ConnectorArtwork id={member.id} size={30} />
+									<span className="flex-1">
+										<span className="block text-body font-medium">{t(`connectors.${key}.name`)}</span>
+										<span className="block text-caption text-[var(--color-text-secondary)]">
+											{t(`connectors.${description}`)}
+										</span>
+									</span>
+									<input
+										type="checkbox"
+										disabled={busy}
+										aria-label={t(`connectors.${key}.name`)}
+										checked={choice.has(member.id)}
+										className="size-5 accent-[var(--color-accent)]"
+										onChange={(event) => {
+											const next = new Set(choice);
+											if (event.target.checked) next.add(member.id);
+											else next.delete(member.id);
+											setChoice(next);
+										}}
+									/>
+								</label>
+							);
+						})}
+					</div>
+				</Overlay>
+			)}
+		</>
+	);
+}

@@ -10,17 +10,29 @@ export function deviceGrantActions(
 	actions: ReturnType<typeof useConnectorActions>,
 ) {
 	return {
-		async enable(member: MemberDefinition) {
+		async enable(member: MemberDefinition, additional: readonly MemberDefinition[] = []) {
 			if (!localFiles) throw new Error("permission_denied");
 			const capability = computerCapability(member);
 			const existing = capability
 				? instances.find((item) => item.connectorId === "computer-control" && item.scope === "device")
 				: undefined;
+			const capabilities = {
+				fileTools: false,
+				terminal: false,
+				desktop: false,
+				browser: false,
+				...existing?.capabilities,
+			};
+			if (capability)
+				for (const selected of [member, ...additional]) {
+					const key = computerCapability(selected);
+					if (key) capabilities[key] = true;
+				}
 			if (existing && capability) {
 				const saved = await actions.update.mutateAsync({
 					id: existing.id,
 					expectedRevision: existing.revision,
-					capabilities: { ...existing.capabilities, [capability]: true },
+					capabilities,
 				});
 				try {
 					await localFiles.authorize(saved);
@@ -43,12 +55,7 @@ export function deviceGrantActions(
 				deviceId: device.id,
 				name: device.name,
 				scope: "device",
-				capabilities: {
-					fileTools: capability === "fileTools",
-					terminal: capability === "terminal",
-					desktop: capability === "desktop",
-					browser: capability === "browser",
-				},
+				capabilities,
 			});
 			try {
 				await localFiles.authorize(saved);

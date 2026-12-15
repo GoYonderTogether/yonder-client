@@ -5,6 +5,7 @@ import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Check, LockKeyhole, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ConnectorArtwork } from "../features/me/connectors/connector-artwork.tsx";
 import { customConnectorsSupported } from "../lib/custom-connectors-runtime.tsx";
 import { invokeLocalFiles, useLocalFilesContext } from "../lib/local-files.ts";
 
@@ -69,7 +70,13 @@ export function CustomConnectorRequestCard({ row, onRefresh }: { row: ConnectorR
 			title={title}
 			label={title}
 			detail={settled ? name : row.reason ? t("connectors.requestCustomDetail", { reason: row.reason }) : undefined}
-			glyph={<Glyph aria-hidden size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} />}
+			glyph={
+				!settled ? (
+					<ConnectorArtwork id={proposal.connectorId} brand={proposal.manifest.brand} size={32} />
+				) : (
+					<Glyph aria-hidden size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} />
+				)
+			}
 		>
 			{!settled ? (
 				<ul className="interaction-card-choices">

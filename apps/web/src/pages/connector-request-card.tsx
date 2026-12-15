@@ -7,6 +7,7 @@ import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Check, LockKeyhole, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ConnectorArtwork } from "../features/me/connectors/connector-artwork.tsx";
 import { CustomConnectorRequestCard } from "./custom-connector-request-card.tsx";
 
 export function ConnectorRequestCard({ id }: { id: string }) {
@@ -118,6 +119,8 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 			glyph={
 				row.state === "dispatched" ? (
 					<Spinner size="sm" label={t("connectors.requestState.dispatched")} />
+				) : !settled ? (
+					<ConnectorArtwork id={connectorIds.includes("computer-control") ? "computer" : "local-files"} size={32} />
 				) : (
 					<Glyph aria-hidden size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} />
 				)

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>Read files</title>
+  <defs>
+    <linearGradient id="ink" x1="0" y1="0" x2=".35" y2="1">
+      <stop stop-color="#63C7FF"/>
+      <stop offset="1" stop-color="#2575E3"/>
+    </linearGradient>
+  </defs>
+  <path d="M2 10q0-5 5-5h8l5 4h13q5 0 5 5v16q0 5-5 5H7q-5 0-5-5z" fill="#2766CE"/>
+  <rect x="6" y="11" width="28" height="16" rx="2" fill="white"/>
+  <rect x="2" y="14" width="36" height="21" rx="5" fill="url(#ink)"/>
+  <circle cx="25" cy="23" r="5" stroke="white" stroke-width="2.4"/>
+  <path d="m29 27 4 4" stroke="white" stroke-width="2.6"/>
+</svg>

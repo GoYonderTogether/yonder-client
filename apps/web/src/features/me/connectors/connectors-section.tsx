@@ -5,9 +5,11 @@ import { Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { deviceDisplayName } from "../components/devices-section.tsx";
+import { ConnectorArtwork } from "./connector-artwork.tsx";
 import { ConnectorCard, ConnectorDeviceIcon } from "./connector-card.tsx";
 import { applePairKey, groupConnectors } from "./connector-groups.ts";
 import { ConnectorPanel } from "./connector-panel.tsx";
+import { DeviceAccess } from "./device-access.tsx";
 import type { LocalFilesAdapter } from "./local-files-adapter.ts";
 
 export interface ConnectorsSectionProps {
@@ -27,41 +29,48 @@ export function ConnectorsSection({ localFiles, onOpenDevices, onAddDevice, onTr
 	const connections = useConnectors({ apple: true, android: true });
 	const devices = useDevices();
 	const instances = connections.data?.items ?? [];
-	const rows = useMemo(
-		() =>
-			(devices.data?.items ?? [])
-				.flatMap((device) => {
-					if (device.platform === "web") return [];
-					const definitions =
-						catalog.data?.items.filter(
-							(item) =>
-								item.platforms.includes(device.platform) &&
-								(item.id !== "android-sms" ||
-									localFiles?.supports?.(item.id) ||
-									connections.data?.items.some(
-										(source) => source.deviceId === device.id && source.connectorId === item.id,
-									)) &&
-								(!device.current ||
-									(!item.id.startsWith("apple-") && !item.id.startsWith("android-")) ||
-									localFiles?.supports?.(item.id) ||
-									connections.data?.items.some(
-										(source) => source.deviceId === device.id && source.connectorId === item.id,
-									)),
-						) ?? [];
-					return definitions.length
-						? [
-								{
-									device,
-									cards: groupConnectors(definitions, device.platform),
-									target: `connector-device-${device.id}`,
-								},
-							]
-						: [];
-				})
-				.sort((a, b) => ORDER.indexOf(a.device.platform) - ORDER.indexOf(b.device.platform)),
-		[devices.data, catalog.data, connections.data, localFiles],
-	);
-	const platforms = ORDER.filter((platform) => rows.some(({ device }) => device.platform === platform));
+	const rows = useMemo(() => {
+		const current = devices.data?.items.find((device) => device.current)?.platform;
+		const priority = (device: DeviceSummary) =>
+			device.current ? -2 : device.platform === current ? -1 : ORDER.indexOf(device.platform);
+		return (devices.data?.items ?? [])
+			.flatMap((device) => {
+				if (device.platform === "web") return [];
+				const definitions =
+					catalog.data?.items.filter(
+						(item) =>
+							!item.id.startsWith("custom:") &&
+							item.platforms.includes(device.platform) &&
+							(item.id !== "android-sms" ||
+								localFiles?.supports?.(item.id) ||
+								connections.data?.items.some(
+									(source) => source.deviceId === device.id && source.connectorId === item.id,
+								)) &&
+							(!device.current ||
+								(!item.id.startsWith("apple-") && !item.id.startsWith("android-")) ||
+								localFiles?.supports?.(item.id) ||
+								connections.data?.items.some(
+									(source) => source.deviceId === device.id && source.connectorId === item.id,
+								)),
+					) ?? [];
+				const custom =
+					connections.data?.items.filter(
+						(item) => item.deviceId === device.id && item.connectorId.startsWith("custom:"),
+					) ?? [];
+				return definitions.length || custom.length
+					? [
+							{
+								device,
+								custom,
+								cards: groupConnectors(definitions, device.platform),
+								target: `connector-device-${device.id}`,
+							},
+						]
+					: [];
+			})
+			.sort((a, b) => priority(a.device) - priority(b.device));
+	}, [devices.data, catalog.data, connections.data, localFiles]);
+	const platforms = [...new Set(rows.map(({ device }) => device.platform))];
 	const loading = catalog.isLoading || connections.isLoading || devices.isLoading;
 	const failed =
 		(catalog.isError && !catalog.data) ||
@@ -184,7 +193,7 @@ export function ConnectorsSection({ localFiles, onOpenDevices, onAddDevice, onTr
 						</button>
 					) : null}
 				</nav>
-				{rows.map(({ device, cards, target }) => (
+				{rows.map(({ device, cards, custom, target }) => (
 					<section
 						key={device.id}
 						id={target}
@@ -192,13 +201,23 @@ export function ConnectorsSection({ localFiles, onOpenDevices, onAddDevice, onTr
 						aria-label={deviceDisplayName(device)}
 						className="min-w-0 scroll-mt-[var(--spacing-16)] space-y-[var(--spacing-3)]"
 					>
-						<header>
-							<h2 className="break-words text-body font-medium">{deviceDisplayName(device)}</h2>
-							<p className="text-caption text-[var(--color-text-tertiary)]">
-								{t(`me.devices.platforms.${device.platform}`)}
-								{device.current ? ` · ${t("me.account.sessionCurrent")}` : ""}
-								{device.status === "offline" ? ` · ${t("me.devices.offline")}` : ""}
-							</p>
+						<header className="flex items-center justify-between gap-[var(--spacing-3)]">
+							<div className="min-w-0">
+								<h2 className="break-words text-body font-medium">{deviceDisplayName(device)}</h2>
+								<p className="text-caption text-[var(--color-text-tertiary)]">
+									{t(`me.devices.platforms.${device.platform}`)}
+									{device.current ? ` · ${t("me.account.sessionCurrent")}` : ""}
+									{device.status === "offline" ? ` · ${t("me.devices.offline")}` : ""}
+								</p>
+							</div>
+							{device.current && localFiles && (
+								<DeviceAccess
+									device={device}
+									groups={cards}
+									instances={instances.filter((item) => item.deviceId === device.id)}
+									localFiles={localFiles}
+								/>
+							)}
 						</header>
 						<div className="@container">
 							<div className="grid grid-cols-1 gap-[var(--spacing-3)] @[40rem]:grid-cols-2">
@@ -210,6 +229,35 @@ export function ConnectorsSection({ localFiles, onOpenDevices, onAddDevice, onTr
 										instances={instances}
 										onOpen={() => setSelected({ groupId: group.id, deviceId: device.id })}
 									/>
+								))}
+								{custom.map((item) => (
+									<div
+										key={item.id}
+										className="flex min-w-0 items-center gap-[var(--spacing-3)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] p-[var(--spacing-3)]"
+									>
+										<ConnectorArtwork
+											id={item.connectorId}
+											brand={catalog.data?.items.find(({ id }) => id === item.connectorId)?.brand}
+										/>
+										<div className="min-w-0 flex-1">
+											<div className="truncate text-body font-medium">{item.name}</div>
+											<div className="text-caption text-[var(--color-text-secondary)]">
+												{t("connectors.sheet.custom")} ·{" "}
+												{t(
+													device.status === "offline"
+														? "connectors.connectedOffline"
+														: item.status === "online"
+															? "connectors.connected"
+															: "connectors.connectedNotReady",
+												)}
+											</div>
+											{item.status === "offline" && (
+												<div className="text-caption text-[var(--color-text-secondary)]">
+													{t("connectors.sheet.customRequest", { device: deviceDisplayName(device) })}
+												</div>
+											)}
+										</div>
+									</div>
 								))}
 							</div>
 						</div>

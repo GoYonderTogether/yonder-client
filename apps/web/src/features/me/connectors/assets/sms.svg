@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>Messages</title>
+  <defs>
+    <linearGradient id="ink" x1="0" y1="0" x2=".35" y2="1">
+      <stop stop-color="#64DDA7"/>
+      <stop offset="1" stop-color="#0EAB84"/>
+    </linearGradient>
+  </defs>
+  <path d="M36 37l-6-4H17a6 6 0 0 1-6-6V16a6 6 0 0 1 6-6h16a6 6 0 0 1 6 6v11q0 3-3 5z" fill="#2367B0"/>
+  <path d="M4 32v-7q-3-2-3-6V10a7 7 0 0 1 7-7h17a7 7 0 0 1 7 7v9a7 7 0 0 1-7 7H12z" fill="url(#ink)"/>
+  <path d="M9 12h15M9 18h8" stroke="white" stroke-width="2.5"/>
+</svg>

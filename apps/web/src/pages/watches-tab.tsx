@@ -6,7 +6,8 @@ import { ICON_SIZE } from "@yonder/ui-tokens";
 import type { TFunction } from "i18next";
 import { CalendarClock, NotebookPen } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { connectorPresentation } from "../features/me/connectors/connector-card.tsx";
+import { ConnectorArtwork } from "../features/me/connectors/connector-artwork.tsx";
+import { connectorKey } from "../features/me/connectors/connector-groups.ts";
 import { useMinute } from "./memory/memory-format.ts";
 import { relativeTime } from "./memory/memory-who.ts";
 import { SchedulePanel } from "./schedule-panel.tsx";
@@ -104,10 +105,9 @@ function ConnectorRow({
 }) {
 	const { t, i18n } = useTranslation();
 	const { connectorId, deviceName, sessionId, status, lastCheckedAt, lastCheckOutcome } = connector;
-	const source = connectorPresentation[connectorId as keyof typeof connectorPresentation];
-	const title = source ? t(`connectors.${source.key}.name`) : connector.name || connectorId;
-	const Icon = source?.Icon ?? NotebookPen;
-	const icon = <Icon size={ICON_SIZE.sm} aria-hidden />;
+	const source = connectorKey(connectorId);
+	const title = source ? t(`connectors.${source}.name`) : connector.name || connectorId;
+	const icon = <ConnectorArtwork id={connectorId} size={26} />;
 	const subtitle = () => {
 		if (!connector.online || status === "paused" || lastCheckOutcome === "device_offline")
 			return deviceName ? t("tasks.watchOfflineWithDevice", { device: deviceName }) : t("tasks.watchPaused");

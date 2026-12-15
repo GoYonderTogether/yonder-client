@@ -1,9 +1,9 @@
 import { InteractionCard } from "@yonder/chat-presentation";
 import type { ConnectorIntakeCard as IntakeFacts } from "@yonder/protocol";
-import { BrandIcon } from "@yonder/ui-components";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { ChevronRight, FolderSearch } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { ConnectorArtwork } from "../features/me/connectors/connector-artwork.tsx";
 
 const PRESENTATION: Record<string, string> = {
 	"apple-calendar": "appleCalendar",
@@ -46,9 +46,7 @@ export function ConnectorIntakeMessageCard({
 			as="div"
 			data-connector-intake-card
 			title={title}
-			glyph={
-				known ? <BrandIcon name={intake.connectorId} size={32} /> : <FolderSearch aria-hidden size={ICON_SIZE.md} />
-			}
+			glyph={<ConnectorArtwork id={intake.connectorId} size={32} />}
 			detail={details}
 			{...(!open && { label: title })}
 			marker={open ? <ChevronRight aria-hidden size={ICON_SIZE.sm} /> : null}

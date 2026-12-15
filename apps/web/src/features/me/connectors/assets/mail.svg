@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>Mail</title>
+  <defs>
+    <linearGradient id="ink" x1="0" y1="0" x2=".35" y2="1">
+      <stop stop-color="#59BDFD"/>
+      <stop offset="1" stop-color="#2D64E7"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="5" width="38" height="30" rx="6" fill="url(#ink)"/>
+  <path d="m3 32 15-13h4l15 13" stroke="#2356C4" stroke-width="2"/>
+  <path d="m2 10 15 12q3 2.5 6 0l15-12" stroke="white" stroke-width="3"/>
+</svg>

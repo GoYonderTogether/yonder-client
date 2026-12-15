@@ -51,6 +51,7 @@ const KIND_ICONS: Record<BrandKind, typeof MessageCircle> = {
 const KIND_BY_ID = new Map<string, BrandKind>(BRANDS.map((brand) => [brand.id, brand.kind]));
 
 export interface BrandIconProps {
+	fallback?: React.ReactElement;
 	/** A registry id (`BRANDS`). An id not in the registry draws the `kind: platform` neutral icon. */
 	name: BrandId | (string & {});
 	size?: number;
@@ -59,8 +60,8 @@ export interface BrandIconProps {
 	className?: string;
 }
 
-export function BrandIcon({ name, size = 28, title, className }: BrandIconProps) {
-	const src = ICONS[name as BrandId];
+export function BrandIcon({ name, size = 28, title, className, fallback }: BrandIconProps) {
+	const src = Object.hasOwn(ICONS, name) ? ICONS[name as BrandId] : undefined;
 	if (src) {
 		return (
 			<img
@@ -74,6 +75,7 @@ export function BrandIcon({ name, size = 28, title, className }: BrandIconProps)
 			/>
 		);
 	}
+	if (fallback) return fallback;
 	const Icon = KIND_ICONS[KIND_BY_ID.get(name) ?? "platform"];
 	return (
 		<span

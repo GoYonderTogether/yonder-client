@@ -205,6 +205,7 @@ export function FormFooter({ children }: { children: ReactNode }) {
 
 /** A setting that is on or off. The whole row is the control; it saves the moment it changes. */
 export function ListSwitch({
+	leading,
 	title,
 	subtitle,
 	checked,
@@ -213,6 +214,7 @@ export function ListSwitch({
 	disabled = false,
 	error,
 }: {
+	leading?: ReactNode;
 	title: string;
 	subtitle?: ReactNode;
 	checked: boolean;
@@ -233,6 +235,7 @@ export function ListSwitch({
 					(disabled || busy) && "cursor-default hover:bg-transparent",
 				)}
 			>
+				{leading}
 				<span className="flex min-w-0 flex-1 flex-col">
 					<span className="text-body text-[var(--color-text-primary)]">{title}</span>
 					{subtitle ? <span className="text-caption text-[var(--color-text-tertiary)]">{subtitle}</span> : null}

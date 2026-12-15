@@ -1,96 +1,8 @@
-import type { BrandId, ConnectorDefinition, ConnectorInstance, DeviceSummary } from "@yonder/protocol";
-import { BrandIcon } from "@yonder/ui-components";
-import {
-	AudioLines,
-	Bell,
-	CalendarDays,
-	ChartNoAxesColumn,
-	Check,
-	Clock,
-	Compass,
-	ContactRound,
-	FolderSearch,
-	Images,
-	Laptop,
-	ListTodo,
-	Loader,
-	LocateFixed,
-	Mail,
-	MessageSquare,
-	Monitor,
-	MonitorCog,
-	Music,
-	NotebookPen,
-	Plus,
-	Smartphone,
-	SquareTerminal as TerminalIcon,
-	WifiOff,
-} from "lucide-react";
+import type { ConnectorInstance, DeviceSummary } from "@yonder/protocol";
+import { Check, Laptop, Loader, Monitor, Plus, Smartphone, WifiOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { applePairKey, type CatalogConnectorId, type ConnectorGroup, groupKey } from "./connector-groups.ts";
-
-/** The connector's own copy lives under `connectors.<key>`; the id is kebab-case, the key is not. */
-export const connectorPresentation = {
-	"apple-alarms": { key: "appleAlarms", Icon: Clock },
-	"apple-alarms-write": { key: "appleAlarmsWrite", Icon: Clock },
-	"local-files": { key: "localFiles", Icon: FolderSearch },
-	"computer-control": { key: "computerControl", Icon: MonitorCog },
-	"apple-contacts": { key: "appleContacts", Icon: ContactRound },
-	"apple-contacts-write": { key: "appleContactsWrite", Icon: ContactRound },
-	"apple-reminders": { key: "appleReminders", Icon: ListTodo },
-	"apple-reminders-write": { key: "appleRemindersWrite", Icon: ListTodo },
-	"apple-calendar": { key: "appleCalendar", Icon: CalendarDays },
-	"apple-photos": { key: "applePhotos", Icon: Images },
-	"apple-notes": { key: "appleNotes", Icon: NotebookPen },
-	"apple-notes-write": { key: "appleNotesWrite", Icon: NotebookPen },
-	"apple-mail": { key: "appleMail", Icon: Mail },
-	"apple-mail-write": { key: "appleMailWrite", Icon: Mail },
-	"apple-music": { key: "appleMusic", Icon: Music },
-	"apple-music-write": { key: "appleMusicWrite", Icon: Music },
-	"apple-voice-memos": { key: "appleVoiceMemos", Icon: AudioLines },
-	"android-clock": { key: "androidClock", Icon: Clock },
-	"android-usage": { key: "androidUsage", Icon: ChartNoAxesColumn },
-	"android-calendar": { key: "androidCalendar", Icon: CalendarDays },
-	"android-contacts": { key: "androidContacts", Icon: ContactRound },
-	"android-files": { key: "androidFiles", Icon: FolderSearch },
-	"android-location": { key: "androidLocation", Icon: LocateFixed },
-	"android-notifications": { key: "androidNotifications", Icon: Bell },
-	"android-sms": { key: "androidSms", Icon: MessageSquare },
-} as const satisfies Record<CatalogConnectorId, { key: string; Icon: typeof FolderSearch }>;
-
-/** The terminal row's copy and icon: a capability of `computer-control`, not a catalog connector. */
-export const terminalPresentation = { key: "terminal", Icon: TerminalIcon } as const;
-
-/** Desktop control's copy and icon: another capability of `computer-control`, not a catalog connector. */
-export const desktopPresentation = { key: "desktop", Icon: MonitorCog } as const;
-
-/** The browser-control row's copy and icon: also a capability of `computer-control`. */
-export const browserPresentation = { key: "browser", Icon: Compass } as const;
-
-/**
- * A Bot-written connector has no entry in `connectorPresentation`: its manifest carries a `brand`,
- * which the registry draws. With no brand either it falls back to the generic folder glyph, never
- * to a made-up brand icon.
- */
-export function ConnectorArtwork({ id, brand }: { id: ConnectorDefinition["id"]; brand?: BrandId | undefined }) {
-	const { Icon } = connectorPresentation[id as CatalogConnectorId] ?? { Icon: FolderSearch };
-	return (
-		<span
-			aria-hidden
-			className="grid size-[var(--spacing-10)] shrink-0 place-items-center overflow-hidden rounded-[var(--radius-control)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-page)]"
-		>
-			<span className="block size-[var(--spacing-6)] text-[var(--color-text-secondary)]">
-				{brand ? (
-					// A connector that names a brand draws that brand's official icon, the same component the
-					// channels page and a person's material index use (04 图标登记表 展示).
-					<BrandIcon name={brand} size={24} />
-				) : (
-					<Icon aria-hidden className="size-full" />
-				)}
-			</span>
-		</span>
-	);
-}
+import { ConnectorArtwork } from "./connector-artwork.tsx";
+import { applePairKey, type ConnectorGroup, groupKey } from "./connector-groups.ts";
 
 export function ConnectorDeviceIcon({ platform }: { platform: DeviceSummary["platform"] }) {
 	const Icon = platform === "ios" || platform === "android" ? Smartphone : platform === "macos" ? Laptop : Monitor;
@@ -140,6 +52,7 @@ export function ConnectorCard({ group, device, instances, onOpen }: ConnectorCar
 	const { t } = useTranslation();
 	const key = groupKey(group);
 	const status = connectorStatus(device, group, instances);
+	const remote = !device.current && status === "none" && device.status === "online";
 	const stateKey =
 		device.status === "offline" && status !== "none" ? "connectors.connectedOffline" : STATUS_LABEL[status];
 	return (
@@ -149,21 +62,31 @@ export function ConnectorCard({ group, device, instances, onOpen }: ConnectorCar
 			onClick={onOpen}
 			className={`flex w-full items-center gap-[var(--spacing-3)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] p-[var(--spacing-3)] text-start focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] ${device.status === "offline" ? "opacity-60" : ""}`}
 		>
-			<ConnectorArtwork
-				id={group.id === "computer" ? "computer-control" : group.id}
-				brand={group.id === "computer" ? undefined : group.members[0]?.brand}
-			/>
+			<ConnectorArtwork id={group.id} />
 			<span className="min-w-0 flex-1">
-				<span className="block text-body font-medium">{t(`connectors.${key}.name`)}</span>
+				<span className="flex flex-wrap items-baseline justify-between gap-x-[var(--spacing-2)]">
+					<span className="text-body font-medium">{t(`connectors.${key}.name`)}</span>
+					{device.status === "online" && (
+						<span
+							className={`text-caption ${status === "connected" ? "text-[var(--color-success)]" : "text-[var(--color-text-secondary)]"}`}
+						>
+							{t(remote ? "connectors.sheet.remote" : stateKey)}
+						</span>
+					)}
+				</span>
 				<span className="block text-caption text-[var(--color-text-tertiary)]">
 					{t(`connectors.${key}.description`)}
 				</span>
 			</span>
 			<span
 				aria-hidden
-				className={`grid size-8 shrink-0 place-items-center rounded-[var(--radius-full)] bg-[var(--color-bg-subtle)] ${status === "connected" && device.status === "online" ? "text-[var(--color-success)]" : "text-[var(--color-text-primary)]"}`}
+				className={`grid size-7 shrink-0 place-items-center rounded-[var(--radius-full)] bg-[var(--color-bg-subtle)] ${status === "connected" && device.status === "online" ? "text-[var(--color-success)]" : "text-[var(--color-text-primary)]"}`}
 			>
-				{status === "none" ? (
+				{device.status === "offline" && status === "none" ? (
+					<WifiOff size={17} />
+				) : remote ? (
+					<ConnectorDeviceIcon platform={device.platform} />
+				) : status === "none" ? (
 					<Plus size={18} />
 				) : device.status === "offline" ? (
 					<WifiOff size={18} data-testid="connector-offline-icon" />

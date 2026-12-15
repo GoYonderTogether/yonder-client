@@ -1,0 +1,54 @@
+import { BrandIcon } from "@yonder/ui-components";
+import alarms from "./assets/alarms.svg";
+import browser from "./assets/browser.svg";
+import calendar from "./assets/calendar.svg";
+import computer from "./assets/computer.svg";
+import contacts from "./assets/contacts.svg";
+import custom from "./assets/custom.svg";
+import files from "./assets/files.svg";
+import folder from "./assets/folder.svg";
+import location from "./assets/location.svg";
+import mail from "./assets/mail.svg";
+import music from "./assets/music.svg";
+import notes from "./assets/notes.svg";
+import notifications from "./assets/notifications.svg";
+import photos from "./assets/photos.svg";
+import reminders from "./assets/reminders.svg";
+import sms from "./assets/sms.svg";
+import terminal from "./assets/terminal.svg";
+import usage from "./assets/usage.svg";
+import voice from "./assets/voice.svg";
+import type { MemberDefinition } from "./connector-groups.ts";
+
+const artwork = {
+	computer,
+	"local-files": folder,
+	"computer-control": files,
+	"computer-control:terminal": terminal,
+	"computer-control:desktop": computer,
+	"computer-control:browser": browser,
+	"apple-alarms": alarms,
+	"apple-contacts": contacts,
+	"apple-reminders": reminders,
+	"apple-calendar": calendar,
+	"apple-photos": photos,
+	"apple-notes": notes,
+	"apple-mail": mail,
+	"apple-music": music,
+	"apple-voice-memos": voice,
+	"android-clock": alarms,
+	"android-usage": usage,
+	"android-calendar": calendar,
+	"android-contacts": contacts,
+	"android-files": folder,
+	"android-location": location,
+	"android-notifications": notifications,
+	"android-sms": sms,
+} satisfies Record<"computer" | Exclude<MemberDefinition["id"], `custom:${string}` | `${string}-write`>, string>;
+
+export function ConnectorArtwork({ id, brand, size = 40 }: { id: string; brand?: string | undefined; size?: number }) {
+	const key = id.replace(/-write$/, "");
+	const src = Object.hasOwn(artwork, key) ? artwork[key as keyof typeof artwork] : custom;
+	const icon = <img aria-hidden alt="" draggable={false} className="shrink-0" src={src} width={size} height={size} />;
+	return src === custom && brand ? <BrandIcon name={brand} size={size} fallback={icon} /> : icon;
+}

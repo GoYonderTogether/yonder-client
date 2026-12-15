@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>Contacts</title>
+  <defs>
+    <linearGradient id="ink" x1="0" y1="0" x2=".35" y2="1">
+      <stop stop-color="#B49BFF"/>
+      <stop offset="1" stop-color="#7554D7"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="2" width="30" height="36" rx="6" fill="url(#ink)"/>
+  <path d="M32 7h3q2 0 2 2v5h-5z" fill="#FFA827"/>
+  <path d="M32 15h5v7h-5z" fill="#36C6AC"/>
+  <path d="M32 23h5v5q0 2-2 2h-3z" fill="#FF777F"/>
+  <path d="M8 10H3m5 10H3M8 30H3" stroke="#493890" stroke-width="2.8"/>
+  <circle cx="20" cy="15" r="5" fill="white"/>
+  <path d="M12 29c0-10 16-10 16 0z" fill="white"/>
+</svg>

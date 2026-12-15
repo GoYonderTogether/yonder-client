@@ -5,6 +5,7 @@ import { ConfirmDialog, Overlay, useShellChrome } from "@yonder/ui-shell";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { deviceDisplayName } from "../components/devices-section.tsx";
+import { ConnectorArtwork } from "./connector-artwork.tsx";
 import { DeviceSwitches } from "./connector-device-switches.tsx";
 import { applePairKey, type ConnectorGroup, groupKey, TERMINAL_MEMBER } from "./connector-groups.ts";
 import type { LocalFilesAdapter } from "./local-files-adapter.ts";
@@ -94,7 +95,10 @@ export function ConnectorPanel({
 			onClose={onClose}
 		>
 			<div className="flex flex-col gap-[var(--spacing-5)] p-[var(--spacing-4)]">
-				<p className="text-body text-[var(--color-text-secondary)]">{t(`connectors.${key}.description`)}</p>
+				<div className="flex items-center gap-[var(--spacing-3)]">
+					<ConnectorArtwork id={group.id} size={36} />
+					<p className="text-body text-[var(--color-text-secondary)]">{t(`connectors.${key}.description`)}</p>
+				</div>
 				<ListGroup title={t("connectors.sheet.devices")}>
 					{devices.map((device, index) => (
 						<DeviceSwitches

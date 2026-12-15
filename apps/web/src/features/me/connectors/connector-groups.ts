@@ -153,10 +153,19 @@ const COPY_KEYS: Record<CatalogConnectorId, string> = {
 	"android-sms": "androidSms",
 };
 
+export function connectorKey(id: string) {
+	return Object.hasOwn(COPY_KEYS, id) ? COPY_KEYS[id as CatalogConnectorId] : undefined;
+}
+
+export function memberKey(member: MemberDefinition) {
+	const capability = computerCapability(member);
+	return capability && capability !== "fileTools" ? capability : (connectorKey(member.id) ?? "custom");
+}
+
 export function groupKey(group: ConnectorGroup): string {
 	if (group.id === "computer") return "computerAccess";
 	// A custom connector's copy is its own manifest's name, not this table; the card falls back to it.
-	return COPY_KEYS[group.id as CatalogConnectorId] ?? "custom";
+	return connectorKey(group.id) ?? "custom";
 }
 
 export type SwitchState = "on" | "off" | "mixed";

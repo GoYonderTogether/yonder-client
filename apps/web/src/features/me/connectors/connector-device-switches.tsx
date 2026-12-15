@@ -4,23 +4,16 @@ import { useConnectorActions } from "@yonder/ui-data";
 import { useEffect, useEffectEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { deviceDisplayName } from "../components/devices-section.tsx";
-import {
-	browserPresentation,
-	connectorPresentation,
-	desktopPresentation,
-	terminalPresentation,
-} from "./connector-card.tsx";
+import { ConnectorArtwork } from "./connector-artwork.tsx";
 import { deviceGrantActions } from "./connector-device-grants.ts";
 import { DeviceMasterRow } from "./connector-device-master-row.tsx";
 import {
 	applePairKey,
-	type CatalogConnectorId,
-	DESKTOP_MEMBER,
 	type MemberDefinition,
 	masterMember,
 	masterState,
 	memberGrant,
-	TERMINAL_MEMBER,
+	memberKey,
 } from "./connector-groups.ts";
 import type { BrowserStatus } from "./local-files-adapter.ts";
 import { BROWSER_MEMBER, canConfigureConnector, type LocalFilesAdapter } from "./local-files-adapter.ts";
@@ -97,7 +90,7 @@ export function DeviceSwitches({
 	// is the adapter's stable function, so the read runs once per adapter rather than per render.
 	const hasBrowser = members.some((member) => member.id === BROWSER_MEMBER);
 	useEffect(() => {
-		if (!hasBrowser || !browserStatus) return;
+		if (!device.current || !hasBrowser || !browserStatus) return;
 		let active = true;
 		void browserStatus()
 			.then((next) => {
@@ -109,7 +102,7 @@ export function DeviceSwitches({
 		return () => {
 			active = false;
 		};
-	}, [hasBrowser, browserStatus]);
+	}, [device.current, hasBrowser, browserStatus]);
 
 	const granted = instances.filter((item) => members.some((member) => member.id === item.connectorId));
 	const waiting = device.status === "online" && granted.some((item) => item.status === "offline");
@@ -118,9 +111,10 @@ export function DeviceSwitches({
 			? granted.find(
 					({ connectorId, status }) =>
 						status === "offline" &&
-						connectorId.startsWith("android-") &&
 						hasPermissionSettings(connectorId) &&
-						localFiles.permissionStatus?.(connectorId) === "undetermined",
+						((connectorId.startsWith("android-") && localFiles.permissionStatus?.(connectorId) === "undetermined") ||
+							localFiles.permissionStatus?.(connectorId) === "denied" ||
+							localFiles.permissionStatus?.(connectorId) === "restricted"),
 				)
 			: undefined;
 	const voiceMemos = granted.find((item) => item.connectorId === "apple-voice-memos" && item.status === "offline");
@@ -293,14 +287,7 @@ export function DeviceSwitches({
 	function memberSwitch(member: MemberDefinition, alone = false) {
 		const paired = alone && applePair;
 		const id = paired || member.id;
-		const key =
-			member.id === TERMINAL_MEMBER
-				? terminalPresentation.key
-				: member.id === DESKTOP_MEMBER
-					? desktopPresentation.key
-					: member.id === BROWSER_MEMBER
-						? browserPresentation.key
-						: (connectorPresentation[member.id as CatalogConnectorId]?.key ?? "custom");
+		const key = memberKey(member);
 		const granted = paired ? state !== "off" : Boolean(grantOf(member));
 		const connectable = paired ? addable.length > 0 : canGrant(member);
 		const onDevice =
@@ -316,6 +303,7 @@ export function DeviceSwitches({
 		return (
 			<ListSwitch
 				key={id}
+				leading={alone ? null : <ConnectorArtwork id={member.id} size={28} />}
 				title={alone ? deviceDisplayName(device) : t(`connectors.${key}.name`)}
 				// The terminal's, desktop control's and browser rows carry the full consequence all the time, not
 				// only while off: each is a capability that lets the Bot act on the device without asking again
@@ -379,7 +367,7 @@ export function DeviceSwitches({
 		"flex items-center gap-[var(--spacing-3)] px-[var(--spacing-4)] py-[var(--spacing-2)] text-caption text-[var(--color-text-tertiary)]";
 	const extras = (
 		<>
-			{device.status === "offline" && granted.length > 0 ? (
+			{device.status === "offline" ? (
 				<li className={noteClass}>
 					<span className="min-w-0 flex-1">{t("connectors.sheet.deviceOffline")}</span>
 					{onRetry ? (
@@ -388,6 +376,13 @@ export function DeviceSwitches({
 						</Button>
 					) : null}
 				</li>
+			) : null}
+			{!device.current &&
+			device.status === "online" &&
+			(!granted.length || waiting) &&
+			members.length > 1 &&
+			!applePair ? (
+				<li className={noteClass}>{t("connectors.onDevice", { device: deviceDisplayName(device) })}</li>
 			) : null}
 			{waiting ? (
 				<li className={noteClass}>

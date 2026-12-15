@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>Terminal</title>
+  <defs>
+    <linearGradient id="ink" x1="0" y1="0" x2=".35" y2="1">
+      <stop stop-color="#445D7C"/>
+      <stop offset="1" stop-color="#18273F"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="4" width="38" height="32" rx="6" fill="url(#ink)"/>
+  <circle cx="7" cy="10" r="1.5" fill="#FF896E"/>
+  <circle cx="12" cy="10" r="1.5" fill="#FFCD66"/>
+  <circle cx="17" cy="10" r="1.5" fill="#51DCA1"/>
+  <path d="m9 17 6 5-6 5m11 0h10" stroke="#7AF2C3" stroke-width="3"/>
+</svg>
