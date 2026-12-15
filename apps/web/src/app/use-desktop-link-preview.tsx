@@ -14,13 +14,14 @@ export function useExternalLinks(open: DetailTabs["open"]) {
 	const { t } = useTranslation();
 	useEffect(() => {
 		if (!supportsDesktopBrowser()) {
-			return interceptExternalLinks((url) => {
+			return interceptExternalLinks((url, link) => {
 				if (!isTauri()) {
 					window.open(url, "_blank", "noopener,noreferrer");
 					return;
 				}
+				const args = link.hasAttribute("data-inspiration-source") ? { url, inApp: true } : { url };
 				void import("@tauri-apps/api/core")
-					.then(({ invoke }) => invoke("open_external_preview_in_browser", { url }))
+					.then(({ invoke }) => invoke("open_external_preview_in_browser", args))
 					.catch(() => notify({ key: "browser-action", tone: "error", text: t("nav.openInBrowserFailed") }));
 			});
 		}

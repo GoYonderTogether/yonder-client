@@ -19,9 +19,10 @@ import {
 	Workflow,
 } from "lucide-react";
 import Markdown, { type MarkdownToJSX } from "markdown-to-jsx/react";
-import { createElement, type ReactNode, type Ref, useState } from "react";
+import { createElement, Fragment, type ReactNode, type Ref, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAskMainBot } from "../../app/ask-main-bot.tsx";
+import { webPreviewUrl } from "../../lib/document-navigation.ts";
 import { itemGroup, itemGroupKey, localDay } from "../items-format.ts";
 import { memoryFormat, useMinute } from "../memory/memory-format.ts";
 import { IdeaQuote } from "./idea-quote.tsx";
@@ -70,7 +71,43 @@ const muted = "text-caption text-[var(--color-text-tertiary)]";
 const accent = "text-[var(--color-accent-text)]";
 const disclosure =
 	"flex min-h-[var(--hit-target)] items-center gap-[var(--spacing-1)] hover:text-[var(--color-text-primary)]";
-function RecommendationTime({ iso, now }: { iso: string; now: Date }) {
+function sourceUrl(value: string | undefined) {
+	return value?.startsWith("https://") && webPreviewUrl(value) ? value : undefined;
+}
+
+// A calendar date isn't midnight UTC. Never infer a time or roll a publisher's day across zones.
+function sourceDate(value: string | undefined, locale: string) {
+	if (!value || !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2}))?$/.test(value)) return;
+	const day = value.slice(0, 10);
+	const date = new Date(value);
+	if (!Number.isFinite(date.getTime()) || new Date(day).toISOString().slice(0, 10) !== day) return;
+	return value === day ? day : `${localDay(date)} ${memoryFormat.time(date, locale)}`;
+}
+
+function SourceTimes({ item, local }: { item: Idea; local: boolean }) {
+	const { t, i18n } = useTranslation();
+	const publishedAt = item.publishedAt ?? (local ? item.date : undefined);
+	const published = sourceDate(publishedAt, i18n.language);
+	const event = sourceDate(item.eventAt, i18n.language);
+	return (
+		<>
+			{published ? (
+				<time dateTime={publishedAt} className="tabular-nums">
+					{t("ideas.sourceDate", { date: published })}
+				</time>
+			) : (
+				<span>{t("ideas.unverifiedDate")}</span>
+			)}
+			{event && (
+				<time dateTime={item.eventAt} className="tabular-nums">
+					{t("ideas.eventDate", { date: event })}
+				</time>
+			)}
+		</>
+	);
+}
+
+function RecommendationTime({ iso, now, labeled = false }: { iso: string; now: Date; labeled?: boolean }) {
 	const { t, i18n } = useTranslation();
 	const date = new Date(iso);
 	if (!Number.isFinite(date.getTime())) return null;
@@ -81,7 +118,7 @@ function RecommendationTime({ iso, now }: { iso: string; now: Date }) {
 			: [t(itemGroupKey(group)), memoryFormat.time(iso, i18n.language)].join(" ");
 	return (
 		<time dateTime={iso} className="shrink-0 tabular-nums">
-			{text}
+			{labeled ? t("ideas.recommendedDate", { date: text }) : text}
 		</time>
 	);
 }
@@ -106,9 +143,10 @@ function Detail({ item, close, local }: { item: Idea | undefined; close: () => v
 						{preview.rows.map((row) => (
 							<li className="py-[var(--spacing-3)]" key={row.label + row.text}>
 								<div className="font-medium text-body">
-									{row.url?.startsWith("https://") ? (
+									{sourceUrl(row.url) ? (
 										<a
 											href={row.url}
+											onClick={close}
 											target="_blank"
 											rel="noreferrer noopener"
 											data-inspiration-source=""
@@ -134,7 +172,7 @@ function Detail({ item, close, local }: { item: Idea | undefined; close: () => v
 								const phrase = [
 									item.prompt,
 									item.prompt?.includes(item.title) ? undefined : item.title,
-									item.url?.startsWith("https://") ? item.url : undefined,
+									sourceUrl(item.url),
 								]
 									.filter(Boolean)
 									.join("\n");
@@ -209,7 +247,17 @@ function Feedback({ item }: { item: Idea }) {
 	);
 }
 
-export function Stories({ items, local, list }: { items: Idea[]; local?: LocalFeedback; list?: Ref<HTMLDivElement> }) {
+export function Stories({
+	items,
+	local,
+	list,
+	afterItem,
+}: {
+	items: Idea[];
+	local?: LocalFeedback;
+	list?: Ref<HTMLDivElement>;
+	afterItem?: (item: Idea) => ReactNode;
+}) {
 	const { t } = useTranslation();
 
 	const { mode } = useShellChrome();
@@ -217,12 +265,13 @@ export function Stories({ items, local, list }: { items: Idea[]; local?: LocalFe
 	const [detail, setDetail] = useState<Idea>();
 	const [more, setMore] = useState<Idea>();
 	const now = useMinute();
+	const recommendedAt = local ? more?.recommendedAt : more?.date;
 	return (
 		<>
 			<Detail item={detail} local={!!local} close={() => setDetail(undefined)} />
 			<div ref={list} className="[overflow-wrap:anywhere] divide-y divide-[var(--color-border-subtle)]">
 				{items.map((item, index) => {
-					const url = item.url?.startsWith("https://") ? item.url : undefined;
+					const url = sourceUrl(item.url);
 					const at = local ? item.recommendedAt : item.date;
 					const cover = local?.cover(item);
 					const Icon =
@@ -236,22 +285,25 @@ export function Stories({ items, local, list }: { items: Idea[]; local?: LocalFe
 									)}
 									{item.title}
 								</h2>
-								{(at || url) && (
-									<div className={cn(muted, "flex min-w-0 items-center gap-[var(--spacing-1)]")}>
-										{at && <RecommendationTime iso={at} now={now} />}
-										{url && (
-											<>
-												{at && <span aria-hidden>·</span>}
-												<StorySource url={url} source={item.source} />
-												<ArrowUpRight size={ICON_SIZE.sm} className="shrink-0" aria-hidden />
-												{local && item.date && (
-													<time dateTime={item.date} className="shrink-0">
-														{t("ideas.sourceDate", { date: item.date })}
-													</time>
-												)}
-											</>
+								{url ? (
+									<div
+										className={cn(
+											muted,
+											"flex min-w-0 flex-wrap items-center gap-x-[var(--spacing-2)] gap-y-[var(--spacing-1)]",
 										)}
+									>
+										<span className="inline-flex min-w-0 max-w-full items-center gap-[var(--spacing-1)]">
+											<StorySource url={url} source={item.source} />
+											<ArrowUpRight size={ICON_SIZE.sm} className="shrink-0" aria-hidden />
+										</span>
+										<SourceTimes item={item} local={!!local} />
 									</div>
+								) : (
+									at && (
+										<div className={muted}>
+											<RecommendationTime iso={at} now={now} />
+										</div>
+									)
 								)}
 							</div>
 							<div className="mt-[var(--spacing-2)] flex flex-col items-start gap-[var(--spacing-3)] has-[[data-portrait]]:flex-row">
@@ -265,52 +317,58 @@ export function Stories({ items, local, list }: { items: Idea[]; local?: LocalFe
 						</>
 					);
 					return (
-						<article key={item.id} data-index={index} className="pt-[var(--spacing-4)] pb-[var(--spacing-3)]">
-							{url ? (
-								<a
-									href={url}
-									target="_blank"
-									rel="noreferrer noopener"
-									data-inspiration-source=""
-									className="block hover:opacity-90"
-								>
-									{content}
-								</a>
-							) : (
-								content
-							)}
-
-							<div className="mt-[var(--spacing-1)] flex flex-wrap items-center justify-end gap-[var(--spacing-1)]">
-								{item.preview && item.action ? (
-									<Button
-										size="sm"
-										variant="link"
-										className="me-auto min-w-0"
-										aria-haspopup="dialog"
-										onClick={() => setDetail(item)}
+						<Fragment key={item.id}>
+							<article data-index={index} className="pt-[var(--spacing-4)] pb-[var(--spacing-3)]">
+								{url ? (
+									<a
+										href={url}
+										target="_blank"
+										rel="noreferrer noopener"
+										data-inspiration-source=""
+										className="block hover:opacity-90"
 									>
-										<span className="truncate">{item.action}</span>
-										<ChevronRight size={ICON_SIZE.sm} aria-hidden />
-									</Button>
-								) : null}
-								<div className={item.preview && item.action ? undefined : "me-auto"}>
-									<IdeaQuote id={item.id} title={item.title} body={item.body} url={url} />
-								</div>
-								{local ? (
-									<VoteButtons current={local.votes[item.id] ?? 0} onVote={(value) => local.vote(item, index, value)} />
+										{content}
+									</a>
 								) : (
-									<Feedback item={item} />
+									content
 								)}
-								<IconButton
-									className="shrink-0"
-									aria-label={t("ideas.more")}
-									aria-haspopup="dialog"
-									onClick={() => setMore(item)}
-								>
-									<Ellipsis size={ICON_SIZE.md} className={muted} aria-hidden />
-								</IconButton>
-							</div>
-						</article>
+
+								<div className="mt-[var(--spacing-1)] flex flex-wrap items-center justify-end gap-[var(--spacing-1)]">
+									{item.preview && item.action ? (
+										<Button
+											size="sm"
+											variant="link"
+											className="me-auto min-w-0"
+											aria-haspopup="dialog"
+											onClick={() => setDetail(item)}
+										>
+											<span className="truncate">{item.action}</span>
+											<ChevronRight size={ICON_SIZE.sm} aria-hidden />
+										</Button>
+									) : null}
+									<div className={item.preview && item.action ? undefined : "me-auto"}>
+										<IdeaQuote id={item.id} title={item.title} body={item.body} url={url} />
+									</div>
+									{local ? (
+										<VoteButtons
+											current={local.votes[item.id] ?? 0}
+											onVote={(value) => local.vote(item, index, value)}
+										/>
+									) : (
+										<Feedback item={item} />
+									)}
+									<IconButton
+										className="shrink-0"
+										aria-label={t("ideas.more")}
+										aria-haspopup="dialog"
+										onClick={() => setMore(item)}
+									>
+										<Ellipsis size={ICON_SIZE.md} className={muted} aria-hidden />
+									</IconButton>
+								</div>
+							</article>
+							{afterItem?.(item)}
+						</Fragment>
 					);
 				})}
 			</div>
@@ -326,14 +384,20 @@ export function Stories({ items, local, list }: { items: Idea[]; local?: LocalFe
 					<div className="space-y-[var(--spacing-3)] px-[var(--spacing-5)] pb-[var(--spacing-5)] text-body text-[var(--color-text-secondary)]">
 						<p className="font-semibold text-[var(--color-text-primary)]">{more.title}</p>
 						<p>{more.why}</p>
+						{recommendedAt && (
+							<p className={muted}>
+								<RecommendationTime iso={recommendedAt} now={now} labeled />
+							</p>
+						)}
 						{more.evidence.map((point) => (
 							<p key={point} className={muted}>
 								{point}
 							</p>
 						))}
-						{more.url?.startsWith("https://") && (
+						{sourceUrl(more.url) && (
 							<a
 								href={more.url}
+								onClick={() => setMore(undefined)}
 								data-inspiration-source=""
 								target="_blank"
 								rel="noreferrer noopener"

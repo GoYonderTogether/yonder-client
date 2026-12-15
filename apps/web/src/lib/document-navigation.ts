@@ -35,7 +35,7 @@ export function webPreviewUrl(value: string, current = window.location): URL | u
 		return url;
 }
 
-export function interceptExternalLinks(open: (url: string) => void) {
+export function interceptExternalLinks(open: (url: string, link: HTMLAnchorElement) => void) {
 	function onClick(event: MouseEvent) {
 		if (
 			event.defaultPrevented ||
@@ -48,7 +48,7 @@ export function interceptExternalLinks(open: (url: string) => void) {
 		const url = webPreviewUrl(link.href);
 		if (url) {
 			event.preventDefault();
-			open(url.href);
+			open(url.href, link);
 		} else if (link.username || link.password || /^(?:blob|data|file|javascript):/i.test(link.href)) {
 			event.preventDefault();
 		}

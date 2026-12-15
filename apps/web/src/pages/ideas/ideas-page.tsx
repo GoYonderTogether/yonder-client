@@ -8,35 +8,59 @@ import {
 	EmptyState,
 	InlineError,
 	LoadingRow,
+	Segmented,
 } from "@yonder/ui-components";
 import { ApiError, useChangeGoal, useGoals, useInspiration } from "@yonder/ui-data";
 import { ListFrame } from "@yonder/ui-shell";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IdeaQuote } from "./idea-quote.tsx";
 import { isLocalPreview } from "./is-local-preview.ts";
-import { Stories } from "./stories.tsx";
+import { type Section, Stream, sectionOf } from "./stream.tsx";
 
 const LocalFeed = lazy(() => import("./local-feed.tsx"));
 
 export function IdeasPage() {
 	const { t } = useTranslation();
+	const [section, setSection] = useState<Section>("recommended");
+	const body = useRef<HTMLDivElement>(null);
 	const preview = isLocalPreview();
 	const feed = useInspiration(!preview);
-	const items = feed.data?.items;
-	const body = <ProposedGoals showEmpty={!preview && !feed.isError && items?.length === 0} />;
+	const items = feed.data?.items.filter((item) => sectionOf(item) === section);
+	const proposals = (empty: boolean) => (section === "suggestion" ? <ProposedGoals showEmpty={empty} /> : null);
 	return (
-		<ListFrame title={t("nav.ideas")}>
-			<div className="mx-auto flex w-full max-w-[var(--width-reading)] flex-col gap-[var(--spacing-3)]">
+		<ListFrame
+			title={t("nav.ideas")}
+			afterTopBar={
+				<div className="mx-auto w-full max-w-[var(--width-reading)]">
+					<Segmented
+						size="page"
+						aria-label={t("nav.ideas")}
+						options={[
+							{ value: "recommended", label: t("ideas.recommended") },
+							{ value: "following", label: t("ideas.following") },
+							{ value: "suggestion", label: t("ideas.suggestion") },
+						]}
+						value={section}
+						onChange={(value) => {
+							const scroll = body.current?.closest("[data-frame-scroll]");
+							if (scroll) scroll.scrollTop = 0;
+							setSection(value as Section);
+						}}
+					/>
+				</div>
+			}
+		>
+			<div ref={body} className="mx-auto flex w-full max-w-[var(--width-reading)] flex-col gap-[var(--spacing-3)]">
 				{preview ? (
 					<Suspense fallback={<LoadingRow label={t("app.loading")} />}>
-						<LocalFeed>{body}</LocalFeed>
+						<LocalFeed section={section}>{proposals}</LocalFeed>
 					</Suspense>
 				) : (
 					<>
-						{body}
-						{items?.length ? (
-							<Stories items={items} />
+						{proposals(items?.length === 0)}
+						{items ? (
+							<Stream items={items} section={section} />
 						) : feed.isError ? (
 							<InlineError onRetry={() => void feed.refetch()} retryLabel={t("app.retry")}>
 								{t("ideas.loadFailed")}
@@ -69,39 +93,34 @@ function ProposedGoals({ showEmpty }: { showEmpty: boolean }) {
 			{failure ? (
 				<InlineError>{failure instanceof ApiError ? t(failure.messageKey) : t("tasks.actionFailed")}</InlineError>
 			) : null}
-			{showEmpty && goals.data && ideas.length === 0 ? <EmptyState variant="inline" title={t("ideas.empty")} /> : null}
+			{showEmpty && goals.data && ideas.length === 0 ? (
+				<EmptyState variant="inline" title={t("ideas.noSuggestions")} />
+			) : null}
 			{ideas.length > 0 ? (
-				<>
-					<ul className="flex flex-col gap-[var(--spacing-3)]">
-						{ideas.map((goal) => (
-							<li key={goal.id}>
-								<Card className="[overflow-wrap:anywhere]">
-									<CardHeader title={goal.title} />
-									<CardBody className="line-clamp-2">{goal.outcome}</CardBody>
-									<CardFooter>
-										<Button
-											size="sm"
-											variant="secondary"
-											disabled={change.isPending}
-											onClick={() => act(goal, "confirm")}
-										>
-											{t("ideas.adopt")}
-										</Button>
-										<Button size="sm" variant="ghost" disabled={change.isPending} onClick={() => act(goal, "stop")}>
-											{t("ideas.ignore")}
-										</Button>
-										<IdeaQuote id={goal.id} title={goal.title} body={goal.outcome || t("nav.ideas")} compact />
-									</CardFooter>
-								</Card>
-							</li>
-						))}
-					</ul>
-					{showEmpty && (
-						<p className="py-[var(--spacing-2)] text-center text-caption text-[var(--color-text-tertiary)]">
-							{t("ideas.end")}
-						</p>
-					)}
-				</>
+				<ul className="flex flex-col gap-[var(--spacing-3)]">
+					{ideas.map((goal) => (
+						<li key={goal.id}>
+							<Card className="[overflow-wrap:anywhere]">
+								<CardHeader title={goal.title} />
+								<CardBody className="line-clamp-2">{goal.outcome}</CardBody>
+								<CardFooter>
+									<Button
+										size="sm"
+										variant="secondary"
+										disabled={change.isPending}
+										onClick={() => act(goal, "confirm")}
+									>
+										{t("ideas.adopt")}
+									</Button>
+									<Button size="sm" variant="ghost" disabled={change.isPending} onClick={() => act(goal, "stop")}>
+										{t("ideas.ignore")}
+									</Button>
+									<IdeaQuote id={goal.id} title={goal.title} body={goal.outcome || t("nav.ideas")} compact />
+								</CardFooter>
+							</Card>
+						</li>
+					))}
+				</ul>
 			) : null}
 		</>
 	);

@@ -1,6 +1,23 @@
 /** The five pages (AI, Memory, Ideas, Tasks, People) and the phone's left sidebar. */
 export const pagesEn = {
 	ideas: {
+		recommended: "Recommended",
+		following: "Following",
+		suggestion: "Suggestions",
+		newItems: "See new ideas ({{count}})",
+		lastRead: "Last read",
+		again: "Find something new",
+		againPrompt: "I'd like some fresh ideas. Could you find me a few more interesting things?",
+		noUpdates: "No new updates on the topics you follow.",
+		follow: "Ask your Bot to follow a topic",
+		followPrompt: "I'd like you to follow a topic for me. Help me decide what to watch and how often.",
+		manage: "View ongoing watches",
+		noSuggestions: "No new suggestions yet.",
+		exploreYonder: "What else could I try?",
+		explorePrompt: "Based on how I use Yonder, suggest one useful thing I haven't tried yet.",
+		eventDate: "Event {{date}}",
+		recommendedDate: "Recommended {{date}}",
+		unverifiedDate: "Publication date unverified",
 		draft: "Draft message",
 		voteFailed: "Feedback not saved. Try again.",
 		explore: "Exploration log",

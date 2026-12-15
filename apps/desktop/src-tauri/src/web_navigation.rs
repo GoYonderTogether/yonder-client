@@ -81,14 +81,17 @@ pub fn guard() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 pub async fn open_external_preview_in_browser(
     window: WebviewWindow,
     url: String,
+    in_app: Option<bool>,
 ) -> Result<(), String> {
     if window.label() != MAIN {
         return Err("Web preview is available in the main window".into());
     }
     let app = window.app_handle();
     let url = parse_website(app, &url)?;
+    // Safari and Android Custom Tabs can dismiss back to the original, still-mounted page.
+    let handler = (cfg!(mobile) && in_app == Some(true)).then_some("inAppBrowser");
     app.opener()
-        .open_url(url.as_str(), None::<&str>)
+        .open_url(url.as_str(), handler)
         .map_err(|error| error.to_string())
 }
 

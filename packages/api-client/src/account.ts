@@ -24,6 +24,9 @@ import type {
 import type { ApiClient } from "./client.ts";
 
 export interface Inspiration {
+	section?: "following" | "recommended" | "suggestion";
+	publishedAt?: string;
+	eventAt?: string;
 	id: string;
 	title: string;
 	body: string;

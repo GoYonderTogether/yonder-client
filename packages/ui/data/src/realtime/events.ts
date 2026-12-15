@@ -163,6 +163,8 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 		}
 		case "run.updated": {
 			if (event.run.messageId) updateRun(queryClient, event.run);
+			if (event.run.status === "completed")
+				void queryClient.invalidateQueries({ queryKey: keys.inspiration(), type: "active" });
 			const finished = ["completed", "failed", "cancelled"].includes(event.run.status);
 			if (finished) {
 				void queryClient.invalidateQueries({ queryKey: keys.skills.all() });

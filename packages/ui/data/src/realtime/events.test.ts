@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import type { ConnectorRequestView, Conversation, Member, MeResponse } from "@yonder/protocol";
 import { describe, expect, test } from "vitest";
 import { keys } from "../query/keys.ts";
@@ -27,6 +27,32 @@ const me: MeResponse = {
 };
 
 describe("applyServerEvent", () => {
+	test("only an open inspiration feed refreshes when a run completes", () => {
+		const client = new QueryClient();
+		const queryKey = keys.inspiration();
+		let count = 0;
+		const notify = (status: "running" | "completed") =>
+			applyServerEvent(client, {
+				type: "run.updated",
+				eventId: "new-ideas",
+				at: "2026-11-20T00:00:00Z",
+				run: { id: "run", conversationId: "main", userMessageId: "", messageId: "", status },
+			});
+		client.setQueryData(queryKey, 0);
+		notify("completed");
+		expect(client.getQueryState(queryKey)?.isInvalidated).toBe(false);
+		const unsubscribe = new QueryObserver(client, {
+			queryKey,
+			staleTime: Infinity,
+			queryFn: async () => ++count,
+		}).subscribe(() => {});
+		notify("running");
+		expect(count).toBe(0);
+		notify("completed");
+		expect(count).toBe(1);
+		unsubscribe();
+		client.clear();
+	});
 	test("a recording card makes the new task visible on an already open list", () => {
 		const client = new QueryClient();
 		const list = keys.items.list(null);

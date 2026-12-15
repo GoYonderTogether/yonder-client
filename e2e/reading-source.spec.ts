@@ -28,6 +28,7 @@ for (const mobile of [true, false])
 				route.fulfill({ json: { items: [idea], onboarding: { version: 1, disabled: false } } }),
 			);
 			await page.goto("/ideas");
+			await page.getByRole("radio", { name: "建议", exact: true }).click();
 			const source = page.getByRole("button", { name: "引用", exact: true }).first();
 			const editor = page.locator("textarea.composer-text:visible").last();
 			await expect(editor).toHaveAttribute("placeholder", `给 ${bot.displayName} 发送消息`);

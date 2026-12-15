@@ -1,10 +1,11 @@
 import { QueryClient, useQuery } from "@tanstack/react-query";
-import { cn, EmptyState, InlineError, LoadingRow } from "@yonder/ui-components";
+import { cn, InlineError, LoadingRow } from "@yonder/ui-components";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ChevronDown, Play, Radar } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type Idea, Stories } from "./stories.tsx";
+import type { Idea } from "./stories.tsx";
+import { type Section, Stream, sectionOf } from "./stream.tsx";
 
 type Feed = {
 	snapshotAt: string;
@@ -162,21 +163,10 @@ function rank(items: Idea[], votes: Votes, fixed: Idea[]) {
 	return [...fixed, ...items.filter((item) => !seen.has(item)).sort((a, b) => weight(b) - weight(a))];
 }
 
-function PreviewStories({ stories }: { stories: Idea[] }) {
+function PreviewStories({ stories, section }: { stories: Idea[]; section: Section }) {
 	const [votes, setVotes] = useState(loadVotes);
 	const [items, setItems] = useState(() => rank(stories, votes, []));
-	const list = useRef<HTMLDivElement>(null);
 	const seen = useRef(0);
-	useEffect(() => {
-		if (!list.current || typeof IntersectionObserver === "undefined") return;
-		const observer = new IntersectionObserver((entries) => {
-			for (const entry of entries)
-				if (entry.isIntersecting)
-					seen.current = Math.max(seen.current, Number(entry.target.getAttribute("data-index")) + 1);
-		});
-		for (const el of list.current.children) observer.observe(el);
-		return () => observer.disconnect();
-	}, []);
 	function vote(item: Idea, index: number, value: number) {
 		const next = { ...votes };
 		if (next[item.id] === value) delete next[item.id];
@@ -190,10 +180,16 @@ function PreviewStories({ stories }: { stories: Idea[] }) {
 			/* Session only. */
 		}
 	}
-	return <Stories list={list} items={items} local={{ votes, vote, cover }} />;
+	return <Stream section={section} seen={seen} items={items} local={{ votes, vote, cover }} />;
 }
 
-export default function LocalFeed({ children }: { children: ReactNode }) {
+export default function LocalFeed({
+	children,
+	section,
+}: {
+	children: (empty: boolean) => ReactNode;
+	section: Section;
+}) {
 	const { t } = useTranslation();
 	const { data, error, refetch } = useFeed();
 	if (!data)
@@ -206,17 +202,14 @@ export default function LocalFeed({ children }: { children: ReactNode }) {
 				) : (
 					<LoadingRow label={t("app.loading")} />
 				)}
-				{children}
+				{children(false)}
 			</>
 		);
+	const items = data.items.filter((item) => sectionOf(item) === section);
 	return (
 		<div className="w-full [overflow-wrap:anywhere]">
-			{children}
-			{data.items.length ? (
-				<PreviewStories key={data.updatedAt} stories={data.items} />
-			) : (
-				<EmptyState variant="inline" title={t("ideas.end")} />
-			)}
+			{children(!items.length)}
+			<PreviewStories key={section + data.updatedAt} stories={items} section={section} />
 		</div>
 	);
 }
