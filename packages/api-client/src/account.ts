@@ -32,7 +32,8 @@ export interface Inspiration {
 	body: string;
 	topic: string;
 	source: string;
-	kind: "idea" | "article";
+	kind: "idea" | "article" | "video";
+	image?: string;
 	date: string;
 	vote: "like" | "dislike" | null;
 	why: string;
@@ -77,6 +78,10 @@ export function accountEndpoints(client: ApiClient) {
 
 		inspiration(signal: AbortSignal): Promise<{ items: Inspiration[] }> {
 			return client.request("/v1/inspiration", { signal });
+		},
+
+		inspirationCover(id: string, signal: AbortSignal): Promise<Blob> {
+			return client.request(`/v1/inspiration/${encodeURIComponent(id)}/cover`, { signal, responseType: "blob" });
 		},
 
 		rateInspiration(id: string, vote: NonNullable<Inspiration["vote"]> | "clear"): Promise<{ ok: true }> {

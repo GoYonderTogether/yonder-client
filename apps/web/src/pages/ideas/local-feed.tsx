@@ -1,10 +1,11 @@
 import { QueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import { cn, InlineError, LoadingRow } from "@yonder/ui-components";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { ChevronDown, Play, Radar } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { ChevronDown, Radar } from "lucide-react";
+import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Idea } from "./stories.tsx";
+import { StoryCover } from "./story-cover.tsx";
 import { type Section, Stream, sectionOf } from "./stream.tsx";
 
 type Feed = {
@@ -22,57 +23,15 @@ const muted = "text-caption text-[var(--color-text-tertiary)]";
 const accent = "text-[var(--color-accent-text)]";
 const disclosure =
 	"flex min-h-[var(--hit-target)] items-center gap-[var(--spacing-1)] hover:text-[var(--color-text-primary)]";
-function Cover({ path, video }: { path: string; video: boolean }) {
-	const [url, setUrl] = useState("");
-	const [failed, setFailed] = useState(false);
-	const [portrait, setPortrait] = useState(false);
-	useEffect(() => {
-		const controller = new AbortController();
-		let src: string | undefined;
-		void fetch(path, { signal: controller.signal, redirect: "error", cache: "no-store" })
-			.then(async (response) => {
-				if (!response.ok || !response.headers.get("content-type")?.startsWith("image/")) throw Error();
-				const blob = await response.blob();
-				if (controller.signal.aborted) return;
-				src = URL.createObjectURL(blob);
-				setUrl(src);
-			})
-			.catch(() => {
-				if (!controller.signal.aborted) setFailed(true);
-			});
-		return () => {
-			controller.abort();
-			if (src) URL.revokeObjectURL(src);
-		};
-	}, [path]);
-	if (failed || !url) return null;
-	return (
-		<div
-			data-portrait={portrait || undefined}
-			className={cn(
-				"relative w-fit overflow-hidden rounded-[var(--radius-control)] bg-[var(--color-bg-subtle)]",
-				portrait ? "max-w-[min(30%,7rem)] shrink-0" : "max-w-full",
-			)}
-		>
-			<img
-				src={url}
-				alt=""
-				className="block h-auto w-auto max-h-[min(28dvh,var(--width-menu))] max-w-full"
-				onLoad={({ currentTarget: img }) => setPortrait(img.naturalHeight > img.naturalWidth)}
-				onError={() => setFailed(true)}
-			/>
-			{video && (
-				<span className="glass-control absolute bottom-[var(--spacing-3)] start-[var(--spacing-3)] grid size-[var(--control-md)] place-items-center">
-					<Play size={ICON_SIZE.sm} fill="currentColor" aria-hidden />
-				</span>
-			)}
-		</div>
-	);
+async function previewCover(path: string, signal: AbortSignal) {
+	const response = await fetch(path, { signal, redirect: "error", cache: "no-store" });
+	if (!response.ok) throw Error();
+	return response.blob();
 }
 
 function cover(item: Idea) {
 	return item.image && /^\/v1\/local-inspiration\/media\/[a-z0-9_-]+(?:\.[a-z0-9]+)?$/i.test(item.image) ? (
-		<Cover key={item.image} path={item.image} video={item.kind === "video"} />
+		<StoryCover key={item.image} resource={item.image} load={previewCover} video={item.kind === "video"} />
 	) : null;
 }
 

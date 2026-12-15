@@ -79,7 +79,36 @@ fn public_link(page: &str, raw: &str) -> Option<String> {
     Some(url.to_string())
 }
 
+fn cover(page: &str, value: &str) -> Option<String> {
+    if value.len() > 640 || !(value.starts_with("https://") || value.starts_with("//")) {
+        return None;
+    }
+    let url = Url::parse(page).ok()?.join(value).ok()?;
+    if !url.username().is_empty()
+        || url.password().is_some()
+        || url.port().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+        || url.scheme() != "https"
+    {
+        return None;
+    }
+    let path = url.path();
+    let valid = match (page, url.host_str()?) {
+        ("https://www.bilibili.com/", "i0.hdslb.com" | "i1.hdslb.com" | "i2.hdslb.com") => {
+            path.starts_with("/bfs/archive/")
+        }
+        ("https://www.xiaohongshu.com/explore", "sns-webpic-qc.xhscdn.com") => {
+            path.contains('!') && !path.contains("avatar")
+        }
+        _ => false,
+    };
+    valid.then(|| url.to_string())
+}
+
 fn enrich(elements: &mut [Value], page: &str, response: &Value) {
+    // The image and caption can be two anchors. Only join the exact same work's public URL.
+    let mut covers = std::collections::HashMap::new();
     for item in response["items"].as_array().into_iter().flatten() {
         if !item["redacted"].as_array().is_some_and(Vec::is_empty) {
             continue;
@@ -90,6 +119,14 @@ fn enrich(elements: &mut [Value], page: &str, response: &Value) {
         else {
             continue;
         };
+        if let Some(src) = item["values"]["cover"]
+            .as_str()
+            .and_then(|s| cover(page, s))
+        {
+            covers
+                .entry(url.trim_end_matches('/').to_owned())
+                .or_insert(src);
+        }
         let Some(id) = item["ref"].as_str().and_then(|r| r.strip_prefix('@')) else {
             continue;
         };
@@ -114,6 +151,14 @@ fn enrich(elements: &mut [Value], page: &str, response: &Value) {
             link["value"] = Value::String(url);
         }
     }
+    for el in elements {
+        if let Some(src) = el["value"]
+            .as_str()
+            .and_then(|url| covers.get(url.trim_end_matches('/')))
+        {
+            el["cover"] = Value::String(src.clone());
+        }
+    }
 }
 
 pub(super) fn supplement(
@@ -134,7 +179,7 @@ pub(super) fn supplement(
         return Ok(());
     };
     let data=cli.json(&["read","--session",&session.upstream,"--tab-id",&tab.id.to_string(),"--context",&context.context,"--selector",css,
-      "--fields-json",r#"[{"key":"title","read":"text"},{"key":"label","read":"attribute","attribute":"title"},{"key":"alt","read":"attribute","selector":"img","attribute":"alt"},{"key":"href","read":"attribute","attribute":"href"}]"#,
+      "--fields-json",r#"[{"key":"title","read":"text"},{"key":"label","read":"attribute","attribute":"title"},{"key":"alt","read":"attribute","selector":"img","attribute":"alt"},{"key":"href","read":"attribute","attribute":"href"},{"key":"cover","read":"attribute","selector":"img","attribute":"src"}]"#,
       "--max-nodes","45","--max-bytes","32000"], Duration::from_secs(4), Some(cancel));
     guard_same_page(app, cli, session, tab, cancel)?;
     if let Ok(data) = data {
@@ -163,6 +208,16 @@ mod tests {
             elements[0]["value"],
             "https://www.bilibili.com/video/BV1234567890/"
         );
+        let src = "https://i1.hdslb.com/bfs/archive/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.jpg";
+        let mut image =
+            json!({"ref":"@e3","redacted":[],"values":{"href":"/video/BV1234567891","cover":src}});
+        enrich(&mut elements, page, &json!({"items":[item,image]}));
+        assert!(elements[0]["cover"].is_null());
+        image["values"]["href"] = json!("/video/BV1234567890");
+        enrich(&mut elements, page, &json!({"items":[item,image]}));
+        assert_eq!(elements[0]["cover"], src);
+        assert!(cover(page, &format!("{src}?token=unused")).is_none());
+        assert!(cover(page, "https://unknown.example/bfs/archive/photo.jpg").is_none());
         assert!(selector("https://www.bilibili.com/account").is_none());
         assert!(public_link(page, "//example.org/video/BV1234567890").is_none());
         assert!(public_link(page, "https://user@www.bilibili.com/video/BV1234567890").is_none());

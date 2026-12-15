@@ -9,10 +9,12 @@ import { useExternalLinks } from "../../app/use-desktop-link-preview.tsx";
 import { type Idea, Stories } from "./stories.tsx";
 
 const invoke = vi.hoisted(() => vi.fn());
+const inspirationCover = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: async () => () => {} }));
 vi.mock("@yonder/ui-data", async (original) => ({
 	...(await original<typeof import("@yonder/ui-data")>()),
+	useApi: () => ({ inspirationCover }),
 	useRateInspiration: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
@@ -91,6 +93,52 @@ test("a desktop click enters the existing dismissible preview", () => {
 	);
 	expect(invoke).not.toHaveBeenCalled();
 });
+
+test.each([
+	["video", "https://www.bilibili.com/video/BV1xx411c7mD", 640, 360],
+	["article", "https://www.xiaohongshu.com/explore/0123456789abcdef01234567", 360, 640],
+] as const)(
+	"a %s cover uses the owner's media, keeps its shape and opens the original",
+	async (kind, url, width, height) => {
+		const open = vi.spyOn(window, "open").mockReturnValue(null);
+		const revoke = vi.fn();
+		vi.stubGlobal(
+			"URL",
+			class extends URL {
+				static override createObjectURL = () => "blob:cover";
+				static override revokeObjectURL = revoke;
+			},
+		);
+		inspirationCover.mockResolvedValueOnce(new Blob(["cover"], { type: "image/webp" }));
+		show({ kind, url, image: "/v1/inspiration/r/cover" });
+		await waitFor(() => expect(document.querySelector('img[src="blob:cover"]')).toBeVisible());
+		expect(inspirationCover).toHaveBeenCalledExactlyOnceWith("r", expect.any(AbortSignal));
+		const image = document.querySelector('img[src="blob:cover"]');
+		if (!image) throw Error("cover missing");
+		Object.defineProperties(image, { naturalWidth: { value: width }, naturalHeight: { value: height } });
+		fireEvent.load(image);
+		expect(image.parentElement?.hasAttribute("data-portrait")).toBe(height > width);
+		expect(!!image.parentElement?.querySelector("svg")).toBe(kind === "video");
+		expect(image.closest("a")).toHaveAttribute("data-inspiration-source");
+		fireEvent.click(image);
+		fireEvent.click(screen.getByRole("button", { name: "Like" }));
+		expect(open).toHaveBeenCalledExactlyOnceWith(url, "_blank", "noopener,noreferrer");
+		fireEvent.error(image);
+		expect(image).not.toBeInTheDocument();
+		expect(screen.getByRole("link")).toHaveAttribute("href", url);
+		cleanup();
+		expect(revoke).toHaveBeenCalledWith("blob:cover");
+	},
+);
+
+test.each(["https://example.com/track", "/v1/inspiration/s/cover", "/v1/local-inspiration/media/a.jpg"])(
+	"an unrelated image %s cannot initiate an authenticated request",
+	(image) => {
+		show({ image });
+		expect(inspirationCover).not.toHaveBeenCalled();
+		expect(document.querySelectorAll("img")).toHaveLength(1);
+	},
+);
 
 test("web article and details leave the reading page in place", () => {
 	const open = vi.spyOn(window, "open").mockReturnValue(null);

@@ -106,6 +106,8 @@ export interface BrowserElement {
 	role: string;
 	name: string;
 	value?: string;
+	/** Optional public thumbnail of this link, for short-lived device transfer only. */
+	cover?: string;
 }
 
 /** A screenshot the device encodes to PNG and returns inline, base64, not as a stored attachment. */

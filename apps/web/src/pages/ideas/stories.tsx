@@ -26,6 +26,7 @@ import { webPreviewUrl } from "../../lib/document-navigation.ts";
 import { itemGroup, itemGroupKey, localDay } from "../items-format.ts";
 import { memoryFormat, useMinute } from "../memory/memory-format.ts";
 import { IdeaQuote } from "./idea-quote.tsx";
+import { AccountCover } from "./story-cover.tsx";
 import { StorySource } from "./story-source.tsx";
 
 const symbols = {
@@ -54,12 +55,11 @@ const readingOptions: MarkdownToJSX.Options = {
 };
 
 export type Idea = Omit<Inspiration, "kind" | "date" | "vote" | "topic"> & {
-	kind: Inspiration["kind"] | "video" | "memory";
+	kind: Inspiration["kind"] | "memory";
 	date?: string;
 	recommendedAt?: string;
 	topic?: string;
 	vote?: Inspiration["vote"];
-	image?: string;
 };
 type LocalFeedback = {
 	cover: (item: Idea) => ReactNode;
@@ -273,7 +273,11 @@ export function Stories({
 				{items.map((item, index) => {
 					const url = sourceUrl(item.url);
 					const at = local ? item.recommendedAt : item.date;
-					const cover = local?.cover(item);
+					const cover = local ? (
+						local.cover(item)
+					) : url && item.image === `/v1/inspiration/${encodeURIComponent(item.id)}/cover` ? (
+						<AccountCover id={item.id} video={item.kind === "video"} />
+					) : null;
 					const Icon =
 						cover || (url && item.kind === "article" && !item.type) ? undefined : symbols[item.type ?? item.kind];
 					const content = (
