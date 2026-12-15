@@ -35,9 +35,9 @@ function Feed({ item }: { item: Idea }) {
 	useExternalLinks(preview);
 	return <Stories items={[item]} />;
 }
-function show(fields: Partial<Idea> = {}) {
+function show(fields: Partial<Idea> = {}, language: "en" | "zh-CN" = "en") {
 	render(
-		<I18nextProvider i18n={createI18n("en")}>
+		<I18nextProvider i18n={createI18n(language)}>
 			<AskMainBotProvider value={vi.fn()}>
 				<Feed item={{ ...story, ...fields }} />
 			</AskMainBotProvider>
@@ -46,29 +46,83 @@ function show(fields: Partial<Idea> = {}) {
 }
 afterEach(() => {
 	cleanup();
+	vi.useRealTimers();
 	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
 	vi.clearAllMocks();
 });
 
-test("keeps the actual event day and publication instant distinct from recommendation time", () => {
-	const publishedAt = new Date(2026, 11, 2, 3, 17).toISOString();
-	show({ eventAt: "2026-11-30", publishedAt });
-	expect(screen.getByText("Published 2026-12-02 03:17")).toHaveAttribute("datetime", publishedAt);
-	expect(screen.getByText("Event 2026-11-30")).toHaveAttribute("datetime", "2026-11-30");
-	expect(document.querySelector(`time[datetime="${story.date}"]`)).toBeNull();
-	fireEvent.click(screen.getByRole("button", { name: "More" }));
-	expect(screen.getByText(/^Recommended /)).toHaveAttribute("datetime", story.date);
+test("daily labels respect local midnight while details retain source, event and recommendation times", () => {
+	vi.useFakeTimers();
+	vi.setSystemTime(new Date(2026, 11, 16, 0, 2));
+	const publishedAt = new Date(2026, 11, 15, 23, 59).toISOString();
+	const date = new Date(2026, 11, 16, 0, 1).toISOString();
+	show({ eventAt: "2026-11-30", publishedAt, date }, "zh-CN");
+	expect(screen.getByText("昨天发布")).toHaveAttribute("datetime", publishedAt);
+	expect(screen.getByText("事件时间 2026-11-30")).toHaveAttribute("datetime", "2026-11-30");
+	expect(document.querySelector(`time[datetime="${date}"]`)).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "更多" }));
+	expect(screen.getByText("原文发布 2026-12-15 23:59")).toHaveAttribute("datetime", publishedAt);
+	expect(screen.getByText("推荐于 2026-12-16 00:01")).toHaveAttribute("datetime", date);
+	expect(screen.getAllByText("事件时间 2026-11-30")).toHaveLength(2);
+});
+
+test.each([
+	["2026-12-16", "今天发布"],
+	["2026-12-15", "昨天发布"],
+	["2026-12-09", "12月9日发布"],
+	["2025-12-09", "2025年12月9日发布"],
+])("publisher calendar date %s is not shifted across zones", (publishedAt, text) => {
+	vi.useFakeTimers();
+	vi.setSystemTime(new Date(2026, 11, 16, 0, 2));
+	show({ publishedAt }, "zh-CN");
+	expect(screen.getByText(text)).toHaveAttribute("datetime", publishedAt);
 });
 
 test.each(["", "2026-02-29", "2026-01-01T13:00", "yesterday"])(
-	"no publication time is inferred from the feed or an ambiguous date %j",
+	"invalid publication date %j falls back to a labeled curation day",
 	(publishedAt) => {
-		show({ publishedAt });
-		expect(screen.getByText("Publication date unverified")).toBeVisible();
-		expect(document.querySelector("article time")).toBeNull();
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date(2026, 11, 16, 0, 2));
+		const date = new Date(2026, 11, 16, 0, 1).toISOString();
+		show({ publishedAt, date }, "zh-CN");
+		expect(screen.getByText("今天整理")).toHaveAttribute("datetime", date);
+		expect(screen.queryByText(/发布/)).toBeNull();
 	},
 );
+
+test("an undated post has no time label", () => {
+	show({ date: "" });
+	expect(document.querySelector("time")).toBeNull();
+	expect(screen.queryByText(/unverified/i)).toBeNull();
+});
+
+test.each([
+	"https://www.bilibili.com/video/BV1xx411c7mD",
+	"https://www.xiaohongshu.com/explore/0123456789abcdef01234567",
+])("shows the original title once in details for %s", (url) => {
+	const title = "去发掘一座城市的早餐地图，沿着河边走，一路吃到老街深处的那家包子铺";
+	show({ url, kind: "video", evidence: [title] });
+	expect(screen.getByRole("heading", { name: title })).toBeVisible();
+	expect(screen.getByText(title)).toHaveClass("line-clamp-2");
+	fireEvent.click(screen.getByRole("button", { name: "More" }));
+	expect(screen.getAllByText(title)).toHaveLength(2);
+	expect(screen.getAllByText(title)[1]).not.toHaveClass("line-clamp-2");
+});
+
+test.each([
+	"首页",
+	"登录后继续",
+	"哔哩哔哩",
+	"BV1xx411c7mD",
+	"0123456789abcdef01234567",
+	"推广：点开",
+	"https://example.com",
+	"GitHub",
+])("keeps the short title for invalid source title %s", (title) => {
+	show({ evidence: [title] });
+	expect(screen.getByRole("heading", { name: story.title })).toBeVisible();
+});
 
 test.each(["iPhone", "Android"])("%s opens the source inside the app exactly once; votes never open it", async (ua) => {
 	vi.stubGlobal("__TAURI_INTERNALS__", {});

@@ -23,8 +23,8 @@ import { createElement, Fragment, type ReactNode, type Ref, useState } from "rea
 import { useTranslation } from "react-i18next";
 import { useAskMainBot } from "../../app/ask-main-bot.tsx";
 import { webPreviewUrl } from "../../lib/document-navigation.ts";
-import { itemGroup, itemGroupKey, localDay } from "../items-format.ts";
-import { memoryFormat, useMinute } from "../memory/memory-format.ts";
+import { localDay } from "../items-format.ts";
+import { daysAgo, memoryFormat, useMinute } from "../memory/memory-format.ts";
 import { IdeaQuote } from "./idea-quote.tsx";
 import { AccountCover } from "./story-cover.tsx";
 import { StorySource } from "./story-source.tsx";
@@ -75,51 +75,88 @@ function sourceUrl(value: string | undefined) {
 	return value?.startsWith("https://") && webPreviewUrl(value) ? value : undefined;
 }
 
-// A calendar date isn't midnight UTC. Never infer a time or roll a publisher's day across zones.
-function sourceDate(value: string | undefined, locale: string) {
-	if (!value || !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2}))?$/.test(value)) return;
+// A cited article carries one tool-observed title. Proposals and uncited notes keep the Bot's wording.
+function originalTitle(item: Idea, url: string | undefined) {
+	if (
+		!url ||
+		item.type ||
+		item.section === "suggestion" ||
+		item.evidence?.length !== 1 ||
+		(item.kind !== "article" && item.kind !== "video")
+	)
+		return;
+	const title = item.evidence[0]?.trim().replace(/\s+/g, " ");
+	if (!title || title.length > 160 || !/\p{L}/u.test(title) || title.toLowerCase() === item.source?.toLowerCase())
+		return;
+	if (
+		/https?:|www\.|[<>\u202a-\u202e]|\b[\w-]+\.(?:com|org|net|cn|io)\b|^(?:广告|推广|赞助|sponsored\b|登录|请登录|sign in|log in)/i.test(
+			title,
+		)
+	)
+		return;
+	if (
+		/^(?:首页|发现|推荐|导航|热门|关注|个人主页|主页|视频|播放|小红书|知乎|抖音|哔哩哔哩|B站|bilibili|youtube|home|login|[a-f0-9]{16,}|BV[\da-z]{10}|av\d+)$/i.test(
+			title,
+		)
+	)
+		return;
+	const link = new URL(url);
+	if (title === link.searchParams.get("v") || title === link.pathname.split("/").at(-1)) return;
+	return title;
+}
+
+// A calendar day stays in the publisher's calendar. An instant belongs to the reader's local day.
+function timestamp(value: string | undefined) {
+	if (
+		!value ||
+		!/^\d{4}-\d{2}-\d{2}(?:T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2}))?$/.test(value)
+	)
+		return;
 	const day = value.slice(0, 10);
 	const date = new Date(value);
 	if (!Number.isFinite(date.getTime()) || new Date(day).toISOString().slice(0, 10) !== day) return;
-	return value === day ? day : `${localDay(date)} ${memoryFormat.time(date, locale)}`;
+	return { iso: value, day: value === day ? day : localDay(date) };
 }
 
-function SourceTimes({ item, local }: { item: Idea; local: boolean }) {
+function StoryTimes({ item, local, now }: { item: Idea; local: boolean; now?: Date }) {
 	const { t, i18n } = useTranslation();
-	const publishedAt = item.publishedAt ?? (local ? item.date : undefined);
-	const published = sourceDate(publishedAt, i18n.language);
-	const event = sourceDate(item.eventAt, i18n.language);
+	const published = sourceUrl(item.url) && timestamp(item.publishedAt ?? (local ? item.date : undefined));
+	const event = timestamp(item.eventAt);
+	const recommended = timestamp(local ? item.recommendedAt : item.date);
+	const full = ({ iso, day }: NonNullable<ReturnType<typeof timestamp>>) =>
+		iso === day ? day : `${day} ${memoryFormat.time(iso, i18n.language)}`;
+	if (!published && !event && !recommended) return null;
+	if (!now) {
+		return (
+			<div className={cn(muted, "flex flex-col gap-[var(--spacing-1)] tabular-nums")}>
+				{published && <time dateTime={published.iso}>{t("ideas.sourceDate", { date: full(published) })}</time>}
+				{event && <time dateTime={event.iso}>{t("ideas.eventDate", { date: full(event) })}</time>}
+				{recommended && (
+					<time dateTime={recommended.iso}>{t("ideas.recommendedDate", { date: full(recommended) })}</time>
+				)}
+			</div>
+		);
+	}
+	const stamp = published || recommended;
+	function label(day: string, today: Date) {
+		const ago = daysAgo(day, today);
+		if (ago === 0 || ago === 1)
+			return t(ago === 0 ? "memory.today" : "memory.yesterday").toLocaleLowerCase(i18n.language);
+		return memoryFormat.date(day, i18n.language, Number(day.slice(0, 4)) !== today.getFullYear());
+	}
 	return (
 		<>
-			{published ? (
-				<time dateTime={publishedAt} className="tabular-nums">
-					{t("ideas.sourceDate", { date: published })}
+			{stamp && (
+				<time dateTime={stamp.iso} className={cn(muted, "tabular-nums")}>
+					{t(published ? "ideas.publishedDay" : "ideas.curatedDay", { date: label(stamp.day, now) })}
 				</time>
-			) : (
-				<span>{t("ideas.unverifiedDate")}</span>
 			)}
 			{event && (
-				<time dateTime={item.eventAt} className="tabular-nums">
-					{t("ideas.eventDate", { date: event })}
+				<time dateTime={event.iso} className={cn(muted, "basis-full tabular-nums")}>
+					{t("ideas.eventDate", { date: full(event) })}
 				</time>
 			)}
 		</>
-	);
-}
-
-function RecommendationTime({ iso, now, labeled = false }: { iso: string; now: Date; labeled?: boolean }) {
-	const { t, i18n } = useTranslation();
-	const date = new Date(iso);
-	if (!Number.isFinite(date.getTime())) return null;
-	const group = itemGroup(iso, now);
-	const text =
-		group === "earlier"
-			? memoryFormat.date(localDay(date), i18n.language, date.getFullYear() !== now.getFullYear())
-			: [t(itemGroupKey(group)), memoryFormat.time(iso, i18n.language)].join(" ");
-	return (
-		<time dateTime={iso} className="shrink-0 tabular-nums">
-			{labeled ? t("ideas.recommendedDate", { date: text }) : text}
-		</time>
 	);
 }
 
@@ -265,14 +302,14 @@ export function Stories({
 	const [detail, setDetail] = useState<Idea>();
 	const [more, setMore] = useState<Idea>();
 	const now = useMinute();
-	const recommendedAt = local ? more?.recommendedAt : more?.date;
+	const original = more && originalTitle(more, sourceUrl(more.url));
 	return (
 		<>
 			<Detail item={detail} local={!!local} close={() => setDetail(undefined)} />
 			<div ref={list} className="[overflow-wrap:anywhere] divide-y divide-[var(--color-border-subtle)]">
 				{items.map((item, index) => {
 					const url = sourceUrl(item.url);
-					const at = local ? item.recommendedAt : item.date;
+					const title = originalTitle(item, url) ?? item.title;
 					const cover = local ? (
 						local.cover(item)
 					) : url && item.image === `/v1/inspiration/${encodeURIComponent(item.id)}/cover` ? (
@@ -287,7 +324,7 @@ export function Stories({
 									{Icon && (
 										<Icon aria-hidden size={ICON_SIZE.lg} className={cn(accent, "mt-[var(--spacing-1)] shrink-0")} />
 									)}
-									{item.title}
+									<span className="line-clamp-2">{title}</span>
 								</h2>
 								{url ? (
 									<div
@@ -300,14 +337,10 @@ export function Stories({
 											<StorySource url={url} source={item.source} />
 											<ArrowUpRight size={ICON_SIZE.sm} className="shrink-0" aria-hidden />
 										</span>
-										<SourceTimes item={item} local={!!local} />
+										<StoryTimes item={item} local={!!local} now={now} />
 									</div>
 								) : (
-									at && (
-										<div className={muted}>
-											<RecommendationTime iso={at} now={now} />
-										</div>
-									)
+									<StoryTimes item={item} local={!!local} now={now} />
 								)}
 							</div>
 							<div className="mt-[var(--spacing-2)] flex flex-col items-start gap-[var(--spacing-3)] has-[[data-portrait]]:flex-row">
@@ -351,7 +384,7 @@ export function Stories({
 										</Button>
 									) : null}
 									<div className={item.preview && item.action ? undefined : "me-auto"}>
-										<IdeaQuote id={item.id} title={item.title} body={item.body} url={url} />
+										<IdeaQuote id={item.id} title={title} body={item.body} url={url} />
 									</div>
 									{local ? (
 										<VoteButtons
@@ -386,18 +419,15 @@ export function Stories({
 			>
 				{more && (
 					<div className="space-y-[var(--spacing-3)] px-[var(--spacing-5)] pb-[var(--spacing-5)] text-body text-[var(--color-text-secondary)]">
-						<p className="font-semibold text-[var(--color-text-primary)]">{more.title}</p>
+						<p className="font-semibold text-[var(--color-text-primary)]">{original ?? more.title}</p>
 						<p>{more.why}</p>
-						{recommendedAt && (
-							<p className={muted}>
-								<RecommendationTime iso={recommendedAt} now={now} labeled />
-							</p>
-						)}
-						{more.evidence.map((point) => (
-							<p key={point} className={muted}>
-								{point}
-							</p>
-						))}
+						<StoryTimes item={more} local={!!local} />
+						{!original &&
+							more.evidence.map((point) => (
+								<p key={point} className={muted}>
+									{point}
+								</p>
+							))}
 						{sourceUrl(more.url) && (
 							<a
 								href={more.url}

@@ -109,7 +109,7 @@ test("local exploration is opt-in and keeps sources, draft, feedback and proposa
 		topic: "books",
 		body: "See this article",
 		why: "A topic you follow",
-		evidence: ["Earlier this week"],
+		evidence: ["Earlier this week", "A second note"],
 		source: "Publication",
 		kind: "article",
 		id: "a",
@@ -171,7 +171,7 @@ test("local exploration is opt-in and keeps sources, draft, feedback and proposa
 		expect(request).toHaveBeenCalledTimes(1);
 		expect(screen.queryByText("Goal c")).toBeNull();
 		expect(screen.getByRole("link")).toHaveAttribute("href", idea.url);
-		expect(screen.getByText("Published 2022-04-13")).toBeVisible();
+		expect(screen.getByText("Published April 13, 2022")).toBeVisible();
 		expect(document.querySelectorAll("article time")).toHaveLength(1);
 
 		const row = screen.getByText(idea.title).closest("article");
@@ -233,7 +233,7 @@ test("published ideas use account feedback and quote only visible text and the c
 		topic: "food",
 		kind: "article",
 		why: "Seasonal",
-		evidence: [],
+		evidence: ["Three ways to use fresh basil"],
 		date: "2026-12-15T14:00:00Z",
 		vote: "like",
 	};
@@ -251,8 +251,9 @@ test("published ideas use account feedback and quote only visible text and the c
 	expect(model.rate).toHaveBeenCalledWith({ id: article.id, vote: "dislike" });
 	expect(model.ask).not.toHaveBeenCalled();
 	fireEvent.click(within(screen.getByRole("article")).getByRole("button", { name: "Quote" }));
+	expect(model.setQuote.mock.calls[0]?.[0].replyTo.id).toBe(article.id);
 	expect(quoteInput(model.setQuote.mock.calls[0]?.[0], "My question")).toEqual({
-		body: "> 「A recipe · Try basil here\n> https://example.org/basil」\n\nMy question",
+		body: "> 「Three ways to use fresh basil · Try basil here\n> https://example.org/basil」\n\nMy question",
 	});
 	expect(model.ask).not.toHaveBeenCalled();
 	expect(model.focus).toHaveBeenCalledOnce();
@@ -283,9 +284,9 @@ test("recommendation time follows the device calendar, and Markdown is limited t
 		];
 		show();
 		choose("Suggestions");
-		expect(screen.getByText("Today 00:02")).toBeVisible();
-		expect(screen.getByText("Yesterday 23:59")).toBeVisible();
-		expect(screen.getByText("December 11")).toBeVisible();
+		expect(screen.getByText("Curated today")).toBeVisible();
+		expect(screen.getByText("Curated yesterday")).toBeVisible();
+		expect(screen.getByText("Curated December 11")).toBeVisible();
 		const article = screen.getAllByRole("article")[0];
 		expect(article?.querySelector("strong")).toHaveTextContent("Basil");
 		expect(article?.querySelectorAll("li")).toHaveLength(2);
