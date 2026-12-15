@@ -97,10 +97,11 @@ test("Mac task list and detail never inherit a Bot status, while returning resto
 	const dock = page.locator("[data-detail-dock]");
 	await openBotStatus(page);
 	await expect(page.getByRole("dialog", { name: "Bot 状态", exact: true })).toBeVisible();
-	await page.getByRole("button", { name: "Bot 设置", exact: true }).click();
-	await expect(sidebar.getByRole("button", { name: "基本资料", exact: true })).toBeVisible();
+	await page.getByRole("radio", { name: "设定" }).click();
+	await page.getByRole("button", { name: "基本资料", exact: true }).click();
+	await expect(sidebar.getByRole("region", { name: "基本资料", exact: true })).toBeVisible();
 
-	await rail.getByRole("button", { name: "任务", exact: true }).click();
+	await rail.getByRole("button", { name: "事情", exact: true }).click();
 	await expect(page).toHaveURL(/\/tasks$/);
 	await expect(page.getByText("选择一个事项查看")).toBeVisible();
 	await expect(sidebar.getByRole("region", { name: "Bot 状态", exact: true })).toHaveCount(0);
@@ -117,7 +118,7 @@ test("Mac task list and detail never inherit a Bot status, while returning resto
 	await expect(page).toHaveURL(/\/tasks$/);
 	await page.goBack();
 	await expect(page).toHaveURL(new RegExp(`/ai/${secondary.id}$`));
-	await expect(sidebar.getByRole("button", { name: "基本资料", exact: true })).toBeVisible();
+	await expect(sidebar.getByRole("region", { name: "基本资料", exact: true })).toBeVisible();
 });
 
 test("previously saved chat panels are ignored on task routes even after reload", async ({ page }) => {
@@ -170,7 +171,7 @@ test("a task reply marks the Tasks tab and its row until the task is opened", as
 	});
 	await page.goto("/ai");
 	await expect.poll(api.connected).toBe(true);
-	const tab = page.locator("nav").getByRole("button", { name: "任务", exact: true });
+	const tab = page.locator("nav").getByRole("button", { name: "事情", exact: true });
 	await expect(tab).not.toHaveAttribute("aria-describedby");
 	unreadCount = 2;
 	api.reloadConversation();

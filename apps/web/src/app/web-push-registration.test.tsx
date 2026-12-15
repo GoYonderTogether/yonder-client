@@ -19,6 +19,7 @@ const data = vi.hoisted(() => ({
 vi.mock("@yonder/ui-data", () => ({
 	useData: () => data,
 	usePerson: () => ({ id: "test" }),
+	useConversations: () => ({ data: { items: [] } }),
 	useNotificationPreferences: () => ({}),
 	useUpdateNotificationPreferences: () => ({}),
 }));

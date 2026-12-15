@@ -108,55 +108,37 @@ for (const width of [1440, 880, 390]) {
 		// The rail's four tabs, first to last; People was retired from the rail with the paused area.
 		expect((await nav.getByRole("list").getByRole("button").allTextContents()).filter(Boolean)).toEqual([
 			"AI",
+			"事情",
 			"记忆",
 			"灵感",
-			"任务",
 		]);
 		// AI is a chat workspace, not a conversation list: there is no message column beside it.
 		await expect(page.locator('[data-work-views-area="list"]')).toHaveCount(0);
 		await expect(page.getByRole("log")).toBeVisible();
-		const menu = page.getByRole("menu", { name: "切换 Bot" });
-		await expect(page.getByRole("navigation", { name: "切换 Bot" })).toHaveCount(0);
 		const input = page.getByRole("textbox", { name: /(?:对|和) Yonder/ });
 		await input.fill("先写下这段草稿");
-		const trigger = page.locator("[data-bot-switcher]");
-		await expect(trigger).toBeVisible();
-		await trigger.click();
-		await expect(menu).toBeVisible();
-		// The menu opens below its trigger, on screen; the page never scrolls sideways to show it.
-		const box = await menu.boundingBox();
-		const frameBox = await page.locator("[data-shell-frame]").boundingBox();
-		const triggerBox = await trigger.boundingBox();
-		if (!box || !frameBox || !triggerBox) throw new Error("Expected a measured Bot menu");
-		expect(box.y).toBeGreaterThanOrEqual(triggerBox.y + triggerBox.height);
-		expect(box.x).toBeGreaterThanOrEqual(frameBox.x - 1);
-		expect(box.x).toBeLessThan(width);
+		const directory = async () => {
+			await page.getByRole("button", { name: "设置", exact: true }).click();
+			await expect(page.getByRole("button", { name: "切换 Bot" })).toHaveCount(0);
+			await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
+			await expect(page.locator("[data-open-chat]")).toHaveCount(4);
+		};
+		await directory();
+		const selected = page.locator("li:has([data-open-chat]) > button[aria-current=true]");
+		await expect(selected).toContainText("Yonder");
+		const open = page.locator('[data-open-chat="willow"]');
+		await expect(open).toBeInViewport();
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-		const pickerColor = await menu.evaluate((node) => getComputedStyle(node).backgroundColor);
-		const chatColor = await page.getByRole("main").evaluate((node) => getComputedStyle(node).backgroundColor);
-		expect(pickerColor).toBe(chatColor);
-		await expect(menu.getByRole("menuitemradio", { name: /^Yonder$/ })).toHaveAttribute("aria-checked", "true");
-		await expect(menu.getByRole("menuitemradio", { name: /^Willow/ })).toBeVisible();
-		await expect(menu.getByRole("menuitem", { name: "管理 Bot" })).toBeVisible();
-		await expect(menu.getByText("访客 Bot", { exact: true })).toHaveCount(0);
-		if (width === 880) {
+		await expect(page.getByText("访客 Bot", { exact: true })).toHaveCount(0);
+		await expect(page.getByText("做饭管家", { exact: true })).toBeVisible();
+		if (width === 880)
 			await page.screenshot({ path: info.outputPath("01-yonder-web-bots.png"), animations: "disabled" });
-			await page.keyboard.press("Escape");
-			await expect(menu).toHaveCount(0);
-			await expect(trigger).toBeFocused();
-			await trigger.click();
-		}
-		await expect(menu.getByRole("menuitemradio")).toHaveCount(4);
-		await expect(menu.getByText("做饭管家", { exact: true })).toBeVisible();
-		await menu.getByRole("menuitemradio", { name: /^Willow/ }).click();
+		await open.click();
 		await expect(page).toHaveURL(/\/ai\/willow$/);
 		await expect(page.getByRole("textbox", { name: /(?:对|和) Willow/ })).toBeVisible();
-
-		await page.locator("[data-bot-switcher]").click();
-		await expect(menu.getByRole("menuitemradio", { name: /^Willow/ })).toHaveAttribute("aria-checked", "true");
-		await expect(menu.getByRole("menuitemradio", { name: /^Yonder$/ })).not.toHaveAttribute("aria-checked", "true");
-		await menu.getByRole("menuitemradio", { name: /^Yonder$/ }).click();
-
+		await directory();
+		await expect(selected).toContainText("Willow");
+		await page.locator(`[data-open-chat="${main.id}"]`).click();
 		await expect(page.getByRole("textbox", { name: /(?:对|和) Yonder/ })).toHaveValue("先写下这段草稿");
 		await openBotStatus(page);
 		await expect(page.getByRole("dialog", { name: "Bot 状态", exact: true })).toBeVisible();
@@ -168,8 +150,8 @@ test("create Bot opens the existing form and adds the Bot to My Bots", async ({ 
 	const posts = await setup(page);
 	await page.goto("/me/bots");
 	const mine = page.getByRole("region", { name: "我" });
-	await expect(mine.getByRole("button", { name: /Willow/ })).toBeVisible();
-	await expect(mine.getByRole("button", { name: /读书助手/ })).toHaveCount(0);
+	await expect(mine.getByRole("button", { name: /^Willow/ })).toBeVisible();
+	await expect(mine.getByRole("button", { name: /^读书助手/ })).toHaveCount(0);
 	await page.getByRole("button", { name: "创建 BOT", exact: true }).click();
 	const dialog = page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "创建", exact: true }) });
 	await expect(dialog).toBeVisible();
@@ -178,10 +160,10 @@ test("create Bot opens the existing form and adds the Bot to My Bots", async ({ 
 	await dialog.getByRole("button", { name: "创建", exact: true }).click();
 	await expect(dialog).toHaveCount(0);
 	await expect(page).toHaveURL(/\/me\/bots$/);
-	await expect(mine.getByRole("button", { name: /读书助手/ })).toBeVisible();
-	await expect(mine.getByRole("button", { name: /Willow/ })).toBeVisible();
+	await expect(mine.getByRole("button", { name: /^读书助手/ })).toBeVisible();
+	await expect(mine.getByRole("button", { name: /^Willow/ })).toBeVisible();
 	expect(posts).toMatchObject([{ displayName: "读书助手" }]);
-	await mine.getByRole("button", { name: /读书助手/ }).click();
+	await mine.getByRole("button", { name: /^读书助手/ }).click();
 	await expect(page).toHaveURL(/\/me\/bots\/new-bot$/);
 });
 
@@ -205,7 +187,7 @@ test.skip("Web contacts show friends and groups, and a group stays on Contacts",
 	await page.screenshot({ path: info.outputPath("02-web-contacts.png"), animations: "disabled" });
 });
 
-test("phone Web keeps the Liquid Lens bottom bar with three tabs and no messages tab", async ({ browser }) => {
+test("phone Web keeps the Liquid Lens bottom bar with four tabs and no messages tab", async ({ browser }) => {
 	const ctx = await browser.newContext({ ...devices["iPhone 13"], locale: "zh-CN", serviceWorkers: "block" });
 	try {
 		const page = await ctx.newPage();
@@ -214,10 +196,11 @@ test("phone Web keeps the Liquid Lens bottom bar with three tabs and no messages
 		await expect(page).toHaveURL(/\/ai$/);
 		const bar = page.locator("[data-mobile-dock] nav[data-liquid-lens-bar]");
 		await expect(bar).toHaveAttribute("aria-label", "主导航");
-		await expect(bar.locator("ul[data-liquid-track] li")).toHaveCount(3);
+		await expect(bar.locator("ul[data-liquid-track] li")).toHaveCount(4);
 		const cells = bar.locator("ul[data-liquid-track] li button");
 		expect(await cells.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label")))).toEqual([
 			"AI",
+			"事情",
 			"记忆",
 			"灵感",
 		]);
@@ -268,10 +251,10 @@ for (const width of [1440, 1080, 390]) {
 		expect(box.x).toBeGreaterThanOrEqual(before.x);
 		expect(box.x + box.width).toBeLessThanOrEqual(before.x + before.width);
 		await expect(detail).toBeInViewport({ ratio: 1 });
-		await detail.getByRole("button", { name: "Bot 设置", exact: true }).click({ trial: true });
+		await detail.getByRole("button", { name: "基本资料", exact: true }).click({ trial: true });
 		await expect.poll(() => chat.boundingBox()).toEqual(before);
 		await expect(dock).toHaveAttribute("aria-hidden", "true");
-		await expect(detail.getByRole("button", { name: "Bot 设置", exact: true })).toBeVisible();
+		await expect(detail.getByRole("button", { name: "基本资料", exact: true })).toBeVisible();
 		await expect(detail.getByText("@willow", { exact: true })).toHaveCount(0);
 		await expect(detail.getByText(/整理菜谱/)).toBeVisible();
 		await page.screenshot({ path: info.outputPath(`web-chat-more-${width}.png`), animations: "disabled" });

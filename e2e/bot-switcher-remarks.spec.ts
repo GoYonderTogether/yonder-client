@@ -78,18 +78,16 @@ test("the Bot chat switcher shows saved remarks beside the right names", async (
 	await page.route("**/v1/contacts", (route) => route.fulfill({ json: { items: bots.slice(1) } }));
 	await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items: chats } }));
 	await page.goto("/ai");
-	const trigger = page.locator("[data-bot-switcher]");
+	const trigger = page.getByRole("button", { name: "我的 Bot", exact: true });
+	const selected = page.locator("li:has([data-open-chat]) > button[aria-current=true]");
+	const archive = page.locator('[data-open-chat="pepper-2"]');
+	await page.getByRole("button", { name: "设置", exact: true }).click();
 	await trigger.click();
-	const menu = page.getByRole("menu");
-	await expect(menu.getByRole("menuitemradio", { name: "Yonder", exact: true })).toHaveAttribute(
-		"aria-checked",
-		"true",
-	);
-	await expect(menu.getByRole("menuitemradio", { name: "Willow", exact: true })).toBeVisible();
-	await expect(menu.getByRole("menuitemradio", { name: /^Pepper 产品调研/ })).toBeVisible();
-	await expect(menu.getByRole("menuitemradio", { name: "Pepper 资料归档", exact: true })).toBeVisible();
-	await expect(menu.getByRole("menuitemradio", { name: "Patches 行程整理", exact: true })).toBeVisible();
-	const remark = menu.locator("[data-bot-switcher-remark]").filter({ hasText: "行程整理" });
+	await expect(selected).toContainText("Yonder");
+	await expect(page.getByRole("button", { name: "打开与 Pepper 产品调研 的对话" })).toBeVisible();
+	await expect(page.getByRole("button", { name: "打开与 Pepper 资料归档 的对话" })).toBeVisible();
+	await expect(page.getByRole("button", { name: "打开与 Patches 行程整理 的对话" })).toBeVisible();
+	const remark = page.locator("[data-bot-duty]").filter({ hasText: "行程整理" });
 	await expect(remark).toHaveCSS("border-inline-start-width", "1px");
 	await expect(remark).toHaveCSS(
 		"color",
@@ -102,21 +100,15 @@ test("the Bot chat switcher shows saved remarks beside the right names", async (
 			return color;
 		}),
 	);
-	await expect(
-		menu.getByRole("menuitemradio", { name: "Willow", exact: true }).locator("[data-bot-switcher-remark]"),
-	).toHaveCount(0);
-	await expect(menu.getByRole("menuitem", { name: "管理 Bot", exact: true })).toBeVisible();
+	await expect(page.getByRole("button", { name: /^Willow/ }).locator("[data-bot-duty]")).toHaveCount(0);
 	await page.mouse.move(45, 440);
 	await page.screenshot({ path: info.outputPath("bot-remarks.png"), animations: "disabled" });
-	await menu.getByRole("menuitemradio", { name: "Pepper 资料归档", exact: true }).click();
+	await archive.click();
 	await expect(page).toHaveURL(/\/ai\/chat-pepper-2$/);
+	await page.getByRole("button", { name: "设置", exact: true }).click();
 	await trigger.click();
-	await expect(menu.getByRole("menuitemradio", { name: "Pepper 资料归档", exact: true })).toHaveAttribute(
-		"aria-checked",
-		"true",
-	);
-
-	await page.keyboard.press("Escape");
+	await expect(selected).toContainText("资料归档");
+	await archive.click();
 	const composer = page.locator("[data-native-composer]");
 	const editor = composer.locator("textarea");
 	const transcript = page.getByRole("log");
@@ -124,33 +116,43 @@ test("the Bot chat switcher shows saved remarks beside the right names", async (
 	await page.setViewportSize({ width: 1536, height: 820 });
 
 	await expect(page.locator("[data-workspace-start]")).toHaveCount(0);
-	await expect(trigger).toBeVisible();
+	await expect(page.getByRole("button", { name: "设置", exact: true })).toBeVisible();
 	await expect(editor).toHaveValue("宽窄切换不应丢掉这条草稿");
 	const logBox = await transcript.boundingBox();
 	const composerBox = await composer.boundingBox();
 	if (!logBox || !composerBox) throw new Error("Expected transcript and composer");
 	expect(logBox.width).toBeLessThanOrEqual(840);
 	expect(logBox.x + logBox.width / 2).toBeCloseTo(composerBox.x + composerBox.width / 2, 0);
+	await page.getByRole("button", { name: "设置", exact: true }).click();
 	await trigger.click();
-	const pepper = menu.getByRole("menuitemradio", { name: "Pepper 资料归档", exact: true });
-	await expect(pepper).toHaveAttribute("aria-checked", "true");
-	await expect(pepper.locator("[data-bot-switcher-remark]")).toBeVisible();
-	await page.keyboard.press("Escape");
+	await expect(selected).toContainText("资料归档");
+	await expect(selected.locator("[data-bot-duty]")).toBeVisible();
+	await archive.click();
 	await page.mouse.move(45, 440);
 	await page.screenshot({ path: info.outputPath("bot-switcher-wide.png"), animations: "disabled" });
 	await expect(page.locator("[data-detail-reveal], [data-sidebar-toggle=right]:visible")).toHaveCount(0);
 	for (const width of [1024, 1023, 840, 639, 1536]) {
 		await page.setViewportSize({ width, height: 820 });
-		await expect(trigger).toBeVisible();
+		await expect(page.getByRole("button", { name: "设置", exact: true })).toBeVisible();
 		await expect(editor).toHaveValue("宽窄切换不应丢掉这条草稿");
 		await expect(page.locator("[data-frame-header]").getByRole("button", { name: "返回", exact: true })).toHaveCount(0);
 	}
+	await page.getByRole("button", { name: "设置", exact: true }).click();
 	await trigger.click();
-	await menu.getByRole("menuitemradio", { name: "Yonder", exact: true }).click();
+	await page.locator(`[data-open-chat="${bot.id}"]`).click();
 	await page.setViewportSize({ width: 1180, height: 820 });
+	await page.getByRole("button", { name: "设置", exact: true }).click();
 	await trigger.click();
-	await expect(menu.getByRole("menuitemradio", { name: "Yonder", exact: true })).toHaveAttribute(
-		"aria-checked",
-		"true",
-	);
+	await expect(selected).toContainText("Yonder");
+});
+
+test("a single Bot remains manageable without a redundant conversation button", async ({ page }) => {
+	await isolateChat(page, { items: [] });
+	await page.route("**/v1/contacts", (route) => route.fulfill({ json: { items: [bot] } }));
+	await page.goto("/me/bots");
+	const profile = page.getByRole("button", { name: /^界面验收 BOT/ });
+	await expect(profile).toBeVisible();
+	await expect(page.locator("[data-open-chat]")).toHaveCount(0);
+	await profile.click();
+	await expect(page).toHaveURL(/\/me\/bots\/chat-bot$/);
 });

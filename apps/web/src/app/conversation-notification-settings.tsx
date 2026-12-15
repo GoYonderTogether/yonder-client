@@ -6,16 +6,21 @@ export function ConversationNotificationSettings({
 	id,
 	muted,
 	compact,
+	title,
 }: {
 	id: string;
 	muted: boolean;
 	compact?: boolean;
+	title?: string;
 }) {
 	const { t } = useTranslation();
 	const setMuted = useSetConversationMuted(id);
 	const checked = setMuted.isPending ? (setMuted.variables ?? muted) : muted;
 	return (
-		<ListGroup appearance={compact ? "plain" : "card"} title={compact ? undefined : t("messages.notificationsSection")}>
+		<ListGroup
+			appearance={compact ? "plain" : "card"}
+			title={compact ? undefined : (title ?? t("messages.notificationsSection"))}
+		>
 			<ListSwitch
 				title={t("messages.muted")}
 				checked={checked}

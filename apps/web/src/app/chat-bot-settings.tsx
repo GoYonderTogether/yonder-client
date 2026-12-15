@@ -4,16 +4,14 @@ import { ApiError, useBot, useContacts, useResetBotConversation } from "@yonder/
 import { ConfirmDialog } from "@yonder/ui-shell";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
 import { ChannelDirectory, ChannelSettings, FeishuExternalConversations } from "../features/me/index.ts";
 import { BotForm, BotModelPage, BotSettingsOverview } from "../features/members/index.ts";
 import { useLocalChatGptChoices } from "../lib/local-chatgpt-choices.ts";
 import { useAppNotice } from "./app-notice.tsx";
-import { BotSoulEditor, SocialPersona } from "./social-settings.tsx";
+import { BotSoulEditor } from "./social-settings.tsx";
 
 export const CHAT_BOT_PAGE_TITLE = {
 	profile: "bots.basicProfile",
-	persona: "members.social.personaTitle",
 	soul: "botStatus.soul",
 	model: "models.botModelTitle",
 	"model-default": "models.botModelDefault",
@@ -34,32 +32,28 @@ export function ChatBotSettings({
 	conversationId,
 	onDeleted,
 	onOpenPage,
-	onTellBot,
+	inline = false,
 }: {
 	bot: Member;
 	conversationId?: string | undefined;
 	onDeleted: (chatId: string | undefined) => void;
 	onOpenPage: (page: ChatBotPage) => void;
-	onTellBot?: (() => void) | undefined;
+	inline?: boolean;
 }) {
-	const navigate = useNavigate();
-	return (
-		<ChatSettingsBody>
-			<BotSettingsOverview
-				bot={bot}
-				onEdit={() => onOpenPage("profile")}
-				onTellBot={conversationId ? onTellBot : undefined}
-				onSoul={() => onOpenPage("soul")}
-				onMemory={() => void navigate("/memory/about")}
-				onPersona={() => onOpenPage("persona")}
-				onModel={() => onOpenPage("model")}
-				onChannels={() => onOpenPage("channels")}
-				onDeleted={onDeleted}
-			>
-				{conversationId ? <BotConversationActions key={conversationId} conversationId={conversationId} /> : null}
-			</BotSettingsOverview>
-		</ChatSettingsBody>
+	const overview = (
+		<BotSettingsOverview
+			bot={bot}
+			onEdit={inline ? undefined : () => onOpenPage("profile")}
+			advanced={Boolean(conversationId)}
+			onSoul={() => onOpenPage("soul")}
+			onModel={() => onOpenPage("model")}
+			onChannels={() => onOpenPage("channels")}
+			onDeleted={onDeleted}
+		>
+			{conversationId ? <BotConversationActions key={conversationId} conversationId={conversationId} /> : null}
+		</BotSettingsOverview>
 	);
+	return inline ? overview : <ChatSettingsBody>{overview}</ChatSettingsBody>;
 }
 
 function BotConversationActions({ conversationId }: { conversationId: string }) {
@@ -148,7 +142,6 @@ export function ChatBotSettingsChild({
 	onDirtyChange?: ((dirty: boolean) => void) | undefined;
 	onOpenPage: (page: ChatBotPage) => void;
 }) {
-	const { t } = useTranslation();
 	const localModels = useLocalChatGptChoices(
 		page === "model-default" || page === "model-primary" || page === "model-subtask" || page === "model-allowed",
 	);
@@ -160,15 +153,6 @@ export function ChatBotSettingsChild({
 				return <ChatBotProfile botId={bot.id} back={back} onDirtyChange={onDirtyChange} />;
 			case "soul":
 				return <BotSoulEditor botId={bot.id} onSaved={back} onDirtyChange={onDirtyChange} />;
-			case "persona":
-				return (
-					<>
-						<p className="text-body text-[var(--color-text-secondary)]">
-							{t("members.social.personaScope", { name: bot.displayName })}
-						</p>
-						<SocialPersona botId={bot.id} onSaved={back} onDirtyChange={onDirtyChange} />
-					</>
-				);
 			case "model":
 				return (
 					<BotModelPage

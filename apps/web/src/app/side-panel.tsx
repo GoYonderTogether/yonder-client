@@ -21,8 +21,8 @@ import { conversationTitle } from "../pages/conversation-presentation.tsx";
 import { MemberCardView } from "../pages/member-card.tsx";
 import { CHAT_BOT_PAGE_TITLE, type ChatBotPage, ChatBotSettings, ChatBotSettingsChild } from "./chat-bot-settings.tsx";
 import { ConversationNotificationSettings } from "./conversation-notification-settings.tsx";
-import { requestPreset } from "./draft-preset.ts";
 import { type DetailTabs, entryKey, type SideEntry } from "./use-detail-tabs.ts";
+import type { ChatPopoverContent } from "./web-chat-popover.tsx";
 
 function memberDetail(
 	member: ConversationMember | Member,
@@ -51,7 +51,6 @@ export function useSideStack({
 	recordingCover,
 	onRecordingCollapse,
 	botStatusMode,
-	onTellBot,
 	onBotDeleted,
 	onLeftGroup,
 }: {
@@ -66,12 +65,12 @@ export function useSideStack({
 	recordingCover: boolean;
 	onRecordingCollapse: () => Promise<boolean>;
 	botStatusMode: "manual" | "inline" | "cover";
-	onTellBot: () => void;
 	onBotDeleted: (chatId: string | undefined) => boolean;
 	onLeftGroup: (conversationId: string) => void;
 }) {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
+	// Popover dismissal keeps edits in memory only, scoped to this account and Bot.
 	const tabs = layers.tabs.flatMap((tab) => {
 		const pages: SidePage[] = [];
 		for (const { key, value } of tab.entries) {
@@ -89,7 +88,7 @@ export function useSideStack({
 				),
 			});
 		}
-		return pages[0] ? [{ key: tab.key, pages }] : [];
+		return pages[0] ? [{ key: tab.key, pages, hasParent: Boolean(tab.onReturn) }] : [];
 	});
 	const active = tabs.find((tab) => tab.key === layers.active);
 	const settingsTab = layers.tabs.find((tab) => tab.key === layers.active)?.settings;
@@ -130,6 +129,18 @@ export function useSideStack({
 			? { kind: "bot-status" as const, id: peer.memberId, conversationId: currentConversation.id }
 			: null;
 	const identity = peer?.kind === "bot" ? chatMemberDetail(peer.memberId) : null;
+	const owned =
+		identity?.kind === "bot"
+			? defaultBot?.id === identity.id
+				? defaultBot
+				: contacts?.find((contact) => contact.id === identity.id)
+			: undefined;
+	const configurable =
+		owned &&
+		personId &&
+		currentConversation?.kind === "direct" &&
+		!currentConversation.visit &&
+		!currentConversation.closedReason;
 	const legacyStatusRoot = botDetail && side.active === entryKey(botDetail) && active?.pages.length === 1;
 	const dock: SideStack = {
 		...side,
@@ -146,35 +157,46 @@ export function useSideStack({
 		},
 		botSettings:
 			!settings && identity && peer?.kind === "bot"
-				? (closeStatus: () => void, statusText?: string) => (
-						<BotStatusPanel
-							bot={peer}
-							owner={identity.kind === "bot"}
-							defaultBot={defaultBot}
-							compact
-							conversation={currentConversation}
-							contacts={contacts ?? []}
-							statusText={statusText}
-							onDismiss={closeStatus}
-							onChangePreferences={
-								identity.kind === "bot" &&
-								personId &&
-								currentConversation?.kind === "direct" &&
-								!currentConversation.visit &&
-								!currentConversation.closedReason
-									? () => {
-											closeStatus();
-											requestPreset(personId, currentConversation.id, t("botStatus.changePreset"));
-											requestAnimationFrame(onTellBot);
-										}
-									: undefined
-							}
-							onOpenIdentity={() => {
-								closeStatus();
-								layers.open(identity);
-							}}
-						/>
-					)
+				? (((closeStatus, statusText, childPage, initialPreferences) => {
+						const open = (page: ChatBotPage, preferences: boolean) => {
+							if (!owned) return;
+							layers.open({ kind: "bot-page", id: owned.id, page }, childPage(preferences));
+						};
+						return (
+							<BotStatusPanel
+								bot={peer}
+								owner={identity.kind === "bot"}
+								defaultBot={defaultBot}
+								compact
+								conversation={currentConversation}
+								contacts={contacts ?? []}
+								statusText={statusText}
+								onDismiss={closeStatus}
+								initialPreferences={initialPreferences}
+								settings={
+									configurable && (
+										<ChatBotSettings
+											inline
+											bot={owned}
+											conversationId={currentConversation.id}
+											onOpenPage={(page) => open(page, true)}
+											onDeleted={(chatId) => {
+												closeStatus();
+												onBotDeleted(chatId);
+											}}
+										/>
+									)
+								}
+								onOpenIdentity={(preferences) => {
+									if (configurable) open("profile", preferences);
+									else {
+										closeStatus();
+										layers.open(identity);
+									}
+								}}
+							/>
+						);
+					}) satisfies ChatPopoverContent)
 				: undefined,
 	};
 
@@ -240,10 +262,6 @@ export function useSideStack({
 							icon: <Bot size={ICON_SIZE.sm} aria-hidden="true" />,
 							content: (
 								<ChatBotSettings
-									onTellBot={() => {
-										layers.close(tab, { restoreFocus: false });
-										requestAnimationFrame(onTellBot);
-									}}
 									bot={bot}
 									conversationId={
 										peer?.memberId === bot.id && !conversation?.visit && !conversation?.closedReason

@@ -127,7 +127,7 @@ function Recent() {
 							</li>
 						) : null}
 						<ListRow
-							onClick={open}
+							onClick={() => navigate("/memory/timeline", { state: { memoryEntry: entry.id } })}
 							title={entry.title}
 							leading={
 								<time

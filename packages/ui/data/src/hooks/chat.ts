@@ -89,7 +89,8 @@ export function useMessages(
 			}),
 		structuralSharing: shareMessageHistory,
 		initialPageParam: undefined as string | undefined,
-		getNextPageParam: (page) => page.nextCursor ?? undefined,
+		getNextPageParam: ({ nextCursor }, _pages, _last, cursors) =>
+			nextCursor && !cursors.includes(nextCursor) ? nextCursor : undefined,
 		enabled: (query) => Boolean(conversationId) && (observeWhile?.(query.state.data) ?? true),
 		staleTime: Infinity,
 		refetchOnMount: refreshOnMount ? "always" : true,

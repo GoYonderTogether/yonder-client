@@ -63,7 +63,7 @@ export function FrameComposer({
 	const focusHistory = () => (sheetEditor ? editor.current?.focus({ preventScroll: true }) : onShowHistory?.(true));
 	return (
 		<>
-			{onShowHistory && (
+			{onShowHistory && !microphoneOccupied && (
 				<ReadingSourceChip
 					draft={draft.text}
 					onDraft={draft.setText}

@@ -401,3 +401,32 @@ for (const layout of ["desktop", "narrow", "mobile"] as const) {
 		});
 	});
 }
+
+test("dragging the channel Bot picker scrolls without switching Bots, then clicking selects", async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await isolateChat(page);
+	const others = ["绘画", "旅行", "健身"].map((displayName, i) => ({
+		...bot,
+		displayName,
+		id: `bot-${i}`,
+		handle: `bot${i}`,
+		isDefault: false,
+	}));
+	await page.route("**/v1/contacts", (r) => r.fulfill({ json: { items: [bot, ...others] } }));
+	await page.route("**/v1/channels", (r) => r.fulfill({ json: { available: true, items: [] } }));
+	await page.goto("/me/channels");
+	const target = page.getByRole("radio", { name: "绘画" });
+	await expect(target).toBeVisible();
+	const box = await target.boundingBox();
+	if (!box) throw Error("Missing Bot option");
+	const x = box.x + box.width / 2,
+		y = box.y + box.height / 2;
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x - 100, y, { steps: 8 });
+	await page.mouse.up();
+	await expect.poll(async () => (await target.boundingBox())?.x).toBeLessThan(box.x - 80);
+	await expect(target).not.toBeChecked();
+	await target.click();
+	await expect(target).toBeChecked();
+});

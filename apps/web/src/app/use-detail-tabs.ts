@@ -154,7 +154,11 @@ export function useDetailTabs(
 			if (activeRemoved && write) writeHistory(0);
 			if (activeRemoved && !next.expanded) {
 				const previous = current.tabs[activeIndex];
-				if (!latest.current.multiple) previous?.onReturn?.();
+				if (!latest.current.multiple && previous?.onReturn) {
+					if (write && previous.entries[0]?.value.kind === "bot-page")
+						window.addEventListener("popstate", previous.onReturn, { once: true });
+					else previous.onReturn();
+				}
 				if (restoreFocus) focusAfterRemoval(previous?.entries[0]?.opener);
 			} else if (restoreFocus && activeRemoved && paneHadFocus) focusSelectedTab();
 		},
@@ -195,7 +199,14 @@ export function useDetailTabs(
 		else if (depth < tab.entries.length) trim(tab, depth);
 	}, [location, historyId, multiple, navigationType, remove, trim]);
 	const open = useCallback(
-		(value: SideEntry, { replaceStandalone }: { replaceStandalone?: SideEntry["kind"] } = {}) => {
+		(
+			value: SideEntry,
+			{
+				replaceStandalone,
+				onReturn,
+				onOpened,
+			}: { replaceStandalone?: SideEntry["kind"]; onReturn?: () => void; onOpened?: () => void } = {},
+		) => {
 			const key = entryKey(value);
 			const current = latest.current.state;
 			const before = current.tabs.find((tab) => tab.key === key);
@@ -227,10 +238,12 @@ export function useDetailTabs(
 					key,
 					entries: [entry, ...(preservePrevious ? (previous?.entries.slice(1) ?? []) : [])],
 					settings,
-					onReturn: multiple
-						? undefined
-						: ((preservePrevious ? live.tabs[0]?.onReturn : undefined) ??
-							(value.kind === "member" ? value.onReturn : undefined)),
+					onReturn:
+						onReturn ??
+						(multiple
+							? undefined
+							: ((preservePrevious ? live.tabs[0]?.onReturn : undefined) ??
+								(value.kind === "member" ? value.onReturn : undefined))),
 				};
 				const keep = replacePeers
 					? live.tabs.filter((item) => item.key === key || !replaced(item))
@@ -252,6 +265,7 @@ export function useDetailTabs(
 					if ((replacePeers && replaced(item)) || (!multiple && item.key !== key)) dirty.current.delete(item.key);
 				update({ tabs, active: key, expanded: true });
 				writeHistory(tab.entries.length);
+				onOpened?.();
 				if (multiple && trigger?.closest("[data-detail-tab-panel]")) focusSelectedTab();
 			};
 			if (replacePeers)
@@ -299,7 +313,14 @@ export function useDetailTabs(
 			const tab = current.tabs.find((tab) => tab.key === (tabKey ?? current.active));
 			const top = tab?.entries.at(-1);
 			if (!tab || !top || (expected && top.key !== expected)) return;
-			if (tab.entries.length === 1) return close(tab.key);
+			if (tab.entries.length === 1) {
+				if (latest.current.multiple && tab.onReturn)
+					return guard([tab.key], () => {
+						remove([tab.key]);
+						tab.onReturn?.();
+					});
+				return close(tab.key);
+			}
 			guard(
 				[tab.key],
 				() => {
@@ -311,7 +332,7 @@ export function useDetailTabs(
 				top.key,
 			);
 		},
-		[close, guard, trim, writeHistory],
+		[close, guard, remove, trim, writeHistory],
 	);
 	const controlsFor = useCallback(
 		(tabKey?: string, pageKey?: string): SidePanelControls => ({

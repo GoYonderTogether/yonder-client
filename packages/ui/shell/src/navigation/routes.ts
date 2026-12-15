@@ -1,9 +1,8 @@
 /** The three layers and the shared tab registry (11-布局和页面层级, third edition). */
 export type Layer = "tab" | "detail" | "overlay";
 
-/** The phone dock has no tasks tab: tasks are a page entered from the left sidebar. */
-export const MOBILE_TABS = ["ai", "memory", "ideas"] as const;
-export const TABS = ["ai", "memory", "ideas", "tasks"] as const;
+export const TABS = ["ai", "tasks", "memory", "ideas"] as const;
+export const MOBILE_TABS = TABS;
 export type TabId = (typeof TABS)[number];
 
 export interface TabSpec {

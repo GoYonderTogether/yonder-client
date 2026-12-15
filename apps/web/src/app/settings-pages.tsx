@@ -46,7 +46,7 @@ import { InternalErrorConsent } from "./internal-error-consent.tsx";
 import { MyBotsPage } from "./my-bots-page.tsx";
 import { NotificationSettings } from "./notification-settings.tsx";
 import { botSettingsPath, channelsSettingsPath } from "./settings-navigation.ts";
-import { SocialPersona } from "./social-settings.tsx";
+import { BotSoulEditor } from "./social-settings.tsx";
 import { renderSystemAuthorization } from "./system-authorization.tsx";
 import { useHasPassword } from "./use-has-password.ts";
 import type { PageNavigationState } from "./use-page-navigation.ts";
@@ -112,7 +112,7 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 		return page ? (
 			<BotSettingsPage botId={page} leaf={leaf} modelPage={botModelPage} localModels={localModels} {...props} />
 		) : (
-			<MyBotsPage onOpen={(id) => props.onOpen(botSettingsPath(id))} />
+			<MyBotsPage onChat={props.onBack} onOpen={(id) => props.onOpen(botSettingsPath(id))} />
 		);
 	}
 	if (section === "models" && page === "bots") {
@@ -254,7 +254,6 @@ function BotSettingsPage({
 	const { t } = useTranslation();
 	const person = usePerson();
 	const defaultBot = useBot();
-	const navigate = useNavigate();
 	const contacts = useContacts();
 	const candidate = defaultBot?.id === botId ? defaultBot : contacts.data?.items.find((item) => item.id === botId);
 	const bot =
@@ -295,13 +294,10 @@ function BotSettingsPage({
 			</SettingsPage>
 		);
 	}
-	if (leaf === "persona") {
+	if (leaf === "soul") {
 		return (
-			<SettingsPage
-				title={t("members.social.personaTitle")}
-				description={t("members.social.personaScope", { name: bot.displayName })}
-			>
-				<SocialPersona key={botId} botId={botId} onSaved={backToBot} onDirtyChange={onBotDirtyChange} />
+			<SettingsPage title={t("botStatus.soul")}>
+				<BotSoulEditor key={botId} botId={botId} onSaved={backToBot} onDirtyChange={onBotDirtyChange} />
 			</SettingsPage>
 		);
 	}
@@ -332,9 +328,8 @@ function BotSettingsPage({
 			<BotSettingsOverview
 				bot={bot}
 				showHandle
-				onMemory={() => void navigate("/memory/about")}
 				onEdit={() => onOpen(`${path}/profile`)}
-				onPersona={() => onOpen(`${path}/persona`)}
+				onSoul={() => onOpen(`${path}/soul`)}
 				onModel={() => onOpen(`${path}/model`)}
 				onChannels={() => onOpen(channelsSettingsPath(botId), { channelOriginBotId: botId })}
 				onDeleted={(conversationId) => {

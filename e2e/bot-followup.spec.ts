@@ -169,7 +169,7 @@ for (const [layout, viewport] of Object.entries({
 	});
 }
 
-test("Bot status opens the task and task management owns pause, resume and stop", async ({ page }, testInfo) => {
+test("Running tasks are managed from their tab, outside Bot status", async ({ page }, testInfo) => {
 	await page.setViewportSize({ width: 1180, height: 760 });
 	const task = runningTask();
 	await isolateChat(page, { items: [message("task-instruction-01", initial, true)] });
@@ -210,11 +210,12 @@ test("Bot status opens the task and task management owns pause, resume and stop"
 	await expect(page.getByRole("menu")).toHaveCount(0);
 	await openBotStatus(page);
 	const status = page.getByRole("dialog", { name: "Bot 状态", exact: true });
-	const row = status.getByRole("button", { name: new RegExp(task.title) });
-	await expect(row).toBeVisible();
+	await expect(status).toBeVisible();
+	await expect(status.getByRole("button", { name: new RegExp(task.title) })).toHaveCount(0);
 	await expect(status.getByRole("button", { name: "停止任务", exact: true })).toHaveCount(0);
 	await page.screenshot({ path: testInfo.outputPath("04-bot-status-running-task.png"), animations: "disabled" });
-	await row.click();
+	await page.locator("nav").getByRole("button", { name: "事情", exact: true }).click();
+	await page.getByRole("button", { name: new RegExp(task.title) }).click();
 	await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
 	const trigger = page.getByRole("button", { name: "事项操作", exact: true });
 	const menu = page.getByRole("menu", { name: "事项操作", exact: true });

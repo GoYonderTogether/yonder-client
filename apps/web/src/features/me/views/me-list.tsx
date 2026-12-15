@@ -2,8 +2,6 @@ import { Avatar, cn, IconTile, ListGroup, ListRow } from "@yonder/ui-components"
 import { useMe } from "@yonder/ui-data";
 import { ListFrame, useShellChrome } from "@yonder/ui-shell";
 import { useTranslation } from "react-i18next";
-import { InviteEntryCard } from "../components/invite-section.tsx";
-import { MeCard } from "../components/me-card.tsx";
 import { ME_GROUPS, sectionLabelKey } from "./sections.tsx";
 
 const SIDEBAR_ROW =
@@ -86,30 +84,39 @@ export function MeList({ current, onOpen }: MeListProps) {
 	return (
 		<ListFrame title={t("me.title")} standaloneAction={!desktop}>
 			<div className="flex flex-col gap-[var(--spacing-5)]">
-				<MeCard person={person} selected={current === "profile"} onOpen={() => onOpen("profile")} />
-				<InviteEntryCard selected={current === "invite"} onOpen={() => onOpen("invite")} />
+				<ListGroup>
+					<ListRow
+						aria-label={t("me.editProfile")}
+						leading={
+							<Avatar name={person?.displayName ?? "?"} src={person?.avatarUrl} color={person?.avatarColor} size={40} />
+						}
+						title={person?.displayName ?? t("app.loading")}
+						subtitle={person && `@${person.handle}`}
+						selected={current === "profile"}
+						chevron
+						onClick={() => onOpen("profile")}
+					/>
+				</ListGroup>
 
 				{ME_GROUPS.map((group) => (
 					<ListGroup key={group.id} title={t(`me.groups.${group.id}`)}>
-						{group.sections
-							.filter((section) => section.id !== "invite")
-							.map((section) => {
-								const Icon = section.icon;
-								return (
-									<ListRow
-										key={section.id}
-										leading={
-											<IconTile>
-												<Icon />
-											</IconTile>
-										}
-										title={t(sectionLabelKey(section))}
-										chevron
-										selected={current === section.id}
-										onClick={() => onOpen(section.id)}
-									/>
-								);
-							})}
+						{group.sections.map((section) => {
+							const Icon = section.icon;
+							return (
+								<ListRow
+									key={section.id}
+									leading={
+										<IconTile>
+											<Icon />
+										</IconTile>
+									}
+									title={t(sectionLabelKey(section))}
+									chevron
+									selected={current === section.id}
+									onClick={() => onOpen(section.id)}
+								/>
+							);
+						})}
 					</ListGroup>
 				))}
 			</div>

@@ -8,7 +8,6 @@ export const accountMessagesEn = {
 		close: "Close",
 		sections: {
 			account: "Account and security",
-			reception: "External reception",
 			quota: "Quota",
 			models: "Models",
 			skills: "Skills",

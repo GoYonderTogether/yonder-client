@@ -101,6 +101,8 @@ function MemoryContent({ view, onFileDirtyChange }: MemoryPageProps) {
 	const { t } = useTranslation();
 	const { mode, desktop, detail } = useShellChrome();
 	const navigate = useNavigate();
+	const { state } = useLocation();
+	const entryId = typeof state?.memoryEntry === "string" ? state.memoryEntry : undefined;
 	const openChild = (path: string) =>
 		navigate(path, mode === "mobile" && !desktop ? { state: { memoryParent: detail?.path } } : undefined);
 	const person = usePerson();
@@ -135,7 +137,7 @@ function MemoryContent({ view, onFileDirtyChange }: MemoryPageProps) {
 	if (view.kind === "timeline" || mode === "wide")
 		return (
 			<PageFrame title={t("memory.timeline")}>
-				<MemoryTimeline key={person?.id} />
+				<MemoryTimeline key={`${person?.id}:${entryId ?? ""}`} initialEntry={entryId} />
 			</PageFrame>
 		);
 	return (

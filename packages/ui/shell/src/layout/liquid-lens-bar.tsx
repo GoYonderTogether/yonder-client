@@ -27,6 +27,9 @@ export interface LiquidLensItem {
 	render: (layer: LiquidLensLayer) => ReactNode;
 	selected: boolean;
 	onSelect(): void;
+	/** A second deliberate tap can open a tab menu. Dragging across the tab never opens it. */
+	onReselect?(): void;
+	expanded?: boolean;
 	/** Extra classes for the cell box, for example a minimum width. */
 	className?: string;
 }
@@ -57,6 +60,12 @@ function measure(track: HTMLUListElement) {
 function indexAt(cells: DOMRect[], x: number) {
 	const index = cells.findIndex((cell) => x < cell.right);
 	return index < 0 ? cells.length - 1 : index;
+}
+
+function tap(item: LiquidLensItem) {
+	if (item.selected && item.onReselect) return item.onReselect();
+	if (!item.selected) shellHaptic("selection");
+	item.onSelect();
 }
 
 interface DragState {
@@ -217,8 +226,7 @@ export function LiquidLensBar({ items, ariaLabel, cellClassName, className }: Li
 		}
 		const item = items[state.currentIndex];
 		if (commit && !state.moved && item) {
-			if (!item.selected) shellHaptic("selection");
-			item.onSelect();
+			tap(item);
 		}
 		settleOn(commit ? state.currentIndex : selectedIndex);
 	};
@@ -251,12 +259,12 @@ export function LiquidLensBar({ items, ariaLabel, cellClassName, className }: Li
 							type="button"
 							aria-label={item.label}
 							aria-current={item.selected ? "page" : undefined}
+							aria-expanded={item.expanded}
 							onClick={(event) => {
 								// A pointer's click follows its pointer events, which already decided;
 								// detail 0 is the keyboard's Enter or Space, or a scripted click.
 								if (event.detail !== 0) return;
-								if (!item.selected) shellHaptic("selection");
-								item.onSelect();
+								tap(item);
 							}}
 							className={cn(
 								"flex size-full touch-manipulation items-center justify-center rounded-[var(--radius-full)]",

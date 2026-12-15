@@ -168,15 +168,15 @@ for (const native of [false, true]) {
 		await expect(header).toHaveCSS("position", "absolute");
 		// The phone dock floats over the page whether or not the native runtime is simulated.
 		await expect(page.locator("[data-mobile-dock]")).toHaveCSS("position", "absolute");
-		// The avatar opens status and the corner button opens conversation actions.
-		const avatarButton = header.getByRole("button", { name: "对话操作", exact: true });
+		// The avatar opens status and the corner button opens search.
+		const avatarButton = header.getByRole("button", { name: "查找聊天记录", exact: true });
 		const avatar = header.locator("[data-chat-agent-avatar]");
 		await expect(avatar).toHaveAttribute("title", bot.displayName);
 		const name = header.locator("[data-chat-agent-task]");
 		const caption = name.getByText("正在输入");
 		await expect(avatarButton).toBeVisible();
-		// The main Bot's tab root has the phone sidebar, not the account avatar.
-		const menu = header.getByRole("button", { name: "菜单", exact: true });
+		// The main Bot's tab root has a settings shortcut, not the account avatar.
+		const menu = header.getByRole("button", { name: "设置", exact: true });
 		await expect(menu).toBeVisible();
 		await expect(header.getByRole("button", { name: "我", exact: true })).toHaveCount(0);
 		await expect(caption).toHaveCSS("white-space", "nowrap");

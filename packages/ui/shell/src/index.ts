@@ -5,14 +5,13 @@
  * The shell knows nothing about which features exist. It is handed slots; it decides their shape.
  */
 
-export type { AppShellProps, MeStack, PhoneSidebarSlot, ShellTab } from "./layout/app-shell.tsx";
+export type { AppShellProps, MeStack, ShellTab } from "./layout/app-shell.tsx";
 export { AppShell } from "./layout/app-shell.tsx";
 export { ListFrame, PageFrame, workspaceCardSurface } from "./layout/frames.tsx";
 export type { LiquidLensBarProps, LiquidLensItem, LiquidLensLayer } from "./layout/liquid-lens-bar.tsx";
 export { LiquidLensBar } from "./layout/liquid-lens-bar.tsx";
 export { MobileDock } from "./layout/mobile-dock.tsx";
 export { PageLayers } from "./layout/page-layers.tsx";
-export { PhoneSidebarFooter } from "./layout/phone-sidebar.tsx";
 export { Rail } from "./layout/rail.tsx";
 export type { ShellChrome } from "./layout/shell-context.tsx";
 export { ShellProvider, useShellChrome } from "./layout/shell-context.tsx";

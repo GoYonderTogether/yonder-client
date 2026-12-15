@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { ItemDetail, MeetingRecord, Message } from "@yonder/protocol";
 import { bot, conversation, isolateChat, message, openBotProfile } from "./chat-fixture.ts";
 
-test("identity, conversation actions, meeting, task and file share one desktop detail without stale Back history", async ({
+test("identity, conversation search, meeting, task and file share one desktop detail without stale Back history", async ({
 	page,
 }, info) => {
 	await page.setViewportSize({ width: 1360, height: 820 });
@@ -67,10 +67,10 @@ test("identity, conversation actions, meeting, task and file share one desktop d
 	const pane = page.locator("[data-detail-pane]");
 	const panel = pane.locator("[data-detail-tab-panel]");
 	for (const [index, title] of [meetingTitle, taskTitle, fileTitle].entries()) {
-		await page.getByRole("button", { name: "对话操作" }).click();
-		const actions = page.getByRole("dialog", { name: "对话操作" });
+		await page.getByRole("button", { name: "查找聊天记录" }).click();
+		const actions = page.getByRole("dialog", { name: "查找聊天记录" });
 		await actions.getByRole("searchbox", { name: "查找聊天记录" }).fill(title);
-		await expect(actions.getByRole("status")).toContainText("已加载的消息中找到 1 条");
+		await expect(actions.getByRole("status")).toContainText("找到 1 条");
 		await actions.getByRole("button", { name: new RegExp(title) }).click();
 		await expect(page.locator(`[data-message-id="peer-detail-0${index + 1}"]`)).toHaveAttribute(
 			"data-message-highlighted",
@@ -81,14 +81,15 @@ test("identity, conversation actions, meeting, task and file share one desktop d
 	await openBotProfile(page);
 	await expect(panel).toHaveCount(1);
 	// On a wide desktop the header control opens Bot status as a popover, not a dock tab; the Bot
-	// profile row inside it is the entry to the Bot settings tab.
+	// preferences tab opens advanced settings.
 	await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
 	const status = page.getByRole("dialog", { name: "Bot 状态", exact: true });
 	await expect(status).toBeVisible();
 	await expect(status.getByRole("heading", { name: "近期动态", exact: true })).toBeVisible();
 	await expect(panel).toHaveCount(1);
-	await status.getByRole("button", { name: "Bot 设置", exact: true }).click();
-	await expect(pane.getByRole("region", { name: bot.displayName, exact: true })).toBeVisible();
+	await status.getByRole("radio", { name: "设定" }).click();
+	await status.getByRole("button", { name: "模型", exact: true }).click();
+	await expect(pane.getByRole("region", { name: "模型", exact: true })).toBeVisible();
 	await expect(panel).toHaveCount(1);
 	await page.getByRole("button", { name: new RegExp(meetingTitle) }).click();
 	await expect(pane.locator("[data-recording-reader]")).toContainText("已核对周会纪要");

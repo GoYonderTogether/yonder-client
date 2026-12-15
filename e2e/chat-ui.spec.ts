@@ -45,7 +45,7 @@ async function assertNoShadows(page: Page) {
 				const shadow = getComputedStyle(node).boxShadow;
 				if (
 					node.matches(
-						"[data-bot-switcher], .composer-box, [data-chat-agent-avatar], [data-chat-agent-name], [data-chat-agent-task], [data-frame-header] .ghost-icon",
+						".composer-box, [data-chat-agent-avatar], [data-chat-agent-name], [data-chat-agent-task], [data-frame-header] .ghost-icon",
 					) &&
 					shadow === allowed.control
 				)
@@ -203,11 +203,11 @@ for (const dark of [false, true]) {
 		await assertBubbles(page);
 		const toolbar = page.locator("[data-floating-frame-trailing]").getByRole("button");
 		await expect(toolbar).toHaveCount(1);
-		await expectSolidSurface(page.locator("[data-bot-switcher]"));
+		await expect(page.locator("[data-bot-switcher]")).toHaveCount(0);
 		await expectSolidSurface(page.locator("[data-chat-agent-avatar]"));
 		await expectSolidSurface(toolbar);
 		await expect(toolbar).toHaveCSS("border-radius", "9999px");
-		await expect(toolbar).toHaveAccessibleName("对话操作");
+		await expect(toolbar).toHaveAccessibleName("查找聊天记录");
 		await toolbar.click({ trial: true });
 		await assertComposer(page, 11, () => capture(page, testInfo, `desktop-${dark ? "dark" : "light"}-multiline`));
 		const inset = await page.locator('[data-page-layer="detail"]').evaluate((element) => {
@@ -231,17 +231,17 @@ for (const dark of [false, true]) {
 	});
 }
 
-test("the desktop rail centers the account avatar on the same axis as its tabs", async ({ page }, testInfo) => {
+test("the desktop rail centers the account settings on the same axis as its tabs", async ({ page }, testInfo) => {
 	await isolateChat(page);
 	await page.goto(path);
 	const nav = page.getByRole("navigation", { name: "主导航" });
-	const avatar = nav.getByRole("button", { name: "我", exact: true });
+	const settings = nav.getByRole("button", { name: "设置", exact: true });
 	for (const width of [360, 820, 1280]) {
 		await page.setViewportSize({ width, height: 850 });
-		await expect(avatar).toBeVisible();
-		const account = await avatar.boundingBox();
-		if (!account) throw new Error("Expected the desktop avatar button");
-		for (const label of ["AI", "记忆", "灵感", "任务"]) {
+		await expect(settings).toBeVisible();
+		const account = await settings.boundingBox();
+		if (!account) throw new Error("Expected the desktop settings button");
+		for (const label of ["AI", "事情", "记忆", "灵感"]) {
 			const tab = await nav.getByRole("button", { name: label, exact: true }).boundingBox();
 			if (!tab) throw new Error(`Expected the desktop tab ${label}`);
 			expect(account.x + account.width / 2).toBeCloseTo(tab.x + tab.width / 2, 1);
@@ -249,33 +249,33 @@ test("the desktop rail centers the account avatar on the same axis as its tabs",
 	}
 	await expect(page.getByRole("log")).toBeVisible();
 	await page.screenshot({ path: testInfo.outputPath("desktop-rail-aligned.png"), animations: "disabled" });
-	await avatar.click();
+	await settings.click();
 	await expect(page).toHaveURL(/\/me\/profile$/);
 	await expect(page.getByRole("button", { name: "关闭", exact: true })).toBeVisible();
 });
 
-test("desktop avatar selection, hover, keyboard focus and action icons keep their geometry without shadows", async ({
+test("desktop settings selection, hover, keyboard focus and action icons keep their geometry without shadows", async ({
 	page,
 }, testInfo) => {
 	await page.setViewportSize({ width: 1280, height: 850 });
 	await isolateChat(page);
 	await openChat(page);
 	const nav = page.getByRole("navigation", { name: "主导航" });
-	const avatar = nav.getByRole("button", { name: "我", exact: true });
-	await expect(avatar).toHaveAttribute("aria-expanded", "false");
-	const original = await avatar.boundingBox();
-	await avatar.hover();
-	await expect.poll(() => avatar.boundingBox()).toEqual(original);
-	const centering = await avatar.evaluate((button) => {
-		const face = button.querySelector("[data-avatar-fallback]");
-		if (!face) throw new Error("Expected the actual avatar");
+	const settings = nav.getByRole("button", { name: "设置", exact: true });
+	await expect(settings).toHaveAttribute("aria-expanded", "false");
+	const original = await settings.boundingBox();
+	await settings.hover();
+	await expect.poll(() => settings.boundingBox()).toEqual(original);
+	const centering = await settings.evaluate((button) => {
+		const face = button.querySelector("svg");
+		if (!face) throw new Error("Expected the actual settings");
 		const b = button.getBoundingClientRect(),
 			f = face.getBoundingClientRect();
 		return { x: f.x + f.width / 2 - b.x - b.width / 2, y: f.y + f.height / 2 - b.y - b.height / 2 };
 	});
 	expect(centering).toEqual({ x: 0, y: 0 });
 	// 「我 › 我的 Bot」 is where the create control lives now that the chat action menu is paused.
-	await page.getByRole("button", { name: "我", exact: true }).click();
+	await page.getByRole("button", { name: "设置", exact: true }).click();
 	await page
 		.getByRole("dialog", { name: "我", exact: true })
 		.getByRole("button", { name: "我的 Bot", exact: true })
@@ -298,19 +298,19 @@ test("desktop avatar selection, hover, keyboard focus and action icons keep thei
 	expect(icon.width).toBeLessThanOrEqual(24);
 	expect(icon.width).toBe(icon.height);
 	await page.keyboard.press("Escape");
-	await avatar.focus();
+	await settings.focus();
 	await page.keyboard.press("Space");
 	// The account window remembers its last section (here 「我的 Bot」) as its entry.
 	await expect(page).toHaveURL(/\/me\/bots$/);
-	await expect(avatar).toHaveCount(0);
+	await expect(settings).toHaveCount(0);
 	await expect(page.getByRole("dialog", { name: "我", exact: true })).not.toHaveCSS("box-shadow", "none");
 	await capture(page, testInfo, "desktop-me-from-keyboard");
 	await page.getByRole("button", { name: "关闭", exact: true }).click();
-	await expect(avatar).toBeFocused();
-	await expect.poll(() => avatar.boundingBox()).toEqual(original);
+	await expect(settings).toBeFocused();
+	await expect.poll(() => settings.boundingBox()).toEqual(original);
 	await page.mouse.click(1100, 600);
-	await expect(avatar).not.toBeFocused();
-	await avatar.hover();
+	await expect(settings).not.toBeFocused();
+	await settings.hover();
 	await capture(page, testInfo, "desktop-me-hover");
 	// The account window remembers its last section per account; reset it so a later test opens profile.
 	await page.evaluate(() => {

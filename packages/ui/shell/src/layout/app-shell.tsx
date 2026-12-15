@@ -11,7 +11,6 @@ import { workspaceCardInset, workspaceCardSurface } from "./frames.tsx";
 import { MeLayers } from "./me-layers.tsx";
 import type { MobileDockProps } from "./mobile-dock.tsx";
 import { MobileDock } from "./mobile-dock.tsx";
-import { PhoneSidebar } from "./phone-sidebar.tsx";
 import { Rail } from "./rail.tsx";
 import { ShellProvider } from "./shell-context.tsx";
 import type { SideStack } from "./side-layers.tsx";
@@ -30,12 +29,6 @@ export interface ShellTab {
 	unread?: TabUnreadMap;
 }
 
-export interface PhoneSidebarSlot {
-	label: string;
-	/** Rendered inside the sidebar; `close` dismisses it after a destination was chosen. */
-	content: (close: () => void) => ReactNode;
-}
-
 export interface MeStack {
 	list: ReactNode;
 	pages: readonly { key: string; content: ReactNode }[];
@@ -45,7 +38,6 @@ export interface MeStack {
 
 export interface AppShellProps {
 	tab: ShellTab;
-	renderAvatar: (size: 24 | 28 | 32) => ReactNode;
 	meLabel: string;
 	settingsLabel: string;
 	updateAction?: ReactNode;
@@ -53,8 +45,6 @@ export interface AppShellProps {
 	onOpenMe: () => void;
 	meOpen: boolean;
 	me?: MeStack | undefined;
-	/** The phone tab roots open this from their top-left button; without it they show the account avatar. */
-	sidebar?: PhoneSidebarSlot | undefined;
 	/** The right-hand side panel; the frame's top layer while it has a page. */
 	side?: SideStack | undefined;
 	desktop?: boolean;
@@ -101,14 +91,12 @@ function AppShellBody(props: AppShellProps) {
 	const layout = useShellLayout(props, container);
 	const {
 		tab,
-		renderAvatar,
 		meLabel,
 		settingsLabel,
 		updateAction,
 		inviteAction,
 		meOpen,
 		me,
-		sidebar,
 		side,
 		desktop = false,
 		onBack,
@@ -136,9 +124,6 @@ function AppShellBody(props: AppShellProps) {
 		wide,
 		phone,
 		mainBotOpen,
-		sidebarOpen,
-		setSidebarOpen,
-		dockTab,
 		setDockHeight,
 		composerOnList,
 		composerOnSide,
@@ -216,7 +201,6 @@ function AppShellBody(props: AppShellProps) {
 							labels={tab.labels}
 							ariaLabel={tab.ariaLabel}
 							unread={tab.unread}
-							renderAvatar={renderAvatar}
 							onOpenMe={(event) => {
 								if (desktop) meTrigger.current = event.currentTarget;
 								toggleMe();
@@ -321,7 +305,7 @@ function AppShellBody(props: AppShellProps) {
 						inert={sideCover}
 						composer={composer}
 						onHeightChange={setDockHeight}
-						showTabs={dockTab && !sideCover && !keyboard && !composerAttachmentOpen}
+						showTabs={!sideCover && !keyboard && !composerAttachmentOpen}
 						current={tab.current}
 						onSelect={tab.onSelect}
 						labels={tab.labels}
@@ -351,14 +335,6 @@ function AppShellBody(props: AppShellProps) {
 					) : null}
 				</AnimatePresence>
 			</div>
-			{phone && sidebar && !meOpen ? (
-				<PhoneSidebar
-					open={sidebarOpen}
-					onOpenChange={setSidebarOpen}
-					label={sidebar.label}
-					content={sidebar.content(() => setSidebarOpen(false))}
-				/>
-			) : null}
 			{workViews ? (
 				<WorkViewsHost phone={phone} blocked={meOpen || sideCover || pane.dragging || sideDragging}>
 					{workViews}

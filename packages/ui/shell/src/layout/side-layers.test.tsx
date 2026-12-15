@@ -27,7 +27,6 @@ function shell(width: number, side: SideStack | undefined, onBack = vi.fn(), des
 				labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" },
 				ariaLabel: "Tabs",
 			}}
-			renderAvatar={() => <span>avatar</span>}
 			meLabel="Me"
 			settingsLabel="Settings"
 			onOpenMe={vi.fn()}

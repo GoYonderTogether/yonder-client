@@ -69,8 +69,10 @@ test.describe("phone", () => {
 		await page.route("**/v1/bots/other/soul", (route) => route.fulfill({ json: { content: "多给实例" } }));
 		await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
 		await page.getByRole("radio", { name: "设定" }).click();
-		await expect(page.getByText("多给实例")).toBeVisible();
-		await page.getByRole("button", { name: "通过对话修改设定" }).click();
+		await page.getByRole("button", { name: "角色设定", exact: true }).click();
+		await expect(page.getByRole("textbox", { name: "我的偏好" })).toHaveValue("多给实例");
+		await page.getByRole("button", { name: "返回", exact: true }).click();
+		await page.getByRole("dialog", { name: "Bot 状态" }).getByRole("button", { name: "关闭", exact: true }).click();
 		await expect(page.getByRole("textbox", { name: /和 Willow/ })).toHaveValue("下一次再讨论");
 		await expect(page).toHaveURL(/\/ai\/willow-chat$/);
 		expect(api.sent).toEqual([]);
@@ -121,9 +123,9 @@ test.describe("phone", () => {
 		await expect(page).toHaveURL(/\/ai$/);
 		await expect(drawer).toHaveCount(0);
 		await expect(botTab()).toHaveAttribute("aria-current", "page");
-		// The main Bot is a tab root: the chat's own header (menu, Bot identity) rather than the frame's.
+		// The main Bot is a tab root: the chat's own header (settings, Bot identity) rather than the frame's.
 		await expect(
-			page.locator("[data-conversation-header]").getByRole("button", { name: "菜单", exact: true }),
+			page.locator("[data-conversation-header]").getByRole("button", { name: "设置", exact: true }),
 		).toBeVisible();
 		await expect(page.getByRole("button", { name: "Bot 状态", exact: true })).toBeVisible();
 		await expect(page.getByRole("textbox", { name: composerName })).toHaveValue(body);
@@ -147,8 +149,7 @@ test.describe("phone", () => {
 		expect(api.sent).toEqual([expect.objectContaining({ body, type: "text" })]);
 		await page.keyboard.press("Escape");
 		await expect(drawer).toHaveCount(0);
-		// Tasks is a pushed page on a phone (no tab bar): Back returns to the main Bot's chat.
-		await page.getByRole("button", { name: "返回", exact: true }).click();
+		await botTab().click();
 		await expect(page).toHaveURL(/\/ai$/);
 		await expect(botTab()).toHaveAttribute("aria-current", "page");
 		await expect(page.getByRole("log").getByText(body, { exact: true })).toBeVisible();
@@ -178,9 +179,7 @@ test.describe("phone", () => {
 		await page.goto("/messages/main");
 		const original = "留在主 Bot 里的未发送草稿";
 		await page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ }).fill(original);
-		// Tasks have no phone tab; the left menu is the way in.
-		await page.getByRole("button", { name: "菜单", exact: true }).click();
-		await page.locator("[data-phone-sidebar]").getByText("全部任务", { exact: true }).click();
+		await page.getByRole("button", { name: "事情", exact: true }).click();
 		await expect(page).toHaveURL(/\/tasks$/);
 		await openPreset(page);
 		await expect(page).toHaveURL(/\/tasks\/new$/);

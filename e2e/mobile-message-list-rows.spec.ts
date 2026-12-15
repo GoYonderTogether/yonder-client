@@ -52,7 +52,7 @@ for (const phone of [true, false]) {
 			if (phone) {
 				const bar = page.getByRole("navigation", { name: "主导航" });
 				await expect(bar.locator("ul[data-liquid-track]")).toBeVisible();
-				await expect(bar.locator("[data-liquid-cell] button")).toHaveCount(3);
+				await expect(bar.locator("[data-liquid-cell] button")).toHaveCount(4);
 			}
 		});
 	});

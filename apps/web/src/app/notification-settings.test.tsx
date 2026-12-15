@@ -40,6 +40,7 @@ vi.mock("@yonder/ui-data", () => ({
 		},
 	}),
 	usePerson: () => ({ id: "member" }),
+	useConversations: () => ({ data: { items: [] } }),
 	useNotificationPreferences: () => ({
 		data: native.preferences,
 		refetch: async () => ({ isSuccess: true, data: native.preferences }),

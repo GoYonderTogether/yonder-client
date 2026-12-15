@@ -18,34 +18,6 @@ function MainBotStar() {
 	);
 }
 
-export function BotSwitchLabel({
-	name,
-	primary,
-	remark,
-}: {
-	name: string;
-	primary: boolean | undefined;
-	remark?: string | undefined;
-}) {
-	return (
-		<span className="flex min-w-0 items-center gap-[var(--spacing-1)]">
-			<span className={remark ? "min-w-0 max-w-1/2 shrink-0 truncate" : "min-w-0 truncate"} title={name}>
-				{name}
-			</span>{" "}
-			{primary && <MainBotStar />}
-			{remark && (
-				<span
-					data-bot-switcher-remark
-					title={remark}
-					className="min-w-0 truncate border-s border-[var(--color-border-default)] ps-[var(--spacing-1)] text-caption text-[var(--color-text-secondary)]"
-				>
-					{remark}
-				</span>
-			)}
-		</span>
-	);
-}
-
 export function BotName({
 	name,
 	ownedBot,
@@ -59,7 +31,7 @@ export function BotName({
 }) {
 	const { t } = useTranslation();
 	const showOwner = owner !== undefined;
-	const role = showOwner ? undefined : ownedBot?.botRoleLabel;
+	const role = showOwner ? undefined : ownedBot?.botRoleLabel?.trim();
 	const primary = !showOwner && ownedBot?.isDefault;
 
 	const ownerText = owner?.displayName.trim() || t("bots.externalOwner");

@@ -8,6 +8,9 @@ import { BotName } from "./bot-name.tsx";
 export interface BotListProps {
 	/** Tapping a row opens that Bot's detail. */
 	onOpen: (botId: string) => void;
+	main?: Member | undefined;
+	chatAction?: (bot: Member) => ReactNode;
+	current?: string | undefined;
 	modelSummary?: (bot: Member) => ReactNode;
 }
 
@@ -15,12 +18,13 @@ export interface BotListProps {
  * 「我 › Bot」: one row per Bot this account owns, the default Bot first (15 第二节第 3 条,
  * 17 3.5). Only owned Bots — another person's Bot is not managed here.
  */
-export function BotList({ onOpen, modelSummary }: BotListProps) {
+export function BotList({ onOpen, modelSummary, main, chatAction, current }: BotListProps) {
 	const { t } = useTranslation();
 	const person = usePerson();
 	const contacts = useContacts();
 	const bots = ownedBots(contacts.data?.items, person?.id);
 
+	if (main && !bots.some((bot) => bot.id === main.id)) bots.unshift(main);
 	if (contacts.isError && !contacts.data)
 		return (
 			<div className="flex items-center gap-[var(--spacing-3)]">
@@ -52,6 +56,8 @@ export function BotList({ onOpen, modelSummary }: BotListProps) {
 					wrapTitle
 					subtitle={modelSummary ? undefined : `@${bot.handle}`}
 					trailing={modelSummary?.(bot)}
+					selected={current === bot.id}
+					endAction={chatAction?.(bot)}
 					chevron
 					onClick={() => onOpen(bot.id)}
 				/>

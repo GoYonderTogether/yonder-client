@@ -204,7 +204,6 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 					void queryClient.invalidateQueries({ queryKey, exact: true });
 			}
 			if (event.paths?.length) void invalidateMemoryFiles(queryClient, event.paths);
-			void queryClient.invalidateQueries({ queryKey: keys.memory.organization() });
 			break;
 		}
 		case "meeting.live.state": {

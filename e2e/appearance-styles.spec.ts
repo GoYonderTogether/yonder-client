@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
-import { conversation, isolateChat } from "./chat-fixture.ts";
+import { bot, conversation, isolateChat } from "./chat-fixture.ts";
 import { expectSolidSurface } from "./fixtures/surface.ts";
 
 test.use({ reducedMotion: "reduce" });
@@ -90,19 +90,17 @@ async function assertChatSurfaces(page: Page, dark: boolean, style: "classic" | 
 		// The rail's selected tab is a Semi neutral fill (`--color-bg-selected`), not a transparent cell.
 		await expect(railTab).toHaveCSS("background-color", neutralSelection(dark));
 		await expect(railTab).toHaveCSS("color", neutralText(dark));
-		// The Bot switcher names the open Bot as its current row; it carries the same neutral fill.
-		await page.locator("[data-bot-switcher]").click();
-		await expectSolidSurface(page.getByRole("menu", { name: "切换 Bot" }));
-		const selected = page
-			.getByRole("menu", { name: "切换 Bot" })
-			.getByRole("menuitemradio", { checked: true })
-			.filter({ hasText: "界面验收 BOT" });
+		// The My Bots list names the open Bot as its current row; it carries the same neutral fill.
+		await page.getByRole("button", { name: "设置", exact: true }).click();
+		await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
+		const selected = page.locator("li:has([data-open-chat]) > button[aria-current=true]");
+		await expectSolidSurface(page.locator("ul:has([data-open-chat])").last());
 		await expect(selected).toHaveCount(1);
 		await expect(selected).toHaveCSS("background-color", neutralSelection(dark));
 		await expect(selected).toHaveCSS("color", neutralText(dark));
 		const selection = await selected.evaluate((element) => getComputedStyle(element, "::selection").backgroundColor);
 		expect(selection).toBe(neutralSelection(dark));
-		await page.keyboard.press("Escape");
+		await page.locator(`[data-open-chat="${bot.id}"]`).click();
 	}
 }
 
@@ -114,11 +112,30 @@ for (const dark of [false, true]) {
 		}, info) => {
 			await page.setViewportSize({ width: 1440, height: 960 });
 			await isolateChat(page, { dark });
+			const second = { ...bot, id: "second", isDefault: false, displayName: "Second" };
+			await page.route("**/v1/contacts", (route) => route.fulfill({ json: { items: [second] } }));
+			await page.route("**/v1/conversations", (route) =>
+				route.fulfill({
+					json: {
+						items: [
+							conversation,
+							{
+								...conversation,
+								isPrimary: false,
+								id: "second-chat",
+								members: conversation.members.map((m) =>
+									m.memberId === bot.id ? { ...m, memberId: second.id, displayName: second.displayName } : m,
+								),
+							},
+						],
+					},
+				}),
+			);
 			await selectStyle(page, style);
 			await capture(page, info, `desktop-settings-${style}-${dark ? "dark" : "light"}`);
 			await assertChatSurfaces(page, dark, style);
 			await capture(page, info, `desktop-chat-${style}-${dark ? "dark" : "light"}`);
-			await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "任务", exact: true }).click();
+			await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "事情", exact: true }).click();
 			const segment = page.getByRole("radiogroup").getByRole("radio", { checked: true }).locator("+ span");
 			await expect(segment).toHaveCSS("background-color", neutralSelection(dark));
 			await expect(segment).toHaveCSS("color", neutralText(dark));

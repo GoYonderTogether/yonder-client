@@ -247,7 +247,7 @@ test("desktop work views stay in the real app shell and open the existing native
 	await expect(pane.getByRole("tab")).toHaveCount(1);
 	await pane.getByRole("button", { name: "关闭全部", exact: true }).click();
 	await expect(pane).toBeHidden();
-	await page.getByRole("button", { name: "任务", exact: true }).click();
+	await page.getByRole("button", { name: "事情", exact: true }).click();
 	await expect(page).toHaveURL(/\/tasks$/);
 	await page.getByText(task.title, { exact: true }).click();
 	await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));

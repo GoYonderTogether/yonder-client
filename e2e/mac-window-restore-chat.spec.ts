@@ -32,10 +32,10 @@ test("Mac narrow Bot status leaves the navigation rail and traffic-light zone un
 	const status = page.getByRole("dialog", { name: "Bot 状态", exact: true });
 	await expect(status).toBeVisible();
 	await expect(rail).toBeVisible();
-	await expect(rail.getByRole("button", { name: "任务" })).toBeEnabled();
+	await expect(rail.getByRole("button", { name: "事情" })).toBeEnabled();
 	expect(await rail.boundingBox()).toEqual(before);
 	await expect(dock).toHaveAttribute("aria-hidden", "true");
-	for (const item of [status, status.getByRole("button", { name: "Bot 设置", exact: true })]) {
+	for (const item of [status, status.getByRole("button", { name: "基本资料", exact: true })]) {
 		const box = await item.boundingBox();
 		if (!box) throw new Error("Expected bounded details");
 		expect(box.x).toBeGreaterThanOrEqual(before.x + before.width - 1);
@@ -82,8 +82,9 @@ test("Mac keeps a draft when switching Bots in a narrow window and restores the 
 	const chatInput = page.getByRole("textbox", { name: new RegExp(other.title) });
 	await chatInput.fill("切换宽度时保留草稿");
 	const switchBot = async (name: string) => {
-		await page.getByRole("button", { name: "切换 Bot", exact: true }).click();
-		await page.getByRole("menuitemradio", { name, exact: true }).click();
+		await page.getByRole("button", { name: "设置", exact: true }).click();
+		await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
+		await page.getByRole("button", { name: new RegExp(`^打开与 ${name}`) }).click();
 	};
 	await switchBot(bot.displayName);
 	await expect(page).toHaveURL(/\/ai$/);

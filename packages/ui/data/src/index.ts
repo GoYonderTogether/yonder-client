@@ -33,8 +33,6 @@ export { useBotStatus } from "./hooks/bot-status.ts";
 export {
 	ownedBots,
 	useDeleteBot,
-	useReception,
-	useSetReception,
 	useUpdateBot,
 	useUploadBotAvatar,
 } from "./hooks/bots.ts";
@@ -123,14 +121,6 @@ export {
 } from "./hooks/scenes.ts";
 export { useSchedule, useScheduleActions, useSchedules } from "./hooks/schedules.ts";
 export { useSkill, useSkillActions, useSkillFile, useSkills } from "./hooks/skills.ts";
-export {
-	useEditSocialLibrary,
-	useMemoryOrganization,
-	useReviewMemoryOrganization,
-	useSaveSocialPersona,
-	useSocialLibrary,
-	useSocialPersona,
-} from "./hooks/social.ts";
 export { type ReleaseChannel, type UpdateChannel, useUpdateChannel } from "./hooks/update-channel.ts";
 export { useOutwardActions, useStartBotChat, useVisitActions } from "./hooks/visits.ts";
 export { useWatches } from "./hooks/watches.ts";

@@ -61,13 +61,6 @@ test("a stranger who is a person is added, not messaged", async () => {
 	expect(onMessage).not.toHaveBeenCalled();
 });
 
-test("a person's card can open their reception Bot", async () => {
-	const onMatter = vi.fn();
-	show(person({ relation: "none" }), { onAddContact: vi.fn(), onMatter });
-	await userEvent.click(screen.getByRole("button", { name: "Talk to their Bot" }));
-	expect(onMatter).toHaveBeenCalledOnce();
-});
-
 test("someone else's Bot starts a chat through the caller's callback, never a request of its own", async () => {
 	const onChat = vi.fn();
 	const onAddContact = vi.fn();
@@ -125,7 +118,7 @@ test("a failed action shows the real reason", () => {
 	expect(screen.getByRole("alert")).toHaveTextContent("This group chat is closed");
 });
 
-test("a person's card lists their Bots, the reception Bot marked, and a tap opens one", async () => {
+test("a person's card lists their Bots, without a reception shortcut, and a tap opens one", async () => {
 	const onOpenBot = vi.fn();
 	show(
 		person({
@@ -139,7 +132,8 @@ test("a person's card lists their Bots, the reception Bot marked, and a tap open
 		{ onAddContact: vi.fn(), onOpenBot },
 	);
 	expect(screen.getByRole("heading", { name: "Their Bots" })).toBeVisible();
-	expect(screen.getByText("Reception")).toBeVisible();
+	expect(screen.queryByText("Reception")).toBeNull();
+	expect(screen.queryByRole("button", { name: "Talk to their Bot" })).toBeNull();
 	await userEvent.click(screen.getByRole("button", { name: /Helper/ }));
 	expect(onOpenBot).toHaveBeenCalledWith("botother12");
 });

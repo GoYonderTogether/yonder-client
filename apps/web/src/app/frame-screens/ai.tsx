@@ -1,5 +1,4 @@
 import { BOT_VISITS_PATH } from "@yonder/ui-shell";
-import { BotSwitcher } from "../../pages/ai/bot-switcher.tsx";
 import { VisitsList } from "../../pages/ai/visits-list.tsx";
 import { ConversationPage } from "../../pages/messages-page.tsx";
 import { NotFoundPage } from "../../pages/not-found-page.tsx";
@@ -25,11 +24,6 @@ export function AiContent(ctx: FrameScreenContext) {
 			onOpenMember={ctx.onOpenMember}
 			botSettings={ctx.botSettings}
 			onMention={ctx.onMention}
-			leading={
-				ctx.desktop ? (
-					<BotSwitcher current={conversation} readActive={readActive} visitsOpen={visits.route} onOpen={ctx.tabs.go} />
-				) : undefined
-			}
 		/>
 	);
 }

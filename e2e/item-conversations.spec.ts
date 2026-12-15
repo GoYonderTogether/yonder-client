@@ -464,11 +464,11 @@ for (const layout of ["desktop", "mobile"] as const) {
 			if (layout === "desktop") {
 				await openBotProfile(page);
 				await expect(
-					page.locator("[data-detail-pane]").getByRole("button", { name: "基本资料", exact: true }),
+					page.locator("[data-detail-pane]").getByRole("region", { name: "基本资料", exact: true }),
 				).toBeVisible();
 				await page.getByRole("button", { name: "Bot 状态", exact: true }).click();
 				await expect(
-					page.locator("[data-detail-pane]").getByRole("button", { name: "基本资料", exact: true }),
+					page.locator("[data-detail-pane]").getByRole("region", { name: "基本资料", exact: true }),
 				).toBeVisible();
 				await page.keyboard.press("Escape");
 				await expect(page.getByRole("button", { name: "Bot 状态", exact: true })).toBeFocused();

@@ -488,7 +488,7 @@ for (const width of [1280, 390]) {
 			};
 		});
 		await page.goto("/tasks");
-		const entry = page.getByRole("button", { name: "我", exact: true });
+		const entry = page.getByRole("button", { name: "设置", exact: true });
 		await entry.click();
 		await page.getByRole("button", { name: "模型", exact: true }).click();
 		await page.getByRole("button", { name: "供应商", exact: true }).click();

@@ -161,7 +161,7 @@ test.skip("an empty Contacts workspace can restore the list and other tabs stay 
 	await drag(page, seam, -160);
 	await page.mouse.up();
 	await expect(restore).toBeVisible();
-	await page.getByRole("navigation").getByRole("button", { name: "任务", exact: true }).click();
+	await page.getByRole("navigation").getByRole("button", { name: "事情", exact: true }).click();
 	await expect(list).toBeVisible();
 	await page.getByRole("navigation").getByRole("button", { name: "联系人", exact: true }).click();
 	await expect(list).toBeHidden();

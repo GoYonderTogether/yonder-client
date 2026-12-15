@@ -20,7 +20,6 @@ const props: AppShellProps = {
 		labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" },
 		ariaLabel: "Tabs",
 	},
-	renderAvatar: () => null,
 	meLabel: "Me",
 	settingsLabel: "Settings",
 	onOpenMe() {},
@@ -130,9 +129,9 @@ test.each([1280, 820, 390])("desktop settings suspend the main rail at %spx", (w
 	const close = vi.fn();
 	const { container, rerender } = render(<AppShell {...props} desktop onOpenMe={open} />);
 	const rail = screen.getByRole("navigation", { name: "Tabs" });
-	fireEvent.click(screen.getByRole("button", { name: "Me" }));
+	expect(screen.queryByRole("button", { name: "Me" })).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-	expect(open).toHaveBeenCalledTimes(2);
+	expect(open).toHaveBeenCalledTimes(1);
 	rerender(
 		<AppShell
 			{...props}
@@ -166,7 +165,7 @@ test.each([1280, 820, 390])("desktop settings suspend the main rail at %spx", (w
 	expect(close).toHaveBeenCalledTimes(1);
 	rerender(<AppShell {...props} desktop onOpenMe={open} />);
 	expect(screen.getByRole("navigation", { name: "Tabs" })).toBeVisible();
-	expect(open).toHaveBeenCalledTimes(2);
+	expect(open).toHaveBeenCalledTimes(1);
 });
 
 test("phone layout omits the desktop settings shortcut", () => {
@@ -183,13 +182,13 @@ const mainBot = (onSelect = () => {}) => ({
 	locationKey: "/messages/main",
 });
 
-test("the main Bot is a tab root: the account avatar on the left, the tab bar below, no back", () => {
+test("the main Bot is a tab root: settings on the left, the tab bar below, no back", () => {
 	viewport(390);
 	const open = vi.fn();
 	render(<AppShell {...mainBot()} onOpenMe={open} />);
 	expect(screen.queryByRole("button", { name: "Back" })).not.toBeInTheDocument();
-	expect(screen.queryByRole("button", { name: "Settings" })).not.toBeInTheDocument();
-	fireEvent.click(screen.getByRole("button", { name: "Me" }));
+	expect(screen.queryByRole("button", { name: "Me" })).not.toBeInTheDocument();
+	fireEvent.click(screen.getByRole("button", { name: "Settings" }));
 	expect(open).toHaveBeenCalledTimes(1);
 	expect(screen.getByRole("button", { name: "Yonder" })).toHaveAttribute("aria-current", "page");
 });

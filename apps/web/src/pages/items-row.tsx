@@ -60,7 +60,11 @@ export function ItemRow({
 			}
 			selected={selected}
 			onClick={onOpen}
-			title={<span ref={reading(subtitle ? item.title : t("nav.tasks"), subtitle || item.title)}>{item.title}</span>}
+			title={
+				<span ref={reading(subtitle ? item.title : t("nav.tasks"), subtitle || item.title, selected)}>
+					{item.title}
+				</span>
+			}
 			trailing={<UnreadBadge count={unreadCount} />}
 			subtitle={
 				running || subtitle ? (

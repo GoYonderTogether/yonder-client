@@ -14,13 +14,15 @@ import { useMemoir } from "./use-memoir.ts";
 import "./memoir.css";
 
 type Mode = "memoir" | "timeline";
-export function MemoirTimeline() {
+export function MemoirTimeline({ initialEntry }: { initialEntry?: string | undefined }) {
 	const { t } = useTranslation();
 	const me = useMe().data;
 	const memoir = useMemoir();
 	const key = `yonder.memory.mode:${me?.member.id ?? ""}`;
-	const [chosen, setChosen] = useState<{ key: string; mode: Mode } | null>(null);
-	const [entry, setEntry] = useState<string>();
+	const [chosen, setChosen] = useState<{ key: string; mode: Mode } | null>(
+		initialEntry ? { key, mode: "timeline" } : null,
+	);
+	const [entry, setEntry] = useState(initialEntry);
 	const [theme, setTheme] = useState<string>();
 	const [preview, setPreview] = useState<PreviewFile>();
 	let saved: string | null = null;

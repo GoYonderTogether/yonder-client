@@ -47,7 +47,7 @@ test("all Bot settings share the same single desktop header; collapse keeps prof
 	await page.setViewportSize({ width: 1440, height: 875 });
 	await start(page);
 	await openBotProfile(page);
-	await expect(dock(page).getByRole("button", { name: "基本资料", exact: true })).toBeVisible();
+	await expect(dock(page).getByRole("region", { name: "基本资料", exact: true })).toBeVisible();
 	await inSettings(page);
 	const shot = async (file: string) => {
 		await page.mouse.move(60, 545);
@@ -59,13 +59,13 @@ test("all Bot settings share the same single desktop header; collapse keeps prof
 	await expect(reveal(page)).toBeFocused();
 	await reveal(page).click();
 	const enter = async (label: RegExp, region: string, file: string) => {
-		await buttons(page, label).click();
+		await page.getByRole("button", { name: label }).click();
 		await expect(dock(page).getByRole("region", { name: region, exact: true })).toBeVisible();
 		await expect(back(page)).toHaveCount(1);
 		await inSettings(page);
 		await shot(file);
 	};
-	await enter(/^基本资料/, "基本资料", "02-basic-profile.png");
+	await expect(back(page)).toBeVisible();
 	const name = dock(page).getByRole("textbox", { name: "名字", exact: true });
 	await expect(name).toHaveValue(bot.displayName);
 	await name.fill("草稿名称");
@@ -78,11 +78,10 @@ test("all Bot settings share the same single desktop header; collapse keeps prof
 	await back(page).click();
 	await page.getByRole("dialog", { name: "放弃更改" }).getByRole("button", { name: "放弃更改" }).click();
 
-	await buttons(page, /^更多设置/).click();
-	await enter(/^对外人格/, "对外人格", "03-persona.png");
+	await expect(page.getByRole("button", { name: /^对外接待/ })).toHaveCount(0);
+	await enter(/^角色设定/, "角色设定", "03-role.png");
 	await back(page).click();
-	await enter(/^灵魂/, "灵魂", "04-soul.png");
-	await back(page).click();
+
 	await enter(/^模型/, "模型", "05-model.png");
 	await enter(/^默认模型/, "默认模型", "06-default-model.png");
 	await back(page).click();
@@ -140,7 +139,7 @@ test("a narrow floating profile can be collapsed and resumed", async ({ page }, 
 	await page.setViewportSize({ width: 680, height: 830 });
 	await start(page);
 	await openBotProfile(page);
-	await buttons(page, /^基本资料/).click();
+
 	await inSettings(page);
 	await expect(back(page)).toBeVisible();
 	await expect(collapse(page)).toBeInViewport();
@@ -156,7 +155,7 @@ test("a narrow floating profile can be collapsed and resumed", async ({ page }, 
 	await expect(reveal(page)).toBeFocused();
 });
 
-test("Bot activity and conversation actions are separate; returning to the chat keeps the draft", async ({ page }) => {
+test("Bot activity and conversation search are separate; returning to the chat keeps the draft", async ({ page }) => {
 	await page.setViewportSize({ width: 1440, height: 820 });
 	await start(page);
 	const input = page.getByRole("textbox", { name: /界面验收/ });
@@ -170,17 +169,19 @@ test("Bot activity and conversation actions are separate; returning to the chat 
 	expect(color).toMatch(/^rgb\(/);
 	await identity.click();
 	await expect(status.locator("[data-avatar-fallback]")).toHaveCSS("background-color", color);
-	const actions = page.getByRole("button", { name: "对话操作" });
+	const actions = page.getByRole("button", { name: "查找聊天记录" });
 	await actions.click();
 	await expect(status).toHaveCount(0);
 	await expect(dock(page)).toHaveCount(0);
-	await expect(page.getByRole("switch", { name: "消息免打扰" })).toBeVisible();
+	await expect(page.getByRole("searchbox", { name: "查找聊天记录" })).toBeFocused();
+	await expect(page.getByRole("switch", { name: "消息免打扰" })).toHaveCount(0);
 	await page.keyboard.press("Escape");
 	await expect(actions).toBeFocused();
 	await openBotProfile(page);
-	await expect(dock(page).locator("[data-avatar-fallback]").first()).toHaveCSS("background-color", color);
-	await buttons(page, /^想改名字/).click();
-	await expect(input).toBeFocused();
+	await back(page).click();
+	await expect(status.getByRole("radio", { name: "设定" })).toBeChecked();
+	await expect(status.getByRole("button", { name: /^想改名字/ })).toHaveCount(0);
+	await page.keyboard.press("Escape");
 	await expect(input).toHaveValue("保留我的话");
 });
 test("file and image readers can be closed independently of the chat", async ({ page }, info) => {
@@ -207,7 +208,7 @@ test("file and image readers can be closed independently of the chat", async ({ 
 	});
 	const editor = page.locator("[data-native-composer] textarea");
 	await editor.fill("保留这条草稿");
-	const trigger = page.locator("[data-bot-switcher]");
+	const trigger = page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "设置", exact: true });
 	const startPosition = await trigger.boundingBox();
 	for (const { name } of attachments) {
 		await page.getByRole("button", { name: `打开 ${name}`, exact: true }).click();

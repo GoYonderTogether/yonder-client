@@ -3,7 +3,9 @@ import type { Messages } from "./en.ts";
 /** 「我的 Bot」：表单、详情与列表（15、17 两稿）。 */
 export const botMessagesZhCN: Messages["bots"] = {
 	title: "Bot",
+	openChat: "打开与 {{name}} 的对话",
 	myBots: "我的 Bot",
+	switchBot: "切换 Bot",
 	list: "Bot 列表",
 	defaultLabel: "默认 Bot",
 	mainLabel: "主 Bot",
@@ -15,10 +17,8 @@ export const botMessagesZhCN: Messages["bots"] = {
 	roleControls: "请输入单行文字。",
 	settings: "Bot 设置",
 	moreSettings: "更多设置",
-	tellMe: "想改名字、头像或语气？跟我说",
 	basicProfile: "基本资料",
 	basicProfileSummary: "头像、名字和职责备注",
-	externalPersonaSummary: "设置这个 Bot 与外部联系人的交流方式",
 	channels: "渠道",
 	channelsSummary: "查看这个 Bot 的渠道连接",
 	avatarSection: "头像",

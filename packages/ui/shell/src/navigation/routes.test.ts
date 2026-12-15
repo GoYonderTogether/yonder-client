@@ -2,9 +2,9 @@ import { describe, expect, test } from "vitest";
 import { isTab, locate, MOBILE_TABS, ROUTES, TAB_SPECS, TABS, tabPath } from "./routes.ts";
 
 describe("the tab registry", () => {
-	test("the phone dock has three tabs and desktop adds tasks", () => {
-		expect(MOBILE_TABS).toEqual(["ai", "memory", "ideas"]);
-		expect(TABS.map(tabPath)).toEqual(["/ai", "/memory", "/ideas", "/tasks"]);
+	test("desktop and phone expose the same destinations in the same order", () => {
+		expect(MOBILE_TABS).toBe(TABS);
+		expect(TABS.map(tabPath)).toEqual(["/ai", "/tasks", "/memory", "/ideas"]);
 		expect(TAB_SPECS.ai).toMatchObject({ hasList: false, composer: true });
 		expect(isTab("me")).toBe(false);
 		expect(isTab("people")).toBe(false);

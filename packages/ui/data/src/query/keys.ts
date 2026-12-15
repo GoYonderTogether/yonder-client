@@ -27,7 +27,6 @@ export const keys = {
 		files: (prefix: string) => ["memory", "file-list", prefix] as const,
 		file: (path: string) => ["memory", "file", path] as const,
 		revisions: (path: string) => ["memory", "file", path, "revisions"] as const,
-		organization: () => ["memory", "organization"] as const,
 		folders: () => ["memory", "folders"] as const,
 		entity: (id: string) => ["memory", "entity", id] as const,
 	},
@@ -98,9 +97,6 @@ export const keys = {
 	memberProfile: (handle: string) => ["member-profile", handle] as const,
 	publicMemberProfile: (handle: string) => ["member-profile", "public", handle] as const,
 	privacy: () => ["privacy"] as const,
-	reception: () => ["reception"] as const,
-	socialLibrary: () => ["memory", "social-library"] as const,
-	socialPersona: (botId: string) => ["social-persona", botId] as const,
 	items: {
 		unread: () => ["items", "unread"] as const,
 		all: () => ["items"] as const,

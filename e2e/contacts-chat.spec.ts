@@ -1,5 +1,5 @@
 import { devices, expect, test } from "@playwright/test";
-import { bot, conversation, isolateChat, message, openBotProfile, person } from "./chat-fixture.ts";
+import { bot, conversation, isolateChat, message, openBotStatus, person } from "./chat-fixture.ts";
 
 const friend = { ...person, id: "friend", handle: "friend", displayName: "林晓" };
 const otherBot = { ...bot, id: "other-bot", handle: "otherbot", displayName: "Dusty", isDefault: false };
@@ -140,8 +140,9 @@ for (const [layout, first] of [
 				`对 ${otherBot.displayName} 说点什么`,
 			);
 			await expect.poll(api.connected).toBe(true);
-			await openBotProfile(page);
-			await page.getByRole("button", { name: "更多设置" }).click();
+			await openBotStatus(page);
+			await page.getByRole("radio", { name: "设定" }).click();
+
 			await page.getByRole("button", { name: "删除 Bot", exact: true }).click();
 			await page.getByRole("dialog").getByRole("button", { name: "删除", exact: true }).click();
 

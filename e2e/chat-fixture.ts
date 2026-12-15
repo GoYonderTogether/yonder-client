@@ -217,8 +217,7 @@ export async function openBotStatus(page: Page) {
 
 export async function openBotProfile(page: Page) {
 	await openBotStatus(page);
-	await page
-		.getByRole("dialog", { name: "Bot 状态", exact: true })
-		.getByRole("button", { name: "Bot 设置", exact: true })
-		.click();
+	const dialog = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+	await dialog.getByRole("radio", { name: "设定" }).click();
+	await dialog.getByRole("button", { name: "基本资料", exact: true }).click();
 }

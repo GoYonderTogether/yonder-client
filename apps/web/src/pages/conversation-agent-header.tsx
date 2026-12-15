@@ -1,15 +1,15 @@
 import { conversationBotOwner } from "@yonder/chat-model";
-import type { Conversation, ConversationMember, Member, Message } from "@yonder/protocol";
-import { Avatar, Button, cn, IconButton, MENU_ITEM, SearchInput } from "@yonder/ui-components";
+import type { Conversation, ConversationMember, Member } from "@yonder/protocol";
+import { Avatar, cn, IconButton } from "@yonder/ui-components";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { Ellipsis } from "lucide-react";
-import { type ReactNode, useContext, useLayoutEffect, useState } from "react";
+import { Ellipsis, Search } from "lucide-react";
+import { useContext, useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ConversationNotificationSettings } from "../app/conversation-notification-settings.tsx";
-import { type WebChatAnchor, WebChatPopover } from "../app/web-chat-popover.tsx";
+import { type ChatPopoverContent, type WebChatAnchor, WebChatPopover } from "../app/web-chat-popover.tsx";
 import { BotName } from "../features/members/index.ts";
 import { botAvatarLook } from "../features/shared/bot-avatar-art.ts";
 import { BotMotion } from "./bot-motion.tsx";
+import { ConversationActions, ConversationSearch, type HistoryProps } from "./conversation-search.tsx";
 import { MessageMenu, pauseReplyMenuItem } from "./message-menu.tsx";
 import { BotTabWork } from "./unread-badge.tsx";
 import { type BotActivity, useBotAction } from "./use-bot-action.ts";
@@ -167,16 +167,7 @@ export function ConversationAgentStatus({ text }: { text: string }) {
 	);
 }
 
-export type ConversationBotSettings = (close: () => void, statusText?: string) => ReactNode;
-
-type HistoryProps = {
-	conversation: Conversation;
-	messages: readonly Message[];
-	onJump: (id: string) => void;
-	loadEarlier: (() => void) | undefined;
-	loading: boolean;
-	failed: boolean;
-};
+export type ConversationBotSettings = ChatPopoverContent;
 
 export function ConversationSettingsButton({
 	onOpen,
@@ -187,13 +178,32 @@ export function ConversationSettingsButton({
 	bot: boolean;
 }) {
 	const { t } = useTranslation();
-	const label = t(bot ? "messages.actions" : "chat.settings");
+	const searchOnly = bot && history.conversation.isPrimary;
+	const [searching, setSearching] = useState(false);
+	const label = t(searchOnly ? "messages.searchHistory" : bot ? "messages.actions" : "chat.settings");
+	const Icon = searchOnly ? Search : Ellipsis;
 	const trigger = (anchor?: WebChatAnchor) => (
-		<IconButton size="sm" aria-label={label} aria-haspopup="dialog" title={label} onClick={onOpen} {...anchor}>
-			<Ellipsis size={ICON_SIZE.md} aria-hidden="true" />
+		<IconButton
+			size="sm"
+			aria-label={label}
+			aria-haspopup="dialog"
+			title={label}
+			onClick={searchOnly ? () => setSearching(true) : onOpen}
+			{...anchor}
+		>
+			<Icon size={ICON_SIZE.md} aria-hidden="true" />
 		</IconButton>
 	);
 	if (!bot) return trigger();
+	if (searchOnly)
+		return (
+			<>
+				{trigger()}
+				{searching && (
+					<ConversationSearch key={history.conversation.id} {...history} close={() => setSearching(false)} />
+				)}
+			</>
+		);
 	return (
 		<WebChatPopover label={label} trailing trigger={trigger}>
 			{(close) => (
@@ -206,57 +216,5 @@ export function ConversationSettingsButton({
 				/>
 			)}
 		</WebChatPopover>
-	);
-}
-
-function ConversationActions({ conversation, messages, loadEarlier, loading, failed, onJump }: HistoryProps) {
-	const { t, i18n } = useTranslation();
-	const [query, setQuery] = useState("");
-	const search = query.trim().toLowerCase();
-	const results = search
-		? messages
-				.flatMap(({ id, body, attachments, createdAt, meeting, taskSession, recalled }) => {
-					if (recalled) return [];
-					const text = [body, meeting?.title, taskSession?.title, ...attachments.map((file) => file.name)]
-						.filter(Boolean)
-						.join(" ");
-					const at = text.toLowerCase().indexOf(search);
-					if (at < 0) return [];
-					const start = Math.max(0, at - 18);
-					return [{ id, createdAt, excerpt: (start ? "…" : "") + text.slice(start, at + search.length + 60) }];
-				})
-				.reverse()
-		: [];
-	return (
-		<div className="flex flex-col gap-[var(--spacing-2)]">
-			<SearchInput
-				placeholder={t("messages.searchHistory")}
-				value={query}
-				onChange={(event) => setQuery(event.target.value)}
-			/>
-			{!search && !conversation.closedReason ? (
-				<ConversationNotificationSettings id={conversation.id} muted={Boolean(conversation.muted)} compact />
-			) : null}
-			{search ? (
-				<>
-					<p role="status" className="px-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]">
-						{t("messages.loadedMatches", { count: results.length })}
-					</p>
-					{loadEarlier ? (
-						<Button variant="link" size="sm" disabled={loading} onClick={loadEarlier}>
-							{t(loading ? "chat.loadingEarlier" : failed ? "chat.retryEarlier" : "messages.searchEarlier")}
-						</Button>
-					) : null}
-					{results.map(({ id, createdAt, excerpt }) => (
-						<button type="button" key={id} onClick={() => onJump(id)} className={cn(MENU_ITEM, "flex-col items-start")}>
-							<time className="text-caption text-[var(--color-text-secondary)]" dateTime={createdAt}>
-								{new Date(createdAt).toLocaleString(i18n.language, { dateStyle: "short", timeStyle: "short" })}
-							</time>
-							<span className="line-clamp-2 wrap-anywhere">{excerpt}</span>
-						</button>
-					))}
-				</>
-			) : null}
-		</div>
 	);
 }

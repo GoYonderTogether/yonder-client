@@ -88,6 +88,8 @@ export interface ListRowProps extends Omit<ButtonHTMLAttributes<HTMLButtonElemen
 	subtitle?: ReactNode;
 	/** Right side: a value, a time, a badge. */
 	trailing?: ReactNode;
+	/** Separate interactive control beside the row button. */
+	endAction?: ReactNode;
 	/** Shows a chevron: this row opens another screen. */
 	chevron?: boolean;
 	selected?: boolean;
@@ -105,6 +107,7 @@ export function ListRow({
 	wrapTitle = false,
 	subtitle,
 	trailing,
+	endAction,
 	chevron = false,
 	selected = false,
 	tone = "default",
@@ -113,49 +116,58 @@ export function ListRow({
 	type = "button",
 	...rest
 }: ListRowProps) {
+	const button = (
+		<button
+			type={type}
+			aria-current={selected ? "true" : undefined}
+			className={cn(
+				ROW_BODY,
+				Boolean(endAction) && "min-w-0 flex-1",
+				"transition-colors duration-[var(--duration-fast)]",
+				"enabled:hover:bg-[var(--color-bg-hover)] enabled:active:bg-[var(--color-bg-active)] disabled:cursor-default",
+				"focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]",
+				selected && "bg-[var(--color-bg-selected)] aria-[current=true]:enabled:hover:bg-[var(--color-bg-selected)]",
+				className,
+			)}
+			{...rest}
+		>
+			{leading ? <span className="icons-sm flex shrink-0 items-center">{leading}</span> : null}
+			<span className="flex min-w-0 flex-1 flex-col">
+				<span
+					className={cn(
+						"text-body",
+						!wrapTitle && "truncate",
+						tone === "danger"
+							? "text-[var(--color-danger)]"
+							: tone === "accent"
+								? "text-[var(--color-accent-text)]"
+								: "text-[var(--color-text-primary)]",
+					)}
+				>
+					{title}
+				</span>
+				{subtitle ? <span className="truncate text-caption text-[var(--color-text-tertiary)]">{subtitle}</span> : null}
+			</span>
+			{trailing ? (
+				<span className="icons-sm max-w-[55%] shrink-0 truncate text-body text-[var(--color-text-tertiary)]">
+					{trailing}
+				</span>
+			) : null}
+			{chevron ? (
+				<ChevronRight aria-hidden className="size-[var(--icon-sm)] shrink-0 text-[var(--color-text-tertiary)]" />
+			) : null}
+		</button>
+	);
+	if (endAction)
+		return (
+			<li className={cn(ROW_LINE, "flex items-center gap-[var(--spacing-2)] pe-[var(--spacing-3)]")}>
+				{button}
+				{endAction}
+			</li>
+		);
 	return (
 		<RowActionItem actions={actions} className={ROW_LINE}>
-			<button
-				type={type}
-				aria-current={selected ? "true" : undefined}
-				className={cn(
-					ROW_BODY,
-					"transition-colors duration-[var(--duration-fast)]",
-					"enabled:hover:bg-[var(--color-bg-hover)] enabled:active:bg-[var(--color-bg-active)] disabled:cursor-default",
-					"focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]",
-					selected && "bg-[var(--color-bg-selected)] aria-[current=true]:enabled:hover:bg-[var(--color-bg-selected)]",
-					className,
-				)}
-				{...rest}
-			>
-				{leading ? <span className="icons-sm flex shrink-0 items-center">{leading}</span> : null}
-				<span className="flex min-w-0 flex-1 flex-col">
-					<span
-						className={cn(
-							"text-body",
-							!wrapTitle && "truncate",
-							tone === "danger"
-								? "text-[var(--color-danger)]"
-								: tone === "accent"
-									? "text-[var(--color-accent-text)]"
-									: "text-[var(--color-text-primary)]",
-						)}
-					>
-						{title}
-					</span>
-					{subtitle ? (
-						<span className="truncate text-caption text-[var(--color-text-tertiary)]">{subtitle}</span>
-					) : null}
-				</span>
-				{trailing ? (
-					<span className="icons-sm max-w-[55%] shrink-0 truncate text-body text-[var(--color-text-tertiary)]">
-						{trailing}
-					</span>
-				) : null}
-				{chevron ? (
-					<ChevronRight aria-hidden className="size-[var(--icon-sm)] shrink-0 text-[var(--color-text-tertiary)]" />
-				) : null}
-			</button>
+			{button}
 		</RowActionItem>
 	);
 }

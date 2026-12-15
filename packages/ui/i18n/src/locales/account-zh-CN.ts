@@ -8,7 +8,6 @@ export const accountMessagesZhCN = {
 		close: "关闭",
 		sections: {
 			account: "账号与安全",
-			reception: "对外接待",
 			quota: "额度",
 			models: "模型",
 			skills: "技能",

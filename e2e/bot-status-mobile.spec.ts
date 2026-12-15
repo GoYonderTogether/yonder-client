@@ -1,5 +1,5 @@
-import { devices, expect, test } from "@playwright/test";
-import { bot, conversation, isolateChat, message, openBotStatus } from "./chat-fixture.ts";
+import { devices, expect, type Page, test } from "@playwright/test";
+import { bot, conversation, isolateChat, message, openBotStatus, person } from "./chat-fixture.ts";
 
 const { defaultBrowserType: _browser, ...phone } = devices["iPhone 13"];
 test.use({ ...phone, reducedMotion: "no-preference", deviceScaleFactor: 1 });
@@ -23,6 +23,7 @@ test("phone Bot status follows the avatar, cancels an interrupted swipe, and sur
 	await page.goto("/ai");
 	const trigger = page.getByRole("button", { name: "Bot 状态", exact: true });
 	const dialog = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+	await expect(dialog.locator("[data-bot-choices]")).toHaveCount(0);
 	const pencil = dialog.locator("[data-reveal-target] .glass-control");
 	const frame = dialog.locator("..");
 	const scroll = dialog.locator("[data-bot-status-scroll]");
@@ -54,7 +55,7 @@ test("phone Bot status follows the avatar, cancels an interrupted swipe, and sur
 	});
 	await expect(dialog.getByText("会议纪要 18", { exact: true })).toBeInViewport();
 	await expect(dialog.getByRole("button", { name: "关闭", exact: true })).toBeInViewport();
-	await expect(dialog.getByRole("button", { name: "Bot 设置", exact: true })).toBeInViewport();
+	await expect(dialog.getByRole("button", { name: "基本资料", exact: true })).toBeInViewport();
 	await page.setViewportSize({ width: 390, height: 844 });
 	await expect(dialog).toHaveCSS("width", "390px");
 	await drag("touchEnd");
@@ -88,6 +89,32 @@ test.describe("short desktop", () => {
 		await expect(dialog).not.toHaveAttribute("aria-modal", "true");
 		await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", "wide");
 	});
+});
+
+test("phone profile slides over the existing Bot page and reveals it on swipe", async ({ page }) => {
+	await isolateChat(page);
+	await page.goto("/ai");
+	await openBotStatus(page);
+	const status = page.locator('[data-page-layer="bot-status"]');
+	await expect(status).toHaveCSS("clip-path", "none");
+	await status.getByRole("button", { name: "基本资料" }).click();
+	const profile = page.locator('[data-page-layer="side"]');
+	await expect(profile).toHaveCSS("transform", "none");
+	await expect(status).toHaveAttribute("inert", "");
+	const session = await page.context().newCDPSession(page);
+	for (const x of [6, 30, 125, 241]) {
+		await session.send("Input.dispatchTouchEvent", {
+			type: x === 6 ? "touchStart" : "touchMove",
+			touchPoints: [{ x, y: 330 }],
+		});
+	}
+	await expect.poll(() => profile.evaluate((el) => el.getBoundingClientRect().left)).toBeGreaterThan(200);
+	await expect(status).toHaveCSS("clip-path", "none");
+	await expect(status.locator("[data-reveal-target]")).toBeInViewport();
+	await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+	await session.detach();
+	await expect(profile).toHaveCount(0);
+	await expect(status.getByRole("radio", { name: "动态" })).toBeChecked();
 });
 
 test("a memory change replaces full-screen Bot status and returns directly to chat", async ({ page }) => {
@@ -124,7 +151,7 @@ test("a memory change replaces full-screen Bot status and returns directly to ch
 	await expect(page).toHaveURL(/\/ai$/);
 });
 
-test("Bot preferences load only on demand and return to an unsent draft", async ({ page }) => {
+test("Bot settings load preferences only on entering their own detail", async ({ page }) => {
 	const api = await isolateChat(page);
 	let reads = 0;
 	await page.route(`**/v1/bots/${bot.id}/soul`, (route) => {
@@ -156,12 +183,14 @@ test("Bot preferences load only on demand and return to an unsent draft", async 
 	await expect(dialog.getByText("查机票", { exact: true })).toHaveCount(0);
 	expect(reads).toBe(0);
 	await dialog.getByRole("radio", { name: "设定" }).click();
-	await expect(dialog.getByText("只考虑直飞航班")).toBeVisible();
-	await dialog.getByRole("button", { name: "通过对话修改设定" }).click();
-	await expect(dialog).toHaveCount(0);
-	const input = page.getByRole("textbox", { name: /和 界面验收/ });
-	await expect(input).toHaveValue("以后请你记住这个偏好：");
-	await expect(input).toBeFocused();
+	await expect(dialog.getByRole("textbox")).toHaveCount(0);
+	await expect(dialog.getByText(/它对你的了解|在对话里说说偏好|对外接待|默认性格/)).toHaveCount(0);
+	expect(reads).toBe(0);
+	await dialog.getByRole("button", { name: "角色设定", exact: true }).click();
+	await expect(page.getByRole("textbox", { name: "我的偏好" })).toHaveValue("只考虑直飞航班");
+	expect(reads).toBe(1);
+	await page.getByRole("button", { name: "返回", exact: true }).click();
+	await expect(dialog.getByRole("radio", { name: "设定" })).toBeChecked();
 	expect(api.sent).toEqual([]);
 });
 
@@ -190,3 +219,135 @@ test("scrolling advances one activity window and stops at the end", async ({ pag
 	await expect(page.getByText("本周的访谈 17", { exact: true })).toBeInViewport();
 	expect(calls).toEqual([null, cursor]);
 });
+
+test("role settings save back to the list and reset only after confirmation", async ({ page }) => {
+	await isolateChat(page);
+	const writes: string[] = [];
+	await page.route(`**/v1/bots/${bot.id}/soul`, (route) => {
+		if (route.request().method() === "PUT") writes.push(route.request().postDataJSON().content);
+		return route.fulfill({ json: { content: writes.at(-1) ?? null } });
+	});
+	await page.goto("/ai");
+	const dialog = page.getByRole("dialog", { name: "Bot 状态", exact: true });
+	const settings = dialog.getByRole("radio", { name: "设定" });
+	const field = page.getByRole("textbox", { name: "我的偏好" });
+	const row = dialog.getByRole("button", { name: "角色设定", exact: true });
+	await openBotStatus(page);
+	await settings.click();
+	await row.click();
+	await expect(field).toHaveValue("");
+	await field.fill("先给结论");
+	await page.getByRole("button", { name: "取消", exact: true }).click();
+	await expect(field).toHaveValue("");
+	expect(writes).toEqual([]);
+	await field.fill("先给结论");
+	await page.getByRole("button", { name: "保存", exact: true }).click();
+	await expect.poll(() => writes).toEqual(["先给结论"]);
+	await row.click();
+	await expect(field).toHaveValue("先给结论");
+	const reset = page.getByRole("button", { name: "恢复默认", exact: true });
+	await reset.click();
+	await expect(field).toHaveValue("");
+	await page.getByRole("button", { name: "取消", exact: true }).click();
+	await expect(field).toHaveValue("先给结论");
+	expect(writes).toEqual(["先给结论"]);
+	await reset.click();
+	await page.getByRole("button", { name: "确认恢复默认" }).click();
+	await expect.poll(() => writes).toEqual(["先给结论", ""]);
+	await row.click();
+	await expect(field).toHaveValue("");
+	await expect(reset).toHaveCount(0);
+	await page.getByRole("button", { name: "返回", exact: true }).click();
+	await dialog.getByRole("button", { name: "基本资料", exact: true }).click();
+	await expect(page.getByRole("textbox", { name: "名字", exact: true })).toHaveValue(bot.displayName);
+});
+
+async function openChoices(page: Page, length: number) {
+	await isolateChat(page, { items: [] });
+	const others = Array.from({ length }, (_, i) => ({
+		...bot,
+		id: `other-${i}`,
+		handle: `helper${i}`,
+		displayName: `助手${i}`,
+		isDefault: false,
+	}));
+	const chats = others.map((b, i) => ({
+		...conversation,
+		id: `chat-${i}`,
+		isPrimary: false,
+		unreadCount: i === 0 ? 2 : 0,
+		members: [person, b].map((m) => ({ ...m, memberId: m.id })),
+	}));
+	await page.route("**/v1/contacts", (r) => r.fulfill({ json: { items: [bot, ...others] } }));
+	await page.route("**/v1/conversations", (r) => r.fulfill({ json: { items: [conversation, ...chats] } }));
+	await page.goto("/ai");
+	await openBotStatus(page);
+}
+test("a horizontal swipe between Bots preserves the settings panel until a chat is chosen", async ({ page }) => {
+	await openChoices(page, 6);
+	const dialog = page.getByRole("dialog", { name: "Bot 状态" });
+	const choices = dialog.getByRole("navigation", { name: "切换 Bot" });
+	await expect(choices.getByRole("button")).toHaveCount(7);
+	await expect(choices.getByRole("button", { name: /助手0/ })).toContainText("2");
+	const settings = dialog.getByRole("radio", { name: "设定" });
+	await settings.click();
+	const box = await choices.boundingBox();
+	if (!box) throw Error("No Bot choices");
+	const session = await page.context().newCDPSession(page);
+	for (const delta of [8, 24, 56, 88, 105]) {
+		await session.send("Input.dispatchTouchEvent", {
+			type: delta === 8 ? "touchStart" : "touchMove",
+			touchPoints: [{ x: box.x + box.width - delta, y: box.y + box.height / 2 }],
+		});
+	}
+	await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+	await expect.poll(() => choices.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+	await expect(settings).toBeChecked();
+	await choices.getByRole("button", { name: /助手5/ }).click();
+	await expect(page).toHaveURL(/\/ai\/chat-5$/);
+	await expect(dialog).toBeHidden();
+	await openBotStatus(page);
+	await expect(choices.getByRole("button", { name: /助手5/ })).toHaveCount(0);
+	await choices.getByRole("button", { name: new RegExp(bot.displayName) }).click();
+	await expect(page).toHaveURL(/\/ai$/);
+});
+
+for (const desktop of [false, true])
+	test.describe(desktop ? "desktop" : "phone", () => {
+		if (desktop)
+			test.use({
+				isMobile: false,
+				hasTouch: false,
+				userAgent: devices["Desktop Chrome"].userAgent,
+				viewport: { width: 1440, height: 875 },
+			});
+		test("three Bots support wheel, drag and opening creation without switching chats", async ({ page }) => {
+			await openChoices(page, 2);
+			const choices = page.locator("[data-bot-choices]");
+			await expect(choices).toHaveAttribute("data-more", "");
+			await choices.hover();
+			const position = () => choices.evaluate((el) => el.scrollLeft);
+			await page.mouse.wheel(60, 0);
+			await expect.poll(position).toBeGreaterThan(0);
+			await page.mouse.wheel(0, -80);
+			await expect.poll(position).toBe(0);
+			const box = await choices.boundingBox();
+			if (!box) throw Error("No Bot choices");
+			await page.mouse.move(box.x + 80, box.y + 20);
+			await page.mouse.down();
+			await page.mouse.move(box.x + 10, box.y + 20, { steps: 8 });
+			await page.mouse.up();
+			await expect.poll(position).toBeGreaterThan(0);
+			await expect(choices).not.toHaveAttribute("data-more", "");
+			await choices.getByRole("button", { name: "创建 BOT" }).click();
+			const field = page.getByRole("textbox", { name: "名字", exact: true });
+			await expect(field).toBeVisible();
+			await page.goBack();
+			await expect(field).toBeHidden();
+			await expect(choices).toBeHidden();
+			await expect(page).toHaveURL(/\/ai$/);
+			await openBotStatus(page);
+			await choices.getByRole("button", { name: /助手0/ }).click();
+			await expect(page).toHaveURL(/\/ai\/chat-0$/);
+		});
+	});

@@ -13,7 +13,6 @@ export function useFrameBack({
 	tabLocation,
 	splitMe,
 	search,
-	phone,
 }: {
 	navigation: ReturnType<typeof usePageNavigation>;
 	tabs: ReturnType<typeof usePhoneTabs>;
@@ -21,7 +20,6 @@ export function useFrameBack({
 	tabLocation: string;
 	splitMe: boolean;
 	search: string;
-	phone: boolean;
 }) {
 	const back = () => {
 		const live = locate(navigation.current());
@@ -29,8 +27,6 @@ export function useFrameBack({
 		if (live?.tab === "ai" && live.detail[0] === BOT_VISITS && live.detail[1]) return navigation.back(BOT_VISITS_PATH);
 		if (live?.tab === "ai" && live.detail[0] === BOT_VISITS) return navigation.back(MAIN_BOT_PATH);
 		if (!liveMeOpen && tabs.backToMainBot()) return;
-		// On a phone tasks are a page pushed from the sidebar: Back returns to where it was opened from.
-		if (phone && live?.tab === "tasks") return navigation.back(navigation.previous() ?? MAIN_BOT_PATH);
 		if (live?.tab === "memory") return navigation.back(memoryDetailParent(live.detail));
 		if (!liveMeOpen) return navigation.back(tabPath(live?.tab ?? tab));
 		const state = navigation.currentState();

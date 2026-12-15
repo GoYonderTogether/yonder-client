@@ -56,15 +56,11 @@ test("the first phone tab opens the existing primary chat and keeps only its own
 	await mainBot.click();
 	await expect(page).toHaveURL(/\/ai$/);
 	await expect(page.getByRole("log")).toBeVisible();
-	// A tab root has no way back; Tasks is reached from the sidebar, not the tab bar.
+	// Both AI and tasks are tab roots.
 	await expect(page.getByRole("button", { name: "返回", exact: true })).toHaveCount(0);
-	await expect(nav.getByRole("button", { name: "任务", exact: true })).toHaveCount(0);
-	await page.getByRole("button", { name: "菜单", exact: true }).click();
-	const sidebar = page.getByRole("dialog", { name: "菜单" });
-	await expect(sidebar).toBeVisible();
-	await sidebar.getByRole("button", { name: "全部任务" }).click();
+	await nav.getByRole("button", { name: "事情", exact: true }).click();
 	await expect(page).toHaveURL(/\/tasks$/);
-	await expect(page.getByRole("button", { name: "返回", exact: true })).toBeVisible();
+	await expect(page.getByRole("button", { name: "返回", exact: true })).toHaveCount(0);
 	await page.screenshot({ path: testInfo.outputPath("phone-unread-dots.png") });
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
@@ -111,7 +107,7 @@ test("the phone AI badge counts the owner's other Bots separately from the open 
 		pinned: false,
 		title: null,
 		members: [
-			...conversation.members,
+			conversation.members[0],
 			{ memberId: "willow", kind: "bot", handle: "willow", displayName: "Willow", avatarUrl: null, avatarColor: "3" },
 		],
 	};
@@ -141,18 +137,23 @@ test("the phone AI badge counts the owner's other Bots separately from the open 
 	// The bar renders each cell twice (muted base, coloured lens); both carry the same mark.
 	await expect(mainBot.getByRole("img", { name: "5 条未读消息" })).toHaveCount(2);
 	await expect(mainBot.getByRole("img", { name: "5 条未读消息" }).first()).toHaveText("5");
-	// The sidebar names the reading Bot; tasks have no tab of their own on a phone.
-	await page.getByRole("button", { name: "菜单", exact: true }).click();
-	const sidebar = page.getByRole("dialog", { name: "菜单" });
-	await expect(sidebar.locator("section").first()).toContainText("界面验收 BOT");
-	await expect(sidebar.getByRole("button", { name: "全部任务" })).toBeVisible();
-	// Opening that Bot reads it; coming back to AI drops it from the tab badge.
-	await sidebar.locator("section").first().getByRole("button").first().click();
+	await page.getByRole("button", { name: "设置", exact: true }).click();
+	await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
+	await page.locator(`[data-open-chat="${bot.id}"]`).click();
 	await expect(page).toHaveURL(/\/ai$/);
 	await expect(mainBot.getByRole("img", { name: "5 条未读消息" })).toHaveCount(2);
 });
 
-test("iPhone conversation notifications only show the mute switch", async ({ page }) => {
+test("primary chat opens search directly without IM actions", async ({ page }) => {
+	await isolateChat(page);
+	await page.goto("/ai");
+	await page.getByRole("button", { name: "查找聊天记录", exact: true }).click();
+	const dialog = page.getByRole("dialog", { name: "查找聊天记录", exact: true });
+	await expect(dialog.getByRole("searchbox")).toBeFocused();
+	await expect(dialog.getByRole("switch")).toHaveCount(0);
+});
+
+test("iPhone secondary Bot conversation notifications only show the mute switch", async ({ page }) => {
 	await isolateChat(page);
 	await page.addInitScript(() => {
 		localStorage.setItem("dev.yonder.desktop.refresh-token", "isolated-notification-settings");
@@ -168,13 +169,23 @@ test("iPhone conversation notifications only show the mute switch", async ({ pag
 			},
 		});
 	});
+	const other = { ...bot, id: "second", isDefault: false };
+	const chat = {
+		...conversation,
+		id: "second-chat",
+		isPrimary: false,
+		members: [conversation.members[0], { ...other, memberId: other.id }],
+	};
 	let muted = false;
-	await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items: [{ ...conversation, muted }] } }));
-	await page.route(`**/v1/conversations/${conversation.id}/preferences`, (route) => {
+	await page.route("**/v1/contacts", (route) => route.fulfill({ json: { items: [other] } }));
+	await page.route("**/v1/conversations", (route) =>
+		route.fulfill({ json: { items: [conversation, { ...chat, muted }] } }),
+	);
+	await page.route(`**/v1/conversations/${chat.id}/preferences`, (route) => {
 		muted = route.request().postDataJSON().muted;
 		return route.fulfill({ json: { ok: true } });
 	});
-	await page.goto("/messages/main");
+	await page.goto(`/ai/${chat.id}`);
 	// Notification settings belong to this conversation.
 	await page.getByRole("button", { name: "对话操作", exact: true }).click();
 	const toggle = page.getByRole("switch", { name: "消息免打扰" });
@@ -225,7 +236,7 @@ test("leaving the main Bot tab removes its root without a detail exit animation"
 	const mainBot = nav.getByRole("button", { name: "AI", exact: true });
 	const root = page.locator('[data-page-layer="detail"]').filter({ has: page.locator("[data-chat-agent-title]") });
 
-	for (const title of ["记忆", "灵感"]) {
+	for (const title of ["事情", "记忆", "灵感"]) {
 		await expect(root).toBeVisible();
 		const previousRoot = await root.elementHandle();
 		const tab = nav.getByRole("button", { name: title, exact: true });
@@ -237,4 +248,90 @@ test("leaving the main Bot tab removes its root without a detail exit animation"
 		await expect(mainBot).toHaveAttribute("aria-current", "page");
 		await expect(page.getByText(bodies.question, { exact: true })).toBeVisible();
 	}
+});
+
+test("only a second AI tap opens the Bot choices, and back, outside and a repeat dismiss them", async ({ page }) => {
+	await isolateChat(page);
+	await page.goto("/tasks");
+	const ai = page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "AI", exact: true });
+	const choices = page.locator("[data-bot-dock-list]");
+	await ai.tap();
+	await expect(ai).toHaveAttribute("aria-current", "page");
+	await expect(choices).toHaveCount(0);
+	await ai.tap();
+	await expect(choices).toBeVisible();
+	await expect(choices.getByRole("button")).toHaveCount(2);
+	await ai.tap();
+	await expect(choices).toHaveCount(0);
+	await ai.tap();
+	await expect(choices).toBeVisible();
+	await page.touchscreen.tap(270, 180);
+	await expect(choices).toHaveCount(0);
+	await ai.tap();
+	await expect(choices).toBeVisible();
+	await page.goBack();
+	await expect(choices).toHaveCount(0);
+	await expect(page).toHaveURL(/\/ai$/);
+});
+test("AI tab scrolls through existing Bots and opens a selected conversation without losing a draft", async ({
+	page,
+}) => {
+	await isolateChat(page);
+	const others = Array.from({ length: 10 }, (_, index) => ({
+		...bot,
+		id: `other-${index}`,
+		displayName: `我的助手${index}`,
+		isDefault: false,
+	}));
+	const chats = others.map((other) => ({
+		...conversation,
+		id: `chat-${other.id}`,
+		isPrimary: false,
+		unreadCount: 2,
+		members: [person, other].map((member) => ({ ...member, memberId: member.id })),
+	}));
+	await page.route("**/v1/contacts", (route) => route.fulfill({ json: { items: [bot, ...others] } }));
+	await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items: [conversation, ...chats] } }));
+	await page.goto("/ai");
+	const editor = page.getByRole("textbox", { name: /^和 / });
+	await editor.fill("周一的计划");
+	await editor.blur();
+	const ai = page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "AI", exact: true });
+	const list = page.locator("[data-bot-dock-list]");
+	await ai.tap();
+	const last = list.getByRole("button", { name: /我的助手9/ });
+	await expect(last).not.toBeInViewport();
+	const box = await list.boundingBox();
+	if (!box) throw Error("No Bot choices");
+	await page.mouse.move(box.x + 40, box.y + box.height - 30);
+	await page.mouse.down();
+	await page.mouse.move(box.x + 40, box.y + 10, { steps: 10 });
+	await page.mouse.up();
+	await expect(last).toBeInViewport();
+	await expect(last.getByRole("img", { name: /2 条未读/ })).toBeVisible();
+	await last.tap();
+	await expect(page).toHaveURL(/\/ai\/chat-other-9$/);
+	await expect(list).toHaveCount(0);
+	await ai.tap();
+	await expect(last).toHaveAttribute("aria-current", "true");
+	await expect(last).toBeInViewport();
+	await list.getByRole("button", { name: /界面验收 BOT/ }).tap();
+	await expect(page).toHaveURL(/\/ai$/);
+	await expect(editor).toHaveValue("周一的计划");
+});
+test("native AI tab dispatch reopens and dismisses the picker", async ({ page }) => {
+	await isolateChat(page);
+	await page.addInitScript(() =>
+		Object.assign(window, { __YONDER_NATIVE_GLASS_MODE__: "regular", __YONDER_SYNC_NATIVE_TAB_BAR__: () => {} }),
+	);
+	await page.goto("/ai");
+	await expect(page.locator("[data-native-tab-spacer]")).toBeVisible();
+	const tap = () =>
+		page.evaluate(() => {
+			window.dispatchEvent(new CustomEvent("yonder-native-tab", { detail: { id: "ai" } }));
+		});
+	await tap();
+	await expect(page.locator("[data-bot-dock-list]")).toBeVisible();
+	await tap();
+	await expect(page.locator("[data-bot-dock-list]")).toHaveCount(0);
 });

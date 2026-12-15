@@ -222,11 +222,9 @@ test("real phone context has bottom tabs, functional navigation and the existing
 		const dock = page.locator("[data-mobile-dock]");
 		await expect(dock.getByRole("navigation", { name: "主导航" })).toBeVisible();
 		await expect(page.getByRole("navigation")).toHaveCount(1);
-		// The phone bar is the LiquidLensBar: one track of three cells (AI, 记忆, 灵感); tasks are
-		// reached from the sidebar, not a tab (a91a09a5c / af4402011).
 		const bar = dock.getByRole("navigation", { name: "主导航" });
 		await expect(bar.locator("ul[data-liquid-track]")).toBeVisible();
-		await expect(bar.locator("[data-liquid-cell] button")).toHaveCount(3);
+		await expect(bar.locator("[data-liquid-cell] button")).toHaveCount(4);
 		const bounds = await bar.boundingBox();
 		const height = await page.evaluate(() => innerHeight);
 		if (!bounds) throw new Error("Missing phone tabs");

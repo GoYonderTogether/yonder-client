@@ -58,12 +58,18 @@ const task: ItemSummary = {
 	failureReason: null,
 };
 
-test("only the exact pending task moves out of recent activity, preserving all three detail routes", () => {
+test("activity excludes running tasks but preserves pending questions, decisions, replies and results", () => {
 	show({
-		items: [task, { ...task, id: "done", state: "completed", result: "整理了 6 张" }],
+		items: [
+			{ ...task, id: "active", state: "running", title: "核对行程", endedAt: null },
+			task,
+			{ ...task, id: "done", state: "completed", result: "整理了 6 张" },
+		],
 		pending: [{ ...event, kind: "question", id: "done", messageId: "question", title: "要不要继续？" }],
 		activity: [{ ...event, id: task.id, kind: "reply", labels: ["读取相册"], messageId: "reply" }],
 	});
+	expect(screen.queryByText("核对行程")).toBeNull();
+	expect(screen.getByRole("button", { name: /要不要继续/ })).toBeVisible();
 	expect(screen.getAllByText(task.title)).toHaveLength(2);
 	fireEvent.click(screen.getByRole("button", { name: /读取相册/ }));
 	expect(navigate).toHaveBeenCalledWith(

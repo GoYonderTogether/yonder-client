@@ -264,16 +264,14 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 			animations: "disabled",
 			scale: "css",
 		});
-		// Tasks have no phone tab; the 菜单 sidebar's 全部任务 is the way in, and the upload status follows.
-		await page.getByRole("button", { name: "菜单", exact: true }).click();
-		await page.getByRole("button", { name: "全部任务", exact: true }).click();
+		await page.getByRole("button", { name: "事情", exact: true }).click();
 		await expect(page.getByRole("status").filter({ hasText: /等待上传|正在上传已保存音频/ })).toBeVisible();
 		await page.screenshot({
 			path: info.outputPath("08-upload-pending-task.png"),
 			animations: "disabled",
 			scale: "css",
 		});
-		await page.getByRole("button", { name: "返回", exact: true }).click();
+		await page.getByRole("button", { name: "AI", exact: true }).click();
 		await expect(localNote).toHaveCount(1);
 	} finally {
 		finalization.resolve();

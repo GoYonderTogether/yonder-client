@@ -22,24 +22,24 @@ for (const phone of [false, true]) {
 				: { viewport: { width: 1280, height: 900 } },
 		);
 
-		test("opens dedicated Bot settings, saves a profile and edits the persona of the selected Bot", async ({
+		test("opens dedicated Bot settings, saves a profile and edits the preferences of the selected Bot", async ({
 			page,
 		}, testInfo) => {
 			await isolateChat(page, { items: [] });
 			await page.emulateMedia({ reducedMotion: "reduce" });
 			let editedBot = settingsBot;
-			let persona = "先确认来访者的问题。";
+			let preference = "先说结论。";
 			await page.route("**/v1/contacts", (route) => route.fulfill({ json: { items: [defaultBot, editedBot] } }));
 			await page.route(`**${botApi}`, (route) => {
 				const { displayName } = route.request().postDataJSON() as { displayName: string };
 				editedBot = { ...editedBot, displayName, version: editedBot.version + 1 };
 				return route.fulfill({ json: editedBot });
 			});
-			await page.route(`**${botApi}/social`, (route) => {
+			await page.route(`**${botApi}/soul`, (route) => {
 				if (route.request().method() === "PUT") {
-					persona = (route.request().postDataJSON() as { content: string }).content;
+					preference = (route.request().postDataJSON() as { content: string }).content;
 				}
-				return route.fulfill({ json: { content: persona } });
+				return route.fulfill({ json: { content: preference } });
 			});
 			const snapshot = async (name: string) => {
 				await page.evaluate(async () => {
@@ -87,22 +87,23 @@ for (const phone of [false, true]) {
 			).toBeVisible();
 
 			const more = page.getByRole("button", { name: "更多设置", exact: true });
-			await expect(page.getByRole("button", { name: /^对外人格/ })).toHaveCount(0);
+			await expect(page.getByRole("button", { name: /^角色设定/ })).toBeVisible();
 			await more.click();
-			await page.getByRole("button", { name: /^对外人格/ }).click();
-			await expect(page).toHaveURL(new RegExp(`${detailPath}/persona$`));
-			const personaField = page.getByRole("textbox", { name: "交流方式", exact: true });
-			await expect(personaField).toHaveValue("先确认来访者的问题。");
-			await personaField.fill("回复前先核对来访者的问题。");
+			await expect(page.getByRole("button", { name: /^对外接待/ })).toHaveCount(0);
+			await page.getByRole("button", { name: /^角色设定/ }).click();
+			await expect(page).toHaveURL(new RegExp(`${detailPath}/soul$`));
+			const preferenceField = page.getByRole("textbox", { name: "我的偏好", exact: true });
+			await expect(preferenceField).toHaveValue("先说结论。");
+			await preferenceField.fill("先说结论，再补充依据。");
 			const saved = page.waitForRequest(
-				(request) => request.method() === "PUT" && request.url().endsWith(`${botApi}/social`),
+				(request) => request.method() === "PUT" && request.url().endsWith(`${botApi}/soul`),
 			);
 			await page.getByRole("button", { name: "保存", exact: true }).click();
-			expect((await saved).postDataJSON()).toEqual({ content: "回复前先核对来访者的问题。" });
+			expect((await saved).postDataJSON()).toEqual({ content: "先说结论，再补充依据。" });
 			await expect(page).toHaveURL(new RegExp(`${detailPath}$`));
 			if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
-			await page.getByRole("button", { name: /^对外人格/ }).click();
-			await expect(personaField).toHaveValue("回复前先核对来访者的问题。");
+			await page.getByRole("button", { name: /^角色设定/ }).click();
+			await expect(preferenceField).toHaveValue("先说结论，再补充依据。");
 
 			await back.click();
 			await expect(page).toHaveURL(new RegExp(`${detailPath}$`));

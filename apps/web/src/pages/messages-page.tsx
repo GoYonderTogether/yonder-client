@@ -316,6 +316,7 @@ export function ConversationPage({
 									conversation={conversation}
 									messages={serverItems ?? []}
 									onJump={jumpToQuote}
+									pageCount={messages.data?.pages.length ?? 0}
 									loadEarlier={messages.hasNextPage ? loadEarlier : undefined}
 									loading={messages.isFetching}
 									failed={messages.isFetchNextPageError}

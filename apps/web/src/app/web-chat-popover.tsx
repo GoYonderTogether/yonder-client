@@ -18,6 +18,12 @@ export type WebChatAnchor = {
 	onClick: () => void;
 };
 
+export type ChatPopoverContent = (
+	close: () => void,
+	statusText: string | undefined,
+	childPage: (preferences: boolean) => { onOpened: () => void; onReturn: () => void },
+	preferences: boolean,
+) => ReactNode;
 /** Status belongs to this chat, independent of the currently open reader or settings page. */
 export function WebChatPopover({
 	label,
@@ -30,11 +36,25 @@ export function WebChatPopover({
 	trailing?: boolean;
 	statusText?: string | undefined;
 	trigger: (anchor: WebChatAnchor) => ReactNode;
-	children: (close: () => void, statusText?: string) => ReactNode;
+	children: ChatPopoverContent;
 }) {
 	const { t } = useTranslation();
 	const { desktop, mode } = useShellChrome();
 	const [open, setOpen] = useState(false);
+	const previous = useRef({ preferences: false, scroll: 0 });
+	const [covered, setCovered] = useState(false);
+	const childPage = (preferences: boolean) => {
+		// Keep the phone page still under the pushing child, including during a swipe back.
+		if (fullscreen) return { onOpened: () => setCovered(true), onReturn: () => setCovered(false) };
+		const scroll = content.current?.scrollTop ?? 0;
+		return {
+			onOpened: close,
+			onReturn: () => {
+				previous.current = { preferences, scroll };
+				setOpen(true);
+			},
+		};
+	};
 	const sheet = trailing && !desktop;
 	const fullscreen = !trailing && !desktop;
 	const anchored = open && desktop === true;
@@ -43,19 +63,25 @@ export function WebChatPopover({
 	const content = useRef<HTMLDivElement>(null);
 	const id = useId();
 	const close = () => {
+		setCovered(false);
 		setOpen(false);
 		anchor.current?.focus({ preventScroll: true });
 	};
 
 	const revealFrom = useCallback(() => anchor.current?.querySelector("[data-chat-agent-avatar]") ?? anchor.current, []);
-	usePreviewHistory(close, fullscreen && open);
+	usePreviewHistory(close, fullscreen && open && !covered);
 	useDismiss(anchored, close, 19);
 
 	useLayoutEffect(() => {
+		if (open && previous.current.scroll && content.current) content.current.scrollTop = previous.current.scroll;
 		if (!anchored) return;
 		content.current?.focus({ preventScroll: true });
 		const dismiss = (event: Event) => {
-			if (root.current?.contains(event.target as Node)) return;
+			if (
+				root.current?.contains(event.target as Node) ||
+				(event.target as Element).closest?.('[role="alertdialog"],[aria-modal="true"]')
+			)
+				return;
 			setOpen(false);
 			// Let a tapped control take focus. Only restore it if the click landed on blank space.
 			if (event.type === "pointerdown")
@@ -69,7 +95,7 @@ export function WebChatPopover({
 			document.removeEventListener("pointerdown", dismiss);
 			document.removeEventListener("focusin", dismiss);
 		};
-	}, [anchored]);
+	}, [anchored, open]);
 
 	return (
 		<div ref={root} data-web-chat-popover className={trailing ? "relative" : "contents"}>
@@ -84,17 +110,23 @@ export function WebChatPopover({
 				onMouseDown: (event) => {
 					if (anchored && event.button === 0) event.preventDefault();
 				},
-				onClick: open ? close : () => setOpen(true),
+				onClick: open
+					? close
+					: () => {
+							previous.current = { preferences: false, scroll: 0 };
+							setOpen(true);
+						},
 			})}
 			{fullscreen ? (
 				createPortal(
 					<AnimatePresence>
 						{open ? (
-							<div className="pointer-events-none fixed inset-0 z-50 has-data-[revealing]:[filter:drop-shadow(var(--shadow-sm))_drop-shadow(var(--shadow-md))]">
+							<div className="pointer-events-none fixed inset-0 z-30 has-data-[revealing]:[filter:drop-shadow(var(--shadow-sm))_drop-shadow(var(--shadow-md))]">
 								<GesturePanel
 									open
 									modal
 									layerKey="bot-status"
+									active={!covered}
 									label={label}
 									priority={19}
 									revealFrom={revealFrom}
@@ -106,7 +138,7 @@ export function WebChatPopover({
 											<X size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} aria-hidden />
 										</IconButton>
 									</div>
-									{children(close, statusText)}
+									{children(close, statusText, childPage, previous.current.preferences)}
 								</GesturePanel>
 							</div>
 						) : null}
@@ -122,7 +154,9 @@ export function WebChatPopover({
 					closeLabel={t("app.close")}
 					onClose={close}
 				>
-					<div className="px-[var(--spacing-4)] pb-[var(--spacing-4)]">{open ? children(close) : null}</div>
+					<div className="px-[var(--spacing-4)] pb-[var(--spacing-4)]">
+						{open ? children(close, undefined, childPage, false) : null}
+					</div>
 				</Overlay>
 			) : open ? (
 				<MenuSurface
@@ -144,7 +178,7 @@ export function WebChatPopover({
 						tabIndex={-1}
 						className="max-h-[min(70dvh,32rem,calc(100dvh_-_var(--frame-header-height,var(--control-lg))_-_var(--native-dock-height,0px)_-_var(--spacing-12)))] overflow-y-auto overscroll-contain outline-none"
 					>
-						{children(close, statusText)}
+						{children(close, statusText, childPage, previous.current.preferences)}
 					</div>
 				</MenuSurface>
 			) : null}

@@ -1,17 +1,17 @@
-import { BOT_VISITS, locate, MOBILE_TABS } from "@yonder/ui-shell";
+import { BOT_VISITS, locate } from "@yonder/ui-shell";
 import type { usePageNavigation } from "./use-page-navigation.ts";
 
 export const MAIN_BOT_PATH = "/ai";
 
 const pathname = (path: string | null) => path?.split(/[?#]/)[0] ?? null;
 
-/** A dock tab's root. Another own Bot's chat is a root of the AI tab; tasks are not a dock tab. */
+/** A dock tab's root. Another own Bot's chat is a root of the AI tab. */
 function isTabLevel(path: string) {
 	const located = locate(path);
-	if (!located?.tab || !(MOBILE_TABS as readonly string[]).includes(located.tab)) return false;
+	if (!located?.tab) return false;
 	if (located.tab === "ai")
 		return located.detail.length === 0 || (located.detail.length === 1 && located.detail[0] !== BOT_VISITS);
-	return located.detail.length === 0;
+	return located.detail.length === 0 || (located.tab === "tasks" && located.detail[0] === "scheduled");
 }
 
 /** Tapping the tab already open: a list goes back to its top, the main Bot to its latest message. */

@@ -1,0 +1,54 @@
+import { devices, expect, test } from "@playwright/test";
+import { bot, conversation, isolateChat, person } from "./chat-fixture.ts";
+
+const { defaultBrowserType: _, ...phone } = devices["iPhone 13"];
+test.use({ ...phone, locale: "zh-CN", reducedMotion: "reduce" });
+
+test("a second AI tap opens creation without losing the original draft or posting until save", async ({ page }) => {
+	await isolateChat(page, { items: [] });
+	const next = { ...bot, id: "trip-bot", displayName: "日程助手", isDefault: false, handle: "trip" };
+	const chat = {
+		...conversation,
+		id: "trip-chat",
+		isPrimary: false,
+		members: [person, next].map((m) => ({ ...m, memberId: m.id })),
+	};
+	let posts = 0;
+	await page.route("**/v1/contacts", (r) => r.fulfill({ json: { items: posts ? [bot, next] : [bot] } }));
+	await page.route("**/v1/conversations", (r) =>
+		r.fulfill({ json: { items: posts ? [conversation, chat] : [conversation] } }),
+	);
+	await page.route("**/v1/bots", (r) => {
+		expect(r.request().method()).toBe("POST");
+		expect(r.request().postDataJSON().displayName).toBe(next.displayName);
+		posts++;
+		return r.fulfill({ json: { bot: next, conversation: chat } });
+	});
+	await page.goto("/ai");
+	const draft = page.getByRole("textbox", { name: /^和 / });
+	await draft.fill("这条草稿留在主聊");
+	await draft.blur();
+	const tab = page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "AI", exact: true });
+	const create = page.getByRole("button", { name: "创建 BOT", exact: true });
+	const field = page.getByRole("textbox", { name: "名字", exact: true });
+	await tab.click();
+	await create.click();
+	await expect(field).toBeVisible();
+	await page.goBack();
+	await expect(field).toBeHidden();
+	await expect(draft).toHaveValue("这条草稿留在主聊");
+	await tab.click();
+	await create.click();
+	await field.fill(next.displayName);
+	expect(posts).toBe(0);
+	await page.getByRole("button", { name: "创建", exact: true }).click();
+	await expect(page).toHaveURL(/\/ai\/trip-chat$/);
+	expect(posts).toBe(1);
+	await expect(draft).toHaveValue("");
+	await tab.click();
+	const list = page.locator("[data-bot-dock-list]");
+	await expect(list.getByText(next.displayName, { exact: true })).toBeVisible();
+	await list.getByText(bot.displayName, { exact: true }).click();
+	await expect(page).toHaveURL(/\/ai$/);
+	await expect(draft).toHaveValue("这条草稿留在主聊");
+});

@@ -310,9 +310,9 @@ for (const size of sizes) {
 			await page.goto(`/messages/${conversation.id}`);
 			await expect(page.getByRole("button", { name: "展开录音" })).toBeVisible();
 			// The recording belongs to the account, not to the chat: another tab keeps it on screen.
-			await page.getByRole("button", { name: "任务" }).first().click();
+			await page.getByRole("button", { name: "事情" }).first().click();
 			await expect(page).toHaveURL(/\/tasks/);
-			await expect(page.getByRole("heading", { name: "任务", exact: true }).first()).toBeVisible();
+			await expect(page.getByRole("heading", { name: "事情", exact: true }).first()).toBeVisible();
 			await expect(page.getByRole("button", { name: "展开录音" })).toBeVisible();
 			const entry = page.locator(".meeting-indicator");
 			await expect(entry.locator(".meeting-indicator-state")).toBeHidden();

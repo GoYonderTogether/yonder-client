@@ -1,14 +1,10 @@
 import { IconButton } from "@yonder/ui-components";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, Settings } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
-import type { TabId } from "../navigation/routes.ts";
-import { MOBILE_TABS } from "../navigation/routes.ts";
 import { useSystemBack } from "../navigation/system-back.ts";
 import { useKeyboardDismiss } from "../responsive/use-keyboard-dismiss.ts";
 import { useVisualViewport } from "../responsive/use-visual-viewport.ts";
-import { AccountAvatarButton } from "./account-avatar-button.tsx";
 import type { AppShellProps } from "./app-shell.tsx";
-import { PhoneSidebarButton } from "./phone-sidebar.tsx";
 import { SideRevealButton } from "./side-reveal-button.tsx";
 import { SidebarToggleButton } from "./sidebar-toggle-button.tsx";
 import { useChromeSize } from "./use-chrome-size.ts";
@@ -25,12 +21,10 @@ const FLOATING_STATUS_HEADER_MIN = 560;
 export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDivElement | null>) {
 	const {
 		tab,
-		renderAvatar,
-		meLabel,
+		settingsLabel,
 		onOpenMe,
 		meOpen,
 		me,
-		sidebar,
 		side,
 		desktop = false,
 		onBack,
@@ -62,8 +56,6 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 	const wide = mode === "wide";
 	const phone = mode === "mobile";
 	const mainBotOpen = phone && Boolean(tab.mobileBot?.active);
-	const [sidebarOpen, setSidebarOpen] = useState(false);
-	const dockTab = (MOBILE_TABS as readonly TabId[]).includes(tab.current);
 	const [dockHeight, setDockHeight] = useState(0);
 	const covering = !wide && detailOpen;
 	const sidePages = side?.tabs.find((item) => item.key === side.active)?.pages;
@@ -112,10 +104,10 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 	useEffect(() => onSideCoverChange?.(sideCover), [onSideCoverChange, sideCover]);
 	useSystemBack();
 	useEffect(() => {
-		if (desktopSettingsOpen) return;
+		if (meOpen) return;
 		meTrigger.current?.focus({ preventScroll: true });
 		meTrigger.current = null;
-	}, [desktopSettingsOpen]);
+	}, [meOpen]);
 
 	const focusAfterLayout = useWorkspaceListFocus(container, manualFolded);
 	const restoreList = () => {
@@ -146,10 +138,17 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 			onClick={restoreList}
 		/>
 	) : null;
-	const sidebarButton = sidebar ? (
-		<PhoneSidebarButton label={sidebar.label} expanded={sidebarOpen} onOpen={() => setSidebarOpen(true)} />
-	) : (
-		<AccountAvatarButton label={meLabel} expanded={meOpen} onOpen={toggleMe} avatar={renderAvatar(28)} />
+	const settingsButton = (
+		<IconButton
+			size="sm"
+			aria-label={settingsLabel}
+			onClick={(event) => {
+				meTrigger.current = event.currentTarget;
+				onOpenMe();
+			}}
+		>
+			<Settings aria-hidden="true" />
+		</IconButton>
 	);
 
 	const [headerHost, setHeaderHost] = useState<HTMLDivElement | null>(null);
@@ -158,15 +157,10 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 		headerStatusHost: revealOnList ? statusHost : undefined,
 		mode,
 		desktop,
-		left: phone ? (
-			dockTab ? (
-				sidebarButton
-			) : (
-				backButton
-			)
-		) : canFold && !manualFolded ? (
-			<SidebarToggleButton side="left" label={labels.hideList} expanded onClick={foldWorkspaceList} />
-		) : null,
+		left:
+			canFold && !manualFolded ? (
+				<SidebarToggleButton side="left" label={labels.hideList} expanded onClick={foldWorkspaceList} />
+			) : null,
 		detailAction: !meOpen && revealOnList ? revealSide : null,
 		meOpen: false,
 		scroll: { key: tab.current, positions: scrollPositions },
@@ -183,7 +177,7 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 			(manualFolded
 				? showListButton
 				: mainBotOpen
-					? sidebarButton
+					? settingsButton
 					: (!wide && (!desktop || list)) || showContentBack
 						? backButton
 						: null),
@@ -215,9 +209,6 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 		wide,
 		phone,
 		mainBotOpen,
-		sidebarOpen,
-		setSidebarOpen,
-		dockTab,
 		setDockHeight,
 		composerOnList,
 		composerOnSide,

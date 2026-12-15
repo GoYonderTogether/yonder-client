@@ -40,14 +40,8 @@ async function isolate(page: Page) {
 	await page.routeWebSocket("**/v1/realtime*", (socket) => socket.onMessage(() => undefined));
 }
 
-/**
- * 「我」 on a phone is reached from the tab root's menu sidebar, whose foot row is the account; the
- * `/messages` home it used to fall back to is `/ai` now. Returns the settings dialog.
- */
 async function openPhoneMe(page: Page) {
-	if ((await page.locator("[data-phone-sidebar]").count()) === 0)
-		await page.getByRole("button", { name: "菜单", exact: true }).click();
-	await page.locator("[data-phone-sidebar] [data-avatar-fallback]").last().click();
+	await page.getByRole("button", { name: "设置", exact: true }).click();
 	return page.getByRole("dialog", { name: "我", exact: true });
 }
 
@@ -113,7 +107,7 @@ test("narrow desktop uses the phone-style settings list and Back at both levels"
 	await isolate(page);
 	await page.goto("/ai");
 	await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", "compact");
-	await page.getByRole("button", { name: "我", exact: true }).click();
+	await page.getByRole("button", { name: "设置", exact: true }).click();
 	const back = page.getByRole("button", { name: "返回", exact: true });
 	const close = page.getByRole("button", { name: "关闭", exact: true });
 	const models = page.getByRole("button", { name: "模型", exact: true });
@@ -142,7 +136,7 @@ test.describe("phone settings", () => {
 		hasTouch: true,
 	});
 	for (const native of [false, true]) {
-		test(`phone Me uses a standalone close above the name card (${native ? "simulated native" : "mobile web"})`, async ({
+		test(`phone Me uses a standalone close above the profile row (${native ? "simulated native" : "mobile web"})`, async ({
 			page,
 		}, testInfo) => {
 			const safeTop = native ? 59 : 0;
@@ -170,7 +164,7 @@ test.describe("phone settings", () => {
 			await expect(dialog.locator("[data-shell-topbar]")).toHaveCount(0);
 			await expect(dialog.getByText("我", { exact: true })).toHaveCount(0);
 			const close = dialog.getByRole("button", { name: "关闭", exact: true });
-			const card = dialog.locator(".me-card");
+			const card = dialog.getByRole("button", { name: "编辑资料", exact: true });
 			await expect(card.getByText("@settingstest")).toBeVisible();
 			const [closeBox, cardBox] = await Promise.all([close.boundingBox(), card.boundingBox()]);
 			if (!closeBox || !cardBox) throw new Error("Expected a visible close control and name card");
@@ -179,6 +173,9 @@ test.describe("phone settings", () => {
 			expect(closeBox.x + closeBox.width).toBeLessThan(devices["iPhone 15"].viewport.width - safeRight);
 			expect(closeBox.height).toBe(closeBox.width);
 			expect(cardBox.y).toBeGreaterThan(closeBox.y + closeBox.height);
+			expect(cardBox.height).toBeLessThan(100);
+			await expect(dialog.getByRole("button", { name: "邀请和分享", exact: true })).toHaveCount(1);
+			await expect(dialog.locator("[data-bot-switcher]")).toHaveCount(0);
 			const appearance = await close.evaluate((element) => {
 				const style = getComputedStyle(element);
 				return { radius: parseFloat(style.borderTopLeftRadius), filled: style.backgroundColor !== "rgba(0, 0, 0, 0)" };
@@ -231,7 +228,7 @@ for (const width of [1280, 820, 390]) {
 		await page.setViewportSize({ width, height: 900 });
 		await isolate(page);
 		await page.goto("/tasks");
-		const avatar = page.getByRole("button", { name: "我", exact: true });
+		const avatar = page.getByRole("button", { name: "设置", exact: true });
 		const settings = page.getByRole("button", { name: "设置", exact: true });
 		const rail = page.locator('nav[aria-label="主导航"]');
 		const dialog = page.getByRole("dialog", { name: "我", exact: true });
@@ -266,12 +263,12 @@ for (const width of [1280, 820, 390]) {
 	});
 }
 
-test("mobile has no desktop settings shortcut", async ({ browser }) => {
+test("mobile chat exposes a single settings button", async ({ browser }) => {
 	const context = await browser.newContext({ ...devices["iPhone 13"] });
 	const page = await context.newPage();
 	await isolate(page);
 	await page.goto("/ai");
 	await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", "mobile");
-	await expect(page.getByRole("button", { name: "设置", exact: true })).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "设置", exact: true })).toHaveCount(1);
 	await context.close();
 });

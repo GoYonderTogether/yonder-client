@@ -14,7 +14,7 @@ test.use({
 });
 
 // The duty/identity row this spec measured lived in the 「消息」 + 「人」 list columns, retired with the
-// People pause (a91a09a5c) and the AI-first frame. The Bot switcher still shows each Bot's remark,
+// People pause (a91a09a5c) and the AI-first frame. The My Bots list still shows each Bot's remark,
 // so that fact is asserted below; the row layout itself has no surface to measure.
 test.skip("Bot list prioritizes duty while preserving identity, time and external owner", async ({ page }, info) => {
 	const self = conversation.members.find(({ memberId }) => memberId === person.id) as ConversationMember;
@@ -149,7 +149,7 @@ test.skip("Bot list prioritizes duty while preserving identity, time and externa
 });
 
 /**
- * The same facts on the surfaces that still exist. The wide desktop's Bot switcher (`92060c840`)
+ * The same facts on the surfaces that still exist. The wide desktop's My Bots list (`92060c840`)
  * heads each own-Bot row with the name and puts the role after a separator as its remark; the
  * selected Bot's floating header keeps the identity, the main star or AI pill and the role.
  */
@@ -157,7 +157,7 @@ test.describe("wide desktop", () => {
 	// Use desktop chrome for the Bot menu.
 	test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false, userAgent: undefined });
 
-	test("the desktop Bot switcher keeps the main star and the role with just the name in the primary header", async ({
+	test("the desktop My Bots list keeps the main star and the role with just the name in the primary header", async ({
 		page,
 	}, info) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
@@ -192,25 +192,26 @@ test.describe("wide desktop", () => {
 		await page.goto("/ai");
 		await expect(page.getByRole("log")).toBeVisible();
 
-		await page.locator("[data-bot-switcher]").click();
-		const list = page.getByRole("menu", { name: "切换 Bot" });
-		const ownRow = list.getByRole("menuitemradio", { name: new RegExp(main.displayName) });
-		const ordinaryRow = list.getByRole("menuitemradio", { name: new RegExp(ordinary.displayName) });
+		await page.getByRole("button", { name: "设置", exact: true }).click();
+		await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
+		const list = page.locator("li").filter({ has: page.locator("[data-open-chat]") });
+		const ownRow = list.getByRole("button", { name: new RegExp(`^${main.displayName}`) });
+		const ordinaryRow = list.getByRole("button", { name: new RegExp(`^${ordinary.displayName}`) });
 		await expect(ownRow).toBeVisible();
 		// Duty is a remark after the name, never the name itself, and its full text stays in `title`.
 		for (const [row, name, duty] of [
 			[ownRow, main.displayName, role],
 			[ordinaryRow, ordinary.displayName, ordinaryRole],
 		] as const) {
-			const remark = row.locator("[data-bot-switcher-remark]");
+			const remark = row.locator("[data-bot-duty]");
 			await expect(remark).toHaveText(duty);
 			await expect(remark).toHaveAttribute("title", duty);
 			await expect(row.locator(`[title="${name}"]`)).toBeVisible();
 		}
 		// The selected Bot is current; the other is not, so the switcher says which chat is shown.
-		await expect(ownRow).toHaveAttribute("aria-checked", "true");
-		await expect(ordinaryRow).toHaveAttribute("aria-checked", "false");
-		await expect(ownRow).toHaveAccessibleDescription("主 Bot");
+		await expect(ownRow).toHaveAttribute("aria-current", "true");
+		await expect(ordinaryRow).not.toHaveAttribute("aria-current", "true");
+		await expect(ownRow).toHaveAccessibleName(/主 Bot/);
 		const star = ownRow.locator("[data-bot-label]");
 		await expect(star).toHaveText("主 Bot");
 		await expect(star).toHaveCSS("height", "22px");
@@ -219,8 +220,8 @@ test.describe("wide desktop", () => {
 		await expect(star).toHaveCSS("align-items", "center");
 		await expect(star).toHaveCSS("justify-content", "center");
 		await expect(star).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-		await expect(ordinaryRow.locator("[data-bot-label]")).toHaveCount(0);
-		await page.keyboard.press("Escape");
+		await expect(ordinaryRow.locator("[data-bot-label]")).toHaveText("AI");
+		await page.locator(`[data-open-chat="${bot.id}"]`).click();
 		const header = page.locator("[data-chat-agent-title]");
 		await expect(header.locator("[data-chat-agent-avatar]")).toHaveAttribute("title", main.displayName);
 		await expect(header.locator("[data-chat-agent-name]")).toHaveText(main.displayName);

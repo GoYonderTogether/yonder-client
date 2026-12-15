@@ -361,8 +361,9 @@ test("reflow keeps the same message under the chat header across pane and window
 	const top = () => row.evaluate((el) => el.getBoundingClientRect().top);
 	const y = await top();
 	await page.locator("[data-chat-agent-identity]").click();
-	await page.getByRole("button", { name: "Bot 设置", exact: true }).click();
-	await expect(page.getByRole("button", { name: "更多设置", exact: true })).toBeVisible();
+	await page.getByRole("radio", { name: "设定" }).click();
+	await page.getByRole("button", { name: "基本资料", exact: true }).click();
+	await expect(page.getByRole("region", { name: "基本资料", exact: true })).toBeVisible();
 	for (const width of [1080, 840, 1440]) {
 		await page.setViewportSize({ width, height: 875 });
 		await expect.poll(async () => Math.abs((await top()) - y)).toBeLessThan(2);

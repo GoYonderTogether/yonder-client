@@ -207,6 +207,9 @@ async function exerciseMemory(page: Page, testInfo: TestInfo, phone: boolean) {
 	// window shows the timeline beside the column.
 	if (phone) {
 		await expect(page.getByRole("button", { name: /会后决定/ })).toBeVisible();
+		await page.getByRole("button", { name: /会后决定/ }).click();
+		await expect(page.locator("[data-reading-source]:visible").last()).toContainText("会后决定");
+		await page.goBack();
 		await page.getByRole("button", { name: "查看全部时间线" }).click();
 		await expect(page).toHaveURL(/\/memory\/timeline$/);
 	}
@@ -325,7 +328,10 @@ test("desktop timeline opens Bot history beside both memory URLs", async ({ page
 		const field = page.locator(".composer-box textarea");
 		await field.click();
 		await expect(field).toBeFocused();
-		await expect(page.locator("[data-reading-source]:visible").last()).toContainText("会后决定");
+		const quote = page.locator("[data-reading-source]:visible").last();
+		await quote.click();
+		await expect(page.getByRole("menuitem", { name: /会后决定/ })).toBeVisible();
+		await page.keyboard.press("Escape");
 		await expect(page.getByRole("log")).toBeVisible();
 		await expect(page.getByRole("region", { name: "时间线", exact: true })).toBeVisible();
 		await expect(page).toHaveURL(new URL(path, page.url()).href);

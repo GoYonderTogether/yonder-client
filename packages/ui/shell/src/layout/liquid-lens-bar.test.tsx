@@ -140,3 +140,26 @@ test("the navigation contains only a tab track and its moving selection", () => 
 	expect(screen.getAllByText("a-lens")).toHaveLength(1);
 	expect(screen.getByRole("button", { name: "A" })).toHaveAttribute("aria-current", "page");
 });
+
+test("dragging away and back does not open a tab menu", () => {
+	layout();
+	const onReselect = vi.fn();
+	const items = ["ai", "tasks"].map((id) => ({
+		id,
+		label: id,
+		selected: id === "ai",
+		onReselect,
+		onSelect: vi.fn(),
+		render: () => id,
+	}));
+	render(<LiquidLensBar items={items} ariaLabel="Tabs" />);
+	const track = screen.getByRole("list");
+	fireEvent.pointerDown(track, pointer("pointerDown", 50));
+	fireEvent.pointerMove(track, pointer("pointerMove", 150));
+	fireEvent.pointerMove(track, pointer("pointerMove", 50));
+	fireEvent.pointerUp(track, pointer("pointerUp", 50));
+	expect(onReselect).not.toHaveBeenCalled();
+	fireEvent.pointerDown(track, pointer("pointerDown", 50));
+	fireEvent.pointerUp(track, pointer("pointerUp", 50));
+	expect(onReselect).toHaveBeenCalledOnce();
+});

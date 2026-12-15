@@ -146,24 +146,12 @@ async function drag(page: Page, layer: Locator, distance: number, release = true
 	if (release) await page.mouse.up();
 }
 
-/** 「我」 is the rail's avatar on a desktop; on a phone it is the last row of the Menu sheet. */
 async function openMe(page: Page) {
-	// A phone dock has no avatar: Menu opens the sheet, whose last row is the account. The dock's cells
-	// paint a moment after the frame, so wait for the real trigger rather than sampling count() once.
-	const menu = page.getByRole("button", { name: "Menu", exact: true });
-	const me = page.getByRole("button", { name: "Me", exact: true });
-	await expect(menu.or(me).first()).toBeVisible();
-	if (await menu.count()) {
-		await menu.click();
-		await page.getByRole("button", { name: member.displayName, exact: true }).last().click();
-		return;
-	}
-	// The rail's avatar is the account button; nav.me is its label ("Me" in English).
-	await me.click();
+	await page.getByRole("button", { name: "Settings", exact: true }).click();
 }
 
 /**
- * Layout rules the frame has to keep at every width. The four tabs are AI, 记忆, 灵感 and 任务
+ * Layout rules the frame has to keep at every width. The four tabs are AI, 事情, 记忆 and 灵感
  * (`nav.tabs`; a91a09a5c retired 「人」 and the message list), and `/messages` redirects to `/ai`.
  * The phone dock is LiquidLensBar: `nav[aria-label] > ul[data-liquid-track] > button[aria-label]`.
  */
@@ -511,10 +499,11 @@ test.describe("phone", () => {
 		await isolate(page);
 		await page.goto("/ai");
 		const navigation = page.getByRole("navigation", { name: "Main navigation" });
-		// The dock is LiquidLensBar: one track, one cell per phone tab (AI, Memory, Ideas).
+		// The dock is LiquidLensBar: one track, one cell per phone tab (AI, Tasks, Memory, Ideas).
 		await expect(page.locator("[data-liquid-lens-bar] ul[data-liquid-track]")).toBeVisible();
-		await expect(page.locator("[data-liquid-cell] button")).toHaveCount(3);
+		await expect(page.locator("[data-liquid-cell] button")).toHaveCount(4);
 		for (const [label, path] of [
+			["Tasks", /\/tasks$/],
 			["Memory", /\/memory$/],
 			["Ideas", /\/ideas$/],
 			["AI", /\/ai$/],
@@ -525,12 +514,6 @@ test.describe("phone", () => {
 			await expect(navigation).toBeVisible();
 			await expectStationarySurface(page);
 		}
-		// Tasks have no dock cell: the menu sheet's All tasks row pushes the page, and a phone hides the
-		// tab bar there (MOBILE_TABS has no tasks), so the page itself is what stays put.
-		await page.getByRole("button", { name: "Menu", exact: true }).click();
-		await page.getByRole("button", { name: "All tasks", exact: true }).click();
-		await expect(page).toHaveURL(/\/tasks$/);
-		await expect(page.getByRole("complementary")).toBeVisible();
 	});
 
 	test("the memory list stays in place across timeline navigation and Back", async ({ page }) => {
@@ -550,13 +533,11 @@ test.describe("phone", () => {
 	});
 
 	test("task sections use their own row below the mobile top bar", async ({ page }, testInfo) => {
-		// Tasks are a page pushed from the menu sheet, so they carry no dock; their own rows sit under
-		// the top bar and share it, as the capsules on a desktop do.
 		await isolateChat(page, { locale: "zh-CN" });
 		await page.goto("/tasks");
 		for (const [label, option, path, screenshot] of [
 			// Memory has no sections since 11-19: it is one page under its card.
-			["任务", "持续关注", "/tasks/scheduled", "phone-tasks-zh.png"],
+			["事情", "持续关注", "/tasks/scheduled", "phone-tasks-zh.png"],
 		]) {
 			const sections = page.getByRole("radiogroup", { name: label, exact: true });
 			await expect(sections).toBeVisible();
@@ -622,27 +603,7 @@ test.describe("phone", () => {
 		await expect(page).toHaveURL(/\/ai$/);
 		await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
 		await expect(page.locator("[data-liquid-lens-bar] ul[data-liquid-track]")).toBeVisible();
-		await expect(page.locator("[data-liquid-cell] button")).toHaveCount(3);
-	});
-
-	test("the sidebar tracks even a single touch move and respects system cancellation", async ({ page }) => {
-		await page.goto("/ai");
-		await page.getByRole("button", { name: "Menu", exact: true }).click();
-		const sidebar = page.locator('[data-page-layer="phone-sidebar"]');
-		await settled(sidebar);
-		const session = await page.context().newCDPSession(page);
-		try {
-			for (const type of ["touchCancel", "touchEnd"] as const) {
-				await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 310, y: 215 }] });
-				await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 150, y: 215 }] });
-				await expect.poll(() => translation(sidebar)).toBeCloseTo(-160, 0);
-				await session.send("Input.dispatchTouchEvent", { type, touchPoints: [] });
-				if (type === "touchCancel") await settled(sidebar);
-			}
-			await expect(sidebar).not.toBeVisible();
-		} finally {
-			await session.detach();
-		}
+		await expect(page.locator("[data-liquid-cell] button")).toHaveCount(4);
 	});
 
 	test("a wrong-direction swipe on a child page does not dismiss the settings stack", async ({ page }) => {

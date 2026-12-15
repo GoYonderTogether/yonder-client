@@ -1,5 +1,5 @@
 import type { DeviceSummary } from "@yonder/protocol";
-import { Button, EmptyState, ListGroup, ListRow } from "@yonder/ui-components";
+import { Button, EmptyState, ListGroup, ListRow, useDragScroll } from "@yonder/ui-components";
 import { useConnectorCatalog, useConnectors, useDevices } from "@yonder/ui-data";
 import { Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -78,6 +78,7 @@ export function ConnectorsSection({ localFiles, onOpenDevices, onAddDevice, onTr
 		(devices.isError && !devices.data);
 
 	const nav = useRef<HTMLElement>(null);
+	const dragRef = useDragScroll<HTMLElement>("x", nav);
 	const [active, setActive] = useState<DeviceSummary["platform"]>();
 	const activePlatform = active && platforms.includes(active) ? active : platforms[0];
 	const clicked = useRef<{ platform: DeviceSummary["platform"]; scrollTop: number } | null>(null);
@@ -170,9 +171,9 @@ export function ConnectorsSection({ localFiles, onOpenDevices, onAddDevice, onTr
 		<>
 			<div className="flex min-w-0 flex-col gap-[var(--spacing-6)]">
 				<nav
-					ref={nav}
+					ref={dragRef}
 					aria-label={t("connectors.device")}
-					className="sticky top-0 z-10 flex min-w-0 max-w-full shrink-0 gap-[var(--spacing-2)] overflow-x-auto bg-[var(--color-bg-base)] py-[var(--spacing-2)]"
+					className="sticky top-0 z-10 flex min-w-0 max-w-full shrink-0 gap-[var(--spacing-2)] overflow-x-auto select-none bg-[var(--color-bg-base)] py-[var(--spacing-2)]"
 				>
 					{platforms.map((platform) => (
 						<button

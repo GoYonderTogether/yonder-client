@@ -1,80 +1,77 @@
+import { Menu } from "@yonder/ui-components";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { Quote, X } from "lucide-react";
+import { ChevronUp, Reply, X } from "lucide-react";
 import { createContext, type ReactNode, type RefCallback, useContext, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-type Source = { label: string; text: string };
-type Register = (label: string, text: string) => RefCallback<Element> | undefined;
+type Source = { label: string; text: string; picked?: boolean | undefined };
+type Register = (label: string, text: string, picked?: boolean) => RefCallback<Element> | undefined;
 const Targets = createContext<Register>(() => undefined);
 type Attachment = { scope: string; source: Source; prefix: string };
 const Current = createContext<{
-	reading: Source | null;
+	sources: Source[];
 	attached: Attachment | null;
 	setAttached: (value: Attachment | null) => void;
-}>({ reading: null, attached: null, setAttached: () => {} });
+}>({ sources: [], attached: null, setAttached: () => {} });
 
-/** Content supplies only the displayed excerpt. Geometry chooses among visible records, never DOM text. */
 export const useReadingSource = () => useContext(Targets);
-
 const excerpt = (text: string, max: number) => {
 	const words = text.replace(/\s+/gu, " ").trim();
 	return words.length > max ? `${words.slice(0, max).trimEnd()}…` : words;
 };
 
 export function ReadingSourceProvider({ children }: { children: ReactNode }) {
-	const [current, setCurrent] = useState<Source | null>(null);
+	const [sources, setSources] = useState<Source[]>([]);
 	const [attached, setAttached] = useState<Attachment | null>(null);
+	// Visibility limits the picker. Only an explicit selection, never screen position, can pick an item.
 	const register = useMemo<Register>(() => {
 		if (typeof IntersectionObserver === "undefined") return () => undefined;
 		const targets = new Map<Element, Source>();
 		const visible = new Set<Element>();
 		const update = () => {
-			let chosen: Source | null = null;
-			let nearest = Infinity;
-			for (const element of visible) {
-				const distance = Math.abs(element.getBoundingClientRect().top - window.innerHeight / 4);
-				if (distance >= nearest) continue;
-				nearest = distance;
-				chosen = targets.get(element) ?? null;
-			}
-			setCurrent((previous) =>
-				previous?.label === chosen?.label && previous?.text === chosen?.text ? previous : chosen,
+			const next = [...visible]
+				.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+				.flatMap((el) => targets.get(el) ?? []);
+			setSources((prev) =>
+				prev.length === next.length &&
+				prev.every((s, i) => s.label === next[i]?.label && s.text === next[i]?.text && s.picked === next[i]?.picked)
+					? prev
+					: next,
 			);
 		};
-		const observer = new IntersectionObserver(
-			(entries) => {
-				for (const entry of entries) {
-					if (entry.isIntersecting && targets.has(entry.target)) visible.add(entry.target);
-					else visible.delete(entry.target);
-				}
-				update();
-			},
-			{ threshold: [0, 0.5, 1] },
-		);
-		return (label, text) => (element) => {
-			if (!element || !text.trim()) return;
-			const source = { label: excerpt(label, 32), text: excerpt(text, 72) };
-			targets.set(element, source);
-			observer.observe(element);
-			// React replaces callback refs during a render. Only detach nodes that really left the page.
+		const observer = new IntersectionObserver((entries) => {
+			for (const entry of entries) {
+				if (entry.isIntersecting && targets.has(entry.target)) visible.add(entry.target);
+				else visible.delete(entry.target);
+			}
+			update();
+		});
+		return (label, text, picked) => (el) => {
+			if (!el || !text.trim()) return;
+			const source = { label: excerpt(label, 32), text: excerpt(text, 72), picked };
+			targets.set(el, source);
+			observer.observe(el);
 			return () =>
 				queueMicrotask(() => {
-					if (targets.get(element) !== source) {
-						if (visible.has(element)) update();
+					if (targets.get(el) !== source) {
+						if (visible.has(el)) update();
 						return;
 					}
-					observer.unobserve(element);
-					targets.delete(element);
-					if (visible.delete(element)) update();
+					targets.delete(el);
+					observer.unobserve(el);
+					if (visible.delete(el)) update();
 				});
 		};
 	}, []);
 	return (
 		<Targets.Provider value={register}>
-			<Current.Provider value={{ reading: current, attached, setAttached }}>{children}</Current.Provider>
+			<Current.Provider value={{ sources, attached, setAttached }}>{children}</Current.Provider>
 		</Targets.Provider>
 	);
 }
+const chip =
+	"glass-control mb-[var(--spacing-1)] inline-flex min-w-0 max-w-full self-start items-center gap-[var(--spacing-2)] px-[var(--spacing-3)] min-h-[var(--control-sm)] text-caption text-[var(--color-text-primary)]";
+const describe = (s: Source) => `${s.label} · ${s.text}`;
 
 export function ReadingSourceChip({
 	draft,
@@ -90,40 +87,74 @@ export function ReadingSourceChip({
 	onFocusDraft?: () => void;
 }) {
 	const { t } = useTranslation();
-	const { reading, attached, setAttached } = useContext(Current);
-	// Only remove our exact addition. Text the user edits belongs to their draft.
+	const { sources, attached, setAttached } = useContext(Current);
 	const active = attached && attached.scope === conversationId && draft.startsWith(attached.prefix) ? attached : null;
-	const source = active?.source ?? reading;
-	if (!source || !conversationId) return null;
+	if (!conversationId || (!active && !sources.length)) return null;
+	const quote = (s: Source) => {
+		const prefix = `【${s.label}】${s.text}\n`;
+		setAttached({ scope: conversationId, source: s, prefix });
+		onDraft(prefix + draft);
+		onFocusDraft?.();
+	};
+	const label = t("chat.quote");
+	const direct =
+		active?.source ??
+		sources.find((s) => s.picked) ??
+		(sources.length === 1 && sources[0]?.picked === undefined ? sources[0] : null);
+	if (direct)
+		return (
+			<button
+				type="button"
+				className={chip}
+				data-reading-source
+				aria-label={active ? t("chat.cancelQuote") : label}
+				aria-description={describe(direct)}
+				aria-pressed={!!active}
+				title={describe(direct)}
+				disabled={disabled}
+				onMouseDown={(e) => e.preventDefault()}
+				onClick={() => {
+					if (!active) return quote(direct);
+					setAttached(null);
+					onDraft(draft.slice(active.prefix.length));
+					onFocusDraft?.();
+				}}
+			>
+				<Reply size={ICON_SIZE.sm} className="shrink-0 text-[var(--color-accent-text)]" aria-hidden />
+				{!active && <span className="shrink-0">{label}</span>}
+				<span className="truncate">{describe(direct)}</span>
+				{active && <X size={ICON_SIZE.sm} className="shrink-0" aria-hidden />}
+			</button>
+		);
+	const options = new Map(sources.map((s) => [JSON.stringify([s.label, s.text]), s]));
 	return (
-		<button
-			type="button"
-			data-reading-source
-			aria-pressed={Boolean(active)}
-			aria-label={t(active ? "chat.cancelQuote" : "chat.quote")}
-			aria-description={`${source.label} · ${source.text}`}
-			disabled={disabled}
-			title={active ? undefined : `${source.label} · ${source.text}`}
-			className="flex self-start max-w-full text-caption text-[var(--color-text-secondary)] min-h-[var(--control-sm)] min-w-0 items-center gap-[var(--spacing-1)] rounded-[var(--radius-control-sm)] px-[var(--spacing-2)] hover:bg-[var(--color-bg-hover)] aria-pressed:text-[var(--color-accent-text)]"
-			onMouseDown={(event) => event.preventDefault()}
-			onClick={() => {
-				const prefix = `【${source.label}】${source.text}\n`;
-				setAttached(active ? null : { scope: conversationId, source, prefix });
-				onDraft(active ? draft.slice(active.prefix.length) : prefix + draft);
-				onFocusDraft?.();
+		<Menu
+			label={label}
+			align="start"
+			side="top"
+			className="self-start"
+			surfaceClassName="min-w-0! w-[min(var(--width-menu),80vw)] max-h-[40dvh] overflow-y-auto overscroll-contain"
+			items={[...options].map(([id, s]) => ({
+				id,
+				label: describe(s),
+				labelContent: (
+					<span className="block whitespace-normal [overflow-wrap:anywhere]">
+						<span className="block text-caption text-[var(--color-text-secondary)]">{s.label}</span>
+						{s.text}
+					</span>
+				),
+			}))}
+			onSelect={(id) => {
+				const item = options.get(id);
+				if (item) quote(item);
 			}}
-		>
-			{active ? (
-				<X size={ICON_SIZE.sm} className="shrink-0" aria-hidden />
-			) : (
-				<Quote size={ICON_SIZE.sm} className="shrink-0" aria-hidden />
+			trigger={(props) => (
+				<button {...props} type="button" disabled={disabled} className={chip} data-reading-source>
+					<Reply size={ICON_SIZE.sm} className="text-[var(--color-accent-text)]" aria-hidden />
+					{label}
+					<ChevronUp size={ICON_SIZE.sm} aria-hidden />
+				</button>
 			)}
-			<span className="shrink-0">{t(active ? "chat.cancelQuote" : "chat.quote")}</span>
-			{!active && (
-				<span className="truncate">
-					{source.label} · {source.text}
-				</span>
-			)}
-		</button>
+		/>
 	);
 }

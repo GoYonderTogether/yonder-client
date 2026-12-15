@@ -3,11 +3,6 @@ import type { Conversation } from "@yonder/protocol";
 import { bot, conversation, isolateChat } from "./chat-fixture.ts";
 import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
 
-// The 「消息」 list this file measured was retired by a91a09a5c: `/messages` redirects to `/ai`, the
-// AI tab has no list column, and the rail keeps AI, 记忆, 灵感 and 任务. What is left of the same
-// elements is the AI page's own Bot list — the phone sidebar's rows and the desktop Bot switcher —
-// so the avatar slot, its 40px box and the title offset are asserted there.
-
 const secondBot = {
 	...conversation,
 	id: "second-own-bot",
@@ -42,16 +37,11 @@ for (const phone of [false, true]) {
 		await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items: [conversation, secondBot] } }));
 		await page.goto("/ai");
 		await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", phone ? "mobile" : "wide");
-		if (phone) {
-			await page.getByRole("button", { name: "菜单", exact: true }).click();
-		}
-		if (!phone) await page.locator("[data-bot-switcher]").click();
-		const list = phone
-			? page.getByRole("dialog", { name: "菜单", exact: true })
-			: page.getByRole("menu", { name: "切换 Bot" });
-		if (phone) await expect(list.getByRole("heading", { name: "我的 Bot", exact: true })).toBeVisible();
-		const first = list.getByRole(phone ? "button" : "menuitemradio", { name: /界面验收 BOT/ });
-		const second = list.getByRole(phone ? "button" : "menuitemradio", { name: /第二个 BOT/ });
+		await page.getByRole("button", { name: "设置", exact: true }).click();
+		await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
+		const list = page.locator("li").filter({ has: page.locator("[data-open-chat]") });
+		const first = list.filter({ hasText: "界面验收 BOT" });
+		const second = list.filter({ hasText: "第二个 BOT" });
 		await expect(first).toBeVisible();
 		await expect(second).toBeVisible();
 		const bounds = await Promise.all(
@@ -64,11 +54,7 @@ for (const phone of [false, true]) {
 				return { x: avatar.x, width: avatar.width, height: avatar.height, titleX: label.x };
 			}),
 		);
-		// A 40px slot on the phone sidebar and a 32px one in the desktop switcher; both rows of a list
-		// share theirs, and the title starts the same offset after it.
-		// A 32px avatar at the default interface size. `--ui-scale` is a calc now, so the painted box
-		// is the base size times the root zoom rather than the variable's raw value.
-		// A 32px avatar at the default interface size; the scale is read from the painted box, not
+		// A 40px avatar at the default interface size; the scale is read from the painted box, not
 		// from a literal, so a changed level moves every row together.
 		const size = bounds[0]?.width ?? 0;
 		for (const row of bounds) {
@@ -85,7 +71,7 @@ for (const phone of [false, true]) {
 			animations: "disabled",
 		});
 		// The AI page shows the main Bot's chat, and a second own Bot is another chat at the same tab.
-		await second.click();
+		await second.locator("[data-open-chat]").click();
 		await expect(page).toHaveURL(/\/ai\/second-own-bot$/);
 		const header = page.locator('[data-page-layer="detail"]', { hasText: "第二个 BOT" });
 		await expect(header.getByText("第二个 BOT", { exact: true }).first()).toBeVisible();

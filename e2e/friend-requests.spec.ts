@@ -411,7 +411,7 @@ test.skip("desktop Contacts keeps its selected tab across widths and navigation"
 	await expect(row).toBeVisible();
 	await page.goBack();
 	await expect(page).toHaveURL(/\/tasks$/);
-	await expect(rail.getByRole("button", { name: "任务", exact: true })).toHaveAttribute("aria-current", "page");
+	await expect(rail.getByRole("button", { name: "事情", exact: true })).toHaveAttribute("aria-current", "page");
 	await page.goto("/contacts/profile/alice");
 	await expect(profile).toBeVisible();
 	await expect(pane.getByRole("tab", { name: "林晓" })).toHaveCount(0);

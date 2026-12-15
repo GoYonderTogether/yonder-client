@@ -64,6 +64,7 @@ export function SidePageActions({
 }
 
 interface SideTab {
+	hasParent?: boolean;
 	key: string;
 	pages: readonly SidePage[];
 }
@@ -397,7 +398,7 @@ function SidePages({
 	titleActions?: HTMLElement | null;
 }) {
 	const active = page ?? tab?.pages.at(-1);
-	const showBack = !tab || (tab.pages.length > 1 && active?.desktopHeader !== "back-close");
+	const showBack = !tab || ((tab.hasParent || tab.pages.length > 1) && active?.desktopHeader !== "back-close");
 	const header = useChromeSize("--frame-header-height", showBack);
 	return (
 		<div data-shell-frame className="relative flex min-h-0 flex-1 flex-col">

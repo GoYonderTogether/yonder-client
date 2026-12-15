@@ -12,7 +12,7 @@ export interface RailProps {
 	onSelect: (tab: TabId) => void;
 	labels: Record<TabId, string>;
 	ariaLabel: string;
-	renderAvatar: (size: 32) => ReactNode;
+	renderAvatar?: (size: 32) => ReactNode;
 	onOpenMe: MouseEventHandler<HTMLButtonElement>;
 	meOpen: boolean;
 	meLabel: string;
@@ -41,7 +41,7 @@ export function Rail({
 	unread: unreadByTab,
 }: RailProps) {
 	const badgeBase = useId();
-	const avatar = (
+	const avatar = renderAvatar && (
 		<IconButton
 			aria-label={meLabel}
 			aria-expanded={meOpen}
@@ -57,13 +57,15 @@ export function Rail({
 			aria-label={ariaLabel}
 			className="flex h-full w-[var(--rail-width)] shrink-0 flex-col items-center pb-[var(--spacing-4)]"
 		>
-			<header
-				data-tauri-drag-region
-				className="flex h-[var(--titlebar-height)] w-full shrink-0 items-center justify-center"
-			>
-				{titlebarInset ? null : avatar}
-			</header>
-			{titlebarInset ? (
+			{titlebarInset || avatar ? (
+				<header
+					data-tauri-drag-region
+					className="flex h-[var(--titlebar-height)] w-full shrink-0 items-center justify-center"
+				>
+					{titlebarInset ? null : avatar}
+				</header>
+			) : null}
+			{titlebarInset && avatar ? (
 				<div className="flex h-[var(--titlebar-height)] items-center justify-center">{avatar}</div>
 			) : null}
 			<ul className="mt-[var(--spacing-2)] flex flex-col items-center gap-[var(--spacing-1)]">

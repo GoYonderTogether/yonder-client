@@ -5,10 +5,10 @@ import { createMemoryStorage, DataProvider } from "@yonder/ui-data";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
-import { SocialPersona } from "./social-settings.tsx";
+import { BotSoulEditor } from "./social-settings.tsx";
 
 test("persona saves only to the current Bot", async () => {
-	const personaPath = "/v1/bots/bot-1/social";
+	const personaPath = "/v1/bots/bot-1/soul";
 	const writes: { path: string; content: string }[] = [];
 	const onSaved = vi.fn();
 	vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
@@ -26,11 +26,11 @@ test("persona saves only to the current Bot", async () => {
 		const { unmount } = render(
 			<DataProvider baseUrl="http://social.test" appVersion="test" clientKind="web" storage={createMemoryStorage()}>
 				<I18nextProvider i18n={createI18n("en")}>
-					<SocialPersona botId="bot-1" onSaved={onSaved} />
+					<BotSoulEditor botId="bot-1" onSaved={onSaved} />
 				</I18nextProvider>
 			</DataProvider>,
 		);
-		const persona = await screen.findByLabelText("Communication style");
+		const persona = await screen.findByRole("textbox", { name: "My preferences" });
 		fireEvent.change(persona, { target: { value: "Updated persona" } });
 		fireEvent.click(screen.getByRole("button", { name: "Save" }));
 		await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());

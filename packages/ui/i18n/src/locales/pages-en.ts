@@ -1,4 +1,4 @@
-/** The five pages (AI, Memory, Ideas, Tasks, People) and the phone's left sidebar. */
+/** The five pages (AI, Memory, Ideas, Tasks, People). */
 export const pagesEn = {
 	ideas: {
 		recommended: "Recommended",
@@ -45,15 +45,5 @@ export const pagesEn = {
 		botCaption: "{{name}} · AI",
 		addFriend: "Add friend",
 	},
-	ai: {
-		switchBot: "Switch Bot",
-		manageBots: "Manage Bots",
-	},
-	sidebar: {
-		label: "Menu",
-		bots: "My Bots",
-		running: "In progress",
-		scheduled: "Schedules and goals",
-		allTasks: "All tasks",
-	},
+	ai: {},
 };

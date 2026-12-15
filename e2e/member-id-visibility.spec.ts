@@ -38,7 +38,7 @@ for (const width of [1440, 900, 390]) {
 			await isolateChat(page);
 			await page.goto("/ai");
 			await openBotStatus(page);
-			const status = page.getByRole("button", { name: "Bot 设置", exact: true });
+			const status = page.getByRole("button", { name: "基本资料", exact: true });
 			await expect(status.getByText(bot.displayName, { exact: true })).toBeVisible();
 			await expect(status.getByText(`@${bot.handle}`, { exact: true })).toHaveCount(0);
 			if (width !== 900)

@@ -7,13 +7,9 @@ import type {
 	MemoryUpdateChange,
 	Message,
 } from "@yonder/protocol";
-import { Button, Card, EmptyState, InlineError, ListGroup, ListValue, LoadingRow } from "@yonder/ui-components";
-import { useItem } from "@yonder/ui-data";
-
-import { useEffect, useRef, useState } from "react";
+import { Card, EmptyState, InlineError, ListGroup, ListValue, LoadingRow } from "@yonder/ui-components";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { supportsDesktopBrowser } from "../../lib/platform.ts";
-import { observeTaskBrowserState, openTaskBrowserSession, type TaskBrowserSession } from "../../lib/task-browser.ts";
 import { cleanSummary, itemFailure, itemGroup, itemGroupKey, itemTimeLabel, localDay } from "../items-format.ts";
 import { useMinute } from "../memory/memory-format.ts";
 import { resultWord } from "../schedule-format.ts";
@@ -71,11 +67,6 @@ export function ActivityList({
 	olderError: boolean;
 }) {
 	const { t, i18n } = useTranslation();
-	const [workViews, setWorkViews] = useState<readonly TaskBrowserSession[]>([]);
-	useEffect(() => {
-		if (!owner || !supportsDesktopBrowser()) return;
-		return observeTaskBrowserState(({ sessions }) => setWorkViews(sessions));
-	}, [owner]);
 	const more = useRef<HTMLDivElement>(null);
 	useEffect(() => {
 		const sentinel = more.current;
@@ -97,7 +88,6 @@ export function ActivityList({
 	const name = (id: string) =>
 		primary && id !== bot.memberId ? contacts.find((contact) => contact.id === id)?.displayName : undefined;
 	const cards: CardEntry[] = [];
-	const running = items.filter((item) => item.state === "running");
 	for (const item of items) {
 		const waiting = item.state === "waiting_user" && item.source !== "visit";
 		if (
@@ -217,22 +207,6 @@ export function ActivityList({
 					{t("app.loadFailed")}
 				</p>
 			) : null}
-			{running.length ? (
-				<ul className="flex flex-col gap-[var(--spacing-2)]">
-					{running.map((item) => (
-						<RunningItem
-							key={item.id}
-							item={item}
-							botName={name(item.botMemberId)}
-							now={now}
-							open={() => openItem(item.id)}
-							workView={workViews.find(
-								(view) => view.conversationId === item.conversationId && view.botId === item.botMemberId,
-							)}
-						/>
-					))}
-				</ul>
-			) : null}
 			{cards.map((row) => {
 				const instant = new Date(row.at);
 				const day = localDay(instant);
@@ -298,7 +272,7 @@ export function ActivityList({
 			) : null}
 			{loadingOlder || loading ? (
 				<LoadingRow label={t("app.loading")} />
-			) : !cards.length && !running.length && !visit && !error && !loadOlder ? (
+			) : !cards.length && !visit && !error && !loadOlder ? (
 				<EmptyState variant="inline" title={t("botStatus.noActivity")} />
 			) : null}
 			{olderError && loadOlder ? (
@@ -308,51 +282,5 @@ export function ActivityList({
 			) : null}
 			{loadOlder ? <div ref={more} aria-hidden className="h-px" /> : null}
 		</>
-	);
-}
-function RunningItem({
-	item,
-	botName,
-	now,
-	open,
-	workView,
-}: {
-	item: ItemSummary;
-	botName?: string | undefined;
-	now: Date;
-	open: () => void;
-	workView: TaskBrowserSession | undefined;
-}) {
-	const { t } = useTranslation();
-	const detail = useItem(item.id);
-	const minutes = Math.max(0, Math.floor((now.getTime() - Date.parse(item.startedAt)) / 60_000));
-	const description = [
-		botName,
-		detail.data?.activity?.currentLabel,
-		t(minutes ? "botStatus.minutes" : "botStatus.justStarted", { count: minutes }),
-	]
-		.filter(Boolean)
-		.join(" · ");
-	return (
-		<li className="rounded-[var(--radius-card)] bg-[var(--color-bg-card)]">
-			<div className="flex items-center gap-[var(--spacing-2)] px-[var(--spacing-3)]">
-				<button
-					type="button"
-					className="flex min-h-[var(--row-height)] min-w-0 flex-1 items-center gap-[var(--spacing-3)] py-[var(--spacing-2)] text-start"
-					onClick={open}
-				>
-					<span aria-hidden className="size-[var(--spacing-2)] shrink-0 rounded-full bg-[var(--color-accent)]" />
-					<span className="flex min-w-0 flex-col">
-						<span className="truncate text-body font-medium">{item.title}</span>
-						<span className="truncate text-caption text-[var(--color-text-secondary)]">{description}</span>
-					</span>
-				</button>
-				{workView ? (
-					<Button size="sm" onClick={() => openTaskBrowserSession(workView)}>
-						{t("botStatus.viewWork")}
-					</Button>
-				) : null}
-			</div>
-		</li>
 	);
 }

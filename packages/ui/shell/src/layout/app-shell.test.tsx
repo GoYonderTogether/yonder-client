@@ -33,7 +33,6 @@ test("entering me opens the left layer and Escape returns through its root", () 
 				labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" },
 				ariaLabel: "Tabs",
 			}}
-			renderAvatar={() => <span>avatar</span>}
 			meLabel="Me"
 			settingsLabel="Settings"
 			onOpenMe={vi.fn()}
@@ -95,7 +94,6 @@ test("the detail instance and its focus survive a mobile-to-desktop resize", () 
 				labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" },
 				ariaLabel: "Tabs",
 			}}
-			renderAvatar={() => <span>avatar</span>}
 			meLabel="Me"
 			settingsLabel="Settings"
 			onOpenMe={vi.fn()}
@@ -150,7 +148,6 @@ test("desktop clipping, folding past 55%, and restoring preserve the live draft"
 				labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" },
 				ariaLabel: "Tabs",
 			}}
-			renderAvatar={() => null}
 			meLabel="Me"
 			settingsLabel="Settings"
 			onOpenMe={vi.fn()}
@@ -233,7 +230,6 @@ test("the floating status container is the one measured into --floating-status-h
 			labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" },
 			ariaLabel: "Tabs",
 		},
-		renderAvatar: () => null,
 		meLabel: "Me",
 		settingsLabel: "Settings",
 		onOpenMe: vi.fn(),
@@ -281,7 +277,6 @@ test("a departing Me child stops consuming Escape before its animation finishes"
 			labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" },
 			ariaLabel: "Tabs",
 		},
-		renderAvatar: () => null,
 		meLabel: "Me",
 		settingsLabel: "Settings",
 		onOpenMe: vi.fn(),
@@ -354,7 +349,6 @@ test.each([
 				labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" },
 				ariaLabel: "Tabs",
 			}}
-			renderAvatar={() => null}
 			meLabel="Me"
 			settingsLabel="Settings"
 			onOpenMe={vi.fn()}

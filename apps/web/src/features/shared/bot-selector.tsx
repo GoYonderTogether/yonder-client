@@ -1,5 +1,5 @@
 import type { Member } from "@yonder/protocol";
-import { Avatar, cn } from "@yonder/ui-components";
+import { Avatar, cn, useDragScroll } from "@yonder/ui-components";
 import { useEffect, useId, useRef } from "react";
 
 type BotOption = Pick<Member, "id" | "handle" | "displayName" | "avatarUrl" | "avatarColor" | "botRoleLabel">;
@@ -19,6 +19,7 @@ export function BotSelector({
 }) {
 	const name = useId();
 	const strip = useRef<HTMLDivElement>(null);
+	const dragRef = useDragScroll<HTMLDivElement>("x", strip);
 	const selectedIndex = bots.findIndex((bot) => bot.id === selectedBotId);
 
 	useEffect(() => {
@@ -36,7 +37,7 @@ export function BotSelector({
 			<legend className="mb-[var(--spacing-1)] px-[var(--spacing-1)] text-caption font-medium text-[var(--color-text-secondary)]">
 				{label}
 			</legend>
-			<div ref={strip} className="flex max-w-full gap-[var(--spacing-1)] overflow-x-auto">
+			<div ref={dragRef} className="flex max-w-full gap-[var(--spacing-1)] overflow-x-auto select-none">
 				{bots.map((bot) => (
 					<label
 						key={bot.id}

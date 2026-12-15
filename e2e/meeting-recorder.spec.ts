@@ -190,13 +190,7 @@ for (const mobile of [false, true]) {
 			await setInput({ audioSilent: false, inputFallback: false });
 			await expect(page.locator(".meeting-indicator[data-input]")).toHaveCount(0);
 			await expect(page.getByRole("button", { name: "语音输入", exact: true })).toBeDisabled();
-			if (mobile) {
-				// Tasks have no phone tab any more; the 菜单 sidebar's 全部任务 is the way in.
-				await page.getByRole("button", { name: "菜单", exact: true }).click();
-				await page.getByRole("button", { name: "全部任务", exact: true }).click();
-			} else {
-				await page.getByRole("button", { name: "任务", exact: true }).click();
-			}
+			await page.getByRole("button", { name: "事情", exact: true }).click();
 			await expect(page).toHaveURL(/\/tasks$/);
 			await expect(stop).toHaveCount(0);
 			await expect(page.getByRole("button", { name: "展开录音", exact: true })).toBeVisible();
@@ -221,16 +215,8 @@ for (const mobile of [false, true]) {
 				expect(details.width).toBe(details.height);
 				expect(details.width).toBeLessThanOrEqual(56);
 			}
-			if (mobile) {
-				await page.getByRole("button", { name: "返回", exact: true }).click();
-				await page.getByRole("button", { name: "菜单", exact: true }).click();
-				await page
-					.getByRole("dialog", { name: "菜单", exact: true })
-					.getByRole("button", { name: person.displayName, exact: true })
-					.click();
-			} else {
-				await page.getByRole("button", { name: "我", exact: true }).click();
-			}
+			if (mobile) await page.getByRole("button", { name: "AI", exact: true }).click();
+			await page.getByRole("button", { name: "设置", exact: true }).click();
 			await expect(page).toHaveURL(/\/me(?:\/|$)/);
 			await page.getByRole("button", { name: "展开录音", exact: true }).click();
 			await expect(page.locator("[data-recording-panel]")).toBeVisible();

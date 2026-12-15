@@ -274,8 +274,7 @@ function overview(member: Member, onDeleted = vi.fn()) {
 		<BotSettingsOverview
 			bot={member}
 			onEdit={vi.fn()}
-			onMemory={vi.fn()}
-			onPersona={vi.fn()}
+			onSoul={vi.fn()}
 			onModel={vi.fn()}
 			onChannels={vi.fn()}
 			onDeleted={onDeleted}
@@ -285,7 +284,8 @@ function overview(member: Member, onDeleted = vi.fn()) {
 
 test("the default Bot has no delete button at all", () => {
 	render(overview(bot({ isDefault: true })));
-	expect(screen.getByRole("button", { name: "What it knows about you" })).toBeVisible();
+	expect(screen.getByRole("button", { name: "Role instructions" })).toBeVisible();
+	expect(screen.queryByRole("button", { name: "What it knows about you" })).toBeNull();
 	expect(screen.queryByRole("button", { name: "Channels" })).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "More settings", expanded: false }));
 	expect(screen.getByRole("button", { name: "Channels" })).toBeVisible();

@@ -87,3 +87,4 @@ export type { SegmentedProps, SegmentOption } from "./segmented/segmented.tsx";
 export { Segmented } from "./segmented/segmented.tsx";
 export type { SwitchProps } from "./switch/switch.tsx";
 export { Switch } from "./switch/switch.tsx";
+export { useDragScroll } from "./use-drag-scroll.ts";

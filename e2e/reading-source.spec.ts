@@ -51,6 +51,37 @@ for (const mobile of [true, false])
 			await page.getByRole("button", { name: "发送", exact: true }).last().click();
 			await expect.poll(() => api.sent.map((item) => item.body)).toEqual([quoted]);
 		});
+		test("only a chosen task is quoted and cancelling preserves the question", async ({ page }) => {
+			const api = await isolateChat(page, { items: [] });
+			const tasks = ["整理周末读书会计划", "准备下一周行程"].map((title, i) => ({
+				id: `fold-${i}`,
+				source: "conversation",
+				title,
+				state: "completed",
+				botMemberId: bot.id,
+				conversationId: `fold-${i}`,
+				startedAt: new Date().toISOString(),
+				endedAt: new Date().toISOString(),
+				steps: [],
+				result: null,
+				failureReason: null,
+			}));
+			await page.route(/\/v1\/items(?:\?|$)/, (r) =>
+				r.fulfill({ json: { items: tasks, nextCursor: null, hasMore: false } }),
+			);
+			await page.goto("/tasks");
+			const source = page.locator("[data-reading-source]:visible").last();
+			const editor = page.locator("textarea.composer-text:visible").last();
+			await expect(source).toHaveText("引用");
+			await editor.fill("进展如何？");
+			await source.click();
+			await expect(editor).toHaveValue("进展如何？");
+			await page.getByRole("menuitem", { name: /整理周末读书会计划/ }).click();
+			await expect(editor).toHaveValue("【事情】整理周末读书会计划\n进展如何？");
+			await source.click();
+			await expect(editor).toHaveValue("进展如何？");
+			expect(api.sent).toHaveLength(0);
+		});
 		test("memory paragraphs suggest visible text, never hidden link destinations", async ({ page }) => {
 			const api = await isolateChat(page);
 			const file = {

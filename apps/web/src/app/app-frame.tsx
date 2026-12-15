@@ -1,5 +1,5 @@
 import { aiUnread } from "@yonder/chat-model";
-import { Avatar, Logo } from "@yonder/ui-components";
+import { Logo } from "@yonder/ui-components";
 import { useBot, useContacts, useConversations, useData, usePerson, useSkills, useUnreadItems } from "@yonder/ui-data";
 import type { LayoutMode } from "@yonder/ui-shell";
 import { AppShell, BOT_VISITS, locate, MAIN_CONVERSATION, SidePanelProvider, tabPath } from "@yonder/ui-shell";
@@ -24,6 +24,7 @@ import { UpdateTopNotice } from "../updates/top-notice.tsx";
 import { useReconnectNotice } from "./app-notice.tsx";
 import { AppWorkViews } from "./app-work-views.tsx";
 import { AskMainBotProvider } from "./ask-main-bot.tsx";
+import { BotDockPicker } from "./bot-dock-picker.tsx";
 import { ChunkBoundary } from "./chunk-boundary.tsx";
 import { mentionInDraft } from "./completion/mention-in-draft.ts";
 import { ComposerQuoteContext } from "./composer-quote.tsx";
@@ -35,10 +36,10 @@ import { FrameEffects } from "./frame-effects.tsx";
 import { frameMeStack } from "./frame-me-stack.tsx";
 import { frameScreens } from "./frame-screens/index.tsx";
 import { MessageNotifications, notificationDestination } from "./message-notifications.tsx";
-import { PhoneSidebarContent } from "./phone-sidebar-content.tsx";
 import { ReadingSourceProvider } from "./reading-source.tsx";
 import { DetailDiscardDialog, useSideStack } from "./side-panel.tsx";
 import { BotPresetOverlay } from "./task-bot-drawer.tsx";
+import { BotChoicesProvider } from "./use-bot-choices.tsx";
 import { useConversationGroups } from "./use-conversation-groups.ts";
 import { useConversationRemoval } from "./use-conversation-removal.ts";
 import { useDetailTabs } from "./use-detail-tabs.ts";
@@ -101,7 +102,8 @@ function Frame() {
 	const base = meOpen ? locate(tabLocation.split(/[?#]/)[0] ?? "/ai") : located;
 	const tab = base?.tab ?? "ai";
 	const [openedDetail = null, subSelection = null] = base?.detail ?? [];
-	const { items, classify, ctx: groupsContext, unread: unreadMarks } = useConversationGroups();
+	const groups = useConversationGroups();
+	const { items, classify, ctx: groupsContext, unread: unreadMarks } = groups;
 	const { data: unreadItems } = useUnreadItems();
 	const visitsRoute = tab === "ai" && openedDetail === BOT_VISITS;
 	const visitFolder = visitsRoute && !subSelection;
@@ -248,13 +250,12 @@ function Frame() {
 		recordingCover: recordingSurface.cover,
 		onRecordingCollapse: recordingSurface.collapse,
 		botStatusMode: desktop ? "manual" : layoutMode === "wide" ? "inline" : "cover",
-		onTellBot: () => chat.editorRef.current?.focus({ preventScroll: true }),
 		onBotDeleted: removedConversation,
 		onLeftGroup: (id) => {
 			if (conversation?.id === id) navigation.back(AI_PATH);
 		},
 	});
-	const back = useFrameBack({ navigation, tabs, tab, tabLocation, splitMe, search: location.search, phone });
+	const back = useFrameBack({ navigation, tabs, tab, tabLocation, splitMe, search: location.search });
 	const { list, content } = base
 		? frameScreens(tab, {
 				phone,
@@ -393,136 +394,127 @@ function Frame() {
 					listeningConversationId={recordingSurface.listeningConversationId}
 				>
 					<SidePanelProvider value={sideControls}>
-						<AppShell
-							tab={{
-								current: tab,
-								onSelect: (id) => (meOpen && id === tab ? navigation.back(tabLocation) : tabs.go(tabPath(id))),
-								labels: frameTabLabels(t),
-								ariaLabel: t("nav.tabs"),
-								unread,
-								mobileBot: {
-									label: t("nav.ai"),
-									active: mobileBot,
-									icon: (
-										<BotTabAvatar
-											bot={activePeer?.kind === "bot" ? activePeer : bot}
-											listening={!!listening && listening === (activePeer ? conversation?.id : primary?.id)}
-											working={mobileBot && botWorking}
-											unreadCount={unread.ai?.count}
-											muted={unread.ai?.dot}
-										/>
-									),
-									onSelect: () => tabs.go(MAIN_BOT_PATH),
-								},
-							}}
-							desktop={desktop}
-							renderAvatar={(size) => <Avatar name={person?.displayName ?? "?"} src={person?.avatarUrl} size={size} />}
-							meLabel={t("nav.me")}
-							settingsLabel={t("nav.settings")}
-							updateAction={<UpdateReadyButton />}
-							inviteAction={<InviteRailButton section={section} onOpen={navigation.open} />}
-							onOpenMe={() => navigation.open(splitMe ? meEntry : "/me")}
-							meOpen={meOpen}
-							me={me}
-							sidebar={{
-								label: t("sidebar.label"),
-								content: (close) => (
-									<PhoneSidebarContent
-										close={close}
-										activeConversationId={openConversationId}
-										activeItemId={activeItemId}
-										go={tabs.go}
-										onOpenMe={() => navigation.open("/me")}
-										avatar={<Avatar name={person?.displayName ?? "?"} src={person?.avatarUrl} size={32} />}
-										meLabel={t("nav.me")}
-									/>
-								),
-							}}
-							side={side}
-							onBack={back}
-							backLabel={t(visitsRoute ? "visits.incomingBack" : "app.back")}
-							showContentBack={showsMemoryBack(memoryView) || visitsRoute}
-							list={list ? deferred(list) : null}
-							content={
-								chatTab ? (
-									<FileDropZone
-										key={conversation?.id}
-										onFiles={draft.addFiles}
-										disabled={
-											!conversation ||
-											conversation.kind === "system" ||
-											!draft.loaded ||
-											draft.sending ||
-											meOpen ||
-											composerKind === null
-										}
-									>
-										<BotTabWork value={mobileBot ? setBotWorking : undefined}>{deferred(content)}</BotTabWork>
-									</FileDropZone>
-								) : (
-									content && deferred(content)
-								)
-							}
-							detailOpen={detailOpen}
-							workspaceContentAvailable={workspaceContentAvailable}
-							composer={preset.drawerOpen ? null : dock}
-							composerAttachmentOpen={composerAttachmentOpen}
-							headerStatus={!preset.drawerOpen && recordingSurface.recordingPresent ? recordingSurface.status : null}
-							status={!preset.drawerOpen && !recordingSurface.recordingPresent ? recordingSurface.status : null}
-							workViews={<AppWorkViews {...workViewsContext} open={layers.open} />}
-							titlebarInset={isMacDesktopShell()}
-							brand={<Logo size={32} title="Yonder" />}
-							labels={{ showList: t("nav.showList"), hideList: t("nav.hideList"), resizeList: t("nav.resizeList") }}
-							locationKey={segmentRoot ? tabPath(tab) : (tabLocation.split(/[?#]/)[0] ?? tabPath(tab))}
-							onModeChange={setLayoutMode}
-							onSideCoverChange={setSideCover}
-						/>
-						<BotPresetOverlay
-							preset={preset}
-							title={chat.recipientName ?? bot?.displayName ?? ""}
-							history={history}
-							status={preset.drawerOpen ? recordingSurface.status : null}
-						>
-							{composer}
-						</BotPresetOverlay>
-						<UpdateTopNotice
-							context={localContext}
-							draft={draft.reloadSnapshot}
-							recordingInfo={
-								meeting.active
-									? {
-											id: meeting.active.id,
-											title: meeting.active.title,
-											paused: Boolean(meeting.recorder.state.paused),
-										}
-									: undefined
-							}
-							recording={Boolean(meeting.recorder.state.activeId || meeting.shortVoiceActive)}
-							shortVoice={meeting.shortVoiceActive}
-							busy={() => !meeting.recorder.ready || meeting.recorder.busy || draft.sending || isDirty()}
-							persist={draft.preserveBeforeReload}
-						/>
-						{recordingSurface.endConfirm}
-						{discardDialog}
-						<DetailDiscardDialog layers={layers} mode={layoutMode ?? "mobile"} desktop={desktop} />
-						<FrameEffects conversationId={watchedConversationId ?? null} />
-						<MessageNotifications
-							key={person?.id}
-							personId={person?.id}
-							conversationId={watchedConversationId ?? null}
-							profileFor={(id, chatId) =>
-								contacts.data?.items.find((member) => member.id === id) ??
-								items?.find((entry) => entry.id === chatId)?.members.find((member) => member.memberId === id)
-							}
-							onOpen={(id, itemId) => {
-								const target = items?.find((entry) => entry.id === id);
-								tabs.go(
-									!itemId && target
-										? conversationPath(target, groupsContext)
-										: notificationDestination(id, itemId, primary?.id),
-								);
-							}}
-						/>
+						<BotChoicesProvider groups={groups} mode={layoutMode ?? "mobile"}>
+							<AppShell
+								tab={{
+									current: tab,
+									onSelect: (id) => (meOpen && id === tab ? navigation.back(tabLocation) : tabs.go(tabPath(id))),
+									labels: frameTabLabels(t),
+									ariaLabel: t("nav.tabs"),
+									unread,
+									mobileBot: {
+										label: t("nav.ai"),
+										active: mobileBot,
+										picker:
+											mobileBot && !meOpen
+												? (close) => <BotDockPicker current={activePeer?.memberId ?? bot?.id} close={close} />
+												: undefined,
+										icon: (
+											<BotTabAvatar
+												bot={activePeer?.kind === "bot" ? activePeer : bot}
+												listening={!!listening && listening === (activePeer ? conversation?.id : primary?.id)}
+												working={mobileBot && botWorking}
+												unreadCount={unread.ai?.count}
+												muted={unread.ai?.dot}
+											/>
+										),
+										onSelect: () => tabs.go(MAIN_BOT_PATH),
+									},
+								}}
+								desktop={desktop}
+								meLabel={t("nav.me")}
+								settingsLabel={t("nav.settings")}
+								updateAction={<UpdateReadyButton />}
+								inviteAction={<InviteRailButton section={section} onOpen={navigation.open} />}
+								onOpenMe={() => navigation.open(splitMe ? meEntry : "/me")}
+								meOpen={meOpen}
+								me={me}
+								side={side}
+								onBack={back}
+								backLabel={t(visitsRoute ? "visits.incomingBack" : "app.back")}
+								showContentBack={showsMemoryBack(memoryView) || visitsRoute}
+								list={list ? deferred(list) : null}
+								content={
+									chatTab ? (
+										<FileDropZone
+											key={conversation?.id}
+											onFiles={draft.addFiles}
+											disabled={
+												!conversation ||
+												conversation.kind === "system" ||
+												!draft.loaded ||
+												draft.sending ||
+												meOpen ||
+												composerKind === null
+											}
+										>
+											<BotTabWork value={mobileBot ? setBotWorking : undefined}>{deferred(content)}</BotTabWork>
+										</FileDropZone>
+									) : (
+										content && deferred(content)
+									)
+								}
+								detailOpen={detailOpen}
+								workspaceContentAvailable={workspaceContentAvailable}
+								composer={preset.drawerOpen ? null : dock}
+								composerAttachmentOpen={composerAttachmentOpen}
+								headerStatus={!preset.drawerOpen && recordingSurface.recordingPresent ? recordingSurface.status : null}
+								status={!preset.drawerOpen && !recordingSurface.recordingPresent ? recordingSurface.status : null}
+								workViews={<AppWorkViews {...workViewsContext} open={layers.open} />}
+								titlebarInset={isMacDesktopShell()}
+								brand={<Logo size={32} title="Yonder" />}
+								labels={{ showList: t("nav.showList"), hideList: t("nav.hideList"), resizeList: t("nav.resizeList") }}
+								locationKey={segmentRoot ? tabPath(tab) : (tabLocation.split(/[?#]/)[0] ?? tabPath(tab))}
+								onModeChange={setLayoutMode}
+								onSideCoverChange={setSideCover}
+							/>
+							<BotPresetOverlay
+								preset={preset}
+								title={chat.recipientName ?? bot?.displayName ?? ""}
+								history={history}
+								status={preset.drawerOpen ? recordingSurface.status : null}
+							>
+								{composer}
+							</BotPresetOverlay>
+							<UpdateTopNotice
+								context={localContext}
+								draft={draft.reloadSnapshot}
+								recordingInfo={
+									meeting.active
+										? {
+												id: meeting.active.id,
+												title: meeting.active.title,
+												paused: Boolean(meeting.recorder.state.paused),
+											}
+										: undefined
+								}
+								recording={Boolean(meeting.recorder.state.activeId || meeting.shortVoiceActive)}
+								shortVoice={meeting.shortVoiceActive}
+								busy={() => !meeting.recorder.ready || meeting.recorder.busy || draft.sending || isDirty()}
+								persist={draft.preserveBeforeReload}
+							/>
+							{recordingSurface.endConfirm}
+							{discardDialog}
+							<DetailDiscardDialog layers={layers} mode={layoutMode ?? "mobile"} desktop={desktop} />
+							<FrameEffects conversationId={watchedConversationId ?? null} />
+							<MessageNotifications
+								key={person?.id}
+								personId={person?.id}
+								conversationId={watchedConversationId ?? null}
+								profileFor={(id, chatId) =>
+									contacts.data?.items.find((member) => member.id === id) ??
+									items?.find((entry) => entry.id === chatId)?.members.find((member) => member.memberId === id)
+								}
+								onOpen={(id, itemId) => {
+									const target = items?.find((entry) => entry.id === id);
+									tabs.go(
+										!itemId && target
+											? conversationPath(target, groupsContext)
+											: notificationDestination(id, itemId, primary?.id),
+									);
+								}}
+							/>
+						</BotChoicesProvider>
 					</SidePanelProvider>
 				</MeetingPanelProvider>
 			</AskMainBotProvider>

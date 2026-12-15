@@ -1,6 +1,7 @@
 import { cn, UnreadBadge } from "@yonder/ui-components";
+import { AnimatePresence } from "motion/react";
 import type { ReactNode } from "react";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { TabId } from "../navigation/routes.ts";
 import { MOBILE_TABS } from "../navigation/routes.ts";
 import { LiquidLensBar, type LiquidLensItem } from "./liquid-lens-bar.tsx";
@@ -20,7 +21,15 @@ export interface MobileDockProps {
 	onSelect: (tab: TabId) => void;
 	labels: Record<TabId, string>;
 	ariaLabel: string;
-	botTab?: { label: string; active: boolean; icon: ReactNode; onSelect(): void } | undefined;
+	botTab?:
+		| {
+				label: string;
+				active: boolean;
+				icon: ReactNode;
+				onSelect(): void;
+				picker?: ((close: () => void) => ReactNode) | undefined;
+		  }
+		| undefined;
 	unread?: TabUnreadMap | undefined;
 	onHeightChange?: (height: number) => void;
 }
@@ -41,6 +50,10 @@ export function MobileDock({
 }: MobileDockProps) {
 	const ref = useChromeSize(root ? "--native-root-dock-height" : "--native-dock-height", true, onHeightChange, true);
 	const badgeBase = useId();
+	const [expanded, setExpanded] = useState(false);
+	const picker = root && showTabs && botTab?.active ? botTab.picker : undefined;
+	if (!picker && expanded) setExpanded(false);
+
 	const nativeGlassMode =
 		typeof window !== "undefined"
 			? (window as unknown as { __YONDER_NATIVE_GLASS_MODE__?: string }).__YONDER_NATIVE_GLASS_MODE__
@@ -91,6 +104,7 @@ export function MobileDock({
 				label: botTab.label,
 				selected: botTab.active,
 				onSelect: botTab.onSelect,
+				...(picker && { expanded, onReselect: () => setExpanded((value) => !value) }),
 				className: "min-w-[calc(var(--spacing-10)+var(--spacing-3))]",
 				render: (layer) => cell(botTab.icon, displayLabel, layer === "lens", layer),
 			};
@@ -153,7 +167,8 @@ export function MobileDock({
 		const onNativeSelect = (event: Event) => {
 			const id = (event as CustomEvent<{ id?: string }>).detail?.id;
 			const match = itemsRef.current.find((item) => item.id === id);
-			if (match && !match.selected) match.onSelect();
+			if (match?.selected) match.onReselect?.();
+			else match?.onSelect();
 		};
 		window.addEventListener("yonder-native-tab", onNativeSelect);
 		return () => {
@@ -189,6 +204,7 @@ export function MobileDock({
 					{composer}
 				</div>
 			) : null}
+			<AnimatePresence>{expanded && picker?.(() => setExpanded(false))}</AnimatePresence>
 			{showTabs ? (
 				usesNativeTabs ? (
 					<div

@@ -1,7 +1,7 @@
 import type { Conversation, Member, Schedule } from "@yonder/protocol";
-import { Avatar, Button, ListGroup, ListRow } from "@yonder/ui-components";
+import { Avatar, ListGroup, ListRow } from "@yonder/ui-components";
 import { useConversations, useDeleteBot, useSchedules } from "@yonder/ui-data";
-import { ArrowUpRight, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "../group/confirm-dialog.tsx";
@@ -34,78 +34,61 @@ export function BotSettingsOverview({
 	bot,
 	showHandle,
 	onEdit,
-	onPersona,
 	onModel,
 	onChannels,
 	onDeleted,
-	onMemory,
 	onSoul,
-	onTellBot,
+	advanced = false,
 	children,
 }: {
 	bot: Member;
 	showHandle?: boolean;
-	onEdit: () => void;
-	onPersona: () => void;
+	onEdit?: (() => void) | undefined;
 	onModel: () => void;
 	onChannels: () => void;
 	onDeleted: (conversationId: string | undefined) => void;
-	onMemory: () => void;
-	onSoul?: () => void;
-	onTellBot?: (() => void) | undefined;
+	onSoul: () => void;
+	advanced?: boolean;
 	children?: ReactNode;
 }) {
 	const { t } = useTranslation();
-	const [expanded, setExpanded] = useState(false);
+	const [showMore, setExpanded] = useState(false);
+	const expanded = advanced || showMore;
 	return (
 		<div className="flex flex-col gap-[var(--spacing-3)]">
-			<ListGroup appearance="plain">
-				<ListRow
-					aria-label={t("bots.basicProfile")}
-					leading={<Avatar name={bot.displayName} src={bot.avatarUrl} color={bot.avatarColor} kind="bot" size={48} />}
-					title={<BotName name={bot.displayName} ownedBot={bot} compact="list" />}
-					subtitle={showHandle ? `@${bot.handle}` : t("bots.basicProfile")}
-					chevron
-					onClick={onEdit}
-				/>
-			</ListGroup>
-			{bot.isDefault && onTellBot ? (
-				<Button
-					variant="link"
-					size="sm"
-					onClick={onTellBot}
-					className="min-h-[var(--hit-target)] self-start text-start"
-				>
-					{t("bots.tellMe")}
-					<ArrowUpRight aria-hidden className="size-[var(--icon-sm)] shrink-0" />
-				</Button>
-			) : null}
+			{onEdit && (
+				<ListGroup appearance="plain">
+					<ListRow
+						aria-label={t("bots.basicProfile")}
+						leading={<Avatar name={bot.displayName} src={bot.avatarUrl} color={bot.avatarColor} kind="bot" size={48} />}
+						title={<BotName name={bot.displayName} ownedBot={bot} compact="list" />}
+						subtitle={showHandle ? `@${bot.handle}` : t("bots.basicProfile")}
+						chevron
+						onClick={onEdit}
+					/>
+				</ListGroup>
+			)}
 			<ListGroup>
-				{bot.isDefault ? <ListRow title={t("botStatus.whatBotKnows")} chevron onClick={onMemory} /> : null}
-				<ListRow
-					title={t("bots.moreSettings")}
-					aria-expanded={expanded}
-					onClick={() => setExpanded(!expanded)}
-					trailing={
-						<ChevronDown
-							aria-hidden
-							className={`size-[var(--icon-sm)] motion-safe:transition-transform duration-[var(--duration-fast)] ${expanded ? "rotate-180" : ""}`}
-						/>
-					}
-				/>
-				{expanded ? (
+				<ListRow title={t("botStatus.soul")} chevron onClick={onSoul} />
+				{!advanced && (
+					<ListRow
+						title={t("bots.moreSettings")}
+						aria-expanded={expanded}
+						onClick={() => setExpanded(!expanded)}
+						trailing={
+							<ChevronDown
+								aria-hidden
+								className={`size-[var(--icon-sm)] motion-safe:transition-transform duration-[var(--duration-fast)] ${expanded ? "rotate-180" : ""}`}
+							/>
+						}
+					/>
+				)}
+				{expanded && (
 					<>
-						{onSoul ? <ListRow title={t("botStatus.soul")} chevron onClick={onSoul} /> : null}
 						<ListRow title={t("models.botModelTitle")} chevron onClick={onModel} />
-						<ListRow
-							title={t("members.social.personaTitle")}
-							subtitle={t("bots.externalPersonaSummary")}
-							chevron
-							onClick={onPersona}
-						/>
 						<ListRow title={t("bots.channels")} chevron onClick={onChannels} />
 					</>
-				) : null}
+				)}
 			</ListGroup>
 			{expanded ? (
 				<>

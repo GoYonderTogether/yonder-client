@@ -42,15 +42,6 @@ const TEST_OR_FIXTURE_PATTERNS = [
 /** Paused features from commit `a91a09a5` retained pending explicit removal. */
 const PAUSED_PREFIXES = ["apps/miniprogram/"];
 const PAUSED_FILES = new Set([
-	"apps/web/src/app/reception-library.tsx",
-	"apps/web/src/app/reception-library-directory.tsx",
-	"apps/web/src/app/reception-library-editor.tsx",
-	"apps/web/src/app/reception-library-details.tsx",
-	"apps/web/src/app/reception-library-drag.tsx",
-	"apps/web/src/app/reception-library-paths.ts",
-	"apps/web/src/app/reception-organization.tsx",
-	"apps/web/src/app/reception-organization-tree.tsx",
-	"apps/web/src/app/reception-setting.tsx",
 	"apps/web/src/app/frame-screens/people.tsx",
 	"apps/web/src/pages/people/people-list.tsx",
 	"apps/web/src/pages/people/people-conversation.tsx",

@@ -236,7 +236,7 @@ function Card({ event }: { event: TimelineEvent }) {
 				state.flash && "memory-flash",
 				event.span && "tl-card-span",
 			)}
-			ref={reading(t("memory.timeline"), event.headline)}
+			ref={reading(t("memory.timeline"), event.headline, state.open)}
 			data-sky={sky}
 			data-size={entry?.size}
 			data-part={event.part}
@@ -325,7 +325,7 @@ function Quiet({ events }: { events: TimelineEvent[] }) {
 					return (
 						<li
 							key={eventKey(event, index)}
-							ref={reading(t("memory.timeline"), event.headline)}
+							ref={reading(t("memory.timeline"), event.headline, host.state?.(event).open ?? false)}
 							id={event.entry ? `memory-entry-${event.entry.id}` : undefined}
 							className={cn(
 								event.upcoming && "memory-upcoming",

@@ -62,14 +62,6 @@ const scenarios: Scenario[] = [
 	{ id: "settings-skills", path: "/me/skills", label: "还没有技能", kind: "inline" },
 	{ id: "settings-devices", path: "/me/devices", label: "还没有设备", kind: "page" },
 	{ id: "settings-bots", path: "/me/bots", label: "还没有 Bot", kind: "inline", noBot: true },
-	// The reception library section left 我 with the People pause (a91a09a5c); its route is gone.
-	{
-		id: "settings-reception-drafts",
-		path: "/me/reception/drafts",
-		label: "当前没有待审核草稿。",
-		kind: "page",
-		skip: "reception settings removed in a91a09a5c",
-	},
 	{ id: "settings-connectors", path: "/me/connectors", label: "还没有设备", kind: "inline" },
 	{ id: "settings-quota", path: "/me/quota", label: "这段时间还没有用量", kind: "page" },
 	{ id: "settings-quota-runs", path: "/me/quota/runs", label: "还没有用量记录", kind: "inline" },
@@ -257,7 +249,7 @@ for (const layout of ["desktop", "phone"] as const) {
 						await expect(status(page).locator("summary")).toHaveCount(0);
 						await expect(status(page).getByRole("radio", { name: "动态" })).toBeChecked();
 						await expect(status(page).getByRole("radio", { name: "设定" })).toBeVisible();
-						await expect(status(page).getByRole("button", { name: "Bot 设置" })).toBeVisible();
+						await expect(status(page).getByRole("button", { name: "基本资料" })).toBeVisible();
 					}
 					if (s.id === "memory-timeline" || s.id === "memory-desktop") {
 						await expect(page.locator("[data-day], .tl-now, .memory-pin, .memory-rail")).toHaveCount(0);

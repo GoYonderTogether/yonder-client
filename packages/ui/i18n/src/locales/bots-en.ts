@@ -4,7 +4,9 @@
  */
 export const botMessagesEn = {
 	title: "Bots",
+	openChat: "Open chat with {{name}}",
 	myBots: "My Bots",
+	switchBot: "Switch Bot",
 	list: "Bot list",
 	defaultLabel: "Default Bot",
 	mainLabel: "Main Bot",
@@ -16,10 +18,8 @@ export const botMessagesEn = {
 	roleControls: "Enter plain text on one line.",
 	settings: "Bot settings",
 	moreSettings: "More settings",
-	tellMe: "Change my name, photo, or tone in chat",
 	basicProfile: "Basic profile",
 	basicProfileSummary: "Avatar, name and responsibility note",
-	externalPersonaSummary: "How this Bot speaks with outside contacts",
 	channels: "Channels",
 	channelsSummary: "View this Bot’s channel connections",
 	avatarSection: "Avatar",

@@ -51,7 +51,7 @@ packages/api-client ──▶ packages/protocol（零外部与零工作区依赖
 
 ### 界面与导航骨架
 
-- **五页 IA**：`AI`（`/ai`）、`记忆`（`/memory`）、`灵感`（`/ideas`）、`任务`（`/tasks`）、`人`（`/people`），注册在 `packages/ui/shell/src/navigation/routes.ts`。桌面竖栏为账号头像 + 五页；手机底栏只放 `AI / 记忆 / 灵感 / 人` 四标签，`任务` 从左侧抽屉（`packages/ui/shell/src/layout/phone-sidebar.tsx`）进入。分组设置统一为 `/me/:section`（宽窗居中弹窗，窄窗与手机整页推进）。
+- **一级导航**。桌面竖栏与手机底栏共用 `packages/ui/shell/src/navigation/routes.ts` 中的 `AI / 事情 / 记忆 / 灵感`，分别对应 `/ai`、`/tasks`、`/memory`、`/ideas`。手机从主聊左上角、桌面从竖栏下方进入设置，多个 Bot 可以在个人中心切换。分组设置统一为 `/me/:section`（宽窗居中弹窗，窄窗与手机整页推进）。
 - **纵向三层与模态三层**：页面纵向只有顶栏、内容区、底部（输入区与标签栏）三层；导航层级划分为 `tab` / `detail` / `overlay`，`layout-mode.ts` 按 `wide` / `medium` / `compact` / `mobile` 决定并排或覆盖呈现，横向返回手势与 Android 系统返回统一按图层栈逐层关闭。
 - **公开路由**：`/`、`/download`、`/sign-in`、`/terms`、`/privacy`、`/pricing`、`/i/:code`、`/@ID`。
 

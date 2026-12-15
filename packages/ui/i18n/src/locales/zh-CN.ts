@@ -92,7 +92,7 @@ export const zhCN: Messages = {
 		ideas: "灵感",
 		people: "人",
 		messages: "消息",
-		tasks: "任务",
+		tasks: "事情",
 		memory: "记忆",
 		me: "我",
 		mainConversation: "主对话",

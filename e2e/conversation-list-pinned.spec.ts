@@ -7,7 +7,7 @@ import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
 // redirect to `/ai`, the AI tab has no list column, and `/ai/visits` itself folds back to `/ai`
 // (recorded as a live regression in chat-settings). Its pinned row — tint, muted mark, unread badge,
 // pin/unpin menu — therefore has no live surface left. What the product still shows is the same
-// pinned conversation's unread state on the AI rail and Bot switcher, so the file keeps that fact
+// pinned conversation's unread state on the AI rail and My Bots list, so the file keeps that fact
 // and skips the retired row assertions by name.
 
 test.beforeEach(({ page }) => simulateDesktopListHost(page));
@@ -58,18 +58,16 @@ for (const phone of [false, true]) {
 				return route.fulfill({ json: { ok: true } });
 			});
 			await page.goto("/ai");
-			if (phone) await page.getByRole("button", { name: "菜单", exact: true }).click();
-			if (!phone) await page.locator("[data-bot-switcher]").click();
-			const list = phone
-				? page.getByRole("dialog", { name: "菜单", exact: true })
-				: page.getByRole("menu", { name: "切换 Bot" });
-			if (phone) await expect(list.getByRole("heading", { name: "我的 Bot", exact: true })).toBeVisible();
-			const row = list.getByRole(phone ? "button" : "menuitemradio", { name: /第二个 BOT/ });
+			await expect(page.getByRole("img", { name: "免打扰会话中有未读消息" })).toBeVisible();
+			await page.getByRole("button", { name: "设置", exact: true }).click();
+			await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
+			const list = page.locator("li").filter({ has: page.locator("[data-open-chat]") });
+			const row = list.filter({ hasText: "第二个 BOT" });
 			await expect(row).toBeVisible();
 			// A muted Bot's unread is a dot, as in the retired row: no count, the rail's AI cell skips
 			// the active Bot, and the muted dot is the fact this conversation contributes.
 			await expect(row.getByRole("img", { name: "3 条未读消息" })).toBeVisible();
-			await expect(page.getByRole("img", { name: "免打扰会话中有未读消息" })).toBeVisible();
+
 			await page.screenshot({
 				path: info.outputPath(phone ? "pinned-bot-mobile.png" : "pinned-bot-desktop.png"),
 				animations: "disabled",

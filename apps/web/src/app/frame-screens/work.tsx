@@ -14,7 +14,7 @@ export function ideasScreens(ctx: FrameScreenContext & { phone: boolean }): Fram
 	return ctx.phone ? { list: <IdeasPage />, content: null } : { list: null, content: <IdeasPage /> };
 }
 
-/** 「任务」: items and goals; on a phone it is a page pushed from the sidebar. */
+/** 「任务」: items and goals. */
 export function tasksScreens(ctx: FrameScreenContext & { phone: boolean }): FrameScreens {
 	const { navigation, selection, taskSelection } = ctx;
 	return {

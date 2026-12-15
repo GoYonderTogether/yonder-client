@@ -48,15 +48,5 @@ export const pagesZhCN: Shape<typeof pagesEn> = {
 		botCaption: "{{name}} · AI",
 		addFriend: "加好友",
 	},
-	ai: {
-		switchBot: "切换 Bot",
-		manageBots: "管理 Bot",
-	},
-	sidebar: {
-		label: "菜单",
-		bots: "我的 Bot",
-		running: "进行中",
-		scheduled: "定时和目标",
-		allTasks: "全部任务",
-	},
+	ai: {},
 };
