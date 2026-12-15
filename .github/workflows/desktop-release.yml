@@ -325,15 +325,54 @@ jobs:
             echo "APPLE_API_KEY_PATH=$dir/AuthKey.p8"
           } >> "$GITHUB_ENV"
           echo 'enabled=true' >> "$GITHUB_OUTPUT"
+      - name: Prepare optional macOS communication notifications
+        if: ${{ steps.signing.outputs.enabled == 'true' }}
+        env:
+          PROFILE: ${{ secrets.MACOS_COMMUNICATION_PROFILE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$PROFILE" ]; then
+            echo 'macOS notifications use the app icon (no communication profile).' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          dir="$RUNNER_TEMP/yonder-macos-signing"
+          printf '%s' "$PROFILE" | base64 --decode > "$dir/embedded.provisionprofile"
+          security cms -D -i "$dir/embedded.provisionprofile" -o "$dir/profile.plist"
+          python3 - "$dir" <<'PYTHON'
+          import datetime, json, pathlib, plistlib, sys
+          directory = pathlib.Path(sys.argv[1])
+          profile = plistlib.loads((directory / "profile.plist").read_bytes())
+          allowed = profile["Entitlements"]
+          team = profile["TeamIdentifier"][0]
+          app_id = "com.apple.application-identifier"
+          capability = "com.apple.developer.usernotifications.communication"
+          if (allowed.get(capability) is not True or allowed.get(app_id) != team + ".dev.yonder.desktop"
+                  or not profile.get("ProvisionsAllDevices") or profile["ExpirationDate"] <= datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)):
+              sys.exit("Expected an unexpired Developer ID communication profile for dev.yonder.desktop")
+          entitlements = plistlib.loads(pathlib.Path("apps/desktop/src-tauri/Entitlements.plist").read_bytes())
+          entitlements.update({app_id: allowed[app_id], "com.apple.developer.team-identifier": team, capability: True})
+          path = directory / "Entitlements.plist"
+          path.write_bytes(plistlib.dumps(entitlements))
+          files = {"embedded.provisionprofile": str(directory / "embedded.provisionprofile")}
+          config = {"bundle": {"macOS": {"entitlements": str(path), "files": files}}}
+          (directory / "communication.json").write_text(json.dumps(config))
+          PYTHON
       - name: Build dmg
         # Tauri notarizes and staples the app before including it in the dmg.
         working-directory: apps/desktop
-        run: >-
-          npx --no-install tauri build
-          --target aarch64-apple-darwin
-          --config "$RUNNER_TEMP/yonder-updater-config.json"
-          --config "$RUNNER_TEMP/yonder-browser-skill-config.json"
-          --bundles app,dmg
+        run: |
+          set -euo pipefail
+          profile="$RUNNER_TEMP/yonder-macos-signing/communication.json"
+          args=(--config "$RUNNER_TEMP/yonder-updater-config.json" --config "$RUNNER_TEMP/yonder-browser-skill-config.json")
+          if [ -f "$profile" ]; then args+=(--config "$profile"); fi
+          npx --no-install tauri build --target aarch64-apple-darwin "${args[@]}" --bundles app,dmg
+          if [ -f "$profile" ]; then
+            app=src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Yonder.app
+            cmp "$RUNNER_TEMP/yonder-macos-signing/embedded.provisionprofile" "$app/Contents/embedded.provisionprofile"
+            signed="$RUNNER_TEMP/yonder-macos-signing/signed.plist"
+            codesign -d --entitlements - --xml "$app" > "$signed"
+            /usr/libexec/PlistBuddy -c 'Print :com.apple.developer.usernotifications.communication' "$signed" | grep -qx true
+          fi
       - name: Notarize dmg
         if: ${{ steps.signing.outputs.enabled == 'true' }}
         run: |

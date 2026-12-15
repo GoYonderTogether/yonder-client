@@ -12,6 +12,7 @@ import {
 	listenNativeNotificationOpen,
 	showDesktopNotification,
 } from "../lib/native-notifications.ts";
+import { isMacDesktopShell } from "../lib/platform.ts";
 import { hasWebPushSubscription, listenWebPushOpen, webPushEnabled } from "../lib/web-push.ts";
 import { useTopNoticeTarget } from "./app-notice.tsx";
 import { NotificationPreview, type ProfileLookup, previewFor } from "./notification-preview.tsx";
@@ -98,6 +99,15 @@ export function MessageNotifications({
 					body,
 					...target,
 					sound,
+					...(isMacDesktopShell() &&
+					notification.preview === "full" &&
+					notification.senderKind === "bot" &&
+					notification.senderId &&
+					notification.messageId &&
+					notification.conversationId &&
+					notification.id !== "notification-test"
+						? { bot: { senderId: notification.senderId, avatarUrl: preview.avatarUrl } }
+						: {}),
 				}).catch(() => {});
 			return;
 		}

@@ -86,3 +86,15 @@ test("a rejected desktop command leaves a local diagnostic without leaking its p
 		warn.mockRestore();
 	}
 });
+
+test("the Mac Bot profile stays separate from the system tap payload", async () => {
+	const bot = { senderId: "bot-1", avatarUrl: "https://yonderbot.net/files/avatars/acc_test/1234567890abcdef.png" };
+	await showDesktopNotification({ ...notification, bot });
+	expect(invoke).toHaveBeenCalledExactlyOnceWith(
+		"plugin:yonder-notifications|show_desktop",
+		expect.objectContaining({
+			bot,
+			target: { notificationId: "notice", conversationId: "chat", messageId: "message" },
+		}),
+	);
+});

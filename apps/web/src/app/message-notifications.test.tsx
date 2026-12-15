@@ -334,3 +334,52 @@ test("an explicit hidden preview never resolves a cached photo or renders a task
 	expect(view.container.querySelectorAll("img")).toHaveLength(1);
 	expect(view.container.querySelector(".notification-badge")).toBeNull();
 });
+
+test("Mac communication identity is only sent for explicit full Bot messages", async () => {
+	desktop.foreground = false;
+	desktop.mac = true;
+	render(<MessageNotifications personId="mem_owner" conversationId={null} onOpen={vi.fn()} />);
+	const base = {
+		kind: "bot_reply" as const,
+		conversationId: "cnv_task",
+		messageId: "msg_out",
+		senderId: "bot-1",
+		senderKind: "bot" as const,
+		senderName: "小卓",
+		preview: "full" as const,
+		body: "调研报告已生成，查看详情。",
+		taskTitle: "调研报告",
+		taskIconId: "research" as const,
+		taskSymbol: "🔎",
+		itemId: "task",
+	};
+	const url = "https://yonderbot.net/files/avatars/acc_test/1234567890abcdef.png";
+	for (const row of [
+		{ id: "default" },
+		{ id: "custom", senderAvatarUrl: url },
+		{ id: "hidden", preview: "hidden" as const },
+		{ id: "notification-test" },
+		{ id: "system", senderKind: "system" as const },
+		{ id: "person", senderKind: "person" as const },
+	]) {
+		await act(async () =>
+			desktop.listener?.({
+				type: "notification.created",
+				eventId: row.id,
+				at: "2026-12-16T00:00:00Z",
+				notification: { ...base, ...row },
+			}),
+		);
+	}
+	expect(desktop.show).toHaveBeenCalledTimes(6);
+	expect(desktop.show).toHaveBeenNthCalledWith(
+		1,
+		expect.objectContaining({ title: "小卓 · 🔎 调研报告", bot: { senderId: "bot-1" } }),
+	);
+	expect(desktop.show).toHaveBeenNthCalledWith(
+		2,
+		expect.objectContaining({ bot: { senderId: "bot-1", avatarUrl: url } }),
+	);
+	for (let i = 3; i <= 6; i++)
+		expect(desktop.show).not.toHaveBeenNthCalledWith(i, expect.objectContaining({ bot: expect.anything() }));
+});

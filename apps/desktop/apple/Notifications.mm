@@ -142,6 +142,10 @@ extern "C" void yonder_ios_install_notifications() {
 
 #if TARGET_OS_OSX
 
+#import <Intents/Intents.h>
+#import <Security/SecTask.h>
+#import <ImageIO/ImageIO.h>
+
 // A bare development binary has no application identity for UserNotifications.
 static bool isNotificationApp() {
     return [NSBundle.mainBundle.bundleURL.pathExtension isEqualToString:@"app"];
@@ -213,6 +217,61 @@ extern "C" void yonder_macos_dismiss_notification(const uint8_t *payload, size_t
     }
 }
 
+extern "C" bool yonder_macos_communication_enabled() {
+    if (@available(macOS 12.0, *)) {
+        SecTaskRef task = SecTaskCreateFromSelf(nullptr);
+        if (!task) return false;
+        id allowed = CFBridgingRelease(SecTaskCopyValueForEntitlement(
+            task, CFSTR("com.apple.developer.usernotifications.communication"), nullptr));
+        CFRelease(task);
+        return [allowed isEqual:@YES];
+    }
+    return false;
+}
+
+API_AVAILABLE(macos(12.0))
+static void botContent(UNNotificationContent *plain, NSDictionary *bot,
+                       void (^deliver)(UNNotificationContent *)) {
+    NSData *image = [[NSData alloc] initWithBase64EncodedString:bot[@"image"] options:0];
+    if (!image.length) return deliver(plain);
+    CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)image, nullptr);
+    if (!source) return deliver(plain);
+    NSDictionary *properties = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(source, 0, nullptr));
+    CFRelease(source);
+    NSUInteger width = [properties[(__bridge NSString *)kCGImagePropertyPixelWidth] unsignedIntegerValue];
+    NSUInteger height = [properties[(__bridge NSString *)kCGImagePropertyPixelHeight] unsignedIntegerValue];
+    if (!width || !height || width > 2048 || height > 2048) return deliver(plain);
+
+    NSString *identifier = bot[@"sender"];
+    INPersonHandle *handle = [[INPersonHandle alloc] initWithValue:identifier type:INPersonHandleTypeUnknown];
+    // Keep the same visible sender + task title if macOS derives the heading from the intent.
+    INPerson *sender = [[INPerson alloc] initWithPersonHandle:handle nameComponents:nil displayName:plain.title
+        image:[INImage imageWithImageData:image] contactIdentifier:nil customIdentifier:identifier];
+    INSendMessageIntent *intent = [[INSendMessageIntent alloc] initWithRecipients:nil
+        outgoingMessageType:INOutgoingMessageTypeOutgoingMessageText content:nil speakableGroupName:nil
+        conversationIdentifier:plain.threadIdentifier serviceName:nil sender:sender attachments:nil];
+    INInteraction *interaction = [[INInteraction alloc] initWithIntent:intent response:nil];
+    interaction.direction = INInteractionDirectionIncoming;
+    // Serialize the timeout and completion. The Rust sender must be consumed exactly once.
+    __block bool finished = false;
+    void (^finish)(bool) = ^(bool donated) {
+        if (finished) return;
+        finished = true;
+        UNNotificationContent *updated = donated ? [plain contentByUpdatingWithProvider:intent error:nullptr] : nil;
+        // Preserve the click route and read-withdrawal key even if the system adds metadata.
+        if (![updated.userInfo[@"yonderTarget"] isEqual:plain.userInfo[@"yonderTarget"]] ||
+            ![updated.threadIdentifier isEqual:plain.threadIdentifier] || ![updated.body isEqual:plain.body])
+            return deliver(plain);
+        deliver(updated);
+    };
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        finish(false);
+    });
+    [interaction donateInteractionWithCompletion:^(NSError *error) {
+        dispatch_async(dispatch_get_main_queue(), ^{ finish(error == nil); });
+    }];
+}
+
 extern "C" void yonder_macos_show_notification(const uint8_t *payload, size_t length, void *context,
                                               void (*callback)(void *, bool)) {
     if (@available(macOS 10.14, *)) {
@@ -233,14 +292,21 @@ extern "C" void yonder_macos_show_notification(const uint8_t *payload, size_t le
         content.body = request[@"body"];
         if ([request[@"sound"] boolValue]) content.sound = UNNotificationSound.defaultSound;
         content.userInfo = @{@"yonderTarget": request[@"target"]};
-        // macOS supplies the app icon. An image attachment adds a second thumbnail on the right.
-        UNNotificationRequest *notification = [UNNotificationRequest requestWithIdentifier:request[@"identifier"]
-                                                                                  content:content trigger:nil];
-        [UNUserNotificationCenter.currentNotificationCenter addNotificationRequest:notification
-                                                             withCompletionHandler:^(NSError *error) {
-            if (error) NSLog(@"Yonder notification delivery failed (%@ %ld)", error.domain, (long)error.code);
-            callback(context, error == nil);
-        }];
+        // Never attach a second thumbnail. Only signed communication builds can supply a sender.
+        void (^deliver)(UNNotificationContent *) = ^(UNNotificationContent *display) {
+            UNNotificationRequest *notification = [UNNotificationRequest requestWithIdentifier:request[@"identifier"]
+                                                                                      content:display trigger:nil];
+            [UNUserNotificationCenter.currentNotificationCenter addNotificationRequest:notification
+                                                                 withCompletionHandler:^(NSError *error) {
+                if (error) NSLog(@"Yonder notification delivery failed (%@ %ld)", error.domain, (long)error.code);
+                callback(context, error == nil);
+            }];
+        };
+        if (@available(macOS 12.0, *)) {
+            if ([request[@"bot"] isKindOfClass:NSDictionary.class] && yonder_macos_communication_enabled())
+                return botContent(content, request[@"bot"], deliver);
+        }
+        deliver(content);
     } else {
         callback(context, false);
     }

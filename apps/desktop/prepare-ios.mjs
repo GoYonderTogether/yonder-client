@@ -30,6 +30,13 @@ const flutter = join(root, "scripts/flatten-icon.swift");
 
 const team = process.env.IOS_TEAM_ID ?? "D4UZU32UN9";
 const profile = process.env.IOS_PROFILE_NAME ?? "Yonder App Store";
+const notificationProfile = process.env.IOS_NOTIFICATION_PROFILE_NAME?.trim();
+const notificationService =
+	process.env.IOS_SIGNING_STYLE === "development"
+		? process.env.YONDER_IOS_NOTIFICATION_SERVICE === "1"
+		: Boolean(
+				notificationProfile && process.env.YONDER_IOS_PUSH === "1" && process.env.IOS_RECORDING_PROFILE_NAME?.trim(),
+			);
 
 if (!existsSync(apple) || !existsSync(projectFile)) {
 	console.error(`prepare-ios: run \`tauri ios init\` first (${apple} is missing)`);
@@ -82,16 +89,20 @@ function applySigning() {
 				`PROVISIONING_PROFILE_SPECIFIER = "${profile}";`,
 			];
 	source = source.replace(/CODE_SIGN_IDENTITY = "iPhone Developer";/g, settings.join("\n\t\t\t\t"));
-	if (!development && process.env.IOS_RECORDING_PROFILE_NAME?.trim()) {
-		const widgetProfile = process.env.IOS_RECORDING_PROFILE_NAME.trim();
-		source = source.replace(/buildSettings = \{[^}]*\};/g, (settings) =>
-			settings.includes(".recording;")
-				? settings.replace(
+	if (!development) {
+		source = source.replace(/buildSettings = \{[^}]*\};/g, (block) => {
+			const extensionProfile = block.includes(".recording;")
+				? process.env.IOS_RECORDING_PROFILE_NAME?.trim()
+				: block.includes(".notifications;")
+					? notificationProfile
+					: undefined;
+			return extensionProfile
+				? block.replace(
 						/PROVISIONING_PROFILE_SPECIFIER = [^;]+;/,
-						`PROVISIONING_PROFILE_SPECIFIER = ${JSON.stringify(widgetProfile)};`,
+						`PROVISIONING_PROFILE_SPECIFIER = ${JSON.stringify(extensionProfile)};`,
 					)
-				: settings,
-		);
+				: block;
+		});
 	}
 	writeFileSync(projectFile, source);
 	console.log(
@@ -216,7 +227,9 @@ function applySharedKeychainAndIdentity() {
 	if (bundleId) {
 		const project = readFileSync(projectFile, "utf8");
 		const updated = project.replace(/PRODUCT_BUNDLE_IDENTIFIER = [^;]+;/g, (setting) =>
-			setting.endsWith(".recording;") ? setting : `PRODUCT_BUNDLE_IDENTIFIER = ${bundleId};`,
+			setting.endsWith(".recording;") || setting.endsWith(".notifications;")
+				? setting
+				: `PRODUCT_BUNDLE_IDENTIFIER = ${bundleId};`,
 		);
 		if (updated !== project) writeFileSync(projectFile, updated);
 		console.log(`prepare-ios: bundle id -> ${bundleId}`);
@@ -286,11 +299,44 @@ function prepareProject() {
 	const spec = readFileSync(specPath, "utf8");
 	const dependencies = "    dependencies:\n      - framework: libapp.a";
 	if (!spec.includes(dependencies)) throw new Error("prepare-ios: missing Tauri app dependencies");
-	const widgetSpec = spec.replace(
+	let widgetSpec = spec.replace(
 		dependencies,
 		"    dependencies:\n      - target: RecordingWidget\n      - framework: libapp.a",
 	);
 
+	if (notificationService) {
+		widgetSpec = widgetSpec.replace(
+			"      - target: RecordingWidget",
+			"      - target: RecordingWidget\n      - target: NotificationService",
+		);
+		widgetSpec += `
+  NotificationService:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: ../../../apple/NotificationService
+      - path: RecordingBot.png
+    settings:
+      base:
+        CODE_SIGN_IDENTITY: "iPhone Developer"
+        PRODUCT_BUNDLE_IDENTIFIER: ${JSON.stringify(`${bundleId}.notifications`)}
+        SKIP_INSTALL: YES
+        SWIFT_VERSION: "5.0"
+        APPLICATION_EXTENSION_API_ONLY: YES
+    info:
+      path: NotificationService/Info.plist
+      properties:
+        CFBundleDisplayName: Yonder
+        CFBundleShortVersionString: ${JSON.stringify(version)}
+        CFBundleVersion: ${JSON.stringify(build)}
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+`;
+	} else {
+		console.log("prepare-ios: communication notifications disabled; retaining standard APNs alerts");
+	}
 	copyFileSync(
 		join(root, "../web/src/features/shared/bot-portraits/classic.9cc9461519bfa928.png"),
 		join(apple, "RecordingBot.png"),
@@ -328,6 +374,27 @@ function prepareProject() {
 		version,
 		build,
 	);
+	if (notificationService) {
+		execFileSync("/usr/bin/plutil", [
+			"-replace",
+			"com\\.apple\\.developer\\.usernotifications\\.communication",
+			"-bool",
+			"true",
+			entitlements,
+		]);
+		const info = JSON.parse(
+			execFileSync("/usr/bin/plutil", ["-convert", "json", "-o", "-", infoPlist], { encoding: "utf8" }),
+		);
+		const activities = new Set(info.NSUserActivityTypes ?? []);
+		activities.add("INSendMessageIntent");
+		execFileSync("/usr/bin/plutil", [
+			"-replace",
+			"NSUserActivityTypes",
+			"-json",
+			JSON.stringify([...activities]),
+			infoPlist,
+		]);
+	}
 	execFileSync("/usr/bin/plutil", ["-replace", "NSSupportsLiveActivities", "-bool", "true", infoPlist]);
 	execFileSync("/usr/bin/plutil", [
 		"-replace",

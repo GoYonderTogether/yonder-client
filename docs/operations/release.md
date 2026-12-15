@@ -79,6 +79,20 @@ Record the tag, build number and installation used for each check. Separate OS p
 registration on the current session, provider acceptance and actual display. Keep tokens,
 subscription URLs, device identifiers and personal messages out of logs and screenshots.
 
+- For Bot portraits, check the signed app for
+  `com.apple.developer.usernotifications.communication`. On iOS the main distribution
+  profile must allow it. Supply a matching App Store profile for the notification service
+  extension (`<bundle-id>.notifications`) in `IOS_NOTIFICATION_PROVISIONING_PROFILE_BASE64`.
+  Verify the extension in the exported IPA, then send a full-preview Bot message to a
+  background test installation. The extension uses bundled Bot artwork and does not
+  download private profile images. On macOS use a Developer ID provisioning profile
+  for `dev.yonder.desktop` in `MACOS_COMMUNICATION_PROFILE_BASE64`. Check the profile
+  and entitlement in the signed app. Without the required signing support, verify
+  ordinary delivery with the app icon and record portrait support as unavailable.
+- Compare a Bot reply with a task icon, a reply without one and a hidden preview.
+  Check the sender image on the left, the task icon in the title when present, and
+  no attachment on the right. Hidden previews must omit identifying details.
+  Check that tapping the alert still opens the intended conversation or task.
 - For the current iOS app, verify production APNs on the exported app and the signed
   `RecordingWidget.appex` in both archive and IPA. A matching distribution profile for
   `net.yonderbot.app.recording` can be supplied in `IOS_RECORDING_PROVISIONING_PROFILE_BASE64`.

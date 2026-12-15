@@ -21,6 +21,7 @@ function profile({
 	expiry = "2050-01-01T00:00:00Z",
 	extra = "",
 	debug = false,
+	communication = false,
 } = {}) {
 	return Buffer.from(
 		plist(
@@ -30,6 +31,7 @@ function profile({
 				`<key>Entitlements</key><dict>${row("application-identifier", `${profileTeam}.${app}`)}` +
 				row("com.apple.developer.team-identifier", profileTeam) +
 				(aps ? row("aps-environment", aps) : "") +
+				(communication ? "<key>com.apple.developer.usernotifications.communication</key><true/>" : "") +
 				`<key>get-task-allow</key><${debug}/></dict>${extra}`,
 		),
 	).toString("base64");
@@ -414,4 +416,28 @@ test("the new iOS app uses a verified manual dispatch, scoped profile, and match
 	const rejected = wrong.step("导出 IPA", next);
 	assert.notEqual(rejected.status, 0);
 	assert.match(rejected.stdout, /invalid CFBundleIdentifier/);
+});
+
+test("notification extension requires an eligible host and independent App Store profile", mac, (t) => {
+	for (const [communication, ext, expected] of [
+		[false, profile({ app: `${bundle}.notifications` }), false],
+		[true, "", false],
+		[true, "invalid!", false],
+		[true, profile({ app: `${bundle}.recording` }), false],
+		[true, profile({ app: `${bundle}.notifications`, profileTeam: "OtherTeam" }), false],
+		[true, profile({ app: `${bundle}.notifications`, aps: "", name: "Bot Alerts" }), true],
+	]) {
+		const { step, env } = fixture(t);
+		const result = step("还原签名材料", {
+			PROFILE_BASE64: profile({ communication }),
+			NOTIFICATION_PROFILE_BASE64: ext,
+		});
+		assertOk(result);
+		const selected = readFileSync(env.GITHUB_ENV, "utf8");
+		const host = Buffer.from(profile({ communication }), "base64");
+		for (const file of ["profile.plist", "yonder.mobileprovision"])
+			assert.deepEqual(readFileSync(join(env.RUNNER_TEMP, "yonder-signing", file)), host);
+		assert.equal(selected.includes("IOS_NOTIFICATION_PROFILE_NAME=Bot Alerts"), expected);
+		assert.equal(result.stdout.includes("Using standard APNs alerts"), !expected);
+	}
 });

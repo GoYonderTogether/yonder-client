@@ -92,6 +92,9 @@ fn main() {
         println!("cargo:rustc-link-lib=framework=UserNotifications");
         if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
             println!("cargo:rustc-link-lib=framework=SystemConfiguration");
+            println!("cargo:rustc-link-lib=framework=Intents");
+            println!("cargo:rustc-link-lib=framework=Security");
+            println!("cargo:rustc-link-lib=framework=ImageIO");
         }
         cc::Build::new()
             .cpp(true)

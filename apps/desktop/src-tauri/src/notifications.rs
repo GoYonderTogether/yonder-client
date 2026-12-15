@@ -176,6 +176,7 @@ async fn show_desktop<R: Runtime>(
     body: String,
     target: Value,
     sound: bool,
+    bot: Option<Value>,
 ) -> Result<bool, String> {
     #[cfg(target_os = "macos")]
     if apple::permission(false).await != "granted" {
@@ -196,11 +197,12 @@ async fn show_desktop<R: Runtime>(
     }
     #[cfg(target_os = "macos")]
     {
-        macos::show(title, body, target, sound).await
+        macos::show(title, body, target, sound, bot).await
     }
     #[cfg(not(target_os = "macos"))]
     {
         use tauri_plugin_notification::NotificationExt;
+        let _ = bot;
         let id = target
             .get("conversationId")
             .and_then(Value::as_str)

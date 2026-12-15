@@ -104,17 +104,29 @@ export async function showDesktopNotification({
 	title,
 	body,
 	sound,
+	bot,
 	notificationId,
 	conversationId,
 	messageId,
 	itemId,
 	recipientMemberId,
-}: NativeNotificationTarget & { title: string; body: string; sound: boolean }): Promise<boolean> {
+}: NativeNotificationTarget & {
+	title: string;
+	body: string;
+	sound: boolean;
+	bot?: { senderId: string; avatarUrl?: string | undefined };
+}): Promise<boolean> {
 	if (!isTauri() || isNativeMobileNotifications()) return false;
 	// Only navigation identifiers belong in the system's click payload.
 	const target = { notificationId, conversationId, messageId, itemId, recipientMemberId };
 	try {
-		return await command<boolean>("show_desktop", { title, body, target, sound });
+		return await command<boolean>("show_desktop", {
+			title,
+			body,
+			target,
+			sound,
+			...(bot && isMacDesktopShell() ? { bot } : {}),
+		});
 	} catch {
 		// Background callers have no error surface. Keep the local diagnostic free of message and account data.
 		console.warn("Yonder desktop notification request failed");

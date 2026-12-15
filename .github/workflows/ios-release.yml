@@ -6,6 +6,7 @@
 #   IOS_DISTRIBUTION_CERT_PASSWORD    p12 的导出密码
 #   IOS_PROVISIONING_PROFILE_BASE64   App Store 分发 profile（优先用于常规发布，需 production APNs）
 #   IOS_RECORDING_PROVISIONING_PROFILE_BASE64  可选，独立录音扩展的 App Store profile，缺省时匹配，必要时用现有发行证书新建
+#   IOS_NOTIFICATION_PROVISIONING_PROFILE_BASE64  可选，.notifications 扩展的 App Store profile，主应用需通信通知权限
 #   IOS_TESTFLIGHT_PUSH_PROFILE_BASE64  优先用于内部测试的 App Store profile（带 production APNs）
 #   IOS_TEAM_ID                       团队 ID（D4UZU32UN9）
 #   ASC_API_KEY_ID / ASC_API_ISSUER_ID / ASC_API_PRIVATE_KEY_BASE64
@@ -33,6 +34,7 @@ on:
       IOS_PROVISIONING_PROFILE_BASE64: { required: false }
       IOS_TESTFLIGHT_PUSH_PROFILE_BASE64: { required: false }
       IOS_RECORDING_PROVISIONING_PROFILE_BASE64: { required: false }
+      IOS_NOTIFICATION_PROVISIONING_PROFILE_BASE64: { required: false }
       IOS_TEAM_ID: { required: true }
       ASC_API_KEY_ID: { required: true }
       ASC_API_ISSUER_ID: { required: true }
@@ -186,6 +188,7 @@ jobs:
           CERT_PASSWORD: ${{ secrets[inputs.ios_app == 'next' && 'IOS_NEXT_DISTRIBUTION_CERT_PASSWORD' || 'IOS_DISTRIBUTION_CERT_PASSWORD'] }}
           PROFILE_BASE64: ${{ secrets[inputs.ios_app == 'next' && 'IOS_NEXT_PROVISIONING_PROFILE_BASE64' || 'IOS_PROVISIONING_PROFILE_BASE64'] }}
           INTERNAL_PUSH_PROFILE_BASE64: ${{ inputs.ios_app != 'next' && secrets.IOS_TESTFLIGHT_PUSH_PROFILE_BASE64 || '' }}
+          NOTIFICATION_PROFILE_BASE64: ${{ inputs.ios_app != 'next' && secrets.IOS_NOTIFICATION_PROVISIONING_PROFILE_BASE64 || '' }}
           TEAM_ID: ${{ secrets[inputs.ios_app == 'next' && 'IOS_NEXT_TEAM_ID' || 'IOS_TEAM_ID'] }}
         run: |
           set -eu
@@ -201,13 +204,14 @@ jobs:
           security unlock-keychain -p "$keychain_password" "$keychain"
           profile_for() {
             [ -n "$1" ] || return 1
+            local dir="${3:-$dir}"
             printf '%s' "$1" | base64 --decode > "$dir/yonder.mobileprovision" 2>/dev/null || return 1
             security cms -D -k "$keychain" -i "$dir/yonder.mobileprovision" > "$dir/profile.plist" 2>/dev/null || return 1
             read_profile() { plutil -extract "$1" raw "$dir/profile.plist" 2>/dev/null; }
-            [ "$(read_profile Entitlements.application-identifier)" = "$TEAM_ID.$BUNDLE_ID" ] || return 1
+            [ "$(read_profile Entitlements.application-identifier)" = "$TEAM_ID.$BUNDLE_ID${2:-}" ] || return 1
             [ "$(read_profile TeamIdentifier.0)" = "$TEAM_ID" ] || return 1
             [ "$(read_profile 'Entitlements.com\.apple\.developer\.team-identifier')" = "$TEAM_ID" ] || return 1
-            [ "$(read_profile Entitlements.aps-environment)" = production ] || return 1
+            [ -n "${2:-}" ] || [ "$(read_profile Entitlements.aps-environment)" = production ] || return 1
             [ "$(read_profile Entitlements.get-task-allow)" = false ] || return 1
             if plutil -extract ProvisionedDevices xml1 -o /dev/null "$dir/profile.plist" 2>/dev/null ||
               [ "$(read_profile ProvisionsAllDevices)" = true ]; then return 1; fi
@@ -238,6 +242,17 @@ jobs:
           echo "IOS_PROFILE_NAME=$profile_name" >> "$GITHUB_ENV"
           echo "YONDER_IOS_PUSH=1" >> "$GITHUB_ENV"
           security find-identity -v -p codesigning "$keychain" >/dev/null
+          if [ "$BUNDLE_ID" = net.yonderbot.app ]; then
+            mkdir -p "$dir/notifications"
+            if [ "$(read_profile 'Entitlements.com\.apple\.developer\.usernotifications\.communication')" = true ] &&
+              profile_for "${NOTIFICATION_PROFILE_BASE64:-}" .notifications "$dir/notifications"; then
+              cp "$dir/notifications/yonder.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$(uuidgen).mobileprovision"
+              echo "IOS_NOTIFICATION_PROFILE_NAME=$profile_name" >> "$GITHUB_ENV"
+              echo "Communication notifications enabled"
+            else
+              echo "::warning::Communication entitlement or valid .notifications profile unavailable. Using standard APNs alerts."
+            fi
+          fi
 
       - name: 选择录音扩展的独立分发描述文件
         if: ${{ inputs.ios_app != 'next' }}
@@ -311,6 +326,10 @@ jobs:
             /usr/libexec/PlistBuddy -c "Add :provisioningProfiles:$BUNDLE_ID.recording string $IOS_RECORDING_PROFILE_NAME" \
               "$RUNNER_TEMP/ExportOptions.plist"
           fi
+          if [ -n "${IOS_NOTIFICATION_PROFILE_NAME:-}" ]; then
+            /usr/libexec/PlistBuddy -c "Add :provisioningProfiles:$BUNDLE_ID.notifications string $IOS_NOTIFICATION_PROFILE_NAME" \
+              "$RUNNER_TEMP/ExportOptions.plist"
+          fi
           if [ "${TESTFLIGHT_INTERNAL:-false}" = true ]; then
             plutil -insert testFlightInternalTestingOnly -bool true "$RUNNER_TEMP/ExportOptions.plist"
           fi
@@ -341,6 +360,15 @@ jobs:
           if [ "$BUNDLE_ID" = net.yonderbot.app ]; then
             node scripts/release/ios-recording.mjs verify "$app"
             echo "### 灵动岛与锁屏录音扩展已通过归档和 IPA 校验" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -n "${IOS_NOTIFICATION_PROFILE_NAME:-}" ]; then
+            ext="$app/PlugIns/NotificationService.appex"
+            expect_value "$check/entitlements.plist" 'com\.apple\.developer\.usernotifications\.communication' true
+            expect_value "$ext/Info.plist" CFBundleIdentifier "$BUNDLE_ID.notifications"
+            expect_value "$ext/Info.plist" CFBundleVersion "$BUILD_NUMBER"
+            expect_value "$ext/Info.plist" NSExtension.NSExtensionPointIdentifier com.apple.usernotifications.service
+            test -s "$ext/RecordingBot.png"
+            codesign --verify --strict "$ext"
           fi
           ls -l dist-ios/yonder-ios.ipa
 

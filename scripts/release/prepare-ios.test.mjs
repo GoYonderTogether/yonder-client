@@ -82,6 +82,7 @@ test("recording widget uses its own bundle, tap URL, version and profile", {
 		for (const file of [
 			"apps/desktop/prepare-ios.mjs",
 			"apps/desktop/apple/RecordingWidget",
+			"apps/desktop/apple/NotificationService",
 			"apps/web/src/features/shared/bot-portraits/classic.9cc9461519bfa928.png",
 			"plugins/meeting-recorder/ios/Sources/RecordingActivityAttributes.swift",
 		])
@@ -106,7 +107,7 @@ targets:
         embed: false
 `,
 		);
-		const run = (style, build = "127", version = "1.2.7") =>
+		const run = (style, build = "127", version = "1.2.7", notification = "") =>
 			execFileSync(process.execPath, [join(desktop, "prepare-ios.mjs")], {
 				env: {
 					...process.env,
@@ -114,9 +115,10 @@ targets:
 					IOS_BUNDLE_ID: "net.test.preview",
 					IOS_PROFILE_NAME: "Fixture App",
 					IOS_RECORDING_PROFILE_NAME: "Fixture Widget",
+					IOS_NOTIFICATION_PROFILE_NAME: notification,
 					BUILD_NUMBER: build,
 					MARKETING_VERSION: version,
-					YONDER_IOS_PUSH: "0",
+					YONDER_IOS_PUSH: "1",
 				},
 			});
 		const get = (file, key) =>
@@ -159,6 +161,24 @@ targets:
 				assert.equal(get(file, "CFBundleVersion"), build || version);
 			}
 		}
+		assert.doesNotMatch(readFileSync(project, "utf8"), /NotificationService.appex/);
+		run("distribution", "127", "1.2.7", "Fixture Notifications");
+		const withNotifications = readFileSync(project, "utf8");
+		assert.match(withNotifications, /NotificationService.appex in Embed/);
+		assert.equal(get(plist, "NSUserActivityTypes.0"), "INSendMessageIntent");
+		const hostEntitlements = join(apple, "yonder-desktop_iOS/yonder-desktop_iOS.entitlements");
+		assert.equal(get(hostEntitlements, "com\\.apple\\.developer\\.usernotifications\\.communication"), "true");
+		const service = join(apple, "NotificationService/Info.plist");
+		assert.equal(get(service, "NSExtension.NSExtensionPointIdentifier"), "com.apple.usernotifications.service");
+		assert.equal(get(service, "CFBundleVersion"), "127");
+		const blocks = withNotifications
+			.match(/buildSettings = \{[^}]*\};/g)
+			.filter((block) => block.includes("net.test.preview.notifications;"));
+		assert.equal(blocks.length, 2);
+		for (const block of blocks) assert.match(block, /PROVISIONING_PROFILE_SPECIFIER = "Fixture Notifications";/);
+		run("distribution");
+		assert.doesNotMatch(readFileSync(project, "utf8"), /NotificationService.appex/);
+		assert.doesNotMatch(readFileSync(hostEntitlements, "utf8"), /usernotifications.communication/);
 		const settings = readFileSync(project, "utf8").match(/buildSettings = \{[^}]*\};/g);
 		const extension = settings.filter((block) => block.includes("net.test.preview.recording;"));
 		assert.equal(extension.length, 2);
