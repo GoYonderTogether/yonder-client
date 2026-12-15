@@ -62,3 +62,27 @@ export function messageSourceGroups(run: Run | null | undefined, messages?: Sour
 	}
 	return { groups: [...groups], count: seen.size };
 }
+
+// One icon represents one citation. Further entries from that app or website
+// contribute to +N, just like sources that do not fit into the three slots.
+export function representativeSources(groups: [SourceKind, SourceEntry[]][]) {
+	const brands: SourceEntry[] = [];
+	const sites = new Map<string, SourceEntry>();
+	const other: SourceEntry[] = [];
+	for (const [kind, entries] of groups) {
+		const first = entries[0];
+		if (!first) continue;
+		if (kind === "web") {
+			for (const entry of entries) {
+				if (entry.kind !== "web") continue;
+				const host = sourceHost(entry.source.url);
+				if (!sites.has(host)) sites.set(host, entry);
+				if (sites.size === 3) break;
+			}
+		} else if (kind === "message" || kind === "memory" || kind === "recording") other.push(first);
+		else brands.push(first);
+	}
+	const web = [...sites.values()];
+	if (web.length && brands.length) return [...brands.slice(0, 2), ...web, ...other].slice(0, 3);
+	return [...brands, ...web, ...other].slice(0, 3);
+}

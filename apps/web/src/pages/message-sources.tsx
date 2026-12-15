@@ -2,18 +2,19 @@ import { sourceFaviconUrl } from "@yonder/chat-model";
 import { BRANDS, type Run } from "@yonder/protocol";
 import { BrandIcon } from "@yonder/ui-components";
 import { ChevronDown, FileText, Globe, MessageCircle, Mic } from "lucide-react";
-import { useId, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
-
 import { useOpenMemoryFile } from "./memory/memory-file-detail.tsx";
 import {
 	messageSourceGroups,
+	representativeSources,
 	type SourceEntry,
 	type SourceKind,
 	type SourceMessages,
 	sourceHost,
 } from "./message-source-groups.ts";
+import { SourcePopover } from "./message-source-popover.tsx";
 
 const iconSize = "size-[var(--icon-sm)] shrink-0";
 const row =
@@ -41,23 +42,6 @@ function SourceIcon({ kind }: { kind: Exclude<SourceKind, "web"> }) {
 	return Icon ? <Icon aria-hidden="true" className={iconSize} /> : <BrandIcon name={kind} size={16} />;
 }
 
-function SiteStack({ entries }: { entries: SourceEntry[] }) {
-	const hosts = new Map<string, string>();
-	for (const entry of entries) {
-		if (entry.kind === "web") hosts.set(sourceHost(entry.source.url), entry.source.url);
-		if (hosts.size === 3) break;
-	}
-	return (
-		<span className="flex -space-x-[var(--spacing-1)]">
-			{[...hosts].map(([host, url]) => (
-				<span key={host} className="rounded-full bg-[var(--color-bg-page)]">
-					<SourceFavicon url={url} />
-				</span>
-			))}
-		</span>
-	);
-}
-
 export function MessageSources({
 	run,
 	messages,
@@ -68,12 +52,14 @@ export function MessageSources({
 	const { t, i18n } = useTranslation();
 	const id = useId();
 	const [expandedRunId, setExpandedRunId] = useState<string | null>(null);
+	const anchor = useRef<HTMLButtonElement>(null);
+	const dismiss = useCallback(() => setExpandedRunId(null), []);
 	const { groups, count } = messageSourceGroups(run, messages);
 	if (!count) return null;
 	const open = expandedRunId === run?.id;
 	const listId = `${id}-list`;
-	const visible = groups.slice(0, 3);
-	const extra = count - visible.reduce((total, [, entries]) => total + entries.length, 0);
+	const visible = representativeSources(groups);
+	const extra = count - visible.length;
 	function name(kind: SourceKind) {
 		if (kind === "web") return t("me.devices.platforms.web");
 		if (kind === "recording") return t("meetingRecorder.name");
@@ -87,8 +73,9 @@ export function MessageSources({
 	return (
 		<div className="min-w-0 max-w-full text-caption text-[var(--color-text-secondary)]">
 			<button
+				ref={anchor}
 				data-message-reference=""
-				className="flex flex-wrap cursor-pointer items-center max-w-full min-h-[var(--control-sm)] gap-[var(--spacing-2)] hover:text-[var(--color-text-primary)] focus-visible:underline"
+				className="flex cursor-pointer items-center max-w-[min(35vw,8rem)] whitespace-nowrap min-h-[var(--control-sm)] gap-[var(--spacing-1)] tabular-nums hover:text-[var(--color-text-primary)] focus-visible:underline"
 				id={id}
 				type="button"
 				aria-label={t("messages.sourceCount", { count })}
@@ -98,24 +85,21 @@ export function MessageSources({
 				aria-controls={open ? listId : undefined}
 				onClick={() => setExpandedRunId(open ? null : (run?.id ?? null))}
 			>
-				{t("memory.sources")}
-				{visible.map(([kind, entries]) => (
-					<span key={kind} className="inline-flex items-center gap-[var(--spacing-1)] tabular-nums">
-						{kind === "web" ? <SiteStack entries={entries} /> : <SourceIcon kind={kind} />}
-						{entries.length}
-					</span>
-				))}
+				<span className="flex items-center -space-x-[calc(var(--spacing-1)/2)]">
+					{visible.map((entry) => (
+						<span
+							key={entry.key}
+							className="rounded-[var(--radius-control-sm)] bg-[var(--color-bg-page)] ring-1 ring-[var(--color-bg-page)] [&>img]:size-[var(--icon-md)]"
+						>
+							{entry.kind === "web" ? <SourceFavicon url={entry.source.url} /> : <SourceIcon kind={entry.kind} />}
+						</span>
+					))}
+				</span>
 				{extra > 0 ? <span>+{extra}</span> : null}
 				<ChevronDown aria-hidden="true" className={`${iconSize} ${open ? "rotate-180" : ""}`} />
 			</button>
 			{open ? (
-				<ul
-					id={listId}
-					aria-labelledby={id}
-					className="max-h-[min(calc(12*var(--text-caption--line-height)),42dvh)] overflow-y-auto overscroll-y-contain"
-					// biome-ignore lint/a11y/noNoninteractiveTabindex: The bounded list must be keyboard-scrollable.
-					tabIndex={0}
-				>
+				<SourcePopover anchor={anchor} id={listId} labelId={id} onClose={dismiss}>
 					{groups.map(([kind, entries]) =>
 						kind === "web" ? (
 							entries.map((entry) =>
@@ -129,16 +113,16 @@ export function MessageSources({
 							<MemoryRows key={kind} entries={entries} label={name(kind)} conversationId={run?.conversationId} />
 						),
 					)}
-				</ul>
+				</SourcePopover>
 			) : null}
 		</div>
 	);
 }
 
-function SourceText({ title, detail }: { title: string; detail: string }) {
+function SourceText({ title, detail, excerpt = false }: { title: string; detail: string; excerpt?: boolean }) {
 	return (
 		<span className="min-w-0">
-			<span className="block truncate">{title}</span>
+			<span className={excerpt ? "line-clamp-2 [overflow-wrap:anywhere]" : "block truncate"}>{title}</span>
 			{detail && detail !== title ? (
 				<span className="block truncate text-[var(--color-text-tertiary)]">{detail}</span>
 			) : null}
@@ -194,7 +178,11 @@ function MemoryRows({
 		const content = (
 			<>
 				<SourceIcon kind={entry.kind} />
-				<SourceText title={text} detail={detail} />
+				<SourceText
+					title={text}
+					detail={detail}
+					excerpt={!!messageId || BRANDS.some((b) => b.id === entry.kind && b.kind === "im")}
+				/>
 			</>
 		);
 		return (

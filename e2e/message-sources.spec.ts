@@ -73,7 +73,7 @@ for (const { name, viewport, dark, mode } of layouts) {
 			reducedMotion: "reduce",
 		});
 
-		test("Bot sources collapse by default and scroll inside the message when expanded", async ({ page }, info) => {
+		test("Source popover scrolls without resizing or moving the message", async ({ page }, info) => {
 			const answer = { ...reply, run };
 			await isolateChat(page, { dark, items: [question, answer] });
 			const imageRequests = await mockSourceIcons(page);
@@ -87,6 +87,10 @@ for (const { name, viewport, dark, mode } of layouts) {
 			await expect(disclosure).toHaveAttribute("aria-expanded", "false");
 			await expect(disclosure).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 			await expect(disclosure.locator("img")).toHaveCount(3);
+			await expect(disclosure).toHaveText("+24");
+			const before = await article.boundingBox();
+			const anchor = await disclosure.boundingBox();
+			expect(anchor?.width).toBeLessThanOrEqual(Math.min(viewport.width * 0.35, 130));
 			const replyFont = await article
 				.locator("p")
 				.evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
@@ -104,7 +108,10 @@ for (const { name, viewport, dark, mode } of layouts) {
 			await expect(links).toHaveCount(sources.length);
 			await expect(links.first()).toContainText(sources[0].title);
 			await expect(links.first()).toHaveAttribute("href", sources[0].url);
-			await expect(list).toBeInViewport();
+			await expect(list).toBeInViewport({ ratio: 1 });
+			expect(await article.boundingBox()).toEqual(before);
+			expect(await disclosure.boundingBox()).toEqual(anchor);
+			await expect(list).toHaveCSS("position", "fixed");
 			await expect(list).toHaveCSS("border-top-width", "0px");
 			for (const [index, { host, color }] of examples.entries()) {
 				const row = list.getByRole("listitem").nth(index);
@@ -146,6 +153,8 @@ for (const { name, viewport, dark, mode } of layouts) {
 				const [popup] = await Promise.all([page.waitForEvent("popup"), links.first().click()]);
 				await expect(popup).toHaveURL(sources[0].url);
 				await popup.close();
+				await expect(list).toHaveCount(0);
+				await disclosure.press("Enter");
 			}
 
 			await disclosure.press("Tab");
@@ -158,6 +167,15 @@ for (const { name, viewport, dark, mode } of layouts) {
 			else await disclosure.press("Space");
 			await expect(disclosure).toHaveAttribute("aria-expanded", "false");
 			await expect(list).toHaveCount(0);
+			await disclosure.press("Enter");
+			await disclosure.press("Tab");
+			await page.keyboard.press("Escape");
+			await expect(list).toHaveCount(0);
+			await expect(disclosure).toBeFocused();
+			await disclosure.click();
+			await page.mouse.click(2, 2);
+			await expect(list).toHaveCount(0);
+			expect(await article.boundingBox()).toEqual(before);
 		});
 	});
 }

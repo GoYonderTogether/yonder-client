@@ -101,7 +101,7 @@ test("groups references from loaded channels and explicit folders, keeping one r
 	const button = screen.getByRole("button", { name: "6 个来源" });
 	expect(button.title).toBe("微信 2 · 备忘录 1 · 照片 1 · 记忆 2");
 	expect(button.querySelectorAll("img")).toHaveLength(3);
-	expect(screen.getByText("+2")).toBeTruthy();
+	expect(screen.getByText("+3")).toBeTruthy();
 	fireEvent.click(button);
 	expect(screen.getAllByRole("listitem")).toHaveLength(6);
 	const jump = vi.fn();
@@ -122,4 +122,37 @@ test("never infers another conversation's channel from its title or a colliding 
 	);
 	expect(screen.getByRole("button").title).toBe("消息 1");
 	expect(screen.queryByAltText("")).toBeNull();
+});
+
+test("same site uses one slot, counts other citations, and closes on outside press or Escape", () => {
+	const screen = render(
+		view({ ...run, activity: [{ label: "", sources: [source, { ...source, url: `${source.url}/b` }] }] }),
+	);
+	const button = screen.getByRole("button");
+	expect(button.textContent).toBe("+1");
+	expect(button.querySelectorAll("img")).toHaveLength(1);
+	fireEvent.click(button);
+	fireEvent.pointerDown(document.body);
+	expect(screen.queryByRole("list")).toBeNull();
+	fireEvent.click(button);
+	fireEvent.keyDown(window, { key: "Escape" });
+	expect(screen.queryByRole("list")).toBeNull();
+	expect(document.activeElement).toBe(button);
+});
+
+test("explicit app icons and a website take priority over generic files", () => {
+	const memorySources = [
+		"/notes/a.md",
+		"/sources/apple-notes/b.md",
+		"/sources/photos/c.md",
+		"/sources/calendar/d.md",
+	].map((path) => ({ path, title: path }));
+	const screen = render(view({ ...run, activity: [{ label: "", sources: [source], memorySources }] }));
+	const button = screen.getByRole("button");
+	expect(button.textContent).toBe("+2");
+	const icons = button.querySelectorAll("img");
+	expect(icons).toHaveLength(3);
+	expect(icons[0]?.src).toContain("apple-notes.png");
+	expect(icons[1]?.src).toContain("apple-photos.png");
+	expect(icons[2]?.src).toBe("https://example.com/favicon.ico");
 });

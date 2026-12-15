@@ -57,18 +57,37 @@ for (const mobile of [true, false]) {
 		test("only inbound owner messages have a Feishu badge", async ({ page }, info) => {
 			await isolateChat(page, {
 				items: [
-					{ ...message("owner-01", "明天的会议", true), channelSource: "feishu" },
+					{ ...message("owner-01", "明天的会议\n几点开始？", true), channelSource: "feishu" },
+					{ ...message("owner-02", "还有别的安排吗", true), channelSource: "wechat" },
 					{ ...message("reply-02", "十点开始"), channelSource: "feishu" },
 					message("owner-03", "收到", true),
-					{ ...message("owner-04", "还有别的安排吗", true), channelSource: "wechat" },
 				],
 			});
 			await page.goto("/ai");
 			const badge = page.getByRole("img", { name: "来自飞书" });
 			await expect(badge).toHaveCount(1);
-			await expect(page.getByRole("img", { name: "来自微信 iLink" })).toHaveCount(1);
+			const wechat = page.getByRole("img", { name: "来自微信 iLink" });
+			await expect(wechat).toHaveCount(1);
 			await expect(page.locator(".message-bubble-outgoing").filter({ has: badge })).toContainText("明天的会议");
-			await expect(badge).toHaveCSS("position", "absolute");
+			await expect(page.locator(".message-bubble-outgoing").filter({ has: wechat })).toContainText("还有别的安排吗");
+			for (const icon of [badge, wechat]) {
+				await expect(icon).toHaveCSS("position", "absolute");
+				const bounds = await icon.evaluate((element) => {
+					const bubble = element.closest(".message-bubble");
+					if (!bubble) throw new Error("Missing message bubble");
+					const box = bubble.getBoundingClientRect();
+					const mark = element.getBoundingClientRect();
+					return {
+						x: mark.left - box.left,
+						y: mark.top - box.top,
+						inside: mark.top >= box.top && mark.bottom < box.bottom,
+						clear: mark.right < box.left + Number.parseFloat(getComputedStyle(bubble).paddingLeft),
+					};
+				});
+				expect(Math.abs(bounds.x)).toBeLessThan(1);
+				expect(Math.abs(bounds.y)).toBeLessThan(1);
+				expect(bounds.inside && bounds.clear).toBe(true);
+			}
 			await page.screenshot({ path: info.outputPath("feishu-owner-badge.png") });
 		});
 		test("the owner can find, read and control Feishu chats in the selected Bot", async ({ page }, info) => {
