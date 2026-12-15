@@ -437,6 +437,8 @@ fn act(
     Ok(json!({"kind":"browser_act","ok":answer["ok"] != false}))
 }
 
+#[path = "browser_listing.rs"]
+mod listing;
 #[path = "browser_skill_observe.rs"]
 mod observation;
 use observation::{observe, reference, synchronize, wait};

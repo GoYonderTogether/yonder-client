@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Goal } from "@yonder/protocol";
 import type { Inspiration } from "@yonder/ui-data";
 import { createI18n } from "@yonder/ui-i18n";
@@ -116,8 +116,9 @@ test("local exploration is opt-in and keeps sources, draft, feedback and proposa
 		date: "2022-04-13",
 		url: "https://example.com/story",
 	};
-	const request = vi.fn(async () =>
+	const request = vi.fn(async (_url: string, _init: RequestInit) =>
 		Response.json({
+			batchId: "batch-1",
 			snapshotAt: stamp,
 			updatedAt: stamp,
 			steps: [{ at: stamp, title: "Found two", detail: "Read two articles" }],
@@ -188,6 +189,15 @@ test("local exploration is opt-in and keeps sources, draft, feedback and proposa
 		expect(order()).toEqual(["Reading list", "Another result", "Another trip", "More books"]);
 		click("Not interested");
 		expect(order()).toEqual(original);
+		await waitFor(() => expect(request).toHaveBeenCalledTimes(4));
+		expect(request.mock.calls.slice(1).map(([url, init]) => [url, init.method, JSON.parse(String(init.body))])).toEqual(
+			["like", "dislike", null].map((vote) => ["/v1/local-inspiration/a", "PATCH", { batchId: "batch-1", vote }]),
+		);
+		request.mockResolvedValueOnce(new Response(null, { status: 409 }));
+		click("Like");
+		expect(await screen.findByText("Feedback not saved. Try again.")).toBeVisible();
+		expect(within(row).getByRole("button", { name: "Like" })).toHaveAttribute("aria-pressed", "false");
+		expect(order()).toEqual(original);
 		expect(screen.queryByRole("button", { name: "Find more" })).toBeNull();
 		choose("Suggestions");
 		expect(screen.getByText("Goal c")).toBeVisible();
@@ -204,7 +214,7 @@ test("local exploration is opt-in and keeps sources, draft, feedback and proposa
 		expect(screen.queryByText("Exploration log")).toBeNull();
 		expect(model.rate).not.toHaveBeenCalled();
 		expect(model.change).not.toHaveBeenCalled();
-		expect(request).toHaveBeenCalledTimes(1);
+		expect(request).toHaveBeenCalledTimes(5);
 	} finally {
 		meta.remove();
 		vi.unstubAllGlobals();

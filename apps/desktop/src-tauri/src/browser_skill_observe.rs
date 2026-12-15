@@ -143,6 +143,9 @@ pub(super) fn observe(
                 Some(json!({"ref":row.reference.as_ref()?,"role":row.role,"name":row.name}))
             })
             .collect::<Vec<_>>());
+        if reference.is_none() {
+            super::listing::supplement(app, cli, session, tab, cancel, &mut result)?;
+        }
     }
     Ok(result)
 }

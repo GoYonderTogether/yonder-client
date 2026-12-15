@@ -1,4 +1,4 @@
-import { QueryClient, useQuery } from "@tanstack/react-query";
+import { QueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import { cn, InlineError, LoadingRow } from "@yonder/ui-components";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ChevronDown, Play, Radar } from "lucide-react";
@@ -8,6 +8,7 @@ import type { Idea } from "./stories.tsx";
 import { type Section, Stream, sectionOf } from "./stream.tsx";
 
 type Feed = {
+	batchId?: string;
 	snapshotAt: string;
 	updatedAt: string;
 	steps: { at: string; title: string; detail: string }[];
@@ -146,41 +147,70 @@ function Log({ feed }: { feed: Feed }) {
 }
 
 type Votes = Record<string, number>;
-const storageKey = "yonder:local-inspiration:votes";
-function loadVotes(): Votes {
-	try {
-		return JSON.parse(sessionStorage.getItem(storageKey) ?? "{}") ?? {};
-	} catch {
-		return {};
-	}
-}
 
 function rank(items: Idea[], votes: Votes, fixed: Idea[]) {
 	const scores = new Map<string, number>();
 	for (const { id, topic } of items) if (topic) scores.set(topic, (scores.get(topic) ?? 0) + (votes[id] ?? 0));
 	const weight = (item: Idea) => scores.get(item.topic ?? "") ?? 0;
-	const seen = new Set(fixed);
-	return [...fixed, ...items.filter((item) => !seen.has(item)).sort((a, b) => weight(b) - weight(a))];
+	const seen = new Set(fixed.map(({ id }) => id));
+	return [...fixed, ...items.filter((item) => !seen.has(item.id)).sort((a, b) => weight(b) - weight(a))];
 }
 
-function PreviewStories({ stories, section }: { stories: Idea[]; section: Section }) {
-	const [votes, setVotes] = useState(loadVotes);
+function votesFor(items: Idea[]) {
+	const votes: Votes = {};
+	for (const item of items) if (item.vote) votes[item.id] = item.vote === "like" ? 1 : -1;
+	return votes;
+}
+
+function PreviewStories({ feed, section }: { feed: Feed; section: Section }) {
+	const { t } = useTranslation();
+	const stories = feed.items.filter((item) => sectionOf(item) === section);
+	const [votes, setVotes] = useState(() => votesFor(stories));
 	const [items, setItems] = useState(() => rank(stories, votes, []));
 	const seen = useRef(0);
+	const feedback = useMutation(
+		{
+			scope: { id: endpoint },
+			retry: false,
+			mutationFn: async ({ id, vote }: { id: string; vote: "like" | "dislike" | null }) => {
+				const response = await fetch(`${endpoint}/${encodeURIComponent(id)}`, {
+					method: "PATCH",
+					redirect: "error",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ batchId: feed.batchId, vote }),
+				});
+				if (!response.ok) throw Error();
+			},
+			onSuccess: (_, { id, vote }) => {
+				preview.setQueryData<Feed>([endpoint], (data) =>
+					data?.batchId !== feed.batchId || !data
+						? data
+						: { ...data, items: data.items.map((row) => (row.id === id ? { ...row, vote } : row)) },
+				);
+			},
+			onError: () => {
+				const saved = votesFor(stories);
+				setVotes(saved);
+				setItems(rank(stories, saved, items.slice(0, seen.current)));
+			},
+		},
+		preview,
+	);
 	function vote(item: Idea, index: number, value: number) {
-		const next = { ...votes };
-		if (next[item.id] === value) delete next[item.id];
-		else next[item.id] = value;
+		const id = item.id;
+		const next = { ...votes, [id]: votes[id] === value ? 0 : value };
+		const vote = next[id] === 1 ? "like" : next[id] === -1 ? "dislike" : null;
 		setVotes(next);
 		// Keep the visible portion and all rows reached earlier in their original positions.
 		setItems(rank(stories, next, items.slice(0, Math.max(index + 1, seen.current))));
-		try {
-			sessionStorage.setItem(storageKey, JSON.stringify(next));
-		} catch {
-			/* Session only. */
-		}
+		if (feed.batchId) feedback.mutate({ id, vote });
 	}
-	return <Stream section={section} seen={seen} items={items} local={{ votes, vote, cover }} />;
+	return (
+		<>
+			{feedback.isError && <InlineError>{t("ideas.voteFailed")}</InlineError>}
+			<Stream section={section} seen={seen} items={items} local={{ votes, vote, cover }} />
+		</>
+	);
 }
 
 export default function LocalFeed({
@@ -209,7 +239,7 @@ export default function LocalFeed({
 	return (
 		<div className="w-full [overflow-wrap:anywhere]">
 			{children(!items.length)}
-			<PreviewStories key={section + data.updatedAt} stories={items} section={section} />
+			<PreviewStories key={section + data.updatedAt} feed={data} section={section} />
 		</div>
 	);
 }
