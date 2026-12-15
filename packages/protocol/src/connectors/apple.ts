@@ -171,6 +171,21 @@ export type AppleConnectorResult =
 				createdAt: string | null;
 				width: number;
 				height: number;
+				/** PhotoKit metadata, not an attribution of ownership or authorship. */
+				traits?: (
+					| "screenshot"
+					| "live"
+					| "panorama"
+					| "depth"
+					| "hdr"
+					| "animation"
+					| "burst"
+					| "favorite"
+					| "shared"
+					| "synced"
+				)[];
+				/** Same page, within 30 min and 200 m of this anchor. A hint, not an event ID. */
+				nearbyPhotoId?: string;
 				sourceIdentity?: AppleSourceIdentity;
 			}[];
 			more: boolean;

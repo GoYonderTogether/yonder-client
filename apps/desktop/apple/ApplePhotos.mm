@@ -1,4 +1,5 @@
 #import "AppleResourceBridge.h"
+#import "ApplePhotoContext.h"
 #import <Photos/Photos.h>
 #import <Vision/Vision.h>
 #if TARGET_OS_IOS
@@ -148,6 +149,7 @@ static void listPhotos(NSDictionary *args, void *context, YonderAppleReply reply
     PHFetchResult<PHAsset *> *assets = [PHAsset fetchAssetsWithMediaType:PHAssetMediaTypeImage options:options];
     NSISO8601DateFormatter *formatter = [NSISO8601DateFormatter new];
     NSMutableArray<NSMutableDictionary *> *photos = [NSMutableArray arrayWithCapacity:limit];
+    YonderPhotoAnchor anchor = {};
     for (NSUInteger index = offset; index < MIN(assets.count, offset + limit); index++) {
         PHAsset *asset = assets[index];
         if (!visiblePhoto(asset) || asset.pixelWidth == 0 || asset.pixelHeight == 0) continue;
@@ -157,6 +159,7 @@ static void listPhotos(NSDictionary *args, void *context, YonderAppleReply reply
             @"width": @(asset.pixelWidth),
             @"height": @(asset.pixelHeight),
         } mutableCopy]];
+        YonderDescribePhoto(photos.lastObject, asset, anchor);
     }
     if (!hasPhotoAccess()) {
         reply(context, ApplePermissionDenied, nullptr, 0);

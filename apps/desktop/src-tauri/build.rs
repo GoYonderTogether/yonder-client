@@ -82,6 +82,7 @@ fn main() {
         println!("cargo:rerun-if-changed=../apple/AppleContactFields.h");
         println!("cargo:rerun-if-changed=../apple/AppleWriteConfirm.h");
         println!("cargo:rerun-if-changed=../apple/ApplePhotos.mm");
+        println!("cargo:rerun-if-changed=../apple/ApplePhotoContext.h");
         println!("cargo:rerun-if-changed=../apple/ApplePhotoDeltaState.h");
         println!("cargo:rerun-if-changed=../apple/AppleResourceBridge.h");
         println!("cargo:rustc-link-lib=framework=EventKit");
