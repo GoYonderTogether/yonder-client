@@ -9,8 +9,8 @@ import { isDesktopExperience, isMacDesktopShell } from "../lib/platform.ts";
 
 const NOTICE_MS = 3000;
 const DEFAULT_PERCENT = 100;
-const MIN_PERCENT = 80;
-const MAX_PERCENT = 120;
+const MIN_PERCENT = 50;
+const MAX_PERCENT = 150;
 const STEP = 5;
 const STORAGE_KEY = "web-ui-size-percent";
 const RATIO_TOKEN = "--web-ui-size-ratio";
@@ -26,7 +26,7 @@ export function DesktopUiSizeShortcuts() {
 	const enabled = isDesktopExperience() && (!isTauri() || isMacDesktopShell());
 	const [size, setSize] = useState(() => (enabled ? storedPercent(storage.get(STORAGE_KEY)) : DEFAULT_PERCENT));
 	const current = useRef(size);
-	const { t, i18n } = useTranslation();
+	const { t } = useTranslation();
 	const [shown, setShown] = useState(false);
 	const hide = useRef<number | undefined>(undefined);
 	const change = useCallback(
@@ -48,18 +48,28 @@ export function DesktopUiSizeShortcuts() {
 	);
 	useLayoutEffect(() => {
 		if (!enabled) return;
-		const { style } = document.documentElement;
-		style.setProperty(RATIO_TOKEN, String(size / DEFAULT_PERCENT));
-		return () => {
-			style.removeProperty(RATIO_TOKEN);
-		};
+		document.documentElement.style.setProperty(RATIO_TOKEN, String(size / DEFAULT_PERCENT));
 	}, [enabled, size]);
+	// Keep the ratio in place between key repeats. Only clear the root style when leaving desktop.
+	useLayoutEffect(() => {
+		if (!enabled) return;
+		return () => {
+			document.documentElement.style.removeProperty(RATIO_TOKEN);
+		};
+	}, [enabled]);
 	useEffect(() => {
 		if (!enabled) return;
 		const onKey = (event: KeyboardEvent) => {
 			if (!event.metaKey || event.ctrlKey || event.altKey || event.isComposing || event.defaultPrevented) return;
-			const delta = event.key === "+" || event.key === "=" ? 1 : event.key === "-" ? -1 : 0;
-			if (delta === 0) return;
+			const delta =
+				event.key === "+" || event.key === "="
+					? 1
+					: event.key === "-"
+						? -1
+						: event.key === "0" && !event.shiftKey
+							? "reset"
+							: undefined;
+			if (delta === undefined) return;
 			// Consume the shortcut at the limits too, instead of falling through to host zoom.
 			event.preventDefault();
 			change(delta);
@@ -71,7 +81,7 @@ export function DesktopUiSizeShortcuts() {
 		};
 	}, [change, enabled]);
 	if (!enabled || !shown) return null;
-	const percent = new Intl.NumberFormat(i18n.resolvedLanguage, { style: "percent" }).format(size / DEFAULT_PERCENT);
+
 	return (
 		<section
 			aria-label={t("common.uiSize.title")}
@@ -83,7 +93,7 @@ export function DesktopUiSizeShortcuts() {
 				className="px-[var(--spacing-2)] font-semibold text-[var(--color-text-primary)] tabular-nums"
 				aria-label={t("common.uiSize.title")}
 			>
-				{percent}
+				{size}%
 			</output>
 			<IconButton
 				size="sm"

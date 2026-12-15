@@ -31,18 +31,26 @@ for (const width of [1440, 850]) {
 		await expect(capsule.getByRole("status")).toHaveText("115%");
 		await composer.press("Meta+Equal");
 		await expect(capsule.getByRole("status")).toHaveText("120%");
+		for (let i = 0; i < 6; i++) await page.keyboard.press("Meta+Equal");
+		await expect(capsule.getByRole("status")).toHaveText("150%");
+		await expect(capsule.getByRole("button", { name: "放大界面" })).toBeDisabled();
 		const consumed = await page.evaluate(
 			() => !window.dispatchEvent(new KeyboardEvent("keydown", { key: "+", metaKey: true, cancelable: true })),
 		);
 		expect(consumed).toBe(true);
-		await expect(capsule.getByRole("status")).toHaveText("120%");
+		await expect(capsule.getByRole("status")).toHaveText("150%");
+		expect(await fontSize()).toBeCloseTo(base * 1.5, 2);
 		await expect(composer).toHaveValue("正在编辑的草稿");
 		expect(await page.evaluate(() => window.devicePixelRatio)).toBe(dpr);
 		expect(await root.evaluate((node) => node.scrollWidth)).toBe(width);
-		await composer.press("Meta+Minus");
-		await expect(capsule.getByRole("status")).toHaveText("115%");
 		await page.reload();
-		await expect.poll(ratio).toBe("1.15");
+		await expect.poll(ratio).toBe("1.5");
+		await expect(reply).toBeVisible();
+		await page.keyboard.press("Meta+0");
+		await expect.poll(ratio).toBe("1");
+		expect(await fontSize()).toBeCloseTo(base, 2);
+		await page.reload();
+		await expect.poll(ratio).toBe("1");
 		await expect(capsule).toHaveCount(0);
 		await page.goto("/me/general");
 		await expect(page.getByRole("radio", { name: "浅色", exact: true })).toBeVisible();
@@ -119,7 +127,7 @@ test("the capsule uses 5% steps and hides three seconds after the last action", 
 	await capsule.getByRole("button", { name: "重置" }).click();
 	await expect(capsule.getByRole("status")).toHaveText("100%");
 	await expect(capsule.getByRole("button", { name: "重置" })).toBeDisabled();
-	for (const n of [95, 90, 85, 80, 80]) {
+	for (const n of [95, 90, 85, 80, 75, 70, 65, 60, 55, 50, 50]) {
 		await page.keyboard.press("Meta+Minus");
 		await expect(capsule.getByRole("status")).toHaveText(`${n}%`);
 	}
@@ -127,12 +135,16 @@ test("the capsule uses 5% steps and hides three seconds after the last action", 
 
 	const unhandled = await page.evaluate(() =>
 		[
+			{ key: "0", metaKey: true, shiftKey: true },
+			{ key: "0", metaKey: true, altKey: true },
 			{ key: "=", ctrlKey: true },
 			{ key: "=", metaKey: true, altKey: true },
 			{ key: "=", metaKey: true, isComposing: true },
 		].every((options) => window.dispatchEvent(new KeyboardEvent("keydown", { ...options, cancelable: true }))),
 	);
 	expect(unhandled).toBe(true);
+	await expect(page.getByText(bodies.question, { exact: true })).toBeVisible();
+	await expect(capsule.getByRole("status")).toHaveText("50%");
 	await page.clock.runFor(3000);
 	await expect(capsule).toHaveCount(0);
 });
