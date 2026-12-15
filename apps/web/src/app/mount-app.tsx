@@ -7,6 +7,7 @@ import { preventUnhandledDropNavigation } from "../lib/document-navigation.ts";
 import { haptic } from "../lib/haptics.ts";
 import { initializeNativeMobile } from "../lib/platform.ts";
 import { isTrayPanel } from "../lib/tray-bridge.ts";
+import { installWindowDrag } from "../lib/window-drag.ts";
 import { App } from "./app.tsx";
 import { preloadPublicEntry } from "./router.tsx";
 import { TrayPanel } from "./tray/panel.tsx";
@@ -22,6 +23,7 @@ export function mountApp(root: HTMLElement) {
 	}
 	initializeNativeMobile();
 	preventUnhandledDropNavigation();
+	installWindowDrag(root);
 	setShellHaptics(haptic);
 	const tray = isTrayPanel();
 	if (!tray) preloadPublicEntry(location.pathname);
