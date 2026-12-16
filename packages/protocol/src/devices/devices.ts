@@ -1,5 +1,6 @@
 import type { DeviceInfo } from "../auth/auth.ts";
 import type { DeviceModelEndpoint } from "../models/device-provider.ts";
+import type { DeviceTopologySummary } from "./links.ts";
 
 export interface DeviceSummary {
 	id: string;
@@ -15,6 +16,8 @@ export interface DeviceSummary {
 	lastOnlineAt?: string | null;
 	current: boolean;
 	modelEndpoints?: DeviceModelEndpoint[];
+	/** Live verified same-host and LAN direct topology for this device. */
+	topology?: DeviceTopologySummary;
 }
 
 export interface DeviceListResponse {

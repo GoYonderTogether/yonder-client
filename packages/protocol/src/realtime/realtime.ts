@@ -12,6 +12,13 @@ import type { ConnectorCommand, ConnectorGrant, ConnectorRequestView } from "../
 import type { CustomCallRequest, CustomCallResult, CustomEventBatch } from "../connectors/custom.ts";
 import type { DesktopPermissions } from "../connectors/desktop.ts";
 import type {
+	DeviceLanEndpoint,
+	DeviceLanPeerCandidate,
+	DeviceLanPeerLink,
+	HostBridgeTarget,
+	LocalConfirmRequestPayload,
+} from "../devices/links.ts";
+import type {
 	MeetingLiveCaptionChanged,
 	MeetingLiveItemAdded,
 	MeetingLiveSourcesChanged,
@@ -93,6 +100,11 @@ export type ClientEvent =
 	 * A terminal job (started by `shell`, or found on restart) ended. The device reports it once; the
 	 * server turns it into one `【事件 · 终端】` for the owning Bot (TOOLS-V3 §4).
 	 */
+	| { type: "host_bridge.ready"; port: number; bridgeId: string }
+	| { type: "host_bridge.stopped" }
+	| { type: "host_bridge.attested"; challengeId: string; bridgeId: string }
+	| { type: "lan.announce"; tlsFingerprint: string; endpoints: DeviceLanEndpoint[] }
+	| { type: "lan.peers.report"; peers: DeviceLanPeerLink[] }
 	| {
 			type: "shell.job.finished";
 			connectionId: string;
@@ -185,6 +197,27 @@ export type ServerEvent =
 	| ({ type: "meeting.live.source"; eventId: string; at: string } & MeetingLiveSourcesChanged)
 	/** A photo, video clip or transcript segment reached the recording. */
 	| ({ type: "meeting.live.item"; eventId: string; at: string } & MeetingLiveItemAdded)
+	| { type: "host_bridge.candidates"; eventId: string; at: string; targets: HostBridgeTarget[] }
+	| {
+			type: "host_bridge.challenge";
+			eventId: string;
+			at: string;
+			challengeId: string;
+			webSessionId: string;
+			webOrigin: string;
+			webTokenHash: string;
+			expiresAt: string;
+	  }
+	| { type: "host_bridge.focus_allow"; eventId: string; at: string; focusNonce: string; expiresAt: string }
+	| {
+			type: "device.link.updated";
+			eventId: string;
+			at: string;
+			sameHostDeviceIds: string[];
+			lanPeers: DeviceLanPeerLink[];
+	  }
+	| { type: "lan.candidates"; eventId: string; at: string; peers: DeviceLanPeerCandidate[] }
+	| { type: "local_confirm.requested"; eventId: string; at: string; request: LocalConfirmRequestPayload }
 	| ({ type: "meeting.live.caption"; eventId: string; at: string } & MeetingLiveCaptionChanged);
 
 export type ServerEventType = ServerEvent["type"];

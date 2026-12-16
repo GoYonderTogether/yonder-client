@@ -255,6 +255,17 @@ export {
 } from "./connectors/custom.ts";
 export type { DeviceListResponse, DeviceSummary, UpdateDeviceRemarkRequest } from "./devices/devices.ts";
 export type {
+	DeviceLanEndpoint,
+	DeviceLanPeerCandidate,
+	DeviceLanPeerLink,
+	DeviceTopologySummary,
+	HostBridgeTarget,
+	LocalConfirmHandoffRequest,
+	LocalConfirmHandoffResponse,
+	LocalConfirmRequestPayload,
+	SameHostChallengeResponse,
+} from "./devices/links.ts";
+export type {
 	AddLiveMeetingNoteRequest,
 	CommitLiveMeetingClipRequest,
 	CommitLiveMeetingClipResponse,

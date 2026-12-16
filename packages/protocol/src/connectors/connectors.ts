@@ -137,6 +137,8 @@ export interface ConnectorRequestDevice {
 	platform: DeviceInfo["platform"];
 	online: boolean;
 	supported: boolean;
+	/** True when this desktop device is verified on the same host as the caller's session. */
+	sameHost?: boolean;
 }
 
 export interface ConnectorRequestDevicesResponse {
