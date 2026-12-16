@@ -12,6 +12,8 @@ import type {
 	ConnectorRequestDevicesResponse,
 	ConnectorRequestView,
 	CreateConnectorRequest,
+	LocalConfirmHandoffRequest,
+	LocalConfirmHandoffResponse,
 	UpdateConnectorRequest,
 } from "@yonder/protocol";
 import { type ApiClient, ApiError, type ApiResponse } from "./client.ts";
@@ -50,6 +52,9 @@ export function connectorEndpoints(client: ApiClient) {
 		},
 		connectorRequestDevices(id: string): Promise<ConnectorRequestDevicesResponse> {
 			return client.request(`/v1/connector-requests/${encodeURIComponent(id)}/devices`);
+		},
+		handoffLocalConnectorRequest(id: string, body: LocalConfirmHandoffRequest): Promise<LocalConfirmHandoffResponse> {
+			return client.request(`/v1/connector-requests/${encodeURIComponent(id)}/handoff-local`, { body });
 		},
 		connectorCatalog(apple = false, android = false): Promise<ConnectorCatalogResponse> {
 			return client.request(connectorUrl("/v1/connectors/catalog", apple, android));

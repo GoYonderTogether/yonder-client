@@ -97,7 +97,7 @@ export { defaultChoiceId, findModelChoice, modelChoices, orderedModelIds } from 
 export { useNotificationPreferences, useUpdateNotificationPreferences } from "./hooks/notifications.ts";
 export { usePrivacy, useUpdatePrivacy } from "./hooks/privacy.ts";
 export { useProviderActions, useProviderActivity, useProviders } from "./hooks/providers.ts";
-export { useQuestionCardAction } from "./hooks/question-cards.ts";
+export { useQuestionCardAction, useQuestionCardLocalHandoff } from "./hooks/question-cards.ts";
 export {
 	useInvite,
 	useQuota,

@@ -229,6 +229,13 @@ export const accountMessagesZhCN = {
 				linux: "Linux",
 				miniprogram: "微信小程序",
 			},
+			links: {
+				sameHost: "同机已互联",
+				lanDirect: "局域网直连",
+				lanDirectRtt: "局域网直连 · {{rttMs}}ms",
+				toggleTitle: "同机与局域网直连",
+				toggleSubtitle: "自动感知同机客户端和同一局域网下的本人设备，加快授权与互通。",
+			},
 			emptyTitle: "还没有设备",
 		},
 		general: {

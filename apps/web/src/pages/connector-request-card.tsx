@@ -1,7 +1,7 @@
 import { connectorRequestReason } from "@yonder/chat-model";
 import { InteractionCard, InteractionCardActions } from "@yonder/chat-presentation";
 import { type ConnectorId, ERROR_CODES } from "@yonder/protocol";
-import { Button, InlineError, LoadingRow, Spinner } from "@yonder/ui-components";
+import { Badge, Button, InlineError, LoadingRow, Spinner } from "@yonder/ui-components";
 import { ApiError, useConnectorRequest, useConnectorRequestActions, useConnectorRequestDevices } from "@yonder/ui-data";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Check, LockKeyhole, X } from "lucide-react";
@@ -63,10 +63,11 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 		? []
 		: (devices.data?.items ?? []).filter((device) => device.online && device.supported);
 	const preferred = row.deviceHintId ?? (retry ? row.deviceId : null);
+	const sameHostDevice = selectable.find((item) => item.sameHost);
 	const device =
 		selected === undefined
 			? (selectable.find((item) => item.id === preferred) ??
-				(!preferred && selectable.length === 1 ? selectable[0] : undefined))
+				(!preferred ? (sameHostDevice ?? (selectable.length === 1 ? selectable[0] : undefined)) : undefined))
 			: selectable.find((item) => item.id === selected);
 	const showPicker = confirmable && (picking || !device);
 	const deviceName = confirmable ? device?.name : row.deviceName;
@@ -173,6 +174,7 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 										}}
 									/>
 									<span className="interaction-card-device-name">{item.name}</span>
+									{item.sameHost ? <Badge tone="accent">{t("connectors.requestSameHostBadge")}</Badge> : null}
 								</label>
 							);
 						})}

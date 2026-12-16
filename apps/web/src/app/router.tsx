@@ -23,6 +23,7 @@ import { BETA_PATH, browserBeta } from "../updates/channel-path.ts";
 import { ChunkBoundary } from "./chunk-boundary.tsx";
 import { preloadFrameView } from "./lazy-tabs.ts";
 import { legacyRedirectRoutes } from "./legacy-redirects.tsx";
+import { LocalConfirmOverlay } from "./local-confirm-overlay.tsx";
 import { MemberCardRoute, preloadMemberCard } from "./member-card-route.tsx";
 import { TrayMainActions } from "./tray/main-actions.tsx";
 import { warmableImport } from "./warmable-import.ts";
@@ -83,6 +84,7 @@ export function AppRoutes() {
 	return (
 		<>
 			<TrayMainActions />
+			<LocalConfirmOverlay />
 			<div hidden={Boolean(background)}>
 				<ChunkBoundary resetKey={(background ?? location).pathname}>
 					{/* `/@对外号` is not a route React Router can express; this guard answers it first (17 3.7). */}

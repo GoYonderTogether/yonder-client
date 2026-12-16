@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ConnectorId, ConnectorRequestView } from "@yonder/protocol";
+import type { ConnectorId, ConnectorRequestView, LocalConfirmHandoffRequest } from "@yonder/protocol";
 import { keys } from "../query/keys.ts";
 import { useApi } from "../query/provider.tsx";
 
@@ -48,6 +48,10 @@ export function useConnectorRequestActions() {
 			...actions,
 			mutationFn: (id: string) => api.continueConnectorRequest(id),
 			onError: (_error, id) => client.invalidateQueries({ queryKey: keys.connectorRequest(id), exact: true }),
+		}),
+		handoffLocal: useMutation({
+			mutationFn: ({ id, body }: { id: string; body: LocalConfirmHandoffRequest }) =>
+				api.handoffLocalConnectorRequest(id, body),
 		}),
 	};
 }

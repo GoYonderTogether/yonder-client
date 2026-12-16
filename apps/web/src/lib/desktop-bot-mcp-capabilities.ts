@@ -25,6 +25,15 @@ export function createBotMcpCapabilities({ api, personId, signal, isSignedIn }: 
 						name: device.name,
 						platform: device.platform,
 						online: device.status === "online",
+						...(device.topology
+							? {
+									topology: {
+										sameHostWithCurrent: device.topology.sameHostWithCurrent,
+										sameHostPeerDeviceIds: device.topology.sameHostPeerDeviceIds,
+										lanPeers: device.topology.lanPeers,
+									},
+								}
+							: {}),
 					})),
 					connectors: connectors.items.map((connector) => ({
 						connectionId: connector.id,

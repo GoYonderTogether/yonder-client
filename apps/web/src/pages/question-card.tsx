@@ -7,16 +7,29 @@ import {
 	SETTINGS_CATALOG,
 } from "@yonder/protocol";
 import { Button, InlineError, LoadingRow } from "@yonder/ui-components";
-import { useQuestionCardAction, useSessions } from "@yonder/ui-data";
-import { type ReactNode, useRef } from "react";
+import { useDevices, useQuestionCardAction, useQuestionCardLocalHandoff, useSessions } from "@yonder/ui-data";
+import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { focusSameHostDesktop } from "../lib/host-bridge-runtime.tsx";
+import { isTauri } from "../lib/keychain.ts";
 import { CardReceipt, QuestionCardAnswers, QuestionCardFields } from "./question-card-fields.tsx";
 import { SettingAction } from "./setting-action.tsx";
 import { useQuestionDraft } from "./use-question-draft.ts";
 
-function OnDevice({ target, children }: { target: QuestionCardView["settingDevice"]; children: ReactNode }) {
+function OnDevice({
+	cardId,
+	target,
+	children,
+}: {
+	cardId: string;
+	target: QuestionCardView["settingDevice"];
+	children: ReactNode;
+}) {
 	const { t } = useTranslation();
 	const sessions = useSessions({ enabled: !!target });
+	const devices = useDevices({ enabled: !!target && !isTauri() });
+	const handoff = useQuestionCardLocalHandoff(cardId);
+	const [sent, setSent] = useState(false);
 	if (!target) return children;
 	if (sessions.isPending) return <LoadingRow label={t("app.loading")} />;
 	if (sessions.isError)
@@ -25,12 +38,50 @@ function OnDevice({ target, children }: { target: QuestionCardView["settingDevic
 				{t("questionCards.useDevice", { device: target.name })}
 			</InlineError>
 		);
-	if (!target.id || !sessions.data.items.some((session) => session.current && session.deviceId === target.id))
+	if (!target.id || !sessions.data.items.some((session) => session.current && session.deviceId === target.id)) {
+		const sameHostConnected =
+			!isTauri() &&
+			Boolean(
+				target.id &&
+					devices.data?.items.some(
+						(item) => item.id === target.id && item.status === "online" && item.topology?.sameHostWithCurrent === true,
+					),
+			);
+		if (sameHostConnected) {
+			return (
+				<div className="flex flex-col gap-[var(--spacing-2)]">
+					{sent ? (
+						<p className="interaction-card-status" role="status">
+							{t("questionCards.handoffSent", { device: target.name })}
+						</p>
+					) : null}
+					<InteractionCardActions as="div">
+						<Button
+							variant="primary"
+							loading={handoff.isPending}
+							onClick={() => {
+								handoff.mutate(undefined, {
+									onSuccess: (response) => {
+										setSent(true);
+										if (response.bridgePort && response.focusNonce) {
+											void focusSameHostDesktop(response.bridgePort, response.focusNonce);
+										}
+									},
+								});
+							}}
+						>
+							{t("questionCards.openOnDesktop", { device: target.name })}
+						</Button>
+					</InteractionCardActions>
+				</div>
+			);
+		}
 		return (
 			<p className="interaction-card-status" role="status">
 				{t("questionCards.useDevice", { device: target.name })}
 			</p>
 		);
+	}
 	return children;
 }
 
@@ -164,7 +215,7 @@ export function QuestionCard({
 					</Button>
 				</InteractionCardActions>
 			) : setting ? (
-				<OnDevice target={card.settingDevice}>
+				<OnDevice cardId={id} target={card.settingDevice}>
 					<SettingAction
 						deviceId={card.settingDevice?.id}
 						setting={setting}

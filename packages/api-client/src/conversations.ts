@@ -6,6 +6,7 @@ import type {
 	CompactConversationRequest,
 	CompactConversationResponse,
 	Conversation,
+	LocalConfirmHandoffResponse,
 	Message,
 	MessagePage,
 	OutwardRequestAction,
@@ -182,6 +183,10 @@ export function conversationEndpoints(client: ApiClient) {
 				body: { ...body, action: "skip" },
 				idempotencyKey: body.clientNonce,
 			});
+		},
+
+		handoffLocalQuestionCard(messageId: string): Promise<LocalConfirmHandoffResponse> {
+			return client.request(`/v1/messages/${encodeURIComponent(messageId)}/question/handoff-local`, { body: {} });
 		},
 
 		uploadAttachment(
