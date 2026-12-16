@@ -167,6 +167,35 @@ describe("wire messages", () => {
 });
 
 describe("runtime", () => {
+	test.each(["quiet", "failed"])(
+		"reports a %s poll without inventing an event or advancing the cursor",
+		async (pollOutcome) => {
+			vi.useFakeTimers();
+			native.connections = [connection()];
+			native.invoke.mockImplementation(async (command: string) => {
+				if (command === "custom_connector_poll")
+					return { installed: [{ connectionId: "con_c", revision: 3, everySeconds: 60 }], blocked: [] };
+				if (command === "custom_connector_collect" && pollOutcome === "failed") throw new Error("device unavailable");
+				return { emitted: null };
+			});
+			const view = render(<CustomConnectorsRuntime />);
+			try {
+				await vi.advanceTimersByTimeAsync(61000);
+				expect(native.send).toHaveBeenCalledWith(
+					expect.objectContaining({
+						type: "connector.event",
+						connectionId: "con_c",
+						revision: 3,
+						pollOutcome,
+						events: [],
+					}),
+				);
+			} finally {
+				view.unmount();
+				vi.useRealTimers();
+			}
+		},
+	);
 	test("an accepted call reaches the shell once and its answer is sent once", async () => {
 		native.connections = [connection()];
 		native.invoke.mockImplementation(async (command: string) => {

@@ -46,6 +46,8 @@ export interface CustomConnectorPollSpec {
 }
 
 export interface CustomConnectorManifest {
+	/** Confirmed by the owner on this device. Never accepted from a proposal. */
+	allowWake?: boolean;
 	/** The slug; the connector id is `custom:<slug>`. */
 	id: string;
 	name: string;

@@ -123,9 +123,17 @@ export function CustomConnectorsRuntime(): null {
 		const collect = async (connectionId: string) => {
 			if (!active || realtime.status !== "open") return;
 			const batchId = newBatchId(connectionId);
+			const revision = connectionsRef.current.find((c) => c.id === connectionId && c.deviceId === deviceId)?.revision;
+			const report = (pollOutcome: "quiet" | "failed") => {
+				if (active && realtime.status === "open" && revision)
+					realtime.send({ type: "connector.event", connectionId, revision, batchId, events: [], pollOutcome });
+			};
 			try {
-				await invoke("custom_connector_collect", { connectionId, batchId });
+				const result = await invoke("custom_connector_collect", { connectionId, batchId });
+				if (result && typeof result === "object" && "emitted" in result && result.emitted === null) report("quiet");
+				else if (result && typeof result === "object" && "blocked" in result) report("failed");
 			} catch (error) {
+				report("failed");
 				if (active) reportDeviceDiagnostic("connector_poll_failed", refusalCode(error));
 			}
 			schedule(connectionId);

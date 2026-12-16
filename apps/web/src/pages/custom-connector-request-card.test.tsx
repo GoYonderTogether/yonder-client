@@ -93,8 +93,8 @@ beforeEach(() => {
 test("the card names the device and every tool's read or write in words", () => {
 	show(view());
 	expect(screen.getByText("Notes on MacBook Pro")).toBeVisible();
-	expect(screen.getByText("Reads Notes")).toBeVisible();
-	expect(screen.getByText("Changes Notes")).toBeVisible();
+	expect(screen.getByRole("checkbox", { name: /Find a note/ })).toBeVisible();
+	expect(screen.getByRole("checkbox", { name: /Add a line/ })).not.toBeChecked();
 });
 
 test("on the target device, confirming calls the device's own command with the hash the card shows", async () => {
@@ -104,7 +104,15 @@ test("on the target device, confirming calls the device's own command with the h
 	await waitFor(() =>
 		expect(state.invoke).toHaveBeenCalledWith("custom_connector_confirm", {
 			context: state.context,
-			confirm: { connectionId: "con_c", revision: 1, slug: "notes", entrySha256: "a".repeat(64) },
+			confirm: {
+				allowedTools: ["lookup"],
+				pollTool: "lookup",
+				allowWake: false,
+				connectionId: "con_c",
+				revision: 1,
+				slug: "notes",
+				entrySha256: "a".repeat(64),
+			},
 		}),
 	);
 });
@@ -129,7 +137,14 @@ test("a re-proposal confirms at the card's own revision and hash, never a guesse
 	await waitFor(() =>
 		expect(state.invoke).toHaveBeenCalledWith("custom_connector_confirm", {
 			context: state.context,
-			confirm: { revision: 2, slug: "notes", entrySha256: "b".repeat(64) },
+			confirm: {
+				allowedTools: ["lookup"],
+				pollTool: "lookup",
+				allowWake: false,
+				revision: 2,
+				slug: "notes",
+				entrySha256: "b".repeat(64),
+			},
 		}),
 	);
 });
@@ -167,4 +182,22 @@ test("after local confirmation retry only refreshes the server receipt", async (
 	fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
 	expect(state.invoke).toHaveBeenCalledOnce();
 	expect(refresh).toHaveBeenCalledOnce();
+});
+
+test("permission changes constrain the device grant and withdrawing polling clears wake", async () => {
+	show(view());
+	const [lookup, append, wake] = screen.getAllByRole("checkbox");
+	if (!lookup || !append || !wake) throw new Error("permission controls missing");
+	fireEvent.click(wake);
+	fireEvent.click(lookup);
+	expect(screen.getByRole("button", { name: "Allow" })).toBeDisabled();
+	expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+	fireEvent.click(append);
+	fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+	await waitFor(() =>
+		expect(state.invoke).toHaveBeenCalledWith(
+			"custom_connector_confirm",
+			expect.objectContaining({ confirm: expect.objectContaining({ allowedTools: ["append"], allowWake: false }) }),
+		),
+	);
 });

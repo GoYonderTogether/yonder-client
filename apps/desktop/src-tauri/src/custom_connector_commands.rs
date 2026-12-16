@@ -77,6 +77,12 @@ pub struct CallInput {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfirmInput {
+    #[serde(default)]
+    pub allowed_tools: Option<Vec<String>>,
+    #[serde(default)]
+    pub poll_tool: Option<String>,
+    #[serde(default)]
+    pub allow_wake: bool,
     /// Empty for a first confirmation: nothing created this connection yet, so the device makes
     /// the id and the server's ready report creates the row with it (03 §3).
     #[serde(default)]
@@ -159,7 +165,18 @@ pub fn confirm_in(
     };
     let package = confirmed_package(packages_root, &input.slug, &input.entry_sha256)?;
     let mut grants = custom_connector_store::load_grants(file)?;
+    if let Some(names) = &input.allowed_tools {
+        if names.is_empty() || names.len() > package.manifest.tools.len()
+            || names.iter().enumerate().any(|(i, name)| package.manifest.tool(name).is_none() || names[..i].contains(name))
+            || input.poll_tool != package.manifest.poll.as_ref().map(|p| p.tool.clone())
+            || (input.allow_wake && !input.poll_tool.as_ref().is_some_and(|t| names.contains(t))) {
+            return Err("permission_denied".into());
+        }
+    }
     let grant = Grant {
+        allowed_tools: input.allowed_tools.clone(),
+        poll_tool: input.poll_tool.clone(),
+        allow_wake: input.allow_wake,
         owner_id: context.owner_id.clone(),
         device_id: context.device_id.clone(),
         connection_id,
@@ -183,6 +200,15 @@ pub(crate) fn ready_message(connection_id: &str, slug: &str, hash: &str, revisio
     })
 }
 
+pub(crate) fn scoped_ready(grant: &Grant, hash: &str) -> Value {
+    let mut message = ready_message(&grant.connection_id, &grant.slug, hash, grant.revision);
+    if let Some(tools) = &grant.allowed_tools {
+        message["allowedTools"] = json!(tools);
+        message["allowWake"] = json!(grant.allow_wake);
+    }
+    message
+}
+
 /// The owner confirmed this package on this device. Writes the grant and reports it ready; a hash
 /// mismatch writes nothing, so the card can show `needs_reauth` and the Bot re-proposes.
 #[tauri::command]
@@ -193,13 +219,13 @@ pub async fn custom_connector_confirm(
     confirm: ConfirmInput,
 ) -> Result<Value, String> {
     main_window(&window)?;
-    let revision = confirm.revision;
+    if confirm.allowed_tools.is_none() { return Err("permission_denied".into()); }
     off_thread(move || {
-        let (grant, slug) = confirm_in(&grant_file()?, &custom_connectors::packages_root()?, &context, &confirm)?;
+        let (grant, _) = confirm_in(&grant_file()?, &custom_connectors::packages_root()?, &context, &confirm)?;
         let _ = app.emit_to(
             "main",
             "custom-connector-ready",
-            ready_message(&grant.connection_id, &slug, &grant.entry_sha256, revision),
+            scoped_ready(&grant, &grant.entry_sha256),
         );
         Ok(json!("ok"))
     })
@@ -230,6 +256,7 @@ pub fn check_call(
     if package.manifest.tool(&call.tool).is_none() {
         return Err("tool_unknown".into());
     }
+    if !grant.allows(&call.tool) { return Err("permission_denied".into()); }
     let expires_ms = parse_iso_ms(&call.expires_at).ok_or_else(|| "cancelled".to_string())?;
     if now >= expires_ms {
         return Err("cancelled".into());
@@ -369,12 +396,12 @@ pub(crate) fn poll_in(
             continue;
         }
         if let Ok(package) = custom_connectors::load(&grant.slug, &packages_root.join(&grant.slug)) {
-            ready.push(ready_message(&target.connection_id, &grant.slug, &package.sha256, target.revision));
+            ready.push(scoped_ready(grant, &package.sha256));
             if package.sha256 == grant.entry_sha256 {
                 installed.push(json!({
                     "connectionId": target.connection_id,
                     "revision": target.revision,
-                    "everySeconds": package.manifest.poll.as_ref().map(|poll| poll.every_seconds.max(30)),
+                    "everySeconds": package.manifest.poll.as_ref().filter(|poll| grant.allows_poll(&poll.tool)).map(|poll| poll.every_seconds.max(30)),
                 }));
                 continue;
             }
@@ -424,6 +451,9 @@ fn collect_in(app: &AppHandle, context: &Context, connection_id: &str, batch_id:
     let package = custom_connectors::load(&grant.slug, &custom_connectors::package_root(&grant.slug)?)?;
     if package.sha256 != grant.entry_sha256 {
         return Ok(json!({ "blocked": "needs_reauth" }));
+    }
+    if !package.manifest.poll.as_ref().is_some_and(|p| grant.allows_poll(&p.tool)) {
+        return Err("permission_denied".into());
     }
     let cursors = custom_connector_store::load_cursors(&cursors_file()?)?;
     let cancelled = AtomicBool::new(false);

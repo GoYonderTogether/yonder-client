@@ -20,8 +20,29 @@ type Proposal = NonNullable<ConnectorRequestView["proposal"]>;
  * local-write-then-report step the built-in flow ends in.
  */
 export function CustomConnectorRequestCard({ row, onRefresh }: { row: ConnectorRequestView; onRefresh?: () => void }) {
-	const { t } = useTranslation();
 	const proposal = row.proposal as Proposal;
+	return (
+		<GrantCard
+			key={JSON.stringify([row.id, proposal.revision, proposal.entrySha256])}
+			row={row}
+			proposal={proposal}
+			onRefresh={onRefresh}
+		/>
+	);
+}
+function GrantCard({
+	row,
+	proposal,
+	onRefresh,
+}: {
+	row: ConnectorRequestView;
+	proposal: Proposal;
+	onRefresh: (() => void) | undefined;
+}) {
+	const { t } = useTranslation();
+	const { tools, poll } = proposal.manifest;
+	const [allowed, setAllowed] = useState(() => tools.filter((tool) => tool.mode === "query").map((tool) => tool.name));
+	const [wake, setWake] = useState(false);
 	const context = useLocalFilesContext();
 	// A custom proposal is confirmed on its device before the server creates the connection row, so
 	// the card normally names none: the device then makes the id itself and its ready report creates
@@ -32,13 +53,10 @@ export function CustomConnectorRequestCard({ row, onRefresh }: { row: ConnectorR
 	const busy = phase === "confirming";
 	const onTarget = context !== null && proposal.deviceId === context.deviceId;
 	const Glyph = row.state === "granted" ? Check : row.state === "cancelled" ? X : LockKeyhole;
-	const toolMode = (mode: "query" | "act") =>
-		t(mode === "query" ? "connectors.requestCustomToolQuery" : "connectors.requestCustomToolAct", {
-			name: proposal.manifest.name,
-		});
-
+	const canChoose = onTarget && customConnectorsSupported();
+	const polling = poll && allowed.includes(poll.tool);
 	async function confirm() {
-		if (!context || !onTarget || settled || (phase !== "idle" && phase !== "error")) return;
+		if (!allowed.length || !context || !canChoose || settled || (phase !== "idle" && phase !== "error")) return;
 		setPhase("confirming");
 		try {
 			// The shell re-reads the package, checks the hash against this card's value, writes the
@@ -52,6 +70,9 @@ export function CustomConnectorRequestCard({ row, onRefresh }: { row: ConnectorR
 					revision: proposal.revision,
 					slug: proposal.slug,
 					entrySha256: proposal.entrySha256,
+					allowedTools: allowed,
+					pollTool: poll?.tool,
+					allowWake: Boolean(polling && wake),
 				},
 			});
 			setPhase("reported");
@@ -69,7 +90,7 @@ export function CustomConnectorRequestCard({ row, onRefresh }: { row: ConnectorR
 			as="div"
 			title={title}
 			label={title}
-			detail={settled ? name : row.reason ? t("connectors.requestCustomDetail", { reason: row.reason }) : undefined}
+			detail={settled ? name : proposal.manifest.description || row.reason || undefined}
 			glyph={
 				!settled ? (
 					<ConnectorArtwork id={proposal.connectorId} brand={proposal.manifest.brand} size={32} />
@@ -79,19 +100,54 @@ export function CustomConnectorRequestCard({ row, onRefresh }: { row: ConnectorR
 			}
 		>
 			{!settled ? (
-				<ul className="interaction-card-choices">
-					{Array.from(new Set(proposal.manifest.tools.map((tool) => tool.mode)), (mode) => (
-						<li key={mode} className="interaction-card-choice">
-							{toolMode(mode)}
-						</li>
-					))}
-				</ul>
-			) : null}
-			{!settled && Object.keys(proposal.manifest.events).length ? (
-				<p className="interaction-card-status">{t("connectors.requestCustomEvents")}</p>
+				<fieldset
+					className="interaction-card-choices"
+					aria-label={t("connectors.requestCustomTools")}
+					disabled={busy || phase === "reported" || phase === "changed" || !canChoose}
+				>
+					{tools.map((tool) => {
+						const selected = allowed.includes(tool.name);
+						return (
+							<label
+								key={tool.name}
+								className={`interaction-card-choice${canChoose && selected ? " interaction-card-choice-selected" : ""}`}
+							>
+								<input
+									hidden={!canChoose}
+									className="mt-[var(--spacing-1)] shrink-0 accent-[var(--color-accent)]"
+									type="checkbox"
+									checked={selected}
+									onChange={() => {
+										setAllowed(selected ? allowed.filter((name) => name !== tool.name) : [...allowed, tool.name]);
+										if (tool.name === poll?.tool) setWake(false);
+									}}
+								/>
+								<span>
+									{tool.mode === "act"
+										? `${t("connectors.requestCustomWrite")} · `
+										: tool.name === poll?.tool
+											? `${t("connectors.requestCustomPoll")} · `
+											: null}
+									{tool.description || tool.name}
+								</span>
+							</label>
+						);
+					})}
+					{canChoose && polling ? (
+						<label className="interaction-card-choice">
+							<input
+								className="mt-[var(--spacing-1)] shrink-0 accent-[var(--color-accent)]"
+								type="checkbox"
+								checked={wake}
+								onChange={() => setWake(!wake)}
+							/>
+							{t("connectors.requestCustomWake")}
+						</label>
+					) : null}
+				</fieldset>
 			) : null}
 			{!settled &&
-				(!onTarget || !customConnectorsSupported() ? (
+				(!canChoose ? (
 					<p className="interaction-card-status" role="status">
 						{t("connectors.requestCustomConfirmOnDevice", { device: proposal.deviceName ?? "" })}
 					</p>
@@ -112,7 +168,7 @@ export function CustomConnectorRequestCard({ row, onRefresh }: { row: ConnectorR
 					<>
 						{phase === "error" ? <InlineError>{t("connectors.requestFailed")}</InlineError> : null}
 						<InteractionCardActions as="div">
-							<Button variant="primary" loading={busy} onClick={() => void confirm()}>
+							<Button variant="primary" loading={busy} disabled={!allowed.length} onClick={() => void confirm()}>
 								{t(phase === "error" ? "connectors.requestRetry" : "connectors.requestAllow")}
 							</Button>
 						</InteractionCardActions>

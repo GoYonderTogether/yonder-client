@@ -18,7 +18,7 @@ fn a_call_is_refused_by_its_grant_hash_manifest_and_deadline_before_anything_run
     let packages = base.join("connectors");
     let root = packages.join("notes");
     fs::create_dir_all(&root).unwrap();
-    fs::write(root.join("manifest.json"), serde_json::to_vec(&manifest("notes", false)).unwrap()).unwrap();
+    fs::write(root.join("manifest.json"), serde_json::to_vec(&manifest("notes", true)).unwrap()).unwrap();
     let entry = root.join("run.sh");
     fs::write(&entry, "#!/bin/sh\ncat\n").unwrap();
     #[cfg(unix)]
@@ -34,6 +34,7 @@ fn a_call_is_refused_by_its_grant_hash_manifest_and_deadline_before_anything_run
         &packages,
         &context(),
         &ConfirmInput {
+            allowed_tools: Some(vec!["lookup".into()]), poll_tool: Some("lookup".into()), allow_wake: true,
             connection_id: Some("con_0123456789ABCDEFGHJKMNPQRS".into()),
             revision: 2,
             slug: "notes".into(),
@@ -51,6 +52,8 @@ fn a_call_is_refused_by_its_grant_hash_manifest_and_deadline_before_anything_run
         expires_at: "2030-01-01T00:00:00.000Z".into(),
     };
     assert!(check_call(&grants_file, &packages, &context(), &valid, 1).is_ok());
+    assert_eq!(check_call(&grants_file, &packages, &context(), &CallInput { tool: "write".into(), ..valid.clone() }, 1).err().as_deref(), Some("permission_denied"));
+    assert_eq!(crate::custom_connector_commands::scoped_ready(&grant, &grant.entry_sha256)["allowedTools"], json!(["lookup"]));
     // The manifest does not declare this tool.
     assert_eq!(
         check_call(&grants_file, &packages, &context(), &CallInput { tool: "not_a_tool".into(), ..valid.clone() }, 1)
@@ -81,6 +84,7 @@ fn a_call_is_refused_by_its_grant_hash_manifest_and_deadline_before_anything_run
         &packages,
         &context(),
         &ConfirmInput {
+            allowed_tools: None, poll_tool: None, allow_wake: false,
             connection_id: Some(grant.connection_id.clone()),
             revision: 3,
             slug: "notes".into(),
@@ -174,6 +178,7 @@ fn a_re_confirmation_replaces_the_grant_at_the_new_revision_and_hash() {
         &packages,
         &context(),
         &ConfirmInput {
+            allowed_tools: None, poll_tool: None, allow_wake: false,
             connection_id: Some(connection.clone()),
             revision: 1,
             slug: "notes".into(),
@@ -198,6 +203,7 @@ fn a_re_confirmation_replaces_the_grant_at_the_new_revision_and_hash() {
         &packages,
         &context(),
         &ConfirmInput {
+            allowed_tools: None, poll_tool: None, allow_wake: false,
             connection_id: Some(connection.clone()),
             revision: 2,
             slug: "notes".into(),
@@ -246,7 +252,7 @@ fn mcp_bridge_device_endpoint() {
     } else if !input["confirm"].is_null() {
         let confirm: ConfirmInput = serde_json::from_value(input["confirm"].clone()).unwrap();
         match confirm_in(&grants, &packages, &context, &confirm) {
-            Ok((grant, slug)) => ready_message(&grant.connection_id, &slug, &grant.entry_sha256, grant.revision),
+            Ok((grant, _)) => crate::custom_connector_commands::scoped_ready(&grant, &grant.entry_sha256),
             Err(error) => json!({"error": error}),
         }
     } else {

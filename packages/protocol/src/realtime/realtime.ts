@@ -63,6 +63,8 @@ export type ClientEvent =
 	/** A custom connector's device reports it stored the package and confirmed the entry hash (03 §3). */
 	| {
 			type: "connector.custom.ready";
+			allowedTools?: string[];
+			allowWake?: boolean;
 			connectionId: string;
 			slug: string;
 			entrySha256: string;
@@ -77,6 +79,7 @@ export type ClientEvent =
 			revision: number;
 			batchId: string;
 			events: CustomEventBatch["events"];
+			pollOutcome?: "quiet" | "failed";
 	  }
 	/** The device answers one relayed provider call: a head, then body parts, then an end. */
 	| { type: "provider.relay.head"; relayId: string; status: number; contentType?: string }

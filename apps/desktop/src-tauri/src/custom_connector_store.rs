@@ -23,6 +23,12 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Grant {
+    #[serde(default)]
+    pub allowed_tools: Option<Vec<String>>,
+    #[serde(default)]
+    pub poll_tool: Option<String>,
+    #[serde(default)]
+    pub allow_wake: bool,
     pub owner_id: String,
     pub device_id: String,
     pub connection_id: String,
@@ -36,6 +42,14 @@ pub struct Grant {
 }
 
 impl Grant {
+    pub fn allows(&self, tool: &str) -> bool {
+        self.allowed_tools.as_ref().is_none_or(|names| names.iter().any(|name| name == tool))
+    }
+
+    pub fn allows_poll(&self, tool: &str) -> bool {
+        self.allowed_tools.is_none() || (self.poll_tool.as_deref() == Some(tool) && self.allows(tool))
+    }
+
     pub fn matches(&self, context: &Context) -> bool {
         self.owner_id == context.owner_id && self.device_id == context.device_id
     }
