@@ -38,6 +38,7 @@ export interface LiveMeetingCaption {
 }
 interface LiveMeetingView {
 	liveSummary?: MeetingLiveCurrent["liveSummary"];
+	liveSummaryState?: MeetingLiveCurrent["liveSummaryState"];
 	meetingId?: string | null | undefined;
 	caption: LiveMeetingCaption | null;
 	transcript: string;
@@ -446,6 +447,11 @@ export function useMeetingRecordingSurface(
 				offline={offline}
 				previewError={previewError}
 				liveSummary={liveSummary}
+				liveSummaryState={
+					ownerScene?.liveSummaryState ??
+					live?.liveSummaryState ??
+					(live?.previewEnabled === false ? "disabled" : undefined)
+				}
 				photoArchiveError={photoArchive?.id === scope && photoArchive.error}
 				onEndRequest={requestEnd}
 				onClip={isLive ? uploadOwnerClip : undefined}

@@ -11,12 +11,13 @@ import {
 import { Button, Segmented } from "@yonder/ui-components";
 import { usePerson } from "@yonder/ui-data";
 import { X } from "lucide-react";
-import { type ReactNode, useId, useLayoutEffect, useMemo, useRef } from "react";
+import { type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MeetingClip, recordingDuration } from "../features/meetings/index.ts";
 import { MeetingAudio, type MeetingAudioControls } from "./item-meeting-audio.tsx";
 import { MeetingArchiveImage } from "./item-meeting-photos.tsx";
 import { renderMeetingArchiveSvg } from "./meeting-archive-svg.tsx";
+import { MeetingStageLine } from "./meeting-stage-line.tsx";
 import { MessageContent } from "./message-content.tsx";
 import "./item-meeting-reader.css";
 
@@ -78,25 +79,33 @@ function entryId(entry: Entry) {
 }
 
 function TranscriptParagraph({
-	paragraph: { startMs, speaker, text },
+	paragraph: { startMs, endMs, speaker, text },
+	position,
 	showBatch,
 	onSeek,
 }: {
 	paragraph: MeetingTranscriptParagraph;
+	position: number | null;
 	showBatch: boolean;
 	onSeek?: ((ms: number) => void) | undefined;
 }) {
 	const { t } = useTranslation();
 	const time = startMs === null ? null : formatMeetingTime(startMs);
 	return (
-		<div className="recording-reader-paragraph">
+		<div
+			className="recording-reader-paragraph"
+			data-playback-active={
+				(position !== null && startMs !== null && endMs !== null && position >= startMs && position < endMs) ||
+				undefined
+			}
+		>
 			{time !== null && startMs !== null ? (
 				<div className="recording-reader-paragraph-meta">
 					{onSeek ? (
 						<Button
-							variant="link"
+							variant="ghost"
 							size="sm"
-							className="tabular-nums underline"
+							className="recording-time-chip tabular-nums"
 							aria-label={t("meetingRecorder.seekToTranscript", { time })}
 							onClick={() => onSeek(startMs)}
 						>
@@ -119,10 +128,12 @@ function TranscriptParagraph({
 
 function TranscriptParagraphs({
 	paragraphs,
+	position,
 	showBatch,
 	onSeek,
 }: {
 	paragraphs: MeetingTranscriptParagraph[];
+	position: number | null;
 	showBatch: boolean;
 	onSeek?: ((ms: number) => void) | undefined;
 }) {
@@ -131,6 +142,7 @@ function TranscriptParagraphs({
 			// biome-ignore lint/suspicious/noArrayIndexKey: stored turns can repeat a timestamp or omit it
 			key={`${paragraph.startMs}-${index}`}
 			paragraph={paragraph}
+			position={position}
 			showBatch={showBatch}
 			onSeek={onSeek}
 		/>
@@ -222,6 +234,8 @@ export function MeetingReading({
 	const { t } = useTranslation();
 	const ownerId = usePerson()?.id;
 	const body = useRef<HTMLDivElement>(null);
+	const [compact, setCompact] = useState(false);
+	const [position, setPosition] = useState<number | null>(null);
 	const audio = useRef<MeetingAudioControls>(null);
 	const hasAudio = ownerId && meeting.segments.some((segment) => segment.durationMs > 0);
 	const seekTo = hasAudio ? (ms: number) => audio.current?.seekTo(ms) : undefined;
@@ -251,10 +265,19 @@ export function MeetingReading({
 	}, [anchor, shown, available]);
 	return (
 		<>
-			<header className="recording-reader-header">
+			<header className="recording-reader-header" data-compact={compact || undefined}>
 				{header}
+				<div className="col-span-full">
+					<MeetingStageLine meeting={meeting} />
+				</div>
 				{hasAudio ? (
-					<MeetingAudio key={`${ownerId}:${meeting.id}`} meeting={meeting} ownerId={ownerId} ref={audio} />
+					<MeetingAudio
+						key={`${ownerId}:${meeting.id}`}
+						meeting={meeting}
+						ownerId={ownerId}
+						ref={audio}
+						onPosition={setPosition}
+					/>
 				) : null}
 				<div className="col-span-full flex items-center gap-[var(--spacing-2)]">
 					<Segmented
@@ -271,7 +294,15 @@ export function MeetingReading({
 					{action}
 				</div>
 			</header>
-			<div ref={body} className="recording-reader-body" key={shown}>
+			<div
+				ref={body}
+				className="recording-reader-body"
+				key={shown}
+				onScroll={(e) => {
+					const top = e.currentTarget.scrollTop;
+					setCompact((current) => (current ? top > 5 : top > 60));
+				}}
+			>
 				{shown === "notes" && summary ? (
 					<MessageContent
 						body={summary}
@@ -287,7 +318,12 @@ export function MeetingReading({
 						{fallback ? (
 							fallback.length ? (
 								<div className="recording-reader-entry">
-									<TranscriptParagraphs paragraphs={fallback} showBatch={showBatch} onSeek={seekTo} />
+									<TranscriptParagraphs
+										position={position}
+										paragraphs={fallback}
+										showBatch={showBatch}
+										onSeek={seekTo}
+									/>
 								</div>
 							) : (
 								<p className="whitespace-pre-wrap wrap-anywhere">{t("meetingRecorder.archiveNoOriginal")}</p>
@@ -305,7 +341,12 @@ export function MeetingReading({
 										tabIndex={-1}
 										className="recording-reader-entry"
 									>
-										<TranscriptParagraphs paragraphs={entry.paragraphs} showBatch={showBatch} onSeek={seekTo} />
+										<TranscriptParagraphs
+											position={position}
+											paragraphs={entry.paragraphs}
+											showBatch={showBatch}
+											onSeek={seekTo}
+										/>
 									</section>
 								);
 							}

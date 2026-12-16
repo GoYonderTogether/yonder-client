@@ -392,6 +392,33 @@
 	white-space: pre-wrap;
 	line-height: 1.75;
 }
+.meeting-live-summary .meeting-live-document section {
+	margin-block-start: var(--spacing-5);
+}
+.meeting-live-summary [role="status"] small {
+	display: block;
+}
+.meeting-live-summary .meeting-live-document p {
+	margin-block-start: var(--spacing-2);
+	white-space: normal;
+}
+.meeting-live-document [data-recent-change] {
+	border-inline-start: 2px solid var(--color-accent);
+	padding-inline-start: var(--spacing-2);
+}
+.meeting-live-document .meeting-document-label {
+	margin-inline-start: var(--spacing-2);
+}
+.meeting-live-document ul,
+.meeting-live-document ol {
+	padding-inline-start: var(--spacing-4);
+}
+.meeting-live-document ul {
+	list-style: disc;
+}
+.meeting-live-document ol {
+	list-style: decimal;
+}
 .meeting-recording-content:not([data-summary]) .meeting-live-summary,
 .meeting-recording-content[data-summary] .meeting-transcript-panel {
 	display: none;

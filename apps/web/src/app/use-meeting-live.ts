@@ -17,6 +17,7 @@ import { useMeetingPreview } from "./use-meeting-preview.ts";
 
 export interface MeetingLiveStatus {
 	liveSummary?: MeetingLiveCurrent["liveSummary"];
+	liveSummaryState?: MeetingLiveCurrent["liveSummaryState"];
 	caption: { recordingId: string; conversationId: string; text: string; isFinal: boolean; segmentIndex: number } | null;
 	transcript: string;
 	asrErrorCode: string | null;
@@ -225,6 +226,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 								transcript,
 								asrErrorCode: progress.errorCode,
 								liveSummary: progress.liveSummary,
+								liveSummaryState: progress.liveSummaryState,
 								previewEnabled:
 									typeof progress.previewEnabled === "boolean"
 										? (chosenPreview(id, recording.id) ?? progress.previewEnabled)

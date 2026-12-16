@@ -157,6 +157,7 @@ export function MeetingJoinPanel({
 			items={items.map((item) => (item.kind === "photo" ? { ...item, sentToBot: sent.has(item.id) } : item))}
 			offline={offline || Boolean(source.error)}
 			liveSummary={scene.liveSummary}
+			liveSummaryState={scene.liveSummaryState}
 			onRemoveMedia={(kind, id) => removeRecordingMedia(api, queryClient, scene.meetingId, kind, id)}
 			deviceLeftName={deviceLeftName}
 			onEndRequest={onEndRequest}

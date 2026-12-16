@@ -5,6 +5,7 @@ import { LoaderCircle, Pause, Play } from "lucide-react";
 import { type Ref, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { recordingDuration } from "../features/meetings/index.ts";
+import { audioPeaks, timelinePeaks } from "../lib/meeting-audio-peaks.ts";
 import { meetingAudioTimeline, playMeetingAudio } from "../lib/meeting-audio-playback.ts";
 import { readMeetingAudio } from "../lib/meeting-recorder.ts";
 
@@ -23,10 +24,12 @@ export function MeetingAudio({
 	meeting,
 	ownerId,
 	ref,
+	onPosition,
 }: {
 	meeting: MeetingRecord;
 	ownerId: string;
 	ref: Ref<MeetingAudioControls>;
+	onPosition?: ((position: number | null) => void) | undefined;
 }) {
 	const { t } = useTranslation();
 	const api = useApi();
@@ -36,9 +39,18 @@ export function MeetingAudio({
 	const scrub = useRef<boolean | null>(null);
 	const [state, setState] = useState<AudioState>("idle");
 	const [position, setPosition] = useState(0);
+	const [decoded, setDecoded] = useState<ReadonlyMap<number, number[]>>(new Map());
 	const timeline = useMemo(() => meetingAudioTimeline(meeting.segments), [meeting.segments]);
 	const duration = timeline.at(-1)?.end ?? 0;
 	const active = state === "playing" || state === "loading";
+	const peaks = useMemo(
+		() => timelinePeaks(timeline, decoded, duration).map((peak, x) => ({ peak, x })),
+		[timeline, decoded, duration],
+	);
+
+	useEffect(() => {
+		onPosition?.(state === "playing" ? position : null);
+	}, [onPosition, position, state]);
 
 	const pause = useCallback(() => {
 		const session = playback.current;
@@ -125,6 +137,11 @@ export function MeetingAudio({
 					}
 				},
 				() => setState("playing"),
+				(part, buffer) => {
+					if (decoded.has(part.index)) return;
+					const values = audioPeaks(buffer);
+					setDecoded((old) => (old.has(part.index) ? old : new Map(old).set(part.index, values)));
+				},
 			);
 			playback.current = session;
 			void session.done.then(
@@ -172,14 +189,14 @@ export function MeetingAudio({
 
 	return (
 		<section className="recording-audio col-span-full" aria-label={t("meetingRecorder.archiveAudio")} ref={player}>
-			<p className="text-caption font-medium">{t("meetingRecorder.archiveAudio")}</p>
+			<p className="recording-audio-title text-caption font-medium">{t("meetingRecorder.archiveAudio")}</p>
 			<div className="flex items-center gap-[var(--spacing-3)]">
 				<IconButton
 					aria-label={label}
 					aria-busy={state === "loading" || undefined}
 					title={label}
 					variant="primary"
-					className="shrink-0 rounded-[var(--radius-full)]"
+					className="recording-audio-play shrink-0 rounded-[var(--radius-full)]"
 					onClick={() => (active ? pause() : play(position))}
 				>
 					<Icon
@@ -189,29 +206,48 @@ export function MeetingAudio({
 					/>
 				</IconButton>
 				<div className="min-w-0 flex-1">
-					<input
-						className="recording-audio-seek"
-						type="range"
-						min={0}
-						max={duration}
-						step="any"
-						value={Math.min(position, duration)}
-						aria-label={t("meetingRecorder.playbackPosition")}
-						aria-valuetext={time(position)}
-						onPointerDown={(event) => {
-							if (!event.isPrimary || event.button !== 0) return;
-							scrub.current = Boolean(playback.current);
-							pause();
-						}}
-						onPointerUp={(event) => finishScrub(event.currentTarget.valueAsNumber)}
-						onPointerCancel={(event) => finishScrub(event.currentTarget.valueAsNumber)}
-						onChange={(event) => {
-							const to = event.currentTarget.valueAsNumber;
-							if (scrub.current !== null) setPosition(to);
-							else seek(to);
-						}}
-					/>
-					<div className="flex justify-between text-micro tabular-nums text-[var(--color-text-secondary)]">
+					<div className="recording-audio-scrubber" data-wave={peaks.length > 0 || undefined}>
+						{peaks.length ? (
+							<svg viewBox="0 0 144 24" preserveAspectRatio="none" aria-hidden="true" className="recording-audio-wave">
+								{peaks.map(({ peak, x }) =>
+									peak === null ? null : (
+										<rect
+											key={`wave-${x}`}
+											x={x}
+											width=".7"
+											y={12 - Math.max(0.35, peak * 11)}
+											height={Math.max(0.7, peak * 22)}
+											fill="currentColor"
+											data-played={(x / peaks.length) * duration <= position || undefined}
+										/>
+									),
+								)}
+							</svg>
+						) : null}
+						<input
+							className="recording-audio-seek"
+							type="range"
+							min={0}
+							max={duration}
+							step="any"
+							value={Math.min(position, duration)}
+							aria-label={t("meetingRecorder.playbackPosition")}
+							aria-valuetext={time(position)}
+							onPointerDown={(event) => {
+								if (!event.isPrimary || event.button !== 0) return;
+								scrub.current = Boolean(playback.current);
+								pause();
+							}}
+							onPointerUp={(event) => finishScrub(event.currentTarget.valueAsNumber)}
+							onPointerCancel={(event) => finishScrub(event.currentTarget.valueAsNumber)}
+							onChange={(event) => {
+								const to = event.currentTarget.valueAsNumber;
+								if (scrub.current !== null) setPosition(to);
+								else seek(to);
+							}}
+						/>
+					</div>
+					<div className="recording-audio-times flex justify-between text-micro tabular-nums text-[var(--color-text-secondary)]">
 						<span>{time(position)}</span>
 						<span>{time(duration)}</span>
 					</div>

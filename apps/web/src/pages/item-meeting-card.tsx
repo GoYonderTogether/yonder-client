@@ -8,12 +8,8 @@ import { recordingDuration } from "../features/meetings/index.ts";
 import { MeetingArchiveImage } from "./item-meeting-photos.tsx";
 import { MeetingReader, orderedPhotos } from "./item-meeting-reader.tsx";
 import { useOpenMeetingDetail } from "./meeting-detail.tsx";
-import {
-	recordingNoteDate,
-	recordingNoteDuration,
-	recordingNoteProgress,
-	recordingNoteTimeRange,
-} from "./meeting-message-summary.ts";
+import { recordingNoteDate, recordingNoteDuration, recordingNoteTimeRange } from "./meeting-message-summary.ts";
+import { MeetingStageLine } from "./meeting-stage-line.tsx";
 import { memoryFileRoute, useOpenMemoryFile } from "./memory/memory-file-detail.tsx";
 
 export function ItemMeetingCard({ id, title }: { id: string; title: string }) {
@@ -59,9 +55,6 @@ export function ItemMeetingCard({ id, title }: { id: string; title: string }) {
 		.join(" · ");
 	const time = recordingNoteTimeRange(meeting?.startedAt, meeting?.endedAt, i18n.resolvedLanguage);
 	const brief = meeting?.brief?.trim();
-	// While the transcript is still being recognized, the card states how far it has got — the same
-	// batches and percentage the Bot reads, so neither side can claim a progress the other lacks.
-	const progress = meeting ? recordingNoteProgress(meeting.progress) : null;
 	return (
 		<div
 			data-item-recording
@@ -90,17 +83,9 @@ export function ItemMeetingCard({ id, title }: { id: string; title: string }) {
 										{time ? <span>{time}</span> : null}
 									</span>
 								) : null}
-								{progress ? (
-									<span role="status" className="text-caption tabular-nums text-[var(--color-text-secondary)]">
-										{t("meetingRecorder.transcriptProgress", {
-											completed: progress.completedBatches,
-											total: progress.totalBatches,
-											percent: progress.percent,
-										})}
-									</span>
-								) : null}
 							</span>
 						) : null}
+						<MeetingStageLine meeting={meeting} />
 					</span>
 					<ChevronRight
 						aria-hidden="true"
