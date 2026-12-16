@@ -120,14 +120,17 @@ test("a proposed goal waits on 灵感 and is adopted from there", async ({ page 
 		return route.fulfill({ json: { goal: goalItems[0] } });
 	});
 	await page.goto("/ideas");
-	// 「灵感」 is the Bot's proposals; the goals tab never lists one.
+	await expect(page.getByRole("heading", { name: "灵感", exact: true })).toBeVisible();
+	await expect(page.getByRole("radio", { name: "推荐" })).toBeChecked();
+	await expect(page.getByText(proposal.title)).toHaveCount(0);
+	await page.getByRole("radio", { name: "建议", exact: true }).click();
 	const card = page.getByRole("listitem").filter({ hasText: proposal.title });
 	await expect(card).toBeVisible();
-	await expect(page.getByRole("heading", { name: "灵感", exact: true })).toBeVisible();
 	await page.screenshot({ path: "test-results/goals-workspace-idea.png", animations: "disabled" });
 	await card.getByRole("button", { name: "采纳", exact: true }).click();
 	await expect.poll(() => changes).toEqual([{ action: "confirm" }]);
-	await expect(page.getByText("还没有灵感。Bot 发现值得做的事，会放在这里。", { exact: true })).toBeVisible();
+	await expect(card).toHaveCount(0);
+	await expect(page.getByText("暂时没有新建议", { exact: true })).toBeVisible();
 });
 
 test.describe("phone", () => {

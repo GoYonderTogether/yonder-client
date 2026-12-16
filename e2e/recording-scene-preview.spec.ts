@@ -441,10 +441,13 @@ test("live timer replaces the Bot caption without moving the avatar across deskt
 		}
 		if (width === 320) {
 			const leading = page.locator("[data-floating-frame-leading]");
-			await expect(leading).toBeVisible();
+			// The main chat has no leading button. Keep the matching space free on the left.
+			await expect(leading).toHaveCount(0);
 			const avatarBox = await avatar.boundingBox();
-			expect(apart(avatarBox, await leading.boundingBox())).toBe(true);
-			expect(apart(avatarBox, await action.boundingBox())).toBe(true);
+			const actionBox = await action.boundingBox();
+			if (!actionBox) throw new Error("Missing chat header action");
+			expect(apart(avatarBox, { ...actionBox, x: width - actionBox.x - actionBox.width })).toBe(true);
+			expect(apart(avatarBox, actionBox)).toBe(true);
 		}
 		if (width === 1024 || width === 520 || width === 320)
 			await page.screenshot({ path: info.outputPath(`active-desktop-${width}.png`), animations: "disabled" });

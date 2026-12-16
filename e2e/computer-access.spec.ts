@@ -198,7 +198,9 @@ test("the terminal is its own switch: a full warning, no master sweep, and a cap
 	await terminal.click();
 	await expect
 		.poll(() => patches)
-		.toEqual([{ expectedRevision: 1, capabilities: { fileTools: true, terminal: true, browser: false } }]);
+		.toEqual([
+			{ expectedRevision: 1, capabilities: { fileTools: true, terminal: true, browser: false, desktop: false } },
+		]);
 	await expect(terminal).toBeChecked();
 	// A capability change on the same connection: no new grant, no revocation.
 	await expect
@@ -209,8 +211,8 @@ test("the terminal is its own switch: a full warning, no master sweep, and a cap
 	await expect
 		.poll(() => patches)
 		.toEqual([
-			{ expectedRevision: 1, capabilities: { fileTools: true, terminal: true, browser: false } },
-			{ expectedRevision: 2, capabilities: { fileTools: true, terminal: false, browser: false } },
+			{ expectedRevision: 1, capabilities: { fileTools: true, terminal: true, browser: false, desktop: false } },
+			{ expectedRevision: 2, capabilities: { fileTools: true, terminal: false, browser: false, desktop: false } },
 		]);
 	await expect(terminal).not.toBeChecked();
 });

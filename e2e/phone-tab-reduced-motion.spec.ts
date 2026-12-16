@@ -26,12 +26,17 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
 			});
 			expect(max).toBeGreaterThan(1000);
 			await expect.poll(() => scroller.evaluate((node) => node.scrollTop)).toBe(0);
-			// Reselecting the AI tab scrolls the chat back to its latest message. The bar commits a
-			// pointer gesture on its track (its cell buttons get no pointer click), so the selection
-			// is driven through the bar's own item callback here.
-			await page.evaluate(() => {
-				(document.querySelectorAll("[data-liquid-track] li button")[0] as HTMLButtonElement).click();
-			});
+			// The active tab opens the Bot picker without losing the current reading position.
+			const box = await tab.boundingBox();
+			if (!box) throw new Error("Missing active tab");
+			await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+			const picker = page.getByRole("group", { name: "切换 Bot" });
+			await expect(picker).toBeVisible();
+			if (reducedMotion === "reduce") await expect(picker).toHaveCSS("opacity", "1");
+			await picker.locator("button[aria-current=true]").tap();
+			await expect(picker).toBeHidden();
+			expect(await scroller.evaluate((node) => node.scrollTop)).toBe(0);
+			await page.getByRole("button", { name: "跳至最新" }).tap();
 			await expect
 				.poll(() => scroller.evaluate((node) => Math.abs(node.scrollHeight - node.clientHeight - node.scrollTop)))
 				.toBeLessThanOrEqual(1);

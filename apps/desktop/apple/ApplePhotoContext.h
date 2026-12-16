@@ -18,7 +18,7 @@ static inline void YonderDescribePhoto(NSMutableDictionary *photo, PHAsset *asse
     if (types & PHAssetMediaSubtypePhotoPanorama) [traits addObject:@"panorama"];
     if (types & PHAssetMediaSubtypePhotoDepthEffect) [traits addObject:@"depth"];
     if (types & PHAssetMediaSubtypePhotoHDR) [traits addObject:@"hdr"];
-    if (types & PHAssetMediaSubtypePhotoAnimation) [traits addObject:@"animation"];
+    if (asset.playbackStyle == PHAssetPlaybackStyleImageAnimated) [traits addObject:@"animation"];
     if (asset.burstIdentifier.length) [traits addObject:@"burst"];
     if (asset.favorite) [traits addObject:@"favorite"];
     if (asset.sourceType & PHAssetSourceTypeCloudShared) [traits addObject:@"shared"];

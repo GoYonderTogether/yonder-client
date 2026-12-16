@@ -7,6 +7,7 @@
 @property NSDate *creationDate;
 @property CLLocation *location;
 @property PHAssetMediaSubtype mediaSubtypes;
+@property PHAssetPlaybackStyle playbackStyle;
 @property PHAssetSourceType sourceType;
 @property NSString *burstIdentifier;
 @property(getter=isFavorite) BOOL favorite;
@@ -17,10 +18,12 @@
 int main() {
     @autoreleasepool {
         YonderPhotoAnchor page = {};
-        auto describe = [&](NSString *identifier, PHAssetMediaSubtype types, int age, double latitude, double accuracy) {
+        auto describe = [&](NSString *identifier, PHAssetMediaSubtype types, int age, double latitude, double accuracy,
+                            PHAssetPlaybackStyle playback = PHAssetPlaybackStyleImage) {
             PhotoFixture *photo = [PhotoFixture new];
             photo.localIdentifier = identifier;
             photo.mediaSubtypes = types;
+            photo.playbackStyle = playback;
             photo.creationDate = [NSDate dateWithTimeIntervalSince1970:10000 - age];
             photo.location = [[CLLocation alloc] initWithCoordinate:CLLocationCoordinate2DMake(latitude, 0)
                 altitude:0 horizontalAccuracy:accuracy verticalAccuracy:-1 timestamp:photo.creationDate];
@@ -28,6 +31,8 @@ int main() {
             YonderDescribePhoto(row, (PHAsset *)photo, page);
             return row;
         };
+        NSDictionary *animated = describe(@"animated", PHAssetMediaSubtypeNone, 0, 0, 20, PHAssetPlaybackStyleImageAnimated);
+        assert([animated[@"traits"] isEqual:@[@"animation"]]);
         auto live = PHAssetMediaSubtypePhotoLive;
         assert(describe(@"unknown", PHAssetMediaSubtypeNone, 0, 0, 20).count == 0);
         assert(describe(@"first", live, 0, 0, 200).count == 1);

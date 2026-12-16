@@ -225,7 +225,7 @@ for (const name of ["mobile", "desktop"] as const) {
 						'[data-page-layer="detail"] [data-chat-agent-title]',
 						'[role="log"]',
 						mobile ? "[data-mobile-dock-root] .composer-layout" : '[data-page-layer="detail"] .composer-layout',
-						mobile ? "[data-mobile-dock] nav" : "nav:has([data-tauri-drag-region])",
+						mobile ? "[data-mobile-dock] nav" : 'nav[aria-label="主导航"]',
 					];
 					return selectors.map((selector) => {
 						const element = document.querySelector(selector);
