@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.3.26121601] - 2026-12-16
+
+### Fixed
+
+- notifications：show Bot portraits in signed Apple communication alerts
+- landing：optically align Y mark one pixel above wordmark baseline
+
+### Added
+
+- chat：float compact references and anchor channel badges at top left
+- chat：group citation icons and expand source details in replies
+- desktop：extend interface scaling to 50–150% and reset with Command-0
+
 ## [0.3.26121502] - 2026-12-15
 
 ### Fixed
