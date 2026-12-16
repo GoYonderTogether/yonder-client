@@ -1,4 +1,12 @@
 export const questionCardsEn = {
+	openSettings: "Open settings",
+	useDevice: "Continue on {{device}}",
+	needsDesktop: "Open this card in the desktop app.",
+	systemSound: "This device uses the system notification sound settings.",
+	applySettings: "Apply",
+	settingsOpened: "Opened settings",
+	settingsUpdated: "Updated settings",
+	saveFailed: "Could not save. Try again.",
 	back: "Back",
 	next: "Next",
 	submit: "Submit",
@@ -20,6 +28,14 @@ export const questionCardsEn = {
 };
 
 export const questionCardsZhCN = {
+	openSettings: "打开设置",
+	useDevice: "请在 {{device}} 上操作",
+	needsDesktop: "请在桌面客户端打开这张卡片。",
+	systemSound: "这台设备的提示音由系统通知设置管理。",
+	applySettings: "应用",
+	settingsOpened: "已打开设置",
+	settingsUpdated: "已更新设置",
+	saveFailed: "设置保存失败，请重试。",
 	back: "上一步",
 	next: "下一步",
 	submit: "提交",

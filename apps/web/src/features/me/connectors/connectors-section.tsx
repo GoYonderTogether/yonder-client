@@ -13,6 +13,8 @@ import { DeviceAccess } from "./device-access.tsx";
 import type { LocalFilesAdapter } from "./local-files-adapter.ts";
 
 export interface ConnectorsSectionProps {
+	initialConnectorId?: string | undefined;
+	initialConnectorDeviceId?: string | undefined;
 	localFiles?: LocalFilesAdapter | undefined;
 	onOpenDevices?: (() => void) | undefined;
 	onTryConnector?: ((draft: string) => void) | undefined;
@@ -23,7 +25,14 @@ const ORDER: readonly DeviceSummary["platform"][] = ["macos", "windows", "linux"
 const TAB =
 	"inline-flex shrink-0 items-center gap-[var(--spacing-2)] rounded-[var(--radius-control)] px-[var(--spacing-3)] py-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] aria-[current=true]:bg-[var(--color-bg-selected)] aria-[current=true]:text-[var(--color-text-primary)]";
 
-export function ConnectorsSection({ localFiles, onOpenDevices, onAddDevice, onTryConnector }: ConnectorsSectionProps) {
+export function ConnectorsSection({
+	initialConnectorDeviceId,
+	initialConnectorId,
+	localFiles,
+	onOpenDevices,
+	onAddDevice,
+	onTryConnector,
+}: ConnectorsSectionProps) {
 	const { t } = useTranslation();
 	const catalog = useConnectorCatalog(true, true);
 	const connections = useConnectors({ apple: true, android: true });
@@ -104,7 +113,21 @@ export function ConnectorsSection({ localFiles, onOpenDevices, onAddDevice, onTr
 		return () => scroller.removeEventListener("scroll", update);
 	}, [rows, platforms.length, loading, failed]);
 
-	const [selected, setSelected] = useState<{ groupId: string; deviceId: string } | null>(null);
+	const [selected, setSelected] = useState<{ groupId: string; deviceId: string; scoped?: boolean } | null>(null);
+	// A deep link only opens the existing panel. Grants still require its device-specific switch.
+	const opened = useRef<string | undefined>(undefined);
+	useEffect(() => {
+		if (!initialConnectorId || opened.current === initialConnectorId || loading || failed) return;
+		opened.current = initialConnectorId;
+		for (const { device, cards } of rows) {
+			if (initialConnectorDeviceId && device.id !== initialConnectorDeviceId) continue;
+			const group = cards.find((card) => card.members.some((member) => member.id === initialConnectorId));
+			if (group) {
+				setSelected({ groupId: group.id, deviceId: device.id, scoped: Boolean(initialConnectorDeviceId) });
+				break;
+			}
+		}
+	}, [initialConnectorId, initialConnectorDeviceId, loading, failed, rows]);
 	const selectedRow = rows.find(({ device }) => device.id === selected?.deviceId);
 	const selectedCard = selectedRow?.cards.find((card) => card.id === selected?.groupId);
 	const selectedGroup =
@@ -274,11 +297,13 @@ export function ConnectorsSection({ localFiles, onOpenDevices, onAddDevice, onTr
 						...rows
 							.filter(
 								({ device, cards }) =>
-									device.id !== selectedRow.device.id && cards.some((card) => card.id === selectedGroup.id),
+									!selected?.scoped &&
+									device.id !== selectedRow.device.id &&
+									cards.some((card) => card.id === selectedGroup.id),
 							)
 							.map(({ device }) => device),
 					]}
-					instances={instances}
+					instances={selected?.scoped ? instances.filter((item) => item.deviceId === selectedRow.device.id) : instances}
 					localFiles={localFiles}
 					onTry={onTryConnector}
 					onRetry={() => {

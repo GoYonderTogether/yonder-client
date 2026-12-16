@@ -27,6 +27,8 @@ export interface QuestionAnswer {
 }
 
 export interface QuestionCard {
+	setting?: import("./settings.ts").SettingId;
+	settingDevice?: { id: string; name: string };
 	questions: QuestionPrompt[];
 	state: "waiting" | "open" | "answered" | "skipped" | "cancelled";
 	/** Present for cards that initially wait in the originating turn. */

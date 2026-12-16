@@ -18,9 +18,14 @@ const state = vi.hoisted(() => ({
 		sessionId: string;
 	} | null,
 	invoke: vi.fn(),
+	cancel: vi.fn(),
 	tauri: true,
 }));
 
+vi.mock("@yonder/ui-data", async (original) => ({
+	...(await original<typeof import("@yonder/ui-data")>()),
+	useConnectorRequestActions: () => ({ cancel: { mutate: state.cancel, isPending: false, isError: false } }),
+}));
 vi.mock("../lib/local-files.ts", () => ({
 	invokeLocalFiles: state.invoke,
 	useLocalFilesContext: () => state.context,
@@ -200,4 +205,12 @@ test("permission changes constrain the device grant and withdrawing polling clea
 			expect.objectContaining({ confirm: expect.objectContaining({ allowedTools: ["append"], allowWake: false }) }),
 		),
 	);
+});
+
+test("reject on a different device never invokes the local grant command", () => {
+	state.context = null;
+	show(view());
+	fireEvent.click(screen.getByRole("button", { name: "Don't allow" }));
+	expect(state.cancel).toHaveBeenCalledExactlyOnceWith("request");
+	expect(state.invoke).not.toHaveBeenCalled();
 });

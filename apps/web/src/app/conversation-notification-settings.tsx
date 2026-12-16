@@ -7,11 +7,17 @@ export function ConversationNotificationSettings({
 	muted,
 	compact,
 	title,
+	disabled,
+	onApplied,
+	onBusy,
 }: {
 	id: string;
 	muted: boolean;
 	compact?: boolean;
 	title?: string;
+	disabled?: boolean;
+	onApplied?: () => void;
+	onBusy?: (value: boolean) => void;
 }) {
 	const { t } = useTranslation();
 	const setMuted = useSetConversationMuted(id);
@@ -25,7 +31,11 @@ export function ConversationNotificationSettings({
 				title={t("messages.muted")}
 				checked={checked}
 				busy={setMuted.isPending}
-				onChange={(value) => setMuted.mutate(value)}
+				disabled={disabled ?? false}
+				onChange={(value) => {
+					onBusy?.(true);
+					setMuted.mutate(value, { onSuccess: () => onApplied?.(), onSettled: () => onBusy?.(false) });
+				}}
 				error={setMuted.isError ? t("messages.muteFailed") : undefined}
 			/>
 		</ListGroup>

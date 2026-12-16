@@ -5,6 +5,7 @@ import {
 	modelChoices,
 	useBot,
 	useContacts,
+	useConversations,
 	usePerson,
 	useProviders,
 } from "@yonder/ui-data";
@@ -27,6 +28,7 @@ import {
 	BotModelPage,
 	type BotModelSubpage,
 	BotSettingsOverview,
+	botConversation,
 } from "../features/members/index.ts";
 import { useChatGptProvider } from "../lib/chatgpt-provider-native.ts";
 import { BUILD_VERSION } from "../lib/config.ts";
@@ -36,6 +38,7 @@ import { useLocalChatGptChoices } from "../lib/local-chatgpt-choices.ts";
 import { NotFoundPage } from "../pages/not-found-page.tsx";
 import { UpdateControls } from "../updates/controls.tsx";
 import { useAskMainBot } from "./ask-main-bot.tsx";
+import { BotConversationActions } from "./chat-bot-settings.tsx";
 import { CheckoutEntry } from "./checkout.tsx";
 import { useConnectDevice } from "./connect-device.tsx";
 import { ConnectDeviceDownloads } from "./connect-device-downloads.tsx";
@@ -199,6 +202,8 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 				<PasswordSetupForm mode={hasPassword ? "change" : "set"} onDone={onDone} onSkip={onDone} showHeading={false} />
 			)}
 			section={section}
+			initialConnectorDeviceId={(location.state as { connectorDeviceId?: string } | null)?.connectorDeviceId}
+			initialConnectorId={(location.state as { connectorId?: string } | null)?.connectorId}
 			page={(section === "models" && page === "suppliers" ? (leaf ?? page) : page) ?? null}
 			onOpenPage={(next) => {
 				if (!next) return props.onBack(`/me/${section}`);
@@ -230,6 +235,24 @@ function BotModelDirectory({ onOpen }: { onOpen: (id: string) => void }) {
 				onOpen={onOpen}
 				modelSummary={(bot) => findModelChoice(choices, bot.modelChoice)?.name ?? t("models.botModelFollowScene")}
 			/>
+		</SettingsPage>
+	);
+}
+
+function ConversationSettings({ bot }: { bot: { id: string; displayName: string } }) {
+	const { t } = useTranslation();
+	const chats = useConversations();
+	const chat = botConversation(
+		bot.id,
+		chats.data?.items.filter((item) => !item.closedReason),
+	);
+	return (
+		<SettingsPage title={bot.displayName}>
+			{chat ? (
+				<BotConversationActions key={chat.id} conversationId={chat.id} />
+			) : (
+				<p role="status">{t(chats.isLoading ? "app.loading" : "errors.not_found")}</p>
+			)}
 		</SettingsPage>
 	);
 }
@@ -287,6 +310,7 @@ function BotSettingsPage({
 
 	const path = botSettingsPath(botId);
 	const backToBot = () => onBack(path);
+	if (leaf === "conversation") return <ConversationSettings bot={bot} />;
 	if (leaf === "profile") {
 		return (
 			<SettingsPage title={t("bots.basicProfile")} description={`@${bot.handle}`}>

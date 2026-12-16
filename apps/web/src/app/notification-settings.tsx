@@ -273,17 +273,13 @@ export function NotificationSettings() {
 				<ConversationNotificationSettings id={primary.id} muted={Boolean(primary.muted)} title={t("bots.mainLabel")} />
 			)}
 			{canTest && messageSoundAvailable() ? (
-				<ListGroup title={t("notifications.soundTitle")} footer={t("notifications.soundFooter")}>
-					<ListSwitch
-						title={t("notifications.sound")}
-						subtitle={t("notifications.soundDescription")}
-						checked={soundOn}
-						onChange={(next) => {
-							setMessageSoundEnabled(storage, next);
-							setSoundOn(next);
-						}}
-					/>
-				</ListGroup>
+				<SoundSwitch
+					soundOn={soundOn}
+					onChange={(next) => {
+						setMessageSoundEnabled(storage, next);
+						setSoundOn(next);
+					}}
+				/>
 			) : null}
 			{preferences ? (
 				<ListGroup
@@ -331,5 +327,28 @@ export function NotificationSettings() {
 				</ListGroup>
 			) : null}
 		</div>
+	);
+}
+
+export function SoundSwitch({
+	soundOn,
+	disabled = false,
+	onChange,
+}: {
+	soundOn: boolean;
+	disabled?: boolean;
+	onChange: (value: boolean) => void;
+}) {
+	const { t } = useTranslation();
+	return (
+		<ListGroup title={t("notifications.soundTitle")} footer={t("notifications.soundFooter")}>
+			<ListSwitch
+				title={t("notifications.sound")}
+				subtitle={t("notifications.soundDescription")}
+				checked={soundOn}
+				disabled={disabled}
+				onChange={onChange}
+			/>
+		</ListGroup>
 	);
 }

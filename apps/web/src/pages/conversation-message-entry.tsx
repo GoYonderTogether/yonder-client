@@ -125,6 +125,7 @@ export function MessageEntry({
 			{message.outwardDraft ? <p className="text-caption">{t("visits.relayPrivateDraft")}</p> : null}
 			{question ? (
 				<QuestionCard
+					botId={message.senderId}
 					id={message.id}
 					conversationId={message.conversationId}
 					personId={personId}

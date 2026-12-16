@@ -112,15 +112,7 @@ export function QuestionCardAnswers({ answers }: { answers: { question: Question
 	if (!first) return null;
 	return (
 		<div className="interaction-card-result">
-			<div className="interaction-card-answer">
-				<Check
-					aria-hidden
-					className="interaction-card-answer-icon"
-					size={ICON_SIZE.sm}
-					strokeWidth={ICON_STROKE.selected}
-				/>
-				<span className="line-clamp-2">{questionAnswerText(first.question, first.answer)}</span>
-			</div>
+			<CardReceipt label={questionAnswerText(first.question, first.answer)} />
 			{answers.length > 1 ? (
 				<>
 					<dl id={id} className="interaction-card-breakdown" hidden={!expanded}>
@@ -146,6 +138,20 @@ export function QuestionCardAnswers({ answers }: { answers: { question: Question
 					</InteractionCardActions>
 				</>
 			) : null}
+		</div>
+	);
+}
+
+export function CardReceipt({ label }: { label: string }) {
+	return (
+		<div role="status" className="interaction-card-answer">
+			<Check
+				aria-hidden
+				className="interaction-card-answer-icon"
+				size={ICON_SIZE.sm}
+				strokeWidth={ICON_STROKE.selected}
+			/>
+			<span className="line-clamp-2">{label}</span>
 		</div>
 	);
 }

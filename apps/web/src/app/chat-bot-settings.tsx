@@ -56,7 +56,7 @@ export function ChatBotSettings({
 	return inline ? overview : <ChatSettingsBody>{overview}</ChatSettingsBody>;
 }
 
-function BotConversationActions({ conversationId }: { conversationId: string }) {
+export function BotConversationActions({ conversationId }: { conversationId: string }) {
 	const { t } = useTranslation();
 	const notify = useAppNotice();
 	const reset = useResetBotConversation(conversationId);

@@ -131,6 +131,7 @@ export type {
 	ScheduleStatus,
 	UpdateScheduleRequest,
 } from "./chat/schedule.ts";
+export { isSettingId, SETTINGS_CATALOG, type SettingId } from "./chat/settings.ts";
 export type {
 	DispatchSubtaskRequest,
 	DispatchSubtaskResponse,

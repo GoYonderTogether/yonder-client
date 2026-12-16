@@ -225,7 +225,23 @@ export function QuestionMessageCard({
 			detail={pending ? question.description : undefined}
 			marker={marker ? <Text ariaRole={seconds ? "timer" : undefined}>{marker}</Text> : undefined}
 		>
-			{pending ? (
+			{pending && card.settingDevice ? (
+				<Text>{t(`请在 ${card.settingDevice.name} 上操作`, `Continue on ${card.settingDevice.name}`)}</Text>
+			) : pending && card.setting !== undefined ? (
+				<>
+					<Text>{t("请在手机 App 或电脑端调整设置", "Open the mobile or desktop app to adjust this setting.")}</Text>
+					{failed ? (
+						<Text ariaRole="alert" className="mini-error">
+							{t("回复失败，请重试", "Could not reply. Try again.")}
+						</Text>
+					) : null}
+					<InteractionCardActions as={ChatView}>
+						<Button secondary disabled={busy} onClick={() => void submit("skip")}>
+							{t("跳过", "Skip")}
+						</Button>
+					</InteractionCardActions>
+				</>
+			) : pending ? (
 				<>
 					<QuestionEditor
 						key={question.id}
@@ -270,7 +286,7 @@ export function QuestionMessageCard({
 						<Text className="interaction-card-answer-icon" ariaHidden>
 							✓
 						</Text>
-						<Text>{settled[0]?.answer ?? t("已答复", "Answered")}</Text>
+						<Text>{card.setting ? t("已处理", "Handled") : (settled[0]?.answer ?? t("已答复", "Answered"))}</Text>
 					</View>
 					{expanded ? (
 						<View className="interaction-card-breakdown">

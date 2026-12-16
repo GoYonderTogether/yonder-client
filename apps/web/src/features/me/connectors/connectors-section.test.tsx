@@ -456,3 +456,20 @@ test("a persisted Voice Memos grant can restore OS access without being recreate
 	expect(state.create).not.toHaveBeenCalled();
 	expect(state.remove).not.toHaveBeenCalled();
 });
+
+test("a device-bound deep link opens the existing panel only for that device without granting access", async () => {
+	const native = adapter();
+	state.devices.push({ ...firstDevice, id: "second", name: "Another PC", current: false });
+	show(native, undefined, "computer-control", firstDevice.id);
+	const dialog = await screen.findByRole("dialog", { name: "Computer access" });
+	expect(within(dialog).getByRole("switch", { name: "Windows PC" })).toBeVisible();
+	expect(within(dialog).queryByText(/Another PC/)).toBeNull();
+	expect(native.authorize).not.toHaveBeenCalled();
+	expect(state.create).not.toHaveBeenCalled();
+	expect(state.remove).not.toHaveBeenCalled();
+});
+
+test("missing target never opens the panel on another computer", () => {
+	show(adapter(), undefined, "computer-control", "different");
+	expect(screen.queryByRole("dialog")).toBeNull();
+});

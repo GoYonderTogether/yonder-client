@@ -1,6 +1,7 @@
 import { InteractionCard, InteractionCardActions } from "@yonder/chat-presentation";
 import type { ConnectorRequestView } from "@yonder/protocol";
 import { Button, InlineError } from "@yonder/ui-components";
+import { useConnectorRequestActions } from "@yonder/ui-data";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Check, LockKeyhole, X } from "lucide-react";
 import { useState } from "react";
@@ -50,13 +51,14 @@ function GrantCard({
 	const connectionId = row.connectionIds[0];
 	const [phase, setPhase] = useState<"idle" | "confirming" | "reported" | "changed" | "error">("idle");
 	const settled = row.state !== "pending" && row.state !== "dispatched";
-	const busy = phase === "confirming";
+	const { cancel } = useConnectorRequestActions();
+	const busy = phase === "confirming" || cancel.isPending;
 	const onTarget = context !== null && proposal.deviceId === context.deviceId;
 	const Glyph = row.state === "granted" ? Check : row.state === "cancelled" ? X : LockKeyhole;
 	const canChoose = onTarget && customConnectorsSupported();
 	const polling = poll && allowed.includes(poll.tool);
 	async function confirm() {
-		if (!allowed.length || !context || !canChoose || settled || (phase !== "idle" && phase !== "error")) return;
+		if (busy || !allowed.length || !context || !canChoose || settled || (phase !== "idle" && phase !== "error")) return;
 		setPhase("confirming");
 		try {
 			// The shell re-reads the package, checks the hash against this card's value, writes the
@@ -88,6 +90,7 @@ function GrantCard({
 	return (
 		<InteractionCard
 			as="div"
+			className={settled ? "interaction-card-receipt" : undefined}
 			title={title}
 			label={title}
 			detail={settled ? name : proposal.manifest.description || row.reason || undefined}
@@ -134,7 +137,9 @@ function GrantCard({
 						);
 					})}
 					{canChoose && polling ? (
-						<label className="interaction-card-choice">
+						<label
+							className={wake ? "interaction-card-choice interaction-card-choice-selected" : "interaction-card-choice"}
+						>
 							<input
 								className="mt-[var(--spacing-1)] shrink-0 accent-[var(--color-accent)]"
 								type="checkbox"
@@ -146,34 +151,52 @@ function GrantCard({
 					) : null}
 				</fieldset>
 			) : null}
-			{!settled &&
-				(!canChoose ? (
-					<p className="interaction-card-status" role="status">
-						{t("connectors.requestCustomConfirmOnDevice", { device: proposal.deviceName ?? "" })}
-					</p>
-				) : phase === "reported" ? (
+			{!settled && (
+				<>
+					{!canChoose ? (
+						<p className="interaction-card-status" role="status">
+							{t("connectors.requestCustomConfirmOnDevice", { device: proposal.deviceName ?? "" })}
+						</p>
+					) : null}
+					{phase === "changed" ? <InlineError>{t("connectors.requestCustomChanged")}</InlineError> : null}
+					{phase === "error" || cancel.isError ? <InlineError>{t("connectors.requestFailed")}</InlineError> : null}
 					<InteractionCardActions as="div">
-						<span className="interaction-card-status self-center" role="status">
-							{t("connectors.requestState.dispatched")}
-						</span>
-						{onRefresh ? (
-							<Button variant="link" onClick={onRefresh}>
-								{t("app.retry")}
-							</Button>
+						{phase === "reported" ? (
+							<>
+								<span className="interaction-card-status self-center" role="status">
+									{t("connectors.requestState.dispatched")}
+								</span>
+								{onRefresh ? (
+									<Button variant="link" onClick={onRefresh}>
+										{t("app.retry")}
+									</Button>
+								) : null}
+							</>
+						) : phase !== "changed" ? (
+							<>
+								<Button
+									variant="secondary"
+									loading={cancel.isPending}
+									disabled={busy}
+									onClick={() => cancel.mutate(row.id)}
+								>
+									{t("connectors.requestDeny")}
+								</Button>
+								{canChoose ? (
+									<Button
+										variant="primary"
+										loading={phase === "confirming"}
+										disabled={busy || !allowed.length}
+										onClick={() => void confirm()}
+									>
+										{t(phase === "error" ? "connectors.requestRetry" : "connectors.requestAllow")}
+									</Button>
+								) : null}
+							</>
 						) : null}
 					</InteractionCardActions>
-				) : phase === "changed" ? (
-					<InlineError>{t("connectors.requestCustomChanged")}</InlineError>
-				) : (
-					<>
-						{phase === "error" ? <InlineError>{t("connectors.requestFailed")}</InlineError> : null}
-						<InteractionCardActions as="div">
-							<Button variant="primary" loading={busy} disabled={!allowed.length} onClick={() => void confirm()}>
-								{t(phase === "error" ? "connectors.requestRetry" : "connectors.requestAllow")}
-							</Button>
-						</InteractionCardActions>
-					</>
-				))}
+				</>
+			)}
 		</InteractionCard>
 	);
 }

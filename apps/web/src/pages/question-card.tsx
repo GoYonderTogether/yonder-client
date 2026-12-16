@@ -1,17 +1,44 @@
 import { emptyQuestionDraftAnswer, questionDraftAnswers, questionDraftPageReady } from "@yonder/chat-model";
 import { InteractionCard, InteractionCardActions, useQuestionCountdown } from "@yonder/chat-presentation";
-import type { Attachment, QuestionCard as QuestionCardView } from "@yonder/protocol";
+import {
+	type Attachment,
+	isSettingId,
+	type QuestionCard as QuestionCardView,
+	SETTINGS_CATALOG,
+} from "@yonder/protocol";
 import { Button, InlineError, LoadingRow } from "@yonder/ui-components";
-import { useQuestionCardAction } from "@yonder/ui-data";
-import { useRef } from "react";
+import { useQuestionCardAction, useSessions } from "@yonder/ui-data";
+import { type ReactNode, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { QuestionCardAnswers, QuestionCardFields } from "./question-card-fields.tsx";
+import { CardReceipt, QuestionCardAnswers, QuestionCardFields } from "./question-card-fields.tsx";
+import { SettingAction } from "./setting-action.tsx";
 import { useQuestionDraft } from "./use-question-draft.ts";
+
+function OnDevice({ target, children }: { target: QuestionCardView["settingDevice"]; children: ReactNode }) {
+	const { t } = useTranslation();
+	const sessions = useSessions({ enabled: !!target });
+	if (!target) return children;
+	if (sessions.isPending) return <LoadingRow label={t("app.loading")} />;
+	if (sessions.isError)
+		return (
+			<InlineError onRetry={() => void sessions.refetch()} retryLabel={t("app.retry")}>
+				{t("questionCards.useDevice", { device: target.name })}
+			</InlineError>
+		);
+	if (!target.id || !sessions.data.items.some((session) => session.current && session.deviceId === target.id))
+		return (
+			<p className="interaction-card-status" role="status">
+				{t("questionCards.useDevice", { device: target.name })}
+			</p>
+		);
+	return children;
+}
 
 export function QuestionCard({
 	id,
 	conversationId,
 	personId,
+	botId,
 	card,
 	attachments,
 	disconnected,
@@ -19,6 +46,7 @@ export function QuestionCard({
 	id: string;
 	conversationId: string;
 	personId: string | undefined;
+	botId?: string;
 	card: QuestionCardView;
 	attachments: readonly Attachment[];
 	disconnected: boolean;
@@ -29,7 +57,12 @@ export function QuestionCard({
 	const attempt = useRef<{ signature: string; nonce: string } | null>(null);
 	const remaining = useQuestionCountdown(card.state === "waiting" ? card.deadlineAt : undefined);
 	const settled = card.state !== "waiting" && card.state !== "open";
-	const { draft, save } = useQuestionDraft(personId, conversationId, id, settled);
+	const { draft, save } = useQuestionDraft(
+		card.setting !== undefined ? undefined : personId,
+		conversationId,
+		id,
+		settled,
+	);
 	const page = Math.min(draft?.page ?? 0, card.questions.length - 1);
 	const answers = card.questions.flatMap((question) => {
 		const answer = card.answers?.find((answer) => answer.questionId === question.id);
@@ -43,9 +76,16 @@ export function QuestionCard({
 	const late = Boolean(card.deadlineAt && (card.state === "open" || remaining === 0));
 	const disabled = mutation.isPending || !personId;
 	const selected = draft?.answers[question.id] ?? emptyQuestionDraftAnswer;
-	const outgoing = draft ? questionDraftAnswers(card.questions, draft) : [];
+	const setting = isSettingId(card.setting) ? card.setting : undefined;
+	const outgoing = setting
+		? [{ questionId: "setting", optionIds: ["confirm"] }]
+		: draft
+			? questionDraftAnswers(card.questions, draft)
+			: [];
 	const pageReady = draft && questionDraftPageReady(question, draft);
-	const canSubmit = outgoing.length > 0 && draft && card.questions.every((item) => questionDraftPageReady(item, draft));
+	const canSubmit =
+		Boolean(setting) ||
+		(outgoing.length > 0 && draft && card.questions.every((item) => questionDraftPageReady(item, draft)));
 	const time = card.answeredLate
 		? t("questionCards.lateAnswer")
 		: late
@@ -82,6 +122,16 @@ export function QuestionCard({
 		});
 	}
 
+	const skip = (
+		<Button
+			variant="secondary"
+			disabled={disabled || disconnected}
+			loading={mutation.isPending && mutation.variables?.action === "skip"}
+			onClick={() => submit("skip")}
+		>
+			{t("questionCards.skip")}
+		</Button>
+	);
 	return (
 		<InteractionCard
 			className={settled ? "interaction-card-receipt" : undefined}
@@ -92,13 +142,40 @@ export function QuestionCard({
 			marker={(multiple && !settled) || time ? marker : undefined}
 		>
 			{settled ? (
-				card.state === "answered" ? (
+				card.state === "answered" && setting ? (
+					<CardReceipt
+						label={t(
+							SETTINGS_CATALOG[setting].mode === "panel"
+								? "questionCards.settingsOpened"
+								: "questionCards.settingsUpdated",
+						)}
+					/>
+				) : card.state === "answered" ? (
 					<QuestionCardAnswers answers={answers} />
 				) : (
 					<p className="interaction-card-status" role="status">
 						{t(`questionCards.${card.state}`)}
 					</p>
 				)
+			) : setting && mutation.isError && mutation.variables?.action === "answer" ? (
+				<InteractionCardActions as="div">
+					<Button disabled={disabled || disconnected} onClick={() => submit("answer")}>
+						{t("app.retry")}
+					</Button>
+				</InteractionCardActions>
+			) : setting ? (
+				<OnDevice target={card.settingDevice}>
+					<SettingAction
+						deviceId={card.settingDevice?.id}
+						setting={setting}
+						botId={botId}
+						skip={skip}
+						disabled={disabled || disconnected}
+						onApplied={() => submit("answer")}
+					/>
+				</OnDevice>
+			) : card.setting !== undefined ? (
+				<InteractionCardActions as="div">{skip}</InteractionCardActions>
 			) : !draft && personId ? (
 				<LoadingRow label={t("app.loading")} />
 			) : (
@@ -113,14 +190,7 @@ export function QuestionCard({
 						}}
 					/>
 					<InteractionCardActions as="div">
-						<Button
-							variant="secondary"
-							disabled={disabled || disconnected}
-							loading={mutation.isPending && mutation.variables?.action === "skip"}
-							onClick={() => submit("skip")}
-						>
-							{t("questionCards.skip")}
-						</Button>
+						{skip}
 						{draft && page > 0 ? (
 							<Button disabled={disabled} onClick={() => save({ ...draft, page: page - 1 })}>
 								{t("questionCards.back")}
@@ -138,9 +208,9 @@ export function QuestionCard({
 							{t(last ? (multiple ? "questionCards.submit" : "questionCards.reply") : "questionCards.next")}
 						</Button>
 					</InteractionCardActions>
-					{mutation.isError ? <InlineError>{t("questionCards.submitFailed")}</InlineError> : null}
 				</>
 			)}
+			{!settled && mutation.isError ? <InlineError>{t("questionCards.submitFailed")}</InlineError> : null}
 		</InteractionCard>
 	);
 }

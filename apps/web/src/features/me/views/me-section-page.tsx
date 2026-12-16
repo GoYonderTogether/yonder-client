@@ -30,6 +30,8 @@ export interface MeSectionPageProps {
 	section: Exclude<MeSectionId, "bots" | "channels" | "notifications"> | null;
 	/** A page inside a section, e.g. `password` inside `account`. */
 	page: string | null;
+	initialConnectorId?: string | undefined;
+	initialConnectorDeviceId?: string | undefined;
 	onOpenPage: (page: string | null) => void;
 	onOpenDevices?: () => void;
 	onTryConnector?: ((draft: string) => void) | undefined;
@@ -58,6 +60,8 @@ export interface MeSectionPageProps {
  */
 export function MeSectionPage({
 	section,
+	initialConnectorDeviceId,
+	initialConnectorId,
 	page,
 	onOpenPage,
 	onOpenDevices,
@@ -192,6 +196,8 @@ export function MeSectionPage({
 			case "connectors":
 				return (
 					<ConnectorsSection
+						initialConnectorId={initialConnectorId}
+						initialConnectorDeviceId={initialConnectorDeviceId}
 						localFiles={localFiles}
 						onOpenDevices={onOpenDevices}
 						onAddDevice={onAddDevice}

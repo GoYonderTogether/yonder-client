@@ -12,13 +12,23 @@ import { isDesktopExperience, isDesktopShell } from "../lib/platform.ts";
 
 type CloseBehavior = "tray" | "quit";
 
-export function DesktopCloseBehavior() {
+type CardControls = {
+	disabled?: boolean;
+	onApplied?: () => void;
+	onBusy?: (value: boolean) => void;
+	unavailable?: React.ReactNode;
+};
+export function DesktopCloseBehavior({ unavailable, ...controls }: CardControls) {
 	const supported =
 		isDesktopShell() && isDesktopExperience() && /Macintosh|Mac OS X|Windows/i.test(navigator.userAgent);
-	return supported ? <DesktopCloseBehaviorSetting mac={supportsMacPermissions()} /> : null;
+	return supported ? (
+		<DesktopCloseBehaviorSetting mac={supportsMacPermissions()} {...controls} />
+	) : (
+		(unavailable ?? null)
+	);
 }
 
-function DesktopCloseBehaviorSetting({ mac }: { mac: boolean }) {
+function DesktopCloseBehaviorSetting({ mac, disabled, onApplied, onBusy }: { mac: boolean } & CardControls) {
 	const { t } = useTranslation();
 	const [behavior, setBehavior] = useState<CloseBehavior | null>(null);
 	const [busy, setBusy] = useState(false);
@@ -39,29 +49,32 @@ function DesktopCloseBehaviorSetting({ mac }: { mac: boolean }) {
 	}, []);
 
 	async function save(next: string) {
-		if (busy || next === behavior || (next !== "tray" && next !== "quit")) return;
+		if (disabled || busy || next === behavior || (next !== "tray" && next !== "quit")) return;
 		setBusy(true);
+		onBusy?.(true);
 		setError(false);
 		try {
 			const { invoke } = await import("@tauri-apps/api/core");
 			await invoke("set_desktop_close_behavior", { behavior: next });
 			setBehavior(next);
+			onApplied?.();
 		} catch {
 			setError(true);
 		} finally {
 			setBusy(false);
+			onBusy?.(false);
 		}
 	}
 
 	if (mac) {
 		return (
 			<ListGroup title={t("me.macPermissions.startup.title")} footer={t("me.general.closeBehaviorRecording")}>
-				<MacLoginItem />
+				{!onApplied && <MacLoginItem />}
 				<ListSwitch
 					title={t("me.macPermissions.startup.background")}
 					subtitle={t("me.macPermissions.startup.backgroundHint")}
 					checked={behavior === "tray"}
-					disabled={behavior === null}
+					disabled={disabled || behavior === null}
 					busy={busy}
 					onChange={(enabled) => void save(enabled ? "tray" : "quit")}
 					error={error ? t("me.general.closeBehaviorError") : undefined}
@@ -81,7 +94,7 @@ function DesktopCloseBehaviorSetting({ mac }: { mac: boolean }) {
 			<Segmented
 				aria-label={title}
 				value={behavior ?? ""}
-				disabled={behavior === null || busy}
+				disabled={disabled || behavior === null || busy}
 				size="lg"
 				options={[
 					{ value: "tray", label: t("me.general.closeToTray") },

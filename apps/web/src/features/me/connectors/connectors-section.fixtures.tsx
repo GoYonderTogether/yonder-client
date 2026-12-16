@@ -80,11 +80,21 @@ function adapter(): LocalFilesAdapter {
 		revoke: vi.fn().mockResolvedValue(undefined),
 	};
 }
-function show(localFiles?: LocalFilesAdapter, onTryConnector?: (draft: string) => void) {
+function show(
+	localFiles?: LocalFilesAdapter,
+	onTryConnector?: (draft: string) => void,
+	initialConnectorId?: string,
+	initialConnectorDeviceId?: string,
+) {
 	const i18n = createI18n("en");
 	const page = (files: LocalFilesAdapter | undefined) => (
 		<I18nextProvider i18n={i18n}>
-			<ConnectorsSection localFiles={files} onTryConnector={onTryConnector} />
+			<ConnectorsSection
+				initialConnectorId={initialConnectorId}
+				initialConnectorDeviceId={initialConnectorDeviceId}
+				localFiles={files}
+				onTryConnector={onTryConnector}
+			/>
 		</I18nextProvider>
 	);
 	const view = render(page(localFiles));
