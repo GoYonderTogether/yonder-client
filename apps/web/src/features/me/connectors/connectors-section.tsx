@@ -12,6 +12,7 @@ import { applePairKey, groupConnectors } from "./connector-groups.ts";
 import { ConnectorPanel } from "./connector-panel.tsx";
 import { DeviceAccess } from "./device-access.tsx";
 import type { LocalFilesAdapter } from "./local-files-adapter.ts";
+import { hasNativeQQMail, QQMailSetup } from "./qq-mail-setup.tsx";
 
 export interface ConnectorsSectionProps {
 	initialConnectorId?: string | undefined;
@@ -38,6 +39,7 @@ export function ConnectorsSection({
 	const catalog = useConnectorCatalog(true, true);
 	const connections = useConnectors({ apple: true, android: true });
 	const devices = useDevices();
+	const [qqMailOpen, setQQMailOpen] = useState(false);
 	const mailProviders = useMailProviders();
 	const mailAccounts = useMailAccounts();
 	const cloudProviders = mailProviders.data?.items ?? [];
@@ -324,6 +326,17 @@ export function ConnectorsSection({
 							</header>
 							<div className="@container">
 								<div className="grid grid-cols-1 gap-[var(--spacing-3)] @[40rem]:grid-cols-2">
+									{hasNativeQQMail() && device.current && device.platform === "macos" ? (
+										<ConnectorTile
+											id="qq-mail-local"
+											brand="qq-mail"
+											title={t("connectors.qqMail.title")}
+											description={t("connectors.qqMail.summary")}
+											ariaLabel={`${t("connectors.connect")} · ${t("connectors.qqMail.title")}`}
+											trailing={null}
+											onOpen={() => setQQMailOpen(true)}
+										/>
+									) : null}
 									{cards.map((group) => (
 										<ConnectorCard
 											key={group.id}
@@ -394,6 +407,7 @@ export function ConnectorsSection({
 				/>
 			) : null}
 			{cloudPanel}
+			{qqMailOpen ? <QQMailSetup onClose={() => setQQMailOpen(false)} /> : null}
 		</>
 	);
 }

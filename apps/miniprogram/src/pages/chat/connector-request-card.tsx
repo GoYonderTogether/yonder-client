@@ -10,7 +10,7 @@ import { api, subscribeEvents, useRealtimeRevision } from "../../lib/runtime";
 import { ChatView } from "./host";
 
 function canAllow(row: ConnectorRequestView | undefined) {
-	return row?.state === "pending" || row?.state === "failed" || row?.state === "expired";
+	return !row?.selectFolder && (row?.state === "pending" || row?.state === "failed" || row?.state === "expired");
 }
 
 function supported(row: ConnectorRequestView) {
@@ -37,6 +37,15 @@ function resultText(row: ConnectorRequestView) {
 }
 
 function accessLabel(row: ConnectorRequestView, deviceName?: string) {
+	if (row.selectFolder)
+		return {
+			title: t("选择要授权的文件夹", "Choose a folder to share"),
+			detail: t(
+				`请在 ${row.deviceName ?? "目标 Mac"} 的 Yonder 中打开这张卡。`,
+				`Open this card in Yonder on ${row.deviceName ?? "the target Mac"}.`,
+			),
+		};
+
 	const reads = row.connectorIds.includes("local-files");
 	const writes = row.connectorIds.includes("computer-control");
 	const scope = reads && writes ? t("读取和修改", "read and modify") : writes ? t("修改", "modify") : t("读取", "read");
@@ -164,11 +173,14 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 	const loaded = row && supported(row);
 	const access = loaded ? accessLabel(row, actionable ? selected?.name : (row.deviceName ?? undefined)) : undefined;
 	const title = access?.title ?? t("连接器授权", "Connector authorization");
-	const detail = unavailable
-		? t("在可用设备上打开 Yonder 后重试。", "Open Yonder on an available device and try again.")
-		: actionable && selected
+	const detail =
+		row?.selectFolder && row.state !== "granted"
 			? access?.detail
-			: undefined;
+			: unavailable
+				? t("在可用设备上打开 Yonder 后重试。", "Open Yonder on an available device and try again.")
+				: actionable && selected
+					? access?.detail
+					: undefined;
 	const continuation = row?.state === "granted" ? row.continuation : undefined;
 	const canResume = continuation === "failed" && !row?.continuationFailure;
 	return (

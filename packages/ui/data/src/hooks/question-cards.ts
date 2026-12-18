@@ -33,3 +33,10 @@ export function useQuestionCardAction(cardId: string, conversationId: string, pe
 		},
 	});
 }
+
+export function useQuestionCardLocalHandoff(cardId: string) {
+	const api = useApi();
+	return useMutation({
+		mutationFn: () => api.handoffLocalQuestionCard(cardId),
+	});
+}

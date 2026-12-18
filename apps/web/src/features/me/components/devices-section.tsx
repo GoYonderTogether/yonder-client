@@ -1,6 +1,7 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import type { DeviceSummary } from "@yonder/protocol";
+import type { DeviceSummary, DeviceTopologySummary } from "@yonder/protocol";
 import {
+	Badge,
 	Button,
 	EmptyState,
 	IconButton,
@@ -29,6 +30,7 @@ export function DeviceRow({
 	status,
 	lastSeenAt,
 	activityLabel,
+	topology,
 	children,
 }: {
 	name: string;
@@ -38,6 +40,7 @@ export function DeviceRow({
 	current: boolean;
 	status?: "online" | "offline" | undefined;
 	lastSeenAt?: string;
+	topology?: DeviceTopologySummary | undefined;
 	activityLabel?: string | undefined;
 	children?: ReactNode;
 }) {
@@ -50,6 +53,7 @@ export function DeviceRow({
 				: /ios|android/.test(platform)
 					? Smartphone
 					: Laptop;
+	const lanDirect = topology?.lanPeers?.find((peer) => peer.reachable);
 	const detail = [
 		systemName,
 		showPlatform ? t(`me.devices.platforms.${platform}`, { defaultValue: platform }) : undefined,
@@ -68,7 +72,7 @@ export function DeviceRow({
 		<li className="group/row relative flex min-h-[var(--row-height)] items-center gap-[var(--spacing-3)] px-[var(--spacing-4)] py-[var(--spacing-2)]">
 			<Icon className="size-[var(--icon-sm)] shrink-0 text-[var(--color-text-tertiary)]" aria-hidden />
 			<span className="flex min-w-0 flex-1 flex-col">
-				<span className="flex items-baseline gap-[var(--spacing-2)] text-body text-[var(--color-text-primary)]">
+				<span className="flex flex-wrap items-center gap-[var(--spacing-2)] text-body text-[var(--color-text-primary)]">
 					<span className="truncate" title={name}>
 						{name}
 					</span>
@@ -76,6 +80,14 @@ export function DeviceRow({
 						<span className="shrink-0 text-micro text-[var(--color-accent-text)]">
 							{t("me.account.sessionCurrent")}
 						</span>
+					) : null}
+					{topology?.sameHostWithCurrent ? <Badge tone="accent">{t("me.devices.links.sameHost")}</Badge> : null}
+					{!topology?.sameHostWithCurrent && lanDirect ? (
+						<Badge tone="neutral">
+							{lanDirect.rttMs !== undefined
+								? t("me.devices.links.lanDirectRtt", { rttMs: lanDirect.rttMs })
+								: t("me.devices.links.lanDirect")}
+						</Badge>
 					) : null}
 				</span>
 				<span className="wrap-anywhere text-caption text-[var(--color-text-tertiary)]">{detail}</span>
@@ -240,6 +252,7 @@ export function DevicesSection({
 				showPlatform={false}
 				current={device.current}
 				status={device.status === "online" || time === null ? device.status : undefined}
+				topology={device.topology}
 				activityLabel={activityLabel}
 			>
 				{renderDeviceAction?.(device)}

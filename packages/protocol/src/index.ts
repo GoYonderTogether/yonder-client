@@ -256,6 +256,17 @@ export {
 export * from "./connectors/mail.ts";
 export type { DeviceListResponse, DeviceSummary, UpdateDeviceRemarkRequest } from "./devices/devices.ts";
 export type {
+	DeviceLanEndpoint,
+	DeviceLanPeerCandidate,
+	DeviceLanPeerLink,
+	DeviceTopologySummary,
+	HostBridgeTarget,
+	LocalConfirmHandoffRequest,
+	LocalConfirmHandoffResponse,
+	LocalConfirmRequestPayload,
+	SameHostChallengeResponse,
+} from "./devices/links.ts";
+export type {
 	AddLiveMeetingNoteRequest,
 	CommitLiveMeetingClipRequest,
 	CommitLiveMeetingClipResponse,
@@ -264,6 +275,7 @@ export type {
 	JoinLiveMeetingSourceResponse,
 	MeetingLiveCaptionChanged,
 	MeetingLiveCaptureState,
+	MeetingLiveChapter,
 	MeetingLiveClip,
 	MeetingLiveCurrent,
 	MeetingLiveCurrentResponse,
@@ -274,6 +286,8 @@ export type {
 	MeetingLiveSource,
 	MeetingLiveSourcesChanged,
 	MeetingLiveStateChanged,
+	MeetingLiveSummary,
+	MeetingLiveSummaryState,
 	MeetingSourceRole,
 	SetLiveMeetingStateRequest,
 	SetLiveMeetingStateResponse,

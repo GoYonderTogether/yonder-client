@@ -261,6 +261,13 @@ export const accountMessagesEn = {
 				linux: "Linux",
 				miniprogram: "WeChat Mini Program",
 			},
+			links: {
+				sameHost: "Same-host linked",
+				lanDirect: "LAN direct",
+				lanDirectRtt: "LAN direct · {{rttMs}}ms",
+				toggleTitle: "Local & LAN direct link",
+				toggleSubtitle: "Automatically link same-host and local-network devices under your account.",
+			},
 			emptyTitle: "No devices yet",
 		},
 		general: {

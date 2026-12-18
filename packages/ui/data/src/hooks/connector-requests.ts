@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ConnectorId, ConnectorRequestView } from "@yonder/protocol";
+import type { ConnectorId, ConnectorRequestView, LocalConfirmHandoffRequest } from "@yonder/protocol";
 import { keys } from "../query/keys.ts";
 import { useApi } from "../query/provider.tsx";
 
@@ -37,8 +37,22 @@ export function useConnectorRequestActions() {
 		confirm: useMutation({
 			...actions,
 			/** `connectorIds` is what the card showed; the server refuses a card that changed since. */
-			mutationFn: ({ id, deviceId, connectorIds }: { id: string; deviceId?: string; connectorIds: ConnectorId[] }) =>
-				api.confirmConnectorRequest(id, { ...(deviceId ? { deviceId } : {}), connectorIds }),
+			mutationFn: ({
+				id,
+				deviceId,
+				connectorIds,
+				selectFolder,
+			}: {
+				id: string;
+				deviceId?: string;
+				connectorIds: ConnectorId[];
+				selectFolder?: true;
+			}) =>
+				api.confirmConnectorRequest(id, {
+					...(deviceId ? { deviceId } : {}),
+					connectorIds,
+					...(selectFolder ? { selectFolder } : {}),
+				}),
 		}),
 		cancel: useMutation({
 			...actions,
@@ -48,6 +62,10 @@ export function useConnectorRequestActions() {
 			...actions,
 			mutationFn: (id: string) => api.continueConnectorRequest(id),
 			onError: (_error, id) => client.invalidateQueries({ queryKey: keys.connectorRequest(id), exact: true }),
+		}),
+		handoffLocal: useMutation({
+			mutationFn: ({ id, body }: { id: string; body: LocalConfirmHandoffRequest }) =>
+				api.handoffLocalConnectorRequest(id, body),
 		}),
 	};
 }

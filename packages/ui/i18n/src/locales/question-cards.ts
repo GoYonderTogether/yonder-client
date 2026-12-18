@@ -1,5 +1,7 @@
 export const questionCardsEn = {
 	openSettings: "Open settings",
+	openOnDesktop: "Open on {{device}}",
+	handoffSent: "Opened on {{device}}.",
 	useDevice: "Continue on {{device}}",
 	needsDesktop: "Open this card in the desktop app.",
 	styleRetired: "This appearance style option is no longer available.",
@@ -30,6 +32,8 @@ export const questionCardsEn = {
 
 export const questionCardsZhCN = {
 	openSettings: "打开设置",
+	openOnDesktop: "在 {{device}} 上打开",
+	handoffSent: "已拉起 {{device}} 窗口。",
 	useDevice: "请在 {{device}} 上操作",
 	needsDesktop: "请在桌面客户端打开这张卡片。",
 	styleRetired: "界面风格选项已停用。",

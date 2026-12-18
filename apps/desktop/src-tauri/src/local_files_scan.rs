@@ -159,6 +159,12 @@ pub struct Options {
 pub struct Entry {
     pub path: PathBuf,
     pub is_dir: bool,
+    pub modified_at_ms: Option<u64>,
+}
+
+fn modified_at_ms(metadata: &std::fs::Metadata) -> Option<u64> {
+    let elapsed = metadata.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+    elapsed.as_millis().try_into().ok()
 }
 
 pub struct Walk {
@@ -241,6 +247,7 @@ pub fn walk(
                 vec![Entry {
                     path: root.to_path_buf(),
                     is_dir: false,
+                    modified_at_ms: modified_at_ms(&root_meta),
                 }]
             } else {
                 Vec::new()
@@ -346,10 +353,10 @@ pub fn walk(
             if is_dir {
                 directories.push(path);
             } else if meta.is_file() {
-                files.push(path);
+                files.push((path, modified_at_ms(&meta)));
             }
         }
-        for path in files {
+        for (path, modified_at_ms) in files {
             if !filter.keeps_file(&path) {
                 continue;
             }
@@ -360,6 +367,7 @@ pub fn walk(
             entries.push(Entry {
                 path,
                 is_dir: false,
+                modified_at_ms,
             });
         }
         if stop.is_none() {
@@ -374,6 +382,7 @@ pub fn walk(
                 entries.push(Entry {
                     path: path.clone(),
                     is_dir: true,
+                    modified_at_ms: None,
                 });
             }
         }

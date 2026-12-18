@@ -28,7 +28,12 @@ export function useUpdateNotificationPreferences() {
 		onMutate: async (body) => {
 			await queryClient.cancelQueries({ queryKey: keys.notifications() });
 			const previous = queryClient.getQueryData<NotificationPreferences>(keys.notifications());
-			if (previous) queryClient.setQueryData<NotificationPreferences>(keys.notifications(), { ...previous, ...body });
+			if (previous)
+				queryClient.setQueryData<NotificationPreferences>(keys.notifications(), {
+					...previous,
+					...body,
+					configured: body.configured ?? true,
+				});
 			return { previous };
 		},
 		onError: (_error, _body, context) => {

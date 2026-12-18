@@ -36,9 +36,7 @@ export function DeviceAccess({
 			if (!requiresOsPrepare(member.id)) return !member.id.startsWith("custom:");
 			if (!localFiles.prepare || blocked(member.id)) return false;
 			if (member.id.endsWith("-write") && blocked(member.id.slice(0, -6) as ConnectorId)) return false;
-			return (
-				limitedReadSkippedWrite("apple-contacts", localFiles.permissionStatus?.("apple-contacts")) !== member.id
-			);
+			return limitedReadSkippedWrite("apple-contacts", localFiles.permissionStatus?.("apple-contacts")) !== member.id;
 		});
 	const selected = available.filter((member) => choice?.has(member.id));
 	if (!device.current || (!choice && (device.status !== "online" || !available.length))) return null;

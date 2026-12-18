@@ -28,6 +28,7 @@ export function playMeetingAudio(
 	position: number,
 	read: (part: Part, signal: AbortSignal) => Promise<ArrayBuffer>,
 	onStart: () => void,
+	onDecoded?: ((part: Part, buffer: AudioBuffer) => void) | undefined,
 ) {
 	const controller = new AbortController();
 	const { signal } = controller;
@@ -57,6 +58,7 @@ export function playMeetingAudio(
 			}
 			signal.throwIfAborted();
 
+			onDecoded?.(part, buffer);
 			const from = Math.max(part.start, position);
 			const offset = ((from - part.start) / part.durationMs) * buffer.duration;
 			const start = Math.max(context.currentTime, current?.end ?? 0);

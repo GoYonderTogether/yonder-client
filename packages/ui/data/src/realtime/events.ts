@@ -78,6 +78,11 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 			void queryClient.invalidateQueries({ queryKey: keys.sessions() });
 			break;
 		}
+		case "device.link.updated": {
+			void queryClient.invalidateQueries({ queryKey: keys.devices() });
+			void queryClient.invalidateQueries({ queryKey: ["connector-request"] });
+			break;
+		}
 		case "conversation.updated": {
 			const cutoff = event.conversation.historyClearedThrough;
 			if (cutoff) applyChatHistoryClear(queryClient, event.conversation.id, cutoff);

@@ -83,14 +83,37 @@ export interface MailAccountPermissions {
 	send: boolean;
 }
 
+export type MailSetupFlow = "oauth_redirect" | "auth_code_paste" | "manual_imap";
+
+export interface MailQuickSetupGuide {
+	authCodePortalUrl?: string | undefined;
+	helpUrl?: string | undefined;
+	steps: string[];
+	pastePlaceholder?: string | undefined;
+}
+
+export interface MailPermissionDescriptor {
+	key: keyof MailAccountPermissions;
+	label: string;
+	description: string;
+	tools: string[];
+	defaultEnabled: boolean;
+}
+
 export interface MailProviderCatalogItem {
 	id: MailCloudProviderId;
+	displayName?: string | undefined;
 	authKind: MailAuthKind;
+	setupFlow?: MailSetupFlow | undefined;
+	requiresManualForm?: boolean | undefined;
+	supportsAliases?: boolean | undefined;
 	defaultExecutionLocation: MailExecutionLocation;
 	available: boolean;
 	unavailableReason?: "oauth_not_configured" | "requires_desktop" | undefined;
 	capabilities: MailProviderCapabilities;
 	helpUrl?: string | undefined;
+	quickSetup?: MailQuickSetupGuide | undefined;
+	permissionDescriptors?: MailPermissionDescriptor[] | undefined;
 }
 
 export interface MailProviderCatalogResponse {
@@ -102,6 +125,7 @@ export interface MailAccountView {
 	id: string;
 	provider: MailProviderId;
 	email: string;
+	aliases?: string[] | undefined;
 	displayName: string;
 	executionLocation: MailExecutionLocation;
 	deviceId: string | null;
@@ -127,6 +151,7 @@ export interface ConnectMailAccountRequest {
 	provider: "qq-mail" | "imap";
 	email: string;
 	authCode: string;
+	aliases?: string[] | undefined;
 	displayName?: string | undefined;
 	imapHost?: string | undefined;
 	imapPort?: number | undefined;
@@ -141,6 +166,7 @@ export interface UpdateMailAccountRequest {
 	expectedRevision: number;
 	enabled?: boolean | undefined;
 	displayName?: string | undefined;
+	aliases?: string[] | undefined;
 	permissions?: Partial<MailAccountPermissions> | undefined;
 }
 
@@ -213,6 +239,7 @@ export interface MailSendReceipt {
 	status: "confirmed" | "accepted_unverified" | "ambiguous";
 	accountId: string;
 	accountEmail: string;
+	fromAddress?: string | undefined;
 	rfcMessageId: string;
 	providerMessageId: string | null;
 	threadId: string | null;

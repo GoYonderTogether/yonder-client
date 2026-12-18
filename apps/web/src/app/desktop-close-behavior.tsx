@@ -56,7 +56,12 @@ function DesktopCloseBehaviorSetting({ mac, disabled, onApplied, onBusy }: { mac
 		try {
 			const { invoke } = await import("@tauri-apps/api/core");
 			await invoke("set_desktop_close_behavior", { behavior: next });
-			setBehavior(next);
+			const actual = await invoke<CloseBehavior>("get_desktop_close_behavior");
+			setBehavior(actual);
+			if (actual !== next) {
+				setError(true);
+				return;
+			}
 			onApplied?.();
 		} catch {
 			setError(true);

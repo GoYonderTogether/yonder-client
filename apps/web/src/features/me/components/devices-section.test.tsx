@@ -215,3 +215,50 @@ test("uses only valid heartbeats and relative time below thirty days", () => {
 	expect(formatLastOnline(ago(29 * 1440), "en", now)).toBe("29 days ago");
 	expect(formatLastOnline(ago(30 * 1440), "en", now)).toContain("2026");
 });
+test("shows verified same-host and LAN direct link badges on device rows", () => {
+	const previous = state.items;
+	state.items = [
+		{
+			id: "dev_mac",
+			name: "MacBook Pro",
+			platform: "macos",
+			current: false,
+			status: "online",
+			lastSeenAt: "2026-12-16T00:00:00Z",
+			appVersion: "1",
+			topology: { sameHostWithCurrent: true, sameHostPeerDeviceIds: ["dev_web"] },
+		},
+		{
+			id: "dev_ios",
+			name: "iPhone 16 Pro",
+			platform: "ios",
+			current: false,
+			status: "online",
+			lastSeenAt: "2026-12-16T00:00:00Z",
+			appVersion: "1",
+			topology: {
+				lanPeers: [
+					{
+						peerDeviceId: "dev_mac",
+						reachable: true,
+						rttMs: 4,
+						transport: "lan_tcp",
+						proxyBypassed: true,
+						verifiedAt: "2026-12-16T00:00:00Z",
+					},
+				],
+			},
+		},
+	];
+	try {
+		render(
+			<I18nextProvider i18n={createI18n("zh-CN")}>
+				<DevicesSection />
+			</I18nextProvider>,
+		);
+		expect(screen.getByText("同机已互联")).toBeVisible();
+		expect(screen.getByText("局域网直连 · 4ms")).toBeVisible();
+	} finally {
+		state.items = previous;
+	}
+});

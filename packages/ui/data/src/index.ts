@@ -61,8 +61,13 @@ export {
 	useResetBotConversation,
 	useSetConversationMuted,
 } from "./hooks/conversation-state.ts";
-export { useDeviceRegistration, useDevices,
-	useUpdateDeviceFavorite, useSignOutDevice, useUpdateDeviceRemark } from "./hooks/devices.ts";
+export {
+	useDeviceRegistration,
+	useDevices,
+	useSignOutDevice,
+	useUpdateDeviceFavorite,
+	useUpdateDeviceRemark,
+} from "./hooks/devices.ts";
 export { useFriendRequest, useFriendRequestActions, useFriendRequests } from "./hooks/friend-requests.ts";
 export { useChangeGoal, useGoals, useRemoveGoal } from "./hooks/goals.ts";
 export { useGroupActions } from "./hooks/groups.ts";
@@ -99,7 +104,7 @@ export { defaultChoiceId, findModelChoice, modelChoices, orderedModelIds } from 
 export { useNotificationPreferences, useUpdateNotificationPreferences } from "./hooks/notifications.ts";
 export { usePrivacy, useUpdatePrivacy } from "./hooks/privacy.ts";
 export { useProviderActions, useProviderActivity, useProviders } from "./hooks/providers.ts";
-export { useQuestionCardAction } from "./hooks/question-cards.ts";
+export { useQuestionCardAction, useQuestionCardLocalHandoff } from "./hooks/question-cards.ts";
 export {
 	useInvite,
 	useQuota,

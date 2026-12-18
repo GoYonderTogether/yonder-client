@@ -31,8 +31,10 @@ import { loadStableInstallationId, loadSystemDeviceName, SystemDeviceName, useDe
 import { DeviceModelRuntime } from "../lib/device-model-runtime.tsx";
 import { DeviceModelWireRuntime } from "../lib/device-model-wire-runtime.tsx";
 import { DeviceSetupRuntime } from "../lib/device-setup-runtime.tsx";
+import { HostBridgeRuntime, stopHostBridge } from "../lib/host-bridge-runtime.tsx";
 import type { KeychainStorage } from "../lib/keychain.ts";
 import { createKeychainStorage, isTauri } from "../lib/keychain.ts";
+import { LanDirectRuntime, stopLanDirect } from "../lib/lan-direct-runtime.tsx";
 import { appleResourcesSupported, localFilesSupported, resetLocalFiles } from "../lib/local-files.ts";
 import { LocalFilesRuntime } from "../lib/local-files-runtime.tsx";
 import { resetMeetingRecorder } from "../lib/meeting-recorder.ts";
@@ -159,6 +161,8 @@ function Localised() {
 				) : null}
 				{providerRelaySupported() ? <ProviderRelayRuntime /> : null}
 				{customConnectorsSupported() ? <CustomConnectorsRuntime /> : null}
+				{signedIn && !isContactWindow() ? <HostBridgeRuntime /> : null}
+				{signedIn && isTauri() && !isContactWindow() ? <LanDirectRuntime /> : null}
 				<UpdateOfferProvider
 					owner={signedIn && !isContactWindow() ? personId : undefined}
 					offersEnabled={registration.isSuccess}
@@ -190,6 +194,8 @@ async function changeSession() {
 		resetLocalFiles(),
 		resetMeetingRecorder(),
 		stopDesktopBotMcp().catch(() => {}),
+		stopHostBridge().catch(() => {}),
+		stopLanDirect().catch(() => {}),
 	]);
 }
 

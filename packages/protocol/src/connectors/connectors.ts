@@ -103,6 +103,8 @@ export interface ConnectorRequestView {
 	deviceName: string | null;
 	/** The device the Bot asked for, as the picker's default; never the target until the user allows. */
 	deviceHintId?: string | null;
+	/** The target Mac must select a folder; never an entire-device grant. */
+	selectFolder?: true;
 	/** Same order as `connectorIds`. */
 	connectionIds: string[];
 	/** The real reason when `state` is `failed`. */
@@ -126,7 +128,7 @@ export interface ConnectorGrant {
 	connectionId: string;
 	/** As wide as `ConnectorRequestView.connectorIds`: the device stores what the card asked for. */
 	connectorId: ConnectorId;
-	scope: "device";
+	scope: "device" | "folder";
 	capabilities: ConnectorCapabilities;
 	revision: number;
 }
@@ -138,6 +140,8 @@ export interface ConnectorRequestDevice {
 	platform: DeviceInfo["platform"];
 	online: boolean;
 	supported: boolean;
+	/** True when this desktop device is verified on the same host as the caller's session. */
+	sameHost?: boolean;
 }
 
 export interface ConnectorRequestDevicesResponse {
@@ -386,7 +390,7 @@ export type LocalFilesResult =
 	| {
 			kind: "search" | "index";
 			path: string;
-			entries: { path: string; type: "file" | "directory" }[];
+			entries: { path: string; type: "file" | "directory"; modifiedAtMs?: number }[];
 			truncated: boolean;
 			/** Present when `truncated`: the result cap or the scan budget ended the scan. */
 			stopReason?: ConnectorStopReason;

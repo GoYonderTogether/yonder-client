@@ -199,6 +199,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 							id: item.connectionId,
 							connectorId: item.connectorId,
 							scope: item.scope,
+							...(item.scope === "folder" ? { selectFolder: true } : {}),
 							capabilities: item.capabilities,
 							revision: item.revision,
 						},
@@ -359,7 +360,9 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			void refreshReady();
 		});
 		const stopForeground = files || apple ? subscribeForeground(() => void refreshReady()) : undefined;
-		const stopNativeFocus = apple ? subscribeNativeWindowFocus(() => void refreshReady()) : undefined;
+		const stopNativeFocus = files || apple ? subscribeNativeWindowFocus(() => void refreshReady()) : undefined;
+		// A job that finished while the window was closed still has to reach the Bot: the native
+		// watcher sends it once (recorded on disk), and this forwards it on the account socket.
 		let stopShell: (() => void) | undefined;
 		if (files)
 			void listenShellJobFinished((event) => {

@@ -12,7 +12,10 @@ use std::sync::OnceLock;
 
 pub(crate) const LOCAL_DEBUG_PROFILE: bool = matches!(option_env!("YONDER_LOCAL_DEBUG_PROFILE"), Some(value) if matches!(value.as_bytes(), [b'1']));
 pub(crate) const IDENTIFIER: &str = if LOCAL_DEBUG_PROFILE {
-    "dev.yonder.desktop.local-debug"
+    match option_env!("YONDER_DEBUG_BUNDLE_ID") {
+        Some(id) => id,
+        None => "dev.yonder.desktop.local-debug",
+    }
 } else {
     "dev.yonder.desktop"
 };

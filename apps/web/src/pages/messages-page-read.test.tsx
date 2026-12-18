@@ -21,6 +21,7 @@ vi.mock("@yonder/ui-shell", async (original) => ({
 	useShellChrome: () => ({ mode: "desktop" }),
 }));
 vi.mock("../lib/foreground.ts", () => ({
+	subscribeNativeWindowFocus: () => () => {},
 	isForeground: () => state.foreground,
 	useForeground: () => state.foreground,
 }));

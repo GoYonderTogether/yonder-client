@@ -463,6 +463,20 @@ for (const key of ["NSCalendarsUsageDescription", "NSCalendarsFullAccessUsageDes
 }
 execFileSync("/usr/bin/plutil", [
 	"-replace",
+	"NSLocalNetworkUsageDescription",
+	"-string",
+	"Discover your own Yonder devices on the local network for faster direct links / 发现同一局域网下你自己的 Yonder 设备以建立直连",
+	infoPlist,
+]);
+execFileSync("/usr/bin/plutil", [
+	"-replace",
+	"NSBonjourServices",
+	"-json",
+	JSON.stringify(["_yonder._tcp"]),
+	infoPlist,
+]);
+execFileSync("/usr/bin/plutil", [
+	"-replace",
 	"PHPhotoLibraryPreventAutomaticLimitedAccessAlert",
 	"-bool",
 	"true",

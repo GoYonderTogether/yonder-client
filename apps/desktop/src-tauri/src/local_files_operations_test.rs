@@ -419,3 +419,61 @@ fn discovery_receipts_keep_requested_paths_skip_binary_and_respect_limits() {
     assert!(!path_in_budget(&"😀".repeat(2049), 4096));
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn selected_folder_search_reports_modified_time_without_reading_or_scanning_siblings() {
+    let _guard = SCAN_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let base = std::env::temp_dir().join(format!("yonder-presentation-{}", nonce()));
+    let root = base.join("selected");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("路演稿-A.txt"), "old").unwrap();
+    fs::write(root.join("路演稿-B.txt"), "new").unwrap();
+    fs::write(base.join("路演稿-outside.txt"), "never show").unwrap();
+    for (name, seconds) in [("路演稿-A.txt", 100), ("路演稿-B.txt", 200), ("../路演稿-outside.txt", 300)] {
+        let file = fs::File::open(root.join(name)).unwrap();
+        file.set_times(fs::FileTimes::new().set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds))).unwrap();
+    }
+    let context = Context { owner_id: "mem_test".into(), device_id: "dev_test".into(), session_id: "ses_test".into() };
+    let grant = Grant { root: root.canonicalize().unwrap(), owner_id: context.owner_id.clone(),
+        device_id: context.device_id.clone(), connection_id: "con_read".into(),
+        scope: "folder".into(), connector_id: "local-files".into(),
+        capabilities: Capabilities::default(), revision: 2 };
+    let out = execute(&grant, &context, "search", ".", &json!({"query":"路演稿"}), &base,
+        &AtomicBool::new(false), u64::MAX).unwrap();
+    let files=out["entries"].as_array().unwrap();
+    assert_eq!(files.len(), 2);
+    let latest=files.iter().max_by_key(|row| row["modifiedAtMs"].as_u64()).unwrap();
+    assert_eq!(latest, &json!({"path":"路演稿-B.txt","type":"file","modifiedAtMs":200000}));
+    fs::remove_dir_all(base).unwrap();
+}
+
+#[test]
+fn folder_continuation_device_receipt_fixture() {
+    let Some(base) = std::env::var_os("YONDER_FOLDER_TEST_ROOT") else { return; };
+    let base = PathBuf::from(base).canonicalize().unwrap();
+    assert!(base.file_name().unwrap().to_string_lossy().starts_with("yonder-folder-flow-"));
+    let command: Value = serde_json::from_slice(&fs::read(base.join("command.json")).unwrap()).unwrap();
+    assert_eq!(command["connectorId"], "local-files");
+    assert_eq!(command["scope"], "folder");
+    assert_eq!(command["operation"], "search");
+    assert_eq!(command["capabilities"], json!({"fileTools":false,"terminal":false,"desktop":false,"browser":false}));
+    let conn = command["connectionId"].as_str().unwrap();
+    let context = Context {
+        owner_id: "mem_test".into(),
+        device_id: command["deviceId"].as_str().unwrap().into(),
+        session_id: "ses_test".into(),
+    };
+    let grant = Grant {
+        owner_id: context.owner_id.clone(),
+        device_id: context.device_id.clone(),
+        connection_id: conn.into(),
+        root: base.join("selected").canonicalize().unwrap(),
+        scope: "folder".into(),
+        connector_id: "local-files".into(),
+        capabilities: Capabilities::default(),
+        revision: command["revision"].as_u64().unwrap(),
+    };
+    let result = execute(&grant,&context,"search",command["path"].as_str().unwrap(),&command["args"],&base,
+        &AtomicBool::new(false),u64::MAX).unwrap();
+    fs::write(base.join("result.json"),serde_json::to_vec(&result).unwrap()).unwrap();
+}

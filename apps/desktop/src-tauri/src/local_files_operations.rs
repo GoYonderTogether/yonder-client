@@ -247,7 +247,12 @@ fn search(
             stop = Some(local_files_scan::StopReason::Budget);
             break;
         }
-        let item = json!({"path": shown, "type": if entry.is_dir { "directory" } else { "file" }});
+        let mut item = json!({"path": shown, "type": if entry.is_dir { "directory" } else { "file" }});
+        if operation == "search" {
+            if let Some(modified) = entry.modified_at_ms {
+                item["modifiedAtMs"] = json!(modified);
+            }
+        }
         let size = serde_json::to_vec(&item)
             .map_err(|_| "operation_failed")?
             .len()

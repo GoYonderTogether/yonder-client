@@ -14,6 +14,7 @@ import type {
 	PhoneChangeCodeRequest,
 	ProactivePreferences,
 	PushTokenRegistration,
+	SameHostChallengeResponse,
 	SendCodeResponse,
 	SetPasswordRequest,
 	UpdateDeviceRemarkRequest,
@@ -153,6 +154,10 @@ export function accountEndpoints(client: ApiClient) {
 				body: { favorite },
 			});
 		},
+		createSameHostChallenge(): Promise<SameHostChallengeResponse> {
+			return client.request("/v1/devices/same-host/challenges", { body: {} });
+		},
+
 		updateDeviceRemark(deviceId: string, body: UpdateDeviceRemarkRequest): Promise<{ ok: true }> {
 			return client.request(`/v1/devices/${encodeURIComponent(deviceId)}`, { method: "PATCH", body });
 		},

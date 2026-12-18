@@ -19,12 +19,25 @@ const state = vi.hoisted(() => ({
 	} | null,
 	invoke: vi.fn(),
 	cancel: vi.fn(),
+	handoffLocal: vi.fn(),
+	focusDesktop: vi.fn(),
+	devices: [] as { id: string; status: "online" | "offline"; topology?: { sameHostWithCurrent?: boolean } }[],
 	tauri: true,
 }));
 
 vi.mock("@yonder/ui-data", async (original) => ({
 	...(await original<typeof import("@yonder/ui-data")>()),
-	useConnectorRequestActions: () => ({ cancel: { mutate: state.cancel, isPending: false, isError: false } }),
+	useDevices: () => ({ data: { items: state.devices }, isLoading: false, isError: false }),
+	useConnectorRequestActions: () => ({
+		cancel: { mutate: state.cancel, isPending: false, isError: false },
+		handoffLocal: { mutateAsync: state.handoffLocal, isPending: false, isError: false },
+	}),
+}));
+vi.mock("../lib/host-bridge-runtime.tsx", () => ({
+	focusSameHostDesktop: state.focusDesktop,
+}));
+vi.mock("../lib/keychain.ts", () => ({
+	isTauri: () => state.tauri,
 }));
 vi.mock("../lib/local-files.ts", () => ({
 	invokeLocalFiles: state.invoke,
@@ -92,6 +105,7 @@ function show(row: ConnectorRequestView) {
 beforeEach(() => {
 	vi.resetAllMocks();
 	state.context = { ownerId: "mem_a", deviceId: "dev_a", sessionId: "ses_a" };
+	state.devices = [];
 	state.tauri = true;
 });
 
@@ -212,5 +226,38 @@ test("reject on a different device never invokes the local grant command", () =>
 	show(view());
 	fireEvent.click(screen.getByRole("button", { name: "Don't allow" }));
 	expect(state.cancel).toHaveBeenCalledExactlyOnceWith("request");
+	expect(state.invoke).not.toHaveBeenCalled();
+});
+
+test("on a verified same-host browser, unlocks choices and triggers desktop local confirmation handoff", async () => {
+	state.tauri = false;
+	state.context = null;
+	state.devices = [{ id: "dev_a", status: "online", topology: { sameHostWithCurrent: true } }];
+	state.handoffLocal.mockResolvedValue({
+		ok: true,
+		handoffId: "hnd_1",
+		focusNonce: "nonce_123",
+		bridgePort: 45974,
+		expiresAt: "2026-12-16T00:01:00.000Z",
+	});
+	show(view());
+	expect(screen.getByText("Same-host linked")).toBeVisible();
+	const btn = screen.getByRole("button", { name: "Confirm on desktop" });
+	expect(btn).toBeEnabled();
+	fireEvent.click(btn);
+	await waitFor(() =>
+		expect(state.handoffLocal).toHaveBeenCalledWith({
+			id: "request",
+			body: {
+				deviceId: "dev_a",
+				revision: 1,
+				entrySha256: "a".repeat(64),
+				allowedTools: ["lookup"],
+				allowWake: false,
+			},
+		}),
+	);
+	expect(state.focusDesktop).toHaveBeenCalledWith(45974, "nonce_123");
+	expect(await screen.findByText(/Confirmation opened on MacBook Pro/)).toBeVisible();
 	expect(state.invoke).not.toHaveBeenCalled();
 });

@@ -493,3 +493,82 @@ test("Android contacts: denied, grant from settings, focus, connect once, revoke
 	await expect(toggle).not.toBeChecked();
 	await expect.poll(actions).toContain("revoke");
 });
+
+test("QQ Mail consent stays in settings and the web surface does not receive a code", async ({ page }, info) => {
+	await page.addInitScript(() => {
+		Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" });
+		localStorage.setItem("dev.yonder.desktop.refresh-token", "qq-review-fixture");
+		const hooks = window as unknown as {
+			__TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => void };
+			isTauri: boolean;
+			__TAURI_INTERNALS__: {
+				invoke: (name: string, args?: Record<string, unknown>) => Promise<unknown>;
+				metadata: { currentWindow: { label: string }; currentWebview: { label: string } };
+				transformCallback: () => number;
+				unregisterCallback: () => void;
+			};
+			qqCalls: { name: string; args?: Record<string, unknown> }[];
+		};
+		hooks.qqCalls = [];
+		hooks.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
+		hooks.isTauri = true;
+		hooks.__TAURI_INTERNALS__ = {
+			invoke: async (name, args) => {
+				if (name.startsWith("qq_mail_")) hooks.qqCalls.push({ name, args });
+				if (name === "qq_mail_verify")
+					return args?.address === "retry@example.test"
+						? { status: "rejected" }
+						: { status: "verified", recent: 10, matches: 2 };
+				if (name === "get_desktop_refresh_token") return "qq-review-fixture";
+				if (name === "plugin:yonder-device-info|installation_id") return "native-fixture";
+				if (name === "plugin:yonder-device-info|system_name") return "MacBook Pro";
+				return null;
+			},
+			metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
+			transformCallback: () => 1,
+			unregisterCallback: () => {},
+		};
+	});
+	const candidateMac = { ...mac, current: true };
+	await openConnectors(page, [browser, phone, candidateMac]);
+	const card = page.getByRole("button", { name: /连接 · QQ 邮箱/ });
+	if (process.env.QQ_MAIL_BASELINE_ONLY === "1") {
+		await expect(page.getByRole("region", { name: candidateMac.name })).toBeVisible();
+		await expect(card).toHaveCount(0);
+		await page.screenshot({ path: info.outputPath("01-before-same-conditions.png") });
+		return;
+	}
+	await expect(card).toBeVisible();
+	await page.screenshot({ path: info.outputPath("02-after-connectors.png") });
+	await card.click();
+	const panel = page.getByRole("dialog", { name: "QQ 邮箱" });
+	await expect(panel.getByText("不修改邮件、不发信，也不保存授权码。", { exact: true })).toBeVisible();
+	await expect(panel.getByText("QQ 邮箱授权码", { exact: true })).toHaveCount(0);
+	await page.screenshot({ path: info.outputPath("03-after-consent.png") });
+	await panel.getByRole("button", { name: "继续", exact: true }).click();
+	await expect(panel.getByText("QQ 邮箱授权码", { exact: true })).toBeVisible();
+	await expect(panel.locator("input[type=password]")).toHaveCount(0);
+	const calls = () => page.evaluate(() => (window as unknown as { qqCalls: unknown[] }).qqCalls);
+	await expect.poll(calls).toContainEqual(expect.objectContaining({ name: "qq_mail_field_place" }));
+	await panel.getByRole("button", { name: "取消" }).click();
+	await expect(panel).toBeHidden();
+	await expect(card).toBeFocused();
+	await expect.poll(calls).toContainEqual(expect.objectContaining({ name: "qq_mail_field_clear" }));
+	await card.click();
+	await panel.getByRole("button", { name: "继续", exact: true }).click();
+	await panel.getByRole("textbox", { name: "邮箱地址" }).fill("retry@example.test");
+	await panel.getByRole("button", { name: "验证只读连接" }).click();
+	await expect(panel.getByRole("alert")).toHaveText("请核对邮箱地址和授权码，再试一次。");
+	await panel.getByRole("textbox", { name: "邮箱地址" }).fill("sample@example.test");
+	await expect(panel.getByRole("textbox", { name: /搜索关键词/ })).toHaveCount(0);
+	await page.screenshot({ path: info.outputPath("06-entry-clean.png") });
+	await panel.getByRole("button", { name: "验证只读连接" }).click();
+	await expect(panel.getByRole("status")).toHaveText("只读验证成功。");
+	await expect(panel.getByText(/最近 10 封|命中 2 封/)).toHaveCount(0);
+	await page.screenshot({ path: info.outputPath("04-after-verified.png") });
+	await expect
+		.poll(calls)
+		.toContainEqual({ name: "qq_mail_verify", args: { address: "sample@example.test", search: "" } });
+	await panel.getByRole("button", { name: "完成" }).click();
+	await expect(panel).toBeHidden();
+});

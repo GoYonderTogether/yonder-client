@@ -1,19 +1,21 @@
 import { connectorRequestReason } from "@yonder/chat-model";
 import { InteractionCard, InteractionCardActions } from "@yonder/chat-presentation";
 import { type ConnectorId, ERROR_CODES } from "@yonder/protocol";
-import { Button, InlineError, LoadingRow, Spinner } from "@yonder/ui-components";
+import { Badge, Button, InlineError, LoadingRow, Spinner } from "@yonder/ui-components";
 import { ApiError, useConnectorRequest, useConnectorRequestActions, useConnectorRequestDevices } from "@yonder/ui-data";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Check, LockKeyhole, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConnectorArtwork } from "../features/me/connectors/connector-artwork.tsx";
+import { localFilesSupported, useLocalFilesContext } from "../lib/local-files.ts";
 import { CustomConnectorRequestCard } from "./custom-connector-request-card.tsx";
 
 export function ConnectorRequestCard({ id }: { id: string }) {
 	const { t } = useTranslation();
 	const request = useConnectorRequest(id);
 	const actions = useConnectorRequestActions();
+	const local = useLocalFilesContext();
 	const [selected, setSelected] = useState<string | null>();
 	const [picking, setPicking] = useState(false);
 	const deviceChoice = useId();
@@ -22,6 +24,7 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 	const retry = row?.state === "expired" || row?.state === "failed";
 	// A custom proposal is confirmed on its device, so this card never fetches a device list for it.
 	const confirmable = !request.isError && (row?.state === "pending" || retry) && !row?.proposal;
+	const folderOnDevice = localFilesSupported() && !!row?.deviceHintId && local?.deviceId === row.deviceHintId;
 	const devices = useConnectorRequestDevices(id, confirmable);
 
 	// A Bot-written connector's card is its own shape: it shows the manifest and is confirmed on
@@ -61,14 +64,18 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 
 	const selectable = devices.isError
 		? []
-		: (devices.data?.items ?? []).filter((device) => device.online && device.supported);
+		: (devices.data?.items ?? []).filter(
+				(device) => device.online && device.supported && (!row.selectFolder || device.id === row.deviceHintId),
+			);
 	const preferred = row.deviceHintId ?? (retry ? row.deviceId : null);
+	const sameHostDevice = selectable.find((item) => item.sameHost);
 	const device =
 		selected === undefined
 			? (selectable.find((item) => item.id === preferred) ??
-				(!preferred && selectable.length === 1 ? selectable[0] : undefined))
+				(!preferred ? (sameHostDevice ?? (selectable.length === 1 ? selectable[0] : undefined)) : undefined))
 			: selectable.find((item) => item.id === selected);
-	const showPicker = confirmable && (picking || !device);
+	const mayConfirm = confirmable && (!row.selectFolder || folderOnDevice);
+	const showPicker = mayConfirm && (picking || !device);
 	const deviceName = confirmable ? device?.name : row.deviceName;
 	const scope = connectorIds.includes("local-files")
 		? connectorIds.includes("computer-control")
@@ -76,14 +83,23 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 			: "read"
 		: "write";
 	const settled = row.state === "granted" || row.state === "cancelled";
-	const title = settled
-		? t(`connectors.requestState.${row.state}`)
-		: deviceName
-			? t(`connectors.requestTitle.${scope}`, { device: deviceName })
-			: t(confirmable ? "connectors.requestDevicesTitle" : "connectors.requestCardTitle");
+	const title =
+		row.selectFolder && !settled
+			? t("connectors.requestFolderTitle")
+			: settled
+				? t(`connectors.requestState.${row.state}`)
+				: deviceName
+					? t(`connectors.requestTitle.${scope}`, { device: deviceName })
+					: t(confirmable ? "connectors.requestDevicesTitle" : "connectors.requestCardTitle");
 	const reason = connectorRequestReason(row.reason);
-	const range = t(`connectors.requestScope.${scope}`);
-	const detail = deviceName ? (reason ? t("connectors.requestDetail", { reason, scope: range }) : range) : undefined;
+	const range = row.selectFolder ? t("connectors.requestFolderScope") : t(`connectors.requestScope.${scope}`);
+	const detail = row.selectFolder
+		? t("connectors.requestFolderScope")
+		: deviceName
+			? reason
+				? t("connectors.requestDetail", { reason, scope: range })
+				: range
+			: undefined;
 	const canResume = row.state === "granted" && row.continuation === "failed" && !row.continuationFailure;
 	const cancellable = row.state === "pending" || row.state === "dispatched";
 	const busy = actions.confirm.isPending || actions.cancel.isPending;
@@ -93,7 +109,7 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 
 	function allow(deviceId: string, shownConnectors: ConnectorId[]) {
 		actions.confirm.mutate(
-			{ id, connectorIds: shownConnectors, deviceId },
+			{ id, connectorIds: shownConnectors, deviceId, ...(row?.selectFolder ? { selectFolder: true } : {}) },
 			{
 				onError: (error) => {
 					if (!(error instanceof ApiError)) return;
@@ -109,9 +125,11 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 
 	const stateText = t(`connectors.requestState.${row.state}`);
 	const settledCard = settled && !canResume;
-	const settledTitle = row.deviceName
-		? t(`connectors.requestTitle.${scope}`, { device: row.deviceName })
-		: t("connectors.requestCardTitle");
+	const settledTitle = row.selectFolder
+		? t("connectors.requestFolderReceipt")
+		: row.deviceName
+			? t(`connectors.requestTitle.${scope}`, { device: row.deviceName })
+			: t("connectors.requestCardTitle");
 	return (
 		<InteractionCard
 			as="div"
@@ -119,13 +137,15 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 			className={settledCard ? "interaction-card-settled" : "interaction-card-auth"}
 			label={title}
 			detail={
-				settledCard
+				row.selectFolder
 					? range
-					: settled
-						? row.deviceName
-							? t("connectors.requestDevice", { device: row.deviceName })
-							: undefined
-						: detail
+					: settledCard
+						? range
+						: settled
+							? row.deviceName
+								? t("connectors.requestDevice", { device: row.deviceName })
+								: undefined
+							: detail
 			}
 			marker={
 				settledCard ? (
@@ -157,6 +177,11 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 				<InlineError>
 					{(ERROR_CODES as readonly string[]).includes(storedFailure) ? t(`errors.${storedFailure}`) : storedFailure}
 				</InlineError>
+			) : null}
+			{confirmable && row.selectFolder && !folderOnDevice ? (
+				<p className="interaction-card-status">
+					{t("connectors.requestFolderOnMac", { device: row.deviceName ?? "" })}
+				</p>
 			) : null}
 			{showPicker ? (
 				devices.isPending ? (
@@ -194,6 +219,7 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 										}}
 									/>
 									<span className="interaction-card-device-name">{item.name}</span>
+									{item.sameHost ? <Badge tone="accent">{t("connectors.requestSameHostBadge")}</Badge> : null}
 								</label>
 							);
 						})}
@@ -223,14 +249,20 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 							{t(row.state === "pending" ? "connectors.requestDeny" : "app.cancel")}
 						</Button>
 					) : null}
-					{confirmable && device ? (
+					{mayConfirm && device ? (
 						<Button
 							variant="primary"
 							loading={actions.confirm.isPending}
 							disabled={actions.cancel.isPending}
 							onClick={() => allow(device.id, connectorIds)}
 						>
-							{t(retry ? "connectors.requestRetry" : "connectors.requestAllow")}
+							{t(
+								row.selectFolder
+									? "connectors.requestFolderChoose"
+									: retry
+										? "connectors.requestRetry"
+										: "connectors.requestAllow",
+							)}
 						</Button>
 					) : null}
 					{canResume ? (

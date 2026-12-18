@@ -165,7 +165,7 @@ function Choices<T extends string>({
 	const [saving, setSaving] = useState(false);
 	const [failed, setFailed] = useState(false);
 	async function apply() {
-		if (disabled || saving || !draft) return;
+		if (disabled || saving || !draft || draft === current) return;
 		setSaving(true);
 		setFailed(false);
 		try {
@@ -196,7 +196,12 @@ function Choices<T extends string>({
 			{failed ? <InlineError>{t("questionCards.saveFailed")}</InlineError> : null}
 			<InteractionCardActions as="div">
 				{!saving && skip}
-				<Button variant="primary" loading={saving} disabled={disabled || saving || !draft} onClick={() => void apply()}>
+				<Button
+					variant="primary"
+					loading={saving}
+					disabled={disabled || saving || !draft || draft === current}
+					onClick={() => void apply()}
+				>
 					{t("questionCards.applySettings")}
 				</Button>
 			</InteractionCardActions>

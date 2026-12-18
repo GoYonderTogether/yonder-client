@@ -174,16 +174,22 @@ test("Mac device management requests one permission at a time and refreshes on r
 	await expect
 		.poll(() => page.evaluate(() => (window as unknown as { focusListeners: Set<number> }).focusListeners.size))
 		.toBe(1);
-	await page.evaluate(() => {
-		(
-			window as unknown as { returnFromSystemSettings: (status: Record<string, string>) => void }
-		).returnFromSystemSettings({
-			microphone: "denied",
-			screenRecording: "granted",
-			accessibility: "granted",
-			diskAccess: "granted",
-		});
-	});
+	const returned = (changes: Record<string, string>) =>
+		page.evaluate((status) => {
+			(
+				window as unknown as { returnFromSystemSettings: (settings: Record<string, string>) => void }
+			).returnFromSystemSettings(status);
+		}, changes);
+	await returned({});
+	await expect(recording.getByText("未开启", { exact: true })).toBeVisible();
+	await expect(accessibility.getByText("未开启", { exact: true })).toBeVisible();
+	await expect(disk.getByText("未开启", { exact: true })).toBeVisible();
+	await returned({ microphone: "denied", accessibility: "granted" });
+	await expect(accessibility.getByText("已开启", { exact: true })).toBeVisible();
+	await expect(recording.getByText("未开启", { exact: true })).toBeVisible();
+	await expect(disk.getByText("未开启", { exact: true })).toBeVisible();
+	await expect(modal.getByText("已开启", { exact: true })).toHaveCount(1);
+	await returned({ microphone: "denied", screenRecording: "granted", accessibility: "granted", diskAccess: "granted" });
 	await expect(microphone.getByRole("button", { name: "开启权限" })).toBeEnabled();
 	await expect(disk.getByRole("button", { name: "打开设置" })).toBeEnabled();
 	await expect(modal.getByText("已开启", { exact: true })).toHaveCount(3);

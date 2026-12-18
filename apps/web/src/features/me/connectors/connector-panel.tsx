@@ -2,7 +2,7 @@ import type { ConnectorInstance, DeviceSummary } from "@yonder/protocol";
 import { Button, ListGroup } from "@yonder/ui-components";
 import { useConnectorActions } from "@yonder/ui-data";
 import { ConfirmDialog, Overlay, useShellChrome } from "@yonder/ui-shell";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { deviceDisplayName } from "../components/devices-section.tsx";
 import { ConnectorArtwork } from "./connector-artwork.tsx";
@@ -11,10 +11,11 @@ import { applePairKey, type ConnectorGroup, groupKey, TERMINAL_MEMBER } from "./
 import type { LocalFilesAdapter } from "./local-files-adapter.ts";
 
 export interface ConnectorPanelProps {
-	group: ConnectorGroup;
+	group?: ConnectorGroup;
+	preview?: { title: string; artwork: string; description: string; content: ReactNode };
 	/** Every device that can take at least one member of the group, the one opened from first. */
-	devices: readonly DeviceSummary[];
-	instances: readonly ConnectorInstance[];
+	devices?: readonly DeviceSummary[];
+	instances?: readonly ConnectorInstance[];
 	localFiles?: LocalFilesAdapter | undefined;
 	onTry?: ((draft: string) => void) | undefined;
 	/** Refetch devices and grants, for the retry mark on a dropped device. */
@@ -31,8 +32,9 @@ export interface ConnectorPanelProps {
  */
 export function ConnectorPanel({
 	group,
-	devices,
-	instances,
+	preview,
+	devices = [],
+	instances = [],
 	localFiles,
 	onTry,
 	onRetry,
@@ -44,10 +46,10 @@ export function ConnectorPanel({
 	const [closing, setClosing] = useState(false);
 	const [closeError, setCloseError] = useState(false);
 	const { mode } = useShellChrome();
-	const key = groupKey(group);
-	const applePair = applePairKey(group.id);
+	const key = group ? groupKey(group) : "";
+	const applePair = group && applePairKey(group.id);
 	const grants = instances.filter(
-		(item) => item.scope === "device" && group.members.some((member) => member.id === item.connectorId),
+		(item) => item.scope === "device" && group?.members.some((member) => member.id === item.connectorId),
 	);
 	const readyDevices = devices.filter(
 		(device) =>
@@ -59,7 +61,7 @@ export function ConnectorPanel({
 					item.status === "online" &&
 					(applePair
 						? item.connectorId === applePair
-						: group.members.some((member) => member.id !== TERMINAL_MEMBER && member.id === item.connectorId)),
+						: group?.members.some((member) => member.id !== TERMINAL_MEMBER && member.id === item.connectorId)),
 			),
 	);
 
@@ -88,7 +90,7 @@ export function ConnectorPanel({
 	return (
 		<Overlay
 			open
-			title={t(`connectors.${key}.name`)}
+			title={preview?.title ?? t(`connectors.${key}.name`)}
 			mode={mode}
 			mobilePresentation="large-sheet"
 			closeLabel={t("app.close")}
@@ -96,65 +98,75 @@ export function ConnectorPanel({
 		>
 			<div className="flex flex-col gap-[var(--spacing-5)] p-[var(--spacing-4)]">
 				<div className="flex items-center gap-[var(--spacing-3)]">
-					<ConnectorArtwork id={group.id} size={36} />
-					<p className="text-body text-[var(--color-text-secondary)]">{t(`connectors.${key}.description`)}</p>
+					<ConnectorArtwork id={preview?.artwork ?? group?.id ?? "mail"} size={36} />
+					<p className="text-body text-[var(--color-text-secondary)]">
+						{preview?.description ?? t(`connectors.${key}.description`)}
+					</p>
 				</div>
-				<ListGroup title={t("connectors.sheet.devices")}>
-					{devices.map((device, index) => (
-						<DeviceSwitches
-							key={device.id}
-							members={
-								applePair ? group.members.filter((member) => member.platforms.includes(device.platform)) : group.members
-							}
-							device={device}
-							instances={instances.filter((item) => item.deviceId === device.id)}
-							localFiles={localFiles}
-							onRetry={onRetry}
-							connectButton={index === 0}
-						/>
-					))}
-				</ListGroup>
-				{onTry && grants.length ? (
-					readyDevices.length ? (
-						<div className="flex flex-col gap-[var(--spacing-2)]">
-							{readyDevices.map((device) => (
-								<Button
+				{preview ? (
+					preview.content
+				) : group ? (
+					<>
+						<ListGroup title={t("connectors.sheet.devices")}>
+							{devices.map((device, index) => (
+								<DeviceSwitches
 									key={device.id}
-									variant="primary"
-									size="lg"
-									className="rounded-[var(--radius-full)]!"
-									onClick={() => {
-										onClose();
-										onTry(t(`connectors.${key}.trial`, { device: deviceDisplayName(device) }));
-									}}
-								>
-									{readyDevices.length > 1
-										? t("connectors.sheet.tryOn", { device: deviceDisplayName(device) })
-										: t("connectors.sheet.try")}
-								</Button>
+									members={
+										applePair
+											? group.members.filter((member) => member.platforms.includes(device.platform))
+											: group.members
+									}
+									device={device}
+									instances={instances.filter((item) => item.deviceId === device.id)}
+									localFiles={localFiles}
+									onRetry={onRetry}
+									connectButton={index === 0}
+								/>
 							))}
-						</div>
-					) : (
-						<div className="flex flex-col gap-[var(--spacing-2)]">
-							<Button variant="primary" size="lg" className="rounded-[var(--radius-full)]!" disabled>
-								{t("connectors.sheet.try")}
+						</ListGroup>
+						{onTry && grants.length ? (
+							readyDevices.length ? (
+								<div className="flex flex-col gap-[var(--spacing-2)]">
+									{readyDevices.map((device) => (
+										<Button
+											key={device.id}
+											variant="primary"
+											size="lg"
+											className="rounded-[var(--radius-full)]!"
+											onClick={() => {
+												onClose();
+												onTry(t(`connectors.${key}.trial`, { device: deviceDisplayName(device) }));
+											}}
+										>
+											{readyDevices.length > 1
+												? t("connectors.sheet.tryOn", { device: deviceDisplayName(device) })
+												: t("connectors.sheet.try")}
+										</Button>
+									))}
+								</div>
+							) : (
+								<div className="flex flex-col gap-[var(--spacing-2)]">
+									<Button variant="primary" size="lg" className="rounded-[var(--radius-full)]!" disabled>
+										{t("connectors.sheet.try")}
+									</Button>
+									<p className="text-center text-caption text-[var(--color-text-tertiary)]">
+										{t("connectors.sheet.tryOffline")}
+									</p>
+								</div>
+							)
+						) : null}
+						{grants.length ? (
+							<Button
+								variant="danger"
+								onClick={() => {
+									setCloseError(false);
+									setConfirmClose(true);
+								}}
+							>
+								{t("connectors.sheet.closeAll")}
 							</Button>
-							<p className="text-center text-caption text-[var(--color-text-tertiary)]">
-								{t("connectors.sheet.tryOffline")}
-							</p>
-						</div>
-					)
-				) : null}
-				{grants.length ? (
-					<Button
-						variant="danger"
-						onClick={() => {
-							setCloseError(false);
-							setConfirmClose(true);
-						}}
-					>
-						{t("connectors.sheet.closeAll")}
-					</Button>
+						) : null}
+					</>
 				) : null}
 			</div>
 			<ConfirmDialog

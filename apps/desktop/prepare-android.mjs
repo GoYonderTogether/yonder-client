@@ -313,6 +313,15 @@ if (existsSync(manifest)) {
 			'<uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <application',
 		);
 	}
+	for (const permission of [
+		"android.permission.ACCESS_NETWORK_STATE",
+		"android.permission.ACCESS_WIFI_STATE",
+		"android.permission.CHANGE_WIFI_MULTICAST_STATE",
+	]) {
+		if (!source.includes(permission)) {
+			source = source.replace(/<application\b/, `<uses-permission android:name="${permission}" />\n    <application`);
+		}
+	}
 	if (source !== original) writeFileSync(manifest, source);
 }
 prepareAndroidUpdate(android, join(root, "android"));

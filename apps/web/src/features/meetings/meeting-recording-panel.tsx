@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import type { LiveTimelineItem, liveTranscriptEntries } from "../../app/live-transcript.ts";
 import type { MeetingPhoto } from "../../lib/meeting-photos.ts";
 import { recordingDuration } from "./index.ts";
+import { MeetingLiveDocument } from "./meeting-live-document.tsx";
 import { useMeetingLocalMedia } from "./meeting-local-media.tsx";
 import { MeetingPhotoGallery } from "./meeting-photo-gallery.tsx";
 import type { InputStatus } from "./meeting-recorder-capsule.tsx";
@@ -56,6 +57,7 @@ export function MeetingRecordingPanel({
 	offline,
 	previewError,
 	liveSummary,
+	liveSummaryState,
 	onRemoveMedia,
 	photoArchiveError,
 	deviceLeftName,
@@ -89,6 +91,7 @@ export function MeetingRecordingPanel({
 	offline: boolean;
 	previewError?: string | undefined;
 	liveSummary?: MeetingLiveCurrent["liveSummary"];
+	liveSummaryState?: MeetingLiveCurrent["liveSummaryState"];
 	onRemoveMedia?: ((kind: "photo" | "clip", id: string) => Promise<void>) | undefined;
 	photoArchiveError?: boolean | undefined;
 	deviceLeftName?: string | undefined;
@@ -271,15 +274,15 @@ export function MeetingRecordingPanel({
 						</div>
 					</MeetingTranscriptScroll>
 					<section className="meeting-live-summary" aria-label={t("meetingRecorder.liveSummary")}>
-						{liveSummary ? (
-							<>
-								<h3>{liveSummary.title}</h3>
+						<p role="status" className="meeting-summary-empty">
+							{t(
+								`meetingRecorder.liveDraftStatus.${offline ? "offline" : (liveSummaryState ?? (liveSummary ? "ready" : "waiting"))}`,
+							)}
+							{liveSummary ? (
 								<small>{t("meetingRecorder.summaryThrough", { time: recordingDuration(liveSummary.throughMs) })}</small>
-								<p>{liveSummary.body}</p>
-							</>
-						) : (
-							<p className="meeting-summary-empty">{t("meetingRecorder.summaryWaiting")}</p>
-						)}
+							) : null}
+						</p>
+						{liveSummary ? <MeetingLiveDocument summary={liveSummary} /> : null}
 					</section>
 				</div>
 			</div>

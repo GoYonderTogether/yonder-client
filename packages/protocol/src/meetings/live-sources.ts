@@ -41,15 +41,24 @@ export interface MeetingLivePhotoItem {
 
 export type MeetingLiveCaptureState = "recording" | "paused" | "ended";
 
-/** Draft generated from confirmed speech up to this position, measured from recording start. */
-export interface MeetingLiveSummary {
+export interface MeetingLiveChapter {
 	title: string;
 	body: string;
+}
+export type MeetingLiveSummaryState = "disabled" | "waiting" | "updating" | "ready" | "failed";
+
+/** Draft generated from confirmed speech up to this position, measured from recording start. */
+export interface MeetingLiveSummary extends MeetingLiveChapter {
+	/** Stable, append-only chapters; top-level title and body are the current topic. */
+	chapters?: MeetingLiveChapter[];
+	/** Changed paragraphs in the latest accepted update. Chapter indices are stable; null means the rolling section. */
+	changed?: { chapter: number | null; paragraph: number }[];
 	throughMs: number;
 }
 
 /** Everything the joining device and the panel need about a recording in progress. */
 export interface MeetingLiveCurrent {
+	liveSummaryState?: MeetingLiveSummaryState;
 	liveSummary?: MeetingLiveSummary;
 	meetingId: string;
 	clientRecordingId?: string;

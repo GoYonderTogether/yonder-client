@@ -8,6 +8,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
 	request: null as unknown,
+	localDevice: null as string | null,
 	devices: { items: [] as ConnectorRequestDevice[] },
 	devicesError: false,
 	confirm: vi.fn(),
@@ -15,6 +16,10 @@ const state = vi.hoisted(() => ({
 	resume: vi.fn(),
 	refetch: vi.fn(),
 	refreshDevices: vi.fn(),
+}));
+vi.mock("../lib/local-files.ts", () => ({
+	localFilesSupported: () => !!state.localDevice,
+	useLocalFilesContext: () => (state.localDevice ? { deviceId: state.localDevice } : null),
 }));
 vi.mock("@yonder/ui-data", async (original) => {
 	const actual = await original<typeof import("@yonder/ui-data")>();
@@ -75,6 +80,7 @@ const pc: ConnectorRequestDevice = {
 };
 beforeEach(() => {
 	state.request = view();
+	state.localDevice = null;
 	state.devicesError = false;
 	state.devices = { items: [mac] };
 	vi.resetAllMocks();
@@ -242,4 +248,40 @@ test("a permanent continuation failure explains why the granted task cannot rest
 	show();
 	expect(screen.getByRole("alert")).toHaveTextContent("Device permissions changed");
 	expect(screen.queryByRole("button")).toBeNull();
+});
+
+test("a folder request never offers approval away from the target Mac", () => {
+	state.request = view({ selectFolder: true, deviceHintId: mac.id, deviceName: mac.name });
+	state.localDevice = pc.id;
+	show();
+	expect(screen.getByText("Open this card in Yonder on MacBook Pro.")).toBeVisible();
+	expect(choose("Choose folder")).not.toBeInTheDocument();
+	expect(choose("Allow")).not.toBeInTheDocument();
+	expect(state.confirm).not.toHaveBeenCalled();
+});
+
+test("target Mac submits a folder-only confirmation", () => {
+	state.request = view({ selectFolder: true, deviceHintId: mac.id, deviceName: mac.name });
+	state.localDevice = mac.id;
+	show();
+	click("Choose folder");
+	expect(state.confirm).toHaveBeenCalledExactlyOnceWith(
+		{ id: "request", deviceId: mac.id, connectorIds: ["local-files"], selectFolder: true },
+		expect.anything(),
+	);
+});
+
+test("a settled folder receipt retains the card shell without claiming whole-device access", () => {
+	state.request = view({
+		selectFolder: true,
+		state: "granted",
+		deviceHintId: mac.id,
+		deviceId: mac.id,
+		deviceName: mac.name,
+	});
+	show();
+	expect(screen.getByText("Only the selected folder is available to read.")).toBeVisible();
+	expect(screen.queryByText(/all files this system account/)).not.toBeInTheDocument();
+	expect(screen.getByText("Allowed")).toBeVisible();
+	expect(choose("Allow")).not.toBeInTheDocument();
 });

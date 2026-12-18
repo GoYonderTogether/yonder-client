@@ -5,7 +5,9 @@ export type ConnectorPermissionStatus = NonNullable<ReturnType<NonNullable<Local
 
 /** Connectors that expose an OS settings deep-link when system permission is missing. */
 export function hasPermissionSettings(id?: ConnectorId): boolean {
-	return Boolean(id?.startsWith("apple-") || (id?.startsWith("android-") && id !== "android-files" && id !== "android-clock"));
+	return Boolean(
+		id?.startsWith("apple-") || (id?.startsWith("android-") && id !== "android-files" && id !== "android-clock"),
+	);
 }
 
 /** Connectors that require OS consent before enabling on this device. */

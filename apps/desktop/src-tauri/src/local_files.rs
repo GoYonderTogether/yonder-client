@@ -82,6 +82,31 @@ pub async fn local_files_reset(app: AppHandle, window: WebviewWindow) -> Result<
     .await
 }
 
+#[cfg(target_os = "macos")]
+async fn choose_read_folder(app: &AppHandle, window: &WebviewWindow) -> Result<PathBuf, String> {
+    if !window.is_focused().unwrap_or(false) {
+        return Err("permission_denied".into());
+    }
+    extern "C" {
+        fn yonder_pick_read_folder() -> *mut std::os::raw::c_char;
+        fn yonder_release_read_folder(path: *mut std::os::raw::c_char);
+    }
+    use std::os::unix::ffi::OsStrExt;
+    let (send, receive) = std::sync::mpsc::channel();
+    app.run_on_main_thread(move || {
+        let chosen = unsafe {
+            let ptr = yonder_pick_read_folder();
+            if ptr.is_null() { None } else {
+                let p = PathBuf::from(std::ffi::OsStr::from_bytes(std::ffi::CStr::from_ptr(ptr).to_bytes()));
+                yonder_release_read_folder(ptr);
+                Some(p)
+            }
+        };
+        let _ = send.send(chosen);
+    }).map_err(|_| "read_failed")?;
+    off_thread(move || receive.recv().ok().flatten().ok_or_else(|| "permission_denied".into())).await
+}
+
 #[tauri::command]
 pub async fn local_files_authorize(
     app: AppHandle,
@@ -126,6 +151,17 @@ pub async fn local_files_authorize(
     if connector == "local-files" && caps.file_tools {
         return Err("permission_denied".into());
     }
+    let picked = if config["selectFolder"] == true {
+        if scope != "folder" || connector != "local-files" || caps.file_tools || caps.terminal || caps.desktop || caps.browser {
+            return Err("permission_denied".into());
+        }
+        #[cfg(target_os = "macos")]
+        { Some(choose_read_folder(&app, &window).await?) }
+        #[cfg(not(target_os = "macos"))]
+        { return Err("permission_denied".into()); }
+    } else {
+        None
+    };
     off_thread(move || {
         let file = grant_file(&app)?;
         let state = app.state::<LocalFilesState>();
@@ -133,12 +169,16 @@ pub async fn local_files_authorize(
         // The account, device or session can switch, and a revoke can land, between the request
         // and this write, so the context is checked again against the store itself.
         store.require(&context)?;
-        let root = store
+        let root = if let Some(path) = picked {
+            let canonical = path.canonicalize().map_err(|_| "permission_denied")?;
+            if canonical.parent().is_none() { return Err("permission_denied".into()); }
+            canonical
+        } else { store
             .grants
             .iter()
             .find(|g| g.connection_id == id && g.matches(&context))
             .map(|g| g.root.clone())
-            .unwrap_or_default();
+            .unwrap_or_default() };
         if scope == "folder" && (!root.is_dir() || connector != "local-files") {
             return Err("permission_denied".into());
         }

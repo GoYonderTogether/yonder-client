@@ -1,8 +1,10 @@
 import type { DeviceSummary } from "@yonder/protocol";
+import { ListGroup, ListSwitch } from "@yonder/ui-components";
 import { type ModelChoice, useMe } from "@yonder/ui-data";
 import { PageFrame } from "@yonder/ui-shell";
 import { lazy, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useDeviceLinksEnabled } from "../../../lib/device-links-preference.ts";
 import { AboutSection } from "../components/about-section.tsx";
 import { AccountSection } from "../components/account-section.tsx";
 import { ChangePhoneForm } from "../components/change-phone-form.tsx";
@@ -188,10 +190,13 @@ export function MeSectionPage({
 				);
 			case "devices":
 				return (
-					<DevicesSection
-						onAddDevice={onAddDevice ? () => onAddDevice() : undefined}
-						renderDeviceAction={renderDeviceAction}
-					/>
+					<div className="flex flex-col gap-[var(--spacing-3)]">
+						<DevicesSection
+							onAddDevice={onAddDevice ? () => onAddDevice() : undefined}
+							renderDeviceAction={renderDeviceAction}
+						/>
+						<DeviceLinksPreferenceGroup />
+					</div>
 				);
 			case "connectors":
 				return (
@@ -212,4 +217,19 @@ export function MeSectionPage({
 				return <AboutSection appVersion={appVersion} onOpenLegal={onOpenLegal} update={aboutUpdate} />;
 		}
 	}
+}
+
+function DeviceLinksPreferenceGroup() {
+	const { t } = useTranslation();
+	const [enabled, setEnabled] = useDeviceLinksEnabled();
+	return (
+		<ListGroup>
+			<ListSwitch
+				title={t("me.devices.links.toggleTitle")}
+				subtitle={t("me.devices.links.toggleSubtitle")}
+				checked={enabled}
+				onChange={setEnabled}
+			/>
+		</ListGroup>
+	);
 }

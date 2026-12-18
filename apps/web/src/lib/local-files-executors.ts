@@ -69,7 +69,8 @@ export async function runConnectorCommand({
 			throw new Error("unsupported_file");
 		}
 		if (isBrowserCommand(operation)) return executeBrowser<ConnectorCommandResult>(context, { ...native, origin });
-		if (operation === "shell" || operation === "shell_job") return executeShell<ConnectorCommandResult>(context, native);
+		if (operation === "shell" || operation === "shell_job")
+			return executeShell<ConnectorCommandResult>(context, native);
 		if (DESKTOP_OPERATIONS.has(operation)) return executeDesktop<ConnectorCommandResult>(context, native);
 		return invokeLocalFiles<ConnectorCommandResult>("local_files_execute", { context, command: native });
 	}

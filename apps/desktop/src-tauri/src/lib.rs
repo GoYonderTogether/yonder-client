@@ -42,6 +42,9 @@ mod desktop_bot_mcp_check;
 mod desktop_bot_mcp_http;
 #[cfg(desktop)]
 mod desktop_bot_mcp_tools;
+#[cfg(desktop)]
+mod host_bridge;
+mod lan_direct;
 
 #[cfg(target_os = "ios")]
 mod ios_chat_attachments;
@@ -51,6 +54,8 @@ mod notifications;
 
 #[cfg(target_os = "macos")]
 mod mac_permissions;
+#[cfg(target_os = "macos")]
+mod qq_mail_macos;
 
 #[cfg(desktop)]
 mod contact_window;
@@ -222,14 +227,22 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             web_navigation::open_external_preview_in_browser,
             ios_chat_microphone::prepare_chat_microphone,
-            ios_chat_microphone::chat_recording_haptics
+            ios_chat_microphone::chat_recording_haptics,
+            lan_direct::lan_direct_start,
+            lan_direct::lan_direct_stop,
+            lan_direct::lan_direct_probe_peers
         ]);
     #[cfg(target_os = "macos")]
     let builder = builder
         .plugin(mac_permissions::init())
         .plugin(image_preview_download::init());
     #[cfg(target_os = "android")]
-    let builder = builder.invoke_handler(tauri::generate_handler![web_navigation::open_external_preview_in_browser]);
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        web_navigation::open_external_preview_in_browser,
+        lan_direct::lan_direct_start,
+        lan_direct::lan_direct_stop,
+        lan_direct::lan_direct_probe_peers
+    ]);
     #[cfg(target_os = "android")]
     let builder = builder.plugin(android_update::init()).plugin(
         tauri::plugin::Builder::<tauri::Wry, ()>::new("yonder-android-resources")
@@ -245,6 +258,7 @@ pub fn run() {
     let builder = builder
         .on_window_event(contact_window::on_window_event)
         .on_window_event(desktop_bot_mcp::on_window_event)
+        .on_window_event(host_bridge::on_window_event)
         .on_window_event(desktop_tray::on_window_event)
         .on_window_event(|window, event| {
             #[cfg(any(target_os = "macos", windows))]
@@ -259,6 +273,12 @@ pub fn run() {
         })
         .manage(desktop_tray::TrayState::default())
         .invoke_handler(tauri::generate_handler![
+            #[cfg(target_os = "macos")]
+            qq_mail_macos::qq_mail_field_place,
+            #[cfg(target_os = "macos")]
+            qq_mail_macos::qq_mail_field_clear,
+            #[cfg(target_os = "macos")]
+            qq_mail_macos::qq_mail_verify,
             #[cfg(any(target_os = "macos", windows))]
             external_preview::open_external_preview,
             #[cfg(any(target_os = "macos", windows))]
@@ -346,6 +366,14 @@ pub fn run() {
             desktop_bot_mcp::desktop_bot_mcp_forget,
             desktop_bot_mcp::desktop_bot_mcp_begin_send,
             desktop_bot_mcp::desktop_bot_mcp_finish,
+            host_bridge::host_bridge_start,
+            host_bridge::host_bridge_stop,
+            host_bridge::host_bridge_accept_challenge,
+            host_bridge::host_bridge_allow_focus,
+            host_bridge::host_bridge_focus_main,
+            lan_direct::lan_direct_start,
+            lan_direct::lan_direct_stop,
+            lan_direct::lan_direct_probe_peers,
             device_model::device_model_register,
             device_model::device_model_set_key,
             device_model::device_model_ready,
@@ -377,6 +405,7 @@ pub fn run() {
         .manage(chatgpt_provider_store::ProviderState::default())
         .manage(chatgpt_inference::ChatGptInferenceState::default())
         .manage(desktop_bot_mcp::McpState::default())
+        .manage(host_bridge::HostBridgeState::default())
         .manage(local_model_commands::LocalModelState::default())
         .plugin(provider_relay::init())
         .plugin(tauri_plugin_process::init());
@@ -393,6 +422,8 @@ pub fn run() {
     #[cfg(not(any(target_os = "macos", windows)))]
     let builder = builder.plugin(web_navigation::guard());
     let app = builder
+        .on_window_event(lan_direct::on_window_event)
+        .manage(lan_direct::LanDirectState::default())
         .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(device_download::init())
