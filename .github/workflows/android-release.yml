@@ -42,7 +42,7 @@ jobs:
   apk:
     name: Signed Android APK
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: ${{ inputs.reuse_signed_apk && 180 || 60 }}
     env:
       VITE_YONDER_BUILD_CHANNEL: ${{ inputs.stage_only && 'stable' || 'beta' }}
       ANDROID_PUBLICATION: ${{ inputs.stage_only && '--stage-only' || '--beta' }}
