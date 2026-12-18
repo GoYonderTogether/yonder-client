@@ -38,7 +38,26 @@ struct AppleResources {
     ready_epoch: AtomicU64,
 }
 
+fn tools_version(connector_id: &str) -> u64 {
+    if cfg!(target_os = "ios") && matches!(connector_id, "apple-alarms" | "apple-alarms-write") {
+        CLOCK_TOOLS_VERSION
+    } else {
+        TOOLS_VERSION
+    }
+}
+
+fn matches_connection(grant: &Grant, context: &Context, connections: &[Revision]) -> bool {
+    grant.matches(context)
+        && connections
+            .iter()
+            .any(|entry| entry.id == grant.connection_id && entry.revision == grant.revision)
+}
+
 impl AppleResources {
+    fn lock(&self) -> Result<std::sync::MutexGuard<'_, Store>, String> {
+        self.store.lock().map_err(|_| "read_failed".into())
+    }
+
     fn invalidate_ready(&self) -> u64 {
         self.ready_epoch.fetch_add(1, Ordering::Relaxed) + 1
     }
@@ -50,7 +69,7 @@ impl AppleResources {
         allowed_sources: &[&str],
         connections: &[Revision],
     ) -> Result<Vec<Value>, String> {
-        let mut store = self.store.lock().map_err(|_| "read_failed")?;
+        let mut store = self.lock()?;
         store.require(context)?;
         if self.ready_epoch.load(Ordering::Relaxed) != epoch {
             return Err("cancelled".into());
@@ -59,25 +78,18 @@ impl AppleResources {
             .grants
             .iter()
             .filter(|grant| {
-                grant.matches(context)
-                    && allowed_sources.contains(&grant.connector_id.as_str())
-                    && connections.iter().any(|entry| {
-                        entry.id == grant.connection_id && entry.revision == grant.revision
-                    })
+                allowed_sources.contains(&grant.connector_id.as_str())
+                    && matches_connection(grant, context, connections)
             })
             .collect();
         let current = ready
             .iter()
             .map(|grant| {
-                let tools_version = if cfg!(target_os = "ios")
-                    && [Source::AppleAlarms.id(), Source::AppleAlarmsWrite.id()]
-                        .contains(&grant.connector_id.as_str())
-                {
-                    CLOCK_TOOLS_VERSION
-                } else {
-                    TOOLS_VERSION
-                };
-                json!({"id": grant.connection_id, "revision": grant.revision, "toolsVersion": tools_version})
+                json!({
+                    "id": grant.connection_id,
+                    "revision": grant.revision,
+                    "toolsVersion": tools_version(&grant.connector_id),
+                })
             })
             .collect();
         let allowed = ready
@@ -158,13 +170,15 @@ async fn blocking<T: Send + 'static>(
 #[tauri::command]
 async fn statuses() -> Result<Value, String> {
     blocking(|| {
-        let mut statuses = serde_json::Map::new();
-        for source in Source::ALL {
-            statuses.insert(
-                source.id().into(),
-                Value::String(permission_status(source).into()),
-            );
-        }
+        let statuses = Source::ALL
+            .into_iter()
+            .map(|source| {
+                (
+                    source.id().into(),
+                    Value::String(permission_status(source).into()),
+                )
+            })
+            .collect();
         Ok(Value::Object(statuses))
     })
     .await
@@ -185,7 +199,7 @@ async fn activate<R: Runtime>(app: AppHandle<R>, context: Context) -> Result<(),
     blocking(move || {
         let file = grant_file(&app)?;
         let state = app.state::<AppleResources>();
-        let mut store = state.store.lock().map_err(|_| "read_failed")?;
+        let mut store = state.lock()?;
         let changed = store.context.as_ref() != Some(&context);
         #[cfg(target_os = "ios")]
         let different_owner = store.context.as_ref().is_some_and(|previous| {
@@ -206,7 +220,7 @@ async fn activate<R: Runtime>(app: AppHandle<R>, context: Context) -> Result<(),
 async fn reset<R: Runtime>(app: AppHandle<R>, context: Context) -> Result<(), String> {
     blocking(move || {
         let state = app.state::<AppleResources>();
-        let mut store = state.store.lock().map_err(|_| "read_failed")?;
+        let mut store = state.lock()?;
         if store.context.as_ref() == Some(&context) {
             store.reset();
             state.invalidate_ready();
@@ -234,7 +248,7 @@ async fn authorize<R: Runtime>(
         }
         let file = grant_file(&app)?;
         let state = app.state::<AppleResources>();
-        let mut store = state.store.lock().map_err(|_| "read_failed")?;
+        let mut store = state.lock()?;
         store.require(&context)?;
         let previous = store.grants.clone();
         let connector_id = grant.connector_id.id();
@@ -289,7 +303,7 @@ async fn revoke<R: Runtime>(
 ) -> Result<(), String> {
     blocking(move || {
         let state = app.state::<AppleResources>();
-        let mut store = state.store.lock().map_err(|_| "read_failed")?;
+        let mut store = state.lock()?;
         store.require(&context)?;
         state.invalidate_ready();
         store.cancel_connection(Some(&connection_id));
@@ -319,20 +333,16 @@ async fn ready<R: Runtime>(
     blocking(move || {
         let state = app.state::<AppleResources>();
         let (epoch, sources) = {
-            let store = state.store.lock().map_err(|_| "read_failed")?;
+            let store = state.lock()?;
             store.require(&context)?;
-            let present = |source: Source| {
-                store.grants.iter().any(|grant| {
-                    grant.matches(&context)
-                        && grant.connector_id == source.id()
-                        && connections.iter().any(|entry| {
-                            entry.id == grant.connection_id && entry.revision == grant.revision
-                        })
-                })
-            };
             let sources = Source::ALL
                 .into_iter()
-                .filter(|source| present(*source))
+                .filter(|source| {
+                    store.grants.iter().any(|grant| {
+                        grant.connector_id == source.id()
+                            && matches_connection(grant, &context, &connections)
+                    })
+                })
                 .collect::<Vec<_>>();
             (state.invalidate_ready(), sources)
         };

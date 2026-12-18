@@ -36,15 +36,18 @@ extern "C" int32_t yonder_apple_calendar_status(void) {
 extern "C" void yonder_apple_calendar_request(void *context, YonderApplePermissionReply reply) {
     dispatch_async(dispatch_get_main_queue(), ^{
         int32_t status = yonder_apple_calendar_status();
-        if (status != AppleUndetermined) {
+        // Do not short-circuit on AppleDenied: on iOS 17+, enabling Calendar in Settings does not
+        // restart the app and authorizationStatusForEntityType: can stay stale until a fresh
+        // EKEventStore queries EventKit/TCC again (without re-prompting when truly denied).
+        if (status == AppleGranted || status == AppleRestricted) {
             reply(context, status);
             return;
         }
         EKEventStore *store = [EKEventStore new];
-        EKEventStoreRequestAccessCompletionHandler completion = ^(BOOL, NSError *) {
+        EKEventStoreRequestAccessCompletionHandler completion = ^(BOOL granted, NSError *) {
             // Keep the store alive until EventKit finishes requesting consent.
             (void)store;
-            reply(context, yonder_apple_calendar_status());
+            reply(context, granted ? AppleGranted : yonder_apple_calendar_status());
         };
         if (@available(macOS 14.0, iOS 17.0, *)) {
             [store requestFullAccessToEventsWithCompletion:completion];

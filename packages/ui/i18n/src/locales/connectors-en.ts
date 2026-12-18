@@ -256,6 +256,8 @@ export const connectorMessagesEn = {
 		description: "Schedule and cancel alarms you confirm on this iPhone or iPad.",
 	},
 	appleReminders: {
+		iosPermissionDenied:
+			"Allow Reminders access in Settings. If access hasn’t updated, quit and reopen Yonder, then connect again.",
 		name: "Apple Reminders",
 		description: "Find and read reminders, or add, edit, and complete them after you confirm.",
 		trial: "List a few incomplete Apple Reminders on “{{device}}”.",

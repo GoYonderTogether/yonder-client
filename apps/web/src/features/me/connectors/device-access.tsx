@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { deviceDisplayName } from "../components/devices-section.tsx";
 import { ConnectorArtwork } from "./connector-artwork.tsx";
+import { isBlockedPermissionStatus, limitedReadSkippedWrite, requiresOsPrepare } from "./connector-descriptors.ts";
 import { deviceGrantActions } from "./connector-device-grants.ts";
 import { type ConnectorGroup, computerCapability, memberGrant, memberKey } from "./connector-groups.ts";
 import { canConfigureConnector, type LocalFilesAdapter } from "./local-files-adapter.ts";
@@ -27,16 +28,17 @@ export function DeviceAccess({
 	const [choice, setChoice] = useState<Set<string> | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [failed, setFailed] = useState<string[]>([]);
-	const blocked = (id: ConnectorId) =>
-		["denied", "restricted", "unavailable", "unsupported"].includes(localFiles.permissionStatus?.(id) ?? "");
+	const blocked = (id: ConnectorId) => isBlockedPermissionStatus(localFiles.permissionStatus?.(id));
 	const available = groups
 		.flatMap((group) => group.members)
 		.filter((member) => {
 			if (!canConfigureConnector(device, member, localFiles) || memberGrant(member, instances)) return false;
-			if (!member.id.startsWith("apple-") && !member.id.startsWith("android-")) return !member.id.startsWith("custom:");
-			if (!localFiles.prepare || blocked(member.id as ConnectorId)) return false;
+			if (!requiresOsPrepare(member.id)) return !member.id.startsWith("custom:");
+			if (!localFiles.prepare || blocked(member.id)) return false;
 			if (member.id.endsWith("-write") && blocked(member.id.slice(0, -6) as ConnectorId)) return false;
-			return member.id !== "apple-contacts-write" || localFiles.permissionStatus?.("apple-contacts") !== "limited";
+			return (
+				limitedReadSkippedWrite("apple-contacts", localFiles.permissionStatus?.("apple-contacts")) !== member.id
+			);
 		});
 	const selected = available.filter((member) => choice?.has(member.id));
 	if (!device.current || (!choice && (device.status !== "online" || !available.length))) return null;
@@ -53,9 +55,10 @@ export function DeviceAccess({
 			for (const member of other) {
 				try {
 					if (skippedWrites.has(member.id)) throw new Error("permission_denied");
-					if (member.id.startsWith("apple-") || member.id.startsWith("android-")) {
-						const result = await localFiles.prepare?.(member.id as ConnectorId);
-						if (member.id === "apple-contacts" && result === "limited") skippedWrites.add("apple-contacts-write");
+					if (requiresOsPrepare(member.id)) {
+						const result = await localFiles.prepare?.(member.id);
+						const skipped = limitedReadSkippedWrite(member.id, result);
+						if (skipped) skippedWrites.add(skipped);
 					}
 					await enable(member);
 				} catch {

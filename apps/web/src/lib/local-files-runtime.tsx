@@ -9,18 +9,11 @@ import type {
 import { keys, useConnectors, useData, useDataQueryClient } from "@yonder/ui-data";
 import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import {
-	cancelAppleResource,
-	executeAppleResource,
-	executeAppleResourceFile,
-	readyAppleResourceGrants,
-} from "./apple-resources.ts";
-import { browserActivityKey, browserEligible, cancelBrowser, executeBrowser, isBrowserCommand } from "./browser.ts";
-import { executeDesktop } from "./desktop.ts";
+import { cancelAppleResource, readyAppleResourceGrants } from "./apple-resources.ts";
+import { browserActivityKey, browserEligible, cancelBrowser, isBrowserCommand } from "./browser.ts";
 import { reportDeviceDiagnostic } from "./device-diagnostics-signals.ts";
 import { beginDeviceWork } from "./device-work.ts";
 import { isForeground, subscribeForeground, subscribeNativeWindowFocus } from "./foreground.ts";
-import { executeLocalFilePreview } from "./local-file-preview.ts";
 import {
 	activateAppleConnectors,
 	invokeLocalFiles,
@@ -29,12 +22,11 @@ import {
 	resetAppleConnectors,
 	useLocalFilesContext,
 } from "./local-files.ts";
-import { CONNECTOR_ERRORS, grantError } from "./local-files-errors.ts";
+import { grantError } from "./local-files-errors.ts";
+import { DESKTOP_OPERATIONS, runConnectorCommand, toConnectorErrorResult } from "./local-files-executors.ts";
 import type { PendingCommand } from "./local-files-runtime-types.ts";
-import { cancelShell, executeShell, listenShellJobFinished } from "./terminal.ts";
+import { cancelShell, listenShellJobFinished } from "./terminal.ts";
 import { beginTrayConnectorWork } from "./tray-bridge.ts";
-
-const DESKTOP_OPERATIONS = new Set(["desktop_windows", "desktop_ax", "desktop_shot", "desktop_input"]);
 
 /**
  * The main desktop webview provides local tools over its existing account socket. It also stores
@@ -98,12 +90,6 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 		const eligible = (connectionId: string) =>
 			!revoked.has(connectionId) &&
 			(written.has(connectionId) || (connectionsRef.current ?? []).some((item) => item.id === connectionId));
-		/**
-		 * A terminal or desktop command is for one `computer-control` connection whose grant carries
-		 * that capability, for this device. Like the runtime's other checks it is a second look in
-		 * front of `shell_execute` / `desktop_execute`, which re-check the stored grant: the webview
-		 * may be one list refresh stale.
-		 */
 		const eligibleCapability = (command: ConnectorCommand, capability: "terminal" | "desktop") =>
 			files &&
 			!revoked.has(command.connectionId) &&
@@ -119,8 +105,6 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 						item.connectorId === "computer-control" &&
 						item.capabilities[capability] === true,
 				));
-		const eligibleTerminal = (command: ConnectorCommand) => eligibleCapability(command, "terminal");
-		const eligibleDesktop = (command: ConnectorCommand) => eligibleCapability(command, "desktop");
 		const eligibleApple = (command: ConnectorCommand) =>
 			apple &&
 			!revoked.has(command.connectionId) &&
@@ -152,11 +136,10 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			});
 		const failRequest = (requestId: string, error: string, dispatchSeq?: number) =>
 			api.failConnectorRequest(requestId, error, dispatchSeq).catch(() => {});
+
 		// Report the connections the device can serve. On failure, send any waiting grant request its error too.
 		const refreshReady = async (requestId?: string, dispatchSeq?: number) => {
 			if (!active || realtime.status !== "open") return;
-			// Before the list has loaded nothing can be vouched for; an empty answer would mark this
-			// device's existing connections offline. Grants written by this runtime are known already.
 			if (connectionsRef.current === null && written.size === 0) return;
 			const attempt = ++readyAttempt;
 			const readyFiles = async () => {
@@ -198,10 +181,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 				connections: [...(fileResult.status === "fulfilled" ? (fileResult.value ?? []) : []), ...appleGrants],
 			});
 		};
-		/**
-		 * Store each grant the server dispatched here, then report readiness once. One failed grant
-		 * fails the whole request with its real code: a partly stored set must not look ready to the Bot.
-		 */
+
 		const grant = async (requestId: string, grants: ConnectorGrant[], dispatchSeq?: number) => {
 			if (!active) return;
 			if (!files || grants.some((item) => apple && isAppleConnector(item.connectorId))) {
@@ -232,20 +212,26 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 			await refreshReady(requestId, dispatchSeq);
 		};
 
+		const nativeCanceller = (command: ConnectorCommand): (() => void) => {
+			if (command.connectorId?.startsWith("apple-")) return () => void cancelAppleResource(command.id).catch(() => {});
+			if (command.operation === "shell" || command.operation === "shell_job")
+				return () => void cancelShell(command.id).catch(() => {});
+			if (isBrowserCommand(command.operation)) return () => void cancelBrowser(command.id).catch(() => {});
+			if (files) return () => void invokeLocalFiles("local_files_cancel", { commandId: command.id }).catch(() => {});
+			return () => {};
+		};
+
 		const execute = async (command: ConnectorCommand) => {
 			if (!active || realtime.status !== "open" || pending.has(command.id)) return;
 			const appleCommand = command.connectorId?.startsWith("apple-") ?? false;
-			const terminalCommand = command.operation === "shell" || command.operation === "shell_job";
-			const desktopCommand = DESKTOP_OPERATIONS.has(command.operation);
-			const browserCommand = isBrowserCommand(command.operation);
+			const terminalCommand = !appleCommand && (command.operation === "shell" || command.operation === "shell_job");
+			const desktopCommand = !appleCommand && DESKTOP_OPERATIONS.has(command.operation);
+			const browserCommand = !appleCommand && isBrowserCommand(command.operation);
 			const state: PendingCommand = {
 				cancelled: false,
-				apple: appleCommand,
-				terminal: terminalCommand && !appleCommand,
-				desktop: desktopCommand && !appleCommand,
-				browser: browserCommand && !appleCommand,
 				connectionId: command.connectionId,
 				revision: command.revision,
+				cancelNative: nativeCanceller(command),
 			};
 			pending.set(command.id, state);
 			const work = { context, id: command.id, title: "", botName: "" };
@@ -259,12 +245,14 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 						: !files || !eligible(command.connectionId) || command.deviceId !== context.deviceId
 				)
 					result = { ok: false, error: "permission_denied" };
-				else if (terminalCommand && !eligibleTerminal(command)) result = { ok: false, error: "permission_denied" };
-				else if (desktopCommand && !eligibleDesktop(command)) result = { ok: false, error: "permission_denied" };
+				else if (terminalCommand && !eligibleCapability(command, "terminal"))
+					result = { ok: false, error: "permission_denied" };
+				else if (desktopCommand && !eligibleCapability(command, "desktop"))
+					result = { ok: false, error: "permission_denied" };
 				else if (browserCommand && !eligibleBrowser(command)) result = { ok: false, error: "permission_denied" };
 				else if (!Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()) result = { ok: false, error: "cancelled" };
 				else {
-					const { origin, ...nativeCommand } = command;
+					const { origin } = command;
 					const readsOriginal = command.operation === "asset_original" || command.operation === "file_preview";
 					const activity = activityLabel.current(
 						`tray.connector.${appleCommand ? (command.operation.endsWith("_list") ? "list" : "read") : readsOriginal ? "read" : browserCommand ? browserActivityKey(command.operation) : command.operation}`,
@@ -306,104 +294,21 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 							.catch(() => {});
 					}
 					try {
-						const native = { ...nativeCommand, expiresAtMs };
-						const { operation, args } = command;
-						if (!appleCommand && (operation === "asset_original" || operation === "file_preview")) {
-							const file = await executeLocalFilePreview(context, native);
-							if (
-								!active ||
-								state.cancelled ||
-								realtime.status !== "open" ||
-								!eligible(command.connectionId) ||
-								expiresAtMs <= Date.now()
-							)
-								throw new Error("cancelled");
-							if (file.kind === "file") {
-								state.upload = new AbortController();
-								const attachment = await api.uploadConnectorAttachment(command.id, file.blob, state.upload.signal);
-								result = {
-									ok: true,
-									result:
-										operation === "asset_original"
-											? { kind: operation, attachment }
-											: { kind: "file", sha256: file.sha256, attachment },
-								};
-							} else if (operation === "file_preview") result = { ok: true, result: file };
-							else throw new Error("unsupported_file");
-						} else if (!appleCommand && browserCommand) {
-							result = await executeBrowser<ConnectorCommandResult>(context, { ...native, origin });
-						} else if (!appleCommand && terminalCommand) {
-							// `shell` and `shell_job` run in the native runner, which owns the process and
-							// its job record; `shell_job` `wait` can take longer than a command's own
-							// expiry, so a finished answer is still accepted after it.
-							result = await executeShell<ConnectorCommandResult>(context, native);
-						} else if (!appleCommand && desktopCommand) {
-							// Desktop control answers its own `{ ok, error, permission? }` body, so a missing
-							// macOS permission carries which one through to the server unchanged.
-							result = await executeDesktop<ConnectorCommandResult>(context, native);
-						} else if (!appleCommand) {
-							result = await invokeLocalFiles<ConnectorCommandResult>("local_files_execute", {
-								context,
-								command: native,
-							});
-						} else if (
-							operation === "apple_notes_attachment_read" ||
-							operation === "apple_voice_memos_read" ||
-							operation === "apple_voice_memos_transcribe"
-						) {
-							const { id, attachmentId } = args ?? {};
-							if (!id || (operation === "apple_notes_attachment_read" && !attachmentId))
-								throw new Error("path_invalid");
-							const file = await executeAppleResourceFile(context, native);
-							if (
-								!active ||
-								state.cancelled ||
-								realtime.status !== "open" ||
-								!eligibleApple(command) ||
-								expiresAtMs <= Date.now()
-							)
-								throw new Error("cancelled");
-							state.upload = new AbortController();
-							if (operation === "apple_voice_memos_transcribe") {
-								const { text } = await api.transcribeConnectorAudio(command.id, file, state.upload.signal);
-								result = { ok: true, result: { kind: operation, id, text } };
-							} else {
-								const attachment = await api.uploadConnectorAttachment(command.id, file, state.upload.signal);
-								result = {
-									ok: true,
-									result:
-										operation === "apple_notes_attachment_read" && attachmentId
-											? { kind: operation, id, attachmentId, attachment }
-											: { kind: "apple_voice_memos_read", id, attachment },
-								};
-							}
-						} else if (operation === "apple_photos_image") {
-							// `view` asked for a photo's picture: encode at the read edge on the device,
-							// stage it under this command, and hand the receipt back; the server marks it
-							// ready and resolves the model's copy itself.
-							const { id } = args ?? {};
-							if (!id) throw new Error("path_invalid");
-							const file = await executeAppleResourceFile(context, native);
-							if (
-								!active ||
-								state.cancelled ||
-								realtime.status !== "open" ||
-								!eligibleApple(command) ||
-								expiresAtMs <= Date.now()
-							)
-								throw new Error("cancelled");
-							state.upload = new AbortController();
-							const attachment = await api.uploadConnectorAttachment(command.id, file, state.upload.signal);
-							result = { ok: true, result: { kind: "apple_photos_image", id, attachment } };
-						} else {
-							result = { ok: true, result: await executeAppleResource(context, native) };
-						}
+						result = await runConnectorCommand({
+							api,
+							context,
+							command,
+							state,
+							expiresAtMs,
+							stillAllowed: () =>
+								active &&
+								!state.cancelled &&
+								realtime.status === "open" &&
+								(appleCommand ? eligibleApple(command) : eligible(command.connectionId)) &&
+								expiresAtMs > Date.now(),
+						});
 					} catch (error) {
-						const code = error instanceof Error ? error.message : String(error);
-						result = {
-							ok: false,
-							error: CONNECTOR_ERRORS.has(code) ? (code as "permission_denied") : "read_failed",
-						};
+						result = toConnectorErrorResult(error);
 					}
 				}
 				if (appleCommand && result.ok && (!eligibleApple(command) || expiresAtMs <= Date.now()))
@@ -423,42 +328,38 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 				finishWork();
 			}
 		};
-		const cancel = (id: string, state: PendingCommand) => {
+
+		const cancel = (state: PendingCommand) => {
 			if (state.cancelled) return;
 			state.cancelled = true;
 			state.upload?.abort();
 			state.tray?.finish();
-			if (state.apple) void cancelAppleResource(id).catch(() => {});
-			else if (state.terminal) void cancelShell(id).catch(() => {});
-			else if (state.browser) void cancelBrowser(id).catch(() => {});
-			else if (files) void invokeLocalFiles("local_files_cancel", { commandId: id }).catch(() => {});
+			state.cancelNative();
 		};
 		const stopEvents = realtime.subscribeEvents((event) => {
 			if (event.type === "connector.command") void execute(event.command);
 			else if (event.type === "connector.grant.request") void grant(event.requestId, event.grants, event.dispatchSeq);
 			else if (event.type === "connector.command.cancelled") {
 				const state = pending.get(event.commandId);
-				if (state) cancel(event.commandId, state);
+				if (state) cancel(state);
 			}
 		});
 		const stopStatus = realtime.subscribe(() => {
-			if (realtime.status !== "open") for (const [id, state] of pending) cancel(id, state);
+			if (realtime.status !== "open") for (const state of pending.values()) cancel(state);
 			void refreshReady();
 		});
 		const stopGrants = onLocalFilesChanged((connectionId) => {
 			if (connectionId) {
 				revoked.add(connectionId);
 				written.delete(connectionId);
-				for (const [id, state] of pending) {
-					if (state.connectionId === connectionId) cancel(id, state);
+				for (const state of pending.values()) {
+					if (state.connectionId === connectionId) cancel(state);
 				}
 			}
 			void refreshReady();
 		});
 		const stopForeground = files || apple ? subscribeForeground(() => void refreshReady()) : undefined;
 		const stopNativeFocus = apple ? subscribeNativeWindowFocus(() => void refreshReady()) : undefined;
-		// A job that finished while the window was closed still has to reach the Bot: the native
-		// watcher sends it once (recorded on disk), and this forwards it on the account socket.
 		let stopShell: (() => void) | undefined;
 		if (files)
 			void listenShellJobFinished((event) => {
@@ -469,18 +370,14 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 					else stop();
 				})
 				.catch(() => {});
-		// A list that changed since the last one answered for: drop written grants it no longer names (a
-		// cancel or a rollback), then report again so the server sees what this device now serves.
 		syncListRef.current = (listed) => {
-			// The server's list is authoritative once it arrives: a written grant it no longer names was
-			// cancelled or rolled back, and one it names with another revision was replaced.
 			const current = new Map(listed.map((connection) => [connection.id, connection.revision]));
 			for (const [id, grant] of written) {
 				if (current.get(id) !== grant.revision) written.delete(id);
 			}
-			for (const [id, state] of pending) {
+			for (const state of pending.values()) {
 				if ((written.get(state.connectionId)?.revision ?? current.get(state.connectionId)) !== state.revision)
-					cancel(id, state);
+					cancel(state);
 			}
 			void refreshReady();
 		};
@@ -488,7 +385,7 @@ export function LocalFilesRuntime({ files = true, apple = false }: { files?: boo
 		return () => {
 			active = false;
 			syncListRef.current = null;
-			for (const [id, state] of pending) cancel(id, state);
+			for (const state of pending.values()) cancel(state);
 			stopEvents();
 			stopStatus();
 			stopGrants();

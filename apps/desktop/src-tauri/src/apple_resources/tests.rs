@@ -43,3 +43,26 @@ fn an_older_permission_check_cannot_restore_revoked_readiness() {
     );
     assert!(state.store.lock().unwrap().allowed.is_empty());
 }
+
+#[test]
+fn platform_support_and_tools_version_match_target_os() {
+    #[cfg(target_os = "macos")]
+    {
+        assert!(!Source::AppleAlarms.supported());
+        assert!(!Source::AppleAlarmsWrite.supported());
+        assert!(Source::AppleReminders.supported());
+        assert!(Source::AppleNotes.supported());
+        assert!(Source::AppleVoiceMemos.supported());
+        assert_eq!(tools_version(Source::AppleAlarms.id()), TOOLS_VERSION);
+    }
+    #[cfg(target_os = "ios")]
+    {
+        assert!(Source::AppleAlarms.supported());
+        assert!(Source::AppleReminders.supported());
+        assert!(!Source::AppleNotes.supported());
+        assert!(!Source::AppleVoiceMemos.supported());
+        assert!(!Source::AppleMail.supported());
+        assert_eq!(tools_version(Source::AppleAlarms.id()), CLOCK_TOOLS_VERSION);
+    }
+    assert_eq!(tools_version(Source::AppleReminders.id()), TOOLS_VERSION);
+}

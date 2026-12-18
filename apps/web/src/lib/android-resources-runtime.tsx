@@ -16,12 +16,7 @@ import { reportDeviceDiagnostic } from "./device-diagnostics-signals.ts";
 import { beginDeviceWork } from "./device-work.ts";
 import { isForeground, subscribeForeground } from "./foreground.ts";
 import { onLocalFilesChanged, useLocalFilesContext } from "./local-files.ts";
-import { CONNECTOR_ERRORS } from "./local-files-errors.ts";
-
-function errorResult(error: unknown): ConnectorCommandResult {
-	const code = error instanceof Error ? error.message : String(error);
-	return { ok: false, error: CONNECTOR_ERRORS.has(code) ? (code as "permission_denied") : "read_failed" };
-}
+import { toConnectorErrorResult } from "./local-files-executors.ts";
 
 export function AndroidResourcesRuntime() {
 	const context = useLocalFilesContext();
@@ -85,7 +80,7 @@ export function AndroidResourcesRuntime() {
 					try {
 						result = { ok: true, result: await executeAndroidResource(context, command, expiresAt) };
 					} catch (error) {
-						result = errorResult(error);
+						result = toConnectorErrorResult(error);
 					}
 				}
 				const clockRequest = command.operation === "android_clock_alarm" || command.operation === "android_clock_timer";

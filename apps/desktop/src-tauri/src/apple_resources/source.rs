@@ -42,11 +42,35 @@ impl Source {
         Self::AppleVoiceMemos,
     ];
 
+    #[cfg(target_os = "macos")]
     fn automation(self) -> bool {
         matches!(
             self,
             Self::AppleMusic | Self::AppleMusicWrite | Self::AppleMail | Self::AppleMailWrite
         )
+    }
+
+    pub(super) fn supported(self) -> bool {
+        #[cfg(target_os = "macos")]
+        {
+            !matches!(self, Self::AppleAlarms | Self::AppleAlarmsWrite)
+        }
+        #[cfg(target_os = "ios")]
+        {
+            !matches!(
+                self,
+                Self::AppleMail
+                    | Self::AppleMailWrite
+                    | Self::AppleNotes
+                    | Self::AppleNotesWrite
+                    | Self::AppleVoiceMemos
+            )
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+        {
+            let _ = self;
+            false
+        }
     }
 
     pub(super) fn id(self) -> &'static str {
@@ -111,13 +135,14 @@ fn contacts_permission(source: Source, status: i32) -> &'static str {
 }
 
 pub(super) fn permission_status(source: Source) -> &'static str {
+    if !source.supported() {
+        return "unsupported";
+    }
     match source {
         #[cfg(target_os = "ios")]
         Source::AppleAlarms | Source::AppleAlarmsWrite => {
             permission_name(unsafe { super::alarms::yonder_apple_alarms_status() })
         }
-        #[cfg(not(target_os = "ios"))]
-        Source::AppleAlarms | Source::AppleAlarmsWrite => "unsupported",
         Source::AppleCalendar => permission_name(unsafe { yonder_apple_calendar_status() }),
         Source::AppleContacts | Source::AppleContactsWrite => {
             contacts_permission(source, unsafe { yonder_apple_contacts_status() })
@@ -128,21 +153,16 @@ pub(super) fn permission_status(source: Source) -> &'static str {
         Source::AppleMusic | Source::AppleMusicWrite => {
             permission_name(super::mac_automation::status(source, false, false))
         }
+        #[cfg(target_os = "macos")]
         Source::AppleMail | Source::AppleMailWrite => {
-            #[cfg(target_os = "macos")]
-            return permission_name(super::mac_automation::status(source, false, false));
-            #[cfg(not(target_os = "macos"))]
-            return "unsupported";
+            permission_name(super::mac_automation::status(source, false, false))
         }
         Source::ApplePhotos => permission_name(unsafe { yonder_apple_photos_status() }),
         #[cfg(target_os = "macos")]
         Source::AppleNotes | Source::AppleNotesWrite => crate::selected_note::status(false),
-        #[cfg(not(target_os = "macos"))]
-        Source::AppleNotes | Source::AppleNotesWrite => "unsupported",
         #[cfg(target_os = "macos")]
         Source::AppleVoiceMemos => permission_name(unsafe { yonder_voice_memos_status(false) }),
-        #[cfg(not(target_os = "macos"))]
-        Source::AppleVoiceMemos => "unsupported",
+        _ => "unsupported",
     }
 }
 
@@ -152,36 +172,28 @@ extern "C" fn permission_reply(context: *mut c_void, status: i32) {
 }
 
 pub(super) async fn request_permission(connector_id: Source) -> Result<&'static str, String> {
+    if !connector_id.supported() {
+        return Ok("unsupported");
+    }
     #[cfg(target_os = "macos")]
-    if connector_id.automation() {
-        return blocking(move || {
-            Ok(permission_name(super::mac_automation::status(
-                connector_id,
-                true,
-                true,
-            )))
-        })
-        .await;
-    }
-    #[cfg(target_os = "ios")]
-    if matches!(connector_id, Source::AppleMail | Source::AppleMailWrite) {
-        return Ok("unsupported");
-    }
-    if matches!(connector_id, Source::AppleNotes | Source::AppleNotesWrite) {
-        #[cfg(target_os = "macos")]
-        return blocking(|| Ok(crate::selected_note::status(true))).await;
-        #[cfg(not(target_os = "macos"))]
-        return Ok("unsupported");
-    }
-    if connector_id == Source::AppleVoiceMemos {
-        #[cfg(target_os = "macos")]
-        return blocking(|| Ok(permission_name(unsafe { yonder_voice_memos_status(true) }))).await;
-        #[cfg(not(target_os = "macos"))]
-        return Ok("unsupported");
-    }
-    #[cfg(not(target_os = "ios"))]
-    if matches!(connector_id, Source::AppleAlarms | Source::AppleAlarmsWrite) {
-        return Ok("unsupported");
+    {
+        if connector_id.automation() {
+            return blocking(move || {
+                Ok(permission_name(super::mac_automation::status(
+                    connector_id,
+                    true,
+                    true,
+                )))
+            })
+            .await;
+        }
+        if matches!(connector_id, Source::AppleNotes | Source::AppleNotesWrite) {
+            return blocking(|| Ok(crate::selected_note::status(true))).await;
+        }
+        if connector_id == Source::AppleVoiceMemos {
+            return blocking(|| Ok(permission_name(unsafe { yonder_voice_memos_status(true) })))
+                .await;
+        }
     }
     let (sender, mut receiver) = async_runtime::channel(1);
     let context = Box::into_raw(Box::new(sender)).cast();
@@ -213,10 +225,12 @@ pub(super) async fn request_permission(connector_id: Source) -> Result<&'static 
 }
 
 pub(super) async fn open_settings(connector_id: Source) -> Result<(), String> {
+    if !connector_id.supported() {
+        return Err("unsupported".into());
+    }
     #[cfg(target_os = "macos")]
     let opened = blocking(move || {
         let resource = match connector_id {
-            Source::AppleAlarms | Source::AppleAlarmsWrite => return Err("unsupported".into()),
             Source::AppleCalendar => 0,
             Source::ApplePhotos => 1,
             Source::AppleNotes | Source::AppleNotesWrite => 2,
@@ -227,20 +241,13 @@ pub(super) async fn open_settings(connector_id: Source) -> Result<(), String> {
             | Source::AppleMusicWrite
             | Source::AppleMail
             | Source::AppleMailWrite => 6,
+            _ => return Err("unsupported".into()),
         };
         Ok(unsafe { yonder_apple_open_resource_settings(resource) })
     })
     .await?;
     #[cfg(target_os = "ios")]
     let opened = {
-        if matches!(connector_id, Source::AppleMail | Source::AppleMailWrite)
-            || matches!(
-                connector_id,
-                Source::AppleNotes | Source::AppleNotesWrite | Source::AppleVoiceMemos
-            )
-        {
-            return Err("unsupported".into());
-        }
         let (sender, mut receiver) = async_runtime::channel(1);
         let context = Box::into_raw(Box::new(sender)).cast();
         unsafe { yonder_ios_open_apple_resource_settings(context, permission_reply) };

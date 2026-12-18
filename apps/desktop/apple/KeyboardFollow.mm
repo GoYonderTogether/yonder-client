@@ -22,9 +22,18 @@
                                                selector:@selector(keyboardWillChange:)
                                                    name:UIKeyboardWillChangeFrameNotification
                                                  object:nil];
+        [NSNotificationCenter.defaultCenter addObserver:self
+                                               selector:@selector(applicationDidBecomeActive)
+                                                   name:UIApplicationDidBecomeActiveNotification
+                                                 object:nil];
         [webView.scrollView addObserver:self forKeyPath:@"contentOffset" options:0 context:nil];
     }
     return self;
+}
+
+- (void)applicationDidBecomeActive {
+    [self.webView evaluateJavaScript:@"window.dispatchEvent(new Event('yonder-foreground'))"
+                   completionHandler:nil];
 }
 
 - (void)keyboardWillChange:(NSNotification *)notification {

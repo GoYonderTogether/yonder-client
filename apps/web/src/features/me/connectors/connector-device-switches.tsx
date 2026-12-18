@@ -5,6 +5,15 @@ import { useEffect, useEffectEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { deviceDisplayName } from "../components/devices-section.tsx";
 import { ConnectorArtwork } from "./connector-artwork.tsx";
+import {
+	hasPermissionSettings,
+	limitedReadSkippedWrite,
+	nativePermissionErrorKey,
+	needsSettingsWhenOffline,
+	permissionDeniedDisplayKey,
+	requiresOsPrepare,
+	shouldSwallowCancel,
+} from "./connector-descriptors.ts";
 import { deviceGrantActions } from "./connector-device-grants.ts";
 import { DeviceMasterRow } from "./connector-device-master-row.tsx";
 import {
@@ -33,10 +42,6 @@ export interface DeviceSwitchesProps {
 
 /** How long a grant may sit unready on an online device before the row says it is taking long. */
 export const WAITING_TIMEOUT_MS = 60_000;
-
-function hasPermissionSettings(id?: ConnectorId) {
-	return id?.startsWith("apple-") || (id?.startsWith("android-") && id !== "android-files" && id !== "android-clock");
-}
 
 type SwitchError = {
 	id: string;
@@ -110,11 +115,7 @@ export function DeviceSwitches({
 		waiting && device.current && localFiles?.openPermissionSettings
 			? granted.find(
 					({ connectorId, status }) =>
-						status === "offline" &&
-						hasPermissionSettings(connectorId) &&
-						((connectorId.startsWith("android-") && localFiles.permissionStatus?.(connectorId) === "undetermined") ||
-							localFiles.permissionStatus?.(connectorId) === "denied" ||
-							localFiles.permissionStatus?.(connectorId) === "restricted"),
+						status === "offline" && needsSettingsWhenOffline(connectorId, localFiles.permissionStatus?.(connectorId)),
 				)
 			: undefined;
 	const voiceMemos = granted.find((item) => item.connectorId === "apple-voice-memos" && item.status === "offline");
@@ -137,7 +138,7 @@ export function DeviceSwitches({
 		} catch (failure) {
 			setError({
 				id: voiceMemos.connectorId,
-				key: permissionError(failure),
+				key: nativePermissionErrorKey(failure),
 				permissionTarget: voiceMemos.connectorId,
 			});
 		} finally {
@@ -188,24 +189,25 @@ export function DeviceSwitches({
 				return;
 			}
 			const prepared: MemberDefinition[] = [];
-			let limitedContacts = false;
+			const skippedWrites = new Set<string>();
 			for (const member of targets) {
-				if (limitedContacts && member.id === "apple-contacts-write") continue;
-				if (localFiles?.prepare && (member.id.startsWith("apple-") || member.id.startsWith("android-"))) {
-					permissionTarget = member.id as ConnectorId;
+				if (skippedWrites.has(member.id)) continue;
+				if (localFiles?.prepare && requiresOsPrepare(member.id)) {
+					permissionTarget = member.id;
 					const status = await localFiles.prepare(permissionTarget);
-					limitedContacts = member.id === "apple-contacts" && status === "limited";
+					const skipped = limitedReadSkippedWrite(member.id, status);
+					if (skipped) skippedWrites.add(skipped);
 					permissionTarget = undefined;
 				}
 				prepared.push(member);
 			}
 			for (const member of prepared) await enable(member);
 		} catch (failure) {
-			if (permissionTarget === "android-files" && failure instanceof Error && failure.message === "cancelled") return;
+			if (shouldSwallowCancel(permissionTarget, failure)) return;
 			const key = !on
 				? "connectors.disconnectFailed"
-				: targets.some((member) => member.id.startsWith("apple-") || member.id.startsWith("android-"))
-					? permissionError(failure)
+				: targets.some((member) => requiresOsPrepare(member.id))
+					? nativePermissionErrorKey(failure)
 					: "connectors.connectFailed";
 			setError({
 				id,
@@ -233,21 +235,6 @@ export function DeviceSwitches({
 
 	const deviceLine = `${t(`me.devices.platforms.${device.platform}`)}${device.current ? ` · ${t("me.account.sessionCurrent")}` : ""}${device.status === "offline" ? ` · ${t("me.devices.offline")}` : ""}`;
 
-	function permissionError(failure: unknown) {
-		switch (failure instanceof Error ? failure.message : "") {
-			case "permission_denied":
-				return "connectors.systemPermissionDenied";
-			case "notes_unavailable":
-				return "connectors.appleNotes.unavailable";
-			case "voice_memos_unavailable":
-				return "connectors.appleVoiceMemos.unavailable";
-			case "voice_memos_unsupported":
-				return "connectors.appleVoiceMemos.unsupported";
-			default:
-				return "connectors.connectFailed";
-		}
-	}
-
 	async function openSettings(id: ConnectorId) {
 		try {
 			await localFiles?.openPermissionSettings?.(id);
@@ -261,15 +248,16 @@ export function DeviceSwitches({
 		const permissionTarget =
 			error.permissionTarget ??
 			(members.find((member) => member.id.startsWith("apple-"))?.id as ConnectorId | undefined);
+		const isPermissionDenied = error.key === "connectors.systemPermissionDenied";
 		const settings =
-			error.key === "connectors.systemPermissionDenied" &&
+			isPermissionDenied &&
 			hasPermissionSettings(permissionTarget) &&
 			device.current &&
 			localFiles?.openPermissionSettings;
 		if (error.retry && (recoveredPermission === "granted" || recoveredPermission === "limited")) return undefined;
 		return (
 			<>
-				{t(error.key)}
+				{t(isPermissionDenied ? permissionDeniedDisplayKey(device.platform, permissionTarget) : error.key)}
 				{settings && permissionTarget ? (
 					<button
 						type="button"

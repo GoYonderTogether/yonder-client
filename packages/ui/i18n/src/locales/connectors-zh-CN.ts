@@ -241,6 +241,8 @@ export const connectorMessagesZhCN = {
 	appleAlarms: { name: "Yonder 闹钟", description: "查看这台 iPhone 或 iPad 上设置的 Yonder 闹钟。" },
 	appleAlarmsWrite: { name: "设置 Yonder 闹钟", description: "在这台 iPhone 或 iPad 上确认后设置或取消闹钟。" },
 	appleReminders: {
+		iosPermissionDenied:
+			"在系统设置允许 Yonder 访问提醒事项。如权限未更新，从后台关闭并重新打开 Yonder，再点连接。",
 		name: "Apple 提醒事项",
 		description: "查找和读取提醒事项，确认后可新增、修改或标记完成。",
 		trial: "请用「{{device}}」上的 Apple 提醒事项列出几个未完成的提醒。",

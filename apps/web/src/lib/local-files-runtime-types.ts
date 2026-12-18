@@ -7,12 +7,9 @@ import type { beginTrayConnectorWork } from "./tray-bridge.ts";
 
 export type PendingCommand = {
 	cancelled: boolean;
-	apple: boolean;
-	terminal: boolean;
-	desktop: boolean;
-	browser: boolean;
 	connectionId: string;
 	revision: number;
+	cancelNative: () => void;
 	upload?: AbortController;
 	tray?: ReturnType<typeof beginTrayConnectorWork>;
 };

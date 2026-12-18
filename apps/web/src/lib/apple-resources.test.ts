@@ -80,3 +80,8 @@ test("decodes one native Apple attachment as a bounded binary file", async () =>
 	expect(invoke).toHaveBeenLastCalledWith("plugin:yonder-apple-resources|execute_attachment", { context, command });
 	await expect(executeAppleResourceFile(context, command)).rejects.toThrow("read_failed");
 });
+
+test("normalizes string rejections from Tauri into Error instances", async () => {
+	invoke.mockRejectedValueOnce("permission_denied");
+	await expect(requestAppleResourcePermission("apple-reminders")).rejects.toThrow(new Error("permission_denied"));
+});

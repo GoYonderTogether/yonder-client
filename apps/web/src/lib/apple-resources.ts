@@ -41,7 +41,16 @@ const EMPTY_STATUS = {
 
 async function invokeAppleResource<T>(command: string, args?: Record<string, unknown>): Promise<T> {
 	const { invoke } = await import("@tauri-apps/api/core");
-	return invoke<T>(`plugin:yonder-apple-resources|${command}`, args);
+	try {
+		return await invoke<T>(`plugin:yonder-apple-resources|${command}`, args);
+	} catch (failure: unknown) {
+		if (failure instanceof Error) throw failure;
+		const message =
+			failure && typeof failure === "object" && "message" in failure && typeof failure.message === "string"
+				? failure.message
+				: String(failure);
+		throw new Error(message);
+	}
 }
 
 export async function appleResourceStatuses(): Promise<Record<AppleConnectorId, AppleResourcePermission>> {

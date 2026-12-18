@@ -10,10 +10,12 @@ export function subscribeForeground(change: () => void) {
 	document.addEventListener("visibilitychange", change);
 	window.addEventListener("focus", change);
 	window.addEventListener("blur", change);
+	window.addEventListener("yonder-foreground", change);
 	return () => {
 		document.removeEventListener("visibilitychange", change);
 		window.removeEventListener("focus", change);
 		window.removeEventListener("blur", change);
+		window.removeEventListener("yonder-foreground", change);
 	};
 }
 

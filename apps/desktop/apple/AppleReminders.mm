@@ -4,7 +4,12 @@
 #import <EventKit/EventKit.h>
 
 extern "C" int32_t yonder_apple_reminders_status() {
-    switch ([EKEventStore authorizationStatusForEntityType:EKEntityTypeReminder]) {
+    EKAuthorizationStatus status = [EKEventStore authorizationStatusForEntityType:EKEntityTypeReminder];
+    if (@available(macOS 14.0, iOS 17.0, *)) {
+        if (status == EKAuthorizationStatusFullAccess) return AppleGranted;
+        if (status == EKAuthorizationStatusWriteOnly) return AppleUndetermined;
+    }
+    switch (status) {
         case EKAuthorizationStatusNotDetermined: return AppleUndetermined;
         case EKAuthorizationStatusRestricted: return AppleRestricted;
         case EKAuthorizationStatusDenied: return AppleDenied;
@@ -19,11 +24,14 @@ extern "C" int32_t yonder_apple_reminders_status() {
 extern "C" void yonder_apple_reminders_request(void *context, YonderApplePermissionReply reply) {
     dispatch_async(dispatch_get_main_queue(), ^{
         int32_t status = yonder_apple_reminders_status();
-        if (status != AppleUndetermined) { reply(context, status); return; }
+        // Do not short-circuit on AppleDenied: on iOS 17+, enabling Reminders in Settings does not
+        // restart the app and authorizationStatusForEntityType: can stay stale until a fresh
+        // EKEventStore queries EventKit/TCC again (without re-prompting when truly denied).
+        if (status == AppleGranted || status == AppleRestricted) { reply(context, status); return; }
         EKEventStore *store = [EKEventStore new];
-        EKEventStoreRequestAccessCompletionHandler completion = ^(BOOL, NSError *) {
+        EKEventStoreRequestAccessCompletionHandler completion = ^(BOOL granted, NSError *) {
             (void)store;
-            reply(context, yonder_apple_reminders_status());
+            reply(context, granted ? AppleGranted : yonder_apple_reminders_status());
         };
         if (@available(macOS 14.0, iOS 17.0, *)) {
             [store requestFullAccessToRemindersWithCompletion:completion];

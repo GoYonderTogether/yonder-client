@@ -117,3 +117,21 @@ test("a legacy write-only grant does not offer the read-only try action", () => 
 	const dialog = openApple("Apple Reminders", "Partially connected");
 	expect(dialog.getByRole("button", { name: "Try it" })).toBeDisabled();
 });
+
+test("iOS Reminders permission denial shows EventKit restart guidance and keeps Settings action", async () => {
+	const native = {
+		...setupApple("ios"),
+		prepare: vi.fn().mockRejectedValueOnce(new Error("permission_denied")).mockResolvedValue("granted"),
+		openPermissionSettings: vi.fn().mockResolvedValue(undefined),
+	};
+	const rerender = show({ ...native, permissionStatus: () => "denied" });
+	const dialog = openApple("Apple Reminders");
+	fireEvent.click(dialog.getByRole("switch", { name: /iPhone/ }));
+	const alert = await dialog.findByRole("alert");
+	expect(alert).toHaveTextContent(/quit and reopen Yonder/i);
+	fireEvent.click(dialog.getByRole("button", { name: "Open System Settings" }));
+	expect(native.openPermissionSettings).toHaveBeenCalledWith("apple-reminders");
+	rerender({ ...native, permissionStatus: () => "granted" });
+	await waitFor(() => expect(native.authorize).toHaveBeenCalledTimes(2));
+	expect(dialog.queryByRole("alert")).toBeNull();
+});
