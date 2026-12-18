@@ -75,7 +75,12 @@ export function MeLayers({
 						? "z-10 h-full max-h-[var(--settings-window-height)] w-full max-w-[var(--settings-window-width)] overflow-hidden rounded-[var(--radius-panel)] bg-[var(--color-bg-base)] shadow-[var(--shadow-lg)] motion-safe:animate-pop-in"
 						: "z-20",
 				!desktop && mode !== "mobile" && "start-[var(--rail-width)]",
-				desktop && !wide && titlebarInset && "[--topbar-padding-start:calc(var(--spacing-3)+var(--rail-width))]",
+				// Native traffic lights don't shrink with the WebView UI scale. Keep a physical inset
+				// on this shared compact settings header rather than moving each page individually.
+				desktop &&
+					!wide &&
+					titlebarInset &&
+					"[--topbar-padding-start:max(92px,calc(var(--spacing-3)+var(--rail-width)))]",
 			)}
 		>
 			<div className={cn("relative flex min-h-0 flex-1", docked && "gap-[var(--spacing-2)]")}>
@@ -100,22 +105,17 @@ export function MeLayers({
 							mode: settingsMode,
 							desktop,
 							// The phone's 「我」 enters from the left, so it leaves to the left: one round close at the
-							// trailing edge and nothing at the leading one. The back arrow belongs to the pages pushed on it.
-							left:
-								(wide && !desktop) || settingsMode === "mobile" ? null : (
-									<>
-										{closeButton}
-										{canFoldList ? (
-											<SidebarToggleButton
-												side="left"
-												label={listLabels.hideList}
-												expanded
-												onClick={() => setListFolded(true)}
-											/>
-										) : null}
-									</>
-								),
-							right: settingsMode === "mobile" ? closeButton : undefined,
+							// trailing edge and nothing at the leading one. On desktop, the sidebar owns only its
+							// fold toggle while the window close sits at the top-right corner.
+							left: canFoldList ? (
+								<SidebarToggleButton
+									side="left"
+									label={listLabels.hideList}
+									expanded
+									onClick={() => setListFolded(true)}
+								/>
+							) : null,
+							right: settingsMode === "mobile" || (floating && !hasPage) ? closeButton : undefined,
 							meOpen: true,
 							scroll: { key: "me", positions: scrollPositions },
 						}}
@@ -124,7 +124,7 @@ export function MeLayers({
 					</ShellProvider>
 				</div>
 				<div
-					data-me-content-card={docked || undefined}
+					data-me-content-card={floating || undefined}
 					className={cn(
 						"min-h-0 min-w-0 flex-1",
 						wide ? "relative" : "absolute inset-0",
@@ -136,35 +136,48 @@ export function MeLayers({
 						active={!covered}
 						onBack={onBack}
 						priority={11}
-						pages={me.pages.map((page, index) => ({
-							key: page.key,
-							title: label,
-							content: (
-								<ShellProvider
-									value={{
-										mode: settingsMode,
-										desktop,
-										left: (
-											<>
-												{wide && index === 0 ? null : backButton}
-												{!showList ? (
+						pages={me.pages.map((page, index) => {
+							const showBack = !(wide && index === 0);
+							const showExpandList = !showList;
+							return {
+								key: page.key,
+								title: label,
+								content: (
+									<ShellProvider
+										value={{
+											mode: settingsMode,
+											desktop,
+											left:
+												showBack && showExpandList ? (
+													<div className="flex items-center gap-[var(--spacing-1)]">
+														<SidebarToggleButton
+															side="left"
+															label={listLabels.showList}
+															expanded={false}
+															onClick={() => setListFolded(false)}
+														/>
+														{backButton}
+													</div>
+												) : showExpandList ? (
 													<SidebarToggleButton
 														side="left"
 														label={listLabels.showList}
 														expanded={false}
 														onClick={() => setListFolded(false)}
 													/>
-												) : null}
-											</>
-										),
-										detailAction: index === me.pages.length - 1 ? detailAction : null,
-										meOpen: true,
-									}}
-								>
-									{page.content}
-								</ShellProvider>
-							),
-						}))}
+												) : showBack ? (
+													backButton
+												) : null,
+											right: floating ? closeButton : undefined,
+											detailAction: index === me.pages.length - 1 ? detailAction : null,
+											meOpen: true,
+										}}
+									>
+										{page.content}
+									</ShellProvider>
+								),
+							};
+						})}
 					/>
 				</div>
 			</div>

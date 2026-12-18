@@ -1,3 +1,4 @@
+import { parseMessage } from "@yonder/chat-presentation";
 import type { Conversation } from "@yonder/protocol";
 import { type MarkdownToJSX, parser, RuleType } from "markdown-to-jsx";
 import { systemEventText, type Translate } from "../features/members/index.ts";
@@ -18,7 +19,7 @@ export function rowPreview(conversation: Conversation, t: Translate): string | u
 
 /** Keep the conversation row plain text, including when a message contains links. */
 export function messagePreview(body: string): string {
-	return normalize(text(parser(body, { disableParsingRawHTML: true })));
+	return normalize(text(parseMessage(body)));
 }
 
 /** Document snippets omit the top heading and discard raw HTML rather than rendering it. */
@@ -33,34 +34,70 @@ function normalize(value: string): string {
 	return value.replace(/\s+/g, " ").trim();
 }
 
-function text(nodes: MarkdownToJSX.ASTNode[]): string {
-	return nodes
-		.map((node) => {
+export function searchDocument(body: string) {
+	const nodes = parseMessage(body);
+	const offsets = new Map<MarkdownToJSX.ASTNode, number>();
+	const urls: string[] = [];
+	const value = text(nodes, offsets, urls);
+	return { nodes, offsets, urls, value };
+}
+
+function text(nodes: MarkdownToJSX.ASTNode[], offsets?: Map<MarkdownToJSX.ASTNode, number>, urls?: string[]): string {
+	let value = "";
+	function visit(items: MarkdownToJSX.ASTNode[]) {
+		for (const node of items) {
 			switch (node.type) {
-				case RuleType.text:
-				case RuleType.codeInline:
-				case RuleType.footnoteReference:
-					return node.text;
 				case RuleType.codeBlock:
-					return `${node.text} `;
+				case RuleType.codeInline:
+				case RuleType.text:
+				case RuleType.footnoteReference:
+					offsets?.set(node, value.length);
+					value += node.text;
+					if (node.type === RuleType.codeBlock) value += " ";
+					break;
 				case RuleType.link:
+					if (urls && node.target && /^https?:\/\//i.test(node.target)) {
+						urls.push(node.target);
+						// Bare URLs have their own link result. Named links remain searchable by their printed label.
+						if (
+							node.children.length === 1 &&
+							node.children[0]?.type === RuleType.text &&
+							node.children[0].text === node.target
+						) {
+							value += " ";
+							break;
+						}
+					}
+					visit(node.children);
+					break;
 				case RuleType.textFormatted:
-					return text(node.children);
+					visit(node.children);
+					break;
 				case RuleType.paragraph:
 				case RuleType.heading:
 				case RuleType.blockQuote:
-					return `${text(node.children)} `;
+					visit(node.children);
+					value += " ";
+					break;
 				case RuleType.orderedList:
 				case RuleType.unorderedList:
-					return `${node.items.map(text).join(" ")} `;
+					for (const item of node.items) {
+						visit(item);
+						value += " ";
+					}
+					break;
 				case RuleType.table:
-					return `${[...node.header, ...node.cells.flat()].map(text).join(" ")} `;
+					for (const cell of [...node.header, ...node.cells.flat()]) {
+						visit(cell);
+						value += " ";
+					}
+					break;
 				case RuleType.breakLine:
 				case RuleType.breakThematic:
-					return " ";
-				default:
-					return "";
+					value += " ";
 			}
-		})
-		.join("");
+		}
+	}
+	visit(nodes);
+	return value;
 }

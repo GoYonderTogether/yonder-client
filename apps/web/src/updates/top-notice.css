@@ -1,4 +1,7 @@
 .update-top-notice {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	row-gap: 0;
 	align-items: center;
 	justify-content: space-between;
 	pointer-events: auto;
@@ -56,4 +59,17 @@
 	max-block-size: 40dvh;
 	overflow-y: auto;
 	font-weight: var(--font-weight-normal);
+}
+
+.update-top-notice__version {
+	display: contents;
+}
+.update-top-notice__version small {
+	grid-row: 2;
+	grid-column: 1 / -1;
+	display: block;
+	font-size: var(--text-caption);
+	color: var(--color-text-secondary);
+	font-variant-numeric: tabular-nums;
+	overflow-wrap: anywhere;
 }

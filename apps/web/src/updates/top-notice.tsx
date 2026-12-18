@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useTopNoticeTarget } from "../app/app-notice.tsx";
+import { BUILD_VERSION } from "../lib/config.ts";
 import { useForeground } from "../lib/foreground.ts";
 import { browserBeta, releasePath } from "./channel-path.ts";
 import { type DeviceUpdateGuard as Guard, registerDeviceUpdateGuard } from "./device-update-runtime.ts";
@@ -227,7 +228,12 @@ function TopNotice({
 				event.preventDefault();
 			}}
 		>
-			<h2 aria-live="polite">{(restarting && restart.message) || t("me.update.notice")}</h2>
+			<div className="update-top-notice__version">
+				<h2 aria-live="polite">{(restarting && restart.message) || t("me.update.notice")}</h2>
+				<small>
+					{BUILD_VERSION} → {offer.version}
+				</small>
+			</div>
 			{restarting && restart.busy ? (
 				<Spinner size="sm" />
 			) : (

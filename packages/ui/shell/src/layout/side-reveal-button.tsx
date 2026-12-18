@@ -1,8 +1,7 @@
 import { Button } from "@yonder/ui-components";
-import { ICON_SIZE } from "@yonder/ui-tokens";
-import { PanelRightOpen } from "lucide-react";
 import type { RefObject } from "react";
 import type { SideStack } from "./side-layers.tsx";
+import { WindowGlyph } from "./top-bar.tsx";
 
 export function SideRevealButton({ side, container }: { side: SideStack; container: RefObject<HTMLElement | null> }) {
 	const tab = side.tabs.find(({ key }) => key === side.active);
@@ -30,7 +29,9 @@ export function SideRevealButton({ side, container }: { side: SideStack; contain
 				);
 			}}
 		>
-			<span className="shrink-0">{current.icon ?? <PanelRightOpen size={ICON_SIZE.sm} aria-hidden="true" />}</span>
+			<span className="shrink-0">
+				<WindowGlyph kind="right" />
+			</span>
 			<span className="truncate">{current.title}</span>
 			{side.tabs.length > 1 ? <span className="text-micro tabular-nums">{side.tabs.length}</span> : null}
 		</Button>

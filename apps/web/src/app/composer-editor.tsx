@@ -1,4 +1,4 @@
-import { Maximize2, Minimize2 } from "lucide-react";
+import { WindowGlyph } from "@yonder/ui-shell";
 import { type ReactNode, type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type CompletionBinding, isBindingPresent } from "./completion/bindings.ts";
@@ -214,7 +214,7 @@ export function ComposerEditor({
 							onPointerDown={(event) => event.preventDefault()}
 							onClick={editor.toggle}
 						>
-							{editor.fullscreen ? <Minimize2 size={17} aria-hidden /> : <Maximize2 size={17} aria-hidden />}
+							<WindowGlyph kind={editor.fullscreen ? "restore" : "expand"} />
 						</button>
 					) : null}
 					{popup}

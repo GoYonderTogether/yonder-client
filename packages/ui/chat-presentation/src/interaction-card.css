@@ -11,7 +11,7 @@
 	min-width: 0;
 	flex-direction: column;
 	gap: var(--spacing-3);
-	padding: var(--spacing-3);
+	padding: var(--spacing-4);
 	border-radius: var(--radius-card);
 	border: 1px solid var(--color-border);
 	background: var(--color-bg-surface);
@@ -120,7 +120,7 @@
 }
 
 .interaction-card-choices {
-	gap: 0;
+	gap: var(--spacing-2);
 }
 
 .interaction-card-choice {
@@ -133,7 +133,7 @@
 	gap: var(--spacing-2);
 	margin: 0;
 	padding: var(--spacing-2) var(--spacing-3);
-	border: 0;
+	border: 1px solid transparent;
 	border-radius: var(--radius-control);
 	background: transparent;
 	color: var(--color-text-primary);
@@ -150,6 +150,7 @@
 
 .interaction-card-choice-selected {
 	background: var(--color-bg-subtle);
+	border-color: var(--color-border-subtle);
 	font-weight: var(--font-weight-medium);
 }
 
@@ -273,4 +274,107 @@
 	line-height: var(--text-caption--line-height);
 	font-weight: var(--font-weight-normal);
 	color: var(--color-text-tertiary);
+}
+
+/* Authorization cards: crisp framed artwork, separated selectable items, and aligned footer. */
+.interaction-card-auth .interaction-card-glyph,
+.interaction-card-settled .interaction-card-glyph {
+	width: var(--control-lg);
+	height: var(--control-lg);
+	min-width: var(--control-lg);
+	min-height: var(--control-lg);
+	border-radius: var(--radius-control);
+	border: 1px solid var(--color-border-subtle);
+	background: var(--color-bg-subtle);
+}
+
+.interaction-card-auth .interaction-card-choice {
+	border-color: var(--color-border-subtle);
+	background: var(--color-bg-surface);
+	padding: var(--spacing-3);
+	gap: var(--spacing-3);
+	font-size: var(--text-caption);
+	line-height: var(--text-caption--line-height);
+}
+
+.interaction-card-auth .interaction-card-choice-selected {
+	background: var(--color-bg-subtle);
+	border-color: var(--color-border-default);
+}
+
+.interaction-card-auth .interaction-card-choices:disabled .interaction-card-choice {
+	opacity: 1;
+	background: var(--color-bg-subtle);
+	border-color: var(--color-border-subtle);
+	color: var(--color-text-secondary);
+	font-weight: var(--font-weight-normal);
+}
+
+.interaction-card-choice-dot {
+	flex: none;
+	width: var(--spacing-1);
+	height: var(--spacing-1);
+	margin-top: var(--spacing-2);
+	border-radius: var(--radius-full);
+	background: var(--color-text-tertiary);
+}
+
+.interaction-card-footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--spacing-2) var(--spacing-3);
+	padding-top: var(--spacing-3);
+	border-top: 1px solid var(--color-border-subtle);
+}
+
+.interaction-card-footer-end {
+	justify-content: flex-end;
+}
+
+.interaction-card-footer .interaction-card-actions {
+	margin-inline-start: auto;
+}
+
+/* Settled authorization cards keep a compact bordered card form so durable grants stand out. */
+.interaction-card-settled {
+	background: var(--color-bg-card);
+	border-color: var(--color-border-subtle);
+	padding: var(--spacing-3) var(--spacing-4);
+	gap: var(--spacing-2);
+}
+
+.interaction-card-settled .interaction-card-glyph {
+	width: var(--control-md);
+	height: var(--control-md);
+	min-width: var(--control-md);
+	min-height: var(--control-md);
+	background: var(--color-bg-surface);
+}
+
+.interaction-card-settled .interaction-card-title {
+	font-weight: var(--font-weight-medium);
+}
+
+.interaction-card-settled .interaction-card-detail {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+.interaction-card-state-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--spacing-1);
+	padding: var(--spacing-1) var(--spacing-2);
+	border-radius: var(--radius-full);
+	border: 1px solid var(--color-border-subtle);
+	background: var(--color-bg-surface);
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+	font-weight: var(--font-weight-medium);
+	line-height: var(--text-caption--line-height);
+	white-space: nowrap;
 }

@@ -253,6 +253,7 @@ export {
 	CUSTOM_EVENT_BODY_MAX,
 	CUSTOM_POLL_MIN_SECONDS,
 } from "./connectors/custom.ts";
+export * from "./connectors/mail.ts";
 export type { DeviceListResponse, DeviceSummary, UpdateDeviceRemarkRequest } from "./devices/devices.ts";
 export type {
 	AddLiveMeetingNoteRequest,

@@ -1,9 +1,10 @@
-import { useShellChrome } from "@yonder/ui-shell";
-import { Expand, Maximize, Minus, Plus, RotateCw } from "lucide-react";
+import { useShellChrome, WindowGlyph } from "@yonder/ui-shell";
+import { Maximize, Minus, Plus, RotateCw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ensureDisplayBlob } from "../lib/image-display.ts";
 import { useObjectUrl } from "../lib/use-object-url.ts";
 import type { PreviewFile } from "./file-kind.ts";
+import { FloatingMediaToolbar } from "./floating-media-toolbar.tsx";
 import { usePreviewTranslation } from "./preview-i18n.ts";
 import { useImageZoom } from "./use-image-zoom.ts";
 
@@ -79,13 +80,27 @@ export function ImagePreview({
 		);
 	return (
 		<div className="attachment-image-reader">
-			<div className="attachment-reader-toolbar">
-				<button type="button" aria-label={t("zoomOut")} onClick={() => zoom(requested.current / 1.25)}>
-					<Minus size={18} />
+			<FloatingMediaToolbar
+				summary={<output>{Math.round(scale * 100)}%</output>}
+				label={t("mediaTools")}
+				collapseLabel={t("collapseTools")}
+			>
+				<button
+					type="button"
+					aria-label={t("zoomOut")}
+					title={t("zoomOut")}
+					onClick={() => zoom(requested.current / 1.25)}
+				>
+					<Minus size={18} strokeWidth={1.6} aria-hidden="true" />
 				</button>
 				<output>{Math.round(scale * 100)}%</output>
-				<button type="button" aria-label={t("zoomIn")} onClick={() => zoom(requested.current * 1.25)}>
-					<Plus size={18} />
+				<button
+					type="button"
+					aria-label={t("zoomIn")}
+					title={t("zoomIn")}
+					onClick={() => zoom(requested.current * 1.25)}
+				>
+					<Plus size={18} strokeWidth={1.6} aria-hidden="true" />
 				</button>
 				{canRotate ? (
 					<button
@@ -97,26 +112,27 @@ export function ImagePreview({
 							reset();
 						}}
 					>
-						<RotateCw size={18} aria-hidden="true" />
+						<RotateCw size={18} strokeWidth={1.6} aria-hidden="true" />
 					</button>
 				) : null}
 				{onExpand && (
 					<button
 						type="button"
 						aria-label={t("fullscreen")}
+						title={t("fullscreen")}
 						disabled={!imageSize}
 						onClick={() => {
 							const img = area.current?.querySelector("img");
 							if (img) onExpand(img);
 						}}
 					>
-						<Expand size={18} />
+						<WindowGlyph kind="expand" />
 					</button>
 				)}
-				<button type="button" aria-label={t("fit")} onClick={reset}>
-					<Maximize size={18} />
+				<button type="button" aria-label={t("fit")} title={t("fit")} onClick={reset}>
+					<Maximize size={18} strokeWidth={1.6} aria-hidden="true" />
 				</button>
-			</div>
+			</FloatingMediaToolbar>
 			<button
 				type="button"
 				ref={area}

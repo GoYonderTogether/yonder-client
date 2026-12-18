@@ -196,6 +196,11 @@ export function MeetingAudio({
 						max={duration}
 						step="any"
 						value={Math.min(position, duration)}
+						style={
+							{
+								"--audio-progress": `${duration > 0 ? Math.min(100, (position / duration) * 100) : 0}%`,
+							} as React.CSSProperties
+						}
 						aria-label={t("meetingRecorder.playbackPosition")}
 						aria-valuetext={time(position)}
 						onPointerDown={(event) => {

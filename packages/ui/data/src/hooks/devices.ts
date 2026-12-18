@@ -34,6 +34,23 @@ export function useDevices(options: { enabled?: boolean } = {}) {
 	});
 }
 
+export function useUpdateDeviceFavorite() {
+	const api = useApi();
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: ({ deviceId, favorite }: { deviceId: string; favorite: boolean }) =>
+			api.updateDeviceFavorite(deviceId, favorite),
+		onSuccess: (_result, { deviceId, favorite }) => {
+			queryClient.setQueryData<DeviceListResponse>(keys.devices(), (devices) =>
+				devices
+					? { items: devices.items.map((device) => (device.id === deviceId ? { ...device, favorite } : device)) }
+					: undefined,
+			);
+			void queryClient.invalidateQueries({ queryKey: keys.devices() });
+		},
+	});
+}
+
 export function useUpdateDeviceRemark() {
 	const api = useApi();
 	const queryClient = useQueryClient();

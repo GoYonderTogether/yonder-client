@@ -332,3 +332,40 @@ test.each([
 	expect(result.sideWidth).toBe(expectedWidth);
 	expect(available - (inline ? result.sideWidth : 0)).toBeGreaterThanOrEqual(560);
 });
+
+test("desktop wide settings keep the sidebar toggle on the left and the window close on the top-right", () => {
+	viewport(1280);
+	const close = vi.fn();
+	const { container } = render(
+		<AppShell
+			{...props}
+			desktop
+			meOpen
+			me={{
+				list: <ListFrame title="Settings">Settings list</ListFrame>,
+				pages: [{ key: "/me/models", content: <PageFrame title="Models">Models body</PageFrame> }],
+				onClose: close,
+				closeLabel: "Close",
+			}}
+		/>,
+	);
+	const sidebar = container.querySelector("[data-settings-sidebar]");
+	const contentCard = container.querySelector("[data-me-content-card]");
+	if (!sidebar || !contentCard) throw new Error("Expected desktop settings panes");
+	const hideButton = screen.getByRole("button", { name: "Hide list" });
+	const closeButton = screen.getByRole("button", { name: "Close" });
+	expect(sidebar).toContainElement(hideButton);
+	expect(sidebar).not.toContainElement(closeButton);
+	const contentSlots = contentCard.querySelectorAll("[data-shell-topbar] > div > div");
+	expect(contentSlots[contentSlots.length - 1]).toContainElement(closeButton);
+
+	fireEvent.click(hideButton);
+	expect(sidebar).toHaveAttribute("hidden");
+	const showButton = screen.getByRole("button", { name: "Show list" });
+	expect(contentSlots[0]).toContainElement(showButton);
+	expect(contentSlots[contentSlots.length - 1]).toContainElement(closeButton);
+	fireEvent.click(showButton);
+	expect(sidebar).not.toHaveAttribute("hidden");
+	fireEvent.click(closeButton);
+	expect(close).toHaveBeenCalledTimes(1);
+});

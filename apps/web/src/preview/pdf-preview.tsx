@@ -5,6 +5,7 @@ import "pdfjs-dist/web/pdf_viewer.css";
 
 import type { ReadingPosition } from "./attachment-reading-position.ts";
 import type { PreviewFile } from "./file-kind.ts";
+import { FloatingMediaToolbar } from "./floating-media-toolbar.tsx";
 import { getDocument } from "./pdf-loader.ts";
 import { usePreviewTranslation } from "./preview-i18n.ts";
 
@@ -200,9 +201,19 @@ export default function PdfPreview({
 
 	return (
 		<div className="attachment-pdf-reader">
-			<div className="attachment-reader-toolbar">
-				<button type="button" aria-label={t("previous")} onClick={() => go(page - 1)} disabled={page <= 1}>
-					<ChevronLeft size={18} />
+			<FloatingMediaToolbar
+				summary={<span>{document ? `${page} / ${document.numPages}` : `${page}`}</span>}
+				label={t("mediaTools")}
+				collapseLabel={t("collapseTools")}
+			>
+				<button
+					type="button"
+					aria-label={t("previous")}
+					title={t("previous")}
+					onClick={() => go(page - 1)}
+					disabled={page <= 1}
+				>
+					<ChevronLeft size={18} strokeWidth={1.6} aria-hidden="true" />
 				</button>
 				<input
 					aria-label={t("page")}
@@ -218,18 +229,29 @@ export default function PdfPreview({
 				<button
 					type="button"
 					aria-label={t("next")}
+					title={t("next")}
 					onClick={() => go(page + 1)}
 					disabled={!document || page >= document.numPages}
 				>
-					<ChevronRight size={18} />
+					<ChevronRight size={18} strokeWidth={1.6} aria-hidden="true" />
 				</button>
-				<button type="button" aria-label={t("zoomOut")} onClick={() => changeZoom(Math.max(0.5, zoom / 1.25))}>
-					<Minus size={18} />
+				<button
+					type="button"
+					aria-label={t("zoomOut")}
+					title={t("zoomOut")}
+					onClick={() => changeZoom(Math.max(0.5, zoom / 1.25))}
+				>
+					<Minus size={18} strokeWidth={1.6} aria-hidden="true" />
 				</button>
-				<button type="button" aria-label={t("zoomIn")} onClick={() => changeZoom(Math.min(4, zoom * 1.25))}>
-					<Plus size={18} />
+				<button
+					type="button"
+					aria-label={t("zoomIn")}
+					title={t("zoomIn")}
+					onClick={() => changeZoom(Math.min(4, zoom * 1.25))}
+				>
+					<Plus size={18} strokeWidth={1.6} aria-hidden="true" />
 				</button>
-			</div>
+			</FloatingMediaToolbar>
 			<div ref={scroll} className="attachment-pdf-scroll" onScroll={(event) => remember(event.currentTarget)}>
 				{error ? (
 					<p className="attachment-reader-notice" role="status">

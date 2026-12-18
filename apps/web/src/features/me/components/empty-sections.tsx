@@ -1,6 +1,6 @@
 import { ListGroup, ListOption } from "@yonder/ui-components";
 import { useLocalePreference, useTheme } from "@yonder/ui-data";
-import { STYLE_CHOICES, THEME_CHOICES } from "@yonder/ui-tokens";
+import { THEME_CHOICES } from "@yonder/ui-tokens";
 import { type ReactNode, useId } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -23,20 +23,6 @@ export function GeneralSection({ children }: { children?: ReactNode }) {
 							checked={theme.choice === option}
 							onSelect={() => theme.setChoice(option)}
 							title={t(`common.theme.${option}`)}
-						/>
-					))}
-				</ListGroup>
-			</fieldset>
-			<fieldset aria-label={t("common.style.title")} className="min-w-0">
-				<ListGroup title={t("common.style.title")}>
-					{STYLE_CHOICES.map((option) => (
-						<ListOption
-							key={option}
-							value={option}
-							name={`${id}-style`}
-							checked={theme.style === option}
-							onSelect={() => theme.setStyle(option)}
-							title={t(`common.style.${option}`)}
 						/>
 					))}
 				</ListGroup>

@@ -107,22 +107,43 @@ export function ConnectorRequestCard({ id }: { id: string }) {
 		);
 	}
 
+	const stateText = t(`connectors.requestState.${row.state}`);
+	const settledCard = settled && !canResume;
+	const settledTitle = row.deviceName
+		? t(`connectors.requestTitle.${scope}`, { device: row.deviceName })
+		: t("connectors.requestCardTitle");
 	return (
 		<InteractionCard
 			as="div"
-			title={title}
-			className={settled && !canResume ? "interaction-card-receipt" : undefined}
+			title={settledCard ? settledTitle : title}
+			className={settledCard ? "interaction-card-settled" : "interaction-card-auth"}
 			label={title}
 			detail={
-				settled ? (row.deviceName ? t("connectors.requestDevice", { device: row.deviceName }) : undefined) : detail
+				settledCard
+					? range
+					: settled
+						? row.deviceName
+							? t("connectors.requestDevice", { device: row.deviceName })
+							: undefined
+						: detail
 			}
+			marker={
+				settledCard ? (
+					<span className="interaction-card-state-badge">
+						<Glyph aria-hidden size={ICON_SIZE.sm} strokeWidth={ICON_STROKE.normal} />
+						{stateText}
+					</span>
+				) : undefined
+			}
+			markerAside={settledCard}
 			glyph={
 				row.state === "dispatched" ? (
 					<Spinner size="sm" label={t("connectors.requestState.dispatched")} />
-				) : !settled ? (
-					<ConnectorArtwork id={connectorIds.includes("computer-control") ? "computer" : "local-files"} size={32} />
 				) : (
-					<Glyph aria-hidden size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} />
+					<ConnectorArtwork
+						id={connectorIds.includes("computer-control") ? "computer" : "local-files"}
+						size={settledCard ? 24 : 28}
+					/>
 				)
 			}
 		>

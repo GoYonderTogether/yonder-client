@@ -8,12 +8,11 @@ import { ME_SECTION_IDS } from "../features/me/views/sections.tsx";
 import { SettingAction, settingPath } from "./setting-action.tsx";
 
 const spies = vi.hoisted(() => ({
-	mute: vi.fn(),
 	preview: vi.fn(),
 	refetch: vi.fn(),
 	storage: new Map<string, string>(),
 	locale: vi.fn(),
-	style: vi.fn(),
+	theme: vi.fn(),
 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("@yonder/ui-data", () => ({
@@ -24,22 +23,10 @@ vi.mock("@yonder/ui-data", () => ({
 			remove: (key: string) => spies.storage.delete(key),
 		},
 	}),
-	useConversations: () => ({
-		data: {
-			items: [
-				{ id: "other" },
-				{ id: "closed", isPrimary: true, closedReason: "closed" },
-				{ id: "main", isPrimary: true, muted: false },
-			],
-		},
-	}),
-	useSetConversationMuted: (id: string) => ({
-		mutate: (value: boolean, options: unknown) => spies.mute(id, value, options),
-	}),
 	useNotificationPreferences: () => ({ data: { version: 3, content: "hidden" }, refetch: spies.refetch }),
 	useUpdateNotificationPreferences: () => ({ mutateAsync: spies.preview }),
 	useLocalePreference: () => ({ locale: "en", setLocale: spies.locale }),
-	useTheme: () => ({ style: "classic", setStyle: spies.style }),
+	useTheme: () => ({ choice: "system", setChoice: spies.theme }),
 }));
 beforeEach(() => {
 	vi.clearAllMocks();
@@ -104,15 +91,11 @@ test("notification preview waits for persistence and refetches after conflict", 
 	await waitFor(() => expect(applied).toHaveBeenCalledOnce());
 	expect(spies.preview).toHaveBeenLastCalledWith({ content: "hidden", configured: false, version: 3 });
 });
-test("only the active primary chat is muted and only a successful write acknowledges it", () => {
+test("a legacy Bot mute card can be dismissed but cannot change settings", () => {
 	const applied = show("notification-mute");
-	spies.mute.mockImplementationOnce((_id, _value, options) => options.onSettled());
-	fireEvent.click(screen.getByRole("switch"));
-	expect(spies.mute).toHaveBeenCalledWith("main", true, expect.anything());
+	expect(screen.getByRole("button", { name: "skip" })).toBeInTheDocument();
+	expect(screen.queryByRole("switch")).not.toBeInTheDocument();
 	expect(applied).not.toHaveBeenCalled();
-	spies.mute.mockImplementationOnce((_id, _value, options) => options.onSuccess());
-	fireEvent.click(screen.getByRole("switch"));
-	expect(applied).toHaveBeenCalledOnce();
 });
 test("sound is local to this device", () => {
 	const applied = show("notification-sound");
@@ -125,8 +108,15 @@ test("desktop close never claims success on the web", () => {
 	expect(screen.getByText("questionCards.needsDesktop")).toBeInTheDocument();
 	expect(applied).not.toHaveBeenCalled();
 });
+test("an older style card stays readable and skippable without applying anything", () => {
+	const applied = show("style");
+	expect(screen.getByText("questionCards.styleRetired")).toBeInTheDocument();
+	expect(screen.getByRole("button", { name: "skip" })).toBeInTheDocument();
+	expect(screen.queryByText("questionCards.applySettings")).not.toBeInTheDocument();
+	expect(applied).not.toHaveBeenCalled();
+});
 test.each([
-	["style", "common.style.glow", "glow"],
+	["theme", "common.theme.dark", "dark"],
 	["language", "common.locale.zhCN", "zh-CN"],
 ] as const)("apply %s only after local confirmation", async (setting, key, value) => {
 	const applied = show(setting);
@@ -134,5 +124,13 @@ test.each([
 	expect(applied).not.toHaveBeenCalled();
 	fireEvent.click(screen.getByText("questionCards.applySettings"));
 	await waitFor(() => expect(applied).toHaveBeenCalledOnce());
-	expect(setting === "style" ? spies.style : spies.locale).toHaveBeenCalledWith(value);
+	expect(setting === "theme" ? spies.theme : spies.locale).toHaveBeenCalledWith(value);
+});
+
+test("panel settings downgrade to inline link pills instead of empty shell cards", () => {
+	const applied = show("devices");
+	const button = screen.getByRole("button", { name: "questionCards.openSettings" });
+	expect(button.closest("[data-setting-inline-link]")).not.toBeNull();
+	fireEvent.click(button);
+	expect(applied).toHaveBeenCalledOnce();
 });

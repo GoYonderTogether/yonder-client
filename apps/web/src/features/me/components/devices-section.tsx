@@ -1,8 +1,18 @@
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import type { DeviceSummary } from "@yonder/protocol";
-import { Button, EmptyState, IconButton, ListGroup, ListRow, TextField } from "@yonder/ui-components";
-import { useDevices, useSignOutDevice, useUpdateDeviceRemark } from "@yonder/ui-data";
+import {
+	Button,
+	EmptyState,
+	IconButton,
+	ListGroup,
+	ListRow,
+	MENU_ITEM,
+	MENU_SURFACE,
+	TextField,
+} from "@yonder/ui-components";
+import { useDevices, useSignOutDevice, useUpdateDeviceFavorite, useUpdateDeviceRemark } from "@yonder/ui-data";
 import { ConfirmDialog, Overlay, useShellChrome } from "@yonder/ui-shell";
-import { Globe, Laptop, Pencil, Smartphone } from "lucide-react";
+import { ChevronDown, Globe, Laptop, MessageCircle, MoreHorizontal, Smartphone } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -18,6 +28,7 @@ export function DeviceRow({
 	current,
 	status,
 	lastSeenAt,
+	activityLabel,
 	children,
 }: {
 	name: string;
@@ -27,14 +38,23 @@ export function DeviceRow({
 	current: boolean;
 	status?: "online" | "offline" | undefined;
 	lastSeenAt?: string;
+	activityLabel?: string | undefined;
 	children?: ReactNode;
 }) {
 	const { t, i18n } = useTranslation();
-	const Icon = platform === "web" ? Globe : /ios|android/.test(platform) ? Smartphone : Laptop;
+	const Icon =
+		platform === "web"
+			? Globe
+			: platform === "miniprogram"
+				? MessageCircle
+				: /ios|android/.test(platform)
+					? Smartphone
+					: Laptop;
 	const detail = [
 		systemName,
 		showPlatform ? t(`me.devices.platforms.${platform}`, { defaultValue: platform }) : undefined,
 		status ? t(`me.devices.${status}`) : undefined,
+		activityLabel,
 		lastSeenAt
 			? new Intl.DateTimeFormat(i18n.resolvedLanguage ?? i18n.language, {
 					dateStyle: "medium",
@@ -153,6 +173,20 @@ function DeviceSignOutDialog({ device, onClose }: { device: DeviceSummary; onClo
 	);
 }
 
+/** Only genuine device heartbeats count as previous online activity. */
+export function formatLastOnline(at: string | null | undefined, locale: string, now = Date.now()): string | null {
+	if (!at) return null;
+	const timestamp = Date.parse(at);
+	if (!Number.isFinite(timestamp)) return null;
+	const minutes = Math.floor(Math.max(0, now - timestamp) / 60_000);
+	if (minutes === 0) return "";
+	const relative = new Intl.RelativeTimeFormat(locale, { numeric: "always" });
+	if (minutes < 60) return relative.format(-minutes, "minute");
+	if (minutes < 24 * 60) return relative.format(-Math.floor(minutes / 60), "hour");
+	if (minutes < 30 * 24 * 60) return relative.format(-Math.floor(minutes / (24 * 60)), "day");
+	return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(timestamp);
+}
+
 export function DevicesSection({
 	onAddDevice,
 	renderDeviceAction,
@@ -160,8 +194,11 @@ export function DevicesSection({
 	onAddDevice?: (() => void) | undefined;
 	renderDeviceAction?: ((device: DeviceSummary) => ReactNode) | undefined;
 } = {}) {
-	const { t } = useTranslation();
+	const { t, i18n } = useTranslation();
 	const devices = useDevices();
+	const favorite = useUpdateDeviceFavorite();
+	const [openWeb, setOpenWeb] = useState(false);
+	const webList = useId();
 	const [action, setAction] = useState<{ kind: "edit" | "sign-out"; device: DeviceSummary } | null>(null);
 	const editing = action?.kind === "edit" ? devices.data?.items.find(({ id }) => id === action.device.id) : undefined;
 	if (devices.isLoading)
@@ -176,57 +213,103 @@ export function DevicesSection({
 				<ListRow title={t("me.devices.loadFailed")} trailing={t("app.retry")} onClick={() => void devices.refetch()} />
 			</ListGroup>
 		);
-	const groups = new Map<DeviceSummary["platform"], DeviceSummary[]>();
-	for (const device of devices.data?.items ?? []) {
-		const group = groups.get(device.platform) ?? [];
-		if (device.current) group.unshift(device);
-		else group.push(device);
-		groups.set(device.platform, group);
-	}
-	const platformGroups = [...groups].sort(([a], [b]) => Number(a === "web") - Number(b === "web"));
+	const items = devices.data?.items ?? [];
+	const current = items.filter((d) => d.current);
+	const favorites = items.filter((d) => !d.current && d.favorite === true);
+	const other = items.filter((d) => !d.current && !d.favorite && d.platform !== "web");
+	const web = items.filter((d) => !d.current && !d.favorite && d.platform === "web");
 	const close = () => setAction(null);
+	function row(device: DeviceSummary) {
+		const name = deviceDisplayName(device);
+		const platform = t(`me.devices.platforms.${device.platform}`, { defaultValue: device.platform });
+		const source = device.platform === "web" ? t("me.devices.webSource") : t("me.devices.appSource", { platform });
+		const original = name === device.name ? source : `${source} · ${device.name}`;
+		const time = formatLastOnline(device.lastOnlineAt, i18n.resolvedLanguage ?? i18n.language);
+		const activityLabel =
+			device.status === "online"
+				? undefined
+				: time === null
+					? t("me.devices.noLastOnline")
+					: t("me.devices.lastOnline", { time: time || t("me.devices.justNow") });
+		return (
+			<DeviceRow
+				key={device.id}
+				name={name}
+				systemName={original}
+				platform={device.platform}
+				showPlatform={false}
+				current={device.current}
+				status={device.status === "online" || time === null ? device.status : undefined}
+				activityLabel={activityLabel}
+			>
+				{renderDeviceAction?.(device)}
+				<DropdownMenu.Root modal={false}>
+					<DropdownMenu.Trigger asChild>
+						<IconButton size="sm" aria-label={t("me.devices.more", { device: name })}>
+							<MoreHorizontal size={16} aria-hidden />
+						</IconButton>
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Portal>
+						<DropdownMenu.Content
+							align="end"
+							sideOffset={4}
+							collisionPadding={8}
+							className={`${MENU_SURFACE} z-[var(--z-overlay)] min-w-[var(--width-menu)]`}
+						>
+							<DropdownMenu.Item
+								className={`${MENU_ITEM} cursor-pointer data-[highlighted]:bg-[var(--color-bg-hover)]`}
+								onSelect={() => setAction({ kind: "edit", device })}
+							>
+								{t("me.devices.rename")}
+							</DropdownMenu.Item>
+							{typeof device.favorite === "boolean" ? (
+								<DropdownMenu.Item
+									className={`${MENU_ITEM} cursor-pointer data-[highlighted]:bg-[var(--color-bg-hover)]`}
+									disabled={favorite.isPending}
+									onSelect={() => favorite.mutate({ deviceId: device.id, favorite: !device.favorite })}
+								>
+									{t(device.favorite ? "me.devices.unfavorite" : "me.devices.favorite")}
+								</DropdownMenu.Item>
+							) : null}
+							<DropdownMenu.Item
+								className={`${MENU_ITEM} cursor-pointer text-[var(--color-danger)] data-[highlighted]:bg-[var(--color-bg-hover)]`}
+								onSelect={() => setAction({ kind: "sign-out", device })}
+							>
+								{t("me.devices.signOut")}
+							</DropdownMenu.Item>
+						</DropdownMenu.Content>
+					</DropdownMenu.Portal>
+				</DropdownMenu.Root>
+			</DeviceRow>
+		);
+	}
 	return (
 		<div className="flex flex-col gap-[var(--spacing-3)]">
-			{platformGroups.map(([platform, items]) => (
-				<ListGroup key={platform} title={t(`me.devices.platforms.${platform}`, { defaultValue: platform })}>
-					{items.map((device) => {
-						const name = deviceDisplayName(device);
-						return (
-							<DeviceRow
-								key={device.id}
-								name={name}
-								systemName={name === device.name ? undefined : device.name}
-								platform={device.platform}
-								showPlatform={false}
-								current={device.current}
-								status={device.status}
-							>
-								{renderDeviceAction?.(device)}
-								<IconButton
-									aria-haspopup="dialog"
-									aria-label={t("me.devices.editRemarkFor", { device: name })}
-									title={t("me.devices.editRemark")}
-									className="shrink-0"
-									onClick={() => setAction({ kind: "edit", device })}
-								>
-									<Pencil size={16} aria-hidden="true" />
-								</IconButton>
-								<Button
-									variant="ghost"
-									size="sm"
-									aria-haspopup="dialog"
-									aria-label={t("me.devices.signOutFor", { device: name })}
-									className="shrink-0 whitespace-nowrap"
-									onClick={() => setAction({ kind: "sign-out", device })}
-								>
-									{t("me.devices.signOut")}
-								</Button>
-							</DeviceRow>
-						);
-					})}
-				</ListGroup>
-			))}
-			{groups.size === 0 ? (
+			{current.length ? <ListGroup title={t("me.devices.currentGroup")}>{current.map(row)}</ListGroup> : null}
+			{favorites.length ? <ListGroup title={t("me.devices.favoriteGroup")}>{favorites.map(row)}</ListGroup> : null}
+			{other.length ? <ListGroup title={t("me.devices.otherGroup")}>{other.map(row)}</ListGroup> : null}
+			{web.length ? (
+				<>
+					<ListGroup>
+						<ListRow
+							title={t("me.devices.otherWeb", { count: web.length })}
+							aria-expanded={openWeb}
+							aria-controls={webList}
+							trailing={<ChevronDown size={16} aria-hidden className={openWeb ? "rotate-180" : undefined} />}
+							onClick={() => setOpenWeb(!openWeb)}
+						/>
+					</ListGroup>
+					<div id={webList} hidden={!openWeb}>
+						{openWeb ? <ListGroup>{web.map(row)}</ListGroup> : null}
+					</div>
+				</>
+			) : null}
+			{favorite.isError ? (
+				<p role="alert" className="text-caption text-[var(--color-danger)]">
+					{t("me.devices.favoriteFailed")}
+				</p>
+			) : null}
+			{items.length === 0 ? (
 				<EmptyState
 					icon={<Laptop />}
 					title={t("me.devices.emptyTitle")}

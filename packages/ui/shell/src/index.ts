@@ -21,6 +21,7 @@ export type { SidePanelControls } from "./layout/side-panel-context.tsx";
 export { SidePanelProvider, useOptionalSidePanel, useSidePanel } from "./layout/side-panel-context.tsx";
 export { SidebarToggleButton } from "./layout/sidebar-toggle-button.tsx";
 export type { TabUnread, TabUnreadMap } from "./layout/tab-unread.ts";
+export { WindowGlyph } from "./layout/top-bar.tsx";
 export type { WorkView, WorkViewLabels } from "./layout/work-views.tsx";
 export { WorkViews } from "./layout/work-views.tsx";
 export type { ShellHaptic } from "./navigation/feedback.ts";

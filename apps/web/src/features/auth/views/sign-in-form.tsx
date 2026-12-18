@@ -1,9 +1,7 @@
-import { AuthActions, AuthConsent, AuthStack, AuthTitle } from "@yonder/auth-presentation";
+import { AuthActions, AuthStack, AuthTitle } from "@yonder/auth-presentation";
 import type { DeviceInfo } from "@yonder/protocol";
-import { Button, cn, Field, IconButton, PasswordField, PhoneField } from "@yonder/ui-components";
-import { clearInvite, readInvite, useApi, useData, useResolvedInvite } from "@yonder/ui-data";
-import { ICON_SIZE } from "@yonder/ui-tokens";
-import { X } from "lucide-react";
+import { Button, cn, Field, PasswordField, PhoneField } from "@yonder/ui-components";
+import { clearInvite, readInvite, useApi, useData } from "@yonder/ui-data";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { FailureMessage, Translate } from "../hooks/describe-failure.ts";
@@ -12,7 +10,6 @@ import { readInviteVerification, storeInviteVerification } from "../hooks/invite
 import { COUNTRY_CODES, DEFAULT_COUNTRY_CODE, formatNational, isValidE164, toE164 } from "../hooks/phone.ts";
 import { InviteActivationForm } from "./invite-activation-form.tsx";
 import { SignInCodeField } from "./sign-in-code-field.tsx";
-import { TermsConsent } from "./terms-consent.tsx";
 
 export type AuthMode = "code" | "password";
 
@@ -22,7 +19,7 @@ export interface SignInFormProps {
 	/** The device description sent with the sign-in, for the sessions list. */
 	device: DeviceInfo;
 	initialMode?: AuthMode;
-	onOpenLegal: (document: "terms" | "privacy", trigger: HTMLAnchorElement) => void;
+	onOpenLegal?: (document: "terms" | "privacy", trigger: HTMLAnchorElement) => void;
 	renderAlternative?: (options: { disabled: boolean }) => ReactNode;
 	/** Dev/test-only: when provided and phone is empty, clicking the primary button signs straight in. */
 	onDevOneTapSignIn?: (() => Promise<void> | void) | undefined;
@@ -35,7 +32,6 @@ export interface SignInFormProps {
 export function SignInForm({
 	onSignedIn,
 	device,
-	onOpenLegal,
 	initialMode = "code",
 	renderAlternative,
 	onDevOneTapSignIn,
@@ -43,8 +39,7 @@ export function SignInForm({
 	const { t } = useTranslation();
 	const api = useApi();
 	const { storage } = useData();
-	const [inviteCode, setInviteCode] = useState(() => readInvite(storage));
-	const invite = useResolvedInvite(inviteCode);
+	const [inviteCode] = useState(() => readInvite(storage));
 	const [inviteTicket, setInviteTicket] = useState(readInviteVerification);
 
 	const [mode, setMode] = useState<AuthMode>(initialMode);
@@ -268,30 +263,7 @@ export function SignInForm({
 					</p>
 				) : null}
 
-				<AuthConsent as="div">
-					<TermsConsent onOpenLegal={onOpenLegal} />
-				</AuthConsent>
-
 				<AuthActions as="div">
-					{inviteCode && invite.data?.valid ? (
-						<div className="flex items-center justify-between text-caption text-[var(--color-text-secondary)]">
-							<span>
-								{invite.data.kind === "official"
-									? t("auth.inviteActivation.official")
-									: t("auth.invitedBy", { name: invite.data.inviter.displayName })}
-							</span>
-							<IconButton
-								size="sm"
-								aria-label={t("auth.removeInvite")}
-								onClick={() => {
-									clearInvite(storage);
-									setInviteCode(null);
-								}}
-							>
-								<X size={ICON_SIZE.sm} aria-hidden="true" />
-							</IconButton>
-						</div>
-					) : null}
 					{mode === "password" ? (
 						<Button type="submit" variant="primary" size="lg" className="auth-primary" block loading={submitting}>
 							{t("auth.submitCode")}

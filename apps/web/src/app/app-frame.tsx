@@ -36,6 +36,7 @@ import { FrameEffects } from "./frame-effects.tsx";
 import { frameMeStack } from "./frame-me-stack.tsx";
 import { frameScreens } from "./frame-screens/index.tsx";
 import { MessageNotifications, notificationDestination } from "./message-notifications.tsx";
+import { ProductLinkContext, useProductLinks } from "./product-links.ts";
 import { ReadingSourceProvider } from "./reading-source.tsx";
 import { DetailDiscardDialog, useSideStack } from "./side-panel.tsx";
 import { BotPresetOverlay } from "./task-bot-drawer.tsx";
@@ -148,6 +149,11 @@ function Frame() {
 	});
 	const { draft } = chat;
 	const primary = primaryConversation(items, bot?.id);
+	const productLinks = useProductLinks(tabLocation, bot?.id, (id) => {
+		const item = items?.find((entry) => entry.id === id);
+		if (!item || classify(item) !== "own-bot") return;
+		return item.id === primary?.id ? "/ai" : `/ai/${encodeURIComponent(item.id)}`;
+	});
 	const mobileBot = phone && tab === "ai" && !visitsRoute;
 	const activePeer =
 		mobileBot && conversation?.kind === "direct" ? conversationPeer(conversation, person?.id) : undefined;
@@ -385,7 +391,7 @@ function Frame() {
 			...(tasks ? { tasks: { count: tasks, label: label({ count: tasks }) } } : {}),
 		};
 	}, [activeItemId, groupsContext, items, unreadItems, unreadMarks, openConversationId, t]);
-	return (
+	const frame = (
 		<ComposerQuoteContext value={chat.quote}>
 			<AskMainBotProvider value={preset.ask}>
 				<MeetingPanelProvider
@@ -520,4 +526,5 @@ function Frame() {
 			</AskMainBotProvider>
 		</ComposerQuoteContext>
 	);
+	return <ProductLinkContext value={productLinks}>{frame}</ProductLinkContext>;
 }

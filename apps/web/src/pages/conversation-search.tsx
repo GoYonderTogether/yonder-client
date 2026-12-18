@@ -1,13 +1,18 @@
-import type { Conversation, Message } from "@yonder/protocol";
+import { runSources } from "@yonder/chat-model";
+import type { Attachment, Conversation, Message } from "@yonder/protocol";
 import { Button, cn, IconButton, Listbox, MENU_ITEM, SearchInput } from "@yonder/ui-components";
-import { LiquidLensBar, useDismiss, useShellChrome } from "@yonder/ui-shell";
+import { LiquidLensBar, useDismiss } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { FileText, Image, Link2, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConversationNotificationSettings } from "../app/conversation-notification-settings.tsx";
 import { usePreviewHistory } from "../preview/use-preview-history.ts";
 
+import { AttachmentSearchIcon, attachmentSearchDetail } from "./conversation-search-media.tsx";
+
+import { searchDocument } from "./message-preview.ts";
+import { highlightLabel, SearchMessageResult } from "./search-message-result.tsx";
 import "./conversation-search.css";
 
 export type HistoryProps = {
@@ -21,26 +26,32 @@ export type HistoryProps = {
 };
 const categories = ["messages", "file", "links", "image"] as const;
 type Category = (typeof categories)[number];
+const allCategories = ["all", ...categories] as const;
 const glyph = { messages: null, file: FileText, links: Link2, image: Image };
 
-function candidates({ body, attachments, meeting, taskSession }: Message, category: Category) {
-	if (category === "links")
-		return (body?.match(/https?:\/\/[^\s<>"）)，。]+/giu) ?? []).map((text) => ({ text, detail: "" }));
+type Candidate = { text: string; attachment?: Attachment; doc?: ReturnType<typeof searchDocument> };
+
+function candidates({ attachments }: Message, doc: ReturnType<typeof searchDocument>, category: Category): Candidate[] {
+	if (category === "links") return doc.urls.map((text) => ({ text }));
 	if (category !== "messages")
-		return attachments
-			.filter((a) => a.kind === category)
-			.map((a) => ({ text: a.name, detail: `${a.mimeType} · ${Math.ceil(a.size / 1024)} KB` }));
-	return [
-		{
-			text: [body, meeting?.title, taskSession?.title, ...attachments.map((a) => a.name)].filter(Boolean).join(" "),
-			detail: "",
-		},
-	];
+		return attachments.filter((a) => a.kind === category).map((attachment) => ({ text: attachment.name, attachment }));
+	return [{ text: doc.value, doc }];
+}
+
+function linkSummary(text: string, run: Message["run"]) {
+	try {
+		const host = new URL(text).hostname;
+		const title = runSources(run)
+			.find((source) => source.url === text)
+			?.title.trim();
+		return { host, title: title || host };
+	} catch {
+		return { host: "", title: text };
+	}
 }
 
 export function ConversationSearch({ close, ...history }: HistoryProps & { close: () => void }) {
 	const { t } = useTranslation();
-	const { desktop } = useShellChrome();
 	const ref = useRef<HTMLDialogElement>(null);
 	const dismiss = (jumpTo?: string) => {
 		const dialog = ref.current;
@@ -58,7 +69,7 @@ export function ConversationSearch({ close, ...history }: HistoryProps & { close
 	};
 	const cancel = () => dismiss();
 	useDismiss(true, cancel, 19);
-	usePreviewHistory(cancel, !desktop);
+	usePreviewHistory(cancel, true);
 	useLayoutEffect(() => {
 		const dialog = ref.current;
 		if (!dialog) return;
@@ -76,12 +87,7 @@ export function ConversationSearch({ close, ...history }: HistoryProps & { close
 				event.preventDefault();
 				cancel();
 			}}
-			className={cn(
-				"fixed max-h-none max-w-none overflow-hidden bg-transparent p-0 text-[var(--color-text-primary)] backdrop:bg-[color-mix(in_srgb,var(--color-bg-page)_55%,transparent)] backdrop:backdrop-blur-2xl",
-				desktop
-					? "m-auto h-[min(70dvh,var(--width-reading))] w-[min(94vi,var(--width-sheet))]"
-					: "m-0 top-[var(--app-offset-top,0px)] h-[var(--app-height,100dvh)] w-full",
-			)}
+			className="fixed m-0 top-[var(--app-offset-top,0px)] h-[var(--app-height,100dvh)] w-full max-h-none max-w-none overflow-hidden bg-transparent p-0 text-[var(--color-text-primary)] backdrop:bg-[color-mix(in_srgb,var(--color-bg-page)_55%,transparent)] backdrop:backdrop-blur-2xl"
 		>
 			<ConversationActions {...history} close={cancel} onJump={dismiss} />
 		</dialog>
@@ -118,38 +124,82 @@ export function ConversationActions({
 	failed,
 	onJump,
 	close,
-}: HistoryProps & { close?: () => void }) {
+	compact = false,
+}: HistoryProps & { close?: () => void; compact?: boolean }) {
 	const { t, i18n } = useTranslation();
-	const { desktop } = useShellChrome();
+	const hasFilterBar = Boolean(close);
 	const [query, setQuery] = useState("");
-	const [kind, setKind] = useState<Category>("messages");
+	const [kind, setKind] = useState<Category | "all">(hasFilterBar ? "all" : "messages");
 	const [sender, setSender] = useState("");
 	const members = conversation.members.map((m) => ({ value: m.memberId, label: m.displayName }));
 	const search = query.trim().toLowerCase();
-	const show = !!search || kind !== "messages";
+	const show = !!search || (kind !== "messages" && kind !== "all");
 	const input = useRef<HTMLDivElement>(null);
+	useLayoutEffect(() => {
+		if (compact) input.current?.querySelector("input")?.focus({ preventScroll: true });
+	}, [compact]);
 	const focusSearch = () => input.current?.querySelector("input")?.focus({ preventScroll: true });
-	const Icon = glyph[kind];
+	const matchingCategories = kind === "all" ? categories : [kind];
+	const indexed = useMemo(
+		() =>
+			show
+				? messages
+						.filter((m) => !m.recalled)
+						.map((message) => ({
+							message,
+							doc: searchDocument(
+								[
+									message.body,
+									message.meeting?.title,
+									message.taskSession?.title,
+									...(kind === "messages" ? message.attachments.map((a) => a.name) : []),
+								]
+									.filter(Boolean)
+									.join("\n\n"),
+							),
+						}))
+				: [],
+		[show, messages, kind],
+	);
 	const results = show
-		? messages
-				.flatMap((message) => {
+		? indexed
+				.flatMap(({ message, doc }) => {
 					if (message.recalled || (sender && message.senderId !== sender)) return [];
-					return candidates(message, kind).flatMap(({ text, detail }, index) => {
-						const at = text.toLowerCase().indexOf(search);
-						if (at < 0) return [];
-						const start = Math.max(0, at - 18);
-						return [
-							{
-								id: message.id,
-								key: `${message.id}-${index}`,
-								createdAt: message.createdAt,
-								detail: detail
-									? [members.find((m) => m.value === message.senderId)?.label, detail].filter(Boolean).join(" · ")
-									: "",
-								excerpt: (start ? "…" : "") + text.slice(start, at + search.length + 60),
-							},
-						];
-					});
+					return matchingCategories.flatMap((category) =>
+						candidates(message, doc, category).flatMap(({ text, attachment, doc: resultDoc }, index) => {
+							const at = text.toLowerCase().indexOf(search);
+							if (at < 0) return [];
+
+							const link = hasFilterBar && category === "links" ? linkSummary(text, message.run) : undefined;
+							const fileDetail =
+								attachment &&
+								(hasFilterBar
+									? attachmentSearchDetail(attachment)
+									: [attachment.mimeType, `${Math.ceil(attachment.size / 1024)} KB`].join(" · "));
+							return [
+								{
+									id: message.id,
+									key: `${message.id}-${category}-${index}`,
+									Icon: glyph[category],
+									attachment,
+									linkUrl: link ? text : undefined,
+									createdAt: message.createdAt,
+									doc: resultDoc,
+									category,
+									detail: link
+										? [t("messages.searchTypes.links"), link.host === link.title ? "" : link.host]
+												.filter(Boolean)
+												.join(" · ")
+										: fileDetail
+											? [members.find((m) => m.value === message.senderId)?.label, fileDetail]
+													.filter(Boolean)
+													.join(" · ")
+											: "",
+									excerpt: link?.title ?? text,
+								},
+							];
+						}),
+					);
 				})
 				.reverse()
 		: [];
@@ -158,14 +208,15 @@ export function ConversationActions({
 			className={cn(
 				"flex flex-col gap-[var(--spacing-2)]",
 				close &&
+					!compact &&
 					"h-full px-[var(--spacing-5)] pt-[max(var(--spacing-4),var(--safe-area-top,env(safe-area-inset-top)))] pb-[calc(var(--spacing-2)+var(--dock-bottom-inset,env(safe-area-inset-bottom)))]",
-				close && desktop && "glass-sheet rounded-[var(--radius-panel)] p-[var(--spacing-5)]",
+				compact && "p-[var(--spacing-2)]",
 			)}
 		>
 			<div
 				className={cn(
 					close && "search-controls flex shrink-0 flex-col gap-[var(--spacing-2)]",
-					close && !desktop && "order-last",
+					close && !compact && "order-last",
 				)}
 			>
 				{close && (
@@ -173,7 +224,7 @@ export function ConversationActions({
 						ariaLabel={t("messages.searchHistory")}
 						className="glass-control mb-0 max-w-none [--tabbar-height:var(--control-md)]"
 						cellClassName="text-body font-medium"
-						items={categories.map((k) => ({
+						items={allCategories.map((k) => ({
 							id: k,
 							label: t(`messages.searchTypes.${k}`),
 							selected: kind === k,
@@ -195,7 +246,7 @@ export function ConversationActions({
 						placeholder={close ? t(`messages.searchHint.${kind}`) : t("messages.searchHistory")}
 						value={query}
 						onChange={(e) => setQuery(e.target.value)}
-						fieldSize={close ? "lg" : "md"}
+						fieldSize={close && !compact ? "lg" : "md"}
 						className={cn("flex-1", close && "glass-control [&_input::-webkit-search-cancel-button]:hidden")}
 						trailing={
 							close &&
@@ -226,11 +277,11 @@ export function ConversationActions({
 				</div>
 			</div>
 			{!close && !show && !conversation.closedReason && (
-				<ConversationNotificationSettings id={conversation.id} muted={Boolean(conversation.muted)} compact />
+				<ConversationNotificationSettings conversation={conversation} compact />
 			)}
 			<div
 				key={JSON.stringify([kind, query, sender])}
-				className={cn(close && "min-h-0 flex-1 overflow-y-auto overscroll-contain")}
+				className={cn(close && !compact && "min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[var(--spacing-3)]")}
 			>
 				{show && (
 					<>
@@ -249,25 +300,47 @@ export function ConversationActions({
 								{t("messages.loadedMatches", { count: results.length })}
 							</p>
 						</div>
-						{results.map(({ id, key, createdAt, excerpt, detail }) => (
-							<button
-								key={key}
-								type="button"
-								onClick={() => onJump(id)}
-								className={cn(MENU_ITEM, "px-[var(--spacing-2)] py-[var(--spacing-3)]")}
-							>
-								{Icon && <Icon className="shrink-0 text-[var(--color-accent)]" size={ICON_SIZE.lg} aria-hidden />}
-								<span className="min-w-0 flex-1">
-									<span className="line-clamp-2 wrap-anywhere">{excerpt}</span>
-									{detail && (
-										<span className="block truncate text-caption text-[var(--color-text-secondary)]">{detail}</span>
+						{results.map(({ id, key, createdAt, excerpt, detail, Icon, attachment, linkUrl, doc, category }) =>
+							doc ? (
+								<SearchMessageResult
+									key={key + search}
+									doc={doc}
+									query={query.trim()}
+									createdAt={createdAt}
+									locale={i18n.language}
+									jump={() => onJump(id)}
+								/>
+							) : (
+								<button
+									key={key}
+									type="button"
+									onClick={() => onJump(id)}
+									className={cn(MENU_ITEM, "px-[var(--spacing-2)] py-[var(--spacing-3)]")}
+								>
+									{hasFilterBar && attachment ? (
+										<AttachmentSearchIcon file={attachment} />
+									) : (
+										Icon && <Icon className="shrink-0 text-[var(--color-accent)]" size={ICON_SIZE.lg} aria-hidden />
 									)}
-								</span>
-								<time dateTime={createdAt} className="shrink-0 text-caption text-[var(--color-text-secondary)]">
-									{new Date(createdAt).toLocaleDateString(i18n.language, { month: "numeric", day: "numeric" })}
-								</time>
-							</button>
-						))}
+									<span className="min-w-0 flex-1">
+										<span
+											className="line-clamp-2 wrap-anywhere"
+											title={linkUrl ?? (hasFilterBar ? attachment?.name : undefined)}
+										>
+											{category === "links" && (!linkUrl || excerpt === new URL(linkUrl).hostname)
+												? excerpt
+												: highlightLabel(excerpt, query.trim())}
+										</span>
+										{detail && (
+											<span className="block truncate text-caption text-[var(--color-text-secondary)]">{detail}</span>
+										)}
+									</span>
+									<time dateTime={createdAt} className="shrink-0 text-caption text-[var(--color-text-secondary)]">
+										{new Date(createdAt).toLocaleDateString(i18n.language, { month: "numeric", day: "numeric" })}
+									</time>
+								</button>
+							),
+						)}
 						{loadEarlier &&
 							(loading ? (
 								<p className="text-center text-caption text-[var(--color-text-secondary)]">

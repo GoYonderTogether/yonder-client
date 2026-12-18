@@ -1,17 +1,27 @@
 import { cn } from "@yonder/ui-components";
 import type { ReactNode } from "react";
 
-export function SidebarGlyph() {
+/** The divider marks the pane, not the direction of navigation. */
+export function WindowGlyph({ kind }: { kind: "left" | "right" | "expand" | "restore" }) {
 	return (
 		<svg
 			viewBox="0 0 20 20"
-			className="size-[var(--icon-sm)]"
+			className="size-[var(--icon-md)]"
+			fill="none"
 			stroke="currentColor"
 			strokeLinecap="round"
-			strokeWidth="2"
+			strokeLinejoin="round"
+			strokeWidth="1.45"
 			aria-hidden="true"
 		>
-			<path d="M2 6.5h16M2 13.5h10" />
+			{kind === "left" || kind === "right" ? (
+				<>
+					<rect x="2.5" y="3.5" width="15" height="13" rx="3" />
+					<path d={kind === "left" ? "M7 3.5v13" : "M13 3.5v13"} />
+				</>
+			) : (
+				<path d={kind === "expand" ? "M10 5h5v5M5 10v5h5" : "M11.5 3.5v5h5M3.5 11.5h5v5"} />
+			)}
 		</svg>
 	);
 }

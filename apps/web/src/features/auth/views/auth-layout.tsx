@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
  * The sign-in and setup screens share one frame: a single centred column, no panes, no tabs
  * (11 第七节: before signing in there is only a centred column). It also carries the product mark.
  */
-export function AuthLayout({ children }: { children: ReactNode }) {
+export function AuthLayout({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
 	const { locale, setLocale } = useLocalePreference();
 	const { t } = useTranslation();
 	return (
@@ -32,6 +32,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
 						<span>Yonder</span>
 					</>
 				}
+				footer={footer}
 			>
 				{children}
 			</AuthFrame>

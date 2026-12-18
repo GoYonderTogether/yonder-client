@@ -80,6 +80,20 @@ test("wide desktop settings use flat selected rows and only deeper pages show Ba
 	await expect(page).toHaveURL(/\/me\/models$/);
 	await expect(page.getByRole("button", { name: /^全局默认模型/ })).toBeVisible();
 	await expect(page.getByRole("radio")).toHaveCount(0);
+	const settingsSidebar = page.locator("[data-settings-sidebar]");
+	await expect(settingsSidebar.getByRole("button", { name: "收起列表", exact: true })).toBeVisible();
+	await expect(settingsSidebar.getByRole("button", { name: "关闭", exact: true })).toHaveCount(0);
+	await expect(
+		page.getByRole("dialog", { name: "我", exact: true }).getByRole("button", { name: "关闭", exact: true }),
+	).toBeVisible();
+	await settingsSidebar.getByRole("button", { name: "收起列表", exact: true }).click();
+	await expect(settingsSidebar).toBeHidden();
+	await expect(page.getByRole("button", { name: "显示列表", exact: true })).toBeVisible();
+	await expect(
+		page.getByRole("dialog", { name: "我", exact: true }).getByRole("button", { name: "关闭", exact: true }),
+	).toBeVisible();
+	await page.getByRole("button", { name: "显示列表", exact: true }).click();
+	await expect(settingsSidebar).toBeVisible();
 	await page.mouse.move(1200, 850);
 	await page.screenshot({ path: testInfo.outputPath("desktop-settings-list.png"), fullPage: true });
 

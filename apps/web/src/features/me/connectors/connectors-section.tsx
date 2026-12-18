@@ -1,12 +1,13 @@
-import type { DeviceSummary } from "@yonder/protocol";
+import type { DeviceSummary, MailCloudProviderId } from "@yonder/protocol";
 import { Button, EmptyState, ListGroup, ListRow, useDragScroll } from "@yonder/ui-components";
-import { useConnectorCatalog, useConnectors, useDevices } from "@yonder/ui-data";
-import { Plus } from "lucide-react";
+import { useConnectorCatalog, useConnectors, useDevices, useMailAccounts, useMailProviders } from "@yonder/ui-data";
+import { AlertCircle, Check, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { deviceDisplayName } from "../components/devices-section.tsx";
+import { AccountConnectorPanel } from "./account-connector-panel.tsx";
 import { ConnectorArtwork } from "./connector-artwork.tsx";
-import { ConnectorCard, ConnectorDeviceIcon } from "./connector-card.tsx";
+import { ConnectorCard, ConnectorDeviceIcon, ConnectorTile } from "./connector-card.tsx";
 import { applePairKey, groupConnectors } from "./connector-groups.ts";
 import { ConnectorPanel } from "./connector-panel.tsx";
 import { DeviceAccess } from "./device-access.tsx";
@@ -37,6 +38,12 @@ export function ConnectorsSection({
 	const catalog = useConnectorCatalog(true, true);
 	const connections = useConnectors({ apple: true, android: true });
 	const devices = useDevices();
+	const mailProviders = useMailProviders();
+	const mailAccounts = useMailAccounts();
+	const cloudProviders = mailProviders.data?.items ?? [];
+	const cloudAccounts = mailAccounts.data?.items ?? [];
+	const [selectedCloud, setSelectedCloud] = useState<MailCloudProviderId | null>(null);
+	const activeCloudProvider = cloudProviders.find(({ id }) => id === selectedCloud) ?? null;
 	const instances = connections.data?.items ?? [];
 	const rows = useMemo(() => {
 		const current = devices.data?.items.find((device) => device.current)?.platform;
@@ -170,123 +177,196 @@ export function ConnectorsSection({
 				/>
 			</ListGroup>
 		);
+	const generalSection = cloudProviders.length ? (
+		<section
+			id="connector-general"
+			tabIndex={-1}
+			aria-label={t("connectors.mail.sectionTitle")}
+			className="min-w-0 scroll-mt-[var(--spacing-16)] space-y-[var(--spacing-3)]"
+		>
+			<header>
+				<h2 className="break-words text-body font-medium">{t("connectors.mail.sectionTitle")}</h2>
+			</header>
+			<div className="@container">
+				<div className="grid grid-cols-1 gap-[var(--spacing-3)] @[40rem]:grid-cols-2">
+					{cloudProviders.map((provider) => {
+						const bound = cloudAccounts.filter((item) => item.provider === provider.id);
+						const needsReauth = bound.some((item) => item.status === "needs_reauth");
+						const active = bound.filter((item) => item.enabled && item.status === "connected").length;
+						const name = t(`connectors.mail.providers.${provider.id}.name`);
+						const statusLabel = needsReauth
+							? t("connectors.mail.needsReauth")
+							: active > 0
+								? active === 1
+									? t("connectors.connected")
+									: t("connectors.mail.connectedCount", { count: active })
+								: provider.available
+									? t("connectors.connect")
+									: t("connectors.mail.unavailable");
+						const tone = needsReauth ? "danger" : active > 0 ? "success" : "default";
+						const trailing = needsReauth ? (
+							<AlertCircle size={18} />
+						) : active > 0 ? (
+							<Check size={18} />
+						) : (
+							<Plus size={18} />
+						);
+						return (
+							<ConnectorTile
+								key={provider.id}
+								id={provider.id}
+								brand={provider.id}
+								title={name}
+								description={t(`connectors.mail.providers.${provider.id}.description`)}
+								statusLabel={statusLabel}
+								ariaLabel={`${statusLabel} · ${name}`}
+								tone={tone}
+								muted={!provider.available && bound.length === 0}
+								trailing={trailing}
+								onOpen={() => setSelectedCloud(provider.id)}
+							/>
+						);
+					})}
+				</div>
+			</div>
+		</section>
+	) : null;
+
+	const cloudPanel = activeCloudProvider ? (
+		<AccountConnectorPanel
+			key={activeCloudProvider.id}
+			provider={activeCloudProvider}
+			accounts={cloudAccounts.filter((item) => item.provider === activeCloudProvider.id)}
+			onClose={() => setSelectedCloud(null)}
+		/>
+	) : null;
+
 	if (!rows.length) {
 		const addDevice = catalogPlatforms.length && onAddDevice ? () => onAddDevice(catalogPlatforms) : undefined;
 		const onClick = addDevice ?? onOpenDevices;
 		return (
-			<ListGroup>
-				<EmptyState
-					as="li"
-					variant="inline"
-					title={t(devices.data?.items.length ? "connectors.empty" : "me.devices.emptyTitle")}
-					action={
-						onClick ? (
-							<Button size="sm" variant="link" onClick={onClick}>
-								{t(addDevice ? "me.devices.add" : "connectors.viewDevices")}
-							</Button>
-						) : undefined
-					}
-				/>
-			</ListGroup>
+			<>
+				<div className="flex min-w-0 flex-col gap-[var(--spacing-6)]">
+					{generalSection}
+					<ListGroup>
+						<EmptyState
+							as="li"
+							variant="inline"
+							title={t(devices.data?.items.length ? "connectors.empty" : "me.devices.emptyTitle")}
+							action={
+								onClick ? (
+									<Button size="sm" variant="link" onClick={onClick}>
+										{t(addDevice ? "me.devices.add" : "connectors.viewDevices")}
+									</Button>
+								) : undefined
+							}
+						/>
+					</ListGroup>
+				</div>
+				{cloudPanel}
+			</>
 		);
 	}
 	return (
 		<>
 			<div className="flex min-w-0 flex-col gap-[var(--spacing-6)]">
-				<nav
-					ref={dragRef}
-					aria-label={t("connectors.device")}
-					className="sticky top-0 z-10 flex min-w-0 max-w-full shrink-0 gap-[var(--spacing-2)] overflow-x-auto select-none bg-[var(--color-bg-base)] py-[var(--spacing-2)]"
-				>
-					{platforms.map((platform) => (
-						<button
-							key={platform}
-							type="button"
-							aria-current={activePlatform === platform || undefined}
-							className={TAB}
-							onClick={() => jump(platform)}
-						>
-							<ConnectorDeviceIcon platform={platform} />
-							{t(`me.devices.platforms.${platform}`)}
-						</button>
-					))}
-					{onAddDevice ? (
-						<button type="button" className={TAB} onClick={() => onAddDevice(catalogPlatforms)}>
-							<Plus size={16} aria-hidden />
-							{t("me.devices.add")}
-						</button>
-					) : null}
-				</nav>
-				{rows.map(({ device, cards, custom, target }) => (
-					<section
-						key={device.id}
-						id={target}
-						tabIndex={-1}
-						aria-label={deviceDisplayName(device)}
-						className="min-w-0 scroll-mt-[var(--spacing-16)] space-y-[var(--spacing-3)]"
+				{generalSection}
+				<div className="flex min-w-0 flex-col gap-[var(--spacing-6)]">
+					<nav
+						ref={dragRef}
+						aria-label={t("connectors.device")}
+						className="sticky top-0 z-10 flex min-w-0 max-w-full shrink-0 gap-[var(--spacing-2)] overflow-x-auto select-none bg-[var(--color-bg-base)] py-[var(--spacing-2)]"
 					>
-						<header className="flex items-center justify-between gap-[var(--spacing-3)]">
-							<div className="min-w-0">
-								<h2 className="break-words text-body font-medium">{deviceDisplayName(device)}</h2>
-								<p className="text-caption text-[var(--color-text-tertiary)]">
-									{t(`me.devices.platforms.${device.platform}`)}
-									{device.current ? ` · ${t("me.account.sessionCurrent")}` : ""}
-									{device.status === "offline" ? ` · ${t("me.devices.offline")}` : ""}
-								</p>
-							</div>
-							{device.current && localFiles && (
-								<DeviceAccess
-									device={device}
-									groups={cards}
-									instances={instances.filter((item) => item.deviceId === device.id)}
-									localFiles={localFiles}
-								/>
-							)}
-						</header>
-						<div className="@container">
-							<div className="grid grid-cols-1 gap-[var(--spacing-3)] @[40rem]:grid-cols-2">
-								{cards.map((group) => (
-									<ConnectorCard
-										key={group.id}
-										group={group}
+						{platforms.map((platform) => (
+							<button
+								key={platform}
+								type="button"
+								aria-current={activePlatform === platform || undefined}
+								className={TAB}
+								onClick={() => jump(platform)}
+							>
+								<ConnectorDeviceIcon platform={platform} />
+								{t(`me.devices.platforms.${platform}`)}
+							</button>
+						))}
+						{onAddDevice ? (
+							<button type="button" className={TAB} onClick={() => onAddDevice(catalogPlatforms)}>
+								<Plus size={16} aria-hidden />
+								{t("me.devices.add")}
+							</button>
+						) : null}
+					</nav>
+					{rows.map(({ device, cards, custom, target }) => (
+						<section
+							key={device.id}
+							id={target}
+							tabIndex={-1}
+							aria-label={deviceDisplayName(device)}
+							className="min-w-0 scroll-mt-[var(--spacing-16)] space-y-[var(--spacing-3)]"
+						>
+							<header className="flex items-center justify-between gap-[var(--spacing-3)]">
+								<div className="min-w-0">
+									<h2 className="break-words text-body font-medium">{deviceDisplayName(device)}</h2>
+									<p className="text-caption text-[var(--color-text-tertiary)]">
+										{t(`me.devices.platforms.${device.platform}`)}
+										{device.current ? ` · ${t("me.account.sessionCurrent")}` : ""}
+										{device.status === "offline" ? ` · ${t("me.devices.offline")}` : ""}
+									</p>
+								</div>
+								{device.current && localFiles && (
+									<DeviceAccess
 										device={device}
-										instances={instances}
-										onOpen={() => setSelected({ groupId: group.id, deviceId: device.id })}
+										groups={cards}
+										instances={instances.filter((item) => item.deviceId === device.id)}
+										localFiles={localFiles}
 									/>
-								))}
-								{custom.map((item) => (
-									<div
-										key={item.id}
-										className="flex min-w-0 items-center gap-[var(--spacing-3)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] p-[var(--spacing-3)]"
-									>
-										<ConnectorArtwork
-											id={item.connectorId}
-											brand={catalog.data?.items.find(({ id }) => id === item.connectorId)?.brand}
+								)}
+							</header>
+							<div className="@container">
+								<div className="grid grid-cols-1 gap-[var(--spacing-3)] @[40rem]:grid-cols-2">
+									{cards.map((group) => (
+										<ConnectorCard
+											key={group.id}
+											group={group}
+											device={device}
+											instances={instances}
+											onOpen={() => setSelected({ groupId: group.id, deviceId: device.id })}
 										/>
-										<div className="min-w-0 flex-1">
-											<div className="truncate text-body font-medium">{item.name}</div>
-											<div className="text-caption text-[var(--color-text-secondary)]">
-												{t("connectors.sheet.custom")} ·{" "}
-												{t(
-													device.status === "offline"
-														? "connectors.connectedOffline"
-														: item.status === "online"
-															? "connectors.connected"
-															: "connectors.connectedNotReady",
+									))}
+									{custom.map((item) => (
+										<div
+											key={item.id}
+											className="flex min-w-0 items-center gap-[var(--spacing-3)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] p-[var(--spacing-3)]"
+										>
+											<ConnectorArtwork
+												id={item.connectorId}
+												brand={catalog.data?.items.find(({ id }) => id === item.connectorId)?.brand}
+											/>
+											<div className="min-w-0 flex-1">
+												<div className="truncate text-body font-medium">{item.name}</div>
+												<div className="text-caption text-[var(--color-text-secondary)]">
+													{t("connectors.sheet.custom")} ·{" "}
+													{t(
+														device.status === "offline"
+															? "connectors.connectedOffline"
+															: item.status === "online"
+																? "connectors.connected"
+																: "connectors.connectedNotReady",
+													)}
+												</div>
+												{item.status === "offline" && (
+													<div className="text-caption text-[var(--color-text-secondary)]">
+														{t("connectors.sheet.customRequest", { device: deviceDisplayName(device) })}
+													</div>
 												)}
 											</div>
-											{item.status === "offline" && (
-												<div className="text-caption text-[var(--color-text-secondary)]">
-													{t("connectors.sheet.customRequest", { device: deviceDisplayName(device) })}
-												</div>
-											)}
 										</div>
-									</div>
-								))}
+									))}
+								</div>
 							</div>
-						</div>
-					</section>
-				))}
+						</section>
+					))}
+				</div>
 			</div>
 			{selectedRow && selectedGroup ? (
 				<ConnectorPanel
@@ -313,6 +393,7 @@ export function ConnectorsSection({
 					onClose={() => setSelected(null)}
 				/>
 			) : null}
+			{cloudPanel}
 		</>
 	);
 }

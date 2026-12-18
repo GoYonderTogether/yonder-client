@@ -37,6 +37,18 @@ vi.mock("@yonder/ui-data", () => ({
 		update: { mutateAsync: state.update },
 		remove: { mutateAsync: state.remove },
 	}),
+	useMailProviders: () => ({ data: { items: [] }, isError: false }),
+	useMailAccounts: () => ({ data: { items: [] }, isError: false }),
+	useMailActions: () => ({
+		connect: { mutateAsync: vi.fn() },
+		update: { mutateAsync: vi.fn() },
+		verify: { mutateAsync: vi.fn() },
+		remove: { mutateAsync: vi.fn() },
+		startOAuth: { mutateAsync: vi.fn() },
+		cancelOAuth: { mutateAsync: vi.fn() },
+		pollOAuthAttempt: vi.fn(),
+		refresh: vi.fn(),
+	}),
 }));
 vi.mock("@yonder/ui-shell", async (original) => ({
 	...(await original<object>()),

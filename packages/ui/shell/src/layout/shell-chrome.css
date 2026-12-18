@@ -76,15 +76,27 @@ html[data-native-mobile="true"] [data-frame-header],
 }
 
 [data-floating-frame-controls] {
+	--floating-controls-top: var(--floating-frame-top);
 	position: absolute;
 	z-index: var(--z-popover);
-	top: var(--floating-frame-top);
+	top: var(--floating-controls-top);
 	inset-inline: var(--spacing-3);
 }
 
 /* Keep both controls on the avatar's centre line as the status below it changes. */
 [data-floating-frame-header]:has([data-chat-agent-avatar]) [data-floating-frame-controls] {
-	top: calc(var(--floating-frame-top) + (var(--control-lg) - var(--corner-size)) / 2);
+	--floating-controls-top: calc(var(--floating-frame-top) + (var(--control-lg) - var(--corner-size)) / 2);
+}
+
+/* On narrow desktop headers, drop trailing popovers below the centred avatar and pill. */
+@container floating-chat-header (width < 60rem) {
+	[data-floating-frame-controls]:has(~ [data-floating-title])
+		[data-floating-frame-trailing]
+		[data-web-chat-popover]
+		> .menu-surface {
+		top: calc(var(--frame-header-height) - var(--floating-controls-top) + var(--spacing-1));
+		margin-top: 0;
+	}
 }
 
 [data-floating-frame-leading] > button {

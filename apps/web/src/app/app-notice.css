@@ -1,26 +1,14 @@
 .app-notice-viewport {
 	position: fixed;
-	/* A host inset may be stale or zero while WKWebView already knows the actual cutout. */
-	inset-block-start: calc(
-		max(var(--safe-area-top, 0px), var(--native-safe-area-inset-top, 0px), env(safe-area-inset-top, 0px)) +
-		var(--spacing-3)
-	);
-	inset-inline-start: calc(max(var(--safe-area-left, 0px), env(safe-area-inset-left, 0px)) + var(--spacing-3));
-	inset-inline-end: calc(max(var(--safe-area-right, 0px), env(safe-area-inset-right, 0px)) + var(--spacing-3));
+	inset-block-start: calc(env(safe-area-inset-top, 0px) + var(--spacing-3));
+	inset-inline-start: calc(env(safe-area-inset-left, 0px) + var(--spacing-3));
+	inset-inline-end: calc(env(safe-area-inset-right, 0px) + var(--spacing-3));
 	z-index: var(--z-toast);
 	display: flex;
 	flex-direction: column;
 	max-inline-size: var(--width-form);
 	margin-inline: auto;
 	pointer-events: none;
-}
-
-@media (width >= 1140px) {
-	.app-notice-viewport {
-		inset-inline-start: auto;
-		inset-inline-end: max(var(--spacing-4), var(--safe-area-right, env(safe-area-inset-right, 0px)));
-		inline-size: 330px;
-	}
 }
 
 /* Passive notices sit below the interactive offer when both are present. An empty
@@ -104,4 +92,12 @@
 	.app-notice-surface {
 		animation: none;
 	}
+}
+
+.app-notice-action {
+	pointer-events: auto;
+	margin-inline-start: auto;
+	color: var(--color-accent);
+	white-space: nowrap;
+	font-weight: var(--font-weight-semibold);
 }

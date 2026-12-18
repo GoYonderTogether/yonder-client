@@ -1,7 +1,6 @@
 import { cn, IconButton } from "@yonder/ui-components";
-import { Minus } from "lucide-react";
 import type { ButtonHTMLAttributes } from "react";
-import { SidebarGlyph } from "./top-bar.tsx";
+import { WindowGlyph } from "./top-bar.tsx";
 
 /** Desktop pane visibility, separate from dismissing or discarding the pane's contents. */
 export function SidebarToggleButton({
@@ -29,7 +28,7 @@ export function SidebarToggleButton({
 				className,
 			)}
 		>
-			{side === "left" ? <SidebarGlyph /> : <Minus aria-hidden="true" />}
+			<WindowGlyph kind={side} />
 		</IconButton>
 	);
 }

@@ -241,6 +241,7 @@ test("fullscreen keeps the same gallery and Back entry while the pane loads anot
 	);
 	const { rerender } = render(pane(first, new Blob(["a"])));
 	fireEvent.load(await screen.findByRole("img", { name: first.name }));
+	fireEvent.click(screen.getByRole("button", { name: "View tools" }));
 	fireEvent.click(screen.getByRole("button", { name: "View fullscreen" }));
 	const dialog = await screen.findByRole("dialog", { name: "Preview first.png" });
 	const token = history.state.attachmentPreview;
@@ -257,4 +258,25 @@ test("fullscreen keeps the same gallery and Back entry while the pane loads anot
 	fireEvent.keyDown(dialog, { key: "Escape" });
 	await waitFor(() => expect(dialog).not.toBeInTheDocument());
 	expect(screen.getByRole("img", { name: second.name })).toBeInTheDocument();
+});
+
+test("image toolbar stays collapsed by default and collapses on Escape or clicking outside", async () => {
+	render(<AttachmentReader file={{ ...first, blob: new Blob(["a"]) }} />);
+	const img = await screen.findByRole("img", { name: first.name });
+	expect(screen.queryByRole("button", { name: "Zoom in" })).toBeNull();
+	const toggle = screen.getByRole("button", { name: "View tools" });
+	expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+	fireEvent.click(toggle);
+	expect(screen.getByRole("button", { name: "Zoom in" })).toBeInTheDocument();
+	expect(screen.getByRole("button", { name: "Rotate clockwise" })).toBeInTheDocument();
+
+	fireEvent.keyDown(window, { key: "Escape" });
+	expect(screen.queryByRole("button", { name: "Zoom in" })).toBeNull();
+	expect(screen.getByRole("button", { name: "View tools" })).toBeInTheDocument();
+
+	fireEvent.click(screen.getByRole("button", { name: "View tools" }));
+	expect(screen.getByRole("button", { name: "Fit to window" })).toBeInTheDocument();
+	fireEvent.pointerDown(img);
+	expect(screen.queryByRole("button", { name: "Fit to window" })).toBeNull();
 });

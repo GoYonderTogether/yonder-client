@@ -12,6 +12,7 @@ import { commerceEndpoints } from "./commerce.ts";
 import { connectorEndpoints } from "./connectors.ts";
 import { conversationEndpoints } from "./conversations.ts";
 import { itemEndpoints } from "./items.ts";
+import { mailEndpoints } from "./mail.ts";
 import { meetingEndpoints } from "./meetings.ts";
 import { memberEndpoints } from "./members.ts";
 import { memoryEndpoints } from "./memory.ts";
@@ -33,6 +34,7 @@ export function createEndpoints(client: ApiClient) {
 		...itemEndpoints(client),
 		...conversationEndpoints(client),
 		...connectorEndpoints(client),
+		...mailEndpoints(client),
 		...channelEndpoints(client),
 		...skillEndpoints(client),
 		...memberEndpoints(client),

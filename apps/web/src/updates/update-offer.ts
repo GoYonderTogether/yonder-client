@@ -105,7 +105,7 @@ export function useUpdateOffer(owner: string | undefined, platform: string, choi
 		async (signal?: AbortSignal, allowAppStore = false) => {
 			const selected = allowAppStore && platform === "ios" && choice === "stable" ? "stable" : channel;
 			if (!owner || !selected) return null;
-			const path = `${PATH}?channel=${selected}${installedChannel === "beta" ? "&installedChannel=beta" : ""}`;
+			const path = `${PATH}?channel=${selected}&productLinks=1${installedChannel === "beta" ? "&installedChannel=beta" : ""}`;
 			try {
 				const reply = await client.request<unknown>(path, { ...(signal ? { signal } : {}) });
 				return readUpdateOffer(reply, platform, selected, BUILD_VERSION, installedChannel);

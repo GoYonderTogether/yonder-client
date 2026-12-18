@@ -4,7 +4,13 @@ import type { ComponentType, ReactNode } from "react";
 export type AuthHost = ComponentType<{ className?: string; children?: ReactNode }> | "div" | "main" | "h1";
 type Props = { as: AuthHost; children: ReactNode };
 
-export function AuthFrame({ as: Element, locale, brand, children }: Props & { locale: ReactNode; brand: ReactNode }) {
+export function AuthFrame({
+	as: Element,
+	locale,
+	brand,
+	footer,
+	children,
+}: Props & { locale: ReactNode; brand: ReactNode; footer?: ReactNode }) {
 	return (
 		<Element className="auth-frame">
 			<Element className="auth-locale">{locale}</Element>
@@ -12,6 +18,7 @@ export function AuthFrame({ as: Element, locale, brand, children }: Props & { lo
 				<Element className="auth-brand">{brand}</Element>
 				{children}
 			</Element>
+			{footer ? <Element className="auth-footer">{footer}</Element> : null}
 		</Element>
 	);
 }

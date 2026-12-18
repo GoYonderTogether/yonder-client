@@ -5,6 +5,8 @@ export interface DeviceSummary {
 	id: string;
 	name: string;
 	remark?: string | null;
+	/** Owner preference, not an authorization or a physical-host identity. */
+	favorite?: boolean;
 	platform: DeviceInfo["platform"];
 	appVersion: string;
 	status: "online" | "offline";

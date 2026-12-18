@@ -15,7 +15,7 @@ import { useForeground } from "../lib/foreground.ts";
 import "./app-notice.css";
 
 type Tone = "info" | "warning" | "error";
-type Notice = { key: string; text: string; tone?: Tone };
+type Notice = { key: string; text: string; tone?: Tone; action?: { label: string; run: () => void } };
 type ActiveNotice = Notice & { scope: string | undefined };
 
 const NO_NOTICES = { show: (_notice: Notice) => {}, dismiss: (_key: string) => {} };
@@ -77,7 +77,7 @@ export function AppNoticeProvider({ children, scope }: { children: ReactNode; sc
 		if (!visible) return;
 		const timer = setTimeout(
 			() => setQueue((pending) => (pending[0] === visible ? pending.slice(1) : pending)),
-			NOTICE_MS,
+			visible.action ? 15000 : NOTICE_MS,
 		);
 		return () => clearTimeout(timer);
 	}, [visible]);
@@ -92,6 +92,18 @@ export function AppNoticeProvider({ children, scope }: { children: ReactNode; sc
 						<div key={visible.key} className="app-notice app-notice-surface" data-tone={tone}>
 							<Icon className="app-notice-icon" aria-hidden="true" />
 							<span>{visible.text}</span>
+							{visible.action ? (
+								<button
+									className="app-notice-action"
+									type="button"
+									onClick={() => {
+										dismiss(visible.key);
+										visible.action?.run();
+									}}
+								>
+									{visible.action.label}
+								</button>
+							) : null}
 						</div>
 					) : null}
 				</div>

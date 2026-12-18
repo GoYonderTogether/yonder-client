@@ -178,6 +178,7 @@ export async function isolateChat(
 			| { type: "message.created" | "message.updated"; message: Message }
 			| { type: "run.updated"; run: Run }
 			| { type: "subtask.updated"; subtask: SubtaskSummary }
+			| { type: "device.page.suggested"; page: string }
 			| { type: "device.update.available" }
 			| { type: "connector_request.updated"; request: ConnectorRequestView }
 			| { type: "friend_request.updated"; request: FriendRequest }
@@ -200,6 +201,7 @@ export async function isolateChat(
 		update: (message: Message) => emit({ type: "message.updated", message }),
 		updateRun: (run: Run) => emit({ type: "run.updated", run }),
 		updateSubtask: (subtask: SubtaskSummary) => emit({ type: "subtask.updated", subtask }),
+		suggestPage: (page: string) => emit({ type: "device.page.suggested", page }),
 		updateOffer: () => emit({ type: "device.update.available" }),
 		updateConnectorRequest: (request: ConnectorRequestView) => emit({ type: "connector_request.updated", request }),
 		updateFriendRequest: (request: FriendRequest) => emit({ type: "friend_request.updated", request }),

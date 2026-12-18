@@ -40,6 +40,7 @@ vi.mock("@yonder/ui-data", () => ({
 			})),
 		},
 	}),
+	useUpdateDeviceFavorite: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
 	useRevokeSession: () => ({ mutate: state.revoke }),
 	useMe: () => ({
 		data: {
@@ -57,7 +58,7 @@ vi.mock("@yonder/ui-data", () => ({
 }));
 
 import { AccountSection } from "./account-section.tsx";
-import { DevicesSection } from "./devices-section.tsx";
+import { DevicesSection, formatLastOnline } from "./devices-section.tsx";
 
 test.each(["zh-CN", "en"] as const)(
 	"two same-name computers remain separate, with no control switch, in %s",
@@ -70,18 +71,16 @@ test.each(["zh-CN", "en"] as const)(
 		expect(screen.getAllByRole("listitem")).toHaveLength(2);
 		expect(screen.getAllByText("Windows PC")).toHaveLength(2);
 		expect(screen.getByText(locale === "en" ? "This device" : "这台设备")).toBeVisible();
-		expect(screen.getByText(locale === "en" ? "Online" : "在线")).toBeVisible();
-		expect(screen.getByText(locale === "en" ? "Offline" : "离线")).toBeVisible();
+		expect(screen.getByText(locale === "en" ? /Windows app · Online/ : /Windows App · 在线/)).toBeVisible();
+		expect(screen.getByText(locale === "en" ? /Windows app · Offline/ : /Windows App · 离线/)).toBeVisible();
 		expect(screen.queryByRole("switch")).toBeNull();
-		expect(screen.getAllByRole("button", { name: /edit remark|编辑.+的备注/i })).toHaveLength(2);
-		for (const row of screen.getAllByRole("listitem")) {
-			const [, signOut] = within(row).getAllByRole("button");
-			expect(signOut).toHaveAccessibleName(locale === "en" ? "Sign out Windows PC" : "下线 Windows PC");
-		}
+		expect(
+			screen.getAllByRole("button", { name: locale === "en" ? "Manage Windows PC" : "管理 Windows PC" }),
+		).toHaveLength(2);
 	},
 );
 
-test("groups devices by platform with the web card last and the current device first within its card", () => {
+test("puts the current client first and initially folds only other web clients", () => {
 	const previous = state.items;
 	const [current, other] = previous;
 	if (!current || !other) throw new Error("missing test devices");
@@ -97,15 +96,14 @@ test("groups devices by platform with the web card last and the current device f
 				<DevicesSection />
 			</I18nextProvider>,
 		);
-		expect(screen.getAllByRole("heading").map((item) => item.textContent)).toEqual([
-			"Windows",
-			"WeChat Mini Program",
-			"Web",
-		]);
+		expect(screen.getAllByRole("heading").map((item) => item.textContent)).toEqual(["Current client", "Other clients"]);
 		const lists = screen.getAllByRole("list");
-		expect(lists[0]).toHaveTextContent(/Windows PC.*Other PC/);
-		expect(lists[2]).toHaveTextContent("Browser");
-		expect(lists[2]).not.toHaveTextContent("Other PC");
+		expect(lists[0]).toHaveTextContent("Windows PC");
+		expect(lists[0]).not.toHaveTextContent("Other PC");
+		expect(lists[1]).toHaveTextContent("Other PC");
+		expect(screen.queryByText("Browser")).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: /Other web sign-ins/ }));
+		expect(screen.getByText("Browser")).toBeVisible();
 	} finally {
 		state.items = previous;
 	}
@@ -204,4 +202,16 @@ test("the empty device list still links to the connection guide", () => {
 	} finally {
 		state.items = previous;
 	}
+});
+
+test("uses only valid heartbeats and relative time below thirty days", () => {
+	const now = Date.parse("2026-12-17T12:00:00Z");
+	const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+	expect(formatLastOnline(undefined, "en", now)).toBeNull();
+	expect(formatLastOnline("bad", "en", now)).toBeNull();
+	expect(formatLastOnline(ago(0), "en", now)).toBe("");
+	expect(formatLastOnline(ago(3), "en", now)).toBe("3 minutes ago");
+	expect(formatLastOnline(ago(240), "en", now)).toBe("4 hours ago");
+	expect(formatLastOnline(ago(29 * 1440), "en", now)).toBe("29 days ago");
+	expect(formatLastOnline(ago(30 * 1440), "en", now)).toContain("2026");
 });

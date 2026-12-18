@@ -22,16 +22,18 @@ vi.mock("@yonder/ui-data", async (load) => ({
 }));
 
 import { SignInForm } from "./sign-in-form.tsx";
+import { TermsConsent } from "./terms-consent.tsx";
 
 const device = { name: "Browser", platform: "web" as const, appVersion: "test" };
 
 beforeEach(() => sessionStorage.clear());
 
-test("the sign-in notice links to both legal documents without a checkbox", () => {
+test("terms consent links to both legal documents without a checkbox, and is not rendered inside the sign-in card", () => {
 	const open = vi.fn();
 	render(
 		<I18nextProvider i18n={createI18n("en")}>
 			<SignInForm device={device} onSignedIn={vi.fn()} onOpenLegal={open} />
+			<TermsConsent onOpenLegal={open} />
 		</I18nextProvider>,
 	);
 	expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
@@ -67,7 +69,7 @@ test("password sign-in submits directly", async () => {
 	);
 });
 
-test("holds the verified user at the invite form and retries a bad code without another SMS", async () => {
+test("holds the verified user at the invite form, normalizes code to uppercase alphanumeric, and retries without another SMS", async () => {
 	const onSignedIn = vi.fn();
 	const accepted = { isNewAccount: true, accessToken: "token" };
 	api.redeemInvite
@@ -79,7 +81,7 @@ test("holds the verified user at the invite form and retries a bad code without 
 		</I18nextProvider>
 	);
 	const { unmount } = render(form());
-	expect(screen.getByRole("paragraph")).toHaveTextContent("登录或注册即同意用户协议和隐私政策。");
+	expect(screen.queryByText(/首次加入需要邀请码/)).not.toBeInTheDocument();
 	fireEvent.change(screen.getByLabelText("手机号"), { target: { value: "13800138000" } });
 	fireEvent.click(screen.getByRole("button", { name: "获取验证码" }));
 	fireEvent.change(await screen.findByLabelText("6 位验证码"), { target: { value: "123456" } });
@@ -95,9 +97,10 @@ test("holds the verified user at the invite form and retries a bad code without 
 	fireEvent.click(join);
 	expect(await screen.findByRole("alert")).toHaveTextContent("邀请码无效，请检查或换一个。");
 	expect(onSignedIn).not.toHaveBeenCalled();
-	fireEvent.change(input, { target: { value: "valid-code" } });
+	fireEvent.change(input, { target: { value: "ab12cd" } });
+	expect(input).toHaveValue("AB12CD");
 	fireEvent.click(join);
 	await waitFor(() => expect(onSignedIn).toHaveBeenCalledExactlyOnceWith(accepted));
-	expect(api.redeemInvite).toHaveBeenLastCalledWith({ ticket: "proof", code: "valid-code", device });
+	expect(api.redeemInvite).toHaveBeenLastCalledWith({ ticket: "proof", code: "AB12CD", device });
 	expect(api.sendCode).toHaveBeenCalledTimes(1);
 });

@@ -113,8 +113,12 @@ test("real image gestures and SVG isolation preserve the desktop conversation", 
 	await page.mouse.up();
 	await expect(image).toBeVisible();
 	expect(await page.evaluate(() => "svgExecuted" in window)).toBe(false);
+	await expect(page.getByRole("button", { name: "适应窗口" })).toHaveCount(0);
+	await page.locator("[data-media-toolbar-toggle]").click();
 	await page.getByRole("button", { name: "适应窗口" }).click();
 	await expect.poll(layoutWidth).toBe(240);
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("button", { name: "适应窗口" })).toHaveCount(0);
 	await page.locator(".attachment-image-area").click({ position: { x: 10, y: 10 } });
 	await expect(page.locator("[data-attachment-pane-reader]")).toBeVisible();
 	await open(page, "diagram.svg");
@@ -138,6 +142,7 @@ test("desktop replaces the attachment without losing the PDF reading state", asy
 	const pdfPage = pane.locator('[data-pdf-page="1"]:visible');
 	const width = () => pdfPage.evaluate((element: HTMLElement) => Number.parseFloat(element.style.width));
 	const fit = await width();
+	await pane.locator("[data-media-toolbar-toggle]").click();
 	await pane.getByRole("button", { name: "放大", exact: true }).click();
 	await expect.poll(width).toBeGreaterThan(fit);
 	const zoom = await width();
@@ -158,6 +163,8 @@ test("desktop replaces the attachment without losing the PDF reading state", asy
 	await expect(pane.getByRole("tab")).toHaveCount(1);
 	await expect(pane.getByRole("tab", { name: "chinese.pdf" })).toHaveAttribute("aria-selected", "true");
 	await expect.poll(width).toBeCloseTo(zoom);
+	await expect(pane.locator("[data-media-toolbar-toggle]")).toContainText("2 / 3");
+	await pane.locator("[data-media-toolbar-toggle]").click();
 	await expect(pane.getByRole("spinbutton", { name: "页码" })).toHaveValue("2");
 	await expect.poll(() => reader.evaluate((element) => element.scrollTop)).toBeCloseTo(previousTop, -1);
 	await close(page);
@@ -297,9 +304,11 @@ test("real three-page Chinese PDF paints text and canvas; manual scrolling updat
 		)
 		.toBe(true);
 	await page.locator('[data-pdf-page="2"]').scrollIntoViewIfNeeded();
-	await expect(page.getByRole("spinbutton", { name: "页码" })).toHaveValue("2");
+	await expect(page.locator("[data-media-toolbar-toggle]")).toContainText("2 / 3");
 	await expect(page.locator('[data-pdf-page="2"] .textLayer')).toContainText("第2页");
 	await page.screenshot({ path: `${evidence}/desktop-pdf.png` });
+	await page.locator("[data-media-toolbar-toggle]").click();
+	await expect(page.getByRole("spinbutton", { name: "页码" })).toHaveValue("2");
 	await page.getByRole("button", { name: "放大", exact: true }).click();
 	await page.locator(".attachment-pdf-scroll").evaluate((element) => {
 		element.scrollLeft = 0;

@@ -84,32 +84,57 @@
 	text-align: center;
 }
 .attachment-reader-toolbar {
+	position: absolute;
+	z-index: 2;
+	inset-block-end: max(var(--spacing-4), env(safe-area-inset-bottom, 0px));
+	inset-inline: var(--spacing-3);
+	width: fit-content;
+	margin-inline: auto;
 	display: flex;
-	flex: 0 0 auto;
 	align-items: center;
 	justify-content: center;
 	flex-wrap: wrap;
+	max-width: calc(100% - var(--spacing-6));
 	gap: var(--spacing-1);
-	padding: var(--spacing-1) var(--spacing-2);
-	border-bottom: 1px solid var(--color-border-subtle);
-	background: var(--color-bg-surface);
+	padding: var(--spacing-1);
+	border: 1px solid var(--color-border-subtle);
+	border-radius: var(--radius-full);
+	background: color-mix(in srgb, var(--color-bg-surface) 88%, transparent);
+	-webkit-backdrop-filter: blur(16px);
+	backdrop-filter: blur(16px);
+	box-shadow: var(--shadow-floating-card);
 	font-size: var(--text-caption);
 }
+.attachment-reader-toolbar button {
+	min-width: var(--control-sm);
+	min-height: var(--control-sm);
+	padding: var(--spacing-1);
+	border-radius: var(--radius-full);
+}
+.attachment-reader-toolbar .attachment-toolbar-trigger {
+	padding-inline: var(--spacing-3);
+	gap: var(--spacing-2);
+	font-variant-numeric: tabular-nums;
+}
 .attachment-reader-toolbar output {
-	min-width: var(--spacing-12);
+	font-variant-numeric: tabular-nums;
 	text-align: center;
 }
+.attachment-reader-toolbar[data-expanded="true"] output {
+	min-width: var(--spacing-10);
+}
 .attachment-reader-toolbar input {
-	width: var(--spacing-16);
+	width: var(--spacing-12);
 	border: 1px solid var(--color-border-subtle);
-	border-radius: var(--radius-control-sm);
-	padding: var(--spacing-1);
+	border-radius: var(--radius-full);
+	padding: var(--spacing-1) var(--spacing-2);
 	text-align: center;
 	background: var(--color-bg-base);
 }
 .attachment-image-reader,
 .attachment-pdf-reader,
 .attachment-text-reader {
+	position: relative;
 	display: flex;
 	min-height: 0;
 	flex: 1;
@@ -142,11 +167,10 @@
 	overscroll-behavior: contain;
 	padding: var(--spacing-6) max(var(--spacing-4), calc((100% - 880px) / 2));
 }
-.attachment-reader-pane[data-inline-actions] :is(.attachment-reader-toolbar, .attachment-document-scroll) {
+.attachment-reader-pane[data-inline-actions] .attachment-document-scroll {
 	padding-inline-end: calc(var(--control-md) + var(--spacing-4));
 }
-.attachment-reader-pane:has(.attachment-document-scroll):not(:has(.attachment-reader-toolbar))
-	> .attachment-reader-inline-actions {
+.attachment-reader-pane:has(.attachment-document-scroll) > .attachment-reader-inline-actions {
 	inset-block-start: var(--spacing-4);
 }
 .attachment-document-content {
@@ -206,7 +230,7 @@
 	align-items: center;
 	justify-content: center;
 	gap: var(--spacing-4);
-	padding: var(--spacing-4);
+	padding: var(--spacing-4) var(--spacing-4) calc(var(--control-md) + var(--spacing-8));
 	background: var(--color-bg-chrome);
 }
 .attachment-media-reader audio {
@@ -225,7 +249,7 @@
 	overflow: auto;
 	overscroll-behavior: contain;
 	gap: var(--spacing-4);
-	padding: var(--spacing-4);
+	padding: var(--spacing-4) var(--spacing-4) calc(var(--control-md) + var(--spacing-8));
 	background: var(--color-bg-chrome);
 }
 .attachment-pdf-page {
@@ -262,8 +286,7 @@ body:has(.photo-viewer) {
 	inset: 0;
 	background: var(--color-mask-solid);
 }
-.photo-viewer .attachment-reader-header,
-.photo-viewer .attachment-reader-toolbar {
+.photo-viewer .attachment-reader-header {
 	position: absolute;
 	z-index: 1;
 	inset-inline: 0;
@@ -271,9 +294,9 @@ body:has(.photo-viewer) {
 	background: linear-gradient(to bottom, var(--color-media-scrim), transparent);
 }
 .photo-viewer .attachment-reader-toolbar {
-	bottom: 0;
-	padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--spacing-4));
-	background: linear-gradient(to top, var(--color-media-scrim), transparent);
+	inset-block-end: calc(env(safe-area-inset-bottom, 0px) + var(--spacing-4));
+	border-color: color-mix(in srgb, var(--color-on-media) 18%, transparent);
+	background: color-mix(in srgb, var(--color-mask-solid) 72%, transparent);
 }
 .photo-viewer .attachment-reader button:not(.attachment-image-area) {
 	border-radius: var(--radius-full);

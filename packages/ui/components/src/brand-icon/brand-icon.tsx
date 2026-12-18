@@ -11,8 +11,10 @@ import applePhotos from "./apple-photos.png";
 import appleReminders from "./apple-reminders.png";
 import appleVoiceMemos from "./apple-voice-memos.png";
 import feishu from "./feishu.png";
+import gmail from "./gmail.png";
 import lark from "./lark.png";
 import qq from "./qq.png";
+import qqMail from "./qq-mail.png";
 import tencentMeeting from "./tencent-meeting.png";
 import wechat from "./wechat.png";
 
@@ -25,6 +27,8 @@ import wechat from "./wechat.png";
 const ICONS: Partial<Record<BrandId, string>> = {
 	wechat,
 	qq,
+	"qq-mail": qqMail,
+	gmail,
 	feishu,
 	lark,
 	"apple-calendar": appleCalendar,

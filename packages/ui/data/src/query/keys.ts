@@ -70,6 +70,11 @@ export const keys = {
 		catalog: () => ["connectors", "catalog"] as const,
 		list: () => ["connectors", "list"] as const,
 	},
+	mail: {
+		all: () => ["mail"] as const,
+		providers: () => ["mail", "providers"] as const,
+		accounts: () => ["mail", "accounts"] as const,
+	},
 	agentCards: {
 		all: () => ["agent-card"] as const,
 		detail: (id: string) => ["agent-card", id] as const,
@@ -134,6 +139,7 @@ export const ALL_ROOT_KEYS: readonly string[] = [
 	"usage",
 	"skills",
 	"connectors",
+	"mail",
 	"connector-request",
 	"agent-card",
 	"meetings",

@@ -125,7 +125,14 @@ export function PageFrame({
 	conversationHeader?: boolean;
 	showDetailAction?: boolean;
 }) {
-	const { mode, left, detailAction: shellDetailAction, contentCovered, headerStatusHost } = useShellChrome();
+	const {
+		mode,
+		left,
+		right: shellRight,
+		detailAction: shellDetailAction,
+		contentCovered,
+		headerStatusHost,
+	} = useShellChrome();
 	const detailAction = showDetailAction ? shellDetailAction : null;
 	const phone = mode === "mobile";
 	const header = useChromeSize("--frame-header-height", !hideHeader, undefined, floatingHeader);
@@ -150,11 +157,12 @@ export function PageFrame({
 									{leading}
 								</div>
 							) : null}
-							{action || detailAction || (headerStatusHost && !afterTopBar) ? (
+							{action || detailAction || shellRight || (headerStatusHost && !afterTopBar) ? (
 								<div data-floating-frame-trailing className="ms-auto flex shrink-0 items-center gap-[var(--spacing-2)]">
 									{headerStatusHost && !afterTopBar ? <div ref={headerStatusHost} data-header-status /> : null}
 									{action}
 									{detailAction}
+									{shellRight}
 								</div>
 							) : null}
 						</div>
@@ -179,6 +187,7 @@ export function PageFrame({
 								<div className="flex items-center gap-[var(--spacing-2)]">
 									{action}
 									{detailAction}
+									{shellRight}
 								</div>
 							}
 							titleAlign={titleAlign}

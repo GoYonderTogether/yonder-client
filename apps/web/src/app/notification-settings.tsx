@@ -1,11 +1,5 @@
 import { ListGroup, ListOption, ListRow, ListSwitch, ListValue } from "@yonder/ui-components";
-import {
-	useConversations,
-	useData,
-	useNotificationPreferences,
-	usePerson,
-	useUpdateNotificationPreferences,
-} from "@yonder/ui-data";
+import { useData, useNotificationPreferences, usePerson, useUpdateNotificationPreferences } from "@yonder/ui-data";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { isTauri } from "../lib/keychain.ts";
@@ -27,14 +21,12 @@ import {
 	readPushStatus,
 } from "../lib/notification-permission.ts";
 import { currentPlatform, isIosHomeScreenWebApp, isMacDesktopShell } from "../lib/platform.ts";
-import { ConversationNotificationSettings } from "./conversation-notification-settings.tsx";
 
 export function NotificationSettings() {
 	const { t } = useTranslation();
 	const { client, storage } = useData();
 	const [soundOn, setSoundOn] = useState(() => messageSoundEnabled(storage));
 	const personId = usePerson()?.id;
-	const primary = useConversations().data?.items.find((chat) => chat.isPrimary && !chat.closedReason);
 	const { data: preferences } = useNotificationPreferences();
 	const update = useUpdateNotificationPreferences();
 	const [state, setState] = useState<NotificationPermissionState | null>(null);
@@ -269,9 +261,6 @@ export function NotificationSettings() {
 					<ListRow title={t("notifications.systemSettings")} chevron onClick={() => void openSystemSettings()} />
 				)}
 			</ListGroup>
-			{primary && (
-				<ConversationNotificationSettings id={primary.id} muted={Boolean(primary.muted)} title={t("bots.mainLabel")} />
-			)}
 			{canTest && messageSoundAvailable() ? (
 				<SoundSwitch
 					soundOn={soundOn}

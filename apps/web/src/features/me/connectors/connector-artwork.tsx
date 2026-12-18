@@ -22,6 +22,7 @@ import type { MemberDefinition } from "./connector-groups.ts";
 
 const artwork = {
 	computer,
+	imap: mail,
 	"local-files": folder,
 	"computer-control": files,
 	"computer-control:terminal": terminal,
@@ -44,7 +45,10 @@ const artwork = {
 	"android-location": location,
 	"android-notifications": notifications,
 	"android-sms": sms,
-} satisfies Record<"computer" | Exclude<MemberDefinition["id"], `custom:${string}` | `${string}-write`>, string>;
+} satisfies Record<
+	"computer" | "imap" | Exclude<MemberDefinition["id"], `custom:${string}` | `${string}-write`>,
+	string
+>;
 
 export function ConnectorArtwork({ id, brand, size = 40 }: { id: string; brand?: string | undefined; size?: number }) {
 	const key = id.replace(/-write$/, "");

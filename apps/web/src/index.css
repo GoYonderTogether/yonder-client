@@ -4,7 +4,6 @@
 @import "@yonder/ui-tokens/materials.css";
 @import "@yonder/ui-shell/chrome.css";
 /* After the themes: the glow style overrides their surfaces. */
-@import "@yonder/ui-tokens/glow.css";
 
 /* Tailwind scans the app it is built from, but the components live in workspace packages that it
    reaches through `node_modules` symlinks and therefore skips. Naming them explicitly is what makes

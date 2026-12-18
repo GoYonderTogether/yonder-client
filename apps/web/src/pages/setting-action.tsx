@@ -2,18 +2,17 @@ import { InteractionCardActions } from "@yonder/chat-presentation";
 import { isSettingId, SETTINGS_CATALOG, type SettingId } from "@yonder/protocol";
 import { Button, InlineError, ListGroup, ListOption, LoadingRow } from "@yonder/ui-components";
 import {
-	useConversations,
 	useData,
 	useLocalePreference,
 	useNotificationPreferences,
 	useTheme,
 	useUpdateNotificationPreferences,
 } from "@yonder/ui-data";
-import { STYLE_CHOICES, THEME_CHOICES } from "@yonder/ui-tokens";
+import { THEME_CHOICES } from "@yonder/ui-tokens";
+import { SlidersHorizontal } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
-import { ConversationNotificationSettings } from "../app/conversation-notification-settings.tsx";
 import { DesktopCloseBehavior } from "../app/desktop-close-behavior.tsx";
 import { SoundSwitch } from "../app/notification-settings.tsx";
 import { messageSoundAvailable, messageSoundEnabled, setMessageSoundEnabled } from "../lib/message-sound.ts";
@@ -43,30 +42,40 @@ export function SettingAction({ setting, botId, deviceId, ...actions }: Props) {
 			...("connectorId" in target ? { connectorId: target.connectorId, connectorDeviceId: deviceId } : {}),
 		};
 		return (
-			<InteractionCardActions as="div">
-				{actions.skip}
-				<Button
-					variant="primary"
+			<div className="flex flex-wrap items-center gap-[var(--spacing-2)]" data-setting-inline-link>
+				<button
+					type="button"
+					className="inline-flex items-center gap-[var(--spacing-1)] rounded-[var(--radius-full)] border border-[var(--color-border-subtle)] bg-[var(--color-surface-subtle)] px-[var(--spacing-3)] py-[var(--spacing-1)] text-caption font-medium text-[var(--color-accent-text)] transition-colors hover:bg-[var(--color-surface-hover)] disabled:opacity-50"
 					disabled={actions.disabled}
 					onClick={() => {
 						navigate(path, { state });
 						actions.onApplied();
 					}}
 				>
+					<SlidersHorizontal size={14} aria-hidden="true" />
 					{t("questionCards.openSettings")}
-				</Button>
-			</InteractionCardActions>
+				</button>
+				{actions.skip}
+			</div>
 		);
 	}
-	if (setting === "notification-mute" || setting === "desktop-close" || setting === "notification-sound")
+	// Old cards stay dismissible without restoring the retired Bot mute control.
+	if (setting === "notification-mute") return <InteractionCardActions as="div">{actions.skip}</InteractionCardActions>;
+	if (setting === "desktop-close" || setting === "notification-sound")
 		return <SwitchSetting setting={setting} {...actions} />;
 	if (setting === "notification-preview") return <Preview {...actions} />;
-	if (setting === "theme" || setting === "style" || setting === "language")
-		return <Appearance key={setting} setting={setting} {...actions} />;
+	if (setting === "style")
+		return (
+			<>
+				<p className="interaction-card-status">{t("questionCards.styleRetired")}</p>
+				<InteractionCardActions as="div">{actions.skip}</InteractionCardActions>
+			</>
+		);
+	if (setting === "theme" || setting === "language") return <Appearance key={setting} setting={setting} {...actions} />;
 	return null;
 }
 
-function Appearance({ setting, ...actions }: Actions & { setting: "theme" | "style" | "language" }) {
+function Appearance({ setting, ...actions }: Actions & { setting: "theme" | "language" }) {
 	const theme = useTheme();
 	const language = useLocalePreference();
 	const { t } = useTranslation();
@@ -78,16 +87,6 @@ function Appearance({ setting, ...actions }: Actions & { setting: "theme" | "sty
 				current={theme.choice}
 				label={(value) => t(`common.theme.${value}`)}
 				save={theme.setChoice}
-			/>
-		);
-	if (setting === "style")
-		return (
-			<Choices
-				{...actions}
-				options={STYLE_CHOICES}
-				current={theme.style}
-				label={(value) => t(`common.style.${value}`)}
-				save={theme.setStyle}
 			/>
 		);
 	return (
@@ -213,34 +212,11 @@ function SwitchSetting({ setting, disabled, onApplied, skip }: Props) {
 		<>
 			{setting === "desktop-close" ? (
 				<DesktopCloseBehavior {...controls} unavailable={<p role="status">{t("questionCards.needsDesktop")}</p>} />
-			) : setting === "notification-mute" ? (
-				<PrimaryMute {...controls} />
 			) : (
 				<SoundSetting disabled={disabled} onApplied={onApplied} />
 			)}
 			{!busy && <InteractionCardActions as="div">{skip}</InteractionCardActions>}
 		</>
-	);
-}
-
-function PrimaryMute(controls: Pick<Actions, "disabled" | "onApplied"> & { onBusy: (value: boolean) => void }) {
-	const { t } = useTranslation();
-	const chats = useConversations();
-	const chat = chats.data?.items.find((item) => item.isPrimary && !item.closedReason);
-	if (!chat)
-		return chats.isLoading ? (
-			<LoadingRow label={t("app.loading")} />
-		) : (
-			<InlineError>{t("messages.muteFailed")}</InlineError>
-		);
-	return (
-		<ConversationNotificationSettings
-			key={chat.id}
-			id={chat.id}
-			title={t("bots.mainLabel")}
-			muted={Boolean(chat.muted)}
-			{...controls}
-		/>
 	);
 }
 

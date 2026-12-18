@@ -210,6 +210,33 @@ export function MeetingReader({
 	);
 }
 
+const AI_META_PREFACE =
+	/^(?:好的[，,。！!]?\s*)?(?:以下(?:为|是)|根据(?:您|你)?(?:提供的)?(?:录音|转写|会议)?(?:内容|记录)?[，,]?\s*(?:为您|为你)?整理(?:了|如下)?).*?[:：]\s*\n+/u;
+
+function cleanMeetingSummary(raw: string | null | undefined): string {
+	const trimmed = raw?.trim() ?? "";
+	return trimmed.replace(AI_META_PREFACE, "").trim();
+}
+
+function recordingPipelineStage(meeting: MeetingRecord, hasSummary: boolean) {
+	const totalSegments = meeting.segments.length;
+	const uploadedSegments = meeting.segments.filter((segment) => segment.uploaded).length;
+	if (totalSegments > 0 && uploadedSegments < totalSegments) {
+		const pct = Math.round((uploadedSegments / totalSegments) * 100);
+		return { step: 1 as const, pct, label: `正在上传音频 (${pct}%)` };
+	}
+	const totalBatches = meeting.batches.length;
+	const completedBatches = meeting.batches.filter((batch) => batch.state === "completed").length;
+	if (totalBatches > 0 && completedBatches < totalBatches) {
+		const pct = Math.round((completedBatches / totalBatches) * 100);
+		return { step: 2 as const, pct, label: `正在转录语音 (${pct}%)` };
+	}
+	if (!hasSummary && (totalSegments > 0 || totalBatches > 0)) {
+		return { step: 3 as const, pct: 85, label: "正在整理纪要与待办…" };
+	}
+	return null;
+}
+
 export function MeetingReading({
 	meeting,
 	mode,
@@ -234,7 +261,8 @@ export function MeetingReading({
 		return { entries, fallback: batches.length ? null : fallback, showBatch: speakerBatches.size > 1 };
 	}, [meeting]);
 	const photos = orderedPhotos(meeting.photos);
-	const summary = meeting.summary?.trim();
+	const summary = cleanMeetingSummary(meeting.summary);
+	const pipeline = recordingPipelineStage(meeting, Boolean(summary));
 	const shown = mode === "notes" && summary ? "notes" : "original";
 	const available = entries.some((entry) => entryId(entry) === source);
 	const anchor = anchorRequest ?? source;
@@ -256,13 +284,26 @@ export function MeetingReading({
 				{hasAudio ? (
 					<MeetingAudio key={`${ownerId}:${meeting.id}`} meeting={meeting} ownerId={ownerId} ref={audio} />
 				) : null}
+				{pipeline ? (
+					<div className="recording-pipeline col-span-full" role="status" data-pipeline-step={pipeline.step}>
+						<div className="recording-pipeline-row">
+							<span className="recording-pipeline-label">{pipeline.label}</span>
+							<span className="recording-pipeline-steps">
+								上传 → {pipeline.step >= 2 ? "转录" : "待转录"} → {pipeline.step >= 3 ? "整理" : "待整理"}
+							</span>
+						</div>
+						<div className="recording-pipeline-track" aria-hidden="true">
+							<div className="recording-pipeline-fill" style={{ width: `${pipeline.pct}%` }} />
+						</div>
+					</div>
+				) : null}
 				<div className="col-span-full flex items-center gap-[var(--spacing-2)]">
 					<Segmented
 						aria-label={t("meetingRecorder.name")}
 						size="lg"
 						options={[
-							{ value: "notes", label: t("meetingRecorder.archiveNotes"), disabled: !summary },
 							{ value: "original", label: t("meetingRecorder.archiveOriginal") },
+							{ value: "notes", label: t("meetingRecorder.archiveNotes"), disabled: !summary },
 						]}
 						value={shown}
 						onChange={(value) => onRead(value === "notes" ? "notes" : "original")}

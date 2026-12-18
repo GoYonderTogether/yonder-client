@@ -7,22 +7,33 @@ import {
 	quotedDeviceFiles,
 } from "@yonder/chat-model";
 import { mapMessageText, messageMarkdownOptions, parseMessage } from "@yonder/chat-presentation";
+import type { CachedMessage } from "@yonder/ui-data";
+import { ICON_SIZE } from "@yonder/ui-tokens";
+import { Globe } from "lucide-react";
 import Markdown, { astToJSX, type MarkdownToJSX, RuleType } from "markdown-to-jsx/react";
 import { Fragment, type ReactNode } from "react";
 import { DeviceFileLink } from "./device-file-link.tsx";
 import { MessageCodeBlock } from "./message-code-block.tsx";
+import { ProductReference } from "./product-reference.tsx";
 import "./message-content.css";
 
 /** Raw HTML and images are not loaded from untrusted model output. */
 export function MessageContent({
 	body,
+	references,
 	fromPerson = false,
 	streaming = false,
 	deviceFiles = false,
 	sourceAction,
 	renderCodeBlock,
+	searchPreview,
 }: {
 	body: string;
+	searchPreview?: {
+		nodes: MarkdownToJSX.ASTNode[];
+		highlight: (node: MarkdownToJSX.ASTNode, text: string) => ReactNode;
+	};
+	references?: ReadonlyMap<string, CachedMessage> | undefined;
 	fromPerson?: boolean;
 	streaming?: boolean;
 	deviceFiles?: boolean;
@@ -94,6 +105,29 @@ export function MessageContent({
 		};
 	}
 	options.renderRule = (next, node, renderChildren, state) => {
+		if (searchPreview) {
+			if (node.type === RuleType.text)
+				return <Fragment key={state.key}>{searchPreview.highlight(node, node.text)}</Fragment>;
+			if (node.type === RuleType.codeInline)
+				return (
+					<code key={state.key} className="message-content-inline-code">
+						{searchPreview.highlight(node, node.text)}
+					</code>
+				);
+			if (node.type === RuleType.codeBlock)
+				return (
+					<pre key={state.key} className="message-content-block message-code-scroll">
+						<code>{searchPreview.highlight(node, node.text)}</code>
+					</pre>
+				);
+			if (node.type === RuleType.link)
+				return (
+					<span key={state.key} className="message-web-reference">
+						<Globe aria-hidden size={ICON_SIZE.sm} />
+						<span className="min-w-0 truncate">{renderChildren(node.children, state)}</span>
+					</span>
+				);
+		}
 		// Pasted terminal separators like "=== Status ===" otherwise become a yellow Markdown highlight.
 		if (fromPerson && node.type === RuleType.textFormatted && node.tag === "mark") {
 			return <Fragment key={state.key}>=={renderChildren(node.children, state)}==</Fragment>;
@@ -109,6 +143,21 @@ export function MessageContent({
 			) : (
 				<Fragment key={state.key}>{label}</Fragment>
 			);
+		}
+		if (
+			references &&
+			!streaming &&
+			node.type === RuleType.link &&
+			node.target &&
+			isHttpLink(node.target) &&
+			node.children.length === 1 &&
+			node.children[0]?.type === RuleType.text &&
+			node.children[0].text !== node.target &&
+			URL.canParse(node.target)
+		) {
+			const url = new URL(node.target);
+			if (!url.username && !url.password)
+				return <ProductReference key={state.key} href={node.target} label={node.children[0].text} />;
 		}
 		const devicePath = devicePathNodes.get(node);
 		if (devicePath) return <DeviceFileLink key={state.key} reference={devicePath} />;
@@ -152,6 +201,11 @@ export function MessageContent({
 		}
 		return linkRule ? linkRule(next, node, renderChildren, state) : next();
 	};
+	if (searchPreview)
+		return astToJSX(searchPreview.nodes, {
+			...options,
+			wrapperProps: { className: "message-content" } as NonNullable<MarkdownToJSX.Options["wrapperProps"]>,
+		});
 	if (deviceFiles && !streaming) {
 		const nodes = mapMessageText(parseMessage(body, options), (text, inlineCode) => {
 			if (inlineCode) {

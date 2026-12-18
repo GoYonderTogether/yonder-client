@@ -1,9 +1,11 @@
+import { AuthConsent } from "@yonder/auth-presentation";
 import { clearInvite, useData } from "@yonder/ui-data";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { WechatWebEntry } from "../app/wechat-web.tsx";
 import { AuthLayout, ForgotPasswordForm, SignInForm } from "../features/auth/index.ts";
+import { TermsConsent } from "../features/auth/views/terms-consent.tsx";
 import { IOS_DOWNLOAD_PATH } from "../features/landing/downloads.ts";
 import { BUILD_VERSION } from "../lib/config.ts";
 import { defaultMessagePath } from "../lib/default-message-path.ts";
@@ -61,8 +63,24 @@ export function SignInPage() {
 		realtime.connect();
 	}, [client.baseUrl, onSignedIn, realtime]);
 
+	const onOpenLegal = useCallback(
+		(document: "terms" | "privacy", trigger: HTMLAnchorElement) => {
+			legalTrigger.current = trigger;
+			navigate(`/${document}`, { state: { backgroundLocation: location } });
+		},
+		[location, navigate],
+	);
+
 	return (
-		<AuthLayout>
+		<AuthLayout
+			footer={
+				forgot ? undefined : (
+					<AuthConsent as="div">
+						<TermsConsent onOpenLegal={onOpenLegal} />
+					</AuthConsent>
+				)
+			}
+		>
 			{forgot ? (
 				<ForgotPasswordForm
 					onCancel={() => setForgot(false)}

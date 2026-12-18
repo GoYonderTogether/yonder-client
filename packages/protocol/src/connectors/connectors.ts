@@ -22,6 +22,7 @@ export * from "./android.ts";
 export * from "./apple.ts";
 export * from "./browser.ts";
 export * from "./desktop.ts";
+export * from "./mail.ts";
 export * from "./preview.ts";
 export * from "./terminal.ts";
 

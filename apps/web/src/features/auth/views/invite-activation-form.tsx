@@ -1,10 +1,15 @@
 import { AuthActions, AuthStack, AuthTitle } from "@yonder/auth-presentation";
 import type { DeviceInfo, SignInResponse } from "@yonder/protocol";
 import { Button, Field, TextInput } from "@yonder/ui-components";
-import { ApiError, useApi, useResolvedInvite } from "@yonder/ui-data";
+import { ApiError, useApi } from "@yonder/ui-data";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { describeFailure, type Translate } from "../hooks/describe-failure.ts";
+
+/** Normalize manual entry / paste into uppercase alphanumeric while preserving legacy long codes. */
+function normalizeInviteInput(raw: string): string {
+	return raw.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+}
 
 export function InviteActivationForm({
 	ticket,
@@ -21,24 +26,21 @@ export function InviteActivationForm({
 }) {
 	const { t } = useTranslation();
 	const api = useApi();
-	const invite = useResolvedInvite(prefill);
-	const [code, setCode] = useState(prefill ?? "");
+	const [code, setCode] = useState(() => (prefill ? normalizeInviteInput(prefill) : ""));
 	const [failure, setFailure] = useState<unknown>(null);
 	const [pasting, setPasting] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const request = useRef(false);
-	const selected = code.trim() === prefill ? invite.data : null;
 	const expired = failure instanceof ApiError && failure.code === "invite_ticket_expired";
-	const previewError = code.trim() === prefill && invite.error instanceof ApiError;
-	const error = failure ?? (previewError ? invite.error : null);
 
 	async function submit() {
-		if (request.current || expired || !code.trim()) return;
+		const trimmed = code.trim();
+		if (request.current || expired || !trimmed) return;
 		request.current = true;
 		setBusy(true);
 		setFailure(null);
 		try {
-			onSignedIn(await api.redeemInvite({ ticket, code: code.trim(), device }));
+			onSignedIn(await api.redeemInvite({ ticket, code: trimmed, device }));
 		} catch (error) {
 			setFailure(error);
 		} finally {
@@ -49,7 +51,7 @@ export function InviteActivationForm({
 
 	async function paste(input: HTMLInputElement | null | undefined) {
 		try {
-			setCode((await navigator.clipboard.readText()).trim());
+			setCode(normalizeInviteInput(await navigator.clipboard.readText()));
 			setFailure(null);
 			setPasting(false);
 		} catch {
@@ -85,7 +87,7 @@ export function InviteActivationForm({
 				>
 					<TextInput
 						id="beta-invite-code"
-						className="auth-control"
+						className="auth-control font-mono uppercase tracking-[0.14em]"
 						fieldSize="lg"
 						autoComplete="off"
 						autoCapitalize="characters"
@@ -93,24 +95,20 @@ export function InviteActivationForm({
 						disabled={busy || expired}
 						value={code}
 						onChange={(event) => {
-							setCode(event.target.value);
+							setCode(normalizeInviteInput(event.target.value));
 							setFailure(null);
 							setPasting(false);
 						}}
 					/>
 				</Field>
-				{selected || pasting ? (
+				{pasting ? (
 					<p className="text-caption text-[var(--color-text-secondary)]" role="status">
-						{pasting
-							? t("auth.inviteActivation.pasteHint")
-							: selected?.kind === "official"
-								? t("auth.inviteActivation.official")
-								: t("auth.invitedBy", { name: selected?.inviter.displayName })}
+						{t("auth.inviteActivation.pasteHint")}
 					</p>
 				) : null}
-				{error ? (
+				{failure ? (
 					<p role="alert" className="text-caption text-[var(--color-danger)]">
-						{describeFailure(error, t as unknown as Translate).text}
+						{describeFailure(failure, t as unknown as Translate).text}
 					</p>
 				) : null}
 				<AuthActions as="div">

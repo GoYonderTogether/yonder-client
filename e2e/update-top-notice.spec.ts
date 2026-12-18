@@ -47,7 +47,7 @@ async function assertSingleLine(notice: Locator, primary: string) {
 	const title = notice.getByRole("heading", { name: "有新版本" });
 	const button = notice.getByRole("button", { name: primary });
 	await expect(button).toBeVisible();
-	await expect(notice).toHaveText(`有新版本${primary}稍后`);
+	await expect(notice).toHaveText(`有新版本${currentVersion} → ${version}${primary}稍后`);
 	const [headingBox, buttonBox] = await Promise.all([title.boundingBox(), button.boundingBox()]);
 	expect(
 		headingBox && buttonBox && Math.abs(headingBox.y + headingBox.height / 2 - buttonBox.y - buttonBox.height / 2),

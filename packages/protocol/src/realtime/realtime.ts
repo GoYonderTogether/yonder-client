@@ -137,6 +137,7 @@ export type ServerEvent =
 			dispatchSeq?: number;
 			grants: ConnectorGrant[];
 	  }
+	| { type: "device.page.suggested"; page: string; eventId: string; at: string }
 	| { type: "device.update.available"; eventId: string; at: string }
 	| { type: "devices.changed"; eventId: string; at: string }
 	| { type: "conversation.updated"; eventId: string; at: string; conversation: Conversation }

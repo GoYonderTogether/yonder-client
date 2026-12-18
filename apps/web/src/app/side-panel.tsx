@@ -212,7 +212,7 @@ export function useSideStack({
 		const peer = conversation?.kind === "direct" ? conversationPeer(conversation, personId) : undefined;
 		const preferences =
 			conversation && !conversation.closedReason ? (
-				<ConversationNotificationSettings id={conversation.id} muted={conversation.muted === true} />
+				<ConversationNotificationSettings conversation={conversation} />
 			) : undefined;
 		switch (entry.kind) {
 			case "ai":

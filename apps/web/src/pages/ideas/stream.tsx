@@ -1,4 +1,4 @@
-import { Button, EmptyState } from "@yonder/ui-components";
+import { Button } from "@yonder/ui-components";
 import { useMe } from "@yonder/ui-data";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ArrowUp, Sparkles } from "lucide-react";
@@ -153,7 +153,7 @@ function Reading({ storage, section, items, local, seen }: StreamProps & { stora
 					}
 				/>
 			) : section !== "suggestion" ? (
-				<EmptyState variant="inline" title={t(section === "following" ? "ideas.noUpdates" : "ideas.empty")} />
+				<BuiltInLibrary section={section} />
 			) : null}
 			<div className="flex flex-wrap items-center justify-center gap-[var(--spacing-4)] py-[var(--spacing-4)]">
 				<Prompt section={section} />
@@ -164,5 +164,89 @@ function Reading({ storage, section, items, local, seen }: StreamProps & { stora
 				)}
 			</div>
 		</>
+	);
+}
+
+const BUILTIN_STARTERS: Record<
+	Exclude<Section, "suggestion">,
+	ReadonlyArray<{ id: string; tag: string; title: string; summary: string; prompt: string }>
+> = {
+	recommended: [
+		{
+			id: "builtin-meeting",
+			tag: "内置灵感库",
+			title: "会议录音自动沉淀行动项",
+			summary: "录完自动保留原文与整理稿，提炼待办并交办给主助手持续跟进。",
+			prompt: "帮我整理最近一次会议的待办事项并按优先级排期",
+		},
+		{
+			id: "builtin-devices",
+			tag: "功能推荐",
+			title: "常用设备跨端协同",
+			summary: "将主力 Mac 标为常用，让助手优先在常用设备上读取本地文档或整理桌面。",
+			prompt: "帮我检查当前已连接的常用设备状态",
+		},
+		{
+			id: "builtin-daily",
+			tag: "主动交办",
+			title: "每日重点与进行中的事",
+			summary: "让 Bot 安静整理你正在经历的事情，不依赖外部公网抓取。",
+			prompt: "整理我今天正在推进的 3 件核心事项和下一步建议",
+		},
+	],
+	following: [
+		{
+			id: "builtin-follow-watch",
+			tag: "主动交办",
+			title: "只追踪你明确交办的主题",
+			summary: "设置软性频率上限（如 10 分钟 20 条 / 每小时 50 条），避免无意义后台噪音。",
+			prompt: "帮我新建一个关注主题，只在有关键进展时提醒我",
+		},
+	],
+};
+
+function BuiltInLibrary({ section }: { section: Exclude<Section, "suggestion"> }) {
+	const { t } = useTranslation();
+	const ask = useAskMainBot();
+	const composer = useContext(ComposerQuoteContext);
+	const starters = BUILTIN_STARTERS[section];
+	return (
+		<section className="flex flex-col gap-[var(--spacing-3)]" data-builtin-ideas>
+			<div className="flex items-center justify-between gap-[var(--spacing-2)] px-[var(--spacing-1)]">
+				<span className="text-caption font-medium text-[var(--color-text-secondary)]">
+					{t(section === "following" ? "ideas.noUpdates" : "ideas.empty")}
+				</span>
+				<span className="text-micro text-[var(--color-text-tertiary)]">软性限流保护 · 仅响应主动交办</span>
+			</div>
+			<ul className="grid gap-[var(--spacing-3)]">
+				{starters.map((starter) => (
+					<li
+						key={starter.id}
+						className="flex flex-col gap-[var(--spacing-2)] rounded-[var(--radius-card)] border border-[var(--color-border-subtle)] bg-[var(--color-bg-raised)] p-[var(--spacing-4)]"
+					>
+						<div className="flex items-center justify-between gap-[var(--spacing-2)]">
+							<span className="rounded-[var(--radius-full)] bg-[var(--color-surface-subtle)] px-[var(--spacing-2)] py-[var(--spacing-hair)] text-micro font-medium text-[var(--color-accent-text)]">
+								{starter.tag}
+							</span>
+						</div>
+						<h3 className="text-body font-semibold text-[var(--color-text-primary)]">{starter.title}</h3>
+						<p className="text-caption text-[var(--color-text-secondary)]">{starter.summary}</p>
+						<div className="pt-[var(--spacing-1)]">
+							<Button
+								size="sm"
+								variant="secondary"
+								onClick={() => {
+									ask(starter.prompt);
+									composer?.focusEditor?.();
+								}}
+							>
+								<Sparkles size={ICON_SIZE.sm} aria-hidden />
+								交办给助手
+							</Button>
+						</div>
+					</li>
+				))}
+			</ul>
+		</section>
 	);
 }

@@ -40,6 +40,18 @@ export const BRANDS = [
 		aliases: ["QQ", "qq"],
 	},
 	{
+		id: "qq-mail",
+		name: { zh: "QQ 邮箱", en: "QQ Mail" },
+		kind: "app",
+		aliases: ["QQ邮箱", "QQ 邮箱", "QQ Mail", "Foxmail"],
+	},
+	{
+		id: "gmail",
+		name: { zh: "Gmail", en: "Gmail" },
+		kind: "app",
+		aliases: ["Gmail", "谷歌邮箱", "Google Mail"],
+	},
+	{
 		id: "feishu",
 		name: { zh: "飞书", en: "Feishu" },
 		kind: "im",

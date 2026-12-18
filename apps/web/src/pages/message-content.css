@@ -54,3 +54,38 @@
 		animation: none;
 	}
 }
+
+.message-content .message-web-reference {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--spacing-1);
+	max-width: 100%;
+	margin-inline: var(--spacing-hair);
+	padding-inline: var(--spacing-2);
+	border: 0;
+	border-radius: var(--radius-control-sm);
+	background: var(--color-bg-surface);
+	color: var(--color-text-primary);
+	font-size: var(--text-caption);
+	line-height: var(--text-body--line-height);
+	vertical-align: middle;
+	text-decoration: none;
+	transition: background-color var(--duration-base);
+}
+.message-content .message-product-pill {
+	cursor: pointer;
+}
+.message-content :is(a.message-web-reference, button.message-product-pill):hover {
+	background: color-mix(in srgb, var(--color-bg-surface), var(--color-text-primary) 6%);
+}
+.message-content :is(a.message-web-reference, button.message-product-pill):active {
+	background: color-mix(in srgb, var(--color-bg-surface), var(--color-text-primary) 12%);
+}
+.message-content :is(a.message-web-reference, button.message-product-pill):focus-visible {
+	outline: var(--spacing-hair) solid var(--color-accent);
+	outline-offset: 1px;
+}
+.message-web-reference svg {
+	color: var(--color-text-secondary);
+	flex: none;
+}

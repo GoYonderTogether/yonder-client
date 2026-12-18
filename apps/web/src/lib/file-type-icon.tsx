@@ -22,7 +22,9 @@ const icons = {
 	generic: File,
 };
 
-function fileType(name: string, mime: string): keyof typeof icons {
+export function fileType(filename: string, mediaType: string): keyof typeof icons {
+	const name = filename.toLowerCase();
+	const mime = mediaType.toLowerCase();
 	if (mime === "application/pdf" || name.endsWith(".pdf")) return "pdf";
 	if (/\.(docx?)$/.test(name) || /msword|wordprocessingml/.test(mime)) return "word";
 	if (/\.(xlsx?|csv|ods)$/.test(name) || /spreadsheet|ms-excel|text\/csv/.test(mime)) return "spreadsheet";
@@ -35,7 +37,7 @@ function fileType(name: string, mime: string): keyof typeof icons {
 }
 
 export function FileTypeIcon({ file, size = 30 }: { file: { name: string; mimeType: string }; size?: number }) {
-	const type = fileType(file.name.toLowerCase(), file.mimeType.toLowerCase());
+	const type = fileType(file.name, file.mimeType);
 	const Icon = icons[type];
 	return (
 		<Icon

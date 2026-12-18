@@ -86,21 +86,25 @@ function GrantCard({
 	}
 
 	const name = t("connectors.requestCustomTitle", { name: proposal.manifest.name, device: proposal.deviceName ?? "" });
-	const title = settled ? t(`connectors.requestState.${row.state}`) : name;
+	const stateText = t(`connectors.requestState.${row.state}`);
+	const title = name;
 	return (
 		<InteractionCard
 			as="div"
-			className={settled ? "interaction-card-receipt" : undefined}
+			className={settled ? "interaction-card-settled" : "interaction-card-auth"}
 			title={title}
-			label={title}
-			detail={settled ? name : proposal.manifest.description || row.reason || undefined}
-			glyph={
-				!settled ? (
-					<ConnectorArtwork id={proposal.connectorId} brand={proposal.manifest.brand} size={32} />
-				) : (
-					<Glyph aria-hidden size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} />
-				)
+			label={settled ? stateText : title}
+			detail={proposal.manifest.description || row.reason || undefined}
+			marker={
+				settled ? (
+					<span className="interaction-card-state-badge">
+						<Glyph aria-hidden size={ICON_SIZE.sm} strokeWidth={ICON_STROKE.normal} />
+						{stateText}
+					</span>
+				) : undefined
 			}
+			markerAside={settled}
+			glyph={<ConnectorArtwork id={proposal.connectorId} brand={proposal.manifest.brand} size={settled ? 24 : 28} />}
 		>
 			{!settled ? (
 				<fieldset
@@ -110,13 +114,19 @@ function GrantCard({
 				>
 					{tools.map((tool) => {
 						const selected = allowed.includes(tool.name);
-						return (
+						const prefix =
+							tool.mode === "act"
+								? `${t("connectors.requestCustomWrite")} · `
+								: tool.name === poll?.tool
+									? `${t("connectors.requestCustomPoll")} · `
+									: "";
+						const text = `${prefix}${tool.description || tool.name}`;
+						return canChoose ? (
 							<label
 								key={tool.name}
-								className={`interaction-card-choice${canChoose && selected ? " interaction-card-choice-selected" : ""}`}
+								className={`interaction-card-choice${selected ? " interaction-card-choice-selected" : ""}`}
 							>
 								<input
-									hidden={!canChoose}
 									className="mt-[var(--spacing-1)] shrink-0 accent-[var(--color-accent)]"
 									type="checkbox"
 									checked={selected}
@@ -125,15 +135,13 @@ function GrantCard({
 										if (tool.name === poll?.tool) setWake(false);
 									}}
 								/>
-								<span>
-									{tool.mode === "act"
-										? `${t("connectors.requestCustomWrite")} · `
-										: tool.name === poll?.tool
-											? `${t("connectors.requestCustomPoll")} · `
-											: null}
-									{tool.description || tool.name}
-								</span>
+								<span>{text}</span>
 							</label>
+						) : (
+							<div key={tool.name} className="interaction-card-choice">
+								<span aria-hidden className="interaction-card-choice-dot" />
+								<span>{text}</span>
+							</div>
 						);
 					})}
 					{canChoose && polling ? (
@@ -153,48 +161,52 @@ function GrantCard({
 			) : null}
 			{!settled && (
 				<>
-					{!canChoose ? (
-						<p className="interaction-card-status" role="status">
-							{t("connectors.requestCustomConfirmOnDevice", { device: proposal.deviceName ?? "" })}
-						</p>
-					) : null}
 					{phase === "changed" ? <InlineError>{t("connectors.requestCustomChanged")}</InlineError> : null}
 					{phase === "error" || cancel.isError ? <InlineError>{t("connectors.requestFailed")}</InlineError> : null}
-					<InteractionCardActions as="div">
-						{phase === "reported" ? (
-							<>
-								<span className="interaction-card-status self-center" role="status">
-									{t("connectors.requestState.dispatched")}
-								</span>
-								{onRefresh ? (
-									<Button variant="link" onClick={onRefresh}>
-										{t("app.retry")}
-									</Button>
-								) : null}
-							</>
-						) : phase !== "changed" ? (
-							<>
-								<Button
-									variant="secondary"
-									loading={cancel.isPending}
-									disabled={busy}
-									onClick={() => cancel.mutate(row.id)}
-								>
-									{t("connectors.requestDeny")}
-								</Button>
-								{canChoose ? (
-									<Button
-										variant="primary"
-										loading={phase === "confirming"}
-										disabled={busy || !allowed.length}
-										onClick={() => void confirm()}
-									>
-										{t(phase === "error" ? "connectors.requestRetry" : "connectors.requestAllow")}
-									</Button>
-								) : null}
-							</>
+					<div
+						className={canChoose ? "interaction-card-footer interaction-card-footer-end" : "interaction-card-footer"}
+					>
+						{!canChoose ? (
+							<p className="interaction-card-status m-0" role="status">
+								{t("connectors.requestCustomConfirmOnDevice", { device: proposal.deviceName ?? "" })}
+							</p>
 						) : null}
-					</InteractionCardActions>
+						<InteractionCardActions as="div">
+							{phase === "reported" ? (
+								<>
+									<span className="interaction-card-status self-center" role="status">
+										{t("connectors.requestState.dispatched")}
+									</span>
+									{onRefresh ? (
+										<Button variant="link" onClick={onRefresh}>
+											{t("app.retry")}
+										</Button>
+									) : null}
+								</>
+							) : phase !== "changed" ? (
+								<>
+									<Button
+										variant="secondary"
+										loading={cancel.isPending}
+										disabled={busy}
+										onClick={() => cancel.mutate(row.id)}
+									>
+										{t("connectors.requestDeny")}
+									</Button>
+									{canChoose ? (
+										<Button
+											variant="primary"
+											loading={phase === "confirming"}
+											disabled={busy || !allowed.length}
+											onClick={() => void confirm()}
+										>
+											{t(phase === "error" ? "connectors.requestRetry" : "connectors.requestAllow")}
+										</Button>
+									) : null}
+								</>
+							) : null}
+						</InteractionCardActions>
+					</div>
 				</>
 			)}
 		</InteractionCard>

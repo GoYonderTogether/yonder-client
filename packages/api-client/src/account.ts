@@ -147,6 +147,12 @@ export function accountEndpoints(client: ApiClient) {
 			return client.request("/v1/devices");
 		},
 
+		updateDeviceFavorite(deviceId: string, favorite: boolean): Promise<{ ok: true }> {
+			return client.request(`/v1/devices/${encodeURIComponent(deviceId)}/favorite`, {
+				method: "PATCH",
+				body: { favorite },
+			});
+		},
 		updateDeviceRemark(deviceId: string, body: UpdateDeviceRemarkRequest): Promise<{ ok: true }> {
 			return client.request(`/v1/devices/${encodeURIComponent(deviceId)}`, { method: "PATCH", body });
 		},

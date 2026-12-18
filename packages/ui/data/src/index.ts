@@ -61,7 +61,8 @@ export {
 	useResetBotConversation,
 	useSetConversationMuted,
 } from "./hooks/conversation-state.ts";
-export { useDeviceRegistration, useDevices, useSignOutDevice, useUpdateDeviceRemark } from "./hooks/devices.ts";
+export { useDeviceRegistration, useDevices,
+	useUpdateDeviceFavorite, useSignOutDevice, useUpdateDeviceRemark } from "./hooks/devices.ts";
 export { useFriendRequest, useFriendRequestActions, useFriendRequests } from "./hooks/friend-requests.ts";
 export { useChangeGoal, useGoals, useRemoveGoal } from "./hooks/goals.ts";
 export { useGroupActions } from "./hooks/groups.ts";
@@ -79,6 +80,7 @@ export {
 	useRenameItemSession,
 	useUnreadItems,
 } from "./hooks/items.ts";
+export { useMailAccounts, useMailActions, useMailProviders } from "./hooks/mail.ts";
 export { meetingAccessLost, useMeeting, useMeetingActions, useMeetings } from "./hooks/meetings.ts";
 export { useMemberProfile, usePublicMemberProfile } from "./hooks/members.ts";
 export {

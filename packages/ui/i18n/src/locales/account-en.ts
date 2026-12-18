@@ -2,6 +2,22 @@ import { macPermissionsEn } from "./mac-permissions.ts";
 
 export const accountMessagesEn = {
 	me: {
+		reference: {
+			chat: "View conversation",
+			devices: "Signed-in devices and status",
+			timeline: "Browse events by time",
+			memory: "View memories and files",
+			tasks: "Tasks and progress",
+			settings: "App settings",
+		},
+		pageSuggestion: {
+			prompt: "Your Bot sent a shortcut",
+			devices: "Open devices",
+			memory: "Open memory",
+			timeline: "Open timeline",
+			tasks: "Open tasks",
+			settings: "Open settings",
+		},
 		macPermissions: macPermissionsEn,
 		title: "Me",
 		open: "Open your account",
@@ -205,6 +221,20 @@ export const accountMessagesEn = {
 			copyFailed: "Could not copy. Select the text to copy it.",
 		},
 		devices: {
+			currentGroup: "Current client",
+			favoriteGroup: "Favorites",
+			otherGroup: "Other clients",
+			otherWeb: "Other web sign-ins ({{count}})",
+			more: "Manage {{device}}",
+			rename: "Rename",
+			favorite: "Add to favorites",
+			unfavorite: "Remove from favorites",
+			favoriteFailed: "Could not save favorite. Try again.",
+			webSource: "Web sign-in",
+			appSource: "{{platform}} app",
+			lastOnline: "Last online: {{time}}",
+			noLastOnline: "No online activity recorded",
+			justNow: "Just now",
 			add: "Connect another device",
 			online: "Online",
 			offline: "Offline",
