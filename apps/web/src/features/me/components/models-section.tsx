@@ -61,7 +61,7 @@ export function ModelsSection(props: ModelsSectionProps) {
 
 function ModelSettingsHome({ onOpenPage }: Pick<ModelsSectionProps, "onOpenPage">) {
 	const { t } = useTranslation();
-	const providers = useProviders();
+	const providers = useProviders({ liveDevices: true });
 	const [advanced, setAdvanced] = useState(false);
 	const list = providers.data;
 	const roles = list?.subtaskModelOrder !== undefined;

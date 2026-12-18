@@ -196,7 +196,9 @@ test("global, scene and Bot orders save independently with keyboard and scope be
 		});
 });
 
-test("main and subtask preferences are independent, and a Bot can return to account defaults", async ({ page }) => {
+test("main and subtask preferences are independent, and a Bot can return to account defaults", async ({
+	page,
+}, testInfo) => {
 	const { globalWrites, botWrites } = await setup(page, [qwen, glm], true);
 	const button = (name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" }).last();
 	await page.goto("/me/models");
@@ -233,6 +235,7 @@ test("main and subtask preferences are independent, and a Bot can return to acco
 	await expect(page.getByText("已保存", { exact: true })).toBeVisible();
 	await page.goto("/me/models");
 	await expect(button(/^子任务/)).toContainText("GLM Flash");
+	await page.screenshot({ path: testInfo.outputPath("saved-subtask-order.png") });
 });
 
 test.describe("phone", () => {

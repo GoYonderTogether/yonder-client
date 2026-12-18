@@ -174,6 +174,7 @@ describe("AccountConnectorPanel", () => {
 		fireEvent.click(screen.getByRole("button", { name: "连接 Gmail" }));
 
 		await waitFor(() => expect(openSpy).toHaveBeenCalledWith(attempt.authorizeUrl, "_blank", "noopener,noreferrer"));
+		await screen.findByText("请在打开的 Google 页面完成授权…");
 		window.dispatchEvent(new MessageEvent("message", { data: { type: "yonder.mail.oauth.done" } }));
 		await waitFor(() => expect(mocks.refresh).toHaveBeenCalled());
 		openSpy.mockRestore();
