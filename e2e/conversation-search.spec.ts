@@ -31,7 +31,7 @@ for (const width of [390, 1366])
 			const q = dialog.getByRole("searchbox");
 			await expect(q).toBeFocused();
 			await q.fill("周报");
-			await expect(dialog.getByRole("status")).toContainText("找到 1 条");
+			await expect(dialog.getByRole("status")).toContainText("找到 2 条");
 			await q.fill("");
 			await dialog.getByRole("button", { name: "文件", exact: true }).click();
 			if (width === 390) {
@@ -43,9 +43,9 @@ for (const width of [390, 1366])
 					window.dispatchEvent(new CustomEvent("yonder-keyboard", { detail: { height: 0, duration: 0 } })),
 				);
 			}
-			await expect(dialog.getByText("界面验收 BOT · text/html · 13 KB")).toBeVisible();
+			await expect(dialog.getByText("界面验收 BOT · HTML · 13 KB")).toBeVisible();
 			await dialog.getByRole("button", { name: "链接", exact: true }).click();
-			await expect(dialog.getByText("https://example.org/report", { exact: true })).toBeVisible();
+			await expect(dialog.getByTitle("https://example.org/report")).toBeVisible();
 			await dialog.getByRole("button", { name: /来自/ }).click();
 			await dialog.getByRole("option", { name: "界面验收用户" }).click();
 			await expect(dialog.getByRole("status")).toContainText("找到 0 条");

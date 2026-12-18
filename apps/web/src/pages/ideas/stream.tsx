@@ -211,7 +211,7 @@ function BuiltInLibrary({ section }: { section: Exclude<Section, "suggestion"> }
 	const composer = useContext(ComposerQuoteContext);
 	const starters = BUILTIN_STARTERS[section];
 	return (
-		<section className="flex flex-col gap-[var(--spacing-3)]" data-builtin-ideas>
+		<section className="flex flex-col gap-[var(--spacing-3)]" data-builtin-ideas data-empty-state="inline">
 			<div className="flex items-center justify-between gap-[var(--spacing-2)] px-[var(--spacing-1)]">
 				<span className="text-caption font-medium text-[var(--color-text-secondary)]">
 					{t(section === "following" ? "ideas.noUpdates" : "ideas.empty")}

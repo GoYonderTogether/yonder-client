@@ -20,29 +20,16 @@ async function capture(page: Page, info: TestInfo, name: string) {
 async function selectStyle(page: Page, style: "classic" | "glow") {
 	await page.goto("/me/general");
 	await expect(page.locator("html")).toHaveAttribute("data-style", "classic");
-	const choice = page.getByRole("radio", { name: style === "glow" ? "渐变晕染" : "清爽克制", exact: true });
-	if (style === "classic") {
-		// Native radios ignore Space on the checked option, so move away first and come back: the
-		// stored value then comes from a real keyboard change, not from the default.
-		const other = page.getByRole("radio", { name: "渐变晕染", exact: true });
-		await other.focus();
-		await page.keyboard.press("Space");
-		await expect(page.locator("html")).toHaveAttribute("data-style", "glow");
-	}
+	// Old installations retain their saved style after the picker was retired.
+	await expect(page.getByRole("radio", { name: "渐变晕染", exact: true })).toHaveCount(0);
+	await page.evaluate((value) => localStorage.setItem("yonder.style", value), style);
+	const dark = (await page.locator("html").getAttribute("data-theme")) === "dark";
+	const choice = page.getByRole("radio", { name: dark ? "深色" : "浅色", exact: true });
 	await choice.focus();
 	await page.keyboard.press("Space");
 	await expect(choice).toBeChecked();
-	await expect(page.locator("html")).toHaveAttribute("data-style", style);
-	const dark = (await page.locator("html").getAttribute("data-theme")) === "dark";
-	// The native radio is visually hidden; its label row carries the check mark.
-	const mark = page.locator("label", { has: choice }).locator("svg");
-	await expect(mark).toHaveCount(1);
-	await expect(mark).toHaveCSS("opacity", "1");
-	await expect(mark).toHaveCSS("color", iconAccent(dark));
 	await page.reload();
-	await expect(
-		page.getByRole("radio", { name: style === "glow" ? "渐变晕染" : "清爽克制", exact: true }),
-	).toBeChecked();
+	await expect(choice).toBeChecked();
 	await expect(page.locator("html")).toHaveAttribute("data-style", style);
 }
 
@@ -75,10 +62,7 @@ async function assertChatSurfaces(page: Page, dark: boolean, style: "classic" | 
 	expect(surfaces.mainImage).toBe("none");
 	expect(surfaces.style).toBe(style);
 	expect(surfaces.overflow).toBe(false);
-	const chromeGradient = dark
-		? "linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 60%)"
-		: "linear-gradient(rgba(46, 50, 56, 0.05), rgba(46, 50, 56, 0) 60%)";
-	expect(surfaces.chromeImage).toBe(style === "glow" ? chromeGradient : "none");
+	expect(surfaces.chromeImage).toBe("none");
 	const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
 	await input.focus();
 	await expect(page.locator(".composer-box")).toHaveCSS("outline-style", "solid");
@@ -106,7 +90,7 @@ async function assertChatSurfaces(page: Page, dark: boolean, style: "classic" | 
 
 for (const dark of [false, true]) {
 	for (const style of ["classic", "glow"] as const) {
-		test(`desktop ${style} ${dark ? "dark" : "light"} uses Semi surfaces and persists keyboard selection`, async ({
+		test(`desktop ${style} ${dark ? "dark" : "light"} uses Semi surfaces and retains the stored style with the picker retired`, async ({
 			page,
 			browser,
 		}, info) => {
@@ -182,7 +166,7 @@ test.describe("phone styles", () => {
 	});
 	for (const dark of [false, true]) {
 		for (const style of ["classic", "glow"] as const) {
-			test(`${style} ${dark ? "dark" : "light"} stays readable with a static chrome gradient`, async ({
+			test(`${style} ${dark ? "dark" : "light"} uses the current flat chrome even with old preferences`, async ({
 				page,
 			}, info) => {
 				await isolateChat(page, { dark });

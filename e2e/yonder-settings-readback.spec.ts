@@ -97,7 +97,7 @@ async function setup(page: Page, setting: SettingId, dropReceipt = false, ignore
 				sessionStorage.setItem("test-theme", localStorage.getItem("yonder.theme") ?? "light");
 				sessionStorage.setItem("test-locale", localStorage.getItem("yonder.locale") ?? "zh-CN");
 			});
-			items[0] = request;
+			items[0] = { ...request, id: "setting-card-08", version: 3 };
 			await page.reload();
 		},
 		counts: () => ({ writes, acknowledgments, receiptReads }),

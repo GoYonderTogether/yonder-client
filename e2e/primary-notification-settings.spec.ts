@@ -12,7 +12,9 @@ for (const phone of [true, false]) {
 			}),
 			reducedMotion: "reduce",
 		});
-		test("primary Bot can be unmuted in notification settings", async ({ page }, info) => {
+		test("notification settings do not expose a retired primary Bot mute or change saved preferences", async ({
+			page,
+		}, info) => {
 			await isolateChat(page);
 			let muted = true;
 			await page.route("**/v1/conversations", (r) => r.fulfill({ json: { items: [{ ...conversation, muted }] } }));
@@ -23,12 +25,9 @@ for (const phone of [true, false]) {
 			await page.goto("/me/notifications");
 			await expect(page.getByRole("heading", { name: "消息通知" }).first()).toBeVisible();
 			const toggle = page.getByRole("switch", { name: "消息免打扰" });
-			await expect(toggle).toBeChecked();
+			await expect(toggle).toHaveCount(0);
 			await page.screenshot({ path: info.outputPath("settings.png"), animations: "disabled" });
-			await toggle.click();
-			await expect.poll(() => muted).toBe(false);
-			await expect(toggle).not.toBeChecked();
-			await page.screenshot({ path: info.outputPath("unmuted.png"), animations: "disabled" });
+			expect(muted).toBe(true);
 		});
 	});
 }

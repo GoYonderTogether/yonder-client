@@ -1,8 +1,8 @@
 .app-notice-viewport {
 	position: fixed;
-	inset-block-start: calc(env(safe-area-inset-top, 0px) + var(--spacing-3));
-	inset-inline-start: calc(env(safe-area-inset-left, 0px) + var(--spacing-3));
-	inset-inline-end: calc(env(safe-area-inset-right, 0px) + var(--spacing-3));
+	inset-block-start: calc(var(--safe-area-top, env(safe-area-inset-top, 0px)) + var(--spacing-3));
+	inset-inline-start: calc(var(--safe-area-left, env(safe-area-inset-left, 0px)) + var(--spacing-3));
+	inset-inline-end: calc(var(--safe-area-right, env(safe-area-inset-right, 0px)) + var(--spacing-3));
 	z-index: var(--z-toast);
 	display: flex;
 	flex-direction: column;

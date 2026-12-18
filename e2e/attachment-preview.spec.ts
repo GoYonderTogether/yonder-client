@@ -273,7 +273,12 @@ test("desktop pinch changes the actual image size before release, without swappi
 	const y = Math.floor(Math.max(during.image.top, during.viewport.top));
 	const width = Math.ceil(Math.min(during.image.right, during.viewport.right)) - x;
 	const height = Math.ceil(Math.min(during.image.bottom, during.viewport.bottom)) - y;
-	const capture = () => page.screenshot({ clip: { x, y, width, height }, animations: "disabled" });
+	const capture = () =>
+		page.screenshot({
+			clip: { x, y, width, height },
+			animations: "disabled",
+			style: ".attachment-reader-toolbar { visibility: hidden !important }",
+		});
 	const duringPixels = await capture();
 	await page.locator("[data-detail-pane]").screenshot({
 		path: `${evidence}/image-gallery-during-pinch.png`,
@@ -283,7 +288,31 @@ test("desktop pinch changes the actual image size before release, without swappi
 	await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.offsetWidth)).toBe(during.width);
 	expect(await readImage()).toEqual(during);
 	const afterPixels = await capture();
-	expect(afterPixels.equals(duringPixels)).toBe(true);
+	// The browser can round the same composited color one level apart on a repaint.
+	const maxDelta = await page.evaluate(
+		async (frames) => {
+			const [a, b] = await Promise.all(
+				frames.map(async (data) => {
+					const img = new Image();
+					img.src = "data:image/png;base64," + data;
+					await img.decode();
+					const canvas = document.createElement("canvas");
+					canvas.width = img.width;
+					canvas.height = img.height;
+					const ctx = canvas.getContext("2d");
+					if (!ctx) throw new Error("Canvas unavailable");
+					ctx.drawImage(img, 0, 0);
+					return ctx.getImageData(0, 0, img.width, img.height).data;
+				}),
+			);
+			if (!a || !b || a.length !== b.length) throw new Error("Mismatched screenshot size");
+			let max = 0;
+			for (let i = 0; i < a.length; i++) max = Math.max(max, Math.abs(Number(a[i]) - Number(b[i])));
+			return max;
+		},
+		[duringPixels.toString("base64"), afterPixels.toString("base64")],
+	);
+	expect(maxDelta).toBeLessThanOrEqual(1);
 	await close(page);
 });
 

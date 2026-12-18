@@ -153,7 +153,7 @@ test("primary chat opens search directly without IM actions", async ({ page }) =
 	await expect(dialog.getByRole("switch")).toHaveCount(0);
 });
 
-test("iPhone secondary Bot conversation notifications only show the mute switch", async ({ page }) => {
+test("iPhone secondary Bot actions offer search without a mute switch", async ({ page }) => {
 	await isolateChat(page);
 	await page.addInitScript(() => {
 		localStorage.setItem("dev.yonder.desktop.refresh-token", "isolated-notification-settings");
@@ -186,19 +186,12 @@ test("iPhone secondary Bot conversation notifications only show the mute switch"
 		return route.fulfill({ json: { ok: true } });
 	});
 	await page.goto(`/ai/${chat.id}`);
-	// Notification settings belong to this conversation.
 	await page.getByRole("button", { name: "对话操作", exact: true }).click();
-	const toggle = page.getByRole("switch", { name: "消息免打扰" });
-	await expect(toggle).toBeVisible();
 	const card = page.getByRole("dialog", { name: "对话操作", exact: true });
-	await expect(card.locator("li")).toHaveCount(1);
+	await expect(card.getByRole("searchbox")).toBeVisible();
+	await expect(card.getByRole("switch", { name: "消息免打扰" })).toHaveCount(0);
 	await expect(card.getByText(/允许系统通知|打开通知设置|设备或浏览器/u)).toHaveCount(0);
-	const saved = page.waitForRequest(
-		(request) => request.method() === "PATCH" && request.url().endsWith("/preferences"),
-	);
-	await toggle.click();
-	expect((await saved).postDataJSON()).toEqual({ muted: true });
-	await expect(toggle).toBeChecked();
+	expect(muted).toBe(false);
 });
 
 test("an existing primary conversation deep link lands on the AI tab, not a second copy of it", async ({ page }) => {

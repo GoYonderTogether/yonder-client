@@ -151,7 +151,7 @@ pub async fn local_files_authorize(
     if connector == "local-files" && caps.file_tools {
         return Err("permission_denied".into());
     }
-    let picked = if config["selectFolder"] == true {
+    let picked: Option<std::path::PathBuf> = if config["selectFolder"] == true {
         if scope != "folder" || connector != "local-files" || caps.file_tools || caps.terminal || caps.desktop || caps.browser {
             return Err("permission_denied".into());
         }

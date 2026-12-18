@@ -333,7 +333,7 @@ export function ConnectorsSection({
 											title={t("connectors.qqMail.title")}
 											description={t("connectors.qqMail.summary")}
 											ariaLabel={`${t("connectors.connect")} · ${t("connectors.qqMail.title")}`}
-											trailing={null}
+											trailing={<Plus size={18} />}
 											onOpen={() => setQQMailOpen(true)}
 										/>
 									) : null}
