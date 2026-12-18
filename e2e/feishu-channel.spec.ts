@@ -417,6 +417,8 @@ test("dragging the channel Bot picker scrolls without switching Bots, then click
 	await page.goto("/me/channels");
 	const target = page.getByRole("radio", { name: "绘画" });
 	await expect(target).toBeVisible();
+	// Measure after the settings sheet has stopped moving.
+	await target.hover({ trial: true });
 	const box = await target.boundingBox();
 	if (!box) throw Error("Missing Bot option");
 	const x = box.x + box.width / 2,
