@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.3.26121801] - 2026-12-18
+
+### Added
+
+- release UI/UX audit fixes and unified top notice bar
+- devices：add same-host Web-desktop bridge, local confirm handoff, and proxy-bypassed LAN direct discovery
+
+### Fixed
+
+- connectors：fix iOS EventKit permission sync and streamline connector runtime
+
 ## [0.3.26121602] - 2026-12-16
 
 ## [0.3.26121601] - 2026-12-16
