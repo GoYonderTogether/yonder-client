@@ -80,6 +80,7 @@ for (const width of [390, 1366])
 			await expect(dialog.getByText("查找更早的消息")).toHaveCount(0);
 			expect(requests).toEqual(["first", "second"]);
 			await dialog.getByText("周报 0", { exact: true }).scrollIntoViewIfNeeded();
+			await dialog.getByRole("button", { name: "继续查找更早消息" }).click();
 			await expect(dialog.getByText("最早周报")).toBeVisible();
 			await expect(dialog.getByRole("status")).toContainText("找到 21 条");
 			await dialog.getByRole("searchbox").fill("不存在");

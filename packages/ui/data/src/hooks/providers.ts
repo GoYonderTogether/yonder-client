@@ -15,7 +15,7 @@ export function useProviders(options: { enabled?: boolean; liveDevices?: boolean
 			typeof document !== "undefined" &&
 			document.visibilityState === "visible" &&
 			query.state.data?.items.some((provider) => provider.origin === "device")
-				? 60_000
+				? 15_000
 				: false,
 		enabled: options.enabled ?? true,
 	});
