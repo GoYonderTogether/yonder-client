@@ -261,10 +261,11 @@ export const accountMessagesZhCN = {
 			},
 			links: {
 				sameHost: "同机已互联",
-				lanDirect: "局域网直连",
-				lanDirectRtt: "局域网直连 · {{rttMs}}ms",
-				toggleTitle: "同机与局域网直连",
-				toggleSubtitle: "自动感知同机客户端和同一局域网下的本人设备，加快授权与互通。",
+				lanDirect: "最近可达",
+				lanDirectRtt: "最近可达 · {{rttMs}}ms",
+				toggleTitle: "允许局域网设备发现",
+				toggleSubtitle:
+					"默认关闭。开启后仅在本机与同网本人设备之间探测可达性，不代表业务走局域网传输，可能略微增加耗电；关闭后立即停止监听。",
 			},
 			emptyTitle: "还没有设备",
 		},

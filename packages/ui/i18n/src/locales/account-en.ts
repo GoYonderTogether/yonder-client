@@ -263,10 +263,11 @@ export const accountMessagesEn = {
 			},
 			links: {
 				sameHost: "Same-host linked",
-				lanDirect: "LAN direct",
-				lanDirectRtt: "LAN direct · {{rttMs}}ms",
-				toggleTitle: "Local & LAN direct link",
-				toggleSubtitle: "Automatically link same-host and local-network devices under your account.",
+				lanDirect: "Recently reachable",
+				lanDirectRtt: "Recently reachable · {{rttMs}}ms",
+				toggleTitle: "Allow local-network discovery",
+				toggleSubtitle:
+					"Off by default. Checks reachability with your devices on the same LAN without routing data over LAN. May slightly increase battery use; turning off stops listening immediately.",
 			},
 			emptyTitle: "No devices yet",
 		},

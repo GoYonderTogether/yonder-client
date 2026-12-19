@@ -216,6 +216,16 @@ export const meetingRecorderZhCN: typeof meetingRecorderEn = {
 	transcriptTooLarge: "完整转写超出当前纪要处理上限。音频与全文已保留，没有截掉内容；本次无法生成纪要。",
 	partialResult: "录音已中断；这份纪要仅覆盖已保存音频。",
 	uploadProgress: "音频上传进度",
+	pipeline: {
+		uploadingProgress: "正在上传音频（{{completed}}/{{total}} · {{pct}}%）",
+		transcribingProgress: "正在转写语音（{{completed}}/{{total}} · {{pct}}%）",
+		summarizing: "正在整理纪要与待办…",
+		steps: "上传 → {{step2}} → {{step3}}",
+		stepTranscribe: "转写",
+		stepTranscribePending: "待转写",
+		stepSummarize: "整理",
+		stepSummarizePending: "待整理",
+	},
 	confirmUnknown: "上次请求可能已经产生费用，我确认重新处理。",
 	processing: {
 		uploading: "正在上传已保存音频",

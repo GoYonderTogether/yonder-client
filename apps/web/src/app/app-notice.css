@@ -11,6 +11,23 @@
 	pointer-events: none;
 }
 
+/* On narrow mobile screens, sit above the bottom composer instead of covering the top nav rail and icons. */
+@media (max-width: 767px) {
+	.app-notice-viewport {
+		inset-block-start: auto;
+		inset-block-end: calc(var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)) + var(--spacing-16));
+		inset-inline-start: calc(var(--safe-area-left, env(safe-area-inset-left, 0px)) + var(--spacing-4));
+		inset-inline-end: calc(var(--safe-area-right, env(safe-area-inset-right, 0px)) + var(--spacing-4));
+	}
+}
+
+html[data-native-mobile="true"] .app-notice-viewport {
+	inset-block-start: auto;
+	inset-block-end: calc(var(--safe-area-bottom, env(safe-area-inset-bottom, 0px)) + var(--spacing-16));
+	inset-inline-start: calc(var(--safe-area-left, env(safe-area-inset-left, 0px)) + var(--spacing-16));
+	inset-inline-end: calc(var(--safe-area-right, env(safe-area-inset-right, 0px)) + var(--spacing-3));
+}
+
 /* Passive notices sit below the interactive offer when both are present. An empty
    live region stays mounted for accessibility without creating a second row. */
 .app-notice-status {

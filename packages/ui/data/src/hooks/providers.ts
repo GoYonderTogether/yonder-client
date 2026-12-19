@@ -11,7 +11,12 @@ export function useProviders(options: { enabled?: boolean; liveDevices?: boolean
 		staleTime: options.liveDevices ? 15_000 : 60_000,
 		refetchOnMount: options.liveDevices ? "always" : true,
 		refetchInterval: (query) =>
-			options.liveDevices && query.state.data?.items.some((provider) => provider.origin === "device") ? 15_000 : false,
+			options.liveDevices &&
+			typeof document !== "undefined" &&
+			document.visibilityState === "visible" &&
+			query.state.data?.items.some((provider) => provider.origin === "device")
+				? 60_000
+				: false,
 		enabled: options.enabled ?? true,
 	});
 }

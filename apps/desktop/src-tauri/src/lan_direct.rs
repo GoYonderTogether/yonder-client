@@ -10,10 +10,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
     collections::HashSet,
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader, Read, Write},
     net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream, UdpSocket},
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
         Arc, Mutex,
     },
     thread,
@@ -22,7 +22,6 @@ use std::{
 use tauri::{Manager, State, WebviewWindow, Window, WindowEvent};
 
 pub const LAN_PREFERRED_PORT: u16 = 45_976;
-pub const LAN_BEACON_PORT: u16 = 45_977;
 const PROBE_TIMEOUT: Duration = Duration::from_millis(1_500);
 const MAX_LINE_BYTES: usize = 4 * 1024;
 
@@ -255,12 +254,12 @@ fn handle_probe_stream(mut stream: TcpStream, peer_ip: IpAddr, device_id: &str, 
     }
     let _ = stream.set_read_timeout(Some(PROBE_TIMEOUT));
     let _ = stream.set_write_timeout(Some(PROBE_TIMEOUT));
-    let mut reader = BufReader::new(match stream.try_clone() {
+    let reader = BufReader::new(match stream.try_clone() {
         Ok(cloned) => cloned,
         Err(_) => return,
     });
     let mut line = String::new();
-    let Ok(read) = reader.read_line(&mut line) else {
+    let Ok(read) = reader.take((MAX_LINE_BYTES + 1) as u64).read_line(&mut line) else {
         return;
     };
     if read == 0 || read > MAX_LINE_BYTES {
@@ -286,6 +285,8 @@ fn handle_probe_stream(mut stream: TcpStream, peer_ip: IpAddr, device_id: &str, 
     let _ = stream.flush();
 }
 
+const MAX_CONCURRENT_PROBES: usize = 8;
+
 fn spawn_lan_server(
     listener: TcpListener,
     device_id: String,
@@ -294,56 +295,29 @@ fn spawn_lan_server(
     allow_loopback: bool,
 ) {
     let _ = listener.set_nonblocking(true);
+    let inflight = Arc::new(AtomicUsize::new(0));
     thread::spawn(move || {
         while !stop.load(Ordering::SeqCst) {
             match listener.accept() {
                 Ok((stream, addr)) => {
+                    if inflight.fetch_add(1, Ordering::SeqCst) >= MAX_CONCURRENT_PROBES {
+                        inflight.fetch_sub(1, Ordering::SeqCst);
+                        drop(stream);
+                        continue;
+                    }
                     let _ = stream.set_nonblocking(false);
                     let device_id = device_id.clone();
                     let fingerprint = fingerprint.clone();
+                    let inflight = inflight.clone();
                     thread::spawn(move || {
                         handle_probe_stream(stream, addr.ip(), &device_id, &fingerprint, allow_loopback);
+                        inflight.fetch_sub(1, Ordering::SeqCst);
                     });
                 }
                 Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
                     thread::sleep(Duration::from_millis(40));
                 }
                 Err(_) => break,
-            }
-        }
-    });
-}
-
-/// Optional lightweight subnet UDP beacon for privacy-preserving peer discovery (carries no account PII).
-fn spawn_udp_beacon(port: u16, tag: String, stop: Arc<AtomicBool>, discovered: Arc<Mutex<HashSet<String>>>) {
-    thread::spawn(move || {
-        let Ok(socket) = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, LAN_BEACON_PORT)) else {
-            return;
-        };
-        let _ = socket.set_broadcast(true);
-        let _ = socket.set_read_timeout(Some(Duration::from_millis(250)));
-        let packet = json!({ "v": 1, "tag": tag, "port": port }).to_string();
-        let mut last_send = Instant::now() - Duration::from_secs(30);
-        let mut buf = [0u8; 512];
-        while !stop.load(Ordering::SeqCst) {
-            if last_send.elapsed() >= Duration::from_secs(15) {
-                last_send = Instant::now();
-                for (ip, _) in local_lan_ipv4s() {
-                    let [a, b, c, _] = ip.octets();
-                    let bcast = SocketAddrV4::new(Ipv4Addr::new(a, b, c, 255), LAN_BEACON_PORT);
-                    let _ = socket.send_to(packet.as_bytes(), bcast);
-                }
-            }
-            if let Ok((len, SocketAddr::V4(src))) = socket.recv_from(&mut buf) {
-                if is_private_lan_ipv4(*src.ip()) {
-                    if let Ok(val) = serde_json::from_slice::<Value>(&buf[..len]) {
-                        if val.get("v").and_then(Value::as_u64) == Some(1) {
-                            if let Ok(mut set) = discovered.lock() {
-                                set.insert(src.ip().to_string());
-                            }
-                        }
-                    }
-                }
             }
         }
     });
@@ -391,9 +365,9 @@ pub fn probe_endpoint(
     writeln!(stream, "{ping}").ok()?;
     stream.flush().ok()?;
 
-    let mut reader = BufReader::new(stream);
+    let reader = BufReader::new(stream);
     let mut line = String::new();
-    let read = reader.read_line(&mut line).ok()?;
+    let read = reader.take((MAX_LINE_BYTES + 1) as u64).read_line(&mut line).ok()?;
     if read == 0 || read > MAX_LINE_BYTES {
         return None;
     }
@@ -427,7 +401,6 @@ pub async fn lan_direct_start(
     window: WebviewWindow,
     state: State<'_, LanDirectState>,
     device_id: String,
-    account_tag: Option<String>,
 ) -> Result<LanStarted, String> {
     require_main(&window)?;
     if device_id.trim().is_empty() || device_id.len() > 128 {
@@ -457,10 +430,7 @@ pub async fn lan_direct_start(
     let stop = Arc::new(AtomicBool::new(false));
     let discovered = Arc::new(Mutex::new(HashSet::new()));
     spawn_lan_server(listener, device_id.clone(), fingerprint.clone(), stop.clone(), false);
-    let tag = account_tag
-        .filter(|t| !t.is_empty() && t.len() <= 32)
-        .unwrap_or_else(|| fingerprint[..16].to_string());
-    spawn_udp_beacon(port, tag, stop.clone(), discovered.clone());
+    // Privacy fix (B1): never broadcast account-linked UDP beacons across the local subnet.
     let endpoints = local_lan_ipv4s()
         .into_iter()
         .map(|(ip, kind)| LanEndpoint {

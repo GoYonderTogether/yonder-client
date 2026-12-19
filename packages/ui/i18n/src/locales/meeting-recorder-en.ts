@@ -217,6 +217,16 @@ export const meetingRecorderEn = {
 		"The full transcript exceeds the meeting notes limit. Your audio and complete transcript are saved; no text was cut off. Meeting notes could not be generated.",
 	partialResult: "This recording was interrupted. These notes cover the saved audio only.",
 	uploadProgress: "Uploaded audio",
+	pipeline: {
+		uploadingProgress: "Uploading audio ({{completed}}/{{total}} · {{pct}}%)",
+		transcribingProgress: "Transcribing speech ({{completed}}/{{total}} · {{pct}}%)",
+		summarizing: "Preparing meeting notes…",
+		steps: "Upload → {{step2}} → {{step3}}",
+		stepTranscribe: "Transcribe",
+		stepTranscribePending: "Pending transcribe",
+		stepSummarize: "Summarize",
+		stepSummarizePending: "Pending summary",
+	},
 	confirmUnknown: "The earlier request may already have been billed. I agree to retry.",
 	processing: {
 		uploading: "Uploading saved audio",

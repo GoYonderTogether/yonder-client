@@ -31,6 +31,7 @@ export function DeviceRow({
 	lastSeenAt,
 	activityLabel,
 	topology,
+	directPeer,
 	children,
 }: {
 	name: string;
@@ -41,6 +42,7 @@ export function DeviceRow({
 	status?: "online" | "offline" | undefined;
 	lastSeenAt?: string;
 	topology?: DeviceTopologySummary | undefined;
+	directPeer?: NonNullable<DeviceTopologySummary["lanPeers"]>[number] | undefined;
 	activityLabel?: string | undefined;
 	children?: ReactNode;
 }) {
@@ -53,7 +55,8 @@ export function DeviceRow({
 				: /ios|android/.test(platform)
 					? Smartphone
 					: Laptop;
-	const lanDirect = topology?.lanPeers?.find((peer) => peer.reachable);
+	// Strictly show direct reachability reported by the current device for this specific peer.
+	const lanDirect = !current ? directPeer : undefined;
 	const detail = [
 		systemName,
 		showPlatform ? t(`me.devices.platforms.${platform}`, { defaultValue: platform }) : undefined,
@@ -227,6 +230,12 @@ export function DevicesSection({
 		);
 	const items = devices.data?.items ?? [];
 	const current = items.filter((d) => d.current);
+	const currentDevice = current[0];
+	const currentReachablePeers = new Map(
+		(currentDevice?.topology?.lanPeers ?? [])
+			.filter((peer) => peer.reachable && Date.now() - Date.parse(peer.verifiedAt) <= 2 * 60_000)
+			.map((peer) => [peer.peerDeviceId, peer]),
+	);
 	const favorites = items.filter((d) => !d.current && d.favorite === true);
 	const other = items.filter((d) => !d.current && !d.favorite && d.platform !== "web");
 	const web = items.filter((d) => !d.current && !d.favorite && d.platform === "web");
@@ -253,6 +262,7 @@ export function DevicesSection({
 				current={device.current}
 				status={device.status === "online" || time === null ? device.status : undefined}
 				topology={device.topology}
+				directPeer={currentReachablePeers.get(device.id)}
 				activityLabel={activityLabel}
 			>
 				{renderDeviceAction?.(device)}

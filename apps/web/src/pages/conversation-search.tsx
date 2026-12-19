@@ -131,6 +131,15 @@ export function ConversationActions({
 	const [query, setQuery] = useState("");
 	const [kind, setKind] = useState<Category | "all">(hasFilterBar ? "all" : "messages");
 	const [sender, setSender] = useState("");
+	const [autoBasePage, setAutoBasePage] = useState(pageCount);
+	const filterKey = `${kind}\0${query}\0${sender}`;
+	const prevFilterKey = useRef(filterKey);
+	if (prevFilterKey.current !== filterKey) {
+		prevFilterKey.current = filterKey;
+		setAutoBasePage(pageCount);
+	}
+	const autoPagesUsed = pageCount - autoBasePage;
+	const MAX_AUTO_PAGES = 2;
 	const members = conversation.members.map((m) => ({ value: m.memberId, label: m.displayName }));
 	const search = query.trim().toLowerCase();
 	const show = !!search || (kind !== "messages" && kind !== "all");
@@ -297,7 +306,9 @@ export function ConversationActions({
 								/>
 							)}
 							<p role="status" className="text-caption text-[var(--color-text-secondary)]">
-								{t("messages.loadedMatches", { count: results.length })}
+								{t(loadEarlier ? "messages.loadedMatchesPartial" : "messages.loadedMatches", {
+									count: results.length,
+								})}
 							</p>
 						</div>
 						{results.map(({ id, key, createdAt, excerpt, detail, Icon, attachment, linkUrl, doc, category }) =>
@@ -350,6 +361,19 @@ export function ConversationActions({
 								<Button variant="link" size="sm" onClick={loadEarlier}>
 									{t("chat.retryEarlier")}
 								</Button>
+							) : autoPagesUsed >= MAX_AUTO_PAGES ? (
+								<div className="flex justify-center py-[var(--spacing-2)]">
+									<Button
+										variant="secondary"
+										size="sm"
+										onClick={() => {
+											setAutoBasePage(pageCount);
+											loadEarlier();
+										}}
+									>
+										{t("messages.searchContinueEarlier")}
+									</Button>
+								</div>
 							) : (
 								<SearchMore key={pageCount} load={loadEarlier} />
 							))}

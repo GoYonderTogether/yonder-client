@@ -104,9 +104,12 @@ function send({ method, url, headers, body, requestImpl = request }) {
 	return new Promise((resolve, reject) => {
 		const target = new URL(url);
 		let done = false;
+		let attachedSocket;
+		const onSocketError = (error) => finish(reject, error);
 		const finish = (callback, value) => {
 			if (done) return;
 			done = true;
+			if (attachedSocket) attachedSocket.removeListener("error", onSocketError);
 			callback(value);
 		};
 		const req = requestImpl(
@@ -131,7 +134,10 @@ function send({ method, url, headers, body, requestImpl = request }) {
 			},
 		);
 		req.on("error", (error) => finish(reject, error));
-		req.on("socket", (socket) => socket.on("error", (error) => finish(reject, error)));
+		req.on("socket", (socket) => {
+			attachedSocket = socket;
+			socket.on("error", onSocketError);
+		});
 		// 上传几十兆的安装包时，握手和排空都可能超过一分钟（2026-11-13 安卓 APK 上传就是卡在这里超时）；
 		// 空闲超时只说明连接没有进展，真正失败靠重试兜住。
 		req.setTimeout(IDLE_TIMEOUT_MS, () => req.destroy(timeoutError(method, url)));
@@ -238,10 +244,17 @@ export async function putObject({
 	const query = `uploadId=${uploadId}`;
 	try {
 		const parts = [];
+		const totalParts = Math.ceil(body.length / partSize);
 		for (let offset = 0; offset < body.length; offset += partSize) {
 			const number = parts.length + 1;
 			const part = body.subarray(offset, offset + partSize);
+			const startedAt = Date.now();
 			const response = await write("PUT", `?partNumber=${number}&${query}`, part);
+			const elapsedMs = Date.now() - startedAt;
+			const kbPerSec = elapsedMs > 0 ? Math.round(part.length / 1024 / (elapsedMs / 1000)) : 0;
+			console.log(
+				`OSS 分片 ${number}/${totalParts} 完成：${Math.round(part.length / 1024)} KiB，${elapsedMs} ms (${kbPerSec} KiB/s)`,
+			);
 			const etag = response.headers.etag;
 			if (!/^"[a-f0-9]{32}"$/i.test(etag)) throw new Error(`OSS 未返回 ${key} 第 ${number} 片的 ETag`);
 			parts.push(`<Part><PartNumber>${number}</PartNumber><ETag>${etag}</ETag></Part>`);

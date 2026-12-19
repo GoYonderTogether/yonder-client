@@ -222,29 +222,44 @@ export function MeetingReader({
 	);
 }
 
-const AI_META_PREFACE =
-	/^(?:好的[，,。！!]?\s*)?(?:以下(?:为|是)|根据(?:您|你)?(?:提供的)?(?:录音|转写|会议)?(?:内容|记录)?[，,]?\s*(?:为您|为你)?整理(?:了|如下)?).*?[:：]\s*\n+/u;
-
 function cleanMeetingSummary(raw: string | null | undefined): string {
-	const trimmed = raw?.trim() ?? "";
-	return trimmed.replace(AI_META_PREFACE, "").trim();
+	// Never strip leading lines heuristically; preserve original summary text verbatim.
+	return raw?.trim() ?? "";
 }
 
-function recordingPipelineStage(meeting: MeetingRecord, hasSummary: boolean) {
+type PipelineStage = {
+	step: 1 | 2 | 3;
+	pct: number | null;
+	labelKey: "uploading" | "transcribing" | "summarizing";
+	completed?: number;
+	total?: number;
+};
+
+function recordingPipelineStage(meeting: MeetingRecord, hasSummary: boolean): PipelineStage | null {
+	if (
+		meeting.status === "failed" ||
+		meeting.status === "completed" ||
+		meeting.status === "unknown" ||
+		Boolean(meeting.failedStage) ||
+		meeting.batches.some((batch) => batch.state === "failed")
+	) {
+		return null;
+	}
 	const totalSegments = meeting.segments.length;
 	const uploadedSegments = meeting.segments.filter((segment) => segment.uploaded).length;
 	if (totalSegments > 0 && uploadedSegments < totalSegments) {
 		const pct = Math.round((uploadedSegments / totalSegments) * 100);
-		return { step: 1 as const, pct, label: `正在上传音频 (${pct}%)` };
+		return { step: 1, pct, labelKey: "uploading", completed: uploadedSegments, total: totalSegments };
 	}
 	const totalBatches = meeting.batches.length;
 	const completedBatches = meeting.batches.filter((batch) => batch.state === "completed").length;
 	if (totalBatches > 0 && completedBatches < totalBatches) {
 		const pct = Math.round((completedBatches / totalBatches) * 100);
-		return { step: 2 as const, pct, label: `正在转录语音 (${pct}%)` };
+		return { step: 2, pct, labelKey: "transcribing", completed: completedBatches, total: totalBatches };
 	}
 	if (!hasSummary && (totalSegments > 0 || totalBatches > 0)) {
-		return { step: 3 as const, pct: 85, label: "正在整理纪要与待办…" };
+		// Indeterminate progress when summarizing without a known total.
+		return { step: 3, pct: null, labelKey: "summarizing" };
 	}
 	return null;
 }
@@ -310,13 +325,35 @@ export function MeetingReading({
 				{pipeline ? (
 					<div className="recording-pipeline col-span-full" role="status" data-pipeline-step={pipeline.step}>
 						<div className="recording-pipeline-row">
-							<span className="recording-pipeline-label">{pipeline.label}</span>
+							<span className="recording-pipeline-label">
+								{pipeline.pct === null
+									? t(`meetingRecorder.pipeline.${pipeline.labelKey}`)
+									: t(`meetingRecorder.pipeline.${pipeline.labelKey}Progress`, {
+											pct: pipeline.pct,
+											completed: pipeline.completed,
+											total: pipeline.total,
+										})}
+							</span>
 							<span className="recording-pipeline-steps">
-								上传 → {pipeline.step >= 2 ? "转录" : "待转录"} → {pipeline.step >= 3 ? "整理" : "待整理"}
+								{t("meetingRecorder.pipeline.steps", {
+									step2: t(
+										pipeline.step >= 2
+											? "meetingRecorder.pipeline.stepTranscribe"
+											: "meetingRecorder.pipeline.stepTranscribePending",
+									),
+									step3: t(
+										pipeline.step >= 3
+											? "meetingRecorder.pipeline.stepSummarize"
+											: "meetingRecorder.pipeline.stepSummarizePending",
+									),
+								})}
 							</span>
 						</div>
 						<div className="recording-pipeline-track" aria-hidden="true">
-							<div className="recording-pipeline-fill" style={{ width: `${pipeline.pct}%` }} />
+							<div
+								className={pipeline.pct === null ? "recording-pipeline-fill animate-pulse" : "recording-pipeline-fill"}
+								style={{ width: pipeline.pct === null ? "100%" : `${pipeline.pct}%` }}
+							/>
 						</div>
 					</div>
 				) : null}

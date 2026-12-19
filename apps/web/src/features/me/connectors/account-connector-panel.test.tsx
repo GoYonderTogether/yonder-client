@@ -160,7 +160,7 @@ describe("AccountConnectorPanel", () => {
 			provider: "gmail",
 			state: "awaiting_consent",
 			authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth?state=1",
-			expiresAt: "2026-12-18T01:00:00Z",
+			expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
 			mailAccountId: null,
 			email: null,
 			errorCode: null,
@@ -175,7 +175,9 @@ describe("AccountConnectorPanel", () => {
 
 		await waitFor(() => expect(openSpy).toHaveBeenCalledWith(attempt.authorizeUrl, "_blank", "noopener,noreferrer"));
 		await screen.findByText("请在打开的 Google 页面完成授权…");
-		window.dispatchEvent(new MessageEvent("message", { data: { type: "yonder.mail.oauth.done" } }));
+		window.dispatchEvent(
+			new MessageEvent("message", { origin: window.location.origin, data: { type: "yonder.mail.oauth.done" } }),
+		);
 		await waitFor(() => expect(mocks.refresh).toHaveBeenCalled());
 		openSpy.mockRestore();
 	});

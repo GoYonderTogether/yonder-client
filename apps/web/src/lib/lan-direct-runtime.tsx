@@ -35,8 +35,10 @@ export function LanDirectRuntime(): null {
 	const ownerId = context?.ownerId;
 	const candidatesRef = useRef<readonly DeviceLanPeerCandidate[]>([]);
 	const probingRef = useRef(false);
+	const epochRef = useRef(0);
 
 	useEffect(() => {
+		const effectEpoch = ++epochRef.current;
 		if (!lanDirectSupported()) return;
 		if (!enabled || !deviceId || !ownerId) {
 			candidatesRef.current = [];
@@ -47,9 +49,13 @@ export function LanDirectRuntime(): null {
 			void stopLanDirect();
 			return;
 		}
+		candidatesRef.current = [];
 		let active = true;
+		let foregroundEpoch = 0;
 		let started: LanStarted | null = null;
 		const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+		const isCurrent = (fgEpoch = foregroundEpoch) =>
+			active && epochRef.current === effectEpoch && foregroundEpoch === fgEpoch;
 
 		const announce = () => {
 			if (!active || !started || realtime.status !== "open") return;
@@ -84,12 +90,12 @@ export function LanDirectRuntime(): null {
 
 		const start = async () => {
 			if (mobile && !isForeground()) return;
+			const startFgEpoch = ++foregroundEpoch;
 			try {
 				const result = await invokeLocalFiles<LanStarted>("lan_direct_start", {
 					deviceId,
-					accountTag: ownerId.slice(0, 16),
 				});
-				if (!active) {
+				if (!isCurrent(startFgEpoch) || (mobile && !isForeground())) {
 					void invokeLocalFiles("lan_direct_stop").catch(() => {});
 					return;
 				}
@@ -118,10 +124,11 @@ export function LanDirectRuntime(): null {
 
 		const stopForeground = mobile
 			? subscribeForeground(() => {
-					if (!active) return;
+					if (!active || epochRef.current !== effectEpoch) return;
 					if (isForeground()) {
 						void start();
 					} else {
+						foregroundEpoch++;
 						started = null;
 						if (realtime.status === "open") {
 							realtime.send({ type: "lan.announce", tlsFingerprint: "", endpoints: [] });
@@ -140,6 +147,8 @@ export function LanDirectRuntime(): null {
 
 		return () => {
 			active = false;
+			foregroundEpoch++;
+			candidatesRef.current = [];
 			clearInterval(interval);
 			stopEvents();
 			stopStatus();

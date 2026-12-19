@@ -66,17 +66,34 @@ class QQInbox:
             raise LookupError("邮件不存在")
         return BytesParser(policy=policy.default).parsebytes(raw)
 
+    def _fetch_headers_batch(self, uid_list):
+        if not uid_list:
+            return {}
+        for uid in uid_list:
+            if not re.fullmatch(r"[1-9][0-9]*", uid):
+                raise ValueError("无效邮件编号")
+        data = self._ok(self.session.uid("FETCH", ",".join(uid_list), "(UID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])"))
+        parsed = {}
+        for part in data:
+            if not (isinstance(part, tuple) and isinstance(part[0], bytes) and isinstance(part[1], bytes)):
+                continue
+            match = re.search(rb"UID\s+([1-9][0-9]*)", part[0])
+            if match:
+                parsed[match.group(1).decode("ascii")] = BytesParser(policy=policy.default).parsebytes(part[1])
+        return parsed
+
     def recent(self, query="", limit=30):
         if not isinstance(limit, int) or not 1 <= limit <= MAX_RECENT:
             raise ValueError("近期邮件范围无效")
         validity = self._enter()
         data = self._ok(self.session.uid("SEARCH", None, "ALL"))
         uids = (data[0] or b"").split() if data else []
+        selected = [value.decode("ascii") for value in reversed(uids[-limit:])]
+        headers = self._fetch_headers_batch(selected)
         results = []
         query = query.strip().casefold()
-        for value in reversed(uids[-limit:]):
-            uid = value.decode("ascii")
-            msg = self._fetch(uid, "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])")
+        for uid in selected:
+            msg = headers.get(uid) or self._fetch(uid, "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])")
             row = {"account_id": self.account.id, "folder": "INBOX", "uidvalidity": validity, "uid": uid,
                    "from": str(msg.get("From", "")), "subject": str(msg.get("Subject", "")),
                    "date": str(msg.get("Date", ""))}

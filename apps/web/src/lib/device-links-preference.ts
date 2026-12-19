@@ -2,17 +2,17 @@ import type { Storage } from "@yonder/ui-data";
 import { useData } from "@yonder/ui-data";
 import { useEffect, useState } from "react";
 
-const DEVICE_LINKS_KEY = "yonder.device-links.enabled";
+const DEVICE_LINKS_KEY = "yonder.device-links.opt-in.v2";
 export const DEVICE_LINKS_PREFERENCE_CHANGED = "yonder:device-links-preference-changed";
 
-/** Default-on after sign-in; users may opt out anytime from Me -> Devices. */
+/** Opt-in only: legacy implicit defaults are never treated as consent for LAN discovery. */
 export function deviceLinksEnabled(storage: Storage): boolean {
-	return storage.get(DEVICE_LINKS_KEY) !== "0";
+	return storage.get(DEVICE_LINKS_KEY) === "1";
 }
 
 export function setDeviceLinksEnabled(storage: Storage, enabled: boolean): boolean {
-	if (enabled) storage.remove(DEVICE_LINKS_KEY);
-	else storage.set(DEVICE_LINKS_KEY, "0");
+	if (enabled) storage.set(DEVICE_LINKS_KEY, "1");
+	else storage.remove(DEVICE_LINKS_KEY);
 	if (typeof window !== "undefined") window.dispatchEvent(new Event(DEVICE_LINKS_PREFERENCE_CHANGED));
 	return deviceLinksEnabled(storage);
 }

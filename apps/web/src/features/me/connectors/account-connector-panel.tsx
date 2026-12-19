@@ -1,10 +1,4 @@
-import type {
-	MailAccountPermissions,
-	MailAccountView,
-	MailAuthAttemptView,
-	MailErrorCode,
-	MailProviderCatalogItem,
-} from "@yonder/protocol";
+import type { MailAccountPermissions, MailAccountView, MailErrorCode, MailProviderCatalogItem } from "@yonder/protocol";
 import {
 	Badge,
 	Button,
@@ -24,6 +18,7 @@ import { Check, ChevronDown, ChevronUp, ExternalLink, Plus, RefreshCw, Trash2 } 
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConnectorArtwork } from "./connector-artwork.tsx";
+import { useMailOAuthAttempt } from "./use-mail-oauth-attempt.ts";
 
 const MAIL_ERRORS = new Set<MailErrorCode>([
 	"invalid_email",
@@ -75,7 +70,6 @@ function splitEmail(email: string) {
 	);
 }
 
-const POLL_MS = 1500;
 const QQ_HELP_URL = "https://help.mail.qq.com/detail/106/985";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -106,7 +100,6 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 	const [smtpHost, setSmtpHost] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const [oauthAttempt, setOauthAttempt] = useState<MailAuthAttemptView | null>(null);
 	const [popupBlocked, setPopupBlocked] = useState(false);
 	const [expandedId, setExpandedId] = useState<string | null>(null);
 	const [rowBusy, setRowBusy] = useState<string | null>(null);
@@ -115,80 +108,28 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 
 	const mounted = useRef(true);
 	const lock = useRef(false);
-	const activeAttempt = useRef<string | null>(null);
-	const actionsRef = useRef(actions);
-	actionsRef.current = actions;
-	const tRef = useRef(t);
-	tRef.current = t;
-	const polling =
-		oauthAttempt?.state === "awaiting_consent" ||
-		oauthAttempt?.state === "exchanging" ||
-		oauthAttempt?.state === "verifying";
-	const pollingAttemptId = polling ? (oauthAttempt?.id ?? null) : null;
-	activeAttempt.current = pollingAttemptId;
-
 	useEffect(() => {
 		mounted.current = true;
 		return () => {
 			mounted.current = false;
-			if (activeAttempt.current) void actionsRef.current.cancelOAuth.mutateAsync(activeAttempt.current).catch(() => {});
 		};
 	}, []);
-
-	// Poll OAuth attempt and react immediately when callback popup posts `yonder.mail.oauth.done`.
-	useEffect(() => {
-		if (!pollingAttemptId) return;
-		const id = pollingAttemptId;
-		let disposed = false;
-		let inFlight = false;
-		let timer: ReturnType<typeof setTimeout> | undefined;
-
-		async function poll() {
-			if (disposed || inFlight) return;
-			inFlight = true;
-			clearTimeout(timer);
-			try {
-				const next = await actionsRef.current.pollOAuthAttempt(id);
-				if (disposed || !mounted.current) return;
-				setOauthAttempt(next);
-				if (next.state === "completed") {
-					setError(null);
-					void actionsRef.current.refresh();
-					return;
-				}
-				if (next.state === "failed" || next.state === "expired") {
-					setError(
-						tRef.current(
-							`connectors.mail.errors.${next.errorCode ?? (next.state === "expired" ? "oauth_expired" : "unknown")}`,
-						),
-					);
-					return;
-				}
-				if (next.state === "cancelled") return;
-			} catch {
-				if (disposed || !mounted.current) return;
-			} finally {
-				inFlight = false;
-			}
-			if (!disposed) timer = setTimeout(() => void poll(), POLL_MS);
-		}
-
-		const onMsg = (e: MessageEvent) => {
-			if (e.data && typeof e.data === "object" && (e.data as { type?: unknown }).type === "yonder.mail.oauth.done") {
-				void poll();
-			}
-		};
-		window.addEventListener("message", onMsg);
-		timer = setTimeout(() => void poll(), POLL_MS);
-		return () => {
-			disposed = true;
-			clearTimeout(timer);
-			window.removeEventListener("message", onMsg);
-		};
-	}, [pollingAttemptId]);
+	const oauth = useMailOAuthAttempt({
+		pollAttempt: (id) => actions.pollOAuthAttempt(id),
+		cancelAttempt: (id) => actions.cancelOAuth.mutateAsync(id),
+		onCompleted: () => {
+			setError(null);
+			void actions.refresh();
+		},
+		onErrorCode: (code) => {
+			setError(t(`connectors.mail.errors.${code}`));
+		},
+	});
+	const oauthAttempt = oauth.attempt;
+	const polling = oauth.polling;
 
 	function closePanel() {
-		if (activeAttempt.current) void actions.cancelOAuth.mutateAsync(activeAttempt.current).catch(() => {});
+		oauth.cancel();
 		onClose();
 	}
 
@@ -216,7 +157,7 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 				...(target ? { reconnectAccountId: target.id } : {}),
 			});
 			if (!mounted.current) return;
-			setOauthAttempt(attempt);
+			oauth.setAttempt(attempt);
 			if (attempt.authorizeUrl) {
 				setPopupBlocked(window.open(attempt.authorizeUrl, "_blank", "noopener,noreferrer") === null);
 			}
@@ -228,11 +169,9 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 		}
 	}
 
-	async function cancelOAuth() {
-		const id = activeAttempt.current;
-		setOauthAttempt(null);
+	function cancelOAuth() {
+		oauth.cancel();
 		setError(null);
-		if (id) void actions.cancelOAuth.mutateAsync(id).catch(() => {});
 	}
 
 	async function submitCredentials(event: FormEvent) {
@@ -471,6 +410,20 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 									)}
 								</span>
 							</div>
+							{oauth.offline ? (
+								<p className="text-caption text-[var(--color-warning)]">{t("connectors.mail.oauth.offlinePaused")}</p>
+							) : oauth.retrying ? (
+								<p className="text-caption text-[var(--color-text-secondary)]">
+									{t("connectors.mail.oauth.retryingStatus")}
+								</p>
+							) : null}
+							{oauth.remainingSec !== null ? (
+								<p className="text-micro text-[var(--color-text-tertiary)]">
+									{t("connectors.mail.oauth.expiresIn", {
+										time: `${Math.floor(oauth.remainingSec / 60)}:${String(oauth.remainingSec % 60).padStart(2, "0")}`,
+									})}
+								</p>
+							) : null}
 							{popupBlocked && oauthAttempt?.authorizeUrl ? (
 								<a
 									href={oauthAttempt.authorizeUrl}
@@ -482,9 +435,14 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 									<ExternalLink size={12} aria-hidden />
 								</a>
 							) : null}
-							<Button size="sm" variant="secondary" onClick={() => void cancelOAuth()}>
-								{t("app.cancel")}
-							</Button>
+							<div className="flex flex-wrap gap-[var(--spacing-2)]">
+								<Button size="sm" variant="secondary" disabled={oauth.offline} onClick={oauth.pollNow}>
+									{t("app.retry")}
+								</Button>
+								<Button size="sm" variant="secondary" onClick={cancelOAuth}>
+									{t("app.cancel")}
+								</Button>
+							</div>
 						</div>
 					) : accounts.length === 0 ? (
 						<Button

@@ -30,6 +30,7 @@ export function QQMailSetup({ onClose }: { onClose: () => void }) {
 		let position = "";
 		let raf = 0;
 		const place = () => {
+			raf = 0;
 			const rect = slot.current?.getBoundingClientRect();
 			if (rect?.width && rect.height) {
 				const frame = { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
@@ -39,11 +40,21 @@ export function QQMailSetup({ onClose }: { onClose: () => void }) {
 					void invoke("qq_mail_field_place", frame).catch(() => setResult({ status: "not_verified" }));
 				}
 			}
-			raf = requestAnimationFrame(place);
 		};
-		raf = requestAnimationFrame(place);
+		const schedule = () => {
+			if (!raf) raf = requestAnimationFrame(place);
+		};
+		schedule();
+		const target = slot.current;
+		const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
+		if (target && observer) observer.observe(target);
+		window.addEventListener("resize", schedule);
+		window.addEventListener("scroll", schedule, true);
 		return () => {
-			cancelAnimationFrame(raf);
+			if (raf) cancelAnimationFrame(raf);
+			observer?.disconnect();
+			window.removeEventListener("resize", schedule);
+			window.removeEventListener("scroll", schedule, true);
 			void invoke("qq_mail_field_clear").catch(() => {});
 		};
 	}, [step]);

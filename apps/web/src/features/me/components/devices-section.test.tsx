@@ -215,16 +215,38 @@ test("uses only valid heartbeats and relative time below thirty days", () => {
 	expect(formatLastOnline(ago(29 * 1440), "en", now)).toBe("29 days ago");
 	expect(formatLastOnline(ago(30 * 1440), "en", now)).toContain("2026");
 });
-test("shows verified same-host and LAN direct link badges on device rows", () => {
+test("shows verified same-host and current-device recently-reachable badges without transitive leaks", () => {
 	const previous = state.items;
+	const fresh = new Date().toISOString();
 	state.items = [
+		{
+			id: "dev_this",
+			name: "This Mac",
+			platform: "macos",
+			current: true,
+			status: "online",
+			lastSeenAt: fresh,
+			appVersion: "1",
+			topology: {
+				lanPeers: [
+					{
+						peerDeviceId: "dev_ios",
+						reachable: true,
+						rttMs: 4,
+						transport: "lan_tcp",
+						proxyBypassed: true,
+						verifiedAt: fresh,
+					},
+				],
+			},
+		},
 		{
 			id: "dev_mac",
 			name: "MacBook Pro",
 			platform: "macos",
 			current: false,
 			status: "online",
-			lastSeenAt: "2026-12-16T00:00:00Z",
+			lastSeenAt: fresh,
 			appVersion: "1",
 			topology: { sameHostWithCurrent: true, sameHostPeerDeviceIds: ["dev_web"] },
 		},
@@ -234,17 +256,26 @@ test("shows verified same-host and LAN direct link badges on device rows", () =>
 			platform: "ios",
 			current: false,
 			status: "online",
-			lastSeenAt: "2026-12-16T00:00:00Z",
+			lastSeenAt: fresh,
+			appVersion: "1",
+		},
+		{
+			id: "dev_third",
+			name: "Office PC",
+			platform: "windows",
+			current: false,
+			status: "online",
+			lastSeenAt: fresh,
 			appVersion: "1",
 			topology: {
 				lanPeers: [
 					{
-						peerDeviceId: "dev_mac",
+						peerDeviceId: "dev_unrelated",
 						reachable: true,
-						rttMs: 4,
+						rttMs: 9,
 						transport: "lan_tcp",
 						proxyBypassed: true,
-						verifiedAt: "2026-12-16T00:00:00Z",
+						verifiedAt: fresh,
 					},
 				],
 			},
@@ -257,7 +288,8 @@ test("shows verified same-host and LAN direct link badges on device rows", () =>
 			</I18nextProvider>,
 		);
 		expect(screen.getByText("同机已互联")).toBeVisible();
-		expect(screen.getByText("局域网直连 · 4ms")).toBeVisible();
+		expect(screen.getByText("最近可达 · 4ms")).toBeVisible();
+		expect(screen.queryByText("最近可达 · 9ms")).toBeNull();
 	} finally {
 		state.items = previous;
 	}

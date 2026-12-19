@@ -61,7 +61,8 @@ export function ModelsSection(props: ModelsSectionProps) {
 
 function ModelSettingsHome({ onOpenPage }: Pick<ModelsSectionProps, "onOpenPage">) {
 	const { t } = useTranslation();
-	const providers = useProviders({ liveDevices: true });
+	// Rely on cache updates after saves plus mount revalidation instead of unconditional 15s polling.
+	const providers = useProviders();
 	const [advanced, setAdvanced] = useState(false);
 	const list = providers.data;
 	const roles = list?.subtaskModelOrder !== undefined;
