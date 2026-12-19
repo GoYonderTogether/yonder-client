@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.3.26121901] - 2026-12-19
+
+### Fixed
+
+- keep mobile update banner stacked, refresh model list on mount, and update e2e fixtures
+- opt-in LAN discovery, queued confirm overlay, meeting/search/OAuth UX, and OSS upload cleanup
+
 ## [0.3.26121803] - 2026-12-18
 
 ## [0.3.26121802] - 2026-12-18
