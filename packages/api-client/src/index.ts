@@ -10,5 +10,6 @@ export { ApiClient, ApiError, NetworkError } from "./client.ts";
 export type { ConnectorFileContent } from "./connectors.ts";
 export type { Endpoints, SessionSummary } from "./endpoints.ts";
 export { createEndpoints } from "./endpoints.ts";
+export type { MemoryCoverage } from "./memory.ts";
 export type { StorageQuota, UsageRunFilter } from "./quota.ts";
 export { ATTACHMENT_MAX_BYTES, fetchStorageQuota, formatStorageBytes } from "./quota.ts";

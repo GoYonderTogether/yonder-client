@@ -331,6 +331,9 @@ export function LandingView({
 					</div>
 					<nav>
 						<h3>{t("产品", "Product")}</h3>
+						<a href={`${browserBeta(window.location.pathname) ? BETA_PATH : ""}/my-assets`}>
+							{t("个人数字资产", "Personal archive")}
+						</a>
 						<a onClick={onDownload} href={downloadHref}>
 							{downloadLabel}
 						</a>

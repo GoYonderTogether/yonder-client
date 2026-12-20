@@ -1,6 +1,7 @@
 import { Avatar, cn, IconTile, ListGroup, ListRow } from "@yonder/ui-components";
 import { useMe } from "@yonder/ui-data";
 import { ListFrame, useShellChrome } from "@yonder/ui-shell";
+import { ChartNoAxesColumn } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ME_GROUPS, sectionLabelKey } from "./sections.tsx";
 
@@ -18,7 +19,8 @@ export interface MeListProps {
  * 「我」 on a phone and of macOS System Settings on a desktop (11 第六节).
  */
 export function MeList({ current, onOpen }: MeListProps) {
-	const { t } = useTranslation();
+	const { t, i18n } = useTranslation();
+	const label = i18n.language === "en" ? "Personal archive" : "个人数字资产";
 	const me = useMe();
 	const person = me.data?.member;
 	const { mode, desktop } = useShellChrome();
@@ -44,6 +46,14 @@ export function MeList({ current, onOpen }: MeListProps) {
 								<span className="truncate text-caption text-[var(--color-text-secondary)]">@{person.handle}</span>
 							) : null}
 						</span>
+					</button>
+					<button
+						type="button"
+						className={cn(SIDEBAR_ROW, "hover:bg-[var(--color-bg-hover)]")}
+						onClick={() => onOpen("my-assets")}
+					>
+						<ChartNoAxesColumn aria-hidden className="size-[var(--icon-sm)] text-[var(--color-text-secondary)]" />
+						{label}
 					</button>
 					{ME_GROUPS.map((group) => (
 						<section key={group.id} className="flex flex-col gap-[var(--spacing-1)]">
@@ -95,6 +105,16 @@ export function MeList({ current, onOpen }: MeListProps) {
 						selected={current === "profile"}
 						chevron
 						onClick={() => onOpen("profile")}
+					/>
+					<ListRow
+						leading={
+							<IconTile>
+								<ChartNoAxesColumn />
+							</IconTile>
+						}
+						title={label}
+						chevron
+						onClick={() => onOpen("my-assets")}
 					/>
 				</ListGroup>
 

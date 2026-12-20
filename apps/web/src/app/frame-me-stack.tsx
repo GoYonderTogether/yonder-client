@@ -23,7 +23,7 @@ export function frameMeStack({
 	defer: (node: ReactNode) => ReactNode;
 }): MeStack {
 	return {
-		list: <MeList current={section} onOpen={(id) => page.onOpen(`/me/${id}`)} />,
+		list: <MeList current={section} onOpen={(id) => page.onOpen(id === "my-assets" ? "/my-assets" : `/me/${id}`)} />,
 		pages: settingsPagePaths(detail, channelOrigin).map((key) => ({
 			key,
 			content: defer(

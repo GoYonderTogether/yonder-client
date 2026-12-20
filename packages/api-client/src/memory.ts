@@ -22,8 +22,25 @@ import type { ApiClient } from "./client.ts";
 const filesPath = "/v1/memory/files";
 const organizationPath = "/v1/me/social/organization";
 
+interface MemoryBucket {
+	kind: "photo" | "screenshot" | "video" | "audio" | "doc" | "other" | "note" | "chat";
+	count: number;
+	deviceId: string | null;
+}
+
+/** Saved items only. An index or a monthly note is coverage, never an item count. */
+export interface MemoryCoverage {
+	months: (MemoryBucket & { month: string })[];
+	undated: MemoryBucket[];
+	photoMonths: { month: string; source: boolean; note: boolean }[];
+	calendarMonths: string[];
+}
+
 export function memoryEndpoints(client: ApiClient) {
 	return {
+		memoryCoverage(signal?: AbortSignal): Promise<MemoryCoverage> {
+			return client.request("/v1/memory/coverage", signal ? { signal } : undefined);
+		},
 		memoryUnderstanding(signal?: AbortSignal): Promise<OwnerUnderstandingResponse> {
 			return client.request("/v1/memory/understanding", signal ? { signal } : undefined);
 		},
