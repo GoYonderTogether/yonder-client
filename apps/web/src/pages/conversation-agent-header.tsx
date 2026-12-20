@@ -174,11 +174,11 @@ export function ConversationSettingsButton({
 	bot,
 	...history
 }: HistoryProps & {
-	onOpen: () => void;
+	onOpen: (() => void) | undefined;
 	bot: boolean;
 }) {
 	const { t } = useTranslation();
-	const searchOnly = bot && history.conversation.isPrimary;
+	const searchOnly = !onOpen || (bot && history.conversation.isPrimary);
 	const [searching, setSearching] = useState(false);
 	const label = t(searchOnly ? "messages.searchHistory" : bot ? "messages.actions" : "chat.settings");
 	const Icon = searchOnly ? Search : Ellipsis;
@@ -194,7 +194,7 @@ export function ConversationSettingsButton({
 			<Icon size={ICON_SIZE.md} aria-hidden="true" />
 		</IconButton>
 	);
-	if (!bot) return trigger();
+	if (!bot && onOpen) return trigger();
 	if (searchOnly)
 		return (
 			<>

@@ -38,6 +38,8 @@ export interface MeStack {
 
 export interface AppShellProps {
 	tab: ShellTab;
+	/** A standalone detail uses the regular workspace and composer without the global rail. */
+	hideRail?: boolean;
 	meLabel: string;
 	settingsLabel: string;
 	updateAction?: ReactNode;
@@ -189,7 +191,7 @@ function AppShellBody(props: AppShellProps) {
 				)
 			) : null}
 			<div className={cn("yonder-chrome relative flex min-h-0 w-full flex-1", phone && "flex-col")}>
-				{!phone ? (
+				{!phone && !props.hideRail ? (
 					<div
 						inert={railBlocked}
 						aria-hidden={railBlocked || undefined}

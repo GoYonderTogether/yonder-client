@@ -229,3 +229,15 @@ test("copies only code, resets success after 2.5 seconds and reports clipboard f
 		vi.useRealTimers();
 	}
 });
+
+test("standalone chat leaves client navigation out of Markdown links", () => {
+	const { getAllByRole } = render(
+		<MessageContent
+			inPlace
+			body={"[任务](/tasks) [设置](https://yonderbot.net/open/settings) [公开文章](https://example.org/abc)"}
+		/>,
+	);
+	const links = getAllByRole("link");
+	expect(links).toHaveLength(1);
+	expect(links[0]?.getAttribute("href")).toBe("https://example.org/abc");
+});

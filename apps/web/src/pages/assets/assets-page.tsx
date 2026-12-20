@@ -27,7 +27,7 @@ import {
 	Settings2,
 	Smartphone,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate } from "react-router";
 import { isTauri } from "../../lib/keychain.ts";
@@ -35,12 +35,13 @@ import { BotMotion } from "../bot-motion.tsx";
 import { primaryConversation } from "../conversation-presentation.tsx";
 import { SessionPending } from "../splash.tsx";
 import { Authorize, BindPhone, CopyRequest, PairDevice, Panel } from "./access.tsx";
-import { AssetChat } from "./asset-chat.tsx";
 import { Heatmap, renderSourceCount, summarize } from "./coverage.tsx";
 import { discoveryQuestions, prepareDiscovery } from "./discovery.ts";
 import { sourceDevices } from "./source-devices.ts";
 import "../../features/landing/views/landing.css";
 import "../../features/landing/views/assets.css";
+
+const AssetChat = lazy(() => import("./asset-chat.tsx").then(({ AssetChat }) => ({ default: AssetChat })));
 
 export function AssetsPage() {
 	const { hash, search } = useLocation();
@@ -241,7 +242,7 @@ function Archive({ pairedElsewhere }: { pairedElsewhere: boolean }) {
 	}
 	return (
 		<>
-			<header className="bar">
+			<header className="bar" inert={panel === "chat"}>
 				<Brand reset={reset} />
 				<div className="tools">
 					<button type="button" className="asset-refresh" disabled={coverage.isFetching} onClick={refresh}>
@@ -256,7 +257,7 @@ function Archive({ pairedElsewhere }: { pairedElsewhere: boolean }) {
 					)}
 				</div>
 			</header>
-			<div className="asset-body">
+			<div className="asset-body" inert={panel === "chat"}>
 				<h1>个人数字资产</h1>
 				<section className="asset-paper">
 					{pairedElsewhere && <p role="status">当前已登录，未切换账号。请在未登录的设备上配对。</p>}
@@ -356,7 +357,17 @@ function Archive({ pairedElsewhere }: { pairedElsewhere: boolean }) {
 					{devices.isError || grants.isError ? <p role="status">设备或授权状态暂时无法更新。</p> : null}
 				</section>
 			</div>
-			{panel === "chat" && primary && <AssetChat conversationId={primary.id} close={close} readOnly={readOnly} />}
+			{panel === "chat" && primary && (
+				<Suspense
+					fallback={
+						<Panel title="正在打开主聊…" close={close}>
+							{null}
+						</Panel>
+					}
+				>
+					<AssetChat conversationId={primary.id} close={close} readOnly={readOnly} />
+				</Suspense>
+			)}
 			{panel === "scope" && inventory && (
 				<Panel title="盘点范围" close={close}>
 					<div className="asset-manage">

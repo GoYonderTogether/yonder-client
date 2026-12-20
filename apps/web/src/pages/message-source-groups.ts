@@ -38,7 +38,11 @@ export type SourceEntry =
 	| { key: string; kind: "web"; source: WebSource }
 	| { key: string; kind: Exclude<SourceKind, "web">; source: MemorySource; createdAt: string | undefined };
 
-export function messageSourceGroups(run: Run | null | undefined, messages?: SourceMessages) {
+export function messageSourceGroups(
+	run: Run | null | undefined,
+	messages?: SourceMessages,
+	includeWeb?: (url: string) => boolean,
+) {
 	const groups = new Map<SourceKind, SourceEntry[]>();
 	const seen = new Set<string>();
 	function add(entry: SourceEntry) {
@@ -49,6 +53,7 @@ export function messageSourceGroups(run: Run | null | undefined, messages?: Sour
 		else groups.set(entry.kind, [entry]);
 	}
 	for (const source of runSources(run)) {
+		if (includeWeb && !includeWeb(source.url)) continue;
 		add({ kind: "web", key: JSON.stringify([source.url, source.title, source.site]), source });
 	}
 	for (const action of run?.activity ?? []) {

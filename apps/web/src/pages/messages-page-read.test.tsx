@@ -95,7 +95,12 @@ const conversation = (): Conversation => ({
 	version: 1,
 });
 const page = (
-	props: { readActive?: boolean; disconnected?: boolean; header?: { title: string; caption: string } } = {},
+	props: {
+		standalone?: "chat" | "preview";
+		readActive?: boolean;
+		disconnected?: boolean;
+		header?: { title: string; caption: string };
+	} = {},
 ) => (
 	<I18nextProvider i18n={createI18n("en")}>
 		<MemoryRouter>
@@ -140,6 +145,30 @@ test("a window without focus, a covered chat, a chat still loading, or a chat wi
 test("a lost connection does not mark the chat read", () => {
 	render_(page({ disconnected: true }));
 	expect(marked()).toBeUndefined();
+});
+
+test("standalone chats keep search while a read-only transcript sends no read receipt", () => {
+	state.botChat = true;
+	vi.stubGlobal(
+		"ResizeObserver",
+		class {
+			observe() {}
+			unobserve() {}
+			disconnect() {}
+		},
+	);
+	try {
+		const view = render_(page({ standalone: "preview" }));
+		expect(view.getByRole("button", { name: "Find in conversation" })).toBeVisible();
+		expect(view.container.querySelector("[data-chat-agent-avatar]")).not.toBeNull();
+		expect(view.container.querySelectorAll(".message-bubble")).toHaveLength(2);
+		expect(marked()).toBeUndefined();
+		view.rerender(page({ standalone: "chat" }));
+		expect(view.getByRole("button", { name: "Find in conversation" })).toBeVisible();
+		expect(marked()).toBe("last");
+	} finally {
+		vi.unstubAllGlobals();
+	}
 });
 
 test("a Bot chat titled with its owner shows a caption line, and its intro block scrolls with the chat", () => {

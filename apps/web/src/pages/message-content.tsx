@@ -12,10 +12,17 @@ import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Globe } from "lucide-react";
 import Markdown, { astToJSX, type MarkdownToJSX, RuleType } from "markdown-to-jsx/react";
 import { Fragment, type ReactNode } from "react";
+import { LEGACY_API_ORIGIN, PRODUCTION_API_ORIGIN } from "../lib/config.ts";
+import { webPreviewUrl } from "../lib/document-navigation.ts";
 import { DeviceFileLink } from "./device-file-link.tsx";
 import { MessageCodeBlock } from "./message-code-block.tsx";
 import { ProductReference } from "./product-reference.tsx";
 import "./message-content.css";
+
+export function externalChatLink(target: string | undefined | null) {
+	const url = target && isHttpLink(target) && webPreviewUrl(target);
+	return !!url && url.origin !== PRODUCTION_API_ORIGIN && url.origin !== LEGACY_API_ORIGIN;
+}
 
 /** Raw HTML and images are not loaded from untrusted model output. */
 export function MessageContent({
@@ -24,6 +31,7 @@ export function MessageContent({
 	fromPerson = false,
 	streaming = false,
 	deviceFiles = false,
+	inPlace = false,
 	sourceAction,
 	renderCodeBlock,
 	searchPreview,
@@ -37,6 +45,7 @@ export function MessageContent({
 	fromPerson?: boolean;
 	streaming?: boolean;
 	deviceFiles?: boolean;
+	inPlace?: boolean;
 	sourceAction?: (source: string) => (() => void) | undefined;
 	renderCodeBlock?: (language: string | undefined, text: string) => ReactNode;
 }) {
@@ -105,6 +114,9 @@ export function MessageContent({
 		};
 	}
 	options.renderRule = (next, node, renderChildren, state) => {
+		if (inPlace && node.type === RuleType.link && !externalChatLink(node.target)) {
+			return <Fragment key={state.key}>{renderChildren(node.children, state)}</Fragment>;
+		}
 		if (searchPreview) {
 			if (node.type === RuleType.text)
 				return <Fragment key={state.key}>{searchPreview.highlight(node, node.text)}</Fragment>;
