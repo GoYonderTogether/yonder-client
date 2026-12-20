@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { chmod, lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { StringDecoder } from "node:string_decoder";
 import { resolveDocumentRoot } from "../../asset-local/catalog.mjs";
 import { apiRequest, configPath } from "./config.mjs";
 
@@ -72,6 +73,130 @@ async function readPairCode(input = process.stdin) {
 	if (!code) throw new Error("标准输入未提供配对码。");
 	if (!SECRET_PATTERN.test(code)) throw new Error("配对码格式无效。");
 	return code;
+}
+
+function assertInteractiveTTY(input = process.stdin, output = process.stderr) {
+	if (!input.isTTY || !output.isTTY || typeof input.setRawMode !== "function") {
+		throw new Error("--pair 仅支持在交互式终端中运行。");
+	}
+}
+
+async function readPairCodeInteractive({ origin, root, input = process.stdin, output = process.stderr }) {
+	assertInteractiveTTY(input, output);
+	const wasRaw = Boolean(input.isRaw);
+	const wasFlowing = input.readableFlowing === true;
+	try {
+		if (!wasRaw) input.setRawMode(true);
+	} catch {
+		throw new Error("无法启用隐藏输入，已取消配对。");
+	}
+	const safeRoot = root.replace(/[\p{Cc}]/gu, "?");
+	try {
+		output.write(
+			[
+				"即将发起交互式配对盘点（扫描前确认）：",
+				`  服务源: ${origin}`,
+				`  范围: documents（已解析目录: ${safeRoot}）`,
+				"  上传内容: 仅文档按月计数，不含正文、文件名或路径",
+				"  持久化: 配对成功后保存专用令牌，后续通过 --paired-sync 持续同步该目录计数",
+				"请粘贴 43 位短时配对码并按回车确认（隐藏输入；留空或 Ctrl-C 取消）。",
+				"配对码（隐藏）: ",
+			].join("\r\n"),
+		);
+	} catch (error) {
+		try {
+			if (!wasRaw) input.setRawMode(false);
+		} catch {}
+		throw error;
+	}
+	return await new Promise((resolve, reject) => {
+		const decoder = new StringDecoder("utf8");
+		const chars = [];
+		let totalBytes = 0;
+		let esc = "";
+		let done = false;
+		const cleanup = () => {
+			if (done) return false;
+			done = true;
+			chars.length = 0;
+			esc = "";
+			input.off("data", onData);
+			input.off("end", onCancel);
+			input.off("close", onCancel);
+			input.off("error", onError);
+			process.off("SIGINT", onCancel);
+			if (!wasFlowing) input.pause();
+			try {
+				if (!wasRaw) input.setRawMode(false);
+			} catch {}
+			try {
+				output.write("\n");
+			} catch {}
+			return true;
+		};
+		const fail = (error) => {
+			if (cleanup()) reject(error);
+		};
+		const onCancel = () => fail(new Error("已取消配对。"));
+		const onError = () => fail(new Error("读取配对码失败。"));
+		const onData = (chunk) => {
+			if (done) return;
+			const bytes = typeof chunk === "string" ? Buffer.byteLength(chunk, "utf8") : chunk.length;
+			totalBytes += bytes;
+			if (totalBytes > MAX_CODE_BYTES) {
+				fail(new Error("配对码输入过长。"));
+				return;
+			}
+			const text = typeof chunk === "string" ? chunk : decoder.write(chunk);
+			for (const ch of text) {
+				if (ch === "\x03" || ch === "\x04") {
+					onCancel();
+					return;
+				}
+				if (esc) {
+					if (esc === "\x1b") {
+						esc = ch === "[" ? "\x1b[" : "";
+					} else {
+						esc += ch;
+						if ((ch >= "@" && ch <= "~") || esc.length > 32) esc = "";
+					}
+					continue;
+				}
+				if (ch === "\x1b") {
+					esc = "\x1b";
+					continue;
+				}
+				if (ch === "\r" || ch === "\n") {
+					const code = chars.join("").trim();
+					if (!code) {
+						onCancel();
+						return;
+					}
+					if (!SECRET_PATTERN.test(code)) {
+						fail(new Error("配对码格式无效。"));
+						return;
+					}
+					if (cleanup()) resolve(code);
+					return;
+				}
+				if (ch === "\x7f" || ch === "\x08") {
+					chars.pop();
+					continue;
+				}
+				if (ch === "\x15") {
+					chars.length = 0;
+					continue;
+				}
+				chars.push(ch);
+			}
+		};
+		input.on("data", onData);
+		input.on("end", onCancel);
+		input.on("close", onCancel);
+		input.on("error", onError);
+		process.on("SIGINT", onCancel);
+		if (input.readableFlowing === false) input.resume();
+	});
 }
 
 async function assertWritableBinding(target, origin, root) {
@@ -175,14 +300,16 @@ async function uploadSnapshot(origin, token, snapshot) {
 	if (result?.ok !== true) throw new Error("配对盘点上传未确认成功。");
 }
 
-export async function syncPairedInventory({ server, documentRoot, pairStdin, scanDocuments }) {
+export async function syncPairedInventory({ server, documentRoot, pair = false, pairStdin, scanDocuments }) {
+	if (pair && pairStdin) throw new Error("--pair 与 --pair-stdin 不得同时使用。");
 	const origin = parseStrictOrigin(server);
 	const { path: root } = await resolveDocumentRoot(documentRoot);
 	const target = pairTokenPath(origin, root);
 	assertDistinctTokenPath(target);
-	if (pairStdin) {
+	if (pair || pairStdin) {
+		if (pair) assertInteractiveTTY();
 		await assertWritableBinding(target, origin, root);
-		const code = await readPairCode();
+		const code = pair ? await readPairCodeInteractive({ origin, root }) : await readPairCode();
 		const snapshot = await scanDocuments();
 		if (!isValidDocumentsSnapshot(snapshot)) {
 			throw new Error("指定工作文件目录未产生有效且非空的成功计数，未上传。");

@@ -67,6 +67,7 @@ export async function inventory(args) {
 				sync: { type: "boolean" },
 				clear: { type: "boolean" },
 				"document-root": { type: "string" },
+				pair: { type: "boolean" },
 				"pair-stdin": { type: "boolean" },
 				"paired-sync": { type: "boolean" },
 				server: { type: "string" },
@@ -78,12 +79,15 @@ export async function inventory(args) {
 		throw error;
 	}
 	const documentRoot = values["document-root"];
+	const pair = Boolean(values.pair);
 	const pairStdin = Boolean(values["pair-stdin"]);
-	const paired = pairStdin || Boolean(values["paired-sync"]);
+	const pairedSync = Boolean(values["paired-sync"]);
+	const paired = pair || pairStdin || pairedSync;
 	const selected = values.sources === undefined ? [] : [...new Set(values.sources.split(",").map((s) => s.trim()))];
-	if (pairStdin && values["paired-sync"]) throw new Error("--pair-stdin 与 --paired-sync 不得同时使用。");
+	if (pairStdin && pairedSync) throw new Error("--pair-stdin 与 --paired-sync 不得同时使用。");
+	if (pair && (pairStdin || pairedSync)) throw new Error("--pair 不得与 --pair-stdin 或 --paired-sync 同时使用。");
 	if (!paired && values.server !== undefined)
-		throw new Error("--server 仅可与 --pair-stdin 或 --paired-sync 配合使用。");
+		throw new Error("--server 仅可与 --pair、--pair-stdin 或 --paired-sync 配合使用。");
 	if (paired && values.server === undefined) throw new Error("配对盘点必须显式提供 --server。");
 	if (paired && (values.sync || values.clear)) throw new Error("配对盘点不得与 --sync 或 --clear 同时使用。");
 	if (paired && documentRoot === undefined) throw new Error("配对盘点必须指定 --document-root。");
@@ -103,11 +107,14 @@ export async function inventory(args) {
 		const result = await syncPairedInventory({
 			server: values.server,
 			documentRoot,
+			pair,
 			pairStdin,
 			scanDocuments: () => countInventory(selected, { documentRoot }),
 		});
 		console.error(
-			pairStdin ? "已通过配对令牌同步指定工作文件目录的盘点计数。" : "已使用配对令牌同步指定工作文件目录的盘点计数。",
+			pair || pairStdin
+				? "已通过配对令牌同步指定工作文件目录的盘点计数。"
+				: "已使用配对令牌同步指定工作文件目录的盘点计数。",
 		);
 		return result;
 	}

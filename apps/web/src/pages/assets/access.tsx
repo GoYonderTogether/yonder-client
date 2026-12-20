@@ -1,6 +1,7 @@
+import { useQuery } from "@tanstack/react-query";
 import { BrandedQrCode, Button, CodeField, PhoneField, TextInput } from "@yonder/ui-components";
-import { ApiError, keys, useData, useDataQueryClient, useSessionStore } from "@yonder/ui-data";
-import { Copy, X } from "lucide-react";
+import { ApiError, keys, useApi, useData, useDataQueryClient, useSessionStore } from "@yonder/ui-data";
+import { Copy, FileText, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useHref, useNavigate } from "react-router";
@@ -15,7 +16,13 @@ import {
 import { BUILD_VERSION, PRODUCTION_API_ORIGIN } from "../../lib/config.ts";
 import { useDeviceInfo } from "../../lib/device-info.ts";
 
-export const aiRequest = `请帮我在 Yonder「个人数字资产」页完成盘点（${PRODUCTION_API_ORIGIN}/my-assets）。先用 yonder-headless --help 确认本机支持 inventory。不可用就停下，告诉我可以留在本页与 Yonder 对话。可用时先问我愿意盘点哪些来源，等我确认后仅用 inventory --sources 统计选定范围，告诉我数量和缺口。若要同步，先说明会用分类月计数、盘点时间和来源状态替换账号上一次汇总。等我确认账号、服务地址和覆盖范围后，才可按原范围加 --sync 重新盘点并同步。成功后提醒我在本页刷新。不要切换应用、代我登录或授权，不要查看凭据、剪贴板或原文。`;
+const inventoryInstruction = (origin: string) =>
+	`请先询问我要盘点哪个文档目录，等我给出绝对路径后，在交互式终端运行 \`yonder-headless inventory --sources documents --document-root <selected absolute path> --server ${origin} --pair\`。只同步每月数量，不读取或上传原文。终端提示配对码时停下来，由我本人私下粘贴确认；不要索要配对码，也不要把它放进命令、URL、存储或日志。`;
+
+const publicAiRequest = (origin: string) =>
+	`请帮我在 Yonder「个人数字资产」页（${origin}/my-assets）盘点文档。先运行 yonder-headless --help 确认支持 --pair；不可用就停下，告诉我可以留在本页与 Yonder 对话。可用时提醒我先在本页点「免登录体验」或登录已有账号，再打开「管理资料 → 连接电脑盘点文档」。${inventoryInstruction(origin)}不要打开其他应用、代我登录或授权，不要读取凭据、剪贴板或原文。`;
+
+export const aiRequest = publicAiRequest(PRODUCTION_API_ORIGIN);
 
 export function pairCode(input: string, origin: string) {
 	const raw = input.trim();
@@ -56,6 +63,7 @@ export function Panel({ title, close, children }: { title: string; close: () => 
 
 export function CopyRequest() {
 	const [state, setState] = useState<"idle" | "done" | "manual">("idle");
+	const request = publicAiRequest(typeof window === "undefined" ? PRODUCTION_API_ORIGIN : window.location.origin);
 	return (
 		<>
 			<button
@@ -63,7 +71,7 @@ export function CopyRequest() {
 				type="button"
 				onClick={async () => {
 					try {
-						await navigator.clipboard.writeText(aiRequest);
+						await navigator.clipboard.writeText(request);
 						setState("done");
 					} catch {
 						setState("manual");
@@ -75,9 +83,260 @@ export function CopyRequest() {
 			</button>
 			{state === "manual" && (
 				<Panel close={() => setState("idle")} title="把指令复制给本机 AI">
-					<textarea rows={6} aria-label="安装指令" readOnly value={aiRequest} onFocus={(e) => e.target.select()} />
+					<textarea rows={6} aria-label="安装指令" readOnly value={request} onFocus={(e) => e.target.select()} />
 				</Panel>
 			)}
+		</>
+	);
+}
+
+const pairKey = (accountId: string) => `yonder.inventory-pair.${accountId}`;
+const readPairId = (accountId: string) => {
+	try {
+		return window.sessionStorage.getItem(pairKey(accountId)) ?? "";
+	} catch {
+		return "";
+	}
+};
+const writePairId = (accountId: string, pairId: string) => {
+	try {
+		if (pairId) window.sessionStorage.setItem(pairKey(accountId), pairId);
+		else window.sessionStorage.removeItem(pairKey(accountId));
+	} catch {}
+};
+
+export function InventoryPair({ accountId, onSynced }: { accountId: string; onSynced: () => void }) {
+	const api = useApi();
+	const [pairId, setPairId] = useState(() => readPairId(accountId));
+	const [ticket, setTicket] = useState<{ code: string; expiresAt: string }>();
+	const [busy, setBusy] = useState<"" | "create" | "revoke">("");
+	const [manual, setManual] = useState<"instruction" | "code" | null>(null);
+	const [message, setMessage] = useState("");
+	const [timedOut, setTimedOut] = useState(false);
+	const [pollStartedAt, setPollStartedAt] = useState(() => Date.now());
+	const alive = useRef(true);
+	const syncedId = useRef("");
+	const onSyncedRef = useRef(onSynced);
+	onSyncedRef.current = onSynced;
+
+	useEffect(() => {
+		alive.current = true;
+		return () => {
+			alive.current = false;
+		};
+	}, []);
+
+	useEffect(() => {
+		if (!pairId) return;
+		const remaining = Math.max(0, pollStartedAt + 5 * 60_000 - Date.now());
+		setTimedOut(remaining === 0);
+		if (remaining === 0) return;
+		const timer = setTimeout(() => setTimedOut(true), remaining);
+		return () => clearTimeout(timer);
+	}, [pairId, pollStartedAt]);
+
+	useEffect(() => {
+		if (!ticket) return;
+		const ms = Date.parse(ticket.expiresAt) - Date.now();
+		if (!Number.isFinite(ms)) return;
+		const timer = setTimeout(
+			() => {
+				setTicket(undefined);
+				setManual((m) => (m === "code" ? null : m));
+			},
+			Math.max(0, ms),
+		);
+		return () => clearTimeout(timer);
+	}, [ticket]);
+
+	const status = useQuery({
+		queryKey: ["memory", "inventory-pair", accountId, pairId],
+		enabled: Boolean(pairId) && busy !== "revoke" && !timedOut,
+		retry: false,
+		queryFn: ({ signal }) => api.inventoryPairStatus(pairId, signal),
+		refetchInterval: (query) => {
+			if (timedOut) return false;
+			const s = query.state.data?.state;
+			if (s === "synced" || s === "expired") return false;
+			const err = query.state.error;
+			if (err instanceof ApiError && [401, 403, 404, 410].includes(err.status)) return false;
+			if (query.state.fetchFailureCount >= 5) return false;
+			return 2_000;
+		},
+	});
+
+	const state = status.data?.state;
+	const errStatus = status.error instanceof ApiError ? status.error.status : 0;
+	const authError = errStatus === 401 || errStatus === 403;
+	const paused =
+		Boolean(pairId) && state !== "synced" && state !== "expired" && (timedOut || authError || status.failureCount >= 5);
+
+	useEffect(() => {
+		if (!pairId) return;
+		if (state === "expired" || errStatus === 404 || errStatus === 410) {
+			writePairId(accountId, "");
+			setPairId("");
+			setTicket(undefined);
+			setManual(null);
+			setMessage("配对已过期，请重新连接。");
+			return;
+		}
+		if (state === "connected" || state === "synced") {
+			setTicket(undefined);
+			setManual((m) => (m === "code" ? null : m));
+			setMessage((m) => (m === "撤销失败，请重试。" ? m : ""));
+		}
+		if (state === "synced" && syncedId.current !== pairId) {
+			syncedId.current = pairId;
+			onSyncedRef.current();
+		}
+	}, [accountId, errStatus, pairId, state]);
+
+	async function start() {
+		if (busy || pairId) return;
+		setBusy("create");
+		setMessage("");
+		setManual(null);
+		setTimedOut(false);
+		try {
+			const created = await api.createInventoryPair();
+			writePairId(accountId, created.pairId);
+			if (!alive.current) return;
+			syncedId.current = "";
+			setPollStartedAt(Date.now());
+			setPairId(created.pairId);
+			setTicket({ code: created.code, expiresAt: created.expiresAt });
+		} catch {
+			if (alive.current) setMessage("暂时无法生成配对码，请稍后重试。");
+		} finally {
+			if (alive.current) setBusy("");
+		}
+	}
+
+	async function revoke() {
+		if (busy || !pairId) return;
+		setBusy("revoke");
+		setMessage("");
+		try {
+			await api.revokeInventoryPair(pairId).catch((error: unknown) => {
+				const code = error instanceof ApiError ? error.status : 0;
+				if (code !== 404 && code !== 410) throw error;
+			});
+			writePairId(accountId, "");
+			if (!alive.current) return;
+			syncedId.current = "";
+			setPairId("");
+			setTicket(undefined);
+			setManual(null);
+			setMessage("已撤销文档盘点配对。");
+		} catch {
+			if (alive.current) setMessage("撤销失败，请重试。");
+		} finally {
+			if (alive.current) setBusy("");
+		}
+	}
+
+	async function copy(kind: "instruction" | "code") {
+		const text = kind === "code" ? ticket?.code : inventoryInstruction(window.location.origin);
+		if (!text) return;
+		try {
+			await navigator.clipboard.writeText(text);
+			if (!alive.current) return;
+			setManual(null);
+			setMessage(kind === "code" ? "临时配对码已复制，请仅在终端粘贴。" : "已复制 AI 指令。");
+		} catch {
+			if (!alive.current) return;
+			setManual(kind);
+			setMessage(kind === "code" ? "请手动复制临时配对码。" : "请手动复制 AI 指令。");
+		}
+	}
+
+	const stateText =
+		state === "synced"
+			? "已同步每月文档数量，不传原文。"
+			: paused
+				? authError
+					? "暂时无法检查配对状态。"
+					: state === "connected"
+						? "电脑已连接，等待同步超时。可重试检查或撤销配对。"
+						: "状态检查已暂停，可重试或撤销。"
+				: state === "connected"
+					? "电脑已连接，正在统计每月数量，不传原文…"
+					: status.isError
+						? "状态检查失败，正在重试…"
+						: state === "pending"
+							? ticket
+								? "先把指令发给 AI。配对码只粘贴到电脑终端，两分钟内有效。只同步每月数量，不传原文。"
+								: "等待终端连接。如未保存配对码，请撤销后重新连接。只同步每月数量，不传原文。"
+							: pairId
+								? "正在检查配对状态…"
+								: "";
+	const statusText =
+		(state === "connected" || state === "synced") && message !== "撤销失败，请重试。"
+			? stateText
+			: message || stateText;
+
+	if (!pairId) {
+		return (
+			<>
+				<button className="inline-action" type="button" disabled={Boolean(busy)} onClick={() => void start()}>
+					<FileText size={16} />
+					{busy === "create" ? "正在生成…" : "连接电脑盘点文档"}
+				</button>
+				{message && <small role="status">{message}</small>}
+			</>
+		);
+	}
+	return (
+		<>
+			{state !== "connected" && state !== "synced" && (
+				<button
+					className="inline-action"
+					type="button"
+					disabled={Boolean(busy)}
+					onClick={() => void copy("instruction")}
+				>
+					<Copy size={16} />
+					复制 AI 指令
+				</button>
+			)}
+			{state !== "connected" && state !== "synced" && ticket && (
+				<button className="inline-action" type="button" disabled={Boolean(busy)} onClick={() => void copy("code")}>
+					<Copy size={16} />
+					复制临时配对码
+				</button>
+			)}
+			{manual === "instruction" && (
+				<textarea
+					rows={4}
+					aria-label="公开盘点指令"
+					readOnly
+					value={inventoryInstruction(window.location.origin)}
+					onFocus={(e) => e.target.select()}
+				/>
+			)}
+			{manual === "code" && ticket && (
+				<TextInput aria-label="临时配对码" readOnly value={ticket.code} onFocus={(e) => e.target.select()} />
+			)}
+			{paused && (
+				<button
+					className="inline-action"
+					type="button"
+					disabled={Boolean(busy)}
+					onClick={() => {
+						setMessage("");
+						setTimedOut(false);
+						setPollStartedAt(Date.now());
+						void status.refetch();
+					}}
+				>
+					重试检查
+				</button>
+			)}
+			<button className="inline-action" type="button" disabled={Boolean(busy)} onClick={() => void revoke()}>
+				{busy === "revoke" ? "撤销中…" : "撤销配对"}
+			</button>
+			<small role="status">{statusText}</small>
 		</>
 	);
 }
@@ -115,11 +374,15 @@ export function Authorize({ pair, initial, close }: { pair: boolean; initial: st
 			navigate("/my-assets", { replace: true });
 		} catch (e) {
 			setError(
-				e instanceof ApiError && e.code === "unauthenticated"
-					? "配对链接已失效，请在原设备重新生成。"
-					: e instanceof ApiError && e.code === "forbidden"
-						? "当前服务尚未开放体验，请先登录。"
-						: "连接失败，请检查网络后重试。",
+				e instanceof ApiError && e.status === 429
+					? pair
+						? "配对尝试过于频繁，请稍后再试。"
+						: "免登录体验次数已用完，请登录已有账号或稍后再试。"
+					: e instanceof ApiError && e.code === "unauthenticated"
+						? "配对链接已失效，请在原设备重新生成。"
+						: e instanceof ApiError && e.code === "forbidden"
+							? "当前服务尚未开放体验，请先登录。"
+							: "连接失败，请检查网络后重试。",
 			);
 			setPending(false);
 		}

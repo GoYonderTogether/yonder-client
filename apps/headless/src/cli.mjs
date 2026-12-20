@@ -151,6 +151,8 @@ function help() {
     可选来源：photos, documents, notes, ai, recordings, wechat, qq
   yonder-headless inventory --sources documents --document-root <绝对路径>
     仅本地统计指定工作文件目录，不扫描其他来源或目录
+  yonder-headless inventory --sources documents --document-root <绝对路径> --pair --server <origin>
+    交互式确认后隐藏输入配对码并兑换专用令牌，仅上传该目录的非空成功计数（不含文件名或路径）
   yonder-headless inventory --sources documents --document-root <绝对路径> --pair-stdin --server <origin>
     从标准输入读取配对码并兑换专用令牌，仅上传该目录的非空成功计数（不含文件名或路径）
   yonder-headless inventory --sources documents --document-root <绝对路径> --paired-sync --server <origin>

@@ -43,10 +43,31 @@ export interface MemoryCoverage {
 	};
 }
 
+export type InventoryPairState = "pending" | "connected" | "synced" | "expired";
+
+export interface InventoryPairTicket {
+	pairId: string;
+	code: string;
+	expiresAt: string;
+}
+
+export interface InventoryPairStatus {
+	state: InventoryPairState;
+}
+
 export function memoryEndpoints(client: ApiClient) {
 	return {
 		memoryCoverage(signal?: AbortSignal): Promise<MemoryCoverage> {
 			return client.request("/v1/memory/coverage", signal ? { signal } : undefined);
+		},
+		createInventoryPair(): Promise<InventoryPairTicket> {
+			return client.request("/v1/memory/inventory-pair/create", { method: "POST", body: {} });
+		},
+		inventoryPairStatus(pairId: string, signal?: AbortSignal): Promise<InventoryPairStatus> {
+			return client.request(`/v1/memory/inventory-pair/${encodeURIComponent(pairId)}`, signal ? { signal } : undefined);
+		},
+		revokeInventoryPair(pairId: string): Promise<{ ok: true }> {
+			return client.request(`/v1/memory/inventory-pair/${encodeURIComponent(pairId)}`, { method: "DELETE" });
 		},
 		memoryUnderstanding(signal?: AbortSignal): Promise<OwnerUnderstandingResponse> {
 			return client.request("/v1/memory/understanding", signal ? { signal } : undefined);

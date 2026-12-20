@@ -34,7 +34,7 @@ import { isTauri } from "../../lib/keychain.ts";
 import { BotMotion } from "../bot-motion.tsx";
 import { primaryConversation } from "../conversation-presentation.tsx";
 import { SessionPending } from "../splash.tsx";
-import { Authorize, BindPhone, CopyRequest, PairDevice, Panel } from "./access.tsx";
+import { Authorize, BindPhone, CopyRequest, InventoryPair, PairDevice, Panel } from "./access.tsx";
 import { Heatmap, renderSourceCount, summarize } from "./coverage.tsx";
 import { discoveryQuestions, prepareDiscovery } from "./discovery.ts";
 import { sourceDevices } from "./source-devices.ts";
@@ -453,7 +453,9 @@ function Archive({ pairedElsewhere }: { pairedElsewhere: boolean }) {
 								绑定手机号
 							</button>
 						)}
-						{!isTauri() && <CopyRequest />}
+						{!isTauri() && person && (
+							<InventoryPair key={person.id} accountId={person.id} onSynced={() => void coverage.refetch()} />
+						)}
 						<p>开启云端模型或跨设备访问后，相关资料可能传到云端。</p>
 					</div>
 				</Panel>
