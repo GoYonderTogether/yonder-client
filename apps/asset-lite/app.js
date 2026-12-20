@@ -6,6 +6,31 @@ const node = (tag, text = "", cls = "") => {
 	el.textContent = text;
 	return el;
 };
+const glyphs = {
+	photos: "Image",
+	documents: "FileText",
+	notes: "NotebookPen",
+	ai: "MessagesSquare",
+	recordings: "Mic",
+	wechat: "MessageCircle",
+	qq: "MessageCircle",
+	照片: "Image",
+	截图: "Camera",
+	视频: "Video",
+	录音: "Mic",
+	微信: "MessageCircle",
+	工作文件: "FileText",
+	笔记: "NotebookPen",
+	"AI 对话": "MessagesSquare",
+};
+function icon(name) {
+	const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+	svg.setAttribute("aria-hidden", "true");
+	const use = document.createElementNS(svg.namespaceURI, "use");
+	use.setAttribute("href", `./icons.svg#${glyphs[name] || name}`);
+	svg.append(use);
+	return svg;
+}
 function button(text, onclick, cls = "") {
 	const el = node("button", text, cls);
 	el.type = "button";
@@ -22,7 +47,7 @@ const count = (value) => Number(value || 0).toLocaleString("zh-CN");
 const active = () => ["scanning", "generating"].includes(state?.phase);
 const privatePage = "~/.local/share/yonder-private/asset-lab/start.html";
 const localOnly = () => state?.modelConfigured === false;
-const localNotice = "当前仅在本机盘点。未配置 AI 模型，暂不能生成复盘或发送消息。";
+const localNotice = "尚未连接 AI 服务，可以先在本机整理资料。";
 const scopeText = "生成复盘或发言时，会向配置的 AI 服务发送问题和相关的授权资料摘录。";
 // Tell sibling windows to fetch fresh data after a change. No personal content is broadcast.
 const updates = typeof BroadcastChannel === "function" ? new BroadcastChannel("asset-refresh") : null;
@@ -103,9 +128,9 @@ function connect() {
 		return sheet(
 			"连接本机 Yonder",
 			[
-				node("p", "在已运行 Yonder 本机服务的电脑上，打开专属启动页即可连接。"),
+				node("p", "在这台 Mac 上打开 Yonder 个人数字资产，或打开专属启动页。"),
 				node("code", privatePage),
-				node("p", "也可以从已连接的浏览器中选择「轻量版」，为本机的另一个窗口创建一次性链接。"),
+				node("p", "也可以在已连接的窗口点击「轻量版」，获取一次性链接。"),
 				input,
 			],
 			button("取消", dismiss),
@@ -123,16 +148,16 @@ function connect() {
 		const note =
 			source.note ||
 			{
-				photos: "系统图库中的照片、视频和截图，受系统访问权限限制",
-				documents: "桌面、文稿、WorkBuddy 目录，仅索引文件元数据",
-				notes: "本机 Notes 目录，仅索引笔记文件元数据",
-				ai: "本地已支持的 AI 会话，提取本人输入的简短摘录",
-				recordings: "语音备忘录和录音目录，仅索引文件元数据",
-				wechat: "仅读取本机归档中自己发送的文字，保留部分摘录",
-				qq: "仅支持已授权的本人消息归档。未接入时跳过",
+				photos: "照片、视频与截图，以系统授权为准",
+				documents: "桌面、文稿和 WorkBuddy 的文件信息",
+				notes: "只记录文件信息，不读取正文",
+				ai: "只摘录自己写过的内容",
+				recordings: "只记录文件信息，不听取声音",
+				wechat: "只摘录自己发送的文字",
+				qq: "需要本人消息归档，未接入会跳过",
 			}[source.id];
 		if (note) name.append(node("small", note));
-		label.append(input, name);
+		label.append(input, icon(source.id), name);
 		return label;
 	});
 	const start = button(
@@ -147,15 +172,15 @@ function connect() {
 	sheet(
 		"这次从哪里开始？",
 		[
-			node("p", "按来源只读盘点，仅保留已选范围。相册可见范围以系统授权为准。"),
+			node("p", "选择要整理的来源，原件不会被改动。"),
 			...options,
 			node(
 				"small",
 				state.selected.length
 					? "重新盘点将替换本地索引、复盘和问答。不会删除原件。"
 					: localOnly()
-						? localNotice
-						: "这一步仅在本机盘点，生成复盘和问答时才会调用 AI。",
+						? "目前只做本机盘点，资料留在这台电脑。"
+						: "仅在本机整理。复盘和问答时才调用 AI。",
 			),
 		],
 		button("取消", dismiss),
@@ -260,10 +285,29 @@ function evidence(items) {
 	}
 	return list;
 }
+// Keep the original index for older reports. New reports expose a single list below the story.
+function prose(text, items) {
+	const el = node("div", "", "prose");
+	for (const segment of text.split(/(\[\s*\d+\s*\])/g)) {
+		const ref = segment.match(/^\[\s*(\d+)\s*\]$/);
+		const cited = ref && items?.find((item) => item.n === Number(ref[1]));
+		if (!cited) {
+			el.append(segment);
+			continue;
+		}
+		const link = button(ref[1], () => sheet("查看来源", [evidence([cited])]), "cite");
+		link.setAttribute("aria-label", `查看来源 ${ref[1]}`);
+		el.append(link);
+	}
+	return el;
+}
 function addEvidence(el, items) {
 	if (!items?.length) return;
 	const details = node("details");
-	details.append(node("summary", `查看依据 · ${items.length} 条`), evidence(items));
+	details.className = "refs";
+	const toggle = node("summary", `${items.length} 条来源`);
+	toggle.prepend(icon("BookOpen"));
+	details.append(toggle, evidence(items));
 	el.append(details);
 }
 const ym = (y, m) => `${y}-${String(m).padStart(2, "0")}`;
@@ -285,7 +329,7 @@ function heat(months) {
 	}
 	const clipped = earlier + later > 0;
 	if (!clipped) allYears = false;
-	$("period").hidden = !clipped;
+	$("switchPeriod").hidden = $("outside").hidden = !clipped;
 	$("outside").textContent = `${[
 		earlier && `${earliest} 年前有 ${count(earlier)} 条`,
 		later && `${now} 年后有 ${count(later)} 条`,
@@ -314,7 +358,7 @@ function heat(months) {
 	}
 	const line = (title) => {
 		const row = node("div", "", "heatline");
-		row.style.gridTemplateColumns = `var(--rail) repeat(${years.length},minmax(86px,1fr))`;
+		row.style.gridTemplateColumns = `var(--rail) repeat(${years.length},minmax(88px,1fr))`;
 		row.append(node("span", title, "label"));
 		grid.append(row);
 		return row;
@@ -366,7 +410,7 @@ function heat(months) {
 		detail.replaceChildren(header, nav, results);
 		read(choices.find((r) => r.month === month) || choices[0]);
 	}
-	const labels = line("年份");
+	const labels = line("");
 	for (const year of years) {
 		const label = button(year, (e) => show(year, null, null, e.currentTarget), "stamp");
 		label.disabled = !covered.includes(year);
@@ -374,6 +418,7 @@ function heat(months) {
 	}
 	for (const [kind, values] of kinds) {
 		const row = line(kind);
+		row.firstChild.prepend(icon(glyphs[kind] || "Layers"));
 		const peak = Math.max(...values.values());
 		for (const year of years) {
 			const yearNode = node("div", "", "year");
@@ -383,6 +428,7 @@ function heat(months) {
 				const cls = n ? Math.max(1, Math.round((5 * Math.log1p(n)) / Math.log1p(peak))) : 0;
 				const cell = button("", (e) => show(year, kind, month, e.currentTarget), `l${cls}`);
 				cell.disabled = !n;
+				cell.style.setProperty("--level", n ? Math.max(0.15, Math.log1p(n) / Math.log1p(peak)) : 0);
 				cell.title = `${month} ${kind} ${count(n)} 条`;
 				cell.setAttribute("aria-label", cell.title);
 				yearNode.append(cell);
@@ -390,7 +436,7 @@ function heat(months) {
 			row.append(yearNode);
 		}
 	}
-	notice("coverage", "按类别分别计算密度。点击年份或月份查看记录，空格仅表示未收录。");
+	notice("coverage", "点击年份或月份查看记录。");
 	grid.scrollLeft = allYears ? 0 : grid.scrollWidth;
 	return { years: covered, kinds };
 }
@@ -407,38 +453,39 @@ function report() {
 	const { phase, progress, selected, total, months, device, bytes, sources, report } = state;
 	const fresh = !selected.length;
 	$("hero").hidden = !fresh;
-	for (const id of ["report", "summary", "manage"]) $(id).hidden = fresh;
+	document.body.classList.toggle("connected", !fresh);
+	for (const id of ["report", "summary", "manage", "review"]) $(id).hidden = fresh;
 	$("adjust").disabled = $("manage").disabled = active();
 	$("generate").hidden = localOnly();
 	$("generate").disabled = localOnly() || active() || !total;
 	for (const btn of document.querySelectorAll("[data-chat]"))
-		btn.lastChild.textContent = localOnly() ? "对话记录" : btn.closest("header") ? "问 Yonder" : "问问 Yonder";
+		btn.querySelector("span").textContent = localOnly() ? "对话记录" : "问 Yonder";
+	$("intro").querySelector("[data-chat]").hidden = localOnly();
 	$("generate").textContent = phase === "generating" ? "正在生成…" : report ? "重新生成" : "生成我的复盘";
-	$("annual").textContent = "2026 年度复盘";
-	$("disclosure").textContent = localOnly() ? localNotice : scopeText;
-	notice("status", progress || statuses[phase] || "");
+
+	$("disclosure").replaceChildren();
+	notice("status", active() ? progress : "");
 	const chart = heat(months);
 	$("devices").replaceChildren();
 	const header = node("div", "", "row");
-	header.append(node("b", device), node("span", "", "spacer"));
+	header.append(icon("Monitor"), node("b", device), node("span", "", "spacer"));
 	if (chart) {
-		header.append(node("small", `有记录的年份 · ${chart.years.length} 年`));
+		header.append(node("small", `${chart.years.length} 个年份`));
 	}
 	$("devices").append(header);
-	if (chart) {
-		const track = node("div", "", "track");
-		track.append(node("span"));
-		$("devices").append(track);
-	}
+
 	$("scopes").replaceChildren();
 	for (const source of sources.filter((s) => selected.includes(s.id))) {
-		$("scopes").append(
-			node(
-				"span",
-				[source.label, statuses[source.status], `${count(source.count)} 条`, source.note].filter(Boolean).join(" · "),
-			),
-			node("br"),
+		const item = node("details");
+		const line = node("summary");
+		line.append(
+			icon(source.id),
+			node("span", source.label),
+			node("span", "", "spacer"),
+			node("small", source.status === "ready" ? `${count(source.count)} 条` : statuses[source.status]),
 		);
+		item.append(line, node("p", source.note || statuses[source.status]));
+		$("scopes").append(item);
 	}
 	if (state.devices?.length) {
 		const list = node("details");
@@ -457,10 +504,10 @@ function report() {
 	stats.replaceChildren();
 	function stat(label, n) {
 		const block = node("div");
-		block.append(node("b", count(n)), node("small", label));
+		block.append(icon(glyphs[label] || "Layers"), node("span", label), node("b", count(n)));
 		stats.append(block);
 	}
-	stat("全部年份记录", total);
+	$("totals").textContent = `共 ${count(total)} 条记录`;
 	if (chart)
 		for (const [kind, map] of chart.kinds)
 			stat(
@@ -482,29 +529,42 @@ function report() {
 		);
 		$("disclosure").append(note);
 	}
-	const output = $("outlook");
+
+	const output = $("outlook"),
+		next = $("next");
 	output.replaceChildren();
+	next.replaceChildren();
+	next.hidden = !report?.tomorrow && !report?.tasks?.length;
+	$("generate").classList.toggle("primary", !report);
+	$("annual").textContent = report || (!localOnly() && total) ? "2026 年度回顾" : "我的数字资产";
 	if (!report) {
-		if (localOnly()) return;
-		output.append(
-			node(
-				"p",
-				phase === "generating"
-					? "正在查阅已授权资料…"
-					: total
-						? "从已收录的资料里回顾这一年，找一个值得记住的故事，看看明天 Yonder 能帮你做什么。"
-						: "这次还没有足够的记录。",
-			),
-		);
+		if (localOnly())
+			output.append(
+				node(
+					"p",
+					total
+						? `已整理 ${count(total)} 条记录。选择时间轴上的月份，就能看看当时留下了什么。`
+						: "这次还没找到记录，可以换一个来源试试。",
+				),
+			);
+		else
+			output.append(
+				node(
+					"p",
+					active()
+						? ""
+						: total
+							? "从已有的记录里，看看这一年有哪些值得记住的事。"
+							: "暂时没有记录。可以换一个来源试试。",
+				),
+			);
 		return;
 	}
-	output.append(
-		node("div", report.year, "prose"),
-		node("h3", "一段有趣的故事"),
-		node("div", report.story, "prose"),
-		node("h3", "如果我从明天开始帮你"),
-		node("div", report.tomorrow, "prose"),
-	);
+	output.append(prose(report.year, report.evidence));
+	if (report.story) output.append(prose(report.story, report.evidence));
+	addEvidence(output, report.evidence);
+	if (!next.hidden) next.append(node("h2", "明天"));
+	if (report.tomorrow) next.append(prose(report.tomorrow, report.evidence));
 	if (report.tasks.length) {
 		const list = node("div", "", "tasks");
 		const inputs = report.tasks.map((task, i) => {
@@ -534,9 +594,8 @@ function report() {
 			result = node("small", state.follow?.length ? `已保存 ${state.follow.length} 项` : "");
 		result.setAttribute("role", "status");
 		controls.append(save, result);
-		output.append(list, node("small", "勾选后保存到本机，不会启动后台任务。重新生成复盘将替换这些建议。"), controls);
+		next.append(list, node("small", "仅保存到本机，不会自动执行。重新生成时会替换建议。"), controls);
 	}
-	addEvidence(output, report.evidence);
 }
 function messages() {
 	const log = $("messages");
@@ -545,7 +604,7 @@ function messages() {
 	$("bot-status").textContent = !state
 		? "等待连接"
 		: localOnly()
-			? "仅本机盘点"
+			? "对话记录"
 			: pendingChat
 				? "正在整理回答…"
 				: active()
@@ -553,13 +612,14 @@ function messages() {
 					: "个人数字资产";
 	$("composer").hidden = localOnly();
 	$("chat-scope").textContent = localOnly()
-		? localNotice
+		? "连接 AI 服务后，就可以继续对话。"
 		: state
 			? "发送时将由配置的 AI 服务处理问题、近期对话与授权资料摘录。"
 			: "请先连接本机 Yonder。";
 	$("question").disabled = $("composer").querySelector("button").disabled = !available;
 	for (const row of state?.history || []) {
-		const answer = node("article", row.answer);
+		const answer = node("article");
+		answer.append(prose(row.answer, row.evidence));
 		addEvidence(answer, row.evidence);
 		log.append(node("article", row.question, "mine"), answer);
 	}
@@ -585,7 +645,8 @@ function messages() {
 				}),
 			);
 	}
-	log.scrollTop = log.scrollHeight;
+	const latest = log.querySelectorAll(".mine");
+	log.scrollTop = latest.length ? latest[latest.length - 1].offsetTop - 12 : 0;
 }
 for (const control of document.querySelectorAll("[data-chat]")) {
 	control.onclick = () => {
@@ -631,8 +692,8 @@ async function refresh() {
 		if (revision !== current) return;
 		state = result;
 		$("connect").disabled = false;
-		$("connect").textContent = "授权资料来源";
-		notice("hint", localOnly() ? localNotice : `已连接 ${state.device}。从系统相册或其他来源开始，无需逐个选择文件。`);
+		$("connect").querySelector("span").textContent = "选择资料来源";
+		notice("hint", localOnly() ? localNotice : `已连接 ${state.device}。选择来源后才开始整理。`);
 		notice("alert", state.error);
 		report();
 		messages();
@@ -675,7 +736,16 @@ async function boot() {
 	if (token) await refresh();
 	else {
 		$("connect").disabled = false;
-		notice("hint", "直接接入相册和工作资料，无需其他 AI。");
+		notice("hint", "无需其他 AI 助手，也能直接开始。");
 	}
 }
 boot();
+
+$("question").oninput = () => {
+	const q = $("question");
+	q.style.height = "auto";
+	q.style.height = `${Math.min(150, q.scrollHeight)}px`;
+};
+window.addEventListener("scroll", () => document.body.classList.toggle("scrolled", window.scrollY > 36), {
+	passive: true,
+});
