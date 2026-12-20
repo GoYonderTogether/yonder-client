@@ -21,3 +21,15 @@ node apps/headless/src/cli.mjs start
 node apps/headless/src/cli.mjs status
 node apps/headless/src/cli.mjs install-service
 ```
+
+## 设备盘点
+
+在源码仓根目录运行。默认只在本机统计，按需选取来源。以下命令依次为本地预览、登录后重新盘点并同步、删除账号上的盘点汇总。
+
+```bash
+node apps/headless/src/cli.mjs inventory --sources notes,documents
+node apps/headless/src/cli.mjs inventory --sources notes,documents --sync
+node apps/headless/src/cli.mjs inventory --clear
+```
+
+依赖同仓的 `apps/asset-local`。用 `--help` 查看来源，实际可用范围取决于本机权限与支持情况。`notes` 读取家目录下的 `Notes` 文件夹。同步仅提交分类月计数、盘点时间和来源状态。每次同步会替换账号上一份汇总，多台设备不会相加。清除汇总会保留本地原件和 Yonder 已收录的资料。

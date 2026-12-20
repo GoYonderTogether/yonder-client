@@ -23,7 +23,7 @@ const filesPath = "/v1/memory/files";
 const organizationPath = "/v1/me/social/organization";
 
 interface MemoryBucket {
-	kind: "photo" | "screenshot" | "video" | "audio" | "doc" | "other" | "note" | "chat";
+	kind: "photo" | "screenshot" | "video" | "audio" | "doc" | "other" | "note" | "chat" | "wechat" | "ai";
 	count: number;
 	deviceId: string | null;
 }
@@ -34,6 +34,13 @@ export interface MemoryCoverage {
 	undated: MemoryBucket[];
 	photoMonths: { month: string; source: boolean; note: boolean }[];
 	calendarMonths: string[];
+	readOnly?: boolean;
+	/** Independent local scan. It may overlap the saved records above. */
+	inventory?: Pick<MemoryCoverage, "months" | "undated" | "photoMonths" | "calendarMonths"> & {
+		scannedAt: string;
+		partial: string[];
+		unavailable: string[];
+	};
 }
 
 export function memoryEndpoints(client: ApiClient) {

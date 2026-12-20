@@ -15,7 +15,7 @@ import {
 import { BUILD_VERSION, PRODUCTION_API_ORIGIN } from "../../lib/config.ts";
 import { useDeviceInfo } from "../../lib/device-info.ts";
 
-export const aiRequest = `请在我的设备上打开正式版 Yonder。若没有安装，请先从 Yonder 官网 ${PRODUCTION_API_ORIGIN}/download 下载适配本机的版本，等我确认安装。已登录就打开「我 → 个人数字资产」；未登录请停在「用配对链接登录」，让我自己完成配对。不要读取剪贴板、配对码或个人资料，也不要替我授权。`;
+export const aiRequest = `请帮我在 Yonder「个人数字资产」页完成盘点（${PRODUCTION_API_ORIGIN}/my-assets）。先用 yonder-headless --help 确认本机支持 inventory。不可用就停下，告诉我可以留在本页与 Yonder 对话。可用时先问我愿意盘点哪些来源，等我确认后仅用 inventory --sources 统计选定范围，告诉我数量和缺口。若要同步，先说明会用分类月计数、盘点时间和来源状态替换账号上一次汇总。等我确认账号、服务地址和覆盖范围后，才可按原范围加 --sync 重新盘点并同步。成功后提醒我在本页刷新。不要切换应用、代我登录或授权，不要查看凭据、剪贴板或原文。`;
 
 export function pairCode(input: string, origin: string) {
 	const raw = input.trim();

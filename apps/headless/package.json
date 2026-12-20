@@ -11,7 +11,7 @@
 	},
 	"scripts": {
 		"start": "node ./src/cli.mjs start",
-		"test": "node --test ./src/headless.test.mjs"
+		"test": "node --test ./src/headless.test.mjs ./src/inventory.test.mjs"
 	},
 	"license": "GPL-3.0-only"
 }

@@ -51,7 +51,7 @@ export async function clearConfig() {
 	await rm(configPath(), { force: true });
 }
 
-export async function apiRequest(serverUrl, endpoint, { method = "GET", token, body, shell = false } = {}) {
+export async function apiRequest(serverUrl, endpoint, { method = "GET", token, body, shell = false, redirect } = {}) {
 	const headers = {
 		...(body !== undefined ? { "content-type": "application/json" } : {}),
 		...(token ? { authorization: `Bearer ${token}` } : {}),
@@ -60,6 +60,7 @@ export async function apiRequest(serverUrl, endpoint, { method = "GET", token, b
 	const res = await fetch(`${serverUrl.replace(/\/$/, "")}${endpoint}`, {
 		method,
 		headers,
+		redirect,
 		...(body !== undefined ? { body: JSON.stringify(body) } : {}),
 	});
 	const text = await res.text();
@@ -73,12 +74,13 @@ export async function apiRequest(serverUrl, endpoint, { method = "GET", token, b
 	return json;
 }
 
-export async function refreshSession(config) {
+export async function refreshSession(config, redirect) {
 	if (!config?.refreshToken) throw new Error("missing refreshToken");
 	const data = await apiRequest(config.serverUrl || DEFAULT_SERVER_URL, "/v1/auth/refresh", {
 		method: "POST",
 		body: { refreshToken: config.refreshToken },
 		shell: true,
+		redirect,
 	});
 	const updated = {
 		...config,

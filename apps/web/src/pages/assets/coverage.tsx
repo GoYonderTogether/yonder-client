@@ -1,6 +1,7 @@
 import type { MemoryCoverage } from "@yonder/api-client";
 import {
 	AudioLines,
+	Bot,
 	CalendarDays,
 	Camera,
 	ChevronDown,
@@ -8,26 +9,33 @@ import {
 	Files,
 	Images,
 	MessageCircle,
+	MessagesSquare,
 	NotebookPen,
 	Scan,
 	Video,
 } from "lucide-react";
 import { useState } from "react";
 
-const categories = {
+export const categories = {
+	wechat: ["微信", "条", MessagesSquare],
+	ai: ["AI 对话", "条", Bot],
 	chat: ["消息", "条", MessageCircle],
 	photo: ["照片", "张", Camera],
 	audio: ["录音", "段", AudioLines],
 	note: ["笔记", "篇", NotebookPen],
 	screenshot: ["截图", "张", Scan],
 	video: ["视频", "段", Video],
-	doc: ["文稿", "份", Files],
+	doc: ["工作文件", "份", Files],
 	other: ["其他", "条", File],
 } as const;
 const indexes = { 相册索引: Images, 相册月记: NotebookPen, 日历索引: CalendarDays };
 type Kind = keyof typeof categories;
 type Index = keyof typeof indexes;
 type Month = { count: number; kinds: Map<Kind, number>; indexes: Index[] };
+export function renderSourceCount(kind: string, count: number) {
+	const [label, unit] = Object.hasOwn(categories, kind) ? categories[kind as Kind] : categories.other;
+	return `${label} ${count.toLocaleString()} ${unit}`;
+}
 export function summarize(data: MemoryCoverage) {
 	const kinds = new Map<Kind, number>(),
 		months = new Map<string, Month>(),
@@ -67,73 +75,119 @@ export type Distribution = ReturnType<typeof summarize>;
 
 const numbers = Array.from({ length: 12 }, (_, i) => i + 1);
 
-function Total({ stats, kinds, kind: chosen }: { stats: Distribution; kinds: Kind[]; kind: Kind | undefined }) {
+function Total({
+	stats,
+	kinds,
+	chosen,
+	inventory,
+	expanded,
+	select,
+}: {
+	stats: Distribution;
+	kinds: Kind[];
+	chosen: Kind | undefined;
+	inventory: boolean;
+	expanded: boolean;
+	select: (kind?: Kind) => void;
+}) {
+	const label = stats.total ? (inventory ? "已盘点" : "已收录") : "索引与月记覆盖";
+	const number = stats.total ? stats.total.toLocaleString() : `${stats.months.size} 个月`;
 	let offset = 0;
-	if (!stats.total)
-		return (
-			<div className="asset-total">
-				<span>索引与月记覆盖</span>
-				<strong>{stats.months.size} 个月</strong>
-			</div>
-		);
-	const number = stats.total.toLocaleString();
 	return (
-		<div className="asset-total" role="img" aria-label={`已收录 ${number} 条`}>
-			<svg viewBox="0 0 200 200" fill="none" strokeWidth="18" aria-hidden>
-				{kinds.map((kind) => {
-					const fraction = (100 * (stats.kinds.get(kind) ?? 0)) / stats.total;
-					const start = offset;
-					offset += fraction;
-					return (
-						<circle
-							opacity={chosen && chosen !== kind ? 0.15 : 1}
-							key={kind}
-							data-source={kind}
-							cx="100"
-							cy="100"
-							r="90"
-							pathLength="100"
-							stroke="var(--series)"
-							strokeDasharray={`${fraction} ${100 - fraction}`}
-							strokeDashoffset={-start}
-						/>
-					);
-				})}
-			</svg>
-			<span>{chosen ? "全部已收录" : "已收录"}</span>
+		<button
+			type="button"
+			className="asset-total"
+			aria-label={`${label} ${number}${stats.total ? " 条" : ""}`}
+			aria-expanded={expanded}
+			title="查看统计说明"
+			onClick={(e) => {
+				const target = e.target instanceof Element ? e.target.closest("circle")?.getAttribute("data-source") : null;
+				select(kinds.find((k) => k === target));
+			}}
+		>
+			{stats.total > 0 && (
+				<svg viewBox="0 0 200 200" fill="none" strokeWidth="18" aria-hidden>
+					{kinds.map((kind) => {
+						const fraction = (100 * (stats.kinds.get(kind) ?? 0)) / stats.total;
+						const start = offset;
+						offset += fraction;
+						return (
+							<circle
+								opacity={chosen && chosen !== kind ? 0.15 : 1}
+								key={kind}
+								data-source={kind}
+								cx="100"
+								cy="100"
+								r="90"
+								pathLength="100"
+								stroke="var(--series)"
+								strokeDasharray={`${fraction} ${100 - fraction}`}
+								strokeDashoffset={-start}
+							>
+								<title>{renderSourceCount(kind, stats.kinds.get(kind) ?? 0)}</title>
+							</circle>
+						);
+					})}
+				</svg>
+			)}
+			<span>{label}</span>
 			<strong style={{ fontSize: `${Math.min(24, 116 / number.length)}cqw` }}>{number}</strong>
-		</div>
+		</button>
 	);
 }
-
-export function Heatmap({ stats, year }: { stats: Distribution; year: number }) {
+export function Heatmap({
+	stats,
+	year,
+	inventory = false,
+}: {
+	stats: Distribution;
+	year: number;
+	inventory?: boolean;
+}) {
 	const [selected, setSelected] = useState<number>();
-	const [source, setSource] = useState<Kind>();
-	const [detail, setDetail] = useState("");
+	const [source, setSource] = useState<Kind | Index>();
+	const [about, setAbout] = useState(false);
+	const [detail, setDetail] = useState<{ date: string; label: string }>();
+	function filter(next?: Kind | Index) {
+		setSource(source === next ? undefined : next);
+		setDetail(undefined);
+		setAbout(false);
+	}
 	const entries = [...stats.months];
 	const kinds = (Object.keys(categories) as Kind[])
 		.filter((k) => stats.kinds.get(k))
 		.sort((a, b) => (stats.kinds.get(b) ?? 0) - (stats.kinds.get(a) ?? 0));
-	const kind = source && kinds.includes(source) ? source : undefined;
+	const kind = kinds.find((k) => k === source);
 	const indexRows = (Object.keys(indexes) as Index[]).filter((label) =>
 		entries.some(([, m]) => m.indexes.includes(label)),
 	);
-	const years = [
-		...new Set(entries.filter(([, m]) => !kind || m.kinds.has(kind)).map(([key]) => Number(key.slice(0, 4)))),
-	].sort((a, b) => b - a);
+	const index = indexRows.find((i) => i === source);
+	const filtered = kind ?? index;
+	const matched = entries.filter(([, m]) => (kind ? m.kinds.has(kind) : !index || m.indexes.includes(index)));
+	const years = [...new Set(matched.map(([key]) => Number(key.slice(0, 4))))].sort((a, b) => b - a);
 	const current = selected && years.includes(selected) ? selected : (years.find((y) => y <= year) ?? years[0]);
 	const months = numbers.map((n) => `${current}-${String(n).padStart(2, "0")}`);
-	const undated = kind
-		? (stats.kinds.get(kind) ?? 0) - entries.reduce((sum, [, m]) => sum + (m.kinds.get(kind) ?? 0), 0)
-		: stats.undated;
-	const active = detail.startsWith(`${current}-`) ? stats.months.get(detail) : undefined;
+	const undated = index
+		? 0
+		: kind
+			? (stats.kinds.get(kind) ?? 0) - entries.reduce((sum, [, m]) => sum + (m.kinds.get(kind) ?? 0), 0)
+			: stats.undated;
+	const active = detail?.date.startsWith(`${current}-`) ? stats.months.get(detail.date) : undefined;
+	const inYear = matched.filter(([month]) => month.startsWith(`${current}-`));
+	const yearCount = inYear.reduce((sum, [, m]) => sum + (kind ? (m.kinds.get(kind) ?? 0) : m.count), 0);
+	const toggleAbout = () => {
+		setDetail(undefined);
+		setAbout(!about);
+	};
+
 	const caption =
 		active &&
-		[...active.kinds]
-			.filter(([k]) => !kind || k === kind)
-			.map(([k, count]) => `${categories[k][0]} ${count.toLocaleString()} ${categories[k][1]}`)
-			.concat(kind ? [] : active.indexes)
-			.join(" · ");
+		(index ||
+			[...active.kinds]
+				.filter(([k]) => !kind || k === kind)
+				.map(([k, count]) => renderSourceCount(k, count))
+				.concat(kind ? [] : active.indexes)
+				.join(" · "));
 	function cells(label: string, unit: string, value: (m: Month) => number) {
 		if (!current) return null;
 		const values = months.map((date) => {
@@ -144,6 +198,7 @@ export function Heatmap({ stats, year }: { stats: Distribution; year: number }) 
 		return values.map((count, i) => {
 			const date = months[i] ?? "";
 			const text = `${date} · ${label}${unit ? ` ${count.toLocaleString()} ${unit}` : ""}`;
+			const pressed = Boolean(count && date === detail?.date && detail.label === label);
 			return (
 				<button
 					key={date}
@@ -152,8 +207,11 @@ export function Heatmap({ stats, year }: { stats: Distribution; year: number }) 
 					className="asset-cell"
 					title={text}
 					aria-label={text}
-					aria-pressed={Boolean(count && date === detail)}
-					onClick={() => setDetail(detail === date ? "" : date)}
+					aria-pressed={pressed}
+					onClick={() => {
+						setAbout(false);
+						setDetail(pressed ? undefined : { date, label });
+					}}
 				>
 					<span style={{ opacity: count ? 0.16 + 0.84 * (count / peak) : 0 }} />
 				</button>
@@ -161,8 +219,15 @@ export function Heatmap({ stats, year }: { stats: Distribution; year: number }) 
 		});
 	}
 	return (
-		<div className="asset-chart" data-dense={!kind && kinds.length > 5}>
-			<Total stats={stats} kinds={kinds} kind={kind} />
+		<div className="asset-chart" data-dense={!filtered && kinds.length > 5}>
+			<Total
+				stats={stats}
+				kinds={kinds}
+				chosen={kind}
+				inventory={inventory}
+				expanded={about}
+				select={(k) => (k ? filter(k) : toggleAbout())}
+			/>
 			<div className="asset-ledger">
 				<div
 					className="asset-grid"
@@ -170,12 +235,11 @@ export function Heatmap({ stats, year }: { stats: Distribution; year: number }) 
 					data-long={kinds.some((k) => (stats.kinds.get(k) ?? 0) >= 1000000)}
 				>
 					<div className="asset-columns">
-						{kind ? (
+						{filtered ? (
 							<button
 								type="button"
 								onClick={() => {
-									setSource(undefined);
-									setDetail("");
+									filter();
 								}}
 							>
 								全部来源
@@ -194,7 +258,8 @@ export function Heatmap({ stats, year }: { stats: Distribution; year: number }) 
 											value={current}
 											onChange={(e) => {
 												setSelected(Number(e.target.value));
-												setDetail("");
+												setDetail(undefined);
+												setAbout(false);
 											}}
 										>
 											{years.map((y) => (
@@ -210,7 +275,7 @@ export function Heatmap({ stats, year }: { stats: Distribution; year: number }) 
 					</div>
 					{current && numbers.map((n) => <span key={n}>{n}</span>)}
 					{kinds
-						.filter((k) => !kind || kind === k)
+						.filter((k) => !filtered || kind === k)
 						.map((k) => {
 							const [label, unit, Icon] = categories[k];
 							return (
@@ -220,13 +285,16 @@ export function Heatmap({ stats, year }: { stats: Distribution; year: number }) 
 										type="button"
 										aria-label={`筛选${label}`}
 										aria-pressed={kind === k}
-										onClick={() => {
-											setSource(kind ? undefined : k);
-											setDetail("");
-										}}
+										onClick={() => filter(k)}
 									>
 										<Icon size={18} />
-										{label}
+										{k === "doc" ? (
+											<span className="asset-doc-label">
+												<span className="asset-doc-prefix">工作</span>文件
+											</span>
+										) : (
+											label
+										)}
 										<strong style={{ "--digits": stats.kinds.get(k)?.toLocaleString().length } as React.CSSProperties}>
 											{stats.kinds.get(k)?.toLocaleString()}
 										</strong>
@@ -237,27 +305,53 @@ export function Heatmap({ stats, year }: { stats: Distribution; year: number }) 
 							);
 						})}
 					{!kind &&
-						indexRows.map((label) => {
-							const Icon = indexes[label];
-							return (
-								<div className="asset-series asset-index" key={label}>
-									<div className="asset-category">
-										<Icon size={15} />
-										{label}
-										<span>{entries.filter(([, m]) => m.indexes.includes(label)).length} 个月</span>
+						indexRows
+							.filter((label) => !index || label === index)
+							.map((label) => {
+								const Icon = indexes[label];
+								return (
+									<div className="asset-series asset-index" key={label}>
+										<button
+											type="button"
+											className="asset-category"
+											aria-label={`筛选${label}`}
+											aria-pressed={index === label}
+											onClick={() => filter(label)}
+										>
+											<Icon size={15} />
+											{label}
+											<span>{entries.filter(([, m]) => m.indexes.includes(label)).length} 个月</span>
+										</button>
+										{cells(label, "", (m) => Number(m.indexes.includes(label)))}
 									</div>
-									{cells(label, "", (m) => Number(m.indexes.includes(label)))}
-								</div>
-							);
-						})}
+								);
+							})}
 				</div>
 				<div className="asset-note" aria-live="polite">
 					{caption ? (
-						`${detail}　${caption}`
+						<span>
+							{detail?.date}　{caption}
+						</span>
 					) : (
 						<>
-							{undated > 0 && `${undated.toLocaleString()} 条无日期，已计入总数。`}
-							{indexRows.length > 0 && !kind && "索引和月记不计入总数。"}
+							{current && (
+								<span>
+									{current} 年 · {index || !stats.total ? `${inYear.length} 个月` : `${yearCount.toLocaleString()} 条`}
+									　
+								</span>
+							)}
+							{undated > 0 && `${undated.toLocaleString()} 条无日期，已计入总数。 `}
+							<button type="button" aria-expanded={about} onClick={toggleAbout}>
+								{about ? "收起" : "统计说明"}
+							</button>
+							{about && (
+								<div>
+									{inventory
+										? "盘点量来自设备授权范围，与已收录记录可能重叠，分别计数。"
+										: "已收录量按保存的记录计数。"}
+									分类显示历年总量，色块显示所选年份的每月分布。{indexRows.length > 0 && "索引和月记只计覆盖月份。"}
+								</div>
+							)}
 						</>
 					)}
 				</div>

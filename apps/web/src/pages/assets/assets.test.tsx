@@ -20,7 +20,8 @@ test("pairing accepts this service's private fragment, while AI setup has no cre
 	])
 		expect(pairCode(url, origin)).toBeUndefined();
 	expect(aiRequest).not.toMatch(/#pair=|[?&]code=|Bearer/);
-	expect(aiRequest).toContain("/download");
+	expect(aiRequest).toContain("/my-assets");
+	expect(aiRequest).not.toMatch(/\/download|下载|(?:打开|启动|跳转到)\s*(?:Yonder\s*)?(?:正式版|桌面版|客户端)/i);
 });
 const skill = { id: "official", name: "personal-discovery", source: "platform" as const, enabled: true };
 test("discovery is a bound platform skill in the main Bot composer, never a name-only shortcut", () => {
@@ -56,7 +57,7 @@ test("monthly indexes never inflate counts or device coverage, undated records s
 	expect(stats.devices.get("b")?.years.size).toBe(0);
 	render(<Heatmap stats={stats} year={2026} />);
 	expect(screen.getByLabelText("切换年份")).toHaveValue("2026");
-	expect(screen.getByRole("img", { name: "已收录 13 条" })).toBeVisible();
+	expect(screen.getByRole("button", { name: "已收录 13 条" })).toBeVisible();
 	const fractions = [...document.querySelectorAll("circle[data-source]")].map((c) =>
 		Number(c.getAttribute("stroke-dasharray")?.split(" ")[0]),
 	);
@@ -65,14 +66,14 @@ test("monthly indexes never inflate counts or device coverage, undated records s
 	fireEvent.click(screen.getByRole("button", { name: "2026-01 · 相册索引" }));
 	expect(screen.getByText(/相册索引 · 相册月记 · 日历索引/)).toBeVisible();
 	fireEvent.change(screen.getByLabelText("切换年份"), { target: { value: "1985" } });
-	expect(screen.getByRole("button", { name: "1985-10 · 文稿 1 份" })).toBeEnabled();
+	expect(screen.getByRole("button", { name: "1985-10 · 工作文件 1 份" })).toBeEnabled();
 	fireEvent.click(screen.getByRole("button", { name: "筛选消息" }));
 	expect(screen.queryByText("1985 年")).toBeNull();
 	expect(screen.queryByText(/无日期/)).toBeNull();
 	expect(screen.getByRole("button", { name: "2026-02 · 消息 7 条" })).toBeEnabled();
-	expect(screen.queryByText("文稿")).toBeNull();
+	expect(screen.queryByRole("button", { name: "筛选工作文件" })).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "全部来源" }));
-	expect(screen.getByText("文稿")).toBeVisible();
+	expect(screen.getByRole("button", { name: "筛选工作文件" })).toBeVisible();
 });
 
 test("index-only months do not draw a ring; undated records have no invented year", () => {
@@ -117,7 +118,7 @@ test("filtering a month removes unrelated counts and indexes from the drilldown"
 	fireEvent.click(screen.getByRole("button", { name: "筛选录音" }));
 	fireEvent.click(screen.getByRole("button", { name: "2023-07 · 录音 3 段" }));
 	expect(screen.getByText("2023-07 录音 3 段")).toBeVisible();
-	expect(screen.getByRole("img", { name: "已收录 7 条" })).toBeVisible();
+	expect(screen.getByRole("button", { name: "已收录 7 条" })).toBeVisible();
 });
 
 test("a single chat remains visible but is not a reason to ask for discoveries", () => {
@@ -137,4 +138,31 @@ test("a single chat remains visible but is not a reason to ask for discoveries",
 	expect(questions.map((q) => q.phrase).join("")).not.toMatch(/改变|改过|几个月|前后/);
 	const across = summarize({ ...data, months: [chat, { ...document, month: "2026-10" }] });
 	expect(discoveryQuestions(across, false, true, 2026).map((q) => q.icon)).toEqual(["year", "photo", "next"]);
+});
+
+test("inventory uses an independent total and opens details for the ring and index rows", () => {
+	const stats = summarize({
+		months: [
+			{ month: "1985-04", kind: "ai", count: 4, deviceId: null },
+			{ month: "2026-04", kind: "wechat", count: 120000, deviceId: null },
+		],
+		undated: [],
+		calendarMonths: ["1985-04"],
+		photoMonths: [],
+	});
+	const view = render(<Heatmap stats={stats} year={2026} inventory />);
+	const total = screen.getByRole("button", { name: `已盘点 ${(120004).toLocaleString()} 条` });
+	fireEvent.click(total);
+	expect(screen.getByText(/分别计数/)).toBeVisible();
+	fireEvent.click(total);
+	expect(screen.getByRole("button", { name: "统计说明" })).toHaveAttribute("aria-expanded", "false");
+	const sector = view.container.querySelector("circle[data-source=ai]");
+	if (!sector) throw Error("missing sector");
+	fireEvent.click(sector);
+	expect(screen.getByRole("button", { name: "筛选AI 对话" })).toHaveAttribute("aria-pressed", "true");
+	expect(screen.getByRole("button", { name: "1985-04 · AI 对话 4 条" })).toBeEnabled();
+	fireEvent.click(screen.getByRole("button", { name: "全部来源" }));
+	fireEvent.click(screen.getByRole("button", { name: "筛选日历索引" }));
+	expect(screen.getByRole("button", { name: "1985-04 · 日历索引" })).toBeEnabled();
+	expect(screen.queryByRole("button", { name: "筛选微信" })).toBeNull();
 });

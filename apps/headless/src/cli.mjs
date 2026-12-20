@@ -147,6 +147,9 @@ function help() {
 用法:
   yonder-headless login [--server URL] [--name 设备名]   交互式登录并注册 computer-control 连接器
   yonder-headless start                                  启动常驻无头守护进程
+  yonder-headless inventory --sources notes,documents [--sync]  仅本地统计，显式 --sync 才同步月度汇总
+    可选来源：photos, documents, notes, ai, recordings, wechat, qq
+  yonder-headless inventory --clear                     删除当前账号的设备盘点汇总
   yonder-headless status                                 查看配置与会话状态
   yonder-headless install-service                        输出系统常驻服务配置（systemd / launchd / schtasks）
   yonder-headless logout                                 清除本地登录配置`);
@@ -157,6 +160,17 @@ switch (cmd) {
 	case "login":
 		await login(flags);
 		break;
+	case "inventory": {
+		const { inventory } = await import("./inventory.mjs");
+		try {
+			const result = await inventory(process.argv.slice(3));
+			if (result) console.log(JSON.stringify(result));
+		} catch (error) {
+			console.error(error.message);
+			process.exitCode = 1;
+		}
+		break;
+	}
 	case "start":
 		await runDaemon();
 		break;
