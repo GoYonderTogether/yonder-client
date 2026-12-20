@@ -153,10 +153,14 @@ function help() {
     仅本地统计指定工作文件目录，不扫描其他来源或目录
   yonder-headless inventory --sources documents --document-root <绝对路径> --pair --server <origin>
     交互式确认后隐藏输入配对码并兑换专用令牌，仅上传该目录的非空成功计数（不含文件名或路径）
+  yonder-headless inventory --sources documents --document-root <绝对路径> --pair --with-excerpts --server <origin>
+    交互式确认后同时上传 .md/.txt 文档的文件名、行号及本地过滤后的文本行（供私有云 Bot 检索，不支持 --pair-stdin）
   yonder-headless inventory --sources documents --document-root <绝对路径> --pair-stdin --server <origin>
     从标准输入读取配对码并兑换专用令牌，仅上传该目录的非空成功计数（不含文件名或路径）
   yonder-headless inventory --sources documents --document-root <绝对路径> --paired-sync --server <origin>
     使用已绑定的配对令牌，再次仅上传同一目录和同一服务源的非空成功计数
+  yonder-headless inventory --sources documents --document-root <绝对路径> --paired-sync --with-excerpts --server <origin>
+    使用已绑定的摘录模式配对令牌，再次同步同一目录计数与文档摘录（须显式匹配配对模式）
   yonder-headless inventory --clear                     删除当前账号的设备盘点汇总
   yonder-headless status                                 查看配置与会话状态
   yonder-headless install-service                        输出系统常驻服务配置（systemd / launchd / schtasks）

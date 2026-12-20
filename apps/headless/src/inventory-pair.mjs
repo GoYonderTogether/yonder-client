@@ -4,15 +4,14 @@ import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { resolveDocumentRoot } from "../../asset-local/catalog.mjs";
 import { apiRequest, configPath } from "./config.mjs";
+import { assertExcerptPayloadSize, collectDocumentExcerpts } from "./document-excerpts.mjs";
 
 const SECRET_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const MAX_CODE_BYTES = 256;
 
-function pairTokenPath(origin, root) {
-	const digest = createHash("sha256")
-		.update(JSON.stringify([origin, root]))
-		.digest("hex")
-		.slice(0, 32);
+function pairTokenPath(origin, root, withExcerpts = false) {
+	const key = withExcerpts ? [origin, root, "excerpts"] : [origin, root];
+	const digest = createHash("sha256").update(JSON.stringify(key)).digest("hex").slice(0, 32);
 	return path.join(path.dirname(configPath()), `inventory-pair-${digest}.json`);
 }
 
@@ -81,7 +80,13 @@ function assertInteractiveTTY(input = process.stdin, output = process.stderr) {
 	}
 }
 
-async function readPairCodeInteractive({ origin, root, input = process.stdin, output = process.stderr }) {
+async function readPairCodeInteractive({
+	origin,
+	root,
+	withExcerpts = false,
+	input = process.stdin,
+	output = process.stderr,
+}) {
 	assertInteractiveTTY(input, output);
 	const wasRaw = Boolean(input.isRaw);
 	const wasFlowing = input.readableFlowing === true;
@@ -91,9 +96,19 @@ async function readPairCodeInteractive({ origin, root, input = process.stdin, ou
 		throw new Error("无法启用隐藏输入，已取消配对。");
 	}
 	const safeRoot = root.replace(/[\p{Cc}]/gu, "?");
-	try {
-		output.write(
-			[
+	const lines = withExcerpts
+		? [
+				"即将发起交互式配对盘点与文档摘录授权（扫描前确认）：",
+				`  服务源: ${origin}`,
+				`  范围: documents（已解析目录: ${safeRoot}）`,
+				"  上传内容: 文档按月计数，以及所选目录内 .md/.txt 文件的文件名（basename）、行号和本地过滤后的文本行",
+				"  用途与风险: 摘录将发送至你的私有云供 Bot 检索，可能包含符合条件文件的完整内容",
+				"  权限与撤销: 仅限上述范围与摘录读取，不授予任何远程控制权限；撤销配对后立即停止访问",
+				"  持久化: 配对成功后保存摘录模式专用令牌，后续 --paired-sync 须显式附带 --with-excerpts",
+				"请粘贴 43 位短时配对码并按回车确认（隐藏输入；留空或 Ctrl-C 取消）。",
+				"配对码（隐藏）: ",
+			]
+		: [
 				"即将发起交互式配对盘点（扫描前确认）：",
 				`  服务源: ${origin}`,
 				`  范围: documents（已解析目录: ${safeRoot}）`,
@@ -101,8 +116,9 @@ async function readPairCodeInteractive({ origin, root, input = process.stdin, ou
 				"  持久化: 配对成功后保存专用令牌，后续通过 --paired-sync 持续同步该目录计数",
 				"请粘贴 43 位短时配对码并按回车确认（隐藏输入；留空或 Ctrl-C 取消）。",
 				"配对码（隐藏）: ",
-			].join("\r\n"),
-		);
+			];
+	try {
+		output.write(lines.join("\r\n"));
 	} catch (error) {
 		try {
 			if (!wasRaw) input.setRawMode(false);
@@ -199,7 +215,7 @@ async function readPairCodeInteractive({ origin, root, input = process.stdin, ou
 	});
 }
 
-async function assertWritableBinding(target, origin, root) {
+async function assertWritableBinding(target, origin, root, withExcerpts = false) {
 	let info;
 	try {
 		info = await lstat(target);
@@ -214,8 +230,17 @@ async function assertWritableBinding(target, origin, root) {
 	} catch {
 		throw new Error("配对令牌文件已损坏，拒绝覆盖。");
 	}
-	if (!record || record.version !== 1 || record.serverOrigin !== origin || record.documentRoot !== root) {
+	if (
+		!record ||
+		record.version !== 1 ||
+		record.serverOrigin !== origin ||
+		record.documentRoot !== root ||
+		(record.excerpts !== undefined && typeof record.excerpts !== "boolean")
+	) {
 		throw new Error("已有配对令牌绑定了不同的服务源或目录，拒绝覆盖。");
+	}
+	if (Boolean(record.excerpts) !== Boolean(withExcerpts)) {
+		throw new Error("已有配对令牌的模式不匹配，拒绝覆盖或升级。");
 	}
 }
 
@@ -233,12 +258,16 @@ async function savePairToken(target, record) {
 	}
 }
 
-async function loadPairToken(target, origin, root) {
+async function loadPairToken(target, origin, root, withExcerpts = false) {
 	let info;
 	try {
 		info = await lstat(target);
 	} catch {
-		throw new Error("未找到配对令牌文件，请先使用 --pair-stdin 完成配对。");
+		throw new Error(
+			withExcerpts
+				? "未找到配对令牌文件，请先使用 --pair --with-excerpts 完成配对。"
+				: "未找到配对令牌文件，请先使用 --pair-stdin 完成配对。",
+		);
 	}
 	if (info.isSymbolicLink() || !info.isFile()) throw new Error("配对令牌文件无效。");
 	if (process.platform !== "win32" && (info.mode & 0o077) !== 0) {
@@ -255,10 +284,14 @@ async function loadPairToken(target, origin, root) {
 		record.version !== 1 ||
 		record.serverOrigin !== origin ||
 		record.documentRoot !== root ||
+		(record.excerpts !== undefined && typeof record.excerpts !== "boolean") ||
 		typeof record.token !== "string" ||
 		!SECRET_PATTERN.test(record.token)
 	) {
 		throw new Error("配对令牌与当前服务源或目录不匹配。");
+	}
+	if (Boolean(record.excerpts) !== Boolean(withExcerpts)) {
+		throw new Error("配对令牌模式与请求不匹配，请显式指定一致的 --with-excerpts 选项。");
 	}
 	return record.token;
 }
@@ -267,12 +300,12 @@ function statusSuffix(error) {
 	return Number.isInteger(error?.status) ? `（HTTP ${error.status}）` : "";
 }
 
-async function redeemCode(origin, code) {
+async function redeemCode(origin, code, withExcerpts = false) {
 	let redeemed;
 	try {
 		redeemed = await apiRequest(origin, "/v1/memory/inventory-pair/redeem", {
 			method: "POST",
-			body: { code },
+			body: withExcerpts ? { code, excerpts: true } : { code },
 			redirect: "error",
 		});
 	} catch (error) {
@@ -285,13 +318,13 @@ async function redeemCode(origin, code) {
 	return token;
 }
 
-async function uploadSnapshot(origin, token, snapshot) {
+async function uploadSnapshot(origin, token, snapshot, excerpts) {
 	let result;
 	try {
 		result = await apiRequest(origin, "/v1/memory/inventory-pair/snapshot", {
 			method: "PUT",
 			token,
-			body: snapshot,
+			body: excerpts !== undefined ? { inventory: snapshot, excerpts } : snapshot,
 			redirect: "error",
 		});
 	} catch (error) {
@@ -300,36 +333,57 @@ async function uploadSnapshot(origin, token, snapshot) {
 	if (result?.ok !== true) throw new Error("配对盘点上传未确认成功。");
 }
 
-export async function syncPairedInventory({ server, documentRoot, pair = false, pairStdin, scanDocuments }) {
+export async function syncPairedInventory({
+	server,
+	documentRoot,
+	pair = false,
+	pairStdin = false,
+	withExcerpts = false,
+	scanDocuments,
+	scanExcerpts,
+}) {
 	if (pair && pairStdin) throw new Error("--pair 与 --pair-stdin 不得同时使用。");
+	if (withExcerpts && pairStdin) throw new Error("--with-excerpts 不得与 --pair-stdin 同时使用。");
 	const origin = parseStrictOrigin(server);
 	const { path: root } = await resolveDocumentRoot(documentRoot);
-	const target = pairTokenPath(origin, root);
+	const target = pairTokenPath(origin, root, withExcerpts);
 	assertDistinctTokenPath(target);
+	const collectExcerpts = async (snapshot) => {
+		if (!withExcerpts) return undefined;
+		const collected =
+			typeof scanExcerpts === "function" ? await scanExcerpts(root) : await collectDocumentExcerpts(root);
+		const excerpts = collected?.excerpts;
+		if (!Array.isArray(excerpts)) throw new Error("文档摘录采集结果无效。");
+		assertExcerptPayloadSize(snapshot, excerpts, collected?.stats);
+		return excerpts;
+	};
 	if (pair || pairStdin) {
 		if (pair) assertInteractiveTTY();
-		await assertWritableBinding(target, origin, root);
-		const code = pair ? await readPairCodeInteractive({ origin, root }) : await readPairCode();
+		await assertWritableBinding(target, origin, root, withExcerpts);
+		const code = pair ? await readPairCodeInteractive({ origin, root, withExcerpts }) : await readPairCode();
 		const snapshot = await scanDocuments();
 		if (!isValidDocumentsSnapshot(snapshot)) {
 			throw new Error("指定工作文件目录未产生有效且非空的成功计数，未上传。");
 		}
-		const token = await redeemCode(origin, code);
-		await uploadSnapshot(origin, token, snapshot);
+		const excerpts = await collectExcerpts(snapshot);
+		const token = await redeemCode(origin, code, withExcerpts);
+		await uploadSnapshot(origin, token, snapshot, excerpts);
 		await savePairToken(target, {
 			version: 1,
 			serverOrigin: origin,
 			documentRoot: root,
 			token,
+			...(withExcerpts ? { excerpts: true } : {}),
 			pairedAt: new Date().toISOString(),
 		});
 		return snapshot;
 	}
-	const token = await loadPairToken(target, origin, root);
+	const token = await loadPairToken(target, origin, root, withExcerpts);
 	const snapshot = await scanDocuments();
 	if (!isValidDocumentsSnapshot(snapshot)) {
 		throw new Error("指定工作文件目录未产生有效且非空的成功计数，未上传。");
 	}
-	await uploadSnapshot(origin, token, snapshot);
+	const excerpts = await collectExcerpts(snapshot);
+	await uploadSnapshot(origin, token, snapshot, excerpts);
 	return snapshot;
 }

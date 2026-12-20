@@ -2,6 +2,7 @@ import { parseArgs } from "node:util";
 import { buildInventory } from "../../asset-local/inventory.mjs";
 import { scan, sources } from "../../asset-local/sources.mjs";
 import { apiRequest, loadConfig, refreshSession } from "./config.mjs";
+import { collectDocumentExcerpts } from "./document-excerpts.mjs";
 import { syncPairedInventory } from "./inventory-pair.mjs";
 
 // Keep only counters, even for sources that supply a text excerpt to the scanner.
@@ -70,6 +71,7 @@ export async function inventory(args) {
 				pair: { type: "boolean" },
 				"pair-stdin": { type: "boolean" },
 				"paired-sync": { type: "boolean" },
+				"with-excerpts": { type: "boolean" },
 				server: { type: "string" },
 			},
 		}));
@@ -82,10 +84,13 @@ export async function inventory(args) {
 	const pair = Boolean(values.pair);
 	const pairStdin = Boolean(values["pair-stdin"]);
 	const pairedSync = Boolean(values["paired-sync"]);
+	const withExcerpts = Boolean(values["with-excerpts"]);
 	const paired = pair || pairStdin || pairedSync;
 	const selected = values.sources === undefined ? [] : [...new Set(values.sources.split(",").map((s) => s.trim()))];
 	if (pairStdin && pairedSync) throw new Error("--pair-stdin 与 --paired-sync 不得同时使用。");
 	if (pair && (pairStdin || pairedSync)) throw new Error("--pair 不得与 --pair-stdin 或 --paired-sync 同时使用。");
+	if (withExcerpts && !(pair || pairedSync))
+		throw new Error("--with-excerpts 仅可与 --pair 或 --paired-sync 配合使用，不得与 --pair-stdin 配合。");
 	if (!paired && values.server !== undefined)
 		throw new Error("--server 仅可与 --pair、--pair-stdin 或 --paired-sync 配合使用。");
 	if (paired && values.server === undefined) throw new Error("配对盘点必须显式提供 --server。");
@@ -104,18 +109,35 @@ export async function inventory(args) {
 		if (!documentRoot.trim() || documentRoot.includes("\0")) throw new Error("--document-root 必须为非空绝对路径。");
 	}
 	if (paired) {
+		let excerptStats = null;
 		const result = await syncPairedInventory({
 			server: values.server,
 			documentRoot,
 			pair,
 			pairStdin,
+			withExcerpts,
 			scanDocuments: () => countInventory(selected, { documentRoot }),
+			...(withExcerpts
+				? {
+						scanExcerpts: async (root) => {
+							const collected = await collectDocumentExcerpts(root);
+							excerptStats = collected.stats;
+							return collected;
+						},
+					}
+				: {}),
 		});
-		console.error(
-			pair || pairStdin
-				? "已通过配对令牌同步指定工作文件目录的盘点计数。"
-				: "已使用配对令牌同步指定工作文件目录的盘点计数。",
-		);
+		if (withExcerpts) {
+			console.error(
+				`已通过配对令牌同步指定工作文件目录的盘点计数与文档摘录（包含 ${excerptStats?.included ?? 0} 行，忽略 ${excerptStats?.linesOmitted ?? 0} 行，跳过 ${excerptStats?.filesSkipped ?? 0} 个文件）。`,
+			);
+		} else {
+			console.error(
+				pair || pairStdin
+					? "已通过配对令牌同步指定工作文件目录的盘点计数。"
+					: "已使用配对令牌同步指定工作文件目录的盘点计数。",
+			);
+		}
 		return result;
 	}
 	const config = values.sync || values.clear ? await session() : null;

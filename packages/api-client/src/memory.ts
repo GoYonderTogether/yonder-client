@@ -53,6 +53,14 @@ export interface InventoryPairTicket {
 
 export interface InventoryPairStatus {
 	state: InventoryPairState;
+	excerptCount?: number;
+}
+
+export interface InventoryExcerpt {
+	id: string;
+	title: string;
+	line: number;
+	text: string;
 }
 
 export function memoryEndpoints(client: ApiClient) {
@@ -60,11 +68,20 @@ export function memoryEndpoints(client: ApiClient) {
 		memoryCoverage(signal?: AbortSignal): Promise<MemoryCoverage> {
 			return client.request("/v1/memory/coverage", signal ? { signal } : undefined);
 		},
-		createInventoryPair(): Promise<InventoryPairTicket> {
-			return client.request("/v1/memory/inventory-pair/create", { method: "POST", body: {} });
+		createInventoryPair(excerpts = false): Promise<InventoryPairTicket> {
+			return client.request("/v1/memory/inventory-pair/create", {
+				method: "POST",
+				body: excerpts ? { excerpts: true } : {},
+			});
 		},
 		inventoryPairStatus(pairId: string, signal?: AbortSignal): Promise<InventoryPairStatus> {
 			return client.request(`/v1/memory/inventory-pair/${encodeURIComponent(pairId)}`, signal ? { signal } : undefined);
+		},
+		inventoryExcerpt(id: string, signal?: AbortSignal): Promise<InventoryExcerpt> {
+			return client.request(
+				`/v1/memory/inventory-pair/excerpts/${encodeURIComponent(id)}`,
+				signal ? { signal } : undefined,
+			);
 		},
 		revokeInventoryPair(pairId: string): Promise<{ ok: true }> {
 			return client.request(`/v1/memory/inventory-pair/${encodeURIComponent(pairId)}`, { method: "DELETE" });

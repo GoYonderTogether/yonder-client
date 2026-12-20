@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { BrandedQrCode, Button, CodeField, PhoneField, TextInput } from "@yonder/ui-components";
 import { ApiError, keys, useApi, useData, useDataQueryClient, useSessionStore } from "@yonder/ui-data";
-import { Copy, FileText, X } from "lucide-react";
+import { Copy, FileSearch, FileText, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useHref, useNavigate } from "react-router";
@@ -16,8 +16,10 @@ import {
 import { BUILD_VERSION, PRODUCTION_API_ORIGIN } from "../../lib/config.ts";
 import { useDeviceInfo } from "../../lib/device-info.ts";
 
-const inventoryInstruction = (origin: string) =>
-	`请先询问我要盘点哪个文档目录，等我给出绝对路径后，在交互式终端运行 \`yonder-headless inventory --sources documents --document-root <selected absolute path> --server ${origin} --pair\`。只同步每月数量，不读取或上传原文。终端提示配对码时停下来，由我本人私下粘贴确认；不要索要配对码，也不要把它放进命令、URL、存储或日志。`;
+const inventoryInstruction = (origin: string, withExcerpts = false) =>
+	withExcerpts
+		? `请先询问我要盘点哪个文档目录，等我给出绝对路径后，在交互式终端运行 \`yonder-headless inventory --sources documents --document-root <selected absolute path> --server ${origin} --pair --with-excerpts\`。会同步每月数量，以及所选目录的 Markdown 和 TXT 文件名与过滤后的原文行（可能包含全文）。终端提示配对码时停下来，由我本人私下粘贴确认；不要索要配对码，也不要把它放进命令、URL、存储或日志。`
+		: `请先询问我要盘点哪个文档目录，等我给出绝对路径后，在交互式终端运行 \`yonder-headless inventory --sources documents --document-root <selected absolute path> --server ${origin} --pair\`。只同步每月数量，不读取或上传原文。终端提示配对码时停下来，由我本人私下粘贴确认；不要索要配对码，也不要把它放进命令、URL、存储或日志。`;
 
 const publicAiRequest = (origin: string) =>
 	`请帮我在 Yonder「个人数字资产」页（${origin}/my-assets）盘点文档。先运行 yonder-headless --help 确认支持 --pair；不可用就停下，告诉我可以留在本页与 Yonder 对话。可用时提醒我先在本页点「免登录体验」或登录已有账号，再打开「管理资料 → 连接电脑盘点文档」。${inventoryInstruction(origin)}不要打开其他应用、代我登录或授权，不要读取凭据、剪贴板或原文。`;
@@ -109,7 +111,8 @@ export function InventoryPair({ accountId, onSynced }: { accountId: string; onSy
 	const api = useApi();
 	const [pairId, setPairId] = useState(() => readPairId(accountId));
 	const [ticket, setTicket] = useState<{ code: string; expiresAt: string }>();
-	const [busy, setBusy] = useState<"" | "create" | "revoke">("");
+	const [mode, setMode] = useState<"counts" | "excerpts" | null>(null);
+	const [busy, setBusy] = useState<"" | "create" | "create-excerpts" | "revoke">("");
 	const [manual, setManual] = useState<"instruction" | "code" | null>(null);
 	const [message, setMessage] = useState("");
 	const [timedOut, setTimedOut] = useState(false);
@@ -142,7 +145,7 @@ export function InventoryPair({ accountId, onSynced }: { accountId: string; onSy
 		const timer = setTimeout(
 			() => {
 				setTicket(undefined);
-				setManual((m) => (m === "code" ? null : m));
+				setManual(null);
 			},
 			Math.max(0, ms),
 		);
@@ -177,13 +180,14 @@ export function InventoryPair({ accountId, onSynced }: { accountId: string; onSy
 			writePairId(accountId, "");
 			setPairId("");
 			setTicket(undefined);
+			setMode(null);
 			setManual(null);
 			setMessage("配对已过期，请重新连接。");
 			return;
 		}
 		if (state === "connected" || state === "synced") {
 			setTicket(undefined);
-			setManual((m) => (m === "code" ? null : m));
+			setManual(null);
 			setMessage((m) => (m === "撤销失败，请重试。" ? m : ""));
 		}
 		if (state === "synced" && syncedId.current !== pairId) {
@@ -192,19 +196,20 @@ export function InventoryPair({ accountId, onSynced }: { accountId: string; onSy
 		}
 	}, [accountId, errStatus, pairId, state]);
 
-	async function start() {
+	async function start(excerpts = false) {
 		if (busy || pairId) return;
-		setBusy("create");
+		setBusy(excerpts ? "create-excerpts" : "create");
 		setMessage("");
 		setManual(null);
 		setTimedOut(false);
 		try {
-			const created = await api.createInventoryPair();
+			const created = excerpts ? await api.createInventoryPair(true) : await api.createInventoryPair();
 			writePairId(accountId, created.pairId);
 			if (!alive.current) return;
 			syncedId.current = "";
 			setPollStartedAt(Date.now());
 			setPairId(created.pairId);
+			setMode(excerpts ? "excerpts" : "counts");
 			setTicket({ code: created.code, expiresAt: created.expiresAt });
 		} catch {
 			if (alive.current) setMessage("暂时无法生成配对码，请稍后重试。");
@@ -227,6 +232,7 @@ export function InventoryPair({ accountId, onSynced }: { accountId: string; onSy
 			syncedId.current = "";
 			setPairId("");
 			setTicket(undefined);
+			setMode(null);
 			setManual(null);
 			setMessage("已撤销文档盘点配对。");
 		} catch {
@@ -237,8 +243,8 @@ export function InventoryPair({ accountId, onSynced }: { accountId: string; onSy
 	}
 
 	async function copy(kind: "instruction" | "code") {
-		const text = kind === "code" ? ticket?.code : inventoryInstruction(window.location.origin);
-		if (!text) return;
+		if (!ticket || (kind === "instruction" && !mode)) return;
+		const text = kind === "code" ? ticket.code : inventoryInstruction(window.location.origin, mode === "excerpts");
 		try {
 			await navigator.clipboard.writeText(text);
 			if (!alive.current) return;
@@ -251,9 +257,18 @@ export function InventoryPair({ accountId, onSynced }: { accountId: string; onSy
 		}
 	}
 
+	const excerptCount = status.data?.excerptCount;
+	const syncedText =
+		typeof excerptCount === "number"
+			? excerptCount > 0
+				? `已同步每月文档数量；已同步 ${excerptCount.toLocaleString()} 行过滤后的原文。`
+				: "已同步每月文档数量；未同步原文行。"
+			: mode === "counts"
+				? "已同步每月文档数量，不传原文。"
+				: "已同步每月文档数量；未返回原文行数。";
 	const stateText =
 		state === "synced"
-			? "已同步每月文档数量，不传原文。"
+			? syncedText
 			: paused
 				? authError
 					? "暂时无法检查配对状态。"
@@ -261,13 +276,19 @@ export function InventoryPair({ accountId, onSynced }: { accountId: string; onSy
 						? "电脑已连接，等待同步超时。可重试检查或撤销配对。"
 						: "状态检查已暂停，可重试或撤销。"
 				: state === "connected"
-					? "电脑已连接，正在统计每月数量，不传原文…"
+					? mode === "excerpts"
+						? "电脑已连接，正在统计每月数量并同步过滤后的原文行…"
+						: mode === "counts"
+							? "电脑已连接，正在统计每月数量，不传原文…"
+							: "电脑已连接，正在等待同步结果…"
 					: status.isError
 						? "状态检查失败，正在重试…"
 						: state === "pending"
-							? ticket
-								? "先把指令发给 AI。配对码只粘贴到电脑终端，两分钟内有效。只同步每月数量，不传原文。"
-								: "等待终端连接。如未保存配对码，请撤销后重新连接。只同步每月数量，不传原文。"
+							? ticket && mode
+								? mode === "excerpts"
+									? "先把指令发给 AI。配对码只粘贴到电脑终端，两分钟内有效。将同步每月数量及所选目录 Markdown/TXT 的文件名与过滤后的原文行。"
+									: "先把指令发给 AI。配对码只粘贴到电脑终端，两分钟内有效。只同步每月数量，不传原文。"
+								: "等待终端连接。如未保存配对码，请撤销后重新连接。"
 							: pairId
 								? "正在检查配对状态…"
 								: "";
@@ -279,17 +300,25 @@ export function InventoryPair({ accountId, onSynced }: { accountId: string; onSy
 	if (!pairId) {
 		return (
 			<>
-				<button className="inline-action" type="button" disabled={Boolean(busy)} onClick={() => void start()}>
+				<button className="inline-action" type="button" disabled={Boolean(busy)} onClick={() => void start(false)}>
 					<FileText size={16} />
 					{busy === "create" ? "正在生成…" : "连接电脑盘点文档"}
 				</button>
+				<button className="inline-action" type="button" disabled={Boolean(busy)} onClick={() => void start(true)}>
+					<FileSearch size={16} />
+					{busy === "create-excerpts" ? "正在生成…" : "连接并检索原文"}
+				</button>
+				<small>
+					所选目录的 Markdown 和 TXT
+					文件名及过滤后的原文行会同步至私人云端，可能包含全文。撤销后停止同步并移除索引，已发送的消息保留。
+				</small>
 				{message && <small role="status">{message}</small>}
 			</>
 		);
 	}
 	return (
 		<>
-			{state !== "connected" && state !== "synced" && (
+			{state !== "connected" && state !== "synced" && ticket && mode && (
 				<button
 					className="inline-action"
 					type="button"
@@ -306,12 +335,12 @@ export function InventoryPair({ accountId, onSynced }: { accountId: string; onSy
 					复制临时配对码
 				</button>
 			)}
-			{manual === "instruction" && (
+			{manual === "instruction" && ticket && mode && (
 				<textarea
 					rows={4}
-					aria-label="公开盘点指令"
+					aria-label={mode === "excerpts" ? "原文检索盘点指令" : "公开盘点指令"}
 					readOnly
-					value={inventoryInstruction(window.location.origin)}
+					value={inventoryInstruction(window.location.origin, mode === "excerpts")}
 					onFocus={(e) => e.target.select()}
 				/>
 			)}

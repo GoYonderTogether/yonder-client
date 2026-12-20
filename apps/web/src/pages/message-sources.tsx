@@ -1,7 +1,7 @@
 import { sourceFaviconUrl } from "@yonder/chat-model";
 import { BRANDS, type Run } from "@yonder/protocol";
 import { BrandIcon, Button } from "@yonder/ui-components";
-import { useMemoryFile, useMessages } from "@yonder/ui-data";
+import { useApi, useMemoryFile, useMessages } from "@yonder/ui-data";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { ChevronDown, FileText, Globe, MessageCircle, Mic } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
@@ -23,8 +23,13 @@ import {
 import { SourcePopover } from "./message-source-popover.tsx";
 
 const iconSize = "size-[var(--icon-sm)] shrink-0";
+const inventoryExcerptPath = /^\/inventory-excerpts\/([0-9a-f]{64})$/;
 const row =
 	"flex items-center w-full min-w-0 gap-[var(--spacing-2)] py-[var(--spacing-1)] text-start rounded-[var(--radius-control-sm)] hover:text-[var(--color-text-primary)] focus-visible:underline";
+
+function inventoryExcerptId(path: string | undefined) {
+	return path ? (inventoryExcerptPath.exec(path)?.[1] ?? null) : null;
+}
 
 function SourceFavicon({ url }: { url: string }) {
 	const [failed, setFailed] = useState(false);
@@ -126,6 +131,7 @@ export function MessageSources({
 								dismiss={dismiss}
 								conversationId={here ?? run?.conversationId}
 								read={here ? select : undefined}
+								readExcerpt={select}
 							/>
 						),
 					)}
@@ -174,10 +180,12 @@ function MemoryRows({
 	label,
 	conversationId,
 	read,
+	readExcerpt,
 	dismiss,
 }: {
 	dismiss: () => void;
 	read: ((source: MemorySource) => void) | undefined;
+	readExcerpt: (source: MemorySource) => void;
 	entries: SourceEntry[];
 	label: string;
 	conversationId: string | undefined;
@@ -227,7 +235,8 @@ function MemoryRows({
 								else if (read) read(entry.source);
 								else void navigate(`/messages/${encodeURIComponent(id)}`, { state: { statusMessageId: messageId } });
 							} else if (path) {
-								if (read) read(entry.source);
+								if (inventoryExcerptId(path)) readExcerpt(entry.source);
+								else if (read) read(entry.source);
 								else void openFile(path, title);
 							}
 						}}
@@ -245,6 +254,7 @@ function MemoryRows({
 function SourceDetail({ source, close }: { source: MemorySource; close: () => void }) {
 	const { t } = useTranslation();
 	const { mode } = useShellChrome();
+	const excerptId = inventoryExcerptId(source.path);
 	usePreviewHistory(close);
 	return (
 		<Overlay
@@ -256,13 +266,45 @@ function SourceDetail({ source, close }: { source: MemorySource; close: () => vo
 			mobileBackLabel={t("app.back")}
 		>
 			<div className="p-[var(--spacing-4)]">
-				{source.path ? (
+				{excerptId ? (
+					<SourceInventoryExcerpt key={excerptId} id={excerptId} />
+				) : source.path ? (
 					<SourceFile path={source.path} />
 				) : source.messageId && source.conversationId ? (
 					<SourceMessage conversationId={source.conversationId} id={source.messageId} />
 				) : null}
 			</div>
 		</Overlay>
+	);
+}
+
+function SourceInventoryExcerpt({ id }: { id: string }) {
+	const { t } = useTranslation();
+	const api = useApi();
+	const [text, setText] = useState<string | null>();
+	useEffect(() => {
+		const controller = new AbortController();
+		const load = async () => {
+			try {
+				const excerpt = await api.inventoryExcerpt(id, controller.signal);
+				if (controller.signal.aborted) return;
+				setText(excerpt && excerpt.id === id && typeof excerpt.text === "string" ? excerpt.text : null);
+			} catch {
+				if (controller.signal.aborted) return;
+				setText(null);
+			}
+		};
+		void load();
+		return () => controller.abort();
+	}, [api, id]);
+	if (text === undefined) return <p role="status">{t("app.loading")}</p>;
+	if (text === null) return <p role="alert">{t("app.loadFailed")}</p>;
+	return text.trim() ? (
+		<pre className="m-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-[var(--color-text-primary)] [font:inherit]">
+			{text}
+		</pre>
+	) : (
+		<p role="status">{t("memory.noContent")}</p>
 	);
 }
 
