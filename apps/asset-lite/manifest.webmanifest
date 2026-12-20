@@ -1,0 +1,11 @@
+{
+	"name": "Yonder · 个人数字资产",
+	"short_name": "Yonder",
+	"lang": "zh-CN",
+	"display": "standalone",
+	"start_url": "./",
+	"scope": "./",
+	"background_color": "#faf9f4",
+	"theme_color": "#faf9f4",
+	"icons": [{ "src": "./avatar.png", "sizes": "384x384", "type": "image/png" }]
+}

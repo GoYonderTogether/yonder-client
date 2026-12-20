@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#faf9f4">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="./avatar.png">
+<link rel="apple-touch-icon" href="./avatar.png">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="stylesheet" href="./style.css">
+<title>个人数字资产 · Yonder</title>
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<header class="bar frame">
+  <a class="logo" href="#top">Yonder</a><span class="sub">个人数字资产</span>
+  <div class="spacer"></div>
+  <button type="button" id="manage" class="plain" hidden>管理来源</button>
+  <button type="button" id="app" class="plain">轻量版</button>
+  <button type="button" class="bot button" data-chat><img width="28" height="28" src="./avatar.png" alt="">问 Yonder</button>
+</header>
+<main class="frame" id="top">
+  <noscript>请开启 JavaScript 使用个人数字资产。</noscript>
+  <p id="alert" role="alert" hidden></p>
+  <section id="hero">
+    <p class="tag">在 AI 奇点前夕，整合你的数字资产</p>
+    <h1>你知道自己过去十年，<br>留下了多少东西吗？</h1>
+    <div class="row center">
+      <button type="button" id="connect" class="primary" disabled>连接这台设备</button>
+      <button type="button" id="copy">复制给 AI 助手</button>
+    </div>
+    <p id="hint" role="status">正在连接本机服务…</p>
+    <textarea id="manual" rows="5" readonly hidden aria-label="手动复制指令"></textarea>
+    <div id="ruler" aria-hidden="true"></div>
+  </section>
+  <section id="summary" hidden>
+    <div class="row"><span class="tag">我的数字人生</span><span class="spacer"></span><span id="status" role="status"></span></div>
+    <h1 id="years">时间轴</h1>
+    <div id="period" hidden><button type="button" id="switchPeriod">全部年份</button><small id="outside"></small></div>
+    <div id="heat"></div>
+    <div class="bar"><small id="coverage"></small><div class="spacer"></div><small>少 <i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i><i class="l5"></i> 多</small></div>
+    <div id="detail" hidden></div>
+  </section>
+  <div id="report" hidden>
+    <section><h2>我的设备</h2><div id="devices"></div><div id="scopes"></div><button type="button" id="adjust">管理资料来源</button></section>
+    <section><h2>我留下了多少记录？</h2><div id="stats"></div><p id="note"></p></section>
+    <section id="review">
+      <h2 id="annual">年度复盘</h2>
+      <div id="outlook"></div>
+      <div id="disclosure"></div>
+      <div class="row">
+        <button type="button" id="generate" class="primary">生成我的复盘</button>
+        <button type="button" data-chat>问问 Yonder</button>
+      </div>
+    </section>
+    <footer class="bar"><span>Yonder · 个人数字资产</span><span class="spacer"></span><button type="button" id="clear" class="plain">清除盘点</button></footer>
+  </div>
+</main>
+<dialog id="sheet" aria-labelledby="dialog-title">
+  <div class="bar"><h2 id="dialog-title">管理</h2><button type="button" data-close class="x" aria-label="关闭">×</button></div>
+  <div id="body"></div>
+  <p id="issue" role="alert" hidden></p>
+  <div class="row" id="actions"></div>
+</dialog>
+<dialog id="chat" aria-label="与 Yonder 对话">
+  <div class="bar">
+    <img src="./avatar.png" alt="" width="38" height="38">
+    <div><b>Yonder</b><small id="bot-status"></small></div>
+    <button type="button" data-close class="x" aria-label="关闭对话">×</button>
+  </div>
+  <div id="messages" role="log" aria-live="polite"></div>
+  <div id="suggestions"></div>
+  <form id="composer">
+    <textarea id="question" maxlength="1200" aria-label="消息" rows="2" required placeholder="问问我的过去…" autocomplete="off"></textarea>
+    <button class="primary" type="submit" aria-label="发送">↑</button>
+  </form>
+  <small id="chat-scope"></small>
+</dialog>
+</body>
+</html>
