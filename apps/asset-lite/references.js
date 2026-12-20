@@ -1,7 +1,16 @@
 // The local index may have screened many more records than the assistant saw.
 // Never infer review coverage from citations in older, saved responses.
-function trail({ research, evidence = [] }) {
-	const cited = `引用 ${evidence.length} 条`;
+function bySource(evidence = []) {
+	const groups = new Map();
+	for (const item of evidence) {
+		const key = String(item.n ?? "").trim() || Symbol();
+		if (!groups.has(key)) groups.set(key, []);
+		groups.get(key).push(item);
+	}
+	return [...groups.values()];
+}
+function trail({ research }, count) {
+	const cited = `引用 ${count} 条`;
 	return Number.isSafeInteger(research?.reviewed)
 		? `查阅 ${research.reviewed.toLocaleString("zh-CN")} 条 · ${cited}`
 		: cited;
@@ -75,7 +84,24 @@ export function createReferences({ sheet, node, button, icon, api }) {
 		return details;
 	}
 
-	function source(item, focused, old) {
+	function fragment(item) {
+		const context = node("div", "", "source-fragment");
+		if (direct(item)) {
+			const position = item.excerpt.indexOf(item.quote);
+			context.append(
+				item.excerpt.slice(0, position),
+				node("mark", item.quote),
+				item.excerpt.slice(position + item.quote.length),
+			);
+		} else {
+			context.textContent = item.excerpt;
+		}
+		return context;
+	}
+
+	function source(items, focused, old) {
+		const quotes = items.filter(direct);
+		const item = quotes[0] || items.find((entry) => entry.excerpt) || items[0];
 		const el = node("div", "", "reference-entry");
 		const header = node("div", "", "reference-meta");
 		const relation = direct(item) ? "直接引用" : "关联资料";
@@ -87,29 +113,26 @@ export function createReferences({ sheet, node, button, icon, api }) {
 		const title = node("div", item.title || item.kind, "reference-title");
 		if (old && item.n) title.prepend(node("span", item.n, "source-index"));
 		el.append(header, title);
-		const context = node("div", "", "source-fragment");
-		if (direct(item)) {
-			const position = item.excerpt.indexOf(item.quote);
-			context.append(
-				item.excerpt.slice(0, position),
-				node("mark", item.quote),
-				item.excerpt.slice(position + item.quote.length),
-			);
-		} else if (item.excerpt) {
-			context.textContent = item.excerpt;
-		}
 		if (item.moment) el.append(node("div", item.moment, "moment"));
 		if (Array.isArray(item.photoIds) && item.photoIds.length) el.append(preview(item));
-		if (context.childNodes.length) {
-			if (focused) el.append(context);
-			else {
-				const info = node("details");
-				info.append(
-					node("summary", direct(item) ? `“${item.quote}”` : item.moment ? "查看时间线索" : "查看摘录"),
-					context,
-				);
-				el.append(info);
-			}
+		if (!item.excerpt) return el;
+		if (focused) {
+			el.append(fragment(item));
+			return el;
+		}
+		let expanded;
+		for (const entry of quotes.length ? quotes : [item]) {
+			const info = node("details");
+			const label = direct(entry) ? `“${entry.quote}”` : entry.moment ? "查看时间线索" : "查看摘录";
+			info.append(node("summary", label));
+			info.ontoggle = () => {
+				info.querySelector(".source-fragment")?.remove();
+				if (!info.open) return;
+				if (expanded && expanded !== info) expanded.open = false;
+				expanded = info;
+				info.append(fragment(entry));
+			};
+			el.append(info);
 		}
 		return el;
 	}
@@ -118,19 +141,23 @@ export function createReferences({ sheet, node, button, icon, api }) {
 		if (item) {
 			const actions = button("查看全部来源", () => open(record));
 			actions.prepend(icon("BookOpen"));
-			sheet("引用出处", [source(item, true, !research)], actions);
+			sheet("引用出处", [source([item], true, !research)], actions);
 			return;
 		}
 		const summary = node("div", "", "kind-summary");
+		const sources = bySource(evidence);
+		const notes = [];
 		if (Number.isSafeInteger(research?.scanned))
-			summary.append(node("small", `本机筛查了 ${research.scanned.toLocaleString("zh-CN")} 条记录`));
+			notes.push(`本机筛查了 ${research.scanned.toLocaleString("zh-CN")} 条记录`);
+		if (sources.length < evidence.length) notes.push(`共 ${evidence.length} 处引用`);
+		if (notes.length) summary.append(node("small", notes.join(" · ")));
 		const groups = node("div", "", "review-groups");
 		for (const [name, n] of Object.entries(research?.byKind || {})) {
 			if (Number.isSafeInteger(n) && n > 0) groups.append(node("span", `${name} · ${n}`));
 		}
 		if (groups.childElementCount) summary.append(groups);
 		if (!evidence.length) summary.append(node("div", "这次没有引用具体记录。"));
-		sheet(trail(record), [summary, ...evidence.map((entry) => source(entry, false, !research))]);
+		sheet(trail(record, sources.length), [summary, ...sources.map((entries) => source(entries, false, !research))]);
 	}
 	function prose(record, section) {
 		const text = record[section];
@@ -153,7 +180,9 @@ export function createReferences({ sheet, node, button, icon, api }) {
 	}
 	function addEvidence(el, record) {
 		if (!record.evidence?.length && !record.research) return;
-		const refs = button(trail(record), () => open(record), "citation-index");
+		const count = bySource(record.evidence).length;
+		const occurrences = count < record.evidence?.length ? `（${record.evidence.length} 处）` : "";
+		const refs = button(trail(record, count) + occurrences, () => open(record), "citation-index");
 		refs.prepend(icon("BookOpen"));
 		refs.append(icon("ChevronRight"));
 		el.append(refs);
