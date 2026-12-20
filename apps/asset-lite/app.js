@@ -1,3 +1,5 @@
+import { createReferences, discoveryPrompts } from "./references.js";
+
 // This entry point is served by the signed-in local companion, never a file picker.
 const $ = (id) => document.getElementById(id);
 const node = (tag, text = "", cls = "") => {
@@ -80,7 +82,7 @@ async function api(path, body) {
 		throw Error("授权已过期，请重新连接。");
 	}
 	if (!res.ok) throw Error(info.error || "本机服务暂时无法完成请求。");
-	if (body && !path.startsWith("pair")) updates?.postMessage(null);
+	if (body && path !== "previews" && !path.startsWith("pair")) updates?.postMessage(null);
 	return info;
 }
 
@@ -90,6 +92,7 @@ function sheet(title, visible, ...buttons) {
 	$("actions").replaceChildren(...buttons);
 	notice("issue");
 	if (!$("sheet").open) $("sheet").showModal();
+	$("sheet").scrollTop = 0;
 }
 const dismiss = () => $("sheet").close();
 $("sheet").onclose = () => {
@@ -146,9 +149,9 @@ function connect() {
 		input.value = source.id;
 		input.checked = state.selected.includes(source.id);
 		const note =
-			source.note ||
+			(source.id !== "photos" && source.note) ||
 			{
-				photos: "照片、视频与截图，以系统授权为准",
+				photos: "按时间和大致片区整理，缩略图仅在本机查看",
 				documents: "桌面、文稿和 WorkBuddy 的文件信息",
 				notes: "只记录文件信息，不读取正文",
 				ai: "只摘录自己写过的内容",
@@ -272,6 +275,7 @@ function evidence(items) {
 			node("div", (item.n ? `[${item.n}] ` : "") + (item.title || item.kind)),
 			node("small", [item.kind, item.date].filter(Boolean).join(" · ")),
 		);
+		if (item.moment) row.firstChild.append(node("div", item.moment, "moment"));
 		if (state?.authorized && item.excerpt) {
 			const snippet = node("details");
 			const excerpt = node("p");
@@ -285,31 +289,7 @@ function evidence(items) {
 	}
 	return list;
 }
-// Keep the original index for older reports. New reports expose a single list below the story.
-function prose(text, items) {
-	const el = node("div", "", "prose");
-	for (const segment of text.split(/(\[\s*\d+\s*\])/g)) {
-		const ref = segment.match(/^\[\s*(\d+)\s*\]$/);
-		const cited = ref && items?.find((item) => item.n === Number(ref[1]));
-		if (!cited) {
-			el.append(segment);
-			continue;
-		}
-		const link = button(ref[1], () => sheet("查看来源", [evidence([cited])]), "cite");
-		link.setAttribute("aria-label", `查看来源 ${ref[1]}`);
-		el.append(link);
-	}
-	return el;
-}
-function addEvidence(el, items) {
-	if (!items?.length) return;
-	const details = node("details");
-	details.className = "refs";
-	const toggle = node("summary", `${items.length} 条来源`);
-	toggle.prepend(icon("BookOpen"));
-	details.append(toggle, evidence(items));
-	el.append(details);
-}
+const { prose, addEvidence } = createReferences({ sheet, node, button, icon, api });
 const ym = (y, m) => `${y}-${String(m).padStart(2, "0")}`;
 let allYears = false;
 $("switchPeriod").onclick = () => {
@@ -560,11 +540,11 @@ function report() {
 			);
 		return;
 	}
-	output.append(prose(report.year, report.evidence));
-	if (report.story) output.append(prose(report.story, report.evidence));
-	addEvidence(output, report.evidence);
+	output.append(prose(report, "year"));
+	if (report.story) output.append(prose(report, "story"));
+	addEvidence(output, report);
 	if (!next.hidden) next.append(node("h2", "明天"));
-	if (report.tomorrow) next.append(prose(report.tomorrow, report.evidence));
+	if (report.tomorrow) next.append(prose(report, "tomorrow"));
 	if (report.tasks.length) {
 		const list = node("div", "", "tasks");
 		const inputs = report.tasks.map((task, i) => {
@@ -619,13 +599,14 @@ function messages() {
 	$("question").disabled = $("composer").querySelector("button").disabled = !available;
 	for (const row of state?.history || []) {
 		const answer = node("article");
-		answer.append(prose(row.answer, row.evidence));
-		addEvidence(answer, row.evidence);
+		answer.append(prose(row, "answer"));
+		addEvidence(answer, row);
 		log.append(node("article", row.question, "mine"), answer);
 	}
 	if (pendingChat) log.append(node("article", pendingChat, "mine"));
 	const prompts = $("suggestions");
 	prompts.replaceChildren();
+	prompts.hidden = !!$("question").value;
 	if (!state)
 		prompts.append(
 			button("连接这台设备", () => {
@@ -633,17 +614,17 @@ function messages() {
 				connect();
 			}),
 		);
-	if (available && !state.history?.length) {
-		const questions = state.total
-			? ["哪些年份留下的记录最多？", "有哪些事值得我明天跟进？"]
-			: ["如何把这台电脑的相册接进来？"];
-		for (const question of questions)
-			prompts.append(
-				button(question, () => {
-					$("question").value = question;
-					$("question").focus();
-				}),
-			);
+	if (available) {
+		const questions = discoveryPrompts(state);
+		if (!state.history?.length && state.total) questions.push("有哪些事值得我明天跟进？");
+		for (const question of questions.slice(0, 2)) {
+			const suggestion = button(question, () => {
+				$("question").value = question;
+				$("question").dispatchEvent(new Event("input"));
+				$("question").focus();
+			});
+			prompts.append(suggestion);
+		}
 	}
 	const latest = log.querySelectorAll(".mine");
 	log.scrollTop = latest.length ? latest[latest.length - 1].offsetTop - 12 : 0;
@@ -690,6 +671,7 @@ async function refresh() {
 	try {
 		const result = await api("state");
 		if (revision !== current) return;
+		if ($("sheet").querySelector(".reference-entry") && (!result.total || result.phase === "scanning")) dismiss();
 		state = result;
 		$("connect").disabled = false;
 		$("connect").querySelector("span").textContent = "选择资料来源";
@@ -743,6 +725,7 @@ boot();
 
 $("question").oninput = () => {
 	const q = $("question");
+	$("suggestions").hidden = !!q.value;
 	q.style.height = "auto";
 	q.style.height = `${Math.min(150, q.scrollHeight)}px`;
 };

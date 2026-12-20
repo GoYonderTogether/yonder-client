@@ -1,11 +1,41 @@
 // An already installed PhotoKit companion owns the user's OS grant. Do not
-// request a new permission, inspect a Photos database or fetch any resources.
+// request a new permission, inspect a Photos database or fetch any original or cloud resources.
 import { execFile } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { lstat, mkdir, readFile, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+
+// Area tokens only relate rows inside this local inventory. A process restart
+// rotates the secret; do not retain the key or return the grid coordinates.
+const areaKey = randomBytes(32);
+function coarseArea(coordinate) {
+	if (!Array.isArray(coordinate)) return;
+	const [lat, lon, accuracy] = coordinate;
+	if (
+		![lat, lon, accuracy].every(Number.isFinite) ||
+		Math.abs(lat) > 90 ||
+		Math.abs(lon) > 180 ||
+		accuracy < 0 ||
+		accuracy > 4000
+	)
+		return;
+	// 28 strips/degree (~4 km). Use the center of the strip for its longitude
+	// scale, so every point in that strip uses identical cell boundaries.
+	const band = Math.min(180 * 28 - 1, Math.floor((lat + 90) * 28));
+	const middle = (((band + 0.5) / 28 - 90) * Math.PI) / 180;
+	const cells = Math.max(1, Math.round(360 * 28 * Math.cos(middle)));
+	const cell = Math.floor(((lon + 180) / 360) * cells) % cells;
+	return createHmac("sha256", areaKey).update(`${band}:${cell}`).digest("hex").slice(0, 16);
+}
+export function photoMetadata(date, item) {
+	const photo = { minute: date.getHours() * 60 + date.getMinutes() };
+	if (typeof item.favorite === "boolean") photo.favorite = item.favorite;
+	const area = coarseArea(item.coordinate);
+	if (area) photo.area = area;
+	return photo;
+}
 
 const run = promisify(execFile);
 const app = join(homedir(), "Applications", "TimelinePhotos.app");
@@ -26,7 +56,7 @@ async function invoke(args, signal) {
 }
 const day = (t) => new Date(t).toISOString().slice(0, 10);
 
-export async function photos({ emit, onProgress, signal }) {
+async function permission(signal) {
 	if (process.platform !== "darwin" || !(await lstat(app).catch(() => null))?.isDirectory())
 		return { status: "unavailable", note: "需要已安装并授权的 Mac 照片连接器" };
 	await run("/usr/bin/codesign", ["--verify", "--strict", '-R=identifier "dev.yonder.timelinelab.photos"', app], {
@@ -39,6 +69,13 @@ export async function photos({ emit, onProgress, signal }) {
 	const { authorization } = await invoke(["status"], signal);
 	if (!["authorized", "limited"].includes(authorization))
 		return { status: "denied", note: "请在系统设置中授权照片连接器" };
+	return { authorization };
+}
+
+export async function photos({ emit, onProgress, signal }) {
+	const grant = await permission(signal);
+	if (!grant.authorization) return grant;
+	const { authorization } = grant;
 	const query = (a, b, limit) => invoke(["inventory", day(a), day(b), String(limit)], signal);
 	const first = Date.parse("0001-01-01T00:00:00Z");
 	const end = Date.parse("9999-12-31T00:00:00Z");
@@ -68,7 +105,15 @@ export async function photos({ emit, onProgress, signal }) {
 				partial = true;
 				continue;
 			}
-			emit(item.id, kind, date, 0, `${kind} · ${item.width}×${item.height}${item.favorite ? " · 已收藏" : ""}`);
+			emit(
+				item.id,
+				kind,
+				date,
+				0,
+				`${kind} · ${item.width}×${item.height}${item.favorite ? " · 已收藏" : ""}`,
+				undefined,
+				photoMetadata(date, item),
+			);
 			seen++;
 		}
 		onProgress(`系统相册 · 已整理 ${seen} / ${count}`);
@@ -84,4 +129,71 @@ export async function photos({ emit, onProgress, signal }) {
 		status: partial || seen !== count ? "partial" : "ready",
 		note: `系统图库可见且有日期的非隐藏项目 ${seen}/${count} · 不下载原件，不计图库容量${authorization === "limited" ? " · 仅部分授权" : ""}`,
 	};
+}
+
+// PhotoKit's thumbnail response has no screenshot flag. Query the same day
+// without thumbnails first, then request only the required prefix and intersect
+// by asset identity again. The companion never downloads missing resources.
+export async function selectPreviews(date, ids, readPage) {
+	if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date < "0001-01-01" || date >= "9999-12-31")
+		return [];
+	const start = Date.parse(`${date}T00:00:00Z`);
+	if (!Number.isFinite(start) || day(start) !== date) return [];
+	if (!Array.isArray(ids) || ids.length < 1 || ids.length > 3 || new Set(ids).size !== ids.length) return [];
+	if (!Array.from(ids).every((id) => typeof id === "string" && /^[0-9a-f]{64}$/.test(id))) return [];
+	const end = day(start + 86400000);
+	const inventory = await readPage("inventory", date, end, 200);
+	const approved = new Map();
+	let limit = 0;
+	for (const [i, item] of inventory.slice(0, 200).entries()) {
+		if (
+			typeof item.id !== "string" ||
+			!item.id ||
+			item.type !== "image" ||
+			!Number.isInteger(item.mediaSubtypes) ||
+			item.mediaSubtypes & 4 ||
+			!item.date?.startsWith(`${date}T`)
+		)
+			continue;
+		const id = createHash("sha256").update(`photos:${item.id}`).digest("hex");
+		if (ids.includes(id)) {
+			approved.set(item.id, id);
+			limit = i + 1;
+		}
+	}
+	if (!limit) return [];
+	const images = await readPage("thumbs", date, end, limit);
+	const result = new Map();
+	for (const { id: raw, type, date: iso, jpeg } of images) {
+		const id = approved.get(raw);
+		if (
+			!id ||
+			type !== "image" ||
+			!iso?.startsWith(`${date}T`) ||
+			typeof jpeg !== "string" ||
+			jpeg.length > 262144 ||
+			!jpeg.startsWith("/9j/")
+		)
+			continue;
+		const decoded = Buffer.from(jpeg, "base64");
+		if (decoded.length < 4 || decoded.at(-2) !== 255 || decoded.at(-1) !== 217 || decoded.toString("base64") !== jpeg)
+			continue;
+		result.set(id, { id, jpeg });
+	}
+	return ids.map((id) => result.get(id)).filter(Boolean);
+}
+export async function photoPreviews(date, ids, signal) {
+	try {
+		let grant;
+		return await selectPreviews(date, ids, async (op, from, to, limit) => {
+			signal?.throwIfAborted();
+			grant ??= await permission(signal);
+			if (!grant.authorization) return [];
+			const page = await invoke([op, from, to, String(limit)], signal);
+			if (page.authorization !== grant.authorization) return [];
+			return page.items ?? [];
+		});
+	} catch {
+		return [];
+	}
 }

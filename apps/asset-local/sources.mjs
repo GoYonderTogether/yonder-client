@@ -77,7 +77,7 @@ export async function scan(ids, { onProgress = () => {}, onSource = () => {}, on
 		signal?.throwIfAborted();
 		onProgress(`正在整理${label}`);
 		let skipped = 0;
-		function emit(key, kind, dt, bytes, title, text) {
+		function emit(key, kind, dt, bytes, title, text, photo) {
 			signal?.throwIfAborted();
 			if (!Number.isFinite(dt?.getTime()) || dt.getFullYear() < 1 || dt.getFullYear() > 9999) {
 				skipped++;
@@ -89,7 +89,16 @@ export async function scan(ids, { onProgress = () => {}, onSource = () => {}, on
 			// Retain a local lookup hint even when the projected date is day-only.
 			const localTime = dt.toTimeString().slice(0, 8);
 			const display = id === "photos" || id === "wechat" || id === "ai" ? `${title} · ${localTime}` : title;
-			onItem({ id: hash, source: id, kind, title: display, date: dt.toISOString(), bytes, ...(text ? { text } : {}) });
+			onItem({
+				id: hash,
+				source: id,
+				kind,
+				title: display,
+				date: dt.toISOString(),
+				bytes,
+				...(text ? { text } : {}),
+				...(id === "photos" && photo ? { photo } : {}),
+			});
 		}
 		let result;
 		try {

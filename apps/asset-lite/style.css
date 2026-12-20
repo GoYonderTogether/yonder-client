@@ -611,10 +611,11 @@ footer {
 	color: var(--water);
 	padding: 4px 0;
 }
-.refs {
+.citation-index {
 	margin-top: 13px;
+	min-height: 32px;
 }
-.refs > summary,
+.citation-index,
 .cite {
 	width: fit-content;
 	background: #f4f5f4;
@@ -625,14 +626,9 @@ footer {
 	padding: 4px 10px;
 	gap: 6px;
 }
-.refs svg {
+.citation-index svg {
 	width: 15px;
 	height: 15px;
-}
-.refs .evidence {
-	background: #fffc;
-	padding: 0 14px;
-	border-radius: 15px;
 }
 .cite {
 	display: inline-flex;
@@ -861,6 +857,7 @@ body:has(dialog[open]) {
 	margin-top: 4px;
 }
 [hidden],
+#suggestions[hidden],
 #intro [hidden],
 #hero[hidden],
 #composer[hidden],
@@ -1009,4 +1006,115 @@ body:has(dialog[open]) {
 	#body label {
 		padding: 9px 0;
 	}
+}
+button.quotation {
+	display: inline;
+	min-height: 0;
+	padding: 1px 0;
+	font: inherit;
+	line-height: inherit;
+	text-align: left;
+	color: #155d65;
+	background: #d6ede6aa;
+	border: none;
+	border-radius: 3px;
+	text-decoration: underline dotted #72a29a;
+	text-underline-offset: 4px;
+}
+button.quotation:hover:enabled {
+	background: #c7e7de;
+	color: #144849;
+}
+.kind-summary {
+	font-size: 14px;
+	color: var(--gray);
+	padding: 10px 0 5px;
+}
+.review-groups {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-top: 10px;
+}
+#sheet .review-groups span {
+	padding: 3px 9px;
+	background: #f3f5f6;
+	border-radius: 8px;
+	font-size: 13px;
+}
+.reference-entry {
+	margin-top: 18px;
+	padding-top: 14px;
+	border-top: 1px solid var(--line);
+}
+.reference-meta,
+.reference-title {
+	display: flex;
+	gap: 9px;
+	align-items: center;
+}
+.reference-meta {
+	font-size: 13px;
+	color: var(--gray);
+	flex-wrap: wrap;
+}
+.reference-meta .verbatim {
+	font-weight: 550;
+	color: #155d65;
+}
+#sheet .reference-meta span:last-child {
+	margin-left: auto;
+}
+.reference-title {
+	font-size: 16px;
+	font-weight: 550;
+	margin-top: 5px;
+}
+.source-index {
+	background: #f1f3f4;
+	font-size: 12px;
+	min-width: 21px;
+	padding: 2px;
+	flex: none;
+	border-radius: 6px;
+	text-align: center;
+}
+.source-fragment {
+	margin-top: 10px;
+	line-height: 1.8;
+	white-space: pre-wrap;
+}
+.reference-entry mark {
+	background: #c6ebe0;
+	color: #12464b;
+	box-decoration-break: clone;
+}
+.reference-entry summary {
+	color: var(--water);
+	font-size: 14px;
+	white-space: pre-wrap;
+	padding: 6px 0;
+}
+.reference-entry summary:hover {
+	color: #144849;
+}
+.moment {
+	color: var(--gray);
+	font-size: 14px;
+}
+.preview-strip {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(74px, 1fr));
+	gap: 5px;
+}
+#sheet .preview-strip img {
+	width: 100%;
+	border-radius: 10px;
+	aspect-ratio: 1;
+	max-height: 200px;
+	object-fit: contain;
+	background: #f4f5f5;
+}
+.photo-previews[open] {
+	margin-bottom: 10px;
 }
