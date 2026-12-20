@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26122001] - 2026-12-20
+
+### Added
+
+- composer：convert long pasted text and oversized drafts into .txt attachments
+
 ## [0.3.26121901] - 2026-12-19
 
 ### Fixed
