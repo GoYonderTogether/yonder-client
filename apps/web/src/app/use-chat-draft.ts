@@ -28,8 +28,10 @@ import {
 	CHAT_ATTACHMENT_LIMIT,
 	CHAT_ATTACHMENT_MAX_BYTES,
 	canAttachFile,
+	createPastedTextFile,
 	type DraftFile,
 	draftFile,
+	MAX_MESSAGE_TEXT_LENGTH,
 	outgoingFile,
 	selectedDraftFile,
 } from "./draft-file.ts";
@@ -285,11 +287,18 @@ export function useChatDraft(
 		const skillIds = boundSkillIds(draft.text, draft.bindings ?? []);
 		const mentionedMemberIds = boundMemberIds(draft.text, draft.bindings ?? []);
 		if (!draft.text.trim() && !draft.files.length) return;
+		const trimmedText = draft.text.trim();
+		const convertTextToFile =
+			trimmedText.length > MAX_MESSAGE_TEXT_LENGTH && draft.files.length < CHAT_ATTACHMENT_LIMIT;
+		const filesToSend = convertTextToFile
+			? [...draft.files, draftFile(createPastedTextFile(trimmedText))]
+			: draft.files;
+		const bodyText = convertTextToFile ? "" : trimmedText;
 		const scope = key;
 		const cacheGeneration = chatCacheGeneration();
 		const nonce = draft.clientNonce ?? crypto.randomUUID();
 		const controller = new AbortController();
-		const hasVoice = draft.files.some((file) => file.voiceTranscript !== undefined);
+		const hasVoice = filesToSend.some((file) => file.voiceTranscript !== undefined);
 		const queueFiles = local && !hasVoice;
 		const interrupted = () =>
 			cacheGeneration !== chatCacheGeneration() || controller.signal.aborted || (hasVoice && liveKey.current !== scope);
@@ -302,7 +311,7 @@ export function useChatDraft(
 			if (!draft.clientNonce) await change((value) => ({ ...value, clientNonce: nonce }), scope);
 			const attachments: Attachment[] = [];
 			const transcripts: string[] = [];
-			for (const file of queueFiles ? [] : draft.files) {
+			for (const file of queueFiles ? [] : filesToSend) {
 				if (interrupted()) return;
 				let transcript = file.voiceTranscript;
 				if (transcript === null) {
@@ -330,11 +339,11 @@ export function useChatDraft(
 			pending.preparingVoiceKey = undefined;
 			await send({
 				type: "text",
-				...quoteInput(draft.quote, [draft.text.trim(), ...transcripts].filter(Boolean).join("\n")),
+				...quoteInput(draft.quote, [bodyText, ...transcripts].filter(Boolean).join("\n")),
 				clientNonce: nonce,
 				attachmentIds: attachments.map((file) => file.id),
 				attachments,
-				...(queueFiles && draft.files.length ? { files: draft.files.map(outgoingFile) } : {}),
+				...(queueFiles && filesToSend.length ? { files: filesToSend.map(outgoingFile) } : {}),
 				...(durationMs > 0 && durationMs <= 120_000 && attachments[0]?.kind === "audio"
 					? { voice: { durationMs } }
 					: {}),

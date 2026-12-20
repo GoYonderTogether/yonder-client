@@ -19,7 +19,7 @@ import {
 } from "./composer-ios-attachments.tsx";
 import { isFileDrag } from "./file-drop-zone.tsx";
 import { HoldToTalk } from "./hold-to-talk.tsx";
-import { CHAT_ATTACHMENT_LIMIT } from "./use-chat-draft.ts";
+import { CHAT_ATTACHMENT_LIMIT, createPastedTextFile, LONG_PASTE_FILE_THRESHOLD } from "./draft-file.ts";
 import { useComposerVoice } from "./use-composer-voice.ts";
 import { VoiceControl } from "./voice-control.tsx";
 import "./composer.css";
@@ -385,10 +385,21 @@ export function Composer({
 								}}
 								onPaste={(event) => {
 									interrupt();
-									const files = [...event.clipboardData.files];
-									if (files.length && !disabled) {
+									if (disabled) return;
+									const pastedFiles = [...event.clipboardData.files];
+									if (pastedFiles.length) {
 										event.preventDefault();
-										addDraftFiles(files);
+										addDraftFiles(pastedFiles);
+										return;
+									}
+									const pastedText = event.clipboardData.getData("text/plain");
+									if (
+										onFiles &&
+										pastedText.length >= LONG_PASTE_FILE_THRESHOLD &&
+										files.length < CHAT_ATTACHMENT_LIMIT
+									) {
+										event.preventDefault();
+										addDraftFiles([createPastedTextFile(pastedText)]);
 									}
 								}}
 								aria-label={editorLabel}
