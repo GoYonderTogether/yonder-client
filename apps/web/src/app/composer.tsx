@@ -17,9 +17,9 @@ import {
 	IosComposerAttachmentPanel,
 	useIosComposerAttachments,
 } from "./composer-ios-attachments.tsx";
+import { CHAT_ATTACHMENT_LIMIT, createPastedTextFile, LONG_PASTE_FILE_THRESHOLD } from "./draft-file.ts";
 import { isFileDrag } from "./file-drop-zone.tsx";
 import { HoldToTalk } from "./hold-to-talk.tsx";
-import { CHAT_ATTACHMENT_LIMIT, createPastedTextFile, LONG_PASTE_FILE_THRESHOLD } from "./draft-file.ts";
 import { useComposerVoice } from "./use-composer-voice.ts";
 import { VoiceControl } from "./voice-control.tsx";
 import "./composer.css";
