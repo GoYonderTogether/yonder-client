@@ -2,12 +2,14 @@ import { parseArgs } from "node:util";
 import { buildInventory } from "../../asset-local/inventory.mjs";
 import { scan, sources } from "../../asset-local/sources.mjs";
 import { apiRequest, loadConfig, refreshSession } from "./config.mjs";
+import { syncPairedInventory } from "./inventory-pair.mjs";
 
 // Keep only counters, even for sources that supply a text excerpt to the scanner.
-export async function countInventory(selected) {
+export async function countInventory(selected, { documentRoot } = {}) {
 	const counts = new Map(selected.map((id) => [id, { id, count: 0 }]));
 	const months = new Map();
 	await scan(selected, {
+		...(documentRoot !== undefined ? { documentRoot } : {}),
 		onItem({ source, kind, date }) {
 			const when = new Date(date);
 			const month = `${String(when.getFullYear()).padStart(4, "0")}-${String(when.getMonth() + 1).padStart(2, "0")}`;
@@ -54,20 +56,64 @@ async function store(config, body) {
 }
 
 export async function inventory(args) {
-	const { values } = parseArgs({
-		args,
-		options: { sources: { type: "string" }, sync: { type: "boolean" }, clear: { type: "boolean" } },
-	});
-	const selected = [...new Set(values.sources?.split(",").map((s) => s.trim()))];
+	let values;
+	try {
+		({ values } = parseArgs({
+			args,
+			allowPositionals: false,
+			strict: true,
+			options: {
+				sources: { type: "string" },
+				sync: { type: "boolean" },
+				clear: { type: "boolean" },
+				"document-root": { type: "string" },
+				"pair-stdin": { type: "boolean" },
+				"paired-sync": { type: "boolean" },
+				server: { type: "string" },
+			},
+		}));
+	} catch (error) {
+		if (error.code === "ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL")
+			throw new Error("盘点命令不接受位置参数，配对码请通过标准输入传入。");
+		throw error;
+	}
+	const documentRoot = values["document-root"];
+	const pairStdin = Boolean(values["pair-stdin"]);
+	const paired = pairStdin || Boolean(values["paired-sync"]);
+	const selected = values.sources === undefined ? [] : [...new Set(values.sources.split(",").map((s) => s.trim()))];
+	if (pairStdin && values["paired-sync"]) throw new Error("--pair-stdin 与 --paired-sync 不得同时使用。");
+	if (!paired && values.server !== undefined)
+		throw new Error("--server 仅可与 --pair-stdin 或 --paired-sync 配合使用。");
+	if (paired && values.server === undefined) throw new Error("配对盘点必须显式提供 --server。");
+	if (paired && (values.sync || values.clear)) throw new Error("配对盘点不得与 --sync 或 --clear 同时使用。");
+	if (paired && documentRoot === undefined) throw new Error("配对盘点必须指定 --document-root。");
 	if (
 		values.clear
-			? values.sources !== undefined || values.sync
+			? values.sources !== undefined || values.sync || documentRoot !== undefined
 			: !selected.length || selected.some((id) => !sources.some((source) => source.id === id))
 	)
 		throw new Error("请用 --sources 明确选择来源，或单独使用 --clear。");
+	if (documentRoot !== undefined) {
+		if (values.sync || values.clear) throw new Error("--document-root 不得与 --sync 或 --clear 同时使用。");
+		if (selected.length !== 1 || selected[0] !== "documents")
+			throw new Error("--document-root 仅限 --sources documents 单独使用。");
+		if (!documentRoot.trim() || documentRoot.includes("\0")) throw new Error("--document-root 必须为非空绝对路径。");
+	}
+	if (paired) {
+		const result = await syncPairedInventory({
+			server: values.server,
+			documentRoot,
+			pairStdin,
+			scanDocuments: () => countInventory(selected, { documentRoot }),
+		});
+		console.error(
+			pairStdin ? "已通过配对令牌同步指定工作文件目录的盘点计数。" : "已使用配对令牌同步指定工作文件目录的盘点计数。",
+		);
+		return result;
+	}
 	const config = values.sync || values.clear ? await session() : null;
 	if (values.sync) console.error("仅同步按月分类计数、盘点时间和来源状态，不上传正文、文件名或路径。");
-	const result = values.clear ? undefined : await countInventory(selected);
+	const result = values.clear ? undefined : await countInventory(selected, { documentRoot });
 	if (config) {
 		try {
 			await store(config, result);

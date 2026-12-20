@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import { lstat, readdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, extname, join } from "node:path";
+import { basename, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 const home = realpathSync(homedir());
 const forbidden =
@@ -26,6 +26,51 @@ function safeName(s) {
 	return !forbidden.test(name) && s.length < 100 ? s : "";
 }
 
+const excluded =
+	/^(?:node_modules|vendor|target|dist|build|cache|coverage|__pycache__|deriveddata|library|archive|worktrees|pods|backups?|credentials?|qq|wechat|wechat-context|微信|聊天记录|备份|WeChat Files|Tencent Files|Weixin Files|QQ Files|QQ Files Backup)$|\.(?:app|bundle|framework|photoslibrary)$/i;
+const docRoots = ["Desktop", "Documents", "WorkBuddy AI"];
+const rootLabels = { Desktop: "桌面", Documents: "文稿", "WorkBuddy AI": "WorkBuddy", Notes: "笔记" };
+
+export async function resolveDocumentRoot(documentRoot) {
+	if (typeof documentRoot !== "string" || !documentRoot || documentRoot.includes("\0")) throw new Error("指定目录无效");
+	const target = documentRoot.length > 1 ? documentRoot.replace(/\/+$/, "") : documentRoot;
+	if (!isAbsolute(target) || resolve(target) !== target) throw new Error("指定目录无效");
+	let match = null;
+	for (const root of docRoots) {
+		const base = join(home, root);
+		const rel = relative(base, target);
+		if (rel === "" || (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`))) {
+			match = { root, base, rel };
+			break;
+		}
+	}
+	if (!match) throw new Error("指定目录超出授权范围");
+	const parts = match.rel ? match.rel.split(sep) : [];
+	for (const part of parts) {
+		if (!part || part.startsWith(".") || excluded.test(part)) throw new Error("指定目录位于排除路径");
+	}
+	let current = home;
+	for (const part of [match.root, ...parts]) {
+		current = join(current, part);
+		let st;
+		try {
+			st = await lstat(current);
+		} catch {
+			throw new Error("指定目录不存在或不可访问");
+		}
+		if (st.isSymbolicLink()) throw new Error("指定目录不允许包含符号链接");
+		if (!st.isDirectory()) throw new Error("指定路径不是目录");
+	}
+	let real;
+	try {
+		real = await realpath(target);
+	} catch {
+		throw new Error("指定目录不存在或不可访问");
+	}
+	if (real !== target) throw new Error("指定目录不允许包含符号链接");
+	return { path: real, label: rootLabels[match.root] };
+}
+
 export async function* walk(root, ctx, depth = 0) {
 	ctx.signal?.throwIfAborted();
 	let list;
@@ -46,13 +91,7 @@ export async function* walk(root, ctx, depth = 0) {
 		if (ent.name.startsWith(".") || ent.isSymbolicLink()) continue;
 		const file = join(root, ent.name);
 		if (ent.isDirectory()) {
-			if (
-				depth >= 32 ||
-				/^(?:node_modules|vendor|target|dist|build|cache|coverage|__pycache__|deriveddata|library|archive|worktrees|pods|backups?|credentials?|qq|wechat|wechat-context|微信|聊天记录|备份|WeChat Files|Tencent Files|Weixin Files|QQ Files|QQ Files Backup)$|\.(?:app|bundle|framework|photoslibrary)$/i.test(
-					ent.name,
-				)
-			)
-				continue;
+			if (depth >= 32 || excluded.test(ent.name)) continue;
 			yield* walk(file, ctx, depth + 1);
 		} else if (ent.isFile()) yield file;
 	}
@@ -64,16 +103,22 @@ const audio = new Set(".m4a .mp3 .wav .ogg .aac .aif .aiff .flac .opus .caf".spl
 async function filesystem(ctx, scope) {
 	const voice = scope === "recordings",
 		notesOnly = scope === "notes";
+	const scoped = !voice && !notesOnly && ctx.documentRoot !== undefined;
+	const scopedRoot = scoped ? await resolveDocumentRoot(ctx.documentRoot) : null;
+	ctx.signal?.throwIfAborted();
 	const scan = { signal: ctx.signal, roots: 0, missed: 0 };
-	const roots = voice
-		? ["Library/Group Containers/group.com.apple.VoiceMemos.shared/Recordings", "Recordings", "Music/Voice Memos"]
-		: notesOnly
-			? ["Notes"]
-			: ["Desktop", "Documents", "WorkBuddy AI"];
+	const entries = scopedRoot
+		? [{ path: scopedRoot.path, label: scopedRoot.label }]
+		: (voice
+				? ["Library/Group Containers/group.com.apple.VoiceMemos.shared/Recordings", "Recordings", "Music/Voice Memos"]
+				: notesOnly
+					? ["Notes"]
+					: docRoots
+			).map((root) => ({ path: join(home, root), label: voice ? "录音" : rootLabels[root] }));
 	const types = voice ? audio : docs;
 	const kind = voice ? "录音" : notesOnly ? "笔记" : "工作文件";
-	for (const root of roots) {
-		for await (const path of walk(join(home, root), scan)) {
+	for (const { path: rootPath, label } of entries) {
+		for await (const path of walk(rootPath, scan)) {
 			const ext = extname(path).toLowerCase();
 			if (!types.has(ext)) continue;
 			ctx.signal?.throwIfAborted();
@@ -83,16 +128,19 @@ async function filesystem(ctx, scope) {
 				continue;
 			}
 			const name = safeName(basename(path));
-			const label = voice
-				? "录音"
-				: { Desktop: "桌面", Documents: "文稿", "WorkBuddy AI": "WorkBuddy", Notes: "笔记" }[root];
 			ctx.emit([stat.dev, stat.ino].join(":"), kind, stat.mtime, stat.size, `${label} · ${name || kind + ext}`);
 		}
 	}
 	return {
 		status: scan.roots ? (scan.missed ? "partial" : "ready") : "unavailable",
 		note:
-			(voice ? "语音备忘录及录音目录" : notesOnly ? "仅本机 Notes 目录" : "桌面、文稿及 WorkBuddy 目录") +
+			(voice
+				? "语音备忘录及录音目录"
+				: notesOnly
+					? "仅本机 Notes 目录"
+					: scopedRoot
+						? "仅指定目录"
+						: "桌面、文稿及 WorkBuddy 目录") +
 			" · 仅文件名和修改时间，跳过隐藏、构建及归档目录" +
 			(scan.missed ? ` · ${scan.missed} 处不可访问` : ""),
 	};

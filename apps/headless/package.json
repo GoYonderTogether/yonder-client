@@ -7,10 +7,16 @@
 		"node": ">=22.19"
 	},
 	"bin": {
-		"yonder-headless": "./src/cli.mjs"
+		"yonder-headless": "./dist/cli.mjs"
 	},
+	"files": [
+		"dist",
+		"README.md"
+	],
 	"scripts": {
 		"start": "node ./src/cli.mjs start",
+		"build": "node ../../scripts/build-headless.mjs",
+		"prepack": "npm run build",
 		"test": "node --test ./src/headless.test.mjs ./src/inventory.test.mjs"
 	},
 	"license": "GPL-3.0-only"

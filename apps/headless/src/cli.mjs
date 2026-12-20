@@ -149,6 +149,12 @@ function help() {
   yonder-headless start                                  启动常驻无头守护进程
   yonder-headless inventory --sources notes,documents [--sync]  仅本地统计，显式 --sync 才同步月度汇总
     可选来源：photos, documents, notes, ai, recordings, wechat, qq
+  yonder-headless inventory --sources documents --document-root <绝对路径>
+    仅本地统计指定工作文件目录，不扫描其他来源或目录
+  yonder-headless inventory --sources documents --document-root <绝对路径> --pair-stdin --server <origin>
+    从标准输入读取配对码并兑换专用令牌，仅上传该目录的非空成功计数（不含文件名或路径）
+  yonder-headless inventory --sources documents --document-root <绝对路径> --paired-sync --server <origin>
+    使用已绑定的配对令牌，再次仅上传同一目录和同一服务源的非空成功计数
   yonder-headless inventory --clear                     删除当前账号的设备盘点汇总
   yonder-headless status                                 查看配置与会话状态
   yonder-headless install-service                        输出系统常驻服务配置（systemd / launchd / schtasks）

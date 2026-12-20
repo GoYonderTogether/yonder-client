@@ -4,7 +4,7 @@ import { readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { clean, documents, notes, recordings } from "./catalog.mjs";
+import { clean, documents, notes, recordings, resolveDocumentRoot } from "./catalog.mjs";
 import { photos } from "./photos.mjs";
 import { ai } from "./turns.mjs";
 
@@ -64,11 +64,17 @@ export async function applications() {
 	}
 	return names;
 }
-export async function scan(ids, { onProgress = () => {}, onSource = () => {}, onItem, signal }) {
+export async function scan(ids, { onProgress = () => {}, onSource = () => {}, onItem, signal, documentRoot } = {}) {
 	if (!Array.isArray(ids) || ids.some((id) => !sources.some((x) => x.id === id))) throw new Error("未知来源");
 	const selected = sources.filter((s) => ids.includes(s.id));
 	signal?.throwIfAborted();
-	if (selected.length) {
+	const scoped = documentRoot !== undefined;
+	let scopedRoot;
+	if (scoped) {
+		if (selected.length !== 1 || selected[0].id !== "documents") throw new Error("指定目录仅限工作文件来源");
+		scopedRoot = await resolveDocumentRoot(documentRoot);
+		signal?.throwIfAborted();
+	} else if (selected.length) {
 		const apps = await applications();
 		onProgress(`本机检测到 ${apps.size} 个应用，仅检查已选来源`);
 	}
@@ -102,7 +108,12 @@ export async function scan(ids, { onProgress = () => {}, onSource = () => {}, on
 		}
 		let result;
 		try {
-			result = await handlers[id]({ emit, onProgress, signal });
+			result = await handlers[id]({
+				emit,
+				onProgress,
+				signal,
+				...(scoped ? { documentRoot: scopedRoot.path } : {}),
+			});
 		} catch {
 			result = { status: "error", note: "该来源未能完成，请检查授权及连接器状态" };
 		}
