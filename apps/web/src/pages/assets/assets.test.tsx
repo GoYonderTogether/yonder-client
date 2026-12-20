@@ -55,15 +55,69 @@ test("monthly indexes never inflate counts or device coverage, undated records s
 	expect(stats.devices.get("a")?.years.size).toBe(1);
 	expect(stats.devices.get("b")?.years.size).toBe(0);
 	render(<Heatmap stats={stats} year={2026} />);
-	expect(screen.queryByText("1985")).toBeNull();
-	expect(screen.getByText("已收录 13 条")).toBeVisible();
-	fireEvent.click(screen.getByRole("button", { name: /2026-01/ }));
+	expect(screen.getByLabelText("切换年份")).toHaveValue("2026");
+	expect(screen.getByRole("img", { name: "已收录 13 条" })).toBeVisible();
+	const fractions = [...document.querySelectorAll("circle[data-source]")].map((c) =>
+		Number(c.getAttribute("stroke-dasharray")?.split(" ")[0]),
+	);
+	expect(fractions[0]).toBeCloseTo(700 / 13);
+	expect(fractions.reduce((sum, f) => sum + f, 0)).toBeCloseTo(100);
+	fireEvent.click(screen.getByRole("button", { name: "2026-01 · 相册索引" }));
 	expect(screen.getByText(/相册索引 · 相册月记 · 日历索引/)).toBeVisible();
-	fireEvent.click(screen.getByRole("button", { name: "显示全部年份" }));
-	expect(screen.getByText("1985")).toBeVisible();
-	fireEvent.change(screen.getByLabelText("按来源查看"), { target: { value: "doc" } });
-	expect(screen.getByRole("button", { name: /2026-02/ })).toBeDisabled();
-	expect(screen.getByRole("button", { name: /2026-03/ })).toBeEnabled();
+	fireEvent.change(screen.getByLabelText("切换年份"), { target: { value: "1985" } });
+	expect(screen.getByRole("button", { name: "1985-10 · 文稿 1 份" })).toBeEnabled();
+	fireEvent.click(screen.getByRole("button", { name: "筛选消息" }));
+	expect(screen.queryByText("1985 年")).toBeNull();
+	expect(screen.queryByText(/无日期/)).toBeNull();
+	expect(screen.getByRole("button", { name: "2026-02 · 消息 7 条" })).toBeEnabled();
+	expect(screen.queryByText("文稿")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "全部来源" }));
+	expect(screen.getByText("文稿")).toBeVisible();
+});
+
+test("index-only months do not draw a ring; undated records have no invented year", () => {
+	const data = {
+		months: [],
+		undated: [],
+		photoMonths: [{ month: "2024-01", source: true, note: true }],
+		calendarMonths: ["2024-01", "2024-02"],
+	};
+	const view = render(<Heatmap stats={summarize(data)} year={2026} />);
+	expect(screen.queryByText("已收录")).toBeNull();
+	expect(screen.getByText("索引与月记覆盖").parentElement).toHaveTextContent("2 个月");
+	expect(screen.getByRole("button", { name: "2024-01 · 日历索引" })).toBeEnabled();
+	view.rerender(
+		<Heatmap
+			stats={summarize({
+				months: [],
+				undated: [{ kind: "note", deviceId: null, count: 5 }],
+				calendarMonths: [],
+				photoMonths: [],
+			})}
+			year={2026}
+		/>,
+	);
+	expect(screen.getByText("笔记")).toHaveTextContent("笔记5篇");
+	expect(screen.getByText(/5 条无日期/)).toBeVisible();
+	expect(view.container.querySelectorAll(".asset-cell")).toHaveLength(0);
+});
+
+test("filtering a month removes unrelated counts and indexes from the drilldown", () => {
+	const month = "2023-07";
+	const stats = summarize({
+		months: [
+			{ kind: "audio", month, deviceId: null, count: 3 },
+			{ kind: "photo", month, deviceId: null, count: 4 },
+		],
+		undated: [],
+		photoMonths: [{ month, source: true, note: false }],
+		calendarMonths: [],
+	});
+	render(<Heatmap stats={stats} year={2026} />);
+	fireEvent.click(screen.getByRole("button", { name: "筛选录音" }));
+	fireEvent.click(screen.getByRole("button", { name: "2023-07 · 录音 3 段" }));
+	expect(screen.getByText("2023-07 录音 3 段")).toBeVisible();
+	expect(screen.getByRole("img", { name: "已收录 7 条" })).toBeVisible();
 });
 
 test("a single chat remains visible but is not a reason to ask for discoveries", () => {
