@@ -21,6 +21,17 @@ pub(crate) struct Grant {
     pub(crate) model: Option<String>,
 }
 
+impl Account {
+    pub(crate) fn approved_model(&self) -> Option<(&Grant, &Model)> {
+        if matches!(self.status, Status::NeedsReauth) {
+            return None;
+        }
+        let grant = self.relay.as_ref()?;
+        let id = grant.model.as_deref()?;
+        Some((grant, self.models.iter().find(|model| model.id == id)?))
+    }
+}
+
 impl Provider {
     fn share(&mut self, account_id: &str, model: Option<String>) -> Result<(), Error> {
         if let Some(id) = model.as_deref() {
@@ -57,12 +68,7 @@ impl Provider {
             .iter()
             .enumerate()
             .filter_map(|(index, account)| {
-                if matches!(account.status, Status::NeedsReauth) {
-                    return None;
-                }
-                let grant = account.relay.as_ref()?;
-                let id = grant.model.as_deref()?;
-                let model = account.models.iter().find(|m| m.id == id)?;
+                let (grant, model) = account.approved_model()?;
                 Some((account, grant, model, format!("ChatGPT {}", index + 1)))
             })
     }
@@ -270,9 +276,17 @@ mod tests {
         restored.share("one", Some("private".into())).unwrap();
         assert_eq!(restored.declarations()[0]["endpointId"], id);
         assert_eq!(restored.declarations()[0]["revision"], 3);
+        let view = |provider: &Provider| {
+            let copy: Provider = serde_json::from_value(serde_json::to_value(provider).unwrap()).unwrap();
+            serde_json::to_value(ProviderView::from(copy)).unwrap()
+        };
+        assert_eq!(view(&restored)["accounts"][0]["botEndpointId"], id);
         restored.account_mut("one").unwrap().status = Status::NeedsReauth;
         assert_eq!(restored.declarations(), declarations[1..]);
         restored.account_mut("two").unwrap().models.clear();
         assert!(restored.declarations().is_empty());
+        for account in view(&restored)["accounts"].as_array().unwrap() {
+            assert!(account.get("botEndpointId").is_none());
+        }
     }
 }

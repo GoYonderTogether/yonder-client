@@ -16,8 +16,11 @@ const realtime = vi.hoisted(() => ({
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: desktop.invoke }));
-vi.mock("@yonder/ui-data", () => ({
+vi.mock("@yonder/ui-data", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@yonder/ui-data")>()),
 	useData: () => ({ realtime }),
+	useSceneActions: () => ({ save: { mutateAsync: vi.fn() } }),
+	useProviderActions: () => ({ setDefaultOrder: { mutateAsync: vi.fn() } }),
 	useProviders: () => ({ data: undefined }),
 }));
 vi.mock("./local-files.ts", () => ({

@@ -810,3 +810,127 @@ for (const [width, height] of providerSizes) {
 		});
 	});
 }
+
+test("desktop Codex subscription waits for its own relay and replaces both account and explicit chat defaults", async ({
+	page,
+}) => {
+	await setup(page);
+	await localSession(page);
+	await page.route("**/v1/devices", (route) => route.fulfill({ json: { items: [{ ...device, current: true }] } }));
+	const model = "gpt-6.3-astra";
+	const accountId = "selected";
+	const nativeCalls: string[] = [];
+	let authorized = false;
+	let discovered = false;
+	let shared = false;
+	let reads = 0;
+	await page.exposeFunction("codexFixture", (command: string, args: { accountId?: string; model?: string }) => {
+		if (command === "authorize") authorized = true;
+		if (!authorized) return null;
+		if (command === "models") discovered = true;
+		if (command === "quota") return { windows: [], unlimited: true };
+		if (command === "test" || command === "share") {
+			nativeCalls.push([command, args.accountId, args.model].join("/"));
+			if (command === "test") return { text: "OK" };
+			shared = true;
+		}
+		return {
+			name: "OpenAI",
+			saved: true,
+			note: null,
+			selectedAccountId: accountId,
+			selectedModel: discovered ? model : null,
+			accounts: [
+				{
+					id: accountId,
+					email: "selected@example.test",
+					status: "connected",
+					models: discovered ? [{ id: model, label: "GPT-6.3-Astra" }] : [],
+					...(shared ? { botEndpointId: endpoint.endpointId, botModel: model } : {}),
+				},
+			],
+		};
+	});
+	await page.addInitScript(() => {
+		Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0)" });
+		localStorage.setItem("dev.yonder.desktop.refresh-token", "browser-fixture");
+		Object.assign(window, {
+			__TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
+			__TAURI_INTERNALS__: {
+				metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
+				transformCallback: () => 1,
+				unregisterCallback() {},
+				async invoke(command: string, args: unknown) {
+					if (command === "get_desktop_refresh_token") return "browser-fixture";
+					if (!command.startsWith("chatgpt_provider_")) return null;
+					const fixture = window as Window & { codexFixture: (command: string, args: unknown) => Promise<unknown> };
+					return fixture.codexFixture(command.slice("chatgpt_provider_".length), args);
+				},
+			},
+		});
+	});
+	const provider = {
+		...savedCloud,
+		...expectedTarget,
+		protocol: "openai-responses",
+		models: [model],
+		modelChoices: { [model]: "selected" },
+		name: "ChatGPT 2",
+	};
+	const other = {
+		...provider,
+		id: "prv_00000000000000000000000002",
+		name: "ChatGPT 1",
+		endpointId: approvedAnthropic.endpointId,
+		deviceStatus: "online",
+		modelChoices: { [model]: "wrong" },
+	};
+	let order = ["old", "backup"];
+	let chatOrder = ["old-chat"];
+	const list = () => ({
+		items: [other, ...(shared ? [{ ...provider, deviceStatus: reads >= 2 ? "online" : "offline" }] : [])],
+		platformModels: [],
+		modelOrder: order,
+		defaultChoice: order[0],
+	});
+	const chat = () => ({
+		scene: "chat",
+		choice: chatOrder[0],
+		modelOrder: chatOrder,
+		payer: "platform",
+		effective:
+			chatOrder[0] === "selected"
+				? { model, providerId: provider.id, payer: "platform" }
+				: { model: "legacy", providerId: "legacy", payer: "platform" },
+	});
+	const writes: unknown[] = [];
+	await page.route("**/v1/providers", (route) => {
+		if (shared) reads++;
+		return route.fulfill({ json: list() });
+	});
+	await page.route("**/v1/models/default-order", (route) => {
+		order = route.request().postDataJSON().modelOrder;
+		writes.push([reads >= 2, order]);
+		return route.fulfill({ json: list() });
+	});
+	await page.route("**/v1/models/scenes", (route) => route.fulfill({ json: { scenes: [chat()] } }));
+	await page.route("**/v1/models/scenes/chat", (route) => {
+		chatOrder = route.request().postDataJSON().modelOrder;
+		writes.push(chatOrder);
+		return route.fulfill({ json: chat() });
+	});
+	await page.goto("/me/models/suppliers");
+	const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
+	await page.getByRole("button", { name: /^接入 ChatGPT \/ Codex/ }).click();
+	await click("使用 ChatGPT 继续");
+	await click("设为主模型");
+	await expect(page.getByText(/消耗 ChatGPT 订阅额度/)).toBeVisible();
+	expect(nativeCalls).toEqual([]);
+	await click("测试并设为主模型");
+	await expect(page.getByText(/已将 .* 设为主模型/)).toBeVisible();
+	expect(nativeCalls).toEqual([`test/selected/${model}`, `share/selected/${model}`]);
+	expect(writes).toEqual([
+		[true, ["selected", "old", "backup"]],
+		["selected", "old-chat"],
+	]);
+});

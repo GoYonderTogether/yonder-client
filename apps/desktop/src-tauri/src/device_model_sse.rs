@@ -18,6 +18,7 @@ const MAX_STREAM: usize = 2 * 1024 * 1024;
 pub struct SseFrames {
     wire: Wire,
     reject: fn(Option<&str>, u16) -> Error,
+    max_line: usize,
     line: Vec<u8>,
     event: Option<(String, Option<String>)>,
     event_name: Option<String>,
@@ -26,7 +27,12 @@ pub struct SseFrames {
 
 impl SseFrames {
     pub fn new(wire: Wire) -> Self {
-        Self { wire, reject: rejection, line: Vec::new(), event: None, event_name: None, total: 0 }
+        Self { wire, max_line: MAX_FRAME - 3, reject: rejection, line: Vec::new(), event: None, event_name: None, total: 0 }
+    }
+
+    pub fn with_line_limit(mut self, bytes: usize) -> Self {
+        self.max_line = bytes.min(MAX_STREAM);
+        self
     }
 
     pub fn with_errors(mut self, reject: fn(Option<&str>, u16) -> Error) -> Self {
@@ -39,7 +45,7 @@ impl SseFrames {
         if self.total > MAX_STREAM { return Err("invalid_response"); }
         for byte in chunk {
             if *byte != b'\n' {
-                if self.line.len() >= MAX_FRAME - 3 { return Err("invalid_response"); }
+                if self.line.len() >= self.max_line { return Err("invalid_response"); }
                 self.line.push(*byte);
                 continue;
             }

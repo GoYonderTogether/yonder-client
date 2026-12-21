@@ -36,6 +36,8 @@ vi.mock("@yonder/ui-data", () => {
 	return {
 		useApi: () => ({}),
 		useProviders: () => ({}),
+		useSceneActions: () => ({ save: { mutateAsync: vi.fn() } }),
+		useProviderActions: () => ({ setDefaultOrder: { mutateAsync: vi.fn() } }),
 		useTaskSessionModelSaving: () => false,
 		modelChoices: () => [],
 		useOutwardActions: () => ({ ask: { mutate: () => {}, isPending: false, isSuccess: false, error: null } }),

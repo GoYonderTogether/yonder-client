@@ -56,10 +56,17 @@ export function ModelsSection(props: ModelsSectionProps) {
 	if (scene) return <SceneModelPage key={scene} scene={scene} localModels={localModels} />;
 	if (page === "default" || page === "subtask")
 		return <FallbackModelSection key={page} subtask={page === "subtask"} localModels={localModels} />;
-	return page ? <ProviderSettings {...props} /> : <ModelSettingsHome onOpenPage={onOpenPage} />;
+	return page ? (
+		<ProviderSettings {...props} />
+	) : (
+		<ModelSettingsHome chatGptProvider={props.chatGptProvider} onOpenPage={onOpenPage} />
+	);
 }
 
-function ModelSettingsHome({ onOpenPage }: Pick<ModelsSectionProps, "onOpenPage">) {
+function ModelSettingsHome({
+	onOpenPage,
+	chatGptProvider,
+}: Pick<ModelsSectionProps, "onOpenPage" | "chatGptProvider">) {
 	const { t } = useTranslation();
 	// Refresh on mount so reopened settings reflect saved order & online status; avoid aggressive 15s polling.
 	const providers = useProviders({ liveDevices: true });
@@ -89,6 +96,14 @@ function ModelSettingsHome({ onOpenPage }: Pick<ModelsSectionProps, "onOpenPage"
 			</ListGroup>
 			{list && !roles && <ScenesSection onOpenPage={onOpenPage} />}
 			<ListGroup>
+				{chatGptProvider ? (
+					<ListRow
+						title={t("models.chatGpt.connect")}
+						subtitle={t("models.chatGpt.intro")}
+						chevron
+						onClick={() => onOpenPage("add-openai")}
+					/>
+				) : null}
 				<ListRow title={t("models.suppliers")} chevron onClick={() => onOpenPage("suppliers")} />
 				{roles && <AdvancedModelsRow expanded={advanced} toggle={() => setAdvanced(!advanced)} />}
 			</ListGroup>
@@ -189,7 +204,12 @@ function ProviderSettings({
 		return (
 			<ListGroup title={t("models.choose")}>
 				{chatGptProvider ? (
-					<ListRow title="OpenAI" chevron onClick={() => onOpenPage(local?.saved ? "edit-openai" : "add-openai")} />
+					<ListRow
+						title={t("models.chatGpt.title")}
+						subtitle={t("models.chatGpt.intro")}
+						chevron
+						onClick={() => onOpenPage(local?.saved ? "edit-openai" : "add-openai")}
+					/>
 				) : null}
 				{PRESETS.map((entry) => (
 					<ListRow
@@ -259,9 +279,14 @@ function ProviderSettings({
 	);
 	const localMatches =
 		local?.saved &&
-		[local.name, local.note, ...local.accounts.flatMap(({ models }) => models.map(({ label }) => label))].some(
-			(value) => value?.toLowerCase().includes(query),
-		);
+		[
+			local.name,
+			local.note,
+			"chatgpt codex",
+			...local.accounts.flatMap(({ models }) => models.map(({ label }) => label)),
+		].some((value) => value?.toLowerCase().includes(query));
+	const connect =
+		chatGptProvider && local !== undefined && !local?.saved && !localError && "openai chatgpt codex".includes(query);
 	const total = userProviders.length + Number(local?.saved ?? false);
 	return (
 		<div className="flex flex-col gap-[var(--spacing-4)]">
@@ -296,11 +321,21 @@ function ProviderSettings({
 					{t("models.chatGpt.retry")}
 				</Button>
 			) : null}
-			{providers.data && (!chatGptProvider || local !== undefined || localError) && total === 0 ? (
+			{providers.data && (!chatGptProvider || local !== undefined || localError) && !connect && total === 0 ? (
 				<EmptyState variant="inline" title={t("models.empty")} />
 			) : null}
-			{total > 0 && filtered.length === 0 && !localMatches ? (
+			{!connect && total > 0 && filtered.length === 0 && !localMatches ? (
 				<EmptyState variant="inline" title={t("models.noMatches")} />
+			) : null}
+			{connect ? (
+				<ListGroup>
+					<ListRow
+						title={t("models.chatGpt.connect")}
+						subtitle={t("models.chatGpt.intro")}
+						chevron
+						onClick={() => onOpenPage("add-openai")}
+					/>
+				</ListGroup>
 			) : null}
 			{filtered.length > 0 || localMatches ? (
 				<ListGroup>
@@ -309,7 +344,7 @@ function ProviderSettings({
 							stackModel
 							name={local.name}
 							channels={["device"]}
-							model={local.selectedModel}
+							model={["ChatGPT / Codex", local.selectedModel].filter(Boolean).join(" · ")}
 							onEdit={() => onOpenPage("edit-openai")}
 						>
 							{chatGptProvider &&

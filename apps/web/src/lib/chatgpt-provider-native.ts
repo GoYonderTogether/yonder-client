@@ -1,5 +1,7 @@
+import { useData, useProviderActions, useSceneActions } from "@yonder/ui-data";
 import { useMemo } from "react";
 import type { MeSectionPageProps } from "../features/me/index.ts";
+import { promoteSubscription } from "./chatgpt-primary.ts";
 import { notifyDeviceModelEndpointsChanged } from "./device-model-native.ts";
 import { waitForDeviceModelScope } from "./device-model-runtime.tsx";
 import { localFilesSupported, useLocalFilesContext } from "./local-files.ts";
@@ -15,6 +17,9 @@ export function notifyChatGptProviderChanged(scope: string) {
 
 export function useChatGptProvider(): MeSectionPageProps["chatGptProvider"] {
 	const context = useLocalFilesContext();
+	const { api } = useData();
+	const saveScene = useSceneActions().save.mutateAsync;
+	const saveOrder = useProviderActions().setDefaultOrder.mutateAsync;
 	return useMemo(() => {
 		if (!context || !localFilesSupported()) return undefined;
 		const scope = `${context.ownerId}:${context.deviceId}:${context.sessionId}`;
@@ -46,6 +51,18 @@ export function useChatGptProvider(): MeSectionPageProps["chatGptProvider"] {
 			cancel: () => call("cancel"),
 			save: (settings) => change("save", { settings }),
 			share: (accountId, model) => change("share", { accountId, model }),
+			async makePrimary(accountId, model) {
+				await promoteSubscription({
+					accountId,
+					model,
+					deviceId: context.deviceId,
+					read: () => call("read"),
+					providers: () => api.providers(),
+					chat: async () => (await api.scenes()).scenes.find((entry) => entry.scene === "chat"),
+					saveChat: (modelOrder) => saveScene({ scene: "chat", body: { modelOrder } }),
+					saveOrder,
+				});
+			},
 			disconnect: (accountId) => change("disconnect", { accountId }),
 			test: (accountId, model) => change("test", { accountId, model }),
 			models(accountId) {
@@ -62,5 +79,5 @@ export function useChatGptProvider(): MeSectionPageProps["chatGptProvider"] {
 			// The subscription's own remaining quota, read from ChatGPT instead of opening a page.
 			quota: (accountId) => call("quota", { accountId }),
 		};
-	}, [context]);
+	}, [context, api, saveOrder, saveScene]);
 }

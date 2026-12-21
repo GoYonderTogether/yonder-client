@@ -15,6 +15,7 @@ const RESPONSES: &str = "https://chatgpt.com/backend-api/codex/responses";
 /// The client identity ChatGPT gates the Codex catalog by; the same one Codex CLI sends.
 pub(crate) const ORIGINATOR: &str = "codex_cli_rs";
 pub(crate) const CLIENT_VERSION: &str = "0.177.3";
+pub(crate) const ASTRA: &str = "gpt-6.3-astra";
 const MAX_JSON: usize = 1024 * 1024;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -135,6 +136,7 @@ fn catalog(body: &Value, token: &str) -> Result<Vec<Model>, Error> {
     if available.is_empty() {
         return Err("model_unavailable");
     }
+    available.sort_by_key(|model| model.id != ASTRA);
     Ok(available)
 }
 
@@ -292,18 +294,28 @@ pub(crate) async fn response_frames(
     body: Value,
     emit: impl FnMut(String) -> Result<(), Error>,
 ) -> Result<(), Error> {
+    let require_astra = body["model"] == ASTRA;
     let response = request(RESPONSES, token, account_id)?
         .body(codex_body(body)?)
         .send()
         .await
         .map_err(request_error)?;
-    receive(response, token, account_id, emit).await
+    receive(response, token, account_id, require_astra, emit).await
+}
+
+fn codex_parser() -> SseFrames {
+    // Responses can echo the full tool catalog. Bound the incoming line independently
+    // of the 64 KiB device batch, then trim redundant fields after credential checks.
+    SseFrames::new(Wire::OpenAiResponses)
+        .with_errors(upstream_error)
+        .with_line_limit(MAX_JSON)
 }
 
 async fn receive(
     response: Response,
     token: &str,
     account_id: Option<&str>,
+    require_astra: bool,
     mut emit: impl FnMut(String) -> Result<(), Error>,
 ) -> Result<(), Error> {
     let mut response = accepted(response).await?;
@@ -320,8 +332,11 @@ async fn receive(
     {
         return Err("invalid_response");
     }
-    let mut parser = SseFrames::new(Wire::OpenAiResponses).with_errors(upstream_error);
-    let mut guard = ResponseGuard::default();
+    let mut parser = codex_parser();
+    let mut guard = ResponseGuard {
+        require_astra,
+        ..Default::default()
+    };
     while let Some(bytes) = response.chunk().await.map_err(request_error)? {
         if parser.push(&bytes, Some(token), &mut |frame| {
             guard.forward(frame, token, account_id, &mut emit)
@@ -336,8 +351,22 @@ async fn receive(
 /// events are emitted in input order only after the prefix is known to be harmless.
 #[derive(Default)]
 struct ResponseGuard {
+    require_astra: bool,
     held: Vec<String>,
     prefix: String,
+}
+
+fn matches_astra(model: &str) -> bool {
+    if model == ASTRA {
+        return true;
+    }
+    let Some(date) = model.strip_prefix(ASTRA).and_then(|s| s.strip_prefix('-')) else {
+        return false;
+    };
+    let Ok(format) = time::format_description::parse_borrowed::<2>("[year]-[month]-[day]") else {
+        return false;
+    };
+    date.len() == 10 && time::Date::parse(date, &format).is_ok()
 }
 
 impl ResponseGuard {
@@ -352,6 +381,18 @@ impl ResponseGuard {
         let event: Value = serde_json::from_str(payload).map_err(|_| "invalid_response")?;
         // Error bodies can mention account details. Map their code locally and never forward them.
         response_event(&event, &mut |_| Ok(()))?;
+        if self.require_astra
+            && matches!(
+                event["type"].as_str(),
+                Some("response.created" | "response.completed")
+            )
+        {
+            if let Some(model) = event.pointer("/response/model") {
+                if !model.as_str().is_some_and(matches_astra) {
+                    return Err("model_unavailable");
+                }
+            }
+        }
         let keys = [Some(token), workspace];
         let secrets = keys.into_iter().flatten().filter(|s| !s.is_empty());
         if let Some(delta) = event.get("delta").and_then(Value::as_str) {
@@ -372,6 +413,7 @@ impl ResponseGuard {
                     .unwrap_or(0),
             );
         }
+        let frame = relay_frame(frame, &event)?;
         if held > 0 && event["type"] != "response.completed" {
             self.prefix.drain(..self.prefix.len() - held);
             self.held.push(frame);
@@ -383,6 +425,26 @@ impl ResponseGuard {
         }
         emit(frame)
     }
+}
+
+fn relay_frame(frame: String, event: &Value) -> Result<String, Error> {
+    const MAX_BATCH: usize = 64 * 1024;
+    if frame.len() <= MAX_BATCH {
+        return Ok(frame);
+    }
+    // Text and function calls arrive as separate events. Keep completion and usage
+    // without repeating the full input, tools and aggregated output.
+    let mut reduced = event.clone();
+    if let Some(response) = reduced["response"].as_object_mut() {
+        for key in ["input", "instructions", "tools", "output"] {
+            response.remove(key);
+        }
+    }
+    let compact = format!("data: {reduced}\n\n");
+    if compact.len() > MAX_BATCH {
+        return Err("invalid_response");
+    }
+    Ok(compact)
 }
 
 fn response_event(
@@ -575,13 +637,31 @@ mod tests {
                 "data: {\"type\":\"response.completed\"}\n\n"
             );
             let mut frames = String::new();
-            receive(response(200, data), "fake", Some("workspace"), |s| {
+            receive(response(200, data), "fake", Some("workspace"), true, |s| {
                 frames.push_str(&s);
                 Ok(())
             })
             .await
             .unwrap();
             assert_eq!(frames, data);
+            for (model, expected) in [
+                (ASTRA, Ok(())),
+                ("gpt-6.3-astra-2026-12-20", Ok(())),
+                ("gpt-6.3-astra-2026-02-30", Err("model_unavailable")),
+                ("gpt-6.2-astra", Err("model_unavailable")),
+                ("gpt-6.3-astra-mini", Err("model_unavailable")),
+            ] {
+                let event = json!({"type":"response.completed","response":{"model":model}});
+                let wire = format!("data: {event}\n\n");
+                let mut forwarded = false;
+                let result = receive(response(200, &wire), "fake", None, true, |_| {
+                    forwarded = true;
+                    Ok(())
+                })
+                .await;
+                assert_eq!(result, expected);
+                assert_eq!(forwarded, expected.is_ok());
+            }
             for (status, body, expected) in [
                 (401, "gateway", "upstream_rejected"),
                 (403, "gateway", "upstream_rejected"),
@@ -601,13 +681,29 @@ mod tests {
                     "rate_limited",
                 ),
             ] {
-                let error = receive(response(status, body), "fake", None, |_| {
+                let error = receive(response(status, body), "fake", None, false, |_| {
                     panic!("upstream error forwarded")
                 })
                 .await;
                 assert_eq!(error, Err(expected));
             }
         });
+    }
+
+    #[test]
+    fn visible_astra_is_first_with_compatible_reasoning_levels() {
+        let entries = json!({"models":[
+            {"slug":"other","visibility":"list"},
+            {"slug":ASTRA,"display_name":"GPT-6.3-Astra","visibility":"list",
+             "supported_reasoning_levels":(["low","medium","high","xhigh","max","ultra","persistent"]
+                .map(|effort| json!({"effort":effort})))}
+        ]});
+        let models = catalog(&entries, "fake").unwrap();
+        assert_eq!(models[0].id, ASTRA);
+        assert_eq!(
+            models[0].efforts.as_ref().unwrap(),
+            &["low", "medium", "high", "xhigh"]
+        );
     }
 
     #[test]
@@ -638,8 +734,32 @@ mod tests {
     }
 
     #[test]
+    fn large_tool_echo_keeps_completion_and_usage_inside_device_batch() {
+        let mut parser = codex_parser();
+        let mut guard = ResponseGuard::default();
+        let mut seen = vec![];
+        let event = json!({"type":"response.completed","response":{
+            "model":"gpt-6.3-astra","tools":[{"description":"x".repeat(70000)}],
+            "usage":{"input_tokens":123}
+        }});
+        let bytes = format!("data: {event}\n\n");
+        assert!(parser
+            .push(bytes.as_bytes(), Some("secret"), &mut |frame| {
+                guard.forward(frame, "secret", None, &mut |data| {
+                    assert!(data.len() <= 65536);
+                    seen.push(serde_json::from_str::<Value>(&data[6..]).unwrap());
+                    Ok(())
+                })
+            })
+            .unwrap());
+        assert_eq!(seen[0]["type"], "response.completed");
+        assert_eq!(seen[0]["response"]["usage"]["input_tokens"], 123);
+        assert_eq!(seen[0]["response"]["model"], "gpt-6.3-astra");
+    }
+
+    #[test]
     fn responses_require_completion_and_report_limit_events() {
-        let mut parser = SseFrames::new(Wire::OpenAiResponses).with_errors(upstream_error);
+        let mut parser = codex_parser();
         let mut text = String::new();
         let mut on_event = |frame: String| {
             response_event(

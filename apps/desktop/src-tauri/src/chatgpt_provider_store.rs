@@ -97,6 +97,8 @@ pub struct ProviderView {
 struct AccountView {
     #[serde(rename = "botModel", skip_serializing_if = "Option::is_none")]
     bot_model: Option<String>,
+    #[serde(rename = "botEndpointId", skip_serializing_if = "Option::is_none")]
+    bot_endpoint_id: Option<String>,
     id: String,
     email: Option<String>,
     status: Status,
@@ -112,6 +114,7 @@ impl From<Provider> for ProviderView {
                 .accounts
                 .into_iter()
                 .map(|account| AccountView {
+                    bot_endpoint_id: account.approved_model().map(|(grant, _)| grant.endpoint_id.clone()),
                     bot_model: account.relay.and_then(|grant| grant.model),
                     id: account.id,
                     email: account.credentials.email,
@@ -252,7 +255,12 @@ impl Provider {
                 .iter()
                 .any(|model| Some(model.id.as_str()) == current)
             {
-                self.settings.selected_model = account.models.first().map(|model| model.id.clone());
+                self.settings.selected_model = account
+                    .models
+                    .iter()
+                    .find(|model| model.id == crate::chatgpt_provider_http::ASTRA)
+                    .or_else(|| account.models.first())
+                    .map(|model| model.id.clone());
             }
         }
     }
@@ -472,6 +480,21 @@ mod tests {
         assert_eq!(provider.settings.selected_model.as_deref(), Some("gpt"));
         fresh.chatgpt_account_id = Some("other".into());
         assert_eq!(provider.connect("one".into(), fresh, true, None), Err("authorization_account_mismatch"));
+    }
+
+    #[test]
+    fn prefer_listed_astra_without_overriding_a_valid_selection() {
+        let mut provider = Provider::new().unwrap();
+        provider.connect("one".into(), credentials("test"), false, None).unwrap();
+        provider.account_mut("one").unwrap().models = serde_json::from_value(json!([
+            {"id":"other","label":"Other"},
+            {"id":"gpt-6.3-astra","label":"GPT-6.3-Astra"}
+        ])).unwrap();
+        provider.reconcile_selection();
+        assert_eq!(provider.settings.selected_model.as_deref(), Some("gpt-6.3-astra"));
+        provider.settings.selected_model = Some("other".into());
+        provider.reconcile_selection();
+        assert_eq!(provider.settings.selected_model.as_deref(), Some("other"));
     }
 
     #[test]

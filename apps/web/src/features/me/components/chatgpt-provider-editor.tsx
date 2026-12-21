@@ -14,7 +14,7 @@ import {
 } from "./chatgpt-provider-settings.ts";
 import { ChatGptQuotaButton } from "./chatgpt-quota.tsx";
 
-type Operation = "share" | "authorize" | "test" | "models" | "disconnect" | "remove";
+type Operation = "primary" | "share" | "authorize" | "test" | "models" | "disconnect" | "remove";
 
 function accountLabel(email: string) {
 	const at = email.lastIndexOf("@");
@@ -47,10 +47,11 @@ export function ChatGptProviderEditor({
 	const [pending, setPending] = useState<Operation | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [modelError, setModelError] = useState<{ accountId: string; message: string } | null>(null);
+	const [progress, setProgress] = useState<string | null>(null);
 	const [testResult, setTestResult] = useState<string | null>(null);
 
 	const [confirmation, setConfirmation] = useState<
-		{ type: "test" | "remove" } | { type: "disconnect"; account: ChatGptAccount } | null
+		{ type: "primary" | "test" | "remove" } | { type: "disconnect"; account: ChatGptAccount } | null
 	>(null);
 	const active = useRef(true);
 	const operation = useRef<Operation | null>(null);
@@ -113,9 +114,10 @@ export function ChatGptProviderEditor({
 					break;
 				}
 				default:
-					report(code ?? kind);
+					report(code ?? (cause === "test" ? "test" : kind));
 			}
 		} finally {
+			if (active.current) setProgress(null);
 			operation.current = null;
 			if (active.current) setPending(null);
 		}
@@ -136,6 +138,31 @@ export function ChatGptProviderEditor({
 		);
 	}
 
+	function makePrimary(account: ChatGptAccount, model: string) {
+		const { share: grant, makePrimary: configure } = adapter;
+		if (!grant || !configure) return;
+		void run(
+			"primary",
+			async () => {
+				if (!(await persist(draft))) return;
+				setProgress(t("models.chatGpt.testing", { model }));
+				const result = await adapter.test(account.id, model).catch((cause) => {
+					throw chatGptError(cause) ?? "test";
+				});
+				if (!result.text.trim()) throw "invalid_response";
+				if (!active.current) return;
+				setProgress(t("models.chatGpt.syncing"));
+				const next = await grant(account.id, model);
+				if (!active.current) return;
+				accept(next);
+				await configure(account.id, model);
+				return true;
+			},
+			(ok) => {
+				if (ok) setTestResult(t("models.chatGpt.done", { model }));
+			},
+		);
+	}
 	function finish() {
 		onDirtyChange?.(false);
 		onDone();
@@ -198,7 +225,9 @@ export function ChatGptProviderEditor({
 			? t("models.chatGpt.disconnectConfirm", { account: confirmation.account.email ?? t("models.chatGpt.account") })
 			: confirmation?.type === "remove"
 				? t("models.deleteConfirm", { name: provider?.name ?? draft.name })
-				: t("models.tryTitle");
+				: confirmation?.type === "primary"
+					? t("models.chatGpt.primary")
+					: t("models.tryTitle");
 	const notice = error ?? (catalogError ? null : modelError?.message);
 	const feedback = notice ? (
 		<span role="alert" className="text-[var(--color-danger)]">
@@ -248,6 +277,7 @@ export function ChatGptProviderEditor({
 					/>
 				</div>
 			</FormSection>
+			{!accounts.length ? <p className="text-body">{t("models.chatGpt.intro")}</p> : null}
 			<ListGroup title={`${t("models.chatGpt.title")} · ${t("models.chatGpt.local")}`}>
 				{accounts.map((account, index) => (
 					<li
@@ -331,8 +361,18 @@ export function ChatGptProviderEditor({
 			{selected && selected.status !== "needs_reauth" ? (
 				<FormSection
 					title={selected.models.length ? undefined : t("models.modelsTitle")}
-					footer={testResult ? <span role="status">{testResult}</span> : undefined}
+					footer={progress || testResult ? <span role="status">{progress ?? testResult}</span> : undefined}
 				>
+					{loadingModels ? (
+						<span role="status">{t("models.chatGpt.loading")}</span>
+					) : selected.models.length && !catalogError ? (
+						<div className="flex items-center justify-between">
+							<span role="status">{t("models.chatGpt.loaded", { count: selected.models.length })}</span>
+							<Button variant="link" size="sm" disabled={busy} onClick={() => refreshModels(selected.id)}>
+								{t("models.chatGpt.refresh")}
+							</Button>
+						</div>
+					) : null}
 					<div className="grid items-end gap-x-[var(--spacing-4)] gap-y-[var(--spacing-3)] sm:grid-cols-[1fr_auto]">
 						{selected.models.length > 0 ? (
 							<SelectField
@@ -363,7 +403,7 @@ export function ChatGptProviderEditor({
 						) : null}
 					</div>
 					{selected.models.length > 0 ? (
-						<div className="flex items-center justify-between gap-[var(--spacing-2)]">
+						<div className="flex flex-wrap items-center justify-between gap-[var(--spacing-2)]">
 							<Button
 								variant="secondary"
 								size="sm"
@@ -381,12 +421,24 @@ export function ChatGptProviderEditor({
 									{t("models.chatGpt.changeShared")}
 								</Button>
 							) : null}
+							{adapter.makePrimary &&
+							adapter.share &&
+							selected.models.some((item) => item.id === draft.selectedModel) &&
+							!catalogError ? (
+								<Button
+									variant="primary"
+									size="sm"
+									disabled={busy}
+									loading={pending === "primary"}
+									onClick={() => setConfirmation({ type: "primary" })}
+								>
+									{t("models.chatGpt.primary")}
+								</Button>
+							) : null}
 						</div>
 					) : null}
 					{catalogError || !selected.models.length ? (
-						loadingModels ? (
-							<span role="status">{t("app.loading")}</span>
-						) : (
+						loadingModels ? null : (
 							<div className="flex flex-wrap items-center gap-[var(--spacing-2)]">
 								<span role={catalogError ? "alert" : "status"}>{catalogError ?? t("models.noModels")}</span>
 								<Button variant="link" size="sm" disabled={busy} onClick={() => refreshModels(selected.id)}>
@@ -412,23 +464,31 @@ export function ChatGptProviderEditor({
 				<ConfirmDialog
 					open
 					title={confirmationTitle}
-					body={t(
-						confirmation.type === "disconnect"
-							? "models.chatGpt.disconnectBody"
-							: confirmation.type === "remove"
-								? "models.chatGpt.deleteBody"
-								: "models.testCosts",
-					)}
-					confirmLabel={t(
-						confirmation.type === "disconnect"
-							? "models.chatGpt.disconnect"
-							: confirmation.type === "remove"
-								? "models.delete"
-								: "models.tryTitle",
-					)}
+					body={
+						confirmation.type === "primary"
+							? t("models.chatGpt.primaryBody", { model: draft.selectedModel })
+							: t(
+									confirmation.type === "disconnect"
+										? "models.chatGpt.disconnectBody"
+										: confirmation.type === "remove"
+											? "models.chatGpt.deleteBody"
+											: "models.testCosts",
+								)
+					}
+					confirmLabel={
+						confirmation.type === "primary"
+							? t("models.chatGpt.confirmPrimary")
+							: t(
+									confirmation.type === "disconnect"
+										? "models.chatGpt.disconnect"
+										: confirmation.type === "remove"
+											? "models.delete"
+											: "models.tryTitle",
+								)
+					}
 					cancelLabel={t("app.cancel")}
 					closeLabel={t("app.close")}
-					tone={confirmation.type === "test" ? "primary" : "danger"}
+					tone={confirmation.type === "primary" || confirmation.type === "test" ? "primary" : "danger"}
 					onCancel={() => setConfirmation(null)}
 					onConfirm={() => {
 						setConfirmation(null);
@@ -442,6 +502,7 @@ export function ChatGptProviderEditor({
 							});
 						} else if (selected && draft.selectedModel) {
 							const model = draft.selectedModel;
+							if (confirmation.type === "primary") return makePrimary(selected, model);
 							void run(
 								"test",
 								async () => {
