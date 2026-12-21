@@ -5,16 +5,18 @@ import { useTranslation } from "react-i18next";
 import { useMemoirContext } from "../memoir/memoir-context.tsx";
 import { EntryEntities } from "../memory-entity-link.tsx";
 import { memoryFormat } from "../memory-format.ts";
+import { snowyMorning } from "./timeline-metadata.ts";
+import { partOf } from "./timeline-model.ts";
 import { QuestionRow } from "./timeline-question.tsx";
 import { QuoteBlock } from "./timeline-quote.tsx";
-import { HostContext, Step } from "./timeline-step.tsx";
+import { SkyIcon } from "./timeline-sky.tsx";
+import { EventTitle, HostContext, Step } from "./timeline-step.tsx";
 import type { TimelineEvent } from "./timeline-types.ts";
 
 /**
  * A stay the organizer named (04 段落卡): one card on the spine whose left rail runs from the start
  * time to the end time, with both times labelled. The place sits at the end of the title row; one grey
- * line says what it was; the entries inside it are timed steps, the first three shown and the rest
- * folded behind 展开全部. A span that ends on the next day marks its end 次日.
+ * line says what it was. Keep important steps visible before folding the rest behind 展开全部.
  */
 export function SpanCard({ event }: { event: TimelineEvent }) {
 	const host = useContext(HostContext);
@@ -34,8 +36,22 @@ export function SpanCard({ event }: { event: TimelineEvent }) {
 				...(event.entry.visibility === "secret" ? { secretMedia: true } : {}),
 			}).nodes
 		: [];
-	const shown = open ? event.steps : event.steps.slice(0, 3);
+	// An explicit recording interval can annotate moments in this stay, never pull in unrelated events.
+	const entries = [event.entry, ...event.steps.map((step) => step.entry)];
+	const recordings = entries.flatMap((entry) =>
+		entry?.endsAt &&
+		(entry.kind === "voice" || entry.sources.some((source) => source.kind === "meeting" && source.meetingId))
+			? [{ start: Date.parse(entry.at), end: Date.parse(entry.endsAt) }]
+			: [],
+	);
+	const important = event.steps.findLastIndex((step) => step.entry?.weight === 3);
+	const limit = Math.max(important + 1, recordings.length ? 6 : 3);
+	const shown = open ? event.steps : event.steps.slice(0, limit);
 	const folded = event.steps.length - shown.length;
+	const during = shown.map(({ entry }) => {
+		const at = Date.parse(entry?.at ?? "");
+		return recordings.some(({ start, end }) => start < at && at < end);
+	});
 	return (
 		<>
 			<div className="tl-span-rail">
@@ -52,18 +68,7 @@ export function SpanCard({ event }: { event: TimelineEvent }) {
 			<div className={cn("tl-body", "tl-span-body")}>
 				<div className="tl-span-head">
 					<h3 className="tl-card-title">
-						{host.onEvent && event.entry ? (
-							<button
-								type="button"
-								className="tl-card-open"
-								aria-expanded={host.state?.(event).open ?? false}
-								onClick={() => host.onEvent?.(event)}
-							>
-								{event.headline}
-							</button>
-						) : (
-							event.headline
-						)}
+						<EventTitle event={event} />
 					</h3>
 					{event.place ? (
 						<span className="tl-span-place">
@@ -89,22 +94,33 @@ export function SpanCard({ event }: { event: TimelineEvent }) {
 				) : null}
 				{event.steps.length ? (
 					<ol className="tl-steps tl-span-steps">
-						{shown.map((step) => {
+						{shown.map((step, index) => {
 							const child = step.entry ? { headline: step.text, entry: step.entry, steps: [] } : null;
+							const media = step.media?.length ? host.photos(step).nodes : [];
 							return child ? (
-								<li className="tl-step" key={step.entryId} id={`memory-entry-${step.entryId}`}>
-									<time className="tl-time">{step.at}</time>
-									<div>
-										<button
-											type="button"
-											className="tl-card-open"
-											onClick={() => host.onEvent?.(child)}
-											aria-expanded={host.state?.(child).open ?? false}
-										>
-											{step.text}
-										</button>
-										<EntryEntities entities={step.entry?.entities} />
-										{step.media?.length ? <div className="tl-strip">{host.photos(step).nodes}</div> : null}
+								<li
+									className="tl-step"
+									key={step.entryId}
+									id={`memory-entry-${step.entryId}`}
+									data-during={during[index] || undefined}
+									data-weight={child.entry.weight}
+								>
+									<div className="tl-span-clock">
+										<SkyIcon sky={partOf(child.entry.at)} snow={snowyMorning(child.entry, event.entry)} />
+										<time className="tl-time" dateTime={child.entry.at}>
+											{step.at}
+										</time>
+										{during[index] && !during[index - 1] ? (
+											<span className="tl-during">{t("memory.duringRecording")}</span>
+										) : null}
+									</div>
+									<div className="tl-step-body">
+										<EventTitle event={child} />
+										{step.detail && step.detail !== step.text ? <p className="tl-span-summary">{step.detail}</p> : null}
+										<EntryEntities entities={child.entry.entities} />
+										{media.length ? (
+											<div className={`tl-strip tl-strip-${Math.min(media.length, 4)}`}>{media}</div>
+										) : null}
 										{step.entry?.quote ? (
 											<QuoteBlock
 												quote={step.entry.quote}
@@ -138,7 +154,7 @@ export function SpanCard({ event }: { event: TimelineEvent }) {
 							open
 								? undefined
 								: event.steps
-										.slice(3)
+										.slice(limit)
 										.map((step) => step.entryId)
 										.join(" ")
 						}

@@ -3,7 +3,7 @@ import type { Attachment } from "@yonder/protocol";
 import { Spinner } from "@yonder/ui-components";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Check, ChevronRight } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ensureDisplayBlob } from "../lib/image-display.ts";
 import { useObjectUrl } from "../lib/use-object-url.ts";
@@ -62,6 +62,7 @@ export function MessageOptions({
 	selected,
 	pendingId,
 	onChoose,
+	children,
 }: {
 	question: string | null;
 	/** Markdown the server wants shown before the options, such as the exact things a card will delete. */
@@ -78,6 +79,7 @@ export function MessageOptions({
 	selected?: string | null | undefined;
 	pendingId?: string | undefined;
 	onChoose?: ((id: string) => void) | undefined;
+	children?: ReactNode;
 }) {
 	const hasQuestion = Boolean(question?.trim());
 	const { rows, className } = cardOptions(options, images, selected);
@@ -144,6 +146,7 @@ export function MessageOptions({
 						})}
 					</ul>
 				) : null}
+				{children}
 				{result ? (
 					<p className="message-option-card-result" role="status">
 						{result}

@@ -339,3 +339,57 @@ test("no placeholder day between real history, daily totals and a pending empty 
 	expect(screen.getByText("1,440 steps")).toBeVisible();
 	expect(document.querySelector(".tl-now")).toBeNull();
 });
+
+test("stories reuse actual entries across dates and select the latest key moment without reordering history", () => {
+	const work = "主线:Work";
+	const key = entry("key", "note", "I signed the contract", {
+		tags: [work, "主线：Travel", work],
+		weight: 3,
+		body: "The final amount",
+	});
+	const recent = entry("recent", "line", "I filed the paperwork", { tags: [work] });
+	const untagged = entry("other", "line", "Work without a story", { tags: ["Work"] });
+	data.query = pages([
+		day(today.date, [
+			{ type: "entry", entry: recent },
+			{ type: "entry", entry: untagged },
+		]),
+		day(yesterday.date, [{ type: "entry", entry: key }]),
+	]);
+	show();
+	fireEvent.click(screen.getByRole("radio", { name: "By story" }));
+	expect(screen.getByRole("button", { name: /Travel/ })).toBeVisible();
+	const summary = screen.getByRole("button", { name: /Work/ });
+	expect(summary).toHaveTextContent("2 events");
+	expect(summary).toHaveTextContent(key.title);
+	fireEvent.click(summary);
+	expect(screen.queryByText(recent.title)).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Show all 2 events" }));
+	expect(screen.getByText(recent.title)).toBeVisible();
+	expect(screen.queryByText(untagged.title)).toBeNull();
+	expect([...document.querySelectorAll("[data-day]")].map((d) => d.getAttribute("data-day"))).toEqual([
+		yesterday.date,
+		today.date,
+	]);
+	fireEvent.click(screen.getByRole("button", { name: "Highlights only" }));
+	expect(screen.queryByText(recent.title)).toBeNull();
+	fireEvent.click(screen.getByText(key.title));
+	expect(screen.getByText("The final amount")).toBeVisible();
+	fireEvent.click(screen.getByRole("button", { name: "All stories" }));
+	fireEvent.click(screen.getByRole("radio", { name: "By date" }));
+	expect(screen.getByText(untagged.title)).toBeVisible();
+});
+
+test("a tagged recording step retains the full stay in its story", () => {
+	const source = structuredClone(today);
+	const span = source.blocks.find((block) => block.type === "stay");
+	if (span?.type !== "stay" || !span.stay.entries[0]) throw new Error("missing stay");
+	span.stay.entries[0].tags = ["主线:Fieldwork"];
+	data.query = pages([source]);
+	show();
+	fireEvent.click(screen.getByRole("radio", { name: "By story" }));
+	fireEvent.click(screen.getByRole("button", { name: /Fieldwork/ }));
+	expect(document.getElementById("memory-entry-forum")).toBeVisible();
+	expect(screen.getByText("Got into the hall")).toBeVisible();
+	expect(screen.queryByText("6,180 steps")).toBeNull();
+});

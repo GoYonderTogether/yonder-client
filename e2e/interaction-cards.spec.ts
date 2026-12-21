@@ -86,23 +86,31 @@ test.describe("mobile survey", () => {
 		await page.goto("/messages/main");
 		const card = page.locator(`[data-message-id="${surveyCard.id}"] [data-interaction-card]`);
 		const next = card.getByRole("button", { name: "下一步" });
-		const custom = card.getByRole("textbox", { name: "自填" });
+		const custom = card.getByRole("textbox", { name: "自己填写" });
 		await expect(card.getByText("1 / 3")).toBeVisible();
+		await expect(card.getByText("单选", { exact: true })).toBeVisible();
 		await expect
 			.poll(() => card.getByRole("img").evaluate((image) => (image as HTMLImageElement).naturalWidth))
 			.toBeGreaterThan(0);
 		await expect(next).toBeDisabled();
 		await card.screenshot({ path: info.outputPath("survey-prompt.png"), animations: "disabled" });
-		await card.getByText("自填", { exact: true }).tap();
+		await card.getByText("自己填写", { exact: true }).tap();
+		await expect(custom).toBeFocused();
 		await custom.fill("先去河畔的早餐铺");
 		await next.tap();
 		await expect(card.getByText("2 / 3")).toBeVisible();
+		await expect(card.getByText("多选", { exact: true })).toBeVisible();
 		await card.getByText("步行路线", { exact: true }).tap();
 		await card.getByText("大致预算", { exact: true }).tap();
+		await card.getByText("自己填写", { exact: true }).tap();
+		await expect(custom).toBeFocused();
+		await expect(next).toBeDisabled();
+		await custom.fill("带孩子，少走台阶");
 		await card.getByRole("button", { name: "上一步" }).tap();
 		await expect(custom).toHaveValue("先去河畔的早餐铺");
 		await next.tap();
 		await expect(card.getByRole("checkbox", { name: "大致预算" })).toBeChecked();
+		await expect(custom).toHaveValue("带孩子，少走台阶");
 		await next.tap();
 		await expect(card.getByText("3 / 3")).toBeVisible();
 		await card.getByRole("textbox").fill("晚上七点前回家");
@@ -139,13 +147,14 @@ test.describe("mobile survey", () => {
 			action: "answer",
 			answers: [
 				{ questionId: "route", text: "先去河畔的早餐铺" },
-				{ questionId: "preferences", optionIds: ["walking", "budget"] },
+				{ questionId: "preferences", optionIds: ["walking", "budget"], text: "带孩子，少走台阶" },
 				{ questionId: "notes", text: "晚上七点前回家" },
 			],
 		});
 		await expect(card.getByRole("checkbox")).toHaveCount(0);
 		await card.getByRole("button", { name: "查看全部回答" }).tap();
 		await expect(card.getByText("晚上七点前回家")).toBeVisible();
+		await expect(card.getByText(/带孩子，少走台阶/)).toBeVisible();
 		await card.getByRole("button", { name: "收起" }).tap();
 		const reply = page.locator(`[data-message-id="${surveyCard.id}-reply-10"]`);
 		await expect(reply.locator("blockquote")).toContainText("周末想先去哪一站？");
@@ -164,6 +173,8 @@ test("the countdown never submits a draft, while a later reply remains possible"
 	await page.clock.install();
 	const deadline = new Date(Date.now() + 45_000).toISOString();
 	const timed = timedCard(deadline);
+	// Older cards sometimes explicitly disabled the free-text option.
+	for (const prompt of timed.questionCard?.questions ?? []) prompt.allowCustom = false;
 	const items = [message("interaction-input-05", "先给我选条周末路线。", true), timed];
 	const chat = await isolateChat(page, { items });
 	const actions: QuestionCardAction[] = [];
@@ -178,7 +189,7 @@ test("the countdown never submits a draft, while a later reply remains possible"
 	await expect(card.getByRole("timer")).toBeVisible();
 	const composer = page.locator("textarea").first();
 	await expect(composer).toBeEditable();
-	await card.getByText("自填", { exact: true }).click();
+	await card.getByText("自己填写", { exact: true }).click();
 	const custom = card.getByRole("textbox");
 	await custom.fill("两条路线都留");
 	await page.clock.fastForward(46_000);

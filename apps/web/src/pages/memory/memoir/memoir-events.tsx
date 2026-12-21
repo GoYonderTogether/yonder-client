@@ -24,7 +24,7 @@ export function organizeMemoirDay(input: TimelineEvent[], meta: Record<string, M
 			event.steps = event.steps.filter((s) => s.media?.length || s.entry || s.kind === "recording");
 		}
 		const key = fact?.themeIds[0] ?? (fact?.hasNewFacts === false ? "quiet" : undefined);
-		const prior = key ? groups.get(key) : undefined;
+		const prior = key && event.entry?.weight !== 3 && !event.span ? groups.get(key) : undefined;
 		if (prior) {
 			prior.memoirFolded = [...(prior.memoirFolded ?? []), event];
 			continue;

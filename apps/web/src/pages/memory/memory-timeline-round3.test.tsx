@@ -148,6 +148,88 @@ test("a named stay is one span card with both times, the place on the right and 
 	expect(within(card).getByRole("button", { name: "Show less" })).toBeVisible();
 });
 
+test("a recording marks only the moments inside its actual interval in a named stay", () => {
+	const time = (clock: string) => `2026-11-12T${clock}:00`;
+	const audio = (id: string) => ({ kind: "meeting" as const, title: id, count: 1, meetingId: id, target: null });
+	const title = "We reviewed the proposal";
+	data.query = pages([
+		sampleDay([
+			{
+				type: "stay",
+				stay: {
+					id: "review",
+					title,
+					startsAt: time("09:50"),
+					endsAt: time("11:30"),
+					area: null,
+					place: "Studio",
+					text: null,
+					entry: entry("review", "moment", title, {
+						weight: 3,
+						at: time("09:50"),
+						tags: ["城市: Lakeside", "天气:上午有雪"],
+					}),
+					entries: [
+						entry("after", "note", "We chose the final design", {
+							weight: 3,
+							at: time("11:00"),
+							kind: "voice",
+							sources: [audio("Decision")],
+						}),
+						entry("before", "note", "We took our seats", { at: time("09:53") }),
+						entry("call", "note", "We discussed timing", {
+							at: time("10:00"),
+							endsAt: time("11:00"),
+							kind: "voice",
+							sources: [audio("Discussion")],
+						}),
+						entry("notes", "note", "We wrote down a concern", { at: time("10:30"), tags: ["天气：上午有雪"] }),
+					],
+				},
+			},
+			{
+				type: "entry",
+				entry: entry("later", "note", "We went for lunch", {
+					at: time("13:45"),
+					tags: ["主线：Review", "天气:上午有雪", "城市:Lakeside", "Lunch"],
+				}),
+			},
+		]),
+	]);
+	show();
+	const card = document.getElementById("memory-entry-review") as HTMLElement;
+	expect([...card.querySelectorAll(".tl-time")].map((el) => el.textContent)).toEqual([
+		"09:53",
+		"10:00",
+		"10:30",
+		"11:00",
+	]);
+	expect(within(card).getByText("During recording").closest("li")?.id).toBe("memory-entry-notes");
+	expect(card.querySelectorAll('.tl-sky[data-part="snow"]')).toHaveLength(5);
+	expect(document.querySelector("#memory-entry-later .tl-sky")?.getAttribute("data-part")).toBe("afternoon");
+	expect(within(card).getAllByTitle("Important")).toHaveLength(2);
+	for (const name of ["Discussion", "Decision"]) expect(within(card).getByRole("button", { name })).toBeVisible();
+	expect(screen.getByText("Lakeside")).toBeVisible();
+	expect(screen.getByText("上午有雪")).toBeVisible();
+	expect(screen.queryByText(/^(主线|天气|城市)[：:]/)).toBeNull();
+	expect(screen.getByText("Lunch")).toBeVisible();
+});
+
+test("a day with conflicting locations and weather never gets a guessed day label", () => {
+	data.query = pages([
+		sampleDay(
+			["A", "B"].map((key) => ({
+				type: "entry",
+				entry: entry(key, "note", `Review ${key}`, { at: "2026-11-12T10:00:00", tags: [`城市:${key}`, `天气:${key}`] }),
+			})),
+		),
+	]);
+	show();
+	expect(document.querySelector(".tl-day-head")?.textContent).not.toMatch(/A|B/);
+	expect(document.querySelectorAll(".tl-at")).toHaveLength(2);
+	expect(document.querySelectorAll(".tl-sky")).toHaveLength(2);
+});
+
 test("a stay that ends on the next day marks its end 次日", () => {
 	data.query = pages([
 		sampleDay([

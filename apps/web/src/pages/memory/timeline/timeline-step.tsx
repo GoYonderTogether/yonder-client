@@ -1,5 +1,6 @@
 import { BRANDS } from "@yonder/protocol";
 import { BrandIcon } from "@yonder/ui-components";
+import { ChevronRight, Star } from "lucide-react";
 import type { ReactNode } from "react";
 import { createContext, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -31,6 +32,36 @@ export const HostContext = createContext<TimelineHost>({
 	photos: () => ({ nodes: [], total: 0 }),
 });
 export const TimelineHostProvider = HostContext.Provider;
+
+/** The same affordance for a single event, an entire stay or one of its moments. */
+export function EventTitle({ event }: { event: TimelineEvent }) {
+	const host = useContext(HostContext);
+	const { t } = useTranslation();
+	const entry = event.entry;
+	const label = (
+		<span>
+			{entry?.weight === 3 ? (
+				<span className="tl-important" title={t("memory.timelineImportant")}>
+					<Star size={14} fill="currentColor" aria-hidden />
+				</span>
+			) : null}
+			{event.headline}
+		</span>
+	);
+	if (!host.onEvent || host.openable?.(event) === false) return label;
+	return (
+		<button
+			type="button"
+			className="tl-card-open"
+			aria-expanded={host.state?.(event).open ?? false}
+			aria-controls={entry ? `memory-drawer-${entry.id}` : undefined}
+			onClick={() => host.onEvent?.(event)}
+		>
+			{label}
+			<ChevronRight size={15} aria-hidden />
+		</button>
+	);
+}
 
 export function Step({ step, anchor = true }: { step: TimelineStep; anchor?: boolean }) {
 	const { t, i18n } = useTranslation();

@@ -1,4 +1,5 @@
 import type { MemoryDay, MemoryEntry, MemoryStay } from "@yonder/protocol";
+import { dayContext } from "./timeline-metadata.ts";
 import type { Sky } from "./timeline-sky.tsx";
 import type { DayPart, StepKind, TimelineDay, TimelineEvent, TimelineStep } from "./timeline-types.ts";
 
@@ -160,6 +161,7 @@ export function toTimelineDays(days: MemoryDay[], now: Date): TimelineDay[] {
 			events.sort((a, b) => start(a) - start(b));
 			return {
 				date: day.date,
+				...dayContext(day.blocks),
 				digestPath: day.digestPath,
 				weekDigestPath: day.weekDigestPath ?? null,
 				state: day.state,

@@ -1,8 +1,9 @@
 import type { MemoryDay, MemoryEntry, MemoryLink, Schedule } from "@yonder/protocol";
-import { Button, EmptyState } from "@yonder/ui-components";
+import { Button, EmptyState, Segmented } from "@yonder/ui-components";
 import { useMemoryActions, useMemoryDays } from "@yonder/ui-data";
 import { useOptionalSidePanel } from "@yonder/ui-shell";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router";
@@ -23,6 +24,7 @@ import { MemoryError, MemoryLoading, useErrorText } from "./memory-status.tsx";
 import { TimelineDaySection, type TimelineHost, TimelineHostProvider } from "./timeline/timeline-cards.tsx";
 import { TimelineInline } from "./timeline/timeline-inline.tsx";
 import { toTimelineDays } from "./timeline/timeline-model.ts";
+import { highlightDays, StoryList, timelineStories } from "./timeline/timeline-stories.tsx";
 import { upcomingPlans } from "./upcoming-plans.tsx";
 import "./timeline/timeline-cards.css";
 import "./timeline/timeline-part-icons.css";
@@ -66,6 +68,37 @@ export function BasicMemoryTimeline({
 		() => timelineDays(query.data?.pages.flatMap((page) => page.items) ?? [], today, hasSchedules),
 		[query.data, today, hasSchedules],
 	);
+	const chronological = useMemo(() => toTimelineDays(days, now), [days, now]);
+	const stories = useMemo(() => timelineStories(chronological), [chronological]);
+	const [story, setStory] = useState<string | null>(null);
+	const active = stories.find((s) => s.name === story);
+	const byTime = story === null;
+	const [all, setAll] = useState(false);
+	const mixed = active && active.highlights.size > 0 && active.highlights.size < active.count;
+	const view = byTime ? chronological : active ? (mixed && !all ? highlightDays(active) : active.days) : [];
+	const position = useRef<{ date: string; offset: number } | null>(null);
+	function select(name: string | null) {
+		if (byTime && scroller) {
+			const top = scroller.getBoundingClientRect().top;
+			const day = Array.from(scroller.querySelectorAll<HTMLElement>(".tl-day")).find(
+				(node) => node.getBoundingClientRect().bottom > top + 56,
+			);
+			if (day?.dataset.day) position.current = { date: day.dataset.day, offset: day.getBoundingClientRect().top - top };
+		}
+		setOpen(null);
+		setAll(false);
+		setStory(name);
+	}
+	useLayoutEffect(() => {
+		if (!scroller) return;
+		if (story !== null) scroller.scrollTop = 0;
+		else if (position.current) {
+			const { date, offset } = position.current;
+			const section = document.getElementById(`memory-day-${date}`);
+			if (section)
+				scroller.scrollTop += section.getBoundingClientRect().top - scroller.getBoundingClientRect().top - offset;
+		}
+	}, [story, scroller]);
 	const previousDay = useRef(today);
 	const more = useRef<HTMLDivElement>(null);
 	const { hasNextPage, fetchNextPage, isFetchNextPageError, refetch } = query;
@@ -87,7 +120,7 @@ export function BasicMemoryTimeline({
 	// Load older days when the reader approaches the top.
 	useEffect(() => {
 		const element = more.current;
-		if (!scroller || !element || !loadOlder || typeof IntersectionObserver === "undefined") return;
+		if (!byTime || !scroller || !element || !loadOlder || typeof IntersectionObserver === "undefined") return;
 		const observer = new IntersectionObserver(
 			(entries) => {
 				if (entries.some((entry) => entry.isIntersecting)) loadOlder();
@@ -96,7 +129,7 @@ export function BasicMemoryTimeline({
 		);
 		observer.observe(element);
 		return () => observer.disconnect();
-	}, [scroller, loadOlder]);
+	}, [scroller, loadOlder, byTime]);
 
 	// A date link may point into an older page. Stop loading at the first day of its range.
 	const hash = useLocation().hash || window.location.hash;
@@ -116,6 +149,10 @@ export function BasicMemoryTimeline({
 		if (!pending) return;
 
 		const target = document.getElementById(`memory-entry-${pending}`);
+		if (!target && !byTime) {
+			select(null);
+			return;
+		}
 		if (!target) {
 			const moreSteps = [...document.querySelectorAll<HTMLButtonElement>("button[data-folded-entries]")].find(
 				(button) => button.dataset.foldedEntries?.split(" ").includes(pending),
@@ -166,7 +203,7 @@ export function BasicMemoryTimeline({
 		deleting: remove.isPending ? (remove.variables ?? null) : null,
 		deleteError: remove.error ? { id: remove.variables ?? "", error: remove.error } : null,
 	};
-	const view = toTimelineDays(days, now);
+
 	const byId = new Map(
 		days
 			.flatMap((day) =>
@@ -262,13 +299,13 @@ export function BasicMemoryTimeline({
 	});
 
 	if (query.isPending) return <MemoryLoading />;
-	const empty = query.isSuccess && !hasNextPage && !view.length;
+	const empty = query.isSuccess && !hasNextPage && !chronological.length;
 	if (empty && !plans.length) return <EmptyState title={t("memory.timelineEmpty")} />;
 
 	return (
 		<section
 			ref={setTimeline}
-			className="memory-timeline"
+			className={active ? "memory-timeline memory-story" : "memory-timeline"}
 			aria-label={t("memory.timeline")}
 			aria-busy={query.isPending}
 		>
@@ -286,6 +323,23 @@ export function BasicMemoryTimeline({
 					</p>
 				) : null}
 			</div>
+			{active ? (
+				<div className="memory-story-heading">
+					<h2 className="memory-story-title">{active.name}</h2>
+					{mixed ? (
+						<Button variant="link" size="sm" onClick={() => setAll(!all)}>
+							{all ? t("memory.timelineKeyOnly") : t("memory.timelineShowAll", { count: active.count })}
+						</Button>
+					) : null}
+				</div>
+			) : !byTime ? (
+				<StoryList stories={stories} select={select} />
+			) : null}
+			{!byTime && hasNextPage && !pageError ? (
+				<Button size="sm" variant="link" onClick={loadOlder} disabled={!loadOlder}>
+					{t("memory.timelineOlder")}
+				</Button>
+			) : null}
 			<TimelineHostProvider value={host}>
 				{view.map((day) => (
 					<TimelineDaySection key={day.date} day={day} now={now} />
@@ -298,17 +352,37 @@ export function BasicMemoryTimeline({
 							scroller={scroller}
 							now={now}
 							days={railDays}
-							plans={plans}
+							plans={byTime ? plans : []}
 							box={box}
-							startAtLatest={!start && !initialEntry}
-							linkedDay={linkedDay}
+							startAtLatest={byTime && !position.current && !start && !initialEntry}
+							linkedDay={byTime && !position.current ? linkedDay : undefined}
 							history={{
 								oldest: oldestLoaded,
 								loadOlder,
 								loading: query.isFetchingNextPage,
 								retry: pageError ? next : undefined,
 							}}
-						/>,
+						>
+							{stories.length || !byTime ? (
+								<Segmented
+									className="memory-modes"
+									raised
+									aria-label={t("memory.memoirMode")}
+									value={byTime ? "time" : "story"}
+									onChange={(mode) => select(mode === "time" ? null : "")}
+									options={[
+										{ value: "time", label: t("memory.timelineByTime") },
+										{ value: "story", label: t("memory.timelineByStory") },
+									]}
+								/>
+							) : null}
+							{active ? (
+								<button type="button" className="glass-control memory-story-back" onClick={() => select("")}>
+									<ChevronLeft aria-hidden size={17} />
+									<span>{t("memory.timelineStoriesBack")}</span>
+								</button>
+							) : null}
+						</MemoryPinBar>,
 						frame,
 					)
 				: null}

@@ -1,0 +1,97 @@
+.memory-pin:has(.memory-modes) {
+	display: grid;
+	grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+	gap: var(--spacing-2);
+}
+:where(.memory-pin:has(.memory-modes)) > button {
+	grid-column: 1;
+	grid-row: 1;
+	justify-self: start;
+}
+:where(.memory-pin:has(.memory-modes)) > button:last-child {
+	grid-column: 3;
+	justify-self: end;
+}
+.memory-modes {
+	grid-column: 2;
+	grid-row: 1;
+	pointer-events: auto;
+}
+.memory-pin .memory-story-back {
+	min-width: 0;
+}
+.memory-story-back span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.memory-story-back svg {
+	flex-shrink: 0;
+}
+@container (max-width: 580px) {
+	.memory-pin:has(.memory-modes) {
+		gap: var(--spacing-1);
+	}
+	.memory-pin:has(.memory-modes) button > span,
+	.memory-pin:has(.memory-modes) button.glass-control > svg:last-child {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+	.memory-pin:has(.memory-modes) button.glass-control > svg:first-child {
+		display: block;
+	}
+}
+.memory-stories {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+.memory-stories button {
+	display: grid;
+	width: 100%;
+	grid-template-columns: minmax(0, 1fr) auto;
+	text-align: start;
+	gap: var(--spacing-1) var(--spacing-3);
+	padding-block: var(--spacing-5);
+	border-bottom: 1px solid var(--color-border-subtle);
+	cursor: pointer;
+	overflow-wrap: anywhere;
+}
+.memory-stories svg {
+	grid-column: 2;
+	grid-row: 1 / 4;
+	align-self: center;
+	color: var(--color-text-tertiary);
+}
+.memory-story-dates {
+	font-size: var(--text-caption);
+	color: var(--color-text-secondary);
+}
+.memory-stories strong,
+.memory-story-title {
+	font-size: var(--text-h2);
+	line-height: var(--text-h2--line-height);
+	font-weight: var(--font-weight-semibold);
+}
+.memory-story-heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: var(--spacing-2);
+	margin-top: var(--spacing-4);
+}
+.memory-story-title {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+.memory-story-preview {
+	line-height: var(--text-body--line-height);
+	color: var(--color-text-secondary);
+}
+.memory-stories button:is(:hover, :focus-visible) strong,
+.memory-story .tl-card[data-weight="3"] .tl-card-title {
+	color: var(--color-accent-text);
+}

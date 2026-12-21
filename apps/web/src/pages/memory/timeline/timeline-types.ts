@@ -91,6 +91,8 @@ export interface TimelineEvent {
 }
 
 export interface TimelineDay {
+	area?: string | undefined;
+	weather?: string | undefined;
 	date: string;
 	weekday?: string;
 	/** One sentence for the whole day, second person. */

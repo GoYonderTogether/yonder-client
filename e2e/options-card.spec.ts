@@ -14,6 +14,28 @@ for (const width of [390, 1180]) {
 	test.describe(`${width}px`, () => {
 		const mobile = width === 390;
 		test.use({ viewport: { width, height: 844 }, isMobile: mobile, hasTouch: mobile });
+		test("a written reply replaces legacy choices and survives reload", async ({ page }, info) => {
+			const card = { ...message("options-01", "计划做成哪种格式？"), options: ["PDF", "Word"] };
+			const { sent } = await isolateChat(page, { items: [card] });
+			await page.goto("/messages/main");
+			const question = page.getByRole("region", { name: card.body ?? "" });
+			await question.getByText("自己填写", { exact: true }).click();
+			const input = question.getByRole("textbox");
+			await expect(input).toBeFocused();
+			const reply = question.getByRole("button", { name: "回复", exact: true });
+			await input.fill("  ");
+			await expect(reply).toBeDisabled();
+			const body = "请保留原来的 Markdown，方便我继续修改。";
+			await input.fill(`  ${body}  `);
+			await page.screenshot({ path: info.outputPath("written.png"), animations: "disabled" });
+			await reply.click();
+			await expect.poll(() => sent).toEqual([{ type: "text", body, clientNonce: `option:${card.id}` }]);
+			await page.reload();
+			await expect(question.getByRole("button", { name: body })).toHaveAttribute("aria-current", "true");
+			await expect(question.getByRole("button")).toHaveCount(1);
+			await expect(question.getByText("自己填写")).toHaveCount(0);
+		});
+
 		test("the Bot's question uses full-width choices and sends one reply", async ({ page }, info) => {
 			const legacy = { ...message("options-01", "计划做成哪种格式？"), options: ["PDF", "Word"] };
 			const card = {
@@ -37,6 +59,7 @@ for (const width of [390, 1180]) {
 			await expect(
 				page.getByRole("region", { name: legacy.body ?? "" }).getByRole("button", { name: "PDF" }),
 			).toBeDisabled();
+			await expect(page.getByRole("region", { name: legacy.body ?? "" }).getByText("自己填写")).toHaveCount(0);
 			await expect(photo.locator("img")).toBeVisible();
 			await expect
 				.poll(() => photo.locator("img").evaluate((element) => (element as HTMLImageElement).naturalWidth))

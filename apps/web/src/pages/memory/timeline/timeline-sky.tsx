@@ -1,8 +1,10 @@
+import { Snowflake } from "lucide-react";
 import type { DayPart } from "./timeline-types.ts";
 
 export type Sky = "dawn" | "day" | "dusk" | "night";
 
-export function SkyIcon({ sky }: { sky: Sky | DayPart }) {
+export function SkyIcon({ sky, snow }: { sky: Sky | DayPart; snow?: boolean }) {
+	if (snow) return <Snowflake className="tl-sky" data-part="snow" aria-hidden color="var(--color-accent-text)" />;
 	const night = sky === "night" || sky === "evening" || sky === "predawn";
 	const horizon = sky === "dawn" || sky === "dusk";
 	const ray = (

@@ -1,27 +1,26 @@
 import { emptyQuestionDraftAnswer, type QuestionDraftAnswer } from "@yonder/chat-model";
-import { InteractionCard, InteractionCardActions } from "@yonder/chat-presentation";
-import type { AnswerMemoryQuestionRequest, MemoryQuestion } from "@yonder/protocol";
+import { InteractionCardActions } from "@yonder/chat-presentation";
+import type { AnswerMemoryQuestionRequest, MemoryQuestion, QuestionPrompt } from "@yonder/protocol";
 import { Button, InlineError } from "@yonder/ui-components";
 import { useMemoryActions } from "@yonder/ui-data";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { CardReceipt, QuestionCardFields } from "../../question-card-fields.tsx";
+import { CardReceipt, QuestionCardFields, QuestionFrame } from "../../question-card-fields.tsx";
+
+const answerLimit = 400;
 
 function reply(question: MemoryQuestion, draft: QuestionDraftAnswer): AnswerMemoryQuestionRequest | null {
 	const selected = question.options.filter(({ id }) => draft.optionIds.includes(id));
+	const writing = draft.custom || !question.options.length;
+	const words = writing ? draft.text.trim() : "";
+	if (writing && !words) return null;
 	if (question.kind !== "participants") {
-		if (draft.custom) return draft.text.trim() ? { text: draft.text.trim() } : null;
+		if (words) return { text: words };
 		return selected[0] ? { optionId: selected[0].id } : null;
 	}
-	const names =
-		draft.custom || !question.options.length
-			? draft.text
-					.split(/[、,，;；\n]+/u)
-					.map((s) => s.trim())
-					.filter(Boolean)
-			: [];
-	if (draft.custom && !names.length) return null;
-	const text = [...new Set([...selected.map(({ label }) => label.trim()), ...names])].join("、");
+	// A typed explanation may correct the transcript or describe who was absent.
+	const names = selected.map(({ label }) => label.trim());
+	const text = [names.join("、"), names.includes(words) ? "" : words].filter(Boolean).join("\n");
 	return text ? { text } : null;
 }
 
@@ -31,17 +30,20 @@ export function QuestionRow({ entryId, question }: { entryId: string; question: 
 	const [draft, setDraft] = useState(emptyQuestionDraftAnswer);
 	const [later, setLater] = useState(false);
 	const participants = question.kind === "participants";
-	const className = participants ? "tl-participants" : undefined;
+	const prompt: QuestionPrompt = {
+		id: question.id,
+		question: question.prompt,
+		kind: !question.options.length ? "text" : participants ? "multiple" : "single",
+		options: question.options,
+		...(question.guess ? { description: t("memory.questionGuess", { guess: question.guess }) } : {}),
+	};
 	if (question.answer) {
 		const chosen =
 			question.options.find((option) => option.id === question.answer?.optionId)?.label ?? question.answer.text;
-		const title = participants ? t("memory.participantsConfirmed") : question.prompt;
 		return (
-			<InteractionCard as="div" className={className} label={title} title={title}>
-				<div className="interaction-card-result">
-					<CardReceipt label={chosen ?? ""} clamp={false} />
-				</div>
-			</InteractionCard>
+			<QuestionFrame question={prompt} settled>
+				<CardReceipt label={chosen ?? ""} />
+			</QuestionFrame>
 		);
 	}
 	if (participants && later) {
@@ -52,44 +54,36 @@ export function QuestionRow({ entryId, question }: { entryId: string; question: 
 		);
 	}
 	const input = reply(question, draft);
+	const tooLong = Array.from(input?.text ?? "").length > answerLimit;
 	return (
-		<InteractionCard as="div" className={className} label={question.prompt} title={question.prompt}>
-			{question.guess ? (
-				<p className="tl-question-guess">{t("memory.questionGuess", { guess: question.guess })}</p>
-			) : null}
+		<QuestionFrame question={prompt} settled={false}>
 			<QuestionCardFields
-				question={{
-					id: question.id,
-					question: question.prompt,
-					kind: participants ? (question.options.length ? "multiple" : "text") : "single",
-					options: question.options,
-					allowCustom: true,
-				}}
-				customLabel={t(participants ? "memory.addNames" : "memory.questionSayIt")}
+				question={prompt}
 				placeholder={participants ? t("memory.participantNamesHint") : undefined}
-				attachments={[]}
 				answer={draft}
 				disabled={answer.isPending}
 				change={setDraft}
 			/>
-			{answer.isError && answer.variables?.id === entryId ? (
+			{tooLong ? (
+				<InlineError>{t("memory.questionTooLong", { limit: answerLimit })}</InlineError>
+			) : answer.isError && answer.variables?.id === entryId ? (
 				<InlineError>{t("memory.questionAnswerFailed")}</InlineError>
 			) : null}
 			<InteractionCardActions as="div">
 				{participants ? (
-					<Button variant="ghost" disabled={answer.isPending} onClick={() => setLater(true)}>
+					<Button variant="secondary" disabled={answer.isPending} onClick={() => setLater(true)}>
 						{t("memory.notSureYet")}
 					</Button>
 				) : null}
 				<Button
 					variant="primary"
 					loading={answer.isPending}
-					disabled={!input}
-					onClick={() => input && answer.mutate({ id: entryId, answer: input })}
+					disabled={!input || tooLong}
+					onClick={() => input && !tooLong && answer.mutate({ id: entryId, answer: input })}
 				>
 					{t(participants ? "memory.confirmParticipants" : "questionCards.reply")}
 				</Button>
 			</InteractionCardActions>
-		</InteractionCard>
+		</QuestionFrame>
 	);
 }

@@ -226,6 +226,17 @@ test("prepending history keeps the reader in place and a linked older day wins o
 	await page.goto("/memory/timeline#memory-day-2026-11-23");
 	await expect(page.locator("#memory-day-2026-11-23 .tl-day-head")).toBeInViewport();
 	await expect(page.locator("#memory-day-2026-12-21")).not.toBeInViewport();
+	// Focus navigation can scroll without wheel/touch events. Resizing the frame
+	// between press and release must not move the button back to the linked day.
+	const button = page.locator("#memory-day-2026-11-28 .tl-card-open").first();
+	await button.scrollIntoViewIfNeeded();
+	await expect(page.locator(".memory-pin button").first()).not.toHaveText(/11月23日/);
+	await button.hover();
+	await page.mouse.down();
+	await page.setViewportSize({ width: 1280, height: 710 });
+	await expect(button).toBeInViewport();
+	await page.mouse.up();
+	await expect(page.locator("[data-detail-pane]")).toBeVisible();
 });
 
 test("daily highlights expand in place while the complete journal opens in detail", async ({ page }) => {

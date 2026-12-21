@@ -152,7 +152,7 @@ test("a quote from an unrecognised app keeps plain text and draws no brand", () 
 	expect(card.querySelector(".tl-quote-source img")).toBeNull();
 });
 
-test("an open question answers with an option and stops asking; 我来说 takes words", () => {
+test("an open question answers with an option and stops asking; Write my own takes words", () => {
 	data.query = pages([
 		sampleDay([
 			{
@@ -177,16 +177,19 @@ test("an open question answers with an option and stops asking; 我来说 takes 
 	const card = document.getElementById("memory-entry-home") as HTMLElement;
 	expect(within(card).getByText("Is this place your home?")).toBeVisible();
 	expect(within(card).getByText("My guess: Nine evenings in November")).toBeVisible();
-	// 我来说 opens a text field when picked.
-	fireEvent.click(within(card).getByRole("radio", { name: "I'll tell you" }));
-	const field = within(card).getByRole("textbox", { name: "I'll tell you" });
+	// Write my own opens a text field when picked.
+	fireEvent.click(within(card).getByRole("radio", { name: "Write my own" }));
+	const field = within(card).getByRole("textbox", { name: "Write my own" });
+	expect(field).toHaveFocus();
 	fireEvent.change(field, { target: { value: "我爸妈家" } });
 	fireEvent.click(within(card).getByRole("button", { name: "Reply" }));
 	expect(data.answer).toHaveBeenCalledWith({ id: "home", answer: { text: "我爸妈家" } });
-	// An option is one tap: choose it, then reply.
+	// Choosing a preset submits only its id.
 	fireEvent.click(within(card).getByRole("radio", { name: "It's my home" }));
 	fireEvent.click(within(card).getByRole("button", { name: "Reply" }));
 	expect(data.answer).toHaveBeenLastCalledWith({ id: "home", answer: { optionId: "home" } });
+	fireEvent.click(within(card).getByRole("radio", { name: "Write my own" }));
+	expect(within(card).getByRole("textbox")).toHaveValue("我爸妈家");
 });
 
 test("an answered question keeps the choice and shows no buttons", () => {
@@ -255,10 +258,13 @@ test("participants can defer, combine suggestions with typed names and confirm o
 	fireEvent.click(card.getByRole("button", { name: "Add participants" }));
 	const confirm = card.getByRole("button", { name: "Confirm participants" });
 	expect(confirm).toBeDisabled();
-	for (const name of ["我", "小李", "Add names"]) fireEvent.click(card.getByRole("checkbox", { name }));
-	fireEvent.change(card.getByRole("textbox"), { target: { value: "小李、 王芳，Alex Lee" } });
+	for (const name of ["我", "小李", "Write my own"]) fireEvent.click(card.getByRole("checkbox", { name }));
+	fireEvent.change(card.getByRole("textbox"), { target: { value: "王芳，Alex Lee 只打过电话。" } });
 	fireEvent.click(confirm);
-	expect(data.answer).toHaveBeenCalledExactlyOnceWith({ id: "call", answer: { text: "我、小李、王芳、Alex Lee" } });
+	expect(data.answer).toHaveBeenCalledExactlyOnceWith({
+		id: "call",
+		answer: { text: "我、小李\n王芳，Alex Lee 只打过电话。" },
+	});
 });
 
 test("a recording without suggested names accepts a typed list", () => {
@@ -266,12 +272,30 @@ test("a recording without suggested names accepts a typed list", () => {
 	expect(card.queryByRole("checkbox")).toBeNull();
 	fireEvent.change(card.getByRole("textbox"), { target: { value: "Ana, Lee" } });
 	fireEvent.click(card.getByRole("button", { name: "Confirm participants" }));
-	expect(data.answer).toHaveBeenCalledWith({ id: "call", answer: { text: "Ana、Lee" } });
+	expect(data.answer).toHaveBeenCalledWith({ id: "call", answer: { text: "Ana, Lee" } });
 });
 
-test("confirmed participants replace the question", () => {
+test("the receipt keeps the original question and answer", () => {
 	const card = recording([], { text: "Ana、Lee", optionId: null, answeredAt: "2026-11-12T21:00:00" });
-	expect(card.getByText("Confirmed participants")).toBeVisible();
+	expect(card.getByText("Who took part?")).toBeVisible();
 	expect(card.getByRole("status")).toHaveTextContent("Ana、Lee");
-	expect(card.queryByText("Who took part?")).toBeNull();
+	expect(card.queryByRole("checkbox")).toBeNull();
+});
+
+test("the limit counts selected names, the line break and Unicode characters in the typed context", () => {
+	const card = recording([{ id: "owner", label: "我" }]);
+	const confirm = card.getByRole("button", { name: "Confirm participants" });
+	fireEvent.click(card.getByRole("checkbox", { name: "我" }));
+	fireEvent.click(card.getByRole("checkbox", { name: "Write my own" }));
+	const field = card.getByRole("textbox");
+	fireEvent.change(field, { target: { value: "   " } });
+	expect(confirm).toBeDisabled();
+	fireEvent.change(field, { target: { value: "𠮷".repeat(398) } });
+	expect(confirm).toBeEnabled();
+	fireEvent.change(field, { target: { value: "𠮷".repeat(399) } });
+	expect(card.getByRole("alert")).toHaveTextContent("400");
+	expect(confirm).toBeDisabled();
+	fireEvent.click(card.getByRole("checkbox", { name: "Write my own" }));
+	fireEvent.click(confirm);
+	expect(data.answer).toHaveBeenCalledExactlyOnceWith({ id: "call", answer: { text: "我" } });
 });

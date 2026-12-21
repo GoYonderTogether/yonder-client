@@ -1,5 +1,5 @@
 import { type QuestionDraftAnswer, questionAnswerText } from "@yonder/chat-model";
-import { InteractionCardActions } from "@yonder/chat-presentation";
+import { InteractionCard, InteractionCardActions } from "@yonder/chat-presentation";
 import {
 	type Attachment,
 	QUESTION_ANSWER_MAX_LENGTH,
@@ -9,7 +9,7 @@ import {
 import { Button } from "@yonder/ui-components";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { Check } from "lucide-react";
-import { useId, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MessageCardImage } from "./message-options.tsx";
 
@@ -18,46 +18,87 @@ function QuestionImage({ id, attachments }: { id: string | undefined; attachment
 	return image ? <MessageCardImage key={image.id} file={image} /> : null;
 }
 
+export function QuestionFrame({
+	question,
+	settled,
+	marker,
+	setting,
+	children,
+}: {
+	question: QuestionPrompt;
+	settled: boolean;
+	marker?: ReactNode;
+	setting?: boolean;
+	children: ReactNode;
+}) {
+	const { t } = useTranslation();
+	const choice = !setting && !settled && question.kind !== "text";
+	return (
+		<InteractionCard
+			as="div"
+			className={settled ? "interaction-card-receipt" : setting ? undefined : "interaction-card-question"}
+			label={question.question}
+			title={question.question}
+			detail={settled ? undefined : question.description}
+			marker={
+				choice ? (
+					<span className="flex flex-wrap items-baseline gap-[var(--spacing-2)]">
+						<span>{t(question.kind === "single" ? "questionCards.single" : "questionCards.multiple")}</span>
+						{marker}
+					</span>
+				) : (
+					marker
+				)
+			}
+		>
+			{children}
+		</InteractionCard>
+	);
+}
+
 export function QuestionCardFields({
 	question,
 	answer,
-	attachments,
+	attachments = [],
 	disabled,
-	customLabel,
 	placeholder,
 	change,
 }: {
 	question: QuestionPrompt;
 	answer: QuestionDraftAnswer;
-	attachments: readonly Attachment[];
+	attachments?: readonly Attachment[];
 	disabled: boolean;
-	customLabel?: string;
 	placeholder?: string | undefined;
 	change: (answer: QuestionDraftAnswer) => void;
 }) {
 	const { t } = useTranslation();
 	const id = useId();
+	const focusCustom = useRef(false);
 	const multiple = question.kind === "multiple";
-	const type = multiple ? "checkbox" : "radio";
-	const custom = customLabel ?? t("questionCards.custom");
+	const custom = t("questionCards.custom");
 	return (
 		<>
 			<QuestionImage id={question.imageId} attachments={attachments} />
 			{question.kind === "text" ? null : (
 				<fieldset className="interaction-card-choices" aria-label={question.question} disabled={disabled}>
-					{question.options?.map((option) => {
-						const selected = answer.optionIds.includes(option.id);
+					{[...(question.options ?? []), null].map((option) => {
+						const selected = option ? answer.optionIds.includes(option.id) : Boolean(answer.custom);
 						return (
 							<label
 								className={`interaction-card-choice${selected ? " interaction-card-choice-selected" : ""}`}
-								key={option.id}
+								key={option ? `choice:${option.id}` : "custom"}
 							>
 								<input
-									type={type}
+									type={multiple ? "checkbox" : "radio"}
 									name={id}
 									checked={selected}
 									className="mt-[var(--spacing-1)] shrink-0 accent-[var(--color-accent)]"
-									onChange={() => {
+									onChange={({ currentTarget: { checked } }) => {
+										if (!option) {
+											focusCustom.current = checked;
+											change({ ...answer, optionIds: multiple ? answer.optionIds : [], custom: checked });
+											return;
+										}
 										const optionIds = multiple
 											? selected
 												? answer.optionIds.filter((value) => value !== option.id)
@@ -67,38 +108,26 @@ export function QuestionCardFields({
 									}}
 								/>
 								<span className="message-option-choice">
-									<span>{option.label}</span>
-									<QuestionImage id={option.imageId} attachments={attachments} />
+									<span>{option?.label ?? custom}</span>
+									<QuestionImage id={option?.imageId} attachments={attachments} />
 								</span>
 							</label>
 						);
 					})}
-					{question.allowCustom ? (
-						<label className={`interaction-card-choice${answer.custom ? " interaction-card-choice-selected" : ""}`}>
-							<input
-								type={type}
-								name={id}
-								checked={answer.custom === true}
-								className="mt-[var(--spacing-1)] shrink-0 accent-[var(--color-accent)]"
-								onChange={(event) =>
-									change({
-										...answer,
-										optionIds: multiple ? answer.optionIds : [],
-										custom: event.currentTarget.checked,
-									})
-								}
-							/>
-							{custom}
-						</label>
-					) : null}
 				</fieldset>
 			)}
 			{question.kind === "text" || answer.custom ? (
 				<textarea
+					ref={(field) => {
+						if (field && focusCustom.current) {
+							focusCustom.current = false;
+							field.focus();
+						}
+					}}
 					aria-label={question.kind === "text" ? question.question : custom}
 					className="interaction-card-field resize-y"
 					rows={2}
-					placeholder={placeholder}
+					placeholder={placeholder ?? t("questionCards.customHint")}
 					maxLength={QUESTION_ANSWER_MAX_LENGTH}
 					value={answer.text}
 					disabled={disabled}
@@ -147,7 +176,7 @@ export function QuestionCardAnswers({ answers }: { answers: { question: Question
 	);
 }
 
-export function CardReceipt({ label, clamp = true }: { label: string; clamp?: boolean }) {
+export function CardReceipt({ label }: { label: string }) {
 	return (
 		<div role="status" className="interaction-card-answer">
 			<Check
@@ -156,7 +185,7 @@ export function CardReceipt({ label, clamp = true }: { label: string; clamp?: bo
 				size={ICON_SIZE.sm}
 				strokeWidth={ICON_STROKE.selected}
 			/>
-			<span className={clamp ? "line-clamp-2" : "wrap-anywhere"}>{label}</span>
+			<span className="wrap-anywhere">{label}</span>
 		</div>
 	);
 }

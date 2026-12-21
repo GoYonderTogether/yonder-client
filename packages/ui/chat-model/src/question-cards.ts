@@ -8,13 +8,13 @@ export const emptyQuestionDraftAnswer: QuestionDraftAnswer = { optionIds: [], te
 
 function draftAnswer(question: QuestionPrompt, draft: QuestionDraft) {
 	const selected = draft.answers[question.id] ?? emptyQuestionDraftAnswer;
-	const writesText = question.kind === "text" || (question.allowCustom && selected.custom);
+	const writesText = question.kind === "text" || selected.custom;
 	const text = writesText ? selected.text.trim() : "";
 	const optionIds =
 		question.kind === "text" || (question.kind === "single" && selected.custom)
 			? []
 			: (question.options ?? []).filter(({ id }) => selected.optionIds.includes(id)).map(({ id }) => id);
-	return { text, optionIds, emptyCustom: Boolean(question.allowCustom && selected.custom && !text) };
+	return { text, optionIds, emptyCustom: Boolean(selected.custom && !text) };
 }
 
 export function questionDraftPageReady(question: QuestionPrompt, draft: QuestionDraft) {

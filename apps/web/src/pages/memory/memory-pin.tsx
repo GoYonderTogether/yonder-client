@@ -1,6 +1,6 @@
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock3 } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { memoryFormat, parseDay } from "./memory-format.ts";
 import type { OverlayBox } from "./memory-overlay.ts";
@@ -26,6 +26,7 @@ function revealFold(toggle: Element, scroller: HTMLElement, line: number) {
 }
 
 export function MemoryPinBar({
+	children,
 	timeline,
 	scroller,
 	now,
@@ -36,6 +37,7 @@ export function MemoryPinBar({
 	plans,
 	history: { oldest, loadOlder, loading, retry },
 }: {
+	children?: ReactNode;
 	timeline: HTMLElement;
 	scroller: HTMLElement;
 	now: Date;
@@ -73,10 +75,9 @@ export function MemoryPinBar({
 	// A day link is the same choice as a calendar jump. Keep it through async
 	// summaries and image layout, until the reader deliberately scrolls away.
 	useLayoutEffect(() => {
-		if (!linkedDay) return;
-		release();
-		selected.current = linkedDay;
-	}, [linkedDay, release]);
+		if (!startAtLatest || linkedDay) release();
+		if (linkedDay) selected.current = linkedDay;
+	}, [linkedDay, startAtLatest, release]);
 	useLayoutEffect(() => {
 		const sections = Array.from(timeline.querySelectorAll<HTMLElement>(".tl-day"));
 		if (!sections.length) return;
@@ -120,7 +121,13 @@ export function MemoryPinBar({
 		};
 		refresh.current = update;
 		restore();
-		scroller.addEventListener("scroll", update, { passive: true });
+		const onScroll = () => {
+			// Jumps and restores save their offset synchronously. Moving away by focus
+			// or scrollIntoView emits no wheel/touch event. Don't replay the day on click.
+			if (selected.current && anchor.current && anchor.current.scroll !== scroller.scrollTop) release();
+			update();
+		};
+		scroller.addEventListener("scroll", onScroll, { passive: true });
 		// A jump or inline expansion moves the reader. Opening a detail pane only
 		// changes the available height temporarily, so keep its return position.
 		const stopFollowing = (event: MouseEvent) => {
@@ -156,7 +163,7 @@ export function MemoryPinBar({
 		return () => {
 			refresh.current = null;
 			timeline.removeEventListener("click", stopFollowing);
-			scroller.removeEventListener("scroll", update);
+			scroller.removeEventListener("scroll", onScroll);
 			scroller.removeEventListener("touchmove", release);
 			scroller.removeEventListener("wheel", release);
 			scroller.removeEventListener("keydown", onKey);
@@ -172,7 +179,7 @@ export function MemoryPinBar({
 		if (needsHistory) loadOlder?.();
 	}, [needsHistory, loadOlder]);
 	const day = days[focus.index] ?? days[0];
-	if (!day && !plans.length) return null;
+	if (!day && !plans.length && !children) return null;
 	const formatMonth = (date: string) =>
 		parseDay(date).toLocaleDateString(i18n.language, { year: "numeric", month: "long" });
 	const close = () => setPanel(null);
@@ -201,12 +208,15 @@ export function MemoryPinBar({
 						}}
 					>
 						<CalendarDays size={17} aria-hidden />
-						{focus.pinned
-							? `${memoryFormat.date(day.date, i18n.language, false)} ${memoryFormat.weekday(day.date, i18n.language)}`
-							: formatMonth(day.date)}
+						<span>
+							{focus.pinned
+								? `${memoryFormat.date(day.date, i18n.language, false)} ${memoryFormat.weekday(day.date, i18n.language)}`
+								: formatMonth(day.date)}
+						</span>
 						<ChevronDown size={14} aria-hidden />
 					</button>
 				) : null}
+				{children}
 				{plans.length ? (
 					<button
 						type="button"
@@ -215,7 +225,7 @@ export function MemoryPinBar({
 						onClick={() => setPanel("plans")}
 					>
 						<Clock3 size={17} aria-hidden />
-						{t("memory.upNext")}
+						<span>{t("memory.upNext")}</span>
 					</button>
 				) : null}
 			</div>

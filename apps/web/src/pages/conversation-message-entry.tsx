@@ -1,13 +1,15 @@
 import {
 	attachmentsOutsideQuestionCard,
+	emptyQuestionDraftAnswer,
 	optionCardAttachments,
 	runFailureText,
 	scheduleFailureText,
 } from "@yonder/chat-model";
-import { MessageBubble, SystemNotice } from "@yonder/chat-presentation";
+import { InteractionCardActions, MessageBubble, SystemNotice } from "@yonder/chat-presentation";
 import { Button, RecordingGlyph, Spinner } from "@yonder/ui-components";
 import type { CachedMessage } from "@yonder/ui-data";
 import { resolveLocale } from "@yonder/ui-i18n";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { VoiceRetry } from "../app/voice-retry.tsx";
 import { AgentCardMessage } from "./agent-card-message.tsx";
@@ -26,9 +28,34 @@ import { ignoreMessagePart } from "./message-press-target.ts";
 import { MessageQuickActions, messageQuickActions } from "./message-quick-actions.tsx";
 import { MessageSources } from "./message-sources.tsx";
 import { QuestionCard } from "./question-card.tsx";
+import { QuestionCardFields } from "./question-card-fields.tsx";
 import { ReplyReferences } from "./reply-references.tsx";
 import { useLongPress } from "./use-long-press.ts";
 import { VoiceMessage } from "./voice-message.tsx";
+
+// Legacy options send text on tap. Fixed actions in AgentCardMessage must only send action IDs.
+function WrittenReply({ send }: { send: ((body: string) => void) | undefined }) {
+	const { t } = useTranslation();
+	const [answer, change] = useState(emptyQuestionDraftAnswer);
+	const body = answer.text.trim();
+	return (
+		<>
+			<QuestionCardFields
+				question={{ id: "reply", kind: "single", question: t("questionCards.custom") }}
+				answer={answer}
+				change={change}
+				disabled={!send}
+			/>
+			{answer.custom ? (
+				<InteractionCardActions as="div">
+					<Button variant="primary" disabled={!send || !body} onClick={() => send?.(body)}>
+						{t("questionCards.reply")}
+					</Button>
+				</InteractionCardActions>
+			) : null}
+		</>
+	);
+}
 
 export interface MessageEntryProps {
 	message: CachedMessage;
@@ -73,6 +100,9 @@ export function MessageEntry({
 	const attachment = attachments[0];
 	const voice = attachment && attachments.every(({ kind }) => kind === "audio") ? message.voice : undefined;
 	const question = message.questionCard;
+	const selected = optionReply && !optionReply.pending && !optionReply.sendFailed ? optionReply.body : null;
+	const choose =
+		!disconnected && !optionReply && onChooseOption ? (body: string) => onChooseOption(body, message.id) : undefined;
 	// A question card's own images are drawn inside the card; only the rest sit beside the bubble.
 	const ordinaryAttachments = question ? attachmentsOutsideQuestionCard(message) : attachments;
 	const meeting = message.meeting;
@@ -137,13 +167,13 @@ export function MessageEntry({
 			) : message.options?.length ? (
 				<MessageOptions
 					question={message.body}
-					options={message.options}
+					options={selected && !message.options.includes(selected) ? [...message.options, selected] : message.options}
 					images={images}
-					selected={optionReply && !optionReply.pending && !optionReply.sendFailed ? optionReply.body : null}
-					onChoose={
-						!disconnected && !optionReply && onChooseOption ? (body) => onChooseOption(body, message.id) : undefined
-					}
-				/>
+					selected={selected}
+					onChoose={choose}
+				>
+					{onChooseOption && !optionReply ? <WrittenReply send={choose} /> : null}
+				</MessageOptions>
 			) : voice && attachment && !(voice.transcription === "completed" && message.body?.trim()) ? (
 				<div className="flex items-center gap-[var(--spacing-2)]">
 					{self && message.sendFailed ? (

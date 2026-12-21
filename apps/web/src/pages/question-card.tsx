@@ -1,5 +1,5 @@
 import { emptyQuestionDraftAnswer, questionDraftAnswers, questionDraftPageReady } from "@yonder/chat-model";
-import { InteractionCard, InteractionCardActions, useQuestionCountdown } from "@yonder/chat-presentation";
+import { InteractionCardActions, useQuestionCountdown } from "@yonder/chat-presentation";
 import {
 	type Attachment,
 	isSettingId,
@@ -12,7 +12,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { focusSameHostDesktop } from "../lib/host-bridge-runtime.tsx";
 import { isTauri } from "../lib/keychain.ts";
-import { CardReceipt, QuestionCardAnswers, QuestionCardFields } from "./question-card-fields.tsx";
+import { CardReceipt, QuestionCardAnswers, QuestionCardFields, QuestionFrame } from "./question-card-fields.tsx";
 import { SettingAction } from "./setting-action.tsx";
 import { useQuestionDraft } from "./use-question-draft.ts";
 
@@ -184,12 +184,10 @@ export function QuestionCard({
 		</Button>
 	);
 	return (
-		<InteractionCard
-			className={settled ? "interaction-card-receipt" : undefined}
-			as="div"
-			label={question.question}
-			title={question.question}
-			detail={settled ? undefined : question.description}
+		<QuestionFrame
+			question={question}
+			setting={card.setting !== undefined}
+			settled={settled}
 			marker={(multiple && !settled) || time ? marker : undefined}
 		>
 			{settled ? (
@@ -262,6 +260,6 @@ export function QuestionCard({
 				</>
 			)}
 			{!settled && mutation.isError ? <InlineError>{t("questionCards.submitFailed")}</InlineError> : null}
-		</InteractionCard>
+		</QuestionFrame>
 	);
 }

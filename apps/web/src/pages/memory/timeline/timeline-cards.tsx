@@ -1,24 +1,24 @@
 import { cn } from "@yonder/ui-components";
-import { ChevronRight, Footprints, Images, MapPin, UsersRound } from "lucide-react";
+import { Footprints, Images, MapPin, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { useContext } from "react";
 import { useTranslation } from "react-i18next";
 import { useReadingSource } from "../../../app/reading-source.tsx";
 import { useMemoirContext } from "../memoir/memoir-context.tsx";
-import { isMediaTag } from "../memoir/memoir-data.ts";
 import { FoldedMemoirEvents, organizeMemoirDay, ThemeBacklinks } from "../memoir/memoir-events.tsx";
 import { CategoryLabel } from "../memoir/memoir-view.tsx";
 import { DaySummary } from "../memory-day-summary.tsx";
 import { EntryEntities } from "../memory-entity-link.tsx";
 import { dayName, daysAgo, memoryFormat } from "../memory-format.ts";
 import { summaryRange } from "./timeline-bands.tsx";
+import { snowyMorning, visibleTags } from "./timeline-metadata.ts";
 import { skyOfPart } from "./timeline-model.ts";
 import { NextArrow } from "./timeline-next.tsx";
 import { QuestionRow } from "./timeline-question.tsx";
 import { QuoteBlock } from "./timeline-quote.tsx";
 import { type Sky, SkyIcon } from "./timeline-sky.tsx";
 import { SpanCard } from "./timeline-span.tsx";
-import { HostContext, Step } from "./timeline-step.tsx";
+import { EventTitle, HostContext, Step } from "./timeline-step.tsx";
 import type { TimelineDay, TimelineEvent } from "./timeline-types.ts";
 import { WeekSummary } from "./timeline-week.tsx";
 
@@ -51,18 +51,9 @@ function Moments({ events }: { events: TimelineEvent[] }) {
 	if (!events.length) return null;
 	return (
 		<ol className="tl-blocks">
-			{events.map((event, i) => {
-				const previous = events[i - 1];
-				const part = event.marker ?? event.part;
-				return (
-					<Card
-						key={event.entry?.id ?? event.span?.id ?? event.headline}
-						event={event}
-						start={!previous || part !== (previous.marker ?? previous.part)}
-						sameTime={!!previous && timeOf(event) === timeOf(previous)}
-					/>
-				);
-			})}
+			{events.map((event) => (
+				<Card key={event.entry?.id ?? event.span?.id ?? event.headline} event={event} />
+			))}
 		</ol>
 	);
 }
@@ -88,6 +79,13 @@ export function TimelineDaySection({ day, now, after }: { day: TimelineDay; now?
 		<h2 className="tl-day-head">
 			<time dateTime={day.date}>{memoryFormat.date(day.date, i18n.language, false)}</time>
 			<span>{weekday}</span>
+			{day.area ? (
+				<span className="tl-day-area">
+					<MapPin aria-hidden size={13} />
+					{day.area}
+				</span>
+			) : null}
+			{day.weather ? <span>{day.weather}</span> : null}
 		</h2>
 	);
 	return (
@@ -159,15 +157,7 @@ export function TimelineDaySection({ day, now, after }: { day: TimelineDay; now?
 	);
 }
 
-function Card({
-	event,
-	start = true,
-	sameTime = false,
-}: {
-	event: TimelineEvent;
-	start?: boolean;
-	sameTime?: boolean;
-}) {
+function Card({ event }: { event: TimelineEvent }) {
 	const { t, i18n } = useTranslation();
 	const host = useContext(HostContext);
 	const state = host.state?.(event) ?? { open: false, flash: false };
@@ -179,6 +169,7 @@ function Card({
 	const label = event.marker ?? (to ? t("memory.partSpan", { from, to }) : from);
 	const entry = event.entry;
 	const steps = event.steps;
+	const tags = entry ? visibleTags(entry) : [];
 	const memoir = useMemoirContext();
 	const people =
 		entry?.people.filter((person) => person.name && !entry.entities?.some((e) => e.name === person.name)) ?? [];
@@ -196,42 +187,29 @@ function Card({
 			ref={reading(t("memory.timeline"), event.headline, state.open)}
 			data-sky={sky}
 			data-size={entry?.size}
+			data-weight={entry?.weight}
 			data-part={event.part}
 			data-kind={entry?.kind}
 			data-upcoming={event.upcoming || undefined}
 			id={event.span ? `memory-entry-${event.span.id}` : entry ? `memory-entry-${entry.id}` : undefined}
 		>
 			<span className="tl-node" title={label}>
-				{start ? <SkyIcon sky={event.part ?? sky} /> : <i />}
+				{event.part || event.marker ? <SkyIcon sky={event.part ?? sky} snow={snowyMorning(entry)} /> : <i />}
 			</span>
-			<ThemeBacklinks event={event} />
 			{event.span ? (
 				<SpanCard event={event} />
 			) : (
 				<>
-					{sameTime ? null : (
-						<time className="tl-at" title={label}>
+					{timeOf(event) ? (
+						<time className="tl-at" title={label} dateTime={entry?.at}>
 							{timeOf(event)}
 						</time>
-					)}
+					) : null}
 					<div className="tl-body">
 						<h3 className="tl-card-title">
-							{host.onEvent && host.openable?.(event) !== false ? (
-								<button
-									type="button"
-									className="tl-card-open"
-									aria-expanded={state.open}
-									aria-controls={entry ? `memory-drawer-${entry.id}` : undefined}
-									onClick={() => host.onEvent?.(event)}
-								>
-									<span>{event.headline}</span>
-									<ChevronRight size={15} aria-hidden />
-								</button>
-							) : (
-								event.headline
-							)}
+							<EventTitle event={event} />
 						</h3>
-						{entry && (entry.tags.length || entry.place || people.length) ? (
+						{entry && (tags.length || entry.place || people.length) ? (
 							<div className="tl-facts">
 								{entry.place ? (
 									<span className="tl-fact">
@@ -245,13 +223,11 @@ function Card({
 										{people.map((p) => p.name).join(i18n.language.startsWith("zh") ? "、" : ", ")}
 									</span>
 								) : null}
-								{entry.tags
-									.filter((tag) => !isMediaTag(tag))
-									.map((tag) => (
-										<span key={tag} className="tl-fact">
-											<CategoryLabel category={metadata?.category ?? "unknown"} label={tag} />
-										</span>
-									))}
+								{tags.map((tag) => (
+									<span key={tag} className="tl-fact">
+										<CategoryLabel category={metadata?.category ?? "unknown"} label={tag} />
+									</span>
+								))}
 							</div>
 						) : null}
 						<EntryEntities entities={entry?.entities} />
@@ -271,6 +247,7 @@ function Card({
 					</div>
 				</>
 			)}
+			<ThemeBacklinks event={event} />
 			{next ? <NextArrow target={next} /> : null}
 			{event.memoirFolded?.length ? (
 				<FoldedMemoirEvents events={event.memoirFolded} render={(child) => <Card event={child} />} />

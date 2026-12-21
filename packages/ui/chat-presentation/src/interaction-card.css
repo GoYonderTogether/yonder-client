@@ -1,9 +1,12 @@
-/* Keep the chat's actions neutral. Sender colours and brand assets keep their own identity. */
-.interaction-card {
+/* Choices use the theme's selection color. Other actions stay neutral. */
+.interaction-card:not(.interaction-card-question) {
 	--color-accent: var(--color-text-primary);
 	--color-accent-text: var(--color-text-primary);
 	--color-accent-hover: var(--color-text-secondary);
 	--color-accent-subtle: var(--color-bg-subtle);
+}
+
+.interaction-card {
 	box-sizing: border-box;
 	display: flex;
 	width: 100%;
@@ -119,8 +122,22 @@
 	border: 0;
 }
 
-.interaction-card-choices {
+.interaction-card-question {
+	padding: var(--spacing-3);
 	gap: var(--spacing-2);
+}
+
+.interaction-card-question .interaction-card-choices {
+	gap: var(--spacing-1);
+}
+
+.interaction-card-question .interaction-card-choice {
+	padding-inline: var(--spacing-2);
+}
+
+.interaction-card-question .interaction-card-choice-selected {
+	background: var(--color-accent-subtle);
+	border-color: color-mix(in srgb, var(--color-accent) 25%, transparent);
 }
 
 .interaction-card-choice {
