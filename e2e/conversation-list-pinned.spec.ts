@@ -2,7 +2,6 @@ import { devices, expect, test } from "@playwright/test";
 import type { Conversation } from "@yonder/protocol";
 import { bot, conversation, isolateChat } from "./chat-fixture.ts";
 import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
-import { expandSettingsGroup } from "./fixtures/settings-group.ts";
 
 // The 「消息」/People list this file measured was retired by a91a09a5c: `/messages` and `/people`
 // redirect to `/ai`, the AI tab has no list column, and `/ai/visits` itself folds back to `/ai`
@@ -61,7 +60,6 @@ for (const phone of [false, true]) {
 			await page.goto("/ai");
 			await expect(page.getByRole("img", { name: "免打扰会话中有未读消息" })).toBeVisible();
 			await page.getByRole("button", { name: "设置", exact: true }).click();
-			await expandSettingsGroup(page, "我的助理");
 			await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
 			const list = page.locator("li").filter({ has: page.locator("[data-open-chat]") });
 			const row = list.filter({ hasText: "第二个 BOT" });

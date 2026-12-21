@@ -2,7 +2,6 @@ import { mkdir } from "node:fs/promises";
 import { devices, expect, type Page, test } from "@playwright/test";
 import type { DeviceSummary, DiscoverModelsRequest, Provider, SaveProviderRequest } from "@yonder/protocol";
 import { isolateChat } from "./chat-fixture.ts";
-import { expandSettingsGroup } from "./fixtures/settings-group.ts";
 
 const dir = process.env.YONDER_PREVIEW_DIR;
 async function capture(page: Page, filename: string) {
@@ -491,7 +490,6 @@ for (const width of [1280, 390]) {
 		await page.goto("/tasks");
 		const entry = page.getByRole("button", { name: "设置", exact: true });
 		await entry.click();
-		await expandSettingsGroup(page, "我的助理");
 		await page.getByRole("button", { name: "模型", exact: true }).click();
 		await page.getByRole("button", { name: "供应商", exact: true }).click();
 		const back = (path: string) =>

@@ -2,7 +2,6 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { bot, conversation, isolateChat, openBotStatus } from "./chat-fixture.ts";
-import { expandSettingsGroup } from "./fixtures/settings-group.ts";
 import { expectSolidSurface } from "./fixtures/surface.ts";
 
 test.use({ reducedMotion: "reduce" });
@@ -77,7 +76,6 @@ async function assertChatSurfaces(page: Page, dark: boolean, style: "classic" | 
 		await expect(railTab).toHaveCSS("color", neutralText(dark));
 		// The My Bots list names the open Bot as its current row; it carries the same neutral fill.
 		await page.getByRole("button", { name: "设置", exact: true }).click();
-		await expandSettingsGroup(page, "我的助理");
 		await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
 		const selected = page.locator("li:has([data-open-chat]) > button[aria-current=true]");
 		await expectSolidSurface(page.locator("ul:has([data-open-chat])").last());

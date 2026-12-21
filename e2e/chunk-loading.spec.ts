@@ -1,6 +1,5 @@
 import { devices, expect, type Page, test } from "@playwright/test";
 import { isolateChat } from "./chat-fixture.ts";
-import { expandSettingsGroup } from "./fixtures/settings-group.ts";
 
 async function isolateNetwork(page: Page) {
 	await page.route("**/*", async (route) => {
@@ -57,7 +56,6 @@ test("features load on navigation while the chat draft survives", async ({ page 
 	for (const chunk of ["models-section", "skills-section", "memory-page"]) expect(loaded(requested, chunk)).toBe(false);
 	const nav = page.getByRole("navigation", { name: "主导航" });
 	await nav.getByRole("button", { name: "设置", exact: true }).click();
-	await expandSettingsGroup(page, "我的助理");
 	await page.getByRole("button", { name: "模型", exact: true }).click();
 	await expect(page.getByRole("button", { name: /^全局默认模型/ })).toBeVisible();
 	expect(loaded(requested, "models-section")).toBe(true);

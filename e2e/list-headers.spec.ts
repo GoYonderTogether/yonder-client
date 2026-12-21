@@ -1,6 +1,5 @@
 import { devices, expect, type Page, test } from "@playwright/test";
 import { quota } from "./fixtures/quota.ts";
-import { expandSettingsGroup } from "./fixtures/settings-group.ts";
 import { expectSolidSurface } from "./fixtures/surface.ts";
 
 async function isolate(page: Page) {
@@ -130,7 +129,6 @@ test.describe("phone header", () => {
 		await conversationHeader.getByRole("button", { name: "设置", exact: true }).click();
 		const me = page.getByRole("dialog", { name: "我", exact: true });
 		await expect(me.getByText("设置检查", { exact: true })).toBeVisible();
-		await expandSettingsGroup(page, "我的助理");
 		await expect(me.getByRole("button", { name: "我的 Bot", exact: true })).toBeVisible();
 		await expect(page.locator("[data-phone-sidebar]")).toHaveCount(0);
 		await me.getByRole("button", { name: "关闭", exact: true }).tap();

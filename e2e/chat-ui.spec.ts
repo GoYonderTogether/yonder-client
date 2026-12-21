@@ -2,7 +2,6 @@ import { mkdir } from "node:fs/promises";
 import { devices, expect, type Page, type TestInfo, test } from "@playwright/test";
 import type { ItemSummary, SubtaskSummary } from "@yonder/protocol";
 import { bodies, bot, conversation, isolateChat, message } from "./chat-fixture.ts";
-import { expandSettingsGroup } from "./fixtures/settings-group.ts";
 import { expectSolidSurface } from "./fixtures/surface.ts";
 
 const path = "/ai";
@@ -277,7 +276,6 @@ test("desktop settings selection, hover, keyboard focus and action icons keep th
 	expect(centering).toEqual({ x: 0, y: 0 });
 	// 「我 › 我的 Bot」 is where the create control lives now that the chat action menu is paused.
 	await page.getByRole("button", { name: "设置", exact: true }).click();
-	await expandSettingsGroup(page, "我的助理");
 	await page
 		.getByRole("dialog", { name: "我", exact: true })
 		.getByRole("button", { name: "我的 Bot", exact: true })

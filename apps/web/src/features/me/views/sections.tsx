@@ -1,10 +1,4 @@
-import { Bot, Gauge, Plug, SlidersHorizontal } from "lucide-react";
-
-/**
- * The 「我」 sections, grouped into the five collapsible navigation rows; `about` is a direct row
- * in `MeList`. Adding a setting is one row here and one case in `MeSectionPage`; the list, the
- * routes and the back behaviour follow.
- */
+/** Settings categories are static headings. About opens directly. */
 export const ME_GROUPS = [
 	{
 		id: "account",
@@ -12,7 +6,6 @@ export const ME_GROUPS = [
 	},
 	{
 		id: "bot",
-		icon: Bot,
 		sections: [
 			{ id: "bots", labelKey: "bots.myBots" },
 			{ id: "models" },
@@ -22,17 +15,14 @@ export const ME_GROUPS = [
 	},
 	{
 		id: "resources",
-		icon: Plug,
 		sections: [{ id: "devices" }, { id: "connectors" }],
 	},
 	{
 		id: "general",
-		icon: SlidersHorizontal,
 		sections: [{ id: "notifications", labelKey: "notifications.title" }, { id: "general" }],
 	},
 	{
 		id: "usage",
-		icon: Gauge,
 		sections: [{ id: "quota" }, { id: "invite" }],
 	},
 ] as const;

@@ -5,6 +5,7 @@ import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
 import { MeList } from "./me-list.tsx";
+import { ME_SECTION_IDS } from "./sections.tsx";
 
 const chrome = vi.hoisted(() => ({ mode: "wide" }));
 vi.mock("@yonder/ui-data", () => ({
@@ -30,27 +31,25 @@ function show(mode: string, current: string | null = null) {
 
 const button = (name: string) => screen.getByRole("button", { name });
 
-test.each(["wide", "compact", "mobile"])("%s shows six destinations, with a direct About action", async (mode) => {
+test.each(["wide", "compact", "mobile"])("%s opens every setting in one click under static headings", (mode) => {
 	const { open } = show(mode);
-	expect(screen.getByRole("navigation", { name: "Me" })).toBeVisible();
-	expect(screen.getAllByRole("button")).toHaveLength(6);
-	expect(screen.getAllByRole("button", { expanded: false })).toHaveLength(5);
-	const account = button("Profile and account");
-	expect(account).toHaveTextContent("A person");
-	expect(account).toHaveTextContent("@person");
-	expect(account).not.toHaveTextContent("Long profile biography");
-	await userEvent.click(account);
-	await userEvent.click(button("Edit profile"));
-	expect(open).toHaveBeenCalledWith("profile");
-	await userEvent.click(button("Usage and services"));
-	expect(account).toHaveAttribute("aria-expanded", "false");
-	await userEvent.click(button("Invite and share"));
-	expect(open).toHaveBeenCalledWith("invite");
-	await userEvent.click(button("About"));
-	expect(open).toHaveBeenCalledWith("about");
+	const nav = screen.getByRole("navigation", { name: "Me" });
+	expect(nav.querySelector("[aria-expanded]")).toBeNull();
+	expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(5);
+	const profile = button("Edit profile");
+	expect(profile).toHaveTextContent("A person");
+	expect(profile).toHaveTextContent("@person");
+	expect(profile).not.toHaveTextContent("Long profile biography");
+	const rows = screen.getAllByRole("button");
+	expect(rows).toHaveLength(13);
+	for (const row of rows) {
+		expect(row).toBeVisible();
+		fireEvent.click(row);
+	}
+	expect(open.mock.calls.map(([id]) => id)).toEqual(ME_SECTION_IDS);
 });
 
-test.each(["wide", "mobile"])("%s restores the selected group on deep links and after Back", async (mode) => {
+test.each(["wide", "mobile"])("%s keeps deep links, keyboard activation and Back selection", async (mode) => {
 	const { open, navigate } = show(mode, "models");
 	const models = button("Models");
 	expect(models).toHaveAttribute("aria-current", "page");
@@ -58,17 +57,12 @@ test.each(["wide", "mobile"])("%s restores the selected group on deep links and 
 	models.focus();
 	await userEvent.keyboard("{Enter}");
 	expect(open).toHaveBeenCalledWith("models");
-	const bots = button("My assistants");
-	bots.focus();
-	await userEvent.keyboard(" ");
-	expect(screen.queryByRole("button", { name: "Models" })).toBeNull();
-	expect(bots).toHaveFocus();
-	navigate("skills");
-	expect(button("Skills")).toHaveAttribute("aria-current", "page");
 	navigate("connectors");
-	expect(button("Sources")).toHaveAttribute("aria-expanded", "true");
+	expect(models).not.toHaveAttribute("aria-current");
 	expect(button("Connectors")).toHaveAttribute("aria-current", "page");
 	navigate(null);
-	fireEvent.click(button("Devices"));
-	expect(open).toHaveBeenCalledWith("devices");
+	expect(screen.queryByRole("button", { current: "page" })).toBeNull();
+	button("About").focus();
+	await userEvent.keyboard(" ");
+	expect(open).toHaveBeenLastCalledWith("about");
 });
