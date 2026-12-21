@@ -40,16 +40,14 @@ export function isArchivedMemoryFile(path: string): boolean {
 	return path.startsWith(MEMORY_ARCHIVE_PREFIX);
 }
 
-/**
- * The group a file belongs to: notes, one group per connector folder, summaries, public, or the
- * archived files under `/archive/`. The two `/me` private files sit under the AI profile and belong
- * to no group.
- */
+export const NOTE_GROUPS = ["notes", "people", "projects", "groups"];
+const ROOT_GROUPS = [...NOTE_GROUPS, "digests", "public"];
+
+/** Only visible file roots are browsable. The AI profile has its own entry. */
 export function fileGroup(path: string): string | null {
 	if (isArchivedMemoryFile(path)) return "archived";
-	if (path.startsWith("/notes/")) return "notes";
-	if (path.startsWith("/digests/")) return "digests";
-	if (path.startsWith("/public/")) return "public";
+	const root = ROOT_GROUPS.find((group) => path.startsWith(`/${group}/`));
+	if (root) return root;
 	const source = /^\/sources\/([^/]+)\//.exec(path)?.[1];
 	return source ? `sources:${source}` : null;
 }
@@ -72,7 +70,7 @@ export function showsMemoryBack(view: MemoryView): boolean {
 
 export function groupPrefix(group: string): string | null {
 	if (group === "archived") return MEMORY_ARCHIVE_PREFIX;
-	if (group === "notes" || group === "digests" || group === "public") return `/${group}/`;
+	if (ROOT_GROUPS.includes(group)) return `/${group}/`;
 	return group.startsWith("sources:") ? `/sources/${group.slice("sources:".length)}/` : null;
 }
 
@@ -138,7 +136,7 @@ export function memoryDetailParent([selection, value]: readonly string[]): strin
  */
 export function groupFolderPath(group: string): string | null {
 	if (group === "archived") return MEMORY_ARCHIVE_PREFIX.replace(/\/$/u, "");
-	if (group === "notes" || group === "digests" || group === "public") return `/${group}`;
+	if (ROOT_GROUPS.includes(group)) return `/${group}`;
 	if (group.startsWith("digests:")) return `/digests/${group.slice("digests:".length)}`;
 	return group.startsWith("sources:") ? `/sources/${group.slice("sources:".length)}` : null;
 }
@@ -156,4 +154,19 @@ export function pathLastSegment(path: string): string {
 export function memoryFolderNames(folders: readonly MemoryFolderSummary[]): (path: string) => string {
 	const names = new Map(folders.map(({ path, displayName }) => [path.replace(/\/+$/u, "") || "/", displayName]));
 	return (path) => names.get(path.replace(/\/+$/u, "") || "/") ?? pathLastSegment(path);
+}
+
+/** Search the existing list only. A folder label may differ from its stable path. */
+export function searchMemoryFiles(files: readonly MemoryFileSummary[], query: string, name: (path: string) => string) {
+	const needle = query.trim().toLowerCase();
+	if (!needle) return [];
+	return files.flatMap((file) => {
+		const group = fileGroup(file.path);
+		if (!group || group === "archived") return [];
+		const parts = file.path.split("/").slice(1, -1);
+		const labels = parts.map((_, i) => name(`/${parts.slice(0, i + 1).join("/")}`));
+		return [file.title, file.path, labels.join("/")].some((value) => value.toLowerCase().includes(needle))
+			? [{ file, folder: labels.join(" / ") }]
+			: [];
+	});
 }

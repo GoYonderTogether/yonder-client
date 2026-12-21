@@ -99,3 +99,42 @@ test("a person's head and contact marker are not drawn; the reach block and mate
 	expect(screen.getByText("资料索引")).toBeVisible();
 	expect(screen.getByText(/渠道会话/)).toBeVisible();
 });
+
+test("document wiki links respect readable paths, the original directory and code", () => {
+	const onOpen = vi.fn();
+	const note = {
+		...file("[[路线]] [[路线.md|去看]] [[未知]] `[[路线]]`\n\n```\n[[路线]]\n```"),
+		linkBasePath: "/notes/计划.md",
+		links: ["/notes/路线.md", "/notes/其他/未知.md"],
+	};
+	const view = render(<MemoryMarkdown document file={note} onOpen={onOpen} />);
+	const buttons = view.getAllByRole("button");
+	expect(buttons.map((button) => button.textContent)).toEqual(["路线", "去看"]);
+	buttons[0]?.click();
+	expect(onOpen).toHaveBeenCalledWith("/notes/路线.md");
+	expect(view.container.textContent).toContain("[[未知]]");
+});
+
+test("only inline raster bytes can load, other images keep their description", () => {
+	const note = file(
+		"![地图](map.png) ![外部](https://example.org/image) ![矢量](data:image/svg+xml;base64,AAAA) ![照片](data:image/png;base64,AAAA)",
+	);
+	const view = render(
+		<I18nextProvider i18n={createI18n("en")}>
+			<MemoryMarkdown document file={note} onOpen={() => {}} />
+		</I18nextProvider>,
+	);
+	expect(view.container.querySelectorAll("img")).toHaveLength(1);
+	expect(view.container.querySelector("img")).toHaveAttribute("alt", "照片");
+	for (const label of ["地图", "外部", "矢量"]) expect(view.getByText(label)).toBeVisible();
+});
+
+test("only the exact opening document title is already visible in the page header", () => {
+	const note = file("# 李四\n\n## 李四\n\n# 李四");
+	const view = render(<MemoryMarkdown document file={note} onOpen={() => {}} />);
+	expect(view.container.querySelectorAll("h1")).toHaveLength(1);
+	expect(view.container.querySelector("h2")).toHaveTextContent("李四");
+	expect(note.content).toMatch(/^# 李四/);
+	view.rerender(<MemoryMarkdown document file={{ ...note, title: "其他" }} onOpen={() => {}} />);
+	expect(view.container.querySelectorAll("h1")).toHaveLength(2);
+});

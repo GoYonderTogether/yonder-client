@@ -1,6 +1,9 @@
 import { messageMarkdownOptions } from "@yonder/chat-presentation";
 import type { MemoryFileContent } from "@yonder/protocol";
+import { ImageOff } from "lucide-react";
 import Markdown, { type MarkdownToJSX, RuleType } from "markdown-to-jsx";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useReadingSource } from "../../app/reading-source.tsx";
 import { isSiteRecordingLink, RecordingReference } from "../recording-reference.tsx";
 import { EntityLink, entityIdOf } from "./memory-entity-link.tsx";
@@ -12,15 +15,19 @@ import { quoteText } from "./timeline/timeline-metadata.ts";
  */
 export function MemoryMarkdown({
 	file,
+	document = false,
 	onOpen,
 	onEntry,
 }: {
 	file: MemoryFileContent;
+	document?: boolean;
 	onOpen: (path: string) => void;
 	onEntry?: (id: string) => void;
 }) {
 	const reading = useReadingSource();
-	const body = memoryBody(file.content);
+	const content = memoryBody(file.content);
+	const heading = document && /^#[ \t]+([^\n]+)(?:\n|$)/u.exec(content);
+	const body = heading && heading[1]?.trim() === file.title ? content.slice(heading[0].length).trimStart() : content;
 	const digest = file.path?.startsWith("/digests/day/");
 	return (
 		<div className="memory-file-body">
@@ -30,8 +37,11 @@ export function MemoryMarkdown({
 					...messageMarkdownOptions,
 					forceWrapper: true,
 					forceBlock: true,
-					overrides: { img: () => null },
+					overrides: { img: document ? DocumentImage : () => null },
 					renderRule(next, node, renderChildren, state) {
+						if (document && node.type === RuleType.text && !state.inAnchor && node.text.includes("[[")) {
+							return <span key={state.key}>{wikiLinks(node.text, file, onOpen)}</span>;
+						}
 						if (node.type === RuleType.paragraph && file.title)
 							return (
 								<p key={state.key} ref={reading(file.title, plainText(node.children))}>
@@ -139,4 +149,52 @@ function digestMarkdown(content: string) {
 			const text = quoteText(block.replace(/^>[ \t]?/gmu, ""));
 			return `> ${text.replaceAll("\n", "\n> ")}\n`;
 		});
+}
+
+/** Only embedded raster bytes travel with a note. Never fetch a path or URL on the author's behalf. */
+function DocumentImage({ src, alt }: { src?: string; alt?: string }) {
+	const { t } = useTranslation();
+	const [failed, setFailed] = useState<string>();
+	if (src && failed !== src && /^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/]+=*$/iu.test(src)) {
+		return (
+			<img
+				alt={alt ?? ""}
+				src={src}
+				loading="lazy"
+				className="max-w-full rounded-[var(--radius-control-sm)]"
+				onError={() => setFailed(src)}
+			/>
+		);
+	}
+	const error = t("chat.attachmentFailed");
+	return (
+		<span
+			className="inline-flex max-w-full items-center gap-[var(--spacing-2)] rounded-[var(--radius-control-sm)] bg-[var(--color-bg-hover)] px-[var(--spacing-3)] py-[var(--spacing-2)] text-caption text-[var(--color-text-secondary)]"
+			title={error}
+		>
+			<ImageOff size={16} className="shrink-0" aria-label={error} />
+			{alt || error}
+		</span>
+	);
+}
+
+/** Match the exact file relative to the original directory, using only paths returned by the server. */
+function wikiLinks(text: string, file: MemoryFileContent, onOpen: (path: string) => void) {
+	const children = [];
+	let start = 0;
+	for (const match of text.matchAll(/(?<!!)\[\[([^\]\r\n|]+)(?:\|([^\]\r\n]*))?\]\]/gu)) {
+		const target = match[1]?.split("#")[0]?.trim();
+		if (!target || target.includes("\\") || target.startsWith("//") || /^[a-z][a-z0-9+.-]*:/iu.test(target)) continue;
+		const href = target.split("/").map(encodeURIComponent).join("/");
+		const path = resolveFileLink(file, href) ?? resolveFileLink(file, `${href}.md`);
+		if (!path) continue;
+		children.push(
+			text.slice(start, match.index),
+			<button key={match.index} type="button" className="memory-markdown-link" onClick={() => onOpen(path)}>
+				{match[2]?.trim() || match[1]}
+			</button>,
+		);
+		start = match.index + match[0].length;
+	}
+	return [...children, text.slice(start)];
 }

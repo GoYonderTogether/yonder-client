@@ -1,0 +1,88 @@
+.memory-document .memory-markdown {
+	min-width: 0;
+	overflow-wrap: anywhere;
+	font-size: var(--text-h3);
+	line-height: 1.7;
+	color: var(--color-text-primary);
+}
+.memory-document .memory-markdown > * + *,
+.memory-document .memory-markdown blockquote > * + * {
+	margin-block-start: var(--spacing-3);
+}
+.memory-document .memory-markdown :is(h1, h2, h3, h4, h5, h6) {
+	font-weight: var(--font-weight-semibold);
+	line-height: var(--text-h3--line-height);
+	text-wrap: pretty;
+}
+.memory-document .memory-markdown :is(h1, h2) {
+	font-size: var(--text-h2);
+	line-height: var(--text-h2--line-height);
+}
+.memory-document .memory-markdown > * + :is(h1, h2, h3, h4, h5, h6) {
+	margin-block-start: var(--spacing-6);
+}
+.memory-document .memory-markdown :is(h1, h2, h3, h4, h5, h6) + * {
+	margin-block-start: var(--spacing-2);
+}
+.memory-document .memory-markdown :is(ul, ol) {
+	padding-inline-start: var(--spacing-6);
+}
+.memory-document .memory-markdown ul {
+	list-style: disc;
+}
+.memory-document .memory-markdown ol {
+	list-style: decimal;
+}
+.memory-document .memory-markdown li + li {
+	margin-block-start: var(--spacing-1);
+}
+.memory-document .memory-markdown li::marker {
+	color: var(--color-text-secondary);
+}
+.memory-document .memory-markdown :is(a, .memory-markdown-link) {
+	color: var(--color-accent-text);
+	text-decoration: underline;
+	text-underline-offset: var(--spacing-1);
+	cursor: pointer;
+}
+.memory-document .memory-markdown blockquote {
+	padding-inline-start: var(--spacing-3);
+	border-inline-start: var(--spacing-hair) solid var(--color-border-default);
+	color: var(--color-text-secondary);
+}
+.memory-document .memory-markdown code {
+	font-family: var(--font-mono);
+	font-size: var(--text-body);
+}
+.memory-document .memory-markdown :is(pre, :not(pre) > code) {
+	background: var(--color-bg-subtle);
+	border-radius: var(--radius-control-sm);
+}
+.memory-document .memory-markdown :not(pre) > code {
+	padding: var(--spacing-hair) var(--spacing-1);
+}
+.memory-document .memory-markdown pre {
+	padding: var(--spacing-3);
+	line-height: var(--text-body--line-height);
+}
+.memory-document .memory-markdown :is(pre, table) {
+	display: block;
+	max-width: 100%;
+	overflow-x: auto;
+}
+.memory-document .memory-markdown table {
+	font-size: var(--text-body);
+	overflow-wrap: normal;
+}
+.memory-document .memory-markdown th {
+	background: var(--color-bg-subtle);
+}
+.memory-document .memory-markdown :is(th, td) {
+	padding: var(--spacing-2) var(--spacing-3);
+	border: calc(var(--spacing-hair) / 2) solid var(--color-border-default);
+	text-align: start;
+	vertical-align: top;
+}
+.memory-document .memory-markdown hr {
+	border-color: var(--color-border-default);
+}

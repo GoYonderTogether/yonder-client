@@ -14,6 +14,7 @@ import {
 	memoryFileRoute,
 	memoryFolderNames,
 	readMemoryView,
+	searchMemoryFiles,
 } from "./memory-view.ts";
 import { measure, relativeTime } from "./memory-who.ts";
 
@@ -30,6 +31,26 @@ const summary = (path: string, updatedAt = "2026-11-18T00:00:00Z"): MemoryFileSu
 });
 
 describe("the file list", () => {
+	test.each(["people", "projects", "groups"])("lists and returns to %s", (group) => {
+		const file = summary(`/${group}/计划.md`);
+		expect(summarizeGroups([file])[0]?.group).toBe(group);
+		expect(groupFiles([file], (key) => key)[0]?.files).toEqual([file]);
+		expect(memoryFileParent(file.path)).toBe(`/memory/g/${group}`);
+	});
+	test("searches visible titles, paths and folder labels without archive or profile results", () => {
+		const files = ["/notes/计划/ABC.md", "/projects/abc.md", "/me/abc.md", "/archive/notes/abc.md"].map((path) =>
+			summary(path),
+		);
+		const name = memoryFolderNames([
+			{ path: "/notes", displayName: "笔记" },
+			{ path: "/projects", displayName: "项目" },
+		]);
+		const find = (q: string) => searchMemoryFiles(files, q, name).map((result) => result.folder);
+		expect(find(" Abc ")).toEqual(["笔记 / 计划", "项目"]);
+		expect(find("笔记/计划")).toEqual(["笔记 / 计划"]);
+		expect(find("/notes/计划")).toEqual(["笔记 / 计划"]);
+		expect(find(" ")).toEqual([]);
+	});
 	test("groups by what files are, newest first, and leaves the card's /me files out", () => {
 		const groups = groupFiles(
 			[

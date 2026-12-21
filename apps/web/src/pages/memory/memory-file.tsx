@@ -112,34 +112,38 @@ function FileBody({
 		);
 	};
 	return (
-		<article className="flex flex-col gap-[var(--spacing-5)]">
+		<article className="memory-document flex flex-col gap-[var(--spacing-5)]">
 			<header className="flex flex-col gap-[var(--spacing-2)]">
 				<div className="flex items-start gap-[var(--spacing-2)]">
-					<h2 className="min-w-0 flex-1 text-h2 [overflow-wrap:anywhere] text-[var(--color-text-primary)]">{title}</h2>
-					{entityPage && !archived && !editing ? (
-						<Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
+					<h2 className="min-w-0 flex-1 text-h1 font-semibold [overflow-wrap:anywhere] text-[var(--color-text-primary)]">
+						{title}
+					</h2>
+					{!archived && !editing && !deleting && (!file.draft || privateProfile || entityPage) ? (
+						<Button size="sm" variant="ghost" className="shrink-0 whitespace-nowrap" onClick={() => setEditing(true)}>
 							<Pencil aria-hidden size={16} />
-							{t("memory.addToProfile")}
+							{t(entityPage ? "memory.addToProfile" : "memory.edit")}
 						</Button>
 					) : null}
+				</div>
+				<div className="flex flex-wrap items-center gap-x-[var(--spacing-3)] gap-y-[var(--spacing-1)]">
+					<p className="text-caption text-[var(--color-text-tertiary)]">
+						{t("memory.updatedByline", {
+							who: author(file),
+							when: relativeTime(file.updatedAt, now, i18n.resolvedLanguage ?? i18n.language, t("memory.justNow")),
+						})}
+					</p>
+					{privateProfile ? (
+						<p className="text-caption text-[var(--color-text-tertiary)]">{t("memory.cardPrivate")}</p>
+					) : archived ? null : (
+						<VisibilityControl
+							visibility={file.visibility}
+							disabled={editing}
+							busy={actions.setVisibility.isPending}
+							onChange={(visibility) => actions.setVisibility.mutate({ path: file.path, visibility })}
+						/>
+					)}
 					{!archived && file.userEdited ? <UserEditedBadge path={file.path} /> : null}
 				</div>
-				<p className="text-caption text-[var(--color-text-tertiary)]">
-					{t("memory.updatedByline", {
-						who: author(file),
-						when: relativeTime(file.updatedAt, now, i18n.resolvedLanguage ?? i18n.language, t("memory.justNow")),
-					})}
-				</p>
-				{privateProfile ? (
-					<p className="text-caption text-[var(--color-text-tertiary)]">{t("memory.cardPrivate")}</p>
-				) : archived ? null : (
-					<VisibilityControl
-						visibility={file.visibility}
-						disabled={editing}
-						busy={actions.setVisibility.isPending}
-						onChange={(visibility) => actions.setVisibility.mutate({ path: file.path, visibility })}
-					/>
-				)}
 			</header>
 			{editing && !archived ? (
 				<MemoryEditor
@@ -148,7 +152,7 @@ function FileBody({
 					onDirtyChange={inPane ? side?.setDirty : onDirtyChange}
 				/>
 			) : file.content.trim() ? (
-				<MemoryMarkdown file={file} onOpen={openFile} />
+				<MemoryMarkdown document file={file} onOpen={openFile} />
 			) : (
 				<p className="text-body text-[var(--color-text-tertiary)]">{t("memory.noContent")}</p>
 			)}
@@ -164,7 +168,7 @@ function FileBody({
 						{restoreError ? <InlineError>{restoreMessage(restoreError)}</InlineError> : null}
 					</div>
 				) : null
-			) : file.draft && !privateProfile ? (
+			) : editing || deleting ? null : file.draft && !privateProfile ? (
 				<div className="flex gap-[var(--spacing-2)]">
 					<Button
 						variant="primary"
@@ -177,22 +181,17 @@ function FileBody({
 						{t("memory.deleteFile")}
 					</Button>
 				</div>
-			) : (
-				<div className="flex flex-wrap gap-[var(--spacing-2)]">
-					{!entityPage ? (
-						<Button size="sm" onClick={() => setEditing(true)}>
-							<Pencil size={16} aria-hidden />
-							{t("memory.edit")}
-						</Button>
-					) : null}
-					{deletable ? (
-						<Button size="sm" variant="ghost" onClick={() => setDeleting(true)}>
-							<Trash2 size={16} aria-hidden />
-							{t("memory.deleteFile")}
-						</Button>
-					) : null}
-				</div>
-			)}
+			) : deletable ? (
+				<Button
+					size="sm"
+					variant="ghost"
+					className="self-start text-[var(--color-text-tertiary)]"
+					onClick={() => setDeleting(true)}
+				>
+					<Trash2 size={16} aria-hidden />
+					{t("memory.deleteFile")}
+				</Button>
+			) : null}
 			{deleting ? (
 				<div
 					role="alertdialog"

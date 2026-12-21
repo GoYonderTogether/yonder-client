@@ -1,13 +1,14 @@
 import type { MemoryFileSummary } from "@yonder/protocol";
-import { EmptyState, ListGroup, ListRow } from "@yonder/ui-components";
+import { EmptyState, ListGroup, ListRow, SearchInput } from "@yonder/ui-components";
 import { useMemoryFile, useMemoryFiles, useMemoryFolders } from "@yonder/ui-data";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { CalendarRange, FolderOpen, Globe, History, LockKeyhole, NotebookPen } from "lucide-react";
-import { useId } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { documentPreview } from "../message-preview.ts";
 import { ArchivedGroup } from "./memory-archive.tsx";
+import { MemoryFileRow } from "./memory-file-list.tsx";
 import { MemoryFileTree } from "./memory-file-tree.tsx";
 import { MemoryError } from "./memory-status.tsx";
 import {
@@ -18,12 +19,15 @@ import {
 	isInlineMemoryGroup,
 	MEMORY_ABOUT_PATH,
 	type MemoryView,
+	memoryFileRoute,
 	memoryFolderNames,
 	memoryGroupRoute,
+	NOTE_GROUPS,
 	pathLastSegment,
+	searchMemoryFiles,
 } from "./memory-view.ts";
 
-const ORDER = ["notes", "sources", "digests", "public"];
+const ORDER = [...NOTE_GROUPS, "sources", "digests", "public"];
 
 export interface MemoryGroupSummary {
 	group: string;
@@ -134,7 +138,7 @@ export function MemoryColumn({ view, compact = false }: { view: MemoryView; comp
 				? `${groupPrefix(inlineView.group)}${inlineView.directory ? `${inlineView.directory}/` : ""}`
 				: null;
 	return (
-		<div className="flex flex-col gap-[var(--spacing-6)] px-[var(--spacing-2)] py-[var(--spacing-2)]">
+		<FileSearch files={query.data?.items ?? []} activePath={activePath}>
 			<AboutEntry selected={selected === "about"} />
 			<ListGroup title={t("memory.allTitle")}>
 				{compact ? null : (
@@ -171,6 +175,53 @@ export function MemoryColumn({ view, compact = false }: { view: MemoryView; comp
 			</ListGroup>
 			<ArchivedGroup />
 			{query.error ? <MemoryError error={query.error} retry={() => void query.refetch()} /> : null}
+		</FileSearch>
+	);
+}
+
+function FileSearch({
+	files,
+	activePath,
+	children,
+}: {
+	files: readonly MemoryFileSummary[];
+	activePath: string | null;
+	children: ReactNode;
+}) {
+	const { t } = useTranslation();
+	const navigate = useNavigate();
+	const folders = useMemoryFolders();
+	const [query, setQuery] = useState("");
+	const searching = Boolean(query.trim());
+	const results = searching ? searchMemoryFiles(files, query, memoryFolderNames(folders.data?.items ?? [])) : [];
+	return (
+		<div className="flex min-w-0 flex-col gap-[var(--spacing-3)] p-[var(--spacing-2)]">
+			<SearchInput
+				fieldSize="sm"
+				placeholder={t("memory.searchFiles")}
+				value={query}
+				onChange={(event) => setQuery(event.target.value)}
+			/>
+			{searching ? (
+				<ListGroup>
+					{results.length ? (
+						results.map(({ file, folder }) => (
+							<MemoryFileRow
+								key={file.path}
+								file={file}
+								selected={file.path === activePath}
+								subtitle={folder}
+								onClick={() => navigate(memoryFileRoute(file.path))}
+							/>
+						))
+					) : (
+						<EmptyState variant="inline" as="li" title={t("memory.noFileMatches")} />
+					)}
+				</ListGroup>
+			) : null}
+			<div hidden={searching}>
+				<div className="flex flex-col gap-[var(--spacing-6)]">{children}</div>
+			</div>
 		</div>
 	);
 }

@@ -4,7 +4,13 @@ import { useMemoryFiles, useMemoryFolders } from "@yonder/ui-data";
 import { useTranslation } from "react-i18next";
 import { useMinute } from "./memory-format.ts";
 import { MemoryError, MemoryLoading } from "./memory-status.tsx";
-import { archivedFolderName, groupPrefix, isArchivedMemoryFile, memoryFolderNames } from "./memory-view.ts";
+import {
+	archivedFolderName,
+	groupPrefix,
+	isArchivedMemoryFile,
+	memoryFolderNames,
+	NOTE_GROUPS,
+} from "./memory-view.ts";
 import { VisibilityMark } from "./memory-visibility.tsx";
 import { relativeTime } from "./memory-who.ts";
 
@@ -23,12 +29,6 @@ interface Group {
 	files: MemoryFileSummary[];
 }
 
-/**
- * Files grouped by what they are, named rather than shown as paths (24 第五节): notes, sources (one
- * group per connector, named by its folder), summaries (daily, weekly, monthly) and public, then
- * archived files last. Archived files keep their original path under `/archive/`, so they are in
- * none of the four groups and their folders mirror what they were archived from.
- */
 export function groupFiles(
 	files: readonly MemoryFileSummary[],
 	t: (key: string) => string,
@@ -46,8 +46,10 @@ export function groupFiles(
 		return groups;
 	};
 	const result: Group[] = [];
-	const notes = under("/notes/");
-	if (notes.length) result.push({ key: "notes", heading: folderName("/notes"), files: newest(notes) });
+	for (const key of NOTE_GROUPS) {
+		const items = under(`/${key}/`);
+		if (items.length) result.push({ key, heading: folderName(`/${key}`), files: newest(items) });
+	}
 	for (const [name, items] of split("/sources/"))
 		result.push({
 			key: `sources:${name}`,
