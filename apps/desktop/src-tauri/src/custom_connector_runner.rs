@@ -263,6 +263,11 @@ pub fn poll_output(value: &Value, manifest: &Manifest) -> Result<Value, String> 
                 json!(conversation.chars().take(500).collect::<String>()),
             );
         }
+        if let Some(direction) =
+            text("direction").filter(|value| matches!(*value, "mine" | "others" | "unknown"))
+        {
+            out.insert("direction".into(), json!(direction));
+        }
         rows.push(Value::Object(out));
     }
     Ok(json!({ "events": rows, "cursor": cursor }))

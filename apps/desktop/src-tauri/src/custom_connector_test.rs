@@ -209,6 +209,40 @@ fn a_poll_cuts_event_bodies_and_needs_a_declared_type() {
 }
 
 #[test]
+fn a_poll_only_passes_through_whitelisted_event_directions() {
+    let manifest: Manifest = serde_json::from_value(manifest("notes", true)).unwrap();
+    let value = json!({
+        "events": [
+            { "sourceId": "d1", "occurredAt": "2026-11-28T09:00:00Z", "direction": "mine" },
+            { "sourceId": "d2", "occurredAt": "2026-11-28T09:00:01Z", "direction": "others" },
+            { "sourceId": "d3", "occurredAt": "2026-11-28T09:00:02Z", "direction": "unknown" },
+            { "sourceId": "d4", "occurredAt": "2026-11-28T09:00:03Z" },
+            { "sourceId": "d5", "occurredAt": "2026-11-28T09:00:04Z", "direction": "self" },
+            { "sourceId": "d6", "occurredAt": "2026-11-28T09:00:05Z", "direction": "MINE" },
+            { "sourceId": "d7", "occurredAt": "2026-11-28T09:00:06Z", "direction": " mine " },
+            { "sourceId": "d8", "occurredAt": "2026-11-28T09:00:07Z", "direction": "" },
+            { "sourceId": "d9", "occurredAt": "2026-11-28T09:00:08Z", "direction": null },
+            { "sourceId": "d10", "occurredAt": "2026-11-28T09:00:09Z", "direction": true },
+            { "sourceId": "d11", "occurredAt": "2026-11-28T09:00:10Z", "direction": 1 },
+            { "sourceId": "d12", "occurredAt": "2026-11-28T09:00:11Z", "direction": ["mine"] },
+            { "sourceId": "d13", "occurredAt": "2026-11-28T09:00:12Z", "direction": { "value": "mine" } }
+        ]
+    });
+    let cut = custom_connector_runner::poll_output(&value, &manifest).unwrap();
+    let events = cut["events"].as_array().unwrap();
+    assert_eq!(events.len(), 13);
+    assert_eq!(events[0]["direction"], "mine");
+    assert_eq!(events[1]["direction"], "others");
+    assert_eq!(events[2]["direction"], "unknown");
+    for (idx, event) in events.iter().enumerate().skip(3) {
+        assert!(
+            !event.as_object().unwrap().contains_key("direction"),
+            "event {idx} must omit missing or invalid direction: {event:?}"
+        );
+    }
+}
+
+#[test]
 fn the_poll_interval_is_never_below_thirty_seconds() {
     let base = std::env::temp_dir().join(format!("yonder-custom-{}-interval", std::process::id()));
     let _ = fs::remove_dir_all(&base);

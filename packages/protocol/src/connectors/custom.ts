@@ -89,6 +89,8 @@ export interface CustomConnectorEventInput {
 	/** Names from the event, kept in the payload for the archive; matching to profiles is a later task. */
 	participants?: string[];
 	conversation?: string;
+	/** Optional sender direction; unknown or non-enum values must not default to `"mine"`. */
+	direction?: "mine" | "others" | "unknown";
 }
 
 /** A result must fit this; anything larger fails the call rather than filling the run's context. */
