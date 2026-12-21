@@ -139,6 +139,21 @@ html[data-native-mobile="true"] [data-frame-header],
 	z-index: calc(var(--z-popover) - 1);
 }
 
+/* Use up to 6px of a tall home-indicator inset, leaving at least 24px.
+   Short insets and the keyboard keep their clearance. */
+[data-mobile-dock-floating="true"] {
+	--dock-edge: var(--dock-bottom-inset, var(--safe-area-bottom, env(safe-area-inset-bottom)));
+	--dock-trim: clamp(0px, var(--dock-edge) - 24px, 6px);
+	--dock-gap: calc(max(0px, var(--spacing-1) / 2 - var(--dock-edge)) - var(--dock-trim));
+}
+[data-mobile-dock-floating="true"] > [data-liquid-lens-bar] {
+	margin-bottom: var(--dock-gap);
+}
+[data-mobile-dock-floating="true"] > [data-mobile-composer-slot]:last-child {
+	padding-bottom: max(0px, var(--spacing-2) - var(--dock-edge));
+	margin-bottom: calc(-1 * var(--dock-trim));
+}
+
 /* Let content fade beneath the bottom dock without applying a filter to the controls. */
 [data-layout-mode="mobile"] [data-mobile-dock-floating="true"] {
 	position: absolute;
@@ -162,8 +177,7 @@ html[data-native-mobile="true"] [data-frame-header],
 [data-mobile-dock-floating="true"]:has(> [data-liquid-lens-bar])::before {
 	background: linear-gradient(
 		to top,
-		var(--color-bg-base)
-			calc(var(--tabbar-height) + var(--spacing-4) + var(--dock-bottom-inset, var(--safe-area-bottom, 0px))),
+		var(--color-bg-base) calc(var(--tabbar-height) + var(--spacing-2) + var(--dock-gap) + var(--dock-edge)),
 		transparent
 	);
 }
