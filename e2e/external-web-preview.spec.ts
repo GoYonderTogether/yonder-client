@@ -488,38 +488,25 @@ test("task browser asks only in its own conversation and keeps the same local se
 });
 
 for (const desktop of [true, false]) {
-	test(`opening and closing an inspiration source preserves the reading position (${desktop ? "desktop shell" : "phone web"})`, async ({
+	test(`opening and closing a source shared by the Bot preserves the reading position (${desktop ? "desktop shell" : "phone web"})`, async ({
 		page,
 	}, info) => {
 		await page.setViewportSize(desktop ? { width: 1370, height: 820 } : { width: 390, height: 844 });
-		const api = await isolateChat(page, { locale: "en", items: [] });
+		const items = Array.from({ length: 24 }, (_, index) =>
+			message(`story-${index}`, `[Story ${index}](https://github.com/example/releases)\n\nRead a short update.`),
+		);
+		const api = await isolateChat(page, { locale: "en", items });
 		const bridge = desktop ? await desktopBrowserBridge(page) : null;
-		const items = Array.from({ length: 16 }, (_, index) => ({
-			id: String(index),
-			title: `Story ${index}`,
-			body: "Read a short update.",
-			topic: "reading",
-			source: "GitHub",
-			kind: "article",
-			evidence: [],
-			why: "Relevant",
-			url: "https://github.com/example/releases",
-			date: "2026-12-15T01:02:00Z",
-			publishedAt: "2026-12-14",
-			eventAt: "2026-12-12",
-		}));
-		await page.route("**/v1/inspiration", (r) => r.fulfill({ json: { items } }));
 		await page
 			.context()
 			.route("https://github.com/**", (r) => r.fulfill({ body: "Isolated page", contentType: "text/plain" }));
-		await page.goto("/ideas");
-		const anchor = page.getByRole("heading", { name: "Story 8", exact: true });
+		await page.goto("/ai");
+		const anchor = page.getByRole("link", { name: "Story 8", exact: true });
 		await anchor.evaluate((el) => el.scrollIntoView({ block: "center" }));
 		const position = () => anchor.evaluate((el) => el.getBoundingClientRect().top);
 		const y = await position();
 		if (bridge) {
-			await page.getByRole("article").filter({ has: anchor }).getByRole("button", { name: "More" }).click();
-			await page.getByRole("link", { name: "View source" }).click();
+			await anchor.click();
 			await expect(page.getByRole("dialog")).toHaveCount(0);
 			const pane = page.getByRole("complementary", { name: "Details" });
 			await expect.poll(() => bridge.commands("open_external_preview")).toHaveLength(1);
@@ -533,7 +520,7 @@ for (const desktop of [true, false]) {
 			await expect(tab.getByText("Isolated page")).toBeVisible();
 			await tab.close();
 		}
-		await expect(page).toHaveURL(/\/ideas$/);
+		await expect(page).toHaveURL(/\/ai$/);
 		await expect.poll(position).toBeCloseTo(y, 0);
 		expect(api.sent).toHaveLength(0);
 	});

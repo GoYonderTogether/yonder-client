@@ -32,7 +32,7 @@ test("Mac narrow Bot status leaves the navigation rail and traffic-light zone un
 	const status = page.getByRole("dialog", { name: "Bot 状态", exact: true });
 	await expect(status).toBeVisible();
 	await expect(rail).toBeVisible();
-	await expect(rail.getByRole("button", { name: "事情" })).toBeEnabled();
+	await expect(rail.getByRole("button", { name: "持续关注" })).toBeEnabled();
 	expect(await rail.boundingBox()).toEqual(before);
 	await expect(dock).toHaveAttribute("aria-hidden", "true");
 	for (const item of [status, status.getByRole("button", { name: "基本资料", exact: true })]) {

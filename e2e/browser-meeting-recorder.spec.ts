@@ -1,6 +1,6 @@
 import { expect, test, type WebSocketRoute } from "@playwright/test";
 import type { StartLiveMeetingRequest } from "@yonder/protocol";
-import { bot, conversation, isolateChat, person } from "./chat-fixture.ts";
+import { bot, conversation, isolateChat, openBotStatus, person } from "./chat-fixture.ts";
 
 test.use({
 	launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
@@ -25,6 +25,12 @@ test("browser recording starts live immediately, resumes a saved upload and skip
 	const uploadedByteLengths = new Map<number, number>();
 	let creates = 0;
 	let itemReads = 0;
+	let statusReads = 0;
+	await page.route(`**/v1/bots/${bot.id}/status?**`, (route) => {
+		statusReads++;
+		// Without bundled items the activity panel also refreshes its separate item list.
+		return route.fulfill({ json: { activity: [], pending: [] } });
+	});
 	let realtime: WebSocketRoute | undefined;
 	await page.route("**/v1/items**", (route) => {
 		itemReads++;
@@ -113,7 +119,7 @@ test("browser recording starts live immediately, resumes a saved upload and skip
 	await page.screenshot({ path: info.outputPath("default-live-recording.png"), animations: "disabled", scale: "css" });
 	await page.getByRole("button", { name: "收起详情", exact: true }).click();
 	await expect(page.getByRole("button", { name: "展开录音", exact: true })).toBeVisible();
-	await page.getByRole("button", { name: "事情", exact: true }).click();
+	await page.getByRole("button", { name: "持续关注", exact: true }).click();
 	await expect(page.getByRole("button", { name: "展开录音", exact: true })).toBeVisible();
 	await expect(page.locator("[data-recording-panel]")).toHaveCount(0);
 	await expect.poll(savedDuration, { timeout: 10_000 }).toBeGreaterThan(3000);
@@ -127,7 +133,7 @@ test("browser recording starts live immediately, resumes a saved upload and skip
 		.click();
 	await expect(page.locator(".meeting-capsule")).toHaveCount(0);
 	await expect.poll(() => processingAttempts).toBe(1);
-	await page.getByRole("button", { name: "事情", exact: true }).click();
+	await page.getByRole("button", { name: "持续关注", exact: true }).click();
 	await expect(page).toHaveURL(/\/tasks$/);
 	await page.reload();
 	await expect.poll(() => submitted).toBe(true);
@@ -144,7 +150,14 @@ test("browser recording starts live immediately, resumes a saved upload and skip
 	await expect(page).toHaveURL(/\/tasks$/);
 	await expect(page.locator(".meeting-capsule")).toHaveCount(0);
 	await expect.poll(() => Boolean(realtime)).toBe(true);
+	await expect(page.getByRole("heading", { name: "持续关注", exact: true })).toBeVisible();
+	await page.getByRole("button", { name: "聊天", exact: true }).click();
+	await openBotStatus(page);
+	await expect(page.getByRole("radio", { name: "动态" })).toBeChecked();
+	await expect.poll(() => statusReads).toBeGreaterThan(0);
+	await expect.poll(() => itemReads).toBeGreaterThan(0);
 	const readsBeforeResult = itemReads;
+	const statusBeforeResult = statusReads;
 	realtime?.send(
 		JSON.stringify({
 			type: "run.updated",
@@ -154,6 +167,7 @@ test("browser recording starts live immediately, resumes a saved upload and skip
 		}),
 	);
 	await expect.poll(() => itemReads).toBeGreaterThan(readsBeforeResult);
+	await expect.poll(() => statusReads).toBeGreaterThan(statusBeforeResult);
 	await expect(page.locator(".meeting-capsule")).toHaveCount(0);
 	expect(creates).toBe(attempted);
 });

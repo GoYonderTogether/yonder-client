@@ -3,7 +3,7 @@ import type { Goal, Schedule } from "@yonder/protocol";
 import { bot, conversation, isolateChat } from "./chat-fixture.ts";
 
 const at = "2026-11-20T00:00:00Z";
-/** A goal the Bot keeps working on: the goals tab lists it and its panel has no confirm step. */
+/** A goal the Bot keeps working on: its recurring schedule opens its details. */
 const goal: Goal = {
 	id: "recording-goal",
 	botId: bot.id,
@@ -16,7 +16,7 @@ const goal: Goal = {
 	system: null,
 	changedAt: at,
 };
-/** A goal the Bot proposed: 「灵感」 owns it, not the goals tab (DESIGN 2026-11-29). */
+/** A goal the Bot proposed: not a watch or an editable goal. */
 const proposal: Goal = {
 	...goal,
 	id: "proposal-goal",
@@ -26,7 +26,7 @@ const proposal: Goal = {
 const schedule: Schedule = {
 	id: "sleep-reminder",
 	conversationId: conversation.id,
-	goalId: null,
+	goalId: goal.id,
 	title: "每天九点提醒睡觉",
 	instruction: "提醒睡觉",
 	action: "reminder",
@@ -52,50 +52,47 @@ async function openGoals(page: Page) {
 	);
 	await page.route("**/v1/schedules", (route) => route.fulfill({ json: { items: [schedule] } }));
 	await page.route("**/v1/schedules/sleep-reminder", (route) => route.fulfill({ json: schedule }));
-	// 「关注」 reads the one watch list: the proposed goal stays on 灵感, so only the live one is here.
+
 	await page.route("**/v1/watches", (route) =>
 		route.fulfill({ json: { connectors: [], schedules: [schedule], goals: [goal] } }),
 	);
 	await page.goto("/tasks");
 }
 
-test("desktop goal and schedule details fill the space beside the list", async ({ page }, info) => {
+test("a schedule opens its goal beside the watches, floating at narrow widths", async ({ page }, info) => {
 	const width = 1178;
 	await page.setViewportSize({ width, height: 758 });
 	await openGoals(page);
-
-	const list = page.locator('[data-work-views-area="list"]');
-	const content = page.locator('[data-work-views-area="content"]');
+	const list = page.locator('[data-work-views-area="content"]');
 	const details = page.locator("[data-detail-dock]");
-	await expect(list.getByRole("button", { name: new RegExp(proposal.title) })).toHaveCount(0);
-	await list.getByRole("button", { name: new RegExp(goal.title) }).click();
+	const plan = list.getByRole("button", { name: new RegExp(schedule.title) });
+	await expect(plan).toBeVisible();
+	await expect(list.getByText(proposal.title)).toHaveCount(0);
+	await expect(list.getByText(goal.title)).toHaveCount(0);
+	await plan.click();
+	await expect(details.getByRole("tab", { name: schedule.title })).toHaveAttribute("aria-selected", "true");
+	await expect(details).toContainText(schedule.timezone);
+	await details.getByRole("button", { name: goal.title }).click();
 	await expect(details.getByText(goal.outcome, { exact: true })).toBeVisible();
-	await expect(content).toBeHidden();
 	await expect(list).toBeVisible();
-	const listBox = await list.boundingBox();
+	const listBox = await list.locator("..").boundingBox();
 	const detailsBox = await details.boundingBox();
-	if (!listBox || !detailsBox) throw new Error("Both the list and goal details must be visible");
+	if (!listBox || !detailsBox) throw new Error("Both the watches and goal details must be visible");
 	expect(detailsBox.x).toBeCloseTo(listBox.x + listBox.width);
 	expect(detailsBox.x + detailsBox.width).toBeCloseTo(width);
-	await expect(details.getByRole("separator")).toHaveCount(0);
+	await expect(details.getByRole("separator")).toHaveCount(1);
 	await page.screenshot({ path: info.outputPath("goal-details.png"), animations: "disabled" });
-
-	await list.getByRole("radio", { name: "持续关注" }).click();
-	await list.getByRole("button", { name: new RegExp(schedule.title) }).click();
-	await expect(details.getByRole("tab", { name: schedule.title })).toHaveAttribute("aria-selected", "true");
-	await expect(content).toBeHidden();
+	await details.getByRole("button", { name: "返回", exact: true }).click();
+	await expect(details).toContainText(schedule.timezone);
 	expect((await details.boundingBox())?.width).toBe(detailsBox.width);
-
 	await details.getByRole("button", { name: "关闭全部" }).click();
-	await expect(content).toBeVisible();
 	await expect(details).toHaveAttribute("aria-hidden", "true");
-	await expect(list.getByRole("button", { name: new RegExp(schedule.title) })).toBeFocused();
-
-	await list.getByRole("radio", { name: "任务", exact: true }).click();
+	await expect(plan).toBeFocused();
 	await page.setViewportSize({ width: 600, height: 758 });
-	await list.getByRole("button", { name: new RegExp(goal.title) }).click();
+	await plan.click();
+	await details.getByRole("button", { name: goal.title }).click();
 	await expect(details.getByText(goal.outcome, { exact: true })).toBeVisible();
-	await expect(list).toHaveAttribute("inert", "");
+	await expect(list.locator("xpath=ancestor::*[@inert]").first()).toBeAttached();
 	await expect(details).toHaveAttribute("data-detail-floating", "true");
 	const narrowList = await list.boundingBox();
 	const floating = await details.boundingBox();
@@ -108,43 +105,51 @@ test("desktop goal and schedule details fill the space beside the list", async (
 	await page.screenshot({ path: info.outputPath("goal-details-narrow.png"), animations: "disabled" });
 });
 
-test("a proposed goal waits on 灵感 and is adopted from there", async ({ page }) => {
+test("only a live goal can be completed and reopened through its schedule", async ({ page }) => {
 	await page.setViewportSize({ width: 1178, height: 758 });
-	await isolateChat(page, { items: [] });
-	let goalItems: Goal[] = [proposal];
-	await page.route("**/v1/goals", (route) => route.fulfill({ json: { items: goalItems } }));
+	await openGoals(page);
+	let current = goal;
 	const changes: unknown[] = [];
-	await page.route(`**/v1/goals/${proposal.id}`, (route) => {
-		changes.push(route.request().postDataJSON());
-		goalItems = [{ ...proposal, state: "active" }];
-		return route.fulfill({ json: { goal: goalItems[0] } });
+	await page.route("**/v1/goals", (route) => route.fulfill({ json: { items: [current, proposal] } }));
+	await page.route(`**/v1/goals/${goal.id}`, (route) => {
+		const body = route.request().postDataJSON();
+		changes.push(body);
+		current = { ...goal, state: body.action === "complete" ? "achieved" : "active" };
+		return route.fulfill({ json: { goal: current } });
 	});
-	await page.goto("/ideas");
-	await expect(page.getByRole("heading", { name: "灵感", exact: true })).toBeVisible();
-	await expect(page.getByRole("radio", { name: "推荐" })).toBeChecked();
-	await expect(page.getByText(proposal.title)).toHaveCount(0);
-	await page.getByRole("radio", { name: "建议", exact: true }).click();
-	const card = page.getByRole("listitem").filter({ hasText: proposal.title });
-	await expect(card).toBeVisible();
-	await page.screenshot({ path: "test-results/goals-workspace-idea.png", animations: "disabled" });
-	await card.getByRole("button", { name: "采纳", exact: true }).click();
-	await expect.poll(() => changes).toEqual([{ action: "confirm" }]);
-	await expect(card).toHaveCount(0);
-	await expect(page.getByText("暂时没有新建议", { exact: true })).toBeVisible();
+	await page.getByRole("button", { name: new RegExp(schedule.title) }).click();
+	const details = page.locator("[data-detail-dock]");
+	await expect(details.getByText(proposal.title)).toHaveCount(0);
+	await details.getByRole("button", { name: goal.title }).click();
+	const more = details.getByRole("button", { name: "更多", exact: true });
+	await more.click();
+	await expect(page.getByRole("menuitem", { name: "确认目标" })).toHaveCount(0);
+	await page.getByRole("menuitem", { name: "标为完成" }).click();
+	await expect.poll(() => changes).toEqual([{ action: "complete" }]);
+	await more.click();
+	await page.getByRole("menuitem", { name: "撤销完成" }).click();
+	await expect.poll(() => changes).toEqual([{ action: "complete" }, { action: "reopen" }]);
+	await more.click();
+	await expect(page.getByRole("menuitem", { name: "标为完成" })).toBeEnabled();
 });
 
 test.describe("phone", () => {
 	const { defaultBrowserType: _browser, ...phone } = devices["iPhone 13"];
 	test.use(phone);
 
-	test("a goal opens full screen and returns to the list", async ({ page }) => {
+	test("a schedule opens its goal full screen and returns through both levels", async ({ page }) => {
 		await openGoals(page);
-		const goalRow = page.getByRole("button", { name: new RegExp(goal.title) });
-		await goalRow.click();
+		const plan = page.getByRole("button", { name: new RegExp(schedule.title) });
+		await plan.click();
+		const schedulePane = page.getByRole("dialog", { name: schedule.title });
+		await schedulePane.getByRole("button", { name: goal.title }).click();
 		const details = page.getByRole("dialog", { name: goal.title });
 		await expect(details.getByText(goal.outcome, { exact: true })).toBeVisible();
 		await details.getByRole("button", { name: "返回" }).click();
 		await expect(details).toBeHidden();
-		await expect(goalRow).toBeVisible();
+		await expect(schedulePane).toContainText(schedule.timezone);
+		await schedulePane.getByRole("button", { name: "返回" }).click();
+		await expect(schedulePane).toBeHidden();
+		await expect(plan).toBeVisible();
 	});
 });

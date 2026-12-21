@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
-import { bot, conversation, isolateChat } from "./chat-fixture.ts";
+import { bot, conversation, isolateChat, openBotStatus } from "./chat-fixture.ts";
 import { expectSolidSurface } from "./fixtures/surface.ts";
 
 test.use({ reducedMotion: "reduce" });
@@ -119,10 +119,24 @@ for (const dark of [false, true]) {
 			await capture(page, info, `desktop-settings-${style}-${dark ? "dark" : "light"}`);
 			await assertChatSurfaces(page, dark, style);
 			await capture(page, info, `desktop-chat-${style}-${dark ? "dark" : "light"}`);
-			await page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "事情", exact: true }).click();
-			const segment = page.getByRole("radiogroup").getByRole("radio", { checked: true }).locator("+ span");
+			// Bot status still uses the shared segmented control. Follow is now a single view.
+			await openBotStatus(page);
+			const segment = page
+				.getByRole("radiogroup", { name: "Bot 状态" })
+				.getByRole("radio", { checked: true })
+				.locator("+ span");
 			await expect(segment).toHaveCSS("background-color", neutralSelection(dark));
 			await expect(segment).toHaveCSS("color", neutralText(dark));
+			await page.keyboard.press("Escape");
+			const follow = page
+				.getByRole("navigation", { name: "主导航" })
+				.getByRole("button", { name: "持续关注", exact: true });
+			await follow.click();
+			await expect(follow).toHaveAttribute("aria-current", "page");
+			await expect(follow).toHaveCSS("background-color", neutralSelection(dark));
+			await expect(follow).toHaveCSS("color", neutralText(dark));
+			await expect(page.getByRole("heading", { name: "持续关注", exact: true })).toBeVisible();
+			await expect(page.getByRole("radiogroup")).toHaveCount(0);
 			// The guest split download menu uses menu items, not sticky pressed platform buttons.
 			const guest = await browser.newContext();
 			try {

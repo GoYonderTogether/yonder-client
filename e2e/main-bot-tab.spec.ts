@@ -39,33 +39,33 @@ test("the first phone tab opens the existing primary chat and keeps only its own
 	);
 	await page.goto("/ai");
 	const nav = page.getByRole("navigation", { name: "主导航" });
-	// The first cell is the AI tab: its own label plus the Bot's avatar, never the (long) Bot name.
-	const mainBot = nav.getByRole("button", { name: "AI", exact: true });
+	// The first cell is the Chat tab: its own label plus the Bot's avatar, never the (long) Bot name.
+	const mainBot = nav.getByRole("button", { name: "聊天", exact: true });
 	await expect(mainBot).toBeVisible();
-	await expect(mainBot).toHaveText("AI");
+	await expect(mainBot).toHaveText("聊天");
 	await expect(mainBot.locator(".bot-tab-avatar")).toBeVisible();
-	// The chat is already the AI tab's own page; the header keeps the Bot's own name.
+	// The chat is already the Chat tab's own page; the header keeps the Bot's own name.
 	await expect(page.getByRole("log")).toBeVisible();
 	await expect(page.locator("[data-floating-frame-header] [data-chat-agent-avatar]")).toHaveAttribute(
 		"title",
 		bot.displayName,
 	);
-	// The AI page is its own tab root, so the open chat is already read and carries no mark.
+	// The Chat page is its own tab root, so the open chat is already read and carries no mark.
 	await expect(mainBot).toHaveAttribute("aria-current", "page");
 	await expect(mainBot.getByRole("img", { name: /未读消息/ })).toHaveCount(0);
 	await mainBot.click();
 	await expect(page).toHaveURL(/\/ai$/);
 	await expect(page.getByRole("log")).toBeVisible();
-	// Both AI and tasks are tab roots.
+	// Both Chat and Follow are tab roots.
 	await expect(page.getByRole("button", { name: "返回", exact: true })).toHaveCount(0);
-	await nav.getByRole("button", { name: "事情", exact: true }).click();
+	await nav.getByRole("button", { name: "持续关注", exact: true }).click();
 	await expect(page).toHaveURL(/\/tasks$/);
 	await expect(page.getByRole("button", { name: "返回", exact: true })).toHaveCount(0);
 	await page.screenshot({ path: testInfo.outputPath("phone-unread-dots.png") });
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
-test("a retired portrait remains a static photo in the header and AI tab during typing", async ({ page }) => {
+test("a retired portrait remains a static photo in the header and Chat tab during typing", async ({ page }) => {
 	const cat = {
 		...bot,
 		id: "cat",
@@ -98,7 +98,7 @@ test("a retired portrait remains a static photo in the header and AI tab during 
 	await expect(tab.locator("[data-bot-action]")).toHaveCount(0);
 });
 
-test("the phone AI badge counts the owner's other Bots separately from the open chat", async ({ page }) => {
+test("the phone Chat badge counts the owner's other Bots separately from the open chat", async ({ page }) => {
 	await isolateChat(page);
 	const other = {
 		...conversation,
@@ -131,7 +131,7 @@ test("the phone AI badge counts the owner's other Bots separately from the open 
 	await page.goto("/ai");
 	await expect(page.getByRole("log")).toBeVisible();
 	const nav = page.getByRole("navigation", { name: "主导航" });
-	const mainBot = nav.getByRole("button", { name: "AI", exact: true });
+	const mainBot = nav.getByRole("button", { name: "聊天", exact: true });
 	// The reading chat is excluded from its own tab's count; only the other Bot's five remain.
 	await expect(mainBot).toHaveAttribute("aria-current", "page");
 	// The bar renders each cell twice (muted base, coloured lens); both carry the same mark.
@@ -194,7 +194,7 @@ test("iPhone secondary Bot actions offer search without a mute switch", async ({
 	expect(muted).toBe(false);
 });
 
-test("an existing primary conversation deep link lands on the AI tab, not a second copy of it", async ({ page }) => {
+test("an existing primary conversation deep link lands on the Chat tab, not a second copy of it", async ({ page }) => {
 	await isolateChat(page);
 	await page.route("**/v1/me", (route) =>
 		route.fulfill({
@@ -209,8 +209,8 @@ test("an existing primary conversation deep link lands on the AI tab, not a seco
 	await expect(page.getByText(bodies.question, { exact: true })).toBeVisible();
 	const nav = page.getByRole("navigation", { name: "主导航" });
 	const firstTab = nav.getByRole("button").first();
-	// The AI tab keeps one fixed, short label; the main Bot's chat is that tab's own page.
-	await expect(firstTab).toHaveAccessibleName("AI");
+	// The Chat tab keeps one fixed, short label; the main Bot's chat is that tab's own page.
+	await expect(firstTab).toHaveAccessibleName("聊天");
 	await expect(firstTab).toHaveAttribute("aria-current", "page");
 	await expect(page).toHaveURL(/\/ai\/chat-route-check$/);
 	// The header identifies the main Bot through its avatar tooltip.
@@ -226,10 +226,10 @@ test("leaving the main Bot tab removes its root without a detail exit animation"
 	await isolateChat(page);
 	await page.goto("/ai");
 	const nav = page.getByRole("navigation", { name: "主导航" });
-	const mainBot = nav.getByRole("button", { name: "AI", exact: true });
+	const mainBot = nav.getByRole("button", { name: "聊天", exact: true });
 	const root = page.locator('[data-page-layer="detail"]').filter({ has: page.locator("[data-chat-agent-title]") });
 
-	for (const title of ["事情", "记忆", "灵感"]) {
+	for (const title of ["持续关注", "时间线"]) {
 		await expect(root).toBeVisible();
 		const previousRoot = await root.elementHandle();
 		const tab = nav.getByRole("button", { name: title, exact: true });
@@ -243,10 +243,10 @@ test("leaving the main Bot tab removes its root without a detail exit animation"
 	}
 });
 
-test("only a second AI tap opens the Bot choices, and back, outside and a repeat dismiss them", async ({ page }) => {
+test("only a second Chat tap opens the Bot choices, and back, outside and a repeat dismiss them", async ({ page }) => {
 	await isolateChat(page);
 	await page.goto("/tasks");
-	const ai = page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "AI", exact: true });
+	const ai = page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "聊天", exact: true });
 	const choices = page.locator("[data-bot-dock-list]");
 	await ai.tap();
 	await expect(ai).toHaveAttribute("aria-current", "page");
@@ -266,7 +266,7 @@ test("only a second AI tap opens the Bot choices, and back, outside and a repeat
 	await expect(choices).toHaveCount(0);
 	await expect(page).toHaveURL(/\/ai$/);
 });
-test("AI tab scrolls through existing Bots and opens a selected conversation without losing a draft", async ({
+test("Chat tab scrolls through existing Bots and opens a selected conversation without losing a draft", async ({
 	page,
 }) => {
 	await isolateChat(page);
@@ -289,7 +289,7 @@ test("AI tab scrolls through existing Bots and opens a selected conversation wit
 	const editor = page.getByRole("textbox", { name: /^和 / });
 	await editor.fill("周一的计划");
 	await editor.blur();
-	const ai = page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "AI", exact: true });
+	const ai = page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "聊天", exact: true });
 	const list = page.locator("[data-bot-dock-list]");
 	await ai.tap();
 	const last = list.getByRole("button", { name: /我的助手9/ });
@@ -312,7 +312,7 @@ test("AI tab scrolls through existing Bots and opens a selected conversation wit
 	await expect(page).toHaveURL(/\/ai$/);
 	await expect(editor).toHaveValue("周一的计划");
 });
-test("native AI tab dispatch reopens and dismisses the picker", async ({ page }) => {
+test("native Chat tab dispatch reopens and dismisses the picker", async ({ page }) => {
 	await isolateChat(page);
 	await page.addInitScript(() =>
 		Object.assign(window, { __YONDER_NATIVE_GLASS_MODE__: "regular", __YONDER_SYNC_NATIVE_TAB_BAR__: () => {} }),

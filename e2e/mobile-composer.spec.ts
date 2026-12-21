@@ -266,11 +266,11 @@ test("sliding up, cancelling a touch or changing tabs cannot send", async ({ pag
 
 	const releaseAfterNavigation = await pressToTalk(page, hold);
 	await page.waitForTimeout(700);
-	// The phone's dock is AI / 记忆 / 灵感 now (the Messages tab retired with a91a09a5c): leaving the
+	// The phone's dock is 聊天 / 时间线 / 持续关注 now (the Messages tab retired with a91a09a5c): leaving the
 	// chat for a tab root must still cancel the press without sending.
 	await page
 		.locator("[data-liquid-lens-bar]")
-		.getByRole("button", { name: "记忆", exact: true })
+		.getByRole("button", { name: "时间线", exact: true })
 		.evaluate((button: HTMLButtonElement) => button.click());
 	await expect(page).toHaveURL(/\/memory$/);
 	await releaseAfterNavigation.release();
@@ -278,7 +278,7 @@ test("sliding up, cancelling a touch or changing tabs cannot send", async ({ pag
 	expect(wire.sent).toEqual([]);
 	expect(wire.uploaded).toHaveLength(0);
 
-	await page.locator("[data-liquid-lens-bar]").getByRole("button", { name: "AI", exact: true }).tap();
+	await page.locator("[data-liquid-lens-bar]").getByRole("button", { name: "聊天", exact: true }).tap();
 	await expect(page).toHaveURL(/\/ai$/);
 
 	await expect(hold).toBeVisible();

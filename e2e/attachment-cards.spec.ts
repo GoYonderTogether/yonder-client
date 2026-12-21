@@ -198,7 +198,7 @@ test("real phone context has bottom tabs, functional navigation and the existing
 	const page = await context.newPage();
 	try {
 		const requests = await setup(page);
-		// `/messages` is `/ai` now; the AI tab opens the main Bot's chat with no list column.
+		// `/messages` is `/ai` now; the Chat tab opens the main Bot's chat with no list column.
 		await page.goto("/ai");
 		await expect(page.locator('[data-layout-mode="mobile"]')).toBeVisible();
 		expect(await page.evaluate(() => navigator.userAgent)).toMatch(/iPhone/);
@@ -224,7 +224,7 @@ test("real phone context has bottom tabs, functional navigation and the existing
 		await expect(page.getByRole("navigation")).toHaveCount(1);
 		const bar = dock.getByRole("navigation", { name: "主导航" });
 		await expect(bar.locator("ul[data-liquid-track]")).toBeVisible();
-		await expect(bar.locator("[data-liquid-cell] button")).toHaveCount(4);
+		await expect(bar.locator("[data-liquid-cell] button")).toHaveCount(3);
 		const bounds = await bar.boundingBox();
 		const height = await page.evaluate(() => innerHeight);
 		if (!bounds) throw new Error("Missing phone tabs");
@@ -233,9 +233,9 @@ test("real phone context has bottom tabs, functional navigation and the existing
 		expect(bounds.y + bounds.height).toBeLessThanOrEqual(height);
 		expect(height - (bounds.y + bounds.height)).toBeLessThan(40);
 		for (const [label, path] of [
-			["记忆", "/memory"],
-			["灵感", "/ideas"],
-			["AI", "/ai"],
+			["时间线", "/memory"],
+			["持续关注", "/tasks"],
+			["聊天", "/ai"],
 		]) {
 			await bar.getByRole("button", { name: label, exact: true }).click();
 			await expect(page).toHaveURL(new RegExp(`${path}$`));
@@ -248,7 +248,7 @@ test("real phone context has bottom tabs, functional navigation and the existing
 		await page.screenshot({ scale: "css", path: `${evidence}/mobile-sent-cards.png` });
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 		await draft(page, "mobile");
-		await bar.getByRole("button", { name: "记忆", exact: true }).click();
+		await bar.getByRole("button", { name: "时间线", exact: true }).click();
 		await expect(page).toHaveURL(/\/memory$/);
 		await expect(page.locator("[data-mobile-dock]").getByRole("navigation", { name: "主导航" })).toBeVisible();
 	} finally {

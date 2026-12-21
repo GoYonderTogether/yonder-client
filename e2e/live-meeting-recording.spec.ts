@@ -264,15 +264,19 @@ test("live recording keeps audio and consecutive photos through reconnect and en
 			animations: "disabled",
 			scale: "css",
 		});
-		await page.getByRole("button", { name: "事情", exact: true }).click();
-		await expect(page.getByRole("status").filter({ hasText: /等待上传|正在上传已保存音频/ })).toBeVisible();
+		await page.getByRole("button", { name: "持续关注", exact: true }).click();
+		await expect(page.getByRole("heading", { name: "持续关注", exact: true })).toBeVisible();
+		// Pending recordings belong to the original chat. Switching tabs must not lose or duplicate one.
+		await expect(page.locator("[data-meeting-task-card]")).toHaveCount(0);
+		await page.getByRole("button", { name: "聊天", exact: true }).click();
+		await expect(localNote).toHaveCount(1);
+		await expect(localNote.getByRole("status")).toBeVisible();
+		await expect(localNote.getByRole("status")).toHaveText(/等待上传|正在上传已保存音频/);
 		await page.screenshot({
-			path: info.outputPath("08-upload-pending-task.png"),
+			path: info.outputPath("08-upload-pending-after-return.png"),
 			animations: "disabled",
 			scale: "css",
 		});
-		await page.getByRole("button", { name: "AI", exact: true }).click();
-		await expect(localNote).toHaveCount(1);
 	} finally {
 		finalization.resolve();
 	}

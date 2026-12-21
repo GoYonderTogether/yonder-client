@@ -199,6 +199,9 @@ test("desktop items run through the selected ChatGPT account and deliver only co
 	await page.route("**/v1/items/local-result", (route) => route.fulfill({ json: { ok: true } }));
 	await expect(create).not.toHaveAttribute("aria-haspopup", "menu");
 	await create.click();
+	await expect(page).toHaveURL(/\/tasks$/);
+	await expect(page.getByRole("textbox").last()).toHaveValue("Schedule this task for me: ");
+	await page.goto("/tasks/new");
 	await chooseLocal(page);
 	const first = page.getByRole("textbox").last();
 	await first.fill(sensitive);
@@ -294,12 +297,11 @@ test("desktop items run through the selected ChatGPT account and deliver only co
 	switchTo(person.id, "local-device-one");
 	await page.goto(created);
 	await expect(page.getByRole("main").getByText(response, { exact: true })).toBeVisible();
-	const row = page.getByRole("button", { name: /Private local prompt GPT Local/ });
-	await row.click({ button: "right" });
-	await page.getByRole("button", { name: "Delete", exact: true }).click();
-	await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
-	await expect(page).toHaveURL(/\/tasks$/);
-	await expect(row).toHaveCount(0);
+	await page.goto("/tasks");
+	await expect(create).toBeVisible();
+	await expect(page.getByText(sensitive, { exact: true })).toHaveCount(0);
+	await page.goto(created);
+	await expect(page.getByRole("main").getByText(manualPartial, { exact: true })).toBeVisible();
 	expect(sent).toEqual([]);
 	expect(cloudWrites).toEqual(["/v1/items/local-result", "/v1/items/local-result"]);
 	expect(previewFetches).toEqual([]);

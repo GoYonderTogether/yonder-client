@@ -90,7 +90,7 @@ test("desktop composer grows upward, then scrolls at the line or panel limit", a
 	expect((await geometry()).height).toBe(one.height);
 });
 
-for (const path of ["/tasks", "/ideas", "/memory"]) {
+for (const path of ["/tasks", "/memory/about", "/memory"]) {
 	test(`the desktop editor follows AI history across widths on ${path} without duplicating the draft`, async ({
 		page,
 	}) => {

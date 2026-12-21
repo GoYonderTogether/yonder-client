@@ -110,7 +110,7 @@ test("one authorized thumbnail survives refresh, a timeline visit and a full bro
 			await first.page.reload();
 			await assertDecoded(first.page, ".message-attachment-image:is(img)");
 			expect(requests).toEqual([]);
-			await first.page.getByRole("button", { name: "记忆", exact: true }).click();
+			await first.page.getByRole("button", { name: "时间线", exact: true }).click();
 			await assertDecoded(first.page, ".memory-thumb img");
 			expect(requests).toEqual([]);
 		} finally {

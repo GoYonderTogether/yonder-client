@@ -3,6 +3,7 @@ import { devices, expect, type Page, test } from "@playwright/test";
 import type { Conversation, ItemDetail, MeetingRecord, Message, SendMessageRequest } from "@yonder/protocol";
 import { pcm16WavHeader } from "../apps/web/src/lib/browser-meeting-wav.ts";
 import { bodies, bot, conversation, isolateChat, message, openBotProfile, person } from "./chat-fixture.ts";
+import { linkedReply } from "./fixtures/task-links.ts";
 
 const meetingId = "mtg_01KB0ANQFMWYK4RG97RVMFE0YF";
 const newItemId = "cnv_01KB0ARAWXPFTM03DCVG0SNB2H";
@@ -92,7 +93,12 @@ async function isolateItems(page: Page, taskOnlyRecording: boolean, withRunningM
 		createdAt: endedAt,
 	};
 	const primaryHistory = [message("message-01", bodies.question, true), meetingNotice];
-	const api = await isolateChat(page, withRunningMeeting ? { items: primaryHistory } : {});
+	const question = message("meeting-link-01", bodies.question, true);
+	const api = await isolateChat(page, {
+		items: withRunningMeeting
+			? primaryHistory
+			: [question, linkedReply(question, { kind: "item", id: meetingId, title: recording.title })],
+	});
 	const evidence = "后半部分：动效由小何负责。";
 	const older = "前半部分：先交付登录页。";
 	const lateBatches: MeetingRecord["batches"] = [
@@ -501,7 +507,7 @@ for (const layout of ["desktop", "mobile"] as const) {
 
 		test("a recording item opens its transcript and keeps the follow-up in the item", async ({ page }, info) => {
 			const api = await isolateItems(page, layout === "mobile");
-			await page.goto("/tasks");
+			await page.goto("/ai");
 			await page.getByRole("button", { name: new RegExp(recording.title) }).click();
 			await expect(page).toHaveURL(new RegExp(`/tasks/${meetingId}$`));
 			const title = page.getByRole("heading", { name: recording.title });
@@ -765,8 +771,7 @@ for (const layout of ["desktop", "mobile"] as const) {
 			const api = await isolateItems(page, false);
 			await page.goto("/ai");
 			await page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ }).fill(priorDraft);
-			await page.goto("/tasks");
-			await page.getByRole("button", { name: "新建", exact: true }).click();
+			await page.goto("/tasks/new");
 			await expect(page).toHaveURL(/\/tasks\/new$/);
 			await expect(page.getByRole("heading", { name: "新事项", exact: true })).toBeVisible();
 			const input = page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ });
@@ -801,10 +806,10 @@ for (const layout of ["desktop", "mobile"] as const) {
 				animations: "disabled",
 				scale: "css",
 			});
-			await page.goto("/tasks");
-			const itemRow = page.getByRole("button", { name: new RegExp(firstMessage) });
-			await expect(itemRow).toBeVisible();
-			await expect(itemRow).not.toContainText("还没有结果");
+			await page.reload();
+			await expect(page.getByRole("heading", { name: firstMessage })).toBeVisible();
+			await expect(page.getByRole("log").getByText(firstReply, { exact: true })).toBeVisible();
+			await expect(page.getByText("还没有结果")).toHaveCount(0);
 			await page.goto("/ai");
 			await expect(page.getByRole("textbox", { name: /^(?:对|和) 界面验收/ })).toHaveValue(priorDraft);
 			await expect(page.getByText(firstMessage, { exact: true })).toHaveCount(0);

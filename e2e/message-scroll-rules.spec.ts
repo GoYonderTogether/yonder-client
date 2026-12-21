@@ -152,7 +152,7 @@ test("opening an unread Bot clears its badge before any focus or read acknowledg
 	await page.goto("/tasks");
 	await expect.poll(api.connected).toBe(true);
 	await page.waitForTimeout(600);
-	const tab = page.getByRole("button", { name: "AI", exact: true });
+	const tab = page.getByRole("button", { name: "聊天", exact: true });
 	await expect(tab).not.toHaveAttribute("aria-describedby", /.+/);
 	// The realtime frame for a new message carries no unread count of its own: the list learns about
 	// it from the follow-up conversation.state_changed. The fixture sends both, as the server does.
@@ -165,7 +165,7 @@ test("opening an unread Bot clears its badge before any focus or read acknowledg
 	await tab.click();
 	await expect(page).toHaveURL(/\/ai$/);
 	await expect(page.getByRole("log").getByText("当前 Bot 的新回复")).toBeVisible();
-	// The AI tab counts only conversations this account is *not* looking at.
+	// The Chat tab counts only conversations this account is *not* looking at.
 	await expect(tab).not.toHaveAttribute("aria-describedby");
 });
 

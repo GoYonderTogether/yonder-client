@@ -103,14 +103,13 @@ for (const width of [1440, 880, 390]) {
 		await page.setViewportSize({ width, height: 900 });
 		await setup(page);
 		await page.goto("/ai");
-		const nav = page.getByRole("navigation").filter({ has: page.getByRole("button", { name: "AI", exact: true }) });
-		await expect(nav.getByRole("button", { name: "AI", exact: true })).toHaveAttribute("aria-current", "page");
-		// The rail's four tabs, first to last; People was retired from the rail with the paused area.
+		const nav = page.getByRole("navigation").filter({ has: page.getByRole("button", { name: "聊天", exact: true }) });
+		await expect(nav.getByRole("button", { name: "聊天", exact: true })).toHaveAttribute("aria-current", "page");
+		// The rail's three tabs, first to last; People was retired from the rail with the paused area.
 		expect((await nav.getByRole("list").getByRole("button").allTextContents()).filter(Boolean)).toEqual([
-			"AI",
-			"事情",
-			"记忆",
-			"灵感",
+			"聊天",
+			"时间线",
+			"持续关注",
 		]);
 		// AI is a chat workspace, not a conversation list: there is no message column beside it.
 		await expect(page.locator('[data-work-views-area="list"]')).toHaveCount(0);
@@ -187,7 +186,7 @@ test.skip("Web contacts show friends and groups, and a group stays on Contacts",
 	await page.screenshot({ path: info.outputPath("02-web-contacts.png"), animations: "disabled" });
 });
 
-test("phone Web keeps the Liquid Lens bottom bar with four tabs and no messages tab", async ({ browser }) => {
+test("phone Web keeps the Liquid Lens bottom bar with three tabs and no messages tab", async ({ browser }) => {
 	const ctx = await browser.newContext({ ...devices["iPhone 13"], locale: "zh-CN", serviceWorkers: "block" });
 	try {
 		const page = await ctx.newPage();
@@ -196,13 +195,12 @@ test("phone Web keeps the Liquid Lens bottom bar with four tabs and no messages 
 		await expect(page).toHaveURL(/\/ai$/);
 		const bar = page.locator("[data-mobile-dock] nav[data-liquid-lens-bar]");
 		await expect(bar).toHaveAttribute("aria-label", "主导航");
-		await expect(bar.locator("ul[data-liquid-track] li")).toHaveCount(4);
+		await expect(bar.locator("ul[data-liquid-track] li")).toHaveCount(3);
 		const cells = bar.locator("ul[data-liquid-track] li button");
 		expect(await cells.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label")))).toEqual([
-			"AI",
-			"事情",
-			"记忆",
-			"灵感",
+			"聊天",
+			"时间线",
+			"持续关注",
 		]);
 		await expect(cells.first()).toHaveAttribute("aria-current", "page");
 		await expect(cells.first().locator(".bot-tab-avatar")).toBeVisible();

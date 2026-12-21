@@ -1,6 +1,7 @@
 import { devices, expect, type Page, test } from "@playwright/test";
 import type { ItemDetail, Message, Run } from "@yonder/protocol";
 import { bot, conversation, isolateChat, message, person } from "./chat-fixture.ts";
+import { watchedSessions } from "./fixtures/task-links.ts";
 
 const question = "帮我整理这周的发布清单";
 const primaryPath = `/messages/${conversation.id}`;
@@ -122,7 +123,9 @@ test("primary Bot shows three dots only for an accepted reply run, follows recon
 	await expect(waiting).toHaveCount(0);
 });
 
-test("task rows show independent timers and follow a recording item's private reply", async ({ page }, testInfo) => {
+test("a private recording reply stays scoped while switching between sessions with distinct run times", async ({
+	page,
+}, testInfo) => {
 	await page.setViewportSize({ width: 1180, height: 760 });
 	const now = Date.now();
 	const recording: ItemDetail = {
@@ -154,9 +157,7 @@ test("task rows show independent timers and follow a recording item's private re
 	const session = { ...conversation, id: "recording-session", isPrimary: false };
 	const history: Message[] = [];
 	const api = await isolateChat(page);
-	await page.route("**/v1/items", (route) =>
-		route.fulfill({ json: { items: [running, recording], nextCursor: null } }),
-	);
+	await watchedSessions(page, running);
 	for (const [item, chat] of [
 		[recording, session],
 		[running, { ...session, id: running.id }],
@@ -170,12 +171,15 @@ test("task rows show independent timers and follow a recording item's private re
 	await page.goto(`/tasks/${recording.id}`);
 	await expect(page.getByRole("log")).toBeVisible();
 	await expect.poll(api.connected).toBe(true);
-	const recordingRow = page.getByRole("button", { name: /^录音功能测试/ });
-	const runningRow = page.getByRole("button", { name: /^定时执行/ });
-	const recordingTimer = recordingRow.getByText(/^(已运行|刚开始)/);
-	const otherTimer = runningRow.getByText(/^已运行 1 分$/);
-	await expect(recordingTimer).toHaveCount(0);
-	await expect(otherTimer).toBeVisible();
+	const header = page
+		.locator("[data-frame-header]")
+		.filter({ has: page.getByRole("heading", { name: recording.title }) });
+	const waiting = page.locator(dotsSelector);
+	await expect(waiting).toHaveCount(0);
+	await expect(header.locator("time")).toHaveCount(2);
+	await expect(header.locator("time").first()).toHaveAttribute("datetime", recording.startedAt);
+	await expect(header.locator("time").last()).toHaveAttribute("datetime", recording.endedAt ?? "");
+	await expect(header).not.toContainText("进行中");
 	const input = {
 		...message("ask-11", "为什么不入记忆呢", true),
 		conversationId: session.id,
@@ -188,21 +192,28 @@ test("task rows show independent timers and follow a recording item's private re
 	history.push(reply);
 	api.create(reply);
 	await expect(page.locator(dotsSelector)).toBeVisible();
-	await expect(recordingTimer).toBeVisible();
-	await expect(recordingRow.locator("svg.lucide-loader-circle")).toHaveCSS("animation-name", "spin");
-	// The label counts whole minutes and refreshes every 15 s (a8ca21c4d), so it must not be read as a
-	// per-second clock; a pending reply's timer starts under a minute and reads 「刚开始」 until then.
-	expect(await recordingTimer.textContent()).toMatch(/^(刚开始|已运行( \d+ 小时)? \d+ 分)$/);
-	await page.screenshot({ path: testInfo.outputPath("task-list-running.png"), scale: "css" });
-
-	await runningRow.click();
+	await expect(waiting.locator("i")).toHaveCount(3);
+	await expect(header.locator("time")).toHaveCount(2);
+	await page.screenshot({ path: testInfo.outputPath("recording-waiting.png"), scale: "css" });
+	await page.getByRole("button", { name: new RegExp(running.title) }).click();
 	await expect(page).toHaveURL(/\/tasks\/running-item$/);
-	await expect(recordingTimer).toBeVisible();
+	const active = page
+		.locator("[data-frame-header]")
+		.filter({ has: page.getByRole("heading", { name: running.title }) });
+	await expect(active).toContainText("进行中");
+	await expect(active.locator("time")).toHaveCount(1);
+	await expect(active.locator("time")).toHaveAttribute("datetime", running.startedAt);
+	await expect(waiting).toHaveCount(0);
+	await expect(page.getByRole("heading", { name: "还没有消息" })).toBeVisible();
+	await expect(page.getByRole("main")).not.toContainText(input.body ?? "");
+	await page.goBack();
+	await expect(page).toHaveURL(new RegExp(`/tasks/${recording.id}$`));
+	await expect(waiting).toBeVisible();
 	const finished = { ...reply.run, status: "completed" as const };
 	history[1] = { ...reply, run: finished };
 	api.updateRun(finished);
-	await expect(recordingTimer).toHaveCount(0);
-	await expect(otherTimer).toBeVisible();
+	await expect(waiting).toHaveCount(0);
+	await expect(header.locator("time")).toHaveCount(2);
 });
 
 test.describe("phone", () => {

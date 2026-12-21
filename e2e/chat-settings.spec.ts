@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { Conversation, ConversationMember, Member } from "@yonder/protocol";
-import { bot, conversation, isolateChat, openBotStatus, person } from "./chat-fixture.ts";
+import { bot, conversation, isolateChat, message, openBotStatus, person } from "./chat-fixture.ts";
+import { linkedReply } from "./fixtures/task-links.ts";
 
 const recent = { ...person, id: "recent-contact", handle: "recentfriend", displayName: "最近聊过的好友" };
 const botContact = {
@@ -271,28 +272,29 @@ const schedule = {
 	archived: false,
 };
 
-test("goal and schedule details remain separate tabs beside their task list", async ({ page }, info) => {
+test("goal and schedule references replace one another beside their chat", async ({ page }, info) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
-	await isolateChat(page, { items: [] });
+	const question = message("links-01", "查看目标和提醒", true);
+	await isolateChat(page, {
+		items: [question, linkedReply(question, { ...goal, kind: "goal" }, { ...schedule, kind: "schedule" })],
+	});
 	await page.route("**/v1/goals", (route) =>
 		route.fulfill({ json: { items: [goal], onboarding: { version: 1, disabled: false } } }),
 	);
 	await page.route("**/v1/schedules", (route) => route.fulfill({ json: { items: [schedule] } }));
 	await page.route("**/v1/schedules/sch_1", (route) => route.fulfill({ json: schedule }));
-	// 「关注」 reads one list of what keeps running in the background (tasks-redesign SPEC §3.1).
-	await page.route("**/v1/watches", (route) =>
-		route.fulfill({ json: { connectors: [], schedules: [schedule], goals: [goal] } }),
-	);
-	await page.goto("/tasks");
+	await page.goto("/ai");
 	await page.getByRole("button", { name: /跟进项目里程碑/ }).click();
 	await expect(tabBody(page)).toContainText(goal.outcome);
 	await page.screenshot({ path: info.outputPath("desktop-goal-detail.png"), animations: "disabled" });
-	await page.getByRole("radio", { name: "持续关注" }).click();
+	await expect(pane(page).getByRole("tab", { name: goal.title })).toHaveAttribute("aria-selected", "true");
 	await page
 		.getByRole("button", { name: /每日安排摘要/ })
 		.first()
 		.click();
-	await expect(pane(page).getByRole("tab")).toHaveCount(2);
+	await expect(pane(page).getByRole("tab")).toHaveCount(1);
+	await expect(pane(page).getByRole("tab", { name: goal.title })).toHaveCount(0);
+	await expect(tabBody(page)).not.toContainText(goal.outcome);
 	await expect(pane(page).getByRole("tab", { name: "每日安排摘要", exact: true })).toHaveAttribute(
 		"aria-selected",
 		"true",

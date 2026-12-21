@@ -4,7 +4,7 @@ import { bot, conversation, isolateChat, person } from "./chat-fixture.ts";
 const { defaultBrowserType: _, ...phone } = devices["iPhone 13"];
 test.use({ ...phone, locale: "zh-CN", reducedMotion: "reduce" });
 
-test("a second AI tap opens creation without losing the original draft or posting until save", async ({ page }) => {
+test("a second Chat tap opens creation without losing the original draft or posting until save", async ({ page }) => {
 	await isolateChat(page, { items: [] });
 	const next = { ...bot, id: "trip-bot", displayName: "日程助手", isDefault: false, handle: "trip" };
 	const chat = {
@@ -28,7 +28,7 @@ test("a second AI tap opens creation without losing the original draft or postin
 	const draft = page.getByRole("textbox", { name: /^和 / });
 	await draft.fill("这条草稿留在主聊");
 	await draft.blur();
-	const tab = page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "AI", exact: true });
+	const tab = page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "聊天", exact: true });
 	const create = page.getByRole("button", { name: "创建 BOT", exact: true });
 	const field = page.getByRole("textbox", { name: "名字", exact: true });
 	await tab.click();

@@ -22,7 +22,7 @@ test("the hold owns its finger until release or interruption, even before the mi
 	const finger = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 };
 	const tab = await page
 		.locator("[data-liquid-lens-bar]")
-		.getByRole("button", { name: "记忆", exact: true })
+		.getByRole("button", { name: "时间线", exact: true })
 		.boundingBox();
 	if (!tab) throw Error("missing memory tab");
 	const other = { x: tab.x + tab.width / 2, y: tab.y + tab.height / 2, id: 2 };

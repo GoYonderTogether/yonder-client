@@ -15,8 +15,8 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
 			});
 			await page.goto("/messages/main");
 			await expect(page.getByRole("log")).toBeVisible();
-			// The first cell is the AI tab; it is labelled by `nav.ai`, not by the Bot's own name.
-			const tab = page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "AI", exact: true });
+			// The first cell is the Chat tab; it is labelled by `nav.ai`, not by the Bot's own name.
+			const tab = page.getByRole("navigation", { name: "主导航" }).getByRole("button", { name: "聊天", exact: true });
 			await expect(tab).toHaveAttribute("aria-current", "page");
 			await expect(tab.locator(".bot-tab-avatar")).toBeVisible();
 			const scroller = page.locator("main [data-frame-scroll], main .overflow-y-auto").first();

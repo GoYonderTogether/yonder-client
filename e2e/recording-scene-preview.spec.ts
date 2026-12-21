@@ -310,18 +310,18 @@ for (const size of sizes) {
 			await page.goto(`/messages/${conversation.id}`);
 			await expect(page.getByRole("button", { name: "展开录音" })).toBeVisible();
 			// The recording belongs to the account, not to the chat: another tab keeps it on screen.
-			await page.getByRole("button", { name: "事情" }).first().click();
+			await page.getByRole("button", { name: "持续关注" }).first().click();
 			await expect(page).toHaveURL(/\/tasks/);
-			await expect(page.getByRole("heading", { name: "事情", exact: true }).first()).toBeVisible();
+			await expect(page.getByRole("heading", { name: "持续关注", exact: true }).first()).toBeVisible();
 			await expect(page.getByRole("button", { name: "展开录音" })).toBeVisible();
 			const entry = page.locator(".meeting-indicator");
 			await expect(entry.locator(".meeting-indicator-state")).toBeHidden();
 			const timer = await entry.boundingBox();
 			const plus = await page.getByRole("button", { name: "新建", exact: true }).boundingBox();
 			if (!timer || !plus) throw Error("Missing header actions");
-			// A split workspace owns its timer in the right pane. On a shared bar it sits immediately before Create.
-			if (size.name === "1280") expect(timer.x).toBeGreaterThan(plus.x + plus.width);
-			else expect(timer.x + timer.width).toBeLessThanOrEqual(plus.x);
+			// The follow-up page has one header on both desktop and phone.
+			expect(timer.x + timer.width).toBeLessThanOrEqual(plus.x);
+			expect(Math.abs(timer.y + timer.height / 2 - plus.y - plus.height / 2)).toBeLessThan(2);
 			await page.screenshot({
 				path: info.outputPath(`${size.name}-tasks-tab.png`),
 				animations: "disabled",

@@ -71,10 +71,10 @@ test("features load on navigation while the chat draft survives", async ({ page 
 	await page.screenshot({ path: testInfo.outputPath("skills.png") });
 	await page.getByRole("button", { name: "关闭", exact: true }).click();
 	await expect(draft).toHaveValue("保留这条未发送草稿");
-	await nav.getByRole("button", { name: "记忆", exact: true }).click();
+	await nav.getByRole("button", { name: "时间线", exact: true }).click();
 	await expect.poll(() => loaded(requested, "memory-page")).toBe(true);
 	await page.screenshot({ path: testInfo.outputPath("memory.png") });
-	await nav.getByRole("button", { name: "AI", exact: true }).click();
+	await nav.getByRole("button", { name: "聊天", exact: true }).click();
 	await expect(draft).toHaveValue("保留这条未发送草稿");
 	expect(chat.sent).toEqual([]);
 });
@@ -101,7 +101,7 @@ test("a direct memory entry starts the visible route before the app frame finish
 	} finally {
 		releaseFrame();
 	}
-	await expect(page.getByRole("heading", { name: "记忆", exact: true }).first()).toBeVisible();
+	await expect(page.getByRole("heading", { name: "文件", exact: true })).toBeVisible();
 });
 
 test("mobile chat does not warm unrelated tabs during boot", async ({ browser, baseURL }) => {
@@ -125,7 +125,7 @@ test("mobile chat does not warm unrelated tabs during boot", async ({ browser, b
 		await page.goto("/messages/main");
 		await expect(page.getByRole("textbox", { name: "和 界面验收 BOT 说…" })).toBeVisible();
 		for (const chunk of ["tasks-page", "memory-page", "settings-pages"]) expect(loaded(requested, chunk)).toBe(false);
-		await page.getByRole("button", { name: "事情", exact: true }).click();
+		await page.getByRole("button", { name: "持续关注", exact: true }).click();
 		await expect.poll(() => loaded(requested, "tasks-page")).toBe(true);
 		expect(loaded(requested, "memory-page")).toBe(false);
 	} finally {

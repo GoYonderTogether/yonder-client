@@ -1,6 +1,6 @@
 import { devices, expect, test } from "@playwright/test";
 import { memoryFileRoute } from "../apps/web/src/pages/memory/memory-view.ts";
-import { bot, conversation, isolateChat } from "./chat-fixture.ts";
+import { bot, isolateChat, message } from "./chat-fixture.ts";
 
 const { defaultBrowserType: _browser, ...phone } = devices["iPhone 13"];
 for (const mobile of [true, false])
@@ -10,66 +10,90 @@ for (const mobile of [true, false])
 			reducedMotion: "reduce",
 			deviceScaleFactor: 1,
 		});
-		test("quoting an idea is explicit and reversible; only confirmed draft text reaches the conversation", async ({
+		test("quoting a Bot suggestion is explicit and reversible; only confirmed draft text reaches the conversation", async ({
 			page,
 		}, info) => {
-			const api = await isolateChat(page);
-			const idea = {
-				id: "idea-1",
-				state: "proposed",
-				botId: bot.id,
-				conversationId: conversation.id,
-				title: "准备季度复盘",
-				outcome: "把三月的决定整理出来",
-				system: null,
-				changedAt: new Date().toISOString(),
+			const text = "准备季度复盘 · 把三月的决定整理出来";
+			const suggestion = message("idea-1", text);
+			const api = await isolateChat(page, { items: [suggestion] });
+			await page.goto("/ai");
+			const quote = async () => {
+				await page.locator(".message-bubble").filter({ hasText: text }).click({ button: "right" });
+				await page.getByRole("menuitem", { name: "引用", exact: true }).click();
 			};
-			await page.route("**/v1/goals", (route) =>
-				route.fulfill({ json: { items: [idea], onboarding: { version: 1, disabled: false } } }),
-			);
-			await page.goto("/ideas");
-			await page.getByRole("radio", { name: "建议", exact: true }).click();
-			const source = page.getByRole("button", { name: "引用", exact: true }).first();
 			const editor = page.locator("textarea.composer-text:visible").last();
-			await expect(editor).toHaveAttribute("placeholder", `给 ${bot.displayName} 发送消息`);
+			await expect(editor).toHaveAccessibleName(`和 ${bot.displayName} 说…`);
+			if (mobile) await expect(editor).toHaveAttribute("placeholder", "发消息或按住说话…");
 			await expect(page.locator("[data-reading-source]")).toHaveCount(0);
 			await page.screenshot({ path: info.outputPath("suggestion.png") });
 			await editor.fill("帮我核对");
-			await source.click();
-			const quoted = `> 「${idea.title} · ${idea.outcome}」\n\n帮我核对`;
-			await expect(page).toHaveURL(/\/ideas$/);
-			await expect(editor).toBeFocused();
+			await quote();
+			await expect(page).toHaveURL(/\/ai$/);
+			await expect(page.locator(`[data-message-id="${suggestion.id}"]`)).toBeFocused();
 			await expect(editor).toHaveValue("帮我核对");
 			const bar = page.locator("[data-message-quote-draft]:visible");
-			await expect(bar).toContainText(idea.title);
+			await expect(bar).toContainText(text);
 			await page.screenshot({ path: info.outputPath("quoted.png") });
 			await bar.getByRole("button", { name: "取消引用" }).click();
 			await expect(bar).toHaveCount(0);
 			await expect(editor).toHaveValue("帮我核对");
 			expect(api.sent).toHaveLength(0);
-			await source.click();
+			await quote();
 			await page.getByRole("button", { name: "发送", exact: true }).last().click();
-			await expect.poll(() => api.sent.map((item) => item.body)).toEqual([quoted]);
+			await expect.poll(() => api.sent).toMatchObject([{ body: "帮我核对", replyToId: suggestion.id }]);
 		});
-		test("only a chosen task is quoted and cancelling preserves the question", async ({ page }) => {
+		test("only a chosen timeline entry is quoted and cancelling preserves the question", async ({ page }) => {
 			const api = await isolateChat(page, { items: [] });
-			const tasks = ["整理周末读书会计划", "准备下一周行程"].map((title, i) => ({
-				id: `fold-${i}`,
-				source: "conversation",
-				title,
-				state: "completed",
-				botMemberId: bot.id,
-				conversationId: `fold-${i}`,
-				startedAt: new Date().toISOString(),
-				endedAt: new Date().toISOString(),
-				steps: [],
-				result: null,
-				failureReason: null,
-			}));
-			await page.route(/\/v1\/items(?:\?|$)/, (r) =>
-				r.fulfill({ json: { items: tasks, nextCursor: null, hasMore: false } }),
+			const now = new Date();
+			const today = now.toISOString().slice(0, 10);
+			const hoursAgo = (hours: number) => new Date(now.getTime() - hours * 3_600_000).toISOString();
+			const entry = (id: string, title: string, at: string) => ({
+				type: "entry",
+				entry: {
+					id,
+					at,
+					endsAt: null,
+					kind: "voice",
+					size: "note",
+					activity: null,
+					title,
+					text: null,
+					body: null,
+					place: null,
+					media: [],
+					mediaCount: 0,
+					materials: [],
+					tags: [],
+					people: [],
+					quote: null,
+					links: [],
+					visibility: "private",
+					weight: 2,
+					sources: [],
+					deletable: true,
+				},
+			});
+			await page.route(/\/v1\/memory\/days(?:\?|$)/, (route) =>
+				route.fulfill({
+					json: {
+						items: [
+							{
+								date: today,
+								state: "ready",
+								failure: null,
+								digest: { steps: null, places: 0, photos: 0 },
+								digestPath: null,
+								blocks: [
+									entry("reading-a", "整理周末读书会计划", hoursAgo(1)),
+									entry("reading-b", "准备下一周行程", hoursAgo(2)),
+								],
+							},
+						],
+						nextCursor: null,
+					},
+				}),
 			);
-			await page.goto("/tasks");
+			await page.goto("/memory");
 			const source = page.locator("[data-reading-source]:visible").last();
 			const editor = page.locator("textarea.composer-text:visible").last();
 			await expect(source).toHaveText("引用");
@@ -77,7 +101,8 @@ for (const mobile of [true, false])
 			await source.click();
 			await expect(editor).toHaveValue("进展如何？");
 			await page.getByRole("menuitem", { name: /整理周末读书会计划/ }).click();
-			await expect(editor).toHaveValue("【事情】整理周末读书会计划\n进展如何？");
+			await expect(editor).toBeFocused();
+			await expect(editor).toHaveValue("【时间线】整理周末读书会计划\n进展如何？");
 			await source.click();
 			await expect(editor).toHaveValue("进展如何？");
 			expect(api.sent).toHaveLength(0);

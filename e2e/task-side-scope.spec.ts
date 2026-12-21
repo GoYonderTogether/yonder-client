@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import type { ItemDetail } from "@yonder/protocol";
 import { bot, conversation, isolateChat, message, openBotStatus, person } from "./chat-fixture.ts";
+import { watchedSessions } from "./fixtures/task-links.ts";
 
 const secondaryBot = { ...bot, id: "scope-helper", handle: "scope-helper", displayName: "项目助手", isDefault: false };
 const secondary = {
@@ -47,6 +48,7 @@ async function setup(page: Page) {
 		});
 	});
 	const api = await isolateChat(page);
+	await watchedSessions(page, task);
 	await page.route("**/v1/contacts", (route) => route.fulfill({ json: { items: [secondaryBot] } }));
 	await page.route("**/v1/conversations", (route) => route.fulfill({ json: { items: [conversation, secondary] } }));
 	await page.route(`**/v1/conversations/${secondary.id}/messages**`, (route) =>
@@ -101,9 +103,9 @@ test("Mac task list and detail never inherit a Bot status, while returning resto
 	await page.getByRole("button", { name: "基本资料", exact: true }).click();
 	await expect(sidebar.getByRole("region", { name: "基本资料", exact: true })).toBeVisible();
 
-	await rail.getByRole("button", { name: "事情", exact: true }).click();
+	await rail.getByRole("button", { name: "持续关注", exact: true }).click();
 	await expect(page).toHaveURL(/\/tasks$/);
-	await expect(page.getByText("选择一个事项查看")).toBeVisible();
+	await expect(page.getByRole("heading", { name: "自动整理" })).toBeVisible();
 	await expect(sidebar.getByRole("region", { name: "Bot 状态", exact: true })).toHaveCount(0);
 	await expect(dock).toHaveCSS("width", "0px");
 	expect(await page.evaluate((key) => localStorage.getItem(key), taskSnapshots())).toBeNull();
@@ -147,7 +149,7 @@ test("previously saved chat panels are ignored on task routes even after reload"
 		{ keys: [taskSnapshots(), taskSnapshots(task.id)], botId: bot.id, conversationId: conversation.id },
 	);
 	await page.goto("/tasks");
-	await expect(page.getByText("选择一个事项查看")).toBeVisible();
+	await expect(page.getByRole("heading", { name: "自动整理" })).toBeVisible();
 	await expect(page.getByRole("region", { name: "Bot 状态", exact: true })).toHaveCount(0);
 	await expect(page.locator("[data-detail-dock]")).toHaveCSS("width", "0px");
 	await page.getByRole("button", { name: new RegExp(task.title) }).click();
@@ -158,12 +160,10 @@ test("previously saved chat panels are ignored on task routes even after reload"
 	await expect(page.locator("[data-detail-dock]")).toHaveCSS("width", "0px");
 });
 
-test("a task reply marks the Tasks tab and its row until the task is opened", async ({ page }) => {
+test("a watched session is marked read only when opened and leaves the source list clear of chat badges", async ({
+	page,
+}) => {
 	const api = await setup(page);
-	let unreadCount = 0;
-	await page.route("**/v1/items/unread", (route) =>
-		route.fulfill({ json: { items: unreadCount ? [{ itemId: task.id, unreadCount }] : [] } }),
-	);
 	let reads = 0;
 	await page.route(`**/v1/conversations/${task.id}/read`, (route) => {
 		reads += 1;
@@ -171,17 +171,22 @@ test("a task reply marks the Tasks tab and its row until the task is opened", as
 	});
 	await page.goto("/ai");
 	await expect.poll(api.connected).toBe(true);
-	const tab = page.locator("nav").getByRole("button", { name: "事情", exact: true });
+	const tab = page.locator("nav").getByRole("button", { name: "持续关注", exact: true });
 	await expect(tab).not.toHaveAttribute("aria-describedby");
-	unreadCount = 2;
 	api.reloadConversation();
-	await expect(tab.getByRole("img", { name: /2.*未读/ })).toBeVisible();
 	await tab.click();
 	const row = page.getByRole("button", { name: new RegExp(task.title) });
-	await expect(row.getByRole("img", { name: /2.*未读/ })).toBeVisible();
-	await row.click();
+	await expect(row).toContainText("没有新变化");
 	await expect(row.getByRole("img", { name: /未读/ })).toHaveCount(0);
+	expect(reads).toBe(0);
+	await row.click();
+	await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
+	await expect(row).toContainText("没有新变化");
 	await expect(tab).not.toHaveAttribute("aria-describedby");
 	await expect(page.getByText("任务详情中的独立会话。")).toBeVisible();
 	await expect.poll(() => reads).toBe(1);
+	await page.goBack();
+	await expect(page).toHaveURL(/\/tasks$/);
+	await expect(row).toBeVisible();
+	expect(reads).toBe(1);
 });

@@ -1,6 +1,7 @@
 import { devices, expect, type Locator, type Page, test } from "@playwright/test";
 import type { ItemDetail, Message, Run } from "@yonder/protocol";
 import { bot, conversation, isolateChat, message, openBotStatus } from "./chat-fixture.ts";
+import { watchedSessions } from "./fixtures/task-links.ts";
 
 const initial = "请整理这周的发布清单。";
 const whileWaiting = "先看客户端。";
@@ -173,6 +174,7 @@ test("Running tasks are managed from their tab, outside Bot status", async ({ pa
 	await page.setViewportSize({ width: 1180, height: 760 });
 	const task = runningTask();
 	await isolateChat(page, { items: [message("task-instruction-01", initial, true)] });
+	await watchedSessions(page, task);
 	await page.route(
 		(url) => url.pathname === "/v1/items",
 		(route) => {
@@ -214,7 +216,7 @@ test("Running tasks are managed from their tab, outside Bot status", async ({ pa
 	await expect(status.getByRole("button", { name: new RegExp(task.title) })).toHaveCount(0);
 	await expect(status.getByRole("button", { name: "停止任务", exact: true })).toHaveCount(0);
 	await page.screenshot({ path: testInfo.outputPath("04-bot-status-running-task.png"), animations: "disabled" });
-	await page.locator("nav").getByRole("button", { name: "事情", exact: true }).click();
+	await page.locator("nav").getByRole("button", { name: "持续关注", exact: true }).click();
 	await page.getByRole("button", { name: new RegExp(task.title) }).click();
 	await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));
 	const trigger = page.getByRole("button", { name: "事项操作", exact: true });

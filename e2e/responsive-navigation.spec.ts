@@ -32,6 +32,8 @@ async function isolate(page: Page) {
 	await page.addInitScript(() => localStorage.setItem("yonder.locale", "en"));
 	await page.route("**/v1/**", async (route) => {
 		const path = new URL(route.request().url()).pathname;
+		if (path === "/v1/memory/files/content")
+			return route.fulfill({ json: { path: new URL(route.request().url()).searchParams.get("path"), content: "" } });
 		if (path === "/v1/providers") return route.fulfill({ json: { items: [], platformModels: [] } });
 		const json =
 			path === "/v1/auth/refresh"
@@ -151,7 +153,7 @@ async function openMe(page: Page) {
 }
 
 /**
- * Layout rules the frame has to keep at every width. The four tabs are AI, 事情, 记忆 and 灵感
+ * Layout rules the frame has to keep at every width. The tabs are Chat, Timeline and Following
  * (`nav.tabs`; a91a09a5c retired 「人」 and the message list), and `/messages` redirects to `/ai`.
  * The phone dock is LiquidLensBar: `nav[aria-label] > ul[data-liquid-track] > button[aria-label]`.
  */
@@ -231,7 +233,7 @@ test("a narrow desktop retains its rail, layered settings, and draft", async ({ 
 	await page.goto("/ai");
 	await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", "compact");
 	const navigation = page.getByRole("navigation", { name: "Main navigation" });
-	for (const label of ["AI", "Tasks", "Memory"])
+	for (const label of ["Chat", "Timeline", "Following"])
 		await expect(navigation.getByRole("button", { name: label, exact: true })).toBeVisible();
 	// The chat is the tab's only pane; the message list beside it is gone (a91a09a5c). The chat's own
 	// pane is `[data-page-layer="detail"]`, so the absence of a list is asserted by its log instead.
@@ -379,18 +381,14 @@ test("a macOS Tauri host keeps desktop navigation and clears the traffic lights 
 	expect((await back.boundingBox())?.x).toBeGreaterThanOrEqual(76);
 });
 
-test("desktop task sections use compact capsules below the title row", async ({ page }) => {
+test("desktop profile sections use compact capsules below the title row", async ({ page }) => {
 	for (const width of [390, 1280]) {
 		await page.setViewportSize({ width, height: 844 });
-		// Memory has no sections since 11-19; only tasks keep them.
-		await page.goto("/tasks");
-		const header = page.locator("[data-frame-header]").filter({
-			has: page.getByRole("radiogroup", { name: "Tasks", exact: true }),
-		});
-		const sections = header.getByRole("radiogroup", { name: "Tasks", exact: true });
-		await expect(header.getByRole("heading", { name: "Tasks", exact: true })).toBeVisible();
+		await page.goto("/memory/about");
+		const sections = page.getByRole("radiogroup", { name: "What AI knows about me" });
+		await expect(page.getByRole("heading", { name: "What AI knows about me" })).toBeVisible();
 		await expect(sections).toBeVisible();
-		const titleRow = await header.locator("header").boundingBox();
+		const titleRow = await page.locator("main header").first().boundingBox();
 		const bounds = await sections.boundingBox();
 		if (!titleRow || !bounds) throw new Error("Expected the title row and capsule");
 		expect(bounds.y).toBeGreaterThanOrEqual(titleRow.y + titleRow.height);
@@ -499,14 +497,13 @@ test.describe("phone", () => {
 		await isolate(page);
 		await page.goto("/ai");
 		const navigation = page.getByRole("navigation", { name: "Main navigation" });
-		// The dock is LiquidLensBar: one track, one cell per phone tab (AI, Tasks, Memory, Ideas).
+		// The dock is LiquidLensBar: one track, one cell per phone tab (Chat, Timeline, Following).
 		await expect(page.locator("[data-liquid-lens-bar] ul[data-liquid-track]")).toBeVisible();
-		await expect(page.locator("[data-liquid-cell] button")).toHaveCount(4);
+		await expect(page.locator("[data-liquid-cell] button")).toHaveCount(3);
 		for (const [label, path] of [
-			["Tasks", /\/tasks$/],
-			["Memory", /\/memory$/],
-			["Ideas", /\/ideas$/],
-			["AI", /\/ai$/],
+			["Following", /\/tasks$/],
+			["Timeline", /\/memory$/],
+			["Chat", /\/ai$/],
 		] as const) {
 			await captureHorizontalOffsets(page, "[data-liquid-lens-bar], aside[data-surface]");
 			await navigation.getByRole("button", { name: label, exact: true }).click();
@@ -516,34 +513,37 @@ test.describe("phone", () => {
 		}
 	});
 
-	test("the memory list stays in place across timeline navigation and Back", async ({ page }) => {
+	test("the timeline file list stays in place across profile navigation and Back", async ({ page }) => {
 		await page.goto("/memory");
-		const timeline = page.getByRole("button", { name: "View the whole timeline" });
+		await page.getByRole("button", { name: "Files", exact: true }).click();
+		const profile = page.getByRole("button", { name: "What AI knows about me" });
 		await captureHorizontalOffsets(page, "aside[data-surface]");
 		for (const back of [() => page.getByRole("button", { name: "Back", exact: true }).click(), () => page.goBack()]) {
-			await timeline.click();
-			await expect(page).toHaveURL(/\/memory\/timeline$/);
+			await profile.click();
+			await expect(page).toHaveURL(/\/memory\/about$/);
 			await settled(panel(page, "right"));
 			await back();
 			await expect(page).toHaveURL(/\/memory$/);
 			await expect(panel(page, "right")).not.toBeVisible();
-			await expect(timeline).toBeVisible();
+			await expect(profile).toBeVisible();
 		}
 		await expectStationarySurface(page);
 	});
 
-	test("task sections use their own row below the mobile top bar", async ({ page }, testInfo) => {
+	test("profile sections use their own row below the mobile top bar", async ({ page }, testInfo) => {
 		await isolateChat(page, { locale: "zh-CN" });
-		await page.goto("/tasks");
+		await page.route("**/v1/memory/files/content?*", (route) =>
+			route.fulfill({ json: { path: new URL(route.request().url()).searchParams.get("path"), content: "" } }),
+		);
+		await page.goto("/memory/about");
 		for (const [label, option, path, screenshot] of [
-			// Memory has no sections since 11-19: it is one page under its card.
-			["事情", "持续关注", "/tasks/scheduled", "phone-tasks-zh.png"],
+			["AI 对我的了解", "近期", "/memory/about", "phone-profile-zh.png"],
 		]) {
 			const sections = page.getByRole("radiogroup", { name: label, exact: true });
 			await expect(sections).toBeVisible();
 			await expect(page.locator("header").getByRole("radiogroup")).toHaveCount(0);
 			const headerBottom = await page
-				.getByRole("complementary")
+				.getByRole("main")
 				.locator("header")
 				.evaluate((header) => header.getBoundingClientRect().bottom);
 			const bounds = await sections.boundingBox();
@@ -603,7 +603,7 @@ test.describe("phone", () => {
 		await expect(page).toHaveURL(/\/ai$/);
 		await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
 		await expect(page.locator("[data-liquid-lens-bar] ul[data-liquid-track]")).toBeVisible();
-		await expect(page.locator("[data-liquid-cell] button")).toHaveCount(4);
+		await expect(page.locator("[data-liquid-cell] button")).toHaveCount(3);
 	});
 
 	test("a wrong-direction swipe on a child page does not dismiss the settings stack", async ({ page }) => {

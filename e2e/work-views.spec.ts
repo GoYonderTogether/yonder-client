@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { ItemDetail } from "@yonder/protocol";
 import type { TaskBrowserSession } from "../apps/web/src/lib/task-browser.ts";
 import { bot, conversation, isolateChat, message } from "./chat-fixture.ts";
+import { watchedSessions } from "./fixtures/task-links.ts";
 
 type Box = { x: number; y: number; width: number; height: number };
 type Placement = { sessionId: string; bounds: Box | null };
@@ -195,6 +196,7 @@ test("desktop work views stay in the real app shell and open the existing native
 		],
 	});
 	await taskFixture(page);
+	await watchedSessions(page, task);
 	const sessions = localTitles.map(
 		(title, index): TaskBrowserSession => ({
 			id: `qa-browser-${index}`,
@@ -247,7 +249,7 @@ test("desktop work views stay in the real app shell and open the existing native
 	await expect(pane.getByRole("tab")).toHaveCount(1);
 	await pane.getByRole("button", { name: "关闭全部", exact: true }).click();
 	await expect(pane).toBeHidden();
-	await page.getByRole("button", { name: "事情", exact: true }).click();
+	await page.getByRole("button", { name: "持续关注", exact: true }).click();
 	await expect(page).toHaveURL(/\/tasks$/);
 	await page.getByText(task.title, { exact: true }).click();
 	await expect(page).toHaveURL(new RegExp(`/tasks/${task.id}$`));

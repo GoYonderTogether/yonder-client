@@ -175,6 +175,7 @@ for (const layout of ["mobile", "desktop"] as const) {
 				if (url.pathname === "/v1/memory/files/content") fileRequests.push(url.searchParams.get("path") ?? "");
 			});
 			await page.goto("/memory");
+			if (layout === "mobile") await page.getByRole("button", { name: "文件", exact: true }).click();
 			const entry = page.getByRole("button", { name: "AI 对我的了解", exact: true });
 			const snippet = entry.locator(".line-clamp-3");
 			await expect(entry).toBeVisible();
@@ -254,6 +255,7 @@ for (const status of [200, 403]) {
 		});
 		const request = page.waitForRequest(pattern);
 		await page.goto("/memory");
+		await page.getByRole("button", { name: "文件", exact: true }).click();
 		await request;
 		const entry = page.getByRole("button", { name: "AI 对我的了解", exact: true });
 		await expect(entry).toHaveText("AI 对我的了解");
@@ -291,6 +293,7 @@ test("the narrow Memory home preserves the profile entry and file groups", async
 	await page.setViewportSize({ width: 820, height: 900 });
 	await setup(page);
 	await page.goto("/memory");
+	await page.getByRole("button", { name: "文件", exact: true }).click();
 	await expect(page.getByRole("button", { name: "AI 对我的了解" })).toBeVisible();
 	await expect(page.getByRole("heading", { name: "全部" })).toBeVisible();
 	await screenshot(page, "memory-private-landing-narrow");

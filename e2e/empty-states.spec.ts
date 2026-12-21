@@ -32,21 +32,24 @@ const scenarios: Scenario[] = [
 	// `/ai/visits` folds back to `/ai` (a91a09a5c); the empty visit list has no live route.
 	{ id: "ai-visits", path: "/ai/visits", label: "还没有 Bot 来访", kind: "inline", skip: "visits retired a91a09a5c" },
 	{ id: "bot-activity", path: "/ai", label: "还没有动态", kind: "inline", open: openBotStatus },
-	{ id: "memory", path: "/memory", label: "还没有记忆文件", kind: "inline", phoneOnly: true },
+	{ id: "memory", path: "/memory", label: "还没有记忆文件", kind: "inline", phoneOnly: true, open: getButton("文件") },
 	{ id: "memory-desktop", path: "/memory", label: "暂无时间线条目", kind: "page", desktopOnly: true },
 	{ id: "memory-timeline", path: "/memory/timeline", label: "暂无时间线条目", kind: "page" },
 	{ id: "memory-archive", path: "/memory/g/archived", label: "还没有记忆文件", kind: "page" },
 	{ id: "memory-about", path: "/memory/about", label: "还没有内容", kind: "page" },
 	{
-		id: "ideas",
+		id: "legacy ideas links return to the empty main chat",
 		path: "/ideas",
-		label: "还没有灵感。Bot 发现值得做的事，会放在这里。",
-		kind: "inline",
+		label: "还没有消息",
+		kind: "page",
+		open: async (page) => {
+			await expect(page).toHaveURL(/\/ai$/);
+		},
 	},
-	{ id: "tasks", path: "/tasks", label: "还没有事项", kind: "page" },
+	{ id: "tasks", path: "/tasks", label: "还没有持续关注的内容", kind: "page" },
 	{ id: "task-new", path: "/tasks/new", label: "还没有消息", kind: "page" },
 	{ id: "task-goals", path: "/tasks/scheduled", label: "还没有持续关注的内容", kind: "page" },
-	{ id: "task-archive", path: "/tasks", label: "没有已归档的事项", kind: "inline", open: getButton("已归档") },
+	{ id: "task-connectors", path: "/tasks", label: "还没有设备", kind: "inline", open: getButton("管理连接器") },
 	{
 		id: "forward-empty",
 		path: "/ai",
