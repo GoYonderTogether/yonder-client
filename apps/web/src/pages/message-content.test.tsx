@@ -113,6 +113,25 @@ test.each(["https://yonder.zethai.cn", "https://example.org/path?q=1"])(
 	},
 );
 
+test("offers a break after @ only when a mail link displays its own address", () => {
+	const body = [
+		"person@example.net",
+		'[team@example.net](mailto:team@example.net "Team")',
+		"[联系](mailto:person@example.net)",
+		"[other@example.net](mailto:person@example.net)",
+		"[team@example.net](https://example.org)",
+	].join(" ");
+	const { container } = render(<MessageContent body={body} />);
+	const links = container.querySelectorAll("a");
+	expect(container.querySelectorAll("wbr")).toHaveLength(2);
+	expect(links[0]?.querySelector("wbr")?.previousSibling?.textContent).toBe("person@");
+	expect(links[0]?.querySelector("wbr")?.nextSibling?.textContent).toBe("example.net");
+	expect(links[1]?.querySelector("wbr")).toBeTruthy();
+	expect(links[1]?.textContent).toBe("team@example.net");
+	expect(links[1]?.getAttribute("href")).toBe("mailto:team@example.net");
+	expect(links[1]?.title).toBe("Team");
+});
+
 test("preserves explicit links, Chinese paths, normal links and code", () => {
 	const body = [
 		"[明确](https://example.com/中文。路径)",

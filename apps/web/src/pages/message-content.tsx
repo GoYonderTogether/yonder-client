@@ -10,7 +10,7 @@ import { mapMessageText, messageMarkdownOptions, parseMessage } from "@yonder/ch
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Globe } from "lucide-react";
 import Markdown, { astToJSX, type MarkdownToJSX, RuleType } from "markdown-to-jsx/react";
-import { type ComponentType, Fragment, type ReactNode } from "react";
+import { type ComponentType, cloneElement, Fragment, isValidElement, type ReactNode } from "react";
 import { MessageCodeBlock } from "./message-code-block.tsx";
 import { ProductReference } from "./product-reference.tsx";
 import { isSiteRecordingLink, parseRecordingLink } from "./recording-reference.tsx";
@@ -132,6 +132,12 @@ export function MessageContent({
 		const http = isHttpLink(target);
 		const singleText =
 			node.children.length === 1 && node.children[0]?.type === RuleType.text ? node.children[0].text : undefined;
+		if (singleText && target === `mailto:${singleText}` && /^[^\s@,?#]+@[^\s@,?#]+$/.test(singleText)) {
+			const link = next();
+			if (!isValidElement(link) || link.type !== "a") return link;
+			const split = singleText.indexOf("@") + 1;
+			return cloneElement(link, {}, singleText.slice(0, split), <wbr />, singleText.slice(split));
+		}
 		if (isSiteRecordingLink(target)) {
 			if (
 				!streaming &&
