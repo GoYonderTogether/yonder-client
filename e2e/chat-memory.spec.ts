@@ -28,14 +28,14 @@ async function openUpdate(page: Page) {
 	return page.getByRole("dialog", { name: "记忆已更新" });
 }
 
-function serveFile(page: Page, version: number) {
+function serveFile(page: Page, version: number, content = "") {
 	return page.route("**/v1/memory/files/content?*", (route) =>
 		route.fulfill({
 			json: {
 				path,
 				title: "近期",
 				kind: "recent",
-				content: "",
+				content,
 				version,
 				updatedAt: "2026-11-18T00:00:00Z",
 				updatedBy: "bot:chat-bot",
@@ -102,6 +102,47 @@ test.describe("on a phone", () => {
 		userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1",
 		isMobile: true,
 		hasTouch: true,
+	});
+
+	test("wide note tables scroll locally and keep short cells on one line", async ({ page }) => {
+		await isolateUpdate(page, 2);
+		await serveFile(
+			page,
+			2,
+			[
+				"| 日期 | 班次 | 到达站 | 车票编号 |",
+				"| --- | --- | --- | --- |",
+				"| 12月24日 | G1356 | 杭州东 | CN120931787965820 |",
+				`| 12月25日 | G1357 | 杭州东 | ${"A".repeat(120)} |`,
+			].join("\n"),
+		);
+		const url = `/memory/files/${encodeURIComponent(path)}`;
+		await page.route(url, async (route) =>
+			route.fulfill({ response: await route.fetch({ url: new URL("/memory", route.request().url()).href }) }),
+		);
+		await page.goto(url);
+		const table = page.locator("article.memory-document table");
+		await expect(table).toBeVisible();
+		expect(await table.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
+		const cells = table.locator("th, tbody tr:first-child td");
+		await expect(cells).toHaveCount(8);
+		expect(
+			await cells.evaluateAll((items) =>
+				items.every((item) => {
+					const range = document.createRange();
+					range.selectNodeContents(item);
+					return range.getClientRects().length === 1;
+				}),
+			),
+		).toBe(true);
+		const longCell = table.locator("tbody tr:last-child td:last-child");
+		expect(
+			await longCell.evaluate(
+				(cell) =>
+					cell.clientWidth >= cell.scrollWidth &&
+					cell.clientHeight > 2 * Number.parseFloat(getComputedStyle(cell).lineHeight),
+			),
+		).toBe(true);
 	});
 
 	test("chat shows the server error in a bottom sheet", async ({ page }) => {

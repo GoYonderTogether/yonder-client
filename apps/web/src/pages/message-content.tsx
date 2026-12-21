@@ -204,14 +204,18 @@ export function MessageContent({
 			...options,
 			wrapperProps: { className: "message-content" } as NonNullable<MarkdownToJSX.Options["wrapperProps"]>,
 		});
-	if (DeviceFileLink && !streaming) {
-		const nodes = mapMessageText(parseMessage(body, options), (text, inlineCode) => {
-			if (inlineCode) {
-				const reference = plainDeviceFileReference(text);
-				return [reference ? pathNode(reference) : { type: RuleType.codeInline, text }];
-			}
-			return deviceFilePathNodes(text, pathNode);
-		});
+	const preserveLines = fromPerson && /\n[\n\r \t]/.test(body);
+	if ((DeviceFileLink && !streaming) || preserveLines) {
+		const parsed = parseMessage(body, options);
+		let nodes = preserveLines ? restorePersonLines(body, parsed) : parsed;
+		if (DeviceFileLink && !streaming)
+			nodes = mapMessageText(nodes, (text, inlineCode) => {
+				if (inlineCode) {
+					const reference = plainDeviceFileReference(text);
+					return [reference ? pathNode(reference) : { type: RuleType.codeInline, text }];
+				}
+				return deviceFilePathNodes(text, pathNode);
+			});
 		return astToJSX(nodes, {
 			...options,
 			wrapperProps: { className: "message-content" } as NonNullable<MarkdownToJSX.Options["wrapperProps"]>,
@@ -222,6 +226,28 @@ export function MessageContent({
 			{body}
 		</Markdown>
 	);
+}
+
+// Markdown collapses blank lines into paragraph boundaries and strips indentation
+// after soft breaks. Restore only when the source breaks match the paragraph AST.
+function restorePersonLines(body: string, nodes: MarkdownToJSX.ASTNode[]): MarkdownToJSX.ASTNode[] {
+	const breaks = body.trim().match(/(?:\r?\n[ \t]*)+/g);
+	if (!breaks || !nodes.every((node) => node.type === RuleType.paragraph)) return nodes;
+	const children: MarkdownToJSX.ASTNode[] = [];
+	let index = 0;
+	for (const paragraph of nodes) {
+		if (children.length) children.push({ type: RuleType.text, text: breaks[index++] ?? "" });
+		for (const child of paragraph.children) {
+			if (child.type === RuleType.text) {
+				children.push({ ...child, text: child.text.replace(/\r?\n[ \t]*/g, () => breaks[index++] ?? "") });
+			} else if (child.type === RuleType.breakLine) {
+				children.push({ type: RuleType.text, text: breaks[index++] ?? "" });
+			} else {
+				children.push(child);
+			}
+		}
+	}
+	return index === breaks.length ? [{ type: RuleType.paragraph, children }] : nodes;
 }
 
 function deviceFilePathNodes(

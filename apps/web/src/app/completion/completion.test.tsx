@@ -197,3 +197,24 @@ test("accepting a completion never reclaims the caret on the next frame", async 
 	await new Promise((resolve) => requestAnimationFrame(resolve));
 	expect(input.selectionStart).toBe(1);
 });
+
+test("input-only IME suppresses completion until a same-value commit", () => {
+	const { input, accepted } = setup();
+	fireEvent.input(input, { target: { value: "/pdf-3" }, isComposing: true });
+	expect(screen.queryByRole("listbox")).toBeNull();
+	fireEvent.keyDown(input, { key: "Enter" });
+	expect(accepted).not.toHaveBeenCalled();
+	fireEvent.input(input, { isComposing: false });
+	expect(screen.getAllByRole("option")).toHaveLength(1);
+	fireEvent.keyDown(input, { key: "Enter" });
+	expect(accepted).toHaveBeenCalledOnce();
+});
+
+test("a late compositionend after blur cannot reopen completion", () => {
+	const { input, type } = setup();
+	fireEvent.compositionStart(input);
+	type("/pdf-3");
+	fireEvent.blur(input);
+	fireEvent.compositionEnd(input);
+	expect(screen.queryByRole("listbox")).toBeNull();
+});

@@ -375,3 +375,44 @@ test("IME cancel restores the original text and a missing compositionend recover
 	expect(input.dataset.composing).toBeUndefined();
 	expect(changed.mock.calls).toEqual([["你好你好"]]);
 });
+
+test("input-only mobile IME commits once and keeps the caret across deletion and newline edits", () => {
+	const changed = vi.fn();
+	const send = vi.fn();
+	const i18n = createI18n("en");
+	const frame = (draft: string) => (
+		<I18nextProvider i18n={i18n}>
+			<Composer
+				recipientName="Bot"
+				draft={draft}
+				onDraftChange={changed}
+				onSend={send}
+				disabled={false}
+				disconnected={false}
+				mobilePicker
+				sendOnEnter={false}
+			/>
+		</I18nextProvider>
+	);
+	const view = render(frame("甲乙"));
+	const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+	input.focus();
+	function edit(value: string, isComposing: boolean, inputType: string) {
+		const caret = value.length - 1;
+		fireEvent.input(input, { target: { value, selectionStart: caret, selectionEnd: caret }, isComposing, inputType });
+		view.rerender(frame(value));
+		expect(input.selectionStart).toBe(caret);
+		expect(input.selectionEnd).toBe(caret);
+	}
+	edit("甲nii乙", true, "insertCompositionText");
+	edit("甲ni乙", true, "deleteContentBackward");
+	expect(input.dataset.composing).toBe("true");
+	fireEvent.click(screen.getByRole("button", { name: "Send" }));
+	expect(send).not.toHaveBeenCalled();
+	edit("甲你乙", false, "insertText");
+	expect(input.dataset.composing).toBeUndefined();
+	fireEvent.keyDown(input, { key: "Enter" });
+	edit("甲你\n乙", false, "insertLineBreak");
+	expect(send).not.toHaveBeenCalled();
+	expect(changed.mock.calls).toEqual([["甲nii乙"], ["甲ni乙"], ["甲你乙"], ["甲你\n乙"]]);
+});

@@ -72,16 +72,25 @@
 }
 .memory-document .memory-markdown table {
 	font-size: var(--text-body);
-	overflow-wrap: normal;
+	overflow-wrap: break-word;
 }
 .memory-document .memory-markdown th {
 	background: var(--color-bg-subtle);
 }
 .memory-document .memory-markdown :is(th, td) {
-	padding: var(--spacing-2) var(--spacing-3);
+	/* Keep short values together while the table scrolls. Wrap very long identifiers. */
+	--cell-padding: var(--spacing-3);
+	min-width: calc(5em + 2 * var(--cell-padding));
+	max-width: 26em;
+	padding: var(--spacing-2) var(--cell-padding);
 	border: calc(var(--spacing-hair) / 2) solid var(--color-border-default);
 	text-align: start;
 	vertical-align: top;
+}
+@media (max-width: 480px) {
+	.memory-document .memory-markdown :is(th, td) {
+		--cell-padding: var(--spacing-2);
+	}
 }
 .memory-document .memory-markdown hr {
 	border-color: var(--color-border-default);

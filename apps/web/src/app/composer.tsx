@@ -96,7 +96,7 @@ export function Composer({
 	}, [menu, mobilePicker]);
 	const [dragging, setDragging] = useState(false);
 	const dragDepth = useRef(0);
-	const composing = useRef(false);
+	const composing = useRef<false | "input" | "composition">(false);
 	// A mobile IME may change the live value before dispatching input. React's controlled
 	// restore on an unrelated render would replace that marked text and move the caret.
 	const fieldScope = useRef(scope);
@@ -193,6 +193,12 @@ export function Composer({
 		latestDraft.current = field.value;
 		if (edit) setDraft(field.value, edit);
 		else setDraft(field.value);
+	}
+	function startComposition(field: HTMLTextAreaElement, source: "input" | "composition") {
+		interrupt();
+		composing.current = source;
+		field.dataset.composing = "true";
+		completion.suspend();
 	}
 	function finishComposition(field: HTMLTextAreaElement) {
 		if (!composing.current) return;
@@ -374,11 +380,20 @@ export function Composer({
 								ref={input}
 								readOnly={readOnly}
 								defaultValue={draft}
+								onInputCapture={(event) => {
+									// Some keyboards only mark InputEvents. A same-value commit skips React onChange.
+									const { isComposing } = event.nativeEvent as InputEvent;
+									if (isComposing && !composing.current) startComposition(event.currentTarget, "input");
+									if (isComposing === false && composing.current === "input") {
+										finishComposition(event.currentTarget);
+										completion.sync(event.currentTarget);
+									}
+								}}
 								onChange={(event) => {
-									if (completion.inserting.current) return;
+									if (completion.inserting.current || event.currentTarget.value === latestDraft.current) return;
 									interrupt();
 									updateDraft(event.currentTarget);
-									completion.sync(event.currentTarget, composing.current);
+									completion.sync(event.currentTarget, Boolean(composing.current));
 								}}
 								onClick={(event) => {
 									if (!readOnly && !composing.current && event.currentTarget === document.activeElement)
@@ -401,7 +416,7 @@ export function Composer({
 								onPointerDown={interrupt}
 								onSelect={(event) => {
 									if (selectionMoved(event.currentTarget)) interrupt();
-									completion.sync(event.currentTarget, composing.current);
+									completion.sync(event.currentTarget, Boolean(composing.current));
 								}}
 								onPaste={(event) => {
 									interrupt();
@@ -431,13 +446,9 @@ export function Composer({
 								aria-activedescendant={
 									completion.token && completion.matches.length ? `${completion.id}-${completion.active}` : undefined
 								}
-								onCompositionStart={(event) => {
-									interrupt();
-									composing.current = true;
-									event.currentTarget.dataset.composing = "true";
-									completion.suspend();
-								}}
+								onCompositionStart={(event) => startComposition(event.currentTarget, "composition")}
 								onCompositionEnd={(event) => {
+									if (!composing.current) return;
 									finishComposition(event.currentTarget);
 									completion.sync(event.currentTarget);
 								}}

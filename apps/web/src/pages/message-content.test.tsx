@@ -26,6 +26,31 @@ test.each([false, true])(
 	},
 );
 
+test.each([false, true])(
+	"keeps person line spacing and indents with inline content (deviceFiles=%s)",
+	(deviceFiles) => {
+		const url = "https://example.org";
+		const path = "~/Documents/notes.md";
+		const body = "第一行\n\n\n第四行\n\n\n\n**第八行**\n    请准时\n  " + url + "\n    `" + path + "`";
+		const { container } = render(
+			<MessageContent body={body} fromPerson DeviceFileLink={deviceFiles ? StubDeviceFileLink : undefined} />,
+		);
+		expect(container.querySelector(".message-content-paragraph")?.textContent).toBe(
+			`第一行\n\n\n第四行\n\n\n\n第八行\n    请准时\n  ${url}\n    ${path}`,
+		);
+		expect(container.querySelector("strong")?.textContent).toBe("第八行");
+		expect(container.querySelector("a")?.getAttribute("href")).toBe(url);
+		expect(container.querySelector(deviceFiles ? "span" : "code")?.textContent).toBe(path);
+	},
+);
+
+test("keeps Markdown blocks and bot paragraphs separate", () => {
+	const { container, rerender } = render(<MessageContent fromPerson body={"说明\n\n- 一\n- 二"} />);
+	expect(container.querySelectorAll("li")).toHaveLength(2);
+	rerender(<MessageContent body={"第一段\n\n\n第二段"} />);
+	expect(container.querySelectorAll("p")).toHaveLength(2);
+});
+
 test("preserves person Markdown and code, and keeps intentional highlights in bot replies", () => {
 	const { container, rerender } = render(<MessageContent fromPerson body={"**标题** `a == b`"} />);
 	expect(container.querySelector("strong")?.textContent).toBe("标题");
