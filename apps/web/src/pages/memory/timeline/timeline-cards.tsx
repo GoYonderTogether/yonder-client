@@ -84,6 +84,12 @@ export function TimelineDaySection({ day, now, after }: { day: TimelineDay; now?
 	const summaryOnly = !day.events.length && !day.stays?.length;
 	const weekOnly = summaryOnly && day.weekDigestPath && !day.digestPath && !day.lead && !stats && !day.failure;
 	const range = day.weekDigestPath ? summaryRange(day.weekDigestPath, day.date) : "";
+	const heading = weekOnly ? null : (
+		<h2 className="tl-day-head">
+			<time dateTime={day.date}>{memoryFormat.date(day.date, i18n.language, false)}</time>
+			<span>{weekday}</span>
+		</h2>
+	);
 	return (
 		<section
 			id={`memory-day-${day.date}`}
@@ -91,17 +97,8 @@ export function TimelineDaySection({ day, now, after }: { day: TimelineDay; now?
 			data-day={day.date}
 			aria-label={weekOnly ? undefined : named ? `${named.name} ${named.sub}` : day.date}
 		>
-			{weekOnly ? null : (
-				<header className="tl-day-head">
-					<strong>{memoryFormat.date(day.date, i18n.language, false)}</strong>
-					<span>{weekday}</span>
-				</header>
-			)}
-			{day.digestPath ? (
-				<DaySummary path={day.digestPath} date={day.date} />
-			) : day.lead ? (
-				<p className="tl-narration">{day.lead}</p>
-			) : null}
+			{day.digestPath ? <DaySummary path={day.digestPath} date={day.date} heading={heading} /> : heading}
+			{!day.digestPath && day.lead ? <p className="tl-narration">{day.lead}</p> : null}
 			{day.state === "failed" && day.failure ? (
 				<p role="alert" className="memory-error-line wrap-anywhere">
 					{day.failure}

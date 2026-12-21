@@ -84,6 +84,7 @@ export const memoryMessagesZhCN: { [K in keyof typeof memoryMessagesEn]: string 
 	sourceMessages: "{{count}} 条消息",
 	fromSources: "来自 {{sources}}",
 	daySummary: "当天总结",
+	digestMore: "展开其余 {{count}} 条",
 	today: "今天",
 	yesterday: "昨天",
 	dayBefore: "前天",

@@ -110,9 +110,6 @@ export function BasicMemoryTimeline({
 	useEffect(() => {
 		if (!found && start && oldestLoaded && oldestLoaded > start) loadOlder?.();
 	}, [found, start, oldestLoaded, loadOlder]);
-	useEffect(() => {
-		if (linkedDay && found) document.getElementById(`memory-day-${linkedDay}`)?.scrollIntoView({ block: "start" });
-	}, [linkedDay, found]);
 
 	// Following a link scrolls to that entry once it is on the page, opens it and flashes it.
 	useEffect(() => {
@@ -301,6 +298,7 @@ export function BasicMemoryTimeline({
 							plans={plans}
 							box={box}
 							startAtLatest={!start && !initialEntry}
+							linkedDay={linkedDay}
 							history={{
 								oldest: oldestLoaded,
 								loadOlder,

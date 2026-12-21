@@ -82,6 +82,7 @@ export const memoryMessagesEn = {
 	sourceMessages: "Messages: {{count}}",
 	fromSources: "From {{sources}}",
 	daySummary: "Day summary",
+	digestMore: "Show {{count}} more",
 	today: "Today",
 	yesterday: "Yesterday",
 	dayBefore: "2 days ago",

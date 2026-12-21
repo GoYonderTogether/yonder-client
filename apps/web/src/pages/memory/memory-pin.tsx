@@ -13,11 +13,24 @@ function scrollToDay(date: string) {
 	document.getElementById(`memory-day-${date}`)?.scrollIntoView({ block: "start" });
 }
 
+/** A weekly disclosure opens below its button, a list above it. Keep the start in view for long passages. */
+function revealFold(toggle: Element, scroller: HTMLElement, line: number) {
+	const body = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
+	if (!body || !toggle.isConnected) return;
+	const button = toggle.getBoundingClientRect();
+	const content = body.getBoundingClientRect();
+	const bottom =
+		scroller.getBoundingClientRect().bottom - (Number.parseFloat(getComputedStyle(scroller).paddingBottom) || 0);
+	const room = Math.min(button.top, content.top) - line;
+	scroller.scrollTop += Math.max(0, Math.min(room, Math.max(button.bottom, content.bottom) - bottom + 12));
+}
+
 export function MemoryPinBar({
 	timeline,
 	scroller,
 	now,
 	startAtLatest,
+	linkedDay,
 	box,
 	days,
 	plans,
@@ -27,6 +40,7 @@ export function MemoryPinBar({
 	scroller: HTMLElement;
 	now: Date;
 	startAtLatest: boolean;
+	linkedDay: string | undefined;
 	box: OverlayBox;
 	days: RailDay[];
 	plans: ReturnType<typeof upcomingPlans>;
@@ -44,6 +58,8 @@ export function MemoryPinBar({
 	const selected = useRef<string | null>(null);
 	const follow = useRef(startAtLatest);
 	const anchor = useRef<{ section: HTMLElement; top: number; scroll: number } | null>(null);
+	const foldPositions = useRef(new WeakMap<Element, number>());
+	const expanded = useRef<Element | null>(null);
 	const refresh = useRef<(() => void) | null>(null);
 	const [focus, setFocus] = useState({ index: 0, pinned: false });
 	const [panel, setPanel] = useState<"plans" | "dates" | null>(null);
@@ -52,7 +68,15 @@ export function MemoryPinBar({
 	const release = useCallback(() => {
 		follow.current = false;
 		selected.current = null;
+		expanded.current = null;
 	}, []);
+	// A day link is the same choice as a calendar jump. Keep it through async
+	// summaries and image layout, until the reader deliberately scrolls away.
+	useLayoutEffect(() => {
+		if (!linkedDay) return;
+		release();
+		selected.current = linkedDay;
+	}, [linkedDay, release]);
 	useLayoutEffect(() => {
 		const sections = Array.from(timeline.querySelectorAll<HTMLElement>(".tl-day"));
 		if (!sections.length) return;
@@ -90,6 +114,8 @@ export function MemoryPinBar({
 			else if (prior?.section.isConnected && prior.scroll === scroller.scrollTop) {
 				scroller.scrollTop += prior.section.offsetTop - prior.top;
 			}
+			// The lower dock can change height when the newly visible text becomes selectable.
+			if (expanded.current) revealFold(expanded.current, scroller, bar.current?.getBoundingClientRect().bottom ?? 0);
 			update();
 		};
 		refresh.current = update;
@@ -98,13 +124,24 @@ export function MemoryPinBar({
 		// A jump or inline expansion moves the reader. Opening a detail pane only
 		// changes the available height temporarily, so keep its return position.
 		const stopFollowing = (event: MouseEvent) => {
-			if (
-				event.target instanceof Element &&
-				event.target.closest(
-					'a[href^="#memory-entry-"], .tl-next, .tl-weekly-toggle, .tl-day-summary[aria-expanded], [data-folded-entries]',
-				)
-			)
-				release();
+			if (!(event.target instanceof Element)) return;
+			const toggle = event.target.closest(".tl-weekly-toggle, .tl-digest-more, .tl-day-summary[aria-expanded]");
+			if (!toggle) {
+				if (event.target.closest('a[href^="#memory-entry-"], .tl-next, [data-folded-entries]')) release();
+				return;
+			}
+			release();
+			if (toggle.getAttribute("aria-expanded") === "false") {
+				foldPositions.current.set(toggle, toggle.getBoundingClientRect().top);
+				expanded.current = toggle;
+				return;
+			}
+			const before = foldPositions.current.get(toggle);
+			foldPositions.current.delete(toggle);
+			requestAnimationFrame(() => {
+				if (toggle.isConnected && before !== undefined)
+					scroller.scrollTop += toggle.getBoundingClientRect().top - before;
+			});
 		};
 		timeline.addEventListener("click", stopFollowing);
 		const onKey = (e: KeyboardEvent) => {
@@ -141,6 +178,7 @@ export function MemoryPinBar({
 	const close = () => setPanel(null);
 	const jump = (date: string, bottom = false) => {
 		close();
+		expanded.current = null;
 		follow.current = bottom;
 		selected.current = bottom ? null : date;
 		if (bottom) scroller.scrollTop = scroller.scrollHeight;

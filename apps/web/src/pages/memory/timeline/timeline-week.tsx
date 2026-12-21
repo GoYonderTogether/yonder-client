@@ -4,6 +4,7 @@ import { CalendarRange, ChevronDown, ChevronRight } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router";
+import { digestLead } from "../memory-day-summary.tsx";
 import { useOpenMemoryFile } from "../memory-file-detail.tsx";
 import { MemoryMarkdown } from "../memory-markdown.tsx";
 import { MemoryError, MemoryLoading } from "../memory-status.tsx";
@@ -11,7 +12,7 @@ import { MemoryError, MemoryLoading } from "../memory-status.tsx";
 /** `[words](entry:<id>)` becomes an in-page jump, so a line of the summary can name the card it rests on. */
 const ENTRY_LINK = /\]\(\s*entry:([^)\s]+)\s*\)/gu;
 
-/** The date range stays visible. Fetch the full digest only on request or on a weekly deep link. */
+/** Show the week's takeaway in place. Opening it replaces the excerpt with the linked Markdown. */
 export function WeekSummary({
 	path,
 	range,
@@ -27,7 +28,7 @@ export function WeekSummary({
 	const anchor = `memory-week-${path.split("/").pop()?.replace(/\.md$/, "")}`;
 	const linked = (useLocation().hash || window.location.hash) === `#${anchor}`;
 	const [open, setOpen] = useState(linked);
-	const file = useMemoryFile(open && content === undefined ? path : undefined);
+	const file = useMemoryFile(content === undefined ? path : undefined);
 	const openFile = useOpenMemoryFile();
 	const section = useRef<HTMLElement>(null);
 	const data = content === undefined ? file.data : previewFile(path, range, content);
@@ -37,36 +38,54 @@ export function WeekSummary({
 		section.current?.scrollIntoView({ block: "start" });
 	}, [linked]);
 	const label = `${t("memory.weekSummary")} · ${range}`;
+	const lead = !open && data ? digestLead(data.content, "") : undefined;
 	return (
 		<section ref={section} id={anchor} className="tl-weekly" aria-label={label}>
-			<button type="button" className="tl-weekly-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
-				<CalendarRange size={16} aria-hidden />
-				<span>{label}</span>
-				<ChevronDown size={15} aria-hidden className={open ? "rotate-180" : undefined} />
+			<button
+				type="button"
+				className="tl-weekly-toggle"
+				aria-label={label}
+				aria-describedby={lead ? `${anchor}-lead` : undefined}
+				aria-expanded={open}
+				aria-controls={`${anchor}-body`}
+				onClick={() => setOpen(!open)}
+			>
+				<span className="tl-weekly-label">
+					<CalendarRange size={17} className="tl-weekly-icon" aria-hidden />
+					<strong>{t("memory.weekSummary")}</strong>
+					<span>{range}</span>
+					<span className="tl-weekly-action">
+						{t(open ? "memory.weekSummaryCollapse" : "memory.weekSummaryExpand")}
+						<ChevronDown size={15} aria-hidden className={open ? "rotate-180" : undefined} />
+					</span>
+				</span>
+				{lead ? (
+					<span className="tl-weekly-lead" id={`${anchor}-lead`}>
+						{lead}
+					</span>
+				) : null}
 			</button>
-			{open ? (
-				<div className="tl-weekly-body">
-					{data ? (
-						<>
-							<MemoryMarkdown
-								file={{ ...data, content: jumpLinks(data.content) }}
-								onOpen={openFile}
-								onEntry={onJump ?? ((id) => jumpTo(`memory-entry-${id}`))}
-							/>
-							{content === undefined ? (
-								<button type="button" className="tl-weekly-file" onClick={() => openFile(path, label)}>
-									{t("memory.memoirOriginal")}
-									<ChevronRight size={14} aria-hidden />
-								</button>
-							) : null}
-						</>
-					) : file.error ? (
-						<MemoryError error={file.error} retry={() => void file.refetch()} />
-					) : (
-						<MemoryLoading />
-					)}
-				</div>
-			) : null}
+			<div className="tl-weekly-body" id={`${anchor}-body`} hidden={!open}>
+				{!open ? null : data ? (
+					<>
+						<MemoryMarkdown
+							file={{ ...data, content: jumpLinks(data.content) }}
+							onOpen={openFile}
+							onEntry={onJump ?? ((id) => jumpTo(`memory-entry-${id}`))}
+						/>
+						{content === undefined ? (
+							<button type="button" className="tl-weekly-file" onClick={() => openFile(path, label)}>
+								{t("memory.memoirOriginal")}
+								<ChevronRight size={14} aria-hidden />
+							</button>
+						) : null}
+					</>
+				) : file.error ? (
+					<MemoryError error={file.error} retry={() => void file.refetch()} />
+				) : (
+					<MemoryLoading />
+				)}
+			</div>
 		</section>
 	);
 }

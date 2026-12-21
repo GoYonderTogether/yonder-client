@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { MemoryDay } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
@@ -225,10 +225,16 @@ test("a week summary is drawn once, after the newest day's cards, with a line th
 	expect(weekly).toHaveLength(1);
 	const toggle = screen.getByRole("button", { name: "Week summary · 11.16–11.22" });
 	expect(toggle).toHaveAttribute("aria-expanded", "false");
-	expect(weekly[0]).not.toHaveTextContent("You told more people about Yonder this week");
+	expect(toggle).toHaveAccessibleDescription("You told more people about Yonder this week");
+	expect(weekly[0]).not.toHaveTextContent("You sent your dad a screenshot");
 	fireEvent.click(toggle);
 	expect(toggle).toHaveAttribute("aria-expanded", "true");
-	expect(weekly[0]).toHaveTextContent("You told more people about Yonder this week");
+	expect(weekly[0]?.textContent?.match(/You told more people about Yonder this week/g)).toHaveLength(1);
+	expect(within(weekly[0] as HTMLElement).getByRole("button", { name: "Open original" })).toBeVisible();
+	fireEvent.click(toggle);
+	expect(toggle).toHaveAttribute("aria-expanded", "false");
+	expect(weekly[0]).not.toHaveTextContent("You sent your dad a screenshot");
+	fireEvent.click(toggle);
 	// The week closes after the newest day’s events.
 	const newestDay = document.getElementById("memory-day-2026-11-16") as HTMLElement;
 	expect(newestDay.lastElementChild).toBe(weekly[0]);
@@ -303,16 +309,44 @@ test("a week-only anchor opens the complete digest without claiming a daily reco
 	}
 });
 
-test("a linked day in the loaded history scrolls once without requesting another page", () => {
+test("a linked day stays selected through layout changes until the reader scrolls", () => {
 	window.history.replaceState(null, "", "/memory/timeline#memory-day-2026-11-12");
+	const height = vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(800);
+	const observers = new Set<() => void>();
+	vi.stubGlobal(
+		"ResizeObserver",
+		class {
+			constructor(private resize: () => void) {}
+			observe() {
+				observers.add(this.resize);
+			}
+			disconnect() {
+				observers.delete(this.resize);
+			}
+		},
+	);
+	const resize = () =>
+		act(() => {
+			for (const observer of observers) observer();
+		});
 	try {
 		data.next.mockClear();
 		data.query = pages([today, sampleDay([], { digestPath: "/digests/day/2026-11-12.md" })], { hasNextPage: true });
 		show();
 		expect(data.next).not.toHaveBeenCalled();
-		const target = document.getElementById("memory-day-2026-11-12");
-		expect(target?.scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "start" });
+		const target = document.getElementById("memory-day-2026-11-12") as HTMLElement;
+		expect(target.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+		const scroll = vi.mocked(target.scrollIntoView);
+		scroll.mockClear();
+		resize();
+		expect(scroll).toHaveBeenCalledWith({ block: "start" });
+		fireEvent.wheel(target, { deltaY: 300 });
+		scroll.mockClear();
+		resize();
+		expect(scroll).not.toHaveBeenCalled();
 	} finally {
+		height.mockRestore();
+		vi.unstubAllGlobals();
 		window.history.replaceState(null, "", "/");
 	}
 });

@@ -5,7 +5,7 @@ import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
 
 test.use({ serviceWorkers: "block" });
 
-async function seedTimeline(page: Page, dark: boolean) {
+async function seedTimeline(page: Page, dark: boolean, content = "天气晴朗，选好徒步路线，和朋友约好下周在湖边碰面。") {
 	await isolateChat(page, { dark });
 	await page.clock.setFixedTime(new Date("2026-12-21T08:30:00Z"));
 	const at = "2026-12-21T10:30:00Z";
@@ -76,7 +76,7 @@ async function seedTimeline(page: Page, dark: boolean) {
 				updatedBy: "bot:weekly",
 				updatedByName: "助手",
 				updatedAt: at,
-				content: "天气晴朗，选好徒步路线，和朋友约好下周在湖边碰面。",
+				content,
 				sources: [],
 				links: [],
 			} satisfies MemoryFileContent,
@@ -226,4 +226,47 @@ test("prepending history keeps the reader in place and a linked older day wins o
 	await page.goto("/memory/timeline#memory-day-2026-11-23");
 	await expect(page.locator("#memory-day-2026-11-23 .tl-day-head")).toBeInViewport();
 	await expect(page.locator("#memory-day-2026-12-21")).not.toBeInViewport();
+});
+
+test("daily highlights expand in place while the complete journal opens in detail", async ({ page }) => {
+	const items = await seedTimeline(
+		page,
+		false,
+		`确定徒步路线，备好补给。
+
+## 09:30 湖边集合
+
+> 下雨就走短线。
+
+- 带水
+- 准备路餐
+- 备好登山杖
+- 带上雨具
+
+## 行程
+
+- **8** 公里
+- **3** 小时
+
+---
+
+备用路线经过竹林。`,
+	);
+	await page.route("**/v1/memory/days**", (route) =>
+		route.fulfill({ json: { items: items.slice(0, 1), nextCursor: null } }),
+	);
+	await page.goto("/memory");
+	const day = page.locator(".tl-day");
+	await expect(day.getByRole("heading", { name: "湖边集合" })).toBeVisible();
+	await expect(day.locator("blockquote")).toHaveText("下雨就走短线。");
+	await expect(day.locator("dd")).toHaveText(["8", "3"]);
+	await expect(day.locator("ul li")).toHaveCount(2);
+	const toggle = day.getByRole("button", { name: "展开其余 2 条" });
+	await toggle.click();
+	await expect(day.getByText("带上雨具")).toBeVisible();
+	await day.getByRole("button", { name: "收起", exact: true }).click();
+	await expect(day.getByText("带上雨具")).toBeHidden();
+	await expect(day.getByText("备用路线经过竹林。")).toHaveCount(0);
+	await day.getByRole("button", { name: /当天总结/ }).click();
+	await expect(page.locator("[data-detail-pane]").getByText("备用路线经过竹林。")).toBeVisible();
 });
