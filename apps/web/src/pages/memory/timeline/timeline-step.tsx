@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { EntityText } from "../memory-entity-link.tsx";
 import { ChatDrawer } from "./timeline-drawer.tsx";
 import { KindIcon } from "./timeline-kinds.tsx";
-import { quoteText } from "./timeline-metadata.ts";
+import { quoteText, visibleTags } from "./timeline-metadata.ts";
 import type { NextTarget } from "./timeline-next.tsx";
 import type { TimelineEvent, TimelineStep } from "./timeline-types.ts";
 
@@ -19,7 +19,8 @@ export interface TimelineHost {
 	onJump?: (id: string) => void;
 	onEvent?: ((event: TimelineEvent) => void) | undefined;
 	/** What an opened event shows under its title: the organized account, materials, sources and delete. */
-	inline?: (event: TimelineEvent, nested?: boolean) => ReactNode;
+	inline?: (event: TimelineEvent) => ReactNode;
+	stories?: (event: TimelineEvent) => ReactNode;
 	detail?: ((event: TimelineEvent) => ReactNode) | undefined;
 	/** Whether an event is the one opened, and whether it flashes after a link jump. */
 	state?: ((event: TimelineEvent) => { open: boolean; flash: boolean }) | undefined;
@@ -35,32 +36,68 @@ export const HostContext = createContext<TimelineHost>({
 export const TimelineHostProvider = HostContext.Provider;
 
 /** The same affordance for a single event, an entire stay or one of its moments. */
-export function EventTitle({ event, nested }: { event: TimelineEvent; nested?: boolean }) {
+export function EventTitle({ event, nested, range }: { event: TimelineEvent; nested?: boolean; range?: ReactNode }) {
 	const host = useContext(HostContext);
-	const { t } = useTranslation();
-	const entry = event.entry;
+	const { t, i18n } = useTranslation();
+	const { entry, headline } = event;
 	const Heading = nested ? "h4" : "h3";
-	return (
-		<Heading
-			className="tl-card-title"
-			data-weight={entry?.weight}
-			title={entry?.weight === 3 ? t("memory.timelineImportant") : undefined}
-		>
-			{host.onEvent && host.openable?.(event) !== false ? (
-				<button
-					type="button"
-					className="tl-card-open"
-					aria-expanded={host.state?.(event).open ?? false}
-					aria-controls={entry ? `memory-drawer-${entry.id}` : undefined}
-					onClick={() => host.onEvent?.(event)}
-				>
-					<span>{event.headline}</span>
-					<ChevronRight size={15} aria-hidden />
-				</button>
-			) : (
-				event.headline
+	const summary = event.summary?.trim() !== headline.trim() ? event.summary : undefined;
+	const present = (label: string) => headline.includes(label) || summary?.includes(label);
+	const place = (event.span || nested ? event.place : entry?.place)?.trim();
+	const people = entry?.people
+		.filter(({ name }) => name && !present(name) && !entry.entities?.some((e) => e.name === name))
+		.map(({ name }) => name)
+		.join(i18n.language.startsWith("zh") ? "、" : ", ");
+	const facts = new Set([place, people, ...(entry ? visibleTags(entry) : [])]);
+	const context = (
+		<>
+			{[...facts].map((tag) =>
+				tag && !present(tag) ? (
+					<span key={tag} className="tl-context">
+						{tag}
+					</span>
+				) : null,
 			)}
-		</Heading>
+			{!nested ? host.stories?.(event) : null}
+		</>
+	);
+	const title = (
+		<>
+			{range}
+			<span>{headline}</span>
+		</>
+	);
+	return (
+		<div className="tl-event-head">
+			<Heading
+				className="tl-card-title"
+				data-weight={entry?.weight}
+				title={entry?.weight === 3 ? t("memory.timelineImportant") : undefined}
+			>
+				{host.onEvent && host.openable?.(event) !== false ? (
+					<button
+						type="button"
+						className="tl-card-open"
+						aria-expanded={host.state?.(event).open ?? false}
+						aria-controls={entry ? `memory-drawer-${entry.id}` : undefined}
+						onClick={() => host.onEvent?.(event)}
+					>
+						{title}
+						<ChevronRight size={15} aria-hidden />
+					</button>
+				) : (
+					title
+				)}
+			</Heading>
+			{summary ? (
+				<p className="tl-event-summary">
+					<EntityText text={summary} />
+					{context}
+				</p>
+			) : (
+				context
+			)}
+		</div>
 	);
 }
 

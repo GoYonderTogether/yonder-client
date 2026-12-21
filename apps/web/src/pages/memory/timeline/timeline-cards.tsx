@@ -1,17 +1,16 @@
 import { cn } from "@yonder/ui-components";
-import { Footprints, Images, MapPin, UsersRound } from "lucide-react";
+import { ChevronDown, Footprints, Images, MapPin } from "lucide-react";
 import type { ReactNode } from "react";
 import { useContext } from "react";
 import { useTranslation } from "react-i18next";
 import { useReadingSource } from "../../../app/reading-source.tsx";
 import { useMemoirContext } from "../memoir/memoir-context.tsx";
 import { FoldedMemoirEvents, organizeMemoirDay, ThemeBacklinks } from "../memoir/memoir-events.tsx";
-import { CategoryLabel } from "../memoir/memoir-view.tsx";
 import { DaySummary } from "../memory-day-summary.tsx";
 import { EntryEntities } from "../memory-entity-link.tsx";
-import { dayName, daysAgo, memoryFormat } from "../memory-format.ts";
+import { dayName, memoryFormat } from "../memory-format.ts";
 import { summaryRange } from "./timeline-bands.tsx";
-import { visibleTags } from "./timeline-metadata.ts";
+import { snowDuring } from "./timeline-model.ts";
 import { NextArrow } from "./timeline-next.tsx";
 import { QuestionRow } from "./timeline-question.tsx";
 import { QuoteBlock } from "./timeline-quote.tsx";
@@ -23,24 +22,46 @@ import { WeekSummary } from "./timeline-week.tsx";
 
 export { HostContext, Step, type TimelineHost, TimelineHostProvider } from "./timeline-step.tsx";
 
-function Moments({ events }: { events: TimelineEvent[] }) {
+function observeSnow(layer: HTMLSpanElement | null) {
+	if (!layer || typeof IntersectionObserver === "undefined") return;
+	const observer = new IntersectionObserver(([entry]) => {
+		layer.toggleAttribute("data-visible", Boolean(entry?.isIntersecting));
+	});
+	observer.observe(layer);
+	return () => observer.disconnect();
+}
+
+function Moments({ events, day }: { events: TimelineEvent[]; day?: TimelineDay }) {
 	if (!events.length) return null;
 	return (
 		<ol className="tl-blocks">
 			{events.map((event) => (
-				<Card key={event.entry?.id ?? event.span?.id ?? event.headline} event={event} />
+				<Card
+					key={event.entry?.id ?? event.span?.id ?? event.headline}
+					event={event}
+					snow={!!day && snowDuring(day, event)}
+				/>
 			))}
 		</ol>
 	);
 }
 
 /** One day: its date sticks to the top, the narrator's line, then cards and quiet lists in time order. */
-export function TimelineDaySection({ day, now, after }: { day: TimelineDay; now?: Date; after?: ReactNode }) {
+export function TimelineDaySection({
+	day,
+	now,
+	current = false,
+	after,
+}: {
+	day: TimelineDay;
+	now?: Date;
+	current?: boolean;
+	after?: ReactNode;
+}) {
 	const { t, i18n } = useTranslation();
 	const host = useContext(HostContext);
 	const weekday = day.weekday ?? memoryFormat.weekday(day.date, i18n.language);
 	const named = now ? dayName(day.date, now, t, i18n.language) : null;
-	const isToday = now ? daysAgo(day.date, now) === 0 : false;
 	const memoir = useMemoirContext();
 	const past = organizeMemoirDay(
 		day.events.filter((event) => !event.upcoming),
@@ -49,21 +70,48 @@ export function TimelineDaySection({ day, now, after }: { day: TimelineDay; now?
 	const ahead = day.events.filter((event) => event.upcoming);
 	const stats = day.digest && (day.digest.steps != null || day.digest.places || day.digest.photos);
 	const summaryOnly = !day.events.length && !day.stays?.length;
-	const weekOnly = summaryOnly && day.weekDigestPath && !day.digestPath && !day.lead && !stats && !day.failure;
+	const weekOnly =
+		!current && summaryOnly && day.weekDigestPath && !day.digestPath && !day.lead && !stats && !day.failure;
 	const range = day.weekDigestPath ? summaryRange(day.weekDigestPath, day.date) : "";
+	const context = [day.area, day.weather].filter(Boolean).join(" · ");
+	const date = <time dateTime={day.date}>{memoryFormat.date(day.date, i18n.language, false)}</time>;
 	const heading = weekOnly ? null : (
 		<h2 className="tl-day-head">
-			<time dateTime={day.date}>{memoryFormat.date(day.date, i18n.language, false)}</time>
+			{now ? (
+				<button
+					className="tl-day-calendar"
+					type="button"
+					aria-haspopup="dialog"
+					title={context || undefined}
+					aria-description={context || undefined}
+				>
+					{date}
+					<ChevronDown aria-hidden size={14} />
+				</button>
+			) : (
+				date
+			)}
 			<span>{weekday}</span>
-			{day.area ? (
-				<span className="tl-day-area">
-					<MapPin aria-hidden size={13} />
-					{day.area}
-				</span>
-			) : null}
-			{day.weather ? <span>{day.weather}</span> : null}
 		</h2>
 	);
+	const progress =
+		current && now ? (
+			<p className="tl-now">
+				<time dateTime={now.toISOString()}>{t("memory.now", { time: memoryFormat.time(now, i18n.language) })}</time>
+				{day.state === "failed" ? (
+					<span role="alert" className="memory-error-line wrap-anywhere">
+						{day.failure || t("memory.summaryFailed")}
+					</span>
+				) : day.state === "organizing" ? (
+					<span>{t("memory.summaryOrganizing")}</span>
+				) : !day.digestPath ? (
+					<span>{t("memory.noSummaryYet")}</span>
+				) : null}
+			</p>
+		) : null;
+	const summary = day.digestPath ? (
+		<DaySummary path={day.digestPath} date={day.date} current={current} context={context} />
+	) : null;
 	return (
 		<section
 			id={`memory-day-${day.date}`}
@@ -71,9 +119,10 @@ export function TimelineDaySection({ day, now, after }: { day: TimelineDay; now?
 			data-day={day.date}
 			aria-label={weekOnly ? undefined : named ? `${named.name} ${named.sub}` : day.date}
 		>
-			{day.digestPath ? <DaySummary path={day.digestPath} date={day.date} heading={heading} /> : heading}
+			{heading}
+			{!current && summary}
 			{!day.digestPath && day.lead ? <p className="tl-narration">{day.lead}</p> : null}
-			{day.state === "failed" && day.failure ? (
+			{!current && day.state === "failed" && day.failure ? (
 				<p role="alert" className="memory-error-line wrap-anywhere">
 					{day.failure}
 				</p>
@@ -121,19 +170,16 @@ export function TimelineDaySection({ day, now, after }: { day: TimelineDay; now?
 				</div>
 			) : null}
 			{after}
-			<Moments events={past} />
-			{isToday && now && ahead.length > 0 ? (
-				<p className="tl-now">
-					<time dateTime={now.toISOString()}>{t("memory.now", { time: memoryFormat.time(now, i18n.language) })}</time>
-				</p>
-			) : null}
+			<Moments events={past} day={day} />
+			{progress}
+			{current && summary}
 			<Moments events={ahead} />
 			{day.weekDigestPath ? <WeekSummary path={day.weekDigestPath} range={range} onJump={host.onJump} /> : null}
 		</section>
 	);
 }
 
-function Card({ event }: { event: TimelineEvent }) {
+function Card({ event, snow }: { event: TimelineEvent; snow?: boolean }) {
 	const { t, i18n } = useTranslation();
 	const host = useContext(HostContext);
 	const state = host.state?.(event) ?? { open: false, flash: false };
@@ -146,11 +192,10 @@ function Card({ event }: { event: TimelineEvent }) {
 	const period = weight === 3 && from ? <span className="tl-period">{from}</span> : null;
 	const to = event.endPart ? t(`memory.part_${event.endPart}`) : "";
 	const label = to ? t("memory.partSpan", { from, to }) : from;
-	const steps = event.steps;
-	const tags = entry ? visibleTags(entry) : [];
+	const line = event.steps.length === 1 ? event.steps[0] : null;
+	const prose = !event.span && entry?.text && line?.text === entry.text && !line.media ? entry.text : null;
+	const steps = prose ? [] : event.steps;
 	const memoir = useMemoirContext();
-	const people =
-		entry?.people.filter((person) => person.name && !entry.entities?.some((e) => e.name === person.name)) ?? [];
 	const metadata = entry ? memoir.events[entry.id] : undefined;
 	return (
 		<li
@@ -170,6 +215,7 @@ function Card({ event }: { event: TimelineEvent }) {
 			data-upcoming={event.upcoming || undefined}
 			id={event.span ? `memory-entry-${event.span.id}` : entry ? `memory-entry-${entry.id}` : undefined}
 		>
+			{snow ? <span ref={observeSnow} className="tl-snow" aria-hidden /> : null}
 			<span className="tl-node" title={label}>
 				{weight === 3 && event.part ? <SkyIcon sky={event.part} /> : weight === 2 ? <i /> : null}
 			</span>
@@ -184,28 +230,7 @@ function Card({ event }: { event: TimelineEvent }) {
 						</time>
 					) : null}
 					<div className="tl-body">
-						<EventTitle event={event} />
-						{entry && (tags.length || entry.place || people.length) ? (
-							<div className="tl-facts">
-								{entry.place ? (
-									<span className="tl-fact">
-										<MapPin aria-hidden />
-										{entry.place}
-									</span>
-								) : null}
-								{people.length ? (
-									<span className="tl-fact">
-										<UsersRound aria-hidden />
-										{people.map((p) => p.name).join(i18n.language.startsWith("zh") ? "、" : ", ")}
-									</span>
-								) : null}
-								{tags.map((tag) => (
-									<span key={tag} className="tl-fact">
-										<CategoryLabel category={metadata?.category ?? "unknown"} label={tag} />
-									</span>
-								))}
-							</div>
-						) : null}
+						<EventTitle event={prose ? { ...event, summary: prose } : event} />
 						<EntryEntities entities={entry?.entities} />
 						{entry?.quote ? <QuoteBlock quote={entry.quote} entryAt={entry.at} metadata={metadata?.quote} /> : null}
 						{host.inline?.(event)}

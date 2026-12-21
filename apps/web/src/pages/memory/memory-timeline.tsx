@@ -1,8 +1,7 @@
 import type { MemoryDay, MemoryEntry, MemoryLink, Schedule } from "@yonder/protocol";
-import { Button, EmptyState, Segmented } from "@yonder/ui-components";
+import { Button } from "@yonder/ui-components";
 import { useMemoryActions, useMemoryDays } from "@yonder/ui-data";
-import { useOptionalSidePanel } from "@yonder/ui-shell";
-import { ChevronLeft } from "lucide-react";
+import { LiquidLensBar, useOptionalSidePanel } from "@yonder/ui-shell";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -18,7 +17,7 @@ import { dayName, useMinute } from "./memory-format.ts";
 import { MemoryThumb } from "./memory-media.tsx";
 import { useSourceNavigation } from "./memory-navigation.ts";
 import { useOverlayBox } from "./memory-overlay.ts";
-import { MemoryPinBar } from "./memory-pin.tsx";
+import { MemoryNavigation } from "./memory-pin.tsx";
 import type { RailDay } from "./memory-rail.tsx";
 import { MemoryError, MemoryLoading, useErrorText } from "./memory-status.tsx";
 import { TimelineDaySection, type TimelineHost, TimelineHostProvider } from "./timeline/timeline-cards.tsx";
@@ -29,11 +28,7 @@ import { upcomingPlans } from "./upcoming-plans.tsx";
 import "./timeline/timeline-cards.css";
 import "./timeline/timeline-part-icons.css";
 
-/**
- * Days oldest first, each with its entries on one spine. A pinned
- * bar names the day under the top edge, and a date index waits on the right edge. Both are drawn
- * over the scroller, so neither moves the content.
- */
+/** Days run oldest first. Each heading sticks within its day, the rail spans the frame. */
 export function BasicMemoryTimeline({
 	schedules,
 	initialEntry,
@@ -60,7 +55,7 @@ export function BasicMemoryTimeline({
 	const [timeline, setTimeline] = useState<HTMLElement | null>(null);
 	const scroller = timeline?.closest<HTMLElement>("[data-frame-scroll]") ?? null;
 	const frame = scroller?.parentElement ?? null;
-	const box = useOverlayBox(timeline, scroller);
+	const box = useOverlayBox(scroller);
 	const today = localDay(now);
 	const plans = upcomingPlans(schedules ?? [], now).filter((plan) => plan.at.getTime() - now.getTime() <= 86_400_000);
 	const hasSchedules = schedules !== undefined;
@@ -68,7 +63,12 @@ export function BasicMemoryTimeline({
 		() => timelineDays(query.data?.pages.flatMap((page) => page.items) ?? [], today, hasSchedules),
 		[query.data, today, hasSchedules],
 	);
-	const chronological = useMemo(() => toTimelineDays(days, now), [days, now]);
+	const chronological = useMemo(() => {
+		const rows = toTimelineDays(days, now);
+		// After midnight the previous response may not include the new local date yet.
+		if (query.data && !rows.some((day) => day.date === today)) rows.push({ date: today, events: [] });
+		return rows;
+	}, [days, now, today, query.data]);
 	const stories = useMemo(() => timelineStories(chronological), [chronological]);
 	const [story, setStory] = useState<string | null>(null);
 	const active = stories.find((s) => s.name === story);
@@ -81,10 +81,13 @@ export function BasicMemoryTimeline({
 	function select(name: string | null, showAll = false, id?: string) {
 		if (byTime && scroller) {
 			const top = scroller.getBoundingClientRect().top;
+			const edge = top + (Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0);
 			const day = Array.from(scroller.querySelectorAll<HTMLElement>(".tl-day")).find(
-				(node) => node.getBoundingClientRect().bottom > top + 56,
+				(node) => node.getBoundingClientRect().bottom > edge,
 			);
-			if (day?.dataset.day) position.current = { date: day.dataset.day, offset: day.getBoundingClientRect().top - top };
+			const atEnd = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 2;
+			position.current =
+				!atEnd && day?.dataset.day ? { date: day.dataset.day, offset: day.getBoundingClientRect().top - top } : null;
 		}
 		storyTarget.current = id;
 		setOpen(null);
@@ -237,14 +240,11 @@ export function BasicMemoryTimeline({
 		});
 	}
 	const host: TimelineHost = {
-		inline: (event, nested) => (
-			<>
-				{!nested ? <StoryLinks event={event} current={story} select={select} /> : null}
-				{event.entry && (side || event.entry.sources.some((s) => s.meetingId)) ? (
-					<TimelineInline entry={event.entry} actions={actions} />
-				) : null}
-			</>
-		),
+		stories: (event) => <StoryLinks event={event} current={story} select={select} />,
+		inline: (event) =>
+			event.entry && (side || event.entry.sources.some((s) => s.meetingId)) ? (
+				<TimelineInline entry={event.entry} actions={actions} />
+			) : null,
 		photos: (step) => ({
 			nodes: (step.media ?? []).slice(0, 3).map((media, index, shown) => (
 				<MemoryThumb
@@ -308,8 +308,30 @@ export function BasicMemoryTimeline({
 	});
 
 	if (query.isPending) return <MemoryLoading />;
-	const empty = query.isSuccess && !hasNextPage && !chronological.length;
-	if (empty && !plans.length) return <EmptyState title={t("memory.timelineEmpty")} />;
+
+	// The switcher belongs in the shell title. Day headings stay in the scroll flow.
+	const title = frame?.querySelector("[data-memory-title]");
+	const modes = (
+		<LiquidLensBar
+			ariaLabel={t("memory.memoirMode")}
+			className="memory-modes glass-control mb-0 [--tabbar-height:var(--control-sm)]"
+			cellClassName="text-caption font-medium cursor-pointer"
+			items={[
+				{ id: "time", label: t("memory.timeline"), selected: byTime },
+				{ id: "story", label: t("memory.timelineByStory"), selected: !byTime },
+			].map(({ id, label, selected }) => ({
+				id,
+				label,
+				selected,
+				onSelect: () => select(id === "time" ? null : ""),
+				render: (layer) => (
+					<span className={layer === "lens" ? "text-[var(--color-accent-text)]" : "text-[var(--color-text-secondary)]"}>
+						{label}
+					</span>
+				),
+			}))}
+		/>
+	);
 
 	return (
 		<section
@@ -321,7 +343,6 @@ export function BasicMemoryTimeline({
 			{query.isError && !pageError ? (
 				<MemoryError title={t("memory.loadFailed")} error={query.error} retry={() => void refetch()} />
 			) : null}
-			{empty ? <EmptyState title={t("memory.timelineEmpty")} /> : null}
 			<div ref={more} className="memory-more">
 				{pageError ? (
 					<p role="alert" className="memory-error-line">
@@ -351,12 +372,13 @@ export function BasicMemoryTimeline({
 			) : null}
 			<TimelineHostProvider value={host}>
 				{view.map((day) => (
-					<TimelineDaySection key={day.date} day={day} now={now} />
+					<TimelineDaySection key={day.date} day={day} now={now} current={byTime && day.date === today} />
 				))}
 			</TimelineHostProvider>
+			{title ? createPortal(modes, title) : modes}
 			{frame && timeline && scroller && box
 				? createPortal(
-						<MemoryPinBar
+						<MemoryNavigation
 							timeline={timeline}
 							scroller={scroller}
 							now={now}
@@ -371,27 +393,8 @@ export function BasicMemoryTimeline({
 								loading: query.isFetchingNextPage,
 								retry: pageError ? next : undefined,
 							}}
-						>
-							{stories.length || !byTime ? (
-								<Segmented
-									className="memory-modes"
-									raised
-									aria-label={t("memory.memoirMode")}
-									value={byTime ? "time" : "story"}
-									onChange={(mode) => select(mode === "time" ? null : "")}
-									options={[
-										{ value: "time", label: t("memory.timelineByTime") },
-										{ value: "story", label: t("memory.timelineByStory") },
-									]}
-								/>
-							) : null}
-							{active ? (
-								<button type="button" className="glass-control memory-story-back" onClick={() => select("")}>
-									<ChevronLeft aria-hidden size={17} />
-									<span>{t("memory.timelineStoriesBack")}</span>
-								</button>
-							) : null}
-						</MemoryPinBar>,
+							onBack={active ? () => select("") : undefined}
+						/>,
 						frame,
 					)
 				: null}
@@ -410,7 +413,8 @@ function timelineDays(days: MemoryDay[], today: string, hasSchedules: boolean): 
 						(block) => block.type !== "entry" || block.entry.deletable || !block.entry.id.startsWith("plan-"),
 					);
 		const { steps, places, photos } = day.digest ?? {};
-		return blocks.length ||
+		return day.date === today ||
+			blocks.length ||
 			day.digestPath ||
 			day.weekDigestPath ||
 			steps != null ||

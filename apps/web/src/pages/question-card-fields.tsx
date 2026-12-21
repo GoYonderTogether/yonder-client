@@ -61,14 +61,12 @@ export function QuestionCardFields({
 	answer,
 	attachments = [],
 	disabled,
-	placeholder,
 	change,
 }: {
 	question: QuestionPrompt;
 	answer: QuestionDraftAnswer;
 	attachments?: readonly Attachment[];
 	disabled: boolean;
-	placeholder?: string | undefined;
 	change: (answer: QuestionDraftAnswer) => void;
 }) {
 	const { t } = useTranslation();
@@ -127,7 +125,7 @@ export function QuestionCardFields({
 					aria-label={question.kind === "text" ? question.question : custom}
 					className="interaction-card-field resize-y"
 					rows={2}
-					placeholder={placeholder ?? t("questionCards.customHint")}
+					placeholder={question.customPlaceholder?.trim() || undefined}
 					maxLength={QUESTION_ANSWER_MAX_LENGTH}
 					value={answer.text}
 					disabled={disabled}

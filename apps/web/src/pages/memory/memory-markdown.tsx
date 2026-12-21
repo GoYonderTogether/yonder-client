@@ -3,6 +3,7 @@ import type { MemoryFileContent } from "@yonder/protocol";
 import Markdown, { type MarkdownToJSX, RuleType } from "markdown-to-jsx";
 import { useReadingSource } from "../../app/reading-source.tsx";
 import { EntityLink, entityIdOf } from "./memory-entity-link.tsx";
+import { quoteText } from "./timeline/timeline-metadata.ts";
 
 /**
  * The file's Markdown; links to other memory files open them, `[name](entity:ent_…)` links open the
@@ -18,6 +19,8 @@ export function MemoryMarkdown({
 	onEntry?: (id: string) => void;
 }) {
 	const reading = useReadingSource();
+	const body = memoryBody(file.content);
+	const digest = file.path?.startsWith("/digests/day/");
 	return (
 		<div className="memory-file-body">
 			<Markdown
@@ -64,7 +67,7 @@ export function MemoryMarkdown({
 					},
 				}}
 			>
-				{memoryBody(file.content)}
+				{digest ? digestMarkdown(body) : body}
 			</Markdown>
 		</div>
 	);
@@ -116,4 +119,15 @@ function resolveFileLink(file: MemoryFileContent, href: string): string | undefi
 	} catch {
 		return undefined;
 	}
+}
+
+/** Present quoted speech consistently without rewriting the underlying journal. */
+function digestMarkdown(content: string) {
+	return content
+		.replace(/^---\n[\s\S]*?\n---\n/u, "")
+		.replace(/^(#{1,6} +)[★⭐]\ufe0f? */gmu, "$1")
+		.replace(/(?:^>[^\n]*(?:\n|$))+/gmu, (block) => {
+			const text = quoteText(block.replace(/^>[ \t]?/gmu, ""));
+			return `> ${text.replaceAll("\n", "\n> ")}\n`;
+		});
 }

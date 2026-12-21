@@ -97,12 +97,14 @@ for (const width of [1280, 820, 390]) {
 		if (width === 1280) {
 			await expect(memoryHeader.getByRole("heading", { name: "文件", exact: true })).toBeVisible();
 			await expect(page.getByRole("complementary").getByRole("button", { name: "时间线", exact: true })).toBeVisible();
-			await expect(page.getByRole("main").locator("[data-floating-frame-header]")).toBeAttached();
+			await expect(page.getByRole("main").locator("[data-shell-topbar] .memory-modes")).toBeVisible();
 		} else {
-			await expect(memoryHeader.getByRole("heading", { name: "时间线", exact: true })).toBeVisible();
 			await expect(memoryHeader.getByRole("button", { name: "文件", exact: true })).toBeVisible();
 		}
-		await expect(page.getByRole("heading", { name: "暂无时间线条目" })).toBeVisible();
+		const modes = page.locator(".memory-modes");
+		await expect(modes.getByRole("button", { name: "时间线" })).toHaveAttribute("aria-current", "page");
+		await expect(modes.getByRole("button", { name: "人生主线" })).toBeVisible();
+		await expect(page.getByText("尚未总结", { exact: true })).toBeVisible();
 		await page.goto("/ideas");
 		await expect(page).toHaveURL(/\/ai$/);
 		const rail = page.getByRole("navigation", { name: "主导航" });
@@ -138,12 +140,19 @@ test.describe("phone header", () => {
 			["/memory", "时间线", "phone-memory-header.png"],
 		]) {
 			await page.goto(path);
-			const topBar = page.locator("[data-shell-topbar]").filter({ has: page.getByRole("heading", { name: label }) });
-			const heading = topBar.getByRole("heading", { name: label, exact: true });
+			const isMemory = path === "/memory";
+			const heading = isMemory
+				? page.locator(".memory-modes")
+				: page.getByRole("heading", { name: label, exact: true });
+			const topBar = page.locator("[data-shell-topbar]").filter({ has: heading });
 			await expect(heading).toBeVisible();
 			await expect(topBar.getByText("设置检查", { exact: true })).toHaveCount(0);
-			await expect(topBar.getByRole("button")).toHaveCount(1);
-			for (const button of await topBar.getByRole("button").all()) {
+			await expect(topBar.getByRole("button")).toHaveCount(isMemory ? 3 : 1);
+			if (isMemory) {
+				await expect(heading.getByRole("button", { name: "人生主线" })).toBeVisible();
+				await expect(topBar.getByRole("button", { name: "文件" })).toBeVisible();
+			}
+			for (const button of await topBar.locator("button:not(.memory-modes button)").all()) {
 				await expect(button).toHaveCSS("border-radius", "9999px");
 				await expectSolidSurface(button);
 				await button.tap({ trial: true });

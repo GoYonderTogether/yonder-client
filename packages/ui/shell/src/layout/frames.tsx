@@ -12,13 +12,16 @@ export const workspaceCardSurface =
 /** Shared list and detail wrappers. The shell supplies the leading navigation control. */
 export function ListFrame({
 	title,
+	leading,
 	afterTopBar,
 	action,
 	standaloneAction = false,
 	fullWidthOnPhone = false,
 	children,
 }: {
-	title?: string;
+	title?: ReactNode;
+	/** Available on list roots when the shell has no navigation control. */
+	leading?: ReactNode;
 	/** A full-width section switcher for a first-level list; never shown in detail headers. */
 	afterTopBar?: ReactNode;
 	action?: ReactNode;
@@ -37,9 +40,13 @@ export function ListFrame({
 	}, [positions, scrollKey]);
 	const phone = mode === "mobile";
 	const header = useChromeSize("--frame-header-height", !standaloneAction);
-	const heading = title ? (
-		<h1 className="truncate text-h3 font-semibold text-[var(--color-text-primary)]">{title}</h1>
-	) : null;
+	const centered = phone || (title && typeof title !== "string");
+	const heading =
+		typeof title === "string" ? (
+			<h1 className="truncate text-h3 font-semibold text-[var(--color-text-primary)]">{title}</h1>
+		) : (
+			title
+		);
 	return (
 		<div data-shell-frame className="relative flex min-h-0 flex-1 flex-col">
 			{standaloneAction ? (
@@ -52,8 +59,8 @@ export function ListFrame({
 					<TopBar
 						headerStatusHost={headerStatusHost}
 						left={
-							meOpen || phone ? (
-								left
+							meOpen || centered ? (
+								(left ?? leading)
 							) : (
 								<div className="flex min-w-0 items-center gap-[var(--spacing-3)]">
 									{left}
@@ -61,7 +68,7 @@ export function ListFrame({
 								</div>
 							)
 						}
-						center={meOpen ? title : phone ? heading : null}
+						center={meOpen ? title : centered ? heading : null}
 						right={
 							<div className="flex items-center gap-[var(--spacing-2)]">
 								{shellRight ?? action}

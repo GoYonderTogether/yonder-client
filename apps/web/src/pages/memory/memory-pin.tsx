@@ -1,20 +1,28 @@
+import { IconButton } from "@yonder/ui-components";
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock3 } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowDown, ChevronLeft, ChevronRight, Clock3 } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { memoryFormat, parseDay } from "./memory-format.ts";
+import { daysAgo, memoryFormat, parseDay } from "./memory-format.ts";
 import type { OverlayBox } from "./memory-overlay.ts";
 import { MemoryRail, type RailDay } from "./memory-rail.tsx";
 import { UpcomingPlans, type upcomingPlans } from "./upcoming-plans.tsx";
 
-const PIN_HEIGHT = 56;
+function readingTop(scroller: HTMLElement) {
+	return scroller.getBoundingClientRect().top + (Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0);
+}
 
-function scrollToDay(date: string) {
-	document.getElementById(`memory-day-${date}`)?.scrollIntoView({ block: "start" });
+function scrollToDay(scroller: HTMLElement, date: string) {
+	const section = scroller.querySelector(`#memory-day-${date}`);
+	if (!section) return;
+	scroller.scrollTop += section.getBoundingClientRect().top - readingTop(scroller);
 }
 
 /** A weekly disclosure opens below its button, a list above it. Keep the start in view for long passages. */
-function revealFold(toggle: Element, scroller: HTMLElement, line: number) {
+function revealFold(toggle: Element, scroller: HTMLElement) {
+	const heading = toggle.closest(".tl-day")?.querySelector(".tl-day-head");
+	const line = readingTop(scroller) + (heading?.getBoundingClientRect().height ?? 0);
 	const body = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
 	if (!body || !toggle.isConnected) return;
 	const button = toggle.getBoundingClientRect();
@@ -25,8 +33,8 @@ function revealFold(toggle: Element, scroller: HTMLElement, line: number) {
 	scroller.scrollTop += Math.max(0, Math.min(room, Math.max(button.bottom, content.bottom) - bottom + 12));
 }
 
-export function MemoryPinBar({
-	children,
+export function MemoryNavigation({
+	onBack,
 	timeline,
 	scroller,
 	now,
@@ -37,7 +45,7 @@ export function MemoryPinBar({
 	plans,
 	history: { oldest, loadOlder, loading, retry },
 }: {
-	children?: ReactNode;
+	onBack?: (() => void) | undefined;
 	timeline: HTMLElement;
 	scroller: HTMLElement;
 	now: Date;
@@ -55,7 +63,7 @@ export function MemoryPinBar({
 }) {
 	const { t, i18n } = useTranslation();
 	const { mode } = useShellChrome();
-	const bar = useRef<HTMLDivElement>(null);
+	const actions = scroller.parentElement?.querySelector("[data-memory-action]");
 	// The last few dates can share one scroll offset. Keep the explicit choice until the reader moves.
 	const selected = useRef<string | null>(null);
 	const follow = useRef(startAtLatest);
@@ -63,8 +71,9 @@ export function MemoryPinBar({
 	const foldPositions = useRef(new WeakMap<Element, number>());
 	const expanded = useRef<Element | null>(null);
 	const refresh = useRef<(() => void) | null>(null);
-	const [focus, setFocus] = useState({ index: 0, pinned: false });
+	const [focus, setFocus] = useState(0);
 	const [panel, setPanel] = useState<"plans" | "dates" | null>(null);
+	const [calendarDay, setCalendarDay] = useState("");
 	const [month, setMonth] = useState("");
 	const latest = days.at(-1);
 	const release = useCallback(() => {
@@ -76,6 +85,7 @@ export function MemoryPinBar({
 	// summaries and image layout, until the reader deliberately scrolls away.
 	useLayoutEffect(() => {
 		if (!startAtLatest || linkedDay) release();
+		else follow.current = true;
 		if (linkedDay) selected.current = linkedDay;
 	}, [linkedDay, startAtLatest, release]);
 	useLayoutEffect(() => {
@@ -83,11 +93,12 @@ export function MemoryPinBar({
 		if (!sections.length) return;
 		const update = () => {
 			if (!scroller.clientHeight) return;
-			const line = bar.current?.getBoundingClientRect().bottom ?? 0;
+			const line = readingTop(scroller);
 			const bottom = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 2;
 			// Digest text can grow between assigning scrollTop and receiving its scroll event.
 			if (!bottom && anchor.current && scroller.scrollTop < anchor.current.scroll) follow.current = false;
 			const requested = selected.current ? days.findIndex((item) => item.date === selected.current) : -1;
+			// Calendar, date label and rail always describe the same day.
 			const index =
 				requested >= 0
 					? requested
@@ -100,10 +111,7 @@ export function MemoryPinBar({
 			const section = sections[index];
 			if (!section) return;
 			anchor.current = { section, top: section.offsetTop, scroll: scroller.scrollTop };
-			const head = section.querySelector(".tl-day-head");
-			const pinned =
-				requested >= 0 || (!bottom && index > 0) || (head?.getBoundingClientRect().top ?? Infinity) < line - 12;
-			setFocus((old) => (old.index === index && old.pinned === pinned ? old : { index, pinned }));
+			setFocus(index);
 		};
 		// Prepending days and loading their summaries move the old day. Compensate only
 		// for the change above that day, without undoing a scroll or a deep link.
@@ -111,28 +119,36 @@ export function MemoryPinBar({
 			if (!scroller.clientHeight) return;
 			const prior = anchor.current;
 			if (follow.current) scroller.scrollTop = scroller.scrollHeight;
-			else if (selected.current) scrollToDay(selected.current);
+			else if (selected.current) scrollToDay(scroller, selected.current);
 			else if (prior?.section.isConnected && prior.scroll === scroller.scrollTop) {
 				scroller.scrollTop += prior.section.offsetTop - prior.top;
 			}
 			// The lower dock can change height when the newly visible text becomes selectable.
-			if (expanded.current) revealFold(expanded.current, scroller, bar.current?.getBoundingClientRect().bottom ?? 0);
+			if (expanded.current) revealFold(expanded.current, scroller);
 			update();
 		};
 		refresh.current = update;
 		restore();
 		const onScroll = () => {
-			// Jumps and restores save their offset synchronously. Moving away by focus
-			// or scrollIntoView emits no wheel/touch event. Don't replay the day on click.
-			if (selected.current && anchor.current && anchor.current.scroll !== scroller.scrollTop) release();
+			// A pending scroll from our restore can arrive after another digest reflows,
+			// before ResizeObserver. Keep the old position for that next adjustment.
+			if (anchor.current?.scroll === scroller.scrollTop) return;
+			if (selected.current) release();
 			update();
 		};
 		scroller.addEventListener("scroll", onScroll, { passive: true });
 		// A jump or inline expansion moves the reader. Opening a detail pane only
 		// changes the available height temporarily, so keep its return position.
-		const stopFollowing = (event: MouseEvent) => {
+		const handleClick = (event: MouseEvent) => {
 			if (!(event.target instanceof Element)) return;
-			const toggle = event.target.closest(".tl-weekly-toggle, .tl-digest-more, .tl-day-summary[aria-expanded]");
+			const date = event.target.closest(".tl-day-calendar")?.closest<HTMLElement>("[data-day]")?.dataset.day;
+			if (date) {
+				setCalendarDay(date);
+				setMonth(date.slice(0, 7));
+				setPanel("dates");
+				return;
+			}
+			const toggle = event.target.closest(".tl-weekly-toggle, .tl-day-summary[aria-expanded]");
 			if (!toggle) {
 				if (event.target.closest('a[href^="#memory-entry-"], .tl-next, [data-folded-entries]')) release();
 				return;
@@ -150,7 +166,7 @@ export function MemoryPinBar({
 					scroller.scrollTop += toggle.getBoundingClientRect().top - before;
 			});
 		};
-		timeline.addEventListener("click", stopFollowing);
+		timeline.addEventListener("click", handleClick);
 		const onKey = (e: KeyboardEvent) => {
 			if (["Home", "End", "PageUp", "PageDown", "ArrowUp", "ArrowDown", " "].includes(e.key)) release();
 		};
@@ -162,7 +178,7 @@ export function MemoryPinBar({
 		observer.observe(scroller);
 		return () => {
 			refresh.current = null;
-			timeline.removeEventListener("click", stopFollowing);
+			timeline.removeEventListener("click", handleClick);
 			scroller.removeEventListener("scroll", onScroll);
 			scroller.removeEventListener("touchmove", release);
 			scroller.removeEventListener("wheel", release);
@@ -178,8 +194,8 @@ export function MemoryPinBar({
 	useEffect(() => {
 		if (needsHistory) loadOlder?.();
 	}, [needsHistory, loadOlder]);
-	const day = days[focus.index] ?? days[0];
-	if (!day && !plans.length && !children) return null;
+	const day = days[focus] ?? days[0];
+	if (!day && !plans.length && !onBack) return null;
 	const formatMonth = (date: string) =>
 		parseDay(date).toLocaleDateString(i18n.language, { year: "numeric", month: "long" });
 	const close = () => setPanel(null);
@@ -189,52 +205,42 @@ export function MemoryPinBar({
 		follow.current = bottom;
 		selected.current = bottom ? null : date;
 		if (bottom) scroller.scrollTop = scroller.scrollHeight;
-		else scrollToDay(date);
+		else scrollToDay(scroller, date);
 		refresh.current?.();
 	};
 	const first = month ? parseDay(`${month}-01`) : now;
 	const count = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+	const actionLabel = (label: string) => ({ "aria-label": label, title: label });
+	const action = onBack ? (
+		<IconButton {...actionLabel(t("memory.timelineStoriesBack"))} onClick={onBack}>
+			<ChevronLeft aria-hidden />
+		</IconButton>
+	) : plans.length ? (
+		<IconButton
+			{...actionLabel(t("memory.upNext"))}
+			aria-haspopup="dialog"
+			aria-expanded={panel === "plans"}
+			onClick={() => setPanel("plans")}
+		>
+			<Clock3 aria-hidden />
+		</IconButton>
+	) : latest && day !== latest ? (
+		<IconButton
+			{...actionLabel(t(daysAgo(latest.date, now) === 0 ? "memory.today" : "memory.backToLatest"))}
+			onClick={() => jump(latest.date, true)}
+		>
+			<ArrowDown aria-hidden />
+		</IconButton>
+	) : null;
 	return (
 		<>
-			<div className="memory-pin" ref={bar} style={{ top: box.top, height: PIN_HEIGHT }}>
-				{day ? (
-					<button
-						type="button"
-						className="glass-control"
-						aria-haspopup="dialog"
-						onClick={() => {
-							setMonth(day.date.slice(0, 7));
-							setPanel("dates");
-						}}
-					>
-						<CalendarDays size={17} aria-hidden />
-						<span>
-							{focus.pinned
-								? `${memoryFormat.date(day.date, i18n.language, false)} ${memoryFormat.weekday(day.date, i18n.language)}`
-								: formatMonth(day.date)}
-						</span>
-						<ChevronDown size={14} aria-hidden />
-					</button>
-				) : null}
-				{children}
-				{plans.length ? (
-					<button
-						type="button"
-						className="glass-control memory-plans"
-						aria-haspopup="dialog"
-						onClick={() => setPanel("plans")}
-					>
-						<Clock3 size={17} aria-hidden />
-						<span>{t("memory.upNext")}</span>
-					</button>
-				) : null}
-			</div>
+			{actions ? createPortal(action, actions) : action}
 			<MemoryRail
 				days={days}
-				current={focus.index}
+				current={focus}
 				onJump={(date) => jump(date, date === latest?.date)}
 				onScroll={release}
-				style={{ top: box.top + PIN_HEIGHT + 18, bottom: box.bottom + 20 }}
+				style={{ top: box.top + 18, bottom: box.bottom + 20 }}
 				scroller={scroller}
 			/>
 			{panel && (panel === "plans" || day) ? (
@@ -284,7 +290,8 @@ export function MemoryPinBar({
 										type="button"
 										key={date}
 										aria-label={memoryFormat.date(date, i18n.language, false)}
-										aria-current={date === day?.date ? "date" : undefined}
+										data-calendar-day
+										aria-current={date === calendarDay ? "date" : undefined}
 										style={n === 1 ? { gridColumnStart: ((first.getDay() + 6) % 7) + 1 } : undefined}
 										disabled={!days.some((d) => d.date === date)}
 										onClick={() => jump(date)}

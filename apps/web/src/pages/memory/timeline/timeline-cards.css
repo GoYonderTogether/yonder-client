@@ -31,17 +31,16 @@
 	max-width: 720px;
 	margin: 0 auto;
 }
+/* WebKit follows a day fragment up to the shell. Only the reading pane should move. */
+[data-layout-mode]:has(.memory-timeline .tl-day:target) {
+	overflow: clip;
+}
 [data-frame-scroll]:has(.memory-timeline) {
 	scrollbar-width: none;
 	overflow-anchor: none;
-	scroll-padding-top: calc(56px + var(--safe-area-top, 0px));
 	overflow-x: clip;
 }
-/* The pinned buttons share the floating header row. Reserve its height only once. */
-[data-floating-frame-header] + [data-frame-scroll]:has(.memory-timeline) {
-	padding-top: var(--safe-area-top, 0px);
-}
-[data-floating-frame-header] + [data-frame-scroll]:has(.memory-timeline) > :first-child {
+[data-frame-scroll]:has(.memory-timeline) > :first-child:has(> .memory-timeline) {
 	padding-top: 0;
 }
 [data-frame-scroll]:has(.memory-timeline)::-webkit-scrollbar {
@@ -57,6 +56,26 @@
 }
 .tl-day:last-child {
 	padding-bottom: 0;
+}
+.memory-timeline :is(.tl-card, .tl-step, .tl-weekly-toggle, .tl-day-summary) {
+	scroll-margin-top: var(--hit-target);
+}
+:where(.memory-timeline) .tl-day-head {
+	position: sticky;
+	/* The scrollport already excludes the native header padding. */
+	top: 0;
+	z-index: 3;
+	background: var(--color-bg-base);
+}
+.tl-day-calendar {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--spacing-1);
+	min-height: var(--hit-target);
+	cursor: pointer;
+}
+.tl-day-calendar svg {
+	color: var(--color-text-tertiary);
 }
 .tl-day-head {
 	display: flex;
@@ -76,20 +95,6 @@
 	font-size: var(--text-caption);
 	color: var(--color-text-tertiary);
 }
-.tl-day-head .tl-day-area,
-.tl-span-place {
-	color: var(--color-text-secondary);
-	font-size: var(--text-caption);
-}
-.tl-day-area svg,
-.tl-span-place svg {
-	display: inline-block;
-	width: 1em;
-	height: 1em;
-	vertical-align: -0.14em;
-	margin-inline-end: var(--spacing-1);
-}
-.tl-day-summary,
 .tl-weekly-toggle,
 .tl-weekly-file {
 	display: flex;
@@ -103,11 +108,6 @@
 	cursor: pointer;
 	border-radius: var(--radius-control);
 }
-.tl-day-summary svg {
-	flex-shrink: 0;
-	color: var(--color-text-tertiary);
-}
-.tl-day-summary:hover,
 .tl-weekly-toggle:hover,
 .tl-weekly-file {
 	color: var(--color-accent-text);
@@ -116,11 +116,32 @@
 	margin: 0;
 	font-size: var(--text-body);
 	line-height: 1.6;
-	text-wrap: pretty;
+	color: var(--color-text-secondary);
 	display: -webkit-box;
-	-webkit-line-clamp: 2;
+	-webkit-line-clamp: 3;
 	-webkit-box-orient: vertical;
 	overflow: hidden;
+}
+.tl-summary-only .tl-narration {
+	-webkit-line-clamp: 5;
+}
+.tl-day-summary {
+	width: 100%;
+	text-align: start;
+	min-height: var(--control-md);
+	cursor: pointer;
+}
+.tl-day-summary:hover {
+	color: var(--color-text-primary);
+}
+.tl-day-summary:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+}
+.tl-summary-status {
+	margin-inline-end: var(--spacing-2);
+	font-size: var(--text-caption);
+	color: var(--color-accent-text);
 }
 .tl-month {
 	display: flex;
@@ -181,12 +202,52 @@
 .tl-card:last-child::before {
 	bottom: calc(100% - var(--tl-y));
 }
-/* An adjacent entry continues the same day, even if the summary supplied its earlier moments. */
-.tl-digest:has(+ .tl-blocks) > .tl-blocks:last-child > .tl-card:last-child::before {
-	bottom: 0;
+.tl-snow {
+	display: none;
 }
-.tl-digest:has(> .tl-blocks:last-child) + .tl-blocks > .tl-card:first-child::before {
-	top: 0;
+@media (prefers-reduced-motion: no-preference) {
+	.tl-card:has(> .tl-snow) {
+		isolation: isolate;
+	}
+	.tl-snow {
+		display: block;
+		position: absolute;
+		inset: 0;
+		max-height: 20rem;
+		overflow: clip;
+		pointer-events: none;
+		z-index: -1;
+	}
+	.tl-snow[data-visible]::before {
+		content: "";
+		position: absolute;
+		inset: -40% -5% 0;
+		color: color-mix(in srgb, var(--color-accent) 44%, white);
+		background:
+			radial-gradient(circle at 14% 45%, currentColor 2px, transparent 5px),
+			radial-gradient(circle at 48% 72%, currentColor 1px, transparent 3px),
+			radial-gradient(circle at 83% 22%, currentColor 2px, transparent 4px);
+		background-size:
+			230px 190px,
+			182px 240px,
+			316px 220px;
+		filter: blur(1.5px);
+		animation: tl-snowfall 5s ease-in-out both;
+	}
+}
+@keyframes tl-snowfall {
+	from {
+		opacity: 0;
+		transform: translate(-1%, -12%);
+	}
+	26%,
+	56% {
+		opacity: 0.46;
+	}
+	to {
+		opacity: 0;
+		transform: translate(2%, 28%);
+	}
 }
 .tl-node {
 	width: 23px;
@@ -208,18 +269,15 @@
 	background: var(--color-bg-base);
 	box-shadow: 0 0 0 2px var(--color-bg-base);
 }
-.tl-at,
-.tl-span-time {
-	display: flex;
-	flex-wrap: wrap;
-	column-gap: var(--spacing-1);
-}
 .tl-period {
 	color: var(--color-text-secondary);
 	font-size: var(--text-micro);
 	font-weight: var(--font-weight-normal);
 }
 .tl-at {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: var(--spacing-1);
 	grid-column: 2;
 	font-size: var(--text-caption);
 	line-height: var(--tl-line);
@@ -231,11 +289,11 @@
 	grid-column: 3;
 }
 .tl-card-title {
+	display: inline;
 	margin: 0;
 	font-size: var(--text-body);
 	line-height: var(--tl-line);
 	font-weight: var(--font-weight-normal);
-	text-wrap: pretty;
 }
 .tl-card-title[data-weight="1"] {
 	color: var(--color-text-secondary);
@@ -246,14 +304,23 @@
 	font-weight: var(--font-weight-semibold);
 }
 .tl-card-open {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--spacing-1);
-	width: 100%;
+	max-width: 100%;
+	overflow-wrap: anywhere;
 }
 .tl-card-open > svg {
-	flex: none;
+	display: inline;
+	vertical-align: -0.14em;
+	color: var(--color-text-tertiary);
+}
+.tl-event-summary {
+	margin: 0;
+	font-size: var(--text-body);
+	line-height: 1.6;
+	color: var(--color-text-secondary);
+}
+.tl-context {
+	margin-inline-start: var(--spacing-2);
+	font-size: var(--text-caption);
 	color: var(--color-text-tertiary);
 }
 .tl-card-open:hover,
@@ -347,31 +414,23 @@
 	gap: var(--spacing-2);
 	margin: var(--spacing-1) 0;
 }
-.tl-fact {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--spacing-1);
-	padding: 1px var(--spacing-2);
-	border-radius: var(--radius-full);
-	background: var(--color-bg-subtle);
-	color: var(--color-text-secondary);
-	font-size: var(--text-caption);
-	line-height: var(--text-caption--line-height);
-}
-.tl-fact svg {
-	width: var(--spacing-3);
-	height: var(--spacing-3);
-}
 .tl-now {
 	display: flex;
 	align-items: center;
 	gap: var(--spacing-2);
 	margin: 0;
+	min-height: var(--control-md);
 	font-size: var(--text-caption);
 	font-weight: var(--font-weight-medium);
+	color: var(--color-text-secondary);
+}
+.tl-now time {
 	color: var(--color-accent-text);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
 }
 .tl-now::before {
+	flex-shrink: 0;
 	width: 12px;
 	height: 12px;
 	border-radius: var(--radius-full);
@@ -725,57 +784,23 @@
 }
 
 /* --- Span cards, questions & week summaries --- */
-.tl-card-span {
-	row-gap: 0;
-}
-.tl-span-rail {
-	align-self: stretch;
-	grid-column: 2;
-	display: grid;
-	grid-template-rows: auto 1fr auto;
-	justify-items: start;
-	gap: var(--spacing-1);
-}
-.tl-span-time {
-	margin: 0;
-	font-size: var(--text-caption);
-	line-height: var(--tl-line);
-	font-variant-numeric: tabular-nums;
-	font-weight: var(--font-weight-medium);
-	color: var(--color-text-secondary);
-}
-.tl-span-end {
-	color: var(--color-text-tertiary);
-	font-weight: var(--font-weight-normal);
-}
-.tl-span-bar {
-	width: var(--spacing-hair);
-	min-height: var(--spacing-4);
-	border-radius: var(--radius-full);
-	background: var(--color-border-default);
-	margin-inline-start: var(--spacing-4);
-}
 .tl-span-body {
+	grid-column: 2 / -1;
 	display: flex;
 	flex-direction: column;
 	gap: var(--spacing-2);
 }
-.tl-span-head {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	gap: var(--spacing-2);
-}
-.tl-span-head .tl-card-title {
-	flex: 1 1 10rem;
-	margin: 0;
-}
-.tl-span-summary {
-	margin: 0;
+.tl-span-range {
+	display: inline-block;
+	margin-inline-end: var(--spacing-2);
+	white-space: nowrap;
 	font-size: var(--text-caption);
-	line-height: 1.6;
-	color: var(--color-text-tertiary);
-	text-wrap: pretty;
+	font-variant-numeric: tabular-nums;
+	font-weight: var(--font-weight-medium);
+	color: var(--color-text-secondary);
+}
+.tl-span-body .tl-event-summary {
+	font-size: var(--text-caption);
 }
 .tl-span-steps {
 	margin-top: var(--spacing-1);
@@ -995,19 +1020,11 @@
 	.tl-period {
 		order: -1;
 	}
-	.tl-span-rail {
-		display: flex;
-		align-items: center;
-		padding: 0;
-		min-height: 22px;
+	.tl-span-range {
+		font-size: var(--text-micro);
 	}
-	.tl-span-bar {
-		margin: 0;
-		min-height: 1px;
-		width: var(--spacing-4);
-	}
-	.tl-span-bar:last-child {
-		display: none;
+	.tl-span-body > .tl-event-head .tl-card-title {
+		font-size: var(--text-body);
 	}
 	.tl-span-steps > .tl-step {
 		grid-template-columns: minmax(0, 1fr);
@@ -1021,9 +1038,6 @@
 	}
 	.tl-span-steps .tl-step-body {
 		padding-inline-start: var(--spacing-5);
-	}
-	.tl-span-head .tl-card-title {
-		flex-basis: 100%;
 	}
 }
 @container (max-width: 300px) {

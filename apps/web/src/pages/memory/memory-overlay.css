@@ -1,54 +1,14 @@
-.memory-pin {
-	position: absolute;
-	inset-inline: 0;
-	/* Above the shared header fade, below dialogs. Only the buttons receive clicks. */
-	z-index: 11;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	padding-inline: var(--spacing-4);
-	pointer-events: none;
-	background: linear-gradient(
-		var(--memory-page, var(--color-bg-page)),
-		color-mix(in srgb, var(--color-bg-page) 82%, transparent) 40%,
-		transparent
-	);
+[data-memory-title] {
+	width: min(55vw, 12rem);
+	min-width: 0;
 }
-.memory-pin button {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	gap: var(--spacing-1);
-	padding-inline: var(--spacing-3);
-	min-height: var(--control-md);
-	font-size: var(--text-body);
-	font-weight: var(--font-weight-medium);
-	pointer-events: auto;
-	cursor: pointer;
+.memory-modes {
+	width: min(100%, 12rem);
+	margin-block: 0;
 	white-space: nowrap;
 }
-.memory-pin .memory-plans svg {
-	color: var(--color-accent);
-}
-@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-	@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
-		.memory-pin button {
-			background: linear-gradient(
-				160deg,
-				color-mix(in srgb, var(--color-bg-surface) 88%, transparent),
-				color-mix(in srgb, var(--color-bg-surface) 68%, transparent)
-			);
-			box-shadow:
-				var(--shadow-floating-card),
-				inset 0 1px var(--color-bg-surface),
-				0 0 0 1px var(--color-border-subtle);
-			backdrop-filter: blur(16px) saturate(150%);
-			-webkit-backdrop-filter: blur(16px) saturate(150%);
-		}
-	}
-}
-.memory-plans {
-	margin-inline-start: auto;
+[data-memory-action]:empty {
+	display: none;
 }
 .memory-calendar {
 	display: grid;
@@ -85,6 +45,14 @@
 	color: var(--color-text-tertiary);
 	opacity: 0.6;
 	cursor: default;
+}
+.memory-calendar [data-calendar-day],
+.memory-calendar > div button:has(svg) {
+	justify-self: center;
+	width: min(100%, var(--control-md));
+	min-width: 0;
+	min-height: 0;
+	aspect-ratio: 1;
 }
 .memory-calendar button[aria-current] {
 	background: var(--color-accent);
@@ -159,12 +127,6 @@
 	color: var(--color-text-secondary);
 }
 @media (prefers-reduced-motion: no-preference) {
-	.memory-pin button {
-		transition: scale var(--duration-fast) var(--ease-spring);
-	}
-	.memory-pin button:active {
-		scale: 0.95;
-	}
 	.memory-tick::after {
 		transition: width var(--duration-fast);
 	}
@@ -186,29 +148,12 @@
 	.memory-tick:nth-child(5n + 1)::after {
 		width: 10px;
 	}
-	.memory-pin button {
-		font-size: var(--text-caption);
-	}
 }
 @media (max-height: 480px) {
 	.memory-tick small {
 		display: none;
 	}
 }
-[data-shell-frame]:has(> .memory-pin) {
+[data-shell-frame]:has(> .memory-rail) {
 	container-type: inline-size;
-}
-[data-floating-frame-header]:has([data-floating-frame-leading]) ~ .memory-pin {
-	padding-inline-start: var(--spacing-16);
-}
-[data-floating-frame-header]:has([data-floating-frame-trailing]) ~ .memory-pin {
-	padding-inline-end: var(--spacing-16);
-}
-@container (max-width: 400px) {
-	.memory-pin button {
-		padding-inline: var(--spacing-2);
-	}
-	.memory-pin button:not(.memory-plans) > svg:first-child {
-		display: none;
-	}
 }

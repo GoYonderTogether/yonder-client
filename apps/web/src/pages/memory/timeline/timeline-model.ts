@@ -2,19 +2,37 @@ import type { MemoryDay, MemoryEntry, MemoryStay } from "@yonder/protocol";
 import { dayContext, quoteText } from "./timeline-metadata.ts";
 import type { DayPart, StepKind, TimelineDay, TimelineEvent, TimelineStep } from "./timeline-types.ts";
 
-/** The part of the day a moment falls in, by the device's clock: the same clock that files events into days. */
+// The names here are source tags, independent of the language used to render the clock.
+const periods = [
+	[0, "predawn", "凌晨"],
+	[5, "dawn", "清晨"],
+	[8, "morning", "上午"],
+	[11, "noon", "中午"],
+	[13, "afternoon", "下午"],
+	[17, "dusk", "傍晚"],
+	[19, "evening", "晚上"],
+	[22, "night", "深夜"],
+] as const;
+
 export function partOf(iso: string): DayPart | undefined {
 	if (!/[T ]\d{2}:\d{2}/u.test(iso)) return;
 	const hour = new Date(iso).getHours();
-	if (!Number.isFinite(hour)) return;
-	if (hour < 5) return "predawn";
-	if (hour < 8) return "dawn";
-	if (hour < 11) return "morning";
-	if (hour < 13) return "noon";
-	if (hour < 17) return "afternoon";
-	if (hour < 19) return "dusk";
-	if (hour < 22) return "evening";
-	return "night";
+	return periods.findLast(([start]) => hour >= start)?.[1];
+}
+
+// A report must name a period, and the event must actually intersect it.
+export function snowDuring(day: TimelineDay, event: TimelineEvent) {
+	if (!day.weather || event.upcoming) return false;
+	const observed = /^(.{2})(?:有|下了?|飘了?)?[小中大暴阵]?雪$/u.exec(day.weather)?.[1];
+	const index = periods.findIndex(([, , tag]) => tag === observed);
+	const period = periods[index];
+	if (!period) return false;
+	const date = new Date(`${day.date}T00:00:00`);
+	const from = date.setHours(period[0]);
+	const to = date.setHours(periods[index + 1]?.[0] ?? 24);
+	const start = Date.parse(event.span?.startsAt ?? event.entry?.at ?? "");
+	const end = Date.parse(event.span?.endsAt ?? event.entry?.endsAt ?? "");
+	return start < to && (start >= from || end > from);
 }
 
 const clock = (iso: string) => {

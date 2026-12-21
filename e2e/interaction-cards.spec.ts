@@ -96,6 +96,7 @@ test.describe("mobile survey", () => {
 		await card.screenshot({ path: info.outputPath("survey-prompt.png"), animations: "disabled" });
 		await card.getByText("自己填写", { exact: true }).tap();
 		await expect(custom).toBeFocused();
+		await expect(custom).toHaveAttribute("placeholder", "你想先去哪条街或哪家店？");
 		await custom.fill("先去河畔的早餐铺");
 		await next.tap();
 		await expect(card.getByText("2 / 3")).toBeVisible();
@@ -104,6 +105,7 @@ test.describe("mobile survey", () => {
 		await card.getByText("大致预算", { exact: true }).tap();
 		await card.getByText("自己填写", { exact: true }).tap();
 		await expect(custom).toBeFocused();
+		await expect(custom).not.toHaveAttribute("placeholder");
 		await expect(next).toBeDisabled();
 		await custom.fill("带孩子，少走台阶");
 		await card.getByRole("button", { name: "上一步" }).tap();

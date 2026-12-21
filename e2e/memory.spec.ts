@@ -499,7 +499,7 @@ test("calendar fills the previous month on demand, retries a failed page and lan
 		return route.fulfill({ json: { items: days("10", [12, 1]), nextCursor: null } });
 	});
 	await page.goto("/memory");
-	const dateButton = page.locator(".memory-pin").getByRole("button", { name: /12月/ });
+	const dateButton = page.locator("#memory-day-2026-12-21 .tl-day-calendar");
 	await expect(dateButton).toBeVisible();
 	expect(requests).toEqual([null]);
 	await dateButton.click();
@@ -513,6 +513,6 @@ test("calendar fills the previous month on demand, retries a failed page and lan
 	await calendar.getByRole("button", { name: "11月27日", exact: true }).click();
 	await expect(calendar).toBeHidden();
 	await expect(page.locator("#memory-day-2026-11-27")).toBeInViewport();
-	await expect(page.locator(".memory-pin")).toContainText("11月27日");
+	await expect(page.locator("#memory-day-2026-11-27 .tl-day-calendar")).toBeInViewport();
 	expect(requests).toEqual([null, "older", "older", "october"]);
 });

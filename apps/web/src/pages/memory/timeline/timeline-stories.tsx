@@ -1,4 +1,4 @@
-import { ChevronRight, Tags } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { memoryFormat } from "../memory-format.ts";
 import { storyNames } from "./timeline-metadata.ts";
@@ -33,20 +33,24 @@ export function StoryLinks({
 	current: string | null;
 	select: (name: string, all: boolean, id?: string) => void;
 }) {
-	const { t } = useTranslation();
 	const names = memberships(event);
 	if (names.size === 1 && ![...names.values()].includes(3)) return null;
 	names.delete(current ?? "");
 	if (!names.size) return null;
 	return (
-		<fieldset className="memory-story-links" aria-label={t("memory.timelineByStory")}>
-			<Tags size={14} aria-hidden />
+		<>
 			{[...names].map(([name, weight]) => (
-				<button key={name} type="button" onClick={() => select(name, weight !== 3, event.span?.id ?? event.entry?.id)}>
+				<button
+					key={name}
+					className="memory-story-link"
+					type="button"
+					onClick={() => select(name, weight !== 3, event.span?.id ?? event.entry?.id)}
+				>
+					<span aria-hidden>#</span>
 					{name}
 				</button>
 			))}
-		</fieldset>
+		</>
 	);
 }
 

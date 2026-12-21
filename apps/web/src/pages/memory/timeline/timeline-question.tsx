@@ -33,6 +33,7 @@ export function QuestionRow({ entryId, question }: { entryId: string; question: 
 	const prompt: QuestionPrompt = {
 		id: question.id,
 		question: question.prompt,
+		...(question.customPlaceholder ? { customPlaceholder: question.customPlaceholder } : {}),
 		kind: !question.options.length ? "text" : participants ? "multiple" : "single",
 		options: question.options,
 		...(question.guess ? { description: t("memory.questionGuess", { guess: question.guess }) } : {}),
@@ -57,13 +58,7 @@ export function QuestionRow({ entryId, question }: { entryId: string; question: 
 	const tooLong = Array.from(input?.text ?? "").length > answerLimit;
 	return (
 		<QuestionFrame question={prompt} settled={false}>
-			<QuestionCardFields
-				question={prompt}
-				placeholder={participants ? t("memory.participantNamesHint") : undefined}
-				answer={draft}
-				disabled={answer.isPending}
-				change={setDraft}
-			/>
+			<QuestionCardFields question={prompt} answer={draft} disabled={answer.isPending} change={setDraft} />
 			{tooLong ? (
 				<InlineError>{t("memory.questionTooLong", { limit: answerLimit })}</InlineError>
 			) : answer.isError && answer.variables?.id === entryId ? (

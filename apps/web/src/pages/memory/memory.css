@@ -18,7 +18,7 @@
 	max-width: 46rem;
 	min-width: 0;
 	margin-inline: auto;
-	padding-block: 56px var(--spacing-10);
+	padding-bottom: var(--spacing-10);
 	padding-inline-end: var(--spacing-5);
 }
 /* The timeline is drawn straight on the surface it sits on, so it follows the same pair as every

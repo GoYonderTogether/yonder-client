@@ -55,6 +55,7 @@ export const surveyCard: Message = {
 				id: "route",
 				question: "周末想先去哪一站？",
 				description: "照片里的河畔步道适合散步。",
+				customPlaceholder: "你想先去哪条街或哪家店？",
 				imageId: cardPhoto.id,
 				kind: "single",
 				options: [

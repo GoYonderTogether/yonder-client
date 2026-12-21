@@ -182,6 +182,7 @@ test("an open question answers with an option and stops asking; Write my own tak
 	fireEvent.click(within(card).getByRole("radio", { name: "Write my own" }));
 	const field = within(card).getByRole("textbox", { name: "Write my own" });
 	expect(field).toHaveFocus();
+	expect(field).not.toHaveAttribute("placeholder");
 	fireEvent.change(field, { target: { value: "我爸妈家" } });
 	fireEvent.click(within(card).getByRole("button", { name: "Reply" }));
 	expect(data.answer).toHaveBeenCalledWith({ id: "home", answer: { text: "我爸妈家" } });
@@ -234,7 +235,15 @@ function recording(options: MemoryQuestion["options"], answer: MemoryQuestion["a
 		text: "We chose Friday.",
 		place: "Studio",
 		sources: [{ kind: "meeting", title: "Launch", meetingId: "call", durationMs: 67500, target: null, count: 1 }],
-		question: { id: "who", kind: "participants", prompt: "Who took part?", options, guess: null, answer },
+		question: {
+			id: "who",
+			kind: "participants",
+			prompt: "Who took part?",
+			customPlaceholder: "Who joined the studio call remotely?",
+			options,
+			guess: null,
+			answer,
+		},
 	});
 	data.query = pages([sampleDay([{ type: "entry", entry: event }])]);
 	show();
@@ -260,6 +269,7 @@ test("participants can defer, combine suggestions with typed names and confirm o
 	const confirm = card.getByRole("button", { name: "Confirm participants" });
 	expect(confirm).toBeDisabled();
 	for (const name of ["我", "小李", "Write my own"]) fireEvent.click(card.getByRole("checkbox", { name }));
+	expect(card.getByRole("textbox")).toHaveAttribute("placeholder", "Who joined the studio call remotely?");
 	fireEvent.change(card.getByRole("textbox"), { target: { value: "王芳，Alex Lee 只打过电话。" } });
 	fireEvent.click(confirm);
 	expect(data.answer).toHaveBeenCalledExactlyOnceWith({

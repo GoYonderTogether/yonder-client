@@ -293,17 +293,55 @@ test("a failed load shows the server's reason and a retry", () => {
 	show();
 	const alert = screen.getByRole("alert");
 	expect(alert).toHaveTextContent("The timeline did not load");
+	expect(document.querySelector(".tl-now")).toBeNull();
 	expect(alert).toHaveTextContent("Not found.");
 	fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
 	expect(data.refetch).toHaveBeenCalled();
 });
 
-test("an empty timeline renders the shared empty state without a date or time", () => {
+test("an empty timeline shows the local clock without inventing a summary or event", () => {
 	data.query = pages([]);
 	show();
-	expect(screen.getByRole("heading", { name: "No timeline entries" })).toBeVisible();
-	expect(document.querySelector("[data-day], .tl-now, .memory-pin, .memory-rail")).toBeNull();
-	expect(screen.queryByRole("region", { name: /Today.*November 16/ })).not.toBeInTheDocument();
+	const current = within(screen.getByRole("region", { name: /Today.*November 16/ }));
+	expect(current.getByText("No summary yet")).toBeVisible();
+	expect(current.getByText("Now 15:40")).toBeVisible();
+	act(() => vi.advanceTimersByTime(60_000));
+	expect(current.getByText("Now 15:41")).toBeVisible();
+	expect(document.querySelector(".tl-card, .tl-day-summary")).toBeNull();
+});
+
+test("today's partial summary is shown once after the latest entry and never repeated inside a story", () => {
+	const path = `/digests/day/${today.date}.md`;
+	const item = entry("work", "note", "I met with the printer", { tags: ["主线:Design"] });
+	data.query = pages([day(today.date, [{ type: "entry", entry: item }], { digestPath: path })]);
+	data.file = {
+		data: { path, content: "# Today\nWe agreed on blue. I sent the proof. More notes.\n\n## Later\nA second visit." },
+	};
+	show();
+	const now = screen.getByText("Now 15:40");
+	expect(screen.getByText(item.title).compareDocumentPosition(now) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	expect(screen.getByText("We agreed on blue. I sent the proof.")).toBeVisible();
+	const summary = screen.getByRole("button", { name: "Summary so far · We agreed on blue. I sent the proof." });
+	expect(screen.queryByText(/More notes|A second visit/)).toBeNull();
+	fireEvent.click(summary);
+	expect(screen.getByText(/A second visit/)).toBeVisible();
+	fireEvent.click(summary);
+	expect(document.querySelectorAll(".tl-day-head")).toHaveLength(1);
+	expect(screen.queryByText("No summary yet")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Life stories" }));
+	fireEvent.click(screen.getByRole("button", { name: /Design/ }));
+	expect(screen.getByText(item.title)).toBeVisible();
+	expect(document.querySelector(".tl-now, .tl-day-summary")).toBeNull();
+});
+
+test("today's failure leaves the previous summary readable", () => {
+	const path = `/digests/day/${today.date}.md`;
+	data.query = pages([day(today.date, [], { digestPath: path, state: "failed", failure: "Unable to finish." })]);
+	data.file = { data: { path, content: "Morning recap." } };
+	show();
+	expect(screen.getByRole("alert")).toHaveTextContent("Unable to finish.");
+	expect(screen.getByText("Morning recap.")).toBeVisible();
+	expect(screen.queryByText("No summary yet")).toBeNull();
 });
 
 test("the clock rolls into a new day and drops days without records", () => {
@@ -318,8 +356,8 @@ test("the clock rolls into a new day and drops days without records", () => {
 	expect(document.getElementById("memory-day-2026-11-14")).toBeNull();
 	act(() => vi.advanceTimersByTime(1000));
 	expect(data.refetch).toHaveBeenCalled();
-	expect(screen.queryByRole("region", { name: /Today.*November 17/ })).toBeNull();
-	expect(document.querySelector(".tl-now")).toBeNull();
+	expect(screen.getByRole("region", { name: /Today.*November 17/ })).toBeVisible();
+	expect(screen.getByText("Now 00:00")).toBeVisible();
 	expect(document.getElementById(`memory-day-${today.date}`)).toBeNull();
 	expect(screen.getByRole("button", { name: /AI turned both meetings into a follow-up list/ })).toBeVisible();
 });
@@ -335,9 +373,11 @@ test("no placeholder day between real history, daily totals and a pending empty 
 	expect([...document.querySelectorAll("[data-day]")].map((section) => section.getAttribute("data-day"))).toEqual([
 		"2026-11-08",
 		"2026-11-12",
+		today.date,
 	]);
 	expect(screen.getByText("1,440 steps")).toBeVisible();
-	expect(document.querySelector(".tl-now")).toBeNull();
+	expect(screen.getByText("Organizing")).toBeVisible();
+	expect(screen.queryByText("No summary yet")).toBeNull();
 });
 
 test("stories reuse actual entries across dates and select the latest key moment without reordering history", () => {
@@ -357,7 +397,7 @@ test("stories reuse actual entries across dates and select the latest key moment
 		day(yesterday.date, [{ type: "entry", entry: key }]),
 	]);
 	show();
-	fireEvent.click(screen.getByRole("radio", { name: "By story" }));
+	fireEvent.click(screen.getByRole("button", { name: "Life stories" }));
 	expect(screen.getByRole("button", { name: /Travel/ })).toBeVisible();
 	const summary = screen.getByRole("button", { name: /Work/ });
 	expect(summary).toHaveTextContent("2 events");
@@ -376,7 +416,7 @@ test("stories reuse actual entries across dates and select the latest key moment
 	fireEvent.click(screen.getByText(key.title));
 	expect(screen.getByText("The final amount")).toBeVisible();
 	fireEvent.click(screen.getByRole("button", { name: "All stories" }));
-	fireEvent.click(screen.getByRole("radio", { name: "By date" }));
+	fireEvent.click(screen.getByRole("button", { name: "Timeline" }));
 	expect(screen.getByText(untagged.title)).toBeVisible();
 });
 
@@ -395,7 +435,7 @@ test("story previews use distinct top-weight moments without demoting a shared h
 		]),
 	]);
 	show();
-	fireEvent.click(screen.getByRole("radio", { name: "By story" }));
+	fireEvent.click(screen.getByRole("button", { name: "Life stories" }));
 	expect(screen.getByRole("button", { name: /Design/ })).toHaveTextContent(design.title);
 	expect(screen.getByRole("button", { name: /Sales/ })).toHaveTextContent(common.title);
 	fireEvent.click(screen.getByRole("button", { name: /Design/ }));
@@ -407,9 +447,15 @@ test("a tagged recording step retains the full stay in its story", () => {
 	const span = source.blocks.find((block) => block.type === "stay");
 	if (span?.type !== "stay" || !span.stay.entries[0]) throw new Error("missing stay");
 	span.stay.entries[0].tags = ["主线:Fieldwork", "主线:Travel"];
+	span.stay.title = "I attended the forum at Meiling Hall";
 	data.query = pages([source]);
 	show();
-	fireEvent.click(screen.getByRole("button", { name: "Fieldwork" }));
+	const link = screen.getByRole("button", { name: "Fieldwork" });
+	expect(link.closest("p")).toHaveTextContent("Sat through the keynote");
+	expect(link).toHaveTextContent("#Fieldwork");
+	expect(screen.queryByText("Meiling Hall")).toBeNull();
+	expect(screen.getByText(span.stay.title).closest("h3")).toHaveTextContent("08:30–12:05");
+	fireEvent.click(link);
 	expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(
 		document.getElementById("memory-entry-forum"),
 	);
@@ -421,6 +467,8 @@ test("a tagged recording step retains the full stay in its story", () => {
 test("one event links its stories without adding duplicate nodes or repeating the active story", () => {
 	const common = entry("both", "note", "We reviewed the new contract", {
 		tags: ["主线:Design", "主线：Design", "主线:Sales"],
+		text: "We agreed on the last change.",
+		place: "Design Studio",
 	});
 	const major = entry("major", "note", "We shipped the new design", { tags: ["主线:Design"], weight: 3 });
 	data.query = pages([
@@ -431,6 +479,11 @@ test("one event links its stories without adding duplicate nodes or repeating th
 	]);
 	show();
 	const shared = () => within(document.getElementById("memory-entry-both") as HTMLElement);
+	const prose = shared().getByText("We agreed on the last change.");
+	expect(prose).toContainElement(shared().getByText("Design Studio"));
+	expect(prose).toContainElement(shared().getByRole("button", { name: "Sales" }));
+	expect(document.querySelector(".tl-event-head button button")).toBeNull();
+	expect(document.querySelector("#memory-entry-major .tl-event-head > .memory-story-link")).toBeVisible();
 	expect(shared().getByRole("button", { name: "Sales" })).toBeVisible();
 	fireEvent.click(shared().getByRole("button", { name: "Design" }));
 	expect(screen.getByRole("heading", { name: "Design" })).toBeVisible();

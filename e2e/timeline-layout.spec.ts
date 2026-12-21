@@ -51,7 +51,7 @@ async function seedTimeline(page: Page, dark: boolean, content = "天气晴朗�
 								media: [],
 								mediaCount: 0,
 								materials: [],
-								tags: [],
+								tags: ["主线:周末"],
 								people: [],
 								links: [],
 								sources: [],
@@ -88,9 +88,10 @@ async function seedTimeline(page: Page, dark: boolean, content = "天气晴朗�
 const timelineScroll = (page: Page) =>
 	page.locator("[data-frame-scroll]").filter({ has: page.locator(".memory-timeline") });
 
-for (const [width, height] of [
+for (const [width, height, native] of [
 	[1470, 799],
 	[390, 844],
+	[375, 812, true],
 	[320, 680],
 ] as const) {
 	test.describe(`timeline controls ${width}`, () => {
@@ -106,8 +107,17 @@ for (const [width, height] of [
 			const items = await seedTimeline(page, width === 320);
 			await page.route("**/v1/memory/days**", (route) => route.fulfill({ json: { items, nextCursor: null } }));
 			if (width === 1470) await simulateDesktopListHost(page);
+			if (native) {
+				await page.addInitScript(() => {
+					document.addEventListener("DOMContentLoaded", () => {
+						document.documentElement.dataset.nativeMobile = "true";
+						document.documentElement.style.setProperty("--native-safe-area-inset-top", "44px");
+						document.documentElement.style.setProperty("--native-safe-area-inset-bottom", "34px");
+					});
+				});
+			}
 			await page.goto("/memory");
-			const pin = page.locator(".memory-pin");
+			const actions = page.locator("[data-memory-action]");
 			const rail = page.locator(".memory-rail");
 			const oldest = page.locator(".tl-day").first();
 			const latest = page.locator(".tl-day").last();
@@ -118,24 +128,39 @@ for (const [width, height] of [
 			};
 			const expectLatest = async () => {
 				await expect(rail).toHaveAttribute("aria-valuenow", "36");
+				await expect(latest.locator(".tl-day-calendar")).toHaveText("12月21日");
 				await expect(latest).toHaveAttribute("data-day", "2026-12-21");
 				await expect(latest).toBeInViewport();
 				await expect
 					.poll(() => timelineScroll(page).evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
 					.toBeLessThan(2);
 			};
-			await expect(pin.getByRole("button", { name: "接下来" })).toBeVisible();
+			await expect(actions.getByRole("button", { name: "接下来" })).toBeVisible();
 			await expect(rail).toBeVisible();
 			await expect(page.locator(".tl-card").first()).toBeVisible();
 			await expectLatest();
 			await page.screenshot({ path: info.outputPath("first.png"), animations: "disabled", scale: "css" });
-			const date = pin.getByRole("button").first();
-			expect(
-				await pin.evaluate((el) => {
-					const fade = el.parentElement?.querySelector("[data-floating-frame-header]");
-					return !fade || Number(getComputedStyle(el).zIndex) > Number(getComputedStyle(fade).zIndex);
-				}),
-			).toBe(true);
+			const date = oldest.locator(".tl-day-calendar");
+			const modes = page.getByRole("navigation", { name: "记忆视图" });
+			const time = modes.getByRole("button", { name: "时间线" });
+			const stories = modes.getByRole("button", { name: "人生主线" });
+			await expect(time).toHaveAttribute("aria-current", "page");
+			await expect(modes.locator("[data-liquid-lens]")).toBeVisible();
+			if (width < 400) {
+				await expect(page.locator("[data-shell-topbar] .memory-modes")).toHaveCount(1);
+				await expect(page.locator("[data-shell-topbar]").getByRole("heading", { name: "时间线" })).toHaveCount(0);
+				await expect(page.locator("[data-shell-topbar]").getByRole("button", { name: "文件" })).toBeVisible();
+				const box = await modes.boundingBox();
+				expect(box && box.x + box.width / 2).toBeCloseTo(width / 2, 0);
+			}
+			await stories.click();
+			await expect(stories).toHaveAttribute("aria-current", "page");
+			await page.locator(".memory-stories").getByRole("button", { name: /周末/ }).click();
+			await actions.getByRole("button", { name: "所有主线" }).click();
+			await time.click();
+			await expectLatest();
+			await expect(page.locator(".memory-pin, .memory-date")).toHaveCount(0);
+			await expect(page.locator(".tl-day > .tl-day-head > .tl-day-calendar")).toHaveCount(items.length);
 			expect(
 				await rail.evaluate((el) => {
 					const dock = document.querySelector("[data-mobile-dock]");
@@ -153,23 +178,45 @@ for (const [width, height] of [
 			await rail.press("PageUp");
 			await expect(rail).toHaveAttribute("aria-valuenow", "29");
 			await page.screenshot({ path: info.outputPath("scrolled.png"), animations: "disabled", scale: "css" });
-			await pin.getByRole("button", { name: "接下来" }).click();
+			await actions.getByRole("button", { name: "接下来" }).click();
 			const plans = page.getByRole("dialog", { name: "接下来" });
 			await expect(plans.getByRole("button", { name: /晚间散步/ })).toBeVisible();
 			await page.keyboard.press("Escape");
 			await expect(plans).toBeHidden();
-			await date.click();
+			await page.locator("#memory-day-2026-12-14 .tl-day-calendar").click();
+			const current = page.locator(".memory-calendar [aria-current=date]");
+			await expect(current).toHaveAccessibleName("12月14日");
+			expect(await current.evaluate((el) => el.clientWidth === el.clientHeight)).toBe(true);
 			await page.locator(".memory-calendar").getByRole("button", { name: "2026年11月", exact: true }).click();
 			await page.locator(".memory-calendar").getByRole("button", { name: "11月16日", exact: true }).click();
 			await expect(rail).toHaveAttribute("aria-valuenow", "1");
 			await expect(date).toHaveText(/11月16日/);
 			await expect(oldest).toHaveAttribute("data-day", "2026-11-16");
 			await expect(oldest).toBeInViewport();
-			const heightAboveDay =
-				(await oldest.locator(".tl-day-head").evaluate((el) => el.getBoundingClientRect().top)) -
-				(await date.evaluate((el) => el.getBoundingClientRect().bottom));
-			expect(heightAboveDay).toBeGreaterThan(0);
-			expect(heightAboveDay).toBeLessThan(28);
+			const scroll = timelineScroll(page);
+			const top = await scroll.evaluate(
+				(el) => el.getBoundingClientRect().top + (Number.parseFloat(getComputedStyle(el).scrollPaddingTop) || 0),
+			);
+			if (native) expect(top).toBeGreaterThan(85);
+			const heading = oldest.locator(".tl-day-head");
+			const initial = await heading.evaluate((el) => el.getBoundingClientRect().top);
+			expect(initial - top).toBeGreaterThanOrEqual(0);
+			expect(initial - top).toBeLessThan(28);
+			await scroll.evaluate((el) => {
+				el.scrollTop += 48;
+			});
+			await expect.poll(() => heading.evaluate((el) => el.getBoundingClientRect().top)).toBeCloseTo(top, 0);
+			const next = page.locator(".tl-day").nth(1);
+			const untilNext = (await next.evaluate((el) => el.getBoundingClientRect().top)) - top;
+			await scroll.evaluate((el, distance) => {
+				el.scrollTop += distance;
+			}, untilNext + 32);
+			await expect
+				.poll(() => next.locator(".tl-day-head").evaluate((el) => el.getBoundingClientRect().top))
+				.toBeCloseTo(top, 0);
+			await expect.poll(() => heading.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(top);
+			await expect(rail).toHaveAttribute("aria-valuenow", "2");
+			await rail.press("Home");
 			await oldest.locator(".tl-card-open").first().click();
 			await closeDetail();
 			await expect(rail).toHaveAttribute("aria-valuenow", "1");
@@ -230,7 +277,7 @@ test("prepending history keeps the reader in place and a linked older day wins o
 	// between press and release must not move the button back to the linked day.
 	const button = page.locator("#memory-day-2026-11-28 .tl-card-open").first();
 	await button.scrollIntoViewIfNeeded();
-	await expect(page.locator(".memory-pin button").first()).not.toHaveText(/11月23日/);
+	await expect(page.locator("#memory-day-2026-11-23 .tl-day-head")).not.toBeInViewport();
 	await button.hover();
 	await page.mouse.down();
 	await page.setViewportSize({ width: 1280, height: 710 });
@@ -239,7 +286,35 @@ test("prepending history keeps the reader in place and a linked older day wins o
 	await expect(page.locator("[data-detail-pane]")).toBeVisible();
 });
 
-test("daily highlights expand in place while the complete journal opens in detail", async ({ page }) => {
+test("snow follows the observed period, leaves with the event and respects reduced motion", async ({ page }) => {
+	const items = await seedTimeline(page, false);
+	const day = items[12];
+	if (!day) throw new Error("missing sample day");
+	const [morning, noon, afternoon] = day.blocks;
+	if (!morning || !noon || !afternoon) throw new Error("missing sample events");
+	Object.assign(morning.entry, { at: `${day.date}T09:56:00`, endsAt: `${day.date}T12:27:00`, tags: ["天气:上午有雪"] });
+	noon.entry.at = `${day.date}T12:28:00`;
+	afternoon.entry.at = `${day.date}T15:30:00`;
+	await page.route("**/v1/memory/days**", (route) => route.fulfill({ json: { items, nextCursor: null } }));
+	await page.goto("/memory");
+	const layer = page.locator(`#memory-entry-${morning.entry.id} .tl-snow`);
+	await expect(page.locator(".tl-snow")).toHaveCount(1);
+	await expect(layer).not.toBeInViewport();
+	await layer.scrollIntoViewIfNeeded();
+	await expect(layer).toHaveAttribute("data-visible");
+	await expect(layer).toHaveCSS("pointer-events", "none");
+	expect(await layer.evaluate((el) => getComputedStyle(el, "::before").animationName)).toBe("tl-snowfall");
+	await timelineScroll(page).evaluate((el) => {
+		el.scrollTop = 0;
+	});
+	await expect(layer).not.toHaveAttribute("data-visible");
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await expect(layer).toBeHidden();
+});
+
+test("the daily excerpt opens the complete journal without repeating its sections on the timeline", async ({
+	page,
+}) => {
 	const items = await seedTimeline(
 		page,
 		false,
@@ -264,20 +339,51 @@ test("daily highlights expand in place while the complete journal opens in detai
 备用路线经过竹林。`,
 	);
 	await page.route("**/v1/memory/days**", (route) =>
-		route.fulfill({ json: { items: items.slice(0, 1), nextCursor: null } }),
+		route.fulfill({ json: { items: items.slice(0, 2), nextCursor: null } }),
 	);
 	await page.goto("/memory");
-	const day = page.locator(".tl-day");
-	await expect(day.getByRole("heading", { name: "湖边集合" })).toBeVisible();
-	await expect(day.locator("blockquote")).toHaveText("“下雨就走短线。”");
-	await expect(day.locator("dd")).toHaveText(["8", "3"]);
-	await expect(day.locator("ul li")).toHaveCount(2);
-	const toggle = day.getByRole("button", { name: "展开其余 2 条" });
-	await toggle.click();
-	await expect(day.getByText("带上雨具")).toBeVisible();
-	await day.getByRole("button", { name: "收起", exact: true }).click();
-	await expect(day.getByText("带上雨具")).toBeHidden();
+	const today = page.locator("#memory-day-2026-12-21");
+	await expect(today.getByRole("button", { name: /阶段性总结/ })).toBeVisible();
+	await expect(today.getByRole("heading", { name: "湖边集合" })).toHaveCount(0);
+	const day = page.locator("#memory-day-2026-12-20");
+	await expect(day.locator(":scope > .tl-day-head")).toHaveCount(1);
+	await expect(day.locator(".tl-day-summary")).toHaveText("确定徒步路线，备好补给。");
+	await expect(day.getByText("当天总结")).toHaveCount(0);
+	await expect(day.getByText("带上雨具")).toHaveCount(0);
 	await expect(day.getByText("备用路线经过竹林。")).toHaveCount(0);
 	await day.getByRole("button", { name: /当天总结/ }).click();
+	await expect(page.locator("[data-detail-pane] blockquote")).toHaveText("“下雨就走短线。”");
+	await expect(page.locator("[data-detail-pane]").getByText("带上雨具")).toBeVisible();
 	await expect(page.locator("[data-detail-pane]").getByText("备用路线经过竹林。")).toBeVisible();
+});
+
+test("the calendar, rail and sticky date agree after returning to today and scrolling away", async ({ page }) => {
+	const items = await seedTimeline(page, false);
+	await page.route("**/v1/schedules", (route) => route.fulfill({ json: { items: [] } }));
+	await page.route("**/v1/memory/days**", (route) => route.fulfill({ json: { items, nextCursor: null } }));
+	await page.goto("/memory");
+	const rail = page.locator(".memory-rail");
+	const checkDate = async (day: number) => {
+		const label = `12月${day}日`;
+		const date = page.locator(`#memory-day-2026-12-${day} .tl-day-calendar`);
+		await expect(date).toHaveText(label);
+		await expect(rail.locator(".memory-current strong")).toHaveText(String(day));
+		await date.click();
+		await expect(page.locator(".memory-calendar [aria-current=date]")).toHaveAccessibleName(label);
+	};
+	await checkDate(21);
+	await page.locator(".memory-calendar").getByRole("button", { name: "12月20日", exact: true }).click();
+	await checkDate(20);
+	await page.keyboard.press("Escape");
+	await page.locator("[data-memory-action]").getByRole("button", { name: "今天" }).click();
+	await checkDate(21);
+	await page.keyboard.press("Escape");
+	await timelineScroll(page).evaluate((el) => {
+		el.scrollTop -= 750;
+	});
+	await expect(rail.locator(".memory-current strong")).not.toHaveText("21");
+	await timelineScroll(page).evaluate((el) => {
+		el.scrollTop = el.scrollHeight;
+	});
+	await checkDate(21);
 });

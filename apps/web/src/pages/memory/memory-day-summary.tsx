@@ -1,13 +1,12 @@
 import { useMemoryFile } from "@yonder/ui-data";
 import { useOptionalSidePanel } from "@yonder/ui-shell";
-import { ChevronRight } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOpenMemoryFile } from "./memory-file-detail.tsx";
 import { memoryFormat } from "./memory-format.ts";
 import { MemoryMarkdown } from "./memory-markdown.tsx";
 import { MemoryError, MemoryLoading } from "./memory-status.tsx";
-import { DigestSection } from "./timeline/digest-sections.tsx";
+import { quoteText } from "./timeline/timeline-metadata.ts";
 
 /** Front matter is metadata. A later horizontal rule keeps the rest in the full document. */
 function digestBody(content: string) {
@@ -26,8 +25,10 @@ function digestLines(content: string, date: string) {
 		.map((raw) =>
 			raw
 				.replace(/!?\[([^\]]*)\]\([^)]+\)/gu, "$1")
-				.replace(/^[\s>]*(?:[-+*•]|\d+[.)、])\s+/u, "")
+				.replace(/^\s*(?:[-+*•]|\d+[.)、])\s+/u, "")
 				.replace(/[*_`]/gu, "")
+				.replace(/^\s*[★⭐]\ufe0f?\s*/u, "")
+				.replace(/^\s*>\s*(.*)$/u, (_, text) => quoteText(text))
 				.trim()
 				.replace(/^(?:(\d{4})[-./年])?(\d{1,2})[-./月](\d{1,2})(?!\d)日?[\s：:，,·—-]*/u, (prefix, year, month, day) =>
 					`${year ?? date.slice(0, 4)}-${month.padStart(2, "0")}-${day.padStart(2, "0")}` === date ? "" : prefix,
@@ -36,69 +37,70 @@ function digestLines(content: string, date: string) {
 		.filter(Boolean);
 }
 
-const firstSentence = (line: string) => line.split(/(?<=[。！？])|(?<=[.!?])\s/u, 1)[0];
+const sentenceBreak = /(?<=[。！？])(?![”」"])|(?<=[。！？][”」"])|(?<=[.!?])(?=\s)/u;
+const firstSentence = (line: string) => line.split(sentenceBreak, 1)[0];
 
 export function digestLead(content: string, date: string) {
 	return firstSentence(digestLines(digestBody(content), date)[0] ?? "");
 }
 
-export function DaySummary({ path, date, heading }: { path: string; date: string; heading: ReactNode }) {
+export function digestPreview(content: string, date: string, current: boolean) {
+	const [intro = "", first] = digestBody(content).split(/^##[ \t]+/mu, 2);
+	const lines = digestLines(intro, date);
+	// A day made of sections alone still has a readable entry point.
+	if (!lines.length && first) lines.push(...digestLines(first, date));
+	const [line = "", next] = lines;
+	const lead = current ? line : (firstSentence(line) ?? "");
+	const second = next && firstSentence(next);
+	const excerpt = second && quoteText(lead) !== quoteText(second) ? `${lead} ${second}` : lead;
+	return excerpt.split(sentenceBreak, 2).join("");
+}
+
+export function DaySummary({
+	path,
+	date,
+	context,
+	current,
+}: {
+	path: string;
+	date: string;
+	context: string;
+	current: boolean;
+}) {
 	const { t, i18n } = useTranslation();
 	const side = useOptionalSidePanel();
 	const openFile = useOpenMemoryFile();
 	const [open, setOpen] = useState(false);
 	const id = useId();
 	const file = useMemoryFile(path);
-	const [intro = "", ...sections] = digestBody(file.data?.content ?? "").split(/^##[ \t]+/mu);
-	const lines = digestLines(intro, date);
-	const lead = firstSentence(lines[0] ?? "");
-	const label = t("memory.daySummary");
-	const structured = sections.length > 0;
+	const lead = digestPreview(file.data?.content ?? "", date, current);
+	const label = t(current ? "memory.summarySoFar" : "memory.daySummary");
+	const title = [memoryFormat.date(date, i18n.language, true), label, context].filter(Boolean).join(" · ");
+	if (file.error && !file.data) return <MemoryError error={file.error} retry={() => void file.refetch()} />;
+	if (!file.data) return <MemoryLoading />;
 	return (
-		<div className="tl-digest">
-			<div className={structured ? "tl-digest-head" : undefined}>
-				{heading}
-				<button
-					type="button"
-					aria-expanded={side ? undefined : open}
-					aria-controls={side ? undefined : id}
-					aria-label={lead ? `${label} · ${lead}` : label}
-					onClick={() =>
-						side ? openFile(path, `${memoryFormat.date(date, i18n.language, true)} · ${label}`) : setOpen(!open)
-					}
-					className="tl-day-summary"
-				>
-					{!structured && lead ? (
-						<span className="tl-narration">
-							{lead} {lines[1] && firstSentence(lines[1])}
-						</span>
-					) : null}
-					<span className="tl-digest-action">
-						{label}
-						<ChevronRight size={15} aria-hidden className={open ? "rotate-90" : undefined} />
-					</span>
-				</button>
-			</div>
-			{structured && lines.length ? <p className="tl-digest-intro">{lines.join(" ")}</p> : null}
-			{structured ? (
-				<ol className="tl-blocks">
-					{[...new Set(sections.map((section) => section.trim()).filter(Boolean))].map((section) => (
-						<DigestSection key={section} section={section} />
-					))}
-				</ol>
-			) : null}
-			{!side ? (
+		<>
+			<button
+				type="button"
+				aria-expanded={side ? undefined : open}
+				aria-controls={side ? undefined : id}
+				aria-label={lead ? `${label} · ${lead}` : label}
+				onClick={() => (side ? openFile(path, title) : setOpen(!open))}
+				className="tl-day-summary tl-narration"
+			>
+				{current ? <span className="tl-summary-status">{label}</span> : null}
+				{lead || (!current && file.data.title)}
+			</button>
+			{!side && (
 				<div id={id} hidden={!open}>
-					{open &&
-						(file.error ? (
-							<MemoryError error={file.error} retry={() => void file.refetch()} />
-						) : file.data ? (
+					{open && (
+						<>
+							{context ? <p className="memory-digest">{context}</p> : null}
 							<MemoryMarkdown file={file.data} onOpen={openFile} />
-						) : (
-							<MemoryLoading />
-						))}
+						</>
+					)}
 				</div>
-			) : null}
-		</div>
+			)}
+		</>
 	);
 }

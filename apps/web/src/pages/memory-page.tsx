@@ -60,7 +60,8 @@ export function MemoryList({ view }: { view: MemoryView }) {
 	return (
 		<ListFrame
 			key={files ? "files" : "timeline"}
-			title={t(files ? "memory.files" : "memory.timeline")}
+			title={files ? t("memory.files") : <div data-memory-title />}
+			leading={files ? null : <div data-memory-action />}
 			action={
 				<IconButton aria-label={t(files ? "memory.timeline" : "memory.files")} onClick={() => setFiles(!files)}>
 					<Toggle aria-hidden />
@@ -152,7 +153,7 @@ function MemoryContent({ view, onFileDirtyChange }: MemoryPageProps) {
 		);
 	if (view.kind === "timeline" || mode === "wide")
 		return (
-			<PageFrame floatingHeader width="full" title={t("memory.timeline")}>
+			<PageFrame width="full" title={<div data-memory-title />} action={<div data-memory-action />}>
 				<MemoirTimeline key={`${person?.id}:${entryId ?? ""}`} initialEntry={entryId} />
 			</PageFrame>
 		);

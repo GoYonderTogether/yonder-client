@@ -33,8 +33,8 @@ const scenarios: Scenario[] = [
 	{ id: "ai-visits", path: "/ai/visits", label: "还没有 Bot 来访", kind: "inline", skip: "visits retired a91a09a5c" },
 	{ id: "bot-activity", path: "/ai", label: "还没有动态", kind: "inline", open: openBotStatus },
 	{ id: "memory", path: "/memory", label: "还没有记忆文件", kind: "inline", phoneOnly: true, open: getButton("文件") },
-	{ id: "memory-desktop", path: "/memory", label: "暂无时间线条目", kind: "page", desktopOnly: true },
-	{ id: "memory-timeline", path: "/memory/timeline", label: "暂无时间线条目", kind: "page" },
+	{ id: "memory-desktop", path: "/memory", label: "尚未总结", kind: "page", desktopOnly: true },
+	{ id: "memory-timeline", path: "/memory/timeline", label: "尚未总结", kind: "page" },
 	{ id: "memory-archive", path: "/memory/g/archived", label: "还没有记忆文件", kind: "page" },
 	{ id: "memory-about", path: "/memory/about", label: "还没有内容", kind: "page" },
 	{
@@ -245,7 +245,10 @@ for (const layout of ["desktop", "phone"] as const) {
 					}
 					await page.waitForTimeout(350);
 				} else {
-					const empty = page.locator(`[data-empty-state="${s.kind}"]`).filter({ hasText: s.label }).first();
+					const timeline = s.id === "memory-timeline" || s.id === "memory-desktop";
+					const empty = timeline
+						? page.locator(".tl-now")
+						: page.locator(`[data-empty-state="${s.kind}"]`).filter({ hasText: s.label }).first();
 					await expect(empty).toBeVisible({ timeout: 3500 });
 					expect(await empty.textContent()).toContain(s.label);
 					if (s.id === "bot-activity") {
@@ -254,8 +257,10 @@ for (const layout of ["desktop", "phone"] as const) {
 						await expect(status(page).getByRole("radio", { name: "设定" })).toBeVisible();
 						await expect(status(page).getByRole("button", { name: "基本资料" })).toBeVisible();
 					}
-					if (s.id === "memory-timeline" || s.id === "memory-desktop") {
-						await expect(page.locator("[data-day], .tl-now, .memory-pin, .memory-rail")).toHaveCount(0);
+					if (timeline) {
+						await expect(page.locator("[data-day]")).toHaveCount(1);
+						await expect(empty.locator("time")).toHaveText(/现在 \d\d:\d\d/u);
+						await expect(page.locator(".tl-card, .tl-day-summary")).toHaveCount(0);
 					}
 					expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
 						page.viewportSize()?.width ?? 1440,
@@ -270,10 +275,10 @@ for (const layout of ["desktop", "phone"] as const) {
 	});
 }
 
-test("memory empty timeline has no date at narrow desktop width", async ({ page }) => {
+test("an empty timeline keeps today's clock in view at narrow desktop width", async ({ page }) => {
 	await page.setViewportSize({ width: 850, height: 900 });
-	await noData(page, { id: "memory-narrow", path: "/memory/timeline", label: "暂无时间线条目", kind: "page" });
+	await noData(page, { id: "memory-narrow", path: "/memory/timeline", label: "尚未总结", kind: "page" });
 	await page.goto("/memory/timeline");
-	await expect(page.getByRole("heading", { name: "暂无时间线条目" })).toBeVisible();
-	await expect(page.locator("[data-day], .tl-now, .memory-pin, .memory-rail")).toHaveCount(0);
+	await expect(page.getByText("尚未总结")).toBeInViewport();
+	await expect(page.locator(".tl-now time")).toBeInViewport();
 });

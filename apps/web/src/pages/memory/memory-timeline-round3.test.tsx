@@ -5,7 +5,7 @@ import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { MemoryRouter } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
-import { digestLead } from "./memory-day-summary.tsx";
+import { digestLead, digestPreview } from "./memory-day-summary.tsx";
 import { BasicMemoryTimeline as MemoryTimeline } from "./memory-timeline.tsx";
 import { day, entry, older, today, yesterday } from "./memory-timeline-fixture.ts";
 import { summaryRange } from "./timeline/timeline-bands.tsx";
@@ -213,8 +213,11 @@ test("a recording marks only the moments inside its actual interval in a named s
 	expect(document.querySelector("#memory-entry-later .tl-node")).toBeEmptyDOMElement();
 	expect(within(card).getAllByTitle("Important")).toHaveLength(2);
 	for (const name of ["Discussion", "Decision"]) expect(within(card).getByRole("button", { name })).toBeVisible();
-	expect(screen.getByText("Lakeside")).toBeVisible();
-	expect(screen.getByText("上午有雪")).toBeVisible();
+	const head = document.querySelector("#memory-day-2026-11-12 > .tl-day-head") as HTMLElement;
+	expect(head).not.toHaveTextContent(/Lakeside|上午有雪/);
+	expect(within(head).getByRole("button", { name: "November 12" })).toHaveAccessibleDescription("Lakeside · 上午有雪");
+	expect(card.querySelector(".tl-snow")).toHaveAttribute("aria-hidden", "true");
+	expect(document.querySelector("#memory-entry-later .tl-snow")).toBeNull();
 	expect(screen.queryByText(/^(主线|天气|城市)[：:]/)).toBeNull();
 	expect(screen.getByText("Lunch")).toBeVisible();
 });
@@ -391,8 +394,9 @@ test("daily digest is the only opener, without a fabricated event or a duplicate
 	data.file = { data: { content, title: "Workshop notes", path: "/digests/day/2026-11-12.md" } };
 	show();
 	const dayButton = screen.getByRole("button", { name: "Day summary · Workshop started." });
-	expect(document.querySelectorAll(".tl-day")).toHaveLength(1);
-	expect(document.querySelector(".tl-now, .tl-node, .tl-card, .tl-weekly")).toBeNull();
+	expect(document.querySelectorAll(".tl-day")).toHaveLength(2);
+	expect(document.querySelectorAll(".tl-now")).toHaveLength(1);
+	expect(document.querySelector(".tl-node, .tl-card, .tl-weekly")).toBeNull();
 	expect(screen.queryByText(/More details/)).toBeNull();
 	fireEvent.click(dayButton);
 	expect(screen.getByText(/More details/)).toBeVisible();
@@ -404,6 +408,26 @@ test("digest excerpts remove only the same day's repeated date", () => {
 	expect(digestLead("# 日记\n- 12-19 录下了风声。明天出发。", "2026-12-19")).toBe("录下了风声。");
 	expect(digestLead("- **2026年12月19日**：出发", "2026-12-19")).toBe("出发");
 	expect(digestLead("1. 12-18 收到的照片", "2026-12-19")).toBe("12-18 收到的照片");
+	expect(digestLead("---\r\nkind: digest\r\n---\r\nA walk.\r\n---\r\nDetails", "2026-01-02")).toBe("A walk.");
+	expect(digestLead("# Day\n\n---\nDetails", "2026-01-02")).toBeFalsy();
+});
+
+test("a section-only journal has a short preview, with quote formatting reserved for the complete document", () => {
+	const content = "# Journal\n\n## ⭐ **深夜 We walked home**\n\n> 「We walked home.」\n\n## Another stop\n\nA detour.";
+	const path = "/digests/day/2026-11-12.md";
+	data.query = pages([sampleDay([], { digestPath: path })]);
+	data.file = { data: { content, path, title: "Journal" } };
+	show();
+	const button = screen.getByRole("button", { name: /Day summary/ });
+	expect(button).toHaveTextContent("深夜 We walked home");
+	expect(button).not.toHaveTextContent(/Day summary|Another stop|⭐/);
+	expect(document.querySelector("blockquote")).toBeNull();
+	fireEvent.click(button);
+	expect(document.querySelector("blockquote")).toHaveTextContent("“We walked home.”");
+	expect(screen.getByText("A detour.")).toBeVisible();
+	expect(digestPreview("## 半夜 A walk\n\nA walk", "2026-11-12", false)).toContain("半夜");
+	expect(digestPreview("## 深夜\n> 「我走回家了。」", "2026-11-12", false)).toBe("深夜 “我走回家了。”");
+	expect(digestPreview("## 晚上回家\n> 「晚上回家」", "2026-11-12", false)).toBe("晚上回家");
 });
 
 test("a week-only anchor opens the complete digest without claiming a daily record", () => {
@@ -416,7 +440,7 @@ test("a week-only anchor opens the complete digest without claiming a daily reco
 		show();
 		const toggle = screen.getByRole("button", { name: "Week summary · 11.7–11.13" });
 		expect(toggle).toHaveAttribute("aria-expanded", "true");
-		expect(document.querySelector(".tl-day-head, .tl-day-summary, .tl-now, .tl-node")).toBeNull();
+		expect(toggle.closest(".tl-day")?.querySelector(".tl-day-head, .tl-day-summary, .tl-now, .tl-node")).toBeNull();
 		expect(screen.getByText("Second paragraph.")).toBeVisible();
 		expect(document.getElementById(`memory-week-${range}`)?.scrollIntoView).toHaveBeenCalled();
 		fireEvent.click(toggle);
@@ -452,15 +476,25 @@ test("a linked day stays selected through layout changes until the reader scroll
 		show();
 		expect(data.next).not.toHaveBeenCalled();
 		const target = document.getElementById("memory-day-2026-11-12") as HTMLElement;
-		expect(target.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
-		const scroll = vi.mocked(target.scrollIntoView);
-		scroll.mockClear();
+		const scroller = target.closest<HTMLElement>("[data-frame-scroll]");
+		if (!scroller) throw new Error("Timeline scroller not found");
+		const date = document.querySelector(".memory-rail");
+		expect(date).toHaveAttribute("aria-valuenow", "1");
+		scroller.style.scrollPaddingTop = "56px";
+		let offset = 156;
+		vi.spyOn(target, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, offset - scroller.scrollTop));
 		resize();
-		expect(scroll).toHaveBeenCalledWith({ block: "start" });
+		expect(scroller.scrollTop).toBe(100);
+		offset += 80;
+		resize();
+		expect(scroller.scrollTop).toBe(180);
+		expect(date).toHaveAttribute("aria-valuenow", "1");
 		fireEvent.wheel(target, { deltaY: 300 });
-		scroll.mockClear();
+		scroller.scrollTop += 300;
+		fireEvent.scroll(scroller);
 		resize();
-		expect(scroll).not.toHaveBeenCalled();
+		expect(scroller.scrollTop).toBe(480);
+		expect(date).toHaveAttribute("aria-valuenow", "2");
 	} finally {
 		height.mockRestore();
 		vi.unstubAllGlobals();
