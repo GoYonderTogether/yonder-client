@@ -1,10 +1,11 @@
-import type { MemoryBlock, MemoryDay, MemoryEntry, MemoryLink, Schedule } from "@yonder/protocol";
+import type { MemoryDay, MemoryEntry, MemoryLink, Schedule } from "@yonder/protocol";
 import { Button, EmptyState } from "@yonder/ui-components";
 import { useMemoryActions, useMemoryDays } from "@yonder/ui-data";
 import { useOptionalSidePanel } from "@yonder/ui-shell";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { useLocation } from "react-router";
 import { useOpenAttachmentDetail } from "../../preview/attachment-detail.tsx";
 import { AttachmentPreview } from "../../preview/attachment-preview.tsx";
 import type { PreviewFile } from "../../preview/file-kind.ts";
@@ -67,7 +68,14 @@ export function BasicMemoryTimeline({
 	);
 	const previousDay = useRef(today);
 	const more = useRef<HTMLDivElement>(null);
-	const { hasNextPage, isFetchingNextPage, fetchNextPage, isFetchNextPageError, refetch } = query;
+	const { hasNextPage, fetchNextPage, isFetchNextPageError, refetch } = query;
+	const cursor = query.data?.pages.at(-1)?.nextCursor;
+	const next = useCallback(() => void fetchNextPage({ cancelRefetch: false }), [fetchNextPage]);
+	// The calendar, scroll sentinel and deep links share one request. A failed or repeated cursor must stop automatic reads.
+	const loadOlder =
+		hasNextPage && !query.isFetching && !isFetchNextPageError && !(cursor && query.data?.pageParams?.includes(cursor))
+			? next
+			: undefined;
 	const pageError = isFetchNextPageError ? (query.error as Error | null) : null;
 
 	useEffect(() => {
@@ -79,34 +87,32 @@ export function BasicMemoryTimeline({
 	// Load older days as the end of the list comes near.
 	useEffect(() => {
 		const element = more.current;
-		if (!element || !hasNextPage || typeof IntersectionObserver === "undefined") return;
+		if (!element || !loadOlder || typeof IntersectionObserver === "undefined") return;
 		const observer = new IntersectionObserver(
 			(entries) => {
-				if (entries.some((entry) => entry.isIntersecting) && !isFetchingNextPage) void fetchNextPage();
+				if (entries.some((entry) => entry.isIntersecting)) loadOlder();
 			},
 			{ root: scroller, rootMargin: "800px" },
 		);
 		observer.observe(element);
 		return () => observer.disconnect();
-	}, [scroller, hasNextPage, isFetchingNextPage, fetchNextPage]);
+	}, [scroller, loadOlder]);
 
-	// A weekly link may point into an older page. Fetch only until its date range has been reached.
-	const linkedWeek = /^#memory-week-(\d{4}-\d{2}-\d{2}--\d{4}-\d{2}-\d{2})$/u.exec(window.location.hash)?.[1];
-	const missingWeek = linkedWeek && !days.some((d) => d.weekDigestPath === `/digests/week/${linkedWeek}.md`);
+	// A date link may point into an older page. Stop loading at the first day of its range.
+	const hash = useLocation().hash || window.location.hash;
+	const linkedWeek = /^#memory-week-(\d{4}-\d{2}-\d{2}--\d{4}-\d{2}-\d{2})$/u.exec(hash)?.[1];
+	const linkedDay = /^#memory-day-(\d{4}-\d{2}-\d{2})$/u.exec(hash)?.[1];
+	const start = linkedDay ?? linkedWeek?.slice(0, 10);
+	const found = linkedWeek
+		? days.some((d) => d.weekDigestPath === `/digests/week/${linkedWeek}.md`)
+		: linkedDay && days.some((d) => d.date === linkedDay);
 	const oldestLoaded = query.data?.pages.at(-1)?.items.at(-1)?.date;
 	useEffect(() => {
-		if (
-			missingWeek &&
-			linkedWeek &&
-			oldestLoaded &&
-			oldestLoaded > linkedWeek.slice(0, 10) &&
-			hasNextPage &&
-			!isFetchingNextPage &&
-			!isFetchNextPageError
-		) {
-			void fetchNextPage();
-		}
-	}, [missingWeek, linkedWeek, oldestLoaded, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
+		if (!found && start && oldestLoaded && oldestLoaded > start) loadOlder?.();
+	}, [found, start, oldestLoaded, loadOlder]);
+	useEffect(() => {
+		if (linkedDay && found) document.getElementById(`memory-day-${linkedDay}`)?.scrollIntoView({ block: "start" });
+	}, [linkedDay, found]);
 
 	// Following a link scrolls to that entry once it is on the page, opens it and flashes it.
 	useEffect(() => {
@@ -130,7 +136,7 @@ export function BasicMemoryTimeline({
 				});
 				return () => cancelAnimationFrame(tick);
 			}
-			if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+			loadOlder?.();
 			return;
 		}
 		target.closest(".memory-fold")?.querySelector<HTMLButtonElement>(":scope > button[aria-expanded=false]")?.click();
@@ -268,14 +274,8 @@ export function BasicMemoryTimeline({
 	});
 
 	if (query.isPending) return <MemoryLoading />;
-	if (
-		query.isSuccess &&
-		!query.hasNextPage &&
-		!plans.length &&
-		!days.some((day) => day.blocks.length || day.digestPath || day.weekDigestPath || day.state !== "ready")
-	) {
-		return <EmptyState title={t("memory.timelineEmpty")} />;
-	}
+	const empty = query.isSuccess && !hasNextPage && !view.length;
+	if (empty && !plans.length) return <EmptyState title={t("memory.timelineEmpty")} />;
 
 	return (
 		<section
@@ -287,6 +287,7 @@ export function BasicMemoryTimeline({
 			{query.isError && !pageError ? (
 				<MemoryError title={t("memory.loadFailed")} error={query.error} retry={() => void refetch()} />
 			) : null}
+			{empty ? <EmptyState title={t("memory.timelineEmpty")} /> : null}
 			<TimelineHostProvider value={host}>
 				{view.map((day) => (
 					<TimelineDaySection key={day.date} day={day} now={now} />
@@ -296,7 +297,7 @@ export function BasicMemoryTimeline({
 				{pageError ? (
 					<p role="alert" className="memory-error-line">
 						{errorText(pageError)}
-						<Button size="sm" variant="link" onClick={() => void fetchNextPage()}>
+						<Button size="sm" variant="link" onClick={next}>
 							{t("app.retry")}
 						</Button>
 					</p>
@@ -312,6 +313,12 @@ export function BasicMemoryTimeline({
 							plans={plans}
 							box={box}
 							onJump={scrollToDay}
+							history={{
+								oldest: oldestLoaded,
+								loadOlder,
+								loading: query.isFetchingNextPage,
+								retry: pageError ? next : undefined,
+							}}
 						/>,
 						frame,
 					)
@@ -322,23 +329,25 @@ export function BasicMemoryTimeline({
 }
 
 function timelineDays(days: MemoryDay[], today: string, hasSchedules: boolean): MemoryDay[] {
-	const current = days.find((day) => day.date === today) ?? {
-		date: today,
-		state: "ready",
-		failure: null,
-		digest: { steps: null, places: 0, photos: 0 },
-		digestPath: null,
-		blocks: [],
-	};
-	// Keep the server's daily plan projection only as a fallback when schedules aren't available.
-	const isRecord = (block: MemoryBlock) =>
-		block.type !== "entry" || block.entry.deletable || !block.entry.id.startsWith("plan-");
-	const history = days.flatMap((day) => {
-		if (day.date === today) return [];
-		const blocks = day.blocks.filter(isRecord);
-		return blocks.length || day.digestPath || day.weekDigestPath || day.state !== "ready" ? [{ ...day, blocks }] : [];
+	return days.flatMap((day) => {
+		// Only today's projections can stand in for a schedule list that hasn't loaded.
+		const blocks =
+			day.date === today && !hasSchedules
+				? day.blocks
+				: day.blocks.filter(
+						(block) => block.type !== "entry" || block.entry.deletable || !block.entry.id.startsWith("plan-"),
+					);
+		const { steps, places, photos } = day.digest ?? {};
+		return blocks.length ||
+			day.digestPath ||
+			day.weekDigestPath ||
+			steps != null ||
+			places ||
+			photos ||
+			(day.state === "failed" && day.failure)
+			? [{ ...day, blocks }]
+			: [];
 	});
-	return [...history.reverse(), hasSchedules ? { ...current, blocks: current.blocks.filter(isRecord) } : current];
 }
 
 function EntryPanel({ entry, actions }: { entry: MemoryEntry; actions: EntryActions }) {

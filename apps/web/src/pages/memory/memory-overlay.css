@@ -1,7 +1,8 @@
 .memory-pin {
 	position: absolute;
 	inset-inline: 0;
-	z-index: 5;
+	/* Above the shared header fade, below dialogs. Only the buttons receive clicks. */
+	z-index: 11;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -26,7 +27,7 @@
 	cursor: pointer;
 	white-space: nowrap;
 }
-.memory-pin button + button svg {
+.memory-pin .memory-plans svg {
 	color: var(--color-accent);
 }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -45,6 +46,9 @@
 			-webkit-backdrop-filter: blur(16px) saturate(150%);
 		}
 	}
+}
+.memory-plans {
+	margin-inline-start: auto;
 }
 .memory-calendar {
 	display: grid;
@@ -166,11 +170,21 @@
 	}
 }
 @container (max-width: 600px) {
-	.memory-tick small,
-	.memory-tick strong {
-		position: absolute;
-		right: 0;
-		bottom: 5px;
+	.memory-tick small {
+		display: none;
+	}
+	.memory-tick {
+		gap: 2px;
+		right: 3px;
+	}
+	.memory-tick::after {
+		width: 6px;
+	}
+	.memory-tick.memory-current::after,
+	.memory-tick.memory-focus::after,
+	.memory-tick.memory-month::after,
+	.memory-tick:nth-child(5n + 1)::after {
+		width: 10px;
 	}
 	.memory-pin button {
 		font-size: var(--text-caption);
@@ -194,7 +208,7 @@
 	.memory-pin button {
 		padding-inline: var(--spacing-2);
 	}
-	.memory-pin button:first-child > svg:first-child {
+	.memory-pin button:not(.memory-plans) > svg:first-child {
 		display: none;
 	}
 }

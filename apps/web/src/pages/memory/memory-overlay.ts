@@ -26,8 +26,8 @@ export function useOverlayBox(timeline: HTMLElement | null, scroller: HTMLElemen
 			const padTop = Number.parseFloat(style.paddingTop) || 0;
 			const padBottom = Number.parseFloat(style.paddingBottom) || 0;
 			const next = {
-				top: view.top - outer.top + (document.documentElement.dataset.nativeMobile === "true" ? padTop : 0),
-				bottom: outer.bottom - view.bottom + (document.documentElement.dataset.nativeMobile === "true" ? padBottom : 0),
+				top: view.top - outer.top + padTop,
+				bottom: outer.bottom - view.bottom + padBottom,
 				left: column.left - outer.left,
 				width: column.width,
 			};

@@ -1,5 +1,6 @@
 import { devices, expect, type Page, type TestInfo, test } from "@playwright/test";
 import type { MeetingRecord, MemoryDayPage, MemoryFileContent, MemoryFileRevision, Schedule } from "@yonder/protocol";
+import { day, entry } from "../apps/web/src/pages/memory/memory-timeline-fixture.ts";
 import { memoryFileRoute, memoryFolderRoute } from "../apps/web/src/pages/memory/memory-view.ts";
 import { conversation, isolateChat } from "./chat-fixture.ts";
 
@@ -464,4 +465,54 @@ test.describe("memory on a phone", () => {
 	test("keeps the owner flow and missing route errors visible on mobile", async ({ page }, testInfo) => {
 		await exerciseMemory(page, testInfo, true);
 	});
+});
+
+test("calendar fills the previous month on demand, retries a failed page and lands on a real day", async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 760 });
+	await isolateChat(page);
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await page.clock.setFixedTime(new Date("2026-12-21T12:00:00Z"));
+	const days = (month: string, numbers: number[]) =>
+		numbers.map((n) => {
+			const date = `2026-${month}-${String(n).padStart(2, "0")}`;
+			return day(
+				date,
+				["09", "14"].map((hour) => ({
+					type: "entry",
+					entry: entry(`${date}-${hour}`, "note", "阅读笔记", { at: `${date}T${hour}:00:00` }),
+				})),
+			);
+		});
+	const first = days(
+		"12",
+		Array.from({ length: 14 }, (_, i) => 21 - i),
+	);
+	const second = [...days("12", [7, 6, 5, 4, 3, 2, 1]), ...days("11", [30, 27, 22, 19, 16, 10, 1])];
+	const requests: (string | null)[] = [];
+	await page.route("**/v1/memory/days**", (route) => {
+		const cursor = new URL(route.request().url()).searchParams.get("cursor");
+		requests.push(cursor);
+		if (!cursor) return route.fulfill({ json: { items: first, nextCursor: "older" } });
+		if (requests.length === 2)
+			return route.fulfill({ status: 404, json: { error: { code: "not_found", message: "missing" } } });
+		if (cursor === "older") return route.fulfill({ json: { items: second, nextCursor: "october" } });
+		return route.fulfill({ json: { items: days("10", [12, 1]), nextCursor: null } });
+	});
+	await page.goto("/memory");
+	const dateButton = page.locator(".memory-pin").getByRole("button", { name: /12月/ });
+	await expect(dateButton).toBeVisible();
+	expect(requests).toEqual([null]);
+	await dateButton.click();
+	const calendar = page.getByRole("dialog", { name: "按日期跳转" });
+	await calendar.getByRole("button", { name: "重试" }).click();
+	await expect(calendar.getByRole("button", { name: "12月1日", exact: true })).toBeEnabled();
+	expect(requests).toEqual([null, "older", "older"]);
+	await calendar.getByRole("button", { name: "2026年11月" }).click();
+	await expect(calendar.getByRole("button", { name: "2026年10月" })).toBeEnabled();
+	await expect(calendar.getByRole("button", { name: "11月28日", exact: true })).toBeDisabled();
+	await calendar.getByRole("button", { name: "11月27日", exact: true }).click();
+	await expect(calendar).toBeHidden();
+	await expect(page.locator("#memory-day-2026-11-27")).toBeInViewport();
+	await expect(page.locator(".memory-pin")).toContainText("11月27日");
+	expect(requests).toEqual([null, "older", "older", "october"]);
 });

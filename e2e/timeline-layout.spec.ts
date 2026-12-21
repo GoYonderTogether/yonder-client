@@ -1,0 +1,154 @@
+import { expect, type Page, test } from "@playwright/test";
+import { conversation, isolateChat } from "./chat-fixture.ts";
+import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
+
+async function seedTimeline(page: Page, dark: boolean) {
+	await isolateChat(page, { dark });
+	await page.clock.setFixedTime(new Date("2026-12-21T08:30:00Z"));
+	const at = "2026-12-21T10:30:00Z";
+	await page.route("**/v1/schedules", (route) =>
+		route.fulfill({
+			json: {
+				items: [
+					{
+						id: "walk",
+						conversationId: conversation.id,
+						title: "晚间散步",
+						kind: "once",
+						action: "reminder",
+						weekdays: [],
+						timezone: "Asia/Shanghai",
+						status: "active",
+						nextRunAt: at,
+						at,
+					},
+				],
+			},
+		}),
+	);
+	const items = Array.from({ length: 36 }, (_, n) => {
+		const date = new Date(Date.UTC(2026, 11, 21 - n)).toISOString().slice(0, 10);
+		return {
+			date,
+			state: "ready",
+			failure: null,
+			digest: { steps: null, places: 0, photos: 0 },
+			digestPath: `/digests/day/${date}.md`,
+			blocks:
+				n === 0
+					? []
+					: ["整理周末徒步的照片", "在公园附近找到一间新的咖啡馆", "约朋友一起去看展览"].map((title, i) => ({
+							type: "entry",
+							entry: {
+								id: date + i,
+								at: `${date}T0${9 - i * 3}:00:00Z`,
+								title,
+								kind: "ai",
+								body: "把这一段路记了下来。",
+								media: [],
+								mediaCount: 0,
+								materials: [],
+								tags: [],
+								people: [],
+								links: [],
+								sources: [],
+								visibility: "private",
+								weight: 2,
+								deletable: true,
+							},
+						})),
+		};
+	});
+	await page.route("**/v1/memory/days**", (route) => route.fulfill({ json: { items, nextCursor: null } }));
+	await page.route("**/v1/memory/files/content**", (route) =>
+		route.fulfill({
+			json: {
+				path: new URL(route.request().url()).searchParams.get("path"),
+				title: "当天总结",
+				kind: "note",
+				updatedBy: "bot:weekly",
+				updatedByName: "助手",
+				updatedAt: at,
+				content: "天气晴朗，选好徒步路线，和朋友约好下周在湖边碰面。",
+				sources: [],
+				links: [],
+			},
+		}),
+	);
+}
+
+for (const [width, height] of [
+	[1470, 799],
+	[390, 844],
+	[320, 680],
+] as const) {
+	test.describe(`timeline controls ${width}`, () => {
+		test.use({
+			viewport: { width, height },
+			reducedMotion: "reduce",
+			serviceWorkers: "block",
+			deviceScaleFactor: 2,
+			hasTouch: width < 400,
+			isMobile: width < 400,
+			...(width < 400 ? { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)" } : {}),
+		});
+		test("date, plans and the scrubber stay clear of shell controls", async ({ page }, info) => {
+			await seedTimeline(page, width === 320);
+			if (width === 1470) await simulateDesktopListHost(page);
+			await page.goto("/memory");
+			const pin = page.locator(".memory-pin");
+			const rail = page.locator(".memory-rail");
+			await expect(pin.getByRole("button", { name: "接下来" })).toBeVisible();
+			await expect(rail).toBeVisible();
+			await expect(page.locator(".tl-card").first()).toBeVisible();
+			await page.screenshot({ path: info.outputPath("first.png"), animations: "disabled", scale: "css" });
+			const date = pin.getByRole("button").first();
+			const header = page.locator(".tl-day-head").first();
+			const heightAboveDay =
+				(await header.evaluate((el) => el.getBoundingClientRect().top)) -
+				(await date.evaluate((el) => el.getBoundingClientRect().bottom));
+			expect(heightAboveDay).toBeGreaterThan(0);
+			expect(heightAboveDay).toBeLessThan(28);
+			expect(
+				await pin.evaluate((el) => {
+					const fade = el.parentElement?.querySelector("[data-floating-frame-header]");
+					return !fade || Number(getComputedStyle(el).zIndex) > Number(getComputedStyle(fade).zIndex);
+				}),
+			).toBe(true);
+			expect(
+				await rail.evaluate((el) => {
+					const dock = document.querySelector("[data-mobile-dock]");
+					const track = el.getBoundingClientRect();
+					return (
+						(!dock || track.bottom <= dock.getBoundingClientRect().top) &&
+						[...document.querySelectorAll(".tl-day")].every((day) => day.getBoundingClientRect().right <= track.left)
+					);
+				}),
+			).toBe(true);
+			await rail.press("PageDown");
+			await expect(rail).toHaveAttribute("aria-valuenow", "29");
+			await page.screenshot({ path: info.outputPath("scrolled.png"), animations: "disabled", scale: "css" });
+			await pin.getByRole("button", { name: "接下来" }).click();
+			const plans = page.getByRole("dialog", { name: "接下来" });
+			await expect(plans.getByRole("button", { name: /晚间散步/ })).toBeVisible();
+			await page.keyboard.press("Escape");
+			await expect(plans).toBeHidden();
+			await date.click();
+			await page.locator(".memory-calendar").getByRole("button", { name: "2026年11月", exact: true }).click();
+			await page.locator(".memory-calendar").getByRole("button", { name: "11月16日", exact: true }).click();
+			await expect(rail).toHaveAttribute("aria-valuenow", "1");
+			await expect(date).toHaveText(/11月16日/);
+			const last = page.locator(".tl-day").last();
+			await expect(last).toBeInViewport();
+			await last.locator(".tl-card-open").first().click();
+			const pane = page.locator(width < 400 ? '[data-page-layer="side"]' : "[data-detail-pane]");
+			await pane.getByRole("button", { name: width < 400 ? "返回" : "关闭全部", exact: true }).click();
+			await expect(rail).toHaveAttribute("aria-valuenow", "1");
+			await expect(date).toHaveText(/11月16日/);
+			await expect(last).toBeInViewport();
+			await rail.press("End");
+			await expect(rail).toHaveAttribute("aria-valuenow", "36");
+			await expect(header).toBeInViewport();
+		});
+	});
+}

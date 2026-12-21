@@ -80,25 +80,34 @@ export function TimelineDaySection({ day, now, after }: { day: TimelineDay; now?
 		memoir.events,
 	);
 	const ahead = day.events.filter((event) => event.upcoming);
+	const stats = day.digest && (day.digest.steps != null || day.digest.places || day.digest.photos);
+	const summaryOnly = !day.events.length && !day.stays?.length;
+	const weekOnly = summaryOnly && day.weekDigestPath && !day.digestPath && !day.lead && !stats && !day.failure;
+	const range = day.weekDigestPath ? summaryRange(day.weekDigestPath, day.date) : "";
 	return (
 		<section
 			id={`memory-day-${day.date}`}
-			className="tl-day"
+			className={cn("tl-day", summaryOnly && "tl-summary-only", weekOnly && "tl-week-only")}
 			data-day={day.date}
-			aria-label={named ? `${named.name} ${named.sub}` : day.date}
+			aria-label={weekOnly ? undefined : named ? `${named.name} ${named.sub}` : day.date}
 		>
-			<header className="tl-day-head">
-				<strong>{memoryFormat.date(day.date, i18n.language, false)}</strong>
-				<span>{weekday}</span>
-			</header>
-			{day.lead ? <p className="tl-narration">{day.lead}</p> : null}
-			{day.digestPath ? <DaySummary path={day.digestPath} /> : null}
+			{weekOnly ? null : (
+				<header className="tl-day-head">
+					<strong>{memoryFormat.date(day.date, i18n.language, false)}</strong>
+					<span>{weekday}</span>
+				</header>
+			)}
+			{day.digestPath ? (
+				<DaySummary path={day.digestPath} date={day.date} />
+			) : day.lead ? (
+				<p className="tl-narration">{day.lead}</p>
+			) : null}
 			{day.state === "failed" && day.failure ? (
 				<p role="alert" className="memory-error-line wrap-anywhere">
 					{day.failure}
 				</p>
 			) : null}
-			{day.digest && (day.digest.steps != null || day.digest.places || day.digest.photos) ? (
+			{day.digest && stats ? (
 				<p className="memory-digest">
 					{day.digest.steps != null ? (
 						<span>
@@ -142,19 +151,13 @@ export function TimelineDaySection({ day, now, after }: { day: TimelineDay; now?
 			) : null}
 			{after}
 			<Moments events={past} />
-			{isToday && now ? (
+			{isToday && now && ahead.length > 0 ? (
 				<p className="tl-now">
 					<time dateTime={now.toISOString()}>{t("memory.now", { time: memoryFormat.time(now, i18n.language) })}</time>
 				</p>
 			) : null}
 			<Moments events={ahead} />
-			{day.weekDigestPath ? (
-				<WeekSummary
-					path={day.weekDigestPath}
-					range={summaryRange(day.weekDigestPath, day.date)}
-					onJump={host.onJump}
-				/>
-			) : null}
+			{day.weekDigestPath ? <WeekSummary path={day.weekDigestPath} range={range} onJump={host.onJump} /> : null}
 		</section>
 	);
 }

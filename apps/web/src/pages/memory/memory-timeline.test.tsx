@@ -289,8 +289,25 @@ test("the clock rolls into a new day and drops days without records", () => {
 	expect(screen.getByText("Planned task")).toBeVisible();
 	expect(document.getElementById("memory-day-2026-11-14")).toBeNull();
 	act(() => vi.advanceTimersByTime(1000));
-	const section = screen.getByRole("region", { name: /Today.*November 17/ });
-	expect(within(section).getByText("Now 00:00")).toBeVisible();
+	expect(data.refetch).toHaveBeenCalled();
+	expect(screen.queryByRole("region", { name: /Today.*November 17/ })).toBeNull();
+	expect(document.querySelector(".tl-now")).toBeNull();
 	expect(document.getElementById(`memory-day-${today.date}`)).toBeNull();
 	expect(screen.getByRole("button", { name: /AI turned both meetings into a follow-up list/ })).toBeVisible();
+});
+
+test("no placeholder day between real history, daily totals and a pending empty today", () => {
+	data.query = pages([
+		day(today.date, [], { state: "organizing" }),
+		older,
+		day("2026-11-09", []),
+		day("2026-11-12", [], { digest: { steps: 1440, places: 0, photos: 0 } }),
+	]);
+	show();
+	expect([...document.querySelectorAll("[data-day]")].map((section) => section.getAttribute("data-day"))).toEqual([
+		"2026-11-12",
+		"2026-11-08",
+	]);
+	expect(screen.getByText("1,440 steps")).toBeVisible();
+	expect(document.querySelector(".tl-now")).toBeNull();
 });

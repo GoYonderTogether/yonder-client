@@ -1,5 +1,5 @@
 import { cn } from "@yonder/ui-components";
-import { type CSSProperties, type PointerEvent, useState } from "react";
+import { type CSSProperties, type PointerEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { parseDay } from "./memory-format.ts";
 
@@ -17,18 +17,32 @@ export function MemoryRail({
 	current,
 	style,
 	onJump,
+	onScroll,
 	scroller,
 }: {
 	days: RailDay[];
 	current: number;
 	style: CSSProperties;
 	onJump: (date: string) => void;
+	onScroll: () => void;
 	scroller: HTMLElement;
 }) {
 	const { t, i18n } = useTranslation();
 	const [preview, setPreview] = useState<number | null>(null);
+	const rail = useRef<HTMLDivElement>(null);
+	const [height, setHeight] = useState(0);
+	const visible = days.length > 1 && !!days[current];
+	useLayoutEffect(() => {
+		const element = rail.current;
+		if (!visible || !element) return;
+		const observer = new ResizeObserver(() => setHeight(element.clientHeight));
+		observer.observe(element);
+		return () => observer.disconnect();
+	}, [visible]);
 	const active = days[current];
 	if (!active || days.length < 2) return null;
+	// Sample the marks, never the selectable dates. Dense histories still have space between ticks.
+	const step = Math.max(1, Math.ceil((days.length * 7) / (height || 600)));
 	const clamp = (n: number) => Math.max(0, Math.min(n, days.length - 1));
 	const target = (e: PointerEvent<HTMLDivElement>) => {
 		const rect = e.currentTarget.getBoundingClientRect();
@@ -42,6 +56,7 @@ export function MemoryRail({
 	return (
 		<div
 			className="memory-rail"
+			ref={rail}
 			style={{ ...style, maxHeight: Math.max(60, days.length * 23) }}
 			role="slider"
 			tabIndex={0}
@@ -70,10 +85,11 @@ export function MemoryRail({
 				}
 			}}
 			onWheel={(e) => {
+				onScroll();
 				scroller.scrollTop += e.deltaY;
 			}}
 			onPointerDown={(e) => {
-				if (!e.isPrimary) return;
+				if (!e.isPrimary || e.button !== 0) return;
 				e.currentTarget.setPointerCapture(e.pointerId);
 				setPreview(target(e));
 			}}
@@ -90,33 +106,37 @@ export function MemoryRail({
 				if (!e.currentTarget.hasPointerCapture(e.pointerId)) setPreview(null);
 			}}
 		>
-			{days.map((day, i) => (
-				<div
-					key={day.date}
-					aria-hidden
-					className={cn(
-						"memory-tick",
-						day.monthStart && "memory-month",
-						i === current && "memory-current",
-						preview === i && "memory-focus",
-					)}
-					style={{ top: `${(100 * (i + 0.5)) / days.length}%` }}
-				>
-					{preview === i ? (
-						<div className="memory-hint">
-							<b>
-								{day.name} {day.sub}
-							</b>
-							{day.lead ? <span>{day.lead}</span> : null}
-						</div>
-					) : null}
-					{i === current ? (
-						<strong>{Number(day.date.slice(8))}</strong>
-					) : day.monthStart ? (
-						<small>{parseDay(day.date).toLocaleDateString(i18n.language, { month: "short" })}</small>
-					) : null}
-				</div>
-			))}
+			{days.map((day, i) => {
+				const distance = Math.abs(i - current);
+				if (i !== current && i !== preview && (i % step || distance < step)) return null;
+				return (
+					<div
+						key={day.date}
+						aria-hidden
+						className={cn(
+							"memory-tick",
+							day.monthStart && "memory-month",
+							i === current && "memory-current",
+							preview === i && "memory-focus",
+						)}
+						style={{ top: `${(100 * (i + 0.5)) / days.length}%` }}
+					>
+						{preview === i ? (
+							<div className="memory-hint">
+								<b>
+									{day.name} {day.sub}
+								</b>
+								{day.lead ? <span>{day.lead}</span> : null}
+							</div>
+						) : null}
+						{i === current ? (
+							<strong>{Number(day.date.slice(8))}</strong>
+						) : day.monthStart && distance > step * 2 ? (
+							<small>{parseDay(day.date).toLocaleDateString(i18n.language, { month: "short" })}</small>
+						) : null}
+					</div>
+				);
+			})}
 		</div>
 	);
 }

@@ -87,7 +87,7 @@ export const memoryMessagesEn = {
 	dayBefore: "2 days ago",
 	tomorrow: "Tomorrow",
 	now: "Now {{time}}",
-	backToToday: "Back to today",
+	backToLatest: "Back to latest",
 	dayMeta: "Week {{week}} · {{weekday}}",
 	partSpan: "{{from}} to {{to}}",
 	nextNode: "Next step",

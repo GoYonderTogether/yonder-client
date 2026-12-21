@@ -5,6 +5,7 @@ import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { MemoryRouter } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
+import { digestLead } from "./memory-day-summary.tsx";
 import { BasicMemoryTimeline as MemoryTimeline } from "./memory-timeline.tsx";
 import { day, entry, older, today, yesterday } from "./memory-timeline-fixture.ts";
 import { summaryRange } from "./timeline/timeline-bands.tsx";
@@ -222,9 +223,12 @@ test("a week summary is drawn once, after the newest day's cards, with a line th
 	show();
 	const weekly = document.querySelectorAll(".tl-weekly");
 	expect(weekly).toHaveLength(1);
+	const toggle = screen.getByRole("button", { name: "Week summary · 11.16–11.22" });
+	expect(toggle).toHaveAttribute("aria-expanded", "false");
+	expect(weekly[0]).not.toHaveTextContent("You told more people about Yonder this week");
+	fireEvent.click(toggle);
+	expect(toggle).toHaveAttribute("aria-expanded", "true");
 	expect(weekly[0]).toHaveTextContent("You told more people about Yonder this week");
-	// The week's dates sit between the two rules.
-	expect(within(weekly[0] as HTMLElement).getByText("11.16–11.22")).toBeVisible();
 	// The week closes after the newest day’s events.
 	const newestDay = document.getElementById("memory-day-2026-11-16") as HTMLElement;
 	expect(newestDay.lastElementChild).toBe(weekly[0]);
@@ -237,6 +241,7 @@ test("a week summary is drawn once, after the newest day's cards, with a line th
 });
 
 test("a week with no summary draws no block", () => {
+	data.query = pages([yesterday, older]);
 	show();
 	expect(document.querySelector(".tl-weekly")).toBeNull();
 });
@@ -252,6 +257,61 @@ test("an older weekly link loads the preceding timeline page", () => {
 		data.query = pages([today, yesterday], { hasNextPage: true });
 		show();
 		expect(data.next).toHaveBeenCalled();
+	} finally {
+		window.history.replaceState(null, "", "/");
+	}
+});
+
+test("daily digest is the only opener, without a fabricated event or a duplicate date", () => {
+	const content = "# Daily report\n- 11-12 **Workshop** [started](entry:test). More details.";
+	data.query = pages([day(today.date, []), sampleDay([], { digestPath: "/digests/day/2026-11-12.md" })]);
+	data.file = { data: { content, title: "Workshop notes", path: "/digests/day/2026-11-12.md" } };
+	show();
+	const dayButton = screen.getByRole("button", { name: "Day summary · Workshop started." });
+	expect(document.querySelectorAll(".tl-day")).toHaveLength(1);
+	expect(document.querySelector(".tl-now, .tl-node, .tl-card, .tl-weekly")).toBeNull();
+	expect(screen.queryByText(/More details/)).toBeNull();
+	fireEvent.click(dayButton);
+	expect(screen.getByText(/More details/)).toBeVisible();
+	fireEvent.click(dayButton);
+	expect(screen.queryByText(/More details/)).toBeNull();
+});
+
+test("digest excerpts remove only the same day's repeated date", () => {
+	expect(digestLead("# 日记\n- 12-19 录下了风声。明天出发。", "2026-12-19")).toBe("录下了风声。");
+	expect(digestLead("- **2026年12月19日**：出发", "2026-12-19")).toBe("出发");
+	expect(digestLead("1. 12-18 收到的照片", "2026-12-19")).toBe("12-18 收到的照片");
+});
+
+test("a week-only anchor opens the complete digest without claiming a daily record", () => {
+	const range = "2026-11-07--2026-11-13";
+	const path = `/digests/week/${range}.md`;
+	window.history.replaceState(null, "", `/memory/timeline#memory-week-${range}`);
+	try {
+		data.query = pages([sampleDay([], { weekDigestPath: path })]);
+		data.file = { data: { path, title: "Week notes", content: "Digest text.\n\nSecond paragraph." } };
+		show();
+		const toggle = screen.getByRole("button", { name: "Week summary · 11.7–11.13" });
+		expect(toggle).toHaveAttribute("aria-expanded", "true");
+		expect(document.querySelector(".tl-day-head, .tl-day-summary, .tl-now, .tl-node")).toBeNull();
+		expect(screen.getByText("Second paragraph.")).toBeVisible();
+		expect(document.getElementById(`memory-week-${range}`)?.scrollIntoView).toHaveBeenCalled();
+		fireEvent.click(toggle);
+		expect(screen.queryByText("Second paragraph.")).toBeNull();
+	} finally {
+		window.history.replaceState(null, "", "/");
+	}
+});
+
+test("a linked day in the loaded history scrolls once without requesting another page", () => {
+	window.history.replaceState(null, "", "/memory/timeline#memory-day-2026-11-12");
+	try {
+		data.next.mockClear();
+		data.query = pages([today, sampleDay([], { digestPath: "/digests/day/2026-11-12.md" })], { hasNextPage: true });
+		show();
+		expect(data.next).not.toHaveBeenCalled();
+		const target = document.getElementById("memory-day-2026-11-12");
+		expect(target?.scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "start" });
 	} finally {
 		window.history.replaceState(null, "", "/");
 	}
