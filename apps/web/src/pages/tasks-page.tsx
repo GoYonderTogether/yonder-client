@@ -1,62 +1,36 @@
-import { EmptyState, Segmented, TaskGlyph } from "@yonder/ui-components";
+import { EmptyState, IconButton } from "@yonder/ui-components";
 import type { useItemSession } from "@yonder/ui-data";
 import { ListFrame, PageFrame } from "@yonder/ui-shell";
+import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
+import { Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Navigate } from "react-router";
-import { localFilesSupported } from "../lib/local-files.ts";
 import { isLocalTaskId, NEW_LOCAL_TASK } from "../lib/local-task-route.ts";
 import { ItemDetailPage } from "./items-detail.tsx";
-import { ItemsList } from "./items-list.tsx";
 import { LocalTaskPage } from "./local-task-page.tsx";
-import { LocalItemsList } from "./local-task-rows.tsx";
-import { TaskActions } from "./task-actions.tsx";
 import { WatchesTab } from "./watches-tab.tsx";
-
-/**
- * 「任务 | 持续关注」 (tasks-redesign SPEC §3.2): the task tab lists ongoing goals and work,
- * the watch tab shows connected apps and scheduled tasks.
- */
 export function TasksList({
-	scheduled,
-	selectedItemId = null,
-	onChange,
 	onOpenItem,
-	onAddItem,
 	onAddGoal,
+	onManage,
 }: {
-	scheduled: boolean;
-	selectedItemId?: string | null;
-	onChange: (scheduled: boolean) => void;
 	onOpenItem: (id: string) => void;
-	/** 「+」 on 「事项」: open one new draft for all models. */
-	onAddItem: () => void;
-	/** 「+」 on 「持续关注」 drafts a scheduled task with the main Bot. */
 	onAddGoal: () => void;
+	onManage: () => void;
 }) {
 	const { t } = useTranslation();
-	const ItemList = localFilesSupported() ? LocalItemsList : ItemsList;
 	return (
 		<ListFrame
 			title={t("nav.tasks")}
-			action={<TaskActions scheduled={scheduled} onAddItem={onAddItem} onAddGoal={onAddGoal} />}
-			afterTopBar={
-				<Segmented
-					size="page"
-					options={[
-						{ value: "items", label: t("tasks.tabItems") },
-						{ value: "watch", label: t("tasks.tabWatches") },
-					]}
-					value={scheduled ? "watch" : "items"}
-					onChange={(value) => onChange(value === "watch")}
-					aria-label={t("nav.tasks")}
-				/>
+			action={
+				<IconButton size="sm" aria-label={t("tasks.create")} onClick={onAddGoal}>
+					<Plus size={ICON_SIZE.lg} strokeWidth={ICON_STROKE.normal} aria-hidden />
+				</IconButton>
 			}
 		>
-			{scheduled ? (
-				<WatchesTab onOpenItem={onOpenItem} />
-			) : (
-				<ItemList selectedItemId={selectedItemId} onOpen={onOpenItem} />
-			)}
+			<div className="mx-auto w-full max-w-[var(--width-reading)]">
+				<WatchesTab onManage={onManage} onOpenItem={onOpenItem} />
+			</div>
 		</ListFrame>
 	);
 }
@@ -68,7 +42,7 @@ export function TaskPage({
 	readActive,
 	onOpenConversation,
 }: {
-	taskId: string | null;
+	taskId: string;
 	session: ReturnType<typeof useItemSession>;
 	disconnected: boolean;
 	readActive: boolean;
@@ -76,7 +50,7 @@ export function TaskPage({
 }) {
 	const { t } = useTranslation();
 	if (taskId === NEW_LOCAL_TASK) return <Navigate to="/tasks/new" replace />;
-	if (taskId && isLocalTaskId(taskId)) return <LocalTaskPage id={taskId} />;
+	if (isLocalTaskId(taskId)) return <LocalTaskPage id={taskId} />;
 	if (taskId === "new")
 		return (
 			<PageFrame title={<h1 className="truncate">{t("tasks.newItemHeading")}</h1>} titleAlign="start">
@@ -85,22 +59,14 @@ export function TaskPage({
 				</div>
 			</PageFrame>
 		);
-	if (taskId)
-		return (
-			<ItemDetailPage
-				key={taskId}
-				itemId={taskId}
-				session={session}
-				disconnected={disconnected}
-				readActive={readActive}
-				onOpenConversation={onOpenConversation}
-			/>
-		);
 	return (
-		<PageFrame title={null}>
-			<div className="flex flex-1 items-center justify-center">
-				<EmptyState icon={<TaskGlyph size={24} />} title={t("tasks.selectItem")} />
-			</div>
-		</PageFrame>
+		<ItemDetailPage
+			key={taskId}
+			itemId={taskId}
+			session={session}
+			disconnected={disconnected}
+			readActive={readActive}
+			onOpenConversation={onOpenConversation}
+		/>
 	);
 }

@@ -24,7 +24,7 @@ function shell(width: number, side: SideStack | undefined, onBack = vi.fn(), des
 			tab={{
 				current: "memory",
 				onSelect: vi.fn(),
-				labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" },
+				labels: { ai: "AI", memory: "Memory", tasks: "Tasks" },
 				ariaLabel: "Tabs",
 			}}
 			meLabel="Me"

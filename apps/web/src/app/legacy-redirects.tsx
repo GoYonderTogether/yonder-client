@@ -29,6 +29,7 @@ function LegacyConversation() {
 
 export function legacyRedirectRoutes() {
 	return [
+		<Route key="ideas" path="/ideas/*" element={<Redirect to={AI_PATH} />} />,
 		<Route key="messages" path="/messages" element={<Redirect to={AI_PATH} />} />,
 		<Route key="messages-main" path="/messages/main" element={<Redirect to={AI_PATH} />} />,
 		<Route key="visits" path="/messages/bot-visits/*" element={<Redirect to={AI_PATH} />} />,

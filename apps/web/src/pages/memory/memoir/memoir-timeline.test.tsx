@@ -22,7 +22,7 @@ vi.mock("../memory-timeline.tsx", () => ({ BasicMemoryTimeline: () => <div>Origi
 vi.mock("../memory-file.tsx", () => ({ MemoryFilePage: ({ path }: { path: string }) => <div>{path}</div> }));
 vi.mock("@yonder/ui-data", async (original) => ({
 	...(await original<typeof import("@yonder/ui-data")>()),
-	useMe: () => ({ data: { member: { id: "owner" } } }),
+	useSchedules: () => ({}),
 }));
 const show = () =>
 	render(
@@ -49,13 +49,15 @@ test("a saved memoir choice with its files removed opens the timeline", () => {
 	show();
 	expect(screen.getByText("Original timeline")).toBeVisible();
 });
-test("malformed period stays readable as a file and timeline preference survives another render", () => {
+test("timeline opens first and a malformed memoir stays readable as a file", () => {
 	state.memoir.path = "/notes/memoir/period/index.md";
 	const view = show();
+	expect(screen.getByText("Original timeline")).toBeVisible();
+	fireEvent.click(screen.getByRole("radio", { name: "回忆" }));
 	expect(screen.getByText(state.memoir.path)).toBeVisible();
 	fireEvent.click(screen.getByRole("radio", { name: "时间线" }));
 	expect(screen.getByText("Original timeline")).toBeVisible();
-	expect(localStorage.getItem("yonder.memory.mode:owner")).toBe("timeline");
+
 	view.unmount();
 	show();
 	expect(screen.getByText("Original timeline")).toBeVisible();

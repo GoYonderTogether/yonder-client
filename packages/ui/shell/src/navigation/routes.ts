@@ -1,7 +1,7 @@
 /** The three layers and the shared tab registry (11-布局和页面层级, third edition). */
 export type Layer = "tab" | "detail" | "overlay";
 
-export const TABS = ["ai", "tasks", "memory", "ideas"] as const;
+export const TABS = ["ai", "memory", "tasks"] as const;
 export const MOBILE_TABS = TABS;
 export type TabId = (typeof TABS)[number];
 
@@ -15,7 +15,6 @@ export interface TabSpec {
 export const TAB_SPECS: Record<TabId, TabSpec> = {
 	ai: { id: "ai", path: "/ai", hasList: false, composer: true },
 	memory: { id: "memory", path: "/memory", hasList: true, composer: true },
-	ideas: { id: "ideas", path: "/ideas", hasList: true, composer: true },
 	tasks: { id: "tasks", path: "/tasks", hasList: true, composer: true },
 };
 
@@ -47,7 +46,6 @@ export const ROUTES: readonly RouteEntry[] = [
 	{ path: "/memory/timeline", layer: "detail", tab: "memory" },
 	{ path: "/memory/g/:group", layer: "detail", tab: "memory" },
 	{ path: "/memory/files/:path", layer: "detail", tab: "memory" },
-	{ path: "/ideas", layer: "tab", tab: "ideas" },
 	{ path: "/tasks", layer: "tab", tab: "tasks" },
 	{ path: "/tasks/scheduled", layer: "tab", tab: "tasks" },
 	{ path: "/tasks/:taskId", layer: "detail", tab: "tasks" },

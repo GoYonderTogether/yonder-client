@@ -180,14 +180,6 @@ export function Panel(props: Demo & { tab: TabId }) {
 	if (tab === "ai") return <Chat {...props} />;
 	const list = sources(t);
 	const source = list[[0, 0, 1, 2, 3][period] ?? 0] ?? list[0];
-	const img = [0, 1, 3, 3, 2][period] ?? 0;
-	const idea = [
-		t("画一张港口的散步地图", "Sketch a map of the harbor"),
-		t("每年生日，和妈妈尝一种新口味", "A new birthday flavor with Mum every year"),
-		t("把蓝格子桌布画进菜单", "Sketch the blue tablecloth for a menu"),
-		t("做一本旅行食谱，从番茄面开始。", "A travel cookbook starting with tomato pasta."),
-		t("给妈妈做一本海边相册", "Make Mum a coastal photo book"),
-	][period];
 	const todo = [
 		t("收藏码头附近的小店", "Save a place near the pier"),
 		t("记下妈妈最喜欢的口味", "Record Mum’s favorite flavor"),
@@ -197,50 +189,28 @@ export function Panel(props: Demo & { tab: TabId }) {
 	][period];
 	return (
 		<div className="ideas" key={period}>
-			<h3>{tab === "ideas" ? t("灵感", "Ideas") : t("任务", "Tasks")}</h3>
-			{tab === "ideas" ? (
-				<ListGroup appearance="plain">
-					<ListRow
-						onClick={(e) => open(img, e)}
-						title={
-							<>
-								<img src={thumbnails[img]} alt="" />
-								{idea}
-							</>
-						}
-						wrapTitle
-					/>
-					<ListRow
-						leading={<MapPin size={17} />}
-						title={t("明年六月，再去海边。", "Back to the coast next June.")}
-						wrapTitle
-						chevron
-						onClick={() => open("plan")}
-					/>
-				</ListGroup>
-			) : (
-				<ListGroup>
-					<ListRow
-						leading={period ? <Brand source={source} size={24} /> : <MapPin size={19} />}
-						title={todo}
-						subtitle={period ? source.who : t("今天", "Today")}
-						wrapTitle
-						chevron
-						onClick={(e) => (period ? open(source) : open(0, e))}
-					/>
-					<ListRow
-						leading={<CalendarDays size={21} />}
-						title={
-							added
-								? t("已加入计划 · 和妈妈去海边", "Saved · Back to the coast with Mum")
-								: t("待确认 · 妈妈的生日安排", "For review · Mum’s birthday")
-						}
-						chevron
-						wrapTitle
-						onClick={() => open("plan")}
-					/>
-				</ListGroup>
-			)}
+			<h3>{t("持续关注", "Following")}</h3>
+			<ListGroup>
+				<ListRow
+					leading={period ? <Brand source={source} size={24} /> : <MapPin size={19} />}
+					title={todo}
+					subtitle={period ? source.who : t("今天", "Today")}
+					wrapTitle
+					chevron
+					onClick={(e) => (period ? open(source) : open(0, e))}
+				/>
+				<ListRow
+					leading={<CalendarDays size={21} />}
+					title={
+						added
+							? t("已加入计划 · 和妈妈去海边", "Saved · Back to the coast with Mum")
+							: t("待确认 · 妈妈的生日安排", "For review · Mum’s birthday")
+					}
+					chevron
+					wrapTitle
+					onClick={() => open("plan")}
+				/>
+			</ListGroup>
 		</div>
 	);
 }

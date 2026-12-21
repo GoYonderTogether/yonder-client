@@ -1,6 +1,6 @@
 export const tasksMessagesZhCN = {
-	tabItems: "任务",
-	tabWatches: "持续关注",
+	manageSources: "管理连接器",
+	noSources: "暂无自动整理的来源",
 	watchConnectors: "自动整理",
 	watchSchedules: "计划与提醒",
 	watchGoals: "长期目标",
@@ -18,7 +18,6 @@ export const tasksMessagesZhCN = {
 	paused: "已暂停",
 	needsYou: "等你确认",
 	emptyTitle: "还没有事项",
-	selectItem: "选择一个事项查看",
 	emptyScheduled: "还没有关注或目标",
 	expandBotConversation: "展开 {{name}} 对话",
 	scheduleTitle: "标题",

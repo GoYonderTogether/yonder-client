@@ -1,4 +1,4 @@
-import { IdeasPage, MemoryList, MemoryPage, TaskPage, TasksList } from "../lazy-tabs.ts";
+import { MemoryList, MemoryPage, TaskPage, TasksList } from "../lazy-tabs.ts";
 import type { FrameScreenContext, FrameScreens } from "./context.ts";
 
 /** 「记忆」: the memory home and its files; the list and the page are one tree. */
@@ -9,25 +9,18 @@ export function memoryScreens(ctx: FrameScreenContext): FrameScreens {
 	};
 }
 
-/** 「灵感」: a page of cards, so the computer shows it as the page and the phone as the tab's list. */
-export function ideasScreens(ctx: FrameScreenContext & { phone: boolean }): FrameScreens {
-	return ctx.phone ? { list: <IdeasPage />, content: null } : { list: null, content: <IdeasPage /> };
-}
-
-/** 「任务」: items and goals. */
 export function tasksScreens(ctx: FrameScreenContext & { phone: boolean }): FrameScreens {
-	const { navigation, selection, taskSelection } = ctx;
+	const { navigation, taskSelection } = ctx;
+	const watches = (
+		<TasksList
+			onOpenItem={(id) => navigation.open(`/tasks/${encodeURIComponent(id)}`)}
+			onAddGoal={ctx.preset.addGoal}
+			onManage={() => navigation.open("/me/connectors")}
+		/>
+	);
+	if (!taskSelection) return ctx.phone ? { list: watches, content: null } : { list: null, content: watches };
 	return {
-		list: (
-			<TasksList
-				scheduled={selection === "scheduled"}
-				selectedItemId={ctx.desktop ? taskSelection : null}
-				onChange={(value) => (ctx.phone ? navigation.replace : navigation.open)(value ? "/tasks/scheduled" : "/tasks")}
-				onOpenItem={(id) => navigation.open(`/tasks/${encodeURIComponent(id)}`)}
-				onAddItem={() => navigation.open("/tasks/new")}
-				onAddGoal={ctx.preset.addGoal}
-			/>
-		),
+		list: watches,
 		content: (
 			<TaskPage
 				taskId={taskSelection}

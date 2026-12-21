@@ -10,7 +10,7 @@ test("the macOS inset reserves a draggable 52px row above the avatar", () => {
 		<Rail
 			current="ai"
 			onSelect={vi.fn()}
-			labels={{ ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" }}
+			labels={{ ai: "AI", memory: "Memory", tasks: "Tasks" }}
 			ariaLabel="Tabs"
 			renderAvatar={() => <span>avatar</span>}
 			onOpenMe={vi.fn()}
@@ -38,7 +38,7 @@ test("the Tasks tab is selected while AI keeps its accessible unread count", () 
 		<Rail
 			current="tasks"
 			onSelect={select}
-			labels={{ ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" }}
+			labels={{ ai: "AI", memory: "Memory", tasks: "Tasks" }}
 			ariaLabel="Tabs"
 			renderAvatar={() => null}
 			onOpenMe={vi.fn()}
@@ -61,7 +61,7 @@ test("AI shows 99+ past 99, and a plain dot when only muted chats are unread", (
 		<Rail
 			current="tasks"
 			onSelect={vi.fn()}
-			labels={{ ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" }}
+			labels={{ ai: "AI", memory: "Memory", tasks: "Tasks" }}
 			ariaLabel="Tabs"
 			renderAvatar={() => null}
 			onOpenMe={vi.fn()}
@@ -83,7 +83,7 @@ test("AI shows 99+ past 99, and a plain dot when only muted chats are unread", (
 test("every tab changes from a hollow outline to the filled glyph when selected", () => {
 	const props: Omit<RailProps, "current"> = {
 		onSelect: vi.fn(),
-		labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" },
+		labels: { ai: "AI", memory: "Memory", tasks: "Tasks" },
 		ariaLabel: "Tabs",
 		renderAvatar: () => null,
 		onOpenMe: vi.fn(),

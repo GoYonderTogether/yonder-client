@@ -1,4 +1,4 @@
-import type { MemoryDay, MemoryLink } from "@yonder/protocol";
+import type { MemoryBlock, MemoryDay, MemoryLink, Schedule } from "@yonder/protocol";
 import { Button, EmptyState } from "@yonder/ui-components";
 import { useMemoryActions, useMemoryDays } from "@yonder/ui-data";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -19,6 +19,7 @@ import { MemoryRail, type RailDay } from "./memory-rail.tsx";
 import { MemoryError, MemoryLoading, useErrorText } from "./memory-status.tsx";
 import { TimelineDaySection, type TimelineHost, TimelineHostProvider } from "./timeline/timeline-cards.tsx";
 import { toTimelineDays } from "./timeline/timeline-model.ts";
+import { UpcomingPlans, upcomingPlans } from "./upcoming-plans.tsx";
 import "./timeline/timeline-cards.css";
 import "./timeline/timeline-part-icons.css";
 
@@ -30,9 +31,11 @@ import "./timeline/timeline-part-icons.css";
 export { MemoirTimeline as MemoryTimeline } from "./memoir/memoir-timeline.tsx";
 
 export function BasicMemoryTimeline({
+	schedules,
 	initialEntry,
 	onEntryLanded,
 }: {
+	schedules?: Schedule[] | undefined;
 	initialEntry?: string | undefined;
 	onEntryLanded?: (() => void) | undefined;
 }) {
@@ -53,9 +56,11 @@ export function BasicMemoryTimeline({
 	const frame = scroller?.parentElement ?? null;
 	const box = useOverlayBox(timeline, scroller);
 	const today = localDay(now);
+	const plans = upcomingPlans(schedules ?? [], now);
+	const hasSchedules = schedules !== undefined;
 	const days = useMemo(
-		() => timelineDays(query.data?.pages.flatMap((page) => page.items) ?? [], today),
-		[query.data, today],
+		() => timelineDays(query.data?.pages.flatMap((page) => page.items) ?? [], today, hasSchedules),
+		[query.data, today, hasSchedules],
 	);
 	const previousDay = useRef(today);
 	const more = useRef<HTMLDivElement>(null);
@@ -285,6 +290,7 @@ export function BasicMemoryTimeline({
 	if (
 		query.isSuccess &&
 		!query.hasNextPage &&
+		!plans.length &&
 		!days.some((day) => day.blocks.length || day.digestPath || day.weekDigestPath || day.state !== "ready")
 	) {
 		return <EmptyState title={t("memory.timelineEmpty")} />;
@@ -315,6 +321,7 @@ export function BasicMemoryTimeline({
 					<TimelineDaySection key={day.date} day={day} now={now} />
 				))}
 			</TimelineHostProvider>
+			{plans.length ? <UpcomingPlans plans={plans} now={now} /> : null}
 			{frame && timeline && scroller && box
 				? createPortal(
 						<>
@@ -352,7 +359,7 @@ export function BasicMemoryTimeline({
 	);
 }
 
-function timelineDays(days: MemoryDay[], today: string): MemoryDay[] {
+function timelineDays(days: MemoryDay[], today: string, hasSchedules: boolean): MemoryDay[] {
 	const current = days.find((day) => day.date === today) ?? {
 		date: today,
 		state: "ready",
@@ -361,16 +368,15 @@ function timelineDays(days: MemoryDay[], today: string): MemoryDay[] {
 		digestPath: null,
 		blocks: [],
 	};
+	// Keep the server's daily plan projection only as a fallback when schedules aren't available.
+	const isRecord = (block: MemoryBlock) =>
+		block.type !== "entry" || block.entry.deletable || !block.entry.id.startsWith("plan-");
 	const history = days.flatMap((day) => {
 		if (day.date === today) return [];
-		// The server only projects scheduled tasks for today. Drop cached ones at midnight.
-		const blocks = day.blocks.filter(
-			(block) => block.type !== "entry" || block.entry.deletable || !block.entry.id.startsWith("plan-"),
-		);
+		const blocks = day.blocks.filter(isRecord);
 		return blocks.length || day.digestPath || day.weekDigestPath || day.state !== "ready" ? [{ ...day, blocks }] : [];
 	});
-	// One direction, like the Photos app: the oldest day at the top, today at the bottom.
-	return [...history.reverse(), current];
+	return [...history.reverse(), hasSchedules ? { ...current, blocks: current.blocks.filter(isRecord) } : current];
 }
 
 const rank = (size: string) => ({ line: 0, note: 1, media: 2, moment: 3 })[size] ?? 0;

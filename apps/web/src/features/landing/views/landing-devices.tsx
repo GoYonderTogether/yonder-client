@@ -31,9 +31,8 @@ function Morning({ t, open }: Demo) {
 
 const navLabels = (t: Copy) => ({
 	ai: "AI",
-	memory: t("记忆", "Memory"),
-	ideas: t("灵感", "Ideas"),
-	tasks: t("任务", "Tasks"),
+	memory: t("时间线", "Timeline"),
+	tasks: t("持续关注", "Following"),
 });
 export function Scene(props: Demo & { meOpen: boolean }) {
 	const { t, open } = props;

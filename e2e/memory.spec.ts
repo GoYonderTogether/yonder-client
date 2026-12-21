@@ -1,5 +1,5 @@
 import { devices, expect, type Page, type TestInfo, test } from "@playwright/test";
-import type { MeetingRecord, MemoryDayPage, MemoryFileContent, MemoryFileRevision } from "@yonder/protocol";
+import type { MeetingRecord, MemoryDayPage, MemoryFileContent, MemoryFileRevision, Schedule } from "@yonder/protocol";
 import { memoryFileRoute, memoryFolderRoute } from "../apps/web/src/pages/memory/memory-view.ts";
 import { conversation, isolateChat } from "./chat-fixture.ts";
 
@@ -198,21 +198,40 @@ async function memoryApi(page: Page, extraRecordings = 0) {
 
 async function exerciseMemory(page: Page, testInfo: TestInfo, phone: boolean) {
 	const api = await memoryApi(page);
+	const tomorrow = new Date(Date.now() + 86400000).toISOString();
+	const schedule: Schedule = {
+		id: "walk",
+		conversationId: conversation.id,
+		goalId: null,
+		title: "晚间散步",
+		instruction: "散步提醒",
+		action: "reminder",
+		message: "出去走一走吧",
+		kind: "once",
+		at: tomorrow,
+		weekdays: [],
+		timezone: "Asia/Shanghai",
+		status: "active",
+		nextRunAt: tomorrow,
+		lastRunAt: null,
+		lastResult: null,
+		createdBy: "user",
+		recentRuns: [],
+		createdAt: "2026-12-01T00:00:00Z",
+		version: 1,
+	};
+
+	await page.route("**/v1/schedules", (route) =>
+		route.fulfill({ json: { items: [schedule, { ...schedule, id: "paused", title: "已暂停", status: "paused" }] } }),
+	);
+	await page.route(`**/v1/schedules/${schedule.id}`, (route) => route.fulfill({ json: schedule }));
 	await page.goto("/memory");
 	await expect(page.locator(`[data-layout-mode="${phone ? "mobile" : "wide"}"]`)).toBeVisible();
 	const privateProfile = page.getByRole("button", { name: "AI 对我的了解" });
-	await expect(privateProfile).toBeVisible();
 	await expect(page.getByRole("region", { name: "我的名片" })).toHaveCount(0);
-	// Phones see the latest entries on the home and open the whole timeline from there; a wide
-	// window shows the timeline beside the column.
-	if (phone) {
-		await expect(page.getByRole("button", { name: /会后决定/ })).toBeVisible();
-		await page.getByRole("button", { name: /会后决定/ }).click();
-		await expect(page.locator("[data-reading-source]:visible").last()).toContainText("会后决定");
-		await page.goBack();
-		await page.getByRole("button", { name: "查看全部时间线" }).click();
-		await expect(page).toHaveURL(/\/memory\/timeline$/);
-	}
+	const files = page.getByRole("button", { name: "文件", exact: true });
+	if (phone) await expect(files).toBeVisible();
+	else await expect(privateProfile).toBeVisible();
 	// A private card carries no visibility mark.
 	await expect(page.getByRole("img", { name: "私人" })).toHaveCount(0);
 	await page
@@ -222,6 +241,10 @@ async function exerciseMemory(page: Page, testInfo: TestInfo, phone: boolean) {
 	await expect(page.getByText("接口在周五完成。")).toBeVisible();
 	const pane = phone ? page.locator('[data-page-layer="side"]') : page.locator("[data-detail-pane]");
 	const closePane = () => pane.getByRole("button", { name: phone ? "返回" : "关闭全部", exact: true }).click();
+	await expect(page.getByRole("button", { name: /已暂停/ })).toHaveCount(0);
+	await page.getByRole("button", { name: /晚间散步/ }).click();
+	await expect(pane.getByText("出去走一走吧")).toBeVisible();
+	await closePane();
 	await page.getByRole("button", { name: "当天总结" }).click();
 	await expect(pane.getByText("接口约定和发布窗口已记录。")).toBeVisible();
 	await page.screenshot({ path: testInfo.outputPath(phone ? "phone-memory-digest.png" : "desktop-memory-digest.png") });
@@ -243,7 +266,7 @@ async function exerciseMemory(page: Page, testInfo: TestInfo, phone: boolean) {
 	await expect(pane.locator("[data-recording-reader]")).toHaveCount(0);
 
 	// The owner profile renders the Markdown directly; its canonical editable file URL still works.
-	if (phone) await page.goto("/memory");
+	if (phone) await files.click();
 	await privateProfile.click();
 	await expect(page).toHaveURL(/\/memory\/about$/);
 	await expect(page.getByRole("radio", { name: "印象" })).toBeChecked();
@@ -262,6 +285,7 @@ async function exerciseMemory(page: Page, testInfo: TestInfo, phone: boolean) {
 	await impression.getByRole("button", { name: "取消" }).click();
 
 	await page.goto("/memory");
+	if (phone) await files.click();
 	const recordings = page.getByRole("button", { name: /^录音/ });
 	await recordings.click();
 	const directoryRoute = /\/memory\/g\/.+$/;
@@ -386,6 +410,7 @@ test.describe("memory on a phone", () => {
 		await memoryApi(page, 25);
 		await page.emulateMedia({ reducedMotion: "no-preference" });
 		await page.goto("/memory");
+		await page.getByRole("button", { name: "文件", exact: true }).click();
 		await page.getByRole("button", { name: /^录音/ }).click();
 		const row = page.getByRole("button", { name: /周会纪要/ });
 		await row.scrollIntoViewIfNeeded();
@@ -411,8 +436,7 @@ test.describe("memory on a phone", () => {
 
 	test("phone timeline opens Bot history without losing the draft or page", async ({ page }, testInfo) => {
 		await memoryApi(page);
-		await page.goto("/memory");
-		await page.getByRole("button", { name: "查看全部时间线" }).click();
+		await page.goto("/memory/timeline");
 		await expect(page).toHaveURL(/\/memory\/timeline$/);
 		await expect(page.getByRole("region", { name: "时间线", exact: true })).toBeVisible();
 		const field = page.locator(".composer-box textarea");

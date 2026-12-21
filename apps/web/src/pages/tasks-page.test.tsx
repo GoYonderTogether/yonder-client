@@ -21,12 +21,6 @@ vi.mock("@yonder/ui-data", async (importOriginal) => ({
 		isError: state.loadError,
 		refetch: async () => {},
 	}),
-	useUnreadItems: () => ({}),
-	useItems: () => ({ data: { pages: [] }, isLoading: false, isError: false }),
-	useArchivedItems: () => ({ data: undefined, isLoading: false, isError: false, isSuccess: false }),
-	useItemListAction: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), reset: vi.fn(), isPending: false }),
-	useContacts: () => ({ data: { items: [] } }),
-	useGoals: () => ({ data: { items: [] }, isLoading: false, isError: false }),
 }));
 
 vi.mock("@yonder/ui-shell", async (importOriginal) => ({
@@ -56,16 +50,10 @@ const plan: Schedule = {
 	goalId: null,
 };
 
-function show(scheduled: boolean, onAddItem: () => void, onAddGoal: () => void) {
+function show(onAddGoal: () => void) {
 	return render(
 		<I18nextProvider i18n={createI18n("en")}>
-			<TasksList
-				scheduled={scheduled}
-				onChange={() => {}}
-				onOpenItem={() => {}}
-				onAddItem={onAddItem}
-				onAddGoal={onAddGoal}
-			/>
+			<TasksList onManage={vi.fn()} onOpenItem={() => {}} onAddGoal={onAddGoal} />
 		</I18nextProvider>,
 	);
 }
@@ -76,21 +64,17 @@ test("the watch tab lists the recurring plans it is given", () => {
 		{ ...plan, id: "once", kind: "once", title: "取照片" },
 		{ ...plan, id: "old", status: "ended", title: "过去的计划" },
 	];
-	show(true, vi.fn(), vi.fn());
+	show(vi.fn());
 	expect(screen.getByText("每日摘要")).toBeVisible();
 	expect(screen.getByText("取照片")).toBeVisible();
 	expect(screen.queryByText("过去的计划")).toBeNull();
 	expect(screen.getByRole("heading", { name: "Plans and reminders" })).toBeVisible();
 });
 
-test("「+」 asks the main Bot with the sentence of the segment on screen", () => {
-	const addItem = vi.fn();
+test("the only create action starts a new watch", () => {
 	const addGoal = vi.fn();
-	const view = show(false, addItem, addGoal);
-	fireEvent.click(screen.getByRole("button", { name: "Create" }));
-	expect(addItem).toHaveBeenCalledOnce();
-	view.unmount();
-	show(true, addItem, addGoal);
+	show(addGoal);
+	expect(screen.queryByRole("tablist")).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "Create" }));
 	expect(addGoal).toHaveBeenCalledOnce();
 	expect(screen.queryByRole("menu")).not.toBeInTheDocument();
@@ -100,7 +84,7 @@ test("the watch tab still renders while its read is loading or failed", () => {
 	for (const pending of ["loading", "loadError"] as const) {
 		state[pending] = true;
 		try {
-			const view = show(true, vi.fn(), vi.fn());
+			const view = show(vi.fn());
 			expect(screen.getByRole("button", { name: "Create" })).toBeVisible();
 			view.unmount();
 		} finally {

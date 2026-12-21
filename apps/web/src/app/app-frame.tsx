@@ -227,7 +227,7 @@ function Frame() {
 				: null;
 	const sideControls = useMemo(() => ({ ...layers.controls, primaryResource }), [layers.controls, primaryResource]);
 	const segmentRoot = tab === "tasks" && selection === "scheduled";
-	const detailOpen = tab === "ai" || tab === "ideas" ? false : selection !== null && !segmentRoot;
+	const detailOpen = tab === "ai" ? false : selection !== null && !segmentRoot;
 	const recordingBot = useRecordingBot(meeting.active, items, groupsContext);
 	const { surface: recordingSurface } = useRecordingInFrame({
 		layers,

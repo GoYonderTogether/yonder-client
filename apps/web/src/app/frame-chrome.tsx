@@ -8,7 +8,6 @@ export function frameTabLabels(t: TFunction): Record<TabId, string> {
 	return {
 		ai: t("nav.ai"),
 		memory: t("nav.memory"),
-		ideas: t("nav.ideas"),
 		tasks: t("nav.tasks"),
 	};
 }

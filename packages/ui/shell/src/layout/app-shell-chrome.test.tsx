@@ -17,7 +17,7 @@ const props: AppShellProps = {
 	tab: {
 		current: "memory",
 		onSelect() {},
-		labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" },
+		labels: { ai: "AI", memory: "Memory", tasks: "Tasks" },
 		ariaLabel: "Tabs",
 	},
 	meLabel: "Me",
@@ -254,9 +254,9 @@ test("switching tabs plays one selection haptic; tapping the open tab plays none
 	render(<AppShell {...mainBot()} tab={{ ...mainBot().tab, onSelect: select }} />);
 	fireEvent.click(screen.getByRole("button", { name: "Yonder" }));
 	expect(played).not.toHaveBeenCalled();
-	fireEvent.click(screen.getByRole("button", { name: "Ideas" }));
+	fireEvent.click(screen.getByRole("button", { name: "Tasks" }));
 	expect(played).toHaveBeenCalledExactlyOnceWith("selection");
-	expect(select).toHaveBeenCalledWith("ideas");
+	expect(select).toHaveBeenCalledWith("tasks");
 });
 
 test("the tab bar steps aside while the keyboard is up and the composer stays", () => {

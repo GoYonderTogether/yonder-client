@@ -30,7 +30,7 @@ test("entering me opens the left layer and Escape returns through its root", () 
 			tab={{
 				current: "memory",
 				onSelect: vi.fn(),
-				labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" },
+				labels: { ai: "AI", memory: "Memory", tasks: "Tasks" },
 				ariaLabel: "Tabs",
 			}}
 			meLabel="Me"
@@ -91,7 +91,7 @@ test("the detail instance and its focus survive a mobile-to-desktop resize", () 
 			tab={{
 				current: "memory",
 				onSelect: vi.fn(),
-				labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" },
+				labels: { ai: "AI", memory: "Memory", tasks: "Tasks" },
 				ariaLabel: "Tabs",
 			}}
 			meLabel="Me"
@@ -145,7 +145,7 @@ test("desktop clipping, folding past 55%, and restoring preserve the live draft"
 			tab={{
 				current: "memory",
 				onSelect: vi.fn(),
-				labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" },
+				labels: { ai: "AI", memory: "Memory", tasks: "Tasks" },
 				ariaLabel: "Tabs",
 			}}
 			meLabel="Me"
@@ -227,7 +227,7 @@ test("the floating status container is the one measured into --floating-status-h
 		tab: {
 			current: "memory" as const,
 			onSelect: vi.fn(),
-			labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" },
+			labels: { ai: "AI", memory: "Memory", tasks: "Tasks" },
 			ariaLabel: "Tabs",
 		},
 		meLabel: "Me",
@@ -274,7 +274,7 @@ test("a departing Me child stops consuming Escape before its animation finishes"
 		tab: {
 			current: "memory" as const,
 			onSelect: vi.fn(),
-			labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" },
+			labels: { ai: "AI", memory: "Memory", tasks: "Tasks" },
 			ariaLabel: "Tabs",
 		},
 		meLabel: "Me",
@@ -346,7 +346,7 @@ test.each([
 			tab={{
 				current: "memory",
 				onSelect: vi.fn(),
-				labels: { ai: "AI", memory: "Memory", ideas: "Ideas", tasks: "Tasks" },
+				labels: { ai: "AI", memory: "Memory", tasks: "Tasks" },
 				ariaLabel: "Tabs",
 			}}
 			meLabel="Me"

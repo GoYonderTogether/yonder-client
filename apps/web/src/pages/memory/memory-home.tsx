@@ -1,16 +1,15 @@
-import type { MemoryEntry, MemoryFileSummary } from "@yonder/protocol";
+import type { MemoryFileSummary } from "@yonder/protocol";
 import { EmptyState, ListGroup, ListRow } from "@yonder/ui-components";
-import { useMemoryDays, useMemoryFile, useMemoryFiles, useMemoryFolders } from "@yonder/ui-data";
+import { useMemoryFile, useMemoryFiles, useMemoryFolders } from "@yonder/ui-data";
 import { ICON_SIZE, ICON_STROKE } from "@yonder/ui-tokens";
 import { CalendarRange, FolderOpen, Globe, History, LockKeyhole, NotebookPen } from "lucide-react";
-import { Fragment, type ReactNode, useId } from "react";
+import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { documentPreview } from "../message-preview.ts";
 import { ArchivedGroup } from "./memory-archive.tsx";
 import { MemoryFileTree } from "./memory-file-tree.tsx";
-import { dayName, daysAgo, memoryFormat, useMinute } from "./memory-format.ts";
-import { MemoryError, MemoryLoading } from "./memory-status.tsx";
+import { MemoryError } from "./memory-status.tsx";
 import {
 	ABOUT_PATHS,
 	fileGroup,
@@ -24,7 +23,6 @@ import {
 	pathLastSegment,
 } from "./memory-view.ts";
 
-const RECENT = 5;
 const ORDER = ["notes", "sources", "digests", "public"];
 
 export interface MemoryGroupSummary {
@@ -72,82 +70,6 @@ function GroupIcon({ group }: { group: string }) {
 	return <Icon size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} aria-hidden="true" />;
 }
 
-/** The newest entries that have happened, newest first, each with the day it belongs to. */
-function recentEntries(days: { date: string; blocks: { type: string }[] }[], now: Date) {
-	const out: { date: string; entry: MemoryEntry }[] = [];
-	for (const day of days) {
-		if (daysAgo(day.date, now) < 0) continue;
-		const entries = (
-			day.blocks as ({ type: "entry"; entry: MemoryEntry } | { type: "stay"; stay: { entries: MemoryEntry[] } })[]
-		)
-			.flatMap((block) => (block.type === "entry" ? [block.entry] : block.stay.entries))
-			.filter((entry) => new Date(entry.at) <= now)
-			.sort((a, b) => b.at.localeCompare(a.at));
-		for (const entry of entries) {
-			if (out.length >= RECENT) return out;
-			out.push({ date: day.date, entry });
-		}
-	}
-	return out;
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-	return (
-		<section className="flex flex-col gap-[var(--spacing-3)]">
-			<h2 className="border-b border-[var(--color-border)] px-[var(--spacing-1)] pb-[var(--spacing-2)] text-h3 font-semibold text-[var(--color-text-primary)]">
-				{title}
-			</h2>
-			{children}
-		</section>
-	);
-}
-
-function Recent() {
-	const { t, i18n } = useTranslation();
-	const navigate = useNavigate();
-	const now = useMinute();
-	const locale = i18n.resolvedLanguage ?? i18n.language;
-	const query = useMemoryDays();
-	if (query.isError && !query.data)
-		return <MemoryError title={t("memory.loadFailed")} error={query.error} retry={() => void query.refetch()} />;
-	if (query.isPending) return <MemoryLoading />;
-	const recent = recentEntries(
-		query.data.pages.flatMap((page) => page.items),
-		now,
-	);
-	const open = () => navigate("/memory/timeline");
-	return (
-		<ListGroup>
-			{recent.length ? (
-				recent.map(({ date, entry }, index) => (
-					<Fragment key={entry.id}>
-						{recent[index - 1]?.date !== date ? (
-							<li className="px-[var(--spacing-4)] pt-[var(--spacing-3)] text-caption text-[var(--color-text-tertiary)]">
-								{dayName(date, now, t, locale).name}
-							</li>
-						) : null}
-						<ListRow
-							onClick={() => navigate("/memory/timeline", { state: { memoryEntry: entry.id } })}
-							title={entry.title}
-							leading={
-								<time
-									dateTime={entry.at}
-									className="w-[3em] text-caption tabular-nums text-[var(--color-text-tertiary)]"
-								>
-									{memoryFormat.time(entry.at, locale)}
-								</time>
-							}
-						/>
-					</Fragment>
-				))
-			) : (
-				<EmptyState variant="inline" as="li" title={t("memory.timelineEmpty")} />
-			)}
-			<ListRow title={t("memory.viewTimeline")} tone="accent" onClick={open} />
-		</ListGroup>
-	);
-}
-
 function useGroups() {
 	const query = useMemoryFiles();
 	return { query, groups: query.data ? summarizeGroups(query.data.items) : [] };
@@ -165,46 +87,6 @@ function GroupMeta({ summary }: { summary: MemoryGroupSummary }) {
 				</span>
 			) : null}
 		</>
-	);
-}
-
-function Tiles() {
-	const { t } = useTranslation();
-	const navigate = useNavigate();
-	const name = useGroupName();
-	const { query, groups } = useGroups();
-	const archived = query.data?.items.some((file) => fileGroup(file.path) === "archived") ?? false;
-	if (query.error) return <MemoryError error={query.error} retry={() => void query.refetch()} />;
-	if (query.isPending) return <MemoryLoading />;
-	if (!groups.length && !archived) return <EmptyState variant="inline" title={t("memory.noFiles")} />;
-	return (
-		<div className="flex flex-col gap-[var(--spacing-5)]">
-			{groups.length ? (
-				<div className="grid grid-cols-2 gap-[var(--spacing-3)] min-[640px]:grid-cols-3">
-					{groups.map((summary) => (
-						<button
-							key={summary.group}
-							type="button"
-							onClick={() => navigate(memoryGroupRoute(summary.group))}
-							className="flex min-h-[calc(var(--spacing-16)+var(--spacing-8))] flex-col justify-between gap-[var(--spacing-4)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] p-[var(--spacing-4)] text-start transition-colors hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
-						>
-							<span className="flex size-[var(--control-sm)] items-center justify-center rounded-[var(--radius-control-sm)] bg-[var(--color-accent-subtle)] text-[var(--color-accent-text)]">
-								<GroupIcon group={summary.group} />
-							</span>
-							<span className="flex min-w-0 flex-col">
-								<span className="truncate text-body font-semibold text-[var(--color-text-primary)]">
-									{name(summary.group)}
-								</span>
-								<span className="truncate text-caption text-[var(--color-text-tertiary)]">
-									<GroupMeta summary={summary} />
-								</span>
-							</span>
-						</button>
-					))}
-				</div>
-			) : null}
-			<ArchivedGroup />
-		</div>
 	);
 }
 
@@ -237,27 +119,7 @@ function AboutEntry({ selected = false }: { selected?: boolean }) {
 	);
 }
 
-/** Phone and narrow desktop: the private profile entry, the latest of the timeline, then every group as a card. */
-export function MemoryHome() {
-	const { t } = useTranslation();
-	return (
-		<div className="mx-auto flex w-full max-w-[600px] flex-col gap-[var(--spacing-8)] py-[var(--spacing-2)]">
-			<AboutEntry />
-			<Section title={t("memory.recentTitle")}>
-				<Recent />
-			</Section>
-			<Section title={t("memory.allTitle")}>
-				<Tiles />
-			</Section>
-		</div>
-	);
-}
-
-/**
- * Wide desktop's list column: the private profile entry, then 「全部」 as a list whose first row is the timeline,
- * so the white page beside it always shows the selected one.
- */
-export function MemoryColumn({ view }: { view: MemoryView }) {
+export function MemoryColumn({ view, compact = false }: { view: MemoryView; compact?: boolean }) {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
 	const name = useGroupName();
@@ -275,15 +137,17 @@ export function MemoryColumn({ view }: { view: MemoryView }) {
 		<div className="flex flex-col gap-[var(--spacing-6)] px-[var(--spacing-2)] py-[var(--spacing-2)]">
 			<AboutEntry selected={selected === "about"} />
 			<ListGroup title={t("memory.allTitle")}>
-				<ListRow
-					leading={<History size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} aria-hidden="true" />}
-					title={t("memory.timeline")}
-					selected={selected === "timeline"}
-					onClick={() => navigate("/memory/timeline")}
-				/>
+				{compact ? null : (
+					<ListRow
+						leading={<History size={ICON_SIZE.md} strokeWidth={ICON_STROKE.normal} aria-hidden="true" />}
+						title={t("memory.timeline")}
+						selected={selected === "timeline"}
+						onClick={() => navigate("/memory/timeline")}
+					/>
+				)}
 				{query.isSuccess && !groups.length ? <EmptyState variant="inline" as="li" title={t("memory.noFiles")} /> : null}
 				{groups.map((summary) =>
-					isInlineMemoryGroup(summary.group) ? (
+					!compact && isInlineMemoryGroup(summary.group) ? (
 						<MemoryFileTree
 							key={summary.group}
 							prefix={groupPrefix(summary.group) ?? ""}

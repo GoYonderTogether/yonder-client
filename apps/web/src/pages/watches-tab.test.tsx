@@ -27,7 +27,7 @@ vi.mock("@yonder/ui-shell", async (importOriginal) => ({
 function show(locale: "en" | "zh-CN", onOpenItem = vi.fn()) {
 	return render(
 		<I18nextProvider i18n={createI18n(locale)}>
-			<WatchesTab onOpenItem={onOpenItem} />
+			<WatchesTab onManage={vi.fn()} onOpenItem={onOpenItem} />
 		</I18nextProvider>,
 	);
 }
@@ -49,7 +49,7 @@ const connector = (overrides: Partial<ConnectorWatchItem> = {}): ConnectorWatchI
 test("a quiet connector says when it last looked and found nothing", () => {
 	state.connectors = [connector()];
 	show("en");
-	expect(screen.getByRole("heading", { name: "Automatic imports" })).toBeVisible();
+	expect(screen.getByRole("heading", { name: "Automatic imports Manage" })).toBeVisible();
 	expect(screen.getByText(/No changes · 20 minutes ago/)).toBeVisible();
 	// A quiet watch never raises a dot (SPEC §3.2).
 	expect(screen.queryByText("1")).toBeNull();
@@ -97,7 +97,7 @@ test("one history per source, hiding query-only and write grants from older resp
 	expect(screen.queryByText(/设备离线|通讯录|修改 Apple/)).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: /Apple 备忘录.*没有新变化/ }));
 	expect(open).toHaveBeenCalledWith("cnv_1");
-	expect(screen.getAllByRole("button")).toHaveLength(2);
+	expect(screen.getAllByRole("button")).toHaveLength(3);
 });
 
 test("a paused import or failed probe does not imply the device is currently offline", () => {
@@ -137,7 +137,7 @@ test("plans precede sources and a paused plan does not promise a next run", () =
 	];
 	state.connectors = [connector()];
 	show("zh-CN");
-	expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual(["计划与提醒", "自动整理"]);
+	expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual(["计划与提醒", "自动整理管理"]);
 	expect(screen.getByText("已暂停 · 每天 12:00")).toBeVisible();
 	expect(screen.queryByText(/下次/)).toBeNull();
 });

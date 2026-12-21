@@ -9,13 +9,13 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { useBotChoices } from "../../app/use-bot-choices.tsx";
 import { BotName } from "../../features/members/bots/bot-name.tsx";
-import { isLocalPreview } from "../ideas/is-local-preview.ts";
 import { MemoryChangesPane } from "../memory-updated-line.tsx";
 import { SchedulePanel } from "../schedule-panel.tsx";
 import { UnreadBadge } from "../unread-badge.tsx";
 import { ActivityList } from "./activity-list.tsx";
+import { isLocalPreview } from "./is-local-preview.ts";
 
-const LocalLog = lazy(() => import("../ideas/local-feed.tsx").then((m) => ({ default: m.LocalLog })));
+const LocalLog = lazy(() => import("./local-feed.tsx").then((m) => ({ default: m.LocalLog })));
 
 export function BotStatusPanel({
 	bot,

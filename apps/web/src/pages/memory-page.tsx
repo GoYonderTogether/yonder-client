@@ -1,13 +1,14 @@
-import { EmptyState } from "@yonder/ui-components";
+import { EmptyState, IconButton } from "@yonder/ui-components";
 import { useMemoryFolders, usePerson } from "@yonder/ui-data";
 import { ListFrame, locate, PageFrame, PageLayers, ShellProvider, useShellChrome } from "@yonder/ui-shell";
-import { FileText } from "lucide-react";
+import { FileText, FolderOpen, History } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { MemoryAbout } from "./memory/memory-about.tsx";
 import { MemoryFilePage } from "./memory/memory-file.tsx";
 import { MemoryFileList } from "./memory/memory-file-list.tsx";
-import { MemoryColumn, MemoryHome, useGroupName } from "./memory/memory-home.tsx";
+import { MemoryColumn, useGroupName } from "./memory/memory-home.tsx";
 import { MemoryTimeline } from "./memory/memory-timeline.tsx";
 import {
 	archivedFolderName,
@@ -44,18 +45,33 @@ function groupTitle(
 	return names.at(-1) ?? "";
 }
 
-/**
- * The list column (11-19 layout). Narrower windows read the whole home here: the card, the latest
- * of the timeline, then every group; what it opens covers it as a detail. A wide window keeps the
- * card and the group list here and shows the selection on the white page beside it.
- */
 export function MemoryList({ view }: { view: MemoryView }) {
 	const { t } = useTranslation();
 	const { mode } = useShellChrome();
 	const person = usePerson();
+	const [files, setFiles] = useState(false);
+	if (mode === "wide")
+		return (
+			<ListFrame title={t("memory.files")}>
+				<MemoryColumn key={person?.id} view={view} />
+			</ListFrame>
+		);
+	const Toggle = files ? History : FolderOpen;
 	return (
-		<ListFrame title={t("nav.memory")}>
-			{mode === "wide" ? <MemoryColumn key={person?.id} view={view} /> : <MemoryHome key={person?.id} />}
+		<ListFrame
+			key={files ? "files" : "timeline"}
+			title={t(files ? "memory.files" : "memory.timeline")}
+			action={
+				<IconButton aria-label={t(files ? "memory.timeline" : "memory.files")} onClick={() => setFiles(!files)}>
+					<Toggle aria-hidden />
+				</IconButton>
+			}
+		>
+			{files ? (
+				<MemoryColumn compact key={person?.id} view={view} />
+			) : view.kind === "timeline" ? null : (
+				<MemoryTimeline key={person?.id} />
+			)}
 		</ListFrame>
 	);
 }

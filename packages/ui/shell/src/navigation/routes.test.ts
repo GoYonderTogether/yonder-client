@@ -4,7 +4,7 @@ import { isTab, locate, MOBILE_TABS, ROUTES, TAB_SPECS, TABS, tabPath } from "./
 describe("the tab registry", () => {
 	test("desktop and phone expose the same destinations in the same order", () => {
 		expect(MOBILE_TABS).toBe(TABS);
-		expect(TABS.map(tabPath)).toEqual(["/ai", "/tasks", "/memory", "/ideas"]);
+		expect(TABS.map(tabPath)).toEqual(["/ai", "/memory", "/tasks"]);
 		expect(TAB_SPECS.ai).toMatchObject({ hasList: false, composer: true });
 		expect(isTab("me")).toBe(false);
 		expect(isTab("people")).toBe(false);
@@ -34,7 +34,7 @@ describe("locate", () => {
 		expect(locate("/ai")).toEqual({ tab: "ai", detail: [] });
 		expect(locate("/ai/my%20bot")).toEqual({ tab: "ai", detail: ["my bot"] });
 		expect(locate("/ai/visits/conv_1")).toEqual({ tab: "ai", detail: ["visits", "conv_1"] });
-		expect(locate("/ideas")).toEqual({ tab: "ideas", detail: [] });
+		expect(locate("/ideas")).toBeNull();
 		expect(locate("/tasks/scheduled")).toEqual({ tab: "tasks", detail: ["scheduled"] });
 		expect(locate("/memory/timeline")).toEqual({ tab: "memory", detail: ["timeline"] });
 		expect(locate("/memory/g/sources%3A会议")).toEqual({ tab: "memory", detail: ["g", "sources:会议"] });

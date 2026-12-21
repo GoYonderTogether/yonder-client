@@ -146,7 +146,7 @@ vi.mock("../features/me/index.ts", () => ({
 vi.mock("../pages/messages-page.tsx", () => ({
 	ConversationPage: ({ conversationId }: { conversationId: string | null }) => <ChatPage id={conversationId} />,
 }));
-vi.mock("../pages/items-list.tsx", () => ({ ItemsList: () => null }));
+vi.mock("../pages/watches-tab.tsx", () => ({ WatchesTab: () => <div>Watch list</div> }));
 vi.mock("../pages/items-detail.tsx", () => ({ ItemDetailPage: () => <div>Item details</div> }));
 vi.mock("./composer.tsx", () => ({
 	Composer: ({
@@ -286,7 +286,7 @@ test("the composer follows the page: the AI's on the task list, the item's insid
 	const router = createMemoryRouter([{ path: "*", element: <AppFrame /> }], { initialEntries: ["/tasks"] });
 	render(<RouterProvider router={router} />);
 	act(() => capturedShell.onModeChange?.("wide"));
-	expect(await screen.findByText("tasks.selectItem")).toBeVisible();
+	expect(await screen.findByText("Watch list")).toBeVisible();
 	expect(screen.getByRole("textbox", { name: "Composer" })).toBeVisible();
 
 	await act(() => router.navigate("/tasks/item-1"));
@@ -294,6 +294,6 @@ test("the composer follows the page: the AI's on the task list, the item's insid
 	expect(screen.getByRole("textbox", { name: "Composer" })).toBeVisible();
 
 	await act(() => router.navigate("/tasks"));
-	expect(await screen.findByText("tasks.selectItem")).toBeVisible();
+	expect(await screen.findByText("Watch list")).toBeVisible();
 	router.dispose();
 });

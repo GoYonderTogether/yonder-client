@@ -1,6 +1,6 @@
 export const tasksMessagesEn = {
-	tabItems: "Tasks",
-	tabWatches: "Watching",
+	manageSources: "Manage connectors",
+	noSources: "No automatic imports yet",
 	watchConnectors: "Automatic imports",
 	watchSchedules: "Plans and reminders",
 	watchGoals: "Ongoing",
@@ -18,7 +18,6 @@ export const tasksMessagesEn = {
 	paused: "Paused",
 	needsYou: "Needs your reply",
 	emptyTitle: "No items yet",
-	selectItem: "Select an item to view",
 	emptyScheduled: "Nothing tracked or planned yet",
 	expandBotConversation: "Expand conversation with {{name}}",
 	scheduleTitle: "Title",

@@ -32,7 +32,7 @@ function watchedSources(rows: ConnectorWatchItem[] = []) {
 	return sources;
 }
 
-export function WatchesTab({ onOpenItem }: { onOpenItem: OpenItem }) {
+export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onManage: () => void }) {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.language;
 	const watches = useWatches();
@@ -102,28 +102,35 @@ export function WatchesTab({ onOpenItem }: { onOpenItem: OpenItem }) {
 					))}
 				</ListGroup>
 			) : null}
-			{connectors.size ? (
-				<ListGroup title={t("tasks.watchConnectors")}>
-					{[...connectors.values()].map((row) => {
-						const source = connectorKey(row.connectorId);
-						return (
-							<ListRow
-								key={row.connectorId}
-								title={source ? t(`connectors.${source}.name`) : row.name || row.connectorId}
-								leading={<ConnectorArtwork id={row.connectorId} size={26} />}
-								subtitle={<span className="whitespace-normal wrap-anywhere">{watchSubtitle(row, now, locale, t)}</span>}
-								chevron
-								onClick={() => onOpenItem(row.sessionId)}
-							/>
-						);
-					})}
-				</ListGroup>
-			) : null}
-			{!connectors.size && !plans.length && !failed ? (
-				<ListGroup>
-					<EmptyState as="li" icon={<NotebookPen />} title={t("tasks.watchEmpty")} />
-				</ListGroup>
-			) : null}
+			<ListGroup
+				title={
+					<span className="flex items-center justify-between">
+						<span>{t("tasks.watchConnectors")}</span>
+						<Button size="sm" variant="link" onClick={onManage} aria-label={t("tasks.manageSources")}>
+							{t("connectors.manage")}
+						</Button>
+					</span>
+				}
+			>
+				{[...connectors.values()].map((row) => {
+					const source = connectorKey(row.connectorId);
+					return (
+						<ListRow
+							key={row.connectorId}
+							title={source ? t(`connectors.${source}.name`) : row.name || row.connectorId}
+							leading={
+								<ConnectorArtwork id={row.connectorId} brand={row.connectorId.replace(/^custom:/, "")} size={26} />
+							}
+							subtitle={<span className="whitespace-normal wrap-anywhere">{watchSubtitle(row, now, locale, t)}</span>}
+							chevron
+							onClick={() => onOpenItem(row.sessionId)}
+						/>
+					);
+				})}
+				{!connectors.size && !failed ? (
+					<EmptyState as="li" icon={<NotebookPen />} title={t(plans.length ? "tasks.noSources" : "tasks.watchEmpty")} />
+				) : null}
+			</ListGroup>
 		</div>
 	);
 }

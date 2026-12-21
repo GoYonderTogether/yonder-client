@@ -17,13 +17,13 @@
 	inset: 0 0 auto;
 	height: 52px;
 	opacity: 0;
-	transition: opacity var(--duration-base) var(--ease-standard);
+	background: var(--color-bg-base);
 }
 .memory-pin::before {
 	position: absolute;
 	inset: 0 0 calc(-1 * var(--spacing-5));
 	z-index: -1;
-	background: linear-gradient(var(--memory-page) calc(100% - var(--spacing-5)), transparent);
+	background: linear-gradient(var(--color-bg-base) calc(100% - var(--spacing-5)), transparent);
 	content: "";
 }
 .memory-pin-shown {
@@ -41,7 +41,6 @@
 	justify-content: space-between;
 	gap: var(--spacing-3);
 	height: 52px;
-	will-change: transform;
 }
 .memory-pin-name {
 	display: flex;
