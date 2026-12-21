@@ -75,17 +75,6 @@
 .composer-ios-album-footer > :last-child {
 	margin-inline-start: auto;
 }
-.composer-ios-photo-original {
-	display: flex;
-	min-height: var(--control-sm);
-	align-items: center;
-	gap: var(--spacing-1);
-	font-size: var(--text-caption);
-	white-space: nowrap;
-}
-.composer-ios-photo-original input {
-	accent-color: var(--color-accent);
-}
 .composer-ios-album-preview {
 	display: flex;
 	height: 100%;

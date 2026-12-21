@@ -1,6 +1,6 @@
 import { AttachmentTile, MessageAttachmentsFrame } from "@yonder/chat-presentation";
 import type { Attachment } from "@yonder/protocol";
-import { CircleAlert, CloudDownload, LoaderCircle, Play, RotateCcw } from "lucide-react";
+import { CircleAlert, LoaderCircle, Play, RotateCcw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FileTypeIcon } from "../lib/file-type-icon.tsx";
@@ -34,11 +34,13 @@ type LoadAttachment = ReturnType<typeof useAttachmentBlob>["load"];
 function MessageAttachment({
 	attachment,
 	hidden = false,
+	pending = false,
 	loaders,
 	onOpen,
 }: {
 	attachment: Attachment;
 	hidden?: boolean;
+	pending?: boolean;
 	loaders: Map<string, LoadAttachment>;
 	onOpen: (attachment: Attachment) => void;
 }) {
@@ -58,7 +60,6 @@ function MessageAttachment({
 	const poster = useVideoPoster(kind === "video" ? original.blob : undefined);
 	const url = useObjectUrl(kind === "video" ? poster : display);
 	const media = !visual.error && ((inlineImage && (!original.error || !!url)) || (kind === "video" && !!url));
-	const extension = /\.([a-z0-9]{1,8})$/i.exec(attachment.name)?.[1]?.toUpperCase() ?? attachment.mimeType;
 
 	useLayoutEffect(() => {
 		const tile = card.current;
@@ -108,7 +109,8 @@ function MessageAttachment({
 		<AttachmentTile as="div" elementRef={card} id={attachment.id}>
 			<button
 				type="button"
-				className={`message-attachment-open ${media ? "message-attachment-media" : "message-attachment-file"}`}
+				className={`message-attachment-open ${media ? "message-attachment-media" : "message-attachment-file"}${pending ? " message-attachment-pending" : ""}`}
+				aria-busy={pending || undefined}
 				onClick={() => onOpen(attachment)}
 				aria-label={labels("open", { name: attachment.name })}
 			>
@@ -126,7 +128,7 @@ function MessageAttachment({
 								<Play size={24} fill="currentColor" />
 							</span>
 						) : null}
-						{visual.loading ? (
+						{!pending && visual.loading ? (
 							<span className="message-attachment-overlay">
 								<LoaderCircle className="animate-spin" size={20} aria-label={t("app.loading")} />
 							</span>
@@ -138,11 +140,6 @@ function MessageAttachment({
 							<span className="message-attachment-name" title={attachment.name}>
 								{attachment.name}
 							</span>
-							<small>
-								{visual.error || original.error
-									? `${t("chat.attachmentFailed")} · ${t("app.retry")}`
-									: `${extension} · ${Math.ceil(attachment.size / 1024)} KB`}
-							</small>
 						</span>
 						<span
 							className="message-attachment-icon"
@@ -151,14 +148,12 @@ function MessageAttachment({
 							}
 						>
 							<FileTypeIcon file={attachment} size={32} />
-							{original.loading || original.error || !original.blob ? (
+							{!pending && (original.loading || visual.error || original.error) ? (
 								<span className="message-attachment-state-badge">
 									{original.loading ? (
 										<LoaderCircle size={12} className="animate-spin" aria-label={t("app.loading")} />
-									) : original.error ? (
-										<RotateCcw size={12} aria-label={t("app.retry")} />
 									) : (
-										<CloudDownload size={12} aria-hidden="true" />
+										<RotateCcw size={12} aria-label={t("app.retry")} />
 									)}
 								</span>
 							) : null}
@@ -168,6 +163,11 @@ function MessageAttachment({
 						</span>
 					</>
 				)}
+				{pending ? (
+					<span className="message-attachment-overlay message-attachment-pending-overlay">
+						<LoaderCircle className="animate-spin" size={20} aria-label={t("app.loading")} />
+					</span>
+				) : null}
 				{visual.cacheError || original.cacheError ? (
 					<span role="status" className="message-attachment-cache-error" title={t("chat.cacheFailed")}>
 						<CircleAlert size={14} aria-label={t("chat.cacheFailed")} />
@@ -178,7 +178,15 @@ function MessageAttachment({
 	);
 }
 
-export function MessageAttachments({ attachments, self = false }: { attachments: Attachment[]; self?: boolean }) {
+export function MessageAttachments({
+	attachments,
+	self = false,
+	pending = false,
+}: {
+	attachments: Attachment[];
+	self?: boolean;
+	pending?: boolean;
+}) {
 	const { t } = useTranslation();
 	const loaders = useRef(new Map<string, LoadAttachment>());
 	const request = useRef(0);
@@ -224,6 +232,7 @@ export function MessageAttachments({ attachments, self = false }: { attachments:
 							key={attachment.id}
 							attachment={attachment}
 							hidden={Boolean(foldedMember) && !expanded}
+							pending={pending}
 							loaders={loaders.current}
 							onOpen={(file) => void open(file)}
 						/>

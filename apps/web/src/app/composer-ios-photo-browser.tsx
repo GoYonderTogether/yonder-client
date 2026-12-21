@@ -49,7 +49,6 @@ export function IosComposerPhotoBrowser({
 	const [pageBusy, setPageBusy] = useState(false);
 	const [pageFailed, setPageFailed] = useState(false);
 	const [selected, setSelected] = useState<string[]>([]);
-	const [original, setOriginal] = useState(false);
 	const [preview, setPreview] = useState<number | null>(null);
 	const accessEpoch = useRef(0);
 	const pageEpoch = useRef(0);
@@ -219,24 +218,13 @@ export function IosComposerPhotoBrowser({
 					>
 						{t(preview === null ? "composerAttachments.previewSelected" : "composerAttachments.backToPhotos")}
 					</Button>
-					{direct ? (
-						<label className="composer-ios-photo-original">
-							<input
-								type="checkbox"
-								checked={original}
-								disabled={busy}
-								onChange={(event) => setOriginal(event.target.checked)}
-							/>
-							{t("composerAttachments.sendOriginal")}
-						</label>
-					) : null}
 					<Button
 						type="button"
 						size="sm"
 						variant="primary"
 						disabled={busy || !selected.length || selected.length > limit}
 						loading={busy}
-						onClick={() => onSend(selected, original)}
+						onClick={() => onSend(selected, false)}
 					>
 						{t(
 							direct

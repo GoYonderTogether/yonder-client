@@ -354,6 +354,9 @@ for (const width of [1440, 900, 390]) {
 			const tile = page.locator(".composer-file");
 			await expect(tile.locator("img")).toBeVisible();
 			await expect(tile).toHaveText("");
+			await expect(tile.locator("img")).toHaveCSS("object-fit", "cover");
+			await expect(tile.locator("button")).toHaveCount(2);
+			await expect(page.locator(".composer-box").getByRole("checkbox")).toHaveCount(0);
 			await expect(page.locator(".composer-box .composer-storage-remaining")).toHaveCount(0);
 			await page.screenshot({ path: info.outputPath(`minimal-image-${width}.png`), animations: "disabled" });
 			await tile.locator(".composer-file-remove").click();

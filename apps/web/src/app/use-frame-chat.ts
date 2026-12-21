@@ -23,9 +23,9 @@ import { draftFile, outgoingFile } from "./draft-file.ts";
 import {
 	canUseLocalChatCopy,
 	findLocalFilesConnection,
-	hasPlainDraftFiles,
-	localCopyConsentKey,
+	hasLocalFilesConnection,
 	prepareLocalCopyInput,
+	resolveLocalCopyMode,
 } from "./local-chat-copy.ts";
 import { useChatDraft } from "./use-chat-draft.ts";
 import { useDirectAttachmentSend } from "./use-direct-attachment-send.ts";
@@ -99,6 +99,8 @@ export function useFrameChat({
 	const compact = useCompactConversation(target?.id);
 	const hasBot = creating || (target?.members.some((member) => member.kind === "bot") ?? false);
 	const localCopySupported = localFilesSupported();
+	const localCopyGuarded =
+		localCopySupported && !creating && !task && !localTask && target?.kind === "direct" && !target.visit && hasBot;
 	const localCopyEligible = canUseLocalChatCopy({
 		supported: localCopySupported,
 		localContext,
@@ -109,40 +111,26 @@ export function useFrameChat({
 		target,
 		hasBot,
 	});
-	const localCopyGuarded =
-		localCopyEligible ||
-		(localCopySupported && !creating && !task && !localTask && target?.kind === "direct" && !target.visit && hasBot);
 	const connectors = useConnectors({ enabled: localCopyEligible });
-	const localCopyConnectionId = localCopyEligible
-		? findLocalFilesConnection(connectors.data?.items, localContext)
-		: null;
-	const hasPlainFiles = hasPlainDraftFiles(draft.files);
-	const hasVoiceFiles = draft.files.some((file) => file.voiceTranscript !== undefined);
-	const localCopyActive = localCopyGuarded && hasPlainFiles;
-	const localCopyAvailable = localCopyActive && Boolean(localCopyConnectionId) && !hasVoiceFiles;
-	const localCopyKey = localCopyActive
-		? localCopyConsentKey(
-				personId,
-				scope,
-				draft.files.map((file) => file.id),
-			)
-		: null;
-	const [uploadConsentKey, setUploadConsentKey] = useState<string | null>(null);
-	const upload = Boolean(localCopyKey && uploadConsentKey === localCopyKey);
-	const setUpload = (next: boolean) => {
-		setUploadConsentKey(next && localCopyKey ? localCopyKey : null);
-	};
-	useEffect(() => {
-		if (uploadConsentKey !== null && uploadConsentKey !== localCopyKey) {
-			setUploadConsentKey(null);
-		}
-	}, [localCopyKey, uploadConsentKey]);
-	const localCopyMode =
-		!creating && localCopyGuarded && !upload ? (localCopyConnectionId ? "ready" : "blocked") : undefined;
 
 	async function submit() {
 		if (!creating && !target) return;
 		if (creating && !model.accepts(!draft.files.length && !draft.bindings?.length)) return;
+		const connectorsLoaded = !connectors.isError && !connectors.isLoading && Array.isArray(connectors.data?.items);
+		const localCopyConnectionId =
+			localCopyEligible && connectorsLoaded ? findLocalFilesConnection(connectors.data?.items, localContext) : null;
+		const localCopyMode = resolveLocalCopyMode({
+			guarded: localCopyGuarded,
+			eligible: localCopyEligible,
+			connectorsLoaded,
+			connectionId: localCopyConnectionId,
+			connectionOffline:
+				localCopyEligible &&
+				connectorsLoaded &&
+				!localCopyConnectionId &&
+				hasLocalFilesConnection(connectors.data?.items, localContext),
+			files: draft.files,
+		});
 		let createdId: string | undefined;
 		const sent = await draft.submit(
 			async (input) => {
@@ -249,13 +237,7 @@ export function useFrameChat({
 	}
 
 	return {
-		draft:
-			localCopyGuarded && !upload
-				? {
-						...draft,
-						retryFile: (id: string) => draft.retryFile(id, true),
-					}
-				: draft,
+		draft,
 		newTaskModel: model.picker && { ...model.picker, busy: draft.sending || voiceBusy },
 		editorRef,
 		quote: {
@@ -273,13 +255,6 @@ export function useFrameChat({
 		target,
 		localTask,
 		hasBot,
-		localCopy: localCopyActive
-			? {
-					upload,
-					setUpload,
-					available: localCopyAvailable,
-				}
-			: undefined,
 		itemSession,
 		submit,
 		submitVoice,

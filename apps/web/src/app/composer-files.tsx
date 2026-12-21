@@ -1,5 +1,5 @@
 import { UploadTile } from "@yonder/chat-presentation";
-import { LoaderCircle, Play, RotateCcw, X } from "lucide-react";
+import { LoaderCircle, Play, TriangleAlert, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FileTypeIcon } from "../lib/file-type-icon.tsx";
@@ -10,28 +10,26 @@ import { useVideoPoster } from "../lib/use-video-poster.ts";
 import { AttachmentPreview } from "../preview/attachment-preview.tsx";
 import { createDocumentThumbnail } from "../preview/document-thumbnail.ts";
 import { previewKind } from "../preview/file-kind.ts";
-import { CHAT_ATTACHMENT_MAX_BYTES, type DraftFile, selectedDraftFile } from "./use-chat-draft.ts";
+import { type DraftFile, selectedDraftFile } from "./use-chat-draft.ts";
 
 function DraftFileTile({
 	file,
 	disabled,
-	iphonePhotos,
+	sending,
 	onRemove,
-	onRetry,
 	onPreview,
 }: {
 	file: DraftFile;
 	disabled: boolean;
-	iphonePhotos: boolean;
+	sending: boolean;
 	onRemove: () => void;
-	onRetry: () => void;
 	onPreview: () => void;
 }) {
 	const { t } = useTranslation();
 	const selected = selectedDraftFile(file);
 	const thumbnail = file.optimized ?? selected;
 	const image = isImageFile(file.name, file.mimeType);
-	const iphonePhoto = iphonePhotos && image;
+	const busy = sending || file.status === "preparing" || file.status === "uploading";
 	const [display, setDisplay] = useState<Blob>();
 	const [text, setText] = useState("");
 	const kind = previewKind(file);
@@ -78,7 +76,6 @@ function DraftFileTile({
 			<button
 				type="button"
 				className="composer-file-preview"
-				data-iphone-photo={iphonePhoto || undefined}
 				aria-label={t("composerAttachments.preview", { name: file.name })}
 				onClick={onPreview}
 			>
@@ -97,39 +94,29 @@ function DraftFileTile({
 						<FileTypeIcon file={file} size={30} />
 					</span>
 				)}
-				{video ? (
+				{video && url && !busy ? (
 					<span className="attachment-video-play" aria-hidden="true">
 						<Play size={20} fill="currentColor" />
 					</span>
 				) : null}
-				{!image ? (
+				{!url && !text ? (
 					<span className="composer-file-name" title={file.name}>
-						<FileTypeIcon file={file} size={14} />
 						<span>{file.name}</span>
 					</span>
 				) : null}
 			</button>
-			{file.status === "preparing" || file.status === "uploading" ? (
-				<span role="status" className={image ? "sr-only" : "composer-file-state"}>
-					<LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
-					{t(file.status === "preparing" ? "composerAttachments.preparing" : "chat.uploading")}
+			{busy ? (
+				<span role="status" className="composer-file-busy">
+					<LoaderCircle size={20} className="animate-spin" aria-hidden="true" />
+					<span className="sr-only">
+						{t(file.status === "preparing" ? "composerAttachments.preparing" : "chat.uploading")}
+					</span>
 				</span>
 			) : null}
-			{file.imageError ? (
+			{!busy && (file.status === "failed" || file.imageError) ? (
 				<span className="composer-file-state text-[var(--color-danger)]">
-					{t("composerAttachments.conversionFailed")}
+					<TriangleAlert size={14} role="img" aria-label={t("chat.uploadFailed")} />
 				</span>
-			) : null}
-			{file.status === "failed" ? (
-				<button
-					type="button"
-					className="composer-file-state text-[var(--color-danger)]"
-					onClick={onRetry}
-					disabled={disabled}
-				>
-					<RotateCcw size={14} aria-hidden="true" />
-					{t("app.retry")}
-				</button>
 			) : null}
 			<button
 				type="button"
@@ -147,23 +134,16 @@ function DraftFileTile({
 export function ComposerFiles({
 	files,
 	disabled,
-	iphonePhotos,
+	sending,
 	onRemove,
-	onRetry,
-	onOriginalChange,
 }: {
 	files: DraftFile[];
 	disabled: boolean;
-	iphonePhotos: boolean;
+	sending: boolean;
 	onRemove: (id: string) => void;
-	onRetry: (id: string) => void;
-	onOriginalChange: (id: string, original: boolean) => void;
 }) {
-	const { t } = useTranslation();
 	const [previewId, setPreviewId] = useState<string | null>(null);
 	const preview = files.find((file) => file.id === previewId);
-	const canSendOriginal =
-		preview && isImageFile(preview.name, preview.mimeType) && preview.blob.size <= CHAT_ATTACHMENT_MAX_BYTES;
 	return (
 		<>
 			<div className="composer-files">
@@ -172,32 +152,13 @@ export function ComposerFiles({
 						key={file.id}
 						file={file}
 						disabled={disabled}
-						iphonePhotos={iphonePhotos}
+						sending={sending}
 						onRemove={() => onRemove(file.id)}
-						onRetry={() => onRetry(file.id)}
 						onPreview={() => setPreviewId(file.id)}
 					/>
 				))}
 			</div>
-			{preview ? (
-				<AttachmentPreview
-					file={selectedDraftFile(preview)}
-					onClose={() => setPreviewId(null)}
-					actions={
-						canSendOriginal ? (
-							<label className="composer-preview-original">
-								<input
-									type="checkbox"
-									checked={Boolean(preview.sendOriginal)}
-									disabled={disabled}
-									onChange={(event) => onOriginalChange(preview.id, event.target.checked)}
-								/>
-								{t("composerAttachments.sendOriginal")}
-							</label>
-						) : null
-					}
-				/>
-			) : null}
+			{preview ? <AttachmentPreview file={preview} onClose={() => setPreviewId(null)} /> : null}
 		</>
 	);
 }

@@ -20,6 +20,9 @@ export function DeviceFileLink({ reference, label }: { reference: DeviceFileRefe
 	);
 	const source = candidates.length === 1 ? candidates[0] : undefined;
 	const name = label ?? deviceFileName(reference.path);
+	const title = /^~\/Yonder\/[0-9a-f]{32}\/[^/]+$/.test(reference.path)
+		? deviceFileName(reference.path)
+		: reference.path;
 	if (!side) return <>{name}</>;
 	function open(selected: ConnectorInstance) {
 		setChoosing(false);
@@ -31,7 +34,7 @@ export function DeviceFileLink({ reference, label }: { reference: DeviceFileRefe
 				type="button"
 				className="message-content-link"
 				data-device-file-link
-				title={reference.path}
+				title={title}
 				disabled={query.isPending}
 				onClick={() => {
 					if (source) open(source);

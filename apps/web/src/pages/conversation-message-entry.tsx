@@ -237,7 +237,13 @@ export function MessageEntry({
 					{t("meetingRecorder.quoted")}
 				</button>
 			) : null}
-			{voice ? null : <MessageAttachments attachments={ordinaryAttachments} self={self} />}
+			{voice ? null : (
+				<MessageAttachments
+					attachments={ordinaryAttachments}
+					self={self}
+					pending={Boolean(message.pending && !message.sendFailed)}
+				/>
+			)}
 			{runStatus === "queued" || runStatus === "running" ? (
 				<span
 					role="status"

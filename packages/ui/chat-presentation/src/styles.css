@@ -370,6 +370,7 @@
 	position: absolute;
 	top: var(--spacing-1);
 	right: var(--spacing-1);
+	z-index: 1;
 	display: flex;
 	width: var(--spacing-6);
 	height: var(--spacing-6);
@@ -380,12 +381,16 @@
 	box-shadow: var(--shadow-sm);
 }
 
-.composer-file-state {
-	padding: 0 var(--spacing-2) var(--spacing-1);
+.composer-file-busy {
+	position: absolute;
+	inset: 0;
 	display: flex;
 	align-items: center;
-	gap: var(--spacing-1);
-	font-size: var(--text-caption);
+	justify-content: center;
+	background: color-mix(in srgb, var(--color-bg-surface) 75%, transparent);
+	backdrop-filter: grayscale(1);
+	color: var(--color-text-secondary);
+	pointer-events: none;
 }
 
 .composer-box:focus-within {

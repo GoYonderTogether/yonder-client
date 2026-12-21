@@ -82,7 +82,7 @@ async function captureUploads(page: Page, rejectFirstUpload = false) {
 	return uploads;
 }
 
-test("default image compression, original choice and text thumbnails survive refresh with stable byte identities", async ({
+test("default image compression, minimal preview and text thumbnails survive refresh with stable byte identities", async ({
 	page,
 }, testInfo) => {
 	const api = await isolateChat(page);
@@ -107,13 +107,13 @@ test("default image compression, original choice and text thumbnails survive ref
 	const text = composer.locator('[data-attachment-name="会议纪要.txt"]');
 	await expect(image.locator("img")).toBeVisible();
 	await expect(text.locator("pre")).toContainText("这是文档开头的中文内容。");
-	expect(await text.locator("pre").evaluate((element) => getComputedStyle(element).maskImage)).not.toBe("none");
+	expect(await text.locator("pre").evaluate((element) => getComputedStyle(element).maskImage)).toBe("none");
 	const openImage = () => image.getByRole("button", { name: /预览/ }).click();
 	const originalChoice = page.getByRole("checkbox", { name: /原图/ });
 	await expect(image.getByText("photo.jpg", { exact: true })).toHaveCount(0);
 	await expect(image.getByRole("checkbox")).toHaveCount(0);
 	await openImage();
-	await originalChoice.check();
+	await expect(originalChoice).toHaveCount(0);
 	await page.keyboard.press("Escape");
 	await expect(originalChoice).toHaveCount(0);
 	// The draft is written to IndexedDB asynchronously; a reload before that write commits loses it.
@@ -130,13 +130,13 @@ test("default image compression, original choice and text thumbnails survive ref
 					request.onsuccess = () => resolve(request.result);
 				});
 				const files = (value as { files?: { name: string; sendOriginal?: boolean }[] } | undefined)?.files ?? [];
-				return files.find((file) => file.name === "photo.jpg")?.sendOriginal ?? false;
+				return files.some((file) => file.name === "photo.jpg" && !file.sendOriginal);
 			}),
 		)
 		.toBe(true);
 	await page.reload();
 	await openImage();
-	await expect(originalChoice).toBeChecked();
+	await expect(originalChoice).toHaveCount(0);
 	await page.keyboard.press("Escape");
 	await expect(originalChoice).toHaveCount(0);
 	await expect(text.locator("pre")).toContainText("这是文档开头的中文内容。");
@@ -146,11 +146,11 @@ test("default image compression, original choice and text thumbnails survive ref
 	const failed = page.getByRole("log").getByRole("alert");
 	await expect(failed).toContainText("消息没有发出");
 	await expect(composer.locator(".composer-file")).toHaveCount(0);
-	expect(uploads[0]?.bytes.equals(original)).toBe(true);
+	expect(uploads[0]?.bytes.length).toBeLessThan(original.length);
 	await failed.getByRole("button", { name: "重试", exact: true }).click();
 	await expect.poll(() => api.sent.length).toBe(1);
 	const [initialUpload, retriedUpload] = uploads.filter((upload) => upload.name === photo.name);
-	expect(retriedUpload?.bytes.equals(original)).toBe(true);
+	expect(retriedUpload?.bytes).toEqual(initialUpload?.bytes);
 	expect(retriedUpload?.nonce).toBe(initialUpload?.nonce);
 	await expect(failed).toHaveCount(0);
 	await picker.setInputFiles(photo);

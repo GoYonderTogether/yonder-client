@@ -81,6 +81,8 @@ export function canUseLocalChatCopy({
 	return Boolean(
 		supported &&
 			localContext?.ownerId &&
+			localContext.deviceId &&
+			localContext.sessionId &&
 			personId &&
 			personId === localContext.ownerId &&
 			!creating &&
@@ -92,21 +94,43 @@ export function canUseLocalChatCopy({
 	);
 }
 
-export function hasPlainDraftFiles(files: readonly Pick<DraftFile, "voiceTranscript">[]): boolean {
-	return files.length > 0 && files.every((file) => file.voiceTranscript === undefined);
-}
-
-export function localCopyConsentKey(
-	ownerId: string | undefined,
-	scope: string | undefined,
-	fileIds: readonly string[],
-): string | null {
-	if (!ownerId || !scope || fileIds.length === 0) return null;
-	return JSON.stringify([ownerId, scope, [...fileIds].sort()]);
+export function resolveLocalCopyMode({
+	guarded = false,
+	eligible,
+	connectorsLoaded,
+	connectionId,
+	connectionOffline = false,
+	files,
+}: {
+	guarded?: boolean;
+	eligible: boolean;
+	connectorsLoaded: boolean;
+	connectionId: string | null;
+	connectionOffline?: boolean;
+	files: readonly Pick<DraftFile, "voiceTranscript" | "localCopyOnly">[];
+}): "ready" | "blocked" | undefined {
+	const hasLocalCopyOnly = files.some((file) => file.localCopyOnly);
+	const hasPlain = files.some((file) => file.voiceTranscript === undefined);
+	const hasVoice = files.some((file) => file.voiceTranscript !== undefined);
+	if (hasVoice) {
+		if (hasLocalCopyOnly) return "blocked";
+		if (guarded && hasPlain && (!eligible || !connectorsLoaded || connectionOffline)) return "blocked";
+		return undefined;
+	}
+	if (!eligible) return guarded || hasLocalCopyOnly ? "blocked" : undefined;
+	if (!connectorsLoaded || connectionOffline) return "blocked";
+	if (connectionId) return "ready";
+	return hasLocalCopyOnly ? "blocked" : undefined;
 }
 
 export function isSafeConnectionId(value: unknown): value is string {
 	return typeof value === "string" && SAFE_CONNECTION_ID.test(value) && value !== "." && value !== "..";
+}
+
+function isMatchingLocalFilesConnection(connector: LocalFilesConnectorLike, context: LocalFilesContext): boolean {
+	return (
+		connector.connectorId === "local-files" && connector.scope === "device" && connector.deviceId === context.deviceId
+	);
 }
 
 export function findLocalFilesConnection(
@@ -116,13 +140,19 @@ export function findLocalFilesConnection(
 	if (!connectors || !context?.ownerId || !context.deviceId) return null;
 	const found = connectors.find(
 		(connector) =>
-			connector.connectorId === "local-files" &&
-			connector.scope === "device" &&
-			connector.deviceId === context.deviceId &&
+			isMatchingLocalFilesConnection(connector, context) &&
 			connector.status === "online" &&
 			isSafeConnectionId(connector.id),
 	);
 	return found ? found.id : null;
+}
+
+export function hasLocalFilesConnection(
+	connectors: readonly LocalFilesConnectorLike[] | undefined,
+	context: LocalFilesContext | null | undefined,
+): boolean {
+	if (!connectors || !context?.ownerId || !context.deviceId) return false;
+	return connectors.some((connector) => isMatchingLocalFilesConnection(connector, context));
 }
 
 export function validateLocalCopyPath(value: unknown): string {

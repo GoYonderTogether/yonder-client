@@ -92,12 +92,10 @@ export function FrameComposer({
 				editorRef={editor}
 				onEditorTap={onShowHistory && !sheetEditor ? focusHistory : undefined}
 				files={draft.files}
+				sending={draft.sending}
 				onFiles={draft.addFiles}
 				pickedFiles={chat.directAttachments.enabled ? chat.directAttachments : undefined}
-				localCopy={chat.localCopy}
 				onRemoveFile={draft.removeFile}
-				{...(chat.localCopy && !chat.localCopy.upload ? {} : { onRetryFile: draft.retryFile })}
-				onOriginalFileChange={draft.toggleOriginal}
 				scope={`${personId}:${chat.scope}`}
 				mobilePicker={mobilePicker}
 				onAttachmentPanelChange={onAttachmentPanelChange}

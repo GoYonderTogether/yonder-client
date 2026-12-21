@@ -15,6 +15,7 @@ export interface DraftFile {
 	imagePrepared?: boolean;
 	imageError?: boolean;
 	sendOriginal?: boolean;
+	localCopyOnly?: boolean;
 	/** Null while a recorded message for a Bot still needs transcription. */
 	voiceTranscript?: string | null;
 }

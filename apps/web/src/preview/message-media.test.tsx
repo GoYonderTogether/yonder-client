@@ -123,11 +123,11 @@ test.each([file, first])("failed fetch for $name exposes the tile's retry state"
 	if (!row) throw new Error("Missing attachment download row");
 	await act(row.run);
 	expect(download).not.toHaveBeenCalled();
-	expect(screen.getByText("chat.attachmentFailed · app.retry")).toBeInTheDocument();
+	expect(screen.getByLabelText("app.retry")).toBeInTheDocument();
 	await act(row.run);
 	expect(fetchContent).toHaveBeenCalledTimes(2);
 	expect(download).toHaveBeenCalledExactlyOnceWith(attachment.name, "blob:original-5");
-	expect(screen.queryByText("chat.attachmentFailed · app.retry")).toBeNull();
+	expect(screen.queryByLabelText("app.retry")).toBeNull();
 });
 
 test("right-click bubbles and downloading from the second image uses only its original", async () => {

@@ -177,23 +177,8 @@ body:has(> .composer-recording) [data-composer-mobile] .composer-box {
 	outline: 2px solid var(--color-accent);
 	outline-offset: -2px;
 }
-.composer-file-preview[data-iphone-photo] .composer-file-image {
-	object-fit: contain;
-}
-.composer-preview-original {
-	display: flex;
-	flex-shrink: 0;
-	align-items: center;
-	gap: var(--spacing-1);
-	font-size: var(--text-caption);
-	white-space: nowrap;
-}
-.composer-preview-original input {
-	accent-color: var(--color-accent);
-}
 .composer-file-document-image {
 	object-position: top;
-	mask-image: linear-gradient(to bottom, black 35%, transparent 95%);
 }
 .composer-file-icon {
 	display: flex;
@@ -216,8 +201,21 @@ body:has(> .composer-recording) [data-composer-mobile] .composer-box {
 	line-height: 1.5;
 	color: var(--color-text-secondary);
 	pointer-events: none;
-	mask-image: linear-gradient(to bottom, black 0%, black 35%, transparent 90%);
 }
+.composer-file-name {
+	justify-content: center;
+}
+
+.composer-file-state {
+	position: absolute;
+	top: var(--spacing-1);
+	left: var(--spacing-1);
+	background: var(--color-bg-raised);
+	border-radius: var(--radius-full);
+	padding: var(--spacing-1);
+	pointer-events: none;
+}
+
 .composer-file-name > span:last-child {
 	min-width: 0;
 	overflow: hidden;

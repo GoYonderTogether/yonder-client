@@ -465,3 +465,93 @@ test("removing a file from the draft and sending both delete the cached attachme
 	await act(() => result.result.current.submit(vi.fn().mockResolvedValue({})));
 	await waitFor(() => expect(local.values.has(`blob:alice:att_${ids[1]}`)).toBe(false));
 });
+
+test("shows derived uploading status only for snapshot plain local files and restores without cloud upload on rejection", async () => {
+	const hook = renderHook(() => useChatDraft("alice", "local-send"));
+	await waitFor(() => expect(hook.result.current.loaded).toBe(true));
+	act(() => hook.result.current.addFiles([new File(["one"], "first.txt", { type: "text/plain" })]));
+	const firstId = hook.result.current.files[0]?.id;
+	expect(firstId).toBeTruthy();
+	let reject!: (reason?: unknown) => void;
+	const send = vi.fn(
+		(_input: unknown) =>
+			new Promise<void>((_resolve, fail) => {
+				reject = fail;
+			}),
+	);
+	let pending!: Promise<unknown>;
+	act(() => {
+		pending = hook.result.current.submit(send, undefined, true, "ready");
+	});
+	await waitFor(() => expect(send).toHaveBeenCalledOnce());
+	expect(hook.result.current.sending).toBe(true);
+	expect(hook.result.current.files).toMatchObject([{ id: firstId, status: "uploading" }]);
+	expect(local.upload).not.toHaveBeenCalled();
+	expect(local.values.get("draft:alice:local-send")).toMatchObject({ files: [{ id: firstId, status: "ready" }] });
+	act(() => hook.result.current.addFiles([new File(["two"], "later.txt", { type: "text/plain" })]));
+	expect(hook.result.current.files.find((file) => file.id === firstId)?.status).toBe("uploading");
+	expect(hook.result.current.files.find((file) => file.id !== firstId)?.status).toBe("ready");
+	await act(async () => {
+		reject(new Error("local copy failed"));
+		await pending;
+	});
+	expect(hook.result.current.sending).toBe(false);
+	expect(hook.result.current.error).toBe("chat.sendPreserved");
+	expect(hook.result.current.files.map((file) => file.status)).toEqual(["ready", "ready"]);
+	expect(local.upload).not.toHaveBeenCalled();
+	hook.unmount();
+	const restored = renderHook(() => useChatDraft("alice", "local-send"));
+	await waitFor(() => expect(restored.result.current.loaded).toBe(true));
+	expect(restored.result.current.files.map((file) => ({ id: file.id, status: file.status }))).toMatchObject([
+		{ id: firstId, status: "ready" },
+		{ status: "ready" },
+	]);
+	expect(local.upload).not.toHaveBeenCalled();
+});
+
+test("shows uploadFailed instead of sending silently when local copy mode is blocked", async () => {
+	const result = renderHook(() => useChatDraft("alice", "local-blocked"));
+	await waitFor(() => expect(result.result.current.loaded).toBe(true));
+	act(() => result.result.current.addFiles([new File(["text"], "notes.txt", { type: "text/plain" })]));
+	const send = vi.fn();
+	await act(() => result.result.current.submit(send, undefined, true, "blocked"));
+	expect(send).not.toHaveBeenCalled();
+	expect(local.upload).not.toHaveBeenCalled();
+	expect(result.result.current.error).toBe("chat.uploadFailed");
+	expect(result.result.current.sending).toBe(false);
+	expect(result.result.current.files[0]?.status).toBe("ready");
+});
+
+test("resets local uploading status when switching conversations during a local send", async () => {
+	const hook = renderHook(({ conversation }) => useChatDraft("alice", conversation), {
+		initialProps: { conversation: "local-a" },
+	});
+	await waitFor(() => expect(hook.result.current.loaded).toBe(true));
+	act(() => hook.result.current.addFiles([new File(["one"], "first.txt", { type: "text/plain" })]));
+	const firstId = hook.result.current.files[0]?.id;
+	let resolve!: () => void;
+	const send = vi.fn(
+		(_input: unknown) =>
+			new Promise<void>((done) => {
+				resolve = done;
+			}),
+	);
+	let pending!: Promise<unknown>;
+	act(() => {
+		pending = hook.result.current.submit(send, undefined, true, "ready");
+	});
+	await waitFor(() => expect(send).toHaveBeenCalledOnce());
+	expect(hook.result.current.files[0]?.status).toBe("uploading");
+	hook.rerender({ conversation: "local-b" });
+	await waitFor(() => expect(hook.result.current.loaded).toBe(true));
+	expect(hook.result.current.files).toEqual([]);
+	hook.rerender({ conversation: "local-a" });
+	await waitFor(() => expect(hook.result.current.loaded).toBe(true));
+	expect(hook.result.current.files.map((file) => ({ id: file.id, status: file.status }))).toEqual([
+		{ id: firstId, status: "ready" },
+	]);
+	await act(async () => {
+		resolve();
+		await pending;
+	});
+});

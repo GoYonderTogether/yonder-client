@@ -95,7 +95,12 @@ test("PDF, Word and unknown files keep distinct neutral glyphs in sent cards and
 				.setInputFiles(samples.map((file) => ({ name: file.name, mimeType: file.mime, buffer: file.buffer })));
 			for (const sample of samples) {
 				const tile = page.locator(`[data-attachment-name="${sample.name}"]`);
-				const nameIcon = tile.locator(".composer-file-name > .file-type-icon");
+				if (sample.type !== "generic") {
+					await expect(tile.locator(sample.type === "pdf" ? "img" : "pre")).toBeVisible();
+					await expect(tile.locator(".composer-file-name")).toHaveCount(0);
+					continue;
+				}
+				const nameIcon = tile.locator(".composer-file-icon > .file-type-icon");
 				await expect(nameIcon).toHaveAttribute("data-file-type", sample.type);
 				await expect(nameIcon).toBeVisible();
 				expect(await color(nameIcon)).toEqual(colors.get(sample.type));

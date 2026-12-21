@@ -39,10 +39,7 @@ export interface ComposerProps {
 	files?: DraftFile[];
 	onFiles?: (files: File[]) => void;
 	pickedFiles?: Pick<ReturnType<typeof useDirectAttachmentSend>, "send" | "retry" | "discard" | "failed"> | undefined;
-	localCopy?: { upload: boolean; setUpload: (value: boolean) => void; available: boolean } | undefined;
 	onRemoveFile?: (id: string) => void;
-	onRetryFile?: (id: string) => void;
-	onOriginalFileChange?: (id: string, original: boolean) => void;
 	mobilePicker?: boolean;
 	onAttachmentPanelChange?: ((open: boolean) => void) | undefined;
 	onMeeting?: (() => void) | undefined;

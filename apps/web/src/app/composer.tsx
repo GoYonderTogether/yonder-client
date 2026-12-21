@@ -56,10 +56,7 @@ export function Composer({
 	files = [],
 	onFiles,
 	pickedFiles,
-	localCopy,
 	onRemoveFile,
-	onRetryFile,
-	onOriginalFileChange,
 	mobilePicker = false,
 	onAttachmentPanelChange,
 	onMeeting,
@@ -71,14 +68,6 @@ export function Composer({
 	onVoiceActivityChange,
 }: ComposerProps) {
 	const { t } = useTranslation();
-	let localCopyStatus: string | null = null;
-	if (localCopy && !localCopy.upload) {
-		if (localCopy.available) {
-			localCopyStatus = t("composerAttachments.localReferenceOnly");
-		} else {
-			localCopyStatus = t("composerAttachments.connectLocalFiles");
-		}
-	}
 	const localInput = useRef<HTMLTextAreaElement>(null);
 	const input = editorRef ?? localInput;
 	const picker = useRef<HTMLInputElement>(null);
@@ -307,38 +296,14 @@ export function Composer({
 				<ComposerFrame as="div" dragging={dragging}>
 					<ComposerQuoteBar />
 					{!editor.fullscreen ? <CompletionPopup completion={completion} /> : null}
-					{localCopy && files.length > 0 && !voiceSending ? (
-						<div className="flex flex-wrap items-center gap-2 px-3 pt-1 text-xs leading-snug">
-							<label
-								className={`inline-flex select-none items-center gap-1.5 ${
-									disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"
-								}`}
-							>
-								<input
-									type="checkbox"
-									checked={localCopy.upload}
-									disabled={disabled}
-									onChange={(event) => localCopy.setUpload(event.target.checked)}
-									className="m-0 h-3.5 w-3.5 cursor-pointer disabled:cursor-not-allowed"
-								/>
-								<span>{t("composerAttachments.uploadOriginal")}</span>
-							</label>
-							{localCopyStatus ? <span className="opacity-70">{localCopyStatus}</span> : null}
-						</div>
-					) : null}
 					{files.length && !voiceSending ? (
 						<ComposerFiles
 							files={files}
 							disabled={disabled}
-							iphonePhotos={iosAttachments.iphone}
+							sending={sending}
 							onRemove={(id) => {
 								interrupt();
 								onRemoveFile?.(id);
-							}}
-							onRetry={(id) => onRetryFile?.(id)}
-							onOriginalChange={(id, original) => {
-								interrupt();
-								onOriginalFileChange?.(id, original);
 							}}
 						/>
 					) : null}

@@ -6,9 +6,9 @@ import {
 	escapeMarkdownLinkLabel,
 	findLocalFilesConnection,
 	formatLocalCopyLink,
-	hasPlainDraftFiles,
-	localCopyConsentKey,
+	hasLocalFilesConnection,
 	prepareLocalCopyInput,
+	resolveLocalCopyMode,
 	validateLocalCopyPath,
 } from "./local-chat-copy.ts";
 
@@ -74,6 +74,8 @@ describe("canUseLocalChatCopy", () => {
 	it("rejects ineligible chats and contexts", () => {
 		assert.equal(canUseLocalChatCopy({ ...base, supported: false }), false);
 		assert.equal(canUseLocalChatCopy({ ...base, localContext: null }), false);
+		assert.equal(canUseLocalChatCopy({ ...base, localContext: { ...context, deviceId: "" } }), false);
+		assert.equal(canUseLocalChatCopy({ ...base, localContext: { ...context, sessionId: "" } }), false);
 		assert.equal(canUseLocalChatCopy({ ...base, personId: "user_other" }), false);
 		assert.equal(canUseLocalChatCopy({ ...base, creating: true }), false);
 		assert.equal(canUseLocalChatCopy({ ...base, task: "task_1" }), false);
@@ -90,27 +92,196 @@ describe("canUseLocalChatCopy", () => {
 	});
 });
 
-describe("hasPlainDraftFiles", () => {
-	it("accepts non-empty plain files only", () => {
-		assert.equal(hasPlainDraftFiles([]), false);
-		assert.equal(hasPlainDraftFiles([{}]), true);
-		assert.equal(hasPlainDraftFiles([{}, { voiceTranscript: null }]), false);
-		assert.equal(hasPlainDraftFiles([{ voiceTranscript: "" }]), false);
+describe("resolveLocalCopyMode", () => {
+	it("routes eligible drafts to ready, blocked, or standard outbox upload", () => {
+		assert.equal(
+			resolveLocalCopyMode({ eligible: true, connectorsLoaded: true, connectionId: "con_1", files: [{}] }),
+			"ready",
+		);
+		assert.equal(
+			resolveLocalCopyMode({ eligible: true, connectorsLoaded: true, connectionId: "con_1", files: [] }),
+			"ready",
+		);
+		assert.equal(
+			resolveLocalCopyMode({ eligible: true, connectorsLoaded: false, connectionId: null, files: [{}] }),
+			"blocked",
+		);
+		assert.equal(
+			resolveLocalCopyMode({ eligible: true, connectorsLoaded: false, connectionId: "con_1", files: [{}] }),
+			"blocked",
+		);
+		assert.equal(
+			resolveLocalCopyMode({ eligible: true, connectorsLoaded: true, connectionId: null, files: [{}] }),
+			undefined,
+		);
+		assert.equal(
+			resolveLocalCopyMode({ eligible: false, connectorsLoaded: false, connectionId: null, files: [{}] }),
+			undefined,
+		);
+		assert.equal(
+			resolveLocalCopyMode({ eligible: false, connectorsLoaded: true, connectionId: "con_1", files: [{}] }),
+			undefined,
+		);
+		assert.equal(
+			resolveLocalCopyMode({
+				eligible: true,
+				connectorsLoaded: true,
+				connectionId: "con_1",
+				files: [{}, { voiceTranscript: null }],
+			}),
+			undefined,
+		);
+		assert.equal(
+			resolveLocalCopyMode({
+				eligible: true,
+				connectorsLoaded: false,
+				connectionId: null,
+				files: [{ voiceTranscript: "" }],
+			}),
+			undefined,
+		);
 	});
-});
 
-describe("localCopyConsentKey", () => {
-	it("binds owner, scope, and file IDs without delimiter collisions", () => {
-		const k1 = localCopyConsentKey("owner", "conv_1", ["b", "a"]);
-		const k2 = localCopyConsentKey("owner", "conv_1", ["a", "b"]);
-		assert.equal(k1, k2);
-		assert.notEqual(k1, localCopyConsentKey("owner", "conv_2", ["a", "b"]));
-		assert.notEqual(k1, localCopyConsentKey("owner_2", "conv_1", ["a", "b"]));
-		assert.notEqual(k1, localCopyConsentKey("owner", "conv_1", ["a", "b", "c"]));
-		assert.notEqual(localCopyConsentKey("a:b", "c", ["x"]), localCopyConsentKey("a", "b:c", ["x"]));
-		assert.equal(localCopyConsentKey("owner", "conv_1", []), null);
-		assert.equal(localCopyConsentKey(undefined, "conv_1", ["a"]), null);
-		assert.equal(localCopyConsentKey("owner", undefined, ["a"]), null);
+	it("blocks guarded plain attachments except for definitively absent connections and preserves voice-only", () => {
+		assert.equal(
+			resolveLocalCopyMode({
+				guarded: true,
+				eligible: false,
+				connectorsLoaded: false,
+				connectionId: null,
+				files: [{}],
+			}),
+			"blocked",
+		);
+		assert.equal(
+			resolveLocalCopyMode({
+				guarded: true,
+				eligible: true,
+				connectorsLoaded: false,
+				connectionId: null,
+				files: [{}],
+			}),
+			"blocked",
+		);
+		assert.equal(
+			resolveLocalCopyMode({
+				guarded: true,
+				eligible: true,
+				connectorsLoaded: true,
+				connectionId: null,
+				connectionOffline: true,
+				files: [{}],
+			}),
+			"blocked",
+		);
+		assert.equal(
+			resolveLocalCopyMode({
+				guarded: true,
+				eligible: true,
+				connectorsLoaded: true,
+				connectionId: null,
+				connectionOffline: false,
+				files: [{}],
+			}),
+			undefined,
+		);
+		assert.equal(
+			resolveLocalCopyMode({
+				guarded: true,
+				eligible: false,
+				connectorsLoaded: false,
+				connectionId: null,
+				files: [{ voiceTranscript: "" }],
+			}),
+			undefined,
+		);
+		assert.equal(
+			resolveLocalCopyMode({
+				guarded: true,
+				eligible: true,
+				connectorsLoaded: true,
+				connectionId: null,
+				connectionOffline: true,
+				files: [{ voiceTranscript: null }],
+			}),
+			undefined,
+		);
+		assert.equal(
+			resolveLocalCopyMode({
+				guarded: true,
+				eligible: true,
+				connectorsLoaded: true,
+				connectionId: null,
+				connectionOffline: true,
+				files: [{}, { voiceTranscript: null }],
+			}),
+			"blocked",
+		);
+		assert.equal(
+			resolveLocalCopyMode({
+				guarded: true,
+				eligible: true,
+				connectorsLoaded: true,
+				connectionId: "con_1",
+				files: [{}, { voiceTranscript: null }],
+			}),
+			undefined,
+		);
+	});
+
+	it("never routes localCopyOnly files back to standard upload", () => {
+		assert.equal(
+			resolveLocalCopyMode({
+				guarded: true,
+				eligible: true,
+				connectorsLoaded: true,
+				connectionId: "con_1",
+				files: [{ localCopyOnly: true }],
+			}),
+			"ready",
+		);
+		assert.equal(
+			resolveLocalCopyMode({
+				guarded: true,
+				eligible: true,
+				connectorsLoaded: true,
+				connectionId: null,
+				connectionOffline: false,
+				files: [{ localCopyOnly: true }],
+			}),
+			"blocked",
+		);
+		assert.equal(
+			resolveLocalCopyMode({
+				guarded: false,
+				eligible: false,
+				connectorsLoaded: false,
+				connectionId: null,
+				files: [{ localCopyOnly: true }],
+			}),
+			"blocked",
+		);
+		assert.equal(
+			resolveLocalCopyMode({
+				guarded: true,
+				eligible: true,
+				connectorsLoaded: true,
+				connectionId: "con_1",
+				files: [{ localCopyOnly: true }, { voiceTranscript: null }],
+			}),
+			"blocked",
+		);
+		assert.equal(
+			resolveLocalCopyMode({
+				guarded: true,
+				eligible: true,
+				connectorsLoaded: true,
+				connectionId: null,
+				connectionOffline: true,
+				files: [{ localCopyOnly: true }],
+			}),
+			"blocked",
+		);
 	});
 });
 
@@ -128,6 +299,42 @@ describe("findLocalFilesConnection", () => {
 			context,
 		);
 		assert.equal(id, "con_ok");
+	});
+
+	it("detects matching device-scoped local-files connectors even when offline or unsafe", () => {
+		assert.equal(
+			hasLocalFilesConnection(
+				[{ id: "con_off", connectorId: "local-files", scope: "device", deviceId: "dev_mac", status: "offline" }],
+				context,
+			),
+			true,
+		);
+		assert.equal(
+			hasLocalFilesConnection(
+				[{ id: "bad/id", connectorId: "local-files", scope: "device", deviceId: "dev_mac", status: "online" }],
+				context,
+			),
+			true,
+		);
+		assert.equal(
+			hasLocalFilesConnection(
+				[
+					{ id: "con_other", connectorId: "local-files", scope: "device", deviceId: "dev_win", status: "offline" },
+					{ id: "con_kind", connectorId: "drive", scope: "device", deviceId: "dev_mac", status: "offline" },
+					{ id: "con_scope", connectorId: "local-files", scope: "workspace", deviceId: "dev_mac", status: "offline" },
+				],
+				context,
+			),
+			false,
+		);
+		assert.equal(hasLocalFilesConnection(undefined, context), false);
+		assert.equal(
+			hasLocalFilesConnection(
+				[{ id: "con_off", connectorId: "local-files", scope: "device", deviceId: "dev_mac", status: "offline" }],
+				{ ...context, deviceId: "" },
+			),
+			false,
+		);
 	});
 });
 

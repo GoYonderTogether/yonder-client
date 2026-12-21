@@ -73,11 +73,13 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 	const [state, setState] = useState(current.current);
 	const [error, setError] = useState("");
 	const [sending, setSending] = useState(false);
+	const [localUploading, setLocalUploading] = useState<{ key: string; ids: ReadonlySet<string> } | null>(null);
 	const inFlightSend = useRef<{ controller: AbortController; preparingVoiceKey: string | undefined } | null>(null);
 	const finishSend = useCallback((controller: AbortController) => {
 		if (inFlightSend.current?.controller !== controller) return;
 		inFlightSend.current = null;
 		setSending(false);
+		setLocalUploading(null);
 	}, []);
 	const bindingHistory = useRef(completionHistory());
 	const preparations = useRef(new Map<string, Promise<PreparedImage | undefined>>());
@@ -95,6 +97,7 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 		preparations.current.clear();
 		setState(initial);
 		setError("");
+		setLocalUploading(null);
 		if (key)
 			void readChatCache<Draft>(key)
 				.then((saved) => {
@@ -296,17 +299,51 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 		const controller = new AbortController();
 		const hasVoice = filesToSend.some((file) => file.voiceTranscript !== undefined);
 		const hasPlain = filesToSend.some((file) => file.voiceTranscript === undefined);
-		if (localCopyMode && hasPlain && (localCopyMode === "blocked" || hasVoice || !local)) return;
+		const hasLocalCopyOnly = filesToSend.some((file) => file.localCopyOnly);
+		if (
+			(localCopyMode && hasPlain && (localCopyMode === "blocked" || hasVoice || !local)) ||
+			(hasLocalCopyOnly && (localCopyMode !== "ready" || hasVoice || !local))
+		) {
+			if (localCopyMode === "blocked" || hasLocalCopyOnly) setError("chat.uploadFailed");
+			return;
+		}
 		const queueFiles = local && !hasVoice;
+		const localUploadingIds =
+			localCopyMode === "ready" && queueFiles && hasPlain
+				? new Set(draft.files.filter((file) => file.voiceTranscript === undefined).map((file) => file.id))
+				: null;
 		const interrupted = () =>
 			cacheGeneration !== chatCacheGeneration() || controller.signal.aborted || (hasVoice && liveKey.current !== scope);
 		const pending = { controller, preparingVoiceKey: hasVoice ? scope : undefined };
 		inFlightSend.current = pending;
 		setSending(true);
 		setError("");
+		if (localUploadingIds?.size) setLocalUploading({ key: scope, ids: localUploadingIds });
 		try {
+			const localCopyOnlyIds =
+				localCopyMode === "ready" && queueFiles && hasPlain
+					? new Set(
+							draft.files
+								.filter((file) => file.voiceTranscript === undefined && !file.localCopyOnly)
+								.map((file) => file.id),
+						)
+					: null;
 			// Old drafts and presets applied during load may still need their first nonce.
-			if (!draft.clientNonce) await change((value) => ({ ...value, clientNonce: nonce }), scope);
+			if (!draft.clientNonce || localCopyOnlyIds?.size)
+				await change(
+					(value) => ({
+						...value,
+						...(value.clientNonce ? {} : { clientNonce: nonce }),
+						...(localCopyOnlyIds?.size
+							? {
+									files: value.files.map((item) =>
+										localCopyOnlyIds.has(item.id) ? { ...item, localCopyOnly: true } : item,
+									),
+								}
+							: {}),
+					}),
+					scope,
+				);
 			const attachments: Attachment[] = [];
 			const transcripts: string[] = [];
 			for (const file of queueFiles ? [] : filesToSend) {
@@ -408,8 +445,13 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 		}
 	}
 	const value = state.key === key ? state.value : empty();
+	const files =
+		localUploading?.key === key
+			? value.files.map((file) => (localUploading.ids.has(file.id) ? { ...file, status: "uploading" as const } : file))
+			: value.files;
 	return {
 		...value,
+		files,
 		skillIds: boundSkillIds(value.text, value.bindings ?? []),
 		loaded: state.key === key && state.loaded,
 		reloadSnapshot: state,
@@ -481,13 +523,6 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 				revision: draft.revision + 1,
 				files: draft.files.filter((file) => file.id !== id),
 			}));
-		},
-		retryFile: (id: string, localOnly = false) => {
-			const files = current.current.value.files;
-			const file = files.find((item) => item.id === id);
-			if (!file) return;
-			if (localOnly && files.some((item) => item.voiceTranscript === undefined)) return;
-			void upload(file, key).catch(() => setError("chat.uploadFailed"));
 		},
 		submit,
 		cancelSend,

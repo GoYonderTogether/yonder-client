@@ -256,17 +256,17 @@ test("confirmed Album selections and Files send independently, while Camera fail
 	fireEvent.click(screen.getByRole("button", { name: "Preview" }));
 	await waitFor(() => expect(invoke).toHaveBeenCalledWith(command("photo_thumbnail"), { id: "photo", preview: true }));
 	fireEvent.click(screen.getByRole("button", { name: "Back to photos" }));
-	fireEvent.click(screen.getByRole("checkbox", { name: "Send original" }));
+	expect(screen.queryByRole("checkbox")).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "Send (1)" }));
 	await waitFor(() =>
-		expect(directSend).toHaveBeenNthCalledWith(1, [expect.objectContaining({ name: "photo.png" })], true),
+		expect(directSend).toHaveBeenNthCalledWith(1, [expect.objectContaining({ name: "photo.png" })], false),
 	);
 
 	expect(invoke).toHaveBeenCalledWith(
 		command("pick"),
 		expect.objectContaining({
 			photoIds: ["photo"],
-			allowPhotoFit: false,
+			allowPhotoFit: true,
 		}),
 	);
 
@@ -288,7 +288,7 @@ test("confirmed Album selections and Files send independently, while Camera fail
 	attach();
 	fireEvent.click(screen.getByRole("button", { name: "Album" }));
 	fireEvent.click(await screen.findByRole("button", { name: "Select photo 1" }));
-	expect(screen.getByRole("checkbox", { name: "Send original" })).not.toBeChecked();
+	expect(screen.queryByRole("checkbox")).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "Send (1)" }));
 	await waitFor(() =>
 		expect(directSend).toHaveBeenNthCalledWith(3, [expect.objectContaining({ name: "photo.png" })], false),
@@ -324,7 +324,7 @@ test("mobile Web uses its actual image input without accepting a result from an 
 	expect(screen.getByRole("textbox")).toHaveValue("Unsent text");
 });
 
-test("iPhone draft photos keep the original switch in the preview while documents retain their name", async () => {
+test("iPhone draft photos can be previewed without storage options", async () => {
 	vi.stubGlobal(
 		"URL",
 		class extends URL {
@@ -334,10 +334,8 @@ test("iPhone draft photos keep the original switch in the preview while document
 			static revokeObjectURL() {}
 		},
 	);
-	const onOriginalFileChange = vi.fn();
 	const jpeg = new Blob(["photo"], { type: "image/jpeg" });
 	renderIphone(17, {
-		onOriginalFileChange,
 		files: [
 			{
 				id: "photo",
@@ -367,17 +365,31 @@ test("iPhone draft photos keep the original switch in the preview while document
 
 	const preview = screen.getByRole("button", { name: "Preview IMG_0001.jpg" });
 	expect(await within(preview).findByRole("img")).toHaveAttribute("src", "blob:draft-photo");
-	expect(preview).toHaveAttribute("data-iphone-photo", "true");
+	expect(preview).not.toHaveAttribute("data-iphone-photo");
 	expect(screen.queryByText("IMG_0001.jpg")).not.toBeInTheDocument();
 	expect(screen.queryByText(/\bKB\b/)).not.toBeInTheDocument();
 	expect(screen.queryByText("Optimized")).not.toBeInTheDocument();
 	expect(screen.getByRole("button", { name: "Remove IMG_0001.jpg" })).toBeEnabled();
-	expect(screen.getByText("notes.txt")).toBeVisible();
+	expect(screen.getByRole("button", { name: "Preview notes.txt" })).toBeEnabled();
 
 	expect(screen.queryByRole("checkbox", { name: "Send original" })).not.toBeInTheDocument();
 	fireEvent.click(preview);
-	const original = await screen.findByRole("checkbox", { name: "Send original" });
-	expect(original).not.toBeChecked();
-	fireEvent.click(original);
-	expect(onOriginalFileChange).toHaveBeenCalledExactlyOnceWith("photo", true);
+	expect(screen.queryByRole("checkbox")).toBeNull();
 });
+
+test.each(["preparing", "uploading"] as const)(
+	"a %s file shows one spinner and only preview and remove actions",
+	(status) => {
+		const onRemoveFile = vi.fn();
+		renderIphone(17, {
+			onRemoveFile,
+			files: [{ id: "zip", blob: new Blob(["file"]), mimeType: "application/zip", name: "one.zip", status }],
+		});
+		const preview = screen.getByRole("button", { name: "Preview one.zip" });
+		const tile = preview.closest(".composer-file") as HTMLElement;
+		expect(within(tile).getAllByRole("button")).toHaveLength(2);
+		expect(within(tile).getByRole("status").querySelector(".animate-spin")).toBeTruthy();
+		fireEvent.click(within(tile).getByRole("button", { name: "Remove one.zip" }));
+		expect(onRemoveFile).toHaveBeenCalledWith("zip");
+	},
+);
