@@ -1,30 +1,202 @@
-.memory-stories {
-	list-style: none;
-	margin: 0;
-	padding: 0;
+.memory-timeline:has(.memory-stories) {
+	max-width: 74rem;
+	padding-inline-end: 0;
 }
-.memory-stories button {
+.memory-stories-horizontal {
+	--name: clamp(7rem, 14cqw, 11rem);
+	--cell: var(--spacing-6);
+	--gutter: var(--spacing-8);
+	overflow-x: auto;
+	overscroll-behavior-inline: contain;
+	scroll-padding-inline-start: var(--name);
+	scrollbar-width: thin;
+}
+.memory-stories-horizontal .memory-story-grid {
+	position: relative;
+	min-width: calc(var(--name) + 2 * var(--gutter) + var(--columns) * var(--cell));
+}
+.memory-stories-horizontal .memory-story-grid::before,
+.memory-stories-horizontal .memory-story-name {
+	position: sticky;
+	left: 0;
+	z-index: 1;
+	width: var(--name);
+	background: var(--color-bg-base);
+}
+.memory-stories-horizontal .memory-story-grid::before {
+	display: block;
+	content: "";
+	height: var(--hit-target);
+}
+.memory-stories-horizontal .memory-story-scale {
+	position: absolute;
+	inset: 0 var(--gutter) 0 calc(var(--name) + var(--gutter));
+	pointer-events: none;
+}
+.memory-stories-horizontal .memory-story-scale time {
+	position: absolute;
+	top: 0;
+	height: 100%;
+	transform: translateX(-50%);
+	line-height: var(--hit-target);
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.memory-stories-horizontal .memory-story-scale time::after {
+	content: "";
+	position: absolute;
+	left: 50%;
+	inset-block: calc(var(--hit-target) - var(--spacing-2)) 0;
+	border-inline-start: 1px solid var(--color-border-subtle);
+}
+.memory-stories-horizontal .memory-story-row {
 	display: grid;
-	width: 100%;
-	grid-template-columns: minmax(0, 1fr) auto;
-	text-align: start;
-	gap: var(--spacing-1) var(--spacing-3);
-	padding-block: var(--spacing-5);
-	border-bottom: 1px solid var(--color-border-subtle);
-	cursor: pointer;
-	overflow-wrap: anywhere;
+	grid-template-columns: var(--name) 1fr;
+	min-height: calc(2 * var(--hit-target) + var(--spacing-3));
+	border-top: 1px solid var(--color-border-subtle);
 }
-.memory-stories svg {
-	grid-column: 2;
-	grid-row: 1 / 4;
-	align-self: center;
+.memory-stories-horizontal .memory-story-name {
+	display: flex;
+	gap: var(--spacing-2);
+	align-items: center;
+	padding-inline-end: var(--spacing-2);
+	font-size: var(--text-body);
+	font-weight: var(--font-weight-semibold);
+	overflow-wrap: anywhere;
+	text-align: start;
+	cursor: pointer;
+}
+.memory-story-name svg {
+	flex: none;
+	width: var(--control-sm);
+	height: var(--control-sm);
+	padding: calc(var(--spacing-1) * 1.5);
+	border-radius: var(--radius-control);
+	color: var(--story-color);
+	background: color-mix(in srgb, currentColor 11%, transparent);
+}
+.memory-story-name:is(:hover, :focus-visible) {
+	color: var(--color-accent-text);
+}
+.memory-stories-horizontal .memory-story-track {
+	position: relative;
+	margin-inline: var(--gutter);
+}
+.memory-stories-horizontal .memory-story-track::before,
+.memory-stories-horizontal .memory-story-line {
+	position: absolute;
+	top: 62%;
+	transform: translateY(-50%);
+}
+.memory-stories-horizontal .memory-story-track::before {
+	content: "";
+	inset-inline: calc(-1 * var(--gutter)) 0;
+	border-top: 1px dashed color-mix(in srgb, var(--story-color) 24%, transparent);
+}
+.memory-stories-horizontal .memory-story-line {
+	height: 3px;
+	background: color-mix(in srgb, var(--story-color) 30%, var(--color-bg-base));
+}
+.memory-stories-horizontal .memory-story-node {
+	position: absolute;
+	top: 62%;
+	transform: translate(-50%, -50%);
+	width: var(--cell);
+	height: var(--hit-target);
+	display: grid;
+	place-items: center;
+	color: var(--story-color);
+	cursor: pointer;
+}
+.memory-story-node::before {
+	content: "";
+	width: 10px;
+	aspect-ratio: 1;
+	border-radius: 50%;
+	border: 2px solid;
+	background: var(--color-bg-base);
+}
+.memory-story-node[data-weight="1"]::before {
+	width: 7px;
+	border-width: 1px;
+}
+.memory-story-node[data-weight="3"]::before {
+	width: 16px;
+	border: 2px solid var(--color-bg-base);
+	background: currentColor;
+	box-shadow: 0 0 0 1.5px currentColor;
+}
+.memory-story-node[data-active]::before {
+	outline: 5px solid color-mix(in srgb, currentColor 22%, transparent);
+	scale: 1.2;
+}
+.memory-stories-horizontal .memory-story-node span {
+	position: absolute;
+	left: 50%;
+	transform: translateX(-50%);
+	bottom: calc(50% + var(--spacing-3));
+	font-size: var(--text-caption);
+	line-height: 1.35;
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	color: var(--color-text-secondary);
+	overflow-wrap: anywhere;
+	overflow: hidden;
+	pointer-events: none;
+}
+.memory-stories-horizontal .memory-story-name small {
+	display: block;
+	font-size: var(--text-micro);
+	font-weight: var(--font-weight-medium);
 	color: var(--color-text-tertiary);
 }
-.memory-story-dates {
+.memory-story-tooltip {
+	--half: min(11rem, 44vw);
+	left: clamp(var(--half), var(--x), calc(100vw - var(--half)));
+	position: fixed;
+	z-index: var(--z-popover);
+	transform: translate(-50%, -100%);
+	width: max-content;
+	max-width: calc(2 * var(--half));
+	padding: var(--spacing-2) var(--spacing-3);
+	border-radius: var(--radius-control);
+	box-shadow: var(--shadow-floating-card);
+	background: var(--color-bg-surface);
+	color: var(--color-text-primary);
 	font-size: var(--text-caption);
+	overflow-wrap: anywhere;
+	pointer-events: none;
+}
+.memory-story-dates {
 	color: var(--color-text-secondary);
 }
-.memory-stories strong,
+@media (pointer: coarse) {
+	.memory-stories-horizontal {
+		--cell: var(--control-sm);
+	}
+}
+@container (max-width: 560px) {
+	.memory-stories-horizontal {
+		--name: clamp(6rem, 28cqw, 7rem);
+		--gutter: var(--spacing-5);
+	}
+	.memory-stories-horizontal .memory-story-name {
+		font-size: var(--text-caption);
+		gap: var(--spacing-1);
+		padding-inline-end: var(--spacing-1);
+	}
+	.memory-stories-horizontal .memory-story-name svg {
+		width: var(--spacing-6);
+		height: var(--spacing-6);
+		padding: var(--spacing-1);
+	}
+	.memory-stories-horizontal .memory-story-row {
+		min-height: calc(2 * var(--hit-target) + var(--spacing-1));
+	}
+}
 .memory-story-title {
 	font-size: var(--text-h2);
 	line-height: var(--text-h2--line-height);
@@ -41,13 +213,6 @@
 .memory-story-title {
 	margin: 0;
 	overflow-wrap: anywhere;
-}
-.memory-story-preview {
-	line-height: var(--text-body--line-height);
-	color: var(--color-text-secondary);
-}
-.memory-stories button:is(:hover, :focus-visible) strong {
-	color: var(--color-accent-text);
 }
 .memory-story-link {
 	margin-inline-start: var(--spacing-2);

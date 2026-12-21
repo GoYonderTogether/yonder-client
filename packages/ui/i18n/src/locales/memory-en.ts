@@ -34,7 +34,6 @@ export const memoryMessagesEn = {
 	timelineKeyOnly: "Highlights only",
 	timelineShowAll: "Show all {{count}} events",
 	timelineByStory: "Life stories",
-	timelineStoryCount: "{{count}} events",
 	timelineStoriesEmpty: "No stories yet",
 	timelineOlder: "Load earlier entries",
 	timelineStoriesBack: "All stories",

@@ -155,7 +155,7 @@ for (const [width, height, native] of [
 			}
 			await stories.click();
 			await expect(stories).toHaveAttribute("aria-current", "page");
-			await page.locator(".memory-stories").getByRole("button", { name: /周末/ }).click();
+			await page.locator('.memory-story-row[data-story="周末"] .memory-story-name').click();
 			await actions.getByRole("button", { name: "所有主线" }).click();
 			await time.click();
 			await expectLatest();
@@ -231,6 +231,77 @@ for (const [width, height, native] of [
 			await rail.press("End");
 			await expectLatest();
 		});
+		if (width === 390 || width === 1470) {
+			test("a dense story axis opens the original shared event on its selected track", async ({ page }) => {
+				const items = await seedTimeline(page, false);
+				const day = items[1];
+				const source = day?.blocks[0];
+				if (!day || !source) throw new Error("missing sample day");
+				day.blocks = Array.from({ length: 20 }, (_, i) => ({
+					type: "entry",
+					entry: {
+						...source.entry,
+						id: `map-${i}`,
+						title: `我核对了第 ${i + 1} 张星图`,
+						at: `${day.date}T09:${String(i).padStart(2, "0")}:00`,
+						weight: i === 0 ? 3 : 2,
+						tags: i === 19 ? ["主线:天文观测", "主线:星图校对", "主线：星图校对"] : ["主线:星图校对"],
+					},
+				}));
+				await page.route("**/v1/memory/days**", (route) =>
+					route.fulfill({ json: { items: items.slice(0, 2), nextCursor: null } }),
+				);
+				await page.goto("/memory");
+				const stories = page.locator(".memory-modes").getByRole("button", { name: "人生主线" });
+				if (width === 390) await stories.tap();
+				else await stories.click();
+				const axis = page.locator(".memory-stories");
+				const track = axis.locator('.memory-story-row[data-story="星图校对"]');
+				const points = track.locator(".memory-story-node");
+				await expect(points).toHaveCount(20);
+				expect(
+					await points.evaluateAll((nodes, vertical) => {
+						const boxes = nodes.map((node) => node.getBoundingClientRect());
+						return boxes.every((box, index) => {
+							const previous = boxes[index - 1];
+							return !previous || (vertical ? box.top >= previous.bottom - 1 : box.left >= previous.right - 1);
+						});
+					}, width === 390),
+				).toBe(true);
+				await expect(axis.locator('[data-event-id="map-19"]')).toHaveCount(2);
+				await expect(track.locator(".memory-story-name")).toBeInViewport();
+				const point = track.locator('[data-event-id="map-19"]');
+				await expect(point).toBeInViewport();
+				if (width === 390) {
+					await expect(axis).toHaveClass(/memory-stories-vertical/);
+					const scroll = timelineScroll(page);
+					const atEnd = () => scroll.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+					await expect.poll(atEnd).toBeLessThan(2);
+					const head = track.locator(".memory-story-name");
+					const y = await head.evaluate((el) => el.getBoundingClientRect().top);
+					await scroll.evaluate((el) => {
+						el.scrollTop -= 120;
+					});
+					await expect.poll(atEnd).toBeGreaterThan(40);
+					await expect.poll(() => head.evaluate((el) => el.getBoundingClientRect().top)).toBeCloseTo(y, 0);
+					await page.setViewportSize({ width: height, height: width });
+					await expect(axis).toHaveClass(/memory-stories-horizontal/);
+					await expect(point).toBeInViewport();
+					await page.setViewportSize({ width, height });
+					await expect(axis).toHaveClass(/memory-stories-vertical/);
+					await expect.poll(atEnd).toBeLessThan(2);
+					await point.tap();
+				} else {
+					await point.hover();
+					await expect(page.getByRole("tooltip")).toContainText("我核对了第 20 张星图");
+					await expect(axis.locator('[data-event-id="map-19"][data-active]')).toHaveCount(2);
+					await point.click();
+				}
+				await expect(page.locator(".memory-story-heading")).toContainText("星图校对");
+				await expect(page.locator("#memory-entry-map-19")).toBeInViewport();
+				await expect(page.locator(".tl-day .tl-card")).toHaveCount(20);
+			});
+		}
 	});
 }
 

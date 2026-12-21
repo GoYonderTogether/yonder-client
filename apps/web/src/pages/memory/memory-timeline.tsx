@@ -6,6 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router";
+import { useMediaQuery } from "../../app/use-media-query.ts";
 import { useOpenAttachmentDetail } from "../../preview/attachment-detail.tsx";
 import { AttachmentPreview } from "../../preview/attachment-preview.tsx";
 import type { PreviewFile } from "../../preview/file-kind.ts";
@@ -23,10 +24,17 @@ import { MemoryError, MemoryLoading, useErrorText } from "./memory-status.tsx";
 import { TimelineDaySection, type TimelineHost, TimelineHostProvider } from "./timeline/timeline-cards.tsx";
 import { TimelineInline } from "./timeline/timeline-inline.tsx";
 import { toTimelineDays } from "./timeline/timeline-model.ts";
-import { highlightDays, StoryLinks, StoryList, timelineStories } from "./timeline/timeline-stories.tsx";
+import { HorizontalStories, highlightDays, StoryLinks, timelineStories } from "./timeline/timeline-stories.tsx";
+import { VerticalStories } from "./timeline/vertical-stories.tsx";
 import { upcomingPlans } from "./upcoming-plans.tsx";
 import "./timeline/timeline-cards.css";
 import "./timeline/timeline-part-icons.css";
+
+function foldedEntry(scope: ParentNode, id: string) {
+	return [...scope.querySelectorAll<HTMLButtonElement>("button[data-folded-entries]")].find((button) =>
+		button.dataset.foldedEntries?.split(" ").includes(id),
+	);
+}
 
 /** Days run oldest first. Each heading sticks within its day, the rail spans the frame. */
 export function BasicMemoryTimeline({
@@ -71,10 +79,13 @@ export function BasicMemoryTimeline({
 	}, [days, now, today, query.data]);
 	const stories = useMemo(() => timelineStories(chronological), [chronological]);
 	const [story, setStory] = useState<string | null>(null);
+	const portrait = useMediaQuery("(max-width: 40rem) and (orientation: portrait)");
 	const active = stories.find((s) => s.name === story);
+	const vertical = story !== null && !active && portrait;
+	const Stories = vertical ? VerticalStories : HorizontalStories;
 	const byTime = story === null;
 	const [all, setAll] = useState(false);
-	const mixed = active && active.highlights.size > 0 && active.highlights.size < active.count;
+	const mixed = active && active.highlights.size > 0 && active.highlights.size < active.points.length;
 	const view = byTime ? chronological : active ? (mixed && !all ? highlightDays(active) : active.days) : [];
 	const position = useRef<{ date: string; offset: number } | null>(null);
 	const storyTarget = useRef<string | undefined>(undefined);
@@ -90,23 +101,37 @@ export function BasicMemoryTimeline({
 				!atEnd && day?.dataset.day ? { date: day.dataset.day, offset: day.getBoundingClientRect().top - top } : null;
 		}
 		storyTarget.current = id;
+		if (id) setFlash(id);
 		setOpen(null);
 		setAll(showAll);
 		setStory(name);
 	}
 	useLayoutEffect(() => {
 		if (!scroller) return;
-		if (story !== null) {
+		if (vertical) {
+			scroller.scrollTop = scroller.scrollHeight;
+		} else if (story !== null) {
 			const target = storyTarget.current && document.getElementById(`memory-entry-${storyTarget.current}`);
 			if (target) target.scrollIntoView({ block: "start" });
-			else scroller.scrollTop = 0;
+			else {
+				scroller.scrollTop = 0;
+				const id = storyTarget.current;
+				if (!id) return;
+				const folded = foldedEntry(scroller, id);
+				if (!folded) return;
+				folded.click();
+				const tick = requestAnimationFrame(() =>
+					document.getElementById(`memory-entry-${id}`)?.scrollIntoView({ block: "start" }),
+				);
+				return () => cancelAnimationFrame(tick);
+			}
 		} else if (position.current) {
 			const { date, offset } = position.current;
 			const section = document.getElementById(`memory-day-${date}`);
 			if (section)
 				scroller.scrollTop += section.getBoundingClientRect().top - scroller.getBoundingClientRect().top - offset;
 		}
-	}, [story, scroller]);
+	}, [story, scroller, vertical]);
 	const previousDay = useRef(today);
 	const more = useRef<HTMLDivElement>(null);
 	const { hasNextPage, fetchNextPage, isFetchNextPageError, refetch } = query;
@@ -162,9 +187,7 @@ export function BasicMemoryTimeline({
 			return;
 		}
 		if (!target) {
-			const moreSteps = [...document.querySelectorAll<HTMLButtonElement>("button[data-folded-entries]")].find(
-				(button) => button.dataset.foldedEntries?.split(" ").includes(pending),
-			);
+			const moreSteps = foldedEntry(scroller ?? document, pending);
 			if (moreSteps) {
 				moreSteps.click();
 				const tick = requestAnimationFrame(() => {
@@ -270,7 +293,10 @@ export function BasicMemoryTimeline({
 			if (gap < 1) return null;
 			return { id: target.id, title: target.title };
 		},
-		state: (event) => ({ open: event.entry?.id === open, flash: event.entry?.id === flash }),
+		state: (event) => ({
+			open: event.entry?.id === open,
+			flash: event.span?.id === flash || event.entry?.id === flash,
+		}),
 		openable: (event) => {
 			const e = event.entry;
 			return Boolean(
@@ -353,22 +379,22 @@ export function BasicMemoryTimeline({
 					</p>
 				) : null}
 			</div>
+			{!byTime && hasNextPage && !pageError ? (
+				<Button size="sm" variant="link" onClick={loadOlder} disabled={!loadOlder}>
+					{t("memory.timelineOlder")}
+				</Button>
+			) : null}
 			{active ? (
 				<div className="memory-story-heading">
 					<h2 className="memory-story-title">{active.name}</h2>
 					{mixed ? (
 						<Button variant="link" size="sm" onClick={() => setAll(!all)}>
-							{all ? t("memory.timelineKeyOnly") : t("memory.timelineShowAll", { count: active.count })}
+							{all ? t("memory.timelineKeyOnly") : t("memory.timelineShowAll", { count: active.points.length })}
 						</Button>
 					) : null}
 				</div>
 			) : !byTime ? (
-				<StoryList stories={stories} select={select} />
-			) : null}
-			{!byTime && hasNextPage && !pageError ? (
-				<Button size="sm" variant="link" onClick={loadOlder} disabled={!loadOlder}>
-					{t("memory.timelineOlder")}
-				</Button>
+				<Stories stories={stories} select={select} />
 			) : null}
 			<TimelineHostProvider value={host}>
 				{view.map((day) => (

@@ -8,6 +8,7 @@ import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { BasicMemoryTimeline as MemoryTimeline } from "./memory-timeline.tsx";
 import { day, entry, older, today, yesterday } from "./memory-timeline-fixture.ts";
+import { storyVisual } from "./timeline/story-icon.tsx";
 
 // Photo bytes come from the authorized attachment cache; this test only checks layout and behaviour.
 vi.mock("../../preview/use-attachment-blob.ts", () => ({
@@ -329,7 +330,7 @@ test("today's partial summary is shown once after the latest entry and never rep
 	expect(document.querySelectorAll(".tl-day-head")).toHaveLength(1);
 	expect(screen.queryByText("No summary yet")).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "Life stories" }));
-	fireEvent.click(screen.getByRole("button", { name: /Design/ }));
+	fireEvent.click(screen.getByRole("button", { name: "Design" }));
 	expect(screen.getByText(item.title)).toBeVisible();
 	expect(document.querySelector(".tl-now, .tl-day-summary")).toBeNull();
 });
@@ -380,7 +381,7 @@ test("no placeholder day between real history, daily totals and a pending empty 
 	expect(screen.queryByText("No summary yet")).toBeNull();
 });
 
-test("stories reuse actual entries across dates and select the latest key moment without reordering history", () => {
+test("stories expose every tagged moment while their detail can focus on highlights", () => {
 	const work = "主线:Work";
 	const key = entry("key", "note", "I signed the contract", {
 		tags: [work, "主线：Travel", work],
@@ -398,11 +399,15 @@ test("stories reuse actual entries across dates and select the latest key moment
 	]);
 	show();
 	fireEvent.click(screen.getByRole("button", { name: "Life stories" }));
-	expect(screen.getByRole("button", { name: /Travel/ })).toBeVisible();
-	const summary = screen.getByRole("button", { name: /Work/ });
-	expect(summary).toHaveTextContent("2 events");
-	expect(summary).toHaveTextContent(key.title);
-	fireEvent.click(summary);
+	expect(screen.getByRole("button", { name: "Travel" })).toBeVisible();
+	const workRow = document.querySelector('.memory-story-row[data-story="Work"]') as HTMLElement;
+	const nodes = [...workRow.querySelectorAll<HTMLButtonElement>(".memory-story-node")];
+	expect(nodes.map((node) => node.dataset.eventId)).toEqual(["key", "recent"]);
+	expect(nodes[0]).toHaveAccessibleName(/I signed the contract/);
+	expect(nodes[0]).toHaveAttribute("data-weight", "3");
+	expect(nodes[1]).toHaveAttribute("data-date", today.date);
+	expect(screen.queryByRole("button", { name: "Highlights only" })).toBeNull();
+	fireEvent.click(within(workRow).getByRole("button", { name: "Work" }));
 	expect(screen.queryByText(recent.title)).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "Show all 2 events" }));
 	expect(screen.getByText(recent.title)).toBeVisible();
@@ -420,26 +425,83 @@ test("stories reuse actual entries across dates and select the latest key moment
 	expect(screen.getByText(untagged.title)).toBeVisible();
 });
 
-test("story previews use distinct top-weight moments without demoting a shared highlight", () => {
-	const design = entry("design", "note", "I revised the layout", { tags: ["主线:Design"], weight: 3 });
-	const minor = entry("minor", "note", "I filed the receipt", { tags: ["主线:Sales"], weight: 2 });
-	const common = entry("both", "note", "We presented to the client", {
-		tags: ["主线:Sales", "主线:Design"],
-		weight: 3,
+test("one original moment on two tracks shares focus and opens the selected story at that moment", () => {
+	const key = entry("print", "note", "I printed the chart", { tags: ["主线:Sky atlas"], weight: 3 });
+	const common = entry("shared", "note", "I compared the two charts", {
+		tags: ["主线:Sky atlas", "主线：Sky atlas", "主线:Field notes"],
+		weight: 2,
 	});
 	data.query = pages([
-		day(today.date, [{ type: "entry", entry: common }]),
-		day(yesterday.date, [
-			{ type: "entry", entry: design },
-			{ type: "entry", entry: minor },
+		day(today.date, [
+			{ type: "entry", entry: key },
+			{ type: "entry", entry: common },
+			{ type: "entry", entry: entry("walk", "line", "I walked home", { tags: ["主线:Exercise"] }) },
 		]),
 	]);
 	show();
 	fireEvent.click(screen.getByRole("button", { name: "Life stories" }));
-	expect(screen.getByRole("button", { name: /Design/ })).toHaveTextContent(design.title);
-	expect(screen.getByRole("button", { name: /Sales/ })).toHaveTextContent(common.title);
-	fireEvent.click(screen.getByRole("button", { name: /Design/ }));
-	expect(screen.getByText(common.title)).toBeVisible();
+	const copies = document.querySelectorAll<HTMLButtonElement>('[data-event-id="shared"]');
+	expect(copies).toHaveLength(2);
+	const nodes = document.querySelectorAll<HTMLButtonElement>(".memory-story-node");
+	// The two copies align. The unrelated same-day walk gets its own slot.
+	expect(new Set([...nodes].map((node) => node.style.left)).size).toBe(3);
+	const point = document.querySelector(
+		'.memory-story-row[data-story="Sky atlas"] [data-event-id="shared"]',
+	) as HTMLButtonElement;
+	fireEvent.focus(point);
+	expect(screen.getByRole("tooltip")).toHaveTextContent(common.title);
+	for (const node of copies) {
+		expect(node).toHaveAttribute("data-active");
+		expect(node.style.left).toBe(point.style.left);
+	}
+	fireEvent.keyDown(point, { key: "Escape" });
+	expect(screen.queryByRole("tooltip")).toBeNull();
+	fireEvent.focus(point);
+	fireEvent.blur(point);
+	expect(screen.queryByRole("tooltip")).toBeNull();
+	fireEvent.click(point);
+	expect(screen.getByRole("heading", { name: "Sky atlas" })).toBeVisible();
+	expect(screen.getAllByText(common.title)).toHaveLength(1);
+	expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(
+		document.getElementById("memory-entry-shared"),
+	);
+});
+
+test("a dense day keeps each original id on all its custom tracks", () => {
+	const tracks = Array.from({ length: 7 }, (_, i) => `主线:Collection ${i}`);
+	const entries = Array.from({ length: 16 }, (_, i) =>
+		entry(`sample-${i}`, "line", `I catalogued item ${i}`, {
+			at: new Date(2026, 10, 16, 9, i).toISOString(),
+			tags: i === 0 ? tracks : tracks.slice(0, 1),
+		}),
+	);
+	data.query = pages([
+		day(
+			today.date,
+			entries.map((item) => ({ type: "entry", entry: item })),
+		),
+	]);
+	show();
+	fireEvent.click(screen.getByRole("button", { name: "Life stories" }));
+	expect(document.querySelectorAll(".memory-story-name")).toHaveLength(7);
+	const row = document.querySelector('.memory-story-row[data-story="Collection 0"]') as HTMLElement;
+	const nodes = [...row.querySelectorAll<HTMLButtonElement>(".memory-story-node")];
+	expect(nodes.map((node) => node.dataset.eventId)).toEqual(entries.map((item) => item.id));
+	expect(new Set(nodes.map((node) => node.style.left)).size).toBe(entries.length);
+});
+
+test("story visuals follow the label in both languages and stay stable for custom themes", () => {
+	const labels = [
+		["成长", "Personal growth"],
+		["研发", "R&D"],
+		["融资", "Fundraising"],
+		["生活", "Daily life"],
+		["情感", "Relationships"],
+	] as const;
+	for (const [zh, en] of labels) expect(storyVisual(zh)).toEqual(storyVisual(en));
+	expect(new Set(labels.map(([name]) => storyVisual(name).color)).size).toBe(labels.length);
+	expect(storyVisual("  Sky atlas ")).toEqual(storyVisual("sky atlas"));
+	expect(storyVisual("Sky atlas").Icon).not.toBe(storyVisual("Growth").Icon);
 });
 
 test("a tagged recording step retains the full stay in its story", () => {

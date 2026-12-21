@@ -1,0 +1,134 @@
+/* The shell owns both axes, so the title row and dates stay in the same scrollport. */
+[data-frame-scroll]:has(.memory-timeline .memory-stories-vertical) {
+	overflow-x: auto;
+	padding-inline: 0;
+}
+[data-frame-scroll] > :first-child:has(> .memory-timeline .memory-stories-vertical) {
+	padding-inline: 0;
+}
+.memory-stories-vertical {
+	--date-width: var(--spacing-12);
+	--head: calc(var(--spacing-16) + var(--spacing-4));
+	display: grid;
+	min-width: calc(var(--date-width) + var(--tracks) * var(--hit-target));
+	grid-template-columns: var(--date-width) repeat(var(--tracks), minmax(0, 1fr));
+	grid-template-rows: var(--head) repeat(var(--rows), minmax(var(--hit-target), auto));
+}
+.memory-stories-vertical .memory-story-row {
+	display: contents;
+}
+.memory-stories-vertical::before,
+.memory-stories-vertical .memory-story-name {
+	grid-row: 1;
+	position: sticky;
+	top: 0;
+	z-index: 3;
+	background: var(--color-bg-base);
+	border-bottom: 1px solid var(--color-border-subtle);
+}
+.memory-stories-vertical::before {
+	content: "";
+	grid-column: 1;
+	left: 0;
+	z-index: 4;
+}
+.memory-stories-vertical .memory-story-name {
+	grid-column: var(--track);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding-top: var(--spacing-2);
+	gap: var(--spacing-1);
+	font-size: var(--text-caption);
+	font-weight: var(--font-weight-medium);
+	cursor: pointer;
+}
+.memory-stories-vertical .memory-story-name span {
+	max-width: 100%;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	text-wrap: balance;
+	line-height: 1.25;
+}
+@container (max-width: 360px) {
+	.memory-stories-vertical .memory-story-name {
+		font-size: var(--text-micro);
+	}
+}
+.memory-story-days {
+	grid-column: 1;
+	position: sticky;
+	left: 0;
+	z-index: 2;
+	background: var(--color-bg-base);
+}
+.memory-story-date {
+	display: block;
+	position: sticky;
+	top: var(--head);
+	text-align: center;
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+	line-height: var(--hit-target);
+	font-variant-numeric: tabular-nums;
+}
+.memory-stories-vertical .memory-story-row::before,
+.memory-stories-vertical .memory-story-line {
+	grid-column: var(--track);
+	justify-self: center;
+	pointer-events: none;
+}
+.memory-stories-vertical .memory-story-row::before {
+	content: "";
+	grid-row: 2 / -1;
+	border-left: 1px dashed color-mix(in srgb, var(--story-color) 25%, transparent);
+}
+.memory-stories-vertical .memory-story-line {
+	position: relative;
+	top: calc(var(--hit-target) / 2);
+	width: 3px;
+	background: color-mix(in srgb, var(--story-color) 32%, var(--color-bg-base));
+}
+.memory-stories-vertical .memory-story-node {
+	grid-column: var(--track);
+	position: relative;
+	align-self: start;
+	display: grid;
+	place-items: center;
+	height: var(--hit-target);
+	color: var(--story-color);
+	scroll-margin-top: var(--head);
+	cursor: pointer;
+}
+.memory-stories-vertical .memory-story-node:has(> span) {
+	margin-bottom: var(--hit-target);
+	z-index: 1;
+}
+.memory-stories-vertical .memory-story-node > span {
+	position: absolute;
+	top: 100%;
+	left: calc((2 - var(--track)) * 100%);
+	width: calc(var(--tracks) * 100%);
+	height: var(--hit-target);
+	background: color-mix(in srgb, var(--color-bg-base) 80%, transparent);
+	display: flex;
+	align-items: center;
+}
+.memory-stories-vertical .memory-story-node > span > span {
+	position: sticky;
+	left: var(--date-width);
+	max-width: calc(100cqw - var(--date-width));
+	padding-inline: var(--spacing-2);
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	font-size: var(--text-caption);
+	line-height: var(--text-caption--line-height);
+	text-align: start;
+	color: var(--color-text-primary);
+}

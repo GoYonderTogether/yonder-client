@@ -36,7 +36,6 @@ export const memoryMessagesZhCN: { [K in keyof typeof memoryMessagesEn]: string 
 	timelineKeyOnly: "只看重点",
 	timelineShowAll: "显示全部 {{count}} 件事",
 	timelineByStory: "人生主线",
-	timelineStoryCount: "{{count}} 件事",
 	timelineStoriesEmpty: "还没有整理出主线",
 	timelineOlder: "查看更早的记录",
 	timelineStoriesBack: "所有主线",

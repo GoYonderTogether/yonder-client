@@ -1,17 +1,24 @@
-import { ChevronRight } from "lucide-react";
+import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { memoryFormat } from "../memory-format.ts";
+import { parseDay } from "../memory-format.ts";
+import { storyVisual } from "./story-icon.tsx";
 import { storyNames } from "./timeline-metadata.ts";
 import type { TimelineDay, TimelineEvent } from "./timeline-types.ts";
 import "./timeline-stories.css";
 
-interface Story {
+export interface Point {
+	id: string;
+	date: string;
+	title: string;
+	weight: number;
+	column: number;
+}
+
+export interface Story {
 	name: string;
 	days: TimelineDay[];
-	count: number;
-	preview: string;
-	titles: string[];
-	weight: number;
+	points: Point[];
 	highlights: Set<TimelineEvent>;
 }
 
@@ -57,16 +64,19 @@ export function StoryLinks({
 // A multi-hour stay is one experience, even when several of its steps share a story.
 export function timelineStories(days: TimelineDay[]) {
 	const stories = new Map<string, Story>();
+	let next = 0;
 	for (const day of days) {
 		for (const event of day.events) {
-			for (const [name, weight] of memberships(event)) {
+			const names = memberships(event);
+			const id = event.span?.id ?? event.entry?.id;
+			if (!names.size || !id) continue;
+			// Alignment across tracks means one shared experience, even on a busy day.
+			const column = next++;
+			for (const [name, weight] of names) {
 				const story: Story = stories.get(name) ?? {
 					name,
 					days: [],
-					count: 0,
-					preview: "",
-					titles: [],
-					weight: -1,
+					points: [],
 					highlights: new Set(),
 				};
 				let group = story.days.at(-1);
@@ -76,27 +86,15 @@ export function timelineStories(days: TimelineDay[]) {
 					story.days.push(group);
 				}
 				group.events.push(event);
-				story.count++;
+				story.points.push({ id, date: day.date, title: event.headline, weight, column });
 				if (weight === 3) story.highlights.add(event);
-				if (weight >= story.weight) {
-					if (weight > story.weight) story.titles.length = 0;
-					story.titles.push(event.headline);
-					story.weight = weight;
-				}
 				// Reinsertion orders stories by their most recent event.
 				stories.delete(name);
 				stories.set(name, story);
 			}
 		}
 	}
-	const rows = [...stories.values()].reverse();
-	// Let stories with fewer top-weight moments choose first, without reordering the list.
-	const used = new Set<string>();
-	for (const row of [...rows].sort((a, b) => a.titles.length - b.titles.length)) {
-		row.preview = row.titles.findLast((title) => !used.has(title)) ?? row.titles.at(-1) ?? "";
-		used.add(row.preview);
-	}
-	return rows;
+	return [...stories.values()].reverse();
 }
 
 export function highlightDays({ days, highlights }: Story) {
@@ -106,29 +104,232 @@ export function highlightDays({ days, highlights }: Story) {
 	});
 }
 
-export function StoryList({ stories, select }: { stories: Story[]; select: (name: string) => void }) {
+export type SelectStory = (name: string, all?: boolean, id?: string) => void;
+
+interface View {
+	width: number;
+	start: number;
+	step: number;
+}
+
+const center = (view: View, column: number) => view.start + (column + 0.5) * view.step;
+
+// Let the tracks with fewer choices keep their best visible turn. Shared events
+// keep their aligned nodes, but never repeat a sentence across the chart.
+function captions(stories: Story[], view: View) {
+	const width = Math.min(228, view.width - 12);
+	const labels = new Map<Point, { title: string; shift: number; width: number }>();
+	const used = new Set<string>();
+	const rows = stories.map(({ points }) =>
+		points
+			.filter(({ column }) => {
+				const x = center(view, column);
+				return x >= 8 && x <= view.width - 8;
+			})
+			.sort((a, b) => b.weight - a.weight || b.column - a.column),
+	);
+	for (const row of rows.sort((a, b) => a.length - b.length)) {
+		const occupied: number[] = [];
+		for (const point of row) {
+			if (occupied.length && point.weight !== 3) break;
+			const title = point.title;
+			if (used.has(title)) continue;
+			const x = center(view, point.column);
+			const mid = Math.min(view.width - width / 2 - 6, Math.max(width / 2 + 6, x));
+			if (occupied.some((prior) => Math.abs(mid - prior) < width + 12)) continue;
+			labels.set(point, { title, width, shift: mid - x });
+			occupied.push(mid);
+			used.add(title);
+		}
+	}
+	return labels;
+}
+
+export function storyAxis(stories: Story[]) {
+	const dates = new Map<string, number>();
+	for (const { points } of stories) {
+		for (const { date, column } of points) dates.set(date, Math.max(dates.get(date) ?? 0, column));
+	}
+	const ticks = [...dates].sort((a, b) => b[1] - a[1]);
+	const columns = (ticks[0]?.[1] ?? -1) + 1;
+	let next = Infinity;
+	const labels = new Set<number>();
+	for (const [, column] of ticks) {
+		if (next - column < 2) continue;
+		labels.add(column);
+		next = column;
+	}
+	return { ticks: ticks.reverse(), labels, columns };
+}
+
+export type StoryProps = { stories: Story[]; select: SelectStory };
+export function useStoryPreview() {
+	const { i18n } = useTranslation();
+	const [preview, setPreview] = useState<{ point: Point; x: number; y: number }>();
+	const full = new Intl.DateTimeFormat(i18n.language, { dateStyle: "long" });
+	const describe = (point: Point) => `${full.format(parseDay(point.date))} · ${point.title}`;
+	const hide = () => setPreview(undefined);
+	function show(node: HTMLElement, point: Point) {
+		const rect = node.getBoundingClientRect();
+		setPreview({ point, x: rect.left + rect.width / 2, y: rect.top });
+	}
+	useEffect(() => {
+		const close = () => setPreview(undefined);
+		window.addEventListener("scroll", close, true);
+		return () => window.removeEventListener("scroll", close, true);
+	}, []);
+	const tooltip = preview
+		? createPortal(
+				<div
+					className="memory-story-tooltip"
+					role="tooltip"
+					style={{ "--x": `${preview.x}px`, top: preview.y } as CSSProperties}
+				>
+					{describe(preview.point)}
+				</div>,
+				document.body,
+			)
+		: null;
+	return { active: preview?.point.id, show, hide, tooltip, describe };
+}
+
+export function StoryNode({
+	name,
+	point,
+	preview,
+	select,
+	children,
+	style,
+}: {
+	name: string;
+	point: Point;
+	preview: ReturnType<typeof useStoryPreview>;
+	select: SelectStory;
+	children?: ReactNode;
+	style?: CSSProperties;
+}) {
+	return (
+		<button
+			type="button"
+			className="memory-story-node"
+			data-weight={point.weight}
+			data-event-id={point.id}
+			data-date={point.date}
+			data-active={preview.active === point.id || undefined}
+			aria-label={preview.describe(point)}
+			style={style}
+			onMouseEnter={(e) => preview.show(e.currentTarget, point)}
+			onMouseLeave={preview.hide}
+			onFocus={(e) => preview.show(e.currentTarget, point)}
+			onBlur={preview.hide}
+			onKeyDown={(e) => {
+				if (e.key === "Escape") preview.hide();
+			}}
+			onClick={() => select(name, point.weight !== 3, point.id)}
+		>
+			{children}
+		</button>
+	);
+}
+
+export function HorizontalStories({ stories, select }: StoryProps) {
 	const { t, i18n } = useTranslation();
+	const scroller = useRef<HTMLDivElement>(null);
+	const preview = useStoryPreview();
+	const { ticks, labels, columns } = useMemo(() => storyAxis(stories), [stories]);
+	const x = (column: number) => `${((column + 0.5) / columns) * 100}%`;
+	const short = new Intl.DateTimeFormat(i18n.language, { month: "numeric", day: "numeric" });
+	const [view, setView] = useState<View>({ width: 0, start: 0, step: 0 });
+	const titles = useMemo(() => captions(stories, view), [stories, view]);
+	useLayoutEffect(() => {
+		const el = scroller.current;
+		const track = el?.querySelector<HTMLElement>(".memory-story-track");
+		const name = el?.querySelector<HTMLElement>(".memory-story-name");
+		if (!el || !track || !name) return;
+		const measure = () => {
+			setView({
+				width: el.clientWidth - name.offsetWidth,
+				start: track.offsetLeft - name.offsetWidth - el.scrollLeft,
+				step: track.clientWidth / columns,
+			});
+		};
+		el.scrollLeft = el.scrollWidth;
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(el);
+		el.addEventListener("scroll", measure);
+		return () => {
+			observer.disconnect();
+			el.removeEventListener("scroll", measure);
+		};
+	}, [columns]);
 	if (!stories.length) return <p className="memory-story-dates">{t("memory.timelineStoriesEmpty")}</p>;
 	return (
-		<ul className="memory-stories">
-			{stories.map(({ name, days, count, preview }) => {
-				const first = days[0]?.date ?? "";
-				const last = days.at(-1)?.date ?? first;
-				const date = (value: string) => memoryFormat.date(value, i18n.language, first.slice(0, 4) !== last.slice(0, 4));
-				return (
-					<li key={name}>
-						<button type="button" onClick={() => select(name)}>
-							<span className="memory-story-dates">
-								{date(first)}
-								{first !== last ? ` – ${date(last)}` : ""} · {t("memory.timelineStoryCount", { count })}
-							</span>
-							<strong>{name}</strong>
-							<span className="memory-story-preview">{preview}</span>
-							<ChevronRight aria-hidden size={18} />
-						</button>
-					</li>
-				);
-			})}
-		</ul>
+		<div className="memory-stories memory-stories-horizontal" ref={scroller}>
+			<div className="memory-story-grid" style={{ "--columns": columns } as CSSProperties}>
+				<div className="memory-story-scale">
+					{ticks.map(([date, column]) => (
+						<time key={date} dateTime={date} style={{ left: x(column) }}>
+							{labels.has(column) && center(view, column) >= 18 ? short.format(parseDay(date)) : null}
+						</time>
+					))}
+				</div>
+				{stories.map(({ name, points }) => {
+					const { Icon, color } = storyVisual(name);
+					const first = points[0];
+					const last = points.at(-1);
+					if (!first || !last) return null;
+					const past = center(view, last.column) < 8;
+					return (
+						<div
+							key={name}
+							className="memory-story-row"
+							data-story={name}
+							style={{ "--story-color": color } as CSSProperties}
+						>
+							<button type="button" className="memory-story-name" onClick={() => select(name)}>
+								<Icon aria-hidden />
+								<span>
+									{name}
+									{past ? <small aria-hidden>← {short.format(parseDay(last.date))}</small> : null}
+								</span>
+							</button>
+							<div className="memory-story-track">
+								<span
+									className="memory-story-line"
+									style={{ left: x(first.column), right: x(columns - 1 - last.column) }}
+								/>
+								{points.map((point) => {
+									const caption = titles.get(point);
+									return (
+										<StoryNode
+											point={point}
+											name={name}
+											key={point.id}
+											select={select}
+											preview={preview}
+											style={{ left: x(point.column) }}
+										>
+											{caption ? (
+												<span
+													style={{
+														width: caption.width,
+														marginLeft: caption.shift,
+														textAlign: caption.shift < -24 ? "end" : caption.shift > 24 ? "start" : "center",
+													}}
+												>
+													{caption.title}
+												</span>
+											) : null}
+										</StoryNode>
+									);
+								})}
+							</div>
+						</div>
+					);
+				})}
+			</div>
+			{preview.tooltip}
+		</div>
 	);
 }
