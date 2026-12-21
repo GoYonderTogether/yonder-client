@@ -753,12 +753,19 @@
 }
 .tl-card .interaction-card {
 	margin-top: var(--spacing-2);
+}
+.tl-card .interaction-card:not(.tl-participants) {
 	padding: 0;
 	border-radius: var(--radius-control);
 	background: transparent;
 }
-.tl-card .interaction-card-title {
-	font-size: var(--text-body);
+.tl-participants .interaction-card-choices {
+	flex-flow: row wrap;
+}
+.tl-participants .interaction-card-choice {
+	min-width: 0;
+	width: auto;
+	border-color: var(--color-border-subtle);
 }
 .tl-question-guess {
 	margin: 0;

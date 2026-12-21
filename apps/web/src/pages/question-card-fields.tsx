@@ -23,19 +23,23 @@ export function QuestionCardFields({
 	answer,
 	attachments,
 	disabled,
+	customLabel,
+	placeholder,
 	change,
 }: {
 	question: QuestionPrompt;
 	answer: QuestionDraftAnswer;
 	attachments: readonly Attachment[];
 	disabled: boolean;
+	customLabel?: string;
+	placeholder?: string | undefined;
 	change: (answer: QuestionDraftAnswer) => void;
 }) {
 	const { t } = useTranslation();
 	const id = useId();
 	const multiple = question.kind === "multiple";
 	const type = multiple ? "checkbox" : "radio";
-	const custom = t("questionCards.custom");
+	const custom = customLabel ?? t("questionCards.custom");
 	return (
 		<>
 			<QuestionImage id={question.imageId} attachments={attachments} />
@@ -94,6 +98,7 @@ export function QuestionCardFields({
 					aria-label={question.kind === "text" ? question.question : custom}
 					className="interaction-card-field resize-y"
 					rows={2}
+					placeholder={placeholder}
 					maxLength={QUESTION_ANSWER_MAX_LENGTH}
 					value={answer.text}
 					disabled={disabled}
@@ -142,7 +147,7 @@ export function QuestionCardAnswers({ answers }: { answers: { question: Question
 	);
 }
 
-export function CardReceipt({ label }: { label: string }) {
+export function CardReceipt({ label, clamp = true }: { label: string; clamp?: boolean }) {
 	return (
 		<div role="status" className="interaction-card-answer">
 			<Check
@@ -151,7 +156,7 @@ export function CardReceipt({ label }: { label: string }) {
 				size={ICON_SIZE.sm}
 				strokeWidth={ICON_STROKE.selected}
 			/>
-			<span className="line-clamp-2">{label}</span>
+			<span className={clamp ? "line-clamp-2" : "wrap-anywhere"}>{label}</span>
 		</div>
 	);
 }

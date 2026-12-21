@@ -1,6 +1,7 @@
 import type { MemoryEntry } from "@yonder/protocol";
 import { RecordingGlyph } from "@yonder/ui-components";
 import { useTranslation } from "react-i18next";
+import { recordingDuration } from "../../../features/meetings/index.ts";
 import type { EntryActions } from "../memory-actions.ts";
 import { Material } from "../memory-material.tsx";
 
@@ -24,7 +25,15 @@ export function TimelineInline({ entry, actions }: { entry: MemoryEntry; actions
 						</i>
 						<span>
 							<b>{recording.title && recording.title !== entry.title ? recording.title : t("memory.sourceMeeting")}</b>
-						</span>
+						</span>{" "}
+						{recording.durationMs && recording.durationMs > 0 ? (
+							<time
+								className="shrink-0 text-caption tabular-nums text-[var(--color-text-secondary)]"
+								dateTime={`PT${recording.durationMs / 1000}S`}
+							>
+								{recordingDuration(recording.durationMs).replace(/^00:/, "")}
+							</time>
+						) : null}
 					</button>
 				</li>
 			) : file ? (

@@ -195,7 +195,10 @@ export function BasicMemoryTimeline({
 		});
 	}
 	const host: TimelineHost = {
-		inline: (event) => (side && event.entry ? <TimelineInline entry={event.entry} actions={actions} /> : null),
+		inline: (event) =>
+			event.entry && (side || event.entry.sources.some((s) => s.meetingId)) ? (
+				<TimelineInline entry={event.entry} actions={actions} />
+			) : null,
 		photos: (step) => ({
 			nodes: (step.media ?? []).slice(0, 3).map((media, index, shown) => (
 				<MemoryThumb

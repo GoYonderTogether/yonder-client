@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { fireEvent, render, within } from "@testing-library/react";
-import type { MemoryDay } from "@yonder/protocol";
+import type { MemoryDay, MemoryQuestion } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { MemoryRouter } from "react-router";
@@ -221,4 +221,57 @@ test("an entry without a question is unaffected", () => {
 	show();
 	const wake = document.getElementById("memory-entry-wake") as HTMLElement;
 	expect(wake.querySelector(".interaction-card")).toBeNull();
+});
+
+function recording(options: MemoryQuestion["options"], answer: MemoryQuestion["answer"] = null) {
+	const event = entry("call", "note", "We discussed the launch", {
+		at: "2026-11-12T18:16:00",
+		kind: "voice",
+		text: "We chose Friday.",
+		place: "Studio",
+		sources: [{ kind: "meeting", title: "Launch", meetingId: "call", durationMs: 67500, target: null, count: 1 }],
+		question: { id: "who", kind: "participants", prompt: "Who took part?", options, guess: null, answer },
+	});
+	data.query = pages([sampleDay([{ type: "entry", entry: event }])]);
+	show();
+	return within(document.getElementById("memory-entry-call") as HTMLElement);
+}
+
+test("participants can defer, combine suggestions with typed names and confirm once", () => {
+	const card = recording([
+		{ id: "owner", label: "我" },
+		{ id: "lee", label: "小李" },
+	]);
+	const prompt = card.getByText("Who took part?");
+	for (const node of [
+		card.getByText("Studio"),
+		card.getByText("We chose Friday."),
+		card.getByRole("button", { name: "Launch 01:07" }),
+	]) {
+		expect(node.compareDocumentPosition(prompt) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	}
+	fireEvent.click(card.getByRole("button", { name: "Not sure yet" }));
+	expect(data.answer).not.toHaveBeenCalled();
+	fireEvent.click(card.getByRole("button", { name: "Add participants" }));
+	const confirm = card.getByRole("button", { name: "Confirm participants" });
+	expect(confirm).toBeDisabled();
+	for (const name of ["我", "小李", "Add names"]) fireEvent.click(card.getByRole("checkbox", { name }));
+	fireEvent.change(card.getByRole("textbox"), { target: { value: "小李、 王芳，Alex Lee" } });
+	fireEvent.click(confirm);
+	expect(data.answer).toHaveBeenCalledExactlyOnceWith({ id: "call", answer: { text: "我、小李、王芳、Alex Lee" } });
+});
+
+test("a recording without suggested names accepts a typed list", () => {
+	const card = recording([]);
+	expect(card.queryByRole("checkbox")).toBeNull();
+	fireEvent.change(card.getByRole("textbox"), { target: { value: "Ana, Lee" } });
+	fireEvent.click(card.getByRole("button", { name: "Confirm participants" }));
+	expect(data.answer).toHaveBeenCalledWith({ id: "call", answer: { text: "Ana、Lee" } });
+});
+
+test("confirmed participants replace the question", () => {
+	const card = recording([], { text: "Ana、Lee", optionId: null, answeredAt: "2026-11-12T21:00:00" });
+	expect(card.getByText("Confirmed participants")).toBeVisible();
+	expect(card.getByRole("status")).toHaveTextContent("Ana、Lee");
+	expect(card.queryByText("Who took part?")).toBeNull();
 });

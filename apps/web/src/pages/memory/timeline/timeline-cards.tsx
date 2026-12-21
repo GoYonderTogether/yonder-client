@@ -265,7 +265,9 @@ function Card({
 								))}
 							</ol>
 						) : null}
-						{entry?.question ? <QuestionRow entryId={entry.id} question={entry.question} /> : null}
+						{entry?.question ? (
+							<QuestionRow key={entry.question.id} entryId={entry.id} question={entry.question} />
+						) : null}
 					</div>
 				</>
 			)}

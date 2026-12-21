@@ -75,6 +75,7 @@ export function SpanCard({ event }: { event: TimelineEvent }) {
 				<EntryEntities entities={event.entry?.entities} />
 				{event.summary ? <p className="tl-span-summary">{event.summary}</p> : null}
 				{photos.length ? <div className={`tl-strip tl-strip-${Math.min(photos.length, 4)}`}>{photos}</div> : null}
+				{host.inline?.(event)}
 				{host.detail?.(event)}
 				{event.entry?.quote ? (
 					<QuoteBlock
@@ -83,7 +84,9 @@ export function SpanCard({ event }: { event: TimelineEvent }) {
 						metadata={memoir.events[event.entry.id]?.quote}
 					/>
 				) : null}
-				{event.entry?.question ? <QuestionRow entryId={event.entry.id} question={event.entry.question} /> : null}
+				{event.entry?.question ? (
+					<QuestionRow key={event.entry.question.id} entryId={event.entry.id} question={event.entry.question} />
+				) : null}
 				{event.steps.length ? (
 					<ol className="tl-steps tl-span-steps">
 						{shown.map((step) => {
@@ -109,10 +112,15 @@ export function SpanCard({ event }: { event: TimelineEvent }) {
 												metadata={memoir.events[step.entry.id]?.quote}
 											/>
 										) : null}
-										{step.entry?.question ? (
-											<QuestionRow entryId={step.entry.id} question={step.entry.question} />
-										) : null}
+										{host.inline?.(child)}
 										{host.detail?.(child)}
+										{step.entry?.question ? (
+											<QuestionRow
+												key={step.entry.question.id}
+												entryId={step.entry.id}
+												question={step.entry.question}
+											/>
+										) : null}
 									</div>
 								</li>
 							) : (
