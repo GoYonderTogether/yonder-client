@@ -18,7 +18,7 @@ import { notificationSendCallback } from "../lib/notification-permission.ts";
 import { isDesktopExperience } from "../lib/platform.ts";
 import { conversationTitle } from "../pages/conversation-presentation.tsx";
 import type { ComposerProps } from "./composer-props.ts";
-import { type DraftQuote, quoteInput } from "./composer-quote.tsx";
+import { type DraftQuote, quoteInput, type ReadingQuote, readingBody, sameReadingQuote } from "./composer-quote.tsx";
 import { draftFile, outgoingFile } from "./draft-file.ts";
 import {
 	canUseLocalChatCopy,
@@ -78,7 +78,17 @@ export function useFrameChat({
 	const clearOmission = () => {
 		if (omitted && recording === omitted) omit((id) => (id === omitted ? null : id));
 	};
-	const draft = useChatDraft(personId, scope);
+	const allowReadingQuote = Boolean(
+		!task &&
+			!localTask &&
+			personId &&
+			target?.isPrimary &&
+			target.kind === "direct" &&
+			!target.visit &&
+			!target.closedReason &&
+			target.members.some((member) => member.kind === "person" && member.memberId === personId),
+	);
+	const draft = useChatDraft(personId, scope, allowReadingQuote);
 	const editorRef = useRef<HTMLTextAreaElement>(null);
 	const history = useMessages(target?.id ?? null);
 	const send = useSendMessage(target?.id ?? null, personId);
@@ -172,6 +182,7 @@ export function useFrameChat({
 		creating,
 		targetId: target?.id,
 		quote: draft.quote,
+		readingQuote: draft.readingQuote,
 		recordingId,
 	});
 	liveVoiceRef.current = {
@@ -180,6 +191,7 @@ export function useFrameChat({
 		creating,
 		targetId: target?.id,
 		quote: draft.quote,
+		readingQuote: draft.readingQuote,
 		recordingId,
 	};
 	const lockedVoiceRef = useRef<(VoiceContextSnapshot & { active: boolean; destinationChanged: boolean }) | null>(null);
@@ -215,10 +227,11 @@ export function useFrameChat({
 				: locked
 					? {
 							spoken,
+							readingQuote: sameReadingQuote(locked.readingQuote, live.readingQuote) ? locked.readingQuote : undefined,
 							quote: sameQuote(locked.quote, live.quote) ? locked.quote : undefined,
 							recordingId: locked.recordingId === live.recordingId ? locked.recordingId : null,
 						}
-					: { spoken, quote: live.quote, recordingId: live.recordingId };
+					: { spoken, readingQuote: live.readingQuote, quote: live.quote, recordingId: live.recordingId };
 		const controller = new AbortController();
 		voiceFlight.current = controller;
 		setVoiceBusy(true);
@@ -239,7 +252,7 @@ export function useFrameChat({
 		}
 	};
 	async function deliverVoice(
-		{ spoken, quote: referenced, recordingId }: NonNullable<typeof draft.unsentVoice>,
+		{ spoken, readingQuote, quote: referenced, recordingId }: NonNullable<typeof draft.unsentVoice>,
 		signal: AbortSignal,
 	) {
 		if (!creating && !target) throw new Error("voice_conversation_missing");
@@ -274,15 +287,24 @@ export function useFrameChat({
 			void onDelivered?.();
 			return result.item.id;
 		} else {
-			const quote = input.voice ? quoteInput(referenced) : quoteInput(referenced, input.body);
+			const reading =
+				!input.voice &&
+				!referenced &&
+				allowReadingQuote &&
+				sameReadingQuote(readingQuote, liveVoiceRef.current.readingQuote)
+					? readingQuote
+					: undefined;
+			const quote = input.voice ? quoteInput(referenced) : quoteInput(referenced, readingBody(reading, input.body));
 			await send.enqueue({ ...input, recordingId, ...quote, files: files.map(outgoingFile) }, onDelivered);
 			if (recordingId) clearOmission();
+			if (reading) draft.setReadingQuote(undefined, reading);
 			if (referenced) draft.setQuote(undefined, referenced.replyTo.id);
 		}
 	}
 
 	return {
 		draft,
+		allowReadingQuote,
 		newTaskModel: model.picker && { ...model.picker, busy: draft.sending || voiceBusy },
 		editorRef,
 		quote: {
@@ -290,6 +312,8 @@ export function useFrameChat({
 			conversationId: draft.loaded && !target?.closedReason && target?.visit?.role !== "host" ? target?.id : undefined,
 			quote: draft.quote,
 			setQuote: draft.setQuote,
+			readingQuote: draft.readingQuote,
+			cancelReadingQuote: () => draft.setReadingQuote(),
 			focusEditor: () => editorRef.current?.focus({ preventScroll: true }),
 		},
 		recipientName: task
@@ -333,6 +357,7 @@ type VoiceContextSnapshot = {
 	creating: boolean;
 	targetId: string | undefined;
 	quote: DraftQuote | undefined;
+	readingQuote: ReadingQuote | undefined;
 	recordingId: string | null;
 };
 

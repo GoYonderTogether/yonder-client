@@ -8,13 +8,18 @@ import { I18nextProvider } from "react-i18next";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { Spoken } from "../lib/chat-voice.ts";
 import type { ComposerProps } from "./composer-props.ts";
-import type { DraftQuote } from "./composer-quote.tsx";
+import type { DraftQuote, ReadingQuote } from "./composer-quote.tsx";
 import { FrameComposer } from "./frame-composer.tsx";
 import { useFrameChat } from "./use-frame-chat.ts";
 import type { useFrameMeeting } from "./use-frame-meeting.ts";
 
 type UnsentVoice = { spoken: Spoken; quote: DraftQuote | undefined; recordingId: string | null };
-type DraftEntry = { text: string; quote: DraftQuote | undefined; unsentVoice: UnsentVoice | undefined };
+type DraftEntry = {
+	readingQuote?: ReadingQuote | undefined;
+	text: string;
+	quote: DraftQuote | undefined;
+	unsentVoice: UnsentVoice | undefined;
+};
 
 const mocks = vi.hoisted(() => ({
 	enqueue: vi.fn<(input: Record<string, unknown>, onDelivered?: () => void) => Promise<void>>(),
@@ -132,6 +137,10 @@ vi.mock("./use-chat-draft.ts", () => ({
 			bindings: [],
 			skillIds: [],
 			quote: entry.quote,
+			readingQuote: entry.readingQuote,
+			setReadingQuote: (readingQuote?: ReadingQuote) => {
+				mocks.drafts.set(scope, { ...getDraft(scope), readingQuote });
+			},
 			unsentVoice: entry.unsentVoice,
 			loaded: Boolean(scope),
 			reloadSnapshot: { key: scope, value: { text: entry.text, files: [], revision: 0 }, loaded: Boolean(scope) },
@@ -275,6 +284,27 @@ async function runVoiceSend(spoken: Spoken) {
 }
 
 describe("FrameComposer + useFrameChat voice context locking", () => {
+	test("a held text question only uses the reading selection locked for this owner", async () => {
+		mocks.drafts.set("p1:conv-a", {
+			text: "未发送文字",
+			quote: undefined,
+			unsentVoice: undefined,
+			readingQuote: { label: "计划", text: "周五出发" },
+		});
+		render(
+			<VoiceHarness
+				personId="p1"
+				conversation={makeConversation("conv-a")}
+				meeting={makeMeeting("conv-a", null)}
+				onOuterVoiceActivity={vi.fn()}
+			/>,
+		);
+		act(() => mocks.captured.onVoiceActivityChange?.(true));
+		await runVoiceSend({ text: "几点", nonce: "question" });
+		expect(mocks.enqueue.mock.calls[0]?.[0].body).toBe("【计划】周五出发\n几点");
+		expect(getDraft("p1:conv-a").readingQuote).toBeUndefined();
+		expect(getDraft("p1:conv-a").text).toBe("未发送文字");
+	});
 	test("locks quote and recording at start, sends after active=false, and keeps typed draft untouched", async () => {
 		const outerActivity = vi.fn();
 		const q1 = makeQuote("m1");

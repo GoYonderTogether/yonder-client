@@ -16,6 +16,32 @@ import type { useFrameChat } from "./use-frame-chat.ts";
 import { useVisitRelay } from "./visit-relay.tsx";
 import { VoiceRetry } from "./voice-retry.tsx";
 
+/** The mobile shell may retain two composer docks during a transition. Only the frame owns the header action. */
+export function FrameReadingSource({
+	chat,
+	onFocusDraft,
+}: {
+	chat: ReturnType<typeof useFrameChat>;
+	onFocusDraft: () => void;
+}) {
+	const { draft } = chat;
+	const target = chat.target;
+	return (
+		<ReadingSourceChip
+			readingQuote={draft.readingQuote}
+			onQuote={draft.setReadingQuote}
+			conversationId={chat.scope}
+			task={chat.task}
+			conversationKind={target?.kind}
+			hasVisit={Boolean(target?.visit)}
+			isMainBot={chat.allowReadingQuote}
+			inPage
+			disabled={chat.blocked || !draft.loaded}
+			onFocusDraft={onFocusDraft}
+		/>
+	);
+}
+
 export function FrameComposer({
 	chat,
 	group,
@@ -56,36 +82,10 @@ export function FrameComposer({
 	const unsent = !chat.voiceBusy && draft.unsentVoice?.spoken;
 	const recipientName = chat.recipientName ?? bot?.displayName ?? null;
 	const relay = useVisitRelay(chat.task ? undefined : chat.visitRelay, disconnected);
-	const target = chat.target;
-	const isMainBot = Boolean(
-		personId &&
-			target &&
-			target.isPrimary &&
-			target.kind === "direct" &&
-			!target.visit &&
-			target.members.some((member) => member.kind === "person" && member.memberId === personId),
-	);
 	const editor = sheetEditor ?? chat.editorRef;
 	const focusHistory = () => (sheetEditor ? editor.current?.focus({ preventScroll: true }) : onShowHistory?.(true));
-	const focusDraft = () =>
-		sheetEditor || !onShowHistory ? editor.current?.focus({ preventScroll: true }) : onShowHistory(true);
 	return (
 		<>
-			{!microphoneOccupied && (
-				<ReadingSourceChip
-					draft={draft.text}
-					onDraft={draft.setText}
-					conversationId={chat.scope}
-					personId={personId}
-					task={chat.task}
-					conversationKind={target?.kind}
-					hasVisit={Boolean(target?.visit)}
-					isMainBot={isMainBot}
-					inPage={Boolean(onShowHistory)}
-					disabled={chat.blocked || !draft.loaded}
-					onFocusDraft={focusDraft}
-				/>
-			)}
 			{unsent ? (
 				<div className="flex min-w-0 items-center justify-end gap-[var(--spacing-2)]">
 					<VoiceRetry retry={chat.retryVoice} disabled={savingModel || chat.blocked || disconnected} />

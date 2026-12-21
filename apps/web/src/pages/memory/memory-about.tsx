@@ -3,6 +3,7 @@ import { useMemoryFile } from "@yonder/ui-data";
 import { PageFrame } from "@yonder/ui-shell";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { FileQuoteHost } from "../../app/reading-source.tsx";
 import { useOpenMemoryFile } from "./memory-file-detail.tsx";
 import { MemoryMarkdown } from "./memory-markdown.tsx";
 import { MemoryError, MemoryLoading } from "./memory-status.tsx";
@@ -31,7 +32,7 @@ export function MemoryAbout() {
 	const { t } = useTranslation();
 	const [path, setPath] = useState<(typeof ABOUT_PATHS)[number]>(ABOUT_PATHS[0]);
 	return (
-		<PageFrame title={<h1 className="sr-only">{t("memory.aboutAiTitle")}</h1>}>
+		<PageFrame title={<h1 className="sr-only">{t("memory.aboutAiTitle")}</h1>} action={<FileQuoteHost />}>
 			<div className="memory-view-switcher">
 				<Segmented
 					size="page"

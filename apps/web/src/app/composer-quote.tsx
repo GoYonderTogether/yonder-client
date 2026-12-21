@@ -7,7 +7,17 @@ import { useTranslation } from "react-i18next";
 type ReplyTo = NonNullable<Message["replyTo"]>;
 export type DraftQuote = { replyTo: ReplyTo; senderName: string; excerpt?: string; local?: boolean; direct?: boolean };
 
+export type ReadingQuote = { label: string; text: string };
+export function readingBody(quote: ReadingQuote | undefined, body: string) {
+	return quote ? `【${quote.label}】${quote.text}\n${body}` : body;
+}
+export function sameReadingQuote(a?: ReadingQuote, b?: ReadingQuote) {
+	return a?.label === b?.label && a?.text === b?.text;
+}
+
 export const ComposerQuoteContext = createContext<{
+	readingQuote?: ReadingQuote | undefined;
+	cancelReadingQuote?: (() => void) | undefined;
 	recording?: { id: string; dismiss: () => void } | undefined;
 	conversationId: string | undefined;
 	quote: DraftQuote | undefined;
@@ -54,28 +64,54 @@ export function ComposerQuoteBar() {
 					</IconButton>
 				</div>
 			) : null}
-			{draft.quote ? <MessageQuote draft={{ quote: draft.quote, setQuote: draft.setQuote }} /> : null}
+			{draft.quote ? (
+				<QuoteSummary
+					label={draft.quote.senderName}
+					text={draft.quote.replyTo.snippet}
+					hideLabel={!!draft.quote.direct}
+					cancel={() => draft.setQuote()}
+				/>
+			) : draft.readingQuote && draft.cancelReadingQuote ? (
+				<QuoteSummary
+					reading
+					label={draft.readingQuote.label}
+					text={draft.readingQuote.text}
+					cancel={draft.cancelReadingQuote}
+				/>
+			) : null}
 		</>
 	);
 }
-function MessageQuote({ draft }: { draft: { quote: DraftQuote; setQuote: (quote?: DraftQuote) => void } }) {
+function QuoteSummary({
+	label,
+	text,
+	cancel,
+	reading,
+	hideLabel,
+}: {
+	label: string;
+	text: string;
+	cancel: () => void;
+	reading?: boolean;
+	hideLabel?: boolean;
+}) {
 	const { t } = useTranslation();
-	const { replyTo, senderName } = draft.quote;
 	return (
 		<div
-			data-message-quote-draft
+			data-message-quote-draft={reading ? undefined : true}
+			data-reading-quote-draft={reading}
 			className="flex w-full min-w-0 items-center gap-[var(--spacing-2)] overflow-hidden border-b border-[var(--color-border-subtle)] px-[var(--spacing-2)] py-[var(--spacing-1)] text-[var(--color-text-secondary)]"
 		>
 			<div className="min-w-0 flex-1 truncate border-s-[3px] border-[var(--color-border-subtle)] ps-[var(--spacing-2)] text-caption">
-				<strong className={draft.quote.direct ? "sr-only" : "me-[var(--spacing-2)] font-medium"}>{senderName}</strong>
-				<span>{replyTo.snippet}</span>
+				<strong className={hideLabel ? "sr-only" : "me-[var(--spacing-2)] font-medium"}>{label}</strong>
+				<span>{text}</span>
 			</div>
 			<IconButton
 				size="sm"
 				className="shrink-0"
 				aria-label={t("chat.cancelQuote")}
 				title={t("chat.cancelQuote")}
-				onClick={() => draft.setQuote()}
+				onClick={cancel}
 			>
 				<X size={16} aria-hidden="true" />
 			</IconButton>

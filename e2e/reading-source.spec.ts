@@ -96,16 +96,24 @@ for (const mobile of [true, false])
 			await page.goto("/memory");
 			const source = page.locator("[data-reading-source]:visible").last();
 			const editor = page.locator("textarea.composer-text:visible").last();
-			await expect(source).toHaveText("引用");
+			await expect(source).toHaveAccessibleName("引用");
 			await editor.fill("进展如何？");
 			await source.click();
 			await expect(editor).toHaveValue("进展如何？");
 			await page.getByRole("menuitem", { name: /整理周末读书会计划/ }).click();
 			await expect(editor).toBeFocused();
-			await expect(editor).toHaveValue("【时间线】整理周末读书会计划\n进展如何？");
-			await source.click();
+			await expect(editor).toHaveValue("进展如何？");
+			const quoteBar = page.locator("[data-reading-quote-draft]:visible").last();
+			await expect(quoteBar).toContainText("整理周末读书会计划");
+			await page.getByRole("button", { name: "取消引用", exact: true }).last().click();
+			await expect(quoteBar).toHaveCount(0);
 			await expect(editor).toHaveValue("进展如何？");
 			expect(api.sent).toHaveLength(0);
+			if (mobile) await page.getByRole("dialog").getByRole("button", { name: "关闭", exact: true }).click();
+			await source.click();
+			await page.getByRole("menuitem", { name: /整理周末读书会计划/ }).click();
+			await page.getByRole("button", { name: "发送", exact: true }).last().click();
+			await expect.poll(() => api.sent.map((item) => item.body)).toEqual(["【时间线】整理周末读书会计划\n进展如何？"]);
 		});
 		test("a linked file replaces the reading area and Back reopens the first file", async ({ page }) => {
 			await isolateChat(page);
@@ -171,7 +179,8 @@ for (const mobile of [true, false])
 			await source.click();
 			await expect(editor).toHaveValue("");
 			await page.getByRole("menuitem", { name: /会议设在楼下的小花园。/ }).click();
-			await expect(editor).toHaveValue("【开会记录】会议设在楼下的小花园。\n");
+			await expect(editor).toHaveValue("");
+			await expect(page.locator("[data-reading-quote-draft]:visible").last()).toContainText("会议设在楼下的小花园。");
 			await page.getByRole("button", { name: "取消引用", exact: true }).click();
 			await expect(editor).toHaveValue("");
 			await editor.fill("只发这句话");

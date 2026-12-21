@@ -23,7 +23,7 @@ import {
 	type TextEditRange,
 } from "./completion/bindings.ts";
 import { completionHistory } from "./completion/history.ts";
-import { type DraftQuote, quoteInput } from "./composer-quote.tsx";
+import { type DraftQuote, quoteInput, type ReadingQuote, readingBody, sameReadingQuote } from "./composer-quote.tsx";
 import {
 	CHAT_ATTACHMENT_LIMIT,
 	CHAT_ATTACHMENT_MAX_BYTES,
@@ -55,16 +55,24 @@ function withPresetFor(key: string, draft: Draft): Draft {
 }
 
 interface Draft {
-	unsentVoice?: { spoken: Spoken; quote: DraftQuote | undefined; recordingId: string | null } | undefined;
+	unsentVoice?:
+		| {
+				spoken: Spoken;
+				readingQuote?: ReadingQuote | undefined;
+				quote: DraftQuote | undefined;
+				recordingId: string | null;
+		  }
+		| undefined;
 	text: string;
 	files: DraftFile[];
 	clientNonce?: string | undefined;
 	revision: number;
 	bindings?: CompletionBinding[];
 	quote?: DraftQuote | undefined;
+	readingQuote?: ReadingQuote | undefined;
 }
 const empty = (): Draft => ({ text: "", files: [], revision: 0 });
-export function useChatDraft(owner: string | undefined, conversation: string | undefined) {
+export function useChatDraft(owner: string | undefined, conversation: string | undefined, allowReadingQuote = false) {
 	const api = useApi();
 	const key = owner && conversation ? `draft:${owner}:${conversation}` : "";
 	const liveKey = useRef(key);
@@ -286,7 +294,8 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 		const skillIds = boundSkillIds(draft.text, draft.bindings ?? []);
 		const mentionedMemberIds = boundMemberIds(draft.text, draft.bindings ?? []);
 		if (!draft.text.trim() && !draft.files.length) return;
-		const trimmedText = draft.text.trim();
+		const readingQuote = allowReadingQuote && !draft.quote && draft.text.trim() ? draft.readingQuote : undefined;
+		const trimmedText = readingBody(readingQuote, draft.text.trim());
 		const convertTextToFile =
 			trimmedText.length > MAX_MESSAGE_TEXT_LENGTH && draft.files.length < CHAT_ATTACHMENT_LIMIT;
 		const filesToSend = convertTextToFile
@@ -399,6 +408,7 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 			const clearSent = (value = empty()): Draft => ({
 				unsentVoice: value.unsentVoice,
 				text: value.revision === draft.revision ? "" : value.text,
+				readingQuote: sameReadingQuote(readingQuote, value.readingQuote) ? undefined : value.readingQuote,
 				quote:
 					value.quote?.replyTo.id === draft.quote?.replyTo.id && value.quote?.excerpt === draft.quote?.excerpt
 						? undefined
@@ -451,6 +461,15 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 			: value.files;
 	return {
 		...value,
+		readingQuote: allowReadingQuote ? value.readingQuote : undefined,
+		setReadingQuote: (readingQuote?: ReadingQuote, sent?: ReadingQuote) => {
+			if (!allowReadingQuote) return;
+			void change((draft) =>
+				sent && !sameReadingQuote(sent, draft.readingQuote)
+					? draft
+					: { ...draft, readingQuote, quote: readingQuote ? undefined : draft.quote, revision: draft.revision + 1 },
+			);
+		},
 		files,
 		skillIds: boundSkillIds(value.text, value.bindings ?? []),
 		loaded: state.key === key && state.loaded,
@@ -463,7 +482,7 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 			void change((draft) =>
 				sentQuoteId && draft.quote?.replyTo.id !== sentQuoteId
 					? draft
-					: { ...draft, quote, revision: draft.revision + 1 },
+					: { ...draft, quote, readingQuote: quote ? undefined : draft.readingQuote, revision: draft.revision + 1 },
 			),
 		setText: (text: string, edit?: TextEditRange) =>
 			void change(

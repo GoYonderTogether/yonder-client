@@ -1,18 +1,11 @@
 import { Menu } from "@yonder/ui-components";
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import { ChevronUp, Reply, X } from "lucide-react";
-import {
-	createContext,
-	type Dispatch,
-	type ReactNode,
-	type RefCallback,
-	type SetStateAction,
-	useContext,
-	useMemo,
-	useState,
-} from "react";
+import { Reply } from "lucide-react";
+import { createContext, type ReactNode, type RefCallback, useContext, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+
+import type { ReadingQuote } from "./composer-quote.tsx";
 
 export type ReadingSourceContextKind =
 	| "main-chat"
@@ -54,25 +47,27 @@ export function canAttachReadingSource(
 	{ isMainBot, explicitAsk }: Pick<ReadingSourceContextInput, "isMainBot" | "explicitAsk">,
 ): boolean {
 	if (!isMainBot) return false;
-	if (context === "entry-detail" || context === "file-reading") return true;
+	if (context === "date-or-list" || context === "entry-detail" || context === "file-reading") return true;
 	return Boolean(explicitAsk) && context === "main-chat";
 }
 
 type Register = (label: string, text: string, picked?: boolean) => RefCallback<Element> | undefined;
 const Targets = createContext<Register>(() => undefined);
-type Attachment = { source: ReadingSourceItem; prefix: string };
 const QuoteHost = createContext<RefCallback<HTMLDivElement> | undefined>(undefined);
 
-export function FileQuoteHost() {
-	return <div ref={useContext(QuoteHost)} className="flex items-center" />;
+/** Register only the current viewer's action row. A hidden or missing host never falls back to the composer. */
+export function FileQuoteHost({ timeline = false }: { timeline?: boolean }) {
+	return (
+		<div
+			ref={useContext(QuoteHost)}
+			data-quote-host={timeline ? "timeline" : "document"}
+			className="flex items-center empty:hidden"
+		/>
+	);
 }
 
-const Current = createContext<{
-	host: HTMLDivElement | null;
-	sources: ReadingSourceItem[];
-	attached: Record<string, Attachment>;
-	setAttached: Dispatch<SetStateAction<Record<string, Attachment>>>;
-}>({ host: null, sources: [], attached: {}, setAttached: () => {} });
+type VisibleSource = ReadingSourceItem & { element: Element };
+const Current = createContext<{ host: HTMLDivElement | null; sources: VisibleSource[] }>({ host: null, sources: [] });
 
 export const useReadingSource = () => useContext(Targets);
 const excerpt = (text: string, max: number) => {
@@ -82,12 +77,12 @@ const excerpt = (text: string, max: number) => {
 
 export function ReadingSourceProvider({ children }: { children: ReactNode }) {
 	const [host, setHost] = useState<HTMLDivElement | null>(null);
-	const [sources, setSources] = useState<ReadingSourceItem[]>([]);
-	const [attached, setAttached] = useState<Record<string, Attachment>>({});
+	const [sources, setSources] = useState<VisibleSource[]>([]);
+
 	// Visibility limits the picker. Only an explicit selection, never screen position, can pick an item.
 	const register = useMemo<Register>(() => {
 		if (typeof IntersectionObserver === "undefined") return () => undefined;
-		const targets = new Map<Element, ReadingSourceItem>();
+		const targets = new Map<Element, VisibleSource>();
 		const visible = new Set<Element>();
 		const update = () => {
 			const next = [...visible]
@@ -95,7 +90,13 @@ export function ReadingSourceProvider({ children }: { children: ReactNode }) {
 				.flatMap((el) => targets.get(el) ?? []);
 			setSources((prev) =>
 				prev.length === next.length &&
-				prev.every((s, i) => s.label === next[i]?.label && s.text === next[i]?.text && s.picked === next[i]?.picked)
+				prev.every(
+					(s, i) =>
+						s.element === next[i]?.element &&
+						s.label === next[i]?.label &&
+						s.text === next[i]?.text &&
+						s.picked === next[i]?.picked,
+				)
 					? prev
 					: next,
 			);
@@ -109,7 +110,7 @@ export function ReadingSourceProvider({ children }: { children: ReactNode }) {
 		});
 		return (label, text, picked) => (el) => {
 			if (!el || !text.trim()) return;
-			const source = { label: excerpt(label, 32), text: excerpt(text, 72), picked };
+			const source = { element: el, label: excerpt(label, 32), text: excerpt(text, 72), picked };
 			targets.set(el, source);
 			observer.observe(el);
 			return () =>
@@ -127,22 +128,19 @@ export function ReadingSourceProvider({ children }: { children: ReactNode }) {
 	return (
 		<Targets.Provider value={register}>
 			<QuoteHost.Provider value={setHost}>
-				<Current.Provider value={{ host, sources, attached, setAttached }}>{children}</Current.Provider>
+				<Current.Provider value={{ host, sources }}>{children}</Current.Provider>
 			</QuoteHost.Provider>
 		</Targets.Provider>
 	);
 }
-const chip =
-	"glass-control mb-[var(--spacing-1)] inline-flex min-w-0 max-w-full self-start items-center gap-[var(--spacing-2)] px-[var(--spacing-3)] min-h-[var(--control-sm)] text-caption text-[var(--color-text-primary)]";
 const describe = (s: ReadingSourceItem) => `${s.label} · ${s.text}`;
 
 export interface ReadingSourceChipProps {
-	draft: string;
-	onDraft: (text: string) => void;
+	readingQuote?: ReadingQuote | undefined;
+	onQuote: (quote: ReadingQuote) => void;
 	conversationId: string | undefined;
 	disabled: boolean;
 	onFocusDraft?: (() => void) | undefined;
-	personId?: string | undefined;
 	task?: string | null | undefined;
 	conversationKind?: "direct" | "group" | "system" | undefined;
 	hasVisit?: boolean | undefined;
@@ -154,12 +152,11 @@ export interface ReadingSourceChipProps {
 }
 
 export function ReadingSourceChip({
-	draft,
-	onDraft,
+	readingQuote,
+	onQuote,
 	conversationId,
 	disabled,
 	onFocusDraft,
-	personId,
 	task = null,
 	conversationKind,
 	hasVisit = false,
@@ -170,8 +167,17 @@ export function ReadingSourceChip({
 	explicitAsk = false,
 }: ReadingSourceChipProps) {
 	const { t } = useTranslation();
-	const { host, sources, attached, setAttached } = useContext(Current);
-	if (!conversationId) return null;
+	const { host, sources: visible } = useContext(Current);
+	if (!conversationId || !host || host.closest("[inert]")) return null;
+	const timeline = host.dataset.quoteHost === "timeline";
+	const frame = host.closest("[data-shell-frame]");
+	const sources = visible.filter(
+		({ element, picked }) =>
+			(timeline || picked === undefined) &&
+			element.closest("[data-shell-frame]") === frame &&
+			!element.closest("[inert], [hidden], [aria-hidden=true]"),
+	);
+	if (!sources.length) return null;
 	const context = classifyReadingSourceContext({
 		settings,
 		shareConfirm,
@@ -183,78 +189,14 @@ export function ReadingSourceChip({
 		explicitAsk,
 		sources,
 	});
-	const canAttach = canAttachReadingSource(context, { isMainBot, explicitAsk });
-	const blockedContext =
-		context === "group-visitor" || context === "task" || context === "settings" || context === "share-confirm";
-	const attachmentScope = personId ? `${personId}:${conversationId}` : conversationId;
-	const currentAttachment = attached[attachmentScope];
-	const active =
-		isMainBot && !blockedContext && currentAttachment && draft.startsWith(currentAttachment.prefix)
-			? currentAttachment
-			: null;
-	if (!active && !canAttach) return null;
-	const quote = (s: ReadingSourceItem) => {
-		const prefix = `【${s.label}】${s.text}\n`;
-		setAttached((prev) => ({ ...prev, [attachmentScope]: { source: s, prefix } }));
-		onDraft(prefix + draft);
-		onFocusDraft?.();
-	};
+	if (!canAttachReadingSource(context, { isMainBot, explicitAsk })) return null;
 	const label = t("chat.quote");
-	if (active)
-		return (
-			<button
-				type="button"
-				className={chip}
-				data-reading-source
-				aria-label={t("chat.cancelQuote")}
-				aria-description={active.source.label}
-				aria-pressed
-				title={active.source.label}
-				disabled={disabled}
-				onMouseDown={(e) => e.preventDefault()}
-				onClick={() => {
-					setAttached((prev) => {
-						if (!(attachmentScope in prev)) return prev;
-						const { [attachmentScope]: _, ...rest } = prev;
-						return rest;
-					});
-					if (draft.startsWith(active.prefix)) onDraft(draft.slice(active.prefix.length));
-					onFocusDraft?.();
-				}}
-			>
-				<Reply size={ICON_SIZE.sm} className="shrink-0 text-[var(--color-accent-text)]" aria-hidden />
-				<span className="truncate">{active.source.label}</span>
-				<X size={ICON_SIZE.sm} className="shrink-0" aria-hidden />
-			</button>
-		);
-	const direct = sources.find((s) => s.picked === true) ?? null;
-	if (direct)
-		return (
-			<button
-				type="button"
-				className={chip}
-				data-reading-source
-				aria-label={label}
-				aria-description={describe(direct)}
-				aria-pressed={false}
-				title={describe(direct)}
-				disabled={disabled}
-				onMouseDown={(e) => e.preventDefault()}
-				onClick={() => quote(direct)}
-			>
-				<Reply size={ICON_SIZE.sm} className="shrink-0 text-[var(--color-accent-text)]" aria-hidden />
-				<span className="shrink-0">{label}</span>
-				<span className="truncate">{describe(direct)}</span>
-			</button>
-		);
-	const fileSources = context === "file-reading" ? sources.filter((s) => s.picked === undefined) : [];
-	if (!fileSources.length) return null;
-	const options = new Map(fileSources.map((s) => [JSON.stringify([s.label, s.text]), s]));
+	const options = new Map(sources.map((s) => [JSON.stringify([s.label, s.text]), s]));
 	const menu = (
 		<Menu
 			label={label}
-			align={host ? "end" : "start"}
-			side={host ? "bottom" : "top"}
+			align="end"
+			side="bottom"
 			className="self-start"
 			surfaceClassName="min-w-0! w-[min(var(--width-menu),80vw)] max-h-[40dvh] overflow-y-auto overscroll-contain"
 			items={[...options].map(([id, s]) => ({
@@ -269,30 +211,25 @@ export function ReadingSourceChip({
 			}))}
 			onSelect={(id) => {
 				const item = options.get(id);
-				if (item) quote(item);
+				if (!item || disabled) return;
+				onQuote({ label: item.label, text: item.text });
+				onFocusDraft?.();
 			}}
-			trigger={(props) =>
-				host ? (
-					<button
-						{...props}
-						type="button"
-						disabled={disabled}
-						title={label}
-						aria-label={label}
-						className="glass-control inline-flex size-[var(--control-sm)] items-center justify-center"
-						data-reading-source
-					>
-						<Reply size={ICON_SIZE.md} aria-hidden />
-					</button>
-				) : (
-					<button {...props} type="button" disabled={disabled} className={chip} data-reading-source>
-						<Reply size={ICON_SIZE.sm} className="text-[var(--color-accent-text)]" aria-hidden />
-						{label}
-						<ChevronUp size={ICON_SIZE.sm} aria-hidden />
-					</button>
-				)
-			}
+			trigger={(props) => (
+				<button
+					{...props}
+					type="button"
+					disabled={disabled}
+					title={label}
+					aria-description={readingQuote ? describe(readingQuote) : undefined}
+					aria-label={label}
+					className="glass-control inline-flex size-[var(--control-sm)] items-center justify-center"
+					data-reading-source
+				>
+					<Reply size={ICON_SIZE.md} aria-hidden />
+				</button>
+			)}
 		/>
 	);
-	return host ? createPortal(menu, host) : menu;
+	return createPortal(menu, host);
 }

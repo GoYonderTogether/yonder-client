@@ -31,7 +31,7 @@ import { ComposerQuoteContext } from "./composer-quote.tsx";
 import { AI_PATH, conversationPath } from "./conversation-path.ts";
 import { FileDropZone } from "./file-drop-zone.tsx";
 import { chatDockFor, frameTabLabels } from "./frame-chrome.tsx";
-import { FrameComposer } from "./frame-composer.tsx";
+import { FrameComposer, FrameReadingSource } from "./frame-composer.tsx";
 import { FrameEffects } from "./frame-effects.tsx";
 import { frameMeStack } from "./frame-me-stack.tsx";
 import { frameScreens } from "./frame-screens/index.tsx";
@@ -320,12 +320,13 @@ function Frame() {
 		if (editor && next && next !== editor && next.value === editor.value)
 			next.setSelectionRange(editor.selectionStart, editor.selectionEnd);
 	}
+	const microphoneOccupied = Boolean(meeting.active || meeting.interrupted || meeting.recorder.busy);
 	const composer =
 		chat.localTask || composerKind === null ? null : (
 			<FrameComposer
 				chat={chat}
 				group={groupsContext}
-				microphoneOccupied={Boolean(meeting.active || meeting.interrupted || meeting.recorder.busy)}
+				microphoneOccupied={microphoneOccupied}
 				onVoiceActivityChange={meeting.setShortVoiceActive}
 				onAttachmentPanelChange={mobileBot && !preset.drawerOpen ? setComposerAttachmentOpen : undefined}
 				onMeeting={recordingConversation ? () => recordingSurface.start(recordingConversation) : undefined}
@@ -369,6 +370,9 @@ function Frame() {
 				>
 					<SidePanelProvider value={sideControls}>
 						<BotChoicesProvider groups={groups} mode={layoutMode ?? "mobile"}>
+							{composer && pageConversation && !microphoneOccupied && !meOpen && !preset.drawerOpen ? (
+								<FrameReadingSource chat={chat} onFocusDraft={() => showHistory(true)} />
+							) : null}
 							<AppShell
 								tab={{
 									current: tab,

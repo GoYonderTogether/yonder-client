@@ -555,3 +555,37 @@ test("resets local uploading status when switching conversations during a local 
 		await pending;
 	});
 });
+
+test("reading quotes stay out of the question, are scoped to the owner and only clear after a successful send", async () => {
+	const quote = { label: "旅行", text: "周末去海边" };
+	const hook = renderHook(({ owner, allowed }) => useChatDraft(owner, "main", allowed), {
+		initialProps: { owner: "alice", allowed: true },
+	});
+	const { result } = hook;
+	await waitFor(() => expect(result.current.loaded).toBe(true));
+	act(() => {
+		result.current.setText("几点出发？");
+		result.current.setReadingQuote(quote);
+	});
+	expect(result.current.text).toBe("几点出发？");
+	act(() => result.current.setReadingQuote());
+	expect(result.current.text).toBe("几点出发？");
+	expect(result.current.readingQuote).toBeUndefined();
+	act(() => result.current.setReadingQuote(quote));
+	hook.rerender({ owner: "bob", allowed: true });
+	await waitFor(() => expect(result.current.loaded).toBe(true));
+	expect(result.current.readingQuote).toBeUndefined();
+	hook.rerender({ owner: "alice", allowed: false });
+	await waitFor(() => expect(result.current.loaded).toBe(true));
+	expect(result.current.readingQuote).toBeUndefined();
+	const send = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue({});
+	await act(() => result.current.submit(send));
+	expect(send.mock.calls[0]?.[0].body).toBe("几点出发？");
+	hook.rerender({ owner: "alice", allowed: true });
+	await act(() => result.current.submit(vi.fn().mockRejectedValue(new Error("offline"))));
+	expect(result.current.readingQuote).toEqual(quote);
+	await act(() => result.current.submit(send));
+	expect(send.mock.calls[1]?.[0].body).toBe("【旅行】周末去海边\n几点出发？");
+	expect(result.current.readingQuote).toBeUndefined();
+	expect(result.current.text).toBe("");
+});

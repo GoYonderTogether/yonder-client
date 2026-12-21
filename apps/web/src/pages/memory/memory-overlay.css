@@ -10,6 +10,14 @@
 [data-memory-action]:empty {
 	display: none;
 }
+/* Let the timeline title yield to two controls on one side of a narrow header. */
+[data-memory-action]:not(:empty) + [data-quote-host]:not(:empty) {
+	margin-inline-start: var(--spacing-2);
+}
+[data-shell-topbar] > div:has([data-memory-action]:not(:empty) + [data-quote-host]:not(:empty)) {
+	grid-template-columns: minmax(min-content, 1fr) minmax(0, auto) minmax(min-content, 1fr);
+	column-gap: var(--spacing-2);
+}
 .memory-calendar {
 	display: grid;
 	grid-template-columns: repeat(7, minmax(0, 1fr));
