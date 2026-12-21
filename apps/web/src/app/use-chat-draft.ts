@@ -263,6 +263,7 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 		) => Promise<unknown>,
 		voice?: { file: File; transcribe: boolean },
 		local = false,
+		localCopyMode?: "ready" | "blocked",
 	) {
 		if (
 			inFlightSend.current ||
@@ -294,6 +295,8 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 		const nonce = draft.clientNonce ?? crypto.randomUUID();
 		const controller = new AbortController();
 		const hasVoice = filesToSend.some((file) => file.voiceTranscript !== undefined);
+		const hasPlain = filesToSend.some((file) => file.voiceTranscript === undefined);
+		if (localCopyMode && hasPlain && (localCopyMode === "blocked" || hasVoice || !local)) return;
 		const queueFiles = local && !hasVoice;
 		const interrupted = () =>
 			cacheGeneration !== chatCacheGeneration() || controller.signal.aborted || (hasVoice && liveKey.current !== scope);
@@ -338,7 +341,9 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 				clientNonce: nonce,
 				attachmentIds: attachments.map((file) => file.id),
 				attachments,
-				...(queueFiles && filesToSend.length ? { files: filesToSend.map(outgoingFile) } : {}),
+				...(queueFiles && filesToSend.length
+					? { files: filesToSend.map((file) => outgoingFile(localCopyMode ? { ...file, sendOriginal: true } : file)) }
+					: {}),
 				...(durationMs > 0 && durationMs <= 120_000 && attachments[0]?.kind === "audio"
 					? { voice: { durationMs } }
 					: {}),
@@ -477,9 +482,12 @@ export function useChatDraft(owner: string | undefined, conversation: string | u
 				files: draft.files.filter((file) => file.id !== id),
 			}));
 		},
-		retryFile: (id: string) => {
-			const file = current.current.value.files.find((item) => item.id === id);
-			if (file) void upload(file, key).catch(() => setError("chat.uploadFailed"));
+		retryFile: (id: string, localOnly = false) => {
+			const files = current.current.value.files;
+			const file = files.find((item) => item.id === id);
+			if (!file) return;
+			if (localOnly && files.some((item) => item.voiceTranscript === undefined)) return;
+			void upload(file, key).catch(() => setError("chat.uploadFailed"));
 		},
 		submit,
 		cancelSend,

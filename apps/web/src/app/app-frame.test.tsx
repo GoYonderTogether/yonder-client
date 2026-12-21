@@ -27,7 +27,11 @@ const { queryClient, capturedShell } = vi.hoisted(() => ({
 		locationKey: undefined as string | undefined,
 	},
 }));
-vi.mock("../lib/local-files.ts", () => ({ useLocalFilesAdapter: () => null, useLocalFilesContext: () => null }));
+vi.mock("../lib/local-files.ts", () => ({
+	useLocalFilesAdapter: () => null,
+	useLocalFilesContext: () => null,
+	localFilesSupported: () => false,
+}));
 vi.mock("../lib/platform.ts", async (original) => ({
 	...(await original<object>()),
 	isDesktopExperience: () => false,
@@ -41,6 +45,7 @@ vi.mock("@yonder/ui-data", () => {
 	const storage = { get: () => null, set: () => {}, remove: () => {} };
 	return {
 		useApi: () => ({}),
+		useConnectors: () => ({}),
 		useProviders: () => ({}),
 		useSceneActions: () => ({ save: { mutateAsync: vi.fn() } }),
 		useProviderActions: () => ({ setDefaultOrder: { mutateAsync: vi.fn() } }),

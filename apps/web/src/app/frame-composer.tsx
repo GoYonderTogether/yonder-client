@@ -94,8 +94,9 @@ export function FrameComposer({
 				files={draft.files}
 				onFiles={draft.addFiles}
 				pickedFiles={chat.directAttachments.enabled ? chat.directAttachments : undefined}
+				localCopy={chat.localCopy}
 				onRemoveFile={draft.removeFile}
-				onRetryFile={draft.retryFile}
+				{...(chat.localCopy && !chat.localCopy.upload ? {} : { onRetryFile: draft.retryFile })}
 				onOriginalFileChange={draft.toggleOriginal}
 				scope={`${personId}:${chat.scope}`}
 				mobilePicker={mobilePicker}

@@ -51,6 +51,60 @@ pub(crate) fn home() -> Result<PathBuf, &'static str> {
         .map(PathBuf::from)
         .ok_or("not_found")
 }
+fn yonder_relative(path: &str) -> Option<&str> {
+    let rest = path.strip_prefix("~/Yonder/")?;
+    let (id, name) = rest.split_once('/')?;
+    if id.len() != 32 || !id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+        return None;
+    }
+    if name.is_empty()
+        || name.len() > 255
+        || name == "."
+        || name == ".."
+        || name.ends_with(['.', ' '])
+        || name.contains(['/', '\\', ':', '\0'])
+        || name.bytes().any(|b| b < 0x20 || b == 0x7f)
+    {
+        return None;
+    }
+    let mut components = Path::new(name).components();
+    if !matches!(components.next(), Some(std::path::Component::Normal(_)))
+        || components.next().is_some()
+    {
+        return None;
+    }
+    Some(rest)
+}
+
+fn resolve_yonder(relative: &str) -> Result<PathBuf, &'static str> {
+    let home = home()?;
+    if home.as_os_str().is_empty() || !home.is_absolute() {
+        return Err("not_found");
+    }
+    let yonder = home.join("Yonder");
+    if text::link_at(&yonder) {
+        return Err("unsupported_file");
+    }
+    let root = yonder
+        .canonicalize()
+        .map_err(local_files_access::existing_path_error)?;
+    let expected = home
+        .canonicalize()
+        .map_err(local_files_access::existing_path_error)?
+        .join("Yonder");
+    let matches = if cfg!(windows) {
+        match (root.to_str(), expected.to_str()) {
+            (Some(actual), Some(expected)) => actual.eq_ignore_ascii_case(expected),
+            _ => root == expected,
+        }
+    } else {
+        root == expected
+    };
+    if !matches {
+        return Err("unsupported_file");
+    }
+    local_files_access::resolve(&root, relative)
+}
 pub fn resolve(grant: &Grant, path: &str, new: bool) -> Result<PathBuf, &'static str> {
     if grant.scope == "folder" {
         if text::link_at(&grant.root.join(path)) {
@@ -404,7 +458,22 @@ pub fn execute(
         return restore(grant, context, path, args, recovery, cancelled, expires);
     }
     match operation {
-        "read" => read(grant, path, args, cancelled, expires),
+        "read" => {
+            if grant.scope == "device" {
+                if let Some(relative) = yonder_relative(path) {
+                    let target = resolve_yonder(relative)?;
+                    let target_str = target.to_str().ok_or("path_invalid")?;
+                    let mut result = read(grant, target_str, args, cancelled, expires)?;
+                    if let Some(object) = result.as_object_mut() {
+                        if matches!(object.get("path"), Some(Value::String(_))) {
+                            object.insert("path".to_owned(), Value::String(path.to_owned()));
+                        }
+                    }
+                    return Ok(result);
+                }
+            }
+            read(grant, path, args, cancelled, expires)
+        }
         "list" => {
             let start = if path.is_empty() { "." } else { path };
             let target = resolve(grant, start, false)?;
@@ -434,3 +503,49 @@ pub fn execute(
 #[cfg(test)]
 #[path = "local_files_operations_test.rs"]
 mod tests;
+
+#[cfg(test)]
+mod yonder_path_tests {
+    use super::yonder_relative;
+
+    #[test]
+    fn accepts_valid_yonder_read_paths() {
+        let id = "0123456789abcdef0123456789abcdef";
+        assert_eq!(
+            yonder_relative(&format!("~/Yonder/{id}/report.md")),
+            Some(format!("{id}/report.md").as_str())
+        );
+        assert_eq!(
+            yonder_relative(&format!("~/Yonder/{id}/报告.pdf")),
+            Some(format!("{id}/报告.pdf").as_str())
+        );
+        assert_eq!(
+            yonder_relative(&format!("~/Yonder/{id}/a..b.txt")),
+            Some(format!("{id}/a..b.txt").as_str())
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_yonder_read_paths() {
+        let id = "0123456789abcdef0123456789abcdef";
+        let invalid = [
+            format!("~/Yonder/{}/report.md", id.to_ascii_uppercase()),
+            format!("~/Yonder/{}/report.md", &id[..31]),
+            format!("~/Yonder/{}0/report.md", id),
+            format!("~/Yonder/{id}/"),
+            format!("~/Yonder/{id}/."),
+            format!("~/Yonder/{id}/.."),
+            format!("~/Yonder/{id}/sub/report.md"),
+            format!("~/Yonder/{id}/sub\\report.md"),
+            format!("~/Yonder/{id}/report:stream"),
+            format!("~/Yonder/{id}/report\0.md"),
+            format!("~/Yonder/{id}/report.md "),
+            format!("~/Yonder/{id}/report."),
+            format!("~/yonder/{id}/report.md"),
+            format!("/tmp/Yonder/{id}/report.md"),
+        ];
+        for path in invalid {
+            assert_eq!(yonder_relative(&path), None, "should reject {path:?}");
+        }
+    }
+}

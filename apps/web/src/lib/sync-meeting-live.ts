@@ -4,6 +4,7 @@ import {
 	MEETING_MAX_DURATION_MS,
 	MEETING_MAX_SEGMENTS,
 	MEETING_RESUME_WINDOW_MS,
+	type MeetingRecorderState,
 	type MeetingRecording,
 	meetingUploadReady,
 } from "../features/meetings/index.ts";
@@ -39,6 +40,63 @@ export function shouldSyncMeeting(recording: MeetingRecording, now: number, phot
 	);
 }
 
+function hasContiguousSegments(segments: MeetingRecording["segments"], count: number): boolean {
+	if (count > segments.length) return false;
+	for (let index = 0; index < count; index++) {
+		if (segments[index]?.index !== index) return false;
+	}
+	return true;
+}
+
+function hasConsistentDuration(recording: MeetingRecording, segmentCount: number): boolean {
+	// Photo-only captures have no audio segments to sum.
+	if (!recording.segments.length) return true;
+	// Legacy captures past the meeting cap keep their rejected tail locally.
+	if (segmentCount < recording.segments.length) return true;
+	let total = 0;
+	for (const segment of recording.segments) {
+		if (!Number.isFinite(segment.durationMs) || segment.durationMs < 0) return false;
+		total += segment.durationMs;
+	}
+	return total === recording.savedDurationMs;
+}
+
+function sameSegments(a: MeetingRecording["segments"], b: MeetingRecording["segments"]): boolean {
+	if (a.length !== b.length) return false;
+	for (let index = 0; index < a.length; index++) {
+		const left = a[index];
+		const right = b[index];
+		if (
+			!left ||
+			!right ||
+			left.index !== right.index ||
+			left.durationMs !== right.durationMs ||
+			left.byteLength !== right.byteLength
+		) {
+			return false;
+		}
+	}
+	return true;
+}
+
+function sameRecordingForFinalize(snapshot: MeetingRecording, latest: MeetingRecording): boolean {
+	return (
+		latest.id === snapshot.id &&
+		latest.ownerId === snapshot.ownerId &&
+		latest.conversationId === snapshot.conversationId &&
+		latest.transportMode === snapshot.transportMode &&
+		Boolean(latest.backup) === Boolean(snapshot.backup) &&
+		latest.state === snapshot.state &&
+		latest.state !== "recording" &&
+		latest.startedAt === snapshot.startedAt &&
+		latest.endedAt !== null &&
+		Number.isFinite(latest.endedAt) &&
+		latest.endedAt === snapshot.endedAt &&
+		latest.savedDurationMs === snapshot.savedDurationMs &&
+		sameSegments(latest.segments, snapshot.segments)
+	);
+}
+
 /** Old native recorders could save more audio than this meeting can accept. Keep those files locally. */
 function uploadableSegmentCount(segments: MeetingRecording["segments"]): number {
 	let duration = 0;
@@ -59,6 +117,7 @@ export async function syncMeetingLive({
 	localPhotoCount = 0,
 	locality,
 	readAudio,
+	getDeviceState,
 	awaitPreviewClose,
 	drainPhotos,
 	signal,
@@ -74,6 +133,7 @@ export async function syncMeetingLive({
 	localPhotoCount?: number;
 	locality?: string;
 	readAudio: (recordingId: string, index: number) => Promise<Uint8Array>;
+	getDeviceState?: (() => MeetingRecorderState | undefined) | undefined;
 	awaitPreviewClose?: () => Promise<unknown> | undefined;
 	drainPhotos: (meetingId: string) => Promise<number>;
 	signal: AbortSignal;
@@ -133,10 +193,31 @@ export async function syncMeetingLive({
 	}
 	observe();
 	const segmentCount = Math.max(uploadableSegmentCount(segments), status.nextSegmentIndex);
-	const endReady = () =>
-		readyToSeal(recording, Date.now(), localPhotoCount) &&
-		status.nextSegmentIndex === segmentCount &&
-		segmentCount <= segments.length;
+	const finalizeReady = (photoCount: number) => {
+		const now = Date.now();
+		const knownPhotos = Math.max(localPhotoCount, photoCount);
+		if (
+			recording.endedAt === null ||
+			!Number.isFinite(recording.endedAt) ||
+			recording.state === "recording" ||
+			!readyToSeal(recording, now, knownPhotos) ||
+			status.nextSegmentIndex !== segmentCount ||
+			!hasContiguousSegments(segments, segmentCount) ||
+			!hasConsistentDuration(recording, segmentCount)
+		) {
+			return false;
+		}
+		if (!getDeviceState) return true;
+		const deviceState = getDeviceState();
+		if (!deviceState?.supported || deviceState.activeId === recording.id) return false;
+		const latestRecording = deviceState.recordings.find((item) => item.id === recording.id);
+		if (!latestRecording || !sameRecordingForFinalize(recording, latestRecording)) return false;
+		return (
+			readyToSeal(latestRecording, now, knownPhotos) &&
+			hasContiguousSegments(latestRecording.segments, segmentCount) &&
+			hasConsistentDuration(latestRecording, segmentCount)
+		);
+	};
 	// A previous seal may have succeeded even if its response was lost or another device ended it.
 	if (!status.recording) return readyToSeal(recording, Date.now(), localPhotoCount);
 	if (recording.transportMode === "live") {
@@ -164,12 +245,15 @@ export async function syncMeetingLive({
 		if (!status.recording) return readyToSeal(recording, Date.now(), localPhotoCount);
 	}
 	const { endedAt, state } = recording;
-	if (!endReady() || endedAt === null || state === "recording") return false;
+	if (endedAt === null || state === "recording" || !finalizeReady(localPhotoCount)) return false;
 	assertCurrent();
 	const photoCount = await drainPhotos(verifiedId);
+	assertCurrent();
 	if (!segmentCount && !photoCount) return false;
+	if (!finalizeReady(photoCount)) return false;
 	await awaitPreviewClose?.();
 	assertCurrent();
+	if (!finalizeReady(photoCount)) return false;
 	const label = normalizeRecordingLocality(locality);
 	await api.finalizeLiveMeeting(
 		verifiedId,

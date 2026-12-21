@@ -3,6 +3,7 @@ import type { Conversation, MeetingLiveCurrent, SendMessageRequest } from "@yond
 import {
 	keys,
 	useCompactConversation,
+	useConnectors,
 	useCreateItem,
 	useDataQueryClient,
 	useItemSession,
@@ -11,7 +12,7 @@ import {
 } from "@yonder/ui-data";
 import { useEffect, useRef, useState } from "react";
 import { voiceDuration, voiceFiles } from "../lib/chat-voice.ts";
-import type { LocalFilesContext } from "../lib/local-files.ts";
+import { invokeLocalFiles, type LocalFilesContext, localFilesSupported } from "../lib/local-files.ts";
 import { isLocalTaskId } from "../lib/local-task-route.ts";
 import { notificationSendCallback } from "../lib/notification-permission.ts";
 import { isDesktopExperience } from "../lib/platform.ts";
@@ -19,6 +20,13 @@ import { conversationTitle } from "../pages/conversation-presentation.tsx";
 import type { ComposerProps } from "./composer-props.ts";
 import { quoteInput } from "./composer-quote.tsx";
 import { draftFile, outgoingFile } from "./draft-file.ts";
+import {
+	canUseLocalChatCopy,
+	findLocalFilesConnection,
+	hasPlainDraftFiles,
+	localCopyConsentKey,
+	prepareLocalCopyInput,
+} from "./local-chat-copy.ts";
 import { useChatDraft } from "./use-chat-draft.ts";
 import { useDirectAttachmentSend } from "./use-direct-attachment-send.ts";
 import type { useFrameMeeting } from "./use-frame-meeting.ts";
@@ -90,6 +98,47 @@ export function useFrameChat({
 	const model = useNewTaskModel(creating, personId, localContext);
 	const compact = useCompactConversation(target?.id);
 	const hasBot = creating || (target?.members.some((member) => member.kind === "bot") ?? false);
+	const localCopySupported = localFilesSupported();
+	const localCopyEligible = canUseLocalChatCopy({
+		supported: localCopySupported,
+		localContext,
+		personId,
+		creating,
+		task,
+		localTask,
+		target,
+		hasBot,
+	});
+	const localCopyGuarded =
+		localCopyEligible ||
+		(localCopySupported && !creating && !task && !localTask && target?.kind === "direct" && !target.visit && hasBot);
+	const connectors = useConnectors({ enabled: localCopyEligible });
+	const localCopyConnectionId = localCopyEligible
+		? findLocalFilesConnection(connectors.data?.items, localContext)
+		: null;
+	const hasPlainFiles = hasPlainDraftFiles(draft.files);
+	const hasVoiceFiles = draft.files.some((file) => file.voiceTranscript !== undefined);
+	const localCopyActive = localCopyGuarded && hasPlainFiles;
+	const localCopyAvailable = localCopyActive && Boolean(localCopyConnectionId) && !hasVoiceFiles;
+	const localCopyKey = localCopyActive
+		? localCopyConsentKey(
+				personId,
+				scope,
+				draft.files.map((file) => file.id),
+			)
+		: null;
+	const [uploadConsentKey, setUploadConsentKey] = useState<string | null>(null);
+	const upload = Boolean(localCopyKey && uploadConsentKey === localCopyKey);
+	const setUpload = (next: boolean) => {
+		setUploadConsentKey(next && localCopyKey ? localCopyKey : null);
+	};
+	useEffect(() => {
+		if (uploadConsentKey !== null && uploadConsentKey !== localCopyKey) {
+			setUploadConsentKey(null);
+		}
+	}, [localCopyKey, uploadConsentKey]);
+	const localCopyMode =
+		!creating && localCopyGuarded && !upload ? (localCopyConnectionId ? "ready" : "blocked") : undefined;
 
 	async function submit() {
 		if (!creating && !target) return;
@@ -97,7 +146,18 @@ export function useFrameChat({
 		let createdId: string | undefined;
 		const sent = await draft.submit(
 			async (input) => {
-				if (!creating) return send.enqueue({ ...input, recordingId }, onDelivered);
+				if (!creating) {
+					const shouldLocalCopy =
+						localCopyMode === "ready" && input.type !== "voice" && !input.voice && Boolean(input.files?.length);
+					const payload = shouldLocalCopy
+						? await prepareLocalCopyInput(input, {
+								context: localContext,
+								connectionId: localCopyConnectionId,
+								invoke: invokeLocalFiles,
+							})
+						: input;
+					return send.enqueue({ ...payload, recordingId }, onDelivered);
+				}
 				if (model.local) {
 					createdId = model.startLocal(input.body);
 					return;
@@ -109,6 +169,7 @@ export function useFrameChat({
 			},
 			undefined,
 			!creating || model.local,
+			localCopyMode,
 		);
 		if (sent) clearOmission();
 		if (sent && createdId) onCreated(createdId);
@@ -188,7 +249,13 @@ export function useFrameChat({
 	}
 
 	return {
-		draft,
+		draft:
+			localCopyGuarded && !upload
+				? {
+						...draft,
+						retryFile: (id: string) => draft.retryFile(id, true),
+					}
+				: draft,
 		newTaskModel: model.picker && { ...model.picker, busy: draft.sending || voiceBusy },
 		editorRef,
 		quote: {
@@ -206,6 +273,13 @@ export function useFrameChat({
 		target,
 		localTask,
 		hasBot,
+		localCopy: localCopyActive
+			? {
+					upload,
+					setUpload,
+					available: localCopyAvailable,
+				}
+			: undefined,
 		itemSession,
 		submit,
 		submitVoice,

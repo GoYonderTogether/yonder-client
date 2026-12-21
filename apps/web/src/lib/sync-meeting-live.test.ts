@@ -1,6 +1,10 @@
 import type { LiveMeetingProgress, MeetingRecord } from "@yonder/protocol";
 import { expect, test, vi } from "vitest";
-import { MEETING_RESUME_WINDOW_MS, type MeetingRecording } from "../features/meetings/index.ts";
+import {
+	MEETING_RESUME_WINDOW_MS,
+	type MeetingRecorderState,
+	type MeetingRecording,
+} from "../features/meetings/index.ts";
 import { shouldSyncMeeting, syncMeetingLive } from "./sync-meeting-live.ts";
 
 function setup(patch: Partial<MeetingRecording> = {}) {
@@ -265,4 +269,190 @@ test.each([
 	const payload = f.api.finalizeLiveMeeting.mock.calls[0]?.[1];
 	if (expected) expect(payload).toHaveProperty("locality", expected);
 	else expect(payload).not.toHaveProperty("locality");
+});
+
+function segmentsOf(count: number, durationMs = 4000) {
+	return Array.from({ length: count }, (_, index) => ({ index, durationMs, byteLength: 128044 }));
+}
+
+function deviceState(recording: MeetingRecording, patch: Partial<MeetingRecorderState> = {}): MeetingRecorderState {
+	return {
+		supported: true,
+		activeId: null,
+		paused: false,
+		recordings: [{ ...recording, segments: recording.segments.map((segment) => ({ ...segment })) }],
+		...patch,
+	};
+}
+
+test("256 four-second segments totaling 1024000ms auto-finalize after interruption window when device is stopped", async () => {
+	const now = Date.now();
+	const duration = 256 * 4000;
+	const endedAt = now - MEETING_RESUME_WINDOW_MS - 1000;
+	const f = setup({
+		state: "interrupted",
+		startedAt: endedAt - duration,
+		endedAt,
+		durationMs: duration,
+		savedDurationMs: duration,
+		segments: segmentsOf(256),
+	});
+	f.api.liveMeeting.mockResolvedValueOnce({ ...f.status(256), captureState: "interrupted" });
+	expect(
+		await syncMeetingLive({
+			...f,
+			meetingId: "cloud-meeting",
+			getDeviceState: () => deviceState(f.recording),
+		}),
+	).toBe(true);
+	expect(f.readAudio).not.toHaveBeenCalled();
+	expect(f.drainPhotos).toHaveBeenCalledOnce();
+	expect(f.api.finalizeLiveMeeting).toHaveBeenCalledExactlyOnceWith(
+		"cloud-meeting",
+		{ endedAt, state: "interrupted", segmentCount: 256, photoCount: 2 },
+		f.signal,
+	);
+});
+
+test("another active paused recording does not block finalizing a stopped 256-segment recording", async () => {
+	const now = Date.now();
+	const duration = 256 * 4000;
+	const endedAt = now - MEETING_RESUME_WINDOW_MS - 1000;
+	const f = setup({
+		state: "interrupted",
+		startedAt: endedAt - duration,
+		endedAt,
+		durationMs: duration,
+		savedDurationMs: duration,
+		segments: segmentsOf(256),
+	});
+	f.api.liveMeeting.mockResolvedValueOnce({ ...f.status(256), captureState: "interrupted" });
+	expect(
+		await syncMeetingLive({
+			...f,
+			meetingId: "cloud-meeting",
+			getDeviceState: () => deviceState(f.recording, { activeId: "other-recording", paused: true }),
+		}),
+	).toBe(true);
+	expect(f.api.finalizeLiveMeeting).toHaveBeenCalledExactlyOnceWith(
+		"cloud-meeting",
+		{ endedAt, state: "interrupted", segmentCount: 256, photoCount: 2 },
+		f.signal,
+	);
+});
+
+test.each([
+	["active recording", "preview", (r: MeetingRecording) => deviceState(r, { activeId: r.id, paused: false })],
+	["paused recording", "preview", (r: MeetingRecording) => deviceState(r, { activeId: r.id, paused: true })],
+	["resuming state", "photos", (r: MeetingRecording) => deviceState({ ...r, state: "recording", endedAt: null })],
+	["unavailable or busy device state", "preview", () => undefined],
+	["endedAt changed", "preview", (r: MeetingRecording) => deviceState({ ...r, endedAt: (r.endedAt ?? 0) + 1000 })],
+	[
+		"savedDurationMs changed",
+		"preview",
+		(r: MeetingRecording) => deviceState({ ...r, savedDurationMs: r.savedDurationMs + 4000 }),
+	],
+	[
+		"segment appended",
+		"preview",
+		(r: MeetingRecording) =>
+			deviceState({
+				...r,
+				savedDurationMs: r.savedDurationMs + 4000,
+				segments: [...r.segments, { index: 256, durationMs: 4000, byteLength: 128044 }],
+			}),
+	],
+	["recording removed", "photos", (r: MeetingRecording) => deviceState(r, { recordings: [] })],
+] as const)("skips finalize when device state changes during async wait (%s)", async (_label, stage, nextState) => {
+	const now = Date.now();
+	const duration = 256 * 4000;
+	const endedAt = now - MEETING_RESUME_WINDOW_MS - 1000;
+	const f = setup({
+		state: "interrupted",
+		startedAt: endedAt - duration,
+		endedAt,
+		durationMs: duration,
+		savedDurationMs: duration,
+		segments: segmentsOf(256),
+	});
+	f.api.liveMeeting.mockResolvedValueOnce({ ...f.status(256), captureState: "interrupted" });
+	let current: MeetingRecorderState | undefined = deviceState(f.recording);
+	const drainPhotos = vi.fn(async () => {
+		if (stage === "photos") current = nextState(f.recording);
+		return 2;
+	});
+	const awaitPreviewClose = vi.fn(async () => {
+		if (stage === "preview") current = nextState(f.recording);
+	});
+	expect(
+		await syncMeetingLive({
+			...f,
+			meetingId: "cloud-meeting",
+			drainPhotos,
+			awaitPreviewClose,
+			getDeviceState: () => current,
+		}),
+	).toBe(false);
+	expect(f.api.finalizeLiveMeeting).not.toHaveBeenCalled();
+});
+
+test("skips finalize when segment indices are non-contiguous even if server cursor matches length", async () => {
+	const now = Date.now();
+	const duration = 256 * 4000;
+	const endedAt = now - MEETING_RESUME_WINDOW_MS - 1000;
+	const segments = segmentsOf(256);
+	segments[127] = { index: 256, durationMs: 4000, byteLength: 128044 };
+	const f = setup({
+		state: "interrupted",
+		startedAt: endedAt - duration,
+		endedAt,
+		durationMs: duration,
+		savedDurationMs: duration,
+		segments,
+	});
+	f.api.liveMeeting.mockResolvedValueOnce({ ...f.status(256), captureState: "interrupted" });
+	expect(
+		await syncMeetingLive({
+			...f,
+			meetingId: "cloud-meeting",
+			getDeviceState: () => deviceState(f.recording),
+		}),
+	).toBe(false);
+	expect(f.drainPhotos).not.toHaveBeenCalled();
+	expect(f.api.finalizeLiveMeeting).not.toHaveBeenCalled();
+});
+
+test("skips finalize when savedDurationMs disagrees with segment durations or server cursor exceeds local segments", async () => {
+	const now = Date.now();
+	const duration = 256 * 4000;
+	const endedAt = now - MEETING_RESUME_WINDOW_MS - 1000;
+	const f = setup({
+		state: "interrupted",
+		startedAt: endedAt - duration,
+		endedAt,
+		durationMs: duration,
+		savedDurationMs: duration,
+		segments: segmentsOf(255),
+	});
+	f.api.liveMeeting.mockResolvedValueOnce({ ...f.status(255), captureState: "interrupted" });
+	expect(
+		await syncMeetingLive({
+			...f,
+			meetingId: "cloud-meeting",
+			getDeviceState: () => deviceState(f.recording),
+		}),
+	).toBe(false);
+	expect(f.drainPhotos).not.toHaveBeenCalled();
+	expect(f.api.finalizeLiveMeeting).not.toHaveBeenCalled();
+
+	f.api.liveMeeting.mockResolvedValueOnce({ ...f.status(256), captureState: "interrupted" });
+	expect(
+		await syncMeetingLive({
+			...f,
+			meetingId: "cloud-meeting",
+			getDeviceState: () => deviceState(f.recording),
+		}),
+	).toBe(false);
+	expect(f.drainPhotos).not.toHaveBeenCalled();
+	expect(f.api.finalizeLiveMeeting).not.toHaveBeenCalled();
 });

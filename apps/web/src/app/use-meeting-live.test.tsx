@@ -2,17 +2,22 @@
 import { act, renderHook } from "@testing-library/react";
 import type { LiveMeetingProgress } from "@yonder/protocol";
 import { expect, test, vi } from "vitest";
-import type { MeetingRecorderController, MeetingRecording } from "../features/meetings/index.ts";
+import {
+	MEETING_RESUME_WINDOW_MS,
+	type MeetingRecorderController,
+	type MeetingRecording,
+} from "../features/meetings/index.ts";
 import { withPendingRecordings } from "../features/meetings/pending-recordings.ts";
 import { useMeetingLive } from "./use-meeting-live.ts";
 
-const { api, preview, submitted } = vi.hoisted(() => ({
+const { api, drainPhotos, preview, submitted } = vi.hoisted(() => ({
 	api: {
 		startLiveMeeting: vi.fn(),
 		liveMeeting: vi.fn(),
 		uploadLiveMeetingSegment: vi.fn(),
 		finalizeLiveMeeting: vi.fn(),
 	},
+	drainPhotos: vi.fn(async () => 0),
 	preview: vi.fn(() => ({ sentences: [], error: null })),
 	submitted: vi.fn(),
 }));
@@ -33,7 +38,7 @@ vi.mock("@yonder/ui-data", () => ({
 	useDataQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
 
-vi.mock("../lib/meeting-photos.ts", () => ({ drainMeetingPhotos: async () => 0, listMeetingPhotos: async () => [] }));
+vi.mock("../lib/meeting-photos.ts", () => ({ drainMeetingPhotos: drainPhotos, listMeetingPhotos: async () => [] }));
 vi.mock("./use-meeting-preview.ts", () => ({ useMeetingPreview: preview }));
 
 function progress(localId: string, transcript: string, nextSegmentIndex = 1): LiveMeetingProgress {
@@ -323,6 +328,232 @@ test("two in-flight recordings cap rapid switching and sign-out fences both late
 		unmount();
 		vi.useRealTimers();
 		for (const mock of Object.values(api)) mock.mockReset();
+		submitted.mockReset();
+	}
+});
+
+function interrupted256(id: string, endedAt: number): MeetingRecording {
+	const duration = 256 * 4000;
+	return {
+		id,
+		ownerId: "owner",
+		conversationId: "chat",
+		title: "Meeting",
+		transportMode: "live",
+		state: "interrupted",
+		startedAt: endedAt - duration,
+		endedAt,
+		durationMs: duration,
+		savedDurationMs: duration,
+		sampleRate: 16000,
+		channels: 1,
+		segments: Array.from({ length: 256 }, (_, index) => ({ index, durationMs: 4000, byteLength: 128044 })),
+		error: null,
+	};
+}
+
+test("256 four-second segments totaling 1024000ms auto-finalize after interruption window when stopped", async () => {
+	vi.useFakeTimers();
+	const endedAt = Date.now() - MEETING_RESUME_WINDOW_MS - 1000;
+	const recording = interrupted256("interrupted-256", endedAt);
+	const capture: MeetingRecorderController = {
+		...recorder(recording.id),
+		state: { supported: true, activeId: null, paused: false, recordings: [recording] },
+	};
+	api.startLiveMeeting.mockResolvedValueOnce({ ...progress(recording.id, "", 256), captureState: "interrupted" });
+	api.finalizeLiveMeeting.mockResolvedValueOnce(undefined);
+	const { unmount } = renderHook(() => useMeetingLive("owner", capture));
+	try {
+		await act(async () => undefined);
+		expect(api.finalizeLiveMeeting).toHaveBeenCalledExactlyOnceWith(
+			"cloud-interrupted-256",
+			{ endedAt, state: "interrupted", segmentCount: 256, photoCount: 0 },
+			expect.any(AbortSignal),
+		);
+		expect(submitted).toHaveBeenCalledExactlyOnceWith("meeting-live-submitted.owner.interrupted-256", "1");
+	} finally {
+		unmount();
+		vi.useRealTimers();
+		for (const mock of Object.values(api)) mock.mockReset();
+		drainPhotos.mockReset().mockResolvedValue(0);
+		submitted.mockReset();
+	}
+});
+
+test.each([
+	[
+		"active recording",
+		(base: MeetingRecorderController, r: MeetingRecording): MeetingRecorderController => ({
+			...base,
+			state: { ...base.state, activeId: r.id, paused: false },
+		}),
+	],
+	[
+		"paused recording",
+		(base: MeetingRecorderController, r: MeetingRecording): MeetingRecorderController => ({
+			...base,
+			state: { ...base.state, activeId: r.id, paused: true },
+		}),
+	],
+	[
+		"resuming recording state",
+		(base: MeetingRecorderController, r: MeetingRecording): MeetingRecorderController => ({
+			...base,
+			state: {
+				...base.state,
+				activeId: null,
+				recordings: base.state.recordings.map((item) =>
+					item.id === r.id ? { ...item, state: "recording", endedAt: null } : item,
+				),
+			},
+		}),
+	],
+	[
+		"busy recorder action",
+		(base: MeetingRecorderController): MeetingRecorderController => ({
+			...base,
+			busy: true,
+		}),
+	],
+	[
+		"endedAt changed",
+		(base: MeetingRecorderController, r: MeetingRecording): MeetingRecorderController => ({
+			...base,
+			state: {
+				...base.state,
+				recordings: base.state.recordings.map((item) =>
+					item.id === r.id ? { ...item, endedAt: (r.endedAt ?? 0) + 1000 } : item,
+				),
+			},
+		}),
+	],
+	[
+		"savedDurationMs changed",
+		(base: MeetingRecorderController, r: MeetingRecording): MeetingRecorderController => ({
+			...base,
+			state: {
+				...base.state,
+				recordings: base.state.recordings.map((item) =>
+					item.id === r.id ? { ...item, savedDurationMs: r.savedDurationMs + 4000 } : item,
+				),
+			},
+		}),
+	],
+	[
+		"segment appended",
+		(base: MeetingRecorderController, r: MeetingRecording): MeetingRecorderController => ({
+			...base,
+			state: {
+				...base.state,
+				recordings: base.state.recordings.map((item) =>
+					item.id === r.id
+						? {
+								...item,
+								savedDurationMs: r.savedDurationMs + 4000,
+								segments: [...item.segments, { index: 256, durationMs: 4000, byteLength: 128044 }],
+							}
+						: item,
+				),
+			},
+		}),
+	],
+] as const)(
+	"skips stale finalize (%s) without marking submitted and continues queued backlog",
+	async (label, mutate) => {
+		vi.useFakeTimers();
+		const endedAt = Date.now() - MEETING_RESUME_WINDOW_MS - 1000;
+		const stale = interrupted256("stale-256", endedAt);
+		const queued: MeetingRecording = {
+			id: "next-queued",
+			ownerId: "owner",
+			conversationId: "chat",
+			title: "Next",
+			transportMode: "live",
+			state: "ended",
+			startedAt: endedAt,
+			endedAt: endedAt + 4000,
+			durationMs: 4000,
+			savedDurationMs: 4000,
+			sampleRate: 16000,
+			channels: 1,
+			segments: [{ index: 0, durationMs: 4000, byteLength: 128044 }],
+			error: null,
+		};
+		const base: MeetingRecorderController = {
+			...recorder(stale.id),
+			state: { supported: true, activeId: null, paused: false, recordings: [stale, queued] },
+		};
+		let releasePhotos: (() => void) | undefined;
+		drainPhotos.mockImplementationOnce(
+			() =>
+				new Promise<number>((resolve) => {
+					releasePhotos = () => resolve(0);
+				}),
+		);
+		api.startLiveMeeting.mockImplementation(async ({ clientRecordingId }: { clientRecordingId: string }) =>
+			clientRecordingId === "stale-256"
+				? { ...progress("stale-256", "", 256), captureState: "interrupted" }
+				: progress(clientRecordingId, "", 1),
+		);
+		api.liveMeeting.mockImplementation(async (meetingId: string) =>
+			meetingId === "cloud-stale-256"
+				? { ...progress("stale-256", "", 256), captureState: "interrupted" }
+				: progress("next-queued", "", 1),
+		);
+		api.finalizeLiveMeeting.mockResolvedValue(undefined);
+		const { rerender, unmount } = renderHook(({ capture }) => useMeetingLive("owner", capture), {
+			initialProps: { capture: base },
+		});
+		try {
+			await act(async () => undefined);
+			expect(releasePhotos).toBeTypeOf("function");
+			const updated = mutate(base, stale);
+			rerender({ capture: updated });
+			await act(async () => releasePhotos?.());
+			expect(api.finalizeLiveMeeting).not.toHaveBeenCalledWith("cloud-stale-256", expect.anything(), expect.anything());
+			expect(submitted).not.toHaveBeenCalledWith("meeting-live-submitted.owner.stale-256", "1");
+
+			if (label === "busy recorder action") {
+				rerender({ capture: { ...updated, busy: false } });
+			}
+			await act(async () => vi.advanceTimersByTimeAsync(1000));
+			expect(api.finalizeLiveMeeting).toHaveBeenCalledWith(
+				"cloud-next-queued",
+				{ endedAt: queued.endedAt, state: "ended", segmentCount: 1, photoCount: 0 },
+				expect.any(AbortSignal),
+			);
+			expect(submitted).toHaveBeenCalledWith("meeting-live-submitted.owner.next-queued", "1");
+			expect(submitted).not.toHaveBeenCalledWith("meeting-live-submitted.owner.stale-256", "1");
+		} finally {
+			unmount();
+			vi.useRealTimers();
+			for (const mock of Object.values(api)) mock.mockReset();
+			drainPhotos.mockReset().mockResolvedValue(0);
+			submitted.mockReset();
+		}
+	},
+);
+
+test("incomplete local segments never finalize or mark submitted even with matching server cursor", async () => {
+	vi.useFakeTimers();
+	const endedAt = Date.now() - MEETING_RESUME_WINDOW_MS - 1000;
+	const incomplete = interrupted256("incomplete-256", endedAt);
+	incomplete.segments = incomplete.segments.slice(0, 255);
+	const capture: MeetingRecorderController = {
+		...recorder(incomplete.id),
+		state: { supported: true, activeId: null, paused: false, recordings: [incomplete] },
+	};
+	api.startLiveMeeting.mockResolvedValueOnce({ ...progress(incomplete.id, "", 255), captureState: "interrupted" });
+	const { unmount } = renderHook(() => useMeetingLive("owner", capture));
+	try {
+		await act(async () => undefined);
+		expect(api.finalizeLiveMeeting).not.toHaveBeenCalled();
+		expect(submitted).not.toHaveBeenCalled();
+	} finally {
+		unmount();
+		vi.useRealTimers();
+		for (const mock of Object.values(api)) mock.mockReset();
+		drainPhotos.mockReset().mockResolvedValue(0);
 		submitted.mockReset();
 	}
 });

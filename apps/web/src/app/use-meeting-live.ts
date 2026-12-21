@@ -182,6 +182,7 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 					const noAudioEnded =
 						!recording.segments.length && recording.state !== "recording" && recording.endedAt !== null;
 					const localPhotoCount = noAudioEnded ? (await listMeetingPhotos(id, recording.id)).length : 0;
+					assertOwner();
 					if (!shouldSyncMeeting(recording, Date.now(), localPhotoCount)) {
 						if (noAudioEnded) retry.set(recording.id, Date.now() + 4000);
 						return;
@@ -203,6 +204,10 @@ export function useMeetingLive(ownerId: string | null, recorder: MeetingRecorder
 										: "recording",
 						notifyInterruption: interruptions.current.get(recording.id)?.acknowledged === false,
 						readAudio: latest.current.readAudio,
+						getDeviceState: () =>
+							latest.current.ready && latest.current.state.supported && !latest.current.busy
+								? latest.current.state
+								: undefined,
 						awaitPreviewClose: () => previewClosing.get(JSON.stringify([id, recording.id])),
 						signal,
 						assertOwner,

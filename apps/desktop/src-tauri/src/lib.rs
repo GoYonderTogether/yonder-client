@@ -108,6 +108,8 @@ mod browser_ops;
 #[cfg(windows)]
 mod browser_windows;
 #[cfg(desktop)]
+mod local_chat_copy;
+#[cfg(desktop)]
 mod local_files;
 #[cfg(desktop)]
 mod local_files_access;
@@ -334,6 +336,7 @@ pub fn run() {
             local_files::local_files_revoke,
             local_files::local_files_ready,
             local_files::local_files_execute,
+            local_chat_copy::local_chat_copy,
             custom_connector_commands::custom_connector_confirm,
             custom_connector_commands::custom_connector_execute,
             custom_connector_commands::custom_connector_cancel,

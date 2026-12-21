@@ -6,7 +6,11 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { expect, test, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ items: [] as Conversation[] }));
-vi.mock("../lib/local-files.ts", () => ({ useLocalFilesAdapter: () => null, useLocalFilesContext: () => null }));
+vi.mock("../lib/local-files.ts", () => ({
+	useLocalFilesAdapter: () => null,
+	useLocalFilesContext: () => null,
+	localFilesSupported: () => false,
+}));
 vi.mock("../lib/contact-window.ts", () => ({ listenForContactAdded: async () => () => {} }));
 vi.mock("../lib/platform.ts", async (original) => ({
 	...(await original<object>()),
@@ -35,6 +39,7 @@ vi.mock("@yonder/ui-data", () => {
 	const storage = { get: () => null, set: () => {}, remove: () => {} };
 	return {
 		useApi: () => ({}),
+		useConnectors: () => ({}),
 		useProviders: () => ({}),
 		useSceneActions: () => ({ save: { mutateAsync: vi.fn() } }),
 		useProviderActions: () => ({ setDefaultOrder: { mutateAsync: vi.fn() } }),
