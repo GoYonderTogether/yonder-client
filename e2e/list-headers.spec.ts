@@ -93,7 +93,16 @@ for (const width of [1280, 820, 390]) {
 		await page.getByRole("button", { name: "管理连接器" }).click();
 		await expect(page).toHaveURL(/\/me\/connectors$/);
 		await page.goto("/memory");
-		await expect(page.locator("[data-frame-header]").getByText("时间线", { exact: true }).first()).toBeVisible();
+		const memoryHeader = page.locator("[data-frame-header]");
+		if (width === 1280) {
+			await expect(memoryHeader.getByRole("heading", { name: "文件", exact: true })).toBeVisible();
+			await expect(page.getByRole("complementary").getByRole("button", { name: "时间线", exact: true })).toBeVisible();
+			await expect(page.getByRole("main").locator("[data-floating-frame-header]")).toBeAttached();
+		} else {
+			await expect(memoryHeader.getByRole("heading", { name: "时间线", exact: true })).toBeVisible();
+			await expect(memoryHeader.getByRole("button", { name: "文件", exact: true })).toBeVisible();
+		}
+		await expect(page.getByRole("heading", { name: "暂无时间线条目" })).toBeVisible();
 		await page.goto("/ideas");
 		await expect(page).toHaveURL(/\/ai$/);
 		const rail = page.getByRole("navigation", { name: "主导航" });

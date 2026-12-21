@@ -234,15 +234,17 @@ async function exerciseMemory(page: Page, testInfo: TestInfo, phone: boolean) {
 	else await expect(privateProfile).toBeVisible();
 	// A private card carries no visibility mark.
 	await expect(page.getByRole("img", { name: "私人" })).toHaveCount(0);
-	await page
-		.getByRole("region", { name: "时间线", exact: true })
-		.getByRole("button", { name: /会后决定/ })
-		.click();
-	await expect(page.getByText("接口在周五完成。")).toBeVisible();
+	const feed = page.getByRole("region", { name: "时间线", exact: true });
 	const pane = phone ? page.locator('[data-page-layer="side"]') : page.locator("[data-detail-pane]");
 	const closePane = () => pane.getByRole("button", { name: phone ? "返回" : "关闭全部", exact: true }).click();
-	await expect(page.getByRole("button", { name: /已暂停/ })).toHaveCount(0);
-	await page.getByRole("button", { name: /晚间散步/ }).click();
+	await page.getByRole("button", { name: "接下来", exact: true }).click();
+	const upcoming = page.getByRole("dialog", { name: "接下来" });
+	await expect(upcoming).toBeVisible();
+	await expect(upcoming.getByRole("button", { name: /已暂停/ })).toHaveCount(0);
+	const walk = upcoming.getByRole("button", { name: /晚间散步/ });
+	await expect(walk.locator("time")).toHaveAttribute("datetime", tomorrow);
+	await walk.click();
+	await expect(upcoming).toBeHidden();
 	await expect(pane.getByText("出去走一走吧")).toBeVisible();
 	await closePane();
 	await page.getByRole("button", { name: "当天总结" }).click();
@@ -250,14 +252,17 @@ async function exerciseMemory(page: Page, testInfo: TestInfo, phone: boolean) {
 	await page.screenshot({ path: testInfo.outputPath(phone ? "phone-memory-digest.png" : "desktop-memory-digest.png") });
 	await closePane();
 	await expect(pane.getByText("接口约定和发布窗口已记录。")).toHaveCount(0);
-	await page.getByRole("button", { name: "归档资料", exact: true }).click();
+	await feed.getByRole("button", { name: "会后决定", exact: true }).click();
+	await expect(pane.getByText("接口在周五完成。")).toBeVisible();
+	await expect(pane.getByRole("button", { name: meeting.title, exact: true })).toBeVisible();
+	await pane.getByRole("button", { name: "归档资料", exact: true }).click();
 	await expect(pane.getByText(attachmentText)).toBeVisible();
 	await page.screenshot({
 		path: testInfo.outputPath(phone ? "phone-memory-material.png" : "desktop-memory-material.png"),
 	});
 	await closePane();
 	await expect(pane.getByText(attachmentText)).toHaveCount(0);
-	await page.getByRole("button", { name: meeting.title, exact: true }).click();
+	await feed.getByRole("button", { name: meeting.title, exact: true }).click();
 	await expect(pane.getByText(meeting.summary ?? "")).toBeVisible();
 	await page.screenshot({
 		path: testInfo.outputPath(phone ? "phone-memory-meeting.png" : "desktop-memory-meeting.png"),
