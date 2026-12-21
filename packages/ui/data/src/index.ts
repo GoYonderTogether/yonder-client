@@ -80,7 +80,6 @@ export {
 	useItemSession,
 	useItems,
 	useRenameItemSession,
-	useUnreadItems,
 } from "./hooks/items.ts";
 export { useMailAccounts, useMailActions, useMailProviders } from "./hooks/mail.ts";
 export { meetingAccessLost, useMeeting, useMeetingActions, useMeetings } from "./hooks/meetings.ts";

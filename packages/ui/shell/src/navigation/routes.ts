@@ -68,5 +68,6 @@ export function locate(pathname: string): { tab: TabId | null; detail: string[] 
 	const [first, ...rest] = pathname.split("/").filter(Boolean);
 	if (!first || (first !== "me" && !isTab(first))) return null;
 	const detail = rest.map(decodeURIComponent);
+	if (first === "tasks" && detail[0] === "scheduled") return { tab: "tasks", detail: [] };
 	return { tab: first === "me" ? null : first, detail };
 }

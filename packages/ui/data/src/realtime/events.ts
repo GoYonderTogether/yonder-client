@@ -73,8 +73,6 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 		}
 		case "devices.changed": {
 			void queryClient.invalidateQueries({ queryKey: keys.devices() });
-			// The approved endpoints are published on the device list, so they change with it.
-			void queryClient.invalidateQueries({ queryKey: keys.providerDeviceEndpoints() });
 			void queryClient.invalidateQueries({ queryKey: keys.sessions() });
 			break;
 		}
@@ -92,7 +90,6 @@ export function applyServerEvent(queryClient: QueryClient, event: ServerEvent, h
 		}
 		case "conversation.state_changed": {
 			void queryClient.invalidateQueries({ queryKey: keys.conversations.list() });
-			void queryClient.invalidateQueries({ queryKey: keys.items.unread() });
 			if (event.itemId) {
 				void queryClient.invalidateQueries({ queryKey: keys.items.lists() });
 				void queryClient.invalidateQueries({ queryKey: keys.items.detail(event.itemId) });

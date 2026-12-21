@@ -86,7 +86,7 @@ export function useMarkConversationRead(
 			.markConversationRead(conversationId, messageId)
 			.then(() => {
 				if (!isCurrentAccount()) return;
-				void client.invalidateQueries({ queryKey: itemSession ? keys.items.unread() : keys.conversations.list() });
+				if (!itemSession) void client.invalidateQueries({ queryKey: keys.conversations.list() });
 			})
 			.catch(() => {
 				if (latestRead.current === request) latestRead.current = undefined;

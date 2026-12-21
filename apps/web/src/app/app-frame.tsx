@@ -1,6 +1,6 @@
 import { aiUnread } from "@yonder/chat-model";
 import { Logo } from "@yonder/ui-components";
-import { useBot, useContacts, useConversations, useData, usePerson, useSkills, useUnreadItems } from "@yonder/ui-data";
+import { useBot, useContacts, useConversations, useData, usePerson, useSkills } from "@yonder/ui-data";
 import type { LayoutMode } from "@yonder/ui-shell";
 import { AppShell, BOT_VISITS, locate, MAIN_CONVERSATION, SidePanelProvider, tabPath } from "@yonder/ui-shell";
 import type { ReactNode } from "react";
@@ -105,7 +105,6 @@ function Frame() {
 	const [openedDetail = null, subSelection = null] = base?.detail ?? [];
 	const groups = useConversationGroups();
 	const { items, classify, ctx: groupsContext, unread: unreadMarks } = groups;
-	const { data: unreadItems } = useUnreadItems();
 	const visitsRoute = tab === "ai" && openedDetail === BOT_VISITS;
 	const visitFolder = visitsRoute && !subSelection;
 	const selection = visitsRoute ? (subSelection ?? BOT_VISITS) : openedDetail;
@@ -134,7 +133,7 @@ function Frame() {
 	const conversation = ownBotChat;
 	const watchingVisit = tab === "ai" && conversation?.visit?.role === "host";
 	const chatTab = tab === "ai";
-	const taskSelection = tab === "tasks" && selection !== "scheduled" ? selection : null;
+	const taskSelection = tab === "tasks" ? selection : null;
 	const composerKind = taskSelection ? "item" : visitsRoute || watchingVisit ? null : "ai";
 	const sheetEditor = useRef<HTMLTextAreaElement>(null);
 	const chat = useFrameChat({
@@ -226,8 +225,7 @@ function Frame() {
 				? `memory:${memoryView.path}`
 				: null;
 	const sideControls = useMemo(() => ({ ...layers.controls, primaryResource }), [layers.controls, primaryResource]);
-	const segmentRoot = tab === "tasks" && selection === "scheduled";
-	const detailOpen = tab === "ai" ? false : selection !== null && !segmentRoot;
+	const detailOpen = tab === "ai" ? false : selection !== null;
 	const recordingBot = useRecordingBot(meeting.active, items, groupsContext);
 	const { surface: recordingSurface } = useRecordingInFrame({
 		layers,
@@ -384,13 +382,10 @@ function Frame() {
 					groupsContext,
 				)
 			: unreadMarks.ai;
-		let tasks = 0;
-		for (const [id, count] of unreadItems ?? []) if (id !== activeItemId) tasks += count;
 		return {
 			...(ai.count || ai.dot ? { ai: { ...ai, label: label(ai) } } : {}),
-			...(tasks ? { tasks: { count: tasks, label: label({ count: tasks }) } } : {}),
 		};
-	}, [activeItemId, groupsContext, items, unreadItems, unreadMarks, openConversationId, t]);
+	}, [groupsContext, items, unreadMarks, openConversationId, t]);
 	const frame = (
 		<ComposerQuoteContext value={chat.quote}>
 			<AskMainBotProvider value={preset.ask}>
@@ -470,7 +465,9 @@ function Frame() {
 								titlebarInset={isMacDesktopShell()}
 								brand={<Logo size={32} title="Yonder" />}
 								labels={{ showList: t("nav.showList"), hideList: t("nav.hideList"), resizeList: t("nav.resizeList") }}
-								locationKey={segmentRoot ? tabPath(tab) : (tabLocation.split(/[?#]/)[0] ?? tabPath(tab))}
+								locationKey={
+									tab === "tasks" && selection === null ? tabPath(tab) : (tabLocation.split(/[?#]/)[0] ?? tabPath(tab))
+								}
 								onModeChange={setLayoutMode}
 								onSideCoverChange={setSideCover}
 							/>

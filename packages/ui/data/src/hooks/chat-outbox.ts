@@ -248,7 +248,6 @@ class ChatOutbox {
 		const key = outboxCacheKey(owner, conversationId, entry.request.clientNonce);
 		const currentSession = () => this.owner() === owner && generation === chatCacheGeneration();
 		const authorized = () => currentSession() && this.accessToken?.() === token;
-		let uploaded = false;
 		let postingWithCachedAttachments = false;
 		try {
 			const current = await readChatCache<OutboxRecord>(key);
@@ -282,7 +281,6 @@ class ChatOutbox {
 						undefined,
 						{ retried: true },
 					));
-				if (!prepared.uploaded) uploaded = true;
 				if (!currentSession() || (!prepared.uploaded && !(await save({ ...prepared, uploaded: attachment })))) return;
 				remoteIds.push(attachment.id);
 				media.push({ attachmentId: attachment.id, blob: prepared.blob });
@@ -363,8 +361,6 @@ class ChatOutbox {
 				generation,
 			).catch(() => undefined);
 			if (failed && currentSession()) updateMessage(this.client, failed.message);
-		} finally {
-			if (uploaded && currentSession()) void this.client.invalidateQueries({ queryKey: keys.storageQuota(owner) });
 		}
 	}
 }

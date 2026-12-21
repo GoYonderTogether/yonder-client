@@ -30,7 +30,6 @@ export const keys = {
 		folders: () => ["memory", "folders"] as const,
 		entity: (id: string) => ["memory", "entity", id] as const,
 	},
-	storageQuota: (owner: string) => ["storage-quota", owner] as const,
 	quota: () => ["quota"] as const,
 	quotaConfig: () => ["quota", "config"] as const,
 	quotaRates: () => ["quota", "rates"] as const,
@@ -59,7 +58,6 @@ export const keys = {
 	},
 	contacts: () => ["contacts"] as const,
 	contactSearch: (query: string) => ["contact-search", query] as const,
-	providerDeviceEndpoints: () => ["provider-device-endpoints"] as const,
 	providers: () => ["providers"] as const,
 	scenes: () => ["scenes"] as const,
 	providerReferences: (id: string) => ["provider-references", id] as const,
@@ -103,13 +101,10 @@ export const keys = {
 	publicMemberProfile: (handle: string) => ["member-profile", "public", handle] as const,
 	privacy: () => ["privacy"] as const,
 	items: {
-		unread: () => ["items", "unread"] as const,
 		all: () => ["items"] as const,
 		/** One account's list; `botId` narrows it to one Bot. */
 		lists: () => ["items", "list"] as const,
 		list: (botId: string | null) => ["items", "list", botId ?? "all"] as const,
-		/** The folded 已归档 section: loaded only once the person opens it. */
-		archived: () => ["items", "list", "archived"] as const,
 		activeSubtasks: (botId: string) => ["items", "active-subtasks", botId] as const,
 		detail: (id: string) => ["items", "detail", id] as const,
 		session: (id: string) => ["items", "session", id] as const,

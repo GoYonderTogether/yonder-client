@@ -7,14 +7,13 @@ import { useApi } from "../query/provider.tsx";
  * The items list (16-3 第八节): one merged, newest-first page over subtasks, schedule firings and
  * meeting processing. `botId` narrows it to one Bot's items; the page shows all of them.
  */
-export function useItems(botId?: string | null, archived = false, enabled = true) {
+export function useItems(botId?: string | null, enabled = true) {
 	const api = useApi();
 	return useInfiniteQuery({
 		enabled,
-		queryKey: archived ? keys.items.archived() : keys.items.list(botId ?? null),
+		queryKey: keys.items.list(botId ?? null),
 		initialPageParam: undefined as string | undefined,
-		queryFn: ({ pageParam }) =>
-			api.items(pageParam, { ...(botId ? { botId } : {}), ...(archived ? { archived } : {}) }),
+		queryFn: ({ pageParam }) => api.items(pageParam, botId ? { botId } : {}),
 		getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
 		staleTime: 15_000,
 		refetchOnWindowFocus: true,
@@ -26,15 +25,6 @@ export function useItems(botId?: string | null, archived = false, enabled = true
 			)
 				? 3000
 				: false,
-	});
-}
-
-export function useUnreadItems() {
-	const api = useApi();
-	return useQuery({
-		queryKey: keys.items.unread(),
-		queryFn: ({ signal }) => api.unreadItems(signal),
-		select: (result) => new Map(result.items.map(({ itemId, unreadCount }) => [itemId, unreadCount])),
 	});
 }
 

@@ -77,10 +77,12 @@ export function memoirEvents(value: unknown): Record<string, MemoirEvent> {
 		),
 	);
 }
-export function parseMemoir(file: Pick<MemoryFileContent, "path" | "content">): MemoirTheme | MemoirPeriod | null {
+export function parseMemoir(
+	file: Pick<MemoryFileContent, "path" | "content">,
+	d: Record<string, unknown> | null = memoirMetadata(file.content),
+): MemoirTheme | MemoirPeriod | null {
 	try {
-		const d = memoirMetadata(file.content);
-		if (!d) return null;
+		if (!d || typeof d !== "object" || Array.isArray(d)) return null;
 		if (typeof d.title !== "string" || typeof d.period !== "string") return null;
 		if (
 			d.type === "memoir-period" &&

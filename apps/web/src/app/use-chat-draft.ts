@@ -64,11 +64,7 @@ interface Draft {
 	quote?: DraftQuote | undefined;
 }
 const empty = (): Draft => ({ text: "", files: [], revision: 0 });
-export function useChatDraft(
-	owner: string | undefined,
-	conversation: string | undefined,
-	onStorageChange?: () => void,
-) {
+export function useChatDraft(owner: string | undefined, conversation: string | undefined) {
 	const api = useApi();
 	const key = owner && conversation ? `draft:${owner}:${conversation}` : "";
 	const liveKey = useRef(key);
@@ -233,7 +229,6 @@ export function useChatDraft(
 			if (owner && scope)
 				void writeChatCache(attachmentCacheKey(owner, attachment.id), selected.blob, cacheGeneration).catch(() => {});
 			if (cacheGeneration !== chatCacheGeneration()) return { attachment, blob: selected.blob };
-			onStorageChange?.();
 			if (scope)
 				change(
 					(draft) => ({

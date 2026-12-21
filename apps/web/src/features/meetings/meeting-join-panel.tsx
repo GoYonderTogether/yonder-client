@@ -24,14 +24,12 @@ import { MeetingRecordingPanel } from "./meeting-recording-panel.tsx";
  */
 export function MeetingJoinPanel({
 	scene,
-	ownerId,
 	offline,
 	onEndRequest,
 	backup,
 	onLocalMediaFinish,
 }: {
 	scene: MeetingLiveCurrent;
-	ownerId?: string | undefined;
 	offline: boolean;
 	onEndRequest: () => void;
 	backup?: MeetingBackup | undefined;
@@ -77,7 +75,6 @@ export function MeetingJoinPanel({
 			AbortSignal.timeout(30_000),
 			local.sourceId,
 		);
-		if (ownerId) void queryClient.invalidateQueries({ queryKey: keys.storageQuota(ownerId) });
 	}
 	async function takePhotos() {
 		// An audio source can also contribute photos without changing its original recording role.
@@ -98,7 +95,6 @@ export function MeetingJoinPanel({
 			durationMs: info.durationMs,
 		});
 		void queryClient.invalidateQueries({ queryKey: keys.meetings.liveScene() });
-		if (ownerId) void queryClient.invalidateQueries({ queryKey: keys.storageQuota(ownerId) });
 	}
 	// A photo reaches the Bot only when the person sends it (DESIGN 3.5): it goes into the recording's
 	// conversation as an attachment, so the Bot sees the same picture the timeline shows.
@@ -117,7 +113,6 @@ export function MeetingJoinPanel({
 		});
 		setSent((previous) => new Set(previous).add(photoId));
 		void queryClient.invalidateQueries({ queryKey: keys.messages.latest(scene.conversationId) });
-		if (ownerId) void queryClient.invalidateQueries({ queryKey: keys.storageQuota(ownerId) });
 	}
 	const items = useMemo(
 		() => sceneTimelineItems(scene, photos, messages.data?.pages.flatMap((page) => page.items) ?? []),

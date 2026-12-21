@@ -8,10 +8,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@yonder/api-client";
 import type { Member, MeResponse, UpdateMeRequest } from "@yonder/protocol";
-import { useSessionStore } from "../auth/session-store.ts";
 import { prepareAvatarImage } from "../image-encoding.ts";
 import { keys } from "../query/keys.ts";
-import { useApi, useData, useDataQueryClient } from "../query/provider.tsx";
+import { useApi, useData } from "../query/provider.tsx";
 
 /** The person and their Bot. Restored from the persisted cache before the network answers. */
 export function useMe(options: { enabled?: boolean } = {}) {
@@ -150,15 +149,6 @@ export function useDeleteAccount() {
 			mutationFn: (body: Parameters<typeof api.deleteAccount>[0]) => api.deleteAccount(body),
 			onSuccess: () => signOutLocal(),
 		}),
-	};
-}
-
-/** Drop the cached profile after a sign-in, so the previous account never flashes. */
-export function useResetAccountCache() {
-	const queryClient = useDataQueryClient();
-	return () => {
-		queryClient.clear();
-		useSessionStore.getState().setStatus("signed-in");
 	};
 }
 

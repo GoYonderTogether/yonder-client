@@ -4,17 +4,16 @@ import { useSidePanel } from "@yonder/ui-shell";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { localDay } from "../items-format.ts";
+import { orderPlans } from "../schedule-format.ts";
 import { SchedulePanel } from "../schedule-panel.tsx";
 import { dayName, memoryFormat } from "./memory-format.ts";
 
 export function upcomingPlans(schedules: Schedule[], now: Date) {
-	return schedules
-		.flatMap((plan) => {
-			if (plan.archived || plan.status !== "active" || !plan.nextRunAt) return [];
-			const at = new Date(plan.nextRunAt);
-			return at > now ? [{ id: plan.id, title: plan.title, at }] : [];
-		})
-		.sort((a, b) => a.at.getTime() - b.at.getTime());
+	return orderPlans(schedules, { mode: "timeline", now }).map(({ plan, nextRunMs }) => ({
+		id: plan.id,
+		title: plan.title,
+		at: new Date(nextRunMs),
+	}));
 }
 
 export function UpcomingPlans({ plans, now }: { plans: ReturnType<typeof upcomingPlans>; now: Date }) {

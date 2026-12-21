@@ -23,6 +23,8 @@ const { queryClient, capturedShell } = vi.hoisted(() => ({
 	capturedShell: {
 		back: undefined as AppShellProps["onBack"] | undefined,
 		onModeChange: undefined as AppShellProps["onModeChange"],
+		detailOpen: undefined as boolean | undefined,
+		locationKey: undefined as string | undefined,
 	},
 }));
 vi.mock("../lib/local-files.ts", () => ({ useLocalFilesAdapter: () => null, useLocalFilesContext: () => null }));
@@ -57,7 +59,6 @@ vi.mock("@yonder/ui-data", () => {
 		},
 		usePerson: () => ({ id: "person", displayName: "Person" }),
 		useBot: () => ({ id: "bot", displayName: "Bot" }),
-		useUnreadItems: () => ({}),
 		useConversations: () => ({
 			data: { items: [{ id: "conversation", isPrimary: true, title: "Chat", members: [] }] },
 		}),
@@ -91,6 +92,8 @@ vi.mock("@yonder/ui-shell", async (original) => ({
 	AppShell: (props: AppShellProps) => {
 		capturedShell.back = props.onBack;
 		capturedShell.onModeChange = props.onModeChange;
+		capturedShell.detailOpen = props.detailOpen;
+		capturedShell.locationKey = props.locationKey;
 		return (
 			<>
 				<button type="button" onClick={props.onOpenMe}>
@@ -295,5 +298,36 @@ test("the composer follows the page: the AI's on the task list, the item's insid
 
 	await act(() => router.navigate("/tasks"));
 	expect(await screen.findByText("Watch list")).toBeVisible();
+	router.dispose();
+});
+
+test("legacy /tasks/scheduled renders as the tasks root and restores the original history entry", async () => {
+	const router = createMemoryRouter([{ path: "*", element: <AppFrame /> }], {
+		initialEntries: ["/tasks/scheduled?from=legacy#top"],
+	});
+	render(<RouterProvider router={router} />);
+	const rootKey = router.state.location.key;
+	act(() => capturedShell.onModeChange?.("wide"));
+	expect(await screen.findByText("Watch list")).toBeVisible();
+	expect(screen.queryByText("Item details")).not.toBeInTheDocument();
+	expect(capturedShell.detailOpen).toBe(false);
+	expect(capturedShell.locationKey).toBe("/tasks");
+
+	await act(() => fireEvent.click(screen.getByRole("button", { name: "Open me" })));
+	await act(() => fireEvent.click(screen.getByRole("button", { name: "Close me" })));
+	expect(router.state.location.key).toBe(rootKey);
+	expect(router.state.location.pathname).toBe("/tasks/scheduled");
+	expect(router.state.location.search).toBe("?from=legacy");
+	expect(router.state.location.hash).toBe("#top");
+
+	await act(() => router.navigate("/tasks/item-1"));
+	expect(await screen.findByText("Item details")).toBeVisible();
+	expect(capturedShell.detailOpen).toBe(true);
+	expect(capturedShell.locationKey).toBe("/tasks/item-1");
+
+	await act(() => router.navigate("/tasks"));
+	expect(await screen.findByText("Watch list")).toBeVisible();
+	expect(capturedShell.detailOpen).toBe(false);
+	expect(capturedShell.locationKey).toBe("/tasks");
 	router.dispose();
 });

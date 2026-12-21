@@ -70,3 +70,23 @@ test("a computer opens every destination as a new entry", async () => {
 	expect(router.state.historyAction).toBe("PUSH");
 	expect(back()).toBe(false);
 });
+
+test("legacy /tasks/scheduled behaves as a tasks tab root on a phone", async () => {
+	const { router, go, back } = setup(MAIN_BOT_PATH);
+	await go("/tasks/scheduled");
+	expect(router.state.location.pathname).toBe("/tasks/scheduled");
+	expect(router.state.historyAction).toBe("PUSH");
+	await go("/memory");
+	expect(router.state.location.pathname).toBe("/memory");
+	expect(router.state.historyAction).toBe("REPLACE");
+	await go("/tasks/scheduled");
+	expect(router.state.location.pathname).toBe("/tasks/scheduled");
+	expect(router.state.historyAction).toBe("REPLACE");
+	await go("/tasks/item-1");
+	expect(router.state.historyAction).toBe("PUSH");
+	expect(back()).toBe(false);
+	await act(async () => router.navigate(-1));
+	expect(router.state.location.pathname).toBe("/tasks/scheduled");
+	await act(async () => router.navigate(-1));
+	expect(router.state.location.pathname).toBe(MAIN_BOT_PATH);
+});

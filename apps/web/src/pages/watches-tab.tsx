@@ -10,7 +10,7 @@ import { ConnectorArtwork } from "../features/me/connectors/connector-artwork.ts
 import { connectorKey } from "../features/me/connectors/connector-groups.ts";
 import { useMinute } from "./memory/memory-format.ts";
 import { relativeTime } from "./memory/memory-who.ts";
-import { describePlan } from "./schedule-format.ts";
+import { describePlan, orderPlans } from "./schedule-format.ts";
 import { SchedulePanel } from "./schedule-panel.tsx";
 
 type OpenItem = (id: string) => void;
@@ -50,9 +50,7 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 		);
 	const failed = (watches.isError && !watches.data) || (schedules.isError && !schedules.data);
 	const connectors = watchedSources(watches.data?.connectors);
-	const plans = (schedules.data?.items ?? watches.data?.schedules ?? [])
-		.filter((plan) => !plan.archived && plan.status !== "ended")
-		.sort((left, right) => dueAt(left) - dueAt(right));
+	const plans = orderPlans(schedules.data?.items ?? watches.data?.schedules ?? [], { mode: "list" });
 	const openPlan = (plan: Schedule) =>
 		side.open({
 			key: `schedule:${plan.id}`,
@@ -83,12 +81,14 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 			) : null}
 			{plans.length ? (
 				<ListGroup title={t("tasks.watchSchedules")}>
-					{plans.map((plan) => (
+					{plans.map(({ plan, nextRunMs }) => (
 						<ListRow
 							key={plan.id}
 							wrapTitle
 							title={<span className="line-clamp-2 wrap-anywhere">{plan.title}</span>}
-							subtitle={<span className="whitespace-normal wrap-anywhere">{planSubtitle(plan, now, locale, t)}</span>}
+							subtitle={
+								<span className="whitespace-normal wrap-anywhere">{planSubtitle(plan, nextRunMs, now, locale, t)}</span>
+							}
 							leading={
 								plan.action === "reminder" ? (
 									<Bell size={ICON_SIZE.sm} aria-hidden />
@@ -152,17 +152,13 @@ function watchSubtitle(row: ConnectorWatchItem, now: Date, locale: string, t: TF
 	return [t(result[lastCheckOutcome]), when].join(" · ");
 }
 
-function dueAt(plan: Schedule) {
-	return plan.status === "active" && plan.nextRunAt ? Date.parse(plan.nextRunAt) : Infinity;
-}
-
-function planSubtitle(plan: Schedule, now: Date, locale: string, t: TFunction) {
+function planSubtitle(plan: Schedule, nextRunMs: number, now: Date, locale: string, t: TFunction) {
 	const cadence = describePlan(plan, t);
 	if (plan.status === "paused") return [t("tasks.paused"), cadence].join(" · ");
 	if (plan.status === "missed") return [t("tasks.resultMissed"), cadence].join(" · ");
 	if (plan.lastResult === "failed") return [t("tasks.watchRunFailed"), cadence].join(" · ");
-	const next = Date.parse(plan.nextRunAt ?? "");
-	if (plan.kind === "once" || !Number.isFinite(next) || next <= now.getTime()) return cadence;
-	const when = relativeTime(new Date(next).toISOString(), now, locale, t("tasks.watchSoon"));
+	if (plan.kind === "once" || !plan.nextRunAt || !Number.isFinite(nextRunMs) || nextRunMs <= now.getTime())
+		return cadence;
+	const when = relativeTime(plan.nextRunAt, now, locale, t("tasks.watchSoon"));
 	return [cadence, t("tasks.nextRun", { at: when })].join(" · ");
 }

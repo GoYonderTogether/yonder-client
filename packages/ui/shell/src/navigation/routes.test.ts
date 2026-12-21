@@ -35,7 +35,11 @@ describe("locate", () => {
 		expect(locate("/ai/my%20bot")).toEqual({ tab: "ai", detail: ["my bot"] });
 		expect(locate("/ai/visits/conv_1")).toEqual({ tab: "ai", detail: ["visits", "conv_1"] });
 		expect(locate("/ideas")).toBeNull();
-		expect(locate("/tasks/scheduled")).toEqual({ tab: "tasks", detail: ["scheduled"] });
+		expect(locate("/tasks/scheduled")).toEqual({ tab: "tasks", detail: [] });
+		expect(locate("/tasks/scheduled/")).toEqual({ tab: "tasks", detail: [] });
+		expect(locate("/tasks/scheduled/extra")).toEqual({ tab: "tasks", detail: [] });
+		expect(locate("/tasks/item-1")).toEqual({ tab: "tasks", detail: ["item-1"] });
+		expect(locate("/tasks/scheduled-1")).toEqual({ tab: "tasks", detail: ["scheduled-1"] });
 		expect(locate("/memory/timeline")).toEqual({ tab: "memory", detail: ["timeline"] });
 		expect(locate("/memory/g/sources%3A会议")).toEqual({ tab: "memory", detail: ["g", "sources:会议"] });
 	});

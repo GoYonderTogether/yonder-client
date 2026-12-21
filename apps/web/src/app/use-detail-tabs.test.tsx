@@ -215,3 +215,15 @@ test("a chat detail doesn't destroy or reopen a separate live recording", () => 
 	expect(active()).toHaveTextContent("recording:live collapsed");
 	close();
 });
+
+test("legacy /tasks/scheduled shares the /tasks scope while task details stay separate", async () => {
+	const { router, close } = mount("/tasks/scheduled");
+	click("Open group");
+	await act(() => router.navigate("/tasks"));
+	expect(active()).toHaveTextContent("group:a open");
+	await act(() => router.navigate("/tasks/one"));
+	expect(active()).toHaveTextContent("closed collapsed");
+	await act(() => router.navigate("/tasks/scheduled?source=legacy"));
+	expect(active()).toHaveTextContent("group:a open");
+	close();
+});

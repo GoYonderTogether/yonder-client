@@ -28,7 +28,7 @@ export function useSourceNavigation() {
 		/** A timeline card's source. */
 		target: (target: MemoryTarget | null, meetingId?: string, title?: string) => {
 			if (meetingId) meeting(meetingId, title);
-			else if (target?.type === "schedules") navigate("/tasks/scheduled");
+			else if (target?.type === "schedules") navigate("/tasks");
 			else if (target) conversation(target.conversationId);
 		},
 		/** A file's source; null when the source has nowhere to open. */

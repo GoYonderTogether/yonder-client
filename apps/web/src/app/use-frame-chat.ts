@@ -70,9 +70,7 @@ export function useFrameChat({
 	const clearOmission = () => {
 		if (omitted && recording === omitted) omit((id) => (id === omitted ? null : id));
 	};
-	const draft = useChatDraft(personId, scope, () => {
-		if (personId) void queryClient.invalidateQueries({ queryKey: keys.storageQuota(personId) });
-	});
+	const draft = useChatDraft(personId, scope);
 	const editorRef = useRef<HTMLTextAreaElement>(null);
 	const [imageDrop, setImageDrop] = useState<{ personId: string; conversationId: string; files: File[] }>();
 	const addDroppedImages = useEffectEvent((files: File[]) => {

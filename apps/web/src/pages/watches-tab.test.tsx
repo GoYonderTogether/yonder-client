@@ -4,6 +4,7 @@ import type { ConnectorWatchItem, Schedule } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
+import { upcomingPlans } from "./memory/upcoming-plans.tsx";
 import { WatchesTab } from "./watches-tab.tsx";
 
 const state = vi.hoisted(() => ({ connectors: [] as ConnectorWatchItem[] | undefined, plans: [] as Schedule[] }));
@@ -140,4 +141,73 @@ test("plans precede sources and a paused plan does not promise a next run", () =
 	expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual(["计划与提醒", "自动整理管理"]);
 	expect(screen.getByText("已暂停 · 每天 12:00")).toBeVisible();
 	expect(screen.queryByText(/下次/)).toBeNull();
+});
+
+test("list keeps paused and missed states sorted after due plans while timeline shows only future active plans", () => {
+	const now = new Date("2026-12-21T06:00:00.000Z");
+	const i18n = createI18n("zh-CN");
+	const base: Omit<Schedule, "id" | "title" | "status" | "nextRunAt"> = {
+		conversationId: "cnv_1",
+		goalId: null,
+		instruction: "检查状态",
+		action: "task",
+		message: null,
+		kind: "daily",
+		at: "09:00",
+		weekdays: [],
+		timezone: "Asia/Shanghai",
+		archived: false,
+		lastRunAt: null,
+		lastResult: null,
+		createdBy: "user",
+		recentRuns: [],
+		createdAt: "2026-12-01T00:00:00.000Z",
+		version: 1,
+	};
+	state.plans = [
+		{ ...base, id: "later", title: "未来较晚", status: "active", nextRunAt: "2040-12-02T00:00:00.000Z" },
+		{
+			...base,
+			id: "paused",
+			title: "已暂停计划",
+			at: "12:00",
+			status: "paused",
+			nextRunAt: "2040-12-01T00:00:00.000Z",
+		},
+		{
+			...base,
+			id: "missed",
+			title: "已错过计划",
+			at: "15:00",
+			status: "missed",
+			nextRunAt: "2040-12-01T00:00:00.000Z",
+		},
+		{ ...base, id: "ended", title: "已结束计划", status: "ended", nextRunAt: "2040-12-01T00:00:00.000Z" },
+		{
+			...base,
+			id: "archived",
+			title: "已归档计划",
+			status: "active",
+			archived: true,
+			nextRunAt: "2040-12-01T00:00:00.000Z",
+		},
+		{ ...base, id: "past", title: "已过期", status: "active", nextRunAt: "2020-01-01T00:00:00.000Z" },
+		{ ...base, id: "sooner", title: "未来较早", status: "active", nextRunAt: "2040-12-01T00:00:00.000Z" },
+	];
+	state.connectors = [];
+
+	show("zh-CN");
+	const titles = screen
+		.getAllByText(/^(未来较晚|未来较早|已过期|已暂停计划|已错过计划)$/)
+		.map((node) => node.textContent);
+	expect(titles).toEqual(["已过期", "未来较早", "未来较晚", "已暂停计划", "已错过计划"]);
+	expect(screen.getByText(`${i18n.t("tasks.paused")} · 每天 12:00`)).toBeVisible();
+	expect(screen.getByText(`${i18n.t("tasks.resultMissed")} · 每天 15:00`)).toBeVisible();
+	expect(screen.queryByText("已结束计划")).toBeNull();
+	expect(screen.queryByText("已归档计划")).toBeNull();
+
+	expect(upcomingPlans(state.plans, now)).toEqual([
+		{ id: "sooner", title: "未来较早", at: new Date("2040-12-01T00:00:00.000Z") },
+		{ id: "later", title: "未来较晚", at: new Date("2040-12-02T00:00:00.000Z") },
+	]);
 });

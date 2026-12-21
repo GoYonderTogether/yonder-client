@@ -185,11 +185,11 @@ test("a chat source opens its conversation, the primary one by its main address"
 	expect(path).toBe("/messages/main");
 });
 
-test("a task source opens the scheduled-task list", () => {
+test("a task source opens the tasks list", () => {
 	show();
 	fireEvent.click(screen.getByRole("button", { name: /Rewrote the timeline plan/ }));
 	fireEvent.click(screen.getByRole("button", { name: "Task" }));
-	expect(path).toBe("/tasks/scheduled");
+	expect(path).toBe("/tasks");
 });
 
 test("delete needs a second tap within four seconds and calls the mutation", () => {

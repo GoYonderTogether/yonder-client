@@ -20,6 +20,26 @@ export function planStatusKey(status: Schedule["status"]): string | null {
 	return null;
 }
 
+/** Return an active plan's `nextRunAt` timestamp, or `Infinity` so other plans sort last. */
+export function planSortTime(plan: Pick<Schedule, "status" | "nextRunAt">): number {
+	if (plan.status !== "active" || !plan.nextRunAt) return Infinity;
+	const ms = Date.parse(plan.nextRunAt);
+	return Number.isFinite(ms) ? ms : Infinity;
+}
+
+/** Sort non-archived plans by next run; `timeline` keeps only future active plans. */
+export function orderPlans<T extends Pick<Schedule, "archived" | "status" | "nextRunAt">>(
+	schedules: readonly T[],
+	options: { mode: "list" } | { mode: "timeline"; now: Date },
+): { plan: T; nextRunMs: number }[] {
+	const cutoff = options.mode === "timeline" ? options.now.getTime() : null;
+	return schedules
+		.filter((plan) => !plan.archived && plan.status !== "ended")
+		.map((plan) => ({ plan, nextRunMs: planSortTime(plan) }))
+		.filter(({ nextRunMs }) => cutoff === null || (Number.isFinite(nextRunMs) && nextRunMs > cutoff))
+		.sort((a, b) => (a.nextRunMs === b.nextRunMs ? 0 : a.nextRunMs - b.nextRunMs));
+}
+
 /** The local wall clock of `instant` in `timeZone`, as plain numbers. */
 export function zonedParts(
 	timeZone: string,

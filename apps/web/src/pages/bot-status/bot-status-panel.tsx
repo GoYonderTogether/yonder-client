@@ -56,7 +56,7 @@ export function BotStatusPanel({
 	cutoff.setHours(0, 0, 0, 0);
 	const status = useBotStatus(bot.memberId, scope, cutoff.toISOString(), owner);
 	const useFallbackItems = owner && status.isSuccess && status.data.items === undefined;
-	const items = useItems(primary && !scope ? null : bot.memberId, false, useFallbackItems);
+	const items = useItems(primary && !scope ? null : bot.memberId, useFallbackItems);
 	const { data: itemPages, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } = items;
 	const oldestLoaded = itemPages?.pages.at(-1)?.items.at(-1)?.startedAt;
 	const cutoffMs = cutoff.getTime();

@@ -370,7 +370,6 @@ export function useMeetingRecordingSurface(
 				<MeetingJoinPanel
 					key={joinable.meetingId}
 					scene={joinable}
-					ownerId={ownerId ?? undefined}
 					offline={offline}
 					onEndRequest={() => setConfirmingJoinEnd(true)}
 					backup={backup}
@@ -422,7 +421,6 @@ export function useMeetingRecordingSurface(
 				? { ...current, clips: [...(current.clips ?? []), saved] }
 				: current,
 		);
-		if (ownerId) void queryClient.invalidateQueries({ queryKey: keys.storageQuota(ownerId) });
 	}
 	const status =
 		foreground && expanded === scope ? null : (

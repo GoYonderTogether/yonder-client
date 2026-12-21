@@ -11,7 +11,7 @@ function isTabLevel(path: string) {
 	if (!located?.tab) return false;
 	if (located.tab === "ai")
 		return located.detail.length === 0 || (located.detail.length === 1 && located.detail[0] !== BOT_VISITS);
-	return located.detail.length === 0 || (located.tab === "tasks" && located.detail[0] === "scheduled");
+	return located.detail.length === 0;
 }
 
 /** Tapping the tab already open: a list goes back to its top, the main Bot to its latest message. */
