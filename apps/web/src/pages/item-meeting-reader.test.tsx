@@ -265,7 +265,7 @@ test("shows unavailable state and does not seek when sentence start is missing w
 
 	for (const { label, meeting, startMs } of cases) {
 		const view = renderReading(meeting, { startMs });
-		expect(screen.getByRole("status"), label).toHaveTextContent("这段音频在当前设备上不可用");
+		expect(screen.getByRole("status"), label).toHaveTextContent("在转写中找不到引用的原句");
 		expect(screen.queryByTestId("meeting-audio"), label).not.toBeInTheDocument();
 		expect(screen.queryByText("只保留了上一句。"), label).not.toBeInTheDocument();
 		expect(screen.queryByText("没有时间戳的转写内容。"), label).not.toBeInTheDocument();
@@ -288,7 +288,7 @@ test("checks exact sentence starts against fallback transcript when batches are 
 
 	audioState.seekTo.mockClear();
 	renderReading(fallbackMeeting, { startMs: 130_500 });
-	expect(screen.getByRole("status")).toHaveTextContent("这段音频在当前设备上不可用");
+	expect(screen.getByRole("status")).toHaveTextContent("在转写中找不到引用的原句");
 	expect(screen.queryByText("来自全文回退。")).not.toBeInTheDocument();
 	expect(audioState.seekTo).not.toHaveBeenCalled();
 });

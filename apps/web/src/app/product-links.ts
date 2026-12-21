@@ -3,7 +3,7 @@ import { useData } from "@yonder/ui-data";
 import type { SidePanelControls } from "@yonder/ui-shell";
 import { createContext, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { useAppNotice } from "../features/shared/notice.tsx";
 
 const RECORDING_LINK_PREFIX = "https://yonderbot.net/open/recording/";
@@ -54,7 +54,7 @@ export function productTarget(value: string, botId?: string) {
 export type ProductTarget = NonNullable<ReturnType<typeof productTarget>>;
 export const ProductLinkContext = createContext<{
 	resolve: (href: string) => ProductTarget | null;
-	open: (target: ProductTarget) => void;
+	open: (target: ProductTarget, memoryEntry?: string) => void;
 } | null>(null);
 
 export function useProductLinks(
@@ -64,6 +64,7 @@ export function useProductLinks(
 	side: SidePanelControls | null,
 ) {
 	const navigate = useNavigate();
+	const location = useLocation();
 	const { realtime } = useData();
 	const show = useAppNotice();
 	const { t } = useTranslation();
@@ -93,7 +94,7 @@ export function useProductLinks(
 	);
 	return {
 		resolve: (href: string) => productTarget(href, botId),
-		open: (target: ProductTarget) => {
+		open: (target: ProductTarget, memoryEntry?: string) => {
 			const requestId = ++latestOpen.current;
 			if (target.recordingId !== undefined && target.startMs !== undefined) {
 				if (!side) {
@@ -120,9 +121,21 @@ export function useProductLinks(
 				return;
 			}
 			const path = target.path ?? (target.conversation && resolve(target.conversation));
-			if (path)
-				navigate(path, { state: { tabLocation, connectorId: target.connectorId, statusMessageId: target.message } });
-			else show({ key: "missing-reference", tone: "warning", text: t("chat.quoteUnavailable") });
+			if (!path) {
+				show({ key: "missing-reference", tone: "warning", text: t("chat.quoteUnavailable") });
+				return;
+			}
+			// Preserve the selected experience on the history entry that native Back will revisit.
+			const fromTimeline = Boolean(memoryEntry && target.conversation);
+			if (fromTimeline) navigate(location, { replace: true, state: { ...location.state, memoryEntry } });
+			navigate(path, {
+				state: {
+					tabLocation,
+					connectorId: target.connectorId,
+					statusMessageId: target.message,
+					...(fromTimeline ? { fromTimeline: true } : {}),
+				},
+			});
 		},
 	};
 }

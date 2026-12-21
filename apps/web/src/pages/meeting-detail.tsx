@@ -6,6 +6,7 @@ import { Mic } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MeetingReading, type MeetingReadingMode } from "./item-meeting-reader.tsx";
+import { MeetingPeople } from "./meeting-people.tsx";
 import { FullTaskLink } from "./task-open-link.tsx";
 
 export type MeetingReadingLocation = { mode?: MeetingReadingMode; source?: string; startMs?: number };
@@ -66,6 +67,11 @@ function MeetingDetail({ id, options }: { id: string; options: MeetingReadingLoc
 		<div className="recording-reader-pane" data-recording-reader>
 			<MeetingReading
 				meeting={query.data}
+				people={
+					query.isFetchedAfterMount && !query.isError && query.data.relatedPeople?.length ? (
+						<MeetingPeople id={id} people={query.data.relatedPeople} />
+					) : null
+				}
 				mode={location?.mode ?? (query.data.summary?.trim() ? "notes" : "original")}
 				source={location?.source ?? null}
 				anchorRequest={location}

@@ -59,6 +59,12 @@ export interface MeetingProgress {
 	percent: number;
 }
 export interface MeetingRecord {
+	/** Owner detail only. Confirmed participants, without attributing transcript voices. */
+	relatedPeople?: {
+		id: string;
+		name: string;
+		entries: { id: string; date: string; title: string }[];
+	}[];
 	id: string;
 	clientRecordingId: string;
 	conversationId: string;

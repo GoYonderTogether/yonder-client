@@ -6,7 +6,7 @@ import {
 	ownedBotFor,
 } from "@yonder/chat-model";
 import type { Conversation, Member } from "@yonder/protocol";
-import { Button, EmptyState, Spinner } from "@yonder/ui-components";
+import { Button, EmptyState, IconButton, Spinner } from "@yonder/ui-components";
 import {
 	type CachedMessage,
 	chatCacheGeneration,
@@ -22,7 +22,7 @@ import {
 	useStopReply,
 } from "@yonder/ui-data";
 import { PageFrame, useShellChrome } from "@yonder/ui-shell";
-import { ArrowDown } from "lucide-react";
+import { ArrowDown, ChevronLeft } from "lucide-react";
 import { type ReactNode, useCallback, useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
@@ -278,7 +278,15 @@ export function ConversationPage({
 			<PageFrame
 				floatingHeader={floatingHeader}
 				conversationHeader
-				leading={leading}
+				leading={
+					mainBotHome && location.state?.fromTimeline ? (
+						<IconButton aria-label={t("app.back")} onClick={() => navigate(-1)}>
+							<ChevronLeft aria-hidden />
+						</IconButton>
+					) : (
+						leading
+					)
+				}
 				title={
 					item ? (
 						<div className="flex min-w-0 items-center gap-[var(--spacing-2)]">

@@ -1,8 +1,10 @@
-import type { MemoryEntry as Entry, MemorySource, MemoryTarget } from "@yonder/protocol";
+import type { MemoryEntry as Entry, MemorySource } from "@yonder/protocol";
 import { Avatar, Button, ChatGlyph, RecordingGlyph, TaskGlyph } from "@yonder/ui-components";
 import { ChevronRight, CornerDownRight, type LucideIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ProductLinkContext } from "../../app/product-links.ts";
+import { ProductReference } from "../product-reference.tsx";
 import { RecordingInlineText } from "../recording-reference.tsx";
 import { useMemoirContext } from "./memoir/memoir-context.tsx";
 import type { EntryActions } from "./memory-actions.ts";
@@ -29,6 +31,7 @@ export const SOURCE_LABELS: Record<MemorySource["kind"], string> = {
 /** What an entry holds once it is opened: the organized account, media, materials, sources and delete. */
 export function EntryDrawer({ entry, actions }: { entry: Entry; actions: EntryActions }) {
 	const { t, i18n } = useTranslation();
+	const links = useContext(ProductLinkContext);
 	const metadata = useMemoirContext().events[entry.id];
 	const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" });
 	const start = new Date(entry.at);
@@ -60,7 +63,15 @@ export function EntryDrawer({ entry, actions }: { entry: Entry; actions: EntryAc
 			) : null}
 			{text && text !== entry.title.trim() && text !== entry.quote?.text.trim() ? (
 				<p className="memory-drawer-text">
-					<RecordingInlineText text={text} renderText={(part) => <EntityText text={part} />} />
+					<RecordingInlineText
+						text={text}
+						renderChat={(href, label) => (
+							<span className="message-content">
+								<ProductReference href={href} label={label} memoryEntry={entry.id} />
+							</span>
+						)}
+						renderText={(part) => <EntityText text={part} />}
+					/>
 				</p>
 			) : null}
 			{meeting?.meetingId ? <TimelineRecording key={meeting.meetingId} id={meeting.meetingId} /> : null}
@@ -92,7 +103,14 @@ export function EntryDrawer({ entry, actions }: { entry: Entry; actions: EntryAc
 			{entry.sources.length ? (
 				<section className="memory-evidence">
 					<h3>{t("memory.sources")}</h3>
-					<SourceList sources={entry.sources} onSource={actions.onSource} />
+					<SourceList
+						sources={entry.sources}
+						onSource={({ kind, target, meetingId, title }) => {
+							if (links && kind === "chat" && !meetingId && target?.type === "conversation" && target.messageId) {
+								links.open({ conversation: target.conversationId, message: target.messageId }, entry.id);
+							} else actions.onSource(target, meetingId, title);
+						}}
+					/>
 				</section>
 			) : null}
 			{entry.links.length ? (
@@ -117,13 +135,7 @@ export function EntryDrawer({ entry, actions }: { entry: Entry; actions: EntryAc
 /**
  * One row per place the entry was organized from. An actionable row opens the meeting, conversation or scheduled-task list it came from.
  */
-function SourceList({
-	sources,
-	onSource,
-}: {
-	sources: MemorySource[];
-	onSource: (target: MemoryTarget | null, meetingId?: string, title?: string) => void;
-}) {
+function SourceList({ sources, onSource }: { sources: MemorySource[]; onSource: (source: MemorySource) => void }) {
 	const { t } = useTranslation();
 	return (
 		<ul className="memory-sources">
@@ -144,11 +156,7 @@ function SourceList({
 				return (
 					<li key={key}>
 						{target || source.meetingId ? (
-							<button
-								type="button"
-								className="memory-source"
-								onClick={() => onSource(target, source.meetingId, source.title)}
-							>
+							<button type="button" className="memory-source" onClick={() => onSource(source)}>
 								{content}
 								<ChevronRight aria-hidden />
 							</button>

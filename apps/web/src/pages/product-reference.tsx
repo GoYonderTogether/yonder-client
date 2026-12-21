@@ -30,7 +30,7 @@ function pillIcon(id: string, target: ProductTarget) {
 	return Settings;
 }
 
-export function ProductReference({ href, label }: { href: string; label: string }) {
+export function ProductReference({ href, label, memoryEntry }: { href: string; label: string; memoryEntry?: string }) {
 	const links = useContext(ProductLinkContext);
 	if (isSiteRecordingLink(href)) return <RecordingReference href={href} label={label} wrap={false} />;
 	const target = links?.resolve(href);
@@ -49,7 +49,7 @@ export function ProductReference({ href, label }: { href: string; label: string 
 			type="button"
 			className="message-web-reference message-product-pill"
 			title={label}
-			onClick={() => links.open(target)}
+			onClick={() => (memoryEntry ? links.open(target, memoryEntry) : links.open(target))}
 		>
 			<Icon aria-hidden size={ICON_SIZE.sm} />
 			{shortLabel}

@@ -49,6 +49,8 @@ export function MemoryList({ view }: { view: MemoryView }) {
 	const { t } = useTranslation();
 	const { mode } = useShellChrome();
 	const person = usePerson();
+	const { state } = useLocation();
+	const entryId = typeof state?.memoryEntry === "string" ? state.memoryEntry : undefined;
 	const [files, setFiles] = useState(false);
 	if (mode === "wide")
 		return (
@@ -71,7 +73,7 @@ export function MemoryList({ view }: { view: MemoryView }) {
 			{files ? (
 				<MemoryColumn compact key={person?.id} view={view} />
 			) : view.kind === "timeline" ? null : (
-				<MemoirTimeline key={person?.id} />
+				<MemoirTimeline key={`${person?.id}:${entryId ?? ""}`} initialEntry={entryId} />
 			)}
 		</ListFrame>
 	);

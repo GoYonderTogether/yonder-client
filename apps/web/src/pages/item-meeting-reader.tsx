@@ -270,9 +270,10 @@ export function MeetingReading({
 	source,
 	onRead,
 	header,
+	people,
 	anchorRequest,
 	action,
-}: MeetingReadingProps & { header?: ReactNode; action?: ReactNode }) {
+}: MeetingReadingProps & { header?: ReactNode; people?: ReactNode; action?: ReactNode }) {
 	const { t } = useTranslation();
 	const ownerId = usePerson()?.id;
 	const body = useRef<HTMLDivElement>(null);
@@ -366,7 +367,7 @@ export function MeetingReading({
 			<>
 				{header ? <header className="recording-reader-header">{header}</header> : null}
 				<div role="status" className="recording-reader-body text-[var(--color-text-secondary)]">
-					<p>{t("meetingRecorder.archiveAudioUnavailable")}</p>
+					<p>{t(matchedStartMs ? "meetingRecorder.archiveAudioUnavailable" : "meetingRecorder.sentenceUnavailable")}</p>
 				</div>
 			</>
 		);
@@ -375,6 +376,7 @@ export function MeetingReading({
 		<>
 			<header className="recording-reader-header" data-compact={compact || undefined}>
 				{header}
+				{people}
 				<div className="col-span-full">
 					<MeetingStageLine meeting={meeting} />
 				</div>

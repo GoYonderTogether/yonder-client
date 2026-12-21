@@ -142,22 +142,30 @@ function RecordingButton({ label, href, onOpen }: { label: string; href: string;
 export function RecordingInlineText({
 	text,
 	renderText,
+	renderChat,
 }: {
 	text: string;
 	renderText?: (segment: string) => ReactNode;
+	renderChat?: (href: string, label: string) => ReactNode;
 }) {
 	const parts: ReactNode[] = [];
 	let last = 0;
 	for (const match of text.matchAll(RECORDING_MARKDOWN_TOKEN)) {
 		const [whole, label, href] = match;
-		if (!label || !href || match.index === undefined || !isSiteRecordingLink(href)) continue;
+		if (!label || !href || match.index === undefined) continue;
+		const chat = renderChat && productTarget(href)?.conversation;
+		if (!chat && !isSiteRecordingLink(href)) continue;
 		if (match.index > last) {
 			const before = text.slice(last, match.index);
 			parts.push(<Fragment key={`t:${last}`}>{renderText ? renderText(before) : before}</Fragment>);
 		}
 		parts.push(
 			label.trim() && label.trim() !== href.trim() ? (
-				<RecordingReference key={`r:${match.index}`} href={href} label={label} />
+				chat ? (
+					<Fragment key={`c:${match.index}`}>{renderChat(href, label)}</Fragment>
+				) : (
+					<RecordingReference key={`r:${match.index}`} href={href} label={label} />
+				)
 			) : (
 				<span key={`r:${match.index}`}>{label}</span>
 			),

@@ -4,9 +4,9 @@ import type { EntityProfile, MemoryEntry } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import type { ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
-import { MemoryRouter } from "react-router";
+import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { ProductLinkContext, type ProductTarget, productTarget } from "../app/product-links.ts";
+import { ProductLinkContext, type ProductTarget, productTarget, useProductLinks } from "../app/product-links.ts";
 import { ItemSessionTitle } from "./item-session-title.tsx";
 import { EntryDrawer } from "./memory/memory-drawer.tsx";
 import { MemoryMarkdown } from "./memory/memory-markdown.tsx";
@@ -37,6 +37,7 @@ vi.mock("@yonder/ui-data", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("@yonder/ui-data")>();
 	return {
 		...actual,
+		useData: () => ({ realtime: { subscribeEvents: () => () => {} } }),
 		useEntityProfile: (id: string) => ({ data: id === ENTITY_ID ? entityProfile : undefined, error: null }),
 		useMeeting: () => ({ data: undefined, error: null }),
 		usePerson: () => ({ id: "person_1" }),
@@ -243,6 +244,38 @@ describe("MemoryMarkdown recording references", () => {
 	});
 });
 
+function Source() {
+	const links = useProductLinks("/memory", undefined, (id) => (id === "cnv_1" ? "/ai" : undefined), null);
+	return (
+		<button type="button" onClick={() => links.open({ conversation: "cnv_1", message: "msg_1" }, "entry_1")}>
+			Open source
+		</button>
+	);
+}
+test("timeline chat navigation preserves the originating experience for a single native Back", async () => {
+	const router = createMemoryRouter([{ path: "*", element: <Source /> }], {
+		initialEntries: [{ pathname: "/memory", hash: "#day", state: { detailHistory: { id: "pane", depth: 1 } } }],
+	});
+	render(
+		<I18nextProvider i18n={createI18n("zh-CN")}>
+			<RouterProvider router={router} />
+		</I18nextProvider>,
+	);
+	await act(async () => {
+		fireEvent.click(screen.getByRole("button", { name: "Open source" }));
+	});
+	expect(router.state.location).toMatchObject({
+		pathname: "/ai",
+		state: { fromTimeline: true, statusMessageId: "msg_1" },
+	});
+	await act(() => router.navigate(-1));
+	expect(router.state.location).toMatchObject({
+		pathname: "/memory",
+		hash: "#day",
+		state: { memoryEntry: "entry_1", detailHistory: { id: "pane", depth: 1 } },
+	});
+});
+
 describe("EntryDrawer recording references", () => {
 	test("renders recording references alongside entities and plain text, and blocks invalid links", () => {
 		const { links, open } = makeLinks();
@@ -257,7 +290,7 @@ describe("EntryDrawer recording references", () => {
 			endsAt: null,
 			title: "周会记录",
 			text: null,
-			body: `与 [刀哥](entity:${ENTITY_ID}) 回顾 [预算片段](${VALID_URL})，无效 [坏录音](${VALID_URL}#hash)，普通 [文字](https://example.org)`,
+			body: `[地点原话](https://yonderbot.net/open/chat/cnv_1/msg_1) 与 [刀哥](entity:${ENTITY_ID}) 回顾 [预算片段](${VALID_URL})，无效 [坏录音](${VALID_URL}#hash)，普通 [文字](https://example.org)`,
 			place: null,
 			media: [],
 			mediaCount: 0,
@@ -266,7 +299,14 @@ describe("EntryDrawer recording references", () => {
 			people: [],
 			quote: null,
 			links: [],
-			sources: [],
+			sources: [
+				{
+					kind: "chat",
+					title: "讨论地点",
+					count: 1,
+					target: { type: "conversation", conversationId: "cnv_1", messageId: "msg_1" },
+				},
+			],
 			deletable: false,
 		};
 		const actions = {
@@ -286,6 +326,11 @@ describe("EntryDrawer recording references", () => {
 		expect(recButton.querySelector("svg.lucide-mic")).toBeTruthy();
 		fireEvent.click(recButton);
 		expect(open).toHaveBeenCalledExactlyOnceWith({ recordingId: RECORDING_ID, startMs: 80000 });
+		for (const name of [/地点原话/, /讨论地点/]) {
+			open.mockClear();
+			fireEvent.click(screen.getByRole("button", { name }));
+			expect(open).toHaveBeenCalledExactlyOnceWith({ conversation: "cnv_1", message: "msg_1" }, entry.id);
+		}
 
 		expect(screen.getByRole("button", { name: "打开 刀哥" })).toBeTruthy();
 		expect(screen.getByText("坏录音")).toBeTruthy();
