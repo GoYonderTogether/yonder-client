@@ -1,7 +1,7 @@
 import type { AndroidConnectorId, AndroidConnectorResult, ConnectorCommand } from "@yonder/protocol";
 import { isContactWindow } from "./contact-window.ts";
 import { isTauri } from "./keychain.ts";
-import type { LocalFilesContext } from "./local-files.ts";
+import type { LocalFilesContext } from "./local-files-context.ts";
 
 type Revision = { id: string; revision: number };
 export type AndroidPermission = "granted" | "undetermined" | "unsupported";

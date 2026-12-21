@@ -28,8 +28,6 @@ import "./timeline/timeline-part-icons.css";
  * bar names the day under the top edge, and a date index waits on the right edge. Both are drawn
  * over the scroller, so neither moves the content.
  */
-export { MemoirTimeline as MemoryTimeline } from "./memoir/memoir-timeline.tsx";
-
 export function BasicMemoryTimeline({
 	schedules,
 	initialEntry,

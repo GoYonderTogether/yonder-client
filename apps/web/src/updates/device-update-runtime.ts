@@ -3,8 +3,15 @@ import type { DiagnosticSignal } from "../lib/device-diagnostics-signals.ts";
 import { deviceWorkForUpdate, hasDeviceWork } from "../lib/device-work.ts";
 import { type LocalFilesContext, useLocalFilesContext } from "../lib/local-files.ts";
 import { localTasksForUpdate } from "../lib/local-task-run.ts";
-import { type DeviceUpdatePolicy, type DeviceUpdateState, executeDeviceUpdate } from "./device-update.ts";
+import {
+	type DeviceUpdatePolicy,
+	type DeviceUpdateState,
+	executeDeviceUpdate,
+	type RestartItem,
+} from "./device-update.ts";
 import { useOfferedUpdate, useUpdater, useUpdateSettings } from "./provider.tsx";
+
+export type { RestartItem };
 
 export type DeviceUpdateGuard = {
 	recording: boolean;
@@ -14,14 +21,6 @@ export type DeviceUpdateGuard = {
 	shortVoice: boolean;
 	busy: () => boolean;
 	persist: () => Promise<boolean>;
-};
-
-export type RestartItem = {
-	id: string;
-	title: string;
-	kind: "recording" | "task" | "background";
-	botName?: string;
-	recovery: "resume" | "wait";
 };
 
 export function readRestartImpact(guard: DeviceUpdateGuard) {

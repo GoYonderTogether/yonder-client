@@ -1,17 +1,7 @@
-import { type InfiniteData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { findPendingBotReply } from "@yonder/chat-model";
-import type {
-	CreateItemRequest,
-	ItemDetail,
-	ItemSummary,
-	MeResponse,
-	MessagePage,
-	UpdateItemRequest,
-} from "@yonder/protocol";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { CreateItemRequest, ItemDetail, MeResponse } from "@yonder/protocol";
 import { keys } from "../query/keys.ts";
 import { useApi } from "../query/provider.tsx";
-import { usePerson } from "./account.ts";
-import { useMessages } from "./chat.ts";
 
 /**
  * The items list (16-3 第八节): one merged, newest-first page over subtasks, schedule firings and
@@ -48,46 +38,6 @@ export function useUnreadItems() {
 	});
 }
 
-/** The archived task sessions, newest first. Nothing is requested until `enabled`, so a folded section costs no call. */
-export function useArchivedItems(enabled: boolean) {
-	const api = useApi();
-	return useInfiniteQuery({
-		queryKey: keys.items.archived(),
-		initialPageParam: undefined as string | undefined,
-		queryFn: ({ pageParam }) => api.items(pageParam, { archived: "only" }),
-		getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
-		enabled,
-		staleTime: 15_000,
-	});
-}
-
-type ItemListChange = { id: string; upcoming: boolean } & ({ patch: UpdateItemRequest } | { remove: true });
-
-export function useItemListAction() {
-	const api = useApi();
-	const client = useQueryClient();
-	return useMutation({
-		mutationFn: (change: ItemListChange) => {
-			const { id, upcoming } = change;
-			if ("remove" in change) return upcoming ? api.deleteUpcomingItem(id) : api.deleteItem(id);
-			return upcoming ? api.updateUpcomingItem(id, change.patch) : api.updateItem(id, change.patch);
-		},
-		onMutate: () => client.getQueryData<MeResponse>(keys.me())?.member.id,
-		onSuccess: async (_, { id, upcoming }, personId) => {
-			if (client.getQueryData<MeResponse>(keys.me())?.member.id !== personId) return;
-			await Promise.all([
-				client.invalidateQueries({ queryKey: keys.items.lists() }),
-				upcoming
-					? client.invalidateQueries({ queryKey: keys.schedules.all() })
-					: Promise.all([
-							client.invalidateQueries({ queryKey: keys.items.detail(id) }),
-							client.invalidateQueries({ queryKey: keys.items.session(id) }),
-						]),
-			]);
-		},
-	});
-}
-
 export function useActiveBotSubtasks(botId: string | undefined) {
 	const api = useApi();
 	return useQuery({
@@ -119,23 +69,6 @@ export function useItemSession(id: string | null, enabled = true) {
 		enabled: enabled && Boolean(id),
 		staleTime: 60_000,
 	});
-}
-
-/** Watch each item's own chat without opening sessions or fetching idle histories from the list. */
-export function useItemPendingReply(item: ItemSummary) {
-	const person = usePerson();
-	const { data: session } = useItemSession(item.id, false);
-	const conversationId = session?.conversation.id ?? (item.source === "conversation" ? item.id : null);
-	const pendingReply = (history: InfiniteData<MessagePage> | undefined) =>
-		person &&
-		findPendingBotReply(
-			history?.pages.flatMap((page) => page.items),
-			item.botMemberId,
-			person.id,
-		);
-	// Keep pending histories active so realtime reconnect can reconcile them after leaving the detail.
-	const { data } = useMessages(conversationId, false, (history) => Boolean(pendingReply(history)));
-	return pendingReply(data);
 }
 
 export function useRenameItemSession(personId: string | undefined) {

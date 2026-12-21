@@ -14,6 +14,7 @@ import { AgentCardMessage } from "./agent-card-message.tsx";
 import { ChannelBadge } from "./channel-source.tsx";
 import { ConnectorIntakeMessageCard } from "./connector-intake-card.tsx";
 import { ConnectorRequestCard } from "./connector-request-card.tsx";
+import { DeviceFileLink } from "./device-file-link.tsx";
 import { useOpenMeetingDetail } from "./meeting-detail.tsx";
 import { MeetingMessageCard } from "./meeting-message-card.tsx";
 import { MemberCardMessage } from "./member-card-message.tsx";
@@ -179,7 +180,7 @@ export function MessageEntry({
 								fromPerson={message.senderKind === "person"}
 								references={message.senderKind === "bot" ? sourceMessages : undefined}
 								streaming={message.streaming}
-								deviceFiles={deviceFiles}
+								DeviceFileLink={deviceFiles ? DeviceFileLink : undefined}
 							/>
 						)
 					) : (

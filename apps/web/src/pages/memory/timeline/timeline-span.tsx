@@ -5,9 +5,9 @@ import { useTranslation } from "react-i18next";
 import { useMemoirContext } from "../memoir/memoir-context.tsx";
 import { EntryEntities } from "../memory-entity-link.tsx";
 import { memoryFormat } from "../memory-format.ts";
-import { HostContext, Step } from "./timeline-cards.tsx";
 import { QuestionRow } from "./timeline-question.tsx";
 import { QuoteBlock } from "./timeline-quote.tsx";
+import { HostContext, Step } from "./timeline-step.tsx";
 import type { TimelineEvent } from "./timeline-types.ts";
 
 /**

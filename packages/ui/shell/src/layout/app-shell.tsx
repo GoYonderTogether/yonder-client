@@ -3,75 +3,20 @@ import { AnimatePresence } from "motion/react";
 import { type ReactNode, useRef } from "react";
 import { createPortal } from "react-dom";
 import { GesturePanel } from "../navigation/gesture-panel.tsx";
-import type { TabId } from "../navigation/routes.ts";
-import type { LayoutMode } from "../responsive/layout-mode.ts";
 import { DetailDock } from "./detail-dock.tsx";
 import { FloatingLayerHost, FloatingLayerProvider, FloatingLayerSlot } from "./floating-layer.tsx";
 import { workspaceCardInset, workspaceCardSurface } from "./frames.tsx";
 import { MeLayers } from "./me-layers.tsx";
-import type { MobileDockProps } from "./mobile-dock.tsx";
 import { MobileDock } from "./mobile-dock.tsx";
 import { Rail } from "./rail.tsx";
 import { ShellProvider } from "./shell-context.tsx";
-import type { SideStack } from "./side-layers.tsx";
-import type { TabUnreadMap } from "./tab-unread.ts";
+import type { AppShellProps } from "./shell-types.ts";
 import { useChromeSize } from "./use-chrome-size.ts";
 import { useShellLayout } from "./use-shell-layout.tsx";
 import { WorkViewsHost } from "./work-views.tsx";
 import { WorkspaceListPane } from "./workspace-list-pane.tsx";
 
-export interface ShellTab {
-	current: TabId;
-	onSelect: (tab: TabId) => void;
-	labels: Record<TabId, string>;
-	ariaLabel: string;
-	mobileBot?: MobileDockProps["botTab"];
-	unread?: TabUnreadMap;
-}
-
-export interface MeStack {
-	list: ReactNode;
-	pages: readonly { key: string; content: ReactNode }[];
-	onClose: () => void;
-	closeLabel: string;
-}
-
-export interface AppShellProps {
-	tab: ShellTab;
-	meLabel: string;
-	settingsLabel: string;
-	updateAction?: ReactNode;
-	inviteAction?: ReactNode;
-	onOpenMe: () => void;
-	meOpen: boolean;
-	me?: MeStack | undefined;
-	/** The right-hand side panel; the frame's top layer while it has a page. */
-	side?: SideStack | undefined;
-	desktop?: boolean;
-	onBack: () => void;
-	backLabel: string;
-	showContentBack?: boolean;
-	contentLeading?: ReactNode;
-	/** Limit the conversation to reading width and give its side pane space only while open. */
-	readingChat?: boolean;
-	list: ReactNode | null;
-	content: ReactNode;
-	detailOpen: boolean;
-	/** Whether the center is useful on its own, not just a placeholder beside the list. */
-	workspaceContentAvailable?: boolean;
-	composer: ReactNode | null;
-	composerAttachmentOpen?: boolean;
-	status?: ReactNode;
-	/** Compact action next to the current page title. Pages without a title reserve their own row. */
-	headerStatus?: ReactNode;
-	workViews?: ReactNode;
-	titlebarInset: boolean;
-	brand: ReactNode;
-	labels: { showList: string; hideList: string; resizeList: string };
-	locationKey: string;
-	onModeChange?: (mode: LayoutMode) => void;
-	onSideCoverChange?: (covering: boolean) => void;
-}
+export type { AppShellProps, MeStack, ShellTab } from "./shell-types.ts";
 
 /**
  * Host chrome stays stable while the same list and detail surfaces reflow into covering layers.

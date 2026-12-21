@@ -24,13 +24,10 @@ import {
 import { isContactWindow } from "./contact-window.ts";
 import { isForeground, subscribeForeground, subscribeNativeWindowFocus } from "./foreground.ts";
 import { isTauri } from "./keychain.ts";
+import type { LocalFilesContext } from "./local-files-context.ts";
 import { macPermissionStatus, openMacPermissionSettings, supportsMacPermissions } from "./mac-permissions.ts";
 
-export interface LocalFilesContext {
-	ownerId: string;
-	deviceId: string;
-	sessionId: string;
-}
+export type { LocalFilesContext };
 
 const grantListeners = new Set<(revokedConnectionId?: string) => void>();
 const appleContexts = new Map<string, LocalFilesContext>();

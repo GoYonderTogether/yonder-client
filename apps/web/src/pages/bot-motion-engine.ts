@@ -1,4 +1,18 @@
-import type { BotAction } from "./bot-motion.tsx";
+export type BotAction =
+	| "idle"
+	| "listening"
+	| "typing"
+	| "working"
+	| "waiting"
+	| "done"
+	| "failed"
+	| "search"
+	| "organize"
+	| "parallel"
+	| "confirm"
+	| "paused"
+	| "memory"
+	| "schedule";
 
 const { sin, cos, exp, PI, max, min } = Math;
 const ease = (value: number) => {

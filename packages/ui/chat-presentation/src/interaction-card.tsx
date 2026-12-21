@@ -1,5 +1,6 @@
-import { type ReactNode, useEffect, useReducer } from "react";
-import type { ChatHost } from "./index.tsx";
+import { type ComponentType, type ReactNode, type Ref, useEffect, useReducer } from "react";
+
+export type ChatHost = ComponentType<{ className?: string; children?: ReactNode; ref?: Ref<unknown> }> | "div";
 
 export function InteractionCard({
 	as: Element,

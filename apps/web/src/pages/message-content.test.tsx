@@ -1,16 +1,24 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render } from "@testing-library/react";
+import type { DeviceFileReference } from "@yonder/chat-model";
 import { createI18n } from "@yonder/ui-i18n";
+import type { ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
 import { expect, test, vi } from "vitest";
 import { MessageContent } from "./message-content.tsx";
+
+function StubDeviceFileLink({ reference, label }: { reference: DeviceFileReference; label?: ReactNode }) {
+	return <span>{label ?? reference.path}</span>;
+}
 
 test.each([false, true])(
 	"preserves pasted separators and soft breaks in person messages (deviceFiles=%s)",
 	(deviceFiles) => {
 		const url = "https://example.org/status";
 		const body = `1: updated: 123\n=== 4. 检查地址 ===\n${url}\n=== 5. 查看结果 ===\n200`;
-		const { container } = render(<MessageContent body={body} fromPerson deviceFiles={deviceFiles} />);
+		const { container } = render(
+			<MessageContent body={body} fromPerson DeviceFileLink={deviceFiles ? StubDeviceFileLink : undefined} />,
+		);
 		expect(container.querySelector("mark")).toBeNull();
 		expect(container.textContent).toBe(body);
 		expect(container.querySelector("a")?.getAttribute("href")).toBe(url);

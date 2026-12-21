@@ -1,23 +1,9 @@
 import { botFacePaths } from "@yonder/chat-model";
 import { useId, useLayoutEffect, useRef } from "react";
-import { animateBot } from "./bot-motion-engine.ts";
+import { animateBot, type BotAction } from "./bot-motion-engine.ts";
 import "./bot-motion.css";
 
-export type BotAction =
-	| "idle"
-	| "listening"
-	| "typing"
-	| "working"
-	| "waiting"
-	| "done"
-	| "failed"
-	| "search"
-	| "organize"
-	| "parallel"
-	| "confirm"
-	| "paused"
-	| "memory"
-	| "schedule";
+export type { BotAction };
 
 const eyes = botFacePaths(1);
 

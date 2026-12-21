@@ -4,7 +4,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 import { useSystemBack } from "../navigation/system-back.ts";
 import { useKeyboardDismiss } from "../responsive/use-keyboard-dismiss.ts";
 import { useVisualViewport } from "../responsive/use-visual-viewport.ts";
-import type { AppShellProps } from "./app-shell.tsx";
+import type { AppShellProps } from "./shell-types.ts";
 import { SideRevealButton } from "./side-reveal-button.tsx";
 import { SidebarToggleButton } from "./sidebar-toggle-button.tsx";
 import { useChromeSize } from "./use-chrome-size.ts";

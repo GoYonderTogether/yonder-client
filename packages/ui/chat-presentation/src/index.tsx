@@ -5,6 +5,7 @@ import "./interaction-card.css";
 
 export {
 	type CardOption,
+	type ChatHost,
 	cardOptions,
 	InteractionCard,
 	InteractionCardActions,
@@ -12,9 +13,9 @@ export {
 } from "./interaction-card.tsx";
 
 import { type MarkdownToJSX, parser, RuleType } from "markdown-to-jsx";
-import { type ComponentType, type JSX, type ReactNode, type Ref, useEffect, useReducer } from "react";
+import { type JSX, type ReactNode, type Ref, useEffect, useReducer } from "react";
+import type { ChatHost } from "./interaction-card.tsx";
 
-export type ChatHost = ComponentType<{ className?: string; children?: ReactNode; ref?: Ref<unknown> }> | "div";
 type Props = { as: ChatHost; children: ReactNode };
 
 const MINUTE_MS = 60_000;

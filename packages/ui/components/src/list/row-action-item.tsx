@@ -5,7 +5,6 @@ import {
 	type MouseEvent,
 	type PointerEvent,
 	type ReactElement,
-	type ReactNode,
 	useCallback,
 	useEffect,
 	useId,
@@ -14,15 +13,9 @@ import {
 } from "react";
 import { Button } from "../button/button.tsx";
 import { cn } from "../cn.ts";
-import { RowContextMenu } from "./row-context-menu.tsx";
+import { type RowAction, RowContextMenu } from "./row-context-menu.tsx";
 
-export interface RowAction {
-	label: string;
-	icon: ReactNode;
-	onSelect: () => void;
-	tone?: "default" | "danger";
-	disabled?: boolean;
-}
+export type { RowAction };
 
 interface RowActionItemProps {
 	actions?: readonly RowAction[] | undefined;

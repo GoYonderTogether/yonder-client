@@ -16,6 +16,14 @@ export type DeviceUpdateState =
 	| "failed"
 	| "cancelled";
 
+export type RestartItem = {
+	id: string;
+	title: string;
+	kind: "recording" | "task" | "background";
+	botName?: string;
+	recovery: "resume" | "wait";
+};
+
 interface UpdateRequest {
 	updater: Updater | null;
 	readOffer?: (() => Promise<UpdateOffer | null>) | undefined;

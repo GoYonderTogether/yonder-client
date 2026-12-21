@@ -74,12 +74,9 @@ export { useGroupActions } from "./hooks/groups.ts";
 export { useInspiration, useRateInspiration } from "./hooks/inspiration.ts";
 export {
 	useActiveBotSubtasks,
-	useArchivedItems,
 	useCreateItem,
 	useItem,
 	useItemActions,
-	useItemListAction,
-	useItemPendingReply,
 	useItemSession,
 	useItems,
 	useRenameItemSession,

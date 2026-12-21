@@ -11,8 +11,7 @@ import type { CachedMessage } from "@yonder/ui-data";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Globe } from "lucide-react";
 import Markdown, { astToJSX, type MarkdownToJSX, RuleType } from "markdown-to-jsx/react";
-import { Fragment, type ReactNode } from "react";
-import { DeviceFileLink } from "./device-file-link.tsx";
+import { type ComponentType, Fragment, type ReactNode } from "react";
 import { MessageCodeBlock } from "./message-code-block.tsx";
 import { ProductReference } from "./product-reference.tsx";
 import "./message-content.css";
@@ -23,7 +22,7 @@ export function MessageContent({
 	references,
 	fromPerson = false,
 	streaming = false,
-	deviceFiles = false,
+	DeviceFileLink,
 	sourceAction,
 	renderCodeBlock,
 	searchPreview,
@@ -36,7 +35,7 @@ export function MessageContent({
 	references?: ReadonlyMap<string, CachedMessage> | undefined;
 	fromPerson?: boolean;
 	streaming?: boolean;
-	deviceFiles?: boolean;
+	DeviceFileLink?: ComponentType<{ reference: DeviceFileReference; label?: ReactNode }> | undefined;
 	sourceAction?: (source: string) => (() => void) | undefined;
 	renderCodeBlock?: (language: string | undefined, text: string) => ReactNode;
 }) {
@@ -136,9 +135,9 @@ export function MessageContent({
 			return <Fragment key={state.key}>{renderChildren(node.children, state)}</Fragment>;
 		}
 		if (node.type === RuleType.link && node.target?.startsWith(deviceFileScheme)) {
-			const reference = deviceFiles && !streaming ? linkedDeviceFileReference(node.target) : undefined;
+			const reference = DeviceFileLink && !streaming ? linkedDeviceFileReference(node.target) : undefined;
 			const label = renderChildren(node.children, state);
-			return reference ? (
+			return DeviceFileLink && reference ? (
 				<DeviceFileLink key={state.key} reference={reference} label={label} />
 			) : (
 				<Fragment key={state.key}>{label}</Fragment>
@@ -160,7 +159,7 @@ export function MessageContent({
 				return <ProductReference key={state.key} href={node.target} label={node.children[0].text} />;
 		}
 		const devicePath = devicePathNodes.get(node);
-		if (devicePath) return <DeviceFileLink key={state.key} reference={devicePath} />;
+		if (DeviceFileLink && devicePath) return <DeviceFileLink key={state.key} reference={devicePath} />;
 		if (node.type === RuleType.codeBlock && renderCodeBlock) {
 			const block = renderCodeBlock(node.lang, node.text);
 			if (block != null) return <Fragment key={state.key}>{block}</Fragment>;
@@ -206,7 +205,7 @@ export function MessageContent({
 			...options,
 			wrapperProps: { className: "message-content" } as NonNullable<MarkdownToJSX.Options["wrapperProps"]>,
 		});
-	if (deviceFiles && !streaming) {
+	if (DeviceFileLink && !streaming) {
 		const nodes = mapMessageText(parseMessage(body, options), (text, inlineCode) => {
 			if (inlineCode) {
 				const reference = plainDeviceFileReference(text);

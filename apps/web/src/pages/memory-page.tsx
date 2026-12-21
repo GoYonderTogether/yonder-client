@@ -5,11 +5,11 @@ import { FileText, FolderOpen, History } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
+import { MemoirTimeline } from "./memory/memoir/memoir-timeline.tsx";
 import { MemoryAbout } from "./memory/memory-about.tsx";
 import { MemoryFilePage } from "./memory/memory-file.tsx";
 import { MemoryFileList } from "./memory/memory-file-list.tsx";
 import { MemoryColumn, useGroupName } from "./memory/memory-home.tsx";
-import { MemoryTimeline } from "./memory/memory-timeline.tsx";
 import {
 	archivedFolderName,
 	groupPrefix,
@@ -70,7 +70,7 @@ export function MemoryList({ view }: { view: MemoryView }) {
 			{files ? (
 				<MemoryColumn compact key={person?.id} view={view} />
 			) : view.kind === "timeline" ? null : (
-				<MemoryTimeline key={person?.id} />
+				<MemoirTimeline key={person?.id} />
 			)}
 		</ListFrame>
 	);
@@ -153,7 +153,7 @@ function MemoryContent({ view, onFileDirtyChange }: MemoryPageProps) {
 	if (view.kind === "timeline" || mode === "wide")
 		return (
 			<PageFrame title={t("memory.timeline")}>
-				<MemoryTimeline key={`${person?.id}:${entryId ?? ""}`} initialEntry={entryId} />
+				<MemoirTimeline key={`${person?.id}:${entryId ?? ""}`} initialEntry={entryId} />
 			</PageFrame>
 		);
 	return (

@@ -1,8 +1,15 @@
-import { type KeyboardEvent, type MouseEvent, useEffect, useLayoutEffect, useRef } from "react";
+import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "../cn.ts";
 import { MENU_ITEM, MENU_SURFACE } from "../menu/menu.tsx";
-import type { RowAction } from "./row-action-item.tsx";
+
+export interface RowAction {
+	label: string;
+	icon: ReactNode;
+	onSelect: () => void;
+	tone?: "default" | "danger";
+	disabled?: boolean;
+}
 
 interface RowContextMenuProps {
 	id: string;

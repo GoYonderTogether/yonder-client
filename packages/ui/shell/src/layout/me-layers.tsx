@@ -6,10 +6,10 @@ import { GesturePanel } from "../navigation/gesture-panel.tsx";
 import { useDismiss } from "../navigation/use-dismiss.ts";
 import { OverlayBackdrop } from "../overlay/overlay-backdrop.tsx";
 import type { LayoutMode } from "../responsive/layout-mode.ts";
-import type { MeStack } from "./app-shell.tsx";
 import { workspaceCardInset, workspaceCardSurface } from "./frames.tsx";
 import { PageLayers } from "./page-layers.tsx";
 import { ShellProvider } from "./shell-context.tsx";
+import type { MeStack } from "./shell-types.ts";
 import { SidebarToggleButton } from "./sidebar-toggle-button.tsx";
 
 export function MeLayers({

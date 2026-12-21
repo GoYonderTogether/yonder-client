@@ -1,7 +1,7 @@
 import { useUpdateChannel } from "@yonder/ui-data";
 import { createContext, type Dispatch, type ReactNode, useContext, useMemo, useState } from "react";
 import { NATIVE_BUILD_CHANNEL } from "../lib/config.ts";
-import type { RestartItem } from "./device-update-runtime.ts";
+import type { RestartItem } from "./device-update.ts";
 import { updateDriver, updatePlatform } from "./drivers.ts";
 import { createUpdater, type Updater } from "./state.ts";
 import { useUpdateOffer } from "./update-offer.ts";
