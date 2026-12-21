@@ -33,7 +33,7 @@ export function useFrameChat({
 	onCreated,
 }: {
 	localContext: LocalFilesContext | null;
-	meeting?: ReturnType<typeof useFrameMeeting>;
+	meeting: ReturnType<typeof useFrameMeeting>;
 	personId: string | undefined;
 	conversation: Conversation | undefined;
 	task: string | null;
@@ -49,13 +49,12 @@ export function useFrameChat({
 	// The recording surface subscribes to this same cache in the frame. Never start a second poll.
 	const scene = queryClient.getQueryData<MeetingLiveCurrent | null>(keys.meetings.liveScene());
 	const remote =
-		meeting &&
 		scene &&
 		scene.captureState !== "ended" &&
 		!meeting.recorder.state.recordings.some((r) => r.id === scene.clientRecordingId && r.state === "ended")
 			? scene
 			: null;
-	const current = meeting?.active
+	const current = meeting.active
 		? {
 				conversationId: meeting.active.conversationId,
 				meetingId:

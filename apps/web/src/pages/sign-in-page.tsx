@@ -16,7 +16,7 @@ import { useDeviceInfo } from "../lib/device-info.ts";
  * and says so with `isNewAccount`, and only a new account goes on to the setup steps.
  */
 export function SignInPage() {
-	const { t, i18n } = useTranslation();
+	const { t } = useTranslation();
 	const navigate = useNavigate();
 	const location = useLocation();
 	const [params] = useSearchParams();
@@ -117,13 +117,6 @@ export function SignInPage() {
 						className="mt-[var(--spacing-4)] text-caption text-[var(--color-text-secondary)] underline underline-offset-2"
 					>
 						{t("auth.forgotPassword")}
-					</button>
-					<button
-						type="button"
-						className="mt-[var(--spacing-4)] block w-full text-center text-caption text-[var(--color-accent-text)]"
-						onClick={() => navigate("/my-assets?pair")}
-					>
-						{i18n.language === "en" ? "Pair with Yonder or try without a phone" : "用配对链接登录 · 免手机号体验"}
 					</button>
 				</>
 			)}

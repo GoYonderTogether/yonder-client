@@ -9,11 +9,11 @@ import { useAppNotice } from "./app-notice.tsx";
 import { ExternalWebPreview } from "./external-web-preview.tsx";
 import type { DetailTabs } from "./use-detail-tabs.ts";
 
-export function useExternalLinks(open?: DetailTabs["open"]) {
+export function useExternalLinks(open: DetailTabs["open"]) {
 	const notify = useAppNotice();
 	const { t } = useTranslation();
 	useEffect(() => {
-		if (!open || !supportsDesktopBrowser()) {
+		if (!supportsDesktopBrowser()) {
 			return interceptExternalLinks((url, link) => {
 				if (!isTauri()) {
 					window.open(url, "_blank", "noopener,noreferrer");

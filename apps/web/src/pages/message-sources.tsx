@@ -1,18 +1,12 @@
 import { sourceFaviconUrl } from "@yonder/chat-model";
 import { BRANDS, type Run } from "@yonder/protocol";
-import { BrandIcon, Button } from "@yonder/ui-components";
-import { useApi, useMemoryFile, useMessages } from "@yonder/ui-data";
-import { Overlay, useShellChrome } from "@yonder/ui-shell";
+import { BrandIcon } from "@yonder/ui-components";
 import { ChevronDown, FileText, Globe, MessageCircle, Mic } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
-import { usePreviewHistory } from "../preview/use-preview-history.ts";
 import { useOpenMemoryFile } from "./memory/memory-file-detail.tsx";
-import { MessageAttachments } from "./message-attachments.tsx";
-import { externalChatLink, MessageContent } from "./message-content.tsx";
 import {
-	type MemorySource,
 	messageSourceGroups,
 	representativeSources,
 	type SourceEntry,
@@ -23,13 +17,8 @@ import {
 import { SourcePopover } from "./message-source-popover.tsx";
 
 const iconSize = "size-[var(--icon-sm)] shrink-0";
-const inventoryExcerptPath = /^\/inventory-excerpts\/([0-9a-f]{64})$/;
 const row =
 	"flex items-center w-full min-w-0 gap-[var(--spacing-2)] py-[var(--spacing-1)] text-start rounded-[var(--radius-control-sm)] hover:text-[var(--color-text-primary)] focus-visible:underline";
-
-function inventoryExcerptId(path: string | undefined) {
-	return path ? (inventoryExcerptPath.exec(path)?.[1] ?? null) : null;
-}
 
 function SourceFavicon({ url }: { url: string }) {
 	const [failed, setFailed] = useState(false);
@@ -56,19 +45,16 @@ function SourceIcon({ kind }: { kind: Exclude<SourceKind, "web"> }) {
 export function MessageSources({
 	run,
 	messages,
-	here,
 }: {
 	run: Run | null | undefined;
 	messages?: SourceMessages | undefined;
-	here?: string | undefined;
 }) {
 	const { t, i18n } = useTranslation();
 	const id = useId();
 	const [expandedRunId, setExpandedRunId] = useState<string | null>(null);
-	const [selected, select] = useState<MemorySource>();
 	const anchor = useRef<HTMLButtonElement>(null);
 	const dismiss = useCallback(() => setExpandedRunId(null), []);
-	const { groups, count } = messageSourceGroups(run, messages, here ? externalChatLink : undefined);
+	const { groups, count } = messageSourceGroups(run, messages);
 	if (!count) return null;
 	const open = expandedRunId === run?.id;
 	const listId = `${id}-list`;
@@ -119,25 +105,16 @@ export function MessageSources({
 							entries.map((entry) =>
 								entry.kind === "web" ? (
 									<li key={entry.key}>
-										<WebRow source={entry.source} dismiss={dismiss} />
+										<WebRow source={entry.source} />
 									</li>
 								) : null,
 							)
 						) : (
-							<MemoryRows
-								key={kind}
-								entries={entries}
-								label={name(kind)}
-								dismiss={dismiss}
-								conversationId={here ?? run?.conversationId}
-								read={here ? select : undefined}
-								readExcerpt={select}
-							/>
+							<MemoryRows key={kind} entries={entries} label={name(kind)} conversationId={run?.conversationId} />
 						),
 					)}
 				</SourcePopover>
 			) : null}
-			{selected && <SourceDetail source={selected} close={() => select(undefined)} />}
 		</div>
 	);
 }
@@ -153,7 +130,7 @@ function SourceText({ title, detail, excerpt = false }: { title: string; detail:
 	);
 }
 
-function WebRow({ source, dismiss }: { dismiss: () => void; source: Extract<SourceEntry, { kind: "web" }>["source"] }) {
+function WebRow({ source }: { source: Extract<SourceEntry, { kind: "web" }>["source"] }) {
 	const host = sourceHost(source.url);
 	const site = source.site?.trim();
 	const title = source.title?.trim() || site || host || source.url;
@@ -162,7 +139,6 @@ function WebRow({ source, dismiss }: { dismiss: () => void; source: Extract<Sour
 		<a
 			className={row}
 			href={source.url}
-			onClick={dismiss}
 			target="_blank"
 			rel="noopener noreferrer"
 			title={title}
@@ -179,13 +155,7 @@ function MemoryRows({
 	entries,
 	label,
 	conversationId,
-	read,
-	readExcerpt,
-	dismiss,
 }: {
-	dismiss: () => void;
-	read: ((source: MemorySource) => void) | undefined;
-	readExcerpt: (source: MemorySource) => void;
 	entries: SourceEntry[];
 	label: string;
 	conversationId: string | undefined;
@@ -226,19 +196,13 @@ function MemoryRows({
 						className={`${row} cursor-pointer`}
 						title={title}
 						onClick={() => {
-							dismiss();
 							if (id && messageId) {
 								if (id === conversationId)
 									window.dispatchEvent(
 										new CustomEvent("yonder:message-jump", { detail: { conversationId: id, messageId } }),
 									);
-								else if (read) read(entry.source);
 								else void navigate(`/messages/${encodeURIComponent(id)}`, { state: { statusMessageId: messageId } });
-							} else if (path) {
-								if (inventoryExcerptId(path)) readExcerpt(entry.source);
-								else if (read) read(entry.source);
-								else void openFile(path, title);
-							}
+							} else if (path) void openFile(path, title);
 						}}
 					>
 						{content}
@@ -247,97 +211,4 @@ function MemoryRows({
 			</li>
 		);
 	});
-}
-
-// The standalone chat has no workspace panes. Keep the original source picker,
-// and open records from outside this conversation in a read-only reader.
-function SourceDetail({ source, close }: { source: MemorySource; close: () => void }) {
-	const { t } = useTranslation();
-	const { mode } = useShellChrome();
-	const excerptId = inventoryExcerptId(source.path);
-	usePreviewHistory(close);
-	return (
-		<Overlay
-			open
-			onClose={close}
-			mode={mode}
-			title={source.title}
-			closeLabel={t("app.close")}
-			mobileBackLabel={t("app.back")}
-		>
-			<div className="p-[var(--spacing-4)]">
-				{excerptId ? (
-					<SourceInventoryExcerpt key={excerptId} id={excerptId} />
-				) : source.path ? (
-					<SourceFile path={source.path} />
-				) : source.messageId && source.conversationId ? (
-					<SourceMessage conversationId={source.conversationId} id={source.messageId} />
-				) : null}
-			</div>
-		</Overlay>
-	);
-}
-
-function SourceInventoryExcerpt({ id }: { id: string }) {
-	const { t } = useTranslation();
-	const api = useApi();
-	const [text, setText] = useState<string | null>();
-	useEffect(() => {
-		const controller = new AbortController();
-		const load = async () => {
-			try {
-				const excerpt = await api.inventoryExcerpt(id, controller.signal);
-				if (controller.signal.aborted) return;
-				setText(excerpt && excerpt.id === id && typeof excerpt.text === "string" ? excerpt.text : null);
-			} catch {
-				if (controller.signal.aborted) return;
-				setText(null);
-			}
-		};
-		void load();
-		return () => controller.abort();
-	}, [api, id]);
-	if (text === undefined) return <p role="status">{t("app.loading")}</p>;
-	if (text === null) return <p role="alert">{t("app.loadFailed")}</p>;
-	return text.trim() ? (
-		<pre className="m-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-[var(--color-text-primary)] [font:inherit]">
-			{text}
-		</pre>
-	) : (
-		<p role="status">{t("memory.noContent")}</p>
-	);
-}
-
-function SourceFile({ path }: { path: string }) {
-	const { t } = useTranslation();
-	const file = useMemoryFile(path);
-	if (file.isPending) return <p role="status">{t("app.loading")}</p>;
-	return file.data?.content.trim() ? (
-		<MessageContent body={file.data.content} inPlace />
-	) : (
-		<p role="status">{t(file.isError ? "app.loadFailed" : "memory.noContent")}</p>
-	);
-}
-
-function SourceMessage({ conversationId, id }: { conversationId: string; id: string }) {
-	const { t } = useTranslation();
-	const { data, isFetching, isError, hasNextPage, fetchNextPage } = useMessages(conversationId);
-	const pages = data?.pages ?? [];
-	const row = pages.flatMap((p) => p.items).find((m) => m.conversationId === conversationId && m.id === id);
-	const [through, setThrough] = useState(() => pages.length + 3);
-	const paused = pages.length >= through;
-	useEffect(() => {
-		if (!row && !paused && hasNextPage && !isFetching && !isError) void fetchNextPage({ cancelRefetch: false });
-	}, [row, paused, hasNextPage, isFetching, isError, fetchNextPage]);
-	if (!row && !isError && paused && hasNextPage && !isFetching)
-		return <Button onClick={() => setThrough(pages.length + 3)}>{t("messages.searchContinueEarlier")}</Button>;
-	if (!row && !isError && (hasNextPage || isFetching)) return <p role="status">{t("chat.loadingHistory")}</p>;
-	if (!row || (!row.body?.trim() && !row.attachments.length) || row.recalled || row.outwardDraft || row.type !== "text")
-		return <p role="status">{t("chat.quoteUnavailable")}</p>;
-	return (
-		<>
-			{row.body && <MessageContent body={row.body} fromPerson={row.senderKind === "person"} inPlace />}
-			<MessageAttachments attachments={row.attachments} self={row.senderKind === "person"} />
-		</>
-	);
 }

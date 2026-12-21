@@ -44,7 +44,6 @@ export interface MessageEntryProps {
 	optionReply?: CachedMessage | undefined;
 	personId?: string | undefined;
 	deviceFiles?: boolean;
-	inPlace?: boolean;
 	menuRows?: readonly MessageMenuItem[] | undefined;
 	onMenu?: (target: MessageMenuTarget) => void;
 }
@@ -64,7 +63,6 @@ export function MessageEntry({
 	optionReply,
 	personId,
 	deviceFiles = false,
-	inPlace = false,
 	menuRows,
 	onMenu,
 }: MessageEntryProps) {
@@ -181,8 +179,7 @@ export function MessageEntry({
 								fromPerson={message.senderKind === "person"}
 								references={message.senderKind === "bot" ? sourceMessages : undefined}
 								streaming={message.streaming}
-								deviceFiles={deviceFiles && !inPlace}
-								inPlace={inPlace}
+								deviceFiles={deviceFiles}
 							/>
 						)
 					) : (
@@ -195,7 +192,7 @@ export function MessageEntry({
 					) : null}
 				</MessageBubble>
 			) : null}
-			{!inPlace && message.inRecording && !message.channelSource ? (
+			{message.inRecording && !message.channelSource ? (
 				<button
 					type="button"
 					aria-label={t("meetingRecorder.openResult", { title: t("meetingRecorder.quoted") })}
@@ -226,8 +223,8 @@ export function MessageEntry({
 				</span>
 			) : null}
 			{message.reaction ? <span>{message.reaction}</span> : null}
-			{!inPlace && <ReplyReferences run={message.run} />}
-			<MessageSources run={message.run} messages={sourceMessages} here={inPlace ? message.conversationId : undefined} />
+			<ReplyReferences run={message.run} />
+			<MessageSources run={message.run} messages={sourceMessages} />
 			{message.run?.status === "cancelled" && message.body?.trim() ? (
 				<span className="text-caption text-[var(--color-text-secondary)]">{t("botStatus.stopped")}</span>
 			) : null}
@@ -235,7 +232,7 @@ export function MessageEntry({
 			{message.senderKind === "bot" && message.cardId ? (
 				<AgentCardMessage id={message.cardId} disconnected={disconnected} />
 			) : null}
-			{!inPlace && message.memberCard ? <MemberCardMessage handle={message.memberCard.handle} /> : null}
+			{message.memberCard ? <MemberCardMessage handle={message.memberCard.handle} /> : null}
 			{meeting && (onOpenMeeting || message.recordingSync) ? (
 				<MeetingMessageCard meeting={meeting} onOpen={onOpenMeeting} self={self} sync={message.recordingSync} />
 			) : null}

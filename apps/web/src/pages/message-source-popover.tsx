@@ -49,6 +49,9 @@ export function SourcePopover({
 			const target = event.target;
 			if (target instanceof Node && !button.contains(target) && !panel.contains(target)) onClose();
 		};
+		const selected = (event: MouseEvent) => {
+			if (event.target instanceof Element && event.target.closest("a, button")) onClose();
+		};
 		const scroll = (event: Event) => {
 			if (event.target === panel) return;
 			place();
@@ -65,6 +68,7 @@ export function SourcePopover({
 						if (entry && !entry.isIntersecting) onClose();
 					});
 		visibility?.observe(button);
+		panel.addEventListener("click", selected);
 		document.addEventListener("pointerdown", outside, true);
 		document.addEventListener("focusin", outside, true);
 		document.addEventListener("scroll", scroll, true);
@@ -74,6 +78,7 @@ export function SourcePopover({
 		return () => {
 			observer?.disconnect();
 			visibility?.disconnect();
+			panel.removeEventListener("click", selected);
 			document.removeEventListener("pointerdown", outside, true);
 			document.removeEventListener("focusin", outside, true);
 			document.removeEventListener("scroll", scroll, true);

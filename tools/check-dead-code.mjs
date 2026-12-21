@@ -261,9 +261,6 @@ export function checkDeadCode(root) {
 	}
 
 	const roots = [
-		// Standalone asset viewer and its local connector are loaded directly by the host.
-		"apps/asset-lite/index.html",
-		"apps/asset-local/sources.mjs",
 		"apps/web/index.html",
 		"apps/web/tray.html",
 		"apps/web/src/main.tsx",

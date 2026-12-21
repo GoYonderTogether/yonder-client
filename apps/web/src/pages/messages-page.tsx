@@ -38,7 +38,6 @@ import {
 	type ConversationBotSettings,
 	ConversationSettingsButton,
 } from "./conversation-agent-header.tsx";
-import { ConversationMessages } from "./conversation-messages.tsx";
 import { ConversationAvatar, conversationPeer, conversationTitle } from "./conversation-presentation.tsx";
 import { ConversationTitle } from "./conversation-title.tsx";
 import { InteractiveConversationMessages } from "./message-action-dialogs.tsx";
@@ -50,7 +49,6 @@ export function ConversationPage({
 	conversationId,
 	disconnected,
 	mainBotHome = false,
-	standalone,
 	readActive = true,
 	contacts,
 	onOpenMeeting,
@@ -65,7 +63,6 @@ export function ConversationPage({
 	conversationId: string | null;
 	disconnected: boolean;
 	mainBotHome?: boolean;
-	standalone?: "chat" | "preview";
 	readActive?: boolean;
 	contacts?: readonly Member[] | undefined;
 	onOpenMeeting?: (id: string) => void;
@@ -88,8 +85,6 @@ export function ConversationPage({
 	};
 }) {
 	const { t } = useTranslation();
-	const preview = standalone === "preview";
-	const Transcript = preview ? ConversationMessages : InteractiveConversationMessages;
 	const [selectionSlot, setSelectionSlot] = useState<HTMLDivElement | null>(null);
 	const navigate = useNavigate();
 	const location = useLocation();
@@ -107,11 +102,11 @@ export function ConversationPage({
 	const floatingHeader = mainBotHeader || Boolean(agent && !item && !header?.title);
 	const showAgentIdentity = Boolean(agent && (!item || mode !== "mobile"));
 	const { data: subtasks } = useActiveBotSubtasks(
-		preview || item || conversation?.visit?.role === "visitor" ? undefined : agent?.memberId,
+		item || conversation?.visit?.role === "visitor" ? undefined : agent?.memberId,
 	);
 	const quota = useQuota();
 	// The frame can prefetch history before this view opens. Verify the latest history when opening an unread chat.
-	const messages = useMessages(conversationId, Boolean(standalone || item || conversation?.unreadCount));
+	const messages = useMessages(conversationId, Boolean(item || conversation?.unreadCount));
 	const { fetchNextPage } = messages;
 	const loadEarlier = useCallback(() => void fetchNextPage({ cancelRefetch: false }), [fetchNextPage]);
 	const actions = useRunActions();
@@ -119,15 +114,14 @@ export function ConversationPage({
 	const notify = useAppNotice();
 	const send = useSendMessage(conversationId, person?.id);
 	const { recordings: pendingRecordings, confirm: confirmRecording } = useContext(PendingRecordingsContext);
-	const serverItems = useMemo(() => {
-		const history = messages.data?.pages.flatMap((page) => page.items);
-		const rows = preview
-			? history?.filter((m) => m.conversationId === conversationId).flatMap(previewMessage)
-			: history;
-		return rows?.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
-	}, [messages.data, preview, conversationId]);
+	const serverItems = useMemo(
+		() =>
+			messages.data?.pages
+				.flatMap((page) => page.items)
+				.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)),
+		[messages.data],
+	);
 	useEffect(() => {
-		if (preview) return;
 		const knownPending = pendingRecordings.filter(
 			(recording) => !recording.chatConfirmed && recording.conversationId === conversationId,
 		);
@@ -137,10 +131,10 @@ export function ConversationPage({
 			"chatConfirmed",
 			knownPending.flatMap(({ meetingId }) => (meetingId && present.has(meetingId) ? [meetingId] : [])),
 		);
-	}, [preview, pendingRecordings, conversationId, serverItems, confirmRecording]);
+	}, [pendingRecordings, conversationId, serverItems, confirmRecording]);
 	const items = useMemo(
-		() => (preview ? serverItems : withPendingRecordings(serverItems, pendingRecordings, conversationId, person?.id)),
-		[preview, serverItems, pendingRecordings, conversationId, person?.id],
+		() => withPendingRecordings(serverItems, pendingRecordings, conversationId, person?.id),
+		[serverItems, pendingRecordings, conversationId, person?.id],
 	);
 	const { bottom, showLatest, newCount, atBottom, viewUncovered, jumpToLatest } = useMessageScroll(
 		conversationId,
@@ -170,7 +164,7 @@ export function ConversationPage({
 		person?.id,
 		conversationId,
 		messageToMarkRead({
-			active: !preview && readActive && !disconnected,
+			active: readActive && !disconnected,
 			foreground,
 			// A fetch in flight may not have the newest messages yet; marking now could read unseen ones.
 			loaded: messages.isFetchedAfterMount && !messages.isFetching,
@@ -196,7 +190,6 @@ export function ConversationPage({
 			? t("friendRequests.notifications")
 			: peer?.displayName || conversationTitle(conversation, person?.id);
 	const waitingReply =
-		!preview &&
 		person &&
 		agent &&
 		!conversation.visit &&
@@ -207,7 +200,6 @@ export function ConversationPage({
 	const stopFor = (message: CachedMessage) => {
 		const run = message.run;
 		if (
-			preview ||
 			!person ||
 			disconnected ||
 			conversation.closedReason ||
@@ -234,7 +226,7 @@ export function ConversationPage({
 		);
 	const activeReply = replyWithStatus("running") ?? replyWithStatus("queued");
 	const stopActiveReply = activeReply && stopFor(activeReply);
-	const status = !preview && agent && !disconnected ? agentChatStatus(items, agent.memberId, subtasks) : undefined;
+	const status = agent && !disconnected ? agentChatStatus(items, agent.memberId, subtasks) : undefined;
 	const work = status?.kind === "processing" ? status : undefined;
 	const statusText = work
 		? [
@@ -249,7 +241,7 @@ export function ConversationPage({
 			: undefined;
 	const openPeer = peer && onOpenMember ? () => onOpenMember(peer.memberId) : undefined;
 
-	const openIdentity = standalone ? undefined : conversation.kind === "group" ? onOpenGroup : openPeer;
+	const openIdentity = conversation.kind === "group" ? onOpenGroup : openPeer;
 
 	const agentHeader =
 		agent && showAgentIdentity ? (
@@ -269,7 +261,7 @@ export function ConversationPage({
 				working={showReplyDots && !disconnected}
 				reply={activeReply && stopActiveReply ? { id: activeReply.id, stop: stopActiveReply } : undefined}
 				onOpen={item ? undefined : openIdentity}
-				status={item || standalone ? undefined : botSettings}
+				status={item ? undefined : botSettings}
 				inline={Boolean(item)}
 			/>
 		) : null;
@@ -315,10 +307,10 @@ export function ConversationPage({
 				action={
 					item ? (
 						item.action
-					) : openIdentity || standalone || header?.trailing ? (
+					) : openIdentity || header?.trailing ? (
 						<div className="flex items-center gap-[var(--spacing-2)]">
 							{header?.trailing}
-							{openIdentity || standalone ? (
+							{openIdentity ? (
 								<ConversationSettingsButton
 									onOpen={openIdentity}
 									conversation={conversation}
@@ -337,7 +329,7 @@ export function ConversationPage({
 				width="full"
 			>
 				{header?.title && !item ? agentHeader : null}
-				{!standalone && <VisitBar conversation={conversation} />}
+				<VisitBar conversation={conversation} />
 				{conversation.visit?.role === "visitor" &&
 				conversation.visit.state === "self_pay" &&
 				quota.data &&
@@ -349,7 +341,7 @@ export function ConversationPage({
 					>
 						{t("visits.selfPayQuota")}
 					</p>
-				) : !standalone && quota.data && conversation.kind !== "system" ? (
+				) : quota.data && conversation.kind !== "system" ? (
 					<QuotaLowBanner
 						quota={quota.data}
 						onOpenInvite={() => openSection("/me/invite")}
@@ -389,8 +381,7 @@ export function ConversationPage({
 							</div>
 						) : null}
 						{items?.length ? (
-							<Transcript
-								inPlace={Boolean(standalone)}
+							<InteractiveConversationMessages
 								key={conversation.id}
 								items={items}
 								selectionSlot={selectionSlot}
@@ -401,9 +392,7 @@ export function ConversationPage({
 								contacts={contacts}
 								disconnected={disconnected}
 								retrying={actions.retry.isPending}
-								{...(!standalone
-									? { onOpenRelated: (id: string) => navigate(`/messages/${encodeURIComponent(id)}`) }
-									: {})}
+								onOpenRelated={(id) => navigate(`/messages/${encodeURIComponent(id)}`)}
 								onOpenMember={onOpenMember}
 								onMention={onMention}
 								onJumpToQuote={jumpToQuote}
@@ -439,7 +428,7 @@ export function ConversationPage({
 								}}
 								onRetry={(id) => actions.retry.mutate(id)}
 								onChooseOption={
-									preview || send.isPending
+									send.isPending
 										? undefined
 										: (body, id) => send.mutate({ type: "text", body, clientNonce: `option:${id}` })
 								}
@@ -474,41 +463,4 @@ export function ConversationPage({
 			) : null}
 		</div>
 	);
-}
-
-// A read-only archive can contain old requests and retryable runs. Only carry
-// the display fields into the normal transcript and its search results.
-function previewMessage(m: CachedMessage): CachedMessage[] {
-	if (
-		m.type !== "text" ||
-		m.outwardDraft ||
-		m.recalled ||
-		(!m.body?.trim() && !m.attachments.length && m.run?.status !== "failed")
-	)
-		return [];
-	return [
-		{
-			id: m.id,
-			conversationId: m.conversationId,
-			senderId: m.senderId,
-			senderKind: m.senderKind,
-			type: m.type,
-			body: m.body,
-			attachments: m.attachments,
-			createdAt: m.createdAt,
-			editedAt: m.editedAt,
-			version: m.version,
-			replyToId: m.replyToId,
-			streaming: false,
-			...(m.replyTo && { replyTo: m.replyTo }),
-			...(m.voice && {
-				voice: {
-					durationMs: m.voice.durationMs,
-					...(m.voice.transcription === "completed" && { transcription: m.voice.transcription }),
-				},
-			}),
-			...(m.channelSource && { channelSource: m.channelSource }),
-			...(m.run && { run: { ...m.run, canRetry: false } }),
-		},
-	];
 }

@@ -1,6 +1,4 @@
 import type {
-	DeviceInfo,
-	MeResponse,
 	PasswordSignInResponse,
 	RedeemInviteRequest,
 	RefreshResponse,
@@ -25,22 +23,6 @@ type SignInResult<Body extends VerifyRequest> = Body extends VerifyRequest & { i
 /** Sign-in, refresh and the calls that work before an account is known. */
 export function authEndpoints(client: ApiClient) {
 	return {
-		trial(body: { agreeTerms: true; device?: DeviceInfo }): Promise<SignInResponse> {
-			return client.request("/v1/auth/trial", { body, authenticated: false });
-		},
-
-		createPairing(): Promise<{ code: string; expiresAt: string }> {
-			return client.request("/v1/auth/pair/create", { body: {} });
-		},
-
-		redeemPairing(body: { code: string; agreeTerms: true; device?: DeviceInfo }): Promise<SignInResponse> {
-			return client.request("/v1/auth/pair/redeem", { body, authenticated: false });
-		},
-
-		bindPhone(body: { target: string; code: string }): Promise<MeResponse> {
-			return client.request("/v1/auth/phone/bind", { body });
-		},
-
 		sendCode(body: SendCodeRequest): Promise<SendCodeResponse> {
 			return client.request("/v1/auth/code", { body, authenticated: false });
 		},

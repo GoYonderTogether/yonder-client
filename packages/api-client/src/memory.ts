@@ -22,70 +22,8 @@ import type { ApiClient } from "./client.ts";
 const filesPath = "/v1/memory/files";
 const organizationPath = "/v1/me/social/organization";
 
-interface MemoryBucket {
-	kind: "photo" | "screenshot" | "video" | "audio" | "doc" | "other" | "note" | "chat" | "wechat" | "ai";
-	count: number;
-	deviceId: string | null;
-}
-
-/** Saved items only. An index or a monthly note is coverage, never an item count. */
-export interface MemoryCoverage {
-	months: (MemoryBucket & { month: string })[];
-	undated: MemoryBucket[];
-	photoMonths: { month: string; source: boolean; note: boolean }[];
-	calendarMonths: string[];
-	readOnly?: boolean;
-	/** Independent local scan. It may overlap the saved records above. */
-	inventory?: Pick<MemoryCoverage, "months" | "undated" | "photoMonths" | "calendarMonths"> & {
-		scannedAt: string;
-		partial: string[];
-		unavailable: string[];
-	};
-}
-
-export type InventoryPairState = "pending" | "connected" | "synced" | "expired";
-
-export interface InventoryPairTicket {
-	pairId: string;
-	code: string;
-	expiresAt: string;
-}
-
-export interface InventoryPairStatus {
-	state: InventoryPairState;
-	excerptCount?: number;
-}
-
-export interface InventoryExcerpt {
-	id: string;
-	title: string;
-	line: number;
-	text: string;
-}
-
 export function memoryEndpoints(client: ApiClient) {
 	return {
-		memoryCoverage(signal?: AbortSignal): Promise<MemoryCoverage> {
-			return client.request("/v1/memory/coverage", signal ? { signal } : undefined);
-		},
-		createInventoryPair(excerpts = false): Promise<InventoryPairTicket> {
-			return client.request("/v1/memory/inventory-pair/create", {
-				method: "POST",
-				body: excerpts ? { excerpts: true } : {},
-			});
-		},
-		inventoryPairStatus(pairId: string, signal?: AbortSignal): Promise<InventoryPairStatus> {
-			return client.request(`/v1/memory/inventory-pair/${encodeURIComponent(pairId)}`, signal ? { signal } : undefined);
-		},
-		inventoryExcerpt(id: string, signal?: AbortSignal): Promise<InventoryExcerpt> {
-			return client.request(
-				`/v1/memory/inventory-pair/excerpts/${encodeURIComponent(id)}`,
-				signal ? { signal } : undefined,
-			);
-		},
-		revokeInventoryPair(pairId: string): Promise<{ ok: true }> {
-			return client.request(`/v1/memory/inventory-pair/${encodeURIComponent(pairId)}`, { method: "DELETE" });
-		},
 		memoryUnderstanding(signal?: AbortSignal): Promise<OwnerUnderstandingResponse> {
 			return client.request("/v1/memory/understanding", signal ? { signal } : undefined);
 		},

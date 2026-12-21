@@ -28,8 +28,6 @@ import { MemberCardRoute, preloadMemberCard } from "./member-card-route.tsx";
 import { TrayMainActions } from "./tray/main-actions.tsx";
 import { warmableImport } from "./warmable-import.ts";
 
-const loadAssets = warmableImport(() => import("../pages/assets/assets-page.tsx"));
-const AssetsPage = lazy(() => loadAssets().then((module) => ({ default: module.AssetsPage })));
 const loadInvite = warmableImport(() => import("../pages/invite-page.tsx"));
 const loadLanding = warmableImport(() => import("../pages/landing-page.tsx"));
 const loadLegal = warmableImport(() => import("../pages/legal-page.tsx"));
@@ -41,7 +39,6 @@ const LegalPage = lazy(() => loadLegal().then((module) => ({ default: module.Leg
 const PricingPage = lazy(() => loadPricing().then((module) => ({ default: module.PricingPage })));
 const SignInPage = lazy(() => loadSignIn().then((module) => ({ default: module.SignInPage })));
 const publicRoutes = [
-	{ path: "/my-assets", load: loadAssets, element: <AssetsPage /> },
 	{ path: "/", load: loadLanding, element: <LandingPage /> },
 	{ path: "/download", load: loadLanding, element: <LandingPage download /> },
 	{ path: "/sign-in", load: loadSignIn, element: <SignInPage /> },
