@@ -46,22 +46,25 @@ export function BotList({ onOpen, modelSummary, main, chatAction, current }: Bot
 
 	if (bots.length === 0) return <EmptyState variant="inline" title={t("bots.empty")} />;
 
+	const row = (bot: Member) => (
+		<ListRow
+			key={bot.id}
+			leading={<Avatar name={bot.displayName} src={bot.avatarUrl} size={40} kind="bot" color={bot.avatarColor} />}
+			title={<BotName compact="list" name={bot.displayName} ownedBot={bot} />}
+			wrapTitle
+			subtitle={modelSummary ? undefined : `@${bot.handle}`}
+			trailing={modelSummary?.(bot)}
+			selected={current === bot.id}
+			endAction={chatAction?.(bot)}
+			chevron
+			onClick={() => onOpen(bot.id)}
+		/>
+	);
+	if (!bots[0]?.isDefault || bots.length === 1) return <ListGroup>{bots.map(row)}</ListGroup>;
 	return (
-		<ListGroup>
-			{bots.map((bot) => (
-				<ListRow
-					key={bot.id}
-					leading={<Avatar name={bot.displayName} src={bot.avatarUrl} size={40} kind="bot" color={bot.avatarColor} />}
-					title={<BotName name={bot.displayName} ownedBot={bot} />}
-					wrapTitle
-					subtitle={modelSummary ? undefined : `@${bot.handle}`}
-					trailing={modelSummary?.(bot)}
-					selected={current === bot.id}
-					endAction={chatAction?.(bot)}
-					chevron
-					onClick={() => onOpen(bot.id)}
-				/>
-			))}
-		</ListGroup>
+		<div className="flex flex-col gap-[var(--spacing-2)]">
+			<ListGroup title={t("bots.mainLabel")}>{row(bots[0])}</ListGroup>
+			<ListGroup title={t("bots.others")}>{bots.slice(1).map(row)}</ListGroup>
+		</div>
 	);
 }

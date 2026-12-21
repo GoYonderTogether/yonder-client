@@ -9,6 +9,7 @@ export const botMessagesEn = {
 	switchBot: "Switch Bot",
 	list: "Bot list",
 	defaultLabel: "Default Bot",
+	others: "Other Bots",
 	mainLabel: "Main Bot",
 	aiLabel: "AI",
 	externalOwner: "Someone else's Bot",

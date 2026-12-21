@@ -8,6 +8,7 @@ export const botMessagesZhCN: Messages["bots"] = {
 	switchBot: "切换 Bot",
 	list: "Bot 列表",
 	defaultLabel: "默认 Bot",
+	others: "其他 Bot",
 	mainLabel: "主 Bot",
 	aiLabel: "AI",
 	externalOwner: "他人的 Bot",

@@ -334,7 +334,9 @@ test("the list shows only Bots this account owns, the default one first", () => 
 	];
 	const open = vi.fn();
 	render(localised(<BotList onOpen={open} />));
+	expect(screen.getByRole("heading", { name: "Other Bots" })).toBeVisible();
 	const [main, later] = screen.getAllByRole("button");
+	expect(main?.closest("ul")).not.toBe(later?.closest("ul"));
 	expect(main).toHaveAccessibleName(/^Main\s*Main Bot\s*@bota$/);
 	expect(later).toHaveAccessibleName(/^Later\s*AI\s*@bota$/);
 	fireEvent.click(screen.getByRole("button", { name: /Main/ }));

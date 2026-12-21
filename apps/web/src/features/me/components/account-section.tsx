@@ -1,6 +1,15 @@
-import { Button, EmptyState, ListGroup, ListRow } from "@yonder/ui-components";
+import { Button, EmptyState, FormSection, ListGroup, ListRow } from "@yonder/ui-components";
 import { type SessionSummary, useDevices, useMe, useRevokeSession, useSessions, useSignOut } from "@yonder/ui-data";
-import { ChevronRight, Globe } from "lucide-react";
+import {
+	ChevronRight,
+	Globe,
+	KeyRound,
+	LogOut,
+	MessageCircle,
+	MonitorSmartphone,
+	Smartphone,
+	Trash2,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DeleteAccountFlow } from "./delete-account-flow.tsx";
@@ -10,17 +19,22 @@ import { HandleEditor } from "./handle-editor.tsx";
 export type { AccountFailure, Translate } from "./account-failure.ts";
 export { describeAccountFailure } from "./account-failure.ts";
 
-function LoginMethods({ onChangePhone, wechatLink }: { onChangePhone: () => void; wechatLink?: ReactNode }) {
+function LoginMethods({
+	onChangePhone,
+	onChangePassword,
+	wechatLink,
+}: Pick<AccountSectionProps, "onChangePhone" | "onChangePassword" | "wechatLink">) {
 	const { t } = useTranslation();
 	const me = useMe();
+	const hasPassword = me.data?.hasPassword ?? false;
 	const methods = me.data?.signInMethods ?? [];
 	return (
 		<ListGroup title={t("me.loginMethods.title")}>
-			{methods.length === 0 ? <ListRow title="—" disabled className="hover:bg-transparent" /> : null}
 			{methods.map((method) =>
 				method.channel === "sms" ? (
 					<ListRow
 						key="sms"
+						leading={<Smartphone aria-hidden />}
 						title={t("me.loginMethods.sms")}
 						trailing={<span className="tabular-nums">{method.masked}</span>}
 						chevron
@@ -29,6 +43,7 @@ function LoginMethods({ onChangePhone, wechatLink }: { onChangePhone: () => void
 				) : (
 					<ListRow
 						key="wechat"
+						leading={<MessageCircle aria-hidden />}
 						title={t("me.loginMethods.wechat")}
 						trailing={t("me.loginMethods.wechatBound")}
 						disabled
@@ -37,6 +52,13 @@ function LoginMethods({ onChangePhone, wechatLink }: { onChangePhone: () => void
 				),
 			)}
 			{me.data ? wechatLink : null}
+			<ListRow
+				leading={<KeyRound aria-hidden />}
+				title={hasPassword ? t("me.account.changePassword") : t("me.account.setPassword")}
+				trailing={hasPassword ? t("me.account.passwordSet") : t("me.account.passwordNotSet")}
+				chevron
+				onClick={onChangePassword}
+			/>
 		</ListGroup>
 	);
 }
@@ -64,7 +86,6 @@ export function AccountSection({
 	wechatLink,
 }: AccountSectionProps) {
 	const { t } = useTranslation();
-	const me = useMe();
 	const sessions = useSessions();
 	const devices = useDevices();
 	const revoke = useRevokeSession();
@@ -72,7 +93,6 @@ export function AccountSection({
 
 	const [confirmingDelete, setConfirmingDelete] = useState(false);
 
-	const hasPassword = me.data?.hasPassword ?? false;
 	const sessionItems = sessions.data?.items ?? [];
 	const webSessions = sessionItems.filter((session) => session.platform === "web");
 	const otherSessions = sessionItems.filter((session) => session.platform !== "web");
@@ -106,37 +126,19 @@ export function AccountSection({
 	}
 
 	return (
-		<div className="flex flex-col gap-[var(--spacing-6)]">
+		<div className="flex flex-col gap-[var(--spacing-2)]">
 			<HandleEditor />
 
-			<LoginMethods onChangePhone={onChangePhone} wechatLink={wechatLink} />
-
-			<ListGroup>
-				<ListRow
-					title={hasPassword ? t("me.account.changePassword") : t("me.account.setPassword")}
-					trailing={hasPassword ? t("me.account.passwordSet") : t("me.account.passwordNotSet")}
-					chevron
-					onClick={onChangePassword}
-				/>
-			</ListGroup>
-
-			<ListGroup
-				title={
-					onOpenDevices ? (
-						<button
-							type="button"
-							onClick={onOpenDevices}
-							aria-label={t("me.devices.open")}
-							className="flex min-h-[var(--control-sm)] items-center gap-[var(--spacing-1)] rounded-[var(--radius-control-sm)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
-						>
-							{t("me.account.sessions")}
-							<ChevronRight size={14} aria-hidden />
-						</button>
-					) : (
-						t("me.account.sessions")
-					)
-				}
-			>
+			<LoginMethods onChangePhone={onChangePhone} onChangePassword={onChangePassword} wechatLink={wechatLink} />
+			<ListGroup title={t("me.account.sessions")}>
+				{onOpenDevices ? (
+					<ListRow
+						leading={<MonitorSmartphone aria-hidden />}
+						title={t("me.devices.open")}
+						chevron
+						onClick={onOpenDevices}
+					/>
+				) : null}
 				{sessions.isLoading ? (
 					<ListRow title={t("app.loading")} disabled className="hover:bg-transparent" />
 				) : sessions.isError && !sessions.data ? (
@@ -172,8 +174,8 @@ export function AccountSection({
 
 			<ListGroup>
 				<ListRow
+					leading={<LogOut aria-hidden />}
 					title={t("me.account.signOut")}
-					tone="danger"
 					onClick={() => {
 						// The page is left in the same click: once the session is gone this screen unmounts,
 						// and a callback that waits for the request would never run.
@@ -181,23 +183,22 @@ export function AccountSection({
 						onSignedOut();
 					}}
 					disabled={signOut.isPending}
-					className="justify-center"
 				/>
-			</ListGroup>
-
-			<div className="flex flex-col gap-[var(--spacing-3)]">
-				{confirmingDelete ? (
-					<DeleteAccountFlow onCancel={() => setConfirmingDelete(false)} />
-				) : (
-					<button
-						type="button"
+				{!confirmingDelete && (
+					<ListRow
+						leading={<Trash2 aria-hidden />}
+						title={t("me.account.deleteAccount")}
+						tone="danger"
+						chevron
 						onClick={() => setConfirmingDelete(true)}
-						className="self-center px-[var(--spacing-3)] py-[var(--spacing-2)] text-caption text-[var(--color-text-tertiary)] hover:text-[var(--color-danger)]"
-					>
-						{t("me.account.deleteAccount")}
-					</button>
+					/>
 				)}
-			</div>
+			</ListGroup>
+			{confirmingDelete && (
+				<FormSection title={t("me.account.deleteAccount")}>
+					<DeleteAccountFlow onCancel={() => setConfirmingDelete(false)} />
+				</FormSection>
+			)}
 		</div>
 	);
 }

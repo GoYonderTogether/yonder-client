@@ -48,6 +48,7 @@ export function MyBotsPage({ onOpen, onChat }: { onOpen: (botId: string) => void
 					return (
 						<IconButton
 							size="md"
+							variant="secondary"
 							data-open-chat={bot.id}
 							aria-label={name}
 							title={name}

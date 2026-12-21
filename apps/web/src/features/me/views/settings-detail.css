@@ -6,35 +6,23 @@
 	padding-bottom: var(--spacing-12);
 }
 
-[data-settings-detail] [data-list-group] {
-	gap: 0;
+/* Narrow details use the same surface pair as the settings directory.
+   Wide pages keep the white canvas and the default tinted cards. */
+[data-shell-frame]:has([data-settings-detail]:not([data-settings-wide])) {
+	background-color: var(--color-bg-chrome);
+	--color-bg-card: var(--color-bg-card-chrome);
 }
+
 [data-settings-detail] [data-list-group] > h2 {
-	padding: 0 var(--spacing-4) var(--spacing-4);
-	color: var(--color-text-primary);
-	font-size: var(--text-body);
-	line-height: var(--text-body--line-height);
-	font-weight: var(--font-weight-medium);
-	border-bottom: 1px solid var(--color-border-subtle);
+	padding-inline: var(--spacing-3);
+	color: var(--color-text-secondary);
 }
-[data-settings-detail] [data-list-group] > p {
-	padding: var(--spacing-2) var(--spacing-4) 0;
+
+[data-settings-detail] [data-list-group] > ul > li:not(:last-child) {
+	border-bottom-color: var(--color-border-subtle);
+	border-bottom-style: solid;
 }
-[data-settings-detail] [data-list-group] > h2 + ul[data-list-separate] {
-	margin-top: var(--spacing-3);
-}
-[data-settings-detail] [data-list-group] > ul:not([data-list-separate]) > li {
-	border-radius: 0;
-	background-color: transparent;
-}
-[data-settings-detail] [data-list-group] > ul:not([data-list-separate]) {
-	border-radius: 0;
-	background-color: var(--color-bg-base);
-	gap: 0;
-}
-[data-settings-detail] [data-list-group] > ul:not([data-list-separate]) > li:not(:last-child) {
-	border-bottom: 1px solid var(--color-border-subtle);
-}
+
 [data-settings-detail] [data-list-row] {
 	min-height: calc(var(--spacing-12) + var(--spacing-1));
 	padding: var(--spacing-3) var(--spacing-4);
@@ -54,13 +42,6 @@
 [data-settings-detail] [data-list-copy] > span + span {
 	white-space: normal;
 	overflow-wrap: anywhere;
-}
-
-[data-settings-detail] [data-empty-state="inline"] {
-	padding-inline: 0;
-}
-[data-settings-detail] [data-list-group] + [data-list-group]:not(:has(> h2)) {
-	margin-top: 0;
 }
 
 /* Keep the invite poster and its three actions in a single readable column. */

@@ -57,7 +57,7 @@ export function BotSettingsOverview({
 	return (
 		<div className="flex flex-col gap-[var(--spacing-3)]">
 			{onEdit && (
-				<ListGroup appearance="plain">
+				<ListGroup>
 					<ListRow
 						aria-label={t("bots.basicProfile")}
 						leading={<Avatar name={bot.displayName} src={bot.avatarUrl} color={bot.avatarColor} kind="bot" size={48} />}
