@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
 	useSchedules: () => ({ data: { items: state.schedules } }),
+	useGoals: () => ({}),
 	useWatches: () => ({
 		data: state.loading || state.loadError ? undefined : { connectors: [], schedules: state.schedules, goals: [] },
 		isLoading: state.loading,
@@ -68,7 +69,7 @@ test("the watch tab lists the recurring plans it is given", () => {
 	expect(screen.getByText("每日摘要")).toBeVisible();
 	expect(screen.getByText("取照片")).toBeVisible();
 	expect(screen.queryByText("过去的计划")).toBeNull();
-	expect(screen.getByRole("heading", { name: "Plans and reminders" })).toBeVisible();
+	expect(screen.getByRole("heading", { name: "Scheduled" })).toBeVisible();
 });
 
 test("the only create action starts a new watch", () => {

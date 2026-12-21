@@ -4,7 +4,7 @@ import { Button, cn, IconButton, Listbox, MENU_ITEM, SearchInput } from "@yonder
 import { LiquidLensBar, useDismiss } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { FileText, Image, Link2, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConversationNotificationSettings } from "../app/conversation-notification-settings.tsx";
 import { usePreviewHistory } from "../preview/use-preview-history.ts";
@@ -15,7 +15,15 @@ import { searchDocument } from "./message-preview.ts";
 import { highlightLabel, SearchMessageResult } from "./search-message-result.tsx";
 import "./conversation-search.css";
 
+export type SearchReturn = {
+	conversationId: string;
+	query: string;
+	kind: Category | "all";
+	sender: string;
+	top: number;
+};
 export type HistoryProps = {
+	resume?: RefObject<SearchReturn | null>;
 	conversation: Conversation;
 	messages: readonly Message[];
 	onJump: (id: string) => void;
@@ -61,6 +69,7 @@ export function ConversationSearch({ close, ...history }: HistoryProps & { close
 		const fade = dialog.getAnimations().find((a) => a instanceof CSSTransition && a.transitionProperty === "opacity");
 		const finish = () => {
 			if (!dialog.open) return;
+			if (!jumpTo && history.resume) history.resume.current = null;
 			close();
 			if (jumpTo) history.onJump(jumpTo);
 		};
@@ -123,14 +132,25 @@ export function ConversationActions({
 	loading,
 	failed,
 	onJump,
+	resume,
 	close,
 	compact = false,
 }: HistoryProps & { close?: () => void; compact?: boolean }) {
 	const { t, i18n } = useTranslation();
 	const hasFilterBar = Boolean(close);
-	const [query, setQuery] = useState("");
-	const [kind, setKind] = useState<Category | "all">(hasFilterBar ? "all" : "messages");
-	const [sender, setSender] = useState("");
+	const previous = resume?.current?.conversationId === conversation.id ? resume.current : null;
+	const list = useRef<HTMLDivElement>(null);
+	const [query, setQuery] = useState(previous?.query ?? "");
+	const [kind, setKind] = useState<Category | "all">(previous?.kind ?? (hasFilterBar ? "all" : "messages"));
+	const [sender, setSender] = useState(previous?.sender ?? "");
+	useLayoutEffect(() => {
+		if (list.current && previous) list.current.scrollTop = previous.top;
+	}, [previous]);
+	const jump = (id: string) => {
+		if (resume)
+			resume.current = { conversationId: conversation.id, query, kind, sender, top: list.current?.scrollTop ?? 0 };
+		onJump(id);
+	};
 	const [autoBasePage, setAutoBasePage] = useState(pageCount);
 	const filterKey = `${kind}\0${query}\0${sender}`;
 	const prevFilterKey = useRef(filterKey);
@@ -289,6 +309,7 @@ export function ConversationActions({
 				<ConversationNotificationSettings conversation={conversation} compact />
 			)}
 			<div
+				ref={list}
 				key={JSON.stringify([kind, query, sender])}
 				className={cn(close && !compact && "min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[var(--spacing-3)]")}
 			>
@@ -319,13 +340,13 @@ export function ConversationActions({
 									query={query.trim()}
 									createdAt={createdAt}
 									locale={i18n.language}
-									jump={() => onJump(id)}
+									jump={() => jump(id)}
 								/>
 							) : (
 								<button
 									key={key}
 									type="button"
-									onClick={() => onJump(id)}
+									onClick={() => jump(id)}
 									className={cn(MENU_ITEM, "px-[var(--spacing-2)] py-[var(--spacing-3)]")}
 								>
 									{hasFilterBar && attachment ? (

@@ -561,3 +561,26 @@ test("voice transcription retries the accepted message and its completed text re
 	expect(screen.getByText("已完成识别")).toBeVisible();
 	expect(screen.queryByRole("button", { name: /^(播放语音|重试转写)/ })).toBeNull();
 });
+test.each(["group", "visitor", "host"] as const)("only exposes visible same-conversation references to %s", (role) => {
+	const items = [
+		message("visible", "bob"),
+		message("removed", "bob", { recalled: { at: "2026-11-15T00:00:00Z", by: "sender" } }),
+		message("reply", "alice", {
+			body: "[allowed](https://yonderbot.net/open/chat/group/visible) [hidden](https://yonderbot.net/open/chat/group/removed) [private](https://yonderbot.net/open/chat/other/visible) [audio](https://yonderbot.net/open/recording/mtg_0123456789ABCDEFGHJKMNPQRS/1000)",
+		}),
+	];
+	const { container } = render(
+		view(items, {
+			conversation:
+				role === "group"
+					? conversation
+					: {
+							...conversation,
+							kind: "direct",
+							visit: { id: "v", role, state: "open", trialSent: 0, trialLimit: 1, botId: "bot" },
+						},
+		}),
+	);
+	const links = container.querySelectorAll('a[href^="https://yonderbot.net/"]');
+	expect(Array.from(links, (a) => a.textContent)).toEqual(["allowed"]);
+});

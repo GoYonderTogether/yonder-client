@@ -1,17 +1,20 @@
-import type { ConnectorWatchItem, Schedule } from "@yonder/protocol";
+import type { ConnectorWatchItem, Goal, Schedule } from "@yonder/protocol";
 import { Button, EmptyState, ListGroup, ListRow } from "@yonder/ui-components";
-import { ApiError, useSchedules, useWatches } from "@yonder/ui-data";
+import { ApiError, useGoals, useSchedules, useWatches } from "@yonder/ui-data";
 import { useSidePanel } from "@yonder/ui-shell";
-import { ICON_SIZE } from "@yonder/ui-tokens";
 import type { TFunction } from "i18next";
-import { Bell, CalendarClock, NotebookPen } from "lucide-react";
+import { NotebookPen } from "lucide-react";
+import { useCallback, useContext, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { ProductLinkContext } from "../app/product-links.ts";
 import { ConnectorArtwork } from "../features/me/connectors/connector-artwork.tsx";
 import { connectorKey } from "../features/me/connectors/connector-groups.ts";
+import { GoalPanel } from "./goal-panel.tsx";
 import { useMinute } from "./memory/memory-format.ts";
 import { relativeTime } from "./memory/memory-who.ts";
 import { describePlan, orderPlans } from "./schedule-format.ts";
 import { SchedulePanel } from "./schedule-panel.tsx";
+import { TaskIcon } from "./task-icon.tsx";
 
 type OpenItem = (id: string) => void;
 
@@ -36,8 +39,54 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 	const { t, i18n } = useTranslation();
 	const locale = i18n.language;
 	const watches = useWatches();
+	const tracked = useGoals();
 	const schedules = useSchedules();
 	const side = useSidePanel();
+	const openPlan = useCallback(
+		(plan: Schedule) =>
+			side.open({
+				key: `schedule:${plan.id}`,
+				title: plan.title,
+				fillWorkspace: true,
+				icon: <TaskIcon title={plan.title} variant="soft" />,
+				content: <SchedulePanel scheduleId={plan.id} />,
+			}),
+		[side],
+	);
+	const openGoal = useCallback(
+		(goal: Goal) =>
+			side.open({
+				key: `status-goal:${goal.id}`,
+				title: goal.title,
+				icon: <TaskIcon title={goal.title} variant="soft" />,
+				fillWorkspace: true,
+				content: <GoalPanel goalId={goal.id} />,
+			}),
+		[side],
+	);
+	const origin = useContext(ProductLinkContext)?.restoreWatch;
+	const restored = useRef<string | undefined>(undefined);
+	useEffect(() => {
+		if (!origin) {
+			restored.current = undefined;
+			return;
+		}
+		const key = `${origin.kind}:${origin.id}`;
+		if (restored.current === key) return;
+		if (origin.kind === "goal") {
+			const goal = (tracked.data?.items ?? watches.data?.goals)?.find(
+				(item) => item.id === origin.id && !item.system && item.state !== "proposed",
+			);
+			if (!goal) return;
+			restored.current = key;
+			openGoal(goal);
+		} else if (origin.kind === "schedule") {
+			const plan = (schedules.data?.items ?? watches.data?.schedules)?.find((item) => item.id === origin.id);
+			if (!plan) return;
+			restored.current = key;
+			openPlan(plan);
+		}
+	}, [origin, tracked.data, schedules.data, watches.data, openPlan, openGoal]);
 	const now = useMinute();
 	if (
 		(watches.isLoading && !watches.data) ||
@@ -50,15 +99,14 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 		);
 	const failed = (watches.isError && !watches.data) || (schedules.isError && !schedules.data);
 	const connectors = watchedSources(watches.data?.connectors);
-	const plans = orderPlans(schedules.data?.items ?? watches.data?.schedules ?? [], { mode: "list" });
-	const openPlan = (plan: Schedule) =>
-		side.open({
-			key: `schedule:${plan.id}`,
-			title: plan.title,
-			fillWorkspace: true,
-			icon: <CalendarClock size={ICON_SIZE.sm} aria-hidden="true" />,
-			content: <SchedulePanel scheduleId={plan.id} />,
-		});
+	const goals =
+		(tracked.data?.items ?? watches.data?.goals)?.filter(
+			(g) => !g.system && (g.state === "active" || g.state === "paused"),
+		) ?? [];
+	const plans = orderPlans(schedules.data?.items ?? watches.data?.schedules ?? [], { mode: "list" }).filter(
+		({ plan }) => !goals.some((g) => g.id === plan.goalId),
+	);
+
 	return (
 		<div className="flex flex-col gap-[var(--spacing-4)] py-[var(--spacing-3)]">
 			{failed ? (
@@ -79,23 +127,35 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 					</Button>
 				</p>
 			) : null}
+			{goals.length ? (
+				<ListGroup>
+					{goals.map((goal) => (
+						<ListRow
+							key={goal.id}
+							leading={<TaskIcon title={goal.title} variant="soft" />}
+							title={goal.title}
+							subtitle={
+								<span className="line-clamp-2 whitespace-normal wrap-anywhere">
+									{[goal.state === "paused" ? t("tasks.paused") : null, goal.progress || goal.outcome]
+										.filter(Boolean)
+										.join(" · ")}
+								</span>
+							}
+							chevron
+							onClick={() => openGoal(goal)}
+						/>
+					))}
+				</ListGroup>
+			) : null}
 			{plans.length ? (
 				<ListGroup title={t("tasks.watchSchedules")}>
-					{plans.map(({ plan, nextRunMs }) => (
+					{plans.map(({ plan }) => (
 						<ListRow
 							key={plan.id}
 							wrapTitle
 							title={<span className="line-clamp-2 wrap-anywhere">{plan.title}</span>}
-							subtitle={
-								<span className="whitespace-normal wrap-anywhere">{planSubtitle(plan, nextRunMs, now, locale, t)}</span>
-							}
-							leading={
-								plan.action === "reminder" ? (
-									<Bell size={ICON_SIZE.sm} aria-hidden />
-								) : (
-									<CalendarClock size={ICON_SIZE.sm} aria-hidden />
-								)
-							}
+							subtitle={<span className="whitespace-normal wrap-anywhere">{planSubtitle(plan, t)}</span>}
+							leading={<TaskIcon title={plan.title} variant="soft" />}
 							chevron
 							onClick={() => openPlan(plan)}
 						/>
@@ -127,8 +187,8 @@ export function WatchesTab({ onOpenItem, onManage }: { onOpenItem: OpenItem; onM
 						/>
 					);
 				})}
-				{!connectors.size && !failed ? (
-					<EmptyState as="li" icon={<NotebookPen />} title={t(plans.length ? "tasks.noSources" : "tasks.watchEmpty")} />
+				{!connectors.size && !failed && !plans.length && !goals.length ? (
+					<EmptyState as="li" icon={<NotebookPen />} title={t("tasks.watchEmpty")} />
 				) : null}
 			</ListGroup>
 		</div>
@@ -152,13 +212,10 @@ function watchSubtitle(row: ConnectorWatchItem, now: Date, locale: string, t: TF
 	return [t(result[lastCheckOutcome]), when].join(" · ");
 }
 
-function planSubtitle(plan: Schedule, nextRunMs: number, now: Date, locale: string, t: TFunction) {
+function planSubtitle(plan: Schedule, t: TFunction) {
 	const cadence = describePlan(plan, t);
 	if (plan.status === "paused") return [t("tasks.paused"), cadence].join(" · ");
 	if (plan.status === "missed") return [t("tasks.resultMissed"), cadence].join(" · ");
 	if (plan.lastResult === "failed") return [t("tasks.watchRunFailed"), cadence].join(" · ");
-	if (plan.kind === "once" || !plan.nextRunAt || !Number.isFinite(nextRunMs) || nextRunMs <= now.getTime())
-		return cadence;
-	const when = relativeTime(plan.nextRunAt, now, locale, t("tasks.watchSoon"));
-	return [cadence, t("tasks.nextRun", { at: when })].join(" · ");
+	return cadence;
 }

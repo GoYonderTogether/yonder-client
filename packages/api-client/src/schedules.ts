@@ -1,4 +1,10 @@
-import type { CreateScheduleRequest, Schedule, ScheduleListResponse, UpdateScheduleRequest } from "@yonder/protocol";
+import type {
+	CreateScheduleRequest,
+	Schedule,
+	ScheduleListResponse,
+	ScheduleRun,
+	UpdateScheduleRequest,
+} from "@yonder/protocol";
 import type { ApiClient } from "./client.ts";
 
 export function scheduleEndpoints(client: ApiClient) {
@@ -8,6 +14,9 @@ export function scheduleEndpoints(client: ApiClient) {
 		},
 		schedule(id: string): Promise<Schedule> {
 			return client.request(`/v1/schedules/${encodeURIComponent(id)}`);
+		},
+		scheduleRuns(id: string, before: string): Promise<{ items: ScheduleRun[]; before: string | null }> {
+			return client.request(`/v1/schedules/${encodeURIComponent(id)}/runs?before=${encodeURIComponent(before)}`);
 		},
 		createSchedule(body: CreateScheduleRequest): Promise<Schedule> {
 			return client.request("/v1/schedules", { body });

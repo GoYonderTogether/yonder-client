@@ -19,7 +19,9 @@ const state = vi.hoisted(() => ({
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
 	useSchedule: (id: string) => ({ data: state.schedules.find((plan) => plan.id === id), isError: false }),
-	useGoals: () => ({ data: { items: [] } }),
+	useGoals: () => ({
+		data: { items: [{ id: "goal", title: "Meeting", progress: "West gate", nextStep: "Check time" }] },
+	}),
 	useScheduleActions: () => ({
 		remove: {
 			mutate: (id: string) => void state.remove(id),
@@ -83,7 +85,7 @@ beforeEach(() => {
 
 test("the menu is only edit and delete, and edit fills the main Bot draft", () => {
 	show();
-	expect(screen.getByRole("heading", { name: "Recent runs" })).toBeVisible();
+	expect(screen.getByText("Recent runs")).not.toBeVisible();
 	fireEvent.click(screen.getByRole("button", { name: "More" }));
 	expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Edit", "Delete"]);
 	fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
@@ -111,4 +113,21 @@ test("a refused delete says the server's real reason", () => {
 	state.failure = new ApiError({ code: "rate_limited", status: 429, message: "rate_limited" });
 	show();
 	expect(screen.getByRole("alert")).toHaveTextContent("Too many attempts. Try again later.");
+});
+
+test("only the linked watch shows progress, the schedule shows actual run results", () => {
+	state.schedules = [
+		{
+			...plan,
+			goalId: "goal",
+			progressHistory: [{ id: "past", at: "2026-11-22T01:00:00Z", text: "East gate was proposed" }],
+		},
+	];
+	show();
+	expect(screen.queryByText("West gate")).toBeNull();
+	expect(screen.queryByText("East gate was proposed")).toBeNull();
+	expect(screen.getByText("Meeting")).toBeVisible();
+	expect(screen.getByText(/Latest · Reported/)).toBeVisible();
+	fireEvent.click(screen.getByText("Schedule details"));
+	expect(screen.getByText("Latest")).toBeVisible();
 });

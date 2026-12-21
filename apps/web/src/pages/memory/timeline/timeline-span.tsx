@@ -4,7 +4,7 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import { type ReactNode, useContext, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMemoirContext } from "../memoir/memoir-context.tsx";
-import { EntityText, EntryEntities } from "../memory-entity-link.tsx";
+import { EntityText } from "../memory-entity-link.tsx";
 import { memoryFormat } from "../memory-format.ts";
 import { QuestionRow } from "./timeline-question.tsx";
 import { QuoteBlock } from "./timeline-quote.tsx";
@@ -48,7 +48,12 @@ export function SpanCard({ event, period }: { event: TimelineEvent; period?: Rea
 	const { lead, photo, audio } = brief ? highlights(event, entries) : {};
 	const quote = (entry?: MemoryEntry) =>
 		entry?.quote ? (
-			<QuoteBlock quote={entry.quote} entryAt={entry.at} metadata={memoir.events[entry.id]?.quote} />
+			<QuoteBlock
+				entities={entry.entities}
+				quote={entry.quote}
+				entryAt={entry.at}
+				metadata={memoir.events[entry.id]?.quote}
+			/>
 		) : null;
 	function photos(entry?: MemoryEntry, single = false) {
 		if (!entry?.media.length) return null;
@@ -103,7 +108,7 @@ export function SpanCard({ event, period }: { event: TimelineEvent; period?: Rea
 						quote(lead)
 					) : lead ? (
 						<p className="tl-span-result">
-							<EntityText text={lead.title} />
+							<EntityText text={lead.title} entities={lead.entities} />
 						</p>
 					) : null}
 					{photos(photo, true)}
@@ -117,7 +122,6 @@ export function SpanCard({ event, period }: { event: TimelineEvent; period?: Rea
 				</>
 			)}
 			{host.detail?.(event)}
-			<EntryEntities entities={event.entry?.entities} />
 			<div className="tl-span-tags">
 				<EventContext event={event} />
 			</div>
@@ -169,7 +173,6 @@ export function SpanCard({ event, period }: { event: TimelineEvent; period?: Rea
 									</div>
 									<div className="tl-step-body">
 										<EventTitle event={child} nested />
-										<EntryEntities entities={entry.entities} />
 										{photos(entry)}
 										{quote(entry)}
 										{inline(child)}

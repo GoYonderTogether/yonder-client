@@ -31,7 +31,7 @@ test.each([false, true])(
 	(deviceFiles) => {
 		const url = "https://example.org";
 		const path = "~/Documents/notes.md";
-		const body = "第一行\n\n\n第四行\n\n\n\n**第八行**\n    请准时\n  " + url + "\n    `" + path + "`";
+		const body = `第一行\n\n\n第四行\n\n\n\n**第八行**\n    请准时\n  ${url}\n    \`${path}\``;
 		const { container } = render(
 			<MessageContent body={body} fromPerson DeviceFileLink={deviceFiles ? StubDeviceFileLink : undefined} />,
 		);

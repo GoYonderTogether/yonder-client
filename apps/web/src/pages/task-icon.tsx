@@ -42,6 +42,11 @@ const assets = import.meta.glob<string>("./task-icons/*/*.svg", {
 	import: "default",
 });
 
+export function resolveTaskIcon(title: string, iconId?: unknown): TaskIconId {
+	const topic = taskIconFor(title, iconId);
+	return !iconId && topic === "checklist" && /会面/u.test(title) && !/核对|清单|待办/u.test(title) ? "calendar" : topic;
+}
+
 export function TaskIcon({
 	title,
 	iconId,
@@ -51,7 +56,7 @@ export function TaskIcon({
 	iconId?: TaskIconId | undefined;
 	variant?: Variant;
 }) {
-	const id = taskIconFor(title, iconId);
+	const id = resolveTaskIcon(title, iconId);
 	const style = variant ?? defaults[id];
 	return (
 		<img

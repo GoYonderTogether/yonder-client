@@ -60,7 +60,7 @@ test("the inline recording opens the original and the detail seeks to a supplied
 			<EntryDrawer entry={event} actions={actions} />
 		</I18nextProvider>,
 	);
-	expect(screen.getByText("Robin")).toBeVisible();
+	expect(screen.queryByText("Robin")).toBeNull();
 	fireEvent.click(screen.getByText("Keep the opening."));
 	expect(seekTo).toHaveBeenCalledWith(1550);
 });

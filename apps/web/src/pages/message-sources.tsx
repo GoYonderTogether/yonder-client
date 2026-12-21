@@ -44,17 +44,19 @@ function SourceIcon({ kind }: { kind: Exclude<SourceKind, "web"> }) {
 
 export function MessageSources({
 	run,
+	shared,
 	messages,
 }: {
 	run: Run | null | undefined;
 	messages?: SourceMessages | undefined;
+	shared?: boolean | undefined;
 }) {
 	const { t, i18n } = useTranslation();
 	const id = useId();
 	const [expandedRunId, setExpandedRunId] = useState<string | null>(null);
 	const anchor = useRef<HTMLButtonElement>(null);
 	const dismiss = useCallback(() => setExpandedRunId(null), []);
-	const { groups, count } = messageSourceGroups(run, messages);
+	const { groups, count } = messageSourceGroups(run, messages, shared);
 	if (!count) return null;
 	const open = expandedRunId === run?.id;
 	const listId = `${id}-list`;

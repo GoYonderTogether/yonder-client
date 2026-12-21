@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { GoalPanel } from "./goal-panel.tsx";
 import { SchedulePanel } from "./schedule-panel.tsx";
+import { TaskIcon } from "./task-icon.tsx";
 
 type Reference = NonNullable<NonNullable<Run["activity"]>[number]["ref"]>;
 
@@ -26,7 +27,7 @@ function ReferenceLinks({ entries }: { entries: [string, Reference][] }) {
 			if (entry.kind === "item") return void navigate(`/tasks/${encodeURIComponent(entry.id)}`);
 			const content =
 				entry.kind === "schedule" ? <SchedulePanel scheduleId={entry.id} /> : <GoalPanel goalId={entry.id} />;
-			side?.open({ key, title: entry.title, content });
+			side?.open({ key, title: entry.title, icon: <TaskIcon title={entry.title} variant="soft" />, content });
 		};
 		const instant = entry.at ? Date.parse(entry.at) : NaN;
 		const time = Number.isFinite(instant)

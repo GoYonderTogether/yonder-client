@@ -23,8 +23,10 @@ export interface SidePage {
 	 * other pages leave it out and share the workspace when there is room.
 	 */
 	cover?: boolean;
-	/** On wide desktop layouts, use the whole space beside the list. */
+	/** On wide desktop layouts, replace the list and content with a single reader. */
 	fillWorkspace?: boolean;
+	/** The reader has a richer heading in its content. */
+	ownHeading?: boolean;
 	/** The workspace editor sits under this page while it is open. */
 	useComposer?: boolean;
 	/** A live surface keeps its controls visible while the shell changes presentation. */
@@ -56,7 +58,7 @@ export function SidePageActions({
 }) {
 	const slot = useContext(ActionsSlot);
 	if (placement === "title") {
-		if (!slot?.desktop) return children;
+		if (!slot?.desktop && !slot?.title) return children;
 		return slot.title ? createPortal(children, slot.title) : null;
 	}
 	if (!slot) return <div className={className}>{children}</div>;
@@ -141,6 +143,7 @@ export function SideLayers({
 
 function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 	const activeTab = side.tabs.find((tab) => tab.key === side.active);
+	const reading = mode === "wide" && activeTab?.pages[0]?.fillWorkspace;
 	const headerStyle = activeTab?.pages.at(-1)?.desktopHeader;
 	const imageHeader = headerStyle === "image";
 	const multiple = side.tabs.length > 1;
@@ -207,7 +210,7 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 			data-detail-pane
 			className={cn("flex h-full min-h-0 min-w-0 flex-1 flex-col", workspaceCardSurface)}
 		>
-			{minimalHeader ? (
+			{reading ? null : minimalHeader ? (
 				<header
 					data-shell-topbar
 					data-tauri-drag-region
@@ -363,10 +366,14 @@ function DesktopSide({ side, mode }: { side: SideStack; mode: LayoutMode }) {
 				<div
 					key={tab.key}
 					id={panelId(tab.key)}
-					{...(minimalHeader ? {} : { role: "tabpanel", "aria-labelledby": tabId(tab.key), tabIndex: 0 })}
+					{...(reading || minimalHeader ? {} : { role: "tabpanel", "aria-labelledby": tabId(tab.key), tabIndex: 0 })}
 					data-detail-tab-panel
 					hidden={tab.key !== side.active}
-					className={cn("min-h-0 flex-1 outline-none", tab.key === side.active && "flex flex-col")}
+					className={cn(
+						"min-h-0 flex-1 outline-none",
+						reading && "mx-auto w-full max-w-[calc(var(--width-reading)+2*var(--spacing-4))]",
+						tab.key === side.active && "flex flex-col",
+					)}
 				>
 					<SidePages
 						tab={tab}
@@ -398,7 +405,12 @@ function SidePages({
 	titleActions?: HTMLElement | null;
 }) {
 	const active = page ?? tab?.pages.at(-1);
-	const showBack = !tab || ((tab.hasParent || tab.pages.length > 1) && active?.desktopHeader !== "back-close");
+	const reading = active?.fillWorkspace && (!tab || mode === "wide");
+	const [tools, setTools] = useState<HTMLDivElement | null>(null);
+	const showBack =
+		!tab ||
+		(mode === "wide" && !!tab.pages[0]?.fillWorkspace) ||
+		((tab.hasParent || tab.pages.length > 1) && active?.desktopHeader !== "back-close");
 	const header = useChromeSize("--frame-header-height", showBack);
 	return (
 		<div data-shell-frame className="relative flex min-h-0 flex-1 flex-col">
@@ -410,14 +422,15 @@ function SidePages({
 								<ChevronLeft size={ICON_SIZE.lg} aria-hidden="true" />
 							</IconButton>
 						}
-						center={active?.title}
+						center={reading ? undefined : active?.title}
+						right={reading ? <div className="flex items-center gap-[var(--spacing-1)]" ref={setTools} /> : undefined}
 						titleAlign="start"
 						phone={!tab}
 					/>
 				</div>
 			) : null}
 			{page ? (
-				<SidePageFrame page={page} active mode={mode} desktop={false} titleActions={null} />
+				<SidePageFrame page={page} active mode={mode} desktop={false} titleActions={tools} />
 			) : (
 				tab?.pages.map((page) => (
 					<SidePageFrame
@@ -426,7 +439,7 @@ function SidePages({
 						active={page === active}
 						mode={mode}
 						desktop
-						titleActions={page === active ? titleActions : null}
+						titleActions={page === active ? (tools ?? titleActions) : null}
 					/>
 				))
 			)}
@@ -448,6 +461,7 @@ function SidePageFrame({
 	titleActions: HTMLElement | null;
 }) {
 	const [element, setElement] = useState<HTMLElement | null>(null);
+	const taskIcon = /^(?:goal|schedule|status-goal|status-schedule|status-item):/u.test(page.key) ? page.icon : null;
 	return (
 		<div hidden={!active} className="flex min-h-0 flex-1 flex-col">
 			<div
@@ -460,6 +474,21 @@ function SidePageFrame({
 				aria-label={page.title}
 				className="min-h-0 flex-1 touch-pan-y touch-pinch-zoom overflow-y-auto overscroll-contain"
 			>
+				{page.fillWorkspace && (!desktop || mode === "wide") && !page.ownHeading ? (
+					<h1
+						className={cn(
+							"px-[var(--spacing-4)] pt-[var(--spacing-4)] text-h1 font-semibold wrap-anywhere",
+							Boolean(taskIcon) && "flex items-start gap-[var(--spacing-2)]",
+						)}
+					>
+						{taskIcon ? (
+							<span aria-hidden className="flex h-[1lh] shrink-0 items-center [&_img]:size-[1em]">
+								{taskIcon}
+							</span>
+						) : null}
+						{page.title}
+					</h1>
+				) : null}
 				<ActionsSlot value={{ element, title: titleActions, desktop }}>
 					<ShellProvider value={{ mode, desktop, left: null, meOpen: false }}>{page.content}</ShellProvider>
 				</ActionsSlot>

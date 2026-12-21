@@ -179,26 +179,17 @@
 .memory-about-document .memory-markdown ol {
 	list-style: decimal;
 }
-/* An `entity:<id>` link in a file body or a timeline card (02 链接): the person's picture or initial,
-   then their name, opening their page in the existing file pane. */
 .memory-entity-link {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--spacing-1);
-	vertical-align: text-bottom;
+	display: inline;
 	padding: 0;
 	border: 0;
 	background: transparent;
 	color: var(--color-accent-text);
 	font: inherit;
-	text-decoration: underline;
 	cursor: pointer;
 }
 .memory-entity-link:hover {
-	color: var(--color-accent);
-}
-.memory-entity-link svg {
-	flex: none;
+	text-decoration: underline;
 }
 .memory-about-document .memory-markdown :is(a, .memory-markdown-link) {
 	color: var(--color-accent-text);

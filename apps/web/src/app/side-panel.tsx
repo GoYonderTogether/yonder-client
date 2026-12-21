@@ -43,6 +43,7 @@ function memberDetail(
 export function useSideStack({
 	layers,
 	settings,
+	readingComposer,
 	currentConversation,
 	history,
 	personId,
@@ -56,6 +57,7 @@ export function useSideStack({
 }: {
 	layers: DetailTabs;
 	settings: boolean;
+	readingComposer: boolean;
 	currentConversation: Conversation | undefined;
 	history: ReactNode;
 	personId: string | undefined;
@@ -171,6 +173,7 @@ export function useSideStack({
 								contacts={contacts ?? []}
 								statusText={statusText}
 								onDismiss={closeStatus}
+								onOpenActivity={(page) => layers.open({ kind: "page", page }, childPage(false))}
 								initialPreferences={initialPreferences}
 								settings={
 									configurable && (
@@ -348,7 +351,14 @@ export function useSideStack({
 					content: <MeetingPanelSlot />,
 				};
 			case "page":
-				return entry.page;
+				return /^(meeting|schedule|goal|status-goal|timeline):/u.test(key)
+					? {
+							...entry.page,
+							fillWorkspace: true,
+							useComposer: readingComposer,
+							ownHeading: /^meeting:[^:]+$/u.test(key),
+						}
+					: entry.page;
 		}
 	}
 }

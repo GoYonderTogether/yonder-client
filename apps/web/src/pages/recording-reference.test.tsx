@@ -153,7 +153,7 @@ describe("MessageContent recording references", () => {
 				links,
 			);
 			const button = screen.getByRole("button", { name: "预算片段" });
-			expect(button.querySelector("svg.lucide-mic")).toBeTruthy();
+			expect(button.querySelector("svg")).toBeNull();
 			fireEvent.click(button);
 			expect(open).toHaveBeenCalledExactlyOnceWith({ recordingId: RECORDING_ID, startMs: 80000 });
 			const external = container.querySelector('a[href="https://example.org"]');
@@ -226,7 +226,7 @@ describe("MemoryMarkdown recording references", () => {
 		const { container } = renderWithProviders(<MemoryMarkdown file={file} onOpen={onOpen} onEntry={onEntry} />, links);
 
 		const recButton = screen.getByRole("button", { name: "预算片段" });
-		expect(recButton.querySelector("svg.lucide-mic")).toBeTruthy();
+		expect(recButton.querySelector("svg")).toBeNull();
 		fireEvent.click(recButton);
 		expect(open).toHaveBeenCalledExactlyOnceWith({ recordingId: RECORDING_ID, startMs: 80000 });
 
@@ -302,9 +302,15 @@ describe("EntryDrawer recording references", () => {
 			sources: [
 				{
 					kind: "chat",
-					title: "讨论地点",
+					title: "同一句话",
 					count: 1,
 					target: { type: "conversation", conversationId: "cnv_1", messageId: "msg_1" },
+				},
+				{
+					kind: "chat",
+					title: "讨论地点",
+					count: 1,
+					target: { type: "conversation", conversationId: "cnv_1", messageId: "msg_2" },
 				},
 			],
 			deletable: false,
@@ -323,13 +329,17 @@ describe("EntryDrawer recording references", () => {
 		const { container } = renderWithProviders(<EntryDrawer entry={entry} actions={actions} />, links);
 
 		const recButton = screen.getByRole("button", { name: "预算片段" });
-		expect(recButton.querySelector("svg.lucide-mic")).toBeTruthy();
+		expect(recButton.querySelector("svg")).toBeNull();
 		fireEvent.click(recButton);
 		expect(open).toHaveBeenCalledExactlyOnceWith({ recordingId: RECORDING_ID, startMs: 80000 });
-		for (const name of [/地点原话/, /讨论地点/]) {
+		expect(screen.queryByRole("button", { name: /同一句话/ })).toBeNull();
+		for (const [name, message] of [
+			[/地点原话/, "msg_1"],
+			[/讨论地点/, "msg_2"],
+		] as const) {
 			open.mockClear();
 			fireEvent.click(screen.getByRole("button", { name }));
-			expect(open).toHaveBeenCalledExactlyOnceWith({ conversation: "cnv_1", message: "msg_1" }, entry.id);
+			expect(open).toHaveBeenCalledExactlyOnceWith({ conversation: "cnv_1", message }, entry.id);
 		}
 
 		expect(screen.getByRole("button", { name: "打开 刀哥" })).toBeTruthy();
@@ -346,7 +356,7 @@ describe("ItemSessionTitle recording references", () => {
 		const { container } = renderWithProviders(<ItemSessionTitle id="item_1" title={title} canRename />, links);
 
 		const recButton = screen.getByRole("button", { name: "预算片段" });
-		expect(recButton.querySelector("svg.lucide-mic")).toBeTruthy();
+		expect(recButton.querySelector("svg")).toBeNull();
 		fireEvent.click(recButton);
 		expect(open).toHaveBeenCalledExactlyOnceWith({ recordingId: RECORDING_ID, startMs: 80000 });
 		expect(screen.getByText("坏录音")).toBeTruthy();

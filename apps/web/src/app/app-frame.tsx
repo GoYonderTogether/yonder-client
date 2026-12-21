@@ -234,6 +234,7 @@ function Frame() {
 		settings: meOpen,
 		// The workspace composer may use a Bot even when no chat is foregrounded.
 		currentConversation: chatTab ? conversation : undefined,
+		readingComposer: !meOpen && chat.allowReadingQuote,
 		history,
 		personId: person?.id,
 		defaultBot: bot,

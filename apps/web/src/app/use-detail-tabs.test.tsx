@@ -51,6 +51,14 @@ function Harness({ desktop }: { desktop: boolean }) {
 			<button type="button" onClick={() => tabs.push({ kind: "member", handle: "nested" })}>
 				Open nested member
 			</button>
+			<button
+				type="button"
+				onClick={() =>
+					tabs.open({ kind: "page", page: { key: "meeting:test", title: "Recording", content: <p>Original</p> } })
+				}
+			>
+				Open recording
+			</button>
 			<button type="button" onClick={() => tabs.back()}>
 				Back
 			</button>
@@ -225,5 +233,19 @@ test("legacy /tasks/scheduled shares the /tasks scope while task details stay se
 	expect(active()).toHaveTextContent("closed collapsed");
 	await act(() => router.navigate("/tasks/scheduled?source=legacy"));
 	expect(active()).toHaveTextContent("group:a open");
+	close();
+});
+
+test("browser back follows the desktop recording trail and leaves other tabs intact", async () => {
+	const { router, close } = mount("/memory", true);
+	click("Open member");
+	click("Open recording");
+	click("Open nested member");
+	expect(screen.getByLabelText("Current detail depth")).toHaveTextContent("2");
+	await act(() => router.navigate(-1));
+	expect(screen.getByLabelText("Current detail depth")).toHaveTextContent("1");
+	expect(active()).toHaveTextContent("meeting:test");
+	await act(() => router.navigate(-1));
+	expect(active()).toHaveTextContent("member:someone");
 	close();
 });

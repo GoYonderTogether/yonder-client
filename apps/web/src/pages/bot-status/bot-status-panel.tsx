@@ -1,4 +1,4 @@
-import type { Conversation, ConversationMember, Member } from "@yonder/protocol";
+import type { BotStatusEntry, Conversation, ConversationMember, ItemSummary, Member } from "@yonder/protocol";
 import { Avatar, cn, Segmented, useDragScroll } from "@yonder/ui-components";
 import { useBotStatus, useItems, useMessages } from "@yonder/ui-data";
 import { type SidePage, useShellChrome, useSidePanel } from "@yonder/ui-shell";
@@ -11,7 +11,10 @@ import { useBotChoices } from "../../app/use-bot-choices.tsx";
 import { BotName } from "../../features/members/bots/bot-name.tsx";
 import { MemoryChangesPane } from "../memory-updated-line.tsx";
 import { SchedulePanel } from "../schedule-panel.tsx";
+import { TaskIcon } from "../task-icon.tsx";
 import { UnreadBadge } from "../unread-badge.tsx";
+import { ActivityDetail } from "./activity-detail.tsx";
+import { activityIcon } from "./activity-item.ts";
 import { ActivityList } from "./activity-list.tsx";
 import { isLocalPreview } from "./is-local-preview.ts";
 
@@ -26,6 +29,7 @@ export function BotStatusPanel({
 	conversation,
 	contacts,
 	onDismiss,
+	onOpenActivity,
 	onOpenIdentity,
 	settings,
 	initialPreferences = false,
@@ -38,6 +42,7 @@ export function BotStatusPanel({
 	conversation: Conversation | undefined;
 	contacts: readonly Member[];
 	onDismiss?: () => void;
+	onOpenActivity?: (page: SidePage) => void;
 	onOpenIdentity: (preferences: boolean) => void;
 	settings?: ReactNode;
 	initialPreferences?: boolean;
@@ -77,15 +82,11 @@ export function BotStatusPanel({
 	const scopedItems = [
 		...(status.data?.items ?? items.data?.pages.flatMap((page) => page.items) ?? []),
 		...older.flatMap((page) => page.items ?? []),
-	].filter(
-		(item) =>
-			(!scope || item.conversationId === scope) &&
-			(item.state !== "waiting_user" || Date.parse(item.endedAt ?? item.startedAt) >= threshold),
-	);
+	].filter((item) => !scope || item.conversationId === scope);
 	const messages = history.data?.pages.flatMap((page) => page.items) ?? [];
 	// Full-screen status already has its own browser Back entry.
 	const visit = (path: string, state?: { statusMessageId: string }) => void navigate(path, { replace: full, state });
-	const openItem = (id: string) => visit(`/tasks/${encodeURIComponent(id)}`);
+
 	const jump = (conversationId: string, messageId: string) => {
 		if (conversationId === conversation?.id) {
 			window.dispatchEvent(new CustomEvent("yonder:message-jump", { detail: { conversationId, messageId } }));
@@ -94,13 +95,36 @@ export function BotStatusPanel({
 		} else visit(`/messages/${encodeURIComponent(conversationId)}`, { statusMessageId: messageId });
 	};
 	const openPanel = (page: SidePage) => {
-		if (onDismiss) {
-			onDismiss();
-			side.open(page);
-		} else side.push(page);
+		if (onOpenActivity) onOpenActivity(page);
+		else side.push(page);
 	};
-	const openSchedule = (id: string, title: string) =>
-		openPanel({ key: `status-schedule:${id}`, title, content: <SchedulePanel scheduleId={id} /> });
+	const sameChat = (botId: string, chatId: string) =>
+		owner &&
+		conversation?.kind === "direct" &&
+		!conversation.visit &&
+		!conversation.closedReason &&
+		botId === bot.memberId &&
+		chatId === conversation.id;
+	const openItem = (item: ItemSummary) => {
+		const useComposer = sameChat(item.botMemberId, item.conversationId);
+		openPanel({
+			key: `status-item:${item.id}`,
+			title: item.title,
+			icon: <TaskIcon title={item.title} iconId={activityIcon(item)} variant="soft" />,
+			fillWorkspace: true,
+			useComposer,
+			content: <ActivityDetail summary={item} quote={useComposer && primary} dismissStatus={onDismiss} />,
+		});
+	};
+	const openSchedule = (id: string, title: string, entry: BotStatusEntry) =>
+		openPanel({
+			key: `status-schedule:${id}`,
+			icon: <TaskIcon title={title} iconId={activityIcon(entry)} variant="soft" />,
+			title,
+			fillWorkspace: true,
+			useComposer: sameChat(entry.botId, entry.conversationId),
+			content: <SchedulePanel scheduleId={id} />,
+		});
 	return (
 		<div
 			className={cn(

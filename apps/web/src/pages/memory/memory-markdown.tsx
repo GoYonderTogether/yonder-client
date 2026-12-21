@@ -2,9 +2,12 @@ import { messageMarkdownOptions } from "@yonder/chat-presentation";
 import type { MemoryFileContent } from "@yonder/protocol";
 import { ImageOff } from "lucide-react";
 import Markdown, { type MarkdownToJSX, RuleType } from "markdown-to-jsx";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ProductLinkContext } from "../../app/product-links.ts";
 import { useReadingSource } from "../../app/reading-source.tsx";
+import { useAppNotice } from "../../features/shared/notice.tsx";
+import { ProductReference } from "../product-reference.tsx";
 import { isSiteRecordingLink, RecordingReference } from "../recording-reference.tsx";
 import { EntityLink, entityIdOf } from "./memory-entity-link.tsx";
 import { quoteText } from "./timeline/timeline-metadata.ts";
@@ -25,6 +28,9 @@ export function MemoryMarkdown({
 	onEntry?: (id: string) => void;
 }) {
 	const reading = useReadingSource();
+	const links = useContext(ProductLinkContext);
+	const notice = useAppNotice();
+	const { t } = useTranslation();
 	const content = memoryBody(file.content);
 	const heading = document && /^#[ \t]+([^\n]+)(?:\n|$)/u.exec(content);
 	const body = heading && heading[1]?.trim() === file.title ? content.slice(heading[0].length).trimStart() : content;
@@ -62,6 +68,29 @@ export function MemoryMarkdown({
 									>
 										{renderChildren(node.children, state)}
 									</a>
+								);
+							if (!entry && node.target.startsWith("#")) {
+								const fragment = node.target.slice(1);
+								return (
+									<a
+										key={state.key}
+										href={node.target}
+										onClick={(event) => {
+											event.preventDefault();
+											const fileRoot = event.currentTarget.closest(".memory-file-body");
+											if (!fileRoot || !focusFragment(fileRoot, fragment))
+												notice({ key: "file-anchor", tone: "warning", text: t("chat.quoteUnavailable") });
+										}}
+									>
+										{renderChildren(node.children, state)}
+									</a>
+								);
+							}
+							if (!isSiteRecordingLink(node.target) && links?.resolve(node.target))
+								return (
+									<span className="message-content" key={state.key}>
+										<ProductReference href={node.target} label={plainText(node.children) || node.target} />
+									</span>
 								);
 							const entityId = entityIdOf(node.target);
 							if (entityId) return <EntityLink key={state.key} id={entityId} text={plainText(node.children)} />;
@@ -197,4 +226,51 @@ function wikiLinks(text: string, file: MemoryFileContent, onOpen: (path: string)
 		start = match.index + match[0].length;
 	}
 	return [...children, text.slice(start)];
+}
+
+// Scope anchors to the current reader. Another open note can contain the same heading.
+function focusFragment(root: Element, fragment: string) {
+	let value: string;
+	try {
+		value = decodeURIComponent(fragment);
+	} catch {
+		return false;
+	}
+	const text = value.startsWith(":~:text=") ? value.slice(8).trim() : "";
+	if (!value || (value.startsWith(":~:text=") && !text)) return false;
+	const nodes = [
+		...root.querySelectorAll<HTMLElement>(
+			text ? "p,li:not(:has(p)),blockquote:not(:has(p))" : "[id],h1,h2,h3,h4,h5,h6",
+		),
+	];
+	const matches = nodes.filter((el) =>
+		text ? el.textContent?.includes(text) : el.id === value || el.textContent?.trim() === value,
+	);
+	const target = matches[0];
+	if (!target || matches.length !== 1) return false;
+	const content = target.textContent ?? "";
+	const start = text ? content.indexOf(text) : 0;
+	if (text && content.indexOf(text, start + 1) !== -1) return false;
+	const range = document.createRange();
+	range.selectNodeContents(target);
+	if (text) {
+		const end = start + text.length;
+		const walker = document.createTreeWalker(target, NodeFilter.SHOW_TEXT);
+		let index = 0;
+		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+			const next = index + (node.nodeValue?.length ?? 0);
+			if (index <= start && next > start) range.setStart(node, start - index);
+			if (next >= end) {
+				range.setEnd(node, end - index);
+				break;
+			}
+			index = next;
+		}
+	}
+	target.tabIndex = -1;
+	target.focus({ preventScroll: true });
+	target.scrollIntoView({ block: "center" });
+	document.getSelection()?.removeAllRanges();
+	document.getSelection()?.addRange(range);
+	return true;
 }

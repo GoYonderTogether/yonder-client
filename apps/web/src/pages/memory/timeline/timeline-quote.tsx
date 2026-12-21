@@ -1,4 +1,4 @@
-import { BRANDS, type BrandId } from "@yonder/protocol";
+import { BRANDS, type BrandId, type MemoryEntry } from "@yonder/protocol";
 import { BrandIcon } from "@yonder/ui-components";
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
@@ -31,16 +31,18 @@ export function brandOfQuoteSource(source: string): BrandId | undefined {
 /** The owner's own words, quoted inside the card: the brand's official icon, the line, who it was for. */
 export function QuoteBlock({
 	quote,
+	entities,
 	metadata,
 	entryAt,
 }: {
+	entities?: MemoryEntry["entities"];
 	entryAt?: string;
 	quote: { text: string; source: string };
 	metadata?: { fromOwner?: boolean | null; sourceUrl?: string; sender?: string; group?: boolean } | undefined;
 }) {
 	const { t, i18n } = useTranslation();
 	const [opened, setOpened] = useState(false);
-	const line = <EntityText text={quoteText(quote.text)} />;
+	const line = <EntityText entities={entities} text={quoteText(quote.text)} />;
 	const self = metadata?.fromOwner === true;
 	const sender = self ? t("members.group.you") : typeof metadata?.sender === "string" ? metadata.sender : "";
 	const brand = brandOfQuoteSource(quote.source);
@@ -61,21 +63,19 @@ export function QuoteBlock({
 		>
 			{metadata?.fromOwner !== true && sender && !quote.source.includes(sender) ? (
 				<figcaption className="tl-quote-source">
-					<EntityText text={sender} />
+					<EntityText entities={entities} text={sender} />
 				</figcaption>
 			) : null}
 			<blockquote className="tl-quote-text">
-				{metadata?.sourceUrl && /^https?:\/\//iu.test(metadata.sourceUrl) ? (
-					<a href={metadata.sourceUrl} referrerPolicy="no-referrer" rel="noreferrer">
-						{line}
-					</a>
-				) : (
-					line
-				)}
+				<EntityText
+					entities={entities}
+					text={quoteText(quote.text)}
+					sourceUrl={metadata?.sourceUrl && /^https?:\/\//iu.test(metadata.sourceUrl) ? metadata.sourceUrl : undefined}
+				/>
 			</blockquote>
 			<figcaption className="tl-quote-source">
 				{brand ? <BrandIcon name={brand} size={16} {...(title ? { title } : {})} /> : null}
-				<EntityText text={quote.source} />
+				<EntityText entities={entities} text={quote.source} />
 				<button
 					type="button"
 					className="tl-quote-open"

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import type { Goal } from "@yonder/protocol";
+import type { Goal, Schedule } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -9,6 +9,7 @@ import { GoalPanel } from "./goal-panel.tsx";
 
 const model = vi.hoisted(() => ({
 	goals: [] as Goal[],
+	plan: undefined as Schedule | undefined,
 	change: vi.fn(),
 	remove: vi.fn(),
 	close: vi.fn(),
@@ -17,7 +18,11 @@ const model = vi.hoisted(() => ({
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
 	useGoals: () => ({ data: { items: model.goals }, isError: false }),
-	useSchedules: () => ({ data: { items: [] }, refetch: async () => {} }),
+	useSchedule: () => ({ data: model.plan }),
+	useSchedules: () => ({
+		data: { items: model.plan ? [{ ...model.plan, goalId: "goal_events" }] : [] },
+		refetch: async () => {},
+	}),
 	useChangeGoal: () => ({ mutate: model.change, isPending: false, error: null }),
 	useRemoveGoal: () => ({ mutate: model.remove, isPending: false, error: null }),
 }));
@@ -55,6 +60,7 @@ function menu(names: string[]) {
 }
 
 beforeEach(() => {
+	model.plan = undefined;
 	for (const fn of [model.change, model.remove, model.close, model.ask]) fn.mockReset();
 });
 
@@ -119,4 +125,24 @@ test("pause, resume, stop and hand-off are no longer app controls", () => {
 	}
 	// The transfer history the Bot recorded still reads.
 	expect(screen.getByRole("button", { name: "More" })).toBeVisible();
+});
+
+test.each([true, false])("only reads dated history from a matching goal (%s)", (matches) => {
+	model.goals = [goal];
+	model.plan = {
+		id: "plan",
+		title: "Every morning",
+		goalId: matches ? goal.id : "another",
+		kind: "daily",
+		at: "09:00",
+		progressHistory: ["找到了两场", "原来只有一场", "原来只有一场"].map((text, i) => ({
+			id: String(i),
+			at: new Date(Date.UTC(2026, 10, 20 - i)).toISOString(),
+			text,
+		})),
+	} as Schedule;
+	const { container } = show();
+	expect(screen.getAllByText("找到了两场")).toHaveLength(1);
+	expect(screen.queryAllByText("原来只有一场")).toHaveLength(matches ? 1 : 0);
+	expect(container.querySelectorAll("time")).toHaveLength(matches ? 2 : 0);
 });

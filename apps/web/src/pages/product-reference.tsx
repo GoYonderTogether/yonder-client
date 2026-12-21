@@ -1,34 +1,14 @@
 import { ICON_SIZE } from "@yonder/ui-tokens";
-import {
-	Clock3,
-	Globe,
-	History,
-	MessageSquareQuote,
-	MonitorSmartphone,
-	Notebook,
-	Settings,
-	SquareCheckBig,
-	UserRound,
-} from "lucide-react";
+import { Globe } from "lucide-react";
 import { useContext } from "react";
-import { ProductLinkContext, type ProductTarget } from "../app/product-links.ts";
+import { ProductLinkContext } from "../app/product-links.ts";
 import {
 	isRecordingTarget,
 	isSiteRecordingLink,
 	RecordingReference,
+	ReferenceButton,
 	shortReferenceLabel,
 } from "./recording-reference.tsx";
-
-function pillIcon(id: string, target: ProductTarget) {
-	if ("message" in target && target.message) return MessageSquareQuote;
-	if ("conversation" in target && target.conversation) return History;
-	if (id === "devices" || id === "device-add" || id === "system-permissions") return MonitorSmartphone;
-	if (id === "timeline") return Clock3;
-	if (id === "memory") return Notebook;
-	if (id === "tasks") return SquareCheckBig;
-	if (id === "bot-profile" || id === "profile") return UserRound;
-	return Settings;
-}
 
 export function ProductReference({ href, label, memoryEntry }: { href: string; label: string; memoryEntry?: string }) {
 	const links = useContext(ProductLinkContext);
@@ -43,16 +23,12 @@ export function ProductReference({ href, label, memoryEntry }: { href: string; l
 			</a>
 		);
 	}
-	const Icon = pillIcon(new URL(href).pathname.slice(6), target);
 	return (
-		<button
-			type="button"
-			className="message-web-reference message-product-pill"
-			title={label}
-			onClick={() => (memoryEntry ? links.open(target, memoryEntry) : links.open(target))}
-		>
-			<Icon aria-hidden size={ICON_SIZE.sm} />
-			{shortLabel}
-		</button>
+		<ReferenceButton
+			href={href}
+			label={label}
+			canPreview={Boolean(target.message)}
+			onOpen={() => (memoryEntry ? links.open(target, memoryEntry) : links.open(target))}
+		/>
 	);
 }

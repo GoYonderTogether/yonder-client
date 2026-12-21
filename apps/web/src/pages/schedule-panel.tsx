@@ -1,6 +1,7 @@
+import type { ScheduleRun } from "@yonder/protocol";
 import { IconButton, ListGroup, ListRow, Menu } from "@yonder/ui-components";
 import { ApiError, useGoals, useSchedule, useScheduleActions } from "@yonder/ui-data";
-import { ConfirmDialog, useSidePanel } from "@yonder/ui-shell";
+import { ConfirmDialog, SidePageActions, useSidePanel } from "@yonder/ui-shell";
 import { Ellipsis } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,7 +9,11 @@ import { useLocation, useNavigate } from "react-router";
 import { useAskMainBot } from "../app/ask-main-bot.tsx";
 import { GoalPanel } from "./goal-panel.tsx";
 import { itemFailure } from "./items-format.ts";
+import { MessageContent } from "./message-content.tsx";
+import { EarlierEvidence } from "./reference-history.tsx";
 import { describePlan, formatInstant, planStatusKey, resultWord } from "./schedule-format.ts";
+import { TaskIcon } from "./task-icon.tsx";
+import { WatchSource } from "./watch-origin.tsx";
 
 /**
  * One recurring plan, opened from the goals tab: what it does, when, and how its last runs went.
@@ -16,7 +21,7 @@ import { describePlan, formatInstant, planStatusKey, resultWord } from "./schedu
  * the draft) or deletes it; pausing and resuming are the Bot's own tools. A plan the system stopped
  * says so in one word, with no control.
  */
-export function SchedulePanel({ scheduleId }: { scheduleId: string }) {
+export function SchedulePanel({ scheduleId, fromGoal = false }: { scheduleId: string; fromGoal?: boolean }) {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
 	const side = useSidePanel();
@@ -35,125 +40,174 @@ export function SchedulePanel({ scheduleId }: { scheduleId: string }) {
 			</p>
 		);
 	const status = planStatusKey(schedule.status);
-	const goal = goals.data?.items.find((entry) => entry.id === schedule.goalId);
+	const goal =
+		!goals.isError && !schedules.isError ? goals.data?.items.find((entry) => entry.id === schedule.goalId) : undefined;
 	const contents = schedule.action === "reminder" ? schedule.message : schedule.instruction;
-	const blocked = schedule.blockedReason ?? schedule.lastReason;
+
+	const blocked = schedule.blockedReason ?? (schedule.lastResult === "failed" ? schedule.lastReason : null);
 	const failure = actions.remove.error
 		? actions.remove.error instanceof ApiError
 			? t(actions.remove.error.messageKey)
 			: t("tasks.actionFailed")
 		: null;
+	const rows = (runs: ScheduleRun[]) =>
+		runs.map((run) => {
+			const path = run.outputMessageId
+				? `/messages/${encodeURIComponent(schedule.conversationId)}`
+				: run.itemId
+					? `/tasks/${encodeURIComponent(run.itemId)}`
+					: undefined;
+			return (
+				<ListRow
+					key={run.id}
+					title={formatInstant(schedule.timezone, run.scheduledFor, locale)}
+					subtitle={[
+						run.id === schedule.recentRuns[0]?.id ? t("tasks.latestRun") : null,
+						run.reason ? itemFailure(run.reason, locale).text : null,
+						run.outputMessageId ? t("tasks.outputSource") : run.itemId ? t("tasks.runSource") : null,
+					]
+						.filter(Boolean)
+						.join(" · ")}
+					trailing={run.result ? resultWord(run.result, t, schedule.action) : undefined}
+					chevron={Boolean(path)}
+					disabled={!path}
+					onClick={() => {
+						if (!path) return;
+						if (run.outputMessageId && location.pathname === path) {
+							window.dispatchEvent(
+								new CustomEvent("yonder:message-jump", {
+									detail: { conversationId: schedule.conversationId, messageId: run.outputMessageId },
+								}),
+							);
+							side.close();
+						} else void navigate(path, { state: { statusMessageId: run.outputMessageId } });
+					}}
+				/>
+			);
+		});
 	const items = [
 		{ id: "edit", label: t("app.edit") },
 		{ id: "delete", label: t("tasks.delete"), tone: "danger" as const },
 	];
 	return (
-		<div className="flex flex-col gap-[var(--spacing-4)] p-[var(--spacing-4)]">
-			<div className="flex items-start justify-between gap-[var(--spacing-3)]">
-				<div className="flex min-w-0 flex-col gap-[var(--spacing-1)]">
-					{schedule.nextRunAt ? (
-						<p className="text-caption text-[var(--color-text-secondary)]">
-							{t("tasks.nextRun", { at: formatInstant(schedule.timezone, schedule.nextRunAt, locale) })}
+		<WatchSource origin={{ kind: "schedule", id: schedule.id }}>
+			<div className="w-full p-[var(--spacing-4)]">
+				<SidePageActions placement="title">
+					<Menu
+						label={t("app.more")}
+						align="end"
+						items={items}
+						onSelect={(id) => {
+							if (id === "delete") return setDeleting(true);
+							if (id === "edit") ask(t("tasks.presetScheduleEdit", { title: schedule.title }));
+						}}
+						trigger={(props) => (
+							<IconButton {...props} size="sm" aria-label={t("app.more")} disabled={actions.remove.isPending}>
+								<Ellipsis size={18} aria-hidden="true" />
+							</IconButton>
+						)}
+					/>
+				</SidePageActions>
+				<article className="flex flex-col gap-[var(--spacing-4)] wrap-anywhere">
+					<p className="text-caption text-[var(--color-text-secondary)]">
+						<span>{t(status ?? "tasks.scheduleActive")}</span> · {describePlan(schedule, t)}
+					</p>
+					{failure ? (
+						<p role="alert" className="text-caption text-[var(--color-danger)]">
+							{failure}
 						</p>
 					) : null}
-					{status ? <p className="text-caption text-[var(--color-text-tertiary)]">{t(status)}</p> : null}
-				</div>
-				<Menu
-					label={t("app.more")}
-					align="end"
-					items={items}
-					onSelect={(id) => {
-						if (id === "delete") return setDeleting(true);
-						if (id === "edit") ask(t("tasks.presetScheduleEdit", { title: schedule.title }));
+					{blocked ? (
+						<p className="text-caption text-[var(--color-danger)]">{itemFailure(blocked, locale).text}</p>
+					) : null}
+					{schedule.lastResult ? (
+						<p className="text-body">
+							{[
+								t("tasks.latestRun"),
+								resultWord(schedule.lastResult, t, schedule.action),
+								schedule.lastRunAt ? formatInstant(schedule.timezone, schedule.lastRunAt, locale) : null,
+							]
+								.filter(Boolean)
+								.join(" · ")}
+						</p>
+					) : null}
+					{!schedule.goalId && contents && contents !== schedule.title ? (
+						<MessageContent body={contents} fromPerson enableReferences />
+					) : null}
+					{goal ? (
+						<ListGroup appearance="plain">
+							<ListRow
+								title={goal.title}
+								leading={<TaskIcon title={goal.title} variant="soft" />}
+								chevron
+								onClick={() =>
+									fromGoal
+										? side.back()
+										: side.push({
+												key: `status-goal:${goal.id}`,
+												title: goal.title,
+												icon: <TaskIcon title={goal.title} variant="soft" />,
+												content: <GoalPanel goalId={goal.id} parentScheduleId={schedule.id} />,
+											})
+								}
+							/>
+						</ListGroup>
+					) : null}
+				</article>
+				<aside className="mt-[var(--spacing-5)] text-caption text-[var(--color-text-secondary)]">
+					<details key={scheduleId}>
+						<summary className="cursor-pointer">{t("tasks.scheduleDetails")}</summary>
+						<div className="mt-[var(--spacing-3)] flex flex-col gap-[var(--spacing-3)]">
+							<p>
+								{schedule.timezone} · {t("botStatus.createdBy")}{" "}
+								{t(schedule.createdBy === "user" ? "botStatus.createdByUser" : "botStatus.createdByBot")}
+							</p>
+							{schedule.status === "active" &&
+							schedule.nextRunAt &&
+							Date.parse(schedule.nextRunAt) > Date.now() &&
+							schedule.kind !== "once" ? (
+								<p>{t("tasks.nextRun", { at: formatInstant(schedule.timezone, schedule.nextRunAt, locale) })}</p>
+							) : null}
+							{schedule.goalId && contents && contents !== schedule.title ? (
+								<div className="text-caption text-[var(--color-text-secondary)] wrap-anywhere">
+									<MessageContent body={contents} fromPerson enableReferences />
+								</div>
+							) : null}
+							{schedule.recentRuns.length ? (
+								<ListGroup appearance="plain" title={t("tasks.runsTitle")}>
+									{rows(schedule.recentRuns)}
+									{schedule.recentRuns[4] ? (
+										<EarlierEvidence<ScheduleRun>
+											scope={["schedule", scheduleId]}
+											initial={schedule.recentRuns[4].scheduledFor}
+											fetch={async (api, before) => {
+												const page = await api.scheduleRuns(scheduleId, before);
+												return { items: page.items, next: page.before };
+											}}
+											render={rows}
+										/>
+									) : null}
+								</ListGroup>
+							) : null}
+						</div>
+					</details>
+				</aside>
+				<ConfirmDialog
+					open={deleting}
+					title={t("tasks.delete")}
+					body={schedule.title}
+					confirmLabel={t("tasks.delete")}
+					cancelLabel={t("app.cancel")}
+					closeLabel={t("app.close")}
+					backLabel={t("app.back")}
+					busy={actions.remove.isPending}
+					onCancel={() => setDeleting(false)}
+					onConfirm={() => {
+						actions.remove.mutate(schedule.id, { onSuccess: () => void side.close() });
+						setDeleting(false);
 					}}
-					trigger={(props) => (
-						<IconButton {...props} size="sm" aria-label={t("app.more")} disabled={actions.remove.isPending}>
-							<Ellipsis size={18} aria-hidden="true" />
-						</IconButton>
-					)}
 				/>
 			</div>
-			{failure ? (
-				<p role="alert" className="text-caption text-[var(--color-danger)]">
-					{failure}
-				</p>
-			) : null}
-			<ListGroup>
-				<ListRow
-					disabled
-					title={t("botStatus.rule")}
-					subtitle={`${describePlan(schedule, t)} · ${schedule.timezone}`}
-				/>
-				{contents ? (
-					<ListRow
-						disabled
-						title={t("botStatus.contents")}
-						subtitle={<span className="whitespace-pre-wrap wrap-anywhere">{contents}</span>}
-					/>
-				) : null}
-				<ListRow
-					disabled
-					title={t("botStatus.createdBy")}
-					subtitle={t(schedule.createdBy === "user" ? "botStatus.createdByUser" : "botStatus.createdByBot")}
-				/>
-				{goal ? (
-					<ListRow
-						title={goal.title}
-						chevron
-						onClick={() =>
-							side.push({ key: `status-goal:${goal.id}`, title: goal.title, content: <GoalPanel goalId={goal.id} /> })
-						}
-					/>
-				) : null}
-			</ListGroup>
-			{blocked ? <p className="text-caption text-[var(--color-danger)]">{itemFailure(blocked, locale).text}</p> : null}
-			{schedule.recentRuns.length ? (
-				<ListGroup title={t("tasks.runsTitle")}>
-					{schedule.recentRuns.map((run) => {
-						const path = run.outputMessageId
-							? `/messages/${encodeURIComponent(schedule.conversationId)}`
-							: run.itemId
-								? `/tasks/${encodeURIComponent(run.itemId)}`
-								: undefined;
-						return (
-							<ListRow
-								key={run.id}
-								title={formatInstant(schedule.timezone, run.scheduledFor, locale)}
-								subtitle={run.reason ? itemFailure(run.reason, locale).text : undefined}
-								trailing={run.result ? resultWord(run.result, t, schedule.action) : undefined}
-								chevron={Boolean(path)}
-								disabled={!path}
-								onClick={() => {
-									if (!path) return;
-									if (run.outputMessageId && location.pathname === path) {
-										window.dispatchEvent(
-											new CustomEvent("yonder:message-jump", {
-												detail: { conversationId: schedule.conversationId, messageId: run.outputMessageId },
-											}),
-										);
-										side.close();
-									} else void navigate(path, { state: { statusMessageId: run.outputMessageId } });
-								}}
-							/>
-						);
-					})}
-				</ListGroup>
-			) : null}
-			<ConfirmDialog
-				open={deleting}
-				title={t("tasks.delete")}
-				body={schedule.title}
-				confirmLabel={t("tasks.delete")}
-				cancelLabel={t("app.cancel")}
-				closeLabel={t("app.close")}
-				backLabel={t("app.back")}
-				busy={actions.remove.isPending}
-				onCancel={() => setDeleting(false)}
-				onConfirm={() => {
-					actions.remove.mutate(schedule.id, { onSuccess: () => void side.close() });
-					setDeleting(false);
-				}}
-			/>
-		</div>
+		</WatchSource>
 	);
 }

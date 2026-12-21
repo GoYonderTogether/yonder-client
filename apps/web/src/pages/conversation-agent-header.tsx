@@ -3,13 +3,18 @@ import type { Conversation, ConversationMember, Member } from "@yonder/protocol"
 import { Avatar, cn, IconButton } from "@yonder/ui-components";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Ellipsis, Search } from "lucide-react";
-import { useContext, useLayoutEffect, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type ChatPopoverContent, type WebChatAnchor, WebChatPopover } from "../app/web-chat-popover.tsx";
 import { BotName } from "../features/members/index.ts";
 import { botAvatarLook } from "../features/shared/bot-avatar-art.ts";
 import { BotMotion } from "./bot-motion.tsx";
-import { ConversationActions, ConversationSearch, type HistoryProps } from "./conversation-search.tsx";
+import {
+	ConversationActions,
+	ConversationSearch,
+	type HistoryProps,
+	type SearchReturn,
+} from "./conversation-search.tsx";
 import { MessageMenu, pauseReplyMenuItem } from "./message-menu.tsx";
 import { BotTabWork } from "./unread-badge.tsx";
 import { type BotActivity, useBotAction } from "./use-bot-action.ts";
@@ -179,6 +184,7 @@ export function ConversationSettingsButton({
 }) {
 	const { t } = useTranslation();
 	const searchOnly = bot && history.conversation.isPrimary;
+	const resume = useRef<SearchReturn | null>(null);
 	const [searching, setSearching] = useState(false);
 	const label = t(searchOnly ? "messages.searchHistory" : bot ? "messages.actions" : "chat.settings");
 	const Icon = searchOnly ? Search : Ellipsis;
@@ -200,7 +206,12 @@ export function ConversationSettingsButton({
 			<>
 				{trigger()}
 				{searching && (
-					<ConversationSearch key={history.conversation.id} {...history} close={() => setSearching(false)} />
+					<ConversationSearch
+						key={history.conversation.id}
+						{...history}
+						resume={resume}
+						close={() => setSearching(false)}
+					/>
 				)}
 			</>
 		);

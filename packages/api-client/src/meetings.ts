@@ -130,6 +130,15 @@ export function meetingEndpoints(client: ApiClient) {
 		meeting(id: string): Promise<MeetingRecord> {
 			return client.request(`/v1/meetings/${encodeURIComponent(id)}`);
 		},
+		meetingPersonEntries(
+			id: string,
+			personId: string,
+			offset: number,
+		): Promise<{ items: NonNullable<MeetingRecord["relatedPeople"]>[number]["entries"] }> {
+			return client.request(
+				`/v1/meetings/${encodeURIComponent(id)}/people/${encodeURIComponent(personId)}?offset=${offset}`,
+			);
+		},
 		uploadMeetingSegment(id: string, index: number, bytes: Blob, signal?: AbortSignal): Promise<MeetingRecord> {
 			return client.request(`/v1/meetings/${encodeURIComponent(id)}/segments/${index}`, {
 				raw: { bytes, contentType: "audio/wav" },

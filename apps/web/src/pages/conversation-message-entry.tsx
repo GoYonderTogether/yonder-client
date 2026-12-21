@@ -61,6 +61,7 @@ export interface MessageEntryProps {
 	message: CachedMessage;
 	self: boolean;
 	sourceOnAvatar?: boolean;
+	sharedConversation?: boolean;
 	sourceMessages?: ReadonlyMap<string, CachedMessage>;
 	showGroupBotStatus?: boolean;
 	disconnected: boolean;
@@ -81,6 +82,7 @@ export function MessageEntry({
 	self,
 	showGroupBotStatus,
 	sourceOnAvatar,
+	sharedConversation,
 	sourceMessages,
 	disconnected,
 	onResend,
@@ -207,6 +209,7 @@ export function MessageEntry({
 						) : (
 							<MessageContent
 								body={message.body}
+								sharedSources={sharedConversation ? sourceMessages : undefined}
 								fromPerson={message.senderKind === "person"}
 								enableReferences={message.senderKind === "bot" && Boolean(sourceMessages)}
 								streaming={message.streaming}
@@ -260,8 +263,8 @@ export function MessageEntry({
 				</span>
 			) : null}
 			{message.reaction ? <span>{message.reaction}</span> : null}
-			<ReplyReferences run={message.run} />
-			<MessageSources run={message.run} messages={sourceMessages} />
+			{!sharedConversation && <ReplyReferences run={message.run} />}
+			<MessageSources run={message.run} messages={sourceMessages} shared={sharedConversation} />
 			{message.run?.status === "cancelled" && message.body?.trim() ? (
 				<span className="text-caption text-[var(--color-text-secondary)]">{t("botStatus.stopped")}</span>
 			) : null}

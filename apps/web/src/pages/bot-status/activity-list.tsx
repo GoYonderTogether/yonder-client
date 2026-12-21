@@ -6,18 +6,23 @@ import type {
 	Member,
 	MemoryUpdateChange,
 	Message,
+	TaskIconId,
 } from "@yonder/protocol";
-import { Card, EmptyState, InlineError, ListGroup, ListValue, LoadingRow } from "@yonder/ui-components";
+import { EmptyState, InlineError, ListGroup, ListValue, LoadingRow } from "@yonder/ui-components";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { cleanSummary, itemFailure, itemGroup, itemGroupKey, itemTimeLabel, localDay } from "../items-format.ts";
 import { useMinute } from "../memory/memory-format.ts";
+import { messagePreview } from "../message-preview.ts";
 import { resultWord } from "../schedule-format.ts";
+import { TaskIcon } from "../task-icon.tsx";
+import { activityIcon, activityState, activitySummary } from "./activity-item.ts";
 
 type CardEntry = {
 	id: string;
 	at: string;
 	title: string;
+	iconId?: TaskIconId | undefined;
 	detail?: string | undefined;
 	label?: string | undefined;
 	open?: (() => void) | undefined;
@@ -57,9 +62,9 @@ export function ActivityList({
 	visit: ConversationVisit | null | undefined;
 	loading: boolean;
 	error: boolean;
-	openItem: (id: string) => void;
+	openItem: (item: ItemSummary) => void;
 	openMessage: (conversationId: string, messageId: string) => void;
-	openSchedule: (id: string, title: string) => void;
+	openSchedule: (id: string, title: string, entry: BotStatusEntry) => void;
 	openChanges: (row: BotStatusEntry) => void;
 	openVisit: (id: string) => void;
 	loadOlder: (() => void) | undefined;
@@ -88,21 +93,32 @@ export function ActivityList({
 	const name = (id: string) =>
 		primary && id !== bot.memberId ? contacts.find((contact) => contact.id === id)?.displayName : undefined;
 	const cards: CardEntry[] = [];
+	// The live response precedes cached history. An older copy must never override it.
+	const seenItems = new Set<string>();
 	for (const item of items) {
-		const waiting = item.state === "waiting_user" && item.source !== "visit";
+		const id = JSON.stringify(["task", item.botMemberId, item.id]);
+		if (seenItems.has(id)) continue;
+		seenItems.add(id);
 		if (
-			!waiting &&
-			(!item.endedAt || item.state !== "completed" || item.source === "schedule_run" || !item.result?.trim())
+			item.archived ||
+			item.state === "cancelled" ||
+			item.source === "schedule_run" ||
+			(item.source === "visit" && item.state === "waiting_user") ||
+			(item.state === "completed" && (!item.endedAt || !item.result?.trim()))
 		)
 			continue;
-		const detail = waiting ? item.waitingReason || item.result : item.result;
+		const state = activityState(item);
+		if (!state) continue;
+		const detail = activitySummary(item, locale);
+		const title = messagePreview(item.title) || t("tasks.itemHeading");
 		cards.push({
-			id: `task:${item.id}`,
+			id,
 			at: item.endedAt ?? item.startedAt,
-			title: item.title,
+			title,
+			iconId: activityIcon({ ...item, title }),
 			detail: detail && detail !== item.title ? cleanSummary(detail, 140) : undefined,
-			label: waiting ? t("tasks.needsYou") : name(item.botMemberId),
-			open: () => openItem(item.id),
+			label: [name(item.botMemberId), t(state)].filter(Boolean).join(" · "),
+			open: () => openItem({ ...item, title }),
 		});
 	}
 	if (!owner)
@@ -138,6 +154,7 @@ export function ActivityList({
 		});
 	}
 	const changesByDay = new Map<string, { event: BotStatusEntry; files: Map<string, MemoryUpdateChange> }>();
+	const latestSchedule = new Map<string, CardEntry>();
 	for (const row of entries) {
 		if (row.kind === "background") {
 			if (!row.memoryChanges?.length) continue;
@@ -158,7 +175,7 @@ export function ActivityList({
 			changesByDay.set(day, group);
 			continue;
 		}
-		let open = row.memoryChanges?.length
+		const open = row.memoryChanges?.length
 			? () => openChanges(row)
 			: row.messageId
 				? () => openMessage(row.conversationId, row.messageId ?? "")
@@ -167,11 +184,29 @@ export function ActivityList({
 		let detail = row.detail;
 		let label = name(row.botId);
 		if (row.kind === "schedule") {
+			title = messagePreview(title);
 			if (row.state === "skipped" || row.state === "quiet") continue;
-			if (row.state === "reported" || row.state === "failed" || row.state === "missed")
-				label = resultWord(row.state, t);
+			if (row.state === "running") label = [label, t("tasks.itemStateRunning")].filter(Boolean).join(" · ");
+			else if (row.state === "reported" || row.state === "failed" || row.state === "missed")
+				label = [label, resultWord(row.state, t)].filter(Boolean).join(" · ");
 			detail = row.detail ? itemFailure(row.detail, locale).text : undefined;
-			if (row.targetId) open = () => openSchedule(row.targetId ?? "", title);
+			if (row.targetId && title) {
+				const id = JSON.stringify([row.kind, row.botId, row.targetId]);
+				const previous = latestSchedule.get(id);
+				if (!previous || Date.parse(row.at) > Date.parse(previous.at)) {
+					const target = row.targetId;
+					latestSchedule.set(id, {
+						iconId: activityIcon({ ...row, title }),
+						id,
+						at: row.at,
+						title,
+						detail,
+						label,
+						open: () => openSchedule(target, title, { ...row, title }),
+					});
+				}
+				continue;
+			}
 		} else if (row.kind === "reply") {
 			const actions = [...new Set(row.labels)].filter(Boolean).join(t("botStatus.separator"));
 			title = actions || row.conversationTitle || title;
@@ -185,8 +220,18 @@ export function ActivityList({
 			title = t("botStatus.changedMemory", {
 				title: title.includes("/") ? row.memoryChanges?.[0]?.title || title : title,
 			});
-		if (title) cards.push({ id: `${row.kind}:${row.id}`, at: row.at, title, detail, label, open });
+		if (title)
+			cards.push({
+				id: `${row.kind}:${row.id}`,
+				at: row.at,
+				title,
+				detail,
+				label,
+				open,
+				iconId: row.kind === "schedule" ? activityIcon({ ...row, title }) : undefined,
+			});
 	}
+	cards.push(...latestSchedule.values());
 	for (const [day, { event, files }] of changesByDay) {
 		const memoryChanges = [...files.values()];
 		cards.push({
@@ -207,57 +252,64 @@ export function ActivityList({
 					{t("app.loadFailed")}
 				</p>
 			) : null}
-			{cards.map((row) => {
-				const instant = new Date(row.at);
-				const day = localDay(instant);
-				const heading = day !== lastDay;
-				lastDay = day;
-				const group = itemGroup(row.at, now);
-				const date =
-					group !== "earlier"
-						? t(itemGroupKey(group))
-						: instant.getFullYear() === now.getFullYear()
-							? dates.format(instant)
-							: instant.toLocaleDateString(locale);
-				const Element = row.open ? "button" : "div";
-				return (
-					<div key={row.id}>
-						{heading ? (
-							<h3 className="mb-[var(--spacing-2)] px-[var(--spacing-1)] text-caption font-medium text-[var(--color-text-secondary)]">
-								{date}
-							</h3>
-						) : null}
-						<Element
-							type={row.open ? "button" : undefined}
-							className="block w-full rounded-[var(--radius-card)] text-start"
-							onClick={row.open}
-						>
-							<Card
-								variant={row.open ? "interactive" : "plain"}
-								className="flex flex-col gap-[var(--spacing-1)] px-[var(--spacing-4)] py-[var(--spacing-3)]"
+			<div className="flex min-w-0 flex-col">
+				{cards.map((row) => {
+					const instant = new Date(row.at);
+					const day = localDay(instant);
+					const heading = day !== lastDay;
+					lastDay = day;
+					const group = itemGroup(row.at, now);
+					const date =
+						group !== "earlier"
+							? t(itemGroupKey(group))
+							: instant.getFullYear() === now.getFullYear()
+								? dates.format(instant)
+								: instant.toLocaleDateString(locale);
+					const Element = row.open ? "button" : "div";
+					return (
+						<div key={row.id}>
+							{heading ? (
+								<h3 className="pt-[var(--spacing-3)] pb-[var(--spacing-1)] px-[var(--spacing-2)] text-caption font-medium text-[var(--color-text-secondary)]">
+									{date}
+								</h3>
+							) : null}
+							<Element
+								type={row.open ? "button" : undefined}
+								className="flex w-full items-start gap-[var(--spacing-2)] rounded-[var(--radius-control)] px-[var(--spacing-2)] py-[var(--spacing-3)] text-start enabled:hover:bg-[var(--color-bg-hover)]"
+								onClick={row.open}
 							>
-								<span className="flex items-baseline gap-[var(--spacing-3)]">
-									<span className="line-clamp-2 min-w-0 flex-1 text-body font-medium wrap-anywhere">{row.title}</span>
-									<time
-										dateTime={row.at}
-										className="shrink-0 text-caption tabular-nums text-[var(--color-text-tertiary)]"
-									>
-										{itemTimeLabel(row.at, locale)}
-									</time>
-								</span>
-								{row.detail ? (
-									<span className="line-clamp-3 text-body text-[var(--color-text-secondary)] wrap-anywhere">
-										{row.detail}
+								{row.iconId && (
+									<span className="shrink-0">
+										<TaskIcon variant="soft" title={row.title} iconId={row.iconId} />
 									</span>
-								) : null}
-								{row.label ? (
-									<span className="text-caption text-[var(--color-text-secondary)]">{row.label}</span>
-								) : null}
-							</Card>
-						</Element>
-					</div>
-				);
-			})}
+								)}
+								<span className="flex min-w-0 flex-1 flex-col gap-[var(--spacing-1)]">
+									<span className="flex items-baseline gap-[var(--spacing-2)]">
+										<span className="line-clamp-2 min-w-0 flex-1 text-body font-medium wrap-anywhere">{row.title}</span>
+										{row.label ? (
+											<span className="max-w-[38%] truncate text-caption text-[var(--color-text-secondary)]">
+												{row.label}
+											</span>
+										) : null}
+
+										<time
+											dateTime={row.at}
+											className="shrink-0 text-caption tabular-nums text-[var(--color-text-tertiary)]"
+										>
+											{itemTimeLabel(row.at, locale)}
+										</time>
+									</span>
+									{row.detail ? (
+										<span className="line-clamp-2 text-body text-[var(--color-text-secondary)] wrap-anywhere">
+											{row.detail}
+										</span>
+									) : null}
+								</span>
+							</Element>
+						</div>
+					);
+				})}
+			</div>
 			{visit && (visit.state === "trial" || visit.state === "self_pay" || visit.state === "host_pay") ? (
 				<ListGroup>
 					{visit.state === "trial" ? (

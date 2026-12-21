@@ -2,7 +2,7 @@ import { BRANDS } from "@yonder/protocol";
 import { BrandIcon } from "@yonder/ui-components";
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EntityText } from "../memory-entity-link.tsx";
 import { ChatDrawer } from "./timeline-drawer.tsx";
@@ -37,19 +37,17 @@ export const TimelineHostProvider = HostContext.Provider;
 
 export function EventContext({ event, nested }: { event: TimelineEvent; nested?: boolean | undefined }) {
 	const host = useContext(HostContext);
-	const { i18n } = useTranslation();
 	const { entry, headline, summary } = event;
 	const present = (label: string) => headline.includes(label) || summary?.includes(label);
 	const place = (event.span || nested ? event.place : entry?.place)?.trim();
-	const people = entry?.people
-		.filter(({ name }) => name && !present(name) && !entry.entities?.some((e) => e.name === name))
-		.map(({ name }) => name)
-		.join(i18n.language.startsWith("zh") ? "、" : ", ");
-	const facts = new Set([place, people, ...(entry ? visibleTags(entry) : [])]);
+	const facts = new Set([place, ...(entry ? visibleTags(entry) : [])]);
 	return (
 		<>
 			{[...facts].map((tag) =>
-				tag && !present(tag) ? (
+				tag &&
+				!present(tag) &&
+				!entry?.people.some(({ name }) => name === tag) &&
+				!entry?.entities?.some(({ name }) => name === tag) ? (
 					<span key={tag} className="tl-context">
 						{tag}
 					</span>
@@ -78,10 +76,13 @@ export function EventTitle({
 	const Heading = nested ? "h4" : "h3";
 	const summary = !brief && event.summary?.trim() !== headline.trim() ? event.summary : undefined;
 	const context = event.span ? null : <EventContext event={event} nested={nested} />;
+	const titleId = useId();
 	const title = (
 		<>
 			{range}
-			<span>{headline}</span>
+			<span>
+				<EntityText text={headline} entities={entry?.entities} />
+			</span>
 		</>
 	);
 	return (
@@ -92,23 +93,26 @@ export function EventTitle({
 				title={entry?.weight === 3 ? t("memory.timelineImportant") : undefined}
 			>
 				{host.onEvent && host.openable?.(event) !== false ? (
-					<button
-						type="button"
-						className="tl-card-open"
-						aria-expanded={host.state?.(event).open ?? false}
-						aria-controls={entry ? `memory-drawer-${entry.id}` : undefined}
-						onClick={() => host.onEvent?.(event)}
-					>
-						{title}
-						<ChevronRight size={15} aria-hidden />
-					</button>
+					<>
+						<span id={titleId}>{title}</span>
+						<button
+							aria-labelledby={titleId}
+							type="button"
+							className="tl-card-open"
+							aria-expanded={host.state?.(event).open ?? false}
+							aria-controls={entry ? `memory-drawer-${entry.id}` : undefined}
+							onClick={() => host.onEvent?.(event)}
+						>
+							<ChevronRight size={15} aria-hidden />
+						</button>
+					</>
 				) : (
 					title
 				)}
 			</Heading>
 			{summary ? (
 				<p className="tl-event-summary">
-					<EntityText text={summary} />
+					<EntityText text={summary} entities={entry?.entities} />
 					{context}
 				</p>
 			) : (
@@ -122,6 +126,7 @@ export function Step({ step, anchor = true }: { step: TimelineStep; anchor?: boo
 	const { t, i18n } = useTranslation();
 	const host = useContext(HostContext);
 	const [opened, setOpened] = useState(false);
+	const messageId = useId();
 	const id = anchor && step.entryId ? `memory-entry-${step.entryId}` : undefined;
 	if (step.kind === "photo") {
 		const { nodes } = host.photos(step);
@@ -154,28 +159,30 @@ export function Step({ step, anchor = true }: { step: TimelineStep; anchor?: boo
 				id={id}
 			>
 				<time className="tl-time">{step.at}</time>
-				<button
-					type="button"
-					className="tl-msg"
-					aria-haspopup="dialog"
-					onClick={() => (host.onMessage ? host.onMessage(step) : setOpened(true))}
-				>
+				<div className="tl-msg">
+					<button
+						aria-labelledby={messageId}
+						type="button"
+						className="tl-message-open"
+						aria-haspopup="dialog"
+						onClick={() => (host.onMessage ? host.onMessage(step) : setOpened(true))}
+					/>
 					{brand ? (
 						<BrandIcon name={brand} size={28} {...(brandTitle ? { title: brandTitle } : {})} className="tl-msg-icon" />
 					) : null}
-					<div>
+					<div id={messageId}>
 						{step.source ? <p className="tl-msg-source">{step.source.label}</p> : null}
 						<p className="tl-msg-from">{step.from.name}</p>
 						<p className="tl-msg-text">
-							<EntityText text={step.source ? quoteText(step.text) : step.text} />
+							<EntityText entities={step.entry?.entities} text={step.source ? quoteText(step.text) : step.text} />
 						</p>
 						{step.detail ? (
 							<p className="tl-msg-detail">
-								<EntityText text={step.detail} />
+								<EntityText entities={step.entry?.entities} text={step.detail} />
 							</p>
 						) : null}
 					</div>
-				</button>
+				</div>
 				{opened ? (
 					<ChatDrawer
 						title={step.source?.label || brandTitle || t("memory.sourceChat")}
@@ -186,7 +193,7 @@ export function Step({ step, anchor = true }: { step: TimelineStep; anchor?: boo
 								who: step.from.name,
 								at: step.at,
 								self: step.fromOwner === true,
-								text: <EntityText text={step.text} />,
+								text: <EntityText entities={step.entry?.entities} text={step.text} />,
 							},
 						]}
 						anchor="message"
@@ -202,11 +209,11 @@ export function Step({ step, anchor = true }: { step: TimelineStep; anchor?: boo
 			<div className="tl-step-body">
 				<p className="tl-step-text">
 					<KindIcon kind={step.kind} />
-					<EntityText text={step.text} />
+					<EntityText entities={step.entry?.entities} text={step.text} />
 				</p>
 				{step.detail ? (
 					<p className="tl-step-detail">
-						<EntityText text={step.detail} />
+						<EntityText entities={step.entry?.entities} text={step.detail} />
 					</p>
 				) : null}
 			</div>

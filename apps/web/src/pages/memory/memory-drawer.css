@@ -33,13 +33,11 @@
 	flex-direction: column;
 	gap: var(--spacing-4);
 	min-width: 0;
-	padding: var(--spacing-5);
+	padding: var(--spacing-4);
 	overflow-wrap: anywhere;
 	color: var(--color-text-primary);
 }
-.memory-drawer-meta,
-.memory-drawer-people,
-.memory-drawer-people > span {
+.memory-drawer-meta {
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--spacing-2) var(--spacing-3);
@@ -53,12 +51,9 @@
 	font-variant-numeric: tabular-nums;
 	color: var(--color-text-tertiary);
 }
-.memory-drawer-people .tl-facts {
-	margin: 0;
-}
 .memory-drawer-text {
-	font-size: var(--text-body);
-	line-height: 1.75;
+	font-size: var(--text-h3);
+	line-height: 1.7;
 	white-space: pre-wrap;
 	text-wrap: pretty;
 }
@@ -268,21 +263,27 @@
 .memory-source small {
 	color: var(--color-text-tertiary);
 }
+.memory-source:has(small) {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	gap: var(--spacing-1) var(--spacing-2);
+	padding-block: var(--spacing-2);
+}
+.memory-source:has(small) > :is(i, svg) {
+	grid-row: 1 / span 2;
+}
+.memory-source:has(small) > svg {
+	grid-column: 3;
+}
+.memory-source:has(small) > small {
+	grid-column: 2;
+}
 button.memory-source {
 	cursor: pointer;
-	color: var(--color-text-primary);
+	color: var(--color-accent-text);
 }
 button.memory-source:hover {
 	color: var(--color-accent-text);
-}
-.memory-delete {
-	display: flex;
-	align-items: center;
-	gap: var(--spacing-3);
-	padding-top: var(--spacing-3);
-}
-.memory-delete .memory-delete-armed {
-	color: var(--color-danger);
 }
 .memory-flash > .memory-hit::after {
 	animation: memory-flash 1.4s var(--ease-standard);

@@ -11,14 +11,21 @@ import {
 import { Button, Segmented } from "@yonder/ui-components";
 import { usePerson } from "@yonder/ui-data";
 import { X } from "lucide-react";
-import { type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useContext, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AskMainBotContext } from "../app/ask-main-bot.tsx";
 import { MeetingClip, recordingDuration } from "../features/meetings/index.ts";
+import { copyText } from "../lib/clipboard.ts";
 import { MeetingAudio, type MeetingAudioControls } from "./item-meeting-audio.tsx";
 import { MeetingArchiveImage } from "./item-meeting-photos.tsx";
 import { renderMeetingArchiveSvg } from "./meeting-archive-svg.tsx";
 import { MeetingStageLine } from "./meeting-stage-line.tsx";
+import { MessageActionIcon } from "./message-action-icon.tsx";
 import { MessageContent } from "./message-content.tsx";
+import { MessageMenu, type MessageMenuTarget } from "./message-menu.tsx";
+import { canonicalRecordingHref, parseRecordingLink } from "./recording-reference.tsx";
+import { selectedSource } from "./reference-preview.tsx";
+import { useLongPress } from "./use-long-press.ts";
 import "./item-meeting-reader.css";
 
 export function orderedPhotos(photos: MeetingRecord["photos"]): MeetingPhoto[] {
@@ -26,7 +33,12 @@ export function orderedPhotos(photos: MeetingRecord["photos"]): MeetingPhoto[] {
 }
 
 type Entry = { elapsedMs: number } & (
-	| { kind: "batch"; batch: MeetingTranscriptBatch; paragraphs: MeetingTranscriptParagraph[]; paragraphIndex?: number }
+	| {
+			kind: "batch";
+			batch: MeetingTranscriptBatch;
+			paragraphs: MeetingTranscriptParagraph[];
+			paragraphIndex?: number;
+	  }
 	| { kind: "photo"; photo: MeetingPhoto }
 	| { kind: "clip"; clip: NonNullable<MeetingRecord["clips"]>[number] }
 	| { kind: "note"; note: MeetingLiveNote }
@@ -79,18 +91,77 @@ function entryId(entry: Entry) {
 }
 
 function TranscriptParagraph({
-	paragraph: { startMs, endMs, speaker, text },
+	paragraph: { startMs, endMs, speaker, text, sentences },
+	recordingId,
 	position,
 	showBatch,
 	onSeek,
 }: {
 	paragraph: MeetingTranscriptParagraph;
+	recordingId: string;
 	position: number | null;
 	showBatch: boolean;
 	onSeek?: ((ms: number) => void) | undefined;
 }) {
 	const { t } = useTranslation();
+	const ask = useContext(AskMainBotContext);
+	const content = useRef<HTMLParagraphElement>(null);
 	const time = startMs === null ? null : formatMeetingTime(startMs);
+	const [menu, setMenu] = useState<MessageMenuTarget | null>(null);
+	const { handlers } = useLongPress(
+		ask && startMs !== null && parseRecordingLink(canonicalRecordingHref({ recordingId, startMs }))
+			? (point) => {
+					const selected = selectedSource(content.current, text);
+					// The same words may occur twice. Use the selected character position in the
+					// paragraph (one space between transcript sentences), not a text search.
+					const selection = window.getSelection();
+					const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+					let anchor = startMs;
+					if (
+						range &&
+						!range.collapsed &&
+						range.startContainer === content.current?.firstChild &&
+						range.endContainer === range.startContainer
+					) {
+						let offset = range.startOffset + range.toString().length - range.toString().trimStart().length;
+						for (const sentence of sentences) {
+							if (offset < sentence.text.length) {
+								anchor = sentence.startMs ?? startMs;
+								break;
+							}
+							offset -= sentence.text.length + 1;
+						}
+					}
+					const href = canonicalRecordingHref({ recordingId, startMs: anchor });
+					const title = formatMeetingTime(anchor);
+					setMenu({
+						...point,
+						target: null,
+						items: [
+							{
+								id: "quote",
+								label: t("chat.quoteMoment", { time: title }),
+								icon: <MessageActionIcon name="quote" />,
+								run: () => ask({ text: selected, href, title }, true),
+							},
+							{
+								id: "copy",
+								label: t("app.copy"),
+								icon: <MessageActionIcon name="copy" />,
+								run: () => void copyText(selected, { fallback: true }),
+							},
+							{
+								id: "copy",
+								key: "link",
+								label: t("chat.copyLink"),
+								icon: <MessageActionIcon name="copy" />,
+								run: () => void copyText(href, { fallback: true }),
+							},
+						],
+					});
+				}
+			: undefined,
+	);
 	return (
 		<div
 			className="recording-reader-paragraph"
@@ -106,6 +177,8 @@ function TranscriptParagraph({
 							variant="ghost"
 							size="sm"
 							className="recording-time-chip tabular-nums"
+							{...handlers}
+							aria-keyshortcuts="Shift+F10"
 							aria-label={t("meetingRecorder.seekToTranscript", { time })}
 							onClick={() => onSeek(startMs)}
 						>
@@ -121,18 +194,23 @@ function TranscriptParagraph({
 					) : null}
 				</div>
 			) : null}
-			<p className="whitespace-pre-wrap wrap-anywhere">{text}</p>
+			<p ref={content} {...handlers} className="select-text whitespace-pre-wrap wrap-anywhere">
+				{text}
+			</p>
+			{menu && <MessageMenu target={menu} onClose={() => setMenu(null)} />}
 		</div>
 	);
 }
 
 function TranscriptParagraphs({
+	recordingId,
 	paragraphs,
 	position,
 	showBatch,
 	onSeek,
 }: {
 	paragraphs: MeetingTranscriptParagraph[];
+	recordingId: string;
 	position: number | null;
 	showBatch: boolean;
 	onSeek?: ((ms: number) => void) | undefined;
@@ -142,6 +220,7 @@ function TranscriptParagraphs({
 			// biome-ignore lint/suspicious/noArrayIndexKey: stored turns can repeat a timestamp or omit it
 			key={`${paragraph.startMs}-${index}`}
 			paragraph={paragraph}
+			recordingId={recordingId}
 			position={position}
 			showBatch={showBatch}
 			onSeek={onSeek}
@@ -376,10 +455,14 @@ export function MeetingReading({
 		<>
 			<header className="recording-reader-header" data-compact={compact || undefined}>
 				{header}
-				{people}
-				<div className="col-span-full">
-					<MeetingStageLine meeting={meeting} />
-				</div>
+				{!header && meeting.title?.trim() && (
+					<h1 className="col-span-full truncate text-h2 font-semibold">{meeting.title}</h1>
+				)}
+				{meeting.status !== "completed" && !pipeline && (
+					<div className="col-span-full">
+						<MeetingStageLine meeting={meeting} />
+					</div>
+				)}
 				{hasAudio ? (
 					<MeetingAudio
 						key={`${ownerId}:${meeting.id}:${seekNonce}`}
@@ -464,6 +547,7 @@ export function MeetingReading({
 							fallback.length ? (
 								<div className="recording-reader-entry">
 									<TranscriptParagraphs
+										recordingId={meeting.id}
 										position={position}
 										paragraphs={fallback}
 										showBatch={showBatch}
@@ -487,6 +571,7 @@ export function MeetingReading({
 										className="recording-reader-entry"
 									>
 										<TranscriptParagraphs
+											recordingId={meeting.id}
 											position={position}
 											paragraphs={entry.paragraphs}
 											showBatch={showBatch}
@@ -576,6 +661,7 @@ export function MeetingReading({
 						})}
 					</>
 				)}
+				{people}
 			</div>
 		</>
 	);

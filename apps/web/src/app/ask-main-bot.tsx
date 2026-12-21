@@ -9,9 +9,10 @@
 import { createContext, useContext } from "react";
 
 /** Put `phrase` in the main Bot's draft. A draft that already has text is left alone. */
-export type AskMainBot = (phrase: string, navigateToMain?: boolean) => void;
+export type ReferenceDraft = { text: string; href: string; title: string };
+export type AskMainBot = (phrase: string | ReferenceDraft, navigateToMain?: boolean) => void;
 
-const AskMainBotContext = createContext<AskMainBot | null>(null);
+export const AskMainBotContext = createContext<AskMainBot | null>(null);
 
 export const AskMainBotProvider = AskMainBotContext.Provider;
 

@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { MeetingRecord } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import type { Ref } from "react";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { AskMainBotProvider } from "../app/ask-main-bot.tsx";
 import { MeetingReading } from "./item-meeting-reader.tsx";
 
 const audioState = vi.hoisted(() => ({
@@ -291,4 +292,35 @@ test("checks exact sentence starts against fallback transcript when batches are 
 	expect(screen.getByRole("status")).toHaveTextContent("在转写中找不到引用的原句");
 	expect(screen.queryByText("来自全文回退。")).not.toBeInTheDocument();
 	expect(audioState.seekTo).not.toHaveBeenCalled();
+});
+
+test("quotation is contextual and uses the selected occurrence even for repeated words", () => {
+	const ask = vi.fn();
+	const meeting = makeMeeting({
+		batches: [],
+		transcript: "00:02:08.000–00:02:09.000 第1段说话人1：西门。\n00:02:10.000–00:02:13.000 第1段说话人1：西门。",
+	});
+	render(
+		<I18nextProvider i18n={i18n}>
+			<AskMainBotProvider value={ask}>
+				<MeetingReading meeting={meeting} mode="original" source={null} onRead={vi.fn()} people={<div>相关人物</div>} />
+			</AskMainBotProvider>
+		</I18nextProvider>,
+	);
+	const p = screen.getByText("西门。 西门。");
+	expect(screen.queryByText("引用")).toBeNull();
+	expect(screen.queryByText("纪要已完成")).toBeNull();
+	expect(p.compareDocumentPosition(screen.getByText("相关人物")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+	const range = document.createRange();
+	range.setStart(p.firstChild ?? p, 4);
+	range.setEnd(p.firstChild ?? p, 6);
+	window.getSelection()?.removeAllRanges();
+	window.getSelection()?.addRange(range);
+	fireEvent.contextMenu(p);
+	fireEvent.click(screen.getByRole("menuitem", { name: "引用 02:10 到主聊天" }));
+	expect(ask).toHaveBeenCalledWith(
+		{ text: "西门", href: `https://yonderbot.net/open/recording/${meeting.id}/130000`, title: "02:10" },
+		true,
+	);
+	window.getSelection()?.removeAllRanges();
 });

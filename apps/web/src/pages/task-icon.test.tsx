@@ -37,3 +37,16 @@ test("every topic renders a distinct local SVG in every variant", () => {
 	}
 	expect(new Set([...icons].map((img) => img.src)).size).toBe(icons.length);
 });
+
+test.each([
+	["会面安排", undefined, "calendar"],
+	["跟进会面地点", undefined, "calendar"],
+	["核对会面安排（测试）", undefined, "checklist"],
+	["会面清单", undefined, "checklist"],
+	["会面录音", undefined, "recording"],
+	["会面安排", "checklist", "checklist"],
+	["会面安排", "mail", "mail"],
+] as const)("soft meeting icon for %s with explicit topic %s", (title, iconId, expected) => {
+	const { container } = render(<TaskIcon title={title} iconId={iconId} variant="soft" />);
+	expect(container.querySelector("img")?.getAttribute("src")).toContain(`/task-icons/soft/${expected}.svg`);
+});

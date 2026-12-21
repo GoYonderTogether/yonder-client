@@ -11,6 +11,7 @@ import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Globe } from "lucide-react";
 import Markdown, { astToJSX, type MarkdownToJSX, RuleType } from "markdown-to-jsx/react";
 import { type ComponentType, cloneElement, Fragment, isValidElement, type ReactNode } from "react";
+import { productTarget } from "../app/product-links.ts";
 import { MessageCodeBlock } from "./message-code-block.tsx";
 import { ProductReference } from "./product-reference.tsx";
 import { isSiteRecordingLink, parseRecordingLink } from "./recording-reference.tsx";
@@ -22,6 +23,7 @@ const HEADING_OVERRIDE = { props: { className: "message-content-block message-co
 export function MessageContent({
 	body,
 	enableReferences = false,
+	sharedSources,
 	fromPerson = false,
 	streaming = false,
 	DeviceFileLink,
@@ -35,6 +37,7 @@ export function MessageContent({
 		highlight: (node: MarkdownToJSX.ASTNode, text: string) => ReactNode;
 	};
 	enableReferences?: boolean;
+	sharedSources?: ReadonlyMap<string, { conversationId: string }> | undefined;
 	fromPerson?: boolean;
 	streaming?: boolean;
 	DeviceFileLink?: ComponentType<{ reference: DeviceFileReference; label?: ReactNode }> | undefined;
@@ -138,6 +141,14 @@ export function MessageContent({
 			const split = singleText.indexOf("@") + 1;
 			return cloneElement(link, {}, singleText.slice(0, split), <wbr />, singleText.slice(split));
 		}
+		const product = productTarget(target);
+		if (
+			sharedSources &&
+			(product || isSiteRecordingLink(target)) &&
+			(!product?.message || sharedSources.get(product.message)?.conversationId !== product.conversation)
+		) {
+			return <span key={state.key}>{renderChildren(node.children, state)}</span>;
+		}
 		if (isSiteRecordingLink(target)) {
 			if (
 				!streaming &&
@@ -151,7 +162,7 @@ export function MessageContent({
 			return <span key={state.key}>{renderChildren(node.children, state)}</span>;
 		}
 		if (
-			enableReferences &&
+			(enableReferences || product?.conversation) &&
 			!streaming &&
 			http &&
 			singleText !== undefined &&

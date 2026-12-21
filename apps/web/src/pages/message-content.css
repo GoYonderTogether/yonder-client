@@ -72,16 +72,30 @@
 	text-decoration: none;
 	transition: background-color var(--duration-base);
 }
-.message-content .message-product-pill {
+.message-product-reference {
+	display: inline;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--color-accent-text);
+	font: inherit;
+	text-align: inherit;
+	overflow-wrap: anywhere;
 	cursor: pointer;
 }
-.message-content :is(a.message-web-reference, button.message-product-pill):hover {
+.message-content a.message-web-reference:hover {
 	background: color-mix(in srgb, var(--color-bg-surface), var(--color-text-primary) 6%);
 }
-.message-content :is(a.message-web-reference, button.message-product-pill):active {
+.message-content a.message-web-reference:active {
 	background: color-mix(in srgb, var(--color-bg-surface), var(--color-text-primary) 12%);
 }
-.message-content :is(a.message-web-reference, button.message-product-pill):focus-visible {
+.message-product-reference:hover,
+.message-bubble-outgoing .message-product-reference {
+	text-decoration: underline;
+	text-underline-offset: 0.15em;
+}
+.message-product-reference:focus-visible,
+.message-content a.message-web-reference:focus-visible {
 	outline: var(--spacing-hair) solid var(--color-accent);
 	outline-offset: 1px;
 }

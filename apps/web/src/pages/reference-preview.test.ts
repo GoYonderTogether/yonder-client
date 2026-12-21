@@ -1,0 +1,51 @@
+// @vitest-environment jsdom
+import { expect, test, vi } from "vitest";
+import { readingBody } from "../app/composer-quote.tsx";
+import { previewText, selectedSource } from "./reference-preview.tsx";
+
+const recordingId = "mtg_0123456789ABCDEFGHJKMNPQRS";
+const recordingHref = `https://yonderbot.net/open/recording/${recordingId}/80000`;
+const href = "https://yonderbot.net/open/chat/c1/m1";
+
+test("recording preview requires a unique exact sentence in the named recording", async () => {
+	const sentence = "00:01:20.000–00:01:22.000 第1段说话人1：改到西门";
+	const meeting = vi.fn().mockResolvedValue({ id: recordingId, batches: [{ state: "completed", text: sentence }] });
+	const api = { meeting, messages: vi.fn() };
+	expect(await previewText(api, recordingHref)).toBe("改到西门");
+	expect(await previewText(api, recordingHref.replace("80000", "80001"))).toBeNull();
+	meeting.mockResolvedValue({ id: recordingId, batches: [], transcript: sentence + "\n" + sentence });
+	expect(await previewText(api, recordingHref)).toBeNull();
+	expect(await previewText(api, recordingHref.replace("80000", "-1"))).toBeNull();
+	expect(meeting).toHaveBeenCalledTimes(3);
+});
+
+test("preview never marks history read, guesses a nearby message or reveals recalled text", async () => {
+	const messages = vi
+		.fn()
+		.mockResolvedValueOnce({ items: [], nextCursor: "next", hasMore: true })
+		.mockResolvedValue({ items: [{ id: "m1", conversationId: "c1", body: "西门" }] });
+	const api = { messages, meeting: vi.fn() };
+	expect(await previewText(api, href)).toBe("西门");
+	expect(messages.mock.calls).toEqual([
+		["c1", undefined, { markRead: false }],
+		["c1", "next", { markRead: false }],
+	]);
+	for (const m of [{ conversationId: "c2" }, { recalled: {} }, { streaming: true }, { id: "m2" }]) {
+		messages.mockResolvedValue({ items: [{ id: "m1", conversationId: "c1", body: "secret", ...m }] });
+		expect(await previewText(api, href)).toBeNull();
+	}
+});
+test("only selected text inside the preview can be quoted", () => {
+	const p = document.createElement("p");
+	p.textContent = "西门和东门";
+	document.body.append(p);
+	const range = document.createRange();
+	range.setStart(p.firstChild ?? p, 0);
+	range.setEnd(p.firstChild ?? p, 2);
+	window.getSelection()?.addRange(range);
+	expect(selectedSource(p, "西门和东门")).toBe("西门");
+	expect(selectedSource(document.createElement("p"), "另一条原文")).toBe("另一条原文");
+	expect(readingBody({ label: "原文", href, text: "西门\n下午" }, "")).toBe(`> 西门\n> 下午\n[原文](${href})\n\n`);
+	window.getSelection()?.removeAllRanges();
+	p.remove();
+});

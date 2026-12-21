@@ -1,12 +1,12 @@
-import { ICON_SIZE } from "@yonder/ui-tokens";
-import { Mic } from "lucide-react";
 import { Fragment, type ReactNode, useCallback, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AskMainBotContext } from "../app/ask-main-bot.tsx";
 import { ProductLinkContext, type ProductTarget, productTarget } from "../app/product-links.ts";
 import { useAppNotice } from "../features/shared/notice.tsx";
 import { copyText } from "../lib/clipboard.ts";
 import { MessageActionIcon } from "./message-action-icon.tsx";
 import { MessageMenu, type MessageMenuItem, type MessageMenuTarget } from "./message-menu.tsx";
+import { ReferencePreview } from "./reference-preview.tsx";
 import { type MenuPoint, useLongPress } from "./use-long-press.ts";
 import "./message-content.css";
 
@@ -59,7 +59,7 @@ export function isRecordingTarget(target: ProductTarget): target is ProductTarge
 	return typeof target.recordingId === "string" && typeof target.startMs === "number";
 }
 
-/** Inline recording moment pill reusing `ProductLinkContext` and `MessageMenu`. */
+/** Inline recording moment reusing `ProductLinkContext` and `MessageMenu`. */
 export function RecordingReference({ href, label, wrap = true }: { href: string; label: string; wrap?: boolean }) {
 	const links = useContext(ProductLinkContext);
 	const parsed = parseRecordingLink(href);
@@ -71,12 +71,24 @@ export function RecordingReference({ href, label, wrap = true }: { href: string;
 		return <span>{label}</span>;
 	}
 	const button = (
-		<RecordingButton label={label} href={canonicalRecordingHref(target)} onOpen={() => links.open(target)} />
+		<ReferenceButton label={label} href={canonicalRecordingHref(target)} onOpen={() => links.open(target)} />
 	);
 	return wrap ? <span className="message-content">{button}</span> : button;
 }
 
-function RecordingButton({ label, href, onOpen }: { label: string; href: string; onOpen: () => void }) {
+export function ReferenceButton({
+	label,
+	href,
+	onOpen,
+	canPreview = true,
+}: {
+	label: string;
+	href: string;
+	onOpen: () => void;
+	canPreview?: boolean;
+}) {
+	const ask = useContext(AskMainBotContext);
+	const [preview, setPreview] = useState(false);
 	const { t } = useTranslation();
 	const notice = useAppNotice();
 	const [menu, setMenu] = useState<MessageMenuTarget | null>(null);
@@ -113,23 +125,27 @@ function RecordingButton({ label, href, onOpen }: { label: string; href: string;
 					run: () => void copyText(href, { fallback: true }).then(onCopied),
 				},
 			];
+			if (ask && canPreview)
+				items.unshift({
+					id: "open",
+					key: "preview",
+					label: t("chat.previewReference"),
+					icon: <MessageActionIcon name="text" />,
+					run: () => setPreview(true),
+				});
 			setMenu({ ...point, target: null, items });
 		},
-		[href, label, notice, onOpen, shortLabel, t],
+		[ask, canPreview, href, label, notice, onOpen, shortLabel, t],
 	);
 	const { handlers } = useLongPress(openMenu);
 	return (
 		<>
-			<button
-				type="button"
-				className="message-web-reference message-product-pill"
-				title={label}
-				{...handlers}
-				onClick={onOpen}
-			>
-				<Mic aria-hidden size={ICON_SIZE.sm} />
-				{shortLabel}
+			<button type="button" className="message-product-reference" title={label} {...handlers} onClick={onOpen}>
+				{label}
 			</button>
+			{preview && ask ? (
+				<ReferencePreview href={href} onOpen={onOpen} onClose={() => setPreview(false)} ask={ask} />
+			) : null}
 			{menu ? <MessageMenu target={menu} onClose={closeMenu} /> : null}
 		</>
 	);
@@ -148,12 +164,14 @@ export function RecordingInlineText({
 	renderText?: (segment: string) => ReactNode;
 	renderChat?: (href: string, label: string) => ReactNode;
 }) {
+	const links = useContext(ProductLinkContext);
 	const parts: ReactNode[] = [];
 	let last = 0;
 	for (const match of text.matchAll(RECORDING_MARKDOWN_TOKEN)) {
 		const [whole, label, href] = match;
 		if (!label || !href || match.index === undefined) continue;
-		const chat = renderChat && productTarget(href)?.conversation;
+		const target = productTarget(href);
+		const chat = target?.conversation && links;
 		if (!chat && !isSiteRecordingLink(href)) continue;
 		if (match.index > last) {
 			const before = text.slice(last, match.index);
@@ -162,7 +180,18 @@ export function RecordingInlineText({
 		parts.push(
 			label.trim() && label.trim() !== href.trim() ? (
 				chat ? (
-					<Fragment key={`c:${match.index}`}>{renderChat(href, label)}</Fragment>
+					<Fragment key={`c:${match.index}`}>
+						{renderChat ? (
+							renderChat(href, label)
+						) : (
+							<ReferenceButton
+								label={label}
+								href={href}
+								canPreview={Boolean(target.message)}
+								onOpen={() => links.open(target)}
+							/>
+						)}
+					</Fragment>
 				) : (
 					<RecordingReference key={`r:${match.index}`} href={href} label={label} />
 				)

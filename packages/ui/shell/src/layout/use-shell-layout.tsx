@@ -77,7 +77,7 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 		hasList: Boolean(list) && !manualFolded,
 		sideOpen,
 		cover: Boolean(sideRoot?.cover) || (meOpen && !wide),
-		fill: Boolean(list && sideRoot?.fillWorkspace && !meOpen),
+		fill: Boolean(sideRoot?.fillWorkspace && !meOpen),
 		preferredSideWidth:
 			preferredSideWidth ?? sideRoot?.preferredWidth ?? (tab.current === "ai" ? undefined : DETAIL_WIDTH),
 		...(readingChat ? { workspaceMin: 800 } : {}),
@@ -87,7 +87,7 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 	const sideCover = sideOpen && !inlineSide;
 	const floating = desktop && !inlineSide && !meOpen && !sideRoot?.cover && !sideRoot?.preserveOnResize;
 
-	const statusStartInset = wide && list && !manualFolded && !listCollapsed ? listWidth : 0;
+	const statusStartInset = wide && list && !manualFolded && !listCollapsed && !fillWorkspace ? listWidth : 0;
 	const statusWidth = pane.available - statusStartInset - (splitSide && sideOpen ? sideWidth : 0);
 	const statusInHeader = wide && !fillWorkspace && statusWidth >= FLOATING_STATUS_HEADER_MIN;
 	const floatingLayer = useChromeSize("--floating-status-height", !statusInHeader, undefined, true);
@@ -95,7 +95,7 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 	const chatOverlay = floating && tab.current === "ai" && !list;
 	const keepChatRail = sideCover && tab.current === "ai" && (titlebarInset || chatOverlay);
 	const railBlocked = desktopSettingsOpen || (sideCover && !keepChatRail);
-	const composerOnSide = sideOpen && sidePages?.at(-1)?.useComposer;
+	const composerOnSide = sideOpen && sidePages?.at(-1)?.useComposer && (!phone || sidePages.at(-1)?.fillWorkspace);
 	const overDock = !meOpen && !sideCover && !composerOnSide && (phone || Boolean(composer));
 	const composerOnList = Boolean(list && !manualFolded && (listCollapsed || fillWorkspace || (!wide && !detailOpen)));
 	const keyboard = useVisualViewport(container, phone);

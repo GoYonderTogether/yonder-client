@@ -70,8 +70,11 @@ export function MessageMenu({ target, onClose }: { target: MessageMenuTarget; on
 	const code = hit?.closest<HTMLElement>(".message-code-block pre");
 	const attachment = hit?.closest<HTMLElement>("[data-attachment-id]");
 	const bubble = !link && !code && !reference && !attachment ? hit?.closest<HTMLElement>(".message-bubble") : null;
+	const selectionRoot =
+		bubble ??
+		(!touch && target.onQuote && target.target instanceof Element ? target.target.closest(".message-bubble") : null);
 	const content =
-		target.items.some((item) => item.id === "copy") && bubble?.querySelector<HTMLElement>(".message-content");
+		target.items.some((item) => item.id === "copy") && selectionRoot?.querySelector<HTMLElement>(".message-content");
 	const surface = bubble ?? attachment;
 	const self = target.from.dataset.messageSender === "self";
 	const [selecting, setSelecting] = useState(Boolean(target.selectText));
@@ -112,7 +115,9 @@ export function MessageMenu({ target, onClose }: { target: MessageMenuTarget; on
 			run: () => setSelecting(true),
 		});
 	const quick =
-		self && content ? items.filter(({ id }) => id === "quote" || id === "copy" || id === "forward") : undefined;
+		touch && self && content
+			? items.filter(({ id }) => id === "quote" || id === "copy" || id === "forward")
+			: undefined;
 	const buzz = useRef(false);
 
 	const previousFocus = useRef(target.from);

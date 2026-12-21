@@ -36,6 +36,28 @@ const props: AppShellProps = {
 	locationKey: "/messages",
 };
 
+const attachmentSide: NonNullable<AppShellProps["side"]> = {
+	tabs: [{ key: "attachment", pages: [{ key: "attachment", title: "Attachment", content: "Preview" }] }],
+	active: "attachment",
+	expanded: true,
+	onActivate() {},
+	onMove() {},
+	onBack() {},
+	onClose() {},
+	onCloseAll() {},
+	onCollapse() {},
+	labels: {
+		pane: "Details",
+		back: "Back",
+		close: "Close",
+		closeTab: (title) => `Close ${title}`,
+		closeAll: "Close all",
+		collapse: "Collapse",
+		expand: "Expand",
+		resize: "Resize",
+	},
+};
+
 function viewport(width: number) {
 	vi.stubGlobal(
 		"ResizeObserver",
@@ -219,32 +241,7 @@ test("the same dock owns root navigation and restores it after attachments close
 	rerender(<AppShell {...mainBot()} />);
 	expect(dock).toContainElement(screen.getByRole("navigation", { name: "Tabs" }));
 
-	rerender(
-		<AppShell
-			{...mainBot()}
-			side={{
-				tabs: [{ key: "attachment", pages: [{ key: "attachment", title: "Attachment", content: "Preview" }] }],
-				active: "attachment",
-				expanded: true,
-				onActivate() {},
-				onMove() {},
-				onBack() {},
-				onClose() {},
-				onCloseAll() {},
-				onCollapse() {},
-				labels: {
-					pane: "Details",
-					back: "Back",
-					close: "Close",
-					closeTab: (title) => `Close ${title}`,
-					closeAll: "Close all",
-					collapse: "Collapse",
-					expand: "Expand",
-					resize: "Resize",
-				},
-			}}
-		/>,
-	);
+	rerender(<AppShell {...mainBot()} side={attachmentSide} />);
 	expect(dock?.querySelector("nav")).toBeNull();
 	expect(dock).toContainElement(composer);
 	expect(dock).toHaveAttribute("inert");
@@ -375,4 +372,29 @@ test("desktop wide settings keep the sidebar toggle on the left and the window c
 	expect(sidebar).not.toHaveAttribute("hidden");
 	fireEvent.click(closeButton);
 	expect(close).toHaveBeenCalledTimes(1);
+});
+
+test.each([320, 1360])("only an authorized reader gets the single composer at %i px", (width) => {
+	viewport(width);
+	const reader = (useComposer: boolean) => (
+		<AppShell
+			{...props}
+			desktop={width > 960}
+			side={{
+				...attachmentSide,
+				tabs: [
+					{
+						key: "attachment",
+						pages: [{ key: "timeline:1", title: "Event", content: "Body", fillWorkspace: true, useComposer }],
+					},
+				],
+			}}
+		/>
+	);
+	const { container, rerender } = render(reader(false));
+	const detail = container.querySelector("[data-detail-dock]");
+	expect(detail?.querySelector("textarea")).toBeNull();
+	rerender(reader(true));
+	expect(detail).toContainElement(screen.getByRole("textbox", { name: "Message" }));
+	if (width < 960) expect(screen.queryByRole("navigation", { name: "Tabs" })).toBeNull();
 });

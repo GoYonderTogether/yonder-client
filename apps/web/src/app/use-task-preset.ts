@@ -1,6 +1,7 @@
 import type { Conversation } from "@yonder/protocol";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { ReferenceDraft } from "./ask-main-bot.tsx";
 import { draftKey, mayFillDraft, type PresetOutcome, registerPresetTarget, requestPreset } from "./draft-preset.ts";
 import type { useChatDraft } from "./use-chat-draft.ts";
 import { MAIN_BOT_PATH } from "./use-phone-tabs.ts";
@@ -36,12 +37,30 @@ export function useTaskPreset({
 	onAi?: boolean;
 }) {
 	const { t } = useTranslation();
+	const mainPath = MAIN_BOT_PATH;
+	const [reference, setReference] = useState<{ owner: string; chat: string; source: ReferenceDraft } | null>(null);
+	useEffect(() => {
+		if (!reference || path !== mainPath || !draft.loaded) return;
+		setReference(null);
+		if (
+			reference.owner !== person?.id ||
+			primary?.id !== reference.chat ||
+			conversation?.id !== reference.chat ||
+			!conversation.isPrimary ||
+			conversation.kind !== "direct" ||
+			conversation.visit ||
+			conversation.closedReason
+		)
+			return;
+		const { text, title, href } = reference.source;
+		draft.setReadingQuote({ label: title, text, href });
+	}, [reference, path, person, primary, conversation, draft]);
 	const [pendingMainPreset, setPendingMainPreset] = useState<string | null>(null);
 	const [drawerPath, setDrawerPath] = useState<string | null>(null);
 	const pendingDrawerPreset = useRef<string | null>(null);
 	const drawerSeed = useRef<{ revision: number; previous: string; conversationId: string } | null>(null);
 	const drawerOpen = mobile && drawerPath === path;
-	const mainPath = MAIN_BOT_PATH;
+
 	const conversationId = conversation?.id;
 	const applyPreset = useEffectEvent((phrase: string): PresetOutcome => {
 		if (!draft.loaded) return "not-ready";
@@ -121,7 +140,12 @@ export function useTaskPreset({
 
 	return {
 		/** What 「+」 and 「编辑」 use: one sentence in the main Bot's draft, never sent. */
-		ask: (phrase: string, navigateToMain = false) => (navigateToMain ? openMain(phrase) : openPreset(phrase)),
+		ask: (phrase: string | ReferenceDraft, navigateToMain = false) => {
+			if (typeof phrase === "string") return navigateToMain ? openMain(phrase) : openPreset(phrase);
+			if (!person || !primary) return;
+			setReference({ owner: person.id, chat: primary.id, source: phrase });
+			openMain();
+		},
 		addGoal: () => openPreset(t("tasks.presetGoal")),
 		drawerOpen,
 		openSheet,

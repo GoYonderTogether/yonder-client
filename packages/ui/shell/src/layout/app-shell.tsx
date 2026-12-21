@@ -69,15 +69,16 @@ function AppShellBody(props: AppShellProps) {
 		botTab: tab.mobileBot,
 		unread: tab.unread,
 	};
-	const dock =
-		!layout.phone && composer ? (
-			<WorkspaceComposer onHeightChange={layout.setDockHeight} reading={readingChat}>
-				{layout.resumeInChat ? (
-					<div className="flex justify-end pb-[var(--spacing-2)]">{layout.resumeInChat}</div>
-				) : null}
-				{composer}
-			</WorkspaceComposer>
-		) : null;
+	const dock = layout.phone ? (
+		layout.composerOnSide && composer ? (
+			<MobileDock {...mobileDock} showTabs={false} />
+		) : null
+	) : composer ? (
+		<WorkspaceComposer onHeightChange={layout.setDockHeight} reading={readingChat || layout.fillWorkspace}>
+			{layout.resumeInChat ? <div className="flex justify-end pb-[var(--spacing-2)]">{layout.resumeInChat}</div> : null}
+			{composer}
+		</WorkspaceComposer>
+	) : null;
 	const panesClass = cn(
 		"flex min-h-0 min-w-0 flex-1",
 		(layout.fillWorkspace || layout.keepChatRail || layout.floating) && "relative",
@@ -136,7 +137,7 @@ function AppShellBody(props: AppShellProps) {
 						{list ? (
 							<WorkspaceListPane
 								blocked={meOpen || layout.covering || layout.sideCover}
-								hidden={desktop && layout.covering}
+								hidden={layout.fillWorkspace || (desktop && layout.covering)}
 								folded={layout.manualFolded}
 								dragging={layout.pane.dragging}
 								mobileRoot={layout.rootDock && !layout.mainBotOpen}
@@ -183,7 +184,7 @@ function AppShellBody(props: AppShellProps) {
 							>
 								<ShellProvider value={layout.contentChrome}>{content}</ShellProvider>
 								{!layout.composerOnList && !layout.composerOnSide ? dock : null}
-								{layout.phone && !layout.mainBotOpen && !meOpen && (detailOpen || !list) ? (
+								{layout.phone && !layout.composerOnSide && !layout.mainBotOpen && !meOpen && (detailOpen || !list) ? (
 									<MobileDock {...mobileDock} showTabs={false} />
 								) : null}
 							</main>
@@ -210,7 +211,7 @@ function AppShellBody(props: AppShellProps) {
 						/>
 					) : null}
 				</div>
-				{layout.rootDock ? (
+				{layout.rootDock && !layout.composerOnSide ? (
 					<MobileDock
 						{...mobileDock}
 						root

@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { localDay } from "../items-format.ts";
 import { orderPlans } from "../schedule-format.ts";
 import { SchedulePanel } from "../schedule-panel.tsx";
+import { TaskIcon } from "../task-icon.tsx";
 import { dayName, memoryFormat } from "./memory-format.ts";
 
 export function upcomingPlans(schedules: Schedule[], now: Date) {
@@ -49,6 +50,7 @@ export function UpcomingPlans({
 							side.open({
 								key: `schedule:${plan.id}`,
 								title: plan.title,
+								icon: <TaskIcon title={plan.title} variant="soft" />,
 								fillWorkspace: true,
 								content: <SchedulePanel scheduleId={plan.id} />,
 							});

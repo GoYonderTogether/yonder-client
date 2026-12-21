@@ -5,14 +5,21 @@ import { createContext, useContext } from "react";
 import { useTranslation } from "react-i18next";
 
 type ReplyTo = NonNullable<Message["replyTo"]>;
-export type DraftQuote = { replyTo: ReplyTo; senderName: string; excerpt?: string; local?: boolean; direct?: boolean };
+export type DraftQuote = {
+	replyTo: ReplyTo;
+	senderName: string;
+	excerpt?: string;
+	local?: boolean;
+	direct?: boolean;
+};
 
-export type ReadingQuote = { label: string; text: string };
+export type ReadingQuote = { label: string; text: string; href?: string };
 export function readingBody(quote: ReadingQuote | undefined, body: string) {
+	if (quote?.href) return `> ${quote.text.replaceAll("\n", "\n> ")}\n[${quote.label}](${quote.href})\n\n${body}`;
 	return quote ? `【${quote.label}】${quote.text}\n${body}` : body;
 }
 export function sameReadingQuote(a?: ReadingQuote, b?: ReadingQuote) {
-	return a?.label === b?.label && a?.text === b?.text;
+	return a?.label === b?.label && a?.text === b?.text && a?.href === b?.href;
 }
 
 export const ComposerQuoteContext = createContext<{

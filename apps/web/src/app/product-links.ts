@@ -52,9 +52,11 @@ export function productTarget(value: string, botId?: string) {
 }
 
 export type ProductTarget = NonNullable<ReturnType<typeof productTarget>>;
+export type WatchOrigin = { kind: "goal" | "schedule"; id: string };
 export const ProductLinkContext = createContext<{
 	resolve: (href: string) => ProductTarget | null;
-	open: (target: ProductTarget, memoryEntry?: string) => void;
+	restoreWatch?: WatchOrigin | undefined;
+	open: (target: ProductTarget, memoryEntry?: string, origin?: WatchOrigin) => void;
 } | null>(null);
 
 export function useProductLinks(
@@ -93,8 +95,9 @@ export function useProductLinks(
 		[realtime, show, t, navigate, tabLocation],
 	);
 	return {
+		restoreWatch: location.pathname === "/tasks" ? (location.state?.sourceWatch as WatchOrigin | undefined) : undefined,
 		resolve: (href: string) => productTarget(href, botId),
-		open: (target: ProductTarget, memoryEntry?: string) => {
+		open: (target: ProductTarget, memoryEntry?: string, origin?: WatchOrigin) => {
 			const requestId = ++latestOpen.current;
 			if (target.recordingId !== undefined && target.startMs !== undefined) {
 				if (!side) {
@@ -126,8 +129,15 @@ export function useProductLinks(
 				return;
 			}
 			// Preserve the selected experience on the history entry that native Back will revisit.
-			const fromTimeline = Boolean(memoryEntry && target.conversation);
-			if (fromTimeline) navigate(location, { replace: true, state: { ...location.state, memoryEntry } });
+			const fromTimeline = Boolean(
+				target.conversation &&
+					(memoryEntry ||
+						origin ||
+						location.pathname.startsWith("/memory/") ||
+						location.pathname.startsWith("/tasks/")),
+			);
+			if (fromTimeline && (memoryEntry || origin))
+				navigate(location, { replace: true, state: { ...location.state, memoryEntry, sourceWatch: origin } });
 			navigate(path, {
 				state: {
 					tabLocation,

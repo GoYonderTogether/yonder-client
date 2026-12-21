@@ -293,6 +293,7 @@ export function ConversationMessages({
 					{...actions}
 					sourceOnAvatar={Boolean(source)}
 					sourceMessages={sourceMessages}
+					sharedConversation={conversation.kind === "group" || Boolean(conversation.visit)}
 					showGroupBotStatus={conversation.kind === "group" && self}
 					personId={person?.id}
 					deviceFiles={deviceFiles}

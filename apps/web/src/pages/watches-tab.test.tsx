@@ -1,19 +1,30 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
-import type { ConnectorWatchItem, Schedule } from "@yonder/protocol";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import type { ConnectorWatchItem, Goal, Schedule } from "@yonder/protocol";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
+import { createMemoryRouter, RouterProvider } from "react-router";
 import { expect, test, vi } from "vitest";
+import { ProductLinkContext, useProductLinks } from "../app/product-links.ts";
 import { upcomingPlans } from "./memory/upcoming-plans.tsx";
+import { MessageContent } from "./message-content.tsx";
+import { WatchSource } from "./watch-origin.tsx";
 import { WatchesTab } from "./watches-tab.tsx";
 
-const state = vi.hoisted(() => ({ connectors: [] as ConnectorWatchItem[] | undefined, plans: [] as Schedule[] }));
+const state = vi.hoisted(() => ({
+	open: vi.fn(),
+	goals: [] as Goal[],
+	connectors: [] as ConnectorWatchItem[] | undefined,
+	plans: [] as Schedule[],
+}));
 
 vi.mock("@yonder/ui-data", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-data")>()),
+	useData: () => ({ realtime: { subscribeEvents: () => () => {} } }),
 	useSchedules: () => ({}),
+	useGoals: () => ({}),
 	useWatches: () => ({
-		data: { connectors: state.connectors, schedules: state.plans, goals: [] },
+		data: { connectors: state.connectors, schedules: state.plans, goals: state.goals },
 		isLoading: false,
 		isError: false,
 		refetch: async () => {},
@@ -22,7 +33,7 @@ vi.mock("@yonder/ui-data", async (importOriginal) => ({
 
 vi.mock("@yonder/ui-shell", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@yonder/ui-shell")>()),
-	useSidePanel: () => ({ open: vi.fn(), push: vi.fn(), back: vi.fn(), close: vi.fn() }),
+	useSidePanel: () => ({ open: state.open, push: vi.fn(), back: vi.fn(), close: vi.fn() }),
 }));
 
 function show(locale: "en" | "zh-CN", onOpenItem = vi.fn()) {
@@ -138,7 +149,7 @@ test("plans precede sources and a paused plan does not promise a next run", () =
 	];
 	state.connectors = [connector()];
 	show("zh-CN");
-	expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual(["计划与提醒", "自动整理管理"]);
+	expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual(["定时", "自动整理管理"]);
 	expect(screen.getByText("已暂停 · 每天 12:00")).toBeVisible();
 	expect(screen.queryByText(/下次/)).toBeNull();
 });
@@ -210,4 +221,95 @@ test("list keeps paused and missed states sorted after due plans while timeline 
 		{ id: "sooner", title: "未来较早", at: new Date("2040-12-01T00:00:00.000Z") },
 		{ id: "later", title: "未来较晚", at: new Date("2040-12-02T00:00:00.000Z") },
 	]);
+});
+
+test("event-driven goals remain visible and a supporting schedule is not a second watch", () => {
+	state.goals = [
+		{ id: "g", state: "active", title: "New events", progress: "Two found" },
+		{ id: "h", state: "active", title: "Monitor venues" },
+	] as Goal[];
+	state.plans = [{ id: "p", goalId: "h", status: "active", title: "Daily check" }] as Schedule[];
+	state.connectors = [];
+	show("en");
+	expect(screen.getByText("New events")).toBeVisible();
+	expect(screen.getByText("Two found")).toBeVisible();
+	expect(screen.getByText("Monitor venues")).toBeVisible();
+	expect(screen.queryByText("Daily check")).toBeNull();
+	state.goals = [];
+});
+
+test("paused goals keep their latest facts without repeating a heading or empty import panel", () => {
+	state.goals = [{ id: "paused", state: "paused", title: "关注会议", progress: "地点已确认" }] as Goal[];
+	state.plans = [];
+	state.connectors = [];
+	show("zh-CN");
+	expect(screen.getByText("已暂停 · 地点已确认")).toBeVisible();
+	expect(screen.queryByRole("heading", { name: "持续关注" })).toBeNull();
+	expect(screen.getByText("管理")).toBeVisible();
+	state.goals = [];
+});
+
+function ReturnFixture({ kind }: { kind: "goal" | "schedule" }) {
+	const links = useProductLinks("/tasks", undefined, () => "/ai", null);
+	return (
+		<ProductLinkContext value={links}>
+			<WatchesTab onManage={vi.fn()} onOpenItem={vi.fn()} />
+			<WatchSource origin={{ kind: "schedule", id: "outer" }}>
+				<WatchSource origin={{ kind, id: "source" }}>
+					<MessageContent body="[Chat evidence](https://yonderbot.net/open/chat/cnv_1/msg_1)" enableReferences />
+				</WatchSource>
+			</WatchSource>
+		</ProductLinkContext>
+	);
+}
+
+test.each(["goal", "schedule"] as const)("chat Back restores the originating %s only once", async (kind) => {
+	state.open.mockClear();
+	state.goals = [{ id: "source", title: "Goal", state: "active" }] as Goal[];
+	state.plans = [{ id: "source", title: "Schedule", status: "active", kind: "daily", at: "08:00" }] as Schedule[];
+	const router = createMemoryRouter(
+		[
+			{ path: "/tasks", element: <ReturnFixture kind={kind} /> },
+			{ path: "/ai", element: <div>Chat</div> },
+		],
+		{ initialEntries: [{ pathname: "/tasks", state: { sourceWatch: { kind: "schedule", id: "outer" } } }] },
+	);
+	render(
+		<I18nextProvider i18n={createI18n("en")}>
+			<RouterProvider router={router} />
+		</I18nextProvider>,
+	);
+	await act(async () => {
+		fireEvent.click(screen.getByRole("button", { name: "Chat evidence" }));
+	});
+	expect(router.state.location).toMatchObject({
+		pathname: "/ai",
+		state: { fromTimeline: true, statusMessageId: "msg_1" },
+	});
+	await act(() => router.navigate(-1));
+	expect(router.state.location).toMatchObject({ pathname: "/tasks", state: { sourceWatch: { kind, id: "source" } } });
+	expect(state.open).toHaveBeenCalledExactlyOnceWith(
+		expect.objectContaining({ key: kind === "goal" ? "status-goal:source" : "schedule:source" }),
+	);
+	state.goals = [];
+	state.plans = [];
+});
+
+test("meeting watches and schedules use the same soft calendar topic in the list and detail", () => {
+	state.open.mockClear();
+	state.goals = [{ id: "g", title: "会面安排", state: "active" }] as Goal[];
+	state.plans = [{ id: "p", title: "跟进会面地点", status: "active", kind: "daily", at: "10:00" }] as Schedule[];
+	state.connectors = [];
+	const { container } = show("zh-CN");
+	expect(container.querySelectorAll("img[data-task-icon=calendar][data-task-style=soft]")).toHaveLength(2);
+	for (const title of ["会面安排", "跟进会面地点"]) {
+		fireEvent.click(screen.getByText(title));
+		expect(state.open).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				icon: expect.objectContaining({ props: expect.objectContaining({ title, variant: "soft" }) }),
+			}),
+		);
+	}
+	state.goals = [];
+	state.plans = [];
 });

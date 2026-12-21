@@ -271,7 +271,10 @@
 	grid-column: 3;
 }
 .tl-card-title {
-	display: inline;
+	position: relative;
+	display: inline-block;
+	max-width: 100%;
+	overflow-wrap: anywhere;
 	margin: 0;
 	font-size: var(--text-body);
 	line-height: var(--tl-line);
@@ -390,12 +393,7 @@
 .tl-place small {
 	color: var(--color-text-tertiary);
 }
-.tl-facts {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--spacing-2);
-	margin: var(--spacing-1) 0;
-}
+
 .tl-now {
 	display: flex;
 	align-items: center;
@@ -495,6 +493,7 @@
 	color: var(--color-memory-photo);
 }
 .tl-msg {
+	position: relative;
 	display: flex;
 	align-items: flex-start;
 	gap: var(--spacing-3);
@@ -567,6 +566,8 @@
 	font-size: var(--text-micro);
 	color: var(--color-text-tertiary);
 }
+.tl-message-open,
+.tl-card-open::after,
 .tl-quote-open::after {
 	content: "";
 	position: absolute;
@@ -574,7 +575,7 @@
 	cursor: pointer;
 }
 .tl-quote a,
-.tl-quote .memory-entity-link {
+:is(.tl-card-title, .tl-msg, .tl-quote) .memory-entity-link {
 	position: relative;
 	z-index: 1;
 }

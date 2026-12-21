@@ -38,7 +38,7 @@ export type SourceEntry =
 	| { key: string; kind: "web"; source: WebSource }
 	| { key: string; kind: Exclude<SourceKind, "web">; source: MemorySource; createdAt: string | undefined };
 
-export function messageSourceGroups(run: Run | null | undefined, messages?: SourceMessages) {
+export function messageSourceGroups(run: Run | null | undefined, messages?: SourceMessages, shared = false) {
 	const groups = new Map<SourceKind, SourceEntry[]>();
 	const seen = new Set<string>();
 	function add(entry: SourceEntry) {
@@ -57,6 +57,7 @@ export function messageSourceGroups(run: Run | null | undefined, messages?: Sour
 			if (!key) continue;
 			const cached = source.messageId ? messages?.get(source.messageId) : undefined;
 			const original = cached && cached.conversationId === source.conversationId ? cached : undefined;
+			if (shared && (!original || source.path)) continue;
 			add({ key, kind: memoryKind(source, original?.channelSource), source, createdAt: original?.createdAt });
 		}
 	}

@@ -7,7 +7,6 @@ import { useReadingSource } from "../../../app/reading-source.tsx";
 import { useMemoirContext } from "../memoir/memoir-context.tsx";
 import { FoldedMemoirEvents, organizeMemoirDay, ThemeBacklinks } from "../memoir/memoir-events.tsx";
 import { DaySummary } from "../memory-day-summary.tsx";
-import { EntryEntities } from "../memory-entity-link.tsx";
 import { dayName, memoryFormat } from "../memory-format.ts";
 import { summaryRange } from "./timeline-bands.tsx";
 import { snowDuring } from "./timeline-model.ts";
@@ -231,8 +230,9 @@ function Card({ event, snow }: { event: TimelineEvent; snow?: boolean }) {
 					) : null}
 					<div className="tl-body">
 						<EventTitle event={prose ? { ...event, summary: prose } : event} />
-						<EntryEntities entities={entry?.entities} />
-						{entry?.quote ? <QuoteBlock quote={entry.quote} entryAt={entry.at} metadata={metadata?.quote} /> : null}
+						{entry?.quote ? (
+							<QuoteBlock entities={entry.entities} quote={entry.quote} entryAt={entry.at} metadata={metadata?.quote} />
+						) : null}
 						{host.inline?.(event)}
 						{host.detail?.(event)}
 						{steps.length ? (

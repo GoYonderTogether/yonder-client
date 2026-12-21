@@ -29,7 +29,7 @@ for (const name of ["mobile", "desktop"]) {
 			await page.goto("/ai");
 			await expect(page.getByRole("button", { name: "查看设备", exact: true })).toBeVisible();
 			await expect(page.locator(".interaction-card")).toHaveCount(0);
-			await expect(page.locator("button.message-web-reference.message-product-pill")).toHaveCount(6);
+			await expect(page.locator("button.message-product-reference")).toHaveCount(6);
 			await expect(page.locator("a.message-web-reference")).toHaveText("查看完整的版本更新与操作说明…");
 
 			const composer = page.getByRole("textbox", { name: "和 界面验收 BOT 说…" });

@@ -16,6 +16,7 @@ const people = [
 		entries: [{ id: "event", date: "2026-12-21", title: "确定地点" }],
 	},
 ];
+const meetingPersonEntries = vi.fn(async () => ({ items: [{ id: "old", date: "2026-11-12", title: "以前的会面" }] }));
 const memoryDays = vi.fn(async () => ({
 	items: [
 		{
@@ -50,7 +51,7 @@ vi.mock("@yonder/ui-data", async (original) => ({
 	useMeeting: () => query,
 	usePerson: () => ({ id: "owner" }),
 	useMemoryActions: () => ({ remove: {} }),
-	useApi: () => ({ memoryDays }),
+	useApi: () => ({ memoryDays, meetingPersonEntries }),
 }));
 
 function setup() {
@@ -100,9 +101,34 @@ test("opens a person and their precise entry as children, and drops stale data a
 	view.rerender(pane(pages[0]?.content));
 	fireEvent.click(screen.getByRole("button", { name: /确定地点/ }));
 	view.rerender(pane(pages[1]?.content));
-	expect(await screen.findByText("改在西门见。")).toBeInTheDocument();
+	const body = await screen.findByText("改在西门见。");
+	const article = body.closest("article");
+	const footer = body.closest(".memory-drawer-body")?.querySelector("aside");
+	expect(article).toBeVisible();
+	expect(article?.nextElementSibling).toBe(footer);
+	expect(footer?.querySelector("time")).toHaveAttribute("datetime", "2026-12-21T09:00:00Z");
 	expect(memoryDays).toHaveBeenCalledWith("2026-12-22", undefined, { spans: true });
 	query.isError = true;
 	view.rerender(pane(pages[0]?.content));
 	expect(screen.queryByText("确定地点")).not.toBeInTheDocument();
+});
+
+test("more fetches older evidence for this person and recording only", async () => {
+	const { pane, pages } = setup();
+	const many = [
+		{
+			id: "person",
+			name: "陈老师",
+			entries: Array.from({ length: 9 }, (_, i) => ({ id: String(i), title: `地点${i}`, date: "2026-12-20" })),
+		},
+	];
+	query.data.relatedPeople = many;
+	const view = render(pane(<MeetingPeople id="meeting" people={many} />));
+	fireEvent.click(screen.getByRole("button", { name: "陈老师" }));
+	view.rerender(pane(pages[0]?.content));
+	expect(screen.queryByText("地点8")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "更多" }));
+	expect(await screen.findByText("以前的会面")).toBeVisible();
+	expect(meetingPersonEntries).toHaveBeenCalledWith("meeting", "person", 8);
+	expect(screen.queryByRole("button", { name: "更多" })).toBeNull();
 });

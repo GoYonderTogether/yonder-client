@@ -21,6 +21,11 @@ function depthOf(state: unknown, id: string) {
 	return detail?.id === id ? detail.depth : 0;
 }
 
+// Only a recording reader has a nested trail on desktop. Other tabs keep independent histories.
+function trailId(id: string, multiple: boolean, key: string | null) {
+	return multiple && key?.startsWith("meeting:") ? id + key : id;
+}
+
 const opener = () => (document.activeElement instanceof HTMLElement ? document.activeElement : null);
 
 function focusAfterRemoval(target: HTMLElement | null | undefined) {
@@ -105,13 +110,14 @@ export function useDetailTabs(
 	latest.current = live;
 
 	const writeHistory = useCallback(
-		(depth: number) => {
+		(depth: number, key: string | null) => {
 			const live = latest.current;
-			if (live.multiple) return;
-			const previous = depthOf(live.routerState, historyId);
+			const id = trailId(historyId, live.multiple, key);
+			if (live.multiple && id === historyId) return;
+			const previous = depthOf(live.routerState, id);
 			if (depth < previous) void navigate(depth - previous);
 			else if (depth > previous) {
-				void navigate(live.path, { state: { ...live.routerState, detailHistory: { id: historyId, depth } } });
+				void navigate(live.path, { state: { ...live.routerState, detailHistory: { id, depth } } });
 			}
 		},
 		[historyId, navigate],
@@ -151,11 +157,13 @@ export function useDetailTabs(
 			}
 			for (const key of keys) dirty.current.delete(key);
 			update(next);
-			if (activeRemoved && write) writeHistory(0);
+			if (activeRemoved && write) writeHistory(0, current.active);
 			if (activeRemoved && !next.expanded) {
 				const previous = current.tabs[activeIndex];
 				if (!latest.current.multiple && previous?.onReturn) {
-					if (write && previous.entries[0]?.value.kind === "bot-page")
+					// The phone popover restores its own history entry only after the child has popped.
+					const kind = previous.entries[0]?.value.kind;
+					if (write && (kind === "bot-page" || kind === "page"))
 						window.addEventListener("popstate", previous.onReturn, { once: true });
 					else previous.onReturn();
 				}
@@ -190,11 +198,18 @@ export function useDetailTabs(
 		},
 		[update],
 	);
+	const previousLocation = useRef(location);
 	useLayoutEffect(() => {
-		if (multiple || navigationType !== "POP") return;
-		const tab = latest.current.state.tabs[0];
+		const previous = previousLocation.current;
+		previousLocation.current = location;
+		if (navigationType !== "POP" || previous === location) return;
+		const { state } = latest.current;
+		const tab = multiple ? state.tabs.find((item) => item.key === state.active) : state.tabs[0];
 		if (!tab) return;
-		const depth = depthOf(location.state, historyId);
+		const id = trailId(historyId, multiple, tab.key);
+		if (multiple && (id === historyId || !depthOf(previous.state, id) || previous.pathname !== location.pathname))
+			return;
+		const depth = depthOf(location.state, id);
 		if (depth === 0) remove([tab.key], false);
 		else if (depth < tab.entries.length) trim(tab, depth);
 	}, [location, historyId, multiple, navigationType, remove, trim]);
@@ -264,7 +279,7 @@ export function useDetailTabs(
 				for (const item of live.tabs)
 					if ((replacePeers && replaced(item)) || (!multiple && item.key !== key)) dirty.current.delete(item.key);
 				update({ tabs, active: key, expanded: true });
-				writeHistory(tab.entries.length);
+				writeHistory(tab.entries.length, key);
 				onOpened?.();
 				if (multiple && trigger?.closest("[data-detail-tab-panel]")) focusSelectedTab();
 			};
@@ -296,7 +311,7 @@ export function useDetailTabs(
 					item === tab ? { ...tab, entries: [...tab.entries, { key, value, opener: opener() }] } : item,
 				),
 			});
-			writeHistory(tab.entries.length + 1);
+			writeHistory(tab.entries.length + 1, tab.key);
 		},
 		[open, update, writeHistory],
 	);
@@ -327,7 +342,7 @@ export function useDetailTabs(
 					const live = latest.current.state.tabs.find((item) => item.key === tab.key);
 					if (live?.entries.at(-1)?.key !== top.key) return;
 					trim(live, live.entries.length - 1);
-					writeHistory(live.entries.length - 1);
+					writeHistory(live.entries.length - 1, tab.key);
 				},
 				top.key,
 			);
@@ -388,9 +403,11 @@ export function useDetailTabs(
 	const blocksPop = useCallback(
 		(next: unknown) => {
 			const { multiple, state, routerState } = latest.current;
-			const tab = state.tabs[0];
-			if (multiple || !tab || !depthOf(routerState, historyId)) return false;
-			const retained = depthOf(next, historyId);
+			const tab = multiple ? state.tabs.find((item) => item.key === state.active) : state.tabs[0];
+			if (!tab) return false;
+			const id = trailId(historyId, multiple, tab.key);
+			if ((multiple && id === historyId) || !depthOf(routerState, id)) return false;
+			const retained = depthOf(next, id);
 			return tab.entries.slice(retained).some((entry) => dirty.current.get(tab.key)?.has(entry.key));
 		},
 		[historyId],

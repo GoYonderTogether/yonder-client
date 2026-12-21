@@ -8,6 +8,17 @@
 	);
 }
 
+body:has([data-reading-quote-draft], [data-message-quote-draft], [data-recording-quote-draft])
+	:is(.dev-panel-trigger, .dev-panel) {
+	--dev-panel-bottom: calc(
+		var(--tabbar-height) +
+		2 *
+		var(--control-lg) +
+		var(--spacing-6) +
+		var(--safe-area-bottom, env(safe-area-inset-bottom))
+	);
+}
+
 .dev-panel-trigger {
 	position: fixed;
 	z-index: 100;

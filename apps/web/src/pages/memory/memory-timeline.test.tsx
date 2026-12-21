@@ -132,7 +132,7 @@ test("days and their entries run from oldest to newest with today at the bottom"
 	).toBeNull();
 	expect(document.getElementById("memory-entry-market")).toHaveAttribute("data-size", "moment");
 	expect(screen.getByText("Liangzhu Arts Centre")).toBeVisible();
-	expect(screen.getByText("Zhou")).toBeVisible();
+	expect(screen.queryByText("Zhou")).toBeNull();
 });
 
 test("a day interleaves named stays and ordinary entries by start time regardless of response order", () => {
@@ -224,7 +224,8 @@ test("a task source opens the tasks list", () => {
 test("delete needs a second tap within four seconds and calls the mutation", () => {
 	show();
 	fireEvent.click(screen.getByRole("button", { name: /Rewrote the timeline plan/ }));
-	const button = screen.getByRole("button", { name: "Delete" });
+	fireEvent.click(screen.getByRole("button", { name: "More" }));
+	const button = screen.getByRole("menuitem", { name: "Delete" });
 	fireEvent.click(button);
 	expect(data.remove).not.toHaveBeenCalled();
 	const confirm = screen.getByRole("button", { name: "Confirm delete" });
@@ -236,11 +237,13 @@ test("delete needs a second tap within four seconds and calls the mutation", () 
 test("the confirmation lapses after four seconds", () => {
 	show();
 	fireEvent.click(screen.getByRole("button", { name: /Rewrote the timeline plan/ }));
-	fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+	fireEvent.click(screen.getByRole("button", { name: "More" }));
+	fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
 	expect(screen.getByRole("button", { name: "Confirm delete" })).toBeVisible();
 	act(() => vi.advanceTimersByTime(4000));
-	expect(screen.getByRole("button", { name: "Delete" })).toBeVisible();
-	fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+	expect(screen.getByRole("button", { name: "More" })).toBeVisible();
+	fireEvent.click(screen.getByRole("button", { name: "More" }));
+	fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
 	expect(data.remove).not.toHaveBeenCalled();
 });
 
@@ -418,7 +421,7 @@ test("stories expose every tagged moment while their detail can focus on highlig
 	]);
 	fireEvent.click(screen.getByRole("button", { name: "Highlights only" }));
 	expect(screen.queryByText(recent.title)).toBeNull();
-	fireEvent.click(screen.getByText(key.title));
+	fireEvent.click(screen.getByRole("button", { name: key.title }));
 	expect(screen.getByText("The final amount")).toBeVisible();
 	fireEvent.click(screen.getByRole("button", { name: "All stories" }));
 	fireEvent.click(screen.getByRole("button", { name: "Timeline" }));

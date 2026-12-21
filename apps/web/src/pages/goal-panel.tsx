@@ -1,14 +1,19 @@
-import type { Goal, GoalAction } from "@yonder/protocol";
-import { IconButton, ListGroup, ListRow, ListValue, Menu } from "@yonder/ui-components";
-import { ApiError, useChangeGoal, useGoals, useRemoveGoal, useSchedules } from "@yonder/ui-data";
-import { ConfirmDialog, useSidePanel } from "@yonder/ui-shell";
+import type { Goal, GoalAction, Schedule } from "@yonder/protocol";
+import { IconButton, ListGroup, ListRow, Menu } from "@yonder/ui-components";
+import { ApiError, useChangeGoal, useGoals, useRemoveGoal, useSchedule, useSchedules } from "@yonder/ui-data";
+import { ConfirmDialog, SidePageActions, useSidePanel } from "@yonder/ui-shell";
 import { Ellipsis } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAskMainBot } from "../app/ask-main-bot.tsx";
 import { ItemActionDialog } from "./item-action-dialog.tsx";
 import { useOpenMemoryFile } from "./memory/memory-file-detail.tsx";
-import { describePlan, formatInstant, resultWord } from "./schedule-format.ts";
+import { MessageContent } from "./message-content.tsx";
+import { type ProgressItem, ProgressTimeline } from "./progress-timeline.tsx";
+import { describePlan, planStatusKey } from "./schedule-format.ts";
+import { SchedulePanel } from "./schedule-panel.tsx";
+import { TaskIcon } from "./task-icon.tsx";
+import { WatchSource } from "./watch-origin.tsx";
 
 /**
  * One goal, opened from the goals tab: what it is for, where it stands, and the recurring check that
@@ -16,7 +21,7 @@ import { describePlan, formatInstant, resultWord } from "./schedule-format.ts";
  * telling the main Bot (「编辑」 fills the draft), and deleting it asks once. Pause, resume, stop and
  * hand-off are the Bot's own tools, not app controls. A proposed goal is not shown here: 「灵感」 owns it.
  */
-export function GoalPanel({ goalId }: { goalId: string }) {
+export function GoalPanel({ goalId, parentScheduleId }: { goalId: string; parentScheduleId?: string }) {
 	const { t, i18n } = useTranslation();
 	const locale = i18n.resolvedLanguage ?? i18n.language;
 	const side = useSidePanel();
@@ -37,7 +42,7 @@ export function GoalPanel({ goalId }: { goalId: string }) {
 	// Ending a goal ends its plans on the server, so the schedule list is read again afterwards.
 	const act = (action: GoalAction) =>
 		change.mutate({ id: goal.id, action }, { onSuccess: () => void schedules.refetch() });
-	const check = schedules.data?.items.find((plan) => plan.goalId === goal.id && plan.kind !== "once");
+	const checks = schedules.data?.items.filter((plan) => plan.goalId === goal.id && !plan.archived);
 	const active = goal.state === "active";
 	const refused = change.error ?? remove.error;
 	const failure = refused ? (refused instanceof ApiError ? t(refused.messageKey) : t("tasks.actionFailed")) : null;
@@ -52,61 +57,68 @@ export function GoalPanel({ goalId }: { goalId: string }) {
 	return (
 		<div className="flex flex-col gap-[var(--spacing-4)] p-[var(--spacing-4)]">
 			<div className="flex items-start justify-between gap-[var(--spacing-3)]">
-				<p className="min-w-0 text-body text-[var(--color-text-primary)]">{goal.outcome}</p>
-				<Menu
-					label={t("app.more")}
-					align="end"
-					items={items}
-					onSelect={(id) => {
-						if (id === "delete") return setDeleting(true);
-						if (id === "rename") return setRenaming(true);
-						if (id === "reopen") return act("reopen");
-						if (id === "edit") return ask(t("tasks.presetGoalEdit", { title: goal.title }));
-						if (id === "complete") act("complete");
-					}}
-					trigger={(props) => (
-						<IconButton {...props} size="sm" aria-label={t("app.more")} disabled={busy}>
-							<Ellipsis size={18} aria-hidden="true" />
-						</IconButton>
-					)}
-				/>
+				<div className="min-w-0 wrap-anywhere">
+					<p className="text-caption text-[var(--color-text-secondary)]">{t(`tasks.goalState.${goal.state}`)}</p>
+				</div>
+				<SidePageActions placement="title">
+					<Menu
+						label={t("app.more")}
+						align="end"
+						items={items}
+						onSelect={(id) => {
+							if (id === "delete") return setDeleting(true);
+							if (id === "rename") return setRenaming(true);
+							if (id === "reopen") return act("reopen");
+							if (id === "edit") return ask(t("tasks.presetGoalEdit", { title: goal.title }));
+							if (id === "complete") act("complete");
+						}}
+						trigger={(props) => (
+							<IconButton {...props} size="sm" aria-label={t("app.more")} disabled={busy}>
+								<Ellipsis size={18} aria-hidden="true" />
+							</IconButton>
+						)}
+					/>
+				</SidePageActions>
 			</div>
-			{goal.progress || goal.nextStep ? (
-				<section className="flex flex-col gap-[var(--spacing-1)]">
-					<h2 className="text-caption text-[var(--color-text-tertiary)]">{t("tasks.progressTitle")}</h2>
-					{goal.progress ? <p className="text-body">{goal.progress}</p> : null}
-					{goal.nextStep ? <p className="text-body">{goal.nextStep}</p> : null}
-				</section>
+			{checks?.[0] ? (
+				<LinkedUpdates key={goal.id} goal={goal} locale={locale} id={checks[0].id} />
+			) : (
+				<GoalUpdates key={goal.id} goal={goal} locale={locale} />
+			)}
+			{goal.progress && goal.outcome !== goal.progress && goal.outcome !== goal.title ? (
+				<details className="text-caption text-[var(--color-text-secondary)]">
+					<summary className="cursor-pointer">{t("tasks.watchDescription")}</summary>
+					<p className="mt-[var(--spacing-2)] wrap-anywhere">{goal.outcome}</p>
+				</details>
 			) : null}
-			{check ? (
-				<section className="flex flex-col gap-[var(--spacing-2)]">
-					<p className="text-caption text-[var(--color-text-secondary)]">
-						{describePlan(check, t)}
-						{check.nextRunAt
-							? ` · ${t("tasks.nextCheck", { at: formatInstant(check.timezone, check.nextRunAt, locale) })}`
-							: ""}
-					</p>
-					{check.recentRuns.length ? (
-						<ListGroup title={t("tasks.runsTitle")}>
-							{check.recentRuns.slice(0, 5).map((run) => (
-								<ListValue
-									key={run.id}
-									title={formatInstant(check.timezone, run.scheduledFor, locale)}
-									value={run.result ? resultWord(run.result, t) : ""}
-								/>
-							))}
-						</ListGroup>
-					) : null}
-				</section>
+			{checks?.length ? (
+				<ListGroup appearance="plain" title={t("tasks.watchSchedules")}>
+					{checks.map((check) => (
+						<ListRow
+							leading={<TaskIcon title={check.title} variant="soft" />}
+							key={check.id}
+							title={check.title === goal.title ? describePlan(check, t) : check.title}
+							subtitle={[
+								check.title === goal.title ? null : describePlan(check, t),
+								t(planStatusKey(check.status) ?? "tasks.scheduleActive"),
+							]
+								.filter(Boolean)
+								.join(" · ")}
+							chevron
+							onClick={() =>
+								parentScheduleId === check.id
+									? side.back()
+									: side.push({
+											key: `schedule:${check.id}`,
+											title: check.title,
+											icon: <TaskIcon title={check.title} variant="soft" />,
+											content: <SchedulePanel scheduleId={check.id} fromGoal />,
+										})
+							}
+						/>
+					))}
+				</ListGroup>
 			) : null}
-			{goal.briefings?.length ? (
-				<GoalBriefingList title={goal.title} briefings={goal.briefings} locale={locale} />
-			) : null}
-			{goal.transfers?.map((transfer) => (
-				<p key={transfer.at} className="text-caption text-[var(--color-text-secondary)]">
-					{t("tasks.handoffHistory", transfer)} · {new Date(transfer.at).toLocaleString(locale)}
-				</p>
-			))}
 			{failure ? (
 				<p role="alert" className="text-caption text-[var(--color-danger)]">
 					{failure}
@@ -151,27 +163,78 @@ export function GoalPanel({ goalId }: { goalId: string }) {
 	);
 }
 
-function GoalBriefingList({
-	title,
-	briefings,
-	locale,
-}: {
-	title: string;
-	briefings: NonNullable<Goal["briefings"]>;
-	locale: string;
-}) {
+type UpdateProps = { goal: Goal; locale: string };
+function LinkedUpdates({ goal, locale, id }: UpdateProps & { id: string }) {
+	const plan = useSchedule(id);
+	const history = !plan.isError && plan.data?.goalId === goal.id ? plan.data.progressHistory : undefined;
+	return <GoalUpdates goal={goal} locale={locale} history={history} />;
+}
+
+function GoalUpdates({ goal, locale, history = [] }: UpdateProps & { history?: Schedule["progressHistory"] }) {
+	const { t } = useTranslation();
+	const updates: (ProgressItem & { at: string })[] = [];
+	const time = (at: string) => (
+		<time dateTime={at}>{new Date(at).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}</time>
+	);
+	const seen = new Set([goal.progress?.trim(), goal.nextStep?.trim()]);
+	for (const entry of history) {
+		const text = entry.text.trim();
+		if (!text || seen.has(text)) continue;
+		seen.add(text);
+		updates.push({
+			id: entry.id,
+			at: entry.at,
+			time: time(entry.at),
+			title: <MessageContent body={text} enableReferences />,
+		});
+	}
+	for (const briefing of goal.briefings ?? [])
+		updates.push({
+			id: briefing.path,
+			at: briefing.at,
+			time: time(briefing.at),
+			title: <Briefing path={briefing.path} title={goal.title} />,
+		});
+	for (const transfer of goal.transfers ?? [])
+		updates.push({
+			id: transfer.at,
+			at: transfer.at,
+			time: time(transfer.at),
+			title: t("tasks.handoffHistory", transfer),
+		});
+	updates.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+
+	const latest = history[0];
+
+	return (
+		<WatchSource origin={{ kind: "goal", id: goal.id }}>
+			<section className="flex flex-col gap-[var(--spacing-3)]">
+				{goal.progress ? (
+					<MessageContent body={goal.progress} enableReferences />
+				) : goal.outcome !== goal.title ? (
+					<p className="text-body">{goal.outcome}</p>
+				) : null}
+				{latest && latest.text.trim() === goal.progress?.trim() ? (
+					<div className="text-caption text-[var(--color-text-tertiary)]">{time(latest.at)}</div>
+				) : null}
+				{goal.nextStep && goal.nextStep !== goal.progress && goal.nextStep !== goal.outcome ? (
+					<MessageContent body={goal.nextStep} enableReferences />
+				) : null}
+				{updates.length ? (
+					<h2 className="text-caption text-[var(--color-text-secondary)]">{t("tasks.progressTitle")}</h2>
+				) : null}
+
+				<ProgressTimeline items={updates} earlierLabel={t("tasks.earlierProgress")} />
+			</section>
+		</WatchSource>
+	);
+}
+function Briefing({ path, title }: { path: string; title: string }) {
 	const { t } = useTranslation();
 	const openMemory = useOpenMemoryFile();
 	return (
-		<ListGroup title={t("botStatus.briefings")}>
-			{briefings.map((briefing) => (
-				<ListRow
-					key={briefing.path}
-					title={new Date(briefing.at).toLocaleDateString(locale)}
-					chevron
-					onClick={() => void openMemory(briefing.path, title)}
-				/>
-			))}
-		</ListGroup>
+		<button type="button" className="hover:underline" onClick={() => openMemory(path, title)}>
+			{t("botStatus.briefings")}
+		</button>
 	);
 }
