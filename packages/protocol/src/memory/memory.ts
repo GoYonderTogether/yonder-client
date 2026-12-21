@@ -107,6 +107,8 @@ export interface MemoryQuestion {
 	/** The specific profile the owner is being asked about. */
 	entityId?: string;
 	prompt: string;
+	/** Hint written alongside this question for the owner's free-form answer. */
+	customPlaceholder?: string;
 	options: { id: string; label: string }[];
 	/** What the Bot thinks the answer is, shown as its own voice under the question. */
 	guess: string | null;

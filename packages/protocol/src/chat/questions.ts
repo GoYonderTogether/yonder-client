@@ -16,6 +16,8 @@ export interface QuestionPrompt {
 	kind: "single" | "multiple" | "text";
 	options?: QuestionOption[];
 	allowCustom?: boolean;
+	/** Hint written alongside this question for the owner's free-form answer. */
+	customPlaceholder?: string;
 	/** Defaults to true. */
 	required?: boolean;
 }
