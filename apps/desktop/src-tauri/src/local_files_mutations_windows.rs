@@ -22,12 +22,13 @@ fn open(dir: &std::fs::File, name: &Path, create: bool) -> Result<std::fs::File,
 }
 
 pub fn edit(
+    restoring: bool,
     path: &str,
     target: &Path,
     args: &Value,
     cancelled: &AtomicBool,
     expires: u64,
-) -> Result<Value, &'static str> {
+) -> Result<(Value, Vec<u8>), &'static str> {
     let parent_path = target.parent().ok_or("path_invalid")?;
     let name = Path::new(target.file_name().ok_or("path_invalid")?);
     let parent = crate::local_files_scan::scan_io::open_root(parent_path)?;
@@ -55,7 +56,7 @@ pub fn edit(
         if value.contains('\0') {
             return Err("path_invalid");
         }
-        if value.len() > MAX_INPUT_BYTES {
+        if !restoring && value.len() > MAX_INPUT_BYTES {
             return Err("too_large");
         }
         (value.as_bytes().to_vec(), None)
@@ -117,5 +118,5 @@ pub fn edit(
     if let Some(count) = replacements {
         value["replacements"] = json!(count);
     }
-    Ok(value)
+    Ok((value, current.bytes))
 }

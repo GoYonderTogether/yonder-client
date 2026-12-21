@@ -402,6 +402,8 @@ export type LocalFilesResult =
 			hash: string;
 			/** How many occurrences of `oldString` were replaced; absent for a whole-file rewrite. */
 			replacements?: number;
+			/** Single-use edit undo on the same device while its local snapshot is retained. */
+			recoveryId?: string;
 	  }
 	| { kind: "delete"; path: string; recoveryId: string };
 

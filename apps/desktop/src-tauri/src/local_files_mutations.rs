@@ -129,7 +129,7 @@ pub fn write(
     args: &Value,
     cancelled: &AtomicBool,
     expires: u64,
-) -> Result<Value, &'static str> {
+) -> Result<(Value, Vec<u8>), &'static str> {
     let content = string_arg(args, "content")?;
     let old = string_arg(args, "oldString")?;
     let new = string_arg(args, "newString")?;
@@ -148,10 +148,10 @@ pub fn write(
         }
         check(cancelled, expires)?;
         write_new(target, content.as_bytes())?;
-        return Ok(json!({"kind": "create", "path": path, "hash": hash(content.as_bytes())}));
+        return Ok((json!({"kind": "create", "path": path, "hash": hash(content.as_bytes())}), Vec::new()));
     }
     #[cfg(windows)]
-    return crate::local_files_mutations_windows::edit(path, target, args, cancelled, expires);
+    return crate::local_files_mutations_windows::edit(operation == "restore", path, target, args, cancelled, expires);
     if content.is_some() && (local || args.get("replaceAll").is_some()) {
         // Two exclusive shapes: a whole-file replacement or a local splice, never both.
         return Err("path_invalid");
@@ -199,7 +199,8 @@ pub fn write(
         return Err("conflict");
     }
     let (output, replacements) = if let Some(content) = content {
-        if content.len() > MAX_INPUT_BYTES {
+        // Only internal undo can supply a previously validated full file.
+        if operation != "restore" && content.len() > MAX_INPUT_BYTES {
             return Err("too_large");
         }
         if content.contains('\0') {
@@ -305,7 +306,7 @@ pub fn write(
     if let Some(count) = replacements {
         value["replacements"] = json!(count);
     }
-    Ok(value)
+    Ok((value, current.bytes))
 }
 
 pub fn delete(

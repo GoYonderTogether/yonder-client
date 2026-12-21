@@ -23,7 +23,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 // ponytail: local mutations share one lock; use per-path locks if write throughput warrants it.
-static MUTATIONS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+#[path = "local_files_operations_history.rs"]
+mod history;
+static MUTATIONS: std::sync::Mutex<history::History> = std::sync::Mutex::new(history::History::new());
 // ponytail: one scan per device process; use a bounded pool if concurrent scans are needed.
 static SCAN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -442,7 +444,7 @@ pub fn execute(
     } else {
         None
     };
-    let _mutation = if reading {
+    let mut mutation = if reading {
         None
     } else {
         Some(MUTATIONS.lock().map_err(|_| "operation_failed")?)
@@ -454,8 +456,14 @@ pub fn execute(
     if !reading && (grant.connector_id != "computer-control" || !grant.capabilities.file_tools) {
         return Err("permission_denied");
     }
-    if operation == "restore" {
-        return restore(grant, context, path, args, recovery, cancelled, expires);
+    if let Some(history) = mutation.as_mut() {
+        history.prune();
+        if operation == "restore" {
+            if let Some(id) = args["recoveryId"].as_str().filter(|id| id.starts_with("edit-")) {
+                return history.undo(id, grant, context, path, cancelled, expires);
+            }
+            return restore(grant, context, path, args, recovery, cancelled, expires);
+        }
     }
     match operation {
         "read" => {
@@ -488,7 +496,13 @@ pub fn execute(
         "grep" => grep(grant, path, args, cancelled, expires),
         "create" | "edit" => {
             let target = resolve(grant, path, operation == "create")?;
-            write(operation, path, &target, args, cancelled, expires)
+            let (mut result, before) = write(operation, path, &target, args, cancelled, expires)?;
+            if operation == "edit" {
+                if let Some(history) = mutation.as_mut() {
+                    history.record(grant, context, path, target, before, &mut result);
+                }
+            }
+            Ok(result)
         }
         "delete" => {
             let target = resolve(grant, path, false)?;

@@ -77,7 +77,7 @@ fn whole_device_fixture_create_cas_delete_restore_and_old_folder_scope() {
         ),
         Err("conflict")
     );
-    call(
+    let edited = call(
         &write,
         "edit",
         &path,
@@ -92,6 +92,29 @@ fn whole_device_fixture_create_cas_delete_restore_and_old_folder_scope() {
         call(&read, "delete", &path, json!({"expectedHash":hash(b"two")})),
         Err("permission_denied")
     );
+    let undo = json!({"recoveryId": edited["recoveryId"]});
+    assert!(edited["recoveryId"].as_str().unwrap().starts_with("edit-"));
+    assert_eq!(call(&write, "restore", &path, json!({})), Err("not_found"));
+    let other = Grant { connection_id: "other".into(), ..write.clone() };
+    assert_eq!(call(&other, "restore", "", undo.clone()), Err("permission_denied"));
+    for other in [
+        Context { owner_id: "other".into(), ..context.clone() },
+        Context { device_id: "other".into(), ..context.clone() },
+    ] {
+        assert_eq!(
+            execute(&write, &other, "restore", "", &undo, &recovery, &cancel, u64::MAX),
+            Err("permission_denied")
+        );
+    }
+    fs::write(&path, "user").unwrap();
+    assert_eq!(call(&write, "restore", "", undo.clone()), Err("conflict"));
+    assert_eq!(fs::read_to_string(&path).unwrap(), "user");
+    fs::write(&path, "two").unwrap();
+    let restored = call(&write, "restore", "", undo.clone()).unwrap();
+    assert_eq!(restored, json!({"kind":"restore","path": path,"hash":hash(b"one")}));
+    assert_eq!(fs::read_to_string(&path).unwrap(), "one");
+    assert_eq!(call(&write, "restore", "", undo), Err("not_found"));
+    fs::write(&path, "two").unwrap();
     let deleted = call(
         &write,
         "delete",
@@ -285,7 +308,11 @@ fn paged_read_and_local_edit_preserve_versions_and_newlines() {
     fs::write(&many, vec![b'a'; 1024 * 1024]).unwrap();
     let many_result = call(&write, "edit", many.to_str().unwrap(), json!({"oldString":"a", "newString":"", "replaceAll":true, "expectedHash":hash(&vec![b'a'; 1024 * 1024])})).unwrap();
     assert_eq!(many_result["replacements"], 1024 * 1024);
-    assert_eq!(fs::metadata(many).unwrap().len(), 0);
+    assert_eq!(fs::metadata(&many).unwrap().len(), 0);
+    let undo = json!({"recoveryId":many_result["recoveryId"]});
+    assert_eq!(call(&write, "restore", name, undo.clone()), Err("path_invalid"));
+    call(&write, "restore", "", undo).unwrap();
+    assert_eq!(fs::read(many).unwrap(), vec![b'a'; 1024 * 1024]);
     let single = root.join("single");
     fs::write(&single, "before").unwrap();
     let single_result = call(
