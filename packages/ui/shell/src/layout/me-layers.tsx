@@ -86,7 +86,13 @@ export function MeLayers({
 					"[--topbar-padding-start:max(92px,calc(var(--spacing-3)+var(--rail-width)))]",
 			)}
 		>
-			<div className={cn("relative flex min-h-0 flex-1", docked && "gap-[var(--spacing-2)]")}>
+			<div
+				className={cn(
+					"relative flex min-h-0 flex-1",
+					floating && "gap-[var(--spacing-2)]",
+					floating && !docked && cn("yonder-chrome", workspaceCardInset),
+				)}
+			>
 				<div
 					inert={!wide && hasPage}
 					aria-hidden={(!wide && hasPage) || undefined}
@@ -131,7 +137,7 @@ export function MeLayers({
 					className={cn(
 						"min-h-0 min-w-0 flex-1",
 						wide ? "relative" : "absolute inset-0",
-						docked && workspaceCardSurface,
+						floating && workspaceCardSurface,
 						!hasPage && "pointer-events-none",
 					)}
 				>
