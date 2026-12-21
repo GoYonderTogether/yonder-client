@@ -1,7 +1,7 @@
 {
 	"name": "@yonder/desktop",
 	"private": true,
-	"version": "0.3.26122001",
+	"version": "0.3.26122101",
 	"type": "module",
 	"scripts": {
 		"build": "tauri build",

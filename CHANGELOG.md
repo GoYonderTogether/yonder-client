@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.26122101] - 2026-12-21
+
+### Added
+
+- assets：connect a lightweight personal timeline to scoped, read-only local sources
+
 ## [0.3.26122001] - 2026-12-20
 
 ### Added
