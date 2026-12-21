@@ -1,12 +1,17 @@
 import type { MemoryEntry as Entry, MemorySource, MemoryTarget } from "@yonder/protocol";
-import { Button, ChatGlyph, RecordingGlyph, TaskGlyph } from "@yonder/ui-components";
-import { CornerDownRight, type LucideIcon } from "lucide-react";
+import { Avatar, Button, ChatGlyph, RecordingGlyph, TaskGlyph } from "@yonder/ui-components";
+import { ChevronRight, CornerDownRight, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useMemoirContext } from "./memoir/memoir-context.tsx";
 import type { EntryActions } from "./memory-actions.ts";
+import { EntityText, EntryEntities } from "./memory-entity-link.tsx";
+import { memoryFormat } from "./memory-format.ts";
 import { Material } from "./memory-material.tsx";
 import { MemoryThumb } from "./memory-media.tsx";
 import { useErrorText } from "./memory-status.tsx";
+import { QuoteBlock } from "./timeline/timeline-quote.tsx";
+import { TimelineRecording } from "./timeline/timeline-recording.tsx";
 
 const SOURCE_ICONS: Record<MemorySource["kind"], LucideIcon> = {
 	chat: ChatGlyph,
@@ -22,19 +27,42 @@ export const SOURCE_LABELS: Record<MemorySource["kind"], string> = {
 
 /** What an entry holds once it is opened: the organized account, media, materials, sources and delete. */
 export function EntryDrawer({ entry, actions }: { entry: Entry; actions: EntryActions }) {
+	const { t, i18n } = useTranslation();
+	const metadata = useMemoirContext().events[entry.id];
+	const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" });
+	const start = new Date(entry.at);
+	const end = entry.endsAt ? new Date(entry.endsAt) : null;
+	const text = entry.body?.trim() || entry.text?.trim();
+	const people = entry.people.filter((person) => person.name && !entry.entities?.some((e) => e.name === person.name));
+	const meeting = entry.sources.find((source) => source.kind === "meeting" && source.meetingId);
 	return (
 		<div className="memory-drawer-body">
-			{entry.body ? (
-				<p className="memory-drawer-text">{entry.body}</p>
-			) : entry.text && entry.size !== "note" ? (
-				<p className="memory-drawer-text">{entry.text}</p>
+			<div className="memory-drawer-meta">
+				<time dateTime={entry.at}>
+					{date.format(start)} · {memoryFormat.time(start, i18n.language)}
+					{end && end > start
+						? ` – ${end.toDateString() === start.toDateString() ? "" : `${date.format(end)} `}${memoryFormat.time(end, i18n.language)}`
+						: null}
+				</time>
+				{entry.place ? <span>{entry.place}</span> : null}
+			</div>
+			{people.length || entry.entities?.length ? (
+				<div className="memory-drawer-people">
+					<EntryEntities entities={entry.entities} />
+					{people.map((person) => (
+						<span key={person.name}>
+							{person.avatarUrl ? <Avatar name={person.name} src={person.avatarUrl} size={16} /> : null}
+							{person.name}
+						</span>
+					))}
+				</div>
 			) : null}
-			{entry.quote ? (
-				<blockquote className="memory-quote">
-					{entry.quote.text}
-					<small>{entry.quote.source}</small>
-				</blockquote>
+			{text && text !== entry.title.trim() && text !== entry.quote?.text.trim() ? (
+				<p className="memory-drawer-text">
+					<EntityText text={text} />
+				</p>
 			) : null}
+			{meeting?.meetingId ? <TimelineRecording key={meeting.meetingId} id={meeting.meetingId} /> : null}
 			{entry.media.length ? (
 				<div className={entry.media.length === 1 ? "memory-gallery memory-gallery-one" : "memory-gallery"}>
 					{entry.media.map((media) => (
@@ -59,17 +87,27 @@ export function EntryDrawer({ entry, actions }: { entry: Entry; actions: EntryAc
 					))}
 				</ul>
 			) : null}
+			{entry.quote ? <QuoteBlock quote={entry.quote} entryAt={entry.at} metadata={metadata?.quote} /> : null}
+			{entry.sources.length ? (
+				<section className="memory-evidence">
+					<h3>{t("memory.sources")}</h3>
+					<SourceList sources={entry.sources} onSource={actions.onSource} />
+				</section>
+			) : null}
 			{entry.links.length ? (
 				<div className="memory-links">
 					{entry.links.map((link) => (
 						<button key={`${link.date}-${link.entryId}`} type="button" onClick={() => actions.onLink(link)}>
 							<CornerDownRight aria-hidden />
-							{link.label}
+							<span>{link.label}</span>
+							<time aria-hidden dateTime={link.date}>
+								{memoryFormat.date(link.date, i18n.language, !link.date.startsWith(String(start.getFullYear())))}
+							</time>
+							<ChevronRight aria-hidden />
 						</button>
 					))}
 				</div>
 			) : null}
-			{entry.sources.length ? <SourceList sources={entry.sources} onSource={actions.onSource} /> : null}
 			{entry.deletable ? <DeleteEntry id={entry.id} actions={actions} /> : null}
 		</div>
 	);
@@ -92,7 +130,7 @@ function SourceList({
 				const Icon = SOURCE_ICONS[source.kind];
 				const content = (
 					<>
-						<i>
+						<i className={`memory-source-${source.kind}`}>
 							<Icon aria-hidden />
 						</i>
 						<span>{source.title || t(SOURCE_LABELS[source.kind])}</span>
@@ -111,6 +149,7 @@ function SourceList({
 								onClick={() => onSource(target, source.meetingId, source.title)}
 							>
 								{content}
+								<ChevronRight aria-hidden />
 							</button>
 						) : (
 							<div className="memory-source">{content}</div>

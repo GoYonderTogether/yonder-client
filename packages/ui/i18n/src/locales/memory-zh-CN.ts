@@ -112,6 +112,7 @@ export const memoryMessagesZhCN: { [K in keyof typeof memoryMessagesEn]: string 
 	addToProfile: "补充档案",
 	openEntity: "打开 {{name}}",
 	smallThings: "还有 {{count}} 件小事",
+	upNext: "接下来",
 	jumpDay: "按日期跳转",
 	openFailed: "这个文件打不开",
 	loadFailed: "时间轴没有加载出来",

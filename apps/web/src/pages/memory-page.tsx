@@ -152,7 +152,7 @@ function MemoryContent({ view, onFileDirtyChange }: MemoryPageProps) {
 		);
 	if (view.kind === "timeline" || mode === "wide")
 		return (
-			<PageFrame title={t("memory.timeline")}>
+			<PageFrame floatingHeader width="full" title={t("memory.timeline")}>
 				<MemoirTimeline key={`${person?.id}:${entryId ?? ""}`} initialEntry={entryId} />
 			</PageFrame>
 		);

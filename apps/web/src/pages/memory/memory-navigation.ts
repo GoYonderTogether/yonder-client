@@ -16,10 +16,10 @@ export function useSourceNavigation() {
 	const openTask = useOpenTaskDetail();
 	const conversations = useConversations();
 	const bot = useBot();
-	const conversation = (conversationId: string) => {
+	const conversation = (conversationId: string, messageId?: string | null) => {
 		const primary = primaryConversation(conversations.data?.items, bot?.id);
 		const id = conversationId === primary?.id ? MAIN_CONVERSATION : conversationId;
-		navigate(`/messages/${encodeURIComponent(id)}`);
+		navigate(`/messages/${encodeURIComponent(id)}`, messageId ? { state: { statusMessageId: messageId } } : undefined);
 	};
 	const meeting = (id: string, title?: string) => {
 		if (!openMeeting(id, title)) navigate(`/tasks/${encodeURIComponent(id)}`);
@@ -29,7 +29,7 @@ export function useSourceNavigation() {
 		target: (target: MemoryTarget | null, meetingId?: string, title?: string) => {
 			if (meetingId) meeting(meetingId, title);
 			else if (target?.type === "schedules") navigate("/tasks");
-			else if (target) conversation(target.conversationId);
+			else if (target) conversation(target.conversationId, target.messageId);
 		},
 		/** A file's source; null when the source has nowhere to open. */
 		file: (source: MemoryFileSource): (() => void) | null => {

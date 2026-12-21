@@ -105,11 +105,11 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-test("days read oldest first, today at the bottom, with a large title, a digest and entries at their own size", () => {
+test("days read most recent first, today at the top, with a large title, a digest and entries at their own size", () => {
 	show();
-	// One direction, like the Photos app: the oldest day first, today last.
+	// Days descend while moments within each day run forwards.
 	const order = [...document.querySelectorAll("[data-day]")].map((section) => section.getAttribute("data-day"));
-	expect(order).toEqual(["2026-11-08", "2026-11-15", "2026-11-16"]);
+	expect(order).toEqual(["2026-11-16", "2026-11-15", "2026-11-08"]);
 	expect(screen.getByText("6,180 steps")).toBeVisible();
 	const todaySection = screen.getByRole("region", { name: /Today/ });
 	expect(within(todaySection).getByText("Office")).toBeVisible();
@@ -132,7 +132,7 @@ test("days read oldest first, today at the bottom, with a large title, a digest 
 	).toBeNull();
 	expect(document.getElementById("memory-entry-market")).toHaveAttribute("data-size", "moment");
 	expect(screen.getByText("Liangzhu Arts Centre")).toBeVisible();
-	expect(screen.getByText("People: 1")).toBeVisible();
+	expect(screen.getByText("Zhou")).toBeVisible();
 });
 
 test("an entry opens in place like an accordion, one at a time", () => {

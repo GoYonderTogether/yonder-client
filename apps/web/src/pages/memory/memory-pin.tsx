@@ -1,84 +1,161 @@
-import { cn } from "@yonder/ui-components";
-import { ArrowDown } from "lucide-react";
+import { Overlay, useShellChrome } from "@yonder/ui-shell";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock3 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { dayName, memoryFormat } from "./memory-format.ts";
+import { memoryFormat, parseDay } from "./memory-format.ts";
+import type { OverlayBox } from "./memory-overlay.ts";
+import { MemoryRail, type RailDay } from "./memory-rail.tsx";
+import { UpcomingPlans, type upcomingPlans } from "./upcoming-plans.tsx";
 
-/** Height of the pinned bar; the rail and the title hand-off both measure from it. */
-export const PIN_HEIGHT = 52;
+export const PIN_HEIGHT = 56;
 
-/** Show the date at the bottom of the pinned bar, without covering the next date during handoff. */
 export function MemoryPinBar({
 	timeline,
 	scroller,
-	today,
 	now,
-	onToday,
+	onJump,
+	box,
+	days,
+	plans,
 }: {
 	timeline: HTMLElement;
 	scroller: HTMLElement;
-	today: string;
 	now: Date;
-	onToday: () => void;
+	onJump: (date: string) => void;
+	box: OverlayBox;
+	days: RailDay[];
+	plans: ReturnType<typeof upcomingPlans>;
 }) {
 	const { t, i18n } = useTranslation();
+	const { mode } = useShellChrome();
 	const bar = useRef<HTMLDivElement>(null);
-
-	const [date, setDate] = useState("");
-
-	// biome-ignore lint/correctness/useExhaustiveDependencies: A new day can replace a section without resizing the timeline.
+	const [focus, setFocus] = useState({ index: 0, pinned: false });
+	const [panel, setPanel] = useState<"plans" | "dates" | null>(null);
+	const [month, setMonth] = useState("");
 	useEffect(() => {
+		const sections = Array.from(timeline.querySelectorAll<HTMLElement>(".tl-day")).slice(0, days.length);
 		const update = () => {
-			const top = bar.current?.getBoundingClientRect().top ?? 0;
-			const line = top + PIN_HEIGHT;
-			const sections = [...timeline.querySelectorAll<HTMLElement>("[data-day]")];
-			const current = sections.findLast(
-				(section) => (section.querySelector(".tl-day-head")?.getBoundingClientRect().top ?? Infinity) < line,
+			const line = bar.current?.getBoundingClientRect().bottom ?? 0;
+			const index = Math.max(
+				0,
+				sections.findLastIndex((s) => s.getBoundingClientRect().top <= line + 4),
 			);
-			const header = current?.querySelector(".tl-day-head");
-			setDate(
-				current && header && header.getBoundingClientRect().top < top && current.getBoundingClientRect().bottom > line
-					? (current?.dataset.day ?? "")
-					: "",
-			);
+			const head = sections[index]?.querySelector(".tl-day-head");
+			const pinned = (head?.getBoundingClientRect().top ?? Infinity) < line - 12;
+			setFocus((old) => (old.index === index && old.pinned === pinned ? old : { index, pinned }));
 		};
 		update();
 		scroller.addEventListener("scroll", update, { passive: true });
 		const observer = new ResizeObserver(update);
 		observer.observe(timeline);
+		observer.observe(scroller);
 		return () => {
 			scroller.removeEventListener("scroll", update);
 			observer.disconnect();
 		};
-	}, [timeline, scroller, today]);
-	const day = date ? dayName(date, now, t, i18n.language) : null;
-	const isToday = date === today;
+	}, [timeline, scroller, days]);
+	const day = days[focus.index] ?? days[0];
+	if (!day) return null;
+	const formatMonth = (date: string) =>
+		parseDay(date).toLocaleDateString(i18n.language, { year: "numeric", month: "long" });
+	const close = () => setPanel(null);
+	const jump = (date: string) => {
+		close();
+		onJump(date);
+	};
+	const months = [...new Set(days.map((d) => d.date.slice(0, 7)))].reverse();
+	const index = months.indexOf(month);
+	const first = parseDay(`${month || months[0]}-01`);
+	const count = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
 	return (
-		<div ref={bar} className={cn("memory-pin", day && "memory-pin-shown")} aria-hidden={!day}>
-			<div className={cn("memory-pin-inner", isToday && "memory-pin-today")}>
-				{day ? (
-					<>
-						<span className="memory-pin-name">
-							<strong>{day.name}</strong>
-							<span>{day.sub}</span>
-						</span>
-						{isToday ? (
-							<span className="memory-pin-side">
-								{t("memory.now", { time: memoryFormat.time(now, i18n.language) })}
-							</span>
-						) : (
-							<button
-								type="button"
-								className="memory-pin-side memory-pin-down"
-								aria-label={t("memory.backToToday")}
-								onClick={onToday}
-							>
-								<ArrowDown size={16} aria-hidden />
-							</button>
-						)}
-					</>
+		<>
+			<div className="memory-pin" ref={bar} style={{ top: box.top, height: PIN_HEIGHT }}>
+				<button
+					type="button"
+					className="glass-control"
+					aria-haspopup="dialog"
+					onClick={() => {
+						setMonth(day.date.slice(0, 7));
+						setPanel("dates");
+					}}
+				>
+					<CalendarDays size={17} aria-hidden />
+					{focus.pinned
+						? `${memoryFormat.date(day.date, i18n.language, false)} ${memoryFormat.weekday(day.date, i18n.language)}`
+						: formatMonth(day.date)}
+					<ChevronDown size={14} aria-hidden />
+				</button>
+				{plans.length ? (
+					<button type="button" className="glass-control" aria-haspopup="dialog" onClick={() => setPanel("plans")}>
+						<Clock3 size={17} aria-hidden />
+						{t("memory.upNext")}
+					</button>
 				) : null}
 			</div>
-		</div>
+			<MemoryRail
+				days={days}
+				current={focus.index}
+				onJump={onJump}
+				style={{ top: box.top + 86, bottom: box.bottom + 36 }}
+				scroller={scroller}
+			/>
+			{panel ? (
+				<Overlay
+					open
+					onClose={close}
+					mode={mode}
+					title={t(panel === "dates" ? "memory.jumpDay" : "memory.upNext")}
+					mobilePresentation="sheet"
+					size="small"
+					closeLabel={t("app.close")}
+				>
+					{panel === "plans" ? (
+						<UpcomingPlans plans={plans} now={now} onSelect={close} />
+					) : (
+						<div className="memory-calendar">
+							<div>
+								<strong>{formatMonth(`${month}-01`)}</strong>
+								{[-1, 1].map((delta) => {
+									const next = months[index + delta];
+									return (
+										<button
+											type="button"
+											key={delta}
+											onClick={() => next && setMonth(next)}
+											disabled={!next}
+											aria-label={next ? formatMonth(`${next}-01`) : undefined}
+										>
+											{delta < 0 ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
+										</button>
+									);
+								})}
+							</div>
+							{Array.from({ length: 7 }, (_, n) => n + 1).map((n) => (
+								<small key={n}>{new Date(2024, 0, n).toLocaleDateString(i18n.language, { weekday: "short" })}</small>
+							))}
+							{Array.from({ length: count }, (_, n) => n + 1).map((n) => {
+								const date = `${month}-${String(n).padStart(2, "0")}`;
+								return (
+									<button
+										type="button"
+										key={date}
+										aria-label={memoryFormat.date(date, i18n.language, false)}
+										aria-current={date === day.date ? "date" : undefined}
+										style={n === 1 ? { gridColumnStart: ((first.getDay() + 6) % 7) + 1 } : undefined}
+										disabled={!days.some((d) => d.date === date)}
+										onClick={() => jump(date)}
+									>
+										{n}
+									</button>
+								);
+							})}
+							<button type="button" onClick={() => jump(days[0]?.date ?? day.date)}>
+								{t("memory.backToToday")}
+							</button>
+						</div>
+					)}
+				</Overlay>
+			) : null}
+		</>
 	);
 }

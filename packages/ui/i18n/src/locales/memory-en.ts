@@ -110,6 +110,7 @@ export const memoryMessagesEn = {
 	addToProfile: "Add to profile",
 	openEntity: "Open {{name}}",
 	smallThings: "Small things: {{count}}",
+	upNext: "Up next",
 	jumpDay: "Jump to a day",
 	openFailed: "This file can't be opened",
 	loadFailed: "The timeline did not load",

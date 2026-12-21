@@ -1,5 +1,5 @@
 import { cn } from "@yonder/ui-components";
-import { Footprints, Images, MapPin } from "lucide-react";
+import { ChevronRight, Footprints, Images, MapPin, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { useContext } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,15 +11,15 @@ import { CategoryLabel } from "../memoir/memoir-view.tsx";
 import { DaySummary } from "../memory-day-summary.tsx";
 import { EntryEntities } from "../memory-entity-link.tsx";
 import { dayName, daysAgo, memoryFormat } from "../memory-format.ts";
-import { isoWeek, summaryRange } from "./timeline-bands.tsx";
+import { summaryRange } from "./timeline-bands.tsx";
 import { skyOfPart } from "./timeline-model.ts";
 import { NextArrow } from "./timeline-next.tsx";
 import { QuestionRow } from "./timeline-question.tsx";
 import { QuoteBlock } from "./timeline-quote.tsx";
-import { partIcons, type Sky, SkyIcon } from "./timeline-sky.tsx";
+import { type Sky, SkyIcon } from "./timeline-sky.tsx";
 import { SpanCard } from "./timeline-span.tsx";
 import { HostContext, Step } from "./timeline-step.tsx";
-import type { DayPart, TimelineDay, TimelineEvent } from "./timeline-types.ts";
+import type { TimelineDay, TimelineEvent } from "./timeline-types.ts";
 import { WeekSummary } from "./timeline-week.tsx";
 
 export { HostContext, Step, type TimelineHost, TimelineHostProvider } from "./timeline-step.tsx";
@@ -44,31 +44,28 @@ const isMajor = (event: TimelineEvent) =>
 				step.photos?.length || step.media?.length || step.from || step.kind === "decision" || step.kind === "recording",
 		));
 
-type Block = { card: TimelineEvent } | { quiet: TimelineEvent[] } | { part: string };
+const timeOf = (event: TimelineEvent) =>
+	event.entry ? memoryFormat.time(event.entry.at, "en-GB") : (event.steps[0]?.at ?? "");
 
-/** Time order is kept: neighbouring small things share one quiet list, big things break it. */
-export const blocksOf = (events: TimelineEvent[]): Block[] => {
-	const out: Block[] = [];
-	let part = "";
-	for (const event of events) {
-		const next = event.marker ?? event.part ?? "";
-		if (next && next !== part) {
-			part = next;
-			out.push({ part: next });
-		}
-		if (isMajor(event)) {
-			out.push({ card: event });
-			continue;
-		}
-		const last = out.at(-1);
-		if (last && "quiet" in last) last.quiet.push(event);
-		else out.push({ quiet: [event] });
-	}
-	return out;
-};
-
-const eventKey = (event: TimelineEvent, index: number) =>
-	`${event.entry?.id ?? event.marker ?? ""}:${event.headline}:${index}`;
+function Moments({ events }: { events: TimelineEvent[] }) {
+	if (!events.length) return null;
+	return (
+		<ol className="tl-blocks">
+			{events.map((event, i) => {
+				const previous = events[i - 1];
+				const part = event.marker ?? event.part;
+				return (
+					<Card
+						key={event.entry?.id ?? event.span?.id ?? event.headline}
+						event={event}
+						start={!previous || part !== (previous.marker ?? previous.part)}
+						sameTime={!!previous && timeOf(event) === timeOf(previous)}
+					/>
+				);
+			})}
+		</ol>
+	);
+}
 
 /** One day: its date sticks to the top, the narrator's line, then cards and quiet lists in time order. */
 export function TimelineDaySection({ day, now, after }: { day: TimelineDay; now?: Date; after?: ReactNode }) {
@@ -91,10 +88,8 @@ export function TimelineDaySection({ day, now, after }: { day: TimelineDay; now?
 			aria-label={named ? `${named.name} ${named.sub}` : day.date}
 		>
 			<header className="tl-day-head">
-				<strong>{Number(day.date.slice(8))}</strong>
-				<span>
-					{t("memory.dayMeta", { month: Number(day.date.slice(5, 7)), week: isoWeek(day.date).week, weekday })}
-				</span>
+				<strong>{memoryFormat.date(day.date, i18n.language, false)}</strong>
+				<span>{weekday}</span>
 			</header>
 			{day.lead ? <p className="tl-narration">{day.lead}</p> : null}
 			{day.digestPath ? <DaySummary path={day.digestPath} /> : null}
@@ -146,39 +141,13 @@ export function TimelineDaySection({ day, now, after }: { day: TimelineDay; now?
 				</div>
 			) : null}
 			{after}
-			<ol className="tl-blocks">
-				{blocksOf(past).map((block, index) =>
-					"card" in block ? (
-						<Card key={eventKey(block.card, index)} event={block.card} />
-					) : "part" in block ? (
-						<li key={`part-${block.part}`} className="tl-part">
-							<PartHead part={block.part} />
-						</li>
-					) : (
-						<Quiet key={eventKey(block.quiet[0] as TimelineEvent, index)} events={block.quiet} />
-					),
-				)}
-			</ol>
+			<Moments events={past} />
 			{isToday && now ? (
 				<p className="tl-now">
 					<time dateTime={now.toISOString()}>{t("memory.now", { time: memoryFormat.time(now, i18n.language) })}</time>
 				</p>
 			) : null}
-			{ahead.length ? (
-				<ol className="tl-blocks">
-					{blocksOf(ahead).map((block, index) =>
-						"card" in block ? (
-							<Card key={eventKey(block.card, index)} event={block.card} />
-						) : "part" in block ? (
-							<li key={`part-${block.part}`} className="tl-part">
-								<PartHead part={block.part} />
-							</li>
-						) : (
-							<Quiet key={eventKey(block.quiet[0] as TimelineEvent, index)} events={block.quiet} />
-						),
-					)}
-				</ol>
-			) : null}
+			<Moments events={ahead} />
 			{day.weekDigestPath ? (
 				<WeekSummary
 					path={day.weekDigestPath}
@@ -190,9 +159,16 @@ export function TimelineDaySection({ day, now, after }: { day: TimelineDay; now?
 	);
 }
 
-/** A thing that mattered: a card under its sky, the part of the day as a capsule, one headline, then what happened in it. */
-function Card({ event }: { event: TimelineEvent }) {
-	const { t } = useTranslation();
+function Card({
+	event,
+	start = true,
+	sameTime = false,
+}: {
+	event: TimelineEvent;
+	start?: boolean;
+	sameTime?: boolean;
+}) {
+	const { t, i18n } = useTranslation();
 	const host = useContext(HostContext);
 	const state = host.state?.(event) ?? { open: false, flash: false };
 	const next = host.next?.(event);
@@ -204,11 +180,14 @@ function Card({ event }: { event: TimelineEvent }) {
 	const entry = event.entry;
 	const steps = event.steps;
 	const memoir = useMemoirContext();
+	const people =
+		entry?.people.filter((person) => person.name && !entry.entities?.some((e) => e.name === person.name)) ?? [];
 	const metadata = entry ? memoir.events[entry.id] : undefined;
 	return (
 		<li
 			className={cn(
 				"tl-card",
+				!isMajor(event) && "tl-quiet",
 				event.upcoming && "memory-upcoming",
 				state.open && "memory-open",
 				state.flash && "memory-flash",
@@ -222,15 +201,19 @@ function Card({ event }: { event: TimelineEvent }) {
 			data-upcoming={event.upcoming || undefined}
 			id={event.span ? `memory-entry-${event.span.id}` : entry ? `memory-entry-${entry.id}` : undefined}
 		>
+			<span className="tl-node" title={label}>
+				{start ? <SkyIcon sky={event.part ?? sky} /> : <i />}
+			</span>
 			<ThemeBacklinks event={event} />
 			{event.span ? (
 				<SpanCard event={event} />
 			) : (
 				<>
-					<time className="tl-at" title={label}>
-						<b>{entry ? memoryFormat.time(entry.at, "en-GB") : (steps[0]?.at ?? "")}</b>
-						{from ? <small>{label}</small> : null}
-					</time>
+					{sameTime ? null : (
+						<time className="tl-at" title={label}>
+							{timeOf(event)}
+						</time>
+					)}
 					<div className="tl-body">
 						<h3 className="tl-card-title">
 							{host.onEvent && host.openable?.(event) !== false ? (
@@ -241,13 +224,14 @@ function Card({ event }: { event: TimelineEvent }) {
 									aria-controls={entry ? `memory-drawer-${entry.id}` : undefined}
 									onClick={() => host.onEvent?.(event)}
 								>
-									{event.headline}
+									<span>{event.headline}</span>
+									<ChevronRight size={15} aria-hidden />
 								</button>
 							) : (
 								event.headline
 							)}
 						</h3>
-						{entry && (entry.tags.length || entry.place || entry.people.length) ? (
+						{entry && (entry.tags.length || entry.place || people.length) ? (
 							<div className="tl-facts">
 								{entry.place ? (
 									<span className="tl-fact">
@@ -255,8 +239,11 @@ function Card({ event }: { event: TimelineEvent }) {
 										{entry.place}
 									</span>
 								) : null}
-								{entry.people.length ? (
-									<span className="tl-fact">{t("memory.people", { count: entry.people.length })}</span>
+								{people.length ? (
+									<span className="tl-fact">
+										<UsersRound aria-hidden />
+										{people.map((p) => p.name).join(i18n.language.startsWith("zh") ? "、" : ", ")}
+									</span>
 								) : null}
 								{entry.tags
 									.filter((tag) => !isMediaTag(tag))
@@ -269,6 +256,7 @@ function Card({ event }: { event: TimelineEvent }) {
 						) : null}
 						<EntryEntities entities={entry?.entities} />
 						{entry?.quote ? <QuoteBlock quote={entry.quote} entryAt={entry.at} metadata={metadata?.quote} /> : null}
+						{host.inline?.(event)}
 						{host.detail?.(event)}
 						{steps.length ? (
 							<ol className="tl-steps">
@@ -286,66 +274,5 @@ function Card({ event }: { event: TimelineEvent }) {
 				<FoldedMemoirEvents events={event.memoirFolded} render={(child) => <Card event={child} />} />
 			) : null}
 		</li>
-	);
-}
-
-/** Small things: one grey line each, no card, so they read as small. */
-function Quiet({ events }: { events: TimelineEvent[] }) {
-	const { t } = useTranslation();
-	const reading = useReadingSource();
-	const host = useContext(HostContext);
-	return (
-		<li className="tl-quiet">
-			<ul>
-				{events.map((event, index) => {
-					const at = event.entry ? memoryFormat.time(event.entry.at, "en-GB") : (event.steps[0]?.at ?? "");
-					const next = host.next?.(event);
-					return (
-						<li
-							key={eventKey(event, index)}
-							ref={reading(t("memory.timeline"), event.headline, host.state?.(event).open ?? false)}
-							id={event.entry ? `memory-entry-${event.entry.id}` : undefined}
-							className={cn(
-								event.upcoming && "memory-upcoming",
-								host.state?.(event).open && "memory-open",
-								host.state?.(event).flash && "memory-flash",
-							)}
-						>
-							<time>{at}</time>
-							{host.detail?.(event)}
-							{host.onEvent && host.openable?.(event) !== false ? (
-								<button
-									type="button"
-									className="tl-quiet-open"
-									aria-expanded={host.state?.(event).open ?? false}
-									onClick={() => host.onEvent?.(event)}
-								>
-									{event.headline}
-								</button>
-							) : (
-								<span>{event.headline}</span>
-							)}
-							<EntryEntities entities={event.entry?.entities} />
-							<ThemeBacklinks event={event} />
-							{event.memoirFolded?.length ? (
-								<FoldedMemoirEvents events={event.memoirFolded} render={(child) => <Card event={child} />} />
-							) : null}
-							{next ? <NextArrow target={next} /> : null}
-						</li>
-					);
-				})}
-			</ul>
-		</li>
-	);
-}
-
-function PartHead({ part }: { part: string }) {
-	const { t } = useTranslation();
-	const named = Object.hasOwn(partIcons, part);
-	return (
-		<>
-			<SkyIcon sky={named ? (part as DayPart) : skyOfMarker(part)} />
-			{named ? t(`memory.part_${part}`) : part}
-		</>
 	);
 }

@@ -1,15 +1,30 @@
-.tl-part {
-	display: flex;
-	align-items: center;
-	gap: var(--spacing-1);
-	margin: var(--spacing-3) 0 var(--spacing-1);
-	font-size: var(--text-micro);
-	color: var(--color-text-secondary);
+.tl-sky {
+	width: 22px;
+	height: 22px;
 }
-.tl-part::after {
-	flex: 1;
-	height: 1px;
-	margin-left: var(--spacing-2);
-	background: linear-gradient(to right, var(--color-border-default), transparent);
-	content: "";
+.tl-sky:is([data-part="noon"], [data-part="afternoon"]) {
+	--sky-motion: tl-turn;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.tl-sky > g {
+		transform-origin: center;
+	}
+	.tl-sky:hover > g {
+		animation: var(--sky-motion, tl-lift) 0.46s ease-in-out;
+	}
+	@media (pointer: coarse) {
+		.tl-sky > g {
+			animation: var(--sky-motion, tl-lift) 0.46s ease-in-out;
+		}
+	}
+}
+@keyframes tl-lift {
+	50% {
+		transform: translateY(-1.25px);
+	}
+}
+@keyframes tl-turn {
+	50% {
+		transform: rotate(16deg);
+	}
 }

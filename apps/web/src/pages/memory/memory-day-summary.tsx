@@ -15,8 +15,16 @@ export function DaySummary({ path }: { path: string }) {
 	const side = useOptionalSidePanel();
 	const openFile = useOpenMemoryFile();
 	const [open, setOpen] = useState(false);
+	const file = useMemoryFile(path);
+	const lead = file.data?.content
+		?.split("\n")
+		.map((line) => line.trim())
+		.find((line) => line && !line.startsWith("#") && !line.startsWith("---"))
+		?.replace(/\[([^\]]+)\]\([^)]+\)/gu, "$1")
+		.replace(/[*_`]/gu, "");
 	return (
 		<div className="flex flex-col gap-[var(--spacing-2)] pb-[var(--spacing-2)]">
+			{lead ? <p className="tl-narration">{lead}</p> : null}
 			<button
 				type="button"
 				aria-expanded={side ? undefined : open}

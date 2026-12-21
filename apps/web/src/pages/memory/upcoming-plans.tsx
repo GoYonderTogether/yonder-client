@@ -16,7 +16,15 @@ export function upcomingPlans(schedules: Schedule[], now: Date) {
 	}));
 }
 
-export function UpcomingPlans({ plans, now }: { plans: ReturnType<typeof upcomingPlans>; now: Date }) {
+export function UpcomingPlans({
+	plans,
+	now,
+	onSelect,
+}: {
+	onSelect?: () => void;
+	plans: ReturnType<typeof upcomingPlans>;
+	now: Date;
+}) {
 	const { t, i18n } = useTranslation();
 	const side = useSidePanel();
 	const [expanded, toggle] = useState(false);
@@ -36,14 +44,15 @@ export function UpcomingPlans({ plans, now }: { plans: ReturnType<typeof upcomin
 							</time>
 						}
 						chevron
-						onClick={() =>
+						onClick={() => {
+							onSelect?.();
 							side.open({
 								key: `schedule:${plan.id}`,
 								title: plan.title,
 								fillWorkspace: true,
 								content: <SchedulePanel scheduleId={plan.id} />,
-							})
-						}
+							});
+						}}
 					/>
 				))}
 				{plans.length > 3 ? (

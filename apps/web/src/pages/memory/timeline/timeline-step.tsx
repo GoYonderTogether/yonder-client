@@ -17,6 +17,7 @@ export interface TimelineHost {
 	onJump?: (id: string) => void;
 	onEvent?: ((event: TimelineEvent) => void) | undefined;
 	/** What an opened event shows under its title: the organized account, materials, sources and delete. */
+	inline?: (event: TimelineEvent) => ReactNode;
 	detail?: ((event: TimelineEvent) => ReactNode) | undefined;
 	/** Whether an event is the one opened, and whether it flashes after a link jump. */
 	state?: ((event: TimelineEvent) => { open: boolean; flash: boolean }) | undefined;

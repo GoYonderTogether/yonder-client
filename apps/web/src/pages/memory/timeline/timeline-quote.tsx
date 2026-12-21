@@ -13,15 +13,18 @@ import { ChatDrawer } from "./timeline-drawer.tsx";
  * plain text and draws no icon — a brand is never guessed.
  */
 const SOURCE_BRANDS: readonly [RegExp, BrandId][] = [
-	[/微信|朋友圈|WeChat|Moments/iu, "wechat"],
-	[/语音备忘录|Voice Memos/iu, "apple-voice-memos"],
-	[/信息|iMessage|Messages/iu, "apple-messages"],
-	[/飞书|Feishu|Lark/iu, "feishu"],
-	[/QQ/iu, "qq"],
+	[/^(?:微信(?:聊天|群聊|私聊|朋友圈)?|(?:你的)?朋友圈|WeChat(?: Moments)?|Moments)$/iu, "wechat"],
+	[/^(?:语音备忘录|Voice Memos)$/iu, "apple-voice-memos"],
+	[/^(?:信息|iMessage|Messages)$/iu, "apple-messages"],
+	[/^(?:飞书|Feishu|Lark)$/iu, "feishu"],
+	[/^QQ$/iu, "qq"],
 ];
 
 export function brandOfQuoteSource(source: string): BrandId | undefined {
-	return SOURCE_BRANDS.find(([pattern]) => pattern.test(source))?.[1];
+	// Only the app label is evidence. A conversation about an app is still a Yonder conversation.
+	const labels = source.split(/[·|｜：:]/u).map((label) => label.trim());
+	if (labels.some((label) => /^Yonder(?:\s|$)/iu.test(label))) return;
+	return SOURCE_BRANDS.find(([pattern]) => labels.some((label) => pattern.test(label)))?.[1];
 }
 
 /** The owner's own words, quoted inside the card: the brand's official icon, the line, who it was for. */
@@ -54,13 +57,13 @@ export function QuoteBlock({
 					: undefined
 			}
 		>
-			{metadata?.group && metadata.fromOwner === false && sender ? (
+			{metadata?.fromOwner !== true && sender && !quote.source.includes(sender) ? (
 				<figcaption className="tl-quote-source">
 					<EntityText text={sender} />
 				</figcaption>
 			) : null}
 			<blockquote className="tl-quote-text">
-				{metadata?.sourceUrl ? (
+				{metadata?.sourceUrl && /^https?:\/\//iu.test(metadata.sourceUrl) ? (
 					<a href={metadata.sourceUrl} referrerPolicy="no-referrer" rel="noreferrer">
 						<EntityText text={quote.text} />
 					</a>

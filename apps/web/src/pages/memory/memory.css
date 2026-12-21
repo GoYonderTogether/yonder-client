@@ -13,11 +13,11 @@
 	--memory-node: var(--spacing-6);
 	--memory-indent: calc(var(--memory-node) + var(--spacing-3));
 	position: relative;
-	width: 100%;
-	max-width: calc(var(--spacing-16) * 9);
+	width: calc(100% - var(--spacing-8));
+	max-width: 46rem;
 	min-width: 0;
 	margin-inline: auto;
-	padding-bottom: var(--spacing-16);
+	padding-block: 56px var(--spacing-10);
 }
 /* The timeline is drawn straight on the surface it sits on, so it follows the same pair as every
    other card: the node ring is punched in the surface's colour, the entry's own plate is the card

@@ -1,222 +1,200 @@
-/*
- * Overlays drawn over the scroller, never inside it: the pinned day bar across the top, and the
- * date index on the right edge. Neither takes layout space, so the column never moves.
- */
-.memory-overlay {
-	position: absolute;
-	left: 0;
-	right: 0;
-	z-index: 5;
-	height: 0;
-	pointer-events: none;
-}
-
-/* Keep the pinned date legible as the next day scrolls into view. */
 .memory-pin {
 	position: absolute;
-	inset: 0 0 auto;
-	height: 52px;
-	opacity: 0;
-	background: var(--color-bg-base);
-}
-.memory-pin::before {
-	position: absolute;
-	inset: 0 0 calc(-1 * var(--spacing-5));
-	z-index: -1;
-	background: linear-gradient(var(--color-bg-base) calc(100% - var(--spacing-5)), transparent);
-	content: "";
-}
-.memory-pin-shown {
-	opacity: 1;
-}
-.memory-pin-shown button {
-	pointer-events: auto;
-}
-.memory-pin-inner {
-	position: absolute;
-	left: var(--memory-column-left);
-	width: var(--memory-column-width);
+	inset-inline: 0;
+	z-index: 5;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: var(--spacing-3);
-	height: 52px;
+	padding-inline: var(--spacing-4);
+	pointer-events: none;
+	background: linear-gradient(
+		var(--memory-page, var(--color-bg-page)),
+		color-mix(in srgb, var(--color-bg-page) 82%, transparent) 40%,
+		transparent
+	);
 }
-.memory-pin-name {
-	display: flex;
-	align-items: baseline;
-	gap: var(--spacing-2);
-	min-width: 0;
-}
-.memory-pin-name strong {
-	font-size: var(--text-h2);
-	line-height: var(--text-h2--line-height);
-	letter-spacing: -0.01em;
-	font-weight: var(--font-weight-bold);
-}
-.memory-pin-name span {
-	font-size: var(--text-caption);
-	color: var(--color-text-tertiary);
-	white-space: nowrap;
-}
-.memory-pin-today .memory-pin-name strong,
-.memory-pin-side {
-	color: var(--color-accent-text);
-}
-.memory-pin-side {
-	font-size: var(--text-caption);
+.memory-pin button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--spacing-1);
+	padding-inline: var(--spacing-3);
+	min-height: var(--control-md);
+	font-size: var(--text-body);
 	font-weight: var(--font-weight-medium);
+	pointer-events: auto;
+	cursor: pointer;
 	white-space: nowrap;
+}
+.memory-pin button + button svg {
+	color: var(--color-accent);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+	@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+		.memory-pin button {
+			background: linear-gradient(
+				160deg,
+				color-mix(in srgb, var(--color-bg-surface) 88%, transparent),
+				color-mix(in srgb, var(--color-bg-surface) 68%, transparent)
+			);
+			box-shadow:
+				var(--shadow-floating-card),
+				inset 0 1px var(--color-bg-surface),
+				0 0 0 1px var(--color-border-subtle);
+			backdrop-filter: blur(16px) saturate(150%);
+			-webkit-backdrop-filter: blur(16px) saturate(150%);
+		}
+	}
+}
+.memory-calendar {
+	display: grid;
+	grid-template-columns: repeat(7, minmax(0, 1fr));
+	padding: var(--spacing-4);
+	text-align: center;
 	font-variant-numeric: tabular-nums;
 }
-
-/* Date index: invisible at rest and above today. */
+.memory-calendar > div {
+	grid-column: 1 / -1;
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-1);
+	margin-bottom: var(--spacing-3);
+}
+.memory-calendar strong {
+	margin-right: auto;
+}
+.memory-calendar small {
+	color: var(--color-text-tertiary);
+	padding-bottom: var(--spacing-2);
+}
+.memory-calendar button {
+	display: grid;
+	place-items: center;
+	min-height: var(--control-md);
+	min-width: var(--control-sm);
+	color: var(--color-accent-text);
+	font-weight: var(--font-weight-medium);
+	border-radius: var(--radius-full);
+	cursor: pointer;
+}
+.memory-calendar button:disabled {
+	color: var(--color-text-tertiary);
+	opacity: 0.6;
+	cursor: default;
+}
+.memory-calendar button[aria-current] {
+	background: var(--color-accent);
+	color: var(--color-on-accent);
+}
+.memory-calendar button:last-child {
+	grid-column: 1 / -1;
+	margin-top: var(--spacing-3);
+}
 .memory-rail {
 	position: absolute;
 	right: 0;
 	z-index: 6;
-	width: var(--spacing-10);
-	outline: none;
-	pointer-events: none;
-}
-.memory-rail-armed {
-	pointer-events: auto;
-}
-.memory-rail-zone {
-	position: absolute;
-	top: calc(-1 * var(--spacing-3));
-	bottom: calc(-1 * var(--spacing-3));
-	right: 0;
-	width: var(--spacing-5);
-	touch-action: pan-y;
-}
-.memory-rail-open .memory-rail-zone {
-	width: calc(var(--spacing-16) * 4);
+	width: 32px;
+	margin-block: auto;
 	touch-action: none;
+	user-select: none;
+	cursor: ns-resize;
 }
-.memory-rail-grip {
-	display: none;
-}
-.memory-rail-scrim {
+.memory-tick {
 	position: absolute;
-	top: calc(-1 * var(--spacing-10));
-	bottom: calc(-1 * var(--spacing-10));
-	right: 0;
-	width: calc(var(--spacing-16) * 4);
-	background: linear-gradient(
-		to left,
-		var(--memory-page) 35%,
-		color-mix(in srgb, var(--memory-page) 70%, transparent) 70%,
-		transparent
-	);
-	opacity: 0;
-	pointer-events: none;
-	transition: opacity var(--duration-base) var(--ease-standard);
-}
-.memory-rail-open .memory-rail-scrim {
-	opacity: 1;
-}
-.memory-rail-items {
-	position: absolute;
-	inset: 0;
-	list-style: none;
-	pointer-events: none;
-}
-.memory-rail-item {
-	position: absolute;
-	right: 0;
+	right: 5px;
 	display: flex;
+	gap: 6px;
 	align-items: center;
-	justify-content: flex-end;
-	gap: var(--spacing-2);
-	height: 0;
-	white-space: nowrap;
-	opacity: 1;
-	transition:
-		top 90ms linear,
-		opacity var(--duration-base) var(--ease-standard);
+	transform: translateY(-50%);
+	pointer-events: none;
+	line-height: 1;
 }
-.memory-rail-focus {
-	z-index: 1;
-}
-.memory-rail-tick {
-	width: calc(6px + min(var(--memory-rail-len, 1), 8) * 2px + 16px * var(--memory-rail-scale, 0));
-	height: 3px;
-	margin-right: 6px;
+.memory-tick::after {
+	content: "";
+	width: 9px;
+	height: 2px;
 	border-radius: var(--radius-full);
-	background: color-mix(in srgb, var(--color-text-tertiary) 40%, transparent);
-	transition: width 90ms linear;
+	background: var(--color-border-strong);
 }
-.memory-rail-month .memory-rail-tick {
-	width: calc(18px + 10px * var(--memory-rail-scale, 0));
-	background: color-mix(in srgb, var(--color-text-tertiary) 70%, transparent);
+.memory-month::after,
+.memory-tick:nth-child(5n + 1)::after {
+	width: 14px;
 }
-.memory-rail-moment .memory-rail-tick {
-	width: calc(14px + 14px * var(--memory-rail-scale, 0));
-	height: var(--spacing-1);
-	background: color-mix(in srgb, var(--color-memory-place) 65%, transparent);
-}
-.memory-rail-active .memory-rail-tick {
+.memory-current::after,
+.memory-focus::after {
 	background: var(--color-accent);
+	width: 18px;
+	height: 3px;
 }
-.memory-rail-focus .memory-rail-tick {
-	background: var(--color-text-primary);
-}
-.memory-rail-label {
-	display: flex;
-	flex-direction: column;
-	align-items: flex-end;
-	width: max-content;
-	font-size: var(--text-micro);
-	line-height: var(--text-micro--line-height);
-	color: var(--color-text-secondary);
-	opacity: var(--memory-rail-label, 0);
-	transform: translateX(calc((1 - var(--memory-rail-scale, 0)) * 10px))
-		scale(calc(0.86 + 0.22 * var(--memory-rail-scale, 0)));
-	transform-origin: right center;
-	transition:
-		transform 90ms linear,
-		opacity 90ms linear;
-	font-variant-numeric: tabular-nums;
-}
-.memory-rail-label b {
-	font-weight: var(--font-weight-semibold);
-	color: var(--color-text-primary);
-}
-.memory-rail-label small {
-	display: none;
-	max-width: calc(var(--spacing-16) * 3);
-	overflow: hidden;
+.memory-tick small,
+.memory-tick strong {
 	font-size: var(--text-micro);
 	color: var(--color-text-tertiary);
-	text-overflow: ellipsis;
+	white-space: nowrap;
 }
-.memory-rail-focus .memory-rail-label {
-	padding: 6px var(--spacing-3);
-	border-radius: var(--radius-control);
-	background: var(--color-bg-surface);
+.memory-current strong {
+	color: var(--color-accent-text);
+}
+.memory-hint {
+	position: absolute;
+	right: 52px;
+	width: min(270px, 67vw);
+	padding: var(--spacing-4);
+	font-size: var(--text-body);
+	line-height: 1.55;
 	box-shadow: var(--shadow-floating-card);
+	border-radius: var(--radius-card);
+	background: var(--color-bg-surface);
 }
-.memory-rail-focus .memory-rail-label small {
-	display: block;
+.memory-hint span {
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	color: var(--color-text-secondary);
 }
-.memory-rail-pressing .memory-rail-focus .memory-rail-label {
-	background: var(--color-accent);
-}
-.memory-rail-pressing .memory-rail-focus .memory-rail-label,
-.memory-rail-pressing .memory-rail-focus .memory-rail-label b,
-.memory-rail-pressing .memory-rail-focus .memory-rail-label small {
-	color: var(--color-on-accent);
-}
-@media (prefers-reduced-motion: reduce) {
-	.memory-rail-item,
-	.memory-rail-label,
-	.memory-rail-tick {
-		transition: none;
+@media (prefers-reduced-motion: no-preference) {
+	.memory-pin button {
+		transition: scale var(--duration-fast) var(--ease-spring);
+	}
+	.memory-pin button:active {
+		scale: 0.95;
+	}
+	.memory-tick::after {
+		transition: width var(--duration-fast);
 	}
 }
-
-/* Date index: at rest only short and long bars show, faintly coloured, longer for fuller days; the pointer opens them and the day under it grows and names itself. The old grip is gone, so only one indicator is left on the edge. */
-.memory-rail:not(.memory-rail-open) .memory-rail-label {
-	opacity: 0;
+@container (max-width: 600px) {
+	.memory-tick small,
+	.memory-tick strong {
+		position: absolute;
+		right: 0;
+		bottom: 5px;
+	}
+	.memory-pin button {
+		font-size: var(--text-caption);
+	}
+}
+@media (max-height: 480px) {
+	.memory-tick small {
+		display: none;
+	}
+}
+[data-shell-frame]:has(> .memory-pin) {
+	container-type: inline-size;
+}
+[data-floating-frame-header]:has([data-floating-frame-leading]) ~ .memory-pin {
+	padding-inline-start: var(--spacing-16);
+}
+[data-floating-frame-header]:has([data-floating-frame-trailing]) ~ .memory-pin {
+	padding-inline-end: var(--spacing-16);
+}
+@container (max-width: 400px) {
+	.memory-pin button {
+		padding-inline: var(--spacing-2);
+	}
+	.memory-pin button:first-child > svg:first-child {
+		display: none;
+	}
 }
