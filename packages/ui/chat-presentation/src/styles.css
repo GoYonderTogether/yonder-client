@@ -102,6 +102,22 @@
 	gap: var(--spacing-1);
 }
 
+/* Keep consecutive interaction cards separated at spacing-3 without shifting normal bubbles. */
+.message-run-messages
+	> .interaction-card:not(.interaction-card-receipt)
+	+ .interaction-card:not(.interaction-card-receipt),
+.message-run-messages
+	> .interaction-card:not(.interaction-card-receipt)
+	+ :has(.interaction-card:not(.interaction-card-receipt)),
+.message-run-messages
+	> :has(.interaction-card:not(.interaction-card-receipt))
+	+ .interaction-card:not(.interaction-card-receipt),
+.message-run-messages
+	> :has(.interaction-card:not(.interaction-card-receipt))
+	+ :has(.interaction-card:not(.interaction-card-receipt)) {
+	margin-block-start: calc(var(--spacing-3) - var(--spacing-1));
+}
+
 .message-run-with-profile .message-run-messages {
 	grid-row: 2;
 	grid-column: 2;

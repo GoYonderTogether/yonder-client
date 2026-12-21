@@ -41,12 +41,14 @@ export function ListGroup({
 		<section data-list-group className={cn(SECTION, className)}>
 			{title ? <h2 className={SECTION_TITLE}>{title}</h2> : null}
 			<ul
+				data-list-separate={separate && appearance === "card" ? "" : undefined}
 				className={cn(
-					"flex flex-col overflow-hidden rounded-[var(--radius-card)]",
+					"flex flex-col",
+					!(separate && appearance === "card") && "overflow-hidden rounded-[var(--radius-card)]",
 					appearance === "plain" && "[&>li]:border-0",
 					appearance === "card" &&
 						(separate
-							? "gap-[var(--spacing-hair)] [&>li]:rounded-[var(--radius-card)] [&>li]:border-0 [&>li]:bg-[var(--color-bg-card)]"
+							? "gap-[var(--spacing-3)] [&>li]:rounded-[var(--radius-card)] [&>li]:border-0 [&>li]:bg-[var(--color-bg-card)]"
 							: "bg-[var(--color-bg-card)]"),
 				)}
 			>

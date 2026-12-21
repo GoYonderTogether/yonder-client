@@ -10,7 +10,7 @@
 	gap: 0;
 }
 [data-settings-detail] [data-list-group] > h2 {
-	padding: 0 0 var(--spacing-4);
+	padding: 0 var(--spacing-4) var(--spacing-4);
 	color: var(--color-text-primary);
 	font-size: var(--text-body);
 	line-height: var(--text-body--line-height);
@@ -18,23 +18,26 @@
 	border-bottom: 1px solid var(--color-border-subtle);
 }
 [data-settings-detail] [data-list-group] > p {
-	padding: var(--spacing-2) 0 0;
+	padding: var(--spacing-2) var(--spacing-4) 0;
 }
-[data-settings-detail] [data-list-group] > ul > li {
+[data-settings-detail] [data-list-group] > h2 + ul[data-list-separate] {
+	margin-top: var(--spacing-3);
+}
+[data-settings-detail] [data-list-group] > ul:not([data-list-separate]) > li {
 	border-radius: 0;
 	background-color: transparent;
 }
-[data-settings-detail] [data-list-group] > ul {
+[data-settings-detail] [data-list-group] > ul:not([data-list-separate]) {
 	border-radius: 0;
 	background-color: var(--color-bg-base);
 	gap: 0;
 }
-[data-settings-detail] [data-list-group] > ul > li:not(:last-child) {
+[data-settings-detail] [data-list-group] > ul:not([data-list-separate]) > li:not(:last-child) {
 	border-bottom: 1px solid var(--color-border-subtle);
 }
 [data-settings-detail] [data-list-row] {
 	min-height: calc(var(--spacing-12) + var(--spacing-1));
-	padding: var(--spacing-3) 0;
+	padding: var(--spacing-3) var(--spacing-4);
 }
 [data-settings-detail] [data-list-copy] {
 	gap: var(--spacing-1);
@@ -65,4 +68,8 @@
 	width: 100%;
 	max-width: 40rem;
 	margin-inline: auto;
+}
+
+[data-settings-detail] [data-list-group] > ul > li:not(:has([data-list-row])) {
+	padding-inline: var(--spacing-4);
 }

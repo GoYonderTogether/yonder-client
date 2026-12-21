@@ -8,10 +8,9 @@
  *   2. Is it CONTENT? Content is text the user may want to copy: a message body, a Bot's answer, a
  *      memory file, the legal text, an error's reason. Content selects like normal text.
  *
- * The catch is a gesture conflict: in the chat, a long press on a bubble OPENS THE APP MENU. On touch
- * the OS callout ("拷贝 / 查询 / 翻译") and the text-selection loupe would fight that menu, so on a
- * message the body must not start selection. That exception lives in `conversation-message-entry.tsx`
- * (it knows which bubbles carry a menu); this file only draws the default line.
+ * The catch is a gesture conflict: in the chat, a long press on a bubble or interaction card OPENS
+ * THE APP MENU. On touch the OS callout ("拷贝 / 查询 / 翻译") and the text-selection loupe would
+ * fight that menu, so messages carrying `[aria-haspopup="menu"]` suppress touch selection/callout.
  *
  * Opt-outs: `[data-selectable]` turns content selection on for a deliberately inert region (invite
  * code, error detail read inside a card). Components do not opt chrome back in — chrome is the default.
@@ -58,6 +57,20 @@
 	-webkit-user-select: text;
 	user-select: text;
 	-webkit-touch-callout: default;
+}
+
+/* A message with an app menu owns the touch long press on its bubble and interaction cards. */
+@media (pointer: coarse) {
+	:where([data-message-id][aria-haspopup="menu"] > :is(.message-bubble, [data-interaction-card])) {
+		-webkit-user-select: none;
+		user-select: none;
+		-webkit-touch-callout: none;
+	}
+	:where([data-message-id][aria-haspopup="menu"] [data-interaction-card] :is(input, textarea, [contenteditable])) {
+		-webkit-user-select: text;
+		user-select: text;
+		-webkit-touch-callout: default;
+	}
 }
 
 /* Chrome keeps a text cursor where it used to; a touch press is the bar's own feedback. */

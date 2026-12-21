@@ -150,12 +150,19 @@ export function useLongPress(
 					});
 				},
 				onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
-					if (event.defaultPrevented || event.target !== event.currentTarget) return;
+					if (event.defaultPrevented) return;
+					const fromCard =
+						event.target !== event.currentTarget &&
+						event.target instanceof Element &&
+						event.target.matches("[data-interaction-card]") &&
+						!ignore?.(event.target, false);
+					if (event.target !== event.currentTarget && !fromCard) return;
 					if (event.key !== "ContextMenu" && !(event.key === "F10" && event.shiftKey)) return;
 					event.preventDefault();
 					event.stopPropagation();
-					const { right, top } = event.currentTarget.getBoundingClientRect();
-					onOpen({ x: right, y: top, from: event.currentTarget, target: event.currentTarget });
+					const from = event.target instanceof HTMLElement ? event.target : event.currentTarget;
+					const { right, top } = from.getBoundingClientRect();
+					onOpen({ x: right, y: top, from, target: event.target });
 				},
 			}
 		: {};

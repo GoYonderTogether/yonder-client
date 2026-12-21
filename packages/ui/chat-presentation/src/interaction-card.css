@@ -21,6 +21,11 @@
 	color: var(--color-text-primary);
 }
 
+/* Multiple cards stacked inside one message stay separated; direct run children override with gap subtraction. */
+.interaction-card:not(.interaction-card-receipt) + .interaction-card:not(.interaction-card-receipt) {
+	margin-block-start: var(--spacing-3);
+}
+
 .interaction-card-link {
 	min-height: var(--control-lg);
 	text-align: start;

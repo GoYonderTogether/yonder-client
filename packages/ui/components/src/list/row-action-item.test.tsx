@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { ConversationRow, ListRow, type RowAction } from "@yonder/ui-components";
 import { expect, test, vi } from "vitest";
 
-test("opens conversation actions at the press without sliding and preserves the generic action strip", () => {
+test("opens row context menu at the pointer for both conversation and generic rows", () => {
 	const onOpen = vi.fn();
 	const onDelete = vi.fn();
 	const actions: RowAction[] = [{ label: "Delete", icon: <svg />, onSelect: onDelete, tone: "danger" }];
@@ -13,21 +13,19 @@ test("opens conversation actions at the press without sliding and preserves the 
 			<ul>
 				<ConversationRow title="Group" leading={null} onClick={onOpen} actions={actions} />
 				<ListRow title="Task" onClick={onOpen} actions={actions} />
+				<ListRow title="Plain" onClick={onOpen} />
 			</ul>,
 		);
 		const group = screen.getByRole("button", { name: "Group" });
-		const restingTransform = group.parentElement?.style.transform;
 		const task = screen.getByRole("button", { name: "Task" });
+		const plain = screen.getByRole("button", { name: "Plain" });
 		const point = { pointerType: "touch", pointerId: 1, isPrimary: true, button: 0, clientX: 200, clientY: 100 };
-		const taskStrip = document.getElementById(task.getAttribute("aria-controls") ?? "");
-		if (!taskStrip) throw new Error("Expected task action strip");
-		vi.spyOn(taskStrip, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 120, 60));
 
 		fireEvent.contextMenu(group, { clientX: 140, clientY: 80 });
 		expect(screen.getByRole("menu", { name: "Group" })).toHaveStyle({ left: "140px", top: "80px" });
-		const deleteMenuItem = screen.getByRole("menuitem", { name: "Delete" });
-		expect(deleteMenuItem).toHaveFocus();
-		fireEvent.keyDown(deleteMenuItem, { key: "Escape" });
+		const deleteGroupItem = screen.getByRole("menuitem", { name: "Delete" });
+		expect(deleteGroupItem).toHaveFocus();
+		fireEvent.keyDown(deleteGroupItem, { key: "Escape" });
 		expect(group).toHaveFocus();
 		expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 
@@ -40,10 +38,10 @@ test("opens conversation actions at the press without sliding and preserves the 
 		expect(group).toHaveAttribute("aria-expanded", "true");
 		expect(screen.getByRole("menu", { name: "Group" })).toHaveStyle({ left: "200px", top: "100px" });
 		expect(screen.getByRole("menuitem", { name: "Delete" })).toHaveFocus();
-		expect(group.parentElement?.style.transform).toBe(restingTransform);
 		expect(onOpen).not.toHaveBeenCalled();
 		expect(onDelete).not.toHaveBeenCalled();
 
+		// Moving or cancelling during press cancels long-press and dismisses the open menu on outside pointerDown.
 		fireEvent.pointerDown(task, point);
 		fireEvent.pointerMove(task, { ...point, clientY: 140 });
 		fireEvent.pointerCancel(task, { ...point, clientY: 140 });
@@ -52,78 +50,70 @@ test("opens conversation actions at the press without sliding and preserves the 
 		expect(task).toHaveAttribute("aria-expanded", "false");
 		expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 
+		// Generic ListRow also opens the context menu on long-press and selects actions without firing onOpen.
 		fireEvent.pointerDown(task, point);
-		fireEvent.pointerMove(task, { ...point, clientX: 130 });
-		fireEvent.pointerUp(task, { ...point, clientX: 130 });
-		const remove = screen.getByRole("button", { name: "Delete" });
-		fireEvent.click(remove, { detail: 1 });
+		act(() => vi.advanceTimersByTime(500));
+		fireEvent.pointerUp(task, point);
+		expect(fireEvent.mouseDown(task, { detail: 1 })).toBe(false);
+		fireEvent.click(task, { detail: 1 });
 		expect(task).toHaveAttribute("aria-expanded", "true");
+		expect(screen.getByRole("menu", { name: "Task" })).toHaveStyle({ left: "200px", top: "100px" });
 		expect(onOpen).not.toHaveBeenCalled();
 		expect(onDelete).not.toHaveBeenCalled();
 
-		fireEvent.pointerDown(remove, point);
-		fireEvent.click(remove, { detail: 1 });
+		const deleteTaskItem = screen.getByRole("menuitem", { name: "Delete" });
+		fireEvent.pointerDown(deleteTaskItem, point);
+		fireEvent.click(deleteTaskItem, { detail: 1 });
 		expect(onDelete).toHaveBeenCalledOnce();
 		expect(task).toHaveAttribute("aria-expanded", "false");
+		expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+
+		// Normal tap still triggers onOpen.
 		fireEvent.pointerDown(task, point);
 		fireEvent.pointerUp(task, point);
 		fireEvent.click(task, { detail: 1 });
 		expect(onOpen).toHaveBeenCalledOnce();
 
+		// Keyboard Shift+F10 opens the menu and Escape restores focus to the row.
 		fireEvent.keyDown(task, { key: "F10", shiftKey: true });
-		fireEvent.keyDown(remove, { key: "Escape" });
+		const keyboardItem = screen.getByRole("menuitem", { name: "Delete" });
+		expect(keyboardItem).toHaveFocus();
+		fireEvent.keyDown(keyboardItem, { key: "Escape" });
 		expect(task).toHaveFocus();
 		expect(task).toHaveAttribute("aria-expanded", "false");
+
+		// Rows without actions never open a menu.
+		expect(plain).not.toHaveAttribute("aria-haspopup");
+		fireEvent.contextMenu(plain, { clientX: 120, clientY: 60 });
+		fireEvent.pointerDown(plain, point);
+		act(() => vi.advanceTimersByTime(500));
+		expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 	} finally {
 		vi.useRealTimers();
 	}
 });
 
-test("a held pointer reverses immediately after reaching either edge", () => {
+test("horizontal movement cancels long-press without opening a menu or triggering a click", () => {
+	const onOpen = vi.fn();
 	const select = vi.fn();
 	vi.useFakeTimers();
 	try {
 		render(
 			<ul>
-				<ListRow title="Held task" actions={[{ label: "Rename", icon: <svg />, onSelect: select }]} />
+				<ListRow title="Task" onClick={onOpen} actions={[{ label: "Rename", icon: <svg />, onSelect: select }]} />
 			</ul>,
 		);
-		const task = screen.getByRole("button", { name: "Held task" });
-		const card = task.parentElement;
-		const row = card?.parentElement;
-		const strip = document.getElementById(task.getAttribute("aria-controls") ?? "");
-		if (!card || !row || !strip) throw new Error("Expected the card and its action strip");
-		vi.spyOn(strip, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 120, 60));
-		vi.spyOn(row, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 200, 60));
-		const paintedCard = vi.spyOn(card, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 200, 60));
+		const task = screen.getByRole("button", { name: "Task" });
 		const point = { pointerType: "touch", pointerId: 1, isPrimary: true, button: 0, clientX: 200, clientY: 100 };
 
 		fireEvent.pointerDown(task, point);
-		act(() => vi.advanceTimersByTime(500));
-		// The first post-hold movement interrupts the opening animation 80px into its travel.
-		paintedCard.mockReturnValue(new DOMRect(-80, 0, 200, 60));
-		fireEvent.pointerMove(task, { ...point, clientX: 210 });
-		expect(card.style.transform).toContain("70px");
 		fireEvent.pointerMove(task, { ...point, clientX: 130 });
-		fireEvent.pointerMove(task, { ...point, clientX: 70 });
-		expect(card.style.transform).toContain("120px");
-		fireEvent.pointerMove(task, { ...point, clientX: 76 });
-		expect(card.style.transform).toContain("114px");
-		fireEvent.pointerMove(task, { ...point, clientX: 220 });
-		fireEvent.pointerMove(task, { ...point, clientX: 214 });
-		expect(card.style.transform).toContain("6px");
-		fireEvent.pointerUp(task, { ...point, clientX: 214 });
+		act(() => vi.advanceTimersByTime(500));
+		fireEvent.pointerUp(task, { ...point, clientX: 130 });
+		fireEvent.click(task, { detail: 1 });
 		expect(task).toHaveAttribute("aria-expanded", "false");
-
-		fireEvent.keyDown(task, { key: "ArrowLeft" });
-		paintedCard.mockReturnValue(new DOMRect(-120, 0, 200, 60));
-		fireEvent.pointerDown(task, point);
-		fireEvent.pointerMove(task, { ...point, clientX: 260 });
-		const action = strip.querySelector("button");
-		if (!action) throw new Error("Expected a revealed action");
-		fireEvent.pointerUp(action, { ...point, clientX: 260 });
-		fireEvent.lostPointerCapture(task, point);
-		expect(task).toHaveAttribute("aria-expanded", "false");
+		expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+		expect(onOpen).not.toHaveBeenCalled();
 		expect(select).not.toHaveBeenCalled();
 	} finally {
 		vi.useRealTimers();

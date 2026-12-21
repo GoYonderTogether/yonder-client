@@ -139,6 +139,92 @@ test("Shift+F10 opens a focused menu and Escape restores the trigger", async ({ 
 	await expect(incoming).toBeFocused();
 });
 
+async function openRecordingCards(page: Page) {
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await isolateChat(page, {
+		items: [
+			{
+				...message("rec-self", null, true),
+				meeting: {
+					id: "meeting-self",
+					title: "我方录音笔记",
+					startedAt: Date.parse("2026-11-15T08:00:00Z"),
+					durationMs: 125_000,
+					status: "completed",
+				},
+			},
+			{
+				...message("rec-bot", null, false),
+				meeting: {
+					id: "meeting-bot",
+					title: "Bot 录音笔记",
+					startedAt: Date.parse("2026-11-15T09:00:00Z"),
+					durationMs: 240_000,
+					status: "completed",
+				},
+			},
+		],
+	});
+	await page.goto("/ai");
+	const selfCard = page.locator('[data-message-id="rec-self"] button[data-interaction-card]');
+	const botCard = page.locator('[data-message-id="rec-bot"] button[data-interaction-card]');
+	await expect(selfCard).toBeVisible();
+	await expect(botCard).toBeVisible();
+	return { selfCard, botCard };
+}
+
+test("desktop recording note cards open the message menu from icon, title, and Shift+F10", async ({ page }) => {
+	const { selfCard, botCard } = await openRecordingCards(page);
+	const menu = messageMenu(page);
+	await selfCard.locator(".interaction-card-glyph svg").click({ button: "right" });
+	await expect(menu).toBeVisible();
+	await expect(menu.getByRole("menuitem", { name: "删除" })).toBeVisible();
+	await expect(menu.getByRole("menuitem", { name: "点赞" })).toHaveCount(0);
+	await page.keyboard.press("Escape");
+	await expect(menu).toBeHidden();
+
+	await botCard.locator(".interaction-card-title").click({ button: "right" });
+	await expect(menu).toBeVisible();
+	await expect(menu.getByRole("menuitem", { name: "删除" })).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(menu).toBeHidden();
+
+	await botCard.focus();
+	await botCard.press("Shift+F10");
+	await expect(menu).toBeVisible();
+	await expect(menu.getByRole("menuitem").first()).toBeFocused();
+	await page.keyboard.press("Escape");
+	await expect(menu).toBeHidden();
+	await expect(botCard).toBeFocused();
+});
+
+test("native contextmenu fallback blocks chrome controls and keeps inputs and links", async ({ page }) => {
+	await isolateChat(page, { items: [message("link-01", "访问 [示例链接](https://example.org/doc) 阅读。")] });
+	await page.goto("/ai");
+	const botStatus = page.getByRole("button", { name: "Bot 状态", exact: true });
+	const composer = page.locator(".composer-text:visible");
+	const link = page.locator(".message-content a");
+	await expect(botStatus).toBeVisible();
+	await expect(composer).toBeVisible();
+	await expect(link).toBeVisible();
+
+	const buttonPrevented = await botStatus.evaluate((el) => {
+		const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
+		return !el.dispatchEvent(event);
+	});
+	const inputPrevented = await composer.evaluate((el) => {
+		const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
+		return !el.dispatchEvent(event);
+	});
+	const linkPrevented = await link.evaluate((el) => {
+		const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
+		return !el.dispatchEvent(event);
+	});
+	expect(buttonPrevented).toBe(true);
+	expect(inputPrevented).toBe(false);
+	expect(linkPrevented).toBe(false);
+});
+
 async function beginTouch(page: Page, target: Locator) {
 	await target.scrollIntoViewIfNeeded();
 	const box = await target.boundingBox();
@@ -209,6 +295,51 @@ test.describe("touch", () => {
 				touchPoints: [{ x: point.x, y: point.y + 12 }],
 			});
 			// Verify absence after the 450ms threshold while the finger is still down.
+			await page.waitForTimeout(500);
+			await expect(messageMenu(page)).toBeHidden();
+		} finally {
+			await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+		}
+	});
+
+	test("holding self and Bot recording note cards opens the touch menu without opening detail", async ({ page }) => {
+		const { selfCard, botCard } = await openRecordingCards(page);
+		const menu = messageMenu(page);
+
+		const selfTouch = await beginTouch(page, selfCard.locator(".interaction-card-glyph"));
+		try {
+			await expect(menu).toBeVisible();
+			await expect(menu.getByRole("menuitem", { name: "删除" })).toBeVisible();
+			await expect(menu.getByRole("menuitem", { name: "点赞" })).toHaveCount(0);
+			await expectInsideViewport(menu, page);
+		} finally {
+			await selfTouch.session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+		}
+		await expect(menu).toBeVisible();
+		await expect(page).toHaveURL(/\/ai$/);
+		await page.keyboard.press("Escape");
+		await expect(menu).toBeHidden();
+
+		const botTouch = await beginTouch(page, botCard.locator(".interaction-card-title"));
+		try {
+			await expect(menu).toBeVisible();
+			await expect(menu.getByRole("menuitem", { name: "删除" })).toBeVisible();
+			await expectInsideViewport(menu, page);
+		} finally {
+			await botTouch.session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+		}
+		await expect(menu).toBeVisible();
+		await expect(page).toHaveURL(/\/ai$/);
+	});
+
+	test("moving more than 8px cancels a pending recording card long press", async ({ page }) => {
+		const { botCard } = await openRecordingCards(page);
+		const { session, point } = await beginTouch(page, botCard.locator(".interaction-card-title"));
+		try {
+			await session.send("Input.dispatchTouchEvent", {
+				type: "touchMove",
+				touchPoints: [{ x: point.x, y: point.y + 12 }],
+			});
 			await page.waitForTimeout(500);
 			await expect(messageMenu(page)).toBeHidden();
 		} finally {

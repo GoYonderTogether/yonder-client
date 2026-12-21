@@ -19,7 +19,7 @@ import { FeishuAttemptCard } from "../features/me/index.ts";
 import { BotName, systemEventText } from "../features/members/index.ts";
 import { useAppNotice } from "../features/shared/notice.tsx";
 import { SourceAvatar } from "./channel-source.tsx";
-import { MessageEntry, type MessageEntryProps, RunFailureNotice } from "./conversation-message-entry.tsx";
+import { type MessageEntryProps, RunFailureNotice } from "./conversation-message-entry.tsx";
 import {
 	isOwnedBotChat,
 	type MessageActions,
@@ -177,14 +177,8 @@ export function ConversationMessages({
 			);
 		if (first.type === "system") return <SystemLine key={first.id} message={first} />;
 		const ownerNote = ownedBotChat && isRecordingNoteCard(first);
-		if (person && (ownerNote || isConnectorIntakeCard(first))) {
-			return (
-				<MessageRun key={first.id} as="div" self senderId={ownerNote ? person.id : first.senderId}>
-					<MessageEntry message={first} self {...actions} personId={person.id} />
-				</MessageRun>
-			);
-		}
-		const self = first.senderId === person?.id;
+		const standalone = Boolean(person && (ownerNote || isConnectorIntakeCard(first)));
+		const self = standalone || first.senderId === person?.id;
 		// A failed run is the chat's own fact, never a caption on a message: one centred system line
 		// after the run, whether the reply wrote nothing or stopped partway. A silent failure draws no
 		// bubble at all, so the line is the whole of what the owner sees for that turn.
@@ -253,7 +247,7 @@ export function ConversationMessages({
 			const excerpt = message.replyTo && message.body ? splitExcerpt(message.body) : undefined;
 			const visibleMessage = excerpt ? { ...message, body: excerpt.text } : message;
 			const onQuote =
-				draft?.conversationId === conversation.id
+				!message.recordingSync && draft?.conversationId === conversation.id
 					? (selected?: string) =>
 							draft.setQuote({
 								senderName: senderName(message.senderId),
@@ -282,8 +276,8 @@ export function ConversationMessages({
 					}),
 			};
 			const replyTo = message.replyTo && excerpt ? { ...message.replyTo, snippet: excerpt.excerpt } : message.replyTo;
-			const selectable = Boolean(messageActions?.forwardMany && messageCanForward(message));
-			const rows = messageMenuRows(visibleMessage, t, menuContext);
+			const selectable = Boolean(!message.recordingSync && messageActions?.forwardMany && messageCanForward(message));
+			const rows = message.recordingSync ? [] : messageMenuRows(visibleMessage, t, menuContext);
 			if (selectable)
 				rows.push({
 					id: "select",
@@ -305,7 +299,7 @@ export function ConversationMessages({
 					onChooseOption={message.id === optionCards.openId ? actions.onChooseOption : undefined}
 					optionReply={optionCards.replies.get(message.id)}
 					menuRows={selection.active ? undefined : rows}
-					{...(!selection.active && (onStop || messageHasMenu(message))
+					{...(!selection.active && !message.recordingSync && (onStop || messageHasMenu(message))
 						? {
 								onMenu: (target: MessageMenuTarget) => {
 									const fresh = messageMenuRows(message, t, menuContext);
@@ -339,6 +333,12 @@ export function ConversationMessages({
 			);
 		});
 		if (!spoken.length) return <Fragment key={first.id}>{notices}</Fragment>;
+		if (standalone && person)
+			return (
+				<MessageRun key={first.id} as="div" self senderId={ownerNote ? person.id : first.senderId}>
+					{entries}
+				</MessageRun>
+			);
 		const owner = first.senderKind === "person" && first.senderId === conversation.ownerId;
 		const face = (
 			<SourceAvatar
