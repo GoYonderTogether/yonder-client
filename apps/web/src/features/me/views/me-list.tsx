@@ -1,11 +1,14 @@
 import { Avatar, cn } from "@yonder/ui-components";
 import { useMe } from "@yonder/ui-data";
 import { ListFrame, useShellChrome } from "@yonder/ui-shell";
+import { ICON_STROKE } from "@yonder/ui-tokens";
+import { ChevronRight, Info, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ME_GROUPS, sectionLabelKey } from "./sections.tsx";
+import "./me-list.css";
 
 const ROW =
-	"flex w-full items-center gap-[var(--spacing-3)] rounded-[var(--radius-control-sm)] px-[var(--spacing-3)] py-[var(--spacing-1)] text-start text-body text-[var(--color-text-primary)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]";
+	"flex w-full items-center gap-[var(--spacing-3)] py-[var(--spacing-1)] text-start text-body text-[var(--color-text-primary)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]";
 
 export interface MeListProps {
 	/** The section open on the right on desktop; highlighted in the list. */
@@ -19,7 +22,7 @@ export function MeList({ current, onOpen }: MeListProps) {
 	const mobile = useShellChrome().mode === "mobile";
 	const name = person?.displayName ?? t("app.loading");
 	const handle = person && `@${person.handle}`;
-	function row(id: string, label: string) {
+	function row(id: string, label: string, Icon: LucideIcon | null) {
 		return (
 			<button
 				type="button"
@@ -27,14 +30,16 @@ export function MeList({ current, onOpen }: MeListProps) {
 				aria-label={id === "profile" ? label : undefined}
 				className={cn(
 					ROW,
-					mobile ? "min-h-[var(--hit-target)]" : "min-h-[var(--control-sm)]",
+					mobile
+						? "min-h-[max(var(--hit-target),var(--row-height))] px-[var(--spacing-4)]"
+						: "min-h-[var(--control-sm)] rounded-[var(--radius-control-sm)] px-[var(--spacing-3)]",
 					current === id ? "bg-[var(--color-bg-selected)]" : "hover:bg-[var(--color-bg-hover)]",
 				)}
 				onClick={() => onOpen(id)}
 			>
 				{id === "profile" ? (
 					<>
-						<Avatar name={name} src={person?.avatarUrl} color={person?.avatarColor} size={32} />
+						<Avatar name={name} src={person?.avatarUrl} color={person?.avatarColor} size={mobile ? 36 : 32} />
 						<span className="flex min-w-0 flex-1 flex-col">
 							<span className="truncate font-medium">{name}</span>
 							{handle && <span className="truncate text-caption text-[var(--color-text-secondary)]">{handle}</span>}
@@ -42,7 +47,25 @@ export function MeList({ current, onOpen }: MeListProps) {
 						<span className="shrink-0 text-caption text-[var(--color-text-secondary)]">{label}</span>
 					</>
 				) : (
-					label
+					<>
+						{Icon && (
+							<Icon
+								aria-hidden="true"
+								strokeWidth={ICON_STROKE.normal}
+								className={cn(
+									"shrink-0",
+									mobile ? "size-[var(--icon-md)]" : "size-[var(--icon-sm)] text-[var(--color-text-secondary)]",
+								)}
+							/>
+						)}
+						<span className="min-w-0 flex-1">{label}</span>
+					</>
+				)}
+				{mobile && (
+					<ChevronRight
+						aria-hidden="true"
+						className="size-[var(--icon-sm)] shrink-0 text-[var(--color-text-tertiary)]"
+					/>
 				)}
 			</button>
 		);
@@ -50,7 +73,13 @@ export function MeList({ current, onOpen }: MeListProps) {
 
 	return (
 		<ListFrame title={t("nav.settings")}>
-			<nav aria-label={t("me.title")} className="flex flex-col gap-[var(--spacing-3)]">
+			<nav
+				aria-label={t("me.title")}
+				className={cn(
+					"flex flex-col",
+					mobile ? "me-phone-list gap-[var(--spacing-5)] pt-[var(--spacing-2)]" : "gap-[var(--spacing-3)]",
+				)}
+			>
 				{ME_GROUPS.map((group) => (
 					<section key={group.id}>
 						<h2 className="px-[var(--spacing-3)] pb-[var(--spacing-1)] text-caption font-medium text-[var(--color-text-tertiary)]">
@@ -58,12 +87,14 @@ export function MeList({ current, onOpen }: MeListProps) {
 						</h2>
 						<ul>
 							{group.sections.map((section) => (
-								<li key={section.id}>{row(section.id, t(sectionLabelKey(section)))}</li>
+								<li key={section.id}>
+									{row(section.id, t(sectionLabelKey(section)), "icon" in section ? section.icon : null)}
+								</li>
 							))}
 						</ul>
 					</section>
 				))}
-				{row("about", t("me.sections.about"))}
+				{row("about", t("me.sections.about"), Info)}
 			</nav>
 		</ListFrame>
 	);

@@ -1,29 +1,55 @@
+import {
+	Bell,
+	BookOpen,
+	Bot,
+	Boxes,
+	Gauge,
+	Gift,
+	Laptop,
+	Plug,
+	RadioTower,
+	ShieldCheck,
+	SlidersHorizontal,
+} from "lucide-react";
+
 /** Settings categories are static headings. About opens directly. */
 export const ME_GROUPS = [
 	{
 		id: "account",
-		sections: [{ id: "profile", labelKey: "me.editProfile" }, { id: "account" }],
+		sections: [
+			{ id: "profile", labelKey: "me.editProfile" },
+			{ id: "account", icon: ShieldCheck },
+		],
 	},
 	{
 		id: "bot",
 		sections: [
-			{ id: "bots", labelKey: "bots.myBots" },
-			{ id: "models" },
-			{ id: "skills" },
-			{ id: "channels", labelKey: "channels.title" },
+			{ id: "bots", icon: Bot, labelKey: "bots.myBots" },
+			{ id: "models", icon: Boxes },
+			{ id: "skills", icon: BookOpen },
+			{ id: "channels", icon: RadioTower, labelKey: "channels.title" },
 		],
 	},
 	{
 		id: "resources",
-		sections: [{ id: "devices" }, { id: "connectors" }],
+		sections: [
+			{ id: "devices", icon: Laptop },
+			{ id: "connectors", icon: Plug },
+		],
 	},
 	{
 		id: "general",
-		sections: [{ id: "notifications", labelKey: "notifications.title" }, { id: "general" }],
+		sections: [
+			{ id: "notifications", icon: Bell, labelKey: "notifications.title" },
+			{ id: "general", icon: SlidersHorizontal },
+		],
 	},
 	{
 		id: "usage",
-		sections: [{ id: "quota" }, { id: "invite" }],
+		sections: [
+			{ id: "quota", icon: Gauge },
+			{ id: "invite", icon: Gift },
+		],
 	},
 ] as const;
 
