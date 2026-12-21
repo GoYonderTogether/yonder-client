@@ -1,12 +1,26 @@
 import { isSettingId, SETTINGS_CATALOG } from "@yonder/protocol";
 import { useData } from "@yonder/ui-data";
-import { createContext, useEffect } from "react";
+import type { SidePanelControls } from "@yonder/ui-shell";
+import { createContext, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { useAppNotice } from "../features/shared/notice.tsx";
 
+const RECORDING_LINK_PREFIX = "https://yonderbot.net/open/recording/";
+const RECORDING_LINK =
+	/^https:\/\/yonderbot\.net\/open\/recording\/(mtg_[0-7][0-9A-HJKMNP-TV-Z]{25})\/(0|[1-9][0-9]*)$/;
+
 // Link IDs are public, not arbitrary router paths. Navigation never changes a setting.
 export function productTarget(value: string, botId?: string) {
+	if (value.startsWith(RECORDING_LINK_PREFIX)) {
+		const recording = RECORDING_LINK.exec(value);
+		const recordingId = recording?.[1];
+		const startMsRaw = recording?.[2];
+		if (!recordingId || !startMsRaw) return null;
+		const startMs = Number(startMsRaw);
+		if (!Number.isSafeInteger(startMs) || startMs < 0 || String(startMs) !== startMsRaw) return null;
+		return { recordingId, startMs };
+	}
 	let url: URL;
 	try {
 		url = new URL(value);
@@ -47,11 +61,20 @@ export function useProductLinks(
 	tabLocation: string,
 	botId: string | undefined,
 	resolve: (id: string) => string | undefined,
+	side: SidePanelControls | null,
 ) {
 	const navigate = useNavigate();
 	const { realtime } = useData();
 	const show = useAppNotice();
 	const { t } = useTranslation();
+	const mounted = useRef(true);
+	const latestOpen = useRef(0);
+	useEffect(() => {
+		mounted.current = true;
+		return () => {
+			mounted.current = false;
+		};
+	}, []);
 	useEffect(
 		() =>
 			realtime.subscribeEvents((event) => {
@@ -71,6 +94,31 @@ export function useProductLinks(
 	return {
 		resolve: (href: string) => productTarget(href, botId),
 		open: (target: ProductTarget) => {
+			const requestId = ++latestOpen.current;
+			if (target.recordingId !== undefined && target.startMs !== undefined) {
+				if (!side) {
+					show({ key: "missing-reference", tone: "warning", text: t("chat.quoteUnavailable") });
+					return;
+				}
+				const recordingId = target.recordingId;
+				const startMs = target.startMs;
+				void import("../pages/meeting-detail.tsx")
+					.then(({ openMeetingDetail }) => {
+						if (!mounted.current || latestOpen.current !== requestId) return;
+						if (
+							!openMeetingDetail(side, recordingId, t("meetingRecorder.defaultTitle"), {
+								mode: "original",
+								startMs,
+							})
+						)
+							show({ key: "missing-reference", tone: "warning", text: t("chat.quoteUnavailable") });
+					})
+					.catch(() => {
+						if (!mounted.current || latestOpen.current !== requestId) return;
+						show({ key: "missing-reference", tone: "warning", text: t("chat.quoteUnavailable") });
+					});
+				return;
+			}
 			const path = target.path ?? (target.conversation && resolve(target.conversation));
 			if (path)
 				navigate(path, { state: { tabLocation, connectorId: target.connectorId, statusMessageId: target.message } });

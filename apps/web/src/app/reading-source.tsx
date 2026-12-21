@@ -1,18 +1,70 @@
 import { Menu } from "@yonder/ui-components";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ChevronUp, Reply, X } from "lucide-react";
-import { createContext, type ReactNode, type RefCallback, useContext, useMemo, useState } from "react";
+import {
+	createContext,
+	type Dispatch,
+	type ReactNode,
+	type RefCallback,
+	type SetStateAction,
+	useContext,
+	useMemo,
+	useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 
-type Source = { label: string; text: string; picked?: boolean | undefined };
+export type ReadingSourceContextKind =
+	| "main-chat"
+	| "group-visitor"
+	| "date-or-list"
+	| "entry-detail"
+	| "file-reading"
+	| "task"
+	| "settings"
+	| "share-confirm";
+
+export type ReadingSourceItem = { label: string; text: string; picked?: boolean | undefined };
+
+export interface ReadingSourceContextInput {
+	settings?: boolean | undefined;
+	shareConfirm?: boolean | undefined;
+	task?: string | null | undefined;
+	conversationKind?: "direct" | "group" | "system" | undefined;
+	hasVisit?: boolean | undefined;
+	isMainBot?: boolean | undefined;
+	inPage?: boolean | undefined;
+	explicitAsk?: boolean | undefined;
+	sources: readonly ReadingSourceItem[];
+}
+
+export function classifyReadingSourceContext(input: ReadingSourceContextInput): ReadingSourceContextKind {
+	if (input.shareConfirm) return "share-confirm";
+	if (input.settings) return "settings";
+	if (input.task) return "task";
+	if (input.conversationKind === "group" || input.hasVisit) return "group-visitor";
+	if (!input.inPage) return "main-chat";
+	if (input.sources.some((source) => source.picked === true)) return "entry-detail";
+	if (input.sources.some((source) => source.picked === undefined)) return "file-reading";
+	return "date-or-list";
+}
+
+export function canAttachReadingSource(
+	context: ReadingSourceContextKind,
+	{ isMainBot, explicitAsk }: Pick<ReadingSourceContextInput, "isMainBot" | "explicitAsk">,
+): boolean {
+	if (!isMainBot) return false;
+	if (context === "entry-detail" || context === "file-reading") return true;
+	return Boolean(explicitAsk) && context === "main-chat";
+}
+
 type Register = (label: string, text: string, picked?: boolean) => RefCallback<Element> | undefined;
 const Targets = createContext<Register>(() => undefined);
-type Attachment = { scope: string; source: Source; prefix: string };
+type Attachment = { source: ReadingSourceItem; prefix: string };
 const Current = createContext<{
-	sources: Source[];
-	attached: Attachment | null;
-	setAttached: (value: Attachment | null) => void;
-}>({ sources: [], attached: null, setAttached: () => {} });
+	sources: ReadingSourceItem[];
+	attached: Record<string, Attachment>;
+	setAttached: Dispatch<SetStateAction<Record<string, Attachment>>>;
+}>({ sources: [], attached: {}, setAttached: () => {} });
 
 export const useReadingSource = () => useContext(Targets);
 const excerpt = (text: string, max: number) => {
@@ -21,12 +73,12 @@ const excerpt = (text: string, max: number) => {
 };
 
 export function ReadingSourceProvider({ children }: { children: ReactNode }) {
-	const [sources, setSources] = useState<Source[]>([]);
-	const [attached, setAttached] = useState<Attachment | null>(null);
+	const [sources, setSources] = useState<ReadingSourceItem[]>([]);
+	const [attached, setAttached] = useState<Record<string, Attachment>>({});
 	// Visibility limits the picker. Only an explicit selection, never screen position, can pick an item.
 	const register = useMemo<Register>(() => {
 		if (typeof IntersectionObserver === "undefined") return () => undefined;
-		const targets = new Map<Element, Source>();
+		const targets = new Map<Element, ReadingSourceItem>();
 		const visible = new Set<Element>();
 		const update = () => {
 			const next = [...visible]
@@ -71,7 +123,24 @@ export function ReadingSourceProvider({ children }: { children: ReactNode }) {
 }
 const chip =
 	"glass-control mb-[var(--spacing-1)] inline-flex min-w-0 max-w-full self-start items-center gap-[var(--spacing-2)] px-[var(--spacing-3)] min-h-[var(--control-sm)] text-caption text-[var(--color-text-primary)]";
-const describe = (s: Source) => `${s.label} · ${s.text}`;
+const describe = (s: ReadingSourceItem) => `${s.label} · ${s.text}`;
+
+export interface ReadingSourceChipProps {
+	draft: string;
+	onDraft: (text: string) => void;
+	conversationId: string | undefined;
+	disabled: boolean;
+	onFocusDraft?: (() => void) | undefined;
+	personId?: string | undefined;
+	task?: string | null | undefined;
+	conversationKind?: "direct" | "group" | "system" | undefined;
+	hasVisit?: boolean | undefined;
+	isMainBot?: boolean | undefined;
+	inPage?: boolean | undefined;
+	settings?: boolean | undefined;
+	shareConfirm?: boolean | undefined;
+	explicitAsk?: boolean | undefined;
+}
 
 export function ReadingSourceChip({
 	draft,
@@ -79,54 +148,97 @@ export function ReadingSourceChip({
 	conversationId,
 	disabled,
 	onFocusDraft,
-}: {
-	draft: string;
-	onDraft: (text: string) => void;
-	conversationId: string | undefined;
-	disabled: boolean;
-	onFocusDraft?: () => void;
-}) {
+	personId,
+	task = null,
+	conversationKind,
+	hasVisit = false,
+	isMainBot = false,
+	inPage = false,
+	settings = false,
+	shareConfirm = false,
+	explicitAsk = false,
+}: ReadingSourceChipProps) {
 	const { t } = useTranslation();
 	const { sources, attached, setAttached } = useContext(Current);
-	const active = attached && attached.scope === conversationId && draft.startsWith(attached.prefix) ? attached : null;
-	if (!conversationId || (!active && !sources.length)) return null;
-	const quote = (s: Source) => {
+	if (!conversationId) return null;
+	const context = classifyReadingSourceContext({
+		settings,
+		shareConfirm,
+		task,
+		conversationKind,
+		hasVisit,
+		isMainBot,
+		inPage,
+		explicitAsk,
+		sources,
+	});
+	const canAttach = canAttachReadingSource(context, { isMainBot, explicitAsk });
+	const blockedContext =
+		context === "group-visitor" || context === "task" || context === "settings" || context === "share-confirm";
+	const attachmentScope = personId ? `${personId}:${conversationId}` : conversationId;
+	const currentAttachment = attached[attachmentScope];
+	const active =
+		isMainBot && !blockedContext && currentAttachment && draft.startsWith(currentAttachment.prefix)
+			? currentAttachment
+			: null;
+	if (!active && !canAttach) return null;
+	const quote = (s: ReadingSourceItem) => {
 		const prefix = `【${s.label}】${s.text}\n`;
-		setAttached({ scope: conversationId, source: s, prefix });
+		setAttached((prev) => ({ ...prev, [attachmentScope]: { source: s, prefix } }));
 		onDraft(prefix + draft);
 		onFocusDraft?.();
 	};
 	const label = t("chat.quote");
-	const direct =
-		active?.source ??
-		sources.find((s) => s.picked) ??
-		(sources.length === 1 && sources[0]?.picked === undefined ? sources[0] : null);
+	if (active)
+		return (
+			<button
+				type="button"
+				className={chip}
+				data-reading-source
+				aria-label={t("chat.cancelQuote")}
+				aria-description={active.source.label}
+				aria-pressed
+				title={active.source.label}
+				disabled={disabled}
+				onMouseDown={(e) => e.preventDefault()}
+				onClick={() => {
+					setAttached((prev) => {
+						if (!(attachmentScope in prev)) return prev;
+						const { [attachmentScope]: _, ...rest } = prev;
+						return rest;
+					});
+					if (draft.startsWith(active.prefix)) onDraft(draft.slice(active.prefix.length));
+					onFocusDraft?.();
+				}}
+			>
+				<Reply size={ICON_SIZE.sm} className="shrink-0 text-[var(--color-accent-text)]" aria-hidden />
+				<span className="truncate">{active.source.label}</span>
+				<X size={ICON_SIZE.sm} className="shrink-0" aria-hidden />
+			</button>
+		);
+	const direct = sources.find((s) => s.picked === true) ?? null;
 	if (direct)
 		return (
 			<button
 				type="button"
 				className={chip}
 				data-reading-source
-				aria-label={active ? t("chat.cancelQuote") : label}
+				aria-label={label}
 				aria-description={describe(direct)}
-				aria-pressed={!!active}
+				aria-pressed={false}
 				title={describe(direct)}
 				disabled={disabled}
 				onMouseDown={(e) => e.preventDefault()}
-				onClick={() => {
-					if (!active) return quote(direct);
-					setAttached(null);
-					onDraft(draft.slice(active.prefix.length));
-					onFocusDraft?.();
-				}}
+				onClick={() => quote(direct)}
 			>
 				<Reply size={ICON_SIZE.sm} className="shrink-0 text-[var(--color-accent-text)]" aria-hidden />
-				{!active && <span className="shrink-0">{label}</span>}
+				<span className="shrink-0">{label}</span>
 				<span className="truncate">{describe(direct)}</span>
-				{active && <X size={ICON_SIZE.sm} className="shrink-0" aria-hidden />}
 			</button>
 		);
-	const options = new Map(sources.map((s) => [JSON.stringify([s.label, s.text]), s]));
+	const fileSources = context === "file-reading" ? sources.filter((s) => s.picked === undefined) : [];
+	if (!fileSources.length) return null;
+	const options = new Map(fileSources.map((s) => [JSON.stringify([s.label, s.text]), s]));
 	return (
 		<Menu
 			label={label}

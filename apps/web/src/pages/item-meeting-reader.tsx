@@ -157,7 +157,7 @@ interface MeetingReadingProps {
 	source: string | null;
 	onRead: (mode: MeetingReadingMode, source?: string) => void;
 	/** An explicit request can revisit the same citation after the user scrolls elsewhere. */
-	anchorRequest?: { source?: string } | undefined;
+	anchorRequest?: { source?: string; startMs?: number } | undefined;
 }
 
 export function MeetingReader({
@@ -240,7 +240,7 @@ function recordingPipelineStage(meeting: MeetingRecord, hasSummary: boolean): Pi
 		meeting.status === "failed" ||
 		meeting.status === "completed" ||
 		meeting.status === "unknown" ||
-		Boolean(meeting.failedStage) ||
+		meeting.failedStage ||
 		meeting.batches.some((batch) => batch.state === "failed")
 	) {
 		return null;
@@ -279,20 +279,58 @@ export function MeetingReading({
 	const [compact, setCompact] = useState(false);
 	const [position, setPosition] = useState<number | null>(null);
 	const audio = useRef<MeetingAudioControls>(null);
+	const [seekNonce, setSeekNonce] = useState(0);
+	const [seenAnchor, setSeenAnchor] = useState(anchorRequest);
+	if (anchorRequest !== seenAnchor) {
+		setSeenAnchor(anchorRequest);
+		if (anchorRequest?.startMs !== undefined) setSeekNonce((value) => value + 1);
+	}
+	const soughtRequest = useRef<typeof anchorRequest>(undefined);
+	const scrolledRequest = useRef<typeof anchorRequest>(undefined);
 	const hasAudio = ownerId && meeting.segments.some((segment) => segment.durationMs > 0);
 	const seekTo = hasAudio ? (ms: number) => audio.current?.seekTo(ms) : undefined;
-	const { entries, fallback, showBatch } = useMemo(() => {
+	const { entries, fallback, showBatch, sentenceStarts } = useMemo(() => {
 		const entries = recordingEntries(meeting);
 		const batches = entries.flatMap((entry) => (entry.kind === "batch" ? [entry] : []));
 		const fallback = batches.length ? [] : meetingTranscriptParagraphs(parseMeetingTranscript(meeting.transcript));
 		const paragraphs = batches.length ? batches.flatMap((batch) => batch.paragraphs) : fallback;
 		const speakerBatches = new Set(paragraphs.flatMap(({ speaker }) => (speaker ? [speaker.batch] : [])));
-		return { entries, fallback: batches.length ? null : fallback, showBatch: speakerBatches.size > 1 };
+		const sentenceStarts = new Set<number>();
+		for (const paragraph of paragraphs) {
+			for (const sentence of paragraph.sentences) {
+				if (sentence.startMs !== null) sentenceStarts.add(sentence.startMs);
+			}
+		}
+		return { entries, fallback: batches.length ? null : fallback, showBatch: speakerBatches.size > 1, sentenceStarts };
 	}, [meeting]);
+	const audioDuration = useMemo(
+		() => meeting.segments.reduce((sum, segment) => sum + Math.max(0, segment.durationMs), 0),
+		[meeting.segments],
+	);
 	const photos = orderedPhotos(meeting.photos);
 	const summary = cleanMeetingSummary(meeting.summary);
 	const pipeline = recordingPipelineStage(meeting, Boolean(summary));
-	const shown = mode === "notes" && summary ? "notes" : "original";
+	const requestedStartMs = anchorRequest?.startMs;
+	const validStartMs =
+		requestedStartMs !== undefined && Number.isSafeInteger(requestedStartMs) && requestedStartMs >= 0
+			? requestedStartMs
+			: undefined;
+	const matchedStartMs = validStartMs !== undefined && sentenceStarts.has(validStartMs);
+	const startUnavailable =
+		requestedStartMs !== undefined &&
+		(validStartMs === undefined || !matchedStartMs || !hasAudio || audioDuration <= 0 || validStartMs > audioDuration);
+	const shown = validStartMs !== undefined ? "original" : mode === "notes" && summary ? "notes" : "original";
+	const targetEntryId = useMemo(() => {
+		if (!matchedStartMs || validStartMs === undefined) return null;
+		for (const entry of entries) {
+			if (
+				entry.kind === "batch" &&
+				entry.paragraphs.some((paragraph) => paragraph.sentences.some((sentence) => sentence.startMs === validStartMs))
+			)
+				return entryId(entry);
+		}
+		return null;
+	}, [entries, matchedStartMs, validStartMs]);
 	const available = entries.some((entry) => entryId(entry) === source);
 	const anchor = anchorRequest ?? source;
 	useLayoutEffect(() => {
@@ -306,6 +344,33 @@ export function MeetingReading({
 		});
 		return () => cancelAnimationFrame(frame);
 	}, [anchor, shown, available]);
+	useLayoutEffect(() => {
+		if (validStartMs === undefined || startUnavailable || !hasAudio || shown !== "original") return;
+		if (soughtRequest.current === anchorRequest) return;
+		soughtRequest.current = anchorRequest;
+		audio.current?.seekTo(validStartMs);
+	}, [anchorRequest, validStartMs, startUnavailable, hasAudio, shown]);
+	useLayoutEffect(() => {
+		if (validStartMs === undefined || startUnavailable || !targetEntryId || shown !== "original") return;
+		if (scrolledRequest.current === anchorRequest) return;
+		const frame = requestAnimationFrame(() => {
+			scrolledRequest.current = anchorRequest;
+			const node = body.current?.querySelector<HTMLElement>(`[data-recording-source="${CSS.escape(targetEntryId)}"]`);
+			node?.focus({ preventScroll: true });
+			node?.scrollIntoView({ block: "start" });
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [anchorRequest, validStartMs, startUnavailable, targetEntryId, shown]);
+	if (startUnavailable) {
+		return (
+			<>
+				{header ? <header className="recording-reader-header">{header}</header> : null}
+				<div role="status" className="recording-reader-body text-[var(--color-text-secondary)]">
+					<p>{t("meetingRecorder.archiveAudioUnavailable")}</p>
+				</div>
+			</>
+		);
+	}
 	return (
 		<>
 			<header className="recording-reader-header" data-compact={compact || undefined}>
@@ -315,7 +380,7 @@ export function MeetingReading({
 				</div>
 				{hasAudio ? (
 					<MeetingAudio
-						key={`${ownerId}:${meeting.id}`}
+						key={`${ownerId}:${meeting.id}:${seekNonce}`}
 						meeting={meeting}
 						ownerId={ownerId}
 						ref={audio}

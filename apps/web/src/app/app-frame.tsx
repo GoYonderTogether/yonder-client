@@ -144,11 +144,6 @@ function Frame() {
 	});
 	const { draft } = chat;
 	const primary = primaryConversation(items, bot?.id);
-	const productLinks = useProductLinks(tabLocation, bot?.id, (id) => {
-		const item = items?.find((entry) => entry.id === id);
-		if (!item || classify(item) !== "own-bot") return;
-		return item.id === primary?.id ? "/ai" : `/ai/${encodeURIComponent(item.id)}`;
-	});
 	const mobileBot = phone && tab === "ai" && !visitsRoute;
 	const activePeer =
 		mobileBot && conversation?.kind === "direct" ? conversationPeer(conversation, person?.id) : undefined;
@@ -212,6 +207,16 @@ function Frame() {
 				? `memory:${memoryView.path}`
 				: null;
 	const sideControls = useMemo(() => ({ ...layers.controls, primaryResource }), [layers.controls, primaryResource]);
+	const productLinks = useProductLinks(
+		tabLocation,
+		bot?.id,
+		(id) => {
+			const item = items?.find((entry) => entry.id === id);
+			if (!item || classify(item) !== "own-bot") return;
+			return item.id === primary?.id ? "/ai" : `/ai/${encodeURIComponent(item.id)}`;
+		},
+		sideControls,
+	);
 	const detailOpen = tab === "ai" ? false : selection !== null;
 	const foregroundConversationId = !meOpen && chatTab && !preset.drawerOpen ? conversation?.id : undefined;
 	const recordingBot = useRecordingBot(meeting.active, items, groupsContext);

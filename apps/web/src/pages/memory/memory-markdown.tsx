@@ -2,6 +2,7 @@ import { messageMarkdownOptions } from "@yonder/chat-presentation";
 import type { MemoryFileContent } from "@yonder/protocol";
 import Markdown, { type MarkdownToJSX, RuleType } from "markdown-to-jsx";
 import { useReadingSource } from "../../app/reading-source.tsx";
+import { isSiteRecordingLink, RecordingReference } from "../recording-reference.tsx";
 import { EntityLink, entityIdOf } from "./memory-entity-link.tsx";
 import { quoteText } from "./timeline/timeline-metadata.ts";
 
@@ -54,6 +55,14 @@ export function MemoryMarkdown({
 								);
 							const entityId = entityIdOf(node.target);
 							if (entityId) return <EntityLink key={state.key} id={entityId} text={plainText(node.children)} />;
+							if (isSiteRecordingLink(node.target)) {
+								const label = plainText(node.children);
+								return label && label !== node.target ? (
+									<RecordingReference key={state.key} href={node.target} label={label} />
+								) : (
+									<span key={state.key}>{renderChildren(node.children, state)}</span>
+								);
+							}
 						}
 						if (node.type !== RuleType.link || !node.target || /^(https?:|mailto:|#)/i.test(node.target)) return next();
 						const linked = resolveFileLink(file, node.target);

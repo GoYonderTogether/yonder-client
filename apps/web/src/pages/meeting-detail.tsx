@@ -1,6 +1,6 @@
 import { Button } from "@yonder/ui-components";
 import { meetingAccessLost, useMeeting } from "@yonder/ui-data";
-import { useOptionalSidePanel } from "@yonder/ui-shell";
+import { type SidePanelControls, useOptionalSidePanel } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Mic } from "lucide-react";
 import { useState } from "react";
@@ -8,21 +8,29 @@ import { useTranslation } from "react-i18next";
 import { MeetingReading, type MeetingReadingMode } from "./item-meeting-reader.tsx";
 import { FullTaskLink } from "./task-open-link.tsx";
 
-type MeetingReadingLocation = { mode?: MeetingReadingMode; source?: string };
+export type MeetingReadingLocation = { mode?: MeetingReadingMode; source?: string; startMs?: number };
+
+export function openMeetingDetail(
+	side: SidePanelControls | null,
+	id: string,
+	title: string,
+	options?: MeetingReadingLocation | undefined,
+): boolean {
+	if (!side) return false;
+	side.open({
+		key: `meeting:${id}`,
+		title,
+		icon: <Mic size={ICON_SIZE.sm} aria-hidden="true" />,
+		content: <MeetingDetail id={id} options={options} />,
+	});
+	return true;
+}
 
 export function useOpenMeetingDetail() {
 	const side = useOptionalSidePanel();
 	const { t } = useTranslation();
-	return (id: string, title?: string, options?: MeetingReadingLocation): boolean => {
-		if (!side) return false;
-		side.open({
-			key: `meeting:${id}`,
-			title: title?.trim() || t("meetingRecorder.defaultTitle"),
-			icon: <Mic size={ICON_SIZE.sm} aria-hidden="true" />,
-			content: <MeetingDetail id={id} options={options} />,
-		});
-		return true;
-	};
+	return (id: string, title?: string, options?: MeetingReadingLocation | undefined): boolean =>
+		openMeetingDetail(side, id, title?.trim() || t("meetingRecorder.defaultTitle"), options);
 }
 
 function MeetingDetail({ id, options }: { id: string; options: MeetingReadingLocation | undefined }) {
@@ -35,7 +43,15 @@ function MeetingDetail({ id, options }: { id: string; options: MeetingReadingLoc
 		setRequested(options);
 		setLocation(options);
 	}
-	if (!query.data || meetingAccessLost(query.error))
+	const requestedStartMs = location?.startMs;
+	const waitingForStartAuth =
+		requestedStartMs !== undefined && !query.isFetchedAfterMount && query.fetchStatus !== "idle";
+	if (
+		!query.data ||
+		meetingAccessLost(query.error) ||
+		(requestedStartMs !== undefined && query.isError) ||
+		waitingForStartAuth
+	)
 		return (
 			<div role="status" className="p-[var(--spacing-4)] text-[var(--color-text-secondary)]">
 				{t(query.isError ? "app.loadFailed" : "app.loading")}

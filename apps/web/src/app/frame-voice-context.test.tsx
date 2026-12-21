@@ -1,0 +1,582 @@
+// @vitest-environment jsdom
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ConversationGroupContext } from "@yonder/chat-model";
+import type { Conversation, MeetingLiveCurrent } from "@yonder/protocol";
+import { createI18n } from "@yonder/ui-i18n";
+import { useState } from "react";
+import { I18nextProvider } from "react-i18next";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import type { Spoken } from "../lib/chat-voice.ts";
+import type { ComposerProps } from "./composer-props.ts";
+import type { DraftQuote } from "./composer-quote.tsx";
+import { FrameComposer } from "./frame-composer.tsx";
+import { useFrameChat } from "./use-frame-chat.ts";
+import type { useFrameMeeting } from "./use-frame-meeting.ts";
+
+type UnsentVoice = { spoken: Spoken; quote: DraftQuote | undefined; recordingId: string | null };
+type DraftEntry = { text: string; quote: DraftQuote | undefined; unsentVoice: UnsentVoice | undefined };
+
+const mocks = vi.hoisted(() => ({
+	enqueue: vi.fn<(input: Record<string, unknown>, onDelivered?: () => void) => Promise<void>>(),
+	liveScene: null as MeetingLiveCurrent | null,
+	drafts: new Map<string, DraftEntry>(),
+	setQuoteSpy: vi.fn(),
+	setTextSpy: vi.fn(),
+	setUnsentVoiceSpy: vi.fn(),
+	captured: {
+		onVoiceActivityChange: undefined as ((active: boolean) => void) | undefined,
+		onSendVoice: undefined as ComposerProps["onSendVoice"] | undefined,
+		retry: undefined as (() => void) | undefined,
+		activityHistory: [] as Array<((active: boolean) => void) | undefined>,
+	},
+	listeners: new Set<() => void>(),
+}));
+
+function notifyDrafts() {
+	for (const listener of mocks.listeners) listener();
+}
+
+function getDraft(scope: string): DraftEntry {
+	const existing = mocks.drafts.get(scope);
+	if (existing) return existing;
+	const created: DraftEntry = { text: "", quote: undefined, unsentVoice: undefined };
+	mocks.drafts.set(scope, created);
+	return created;
+}
+
+vi.mock("@yonder/ui-data", () => ({
+	keys: { meetings: { liveScene: () => ["meetings", "live-scene"] } },
+	useData: () => ({ api: {} }),
+	useSkills: () => ({ data: { items: [] } }),
+	useTaskSessionModelSaving: () => false,
+	useCompactConversation: () => ({
+		isPending: false,
+		isError: false,
+		data: undefined,
+		error: null,
+		run: vi.fn(),
+		reset: vi.fn(),
+	}),
+	useConnectors: () => ({ data: { items: [] }, isError: false, isLoading: false }),
+	useCreateItem: () => ({ isPending: false, mutateAsync: vi.fn() }),
+	useDataQueryClient: () => ({ getQueryData: () => mocks.liveScene }),
+	useItemSession: () => ({ data: undefined }),
+	useMessages: () => ({ data: { pages: [] } }),
+	useSendMessage: () => ({ enqueue: mocks.enqueue }),
+}));
+
+vi.mock("../lib/local-files.ts", () => ({
+	localFilesSupported: () => false,
+	invokeLocalFiles: vi.fn(),
+}));
+
+vi.mock("../lib/platform.ts", () => ({
+	isDesktopExperience: () => false,
+}));
+
+vi.mock("../lib/notification-permission.ts", () => ({
+	notificationSendCallback: () => undefined,
+}));
+
+vi.mock("./use-new-task-model.ts", () => ({
+	useNewTaskModel: () => ({
+		picker: null,
+		local: false,
+		params: {},
+		accepts: () => true,
+		startLocal: () => "local-1",
+	}),
+}));
+
+vi.mock("./use-direct-attachment-send.ts", () => ({
+	useDirectAttachmentSend: () => ({ enabled: false, error: "" }),
+}));
+
+vi.mock("./visit-relay.tsx", () => ({
+	useVisitRelay: () => ({ action: undefined, status: null }),
+}));
+
+vi.mock("./reading-source.tsx", () => ({
+	ReadingSourceChip: () => null,
+}));
+
+vi.mock("./voice-retry.tsx", () => ({
+	VoiceRetry: ({ retry, disabled }: { retry: () => void; disabled: boolean }) => {
+		mocks.captured.retry = retry;
+		return (
+			<button type="button" disabled={disabled} onClick={retry}>
+				retry-voice
+			</button>
+		);
+	},
+}));
+
+vi.mock("./composer.tsx", () => ({
+	Composer: ({ onVoiceActivityChange, onSendVoice }: ComposerProps) => {
+		mocks.captured.onVoiceActivityChange = onVoiceActivityChange;
+		mocks.captured.onSendVoice = onSendVoice;
+		mocks.captured.activityHistory.push(onVoiceActivityChange);
+		return null;
+	},
+}));
+
+vi.mock("./use-chat-draft.ts", () => ({
+	useChatDraft: (owner: string | undefined, conversation: string | undefined) => {
+		const [, setVersion] = useState(0);
+		const scope = owner && conversation ? `${owner}:${conversation}` : "";
+		const entry = scope ? getDraft(scope) : { text: "", quote: undefined, unsentVoice: undefined };
+		return {
+			text: entry.text,
+			files: [],
+			revision: 0,
+			bindings: [],
+			skillIds: [],
+			quote: entry.quote,
+			unsentVoice: entry.unsentVoice,
+			loaded: Boolean(scope),
+			reloadSnapshot: { key: scope, value: { text: entry.text, files: [], revision: 0 }, loaded: Boolean(scope) },
+			preserveBeforeReload: async () => true,
+			error: "",
+			sending: false,
+			setText: (text: string) => {
+				mocks.setTextSpy(scope, text);
+				if (scope) {
+					const current = getDraft(scope);
+					mocks.drafts.set(scope, { ...current, text });
+					notifyDrafts();
+					setVersion((v) => v + 1);
+				}
+			},
+			setQuote: (quote?: DraftQuote, sentQuoteId?: string) => {
+				mocks.setQuoteSpy(scope, quote, sentQuoteId);
+				if (!scope) return;
+				const current = getDraft(scope);
+				if (sentQuoteId && current.quote?.replyTo.id !== sentQuoteId) return;
+				mocks.drafts.set(scope, { ...current, quote });
+				notifyDrafts();
+				setVersion((v) => v + 1);
+			},
+			setUnsentVoice: async (unsentVoice?: UnsentVoice) => {
+				mocks.setUnsentVoiceSpy(scope, unsentVoice);
+				if (!scope) return;
+				const current = getDraft(scope);
+				mocks.drafts.set(scope, { ...current, unsentVoice });
+				notifyDrafts();
+				setVersion((v) => v + 1);
+			},
+			acceptCompletion: vi.fn(),
+			appendText: vi.fn(),
+			addFiles: vi.fn(),
+			uploadDirectFile: vi.fn(),
+			toggleOriginal: vi.fn(),
+			removeFile: vi.fn(),
+			submit: vi.fn(),
+			cancelSend: vi.fn(),
+		};
+	},
+}));
+
+function makeConversation(id: string, personId = "p1"): Conversation {
+	return {
+		id,
+		kind: "direct",
+		isPrimary: id === "conv-a",
+		title: id,
+		unreadCount: 0,
+		pinned: false,
+		muted: false,
+		createdAt: "2026-12-01T00:00:00Z",
+		updatedAt: "2026-12-01T00:00:00Z",
+		members: [
+			{ memberId: personId, kind: "person", displayName: "Me", role: "member", joinedAt: "2026-12-01T00:00:00Z" },
+			{ memberId: "bot-1", kind: "bot", displayName: "Bot", role: "member", joinedAt: "2026-12-01T00:00:00Z" },
+		],
+	} as unknown as Conversation;
+}
+
+function makeQuote(id: string, snippet = `snippet-${id}`): DraftQuote {
+	return {
+		replyTo: { id, senderId: "bot-1", senderKind: "bot", senderName: "Bot", snippet, type: "text" },
+		senderName: "Bot",
+	} as unknown as DraftQuote;
+}
+
+function makeMeeting(conversationId: string, meetingId: string | null) {
+	return {
+		active: meetingId ? { id: `client-${meetingId}`, conversationId } : undefined,
+		live: { meetingId },
+		recorder: { state: { recordings: [] }, busy: false },
+	} as unknown as ReturnType<typeof useFrameMeeting>;
+}
+
+function VoiceHarness({
+	personId,
+	conversation,
+	meeting,
+	task = null,
+	onOuterVoiceActivity,
+}: {
+	personId: string;
+	conversation: Conversation;
+	meeting: ReturnType<typeof useFrameMeeting>;
+	task?: string | null;
+	onOuterVoiceActivity: (active: boolean) => void;
+}) {
+	const [i18n] = useState(() => createI18n("zh-CN"));
+	const chat = useFrameChat({
+		localContext: null,
+		meeting,
+		personId,
+		conversation,
+		task,
+		onCreated: vi.fn(),
+	});
+	const group: ConversationGroupContext = {
+		personId,
+		bot: { id: "bot-1", kind: "bot", displayName: "Bot" } as ConversationGroupContext["bot"],
+		contacts: [],
+	};
+	return (
+		<I18nextProvider i18n={i18n}>
+			<FrameComposer
+				chat={chat}
+				group={group}
+				microphoneOccupied={false}
+				onVoiceActivityChange={onOuterVoiceActivity}
+				onAttachmentPanelChange={undefined}
+				onMeeting={undefined}
+				disconnected={false}
+			/>
+		</I18nextProvider>
+	);
+}
+
+beforeEach(() => {
+	mocks.enqueue.mockReset();
+	mocks.enqueue.mockResolvedValue(undefined);
+	mocks.setQuoteSpy.mockReset();
+	mocks.setTextSpy.mockReset();
+	mocks.setUnsentVoiceSpy.mockReset();
+	mocks.liveScene = null;
+	mocks.drafts.clear();
+	mocks.listeners.clear();
+	mocks.captured.onVoiceActivityChange = undefined;
+	mocks.captured.onSendVoice = undefined;
+	mocks.captured.retry = undefined;
+	mocks.captured.activityHistory = [];
+});
+
+async function runVoiceSend(spoken: Spoken) {
+	const signal = new AbortController().signal;
+	await act(async () => {
+		mocks.captured.onVoiceActivityChange?.(false);
+		await mocks.captured.onSendVoice?.(spoken, signal);
+	});
+}
+
+describe("FrameComposer + useFrameChat voice context locking", () => {
+	test("locks quote and recording at start, sends after active=false, and keeps typed draft untouched", async () => {
+		const outerActivity = vi.fn();
+		const q1 = makeQuote("m1");
+		mocks.drafts.set("p1:conv-a", { text: "我的未发文字草稿", quote: q1, unsentVoice: undefined });
+
+		render(
+			<VoiceHarness
+				personId="p1"
+				conversation={makeConversation("conv-a")}
+				meeting={makeMeeting("conv-a", "rec-1")}
+				onOuterVoiceActivity={outerActivity}
+			/>,
+		);
+
+		act(() => mocks.captured.onVoiceActivityChange?.(true));
+		expect(outerActivity).toHaveBeenCalledWith(true);
+
+		await runVoiceSend({ text: "语音说的话", nonce: "v1" });
+		expect(outerActivity).toHaveBeenLastCalledWith(false);
+
+		expect(mocks.enqueue).toHaveBeenCalledTimes(1);
+		const payload = mocks.enqueue.mock.calls[0]?.[0];
+		expect(payload).toMatchObject({
+			type: "text",
+			body: "语音说的话",
+			clientNonce: "v1",
+			recordingId: "rec-1",
+			replyToId: "m1",
+		});
+		expect(payload?.body).not.toContain("我的未发文字草稿");
+		expect(mocks.drafts.get("p1:conv-a")?.text).toBe("我的未发文字草稿");
+		expect(mocks.setTextSpy).not.toHaveBeenCalled();
+	});
+
+	test("blocks sending when conversation or account switches during recording", async () => {
+		const outerActivity = vi.fn();
+		mocks.drafts.set("p1:conv-a", { text: "A草稿", quote: makeQuote("m1"), unsentVoice: undefined });
+		mocks.drafts.set("p1:conv-b", { text: "B草稿", quote: makeQuote("m2"), unsentVoice: undefined });
+
+		const view = render(
+			<VoiceHarness
+				personId="p1"
+				conversation={makeConversation("conv-a")}
+				meeting={makeMeeting("conv-a", "rec-1")}
+				onOuterVoiceActivity={outerActivity}
+			/>,
+		);
+
+		act(() => mocks.captured.onVoiceActivityChange?.(true));
+
+		view.rerender(
+			<VoiceHarness
+				personId="p1"
+				conversation={makeConversation("conv-b")}
+				meeting={makeMeeting("conv-b", "rec-2")}
+				onOuterVoiceActivity={outerActivity}
+			/>,
+		);
+
+		await runVoiceSend({ text: "录给A的语音", nonce: "v-switch" });
+
+		expect(mocks.enqueue).not.toHaveBeenCalled();
+		expect(mocks.drafts.get("p1:conv-b")?.text).toBe("B草稿");
+		expect(mocks.drafts.get("p1:conv-b")?.quote?.replyTo.id).toBe("m2");
+		expect(mocks.drafts.get("p1:conv-b")?.unsentVoice).toBeUndefined();
+		expect(mocks.setUnsentVoiceSpy).not.toHaveBeenCalled();
+	});
+
+	test("blocks sending when account switches during recording", async () => {
+		mocks.drafts.set("p1:conv-a", { text: "A1草稿", quote: makeQuote("m1"), unsentVoice: undefined });
+		mocks.drafts.set("p2:conv-a", { text: "A2草稿", quote: makeQuote("m2"), unsentVoice: undefined });
+
+		const view = render(
+			<VoiceHarness
+				personId="p1"
+				conversation={makeConversation("conv-a", "p1")}
+				meeting={makeMeeting("conv-a", "rec-1")}
+				onOuterVoiceActivity={vi.fn()}
+			/>,
+		);
+
+		act(() => mocks.captured.onVoiceActivityChange?.(true));
+
+		view.rerender(
+			<VoiceHarness
+				personId="p2"
+				conversation={makeConversation("conv-a", "p2")}
+				meeting={makeMeeting("conv-a", "rec-1")}
+				onOuterVoiceActivity={vi.fn()}
+			/>,
+		);
+
+		await runVoiceSend({ text: "录给p1的语音", nonce: "v-account" });
+
+		expect(mocks.enqueue).not.toHaveBeenCalled();
+		expect(mocks.drafts.get("p2:conv-a")?.text).toBe("A2草稿");
+		expect(mocks.drafts.get("p2:conv-a")?.quote?.replyTo.id).toBe("m2");
+		expect(mocks.drafts.get("p2:conv-a")?.unsentVoice).toBeUndefined();
+	});
+
+	test("blocks sending even if destination leaves A for B and returns to A before send", async () => {
+		const view = render(
+			<VoiceHarness
+				personId="p1"
+				conversation={makeConversation("conv-a")}
+				meeting={makeMeeting("conv-a", "rec-1")}
+				onOuterVoiceActivity={vi.fn()}
+			/>,
+		);
+
+		act(() => mocks.captured.onVoiceActivityChange?.(true));
+
+		view.rerender(
+			<VoiceHarness
+				personId="p1"
+				conversation={makeConversation("conv-b")}
+				meeting={makeMeeting("conv-b", "rec-1")}
+				onOuterVoiceActivity={vi.fn()}
+			/>,
+		);
+		view.rerender(
+			<VoiceHarness
+				personId="p1"
+				conversation={makeConversation("conv-a")}
+				meeting={makeMeeting("conv-a", "rec-1")}
+				onOuterVoiceActivity={vi.fn()}
+			/>,
+		);
+
+		await runVoiceSend({ text: "往返切换的语音", nonce: "v-bounce" });
+		expect(mocks.enqueue).not.toHaveBeenCalled();
+	});
+
+	test("clears implicit quote binding when quote changes in same conversation and keeps new quote", async () => {
+		const q1 = makeQuote("m1");
+		const q2 = makeQuote("m2");
+		mocks.drafts.set("p1:conv-a", { text: "原有文字", quote: q1, unsentVoice: undefined });
+
+		const view = render(
+			<VoiceHarness
+				personId="p1"
+				conversation={makeConversation("conv-a")}
+				meeting={makeMeeting("conv-a", "rec-1")}
+				onOuterVoiceActivity={vi.fn()}
+			/>,
+		);
+
+		act(() => mocks.captured.onVoiceActivityChange?.(true));
+
+		mocks.drafts.set("p1:conv-a", { text: "原有文字", quote: q2, unsentVoice: undefined });
+		view.rerender(
+			<VoiceHarness
+				personId="p1"
+				conversation={makeConversation("conv-a")}
+				meeting={makeMeeting("conv-a", "rec-1")}
+				onOuterVoiceActivity={vi.fn()}
+			/>,
+		);
+
+		await runVoiceSend({ text: "语音内容", nonce: "v-quote-change" });
+
+		expect(mocks.enqueue).toHaveBeenCalledTimes(1);
+		const payload = mocks.enqueue.mock.calls[0]?.[0];
+		expect(payload).toMatchObject({ type: "text", body: "语音内容", recordingId: "rec-1" });
+		expect(payload?.replyToId).toBeUndefined();
+		expect(payload?.replyTo).toBeUndefined();
+		expect(mocks.drafts.get("p1:conv-a")?.quote?.replyTo.id).toBe("m2");
+		expect(mocks.drafts.get("p1:conv-a")?.text).toBe("原有文字");
+	});
+
+	test("clears implicit recording binding when recording changes in same conversation", async () => {
+		const q1 = makeQuote("m1");
+		mocks.drafts.set("p1:conv-a", { text: "保留草稿", quote: q1, unsentVoice: undefined });
+
+		const view = render(
+			<VoiceHarness
+				personId="p1"
+				conversation={makeConversation("conv-a")}
+				meeting={makeMeeting("conv-a", "rec-1")}
+				onOuterVoiceActivity={vi.fn()}
+			/>,
+		);
+
+		act(() => mocks.captured.onVoiceActivityChange?.(true));
+
+		view.rerender(
+			<VoiceHarness
+				personId="p1"
+				conversation={makeConversation("conv-a")}
+				meeting={makeMeeting("conv-a", "rec-2")}
+				onOuterVoiceActivity={vi.fn()}
+			/>,
+		);
+
+		await runVoiceSend({ parts: [new Blob([new Uint8Array(6400)])], nonce: "v-audio" });
+
+		expect(mocks.enqueue).toHaveBeenCalledTimes(1);
+		const payload = mocks.enqueue.mock.calls[0]?.[0];
+		expect(payload).toMatchObject({
+			type: "voice",
+			body: "",
+			clientNonce: "v-audio",
+			recordingId: null,
+			replyToId: "m1",
+		});
+		expect(mocks.drafts.get("p1:conv-a")?.text).toBe("保留草稿");
+	});
+
+	test("preserves resolved voice bindings across failure and retry without rebinding to newer context", async () => {
+		const q1 = makeQuote("m1");
+		const q2 = makeQuote("m2");
+		const q3 = makeQuote("m3");
+		mocks.drafts.set("p1:conv-a", { text: "草稿不动", quote: q1, unsentVoice: undefined });
+		mocks.enqueue.mockRejectedValueOnce(new Error("network_down"));
+
+		const view = render(
+			<VoiceHarness
+				personId="p1"
+				conversation={makeConversation("conv-a")}
+				meeting={makeMeeting("conv-a", "rec-1")}
+				onOuterVoiceActivity={vi.fn()}
+			/>,
+		);
+
+		act(() => mocks.captured.onVoiceActivityChange?.(true));
+
+		mocks.drafts.set("p1:conv-a", { text: "草稿不动", quote: q2, unsentVoice: undefined });
+		view.rerender(
+			<VoiceHarness
+				personId="p1"
+				conversation={makeConversation("conv-a")}
+				meeting={makeMeeting("conv-a", "rec-1")}
+				onOuterVoiceActivity={vi.fn()}
+			/>,
+		);
+
+		await runVoiceSend({ text: "待重试语音", nonce: "v-retry" });
+		const saved = mocks.drafts.get("p1:conv-a")?.unsentVoice;
+		expect(saved).toEqual({
+			spoken: { text: "待重试语音", nonce: "v-retry" },
+			quote: undefined,
+			recordingId: "rec-1",
+		});
+
+		mocks.drafts.set("p1:conv-a", { text: "草稿不动", quote: q3, unsentVoice: saved });
+		view.rerender(
+			<VoiceHarness
+				personId="p1"
+				conversation={makeConversation("conv-a")}
+				meeting={makeMeeting("conv-a", "rec-3")}
+				onOuterVoiceActivity={vi.fn()}
+			/>,
+		);
+
+		mocks.enqueue.mockResolvedValueOnce(undefined);
+		fireEvent.click(screen.getByRole("button", { name: "retry-voice" }));
+		await waitFor(() => expect(mocks.enqueue).toHaveBeenCalledTimes(2));
+
+		const retryPayload = mocks.enqueue.mock.calls[1]?.[0];
+		expect(retryPayload).toMatchObject({
+			type: "text",
+			body: "待重试语音",
+			clientNonce: "v-retry",
+			recordingId: "rec-1",
+		});
+		expect(retryPayload?.replyToId).toBeUndefined();
+		expect(mocks.drafts.get("p1:conv-a")?.text).toBe("草稿不动");
+	});
+
+	test("keeps the first lock on duplicate active=true and preserves stable activity callback identity", async () => {
+		const outerActivity = vi.fn();
+		const q1 = makeQuote("m1");
+		const q2 = makeQuote("m2");
+		mocks.drafts.set("p1:conv-a", { text: "", quote: q1, unsentVoice: undefined });
+
+		const view = render(
+			<VoiceHarness
+				personId="p1"
+				conversation={makeConversation("conv-a")}
+				meeting={makeMeeting("conv-a", "rec-1")}
+				onOuterVoiceActivity={outerActivity}
+			/>,
+		);
+		const firstCallback = mocks.captured.activityHistory[0];
+
+		act(() => mocks.captured.onVoiceActivityChange?.(true));
+		mocks.drafts.set("p1:conv-a", { text: "", quote: q2, unsentVoice: undefined });
+		view.rerender(
+			<VoiceHarness
+				personId="p1"
+				conversation={makeConversation("conv-a")}
+				meeting={makeMeeting("conv-a", "rec-1")}
+				onOuterVoiceActivity={outerActivity}
+			/>,
+		);
+		expect(mocks.captured.activityHistory.at(-1)).toBe(firstCallback);
+
+		act(() => mocks.captured.onVoiceActivityChange?.(true));
+		await runVoiceSend({ text: "重复触发测试", nonce: "v-dup" });
+
+		const payload = mocks.enqueue.mock.calls[0]?.[0];
+		expect(payload?.replyToId).toBeUndefined();
+		expect(payload?.recordingId).toBe("rec-1");
+	});
+});

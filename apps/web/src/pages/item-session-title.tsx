@@ -3,6 +3,7 @@ import { usePerson, useRenameItemSession } from "@yonder/ui-data";
 import { Pencil } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { RecordingInlineText } from "./recording-reference.tsx";
 
 export function ItemSessionTitle({ id, title, canRename }: { id: string; title: string; canRename: boolean }) {
 	const { t } = useTranslation();
@@ -59,7 +60,7 @@ export function ItemSessionTitle({ id, title, canRename }: { id: string; title: 
 	return (
 		<div className="flex min-w-0 items-center gap-[var(--spacing-1)]">
 			<h1 className="truncate text-h3 font-semibold" title={title}>
-				{title}
+				<RecordingInlineText text={title} />
 			</h1>
 			{canRename ? (
 				<Button

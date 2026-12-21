@@ -3,6 +3,7 @@ import { Avatar, Button, ChatGlyph, RecordingGlyph, TaskGlyph } from "@yonder/ui
 import { ChevronRight, CornerDownRight, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { RecordingInlineText } from "../recording-reference.tsx";
 import { useMemoirContext } from "./memoir/memoir-context.tsx";
 import type { EntryActions } from "./memory-actions.ts";
 import { EntityText, EntryEntities } from "./memory-entity-link.tsx";
@@ -59,7 +60,7 @@ export function EntryDrawer({ entry, actions }: { entry: Entry; actions: EntryAc
 			) : null}
 			{text && text !== entry.title.trim() && text !== entry.quote?.text.trim() ? (
 				<p className="memory-drawer-text">
-					<EntityText text={text} />
+					<RecordingInlineText text={text} renderText={(part) => <EntityText text={part} />} />
 				</p>
 			) : null}
 			{meeting?.meetingId ? <TimelineRecording key={meeting.meetingId} id={meeting.meetingId} /> : null}

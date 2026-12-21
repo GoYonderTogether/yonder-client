@@ -10,7 +10,7 @@ import {
 	useMessages,
 	useSendMessage,
 } from "@yonder/ui-data";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { voiceDuration, voiceFiles } from "../lib/chat-voice.ts";
 import { invokeLocalFiles, type LocalFilesContext, localFilesSupported } from "../lib/local-files.ts";
 import { isLocalTaskId } from "../lib/local-task-route.ts";
@@ -18,7 +18,7 @@ import { notificationSendCallback } from "../lib/notification-permission.ts";
 import { isDesktopExperience } from "../lib/platform.ts";
 import { conversationTitle } from "../pages/conversation-presentation.tsx";
 import type { ComposerProps } from "./composer-props.ts";
-import { quoteInput } from "./composer-quote.tsx";
+import { type DraftQuote, quoteInput } from "./composer-quote.tsx";
 import { draftFile, outgoingFile } from "./draft-file.ts";
 import {
 	canUseLocalChatCopy,
@@ -166,14 +166,59 @@ export function useFrameChat({
 	// A hold never consumes a typed draft or its files. Only a missing final transcript needs audio.
 	const voiceFlight = useRef<AbortController | null>(null);
 	const [voiceBusy, setVoiceBusy] = useState(false);
+	const liveVoiceRef = useRef<VoiceContextSnapshot>({
+		personId,
+		scope,
+		creating,
+		targetId: target?.id,
+		quote: draft.quote,
+		recordingId,
+	});
+	liveVoiceRef.current = {
+		personId,
+		scope,
+		creating,
+		targetId: target?.id,
+		quote: draft.quote,
+		recordingId,
+	};
+	const lockedVoiceRef = useRef<(VoiceContextSnapshot & { active: boolean; destinationChanged: boolean }) | null>(null);
+	if (lockedVoiceRef.current && !sameVoiceDestination(lockedVoiceRef.current, liveVoiceRef.current)) {
+		lockedVoiceRef.current.destinationChanged = true;
+	}
+	const setVoiceActive = useCallback((active: boolean) => {
+		if (active) {
+			// Keep the initial lock if a mode reports active=true again before the gesture ends.
+			if (!lockedVoiceRef.current?.active) {
+				lockedVoiceRef.current = { ...liveVoiceRef.current, active: true, destinationChanged: false };
+			}
+			return;
+		}
+		// HoldToTalk notifies active=false before recognition.finish() and sendVoice(), so keep the snapshot until send.
+		if (lockedVoiceRef.current) lockedVoiceRef.current.active = false;
+	}, []);
 	useEffect(() => {
 		if (!personId || !scope) return;
 		return () => voiceFlight.current?.abort();
 	}, [personId, scope]);
 	const submitVoice: NonNullable<ComposerProps["onSendVoice"]> = async (spoken, signal) => {
-		if (voiceFlight.current || signal.aborted || (draft.unsentVoice && draft.unsentVoice.spoken.nonce !== spoken.nonce))
-			return;
-		const pending = draft.unsentVoice ?? { spoken, quote: draft.quote, recordingId };
+		const unsent = draft.unsentVoice;
+		const isRetry = Boolean(unsent && unsent.spoken.nonce === spoken.nonce);
+		if (voiceFlight.current || signal.aborted || (unsent && !isRetry)) return;
+		const live = liveVoiceRef.current;
+		const locked = isRetry ? null : lockedVoiceRef.current;
+		if (!isRetry) lockedVoiceRef.current = null;
+		if (locked && (locked.destinationChanged || !sameVoiceDestination(locked, live))) return;
+		const pending =
+			unsent && isRetry
+				? unsent
+				: locked
+					? {
+							spoken,
+							quote: sameQuote(locked.quote, live.quote) ? locked.quote : undefined,
+							recordingId: locked.recordingId === live.recordingId ? locked.recordingId : null,
+						}
+					: { spoken, quote: live.quote, recordingId: live.recordingId };
 		const controller = new AbortController();
 		voiceFlight.current = controller;
 		setVoiceBusy(true);
@@ -181,9 +226,9 @@ export function useFrameChat({
 		signal.addEventListener("abort", abort, { once: true });
 		try {
 			// A new task has no outbox until its first message creates the conversation.
-			if (creating && !draft.unsentVoice) await draft.setUnsentVoice(pending);
+			if (creating && !unsent) await draft.setUnsentVoice(pending);
 			const createdId = await deliverVoice(pending, controller.signal);
-			if (creating || draft.unsentVoice) await draft.setUnsentVoice();
+			if (creating || unsent) await draft.setUnsentVoice();
 			if (createdId && !controller.signal.aborted) onCreated(createdId);
 		} catch {
 			if (!controller.signal.aborted) await draft.setUnsentVoice(pending);
@@ -231,7 +276,7 @@ export function useFrameChat({
 		} else {
 			const quote = input.voice ? quoteInput(referenced) : quoteInput(referenced, input.body);
 			await send.enqueue({ ...input, recordingId, ...quote, files: files.map(outgoingFile) }, onDelivered);
-			clearOmission();
+			if (recordingId) clearOmission();
 			if (referenced) draft.setQuote(undefined, referenced.replyTo.id);
 		}
 	}
@@ -258,6 +303,7 @@ export function useFrameChat({
 		itemSession,
 		submit,
 		submitVoice,
+		setVoiceActive,
 		voiceBusy,
 		retryVoice: () => {
 			if (draft.unsentVoice) void submitVoice(draft.unsentVoice.spoken, new AbortController().signal);
@@ -279,4 +325,28 @@ export function useFrameChat({
 			draft.sending ||
 			create.isPending,
 	};
+}
+
+type VoiceContextSnapshot = {
+	personId: string | undefined;
+	scope: string | undefined;
+	creating: boolean;
+	targetId: string | undefined;
+	quote: DraftQuote | undefined;
+	recordingId: string | null;
+};
+
+function sameVoiceDestination(locked: VoiceContextSnapshot, live: VoiceContextSnapshot) {
+	return (
+		locked.personId === live.personId &&
+		locked.scope === live.scope &&
+		locked.creating === live.creating &&
+		locked.targetId === live.targetId
+	);
+}
+
+function sameQuote(a: DraftQuote | undefined, b: DraftQuote | undefined) {
+	if (!a && !b) return true;
+	if (!a || !b) return false;
+	return a.replyTo.id === b.replyTo.id && a.excerpt === b.excerpt;
 }

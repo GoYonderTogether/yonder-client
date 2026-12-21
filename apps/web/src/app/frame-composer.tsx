@@ -2,7 +2,7 @@ import type { ConversationGroupContext } from "@yonder/chat-model";
 import { IconButton } from "@yonder/ui-components";
 import { useData, useSkills, useTaskSessionModelSaving } from "@yonder/ui-data";
 import { X } from "lucide-react";
-import type { RefObject } from "react";
+import { type RefObject, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { voiceDuration } from "../lib/chat-voice.ts";
 import { isDesktopExperience } from "../lib/platform.ts";
@@ -42,24 +42,48 @@ export function FrameComposer({
 	const skills = useSkills();
 	const { bot, contacts, personId } = group;
 	const mobilePicker = !isDesktopExperience();
-	const { draft, compact } = chat;
+	const { draft, compact, setVoiceActive } = chat;
+	const handleVoiceActivityChange = useCallback(
+		(active: boolean) => {
+			setVoiceActive(active);
+			onVoiceActivityChange(active);
+		},
+		[setVoiceActive, onVoiceActivityChange],
+	);
 	// A run linked to an existing chat has no task-session model settings of its own.
 	const modelSession = chat.task === chat.target?.id ? chat.task : null;
 	const savingModel = useTaskSessionModelSaving(modelSession);
 	const unsent = !chat.voiceBusy && draft.unsentVoice?.spoken;
 	const recipientName = chat.recipientName ?? bot?.displayName ?? null;
 	const relay = useVisitRelay(chat.task ? undefined : chat.visitRelay, disconnected);
+	const target = chat.target;
+	const isMainBot = Boolean(
+		personId &&
+			target &&
+			target.isPrimary &&
+			target.kind === "direct" &&
+			!target.visit &&
+			target.members.some((member) => member.kind === "person" && member.memberId === personId),
+	);
 	const editor = sheetEditor ?? chat.editorRef;
 	const focusHistory = () => (sheetEditor ? editor.current?.focus({ preventScroll: true }) : onShowHistory?.(true));
+	const focusDraft = () =>
+		sheetEditor || !onShowHistory ? editor.current?.focus({ preventScroll: true }) : onShowHistory(true);
 	return (
 		<>
-			{onShowHistory && !microphoneOccupied && (
+			{!microphoneOccupied && (
 				<ReadingSourceChip
 					draft={draft.text}
 					onDraft={draft.setText}
 					conversationId={chat.scope}
+					personId={personId}
+					task={chat.task}
+					conversationKind={target?.kind}
+					hasVisit={Boolean(target?.visit)}
+					isMainBot={isMainBot}
+					inPage={Boolean(onShowHistory)}
 					disabled={chat.blocked || !draft.loaded}
-					onFocusDraft={focusHistory}
+					onFocusDraft={focusDraft}
 				/>
 			)}
 			{unsent ? (
@@ -82,7 +106,7 @@ export function FrameComposer({
 					) : null
 				}
 				microphoneOccupied={microphoneOccupied || chat.voiceBusy || !!draft.unsentVoice}
-				onVoiceActivityChange={onVoiceActivityChange}
+				onVoiceActivityChange={handleVoiceActivityChange}
 				recipientName={recipientName}
 				placeholder={onShowHistory && recipientName ? t("chat.composerRecipient", { name: recipientName }) : undefined}
 				inputLabel={chat.task ? undefined : t("chat.composerAi", { name: recipientName ?? "" })}

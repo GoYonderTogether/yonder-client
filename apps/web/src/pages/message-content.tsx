@@ -13,6 +13,7 @@ import Markdown, { astToJSX, type MarkdownToJSX, RuleType } from "markdown-to-js
 import { type ComponentType, Fragment, type ReactNode } from "react";
 import { MessageCodeBlock } from "./message-code-block.tsx";
 import { ProductReference } from "./product-reference.tsx";
+import { isSiteRecordingLink, parseRecordingLink } from "./recording-reference.tsx";
 import "./message-content.css";
 
 const HEADING_OVERRIDE = { props: { className: "message-content-block message-content-heading" } };
@@ -131,6 +132,18 @@ export function MessageContent({
 		const http = isHttpLink(target);
 		const singleText =
 			node.children.length === 1 && node.children[0]?.type === RuleType.text ? node.children[0].text : undefined;
+		if (isSiteRecordingLink(target)) {
+			if (
+				!streaming &&
+				parseRecordingLink(target) &&
+				singleText !== undefined &&
+				singleText.trim() &&
+				singleText !== target
+			) {
+				return <ProductReference key={state.key} href={target} label={singleText} />;
+			}
+			return <span key={state.key}>{renderChildren(node.children, state)}</span>;
+		}
 		if (
 			enableReferences &&
 			!streaming &&
