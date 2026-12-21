@@ -259,3 +259,33 @@ async function expectPosterTextInside(poster: Locator) {
 		expect(box.bottom, box.text ?? "").toBeLessThanOrEqual(800);
 	}
 }
+
+test("invitation actions and code fit their own column when the settings sidebar changes width", async ({ page }) => {
+	await isolateChat(page);
+	await page.goto("/me/invite");
+	const card = page.locator('[data-settings-detail="invite"] section').first();
+	for (const width of [320, 390, 977, 1170, 1280, 1440]) {
+		await page.setViewportSize({ width, height: 850 });
+		await expect(card.getByText("isolated-invite", { exact: true })).toBeVisible();
+		await expect
+			.poll(() =>
+				card.evaluate((el) => {
+					const bounds = el.getBoundingClientRect();
+					const heading = el.querySelector("h2")?.getBoundingClientRect();
+					const controls = Array.from(el.querySelectorAll("button,[data-selectable]"));
+					return (
+						heading &&
+						Math.abs(heading.left + heading.right - bounds.left - bounds.right) < 2 &&
+						controls.length >= 6 &&
+						controls.every((control) => {
+							const box = control.getBoundingClientRect();
+							return (
+								box.left >= bounds.left && box.right <= bounds.right && control.scrollWidth <= control.clientWidth + 1
+							);
+						})
+					);
+				}),
+			)
+			.toBe(true);
+	}
+});

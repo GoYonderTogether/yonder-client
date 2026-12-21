@@ -69,24 +69,21 @@ export function InviteSection() {
 	const pill = "!rounded-[var(--radius-full)] whitespace-nowrap px-[var(--spacing-2)]!";
 	return (
 		<>
-			<div className="@container rounded-[var(--radius-panel)] bg-[var(--color-bg-chrome)]">
-				<section className="relative grid gap-[var(--spacing-5)] rounded-[var(--radius-card)] bg-[var(--color-bg-card-chrome)] p-[var(--spacing-4)] @[40rem]:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] @[40rem]:items-center @[40rem]:gap-[var(--spacing-8)] @[40rem]:p-[var(--spacing-6)]">
-					<Button
-						size="sm"
-						variant="ghost"
-						onClick={() => setDialog("rules")}
-						className={`${pill} absolute end-[var(--spacing-3)] top-[var(--spacing-3)]`}
-					>
-						{t("inviteExperience.rules")}
-					</Button>
-					<div className="flex min-w-0 flex-col items-center gap-[var(--spacing-3)] text-center @[40rem]:items-start @[40rem]:text-start">
+			<div className="mx-auto w-full min-w-0 max-w-[36rem]">
+				<section className="relative flex flex-col gap-[var(--spacing-5)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] p-[var(--spacing-4)]">
+					<div className="absolute end-[var(--spacing-3)] top-[var(--spacing-3)] z-10">
+						<Button size="sm" variant="ghost" onClick={() => setDialog("rules")} className={pill}>
+							{t("inviteExperience.rules")}
+						</Button>
+					</div>
+					<div className="flex min-w-0 flex-col items-center gap-[var(--spacing-3)] pt-[var(--spacing-6)] text-center">
 						<div
 							className="h-[clamp(calc(var(--spacing-16)*1.5),20dvh,calc(var(--spacing-16)*3))] w-full max-w-[calc(var(--spacing-16)*5)]"
 							aria-hidden="true"
 						>
 							<InviteLifeIllustration />
 						</div>
-						<h2 className="max-w-full break-words text-h1 font-semibold @[40rem]:text-title text-[var(--color-text-primary)]">
+						<h2 className="max-w-full break-words text-h1 font-semibold wrap-anywhere text-[var(--color-text-primary)]">
 							<span className="text-[var(--color-accent-text)]">{name}</span> {t("inviteExperience.headline")}
 							<br />
 							{t("inviteExperience.together")}
@@ -98,20 +95,22 @@ export function InviteSection() {
 						{rewardRule.inviterGets > 0 && (
 							<InviteTrack spots={spots} joined={joined} reward={formatQuota(rewardRule.inviterGets, locale)} />
 						)}
-						<p className="flex flex-wrap justify-between gap-x-[var(--spacing-3)] text-caption text-[var(--color-text-secondary)]">
-							<span>{status}</span>
-							{(stats.grantedTotal > 0 || rewardRule.inviterGets > 0) && (
-								<span className="tabular-nums">
-									{t("inviteExperience.received", { amount: formatQuota(stats.grantedTotal, locale) })}
-								</span>
-							)}
-						</p>
-						<div className="flex items-center gap-[var(--spacing-3)] rounded-[var(--radius-control)] bg-[var(--color-bg-base)] py-[var(--spacing-2)] ps-[var(--spacing-4)] pe-[var(--spacing-2)]">
-							<span className="flex min-w-0 flex-1 flex-col">
+						{(status || stats.grantedTotal > 0 || rewardRule.inviterGets > 0) && (
+							<p className="flex flex-wrap justify-between gap-x-[var(--spacing-3)] text-caption text-[var(--color-text-secondary)]">
+								<span>{status}</span>
+								{(stats.grantedTotal > 0 || rewardRule.inviterGets > 0) && (
+									<span className="tabular-nums">
+										{t("inviteExperience.received", { amount: formatQuota(stats.grantedTotal, locale) })}
+									</span>
+								)}
+							</p>
+						)}
+						<div className="flex flex-wrap items-center justify-between gap-[var(--spacing-2)] rounded-[var(--radius-control)] bg-[var(--color-bg-base)] py-[var(--spacing-2)] ps-[var(--spacing-4)] pe-[var(--spacing-2)]">
+							<span className="flex min-w-0 flex-auto flex-col">
 								<span className="text-micro text-[var(--color-text-secondary)]">{t("me.invite.code")}</span>
 								<span
 									data-selectable
-									className="truncate font-mono text-h3 font-semibold tracking-[0.08em] text-[var(--color-text-primary)]"
+									className="wrap-anywhere font-mono text-h3 font-semibold tracking-[0.08em] text-[var(--color-text-primary)]"
 								>
 									{code}
 								</span>
@@ -121,7 +120,7 @@ export function InviteSection() {
 								{copied === "code" ? t("app.copied") : t("inviteExperience.copyCode")}
 							</Button>
 						</div>
-						<div className="grid grid-cols-2 gap-[var(--spacing-2)] @[30rem]:grid-cols-3">
+						<div className="flex flex-wrap gap-[var(--spacing-2)] [&>button]:min-w-max [&>button]:flex-auto">
 							<Button disabled={full} onClick={() => void copy(link, "link")} className={pill}>
 								<Link2 aria-hidden="true" />
 								{copied === "link" ? t("app.copied") : t("inviteExperience.copyLink")}
@@ -130,12 +129,7 @@ export function InviteSection() {
 								<QrCode aria-hidden="true" />
 								{t("inviteExperience.shareCard")}
 							</Button>
-							<Button
-								disabled={full}
-								variant="primary"
-								onClick={() => void share()}
-								className={`${pill} col-span-full @[30rem]:col-span-1`}
-							>
+							<Button disabled={full} variant="primary" onClick={() => void share()} className={pill}>
 								<Share2 aria-hidden="true" />
 								{t("inviteExperience.shareNow")}
 							</Button>

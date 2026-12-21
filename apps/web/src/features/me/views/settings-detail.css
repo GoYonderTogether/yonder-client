@@ -44,13 +44,6 @@
 	overflow-wrap: anywhere;
 }
 
-/* Keep the invite poster and its three actions in a single readable column. */
-[data-settings-detail="invite"] > .\@container {
-	width: 100%;
-	max-width: 40rem;
-	margin-inline: auto;
-}
-
 [data-settings-detail] [data-list-group] > ul > li:not(:has([data-list-row])) {
 	padding-inline: var(--spacing-4);
 }
