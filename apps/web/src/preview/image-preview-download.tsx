@@ -2,7 +2,7 @@ import { Button, IconButton, Menu } from "@yonder/ui-components";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Check, ChevronDown, Download, FileCheck, Folder } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useAppNotice } from "../app/app-notice.tsx";
+import { useAppNotice } from "../features/shared/notice.tsx";
 import { subscribeForeground } from "../lib/foreground.ts";
 import { checkPreviewImage, type SavedPreviewImage, savePreviewImage } from "../lib/image-preview-download.ts";
 import type { PreviewFile } from "./file-kind.ts";

@@ -22,7 +22,7 @@ vi.mock("@yonder/ui-data", () => ({
 		},
 	}),
 }));
-vi.mock("./app-notice.tsx", () => ({
+vi.mock("../features/shared/notice.tsx", () => ({
 	useAppNotice: () => state.show,
 	useDismissAppNotice: () => state.dismiss,
 }));

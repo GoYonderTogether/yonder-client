@@ -3,6 +3,7 @@ import { useData } from "@yonder/ui-data";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { useTopNoticeTarget } from "../features/shared/notice.tsx";
 import { isForeground, subscribeForeground } from "../lib/foreground.ts";
 import { isTauri } from "../lib/keychain.ts";
 import { messageSoundEnabled } from "../lib/message-sound.ts";
@@ -14,7 +15,6 @@ import {
 } from "../lib/native-notifications.ts";
 import { isMacDesktopShell } from "../lib/platform.ts";
 import { hasWebPushSubscription, listenWebPushOpen, webPushEnabled } from "../lib/web-push.ts";
-import { useTopNoticeTarget } from "./app-notice.tsx";
 import { NotificationPreview, type ProfileLookup, previewFor } from "./notification-preview.tsx";
 import { MAIN_BOT_PATH } from "./use-phone-tabs.ts";
 import { webNotificationArtwork } from "./web-notification-artwork.ts";

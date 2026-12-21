@@ -14,7 +14,7 @@ export function AiContent(ctx: FrameScreenContext) {
 	if (missing) return <NotFoundPage />;
 	return (
 		<ConversationPage
-			key={`${conversation?.id ?? ""}:${ctx.chatOpen}`}
+			key={conversation?.id}
 			conversationId={conversation?.id ?? null}
 			disconnected={ctx.disconnected}
 			mainBotHome={!visits.route}

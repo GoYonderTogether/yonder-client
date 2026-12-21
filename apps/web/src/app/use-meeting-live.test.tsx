@@ -3,7 +3,7 @@ import { act, renderHook } from "@testing-library/react";
 import type { LiveMeetingProgress } from "@yonder/protocol";
 import { expect, test, vi } from "vitest";
 import type { MeetingRecorderController, MeetingRecording } from "../features/meetings/index.ts";
-import { withPendingRecordings } from "./pending-recordings.ts";
+import { withPendingRecordings } from "../features/meetings/pending-recordings.ts";
 import { useMeetingLive } from "./use-meeting-live.ts";
 
 const { api, preview, submitted } = vi.hoisted(() => ({

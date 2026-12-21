@@ -9,7 +9,7 @@ import {
 	useMessages,
 	useSendMessage,
 } from "@yonder/ui-data";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { voiceDuration, voiceFiles } from "../lib/chat-voice.ts";
 import type { LocalFilesContext } from "../lib/local-files.ts";
 import { isLocalTaskId } from "../lib/local-task-route.ts";
@@ -72,22 +72,6 @@ export function useFrameChat({
 	};
 	const draft = useChatDraft(personId, scope);
 	const editorRef = useRef<HTMLTextAreaElement>(null);
-	const [imageDrop, setImageDrop] = useState<{ personId: string; conversationId: string; files: File[] }>();
-	const addDroppedImages = useEffectEvent((files: File[]) => {
-		draft.addFiles(files);
-		const editor = editorRef.current;
-		if (!editor) return;
-		editor.focus({ preventScroll: true });
-		editor.setSelectionRange(editor.value.length, editor.value.length);
-	});
-	useEffect(() => {
-		if (!imageDrop) return;
-		if (imageDrop.personId !== personId) setImageDrop(undefined);
-		else if (imageDrop.conversationId === scope && draft.loaded) {
-			setImageDrop(undefined);
-			addDroppedImages(imageDrop.files);
-		}
-	}, [imageDrop, personId, scope, draft.loaded]);
 	const history = useMessages(target?.id ?? null);
 	const send = useSendMessage(target?.id ?? null, personId);
 	const onDelivered = notificationSendCallback(personId);
@@ -207,9 +191,6 @@ export function useFrameChat({
 		draft,
 		newTaskModel: model.picker && { ...model.picker, busy: draft.sending || voiceBusy },
 		editorRef,
-		queueImageDrop: (drop: { conversationId: string; files: File[] }) => {
-			if (personId) setImageDrop({ ...drop, personId });
-		},
 		quote: {
 			recording: recordingId ? { id: recordingId, dismiss: () => omit(recordingId) } : undefined,
 			conversationId: draft.loaded && !target?.closedReason && target?.visit?.role !== "host" ? target?.id : undefined,
@@ -221,6 +202,7 @@ export function useFrameChat({
 			? target && conversationPeer(target, personId)?.displayName
 			: conversation && conversationTitle(conversation, personId),
 		scope,
+		task,
 		target,
 		localTask,
 		hasBot,

@@ -1,6 +1,6 @@
 import type { CachedMessage } from "@yonder/ui-data";
 import { createContext } from "react";
-import type { MeetingRecording } from "../features/meetings/index.ts";
+import type { MeetingRecording } from "./types.ts";
 
 export const ListeningConversationContext = createContext<string | undefined>(undefined);
 
@@ -11,22 +11,17 @@ export interface RecordingUpload {
 	ownerId: string;
 	meetingId: string | undefined;
 	state: RecordingSync;
-	chatConfirmed?: boolean;
-	taskConfirmed?: boolean;
+	chatConfirmed?: boolean | undefined;
+	taskConfirmed?: boolean | undefined;
 }
 
-export interface PendingRecording {
+export interface PendingRecording extends RecordingUpload {
 	id: string;
-	meetingId: string | undefined;
-	ownerId: string;
 	conversationId: string;
 	title: string;
 	startedAt: number;
 	endedAt: number;
 	durationMs: number;
-	state: RecordingSync;
-	chatConfirmed?: boolean | undefined;
-	taskConfirmed?: boolean | undefined;
 }
 
 export const PendingRecordingsContext = createContext<{

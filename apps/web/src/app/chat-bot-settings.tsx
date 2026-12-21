@@ -6,8 +6,8 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChannelDirectory, ChannelSettings, FeishuExternalConversations } from "../features/me/index.ts";
 import { BotForm, BotModelPage, BotSettingsOverview } from "../features/members/index.ts";
+import { useAppNotice } from "../features/shared/notice.tsx";
 import { useLocalChatGptChoices } from "../lib/local-chatgpt-choices.ts";
-import { useAppNotice } from "./app-notice.tsx";
 import { BotSoulEditor } from "./social-settings.tsx";
 
 export const CHAT_BOT_PAGE_TITLE = {

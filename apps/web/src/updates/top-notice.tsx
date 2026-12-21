@@ -2,7 +2,7 @@ import { Spinner } from "@yonder/ui-components";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { useTopNoticeTarget } from "../app/app-notice.tsx";
+import { useTopNoticeTarget } from "../features/shared/notice.tsx";
 import { BUILD_VERSION } from "../lib/config.ts";
 import { useForeground } from "../lib/foreground.ts";
 import { browserBeta, releasePath } from "./channel-path.ts";

@@ -12,6 +12,7 @@ import type { Locale } from "@yonder/ui-i18n";
 import { createI18n } from "@yonder/ui-i18n";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { I18nextProvider } from "react-i18next";
+import { AppNoticeProvider } from "../features/shared/notice.tsx";
 import { androidResourcesSupported } from "../lib/android-resources.ts";
 import { AndroidResourcesRuntime } from "../lib/android-resources-runtime.tsx";
 import { apiBaseUrl, BUILD_VERSION } from "../lib/config.ts";
@@ -44,7 +45,6 @@ import { ProviderRelayRuntime, providerRelaySupported } from "../lib/provider-re
 import { BetaWebAccess } from "../updates/beta-web-access.tsx";
 import { browserBeta } from "../updates/channel-path.ts";
 import { UpdateOfferProvider, UpdateProvider } from "../updates/provider.tsx";
-import { AppNoticeProvider } from "./app-notice.tsx";
 import { ConnectorContinuationNotices } from "./connector-continuation-notices.tsx";
 import { DesktopUiSizeShortcuts } from "./desktop-ui-size-shortcuts.tsx";
 import { prepareOutgoingFile } from "./draft-file.ts";

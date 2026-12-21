@@ -3,8 +3,8 @@ import { useData, useNotificationPreferences, useUpdateNotificationPreferences }
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { useTopNoticeTarget } from "../features/shared/notice.tsx";
 import { NOTIFICATION_PREVIEW_ELIGIBLE } from "../lib/notification-permission.ts";
-import { useTopNoticeTarget } from "./app-notice.tsx";
 
 export function NotificationPreviewOffer({ personId }: { personId: string }) {
 	const { storage } = useData();

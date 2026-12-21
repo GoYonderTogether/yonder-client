@@ -1,9 +1,8 @@
 import { meetingTranscriptParagraphs, parseMeetingTranscript } from "@yonder/protocol";
-import type { MeetingPhoto } from "../lib/meeting-photos.ts";
+import type { MeetingPhoto } from "../../lib/meeting-photos.ts";
 
 type TurnTiming = { startMs: number; endMs: number; speaker?: { batch: string; number: string } };
 type LiveTranscriptEntry = { kind: "speech"; index: number; text: string; timing?: TurnTiming };
-type TimelineEntry = (LiveTranscriptEntry & { turns?: LiveTranscriptEntry[] }) | { kind: "photo"; photo: MeetingPhoto };
 
 /**
  * A photo, video clip or chat line placed on the recording by server time, whatever device produced
@@ -70,90 +69,42 @@ function mergesIntoOneParagraph(previous: LiveTranscriptEntry, entry: LiveTransc
 }
 
 /**
- * Place photos (and, in the recording-scene previews, clips and chat lines) at the next known speech
- * boundary, never splitting a turn or dating an untimed paragraph: an item due before a sentence
- * also breaks the paragraph there, because the previous speech and this one are no longer adjacent
- * on screen. Everything is ordered by the same server clock (DESIGN 3.2), so a photo from a phone
- * lands where it was taken, not where the laptop's transcript had got to.
- */
-export function liveRecordingTimeline(transcript: LiveTranscriptEntry[], photos: MeetingPhoto[]): TimelineEntry[] {
-	const shots = [...photos].sort((a, b) => a.elapsedMs - b.elapsedMs);
-	const timeline: TimelineEntry[] = [];
-	let offset = 0;
-	let previous: TimelineEntry | undefined;
-	for (const entry of transcript) {
-		const { timing } = entry;
-		let flushed = false;
-		while (timing && shots[offset] && (shots[offset] as MeetingPhoto).elapsedMs <= timing.startMs) {
-			timeline.push({ kind: "photo", photo: shots[offset++] as MeetingPhoto });
-			flushed = true;
-		}
-		if (flushed) previous = undefined;
-		if (previous?.kind === "speech" && mergesIntoOneParagraph(previous, entry) && previous.timing && timing) {
-			const merged: TimelineEntry = {
-				...previous,
-				text: `${previous.text} ${entry.text}`,
-				turns: [...(previous.turns ?? [previous]), entry],
-				timing: { ...previous.timing, endMs: timing.endMs },
-			};
-			timeline[timeline.length - 1] = merged;
-			previous = merged;
-			continue;
-		}
-		timeline.push(entry);
-		previous = entry;
-	}
-	for (const photo of shots.slice(offset)) timeline.push({ kind: "photo", photo });
-	return timeline;
-}
-
-/**
- * The multi-source timeline (DESIGN 3.2): transcript paragraphs, photos, video clips and the chat
- * lines sent while recording, all placed by server time on one axis. Speech keeps its own paragraph
- * merge; the other items sit at their exact time and break a paragraph where they land. Ties keep a
- * stable order — speech first, then photos, clips, and chat — so a fixed rehearsal always draws the
- * same picture.
+ * Merged timeline rows ordered by server time (DESIGN 3.2). When `items` is non-empty, it runs in
+ * multi-source mode with transcript paragraphs, photos, clips, notes and chat lines — items at the
+ * exact same millisecond as a sentence follow it (`<`). When `items` is empty, it falls back to
+ * single-source `photos`, where a photo stamped at a sentence's start millisecond stays before it
+ * (`<=`). Speech keeps its paragraph merge unless an item lands between two sentences; untimed
+ * sentences stay in place with no time attached.
  */
 export function liveRecordingRows(
 	transcript: LiveTranscriptEntry[],
 	items: readonly LiveTimelineItem[],
+	photos: readonly MeetingPhoto[] = [],
 ): RecordingRow[] {
 	const rows: RecordingRow[] = [];
-	const ordered = [...items]
-		.filter((item) => (item.kind === "photo" && item.photo) || item.kind !== "photo")
-		.sort((a, b) => a.atMs - b.atMs || kindRank(a.kind) - kindRank(b.kind));
+	const multiSource = items.length > 0;
+	const ordered: LiveTimelineItem[] = multiSource
+		? items.filter((item) => item.kind !== "photo" || item.photo)
+		: photos.map((photo) => ({ kind: "photo", id: photo.id, atMs: photo.elapsedMs, photo }));
+	ordered.sort((a, b) => a.atMs - b.atMs || kindRank(a.kind) - kindRank(b.kind));
 	let index = 0;
-	let previous: RecordingRow | undefined;
-	const flushUntil = (time: number) => {
-		// Strictly before the sentence: an item stamped at the same millisecond reads as following the
-		// speech it accompanies, so a fixed rehearsal draws one picture.
-		while (ordered[index] && (ordered[index] as LiveTimelineItem).atMs < time) {
-			rows.push(itemRow(ordered[index] as LiveTimelineItem));
-			index++;
-			previous = undefined;
-		}
-	};
 	for (const entry of transcript) {
 		const { timing } = entry;
-		if (timing) flushUntil(timing.startMs);
-		if (!timing) {
-			rows.push(entry);
-			previous = undefined;
-			continue;
+		while (timing) {
+			const item = ordered[index];
+			if (!item || !(multiSource ? item.atMs < timing.startMs : item.atMs <= timing.startMs)) break;
+			rows.push(itemRow(item));
+			index++;
 		}
-		if (previous?.kind === "speech" && previous.timing && mergesIntoOneParagraph(previous, entry)) {
-			const merged: RecordingRow = {
+		const previous = rows.at(-1);
+		if (timing && previous?.kind === "speech" && previous.timing && mergesIntoOneParagraph(previous, entry)) {
+			rows[rows.length - 1] = {
 				...previous,
 				text: `${previous.text} ${entry.text}`,
 				turns: [...(previous.turns ?? [previous]), entry],
 				timing: { ...previous.timing, endMs: timing.endMs },
 			};
-			rows[rows.length - 1] = merged;
-			previous = merged;
-			continue;
-		}
-		rows.push(entry);
-		previous = entry;
+		} else rows.push(entry);
 	}
 	for (const item of ordered.slice(index)) rows.push(itemRow(item));
 	return rows;

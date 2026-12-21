@@ -1,7 +1,7 @@
 import type { useMessages } from "@yonder/ui-data";
 import { type RefObject, useEffect, useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useAppNotice } from "../app/app-notice.tsx";
+import { useAppNotice } from "../features/shared/notice.tsx";
 
 export function useMessageQuoteJump(
 	bottom: RefObject<HTMLDivElement | null>,

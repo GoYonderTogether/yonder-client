@@ -1,6 +1,6 @@
 import type { Message, Run } from "@yonder/protocol";
 import { useContext, useLayoutEffect, useRef, useState } from "react";
-import { ListeningConversationContext } from "../app/pending-recordings.ts";
+import { ListeningConversationContext } from "../features/meetings/pending-recordings.ts";
 import type { BotAction } from "./bot-motion.tsx";
 
 export interface BotActivity {

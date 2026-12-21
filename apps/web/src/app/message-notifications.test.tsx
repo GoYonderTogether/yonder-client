@@ -2,7 +2,7 @@
 import { act, fireEvent, render } from "@testing-library/react";
 import type { ServerEvent } from "@yonder/protocol";
 import { beforeEach, expect, test, vi } from "vitest";
-import { AppNoticeProvider } from "./app-notice.tsx";
+import { AppNoticeProvider } from "../features/shared/notice.tsx";
 import { MessageNotifications, notificationDestination } from "./message-notifications.tsx";
 
 const desktop = vi.hoisted(() => ({

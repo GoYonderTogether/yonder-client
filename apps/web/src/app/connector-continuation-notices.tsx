@@ -2,8 +2,8 @@ import type { ConnectorRequestView } from "@yonder/protocol";
 import { useData } from "@yonder/ui-data";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { useAppNotice, useDismissAppNotice } from "../features/shared/notice.tsx";
 import { isForeground } from "../lib/foreground.ts";
-import { useAppNotice, useDismissAppNotice } from "./app-notice.tsx";
 
 /** Cached cards and reconnect refetches show their state without announcing an old failure. */
 export function ConnectorContinuationNotices() {

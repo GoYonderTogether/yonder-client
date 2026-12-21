@@ -2,6 +2,7 @@ import { Button, Spinner } from "@yonder/ui-components";
 import { SidePageActions } from "@yonder/ui-shell";
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useAppNotice } from "../features/shared/notice.tsx";
 import {
 	observeTaskBrowserState,
 	readTaskBrowserState,
@@ -9,7 +10,6 @@ import {
 	type TaskBrowserSession,
 	taskBrowserCommand,
 } from "../lib/task-browser.ts";
-import { useAppNotice } from "./app-notice.tsx";
 import { BrowserToolbar } from "./browser-toolbar.tsx";
 import { type BrowserCooperationMode, TaskBrowserCooperation } from "./task-browser-cooperation.tsx";
 import { type HelpAnswer, type HelpClip, TaskBrowserHelp } from "./task-browser-help.tsx";

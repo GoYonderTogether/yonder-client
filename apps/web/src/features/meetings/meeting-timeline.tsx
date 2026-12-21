@@ -2,15 +2,14 @@ import { formatMeetingTime } from "@yonder/protocol";
 import { Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { MeetingPhoto } from "../../lib/meeting-photos.ts";
+import { useObjectUrl } from "../../lib/use-object-url.ts";
 import {
 	type LiveTimelineItem,
 	liveRecordingRows,
-	liveRecordingTimeline,
 	type liveTranscriptEntries,
 	type RecordingRow,
-} from "../../app/live-transcript.ts";
-import type { MeetingPhoto } from "../../lib/meeting-photos.ts";
-import { useObjectUrl } from "../../lib/use-object-url.ts";
+} from "./live-transcript.ts";
 import { MeetingClip } from "./meeting-clip.tsx";
 
 /**
@@ -36,10 +35,7 @@ export function MeetingTimeline({
 	onMessageOpen?: ((messageId: string) => void) | undefined;
 	onRemoveMedia?: RemoveMedia | undefined;
 }) {
-	const rows = useMemo(
-		() => (items?.length ? liveRecordingRows(transcript, items) : legacyRows(transcript, photos)),
-		[transcript, photos, items],
-	);
+	const rows = useMemo(() => liveRecordingRows(transcript, items ?? [], photos), [transcript, photos, items]);
 	const batches = new Set(transcript.flatMap(({ timing }) => (timing?.speaker ? [timing.speaker.batch] : [])));
 	const latest = rows.findLast((entry) => entry.kind === "speech");
 	return rows.map((row, index) => (
@@ -61,14 +57,6 @@ function rowKey(row: RecordingRow) {
 	if (row.kind === "speech") return `speech:${row.index}`;
 	// Late speech can move a photo without changing it. Keep the existing image and focus mounted.
 	return `${row.kind}:${row.item.id}`;
-}
-
-function legacyRows(transcript: ReturnType<typeof liveTranscriptEntries>, photos: MeetingPhoto[]): RecordingRow[] {
-	return liveRecordingTimeline(transcript, photos).map((entry) =>
-		entry.kind === "photo"
-			? { kind: "photo", item: { kind: "photo", id: entry.photo.id, atMs: entry.photo.elapsedMs, photo: entry.photo } }
-			: entry,
-	);
 }
 
 function Row({

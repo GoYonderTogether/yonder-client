@@ -3,8 +3,8 @@ import { useData } from "@yonder/ui-data";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { BackupRecordingSource, MeetingRecorderController, MeetingRecording } from "../features/meetings/index.ts";
+import { useAppNotice } from "../features/shared/notice.tsx";
 import { syncMeetingBackup } from "../lib/sync-meeting-backup.ts";
-import { useAppNotice } from "./app-notice.tsx";
 
 function isBackup(recording: MeetingRecording): recording is MeetingRecording & { backup: BackupRecordingSource } {
 	return Boolean(recording.backup);

@@ -4,7 +4,8 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createI18n } from "@yonder/ui-i18n";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, test, vi } from "vitest";
-import { AppNoticeProvider, useAppNotice, useDismissAppNotice, useReconnectNotice } from "./app-notice.tsx";
+import { AppNoticeProvider, useAppNotice, useDismissAppNotice } from "../features/shared/notice.tsx";
+import { useReconnectNotice } from "./app-notice.tsx";
 
 afterEach(() => {
 	vi.useRealTimers();

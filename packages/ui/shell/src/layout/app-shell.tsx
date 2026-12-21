@@ -59,64 +59,36 @@ function AppShellBody(props: AppShellProps) {
 		labels,
 	} = props;
 
-	const {
-		meTrigger,
-		pane,
-		mode,
-		canFold,
-		manualFolded,
-		scrollPositions,
-		wide,
-		phone,
-		mainBotOpen,
-		setDockHeight,
-		composerOnList,
-		composerOnSide,
-		covering,
-		sideOpen,
-		inlineSide,
-		sideCover,
-		fillWorkspace,
-		floating,
-		sideWidth,
-		sideDragging,
-		listCollapsed,
-		listLimit,
-		listWidth,
-		statusStartInset,
-		statusInHeader,
-		floatingLayer,
-		desktopSettingsOpen,
-		keepChatRail,
-		chatOverlay,
-		resumeInChat,
-		railBlocked,
-		keyboard,
-		rootDock,
-		floatingBottom,
-		foldWorkspaceList,
-		backButton,
-		toggleMe,
-		revealSide,
-		listChrome,
-		contentChrome,
-	} = layout;
-
+	const mobileDock = {
+		composer,
+		onHeightChange: layout.setDockHeight,
+		current: tab.current,
+		onSelect: tab.onSelect,
+		labels: tab.labels,
+		ariaLabel: tab.ariaLabel,
+		botTab: tab.mobileBot,
+		unread: tab.unread,
+	};
 	const dock =
-		!phone && composer ? (
-			<WorkspaceComposer onHeightChange={setDockHeight} reading={readingChat}>
-				{resumeInChat ? <div className="flex justify-end pb-[var(--spacing-2)]">{resumeInChat}</div> : null}
+		!layout.phone && composer ? (
+			<WorkspaceComposer onHeightChange={layout.setDockHeight} reading={readingChat}>
+				{layout.resumeInChat ? (
+					<div className="flex justify-end pb-[var(--spacing-2)]">{layout.resumeInChat}</div>
+				) : null}
 				{composer}
 			</WorkspaceComposer>
 		) : null;
-	const panesClass = cn("flex min-h-0 min-w-0 flex-1", (fillWorkspace || keepChatRail || floating) && "relative");
+	const panesClass = cn(
+		"flex min-h-0 min-w-0 flex-1",
+		(layout.fillWorkspace || layout.keepChatRail || layout.floating) && "relative",
+	);
 
 	return (
 		<div
 			ref={container}
-			data-layout-mode={mode}
-			data-window-layout={mode}
-			data-keyboard={keyboard || undefined}
+			data-layout-mode={layout.mode}
+			data-window-layout={layout.mode}
+			data-keyboard={layout.keyboard || undefined}
 			className="relative flex h-[var(--app-height,100dvh)] w-full flex-col overflow-hidden"
 			style={{ top: "var(--app-offset-top, 0px)" }}
 		>
@@ -133,12 +105,12 @@ function AppShellBody(props: AppShellProps) {
 					</div>
 				)
 			) : null}
-			<div className={cn("yonder-chrome relative flex min-h-0 w-full flex-1", phone && "flex-col")}>
-				{!phone ? (
+			<div className={cn("yonder-chrome relative flex min-h-0 w-full flex-1", layout.phone && "flex-col")}>
+				{!layout.phone ? (
 					<div
-						inert={railBlocked}
-						aria-hidden={railBlocked || undefined}
-						className={desktopSettingsOpen && mode !== "wide" ? "invisible shrink-0" : "shrink-0"}
+						inert={layout.railBlocked}
+						aria-hidden={layout.railBlocked || undefined}
+						className={layout.desktopSettingsOpen && layout.mode !== "wide" ? "invisible shrink-0" : "shrink-0"}
 					>
 						<Rail
 							current={tab.current}
@@ -147,8 +119,8 @@ function AppShellBody(props: AppShellProps) {
 							ariaLabel={tab.ariaLabel}
 							unread={tab.unread}
 							onOpenMe={(event) => {
-								if (desktop) meTrigger.current = event.currentTarget;
-								toggleMe();
+								if (desktop) layout.meTrigger.current = event.currentTarget;
+								layout.toggleMe();
 							}}
 							meOpen={meOpen}
 							meLabel={meLabel}
@@ -159,37 +131,37 @@ function AppShellBody(props: AppShellProps) {
 						/>
 					</div>
 				) : null}
-				<div ref={pane.panes} className={panesClass} data-chat-overlay={chatOverlay || undefined}>
-					<div className={fillWorkspace ? "contents" : "relative flex min-w-0 flex-1"}>
+				<div ref={layout.pane.panes} className={panesClass} data-chat-overlay={layout.chatOverlay || undefined}>
+					<div className={layout.fillWorkspace ? "contents" : "relative flex min-w-0 flex-1"}>
 						{list ? (
 							<WorkspaceListPane
-								blocked={meOpen || covering || sideCover}
-								hidden={desktop && covering}
-								folded={manualFolded}
-								dragging={pane.dragging}
-								mobileRoot={rootDock && !mainBotOpen}
-								wide={wide && desktop}
-								fillWidth={!wide || listCollapsed}
-								width={listWidth}
-								limit={listLimit}
-								available={pane.available}
-								fold={canFold ? foldWorkspaceList : undefined}
-								onResize={pane.resize}
-								onDragChange={pane.setDragging}
+								blocked={meOpen || layout.covering || layout.sideCover}
+								hidden={desktop && layout.covering}
+								folded={layout.manualFolded}
+								dragging={layout.pane.dragging}
+								mobileRoot={layout.rootDock && !layout.mainBotOpen}
+								wide={layout.wide && desktop}
+								fillWidth={!layout.wide || layout.listCollapsed}
+								width={layout.listWidth}
+								limit={layout.listLimit}
+								available={layout.pane.available}
+								fold={layout.canFold ? layout.foldWorkspaceList : undefined}
+								onResize={layout.pane.resize}
+								onDragChange={layout.pane.setDragging}
 								resizeLabel={labels.resizeList}
 							>
-								<ShellProvider value={listChrome}>{list}</ShellProvider>
-								{composerOnList && !composerOnSide ? dock : null}
+								<ShellProvider value={layout.listChrome}>{list}</ShellProvider>
+								{layout.composerOnList && !layout.composerOnSide ? dock : null}
 							</WorkspaceListPane>
 						) : null}
 						<GesturePanel
-							key={mainBotOpen ? "main-bot-tab" : "detail"}
+							key={layout.mainBotOpen ? "main-bot-tab" : "detail"}
 							open={detailOpen || !list}
-							inline={wide || mainBotOpen || (desktop && !list)}
+							inline={layout.wide || layout.mainBotOpen || (desktop && !list)}
 							active={
 								!meOpen &&
-								(!sideCover || chatOverlay) &&
-								(wide ? !listCollapsed && !fillWorkspace : detailOpen || !list)
+								(!layout.sideCover || layout.chatOverlay) &&
+								(layout.wide ? !layout.listCollapsed && !layout.fillWorkspace : detailOpen || !list)
 							}
 							layerKey="detail"
 							recedeBackground={!desktop}
@@ -197,36 +169,26 @@ function AppShellBody(props: AppShellProps) {
 							label={backLabel}
 							className={cn(
 								(!desktop || Boolean(list)) && "z-10",
-								(listCollapsed || fillWorkspace) && "hidden",
-								!phone && workspaceCardInset,
+								(layout.listCollapsed || layout.fillWorkspace) && "hidden",
+								!layout.phone && workspaceCardInset,
 							)}
 						>
 							<main
 								data-work-views-area="content"
-								data-mobile-root-surface={(rootDock && mainBotOpen) || undefined}
+								data-mobile-root-surface={(layout.rootDock && layout.mainBotOpen) || undefined}
 								className={cn(
 									"relative flex min-h-0 flex-1 flex-col",
-									phone ? "bg-[var(--color-bg-base)]" : workspaceCardSurface,
+									layout.phone ? "bg-[var(--color-bg-base)]" : workspaceCardSurface,
 								)}
 							>
-								<ShellProvider value={contentChrome}>{content}</ShellProvider>
-								{!composerOnList && !composerOnSide ? dock : null}
-								{phone && !mainBotOpen && !meOpen && (detailOpen || !list) ? (
-									<MobileDock
-										composer={composer}
-										onHeightChange={setDockHeight}
-										showTabs={false}
-										current={tab.current}
-										onSelect={tab.onSelect}
-										labels={tab.labels}
-										ariaLabel={tab.ariaLabel}
-										botTab={tab.mobileBot}
-										unread={tab.unread}
-									/>
+								<ShellProvider value={layout.contentChrome}>{content}</ShellProvider>
+								{!layout.composerOnList && !layout.composerOnSide ? dock : null}
+								{layout.phone && !layout.mainBotOpen && !meOpen && (detailOpen || !list) ? (
+									<MobileDock {...mobileDock} showTabs={false} />
 								) : null}
 							</main>
 						</GesturePanel>
-						{pane.dragging && wide ? (
+						{layout.pane.dragging && layout.wide ? (
 							<div
 								aria-hidden="true"
 								data-pane-drag-shield
@@ -234,29 +196,26 @@ function AppShellBody(props: AppShellProps) {
 							/>
 						) : null}
 						<FloatingLayerHost
-							inHeader={statusInHeader}
-							startInset={statusStartInset}
-							bottom={floatingBottom}
-							containerRef={floatingLayer}
+							inHeader={layout.statusInHeader}
+							startInset={layout.statusStartInset}
+							bottom={layout.floatingBottom}
+							containerRef={layout.floatingLayer}
 						/>
 					</div>
 					{side ? (
-						<DetailDock side={composerOnSide ? { ...side, composer: dock } : side} desktop={desktop} layout={layout} />
+						<DetailDock
+							side={layout.composerOnSide ? { ...side, composer: dock } : side}
+							desktop={desktop}
+							layout={layout}
+						/>
 					) : null}
 				</div>
-				{rootDock ? (
+				{layout.rootDock ? (
 					<MobileDock
+						{...mobileDock}
 						root
-						inert={sideCover}
-						composer={composer}
-						onHeightChange={setDockHeight}
-						showTabs={!sideCover && !keyboard && !composerAttachmentOpen}
-						current={tab.current}
-						onSelect={tab.onSelect}
-						labels={tab.labels}
-						ariaLabel={tab.ariaLabel}
-						botTab={tab.mobileBot}
-						unread={tab.unread}
+						inert={layout.sideCover}
+						showTabs={!layout.sideCover && !layout.keyboard && !composerAttachmentOpen}
 					/>
 				) : null}
 				<AnimatePresence>
@@ -265,23 +224,26 @@ function AppShellBody(props: AppShellProps) {
 							key="me"
 							me={me}
 							listLabels={labels}
-							mode={mode}
+							mode={layout.mode}
 							desktop={desktop}
 							titlebarInset={titlebarInset}
 							statusVisible={Boolean(status)}
 							onBack={onBack}
-							backButton={backButton}
+							backButton={layout.backButton}
 							label={meLabel}
-							scrollPositions={scrollPositions}
-							covered={sideCover}
-							sideWidth={inlineSide && sideOpen ? sideWidth : 0}
-							detailAction={meOpen ? revealSide : null}
+							scrollPositions={layout.scrollPositions}
+							covered={layout.sideCover}
+							sideWidth={layout.inlineSide && layout.sideOpen ? layout.sideWidth : 0}
+							detailAction={meOpen ? layout.revealSide : null}
 						/>
 					) : null}
 				</AnimatePresence>
 			</div>
 			{workViews ? (
-				<WorkViewsHost phone={phone} blocked={meOpen || sideCover || pane.dragging || sideDragging}>
+				<WorkViewsHost
+					phone={layout.phone}
+					blocked={meOpen || layout.sideCover || layout.pane.dragging || layout.sideDragging}
+				>
 					{workViews}
 				</WorkViewsHost>
 			) : null}

@@ -1,6 +1,6 @@
 import { aiUnread } from "@yonder/chat-model";
 import { Logo } from "@yonder/ui-components";
-import { useBot, useContacts, useConversations, useData, usePerson, useSkills } from "@yonder/ui-data";
+import { useData, usePerson } from "@yonder/ui-data";
 import type { LayoutMode } from "@yonder/ui-shell";
 import { AppShell, BOT_VISITS, locate, MAIN_CONVERSATION, SidePanelProvider, tabPath } from "@yonder/ui-shell";
 import type { ReactNode } from "react";
@@ -70,25 +70,20 @@ function Frame() {
 	const navigate = useNavigate();
 	const location = useLocation();
 	const person = usePerson();
-	const bot = useBot();
 	const meeting = useFrameMeeting(person?.id ?? null);
 	const desktop = isDesktopExperience();
 
-	const { realtime, storage, api } = useData();
+	const { realtime, storage } = useData();
 	const connectionStatus = useSyncExternalStore(
 		realtime.subscribe,
 		() => realtime.status,
 		() => "idle",
 	);
 	const disconnected = connectionStatus === "reconnecting";
-	const conversations = useConversations();
-	const skills = useSkills();
-	const contacts = useContacts();
 	const [layoutMode, setLayoutMode] = useState<LayoutMode | null>(null);
 
 	const [sideCover, setSideCover] = useState(false);
 	const [composerAttachmentOpen, setComposerAttachmentOpen] = useState(false);
-	const [chatOpen, setChatOpen] = useState(0);
 	const phone = !desktop && (layoutMode === "mobile" || layoutMode === null);
 	const previousLocation = useRef("/ai");
 	const located = locate(location.pathname);
@@ -105,6 +100,8 @@ function Frame() {
 	const [openedDetail = null, subSelection = null] = base?.detail ?? [];
 	const groups = useConversationGroups();
 	const { items, classify, ctx: groupsContext, unread: unreadMarks } = groups;
+	const bot = groupsContext.bot ?? undefined;
+	const { contacts } = groupsContext;
 	const visitsRoute = tab === "ai" && openedDetail === BOT_VISITS;
 	const visitFolder = visitsRoute && !subSelection;
 	const selection = visitsRoute ? (subSelection ?? BOT_VISITS) : openedDetail;
@@ -128,9 +125,8 @@ function Frame() {
 	const navigation = usePageNavigation(tabLocation);
 	const aiSelection = tab === "ai" ? (visitsRoute ? subSelection : openedDetail) : lastAi;
 	const aiConversation = selectedConversation(items, aiSelection, bot?.id, visitsRoute);
-	const ownBotChat =
+	const conversation =
 		aiConversation && (visitsRoute || classify(aiConversation) === "own-bot") ? aiConversation : undefined;
-	const conversation = ownBotChat;
 	const watchingVisit = tab === "ai" && conversation?.visit?.role === "host";
 	const chatTab = tab === "ai";
 	const taskSelection = tab === "tasks" ? selection : null;
@@ -161,8 +157,7 @@ function Frame() {
 	const recordingConversation = eligibleMeetingTarget(
 		!taskSelection ? conversation : undefined,
 		(id) =>
-			id === bot?.id ||
-			Boolean(contacts.data?.items.some((member) => member.id === id && person && member.ownerId === person.id)),
+			id === bot?.id || Boolean(contacts?.some((member) => member.id === id && person && member.ownerId === person.id)),
 	);
 	const primaryRecordingTarget = primary ? eligibleMeetingTarget(primary, (id) => id === bot?.id) : undefined;
 	useTrayRecordingActions(primaryRecordingTarget, meeting);
@@ -183,15 +178,7 @@ function Frame() {
 		isDirty,
 		dialog: discardDialog,
 	} = useModelDirtyGuard(layoutMode ?? "mobile", desktop, layers);
-	const removedConversation = useConversationRemoval({
-		layers,
-		navigation,
-		pathname: location.pathname,
-		meOpen,
-		desktop,
-		contactConversation: undefined,
-		realtime,
-	});
+	const removedConversation = useConversationRemoval(layers, navigation, realtime);
 	const aiDockHere = composerKind === "ai" && Boolean(conversation) && !chat.localTask;
 	const preset = useTaskPreset({
 		person,
@@ -213,7 +200,7 @@ function Frame() {
 			key={pageConversation.id}
 			conversationId={pageConversation.id}
 			disconnected={disconnected}
-			contacts={contacts.data?.items}
+			contacts={contacts}
 			mainBotHome={phone}
 			readActive={historyVisible}
 		/>
@@ -226,23 +213,18 @@ function Frame() {
 				: null;
 	const sideControls = useMemo(() => ({ ...layers.controls, primaryResource }), [layers.controls, primaryResource]);
 	const detailOpen = tab === "ai" ? false : selection !== null;
+	const foregroundConversationId = !meOpen && chatTab && !preset.drawerOpen ? conversation?.id : undefined;
 	const recordingBot = useRecordingBot(meeting.active, items, groupsContext);
 	const { surface: recordingSurface } = useRecordingInFrame({
 		layers,
 		ownerId: person?.id ?? null,
-		foregroundConversationId: !meOpen && chatTab && !preset.drawerOpen ? conversation?.id : undefined,
+		foregroundConversationId,
 		target: primaryRecordingTarget?.id,
 		session: { ...meeting, recordingBot },
-		showSource: (target) =>
-			openMeetingSource(
-				!meOpen && chatTab && !preset.drawerOpen ? conversation?.id : undefined,
-				target.id,
-				primary?.id,
-				tabs.go,
-			),
+		showSource: (target) => openMeetingSource(foregroundConversationId, target.id, primary?.id, tabs.go),
 	});
 	const listening = recordingSurface.listeningConversationId;
-	const { side, openMember, openHandle, botSettings } = useSideStack({
+	const { side, openMember, botSettings } = useSideStack({
 		layers,
 		settings: meOpen,
 		// The workspace composer may use a Bot even when no chat is foregrounded.
@@ -250,7 +232,7 @@ function Frame() {
 		history,
 		personId: person?.id,
 		defaultBot: bot,
-		contacts: contacts.data?.items,
+		contacts,
 		recordingCover: recordingSurface.cover,
 		onRecordingCollapse: recordingSurface.collapse,
 		botStatusMode: desktop ? "manual" : layoutMode === "wide" ? "inline" : "cover",
@@ -263,29 +245,21 @@ function Frame() {
 	const { list, content } = base
 		? frameScreens(tab, {
 				phone,
-				desktop,
 				meOpen,
 				sideCover,
-				sideExpanded: side.expanded,
 				disconnected,
-				opened: openedDetail,
 				selection,
 				conversation,
-				conversationsLoaded: Boolean(conversations.data),
-				contacts: contacts.data?.items,
-				visits: { route: visitsRoute, folder: visitFolder, watching: watchingVisit },
-				chatOpen,
+				conversationsLoaded: Boolean(items),
+				contacts,
+				visits: { route: visitsRoute, folder: visitFolder },
 				taskSelection,
 				memoryView,
 				chat,
 				navigation,
 				tabs,
 				preset,
-				layers,
-				onOpenChat: () => setChatOpen((previous) => previous + 1),
-				onOpenMeetings: primaryRecordingTarget ? () => recordingSurface.start(primaryRecordingTarget) : undefined,
 				onOpenMember: openMember,
-				onOpenHandle: openHandle,
 				botSettings,
 				onMention: draft.loaded ? (id, name) => mentionInDraft(draft, id, name) : undefined,
 				onMemoryDirty: setMemoryDirty,
@@ -344,24 +318,17 @@ function Frame() {
 		chat.localTask || composerKind === null ? null : (
 			<FrameComposer
 				chat={chat}
+				group={groupsContext}
 				microphoneOccupied={Boolean(meeting.active || meeting.interrupted || meeting.recorder.busy)}
 				onVoiceActivityChange={meeting.setShortVoiceActive}
-				mobilePicker={!desktop}
 				onAttachmentPanelChange={mobileBot && !preset.drawerOpen ? setComposerAttachmentOpen : undefined}
 				onMeeting={recordingConversation ? () => recordingSurface.start(recordingConversation) : undefined}
 				disconnected={disconnected}
-				skills={skills.data?.items}
-				contacts={contacts.data?.items}
-				bot={bot}
-				personId={person?.id}
-				taskSelection={taskSelection}
-				api={api}
 				sheetEditor={preset.drawerOpen ? sheetEditor : undefined}
 				onShowHistory={pageConversation ? showHistory : undefined}
 			/>
 		);
-	const dock =
-		composerKind === null ? null : chatDockFor(composer, composerKind === "item", Boolean(conversation), conversation);
+	const dock = composerKind === null ? null : chatDockFor(composer, composerKind === "item", conversation);
 	const chatVisible = !meOpen && dock === composer && Boolean(chat.target || taskSelection === "new");
 	// Every signed-in page reports an outage once; the conversation pane also marks its live replies.
 	useReconnectNotice(disconnected, chatVisible, person?.id, { page: true });
@@ -505,7 +472,7 @@ function Frame() {
 								personId={person?.id}
 								conversationId={watchedConversationId ?? null}
 								profileFor={(id, chatId) =>
-									contacts.data?.items.find((member) => member.id === id) ??
+									contacts?.find((member) => member.id === id) ??
 									items?.find((entry) => entry.id === chatId)?.members.find((member) => member.memberId === id)
 								}
 								onOpen={(id, itemId) => {

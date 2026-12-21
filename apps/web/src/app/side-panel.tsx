@@ -65,7 +65,7 @@ export function useSideStack({
 	recordingCover: boolean;
 	onRecordingCollapse: () => Promise<boolean>;
 	botStatusMode: "manual" | "inline" | "cover";
-	onBotDeleted: (chatId: string | undefined) => boolean;
+	onBotDeleted: (chatId: string | undefined) => void;
 	onLeftGroup: (conversationId: string) => void;
 }) {
 	const { t } = useTranslation();
@@ -148,7 +148,6 @@ export function useSideStack({
 	};
 	return {
 		side: dock,
-		openHandle: (handle: string, title?: string) => layers.open({ kind: "member", handle, title }),
 		openMember: (memberId: string) => {
 			const detail = chatMemberDetail(memberId);
 			if (detail?.kind === "bot" && currentConversation?.kind === "group")
@@ -270,9 +269,8 @@ export function useSideStack({
 									}
 									onOpenPage={openBotPage}
 									onDeleted={(chatId) => {
-										const leftContacts = onBotDeleted(chatId);
-										// Leaving Contacts also closes the phone detail route.
-										layers.remove([tab], !leftContacts);
+										onBotDeleted(chatId);
+										layers.remove([tab]);
 									}}
 								/>
 							),

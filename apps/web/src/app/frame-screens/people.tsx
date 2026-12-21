@@ -2,10 +2,10 @@ import { ConversationPage } from "../../pages/messages-page.tsx";
 import { PeopleConversation } from "../../pages/people/people-conversation.tsx";
 import { PeopleList } from "../../pages/people/people-list.tsx";
 import { PEOPLE_CONTACTS_PATH, PEOPLE_PATH } from "../conversation-path.ts";
-import type { FrameScreenContext, FrameScreens } from "./context.ts";
+import type { FrameScreens, PeopleScreenContext } from "./context.ts";
 
 /** 「人」: chats and contacts as two segments of one list; a person and their Bot share a conversation page. */
-export function peopleScreens(ctx: FrameScreenContext): FrameScreens {
+export function peopleScreens(ctx: PeopleScreenContext): FrameScreens {
 	const { opened, conversation, contactScreens, contactConversation, navigation } = ctx;
 	const contactsSegment = opened === "contacts";
 	const contacts = contactsSegment ? (contactScreens ?? null) : null;
@@ -16,8 +16,7 @@ export function peopleScreens(ctx: FrameScreenContext): FrameScreens {
 			current={contactsSegment ? null : ctx.selection}
 			acceptImageDrop={ctx.desktop && !ctx.meOpen}
 			onOpen={(id, drop) => {
-				if (drop) ctx.chat.queueImageDrop(drop);
-				ctx.onOpenChat();
+				ctx.onOpenChat(drop);
 				ctx.tabs.go(`${PEOPLE_PATH}/${encodeURIComponent(id)}`);
 			}}
 			onOpenMeetings={ctx.onOpenMeetings}

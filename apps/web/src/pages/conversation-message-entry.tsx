@@ -178,7 +178,7 @@ export function MessageEntry({
 							<MessageContent
 								body={message.body}
 								fromPerson={message.senderKind === "person"}
-								references={message.senderKind === "bot" ? sourceMessages : undefined}
+								enableReferences={message.senderKind === "bot" && Boolean(sourceMessages)}
 								streaming={message.streaming}
 								DeviceFileLink={deviceFiles ? DeviceFileLink : undefined}
 							/>

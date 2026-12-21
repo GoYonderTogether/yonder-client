@@ -1,14 +1,14 @@
-import type { Member, SkillSummary } from "@yonder/protocol";
+import type { ConversationGroupContext } from "@yonder/chat-model";
 import { IconButton } from "@yonder/ui-components";
-import { useTaskSessionModelSaving } from "@yonder/ui-data";
+import { useData, useSkills, useTaskSessionModelSaving } from "@yonder/ui-data";
 import { X } from "lucide-react";
 import type { RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { voiceDuration } from "../lib/chat-voice.ts";
+import { isDesktopExperience } from "../lib/platform.ts";
 import { ItemModelPicker } from "../pages/item-model-picker.tsx";
 import { completionItems } from "./completion/items.ts";
 import { Composer } from "./composer.tsx";
-import type { ComposerProps } from "./composer-props.ts";
 import { ComposerStatus } from "./composer-status.tsx";
 import { ModelPicker } from "./model-picker.tsx";
 import { ReadingSourceChip } from "./reading-source.tsx";
@@ -16,49 +16,39 @@ import type { useFrameChat } from "./use-frame-chat.ts";
 import { useVisitRelay } from "./visit-relay.tsx";
 import { VoiceRetry } from "./voice-retry.tsx";
 
-type FrameChat = ReturnType<typeof useFrameChat>;
-
 export function FrameComposer({
 	chat,
+	group,
 	microphoneOccupied,
 	onVoiceActivityChange,
-	mobilePicker,
 	onAttachmentPanelChange,
 	onMeeting,
 	disconnected,
-	skills,
-	contacts,
-	bot,
-	personId,
-	taskSelection,
-	api,
 	sheetEditor,
 	onShowHistory,
 }: {
-	chat: FrameChat;
+	chat: ReturnType<typeof useFrameChat>;
+	group: ConversationGroupContext;
 	microphoneOccupied: boolean;
 	onVoiceActivityChange: (active: boolean) => void;
-	mobilePicker: boolean;
 	onAttachmentPanelChange: ((open: boolean) => void) | undefined;
 	onMeeting: (() => void) | undefined;
 	disconnected: boolean;
-	skills: readonly SkillSummary[] | undefined;
-	contacts: readonly Member[] | undefined;
-	bot: Member | undefined;
-	personId: string | undefined;
-	taskSelection: string | null;
-	api: NonNullable<ComposerProps["speech"]>["transcription"];
 	sheetEditor?: RefObject<HTMLTextAreaElement | null> | undefined;
 	onShowHistory?: ((focus?: boolean) => void) | undefined;
 }) {
 	const { t } = useTranslation();
+	const { api } = useData();
+	const skills = useSkills();
+	const { bot, contacts, personId } = group;
+	const mobilePicker = !isDesktopExperience();
 	const { draft, compact } = chat;
 	// A run linked to an existing chat has no task-session model settings of its own.
-	const modelSession = taskSelection === chat.target?.id ? taskSelection : null;
+	const modelSession = chat.task === chat.target?.id ? chat.task : null;
 	const savingModel = useTaskSessionModelSaving(modelSession);
 	const unsent = !chat.voiceBusy && draft.unsentVoice?.spoken;
 	const recipientName = chat.recipientName ?? bot?.displayName ?? null;
-	const relay = useVisitRelay(taskSelection ? undefined : chat.visitRelay, disconnected);
+	const relay = useVisitRelay(chat.task ? undefined : chat.visitRelay, disconnected);
 	const editor = sheetEditor ?? chat.editorRef;
 	const focusHistory = () => (sheetEditor ? editor.current?.focus({ preventScroll: true }) : onShowHistory?.(true));
 	return (
@@ -85,7 +75,7 @@ export function FrameComposer({
 			) : null}
 			<Composer
 				modelPicker={
-					taskSelection === "new" ? (
+					chat.task === "new" ? (
 						chat.newTaskModel && <ModelPicker {...chat.newTaskModel} allowLocal />
 					) : modelSession ? (
 						<ItemModelPicker key={modelSession} itemId={modelSession} />
@@ -95,7 +85,7 @@ export function FrameComposer({
 				onVoiceActivityChange={onVoiceActivityChange}
 				recipientName={recipientName}
 				placeholder={onShowHistory && recipientName ? t("chat.composerRecipient", { name: recipientName }) : undefined}
-				inputLabel={taskSelection ? undefined : t("chat.composerAi", { name: recipientName ?? "" })}
+				inputLabel={chat.task ? undefined : t("chat.composerAi", { name: recipientName ?? "" })}
 				draft={draft.text}
 				onDraftChange={draft.setText}
 				readOnly={!draft.loaded}
@@ -112,14 +102,14 @@ export function FrameComposer({
 				onAttachmentPanelChange={onAttachmentPanelChange}
 				onMeeting={onMeeting}
 				error={draft.error || chat.directAttachments.error}
-				disabled={savingModel || chat.blocked || (taskSelection === "new" && disconnected)}
+				disabled={savingModel || chat.blocked || (chat.task === "new" && disconnected)}
 				disconnected={disconnected}
 				sendOnEnter={!mobilePicker}
 				completionItems={completionItems(
-					chat.hasBot ? (skills ?? []) : [],
+					chat.hasBot ? (skills.data?.items ?? []) : [],
 					contacts ?? [],
 					chat.target?.members ?? [],
-					bot,
+					bot ?? undefined,
 					chat.target ? t("skills.compact") : undefined,
 				)}
 				selectedSkillIds={draft.skillIds}

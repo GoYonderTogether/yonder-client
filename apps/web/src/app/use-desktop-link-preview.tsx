@@ -2,10 +2,10 @@ import { ICON_SIZE } from "@yonder/ui-tokens";
 import { Globe } from "lucide-react";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import { useAppNotice } from "../features/shared/notice.tsx";
 import { interceptExternalLinks, webPreviewUrl } from "../lib/document-navigation.ts";
 import { isTauri } from "../lib/keychain.ts";
 import { supportsDesktopBrowser } from "../lib/platform.ts";
-import { useAppNotice } from "./app-notice.tsx";
 import { ExternalWebPreview } from "./external-web-preview.tsx";
 import type { DetailTabs } from "./use-detail-tabs.ts";
 

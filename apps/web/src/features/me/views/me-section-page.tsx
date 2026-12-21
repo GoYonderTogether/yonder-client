@@ -56,166 +56,130 @@ export interface MeSectionPageProps {
 	renderChangePassword: (onDone: () => void) => ReactNode;
 }
 
+const heading = (text: string) => <h1 className="truncate">{text}</h1>;
+
+function modelsTitleKey(page: string | null) {
+	const scene = parseScenePage(page);
+	if (scene) return `models.scene.${scene}`;
+	if (page === "default") return "models.primaryTitle";
+	if (page === "subtask") return "models.subtaskTitle";
+	if (page === "suppliers") return "models.suppliers";
+	if (page === "add" || page === "add-openai" || page?.startsWith("duplicate-")) return "models.add";
+	return page ? "models.edit" : "me.sections.models";
+}
+
+function skillsTitleKey(page: string | null) {
+	if (page === "import") return "skills.import";
+	if (page?.startsWith("replace-")) return "skills.replace";
+	if (page?.startsWith("view-")) return "skills.detail";
+	return "skills.title";
+}
+
 /**
  * One section of 「我」, as a layer-two page: pushed on a phone, in the right-hand column on a
  * desktop. A page inside a section (change password) is the next page of the same layer.
  */
-export function MeSectionPage({
-	section,
-	initialConnectorDeviceId,
-	initialConnectorId,
-	page,
-	onOpenPage,
-	onOpenDevices,
-	onTryConnector,
-	onAddDevice,
-	renderDeviceAction,
-	localFiles,
-	onModelDirtyChange,
-	registerProviderEndpoint,
-	chatGptProvider,
-	localModels,
-	onProviderAddFailure,
-	onSignedOut,
-	onOpenLegal,
-	appVersion,
-	aboutUpdate,
-	generalExtra,
-	wechatLink,
-	checkoutEntry,
-	renderChangePassword,
-}: MeSectionPageProps) {
+export function MeSectionPage(props: MeSectionPageProps) {
+	const { section, page, onOpenPage, onAddDevice } = props;
 	const { t, i18n } = useTranslation();
 	const me = useMe();
-
-	if (!section) {
-		return <PageFrame title={null}>{null}</PageFrame>;
-	}
-
-	if (section === "account" && page === "password") {
-		const title = me.data?.hasPassword ? t("me.account.changePassword") : t("me.account.setPassword");
+	function frame(title: ReactNode, content: ReactNode) {
 		return (
-			<PageFrame title={<h1 className="truncate">{title}</h1>}>
-				{renderChangePassword(() => onOpenPage(null))}
+			<PageFrame title={title} width={section === "connectors" ? "full" : "reading"}>
+				{content}
 			</PageFrame>
 		);
 	}
 
-	if (section === "account" && page === "phone") {
-		return (
-			<PageFrame title={t("me.phoneChange.title")}>
-				<ChangePhoneForm onDone={() => onOpenPage(null)} />
-			</PageFrame>
-		);
-	}
-	if (section === "quota") {
-		const sub = parseQuotaPage(page);
-		if (page && !sub) return <PageFrame title={null}>{null}</PageFrame>;
-		const title = sub ? quotaPageTitle(sub, t, i18n.resolvedLanguage ?? i18n.language) : t("me.sections.quota");
-		return (
-			<PageFrame title={<h1 className="truncate">{title}</h1>}>
-				<QuotaSection page={page} onOpenPage={(next) => onOpenPage(next)} checkoutEntry={checkoutEntry} />
-			</PageFrame>
-		);
-	}
-	if (section === "skills") {
-		const title =
-			page === "import"
-				? "skills.import"
-				: page?.startsWith("replace-")
-					? "skills.replace"
-					: page?.startsWith("view-")
-						? "skills.detail"
-						: "skills.title";
-		return (
-			<PageFrame title={<h1 className="truncate">{t(title)}</h1>}>
-				<SkillsSection page={page} onOpenPage={onOpenPage} />
-			</PageFrame>
-		);
-	}
+	switch (section) {
+		case null:
+			return frame(null, null);
+		case "profile":
+			return frame(t("me.editProfile"), me.data ? <ProfileEditor person={me.data.member} /> : null);
 
-	const scene = section === "models" ? parseScenePage(page) : null;
-	const title =
-		section === "profile"
-			? t("me.editProfile")
-			: section === "invite"
-				? t("inviteExperience.title")
-				: scene
-					? t(`models.scene.${scene}`)
-					: section === "models" && page
-						? t(
-								page === "default"
-									? "models.primaryTitle"
-									: page === "subtask"
-										? "models.subtaskTitle"
-										: page === "suppliers"
-											? "models.suppliers"
-											: page === "add" || page === "add-openai" || page.startsWith("duplicate-")
-												? "models.add"
-												: "models.edit",
-							)
-						: t(`me.sections.${section}`);
-	return (
-		<PageFrame title={title} width={section === "connectors" ? "full" : "reading"}>
-			{body(section)}
-		</PageFrame>
-	);
-
-	function body(id: NonNullable<MeSectionPageProps["section"]>): ReactNode {
-		switch (id) {
-			case "profile":
-				return me.data ? <ProfileEditor person={me.data.member} /> : null;
-			case "account":
-				return (
+		case "account":
+			if (page === "password") {
+				return frame(
+					heading(me.data?.hasPassword ? t("me.account.changePassword") : t("me.account.setPassword")),
+					props.renderChangePassword(() => onOpenPage(null)),
+				);
+			} else if (page === "phone") {
+				return frame(t("me.phoneChange.title"), <ChangePhoneForm onDone={() => onOpenPage(null)} />);
+			} else {
+				return frame(
+					t("me.sections.account"),
 					<AccountSection
 						onChangePassword={() => onOpenPage("password")}
 						onChangePhone={() => onOpenPage("phone")}
-						onSignedOut={onSignedOut}
-						wechatLink={wechatLink}
-						{...(onOpenDevices ? { onOpenDevices } : {})}
-					/>
+						onSignedOut={props.onSignedOut}
+						wechatLink={props.wechatLink}
+						{...(props.onOpenDevices ? { onOpenDevices: props.onOpenDevices } : {})}
+					/>,
 				);
-			case "models":
-				return (
-					<ModelsSection
-						key={chatGptProvider?.scope}
-						page={page}
-						onOpenPage={onOpenPage}
-						onDirtyChange={onModelDirtyChange}
-						registerEndpoint={registerProviderEndpoint}
-						chatGptProvider={chatGptProvider}
-						localModels={localModels}
-						onAddFailure={onProviderAddFailure}
-					/>
-				);
-			case "devices":
-				return (
-					<div className="flex flex-col gap-[var(--spacing-3)]">
-						<DevicesSection
-							onAddDevice={onAddDevice ? () => onAddDevice() : undefined}
-							renderDeviceAction={renderDeviceAction}
-						/>
-						<DeviceLinksPreferenceGroup />
-					</div>
-				);
-			case "connectors":
-				return (
-					<ConnectorsSection
-						initialConnectorId={initialConnectorId}
-						initialConnectorDeviceId={initialConnectorDeviceId}
-						localFiles={localFiles}
-						onOpenDevices={onOpenDevices}
-						onAddDevice={onAddDevice}
-						onTryConnector={onTryConnector}
-					/>
-				);
-			case "invite":
-				return <InviteSection />;
-			case "general":
-				return <GeneralSection>{generalExtra}</GeneralSection>;
-			case "about":
-				return <AboutSection appVersion={appVersion} onOpenLegal={onOpenLegal} update={aboutUpdate} />;
+			}
+
+		case "quota": {
+			const sub = parseQuotaPage(page);
+			if (page && !sub) return frame(null, null);
+			return frame(
+				heading(sub ? quotaPageTitle(sub, t, i18n.resolvedLanguage ?? i18n.language) : t("me.sections.quota")),
+				<QuotaSection page={page} onOpenPage={onOpenPage} checkoutEntry={props.checkoutEntry} />,
+			);
 		}
+		case "skills":
+			return frame(heading(t(skillsTitleKey(page))), <SkillsSection page={page} onOpenPage={onOpenPage} />);
+
+		case "models":
+			return frame(
+				t(modelsTitleKey(page)),
+				<ModelsSection
+					key={props.chatGptProvider?.scope}
+					page={page}
+					onOpenPage={onOpenPage}
+					onDirtyChange={props.onModelDirtyChange}
+					registerEndpoint={props.registerProviderEndpoint}
+					chatGptProvider={props.chatGptProvider}
+					localModels={props.localModels}
+					onAddFailure={props.onProviderAddFailure}
+				/>,
+			);
+
+		case "devices":
+			return frame(
+				t("me.sections.devices"),
+				<div className="flex flex-col gap-[var(--spacing-3)]">
+					<DevicesSection
+						onAddDevice={onAddDevice ? () => onAddDevice() : undefined}
+						renderDeviceAction={props.renderDeviceAction}
+					/>
+					<DeviceLinksPreferenceGroup />
+				</div>,
+			);
+
+		case "connectors":
+			return frame(
+				t("me.sections.connectors"),
+				<ConnectorsSection
+					initialConnectorId={props.initialConnectorId}
+					initialConnectorDeviceId={props.initialConnectorDeviceId}
+					localFiles={props.localFiles}
+					onOpenDevices={props.onOpenDevices}
+					onAddDevice={onAddDevice}
+					onTryConnector={props.onTryConnector}
+				/>,
+			);
+
+		case "invite":
+			return frame(t("inviteExperience.title"), <InviteSection />);
+
+		case "general":
+			return frame(t("me.sections.general"), <GeneralSection>{props.generalExtra}</GeneralSection>);
+
+		case "about":
+			return frame(
+				t("me.sections.about"),
+				<AboutSection appVersion={props.appVersion} onOpenLegal={props.onOpenLegal} update={props.aboutUpdate} />,
+			);
 	}
 }
 

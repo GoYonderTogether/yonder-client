@@ -3,9 +3,9 @@ import { ICON_SIZE } from "@yonder/ui-tokens";
 import { ArrowLeft, ArrowRight, Ellipsis, ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useAppNotice } from "../features/shared/notice.tsx";
 import { webPreviewUrl } from "../lib/document-navigation.ts";
 import { type ExternalBrowserEngine, selectTaskBrowserEngine } from "../lib/task-browser-engines.ts";
-import { useAppNotice } from "./app-notice.tsx";
 import { TaskBrowserEngineDialog } from "./task-browser-engine-dialog.tsx";
 
 type BrowserToolbarProps = {

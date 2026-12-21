@@ -14,112 +14,112 @@ export interface MeListProps {
 }
 
 /**
- * The 「我」 list: who you are at the top, then the grouped settings — the shape of WeChat's
- * 「我」 on a phone and of macOS System Settings on a desktop (11 第六节).
+ * The 「我」 list: profile first, then grouped settings — WeChat's 「我」 on mobile,
+ * compact macOS-style navigation with unheaded accessible groups on desktop.
  */
 export function MeList({ current, onOpen }: MeListProps) {
 	const { t } = useTranslation();
-	const me = useMe();
-	const person = me.data?.member;
+	const person = useMe().data?.member;
 	const { mode, desktop } = useShellChrome();
-
-	if (mode !== "mobile") {
-		return (
-			<ListFrame title={t("me.title")}>
-				<nav aria-label={t("me.title")} className="flex flex-col gap-[var(--spacing-5)]">
-					<button
-						type="button"
-						aria-label={t("me.editProfile")}
-						aria-current={current === "profile" ? "page" : undefined}
-						className={cn(
-							SIDEBAR_ROW,
-							current === "profile" ? "bg-[var(--color-bg-selected)]" : "hover:bg-[var(--color-bg-hover)]",
-						)}
-						onClick={() => onOpen("profile")}
-					>
-						<Avatar name={person?.displayName ?? "?"} src={person?.avatarUrl} size={32} />
-						<span className="flex min-w-0 flex-col">
-							<span className="truncate font-medium">{person?.displayName ?? t("app.loading")}</span>
-							{person ? (
-								<span className="truncate text-caption text-[var(--color-text-secondary)]">@{person.handle}</span>
-							) : null}
-						</span>
-					</button>
-					{ME_GROUPS.map((group) => (
-						<section key={group.id} className="flex flex-col gap-[var(--spacing-1)]">
-							<h3 className="px-[var(--spacing-3)] pb-[var(--spacing-1)] text-caption text-[var(--color-text-tertiary)]">
-								{t(`me.groups.${group.id}`)}
-							</h3>
-							<ul className="flex flex-col gap-[var(--spacing-1)]">
-								{group.sections.map((section) => {
-									const Icon = section.icon;
-									return (
-										<li key={section.id}>
-											<button
-												type="button"
-												aria-current={current === section.id ? "page" : undefined}
-												className={cn(
-													SIDEBAR_ROW,
-													current === section.id ? "bg-[var(--color-bg-selected)]" : "hover:bg-[var(--color-bg-hover)]",
-												)}
-												onClick={() => onOpen(section.id)}
-											>
-												<Icon
-													aria-hidden="true"
-													className="size-[var(--icon-sm)] shrink-0 text-[var(--color-text-secondary)]"
-												/>
-												<span className="truncate">{t(sectionLabelKey(section))}</span>
-											</button>
-										</li>
-									);
-								})}
-							</ul>
-						</section>
-					))}
-				</nav>
-			</ListFrame>
-		);
-	}
-
-	return (
-		<ListFrame title={t("me.title")} standaloneAction={!desktop}>
-			<div className="flex flex-col gap-[var(--spacing-5)]">
+	const mobile = mode === "mobile";
+	const name = person?.displayName ?? t("app.loading");
+	const handle = person && `@${person.handle}`;
+	const rowClass = (id: string) =>
+		cn(SIDEBAR_ROW, current === id ? "bg-[var(--color-bg-selected)]" : "hover:bg-[var(--color-bg-hover)]");
+	const avatar = (
+		<Avatar
+			name={person?.displayName ?? "?"}
+			src={person?.avatarUrl}
+			color={mobile ? person?.avatarColor : undefined}
+			size={mobile ? 40 : 32}
+		/>
+	);
+	const content = (
+		<>
+			{mobile ? (
 				<ListGroup>
 					<ListRow
 						aria-label={t("me.editProfile")}
-						leading={
-							<Avatar name={person?.displayName ?? "?"} src={person?.avatarUrl} color={person?.avatarColor} size={40} />
-						}
-						title={person?.displayName ?? t("app.loading")}
-						subtitle={person && `@${person.handle}`}
+						leading={avatar}
+						title={name}
+						subtitle={handle}
 						selected={current === "profile"}
 						chevron
 						onClick={() => onOpen("profile")}
 					/>
 				</ListGroup>
-
-				{ME_GROUPS.map((group) => (
-					<ListGroup key={group.id} title={t(`me.groups.${group.id}`)}>
-						{group.sections.map((section) => {
-							const Icon = section.icon;
-							return (
-								<ListRow
-									key={section.id}
-									leading={
-										<IconTile>
-											<Icon />
-										</IconTile>
-									}
-									title={t(sectionLabelKey(section))}
-									chevron
-									selected={current === section.id}
-									onClick={() => onOpen(section.id)}
+			) : (
+				<button
+					type="button"
+					aria-label={t("me.editProfile")}
+					aria-current={current === "profile" ? "page" : undefined}
+					className={rowClass("profile")}
+					onClick={() => onOpen("profile")}
+				>
+					{avatar}
+					<span className="flex min-w-0 flex-col">
+						<span className="truncate font-medium">{name}</span>
+						{handle && <span className="truncate text-caption text-[var(--color-text-secondary)]">{handle}</span>}
+					</span>
+				</button>
+			)}
+			{ME_GROUPS.map((group) => {
+				const title = t(`me.groups.${group.id}`);
+				const items = group.sections.map((section) => {
+					const Icon = section.icon;
+					const label = t(sectionLabelKey(section));
+					return mobile ? (
+						<ListRow
+							key={section.id}
+							leading={
+								<IconTile>
+									<Icon />
+								</IconTile>
+							}
+							title={label}
+							chevron
+							selected={current === section.id}
+							onClick={() => onOpen(section.id)}
+						/>
+					) : (
+						<li key={section.id}>
+							<button
+								type="button"
+								aria-current={current === section.id ? "page" : undefined}
+								className={rowClass(section.id)}
+								onClick={() => onOpen(section.id)}
+							>
+								<Icon
+									aria-hidden="true"
+									className="size-[var(--icon-sm)] shrink-0 text-[var(--color-text-secondary)]"
 								/>
-							);
-						})}
+								<span className="truncate">{label}</span>
+							</button>
+						</li>
+					);
+				});
+				return mobile ? (
+					<ListGroup key={group.id} title={title}>
+						{items}
 					</ListGroup>
-				))}
-			</div>
+				) : (
+					<section key={group.id} aria-label={title}>
+						<ul className="flex flex-col gap-[var(--spacing-1)]">{items}</ul>
+					</section>
+				);
+			})}
+		</>
+	);
+
+	return (
+		<ListFrame title={t("me.title")} standaloneAction={mobile && !desktop}>
+			{mobile ? (
+				<div className="flex flex-col gap-[var(--spacing-5)]">{content}</div>
+			) : (
+				<nav aria-label={t("me.title")} className="flex flex-col gap-[var(--spacing-5)]">
+					{content}
+				</nav>
+			)}
 		</ListFrame>
 	);
 }

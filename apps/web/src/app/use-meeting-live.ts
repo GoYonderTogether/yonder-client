@@ -3,16 +3,16 @@ import type { MeetingLiveCurrent } from "@yonder/protocol";
 import { keys, useData, useDataQueryClient } from "@yonder/ui-data";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { MeetingRecorderController, MeetingRecording } from "../features/meetings/index.ts";
-import { isTauri } from "../lib/keychain.ts";
-import { drainMeetingPhotos, listMeetingPhotos } from "../lib/meeting-photos.ts";
-import { mergeMeetingPreview } from "../lib/meeting-preview.ts";
-import { shouldSyncMeeting, syncMeetingLive } from "../lib/sync-meeting-live.ts";
 import {
 	pendingRecordings,
 	type RecordingConfirmation,
 	type RecordingUpload,
 	submittedRecordingKey,
-} from "./pending-recordings.ts";
+} from "../features/meetings/pending-recordings.ts";
+import { isTauri } from "../lib/keychain.ts";
+import { drainMeetingPhotos, listMeetingPhotos } from "../lib/meeting-photos.ts";
+import { mergeMeetingPreview } from "../lib/meeting-preview.ts";
+import { shouldSyncMeeting, syncMeetingLive } from "../lib/sync-meeting-live.ts";
 import { useMeetingPreview } from "./use-meeting-preview.ts";
 
 export interface MeetingLiveStatus {

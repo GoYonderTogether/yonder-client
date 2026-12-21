@@ -4,7 +4,7 @@ import { chatCacheGeneration, useConversations, useForwardMessage } from "@yonde
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useAppNotice } from "../app/app-notice.tsx";
+import { useAppNotice } from "../features/shared/notice.tsx";
 import { ConversationAvatar, conversationTitle } from "./conversation-presentation.tsx";
 
 type ForwardPair = { conversation: Conversation; clientNonce: string; messageId: string };

@@ -44,6 +44,8 @@ test.each(["wide", "compact"])(
 		expect(models.querySelector("svg")?.parentElement).toBe(models);
 		expect(container.querySelectorAll(".bg-\\[var\\(--color-bg-surface\\)\\]")).toHaveLength(0);
 		expect(container.querySelectorAll(".group\\/row")).toHaveLength(0);
+		expect(container.querySelectorAll("nav section h2, nav section h3")).toHaveLength(0);
+		expect(models.closest("section")?.getAttribute("aria-label")?.trim()).toBeTruthy();
 		models.focus();
 		await userEvent.keyboard("{Enter}");
 		expect(open).toHaveBeenCalledWith("models");

@@ -12,8 +12,8 @@ export function frameTabLabels(t: TFunction): Record<TabId, string> {
 	};
 }
 
-export function chatDockFor(composer: ReactNode, task: boolean, visible: boolean, conversation?: Conversation) {
+export function chatDockFor(composer: ReactNode, task: boolean, conversation?: Conversation) {
 	if (task) return composer;
-	if (!visible || conversation?.kind === "system") return null;
-	return conversation?.closedReason ? <ClosedGroupNotice conversation={conversation} /> : composer;
+	if (!conversation || conversation.kind === "system") return null;
+	return conversation.closedReason ? <ClosedGroupNotice conversation={conversation} /> : composer;
 }

@@ -3,7 +3,7 @@ import { useData } from "@yonder/ui-data";
 import { createContext, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
-import { useAppNotice } from "./app-notice.tsx";
+import { useAppNotice } from "../features/shared/notice.tsx";
 
 // Link IDs are public, not arbitrary router paths. Navigation never changes a setting.
 export function productTarget(value: string, botId?: string) {

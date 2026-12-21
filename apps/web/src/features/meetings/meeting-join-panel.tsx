@@ -2,9 +2,9 @@ import type { MeetingLiveCurrent } from "@yonder/protocol";
 import { keys, useApi, useDataQueryClient, useMessages } from "@yonder/ui-data";
 import { type Ref, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { liveTranscriptEntries } from "../../app/live-transcript.ts";
 import type { MeetingBackup } from "../../app/use-meeting-backup.ts";
 import { mergeMeetingPreview } from "../../lib/meeting-preview.ts";
+import { liveTranscriptEntries } from "./live-transcript.ts";
 import {
 	deviceIdentity,
 	deviceShortName,

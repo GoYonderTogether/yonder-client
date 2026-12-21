@@ -2,12 +2,12 @@ import type { ModelEffort } from "@yonder/protocol";
 import { type ModelChoice, modelChoices, useProviders } from "@yonder/ui-data";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useAppNotice } from "../features/shared/notice.tsx";
 import { useLocalChatGptChoices } from "../lib/local-chatgpt-choices.ts";
 import { type LocalFilesContext, localFilesSupported } from "../lib/local-files.ts";
 import { localTaskHistoryFor } from "../lib/local-task-history.ts";
 import { useLocalTaskResult } from "../lib/local-task-result.ts";
 import { clearLocalTaskActivity, sendLocalTask } from "../lib/local-task-run.ts";
-import { useAppNotice } from "./app-notice.tsx";
 
 export function useNewTaskModel(creating: boolean, ownerId: string | undefined, context: LocalFilesContext | null) {
 	const { t } = useTranslation();

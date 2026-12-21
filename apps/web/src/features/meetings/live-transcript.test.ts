@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import type { MeetingPhoto } from "../lib/meeting-photos.ts";
-import { liveRecordingRows, liveRecordingTimeline, liveTranscriptEntries } from "./live-transcript.ts";
+import type { MeetingPhoto } from "../../lib/meeting-photos.ts";
+import { liveRecordingRows, liveTranscriptEntries } from "./live-transcript.ts";
 
 const photo = (id: string, elapsedMs: number): MeetingPhoto => ({
 	id,
@@ -24,10 +24,10 @@ test("late turns put a photo between known offsets without splitting speech or i
 		].join("\n"),
 	);
 	const shots = [photo("tail", 9900), photo("in-turn", 2500)];
-	const speech = (items: ReturnType<typeof liveRecordingTimeline>) =>
-		items.map((item) => (item.kind === "speech" ? item.text : item.photo.id));
-	expect(speech(liveRecordingTimeline(transcript.slice(0, 1), shots))).toEqual(["A.", "in-turn", "tail"]);
-	const timeline = liveRecordingTimeline(transcript, shots);
+	const speech = (items: ReturnType<typeof liveRecordingRows>) =>
+		items.map((item) => (item.kind === "speech" ? item.text : item.item.id));
+	expect(speech(liveRecordingRows(transcript.slice(0, 1), [], shots))).toEqual(["A.", "in-turn", "tail"]);
+	const timeline = liveRecordingRows(transcript, [], shots);
 	expect(speech(timeline)).toEqual(["A.", "in-turn", "B. C.", "D.", "E. 归属待确认", "F.", "12:30 is fine.", "tail"]);
 	expect(timeline[2]).toMatchObject({
 		timing: { startMs: 4300, endMs: 7100 },
@@ -40,8 +40,17 @@ test("a photo due between two same-speaker sentences keeps them as separate entr
 	const transcript = liveTranscriptEntries(
 		["00:00:01.000–00:00:02.000 第1段说话人1：A.", "00:00:02.500–00:00:03.000 第1段说话人1：B."].join("\n"),
 	);
-	const items = liveRecordingTimeline(transcript, [photo("mid", 2500)]);
-	expect(items.map((item) => (item.kind === "speech" ? item.text : item.photo.id))).toEqual(["A.", "mid", "B."]);
+	const items = liveRecordingRows(transcript, [], [photo("mid", 2500)]);
+	expect(items.map((item) => (item.kind === "speech" ? item.text : item.item.id))).toEqual(["A.", "mid", "B."]);
+});
+
+test("single-source photos placed on the same millisecond come before speech", () => {
+	const transcript = liveTranscriptEntries("00:00:05.000–00:00:06.000 第1段说话人1：A.");
+	const rows = liveRecordingRows(transcript, [], [photo("tie", 5_000)]);
+	expect(rows.map((row) => (row.kind === "speech" ? "speech" : `photo:${row.item.id}`))).toEqual([
+		"photo:tie",
+		"speech",
+	]);
 });
 
 test("matching labels do not bridge long pauses or become huge combined paragraphs", () => {
@@ -53,7 +62,7 @@ test("matching labels do not bridge long pauses or become huge combined paragrap
 			"00:00:08.020–00:00:09.000 第1段说话人1：B.",
 		].join("\n"),
 	);
-	expect(liveRecordingTimeline(turns, [])).toEqual(turns);
+	expect(liveRecordingRows(turns, [], [])).toEqual(turns);
 });
 
 describe("multi-source rows", () => {
@@ -125,5 +134,16 @@ describe("multi-source rows", () => {
 		const rows = liveRecordingRows(transcript, []);
 		expect(rows).toHaveLength(1);
 		expect(rows[0]).toMatchObject({ kind: "speech", text: "A. B." });
+	});
+
+	test("a multi-source item on the next sentence start millisecond does not split same-speaker speech", () => {
+		const transcript = liveTranscriptEntries(
+			["00:00:01.000–00:00:02.000 第1段说话人1：A.", "00:00:02.100–00:00:03.000 第1段说话人1：B."].join("\n"),
+		);
+		const rows = liveRecordingRows(transcript, [shot("tie", 2_100)]);
+		expect(rows.map((row) => (row.kind === "speech" ? `speech:${row.text}` : `photo:${row.item.id}`))).toEqual([
+			"speech:A. B.",
+			"photo:tie",
+		]);
 	});
 });

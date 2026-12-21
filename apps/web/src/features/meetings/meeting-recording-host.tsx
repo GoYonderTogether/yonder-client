@@ -1,10 +1,10 @@
 import { type ContextType, createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useRef } from "react";
-import { ListeningConversationContext, PendingRecordingsContext } from "../../app/pending-recordings.ts";
 import type { DetailTabs } from "../../app/use-detail-tabs.ts";
 import { useMediaQuery } from "../../app/use-media-query.ts";
 import { isDesktopShell } from "../../lib/platform.ts";
 import { publishTrayRecording } from "../../lib/tray-bridge.ts";
 import { useMeetingRecordingSurface } from "./meeting-recording-surface.tsx";
+import { ListeningConversationContext, PendingRecordingsContext } from "./pending-recordings.ts";
 
 /** The one side page that hosts the live recording panel while a panel is open. */
 export const RECORDING_PAGE_KEY = "recording:live";

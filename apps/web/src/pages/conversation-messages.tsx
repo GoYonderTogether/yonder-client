@@ -14,10 +14,10 @@ import { resolveLocale } from "@yonder/ui-i18n";
 import { MAIN_CONVERSATION } from "@yonder/ui-shell";
 import { Fragment, useCallback, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useAppNotice } from "../app/app-notice.tsx";
 import { ComposerQuoteContext, splitExcerpt } from "../app/composer-quote.tsx";
 import { FeishuAttemptCard } from "../features/me/index.ts";
 import { BotName, systemEventText } from "../features/members/index.ts";
+import { useAppNotice } from "../features/shared/notice.tsx";
 import { SourceAvatar } from "./channel-source.tsx";
 import { MessageEntry, type MessageEntryProps, RunFailureNotice } from "./conversation-message-entry.tsx";
 import {

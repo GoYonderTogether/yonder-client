@@ -10,7 +10,7 @@ import {
 } from "@yonder/ui-data";
 import { ConfirmDialog } from "@yonder/ui-shell";
 import { Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ComponentProps, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AdvancedModelsRow } from "../../shared/index.ts";
 import { ChatGptProviderEditor } from "./chatgpt-provider-editor.tsx";
@@ -183,88 +183,67 @@ function ProviderSettings({
 			/>
 		);
 	}
-	if (page === "add") {
-		if (preset && registerEndpoint && devices.isLoading) return <p role="status">{t("app.loading")}</p>;
-		if (preset)
-			return (
-				<ProviderEditor
-					{...location}
-					key={preset.id}
-					preset={preset}
-					onAddFailure={onAddFailure}
-					onDirtyChange={onDirtyChange}
-					onChangePreset={() => setPreset(null)}
-					onDone={() => {
-						onDirtyChange?.(false);
-						setPreset(null);
-						onOpenPage("suppliers");
-					}}
-				/>
-			);
+	if (page === "add" || page?.startsWith("edit-") || page?.startsWith("duplicate-")) {
+		let editor: Pick<ComponentProps<typeof ProviderEditor>, "preset" | "provider" | "onAddFailure" | "onChangePreset">;
+		if (page === "add") {
+			if (!preset)
+				return (
+					<ListGroup title={t("models.choose")}>
+						{chatGptProvider ? (
+							<ListRow
+								title={t("models.chatGpt.title")}
+								subtitle={t("models.chatGpt.intro")}
+								chevron
+								onClick={() => onOpenPage(local?.saved ? "edit-openai" : "add-openai")}
+							/>
+						) : null}
+						{PRESETS.map((entry) => (
+							<ListRow
+								key={entry.id}
+								title={entry.id === "custom" ? t("models.custom") : entry.name}
+								subtitle={entry.baseUrl || undefined}
+								chevron
+								onClick={() => setPreset(entry)}
+							/>
+						))}
+					</ListGroup>
+				);
+
+			if (registerEndpoint && devices.isLoading) return <p role="status">{t("app.loading")}</p>;
+			editor = { preset, onAddFailure, onChangePreset: () => setPreset(null) };
+		} else {
+			const id = page.slice(page.indexOf("-") + 1);
+			const provider = userProviders.find((item) => item.id === id);
+			if (!provider || isLegacyDeviceProvider(provider))
+				return <p role="status">{providers.isLoading ? t("app.loading") : t("errors.not_found")}</p>;
+			editor = page.startsWith("edit-")
+				? { provider }
+				: {
+						preset: {
+							id: "copy",
+							name: t("models.copyName", { name: provider.name }),
+							baseUrl: provider.baseUrl,
+							models: provider.models.join(", "),
+							protocol: provider.protocol,
+							target: localProviderBinding(provider),
+							note: provider.note ?? null,
+							website: provider.website ?? null,
+							keyUrl: null,
+						},
+					};
+		}
 		return (
-			<ListGroup title={t("models.choose")}>
-				{chatGptProvider ? (
-					<ListRow
-						title={t("models.chatGpt.title")}
-						subtitle={t("models.chatGpt.intro")}
-						chevron
-						onClick={() => onOpenPage(local?.saved ? "edit-openai" : "add-openai")}
-					/>
-				) : null}
-				{PRESETS.map((entry) => (
-					<ListRow
-						key={entry.id}
-						title={entry.id === "custom" ? t("models.custom") : entry.name}
-						subtitle={entry.baseUrl || undefined}
-						chevron
-						onClick={() => setPreset(entry)}
-					/>
-				))}
-			</ListGroup>
-		);
-	}
-	if (page?.startsWith("edit-")) {
-		const provider = userProviders.find((item) => item.id === page.slice(5));
-		return provider && !isLegacyDeviceProvider(provider) ? (
 			<ProviderEditor
 				{...location}
-				key={provider.id}
-				provider={provider}
+				key={page === "add" ? `add-${preset?.id}` : page}
+				{...editor}
 				onDirtyChange={onDirtyChange}
 				onDone={() => {
 					onDirtyChange?.(false);
+					if (page === "add") setPreset(null);
 					onOpenPage("suppliers");
 				}}
 			/>
-		) : (
-			<p role="status">{providers.isLoading ? t("app.loading") : t("errors.not_found")}</p>
-		);
-	}
-	if (page?.startsWith("duplicate-")) {
-		const provider = userProviders.find((item) => item.id === page.slice(10));
-		return provider && !isLegacyDeviceProvider(provider) ? (
-			<ProviderEditor
-				{...location}
-				key={`duplicate-${provider.id}`}
-				preset={{
-					id: "copy",
-					name: t("models.copyName", { name: provider.name }),
-					baseUrl: provider.baseUrl,
-					models: provider.models.join(", "),
-					protocol: provider.protocol,
-					target: localProviderBinding(provider),
-					note: provider.note ?? null,
-					website: provider.website ?? null,
-					keyUrl: null,
-				}}
-				onDirtyChange={onDirtyChange}
-				onDone={() => {
-					onDirtyChange?.(false);
-					onOpenPage("suppliers");
-				}}
-			/>
-		) : (
-			<p role="status">{providers.isLoading ? t("app.loading") : t("errors.not_found")}</p>
 		);
 	}
 	const query = search.trim().toLowerCase();

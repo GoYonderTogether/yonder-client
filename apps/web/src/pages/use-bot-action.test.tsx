@@ -2,7 +2,7 @@
 import { act, renderHook } from "@testing-library/react";
 import type { Run } from "@yonder/protocol";
 import { afterEach, expect, test, vi } from "vitest";
-import { ListeningConversationContext } from "../app/pending-recordings.ts";
+import { ListeningConversationContext } from "../features/meetings/pending-recordings.ts";
 import { type BotActivity, useBotAction } from "./use-bot-action.ts";
 
 function activity(status: Run["status"]): BotActivity {

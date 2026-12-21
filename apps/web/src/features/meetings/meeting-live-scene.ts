@@ -8,9 +8,8 @@ import type {
 } from "@yonder/protocol";
 import { type Endpoints, keys, useApi, useData, useDataQueryClient } from "@yonder/ui-data";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { type LiveTimelineItem, liveTranscriptEntries } from "../../app/live-transcript.ts";
-
 import { listMeetingPhotos, removeLocalPhoto } from "../../lib/meeting-photos.ts";
+import { type LiveTimelineItem, liveTranscriptEntries } from "./live-transcript.ts";
 
 export async function removeRecordingMedia(
 	api: Endpoints,

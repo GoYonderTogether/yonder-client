@@ -1,0 +1,31 @@
+// @vitest-environment jsdom
+import { render, screen, within } from "@testing-library/react";
+import { userEvent } from "@testing-library/user-event";
+import { createI18n } from "@yonder/ui-i18n";
+import { I18nextProvider } from "react-i18next";
+import { expect, test, vi } from "vitest";
+import { GeneralSection } from "./empty-sections.tsx";
+
+const { setChoice, setLocale } = vi.hoisted(() => ({ setChoice: vi.fn(), setLocale: vi.fn() }));
+vi.mock("@yonder/ui-data", () => ({
+	useTheme: () => ({ choice: "system", setChoice }),
+	useLocalePreference: () => ({ locale: "en", setLocale }),
+}));
+
+test("general preferences keep independent selection, keyboard and click controls", async () => {
+	render(
+		<I18nextProvider i18n={createI18n("en")}>
+			<GeneralSection />
+		</I18nextProvider>,
+	);
+	const appearance = within(screen.getByRole("radiogroup", { name: "Appearance" }));
+	const language = within(screen.getByRole("radiogroup", { name: "Language" }));
+	const system = appearance.getByRole("radio", { name: "Follow system" });
+	expect(system).toBeChecked();
+	expect(language.getByRole("radio", { name: "English" })).toBeChecked();
+	system.focus();
+	await userEvent.keyboard("{End}");
+	expect(setChoice).toHaveBeenCalledWith("dark");
+	await userEvent.click(language.getByRole("radio", { name: "中文" }));
+	expect(setLocale).toHaveBeenCalledWith("zh-CN");
+});

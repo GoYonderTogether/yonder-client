@@ -2,7 +2,7 @@ import { ApiError, useContacts, useDeleteMessage, useMessageFeedback, useRecallM
 import { ConfirmDialog } from "@yonder/ui-shell";
 import { type ComponentProps, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useAppNotice } from "../app/app-notice.tsx";
+import { useAppNotice } from "../features/shared/notice.tsx";
 import { ConversationMessages, isOwnedBotChat } from "./conversation-messages.tsx";
 import { ForwardMessageDialog } from "./forward-message-dialog.tsx";
 

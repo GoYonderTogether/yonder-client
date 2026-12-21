@@ -71,7 +71,6 @@ export {
 export { useFriendRequest, useFriendRequestActions, useFriendRequests } from "./hooks/friend-requests.ts";
 export { useChangeGoal, useGoals, useRemoveGoal } from "./hooks/goals.ts";
 export { useGroupActions } from "./hooks/groups.ts";
-export { useInspiration, useRateInspiration } from "./hooks/inspiration.ts";
 export {
 	useActiveBotSubtasks,
 	useCreateItem,

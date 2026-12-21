@@ -237,3 +237,14 @@ test("copies only code, resets success after 2.5 seconds and reports clipboard f
 		vi.useRealTimers();
 	}
 });
+
+test("only completed messages with references enabled turn named web links into pills", () => {
+	const body = "[report](https://example.org) [plain](https://name@example.org)";
+	const { container, rerender } = render(<MessageContent body={body} />);
+	const pills = () => container.querySelectorAll(".message-web-reference");
+	expect(pills()).toHaveLength(0);
+	rerender(<MessageContent body={body} enableReferences streaming />);
+	expect(pills()).toHaveLength(0);
+	rerender(<MessageContent body={body} enableReferences />);
+	expect(Array.from(pills(), (link) => link.textContent)).toEqual(["report"]);
+});

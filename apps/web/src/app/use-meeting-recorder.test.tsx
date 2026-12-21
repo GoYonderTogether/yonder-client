@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, expect, test, vi } from "vitest";
 import type { MeetingRecorderState } from "../features/meetings/index.ts";
-import { AppNoticeProvider } from "./app-notice.tsx";
+import { AppNoticeProvider } from "../features/shared/notice.tsx";
 import { useFrameMeeting } from "./use-frame-meeting.ts";
 import { useMeetingRecorder } from "./use-meeting-recorder.ts";
 

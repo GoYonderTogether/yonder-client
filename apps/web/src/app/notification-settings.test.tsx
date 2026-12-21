@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
+import { AppNoticeProvider } from "../features/shared/notice.tsx";
 import {
 	NATIVE_NOTIFICATION_PERMISSION_CHANGED,
 	NOTIFICATION_PREVIEW_ELIGIBLE,
 	requestNotificationsAfterSend,
 	setPushStatus,
 } from "../lib/notification-permission.ts";
-import { AppNoticeProvider } from "./app-notice.tsx";
 import { NotificationPreviewOffer } from "./notification-preview-offer.tsx";
 import { NotificationSettings } from "./notification-settings.tsx";
 

@@ -4,7 +4,7 @@ import { ICON_SIZE } from "@yonder/ui-tokens";
 import { AppWindow } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useAppNotice } from "./app-notice.tsx";
+import { useAppNotice } from "../features/shared/notice.tsx";
 import { BrowserToolbar } from "./browser-toolbar.tsx";
 import { useExternalWebview } from "./use-external-webview.ts";
 
