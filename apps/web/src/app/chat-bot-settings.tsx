@@ -1,10 +1,20 @@
 import type { Member } from "@yonder/protocol";
 import { ListGroup, ListRow } from "@yonder/ui-components";
-import { ApiError, useBot, useContacts, useResetBotConversation } from "@yonder/ui-data";
+import {
+	ApiError,
+	findModelChoice,
+	modelChoices,
+	orderedModelIds,
+	useBot,
+	useChannels,
+	useContacts,
+	useProviders,
+	useResetBotConversation,
+} from "@yonder/ui-data";
 import { ConfirmDialog } from "@yonder/ui-shell";
-import { type ReactNode, useState } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChannelDirectory, ChannelSettings, FeishuExternalConversations } from "../features/me/index.ts";
+import { ChannelDirectory, ChannelSettings, channelStatus, FeishuExternalConversations } from "../features/me/index.ts";
 import { BotForm, BotModelPage, BotSettingsOverview } from "../features/members/index.ts";
 import { useAppNotice } from "../features/shared/notice.tsx";
 import { useLocalChatGptChoices } from "../lib/local-chatgpt-choices.ts";
@@ -41,17 +51,16 @@ export function ChatBotSettings({
 	inline?: boolean;
 }) {
 	const overview = (
-		<BotSettingsOverview
+		<BotOverviewWithValues
 			bot={bot}
 			onEdit={inline ? undefined : () => onOpenPage("profile")}
-			advanced={Boolean(conversationId)}
 			onSoul={() => onOpenPage("soul")}
 			onModel={() => onOpenPage("model")}
 			onChannels={() => onOpenPage("channels")}
 			onDeleted={onDeleted}
 		>
 			{conversationId ? <BotConversationActions key={conversationId} conversationId={conversationId} /> : null}
-		</BotSettingsOverview>
+		</BotOverviewWithValues>
 	);
 	return inline ? overview : <ChatSettingsBody>{overview}</ChatSettingsBody>;
 }
@@ -201,4 +210,26 @@ function ChatBotProfile({
 
 function ChatSettingsBody({ children }: { children: ReactNode }) {
 	return <div className="flex flex-col gap-[var(--spacing-4)] p-[var(--spacing-4)]">{children}</div>;
+}
+
+export function BotOverviewWithValues(props: Omit<ComponentProps<typeof BotSettingsOverview>, "previews">) {
+	const { bot } = props;
+	const { t } = useTranslation();
+	const providers = useProviders();
+	const channels = useChannels();
+	const choices = modelChoices(providers.data);
+	const choice = orderedModelIds(choices, bot.modelOrder, bot.modelChoice)[0];
+	const model = choice ? findModelChoice(choices, choice)?.name : t("models.botModelFollowScene");
+	const connected = channels.data?.items
+		?.filter((c) => c.botId === bot.id && channelStatus(c) === "connected")
+		.map((c) => t(`channels.${c.provider ?? "feishu"}`));
+	return (
+		<BotSettingsOverview
+			{...props}
+			previews={{
+				model: providers.data ? model : undefined,
+				channels: connected && (connected.join(" · ") || t("me.account.noChannels")),
+			}}
+		/>
+	);
 }

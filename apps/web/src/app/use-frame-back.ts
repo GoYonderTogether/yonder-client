@@ -30,7 +30,7 @@ export function useFrameBack({
 		if (live?.tab === "memory") return navigation.back(memoryDetailParent(live.detail));
 		if (!liveMeOpen) return navigation.back(tabPath(live?.tab ?? tab));
 		const state = navigation.currentState();
-		const parent = settingsPagePaths(live.detail, state?.channelOriginBotId).at(-2);
+		const parent = settingsPagePaths(live.detail, state?.channelOriginBotId, state?.deviceOrigin).at(-2);
 		if (parent === "/me/channels")
 			return navigation.back(state?.channelParentPath ?? `${parent}${search}`, state ?? undefined);
 		if (parent?.startsWith("/me/channels/")) return navigation.back(`${parent}${search}`, state ?? undefined);

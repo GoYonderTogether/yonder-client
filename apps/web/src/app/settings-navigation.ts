@@ -14,7 +14,7 @@ export function channelsSettingsPath(botId: string, page?: MessageChannel | "ext
 }
 
 /** Keep the parent pages mounted under their child, including a Bot's shortcut to Channels. */
-export function settingsPagePaths(detail: readonly string[], channelOriginBotId?: string) {
+export function settingsPagePaths(detail: readonly string[], channelOriginBotId?: string, deviceOrigin?: string) {
 	const section = detail[0];
 	if (section === "models" || (section === "bots" && detail[2] === "model")) {
 		const pages = detail.map((_, index) => settingsPath(detail.slice(0, index + 1)));
@@ -27,6 +27,8 @@ export function settingsPagePaths(detail: readonly string[], channelOriginBotId?
 		pages.push(settingsPath(detail));
 	}
 	if (section === "channels" && detail[1] === "external") pages.splice(1, 0, settingsPath(["channels", "feishu"]));
+	if (section === "devices" && deviceOrigin && ["/me/account", "/me/connectors"].includes(deviceOrigin))
+		return [deviceOrigin, ...pages];
 	return section === "channels" && channelOriginBotId
 		? ["/me/bots", botSettingsPath(channelOriginBotId), ...pages]
 		: pages;

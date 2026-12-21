@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useNavigationType } from "react-router";
 
 export interface PageNavigationState {
 	tabLocation?: string;
+	deviceOrigin?: string;
 	channelOriginBotId?: string;
 	channelParentPath?: string;
 }

@@ -77,9 +77,9 @@ test("one node per spot, filled for joined friends, each labelled with its token
 	const nodes = within(track).getAllByRole("listitem");
 	expect(nodes).toHaveLength(5);
 	expect(nodes.filter((node) => node.getAttribute("aria-label")?.includes("已加入"))).toHaveLength(3);
-	expect(nodes[3]).toHaveAttribute("aria-label", "第 4 位好友待邀请，可获得 10M tokens");
+	expect(nodes[3]).toHaveAttribute("aria-label", "第 4 位好友待邀请，可获得 10M 额度");
 	expect(within(track).getAllByText("+10M")).toHaveLength(5);
-	expect(screen.getByText("已获得 30M tokens")).toBeVisible();
+	expect(screen.getByText("已获得 30M 额度")).toBeVisible();
 });
 
 test.each([

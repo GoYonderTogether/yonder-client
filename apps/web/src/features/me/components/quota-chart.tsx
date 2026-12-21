@@ -21,14 +21,13 @@ export function formatExact(value: number, locale: string, signed = false): stri
 	return new Intl.NumberFormat(locale, signed ? { signDisplay: "exceptZero" } : {}).format(value);
 }
 
-/**
- * Every quota figure on every screen reads in one unit, millions (`M`), because one million quota is
- * one yuan and the published prices are per million tokens.
- */
+export function remainingPercent({ granted, remaining }: { granted: number; remaining: number }) {
+	return granted > 0 ? Math.min(100, Math.max(0, (remaining / granted) * 100)) : 0;
+}
 export function formatQuota(value: number, locale: string, signed = false): string {
 	const abs = Math.abs(value);
 	if (abs === 0) return "0";
-	if (abs < 1_000) return `${value < 0 ? "-" : signed ? "+" : ""}<0.001M`;
+	if (abs < 100_000) return formatExact(value, locale, signed);
 	const number = new Intl.NumberFormat(locale, {
 		maximumFractionDigits: abs >= 1_000_000 ? 1 : 3,
 		...(signed ? { signDisplay: "exceptZero" } : {}),
@@ -116,7 +115,7 @@ type Day = UsageOverview["daily"][number];
  */
 export function QuotaChart({
 	overview,
-	pools = POOL_ORDER,
+	pools: requestedPools = POOL_ORDER,
 	onOpenDay,
 }: {
 	overview: UsageOverview;
@@ -128,6 +127,7 @@ export function QuotaChart({
 	const [active, setActive] = useState<string | null>(null);
 	const [table, setTable] = useState(false);
 	const days = overview.daily;
+	const pools = requestedPools.filter((pool) => days.some((day) => (day.cost[pool] ?? 0) > 0));
 	const total = (day: Day) => pools.reduce((sum, pool) => sum + (day.cost[pool] ?? 0), 0);
 	const max = Math.max(0, ...days.map(total));
 	const focused = days.find((day) => day.date === active);

@@ -6,6 +6,7 @@
 export {
 	ChannelDirectory,
 	ChannelsSection,
+	channelStatus,
 	isMessageChannel,
 	type MessageChannel,
 } from "./channels/channel-directory.tsx";

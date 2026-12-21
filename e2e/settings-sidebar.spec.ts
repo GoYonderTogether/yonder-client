@@ -286,3 +286,16 @@ test("mobile chat exposes a single settings button", async ({ browser }) => {
 	await expect(page.getByRole("button", { name: "设置", exact: true })).toHaveCount(1);
 	await context.close();
 });
+
+test("Devices returns to the account shortcut, but a direct link returns to Settings", async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await isolate(page);
+	await page.goto("/me/account");
+	await page.getByRole("button", { name: "查看设备" }).click();
+	await expect(page).toHaveURL(/\/me\/devices$/);
+	await page.getByRole("button", { name: "返回", exact: true }).last().click();
+	await expect(page).toHaveURL(/\/me\/account$/);
+	await page.goto("/me/devices");
+	await page.getByRole("button", { name: "返回", exact: true }).last().click();
+	await expect(page).toHaveURL(/\/me$/);
+});

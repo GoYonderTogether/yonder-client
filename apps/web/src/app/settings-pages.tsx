@@ -23,14 +23,7 @@ import {
 	MeSectionPage,
 } from "../features/me/index.ts";
 import { SettingsFrame } from "../features/me/views/settings-frame.tsx";
-import {
-	BotForm,
-	BotList,
-	BotModelPage,
-	type BotModelSubpage,
-	BotSettingsOverview,
-	botConversation,
-} from "../features/members/index.ts";
+import { BotForm, BotList, BotModelPage, type BotModelSubpage, botConversation } from "../features/members/index.ts";
 import { useChatGptProvider } from "../lib/chatgpt-provider-native.ts";
 import { BUILD_VERSION } from "../lib/config.ts";
 import { useDeviceModelEndpointRegistration } from "../lib/device-model-native.ts";
@@ -39,7 +32,7 @@ import { useLocalChatGptChoices } from "../lib/local-chatgpt-choices.ts";
 import { NotFoundPage } from "../pages/not-found-page.tsx";
 import { UpdateControls } from "../updates/controls.tsx";
 import { useAskMainBot } from "./ask-main-bot.tsx";
-import { BotConversationActions } from "./chat-bot-settings.tsx";
+import { BotConversationActions, BotOverviewWithValues } from "./chat-bot-settings.tsx";
 import { CheckoutEntry } from "./checkout.tsx";
 import { useConnectDevice } from "./connect-device.tsx";
 import { ConnectDeviceDownloads } from "./connect-device-downloads.tsx";
@@ -227,7 +220,7 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 				}
 				return props.onOpen(`/me/${section}/${encodeURIComponent(next)}`);
 			}}
-			onOpenDevices={() => props.onOpen("/me/devices")}
+			onOpenDevices={() => props.onOpen("/me/devices", { deviceOrigin: path })}
 			onTryConnector={(draft) => ask(draft, true)}
 			onAddDevice={connectDevice.onAddDevice}
 			onSignedOut={() => navigate("/sign-in", { replace: true })}
@@ -360,7 +353,7 @@ function BotSettingsPage({
 	if (leaf) return <NotFoundPage />;
 	return (
 		<SettingsPage title={bot.displayName}>
-			<BotSettingsOverview
+			<BotOverviewWithValues
 				bot={bot}
 				showHandle
 				onEdit={() => onOpen(`${path}/profile`)}

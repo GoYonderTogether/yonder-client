@@ -1,7 +1,7 @@
 /** Original, decorative everyday-life scene. Pure SVG also travels with the saved poster. */
 export function InviteLifeIllustration() {
 	return (
-		<svg viewBox="0 0 520 285" width="100%" height="100%" aria-hidden="true" fill="none">
+		<svg data-theme="light" viewBox="0 0 520 285" width="100%" height="100%" aria-hidden="true" fill="none">
 			<path
 				d="M62 214C16 159 54 63 137 47C209 33 239 7 316 30C386 51 442 63 466 125C492 192 438 253 361 254L140 253C104 253 80 238 62 214Z"
 				fill="var(--color-avatar-3-bg)"

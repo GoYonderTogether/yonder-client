@@ -1,6 +1,6 @@
 import type { QuotaPool, QuotaResponse, UsagePurpose } from "@yonder/protocol";
 import { Button, FormSection, ListGroup, ListRow } from "@yonder/ui-components";
-import { useQuota, useQuotaConfig, useQuotaRates, useUsageOverview } from "@yonder/ui-data";
+import { useQuota, useQuotaConfig, useUsageOverview } from "@yonder/ui-data";
 import type { TFunction } from "i18next";
 import { ChartColumn, ChevronRight, Gift } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -11,10 +11,10 @@ import {
 	formatTokens,
 	POOL_ORDER,
 	PoolMeter,
-	poolRule,
 	QuotaChart,
 	type QuotaRange,
 	RangeSwitch,
+	remainingPercent,
 } from "./quota-chart.tsx";
 import {
 	QuotaDayPage,
@@ -87,13 +87,14 @@ function QuotaMeters({ quota, onOpenPool }: { quota: QuotaResponse; onOpenPool: 
 		new Date(quota.cycle.resetsAt),
 	);
 	const monthly = config.data?.monthly.main;
+	const others = POOL_ORDER.filter((pool) => pool !== "main" && pool !== "external" && quota.pools[pool]?.granted > 0);
 	return (
 		<div className="flex flex-col gap-[var(--spacing-4)]">
 			<button
 				type="button"
 				aria-label={t("me.quota.openPool", { pool: t("me.quota.pools.main") })}
 				onClick={() => onOpenPool("main")}
-				className="group flex flex-col gap-[var(--spacing-2)] rounded-[var(--radius-control)] p-[var(--spacing-1)] text-start hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+				className="group flex flex-col gap-[var(--spacing-2)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] p-[var(--spacing-4)] text-start hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
 			>
 				<span className="flex items-center justify-between gap-[var(--spacing-3)] text-caption text-[var(--color-text-secondary)]">
 					<span className="flex items-center gap-[var(--spacing-1)]">
@@ -107,60 +108,31 @@ function QuotaMeters({ quota, onOpenPool }: { quota: QuotaResponse; onOpenPool: 
 						{formatQuota(main.remaining, locale)}
 					</span>
 					<span className="text-body text-[var(--color-text-secondary)]">
-						{t("me.quota.ofGranted", { amount: formatQuota(main.granted, locale) })}
+						{main.granted > 0 && t("me.quota.ofGranted", { amount: formatQuota(main.granted, locale) })}
 					</span>
 				</span>
-				<PoolMeter pool="main" percent={main.remainingPercent} large />
+				<PoolMeter pool="main" percent={remainingPercent(main)} large />
 				<span className="flex justify-end gap-[var(--spacing-3)] text-caption text-[var(--color-text-tertiary)]">
 					<span className="tabular-nums">
-						{t("me.quota.remainingPercent", { percent: Math.round(main.remainingPercent) })}
+						{t("me.quota.remainingPercent", { percent: Math.round(remainingPercent(main)) })}
 					</span>
 				</span>
 			</button>
-			<div className="grid grid-cols-4 gap-[var(--spacing-2)]">
-				{POOL_ORDER.filter((pool) => pool !== "main" && pool in quota.pools).map((pool) => (
-					<button
-						key={pool}
-						type="button"
-						aria-label={t("me.quota.openPool", { pool: t(`me.quota.pools.${pool}`) })}
-						onClick={() => onOpenPool(pool)}
-						className="flex min-w-0 flex-col gap-[var(--spacing-1)] rounded-[var(--radius-control)] bg-[var(--color-bg-subtle)] p-[var(--spacing-3)] text-start hover:bg-[var(--color-bg-subtle-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
-					>
-						<span className="truncate text-caption text-[var(--color-text-secondary)]">
-							{t(`me.quota.pools.${pool}`)}
-						</span>
-						<span className="text-h3 font-semibold text-[var(--color-text-primary)]">
-							{formatQuota(quota.pools[pool].remaining, locale)}
-						</span>
-						<PoolMeter pool={pool} percent={quota.pools[pool].remainingPercent} />
-						<span className="line-clamp-2 text-micro text-[var(--color-text-tertiary)]">
-							{poolRule(pool, quota, t)}
-						</span>
-					</button>
-				))}
-			</div>
-			<UnitNote />
+			{others.length > 0 && (
+				<ListGroup title={t("me.quota.otherBalances")}>
+					{others.map((pool) => (
+						<ListRow
+							key={pool}
+							title={t(`me.quota.pools.${pool}`)}
+							aria-label={t("me.quota.openPool", { pool: t(`me.quota.pools.${pool}`) })}
+							trailing={formatQuota(quota.pools[pool].remaining, locale)}
+							chevron
+							onClick={() => onOpenPool(pool)}
+						/>
+					))}
+				</ListGroup>
+			)}
 		</div>
-	);
-}
-
-function UnitNote() {
-	const { t, i18n } = useTranslation();
-	const locale = i18n.resolvedLanguage ?? i18n.language;
-	const rates = useQuotaRates();
-	if (!rates.data) return null;
-	const yuan = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(1_000_000 / rates.data.quotaPerYuan);
-	const baseline = rates.data.items.find((item) => item.name === rates.data.baseline);
-	return (
-		<p className="px-[var(--spacing-1)] text-caption text-[var(--color-text-tertiary)]">
-			{baseline && baseline.input > 0
-				? t("me.quota.unitNoteTokens", {
-						yuan,
-						name: baseline.name,
-						tokens: formatTokens(1_000_000 / baseline.input, locale),
-					})
-				: t("me.quota.unitNote", { yuan })}
-		</p>
 	);
 }
 
@@ -290,7 +262,6 @@ export function QuotaSection({
 			<ListGroup>
 				<ListRow title={t("me.quota.allRuns")} chevron onClick={() => open({ kind: "runs" })} />
 				<ListRow title={t("me.quota.ledger")} chevron onClick={() => open({ kind: "ledger" })} />
-				<ListRow title={t("me.quota.rates")} chevron onClick={() => open({ kind: "rates" })} />
 			</ListGroup>
 		</div>
 	);
@@ -322,7 +293,25 @@ function Overview({
 				}
 			>
 				{overview.data ? (
-					<QuotaChart overview={overview.data} onOpenDay={onOpenDay} />
+					<>
+						<div className="grid grid-cols-2 gap-[var(--spacing-3)]">
+							{(["input", "output"] as const).map((key) => (
+								<div key={key}>
+									<p className="text-caption text-[var(--color-text-secondary)]">{t(`me.quota.${key}`)}</p>
+									<p className="text-h2 font-semibold tabular-nums">
+										{overview.data.totals.calls > 0 &&
+										overview.data.totals.unknownUsageCalls === overview.data.totals.calls
+											? "—"
+											: formatTokens(overview.data.totals[`${key}Tokens`] ?? 0, locale)}
+									</p>
+								</div>
+							))}
+						</div>
+						{overview.data.totals.unknownUsageCalls > 0 && (
+							<p className="text-caption">{t("me.quota.missing", { count: overview.data.totals.unknownUsageCalls })}</p>
+						)}
+						{overview.data.totals.cost > 0 && <QuotaChart overview={overview.data} onOpenDay={onOpenDay} />}
+					</>
 				) : overview.isError ? (
 					<Button variant="link" onClick={() => void overview.refetch()}>
 						{t("app.retry")}

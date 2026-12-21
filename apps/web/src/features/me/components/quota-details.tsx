@@ -32,6 +32,7 @@ import {
 	QuotaNumber,
 	type QuotaRange,
 	RangeSwitch,
+	remainingPercent,
 } from "./quota-chart.tsx";
 
 // --- Rates ---
@@ -317,9 +318,9 @@ export function QuotaPoolPage({
 				<p className="text-display font-semibold text-[var(--color-text-primary)]">
 					{formatQuota(balance.remaining, locale)}
 				</p>
-				<PoolMeter pool={pool} percent={balance.remainingPercent} large />
+				<PoolMeter pool={pool} percent={remainingPercent(balance)} large />
 				<p className="text-end text-caption tabular-nums text-[var(--color-text-tertiary)]">
-					{t("me.quota.remainingPercent", { percent: Math.round(balance.remainingPercent) })}
+					{t("me.quota.remainingPercent", { percent: Math.round(remainingPercent(balance)) })}
 				</p>
 			</div>
 			<ListGroup title={t("me.quota.poolFacts")}>

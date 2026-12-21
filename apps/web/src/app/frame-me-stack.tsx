@@ -7,6 +7,7 @@ import { settingsPagePaths } from "./settings-navigation.ts";
 export function frameMeStack({
 	section,
 	detail,
+	deviceOrigin,
 	channelOrigin,
 	locationKey,
 	closeLabel,
@@ -16,6 +17,7 @@ export function frameMeStack({
 }: Omit<ComponentProps<typeof SettingsRoutePage>, "path"> & {
 	section: ComponentProps<typeof MeList>["current"];
 	detail: string[];
+	deviceOrigin: string | undefined;
 	channelOrigin: string | undefined;
 	locationKey: string;
 	closeLabel: string;
@@ -24,7 +26,7 @@ export function frameMeStack({
 }): MeStack {
 	return {
 		list: <MeList current={section} onOpen={(id) => page.onOpen(`/me/${id}`)} />,
-		pages: settingsPagePaths(detail, channelOrigin).map((key) => ({
+		pages: settingsPagePaths(detail, channelOrigin, deviceOrigin).map((key) => ({
 			key,
 			content: defer(
 				<SettingsRoutePage key={key.startsWith("/me/models/") ? locationKey : key} path={key} {...page} />,

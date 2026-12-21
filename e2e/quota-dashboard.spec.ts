@@ -48,8 +48,8 @@ const overview = {
 	totals: {
 		calls: 320,
 		cost: 23_766_000,
-		inputTokens: 1,
-		outputTokens: 1,
+		inputTokens: 1_286_000,
+		outputTokens: 87_000,
 		cacheWriteTokens: 0,
 		cacheReadTokens: 0,
 		unknownUsageCalls: 0,
@@ -237,8 +237,8 @@ for (const dark of [false, true]) {
 		await expect(main).toContainText("本月 65M");
 		await expect(main).toContainText("剩 63%");
 		await expect(main).toContainText("补充 20M");
-		await expect(page.getByText("1M 额度 = ¥1，约 标准 1M 输入 token")).toBeVisible();
-		await expect(page.getByText(/^共 [0-9.]+M$/)).toBeVisible();
+		await expect(page.getByText(/额度 = ¥/)).toHaveCount(0);
+		await expect(page.getByText(/^共消耗 [0-9.]+M 额度$/)).toBeVisible();
 		await page.screenshot({ path: info.outputPath("desktop-quota.png"), fullPage: true });
 
 		await page.getByRole("button", { name: /^11\/6，共/ }).hover();
@@ -276,11 +276,9 @@ test.describe("phone", () => {
 			await isolate(page, dark);
 			await page.goto("/me/quota");
 			await expect(page.locator('[data-layout-mode="mobile"]')).toBeVisible();
-			await expect(page.getByRole("button", { name: "查看对外详情" })).toBeVisible();
-			const tiles = page.getByRole("button", { name: /^查看(后台|执行|对外)详情$/ });
-			const boxes = await Promise.all([0, 1, 2].map((index) => tiles.nth(index).boundingBox()));
-			// Three sub-pool tiles share one row.
-			expect(new Set(boxes.map((box) => Math.round(box?.y ?? -1))).size).toBe(1);
+			await expect(page.getByRole("button", { name: "查看对外详情" })).toHaveCount(0);
+			await expect(page.getByText("输入 Token")).toBeVisible();
+			await expect(page.getByRole("button", { name: "查看执行详情" })).toBeVisible();
 			await page.screenshot({ path: info.outputPath("phone-quota.png") });
 			await page.screenshot({ path: info.outputPath("phone-quota-full.png"), fullPage: true });
 			await page.getByRole("button", { name: "表格" }).click();

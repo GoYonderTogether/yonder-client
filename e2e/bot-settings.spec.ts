@@ -86,9 +86,8 @@ for (const phone of [false, true]) {
 				page.getByRole("region", { name: "我", exact: true }).getByText("AI", { exact: true }),
 			).toBeVisible();
 
-			const more = page.getByRole("button", { name: "更多设置", exact: true });
+			await expect(page.getByRole("button", { name: "更多设置" })).toHaveCount(0);
 			await expect(page.getByRole("button", { name: /^角色设定/ })).toBeVisible();
-			await more.click();
 			await expect(page.getByRole("button", { name: /^对外接待/ })).toHaveCount(0);
 			await page.getByRole("button", { name: /^角色设定/ }).click();
 			await expect(page).toHaveURL(new RegExp(`${detailPath}/soul$`));
@@ -101,13 +100,11 @@ for (const phone of [false, true]) {
 			await page.getByRole("button", { name: "保存", exact: true }).click();
 			expect((await saved).postDataJSON()).toEqual({ content: "先说结论，再补充依据。" });
 			await expect(page).toHaveURL(new RegExp(`${detailPath}$`));
-			if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
 			await page.getByRole("button", { name: /^角色设定/ }).click();
 			await expect(preferenceField).toHaveValue("先说结论，再补充依据。");
 
 			await back.click();
 			await expect(page).toHaveURL(new RegExp(`${detailPath}$`));
-			if ((await more.getAttribute("aria-expanded")) !== "true") await more.click();
 			await page.getByRole("button", { name: "渠道", exact: true }).click();
 			await expect(page).toHaveURL(new RegExp(`/me/channels\\?bot=${settingsBot.id}$`));
 			await expect(page.getByRole("radio", { name: "更名助手", exact: true })).toBeChecked();

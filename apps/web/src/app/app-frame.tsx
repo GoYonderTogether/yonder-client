@@ -276,6 +276,7 @@ function Frame() {
 		? frameMeStack({
 				section,
 				detail: settingsDetail,
+				deviceOrigin: settingsState?.deviceOrigin,
 				channelOrigin: settingsState?.channelOriginBotId,
 				locationKey: location.key,
 				closeLabel: t("app.close"),

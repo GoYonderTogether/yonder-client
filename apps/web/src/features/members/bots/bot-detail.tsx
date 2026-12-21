@@ -1,7 +1,7 @@
 import type { Conversation, Member, Schedule } from "@yonder/protocol";
 import { Avatar, ListGroup, ListRow } from "@yonder/ui-components";
 import { useConversations, useDeleteBot, useSchedules } from "@yonder/ui-data";
-import { ChevronDown } from "lucide-react";
+
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "../group/confirm-dialog.tsx";
@@ -38,7 +38,7 @@ export function BotSettingsOverview({
 	onChannels,
 	onDeleted,
 	onSoul,
-	advanced = false,
+	previews,
 	children,
 }: {
 	bot: Member;
@@ -48,12 +48,11 @@ export function BotSettingsOverview({
 	onChannels: () => void;
 	onDeleted: (conversationId: string | undefined) => void;
 	onSoul: () => void;
-	advanced?: boolean;
+	previews?: { model: string | undefined; channels: string | undefined };
 	children?: ReactNode;
 }) {
 	const { t } = useTranslation();
-	const [showMore, setExpanded] = useState(false);
-	const expanded = advanced || showMore;
+
 	return (
 		<div className="flex flex-col gap-[var(--spacing-3)]">
 			{onEdit && (
@@ -70,32 +69,23 @@ export function BotSettingsOverview({
 			)}
 			<ListGroup>
 				<ListRow title={t("botStatus.soul")} chevron onClick={onSoul} />
-				{!advanced && (
-					<ListRow
-						title={t("bots.moreSettings")}
-						aria-expanded={expanded}
-						onClick={() => setExpanded(!expanded)}
-						trailing={
-							<ChevronDown
-								aria-hidden
-								className={`size-[var(--icon-sm)] motion-safe:transition-transform duration-[var(--duration-fast)] ${expanded ? "rotate-180" : ""}`}
-							/>
-						}
-					/>
-				)}
-				{expanded && (
-					<>
-						<ListRow title={t("models.botModelTitle")} chevron onClick={onModel} />
-						<ListRow title={t("bots.channels")} chevron onClick={onChannels} />
-					</>
-				)}
+				<ListRow
+					title={t("models.botModelTitle")}
+					aria-label={t("models.botModelTitle")}
+					trailing={previews?.model}
+					chevron
+					onClick={onModel}
+				/>
+				<ListRow
+					title={t("bots.channels")}
+					aria-label={t("bots.channels")}
+					trailing={previews?.channels}
+					chevron
+					onClick={onChannels}
+				/>
 			</ListGroup>
-			{expanded ? (
-				<>
-					{children}
-					<BotRemoval bot={bot} onDeleted={onDeleted} />
-				</>
-			) : null}
+			{children}
+			<BotRemoval bot={bot} onDeleted={onDeleted} />
 		</div>
 	);
 }

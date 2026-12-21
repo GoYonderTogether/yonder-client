@@ -66,11 +66,11 @@ export function InviteSection() {
 			setFailure("share");
 		}
 	}
-	const pill = "!rounded-[var(--radius-full)]";
+	const pill = "!rounded-[var(--radius-full)] whitespace-nowrap px-[var(--spacing-2)]!";
 	return (
 		<>
-			<div className="@container rounded-[var(--radius-panel)] bg-[var(--color-bg-chrome)] p-[var(--spacing-3)]">
-				<section className="relative grid gap-[var(--spacing-5)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] p-[var(--spacing-5)] @[40rem]:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] @[40rem]:items-center @[40rem]:gap-[var(--spacing-8)] @[40rem]:p-[var(--spacing-6)]">
+			<div className="@container rounded-[var(--radius-panel)] bg-[var(--color-bg-chrome)]">
+				<section className="relative grid gap-[var(--spacing-5)] rounded-[var(--radius-card)] bg-[var(--color-bg-card-chrome)] p-[var(--spacing-4)] @[40rem]:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] @[40rem]:items-center @[40rem]:gap-[var(--spacing-8)] @[40rem]:p-[var(--spacing-6)]">
 					<Button
 						size="sm"
 						variant="ghost"
@@ -95,12 +95,16 @@ export function InviteSection() {
 						<p className="text-caption font-medium text-[var(--color-accent-text)]">{t("inviteExperience.tagline")}</p>
 					</div>
 					<div className="flex min-w-0 flex-col gap-[var(--spacing-4)]">
-						<InviteTrack spots={spots} joined={joined} reward={formatQuota(rewardRule.inviterGets, locale)} />
+						{rewardRule.inviterGets > 0 && (
+							<InviteTrack spots={spots} joined={joined} reward={formatQuota(rewardRule.inviterGets, locale)} />
+						)}
 						<p className="flex flex-wrap justify-between gap-x-[var(--spacing-3)] text-caption text-[var(--color-text-secondary)]">
 							<span>{status}</span>
-							<span className="tabular-nums">
-								{t("inviteExperience.received", { amount: formatQuota(stats.grantedTotal, locale) })}
-							</span>
+							{(stats.grantedTotal > 0 || rewardRule.inviterGets > 0) && (
+								<span className="tabular-nums">
+									{t("inviteExperience.received", { amount: formatQuota(stats.grantedTotal, locale) })}
+								</span>
+							)}
 						</p>
 						<div className="flex items-center gap-[var(--spacing-3)] rounded-[var(--radius-control)] bg-[var(--color-bg-base)] py-[var(--spacing-2)] ps-[var(--spacing-4)] pe-[var(--spacing-2)]">
 							<span className="flex min-w-0 flex-1 flex-col">
@@ -117,7 +121,7 @@ export function InviteSection() {
 								{copied === "code" ? t("app.copied") : t("inviteExperience.copyCode")}
 							</Button>
 						</div>
-						<div className="grid grid-cols-3 gap-[var(--spacing-2)]">
+						<div className="grid grid-cols-2 gap-[var(--spacing-2)] @[30rem]:grid-cols-3">
 							<Button disabled={full} onClick={() => void copy(link, "link")} className={pill}>
 								<Link2 aria-hidden="true" />
 								{copied === "link" ? t("app.copied") : t("inviteExperience.copyLink")}
@@ -126,7 +130,12 @@ export function InviteSection() {
 								<QrCode aria-hidden="true" />
 								{t("inviteExperience.shareCard")}
 							</Button>
-							<Button disabled={full} variant="primary" onClick={() => void share()} className={pill}>
+							<Button
+								disabled={full}
+								variant="primary"
+								onClick={() => void share()}
+								className={`${pill} col-span-full @[30rem]:col-span-1`}
+							>
 								<Share2 aria-hidden="true" />
 								{t("inviteExperience.shareNow")}
 							</Button>

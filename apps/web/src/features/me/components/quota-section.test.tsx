@@ -89,17 +89,16 @@ function show(locale: "zh-CN" | "en", onOpenPage = vi.fn()) {
 	return onOpenPage;
 }
 
-test("the first screen shows every pool in millions, the unit and where the quota went", () => {
+test("the first screen shows available balances and usage without pricing or the retired external pool", () => {
 	show("zh-CN");
 	const main = screen.getByRole("button", { name: "查看主额度详情" });
 	expect(main).toHaveTextContent("41.2M");
 	expect(main).toHaveTextContent("/ 本月 65M");
 	expect(screen.getByRole("button", { name: "查看执行详情" })).toHaveTextContent("0.4M");
-	expect(screen.getByRole("button", { name: "查看执行详情" })).toHaveTextContent("用完按 1.2 倍扣主额度");
-	expect(screen.getByRole("button", { name: "查看后台详情" })).toHaveTextContent("用完扣主额度");
-	expect(screen.getByRole("button", { name: "查看对外详情" })).toHaveTextContent("用完不扣主额度");
-	expect(screen.getByText("1M 额度 = ¥1，约 Standard 1M 输入 token")).toBeVisible();
-	expect(screen.getByText("共 3M")).toBeVisible();
+	expect(screen.queryByRole("button", { name: "查看对外详情" })).toBeNull();
+	expect(screen.queryByText(/额度 = ¥/)).toBeNull();
+	expect(screen.getByText("输入 Token")).toBeVisible();
+	expect(screen.getByText("共消耗 3M 额度")).toBeVisible();
 	expect(screen.getByRole("button", { name: /和 Bot 聊天/ })).toHaveTextContent("67%");
 	// No per-call list on the first screen; it lives behind 「全部记录」.
 	expect(screen.queryByText("模型调用")).toBeNull();
