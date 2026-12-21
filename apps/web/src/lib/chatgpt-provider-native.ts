@@ -51,6 +51,7 @@ export function useChatGptProvider(): MeSectionPageProps["chatGptProvider"] {
 			cancel: () => call("cancel"),
 			save: (settings) => change("save", { settings }),
 			share: (accountId, model) => change("share", { accountId, model }),
+			setEffort: (accountId, model, effort) => change("set_effort", { accountId, model, effort }),
 			async makePrimary(accountId, model) {
 				await promoteSubscription({
 					accountId,

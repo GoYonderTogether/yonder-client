@@ -820,37 +820,46 @@ test("desktop Codex subscription waits for its own relay and replaces both accou
 	const model = "gpt-6.3-astra";
 	const accountId = "selected";
 	const nativeCalls: string[] = [];
+	let effort: string | null = null;
 	let authorized = false;
 	let discovered = false;
 	let shared = false;
 	let reads = 0;
-	await page.exposeFunction("codexFixture", (command: string, args: { accountId?: string; model?: string }) => {
-		if (command === "authorize") authorized = true;
-		if (!authorized) return null;
-		if (command === "models") discovered = true;
-		if (command === "quota") return { windows: [], unlimited: true };
-		if (command === "test" || command === "share") {
-			nativeCalls.push([command, args.accountId, args.model].join("/"));
-			if (command === "test") return { text: "OK" };
-			shared = true;
-		}
-		return {
-			name: "OpenAI",
-			saved: true,
-			note: null,
-			selectedAccountId: accountId,
-			selectedModel: discovered ? model : null,
-			accounts: [
-				{
-					id: accountId,
-					email: "selected@example.test",
-					status: "connected",
-					models: discovered ? [{ id: model, label: "GPT-6.3-Astra" }] : [],
-					...(shared ? { botEndpointId: endpoint.endpointId, botModel: model } : {}),
-				},
-			],
-		};
-	});
+	await page.exposeFunction(
+		"codexFixture",
+		(command: string, args: { accountId?: string; model?: string; effort?: string | null }) => {
+			if (command === "authorize") authorized = true;
+			if (!authorized) return null;
+			if (command === "set_effort" && args.accountId === accountId && args.model === model)
+				effort = args.effort ?? null;
+			if (command === "models") discovered = true;
+			if (command === "quota") return { windows: [], unlimited: true };
+			if (command === "test" || command === "share") {
+				nativeCalls.push([command, args.accountId, args.model].join("/"));
+				if (command === "test") return { text: "OK" };
+				shared = true;
+			}
+			return {
+				name: "OpenAI",
+				saved: true,
+				note: null,
+				selectedAccountId: accountId,
+				selectedModel: discovered ? model : null,
+				accounts: [
+					{
+						id: accountId,
+						email: "selected@example.test",
+						status: "connected",
+						modelEfforts: effort ? { [model]: effort } : {},
+						models: discovered
+							? [{ id: model, label: "GPT-6.3-Astra", efforts: ["low", "medium", "high", "xhigh"] }]
+							: [],
+						...(shared ? { botEndpointId: endpoint.endpointId, botModel: model } : {}),
+					},
+				],
+			};
+		},
+	);
 	await page.addInitScript(() => {
 		Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0)" });
 		localStorage.setItem("dev.yonder.desktop.refresh-token", "browser-fixture");
@@ -923,6 +932,19 @@ test("desktop Codex subscription waits for its own relay and replaces both accou
 	const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
 	await page.getByRole("button", { name: /^接入 ChatGPT \/ Codex/ }).click();
 	await click("使用 ChatGPT 继续");
+	await expect(page.getByText("已获取 1 个模型")).toBeVisible();
+	await capture(page, "effort");
+	const effortField = page.getByRole("button", { name: /^推理强度:/ });
+	await effortField.click();
+	await expect(page.getByRole("option")).toHaveText(["自动", "low", "medium", "high", "xhigh"]);
+	await expect(page.getByRole("option", { name: "xhigh" })).toBeInViewport({ ratio: 1 });
+	await capture(page, "effort-menu");
+	await page.getByRole("option", { name: "xhigh" }).click();
+	await expect(effortField).toHaveText("xhigh");
+	expect(effort).toBe("xhigh");
+	await page.reload();
+	await expect(effortField).toHaveText("xhigh");
+	await capture(page, "effort-selected");
 	await click("设为主模型");
 	await expect(page.getByText(/消耗 ChatGPT 订阅额度/)).toBeVisible();
 	expect(nativeCalls).toEqual([]);

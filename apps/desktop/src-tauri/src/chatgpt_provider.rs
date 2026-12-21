@@ -190,6 +190,29 @@ pub async fn chatgpt_provider_save(
 }
 
 #[tauri::command]
+pub async fn chatgpt_provider_set_effort(
+    window: WebviewWindow,
+    app: AppHandle,
+    device: State<'_, DeviceModelState>,
+    state: State<'_, ProviderState>,
+    context: Context,
+    account_id: String,
+    model: String,
+    effort: Option<String>,
+) -> Result<ProviderView, Error> {
+    let (generation, _) = device.watch_scope(&window, &context)?;
+    let _mutation = state.mutations.lock().await;
+    let store = Storage::new(&app, &context)?;
+    let _disk = store.lock()?;
+    device.in_scope(&context, generation, || {
+        let mut provider = required(store.read()?)?;
+        provider.account_mut(&account_id)?.set_effort(model, effort)?;
+        store.write(&provider)?;
+        Ok(provider.into())
+    })
+}
+
+#[tauri::command]
 pub async fn chatgpt_provider_disconnect(
     window: WebviewWindow,
     app: AppHandle,
@@ -276,7 +299,7 @@ pub async fn chatgpt_provider_quota(
 ) -> Result<crate::chatgpt_provider_http::Quota, Error> {
     let (generation, mut logout) = device.watch_scope(&window, &context)?;
     let store = Storage::new(&app, &context)?;
-    let (token, workspace) = access_with_account(
+    let (token, workspace, _) = access_with_account(
         &device,
         &state,
         &store,
@@ -303,7 +326,7 @@ pub(crate) async fn access_with_account(
     generation: u64,
     account_id: &str,
     selection: Option<(&str, Option<&str>)>,
-) -> Result<(String, Option<String>), Error> {
+) -> Result<(String, Option<String>, Option<String>), Error> {
     let _mutation = state.mutations.lock().await;
     let _disk = store.lock()?;
     let mut provider = device.in_scope(context, generation, || required(store.read()?))?;
@@ -311,21 +334,10 @@ pub(crate) async fn access_with_account(
     if matches!(account.status, Status::NeedsReauth) {
         return Err("needs_reauth");
     }
-    if let Some((model, effort)) = selection {
-        let selected = account
-            .models
-            .iter()
-            .find(|item| item.id == model)
-            .ok_or("model_unavailable")?;
-        if effort.is_some_and(|effort| {
-            !selected
-                .efforts
-                .as_ref()
-                .is_some_and(|values| values.iter().any(|value| value == effort))
-        }) {
-            return Err("effort_unavailable");
-        }
-    }
+    let effort = match selection {
+        Some((model, requested)) => account.resolve_effort(model, requested)?,
+        None => None,
+    };
     let now = oauth::unix_now();
     if account.credentials.refresh_due(now) {
         match oauth::refresh(&account.credentials).await {
@@ -337,7 +349,7 @@ pub(crate) async fn access_with_account(
             }
             Err(error) => return Err(error),
         }
-        let token = (account.credentials.access_token.clone(), account.credentials.chatgpt_account_id.clone());
+        let token = (account.credentials.access_token.clone(), account.credentials.chatgpt_account_id.clone(), effort);
         let needs_reauth = matches!(account.status, Status::NeedsReauth);
         device.in_scope(context, generation, || store.write(&provider))?;
         if needs_reauth {
@@ -348,7 +360,7 @@ pub(crate) async fn access_with_account(
     if now >= account.credentials.expires_at {
         return Err("refresh_too_early");
     }
-    Ok((account.credentials.access_token.clone(), account.credentials.chatgpt_account_id.clone()))
+    Ok((account.credentials.access_token.clone(), account.credentials.chatgpt_account_id.clone(), effort))
 }
 
 pub(crate) fn status_for<T>(result: &Result<T, Error>) -> Option<Status> {
@@ -371,7 +383,7 @@ pub async fn chatgpt_provider_models(
 ) -> Result<ProviderView, Error> {
     let (generation, mut logout) = device.watch_scope(&window, &context)?;
     let store = Storage::new(&app, &context)?;
-    let (token, workspace) = access_with_account(
+    let (token, workspace, _) = access_with_account(
         &device,
         &state,
         &store,
@@ -392,7 +404,7 @@ pub async fn chatgpt_provider_models(
         if account.credentials.access_token == token {
             match &result {
                 Ok(models) => {
-                    account.models = models.clone();
+                    account.refresh_models(models.clone());
                     provider.reconcile_selection();
                     store.write(&provider)?;
                 }

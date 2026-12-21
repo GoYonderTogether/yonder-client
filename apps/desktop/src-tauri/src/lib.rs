@@ -383,6 +383,7 @@ pub fn run() {
             chatgpt_provider::chatgpt_provider_authorize,
             chatgpt_provider::chatgpt_provider_cancel,
             chatgpt_provider::chatgpt_provider_save,
+            chatgpt_provider::chatgpt_provider_set_effort,
             chatgpt_relay::chatgpt_provider_share,
             chatgpt_relay::device_model_subscriptions,
             chatgpt_provider::chatgpt_provider_disconnect,

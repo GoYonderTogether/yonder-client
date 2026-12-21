@@ -10,8 +10,12 @@ export interface ListboxOption {
 }
 
 /** The listbox's panel: the shared menu surface, at least as wide as its trigger. */
-export function Popover({ children }: { children: ReactNode }) {
-	return <MenuSurface className="min-w-full">{children}</MenuSurface>;
+export function Popover({ children, side = "bottom" }: { children: ReactNode; side?: "top" | "bottom" }) {
+	return (
+		<MenuSurface side={side} className="min-w-full">
+			{children}
+		</MenuSurface>
+	);
 }
 
 export interface ListboxProps {
@@ -24,12 +28,14 @@ export interface ListboxProps {
 	invalid?: boolean | undefined;
 	describedBy?: string | undefined;
 	className?: string;
+	side?: "top" | "bottom";
 	triggerClassName?: string;
 	children?: ReactNode;
 }
 
 /** A small anchored picker. The opened list owns focus; Escape returns it to the trigger. */
 export function Listbox({
+	side = "bottom",
 	label,
 	value,
 	options,
@@ -134,7 +140,7 @@ export function Listbox({
 				<ChevronDown aria-hidden="true" className="size-[var(--icon-sm)] shrink-0" />
 			</button>
 			{open && !disabled ? (
-				<Popover>
+				<Popover side={side}>
 					<div
 						id={listId}
 						role="listbox"

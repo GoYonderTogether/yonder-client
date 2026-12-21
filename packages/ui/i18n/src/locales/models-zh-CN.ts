@@ -225,6 +225,8 @@ export const modelMessagesZhCN = {
 	botModelHint: "{{name}} 用哪个模型回答。选「跟随主模型」就回到默认。",
 	metadataSource: "上下文长度和能力来自供应商。",
 	chatGpt: {
+		effort: "推理强度",
+		auto: "自动",
 		connect: "接入 ChatGPT / Codex",
 		intro: "登录后自动获取可用模型，可设为主模型。",
 		loading: "正在获取 Codex 模型…",
@@ -264,6 +266,7 @@ export const modelMessagesZhCN = {
 			usage_limit: "已达用量限制",
 		},
 		error: {
+			effort: "未能保存推理强度，请重试。",
 			primary: "未能设为主模型，请检查这台电脑的连接后重试。",
 			share: "无法更新 Bot 授权，请重试。",
 			authorize: "无法连接 ChatGPT，请重试。",

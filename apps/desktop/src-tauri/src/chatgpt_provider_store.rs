@@ -8,6 +8,7 @@ use ring::aead;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::BTreeMap,
     fs::{self, File, OpenOptions, TryLockError},
     io::{self, Read, Write},
     path::PathBuf,
@@ -72,6 +73,8 @@ pub(crate) struct Account {
     pub(crate) credentials: Credentials,
     pub(crate) status: Status,
     pub(crate) models: Vec<Model>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) model_efforts: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) relay: Option<crate::chatgpt_relay::Grant>,
 }
@@ -95,6 +98,8 @@ pub struct ProviderView {
 
 #[derive(Serialize)]
 struct AccountView {
+    #[serde(rename = "modelEfforts", skip_serializing_if = "BTreeMap::is_empty")]
+    model_efforts: BTreeMap<String, String>,
     #[serde(rename = "botModel", skip_serializing_if = "Option::is_none")]
     bot_model: Option<String>,
     #[serde(rename = "botEndpointId", skip_serializing_if = "Option::is_none")]
@@ -115,6 +120,7 @@ impl From<Provider> for ProviderView {
                 .into_iter()
                 .map(|account| AccountView {
                     bot_endpoint_id: account.approved_model().map(|(grant, _)| grant.endpoint_id.clone()),
+                    model_efforts: account.model_efforts,
                     bot_model: account.relay.and_then(|grant| grant.model),
                     id: account.id,
                     email: account.credentials.email,
@@ -123,6 +129,41 @@ impl From<Provider> for ProviderView {
                 })
                 .collect(),
         }
+    }
+}
+
+impl Account {
+    fn validate_effort(&self, model: &str, effort: Option<&str>) -> Result<(), Error> {
+        let selected = self.models.iter().find(|item| item.id == model).ok_or("model_unavailable")?;
+        if effort.is_some_and(|value| !selected.efforts.as_ref()
+            .is_some_and(|levels| levels.iter().any(|level| level == value))) {
+            return Err("effort_unavailable");
+        }
+        Ok(())
+    }
+
+    pub(crate) fn set_effort(&mut self, model: String, effort: Option<String>) -> Result<(), Error> {
+        self.validate_effort(&model, effort.as_deref())?;
+        if let Some(value) = effort {
+            self.model_efforts.insert(model, value);
+        } else {
+            self.model_efforts.remove(&model);
+        }
+        Ok(())
+    }
+
+    // An explicit subscription preference wins locally, including on a relayed Bot turn.
+    pub(crate) fn resolve_effort(&self, model: &str, requested: Option<&str>) -> Result<Option<String>, Error> {
+        let value = self.model_efforts.get(model).map(String::as_str).or(requested);
+        self.validate_effort(model, value)?;
+        Ok(value.map(str::to_owned))
+    }
+
+    pub(crate) fn refresh_models(&mut self, models: Vec<Model>) {
+        self.model_efforts.retain(|id, value| models.iter().any(|model| {
+            model.id == *id && model.efforts.as_ref().is_some_and(|levels| levels.contains(value))
+        }));
+        self.models = models;
     }
 }
 
@@ -223,6 +264,7 @@ impl Provider {
                 credentials,
                 status: Status::Connected,
                 models: Vec::new(),
+                model_efforts: BTreeMap::new(),
                 relay: None,
             });
         }
@@ -532,4 +574,32 @@ mod tests {
             }),
         );
     }
+    #[test]
+    fn effort_is_local_to_account_and_model_and_survives_reload() {
+        let mut provider = Provider::new().unwrap();
+        for id in ["one", "two"] {
+            let mut login = credentials(id);
+            login.subject = id.into();
+            provider.connect(id.into(), login, false, None).unwrap();
+            provider.account_mut(id).unwrap().refresh_models(serde_json::from_value(json!([
+                {"id":"astra","label":"Astra","efforts":["high","persistent"]},
+                {"id":"other","label":"Other","efforts":["high"]}
+            ])).unwrap());
+        }
+        let account = provider.account_mut("one").unwrap();
+        assert_eq!(account.set_effort("astra".into(), Some("ultra".into())), Err("effort_unavailable"));
+        account.set_effort("astra".into(), Some("persistent".into())).unwrap();
+        let mut provider: Provider = serde_json::from_value(serde_json::to_value(provider).unwrap()).unwrap();
+        assert_eq!(provider.account("two").unwrap().resolve_effort("astra", None), Ok(None));
+        let account = provider.account_mut("one").unwrap();
+        assert_eq!(account.resolve_effort("other", None), Ok(None));
+        assert_eq!(account.resolve_effort("astra", Some("high")), Ok(Some("persistent".into())));
+        assert_eq!(account.resolve_effort("astra", None), Ok(Some("persistent".into())));
+        account.set_effort("astra".into(), None).unwrap();
+        assert_eq!(account.resolve_effort("astra", Some("high")), Ok(Some("high".into())));
+        account.set_effort("astra".into(), Some("persistent".into())).unwrap();
+        account.refresh_models(vec![]);
+        assert!(account.model_efforts.is_empty());
+    }
+
 }

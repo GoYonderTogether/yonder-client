@@ -225,6 +225,8 @@ export const modelMessagesEn = {
 	botModelHint: "The model {{name}} answers with. Pick “Follow the main model” to go back to the default.",
 	metadataSource: "Context length and capabilities are from the provider.",
 	chatGpt: {
+		effort: "Reasoning effort",
+		auto: "Auto",
 		connect: "Connect ChatGPT / Codex",
 		intro: "Sign in to load available models and choose a primary model.",
 		loading: "Loading Codex models…",
@@ -264,6 +266,7 @@ export const modelMessagesEn = {
 			usage_limit: "Usage limit reached",
 		},
 		error: {
+			effort: "Could not save reasoning effort. Try again.",
 			primary: "Could not set the primary model. Check this computer’s connection and try again.",
 			share: "Could not update Bot access. Try again.",
 			authorize: "Could not connect to ChatGPT. Try again.",

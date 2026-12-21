@@ -103,6 +103,8 @@ impl SseFrames {
             } else if let Some(name) = line.strip_prefix("event:").filter(|_| self.wire != Wire::OpenAi) {
                 if self.event_name.is_some() || name.len() > 65 { return Err("invalid_response"); }
                 self.event_name = Some(name.trim().to_owned());
+            } else if self.wire == Wire::OpenAiResponses && (line.starts_with("id:") || line.starts_with("retry:")) {
+                // SSE transport metadata is not part of the event payload.
             } else if !line.starts_with(':') {
                 return Err("invalid_response");
             }

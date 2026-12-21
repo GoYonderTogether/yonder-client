@@ -14,7 +14,7 @@ import {
 } from "./chatgpt-provider-settings.ts";
 import { ChatGptQuotaButton } from "./chatgpt-quota.tsx";
 
-type Operation = "primary" | "share" | "authorize" | "test" | "models" | "disconnect" | "remove";
+type Operation = "effort" | "primary" | "share" | "authorize" | "test" | "models" | "disconnect" | "remove";
 
 function accountLabel(email: string) {
 	const at = email.lastIndexOf("@");
@@ -64,6 +64,10 @@ export function ChatGptProviderEditor({
 	);
 	const accounts = provider?.accounts ?? [];
 	const selected = accounts.find(({ id }) => id === draft.selectedAccountId);
+	const catalogModel = selected?.models.find((item) => item.id === draft.selectedModel);
+	const efforts = catalogModel?.efforts ?? [];
+	const effort = catalogModel && selected?.modelEfforts?.[catalogModel.id];
+	const setEffort = adapter.setEffort;
 
 	useEffect(() => {
 		active.current = true;
@@ -373,9 +377,15 @@ export function ChatGptProviderEditor({
 							</Button>
 						</div>
 					) : null}
-					<div className="grid items-end gap-x-[var(--spacing-4)] gap-y-[var(--spacing-3)] sm:grid-cols-[1fr_auto]">
+					<div
+						className={cn(
+							"grid items-end gap-x-[var(--spacing-4)] gap-y-[var(--spacing-3)]",
+							setEffort && efforts.length ? "sm:grid-cols-[1fr_1fr_auto]" : "sm:grid-cols-[1fr_auto]",
+						)}
+					>
 						{selected.models.length > 0 ? (
 							<SelectField
+								side="top"
 								label={t("models.modelsTitle")}
 								value={draft.selectedModel ?? ""}
 								options={selected.models.map(({ id, label }) => ({ value: id, label }))}
@@ -384,6 +394,21 @@ export function ChatGptProviderEditor({
 									void persist({ ...draft, selectedModel: model });
 									setTestResult(null);
 								}}
+							/>
+						) : null}
+						{setEffort && catalogModel && efforts.length > 0 ? (
+							<SelectField
+								side="top"
+								label={t("models.chatGpt.effort")}
+								value={effort && efforts.includes(effort) ? effort : ""}
+								options={[
+									{ value: "", label: t("models.chatGpt.auto") },
+									...efforts.map((value) => ({ value, label: value })),
+								]}
+								disabled={busy}
+								onChange={(level) =>
+									void run("effort", () => setEffort(selected.id, catalogModel.id, level || null), accept)
+								}
 							/>
 						) : null}
 						{adapter.share && (selected.botModel || draft.selectedModel) ? (

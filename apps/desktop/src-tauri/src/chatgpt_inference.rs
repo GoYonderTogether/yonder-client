@@ -232,7 +232,7 @@ async fn complete(
         mut logout,
     } = scope;
     let store = Storage::new(app, context)?;
-    let (token, workspace) = access_with_account(
+    let (token, workspace, selected_effort) = access_with_account(
         device,
         provider,
         &store,
@@ -247,7 +247,7 @@ async fn complete(
         logout.changed(),
         race(
             cancel,
-            http::stream(&token, workspace.as_deref(), model, messages, effort, |delta| {
+            http::stream(&token, workspace.as_deref(), model, messages, selected_effort.as_deref(), |delta| {
                 device.in_scope(context, generation, || {
                     output.push(delta, &token, &mut emit)
                 })

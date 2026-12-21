@@ -148,8 +148,10 @@ fn efforts(entry: &Value) -> Vec<String> {
         .into_iter()
         .flatten()
     {
-        if let Some(effort @ ("none" | "low" | "medium" | "high" | "xhigh")) =
-            item.get("effort").and_then(Value::as_str)
+        if let Some(
+            effort
+            @ ("none" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra" | "persistent"),
+        ) = item.get("effort").and_then(Value::as_str)
         {
             if !values.iter().any(|value| value == effort) {
                 values.push(effort.to_owned());
@@ -319,18 +321,17 @@ async fn receive(
     mut emit: impl FnMut(String) -> Result<(), Error>,
 ) -> Result<(), Error> {
     let mut response = accepted(response).await?;
-    if !response
-        .headers()
-        .get("content-type")
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| {
-            value
-                .split(';')
-                .next()
-                .is_some_and(|mime| mime.trim().eq_ignore_ascii_case("text/event-stream"))
-        })
-    {
-        return Err("invalid_response");
+    // The Codex subscription endpoint can return HTTP 200 with no Content-Type.
+    // Still require a valid SSE stream ending in response.completed.
+    if let Some(header) = response.headers().get("content-type") {
+        let mime = header.to_str().map_err(|_| "invalid_response")?;
+        if !mime
+            .split(';')
+            .next()
+            .is_some_and(|mime| mime.trim().eq_ignore_ascii_case("text/event-stream"))
+        {
+            return Err("invalid_response");
+        }
     }
     let mut parser = codex_parser();
     let mut guard = ResponseGuard {
@@ -352,6 +353,7 @@ async fn receive(
 #[derive(Default)]
 struct ResponseGuard {
     require_astra: bool,
+    saw_text: bool,
     held: Vec<String>,
     prefix: String,
 }
@@ -378,7 +380,7 @@ impl ResponseGuard {
         emit: &mut impl FnMut(String) -> Result<(), Error>,
     ) -> Result<(), Error> {
         let payload = frame.strip_prefix("data: ").ok_or("invalid_response")?;
-        let event: Value = serde_json::from_str(payload).map_err(|_| "invalid_response")?;
+        let mut event: Value = serde_json::from_str(payload).map_err(|_| "invalid_response")?;
         // Error bodies can mention account details. Map their code locally and never forward them.
         response_event(&event, &mut |_| Ok(()))?;
         if self.require_astra
@@ -387,17 +389,62 @@ impl ResponseGuard {
                 Some("response.created" | "response.completed")
             )
         {
-            if let Some(model) = event.pointer("/response/model") {
+            if let Some(model) = event
+                .pointer("/response/model")
+                .filter(|value| !value.is_null())
+            {
                 if !model.as_str().is_some_and(matches_astra) {
                     return Err("model_unavailable");
                 }
             }
         }
+        // Only the delivery status, usage, model and effort are needed downstream.
+        // Request echoes and provider metadata may contain workspace identifiers.
+        let mut final_text = String::new();
+        if event["type"] == "response.completed" {
+            let response = &event["response"];
+            if !response["error"].is_null()
+                || (!response["status"].is_null() && response["status"] != "completed")
+            {
+                return Err("upstream_rejected");
+            }
+            if !self.saw_text {
+                for item in response["output"].as_array().into_iter().flatten() {
+                    if item["type"] == "message" && item["role"] == "assistant" {
+                        for part in item["content"].as_array().into_iter().flatten() {
+                            if part["type"] == "output_text" {
+                                if let Some(text) = part["text"].as_str() {
+                                    final_text.push_str(text);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if event["type"] == "response.output_text.delta"
+            && event["delta"].as_str().is_some_and(|s| !s.is_empty())
+        {
+            self.saw_text = true;
+        }
+        let frame = if let Some(response) = event.get_mut("response").and_then(Value::as_object_mut)
+        {
+            response.retain(|key, _| {
+                matches!(key.as_str(), "model" | "usage" | "status" | "reasoning")
+            });
+            if let Some(reasoning) = response.get_mut("reasoning").and_then(Value::as_object_mut) {
+                reasoning.retain(|key, _| key == "effort");
+            }
+            format!("data: {event}\n\n")
+        } else {
+            frame
+        };
         let keys = [Some(token), workspace];
         let secrets = keys.into_iter().flatten().filter(|s| !s.is_empty());
         if let Some(delta) = event.get("delta").and_then(Value::as_str) {
             self.prefix.push_str(delta);
         }
+        self.prefix.push_str(&final_text);
         let mut held = 0;
         for secret in secrets {
             if crate::device_model_http::contains_credential(&event, secret)
@@ -413,7 +460,9 @@ impl ResponseGuard {
                     .unwrap_or(0),
             );
         }
-        let frame = relay_frame(frame, &event)?;
+        if frame.len() > 64 * 1024 {
+            return Err("invalid_response");
+        }
         if held > 0 && event["type"] != "response.completed" {
             self.prefix.drain(..self.prefix.len() - held);
             self.held.push(frame);
@@ -423,28 +472,16 @@ impl ResponseGuard {
         for pending in self.held.drain(..) {
             emit(pending)?;
         }
+        if !final_text.is_empty() {
+            let delta = json!({"type":"response.output_text.delta","delta": final_text});
+            let frame = format!("data: {delta}\n\n");
+            if frame.len() > 64 * 1024 {
+                return Err("invalid_response");
+            }
+            emit(frame)?;
+        }
         emit(frame)
     }
-}
-
-fn relay_frame(frame: String, event: &Value) -> Result<String, Error> {
-    const MAX_BATCH: usize = 64 * 1024;
-    if frame.len() <= MAX_BATCH {
-        return Ok(frame);
-    }
-    // Text and function calls arrive as separate events. Keep completion and usage
-    // without repeating the full input, tools and aggregated output.
-    let mut reduced = event.clone();
-    if let Some(response) = reduced["response"].as_object_mut() {
-        for key in ["input", "instructions", "tools", "output"] {
-            response.remove(key);
-        }
-    }
-    let compact = format!("data: {reduced}\n\n");
-    if compact.len() > MAX_BATCH {
-        return Err("invalid_response");
-    }
-    Ok(compact)
 }
 
 fn response_event(
@@ -621,6 +658,48 @@ mod tests {
     }
 
     #[test]
+    fn headerless_codex_stream_still_requires_valid_completed_sse() {
+        tauri::async_runtime::block_on(async {
+            let complete = concat!(
+                "data: {\"type\":\"response.output_text.delta\",\"delta\":\"OK\"}\n\n",
+                "data: {\"type\":\"response.completed\",\"response\":{\"model\":\"gpt-6.3-astra\"}}\n\n"
+            );
+            for (mime, body, expected) in [
+                (None, complete, Ok(())),
+                (Some("text/html"), complete, Err("invalid_response")),
+                (None, "<html>not SSE</html>", Err("invalid_response")),
+                (
+                    None,
+                    "data: {\"type\":\"response.created\"}\n\n",
+                    Err("invalid_response"),
+                ),
+                (
+                    None,
+                    "data: {\"type\":\"response.output_text.delta\",\"delta\":\"test-secret\"}\n\n",
+                    Err("invalid_response"),
+                ),
+            ] {
+                let mut builder = tauri::http::Response::builder().status(200);
+                if let Some(mime) = mime {
+                    builder = builder.header("content-type", mime);
+                }
+                let response = builder.body(body.to_owned()).unwrap().into();
+                let mut text = String::new();
+                let result = receive(response, "test-secret", Some("workspace"), true, |frame| {
+                    let event: Value = serde_json::from_str(&frame[6..]).unwrap();
+                    response_event(&event, &mut |delta| {
+                        text.push_str(delta);
+                        Ok(())
+                    })
+                })
+                .await;
+                assert_eq!(result, expected);
+                assert_eq!(text, if expected.is_ok() { "OK" } else { "" });
+            }
+        });
+    }
+
+    #[test]
     fn codex_stream_and_rejections_use_the_same_transport_as_the_relay() {
         tauri::async_runtime::block_on(async {
             let response = |status, data: &str| -> Response {
@@ -702,7 +781,15 @@ mod tests {
         assert_eq!(models[0].id, ASTRA);
         assert_eq!(
             models[0].efforts.as_ref().unwrap(),
-            &["low", "medium", "high", "xhigh"]
+            &[
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max",
+                "ultra",
+                "persistent"
+            ]
         );
     }
 
@@ -731,6 +818,53 @@ mod tests {
                 .efforts
                 .is_none()
         );
+    }
+
+    #[test]
+    fn codex_terminal_text_is_checked_once_and_metadata_never_leaves_the_device() {
+        let completion = |text: &str| {
+            json!({"type":"response.completed","response":{
+                "status":"completed","model":ASTRA,"error":null,"metadata":{"account_id":"private-workspace"},
+                "output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":text}]}]
+            }})
+        };
+        for streamed in [true, false] {
+            let mut parser = codex_parser();
+            let mut guard = ResponseGuard {
+                require_astra: true,
+                ..Default::default()
+            };
+            let mut frames = vec![];
+            let mut wire = String::from("id: 1\nretry: 1000\nevent: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"model\":null}}\n\n");
+            if streamed {
+                wire.push_str(
+                    "data: {\"type\":\"response.output_text.delta\",\"delta\":\"OK\"}\n\n",
+                );
+            }
+            wire.push_str(&format!("data: {}\n\n", completion("OK")));
+            assert!(parser
+                .push(wire.as_bytes(), Some("secret"), &mut |frame| {
+                    guard.forward(frame, "secret", Some("private-workspace"), &mut |data| {
+                        frames.push(data);
+                        Ok(())
+                    })
+                })
+                .unwrap());
+            assert_eq!(frames.len(), 3);
+            assert!(frames[1].contains("OK"));
+            assert!(!frames.join("").contains("private-workspace"));
+        }
+        for text in ["secret", "private-workspace"] {
+            assert_eq!(
+                ResponseGuard::default().forward(
+                    format!("data: {}\n\n", completion(text)),
+                    "secret",
+                    Some("private-workspace"),
+                    &mut |_| panic!("leaked")
+                ),
+                Err("invalid_response")
+            );
+        }
     }
 
     #[test]
@@ -884,3 +1018,7 @@ mod tests {
         assert_eq!(unlimited.credits, None);
     }
 }
+
+#[cfg(test)]
+#[path = "chatgpt_live_tests.rs"]
+mod live;

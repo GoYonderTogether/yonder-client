@@ -191,7 +191,7 @@ pub(crate) async fn run(
     let account_id = approved()?;
     let model = body["model"].as_str().ok_or("model_not_found")?;
     let effort = body.pointer("/reasoning/effort").and_then(Value::as_str);
-    let (token, workspace) = access_with_account(
+    let (token, workspace, selected_effort) = access_with_account(
         device,
         state,
         &store,
@@ -204,6 +204,10 @@ pub(crate) async fn run(
     // A queued call may have waited for a token refresh while the user revoked this particular endpoint.
     if approved()? != account_id {
         return Err("endpoint_unavailable");
+    }
+    let mut body = body;
+    if let Some(value) = selected_effort {
+        body["reasoning"] = json!({ "effort": value });
     }
     response_frames(&token, workspace.as_deref(), body, emit)
         .await

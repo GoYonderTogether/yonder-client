@@ -14,10 +14,12 @@ export interface SelectFieldProps {
 	error?: ReactNode;
 	disabled?: boolean;
 	fieldSize?: FieldSize;
+	side?: "top" | "bottom";
 }
 
 export function SelectField({
 	id,
+	side = "bottom",
 	label,
 	requiredMark,
 	value,
@@ -34,6 +36,7 @@ export function SelectField({
 		<Field label={label} hint={hint} error={error} htmlFor={fieldId} requiredMark={requiredMark}>
 			<InputFrame fieldSize={fieldSize} invalid={Boolean(error)} disabled={disabled}>
 				<Listbox
+					side={side}
 					id={fieldId}
 					label={label}
 					value={value}
