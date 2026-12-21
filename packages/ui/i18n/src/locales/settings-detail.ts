@@ -1,0 +1,31 @@
+export const settingsDetailZhCN = {
+	account: "管理登录方式、密码和已登录的设备",
+	notifications: "选择接收消息提醒的方式",
+	bots: "查看和管理你的 Bot",
+	channels: "选择 Bot 接收和回复消息的平台",
+	models: "为不同任务选择模型，管理模型供应商",
+	skills: "管理 Bot 可用的技能",
+	devices: "查看已连接的设备，或添加新设备",
+	connectors: "选择 Bot 可以访问的应用和数据",
+	quota: "查看可用额度和使用记录",
+	invite: "邀请朋友体验 Yonder",
+	general: "调整外观、语言和应用行为",
+	about: "查看版本信息、服务条款和隐私政策",
+	profile: "更换头像或修改显示名称",
+};
+
+export const settingsDetailEn = {
+	account: "Manage sign-in methods, passwords and active sessions",
+	notifications: "Choose how you receive message alerts",
+	bots: "View and manage your Bots",
+	channels: "Choose where your Bots receive and reply to messages",
+	models: "Choose models for different tasks and manage providers",
+	skills: "Manage the skills your Bots can use",
+	devices: "Review connected devices or add a new one",
+	connectors: "Choose which apps and data your Bots can access",
+	quota: "Review your remaining quota and usage history",
+	invite: "Invite friends to try Yonder",
+	general: "Customize appearance, language and app behavior",
+	about: "View version information, terms of service and privacy policy",
+	profile: "Change your photo or display name",
+};

@@ -1,6 +1,7 @@
 import { devices, expect, type Page, test } from "@playwright/test";
 import type { Conversation, Member } from "@yonder/protocol";
 import { bot, conversation, isolateChat, message, openBotStatus, person } from "./chat-fixture.ts";
+import { expandSettingsGroup } from "./fixtures/settings-group.ts";
 
 const main = { ...bot, displayName: "Yonder", avatarColor: "2" };
 const secondary = (id: string, displayName: string, botRoleLabel: string, avatarColor: string): Member => ({
@@ -119,6 +120,7 @@ for (const width of [1440, 880, 390]) {
 		const directory = async () => {
 			await page.getByRole("button", { name: "设置", exact: true }).click();
 			await expect(page.getByRole("button", { name: "切换 Bot" })).toHaveCount(0);
+			await expandSettingsGroup(page, "我的助理");
 			await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
 			await expect(page.locator("[data-open-chat]")).toHaveCount(4);
 		};

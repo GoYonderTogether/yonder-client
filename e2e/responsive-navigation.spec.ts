@@ -3,6 +3,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { isolateChat } from "./chat-fixture.ts";
 import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
 import { quota } from "./fixtures/quota.ts";
+import { expandSettingsGroup } from "./fixtures/settings-group.ts";
 
 // These fixtures stay in the isolated browser; no real account, message, or native command is used.
 const member = {
@@ -167,8 +168,9 @@ test("wide Me restores the section and returns to the chat draft", async ({ page
 	await page.getByRole("textbox", { name: "Message Test Bot" }).fill("Keep this draft");
 	await openMe(page);
 	await expect(page).toHaveURL(/\/me\/profile$/);
-	await expect(page.locator("header").getByText("Edit profile", { exact: true })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Edit profile", exact: true })).toBeVisible();
 	await page.screenshot({ path: testInfo.outputPath("desktop-me-profile.png") });
+	await expandSettingsGroup(page, "Profile and account");
 	await page.getByRole("button", { name: "Account and security", exact: true }).click();
 	await expect(page).toHaveURL(/\/me\/account$/);
 	await page.getByRole("button", { name: /^Change password/ }).click();
@@ -178,16 +180,19 @@ test("wide Me restores the section and returns to the chat draft", async ({ page
 	await expect(page.getByRole("textbox", { name: "Message Test Bot" })).toHaveValue("Keep this draft");
 	await openMe(page);
 	await expect(page).toHaveURL(/\/me\/account$/);
-	await expect(page.locator("header").getByText("Account and security", { exact: true })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Account and security", exact: true })).toBeVisible();
 	await page.goto("/me");
 	await expect(page).toHaveURL(/\/me\/account$/);
 	await page.reload();
 	await expect(page).toHaveURL(/\/me\/account$/);
+	await expandSettingsGroup(page, "Notifications and preferences");
 	await page.getByRole("button", { name: "General", exact: true }).click();
 	await expect(page).toHaveURL(/\/me\/general$/);
-	await page.getByRole("radio", { name: "中文", exact: true }).click();
+	await page.getByRole("combobox", { name: "Language", exact: true }).selectOption("zh-CN");
+	await expect(page.getByRole("combobox", { name: "语言", exact: true })).toHaveValue("zh-CN");
+	await expandSettingsGroup(page, "个人与账号");
 	await page.getByRole("button", { name: "编辑资料", exact: true }).click();
-	await expect(page.locator("header").getByText("编辑资料", { exact: true })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "编辑资料", exact: true })).toBeVisible();
 	await page.screenshot({ path: testInfo.outputPath("desktop-me-profile-zh.png") });
 });
 
@@ -202,7 +207,7 @@ test("wide Me defaults safely and does not reuse another account's section", asy
 	});
 	await page.goto("/me");
 	await expect(page).toHaveURL(/\/me\/profile$/);
-	await expect(page.locator("header").getByText("Edit profile", { exact: true })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Edit profile", exact: true })).toBeVisible();
 	await page.getByRole("button", { name: "About", exact: true }).click();
 	await expect(page).toHaveURL(/\/me\/about$/);
 	await expect.poll(() => page.evaluate(() => localStorage.getItem("yonder.me-section.person-ui"))).toBe("about");
@@ -221,6 +226,7 @@ test("a cached narrow desktop can open the Me list directly", async ({ page }) =
 	await expect(page.getByRole("region", { name: "Test Bot" })).toBeVisible();
 	await page.goto("/me");
 	await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", "compact");
+	await expandSettingsGroup(page, "Profile and account");
 	await expect(page.getByRole("button", { name: "Account and security", exact: true })).toBeVisible();
 	await expect(page).toHaveURL(/\/me$/);
 });
@@ -247,6 +253,7 @@ test("a narrow desktop retains its rail, layered settings, and draft", async ({ 
 	await openMe(page);
 	await expect(page).toHaveURL(/\/me$/);
 	await settled(panel(page, "left"));
+	await expandSettingsGroup(page, "Profile and account");
 	await page.getByRole("button", { name: "Account and security", exact: true }).click();
 	await expect(page).toHaveURL(/\/me\/account$/);
 	await settled(panel(page, "right"));
@@ -375,6 +382,7 @@ test("a macOS Tauri host keeps desktop navigation and clears the traffic lights 
 	await expect(close.locator("xpath=ancestor::header")).toHaveAttribute("data-tauri-drag-region", "true");
 	expect((await close.boundingBox())?.x).toBeGreaterThan(200);
 	await expect(page.getByRole("button", { name: "Back", exact: true })).toHaveCount(0);
+	await expandSettingsGroup(page, "Profile and account");
 	await page.getByRole("button", { name: "Account and security", exact: true }).click();
 	await settled(panel(page, "right"));
 	const back = page.getByRole("button", { name: "Back", exact: true });
@@ -474,7 +482,7 @@ test("wide desktop avatar entry opens its remembered page in a centered settings
 	await openMe(page);
 	await expect(page).toHaveURL(/\/me\/profile$/);
 	await expect(page.getByRole("dialog", { name: "Me", exact: true })).toBeVisible();
-	await expect(page.locator("header").getByText("Edit profile", { exact: true })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Edit profile", exact: true })).toBeVisible();
 	const entry = await stopCapture(page);
 	expect(entry.values.length).toBeGreaterThan(0);
 	expect(Math.max(...entry.values.map(Math.abs))).toBeLessThan(1);

@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Conversation, ConversationMember, Run } from "@yonder/protocol";
 import { bot as accountBot, conversation, isolateChat, message, openBotStatus, person } from "./chat-fixture.ts";
+import { expandSettingsGroup } from "./fixtures/settings-group.ts";
 import { expectHeaderFade, expectSolidSurface } from "./fixtures/surface.ts";
 
 // The isolated chat fixture owns /v1 routes, including in WebKit.
@@ -244,6 +245,7 @@ for (const viewport of ["desktop", "phone"] as const) {
 				// The Bot picker lives in personal settings.
 				const switchBot = async (name: string) => {
 					await page.getByRole("button", { name: "设置", exact: true }).click();
+					await expandSettingsGroup(page, "我的助理");
 					await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
 					await page.getByRole("button", { name: new RegExp(`^打开与 ${name}`) }).click();
 				};
@@ -407,6 +409,7 @@ for (const viewport of ["desktop", "phone"] as const) {
 					await header.getByRole("button", { name: "设置", exact: true }).click();
 					await expect(page).toHaveURL(/\/me$/);
 					const me = page.getByRole("dialog", { name: "我", exact: true });
+					await expandSettingsGroup(page, "个人与账号");
 					await expect(me.getByRole("button", { name: "账号与安全", exact: true })).toBeVisible();
 					// The phone's 「我」 comes in from the left, so it closes with a round button at the right.
 					const accountBack = me.getByRole("button", { name: "关闭", exact: true });

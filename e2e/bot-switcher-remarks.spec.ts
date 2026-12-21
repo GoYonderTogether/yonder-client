@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Conversation, Member } from "@yonder/protocol";
 import { bot, conversation, isolateChat, message, person } from "./chat-fixture.ts";
+import { expandSettingsGroup } from "./fixtures/settings-group.ts";
 
 test("the Bot chat switcher shows saved remarks beside the right names", async ({ page }, info) => {
 	await page.setViewportSize({ width: 1180, height: 820 });
@@ -82,6 +83,7 @@ test("the Bot chat switcher shows saved remarks beside the right names", async (
 	const selected = page.locator("li:has([data-open-chat]) > button[aria-current=true]");
 	const archive = page.locator('[data-open-chat="pepper-2"]');
 	await page.getByRole("button", { name: "设置", exact: true }).click();
+	await expandSettingsGroup(page, "我的助理");
 	await trigger.click();
 	await expect(selected).toContainText("Yonder");
 	await expect(page.getByRole("button", { name: "打开与 Pepper 产品调研 的对话" })).toBeVisible();
@@ -106,6 +108,7 @@ test("the Bot chat switcher shows saved remarks beside the right names", async (
 	await archive.click();
 	await expect(page).toHaveURL(/\/ai\/chat-pepper-2$/);
 	await page.getByRole("button", { name: "设置", exact: true }).click();
+	await expandSettingsGroup(page, "我的助理");
 	await trigger.click();
 	await expect(selected).toContainText("资料归档");
 	await archive.click();
@@ -124,6 +127,7 @@ test("the Bot chat switcher shows saved remarks beside the right names", async (
 	expect(logBox.width).toBeLessThanOrEqual(840);
 	expect(logBox.x + logBox.width / 2).toBeCloseTo(composerBox.x + composerBox.width / 2, 0);
 	await page.getByRole("button", { name: "设置", exact: true }).click();
+	await expandSettingsGroup(page, "我的助理");
 	await trigger.click();
 	await expect(selected).toContainText("资料归档");
 	await expect(selected.locator("[data-bot-duty]")).toBeVisible();
@@ -138,10 +142,12 @@ test("the Bot chat switcher shows saved remarks beside the right names", async (
 		await expect(page.locator("[data-frame-header]").getByRole("button", { name: "返回", exact: true })).toHaveCount(0);
 	}
 	await page.getByRole("button", { name: "设置", exact: true }).click();
+	await expandSettingsGroup(page, "我的助理");
 	await trigger.click();
 	await page.locator(`[data-open-chat="${bot.id}"]`).click();
 	await page.setViewportSize({ width: 1180, height: 820 });
 	await page.getByRole("button", { name: "设置", exact: true }).click();
+	await expandSettingsGroup(page, "我的助理");
 	await trigger.click();
 	await expect(selected).toContainText("Yonder");
 });

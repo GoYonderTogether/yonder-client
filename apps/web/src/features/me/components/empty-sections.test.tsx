@@ -15,17 +15,22 @@ vi.mock("@yonder/ui-data", () => ({
 test("general preferences keep independent selection, keyboard and click controls", async () => {
 	render(
 		<I18nextProvider i18n={createI18n("en")}>
-			<GeneralSection />
+			<GeneralSection>
+				<button type="button">Extra setting</button>
+			</GeneralSection>
 		</I18nextProvider>,
 	);
 	const appearance = within(screen.getByRole("radiogroup", { name: "Appearance" }));
-	const language = within(screen.getByRole("radiogroup", { name: "Language" }));
+	const language = screen.getByRole("combobox", { name: "Language" });
 	const system = appearance.getByRole("radio", { name: "Follow system" });
 	expect(system).toBeChecked();
-	expect(language.getByRole("radio", { name: "English" })).toBeChecked();
+	expect(language).toHaveDisplayValue("English");
+	expect(screen.getByRole("button", { name: "Extra setting" })).toBeVisible();
 	system.focus();
 	await userEvent.keyboard("{End}");
 	expect(setChoice).toHaveBeenCalledWith("dark");
-	await userEvent.click(language.getByRole("radio", { name: "中文" }));
+	await userEvent.click(appearance.getByRole("radio", { name: "Light" }));
+	expect(setChoice).toHaveBeenLastCalledWith("light");
+	await userEvent.selectOptions(language, "zh-CN");
 	expect(setLocale).toHaveBeenCalledWith("zh-CN");
 });

@@ -1,0 +1,68 @@
+/* Keep room for the shell's close and back actions above the scrollable heading. */
+[data-frame-scroll] > div:has(> [data-settings-wide]) {
+	max-width: 960px;
+	padding-inline: 7.5%;
+	padding-top: 0;
+	padding-bottom: var(--spacing-12);
+}
+
+[data-settings-detail] [data-list-group] {
+	gap: 0;
+}
+[data-settings-detail] [data-list-group] > h2 {
+	padding: 0 0 var(--spacing-4);
+	color: var(--color-text-primary);
+	font-size: var(--text-body);
+	line-height: var(--text-body--line-height);
+	font-weight: var(--font-weight-medium);
+	border-bottom: 1px solid var(--color-border-subtle);
+}
+[data-settings-detail] [data-list-group] > p {
+	padding: var(--spacing-2) 0 0;
+}
+[data-settings-detail] [data-list-group] > ul > li {
+	border-radius: 0;
+	background-color: transparent;
+}
+[data-settings-detail] [data-list-group] > ul {
+	border-radius: 0;
+	background-color: var(--color-bg-base);
+	gap: 0;
+}
+[data-settings-detail] [data-list-group] > ul > li:not(:last-child) {
+	border-bottom: 1px solid var(--color-border-subtle);
+}
+[data-settings-detail] [data-list-row] {
+	min-height: calc(var(--spacing-12) + var(--spacing-1));
+	padding: var(--spacing-3) 0;
+}
+[data-settings-detail] [data-list-copy] {
+	gap: var(--spacing-1);
+}
+[data-settings-detail] [data-list-copy] > span,
+[data-settings-detail] [data-list-title] {
+	font-size: calc((var(--text-caption) + var(--text-body)) / 2);
+	line-height: var(--text-caption--line-height);
+}
+[data-settings-detail] [data-list-copy] > span:first-child,
+[data-settings-detail] [data-list-title] {
+	font-weight: var(--font-weight-medium);
+}
+[data-settings-detail] [data-list-copy] > span + span {
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+[data-settings-detail] [data-empty-state="inline"] {
+	padding-inline: 0;
+}
+[data-settings-detail] [data-list-group] + [data-list-group]:not(:has(> h2)) {
+	margin-top: 0;
+}
+
+/* Keep the invite poster and its three actions in a single readable column. */
+[data-settings-detail="invite"] > .\@container {
+	width: 100%;
+	max-width: 40rem;
+	margin-inline: auto;
+}

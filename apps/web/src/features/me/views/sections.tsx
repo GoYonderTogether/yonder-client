@@ -1,58 +1,43 @@
-import {
-	Bell,
-	BookOpen,
-	Bot,
-	Boxes,
-	Gauge,
-	Gift,
-	Info,
-	Laptop,
-	Plug,
-	RadioTower,
-	ShieldCheck,
-	SlidersHorizontal,
-} from "lucide-react";
+import { Bot, Gauge, Plug, SlidersHorizontal } from "lucide-react";
 
 /**
- * The 「我」 sections, grouped the way the list shows them (11 第六节). Adding a setting is one row
- * here and one case in `MeSectionPage`; the list, the routes and the back behaviour follow.
+ * The 「我」 sections, grouped into the five collapsible navigation rows; `about` is a direct row
+ * in `MeList`. Adding a setting is one row here and one case in `MeSectionPage`; the list, the
+ * routes and the back behaviour follow.
  */
 export const ME_GROUPS = [
 	{
 		id: "account",
-		sections: [
-			{ id: "account", icon: ShieldCheck },
-			{ id: "notifications", icon: Bell, labelKey: "notifications.title" },
-		],
+		sections: [{ id: "profile", labelKey: "me.editProfile" }, { id: "account" }],
 	},
 	{
 		id: "bot",
+		icon: Bot,
 		sections: [
-			{ id: "bots", icon: Bot, labelKey: "bots.myBots" },
-			{ id: "channels", icon: RadioTower, labelKey: "channels.title" },
-			{ id: "models", icon: Boxes },
-			{ id: "skills", icon: BookOpen },
+			{ id: "bots", labelKey: "bots.myBots" },
+			{ id: "models" },
+			{ id: "skills" },
+			{ id: "channels", labelKey: "channels.title" },
 		],
 	},
 	{
 		id: "resources",
-		sections: [
-			{ id: "devices", icon: Laptop },
-			{ id: "connectors", icon: Plug },
-			{ id: "quota", icon: Gauge },
-		],
+		icon: Plug,
+		sections: [{ id: "devices" }, { id: "connectors" }],
 	},
 	{
 		id: "general",
-		sections: [
-			{ id: "invite", icon: Gift },
-			{ id: "general", icon: SlidersHorizontal },
-			{ id: "about", icon: Info },
-		],
+		icon: SlidersHorizontal,
+		sections: [{ id: "notifications", labelKey: "notifications.title" }, { id: "general" }],
+	},
+	{
+		id: "usage",
+		icon: Gauge,
+		sections: [{ id: "quota" }, { id: "invite" }],
 	},
 ] as const;
 
-export type MeSectionId = "profile" | (typeof ME_GROUPS)[number]["sections"][number]["id"];
+export type MeSectionId = (typeof ME_GROUPS)[number]["sections"][number]["id"] | "about";
 
 /**
  * Where a section's row label comes from. Most sections live in the account table; one whose
@@ -64,8 +49,8 @@ export function sectionLabelKey(section: { id: string; labelKey?: string }): str
 }
 
 export const ME_SECTION_IDS: readonly MeSectionId[] = [
-	"profile",
 	...ME_GROUPS.flatMap((group) => group.sections.map((section) => section.id)),
+	"about",
 ];
 
 export function isMeSection(value: string | undefined): value is MeSectionId {

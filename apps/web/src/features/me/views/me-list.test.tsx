@@ -15,68 +15,60 @@ vi.mock("@yonder/ui-shell", async (original) => ({
 	useShellChrome: () => chrome,
 }));
 
-function show(mode: string) {
+function show(mode: string, current: string | null = null) {
 	chrome.mode = mode;
 	const open = vi.fn();
-	const view = render(
-		<I18nextProvider i18n={createI18n("en")}>
-			<MeList current="models" onOpen={open} />
-		</I18nextProvider>,
+	const i18n = createI18n("en");
+	const list = (id: string | null) => (
+		<I18nextProvider i18n={i18n}>
+			<MeList current={id} onOpen={open} />
+		</I18nextProvider>
 	);
-	return { ...view, open };
+	const view = render(list(current));
+	return { open, navigate: (id: string | null) => view.rerender(list(id)) };
 }
 
-test.each(["wide", "compact"])(
-	"desktop %s uses compact flat settings navigation with grey selection and keyboard activation",
-	async (mode) => {
-		const { container, open } = show(mode);
-		const models = screen.getByRole("button", { name: "Models" });
-		expect(screen.getByRole("navigation", { name: "Me" })).toBeVisible();
-		expect(models).toHaveAttribute("aria-current", "page");
-		expect(models).toHaveClass(
-			"bg-[var(--color-bg-selected)]",
-			"rounded-[var(--radius-control-sm)]",
-			"focus-visible:outline-2",
-			"py-[var(--spacing-1)]",
-		);
-		expect(models.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
-		expect(models.querySelectorAll("svg")).toHaveLength(1);
-		expect(models.querySelector("svg")?.parentElement).toBe(models);
-		expect(container.querySelectorAll(".bg-\\[var\\(--color-bg-surface\\)\\]")).toHaveLength(0);
-		expect(container.querySelectorAll(".group\\/row")).toHaveLength(0);
-		expect(container.querySelectorAll("nav section h2, nav section h3")).toHaveLength(0);
-		expect(models.closest("section")?.getAttribute("aria-label")?.trim()).toBeTruthy();
-		models.focus();
-		await userEvent.keyboard("{Enter}");
-		expect(open).toHaveBeenCalledWith("models");
-		fireEvent.click(screen.getByRole("button", { name: "Skills" }));
-		expect(open).toHaveBeenCalledWith("skills");
-	},
-);
+const button = (name: string) => screen.getByRole("button", { name });
 
-test("mobile keeps grouped cards, icon tiles, row chevrons and selection", () => {
-	const { container } = show("mobile");
-	const models = screen.getByRole("button", { name: "Models" });
-	expect(models).toHaveAttribute("aria-current", "true");
-	expect(models.querySelectorAll("svg")).toHaveLength(2);
-	expect(models.querySelector("svg")?.parentElement?.tagName).toBe("SPAN");
-	// Sections carry a title above their rows (docs/settings-forms.md), and every row is a list item.
-	expect(container.querySelectorAll("section > h2").length).toBeGreaterThan(0);
-	expect(models.closest("section li")).not.toBeNull();
-	expect(screen.queryByRole("navigation", { name: "Me" })).toBeNull();
+test.each(["wide", "compact", "mobile"])("%s shows six destinations, with a direct About action", async (mode) => {
+	const { open } = show(mode);
+	expect(screen.getByRole("navigation", { name: "Me" })).toBeVisible();
+	expect(screen.getAllByRole("button")).toHaveLength(6);
+	expect(screen.getAllByRole("button", { expanded: false })).toHaveLength(5);
+	const account = button("Profile and account");
+	expect(account).toHaveTextContent("A person");
+	expect(account).toHaveTextContent("@person");
+	expect(account).not.toHaveTextContent("Long profile biography");
+	await userEvent.click(account);
+	await userEvent.click(button("Edit profile"));
+	expect(open).toHaveBeenCalledWith("profile");
+	await userEvent.click(button("Usage and services"));
+	expect(account).toHaveAttribute("aria-expanded", "false");
+	await userEvent.click(button("Invite and share"));
+	expect(open).toHaveBeenCalledWith("invite");
+	await userEvent.click(button("About"));
+	expect(open).toHaveBeenCalledWith("about");
 });
 
-test.each(["wide", "mobile"])("%s keeps the profile compact and invitations in the general list", async (mode) => {
-	const { open } = show(mode);
-	const profile = screen.getByRole("button", { name: "Edit profile" });
-	expect(profile).toHaveTextContent("A person");
-	expect(profile).toHaveTextContent("@person");
-	expect(profile).not.toHaveTextContent("Long profile biography");
-	await userEvent.click(profile);
-	expect(open).toHaveBeenCalledWith("profile");
-	const invite = screen.getByRole("button", { name: "Invite and share" });
-	expect(invite.closest("li")).not.toBeNull();
-	expect(invite.closest("section")).toBe(screen.getByRole("button", { name: "About" }).closest("section"));
-	await userEvent.click(invite);
-	expect(open).toHaveBeenCalledWith("invite");
+test.each(["wide", "mobile"])("%s restores the selected group on deep links and after Back", async (mode) => {
+	const { open, navigate } = show(mode, "models");
+	const models = button("Models");
+	expect(models).toHaveAttribute("aria-current", "page");
+	expect(models).toHaveClass("bg-[var(--color-bg-selected)]", "focus-visible:outline-2");
+	models.focus();
+	await userEvent.keyboard("{Enter}");
+	expect(open).toHaveBeenCalledWith("models");
+	const bots = button("My assistants");
+	bots.focus();
+	await userEvent.keyboard(" ");
+	expect(screen.queryByRole("button", { name: "Models" })).toBeNull();
+	expect(bots).toHaveFocus();
+	navigate("skills");
+	expect(button("Skills")).toHaveAttribute("aria-current", "page");
+	navigate("connectors");
+	expect(button("Sources")).toHaveAttribute("aria-expanded", "true");
+	expect(button("Connectors")).toHaveAttribute("aria-current", "page");
+	navigate(null);
+	fireEvent.click(button("Devices"));
+	expect(open).toHaveBeenCalledWith("devices");
 });

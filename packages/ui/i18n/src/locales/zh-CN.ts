@@ -23,6 +23,7 @@ import { pagesZhCN } from "./pages-zh-CN.ts";
 import { photoArchiveZhCN } from "./photo-archive-zh-CN.ts";
 import { pricingMessagesZhCN } from "./pricing-zh-CN.ts";
 import { questionCardsZhCN } from "./question-cards.ts";
+import { settingsDetailZhCN } from "./settings-detail.ts";
 import { setupMessagesZhCN } from "./setup-zh-CN.ts";
 import { skillMessagesZhCN } from "./skills-zh-CN.ts";
 import { tasksMessagesZhCN } from "./tasks-zh-CN.ts";
@@ -34,6 +35,7 @@ import { visitsMessagesZhCN } from "./visits-zh-CN.ts";
  * blank label. Wording follows the product's own vocabulary (对话、任务、记忆、我).
  */
 export const zhCN: Messages = {
+	settingsDetail: settingsDetailZhCN,
 	bots: botMessagesZhCN,
 	channels: channelsZhCN,
 	commerce: commerceZhCN,
@@ -161,6 +163,10 @@ export const zhCN: Messages = {
 		notBuiltYetBody: "{{feature}}会在后面的步骤里做好。在那之前这里不显示任何东西。",
 		empty: "这里还是空的",
 		language: "语言",
+		visualStyle: "视觉风格",
+		colorMode: "颜色模式",
+		colorModeHint: "使用浅色或深色模式，或跟随系统设置",
+		languageHint: "选择 Yonder 的界面语言",
 		appearance: "外观",
 		style: {
 			title: "界面风格",

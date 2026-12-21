@@ -22,6 +22,7 @@ import { pagesEn } from "./pages-en.ts";
 import { photoArchiveEn } from "./photo-archive-en.ts";
 import { pricingMessagesEn } from "./pricing-en.ts";
 import { questionCardsEn } from "./question-cards.ts";
+import { settingsDetailEn } from "./settings-detail.ts";
 import { setupMessagesEn } from "./setup-en.ts";
 import { skillMessagesEn } from "./skills-en.ts";
 import { tasksMessagesEn } from "./tasks-en.ts";
@@ -32,6 +33,7 @@ import { visitsMessagesEn } from "./visits-en.ts";
  * a missing or misspelled key is a compile error rather than a blank label at runtime.
  */
 export const en = {
+	settingsDetail: settingsDetailEn,
 	bots: botMessagesEn,
 	channels: channelsEn,
 	commerce: commerceEn,
@@ -155,6 +157,10 @@ export const en = {
 		notBuiltYetBody: "{{feature}} arrives in a later step. Nothing is shown here until it works.",
 		empty: "Nothing here yet",
 		language: "Language",
+		visualStyle: "Visual style",
+		colorMode: "Color mode",
+		colorModeHint: "Use light or dark mode, or follow your system settings.",
+		languageHint: "Choose the language for Yonder.",
 		appearance: "Appearance",
 		style: {
 			title: "Interface style",

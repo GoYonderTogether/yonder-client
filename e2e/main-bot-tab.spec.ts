@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { bodies, bot, conversation, isolateChat, message, person } from "./chat-fixture.ts";
+import { expandSettingsGroup } from "./fixtures/settings-group.ts";
 
 test.use({
 	viewport: { width: 320, height: 700 },
@@ -138,6 +139,7 @@ test("the phone Chat badge counts the owner's other Bots separately from the ope
 	await expect(mainBot.getByRole("img", { name: "5 条未读消息" })).toHaveCount(2);
 	await expect(mainBot.getByRole("img", { name: "5 条未读消息" }).first()).toHaveText("5");
 	await page.getByRole("button", { name: "设置", exact: true }).click();
+	await expandSettingsGroup(page, "我的助理");
 	await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
 	await page.locator(`[data-open-chat="${bot.id}"]`).click();
 	await expect(page).toHaveURL(/\/ai$/);

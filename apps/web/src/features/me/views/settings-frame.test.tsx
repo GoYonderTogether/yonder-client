@@ -1,0 +1,30 @@
+// @vitest-environment jsdom
+import { render, screen } from "@testing-library/react";
+import { createI18n } from "@yonder/ui-i18n";
+import { ShellProvider } from "@yonder/ui-shell";
+import { I18nextProvider } from "react-i18next";
+import { expect, test } from "vitest";
+import { SettingsFrame } from "./settings-frame.tsx";
+
+test.each(["wide", "mobile"] as const)("%s keeps one title and the shell controls when opening a subpage", (mode) => {
+	const i18n = createI18n("en");
+	const page = (nested: boolean) => (
+		<I18nextProvider i18n={i18n}>
+			<ShellProvider value={{ mode, meOpen: true, left: <button type="button">Back</button> }}>
+				<SettingsFrame section={nested ? null : "account"} title={nested ? <h1>Password</h1> : "Account"}>
+					Content
+				</SettingsFrame>
+			</ShellProvider>
+		</I18nextProvider>
+	);
+	const view = render(page(false));
+	expect(screen.getByRole("heading")).toHaveTextContent("Account");
+	expect(Boolean(screen.queryByText(i18n.t("settingsDetail.account")))).toBe(mode === "wide");
+	view.rerender(page(true));
+	expect(screen.getByRole("heading")).toHaveTextContent("Password");
+	expect(
+		screen.getByRole("heading").closest(mode === "wide" ? "[data-frame-scroll]" : "[data-frame-header]"),
+	).toBeTruthy();
+	expect(screen.getByRole("button", { name: "Back" })).toBeVisible();
+	expect(screen.queryByText(i18n.t("settingsDetail.account"))).toBeNull();
+});

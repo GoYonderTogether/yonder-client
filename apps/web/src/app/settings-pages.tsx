@@ -9,7 +9,7 @@ import {
 	usePerson,
 	useProviders,
 } from "@yonder/ui-data";
-import { locate, PageFrame } from "@yonder/ui-shell";
+import { locate } from "@yonder/ui-shell";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
@@ -22,6 +22,7 @@ import {
 	isMessageChannel,
 	MeSectionPage,
 } from "../features/me/index.ts";
+import { SettingsFrame } from "../features/me/views/settings-frame.tsx";
 import {
 	BotForm,
 	BotList,
@@ -64,16 +65,26 @@ type SettingsRouteProps = {
 	onBotDeleted: (conversationId: string | undefined) => void;
 };
 
-function SettingsPage({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+function SettingsPage({
+	section,
+	title,
+	description,
+	children,
+}: {
+	section?: "notifications" | "channels";
+	title: string;
+	description?: string;
+	children: ReactNode;
+}) {
 	return (
-		<PageFrame title={<h1 className="truncate">{title}</h1>}>
+		<SettingsFrame section={section} title={title}>
 			<div className="flex flex-col gap-[var(--spacing-4)]">
 				{description ? (
 					<p className="px-[var(--spacing-1)] text-caption text-[var(--color-text-tertiary)]">{description}</p>
 				) : null}
 				{children}
 			</div>
-		</PageFrame>
+		</SettingsFrame>
 	);
 }
 
@@ -98,7 +109,7 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 		return page ? (
 			<NotFoundPage />
 		) : (
-			<SettingsPage title={t("notifications.title")}>
+			<SettingsPage section="notifications" title={t("notifications.title")}>
 				<NotificationSettings />
 			</SettingsPage>
 		);
@@ -164,7 +175,7 @@ export function SettingsRoutePage({ path, legacy, ...props }: SettingsRouteProps
 		return page ? (
 			<NotFoundPage />
 		) : (
-			<SettingsPage title={t("channels.title")}>
+			<SettingsPage section="channels" title={t("channels.title")}>
 				<ChannelsSection
 					selectedBotId={botId}
 					onSelectBot={(botId) => navigate(channelsSettingsPath(botId), { replace: true, state })}

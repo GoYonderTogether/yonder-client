@@ -160,7 +160,9 @@ for (const [setting, label] of [
 		if (setting === "notification-preview")
 			expect(run.counts()).toEqual({ writes: 1, acknowledgments: 1, receiptReads: 1 });
 		await page.goto(setting === "notification-preview" ? "/me/notifications" : "/me/general");
-		await expect(page.getByRole("radio", { name: label, exact: true })).toBeChecked();
+		if (setting === "language")
+			await expect(page.getByRole("combobox", { name: "Language", exact: true })).toHaveValue("en");
+		else await expect(page.getByRole("radio", { name: label, exact: true })).toBeChecked();
 	});
 test("choosing today's theme doesn't warrant a save", async ({ page }, info) => {
 	const run = await setup(page, "theme");

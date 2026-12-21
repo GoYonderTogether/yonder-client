@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { bot, conversation, isolateChat, openBotStatus } from "./chat-fixture.ts";
+import { expandSettingsGroup } from "./fixtures/settings-group.ts";
 
 async function simulateMacShell(page: Page) {
 	await page.addInitScript(() => {
@@ -83,6 +84,7 @@ test("Mac keeps a draft when switching Bots in a narrow window and restores the 
 	await chatInput.fill("切换宽度时保留草稿");
 	const switchBot = async (name: string) => {
 		await page.getByRole("button", { name: "设置", exact: true }).click();
+		await expandSettingsGroup(page, "我的助理");
 		await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
 		await page.getByRole("button", { name: new RegExp(`^打开与 ${name}`) }).click();
 	};

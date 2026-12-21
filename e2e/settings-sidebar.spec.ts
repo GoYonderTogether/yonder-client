@@ -1,5 +1,6 @@
 import { devices, expect, type Page, test } from "@playwright/test";
 import { quota } from "./fixtures/quota.ts";
+import { expandSettingsGroup } from "./fixtures/settings-group.ts";
 
 async function isolate(page: Page) {
 	await page.emulateMedia({ reducedMotion: "reduce" });
@@ -60,21 +61,23 @@ test("messages notifications have a separate settings page", async ({ page }, te
 	await page.screenshot({ path: testInfo.outputPath("notification-settings.png") });
 });
 
-test("wide desktop settings use flat selected rows and only deeper pages show Back", async ({ page }, testInfo) => {
+test("wide desktop settings use grouped navigation and only deeper pages show Back", async ({ page }, testInfo) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await isolate(page);
 	await page.goto("/me/models");
 	const sidebar = page.getByRole("navigation", { name: "我", exact: true });
 	const models = sidebar.getByRole("button", { name: "模型", exact: true });
 	await expect(models).toHaveAttribute("aria-current", "page");
-	await expect(models.locator("svg")).toHaveCount(1);
+	await expect(sidebar.getByRole("button", { name: "我的助理" })).toHaveAttribute("aria-expanded", "true");
 	expect((await models.boundingBox())?.height).toBeCloseTo(35.2, 1);
 	await expect(page.getByRole("button", { name: "返回", exact: true })).toHaveCount(0);
 	const selectedColor = await models.evaluate((element) => getComputedStyle(element).backgroundColor);
 	await models.hover();
 	await expect.poll(() => models.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(selectedColor);
+	await expandSettingsGroup(page, "用量与服务");
 	await sidebar.getByRole("button", { name: "额度", exact: true }).click();
 	await expect(page).toHaveURL(/\/me\/quota$/);
+	await expandSettingsGroup(page, "我的助理");
 	await models.focus();
 	await page.keyboard.press("Enter");
 	await expect(page).toHaveURL(/\/me\/models$/);
@@ -105,6 +108,7 @@ test("wide desktop settings use flat selected rows and only deeper pages show Ba
 	await expect(page).toHaveURL(/\/me\/models\/suppliers$/);
 	await page.getByRole("button", { name: "返回", exact: true }).click();
 	await expect(page).toHaveURL(/\/me\/models$/);
+	await expandSettingsGroup(page, "个人与账号");
 	await sidebar.getByRole("button", { name: "账号与安全", exact: true }).click();
 	await expect(page.getByRole("button", { name: "返回", exact: true })).toHaveCount(0);
 	await page.getByRole("button", { name: /^修改密码/ }).click();
@@ -125,11 +129,12 @@ test("narrow desktop uses the phone-style settings list and Back at both levels"
 	const back = page.getByRole("button", { name: "返回", exact: true });
 	const close = page.getByRole("button", { name: "关闭", exact: true });
 	const models = page.getByRole("button", { name: "模型", exact: true });
-	await expect(page.getByRole("dialog", { name: "我", exact: true }).locator("[data-shell-topbar]")).toHaveText("我");
+	await expect(page.getByRole("dialog", { name: "我", exact: true }).locator("[data-shell-topbar]")).toHaveText("设置");
 	// The list enters from the left and leaves to the left: a round close, never a back arrow.
 	await expect(close).toBeVisible();
 	await expect(back).toHaveCount(0);
-	await expect(models.locator("svg")).toHaveCount(2);
+	await expandSettingsGroup(page, "我的助理");
+	await expect(models).toBeVisible();
 	await page.screenshot({ path: testInfo.outputPath("narrow-desktop-settings-list.png"), fullPage: true });
 	await models.click();
 	await expect(page).toHaveURL(/\/me\/models$/);
@@ -150,7 +155,7 @@ test.describe("phone settings", () => {
 		hasTouch: true,
 	});
 	for (const native of [false, true]) {
-		test(`phone Me uses a standalone close above the profile row (${native ? "simulated native" : "mobile web"})`, async ({
+		test(`phone settings show title and close above the profile row (${native ? "simulated native" : "mobile web"})`, async ({
 			page,
 		}, testInfo) => {
 			const safeTop = native ? 59 : 0;
@@ -175,10 +180,10 @@ test.describe("phone settings", () => {
 			await page.goto("/ai");
 			const dialog = await openPhoneMe(page);
 			await expect(dialog).toHaveAttribute("aria-modal", "true");
-			await expect(dialog.locator("[data-shell-topbar]")).toHaveCount(0);
+			await expect(dialog.locator("[data-shell-topbar]")).toHaveText("设置");
 			await expect(dialog.getByText("我", { exact: true })).toHaveCount(0);
 			const close = dialog.getByRole("button", { name: "关闭", exact: true });
-			const card = dialog.getByRole("button", { name: "编辑资料", exact: true });
+			const card = dialog.getByRole("button", { name: "个人与账号", exact: true });
 			await expect(card.getByText("@settingstest")).toBeVisible();
 			const [closeBox, cardBox] = await Promise.all([close.boundingBox(), card.boundingBox()]);
 			if (!closeBox || !cardBox) throw new Error("Expected a visible close control and name card");
@@ -188,6 +193,7 @@ test.describe("phone settings", () => {
 			expect(closeBox.height).toBe(closeBox.width);
 			expect(cardBox.y).toBeGreaterThan(closeBox.y + closeBox.height);
 			expect(cardBox.height).toBeLessThan(100);
+			await expandSettingsGroup(page, "用量与服务");
 			await expect(dialog.getByRole("button", { name: "邀请和分享", exact: true })).toHaveCount(1);
 			await expect(dialog.locator("[data-bot-switcher]")).toHaveCount(0);
 			const appearance = await close.evaluate((element) => {
@@ -211,14 +217,13 @@ test.describe("phone settings", () => {
 		});
 	}
 
-	test("keeps grouped cards, chevrons and root/section Back on an actual phone user agent", async ({
-		page,
-	}, testInfo) => {
+	test("keeps group disclosure and root/section Back on an actual phone user agent", async ({ page }, testInfo) => {
 		await isolate(page);
 		await page.goto("/me");
 		await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", "mobile");
 		const models = page.getByRole("button", { name: "模型", exact: true });
-		await expect(models.locator("svg")).toHaveCount(2);
+		await expandSettingsGroup(page, "我的助理");
+		await expect(models).toBeVisible();
 		await expect(page.getByRole("button", { name: "关闭", exact: true })).toHaveCount(1);
 		await expect(page.getByRole("button", { name: "返回", exact: true })).toHaveCount(0);
 		await page.screenshot({ path: testInfo.outputPath("mobile-settings-list.png"), fullPage: true });

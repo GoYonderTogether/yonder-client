@@ -1,7 +1,6 @@
 import type { DeviceSummary } from "@yonder/protocol";
 import { ListGroup, ListSwitch } from "@yonder/ui-components";
 import { type ModelChoice, useMe } from "@yonder/ui-data";
-import { PageFrame } from "@yonder/ui-shell";
 import { lazy, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useDeviceLinksEnabled } from "../../../lib/device-links-preference.ts";
@@ -19,6 +18,7 @@ import { parseScenePage } from "../components/scenes-section.tsx";
 import { ConnectorsSection } from "../connectors/connectors-section.tsx";
 import type { LocalFilesAdapter } from "../connectors/local-files-adapter.ts";
 import type { MeSectionId } from "./sections.tsx";
+import { SettingsFrame } from "./settings-frame.tsx";
 
 const ModelsSection = lazy(() =>
 	import("../components/models-section.tsx").then((module) => ({ default: module.ModelsSection })),
@@ -85,9 +85,9 @@ export function MeSectionPage(props: MeSectionPageProps) {
 	const me = useMe();
 	function frame(title: ReactNode, content: ReactNode) {
 		return (
-			<PageFrame title={title} width={section === "connectors" ? "full" : "reading"}>
+			<SettingsFrame title={title} section={page ? null : section}>
 				{content}
-			</PageFrame>
+			</SettingsFrame>
 		);
 	}
 

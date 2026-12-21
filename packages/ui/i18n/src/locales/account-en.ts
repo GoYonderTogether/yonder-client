@@ -34,10 +34,11 @@ export const accountMessagesEn = {
 			about: "About",
 		},
 		groups: {
-			account: "Account",
-			bot: "Bots and services",
-			resources: "Devices and resources",
-			general: "General",
+			account: "Profile and account",
+			bot: "My assistants",
+			resources: "Sources",
+			general: "Notifications and preferences",
+			usage: "Usage and services",
 		},
 		editProfile: "Edit profile",
 		namecard: {

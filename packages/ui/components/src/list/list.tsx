@@ -38,7 +38,7 @@ export function ListGroup({
 	variant?: "settings" | "card";
 }) {
 	return (
-		<section className={cn(SECTION, className)}>
+		<section data-list-group className={cn(SECTION, className)}>
 			{title ? <h2 className={SECTION_TITLE}>{title}</h2> : null}
 			<ul
 				className={cn(
@@ -70,7 +70,7 @@ export function FormSection({
 	className?: string;
 }) {
 	return (
-		<section className={cn(SECTION, className)}>
+		<section data-form-section className={cn(SECTION, className)}>
 			{title ? <h2 className={SECTION_TITLE}>{title}</h2> : null}
 			<div className="flex flex-col gap-[var(--spacing-4)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] p-[var(--spacing-4)]">
 				{children}
@@ -118,6 +118,7 @@ export function ListRow({
 }: ListRowProps) {
 	const button = (
 		<button
+			data-list-row
 			type={type}
 			aria-current={selected ? "true" : undefined}
 			className={cn(
@@ -132,7 +133,7 @@ export function ListRow({
 			{...rest}
 		>
 			{leading ? <span className="icons-sm flex shrink-0 items-center">{leading}</span> : null}
-			<span className="flex min-w-0 flex-1 flex-col">
+			<span data-list-copy className="flex min-w-0 flex-1 flex-col">
 				<span
 					className={cn(
 						"text-body",
@@ -184,8 +185,10 @@ export function ListValue({
 }) {
 	return (
 		<li className={ROW_LINE}>
-			<div className={ROW_BODY}>
-				<span className="min-w-0 flex-1 truncate text-body text-[var(--color-text-primary)]">{title}</span>
+			<div data-list-row className={ROW_BODY}>
+				<span data-list-title className="min-w-0 flex-1 truncate text-body text-[var(--color-text-primary)]">
+					{title}
+				</span>
 				<span
 					className={cn(
 						"max-w-[60%] shrink-0 truncate text-body",
@@ -240,6 +243,7 @@ export function ListSwitch({
 	return (
 		<li className={ROW_LINE}>
 			<label
+				data-list-row
 				htmlFor={id}
 				className={cn(
 					ROW_BODY,
@@ -248,7 +252,7 @@ export function ListSwitch({
 				)}
 			>
 				{leading}
-				<span className="flex min-w-0 flex-1 flex-col">
+				<span data-list-copy className="flex min-w-0 flex-1 flex-col">
 					<span className="text-body text-[var(--color-text-primary)]">{title}</span>
 					{subtitle ? <span className="text-caption text-[var(--color-text-tertiary)]">{subtitle}</span> : null}
 				</span>
@@ -300,9 +304,12 @@ export function ListOption({
 		undefined;
 	return (
 		<li className={ROW_LINE}>
-			<label className={cn(ROW_BODY, "cursor-pointer hover:bg-[var(--color-bg-hover)]", disabled && "cursor-default")}>
+			<label
+				data-list-row
+				className={cn(ROW_BODY, "cursor-pointer hover:bg-[var(--color-bg-hover)]", disabled && "cursor-default")}
+			>
 				{leading ? <span className="icons-sm flex shrink-0 items-center">{leading}</span> : null}
-				<span className="flex min-w-0 flex-1 flex-col">
+				<span data-list-copy className="flex min-w-0 flex-1 flex-col">
 					<span className="truncate text-body text-[var(--color-text-primary)]">{title}</span>
 					{subtitle ? (
 						<span id={`${id}-subtitle`} className="truncate text-caption text-[var(--color-text-tertiary)]">

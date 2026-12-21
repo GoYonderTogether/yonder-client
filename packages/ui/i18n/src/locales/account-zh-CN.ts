@@ -34,10 +34,11 @@ export const accountMessagesZhCN = {
 			about: "关于",
 		},
 		groups: {
-			account: "账号",
-			bot: "Bot 与服务",
-			resources: "设备与资源",
-			general: "通用",
+			account: "个人与账号",
+			bot: "我的助理",
+			resources: "信息来源",
+			general: "通知与偏好",
+			usage: "用量与服务",
 		},
 		editProfile: "编辑资料",
 		namecard: {

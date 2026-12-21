@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { Conversation } from "@yonder/protocol";
 import { bot, conversation, isolateChat } from "./chat-fixture.ts";
 import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
+import { expandSettingsGroup } from "./fixtures/settings-group.ts";
 
 const secondBot = {
 	...conversation,
@@ -38,6 +39,7 @@ for (const phone of [false, true]) {
 		await page.goto("/ai");
 		await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", phone ? "mobile" : "wide");
 		await page.getByRole("button", { name: "设置", exact: true }).click();
+		await expandSettingsGroup(page, "我的助理");
 		await page.getByRole("button", { name: "我的 Bot", exact: true }).click();
 		const list = page.locator("li").filter({ has: page.locator("[data-open-chat]") });
 		const first = list.filter({ hasText: "界面验收 BOT" });

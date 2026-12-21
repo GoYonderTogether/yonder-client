@@ -1,11 +1,12 @@
 import { conversationPeer } from "@yonder/chat-model";
 import { IconButton } from "@yonder/ui-components";
-import { Overlay, PageFrame, useShellChrome } from "@yonder/ui-shell";
+import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { ICON_SIZE } from "@yonder/ui-tokens";
 import { MessageCircle, Plus } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router";
+import { SettingsFrame } from "../features/me/views/settings-frame.tsx";
 import { BotForm, BotList } from "../features/members/index.ts";
 import { UnreadBadge } from "../pages/unread-badge.tsx";
 import { conversationPath } from "./conversation-path.ts";
@@ -25,7 +26,8 @@ export function MyBotsPage({ onOpen, onChat }: { onOpen: (botId: string) => void
 	const close = () => setCreating(false);
 
 	return (
-		<PageFrame
+		<SettingsFrame
+			section="bots"
 			title={<h1 className="truncate">{t("bots.myBots")}</h1>}
 			action={
 				<IconButton size="sm" aria-label={label} title={label} onClick={() => setCreating(true)}>
@@ -65,6 +67,6 @@ export function MyBotsPage({ onOpen, onChat }: { onOpen: (botId: string) => void
 			<Overlay open={creating} title={label} closeLabel={t("app.close")} mode={mode} onClose={close}>
 				<BotForm mode="create" onCreated={close} />
 			</Overlay>
-		</PageFrame>
+		</SettingsFrame>
 	);
 }
