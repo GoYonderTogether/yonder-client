@@ -150,25 +150,14 @@ export function toTimelineDays(days: MemoryDay[], now: Date): TimelineDay[] {
 		.slice()
 		.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
 		.map((day) => {
-			const items = day.blocks.flatMap((block) =>
-				block.type === "entry"
-					? [{ entry: block.entry, place: undefined as string | undefined }]
-					: isNamedStay(block.stay)
-						? []
-						: block.stay.entries.map((entry) => ({ entry, place: block.stay.place })),
-			);
-			items.sort((a, b) => Date.parse(a.entry.at) - Date.parse(b.entry.at));
-			// A span takes the moment it starts; entries at other times sort around it.
-			const moments = day.blocks.flatMap((block) =>
-				block.type === "stay" && isNamedStay(block.stay)
-					? [{ key: Date.parse(block.stay.startsAt), event: stayEvent(block.stay, at) }]
-					: [],
-			);
-			const events = items.map((item) => eventOf(item.entry, at, item.place));
-			for (const moment of moments) {
-				const where = events.findIndex((event) => Date.parse(event.entry?.at ?? "") > moment.key);
-				events.splice(where === -1 ? events.length : where, 0, moment.event);
-			}
+			const events = day.blocks.flatMap((block) => {
+				if (block.type === "entry") return [eventOf(block.entry, at)];
+				const { stay } = block;
+				return isNamedStay(stay) ? [stayEvent(stay, at)] : stay.entries.map((entry) => eventOf(entry, at, stay.place));
+			});
+			// Sort every span by its own start, even when it has no backing entry.
+			const start = (event: TimelineEvent) => Date.parse(event.span?.startsAt ?? event.entry?.at ?? "");
+			events.sort((a, b) => start(a) - start(b));
 			return {
 				date: day.date,
 				digestPath: day.digestPath,
@@ -176,19 +165,21 @@ export function toTimelineDays(days: MemoryDay[], now: Date): TimelineDay[] {
 				state: day.state,
 				failure: day.failure,
 				digest: day.digest,
-				stays: day.blocks.flatMap((block) =>
-					block.type === "stay" && !isNamedStay(block.stay)
-						? [
-								{
-									id: block.stay.id,
-									place: block.stay.place,
-									area: block.stay.area,
-									startsAt: block.stay.startsAt,
-									endsAt: block.stay.endsAt,
-								},
-							]
-						: [],
-				),
+				stays: day.blocks
+					.flatMap((block) =>
+						block.type === "stay" && !isNamedStay(block.stay)
+							? [
+									{
+										id: block.stay.id,
+										place: block.stay.place,
+										area: block.stay.area,
+										startsAt: block.stay.startsAt,
+										endsAt: block.stay.endsAt,
+									},
+								]
+							: [],
+					)
+					.sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)),
 				events,
 			};
 		});

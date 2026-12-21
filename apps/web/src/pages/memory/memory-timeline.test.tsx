@@ -105,11 +105,10 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-test("days read most recent first, today at the top, with a large title, a digest and entries at their own size", () => {
+test("days and their entries run from oldest to newest with today at the bottom", () => {
 	show();
-	// Days descend while moments within each day run forwards.
 	const order = [...document.querySelectorAll("[data-day]")].map((section) => section.getAttribute("data-day"));
-	expect(order).toEqual(["2026-11-16", "2026-11-15", "2026-11-08"]);
+	expect(order).toEqual(["2026-11-08", "2026-11-15", "2026-11-16"]);
 	expect(screen.getByText("6,180 steps")).toBeVisible();
 	const todaySection = screen.getByRole("region", { name: /Today/ });
 	expect(within(todaySection).getByText("Office")).toBeVisible();
@@ -133,6 +132,35 @@ test("days read most recent first, today at the top, with a large title, a diges
 	expect(document.getElementById("memory-entry-market")).toHaveAttribute("data-size", "moment");
 	expect(screen.getByText("Liangzhu Arts Centre")).toBeVisible();
 	expect(screen.getByText("Zhou")).toBeVisible();
+});
+
+test("a day interleaves named stays and ordinary entries by start time regardless of response order", () => {
+	const stay = (id: string, hour: string) => ({
+		type: "stay" as const,
+		stay: {
+			id,
+			place: id,
+			area: null,
+			title: id,
+			text: null,
+			startsAt: `${today.date}T${hour}:00:00`,
+			endsAt: null,
+			entries: [],
+		},
+	});
+	data.query = pages([
+		day(today.date, [
+			stay("library", "14"),
+			stay("market", "11"),
+			{ type: "entry", entry: entry("walk", "line", "Walk", { at: `${today.date}T09:00:00` }) },
+		]),
+	]);
+	show();
+	expect([...document.querySelectorAll(".tl-card")].map((card) => card.id)).toEqual([
+		"memory-entry-walk",
+		"memory-entry-market",
+		"memory-entry-library",
+	]);
 });
 
 test("an entry opens in place like an accordion, one at a time", () => {
@@ -305,8 +333,8 @@ test("no placeholder day between real history, daily totals and a pending empty 
 	]);
 	show();
 	expect([...document.querySelectorAll("[data-day]")].map((section) => section.getAttribute("data-day"))).toEqual([
-		"2026-11-12",
 		"2026-11-08",
+		"2026-11-12",
 	]);
 	expect(screen.getByText("1,440 steps")).toBeVisible();
 	expect(document.querySelector(".tl-now")).toBeNull();

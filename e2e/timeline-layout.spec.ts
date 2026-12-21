@@ -1,6 +1,9 @@
 import { expect, type Page, test } from "@playwright/test";
+import type { MemoryFileContent } from "@yonder/protocol";
 import { conversation, isolateChat } from "./chat-fixture.ts";
 import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
+
+test.use({ serviceWorkers: "block" });
 
 async function seedTimeline(page: Page, dark: boolean) {
 	await isolateChat(page, { dark });
@@ -59,23 +62,31 @@ async function seedTimeline(page: Page, dark: boolean) {
 						})),
 		};
 	});
-	await page.route("**/v1/memory/days**", (route) => route.fulfill({ json: { items, nextCursor: null } }));
 	await page.route("**/v1/memory/files/content**", (route) =>
 		route.fulfill({
 			json: {
-				path: new URL(route.request().url()).searchParams.get("path"),
+				path: new URL(route.request().url()).searchParams.get("path") ?? "",
 				title: "当天总结",
-				kind: "note",
+				kind: "digest",
+				version: 1,
+				visibility: "private",
+				userEdited: false,
+				draft: false,
+				limit: { length: 65536, unit: "bytes" },
 				updatedBy: "bot:weekly",
 				updatedByName: "助手",
 				updatedAt: at,
 				content: "天气晴朗，选好徒步路线，和朋友约好下周在湖边碰面。",
 				sources: [],
 				links: [],
-			},
+			} satisfies MemoryFileContent,
 		}),
 	);
+	return items;
 }
+
+const timelineScroll = (page: Page) =>
+	page.locator("[data-frame-scroll]").filter({ has: page.locator(".memory-timeline") });
 
 for (const [width, height] of [
 	[1470, 799],
@@ -86,29 +97,39 @@ for (const [width, height] of [
 		test.use({
 			viewport: { width, height },
 			reducedMotion: "reduce",
-			serviceWorkers: "block",
 			deviceScaleFactor: 2,
 			hasTouch: width < 400,
 			isMobile: width < 400,
 			...(width < 400 ? { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)" } : {}),
 		});
 		test("date, plans and the scrubber stay clear of shell controls", async ({ page }, info) => {
-			await seedTimeline(page, width === 320);
+			const items = await seedTimeline(page, width === 320);
+			await page.route("**/v1/memory/days**", (route) => route.fulfill({ json: { items, nextCursor: null } }));
 			if (width === 1470) await simulateDesktopListHost(page);
 			await page.goto("/memory");
 			const pin = page.locator(".memory-pin");
 			const rail = page.locator(".memory-rail");
+			const oldest = page.locator(".tl-day").first();
+			const latest = page.locator(".tl-day").last();
+			const pane = page.locator(width < 400 ? '[data-page-layer="side"]' : "[data-detail-pane]");
+			const closeDetail = async () => {
+				await pane.getByRole("button", { name: width < 400 ? "返回" : "关闭全部", exact: true }).click();
+				await expect(pane).toBeHidden();
+			};
+			const expectLatest = async () => {
+				await expect(rail).toHaveAttribute("aria-valuenow", "36");
+				await expect(latest).toHaveAttribute("data-day", "2026-12-21");
+				await expect(latest).toBeInViewport();
+				await expect
+					.poll(() => timelineScroll(page).evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
+					.toBeLessThan(2);
+			};
 			await expect(pin.getByRole("button", { name: "接下来" })).toBeVisible();
 			await expect(rail).toBeVisible();
 			await expect(page.locator(".tl-card").first()).toBeVisible();
+			await expectLatest();
 			await page.screenshot({ path: info.outputPath("first.png"), animations: "disabled", scale: "css" });
 			const date = pin.getByRole("button").first();
-			const header = page.locator(".tl-day-head").first();
-			const heightAboveDay =
-				(await header.evaluate((el) => el.getBoundingClientRect().top)) -
-				(await date.evaluate((el) => el.getBoundingClientRect().bottom));
-			expect(heightAboveDay).toBeGreaterThan(0);
-			expect(heightAboveDay).toBeLessThan(28);
 			expect(
 				await pin.evaluate((el) => {
 					const fade = el.parentElement?.querySelector("[data-floating-frame-header]");
@@ -125,7 +146,11 @@ for (const [width, height] of [
 					);
 				}),
 			).toBe(true);
-			await rail.press("PageDown");
+			await latest.locator(".tl-day-summary").click();
+			await expect(pane.getByRole("heading", { name: "当天总结", exact: true })).toBeVisible();
+			await closeDetail();
+			await expectLatest();
+			await rail.press("PageUp");
 			await expect(rail).toHaveAttribute("aria-valuenow", "29");
 			await page.screenshot({ path: info.outputPath("scrolled.png"), animations: "disabled", scale: "css" });
 			await pin.getByRole("button", { name: "接下来" }).click();
@@ -138,17 +163,67 @@ for (const [width, height] of [
 			await page.locator(".memory-calendar").getByRole("button", { name: "11月16日", exact: true }).click();
 			await expect(rail).toHaveAttribute("aria-valuenow", "1");
 			await expect(date).toHaveText(/11月16日/);
-			const last = page.locator(".tl-day").last();
-			await expect(last).toBeInViewport();
-			await last.locator(".tl-card-open").first().click();
-			const pane = page.locator(width < 400 ? '[data-page-layer="side"]' : "[data-detail-pane]");
-			await pane.getByRole("button", { name: width < 400 ? "返回" : "关闭全部", exact: true }).click();
+			await expect(oldest).toHaveAttribute("data-day", "2026-11-16");
+			await expect(oldest).toBeInViewport();
+			const heightAboveDay =
+				(await oldest.locator(".tl-day-head").evaluate((el) => el.getBoundingClientRect().top)) -
+				(await date.evaluate((el) => el.getBoundingClientRect().bottom));
+			expect(heightAboveDay).toBeGreaterThan(0);
+			expect(heightAboveDay).toBeLessThan(28);
+			await oldest.locator(".tl-card-open").first().click();
+			await closeDetail();
 			await expect(rail).toHaveAttribute("aria-valuenow", "1");
 			await expect(date).toHaveText(/11月16日/);
-			await expect(last).toBeInViewport();
+			await expect(oldest).toBeInViewport();
+			await date.click();
+			await page.locator(".memory-calendar").getByRole("button", { name: "回到最近" }).click();
+			await expectLatest();
+			await rail.press("Home");
+			await expect(rail).toHaveAttribute("aria-valuenow", "1");
+			await expect(oldest).toBeInViewport();
 			await rail.press("End");
-			await expect(rail).toHaveAttribute("aria-valuenow", "36");
-			await expect(header).toBeInViewport();
+			await expectLatest();
 		});
 	});
 }
+
+test("prepending history keeps the reader in place and a linked older day wins over the default opening position", async ({
+	page,
+}) => {
+	const items = await seedTimeline(page, false);
+	const history = Promise.withResolvers<void>();
+	const cursors: (string | null)[] = [];
+	await page.route("**/v1/memory/days**", async (route) => {
+		const cursor = new URL(route.request().url()).searchParams.get("cursor");
+		cursors.push(cursor);
+		if (!cursor) return route.fulfill({ json: { items: items.slice(0, 14), nextCursor: "older" } });
+		await history.promise;
+		return route.fulfill({ json: { items: items.slice(14), nextCursor: null } });
+	});
+	await page.goto("/memory");
+	await expect(page.locator(".memory-rail")).toHaveAttribute("aria-valuenow", "14");
+	const scroll = timelineScroll(page);
+	const anchor = page.locator("#memory-day-2026-12-08 .tl-card").first();
+	const position = () => anchor.evaluate((el) => el.getBoundingClientRect().top);
+	try {
+		expect(cursors).toEqual([null]);
+		await scroll.evaluate((el) => {
+			el.scrollTop = 100;
+		});
+		await expect.poll(() => cursors).toEqual([null, "older"]);
+		// Continue reading while the request is in flight.
+		await scroll.evaluate((el) => {
+			el.scrollTop = 72;
+		});
+		await expect(anchor).toBeInViewport();
+		const before = await position();
+		history.resolve();
+		await expect(page.locator(".tl-day")).toHaveCount(36);
+		await expect.poll(async () => Math.abs((await position()) - before)).toBeLessThan(2);
+	} finally {
+		history.resolve();
+	}
+	await page.goto("/memory/timeline#memory-day-2026-11-23");
+	await expect(page.locator("#memory-day-2026-11-23 .tl-day-head")).toBeInViewport();
+	await expect(page.locator("#memory-day-2026-12-21")).not.toBeInViewport();
+});

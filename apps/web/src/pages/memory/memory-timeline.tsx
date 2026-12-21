@@ -17,7 +17,7 @@ import { dayName, useMinute } from "./memory-format.ts";
 import { MemoryThumb } from "./memory-media.tsx";
 import { useSourceNavigation } from "./memory-navigation.ts";
 import { useOverlayBox } from "./memory-overlay.ts";
-import { MemoryPinBar, PIN_HEIGHT } from "./memory-pin.tsx";
+import { MemoryPinBar } from "./memory-pin.tsx";
 import type { RailDay } from "./memory-rail.tsx";
 import { MemoryError, MemoryLoading, useErrorText } from "./memory-status.tsx";
 import { TimelineDaySection, type TimelineHost, TimelineHostProvider } from "./timeline/timeline-cards.tsx";
@@ -28,7 +28,7 @@ import "./timeline/timeline-cards.css";
 import "./timeline/timeline-part-icons.css";
 
 /**
- * Days newest first, each with its entries on one spine. A pinned
+ * Days oldest first, each with its entries on one spine. A pinned
  * bar names the day under the top edge, and a date index waits on the right edge. Both are drawn
  * over the scroller, so neither moves the content.
  */
@@ -84,15 +84,15 @@ export function BasicMemoryTimeline({
 		void refetch();
 	}, [today, refetch]);
 
-	// Load older days as the end of the list comes near.
+	// Load older days when the reader approaches the top.
 	useEffect(() => {
 		const element = more.current;
-		if (!element || !loadOlder || typeof IntersectionObserver === "undefined") return;
+		if (!scroller || !element || !loadOlder || typeof IntersectionObserver === "undefined") return;
 		const observer = new IntersectionObserver(
 			(entries) => {
 				if (entries.some((entry) => entry.isIntersecting)) loadOlder();
 			},
-			{ root: scroller, rootMargin: "800px" },
+			{ root: scroller, rootMargin: "800px 0px 0px" },
 		);
 		observer.observe(element);
 		return () => observer.disconnect();
@@ -156,18 +156,6 @@ export function BasicMemoryTimeline({
 		return () => window.clearTimeout(timer);
 	}, [flash]);
 
-	const scrollToDay = (date: string, smooth = false) => {
-		const section = document.getElementById(`memory-day-${date}`);
-		if (!section || !scroller) return;
-
-		const top = section.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
-		// A native header can float over the scroller; land below it.
-		const inset = box ? box.top - scroller.offsetTop : 0;
-		scroller.scrollTo({
-			top: top - inset - PIN_HEIGHT,
-			behavior: smooth && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto",
-		});
-	};
 	const actions: EntryActions = {
 		open,
 		flash,
@@ -181,7 +169,7 @@ export function BasicMemoryTimeline({
 		deleting: remove.isPending ? (remove.variables ?? null) : null,
 		deleteError: remove.error ? { id: remove.variables ?? "", error: remove.error } : null,
 	};
-	const view = toTimelineDays(days, now).reverse();
+	const view = toTimelineDays(days, now);
 	const byId = new Map(
 		days
 			.flatMap((day) =>
@@ -288,11 +276,6 @@ export function BasicMemoryTimeline({
 				<MemoryError title={t("memory.loadFailed")} error={query.error} retry={() => void refetch()} />
 			) : null}
 			{empty ? <EmptyState title={t("memory.timelineEmpty")} /> : null}
-			<TimelineHostProvider value={host}>
-				{view.map((day) => (
-					<TimelineDaySection key={day.date} day={day} now={now} />
-				))}
-			</TimelineHostProvider>
 			<div ref={more} className="memory-more">
 				{pageError ? (
 					<p role="alert" className="memory-error-line">
@@ -303,6 +286,11 @@ export function BasicMemoryTimeline({
 					</p>
 				) : null}
 			</div>
+			<TimelineHostProvider value={host}>
+				{view.map((day) => (
+					<TimelineDaySection key={day.date} day={day} now={now} />
+				))}
+			</TimelineHostProvider>
 			{frame && timeline && scroller && box
 				? createPortal(
 						<MemoryPinBar
@@ -312,7 +300,7 @@ export function BasicMemoryTimeline({
 							days={railDays}
 							plans={plans}
 							box={box}
-							onJump={scrollToDay}
+							startAtLatest={!start && !initialEntry}
 							history={{
 								oldest: oldestLoaded,
 								loadOlder,

@@ -64,7 +64,7 @@ export function MemoryRail({
 			aria-orientation="vertical"
 			aria-valuemin={1}
 			aria-valuemax={days.length}
-			aria-valuenow={days.length - current}
+			aria-valuenow={current + 1}
 			aria-valuetext={`${active.name} ${active.sub}`}
 			onKeyDown={(e) => {
 				if (e.key === "Escape") {
@@ -72,8 +72,8 @@ export function MemoryRail({
 					return;
 				}
 				const n = {
-					Home: days.length - 1,
-					End: 0,
+					Home: 0,
+					End: days.length - 1,
 					ArrowUp: current - 1,
 					ArrowDown: current + 1,
 					PageUp: current - 7,

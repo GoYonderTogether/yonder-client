@@ -33,6 +33,7 @@
 }
 [data-frame-scroll]:has(.memory-timeline) {
 	scrollbar-width: none;
+	overflow-anchor: none;
 	scroll-padding-top: calc(56px + var(--safe-area-top, 0px));
 	overflow-x: clip;
 }

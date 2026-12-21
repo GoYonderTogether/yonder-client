@@ -1,19 +1,23 @@
 import { Overlay, useShellChrome } from "@yonder/ui-shell";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock3 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { memoryFormat, parseDay } from "./memory-format.ts";
 import type { OverlayBox } from "./memory-overlay.ts";
 import { MemoryRail, type RailDay } from "./memory-rail.tsx";
 import { UpcomingPlans, type upcomingPlans } from "./upcoming-plans.tsx";
 
-export const PIN_HEIGHT = 56;
+const PIN_HEIGHT = 56;
+
+function scrollToDay(date: string) {
+	document.getElementById(`memory-day-${date}`)?.scrollIntoView({ block: "start" });
+}
 
 export function MemoryPinBar({
 	timeline,
 	scroller,
 	now,
-	onJump,
+	startAtLatest,
 	box,
 	days,
 	plans,
@@ -22,7 +26,7 @@ export function MemoryPinBar({
 	timeline: HTMLElement;
 	scroller: HTMLElement;
 	now: Date;
-	onJump: (date: string) => void;
+	startAtLatest: boolean;
 	box: OverlayBox;
 	days: RailDay[];
 	plans: ReturnType<typeof upcomingPlans>;
@@ -38,53 +42,92 @@ export function MemoryPinBar({
 	const bar = useRef<HTMLDivElement>(null);
 	// The last few dates can share one scroll offset. Keep the explicit choice until the reader moves.
 	const selected = useRef<string | null>(null);
+	const follow = useRef(startAtLatest);
+	const anchor = useRef<{ section: HTMLElement; top: number; scroll: number } | null>(null);
+	const refresh = useRef<(() => void) | null>(null);
 	const [focus, setFocus] = useState({ index: 0, pinned: false });
 	const [panel, setPanel] = useState<"plans" | "dates" | null>(null);
 	const [month, setMonth] = useState("");
-	useEffect(() => {
-		const sections = Array.from(timeline.querySelectorAll<HTMLElement>(".tl-day")).slice(0, days.length);
+	const latest = days.at(-1);
+	const release = useCallback(() => {
+		follow.current = false;
+		selected.current = null;
+	}, []);
+	useLayoutEffect(() => {
+		const sections = Array.from(timeline.querySelectorAll<HTMLElement>(".tl-day"));
+		if (!sections.length) return;
 		const update = () => {
+			if (!scroller.clientHeight) return;
 			const line = bar.current?.getBoundingClientRect().bottom ?? 0;
+			const bottom = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 2;
+			// Digest text can grow between assigning scrollTop and receiving its scroll event.
+			if (!bottom && anchor.current && scroller.scrollTop < anchor.current.scroll) follow.current = false;
 			const requested = selected.current ? days.findIndex((item) => item.date === selected.current) : -1;
 			const index =
 				requested >= 0
 					? requested
-					: Math.max(
-							0,
-							sections.findLastIndex((s) => s.getBoundingClientRect().top <= line + 4),
-						);
-			const head = sections[index]?.querySelector(".tl-day-head");
-			const pinned = index > 0 || (head?.getBoundingClientRect().top ?? Infinity) < line - 12;
+					: bottom
+						? sections.length - 1
+						: Math.max(
+								0,
+								sections.findLastIndex((s) => s.getBoundingClientRect().top <= line + 4),
+							);
+			const section = sections[index];
+			if (!section) return;
+			anchor.current = { section, top: section.offsetTop, scroll: scroller.scrollTop };
+			const head = section.querySelector(".tl-day-head");
+			const pinned =
+				requested >= 0 || (!bottom && index > 0) || (head?.getBoundingClientRect().top ?? Infinity) < line - 12;
 			setFocus((old) => (old.index === index && old.pinned === pinned ? old : { index, pinned }));
 		};
-		update();
-		scroller.addEventListener("scroll", update, { passive: true });
-		const release = () => {
-			selected.current = null;
+		// Prepending days and loading their summaries move the old day. Compensate only
+		// for the change above that day, without undoing a scroll or a deep link.
+		const restore = () => {
+			if (!scroller.clientHeight) return;
+			const prior = anchor.current;
+			if (follow.current) scroller.scrollTop = scroller.scrollHeight;
+			else if (selected.current) scrollToDay(selected.current);
+			else if (prior?.section.isConnected && prior.scroll === scroller.scrollTop) {
+				scroller.scrollTop += prior.section.offsetTop - prior.top;
+			}
+			update();
 		};
+		refresh.current = update;
+		restore();
+		scroller.addEventListener("scroll", update, { passive: true });
+		// A jump or inline expansion moves the reader. Opening a detail pane only
+		// changes the available height temporarily, so keep its return position.
+		const stopFollowing = (event: MouseEvent) => {
+			if (
+				event.target instanceof Element &&
+				event.target.closest(
+					'a[href^="#memory-entry-"], .tl-next, .tl-weekly-toggle, .tl-day-summary[aria-expanded], [data-folded-entries]',
+				)
+			)
+				release();
+		};
+		timeline.addEventListener("click", stopFollowing);
 		const onKey = (e: KeyboardEvent) => {
 			if (["Home", "End", "PageUp", "PageDown", "ArrowUp", "ArrowDown", " "].includes(e.key)) release();
 		};
 		scroller.addEventListener("touchmove", release, { passive: true });
 		scroller.addEventListener("wheel", release, { passive: true });
 		scroller.addEventListener("keydown", onKey);
-		// Closing a detail pane can restore the dock height and increase the scroll range again.
-		const observer = new ResizeObserver(() => {
-			if (selected.current && scroller.clientHeight) onJump(selected.current);
-			update();
-		});
+		const observer = new ResizeObserver(restore);
 		observer.observe(timeline);
 		observer.observe(scroller);
 		return () => {
+			refresh.current = null;
+			timeline.removeEventListener("click", stopFollowing);
 			scroller.removeEventListener("scroll", update);
 			scroller.removeEventListener("touchmove", release);
 			scroller.removeEventListener("wheel", release);
 			scroller.removeEventListener("keydown", onKey);
 			observer.disconnect();
 		};
-	}, [timeline, scroller, days, onJump]);
+	}, [timeline, scroller, days, release]);
 	// Load through the first of the previous non-empty month, then wait for a month change.
-	const months = [...new Set(days.map((d) => d.date.slice(0, 7)))].reverse();
+	const months = [...new Set(days.map((d) => d.date.slice(0, 7)))];
 	const index = months.indexOf(month);
 	const previous = months[index - 1];
 	const needsHistory = panel === "dates" && index >= 0 && (!previous || !oldest || oldest > `${previous}-01`);
@@ -96,12 +139,13 @@ export function MemoryPinBar({
 	const formatMonth = (date: string) =>
 		parseDay(date).toLocaleDateString(i18n.language, { year: "numeric", month: "long" });
 	const close = () => setPanel(null);
-	const jump = (date: string) => {
+	const jump = (date: string, bottom = false) => {
 		close();
-		onJump(date);
-		selected.current = date;
-		const index = days.findIndex((item) => item.date === date);
-		if (index >= 0) setFocus({ index, pinned: index > 0 });
+		follow.current = bottom;
+		selected.current = bottom ? null : date;
+		if (bottom) scroller.scrollTop = scroller.scrollHeight;
+		else scrollToDay(date);
+		refresh.current?.();
 	};
 	const first = month ? parseDay(`${month}-01`) : now;
 	const count = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
@@ -140,10 +184,8 @@ export function MemoryPinBar({
 			<MemoryRail
 				days={days}
 				current={focus.index}
-				onJump={jump}
-				onScroll={() => {
-					selected.current = null;
-				}}
+				onJump={(date) => jump(date, date === latest?.date)}
+				onScroll={release}
 				style={{ top: box.top + PIN_HEIGHT + 18, bottom: box.bottom + 20 }}
 				scroller={scroller}
 			/>
@@ -203,7 +245,7 @@ export function MemoryPinBar({
 									</button>
 								);
 							})}
-							<button type="button" onClick={() => days[0] && jump(days[0].date)}>
+							<button type="button" onClick={() => latest && jump(latest.date, true)}>
 								{t("memory.backToLatest")}
 							</button>
 						</div>
