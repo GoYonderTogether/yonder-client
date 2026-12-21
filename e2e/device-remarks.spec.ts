@@ -43,7 +43,8 @@ test("device cards keep web separate and sign-out requires confirmation for remo
 		await route.fulfill({ json: { ok: true, signedOutCurrent: id === mac.id } });
 	});
 	await page.goto("/me/devices");
-	await expect(page.getByRole("heading", { level: 2 })).toHaveText(["当前客户端", "其他客户端"]);
+	const detail = page.locator('[data-settings-detail="devices"]');
+	await expect(detail.getByRole("heading", { level: 2 })).toHaveText(["当前客户端", "其他客户端"]);
 	const webToggle = page.getByRole("button", { name: /其他网页登录/ });
 	await expect(webToggle).toHaveAttribute("aria-expanded", "false");
 	await expect(page.getByText(browser.name, { exact: true })).toHaveCount(0);

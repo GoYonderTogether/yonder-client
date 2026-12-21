@@ -173,7 +173,9 @@ test("wide Me restores the section and returns to the chat draft", async ({ page
 	await expect(page).toHaveURL(/\/me\/account$/);
 	await page.getByRole("button", { name: /^Change password/ }).click();
 	await expect(page).toHaveURL(/\/me\/account\/password$/);
-	await page.getByRole("button", { name: "Close", exact: true }).click();
+	// The previous account layer stays mounted and becomes inert after the URL changes.
+	const passwordPage = page.locator('[data-page-layer="/me/account/password"]');
+	await passwordPage.getByRole("button", { name: "Close", exact: true }).click();
 	await expect(page).toHaveURL(/\/ai$/);
 	await expect(page.getByRole("textbox", { name: "Message Test Bot" })).toHaveValue("Keep this draft");
 	await openMe(page);
