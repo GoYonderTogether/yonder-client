@@ -44,6 +44,8 @@ export function MeLayers({
 	const wide = mode === "wide";
 	const floating = desktop && wide;
 	const docked = floating && sideWidth > 0;
+	// Compact desktops share phone controls, but only a phone uses the sliding stack.
+	const phone = !desktop && mode === "mobile";
 	const settingsMode = desktop && !wide ? "mobile" : mode;
 	const hasPage = me.pages.length > 0;
 	const [listFolded, setListFolded] = useState(false);
@@ -60,6 +62,7 @@ export function MeLayers({
 		<GesturePanel
 			open
 			inline={floating}
+			stationary={!phone}
 			active={!covered && (!desktop || present)}
 			side="left"
 			layerKey="me"
@@ -133,6 +136,7 @@ export function MeLayers({
 					)}
 				>
 					<PageLayers
+						transition={phone ? "hierarchy" : "instant"}
 						active={!covered}
 						onBack={onBack}
 						priority={11}

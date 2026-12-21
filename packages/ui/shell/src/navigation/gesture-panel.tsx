@@ -29,6 +29,8 @@ import { useDismiss } from "./use-dismiss.ts";
 export interface GesturePanelProps {
 	open: boolean;
 	inline?: boolean;
+	/** Keep the overlay and Back handling without sliding or accepting swipe gestures. */
+	stationary?: boolean;
 	initial?: boolean;
 	/** Reveal a full page from its trigger, keeping the text at reading size throughout the gesture. */
 	revealFrom?: () => Element | null;
@@ -77,6 +79,7 @@ interface Drag {
 export function GesturePanel({
 	open,
 	inline = false,
+	stationary = false,
 	initial = true,
 	revealFrom,
 	recedeBackground = true,
@@ -112,7 +115,7 @@ export function GesturePanel({
 	const initialized = useRef(false);
 	const direction = side === "left" ? -1 : 1;
 	const vertical = side === "bottom";
-	const slidePage = !inline && !vertical && !swipeAnywhere && !revealFrom;
+	const slidePage = !inline && !stationary && !vertical && !swipeAnywhere && !revealFrom;
 	const gesture = useRef<Drag | null>(null);
 	/** The size the layer is measured at, for the page beneath and for release distances. */
 	const size = useRef(0);
@@ -122,7 +125,8 @@ export function GesturePanel({
 	/** A drag's release speed, including zero. Button and system Back have no drag to hand off. */
 	const handoff = useRef<number | null>(null);
 	const skipExit =
-		!shown && (!initialized.current || (present === false && !active) || inline || reduced || handedOff.current);
+		!shown &&
+		(!initialized.current || (present === false && !active) || inline || stationary || reduced || handedOff.current);
 	const dragged = useRef(false);
 	useDismiss(shown && active && !inline, onBack, priority);
 	// A layer removed mid-transition must not leave the page it revealed held aside.
@@ -223,11 +227,11 @@ export function GesturePanel({
 		const bounds = element.getBoundingClientRect();
 		const width = vertical ? bounds.height : bounds.width;
 		size.current = width;
-		if (inline) {
+		if (inline || stationary) {
 			hideUnder();
 			x.jump(0);
-			progress?.set(1);
-			setVisible(true);
+			progress?.set(inline || shown ? 1 : 0);
+			setVisible(inline || shown);
 			initialized.current = true;
 			return;
 		}
@@ -258,6 +262,7 @@ export function GesturePanel({
 	}, [
 		shown,
 		inline,
+		stationary,
 		initial,
 		direction,
 		vertical,
@@ -350,7 +355,7 @@ export function GesturePanel({
 				...(revealFrom ? {} : vertical ? { y: onExpand ? sheetOffset : x } : { x }),
 				...(onExpand ? { "--sheet-expansion": sheetExpansion } : {}),
 				visibility: visible || inline ? "visible" : "hidden",
-				touchAction: inline || vertical ? "auto" : "pan-y",
+				touchAction: inline || stationary || vertical ? "auto" : "pan-y",
 			}}
 			className={cn(
 				slidePage && "slide-page",
@@ -361,7 +366,7 @@ export function GesturePanel({
 				className,
 			)}
 			onPointerDown={(event) => {
-				if (!shown || !active || inline || event.button !== 0 || !event.isPrimary) return;
+				if (!shown || !active || inline || stationary || event.button !== 0 || !event.isPrimary) return;
 				dragged.current = false;
 				const target = event.target as HTMLElement;
 				if (target.closest("[data-page-layer]") !== event.currentTarget) return;

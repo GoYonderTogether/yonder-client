@@ -84,6 +84,7 @@ test("the desktop content card has the same token inset on all four sides", () =
 
 test.each([
 	[1280, true, "wide", 0, true],
+	[1280, false, "wide", 0, false],
 	[820, true, "medium", 1, true],
 	[390, true, "compact", 1, true],
 	[390, false, "mobile", 1, true],
@@ -116,6 +117,12 @@ test.each([
 		rerender(shell([root]));
 		expect(screen.queryAllByRole("button", { name: "Back" })).toHaveLength(rootBacks);
 		rerender(shell([root, nested]));
+		const parent = container.querySelector('[data-page-layer="/me/models"]');
+		const child = container.querySelector('[data-page-layer="/me/models/add"]');
+		expect(parent).toHaveAttribute("inert");
+		expect(child).not.toHaveAttribute("inert");
+		expect(child?.classList.contains("slide-page")).toBe(mode === "mobile");
+		expect(container.querySelector('[data-page-layer="me"]')?.classList.contains("slide-page")).toBe(mode === "mobile");
 		const controls = screen.getAllByRole("button", { name: "Back" });
 		expect(controls).toHaveLength(1);
 		fireEvent.click(screen.getByRole("button", { name: "Back" }));

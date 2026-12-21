@@ -264,62 +264,37 @@ test("a narrow desktop retains its rail, layered settings, and draft", async ({ 
 	await expect(page.getByRole("textbox", { name: "Message Test Bot" })).toHaveValue("Unsent UI check");
 });
 
-test("narrow desktop settings enter over the chat and slide back out", async ({ page }) => {
-	await simulateDesktopListHost(page);
-	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto("/ai");
-	await startCapture(page, "me");
-	await openMe(page);
-	const settings = panel(page, "left");
-	await settled(settings);
-	const entry = await stopCapture(page);
-	// 「我」 enters from the trailing edge, over the chat, not from the tab rail.
-	expect(Math.min(...entry.values)).toBeLessThan(-20);
-	const width = await settings.evaluate((element) => element.getBoundingClientRect().width);
-	expect(Math.min(...entry.values)).toBeGreaterThanOrEqual(-width - 1);
-	await drag(page, settings, -260);
-	await expect(page).toHaveURL(/\/ai$/);
-});
-
-test("a slow drag follows the finger to a stop, and letting go decides by where it is", async ({ page }) => {
-	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto("/ai");
-	await openMe(page);
-	const settings = panel(page, "left");
-	await settled(settings);
-	// Slowly out from the trailing edge, then hold: the layer stays exactly under the finger.
-	const bounds = await settings.boundingBox();
-	if (!bounds) throw new Error("Expected the settings layer");
-	const startX = bounds.x + bounds.width - 12;
-	const y = bounds.y + 200;
-	await page.mouse.move(startX, y);
-	await page.mouse.down();
-	for (let step = 1; step <= 20; step += 1) {
-		await page.mouse.move(startX - step * 7, y);
-		await page.waitForTimeout(30);
-	}
-	const held = await translation(settings);
-	expect(held).toBeLessThan(-100);
-	await page.waitForTimeout(600);
-	expect(Math.abs((await translation(settings)) - held)).toBeLessThan(1);
-	await expect(page).toHaveURL(/\/me$/);
-	// Letting go past a quarter of the width after holding still closes, with no flick needed.
-	await page.mouse.up();
-	await expect(page).toHaveURL(/\/ai$/);
-
-	await openMe(page);
-	await settled(settings);
-	await page.mouse.move(startX, y);
-	await page.mouse.down();
-	for (let step = 1; step <= 6; step += 1) {
-		await page.mouse.move(startX - step * 7, y);
-		await page.waitForTimeout(30);
-	}
-	await page.waitForTimeout(300);
-	await page.mouse.up();
-	await settled(settings);
-	await expect(page).toHaveURL(/\/me$/);
-});
+async function changeWithoutSlide(page: Page, from: string, to: string, action: () => Promise<void>) {
+	await startCapture(page, from, to);
+	await action();
+	await expect(page.locator(`[data-page-layer="${to}"]`)).not.toHaveAttribute("inert", "");
+	await page.waitForFunction(() => ((window as MotionCapture).navigationCapture?.childValues.length ?? 0) >= 3);
+	const frames = await stopCapture(page);
+	expect(Math.max(...frames.values.map(Math.abs), ...frames.childValues.map(Math.abs))).toBeLessThan(1);
+}
+for (const width of [390, 1280]) {
+	test(`desktop settings change pages without sliding at ${width}px`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 844 });
+		await page.goto("/ai");
+		await startCapture(page, "me");
+		await openMe(page);
+		const settings = page.locator('[data-page-layer="me"]');
+		await settled(settings);
+		await expect(page.getByRole("button", { name: "Account and security", exact: true })).toBeVisible();
+		const entry = await stopCapture(page);
+		expect(entry.values.length).toBeGreaterThan(0);
+		expect(Math.max(...entry.values.map(Math.abs))).toBeLessThan(1);
+		await changeWithoutSlide(page, width === 390 ? "me" : "/me/profile", "/me/account", () =>
+			page.getByRole("button", { name: "Account and security", exact: true }).click(),
+		);
+		await changeWithoutSlide(page, "/me/account", "/me/account/password", () =>
+			page.getByRole("button", { name: /^Change password/ }).click(),
+		);
+		await changeWithoutSlide(page, "/me/account/password", "/me/account", () => page.keyboard.press("Escape"));
+		await expect(page).toHaveURL(/\/me\/account$/);
+		await expect(page.locator('[data-page-layer="/me/account/password"]')).toHaveCount(0);
+	});
+}
 
 test("desktop resizing keeps platform behavior and deep links have a safe parent", async ({ page }, testInfo) => {
 	await page.addInitScript(() => localStorage.setItem("yonder.locale", "en"));
@@ -494,6 +469,59 @@ test.describe("phone", () => {
 		userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1",
 		isMobile: true,
 		hasTouch: true,
+	});
+
+	test("replacing a phone settings page at the same level slides neither layer", async ({ page }) => {
+		await page.goto("/me/account");
+		await settled(page.locator('[data-page-layer="/me/account"]'));
+		await changeWithoutSlide(page, "/me/account", "/me/about", () =>
+			page.evaluate(() => {
+				history.replaceState(history.state, "", "/me/about");
+				window.dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
+			}),
+		);
+		await expect(page.locator('[data-page-layer="/me/account"]')).toHaveCount(0);
+		await expect(page.getByRole("heading", { name: "About", exact: true })).toBeVisible();
+	});
+
+	test("a slow drag follows the finger to a stop, and letting go decides by where it is", async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto("/ai");
+		await openMe(page);
+		const settings = panel(page, "left");
+		await settled(settings);
+		// Slowly out from the trailing edge, then hold: the layer stays exactly under the finger.
+		const bounds = await settings.boundingBox();
+		if (!bounds) throw new Error("Expected the settings layer");
+		const startX = bounds.x + bounds.width - 12;
+		const y = bounds.y + 200;
+		await page.mouse.move(startX, y);
+		await page.mouse.down();
+		for (let step = 1; step <= 20; step += 1) {
+			await page.mouse.move(startX - step * 7, y);
+			await page.waitForTimeout(30);
+		}
+		const held = await translation(settings);
+		expect(held).toBeLessThan(-100);
+		await page.waitForTimeout(600);
+		expect(Math.abs((await translation(settings)) - held)).toBeLessThan(1);
+		await expect(page).toHaveURL(/\/me$/);
+		// Letting go past a quarter of the width after holding still closes, with no flick needed.
+		await page.mouse.up();
+		await expect(page).toHaveURL(/\/ai$/);
+
+		await openMe(page);
+		await settled(settings);
+		await page.mouse.move(startX, y);
+		await page.mouse.down();
+		for (let step = 1; step <= 6; step += 1) {
+			await page.mouse.move(startX - step * 7, y);
+			await page.waitForTimeout(30);
+		}
+		await page.waitForTimeout(300);
+		await page.mouse.up();
+		await settled(settings);
+		await expect(page).toHaveURL(/\/me$/);
 	});
 
 	test("phone root tabs and their dock switch without a horizontal jump", async ({ page }) => {
