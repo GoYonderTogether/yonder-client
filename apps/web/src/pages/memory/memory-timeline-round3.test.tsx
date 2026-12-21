@@ -71,13 +71,13 @@ const pages = (items: MemoryDay[], extra: object = {}) => ({
 	refetch: data.refetch,
 	...extra,
 });
-function show() {
+function show(initialEntry?: string) {
 	return render(
 		<I18nextProvider i18n={createI18n("en")}>
 			<MemoryRouter initialEntries={["/memory"]}>
 				<div data-shell-frame>
 					<div data-frame-scroll>
-						<MemoryTimeline />
+						<MemoryTimeline initialEntry={initialEntry} />
 					</div>
 				</div>
 			</MemoryRouter>
@@ -102,7 +102,19 @@ beforeEach(() => {
 /** A day built from fixture helpers, with the sample content the tests name. */
 const sampleDay = (blocks: MemoryDay["blocks"], rest: Partial<MemoryDay> = {}) => day("2026-11-12", blocks, rest);
 
-test("a named stay is one span card with both times, the place on the right and its steps folded to three", () => {
+test("a deep link discloses the stay and opens the referenced moment, even if it was the first one", () => {
+	show("forum-road");
+	act(() => {
+		vi.advanceTimersToNextFrame();
+	});
+	expect(screen.getByRole("button", { name: "Hide moments", expanded: true })).toBeVisible();
+	expect(document.getElementById("memory-drawer-forum-road")).toBeVisible();
+	expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(
+		document.getElementById("memory-entry-forum-road"),
+	);
+});
+
+test("a named stay shows its summary once and discloses all moments behind one control", () => {
 	data.query = pages([
 		sampleDay([
 			{
@@ -138,17 +150,22 @@ test("a named stay is one span card with both times, the place on the right and 
 	expect(within(card).getByText("08:30")).toBeVisible();
 	expect(within(card).getByText("12:05")).toBeVisible();
 	expect(within(card).getByText("Meiling Hall")).toBeVisible();
-	// Steps start folded to three, the fourth behind 展开全部.
-	expect(within(card).getByText("One")).toBeVisible();
-	expect(within(card).getByText("Three")).toBeVisible();
-	expect(within(card).queryByText("Four")).toBeNull();
-	const more = within(card).getByRole("button", { name: "Show all 4" });
+	const more = within(card).getByRole("button", { name: "Show 4 moments", expanded: false });
+	expect(more).toHaveAttribute("data-folded-entries", "s1 s2 s3 s4");
+	expect(card.querySelector(".tl-span-steps")).not.toBeVisible();
 	fireEvent.click(more);
-	expect(within(card).getByText("Four")).toBeVisible();
-	expect(within(card).getByRole("button", { name: "Show less" })).toBeVisible();
+	const steps = card.querySelector(".tl-span-steps");
+	expect(steps).toHaveAttribute("id", more.getAttribute("aria-controls"));
+	expect([...card.querySelectorAll(".tl-step")].map((step) => step.id)).toEqual(
+		["s1", "s2", "s3", "s4"].map((id) => `memory-entry-${id}`),
+	);
+	expect(card.querySelectorAll(".tl-node, .tl-span-clock i")).toHaveLength(1);
+	fireEvent.click(within(card).getByRole("button", { name: "Hide moments", expanded: true }));
+	expect(card.querySelector(".tl-span-steps")).not.toBeVisible();
+	expect(within(card).getByText("Sat through the keynote.")).toBeVisible();
 });
 
-test("a recording marks only the moments inside its actual interval in a named stay", () => {
+test("the preview pairs a key quote with its recording and photo, keeping questions available across disclosure", () => {
 	const time = (clock: string) => `2026-11-12T${clock}:00`;
 	const audio = (id: string) => ({ kind: "meeting" as const, title: id, count: 1, meetingId: id, target: null });
 	const title = "We reviewed the proposal";
@@ -174,14 +191,34 @@ test("a recording marks only the moments inside its actual interval in a named s
 							weight: 3,
 							at: time("11:00"),
 							kind: "voice",
+							quote: { text: "We will use the second sketch.", source: "Designer" },
 							sources: [audio("Decision")],
 						}),
-						entry("before", "note", "We took our seats", { at: time("09:53") }),
+						entry("before", "note", "We photographed both sketches", {
+							at: time("09:50"),
+							kind: "photo",
+							media: [
+								{
+									attachment: { id: "sketch", kind: "image", name: "sketch.jpg", mimeType: "image/jpeg", size: 1 },
+									durationMs: null,
+								},
+							],
+							mediaCount: 1,
+						}),
 						entry("call", "note", "We discussed timing", {
 							at: time("10:00"),
 							endsAt: time("11:00"),
 							kind: "voice",
+							quote: { text: "Let's start.", source: "Chair" },
 							sources: [audio("Discussion")],
+							question: {
+								id: "who",
+								kind: "participants",
+								prompt: "Who joined the discussion?",
+								options: [{ id: "artist", label: "Artist" }],
+								guess: null,
+								answer: null,
+							},
 						}),
 						entry("notes", "note", "We wrote down a concern", { at: time("10:30"), tags: ["天气：上午有雪"] }),
 					],
@@ -198,12 +235,18 @@ test("a recording marks only the moments inside its actual interval in a named s
 	]);
 	show();
 	const card = document.getElementById("memory-entry-review") as HTMLElement;
-	expect([...card.querySelectorAll(".tl-time")].map((el) => el.textContent)).toEqual([
-		"09:53",
-		"10:00",
-		"10:30",
-		"11:00",
-	]);
+	const preview = within(card.querySelector(".tl-span-preview") as HTMLElement);
+	expect(preview.getByText("“We will use the second sketch.”")).toBeVisible();
+	expect(within(card).queryByText("“Let's start.”")).toBeNull();
+	expect(preview.getByRole("button", { name: "Decision" })).toBeVisible();
+	expect(within(card).queryByRole("button", { name: "Discussion" })).toBeNull();
+	expect(card.querySelectorAll(".tl-span-preview .tl-strip-1 .memory-thumb")).toHaveLength(1);
+	fireEvent.click(within(card).getByRole("checkbox", { name: "Artist" }));
+	fireEvent.click(within(card).getByRole("button", { name: "Show 4 moments" }));
+	expect(within(card).getByText("Who joined the discussion?")).toBeVisible();
+	expect(within(card).getByText("09:50")).toBeVisible();
+	expect(within(card).getByText("“Let's start.”")).toBeVisible();
+	expect([...card.querySelectorAll(".tl-time")].map((el) => el.textContent)).toEqual(["10:00", "10:30", "11:00"]);
 	expect(within(card).getByText("During recording").closest("li")?.id).toBe("memory-entry-notes");
 	expect(card.querySelectorAll(".tl-sky")).toHaveLength(1);
 	expect(card.querySelector(".tl-sky")).toHaveAttribute("data-part", "morning");
@@ -213,6 +256,9 @@ test("a recording marks only the moments inside its actual interval in a named s
 	expect(document.querySelector("#memory-entry-later .tl-node")).toBeEmptyDOMElement();
 	expect(within(card).getAllByTitle("Important")).toHaveLength(2);
 	for (const name of ["Discussion", "Decision"]) expect(within(card).getByRole("button", { name })).toBeVisible();
+	fireEvent.click(within(card).getByRole("button", { name: "Hide moments" }));
+	fireEvent.click(within(card).getByRole("button", { name: "Confirm participants" }));
+	expect(data.answer).toHaveBeenCalledExactlyOnceWith({ id: "call", answer: { text: "Artist" } });
 	const head = document.querySelector("#memory-day-2026-11-12 > .tl-day-head") as HTMLElement;
 	expect(head).not.toHaveTextContent(/Lakeside|上午有雪/);
 	expect(within(head).getByRole("button", { name: "November 12" })).toHaveAccessibleDescription("Lakeside · 上午有雪");

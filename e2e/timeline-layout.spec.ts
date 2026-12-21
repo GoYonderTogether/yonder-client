@@ -1,5 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { MemoryFileContent } from "@yonder/protocol";
+import { day, entry } from "../apps/web/src/pages/memory/memory-timeline-fixture.ts";
 import { conversation, isolateChat } from "./chat-fixture.ts";
 import { simulateDesktopListHost } from "./fixtures/desktop-list-host.ts";
 
@@ -232,6 +233,144 @@ for (const [width, height, native] of [
 			await expectLatest();
 		});
 		if (width === 390 || width === 1470) {
+			test("weekly rail marks jump to a real summary while taps and drags still select dates", async ({
+				page,
+			}, info) => {
+				const week = "2026-11-30--2026-12-06";
+				const items = (await seedTimeline(page, false))
+					.filter(({ date }) => date !== "2026-12-01" && date !== "2026-12-07")
+					.map((item) => (item.date === "2026-12-06" ? { ...item, weekDigestPath: `/digests/week/${week}.md` } : item));
+				await page.route("**/v1/memory/days**", (route) => route.fulfill({ json: { items, nextCursor: null } }));
+				await page.goto("/memory");
+				const rail = page.locator(".memory-rail");
+				const summary = page.locator(`#memory-week-${week}`);
+				const tick = (day: number) => rail.locator(`[data-date="2026-12-0${day}"]`);
+				const press = (mark: Locator) => (width === 390 ? mark.tap() : mark.click());
+				await expect(rail).toHaveAttribute("aria-valuemax", String(items.length));
+				await page.screenshot({ path: info.outputPath("rail.png"), animations: "disabled", scale: "css" });
+				await expect(tick(1)).toHaveCount(0);
+				await expect(tick(2)).toHaveClass(/memory-month/);
+				await expect(tick(8)).toHaveClass(/memory-week/);
+				await expect(rail.locator("[data-week-summary]")).toHaveCount(1);
+				await tick(6).hover();
+				await expect(rail.locator(".memory-hint")).toContainText("周总结");
+				await expect(rail.locator(".memory-hint")).toContainText("11.30–12.6");
+				await press(tick(6));
+				await expect(summary).toBeInViewport();
+				await expect(rail).toHaveAttribute("aria-valuetext", /周总结/);
+				await page.screenshot({ path: info.outputPath("rail-week.png"), animations: "disabled", scale: "css" });
+				await press(tick(3));
+				await expect(page.locator("#memory-day-2026-12-03 .tl-day-calendar")).toBeInViewport();
+				await expect(tick(3)).toHaveClass(/memory-current/);
+				await rail.press("ArrowDown");
+				await rail.press("ArrowDown");
+				await rail.press("ArrowDown");
+				await expect(tick(6)).toHaveClass(/memory-current/);
+				await rail.press("Enter");
+				await expect(summary).toBeInViewport();
+				await tick(6).hover();
+				await page.mouse.down();
+				const end = await tick(8).boundingBox();
+				if (!end) throw new Error("missing date tick");
+				await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 5 });
+				await expect(tick(6)).toHaveClass(/memory-current/);
+				await expect(tick(8)).toHaveClass(/memory-focus/);
+				await page.mouse.up();
+				await expect(tick(8)).toHaveClass(/memory-current/);
+				await expect(page.locator("#memory-day-2026-12-08 .tl-day-calendar")).toBeInViewport();
+			});
+
+			test("a long stay keeps one rail and opens its full sequence on a busy day", async ({ page }) => {
+				await seedTimeline(page, false);
+				const press = (item: Locator) => (width === 390 ? item.tap() : item.click());
+				const date = "2026-12-20";
+				const at = (clock: string) => `${date}T${clock}:00`;
+				const title = "我们为周末的徒步活动绘制路线图";
+				const walk = day(date, [
+					{ type: "entry", entry: entry("arrive", "line", "我骑车到了公园", { at: at("08:00") }) },
+					{
+						type: "stay",
+						stay: {
+							id: "route",
+							place: "公园",
+							area: null,
+							startsAt: at("08:15"),
+							endsAt: at("11:45"),
+							title,
+							text: null,
+							entry: entry("route", "moment", title, { at: at("08:15"), weight: 3 }),
+							entries: [
+								entry("talk", "note", "我们决定从南门出发", {
+									at: at("08:15"),
+									weight: 3,
+									kind: "voice",
+									quote: { text: "从南门走，台阶少一些。", source: "领队" },
+									sources: [{ kind: "meeting", title: "路线讨论", meetingId: "trail", count: 1, target: null }],
+								}),
+								...Array.from({ length: 10 }, (_, i) =>
+									entry(`station-${i}`, "line", `我记录了第 ${i + 1} 个路标`, { at: at(`09:0${i}`) }),
+								),
+								entry("file", "note", "我整理了最终路线", {
+									at: at("11:40"),
+									materials: [
+										{
+											id: "route-map",
+											kind: "doc",
+											label: "路线图",
+											attachment: {
+												id: "route-map",
+												kind: "file",
+												name: "路线图.txt",
+												mimeType: "text/plain",
+												size: 64,
+											},
+											detail: null,
+											url: null,
+										},
+									],
+								}),
+							],
+						},
+					},
+					{ type: "entry", entry: entry("lunch", "line", "我在湖边吃了午饭", { at: at("12:00") }) },
+				]);
+				await page.route("**/v1/memory/days**", (route) =>
+					route.fulfill({ json: { items: [walk], nextCursor: null } }),
+				);
+				await page.route("**/v1/attachments/route-map/content", (route) =>
+					route.fulfill({ contentType: "text/plain; charset=utf-8", body: "南门 → 湖边 → 山顶" }),
+				);
+				await page.goto("/memory");
+				const card = page.locator("#memory-entry-route");
+				const more = card.locator(".tl-span-more");
+				const preview = card.locator(".tl-span-preview");
+				await expect(page.locator("#memory-day-2026-12-20 .tl-card")).toHaveCount(3);
+				await expect(preview.locator(".tl-quote")).toContainText("“从南门走，台阶少一些。”");
+				await expect(preview.getByRole("button", { name: "路线讨论" })).toBeVisible();
+				await expect(more).toHaveAccessibleName("展开经过（12 个时刻）");
+				await expect(card.locator(".tl-step")).toHaveCount(0);
+				await press(more);
+				await expect(more).toHaveAccessibleName("收起经过");
+				await expect(card.locator(".tl-step")).toHaveCount(12);
+				await expect(card.locator(".tl-span-range")).toHaveCount(1);
+				await expect(card.getByText(title, { exact: true })).toHaveCount(1);
+				await expect(card.locator(".tl-node, .tl-span-clock i")).toHaveCount(1);
+				expect(
+					await card
+						.locator(".tl-step")
+						.evaluateAll((steps) => steps.every((step) => getComputedStyle(step, "::before").content === "none")),
+				).toBe(true);
+				await expect(card.locator(".memory-kind-voice")).toHaveCount(1);
+				await press(card.getByRole("button", { name: "路线图", exact: true }));
+				const pane = page.locator(width === 390 ? '[data-page-layer="side"]' : "[data-detail-pane]");
+				await expect(pane.getByText("南门 → 湖边 → 山顶")).toBeVisible();
+				await press(pane.getByRole("button", { name: width === 390 ? "返回" : "关闭全部", exact: true }));
+				await press(more);
+				await expect(more).toHaveAttribute("aria-expanded", "false");
+				await expect(preview).toBeVisible();
+				await expect(card.locator(".tl-step")).toHaveCount(0);
+			});
+
 			test("a dense story axis opens the original shared event on its selected track", async ({ page }) => {
 				const items = await seedTimeline(page, false);
 				const day = items[1];
@@ -426,6 +565,32 @@ test("the daily excerpt opens the complete journal without repeating its section
 	await expect(page.locator("[data-detail-pane] blockquote")).toHaveText("“下雨就走短线。”");
 	await expect(page.locator("[data-detail-pane]").getByText("带上雨具")).toBeVisible();
 	await expect(page.locator("[data-detail-pane]").getByText("备用路线经过竹林。")).toBeVisible();
+});
+
+test("a dense rail keeps a weekly target tappable without dropping the surrounding days", async ({ page }, info) => {
+	await page.setViewportSize({ width: 390, height: 700 });
+	await seedTimeline(page, true);
+	const week = "2026-08-31--2026-09-06";
+	const items = Array.from({ length: 240 }, (_, i) => {
+		const date = new Date(Date.UTC(2026, 11, 21 - i)).toISOString().slice(0, 10);
+		return day(
+			date,
+			[{ type: "entry", entry: entry(date, "line", "我沿着湖边散步", { at: `${date}T08:00:00` }) }],
+			date === "2026-09-06" ? { weekDigestPath: `/digests/week/${week}.md` } : {},
+		);
+	});
+	await page.route("**/v1/memory/days**", (route) => route.fulfill({ json: { items, nextCursor: null } }));
+	await page.goto("/memory");
+	const rail = page.locator(".memory-rail");
+	await expect(rail).toHaveAttribute("aria-valuemax", "240");
+	await expect(rail.locator(".memory-tick")).not.toHaveCount(items.length);
+	await page.screenshot({ path: info.outputPath("rail-dense.png"), animations: "disabled", scale: "css" });
+	const mark = await rail.locator("[data-week-summary]").boundingBox();
+	if (!mark) throw new Error("missing summary");
+	await page.mouse.click(mark.x + mark.width / 2, mark.y + mark.height / 2 + 2);
+	await expect(page.locator(`#memory-week-${week}`)).toBeInViewport();
+	await rail.press("ArrowUp");
+	await expect(rail.locator(".memory-current")).toHaveAttribute("data-date", "2026-09-05");
 });
 
 test("the calendar, rail and sticky date agree after returning to today and scrolling away", async ({ page }) => {

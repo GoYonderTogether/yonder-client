@@ -21,6 +21,7 @@ import { useOverlayBox } from "./memory-overlay.ts";
 import { MemoryNavigation } from "./memory-pin.tsx";
 import type { RailDay } from "./memory-rail.tsx";
 import { MemoryError, MemoryLoading, useErrorText } from "./memory-status.tsx";
+import { isoWeek, summaryRange } from "./timeline/timeline-bands.tsx";
 import { TimelineDaySection, type TimelineHost, TimelineHostProvider } from "./timeline/timeline-cards.tsx";
 import { TimelineInline } from "./timeline/timeline-inline.tsx";
 import { toTimelineDays } from "./timeline/timeline-model.ts";
@@ -322,6 +323,8 @@ export function BasicMemoryTimeline({
 				</div>
 			) : null,
 	};
+	const weeks = view.map((day) => isoWeek(day.date).key);
+	const summarized = new Set(weeks.filter((_, i) => view[i]?.weekDigestPath));
 	const railDays: RailDay[] = view.map((day, i) => {
 		const { name, sub } = dayName(day.date, now, t, i18n.language);
 		return {
@@ -330,6 +333,10 @@ export function BasicMemoryTimeline({
 			sub,
 			lead: day.lead ?? day.events[0]?.headline ?? "",
 			monthStart: i === 0 || day.date.slice(0, 7) !== view[i - 1]?.date.slice(0, 7),
+			weekStart: weeks[i] !== weeks[i - 1] && !summarized.has(weeks[i] ?? ""),
+			weekSummary: day.weekDigestPath
+				? `${t("memory.weekSummary")} · ${summaryRange(day.weekDigestPath, day.date)}`
+				: "",
 		};
 	});
 

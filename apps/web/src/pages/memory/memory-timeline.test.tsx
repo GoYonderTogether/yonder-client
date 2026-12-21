@@ -513,7 +513,7 @@ test("a tagged recording step retains the full stay in its story", () => {
 	data.query = pages([source]);
 	show();
 	const link = screen.getByRole("button", { name: "Fieldwork" });
-	expect(link.closest("p")).toHaveTextContent("Sat through the keynote");
+	expect(link.closest(".tl-span-body")).toHaveTextContent("Sat through the keynote");
 	expect(link).toHaveTextContent("#Fieldwork");
 	expect(screen.queryByText("Meiling Hall")).toBeNull();
 	expect(screen.getByText(span.stay.title).closest("h3")).toHaveTextContent("08:30–12:05");
@@ -522,6 +522,8 @@ test("a tagged recording step retains the full stay in its story", () => {
 		document.getElementById("memory-entry-forum"),
 	);
 	expect(document.getElementById("memory-entry-forum")).toBeVisible();
+	expect(screen.queryByText("Got into the hall")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Show 5 moments" }));
 	expect(screen.getByText("Got into the hall")).toBeVisible();
 	expect(screen.queryByText("6,180 steps")).toBeNull();
 });

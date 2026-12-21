@@ -35,13 +35,10 @@ export const HostContext = createContext<TimelineHost>({
 });
 export const TimelineHostProvider = HostContext.Provider;
 
-/** The same affordance for a single event, an entire stay or one of its moments. */
-export function EventTitle({ event, nested, range }: { event: TimelineEvent; nested?: boolean; range?: ReactNode }) {
+export function EventContext({ event, nested }: { event: TimelineEvent; nested?: boolean | undefined }) {
 	const host = useContext(HostContext);
-	const { t, i18n } = useTranslation();
-	const { entry, headline } = event;
-	const Heading = nested ? "h4" : "h3";
-	const summary = event.summary?.trim() !== headline.trim() ? event.summary : undefined;
+	const { i18n } = useTranslation();
+	const { entry, headline, summary } = event;
 	const present = (label: string) => headline.includes(label) || summary?.includes(label);
 	const place = (event.span || nested ? event.place : entry?.place)?.trim();
 	const people = entry?.people
@@ -49,7 +46,7 @@ export function EventTitle({ event, nested, range }: { event: TimelineEvent; nes
 		.map(({ name }) => name)
 		.join(i18n.language.startsWith("zh") ? "、" : ", ");
 	const facts = new Set([place, people, ...(entry ? visibleTags(entry) : [])]);
-	const context = (
+	return (
 		<>
 			{[...facts].map((tag) =>
 				tag && !present(tag) ? (
@@ -61,6 +58,26 @@ export function EventTitle({ event, nested, range }: { event: TimelineEvent; nes
 			{!nested ? host.stories?.(event) : null}
 		</>
 	);
+}
+
+/** The same affordance for a single event, an entire stay or one of its moments. */
+export function EventTitle({
+	event,
+	nested,
+	range,
+	brief,
+}: {
+	event: TimelineEvent;
+	nested?: boolean;
+	range?: ReactNode;
+	brief?: boolean;
+}) {
+	const host = useContext(HostContext);
+	const { t } = useTranslation();
+	const { entry, headline } = event;
+	const Heading = nested ? "h4" : "h3";
+	const summary = !brief && event.summary?.trim() !== headline.trim() ? event.summary : undefined;
+	const context = event.span ? null : <EventContext event={event} nested={nested} />;
 	const title = (
 		<>
 			{range}

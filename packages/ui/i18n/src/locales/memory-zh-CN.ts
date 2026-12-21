@@ -41,6 +41,9 @@ export const memoryMessagesZhCN: { [K in keyof typeof memoryMessagesEn]: string 
 	timelineStoriesBack: "所有主线",
 	timelineImportant: "重点",
 	duringRecording: "录音期间",
+	expandMoments_one: "展开经过（{{count}} 个时刻）",
+	expandMoments_other: "展开经过（{{count}} 个时刻）",
+	collapseMoments: "收起经过",
 	timeline: "时间线",
 	impression: "印象",
 	recent: "近期",
@@ -156,7 +159,5 @@ export const memoryMessagesZhCN: { [K in keyof typeof memoryMessagesEn]: string 
 	confirmParticipants: "确认参会人",
 	questionAnswerFailed: "答复没有发送成功，请重试。",
 	weekSummary: "周总结",
-	weekSummaryExpand: "展开",
-	weekSummaryCollapse: "收起",
 	weekLabel: "第 {{week}} 周 · {{range}}",
 };

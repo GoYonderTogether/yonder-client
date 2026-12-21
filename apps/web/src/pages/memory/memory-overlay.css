@@ -74,29 +74,39 @@
 }
 .memory-tick {
 	position: absolute;
-	right: 5px;
+	inset-inline: 0;
+	padding-right: 5px;
 	display: flex;
+	justify-content: flex-end;
 	gap: 6px;
 	align-items: center;
 	transform: translateY(-50%);
-	pointer-events: none;
 	line-height: 1;
 }
 .memory-tick::after {
 	content: "";
+	flex-shrink: 0;
 	width: 9px;
 	height: 2px;
 	border-radius: var(--radius-full);
 	background: var(--color-border-strong);
 }
-.memory-month::after,
-.memory-tick:nth-child(5n + 1)::after {
-	width: 14px;
+.memory-week::after {
+	width: 16px;
 }
-.memory-current::after,
-.memory-focus::after {
+.memory-month::after {
+	width: 23px;
+	background: var(--color-text-tertiary);
+}
+.memory-tick[data-week-summary] {
+	cursor: pointer;
+}
+.memory-tick[data-week-summary]::after {
+	background: color-mix(in srgb, var(--color-accent) 65%, var(--color-border-strong));
+	height: 3px;
+}
+.memory-tick:is(.memory-current, .memory-focus)::after {
 	background: var(--color-accent);
-	width: 18px;
 	height: 3px;
 }
 .memory-tick small,
@@ -104,12 +114,14 @@
 	font-size: var(--text-micro);
 	color: var(--color-text-tertiary);
 	white-space: nowrap;
+	pointer-events: none;
 }
 .memory-current strong {
 	color: var(--color-accent-text);
 }
 .memory-hint {
 	position: absolute;
+	pointer-events: none;
 	right: 52px;
 	width: min(270px, 67vw);
 	padding: var(--spacing-4);
@@ -126,27 +138,22 @@
 	overflow: hidden;
 	color: var(--color-text-secondary);
 }
-@media (prefers-reduced-motion: no-preference) {
-	.memory-tick::after {
-		transition: width var(--duration-fast);
-	}
-}
 @container (max-width: 600px) {
 	.memory-tick small {
 		display: none;
 	}
 	.memory-tick {
 		gap: 2px;
-		right: 3px;
+		padding-right: 3px;
 	}
 	.memory-tick::after {
 		width: 6px;
 	}
-	.memory-tick.memory-current::after,
-	.memory-tick.memory-focus::after,
-	.memory-tick.memory-month::after,
-	.memory-tick:nth-child(5n + 1)::after {
-		width: 10px;
+	.memory-week::after {
+		width: 12px;
+	}
+	.memory-month::after {
+		width: 16px;
 	}
 }
 @media (max-height: 480px) {

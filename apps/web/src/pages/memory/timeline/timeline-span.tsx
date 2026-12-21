@@ -1,49 +1,83 @@
+import type { MemoryEntry } from "@yonder/protocol";
 import { Button } from "@yonder/ui-components";
-import { type ReactNode, useContext, useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
+import { type ReactNode, useContext, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMemoirContext } from "../memoir/memoir-context.tsx";
-import { EntryEntities } from "../memory-entity-link.tsx";
+import { EntityText, EntryEntities } from "../memory-entity-link.tsx";
 import { memoryFormat } from "../memory-format.ts";
 import { QuestionRow } from "./timeline-question.tsx";
 import { QuoteBlock } from "./timeline-quote.tsx";
-import { EventTitle, HostContext, Step } from "./timeline-step.tsx";
+import { EventContext, EventTitle, HostContext, Step } from "./timeline-step.tsx";
 import type { TimelineEvent } from "./timeline-types.ts";
 
-/** Keep the interval next to its title, including when the steps below it are expanded. */
+const recording = (entry: MemoryEntry) =>
+	entry.sources.find((source) => source.kind === "meeting" && source.meetingId)?.meetingId;
+
+const imageOf = (entry: MemoryEntry) => entry.media.find(({ attachment }) => attachment.mimeType.startsWith("image/"));
+
+const quoted = (e: MemoryEntry) => e.quote?.text.trim() && (e.quote.source.trim() || recording(e));
+
+/** A highlight and its own recording belong together. Never attribute an unrelated clip to a quote. */
+function highlights(event: TimelineEvent, entries: MemoryEntry[]) {
+	const ranked = entries.toSorted((a, b) => b.weight - a.weight);
+	const lead =
+		ranked.find((e) => e.weight === 3 && quoted(e) && recording(e)) ??
+		ranked.find((e) => e.weight === 3 && quoted(e)) ??
+		ranked.find((e) => e.weight === 3 && e !== event.entry && e.kind !== "photo" && e.title !== event.headline) ??
+		ranked.find(quoted);
+	const photo = ranked.find(imageOf);
+	const audio = lead ? (recording(lead) ? lead : undefined) : ranked.find(recording);
+	return { lead, photo, audio };
+}
+
 export function SpanCard({ event, period }: { event: TimelineEvent; period?: ReactNode }) {
 	const host = useContext(HostContext);
 	const memoir = useMemoirContext();
 	const { t, i18n } = useTranslation();
 	const [open, setOpen] = useState(false);
+	const id = useId();
 	const span = event.span;
 	if (!span) return null;
 	const at = (iso: string) => memoryFormat.time(iso, i18n.language);
-	const photos = event.entry?.media.length
-		? host.photos({
-				kind: "photo",
-				at: at(span.startsAt),
-				text: event.headline,
-				media: event.entry.media,
-				photoCount: event.entry.mediaCount,
-				...(event.entry.visibility === "secret" ? { secretMedia: true } : {}),
-			}).nodes
-		: [];
-	// An explicit recording interval can annotate moments in this stay, never pull in unrelated events.
-	const entries = [event.entry, ...event.steps.map((step) => step.entry)];
-	const recordings = entries.flatMap((entry) =>
-		entry?.endsAt &&
-		(entry.kind === "voice" || entry.sources.some((source) => source.kind === "meeting" && source.meetingId))
-			? [{ start: Date.parse(entry.at), end: Date.parse(entry.endsAt) }]
-			: [],
+	const entries = [event.entry, ...event.steps.map((step) => step.entry)].filter(
+		(entry): entry is MemoryEntry => !!entry,
 	);
-	const important = event.steps.findLastIndex((step) => step.entry?.weight === 3);
-	const limit = Math.max(important + 1, recordings.length ? 6 : 3);
-	const shown = open ? event.steps : event.steps.slice(0, limit);
-	const folded = event.steps.length - shown.length;
-	const during = shown.map(({ entry }) => {
-		const at = Date.parse(entry?.at ?? "");
-		return recordings.some(({ start, end }) => start < at && at < end);
-	});
+	const foldable = event.steps.some((step) => step.entry);
+	const brief = foldable && !open;
+	const { lead, photo, audio } = brief ? highlights(event, entries) : {};
+	const quote = (entry?: MemoryEntry) =>
+		entry?.quote ? (
+			<QuoteBlock quote={entry.quote} entryAt={entry.at} metadata={memoir.events[entry.id]?.quote} />
+		) : null;
+	function photos(entry?: MemoryEntry, single = false) {
+		if (!entry?.media.length) return null;
+		const image = single && imageOf(entry);
+		const nodes = host.photos({
+			kind: "photo",
+			at: at(entry.at),
+			text: entry.title,
+			media: image ? [image] : entry.media,
+			photoCount: image ? 1 : entry.mediaCount,
+			...(entry.visibility === "secret" ? { secretMedia: true } : {}),
+		}).nodes;
+		return nodes.length ? <div className={`tl-strip tl-strip-${Math.min(nodes.length, 4)}`}>{nodes}</div> : null;
+	}
+	// Several moments can point into the same recording. Keep one direct play action per original.
+	const played = new Set<string>();
+	function inline(item: TimelineEvent) {
+		const meeting = item.entry && recording(item.entry);
+		if (meeting && played.has(meeting)) return null;
+		if (meeting) played.add(meeting);
+		return host.inline?.(item);
+	}
+	const intervals = entries.filter((entry) => entry.endsAt && (entry.kind === "voice" || recording(entry)));
+	const during = brief
+		? []
+		: event.steps.map(({ entry }) => {
+				const time = Date.parse(entry?.at ?? "");
+				return intervals.some((clip) => Date.parse(clip.at) < time && time < Date.parse(clip.endsAt ?? ""));
+			});
 	const range = (
 		<span className="tl-span-range">
 			<time className="tl-span-time" dateTime={span.startsAt}>
@@ -62,96 +96,97 @@ export function SpanCard({ event, period }: { event: TimelineEvent; period?: Rea
 	);
 	return (
 		<div className="tl-body tl-span-body">
-			<EventTitle event={event} range={range} />
-			<EntryEntities entities={event.entry?.entities} />
-			{photos.length ? <div className={`tl-strip tl-strip-${Math.min(photos.length, 4)}`}>{photos}</div> : null}
-			{host.inline?.(event)}
+			<EventTitle event={event} range={range} brief={brief && !!lead} />
+			{brief ? (
+				<div className="tl-span-preview">
+					{lead && quoted(lead) ? (
+						quote(lead)
+					) : lead ? (
+						<p className="tl-span-result">
+							<EntityText text={lead.title} />
+						</p>
+					) : null}
+					{photos(photo, true)}
+					{audio ? inline({ headline: audio.title, entry: audio, steps: [] }) : null}
+				</div>
+			) : (
+				<>
+					{quote(event.entry)}
+					{photos(event.entry)}
+					{inline(event)}
+				</>
+			)}
 			{host.detail?.(event)}
-			{event.entry?.quote ? (
-				<QuoteBlock
-					quote={event.entry.quote}
-					entryAt={event.entry.at}
-					metadata={memoir.events[event.entry.id]?.quote}
-				/>
-			) : null}
-			{event.entry?.question ? (
-				<QuestionRow key={event.entry.question.id} entryId={event.entry.id} question={event.entry.question} />
-			) : null}
-			{event.steps.length ? (
-				<ol className="tl-steps tl-span-steps">
-					{shown.map((step, index) => {
-						const child = step.entry
-							? {
-									headline: step.text,
-									entry: step.entry,
-									...(step.detail ? { summary: step.detail } : {}),
-									...(step.entry.place && step.entry.place !== event.place ? { place: step.entry.place } : {}),
-									steps: [],
-								}
-							: null;
-						const media = step.media?.length ? host.photos(step).nodes : [];
-						return child ? (
-							<li
-								className="tl-step"
-								key={step.entryId}
-								id={`memory-entry-${step.entryId}`}
-								data-during={during[index] || undefined}
-								data-weight={child.entry.weight}
-							>
-								<div className="tl-span-clock">
-									<i aria-hidden />
-									<time className="tl-time" dateTime={child.entry.at}>
-										{step.at}
-									</time>
-									{during[index] && !during[index - 1] ? (
-										<span className="tl-during">{t("memory.duringRecording")}</span>
-									) : null}
-								</div>
-								<div className="tl-step-body">
-									<EventTitle event={child} nested />
-									<EntryEntities entities={child.entry.entities} />
-									{media.length ? (
-										<div className={`tl-strip tl-strip-${Math.min(media.length, 4)}`}>{media}</div>
-									) : null}
-									{step.entry?.quote ? (
-										<QuoteBlock
-											quote={step.entry.quote}
-											entryAt={step.entry.at}
-											metadata={memoir.events[step.entry.id]?.quote}
-										/>
-									) : null}
-									{host.inline?.(child)}
-									{host.detail?.(child)}
-									{step.entry?.question ? (
-										<QuestionRow key={step.entry.question.id} entryId={step.entry.id} question={step.entry.question} />
-									) : null}
-								</div>
-							</li>
-						) : (
-							<Step key={step.entryId ?? `${step.at}:${step.text}`} step={step} />
-						);
-					})}
-				</ol>
-			) : null}
-			{folded > 0 || open ? (
+			<EntryEntities entities={event.entry?.entities} />
+			<div className="tl-span-tags">
+				<EventContext event={event} />
+			</div>
+			{foldable ? (
 				<Button
 					size="sm"
 					variant="link"
 					className="tl-span-more"
-					data-folded-entries={
-						open
-							? undefined
-							: event.steps
-									.slice(limit)
-									.map((step) => step.entryId)
-									.join(" ")
-					}
+					aria-controls={id}
 					aria-expanded={open}
+					data-folded-entries={open ? undefined : event.steps.map((step) => step.entryId).join(" ")}
 					onClick={() => setOpen(!open)}
 				>
-					{open ? t("memory.collapseAll") : t("memory.expandAll", { count: event.steps.length })}
+					{open ? t("memory.collapseMoments") : t("memory.expandMoments", { count: event.steps.length })}
+					{open ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
 				</Button>
 			) : null}
+			{event.steps.length ? (
+				<ol id={id} className="tl-steps tl-span-steps" hidden={brief}>
+					{!brief &&
+						event.steps.map((step, index) => {
+							const entry = step.entry;
+							if (!entry) return <Step key={step.entryId ?? `${step.at}:${step.text}`} step={step} />;
+							const child = {
+								headline: step.text,
+								entry,
+								steps: [],
+								...(step.detail ? { summary: step.detail } : {}),
+								...(entry.place && entry.place !== event.place ? { place: entry.place } : {}),
+							};
+							const sameTime = step.at === (index ? event.steps[index - 1]?.at : at(span.startsAt));
+							return (
+								<li
+									className="tl-step"
+									key={entry.id}
+									id={`memory-entry-${entry.id}`}
+									data-during={during[index] || undefined}
+									data-weight={entry.weight}
+								>
+									<div className="tl-span-clock">
+										{!sameTime ? (
+											<time className="tl-time" dateTime={entry.at}>
+												{step.at}
+											</time>
+										) : null}
+										{during[index] && !during[index - 1] ? (
+											<span className="tl-during">{t("memory.duringRecording")}</span>
+										) : null}
+									</div>
+									<div className="tl-step-body">
+										<EventTitle event={child} nested />
+										<EntryEntities entities={entry.entities} />
+										{photos(entry)}
+										{quote(entry)}
+										{inline(child)}
+										{host.detail?.(child)}
+									</div>
+								</li>
+							);
+						})}
+				</ol>
+			) : null}
+			<div className="tl-span-questions">
+				{entries.map((entry) =>
+					entry.question ? (
+						<QuestionRow key={entry.id + entry.question.id} entryId={entry.id} question={entry.question} />
+					) : null,
+				)}
+			</div>
 		</div>
 	);
 }

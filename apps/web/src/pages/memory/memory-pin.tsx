@@ -13,10 +13,13 @@ function readingTop(scroller: HTMLElement) {
 	return scroller.getBoundingClientRect().top + (Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0);
 }
 
-function scrollToDay(scroller: HTMLElement, date: string) {
+type RailTarget = { date: string; week?: boolean };
+function scrollToDay(scroller: HTMLElement, { date, week }: RailTarget) {
 	const section = scroller.querySelector(`#memory-day-${date}`);
 	if (!section) return;
-	scroller.scrollTop += section.getBoundingClientRect().top - readingTop(scroller);
+	const summary = week && section.querySelector(".tl-weekly");
+	const inset = summary ? (section.querySelector(".tl-day-head")?.getBoundingClientRect().height ?? 0) : 0;
+	scroller.scrollTop += (summary || section).getBoundingClientRect().top - readingTop(scroller) - inset;
 }
 
 /** A weekly disclosure opens below its button, a list above it. Keep the start in view for long passages. */
@@ -65,7 +68,7 @@ export function MemoryNavigation({
 	const { mode } = useShellChrome();
 	const actions = scroller.parentElement?.querySelector("[data-memory-action]");
 	// The last few dates can share one scroll offset. Keep the explicit choice until the reader moves.
-	const selected = useRef<string | null>(null);
+	const selected = useRef<RailTarget | null>(null);
 	const follow = useRef(startAtLatest);
 	const anchor = useRef<{ section: HTMLElement; top: number; scroll: number } | null>(null);
 	const foldPositions = useRef(new WeakMap<Element, number>());
@@ -86,7 +89,7 @@ export function MemoryNavigation({
 	useLayoutEffect(() => {
 		if (!startAtLatest || linkedDay) release();
 		else follow.current = true;
-		if (linkedDay) selected.current = linkedDay;
+		if (linkedDay) selected.current = { date: linkedDay };
 	}, [linkedDay, startAtLatest, release]);
 	useLayoutEffect(() => {
 		const sections = Array.from(timeline.querySelectorAll<HTMLElement>(".tl-day"));
@@ -97,7 +100,7 @@ export function MemoryNavigation({
 			const bottom = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 2;
 			// Digest text can grow between assigning scrollTop and receiving its scroll event.
 			if (!bottom && anchor.current && scroller.scrollTop < anchor.current.scroll) follow.current = false;
-			const requested = selected.current ? days.findIndex((item) => item.date === selected.current) : -1;
+			const requested = selected.current ? days.findIndex((item) => item.date === selected.current?.date) : -1;
 			// Calendar, date label and rail always describe the same day.
 			const index =
 				requested >= 0
@@ -199,13 +202,13 @@ export function MemoryNavigation({
 	const formatMonth = (date: string) =>
 		parseDay(date).toLocaleDateString(i18n.language, { year: "numeric", month: "long" });
 	const close = () => setPanel(null);
-	const jump = (date: string, bottom = false) => {
+	const jump = (date: string, target: "date" | "latest" | "week" = "date") => {
 		close();
 		expanded.current = null;
-		follow.current = bottom;
-		selected.current = bottom ? null : date;
-		if (bottom) scroller.scrollTop = scroller.scrollHeight;
-		else scrollToDay(scroller, date);
+		follow.current = target === "latest";
+		selected.current = follow.current ? null : { date, week: target === "week" };
+		if (selected.current) scrollToDay(scroller, selected.current);
+		else scroller.scrollTop = scroller.scrollHeight;
 		refresh.current?.();
 	};
 	const first = month ? parseDay(`${month}-01`) : now;
@@ -227,7 +230,7 @@ export function MemoryNavigation({
 	) : latest && day !== latest ? (
 		<IconButton
 			{...actionLabel(t(daysAgo(latest.date, now) === 0 ? "memory.today" : "memory.backToLatest"))}
-			onClick={() => jump(latest.date, true)}
+			onClick={() => jump(latest.date, "latest")}
 		>
 			<ArrowDown aria-hidden />
 		</IconButton>
@@ -238,7 +241,7 @@ export function MemoryNavigation({
 			<MemoryRail
 				days={days}
 				current={focus}
-				onJump={(date) => jump(date, date === latest?.date)}
+				onJump={(date, week) => jump(date, week ? "week" : date === latest?.date ? "latest" : "date")}
 				onScroll={release}
 				style={{ top: box.top + 18, bottom: box.bottom + 20 }}
 				scroller={scroller}
@@ -300,7 +303,7 @@ export function MemoryNavigation({
 									</button>
 								);
 							})}
-							<button type="button" onClick={() => latest && jump(latest.date, true)}>
+							<button type="button" onClick={() => latest && jump(latest.date, "latest")}>
 								{t("memory.backToLatest")}
 							</button>
 						</div>

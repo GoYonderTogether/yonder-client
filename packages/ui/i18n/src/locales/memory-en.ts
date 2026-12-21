@@ -39,6 +39,9 @@ export const memoryMessagesEn = {
 	timelineStoriesBack: "All stories",
 	timelineImportant: "Important",
 	duringRecording: "During recording",
+	expandMoments_one: "Show {{count}} moment",
+	expandMoments_other: "Show {{count}} moments",
+	collapseMoments: "Hide moments",
 	timeline: "Timeline",
 	impression: "Impression",
 	recent: "Recent",
@@ -154,7 +157,5 @@ export const memoryMessagesEn = {
 	confirmParticipants: "Confirm participants",
 	questionAnswerFailed: "Your answer was not sent. Try again.",
 	weekSummary: "Week summary",
-	weekSummaryExpand: "Read all",
-	weekSummaryCollapse: "Show less",
 	weekLabel: "Week {{week}} · {{range}}",
 };

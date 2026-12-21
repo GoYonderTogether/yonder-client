@@ -1,6 +1,6 @@
 import type { MemoryFileContent } from "@yonder/protocol";
 import { useMemoryFile } from "@yonder/ui-data";
-import { CalendarRange, ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router";
@@ -51,13 +51,33 @@ export function WeekSummary({
 				onClick={() => setOpen(!open)}
 			>
 				<span className="tl-weekly-label">
-					<CalendarRange size={17} className="tl-weekly-icon" aria-hidden />
-					<strong>{t("memory.weekSummary")}</strong>
-					<span>{range}</span>
-					<span className="tl-weekly-action">
-						{t(open ? "memory.weekSummaryCollapse" : "memory.weekSummaryExpand")}
-						<ChevronDown size={15} aria-hidden className={open ? "rotate-180" : undefined} />
+					<svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">
+						<rect
+							x="3"
+							y="6"
+							width="19"
+							height="22"
+							rx="4"
+							transform="rotate(-13 12 17)"
+							fill="var(--color-memory-chat)"
+						/>
+						<rect
+							x="10"
+							y="4"
+							width="19"
+							height="22"
+							rx="4"
+							transform="rotate(10 19 15)"
+							fill="var(--color-memory-ai)"
+						/>
+						<rect x="7" y="7" width="19" height="22" rx="4" fill="var(--color-accent)" />
+						<path d="M12 14h9m-9 5h6" stroke="var(--color-text-inverse)" strokeWidth="2" strokeLinecap="round" />
+					</svg>
+					<span>
+						<strong>{t("memory.weekSummary")}</strong>
+						{range}
 					</span>
+					<ChevronDown size={17} className="tl-weekly-action" aria-hidden />
 				</span>
 				{lead ? (
 					<span className="tl-weekly-lead" id={`${anchor}-lead`}>
@@ -65,7 +85,7 @@ export function WeekSummary({
 					</span>
 				) : null}
 			</button>
-			<div className="tl-weekly-body" id={`${anchor}-body`} hidden={!open}>
+			<div className="tl-weekly-body memory-document" id={`${anchor}-body`} hidden={!open}>
 				{!open ? null : data ? (
 					<>
 						<MemoryMarkdown
