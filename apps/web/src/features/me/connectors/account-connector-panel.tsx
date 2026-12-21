@@ -241,7 +241,8 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 	}
 
 	async function confirmRemove() {
-		if (!removing) return;
+		if (!removing || rowBusy) return;
+		setError(null);
 		setRowBusy(removing.id);
 		try {
 			await actions.remove.mutateAsync(removing.id);
@@ -371,7 +372,14 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 												>
 													{t("connectors.mail.reauthorize")}
 												</Button>
-												<Button size="sm" variant="danger" onClick={() => setRemoving(account)}>
+												<Button
+													size="sm"
+													variant="danger"
+													onClick={() => {
+														setError(null);
+														setRemoving(account);
+													}}
+												>
 													<Trash2 size={14} aria-hidden />
 													{t("connectors.mail.remove")}
 												</Button>
@@ -393,7 +401,7 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 					</ListGroup>
 				) : null}
 
-				{error ? <InlineError>{error}</InlineError> : null}
+				{error && !removing ? <InlineError>{error}</InlineError> : null}
 
 				{isOAuth ? (
 					polling ? (
@@ -570,6 +578,7 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 
 			<ConfirmDialog
 				open={Boolean(removing)}
+				error={error}
 				title={removing ? t("connectors.mail.removeTitle", { email: removing.email }) : ""}
 				body={t("connectors.mail.removeBody")}
 				confirmLabel={t("connectors.mail.removeConfirm")}
@@ -578,7 +587,12 @@ export function AccountConnectorPanel({ provider, accounts, onClose }: AccountCo
 				backLabel={t("app.back")}
 				busy={Boolean(removing && rowBusy === removing.id)}
 				onConfirm={() => void confirmRemove()}
-				onCancel={() => setRemoving(null)}
+				onCancel={() => {
+					if (!rowBusy) {
+						setRemoving(null);
+						setError(null);
+					}
+				}}
 			/>
 		</Overlay>
 	);

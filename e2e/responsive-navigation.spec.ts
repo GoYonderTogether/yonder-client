@@ -536,7 +536,8 @@ test.describe("phone", () => {
 			["Timeline", /\/memory$/],
 			["Chat", /\/ai$/],
 		] as const) {
-			await captureHorizontalOffsets(page, "[data-liquid-lens-bar], aside[data-surface]");
+			// The timeline title also has a LiquidLensBar. Measure only the dock and page.
+			await captureHorizontalOffsets(page, "[data-mobile-dock] > [data-liquid-lens-bar], aside[data-surface]");
 			await navigation.getByRole("button", { name: label, exact: true }).click();
 			await expect(page).toHaveURL(path);
 			await expect(navigation).toBeVisible();

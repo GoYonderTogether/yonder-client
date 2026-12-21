@@ -69,6 +69,7 @@ export function DeviceSwitches({
 	const screenRecording = device.current && device.platform === "macos" && localFiles?.screenRecording;
 	const [open, setOpen] = useState(false);
 	const [busy, setBusy] = useState<string | null>(null);
+	const [settingsFailure, setSettingsFailure] = useState<ConnectorId | null>(null);
 	const [error, setError] = useState<SwitchError | null>(null);
 	/** The device's own `bsk` state, read once the browser row is opened. `null` until it answers. */
 	const [browser, setBrowser] = useState<BrowserStatus | null>(null);
@@ -236,10 +237,11 @@ export function DeviceSwitches({
 	const deviceLine = `${t(`me.devices.platforms.${device.platform}`)}${device.current ? ` · ${t("me.account.sessionCurrent")}` : ""}${device.status === "offline" ? ` · ${t("me.devices.offline")}` : ""}`;
 
 	async function openSettings(id: ConnectorId) {
+		setSettingsFailure(null);
 		try {
 			await localFiles?.openPermissionSettings?.(id);
 		} catch {
-			setError({ id, key: "connectors.connectFailed" });
+			setSettingsFailure(id);
 		}
 	}
 
@@ -400,6 +402,16 @@ export function DeviceSwitches({
 					<Button size="sm" disabled={busy !== null} onClick={() => void cancelAll()}>
 						{t("connectors.sheet.cancelWaiting")}
 					</Button>
+				</li>
+			) : null}
+			{settingsFailure &&
+			(needsSettings?.connectorId === settingsFailure ||
+				(error && recoveredPermission !== "granted" && recoveredPermission !== "limited")) ? (
+				<li
+					role="alert"
+					className="px-[var(--spacing-4)] pb-[var(--spacing-2)] text-caption text-[var(--color-danger)]"
+				>
+					{t("connectors.openSystemSettingsFailed")}
 				</li>
 			) : null}
 			{error?.id === "cancel" ? (

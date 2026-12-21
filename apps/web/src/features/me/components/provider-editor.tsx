@@ -8,17 +8,16 @@ import type {
 import {
 	Button,
 	Checkbox,
+	Field,
 	FormFooter,
-	Listbox,
-	type ListboxProps,
 	PasswordField,
+	SelectField,
 	TextArea,
-	TextInput,
-	type TextInputProps,
+	TextField,
 } from "@yonder/ui-components";
 import { DiscardChangesDialog } from "@yonder/ui-shell";
 import { ExternalLink } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
 	CLOUD_PROVIDER,
@@ -71,55 +70,6 @@ const settingRow = "flex min-h-[var(--control-md)] min-w-0 items-center gap-[var
 const settingLabel = "w-[5.5rem] shrink-0 text-caption text-[var(--color-text-secondary)]";
 const settingInput =
 	"min-w-0 flex-1 rounded-none! bg-transparent! px-0! focus-within:outline-none! focus-within:shadow-[inset_0_-1px_var(--color-accent)]";
-
-function Setting({
-	id,
-	label,
-	required,
-	children,
-}: {
-	id: string;
-	label: string;
-	required?: boolean | undefined;
-	children: ReactNode;
-}) {
-	return (
-		<div className={settingRow}>
-			<label htmlFor={id} className={settingLabel}>
-				{label}
-				{required ? (
-					<span aria-hidden="true" className="ms-[var(--spacing-1)] text-[var(--color-danger)]">
-						*
-					</span>
-				) : null}
-			</label>
-			{children}
-		</div>
-	);
-}
-
-function TextSetting({ label, ...props }: TextInputProps & { label: string }) {
-	const id = useId();
-	return (
-		<Setting label={label} id={id} required={props.required}>
-			<TextInput id={id} className={settingInput} {...props} />
-		</Setting>
-	);
-}
-
-function ChoiceSetting({ requiredMark, ...props }: ListboxProps & { requiredMark?: boolean }) {
-	const id = useId();
-	return (
-		<Setting id={id} label={props.label} required={requiredMark}>
-			<Listbox
-				{...props}
-				id={id}
-				className="h-[var(--control-md)] flex-1"
-				triggerClassName="w-full disabled:cursor-default! disabled:[&>svg]:hidden"
-			/>
-		</Setting>
-	);
-}
 
 export function ProviderEditor({
 	provider,
@@ -380,7 +330,7 @@ export function ProviderEditor({
 			);
 		const local = kind === "device";
 		return (
-			<Setting label={label} id={id} required={required}>
+			<Field inline label={label} htmlFor={id} requiredMark={required}>
 				<PasswordField
 					id={id}
 					className={settingInput}
@@ -408,7 +358,7 @@ export function ProviderEditor({
 						{t("models.getKey")} <ExternalLink size={12} aria-hidden="true" />
 					</a>
 				) : null}
-			</Setting>
+			</Field>
 		);
 	}
 
@@ -419,7 +369,8 @@ export function ProviderEditor({
 			className="flex min-w-0 flex-col gap-[var(--spacing-2)]"
 		>
 			<div className="min-w-0 divide-y divide-[var(--color-border-subtle)] rounded-[var(--radius-card)] bg-[var(--color-bg-card)] px-[var(--spacing-3)] sm:[--control-md:calc(var(--control-sm)_+_var(--spacing-1))]">
-				<TextSetting
+				<TextField
+					inline
 					label={t("models.name")}
 					trailing={
 						preset && onChangePreset ? (
@@ -441,7 +392,7 @@ export function ProviderEditor({
 					required
 					disabled={saving}
 				/>
-				<Setting id={noteId} label={t("models.note")}>
+				<Field inline htmlFor={noteId} label={t("models.note")}>
 					<TextArea
 						id={noteId}
 						rows={1}
@@ -452,9 +403,10 @@ export function ProviderEditor({
 						maxLength={500}
 						disabled={saving}
 					/>
-				</Setting>
+				</Field>
 
-				<ChoiceSetting
+				<SelectField
+					inline
 					label={t("models.location")}
 					value={deviceId}
 					options={locationOptions}
@@ -477,7 +429,8 @@ export function ProviderEditor({
 					</Checkbox>
 				) : null}
 				{onDevice && !addEndpoint ? (
-					<ChoiceSetting
+					<SelectField
+						inline
 						label={t("models.baseUrl")}
 						requiredMark
 						disabled={saving || !!currentTarget}
@@ -497,7 +450,8 @@ export function ProviderEditor({
 						]}
 					/>
 				) : (
-					<TextSetting
+					<TextField
+						inline
 						label={t("models.baseUrl")}
 						type="url"
 						value={onDevice ? localUrl : baseUrl}
@@ -519,7 +473,8 @@ export function ProviderEditor({
 				)}
 				{dual ? (
 					<>
-						<ChoiceSetting
+						<SelectField
+							inline
 							label={t("models.transports")}
 							disabled={saving}
 							value={cloudFirst ? "cloud" : "device"}
@@ -532,7 +487,8 @@ export function ProviderEditor({
 								resetDiscovery();
 							}}
 						/>
-						<TextSetting
+						<TextField
+							inline
 							label={t("models.cloudUrl")}
 							value={baseUrl}
 							required
@@ -548,7 +504,8 @@ export function ProviderEditor({
 					</>
 				) : null}
 
-				<ChoiceSetting
+				<SelectField
+					inline
 					label={t("models.protocol")}
 					value={onDevice ? deviceProtocol : protocol}
 					disabled={saving || (onDevice && (Boolean(endpoint) || Boolean(fixedDeviceProtocol)))}

@@ -127,9 +127,12 @@ export function ListRow({
 				ROW_BODY,
 				Boolean(endAction) && "min-w-0 flex-1",
 				"transition-colors duration-[var(--duration-fast)]",
-				"enabled:hover:bg-[var(--color-bg-hover)] enabled:active:bg-[var(--color-bg-active)] disabled:cursor-default",
+				"disabled:cursor-default",
+				!endAction && "enabled:hover:bg-[var(--color-bg-hover)] enabled:active:bg-[var(--color-bg-active)]",
 				"focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]",
-				selected && "bg-[var(--color-bg-selected)] aria-[current=true]:enabled:hover:bg-[var(--color-bg-selected)]",
+				!endAction &&
+					selected &&
+					"bg-[var(--color-bg-selected)] aria-[current=true]:enabled:hover:bg-[var(--color-bg-selected)]",
 				className,
 			)}
 			{...rest}
@@ -152,7 +155,10 @@ export function ListRow({
 				{subtitle ? <span className="truncate text-caption text-[var(--color-text-tertiary)]">{subtitle}</span> : null}
 			</span>
 			{trailing ? (
-				<span className="icons-sm max-w-[55%] shrink-0 truncate text-body text-[var(--color-text-tertiary)]">
+				<span
+					data-list-trailing
+					className="icons-sm max-w-[55%] shrink-0 truncate text-body text-[var(--color-text-tertiary)]"
+				>
 					{trailing}
 				</span>
 			) : null}
@@ -161,15 +167,19 @@ export function ListRow({
 			) : null}
 		</button>
 	);
-	if (endAction)
-		return (
-			<li className={cn(ROW_LINE, "flex items-center gap-[var(--spacing-2)] pe-[var(--spacing-3)]")}>
-				{button}
-				{endAction}
-			</li>
-		);
 	return (
-		<RowActionItem actions={actions} className={ROW_LINE}>
+		<RowActionItem
+			actions={actions}
+			endAction={endAction}
+			className={cn(
+				ROW_LINE,
+				Boolean(endAction) && "flex items-center pe-[var(--spacing-3)]",
+				Boolean(endAction) && selected && "bg-[var(--color-bg-selected)]!",
+				Boolean(endAction) &&
+					!selected &&
+					"has-[[data-list-row]:enabled:hover]:bg-[var(--color-bg-hover)]! has-[[data-list-row]:enabled:active]:bg-[var(--color-bg-active)]!",
+			)}
+		>
 			{button}
 		</RowActionItem>
 	);

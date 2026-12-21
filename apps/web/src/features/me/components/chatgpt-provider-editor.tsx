@@ -283,72 +283,80 @@ export function ChatGptProviderEditor({
 			</FormSection>
 			{!accounts.length ? <p className="text-body">{t("models.chatGpt.intro")}</p> : null}
 			<ListGroup title={`${t("models.chatGpt.title")} · ${t("models.chatGpt.local")}`}>
-				{accounts.map((account, index) => (
-					<li
-						key={account.id}
-						className={cn(
-							"flex items-center border-b border-dashed border-[var(--color-border)] pe-2",
-							selected?.id === account.id && "bg-[var(--color-bg-selected)]",
-						)}
-					>
-						<ul className="min-w-0 flex-1">
-							<ListRow
-								className="gap-1 pe-1"
-								title={
-									<span
-										className="line-clamp-2 whitespace-normal text-start [overflow-wrap:anywhere]"
-										title={account.email ?? undefined}
-									>
-										{account.email ? accountLabel(account.email) : t("models.chatGpt.account")}
-									</span>
-								}
-								subtitle={
-									account.status !== "connected" || account.botModel ? (
-										<span className="flex gap-2">
-											{account.status !== "connected" ? (
-												<span>{t(`models.chatGpt.status.${account.status}`)}</span>
-											) : null}
-											{account.botModel ? (
-												<span className="truncate">
-													{t("models.chatGpt.sharedModel", { number: index + 1, model: account.botModel })}
-												</span>
-											) : null}
-										</span>
-									) : undefined
-								}
-								trailing={
-									<span className="inline-flex items-center">
-										{account.status === "connected" ? (
-											<span className="sr-only">{t("models.chatGpt.status.connected")}</span>
+				{accounts.map((account, index) => {
+					const row = (summary?: React.ReactNode, refresh?: React.ReactNode) => (
+						<ListRow
+							key={account.id}
+							selected={selected?.id === account.id}
+							endAction={refresh}
+							wrapTitle
+							className="gap-1 pe-2! [&>[data-list-trailing]]:w-52"
+							title={
+								<span
+									className="line-clamp-2 whitespace-normal text-start [overflow-wrap:anywhere]"
+									title={account.email ?? undefined}
+								>
+									{account.email ? accountLabel(account.email) : t("models.chatGpt.account")}
+								</span>
+							}
+							subtitle={
+								account.status !== "connected" || account.botModel ? (
+									<span className="flex gap-2">
+										{account.status !== "connected" ? (
+											<span>{t(`models.chatGpt.status.${account.status}`)}</span>
 										) : null}
-										{selected?.id === account.id ? <Check size={16} aria-hidden="true" /> : null}
+										{account.botModel ? (
+											<span className="truncate">
+												{t("models.chatGpt.sharedModel", { number: index + 1, model: account.botModel })}
+											</span>
+										) : null}
 									</span>
+								) : undefined
+							}
+							trailing={
+								<span className="flex items-center gap-1">
+									{account.status === "connected" ? (
+										<span className="sr-only">{t("models.chatGpt.status.connected")}</span>
+									) : null}
+									<Check
+										className={cn("shrink-0", selected?.id !== account.id && "invisible")}
+										size={16}
+										aria-hidden="true"
+									/>
+									{summary}
+								</span>
+							}
+							disabled={busy}
+							onClick={() => {
+								if (account.status === "needs_reauth") void authorize(account.id);
+								else if (selected?.id !== account.id) {
+									const saved = persist(selectAccount(draft, account));
+									refreshModels(account.id, saved);
 								}
-								aria-current={selected?.id === account.id ? "true" : undefined}
-								disabled={busy}
-								onClick={() => {
-									if (account.status === "needs_reauth") void authorize(account.id);
-									else if (selected?.id !== account.id) {
-										const saved = persist(selectAccount(draft, account));
-										refreshModels(account.id, saved);
-									}
-								}}
-								actions={[
-									{
-										label: t("models.chatGpt.disconnect"),
-										icon: <Trash2 size={16} />,
-										tone: "danger",
-										disabled: busy,
-										onSelect: () => setConfirmation({ type: "disconnect", account }),
-									},
-								]}
-							/>
-						</ul>
-						{account.status !== "needs_reauth" ? (
-							<ChatGptQuotaButton adapter={adapter} accountId={account.id} disabled={busy} />
-						) : null}
-					</li>
-				))}
+							}}
+							actions={[
+								{
+									label: t("models.chatGpt.disconnect"),
+									icon: <Trash2 size={16} />,
+									tone: "danger",
+									disabled: busy,
+									onSelect: () => setConfirmation({ type: "disconnect", account }),
+								},
+							]}
+						/>
+					);
+					return account.status === "needs_reauth" ? (
+						row()
+					) : (
+						<ChatGptQuotaButton
+							key={account.id}
+							adapter={adapter}
+							accountId={account.id}
+							disabled={busy}
+							renderRow={row}
+						/>
+					);
+				})}
 				<ListRow
 					title={t(
 						authorizationPending ? "app.cancel" : accounts.length ? "models.chatGpt.add" : "models.chatGpt.continue",

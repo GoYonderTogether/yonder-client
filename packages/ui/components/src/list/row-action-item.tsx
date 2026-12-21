@@ -4,6 +4,7 @@ import {
 	type MouseEvent,
 	type PointerEvent,
 	type ReactElement,
+	type ReactNode,
 	useCallback,
 	useEffect,
 	useId,
@@ -16,6 +17,7 @@ import { type RowAction, RowContextMenu } from "./row-context-menu.tsx";
 export type { RowAction };
 
 interface RowActionItemProps {
+	endAction?: ReactNode;
 	actions?: readonly RowAction[] | undefined;
 	className?: string | undefined;
 	children: ReactElement<ButtonHTMLAttributes<HTMLButtonElement>>;
@@ -31,16 +33,22 @@ interface RowGesture {
 	mode: "pending" | "cancelled" | "hold";
 }
 
-export function RowActionItem({ actions, className, children }: RowActionItemProps) {
-	if (!actions?.length) return <li className={className}>{children}</li>;
+export function RowActionItem({ actions, className, children, endAction }: RowActionItemProps) {
+	if (!actions?.length)
+		return (
+			<li className={className}>
+				{children}
+				{endAction}
+			</li>
+		);
 	return (
-		<MenuRow actions={actions} className={className}>
+		<MenuRow endAction={endAction} actions={actions} className={className}>
 			{children}
 		</MenuRow>
 	);
 }
 
-function MenuRow({ actions, children, className }: RowActionItemProps & { actions: readonly RowAction[] }) {
+function MenuRow({ actions, children, className, endAction }: RowActionItemProps & { actions: readonly RowAction[] }) {
 	const row = useRef<HTMLLIElement>(null);
 	const id = useId();
 	const rowId = children.props.id ?? `${id}-row`;
@@ -167,6 +175,7 @@ function MenuRow({ actions, children, className }: RowActionItemProps & { action
 					}
 				},
 			})}
+			{endAction}
 			{menuPoint ? (
 				<RowContextMenu
 					id={menuId}

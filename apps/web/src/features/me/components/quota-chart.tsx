@@ -111,8 +111,6 @@ export function PoolMeter({ pool, percent, large = false }: { pool: QuotaPool; p
 
 type Day = UsageOverview["daily"][number];
 
-const dayTotal = (day: Day) => POOL_ORDER.reduce((sum, pool) => sum + (day.cost[pool] ?? 0), 0);
-
 /**
  * Daily spending, one stacked column per day in the fixed pool order (main at the base).
  */
@@ -275,7 +273,7 @@ function DayTable({
 	onOpenDay: (date: string) => void;
 }) {
 	const { t } = useTranslation();
-	const rows = days.filter((day) => dayTotal(day) > 0).reverse();
+	const rows = days.filter((day) => pools.some((pool) => (day.cost[pool] ?? 0) > 0)).reverse();
 	return (
 		<div className="overflow-x-auto">
 			<table className="w-full text-caption tabular-nums">

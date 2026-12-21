@@ -13,6 +13,8 @@ import { NotificationSettings } from "./notification-settings.tsx";
 
 const native = vi.hoisted(() => ({
 	ios: true,
+	preferencesFailed: false,
+	refetchPreferences: vi.fn(),
 	requestTest: vi.fn(async () => ({ ok: true })),
 	show: vi.fn(async () => true),
 	alerts: vi.fn(async () => true),
@@ -43,7 +45,8 @@ vi.mock("@yonder/ui-data", () => ({
 	useConversations: () => ({ data: { items: [] } }),
 	useNotificationPreferences: () => ({
 		data: native.preferences,
-		refetch: async () => ({ isSuccess: true, data: native.preferences }),
+		isError: native.preferencesFailed,
+		refetch: native.refetchPreferences,
 	}),
 	useUpdateNotificationPreferences: () => ({ mutate: native.save }),
 }));
@@ -69,6 +72,8 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	setPushStatus("ready");
 	native.ios = true;
+	native.preferencesFailed = false;
+	native.refetchPreferences.mockImplementation(async () => ({ isSuccess: true, data: native.preferences }));
 	native.mac = false;
 	native.permission = "default";
 	native.preferences = undefined;
@@ -295,4 +300,12 @@ test("prior choices, stale accounts and denied permission do not trigger the off
 	native.permission = "denied";
 	await act(async () => requestNotificationsAfterSend("e"));
 	expect(screen.queryByText("notifications.offerTitle")).toBeNull();
+});
+
+test("retrying a failed preference fetch does not request OS permission", async () => {
+	native.preferencesFailed = true;
+	render(<NotificationSettings />);
+	fireEvent.click(await screen.findByRole("button", { name: "app.retry" }));
+	expect(native.refetchPreferences).toHaveBeenCalledOnce();
+	expect(native.request).not.toHaveBeenCalled();
 });

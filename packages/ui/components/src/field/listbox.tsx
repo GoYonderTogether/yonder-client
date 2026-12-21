@@ -1,15 +1,16 @@
+import { autoUpdate, flip, offset, shift, size, useFloating } from "@floating-ui/react-dom";
 import { ChevronDown } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "../cn.ts";
-import { MenuSurface } from "../menu/menu.tsx";
+import { MENU_SURFACE, MenuSurface } from "../menu/menu.tsx";
 
 export interface ListboxOption {
 	value: string;
 	label: string;
 }
 
-/** The listbox's panel: the shared menu surface, at least as wide as its trigger. */
+/** Static menu panel: the shared menu surface, at least as wide as its trigger. */
 export function Popover({ children, side = "bottom" }: { children: ReactNode; side?: "top" | "bottom" }) {
 	return (
 		<MenuSurface side={side} className="min-w-full">
@@ -54,6 +55,28 @@ export function Listbox({
 	const trigger = useRef<HTMLButtonElement>(null);
 	const items = useRef<(HTMLButtonElement | null)[]>([]);
 	const listId = useId();
+	const { refs, floatingStyles } = useFloating({
+		placement: side === "top" ? "top-start" : "bottom-start",
+		whileElementsMounted: autoUpdate,
+		middleware: [
+			offset(4),
+			flip({ padding: 8 }),
+			shift({ padding: 8 }),
+			size({
+				padding: 8,
+				apply({ rects, availableWidth, availableHeight, elements }) {
+					Object.assign(elements.floating.style, {
+						minWidth: `${Math.min(rects.reference.width, Math.max(0, availableWidth))}px`,
+						maxWidth: `${Math.max(0, availableWidth)}px`,
+						maxHeight: `${Math.max(0, availableHeight)}px`,
+					});
+				},
+			}),
+		],
+	});
+	useEffect(() => {
+		if (disabled) setOpen(false);
+	}, [disabled]);
 	const selected = options.find((option) => option.value === value);
 
 	useEffect(() => {
@@ -70,8 +93,8 @@ export function Listbox({
 	}, [open]);
 
 	useEffect(() => {
-		if (open) items.current[active]?.focus();
-	}, [open, active]);
+		if (open && !disabled) items.current[active]?.focus();
+	}, [open, active, disabled]);
 
 	function close() {
 		setOpen(false);
@@ -94,8 +117,14 @@ export function Listbox({
 		close();
 	}
 	function onKeyDown(event: KeyboardEvent<HTMLElement>) {
+		if (event.key === "Tab" && open) {
+			setOpen(false);
+			trigger.current?.focus();
+			return;
+		}
 		if (event.key === "Escape" && open) {
 			event.preventDefault();
+			event.stopPropagation();
 			close();
 		} else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
 			event.preventDefault();
@@ -117,37 +146,38 @@ export function Listbox({
 	return (
 		<div ref={root} className={cn("relative min-w-0", className)}>
 			<button
-				ref={trigger}
+				ref={(node) => {
+					trigger.current = node;
+					refs.setReference(node);
+				}}
 				id={id}
 				type="button"
 				disabled={disabled}
 				aria-label={`${label}: ${selected?.label ?? value}`}
 				aria-haspopup="listbox"
-				aria-expanded={open}
+				aria-expanded={open && !disabled}
 				aria-invalid={invalid || undefined}
 				aria-describedby={describedBy}
-				aria-controls={open ? listId : undefined}
+				aria-controls={open && !disabled ? listId : undefined}
 				onClick={() => (open ? close() : show())}
 				onKeyDown={onKeyDown}
 				className={cn(
-					"inline-flex h-full min-w-0 max-w-full items-center justify-between gap-[var(--spacing-1)] rounded-[var(--radius-control-sm)] text-body text-[var(--color-text-primary)]",
+					"inline-flex h-full min-w-0 max-w-full items-center gap-[var(--spacing-2)] rounded-[var(--radius-control-sm)] text-body text-[var(--color-text-primary)]",
 					"focus-visible:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] disabled:cursor-not-allowed",
 					"[[data-input-frame]_&]:focus-visible:outline-none",
 					triggerClassName,
 				)}
 			>
-				{children ?? <span className="min-w-0 flex-1 truncate text-start">{selected?.label ?? value}</span>}
+				{children ?? <span className="min-w-0 truncate text-start">{selected?.label ?? value}</span>}
 				<ChevronDown aria-hidden="true" className="size-[var(--icon-sm)] shrink-0" />
 			</button>
 			{open && !disabled ? (
-				<Popover side={side}>
-					<div
-						id={listId}
-						role="listbox"
-						aria-label={label}
-						onKeyDown={onKeyDown}
-						className="max-h-60 min-w-40 overflow-auto"
-					>
+				<div
+					ref={refs.setFloating}
+					style={floatingStyles}
+					className={cn(MENU_SURFACE, "menu-surface z-[var(--z-popover)] w-max overflow-auto")}
+				>
+					<div id={listId} role="listbox" aria-label={label} onKeyDown={onKeyDown} className="max-h-60 overflow-auto">
 						{options.map((option, index) => (
 							<button
 								key={option.value}
@@ -160,13 +190,13 @@ export function Listbox({
 								tabIndex={index === active ? 0 : -1}
 								onClick={() => select(index)}
 								onFocus={() => setActive(index)}
-								className="block w-full rounded-[var(--radius-control-sm)] px-[var(--spacing-3)] py-[var(--spacing-2)] text-left text-body text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] focus-visible:bg-[var(--color-bg-hover)] aria-selected:bg-[var(--color-bg-selected)] aria-selected:hover:bg-[var(--color-bg-selected)] aria-selected:focus-visible:bg-[var(--color-bg-selected)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+								className="block w-full [overflow-wrap:anywhere] rounded-[var(--radius-control-sm)] px-[var(--spacing-3)] py-[var(--spacing-2)] text-left text-body text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)] focus-visible:bg-[var(--color-bg-hover)] aria-selected:bg-[var(--color-bg-selected)] aria-selected:hover:bg-[var(--color-bg-selected)] aria-selected:focus-visible:bg-[var(--color-bg-selected)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
 							>
 								{option.label}
 							</button>
 						))}
 					</div>
-				</Popover>
+				</div>
 			) : null}
 		</div>
 	);

@@ -1,9 +1,17 @@
-import { Button, IconButton, Switch, TextAreaField, TextField, TextInput } from "@yonder/ui-components";
+import {
+	Button,
+	IconButton,
+	MultiSelectField,
+	Switch,
+	TextAreaField,
+	TextField,
+	TextInput,
+} from "@yonder/ui-components";
 import { ChevronDown, Download, ListChecks, Plus, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { EffortField } from "./provider-model-effort-field.tsx";
-import { type ModelSlot, newSlot } from "./provider-model-slots.ts";
+
+import { EFFORT_LEVELS, type ModelSlot, newSlot } from "./provider-model-slots.ts";
 
 type SlotResult = { ok: boolean; message: string } | undefined;
 
@@ -131,7 +139,13 @@ function ModelSlotRow({
 							disabled={disabled}
 						/>
 					</div>
-					<EffortField selected={slot.efforts} disabled={disabled} onChange={(efforts) => onChange({ efforts })} />
+					<MultiSelectField
+						label={t("models.slotEfforts")}
+						options={EFFORT_LEVELS}
+						selected={slot.efforts}
+						disabled={disabled}
+						onChange={(efforts) => onChange({ efforts })}
+					/>
 					<TextAreaField
 						label={t("models.slotNote")}
 						value={slot.note}

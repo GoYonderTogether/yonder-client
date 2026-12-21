@@ -25,6 +25,10 @@ export function ChangePhoneForm({ onDone }: ChangePhoneFormProps) {
 	const [currentCode, setCurrentCode] = useState("");
 	const [newCode, setNewCode] = useState("");
 	const [error, setError] = useState<{ text: string; field?: string } | null>(null);
+	const phone = newTarget.replace(/\s/g, "");
+	const validPhone = /^\+[1-9]\d{6,14}$/.test(phone);
+	const busy = sendCode.isPending || change.isPending;
+	const canSubmit = !busy && validPhone && currentCode.length === 6 && newCode.length === 6;
 	const fail = (failure: unknown) => setError(describeAccountFailure(failure, t as unknown as Translate));
 
 	return (
@@ -32,15 +36,13 @@ export function ChangePhoneForm({ onDone }: ChangePhoneFormProps) {
 			className="flex w-full max-w-[400px] flex-col gap-[var(--spacing-6)]"
 			onSubmit={(event) => {
 				event.preventDefault();
+				if (!canSubmit) return;
 				setError(null);
 				if (!currentSent) {
 					setError({ text: t("me.phoneChange.needCurrent") });
 					return;
 				}
-				change.mutate(
-					{ currentCode, newTarget: newTarget.replace(/\s/g, ""), newCode },
-					{ onSuccess: onDone, onError: fail },
-				);
+				change.mutate({ currentCode, newTarget: phone, newCode }, { onSuccess: onDone, onError: fail });
 			}}
 		>
 			<p className="text-caption text-[var(--color-text-secondary)]">{t("me.phoneChange.intro")}</p>
@@ -49,6 +51,7 @@ export function ChangePhoneForm({ onDone }: ChangePhoneFormProps) {
 				<Button
 					type="button"
 					variant="secondary"
+					disabled={busy}
 					loading={sendCode.isPending && sendCode.variables === undefined}
 					onClick={() => {
 						setError(null);
@@ -79,7 +82,13 @@ export function ChangePhoneForm({ onDone }: ChangePhoneFormProps) {
 					<TextInput
 						id="new-phone"
 						value={newTarget}
-						onChange={(event) => setNewTarget(event.target.value)}
+						disabled={busy}
+						onChange={(event) => {
+							setNewTarget(event.target.value);
+							setNewSent(null);
+							setNewCode("");
+							setError(null);
+						}}
 						inputMode="tel"
 						autoComplete="tel"
 						invalid={error?.field === "target"}
@@ -88,10 +97,11 @@ export function ChangePhoneForm({ onDone }: ChangePhoneFormProps) {
 				<Button
 					type="button"
 					variant="secondary"
+					disabled={busy || !validPhone}
 					loading={sendCode.isPending && sendCode.variables !== undefined}
 					onClick={() => {
 						setError(null);
-						sendCode.mutate(newTarget.replace(/\s/g, ""), {
+						sendCode.mutate(phone, {
 							onSuccess: (response) => setNewSent(response.maskedTarget),
 							onError: fail,
 						});
@@ -114,11 +124,7 @@ export function ChangePhoneForm({ onDone }: ChangePhoneFormProps) {
 					{error.text}
 				</p>
 			) : null}
-			<Button
-				type="submit"
-				loading={change.isPending}
-				disabled={currentCode.length !== 6 || newCode.length !== 6 || newTarget.length < 8}
-			>
+			<Button type="submit" loading={change.isPending} disabled={!canSubmit}>
 				{t("me.phoneChange.submit")}
 			</Button>
 		</form>

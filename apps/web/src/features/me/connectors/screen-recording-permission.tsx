@@ -1,33 +1,51 @@
 import { ListRow, ListValue } from "@yonder/ui-components";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ScreenRecordingAccess } from "./local-files-adapter.ts";
 
 export function ScreenRecordingPermission({ access }: { access: ScreenRecordingAccess }) {
 	const { t } = useTranslation();
 	const [status, setStatus] = useState<"granted" | "off" | "unknown">("unknown");
+	const revision = useRef(0);
+
+	const [checking, setChecking] = useState(true);
 	const [failed, setFailed] = useState(false);
-	useEffect(() => {
-		let revision = 0;
-		const refresh = () => {
-			const current = ++revision;
-			void access.status().then(
+	const refresh = useCallback(() => {
+		const current = ++revision.current;
+		setFailed(false);
+		setChecking(true);
+		void access
+			.status()
+			.then(
 				(value) => {
-					if (current === revision) setStatus(value);
+					if (current === revision.current) setStatus(value);
 				},
 				() => {
-					if (current === revision) setStatus("unknown");
+					if (current === revision.current) setStatus("unknown");
 				},
-			);
-		};
+			)
+			.finally(() => {
+				if (current === revision.current) setChecking(false);
+			});
+	}, [access]);
+	useEffect(() => {
 		const stop = access.subscribeFocus(refresh);
 		refresh();
 		return () => {
-			revision += 1;
+			revision.current += 1;
 			stop();
 		};
-	}, [access]);
+	}, [access, refresh]);
 	const title = t("connectors.desktop.screenRecording.title");
+	if (status === "unknown" && !checking)
+		return (
+			<ListRow
+				title={title}
+				subtitle={t("connectors.desktop.screenRecording.unknown")}
+				trailing={t("app.retry")}
+				onClick={refresh}
+			/>
+		);
 	if (status !== "off") return <ListValue title={title} value={t(`connectors.desktop.screenRecording.${status}`)} />;
 	return (
 		<>
@@ -37,7 +55,10 @@ export function ScreenRecordingPermission({ access }: { access: ScreenRecordingA
 				trailing={t("connectors.openSystemSettings")}
 				onClick={() => {
 					setFailed(false);
-					void access.openSettings().catch(() => setFailed(true));
+					const current = revision.current;
+					void access.openSettings().catch(() => {
+						if (revision.current === current) setFailed(true);
+					});
 				}}
 			/>
 			{failed ? (

@@ -196,7 +196,11 @@ test("only this Mac shows Screen Recording and refreshes it after opening settin
 		kind: "device",
 		platforms: ["macos"],
 	}));
-	const status = vi.fn<() => Promise<"off" | "granted">>().mockResolvedValueOnce("off").mockResolvedValue("granted");
+	const status = vi
+		.fn<() => Promise<"off" | "granted">>()
+		.mockRejectedValueOnce(new Error("probe"))
+		.mockResolvedValueOnce("off")
+		.mockResolvedValue("granted");
 	const openSettings = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
 	const stop = vi.fn();
 	let focus = () => {};
@@ -218,6 +222,8 @@ test("only this Mac shows Screen Recording and refreshes it after opening settin
 	expect(openSettings).not.toHaveBeenCalled();
 	const local = within(dialog).getByRole("button", { name: /This Mac/ });
 	fireEvent.click(local);
+	const retry = await within(dialog).findByRole("button", { name: /Screen Recording.*Try again/i });
+	fireEvent.click(retry);
 	const settings = await within(dialog).findByRole("button", { name: /Screen Recording.*Open System Settings/ });
 	expect(settings).toHaveTextContent("Off for Yonder");
 	expect(openSettings).not.toHaveBeenCalled();

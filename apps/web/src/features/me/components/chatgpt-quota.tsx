@@ -1,7 +1,7 @@
 import { QueryClient, useQuery } from "@tanstack/react-query";
 import { cn } from "@yonder/ui-components";
 import { RefreshCw } from "lucide-react";
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { type ChatGptProviderAdapter, chatGptError } from "./chatgpt-provider-settings.ts";
 
@@ -21,11 +21,13 @@ const usage = new QueryClient({
 export function ChatGptQuotaButton({
 	adapter,
 	accountId,
+	renderRow,
 	disabled,
 }: {
 	adapter: ChatGptProviderAdapter;
 	accountId: string;
 	disabled?: boolean;
+	renderRow?: (summary: ReactNode, refresh: ReactNode) => ReactNode;
 }) {
 	const { t, i18n } = useTranslation();
 	const { data, error, isFetching, refetch } = useQuery(
@@ -68,22 +70,8 @@ export function ChatGptQuotaButton({
 	const failure = error ? t(`models.chatGpt.error.${error.message}`) : null;
 	const empty = data ? t("models.chatGpt.quotaEmpty") : t("app.loading");
 	const details = [failure, ...windows.map((w) => w.detail), credit].filter(Boolean).join("\n") || empty;
-	return (
-		<button
-			type="button"
-			aria-label={t("models.chatGpt.refreshUsage")}
-			aria-description={details}
-			title={details}
-			aria-busy={isFetching}
-			disabled={disabled || isFetching}
-			onClick={() => {
-				const now = performance.now();
-				if (now - lastClick.current < 600) return;
-				lastClick.current = now;
-				void refetch({ cancelRefetch: false });
-			}}
-			className="flex w-56 max-w-[52%] shrink-0 items-center justify-end gap-1 sm:gap-2 rounded-[var(--radius-control-sm)] px-1 sm:px-2 py-1 text-caption text-[var(--color-text-secondary)] tabular-nums enabled:hover:bg-[var(--color-bg-hover)] focus-visible:outline-[var(--color-accent)]"
-		>
+	const summary = (
+		<>
 			{windows.length ? (
 				<span className="grid min-w-0 flex-1 grid-cols-[auto_1fr_auto] items-center gap-x-1 sm:gap-x-2 text-start">
 					{windows.map(({ label, detail, percent }) => (
@@ -120,6 +108,29 @@ export function ChatGptQuotaButton({
 					{failure}
 				</span>
 			) : null}
+		</>
+	);
+	const refresh = (
+		<button
+			type="button"
+			aria-label={t("models.chatGpt.refreshUsage")}
+			aria-description={details}
+			title={details}
+			aria-busy={isFetching}
+			disabled={disabled || isFetching}
+			onClick={() => {
+				const now = performance.now();
+				if (now - lastClick.current < 600) return;
+				lastClick.current = now;
+				void refetch({ cancelRefetch: false });
+			}}
+			className={
+				renderRow
+					? "grid size-[var(--control-md)] shrink-0 place-items-center rounded-full text-[var(--color-text-secondary)] enabled:hover:bg-[var(--color-bg-hover)] focus-visible:outline-[var(--color-accent)]"
+					: "flex w-56 max-w-[52%] shrink-0 items-center justify-end gap-1 sm:gap-2 rounded-[var(--radius-control-sm)] px-1 sm:px-2 py-1 text-caption text-[var(--color-text-secondary)] tabular-nums enabled:hover:bg-[var(--color-bg-hover)] focus-visible:outline-[var(--color-accent)]"
+			}
+		>
+			{!renderRow && summary}
 			<RefreshCw
 				aria-hidden
 				className={cn(
@@ -130,4 +141,15 @@ export function ChatGptQuotaButton({
 			/>
 		</button>
 	);
+	return renderRow
+		? renderRow(
+				<span
+					title={details}
+					className="flex min-w-0 flex-1 text-caption tabular-nums text-[var(--color-text-secondary)]"
+				>
+					{summary}
+				</span>,
+				refresh,
+			)
+		: refresh;
 }

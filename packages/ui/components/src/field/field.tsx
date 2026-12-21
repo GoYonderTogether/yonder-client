@@ -5,6 +5,7 @@ import { cn } from "../cn.ts";
 export type FieldSize = "sm" | "md" | "lg";
 
 export interface FieldProps {
+	inline?: boolean | undefined;
 	label: string;
 	requiredMark?: boolean | undefined;
 	hint?: ReactNode;
@@ -14,9 +15,15 @@ export interface FieldProps {
 	action?: ReactNode;
 }
 
-export function Field({ label, hint, error, htmlFor, children, action, requiredMark }: FieldProps) {
+export function Field({ inline, label, hint, error, htmlFor, children, action, requiredMark }: FieldProps) {
 	return (
-		<div className="flex flex-col gap-[var(--spacing-2)]">
+		<div
+			className={
+				inline
+					? "grid min-w-0 min-h-[var(--control-md)] grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-[var(--spacing-2)] [&>p]:col-start-2"
+					: "flex flex-col gap-[var(--spacing-2)]"
+			}
+		>
 			<div className="flex items-center justify-between gap-[var(--spacing-3)]">
 				<label htmlFor={htmlFor} className="text-caption font-medium text-[var(--color-text-secondary)]">
 					{label}
@@ -43,6 +50,9 @@ export function Field({ label, hint, error, htmlFor, children, action, requiredM
 }
 
 export interface InputFrameProps {
+	/** Pickers own the entire hit area, including the horizontal inset. */
+	picker?: boolean;
+	multiline?: boolean;
 	children: ReactNode;
 	fieldSize?: FieldSize | undefined;
 	invalid?: boolean | undefined;
@@ -59,12 +69,22 @@ const FRAME_SIZES: Record<FieldSize, string> = {
 };
 
 /** The shared surface and focus treatment for every single-line input. */
-export function InputFrame({ children, fieldSize = "md", invalid, disabled, focused, className }: InputFrameProps) {
+export function InputFrame({
+	picker,
+	multiline,
+	children,
+	fieldSize = "md",
+	invalid,
+	disabled,
+	focused,
+	className,
+}: InputFrameProps) {
 	return (
 		<div
 			data-input-frame
 			className={cn(
-				"flex min-w-0 items-center gap-[var(--spacing-2)] px-[var(--spacing-4)]",
+				"flex min-w-0 items-center gap-[var(--spacing-2)]",
+				!picker && "px-[var(--spacing-4)]",
 				"transition-colors duration-[var(--duration-fast)] ease-[var(--ease-standard)]",
 				!disabled &&
 					!invalid &&
@@ -73,6 +93,7 @@ export function InputFrame({ children, fieldSize = "md", invalid, disabled, focu
 				invalid ? "bg-[var(--color-danger-subtle)]" : "bg-[var(--color-bg-subtle)]",
 				disabled && "cursor-not-allowed opacity-[var(--opacity-disabled)]",
 				FRAME_SIZES[fieldSize],
+				multiline && "h-auto! min-h-[var(--control-md)]",
 				className,
 			)}
 		>
@@ -121,6 +142,7 @@ export function TextInput({
 }
 
 export interface TextFieldProps extends TextInputProps {
+	inline?: boolean;
 	label: string;
 	requiredMark?: boolean | undefined;
 	hint?: ReactNode;
@@ -129,6 +151,8 @@ export interface TextFieldProps extends TextInputProps {
 }
 
 export function TextField({
+	inline,
+	className,
 	label,
 	requiredMark,
 	hint,
@@ -142,8 +166,21 @@ export function TextField({
 	const generated = useId();
 	const inputId = id ?? generated;
 	return (
-		<Field label={label} hint={hint} error={error} action={action} htmlFor={inputId} requiredMark={requiredMark}>
+		<Field
+			inline={inline}
+			label={label}
+			hint={hint}
+			error={error}
+			action={action}
+			htmlFor={inputId}
+			requiredMark={requiredMark ?? rest.required}
+		>
 			<TextInput
+				className={cn(
+					inline &&
+						"rounded-none! bg-transparent! px-0! focus-within:outline-none! focus-within:shadow-[inset_0_-1px_var(--color-accent)]",
+					className,
+				)}
 				id={inputId}
 				invalid={invalid || Boolean(error)}
 				aria-describedby={describedBy ?? (hint || error ? `${inputId}-hint` : undefined)}

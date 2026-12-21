@@ -27,7 +27,8 @@ export function NotificationSettings() {
 	const { client, storage } = useData();
 	const [soundOn, setSoundOn] = useState(() => messageSoundEnabled(storage));
 	const personId = usePerson()?.id;
-	const { data: preferences } = useNotificationPreferences();
+	const preferencesQuery = useNotificationPreferences();
+	const preferences = preferencesQuery.data;
 	const update = useUpdateNotificationPreferences();
 	const [state, setState] = useState<NotificationPermissionState | null>(null);
 	const [busy, setBusy] = useState(false);
@@ -204,7 +205,9 @@ export function NotificationSettings() {
 				: undefined;
 	return (
 		<div className="flex flex-col gap-[var(--spacing-3)]">
-			<ListGroup footer={showAction && failed ? <span role="alert">{t("notifications.failed")}</span> : undefined}>
+			<ListGroup
+				footer={(showAction || waiting) && failed ? <span role="alert">{t("notifications.failed")}</span> : undefined}
+			>
 				{desktop && on ? (
 					<ListValue title={t("notifications.enable")} value={t("notifications.on")} tone="success" />
 				) : showAction ? (
@@ -236,6 +239,7 @@ export function NotificationSettings() {
 								{t(push === "unavailable" ? "notifications.registrationFailed" : "notifications.registering")}
 							</span>
 						}
+						aria-busy={busy || push === "pending"}
 						disabled={busy || push === "pending"}
 						onClick={() => {
 							setTest("idle");
@@ -269,6 +273,16 @@ export function NotificationSettings() {
 						setSoundOn(next);
 					}}
 				/>
+			) : null}
+			{!preferences && preferencesQuery.isError ? (
+				<ListGroup title={t("notifications.contentTitle")}>
+					<ListRow
+						title={t("app.retry")}
+						disabled={preferencesQuery.isFetching}
+						aria-busy={preferencesQuery.isFetching}
+						onClick={() => void preferencesQuery.refetch()}
+					/>
+				</ListGroup>
 			) : null}
 			{preferences ? (
 				<ListGroup

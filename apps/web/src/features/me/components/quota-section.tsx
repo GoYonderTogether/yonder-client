@@ -188,6 +188,7 @@ const PURPOSES: readonly UsagePurpose[] = [
 
 export function parseQuotaPage(page: string | null): QuotaPage | null {
 	if (!page) return null;
+	if (page.endsWith("-7d") && (page.startsWith("pool-") || page.startsWith("purpose-"))) page = page.slice(0, -3);
 	if (page === "runs" || page === "ledger" || page === "rates") return { kind: page };
 	const [kind, value = ""] = [page.slice(0, page.indexOf("-")), page.slice(page.indexOf("-") + 1)];
 	if (kind === "pool" && (POOL_ORDER as readonly string[]).includes(value)) return { kind, pool: value as QuotaPool };
@@ -238,8 +239,11 @@ export function QuotaSection({
 }) {
 	const { t } = useTranslation();
 	const quota = useQuota();
-	const [range, setRange] = useState<QuotaRange>("cycle");
-	const open = (next: QuotaPage) => onOpenPage(quotaPagePath(next));
+	const [range, setRange] = useState<QuotaRange>(page?.endsWith("-7d") ? "7d" : "cycle");
+	const open = (next: QuotaPage) => {
+		const inheritRange = range === "7d" && (next.kind === "pool" || next.kind === "purpose");
+		onOpenPage(quotaPagePath(next) + (inheritRange ? "-7d" : ""));
+	};
 	const sub = parseQuotaPage(page);
 
 	if (!quota.data) {

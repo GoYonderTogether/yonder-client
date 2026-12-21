@@ -363,6 +363,11 @@ test("desktop shell uses the same editor and keeps localhost in the current-devi
 		"true",
 	);
 	await capture(page, "provider-raw-effort-menu-zh");
+	await page.keyboard.press("Shift+Tab");
+	await expect(menu).toBeHidden();
+	await expect(effort).toBeFocused();
+	await effort.press("ArrowDown");
+	await expect(menu).toBeVisible();
 	await page.keyboard.press("Escape");
 	await expect(effort).toContainText("low");
 	await expect(effort).toContainText("high");
@@ -659,19 +664,22 @@ for (const [width, height] of providerSizes) {
 		await page.addInitScript(() => {
 			Object.defineProperty(navigator, "userAgent", { value: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0)" });
 			localStorage.setItem("dev.yonder.desktop.refresh-token", "browser-fixture");
+			let selectedAccountId = "selected";
 			Object.assign(window, {
 				__TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
 				__TAURI_INTERNALS__: {
 					metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main" } },
 					transformCallback: () => 1,
 					unregisterCallback() {},
-					async invoke(command: string, args: { accountId?: string }) {
+					async invoke(command: string, args: { accountId?: string; settings?: { selectedAccountId: string } }) {
 						if (command === "get_desktop_refresh_token") return "browser-fixture";
-						if (command === "chatgpt_provider_read")
+						if (command === "chatgpt_provider_save" && args.settings)
+							selectedAccountId = args.settings.selectedAccountId;
+						if (["chatgpt_provider_read", "chatgpt_provider_save", "chatgpt_provider_models"].includes(command))
 							return {
 								name: "OpenAI",
 								saved: true,
-								selectedAccountId: "selected",
+								selectedAccountId,
 								selectedModel: "local-model",
 								accounts: ["another", "selected"].map((id) => ({
 									id,
@@ -724,6 +732,16 @@ for (const [width, height] of providerSizes) {
 		await expect(first).toHaveAccessibleDescription(/5 小时剩余 38%/);
 		await expect(current).toContainText("68%");
 		await expect(current.locator('[aria-current="true"]')).toContainText("selected@example.test");
+		expect(calls).toEqual(["selected", "selected", "another", "another"]);
+		const other = account("another");
+		const percent = other.getByText("38%", { exact: true });
+		await percent.hover();
+		await capture(page, `quota-hover-${width}`);
+		await percent.click({ button: "right" });
+		await expect(page.getByRole("menuitem", { name: "断开连接" })).toBeVisible();
+		await page.keyboard.press("Escape");
+		await percent.click();
+		await expect(other.locator('[aria-current="true"]')).toContainText("another@example.test");
 		expect(calls).toEqual(["selected", "selected", "another", "another"]);
 	});
 	test.describe(`width ${width}`, () => {
@@ -939,6 +957,11 @@ test("desktop Codex subscription waits for its own relay and replaces both accou
 	await expect(page.getByRole("option")).toHaveText(["自动", "low", "medium", "high", "xhigh"]);
 	await expect(page.getByRole("option", { name: "xhigh" })).toBeInViewport({ ratio: 1 });
 	await capture(page, "effort-menu");
+	const fieldBox = await effortField.boundingBox();
+	const popupBox = await page.getByRole("listbox", { name: "推理强度" }).locator("..").boundingBox();
+	if (!fieldBox || !popupBox) throw Error("missing picker");
+	expect(Math.abs(fieldBox.x - popupBox.x)).toBeLessThan(2);
+	expect(Math.abs(fieldBox.width - popupBox.width)).toBeLessThan(2);
 	await page.getByRole("option", { name: "xhigh" }).click();
 	await expect(effortField).toHaveText("xhigh");
 	expect(effort).toBe("xhigh");

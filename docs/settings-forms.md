@@ -39,12 +39,34 @@ Checkboxes are for picking several items in a list (members, files), never for a
 
 ## Forms (pages that are edited and saved)
 
-- Fields are grouped into sections like rows. A field has its label above it and its hint or error
-  under it; the error replaces the hint and stays until the value changes.
+- Fields are grouped into sections like rows. A field has its label above or beside it.
+  The error replaces the hint under the control and stays until the value changes.
 - One primary button, 「保存…」, at the end of the form (`FormFooter`): full width in a column under
   640 px, right-aligned in a wider one. It is disabled until something changed. There is no Cancel button: back is cancel, and
   back asks first when there are unsaved changes.
 - Saving returns to the previous page; a failed save stays on the form with the draft and the error.
+
+## Shared field and action contracts
+
+- Put the label, required mark, description and error in `Field`. Use `inline` for aligned
+  settings rows and the stacked layout for longer fields. Both use `InputFrame` for sizing
+  and keyboard focus. Keep page code responsible for values, validation and persistence.
+- Use `SelectField` for a single choice and `MultiSelectField` for multiple codes. A short
+  inline value keeps its arrow next to the text. A framed picker owns its entire frame.
+  The popup starts at the control edge and accommodates its width where space permits.
+  Long options can wrap. Disable or dismiss the picker without leaving an invisible open menu.
+- Use `ListRow` with `trailing` for readouts and `endAction` for an independent button.
+  Hover, press and selection belong to the whole row. Clicking a readout selects the row.
+  A refresh click must leave selection intact. Test right-click on the readout as well.
+- Verify an empty account, saved data and a populated report. Include unavailable permissions,
+  returning from system settings, a failed save and a retry. Exercise keyboard and touch.
+  Keep a failed request visible at the point where the user can recover.
+
+References include the [CC Switch field wrapper](https://github.com/farion1231/cc-switch/blob/v4.0.59/src/components/ui/form.tsx)
+and [select trigger](https://github.com/farion1231/cc-switch/blob/v4.0.59/src/components/ui/select.tsx),
+[Radix checkbox menu items](https://www.radix-ui.com/primitives/docs/components/dropdown-menu),
+[Floating UI sizing](https://floating-ui.com/docs/size) and
+[MUI list secondary actions](https://mui.com/material-ui/react-list/).
 
 ## Confirmations
 

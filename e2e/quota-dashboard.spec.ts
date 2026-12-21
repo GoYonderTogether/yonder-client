@@ -291,3 +291,17 @@ test.describe("phone", () => {
 		});
 	}
 });
+
+test("seven-day overview keeps its range in a pool and after back", async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await isolate(page, false);
+	await page.goto("/me/quota");
+	const week = page.getByRole("radio", { name: "近 7 天" });
+	await week.check();
+	await page.getByRole("button", { name: "查看执行详情" }).click();
+	await expect(page.getByText("用完按 1.2 倍扣主额度").last()).toBeVisible();
+	await expect(week.last()).toBeChecked();
+	await page.getByRole("button", { name: "返回", exact: true }).click();
+	await expect(page.getByRole("button", { name: "查看执行详情" })).toBeVisible();
+	await expect(week.first()).toBeChecked();
+});

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createI18n } from "@yonder/ui-i18n";
 import { useState } from "react";
 import { I18nextProvider } from "react-i18next";
@@ -46,7 +46,7 @@ function TestSlots({
 test.each([
 	["en", "Reasoning levels"],
 	["zh-CN", "思考档位"],
-] as const)("raw effort codes in %s stay scoped to their row and preserve the saved values", (locale, label) => {
+] as const)("raw effort codes in %s stay scoped to their row and preserve the saved values", async (locale, label) => {
 	const noteLabel = locale === "en" ? "Model note" : "模型备注";
 	render(
 		<I18nextProvider i18n={createI18n(locale)}>
@@ -68,7 +68,7 @@ test.each([
 	).toEqual(["off", "low", "medium", "high", "max"]);
 	expect(option("off")).toHaveFocus();
 	fireEvent.keyDown(option("off"), { key: "ArrowDown" });
-	expect(option("low")).toHaveFocus();
+	await waitFor(() => expect(option("low")).toHaveFocus());
 	fireEvent.click(option("low"));
 	fireEvent.click(option("max"));
 	expect(option("low")).toHaveAttribute("aria-checked", "true");
@@ -90,11 +90,12 @@ test.each([
 	for (const level of ["low", "medium", "max"]) fireEvent.click(option(level));
 	expect(metadata().m1).toEqual({ name: "First", contextLength: 4096 });
 	fireEvent.keyDown(option("low"), { key: "Escape" });
-	expect(first).toHaveFocus();
+	await waitFor(() => expect(first).toHaveFocus());
 	expect(screen.queryByRole("menu")).toBeNull();
-	fireEvent.click(second);
+	fireEvent.keyDown(second, { key: "ArrowDown" });
+	await screen.findByRole("menu", { name: label });
 	fireEvent.pointerDown(document.body);
-	expect(screen.queryByRole("menu")).toBeNull();
+	await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
 });
 
 test("a model the owner turned off keeps its row with the switch off, and the save leaves it out", () => {

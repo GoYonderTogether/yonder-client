@@ -22,14 +22,15 @@ export function ProfileEditor({ person }: ProfileEditorProps) {
 	const upload = useUploadAvatar();
 	const fileInput = useRef<HTMLInputElement>(null);
 
-	const [name, setName] = useState(person.displayName);
-	const [preview, setPreview] = useState<string | null>(person.avatarUrl);
+	const [draft, setName] = useState<string | null>(null);
+	const name = draft ?? person.displayName;
+	const [preview, setPreview] = useState<string | null>(null);
 	const [message, setMessage] = useState<string | null>(null);
 	const [nameError, setNameError] = useState<string | null>(null);
 	const [avatarError, setAvatarError] = useState<string | null>(null);
 
 	const commitName = () => {
-		if (update.isPending) return;
+		if (update.isPending || draft === null) return;
 		const trimmed = name.trim();
 		if (!trimmed) {
 			setMessage(null);
@@ -41,13 +42,19 @@ export function ProfileEditor({ person }: ProfileEditorProps) {
 			setNameError(t("profile.nameTooLong"));
 			return;
 		}
+		if (trimmed === person.displayName) {
+			setName(null);
+			return;
+		}
 		setName(trimmed);
-		if (trimmed === person.displayName) return;
 		setNameError(null);
 		update.mutate(
 			{ displayName: trimmed },
 			{
-				onSuccess: () => setMessage(t("profile.saved")),
+				onSuccess: () => {
+					setName((current) => (current === trimmed ? null : current));
+					setMessage(t("profile.saved"));
+				},
 				onError: () => setNameError(t("profile.saveFailed")),
 			},
 		);
@@ -63,13 +70,12 @@ export function ProfileEditor({ person }: ProfileEditorProps) {
 		const address = URL.createObjectURL(file);
 		setPreview(address);
 		try {
-			const me = await upload.mutateAsync(file);
-			setPreview(me.member.avatarUrl);
+			await upload.mutateAsync(file);
 			setMessage(t("profile.saved"));
 		} catch (error) {
-			setPreview(person.avatarUrl);
 			setAvatarError(t(error instanceof AvatarImageTooLargeError ? "profile.avatarTooLarge" : "profile.uploadFailed"));
 		} finally {
+			setPreview((current) => (current === address ? null : current));
 			URL.revokeObjectURL(address);
 		}
 	};
@@ -84,7 +90,7 @@ export function ProfileEditor({ person }: ProfileEditorProps) {
 					tabIndex={-1}
 					className="group relative rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--color-accent)]"
 				>
-					<Avatar name={person.displayName} src={preview} size={80} />
+					<Avatar name={person.displayName} src={preview ?? person.avatarUrl} size={80} />
 					<span className="absolute -end-1 -bottom-1 flex size-8 items-center justify-center rounded-full border-2 border-[var(--color-bg-base)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] transition-transform duration-[var(--duration-fast)] group-hover:scale-105">
 						<Camera className="size-[var(--icon-sm)]" aria-hidden="true" />
 					</span>
