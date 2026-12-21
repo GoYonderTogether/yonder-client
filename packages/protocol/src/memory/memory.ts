@@ -83,6 +83,8 @@ export interface MemorySource {
 	target: MemoryTarget | null;
 	/** Set on a meeting source: the card opens that meeting in its conversation (24 第七节). */
 	meetingId?: string;
+	/** Recorded audio duration when known, excluding pauses. */
+	durationMs?: number;
 }
 
 /** Another entry this one continues or led to. */
@@ -100,6 +102,8 @@ export interface MemoryLink {
  */
 export interface MemoryQuestion {
 	id: string;
+	/** Participant names may be selected together and submitted as the owner's own text. */
+	kind?: "participants";
 	/** The specific profile the owner is being asked about. */
 	entityId?: string;
 	prompt: string;
