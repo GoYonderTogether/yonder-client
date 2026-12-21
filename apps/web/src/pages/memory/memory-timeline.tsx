@@ -24,7 +24,7 @@ import { MemoryError, MemoryLoading, useErrorText } from "./memory-status.tsx";
 import { TimelineDaySection, type TimelineHost, TimelineHostProvider } from "./timeline/timeline-cards.tsx";
 import { TimelineInline } from "./timeline/timeline-inline.tsx";
 import { toTimelineDays } from "./timeline/timeline-model.ts";
-import { highlightDays, StoryList, timelineStories } from "./timeline/timeline-stories.tsx";
+import { highlightDays, StoryLinks, StoryList, timelineStories } from "./timeline/timeline-stories.tsx";
 import { upcomingPlans } from "./upcoming-plans.tsx";
 import "./timeline/timeline-cards.css";
 import "./timeline/timeline-part-icons.css";
@@ -77,7 +77,8 @@ export function BasicMemoryTimeline({
 	const mixed = active && active.highlights.size > 0 && active.highlights.size < active.count;
 	const view = byTime ? chronological : active ? (mixed && !all ? highlightDays(active) : active.days) : [];
 	const position = useRef<{ date: string; offset: number } | null>(null);
-	function select(name: string | null) {
+	const storyTarget = useRef<string | undefined>(undefined);
+	function select(name: string | null, showAll = false, id?: string) {
 		if (byTime && scroller) {
 			const top = scroller.getBoundingClientRect().top;
 			const day = Array.from(scroller.querySelectorAll<HTMLElement>(".tl-day")).find(
@@ -85,14 +86,18 @@ export function BasicMemoryTimeline({
 			);
 			if (day?.dataset.day) position.current = { date: day.dataset.day, offset: day.getBoundingClientRect().top - top };
 		}
+		storyTarget.current = id;
 		setOpen(null);
-		setAll(false);
+		setAll(showAll);
 		setStory(name);
 	}
 	useLayoutEffect(() => {
 		if (!scroller) return;
-		if (story !== null) scroller.scrollTop = 0;
-		else if (position.current) {
+		if (story !== null) {
+			const target = storyTarget.current && document.getElementById(`memory-entry-${storyTarget.current}`);
+			if (target) target.scrollIntoView({ block: "start" });
+			else scroller.scrollTop = 0;
+		} else if (position.current) {
 			const { date, offset } = position.current;
 			const section = document.getElementById(`memory-day-${date}`);
 			if (section)
@@ -232,10 +237,14 @@ export function BasicMemoryTimeline({
 		});
 	}
 	const host: TimelineHost = {
-		inline: (event) =>
-			event.entry && (side || event.entry.sources.some((s) => s.meetingId)) ? (
-				<TimelineInline entry={event.entry} actions={actions} />
-			) : null,
+		inline: (event, nested) => (
+			<>
+				{!nested ? <StoryLinks event={event} current={story} select={select} /> : null}
+				{event.entry && (side || event.entry.sources.some((s) => s.meetingId)) ? (
+					<TimelineInline entry={event.entry} actions={actions} />
+				) : null}
+			</>
+		),
 		photos: (step) => ({
 			nodes: (step.media ?? []).slice(0, 3).map((media, index, shown) => (
 				<MemoryThumb

@@ -10,16 +10,6 @@ function values(entry: MemoryEntry, key: string) {
 	});
 }
 
-export function snowyMorning(entry?: MemoryEntry, stay?: MemoryEntry) {
-	if (!entry) return false;
-	const date = new Date(entry.at);
-	if (date.getHours() < 5 || date.getHours() >= 12) return false;
-	const own = values(entry, "天气");
-	const weather =
-		!own.length && stay && new Date(stay.at).toDateString() === date.toDateString() ? values(stay, "天气") : own;
-	return weather.length === 1 && (weather[0] === "上午有雪" || weather[0] === "雪");
-}
-
 export function storyNames(entry: MemoryEntry) {
 	return [...new Set(values(entry, "主线"))];
 }
@@ -46,4 +36,11 @@ export function dayContext(blocks: MemoryBlock[]) {
 		area: areas.size === 1 ? [...areas][0] : undefined,
 		weather: weather.size === 1 ? [...weather][0] : undefined,
 	};
+}
+
+/** Only presentation changes. The original source and quoted payload stay intact. */
+export function quoteText(value: string) {
+	let text = value.trim();
+	while (/^(?:「[\s\S]*」|“[\s\S]*”|"[\s\S]*"|『[\s\S]*』)$/u.test(text)) text = text.slice(1, -1).trim();
+	return `“${text}”`;
 }

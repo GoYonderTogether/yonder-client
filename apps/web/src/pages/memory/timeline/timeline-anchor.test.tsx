@@ -11,7 +11,6 @@ const day: TimelineDay = {
 		{
 			part: "morning",
 			headline: "You spent the morning at a forum",
-			major: true,
 			span: { id: "forum", startsAt: "2026-11-28T08:30:00", endsAt: "2026-11-28T12:05:00" },
 			steps: [
 				{ at: "08:55", kind: "talk", text: "Got into the hall", entryId: "step-in" },
@@ -37,7 +36,6 @@ test("an entry card is still the one a cited line lands on", () => {
 					{
 						part: "evening",
 						headline: "You sent your dad a screenshot",
-						major: true,
 						steps: [],
 					},
 				],

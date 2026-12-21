@@ -1,15 +1,12 @@
 import { Button, cn } from "@yonder/ui-components";
 import { MapPin } from "lucide-react";
-import { useContext, useState } from "react";
+import { type ReactNode, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMemoirContext } from "../memoir/memoir-context.tsx";
 import { EntryEntities } from "../memory-entity-link.tsx";
 import { memoryFormat } from "../memory-format.ts";
-import { snowyMorning } from "./timeline-metadata.ts";
-import { partOf } from "./timeline-model.ts";
 import { QuestionRow } from "./timeline-question.tsx";
 import { QuoteBlock } from "./timeline-quote.tsx";
-import { SkyIcon } from "./timeline-sky.tsx";
 import { EventTitle, HostContext, Step } from "./timeline-step.tsx";
 import type { TimelineEvent } from "./timeline-types.ts";
 
@@ -18,7 +15,7 @@ import type { TimelineEvent } from "./timeline-types.ts";
  * time to the end time, with both times labelled. The place sits at the end of the title row; one grey
  * line says what it was. Keep important steps visible before folding the rest behind 展开全部.
  */
-export function SpanCard({ event }: { event: TimelineEvent }) {
+export function SpanCard({ event, period }: { event: TimelineEvent; period?: ReactNode }) {
 	const host = useContext(HostContext);
 	const memoir = useMemoirContext();
 	const { t, i18n } = useTranslation();
@@ -57,6 +54,7 @@ export function SpanCard({ event }: { event: TimelineEvent }) {
 			<div className="tl-span-rail">
 				<time className="tl-span-time" dateTime={span.startsAt}>
 					{at(span.startsAt)}
+					{period}
 				</time>
 				<span className="tl-span-bar" aria-hidden />
 				{span.endsAt ? (
@@ -67,9 +65,7 @@ export function SpanCard({ event }: { event: TimelineEvent }) {
 			</div>
 			<div className={cn("tl-body", "tl-span-body")}>
 				<div className="tl-span-head">
-					<h3 className="tl-card-title">
-						<EventTitle event={event} />
-					</h3>
+					<EventTitle event={event} />
 					{event.place ? (
 						<span className="tl-span-place">
 							<MapPin aria-hidden />
@@ -106,7 +102,7 @@ export function SpanCard({ event }: { event: TimelineEvent }) {
 									data-weight={child.entry.weight}
 								>
 									<div className="tl-span-clock">
-										<SkyIcon sky={partOf(child.entry.at)} snow={snowyMorning(child.entry, event.entry)} />
+										<i aria-hidden />
 										<time className="tl-time" dateTime={child.entry.at}>
 											{step.at}
 										</time>
@@ -115,7 +111,7 @@ export function SpanCard({ event }: { event: TimelineEvent }) {
 										) : null}
 									</div>
 									<div className="tl-step-body">
-										<EventTitle event={child} />
+										<EventTitle event={child} nested />
 										{step.detail && step.detail !== step.text ? <p className="tl-span-summary">{step.detail}</p> : null}
 										<EntryEntities entities={child.entry.entities} />
 										{media.length ? (
@@ -128,7 +124,7 @@ export function SpanCard({ event }: { event: TimelineEvent }) {
 												metadata={memoir.events[step.entry.id]?.quote}
 											/>
 										) : null}
-										{host.inline?.(child)}
+										{host.inline?.(child, true)}
 										{host.detail?.(child)}
 										{step.entry?.question ? (
 											<QuestionRow

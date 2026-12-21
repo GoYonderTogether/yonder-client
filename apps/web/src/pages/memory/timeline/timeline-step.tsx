@@ -1,12 +1,13 @@
 import { BRANDS } from "@yonder/protocol";
 import { BrandIcon } from "@yonder/ui-components";
-import { ChevronRight, Star } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { createContext, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EntityText } from "../memory-entity-link.tsx";
 import { ChatDrawer } from "./timeline-drawer.tsx";
 import { KindIcon } from "./timeline-kinds.tsx";
+import { quoteText } from "./timeline-metadata.ts";
 import type { NextTarget } from "./timeline-next.tsx";
 import type { TimelineEvent, TimelineStep } from "./timeline-types.ts";
 
@@ -18,7 +19,7 @@ export interface TimelineHost {
 	onJump?: (id: string) => void;
 	onEvent?: ((event: TimelineEvent) => void) | undefined;
 	/** What an opened event shows under its title: the organized account, materials, sources and delete. */
-	inline?: (event: TimelineEvent) => ReactNode;
+	inline?: (event: TimelineEvent, nested?: boolean) => ReactNode;
 	detail?: ((event: TimelineEvent) => ReactNode) | undefined;
 	/** Whether an event is the one opened, and whether it flashes after a link jump. */
 	state?: ((event: TimelineEvent) => { open: boolean; flash: boolean }) | undefined;
@@ -34,32 +35,32 @@ export const HostContext = createContext<TimelineHost>({
 export const TimelineHostProvider = HostContext.Provider;
 
 /** The same affordance for a single event, an entire stay or one of its moments. */
-export function EventTitle({ event }: { event: TimelineEvent }) {
+export function EventTitle({ event, nested }: { event: TimelineEvent; nested?: boolean }) {
 	const host = useContext(HostContext);
 	const { t } = useTranslation();
 	const entry = event.entry;
-	const label = (
-		<span>
-			{entry?.weight === 3 ? (
-				<span className="tl-important" title={t("memory.timelineImportant")}>
-					<Star size={14} fill="currentColor" aria-hidden />
-				</span>
-			) : null}
-			{event.headline}
-		</span>
-	);
-	if (!host.onEvent || host.openable?.(event) === false) return label;
+	const Heading = nested ? "h4" : "h3";
 	return (
-		<button
-			type="button"
-			className="tl-card-open"
-			aria-expanded={host.state?.(event).open ?? false}
-			aria-controls={entry ? `memory-drawer-${entry.id}` : undefined}
-			onClick={() => host.onEvent?.(event)}
+		<Heading
+			className="tl-card-title"
+			data-weight={entry?.weight}
+			title={entry?.weight === 3 ? t("memory.timelineImportant") : undefined}
 		>
-			{label}
-			<ChevronRight size={15} aria-hidden />
-		</button>
+			{host.onEvent && host.openable?.(event) !== false ? (
+				<button
+					type="button"
+					className="tl-card-open"
+					aria-expanded={host.state?.(event).open ?? false}
+					aria-controls={entry ? `memory-drawer-${entry.id}` : undefined}
+					onClick={() => host.onEvent?.(event)}
+				>
+					<span>{event.headline}</span>
+					<ChevronRight size={15} aria-hidden />
+				</button>
+			) : (
+				event.headline
+			)}
+		</Heading>
 	);
 }
 
@@ -112,7 +113,7 @@ export function Step({ step, anchor = true }: { step: TimelineStep; anchor?: boo
 						{step.source ? <p className="tl-msg-source">{step.source.label}</p> : null}
 						<p className="tl-msg-from">{step.from.name}</p>
 						<p className="tl-msg-text">
-							<EntityText text={step.text} />
+							<EntityText text={step.source ? quoteText(step.text) : step.text} />
 						</p>
 						{step.detail ? (
 							<p className="tl-msg-detail">

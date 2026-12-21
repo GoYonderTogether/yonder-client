@@ -4,42 +4,39 @@ import Markdown, { type MarkdownToJSX, RuleType } from "markdown-to-jsx";
 import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EntityLink, EntityText, entityIdOf } from "../memory-entity-link.tsx";
-import { partOf } from "./timeline-model.ts";
-import { SkyIcon } from "./timeline-sky.tsx";
-import type { DayPart } from "./timeline-types.ts";
+import { quoteText } from "./timeline-metadata.ts";
 import "./digest-sections.css";
 
-const parts: Record<string, DayPart> = {
-	凌晨: "predawn",
-	清晨: "dawn",
-	早上: "dawn",
-	上午: "morning",
-	中午: "noon",
-	下午: "afternoon",
-	傍晚: "dusk",
-	晚上: "evening",
-	半夜: "night",
-};
+const time = /^(凌晨|清晨|早上|上午|中午|下午|傍晚|晚上|深夜|半夜|(?:[01]?\d|2[0-3]):[0-5]\d)\s+/u;
 
-/** A heading may explicitly give a clock time or a day part. Untimed observations stay untimed. */
-export function DigestSection({ section, date }: { section: string; date: string }) {
+export function DigestSection({ section }: { section: string }) {
 	const [heading = "", ...lines] = section.trim().split("\n");
-	const [prefix = ""] = heading.split(/\s/u);
-	const clock = /^(?:[01]?\d|2[0-3]):[0-5]\d$/u.test(prefix);
-	const part = clock ? partOf(`${date}T${prefix.padStart(5, "0")}`) : Object.hasOwn(parts, prefix) && parts[prefix];
-	const timed = part && heading.length > prefix.length;
-	const title = timed ? heading.slice(prefix.length).trim() : heading;
+	const clean = heading.replaceAll("**", "").replace(/^[★⭐]\ufe0f?\s*/u, "");
+	const prefix = time.exec(clean)?.[1];
+	const title = clean.replace(time, "");
+	const quotes = new Set([quoteText(title)]);
+	const body = lines
+		.join("\n")
+		.replace(/(?:^>[^\n]*(?:\n|$))+/gmu, (block) => {
+			const text = quoteText(block.replace(/^>[ \t]?/gmu, ""));
+			if (quotes.has(text)) return "";
+			quotes.add(text);
+			return `> ${text.replaceAll("\n", "\n> ")}\n`;
+		})
+		.trim();
 	return (
 		<li className="tl-card tl-digest-section">
-			<div className="tl-node">{timed ? <SkyIcon sky={part} /> : <i />}</div>
-			{timed ? <span className="tl-at">{prefix}</span> : null}
+			<div className="tl-node">
+				<i />
+			</div>
+			{prefix ? <span className="tl-at">{prefix}</span> : null}
 			<div className="tl-body">
 				<h3 className="tl-card-title">
-					<EntityText text={title.replaceAll("**", "")} />
+					<EntityText text={title} />
 				</h3>
-				{lines.length ? (
+				{body ? (
 					<Markdown options={options} className="tl-digest-text">
-						{lines.join("\n")}
+						{body}
 					</Markdown>
 				) : null}
 			</div>

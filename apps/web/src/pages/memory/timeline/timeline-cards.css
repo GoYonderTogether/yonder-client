@@ -58,11 +58,6 @@
 .tl-day:last-child {
 	padding-bottom: 0;
 }
-.tl-day-area {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--spacing-1);
-}
 .tl-day-head {
 	display: flex;
 	flex-wrap: wrap;
@@ -80,6 +75,19 @@
 .tl-day-head span {
 	font-size: var(--text-caption);
 	color: var(--color-text-tertiary);
+}
+.tl-day-head .tl-day-area,
+.tl-span-place {
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+}
+.tl-day-area svg,
+.tl-span-place svg {
+	display: inline-block;
+	width: 1em;
+	height: 1em;
+	vertical-align: -0.14em;
+	margin-inline-end: var(--spacing-1);
 }
 .tl-day-summary,
 .tl-weekly-toggle,
@@ -151,11 +159,13 @@
 	list-style: none;
 }
 .tl-card {
-	--tl-y: 25px;
+	--tl-line: var(--text-h3--line-height);
+	--tl-pad: var(--spacing-3);
+	--tl-y: calc(var(--tl-pad) + var(--tl-line) / 2);
 	position: relative;
 	display: grid;
-	grid-template-columns: 36px 4rem minmax(0, 1fr);
-	padding-block: var(--spacing-3);
+	grid-template-columns: 36px 5.75rem minmax(0, 1fr);
+	padding-block: var(--tl-pad);
 	align-items: start;
 }
 .tl-card::before {
@@ -180,27 +190,39 @@
 }
 .tl-node {
 	width: 23px;
-	height: 26px;
+	height: var(--tl-line);
 	position: relative;
 	display: grid;
 	place-items: center;
 }
-.tl-node i {
-	width: 7px;
-	height: 7px;
+.tl-node i,
+.tl-span-clock i {
+	width: 5px;
+	height: 5px;
 	border-radius: var(--radius-full);
 	background: var(--color-border-strong);
-	box-shadow: 0 0 0 4px var(--color-bg-base);
+	box-shadow: 0 0 0 3px var(--color-bg-base);
 }
 .tl-node .tl-sky {
 	border-radius: var(--radius-full);
 	background: var(--color-bg-base);
 	box-shadow: 0 0 0 2px var(--color-bg-base);
 }
+.tl-at,
+.tl-span-time {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: var(--spacing-1);
+}
+.tl-period {
+	color: var(--color-text-secondary);
+	font-size: var(--text-micro);
+	font-weight: var(--font-weight-normal);
+}
 .tl-at {
 	grid-column: 2;
-	font-size: var(--text-body);
-	line-height: 26px;
+	font-size: var(--text-caption);
+	line-height: var(--tl-line);
 	font-variant-numeric: tabular-nums;
 	color: var(--color-text-tertiary);
 }
@@ -210,10 +232,18 @@
 }
 .tl-card-title {
 	margin: 0;
+	font-size: var(--text-body);
+	line-height: var(--tl-line);
+	font-weight: var(--font-weight-normal);
+	text-wrap: pretty;
+}
+.tl-card-title[data-weight="1"] {
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+}
+.tl-card-title[data-weight="3"] {
 	font-size: var(--text-h3);
-	line-height: 1.55;
 	font-weight: var(--font-weight-semibold);
-	text-wrap: balance;
 }
 .tl-card-open {
 	display: flex;
@@ -306,7 +336,7 @@
 	align-self: center;
 	width: var(--spacing-4);
 	height: var(--spacing-4);
-	color: var(--color-memory-place);
+	color: var(--color-text-secondary);
 }
 .tl-place small {
 	color: var(--color-text-tertiary);
@@ -380,6 +410,18 @@
 	height: 100%;
 	min-height: 0;
 	border-radius: var(--radius-control-sm);
+}
+/* Supporting photos keep their original preview buttons, even when the day is dense. */
+.tl-quiet:not(.tl-card-span) > .tl-body > .tl-steps .tl-strip {
+	grid-template-columns: repeat(3, minmax(0, clamp(64px, 14cqw, 96px)));
+	grid-template-rows: none;
+	height: auto;
+	border-radius: 0;
+}
+.tl-quiet:not(.tl-card-span) > .tl-body > .tl-steps .tl-strip .memory-thumb {
+	grid-row: auto;
+	height: auto;
+	aspect-ratio: 1;
 }
 .tl-strip img {
 	width: 100%;
@@ -686,18 +728,6 @@
 .tl-card-span {
 	row-gap: 0;
 }
-.tl-important {
-	display: inline-flex;
-	color: var(--color-bot-star);
-	vertical-align: baseline;
-	margin-right: var(--spacing-1);
-}
-.tl-card[data-weight="3"] > .tl-body .tl-card-title {
-	font-weight: var(--font-weight-bold);
-}
-.tl-step[data-weight="3"] > .tl-step-body {
-	font-weight: var(--font-weight-semibold);
-}
 .tl-span-rail {
 	align-self: stretch;
 	grid-column: 2;
@@ -705,12 +735,11 @@
 	grid-template-rows: auto 1fr auto;
 	justify-items: start;
 	gap: var(--spacing-1);
-	padding-block: var(--spacing-1);
 }
 .tl-span-time {
 	margin: 0;
 	font-size: var(--text-caption);
-	line-height: 1.4;
+	line-height: var(--tl-line);
 	font-variant-numeric: tabular-nums;
 	font-weight: var(--font-weight-medium);
 	color: var(--color-text-secondary);
@@ -741,19 +770,6 @@
 	flex: 1 1 10rem;
 	margin: 0;
 }
-.tl-span-place {
-	display: inline-flex;
-	max-width: 100%;
-	overflow-wrap: anywhere;
-	align-items: center;
-	gap: var(--spacing-1);
-	font-size: var(--text-caption);
-	color: var(--color-memory-place);
-}
-.tl-span-place svg {
-	width: var(--spacing-3);
-	height: var(--spacing-3);
-}
 .tl-span-summary {
 	margin: 0;
 	font-size: var(--text-caption);
@@ -781,19 +797,26 @@
 	object-position: left top;
 }
 .tl-span-clock {
+	position: relative;
 	display: grid;
-	grid-template-columns: auto 1fr;
+	grid-template-columns: 17px 1fr;
 	align-items: center;
 	align-self: start;
 	gap: var(--spacing-1);
 }
-.tl-span-clock .tl-sky {
-	background: var(--color-bg-base);
-	position: relative;
-	width: var(--spacing-4);
-	height: var(--spacing-4);
+.tl-span-clock i {
+	justify-self: center;
+}
+.tl-step[data-weight="1"] .tl-span-clock i {
+	visibility: hidden;
+}
+.tl-step[data-weight="3"] .tl-span-clock i {
+	width: 7px;
+	height: 7px;
+	background: var(--color-text-primary);
 }
 .tl-span-clock .tl-time {
+	line-height: var(--tl-line);
 	font-size: var(--text-caption);
 	padding: 0;
 }
@@ -813,7 +836,7 @@
 .tl-span-steps > .tl-step:not(:last-child)::before {
 	content: "";
 	position: absolute;
-	inset: var(--spacing-5) auto 0 var(--spacing-2);
+	inset: calc(var(--tl-line) / 2) auto calc(var(--tl-line) / -2) 8px;
 	width: 1px;
 	background: var(--color-border-default);
 }
@@ -960,19 +983,17 @@
 	}
 	.tl-card {
 		grid-template-columns: 29px minmax(0, 1fr);
-		padding-block: var(--spacing-2);
-		--tl-y: 19px;
+		--tl-line: var(--text-body--line-height);
+		--tl-pad: var(--spacing-2);
 	}
 	.tl-card .tl-node {
 		grid-row: 1 / 3;
-		height: 22px;
 	}
 	.tl-card .tl-body {
 		grid-column: 2;
 	}
-	.tl-at {
-		line-height: 22px;
-		font-size: var(--text-caption);
+	.tl-period {
+		order: -1;
 	}
 	.tl-span-rail {
 		display: flex;
@@ -992,14 +1013,14 @@
 		grid-template-columns: minmax(0, 1fr);
 	}
 	.tl-span-clock {
-		display: flex;
-		flex-wrap: wrap;
+		grid-template-columns: 17px auto 1fr;
+	}
+	.tl-during {
+		grid-column: 3;
+		margin-inline-start: var(--spacing-1);
 	}
 	.tl-span-steps .tl-step-body {
 		padding-inline-start: var(--spacing-5);
-	}
-	.tl-card-title {
-		line-height: 1.5;
 	}
 	.tl-span-head .tl-card-title {
 		flex-basis: 100%;

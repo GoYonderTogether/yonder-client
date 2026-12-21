@@ -45,7 +45,7 @@ function dayWith(source: { brand: "wechat" | "apple-messages"; label: string } |
 						at: "09:04",
 						kind: "message",
 						from: { name: "万圣尧" },
-						text: "Asked whether you are joining the salon.",
+						text: source ? "Are you joining the salon?" : "Asked whether you are joining the salon.",
 						...(source ? { source } : {}),
 					},
 				],
@@ -72,6 +72,7 @@ function brandIconFile(): string | null {
 test("a source draws its brand's own icon, not a fixed one", () => {
 	show(dayWith({ brand: "apple-messages", label: "From Messages" }));
 	expect(screen.getByText("From Messages")).toBeVisible();
+	expect(screen.getByText("“Are you joining the salon?”")).toBeVisible();
 	expect(brandIconFile()).toContain("apple-messages.png");
 	// The old hard-coded WeChat icon is gone: a Messages step never draws WeChat.
 	expect(brandIconFile()).not.toContain("wechat.png");
@@ -93,8 +94,6 @@ test("a step's own words draw an entity link among plain text", () => {
 			{
 				part: "morning",
 				headline: "You answered an invitation.",
-				// A card, so its steps are drawn; a quiet line shows only its headline.
-				major: true,
 				steps: [{ at: "09:10", kind: "talk", text: "你答应了 [刀哥](entity:ent_0123456789ABCDEFGHJKMNPQRS) 的邀请。" }],
 			},
 		],

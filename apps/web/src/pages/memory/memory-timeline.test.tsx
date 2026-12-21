@@ -380,16 +380,66 @@ test("stories reuse actual entries across dates and select the latest key moment
 	expect(screen.getByText(untagged.title)).toBeVisible();
 });
 
+test("story previews use distinct top-weight moments without demoting a shared highlight", () => {
+	const design = entry("design", "note", "I revised the layout", { tags: ["主线:Design"], weight: 3 });
+	const minor = entry("minor", "note", "I filed the receipt", { tags: ["主线:Sales"], weight: 2 });
+	const common = entry("both", "note", "We presented to the client", {
+		tags: ["主线:Sales", "主线:Design"],
+		weight: 3,
+	});
+	data.query = pages([
+		day(today.date, [{ type: "entry", entry: common }]),
+		day(yesterday.date, [
+			{ type: "entry", entry: design },
+			{ type: "entry", entry: minor },
+		]),
+	]);
+	show();
+	fireEvent.click(screen.getByRole("radio", { name: "By story" }));
+	expect(screen.getByRole("button", { name: /Design/ })).toHaveTextContent(design.title);
+	expect(screen.getByRole("button", { name: /Sales/ })).toHaveTextContent(common.title);
+	fireEvent.click(screen.getByRole("button", { name: /Design/ }));
+	expect(screen.getByText(common.title)).toBeVisible();
+});
+
 test("a tagged recording step retains the full stay in its story", () => {
 	const source = structuredClone(today);
 	const span = source.blocks.find((block) => block.type === "stay");
 	if (span?.type !== "stay" || !span.stay.entries[0]) throw new Error("missing stay");
-	span.stay.entries[0].tags = ["主线:Fieldwork"];
+	span.stay.entries[0].tags = ["主线:Fieldwork", "主线:Travel"];
 	data.query = pages([source]);
 	show();
-	fireEvent.click(screen.getByRole("radio", { name: "By story" }));
-	fireEvent.click(screen.getByRole("button", { name: /Fieldwork/ }));
+	fireEvent.click(screen.getByRole("button", { name: "Fieldwork" }));
+	expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(
+		document.getElementById("memory-entry-forum"),
+	);
 	expect(document.getElementById("memory-entry-forum")).toBeVisible();
 	expect(screen.getByText("Got into the hall")).toBeVisible();
 	expect(screen.queryByText("6,180 steps")).toBeNull();
+});
+
+test("one event links its stories without adding duplicate nodes or repeating the active story", () => {
+	const common = entry("both", "note", "We reviewed the new contract", {
+		tags: ["主线:Design", "主线：Design", "主线:Sales"],
+	});
+	const major = entry("major", "note", "We shipped the new design", { tags: ["主线:Design"], weight: 3 });
+	data.query = pages([
+		day(today.date, [
+			{ type: "entry", entry: common },
+			{ type: "entry", entry: major },
+		]),
+	]);
+	show();
+	const shared = () => within(document.getElementById("memory-entry-both") as HTMLElement);
+	expect(shared().getByRole("button", { name: "Sales" })).toBeVisible();
+	fireEvent.click(shared().getByRole("button", { name: "Design" }));
+	expect(screen.getByRole("heading", { name: "Design" })).toBeVisible();
+	expect(shared().queryByRole("button", { name: "Design" })).toBeNull();
+	expect(screen.getAllByText(common.title)).toHaveLength(1);
+	fireEvent.click(shared().getByRole("button", { name: "Sales" }));
+	expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(
+		document.getElementById("memory-entry-both"),
+	);
+	expect(screen.getByRole("heading", { name: "Sales" })).toBeVisible();
+	expect(screen.queryByText(major.title)).toBeNull();
 });

@@ -1,30 +1,24 @@
 import type { MemoryDay, MemoryEntry, MemoryStay } from "@yonder/protocol";
-import { dayContext } from "./timeline-metadata.ts";
-import type { Sky } from "./timeline-sky.tsx";
+import { dayContext, quoteText } from "./timeline-metadata.ts";
 import type { DayPart, StepKind, TimelineDay, TimelineEvent, TimelineStep } from "./timeline-types.ts";
 
 /** The part of the day a moment falls in, by the device's clock: the same clock that files events into days. */
-export function partOf(iso: string): DayPart {
+export function partOf(iso: string): DayPart | undefined {
+	if (!/[T ]\d{2}:\d{2}/u.test(iso)) return;
 	const hour = new Date(iso).getHours();
+	if (!Number.isFinite(hour)) return;
 	if (hour < 5) return "predawn";
 	if (hour < 8) return "dawn";
 	if (hour < 11) return "morning";
 	if (hour < 13) return "noon";
 	if (hour < 17) return "afternoon";
 	if (hour < 19) return "dusk";
-	if (hour < 23) return "evening";
-	return "night";
-}
-
-/** Which sky a part of the day sits under. A span takes the sky it starts in. */
-export function skyOfPart(part: DayPart): Sky {
-	if (part === "dawn") return "dawn";
-	if (part === "dusk") return "dusk";
-	if (part === "morning" || part === "noon" || part === "afternoon") return "day";
+	if (hour < 22) return "evening";
 	return "night";
 }
 
 const clock = (iso: string) => {
+	if (!partOf(iso)) return "";
 	const date = new Date(iso);
 	return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 };
@@ -42,6 +36,10 @@ const stepKind = (entry: MemoryEntry): StepKind => {
 	if (entry.kind === "ai") return "thought";
 	return "talk";
 };
+
+function isQuote(text: string, entry?: MemoryEntry) {
+	return entry?.quote && quoteText(text) === quoteText(entry.quote.text);
+}
 
 /** One entry inside a span, as a timed step: its pictures when it has them, otherwise the line it carries. */
 function entryStep(entry: MemoryEntry): TimelineStep {
@@ -65,7 +63,7 @@ function entryStep(entry: MemoryEntry): TimelineStep {
 		text: entry.title,
 		entryId: entry.id,
 		entry,
-		...(entry.text ? { detail: entry.text } : {}),
+		...(entry.text && !isQuote(entry.text, entry) ? { detail: entry.text } : {}),
 	};
 }
 
@@ -82,13 +80,12 @@ function stayEvent(stay: MemoryStay, now: number): TimelineEvent {
 		.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
 		.map(entryStep);
 	return {
-		part,
-		...(endPart !== part ? { endPart } : {}),
+		...(part ? { part } : {}),
+		...(endPart && endPart !== part ? { endPart } : {}),
 		headline: stay.title ?? stay.place,
 		...(stay.entry ? { entry: stay.entry } : {}),
-		...(stay.text ? { summary: stay.text } : {}),
+		...(stay.text && !isQuote(stay.text, stay.entry) ? { summary: stay.text } : {}),
 		steps,
-		major: true,
 		...(Date.parse(stay.startsAt) > now ? { upcoming: true } : {}),
 		...(stay.place ? { place: stay.place } : {}),
 		span: {
@@ -118,7 +115,8 @@ function stepsOf(entry: MemoryEntry): TimelineStep[] {
 			},
 		];
 	}
-	if (entry.size !== "line" && entry.text) return [{ at, kind: stepKind(entry), text: entry.text }];
+	if (entry.size !== "line" && entry.text && !isQuote(entry.text, entry))
+		return [{ at, kind: stepKind(entry), text: entry.text }];
 	return [];
 }
 
@@ -126,12 +124,10 @@ function eventOf(entry: MemoryEntry, now: number, place?: string): TimelineEvent
 	const part = partOf(entry.at);
 	const endPart = entry.endsAt ? partOf(entry.endsAt) : part;
 	return {
-		part,
-		...(endPart !== part ? { endPart } : {}),
+		...(part ? { part } : {}),
+		...(endPart && endPart !== part ? { endPart } : {}),
 		headline: entry.title,
 		steps: stepsOf(entry),
-		// A quote or an open question earns a card even on an entry the organizer called a line.
-		major: entry.size !== "line" || Boolean(entry.quote) || Boolean(entry.question),
 		...(Date.parse(entry.at) > now ? { upcoming: true } : {}),
 		...(place || entry.place ? { place: place ?? entry.place ?? "" } : {}),
 		...(entry.quote ? { quote: entry.quote } : {}),

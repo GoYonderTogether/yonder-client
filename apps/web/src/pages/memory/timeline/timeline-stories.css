@@ -92,6 +92,25 @@
 	color: var(--color-text-secondary);
 }
 .memory-stories button:is(:hover, :focus-visible) strong,
-.memory-story .tl-card[data-weight="3"] .tl-card-title {
+.memory-story-links button:is(:hover, :focus-visible) {
 	color: var(--color-accent-text);
+}
+
+.memory-story-links {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	column-gap: var(--spacing-2);
+	color: var(--color-text-secondary);
+	font-size: var(--text-caption);
+}
+.memory-story-links button {
+	min-height: var(--control-sm);
+	cursor: pointer;
+	overflow-wrap: anywhere;
+}
+.memory-story-links button + button::before {
+	content: "·";
+	margin-inline-end: var(--spacing-2);
+	color: var(--color-text-tertiary);
 }

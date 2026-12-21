@@ -75,8 +75,6 @@ export interface TimelineEvent {
 	/** One grey line under a span's title: what was said or done there. */
 	summary?: string;
 	steps: TimelineStep[];
-	/** True for what mattered (a card), false for a quiet line. Unset: decided from the steps. */
-	major?: boolean;
 	/** Still ahead of now: a planned entry. */
 	upcoming?: boolean;
 	place?: string;

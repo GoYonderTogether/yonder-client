@@ -99,7 +99,7 @@ test("a quote draws inside its card with the source's own brand icon", () => {
 	// A quote turns the quiet line into a card.
 	const card = document.getElementById("memory-entry-dad") as HTMLElement;
 	expect(card).toHaveClass("tl-card");
-	expect(within(card).getByText("他居然加我了")).toBeVisible();
+	expect(within(card).getByText("“他居然加我了”")).toBeVisible();
 	expect(within(card).getByText("你发给爸爸 · 微信")).toBeVisible();
 	expect(within(card).getByRole("img", { name: "WeChat" })).toBeVisible();
 });
@@ -123,11 +123,11 @@ test("a citation opens only the supplied words and sender, retaining the origina
 			quote: { sender: "Mum", fromOwner: false, group: true, sourceUrl: "https://example.com/source" },
 		},
 	});
-	expect(view.getByRole("link", { name: "Let's come back." })).toHaveAttribute("href", "https://example.com/source");
+	expect(view.getByRole("link", { name: "“Let's come back.”" })).toHaveAttribute("href", "https://example.com/source");
 	fireEvent.click(view.getByRole("button", { name: "View quote · Family · WeChat" }));
 	const detail = within(view.getByRole("dialog", { name: "Family · WeChat" }));
 	expect(detail.getByText("Mum")).toBeVisible();
-	expect(detail.getByText("Let's come back.")).toBeVisible();
+	expect(detail.getByText("“Let's come back.”")).toBeVisible();
 	expect(detail.getByText(/09:46/)).toBeVisible();
 	expect(detail.getAllByRole("listitem")).toHaveLength(1);
 	fireEvent.keyDown(window, { key: "Escape" });
@@ -141,13 +141,14 @@ test("a quote from an unrecognised app keeps plain text and draws no brand", () 
 				type: "entry",
 				entry: entry("diary", "line", "You wrote in your diary", {
 					at: "2026-11-12T21:00:00",
-					quote: { text: "今天很累", source: "你的日记" },
+					quote: { text: "「今天很累」", source: "你的日记" },
 				}),
 			},
 		]),
 	]);
 	show();
 	const card = document.getElementById("memory-entry-diary") as HTMLElement;
+	expect(within(card).getByText("“今天很累”")).toBeVisible();
 	expect(within(card).getByText("你的日记")).toBeVisible();
 	expect(card.querySelector(".tl-quote-source img")).toBeNull();
 });

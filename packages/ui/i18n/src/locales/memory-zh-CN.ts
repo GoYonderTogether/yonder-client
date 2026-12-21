@@ -111,7 +111,7 @@ export const memoryMessagesZhCN: { [K in keyof typeof memoryMessagesEn]: string 
 	part_afternoon: "下午",
 	part_dusk: "傍晚",
 	part_evening: "晚上",
-	part_night: "半夜",
+	part_night: "深夜",
 	span: "{{from}} 到 {{to}}",
 	stillHere: "{{from}} 起，还在这里",
 	joinNote: "{{first}}，{{second}}",

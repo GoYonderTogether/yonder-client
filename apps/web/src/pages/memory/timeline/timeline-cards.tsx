@@ -11,41 +11,17 @@ import { DaySummary } from "../memory-day-summary.tsx";
 import { EntryEntities } from "../memory-entity-link.tsx";
 import { dayName, daysAgo, memoryFormat } from "../memory-format.ts";
 import { summaryRange } from "./timeline-bands.tsx";
-import { snowyMorning, visibleTags } from "./timeline-metadata.ts";
-import { skyOfPart } from "./timeline-model.ts";
+import { visibleTags } from "./timeline-metadata.ts";
 import { NextArrow } from "./timeline-next.tsx";
 import { QuestionRow } from "./timeline-question.tsx";
 import { QuoteBlock } from "./timeline-quote.tsx";
-import { type Sky, SkyIcon } from "./timeline-sky.tsx";
+import { SkyIcon } from "./timeline-sky.tsx";
 import { SpanCard } from "./timeline-span.tsx";
 import { EventTitle, HostContext, Step } from "./timeline-step.tsx";
 import type { TimelineDay, TimelineEvent } from "./timeline-types.ts";
 import { WeekSummary } from "./timeline-week.tsx";
 
 export { HostContext, Step, type TimelineHost, TimelineHostProvider } from "./timeline-step.tsx";
-
-/** A part of the day the owner wrote as words ("从上午到下午") takes the sky it starts in. */
-export const skyOfMarker = (marker = ""): Sky => {
-	const first = marker.replace(/^从/u, "").split("到")[0] ?? marker;
-	if (/清晨|早上/u.test(first)) return "dawn";
-	if (/傍晚/u.test(first)) return "dusk";
-	if (/上午|中午|下午/u.test(first)) return "day";
-	return "night";
-};
-
-const skyOf = (event: TimelineEvent): Sky => (event.part ? skyOfPart(event.part) : skyOfMarker(event.marker));
-
-/** What mattered gets a card of its own; a single quiet line of talk does not. */
-const isMajor = (event: TimelineEvent) =>
-	event.major ??
-	(event.steps.length > 1 ||
-		event.steps.some(
-			(step) =>
-				step.photos?.length || step.media?.length || step.from || step.kind === "decision" || step.kind === "recording",
-		));
-
-const timeOf = (event: TimelineEvent) =>
-	event.entry ? memoryFormat.time(event.entry.at, "en-GB") : (event.steps[0]?.at ?? "");
 
 function Moments({ events }: { events: TimelineEvent[] }) {
 	if (!events.length) return null;
@@ -163,11 +139,13 @@ function Card({ event }: { event: TimelineEvent }) {
 	const state = host.state?.(event) ?? { open: false, flash: false };
 	const next = host.next?.(event);
 	const reading = useReadingSource();
-	const sky = skyOf(event);
-	const from = event.part ? t(`memory.part_${event.part}`) : "";
-	const to = event.endPart ? t(`memory.part_${event.endPart}`) : "";
-	const label = event.marker ?? (to ? t("memory.partSpan", { from, to }) : from);
 	const entry = event.entry;
+	const weight = entry?.weight ?? 2;
+	const time = entry ? (event.part ? memoryFormat.time(entry.at, i18n.language) : "") : event.steps[0]?.at;
+	const from = event.part ? t(`memory.part_${event.part}`) : "";
+	const period = weight === 3 && from ? <span className="tl-period">{from}</span> : null;
+	const to = event.endPart ? t(`memory.part_${event.endPart}`) : "";
+	const label = to ? t("memory.partSpan", { from, to }) : from;
 	const steps = event.steps;
 	const tags = entry ? visibleTags(entry) : [];
 	const memoir = useMemoirContext();
@@ -178,37 +156,35 @@ function Card({ event }: { event: TimelineEvent }) {
 		<li
 			className={cn(
 				"tl-card",
-				!isMajor(event) && "tl-quiet",
+				weight === 1 && "tl-quiet",
 				event.upcoming && "memory-upcoming",
 				state.open && "memory-open",
 				state.flash && "memory-flash",
 				event.span && "tl-card-span",
 			)}
 			ref={reading(t("memory.timeline"), event.headline, state.open)}
-			data-sky={sky}
 			data-size={entry?.size}
-			data-weight={entry?.weight}
+			data-weight={weight}
 			data-part={event.part}
 			data-kind={entry?.kind}
 			data-upcoming={event.upcoming || undefined}
 			id={event.span ? `memory-entry-${event.span.id}` : entry ? `memory-entry-${entry.id}` : undefined}
 		>
 			<span className="tl-node" title={label}>
-				{event.part || event.marker ? <SkyIcon sky={event.part ?? sky} snow={snowyMorning(entry)} /> : <i />}
+				{weight === 3 && event.part ? <SkyIcon sky={event.part} /> : weight === 2 ? <i /> : null}
 			</span>
 			{event.span ? (
-				<SpanCard event={event} />
+				<SpanCard event={event} period={period} />
 			) : (
 				<>
-					{timeOf(event) ? (
+					{time ? (
 						<time className="tl-at" title={label} dateTime={entry?.at}>
-							{timeOf(event)}
+							{time}
+							{period}
 						</time>
 					) : null}
 					<div className="tl-body">
-						<h3 className="tl-card-title">
-							<EventTitle event={event} />
-						</h3>
+						<EventTitle event={event} />
 						{entry && (tags.length || entry.place || people.length) ? (
 							<div className="tl-facts">
 								{entry.place ? (

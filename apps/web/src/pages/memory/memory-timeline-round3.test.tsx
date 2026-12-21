@@ -205,14 +205,49 @@ test("a recording marks only the moments inside its actual interval in a named s
 		"11:00",
 	]);
 	expect(within(card).getByText("During recording").closest("li")?.id).toBe("memory-entry-notes");
-	expect(card.querySelectorAll('.tl-sky[data-part="snow"]')).toHaveLength(5);
-	expect(document.querySelector("#memory-entry-later .tl-sky")?.getAttribute("data-part")).toBe("afternoon");
+	expect(card.querySelectorAll(".tl-sky")).toHaveLength(1);
+	expect(card.querySelector(".tl-sky")).toHaveAttribute("data-part", "morning");
+	expect(card.querySelector(".tl-span-time .tl-period")).toHaveTextContent("Morning");
+	expect(card.querySelector(".tl-span-clock .tl-sky, .lucide-star")).toBeNull();
+	expect(card.querySelector("#memory-entry-after .tl-card-title")).toHaveAttribute("data-weight", "3");
+	expect(document.querySelector("#memory-entry-later .tl-node")).toBeEmptyDOMElement();
 	expect(within(card).getAllByTitle("Important")).toHaveLength(2);
 	for (const name of ["Discussion", "Decision"]) expect(within(card).getByRole("button", { name })).toBeVisible();
 	expect(screen.getByText("Lakeside")).toBeVisible();
 	expect(screen.getByText("上午有雪")).toBeVisible();
 	expect(screen.queryByText(/^(主线|天气|城市)[：:]/)).toBeNull();
 	expect(screen.getByText("Lunch")).toBeVisible();
+});
+
+test("weight alone distinguishes highlights, ordinary events and process notes", () => {
+	data.query = pages([
+		sampleDay([
+			{ type: "entry", entry: entry("before", "line", "We left early", { weight: 3, at: "2026-11-12T01:15:00" }) },
+			{ type: "entry", entry: entry("normal", "line", "We stopped to eat", { weight: 2, at: "2026-11-12T12:10:00" }) },
+			{
+				type: "entry",
+				entry: entry("process", "moment", "We took a break", {
+					weight: 1,
+					at: "2026-11-12T14:30:00",
+					text: "We had tea.",
+					quote: { text: "「We had tea.」", source: "Notes" },
+				}),
+			},
+			{ type: "entry", entry: entry("late", "line", "We arrived", { weight: 3, at: "2026-11-12T22:05:00" }) },
+			{ type: "entry", entry: entry("undated", "line", "We agreed to meet", { weight: 3, at: "2026-11-12" }) },
+		]),
+	]);
+	show();
+	expect([...document.querySelectorAll(".tl-sky")].map((n) => n.getAttribute("data-part"))).toEqual([
+		"predawn",
+		"night",
+	]);
+	expect([...document.querySelectorAll(".tl-period")].map((n) => n.textContent)).toEqual(["Before dawn", "Late night"]);
+	expect(document.querySelector("#memory-entry-normal .tl-node i")).not.toBeNull();
+	expect(document.querySelector("#memory-entry-process .tl-node")).toBeEmptyDOMElement();
+	expect(document.querySelector("#memory-entry-process .tl-step-text")).toBeNull();
+	expect(screen.getByText("“We had tea.”")).toBeVisible();
+	expect(document.querySelector("#memory-entry-undated .tl-at, #memory-entry-undated .tl-sky")).toBeNull();
 });
 
 test("a day with conflicting locations and weather never gets a guessed day label", () => {
@@ -227,7 +262,7 @@ test("a day with conflicting locations and weather never gets a guessed day labe
 	show();
 	expect(document.querySelector(".tl-day-head")?.textContent).not.toMatch(/A|B/);
 	expect(document.querySelectorAll(".tl-at")).toHaveLength(2);
-	expect(document.querySelectorAll(".tl-sky")).toHaveLength(2);
+	expect(document.querySelectorAll(".tl-sky")).toHaveLength(0);
 });
 
 test("a stay that ends on the next day marks its end 次日", () => {

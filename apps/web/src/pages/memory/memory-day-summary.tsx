@@ -82,8 +82,8 @@ export function DaySummary({ path, date, heading }: { path: string; date: string
 			{structured && lines.length ? <p className="tl-digest-intro">{lines.join(" ")}</p> : null}
 			{structured ? (
 				<ol className="tl-blocks">
-					{sections.map((section) => (
-						<DigestSection key={section} section={section} date={date} />
+					{[...new Set(sections.map((section) => section.trim()).filter(Boolean))].map((section) => (
+						<DigestSection key={section} section={section} />
 					))}
 				</ol>
 			) : null}

@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { EntityText } from "../memory-entity-link.tsx";
 import { memoryFormat } from "../memory-format.ts";
 import { ChatDrawer } from "./timeline-drawer.tsx";
+import { quoteText } from "./timeline-metadata.ts";
 
 /**
  * The brand a quote came from (§4.1 原话). The source line says who it was said to ("你发给爸爸",
@@ -39,6 +40,7 @@ export function QuoteBlock({
 }) {
 	const { t, i18n } = useTranslation();
 	const [opened, setOpened] = useState(false);
+	const line = <EntityText text={quoteText(quote.text)} />;
 	const self = metadata?.fromOwner === true;
 	const sender = self ? t("members.group.you") : typeof metadata?.sender === "string" ? metadata.sender : "";
 	const brand = brandOfQuoteSource(quote.source);
@@ -65,10 +67,10 @@ export function QuoteBlock({
 			<blockquote className="tl-quote-text">
 				{metadata?.sourceUrl && /^https?:\/\//iu.test(metadata.sourceUrl) ? (
 					<a href={metadata.sourceUrl} referrerPolicy="no-referrer" rel="noreferrer">
-						<EntityText text={quote.text} />
+						{line}
 					</a>
 				) : (
-					<EntityText text={quote.text} />
+					line
 				)}
 			</blockquote>
 			<figcaption className="tl-quote-source">
@@ -93,7 +95,7 @@ export function QuoteBlock({
 							id: "quote",
 							who: sender,
 							self,
-							text: <EntityText text={quote.text} />,
+							text: line,
 							at: entryAt ? `${t("memory.timeline")} · ${memoryFormat.time(entryAt, i18n.language)}` : "",
 						},
 					]}

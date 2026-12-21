@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Tags } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { memoryFormat } from "../memory-format.ts";
 import { storyNames } from "./timeline-metadata.ts";
@@ -10,8 +10,44 @@ interface Story {
 	days: TimelineDay[];
 	count: number;
 	preview: string;
+	titles: string[];
 	weight: number;
 	highlights: Set<TimelineEvent>;
+}
+
+function memberships(event: TimelineEvent) {
+	const names = new Map<string, number>();
+	for (const entry of [event.entry, ...event.steps.map((step) => step.entry)]) {
+		if (!entry) continue;
+		for (const name of storyNames(entry)) names.set(name, Math.max(entry.weight, names.get(name) ?? 0));
+	}
+	return names;
+}
+
+export function StoryLinks({
+	event,
+	current,
+	select,
+}: {
+	event: TimelineEvent;
+	current: string | null;
+	select: (name: string, all: boolean, id?: string) => void;
+}) {
+	const { t } = useTranslation();
+	const names = memberships(event);
+	if (names.size === 1 && ![...names.values()].includes(3)) return null;
+	names.delete(current ?? "");
+	if (!names.size) return null;
+	return (
+		<fieldset className="memory-story-links" aria-label={t("memory.timelineByStory")}>
+			<Tags size={14} aria-hidden />
+			{[...names].map(([name, weight]) => (
+				<button key={name} type="button" onClick={() => select(name, weight !== 3, event.span?.id ?? event.entry?.id)}>
+					{name}
+				</button>
+			))}
+		</fieldset>
+	);
 }
 
 // A multi-hour stay is one experience, even when several of its steps share a story.
@@ -19,17 +55,13 @@ export function timelineStories(days: TimelineDay[]) {
 	const stories = new Map<string, Story>();
 	for (const day of days) {
 		for (const event of day.events) {
-			const names = new Map<string, number>();
-			for (const entry of [event.entry, ...event.steps.map((step) => step.entry)]) {
-				if (!entry) continue;
-				for (const name of storyNames(entry)) names.set(name, Math.max(entry.weight, names.get(name) ?? 0));
-			}
-			for (const [name, weight] of names) {
+			for (const [name, weight] of memberships(event)) {
 				const story: Story = stories.get(name) ?? {
 					name,
 					days: [],
 					count: 0,
 					preview: "",
+					titles: [],
 					weight: -1,
 					highlights: new Set(),
 				};
@@ -43,7 +75,8 @@ export function timelineStories(days: TimelineDay[]) {
 				story.count++;
 				if (weight === 3) story.highlights.add(event);
 				if (weight >= story.weight) {
-					story.preview = event.headline;
+					if (weight > story.weight) story.titles.length = 0;
+					story.titles.push(event.headline);
 					story.weight = weight;
 				}
 				// Reinsertion orders stories by their most recent event.
@@ -52,7 +85,14 @@ export function timelineStories(days: TimelineDay[]) {
 			}
 		}
 	}
-	return [...stories.values()].reverse();
+	const rows = [...stories.values()].reverse();
+	// Let stories with fewer top-weight moments choose first, without reordering the list.
+	const used = new Set<string>();
+	for (const row of [...rows].sort((a, b) => a.titles.length - b.titles.length)) {
+		row.preview = row.titles.findLast((title) => !used.has(title)) ?? row.titles.at(-1) ?? "";
+		used.add(row.preview);
+	}
+	return rows;
 }
 
 export function highlightDays({ days, highlights }: Story) {

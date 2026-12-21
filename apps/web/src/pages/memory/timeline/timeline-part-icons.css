@@ -1,6 +1,20 @@
 .tl-sky {
-	width: 22px;
-	height: 22px;
+	color: var(--color-bot-star);
+}
+.tl-sky[data-part="predawn"] {
+	color: var(--color-avatar-1-fg);
+}
+.tl-sky[data-part="night"] {
+	color: color-mix(in srgb, var(--color-avatar-4-fg) 60%, var(--color-accent));
+}
+.tl-sky[data-part="evening"] {
+	color: color-mix(in srgb, var(--color-avatar-4-fg) 65%, var(--color-bot-star));
+}
+.tl-sky[data-part="afternoon"] {
+	color: color-mix(in srgb, var(--color-bot-star) 70%, var(--color-warning));
+}
+.tl-sky[data-part="dusk"] {
+	color: color-mix(in srgb, var(--color-bot-star) 45%, var(--color-danger));
 }
 .tl-sky:is([data-part="noon"], [data-part="afternoon"]) {
 	--sky-motion: tl-turn;

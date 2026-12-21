@@ -269,7 +269,7 @@ test("daily highlights expand in place while the complete journal opens in detai
 	await page.goto("/memory");
 	const day = page.locator(".tl-day");
 	await expect(day.getByRole("heading", { name: "湖边集合" })).toBeVisible();
-	await expect(day.locator("blockquote")).toHaveText("下雨就走短线。");
+	await expect(day.locator("blockquote")).toHaveText("“下雨就走短线。”");
 	await expect(day.locator("dd")).toHaveText(["8", "3"]);
 	await expect(day.locator("ul li")).toHaveCount(2);
 	const toggle = day.getByRole("button", { name: "展开其余 2 条" });
