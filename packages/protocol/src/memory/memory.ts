@@ -81,6 +81,10 @@ export interface MemorySource {
 	/** How many events from this source the entry uses. */
 	count: number;
 	target: MemoryTarget | null;
+	/** Original chat event time. The link opens today's accessible version of the message. */
+	messageAt?: string;
+	messageEdited?: boolean;
+	messageExcerpt?: string;
 	/** Set on a meeting source: the card opens that meeting in its conversation (24 第七节). */
 	meetingId?: string;
 	/** Recorded audio duration when known, excluding pauses. */

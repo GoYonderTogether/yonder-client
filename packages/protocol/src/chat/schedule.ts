@@ -55,6 +55,8 @@ export interface Schedule {
 	createdBy: "user" | "bot";
 	/** The last few firings, newest first. */
 	recentRuns: ScheduleRun[];
+	/** Owner detail only. Logged changes to the related goal, distinct from checks. */
+	progressHistory?: { id: string; at: string; text: string }[];
 	createdAt: string;
 	version: number;
 }
