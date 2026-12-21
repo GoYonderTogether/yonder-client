@@ -36,6 +36,8 @@ export interface AppShellProps {
 	onBack: () => void;
 	backLabel: string;
 	showContentBack?: boolean;
+	/** Keep the list mounted for Back while a document takes the workspace. */
+	contentOnly?: boolean;
 	contentLeading?: ReactNode;
 	/** Limit the conversation to reading width and give its side pane space only while open. */
 	readingChat?: boolean;

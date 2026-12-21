@@ -27,7 +27,10 @@ export function useFrameBack({
 		if (live?.tab === "ai" && live.detail[0] === BOT_VISITS && live.detail[1]) return navigation.back(BOT_VISITS_PATH);
 		if (live?.tab === "ai" && live.detail[0] === BOT_VISITS) return navigation.back(MAIN_BOT_PATH);
 		if (!liveMeOpen && tabs.backToMainBot()) return;
-		if (live?.tab === "memory") return navigation.back(memoryDetailParent(live.detail));
+		if (live?.tab === "memory") {
+			if (live.detail[0] === "files" && navigation.currentState()?.fromFileLink) return navigation.returnToFileSource();
+			return navigation.back(memoryDetailParent(live.detail));
+		}
 		if (!liveMeOpen) return navigation.back(tabPath(live?.tab ?? tab));
 		const state = navigation.currentState();
 		const parent = settingsPagePaths(live.detail, state?.channelOriginBotId, state?.deviceOrigin).at(-2);

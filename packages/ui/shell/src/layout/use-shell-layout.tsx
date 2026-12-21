@@ -45,7 +45,13 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 
 	const meTrigger = useRef<HTMLButtonElement>(null);
 	const pane = usePaneLayout(desktop);
-	const { mode, canFold, manualFolded, foldList, unfoldList } = useDesktopListLayout(
+	const {
+		mode,
+		canFold,
+		manualFolded: userFolded,
+		foldList,
+		unfoldList,
+	} = useDesktopListLayout(
 		container,
 		desktop,
 		tab.current,
@@ -54,6 +60,7 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 	);
 	const scrollPositions = useRef<Record<string, number>>({});
 	const wide = mode === "wide";
+	const manualFolded = userFolded || (wide && props.contentOnly === true);
 	const phone = mode === "mobile";
 	const mainBotOpen = phone && Boolean(tab.mobileBot?.active);
 	const [dockHeight, setDockHeight] = useState(0);
@@ -174,13 +181,15 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 		desktop,
 		left:
 			contentLeading ??
-			(manualFolded
-				? showListButton
-				: mainBotOpen
-					? settingsButton
-					: (!wide && (!desktop || list)) || showContentBack
-						? backButton
-						: null),
+			(props.contentOnly
+				? backButton
+				: manualFolded
+					? showListButton
+					: mainBotOpen
+						? settingsButton
+						: (!wide && (!desktop || list)) || showContentBack
+							? backButton
+							: null),
 		detailAction: !meOpen && !revealOnList && !resumeInChat ? revealSide : null,
 		meOpen: false,
 	};

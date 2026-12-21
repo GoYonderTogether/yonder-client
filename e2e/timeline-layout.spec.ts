@@ -562,9 +562,9 @@ test("the daily excerpt opens the complete journal without repeating its section
 	await expect(day.getByText("带上雨具")).toHaveCount(0);
 	await expect(day.getByText("备用路线经过竹林。")).toHaveCount(0);
 	await day.getByRole("button", { name: /当天总结/ }).click();
-	await expect(page.locator("[data-detail-pane] blockquote")).toHaveText("“下雨就走短线。”");
-	await expect(page.locator("[data-detail-pane]").getByText("带上雨具")).toBeVisible();
-	await expect(page.locator("[data-detail-pane]").getByText("备用路线经过竹林。")).toBeVisible();
+	await expect(page.locator("article.memory-document blockquote")).toHaveText("“下雨就走短线。”");
+	await expect(page.locator("article.memory-document").getByText("带上雨具")).toBeVisible();
+	await expect(page.locator("article.memory-document").getByText("备用路线经过竹林。")).toBeVisible();
 });
 
 test("a dense rail keeps a weekly target tappable without dropping the surrounding days", async ({ page }, info) => {

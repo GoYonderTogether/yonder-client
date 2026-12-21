@@ -5,6 +5,7 @@ import { FileText, FolderOpen, History } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
+import { FileQuoteHost } from "../app/reading-source.tsx";
 import { MemoirTimeline } from "./memory/memoir/memoir-timeline.tsx";
 import { MemoryAbout } from "./memory/memory-about.tsx";
 import { MemoryFilePage } from "./memory/memory-file.tsx";
@@ -119,6 +120,7 @@ export function MemoryPage(props: MemoryPageProps) {
 function MemoryContent({ view, onFileDirtyChange }: MemoryPageProps) {
 	const { t } = useTranslation();
 	const { mode, desktop, detail } = useShellChrome();
+	const [fileActions, setFileActions] = useState<HTMLDivElement | null>(null);
 	const navigate = useNavigate();
 	const { state } = useLocation();
 	const entryId = typeof state?.memoryEntry === "string" ? state.memoryEntry : undefined;
@@ -131,8 +133,16 @@ function MemoryContent({ view, onFileDirtyChange }: MemoryPageProps) {
 	if (view.kind === "about") return <MemoryAbout key={person?.id} />;
 	if (view.kind === "file")
 		return (
-			<PageFrame>
+			<PageFrame
+				action={
+					<>
+						<FileQuoteHost />
+						<div ref={setFileActions} />
+					</>
+				}
+			>
 				<MemoryFilePage
+					actionHost={fileActions}
 					key={`${person?.id}:${view.path}`}
 					path={view.path}
 					onDirtyChange={onFileDirtyChange}

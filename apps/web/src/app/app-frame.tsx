@@ -406,6 +406,7 @@ function Frame() {
 								side={side}
 								onBack={back}
 								backLabel={t(visitsRoute ? "visits.incomingBack" : "app.back")}
+								contentOnly={memoryView.kind === "file"}
 								showContentBack={showsMemoryBack(memoryView) || visitsRoute}
 								list={list ? deferred(list) : null}
 								content={

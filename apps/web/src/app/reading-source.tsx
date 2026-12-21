@@ -11,6 +11,7 @@ import {
 	useMemo,
 	useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 export type ReadingSourceContextKind =
@@ -60,11 +61,18 @@ export function canAttachReadingSource(
 type Register = (label: string, text: string, picked?: boolean) => RefCallback<Element> | undefined;
 const Targets = createContext<Register>(() => undefined);
 type Attachment = { source: ReadingSourceItem; prefix: string };
+const QuoteHost = createContext<RefCallback<HTMLDivElement> | undefined>(undefined);
+
+export function FileQuoteHost() {
+	return <div ref={useContext(QuoteHost)} className="flex items-center" />;
+}
+
 const Current = createContext<{
+	host: HTMLDivElement | null;
 	sources: ReadingSourceItem[];
 	attached: Record<string, Attachment>;
 	setAttached: Dispatch<SetStateAction<Record<string, Attachment>>>;
-}>({ sources: [], attached: {}, setAttached: () => {} });
+}>({ host: null, sources: [], attached: {}, setAttached: () => {} });
 
 export const useReadingSource = () => useContext(Targets);
 const excerpt = (text: string, max: number) => {
@@ -73,6 +81,7 @@ const excerpt = (text: string, max: number) => {
 };
 
 export function ReadingSourceProvider({ children }: { children: ReactNode }) {
+	const [host, setHost] = useState<HTMLDivElement | null>(null);
 	const [sources, setSources] = useState<ReadingSourceItem[]>([]);
 	const [attached, setAttached] = useState<Record<string, Attachment>>({});
 	// Visibility limits the picker. Only an explicit selection, never screen position, can pick an item.
@@ -117,7 +126,9 @@ export function ReadingSourceProvider({ children }: { children: ReactNode }) {
 	}, []);
 	return (
 		<Targets.Provider value={register}>
-			<Current.Provider value={{ sources, attached, setAttached }}>{children}</Current.Provider>
+			<QuoteHost.Provider value={setHost}>
+				<Current.Provider value={{ host, sources, attached, setAttached }}>{children}</Current.Provider>
+			</QuoteHost.Provider>
 		</Targets.Provider>
 	);
 }
@@ -159,7 +170,7 @@ export function ReadingSourceChip({
 	explicitAsk = false,
 }: ReadingSourceChipProps) {
 	const { t } = useTranslation();
-	const { sources, attached, setAttached } = useContext(Current);
+	const { host, sources, attached, setAttached } = useContext(Current);
 	if (!conversationId) return null;
 	const context = classifyReadingSourceContext({
 		settings,
@@ -239,11 +250,11 @@ export function ReadingSourceChip({
 	const fileSources = context === "file-reading" ? sources.filter((s) => s.picked === undefined) : [];
 	if (!fileSources.length) return null;
 	const options = new Map(fileSources.map((s) => [JSON.stringify([s.label, s.text]), s]));
-	return (
+	const menu = (
 		<Menu
 			label={label}
-			align="start"
-			side="top"
+			align={host ? "end" : "start"}
+			side={host ? "bottom" : "top"}
 			className="self-start"
 			surfaceClassName="min-w-0! w-[min(var(--width-menu),80vw)] max-h-[40dvh] overflow-y-auto overscroll-contain"
 			items={[...options].map(([id, s]) => ({
@@ -260,13 +271,28 @@ export function ReadingSourceChip({
 				const item = options.get(id);
 				if (item) quote(item);
 			}}
-			trigger={(props) => (
-				<button {...props} type="button" disabled={disabled} className={chip} data-reading-source>
-					<Reply size={ICON_SIZE.sm} className="text-[var(--color-accent-text)]" aria-hidden />
-					{label}
-					<ChevronUp size={ICON_SIZE.sm} aria-hidden />
-				</button>
-			)}
+			trigger={(props) =>
+				host ? (
+					<button
+						{...props}
+						type="button"
+						disabled={disabled}
+						title={label}
+						aria-label={label}
+						className="glass-control inline-flex size-[var(--control-sm)] items-center justify-center"
+						data-reading-source
+					>
+						<Reply size={ICON_SIZE.md} aria-hidden />
+					</button>
+				) : (
+					<button {...props} type="button" disabled={disabled} className={chip} data-reading-source>
+						<Reply size={ICON_SIZE.sm} className="text-[var(--color-accent-text)]" aria-hidden />
+						{label}
+						<ChevronUp size={ICON_SIZE.sm} aria-hidden />
+					</button>
+				)
+			}
 		/>
 	);
+	return host ? createPortal(menu, host) : menu;
 }

@@ -1,10 +1,21 @@
 import type { MemoryFileContent } from "@yonder/protocol";
-import { Button, ChatGlyph, InlineError, RecordingGlyph, TaskGlyph } from "@yonder/ui-components";
+import {
+	Button,
+	ChatGlyph,
+	IconButton,
+	InlineError,
+	Menu,
+	type MenuItem,
+	RecordingGlyph,
+	TaskGlyph,
+} from "@yonder/ui-components";
 import { ApiError, useEntityProfile, useMemoryFile, useMemoryFileActions } from "@yonder/ui-data";
-import { useOptionalSidePanel } from "@yonder/ui-shell";
-import { ArchiveRestore, Pencil, Trash2 } from "lucide-react";
+import { ConfirmDialog } from "@yonder/ui-shell";
+import { ArchiveRestore, Ellipsis } from "lucide-react";
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router";
 import { UserEditedBadge } from "./memory-edited.tsx";
 import { MemoryEditor } from "./memory-editor.tsx";
 import { useOpenMemoryFile } from "./memory-file-detail.tsx";
@@ -12,7 +23,7 @@ import { useMinute } from "./memory-format.ts";
 import { entityFileHeader, MemoryMarkdown } from "./memory-markdown.tsx";
 import { useSourceNavigation } from "./memory-navigation.ts";
 import { MemoryError, MemoryLoading, useErrorText } from "./memory-status.tsx";
-import { archivedOriginalPath, isAboutMemoryFile, isArchivedMemoryFile } from "./memory-view.ts";
+import { archivedOriginalPath, isAboutMemoryFile, isArchivedMemoryFile, memoryFileRoute } from "./memory-view.ts";
 import { VisibilityControl } from "./memory-visibility.tsx";
 import { relativeTime, useAuthorName } from "./memory-who.ts";
 
@@ -40,12 +51,12 @@ const SOURCE_LABELS: Record<string, string> = {
 export function MemoryFilePage({
 	path,
 	onDeleted,
-	inPane = false,
+	actionHost,
 	onDirtyChange,
 }: {
 	path: string;
 	onDeleted: () => void;
-	inPane?: boolean;
+	actionHost?: HTMLDivElement | null | undefined;
 	onDirtyChange?: ((dirty: boolean) => void) | undefined;
 }) {
 	const file = useMemoryFile(path);
@@ -61,7 +72,7 @@ export function MemoryFilePage({
 			key={file.data.path}
 			file={file.data}
 			onDeleted={onDeleted}
-			inPane={inPane}
+			actionHost={actionHost}
 			onDirtyChange={onDirtyChange}
 		/>
 	);
@@ -70,19 +81,19 @@ export function MemoryFilePage({
 function FileBody({
 	file,
 	onDeleted,
-	inPane,
+	actionHost,
 	onDirtyChange,
 }: {
 	file: MemoryFileContent;
 	onDeleted: () => void;
-	inPane: boolean;
+	actionHost?: HTMLDivElement | null | undefined;
 	onDirtyChange: ((dirty: boolean) => void) | undefined;
 }) {
 	const { t, i18n } = useTranslation();
 	const now = useMinute();
 	const author = useAuthorName();
 	const openFile = useOpenMemoryFile();
-	const side = useOptionalSidePanel();
+	const navigate = useNavigate();
 	const actions = useMemoryFileActions();
 	const [editing, setEditing] = useState(false);
 	const [deleting, setDeleting] = useState(false);
@@ -92,7 +103,7 @@ function FileBody({
 	const deletable = !archived && !file.path.startsWith("/me/");
 	const privateProfile = isAboutMemoryFile(file.path);
 	const entityPage = entityFileHeader(file.content);
-	const error = actions.setVisibility.error ?? actions.remove.error;
+	const error = actions.setVisibility.error;
 	const restoreError = actions.move.error;
 	const errorText = useErrorText();
 	const restoreMessage = (failure: Error) =>
@@ -105,117 +116,116 @@ function FileBody({
 			{ from: file.path, to: originalPath },
 			{
 				onSuccess: () => {
-					if (inPane) side?.close();
-					openFile(originalPath, title);
+					navigate(memoryFileRoute(originalPath), { replace: true });
 				},
 			},
 		);
 	};
+	const options: MenuItem[] = [];
+	if (!archived && (!file.draft || privateProfile || entityPage))
+		options.push({ id: "edit", label: t(entityPage ? "memory.addToProfile" : "memory.edit") });
+	if (deletable) options.push({ id: "delete", label: t("memory.deleteFile"), tone: "danger" });
+	const menu =
+		!editing && options.length ? (
+			<Menu
+				label={t("app.more")}
+				items={options}
+				trigger={(props) => (
+					<IconButton {...props} aria-label={t("app.more")}>
+						<Ellipsis size={20} aria-hidden />
+					</IconButton>
+				)}
+				onSelect={(id) => {
+					if (id === "edit") setEditing(true);
+					if (id === "delete") {
+						actions.remove.reset();
+						setDeleting(true);
+					}
+				}}
+			/>
+		) : null;
 	return (
-		<article className="memory-document flex flex-col gap-[var(--spacing-5)]">
-			<header className="flex flex-col gap-[var(--spacing-2)]">
-				<div className="flex items-start gap-[var(--spacing-2)]">
-					<h2 className="min-w-0 flex-1 text-h1 font-semibold [overflow-wrap:anywhere] text-[var(--color-text-primary)]">
-						{title}
-					</h2>
-					{!archived && !editing && !deleting && (!file.draft || privateProfile || entityPage) ? (
-						<Button size="sm" variant="ghost" className="shrink-0 whitespace-nowrap" onClick={() => setEditing(true)}>
-							<Pencil aria-hidden size={16} />
-							{t(entityPage ? "memory.addToProfile" : "memory.edit")}
-						</Button>
-					) : null}
-				</div>
-				<div className="flex flex-wrap items-center gap-x-[var(--spacing-3)] gap-y-[var(--spacing-1)]">
-					<p className="text-caption text-[var(--color-text-tertiary)]">
-						{t("memory.updatedByline", {
-							who: author(file),
-							when: relativeTime(file.updatedAt, now, i18n.resolvedLanguage ?? i18n.language, t("memory.justNow")),
-						})}
-					</p>
-					{privateProfile ? (
-						<p className="text-caption text-[var(--color-text-tertiary)]">{t("memory.cardPrivate")}</p>
-					) : archived ? null : (
-						<VisibilityControl
-							visibility={file.visibility}
-							disabled={editing}
-							busy={actions.setVisibility.isPending}
-							onChange={(visibility) => actions.setVisibility.mutate({ path: file.path, visibility })}
-						/>
-					)}
-					{!archived && file.userEdited ? <UserEditedBadge path={file.path} /> : null}
-				</div>
-			</header>
-			{editing && !archived ? (
-				<MemoryEditor
-					file={file}
-					onDone={() => setEditing(false)}
-					onDirtyChange={inPane ? side?.setDirty : onDirtyChange}
-				/>
-			) : file.content.trim() ? (
-				<MemoryMarkdown document file={file} onOpen={openFile} />
-			) : (
-				<p className="text-body text-[var(--color-text-tertiary)]">{t("memory.noContent")}</p>
-			)}
-			{entityPage && !editing ? <EntityAnswers id={entityPage.id} /> : null}
-			{file.sources.length ? <FileSources file={file} /> : null}
-			{archived ? (
-				originalPath ? (
-					<div className="flex flex-col items-start gap-[var(--spacing-2)]">
-						<Button size="sm" loading={actions.move.isPending} onClick={restore}>
-							<ArchiveRestore size={16} aria-hidden />
-							{t("memory.restore")}
-						</Button>
-						{restoreError ? <InlineError>{restoreMessage(restoreError)}</InlineError> : null}
+		<>
+			{actionHost ? (
+				createPortal(menu, actionHost)
+			) : actionHost === undefined && menu ? (
+				<div className="flex justify-end">{menu}</div>
+			) : null}
+			<article className="memory-document flex flex-col gap-[var(--spacing-5)]">
+				<h2 className="text-h1 font-semibold [overflow-wrap:anywhere] text-[var(--color-text-primary)]">{title}</h2>
+
+				{editing && !archived ? (
+					<MemoryEditor file={file} onDone={() => setEditing(false)} onDirtyChange={onDirtyChange} />
+				) : file.content.trim() ? (
+					<MemoryMarkdown document file={file} onOpen={openFile} />
+				) : (
+					<p className="text-body text-[var(--color-text-tertiary)]">{t("memory.noContent")}</p>
+				)}
+			</article>
+			{!editing ? (
+				<aside className="mt-[var(--spacing-8)] flex flex-col gap-[var(--spacing-3)] rounded-[var(--radius-card)] bg-[var(--color-bg-subtle)] p-[var(--spacing-4)]">
+					<div className="flex flex-wrap items-center gap-x-[var(--spacing-3)] gap-y-[var(--spacing-1)]">
+						<p className="text-caption text-[var(--color-text-tertiary)]">
+							{t("memory.updatedByline", {
+								who: author(file),
+								when: relativeTime(file.updatedAt, now, i18n.resolvedLanguage ?? i18n.language, t("memory.justNow")),
+							})}
+						</p>
+						{privateProfile ? (
+							<p className="text-caption text-[var(--color-text-tertiary)]">{t("memory.cardPrivate")}</p>
+						) : archived ? null : (
+							<VisibilityControl
+								visibility={file.visibility}
+								disabled={false}
+								busy={actions.setVisibility.isPending}
+								onChange={(visibility) => actions.setVisibility.mutate({ path: file.path, visibility })}
+							/>
+						)}
+						{!archived && file.userEdited ? <UserEditedBadge path={file.path} /> : null}
 					</div>
-				) : null
-			) : editing || deleting ? null : file.draft && !privateProfile ? (
-				<div className="flex gap-[var(--spacing-2)]">
-					<Button
-						variant="primary"
-						loading={actions.setVisibility.isPending}
-						onClick={() => actions.setVisibility.mutate({ path: file.path, visibility: "public" })}
-					>
-						{t("memory.makePublic")}
-					</Button>
-					<Button variant="danger" loading={actions.remove.isPending} onClick={() => setDeleting(true)}>
-						{t("memory.deleteFile")}
-					</Button>
-				</div>
-			) : deletable ? (
-				<Button
-					size="sm"
-					variant="ghost"
-					className="self-start text-[var(--color-text-tertiary)]"
-					onClick={() => setDeleting(true)}
-				>
-					<Trash2 size={16} aria-hidden />
-					{t("memory.deleteFile")}
-				</Button>
+					{entityPage ? <EntityAnswers id={entityPage.id} /> : null}
+					{file.sources.length ? <FileSources file={file} /> : null}
+					{archived ? (
+						originalPath ? (
+							<div className="flex flex-col items-start gap-[var(--spacing-2)]">
+								<Button size="sm" loading={actions.move.isPending} onClick={restore}>
+									<ArchiveRestore size={16} aria-hidden />
+									{t("memory.restore")}
+								</Button>
+								{restoreError ? <InlineError>{restoreMessage(restoreError)}</InlineError> : null}
+							</div>
+						) : null
+					) : file.draft && !privateProfile ? (
+						<div className="flex gap-[var(--spacing-2)]">
+							<Button
+								variant="primary"
+								loading={actions.setVisibility.isPending}
+								onClick={() => actions.setVisibility.mutate({ path: file.path, visibility: "public" })}
+							>
+								{t("memory.makePublic")}
+							</Button>
+						</div>
+					) : null}
+					{error ? <MemoryError error={error} /> : null}
+				</aside>
 			) : null}
 			{deleting ? (
-				<div
-					role="alertdialog"
-					aria-label={t("memory.deleteFile")}
-					className="flex flex-col gap-[var(--spacing-3)] rounded-[var(--radius-card)] bg-[var(--color-danger-subtle)] p-[var(--spacing-4)]"
-				>
-					<p className="text-body text-[var(--color-text-primary)]">{t("memory.deleteFileQuestion")}</p>
-					<div className="flex justify-end gap-[var(--spacing-2)]">
-						<Button size="sm" disabled={actions.remove.isPending} onClick={() => setDeleting(false)}>
-							{t("app.cancel")}
-						</Button>
-						<Button
-							size="sm"
-							variant="danger"
-							loading={actions.remove.isPending}
-							onClick={() => actions.remove.mutate(file.path, { onSuccess: onDeleted })}
-						>
-							{t("memory.deleteConfirm")}
-						</Button>
-					</div>
-				</div>
+				<ConfirmDialog
+					open
+					title={t("memory.deleteFileQuestion")}
+					body={title}
+					confirmLabel={t("memory.deleteConfirm")}
+					cancelLabel={t("app.cancel")}
+					closeLabel={t("app.close")}
+					busy={actions.remove.isPending}
+					error={actions.remove.error ? errorText(actions.remove.error) : null}
+					onCancel={() => {
+						if (!actions.remove.isPending) setDeleting(false);
+					}}
+					onConfirm={() => actions.remove.mutate(file.path, { onSuccess: onDeleted })}
+				/>
 			) : null}
-			{error ? <MemoryError error={error} /> : null}
-		</article>
+		</>
 	);
 }
 
@@ -263,7 +273,7 @@ function FileSources({ file }: { file: MemoryFileContent }) {
 								<button
 									type="button"
 									onClick={open}
-									className="flex w-full items-center gap-[var(--spacing-2)] rounded-[var(--radius-control-sm)] px-[var(--spacing-2)] py-[var(--spacing-1)] text-start text-body text-[var(--color-accent-text)] hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+									className="flex w-full items-center gap-[var(--spacing-2)] rounded-[var(--radius-control-sm)] py-[var(--spacing-2)] text-start text-body text-[var(--color-accent-text)] hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
 								>
 									{content}
 								</button>

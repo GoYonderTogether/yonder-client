@@ -107,6 +107,40 @@ for (const mobile of [true, false])
 			await expect(editor).toHaveValue("进展如何？");
 			expect(api.sent).toHaveLength(0);
 		});
+		test("a linked file replaces the reading area and Back reopens the first file", async ({ page }) => {
+			await isolateChat(page);
+			const first = "/notes/徒步计划.md";
+			const second = "/notes/上次路线.md";
+			await page.route("**/v1/memory/files/content?*", (route) => {
+				const path = new URL(route.request().url()).searchParams.get("path");
+				return route.fulfill({
+					json: {
+						path,
+						title: path === first ? "徒步计划" : "上次路线",
+						kind: "note",
+						content: path === first ? "参考 [[上次路线]]" : "上次从东门出发",
+						updatedAt: new Date().toISOString(),
+						updatedBy: "user",
+						userEdited: false,
+						draft: false,
+						visibility: "private",
+						version: 1,
+						sources: [],
+						links: [second],
+					},
+				});
+			});
+			await page.route("**/v1/memory/files", (route) => route.fulfill({ json: { items: [], folders: [] } }));
+			const url = memoryFileRoute(first);
+			await page.route(url, async (route) =>
+				route.fulfill({ response: await route.fetch({ url: new URL("/memory", route.request().url()).href }) }),
+			);
+			await page.goto(url);
+			await page.getByRole("button", { name: "上次路线", exact: true }).click();
+			await expect(page.locator("article.memory-document")).toHaveText(/上次从东门出发/);
+			await page.getByRole("button", { name: "返回", exact: true }).click();
+			await expect(page.getByRole("heading", { name: "徒步计划", exact: true })).toBeVisible();
+		});
 		test("memory paragraphs suggest visible text, never hidden link destinations", async ({ page }) => {
 			const api = await isolateChat(page);
 			const file = {
@@ -130,15 +164,15 @@ for (const mobile of [true, false])
 				route.fulfill({ response: await route.fetch({ url: new URL("/memory", route.request().url()).href }) }),
 			);
 			await page.goto(url);
-			const source = page.locator("[data-reading-source]:visible").last();
-			await expect(source).toContainText("会议设在楼下的小花园。");
+			const source = page.getByRole("button", { name: "引用", exact: true });
+			await expect(source).toBeVisible();
+			if (!mobile) await expect(page.locator('[data-work-views-area="list"]')).toBeHidden();
 			const editor = page.locator("textarea.composer-text:visible").last();
-			await editor.click();
-			await expect(editor).toBeFocused();
-			await expect(source).toContainText("会议设在楼下的小花园。");
 			await source.click();
+			await expect(editor).toHaveValue("");
+			await page.getByRole("menuitem", { name: /会议设在楼下的小花园。/ }).click();
 			await expect(editor).toHaveValue("【开会记录】会议设在楼下的小花园。\n");
-			await source.click();
+			await page.getByRole("button", { name: "取消引用", exact: true }).click();
 			await expect(editor).toHaveValue("");
 			await editor.fill("只发这句话");
 			await page.getByRole("button", { name: "发送", exact: true }).last().click();

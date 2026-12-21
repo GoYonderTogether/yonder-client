@@ -249,10 +249,10 @@ async function exerciseMemory(page: Page, testInfo: TestInfo, phone: boolean) {
 	await expect(pane.getByText("出去走一走吧")).toBeVisible();
 	await closePane();
 	await page.getByRole("button", { name: "当天总结" }).click();
-	await expect(pane.getByText("接口约定和发布窗口已记录。")).toBeVisible();
+	await expect(page.getByRole("article").getByText("接口约定和发布窗口已记录。")).toBeVisible();
 	await page.screenshot({ path: testInfo.outputPath(phone ? "phone-memory-digest.png" : "desktop-memory-digest.png") });
-	await closePane();
-	await expect(pane.getByText("接口约定和发布窗口已记录。")).toHaveCount(0);
+	await page.getByRole("button", { name: "返回", exact: true }).click();
+	await expect(page.getByRole("article").getByText("接口约定和发布窗口已记录。")).toHaveCount(0);
 	await feed.getByRole("button", { name: "会后决定", exact: true }).click();
 	await expect(pane.getByText("接口在周五完成。")).toBeVisible();
 	await expect(pane.getByRole("button", { name: meeting.title, exact: true })).toBeVisible();
@@ -286,7 +286,8 @@ async function exerciseMemory(page: Page, testInfo: TestInfo, phone: boolean) {
 	await expect(page).toHaveURL(/\/memory\/files\/.+/);
 	const impression = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "印象" }) });
 	await expect(impression.locator("strong").getByText("直接说明")).toBeVisible();
-	await impression.getByRole("button", { name: "编辑" }).click();
+	await page.getByRole("main").getByRole("button", { name: "更多", exact: true }).click();
+	await page.getByRole("menuitem", { name: "编辑", exact: true }).click();
 	await expect(impression.getByText("12 / 3,000")).toBeVisible();
 	await impression.getByRole("button", { name: "取消" }).click();
 
@@ -306,8 +307,12 @@ async function exerciseMemory(page: Page, testInfo: TestInfo, phone: boolean) {
 		.getByRole("main")
 		.getByRole("article")
 		.filter({ has: page.getByRole("heading", { name: "周会纪要" }) });
-	await expect(reader.getByRole("button", { name: "星期三周会" })).toBeVisible();
-	await reader.getByRole("button", { name: "编辑" }).click();
+	const metadata = reader.locator("xpath=following-sibling::aside[1]");
+	const more = page.getByRole("main").getByRole("button", { name: "更多", exact: true });
+	await expect(metadata.getByRole("button", { name: "星期三周会" })).toBeVisible();
+	await expect(reader.getByRole("button", { name: "删除" })).toHaveCount(0);
+	await more.click();
+	await page.getByRole("menuitem", { name: "编辑", exact: true }).click();
 	const editor = reader.getByRole("textbox", { name: "正文" });
 	await editor.fill("发布窗口已确认。");
 	await page.getByRole("button", { name: "返回", exact: true }).click();
@@ -320,22 +325,23 @@ async function exerciseMemory(page: Page, testInfo: TestInfo, phone: boolean) {
 		method: "PUT",
 		body: { path: notePath, content: "发布窗口已确认。", expectedVersion: 2 },
 	});
-	await expect(reader.getByRole("button", { name: "你改过" })).toBeVisible();
+	await expect(metadata.getByRole("button", { name: "你改过" })).toBeVisible();
 
-	await reader.getByRole("button", { name: "可见级别: 私人" }).click();
-	await reader.getByRole("menuitemradio", { name: "公开" }).click();
-	await expect(reader.getByText("公开后，别人通过你的 Bot 能读到这份内容。")).toBeVisible();
+	await metadata.getByRole("button", { name: "可见级别: 私人" }).click();
+	await metadata.getByRole("menuitemradio", { name: "公开" }).click();
+	await expect(metadata.getByText("公开后，别人通过你的 Bot 能读到这份内容。")).toBeVisible();
 	expect(api.writes).toHaveLength(1);
-	await reader.getByRole("button", { name: "公开", exact: true }).click();
-	await expect(reader.getByRole("button", { name: "可见级别: 公开" })).toBeVisible();
+	await metadata.getByRole("button", { name: "公开", exact: true }).click();
+	await expect(metadata.getByRole("button", { name: "可见级别: 公开" })).toBeVisible();
 	expect(api.writes.at(-1)).toEqual({ method: "PATCH", body: { path: notePath, visibility: "public" } });
 
 	// Version history and restore are gone from the app (2026-11-24, Meta Muse as the reference).
 	await expect(reader.getByRole("button", { name: "历史" })).toHaveCount(0);
 	await page.screenshot({ path: testInfo.outputPath(phone ? "phone-memory-file.png" : "desktop-memory-file.png") });
 
-	await reader.getByRole("button", { name: "删除" }).click();
-	await reader.getByRole("button", { name: "确认删除" }).click();
+	await more.click();
+	await page.getByRole("menuitem", { name: "删除", exact: true }).click();
+	await page.getByRole("dialog").getByRole("button", { name: "确认删除" }).click();
 	await expect(page).toHaveURL(directoryRoute);
 	await expect(reader).toHaveCount(0);
 	expect(api.writes.at(-1)).toEqual({ method: "DELETE", body: { path: notePath } });
@@ -374,7 +380,7 @@ test("opens, edits, publishes and deletes memory on desktop", async ({ page }, t
 	await exerciseMemory(page, testInfo, false);
 });
 
-test("expands nested notes in the wide sidebar while keeping the current detail", async ({ page }) => {
+test("opens nested notes in a single reader and returns to the folder", async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await memoryApi(page);
 	await page.goto("/memory");
@@ -393,10 +399,8 @@ test("expands nested notes in the wide sidebar while keeping the current detail"
 	await note.click();
 	await expect(main.getByRole("heading", { name: "项目决定" })).toBeVisible();
 	await expect(page).toHaveURL(new URL(memoryFileRoute(nestedNotePath), page.url()).href);
-	await notes.click();
-	await expect(note).toHaveCount(0);
-	await expect(main.getByRole("heading", { name: "项目决定" })).toBeVisible();
-	await notes.click();
+	await expect(notes).toBeHidden();
+	await page.getByRole("button", { name: "返回", exact: true }).click();
 	await expect(note).toBeVisible();
 
 	await page.goto(memoryFolderRoute("notes", "meetings/weekly"));
