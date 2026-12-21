@@ -60,22 +60,36 @@ export function useComposerEditor(
 	const fullscreenScope = useRef<string | null>(null);
 	const [fullscreen, setFullscreen] = useState(false);
 
-	useLayoutEffect(() => {
-		const node = surface.current;
-		if (node?.open && fullscreenScope.current !== null && (fullscreenScope.current !== scope || !mobile || hidden)) {
-			node.close();
-		}
-	}, [scope, mobile, hidden]);
-
 	const syncDraft = useCallback((editor: HTMLTextAreaElement) => {
 		const probe = inline.current;
 		const mirror = highlight.current;
-		if (probe) {
+		// Pinyin can wrap where the chosen characters fit. Let the field grow vertically,
+		// but don't move the toolbar or change the typing column under the active IME.
+		if (probe && !editor.dataset.composing) {
 			setMultiline(mobileDraftIsMultiline(probe.scrollHeight, probe.clientHeight));
 			setOverflow(editor.scrollHeight > editor.clientHeight + 1);
 		}
 		if (mirror && mirror.scrollTop !== editor.scrollTop) mirror.scrollTop = editor.scrollTop;
 	}, []);
+
+	useLayoutEffect(() => {
+		const node = surface.current;
+		if (node?.open && fullscreenScope.current !== null && (fullscreenScope.current !== scope || !mobile || hidden)) {
+			node.close();
+		}
+		if (input.current && !hidden) syncDraft(input.current);
+	}, [scope, mobile, hidden, input, syncDraft]);
+
+	const finishComposition = useCallback(
+		(editor: HTMLTextAreaElement) => {
+			if (!inline.current) return;
+			// The final input can follow compositionend, or commit the same string (no re-render).
+			requestAnimationFrame(() => {
+				if (input.current === editor) syncDraft(editor);
+			});
+		},
+		[input, syncDraft],
+	);
 
 	useLayoutEffect(() => {
 		const editor = input.current;
@@ -148,7 +162,7 @@ export function useComposerEditor(
 		surface.current?.setAttribute("open", "");
 		setFullscreen(false);
 	};
-	return { surface, highlight, inline, multiline, overflow, fullscreen, toggle, onClose };
+	return { surface, highlight, inline, multiline, overflow, fullscreen, toggle, onClose, finishComposition };
 }
 
 export function ComposerEditor({

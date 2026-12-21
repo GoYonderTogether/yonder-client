@@ -298,3 +298,80 @@ test.each([false, true])(
 		view.unmount();
 	},
 );
+
+test("mobile IME owns its marked text and caret until commit, even across unrelated renders", () => {
+	const changed = vi.fn();
+	const send = vi.fn();
+	const i18n = createI18n("en");
+	const frame = (scope: string, draft: string, error = "") => (
+		<I18nextProvider i18n={i18n}>
+			<Composer
+				recipientName="Bot"
+				scope={scope}
+				draft={draft}
+				error={error}
+				onDraftChange={changed}
+				onSend={send}
+				disabled={false}
+				disconnected={false}
+				mobilePicker
+				sendOnEnter={false}
+			/>
+		</I18nextProvider>
+	);
+	const view = render(frame("one", "甲乙"));
+	const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+	input.focus();
+	fireEvent.compositionStart(input);
+	// Simulate the interval between the native edit and the keyboard's delayed input event.
+	input.value = "甲ni乙";
+	input.setSelectionRange(3, 3);
+	view.rerender(frame("one", "甲乙", "offline"));
+	expect(input.value).toBe("甲ni乙");
+	expect(input.selectionStart).toBe(3);
+	fireEvent.click(screen.getByRole("button", { name: "Send" }));
+	expect(send).not.toHaveBeenCalled();
+	input.value = "甲你乙";
+	input.setSelectionRange(2, 2);
+	fireEvent.compositionEnd(input);
+	expect(changed.mock.calls).toEqual([["甲你乙"]]);
+	view.rerender(frame("one", "甲你乙"));
+	expect(input.selectionStart).toBe(2);
+	fireEvent.compositionStart(input);
+	input.value = "甲你hao乙";
+	view.rerender(frame("two", "新会话"));
+	expect(input.value).toBe("新会话");
+	expect(input.dataset.composing).toBeUndefined();
+	fireEvent.compositionEnd(input);
+	expect(changed).toHaveBeenCalledOnce();
+});
+
+test("IME cancel restores the original text and a missing compositionend recovers on blur", () => {
+	const changed = vi.fn();
+	render(
+		<I18nextProvider i18n={createI18n("en")}>
+			<Composer
+				recipientName="Bot"
+				draft="你好"
+				onDraftChange={changed}
+				onSend={vi.fn()}
+				disabled={false}
+				disconnected={false}
+				mobilePicker
+				sendOnEnter={false}
+			/>
+		</I18nextProvider>,
+	);
+	const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+	fireEvent.compositionStart(input);
+	input.value = "你好ni";
+	input.value = "你好";
+	fireEvent.compositionEnd(input, { data: "" });
+	expect(changed).not.toHaveBeenCalled();
+	fireEvent.compositionStart(input);
+	input.value = "你好你好";
+	fireEvent.blur(input);
+	fireEvent.compositionEnd(input);
+	expect(input.dataset.composing).toBeUndefined();
+	expect(changed.mock.calls).toEqual([["你好你好"]]);
+});

@@ -1,5 +1,6 @@
 import type { KeyboardEvent, RefObject } from "react";
 import { useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { CompletionMarker, TextEditRange } from "./bindings.ts";
 import {
 	COMPLETION_PAGE_SIZE,
@@ -71,6 +72,7 @@ export function useComposerCompletion({
 			close();
 			return true;
 		}
+		const kind = item.kind;
 		const marker = token.prefix + item.name;
 		const space = /\s/u.test(text[token.end] ?? "") ? "" : " ";
 		const next = text.slice(0, token.start) + marker + space + text.slice(token.end);
@@ -86,25 +88,20 @@ export function useComposerCompletion({
 				inserting.current = false;
 			}
 		}
-		onAccept(
-			next,
-			{ id: item.id, kind: item.kind, marker, start: token.start, end: token.start + marker.length },
-			{ start: token.start, end: token.end },
-		);
-		close();
-		const acceptedAt = token.start + marker.length + space.length;
-		// The insert happens on the native field, but the controlled value arrives with the next
-		// render. Put the caret after the marker only while the field still ends where accept left it:
-		// a Shift+Enter or a click before this frame means the person has already chosen another
-		// position, and moving the caret back would type the next word into the accepted line.
-		requestAnimationFrame(() => {
-			const field = input.current;
-			if (!field) return;
-			if (document.activeElement !== field) return;
-			if (field.value !== next && field.value !== next.replace(/\s$/u, "")) return;
-			if (field.selectionStart !== field.selectionEnd) return;
-			field.setSelectionRange(acceptedAt, acceptedAt);
+		// Commit and place the caret in this interaction. A later frame could overwrite
+		// a new selection, a new IME session or the caret in another conversation.
+		flushSync(() => {
+			onAccept(
+				next,
+				{ id: item.id, kind, marker, start: token.start, end: token.start + marker.length },
+				{ start: token.start, end: token.end },
+			);
+			close();
 		});
+		if (editor && document.activeElement === editor && editor.value === next && !editor.dataset.composing) {
+			const acceptedAt = token.start + marker.length + space.length;
+			editor.setSelectionRange(acceptedAt, acceptedAt);
+		}
 		return true;
 	}
 	function keyDown(event: KeyboardEvent<HTMLTextAreaElement>) {

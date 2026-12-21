@@ -72,6 +72,46 @@ for (const width of [390, 320]) {
 		// ~12 minutes of the shard's budget and nothing changes between most stops. Outside the short-phone
 		// lane they run with the representative set below; COMPOSER_KEYBOARD_FULL=1 restores the sweep.
 		const full = Boolean(process.env.COMPOSER_KEYBOARD_FULL);
+		test("IME conversion at a soft wrap keeps the typing column fixed until commit", async ({ page }) => {
+			await isolateChat(page);
+			await page.setViewportSize({ width, height: 450 });
+			await page.goto("/messages/main");
+			const editor = input(page);
+			const layout = page.locator(".composer-layout");
+			// Find the wrap boundary with the actual system font.
+			for (let length = 5; length <= 32; length++) {
+				await editor.fill("一".repeat(length));
+				if (await page.locator(".composer-expanded").count()) break;
+			}
+			await expect(layout).toHaveClass(/composer-expanded/);
+			const base = (await editor.inputValue()).slice(0, -3);
+			await editor.fill(base);
+			await expect(layout).not.toHaveClass(/composer-expanded/);
+			const left = () => editor.evaluate((node) => node.getBoundingClientRect().left);
+			const initial = await left();
+			const session = await page.context().newCDPSession(page);
+			const pinyin = "zhongguo";
+			for (const text of ["中国", pinyin]) {
+				await editor.fill(base);
+				await session.send("Input.imeSetComposition", {
+					text: pinyin,
+					selectionStart: pinyin.length,
+					selectionEnd: pinyin.length,
+				});
+				await expect(editor).toHaveValue(base + pinyin);
+				await expect(editor).toHaveAttribute("data-composing", "true");
+				expect(await left()).toBe(initial);
+				await session.send("Input.insertText", { text });
+				await expect(editor).toHaveValue(base + text);
+				if (text === pinyin) await expect(layout).toHaveClass(/composer-expanded/);
+				else expect(await left()).toBe(initial);
+			}
+			await session.detach();
+			await editor.press("Enter");
+			await expect(editor).toHaveValue(`${base + pinyin}\n`);
+			await expect(editor).toBeFocused();
+		});
+
 		test("the expanded draft settles at every keyboard height", async ({ page }) => {
 			await isolateChat(page);
 			await page.goto("/messages/main");

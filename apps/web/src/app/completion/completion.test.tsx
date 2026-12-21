@@ -186,3 +186,14 @@ test("at only offers real members; clicking inserts a spaced display name, comma
 	expect(manage).toHaveBeenCalledOnce();
 	expect(input).toHaveValue("before  after");
 });
+
+test("accepting a completion never reclaims the caret on the next frame", async () => {
+	const { input, type } = setup();
+	type("/pdf-3");
+	fireEvent.keyDown(input, { key: "Enter" });
+	expect(input.value).toBe("/pdf-3 ");
+	input.setSelectionRange(1, 1);
+	fireEvent.compositionStart(input);
+	await new Promise((resolve) => requestAnimationFrame(resolve));
+	expect(input.selectionStart).toBe(1);
+});

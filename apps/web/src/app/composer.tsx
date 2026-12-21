@@ -97,6 +97,19 @@ export function Composer({
 	const [dragging, setDragging] = useState(false);
 	const dragDepth = useRef(0);
 	const composing = useRef(false);
+	// A mobile IME may change the live value before dispatching input. React's controlled
+	// restore on an unrelated render would replace that marked text and move the caret.
+	const fieldScope = useRef(scope);
+	useLayoutEffect(() => {
+		const field = input.current;
+		if (!field) return;
+		if (fieldScope.current !== scope) {
+			fieldScope.current = scope;
+			composing.current = false;
+			delete field.dataset.composing;
+		}
+		if (!composing.current && field.value !== draft) field.value = draft;
+	}, [input, scope, draft]);
 	const consumeEdit = useTextareaEdit(input, scope);
 	const completion = useComposerCompletion({
 		input,
@@ -175,6 +188,20 @@ export function Composer({
 		microphoneOccupied,
 		onActivityChange: mobilePicker ? undefined : onVoiceActivityChange,
 	});
+	function updateDraft(field: HTMLTextAreaElement) {
+		const edit = consumeEdit(latestDraft.current, field.value);
+		latestDraft.current = field.value;
+		if (edit) setDraft(field.value, edit);
+		else setDraft(field.value);
+	}
+	function finishComposition(field: HTMLTextAreaElement) {
+		if (!composing.current) return;
+		composing.current = false;
+		delete field.dataset.composing;
+		// Some keyboards deliver the committed value at compositionend or blur without a final input.
+		if (field.value !== latestDraft.current) updateDraft(field);
+		editor.finishComposition(field);
+	}
 	const attachmentPickerBlocked = Boolean(pickedFiles?.failed);
 	const filePicker = useFilePicker({
 		scope,
@@ -346,14 +373,11 @@ export function Composer({
 							<textarea
 								ref={input}
 								readOnly={readOnly}
-								value={draft}
+								defaultValue={draft}
 								onChange={(event) => {
 									if (completion.inserting.current) return;
 									interrupt();
-									const edit = consumeEdit(latestDraft.current, event.target.value);
-									latestDraft.current = event.target.value;
-									if (edit) setDraft(event.target.value, edit);
-									else setDraft(event.target.value);
+									updateDraft(event.currentTarget);
 									completion.sync(event.currentTarget, composing.current);
 								}}
 								onClick={(event) => {
@@ -364,7 +388,10 @@ export function Composer({
 									iosAttachments.close();
 									if (mobilePicker && !readOnly) haptic("light");
 								}}
-								onBlur={completion.close}
+								onBlur={(event) => {
+									finishComposition(event.currentTarget);
+									completion.close();
+								}}
 								onScroll={(event) => {
 									if (editor.highlight.current) {
 										editor.highlight.current.scrollTop = event.currentTarget.scrollTop;
@@ -411,8 +438,7 @@ export function Composer({
 									completion.suspend();
 								}}
 								onCompositionEnd={(event) => {
-									composing.current = false;
-									delete event.currentTarget.dataset.composing;
+									finishComposition(event.currentTarget);
 									completion.sync(event.currentTarget);
 								}}
 								onKeyDown={(event) => {
@@ -466,7 +492,9 @@ export function Composer({
 							<button
 								type="button"
 								disabled={sending || voiceSending || iosAttachments.importing || (disabled && !voiceActive)}
-								onClick={send}
+								onClick={() => {
+									if (!composing.current) send();
+								}}
 								aria-label={t("chat.disabledSend")}
 								className="composer-send flex size-[var(--composer-button-size)] shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-on-accent)] transition-colors hover:bg-[var(--color-accent-hover)] focus-visible:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:bg-[var(--color-bg-subtle)] disabled:text-[var(--color-text-tertiary)]"
 							>
