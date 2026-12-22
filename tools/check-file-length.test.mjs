@@ -46,18 +46,18 @@ describe("countLines", () => {
 describe("check-file-length", () => {
 	test("passes below the warning threshold", () => {
 		const root = fixture();
-		writeFileSync(join(root, "apps/web/src/short.ts"), fileOf(799));
+		writeFileSync(join(root, "apps/web/src/short.ts"), fileOf(599));
 		expect(checkFileLength(root)).toEqual({ warnings: [], failures: [] });
 		expect(run(root)).toMatch(/file-length check passed/);
 	});
 
-	test("warns at 800 lines", () => {
+	test("warns at 600 lines", () => {
 		const root = fixture();
-		writeFileSync(join(root, "apps/web/src/long.ts"), fileOf(800));
-		expect(checkFileLength(root).warnings).toEqual([{ file: "apps/web/src/long.ts", lines: 800 }]);
+		writeFileSync(join(root, "apps/web/src/long.ts"), fileOf(600));
+		expect(checkFileLength(root).warnings).toEqual([{ file: "apps/web/src/long.ts", lines: 600 }]);
 		const { status, output } = runWithOutput(root);
 		expect(status).toBe(0);
-		expect(output).toMatch(/warning: apps\/web\/src\/long\.ts is 800 lines/);
+		expect(output).toMatch(/warning: apps\/web\/src\/long\.ts is 600 lines/);
 	});
 
 	test("fails at 1200 lines", () => {

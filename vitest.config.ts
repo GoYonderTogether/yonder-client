@@ -9,6 +9,10 @@ export default defineConfig({
 			"**/dist/**",
 			"tools/check-public-boundary.test.mjs",
 			"tools/check-ci-parity.test.mjs",
+			// Executed by node --test in test:tools, just like the two checks above.
+			"tools/check-architecture-map.test.mjs",
+			"tools/check-import-fanout.test.mjs",
+			"tools/check-sibling-protocol.test.mjs",
 		],
 		setupFiles: ["test/setup-dom.ts"],
 		maxWorkers: 4,

@@ -440,7 +440,7 @@ test.describe("phone attachment readers", () => {
 	});
 
 	test("compact sent cards and safe Markdown share the mobile reader with drafts", async ({ page }) => {
-		await setup(page);
+		const files = await setup(page);
 		await page.goto("/messages");
 		await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", "mobile");
 		await expect(page.locator("[data-mobile-dock] nav")).toBeVisible();
@@ -464,19 +464,24 @@ test.describe("phone attachment readers", () => {
 		await open(page, "发布安排.md");
 		await expect(page.getByRole("heading", { name: "交付清单" })).toBeVisible();
 		const header = page.getByRole("dialog", { name: "发布安排.md" }).locator("[data-frame-header]");
-		await expect(header.getByRole("button")).toHaveCount(1);
+		await expect(header.getByRole("button")).toHaveCount(2);
+		await expect(header.getByRole("button", { name: "返回", exact: true })).toBeVisible();
 		const reader = page.locator("[data-attachment-pane-reader]");
-		const inlineDownload = reader.getByRole("button", { name: "下载原文件" });
-		await expect(inlineDownload).toBeVisible();
+		const headerDownload = header.getByRole("button", { name: "下载原文件" });
+		await expect(reader.getByRole("button", { name: "下载原文件" })).toHaveCount(0);
+		await expect(headerDownload).toBeVisible();
 		const [downloadBounds, headingBounds] = await Promise.all([
-			inlineDownload.boundingBox(),
-			reader.getByRole("heading", { name: "发布安排" }).boundingBox(),
+			headerDownload.boundingBox(),
+			header.getByText("发布安排.md", { exact: true }).boundingBox(),
 		]);
 		if (!downloadBounds || !headingBounds) throw new Error("The reader heading and download action must be visible");
 		expect(downloadBounds.y).toBeLessThan(headingBounds.y + headingBounds.height);
 		expect(headingBounds.y).toBeLessThan(downloadBounds.y + downloadBounds.height);
 		await expect(page.getByRole("tablist")).toHaveCount(0);
 		await page.screenshot({ path: `${evidence}/phone-attachment-detail.png`, animations: "disabled" });
+		const [download] = await Promise.all([page.waitForEvent("download"), headerDownload.click()]);
+		expect(download.suggestedFilename()).toBe("发布安排.md");
+		expect(readFileSync(await download.path())).toEqual(files.get("发布安排.md")?.bytes);
 		await close(page);
 		await page
 			.getByLabel("上传文件", { exact: true })

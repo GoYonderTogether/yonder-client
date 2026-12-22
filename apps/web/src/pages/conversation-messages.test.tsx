@@ -377,7 +377,9 @@ test("missing group members use existing person or Bot profiles and a localized 
 	]);
 	expect(container.querySelector('[data-message-run="self"] img')?.getAttribute("src")).toBe(person.avatarUrl);
 	expect(
-		container.querySelector('[data-message-run="bot"] [data-avatar-fallback]')?.classList.contains("rounded-[30%]"),
+		container
+			.querySelector('[data-message-run="bot"] [data-avatar-fallback]')
+			?.classList.contains("rounded-[var(--radius-avatar-bot)]"),
 	).toBe(true);
 });
 

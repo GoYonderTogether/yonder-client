@@ -211,12 +211,15 @@ async function endLocalCapture(page: Page, screenshotPath: string) {
 	const stopLocal = panel.getByRole("button", { name: "停止本机录音", exact: true });
 	await expect(stopLocal).toBeVisible();
 	await panel.getByRole("button", { name: "结束录音", exact: true }).click();
-	const confirm = page.getByRole("dialog", { name: "结束本机采集", exact: true });
-	await expect(confirm.getByText("其他设备的录音会继续。", { exact: true })).toBeVisible();
-	await expect(page.getByRole("dialog", { name: "结束这次录音？", exact: true })).toHaveCount(0);
+	const confirm = page.getByRole("dialog", { name: "结束这次录音？", exact: true });
+	await expect(confirm.getByText("其他设备也会停止录音。", { exact: true })).toBeVisible();
+	await expect(confirm.getByRole("button", { name: "结束录音", exact: true })).toBeVisible();
 	await page.screenshot({ path: screenshotPath, animations: "disabled", scale: "css" });
-	await confirm.getByRole("button", { name: "结束本机采集", exact: true }).click();
+	await confirm.getByRole("button", { name: "继续录音", exact: true }).click();
 	await expect(confirm).toHaveCount(0);
+	await expect(stopLocal).toHaveAttribute("aria-pressed", "true");
+	expect(globalRecordingRequests).toEqual([]);
+	await stopLocal.click();
 	await expect(startLocal).toBeVisible();
 	await expect(panel.getByRole("log")).toContainText("先把手机端录音流程走一遍");
 	expect(globalRecordingRequests).toEqual([]);
@@ -256,7 +259,7 @@ for (const size of sizes) {
 			});
 		});
 
-		test("confirmation stops capture on the joined device", async ({ page }, info) => {
+		test("cancelling a global stop keeps recording until a local stop on the joined device", async ({ page }, info) => {
 			await endLocalCapture(page, info.outputPath(`${size.name}-end-confirm.png`));
 		});
 
@@ -512,7 +515,7 @@ test.describe("iPhone 13 preview", () => {
 		await page.screenshot({ path: info.outputPath("iphone-in-progress.png"), animations: "disabled", scale: "css" });
 	});
 
-	test("confirmation stops capture on the joined device", async ({ page }, info) => {
+	test("cancelling a global stop keeps recording until a local stop on the joined device", async ({ page }, info) => {
 		await endLocalCapture(page, info.outputPath("iphone-end-confirm.png"));
 	});
 });

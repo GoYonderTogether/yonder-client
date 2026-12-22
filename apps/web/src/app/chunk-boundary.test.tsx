@@ -22,7 +22,10 @@ test("a failed view preserves the draft and asks before reloading", () => {
 	);
 	expect(screen.getByRole("alert")).toBeInTheDocument();
 	fireEvent.click(screen.getByRole("button", { name: "app.reload" }));
-	expect(confirm).toHaveBeenCalledWith("app.reloadConfirm");
+	expect(confirm).not.toHaveBeenCalled();
+	expect(screen.getByRole("dialog", { name: "app.reload" })).toHaveTextContent("app.reloadConfirm");
+	fireEvent.click(screen.getByRole("button", { name: "app.cancel" }));
+	expect(screen.queryByRole("dialog")).toBeNull();
 	expect(screen.getByLabelText("draft")).toHaveValue("unsent");
 	rerender(
 		<>

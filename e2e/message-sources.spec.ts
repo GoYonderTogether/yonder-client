@@ -73,7 +73,7 @@ for (const { name, viewport, dark, mode } of layouts) {
 			reducedMotion: "reduce",
 		});
 
-		test("Source popover scrolls without resizing or moving the message", async ({ page }, info) => {
+		test("Grouped inline sources scroll independently and restore the collapsed message", async ({ page }, info) => {
 			const answer = { ...reply, run };
 			await isolateChat(page, { dark, items: [question, answer] });
 			const imageRequests = await mockSourceIcons(page);
@@ -85,9 +85,17 @@ for (const { name, viewport, dark, mode } of layouts) {
 			await expect(page.locator("[data-layout-mode]")).toHaveAttribute("data-layout-mode", mode);
 			await expect(disclosure).toBeInViewport();
 			await expect(disclosure).toHaveAttribute("aria-expanded", "false");
-			await expect(disclosure).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-			await expect(disclosure.locator("img")).toHaveCount(3);
-			await expect(disclosure).toHaveText("+24");
+			const surface = await disclosure.evaluate((el) => {
+				const probe = document.createElement("span");
+				probe.style.backgroundColor = "var(--color-bg-surface)";
+				el.append(probe);
+				const color = getComputedStyle(probe).backgroundColor;
+				probe.remove();
+				return color;
+			});
+			await expect(disclosure).toHaveCSS("background-color", surface);
+			await expect(disclosure.locator("img")).toHaveCount(1);
+			await expect(disclosure).toHaveText("出处27");
 			const before = await article.boundingBox();
 			const anchor = await disclosure.boundingBox();
 			expect(anchor?.width).toBeLessThanOrEqual(Math.min(viewport.width * 0.35, 130));
@@ -98,7 +106,7 @@ for (const { name, viewport, dark, mode } of layouts) {
 				replyFont,
 			);
 			await expect(list).toHaveCount(0);
-			await expect.poll(() => new Set(imageRequests.map(({ url }) => url.hostname)).size).toBe(3);
+			await expect.poll(() => new Set(imageRequests.map(({ url }) => url.hostname)).size).toBe(1);
 			if (name === "desktop") await page.screenshot({ path: info.outputPath("desktop-collapsed.png") });
 
 			if (phone) await disclosure.tap();
@@ -109,10 +117,12 @@ for (const { name, viewport, dark, mode } of layouts) {
 			await expect(links.first()).toContainText(sources[0].title);
 			await expect(links.first()).toHaveAttribute("href", sources[0].url);
 			await expect(list).toBeInViewport({ ratio: 1 });
-			expect(await article.boundingBox()).toEqual(before);
-			expect(await disclosure.boundingBox()).toEqual(anchor);
-			await expect(list).toHaveCSS("position", "fixed");
-			await expect(list).toHaveCSS("border-top-width", "0px");
+			const expanded = await article.boundingBox();
+			expect(expanded?.width).toEqual(before?.width);
+			expect(expanded?.height).toBeGreaterThan(before?.height ?? 0);
+			expect((await disclosure.boundingBox())?.width).toEqual(anchor?.width);
+			await expect(list).toHaveCSS("position", "static");
+			await expect(list).toHaveCSS("border-top-width", "1px");
 			for (const [index, { host, color }] of examples.entries()) {
 				const row = list.getByRole("listitem").nth(index);
 				if (color) {
@@ -141,8 +151,8 @@ for (const { name, viewport, dark, mode } of layouts) {
 				width: element.clientWidth,
 				contentWidth: element.scrollWidth,
 			}));
-			const lineHeight = await links.first().evaluate((element) => parseFloat(getComputedStyle(element).lineHeight));
-			expect(bounds.height).toBeLessThanOrEqual(Math.ceil(12 * lineHeight));
+			await expect(list).toHaveCSS("max-height", "320px");
+			expect(bounds.height).toBeLessThanOrEqual(320);
 			expect(bounds.contentHeight).toBeGreaterThan(bounds.height);
 			expect(bounds.contentWidth).toBeLessThanOrEqual(bounds.width);
 			await expect(links.last()).not.toBeInViewport();
@@ -153,15 +163,16 @@ for (const { name, viewport, dark, mode } of layouts) {
 				const [popup] = await Promise.all([page.waitForEvent("popup"), links.first().click()]);
 				await expect(popup).toHaveURL(sources[0].url);
 				await popup.close();
-				await expect(list).toHaveCount(0);
-				await disclosure.press("Enter");
+				await expect(list).toBeVisible();
 			}
 
 			await disclosure.press("Tab");
 			await expect(list).toBeFocused();
+			const triggerBeforeScroll = await disclosure.boundingBox();
 			await list.press("End");
 			await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
 			await expect(links.last()).toBeInViewport({ ratio: 0.75 });
+			expect(await disclosure.boundingBox()).toEqual(triggerBeforeScroll);
 			await expect(disclosure).toBeInViewport();
 			if (phone) await disclosure.tap();
 			else await disclosure.press("Space");
@@ -174,6 +185,8 @@ for (const { name, viewport, dark, mode } of layouts) {
 			await expect(disclosure).toBeFocused();
 			await disclosure.click();
 			await page.mouse.click(2, 2);
+			await expect(list).toBeVisible();
+			await disclosure.click();
 			await expect(list).toHaveCount(0);
 			expect(await article.boundingBox()).toEqual(before);
 		});

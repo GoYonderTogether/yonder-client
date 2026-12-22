@@ -496,7 +496,11 @@ for (const layout of ["desktop", "mobile"] as const) {
 				await page.getByRole("button", { name: `打开任务 · ${detail.title}` }).click();
 			}
 			await expect(pane.getByRole("link", { name: "发布清单.md" })).toHaveAttribute("href", /^\/memory\/files\//);
-			const openTask = (layout === "desktop" ? page.locator("[data-side-title-actions]") : pane).getByRole("link", {
+			const openTask = (
+				layout === "desktop"
+					? page.locator("[data-side-title-actions]")
+					: page.getByRole("dialog", { name: detail.title, exact: true }).getByRole("banner")
+			).getByRole("link", {
 				name: "打开完整任务",
 			});
 			await expect(openTask).toHaveAttribute("href", `/tasks/${detail.id}`);
