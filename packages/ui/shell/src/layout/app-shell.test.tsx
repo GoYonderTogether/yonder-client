@@ -422,3 +422,47 @@ test.each([
 	expect(onCollapse).not.toHaveBeenCalled();
 	expect(screen.getByText("Link result")).toBeVisible();
 });
+
+test("on mobile main Bot, showContentBack replaces the settings button with Back", () => {
+	vi.stubGlobal(
+		"ResizeObserver",
+		class {
+			observe() {}
+			disconnect() {}
+		},
+	);
+	vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 390 } as DOMRect);
+	const onBack = vi.fn();
+	const onOpenMe = vi.fn();
+	render(
+		<AppShell
+			desktop={false}
+			tab={{
+				current: "ai",
+				onSelect: vi.fn(),
+				labels: { ai: "AI", memory: "Memory", tasks: "Tasks" },
+				ariaLabel: "Tabs",
+				mobileBot: { label: "AI", active: true, icon: null, onSelect: vi.fn() },
+			}}
+			meLabel="Me"
+			settingsLabel="Settings"
+			onOpenMe={onOpenMe}
+			meOpen={false}
+			onBack={onBack}
+			backLabel="Back"
+			showContentBack
+			list={null}
+			content={<PageFrame>Conversation</PageFrame>}
+			detailOpen={false}
+			composer={null}
+			titlebarInset={false}
+			brand={null}
+			labels={{ showList: "Show list", hideList: "Hide list", resizeList: "Resize list" }}
+			locationKey="/ai"
+		/>,
+	);
+	expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
+	const backButton = screen.getByRole("button", { name: "Back" });
+	fireEvent.click(backButton);
+	expect(onBack).toHaveBeenCalledTimes(1);
+});

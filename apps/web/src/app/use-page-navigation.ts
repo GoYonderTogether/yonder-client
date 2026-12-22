@@ -4,6 +4,7 @@ import { useLocation, useNavigate, useNavigationType } from "react-router";
 export interface PageNavigationState {
 	tabLocation?: string;
 	fromFileLink?: boolean;
+	fromTimeline?: boolean;
 	deviceOrigin?: string;
 	channelOriginBotId?: string;
 	channelParentPath?: string;

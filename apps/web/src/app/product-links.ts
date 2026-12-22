@@ -5,6 +5,7 @@ import { createContext, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { useAppNotice } from "../features/shared/notice.tsx";
+import type { ChatSourceRequest } from "../pages/chat-source-context.tsx";
 
 const RECORDING_LINK_PREFIX = "https://yonderbot.net/open/recording/";
 const RECORDING_LINK =
@@ -76,6 +77,7 @@ export function useProductLinks(
 	botId: string | undefined,
 	resolve: (id: string) => string | undefined,
 	side: SidePanelControls | null,
+	onOpenChatSource?: (request: ChatSourceRequest) => void,
 ) {
 	const navigate = useNavigate();
 	const location = useLocation();
@@ -150,16 +152,27 @@ export function useProductLinks(
 						location.pathname.startsWith("/memory/") ||
 						location.pathname.startsWith("/tasks/")),
 			);
-			if (fromTimeline && (memoryEntry || origin))
-				navigate(location, { replace: true, state: { ...location.state, memoryEntry, sourceWatch: origin } });
-			navigate(path, {
-				state: {
-					tabLocation,
-					connectorId: target.connectorId,
-					statusMessageId: target.message,
-					...(fromTimeline ? { fromTimeline: true } : {}),
-				},
-			});
+			const navigateToChat = () => {
+				if (fromTimeline && (memoryEntry || origin))
+					navigate(location, { replace: true, state: { ...location.state, memoryEntry, sourceWatch: origin } });
+				navigate(path, {
+					state: {
+						tabLocation,
+						connectorId: target.connectorId,
+						statusMessageId: target.message,
+						...(fromTimeline ? { fromTimeline: true } : {}),
+					},
+				});
+			};
+			if (target.conversation && fromTimeline && onOpenChatSource) {
+				onOpenChatSource({
+					conversationId: target.conversation,
+					messageId: target.message,
+					openFullChat: navigateToChat,
+				});
+				return;
+			}
+			navigateToChat();
 		},
 	};
 }

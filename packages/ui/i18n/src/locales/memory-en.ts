@@ -160,4 +160,9 @@ export const memoryMessagesEn = {
 	questionAnswerFailed: "Your answer was not sent. Try again.",
 	weekSummary: "Week summary",
 	weekLabel: "Week {{week}} · {{range}}",
+	chatSourceTitle: "Chat source",
+	openInFullChat: "Open in full chat",
+	continueInChat: "Continue in chat",
+	loadEarlierContext: "Load earlier messages",
+	locatingMessage: "Locating message…",
 };

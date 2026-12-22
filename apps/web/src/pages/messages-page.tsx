@@ -88,7 +88,7 @@ export function ConversationPage({
 	const [selectionSlot, setSelectionSlot] = useState<HTMLDivElement | null>(null);
 	const navigate = useNavigate();
 	const location = useLocation();
-	const { mode, desktop, readingChat } = useShellChrome();
+	const { mode, desktop, readingChat, left: shellLeft } = useShellChrome();
 	const openItem = onOpenMeeting ?? (item ? (id: string) => navigate(`/tasks/${encodeURIComponent(id)}`) : undefined);
 	const person = usePerson();
 	const bot = useBot();
@@ -279,7 +279,7 @@ export function ConversationPage({
 				floatingHeader={floatingHeader}
 				conversationHeader
 				leading={
-					mainBotHome && location.state?.fromTimeline ? (
+					!shellLeft && mainBotHome && location.state?.fromTimeline ? (
 						<IconButton aria-label={t("app.back")} onClick={() => navigate(-1)}>
 							<ChevronLeft aria-hidden />
 						</IconButton>

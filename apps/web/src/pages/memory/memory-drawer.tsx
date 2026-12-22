@@ -117,8 +117,11 @@ export function EntryDrawer({ entry, actions }: { entry: Entry; actions: EntryAc
 						<SourceList
 							sources={sources}
 							onSource={({ kind, target, meetingId, title }) => {
-								if (links && kind === "chat" && !meetingId && target?.type === "conversation" && target.messageId) {
-									links.open({ conversation: target.conversationId, message: target.messageId }, entry.id);
+								if (links && kind === "chat" && !meetingId && target?.type === "conversation") {
+									links.open(
+										{ conversation: target.conversationId, ...(target.messageId ? { message: target.messageId } : {}) },
+										entry.id,
+									);
 								} else actions.onSource(target, meetingId, title);
 							}}
 						/>

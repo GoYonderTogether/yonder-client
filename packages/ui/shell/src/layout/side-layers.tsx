@@ -423,7 +423,7 @@ function SidePages({
 							</IconButton>
 						}
 						center={reading ? undefined : active?.title}
-						right={reading ? <div className="flex items-center gap-[var(--spacing-1)]" ref={setTools} /> : undefined}
+						right={<div className="flex items-center gap-[var(--spacing-1)]" ref={setTools} />}
 						titleAlign="start"
 						phone={!tab}
 					/>

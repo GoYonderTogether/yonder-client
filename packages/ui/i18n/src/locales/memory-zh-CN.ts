@@ -161,4 +161,9 @@ export const memoryMessagesZhCN: { [K in keyof typeof memoryMessagesEn]: string 
 	questionAnswerFailed: "答复没有发送成功，请重试。",
 	weekSummary: "周总结",
 	weekLabel: "第 {{week}} 周 · {{range}}",
+	chatSourceTitle: "对话出处",
+	openInFullChat: "在完整对话中打开",
+	continueInChat: "去对话中继续聊",
+	loadEarlierContext: "加载更早对话",
+	locatingMessage: "正在定位原话…",
 };

@@ -1,7 +1,9 @@
 import type { MemoryFileSource, MemoryTarget } from "@yonder/protocol";
 import { useBot, useConversations } from "@yonder/ui-data";
 import { MAIN_CONVERSATION } from "@yonder/ui-shell";
+import { useContext } from "react";
 import { useNavigate } from "react-router";
+import { ProductLinkContext } from "../../app/product-links.ts";
 import { primaryConversation } from "../conversation-presentation.tsx";
 import { useOpenMeetingDetail } from "../meeting-detail.tsx";
 import { useOpenTaskDetail } from "../task-detail.tsx";
@@ -12,11 +14,16 @@ import { useOpenTaskDetail } from "../task-detail.tsx";
  */
 export function useSourceNavigation() {
 	const navigate = useNavigate();
+	const links = useContext(ProductLinkContext);
 	const openMeeting = useOpenMeetingDetail();
 	const openTask = useOpenTaskDetail();
 	const conversations = useConversations();
 	const bot = useBot();
 	const conversation = (conversationId: string, messageId?: string | null) => {
+		if (links) {
+			links.open({ conversation: conversationId, ...(messageId ? { message: messageId } : {}) });
+			return;
+		}
 		const primary = primaryConversation(conversations.data?.items, bot?.id);
 		const id = conversationId === primary?.id ? MAIN_CONVERSATION : conversationId;
 		navigate(`/messages/${encodeURIComponent(id)}`, messageId ? { state: { statusMessageId: messageId } } : undefined);

@@ -185,11 +185,13 @@ export function useShellLayout(props: AppShellProps, container: RefObject<HTMLDi
 				? backButton
 				: manualFolded
 					? showListButton
-					: mainBotOpen
-						? settingsButton
-						: (!wide && (!desktop || list)) || showContentBack
-							? backButton
-							: null),
+					: showContentBack
+						? backButton
+						: mainBotOpen
+							? settingsButton
+							: !wide && (!desktop || list)
+								? backButton
+								: null),
 		detailAction: !meOpen && !revealOnList && !resumeInChat ? revealSide : null,
 		meOpen: false,
 	};

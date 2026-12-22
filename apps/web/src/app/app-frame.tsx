@@ -14,7 +14,13 @@ import { eligibleMeetingTarget, openMeetingSource } from "../features/meetings/m
 import { useRecordingBot } from "../features/meetings/recording-bot.ts";
 import { useLocalFilesAdapter, useLocalFilesContext } from "../lib/local-files.ts";
 import { isDesktopExperience, isMacDesktopShell } from "../lib/platform.ts";
-import { conversationPeer, primaryConversation, selectedConversation } from "../pages/conversation-presentation.tsx";
+import { type ChatSourceRequest, ChatSourceSheet, openChatSourcePanel } from "../pages/chat-source-context.tsx";
+import {
+	conversationPeer,
+	conversationTitle,
+	primaryConversation,
+	selectedConversation,
+} from "../pages/conversation-presentation.tsx";
 import { readMemoryView, showsMemoryBack } from "../pages/memory/memory-view.ts";
 import { ConversationPage } from "../pages/messages-page.tsx";
 import { NotFoundPage } from "../pages/not-found-page.tsx";
@@ -84,6 +90,7 @@ function Frame() {
 
 	const [sideCover, setSideCover] = useState(false);
 	const [composerAttachmentOpen, setComposerAttachmentOpen] = useState(false);
+	const [chatSourceSheet, setChatSourceSheet] = useState<ChatSourceRequest | null>(null);
 	const phone = !desktop && (layoutMode === "mobile" || layoutMode === null);
 	const previousLocation = useRef("/ai");
 	const located = locate(location.pathname);
@@ -216,6 +223,15 @@ function Frame() {
 			return item.id === primary?.id ? "/ai" : `/ai/${encodeURIComponent(item.id)}`;
 		},
 		sideControls,
+		(request) => {
+			if (desktop) {
+				const target = items?.find((entry) => entry.id === request.conversationId);
+				const title = (target ? conversationTitle(target, person?.id) : "") || t("memory.chatSourceTitle");
+				openChatSourcePanel(sideControls, request, title);
+			} else {
+				setChatSourceSheet(request);
+			}
+		},
 	);
 	const detailOpen = tab === "ai" ? false : selection !== null;
 	const foregroundConversationId = !meOpen && chatTab && !preset.drawerOpen ? conversation?.id : undefined;
@@ -247,6 +263,7 @@ function Frame() {
 			if (conversation?.id === id) navigation.back(AI_PATH);
 		},
 	});
+	const fromTimeline = Boolean(chatTab && !visitsRoute && settingsState?.fromTimeline);
 	const back = useFrameBack({ navigation, tabs, tab, tabLocation, splitMe, search: location.search });
 	const { list, content } = base
 		? frameScreens(tab, {
@@ -412,7 +429,7 @@ function Frame() {
 								onBack={back}
 								backLabel={t(visitsRoute ? "visits.incomingBack" : "app.back")}
 								contentOnly={memoryView.kind === "file"}
-								showContentBack={showsMemoryBack(memoryView) || visitsRoute}
+								showContentBack={showsMemoryBack(memoryView) || visitsRoute || fromTimeline}
 								list={list ? deferred(list) : null}
 								content={
 									chatTab ? (
@@ -458,6 +475,7 @@ function Frame() {
 							>
 								{composer}
 							</BotPresetOverlay>
+							<ChatSourceSheet request={chatSourceSheet} onClose={() => setChatSourceSheet(null)} />
 							<UpdateTopNotice
 								context={localContext}
 								draft={draft.reloadSnapshot}
