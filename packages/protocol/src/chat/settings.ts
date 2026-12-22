@@ -76,6 +76,7 @@ export const SETTINGS_CATALOG = {
 	"connector-android-files": connector("Android 文件", "android-files"),
 	"connector-android-location": connector("Android 位置", "android-location"),
 	"connector-android-notifications": connector("Android 通知", "android-notifications"),
+	"connector-android-photos": connector("Android 相册", "android-photos"),
 	"connector-android-sms": connector("Android 短信", "android-sms"),
 	quota: panel("额度、用量与充值", "quota"),
 	"quota-runs": panel("运行记录", "quota/runs"),
