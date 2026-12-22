@@ -485,6 +485,13 @@ export type {
 } from "./models/provider.ts";
 export type { ProviderReference, UpdateTaskSessionModelRequest } from "./models/scene.ts";
 export { MODEL_SCENES } from "./models/scene.ts";
+export {
+	isNativeNotificationPayload,
+	type NativeNotificationBot,
+	type NativeNotificationPayload,
+	type NativeNotificationTarget,
+	type NativePushRegistration,
+} from "./notifications/bridge.ts";
 export type {
 	ConversationReadPush,
 	MessageNotification,
