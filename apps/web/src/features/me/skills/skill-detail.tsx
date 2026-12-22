@@ -1,5 +1,6 @@
 import { Button, Checkbox, SelectField } from "@yonder/ui-components";
 import { useSkill, useSkillActions, useSkillFile } from "@yonder/ui-data";
+import { ConfirmDialog } from "@yonder/ui-shell";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -8,6 +9,7 @@ export function SkillDetailView({ id, onOpenPage }: { id: string; onOpenPage: (p
 	const skill = useSkill(id);
 	const actions = useSkillActions();
 	const [file, setFile] = useState("SKILL.md");
+	const [confirmDelete, setConfirmDelete] = useState(false);
 	const path = skill.data?.files.includes(file) ? file : "SKILL.md";
 	const content = useSkillFile(id, skill.data?.revision ?? "", path);
 	if (skill.isLoading) return <p role="status">{t("app.loading")}</p>;
@@ -62,16 +64,30 @@ export function SkillDetailView({ id, onOpenPage }: { id: string; onOpenPage: (p
 			{entry.canEdit ? (
 				<div className="flex flex-wrap gap-[var(--spacing-2)]">
 					<Button onClick={() => onOpenPage(`replace-${id}`)}>{t("skills.replace")}</Button>
-					<Button
-						variant="danger"
-						loading={actions.remove.isPending}
-						onClick={() => {
-							if (window.confirm(t("skills.deleteConfirm", { name: entry.name })))
-								actions.remove.mutate(id, { onSuccess: () => onOpenPage(null) });
-						}}
-					>
+					<Button variant="danger" loading={actions.remove.isPending} onClick={() => setConfirmDelete(true)}>
 						{t("skills.delete")}
 					</Button>
+					<ConfirmDialog
+						open={confirmDelete}
+						title={t("skills.delete")}
+						body={t("skills.deleteConfirm", { name: entry.name })}
+						confirmLabel={t("skills.delete")}
+						cancelLabel={t("app.cancel")}
+						closeLabel={t("app.close")}
+						backLabel={t("app.back")}
+						busy={actions.remove.isPending}
+						onCancel={() => {
+							if (!actions.remove.isPending) setConfirmDelete(false);
+						}}
+						onConfirm={() => {
+							actions.remove.mutate(id, {
+								onSuccess: () => {
+									setConfirmDelete(false);
+									onOpenPage(null);
+								},
+							});
+						}}
+					/>
 				</div>
 			) : null}
 			{actions.update.isError || actions.remove.isError ? (

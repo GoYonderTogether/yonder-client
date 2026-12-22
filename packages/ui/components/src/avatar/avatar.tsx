@@ -67,7 +67,7 @@ function AvatarSurface({
 			className={cn(
 				"relative inline-flex shrink-0 items-center justify-center overflow-hidden",
 				// People are round; a Bot is a rounded square, the way apps and assistants are drawn.
-				kind === "bot" ? "rounded-[30%]" : "rounded-full",
+				kind === "bot" ? "rounded-[var(--radius-avatar-bot)]" : "rounded-full",
 				"select-none font-semibold",
 				PIXELS[size],
 				interactive &&

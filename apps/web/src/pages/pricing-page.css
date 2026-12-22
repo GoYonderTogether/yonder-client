@@ -9,7 +9,7 @@
 .pricing-main h1 {
 	margin: 0 0 var(--spacing-4);
 	font-size: var(--text-title);
-	font-weight: 600;
+	font-weight: var(--font-weight-semibold);
 	line-height: var(--text-title--line-height);
 }
 
@@ -27,14 +27,14 @@
 .pricing-section h2 {
 	margin: 0 0 var(--spacing-4);
 	font-size: var(--text-h2);
-	font-weight: 600;
+	font-weight: var(--font-weight-semibold);
 	line-height: var(--text-h2--line-height);
 }
 
 .pricing-section h3 {
 	margin: 0;
 	font-size: var(--text-h3);
-	font-weight: 600;
+	font-weight: var(--font-weight-semibold);
 	line-height: var(--text-h3--line-height);
 }
 
@@ -73,7 +73,7 @@
 .pricing-table thead th {
 	color: var(--color-text-tertiary);
 	font-size: var(--text-caption);
-	font-weight: 400;
+	font-weight: var(--font-weight-normal);
 	line-height: var(--text-caption--line-height);
 }
 
@@ -83,14 +83,14 @@
 
 .pricing-table th:first-child {
 	text-align: start;
-	font-weight: 500;
+	font-weight: var(--font-weight-medium);
 }
 
 .pricing-multiple {
 	display: block;
 	color: var(--color-text-tertiary);
 	font-size: var(--text-caption);
-	font-weight: 400;
+	font-weight: var(--font-weight-normal);
 	line-height: var(--text-caption--line-height);
 }
 

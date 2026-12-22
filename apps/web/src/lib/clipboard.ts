@@ -22,6 +22,20 @@ export async function copyText(text: string, options: { fallback?: boolean } = {
 }
 
 /**
+ * The one clipboard read for the whole app: returns the clipboard string, or `null` when the
+ * browser refuses (no secure context, permission denied, or unsupported `readText`).
+ */
+export async function readClipboardText(): Promise<string | null> {
+	const clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard;
+	if (!clipboard?.readText) return null;
+	try {
+		return await clipboard.readText();
+	} catch {
+		return null;
+	}
+}
+
+/**
  * The pre-clipboard copy: put the text in an off-screen field, select it, and let `execCommand`
  * copy it. Embedded webviews (WeChat, some Android shells) expose `navigator.clipboard` but refuse
  * it; this is the only route that still works there. Restores focus and scroll afterwards.

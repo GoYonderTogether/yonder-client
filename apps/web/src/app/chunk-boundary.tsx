@@ -1,5 +1,6 @@
 import { Button } from "@yonder/ui-components";
-import { Component, type ReactNode } from "react";
+import { ConfirmDialog } from "@yonder/ui-shell";
+import { Component, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { reportNavigationFailure } from "../lib/internal-errors.ts";
 
@@ -22,17 +23,24 @@ export class ChunkBoundary extends Component<{ children: ReactNode; resetKey: st
 
 function ChunkError() {
 	const { t } = useTranslation();
+	const [confirming, setConfirming] = useState(false);
 	return (
 		<div role="alert" className="p-[var(--spacing-4)]">
 			<p>{t("app.loadFailed")}</p>
-			<Button
-				variant="link"
-				onClick={() => {
-					if (window.confirm(t("app.reloadConfirm"))) window.location.reload();
-				}}
-			>
+			<Button variant="link" onClick={() => setConfirming(true)}>
 				{t("app.reload")}
 			</Button>
+			<ConfirmDialog
+				open={confirming}
+				title={t("app.reload")}
+				body={t("app.reloadConfirm")}
+				confirmLabel={t("app.reload")}
+				cancelLabel={t("app.cancel")}
+				closeLabel={t("app.close")}
+				backLabel={t("app.back")}
+				onCancel={() => setConfirming(false)}
+				onConfirm={() => window.location.reload()}
+			/>
 		</div>
 	);
 }

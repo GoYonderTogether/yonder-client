@@ -4,6 +4,7 @@ import { Button, Field, TextInput } from "@yonder/ui-components";
 import { ApiError, useApi } from "@yonder/ui-data";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { readClipboardText } from "../../../lib/clipboard.ts";
 import { describeFailure, type Translate } from "../hooks/describe-failure.ts";
 
 /** Normalize manual entry / paste into uppercase alphanumeric while preserving legacy long codes. */
@@ -50,11 +51,12 @@ export function InviteActivationForm({
 	}
 
 	async function paste(input: HTMLInputElement | null | undefined) {
-		try {
-			setCode(normalizeInviteInput(await navigator.clipboard.readText()));
+		const text = await readClipboardText();
+		if (text !== null) {
+			setCode(normalizeInviteInput(text));
 			setFailure(null);
 			setPasting(false);
-		} catch {
+		} else {
 			setPasting(true);
 		}
 		input?.focus();

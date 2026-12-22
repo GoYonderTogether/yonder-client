@@ -58,6 +58,8 @@
 	--radius-card: calc(16px * var(--ui-scale));
 	--radius-panel: calc(22px * var(--ui-scale));
 	--radius-full: 9999px;
+	--radius-avatar-bot: 30%;
+	--radius-app-icon: 22.45%;
 
 	--spacing-1: calc(4px * var(--ui-scale));
 	--spacing-2: calc(8px * var(--ui-scale));

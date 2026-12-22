@@ -50,7 +50,7 @@ export function Logo({ size, title, fit = "canvas" }: LogoProps) {
 export function AppIcon({ size, title }: { size: number; title?: string }) {
 	return (
 		<span
-			className="yonder-logo-light inline-flex shrink-0 items-center justify-center rounded-[22.45%] bg-[var(--color-app-icon-bg)] text-[var(--color-app-icon-fg)]"
+			className="yonder-logo-light inline-flex shrink-0 items-center justify-center rounded-[var(--radius-app-icon)] bg-[var(--color-app-icon-bg)] text-[var(--color-app-icon-fg)]"
 			style={{ width: size, height: size }}
 		>
 			<Logo size={Math.round(size * 0.85)} {...(title ? { title } : {})} />

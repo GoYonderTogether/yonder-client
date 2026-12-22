@@ -1,37 +1,52 @@
 {
 	"description": "Raw UI values that existed before tools/check-ui-raw-values.mjs. Counts may only fall; run the check with --update after removing some.",
 	"totals": {
-		"hex-color": 6,
+		"hex-color": 0,
 		"rgb-color": 0,
 		"text-px": 0,
-		"radius-raw": 3,
-		"font-weight-number": 8,
-		"window-confirm": 2
+		"radius-raw": 0,
+		"font-weight-number": 0,
+		"window-confirm": 0,
+		"inline-svg": 17,
+		"direct-clipboard": 0,
+		"hardcoded-cjk": 0
 	},
 	"files": {
-		"apps/web/src/app/chunk-boundary.tsx": {
-			"window-confirm": 1
+		"apps/web/src/features/me/components/invite-life-illustration.tsx": {
+			"inline-svg": 1
 		},
-		"apps/web/src/features/me/skills/skill-detail.tsx": {
-			"window-confirm": 1
+		"apps/web/src/features/me/components/invite-share-card.tsx": {
+			"inline-svg": 2
 		},
-		"apps/web/src/pages/memory/memory-drawer.css": {
-			"radius-raw": 1
+		"apps/web/src/features/me/components/theme-preview.tsx": {
+			"inline-svg": 1
 		},
-		"apps/web/src/pages/pricing-page.css": {
-			"font-weight-number": 6
+		"apps/web/src/pages/bot-motion.tsx": {
+			"inline-svg": 1
 		},
-		"apps/web/src/preview/preview.css": {
-			"font-weight-number": 2
+		"apps/web/src/pages/item-meeting-audio.tsx": {
+			"inline-svg": 1
 		},
-		"packages/ui/components/src/ambient/ambient-field.tsx": {
-			"hex-color": 6
+		"apps/web/src/pages/meeting-archive-svg.tsx": {
+			"inline-svg": 1
 		},
-		"packages/ui/components/src/avatar/avatar.tsx": {
-			"radius-raw": 1
+		"apps/web/src/pages/memory/timeline/timeline-sky.tsx": {
+			"inline-svg": 2
 		},
-		"packages/ui/components/src/logo/logo.tsx": {
-			"radius-raw": 1
+		"apps/web/src/pages/memory/timeline/timeline-week.tsx": {
+			"inline-svg": 1
+		},
+		"apps/web/src/pages/message-sources.tsx": {
+			"inline-svg": 4
+		},
+		"apps/web/src/pages/unread-badge.tsx": {
+			"inline-svg": 1
+		},
+		"apps/web/src/updates/ready-button.tsx": {
+			"inline-svg": 1
+		},
+		"packages/ui/shell/src/layout/top-bar.tsx": {
+			"inline-svg": 1
 		}
 	}
 }
